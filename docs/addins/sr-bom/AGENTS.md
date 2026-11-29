@@ -10,3 +10,4 @@
 - Live Fusion tests: take the machine's Fusion lock first, and never touch other people's open documents.
   The smoke test closes its own design without saving.
 - This is the only agent rules file in the repo. Do not add a CLAUDE.md or any other agent file; put rules here.
+- Project memory (notes only: preferences, machine facts, gotchas; no status): <Projects>\_claude\Claude Projects\Working Memory\memory\sr-bom\INDEX.md
