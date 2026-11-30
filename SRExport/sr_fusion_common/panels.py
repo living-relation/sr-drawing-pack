@@ -1,134 +1,92 @@
-"""Toolbar panel placement for SR Fusion add-ins.
+"""Toolbar placement for SR Fusion add-ins.
 
-Config loading is pure Python and unit-tested. Functions that take `ui` talk to
-Fusion. Default placement is several Design-workspace panels plus a custom
-SR Tools panel, not a single Manage or Add-Ins tab. Edit panel_ids in
-panels.json under the add-in's settings folder to change it.
+Every SR button goes in one place only: the SR Tools tab in the Design workspace. Each button gets
+its own panel on that tab, named after the button, so the button's name shows under its icon
+(Fusion has no text option for toolbar buttons; it shows only the panel name). Nothing is placed
+while the add-in is not running: run() adds the button and stop() removes it, then removes its
+panel and, when no SR panel is left, the tab. No other panel, tab or toolbar is touched.
 """
-from . import settings
 
-# Built-in Design workspace panels. SolidScriptsAddinsPanel is Utilities/Add-Ins
-# (in some Fusion builds it sits under the Manage tab).
-DEFAULT_PANEL_IDS = [
-    'SolidScriptsAddinsPanel',
-    'SolidMakePanel',
-    'InsertPanel',
-    'SRToolsPanel',
-]
-
-SR_TOOLS_PANEL_ID = 'SRToolsPanel'
-SR_TOOLS_PANEL_NAME = 'SR Tools'
 SR_TOOLS_TAB_ID = 'SRToolsTab'
 SR_TOOLS_TAB_NAME = 'SR Tools'
 DESIGN_WORKSPACE_ID = 'FusionSolidEnvironment'
-SETTINGS_NAME = 'panels'
-DEFAULTS = {'panel_ids': list(DEFAULT_PANEL_IDS)}
+PANEL_SUFFIX = '_SRToolsPanel'
 
-# Pin to the toolbar only on these panels. Other configured panels still get a
-# button inside the panel, but we do not force the pin on every start.
-DEFAULT_PROMOTE_ON = (SR_TOOLS_PANEL_ID, 'SolidScriptsAddinsPanel')
-
-
-def normalize_panel_ids(raw, defaults=None):
-    """Return a de-duplicated list of panel id strings, or defaults if empty/invalid."""
-    defaults = list(defaults or DEFAULT_PANEL_IDS)
-    if not isinstance(raw, list):
-        return defaults
-    ids = []
-    seen = set()
-    for item in raw:
-        if not isinstance(item, str):
-            continue
-        pid = item.strip()
-        if not pid or pid in seen:
-            continue
-        ids.append(pid)
-        seen.add(pid)
-    return ids or defaults
+# Places older versions put SR buttons. stop() and run() clear a button out of these too, so an
+# upgrade in a running Fusion leaves nothing behind. SRToolsPanel is the old shared panel.
+LEGACY_PANEL_IDS = ('SolidScriptsAddinsPanel', 'SolidMakePanel', 'InsertPanel', 'SRToolsPanel')
 
 
-def load_panel_ids(folder=None):
-    data = settings.load(SETTINGS_NAME, DEFAULTS, folder)
-    return normalize_panel_ids(data.get('panel_ids'))
+def panel_id(cmd_id):
+    """The id of the one panel that holds cmd_id on the SR Tools tab."""
+    return cmd_id + PANEL_SUFFIX
 
 
-def save_panel_ids(panel_ids, folder=None):
-    ids = normalize_panel_ids(panel_ids)
-    return settings.save(SETTINGS_NAME, {'panel_ids': ids}, folder)
-
-
-def ensure_sr_tools_panel(ui):
-    """Create the SR Tools tab and panel in the Design workspace if they are missing."""
+def _tab(ui, create):
     ws = ui.workspaces.itemById(DESIGN_WORKSPACE_ID)
     if not ws:
         return None
     tab = ws.toolbarTabs.itemById(SR_TOOLS_TAB_ID)
-    if not tab:
+    if not tab and create:
         tab = ws.toolbarTabs.add(SR_TOOLS_TAB_ID, SR_TOOLS_TAB_NAME)
-    panel = tab.toolbarPanels.itemById(SR_TOOLS_PANEL_ID)
-    if not panel:
-        panel = tab.toolbarPanels.add(SR_TOOLS_PANEL_ID, SR_TOOLS_PANEL_NAME)
-    return panel
+    return tab
 
 
-def add_command(ui, cmd_def, cmd_id, panel_ids=None, promote_on=None):
-    """Add cmd_def to each configured panel. Missing built-in panels are skipped.
+def _delete_controls(panel, cmd_id):
+    ctl = panel.controls.itemById(cmd_id)
+    while ctl:
+        ctl.deleteMe()
+        ctl = panel.controls.itemById(cmd_id)
 
-    The SR Tools panel is created when it is in the list. Returns the panel ids
-    that actually received a control.
-    """
-    panel_ids = list(panel_ids if panel_ids is not None else load_panel_ids())
-    promote_on = set(promote_on if promote_on is not None else DEFAULT_PROMOTE_ON)
-    placed = []
-    for pid in panel_ids:
+
+def _clear_legacy(ui, cmd_id):
+    for pid in LEGACY_PANEL_IDS:
         panel = ui.allToolbarPanels.itemById(pid)
-        if panel is None and pid == SR_TOOLS_PANEL_ID:
-            panel = ensure_sr_tools_panel(ui)
-        if panel is None:
-            continue
-        old = panel.controls.itemById(cmd_id)
-        while old:
+        if panel:
+            _delete_controls(panel, cmd_id)
+    old = ui.allToolbarPanels.itemById('SRToolsPanel')
+    if old and old.controls.count == 0:
+        try:
             old.deleteMe()
-            old = panel.controls.itemById(cmd_id)
-        ctl = panel.controls.addCommand(cmd_def)
-        # Default pin only, set once on the new control; never isPromoted, so Fusion
-        # keeps the user's own pin/unpin choice across restarts.
-        ctl.isPromotedByDefault = pid in promote_on
-        placed.append(pid)
-    return placed
+        except Exception:
+            pass
+
+
+def add_command(ui, cmd_def, cmd_id, label=None):
+    """Put cmd_def on its own panel on the SR Tools tab, pinned by default so the icon shows.
+
+    label is the text shown under the icon (the panel name); defaults to the command's name.
+    Returns the panel id, or None when the Design workspace is missing.
+    """
+    _clear_legacy(ui, cmd_id)
+    tab = _tab(ui, create=True)
+    if tab is None:
+        return None
+    pid = panel_id(cmd_id)
+    panel = tab.toolbarPanels.itemById(pid)
+    if not panel:
+        panel = tab.toolbarPanels.add(pid, label or cmd_def.name)
+    _delete_controls(panel, cmd_id)
+    ctl = panel.controls.addCommand(cmd_def)
+    # Default pin only; never set isPromoted, so Fusion keeps the user's own pin or unpin choice.
+    ctl.isPromotedByDefault = True
+    return pid
 
 
 def remove_command(ui, cmd_id):
-    """Delete every toolbar control for cmd_id, not just the currently configured list.
-
-    Settings may have changed since start, so we walk all panels. If the SR Tools
-    panel (and its tab) are empty afterwards, they are removed too.
-    """
-    all_panels = ui.allToolbarPanels
-    for i in range(all_panels.count):
-        panel = all_panels.item(i)
-        if not panel:
-            continue
-        ctl = panel.controls.itemById(cmd_id)
-        while ctl:
-            ctl.deleteMe()
-            ctl = panel.controls.itemById(cmd_id)
-    _remove_empty_sr_tools(ui)
-
-
-def _remove_empty_sr_tools(ui):
-    panel = ui.allToolbarPanels.itemById(SR_TOOLS_PANEL_ID)
-    if panel and panel.controls.count == 0:
-        try:
-            panel.deleteMe()
-        except Exception:
-            return
-    ws = ui.workspaces.itemById(DESIGN_WORKSPACE_ID)
-    if not ws:
+    """Remove cmd_id's button and its panel; remove the SR Tools tab when no panel is left on it."""
+    _clear_legacy(ui, cmd_id)
+    tab = _tab(ui, create=False)
+    if tab is None:
         return
-    tab = ws.toolbarTabs.itemById(SR_TOOLS_TAB_ID)
-    if not tab:
-        return
+    panel = tab.toolbarPanels.itemById(panel_id(cmd_id))
+    if panel:
+        _delete_controls(panel, cmd_id)
+        if panel.controls.count == 0:
+            try:
+                panel.deleteMe()
+            except Exception:
+                pass
     if tab.toolbarPanels.count == 0:
         try:
             tab.deleteMe()
