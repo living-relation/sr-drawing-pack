@@ -569,3 +569,11 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: changes to the lifecycle section first (E5b); this chat as sole coordinator (E6b); two coordinators (E6c).
 - Supersedes: "one stream at a time" in ADR-062 (it lasted until the usage reset).
 - Reopen if: none.
+
+## ADR-069: Third angle is the template default (2026-11-30, Daniel)
+- Status: Accepted
+- Context: PR #53 added first-angle projection as a drawing setting.
+- Decision: Every new drawing uses third-angle projection unless the user picks first angle for that drawing. The template, the engine defaults and the editor all start in third angle.
+- Rejected: first angle as default.
+- Supersedes: none.
+- Reopen if: none.
