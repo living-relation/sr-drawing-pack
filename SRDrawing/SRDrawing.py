@@ -126,7 +126,7 @@ def run(context, pdf_path=None):
         cd = ui.commandDefinitions.addButtonDefinition(
             CMD_ID, 'SR Drawing',
             'Create a four-view drawing of the active design and export a PDF',
-            os.path.join(_HERE, 'resources', 'icon'))
+            os.path.join(_HERE, 'resources', 'drawing'))
         h = _Created()
         cd.commandCreated.add(h)
         _handlers.append(h)
