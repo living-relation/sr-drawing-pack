@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SR Drawing Editor</title>
+<style>
+  @font-face { font-family: "DejaVu Sans"; src: url("/font/DejaVuSans.ttf"); font-weight: 400; }
+  @font-face { font-family: "DejaVu Sans"; src: url("/font/DejaVuSans-Bold.ttf"); font-weight: 700; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: "DejaVu Sans", sans-serif; font-size: 13px; color: #1c1c1c; background: #eceae4;
+    display: grid; grid-template-rows: auto auto 1fr auto; height: 100vh;
+  }
+  header, nav, footer {
+    display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: #f7f6f2;
+    border-bottom: 1px solid #cfcabe; flex-wrap: wrap;
+  }
+  footer { border-bottom: 0; border-top: 1px solid #cfcabe; }
+  h1 { font-size: 15px; margin: 0 10px 0 0; }
+  #file { color: #555; max-width: 40ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #file.dirty::after { content: " (not saved)"; color: #8a1f1f; }
+  .spacer { flex: 1; }
+  main { display: grid; grid-template-columns: 1fr 320px; min-height: 0; }
+  #sheet { overflow: auto; min-width: 0; min-height: 0; padding: 14px; background: #d5d1c8; }
+  #sheet.fit svg { width: 100%; height: 100%; }
+  #sheet svg { display: block; margin: 0 auto; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+  #sheet [data-key] { cursor: pointer; }
+  #sheet [data-drag] { cursor: grab; }
+  .vframe { fill: #000; fill-opacity: 0; stroke: #2a6fdb; stroke-opacity: 0; stroke-width: 0.6; cursor: move; }
+  .vframe:hover { stroke-opacity: 0.45; }
+  .vframe.sel { stroke-opacity: 1; stroke-width: 0.8; }
+  .vframe.ghost { stroke-opacity: 1; stroke-dasharray: 2 1.5; }
+  .vlink { stroke: #2a6fdb; stroke-width: 0.35; stroke-dasharray: 2 1.5; fill: none; pointer-events: none; }
+  aside { overflow: auto; background: #f7f6f2; border-left: 1px solid #cfcabe; padding: 10px 12px 20px; }
+  h2 { font-size: 13px; margin: 14px 0 6px; }
+  h2:first-child { margin-top: 0; }
+  button, select, input { font: inherit; font-size: 13px; }
+  button {
+    background: #fff; border: 1px solid #8d887c; border-radius: 4px; padding: 3px 8px; cursor: pointer;
+  }
+  button:disabled { opacity: 0.45; cursor: default; }
+  button.on { font-weight: 700; border-color: #1c1c1c; background: #fff8dc; }
+  button.primary { background: #1c1c1c; color: #fff; border-color: #1c1c1c; }
+  .grid4 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; width: 210px; }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .muted { color: #555; font-size: 12px; margin: 4px 0; white-space: pre-wrap; }
+  .scale-row { display: grid; grid-template-columns: 90px 1fr; gap: 6px; align-items: center; margin: 4px 0; }
+  .scale-row .custom { display: flex; gap: 4px; grid-column: 2; }
+  .scale-row .custom[hidden] { display: none; }
+  .scale-row .custom input { width: 80px; }
+  .scale-row.sheet { font-weight: 700; border-bottom: 1px solid #cfcabe; padding-bottom: 6px; }
+  .opt-row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+  .opt-row input { width: 58px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { margin: 0 0 4px; }
+  .rowbtn { width: 100%; text-align: left; }
+  .rowbtn.on { outline: 2px solid #c98400; }
+  .bad-list { color: #9a2a12; font-size: 12px; padding-left: 16px; }
+  #thumb { width: 160px; height: 110px; background: #fff; border: 1px solid #cfcabe; display: block; }
+  #bang { width: 28px; height: 28px; font-weight: 700; background: #f5c400; border: 1px solid #1c1c1c; }
+  #bang[hidden] { display: none; }
+  #status.bad { color: #8a1f1f; }
+  #status a { color: #1c4fa0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>SR Drawing Editor</h1>
+  <span id="file"></span>
+  <span class="spacer"></span>
+  <button id="open" type="button" title="Open a drawing file">Open&hellip;</button>
+  <button id="save" type="button" title="Save (Ctrl+S)">Save</button>
+  <button id="save-as" type="button">Save as&hellip;</button>
+  <button id="pdf" type="button">Export PDF</button>
+  <button id="dxf" type="button">Export DXF</button>
+  <button id="undo" type="button" title="Undo (Ctrl+Z)">Undo</button>
+  <label>Zoom <select id="zoom">
+    <option value="fit">Fit</option><option value="0.5">50%</option>
+    <option value="1">100% (true size)</option><option value="1.5">150%</option><option value="2">200%</option>
+  </select></label>
+</header>
+<nav>
+  <span id="tabs"></span>
+  <button id="add-sheet" type="button">+ Sheet</button>
+  <button id="remove-sheet" type="button">Remove sheet</button>
+</nav>
+<main>
+  <div id="sheet" class="fit"></div>
+  <aside>
+    <h2>View</h2>
+    <p id="view-info" class="muted">Click a view to select it. Drag a view to move it.</p>
+    <div id="view-tools" hidden>
+      <div class="muted">Make a projected view:</div>
+      <div class="grid4">
+        <button style="grid-area: 1 / 2" type="button" data-side="top">Above</button>
+        <button style="grid-area: 2 / 1" type="button" data-side="left">Left</button>
+        <button style="grid-area: 2 / 3" type="button" data-side="right">Right</button>
+        <button style="grid-area: 3 / 2" type="button" data-side="bottom">Below</button>
+      </div>
+      <div class="actions">
+        <button id="break-link" type="button">Break link</button>
+        <button id="delete-view" type="button" title="Delete key">Delete view</button>
+      </div>
+    </div>
+    <h2>Scale</h2>
+    <div id="scales"></div>
+    <ul id="layout-problems" class="bad-list"></ul>
+    <h2>View quality</h2>
+    <div class="opt-row"><label>Preset <select id="preset"></select></label></div>
+    <h2>Small lines</h2>
+    <div class="opt-row">
+      <label>Min line <input id="min-line" type="number" min="0" step="0.05"> mm</label>
+      <label>Outline under <input id="small-feature" type="number" min="0" step="0.5"> mm</label>
+      <button id="apply-lines" type="button">Apply</button>
+    </div>
+    <h2>BOM item</h2>
+    <img id="thumb" alt="">
+    <p id="part" class="muted">Click a BOM row.</p>
+    <div class="actions">
+      <button id="split-above" type="button" disabled>Split above</button>
+      <button id="split-below" type="button" disabled>Split below</button>
+    </div>
+    <p class="muted">Drag a table's top band to move that piece. Drag a balloon to move it.</p>
+    <h2>BOM</h2>
+    <ul id="bom"></ul>
+    <h2>Suggestions</h2>
+    <ul id="sugs"></ul>
+  </aside>
+</main>
+<footer>
+  <button id="bang" type="button" hidden>!</button>
+  <span id="status"></span>
+</footer>
+<script src="/editor.js"></script>
+</body>
+</html>

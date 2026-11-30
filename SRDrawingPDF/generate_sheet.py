@@ -28,9 +28,8 @@ _VIEWS = (
 
 
 def editor_script():
-    """dev/sheet_demo.py next to this add-in, following a junction. None if it is not there."""
-    root = os.path.dirname(os.path.realpath(_HERE))
-    path = os.path.join(root, 'dev', 'sheet_demo.py')
+    """The drawing editor inside this add-in folder (drawing_editor/server.py). None if it is not there."""
+    path = os.path.join(os.path.realpath(_HERE), 'drawing_editor', 'server.py')
     return path if os.path.isfile(path) else None
 
 
@@ -107,20 +106,24 @@ def write_outputs(out_dir, doc):
     return json_path, pdf_path
 
 
-def launch_editor(json_path, popen=None):
-    """Start the local editor on this drawing. Returns the process, or None."""
+def launch_editor(json_path, popen=None, read_folder=None):
+    """Open the drawing editor window on this drawing. read_folder (the Fusion read) lets it draw the view
+    lines again, since they are not in drawing.json. Returns the process, or None."""
     script = editor_script()
     if script is None:
         return None
     popen = popen or subprocess.Popen
-    return popen([sys.executable, script, '--drawing', json_path])
+    argv = [sys.executable, script, '--drawing', json_path, '--open']
+    if read_folder:
+        argv += ['--fusion', read_folder]
+    return popen(argv)
 
 
 def generate(out_dir, open_editor=False, popen=None):
     """Write drawing.json and sheet.pdf. Open the editor when asked. Do not wait."""
     doc = build_drawing(out_dir)
     json_path, pdf_path = write_outputs(out_dir, doc)
-    editor = launch_editor(json_path, popen) if open_editor else None
+    editor = launch_editor(json_path, popen, read_folder=out_dir) if open_editor else None
     return {'json': json_path, 'pdf': pdf_path, 'editor': editor, 'project': doc['properties'].get('project') or ''}
 
 
