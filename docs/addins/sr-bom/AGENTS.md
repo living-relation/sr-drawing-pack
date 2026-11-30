@@ -7,6 +7,7 @@
 - This is the SR BOM Fusion add-in. Keep the add-in folder (`SRBom/`) self-contained: the shared
   helper lives in `SRBom/sr_fusion_common/` so a junction of `SRBom` into Fusion's AddIns folder works.
 - Do not write assembly instructions such as tightening torque or threadlocker notes.
+- Toolbar: one button per add-in, on the SR Tools tab only; workflow steps are automatic, never extra buttons; new buttons need Daniel's OK; flag overlaps at once (see sr-fastener `docs/TEAM-FUSION-ADDINS.md`).
 - Live Fusion tests: take the machine's Fusion lock first, and never touch other people's open documents.
   The smoke test closes its own design without saving.
 - This is the only agent rules file in the repo. Do not add a CLAUDE.md or any other agent file; put rules here.

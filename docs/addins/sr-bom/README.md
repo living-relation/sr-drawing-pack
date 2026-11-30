@@ -24,7 +24,7 @@ Replace `<path-to-this-clone>` with this repo's clone path on that PC. The activ
 
 ## Features
 
-- **Toolbar button** \"SR BOM\" on the **SR Tools** tab in the Design workspace (its own panel, nowhere else).
+- **Toolbar button** "SR BOM" on the **SR Tools** tab in the Design workspace (its own panel, nowhere else).
 - Counts every component (pieces per part) in one of three styles: top level, indented, or parts only.
 - Fills part number, description and material from a `build.json`.
 - The table can be edited by hand. **Apply + export** writes Fusion-writable fields back onto the components, then saves `<design>_BOM.csv`, `<design>_BOM.xlsx` and `<design>_BOM_report.txt`.
