@@ -24,43 +24,38 @@ Each manifest `"type"` is `addin`. Each button name below is the command name th
 ### SR Fastener
 
 - Button: **SR Fastener** (command id `srFastenerInsertCmd`).
-- Design workspace, **SOLID** tab, **Insert** panel, on the panel face.
-- Design workspace, **SOLID** tab, **SR Tools** panel (panel id `SRToolsPanel`), on the panel face. The add-in creates this panel on the SOLID tab when it is missing.
-- **Add-ins** panel (panel id `SolidScriptsAddinsPanel`), in the drop-down. The README calls this **Utilities > Add-ins**. The code puts it on tab id `ToolsTab`.
+- Design workspace, **SR Tools** tab, on its own panel. Nowhere else (see [Where SR Tools shows up](#where-sr-tools-shows-up)).
 - Full notes: [README](https://github.com/living-relation/sr-fastener/blob/main/README.md).
 
 ### SR BOM
 
 - Button: **SR BOM** (command id `srBomCmd`).
-- Panels: `SolidScriptsAddinsPanel` (README: **Utilities > Add-ins**), `SolidMakePanel` (README: **Make**), `InsertPanel` (README: **Insert**), and `SRToolsPanel` (panel name **SR Tools**).
-- First pin (on the panel face) is set for **SR Tools** and **Add-ins**. **Insert** and **Make** get the command in the drop-down. Fusion keeps your later pin or unpin.
-- If `SRToolsPanel` already exists, this add-in reuses it. If it does not, the code creates an **SR Tools** tab (tab id `SRToolsTab`) in the Design workspace and puts the **SR Tools** panel on that tab.
+- Design workspace, **SR Tools** tab, on its own panel. Nowhere else.
 - Full notes: [README](https://github.com/living-relation/sr-bom/blob/main/README.md).
 
 ### SR Export
 
 - Button: **SR Export** (command id `srExportCmd`).
-- Same panels, same first-pin rules, and the same SR Tools tab-or-reuse rule as SR BOM.
+- Design workspace, **SR Tools** tab, on its own panel. Nowhere else.
 - Full notes: [README](https://github.com/living-relation/sr-export/blob/main/README.md).
 
 ### SR Drawing PDF
 
 - Button: **SR Drawing PDF** (command id `srDrawingPdfCmd`).
-- Same panels, same first-pin rules, and the same SR Tools tab-or-reuse rule as SR BOM.
+- Design workspace, **SR Tools** tab, on its own panel. Nowhere else.
 - Open a saved design before you click the button. The GitHub repo blurb still says "script". The manifest type is `addin`, and the README installs it as an add-in.
 - The folder also contains a sheet editor (`sheet2d`). The README says that editor is not on this button yet.
 - Full notes: [README](https://github.com/living-relation/sr-drawing-pdf/blob/main/README.md).
 
 ### Where SR Tools shows up
 
-Whoever starts first creates the shared **SR Tools** panel:
+Every SR button goes in one place only: the **SR Tools** tab (tab id `SRToolsTab`) in the Design workspace.
 
-- **SR Fastener** creates it on the **SOLID** tab.
-- **SR BOM**, **SR Export**, and **SR Drawing PDF** reuse that panel if it is already there. If they start first, they create an **SR Tools** tab and put the panel on that tab.
-
-SR Fastener puts its button on the face of **Insert** and **SR Tools** every time it starts. The other three only set the first pin, then leave your choice alone.
-
-The code comment in SR BOM, SR Export, and SR Drawing PDF says `SolidScriptsAddinsPanel` is Utilities / Add-Ins, and that some Fusion builds put that panel under the **Manage** tab. Which tab you see is **unverified** here (no live Fusion window).
+- Whichever SR add-in starts first creates the tab; the others reuse it.
+- Each button has its own panel on the tab, named after the button, so the name shows under the icon. Fusion has no text option for a toolbar button; the panel name is the only text it shows.
+- The button is pinned on its panel by default (`isPromotedByDefault`). Fusion keeps your later pin or unpin.
+- Nothing is placed while an add-in is not running. Stopping an add-in removes its buttons and panels; the tab goes when no SR panel is left.
+- No Add-Ins, Make, Insert or other panel, no other tab and no quick-access toolbar gets an SR button. The old `panels.json` settings are ignored.
 
 ## Not add-ins
 

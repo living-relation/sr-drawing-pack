@@ -7,7 +7,7 @@ on both sides of every picked hole.
 
 Team install and toolbar buttons for every SR Fusion add-in: [docs/TEAM-FUSION-ADDINS.md](docs/TEAM-FUSION-ADDINS.md).
 
-![SR Fastener button in the Insert panel](docs/screenshots/button.png)
+![SR Fastener button (older screenshot, taken when the button was still on the Insert panel)](docs/screenshots/button.png)
 
 ![SR Fastener dialog](docs/screenshots/dialog.png) ![SR Fastener dialog for a nut](docs/screenshots/dialog-nut.png)
 
@@ -29,8 +29,7 @@ Replace `<path-to-this-clone>` with this repo's clone path on that PC. The activ
 
 ## What it does
 
-- **Toolbar button** "SR Fastener" on more than one panel: by default the Design workspace Solid tab **Insert**
-  panel, an **SR Tools** panel on the Solid tab, and Utilities > Add-ins. The panel list is configurable (see
+- **Toolbar button** "SR Fastener" on the **SR Tools** tab in the Design workspace, and nowhere else (see
   [Where the buttons go](#where-the-buttons-go)).
 - **Dialog:** Units, Part (screws, nuts or washers), Type, Size, Length (screws only), Material, hole selection,
   "Match size to first hole" (on every time the dialog opens), "Flip direction", "Cosmetic thread" (screws
@@ -245,7 +244,7 @@ as the dimension source only.
 1. Clone this repo and keep the folder on disk.
 2. Create the AddIns junction as described in [How this add-in is installed](#how-this-add-in-is-installed). Do not copy the folder into AddIns; a copy will not follow `git pull`.
 3. In Fusion, press **Shift+S**, open the **Add-Ins** tab, select **SR Fastener**, tick **Run on Startup**, and click **Run**. After a later `git pull`, restart the add-in the same way (**Stop**, then **Run**) or restart Fusion.
-4. The button shows up in the Insert panel, the SR Tools panel and Utilities > Add-ins.
+4. The button shows up on the SR Tools tab.
 
 Settings (last type, size, length, material and stack rows) are saved in `%APPDATA%\SRFastener\settings.json`.
 
@@ -254,28 +253,9 @@ To share it with the team, each person clones `https://github.com/living-relatio
 
 ## Where the buttons go
 
-The **SR Fastener** button can show on any number of Fusion toolbar panels at once. By default it is on:
+The **SR Fastener** button goes in one place only: the **SR Tools** tab in the Design workspace, on its own panel named after the button, so the name shows under the icon. The SR Tools tab is shared with SR BOM, SR Export and SR Drawing. Nothing is placed anywhere while the add-in is not running; stopping the add-in removes its button and panel, and the SR Tools tab goes away when no SR add-in is running. No other panel, tab or toolbar gets a button.
 
-- the Design workspace SOLID tab **Insert** panel (on the panel face)
-- the **SR Tools** panel (the add-in creates this panel on the SOLID tab, on the panel face)
-- **Utilities > Add-ins** (in the drop-down)
-
-Make is not in the default list. You can add it with panel id `SolidMakePanel`, or add any other Fusion toolbar panel.
-
-To change where it shows, copy [panels.example.json](panels.example.json) to `%APPDATA%\SRFastener\panels.json`, edit it, then Stop and Run the add-in (or restart Fusion). If that file is missing, unreadable, or lists nothing valid, the defaults above are used.
-
-| Key | Meaning |
-|---|---|
-| `panel` | Fusion toolbar panel id, e.g. `InsertPanel`, `SolidCreatePanel`, `SolidScriptsAddinsPanel`, or a new id such as `SRToolsPanel` |
-| `workspace` | workspace id, default `FusionSolidEnvironment` (Design) |
-| `tab` | tab id used to create a new panel, default `SolidTab` |
-| `name` | name shown for a panel the add-in creates |
-| `create` | `true` to create the panel if it does not exist |
-| `promote` | `true` to show the button on the panel face, not only in its drop-down |
-
-An entry can also be just the panel id as a string. Bad entries are skipped and listed in a message when the add-in
-starts. On stop the add-in removes every button it added, the command, and any panel it created that is left
-empty (other SR add-ins can share the SR Tools panel).
+Older versions also put the button on the Insert and Add-ins panels and read `%APPDATA%\SRFastener\panels.json`; both are gone, and an old `panels.json` file is ignored.
 
 ## Press-in (PEM)
 
