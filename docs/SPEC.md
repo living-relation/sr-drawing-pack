@@ -104,6 +104,28 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 - The drawing file is saved next to its model. Every assembly and machined part gets a drawing.
 - Part models are STEP, usable in Fusion.
 
+## Design lifecycle, steps 1-9 (proposal 2026-11-30; Daniel approves before build)
+
+What the user does (on screen) and what runs behind it, from model to new rev. Vault side: EasyPDM fork
+`docs/SPEC.md` (V1 to V8). Gaps are marked **GAP**.
+
+| Step | On screen | Behind it | Source |
+|---|---|---|---|
+| 1. Design | User models in Fusion; the model lives in the Fusion hub as a living or prototype file | nothing | ADR-064 |
+| 2. Get part numbers | Add-in button lists made components with a blank part number; user clicks Get | Vault counter hands out PRT / SUB / ASY / CBL / WIR-#### and records who took them; add-in writes them into each Fusion component. Bought and customer parts keep their maker / customer number. Vault unreachable: no number, drawing stays DRAFT | ADR-058, ADR-064, vault V1 |
+| 3. Make drawing | Add-in "Make drawing": pre-flight list (missing number, description, material); user picks style, sheets, size, default views, auto-dimension scheme, render mode, outputs (PDF always; DXF and expected maker files by part type) | Add-in exports AP242 STEP + sr-export `bom.json`; STEP sha256 = fingerprint; engine draws views (under 2 min), indented BOM, title block from Fusion fields | ADR-028, 029, 051, 052, 056, 062 |
+| 4. Review and edit | Editor window opens every generated drawing; user edits, annotates, adds sheets and views | Editor works on the drawing file, not the PDF | ADR-024, 037, review rule |
+| 5. Save | Save | Drawing file written: sheets, views (direction, scale, position), annotations, BOM placement, fingerprint, 2D view lines; PDF and DXF exported from it | ADR-059 |
+| 6. Save to vault | "Save to vault" window: outputs checklist, attach outside maker files (G-code, .nc) | Package to the vault: hand-over JSON (children, fingerprints, file roles), PDF, DXF, drawing file, STEP (view only), GLB for the 3D viewer; vault checks numbers and fingerprints, stamps maker files; item status "in work" | ADR-060, 063, 066, vault V2, V3, V-013 |
+| 7. Approve and release | Approver (not the author) approves in the vault | Release check for assemblies (every custom child complete, fingerprints match); rev letter per ADR-011; PDF stamped with number, rev, date | ADR-011, 061, vault V5, V8, V-010, V-011 |
+| 8. Model changes | User changes the Fusion model, then opens its drawing from the add-in: banner "Model changed: update views?" | Add-in exports a fresh STEP and compares fingerprints; views regenerate in place; annotations re-attach by geometry, the rest flagged for the user (**GAP**: re-attach method unproven). On upload the vault marks the old drawing and maker files stale and flags parents "review needed"; approval gives a new rev letter, a drawing-only change a decimal (C to C.01) | ADR-011, 061, vault V4 |
+| 9. Edit a vault drawing | Vault "Check out", then add-in "Open from vault" | Vault locks the item; drawing file downloads into the editor (Fusion open on the model for any view update); "Check in" uploads a new version through step 6 | ADR-059, vault V7 |
+
+- **GAP** drawing file name and format (proposal: one JSON file, `<part number>.srdrawing`).
+- **GAP** annotation re-attach after a model change (RESEARCH "Annotations that survive a model change").
+- **GAP** exploded views on sheets need exploded positions in sr-export's data file (ADR-062, C2a); the 3D viewer's
+  explode is for looking only (ADR-067).
+
 ## Interfaces
 
 - Input: Fusion design (f3d preferred, STEP if needed). See ADR-008.
