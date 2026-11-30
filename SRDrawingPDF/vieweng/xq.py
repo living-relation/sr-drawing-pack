@@ -360,6 +360,29 @@ def _simplify(pts, tol):
     return [pts[i] for i in np.nonzero(keep)[0]]
 
 
+def _simplify_many(runs, tol):
+    """_simplify for many point arrays. Runs that are straight within tol are settled in one numpy pass."""
+    import numpy as np
+    out = list(runs)
+    idx = [i for i, run in enumerate(runs) if len(run) >= 3]
+    if not idx or tol <= 0:
+        return out
+    lens = np.array([len(runs[i]) for i in idx])
+    cat = np.concatenate([np.asarray(runs[i], dtype=float) for i in idx])
+    starts = np.r_[0, np.cumsum(lens)[:-1]]
+    p = np.repeat(cat[starts], lens, axis=0)
+    d = np.repeat(cat[starts + lens - 1], lens, axis=0) - p
+    length2 = (d * d).sum(axis=1)
+    t = np.clip(((cat - p) * d).sum(axis=1) / np.where(length2 > 0, length2, 1.0), 0.0, 1.0)
+    t = np.where(length2 > 0, t, 0.0)
+    gap = cat - (p + t[:, None] * d)
+    worst = np.maximum.reduceat(np.hypot(gap[:, 0], gap[:, 1]), starts)
+    for k, i in enumerate(idx):
+        run = runs[i]
+        out[i] = [run[0], run[-1]] if worst[k] <= tol else _simplify(run, tol)
+    return out
+
+
 def _thin_polylines(lines, tol):
     """Polylines with the points that add nothing dropped. Curves are left as they are."""
     out = []
@@ -1392,8 +1415,14 @@ def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward
                 continue
             index = np.nonzero(np.repeat(mask, counts))[0]
             runs = _runs(flat[index], keep[index], counts[mask])
-            # Close breaks of about two pixels. Back edges stay out: they were not kept.
-            bridged = bridge_gaps([[(float(x), float(y)) for x, y in run] for run in runs], 2.0 * px)
+            if wire:
+                # Nothing is hidden, so there are no breaks to close: each edge stays its own line,
+                # thinned before it becomes Python points (a wireframe holds every sample of every edge).
+                bridged = [[(float(x), float(y)) for x, y in run]
+                           for run in _simplify_many(runs, SIMPLIFY_PX * px)]
+            else:
+                # Close breaks of about two pixels. Back edges stay out: they were not kept.
+                bridged = bridge_gaps([[(float(x), float(y)) for x, y in run] for run in runs], 2.0 * px)
             for poly in bridged:
                 if len(poly) < 2:
                     continue

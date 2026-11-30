@@ -52,6 +52,13 @@ def test_polylines_drop_points_that_add_nothing():
     square = [(0, 0), (0.5, 0), (1, 0), (1, 0.5), (1, 1), (0, 1), (0, 0)]
     assert _simplify(square, 0.01) == [(0, 0), (1, 0), (1, 1), (0, 1), (0, 0)]
     assert _simplify([(0, 0), (1, 1)], 0.1) == [(0, 0), (1, 1)]
+    from vieweng.xq import _simplify_many
+    import numpy as np
+    many = _simplify_many([np.array(straight), np.array(arc), np.array(square, float), np.array([(0, 0), (1, 1)])],
+                          0.002)
+    assert [tuple(p) for p in many[0]] == [straight[0], straight[-1]]
+    assert [tuple(p) for p in many[1]] == [tuple(p) for p in _simplify(np.array(arc), 0.002)]
+    assert len(many[2]) == 5 and len(many[3]) == 2
 
 
 def _seg_dist(p, a, b):
@@ -94,6 +101,18 @@ def test_wireframe_shows_edges_the_visible_view_hides(tmp_path):
     assert _circles(vis['front']) == []  # the hole is behind the front face
     assert len(_circles(wire['front'])) == 2  # both hole rims, drawn solid
     assert all(ln['style'] in ('vis', 'thin', 'ctr') for ln in wire['front']['lines'])
+    # Visible: the outline's edges join into one chain. Wireframe: each straight edge stays its own line.
+    assert any(ln['kind'] == 'poly' and len(ln['pts']) > 2 for ln in vis['front']['lines'])
+    assert all(len(ln['pts']) == 2 for ln in wire['front']['lines'] if ln['kind'] == 'poly')
+
+
+def test_step_sheet_keeps_polylines_thin(tmp_path):
+    """A straight outline keeps its corners, not one point per depth pixel (hundreds on this block)."""
+    from sheet2d.engines import get_engine
+    step = _holed_block(tmp_path)
+    views, _t = get_engine('xq').project_views(('front', 'top'), step=step, mode='exact')
+    polys = [ln for v in views.values() for ln in v['lines'] if ln['kind'] == 'poly']
+    assert polys and max(len(ln['pts']) for ln in polys) <= 20
 
 
 def test_step_sheet_writes_a_drawing_file_that_opens_without_the_step(tmp_path):
