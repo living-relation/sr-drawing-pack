@@ -231,3 +231,6 @@ __marimo__/
 *.igs
 *.x_t
 *.sat
+
+# workstation-core: branch checklist, never committed
+TASK.md
