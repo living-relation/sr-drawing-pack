@@ -1,0 +1,508 @@
+// SR Drawing Editor page. The server owns the drawing and every rule; this page draws the scene it gets,
+// turns mouse actions into commands, and sends them one at a time (a queue, so fast clicks cannot race).
+// It repeats one rule for the drag preview only: a linked child slides on one axis.
+'use strict';
+
+var scene = null;
+var drag = null;
+var zoom = 'fit';
+var queue = Promise.resolve();
+var NS = 'http://www.w3.org/2000/svg';
+
+function $(id) { return document.getElementById(id); }
+
+function post(command, args) {
+  return fetch('/api/command', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({command: command, args: args || {}})
+  }).then(function (res) {
+    return res.json().then(function (body) {
+      if (!res.ok) throw new Error(body.error || 'request failed');
+      return body;
+    });
+  });
+}
+
+function run(command, args, after) {
+  queue = queue.then(function () {
+    return post(command, args).then(function (next) {
+      load(next);
+      if (after) after(next.result);
+    }).catch(showError);
+  });
+  return queue;
+}
+
+function showError(err) {
+  var el = $('status');
+  el.textContent = err.message || String(err);
+  el.className = 'bad';
+}
+
+function say(html) {
+  var el = $('status');
+  el.innerHTML = html;
+  el.className = '';
+}
+
+function esc(text) {
+  return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function load(next) {
+  scene = next;
+  draw();
+}
+
+function frameById(id) {
+  return (scene.frames || []).filter(function (f) { return f.id === id; })[0] || null;
+}
+
+// ---- the sheet ----
+function draw() {
+  var host = $('sheet');
+  host.innerHTML = scene.svg;
+  var svg = host.querySelector('svg');
+  sizeSheet();
+  overlay(svg);
+  svg.addEventListener('pointerdown', onDown);
+  svg.addEventListener('pointermove', onMove);
+  svg.addEventListener('pointerup', onUp);
+  header();
+  tabs();
+  viewPanel();
+  scales();
+  part();
+  list();
+  status();
+}
+
+function sizeSheet() {
+  var host = $('sheet');
+  var svg = host.querySelector('svg');
+  if (!svg) return;
+  host.className = zoom === 'fit' ? 'fit' : '';
+  if (zoom === 'fit') {
+    svg.style.width = '';
+    svg.style.height = '';
+  } else {
+    // CSS millimetres: at 100% the sheet is drawn at its paper size.
+    svg.style.width = (scene.sheet.width * parseFloat(zoom)) + 'mm';
+    svg.style.height = (scene.sheet.height * parseFloat(zoom)) + 'mm';
+  }
+}
+
+function overlay(svg) {
+  var H = scene.sheet.height;
+  var g = document.createElementNS(NS, 'g');
+  g.setAttribute('id', 'overlay');
+  (scene.frames || []).forEach(function (f) {
+    var p = f.link.linked ? frameById(f.link.parent) : null;
+    if (!p) return;
+    var line = document.createElementNS(NS, 'line');
+    line.setAttribute('class', 'vlink');
+    line.setAttribute('x1', p.x + p.w / 2);
+    line.setAttribute('y1', H - (p.y + p.h / 2));
+    line.setAttribute('x2', f.x + f.w / 2);
+    line.setAttribute('y2', H - (f.y + f.h / 2));
+    g.appendChild(line);
+  });
+  (scene.frames || []).forEach(function (f) {
+    var r = document.createElementNS(NS, 'rect');
+    r.setAttribute('class', 'vframe' + (f.id === scene.selected_view ? ' sel' : ''));
+    r.setAttribute('x', f.x);
+    r.setAttribute('y', H - (f.y + f.h));
+    r.setAttribute('width', f.w);
+    r.setAttribute('height', f.h);
+    r.setAttribute('data-view', f.id);
+    var t = document.createElementNS(NS, 'title');
+    t.textContent = f.label;
+    r.appendChild(t);
+    g.appendChild(r);
+  });
+  // BOM rows, table bands and balloons stay on top so they can still be clicked.
+  var first = svg.querySelector('[data-balloon], [data-drag], [data-key]');
+  if (first) svg.insertBefore(g, first); else svg.appendChild(g);
+}
+
+function point(svg, e) {
+  var pt = svg.createSVGPoint();
+  pt.x = e.clientX;
+  pt.y = e.clientY;
+  return pt.matrixTransform(svg.getScreenCTM().inverse());
+}
+
+function followers(id) {
+  // The view and every linked descendant: what moves with it.
+  var out = [id];
+  for (var i = 0; i < out.length; i++) {
+    (scene.frames || []).forEach(function (f) {
+      if (f.link.linked && f.link.parent === out[i] && out.indexOf(f.id) < 0) out.push(f.id);
+    });
+  }
+  return out;
+}
+
+function onDown(e) {
+  var svg = e.currentTarget;
+  var view = e.target.closest('[data-view]');
+  var head = e.target.closest('[data-drag]');
+  var balloon = e.target.closest('[data-balloon]');
+  var row = e.target.closest('[data-key]');
+  var start = point(svg, e);
+  if (head) {
+    drag = {mode: 'bom', id: head.getAttribute('data-drag'), x1: parseFloat(head.getAttribute('data-x1')),
+            ytop: parseFloat(head.getAttribute('data-ytop')), start: start, last: start, moved: false};
+  } else if (balloon) {
+    drag = {mode: 'balloon', id: balloon.getAttribute('data-balloon'),
+            x: parseFloat(balloon.getAttribute('data-x')), y: parseFloat(balloon.getAttribute('data-y')),
+            ax: parseFloat(balloon.getAttribute('data-ax')), ay: parseFloat(balloon.getAttribute('data-ay')),
+            start: start, last: start, moved: false};
+  } else if (row) {
+    drag = {mode: 'row', key: row.getAttribute('data-key'), start: start};
+    return;
+  } else if (view) {
+    var f = frameById(view.getAttribute('data-view'));
+    drag = {mode: 'view', frame: f, ids: followers(f.id), start: start, last: start, moved: false};
+  } else {
+    drag = {mode: 'blank', start: start};
+    return;
+  }
+  svg.setPointerCapture(e.pointerId);
+  e.preventDefault();
+}
+
+function viewDelta(d) {
+  var dx = d.last.x - d.start.x;
+  var dy = -(d.last.y - d.start.y);
+  var link = d.frame.link;
+  if (link.linked) {
+    if (link.side === 'left' || link.side === 'right') dy = 0; else dx = 0;
+  }
+  return {dx: dx, dy: dy};
+}
+
+function onMove(e) {
+  if (!drag || !drag.last) return;
+  var p = point(e.currentTarget, e);
+  if (Math.hypot(p.x - drag.start.x, p.y - drag.start.y) > 0.5) drag.moved = true;
+  drag.last = p;
+  if (drag.mode === 'view' && drag.moved) {
+    var d = viewDelta(drag);
+    drag.ids.forEach(function (id) {
+      var r = document.querySelector('[data-view="' + id + '"]');
+      if (r) {
+        r.setAttribute('transform', 'translate(' + d.dx + ' ' + (-d.dy) + ')');
+        r.classList.add('ghost');
+      }
+    });
+  }
+}
+
+function onUp(e) {
+  if (!drag) return;
+  var done = drag;
+  drag = null;
+  var p = point(e.currentTarget, e);
+  if (done.mode === 'row') {
+    if (Math.hypot(p.x - done.start.x, p.y - done.start.y) < 3) run('select_bom_row', {key: done.key});
+    return;
+  }
+  if (done.mode === 'blank') {
+    if (scene.selected_view) run('select_view', {id: null});
+    return;
+  }
+  if (done.mode === 'view') {
+    if (!done.moved) { run('select_view', {id: done.frame.id}); return; }
+    var d = viewDelta(done);
+    run('drag_view', {id: done.frame.id, dx: d.dx, dy: d.dy});
+    return;
+  }
+  if (!done.moved) return;
+  var dx = done.last.x - done.start.x;
+  var dy = -(done.last.y - done.start.y);
+  if (done.mode === 'balloon') {
+    run('move_balloon', {id: done.id, x: done.x + dx, y: done.y + dy, ax: done.ax, ay: done.ay});
+  } else {
+    run('move_bom', {id: done.id, x1: done.x1 + dx, ytop: done.ytop + dy});
+  }
+}
+
+// ---- header and sheet tabs ----
+function header() {
+  var f = $('file');
+  f.textContent = scene.file.name || 'not saved yet';
+  f.title = scene.file.path || '';
+  f.className = scene.file.dirty ? 'dirty' : '';
+  $('undo').disabled = !scene.can_undo;
+  document.title = (scene.file.dirty ? '* ' : '') + (scene.file.name || 'Drawing') + ' - SR Drawing Editor';
+}
+
+function tabs() {
+  var box = $('tabs');
+  box.innerHTML = '';
+  scene.sheets.forEach(function (sh) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = sh.name || sh.id;
+    if (sh.id === scene.sheet.id) b.className = 'on';
+    b.addEventListener('click', function () { run('set_sheet', {sheet: sh.id}); });
+    box.appendChild(b);
+  });
+  $('remove-sheet').disabled = scene.sheet.id === scene.first_sheet;
+  $('remove-sheet').title = scene.sheet.id === scene.first_sheet ?
+    'Sheet 1 carries the full title block and stays' : 'Remove this sheet and everything on it';
+}
+
+// ---- side panel ----
+var SIDE_WORD = {left: 'left of', right: 'right of', top: 'above', bottom: 'below'};
+
+function viewPanel() {
+  var f = frameById(scene.selected_view);
+  var info = $('view-info');
+  $('view-tools').hidden = !f;
+  if (!f) {
+    info.textContent = 'Click a view to select it. Drag a view to move it; its projected views follow.';
+    return;
+  }
+  var text = f.label;
+  if (f.link.linked) {
+    var p = frameById(f.link.parent);
+    var axis = (f.link.side === 'left' || f.link.side === 'right') ? 'left-right' : 'up-down';
+    text += '\nProjected ' + SIDE_WORD[f.link.side] + ' ' + (p ? p.label : 'its parent') +
+      '. Linked: it follows its parent and slides ' + axis + ' only.';
+  } else {
+    text += '\nFree view: moves anywhere.';
+  }
+  info.textContent = text;
+  Array.prototype.forEach.call(document.querySelectorAll('[data-side]'), function (b) {
+    var side = b.getAttribute('data-side');
+    b.disabled = f.sides.indexOf(side) < 0;
+    b.title = b.disabled ? 'The engine cannot draw that view yet' : 'Make the view ' + SIDE_WORD[side] + ' this one';
+  });
+  $('break-link').disabled = !f.link.linked;
+}
+
+function scaleRow(title, current, own, onPick, withSheet, sheetScale) {
+  var row = document.createElement('div');
+  row.className = 'scale-row' + (withSheet ? '' : ' sheet');
+  var name = document.createElement('span');
+  name.textContent = title;
+  var sel = document.createElement('select');
+  var opts = (scene.views.options || []).slice();
+  if (withSheet) {
+    var o = document.createElement('option');
+    o.value = 'sheet';
+    o.textContent = 'Sheet (' + sheetScale + ')';
+    sel.appendChild(o);
+  }
+  var known = !own || opts.indexOf(own) >= 0;
+  opts.forEach(function (label) {
+    var o2 = document.createElement('option');
+    o2.value = label;
+    o2.textContent = label;
+    sel.appendChild(o2);
+  });
+  var co = document.createElement('option');
+  co.value = 'custom';
+  co.textContent = known ? 'Custom…' : 'Custom (' + own + ')';
+  sel.appendChild(co);
+  sel.value = withSheet ? (own ? (known ? own : 'custom') : 'sheet') : (known ? current : 'custom');
+  var box = document.createElement('div');
+  box.className = 'custom';
+  box.hidden = sel.value !== 'custom';
+  var input = document.createElement('input');
+  input.placeholder = '1:30';
+  input.value = known ? '' : (own || current);
+  var set = document.createElement('button');
+  set.type = 'button';
+  set.textContent = 'Set';
+  set.addEventListener('click', function () { if (input.value) onPick(input.value); });
+  box.appendChild(input);
+  box.appendChild(set);
+  sel.addEventListener('change', function () {
+    if (sel.value === 'custom') { box.hidden = false; input.focus(); return; }
+    onPick(sel.value);
+  });
+  row.appendChild(name);
+  row.appendChild(sel);
+  row.appendChild(box);
+  return row;
+}
+
+function scales() {
+  var host = $('scales');
+  host.innerHTML = '';
+  var v = scene.views || {views: []};
+  var sheetScale = v.sheet_scale || '1:1';
+  host.appendChild(scaleRow('Sheet', sheetScale, sheetScale, function (value) {
+    run('set_sheet_scale', {sheet: scene.sheet.id, scale: value});
+  }, false, sheetScale));
+  v.views.forEach(function (view) {
+    if (view.kind === 'detail') return;
+    host.appendChild(scaleRow(view.label, view.shown, view.scale, function (value) {
+      run('set_view_scale', {id: view.id, scale: value});
+    }, true, sheetScale));
+  });
+  var probs = $('layout-problems');
+  probs.innerHTML = '';
+  ((scene.result && scene.result.problems) || []).forEach(function (text) {
+    var li = document.createElement('li');
+    li.textContent = text;
+    probs.appendChild(li);
+  });
+  $('min-line').value = v.min_line_mm;
+  $('small-feature').value = v.small_feature_mm;
+  var preset = $('preset');
+  preset.innerHTML = '';
+  (v.presets || ['draft', 'hq']).forEach(function (name) {
+    var o = document.createElement('option');
+    o.value = name;
+    o.textContent = name === 'hq' ? 'HQ' : 'Draft';
+    preset.appendChild(o);
+  });
+  preset.value = v.preset || 'draft';
+}
+
+function part() {
+  var img = $('thumb');
+  var text = $('part');
+  var sel = scene.selection;
+  var on = !!(sel && sel.key);
+  $('split-above').disabled = !on;
+  $('split-below').disabled = !on;
+  if (sel && sel.thumbnail) {
+    img.src = sel.thumbnail;
+    img.alt = (sel.pn || sel.key) + ' thumbnail';
+  } else {
+    img.removeAttribute('src');
+    img.alt = '';
+  }
+  if (!sel) { text.textContent = 'Click a BOM row.'; return; }
+  var hits = (sel.highlight || []).map(function (h) { return h.type + ' ' + h.element; });
+  text.textContent = 'Item ' + sel.item + '  ' + (sel.pn || '') +
+    (hits.length ? '\nHighlighted: ' + hits.join(', ') : '\nNot on a view or balloon on this drawing.');
+}
+
+function list() {
+  var bom = $('bom');
+  bom.innerHTML = '';
+  scene.bom.forEach(function (row) {
+    var li = document.createElement('li');
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'rowbtn' + (scene.selection && scene.selection.key === row.key ? ' on' : '');
+    b.textContent = row.item + '  ' + row.pn + '  ' + row.desc;
+    b.addEventListener('click', function () { run('select_bom_row', {key: row.key}); });
+    li.appendChild(b);
+    bom.appendChild(li);
+  });
+  if (!scene.bom.length) bom.innerHTML = '<li class="muted">No BOM rows.</li>';
+  var sugs = $('sugs');
+  sugs.innerHTML = '';
+  (scene.suggestions || []).forEach(function (sug) {
+    var li = document.createElement('li');
+    var p = document.createElement('div');
+    p.textContent = sug.text;
+    var row = document.createElement('div');
+    row.className = 'actions';
+    var ok = document.createElement('button');
+    ok.type = 'button';
+    ok.className = 'primary';
+    ok.textContent = 'Accept';
+    ok.addEventListener('click', function () { run('accept_suggestion', {id: sug.id}); });
+    var no = document.createElement('button');
+    no.type = 'button';
+    no.textContent = 'Dismiss';
+    no.addEventListener('click', function () { run('dismiss_suggestion', {id: sug.id}); });
+    row.appendChild(ok);
+    row.appendChild(no);
+    li.appendChild(p);
+    li.appendChild(row);
+    sugs.appendChild(li);
+  });
+  if (!(scene.suggestions || []).length) sugs.innerHTML = '<li class="muted">None open.</li>';
+}
+
+function status() {
+  var bar = scene.status_bar || {open: 0, indicator: null};
+  $('bang').hidden = !bar.indicator;
+  if (scene.result && (scene.result.path || scene.result.paths)) return;   // keep the export / save message
+  say(bar.indicator ? bar.open + (bar.open === 1 ? ' suggestion open' : ' suggestions open') : 'Ready.');
+}
+
+// ---- file and export ----
+function saveAs() {
+  var path = window.prompt('Save the drawing as (full path, .json):', scene.file.path || '');
+  if (path) run('save', {path: path}, function (r) { say('Saved ' + esc(r.path)); });
+}
+
+function save() {
+  if (!scene.file.path) { saveAs(); return; }
+  run('save', {}, function (r) { say('Saved ' + esc(r.path)); });
+}
+
+$('save').addEventListener('click', save);
+$('save-as').addEventListener('click', saveAs);
+$('open').addEventListener('click', function () {
+  if (scene.file.dirty && !window.confirm('This drawing has changes that are not saved. Open another anyway?')) return;
+  var path = window.prompt('Open a drawing file (full path):', '');
+  if (path) run('open', {path: path}, function (r) { say('Opened ' + esc(r.path)); });
+});
+$('pdf').addEventListener('click', function () {
+  run('export_pdf', {}, function (r) {
+    say('PDF written: ' + esc(r.path) + ' (' + r.pages + (r.pages === 1 ? ' page' : ' pages') +
+        ') <a href="/api/file?kind=pdf" target="_blank" rel="noopener">open</a>');
+  });
+});
+$('dxf').addEventListener('click', function () {
+  run('export_dxf', {}, function (r) {
+    say('DXF written: ' + r.paths.map(esc).join(', ') +
+        (r.pictures_left_out ? ' (logo picture left out: DXF R12 has no pictures)' : '') +
+        ' <a href="/api/file?kind=dxf">download</a>');
+  });
+});
+$('undo').addEventListener('click', function () { run('undo'); });
+$('zoom').addEventListener('change', function () { zoom = $('zoom').value; sizeSheet(); });
+$('add-sheet').addEventListener('click', function () { run('add_sheet'); });
+$('remove-sheet').addEventListener('click', function () {
+  var name = (scene.sheet.name || scene.sheet.id);
+  if (window.confirm('Remove ' + name + ' and everything on it?')) run('remove_sheet', {sheet: scene.sheet.id});
+});
+Array.prototype.forEach.call(document.querySelectorAll('[data-side]'), function (b) {
+  b.addEventListener('click', function () {
+    run('project_view', {id: scene.selected_view, side: b.getAttribute('data-side')});
+  });
+});
+$('break-link').addEventListener('click', function () { run('break_link', {id: scene.selected_view}); });
+$('delete-view').addEventListener('click', function () { run('delete_view', {id: scene.selected_view}); });
+$('preset').addEventListener('change', function () { run('set_view_preset', {preset: $('preset').value}); });
+$('apply-lines').addEventListener('click', function () {
+  run('set_view_options', {min_line_mm: $('min-line').value, small_feature_mm: $('small-feature').value});
+});
+$('split-above').addEventListener('click', function () {
+  run('split_table', {row: scene.selection.key, where: 'above'});
+});
+$('split-below').addEventListener('click', function () {
+  run('split_table', {row: scene.selection.key, where: 'below'});
+});
+$('bang').addEventListener('click', function () { $('sugs').scrollIntoView({block: 'nearest'}); });
+
+document.addEventListener('keydown', function (e) {
+  var typing = /^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '');
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); run('undo'); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); return; }
+  if (typing || !scene) return;
+  if ((e.key === 'Delete' || e.key === 'Backspace') && scene.selected_view) {
+    e.preventDefault();
+    run('delete_view', {id: scene.selected_view});
+  } else if (e.key === 'Escape' && scene.selected_view) {
+    run('select_view', {id: null});
+  }
+});
+window.addEventListener('beforeunload', function (e) {
+  if (scene && scene.file.dirty) { e.preventDefault(); e.returnValue = ''; }
+});
+
+fetch('/api/scene').then(function (r) { return r.json(); }).then(load).catch(showError);

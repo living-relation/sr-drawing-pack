@@ -133,6 +133,8 @@ def run(context, pdf_path=None):
         panels.add_command(ui, cd, CMD_ID)
         import sheet_command
         sheet_command.install(ui)
+        import lifecycle_commands
+        lifecycle_commands.install(ui)
     except Exception:
         _app_ui().messageBox('SR Drawing PDF run failed:\n' + traceback.format_exc())
 
@@ -151,6 +153,8 @@ def stop(context):
         _remove_ui(ui)
         import sheet_command
         sheet_command.stop(ui)
+        import lifecycle_commands
+        lifecycle_commands.stop(ui)
         _handlers.clear()
     except Exception:
         pass

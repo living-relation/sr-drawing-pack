@@ -1,0 +1,181 @@
+"""The drawing editor: a local page and the small server behind it. Runs outside Fusion.
+
+    python SRDrawingPDF/drawing_editor/server.py --drawing drawing.json [--fusion READ_FOLDER] [--open]
+    python SRDrawingPDF/drawing_editor/server.py --sample
+
+--drawing  the drawing file to open and save (today the engine's drawing JSON; see docio.py)
+--fusion   the folder fusion_read.py wrote: the model, used to draw view lines and make new views
+--step     a STEP file as the model (needs OCP and the repo's dev/step_mesh.py)
+--sample   the engine's two-sheet sample drawing, to try the editor
+--open     open the page in the default browser (the add-in passes this)
+--port     default 8770. A busy port is refused; with --open a free port is picked instead.
+
+Standard library only; bound to 127.0.0.1. Opened from Fusion by generate_sheet.launch_editor.
+"""
+import argparse
+import json
+import os
+import socket
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_ADDIN = os.path.dirname(_HERE)
+if _ADDIN not in sys.path:
+    sys.path.insert(0, _ADDIN)
+
+from drawing_editor.session import Session  # noqa: E402
+
+STATIC = {'/': ('index.html', 'text/html; charset=utf-8'), '/index.html': ('index.html', 'text/html; charset=utf-8'),
+          '/editor.js': ('editor.js', 'application/javascript; charset=utf-8')}
+FONTS = os.path.join(_ADDIN, 'sheet2d', 'fonts')
+FILE_TYPES = {'pdf': 'application/pdf', 'dxf': 'application/dxf'}
+DEFAULT_PORT = 8770
+
+
+class _Server(ThreadingHTTPServer):
+    allow_reuse_address = False
+    daemon_threads = True
+
+    def server_bind(self):
+        # On Windows two servers can share a port without an error, and the old one keeps answering.
+        if hasattr(socket, 'SO_EXCLUSIVEADDRUSE'):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        ThreadingHTTPServer.server_bind(self)
+
+
+def make_server(session, port=DEFAULT_PORT, host='127.0.0.1'):
+    """An HTTP server for one session. Raises OSError when the port is taken."""
+    return _Server((host, port), _handler(session, threading.Lock()))
+
+
+def _handler(ses, lock):
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, fmt, *args):
+            return
+
+        def _send(self, code, body, ctype='application/json', extra=None):
+            if not isinstance(body, bytes):
+                body = json.dumps(body).encode('utf-8')
+            self.send_response(code)
+            self.send_header('Content-Type', ctype)
+            self.send_header('Content-Length', str(len(body)))
+            self.send_header('Cache-Control', 'no-store')
+            for k, v in (extra or {}).items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            url = urlparse(self.path)
+            if url.path in STATIC:
+                name, ctype = STATIC[url.path]
+                with open(os.path.join(_HERE, 'static', name), 'rb') as handle:
+                    return self._send(200, handle.read(), ctype)
+            if url.path.startswith('/font/'):
+                name = os.path.basename(url.path)
+                font = os.path.join(FONTS, name)
+                if name.endswith('.ttf') and os.path.isfile(font):
+                    with open(font, 'rb') as handle:
+                        return self._send(200, handle.read(), 'font/ttf')
+            if url.path == '/api/scene':
+                with lock:
+                    try:
+                        return self._send(200, ses.scene())
+                    except ValueError as exc:
+                        return self._send(400, {'error': str(exc)})
+            if url.path == '/api/file':
+                kind = (parse_qs(url.query).get('kind') or [''])[0]
+                with lock:
+                    path = ses.exports.get(kind)
+                if kind in FILE_TYPES and path and os.path.isfile(path):
+                    with open(path, 'rb') as handle:
+                        disp = 'inline' if kind == 'pdf' else 'attachment'
+                        return self._send(200, handle.read(), FILE_TYPES[kind],
+                                          {'Content-Disposition': '%s; filename="%s"' % (disp, os.path.basename(path))})
+                return self._send(404, {'error': 'nothing exported yet'})
+            self._send(404, {'error': 'not found'})
+
+        def do_POST(self):
+            if urlparse(self.path).path != '/api/command':
+                return self._send(404, {'error': 'not found'})
+            n = int(self.headers.get('Content-Length') or 0)
+            try:
+                body = json.loads(self.rfile.read(n).decode('utf-8') or '{}')
+            except ValueError:
+                return self._send(400, {'error': 'bad json'})
+            with lock:
+                try:
+                    result = ses.command(body.get('command'), body.get('args') or {})
+                    scene = ses.scene(result)
+                except ValueError as exc:
+                    return self._send(400, {'error': str(exc)})
+            self._send(200, scene)
+
+    return Handler
+
+
+def _model(fusion=None, step=None):
+    """Model parts for the view engine, or None."""
+    if fusion and any(n.startswith('mesh_') and n.endswith('.bin') for n in os.listdir(fusion)):
+        from sheet2d.meshparts import load_fusion_dump
+        return load_fusion_dump(fusion)[0]
+    if step:
+        dev = os.path.join(os.path.dirname(_ADDIN), 'dev')
+        if dev not in sys.path:
+            sys.path.insert(0, dev)
+        from step_mesh import load_step
+        return load_step(step)[0]
+    return None
+
+
+def session_from_args(args):
+    parts = _model(args.fusion, args.step)
+    if args.drawing:
+        from drawing_editor import docio
+        return Session(docio.load(args.drawing), path=args.drawing, parts=parts)
+    if args.sample or not parts:
+        from sheet2d.sample import build_sample
+        return Session(build_sample(), parts=parts, out_dir=args.out)
+    from sheet2d.viewsheet import build_view_sheet
+    title = os.path.splitext(os.path.basename(os.path.normpath(args.step or args.fusion)))[0].upper()
+    doc, _report = build_view_sheet(parts, title, source='STEP' if args.step else 'Fusion')
+    return Session(doc, parts=parts, out_dir=args.out)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description='SR drawing editor')
+    ap.add_argument('--drawing')
+    ap.add_argument('--fusion')
+    ap.add_argument('--step')
+    ap.add_argument('--sample', action='store_true')
+    ap.add_argument('--out', help='folder for exports when the drawing has no file yet')
+    ap.add_argument('--open', action='store_true')
+    ap.add_argument('--port', type=int, default=DEFAULT_PORT)
+    args = ap.parse_args(argv)
+    ses = session_from_args(args)
+    try:
+        httpd = make_server(ses, args.port)
+    except OSError:
+        if not args.open:
+            print('Port %d is in use. Close the other editor or pass --port.' % args.port)
+            return 1
+        httpd = make_server(ses, 0)
+    url = 'http://127.0.0.1:%d/' % httpd.server_address[1]
+    print('Drawing editor: %s' % url)
+    if args.open:
+        import webbrowser
+        webbrowser.open(url)
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        httpd.server_close()
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

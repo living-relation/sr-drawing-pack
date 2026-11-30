@@ -1,23 +1,23 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-drawing-pack
 Branch: main
-Last_Verified_SHA: b4aa9fa
-Updated: 2026-11-27 -- Claude (claude.ai chat, coordinator), AOI timing targets met with hardware shown
+Last_Verified_SHA: d59e0e1
+Updated: 2026-11-30 -- Claude (claude.ai chat, SR Drawing Pack project), streams started; coordination handed back (E6a)
 
 ## Current Goal
-- Objective: One repo for rules and engine (ADR-065). Engine speed targets met; now clear the v4 view defects (BACKLOG 2026-11-27). Viewer (ADR-066/067) done.
-- Spec_Ref: docs/SPEC.md#interfaces
+- Objective: Build the approved design lifecycle (SPEC "Design lifecycle, steps 1-9", E5a) in parallel streams (ADR-062, ADR-068): S1 Fusion add-in (feat/addin-numbers-make-drawing), S2 engine sheets, views and .srdrawing file (feat/engine-sheets-drawing-file), S3 editor shell (feat/editor-shell), S4 vault V1 part numbers in research655/EasyPDM.
+- Spec_Ref: docs/SPEC.md#design-lifecycle-steps-1-9-proposal-2026-11-30-daniel-approves-before-build
 
 ## Active Blocker
 - Status: NONE
-- Detail: AOI timing runs on DansPC (AOI STEP exported via Fusion Compute into the scratch folder). Targets met (RESEARCH 2026-11-27).
+- Detail: none
 
 ## Next Single Step
-- [NEXT] Strengthen the golden test (tests/test_xq_golden.py) so stray lines and fake circles fail it.
+- [NEXT] Coordinator: track the S1-S4 PRs to merge (Branch_States), then strengthen the golden test (tests/test_xq_golden.py) so stray lines and fake circles fail it.
 
 ## Pointers
 - Branch_States: generated (state_manager.py branches)
 - Backlog: BACKLOG.md
-- Latest_ADR: ADR-067
+- Latest_ADR: ADR-068
 - Last_Cleanup: 2026-11-23 @ 818b35e
-- Question_Counter: E4
+- Question_Counter: E6

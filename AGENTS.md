@@ -45,6 +45,9 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
 - `SRDrawingPDF/`: the Fusion add-in (sheet engine `sheet2d/`, view engines `vieweng/`, XQ = exact lines). Keep it
   self-contained so the AddIns junction works. `tests/`: pytest suite. `tools/check.py`: the repo check CI runs.
   `dev/`: local helpers (sheet demo, title editor, timing). `docs/engine/`: install, usage, editor docs.
+- `SRDrawingPDF/srdp_lifecycle/`: rules of the lifecycle buttons (Get part numbers, Make drawing, Save to vault;
+  SPEC steps 2, 3, 6), plain Python and unit-tested; Fusion glue in `lifecycle_fusion.py` and `lifecycle_commands.py`.
+  The vault is reached only through `srdp_lifecycle/vault_client.py`. Hand-over record: `docs/engine/handover-schema.md`.
 - `.claude/rules/drawing-engine.md`: how the engine must draw (read before changing `SRDrawingPDF/`).
 - `viewer/index.html`: view-only 3D model viewer for vault items (ADR-066). Opens a GLB made by
   `python -m vieweng.glb model.step model.glb` (run in `SRDrawingPDF/`). Its hardware name rule mirrors
@@ -53,7 +56,9 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
 - `docs/RESEARCH.md`: test evidence. `docs/REFERENCES.md`: read-only sources and licenses. `docs/DATA-CARD.md`: superseded by ADR-032; kept as reference for any repo that wants it (Daniel, 2026-11-23, H39; ADR-043).
 - `research/fusion-tests/`: one-off test scripts. They need the `SRDP_ROOT` environment variable (path to your clone).
 - `research/spike-b/`: spike B scripts. `views_row.py` and `styled_sheet.py` need `HBCAD_ROOT` (path to a handbuilt-cad clone) and that clone's Python.
-- `research/editor-slice/`: first clickable editor screen (local web page + server). `research/assembly-test/`: test assembly and its drawing package. Each has a README.
+- `SRDrawingPDF/drawing_editor/`: the drawing editor window (review and edit, view links, sheets, save, PDF / DXF),
+  grown from the old `research/editor-slice/`. All drawing-file reads and writes go through its `docio.py`. README there.
+- `research/assembly-test/`: test assembly and its drawing package. It has a README.
 - `research/fusion-data/`: retired (ADR-029); the data file is sr-export's `<name>.bom.json`.
 - `research/thumbnails/`: BOM thumbnails from a STEP with the F3D viewer. Needs `F3D_EXE` (path to f3d.exe).
 - `research/real-test/`: whole-chain test on a real Fusion design, and the hidden-line speed test (`hlr_speed.py`).
@@ -82,6 +87,8 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
 - Vault, numbering, approval workflow, check-in/out, rev stamping and fab-floor viewing belong to the
   separate sparkCAD / PDM app (product data management, being built elsewhere per Daniel 2026-11-19; its repo and owner are not visible from this workstation; not the `custom-pdm` power distribution repo). Do not plan or build those here. Expose clean hooks instead, for example
   "re-export with rev X filled in".
+- The add-in's lifecycle buttons (Get part numbers, Save to vault; ADR-058, ADR-060) only call the vault through
+  `vault_client`; numbering, storage and approval stay in the EasyPDM fork (ADR-063).
 - Flag anything that drifts past that before building it.
 
 ## Who owns what

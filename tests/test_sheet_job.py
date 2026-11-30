@@ -2,7 +2,7 @@
 import json
 import os
 
-from generate_sheet import build_drawing, component_rows, editor_script, generate
+from generate_sheet import build_drawing, component_rows, editor_script, generate, launch_editor
 from sheet_job import STEP_LIMIT_S, fresh_state, one_step, spawn_background
 
 
@@ -139,6 +139,17 @@ def test_component_rows_skip_nameless_placements():
     assert rows == []
 
 
-def test_editor_script_is_the_local_page():
+def test_editor_script_is_the_drawing_editor_inside_the_addin():
     path = editor_script()
-    assert path and path.endswith(os.path.join('dev', 'sheet_demo.py'))
+    assert path and path.endswith(os.path.join('SRDrawingPDF', 'drawing_editor', 'server.py'))
+
+
+def test_launch_editor_opens_the_drawing_with_its_model(tmp_path):
+    calls = []
+    json_path = os.path.join(str(tmp_path), 'drawing.json')
+    launch_editor(json_path, popen=lambda argv: calls.append(argv) or 'proc', read_folder=str(tmp_path))
+    argv = calls[0]
+    assert argv[1].endswith(os.path.join('drawing_editor', 'server.py'))
+    assert argv[argv.index('--drawing') + 1] == json_path
+    assert argv[argv.index('--fusion') + 1] == str(tmp_path)
+    assert '--open' in argv
