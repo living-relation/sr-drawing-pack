@@ -237,6 +237,8 @@ Gaps this showed in the engine, for our copy of it (ADR-009), and one note:
 
 Two worker results, merged as PRs #11 and #12. Details, run steps and sources are in each folder's
 README: `research/editor-slice/` and `research/assembly-test/`. Outputs stay in `research/_local/`.
+(2026-11-30: the editor slice grew into the drawing editor, `SRDrawingPDF/drawing_editor/`; the slice README is in
+git history.)
 
 ### Editor slice: the first clickable screen
 
@@ -817,3 +819,23 @@ Daniel saw circles that are not in the model. Two causes, both fixed:
 AOI after both: right view extent -25..93 (same as front, was -95), circles front 87 -> 68, top 111 -> 69, right 24 -> 2.
 - AOI re-time after #47 (DansPC, screws shown): Exact cold 74.7 s, cached 54.6 s, Quick 46.1 s; unique parts 280 -> 328
   (turned copies now drawn on their own). Still inside both targets.
+
+## Drawing editor shell (2026-11-30)
+
+`SRDrawingPDF/drawing_editor/` on the engine's benchmark assembly (`sheet2d.project.build_benchmark_assembly`,
+24 blocks, 8 fasteners; views 0.5 s), clicked in the Claude desktop browser pane on Windows, plus 23 tests in
+`tests/test_drawing_editor.py` (4 rules mutation-checked: each went red with one line changed).
+
+| Item | Result |
+|---|---|
+| Generated drawing opens with top and right linked to front (dashed blue link lines) | PASS |
+| Drag front: top and right follow; drag right: slides left-right only; drag top: up-down only | PASS |
+| Sheet scale 1:3 to 1:4: every view centre stays put, frames shrink | PASS |
+| Break link, then drag the parent: the freed view stays; delete the parent: children free | PASS |
+| Delete right, then project right from front: new linked view, centres aligned, 16 mm gap | PASS |
+| Project left from front: refused with a plain message (engine draws front, top, right, trimetric only) | PASS |
+| Add sheet, switch tabs; sheet 1 cannot be removed | PASS |
+| Export PDF (2 pages) and DXF (one file per sheet) beside the drawing file | PASS |
+| DXF read back with ezdxf 1.x: R12, `$INSUNITS` 4 (mm), audit 0 errors, extents inside the sheet | PASS |
+
+Not tested: a real Fusion read folder through the SR Sheet button, a real assembly's line count on screen.

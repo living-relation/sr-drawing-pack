@@ -1,0 +1,243 @@
+"""View and sheet rules of the drawing editor (docs/SPEC.md "Views" and "Sheets", ADR-037).
+
+Works on the engine's drawing dict (sheet2d). Every function takes a drawing dict and returns
+(new drawing dict, result); the dict passed in is never changed, so the session can undo by keeping it.
+
+A view's projection link lives on its view element:
+
+    el['link'] = {'parent': <view id or None>, 'side': 'left' | 'right' | 'top' | 'bottom' | None,
+                  'linked': True | False}
+
+- Children follow their parent when it moves; grandchildren follow too.
+- A linked left / right child dragged directly slides only left-right; a top / bottom child only up-down.
+- break_link frees a child. A free view moves anywhere and can make its own projected views.
+- Deleting a parent leaves its children on the sheet as free views.
+- A sheet or view scale change keeps every view centre where it was. Overlaps are for the user to fix.
+- Sheet 1 carries the full title block and cannot be removed.
+Projection is third angle: right of front is the right view, above front is the top view.
+"""
+import copy
+
+from sheet2d.annotate import scale_value
+from sheet2d.commands import execute
+from sheet2d.model import DrawingDocument, resolved_view, sheet_scale
+from sheet2d.viewsheet import GAP, view_geometry
+
+SIDES = ('left', 'right', 'top', 'bottom')
+FREE = {'parent': None, 'side': None, 'linked': False}
+# (parent view, side it is placed on) -> the view seen from there. Only views the engine can draw.
+PROJECTION = {
+    ('front', 'top'): 'top', ('front', 'right'): 'right',
+    ('top', 'bottom'): 'front', ('right', 'left'): 'front',
+}
+# How the generator lays out its views (sheet2d.viewsheet.arrange): top above front, right beside it.
+GENERATED = {'top': ('front', 'top'), 'right': ('front', 'right')}
+
+
+def view_name(el):
+    """The engine view name ('front', 'top', ...) of a view with lines, or None."""
+    geom = view_geometry(el.get('geom'))
+    return geom.get('name') if geom else None
+
+
+def link_of(el):
+    link = el.get('link') or {}
+    return {'parent': link.get('parent'), 'side': link.get('side'), 'linked': bool(link.get('linked'))}
+
+
+def views(sheet):
+    return [el for el in sheet.get('elements') or [] if el.get('type') == 'view']
+
+
+def find_view(doc, vid):
+    for sheet in doc.get('sheets') or []:
+        for el in views(sheet):
+            if el.get('id') == vid:
+                return sheet, el
+    raise ValueError('no view %r' % (vid,))
+
+
+def children(sheet, vid):
+    return [el for el in views(sheet) if link_of(el)['parent'] == vid]
+
+
+def centre(el):
+    return float(el['x']) + float(el['w']) / 2.0, float(el['y']) + float(el['h']) / 2.0
+
+
+def projectable_sides(el):
+    name = view_name(el)
+    return [side for side in SIDES if (name, side) in PROJECTION]
+
+
+def ensure_links(doc):
+    """Give every view a link. A sheet whose views carry no link yet (a freshly generated drawing) gets
+    the generator's third-angle links: top and right are children of front. Returns a new dict."""
+    doc = copy.deepcopy(doc)
+    for sheet in doc.get('sheets') or []:
+        placed = views(sheet)
+        if any('link' in el for el in placed):
+            for el in placed:
+                el['link'] = link_of(el)
+            continue
+        by_name = {}
+        for el in placed:
+            by_name.setdefault(view_name(el), el)
+        for el in placed:
+            el['link'] = dict(FREE)
+            parent_name, side = GENERATED.get(view_name(el), (None, None))
+            parent = by_name.get(parent_name)
+            if parent is not None and parent is not el and el.get('kind', 'standard') == 'standard':
+                el['link'] = {'parent': parent['id'], 'side': side, 'linked': True}
+    return doc
+
+
+def _shift(sheet, el, dx, dy):
+    el['x'] = round(float(el['x']) + dx, 4)
+    el['y'] = round(float(el['y']) + dy, 4)
+    for child in children(sheet, el['id']):
+        if link_of(child)['linked']:
+            _shift(sheet, child, dx, dy)
+
+
+def drag_view(doc, vid, dx, dy):
+    doc = copy.deepcopy(doc)
+    sheet, el = find_view(doc, vid)
+    dx, dy = float(dx), float(dy)
+    link = link_of(el)
+    if link['linked']:
+        if link['side'] in ('left', 'right'):
+            dy = 0.0
+        else:
+            dx = 0.0
+    _shift(sheet, el, dx, dy)
+    return doc, {'id': vid, 'dx': dx, 'dy': dy}
+
+
+def break_link(doc, vid):
+    doc = copy.deepcopy(doc)
+    _sheet, el = find_view(doc, vid)
+    el['link'] = dict(FREE)
+    return doc, {'id': vid}
+
+
+def delete_view(doc, vid):
+    doc = copy.deepcopy(doc)
+    sheet, _el = find_view(doc, vid)
+    freed = []
+    for child in children(sheet, vid):
+        child['link'] = dict(FREE)
+        freed.append(child['id'])
+    doc = execute(doc, 'delete_view', {'id': vid})['document']
+    return doc, {'id': vid, 'freed': freed}
+
+
+def _shown_scale(doc, sheet, el):
+    model = DrawingDocument.from_dict(doc)
+    msheet = next(s for s in model.sheets if s.get('id') == sheet.get('id'))
+    mel = next(e for e in views(msheet) if e.get('id') == el.get('id'))
+    shown = resolved_view(model, msheet, mel)
+    return scale_value(shown.get('scale') or sheet_scale(model, msheet)) or 1.0
+
+
+def _lines_for(doc, name):
+    for sheet in doc.get('sheets') or []:
+        for el in views(sheet):
+            if view_name(el) == name:
+                return el['geom']
+    return None
+
+
+def project_view(doc, vid, side, make_geometry=None):
+    """A projected child on `side` of view vid, at the parent's scale, clear of it by the view gap.
+    Lines come from another view of the same name, else from make_geometry(name) (needs the model)."""
+    if side not in SIDES:
+        raise ValueError('side must be one of %s' % ', '.join(SIDES))
+    sheet, parent = find_view(doc, vid)
+    name = PROJECTION.get((view_name(parent), side))
+    if name is None:
+        raise ValueError('the engine draws front, top, right and trimetric views only; '
+                         'the view on that side is not one of them yet')
+    key = _lines_for(doc, name)
+    if key is None and make_geometry is not None:
+        key = make_geometry(name)
+    if key is None or view_geometry(key) is None:
+        raise ValueError('open the editor with the model (from Fusion, or --fusion / --step) to make a new %s view'
+                         % name)
+    u0, u1, v0, v1 = view_geometry(key)['extent']
+    s = _shown_scale(doc, sheet, parent)
+    w, h = (u1 - u0) * s, (v1 - v0) * s
+    px, py = centre(parent)
+    if side in ('left', 'right'):
+        reach = float(parent['w']) / 2.0 + w / 2.0 + GAP
+        cx, cy = px + (reach if side == 'right' else -reach), py
+    else:
+        reach = float(parent['h']) / 2.0 + h / 2.0 + GAP
+        cx, cy = px, py + (reach if side == 'top' else -reach)
+    args = {'sheet': sheet['id'], 'x': round(cx - w / 2.0, 4), 'y': round(cy - h / 2.0, 4), 'w': round(w, 4),
+            'h': round(h, 4), 'label': name.upper(), 'geom': key}
+    if parent.get('scale'):
+        args['scale'] = parent['scale']
+    out = execute(doc, 'place_view', args)
+    doc = out['document']
+    _sheet, child = find_view(doc, out['result']['id'])
+    child['link'] = {'parent': vid, 'side': side, 'linked': True}
+    return doc, child['id']
+
+
+def _keep_centres(doc, change):
+    """Run change(doc) -> (doc, result), then put every view centre back where it was (ADR-037)."""
+    before = {}
+    for sheet in doc.get('sheets') or []:
+        for el in views(sheet):
+            before[el['id']] = centre(el)
+    doc, result = change(doc)
+    for sheet in doc.get('sheets') or []:
+        for el in views(sheet):
+            if el['id'] in before:
+                cx, cy = before[el['id']]
+                _resize(doc, sheet, el)
+                el['x'] = round(cx - float(el['w']) / 2.0, 4)
+                el['y'] = round(cy - float(el['h']) / 2.0, 4)
+    return doc, result
+
+
+def _resize(doc, sheet, el):
+    """A view with lines gets the frame of its lines at its shown scale. Empty frames keep their size."""
+    geom = view_geometry(el.get('geom'))
+    if not geom or el.get('kind') == 'detail':
+        return
+    u0, u1, v0, v1 = geom['extent']
+    s = _shown_scale(doc, sheet, el)
+    el['w'], el['h'] = round((u1 - u0) * s, 4), round((v1 - v0) * s, 4)
+
+
+def set_sheet_scale(doc, sheet_id, scale):
+    def change(d):
+        out = execute(d, 'set_sheet_scale', {'sheet': sheet_id, 'scale': scale})
+        return out['document'], out['result']
+    return _keep_centres(doc, change)
+
+
+def set_view_scale(doc, vid, scale):
+    find_view(doc, vid)
+
+    def change(d):
+        out = execute(d, 'set_view_scale', {'id': vid, 'scale': scale})
+        return out['document'], out['result']
+    return _keep_centres(doc, change)
+
+
+def add_sheet(doc):
+    out = execute(doc, 'add_sheet', {})
+    return out['document'], out['result']['id']
+
+
+def remove_sheet(doc, sheet_id):
+    ids = [s.get('id') for s in doc.get('sheets') or []]
+    if sheet_id not in ids:
+        raise ValueError('no sheet %r' % (sheet_id,))
+    if ids.index(sheet_id) == 0:
+        raise ValueError('sheet 1 carries the full title block and cannot be removed')
+    out = execute(doc, 'remove_sheet', {'id': sheet_id})
+    return out['document'], out['result']

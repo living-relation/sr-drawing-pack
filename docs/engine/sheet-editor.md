@@ -276,7 +276,7 @@ The STEP read time is printed but not counted, because the add-in would take the
 
 Run each step as its own short Fusion script (for example through the Fusion MCP), with a pause between calls. The script loads `fusion_read.py` by file path and calls one step. It never sleeps or polls inside Fusion. Do not call the add-in's `run()` or `stop()`.
 
-The **SR Sheet** button does this from inside Fusion. Each step is its own event and stays under 5 seconds. Mesh chunks use a 3 second budget. When the read is finished, Fusion starts `generate_sheet.py` in another process and does not wait. That process writes `drawing.json` and `sheet.pdf` in the temp folder and opens the editor (`python dev/sheet_demo.py --drawing drawing.json`). Fusion's window is free the whole time the sheet is built.
+The **SR Sheet** button does this from inside Fusion. Each step is its own event and stays under 5 seconds. Mesh chunks use a 3 second budget. When the read is finished, Fusion starts `generate_sheet.py` in another process and does not wait. That process writes `drawing.json` and `sheet.pdf` in the temp folder and opens the drawing editor (`SRDrawingPDF/drawing_editor/server.py --drawing drawing.json --fusion READ_FOLDER --open`; see its README). Fusion's window is free the whole time the sheet is built.
 
 With no meshes, the sheet still has front, top, right and trimetric frames, a BOM from the component names (part number blank when the read has none), balloons on the trimetric view, and the company / project line from the design. With meshes, the same sheet gets view lines from the current builder.
 
