@@ -6,7 +6,8 @@ A short wiki for **SR Drawing PDF**, an Autodesk Fusion add-in from Spark Roboti
 | --- | --- |
 | [Overview](overview.md) | What the tool is, features, and requirements |
 | [Install](install.md) | How to add the `SRDrawingPDF` folder as a Fusion add-in |
-| [Usage](usage.md) | The Save dialog, New Drawing confirmation, and what the PDF contains |
+| [Usage](usage.md) | The Save dialog, New Drawing confirmation, and what the PDF contains; the lifecycle buttons |
+| [Hand-over schema](handover-schema.md) | `<name>.sparkcad.json` v2, the record handed to the vault |
 | [Development](development.md) | Layout, checks, and the live smoke test |
 | [Sheet editor](sheet-editor.md) | The size B sheet library and the command API an agent calls |
 

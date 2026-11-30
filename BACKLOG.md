@@ -112,3 +112,6 @@
 - 2026-11-27 (Grok handoff, v4 defects): stray Exact arcs (some giant, outside the view); AOI handle bar missing in the right view (PR #37 claims fixed, verify); stray lines in the AOI right view; weak golden test (`tests/test_xq_golden.py`). Re-check all on the AOI STEP after the hardware-name fix.
 - 2026-11-27 (Grok handoff): after views are cheap, mesh + edge time (~28 s on AOI) is the next speed target if Exact cached is still over 60 s.
 - 2026-11-27 (Daniel, D9a): turn on "Automatically delete head branches" on GitHub; agent sessions cannot delete branches (proxy refuses).
+- 2026-11-30 (S1 live test): Fusion gives new components a creation time stamp as part number (RESEARCH 2026-11-30); sr-bom's "number = name means blank" rule misses it. sr-bom change (other repo).
+- 2026-11-30 (S1): the three lifecycle dialogs were not clicked live (MCP scripts cannot fire add-in events); click through them once Fusion loads the add-in from the clone.
+- 2026-11-30 (S1): HttpVault paths (`/api/part-numbers/reserve`, login body) are provisional until EasyPDM V1 lands; align them with S4's API, then add the V2 upload call.

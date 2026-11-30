@@ -45,6 +45,9 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
 - `SRDrawingPDF/`: the Fusion add-in (sheet engine `sheet2d/`, view engines `vieweng/`, XQ = exact lines). Keep it
   self-contained so the AddIns junction works. `tests/`: pytest suite. `tools/check.py`: the repo check CI runs.
   `dev/`: local helpers (sheet demo, title editor, timing). `docs/engine/`: install, usage, editor docs.
+- `SRDrawingPDF/srdp_lifecycle/`: rules of the lifecycle buttons (Get part numbers, Make drawing, Save to vault;
+  SPEC steps 2, 3, 6), plain Python and unit-tested; Fusion glue in `lifecycle_fusion.py` and `lifecycle_commands.py`.
+  The vault is reached only through `srdp_lifecycle/vault_client.py`. Hand-over record: `docs/engine/handover-schema.md`.
 - `.claude/rules/drawing-engine.md`: how the engine must draw (read before changing `SRDrawingPDF/`).
 - `viewer/index.html`: view-only 3D model viewer for vault items (ADR-066). Opens a GLB made by
   `python -m vieweng.glb model.step model.glb` (run in `SRDrawingPDF/`). Its hardware name rule mirrors
@@ -82,6 +85,8 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
 - Vault, numbering, approval workflow, check-in/out, rev stamping and fab-floor viewing belong to the
   separate sparkCAD / PDM app (product data management, being built elsewhere per Daniel 2026-11-19; its repo and owner are not visible from this workstation; not the `custom-pdm` power distribution repo). Do not plan or build those here. Expose clean hooks instead, for example
   "re-export with rev X filled in".
+- The add-in's lifecycle buttons (Get part numbers, Save to vault; ADR-058, ADR-060) only call the vault through
+  `vault_client`; numbering, storage and approval stay in the EasyPDM fork (ADR-063).
 - Flag anything that drifts past that before building it.
 
 ## Who owns what

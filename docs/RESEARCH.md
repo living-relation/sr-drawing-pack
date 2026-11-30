@@ -817,3 +817,24 @@ Daniel saw circles that are not in the model. Two causes, both fixed:
 AOI after both: right view extent -25..93 (same as front, was -95), circles front 87 -> 68, top 111 -> 69, right 24 -> 2.
 - AOI re-time after #47 (DansPC, screws shown): Exact cold 74.7 s, cached 54.6 s, Quick 46.1 s; unique parts 280 -> 328
   (turned copies now drawn on their own). Still inside both targets.
+
+## Lifecycle buttons, live in Fusion (2026-11-30, worker S1)
+
+`research/fusion-tests/t12_lifecycle.py` on local desktop Fusion (fusion-desktop lock held): a new unsaved
+direct-modelling design (top assembly, a plate used twice, a sub-assembly with a pin, a screw with a maker number),
+run through Get part numbers, Make drawing and Save to vault against the test vault (`FakeVault`), then closed
+without saving.
+
+- Fusion gives new components a creation time stamp as their part number (`2026-11-30-08-01-52-630`), not the
+  component name. The first run read those as maker numbers, so nothing got a vault number. Fixed: a time stamp
+  counts as blank (`part_numbers.is_blank`). sr-bom's "number = name" rule misses this too (sr-bom change).
+- After the fix: top `ASY-0001`, plate `PRT-0001`, pin `PRT-0002`, arm `SUB-0001` written into Fusion and read back;
+  the screw kept `91292A111`. Children in the hand-over record: plate qty 2, arm qty 1, screw qty 1 (the pin is
+  inside the arm, so not a direct child). Make drawing took 0.14 s on this tiny design.
+- Pre-flight caught the missing descriptions and the parts left on the design's default material.
+- Fusion's STEP export wrote `AUTOMOTIVE_DESIGN { 1 0 10303 214 3 1 1 }`, which is AP214. `STEPExportOptions`
+  has no protocol setting (only `wantTempIds`; Fusion API docs), so Fusion cannot write AP242 itself. The
+  hand-over record states the protocol it found (`step_protocol`).
+- Command dialogs could not be opened from an MCP script: buttons registered from a script context never fire
+  their events (custom events from the script did not fire either). The dialogs run once Fusion loads the add-in
+  itself (after `pull.cmd`).

@@ -1,0 +1,97 @@
+# Hand-over JSON v2 (`<name>.sparkcad.json`)
+
+The record the drawing tool hands to the vault (EasyPDM fork, SPEC "Interfaces"; milestones V2 and V3), one per
+item. **Make drawing** writes it beside the STEP; **Save to vault** finishes it inside the package folder.
+Code: `SRDrawingPDF/srdp_lifecycle/handover.py` (build, validate, write). Tests: `tests/test_lifecycle_*.py`.
+
+`<name>` is the item's vault part number (for example `ASY-0012`). A design with no vault number yet uses the
+design name; such a record is a draft and cannot be saved to the vault (ADR-058).
+
+## Fields
+
+| Field | Type | Meaning |
+|---|---|---|
+| `schema` | string | Always `sparkcad-handover` |
+| `schema_version` | int | `2` (v1 was the draft record of `research/render-tests/xq_sheet.py`) |
+| `kind` | string or null | `PRT`, `SUB`, `ASY`, `CBL` or `WIR` (ADR-058, ADR-064); null if the top item is not a made item |
+| `part_number` | string | Vault number `KIND-####`; `""` when the component has none (Fusion's own defaults, the component name or a creation time stamp, count as none) |
+| `description` | string | Fusion component description |
+| `rev` | string | `""` until the vault approves a rev (ADR-011: drafts have no rev; the vault stamps it) |
+| `status` | string | `ready` or `draft` |
+| `draft_reasons` | list of strings | Why it is a draft: `item has no vault part number`, `a made child has no vault part number` |
+| `render_mode` | string | `Exact Lines` or `Quick Look` (ADR-052), as picked in Make drawing |
+| `step_sha256` | string | sha256 of the exported STEP: the item's fingerprint (ADR-060) |
+| `step_protocol` | string or null | `AP242`, `AP214` or `AP203`, read from the STEP header's `FILE_SCHEMA`; null if the header does not say. Fusion's own export writes AP214 and has no setting for AP242 (RESEARCH 2026-11-30) |
+| `files` | list | Every file of the item, see below |
+| `children` | list | Direct children of the item, see below |
+| `drawing_source` | string or null | File name of the editable drawing file; null until the engine writes one (its format: `docs/engine/srdrawing-schema.md`, owned by the engine) |
+
+### `files[]`
+
+| Field | Meaning |
+|---|---|
+| `role` | `step`, `bom_json`, `drawing_pdf`, `drawing_dxf`, `drawing_source`, `glb`, `parts_list`, `nc`, `gcode` |
+| `name` | File name inside the package folder |
+| `sha256` | sha256 of that file |
+| `made_from` | The `step_sha256` it was made from; null for the STEP itself. A file whose `made_from` differs from the record's `step_sha256` fails validation |
+
+### `children[]`
+
+One row per direct child component, from sr-export's `bom.json` (ADR-029). sr-export's `quantity` counts every level,
+so the quantity here counts only occurrences one level down (paths without `+`); a sub-assembly lists its own
+children in its own record (ADR-057).
+
+| Field | Meaning |
+|---|---|
+| `part_number` | Made child: its vault number. Bought or customer part: the maker or customer number from Fusion's part number (ADR-064). `""` when blank |
+| `qty` | Count at this level, 1 or more |
+| `source` | `made`, `bought` or `customer` |
+| `kind` | Kind of a made child; null for bought and customer parts |
+| `description` | Fusion component description |
+
+Bought and customer parts get no vault item; the vault keeps them as BOM rows of the assembly (V-012).
+
+## How a component is classed
+
+In order (`srdp_lifecycle/part_numbers.py`):
+
+1. The user's pick in **Get part numbers**, saved on the Fusion component as attributes `SRDrawingPack/source`
+   (`made`, `bought`, `customer`) and `SRDrawingPack/kind`.
+2. A vault number (`KIND-####`) means made, of that kind.
+3. Any other part number is a maker's number, so bought.
+4. A blank number on a hardware name (the engine's rule, `sheet2d.meshparts.is_hardware`) means bought.
+5. Anything else is made: `ASY` at the top of an assembly, `SUB` for an assembly inside it, `PRT` for a part.
+
+## Example
+
+```json
+{
+ "schema": "sparkcad-handover",
+ "schema_version": 2,
+ "kind": "ASY",
+ "part_number": "ASY-0001",
+ "description": "Frame",
+ "rev": "",
+ "status": "ready",
+ "draft_reasons": [],
+ "render_mode": "Exact Lines",
+ "step_sha256": "9f2c...e1",
+ "step_protocol": "AP214",
+ "files": [
+  {"role": "step", "name": "ASY-0001.step", "sha256": "9f2c...e1", "made_from": null},
+  {"role": "bom_json", "name": "ASY-0001.bom.json", "sha256": "41aa...07", "made_from": "9f2c...e1"},
+  {"role": "drawing_pdf", "name": "ASY-0001.pdf", "sha256": "c3d0...5b", "made_from": "9f2c...e1"}
+ ],
+ "children": [
+  {"part_number": "PRT-0001", "qty": 2, "source": "made", "kind": "PRT", "description": "Bracket"},
+  {"part_number": "91292A111", "qty": 4, "source": "bought", "kind": null, "description": "Screw"}
+ ],
+ "drawing_source": null
+}
+```
+
+## Package folder (Save to vault)
+
+`<package folder>/<part number>/` holds the STEP, the `bom.json`, every ticked output, the attached maker files
+and the finished `<part number>.sparkcad.json`. Save to vault refuses a draft, a ticked output with no file or the
+wrong file type, two files with the same name, and a STEP whose sha256 no longer matches `step_sha256`.
