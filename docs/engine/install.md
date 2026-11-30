@@ -20,7 +20,7 @@ Then open Autodesk Fusion, press **Shift+S**, open the **Add-Ins** tab, select *
 If Fusion does not list the add-in, confirm you pointed at `SRDrawing`, not the repo root.
 
 
-The five buttons of this add-in (SR Drawing, SR Sheet, Get part numbers, Make drawing, Save to vault) go in one place only: the **SR Tools** tab in the Design workspace. Each button has its own panel on that tab, named after the button, so the name shows under the icon. Nothing is placed anywhere while the add-in is not running; stopping the add-in removes its buttons, and the SR Tools tab goes away when no SR add-in is running. No other panel, tab or toolbar gets a button. Older versions also put buttons on the Add-Ins, Make and Insert panels and read a `panels.json` setting; both are gone, and an old `panels.json` file is ignored.
+The add-in has one button, **SR Drawing** (ADR-072). It goes in one place only: the **SR Tools** tab in the Design workspace. Each button has its own panel on that tab, named after the button, so the name shows under the icon. Nothing is placed anywhere while the add-in is not running; stopping the add-in removes its buttons, and the SR Tools tab goes away when no SR add-in is running. No other panel, tab or toolbar gets a button. Older versions also put buttons on the Add-Ins, Make and Insert panels and read a `panels.json` setting; both are gone, and an old `panels.json` file is ignored.
 
 ## Uninstall
 

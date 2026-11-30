@@ -593,3 +593,25 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: the configurable multi-panel list (`panels.json`); one shared icon.
 - Supersedes: the multi-panel placement from PR #1 (sr-drawing-pdf history).
 - Reopen if: Fusion adds a text option for toolbar buttons.
+
+## ADR-072: One SR Drawing button; every step automatic; Save to vault in the editor (2026-11-30, Daniel)
+- Status: Accepted
+- Context: The add-in had five toolbar buttons: SR Drawing (Fusion's own drawing engine, four views to PDF), SR Sheet
+  (our engine and the editor, PR #15), and Get part numbers, Make drawing, Save to vault (PR #51, SPEC steps 2, 3, 6
+  turned into buttons). They overlapped, could be pressed in any order, and Make drawing exported a STEP and a BOM
+  before any drawing existed. Daniel: one fluid flow on our engine, part numbers and checks automatic, Save to vault
+  inside the editor when the engineer decides the drawing is ready, and rules so this does not happen again.
+- Decision: The add-in has one button, **SR Drawing**. One click runs, in a fixed order (`SRDrawing/drawing_job.py`):
+  automatic part numbers for blank made parts (no vault, failed login or refusal: carry on, flag it), drawing checks
+  (number, description, material), the Fusion mesh read for the views, a hidden STEP + sr-export `bom.json` into the
+  work folder, then the sheet is built outside Fusion and the editor opens with every problem under Drawing checks.
+  The views do not use the STEP (they come from the mesh read); the STEP and `bom.json` exist only because Save to
+  vault needs the fingerprint (ADR-060) and the children, and the editor runs outside Fusion. The hand-over record is
+  built when Save to vault is pressed, never shown as a step. Save to vault is a button inside the editor. The
+  Fusion-drawing path is removed. Rules in AGENTS.md "Buttons and workflow".
+- Rejected: separate step buttons (out-of-order presses give garbage); keeping the Fusion-drawing button beside ours;
+  exporting STEP/BOM before the drawing as a user step; automatic Save to vault.
+- Supersedes: the buttons in ADR-068's approved SPEC steps 2, 3 and 6 (the steps stay, as automatic steps and an
+  editor action); the five-button part of ADR-071 (the SR Tools tab placement stays); the Fusion-drawing button
+  from the start of sr-drawing-pdf (PR #1, ADR-070's `srDrawingCmd` id now runs our engine).
+- Reopen if: Daniel asks for another button by name.

@@ -1,4 +1,4 @@
-"""Make drawing pre-flight (lifecycle step 3): what is missing before the export.
+"""Drawing checks (automatic, inside SR Drawing): what the title block and parts list are missing.
 
 Made items need a vault number, a description and, for parts, a material (Fusion's default material does not
 count, the same rule as sr-bom). Bought and customer parts need their maker or customer number and a description;

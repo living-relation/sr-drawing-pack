@@ -142,10 +142,12 @@ def source_of(step):
 
 def session_from_args(args):
     parts = _model(args.fusion, args.step)
+    from srdp_lifecycle.flow import load_work
+    work = load_work(args.fusion) if args.fusion else None
     if args.drawing:
         from drawing_editor import docio
         opened = docio.open_file(args.drawing)
-        return Session(opened['document'], path=args.drawing, parts=parts, source=opened['source'])
+        return Session(opened['document'], path=args.drawing, parts=parts, source=opened['source'], work=work)
     if args.sample or not parts:
         from sheet2d.sample import build_sample
         return Session(build_sample(), parts=parts, out_dir=args.out)

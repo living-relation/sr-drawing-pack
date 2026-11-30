@@ -45,8 +45,9 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
 - `SRDrawing/`: the Fusion add-in (sheet engine `sheet2d/`, view engines `vieweng/`, XQ = exact lines). Keep it
   self-contained so the AddIns junction works. `tests/`: pytest suite. `tools/check.py`: the repo check CI runs.
   `dev/`: local helpers (sheet demo, title editor, timing). `docs/engine/`: install, usage, editor docs.
-- `SRDrawing/srdp_lifecycle/`: rules of the lifecycle buttons (Get part numbers, Make drawing, Save to vault;
-  SPEC steps 2, 3, 6), plain Python and unit-tested; Fusion glue in `lifecycle_fusion.py` and `lifecycle_commands.py`.
+- `SRDrawing/srdp_lifecycle/`: rules of the automatic steps inside SR Drawing (part numbers, drawing checks) and of
+  Save to vault in the editor (SPEC steps 2, 3, 6; ADR-072), plain Python and unit-tested. The step order is
+  `SRDrawing/drawing_job.py`; Fusion glue in `lifecycle_fusion.py` and `SRDrawing.py`.
   The vault is reached only through `srdp_lifecycle/vault_client.py`. Hand-over record: `docs/engine/handover-schema.md`.
 - `.claude/rules/drawing-engine.md`: how the engine must draw (read before changing `SRDrawing/`).
 - `viewer/index.html`: view-only 3D model viewer for vault items (ADR-066). Opens a GLB made by
@@ -87,9 +88,20 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
 - Vault, numbering, approval workflow, check-in/out, rev stamping and fab-floor viewing belong to the
   separate sparkCAD / PDM app (product data management, being built elsewhere per Daniel 2026-11-19; its repo and owner are not visible from this workstation; not the `custom-pdm` power distribution repo). Do not plan or build those here. Expose clean hooks instead, for example
   "re-export with rev X filled in".
-- The add-in's lifecycle buttons (Get part numbers, Save to vault; ADR-058, ADR-060) only call the vault through
-  `vault_client`; numbering, storage and approval stay in the EasyPDM fork (ADR-063).
+- The automatic part numbering and the editor's Save to vault (ADR-058, ADR-060, ADR-072) only call the vault
+  through `vault_client`; numbering, storage and approval stay in the EasyPDM fork (ADR-063).
 - Flag anything that drifts past that before building it.
+
+## Buttons and workflow (Daniel, 2026-11-30, ADR-072)
+- One toolbar button per add-in: this one is **SR Drawing**, on the SR Tools tab only. No second button unless
+  Daniel asks for it by name.
+- Workflow steps (part numbers, checks, reads, exports the engine needs) are automatic and internal, in one fixed
+  order (`drawing_job.py`). Never a separate user button or command, so no step can run alone or out of order.
+- Actions the engineer decides on (Save to vault, export, edit) live inside the drawing editor.
+- Our engine only. Never build a path on Fusion's drawing engine (Fusion drawings, Fusion PDF export of a drawing).
+- A new user-facing button, command or dialog needs Daniel's explicit OK first. A SPEC step is not a button.
+- Found an overlap or a second path to the same result (two buttons that both make a drawing, two engines)?
+  Flag it to Daniel at once, in that reply; do not build on it.
 
 ## Who owns what
 - This repo owns requirements, rules, decisions and the plan.

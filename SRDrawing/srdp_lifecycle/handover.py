@@ -1,6 +1,6 @@
 """Hand-over JSON v2, `<name>.sparkcad.json` (docs/engine/handover-schema.md).
 
-One record per item, written by Make drawing and completed by Save to vault. The STEP's sha256 is the item's
+One record per item, built when the engineer presses Save to vault in the editor. The STEP's sha256 is the item's
 fingerprint (ADR-060): every other file records it in `made_from`.
 """
 import hashlib

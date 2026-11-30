@@ -1,7 +1,7 @@
 # Hand-over JSON v2 (`<name>.sparkcad.json`)
 
 The record the drawing tool hands to the vault (EasyPDM fork, SPEC "Interfaces"; milestones V2 and V3), one per
-item. **Make drawing** writes it beside the STEP; **Save to vault** finishes it inside the package folder.
+item. It is built when the engineer presses **Save to vault** in the drawing editor, and written into the package folder (ADR-072). The engineer never sees it as a step.
 Code: `SRDrawing/srdp_lifecycle/handover.py` (build, validate, write). Tests: `tests/test_lifecycle_*.py`.
 
 `<name>` is the item's vault part number (for example `ASY-0012`). A design with no vault number yet uses the
@@ -19,7 +19,7 @@ design name; such a record is a draft and cannot be saved to the vault (ADR-058)
 | `rev` | string | `""` until the vault approves a rev (ADR-011: drafts have no rev; the vault stamps it) |
 | `status` | string | `ready` or `draft` |
 | `draft_reasons` | list of strings | Why it is a draft: `item has no vault part number`, `a made child has no vault part number` |
-| `render_mode` | string | `Exact Lines` or `Quick Look` (ADR-052), as picked in Make drawing |
+| `render_mode` | string | `Exact Lines` or `Quick Look` (ADR-052), from the add-in settings (`lifecycle.json`) |
 | `step_sha256` | string | sha256 of the exported STEP: the item's fingerprint (ADR-060) |
 | `step_protocol` | string or null | `AP242`, `AP214` or `AP203`, read from the STEP header's `FILE_SCHEMA`; null if the header does not say. Fusion's own export writes AP214 and has no setting for AP242 (RESEARCH 2026-11-30) |
 | `files` | list | Every file of the item, see below |
@@ -55,7 +55,7 @@ Bought and customer parts get no vault item; the vault keeps them as BOM rows of
 
 In order (`srdp_lifecycle/part_numbers.py`):
 
-1. The user's pick in **Get part numbers**, saved on the Fusion component as attributes `SRDrawingPack/source`
+1. A choice saved on the Fusion component (from an older add-in version) as attributes `SRDrawingPack/source`
    (`made`, `bought`, `customer`) and `SRDrawingPack/kind`.
 2. A vault number (`KIND-####`) means made, of that kind.
 3. Any other part number is a maker's number, so bought.

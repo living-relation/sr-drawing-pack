@@ -1,4 +1,4 @@
-"""Save to vault (lifecycle step 6): outputs checklist, outside maker files, and the package folder.
+"""Save to vault (a button inside the drawing editor): outputs checklist, outside maker files, and the package folder.
 
 The package folder holds every file of one item plus its hand-over record, ready for the vault client's upload.
 Maker files made by other software (G-code, .nc) are attached here; the vault stamps them (EasyPDM V3).
@@ -62,16 +62,16 @@ def build_package(out_root, handover, files, wanted):
     there. `files` maps role -> path (the STEP under 'step'); `wanted` lists the ticked roles.
 
     Refuses a draft (no vault number, ADR-058), a ticked role with no file or the wrong file type, and a STEP that
-    no longer matches the record's fingerprint (the model was exported again after Make drawing).
+    no longer matches the record's fingerprint (the model was exported again after the drawing was made).
     Returns (folder, record)."""
     if handover.get('status') != 'ready':
-        raise PackageError('this drawing is a draft (%s); get part numbers, then Make drawing again'
+        raise PackageError('this drawing is a draft (%s); set up the vault, then click SR Drawing in Fusion again'
                            % '; '.join(handover.get('draft_reasons') or ['not ready']))
     step = files.get('step') or ''
     if not step or not os.path.isfile(step):
         raise PackageError('step: no file')
     if ho.sha256_file(step) != handover.get('step_sha256'):
-        raise PackageError('STEP changed since Make drawing; run Make drawing again')
+        raise PackageError('the STEP changed after the drawing was made; click SR Drawing in Fusion again')
     problems = []
     for role in wanted:
         path = files.get(role) or ''

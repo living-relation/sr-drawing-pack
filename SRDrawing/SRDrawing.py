@@ -1,20 +1,19 @@
-"""SR Drawing: a toolbar button that builds a 4-view drawing and exports a PDF.
+"""SR Drawing: one toolbar button that makes a drawing of the open design with our engine and opens the editor.
 
-How it works:
-  1. Click SR Drawing. A command dialog asks where to save the PDF.
-  2. Click OK. Fusion opens the New Drawing dialog. Click OK (accept the defaults).
-  3. The add-in adds Front, Top, Right and Isometric views, adds overall dimensions
-     when it can, exports the PDF, and closes the drawing without saving it.
+One click runs every step automatically, in a fixed order (drawing_job.py, ADR-072): part numbers for blank made
+parts, the drawing checks, the model read for the views, a hidden STEP + bom.json for Save to vault, then the sheet
+is built outside Fusion and the drawing editor opens. Problems are shown in the editor, never as extra buttons.
+Save to vault is a button inside the editor. This add-in has no other toolbar button and no Fusion-drawing path.
 """
 # Compatible with Fusion 360 v2703+
+import getpass
 import os
 import sys
-import time
+import tempfile
 import traceback
 
 import adsk.core
 import adsk.fusion
-import adsk.drawing
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
@@ -22,121 +21,175 @@ if _HERE not in sys.path:
 from sr_fusion_common import settings, panels  # noqa: E402
 
 CMD_ID = 'srDrawingCmd'
-SETTINGS = 'drawing'
+CMD_NAME = 'SR Drawing'
+CMD_TIP = 'Make a drawing of the open design and open it in the drawing editor'
+STEP_EVENT = 'srDrawingStep'
+LIFECYCLE = 'lifecycle'
+LIFECYCLE_DEFAULTS = {'render_mode': 'Exact Lines'}
 _handlers = []  # keep references alive so Python does not garbage-collect them
-
-# Globals to pass state into the drawing-activated handler
-_app = None
-_ui = None
-_design_doc = None
-_design = None
-_pdf_path = None
+_event = None
+_pending = None          # (state, work folder, side) for the next step
+_vault_login = {}        # the vault client logged in this Fusion session (http vault only)
 
 
 def _app_ui():
-    return adsk.core.Application.get().userInterface
+    app = adsk.core.Application.get()
+    return app, app.userInterface
+
+
+def _message(text):
+    _app_ui()[1].messageBox(text, CMD_NAME)
+
+
+def _vault_config():
+    from srdp_lifecycle import vault_client
+    cfg = settings.load(vault_client.SETTINGS_NAME, vault_client.DEFAULTS)
+    return cfg, vault_client.from_settings(cfg, settings.settings_dir())
+
+
+def _needs_login(client):
+    from srdp_lifecycle import vault_client
+    return isinstance(client, vault_client.HttpVault) and 'client' not in _vault_login
+
+
+class _Side(object):
+    """The Fusion calls drawing_job needs, for one design."""
+
+    def __init__(self, design, note=''):
+        import fusion_read
+        self.design = design
+        self.reader = fusion_read
+        self.note = note
+
+    def records(self):
+        from lifecycle_fusion import component_records
+        return component_records(self.design)
+
+    def write_numbers(self, numbers):
+        from lifecycle_fusion import write_numbers
+        return write_numbers(self.design, numbers)
+
+    def vault(self):
+        if self.note:
+            return None, getpass.getuser(), self.note
+        _cfg, client = _vault_config()
+        if _needs_login(client):
+            return None, getpass.getuser(), 'Not logged in to the vault, so no part numbers were taken.'
+        return _vault_login.get('client', client), getpass.getuser(), ''
+
+    def export_step(self, path):
+        from lifecycle_fusion import export_step
+        return export_step(self.design, path)
+
+    def write_sidecar(self, step_path):
+        from lifecycle_fusion import find_srexport, srexport_candidates, write_sidecar
+        found = find_srexport(srexport_candidates(_HERE))
+        if not found:
+            raise RuntimeError('the SR Export add-in was not found beside this one')
+        return write_sidecar(self.design, step_path, found)
+
+
+def begin(note=''):
+    """Start the flow on the active design. Returns the work folder, or None when no design is open."""
+    app, _ui = _app_ui()
+    design = adsk.fusion.Design.cast(app.activeProduct)
+    if design is None:
+        _message('Open a design first.')
+        return None
+    from drawing_job import fresh_state
+    work = tempfile.mkdtemp(prefix='sr-drawing-')
+    _queue(fresh_state(), work, _Side(design, note))
+    return work
+
+
+def _queue(state, work, side):
+    """Ask Fusion to run the next step. Returns at once."""
+    global _pending
+    _pending = (state, work, side)
+    adsk.core.Application.get().fireCustomEvent(STEP_EVENT, '')
 
 
 class _Created(adsk.core.CommandCreatedEventHandler):
     def notify(self, args):
         try:
-            app = adsk.core.Application.get()
-            design = adsk.fusion.Design.cast(app.activeProduct)
             cmd = args.command
-            cmd.setDialogInitialSize(440, 180)
-            inputs = cmd.commandInputs
-            s = settings.load(SETTINGS, {'pdf_path': ''})
-            default_name = 'drawing.pdf'
-            if app.activeDocument:
-                default_name = app.activeDocument.name + '_drawing.pdf'
-            path = s.get('pdf_path') or os.path.join(os.path.expanduser('~'), default_name)
-            if not path.lower().endswith('.pdf'):
-                path += '.pdf'
-            inputs.addStringValueInput('pdf_path', 'PDF file', path)
-            inputs.addBoolValueInput('browse', 'Choose file...', False, '', False)
-            inputs.addTextBoxCommandInput(
-                'note', '',
-                'After OK, Fusion opens the New Drawing dialog. Click OK there to accept the defaults.',
-                2, True)
-            for h, ev in ((_Changed(), cmd.inputChanged), (_Execute(), cmd.execute)):
-                ev.add(h)
-                _handlers.append(h)
-            if design is None:
-                inputs.itemById('note').formattedText = ('The active document is not a design. Switch to a design '
-                                                         'tab first; OK does nothing here.')
+            _cfg, client = _vault_config()
+            if _needs_login(client):
+                # The only dialog: the vault login (http vault, once per Fusion session). No inputs = no dialog.
+                inputs = cmd.commandInputs
+                inputs.addTextBoxCommandInput('note', '', 'Vault login, to take part numbers for new parts. '
+                                              'Leave it blank to make a DRAFT drawing without numbers.', 2, True)
+                inputs.addStringValueInput('user', 'Vault user', getpass.getuser())
+                inputs.addStringValueInput('password', 'Vault password', '').isPassword = True
+            h = _Execute()
+            cmd.execute.add(h)
+            _handlers.append(h)
         except Exception:
-            _app_ui().messageBox('SR Drawing failed to open:\n' + traceback.format_exc())
-
-
-class _Changed(adsk.core.InputChangedEventHandler):
-    def notify(self, args):
-        try:
-            if args.input.id != 'browse':
-                return
-            inputs = args.inputs
-            dlg = _app_ui().createFileDialog()
-            dlg.title = 'SR Drawing'
-            dlg.filter = 'PDF files (*.pdf)'
-            dlg.filterIndex = 0
-            cur = inputs.itemById('pdf_path').value
-            if cur:
-                dlg.initialFilename = os.path.basename(cur)
-                folder = os.path.dirname(cur)
-                if folder and os.path.isdir(folder):
-                    dlg.initialDirectory = folder
-            dlg.isMultiSelectEnabled = False
-            if dlg.showSave() == adsk.core.DialogResults.DialogOK:
-                path = dlg.filename
-                if not path.lower().endswith('.pdf'):
-                    path += '.pdf'
-                inputs.itemById('pdf_path').value = path
-            args.input.value = False
-        except Exception:
-            _app_ui().messageBox(traceback.format_exc())
+            _message('SR Drawing failed to open:\n' + traceback.format_exc())
 
 
 class _Execute(adsk.core.CommandEventHandler):
     def notify(self, args):
         try:
+            note = ''
             inputs = args.command.commandInputs
-            path = (inputs.itemById('pdf_path').value or '').strip()
-            if not path:
-                _app_ui().messageBox('Pick a PDF file path first.')
-                return
-            if not path.lower().endswith('.pdf'):
-                path += '.pdf'
-            settings.save(SETTINGS, {'pdf_path': path})
-            if adsk.fusion.Design.cast(adsk.core.Application.get().activeProduct) is None:
-                _app_ui().messageBox('The active document is not a design. Switch to a design tab first.',
-                                     'SR Drawing')
-                return
-            start_export(path)
+            user = inputs.itemById('user')
+            if user is not None:
+                password = inputs.itemById('password').value
+                if password:
+                    from srdp_lifecycle import vault_client
+                    _cfg, client = _vault_config()
+                    try:
+                        client.login(user.value, password)
+                        _vault_login['client'] = client
+                    except vault_client.VaultError as e:
+                        note = 'Vault login failed (%s), so no part numbers were taken.' % e
+                else:
+                    note = 'No vault login, so no part numbers were taken.'
+            begin(note)
         except Exception:
-            _app_ui().messageBox('SR Drawing failed:\n' + traceback.format_exc())
+            _message('SR Drawing failed:\n' + traceback.format_exc())
 
 
-def run(context, pdf_path=None):
-    """Register the toolbar button. If pdf_path is passed (smoke tests), export directly."""
-    if pdf_path:
-        start_export(pdf_path)
-        return
+class _Step(adsk.core.CustomEventHandler):
+    def notify(self, args):
+        global _pending
+        if not _pending:
+            return
+        state, work, side = _pending
+        _pending = None
+        try:
+            import drawing_job
+            from sheet_job import spawn_background
+            mode = settings.load(LIFECYCLE, LIFECYCLE_DEFAULTS).get('render_mode') or 'Exact Lines'
+            state = drawing_job.step(state, work, side, render_mode=mode)
+            if state['phase'] == 'done':
+                spawn_background(work)
+                return
+            _queue(state, work, side)
+        except Exception:
+            _message('SR Drawing failed while reading the design:\n' + traceback.format_exc())
+
+
+def run(context):
+    """Add the one SR Drawing button to the SR Tools tab and the step event."""
+    global _event
     try:
-        ui = _app_ui()
+        app, ui = _app_ui()
         _remove_ui(ui)
-        cd = ui.commandDefinitions.addButtonDefinition(
-            CMD_ID, 'SR Drawing',
-            'Create a four-view drawing of the active design and export a PDF',
-            os.path.join(_HERE, 'resources', 'drawing'))
+        if _event is None:
+            _event = app.registerCustomEvent(STEP_EVENT)
+            h = _Step()
+            _event.add(h)
+            _handlers.append(h)
+        cd = ui.commandDefinitions.addButtonDefinition(CMD_ID, CMD_NAME, CMD_TIP,
+                                                       os.path.join(_HERE, 'resources', 'drawing'))
         h = _Created()
         cd.commandCreated.add(h)
         _handlers.append(h)
         panels.add_command(ui, cd, CMD_ID)
-        import sheet_command
-        sheet_command.install(ui)
-        import lifecycle_commands
-        lifecycle_commands.install(ui)
     except Exception:
-        _app_ui().messageBox('SR Drawing run failed:\n' + traceback.format_exc())
+        _message('SR Drawing failed to start:\n' + traceback.format_exc())
 
 
 def _remove_ui(ui):
@@ -147,32 +200,20 @@ def _remove_ui(ui):
 
 
 def stop(context):
+    global _event, _pending
     try:
-        _stop_listening()
-        ui = _app_ui()
+        app, ui = _app_ui()
         _remove_ui(ui)
-        import sheet_command
-        sheet_command.stop(ui)
-        import lifecycle_commands
-        lifecycle_commands.stop(ui)
+        _pending = None
+        if _event is not None:
+            try:
+                app.unregisterCustomEvent(STEP_EVENT)
+            except Exception:
+                pass
+            _event = None
         _handlers.clear()
     except Exception:
         pass
-
-
-def product_of(doc, product_type):
-    """The document's product of this type, or None. Never raises: Fusion's itemByProductType throws
-    'RuntimeError: 3 : failed to find product' when a document has no such product (for example asking a
-    design for its drawing), and that error inside an event handler is what Daniel hit."""
-    try:
-        prods = doc.products
-        for i in range(prods.count):
-            p = prods.item(i)
-            if p.productType == product_type:
-                return p
-    except Exception:
-        pass
-    return None
 
 
 def editor_api():
@@ -222,248 +263,3 @@ def editor_api():
     if not already:
         sys.path.insert(0, here)
     return importlib.import_module('sheet2d.commands')
-
-
-LISTEN_SECONDS = 300  # stop waiting for the new drawing after this long (cancelled New Drawing dialog)
-SETUP_EVENT = 'srDrawingPdfSetup'
-_listener = None
-_setup_event = None
-_listen_started = 0.0
-_pending = {}
-
-
-def _stop_listening():
-    """Remove the documentActivated listener and the custom event. Safe to call twice."""
-    global _listener, _setup_event
-    app = adsk.core.Application.get()
-    if _listener is not None:
-        try:
-            app.documentActivated.remove(_listener)
-        except Exception:
-            pass
-        if _listener in _handlers:
-            _handlers.remove(_listener)
-        _listener = None
-    if _setup_event is not None:
-        try:
-            app.unregisterCustomEvent(SETUP_EVENT)
-        except Exception:
-            pass
-        _setup_event = None
-
-
-def start_export(pdf_path=None):
-    """Check the active document is a design, then open Fusion's New Drawing dialog and wait for the drawing.
-
-    Fail-safe rules (the old version locked Fusion up):
-    - never call itemByProductType (it raises); use product_of()
-    - a document that is not a design gets a clear message and nothing else happens
-    - the documentActivated handler never shows a message box, never sleeps and never raises; it only
-      hands the drawing to a custom event, so the drawing work runs after Fusion finishes opening it
-    - only one listener at a time, and it gives up after LISTEN_SECONDS
-    """
-    global _app, _ui, _design_doc, _design, _pdf_path, _listener, _setup_event, _listen_started
-
-    _app = adsk.core.Application.get()
-    _ui = _app.userInterface
-    try:
-        _stop_listening()
-        _design_doc = _app.activeDocument
-        if _design_doc is None:
-            _ui.messageBox('Open a design first.', 'SR Drawing')
-            return False
-        _design = adsk.fusion.Design.cast(product_of(_design_doc, 'DesignProductType'))
-        if not _design:
-            kind = 'a drawing' if product_of(_design_doc, 'DrawingProductType') else 'not a design'
-            _ui.messageBox('The active document (%s) is %s.\n\nSwitch to the design tab you want a drawing of, '
-                           'then run SR Drawing again.' % (_design_doc.name, kind), 'SR Drawing')
-            return False
-        if not _design_doc.isSaved:
-            _ui.messageBox('Save the design once before making a drawing of it (Fusion makes drawings only from '
-                           'saved designs).', 'SR Drawing')
-            return False
-
-        if pdf_path:
-            _pdf_path = pdf_path
-        else:
-            dlg = _ui.createFileDialog()
-            dlg.title = 'SR Drawing'
-            dlg.filter = 'PDF files (*.pdf)'
-            dlg.initialFilename = _design_doc.name + '_drawing'
-            dlg.isMultiSelectEnabled = False
-            if dlg.showSave() != adsk.core.DialogResults.DialogOK:
-                return False
-            _pdf_path = dlg.filename
-        if not _pdf_path.lower().endswith('.pdf'):
-            _pdf_path += '.pdf'
-
-        cmd_def = None
-        for cmd_id in ('FusionDrawingCreateFromComponentsCommand', 'NewDrawingMenuCommand',
-                       'NewFusionDrawingDocumentCommand'):
-            cmd_def = _ui.commandDefinitions.itemById(cmd_id)
-            if cmd_def:
-                break
-        if cmd_def is None:
-            _ui.messageBox('This Fusion version has no New Drawing command the add-in can open.\n'
-                           'Make the drawing with File > New Drawing > From Design instead.', 'SR Drawing')
-            return False
-
-        _setup_event = _app.registerCustomEvent(SETUP_EVENT)
-        sh = _SetupHandler()
-        _setup_event.add(sh)
-        _handlers.append(sh)
-        _listener = DrawingActivatedHandler()
-        _handlers.append(_listener)
-        _app.documentActivated.add(_listener)
-        _listen_started = time.time()
-        cmd_def.execute()
-        return True
-    except Exception:
-        _stop_listening()
-        _ui.messageBox('SR Drawing could not start:\n' + traceback.format_exc(), 'SR Drawing')
-        return False
-
-
-class DrawingActivatedHandler(adsk.core.DocumentEventHandler):
-    """Fires whenever any document becomes active. Ignores everything that is not a drawing. Never shows UI,
-    never sleeps and never raises (a modal box or an exception while Fusion opens a document can hang it)."""
-
-    def notify(self, args):
-        try:
-            if time.time() - _listen_started > LISTEN_SECONDS:
-                _stop_listening()
-                return
-            doc = args.document
-            if product_of(doc, 'DrawingProductType') is None:
-                return  # the design (or another document) became active: keep waiting
-            _pending['doc'] = doc
-            try:
-                adsk.core.Application.get().documentActivated.remove(self)
-            except Exception:
-                pass
-            # run the drawing work later, after Fusion has finished activating the drawing
-            adsk.core.Application.get().fireCustomEvent(SETUP_EVENT, '')
-        except Exception:
-            _stop_listening()
-
-
-class _SetupHandler(adsk.core.CustomEventHandler):
-    def notify(self, args):
-        doc = _pending.pop('doc', None)
-        _stop_listening()
-        if doc is None:
-            return
-        drawing = adsk.drawing.Drawing.cast(product_of(doc, 'DrawingProductType'))
-        if not drawing:
-            _app_ui().messageBox('SR Drawing: the new document is not a drawing; nothing was done.',
-                                 'SR Drawing')
-            return
-        setup_drawing(drawing, doc)
-
-
-def setup_drawing(drawing, draw_doc):
-    """Add views, dimensions, and export PDF."""
-    try:
-        sheet = drawing.sheets.item(0)
-
-        # A3 landscape
-        fmt = sheet.sheetFormat
-        fmt.sheetSize   = adsk.drawing.DrawingSheetSizes.A3SheetSize
-        fmt.isLandscape = True
-        sheet.sheetFormat = fmt
-        adsk.doEvents()
-
-        # ── Base view: Front (lower-left) ────────────────────────────────────
-        bi = sheet.drawingViews.createBaseViewInput()
-        bi.referencedDocument = _design_doc
-        bi.position      = adsk.core.Point3D.create(10.5, 7.4, 0)   # cm
-        bi.scale         = 0                                           # auto
-        bi.viewOrientation = adsk.drawing.DrawingViewOrientations.FrontDrawingViewOrientation
-        bi.viewStyle     = adsk.drawing.DrawingViewStyles.VisibleAndHiddenEdgesDrawingViewStyle
-        front = sheet.drawingViews.addBaseView(bi)
-        adsk.doEvents()
-
-        # ── Projected views ───────────────────────────────────────────────────
-        def proj(parent, x, y):
-            pi = sheet.drawingViews.createProjectedViewInput(parent)
-            pi.position = adsk.core.Point3D.create(x, y, 0)
-            v = sheet.drawingViews.addProjectedView(pi)
-            adsk.doEvents()
-            return v
-
-        # Layout:  Top (above Front) | Iso (top-right)
-        #          Front (lower-left)| Right (lower-right)
-        top   = proj(front, 10.5, 19.0)
-        right = proj(front, 24.0,  7.4)
-        iso   = proj(front, 31.5, 19.0)
-
-        try:
-            iso.orientation = adsk.drawing.DrawingViewOrientations.HomeDrawingViewOrientation
-        except Exception:
-            pass
-
-        adsk.doEvents()
-
-        # ── Overall bounding dimensions ───────────────────────────────────────
-        try:
-            add_dimensions(sheet, front, top, _design)
-        except Exception:
-            pass   # dimensions are best-effort
-
-        # ── Export PDF ────────────────────────────────────────────────────────
-        exp  = drawing.exportManager
-        opts = exp.createPDFExportOptions()
-        opts.filename          = _pdf_path
-        opts.isOpenAfterExport = True
-        exp.execute(opts)
-        adsk.doEvents()
-
-        _ui.messageBox(f'SR Drawing saved to:\n{_pdf_path}')
-
-        draw_doc.close(False)   # close drawing, keep design open
-
-    except Exception:
-        _ui.messageBox(f'Error (setup_drawing):\n{traceback.format_exc()}')
-
-
-def add_dimensions(sheet, front_view, top_view, design):
-    """Add width, height, and depth overall dimensions."""
-    bb = design.rootComponent.boundingBox
-    if not bb:
-        return
-
-    # Fusion units are cm
-    w = bb.maxPoint.x - bb.minPoint.x   # width
-    h = bb.maxPoint.z - bb.minPoint.z   # height
-    d = bb.maxPoint.y - bb.minPoint.y   # depth
-
-    dims = sheet.drawingDimensions
-
-    def pt(x, y):
-        return adsk.core.Point3D.create(x, y, 0)
-
-    def linear(view, p1, p2, text_pt):
-        try:
-            di = dims.createLinearDimensionInput(
-                adsk.drawing.DimensionReferenceGeometryTypes.PointDimensionReferenceGeometryType,
-                adsk.drawing.DimensionReferenceGeometryTypes.PointDimensionReferenceGeometryType,
-            )
-            di.setByPoints(view, p1, view, p2, text_pt)
-            dims.addLinearDimension(di)
-        except Exception:
-            pass
-
-    # Front: width across the bottom, height up the right side
-    fp = front_view.position
-    linear(front_view,
-           pt(fp.x - w/2, fp.y - h/2), pt(fp.x + w/2, fp.y - h/2),
-           pt(fp.x,        fp.y - h/2 - 1.5))
-    linear(front_view,
-           pt(fp.x + w/2, fp.y - h/2), pt(fp.x + w/2, fp.y + h/2),
-           pt(fp.x + w/2 + 1.5, fp.y))
-
-    # Top: depth up the right side
-    tp = top_view.position
-    linear(top_view,
-           pt(tp.x + w/2, tp.y - d/2), pt(tp.x + w/2, tp.y + d/2),
-           pt(tp.x + w/2 + 1.5, tp.y))

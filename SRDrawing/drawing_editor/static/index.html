@@ -60,6 +60,8 @@
   #thumb { width: 160px; height: 110px; background: #fff; border: 1px solid #cfcabe; display: block; }
   #bang { width: 28px; height: 28px; font-weight: 700; background: #f5c400; border: 1px solid #1c1c1c; }
   #bang[hidden] { display: none; }
+  #vault[hidden], #checks-box[hidden] { display: none; }
+  #vault-dialog label { display: block; margin: 4px 0; }
   #status.bad { color: #8a1f1f; }
   #status a { color: #1c4fa0; }
 </style>
@@ -75,6 +77,7 @@
   <button id="pdf" type="button">Export PDF</button>
   <button id="dxf" type="button">Export DXF</button>
   <button id="undo" type="button" title="Undo (Ctrl+Z)">Undo</button>
+  <button id="vault" type="button" class="primary" title="Send this drawing to the vault when it is ready" hidden>Save to vault&hellip;</button>
   <label>Zoom <select id="zoom">
     <option value="fit">Fit</option><option value="0.5">50%</option>
     <option value="1">100% (true size)</option><option value="1.5">150%</option><option value="2">200%</option>
@@ -88,6 +91,10 @@
 <main>
   <div id="sheet" class="fit"></div>
   <aside>
+    <div id="checks-box" hidden>
+      <h2>Drawing checks</h2>
+      <ul id="checks" class="bad-list"></ul>
+    </div>
     <h2>View</h2>
     <p id="view-info" class="muted">Click a view to select it. Drag a view to move it.</p>
     <div id="view-tools" hidden>
@@ -128,6 +135,21 @@
     <ul id="sugs"></ul>
   </aside>
 </main>
+<dialog id="vault-dialog">
+  <form method="dialog">
+    <h2>Save to vault</h2>
+    <p class="muted">Sends this drawing, its outputs and the model to the vault. Press it when the drawing is ready.</p>
+    <div id="vault-roles"></div>
+    <div id="vault-attach"></div>
+    <p><label>Vault user <input id="vault-user" type="text"></label>
+       <label>Password <input id="vault-password" type="password"></label>
+       <span class="muted">(only for an online vault)</span></p>
+    <div class="actions">
+      <button id="vault-go" type="button" class="primary">Save to vault</button>
+      <button value="cancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
 <footer>
   <button id="bang" type="button" hidden>!</button>
   <span id="status"></span>

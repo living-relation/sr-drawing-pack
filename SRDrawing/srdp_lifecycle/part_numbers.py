@@ -67,7 +67,7 @@ def classify(rec):
 
 
 def plan(records):
-    """The made components with a blank number, in tree order, each with its kind: what "Get part numbers" lists."""
+    """The made components with a blank number, in tree order, each with its kind: what SR Drawing numbers automatically."""
     rows = []
     for rec in records:
         c = classify(rec)

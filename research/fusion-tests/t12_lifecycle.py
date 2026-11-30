@@ -1,4 +1,5 @@
-"""Live test of the lifecycle buttons' work (Get part numbers, Make drawing, Save to vault) on a scratch design.
+"""SUPERSEDED by ADR-072 (the buttons are gone; flow.get_part_numbers / make_drawing no longer exist). Kept as the
+record of the 2026-11-30 run. Live test of the lifecycle buttons' work (Get part numbers, Make drawing, Save to vault) on a scratch design.
 
 Run inside local desktop Fusion through the Fusion MCP `script` call, holding the fusion-desktop lock. Fusion scripts
 do not see the shell's environment, so the caller puts three lines in front of this file:

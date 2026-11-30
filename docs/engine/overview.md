@@ -1,17 +1,17 @@
 # Overview
 
-SR Drawing is a Spark Robotic script for Autodesk Fusion. It makes a four-view technical
-drawing of the active design and exports it as a PDF.
+SR Drawing is a Spark Robotic add-in for Autodesk Fusion with one button. It makes a drawing of the active
+design with this repo's engine and opens it in the drawing editor (ADR-072). Fusion's own drawings are not used.
 
-It is part of the Spark Robotic (SR-) tool set for Fusion. This is an add-in, not an add-in: you run
-it from the Scripts tab, and it does not add a toolbar button that stays loaded.
+It is part of the Spark Robotic (SR-) tool set for Fusion. Its button sits on the SR Tools tab while the add-in runs.
 
 ## Features
 
-- A Save dialog to pick the PDF path (the default name is the design name plus `_drawing`).
-- Front, Top, Right and Isometric views on an A3 landscape sheet.
-- Overall bounding dimensions, added when Fusion will attach them.
-- The temporary drawing is closed without saving. The design stays open.
+- One click, no dialog (except a vault login once per Fusion session with a real vault).
+- Automatic, in a fixed order: vault part numbers for blank made parts, drawing checks, the model read for the
+  views, then the sheet is built outside Fusion and the editor opens. Problems show under **Drawing checks**.
+- Views, title block, parts list and balloons come from the engine (`sheet2d`).
+- **Save to vault** is a button inside the editor, pressed by the engineer when the drawing is ready.
 
 ## Requirements
 
@@ -19,7 +19,8 @@ it from the Scripts tab, and it does not add a toolbar button that stays loaded.
 
 ## Sheet editor library
 
-The add-in folder also contains `sheet2d`, a size B (11x17) sheet editor that writes its own PDF. It is not wired to the toolbar button yet. Sheets, the title block, the rev log, the BOM, balloons, and notes are one command API on a JSON drawing. A Fusion panel and an agent call the same functions. See [Sheet editor](sheet-editor.md).
+`sheet2d` is the size B (11x17) sheet engine behind the button and the editor. Sheets, the title block, the rev
+log, the BOM, balloons, and notes are one command API on a JSON drawing. See [Sheet editor](sheet-editor.md).
 
 ## Further reading
 

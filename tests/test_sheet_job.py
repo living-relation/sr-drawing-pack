@@ -95,7 +95,7 @@ def test_background_process_is_started_and_not_waited_on(tmp_path):
 
 def test_job_sources_do_not_sleep_or_wait():
     root = os.path.join(os.path.dirname(__file__), '..', 'SRDrawing')
-    for name in ('sheet_job.py', 'generate_sheet.py', 'sheet_command.py'):
+    for name in ('sheet_job.py', 'generate_sheet.py', 'drawing_job.py', 'SRDrawing.py'):
         text = open(os.path.join(root, name), encoding='utf-8').read()
         assert 'sleep(' not in text, name
         assert '.wait(' not in text, name
