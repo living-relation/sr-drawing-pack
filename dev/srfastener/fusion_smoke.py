@@ -9,8 +9,8 @@ material, joints and reuse, registers the toolbar button, then closes the scratc
 bolt_circle() (run by main) places SSH-M M8 x 35 ALLOY-BO on 4 holes of a plate three ways: a body in the root, a
 body in a sub-component, and a linked (referenced) component that already holds a screw with the same part number
 (bug 2026-11-25). Each must give 4 screws, 4 joints, one screw per hole and no notes. The linked case needs a
-saved file: pass linked_folder_id (a Fusion folder id for scratch files), or set SRFASTENER_SCRATCH_FOLDER. It
-saves one scratch part there, then deletes it. Without it the linked case is skipped with a note.
+saved file: pass linked_folder_id, or set SRFASTENER_SCRATCH_FOLDER, to a scratch folder given as a Fusion folder
+id ('urn:adsk...') or a path 'Hub/Project/Folder/...'. It saves one scratch part there, then deletes it. Without it the linked case is skipped with a note.
 
 To run only the bolt circle: ... exec(open(...).read()); bolt_main()
 """
@@ -244,7 +244,10 @@ def bolt_circle(app, core, place, cat, check, report, linked_folder_id=None):
     if not linked_folder_id:
         report['notes'].append('linked bolt circle skipped: pass linked_folder_id (a scratch folder) to run it')
         return
-    folder = app.data.findFolderById(linked_folder_id)
+    folder = _find_folder(app, linked_folder_id)
+    if folder is None:
+        check('linked: scratch folder found', False, linked_folder_id)
+        return
     part = app.documents.add(adsk.core.DocumentTypes.FusionDesignDocumentType)
     data_file = None
     try:
@@ -280,6 +283,28 @@ def bolt_circle(app, core, place, cat, check, report, linked_folder_id=None):
 
 def _scratch_folder(linked_folder_id):
     return linked_folder_id or os.environ.get('SRFASTENER_SCRATCH_FOLDER') or None
+
+
+def _by_name(items, name):
+    for i in range(items.count):  # itemByName can fail on some hubs; a plain scan works
+        if items.item(i).name == name:
+            return items.item(i)
+    return None
+
+
+def _find_folder(app, spec):
+    """A Fusion DataFolder from a folder id ('urn:adsk...') or a 'Hub/Project/Folder/...' path, or None."""
+    if spec.startswith('urn:'):
+        return app.data.findFolderById(spec)
+    parts = [p for p in spec.replace('\\', '/').split('/') if p]
+    if len(parts) < 2:
+        return None
+    hub = _by_name(app.data.dataHubs, parts[0])
+    project = _by_name(hub.dataProjects, parts[1]) if hub else None
+    folder = project.rootFolder if project else None
+    for name in parts[2:]:
+        folder = _by_name(folder.dataFolders, name) if folder else None
+    return folder
 
 
 def bolt_main(linked_folder_id=None, out=None):
