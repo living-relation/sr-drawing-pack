@@ -14,7 +14,7 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - Size B, 11x17 in landscape (431.8 x 279.4 mm). Double border, 8 x 4 zone grid (8..1 across, D..A down).
 - Title block bottom right: COMPANY / PROJECT, TITLE, PART / DWG NO., REV, MATERIAL (`SEE BOM` on an assembly),
   SCALE (the sheet scale), UNITS (mm), SIZE `B (11x17)`, SHEET `n OF N`, DATE (yyyy-mm-dd), DRAWN, SOURCE (the STEP
-  name), third-angle symbol. Every field filled on a released sheet. REV equals the newest rev-log row (ADR-011).
+  name), projection symbol (third angle unless the drawing is first angle). Every field filled on a released sheet. REV equals the newest rev-log row (ADR-011).
 - DRAWN and BY are a person's initials from the drawing-initials setting, never an agent or tool name.
 - Sheet 1: REVISIONS table top right (Rev | Description | By | Date dd/mm/yy, newest 6 rows, Rev A = `Initial`).
   Sheet 2 and on: the continuation block (SPEC), no rev table. Add a sheet only when it carries content.
@@ -23,7 +23,8 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - DejaVu Sans fonts embedded as subsets. Text 3.0 mm; view and section labels 3.5 mm bold.
 
 ## Views
-- Visible edges only. Never hidden lines, in any view, and no switch for them (ADR-033).
+- Visible edges only. Never hidden lines, in any view, and no switch for them (ADR-033). The one exception is the
+  wireframe view style Daniel asked for (ADR-062, B9a): every edge, solid, never dashed.
 - Lines are smooth and continuous and never look like a mesh, whatever the model is (ADR-039). A mesh body is drawn
   from its creases and silhouettes, never from its triangles.
 - Render modes per view (ADR-052): **Exact Lines** (exact B-rep edges, visibility from the GPU depth buffer, true arcs)
@@ -33,7 +34,8 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
   segments of each tangent edge, like SOLIDWORKS "Hide ends" (ADR-042). Default: drawn, thin solid, in every
   view (this differs from handbuilt-cad DRAWING-RULES 16 on purpose).
 - Centre marks on every visible hole and on arcs of 150 deg or more.
-- Third-angle projection: top above front, right to the right, aligned.
+- Third-angle projection by default: top above front, right to the right, aligned. First angle is a per-drawing
+  option (ADR-062, B9a): top below front, right view to the left; the title block names it and draws its symbol.
 - One sheet scale, set by the template: the largest standard scale that fits with room for dimensions (ADR-035).
 - Labels (ADR-026): default views (front, top, right, left, back, bottom, trimetric, isometric) get no label and no
   scale. A view at another scale, or one the user labels, gets a subtitle. Detail views: letter and scale

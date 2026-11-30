@@ -115,6 +115,169 @@ def boundary_center(d):
     return cx, cy, r
 
 
+PROFILE_STEPS = 400  # samples across a profile boundary when clipping to it
+
+
+def _line_points(line):
+    """A line dict as a list of points (curves sampled finely enough for a detail view)."""
+    kind = line.get('kind')
+    if kind == 'circle':
+        (cx, cy), r = line['c'], line['r']
+        return [(cx + r * math.cos(2 * math.pi * i / 144), cy + r * math.sin(2 * math.pi * i / 144))
+                for i in range(145)]
+    if kind == 'arc':
+        from .engines.curves import arc_points
+        return arc_points(line, max(16, int(abs(line['a1'] - line['a0']) / (math.pi / 72.0))))
+    if kind == 'ellipse':
+        cx, cy = line['c']
+        rx, ry, rot = line['rx'], line['ry'], line.get('rot') or 0.0
+        c, s = math.cos(rot), math.sin(rot)
+        out = []
+        for i in range(145):
+            t = 2 * math.pi * i / 144
+            lx, ly = rx * math.cos(t), ry * math.sin(t)
+            out.append((cx + c * lx - s * ly, cy + s * lx + c * ly))
+        return out
+    return [tuple(p) for p in line.get('pts') or []]
+
+
+def _line_box(line):
+    kind = line.get('kind')
+    if kind in ('circle', 'arc'):
+        (cx, cy), r = line['c'], line['r']
+        return (cx - r, cy - r, cx + r, cy + r)
+    if kind == 'ellipse':
+        (cx, cy), r = line['c'], max(line['rx'], line['ry'])
+        return (cx - r, cy - r, cx + r, cy + r)
+    pts = line.get('pts') or [(0.0, 0.0)]
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
+def _in_polygon(x, y, poly):
+    inside = False
+    j = len(poly) - 1
+    for i in range(len(poly)):
+        xi, yi = poly[i]
+        xj, yj = poly[j]
+        if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / ((yj - yi) or 1e-300) + xi:
+            inside = not inside
+        j = i
+    return inside
+
+
+def _segment_in_circle(a, b, m, r):
+    """(t0, t1) of segment a-b inside the circle, or None."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    fx, fy = a[0] - m[0], a[1] - m[1]
+    qa = dx * dx + dy * dy
+    qb = 2 * (fx * dx + fy * dy)
+    qc = fx * fx + fy * fy - r * r
+    if qa <= 1e-24:
+        return (0.0, 1.0) if qc <= 0 else None
+    disc = qb * qb - 4 * qa * qc
+    if disc <= 0:
+        return None
+    root = math.sqrt(disc)
+    t0 = max(0.0, (-qb - root) / (2 * qa))
+    t1 = min(1.0, (-qb + root) / (2 * qa))
+    return (t0, t1) if t1 > t0 else None
+
+
+def _clip_circle(pts, m, r):
+    runs, cur = [], []
+    for a, b in zip(pts[:-1], pts[1:]):
+        span = _segment_in_circle(a, b, m, r)
+        if span is None:
+            if cur:
+                runs.append(cur)
+                cur = []
+            continue
+        t0, t1 = span
+        p0 = (a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0)
+        p1 = (a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1)
+        if cur and t0 > 1e-12:
+            runs.append(cur)
+            cur = []
+        if not cur:
+            cur = [p0]
+        cur.append(p1)
+        if t1 < 1.0 - 1e-12:
+            runs.append(cur)
+            cur = []
+    if cur:
+        runs.append(cur)
+    return runs
+
+
+def _clip_polygon(pts, poly, step):
+    dense = [pts[0]]
+    for a, b in zip(pts[:-1], pts[1:]):
+        n = max(1, int(math.ceil(math.hypot(b[0] - a[0], b[1] - a[1]) / step)))
+        dense.extend((a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n) for i in range(1, n + 1))
+    runs, cur = [], []
+    for p in dense:
+        if _in_polygon(p[0], p[1], poly):
+            cur.append(p)
+        elif cur:
+            runs.append(cur)
+            cur = []
+    if cur:
+        runs.append(cur)
+    return runs
+
+
+def clip_lines(lines, boundary):
+    """The parts of view lines (model units) inside a detail boundary.
+
+    boundary: {'boundary': 'circle', 'center': (u, v), 'r': r} or
+    {'boundary': 'profile', 'points': [(u, v), ...]}. A line wholly inside is
+    kept as it is (a circle stays a circle); a line that crosses the boundary
+    becomes the polyline pieces inside it. A circle boundary is cut exactly;
+    a profile is cut at about 1/400 of its size.
+    """
+    if boundary.get('boundary') == 'profile':
+        poly = [tuple(p) for p in boundary['points']]
+        xs = [p[0] for p in poly]
+        ys = [p[1] for p in poly]
+        box = (min(xs), min(ys), max(xs), max(ys))
+        step = max(box[2] - box[0], box[3] - box[1]) / PROFILE_STEPS or 1e-6
+
+        def inside(x, y):
+            return _in_polygon(x, y, poly)
+    else:
+        m = tuple(boundary['center'])
+        r = float(boundary['r'])
+        box = (m[0] - r, m[1] - r, m[0] + r, m[1] + r)
+
+        def inside(x, y):
+            return math.hypot(x - m[0], y - m[1]) <= r
+    out = []
+    for line in lines:
+        lb = _line_box(line)
+        if lb[2] < box[0] or lb[0] > box[2] or lb[3] < box[1] or lb[1] > box[3]:
+            continue
+        corners = ((lb[0], lb[1]), (lb[2], lb[1]), (lb[2], lb[3]), (lb[0], lb[3]))
+        if boundary.get('boundary') != 'profile' and all(inside(x, y) for x, y in corners):
+            out.append(line)
+            continue
+        pts = _line_points(line)
+        if len(pts) < 2:
+            continue
+        if boundary.get('boundary') == 'profile':
+            if all(inside(x, y) for x, y in pts):
+                out.append(line)
+                continue
+            runs = _clip_polygon(pts, poly, step)
+        else:
+            runs = _clip_circle(pts, m, r)
+        for run in runs:
+            if len(run) >= 2:
+                out.append({'kind': 'poly', 'pts': run, 'style': line.get('style') or 'vis'})
+    return out
+
+
 def _arc(cx, cy, r, a0, a1, n=40):
     return [(cx + r * math.cos(a0 + (a1 - a0) * i / n), cy + r * math.sin(a0 + (a1 - a0) * i / n)) for i in range(n + 1)]
 

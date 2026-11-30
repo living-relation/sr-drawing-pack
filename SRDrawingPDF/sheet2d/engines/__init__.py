@@ -6,7 +6,14 @@ cannot put dashed back edges on the sheet.
 
 Presets are what the editor offers. The bake-off picked XQ for both:
 Draft is Quick Look, HQ is Exact Lines.
+
+A view's style is 'visible' (hidden edges left out, the default) or
+'wireframe' (every edge, drawn solid). Neither draws dashed hidden lines
+(ADR-033).
 """
+VIEW_STYLES = ('visible', 'wireframe')
+
+
 def _xq():
     from vieweng.xq import XqEngine
     return XqEngine()

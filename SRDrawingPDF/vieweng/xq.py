@@ -4,13 +4,16 @@ Ported from sr-drawing-pack research/render-tests/xq_render.py (ADR-051, ADR-052
 Needs OCP, VTK and numpy. Without them the engine reports that it cannot run.
 
 Visible edges only: tangent edges are thin solid lines, never dashes. Short
-breaks in a visible run are closed. Trimetric round edges that are ellipses
+breaks in a visible run are closed. A view may ask for the wireframe style
+instead (styles={'right': 'wireframe'}): every edge and silhouette, drawn
+solid, nothing hidden; still no dashed hidden lines (ADR-033). Trimetric round edges that are ellipses
 are fitted as ellipses. A STEP file is read once and cached by its hash.
 """
 import json
 import os
 import re
 
+from sheet2d.engines import VIEW_STYLES
 from sheet2d.engines.curves import analytic_curve, bridge_gaps, fit_chain
 from vieweng.window import _draw_depth, _offscreen_window
 
@@ -47,7 +50,7 @@ class XqEngine(object):
         if mode not in ('exact', 'quick'):
             raise ValueError('XQ mode must be exact or quick')
         return _render(step, tuple(names), workers=opts.get('workers'), mode=mode,
-                       tangents=opts.get('tangents', True))
+                       tangents=opts.get('tangents', True), styles=opts.get('styles'))
 
 
 def _imports(name):
@@ -66,12 +69,9 @@ def cache_dir():
 
 
 def _hash(path):
-    import hashlib
-    digest = hashlib.sha256()
-    with open(path, 'rb') as handle:
-        for block in iter(lambda: handle.read(1 << 20), b''):
-            digest.update(block)
-    return digest.hexdigest()
+    """The STEP cache key: the same sha256 fingerprint the drawing file records (ADR-053, ADR-060)."""
+    from sheet2d.drawingfile import step_fingerprint
+    return step_fingerprint(path)
 
 
 def load_shape(step):
@@ -217,7 +217,26 @@ def _show_tangents(name, tangents):
     raise ValueError('tangents must be true, false, or a map of view name to true or false')
 
 
-def _render(step, names, workers=None, mode='exact', tangents=True):
+def _view_style(name, styles):
+    """'visible' (hidden edges left out) unless this view asks for 'wireframe' (every edge, solid).
+
+    styles is None, one style for every view, or a map of view name to style.
+    No style draws dashed hidden lines (ADR-033).
+    """
+    if styles is None:
+        value = 'visible'
+    elif isinstance(styles, str):
+        value = styles
+    elif isinstance(styles, dict):
+        value = styles.get(name) or 'visible'
+    else:
+        raise ValueError('styles must be a style name or a map of view name to style')
+    if value not in VIEW_STYLES:
+        raise ValueError('view style must be one of %s' % ', '.join(VIEW_STYLES))
+    return value
+
+
+def _render(step, names, workers=None, mode='exact', tangents=True, styles=None):
     import time
     import numpy as np
     from sheet2d.project import _basis
@@ -258,6 +277,7 @@ def _render(step, names, workers=None, mode='exact', tangents=True):
     views = {}
     per = {}
     corners = _corners(lo, hi)
+    view_styles = {name: _view_style(name, styles) for name in names}
     for name in names:
         tv = time.perf_counter()
         toward, right, up = _basis(name)
@@ -273,7 +293,8 @@ def _render(step, names, workers=None, mode='exact', tangents=True):
             V, F, CN, use_points, use_counts, use_tangent, use_analytic,
             c, r, u, zb, to_win, dz, px, defl, name, fit,
             show_tangents=_show_tangents(name, tangents), masks=masks,
-            span=max(ext_r, ext_u))
+            span=max(ext_r, ext_u), wire=view_styles[name] == 'wireframe')
+        lines = _thin_polylines(lines, SIMPLIFY_PX * px)
         us = [p[0] for line in lines for p in _pts_of(line)]
         vs = [p[1] for line in lines for p in _pts_of(line)]
         if not us:
@@ -281,6 +302,8 @@ def _render(step, names, workers=None, mode='exact', tangents=True):
             vs = list(corners @ u)
         views[name] = {
             'name': name,
+            'style': view_styles[name],
+            'px_per_model_mm': 1.0 / px if px else None,
             'lines': lines,
             'extent': (min(us), max(us), min(vs), max(vs)),
             'seconds': time.perf_counter() - tv,
@@ -299,6 +322,52 @@ def _render(step, names, workers=None, mode='exact', tangents=True):
         'unique_solids': unique_solids,
     }
     return views, timing
+
+
+SIMPLIFY_PX = 0.25  # a polyline point closer than this many depth pixels to its chain adds nothing
+
+
+def _simplify(pts, tol):
+    """Douglas-Peucker: the fewest points that stay within tol of every sampled point. Ends are kept."""
+    import numpy as np
+    n = len(pts)
+    if n < 3 or tol <= 0:
+        return list(pts)
+    arr = np.asarray(pts, dtype=float)
+    keep = np.zeros(n, dtype=bool)
+    keep[0] = keep[-1] = True
+    stack = [(0, n - 1)]
+    while stack:
+        a, b = stack.pop()
+        if b - a < 2:
+            continue
+        p, q = arr[a], arr[b]
+        seg = arr[a + 1:b]
+        d = q - p
+        length2 = float(d @ d)
+        if length2 <= 1e-24:
+            dist = np.hypot(seg[:, 0] - p[0], seg[:, 1] - p[1])
+        else:
+            t = np.clip(((seg - p) @ d) / length2, 0.0, 1.0)
+            near = p + t[:, None] * d
+            dist = np.hypot(seg[:, 0] - near[:, 0], seg[:, 1] - near[:, 1])
+        i = int(np.argmax(dist))
+        if dist[i] > tol:
+            m = a + 1 + i
+            keep[m] = True
+            stack.append((a, m))
+            stack.append((m, b))
+    return [pts[i] for i in np.nonzero(keep)[0]]
+
+
+def _thin_polylines(lines, tol):
+    """Polylines with the points that add nothing dropped. Curves are left as they are."""
+    out = []
+    for line in lines:
+        if line.get('kind') == 'poly' and len(line.get('pts') or ()) > 2:
+            line = dict(line, pts=_simplify(line['pts'], tol))
+        out.append(line)
+    return out
 
 
 def _pts_of(line):
@@ -1305,12 +1374,13 @@ def _runs(points2d, keep, counts):
     return out
 
 
-def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward, right, up, image, to_win, dz, px, defl, name, fit, show_tangents=True, masks=None, span=None):
+def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward, right, up, image, to_win, dz, px, defl, name, fit, show_tangents=True, masks=None, span=None, wire=False):
+    """A view's lines. wire=True is the wireframe style: every edge and silhouette, nothing hidden."""
     import numpy as np
     lines = []
     if len(counts):
         tol = dz * (2.5 * px + defl)
-        keep = _visible(points, image, to_win, tol)
+        keep = np.ones(len(points), dtype=bool) if wire else _visible(points, image, to_win, tol)
         flat = np.c_[points @ right, points @ up]
         lines.extend(_analytic_lines(
             flat, keep, counts, tangent, analytic, right, up, px, show_tangents, span))
@@ -1346,7 +1416,10 @@ def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward
             if len(chain) < 2:
                 continue
             dense = _densify(np.array(chain), max(px, 1e-6))
-            vis = _visible(dense, image, to_win, dz * (2.5 * px + defl))
+            if wire:
+                vis = np.ones(len(dense), dtype=bool)
+            else:
+                vis = _visible(dense, image, to_win, dz * (2.5 * px + defl))
             flat = np.c_[dense @ right, dense @ up]
             for run in _runs(flat, vis, np.array([len(dense)])):
                 poly = [(float(x), float(y)) for x, y in run]

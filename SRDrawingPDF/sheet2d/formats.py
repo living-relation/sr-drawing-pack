@@ -44,8 +44,29 @@ def standard_size(name):
     return {'width': width, 'height': height, 'label': label, 'zones': zones}
 
 
-def default_template(size='B'):
-    """The built-in format. Size B matches the title block the sheets already draw."""
+PROJECTIONS = ('third', 'first')
+CONTINUATION = 'continuation'
+
+
+def projection_text(info):
+    """'1ST ANGLE' or '3RD ANGLE' from info['projection'] (third angle unless set)."""
+    return '1ST ANGLE' if (info or {}).get('projection') == 'first' else '3RD ANGLE'
+
+
+def format_key(size, continuation=False):
+    """Where a drawing keeps a format: the size, or '<size>:continuation' for sheet 2 and on."""
+    return '%s:%s' % (size, CONTINUATION) if continuation else size
+
+
+def default_template(size='B', continuation=False):
+    """The built-in format. Size B matches the title block the sheets already draw.
+
+    continuation=True is the format for sheet 2 and on (SPEC "Sheets"): drawing
+    number, description, revision, sheet n of m and the tolerance block. No
+    revision table, no material, scale or source boxes.
+    """
+    if continuation:
+        return _continuation_template(size)
     spec = standard_size(size)
     if spec is None:
         raise ValueError('unknown sheet size %r' % size)
@@ -88,6 +109,34 @@ def default_template(size='B'):
     }
 
 
+def _continuation_template(size):
+    """Sheet 2 and on: a two-row block (description; drawing number, rev, sheet) and the tolerance block."""
+    first = default_template(size)
+    by_id = {b['id']: b for b in first['boxes']}
+    tol = dict(by_id['tol'])
+    x0 = float(by_id['project']['x'])
+    block_w = float(by_id['project']['w'])
+    row = float(by_id['pn']['h'])
+    y0 = float(tol['y'])
+    k = block_w / 178.0
+
+    def box(bid, x, y, w, h, field, label):
+        return {'id': bid, 'x': round(x, 3), 'y': round(y, 3), 'w': round(w, 3),
+                'h': round(h, 3), 'field': field, 'label': label}
+
+    boxes = [
+        box('title', x0, y0 + row, block_w, row, 'title', 'DESCRIPTION'),
+        box('pn', x0, y0, 110 * k, row, 'pn', 'DWG NO.'),
+        box('rev', x0 + 110 * k, y0, 28 * k, row, 'rev', 'REV'),
+        box('sheet', x0 + 138 * k, y0, block_w - 138 * k, row, 'sheet', 'SHEET'),
+        tol,
+    ]
+    return {
+        'size': size, 'kind': CONTINUATION, 'width': first['width'], 'height': first['height'],
+        'boxes': boxes, 'logo': None,
+    }
+
+
 def field_text(field, info, sheet_no=1, n_sheets=1, static=''):
     """The words a box shows. An unknown company or project stays blank."""
     info = info or {}
@@ -98,7 +147,7 @@ def field_text(field, info, sheet_no=1, n_sheets=1, static=''):
     if field == 'project':
         return info.get('project') or ''
     if field == 'angle':
-        return '3RD ANGLE'
+        return projection_text(info)
     if field == 'static':
         return static or ''
     if field == 'tol':
@@ -189,19 +238,24 @@ def load_template(path):
 
 
 def attach_template(document, template):
-    """Store the template on the drawing under its sheet size."""
+    """Store the template on the drawing under its sheet size (and kind, for a continuation format)."""
     doc = copy.deepcopy(document)
     formats = dict(doc.get('formats') or {})
-    formats[template['size']] = template
+    formats[format_key(template['size'], template.get('kind') == CONTINUATION)] = template
     doc['formats'] = formats
     return doc
 
 
-def template_for(document, size):
-    found = (document.get('formats') or {}).get(size) if isinstance(document, dict) else None
+def template_for(document, size, continuation=False):
+    """The format a sheet draws: the one saved on the drawing, else the built-in one.
+
+    continuation=True asks for the sheet 2-and-on format.
+    """
+    key = format_key(size, continuation)
+    found = (document.get('formats') or {}).get(key) if isinstance(document, dict) else None
     if found is None and document is not None and not isinstance(document, dict):
-        found = (getattr(document, 'formats', None) or {}).get(size)
-    return found or default_template(size)
+        found = (getattr(document, 'formats', None) or {}).get(key)
+    return found or default_template(size, continuation)
 
 
 def label_rect(w, h, label):
@@ -291,10 +345,13 @@ def draw_template(sheet, template, info, sheet_no, n_sheets):
     for box in template.get('boxes') or []:
         x, y, w, h = (float(box[k]) for k in ('x', 'y', 'w', 'h'))
         sheet.pl([(x, y), (x + w, y), (x + w, y + h), (x, y + h)], 'thin', closed=True)
-        sheet.txt(x + 1, y + h - LABEL_TOP_GAP, box.get('label') or '', h=LABEL_H, ha='left', va='top')
         field = box.get('field')
+        label = box.get('label') or ''
+        if field == 'angle' and label in ('3RD ANGLE', '1ST ANGLE'):
+            label = projection_text(info)
+        sheet.txt(x + 1, y + h - LABEL_TOP_GAP, label, h=LABEL_H, ha='left', va='top')
         if field == 'angle':
-            _angle_mark(sheet, x, y, w, h)
+            _angle_mark(sheet, x, y, w, h, (info or {}).get('projection'))
             continue
         if field == 'tol':
             from .canvas import TOL_H, tol_lines
@@ -316,17 +373,23 @@ def draw_template(sheet, template, info, sheet_no, n_sheets):
                              logo_href(logo), logo.get('kind') or 'png'))
 
 
-def _angle_mark(sheet, x, y, w, h):
-    """The projection symbol sits under the label, in the value area."""
+def _angle_mark(sheet, x, y, w, h, projection=None):
+    """The projection symbol sits under the label, in the value area.
+
+    The circles (end view of a truncated cone) sit right of the cone's side
+    view. Third angle: the cone's narrow end points toward the circles. First
+    angle: it points away (ISO 5456-2 / ASME Y14.3 symbols).
+    """
     ceiling = h - LABEL_TOP_GAP - LABEL_H - 0.4
     cy = y + max(1.6, ceiling / 2.0)
     reach = max(1.0, ceiling / 2.0 - 0.2)
-    sheet.pl([(x + 5, cy - reach * 0.7), (x + 9.5, cy - reach * 0.4),
-              (x + 9.5, cy + reach * 0.4), (x + 5, cy + reach * 0.7)], 'thin', closed=True)
+    wide, narrow = (0.4, 0.7) if projection == 'first' else (0.7, 0.4)
+    sheet.pl([(x + 5, cy - reach * wide), (x + 9.5, cy - reach * narrow),
+              (x + 9.5, cy + reach * narrow), (x + 5, cy + reach * wide)], 'thin', closed=True)
     sheet.line((x + 4, cy), (x + 10.5, cy), 'ctr')
     sheet.circle((x + 15, cy), min(2.2, reach), 'thin')
     sheet.circle((x + 15, cy), min(1.0, reach / 2.0), 'thin')
-    sheet.txt(x + w - 1.5, cy, '3RD ANGLE', h=min(1.8, reach), ha='right')
+    sheet.txt(x + w - 1.5, cy, projection_text({'projection': projection}), h=min(1.8, reach), ha='right')
 
 
 def logo_href(logo):
