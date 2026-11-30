@@ -21,6 +21,7 @@ of its socket, chamfer and cone edges. Both are drawing properties
 """
 import gc
 import math
+import os
 import time
 
 from .canvas import PH, PW, VIEW_CAPTION_H, VIEW_SUB_H, revlog_rect
@@ -49,10 +50,15 @@ _GEOM = {}
 
 
 def register_view_geometry(key, view):
-    """Keep a view's lines (model units) for render.py. Returns key."""
+    """Keep a view's lines (model units) for render.py. Returns key.
+
+    style is 'visible' (hidden edges left out) or 'wireframe' (every edge, solid).
+    """
     buf = view.get('buf')
-    _GEOM[key] = {'lines': view['lines'], 'extent': view['extent'], 'name': view.get('name'),
-                  'px_per_model_mm': buf[3] if buf else None}
+    px = view.get('px_per_model_mm')
+    _GEOM[key] = {'lines': view['lines'], 'extent': tuple(view['extent']), 'name': view.get('name'),
+                  'px_per_model_mm': buf[3] if buf else px,
+                  'style': view.get('style') or 'visible'}
     return key
 
 
@@ -225,14 +231,29 @@ def _overlap(a, b):
         a[1] < b[1] + b[3] - 1e-6 and b[1] < a[1] + a[3] - 1e-6
 
 
-def arrange(extents, scales, sheet_value, rev_rect, region=REGION, gap=GAP):
+PROJECTIONS = ('third', 'first')
+
+
+def check_projection(projection):
+    """'third' or 'first'; anything else is refused."""
+    value = projection or 'third'
+    if value not in PROJECTIONS:
+        raise ValueError('projection must be one of %s' % ', '.join(PROJECTIONS))
+    return value
+
+
+def arrange(extents, scales, sheet_value, rev_rect, region=REGION, gap=GAP, projection='third'):
     """Frames for the views at the given scales (name -> number).
 
-    Front sits low left, top above it, right beside it, centred on the front
-    view; the trimetric goes right of the top view (under the rev table) or,
-    when it fits better, right of the right view. Views whose scale is not the
-    sheet scale get room under them for the SCALE caption. Never refuses: what
-    does not fit is listed in 'problems'."""
+    Third angle (default): front sits low left, top above it, right beside it,
+    centred on the front view; the trimetric goes right of the top view (under
+    the rev table) or, when it fits better, right of the right view.
+    First angle: the right view sits left of the front and the top view below
+    it; the trimetric goes right of the front and top column, or under the
+    right view. Views whose scale is not the sheet scale get room under them
+    for the SCALE caption. Never refuses: what does not fit is listed in
+    'problems'."""
+    projection = check_projection(projection)
     L, B, R, T = region
     rx0, ry0 = rev_rect[0] - 3.0, rev_rect[1] - 3.0
 
@@ -251,27 +272,46 @@ def arrange(extents, scales, sheet_value, rev_rect, region=REGION, gap=GAP):
     cap = max(cf, cr)
     band = max(hf, hr)
     total_h = cap + band + gap + ht + ct
-    t_eff = ry0 if L + colw > rx0 else T
-    y0 = B + max(0.0, (t_eff - B - total_h) / 2.0)
-    cy = y0 + cap + band / 2.0
-    xc = L + colw / 2.0
-    frames = {
-        'front': (xc - wf / 2.0, cy - hf / 2.0, wf, hf),
-        'top': (xc - wt / 2.0, y0 + cap + band + gap + ct, wt, ht),
-    }
-    xr = frames['front'][0] + wf + gap
-    frames['right'] = (xr, cy - hr / 2.0, wr, hr)
+    if projection == 'first':
+        col0 = L + wr + gap
+        t_eff = ry0 if col0 + colw > rx0 else T
+        y0 = B + max(0.0, (t_eff - B - total_h) / 2.0)
+        xc = col0 + colw / 2.0
+        cy = y0 + ct + ht + gap + cap + band / 2.0
+        frames = {
+            'front': (xc - wf / 2.0, cy - hf / 2.0, wf, hf),
+            'top': (xc - wt / 2.0, y0 + ct, wt, ht),
+        }
+        xr = frames['front'][0] - gap - wr
+        frames['right'] = (xr, cy - hr / 2.0, wr, hr)
+    else:
+        t_eff = ry0 if L + colw > rx0 else T
+        y0 = B + max(0.0, (t_eff - B - total_h) / 2.0)
+        cy = y0 + cap + band / 2.0
+        xc = L + colw / 2.0
+        frames = {
+            'front': (xc - wf / 2.0, cy - hf / 2.0, wf, hf),
+            'top': (xc - wt / 2.0, y0 + cap + band + gap + ct, wt, ht),
+        }
+        xr = frames['front'][0] + wf + gap
+        frames['right'] = (xr, cy - hr / 2.0, wr, hr)
     problems = []
     if 'trimetric' in extents and 'trimetric' in scales:
         tw, th = size('trimetric')
         tc = room('trimetric')
         top = frames['top']
         areas = []
-        ax0 = top[0] + top[2] + gap
-        ay0 = max(frames['right'][1] + hr, frames['front'][1] + hf) + gap
-        areas.append((ax0, ay0, R - ax0, (ry0 if R > rx0 else T) - ay0))
-        bx0 = xr + wr + gap
-        areas.append((bx0, B, R - bx0, (ry0 if R > rx0 else T) - B))
+        if projection == 'first':
+            ax0 = max(frames['front'][0] + wf, top[0] + top[2]) + gap
+            areas.append((ax0, B, R - ax0, (ry0 if R > rx0 else T) - B))
+            by1 = frames['right'][1] - cr - gap
+            areas.append((L, B, top[0] - gap - L, by1 - B))
+        else:
+            ax0 = top[0] + top[2] + gap
+            ay0 = max(frames['right'][1] + hr, frames['front'][1] + hf) + gap
+            areas.append((ax0, ay0, R - ax0, (ry0 if R > rx0 else T) - ay0))
+            bx0 = xr + wr + gap
+            areas.append((bx0, B, R - bx0, (ry0 if R > rx0 else T) - B))
         best = None
         for ax, ay, aw, ah in areas:
             if tw <= aw and th + tc <= ah:
@@ -298,11 +338,11 @@ def arrange(extents, scales, sheet_value, rev_rect, region=REGION, gap=GAP):
     return {'frames': frames, 'problems': problems}
 
 
-def auto_scales(extents, rev_rect, region=REGION, gap=GAP):
+def auto_scales(extents, rev_rect, region=REGION, gap=GAP, projection='third'):
     """(sheet scale, trimetric scale) as (value, label): the default before anyone picks."""
     std = [n for n in ('front', 'top', 'right')]
     for s, label in STD_SCALES:
-        plan = arrange({n: extents[n] for n in std}, {n: s for n in std}, s, rev_rect, region, gap)
+        plan = arrange({n: extents[n] for n in std}, {n: s for n in std}, s, rev_rect, region, gap, projection)
         if not plan['problems']:
             break
     else:
@@ -312,20 +352,20 @@ def auto_scales(extents, rev_rect, region=REGION, gap=GAP):
         for s2, label2 in STD_SCALES:
             scales = {n: s for n in std}
             scales['trimetric'] = s2
-            plan = arrange(extents, scales, s, rev_rect, region, gap)
+            plan = arrange(extents, scales, s, rev_rect, region, gap, projection)
             if not plan['problems']:
                 tri = (s2, label2)
                 break
     return (s, label), tri
 
 
-def layout(extents, rev_rect, region=REGION, gap=GAP):
+def layout(extents, rev_rect, region=REGION, gap=GAP, projection='third'):
     """Default frames and scales. extents: name -> (u0, u1, v0, v1)."""
-    (s, label), tri = auto_scales(extents, rev_rect, region, gap)
+    (s, label), tri = auto_scales(extents, rev_rect, region, gap, projection)
     scales = {n: s for n in ('front', 'top', 'right')}
     if tri:
         scales['trimetric'] = tri[0]
-    plan = arrange({n: extents[n] for n in scales}, scales, s, rev_rect, region, gap)
+    plan = arrange({n: extents[n] for n in scales}, scales, s, rev_rect, region, gap, projection)
     out = {'scale': s, 'label': label, 'frames': {n: plan['frames'][n] for n in ('front', 'top', 'right')}}
     if tri:
         out['trimetric'] = {'scale': tri[0], 'label': tri[1], 'frame': plan['frames']['trimetric']}
@@ -357,7 +397,8 @@ def relayout(doc, sheet_id=None):
         scales[name] = scale_value(el.get('scale')) or sheet_value
     if not all(n in els for n in ('front', 'top', 'right')):
         return []
-    plan = arrange(extents, scales, sheet_value, revlog_rect(doc.revlog))
+    from .model import projection_of
+    plan = arrange(extents, scales, sheet_value, revlog_rect(doc.revlog), projection=projection_of(doc))
     for name, (x, y, w, h) in plan['frames'].items():
         el = els[name]
         el['x'], el['y'], el['w'], el['h'] = round(x, 4), round(y, 4), round(w, 4), round(h, 4)
@@ -402,37 +443,49 @@ def reproject_sharper(parts, doc, sheet_id=None, px_per_mm=PX_PER_MM, factor=1.2
     return out
 
 
-def build_view_sheet(parts, title, key='asm', source='', date='', draft=1, px_per_mm=PX_PER_MM,
-                     sheet_scale=None, view_scales=None, preset=None):
-    """(drawing dict, report). Four views of `parts` on one size B sheet.
+# A projected view's link to its parent (SPEC "Views"), on its view element as the editor keeps it
+# (drawing_editor/links.py): {'parent': <view id or None>, 'side': <side of the parent or None>, 'linked': bool}.
+LINK_SIDES = ('left', 'right', 'top', 'bottom')
+FREE_LINK = {'parent': None, 'side': None, 'linked': False}
+# The generated top and right views are projected from the front view; where they sit depends on the projection.
+PROJECTED_SIDE = {'third': {'top': 'top', 'right': 'right'}, 'first': {'top': 'bottom', 'right': 'left'}}
 
-    Default scales come from auto_scales. sheet_scale ('1:30') sets the sheet
-    scale; view_scales ({'trimetric': '1:20'}) gives views their own scale."""
-    from .annotate import scale_value
+
+def projected_link(name, projection, parent_id):
+    """The link of a generated view (top or right of the front view), or None for any other view."""
+    side = PROJECTED_SIDE[check_projection(projection)].get(name)
+    return {'parent': parent_id, 'side': side, 'linked': True} if side else None
+
+
+def _new_sheet(title, source, date, draft, preset, projection):
+    """(state, run). A one-sheet drawing with the title fields set; state['doc'] is the drawing dict."""
     from .commands import execute
-    t0 = time.perf_counter()
-    names = VIEW_NAMES
-    extents = {n: view_extent(parts, n) for n in names}
-    doc = None
+    state = {'doc': None}
 
     def run(command, **args):
-        nonlocal doc
-        out = execute(doc, command, args)
-        doc = out['document']
+        out = execute(state['doc'], command, args)
+        state['doc'] = out['document']
         return out['result']
 
     run('add_sheet', id='s1', name='Sheet 1')
     if preset:
         run('set_view_preset', preset=preset)
+    if check_projection(projection) != 'third':
+        run('set_projection', projection=projection)
     for field, value in (('title', title), ('material', 'SEE BOM'), ('units', 'mm'),
                          ('source', source), ('date', date)):
         if value:
             run('set_title', field=field, value=value)
     if draft:
         run('set_draft', n=draft)
-    rev = revlog_rect(DrawingDocument.from_dict(doc).revlog)
+    return state, run
+
+
+def _plan(extents, names, rev, sheet_scale, view_scales, projection):
+    """(sheet scale value, scales by view, arrange plan)."""
+    from .annotate import scale_value
     try:
-        (sv, _label), tri = auto_scales(extents, rev)
+        (sv, _label), tri = auto_scales(extents, rev, projection=projection)
     except ValueError:
         if not sheet_scale:
             raise
@@ -450,7 +503,35 @@ def build_view_sheet(parts, title, key='asm', source='', date='', draft=1, px_pe
         scales[n] = sv if text in (None, '', 'sheet') else scale_value(text)
         if scales[n] is None:
             raise ValueError('scale for %s must be a ratio like 1:20' % n)
-    plan = arrange(extents, scales, sv, rev)
+    return sv, scales, arrange(extents, scales, sv, rev, projection=projection)
+
+
+def _view_args(n, frame, gkey, scales, sv, projection, style=None):
+    args = dict(id='v_' + n, sheet='s1', x=frame[0], y=frame[1], w=frame[2], h=frame[3],
+                label=n.upper(), geom=gkey)
+    if abs(scales[n] - sv) > 1e-12:
+        args['scale'] = scale_label(scales[n])
+    link = projected_link(n, projection, 'v_front')
+    if link:
+        args['link'] = link
+    if style and style != 'visible':
+        args['style'] = style
+    return args
+
+
+def build_view_sheet(parts, title, key='asm', source='', date='', draft=1, px_per_mm=PX_PER_MM,
+                     sheet_scale=None, view_scales=None, preset=None, projection='third'):
+    """(drawing dict, report). Four views of mesh `parts` on one size B sheet.
+
+    Default scales come from auto_scales. sheet_scale ('1:30') sets the sheet
+    scale; view_scales ({'trimetric': '1:20'}) gives views their own scale.
+    projection is 'third' (default) or 'first'."""
+    t0 = time.perf_counter()
+    names = VIEW_NAMES
+    extents = {n: view_extent(parts, n) for n in names}
+    state, run = _new_sheet(title, source, date, draft, preset, projection)
+    rev = revlog_rect(DrawingDocument.from_dict(state['doc']).revlog)
+    sv, scales, plan = _plan(extents, names, rev, sheet_scale, view_scales, projection)
     label = scale_label(sv)
     run('set_title', field='scale', value=label)
     report = {'scale': label, 'views': [], 'problems': plan['problems']}
@@ -464,16 +545,83 @@ def build_view_sheet(parts, title, key='asm', source='', date='', draft=1, px_pe
             view = project_view(parts, n, buf_w=bw, buf_h=bh)
             dt = time.perf_counter() - t
             gkey = register_view_geometry('%s:%s' % (key, n), view)
-            args = dict(id='v_' + n, sheet='s1', x=frame[0], y=frame[1], w=frame[2], h=frame[3],
-                        label=n.upper(), geom=gkey)
-            own = scale_label(scales[n])
-            if abs(scales[n] - sv) > 1e-12:
-                args['scale'] = own
-            run('place_view', **args)
+            run('place_view', **_view_args(n, frame, gkey, scales, sv, projection))
             report['views'].append({'name': n, 'seconds': dt, 'buffer': (bw, bh), 'lines': len(view['lines']),
-                                    'scale': own})
+                                    'scale': scale_label(scales[n])})
     finally:
         if was:
             gc.enable()
     report['seconds'] = time.perf_counter() - t0
-    return doc, report
+    return state['doc'], report
+
+
+def build_step_sheet(step, title, key='step', source=None, date='', draft=1, mode='exact',
+                     sheet_scale=None, view_scales=None, projection='third', styles=None, tangents=True,
+                     workers=None):
+    """(drawing dict, report). Front, top, right and trimetric views of a STEP file on one size B sheet.
+
+    Lines come from the XQ engine (exact edges, ADR-052): mode 'exact' (Exact
+    Lines) or 'quick' (Quick Look). styles gives views the 'wireframe' style
+    ({'right': 'wireframe'}); every other view is 'visible'. The STEP read is
+    cached by its hash, so a second build of the same file skips it.
+    """
+    from .engines import get_engine
+    t0 = time.perf_counter()
+    names = VIEW_NAMES
+    projection = check_projection(projection)
+    views, timing = get_engine('xq').project_views(names, step=step, mode=mode, tangents=tangents,
+                                                   styles=styles, workers=workers)
+    extents = {n: views[n]['extent'] for n in names}
+    state, run = _new_sheet(title, source if source is not None else os.path.basename(step), date, draft,
+                            'hq' if mode == 'exact' else 'draft', projection)
+    rev = revlog_rect(DrawingDocument.from_dict(state['doc']).revlog)
+    sv, scales, plan = _plan(extents, names, rev, sheet_scale, view_scales, projection)
+    label = scale_label(sv)
+    run('set_title', field='scale', value=label)
+    report = {'scale': label, 'views': [], 'problems': plan['problems'], 'engine': timing}
+    for n in names:
+        view = dict(views[n])
+        view['name'] = n
+        gkey = register_view_geometry('%s:%s' % (key, n), view)
+        run('place_view', **_view_args(n, plan['frames'][n], gkey, scales, sv, projection, view.get('style')))
+        report['views'].append({'name': n, 'seconds': view.get('seconds'), 'lines': len(view['lines']),
+                                'scale': scale_label(scales[n]), 'style': view.get('style') or 'visible'})
+    report['seconds'] = time.perf_counter() - t0
+    return state['doc'], report
+
+
+def refresh_views(doc, step, mode='exact', tangents=True, workers=None):
+    """Project again, from the STEP, every view whose lines are missing or drawn in another style.
+
+    Changes the registered lines only (the drawing dict keeps its frames).
+    Returns the ids of the views redone, in sheet order. Views with no geometry
+    key and detail views (drawn from their parent) are left alone.
+    """
+    from .engines import get_engine
+    if isinstance(doc, dict):
+        doc = DrawingDocument.from_dict(doc)
+    todo = []
+    for sheet in doc.sheets:
+        for el in sheet.get('elements') or []:
+            if el.get('type') != 'view' or el.get('kind') == 'detail' or not el.get('geom'):
+                continue
+            want = el.get('style') or 'visible'
+            geom = view_geometry(el['geom'])
+            name = (geom or {}).get('name') or str(el['geom']).rsplit(':', 1)[-1]
+            if name not in VIEW_NAMES:
+                continue
+            if geom is None or (geom.get('style') or 'visible') != want:
+                todo.append((el, name, want))
+    if not todo:
+        return []
+    names = tuple(dict.fromkeys(name for _el, name, _w in todo))
+    styles = {name: want for _el, name, want in todo}
+    views, _timing = get_engine('xq').project_views(names, step=step, mode=mode, tangents=tangents,
+                                                    styles=styles, workers=workers)
+    done = []
+    for el, name, _want in todo:
+        view = dict(views[name])
+        view['name'] = name
+        register_view_geometry(el['geom'], view)
+        done.append(el['id'])
+    return done

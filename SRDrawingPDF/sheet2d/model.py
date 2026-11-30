@@ -33,7 +33,7 @@ BUILTIN_SIZES = {
 }
 
 # Drawing-wide view settings kept with the title fields (see sheet2d.viewsheet).
-VIEW_OPTIONS = ('min_line_mm', 'small_feature_mm', 'view_preset')
+VIEW_OPTIONS = ('min_line_mm', 'small_feature_mm', 'view_preset', 'projection')
 TITLE_FIELDS = (
     'project', 'title', 'pn', 'rev', 'material', 'scale', 'units', 'date', 'drawn', 'source', 'tol',
 )
@@ -217,6 +217,11 @@ def resolved_view(doc, sheet, el):
     return out
 
 
+def projection_of(doc):
+    """'third' (the default) or 'first'. One projection for the whole drawing."""
+    return 'first' if doc.properties.get('projection') == 'first' else 'third'
+
+
 def notes_with_auto(doc):
     """User notes, then the hole tolerance note when the drawing has one.
 
@@ -250,6 +255,7 @@ def resolved_title(doc, sheet, sheet_no, n_sheets):
         from .annotate import block_text
         info['tol'] = block_text(doc.properties)
     info['draft'] = doc.draft
+    info['projection'] = projection_of(doc)
     info['revlog'] = table_rows(doc.revlog, REVLOG_MAX_ROWS) if sheet_no == 1 else None
     info['sheet_no'] = sheet_no
     info['n_sheets'] = n_sheets
@@ -272,6 +278,16 @@ def _sheet_wh(doc, sheet):
     return float(spec['width']), float(spec['height'])
 
 
+def title_height(doc, sheet):
+    """Height of the title block on this sheet: the full block on sheet 1, the continuation block after it."""
+    if not doc.sheets or doc.sheets[0] is sheet:
+        return TITLE_H
+    from .formats import template_for
+    template = template_for(doc, sheet.get('size') or 'B', continuation=True)
+    tops = [float(b['y']) + float(b['h']) for b in template.get('boxes') or [] if b.get('field') != 'tol']
+    return (max(tops) - FRAME_MARGIN) if tops else 0.0
+
+
 def _capacity(doc, sheet, el):
     """Height a region may use: its max_height, else the room its anchor leaves."""
     max_h = float(el.get('max_height') or 0)
@@ -282,7 +298,7 @@ def _capacity(doc, sheet, el):
     if anchor == 'bottom_left':
         return height - 2 * FRAME_MARGIN
     if anchor == 'above_title':
-        return height - 2 * FRAME_MARGIN - TITLE_H - (7.0 if doc.draft else 0.0)
+        return height - 2 * FRAME_MARGIN - title_height(doc, sheet) - (7.0 if doc.draft else 0.0)
     return 0.0
 
 
@@ -293,7 +309,7 @@ def _place(doc, sheet, el, colw, used):
     if anchor == 'bottom_left':
         return FRAME_MARGIN + sum(colw), FRAME_MARGIN + used
     if anchor == 'above_title':
-        base = FRAME_MARGIN + TITLE_H + (7.0 if doc.draft else 0.0)
+        base = FRAME_MARGIN + title_height(doc, sheet) + (7.0 if doc.draft else 0.0)
         return width - FRAME_MARGIN, base + used
     return float(el.get('x1') or 0), float(el.get('ytop') or 0)
 
@@ -410,7 +426,7 @@ def _bom_warnings(doc, warnings):
     for index, sheet in enumerate(doc.sheets):
         width, height = _sheet_wh(doc, sheet)
         margin = FRAME_MARGIN
-        title = (width - margin - TITLE_W - 92.0, margin, width - margin, margin + TITLE_H)
+        title = (width - margin - TITLE_W - 92.0, margin, width - margin, margin + title_height(doc, sheet))
         rev = revlog_rect(rows, x1=width - margin, y1=height - margin) if index == 0 else None
         for el in sheet.get('elements') or []:
             if el.get('type') != 'bom':
@@ -439,6 +455,10 @@ def document_warnings(doc):
     except ValueError as exc:
         warnings.append(str(exc))
     warnings.extend(initials_problems(doc.revlog))
+    sizes = sorted({sheet.get('size') or 'B' for sheet in doc.sheets})
+    if len(sizes) > 1:
+        warnings.append('all sheets share one sheet size; this drawing has %s (use set_sheet_size)'
+                        % ', '.join(sizes))
     layout = layout_bom(doc)
     if layout['overflow']:
         warnings.append('BOM rows do not fit: %s' % ', '.join(str(k) for k in layout['overflow']))

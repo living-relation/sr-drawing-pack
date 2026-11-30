@@ -20,7 +20,9 @@ The dict holds:
 - `hole_tol` — the size and position tolerance for every hole in the file, or null
 - `suggestions` — open, accepted or dismissed suggestions for the engineer (never printed)
 
-`save` writes that dict as JSON. `load` reads it back. That file is the drawing.
+`save` writes that dict as JSON. `load` reads it back. The editable drawing file is `save_drawing_file`: one
+`<part number>.srdrawing` file with that dict, every view's 2D lines and the STEP fingerprint, so it opens without
+the STEP (`open_drawing_file`). Its schema is [srdrawing-schema.md](srdrawing-schema.md).
 
 Title fields are linked. `set_title` changes the document, and every sheet shows the new value on the next export. `SHEET` is `n OF m` from the sheet order. A sheet can set its own scale (sheet 2 of the sample uses `AS SHOWN`).
 
@@ -41,10 +43,12 @@ Pass an `id` or `key` when you create something. Sending the same command again 
 | Command | What it does |
 | --- | --- |
 | `list_commands` | The command names |
-| `add_sheet` | Add a sheet. `size` defaults to `B`. Optional `scale` |
+| `add_sheet` | Add a sheet. It takes the size the other sheets have (`B` for the first). Optional `scale` |
 | `remove_sheet` | Remove a sheet and the items placed on it |
 | `reorder_sheets` | `order` lists every sheet id once |
 | `add_sheet_size` | Register another size on this drawing (`name`, `width`, `height`, `label`) |
+| `set_sheet_size` | Change the size of every sheet (`size`). All sheets share one size |
+| `set_projection` | `projection`: `third` (default) or `first`, for the whole drawing. Generated views are laid out again |
 | `set_title` | Set one linked field (`field`, `value`) |
 | `title_block` | The values one sheet will draw, including `n OF m` |
 | `add_revision` | Add or update a rev-log row. Needs `rev`, `desc`, `by`, `date` |
@@ -66,7 +70,8 @@ Pass an `id` or `key` when you create something. Sending the same command again 
 | `add_note` / `edit_note` / `delete_note` | Numbered notes |
 | `place_notes` / `move_notes` / `delete_notes` | Where the notes block sits |
 | `place_note_flag` / `move_note_flag` / `delete_note_flag` | A flag balloon. Stores `note_key` |
-| `place_view` / `move_view` / `delete_view` | A view frame: `kind` (`standard`, `section`, `auxiliary`), `label`, `letter`, `scale`, `show_label`. A detail view is not added here |
+| `place_view` / `move_view` / `delete_view` | A view frame: `kind` (`standard`, `section`, `auxiliary`), `label`, `letter`, `scale`, `show_label`, `style`, `link` (`{parent, side, linked}`: the view it was projected from and the side it sits on; `null` frees it). Deleting a view leaves its projected children as free views. A detail view is not added here |
+| `set_view_style` | `style`: `visible` (default, hidden edges left out) or `wireframe` (every edge, solid). `update_needed` says the lines must be projected again (`viewsheet.refresh_views`) |
 | `view_caption` | The caption lines a view will print. Empty for a view at the sheet scale |
 | `set_view_scale` | Give one view its own `scale` (`1:30`, `2:1`, any ratio) or `sheet` to follow the sheet scale. Generated views are laid out again; `problems` lists anything that no longer fits |
 | `set_sheet_scale` | Set the sheet scale (title block). Views without their own scale follow it. Generated views are laid out again |
@@ -83,6 +88,7 @@ Pass an `id` or `key` when you create something. Sending the same command again 
 | `check` | Warnings. Export still runs |
 | `export_pdf` | Write the PDF (`path`) |
 | `save` / `load` | The drawing JSON |
+| `save_drawing_file` / `open_drawing_file` | The `.srdrawing` file: the drawing, every view's lines and the STEP fingerprint (`step`, or `step_sha256` + `step_name`) |
 
 Named functions do the same thing: `api.set_title(document, field='title', value='BRACKET')`.
 
@@ -97,6 +103,23 @@ A BOM region that fills continues into the next region, on the same sheet or ano
 `check` warns if the title rev letter does not match the newest log row, if initials look wrong, if two BOM rows share an item number, if the tolerance text needs more lines than its block holds, if a BOM region has no height, overlaps the title block or the rev table, or runs off the sheet, if BOM rows do not fit, or if a balloon points at a missing row. The PDF is still written, so a drawing can be saved in the middle of an edit. `place_bom` rejects a `max_height` of 0 or less.
 
 The PDF embeds DejaVu Sans (the same family as the filed drawings), subset to the glyphs that PDF uses (the font name carries the usual six-letter subset tag), with a ToUnicode map so the text stays searchable. Diameter (⌀), ≤, and ≥ draw as themselves. A character the font does not have is named in the export warnings. BOM text uses the handbuilt BOM size: 2.0 mm, drawn at 7.874 pt.
+
+## Sheets, projection and view styles
+
+- **Sheets.** Sheet 1 draws the full title block and the rev table. Sheets 2 and on draw the continuation block
+  (SPEC "Sheets"): DESCRIPTION, DWG NO., REV, SHEET n OF m and the block tolerance; no rev table. Only sheet 1 uses
+  the full block. All sheets share one size; `set_sheet_size` changes every sheet, and `check` warns about an old
+  drawing that mixes sizes. A drawing can keep its own continuation format under `formats['B:continuation']`.
+- **Projection.** Third angle (default): top above front, right to the right. First angle (`set_projection`): top
+  below front, right view to the left of front. The title block names it (`3RD ANGLE` / `1ST ANGLE`) and draws the
+  matching symbol: the cone's narrow end points toward the circles in third angle, away from them in first angle
+  (ISO 5456-2, ASME Y14.3).
+- **Projected views.** The generated top and right views are linked to the front view (`link`, the drawing
+  editor's field): sides `top` / `right` in third angle, `bottom` / `left` in first angle.
+- **View styles.** `visible` draws visible edges only. `wireframe` draws every edge and silhouette, solid, nothing
+  hidden. Neither draws dashed hidden lines (ADR-033). `viewsheet.build_step_sheet(step, ..., styles={'right':
+  'wireframe'})` makes a sheet from a STEP with the exact-edge engine; `viewsheet.refresh_views(doc, step)` projects
+  again the views whose style changed.
 
 ## Title block format
 
@@ -181,7 +204,9 @@ Detail views are never added automatically, and `place_view` cannot create one. 
 | `scale_hatch` | scale the hatch with the detail view (for details of section views) |
 | `label_x`, `label_y` | where the letter goes |
 
-The detail circle and letter draw on the parent view; the outline draws in the detail frame. Here `per_standard` draws the ASME look used by these drawings (circle, leader, letter). In SOLIDWORKS the drafting standard picks it; that exact look was not checked. The twice-the-parent default follows a SOLIDWORKS course text, not the help page. View frames do not move when a scale changes, so `pin_position` is stored for the Fusion side. Hatching is not drawn yet, so `scale_hatch` is stored only.
+The detail circle and letter draw on the parent view; the outline draws in the detail frame. Inside the frame the
+detail draws the parent view's own lines that fall inside the circle (or profile), enlarged to the detail scale, so
+it needs no lines of its own. A circle cuts the lines exactly; a profile cuts them at about 1/400 of its size. Here `per_standard` draws the ASME look used by these drawings (circle, leader, letter). In SOLIDWORKS the drafting standard picks it; that exact look was not checked. The twice-the-parent default follows a SOLIDWORKS course text, not the help page. View frames do not move when a scale changes, so `pin_position` is stored for the Fusion side. Hatching is not drawn yet, so `scale_hatch` is stored only.
 
 `check` warns about a detail view whose parent is missing.
 

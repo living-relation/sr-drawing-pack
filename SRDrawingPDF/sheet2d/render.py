@@ -36,7 +36,7 @@ def render_sheets(doc):
         canvas.page_size = (float(spec['width']), float(spec['height']))
         info = resolved_title(doc, sheet, index, n)
         from .formats import template_for
-        info['title_template'] = template_for(doc, sheet.get('size') or 'B')
+        info['title_template'] = template_for(doc, sheet.get('size') or 'B', continuation=index > 1)
         info['size'] = sheet.get('size') or info.get('size') or 'B'
         zones = spec.get('zones') or [8, 4]
         draw_frame(
@@ -54,6 +54,8 @@ def render_sheets(doc):
                 shown = resolved_view(doc, sheet, el)
                 caption = view_caption(shown, sheet_scale(doc, sheet))
                 geom = view_geometry(el.get('geom'))
+                if geom is None and el.get('kind') == 'detail' and el.get('detail'):
+                    geom = _detail_geometry(doc, el)
                 if geom is not None:
                     draw_view_lines(canvas, shown, geom, scale_value(shown.get('scale') or sheet_scale(doc, sheet)), caption,
                                     min_line_mm(doc.properties), small_feature_mm(doc.properties))
@@ -89,6 +91,44 @@ def render_sheets(doc):
         _detail_marks(doc, sheet, canvas)
         out.append(canvas)
     return out
+
+
+def _detail_geometry(doc, el):
+    """The parent view's lines inside the detail boundary, or None when the parent has no lines.
+
+    The boundary is in sheet mm on the parent view; it is taken back to model
+    units with the parent's frame and scale, so the detail frame can draw the
+    same lines at its own scale.
+    """
+    from .detail import boundary_center, clip_lines
+    psheet, parent = find_element(doc, el.get('parent'))
+    if parent is None or parent.get('type') != 'view':
+        return None
+    pgeom = view_geometry(parent.get('geom'))
+    if pgeom is None:
+        return None
+    shown_parent = resolved_view(doc, psheet, parent)
+    ps = scale_value(shown_parent.get('scale') or sheet_scale(doc, psheet))
+    if not ps:
+        return None
+    u0, u1, v0, v1 = pgeom['extent']
+    uc, vc = (u0 + u1) / 2.0, (v0 + v1) / 2.0
+    fx = float(parent['x']) + float(parent['w']) / 2.0
+    fy = float(parent['y']) + float(parent['h']) / 2.0
+
+    def to_model(p):
+        return (uc + (float(p[0]) - fx) / ps, vc + (float(p[1]) - fy) / ps)
+
+    d = el['detail']
+    cx, cy, r = boundary_center(d)
+    mu, mv = to_model((cx, cy))
+    rm = r / ps
+    if d.get('boundary') == 'profile':
+        boundary = {'boundary': 'profile', 'points': [to_model(p) for p in d['points']]}
+    else:
+        boundary = {'boundary': 'circle', 'center': (mu, mv), 'r': rm}
+    return {'name': pgeom.get('name'), 'lines': clip_lines(pgeom['lines'], boundary),
+            'extent': (mu - rm, mu + rm, mv - rm, mv + rm)}
 
 
 def _detail_ratio(doc, sheet, el, shown):

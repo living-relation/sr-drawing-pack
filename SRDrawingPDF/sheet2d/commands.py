@@ -53,7 +53,7 @@ API_ID = 'srDrawingPdfSheetApi'
 
 COMMAND_DOCS = {
     'list_commands': 'Names and one-line summaries of every command.',
-    'add_sheet': 'Add a sheet. Pass id to make a retry return the same sheet.',
+    'add_sheet': 'Add a sheet (same size as the others). Pass id to make a retry return the same sheet.',
     'remove_sheet': 'Remove a sheet and the items on it. Missing id is a no-op.',
     'reorder_sheets': 'Put the sheets in this order. The list must be every sheet id once.',
     'add_sheet_size': 'Register another sheet size on this drawing. Size B is built in.',
@@ -88,9 +88,9 @@ COMMAND_DOCS = {
     'place_note_flag': 'Place or move a note-flag balloon. It stores a note key.',
     'move_note_flag': 'Move a note flag. id is required.',
     'delete_note_flag': 'Delete a note flag. Missing id is a no-op.',
-    'place_view': 'Place or move a view frame. A detail view is added with add_detail_view, not here.',
+    'place_view': 'Place or move a view frame (style, projection link). A detail view is added with add_detail_view, not here.',
     'move_view': 'Move or change a view frame. id is required.',
-    'delete_view': 'Delete a view frame. Missing id is a no-op.',
+    'delete_view': 'Delete a view frame. Its projected children become free views. Missing id is a no-op.',
     'view_caption': 'The caption lines a view will print (empty at the sheet scale).',
     'set_view_scale': 'Give one view its own scale (\'1:30\', \'2:1\', any ratio) or \'sheet\' to follow the sheet. Generated views are laid out again.',
     'set_sheet_scale': 'Set the sheet scale (title block). Views without their own scale follow it. Generated views are laid out again.',
@@ -119,6 +119,11 @@ COMMAND_DOCS = {
     'export_pdf': 'Write the PDF. Returns the path, page count, and warnings.',
     'save': 'Save the drawing JSON.',
     'load': 'Replace this drawing with a JSON file.',
+    'set_sheet_size': 'Change the size of every sheet. All sheets share one size.',
+    'set_projection': 'First- or third-angle projection for the whole drawing. Generated views are laid out again.',
+    'set_view_style': 'A view\'s style: visible (hidden edges left out) or wireframe (every edge, solid). Says when its lines need an update.',
+    'save_drawing_file': 'Write the editable drawing file (<part number>.srdrawing): the drawing, every view\'s lines, and the STEP fingerprint.',
+    'open_drawing_file': 'Replace this drawing with a .srdrawing file. Its view lines are loaded, so no STEP is needed.',
 }
 
 
@@ -163,7 +168,10 @@ def _cmd_add_sheet(doc, args):
         for i, sheet in enumerate(doc.sheets):
             if sheet.get('id') == sid:
                 return _sheet_info(doc, sheet, i)
-    size = args.get('size') or 'B'
+    shared = (doc.sheets[0].get('size') or 'B') if doc.sheets else None
+    size = args.get('size') or shared or 'B'
+    if shared and size != shared:
+        raise ValueError('all sheets share one size (%s); change it for every sheet with set_sheet_size' % shared)
     size_of(doc, size)
     if not sid:
         sid = alloc_id(doc, 'sheet')
@@ -197,6 +205,37 @@ def _cmd_reorder(doc, args):
     by_id = {s['id']: s for s in doc.sheets}
     doc.sheets = [by_id[i] for i in order]
     return {'order': [s['id'] for s in doc.sheets]}
+
+
+def _cmd_set_sheet_size(doc, args):
+    size = args.get('size')
+    if not size:
+        raise ValueError('size is required')
+    size_of(doc, size)
+    for sheet in doc.sheets:
+        sheet['size'] = size
+    return {'size': size, 'sheets': [s['id'] for s in doc.sheets]}
+
+
+def _cmd_set_projection(doc, args):
+    """Third or first angle. Generated views move, and a linked top or right view of a front view
+    takes the side that projection puts it on."""
+    from .viewsheet import PROJECTED_SIDE, check_projection, relayout, view_geometry
+    if not args.get('projection'):
+        raise ValueError('projection is required')
+    projection = check_projection(args['projection'])
+    doc.properties['projection'] = projection
+    problems = []
+    for sheet in doc.sheets:
+        problems += relayout(doc, sheet.get('id'))
+        names = {el.get('id'): (view_geometry(el.get('geom')) or {}).get('name')
+                 for el in sheet.get('elements') or [] if el.get('type') == 'view'}
+        for el in sheet.get('elements') or []:
+            link = el.get('link') or {}
+            side = PROJECTED_SIDE[projection].get(names.get(el.get('id')))
+            if side and link.get('linked') and names.get(link.get('parent')) == 'front':
+                el['link'] = dict(link, side=side)
+    return {'projection': projection, 'problems': problems}
 
 
 def _cmd_add_size(doc, args):
@@ -825,9 +864,13 @@ def _cmd_place_view(doc, args):
         fields['show_label'] = bool(args['show_label'])
     if 'components' in args:
         fields['components'] = list(args['components'] or [])
+    if 'style' in args and args['style'] is not None:
+        fields['style'] = _view_style(args['style'])
+    if 'link' in args:
+        fields['link'] = _view_link(doc, args.get('id'), args['link'])
     if 'geom' in args:
-        # Key of the view's lines in sheet2d.viewsheet. The lines stay out of the
-        # drawing JSON; the frame follows the view when it is moved.
+        # Key of the view's lines in sheet2d.viewsheet. The lines are not in the
+        # drawing dict; the drawing file keeps them in its views table.
         fields['geom'] = str(args['geom']) if args['geom'] else None
     el = _upsert(doc, sheet_id, 'view', args.get('id'), fields, ('x', 'y', 'w', 'h'))
     el.setdefault('kind', 'standard')
@@ -842,8 +885,61 @@ def _cmd_move_view(doc, args):
     return _cmd_place_view(doc, args)
 
 
+def _view_link(doc, view_id, link):
+    """A projected view's link (SPEC "Views"): {'parent', 'side', 'linked'}; None frees the view."""
+    from .viewsheet import FREE_LINK, LINK_SIDES
+    if link is None:
+        return dict(FREE_LINK)
+    if not isinstance(link, dict):
+        raise ValueError("link must be {'parent', 'side', 'linked'} or null")
+    parent = link.get('parent') or None
+    side = link.get('side') or None
+    if parent is None:
+        return dict(FREE_LINK)
+    if parent == view_id:
+        raise ValueError('a view cannot be its own parent')
+    _ps, pel = find_element(doc, parent)
+    if pel is None or pel.get('type') != 'view':
+        raise ValueError('link parent must be a view id')
+    if side not in LINK_SIDES:
+        raise ValueError('link side must be one of %s' % ', '.join(LINK_SIDES))
+    return {'parent': parent, 'side': side, 'linked': bool(link.get('linked', True))}
+
+
+def _view_style(style):
+    from .engines import VIEW_STYLES
+    if style not in VIEW_STYLES:
+        raise ValueError('view style must be one of %s' % ', '.join(VIEW_STYLES))
+    return style
+
+
+def _cmd_set_view_style(doc, args):
+    owner, el = find_element(doc, args.get('id'))
+    if el is None or el.get('type') != 'view':
+        raise ValueError('no view %r' % args.get('id'))
+    if el.get('kind') == 'detail':
+        raise ValueError('a detail view draws its parent view\'s lines; set the style on the parent')
+    style = _view_style(args.get('style'))
+    el['style'] = style
+    from .viewsheet import view_geometry
+    geom = view_geometry(el.get('geom'))
+    drawn = (geom or {}).get('style') or 'visible'
+    return {'id': el['id'], 'style': style, 'update_needed': geom is None or drawn != style}
+
+
 def _cmd_delete_view(doc, args):
-    return _delete_element(doc, args.get('id'), 'view')
+    """Delete a view. Its projected children stay, as free views (ADR-037)."""
+    from .viewsheet import FREE_LINK
+    out = _delete_element(doc, args.get('id'), 'view')
+    freed = []
+    if out['removed']:
+        for sheet in doc.sheets:
+            for el in sheet.get('elements') or []:
+                if el.get('type') == 'view' and (el.get('link') or {}).get('parent') == args.get('id'):
+                    el['link'] = dict(FREE_LINK)
+                    freed.append(el['id'])
+    out['freed'] = freed
+    return out
 
 
 def _cmd_view_caption(doc, args):
@@ -1282,6 +1378,22 @@ def _cmd_load(doc, args):
     return {'path': args['path'], 'sheets': len(doc.sheets)}
 
 
+def _cmd_save_drawing_file(doc, args):
+    from .drawingfile import write_drawing_file
+    return write_drawing_file(args['path'], doc.to_dict(), step_sha256=args.get('step_sha256'),
+                              step_name=args.get('step_name'), step_path=args.get('step'))
+
+
+def _cmd_open_drawing_file(doc, args):
+    from .drawingfile import read_drawing_file
+    info = read_drawing_file(args['path'])
+    loaded = DrawingDocument.from_dict(info['document'])
+    doc.__dict__.clear()
+    doc.__dict__.update(loaded.__dict__)
+    return {'path': args['path'], 'sheets': len(doc.sheets), 'views': len(info['views']),
+            'source': info['source']}
+
+
 COMMANDS = {
     'list_commands': _cmd_list,
     'add_sheet': _cmd_add_sheet,
@@ -1350,6 +1462,11 @@ COMMANDS = {
     'export_pdf': _cmd_export,
     'save': _cmd_save,
     'load': _cmd_load,
+    'set_sheet_size': _cmd_set_sheet_size,
+    'set_projection': _cmd_set_projection,
+    'set_view_style': _cmd_set_view_style,
+    'save_drawing_file': _cmd_save_drawing_file,
+    'open_drawing_file': _cmd_open_drawing_file,
 }
 
 
@@ -1428,3 +1545,8 @@ check = _bind('check')
 export_pdf = _bind('export_pdf')
 save = _bind('save')
 load = _bind('load')
+set_sheet_size = _bind('set_sheet_size')
+set_projection = _bind('set_projection')
+set_view_style = _bind('set_view_style')
+save_drawing_file = _bind('save_drawing_file')
+open_drawing_file = _bind('open_drawing_file')

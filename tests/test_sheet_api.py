@@ -34,7 +34,11 @@ def test_add_remove_reorder_sheets_and_size():
     assert [s['id'] for s in doc['sheets']] == ['s3', 's2']
     doc, spec = _go(doc, 'add_sheet_size', name='C', width=254, height=127, label='C (test)', zones=[4, 2])
     assert spec['size']['width'] == 254
-    doc, info = _go(doc, 'add_sheet', id='wide', size='C')
+    # All sheets share one size (SPEC "Sheets"): a new size is set for every sheet at once.
+    with pytest.raises(ValueError):
+        _go(doc, 'add_sheet', id='wide', size='C')
+    doc, _out = _go(doc, 'set_sheet_size', size='C')
+    doc, info = _go(doc, 'add_sheet', id='wide')
     assert info['size'] == 'C'
     block = execute(doc, 'title_block', {'sheet': 'wide'})['result']
     assert block['size'] == 'C' and block['size_label'] == 'C (test)'

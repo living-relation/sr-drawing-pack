@@ -1,0 +1,167 @@
+"""The editable drawing file: one JSON file, `<part number>.srdrawing` (ADR-059, SPEC lifecycle step 5).
+
+It holds the drawing dict the commands work on (sheets, view frames, title
+fields, rev log, BOM rows and placement, notes, dimensions, callouts,
+balloons), each view's 2D lines, and the sha256 fingerprint of the STEP the
+views were made from. A file opens without the STEP: the lines are in it.
+PDF and DXF are exports of it. Schema: docs/engine/srdrawing-schema.md.
+"""
+import hashlib
+import json
+import os
+
+FORMAT = 'srdrawing'
+VERSION = 0
+EXTENSION = '.srdrawing'
+DECIMALS = 4  # model mm: 0.1 micron
+_BAD_NAME = set('<>:"/\\|?*')
+
+
+def file_name(part_number):
+    """'<part number>.srdrawing'. A blank number, or one that is not a safe file name, is refused."""
+    pn = (part_number or '').strip()
+    if not pn:
+        raise ValueError('a drawing file is named by its part number; this drawing has none')
+    if set(pn) & _BAD_NAME or pn in ('.', '..'):
+        raise ValueError('part number %r cannot be a file name' % pn)
+    return pn + EXTENSION
+
+
+def step_fingerprint(path):
+    """sha256 of the STEP file's bytes (ADR-060). The name and date of the file do not count."""
+    digest = hashlib.sha256()
+    with open(path, 'rb') as handle:
+        for block in iter(lambda: handle.read(1 << 20), b''):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _num(value):
+    out = round(float(value), DECIMALS)
+    return 0.0 if out == 0 else out
+
+
+def _clean(value):
+    """JSON-ready copy: tuples become lists, floats are rounded, keys starting with _ (caches) are dropped."""
+    if isinstance(value, dict):
+        return {str(k): _clean(v) for k, v in value.items() if not str(k).startswith('_')}
+    if isinstance(value, (list, tuple)):
+        return [_clean(v) for v in value]
+    if isinstance(value, bool) or value is None or isinstance(value, str):
+        return value
+    if isinstance(value, int):
+        return value
+    try:
+        return _num(value)
+    except (TypeError, ValueError):
+        return str(value)
+
+
+def _clean_line(line):
+    """_clean for one view line, with a fast path for its point list (views can hold millions of points)."""
+    out = {}
+    for key, value in line.items():
+        if str(key).startswith('_'):
+            continue
+        if key == 'pts':
+            out[key] = [[_num(p[0]), _num(p[1])] for p in value]
+        else:
+            out[str(key)] = _clean(value)
+    return out
+
+
+def _direction(name):
+    """Unit vectors of a named view: toward the viewer, right and up on the paper. None for an unknown name."""
+    from .project import _TOWARD, _basis
+    if name not in _TOWARD:
+        return None
+    toward, right, up = _basis(name)
+    return {'toward': list(toward), 'right': list(right), 'up': list(up)}
+
+
+def _view_record(geom):
+    record = _clean({
+        'name': geom.get('name'),
+        'direction': _direction(geom.get('name')),
+        'style': geom.get('style') or 'visible',
+        'extent': list(geom['extent']),
+        'px_per_model_mm': geom.get('px_per_model_mm'),
+    })
+    record['lines'] = [_clean_line(line) for line in geom['lines']]
+    return record
+
+
+def file_dict(document, step_sha256=None, step_name=None):
+    """The file's JSON content for a drawing dict, with the lines of every view that has them."""
+    from .model import DrawingDocument
+    from .viewsheet import view_geometry
+    doc = DrawingDocument.from_dict(document).to_dict()
+    views = {}
+    for sheet in doc['sheets']:
+        for el in sheet.get('elements') or []:
+            key = el.get('geom') if el.get('type') == 'view' else None
+            geom = view_geometry(key)
+            if geom is not None:
+                views[key] = _view_record(geom)
+    out = _clean({
+        'format': FORMAT,
+        'version': VERSION,
+        'source': {'step_name': step_name, 'step_sha256': step_sha256},
+        'document': doc,
+    })
+    out['views'] = views
+    return out
+
+
+def write_drawing_file(path, document, step_sha256=None, step_name=None, step_path=None):
+    """Write the drawing file. step_path fills the fingerprint and name from the STEP itself.
+
+    The file is written under a temporary name and renamed, so a stopped save
+    never leaves half a drawing. Returns {'path', 'views', 'step_sha256'}.
+    """
+    if step_path:
+        step_sha256 = step_fingerprint(step_path)
+        step_name = os.path.basename(step_path)
+    data = file_dict(document, step_sha256, step_name)
+    tmp = '%s.%d.tmp' % (path, os.getpid())
+    with open(tmp, 'w', encoding='utf-8', newline='\n') as handle:
+        # Compact: a view can hold hundreds of thousands of numbers. Sorted keys keep the bytes stable.
+        json.dump(data, handle, sort_keys=True, separators=(',', ':'))
+        handle.write('\n')
+    os.replace(tmp, path)
+    return {'path': path, 'views': len(data['views']), 'step_sha256': step_sha256}
+
+
+def read_drawing_file(path, register=True):
+    """{'document', 'views', 'source'} from a drawing file.
+
+    register=True makes each view's lines the ones the sheet draws (no STEP
+    needed). A file of another format or a newer version is refused.
+    """
+    from .model import DrawingDocument
+    from .viewsheet import register_view_geometry
+    with open(path, encoding='utf-8') as handle:
+        data = json.load(handle)
+    if not isinstance(data, dict) or data.get('format') != FORMAT:
+        raise ValueError('%s is not a drawing file' % path)
+    if data.get('version') != VERSION:
+        raise ValueError('drawing file version %r is not supported (this engine reads %d)'
+                         % (data.get('version'), VERSION))
+    document = DrawingDocument.from_dict(data.get('document')).to_dict()
+    views = data.get('views') or {}
+    if register:
+        for key, view in views.items():
+            register_view_geometry(key, {'name': view.get('name'), 'lines': view.get('lines') or [],
+                                         'extent': view['extent'], 'style': view.get('style'),
+                                         'px_per_model_mm': view.get('px_per_model_mm')})
+    source = data.get('source') or {}
+    return {'document': document, 'views': views,
+            'source': {'step_name': source.get('step_name'), 'step_sha256': source.get('step_sha256')}}
+
+
+def check_fingerprint(info, step_path):
+    """'match', 'changed', or 'unknown' (the file records no fingerprint), for the STEP at step_path."""
+    recorded = (info.get('source') or {}).get('step_sha256')
+    if not recorded:
+        return 'unknown'
+    return 'match' if step_fingerprint(step_path) == recorded else 'changed'

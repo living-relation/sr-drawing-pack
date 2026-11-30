@@ -237,8 +237,9 @@ def _row_label(j):
 
 
 def draw_frame(sh, info, sheet_no, n_sheets, width=None, height=None, zones=(8, 4)):
-    """Border,  zone grid, title block, third-angle symbol, tolerance block.
+    """Border,  zone grid, title block, projection symbol, tolerance block.
 
+    Sheet 2 and on use the continuation format (formats.default_template, continuation=True).
     Sheet 1 also gets the rev table when info['revlog'] is a list (maybe empty).
     info['draft'] (an int) adds the draft stamp and a watermark item.
     """
@@ -272,7 +273,7 @@ def draw_frame(sh, info, sheet_no, n_sheets, width=None, height=None, zones=(8, 
     from .formats import default_template, draw_template
     size_name = str(info.get('size') or 'B')
     template = info.get('title_template') or default_template(size_name if size_name in (
-        'A', 'B', 'C', 'D', 'A4', 'A3', 'A2', 'A1', 'A0') else 'B')
+        'A', 'B', 'C', 'D', 'A4', 'A3', 'A2', 'A1', 'A0') else 'B', continuation=sheet_no > 1)
     if template.get('width') != width or template.get('height') != height:
         template = dict(template, width=width, height=height)
     draw_template(sh, template, info, sheet_no, n_sheets)
