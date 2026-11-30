@@ -12,16 +12,19 @@ from srdp_lifecycle import flow, package, part_numbers, preflight, vault_client
 
 TITLE = 'SR Drawing Pack'
 HERE = os.path.dirname(os.path.abspath(__file__))
-ICON = os.path.join(HERE, 'resources', 'icon')
+ICONS = os.path.join(HERE, 'resources')
 LIFECYCLE = 'lifecycle'
 LIFECYCLE_DEFAULTS = {'out_folder': '', 'srexport_dir': '', 'render_mode': 'Exact Lines', 'last_handover': '',
                       'package_folder': ''}
 RENDER_MODES = ('Exact Lines', 'Quick Look')                # ADR-052
 PICKS = list(part_numbers.KINDS) + ['Bought', 'Customer']
 CMDS = (
-    ('srGetPartNumbersCmd', 'Get part numbers', 'Take vault part numbers for made components with a blank number'),
-    ('srMakeDrawingCmd', 'Make drawing', 'Check the design, export STEP + bom.json and write the hand-over record'),
-    ('srSaveToVaultCmd', 'Save to vault', 'Pick outputs, attach maker files and build the vault package'),
+    ('srGetPartNumbersCmd', 'Get part numbers', 'Take vault part numbers for made components with a blank number',
+     'part_numbers'),
+    ('srMakeDrawingCmd', 'Make drawing', 'Check the design, export STEP + bom.json and write the hand-over record',
+     'make_drawing'),
+    ('srSaveToVaultCmd', 'Save to vault', 'Pick outputs, attach maker files and build the vault package',
+     'save_vault'),
 )
 
 _handlers = []
@@ -347,13 +350,13 @@ def _bind():
 
 
 def install(ui):
-    """Add the three buttons to the SR Tools panel (and the other configured panels). Safe to call again."""
+    """Add the three buttons to the SR Tools tab, each with its own icon. Safe to call again."""
     created_cls = _bind()
-    for cmd_id, name, tip in CMDS:
+    for cmd_id, name, tip, icon in CMDS:
         old = ui.commandDefinitions.itemById(cmd_id)
         if old:
             old.deleteMe()
-        cd = ui.commandDefinitions.addButtonDefinition(cmd_id, name, tip, ICON)
+        cd = ui.commandDefinitions.addButtonDefinition(cmd_id, name, tip, os.path.join(ICONS, icon))
         h = created_cls(cmd_id)
         cd.commandCreated.add(h)
         _handlers.append(h)
@@ -361,7 +364,7 @@ def install(ui):
 
 
 def stop(ui):
-    for cmd_id, _name, _tip in CMDS:
+    for cmd_id, _name, _tip, _icon in CMDS:
         panels.remove_command(ui, cmd_id)
         cd = ui.commandDefinitions.itemById(cmd_id)
         if cd:

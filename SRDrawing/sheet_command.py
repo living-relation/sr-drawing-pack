@@ -32,7 +32,7 @@ def install(ui):
     cmd = ui.commandDefinitions.addButtonDefinition(
         CMD_ID, 'SR Sheet',
         'Read the open design in short steps, then build the sheet outside Fusion',
-        os.path.join(os.path.dirname(os.path.abspath(__file__)), 'resources', 'icon'))
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), 'resources', 'sheet'))
     created = _Created()
     cmd.commandCreated.add(created)
     _handlers.append(created)

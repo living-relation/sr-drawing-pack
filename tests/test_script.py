@@ -52,10 +52,27 @@ def _png_size(path):
         return w, h
 
 
+ICON_SETS = ('drawing', 'sheet', 'part_numbers', 'make_drawing', 'save_vault')
+
+
 def test_icons_present():
-    d = os.path.join(ADDIN, 'resources', 'icon')
-    for name, n in (('16x16', 16), ('32x32', 32)):
-        assert _png_size(os.path.join(d, name + '.png')) == (n, n)
+    for icon in ICON_SETS:
+        d = os.path.join(ADDIN, 'resources', icon)
+        for name, n in (('16x16', 16), ('16x16@2x', 32), ('32x32', 32), ('32x32@2x', 64), ('64x64', 64)):
+            assert _png_size(os.path.join(d, name + '.png')) == (n, n)
+
+
+def test_every_button_has_its_own_icon():
+    """Each of the five buttons points at its own icon folder, and no two folders hold the same picture."""
+    import hashlib
+    digests = {hashlib.sha256(open(os.path.join(ADDIN, 'resources', i, '32x32.png'), 'rb').read()).hexdigest()
+               for i in ICON_SETS}
+    assert len(digests) == len(ICON_SETS)
+    src = ''.join(open(os.path.join(ADDIN, f), encoding='utf-8').read()
+                  for f in ('SRDrawing.py', 'sheet_command.py', 'lifecycle_commands.py'))
+    for icon in ICON_SETS:
+        assert "'%s'" % icon in src
+    assert "'resources', 'icon'" not in src
 
 
 def test_fail_safe_drawing_flow():

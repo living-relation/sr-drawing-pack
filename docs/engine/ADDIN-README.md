@@ -23,7 +23,7 @@ Replace `<path-to-this-clone>` with this repo's clone path on that PC. The activ
 
 ## Features
 
-- **Toolbar button** "SR Drawing" on several Design-workspace panels: **SR Tools**, Add-Ins, Make, and Insert. The panel list is configurable in `%APPDATA%/SRDrawing/panels.json`.
+- **Toolbar button** \"SR Drawing\" on the **SR Tools** tab in the Design workspace (its own panel, nowhere else).
 - Fusion then opens the **New Drawing** dialog. Click OK (accept the defaults).
 - The add-in adds Front, Top, Right and Isometric views on an A3 landscape sheet, adds overall dimensions when it can, exports the PDF, and closes the drawing without saving it. The design stays open.
 - Dimensions are best-effort; if Fusion will not attach them, the PDF is still exported.
@@ -37,37 +37,13 @@ Replace `<path-to-this-clone>` with this repo's clone path on that PC. The activ
 1. Clone this repo and keep the folder on disk.
 2. Create the AddIns junction as described in [How this add-in is installed](#how-this-add-in-is-installed). Do not copy the folder into AddIns; a copy will not follow `git pull`.
 3. In Fusion, press **Shift+S**, open the **Add-Ins** tab, select **SR Drawing**, tick **Run on Startup**, and click **Run**. After a later `git pull`, restart the add-in the same way (**Stop**, then **Run**) or restart Fusion.
-4. The button shows up on the default panels listed in [Where the buttons go](#where-the-buttons-go).
+4. The button shows up on the SR Tools tab; see [Where the buttons go](#where-the-buttons-go).
 
 See [docs/install.md](install.md) for the full steps, including uninstall.
 
 ## Where the buttons go
 
-The **SR Drawing** button can show on several Design-workspace toolbar panels at once. By default it is added to:
-
-- **Utilities > Add-ins** (`SolidScriptsAddinsPanel`)
-- **Make** (`SolidMakePanel`)
-- **Insert** (`InsertPanel`)
-- **SR Tools** (`SRToolsPanel`)
-
-By default the button is pinned on SR Tools and on Add-ins. Insert and Make still get the command; Fusion keeps your own pin or unpin choice after the first run.
-
-The list lives in `%APPDATA%\SRDrawing\panels.json`. Create or edit that file, then Stop and Run the add-in (or restart Fusion) so the change takes effect. Example:
-
-```json
-{
-  "panel_ids": [
-    "SolidScriptsAddinsPanel",
-    "SolidMakePanel",
-    "InsertPanel",
-    "SRToolsPanel"
-  ]
-}
-```
-
-Unknown panel ids are skipped. If the file is missing or `panel_ids` is empty or unusable, the defaults above are used. Stopping the add-in removes every toolbar button for this command, including leftovers from an older list.
-
-If `SRToolsPanel` already exists (for example because another SR add-in created it on the SOLID tab), this add-in reuses it. If it does not exist, this add-in creates an **SR Tools** tab in the Design workspace and puts the panel on that tab. If the panel (and its tab) are empty after stop, they are removed too.
+The five buttons of this add-in (SR Drawing, SR Sheet, Get part numbers, Make drawing, Save to vault) go in one place only: the **SR Tools** tab in the Design workspace. Each button has its own panel on that tab, named after the button, so the name shows under the icon. Nothing is placed anywhere while the add-in is not running; stopping the add-in removes its buttons, and the SR Tools tab goes away when no SR add-in is running. No other panel, tab or toolbar gets a button. Older versions also put buttons on the Add-Ins, Make and Insert panels and read a `panels.json` setting; both are gone, and an old `panels.json` file is ignored.
 
 ## Usage
 

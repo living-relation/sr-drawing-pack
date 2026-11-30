@@ -585,3 +585,11 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: keeping the SR Drawing PDF / SRDrawingPDF name.
 - Supersedes: the `SRDrawingPDF` junction and display name in ADR-065.
 - Reopen if: none.
+
+## ADR-071: SR buttons only on the SR Tools tab, each with its own icon (2026-11-30, Daniel)
+- Status: Accepted
+- Context: The add-in put its buttons on the Add-Ins, Make and Insert panels as well as the SR Tools tab, and all five buttons (SR Drawing, SR Sheet, Get part numbers, Make drawing, Save to vault) used the same icon. Daniel: buttons go nowhere until the add-in is enabled, then only on the SR Tools tab; every icon different and showing what the button does; text labels if possible.
+- Decision: Each button sits on its own panel on the shared SR Tools tab (Design workspace), named after the button so the name shows under the icon; Fusion has no text option for toolbar buttons. No other panel, tab or toolbar. Pinned by default only (`isPromotedByDefault`), so Fusion keeps the user's pin choice. `panels.json` is no longer read. Each button has its own icon folder under `SRDrawing/resources/` (`dev/draw_icons.py`). The same placement code is in sr-bom, sr-export and sr-fastener.
+- Rejected: the configurable multi-panel list (`panels.json`); one shared icon.
+- Supersedes: the multi-panel placement from PR #1 (sr-drawing-pdf history).
+- Reopen if: Fusion adds a text option for toolbar buttons.
