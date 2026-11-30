@@ -4,7 +4,7 @@ import os
 import sys
 import types
 
-ADDIN = os.path.join(os.path.dirname(__file__), '..', 'SRDrawingPDF')
+ADDIN = os.path.join(os.path.dirname(__file__), '..', 'SRDrawing')
 
 
 def _load_addin(path=None, name='srdp_editor_api_under_test'):
@@ -24,7 +24,7 @@ def _load_addin(path=None, name='srdp_editor_api_under_test'):
 
     adsk.core.CommandCreatedEventHandler = adsk.core.InputChangedEventHandler = _H
     adsk.core.CommandEventHandler = adsk.core.DocumentEventHandler = adsk.core.CustomEventHandler = _H
-    spec = importlib.util.spec_from_file_location(name, path or os.path.join(ADDIN, 'SRDrawingPDF.py'))
+    spec = importlib.util.spec_from_file_location(name, path or os.path.join(ADDIN, 'SRDrawing.py'))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -46,8 +46,8 @@ def test_editor_api_follows_a_symlinked_addin_folder(tmp_path):
     """A junction (or symlink) and the real folder are the same add-in."""
     link = tmp_path / 'junction'
     link.symlink_to(ADDIN, target_is_directory=True)
-    linked = str(link / 'SRDrawingPDF.py')
-    real = os.path.join(ADDIN, 'SRDrawingPDF.py')
+    linked = str(link / 'SRDrawing.py')
+    real = os.path.join(ADDIN, 'SRDrawing.py')
     assert os.path.abspath(linked) != os.path.abspath(real)
     assert os.path.realpath(linked) == os.path.realpath(real)
     from sheet2d import commands as commands
@@ -60,7 +60,7 @@ def test_editor_api_follows_a_symlinked_addin_folder(tmp_path):
 
 
 def test_button_module_does_not_import_sheet2d_at_load():
-    src = open(os.path.join(ADDIN, 'SRDrawingPDF.py'), encoding='utf-8').read()
+    src = open(os.path.join(ADDIN, 'SRDrawing.py'), encoding='utf-8').read()
     head = src.split('def run(', 1)[0]
     assert 'import sheet2d' not in head
     assert 'def editor_api(' in src

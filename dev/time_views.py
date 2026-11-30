@@ -15,7 +15,7 @@ import sys
 import tempfile
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(_ROOT, 'SRDrawingPDF'))
+sys.path.insert(0, os.path.join(_ROOT, 'SRDrawing'))
 sys.path.insert(0, os.path.join(_ROOT, 'dev'))
 
 from sheet2d.project import VIEW_LIMIT_S, VIEW_NAMES  # noqa: E402

@@ -42,21 +42,21 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
 `python <workstation>/scripts/state/state_paths.py`.
 
 ## Map
-- `SRDrawingPDF/`: the Fusion add-in (sheet engine `sheet2d/`, view engines `vieweng/`, XQ = exact lines). Keep it
+- `SRDrawing/`: the Fusion add-in (sheet engine `sheet2d/`, view engines `vieweng/`, XQ = exact lines). Keep it
   self-contained so the AddIns junction works. `tests/`: pytest suite. `tools/check.py`: the repo check CI runs.
   `dev/`: local helpers (sheet demo, title editor, timing). `docs/engine/`: install, usage, editor docs.
-- `SRDrawingPDF/srdp_lifecycle/`: rules of the lifecycle buttons (Get part numbers, Make drawing, Save to vault;
+- `SRDrawing/srdp_lifecycle/`: rules of the lifecycle buttons (Get part numbers, Make drawing, Save to vault;
   SPEC steps 2, 3, 6), plain Python and unit-tested; Fusion glue in `lifecycle_fusion.py` and `lifecycle_commands.py`.
   The vault is reached only through `srdp_lifecycle/vault_client.py`. Hand-over record: `docs/engine/handover-schema.md`.
-- `.claude/rules/drawing-engine.md`: how the engine must draw (read before changing `SRDrawingPDF/`).
+- `.claude/rules/drawing-engine.md`: how the engine must draw (read before changing `SRDrawing/`).
 - `viewer/index.html`: view-only 3D model viewer for vault items (ADR-066). Opens a GLB made by
-  `python -m vieweng.glb model.step model.glb` (run in `SRDrawingPDF/`). Its hardware name rule mirrors
+  `python -m vieweng.glb model.step model.glb` (run in `SRDrawing/`). Its hardware name rule mirrors
   `sheet2d.meshparts.is_hardware`; change both together.
 - `.claude/rules/drawing-style.md`: how every sheet is made (read before making a drawing).
 - `docs/RESEARCH.md`: test evidence. `docs/REFERENCES.md`: read-only sources and licenses. `docs/DATA-CARD.md`: superseded by ADR-032; kept as reference for any repo that wants it (Daniel, 2026-11-23, H39; ADR-043).
 - `research/fusion-tests/`: one-off test scripts. They need the `SRDP_ROOT` environment variable (path to your clone).
 - `research/spike-b/`: spike B scripts. `views_row.py` and `styled_sheet.py` need `HBCAD_ROOT` (path to a handbuilt-cad clone) and that clone's Python.
-- `SRDrawingPDF/drawing_editor/`: the drawing editor window (review and edit, view links, sheets, save, PDF / DXF),
+- `SRDrawing/drawing_editor/`: the drawing editor window (review and edit, view links, sheets, save, PDF / DXF),
   grown from the old `research/editor-slice/`. All drawing-file reads and writes go through its `docio.py`. README there.
 - `research/assembly-test/`: test assembly and its drawing package. It has a README.
 - `research/fusion-data/`: retired (ADR-029); the data file is sr-export's `<name>.bom.json`.
@@ -93,7 +93,7 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
 
 ## Who owns what
 - This repo owns requirements, rules, decisions and the plan.
-- This repo also holds the drawing engine and editor: the `SRDrawingPDF/` Fusion add-in, `tests/`, `tools/`,
+- This repo also holds the drawing engine and editor: the `SRDrawing/` Fusion add-in, `tests/`, `tools/`,
   `dev/` and `docs/engine/`, joined from sr-drawing-pdf with its full history (ADR-065).
 - Claude owns engine and editor work (Daniel, 2026-11-27); Grok no longer does. sr-drawing-pdf is archived and
   read-only; nothing new goes there.
@@ -119,7 +119,7 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
 - Do not start or stop the workstation workers.
 - Nothing is installed into Fusion's AddIns folder until Daniel approves an iteration. When approved,
   install by a directory junction from AddIns to the add-in folder in the clone (same as sr-bom,
-  sr-export, sr-fastener). For this repo the junction is named `SRDrawingPDF` and points at the `SRDrawingPDF`
+  sr-export, sr-fastener). For this repo the junction is named `SRDrawing` and points at the `SRDrawing`
   folder in the clone, never the repo root (`docs/engine/ADDIN-README.md`). `pull.cmd` updates the clone.
 - Smoke tests close their own design without saving.
 - Never run Fusion or CAD jobs on DRG-Laptop. Work-PC jobs run under keep-awake. No part IDs in chat.

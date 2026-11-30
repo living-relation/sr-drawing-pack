@@ -1,4 +1,4 @@
-"""The drawing editor shell (SRDrawingPDF/drawing_editor): view links, sheets, scale, file and exports.
+"""The drawing editor shell (SRDrawing/drawing_editor): view links, sheets, scale, file and exports.
 
 Rules under test: docs/SPEC.md "Views" and "Sheets", ADR-037 (scale change keeps view positions,
 deleting a parent frees its children) and ADR-059 (the editor saves an editable drawing file).

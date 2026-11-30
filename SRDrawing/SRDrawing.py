@@ -1,7 +1,7 @@
-"""SR Drawing PDF: a toolbar button that builds a 4-view drawing and exports a PDF.
+"""SR Drawing: a toolbar button that builds a 4-view drawing and exports a PDF.
 
 How it works:
-  1. Click SR Drawing PDF. A command dialog asks where to save the PDF.
+  1. Click SR Drawing. A command dialog asks where to save the PDF.
   2. Click OK. Fusion opens the New Drawing dialog. Click OK (accept the defaults).
   3. The add-in adds Front, Top, Right and Isometric views, adds overall dimensions
      when it can, exports the PDF, and closes the drawing without saving it.
@@ -21,7 +21,7 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 from sr_fusion_common import settings, panels  # noqa: E402
 
-CMD_ID = 'srDrawingPdfCmd'
+CMD_ID = 'srDrawingCmd'
 SETTINGS = 'drawing'
 _handlers = []  # keep references alive so Python does not garbage-collect them
 
@@ -65,7 +65,7 @@ class _Created(adsk.core.CommandCreatedEventHandler):
                 inputs.itemById('note').formattedText = ('The active document is not a design. Switch to a design '
                                                          'tab first; OK does nothing here.')
         except Exception:
-            _app_ui().messageBox('SR Drawing PDF failed to open:\n' + traceback.format_exc())
+            _app_ui().messageBox('SR Drawing failed to open:\n' + traceback.format_exc())
 
 
 class _Changed(adsk.core.InputChangedEventHandler):
@@ -75,7 +75,7 @@ class _Changed(adsk.core.InputChangedEventHandler):
                 return
             inputs = args.inputs
             dlg = _app_ui().createFileDialog()
-            dlg.title = 'SR Drawing PDF'
+            dlg.title = 'SR Drawing'
             dlg.filter = 'PDF files (*.pdf)'
             dlg.filterIndex = 0
             cur = inputs.itemById('pdf_path').value
@@ -108,11 +108,11 @@ class _Execute(adsk.core.CommandEventHandler):
             settings.save(SETTINGS, {'pdf_path': path})
             if adsk.fusion.Design.cast(adsk.core.Application.get().activeProduct) is None:
                 _app_ui().messageBox('The active document is not a design. Switch to a design tab first.',
-                                     'SR Drawing PDF')
+                                     'SR Drawing')
                 return
             start_export(path)
         except Exception:
-            _app_ui().messageBox('SR Drawing PDF failed:\n' + traceback.format_exc())
+            _app_ui().messageBox('SR Drawing failed:\n' + traceback.format_exc())
 
 
 def run(context, pdf_path=None):
@@ -124,7 +124,7 @@ def run(context, pdf_path=None):
         ui = _app_ui()
         _remove_ui(ui)
         cd = ui.commandDefinitions.addButtonDefinition(
-            CMD_ID, 'SR Drawing PDF',
+            CMD_ID, 'SR Drawing',
             'Create a four-view drawing of the active design and export a PDF',
             os.path.join(_HERE, 'resources', 'icon'))
         h = _Created()
@@ -136,7 +136,7 @@ def run(context, pdf_path=None):
         import lifecycle_commands
         lifecycle_commands.install(ui)
     except Exception:
-        _app_ui().messageBox('SR Drawing PDF run failed:\n' + traceback.format_exc())
+        _app_ui().messageBox('SR Drawing run failed:\n' + traceback.format_exc())
 
 
 def _remove_ui(ui):
@@ -270,24 +270,24 @@ def start_export(pdf_path=None):
         _stop_listening()
         _design_doc = _app.activeDocument
         if _design_doc is None:
-            _ui.messageBox('Open a design first.', 'SR Drawing PDF')
+            _ui.messageBox('Open a design first.', 'SR Drawing')
             return False
         _design = adsk.fusion.Design.cast(product_of(_design_doc, 'DesignProductType'))
         if not _design:
             kind = 'a drawing' if product_of(_design_doc, 'DrawingProductType') else 'not a design'
             _ui.messageBox('The active document (%s) is %s.\n\nSwitch to the design tab you want a drawing of, '
-                           'then run SR Drawing PDF again.' % (_design_doc.name, kind), 'SR Drawing PDF')
+                           'then run SR Drawing again.' % (_design_doc.name, kind), 'SR Drawing')
             return False
         if not _design_doc.isSaved:
             _ui.messageBox('Save the design once before making a drawing of it (Fusion makes drawings only from '
-                           'saved designs).', 'SR Drawing PDF')
+                           'saved designs).', 'SR Drawing')
             return False
 
         if pdf_path:
             _pdf_path = pdf_path
         else:
             dlg = _ui.createFileDialog()
-            dlg.title = 'SR Drawing PDF'
+            dlg.title = 'SR Drawing'
             dlg.filter = 'PDF files (*.pdf)'
             dlg.initialFilename = _design_doc.name + '_drawing'
             dlg.isMultiSelectEnabled = False
@@ -305,7 +305,7 @@ def start_export(pdf_path=None):
                 break
         if cmd_def is None:
             _ui.messageBox('This Fusion version has no New Drawing command the add-in can open.\n'
-                           'Make the drawing with File > New Drawing > From Design instead.', 'SR Drawing PDF')
+                           'Make the drawing with File > New Drawing > From Design instead.', 'SR Drawing')
             return False
 
         _setup_event = _app.registerCustomEvent(SETUP_EVENT)
@@ -320,7 +320,7 @@ def start_export(pdf_path=None):
         return True
     except Exception:
         _stop_listening()
-        _ui.messageBox('SR Drawing PDF could not start:\n' + traceback.format_exc(), 'SR Drawing PDF')
+        _ui.messageBox('SR Drawing could not start:\n' + traceback.format_exc(), 'SR Drawing')
         return False
 
 
@@ -355,8 +355,8 @@ class _SetupHandler(adsk.core.CustomEventHandler):
             return
         drawing = adsk.drawing.Drawing.cast(product_of(doc, 'DrawingProductType'))
         if not drawing:
-            _app_ui().messageBox('SR Drawing PDF: the new document is not a drawing; nothing was done.',
-                                 'SR Drawing PDF')
+            _app_ui().messageBox('SR Drawing: the new document is not a drawing; nothing was done.',
+                                 'SR Drawing')
             return
         setup_drawing(drawing, doc)
 
@@ -418,7 +418,7 @@ def setup_drawing(drawing, draw_doc):
         exp.execute(opts)
         adsk.doEvents()
 
-        _ui.messageBox(f'SR Drawing PDF saved to:\n{_pdf_path}')
+        _ui.messageBox(f'SR Drawing saved to:\n{_pdf_path}')
 
         draw_doc.close(False)   # close drawing, keep design open
 

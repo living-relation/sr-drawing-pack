@@ -17,10 +17,10 @@ default browser.
 By hand, from the repo folder:
 
 ```
-python SRDrawingPDF/drawing_editor/server.py --sample
-python SRDrawingPDF/drawing_editor/server.py --drawing PRT-0001.srdrawing     (no model needed)
-python SRDrawingPDF/drawing_editor/server.py --drawing drawing.json --fusion READ_FOLDER
-python SRDrawingPDF/drawing_editor/server.py --step model.step        (needs OCP)
+python SRDrawing/drawing_editor/server.py --sample
+python SRDrawing/drawing_editor/server.py --drawing PRT-0001.srdrawing     (no model needed)
+python SRDrawing/drawing_editor/server.py --drawing drawing.json --fusion READ_FOLDER
+python SRDrawing/drawing_editor/server.py --step model.step        (needs OCP)
 ```
 
 Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; with `--open` a free one is used.

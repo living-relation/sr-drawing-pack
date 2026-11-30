@@ -14,7 +14,7 @@ import sys
 import time
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(_ROOT, 'SRDrawingPDF'))
+sys.path.insert(0, os.path.join(_ROOT, 'SRDrawing'))
 
 from sheet2d.engines import engine_names, get_engine  # noqa: E402
 from sheet2d.project import VIEW_NAMES  # noqa: E402

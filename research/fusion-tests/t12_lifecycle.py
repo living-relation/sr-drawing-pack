@@ -2,7 +2,7 @@
 
 Run inside local desktop Fusion through the Fusion MCP `script` call, holding the fusion-desktop lock. Fusion scripts
 do not see the shell's environment, so the caller puts three lines in front of this file:
-    SRDP_ADDIN = r'<scratch clone>/SRDrawingPDF'
+    SRDP_ADDIN = r'<scratch clone>/SRDrawing'
     SREXPORT_DIR = r'<sr-export clone>/SRExport'
     OUT = r'<scratch folder>'
 Makes a new direct-modelling design (a top assembly with a plate, a sub-assembly with a pin, and a hardware-named

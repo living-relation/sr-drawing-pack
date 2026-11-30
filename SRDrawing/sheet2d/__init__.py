@@ -1,4 +1,4 @@
-"""Flat sheet editor that ships inside the SR Drawing PDF add-in.
+"""Flat sheet editor that ships inside the SR Drawing add-in.
 
 No Fusion import. The command API is sheet2d.commands.execute.
 """

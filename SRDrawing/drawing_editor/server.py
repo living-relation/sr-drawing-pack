@@ -1,7 +1,7 @@
 """The drawing editor: a local page and the small server behind it. Runs outside Fusion.
 
-    python SRDrawingPDF/drawing_editor/server.py --drawing PRT-0001.srdrawing [--fusion READ_FOLDER] [--open]
-    python SRDrawingPDF/drawing_editor/server.py --sample
+    python SRDrawing/drawing_editor/server.py --drawing PRT-0001.srdrawing [--fusion READ_FOLDER] [--open]
+    python SRDrawing/drawing_editor/server.py --sample
 
 --drawing  the drawing file to open and save: a .srdrawing (opens without the model) or the engine's
            drawing JSON (see docio.py)

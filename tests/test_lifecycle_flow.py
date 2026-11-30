@@ -233,7 +233,7 @@ def test_save_to_vault_keeps_the_package_when_upload_is_not_there(tmp_path):
 
 def test_srexport_is_found_beside_the_addin(tmp_path):
     addins = tmp_path / 'AddIns'
-    me = addins / 'SRDrawingPDF'
+    me = addins / 'SRDrawing'
     sre = addins / 'SRExport'
     me.mkdir(parents=True)
     sre.mkdir()

@@ -1,4 +1,4 @@
-# SR Drawing PDF
+# SR Drawing
 
 A Spark Robotic Fusion add-in that makes a four-view technical drawing of the active design and
 exports it as a PDF.
@@ -7,7 +7,7 @@ exports it as a PDF.
 
 ## How this add-in is installed
 
-**SR Drawing PDF is junctioned straight to the repo clone**, so a `git pull` updates what Fusion loads. Fusion's AddIns entry must be named exactly `SRDrawingPDF` and must point at the `SRDrawingPDF` folder inside this repo, not the repo root.
+**SR Drawing is junctioned straight to the repo clone**, so a `git pull` updates what Fusion loads. Fusion's AddIns entry must be named exactly `SRDrawing` and must point at the `SRDrawing` folder inside this repo, not the repo root.
 
 Fusion does not pick up new code until the add-in restarts: restart Fusion, or press **Shift+S**, open **Add-Ins**, and **Stop** then **Run**.
 
@@ -16,14 +16,14 @@ To update, double-click `pull.cmd` in the repo folder. It runs `git pull --ff-on
 To create the junction, open a normal Command Prompt (not Run as administrator). `mklink /J` does not need elevation. Both paths below are absolute, so no `cd` is required. Run:
 
 ```
-mklink /J "%APPDATA%\Autodesk\Autodesk Fusion 360\API\AddIns\SRDrawingPDF" "<path-to-this-clone>\SRDrawingPDF"
+mklink /J "%APPDATA%\Autodesk\Autodesk Fusion 360\API\AddIns\SRDrawing" "<path-to-this-clone>\SRDrawing"
 ```
 
 Replace `<path-to-this-clone>` with this repo's clone path on that PC. The active-folder path differs per PC.
 
 ## Features
 
-- **Toolbar button** "SR Drawing PDF" on several Design-workspace panels: **SR Tools**, Add-Ins, Make, and Insert. The panel list is configurable in `%APPDATA%/SRDrawingPDF/panels.json`.
+- **Toolbar button** "SR Drawing" on several Design-workspace panels: **SR Tools**, Add-Ins, Make, and Insert. The panel list is configurable in `%APPDATA%/SRDrawing/panels.json`.
 - Fusion then opens the **New Drawing** dialog. Click OK (accept the defaults).
 - The add-in adds Front, Top, Right and Isometric views on an A3 landscape sheet, adds overall dimensions when it can, exports the PDF, and closes the drawing without saving it. The design stays open.
 - Dimensions are best-effort; if Fusion will not attach them, the PDF is still exported.
@@ -36,14 +36,14 @@ Replace `<path-to-this-clone>` with this repo's clone path on that PC. The activ
 
 1. Clone this repo and keep the folder on disk.
 2. Create the AddIns junction as described in [How this add-in is installed](#how-this-add-in-is-installed). Do not copy the folder into AddIns; a copy will not follow `git pull`.
-3. In Fusion, press **Shift+S**, open the **Add-Ins** tab, select **SR Drawing PDF**, tick **Run on Startup**, and click **Run**. After a later `git pull`, restart the add-in the same way (**Stop**, then **Run**) or restart Fusion.
+3. In Fusion, press **Shift+S**, open the **Add-Ins** tab, select **SR Drawing**, tick **Run on Startup**, and click **Run**. After a later `git pull`, restart the add-in the same way (**Stop**, then **Run**) or restart Fusion.
 4. The button shows up on the default panels listed in [Where the buttons go](#where-the-buttons-go).
 
 See [docs/install.md](install.md) for the full steps, including uninstall.
 
 ## Where the buttons go
 
-The **SR Drawing PDF** button can show on several Design-workspace toolbar panels at once. By default it is added to:
+The **SR Drawing** button can show on several Design-workspace toolbar panels at once. By default it is added to:
 
 - **Utilities > Add-ins** (`SolidScriptsAddinsPanel`)
 - **Make** (`SolidMakePanel`)
@@ -52,7 +52,7 @@ The **SR Drawing PDF** button can show on several Design-workspace toolbar panel
 
 By default the button is pinned on SR Tools and on Add-ins. Insert and Make still get the command; Fusion keeps your own pin or unpin choice after the first run.
 
-The list lives in `%APPDATA%\SRDrawingPDF\panels.json`. Create or edit that file, then Stop and Run the add-in (or restart Fusion) so the change takes effect. Example:
+The list lives in `%APPDATA%\SRDrawing\panels.json`. Create or edit that file, then Stop and Run the add-in (or restart Fusion) so the change takes effect. Example:
 
 ```json
 {
@@ -71,11 +71,11 @@ If `SRToolsPanel` already exists (for example because another SR add-in created 
 
 ## Usage
 
-Open a saved design, run **SR Drawing PDF**, pick the PDF path, then click OK on the New Drawing dialog. See [docs/usage.md](usage.md).
+Open a saved design, run **SR Drawing**, pick the PDF path, then click OK on the New Drawing dialog. See [docs/usage.md](usage.md).
 
 Safety: if the active document is not a design (for example a drawing tab), or the design was never saved, the add-in shows a short message and does nothing. It waits up to 5 minutes for the new drawing and ignores every other document that becomes active, without message boxes or errors, so it cannot lock Fusion up the way the first version did.
 
-This button is unchanged. The add-in folder also contains a size B sheet editor (`sheet2d`) that is not on the button yet. It draws the 11x17 frame, title block, rev table, BOM, notes, and balloons, and writes a PDF. The same commands are what an agent calls. See [Sheet editor](sheet-editor.md). To click through a sample drawing in the drawing editor on this computer, run `python SRDrawingPDF/drawing_editor/server.py --sample` and open http://127.0.0.1:8770/ . See [Development](development.md).
+This button is unchanged. The add-in folder also contains a size B sheet editor (`sheet2d`) that is not on the button yet. It draws the 11x17 frame, title block, rev table, BOM, notes, and balloons, and writes a PDF. The same commands are what an agent calls. See [Sheet editor](sheet-editor.md). To click through a sample drawing in the drawing editor on this computer, run `python SRDrawing/drawing_editor/server.py --sample` and open http://127.0.0.1:8770/ . See [Development](development.md).
 
 ## Documentation
 

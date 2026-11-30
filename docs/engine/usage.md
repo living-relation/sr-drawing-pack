@@ -7,7 +7,7 @@
 
 ## Run
 
-1. Click **SR Drawing PDF** on the **SR Tools** tab, or in the Design workspace Add-Ins, Make, or Insert panel.
+1. Click **SR Drawing** on the **SR Tools** tab, or in the Design workspace Add-Ins, Make, or Insert panel.
 2. In the command dialog, confirm or browse to the PDF file path. The default name is the design name plus `_drawing`.
 3. Click OK. Fusion opens the **New Drawing** dialog. Click OK and accept the defaults. The add-in is listening for that drawing to open.
 4. The add-in sets the sheet to A3 landscape, adds Front, Top, Right and Isometric views, tries to add overall dimensions, exports the PDF, and closes the drawing without saving it.
@@ -35,7 +35,7 @@ vault makes the package folder and stops there. The buttons can also run against
 
 ### Vault setting
 
-The add-in reads `vault.json` in its settings folder (`%APPDATA%\SRDrawingPDF`). With no file, no vault is set up:
+The add-in reads `vault.json` in its settings folder (`%APPDATA%\SRDrawing`). With no file, no vault is set up:
 no numbers can be taken and every drawing stays DRAFT (ADR-058).
 
 ```json

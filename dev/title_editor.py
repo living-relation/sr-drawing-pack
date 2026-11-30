@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(_ROOT, 'SRDrawingPDF'))
+sys.path.insert(0, os.path.join(_ROOT, 'SRDrawing'))
 
 from sheet2d.formats import (  # noqa: E402
     FIELDS, SIZES, add_box, clear_logo, default_template, load_template, move_box,

@@ -2,7 +2,7 @@
 
 The record the drawing tool hands to the vault (EasyPDM fork, SPEC "Interfaces"; milestones V2 and V3), one per
 item. **Make drawing** writes it beside the STEP; **Save to vault** finishes it inside the package folder.
-Code: `SRDrawingPDF/srdp_lifecycle/handover.py` (build, validate, write). Tests: `tests/test_lifecycle_*.py`.
+Code: `SRDrawing/srdp_lifecycle/handover.py` (build, validate, write). Tests: `tests/test_lifecycle_*.py`.
 
 `<name>` is the item's vault part number (for example `ASY-0012`). A design with no vault number yet uses the
 design name; such a record is a draft and cannot be saved to the vault (ADR-058).

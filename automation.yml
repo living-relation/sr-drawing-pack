@@ -3,7 +3,7 @@
 # research/_local/ (git-ignored), never to tracked files.
 generated_patterns: ["**/*.pdf", "**/*.dxf", "**/*.png", "**/*.step", "**/*.stp"]
 ignore: ["research/_local/**"]
-handmade: ["docs/**", "SRDrawingPDF/resources/**"]
+handmade: ["docs/**", "SRDrawing/resources/**"]
 automations:
   - id: engine-checks
     script: .github/workflows/checks.yml
@@ -17,7 +17,7 @@ automations:
     run_cmd: python tools/check.py
     owner: claude
   - id: step-to-glb
-    script: SRDrawingPDF/vieweng/glb.py
+    script: SRDrawing/vieweng/glb.py
     helpers: []
     trigger: manual
     reads: ["*.step"]

@@ -237,7 +237,7 @@ Gaps this showed in the engine, for our copy of it (ADR-009), and one note:
 
 Two worker results, merged as PRs #11 and #12. Details, run steps and sources are in each folder's
 README: `research/editor-slice/` and `research/assembly-test/`. Outputs stay in `research/_local/`.
-(2026-11-30: the editor slice grew into the drawing editor, `SRDrawingPDF/drawing_editor/`; the slice README is in
+(2026-11-30: the editor slice grew into the drawing editor, `SRDrawing/drawing_editor/`; the slice README is in
 git history.)
 
 ### Editor slice: the first clickable screen
@@ -822,7 +822,7 @@ AOI after both: right view extent -25..93 (same as front, was -95), circles fron
 
 ## Drawing editor shell (2026-11-30)
 
-`SRDrawingPDF/drawing_editor/` on the engine's benchmark assembly (`sheet2d.project.build_benchmark_assembly`,
+`SRDrawing/drawing_editor/` on the engine's benchmark assembly (`sheet2d.project.build_benchmark_assembly`,
 24 blocks, 8 fasteners; views 0.5 s), clicked in the Claude desktop browser pane on Windows, plus 23 tests in
 `tests/test_drawing_editor.py` (4 rules mutation-checked: each went red with one line changed).
 
