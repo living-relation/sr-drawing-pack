@@ -36,8 +36,8 @@ def editor_script():
 def component_rows(occurrences):
     """One record per component name. qty is how many placements use that name.
 
-    The part number stays blank: the read does not carry one unless a later
-    field says so. The description is the component name, which is data.
+    The part number stays blank here; with_part_numbers fills it from the
+    flow's component records. The description is the component name.
     A placement with no name is skipped.
     """
     counts = {}
@@ -53,6 +53,25 @@ def component_rows(occurrences):
             counts[name] = 0
         counts[name] += 1
     return [{'description': name, 'part_number': '', 'qty': counts[name]} for name in order]
+
+
+def with_part_numbers(rows, out_dir):
+    """Fill each row's part number and description from the SR Drawing flow's component records (taken from
+    Fusion after the automatic numbering), matched by component name. Rows stay as they are without that file."""
+    from srdp_lifecycle.flow import load_work
+    work = load_work(out_dir)
+    if not work:
+        return rows
+    by_name = {(r.get('name') or '').strip(): r for r in work.get('records') or []}
+    out = []
+    for row in rows:
+        rec = by_name.get(row['description'])
+        if rec:
+            from srdp_lifecycle.part_numbers import is_blank
+            pn = '' if is_blank(rec.get('part_number'), rec.get('name')) else rec.get('part_number') or ''
+            row = dict(row, part_number=pn, description=(rec.get('description') or '').strip() or row['description'])
+        out.append(row)
+    return out
 
 
 def build_drawing(out_dir):
@@ -75,7 +94,7 @@ def build_drawing(out_dir):
             })['document']
     project = company_project(occurrences.get('company') or '', occurrences.get('project') or '')
     doc = execute(doc, 'set_title', {'field': 'project', 'value': project})['document']
-    rows = component_rows(occurrences)
+    rows = with_part_numbers(component_rows(occurrences), out_dir)
     if rows:
         doc = execute(doc, 'bom_from_components', {
             'sheet': 's1', 'components': rows, 'replace': True, 'anchor': 'bottom_left',

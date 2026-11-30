@@ -1,7 +1,7 @@
 # SR Drawing
 
-A Spark Robotic Fusion add-in that makes a four-view technical drawing of the active design and
-exports it as a PDF.
+A Spark Robotic Fusion add-in with one button, **SR Drawing**: it makes a drawing of the active design with
+this repo's engine and opens it in the drawing editor (ADR-072). It does not use Fusion's own drawings.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE-sr-drawing-pdf)
 
@@ -23,10 +23,9 @@ Replace `<path-to-this-clone>` with this repo's clone path on that PC. The activ
 
 ## Features
 
-- **Toolbar button** \"SR Drawing\" on the **SR Tools** tab in the Design workspace (its own panel, nowhere else).
-- Fusion then opens the **New Drawing** dialog. Click OK (accept the defaults).
-- The add-in adds Front, Top, Right and Isometric views on an A3 landscape sheet, adds overall dimensions when it can, exports the PDF, and closes the drawing without saving it. The design stays open.
-- Dimensions are best-effort; if Fusion will not attach them, the PDF is still exported.
+- **Toolbar button** "SR Drawing" on the **SR Tools** tab in the Design workspace (its own panel, nowhere else). It is the add-in's only button.
+- One click: automatic part numbers for blank made parts, drawing checks, model read, sheet build, then the drawing editor opens. Problems show under **Drawing checks** in the editor.
+- **Save to vault** is a button inside the editor, pressed when the drawing is ready.
 
 ## Requirements
 
@@ -43,15 +42,15 @@ See [docs/install.md](install.md) for the full steps, including uninstall.
 
 ## Where the buttons go
 
-The five buttons of this add-in (SR Drawing, SR Sheet, Get part numbers, Make drawing, Save to vault) go in one place only: the **SR Tools** tab in the Design workspace. Each button has its own panel on that tab, named after the button, so the name shows under the icon. Nothing is placed anywhere while the add-in is not running; stopping the add-in removes its buttons, and the SR Tools tab goes away when no SR add-in is running. No other panel, tab or toolbar gets a button. Older versions also put buttons on the Add-Ins, Make and Insert panels and read a `panels.json` setting; both are gone, and an old `panels.json` file is ignored.
+The add-in has one button, **SR Drawing** (ADR-072). It goes in one place only: the **SR Tools** tab in the Design workspace. Each button has its own panel on that tab, named after the button, so the name shows under the icon. Nothing is placed anywhere while the add-in is not running; stopping the add-in removes its buttons, and the SR Tools tab goes away when no SR add-in is running. No other panel, tab or toolbar gets a button. Older versions also put buttons on the Add-Ins, Make and Insert panels and read a `panels.json` setting; both are gone, and an old `panels.json` file is ignored.
 
 ## Usage
 
-Open a saved design, run **SR Drawing**, pick the PDF path, then click OK on the New Drawing dialog. See [docs/usage.md](usage.md).
+Open a design and click **SR Drawing**. One click makes the drawing with our engine and opens the drawing editor; part numbers, the drawing checks and the model read run automatically in a fixed order, and Save to vault is a button inside the editor (ADR-072). See [docs/usage.md](usage.md).
 
-Safety: if the active document is not a design (for example a drawing tab), or the design was never saved, the add-in shows a short message and does nothing. It waits up to 5 minutes for the new drawing and ignores every other document that becomes active, without message boxes or errors, so it cannot lock Fusion up the way the first version did.
+If the active document is not a design, the add-in asks you to open one and does nothing else. Each read step is its own Fusion event and stays short, so Fusion stays usable.
 
-This button is unchanged. The add-in folder also contains a size B sheet editor (`sheet2d`) that is not on the button yet. It draws the 11x17 frame, title block, rev table, BOM, notes, and balloons, and writes a PDF. The same commands are what an agent calls. See [Sheet editor](sheet-editor.md). To click through a sample drawing in the drawing editor on this computer, run `python SRDrawing/drawing_editor/server.py --sample` and open http://127.0.0.1:8770/ . See [Development](development.md).
+The engine (`sheet2d`) draws the 11x17 frame, title block, rev table, BOM, notes, and balloons, and writes a PDF. The same commands are what an agent calls. See [Sheet editor](sheet-editor.md). To click through a sample drawing in the drawing editor on this computer, run `python SRDrawing/drawing_editor/server.py --sample` and open http://127.0.0.1:8770/ . See [Development](development.md).
 
 ## Documentation
 
@@ -68,7 +67,7 @@ This button is unchanged. The add-in folder also contains a size B sheet editor 
 python tools/check.py
 ```
 
-CI runs the same check. `dev/fusion_smoke.py` is a live test that runs inside Fusion. A full PDF export still needs the New Drawing confirmation click. See [docs/development.md](development.md).
+CI runs the same check. `dev/fusion_smoke.py` is a live test that runs inside Fusion. See [docs/development.md](development.md).
 
 ## Contributing
 

@@ -425,10 +425,54 @@ function list() {
   if (!(scene.suggestions || []).length) sugs.innerHTML = '<li class="muted">None open.</li>';
 }
 
+// ---- drawing checks and Save to vault (only for a drawing SR Drawing made from Fusion) ----
+function vaultPanel() {
+  var v = scene.vault;
+  $('vault').hidden = !v;
+  $('checks-box').hidden = !(v && v.flags.length);
+  var ul = $('checks');
+  ul.innerHTML = '';
+  ((v && v.flags) || []).forEach(function (text) {
+    var li = document.createElement('li');
+    li.textContent = text;
+    ul.appendChild(li);
+  });
+}
+
+function openVault() {
+  var v = scene.vault;
+  if (!v) return;
+  $('vault-roles').innerHTML = v.roles.map(function (r) {
+    return '<label><input type="checkbox" data-role="' + esc(r[0]) + '"' +
+      (v.ticked.indexOf(r[0]) >= 0 ? ' checked' : '') + '> ' + esc(r[1]) + '</label>';
+  }).join('');
+  $('vault-attach').innerHTML = v.attach.map(function (r) {
+    return '<label>' + esc(r[1]) + ' (full path, optional) <input type="text" data-attach="' + esc(r[0]) + '"></label>';
+  }).join('');
+  $('vault-dialog').showModal();
+}
+
+function saveToVault() {
+  var wanted = [], attachments = {};
+  Array.prototype.forEach.call(document.querySelectorAll('[data-role]'), function (b) {
+    if (b.checked) wanted.push(b.getAttribute('data-role'));
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-attach]'), function (b) {
+    if (b.value) { attachments[b.getAttribute('data-attach')] = b.value; wanted.push(b.getAttribute('data-attach')); }
+  });
+  $('vault-dialog').close();
+  run('save_to_vault', {wanted: wanted, attachments: attachments,
+                        user: $('vault-user').value, password: $('vault-password').value}, function (r) {
+    $('vault-password').value = '';
+    say(esc(r.vault.message) + ' &middot; package folder: ' + esc(r.vault.folder));
+  });
+}
+
 function status() {
   var bar = scene.status_bar || {open: 0, indicator: null};
   $('bang').hidden = !bar.indicator;
-  if (scene.result && (scene.result.path || scene.result.paths)) return;   // keep the export / save message
+  vaultPanel();
+  if (scene.result && (scene.result.path || scene.result.paths || scene.result.vault)) return;   // keep the message
   say(bar.indicator ? bar.open + (bar.open === 1 ? ' suggestion open' : ' suggestions open') : 'Ready.');
 }
 
@@ -464,6 +508,8 @@ $('dxf').addEventListener('click', function () {
   });
 });
 $('undo').addEventListener('click', function () { run('undo'); });
+$('vault').addEventListener('click', openVault);
+$('vault-go').addEventListener('click', saveToVault);
 $('zoom').addEventListener('change', function () { zoom = $('zoom').value; sizeSheet(); });
 $('add-sheet').addEventListener('click', function () { run('add_sheet'); });
 $('remove-sheet').addEventListener('click', function () {

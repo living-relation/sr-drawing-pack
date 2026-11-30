@@ -23,7 +23,7 @@ Load the `SRDrawing` folder into Fusion as described in [Install](install.md).
 - `SRDrawing/fusion_read.py` — reads the open Fusion design in short steps (visible bodies, placements, meshes) into a folder. See [Sheet editor](sheet-editor.md#real-views-from-the-open-fusion-design).
 - `SRDrawing/sheet_job.py` — one read step at a time, each under 5 seconds, no sleeping. When the read is done it starts `generate_sheet.py` in another process.
 - `SRDrawing/generate_sheet.py` — builds the sheet from that folder and opens the drawing editor (`SRDrawing/drawing_editor/`, see its README). It does not run inside Fusion.
-- `SRDrawing/sheet_command.py` — the SR Sheet button. It only queues those short steps.
+- `SRDrawing/drawing_job.py` — the SR Drawing button's steps in their one fixed order (prepare: part numbers and checks; list; mesh; capture: hidden STEP + bom.json for Save to vault). `SRDrawing.py` only queues them, one Fusion event each.
 - `dev/fusion_sheet.py` — four real views on a size B sheet at one standard scale, to PDF, from a Fusion dump or a STEP file. Prints the times.
 - `dev/compare_engines.py` — runs each view engine on one STEP file and writes `engines.png` plus `engines.json` (read time and view time, cold and cached).
 - `tools/check.py` — secret/path scan plus pytest. CI runs the same command.
@@ -37,7 +37,7 @@ Load the `SRDrawing` folder into Fusion as described in [Install](install.md).
 
 ## Drawing editor
 
-The window the add-in opens after SR Sheet. From the repo folder: `python SRDrawing/drawing_editor/server.py --sample`,
+The window SR Drawing opens. Save to vault is a button in it. From the repo folder: `python SRDrawing/drawing_editor/server.py --sample`,
 then open http://127.0.0.1:8770/ . See `SRDrawing/drawing_editor/README.md`.
 
 ## Sheet editor demo
@@ -58,9 +58,7 @@ Open http://127.0.0.1:8765/ . Add `--drawing drawing.json` to open a sheet writt
 python tools/check.py
 ```
 
-`dev/fusion_smoke.py` is a live test. It opens a new scratch design, loads the add-in module, and checks that `run`, `setup_drawing` and `add_dimensions` are present, then closes the design without saving. A full PDF export still needs the New Drawing confirmation dialog, so the smoke test does not click through that dialog. Your open documents are not touched.
-
-`run()` also accepts an optional `pdf_path` so a test can skip the Save dialog. The normal Scripts Run still shows the Save dialog.
+`dev/fusion_smoke.py` is a live test. It opens a new scratch design, loads the add-in module, and checks that `run`, `stop` and `begin` are present, then closes the design without saving. Your open documents are not touched.
 
 ## Contributing
 

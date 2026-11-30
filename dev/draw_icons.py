@@ -24,7 +24,7 @@ def iso_cube(d, cx, cy, r, w=16, top=(120, 170, 225, 255), left=(60, 120, 190, 2
     d.polygon([tl, m, b, bl], fill=left, outline=INK, width=w)
     d.polygon([m, tr, br, b], fill=right, outline=INK, width=w)
 
-def drawing():   # SR Drawing: four-view drawing exported to PDF
+def drawing():   # SR Drawing: a drawing sheet with views
     im = Image.new('RGBA', (S, S)); d = ImageDraw.Draw(im)
     sheet(d, (40, 24, 472, 488))
     # front / top / right views as simple rectangles, iso cube bottom-right
@@ -36,60 +36,7 @@ def drawing():   # SR Drawing: four-view drawing exported to PDF
     d.text((256, 412), 'PDF', font=font(92), fill=WHITE, anchor='mm')
     return im
 
-def sheet_editor():   # SR Sheet: build the sheet outside Fusion and open the editor
-    im = Image.new('RGBA', (S, S)); d = ImageDraw.Draw(im)
-    sheet(d, (40, 24, 430, 488))
-    # title block bottom-right
-    d.rectangle((210, 360, 410, 468), fill=LGRAY, outline=INK, width=12)
-    d.line((210, 414, 410, 414), fill=INK, width=10); d.line((300, 360, 300, 468), fill=INK, width=10)
-    # balloons / parts list style circles + leader
-    d.ellipse((80, 70, 170, 160), outline=BLUE, width=16)
-    d.text((125, 116), '1', font=font(64), fill=BLUE, anchor='mm')
-    d.line((165, 150, 240, 230), fill=BLUE, width=12)
-    d.rectangle((90, 210, 250, 320), outline=INK, width=16)
-    # pencil across lower-right corner
-    pen = [(300, 300), (460, 140), (500, 180), (340, 340)]
-    d.polygon(pen, fill=ORANGE, outline=INK, width=12)
-    d.polygon([(300, 300), (340, 340), (276, 364)], fill=(245, 215, 170, 255), outline=INK, width=12)
-    d.polygon([(460, 140), (500, 180), (512, 168), (472, 128)], fill=(235, 120, 140, 255))
-    return im
-
-def part_numbers():   # Get part numbers: take vault part numbers into blank components
-    im = Image.new('RGBA', (S, S)); d = ImageDraw.Draw(im)
-    tag = [(60, 140), (170, 40), (470, 40), (470, 340), (170, 340)]
-    tag = [(40, 256), (150, 120), (480, 120), (480, 392), (150, 392)]
-    d.polygon(tag, fill=BLUE, outline=INK, width=20)
-    d.ellipse((112, 228, 168, 284), fill=WHITE, outline=INK, width=10)
-    d.text((330, 258), '#', font=font(260), fill=WHITE, anchor='mm')
-    return im
-
-def make_drawing():   # Make drawing: pre-flight check, export STEP + bom.json + hand-over record
-    im = Image.new('RGBA', (S, S)); d = ImageDraw.Draw(im)
-    # file pages behind
-    d.rounded_rectangle((210, 40, 470, 360), radius=14, fill=PAPER, outline=INK, width=16)
-    for y in (100, 150, 200, 250):
-        d.line((250, y, 430, y), fill=GRAY, width=14)
-    iso_cube(d, 175, 280, 140, w=16)
-    d.ellipse((300, 300, 492, 492), fill=GREEN, outline=INK, width=16)
-    d.line([(345, 400), (385, 440), (450, 352)], fill=WHITE, width=32, joint='curve')
-    return im
-
-def save_vault():   # Save to vault: build the package and upload it to the vault
-    im = Image.new('RGBA', (S, S)); d = ImageDraw.Draw(im)
-    d.rounded_rectangle((50, 170, 462, 490), radius=30, fill=(90, 100, 115, 255), outline=INK, width=18)
-    d.rounded_rectangle((90, 210, 422, 450), radius=16, fill=(140, 150, 165, 255), outline=INK, width=12)
-    d.ellipse((196, 270, 316, 390), fill=LGRAY, outline=INK, width=14)
-    for a in range(0, 360, 60):
-        x = 256 + 44 * math.cos(math.radians(a)); y = 330 + 44 * math.sin(math.radians(a))
-        d.line((256, 330, x, y), fill=INK, width=10)
-    d.rectangle((22, 230, 50, 290), fill=INK); d.rectangle((22, 370, 50, 430), fill=INK)
-    # green arrow down into the vault
-    d.polygon([(206, 10), (306, 10), (306, 90), (366, 90), (256, 190), (146, 90), (206, 90)],
-              fill=GREEN, outline=INK, width=14)
-    return im
-
-ICONS = {'drawing': drawing, 'sheet': sheet_editor, 'part_numbers': part_numbers,
-         'make_drawing': make_drawing, 'save_vault': save_vault}
+ICONS = {'drawing': drawing}   # ADR-072: the add-in has one button
 SIZES = {'16x16.png': 16, '16x16@2x.png': 32, '32x32.png': 32, '32x32@2x.png': 64, '64x64.png': 64}
 
 def write(root):

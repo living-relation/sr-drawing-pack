@@ -1,5 +1,15 @@
-"""What each lifecycle button does, step by step. Fusion work comes in as plain functions (lifecycle_fusion), so the
-whole flow runs in tests without Fusion.
+"""The SR Drawing flow, step by step, with Fusion work passed in as plain functions (lifecycle_fusion), so the whole
+flow runs in tests without Fusion.
+
+One button, one fixed order (ADR-072). Inside Fusion, after one click on SR Drawing:
+  1. read the components                      (lifecycle_fusion.component_records)
+  2. part numbers for blank made parts        auto_part_numbers: automatic; with no vault it carries on and flags it
+  3. drawing checks                           preflight.check: number, description, material
+  4. read the model for the views             sheet_job / fusion_read: Fusion meshes, no STEP needed
+  5. vault inputs (hidden)                    capture_vault_inputs: STEP + bom.json, kept only for Save to vault
+  6. build the sheet and open the editor      generate_sheet
+Save to vault is a button inside the editor that the engineer presses when the drawing is ready: save_to_vault.
+None of these steps is a toolbar button, so none can be run alone or out of order.
 """
 import json
 import os
@@ -7,24 +17,31 @@ import re
 
 from . import handover as ho
 from . import package, part_numbers, preflight
-from .vault_client import VaultUnavailable
+from .vault_client import VaultError, VaultUnavailable
 
-LINKED_PROBLEM = 'linked component: open its own design and get its number there'
+LINKED_PROBLEM = 'linked component: open its own design to number it'
 UNSAFE_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+WORK_FILE = 'srdrawing-work.json'
+WORK_VERSION = 1
 
 
-def get_part_numbers(records, client, user, write_numbers):
-    """Step 2. Reserve numbers for every made component with a blank number and write them into Fusion.
+def auto_part_numbers(records, client, user, write_numbers):
+    """Step 2. Take vault numbers for every made component with a blank number and write them into Fusion.
 
-    Linked components cannot be changed from the parent design: they are reported and use up no number. Raises
-    VaultUnavailable / VaultError before anything is written when the vault cannot give every number."""
+    Never raises for vault trouble: with no vault, a failed login or a short answer nothing is written and the
+    reason comes back in 'vault_note', for the editor to show. Linked components use up no number."""
     rows = part_numbers.plan(records)
     problems = [(r['name'], LINKED_PROBLEM) for r in rows if r.get('is_linked')]
     rows = [r for r in rows if not r.get('is_linked')]
-    numbers = part_numbers.request_numbers(rows, client, user) if rows else {}
-    if numbers:
-        problems += list(write_numbers(numbers) or [])
-    return {'numbers': numbers, 'problems': problems}
+    if not rows:
+        return {'numbers': {}, 'problems': problems, 'vault_note': ''}
+    try:
+        numbers = part_numbers.request_numbers(rows, client, user)
+    except VaultError as e:
+        return {'numbers': {}, 'problems': problems,
+                'vault_note': 'No part numbers taken: %s. The drawing stays DRAFT.' % e}
+    problems += list(write_numbers(numbers) or [])
+    return {'numbers': numbers, 'problems': problems, 'vault_note': ''}
 
 
 def base_name(item):
@@ -35,57 +52,89 @@ def base_name(item):
     return UNSAFE_RE.sub('_', item.get('name') or 'design').strip(' .') or 'design'
 
 
-def make_drawing(records, out_root, export_step, write_sidecar, render_mode=''):
-    """Step 3, add-in side: pre-flight list, STEP + sr-export bom.json, fingerprint, hand-over JSON.
-
-    `export_step(path)` and `write_sidecar(step_path)` are the Fusion calls (both return the path they wrote).
-    The views are drawn by the engine from these files; the drawing file (.srdrawing) is the engine's."""
-    item = records[0]
-    problems = preflight.check(records)
-    name = base_name(item)
-    folder = os.path.join(out_root, name)
+def capture_vault_inputs(work, records, export_step, write_sidecar):
+    """Step 5, hidden. The vault package needs the model as STEP (its fingerprint, ADR-060) and sr-export's
+    bom.json (the item's children). The editor runs outside Fusion, so both are written here, after the read,
+    into the work folder. The views never use them. A failure is flagged, never fatal."""
+    name = base_name(records[0])
+    folder = os.path.join(work, 'vault-inputs')
     os.makedirs(folder, exist_ok=True)
-    step = export_step(os.path.join(folder, name + '.step'))
-    bom = write_sidecar(step)
-    with open(bom, encoding='utf-8') as f:
-        sidecar = json.load(f)
-    overrides = {r['id']: {'source': r.get('source_override') or '', 'kind': r.get('kind_override') or ''}
-                 for r in records}
-    kids = ho.children_from_sidecar(sidecar, overrides)
-    record = ho.build(item, step, files={'bom_json': bom}, children=kids, render_mode=render_mode)
-    path = ho.write(record, folder, name)
-    return {'folder': folder, 'handover_path': path, 'handover': record, 'problems': problems,
-            'step': step, 'bom_json': bom}
+    out = {'step': None, 'bom_json': None, 'problems': []}
+    try:
+        out['step'] = export_step(os.path.join(folder, name + '.step'))
+    except Exception as e:  # noqa: BLE001 - reported to the engineer in the editor
+        out['problems'].append('Save to vault will not work: the STEP was not written (%s)' % _first_line(e))
+        return out
+    try:
+        out['bom_json'] = write_sidecar(out['step'])
+    except Exception as e:  # noqa: BLE001
+        out['problems'].append('Save to vault will not work: bom.json was not written (%s)' % _first_line(e))
+    return out
 
 
-def find_outputs(folder):
-    """{role: path} for the files already in a Make drawing folder, one per role (first by name)."""
-    found = {}
-    for name in sorted(os.listdir(folder)):
-        path = os.path.join(folder, name)
-        low = name.lower()
-        if not os.path.isfile(path) or low.endswith(ho.SUFFIX):
-            continue
-        if low.endswith('.bom.json'):
-            found.setdefault('bom_json', path)
-            continue
-        for role in ('step', 'drawing_pdf', 'drawing_dxf', 'drawing_source', 'glb', 'nc', 'gcode'):
-            if package.role_fits(role, name):
-                found.setdefault(role, path)
-                break
-        else:
-            if low.endswith(('.csv', '.xlsx')):
-                found.setdefault('parts_list', path)
-    return found
+def _first_line(e):
+    text = str(e).strip()
+    return text.splitlines()[0] if text else type(e).__name__
 
 
-def save_to_vault(handover_path, wanted, attachments, out_root, client):
-    """Step 6. Build the package folder from the Make drawing folder plus attached files, then upload it through
-    the vault client. With no vault, or no upload call yet, the package folder is kept and the reason returned."""
-    record = ho.load(handover_path)
-    files = find_outputs(os.path.dirname(handover_path))
-    files.update({role: path for role, path in (attachments or {}).items() if path})
-    folder, final = package.build_package(out_root, record, files, list(wanted))
+def flags(work):
+    """What the editor shows the engineer: check problems, numbering problems and vault notes, one line each."""
+    out = ['%s: %s' % (p['component'], p['problem']) for p in work.get('checks') or []]
+    out += ['%s: %s' % tuple(p) for p in work.get('number_problems') or []]
+    out += [n for n in [work.get('vault_note')] if n]
+    out += list(work.get('capture_problems') or [])
+    return out
+
+
+def write_work(work, data):
+    path = os.path.join(work, WORK_FILE)
+    with open(path, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(dict(data, version=WORK_VERSION), f, indent=1)
+    return path
+
+
+def load_work(work):
+    """The flow's record for a work folder, or None when the folder was not made by SR Drawing."""
+    path = os.path.join(work or '', WORK_FILE)
+    if not work or not os.path.isfile(path):
+        return None
+    with open(path, encoding='utf-8') as f:
+        data = json.load(f)
+    data['folder'] = work
+    return data
+
+
+def handover_record(work):
+    """The hand-over record for the vault (docs/engine/handover-schema.md), built when Save to vault is pressed."""
+    records = work.get('records') or []
+    if not records:
+        raise package.PackageError('the drawing has no component data from Fusion')
+    step, bom = work.get('step'), work.get('bom_json')
+    if not step or not os.path.isfile(step):
+        raise package.PackageError('the STEP for the vault was not written when the drawing was made; '
+                                   'click SR Drawing in Fusion again')
+    kids = []
+    if bom and os.path.isfile(bom):
+        with open(bom, encoding='utf-8') as f:
+            sidecar = json.load(f)
+        overrides = {r['id']: {'source': r.get('source_override') or '', 'kind': r.get('kind_override') or ''}
+                     for r in records}
+        kids = ho.children_from_sidecar(sidecar, overrides)
+    return ho.build(records[0], step, files={'bom_json': bom} if bom else {}, children=kids,
+                    render_mode=work.get('render_mode') or '')
+
+
+def save_to_vault(work, files, wanted, attachments, out_root, client):
+    """Editor's Save to vault. `files` are the editor's outputs by role (drawing_pdf, drawing_dxf, drawing_source);
+    `attachments` the engineer's maker files (nc, gcode). Builds the package folder, then uploads it through the
+    vault client. With no vault, or no upload call yet, the package folder is kept and the reason returned."""
+    record = handover_record(work)
+    all_files = {'step': work['step']}
+    if work.get('bom_json'):
+        all_files['bom_json'] = work['bom_json']
+    all_files.update({r: p for r, p in (files or {}).items() if p})
+    all_files.update({r: p for r, p in (attachments or {}).items() if p})
+    folder, final = package.build_package(out_root, record, all_files, list(wanted))
     if client is None:
         return {'folder': folder, 'handover': final, 'upload': None,
                 'message': 'no vault is set up; the package folder is ready'}

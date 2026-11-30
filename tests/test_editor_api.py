@@ -64,4 +64,3 @@ def test_button_module_does_not_import_sheet2d_at_load():
     head = src.split('def run(', 1)[0]
     assert 'import sheet2d' not in head
     assert 'def editor_api(' in src
-    assert 'def start_export(' in src

@@ -1,7 +1,6 @@
 """In-Fusion smoke test for SR Drawing. Run from Fusion (Scripts and Add-Ins, or a Python bridge).
-Opens a NEW scratch design, loads the script module, and checks that run() is present. A full PDF
-export still needs the New Drawing confirmation dialog, so this smoke test does not click through
-that dialog. The scratch design is closed WITHOUT saving.
+Opens a NEW scratch design, loads the add-in module, and checks that run(), stop() and begin() are present
+(ADR-072: one button, our engine only). It does not click the button. The scratch design is closed WITHOUT saving.
 """
 import importlib.util
 import json
@@ -28,8 +27,8 @@ def main():
     app = adsk.core.Application.get()
     res = {
         'has_run': callable(getattr(mod, 'run', None)),
-        'has_setup_drawing': callable(getattr(mod, 'setup_drawing', None)),
-        'has_add_dimensions': callable(getattr(mod, 'add_dimensions', None)),
+        'has_stop': callable(getattr(mod, 'stop', None)),
+        'has_begin': callable(getattr(mod, 'begin', None)),
     }
     doc = app.documents.add(adsk.core.DocumentTypes.FusionDesignDocumentType)
     try:

@@ -1,0 +1,141 @@
+"""The SR Drawing button's steps (ADR-072): one fixed order, every step automatic, Save to vault only in the editor."""
+import json
+import os
+
+import pytest
+
+import drawing_job
+from generate_sheet import build_drawing
+from srdp_lifecycle import flow
+from srdp_lifecycle.vault_client import FakeVault
+
+STEP_TEXT = "ISO-10303-21;\nHEADER;\nFILE_SCHEMA (('AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF'));\nENDSEC;\n"
+
+
+class Reader(object):
+    """fusion_read stand-in: writes the read folder files generate_sheet uses."""
+
+    def list_step(self, out_dir):
+        with open(os.path.join(out_dir, 'occurrences.json'), 'w', encoding='utf-8') as f:
+            json.dump({'document': 'Frame', 'bodies': [{'key': 'a', 'name': 'Bracket'}],
+                       'placements': [{'key': 'a', 'occ': 'Frame:1+Bracket:1'}]}, f)
+        return {'seconds': 0.1}
+
+    def mesh_step(self, out_dir, start=0, budget=3.0):
+        return {'seconds': 0.1, 'done': True, 'next': 0}
+
+
+class Side(object):
+    def __init__(self, tmp, client=None, note='', step_fails=False):
+        self.reader = Reader()
+        self.client, self.note, self.step_fails = client, note, step_fails
+        self.calls = []
+        self.pn = {'r': '', 'b': ''}
+
+    def records(self):
+        self.calls.append('records')
+        return [dict(id='r', name='Frame', part_number=self.pn['r'], description='Frame', material='Steel',
+                     material_soft=False, is_root=True, has_children=True, source_override='', kind_override=''),
+                dict(id='b', name='Bracket', part_number=self.pn['b'], description='Bracket', material='',
+                     material_soft=False, is_root=False, has_children=False, source_override='', kind_override='')]
+
+    def write_numbers(self, numbers):
+        self.calls.append('write_numbers')
+        self.pn.update(numbers)
+        return []
+
+    def vault(self):
+        return self.client, 'dan', self.note
+
+    def export_step(self, path):
+        self.calls.append('export_step')
+        if self.step_fails:
+            raise RuntimeError('no STEP')
+        with open(path, 'w', encoding='ascii') as f:
+            f.write(STEP_TEXT)
+        return path
+
+    def write_sidecar(self, step_path):
+        self.calls.append('write_sidecar')
+        bom = os.path.splitext(step_path)[0] + '.bom.json'
+        with open(bom, 'w', encoding='utf-8') as f:
+            json.dump({'components': [{'id': 'b', 'name': 'Bracket', 'part_number': self.pn['b'],
+                                       'description': 'Bracket', 'quantity': 1, 'is_assembly': False,
+                                       'occurrences': ['Bracket:1']}]}, f)
+        return bom
+
+
+def _run(work, side):
+    state, phases = drawing_job.fresh_state(), []
+    while state['phase'] != 'done':
+        phases.append(state['phase'])
+        state = drawing_job.step(state, work, side)
+    return phases
+
+
+def test_one_click_runs_every_step_in_order(tmp_path):
+    vault = FakeVault(str(tmp_path / 'vault'))
+    side = Side(tmp_path, client=vault)
+    work = str(tmp_path / 'work')
+    assert _run(work, side) == ['prepare', 'list', 'mesh', 'capture']
+    # numbers come before the checks; the STEP comes only after the model read for the views
+    assert side.calls.index('write_numbers') < side.calls.index('export_step')
+    data = flow.load_work(work)
+    assert data['numbers'] == {'r': 'ASY-0001', 'b': 'PRT-0001'}
+    assert [r['part_number'] for r in data['records']] == ['ASY-0001', 'PRT-0001']
+    assert data['checks'] == [{'component': 'Bracket', 'id': 'b', 'problem': 'no material'}]
+    assert os.path.isfile(data['step']) and os.path.isfile(data['bom_json'])
+    # the sheet's parts list carries the numbers the flow took
+    rows = {(r['desc'], r['pn']) for r in build_drawing(work)['bom']}
+    assert rows == {('Bracket', 'PRT-0001')}
+
+
+def test_no_vault_still_makes_the_drawing_and_flags_it(tmp_path):
+    side = Side(tmp_path, client=None)
+    work = str(tmp_path / 'work')
+    _run(work, side)
+    data = flow.load_work(work)
+    assert 'write_numbers' not in side.calls
+    assert any('no vault is set up' in f for f in flow.flags(data))
+    assert {c['problem'] for c in data['checks']} >= {'no part number'}
+
+
+def test_a_failed_step_export_is_flagged_and_the_drawing_still_opens(tmp_path):
+    side = Side(tmp_path, note='No vault login, so no part numbers were taken.', step_fails=True)
+    work = str(tmp_path / 'work')
+    assert _run(work, side)[-1] == 'capture'
+    data = flow.load_work(work)
+    assert 'No vault login, so no part numbers were taken.' in flow.flags(data)
+    assert any('STEP was not written' in f for f in flow.flags(data))
+
+
+def test_a_finished_read_cannot_be_stepped_again(tmp_path):
+    with pytest.raises(ValueError):
+        drawing_job.step({'phase': 'done'}, str(tmp_path), Side(tmp_path))
+
+
+def test_save_to_vault_is_an_editor_command(tmp_path, monkeypatch):
+    from drawing_editor.session import Session
+    vault_dir = tmp_path / 'appdata' / 'SRDrawing'
+    vault_dir.mkdir(parents=True)
+    (vault_dir / 'vault.json').write_text(json.dumps({'mode': 'fake', 'fake_folder': str(tmp_path / 'fv')}))
+    monkeypatch.setenv('APPDATA', str(tmp_path / 'appdata'))
+    side = Side(tmp_path, client=FakeVault(str(tmp_path / 'fv')))
+    work = str(tmp_path / 'work')
+    _run(work, side)
+    doc = build_drawing(work)
+    ses = Session(doc, path=os.path.join(work, 'drawing.json'), work=flow.load_work(work))
+    panel = ses.scene()['vault']
+    assert panel['flags'] == ['Bracket: no material'] and 'drawing_pdf' in panel['ticked']
+    out = ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
+    assert out['vault']['uploaded'] and 'ASY-0001' in out['vault']['message']
+    assert 'ASY-0001.sparkcad.json' in os.listdir(out['vault']['folder'])
+
+
+def test_a_drawing_not_made_from_fusion_has_no_save_to_vault():
+    from drawing_editor.session import Session
+    from sheet2d.sample import build_sample
+    ses = Session(build_sample())
+    assert ses.scene()['vault'] is None
+    with pytest.raises(ValueError, match='not made by SR Drawing'):
+        ses.command('save_to_vault', {})

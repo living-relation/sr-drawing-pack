@@ -1,5 +1,8 @@
 # Usage
 
+SR Drawing is one button (ADR-072). One click makes the drawing with our engine and opens it in the drawing
+editor. Every step in between is automatic and runs in a fixed order; none of them is a separate button.
+
 ## Before you start
 
 1. Install the add-in as described in [Install](install.md).
@@ -7,31 +10,31 @@
 
 ## Run
 
-1. Click **SR Drawing** on the **SR Tools** tab in the Design workspace.
-2. In the command dialog, confirm or browse to the PDF file path. The default name is the design name plus `_drawing`.
-3. Click OK. Fusion opens the **New Drawing** dialog. Click OK and accept the defaults. The add-in is listening for that drawing to open.
-4. The add-in sets the sheet to A3 landscape, adds Front, Top, Right and Isometric views, tries to add overall dimensions, exports the PDF, and closes the drawing without saving it.
+1. Click **SR Drawing** on the **SR Tools** tab in the Design workspace. With a real (`http`) vault, the first
+   click in a Fusion session asks for the vault login; leave it blank for a DRAFT drawing. Otherwise there is no
+   dialog.
+2. The add-in then, in order and without asking:
+   1. takes vault part numbers for made parts with a blank part number and writes them into Fusion
+      (fasteners and parts with a maker's number count as bought and keep their number);
+   2. checks what the title block and parts list need: a vault number, a description, and a material for parts;
+   3. reads the model for the views (Fusion meshes, in short steps; Fusion stays usable);
+   4. writes a STEP and sr-export's `bom.json` into its work folder, kept only for Save to vault (hidden; the views
+      do not use them);
+   5. builds the sheet outside Fusion and opens the drawing editor.
+3. Anything the add-in could not do (no vault, a missing description, a failed STEP) is listed under
+   **Drawing checks** in the editor. The drawing is made anyway.
 
-If no design is open, the add-in asks you to open one first. If it cannot trigger the New Drawing command, it tells you to create a drawing yourself with **File > New Drawing > From Design**; it will still finish the views and PDF when that drawing opens.
+## Save to vault (in the editor)
 
-## Results
+When the drawing is ready, press **Save to vault** in the editor. Tick the outputs (the defaults follow the part
+type), attach maker files made by other software (.nc, G-code) by path, log in if the vault asks, and press
+**Save to vault**. The editor writes the PDF (and DXF or drawing file when ticked), builds the package folder
+with the hand-over record (`docs/engine/handover-schema.md`) and uploads it through the vault client. The test
+vault stores it; the real vault upload comes with EasyPDM V2, and until then the package folder is kept ready.
 
-A message box reports the PDF path when the export finishes. The design document stays open. The temporary drawing is discarded.
-
-## Limits and known issues
-
-- The active document must be a saved design. A drawing tab, or a design that was never saved, gets a short message and nothing else happens.
-- If you cancel the New Drawing dialog, the add-in stops waiting for the drawing after 5 minutes, or as soon as you run it again.
-
-- You must click OK on the New Drawing dialog. That confirmation cannot be skipped.
-- Dimensions are best-effort. If Fusion will not attach them, the PDF is still exported.
-- View layout is fixed for an A3 landscape sheet. Very large or very small models may need a manual scale change; the add-in uses automatic scale for the base view.
-
-## Lifecycle buttons: Get part numbers, Make drawing, Save to vault
-
-Steps 2, 3 and 6 of the design lifecycle (`docs/SPEC.md`). The buttons sit on the **SR Tools** tab next to SR
-Drawing PDF. The vault is the EasyPDM fork: its part-number calls (V1) are built; its upload call (V2) is not yet, so Save to
-vault makes the package folder and stops there. The buttons can also run against a test vault on this PC.
+Save to vault refuses a DRAFT (no vault number), a ticked output with no file, and a drawing that was not made by
+SR Drawing from Fusion (a file opened in the editor has no model to send). It needs the SR Export add-in beside
+this one in the AddIns folder for `bom.json`.
 
 ### Vault setting
 
@@ -56,7 +59,7 @@ The real vault (address is an example):
 | `login_path`, `reserve_path`, `lookup_path` | Vault API paths. Defaults are the EasyPDM fork's V1 routes (`/api/auth/login`, `/api/part-numbers/reserve`, `/api/part-numbers/<number>`); change them only for another vault |
 | `timeout_s` | Seconds to wait for the vault (default 10) |
 
-With `http`, Get part numbers asks for the vault user and password and signs in with the vault's own login.
+With `http`, clicking SR Drawing asks once per Fusion session for the vault user and password (leave it blank to make a DRAFT drawing), and Save to vault in the editor asks again and signs in with the vault's own login.
 Nothing is stored. The vault records who took each number (the vault user, not the PC user). What the add-in
 says when the vault says no:
 
@@ -69,43 +72,5 @@ says when the vault says no:
 | a kind has run out (past `-9999`) | the vault has not enough numbers left |
 | no answer | vault not reachable at the address in `vault.json` |
 
-In every case no number is written into Fusion and the drawing stays DRAFT.
+In every case no number is written into Fusion, the drawing is still made and stays DRAFT, and the reason shows under **Drawing checks** in the editor.
 
-### Get part numbers
-
-1. Open the design and click **Get part numbers**.
-2. The list shows every component with a blank part number. Pick what each one is: `PRT`, `SUB`, `ASY`, `CBL`,
-   `WIR` (made here), `Bought` or `Customer`. The first pick is a guess: assemblies and parts by their place in
-   the tree, fasteners by name, anything with a maker's number already typed as bought.
-3. Click OK. The vault hands out the next number of each kind and the add-in writes it into each made
-   component's part number. Your picks are saved on the components, so the list remembers them.
-
-Bought and customer parts keep their maker or customer number (type it into Fusion's part number) and get no
-vault number (ADR-064). A linked component (from another design) is numbered in its own design; it is listed and
-uses up no number. If the vault cannot give every number, nothing is written.
-
-### Make drawing
-
-1. Click **Make drawing**. The pre-flight list shows each component missing a part number, a description or a
-   material (bought parts: a maker number and a description).
-2. Pick the output folder and the render mode. With problems listed, tick **Make it anyway** to go on; a missing
-   number keeps the drawing DRAFT.
-3. Click OK. In `<output folder>/<part number>/` the add-in writes the STEP (Fusion's own export), sr-export's
-   `<name>.bom.json` and the hand-over record `<name>.sparkcad.json` (`docs/engine/handover-schema.md`) with
-   the STEP fingerprint.
-
-Needs the SR Export add-in beside this one in the AddIns folder, or its `SRExport` folder set as `srexport_dir` in
-`lifecycle.json`. The views are drawn by the engine from these files.
-
-### Save to vault
-
-1. Click **Save to vault**. The last hand-over file is filled in.
-2. Pick the part type; the outputs checklist ticks its defaults (plate: PDF + DXF; machined: PDF + .nc; printed:
-   PDF + G-code; assembly: PDF + parts list; other: PDF). Change any tick.
-3. Attach the maker files made by other software (.nc, G-code).
-4. Click OK. The add-in builds `<package folder>/<part number>/` with every file and the finished hand-over
-   record, then uploads it through the vault client. The test vault stores it; the real vault upload comes with
-   EasyPDM V2, and until then the package folder is kept ready.
-
-Save to vault refuses a DRAFT, a ticked output with no file, a file of the wrong type, and a STEP that changed
-after Make drawing (run Make drawing again).

@@ -25,9 +25,13 @@ ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'acce
 
 
 class Session(object):
-    def __init__(self, doc, path=None, parts=None, out_dir=None, source=None):
+    def __init__(self, doc, path=None, parts=None, out_dir=None, source=None, work=None):
         """source: the STEP name and fingerprint the views come from ({'step_name', 'step_sha256'}), recorded
-        when the drawing is saved as .srdrawing; None when not known."""
+        when the drawing is saved as .srdrawing; None when not known. work: the SR Drawing flow's record
+        (srdp_lifecycle.flow.load_work) when the drawing came from Fusion; it carries the flags shown to the
+        engineer and what Save to vault needs. None for a drawing opened from a file."""
+        self.work = work
+        self.vault_client = None
         self.parts = parts
         self.path = path
         self.out_dir = out_dir
@@ -165,7 +169,64 @@ class Session(object):
             out = exports.export_dxf(self.doc, a.get('path') or self._beside('.dxf'))
             self.exports['dxf'] = out['paths'][0]
             return out
+        if name == 'save_to_vault':
+            return self._save_to_vault(a)
         raise ValueError('unknown command %r' % (name,))
+
+    # ---- Save to vault: the engineer presses it when the drawing is ready ----
+    def _vault(self, a):
+        from sr_fusion_common import settings
+        from srdp_lifecycle import vault_client
+        if self.vault_client is not None:
+            return self.vault_client
+        cfg = settings.load(vault_client.SETTINGS_NAME, vault_client.DEFAULTS)
+        client = vault_client.from_settings(cfg, settings.settings_dir())
+        if isinstance(client, vault_client.HttpVault):
+            if not a.get('password'):
+                raise ValueError('log in to the vault to save (user and password)')
+            client.login(a.get('user') or '', a['password'])
+        self.vault_client = client
+        return client
+
+    def _save_to_vault(self, a):
+        from srdp_lifecycle import flow, package, vault_client
+        if not self.work:
+            raise ValueError('this drawing was not made by SR Drawing from a Fusion design, so it has no model '
+                             'to send to the vault; open the design in Fusion and click SR Drawing')
+        wanted = [r for r in (a.get('wanted') or ['drawing_pdf']) if r in package.CHECKLIST_ROLES]
+        files = {'drawing_pdf': exports.export_pdf(self.doc, self._beside('.pdf'))['path']}
+        self.exports['pdf'] = files['drawing_pdf']
+        if 'drawing_dxf' in wanted:
+            files['drawing_dxf'] = exports.export_dxf(self.doc, self._beside('.dxf'))['paths'][0]
+            self.exports['dxf'] = files['drawing_dxf']
+        if 'drawing_source' in wanted:
+            files['drawing_source'] = self._beside('.srdrawing')
+            docio.save(self.doc, files['drawing_source'], source=self.source)
+        attachments = {r: p for r, p in (a.get('attachments') or {}).items() if r in package.OUTSIDE_ROLES and p}
+        out_root = os.path.join(self.work['folder'], 'packages')
+        try:
+            client = self._vault(a)
+            res = flow.save_to_vault(self.work, files, wanted, attachments, out_root, client)
+        except (package.PackageError, vault_client.VaultError) as e:
+            raise ValueError('Not saved to the vault: %s' % e)
+        return {'vault': {'folder': res['folder'], 'message': res['message'],
+                          'uploaded': res['upload'] is not None}}
+
+    def vault_panel(self):
+        """What the page needs for the Save to vault button."""
+        if not self.work:
+            return None
+        from srdp_lifecycle import flow, package
+        kind = None
+        try:
+            kind = flow.handover_record(self.work).get('kind')
+        except Exception:  # noqa: BLE001 - shown as a flag instead
+            pass
+        ptype = package.default_part_type(kind)
+        return {'flags': flow.flags(self.work), 'roles': [[r, package.ROLE_LABELS[r]] for r in package.CHECKLIST_ROLES
+                                                          if r not in package.OUTSIDE_ROLES],
+                'attach': [[r, package.ROLE_LABELS[r]] for r in package.OUTSIDE_ROLES],
+                'ticked': package.default_outputs(ptype)}
 
     def _save(self, path):
         if not path:
@@ -226,5 +287,6 @@ class Session(object):
         scene['file'] = {'path': self.path or '', 'name': os.path.basename(self.path) if self.path else '',
                          'dirty': self.dirty}
         scene['exports'] = dict(self.exports)
+        scene['vault'] = self.vault_panel()
         scene['result'] = result
         return scene

@@ -10,7 +10,7 @@ the engine's one sheet item list (`sheet2d.render.render_sheets`), so they canno
 
 ## Run it
 
-From Fusion: the **SR Sheet** button reads the design, `generate_sheet.py` builds the drawing, then starts this
+From Fusion: the **SR Drawing** button reads the design, `generate_sheet.py` builds the drawing, then starts this
 editor with the drawing and the read folder (`--drawing ... --fusion ... --open`). The page opens in the
 default browser.
 

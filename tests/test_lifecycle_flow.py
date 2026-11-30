@@ -1,12 +1,12 @@
-"""The three buttons end to end, with Fusion replaced by stand-ins (lifecycle_fusion is tested with fake objects)."""
+"""The SR Drawing flow end to end (ADR-072), with Fusion replaced by stand-ins (lifecycle_fusion is tested with fake objects)."""
 import json
 import os
 
 import pytest
 
 import lifecycle_fusion as lf
-from srdp_lifecycle import flow, handover
-from srdp_lifecycle.vault_client import FakeVault, VaultUnavailable
+from srdp_lifecycle import flow, handover, package  # noqa: F401
+from srdp_lifecycle.vault_client import FakeVault
 
 STEP_TEXT = "ISO-10303-21;\nHEADER;\nFILE_SCHEMA (('AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF'));\nENDSEC;\n"
 
@@ -95,11 +95,11 @@ def test_component_records_from_fusion():
     assert lf.component_records(d)[1]['material_soft'] is True
 
 
-def test_get_part_numbers_writes_into_fusion(tmp_path):
+def test_auto_part_numbers_writes_into_fusion(tmp_path):
     design = fake_design()
     vault = FakeVault(str(tmp_path))
-    result = flow.get_part_numbers(lf.component_records(design), vault, 'dan',
-                                   lambda numbers: lf.write_numbers(design, numbers))
+    result = flow.auto_part_numbers(lf.component_records(design), vault, 'dan',
+                                    lambda numbers: lf.write_numbers(design, numbers))
     comps = lf.components_by_id(design)
     assert comps['r'].partNumber == 'ASY-0001' and comps['b'].partNumber == 'PRT-0001'
     assert comps['s'].partNumber == '91292A111'                          # bought: keeps the maker number
@@ -137,11 +137,11 @@ def test_a_write_fusion_did_not_keep_is_reported():
     assert probs == [('Quiet', 'Fusion did not keep PRT-0007')]
 
 
-def test_get_part_numbers_without_vault_changes_nothing():
+def test_auto_part_numbers_without_vault_carries_on_and_flags_it():
     design = fake_design()
-    with pytest.raises(VaultUnavailable):
-        flow.get_part_numbers(lf.component_records(design), None, 'dan',
-                              lambda numbers: lf.write_numbers(design, numbers))
+    res = flow.auto_part_numbers(lf.component_records(design), None, 'dan',
+                                 lambda numbers: lf.write_numbers(design, numbers))
+    assert res['numbers'] == {} and 'no vault is set up' in res['vault_note']
     assert lf.components_by_id(design)['b'].partNumber == 'Bracket'
 
 
@@ -171,62 +171,74 @@ def _fake_exports(tmp_path):
     return export_step, write_sidecar
 
 
-def test_make_drawing_writes_step_bom_and_handover(tmp_path):
+def _work(tmp_path, recs, with_files=True):
+    """A work folder as the SR Drawing flow leaves it: records, checks and the hidden vault inputs."""
+    work = str(tmp_path / 'work')
+    os.makedirs(work, exist_ok=True)
+    export_step, write_sidecar = _fake_exports(tmp_path)
+    cap = flow.capture_vault_inputs(work, recs, export_step, write_sidecar) if with_files else \
+        {'step': None, 'bom_json': None, 'problems': []}
+    flow.write_work(work, {'records': recs, 'checks': [], 'numbers': {}, 'number_problems': [], 'vault_note': '',
+                           'render_mode': 'Exact Lines', 'step': cap['step'], 'bom_json': cap['bom_json'],
+                           'capture_problems': cap['problems']})
+    return flow.load_work(work)
+
+
+def test_hidden_vault_inputs_and_the_handover_built_at_save_time(tmp_path):
     recs = [dict(id='r', name='Frame', part_number='ASY-0001', description='Frame', material='', material_soft=False,
                  is_root=True, has_children=True, source_override='', kind_override='')]
-    export_step, write_sidecar = _fake_exports(tmp_path)
-    out = flow.make_drawing(recs, str(tmp_path / 'out'), export_step, write_sidecar, render_mode='Exact Lines')
-    folder = str(tmp_path / 'out' / 'ASY-0001')
-    assert out['folder'] == folder
-    assert sorted(os.listdir(folder)) == ['ASY-0001.bom.json', 'ASY-0001.sparkcad.json', 'ASY-0001.step']
-    h = handover.load(out['handover_path'])
-    assert h['status'] == 'ready' and h['step_protocol'] == 'AP242'
-    assert [f['role'] for f in h['files']] == ['step', 'bom_json']
+    work = _work(tmp_path, recs)
+    assert sorted(os.listdir(os.path.join(work['folder'], 'vault-inputs'))) == ['ASY-0001.bom.json', 'ASY-0001.step']
+    h = flow.handover_record(work)
+    assert h['status'] == 'ready' and h['step_protocol'] == 'AP242' and h['render_mode'] == 'Exact Lines'
     assert h['children'] == [
         {'part_number': 'PRT-0001', 'qty': 2, 'source': 'made', 'kind': 'PRT', 'description': 'Bracket'},
         {'part_number': '91292A111', 'qty': 1, 'source': 'bought', 'kind': None, 'description': 'Screw'}]
-    assert out['problems'] == []
 
 
-def test_make_drawing_without_number_is_a_draft_named_after_the_design(tmp_path):
-    recs = [dict(id='r', name='Frame v3', part_number='', description='', material='Steel', material_soft=False,
-                 is_root=True, has_children=False, source_override='', kind_override='')]
-    export_step, write_sidecar = _fake_exports(tmp_path)
-    out = flow.make_drawing(recs, str(tmp_path / 'out'), export_step, write_sidecar)
-    assert os.path.basename(out['folder']) == 'Frame v3'
-    assert handover.load(out['handover_path'])['status'] == 'draft'
-    assert {p['problem'] for p in out['problems']} == {'no part number', 'no description'}
+def test_a_failed_capture_is_flagged_not_fatal(tmp_path):
+    def broken(path):
+        raise RuntimeError('export failed')
+    recs = [dict(id='r', name='Frame', part_number='', description='', is_root=True)]
+    cap = flow.capture_vault_inputs(str(tmp_path), recs, broken, None)
+    assert cap['step'] is None and 'STEP was not written (export failed)' in cap['problems'][0]
+    work = {'records': recs, 'checks': [{'component': 'Frame', 'problem': 'no description'}],
+            'number_problems': [('Hinge', flow.LINKED_PROBLEM)], 'vault_note': 'No part numbers taken: x.',
+            'capture_problems': cap['problems']}
+    assert flow.flags(work)[:3] == ['Frame: no description', 'Hinge: ' + flow.LINKED_PROBLEM,
+                                    'No part numbers taken: x.']
+    with pytest.raises(package.PackageError):
+        flow.handover_record(dict(work, step=None))
 
 
-def test_save_to_vault_finds_outputs_and_uploads(tmp_path):
+def test_save_to_vault_uploads_the_editor_outputs(tmp_path):
     vault = FakeVault(str(tmp_path / 'vault'))
     number = vault.reserve('PRT', 1, 'dan')[0]
     recs = [dict(id='r', name='Bracket', part_number=number, description='Bracket', material='Al',
                  material_soft=False, is_root=True, has_children=False, source_override='', kind_override='')]
-    export_step, write_sidecar = _fake_exports(tmp_path)
-    made = flow.make_drawing(recs, str(tmp_path / 'out'), export_step, write_sidecar)
-    pdf = os.path.join(made['folder'], number + '.pdf')
-    open(pdf, 'w').write('%PDF')
-    found = flow.find_outputs(made['folder'])
-    assert found['drawing_pdf'] == pdf and found['step'].endswith('.step') and found['bom_json'].endswith('.bom.json')
+    work = _work(tmp_path, recs)
+    pdf = tmp_path / 'drawing.pdf'
+    pdf.write_text('%PDF')
     nc = tmp_path / 'op1.nc'
     nc.write_text('G0 X0')
-    res = flow.save_to_vault(made['handover_path'], ['drawing_pdf', 'nc'], {'nc': str(nc)},
+    res = flow.save_to_vault(work, {'drawing_pdf': str(pdf)}, ['drawing_pdf', 'nc'], {'nc': str(nc)},
                              str(tmp_path / 'packages'), vault)
     assert res['upload']['status'] == 'in work'
     assert sorted(os.listdir(res['folder'])) == sorted(
-        [number + '.step', number + '.bom.json', number + '.pdf', 'op1.nc', number + '.sparkcad.json'])
+        [number + '.step', number + '.bom.json', 'drawing.pdf', 'op1.nc', number + '.sparkcad.json'])
 
 
-def test_save_to_vault_keeps_the_package_when_upload_is_not_there(tmp_path):
+def test_save_to_vault_refuses_a_draft_and_keeps_the_package_without_upload(tmp_path):
+    draft = _work(tmp_path, [dict(id='r', name='Frame v3', part_number='', description='', is_root=True)])
+    pdf = tmp_path / 'drawing.pdf'
+    pdf.write_text('%PDF')
+    with pytest.raises(package.PackageError, match='draft'):
+        flow.save_to_vault(draft, {'drawing_pdf': str(pdf)}, ['drawing_pdf'], {}, str(tmp_path / 'p'), None)
     vault = FakeVault(str(tmp_path / 'vault'))
     number = vault.reserve('PRT', 1, 'dan')[0]
-    recs = [dict(id='r', name='Bracket', part_number=number, description='Bracket', material='Al',
-                 material_soft=False, is_root=True, has_children=False, source_override='', kind_override='')]
-    export_step, write_sidecar = _fake_exports(tmp_path)
-    made = flow.make_drawing(recs, str(tmp_path / 'out'), export_step, write_sidecar)
-    open(os.path.join(made['folder'], number + '.pdf'), 'w').write('%PDF')
-    res = flow.save_to_vault(made['handover_path'], ['drawing_pdf'], {}, str(tmp_path / 'packages'), None)
+    ready = _work(tmp_path / 'b', [dict(id='r', name='Bracket', part_number=number, description='Bracket',
+                                        material='Al', is_root=True)])
+    res = flow.save_to_vault(ready, {'drawing_pdf': str(pdf)}, ['drawing_pdf'], {}, str(tmp_path / 'packages'), None)
     assert res['upload'] is None and 'no vault' in res['message']
     assert os.path.isfile(os.path.join(res['folder'], number + '.sparkcad.json'))
 
@@ -246,11 +258,3 @@ def test_srexport_is_found_beside_the_addin(tmp_path):
     for name in lf.SREXPORT_FILES:
         (other / name).write_text('')
     assert lf.find_srexport(lf.srexport_candidates(str(me), configured=str(other))) == str(other)
-
-
-def test_buttons_module_loads_without_fusion():
-    import lifecycle_commands as lc
-    assert [c[0] for c in lc.CMDS] == list(lc.STEPS)
-    assert lc._source_kind('Bought') == ('bought', '') and lc._source_kind('CBL') == ('made', 'CBL')
-    assert lc._pick_of(dict(name='SHCS M3x8', part_number='')) == 'Bought'
-    assert lc._pick_of(dict(name='Arm', part_number='', has_children=True)) == 'SUB'
