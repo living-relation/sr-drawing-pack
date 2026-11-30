@@ -5,11 +5,19 @@
 Opens a NEW scratch design, cuts test holes, places every type and size class it can, checks BOM fields,
 material, joints and reuse, registers the toolbar button, then closes the scratch design WITHOUT saving
 (pass keep=True to leave it open for screenshots; close it yourself afterwards, never save it).
+
+bolt_circle() (run by main) places SSH-M M8 x 35 ALLOY-BO on 4 holes of a plate three ways: a body in the root, a
+body in a sub-component, and a linked (referenced) component that already holds a screw with the same part number
+(bug 2026-11-25). Each must give 4 screws, 4 joints, one screw per hole and no notes. The linked case needs a
+saved file: pass linked_folder_id (a Fusion folder id for scratch files). It saves one scratch part there, then
+deletes it. Without it the linked case is skipped with a note.
 """
 import importlib
 import json
+import math
 import os
 import sys
+import time
 import traceback
 
 import adsk.core
@@ -149,7 +157,126 @@ def _parts(app, design, core, place, cat, check, report):
     return placed
 
 
-def main(keep=False, out=None):
+BOLT_R = 5.0  # cm: 4 holes on a 100 mm circle at 45 degrees
+BOLT_HOLE = 0.85  # cm: M8 clearance
+
+
+def _bolt_plate(comp):
+    """120 x 120 x 10 mm plate in `comp` with 4 x d8.5 through holes; returns (body, [(x, y) hole centres])."""
+    sk = comp.sketches.add(comp.xYConstructionPlane)
+    sk.sketchCurves.sketchLines.addTwoPointRectangle(adsk.core.Point3D.create(-6, -6, 0), adsk.core.Point3D.create(6, 6, 0))
+    comp.features.extrudeFeatures.addSimple(sk.profiles.item(0), adsk.core.ValueInput.createByReal(1.0),
+                                            adsk.fusion.FeatureOperations.NewBodyFeatureOperation)
+    sk2 = comp.sketches.add(comp.xYConstructionPlane)
+    centres = []
+    for k in range(4):
+        a = math.pi / 4 + k * math.pi / 2
+        centres.append((BOLT_R * math.cos(a), BOLT_R * math.sin(a)))
+        sk2.sketchCurves.sketchCircles.addByCenterRadius(adsk.core.Point3D.create(centres[-1][0], centres[-1][1], 0),
+                                                         BOLT_HOLE / 2.0)
+    profs = adsk.core.ObjectCollection.create()
+    for i in range(sk2.profiles.count):
+        if sk2.profiles.item(i).areaProperties().area < 1.0:
+            profs.add(sk2.profiles.item(i))
+    cut = comp.features.extrudeFeatures.createInput(profs, adsk.fusion.FeatureOperations.CutFeatureOperation)
+    cut.setAllExtent(adsk.fusion.ExtentDirections.PositiveExtentDirection)
+    comp.features.extrudeFeatures.add(cut)
+    return comp.bRepBodies.item(0), centres
+
+
+def _bolt_case(app, core, place, cat, check, report, name, body, centres, design, shift=(0.0, 0.0)):
+    fam = core.family(cat, 'SSH-M')
+    row = core.size_row(fam, 'M8')
+    edges = [_top_edge(body, x + shift[0], 1.0, y + shift[1]) for x, y in centres]
+    check('%s: 4 hole edges' % name, all(edges), [e is not None for e in edges])
+    root = design.rootComponent
+    before = root.joints.count
+    occs, notes = place.place(app, design, cat, fam, row, 35, 'ALLOY-BO', edges)
+    report['notes'] += ['%s: %s' % (name, n) for n in notes]
+    check('%s: 4 screws' % name, len(occs) == 4, len(occs))
+    check('%s: 4 joints' % name, root.joints.count - before == 4, root.joints.count - before)
+    check('%s: no notes' % name, not notes, notes)
+    for x, y in centres:
+        n = 0
+        for o in occs:
+            t, _, _, z = o.transform2.getAsCoordinateSystem()
+            if abs(t.x - x - shift[0]) < 1e-4 and abs(t.y - y - shift[1]) < 1e-4 and abs(t.z - 1.0) < 1e-4 and z.z > 0.999:
+                n += 1
+        check('%s: one screw on hole (%.2f, %.2f)' % (name, x, y), n == 1, n)
+
+
+def _wait_inserted(app, occs, data_file, matrix, seconds=120):
+    """addByInsert right after a save fails until the upload is done; retry with events pumped."""
+    end = time.time() + seconds
+    while True:
+        try:
+            return occs.addByInsert(data_file, matrix, True)
+        except Exception:
+            if time.time() > end:
+                raise
+            adsk.doEvents()
+            time.sleep(1.0)
+
+
+def bolt_circle(app, core, place, cat, check, report, linked_folder_id=None):
+    """Plain, sub-component and linked-component bolt circles; each in its own scratch design, closed unsaved."""
+    shift = (1.0, 2.0)  # the sub-component and the linked part sit off the origin
+    for name in ('plain body', 'sub-component'):
+        doc = app.documents.add(adsk.core.DocumentTypes.FusionDesignDocumentType)
+        try:
+            design = adsk.fusion.Design.cast(app.activeProduct)
+            design.designType = adsk.fusion.DesignTypes.ParametricDesignType
+            root = design.rootComponent
+            if name == 'plain body':
+                body, centres = _bolt_plate(root)
+                _bolt_case(app, core, place, cat, check, report, name, body, centres, design)
+            else:
+                m = adsk.core.Matrix3D.create()
+                m.translation = adsk.core.Vector3D.create(shift[0], shift[1], 0)
+                occ = root.occurrences.addNewComponent(m)
+                body, centres = _bolt_plate(occ.component)
+                _bolt_case(app, core, place, cat, check, report, name, body.createForAssemblyContext(occ), centres,
+                           design, shift)
+        finally:
+            doc.close(False)
+    if not linked_folder_id:
+        report['notes'].append('linked bolt circle skipped: pass linked_folder_id (a scratch folder) to run it')
+        return
+    folder = app.data.findFolderById(linked_folder_id)
+    part = app.documents.add(adsk.core.DocumentTypes.FusionDesignDocumentType)
+    data_file = None
+    try:
+        design = adsk.fusion.Design.cast(app.activeProduct)
+        design.designType = adsk.fusion.DesignTypes.ParametricDesignType
+        body, centres = _bolt_plate(design.rootComponent)
+        # the trigger: the linked file already holds a screw with the part number placed below
+        fam = core.family(cat, 'SSH-M')
+        place.place(app, design, cat, fam, core.size_row(fam, 'M8'), 35, 'ALLOY-BO',
+                    [_top_edge(body, centres[0][0], 1.0, centres[0][1])])
+        part.saveAs('srf-smoke-linked-plate', folder, 'SR Fastener smoke test scratch; delete', '')
+        data_file = part.dataFile
+        asm = app.documents.add(adsk.core.DocumentTypes.FusionDesignDocumentType)
+        try:
+            adesign = adsk.fusion.Design.cast(app.activeProduct)
+            adesign.designType = adsk.fusion.DesignTypes.ParametricDesignType
+            m = adsk.core.Matrix3D.create()
+            m.translation = adsk.core.Vector3D.create(shift[0], shift[1], 0)
+            occ = _wait_inserted(app, adesign.rootComponent.occurrences, data_file, m)
+            check('linked: occurrence is a linked reference', occ.isReferencedComponent)
+            _bolt_case(app, core, place, cat, check, report, 'linked', occ.bRepBodies.item(0), centres, adesign,
+                       shift)
+        finally:
+            asm.close(False)
+    finally:
+        part.close(False)
+        if data_file is not None:
+            try:
+                data_file.deleteMe()
+            except Exception as e:
+                report['notes'].append('scratch file srf-smoke-linked-plate not deleted (%s); delete it by hand' % e)
+
+
+def main(keep=False, out=None, linked_folder_id=None):
     app = adsk.core.Application.get()
     ui = app.userInterface
     report = {'checks': [], 'notes': [], 'ok': True}
@@ -290,6 +417,7 @@ def main(keep=False, out=None):
         report['bom'] = [{'pn': o.component.partNumber, 'desc': o.component.description,
                           'material': o.component.material.name if o.component.material else None}
                          for o in root.occurrences]
+        bolt_circle(app, core, place, cat, check, report, linked_folder_id)
     except Exception:
         report['ok'] = False
         report['error'] = traceback.format_exc()

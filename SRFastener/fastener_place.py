@@ -203,8 +203,21 @@ def stack_offset(design, hole):
     return top
 
 
+def _owned_by(design, comp):
+    """True when `comp` belongs to this design file. design.allComponents also lists the components inside linked
+    (referenced) designs; Fusion cannot add a new occurrence of those here."""
+    try:
+        return comp.parentDesign == design
+    except Exception:
+        return True
+
+
 def _find_component(design, pn):
+    """The SR component with this part number that this design owns, or None. A match inside a linked design is
+    skipped: Fusion cannot add an occurrence of it here ('add operation failed'; bug 2026-11-25, linked holes)."""
     for comp in design.allComponents:
+        if not _owned_by(design, comp):
+            continue
         a = comp.attributes.itemByName(ATTR, 'part_number')
         if a and a.value == pn:
             return comp
@@ -617,7 +630,43 @@ def _place_one(app, design, cat, it, hole, off, thread, notes, join_hole=None, j
     occ, notes = make_component(app, design, parent, cat, it['fam'], it['row'], it.get('length'), it['finish'],
                                 local, thread and it['kind'] == 'screw', notes)
     join(design, parent, occ, join_hole or hole, wm, local, notes, off if join_off is None else join_off)
+    _PLACED.append((occ, _matrix_key(local)))
     return occ
+
+
+# (occurrence, target) for each part the current place_stack() call placed; checked once the call is done.
+_PLACED = []
+
+
+def _matrix_key(m):
+    """Seat origin and part +z of a placement matrix, as text (cm)."""
+    o, _, _, z = m.getAsCoordinateSystem()
+    return ' '.join('%.6f' % v for v in (o.x, o.y, o.z, z.x, z.y, z.z))
+
+
+def off_target(target, now, tol=1e-3):
+    """True when a part placed at `target` (seat origin + z, from _matrix_key) no longer sits there (`now`)."""
+    try:
+        a = [float(v) for v in target.split()]
+        b = [float(v) for v in now.split()]
+    except (AttributeError, ValueError):
+        return False
+    if len(a) != 6 or len(b) != 6:
+        return False
+    dist = sum((a[i] - b[i]) ** 2 for i in range(3)) ** 0.5
+    dot = sum(a[i] * b[i] for i in range(3, 6))
+    return dist > tol or dot < 0.999
+
+
+def check_targets(placed, notes):
+    """Note every placed part that a later step moved off its hole, so two parts never share a hole unnoticed.
+    placed: [(occurrence, target from _matrix_key)]."""
+    for occ, target in placed:
+        try:
+            if off_target(target, _matrix_key(occ.transform2)):
+                notes.append('%s moved off its hole after placing; check it' % occ.name)
+        except Exception:
+            continue
 
 
 def _hole_along(hole, distance_cm):
@@ -667,6 +716,7 @@ def place_stack(app, design, cat, main, rows, edges, flip=False, thread=True):
     rows: items with 'side' 'near' (picked edge side, under the screw head) or 'far' (other end of the hole), each
     side listed from the part outward. Returns (occurrences, notes)."""
     occs, notes = [], []
+    del _PLACED[:]
     for edge in edges:
         hole = read_hole(edge, flip)
         if hole is None:
@@ -696,6 +746,8 @@ def place_stack(app, design, cat, main, rows, edges, flip=False, thread=True):
                 for it in far:
                     occs.append(_place_one(app, design, cat, it, fh, off2, thread, notes))
                     off2 += _thickness(it)
+    check_targets(_PLACED, notes)
+    del _PLACED[:]
     return occs, notes
 
 
