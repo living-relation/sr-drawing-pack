@@ -5,3 +5,6 @@ __pycache__/
 *.step
 *.stp
 *.f3d
+
+# workstation-core: branch checklist, never committed
+TASK.md

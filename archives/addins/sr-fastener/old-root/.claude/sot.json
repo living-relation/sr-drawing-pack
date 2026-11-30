@@ -1,0 +1,25 @@
+{
+  "entries": [
+    {
+      "name": "fastener-catalog",
+      "paths": [
+        "tools/build_catalog.py"
+      ],
+      "checks": [
+        {
+          "run": "python -m pytest -q tests/test_sources.py",
+          "fast": true
+        },
+        "python tools/check.py"
+      ],
+      "regenerate": [
+        "python tools/build_catalog.py"
+      ],
+      "derived": [
+        "SRFastener/data/catalog.json",
+        "docs/SOURCES.md"
+      ],
+      "report": "lines"
+    }
+  ]
+}
