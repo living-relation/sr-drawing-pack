@@ -56,7 +56,9 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
 - `docs/RESEARCH.md`: test evidence. `docs/REFERENCES.md`: read-only sources and licenses. `docs/DATA-CARD.md`: superseded by ADR-032; kept as reference for any repo that wants it (Daniel, 2026-11-23, H39; ADR-043).
 - `research/fusion-tests/`: one-off test scripts. They need the `SRDP_ROOT` environment variable (path to your clone).
 - `research/spike-b/`: spike B scripts. `views_row.py` and `styled_sheet.py` need `HBCAD_ROOT` (path to a handbuilt-cad clone) and that clone's Python.
-- `research/editor-slice/`: first clickable editor screen (local web page + server). `research/assembly-test/`: test assembly and its drawing package. Each has a README.
+- `SRDrawingPDF/drawing_editor/`: the drawing editor window (review and edit, view links, sheets, save, PDF / DXF),
+  grown from the old `research/editor-slice/`. All drawing-file reads and writes go through its `docio.py`. README there.
+- `research/assembly-test/`: test assembly and its drawing package. It has a README.
 - `research/fusion-data/`: retired (ADR-029); the data file is sr-export's `<name>.bom.json`.
 - `research/thumbnails/`: BOM thumbnails from a STEP with the F3D viewer. Needs `F3D_EXE` (path to f3d.exe).
 - `research/real-test/`: whole-chain test on a real Fusion design, and the hidden-line speed test (`hlr_speed.py`).
