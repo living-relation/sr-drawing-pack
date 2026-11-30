@@ -12,6 +12,7 @@
 - Type names and codes come from McMaster-Carr's category names (screws: S + head letter + H; set screws: SS + tip letter).
 - New screw, nut and washer types are pre-approved: add any missing type once its data is checked against McMaster-Carr or Fastenal and cited. List the ones not built yet in `docs/MISSING-SCREWS.md`.
 - Do not write assembly instructions such as tightening torque or threadlocker notes.
+- Toolbar: one button per add-in, on the SR Tools tab only; workflow steps are automatic, never extra buttons; new buttons need Daniel's OK; flag overlaps at once (see `docs/TEAM-FUSION-ADDINS.md`).
 - Live Fusion tests: take the machine's Fusion lock first, and never touch other people's open documents.
   The smoke test closes its own design without saving.
 - This is the only agent rules file in the repo. Do not add a CLAUDE.md or any other agent file; put rules here.

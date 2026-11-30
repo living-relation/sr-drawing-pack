@@ -1,6 +1,6 @@
 # Team guide: SR Fusion add-ins
 
-Checked 24 Nov 2026. Facts below come from each repo's README, `.manifest`, and toolbar code on `main`, plus the Autodesk and GitHub pages linked at the bottom. This guide was not clicked through in a live Fusion window. Items that could not be confirmed are marked **unverified**.
+Checked 24 Nov 2026. Facts below come from each repo's README, `.manifest`, and toolbar code on `main`, plus the Autodesk and GitHub pages linked at the bottom. This guide was not clicked through in a live Fusion window. Items that could not be confirmed are marked **unverified**. The SR Drawing rows and the button rules were updated 30 Nov 2026.
 
 ## TL;DR
 
@@ -17,7 +17,7 @@ Checked 24 Nov 2026. Facts below come from each repo's README, `.manifest`, and 
 | SR Fastener | Places screws, nuts, and washers on hole edges and fills the BOM fields. | [sr-fastener](https://github.com/living-relation/sr-fastener) | `SRFastener` |
 | SR BOM | Counts parts, fills part number, description, and material, and exports CSV and Excel. | [sr-bom](https://github.com/living-relation/sr-bom) | `SRBom` |
 | SR Export | Exports STEP, F3D, STL, 3MF, IGES, SAT, and DXF in one click. | [sr-export](https://github.com/living-relation/sr-export) | `SRExport` |
-| SR Drawing PDF | Makes a front, top, right, and isometric drawing of the active design and exports a PDF. | [sr-drawing-pdf](https://github.com/living-relation/sr-drawing-pdf) | `SRDrawingPDF` |
+| SR Drawing | Makes a drawing of the active design with the SR drawing engine and opens it in the drawing editor; Save to vault is inside the editor. | [sr-drawing-pack](https://github.com/living-relation/sr-drawing-pack) | `SRDrawing` |
 
 Each manifest `"type"` is `addin`. Each button name below is the command name the code registers.
 
@@ -39,13 +39,13 @@ Each manifest `"type"` is `addin`. Each button name below is the command name th
 - Design workspace, **SR Tools** tab, on its own panel. Nowhere else.
 - Full notes: [README](https://github.com/living-relation/sr-export/blob/main/README.md).
 
-### SR Drawing PDF
+### SR Drawing
 
-- Button: **SR Drawing PDF** (command id `srDrawingPdfCmd`).
+- Button: **SR Drawing** (command id `srDrawingCmd`). It is this add-in's only button (sr-drawing-pack ADR-072).
 - Design workspace, **SR Tools** tab, on its own panel. Nowhere else.
-- Open a saved design before you click the button. The GitHub repo blurb still says "script". The manifest type is `addin`, and the README installs it as an add-in.
-- The folder also contains a sheet editor (`sheet2d`). The README says that editor is not on this button yet.
-- Full notes: [README](https://github.com/living-relation/sr-drawing-pdf/blob/main/README.md).
+- One click: part numbers for new made parts, drawing checks and the model read run automatically, then the drawing editor opens. Problems show under **Drawing checks** in the editor. **Save to vault** is a button inside the editor. Fusion's own drawings are not used.
+- The repo used to be `sr-drawing-pdf` (folder `SRDrawingPDF`, button **SR Drawing PDF**). That repo is archived; the add-in now lives in `sr-drawing-pack`.
+- Full notes: [README](https://github.com/living-relation/sr-drawing-pack/blob/main/docs/engine/ADDIN-README.md).
 
 ### Where SR Tools shows up
 
@@ -57,18 +57,23 @@ Every SR button goes in one place only: the **SR Tools** tab (tab id `SRToolsTab
 - Nothing is placed while an add-in is not running. Stopping an add-in removes its buttons and panels; the tab goes when no SR panel is left.
 - No Add-Ins, Make, Insert or other panel, no other tab and no quick-access toolbar gets an SR button. The old `panels.json` settings are ignored.
 
-## Not add-ins
+### Button rules for every SR add-in (Daniel, 30 Nov 2026)
 
-These two repos exist and are public. They are not Fusion add-ins, so there is nothing to junction.
+- One toolbar button per add-in, on the SR Tools tab only, unless Daniel asks for another one by name.
+- Workflow steps (numbering, checks, reads, exports a tool needs) are automatic and internal, in a fixed order. Never separate buttons, so nothing can run out of order.
+- A new user-facing button, command or dialog needs Daniel's explicit OK first.
+- Never build a second path to the same result (for example a drawing on Fusion's drawing engine beside the SR engine). Flag any overlap or duplicate path to Daniel at once.
+
+## Not an add-in
+
+This repo exists and is public. It is not a Fusion add-in, so there is nothing to junction.
 
 - **[sr-cadlib](https://github.com/living-relation/sr-cadlib)** is a Python helper library for scripts that drive Fusion. Its README says it is not a Fusion add-in. There is no `.manifest` in the repo.
-- **[sr-drawing-pack](https://github.com/living-relation/sr-drawing-pack)** is a research-stage drawing editor (title block, revision table, BOM). Its README says it is not ready for use. There is no `.manifest` and no add-in folder.
-
-These six `sr-*` repos are the ones on [github.com/living-relation](https://github.com/living-relation) as of 24 Nov 2026.
+These five `sr-*` repos on [github.com/living-relation](https://github.com/living-relation) are the ones in use; `sr-drawing-pdf` is archived (30 Nov 2026).
 
 ## Access
 
-All six repos are **public** (checked 24 Nov 2026). A public repo can be cloned without being added as a collaborator.
+All five repos are **public** (checked 24 Nov 2026). A public repo can be cloned without being added as a collaborator.
 
 If a repo is made private later, you need access to the **living-relation** GitHub account before clone or Download ZIP will work. Ask Daniel for that access.
 
@@ -111,7 +116,7 @@ git clone https://github.com/living-relation/sr-export.git
 ```
 
 ```
-git clone https://github.com/living-relation/sr-drawing-pdf.git
+git clone https://github.com/living-relation/sr-drawing-pack.git
 ```
 
 4. Still in Command Prompt, make one junction per add-in. The link name must match the add-in folder. The target is that folder inside the clone, not the repo root. Each README uses this Fusion 360 AddIns path.
@@ -129,10 +134,10 @@ mklink /J "%APPDATA%\Autodesk\Autodesk Fusion 360\API\AddIns\SRExport" "%USERPRO
 ```
 
 ```
-mklink /J "%APPDATA%\Autodesk\Autodesk Fusion 360\API\AddIns\SRDrawingPDF" "%USERPROFILE%\projects\active\sr-drawing-pdf\SRDrawingPDF"
+mklink /J "%APPDATA%\Autodesk\Autodesk Fusion 360\API\AddIns\SRDrawing" "%USERPROFILE%\projects\active\sr-drawing-pack\SRDrawing"
 ```
 
-If your clone lives in a different folder, change only the second path. It still has to end in `SRFastener`, `SRBom`, `SRExport`, or `SRDrawingPDF`.
+If your clone lives in a different folder, change only the second path. It still has to end in `SRFastener`, `SRBom`, `SRExport`, or `SRDrawing`.
 
 Autodesk's current help also lists `%APPDATA%\Autodesk\Autodesk Fusion\API\AddIns` (no "360") as a folder Fusion searches. The API guide still lists the "Autodesk Fusion 360" path as a default search folder too. These READMEs use the Fusion 360 path. If Fusion does not list the add-in, make the same junction under the folder without "360". Which folder your installed Fusion reads first was **unverified** here.
 
@@ -142,7 +147,7 @@ A ZIP copy does not follow `git pull`. You download a new ZIP when you want an u
 
 GitHub: open the repo, click **Code**, then **Download ZIP**. ([GitHub docs](https://docs.github.com/en/repositories/working-with-files/using-files/downloading-source-code-archives).)
 
-1. Unzip. The top folder is named from the repo and the branch. For `main`, that is usually `sr-fastener-main`, `sr-bom-main`, `sr-export-main`, or `sr-drawing-pdf-main`. The exact zip-root name was not opened in this check, so confirm the folder you see.
+1. Unzip. The top folder is named from the repo and the branch. For `main`, that is usually `sr-fastener-main`, `sr-bom-main`, `sr-export-main`, or `sr-drawing-pack-main`. The exact zip-root name was not opened in this check, so confirm the folder you see.
 2. Copy the inner add-in folder (the one that contains the `.manifest` file) into Fusion's AddIns folder. The copy's name must be the add-in folder name.
 
 | Usual zip top folder | Copy this inner folder | Into AddIns as |
@@ -150,7 +155,7 @@ GitHub: open the repo, click **Code**, then **Download ZIP**. ([GitHub docs](htt
 | `sr-fastener-main` | `SRFastener` | `SRFastener` |
 | `sr-bom-main` | `SRBom` | `SRBom` |
 | `sr-export-main` | `SRExport` | `SRExport` |
-| `sr-drawing-pdf-main` | `SRDrawingPDF` | `SRDrawingPDF` |
+| `sr-drawing-pack-main` | `SRDrawing` | `SRDrawing` |
 
 Example destination:
 
@@ -165,7 +170,7 @@ Each manifest already sets `runOnStartup` to true. Still confirm the checkbox on
 1. Start Fusion.
 2. Press **Shift+S**. Autodesk's shortcut list names this **Scripts and Add-ins**. The API guide names the dialog **Scripts and Add-Ins**.
 3. Open the **Add-Ins** tab.
-4. Select the add-in. The READMEs say the rows are **SR Fastener**, **SR BOM**, **SR Export**, and **SR Drawing PDF**. The folders are `SRFastener`, `SRBom`, `SRExport`, and `SRDrawingPDF`. The exact words in the list were **unverified** here. If you see the folder name, pick that row.
+4. Select the add-in. The READMEs say the rows are **SR Fastener**, **SR BOM**, **SR Export**, and **SR Drawing**. The folders are `SRFastener`, `SRBom`, `SRExport`, and `SRDrawing`. The exact words in the list were **unverified** here. If you see the folder name, pick that row.
 5. Tick **Run on Startup**.
 6. Click **Run**.
 
@@ -187,7 +192,7 @@ cd /d "%USERPROFILE%\projects\active\sr-fastener"
 git pull --ff-only
 ```
 
-Repeat the `cd` and `git pull --ff-only` in `sr-bom`, `sr-export`, and `sr-drawing-pdf` if you installed them. Then restart Fusion, or Stop and Run each add-in.
+Repeat the `cd` and `git pull --ff-only` in `sr-bom`, `sr-export`, and `sr-drawing-pack` if you installed them. Then restart Fusion, or Stop and Run each add-in.
 
 **ZIP copy:** download a new ZIP, replace that add-in folder in AddIns, then Stop and Run. The old copy stays on disk until you replace it.
 
@@ -208,7 +213,7 @@ A 13 Nov 2024 Autodesk article says the same three-dot menu also has **Pin to Sh
 
 A 23 Jun 2026 Autodesk article spells the keyboard item **Change keyboard Shortcuts** (capital S). Steps there: hover, three dots, click that item, type the key, click **OK**. ([How to search and set custom shortcut commands](https://www.autodesk.com/support/technical/article/caas/sfdcarticles/sfdcarticles/How-to-set-the-custom-shortcut-to-various-commands-in-Fusion-360.html).)
 
-Search names to type: `SR Fastener`, `SR BOM`, `SR Export`, `SR Drawing PDF`.
+Search names to type: `SR Fastener`, `SR BOM`, `SR Export`, `SR Drawing`.
 
 ### S key
 
