@@ -8,7 +8,7 @@ It is part of the Spark Robotic (SR-) tool set for Fusion.
 
 ## Features
 
-- A toolbar button named **SR BOM** on the **SR Tools** panel on the SOLID tab, and on the Add-Ins, Make, and Insert panels, in the Design workspace.
+- A toolbar button named **SR BOM** on the **SR Tools** tab in the Design workspace, and nowhere else.
 - Three BOM styles: top level, indented (layered), or parts only.
 - Columns: Item, QTY, Part Number, Part Description and Material. Component name, vendor, vendor part number and notes are not offered.
 - Editable fields: part number, description and material.

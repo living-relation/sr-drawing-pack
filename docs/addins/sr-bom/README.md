@@ -24,7 +24,7 @@ Replace `<path-to-this-clone>` with this repo's clone path on that PC. The activ
 
 ## Features
 
-- **Toolbar button** "SR BOM" on several Design-workspace panels, including the **SR Tools** panel on the SOLID tab, plus Add-Ins, Make, and Insert. The panel list is configurable in `%APPDATA%/SRBom/panels.json`.
+- **Toolbar button** \"SR BOM\" on the **SR Tools** tab in the Design workspace (its own panel, nowhere else).
 - Counts every component (pieces per part) in one of three styles: top level, indented, or parts only.
 - Fills part number, description and material from a `build.json`.
 - The table can be edited by hand. **Apply + export** writes Fusion-writable fields back onto the components, then saves `<design>_BOM.csv`, `<design>_BOM.xlsx` and `<design>_BOM_report.txt`.
@@ -41,7 +41,7 @@ Replace `<path-to-this-clone>` with this repo's clone path on that PC. The activ
 1. Clone this repo and keep the folder on disk.
 2. Create the AddIns junction as described in [How this add-in is installed](#how-this-add-in-is-installed). Do not copy the folder into AddIns; a copy will not follow `git pull`.
 3. In Fusion, press **Shift+S**, open the **Add-Ins** tab, select **SR BOM**, tick **Run on Startup**, and click **Run**. After a later `git pull`, restart the add-in the same way (**Stop**, then **Run**) or restart Fusion.
-4. The button shows up on the default panels listed in [Where the buttons go](#where-the-buttons-go).
+4. The button shows up on the SR Tools tab; see [Where the buttons go](#where-the-buttons-go).
 
 Settings (last folder, checked columns, last build.json) are saved in `%APPDATA%\SRBom\`.
 
@@ -49,31 +49,7 @@ See [docs/install.md](docs/install.md) for the full steps, including uninstall.
 
 ## Where the buttons go
 
-The **SR BOM** button can show on several Design-workspace toolbar panels at once. By default it is added to:
-
-- **Utilities > Add-ins** (`SolidScriptsAddinsPanel`)
-- **Make** (`SolidMakePanel`)
-- **Insert** (`InsertPanel`)
-- **SR Tools** (`SRToolsPanel`)
-
-By default the button is pinned on SR Tools and on Add-ins. Insert and Make still get the command; Fusion keeps your own pin or unpin choice after the first run.
-
-The list lives in `%APPDATA%\SRBom\panels.json`. Create or edit that file, then Stop and Run the add-in (or restart Fusion) so the change takes effect. Example:
-
-```json
-{
-  "panel_ids": [
-    "SolidScriptsAddinsPanel",
-    "SolidMakePanel",
-    "InsertPanel",
-    "SRToolsPanel"
-  ]
-}
-```
-
-Unknown panel ids are skipped. If the file is missing or `panel_ids` is empty or unusable, the defaults above are used. Stopping the add-in removes every toolbar button for this command, including leftovers from an older list.
-
-If `SRToolsPanel` already exists (for example because another SR add-in created it on the SOLID tab), this add-in reuses it. If it does not exist, this add-in creates an **SR Tools** tab in the Design workspace and puts the panel on that tab. If the panel (and its tab) are empty after stop, they are removed too.
+The **SR BOM** button goes in one place only: the **SR Tools** tab in the Design workspace. Each button has its own panel on that tab, named after the button, so the name shows under the icon. Nothing is placed anywhere while the add-in is not running; stopping the add-in removes its buttons, and the SR Tools tab goes away when no SR add-in is running. No other panel, tab or toolbar gets a button. Older versions also put buttons on the Add-Ins, Make and Insert panels and read a `panels.json` setting; both are gone, and an old `panels.json` file is ignored.
 
 ## Usage
 

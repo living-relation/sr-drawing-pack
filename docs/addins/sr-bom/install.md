@@ -19,29 +19,7 @@ Then open Autodesk Fusion, press **Shift+S**, open the **Add-Ins** tab, select *
 
 If Fusion does not list the add-in, confirm you pointed at `SRBom`, not the repo root. The helper library lives inside that folder (`SRBom/sr_fusion_common/`), so the add-in is self-contained.
 
-The **SR BOM** button is added to several Design-workspace panels, not only the Manage or Add-Ins tab:
-
-- Utilities / Add-Ins (`SolidScriptsAddinsPanel`)
-- Make (`SolidMakePanel`)
-- Insert (`InsertPanel`)
-- A custom **SR Tools** panel on the SOLID tab (`SRToolsPanel`, created if needed). This is a panel, not a tab.
-
-By default the button is pinned on **SR Tools** and on Add-Ins. The other panels still get the command; Fusion keeps your own pin or unpin choice after the first run.
-
-To change the list, edit `%APPDATA%/SRBom/panels.json`:
-
-```json
-{
-  "panel_ids": [
-    "SolidScriptsAddinsPanel",
-    "SolidMakePanel",
-    "InsertPanel",
-    "SRToolsPanel"
-  ]
-}
-```
-
-Unknown panel ids are skipped. Restart the add-in (Stop, then Run, or restart Fusion) after you change the file. Stopping the add-in removes every toolbar control for this command, including leftovers from an older panel list. If the SR Tools panel is empty after that, it is removed too.
+The **SR BOM** button goes in one place only: the **SR Tools** tab in the Design workspace. Each button has its own panel on that tab, named after the button, so the name shows under the icon. Nothing is placed anywhere while the add-in is not running; stopping the add-in removes its buttons, and the SR Tools tab goes away when no SR add-in is running. No other panel, tab or toolbar gets a button. Older versions also put buttons on the Add-Ins, Make and Insert panels and read a `panels.json` setting; both are gone, and an old `panels.json` file is ignored.
 
 ## Uninstall
 
