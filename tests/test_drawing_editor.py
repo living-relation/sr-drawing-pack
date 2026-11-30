@@ -183,6 +183,75 @@ def test_project_refuses_a_direction_the_engine_cannot_draw():
         links.project_view(doc, 'v_front', 'left')
 
 
+def _first_angle(prefix='f'):
+    """A first-angle drawing shaped like the generator's: top below front, right left of it, no links yet."""
+    _geom(prefix)
+    doc = execute(None, 'add_sheet', {'id': 's1', 'name': 'Sheet 1'})['document']
+    doc = execute(doc, 'set_title', {'field': 'scale', 'value': '1:1'})['document']
+    doc = execute(doc, 'set_projection', {'projection': 'first'})['document']
+    frames = {'front': (100.0, 120.0), 'top': (100.0, 64.0), 'right': (54.0, 120.0)}
+    for name, (x, y) in frames.items():
+        u0, u1, v0, v1 = _EXT[name]
+        doc = execute(doc, 'place_view', {'id': 'v_' + name, 'sheet': 's1', 'x': x, 'y': y, 'w': u1 - u0,
+                                          'h': v1 - v0, 'label': name.upper(), 'geom': '%s:%s' % (prefix, name)})['document']
+    return doc
+
+
+def test_first_angle_views_get_first_angle_links():
+    doc = links.ensure_links(_first_angle())
+    assert _view(doc, 'v_top')['link'] == {'parent': 'v_front', 'side': 'bottom', 'linked': True}
+    assert _view(doc, 'v_right')['link'] == {'parent': 'v_front', 'side': 'left', 'linked': True}
+
+
+def test_sides_follow_the_projection():
+    third = _generated()
+    assert links.projectable_sides(_view(third, 'v_front'), 'third') == ['right', 'top']
+    first = links.ensure_links(_first_angle())
+    assert links.projectable_sides(_view(first, 'v_front'), 'first') == ['left', 'bottom']
+    assert links.projectable_sides(_view(first, 'v_top'), 'first') == ['top']
+    assert links.projectable_sides(_view(first, 'v_right'), 'first') == ['right']
+
+
+def test_first_angle_projects_the_top_view_below_and_the_right_view_left():
+    doc = links.ensure_links(_first_angle())
+    front = _view(doc, 'v_front')
+    doc, below = links.project_view(doc, 'v_front', 'bottom')
+    child = _view(doc, below)
+    assert child['geom'] == 'f:top' and child['label'] == 'TOP'
+    assert child['link'] == {'parent': 'v_front', 'side': 'bottom', 'linked': True}
+    assert _centre(child)[0] == _centre(front)[0]
+    assert child['y'] + child['h'] == pytest.approx(front['y'] - GAP)
+    doc, left = links.project_view(doc, 'v_front', 'left')
+    child = _view(doc, left)
+    assert child['geom'] == 'f:right' and child['label'] == 'RIGHT'
+    assert child['x'] + child['w'] == pytest.approx(front['x'] - GAP)
+    assert _centre(child)[1] == _centre(front)[1]
+
+
+def test_first_angle_refuses_the_third_angle_sides():
+    doc = links.ensure_links(_first_angle())
+    for side in ('top', 'right'):
+        with pytest.raises(ValueError, match='front, top, right'):
+            links.project_view(doc, 'v_front', side)
+
+
+def test_first_angle_projects_front_back_from_the_top_view():
+    doc = links.ensure_links(_first_angle(prefix='fb'))
+    top = _view(doc, 'v_top')
+    doc, made = links.project_view(doc, 'v_top', 'top')
+    child = _view(doc, made)
+    assert child['geom'] == 'fb:front'
+    assert child['y'] == pytest.approx(top['y'] + top['h'] + GAP)
+
+
+def test_session_offers_first_angle_sides():
+    ses = Session(links.ensure_links(_first_angle(prefix='fs')))
+    frames = {f['id']: f for f in ses.scene()['frames']}
+    assert frames['v_front']['sides'] == ['left', 'bottom']
+    made = ses.command('project_view', {'id': 'v_front', 'side': 'bottom'})['id']
+    assert _view(ses.doc, made)['geom'] == 'fs:top'
+
+
 def test_add_and_remove_sheets_and_sheet_one_stays():
     doc = _generated()
     doc, sid = links.add_sheet(doc)
@@ -207,14 +276,76 @@ def test_save_and_open_round_trip(tmp_path):
     assert _view(again, 'v_top')['link']['linked'] is False
 
 
-def test_srdrawing_waits_for_the_schema(tmp_path):
+def _plain(value):
+    return json.loads(json.dumps(value))
+
+
+def test_srdrawing_round_trip_keeps_links_and_view_lines_without_the_step(tmp_path):
+    from sheet2d.viewsheet import clear_view_geometry, view_geometry
+    doc = _generated(prefix='rt')
+    doc, _ = links.break_link(doc, 'v_top')
+    doc, _ = links.drag_view(doc, 'v_front', 3.5, 0.0)
+    path = os.path.join(str(tmp_path), 'PRT-0001.srdrawing')
+    source = {'step_name': 'PRT-0001.step', 'step_sha256': 'ab' * 32}
+    docio.save(doc, path, source=source)
+    clear_view_geometry('rt:')                                   # a new editor: no lines, no STEP
+    assert view_geometry('rt:front') is None
+    opened = docio.open_file(path)
+    assert opened['document'] == doc
+    assert opened['source'] == source
+    assert _view(opened['document'], 'v_top')['link']['linked'] is False
+    for name, ext in _EXT.items():
+        geom = view_geometry('rt:%s' % name)
+        assert geom is not None and geom['name'] == name
+        assert list(geom['extent']) == list(ext)
+        assert _plain(geom['lines']) == _plain([_rect(*ext)])
+    assert docio.load(path) == doc
+    with open(path, encoding='utf-8') as handle:
+        raw = json.load(handle)
+    assert raw['format'] == 'srdrawing' and sorted(raw['views']) == sorted('rt:%s' % n for n in _EXT)
+
+
+def test_srdrawing_with_no_fingerprint_says_so(tmp_path):
+    path = os.path.join(str(tmp_path), 'd.srdrawing')
+    docio.save(_generated(prefix='nf'), path)
+    assert docio.open_file(path)['source'] == {'step_name': None, 'step_sha256': None}
+
+
+def test_a_file_that_is_not_a_drawing_is_refused(tmp_path):
     path = os.path.join(str(tmp_path), 'bracket.srdrawing')
-    with pytest.raises(NotImplementedError, match='srdrawing-schema'):
-        docio.save(_generated(), path)
     with open(path, 'w', encoding='utf-8') as handle:
         handle.write('{}')
-    with pytest.raises(NotImplementedError, match='srdrawing-schema'):
+    with pytest.raises(ValueError, match='not a drawing file'):
         docio.load(path)
+
+
+def test_session_saves_and_reopens_srdrawing_without_the_model(tmp_path):
+    from sheet2d.viewsheet import clear_view_geometry
+    path = os.path.join(str(tmp_path), 'PRT-0002.srdrawing')
+    source = {'step_name': 'PRT-0002.step', 'step_sha256': 'cd' * 32}
+    ses = Session(_generated(prefix='ss'), path=path, source=source)
+    ses.command('save', {})
+    clear_view_geometry('ss:')
+    again = Session(_generated(prefix='other'))
+    again.command('open', {'path': path})
+    frames = {f['id']: f for f in again.scene()['frames']}
+    assert frames['v_front']['name'] == 'front'                  # the name comes from the lines in the file
+    assert 'right' in frames['v_front']['sides']
+    again.command('drag_view', {'id': 'v_front', 'dx': 2, 'dy': 0})
+    again.command('save', {})
+    with open(path, encoding='utf-8') as handle:
+        assert json.load(handle)['source'] == source              # the fingerprint survives open and save
+
+
+def test_server_fingerprints_the_step_it_was_given(tmp_path):
+    import hashlib
+    from drawing_editor.server import source_of
+    step = os.path.join(str(tmp_path), 'PRT-0003.step')
+    with open(step, 'wb') as handle:
+        handle.write(b'ISO-10303-21;\nEND-ISO-10303-21;\n')
+    assert source_of(step) == {'step_name': 'PRT-0003.step',
+                               'step_sha256': hashlib.sha256(b'ISO-10303-21;\nEND-ISO-10303-21;\n').hexdigest()}
+    assert source_of(None) is None
 
 
 def test_restore_geometry_remakes_lost_view_lines():

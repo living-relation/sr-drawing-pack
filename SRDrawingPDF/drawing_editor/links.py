@@ -14,24 +14,30 @@ A view's projection link lives on its view element:
 - Deleting a parent leaves its children on the sheet as free views.
 - A sheet or view scale change keeps every view centre where it was. Overlaps are for the user to fix.
 - Sheet 1 carries the full title block and cannot be removed.
-Projection is third angle: right of front is the right view, above front is the top view.
+Projection is the drawing's (`properties.projection`, sheet2d.model.projection_of). Third angle: a view is drawn on
+the side it is seen from (the top view above the front, the right view right of it). First angle: on the opposite
+side (the top view below the front, the right view left of it).
 """
 import copy
 
 from sheet2d.annotate import scale_value
 from sheet2d.commands import execute
-from sheet2d.model import DrawingDocument, resolved_view, sheet_scale
-from sheet2d.viewsheet import GAP, view_geometry
+from sheet2d.model import DrawingDocument, projection_of, resolved_view, sheet_scale
+from sheet2d.viewsheet import GAP, PROJECTED_SIDE, view_geometry
 
 SIDES = ('left', 'right', 'top', 'bottom')
+OPPOSITE = {'left': 'right', 'right': 'left', 'top': 'bottom', 'bottom': 'top'}
 FREE = {'parent': None, 'side': None, 'linked': False}
-# (parent view, side it is placed on) -> the view seen from there. Only views the engine can draw.
-PROJECTION = {
+# (parent view, side the view is SEEN from) -> that view. Only views the engine can draw.
+SEEN_FROM = {
     ('front', 'top'): 'top', ('front', 'right'): 'right',
     ('top', 'bottom'): 'front', ('right', 'left'): 'front',
 }
-# How the generator lays out its views (sheet2d.viewsheet.arrange): top above front, right beside it.
-GENERATED = {'top': ('front', 'top'), 'right': ('front', 'right')}
+# (parent view, side it is placed on) -> the view drawn there, per projection.
+PROJECTION = {
+    'third': dict(SEEN_FROM),
+    'first': {(parent, OPPOSITE[side]): name for (parent, side), name in SEEN_FROM.items()},
+}
 
 
 def view_name(el):
@@ -65,14 +71,23 @@ def centre(el):
     return float(el['x']) + float(el['w']) / 2.0, float(el['y']) + float(el['h']) / 2.0
 
 
-def projectable_sides(el):
+def projection(doc):
+    """'third' or 'first' for a drawing dict."""
+    return projection_of(DrawingDocument.from_dict(doc))
+
+
+def projectable_sides(el, angle='third'):
+    """The sides a new projected view of el can go on, for the drawing's projection `angle`."""
     name = view_name(el)
-    return [side for side in SIDES if (name, side) in PROJECTION]
+    table = PROJECTION[angle]
+    return [side for side in SIDES if (name, side) in table]
 
 
 def ensure_links(doc):
     """Give every view a link. A sheet whose views carry no link yet (a freshly generated drawing) gets
-    the generator's third-angle links: top and right are children of front. Returns a new dict."""
+    the generator's links: top and right are children of front, on the sides the drawing's projection puts
+    them (sheet2d.viewsheet.PROJECTED_SIDE). Returns a new dict."""
+    sides = PROJECTED_SIDE[projection(doc)]
     doc = copy.deepcopy(doc)
     for sheet in doc.get('sheets') or []:
         placed = views(sheet)
@@ -85,8 +100,8 @@ def ensure_links(doc):
             by_name.setdefault(view_name(el), el)
         for el in placed:
             el['link'] = dict(FREE)
-            parent_name, side = GENERATED.get(view_name(el), (None, None))
-            parent = by_name.get(parent_name)
+            side = sides.get(view_name(el))
+            parent = by_name.get('front') if side else None
             if parent is not None and parent is not el and el.get('kind', 'standard') == 'standard':
                 el['link'] = {'parent': parent['id'], 'side': side, 'linked': True}
     return doc
@@ -154,7 +169,7 @@ def project_view(doc, vid, side, make_geometry=None):
     if side not in SIDES:
         raise ValueError('side must be one of %s' % ', '.join(SIDES))
     sheet, parent = find_view(doc, vid)
-    name = PROJECTION.get((view_name(parent), side))
+    name = PROJECTION[projection(doc)].get((view_name(parent), side))
     if name is None:
         raise ValueError('the engine draws front, top, right and trimetric views only; '
                          'the view on that side is not one of them yet')

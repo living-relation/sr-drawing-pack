@@ -434,7 +434,7 @@ function status() {
 
 // ---- file and export ----
 function saveAs() {
-  var path = window.prompt('Save the drawing as (full path, .json):', scene.file.path || '');
+  var path = window.prompt('Save the drawing as (full path, .srdrawing; .json keeps no view lines):', scene.file.path || '');
   if (path) run('save', {path: path}, function (r) { say('Saved ' + esc(r.path)); });
 }
 
