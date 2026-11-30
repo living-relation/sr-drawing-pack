@@ -37,7 +37,8 @@ def _drawing():
     doc, _ = _go(doc, 'set_title', field='title', value='BRACKET')
     doc, _ = _go(doc, 'set_title', field='scale', value='1:1')
     doc, _ = _go(doc, 'place_view', id='v_front', sheet='s1', x=40, y=90, w=80, h=40, geom='df:front')
-    doc, _ = _go(doc, 'place_view', id='v_top', sheet='s1', x=40, y=150, w=80, h=40, geom='df:top', parent='v_front')
+    doc, _ = _go(doc, 'place_view', id='v_top', sheet='s1', x=40, y=150, w=80, h=40, geom='df:top',
+                 link={'parent': 'v_front', 'side': 'top', 'linked': True})
     doc, _ = _go(doc, 'add_detail_view', id='v_det', sheet='s2', parent='v_front', x=100, y=120, w=60, h=60,
                  cx=60, cy=110, r=8, scale_mode='custom', scale='2:1')
     doc, _ = _go(doc, 'place_dimension', id='d1', sheet='s1', x1=40, y1=90, x2=120, y2=90, orient='h', offset=-8,
@@ -87,6 +88,8 @@ def test_round_trip_keeps_everything_and_opens_without_the_step(tmp_path):
     opened = drawingfile.read_drawing_file(str(path))
     assert opened['source']['step_name'] == 'model.step'
     assert opened['document'] == json.loads(json.dumps(doc))
+    top = next(e for e in opened['document']['sheets'][0]['elements'] if e['id'] == 'v_top')
+    assert top['link'] == {'parent': 'v_front', 'side': 'top', 'linked': True}
     assert view_geometry('df:front')['lines'][0]['pts'][2] == pytest.approx((80.0, 40.0))
     pdf_after = [c.items for c in render_sheets(DrawingDocument.from_dict(opened['document']))]
     assert len(pdf_after) == len(pdf_before) == 2

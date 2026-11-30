@@ -119,7 +119,7 @@ def _view_doc(key):
         x, y, w, h = plan['frames'][name]
         args = dict(id='v_' + name, sheet='s1', x=x, y=y, w=w, h=h, geom=key + name)
         if name != 'front':
-            args['parent'] = 'v_front'
+            args['link'] = {'parent': 'v_front', 'side': name, 'linked': True}
         doc, _ = _go(doc, 'place_view', **args)
     return doc
 
@@ -131,11 +131,15 @@ def test_set_projection_lays_the_views_out_again_and_marks_the_title_block():
     els = {e['id']: e for e in doc['sheets'][0]['elements']}
     assert els['v_top']['y'] + els['v_top']['h'] < els['v_front']['y']
     assert els['v_right']['x'] + els['v_right']['w'] < els['v_front']['x']
+    assert els['v_top']['link'] == {'parent': 'v_front', 'side': 'bottom', 'linked': True}
+    assert els['v_right']['link'] == {'parent': 'v_front', 'side': 'left', 'linked': True}
     texts = _texts(render_sheets(DrawingDocument.from_dict(doc))[0])
     assert '1ST ANGLE' in texts and '3RD ANGLE' not in texts
     doc, _ = _go(doc, 'set_projection', projection='third')
     texts = _texts(render_sheets(DrawingDocument.from_dict(doc))[0])
     assert '3RD ANGLE' in texts and '1ST ANGLE' not in texts
+    els = {e['id']: e for e in doc['sheets'][0]['elements']}
+    assert els['v_top']['link']['side'] == 'top' and els['v_right']['link']['side'] == 'right'
 
 
 def _symbol(projection):
@@ -163,20 +167,25 @@ def test_projection_symbol_cone_points_toward_the_circles_only_in_third_angle():
 
 # --- projected-view links ---------------------------------------------------
 
+FREE = {'parent': None, 'side': None, 'linked': False}
+
+
 def test_deleting_a_parent_frees_its_projected_children():
     doc = _view_doc('pl:')
-    assert {e['id']: e.get('parent') for e in doc['sheets'][0]['elements']}['v_top'] == 'v_front'
+    assert {e['id']: e.get('link') for e in doc['sheets'][0]['elements']}['v_top']['parent'] == 'v_front'
     doc, out = _go(doc, 'delete_view', id='v_front')
     assert out['removed'] is True and sorted(out['freed']) == ['v_right', 'v_top']
-    assert all('parent' not in e for e in doc['sheets'][0]['elements'])
+    assert all(e['link'] == FREE for e in doc['sheets'][0]['elements'])
 
 
-def test_a_view_cannot_be_its_own_parent():
+def test_link_is_checked_and_null_frees_the_view():
     doc = _view_doc('own:')
-    with pytest.raises(ValueError):
-        _go(doc, 'place_view', id='v_top', parent='v_top')
-    with pytest.raises(ValueError):
-        _go(doc, 'place_view', id='v_top', parent='nope')
+    for bad in ({'parent': 'v_top', 'side': 'top'}, {'parent': 'nope', 'side': 'top'},
+                {'parent': 'v_front', 'side': 'up'}, 'v_front'):
+        with pytest.raises(ValueError):
+            _go(doc, 'place_view', id='v_top', link=bad)
+    doc, _ = _go(doc, 'place_view', id='v_top', link=None)
+    assert {e['id']: e for e in doc['sheets'][0]['elements']}['v_top']['link'] == FREE
 
 
 # --- detail view lines ------------------------------------------------------

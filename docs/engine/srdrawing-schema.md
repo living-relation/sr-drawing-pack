@@ -74,7 +74,7 @@ Every element has `id` and `type`. Positions are sheet mm.
 
 | `type` | Fields |
 | --- | --- |
-| `view` | `x`, `y`, `w`, `h` (frame, bottom-left corner and size); `kind` (`standard`, `section`, `auxiliary`, `detail`); `label`; `letter`; `scale` (own scale like `2:1`, or absent to follow the sheet); `show_label`; `style` (`visible` default, or `wireframe`); `parent` (id of the view it was projected from, or the view a detail is taken from); `geom` (key into `views`); `components` (BOM keys shown in it); `detail` (detail views only, below). |
+| `view` | `x`, `y`, `w`, `h` (frame, bottom-left corner and size); `kind` (`standard`, `section`, `auxiliary`, `detail`); `label`; `letter`; `scale` (own scale like `2:1`, or absent to follow the sheet); `show_label`; `style` (`visible` default, or `wireframe`); `link` (projection link, below); `geom` (key into `views`); `components` (BOM keys shown in it); `parent` and `detail` (detail views only, below). |
 | `dim` | `x1`, `y1`, `x2`, `y2`, `orient` (`h`, `v`, `aligned`), `offset`, `value`, `prefix`, `view`, `decimals`, `role`, `tol`. |
 | `hole` | Hole callout: leader point and text position, `count`, `dia` or `thread` + `tap_drill`, depths, `tol`. |
 | `balloon` | `x`, `y` (balloon), `ax`, `ay` (leader end), `bom_key`. The number shown is that row's `item`. |
@@ -85,9 +85,12 @@ Every element has `id` and `type`. Positions are sheet mm.
 
 Annotations are the `dim`, `hole`, `balloon`, `note_flag` and `notes` elements; there is no second list of them.
 
-**Projected views.** A `view` with a `parent` and no `kind: detail` was projected from that view (SPEC "Views").
-Deleting the parent removes the link and leaves the child as a free view (ADR-037). Moving children with their
-parent is the editor's job.
+**Projected views.** `link` is `{"parent": <view id or null>, "side": "left" | "right" | "top" | "bottom" | null,
+"linked": true | false}`, the same field the drawing editor keeps (`SRDrawingPDF/drawing_editor/links.py`). A view
+with a linked parent was projected from it and sits on that `side` of it (SPEC "Views"). The generator links the
+top and right views to the front view: sides `top` and `right` in third angle, `bottom` and `left` in first angle
+(`set_projection` updates them). A view with no `link`, or `parent: null`, is free. Deleting a parent frees its
+children (ADR-037). Moving children with their parent is the editor's job.
 
 **Detail views.** `kind: detail`, `parent` = the view it enlarges, `letter`, and `detail`: `boundary` (`circle` with
 `cx`, `cy`, `r` in sheet mm on the parent; or `profile` with `points`), `style`, `outline`, `scale_mode` (`sheet`,

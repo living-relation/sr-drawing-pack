@@ -70,7 +70,7 @@ Pass an `id` or `key` when you create something. Sending the same command again 
 | `add_note` / `edit_note` / `delete_note` | Numbered notes |
 | `place_notes` / `move_notes` / `delete_notes` | Where the notes block sits |
 | `place_note_flag` / `move_note_flag` / `delete_note_flag` | A flag balloon. Stores `note_key` |
-| `place_view` / `move_view` / `delete_view` | A view frame: `kind` (`standard`, `section`, `auxiliary`), `label`, `letter`, `scale`, `show_label`, `style`, `parent` (the view it was projected from; `null` breaks the link). Deleting a view leaves its projected children as free views. A detail view is not added here |
+| `place_view` / `move_view` / `delete_view` | A view frame: `kind` (`standard`, `section`, `auxiliary`), `label`, `letter`, `scale`, `show_label`, `style`, `link` (`{parent, side, linked}`: the view it was projected from and the side it sits on; `null` frees it). Deleting a view leaves its projected children as free views. A detail view is not added here |
 | `set_view_style` | `style`: `visible` (default, hidden edges left out) or `wireframe` (every edge, solid). `update_needed` says the lines must be projected again (`viewsheet.refresh_views`) |
 | `view_caption` | The caption lines a view will print. Empty for a view at the sheet scale |
 | `set_view_scale` | Give one view its own `scale` (`1:30`, `2:1`, any ratio) or `sheet` to follow the sheet scale. Generated views are laid out again; `problems` lists anything that no longer fits |
@@ -114,7 +114,8 @@ The PDF embeds DejaVu Sans (the same family as the filed drawings), subset to th
   below front, right view to the left of front. The title block names it (`3RD ANGLE` / `1ST ANGLE`) and draws the
   matching symbol: the cone's narrow end points toward the circles in third angle, away from them in first angle
   (ISO 5456-2, ASME Y14.3).
-- **Projected views.** The front view is the parent of the generated top and right views (`parent`).
+- **Projected views.** The generated top and right views are linked to the front view (`link`, the drawing
+  editor's field): sides `top` / `right` in third angle, `bottom` / `left` in first angle.
 - **View styles.** `visible` draws visible edges only. `wireframe` draws every edge and silhouette, solid, nothing
   hidden. Neither draws dashed hidden lines (ADR-033). `viewsheet.build_step_sheet(step, ..., styles={'right':
   'wireframe'})` makes a sheet from a STEP with the exact-edge engine; `viewsheet.refresh_views(doc, step)` projects

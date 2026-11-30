@@ -443,8 +443,18 @@ def reproject_sharper(parts, doc, sheet_id=None, px_per_mm=PX_PER_MM, factor=1.2
     return out
 
 
-# Projected views hang off the front view (SPEC "Views": a projected view is a child of its parent).
-PROJECTED_FROM = {'top': 'front', 'right': 'front'}
+# A projected view's link to its parent (SPEC "Views"), on its view element as the editor keeps it
+# (drawing_editor/links.py): {'parent': <view id or None>, 'side': <side of the parent or None>, 'linked': bool}.
+LINK_SIDES = ('left', 'right', 'top', 'bottom')
+FREE_LINK = {'parent': None, 'side': None, 'linked': False}
+# The generated top and right views are projected from the front view; where they sit depends on the projection.
+PROJECTED_SIDE = {'third': {'top': 'top', 'right': 'right'}, 'first': {'top': 'bottom', 'right': 'left'}}
+
+
+def projected_link(name, projection, parent_id):
+    """The link of a generated view (top or right of the front view), or None for any other view."""
+    side = PROJECTED_SIDE[check_projection(projection)].get(name)
+    return {'parent': parent_id, 'side': side, 'linked': True} if side else None
 
 
 def _new_sheet(title, source, date, draft, preset, projection):
@@ -496,13 +506,14 @@ def _plan(extents, names, rev, sheet_scale, view_scales, projection):
     return sv, scales, arrange(extents, scales, sv, rev, projection=projection)
 
 
-def _view_args(n, frame, gkey, scales, sv, style=None):
+def _view_args(n, frame, gkey, scales, sv, projection, style=None):
     args = dict(id='v_' + n, sheet='s1', x=frame[0], y=frame[1], w=frame[2], h=frame[3],
                 label=n.upper(), geom=gkey)
     if abs(scales[n] - sv) > 1e-12:
         args['scale'] = scale_label(scales[n])
-    if n in PROJECTED_FROM:
-        args['parent'] = 'v_' + PROJECTED_FROM[n]
+    link = projected_link(n, projection, 'v_front')
+    if link:
+        args['link'] = link
     if style and style != 'visible':
         args['style'] = style
     return args
@@ -534,7 +545,7 @@ def build_view_sheet(parts, title, key='asm', source='', date='', draft=1, px_pe
             view = project_view(parts, n, buf_w=bw, buf_h=bh)
             dt = time.perf_counter() - t
             gkey = register_view_geometry('%s:%s' % (key, n), view)
-            run('place_view', **_view_args(n, frame, gkey, scales, sv))
+            run('place_view', **_view_args(n, frame, gkey, scales, sv, projection))
             report['views'].append({'name': n, 'seconds': dt, 'buffer': (bw, bh), 'lines': len(view['lines']),
                                     'scale': scale_label(scales[n])})
     finally:
@@ -572,7 +583,7 @@ def build_step_sheet(step, title, key='step', source=None, date='', draft=1, mod
         view = dict(views[n])
         view['name'] = n
         gkey = register_view_geometry('%s:%s' % (key, n), view)
-        run('place_view', **_view_args(n, plan['frames'][n], gkey, scales, sv, view.get('style')))
+        run('place_view', **_view_args(n, plan['frames'][n], gkey, scales, sv, projection, view.get('style')))
         report['views'].append({'name': n, 'seconds': view.get('seconds'), 'lines': len(view['lines']),
                                 'scale': scale_label(scales[n]), 'style': view.get('style') or 'visible'})
     report['seconds'] = time.perf_counter() - t0

@@ -126,7 +126,9 @@ def test_step_sheet_writes_a_drawing_file_that_opens_without_the_step(tmp_path):
     assert report['problems'] == [] and report['seconds'] < 120
     assert doc['properties']['projection'] == 'first'
     els = {e['id']: e for e in doc['sheets'][0]['elements'] if e['type'] == 'view'}
-    assert els['v_top']['parent'] == 'v_front' and els['v_right']['parent'] == 'v_front'
+    assert els['v_top']['link'] == {'parent': 'v_front', 'side': 'bottom', 'linked': True}
+    assert els['v_right']['link'] == {'parent': 'v_front', 'side': 'left', 'linked': True}
+    assert 'link' not in els['v_front'] and 'link' not in els['v_trimetric']
     assert els['v_right']['style'] == 'wireframe' and els['v_front'].get('style', 'visible') == 'visible'
     assert els['v_top']['y'] + els['v_top']['h'] < els['v_front']['y']
     path = tmp_path / 'PRT-0001.srdrawing'

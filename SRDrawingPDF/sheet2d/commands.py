@@ -88,7 +88,7 @@ COMMAND_DOCS = {
     'place_note_flag': 'Place or move a note-flag balloon. It stores a note key.',
     'move_note_flag': 'Move a note flag. id is required.',
     'delete_note_flag': 'Delete a note flag. Missing id is a no-op.',
-    'place_view': 'Place or move a view frame. A detail view is added with add_detail_view, not here.',
+    'place_view': 'Place or move a view frame (style, projection link). A detail view is added with add_detail_view, not here.',
     'move_view': 'Move or change a view frame. id is required.',
     'delete_view': 'Delete a view frame. Its projected children become free views. Missing id is a no-op.',
     'view_caption': 'The caption lines a view will print (empty at the sheet scale).',
@@ -218,7 +218,9 @@ def _cmd_set_sheet_size(doc, args):
 
 
 def _cmd_set_projection(doc, args):
-    from .viewsheet import check_projection, relayout
+    """Third or first angle. Generated views move, and a linked top or right view of a front view
+    takes the side that projection puts it on."""
+    from .viewsheet import PROJECTED_SIDE, check_projection, relayout, view_geometry
     if not args.get('projection'):
         raise ValueError('projection is required')
     projection = check_projection(args['projection'])
@@ -226,6 +228,13 @@ def _cmd_set_projection(doc, args):
     problems = []
     for sheet in doc.sheets:
         problems += relayout(doc, sheet.get('id'))
+        names = {el.get('id'): (view_geometry(el.get('geom')) or {}).get('name')
+                 for el in sheet.get('elements') or [] if el.get('type') == 'view'}
+        for el in sheet.get('elements') or []:
+            link = el.get('link') or {}
+            side = PROJECTED_SIDE[projection].get(names.get(el.get('id')))
+            if side and link.get('linked') and names.get(link.get('parent')) == 'front':
+                el['link'] = dict(link, side=side)
     return {'projection': projection, 'problems': problems}
 
 
@@ -857,27 +866,14 @@ def _cmd_place_view(doc, args):
         fields['components'] = list(args['components'] or [])
     if 'style' in args and args['style'] is not None:
         fields['style'] = _view_style(args['style'])
-    free = False
-    if 'parent' in args and (existing is None or existing.get('kind') != 'detail'):
-        # A projected view's parent (SPEC "Views"); None breaks the link.
-        parent = args['parent'] or None
-        if parent is None:
-            free = True
-        else:
-            if parent == args.get('id'):
-                raise ValueError('a view cannot be its own parent')
-            _ps, pel = find_element(doc, parent)
-            if pel is None or pel.get('type') != 'view':
-                raise ValueError('parent must be a view id')
-            fields['parent'] = parent
+    if 'link' in args:
+        fields['link'] = _view_link(doc, args.get('id'), args['link'])
     if 'geom' in args:
         # Key of the view's lines in sheet2d.viewsheet. The lines are not in the
         # drawing dict; the drawing file keeps them in its views table.
         fields['geom'] = str(args['geom']) if args['geom'] else None
     el = _upsert(doc, sheet_id, 'view', args.get('id'), fields, ('x', 'y', 'w', 'h'))
     el.setdefault('kind', 'standard')
-    if free:
-        el.pop('parent', None)
     owner, _el = find_element(doc, el['id'])
     shown = resolved_view(doc, owner, el)
     return {'id': el['id'], 'label': el.get('label') or '', 'caption': caption_lines(shown, sheet_scale(doc, owner))}
@@ -887,6 +883,27 @@ def _cmd_move_view(doc, args):
     if not args.get('id'):
         raise ValueError('id is required')
     return _cmd_place_view(doc, args)
+
+
+def _view_link(doc, view_id, link):
+    """A projected view's link (SPEC "Views"): {'parent', 'side', 'linked'}; None frees the view."""
+    from .viewsheet import FREE_LINK, LINK_SIDES
+    if link is None:
+        return dict(FREE_LINK)
+    if not isinstance(link, dict):
+        raise ValueError("link must be {'parent', 'side', 'linked'} or null")
+    parent = link.get('parent') or None
+    side = link.get('side') or None
+    if parent is None:
+        return dict(FREE_LINK)
+    if parent == view_id:
+        raise ValueError('a view cannot be its own parent')
+    _ps, pel = find_element(doc, parent)
+    if pel is None or pel.get('type') != 'view':
+        raise ValueError('link parent must be a view id')
+    if side not in LINK_SIDES:
+        raise ValueError('link side must be one of %s' % ', '.join(LINK_SIDES))
+    return {'parent': parent, 'side': side, 'linked': bool(link.get('linked', True))}
 
 
 def _view_style(style):
@@ -912,13 +929,14 @@ def _cmd_set_view_style(doc, args):
 
 def _cmd_delete_view(doc, args):
     """Delete a view. Its projected children stay, as free views (ADR-037)."""
+    from .viewsheet import FREE_LINK
     out = _delete_element(doc, args.get('id'), 'view')
     freed = []
     if out['removed']:
         for sheet in doc.sheets:
             for el in sheet.get('elements') or []:
-                if el.get('type') == 'view' and el.get('kind') != 'detail' and el.get('parent') == args.get('id'):
-                    del el['parent']
+                if el.get('type') == 'view' and (el.get('link') or {}).get('parent') == args.get('id'):
+                    el['link'] = dict(FREE_LINK)
                     freed.append(el['id'])
     out['freed'] = freed
     return out
