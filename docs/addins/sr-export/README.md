@@ -23,7 +23,7 @@ Replace `<path-to-this-clone>` with this repo's clone path on that PC. The activ
 
 ## Features
 
-- **Toolbar button** \"SR Export\" on the **SR Tools** tab in the Design workspace (its own panel, nowhere else).
+- **Toolbar button** "SR Export" on the **SR Tools** tab in the Design workspace (its own panel, nowhere else).
 - A checkbox per file type. Pick a folder once; it is remembered.
 - Files are named after the design (Fusion's ` v12` suffix dropped), so each export **overwrites in place**.
 - Optional: pick one component to export just that. DXF needs a selected sketch or flat face.
