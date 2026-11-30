@@ -18,6 +18,7 @@ By hand, from the repo folder:
 
 ```
 python SRDrawingPDF/drawing_editor/server.py --sample
+python SRDrawingPDF/drawing_editor/server.py --drawing PRT-0001.srdrawing     (no model needed)
 python SRDrawingPDF/drawing_editor/server.py --drawing drawing.json --fusion READ_FOLDER
 python SRDrawingPDF/drawing_editor/server.py --step model.step        (needs OCP)
 ```
@@ -53,16 +54,24 @@ Tests: `tests/test_drawing_editor.py`.
 
 ## The drawing file
 
-Today Save writes the engine's drawing JSON with each view's projection link on its view element
-(`link: {parent, side, linked}`). View lines are not stored in it; with the model (`--fusion` or `--step`) the
-editor draws them again on open. The editable drawing file `.srdrawing` (ADR-059) is defined in
-`docs/engine/srdrawing-schema.md`. When that is on main, its reader and writer go in `docio._read_srdrawing` /
-`docio._write_srdrawing`; nothing else in the editor changes. Until then a `.srdrawing` path is refused with
-that message.
+Save to a `.srdrawing` path writes the editable drawing file (ADR-059, `docs/engine/srdrawing-schema.md`) through
+the engine's own reader and writer (`sheet2d.drawingfile`): the drawing, each view's projection link
+(`link: {parent, side, linked}`), every view's 2D lines and the fingerprint of the STEP the views came from
+(known when the editor was started with `--step`, or kept from the `.srdrawing` it opened). So a saved drawing
+reopens with its view lines and without the STEP or Fusion.
+
+Any other name writes the engine's drawing JSON, which has the links but no view lines; with the model
+(`--fusion` or `--step`) the editor draws them again on open.
+
+## Projection
+
+The drawing's projection (`set_projection`) decides where a projected view goes. Third angle: the top view above
+the front, the right view to its right. First angle: the top view below the front, the right view to its left.
+**Make a projected view** offers only the sides where the engine can draw the view for that projection.
 
 ## Not done yet
 
-- Projections the engine cannot draw (left, bottom, back of front, and views of views): the buttons are greyed.
+- Views the engine cannot draw (left, bottom, back of front, and views of views): the buttons are greyed.
 - Moving a view to another sheet; snap and align; multi-select; keep-out areas.
 - Opening and saving use typed paths, not a file dialog.
 - DXF: no true arcs and circles (polylines), no logo picture (R12 has no picture entity).

@@ -1,9 +1,10 @@
 """The drawing editor: a local page and the small server behind it. Runs outside Fusion.
 
-    python SRDrawingPDF/drawing_editor/server.py --drawing drawing.json [--fusion READ_FOLDER] [--open]
+    python SRDrawingPDF/drawing_editor/server.py --drawing PRT-0001.srdrawing [--fusion READ_FOLDER] [--open]
     python SRDrawingPDF/drawing_editor/server.py --sample
 
---drawing  the drawing file to open and save (today the engine's drawing JSON; see docio.py)
+--drawing  the drawing file to open and save: a .srdrawing (opens without the model) or the engine's
+           drawing JSON (see docio.py)
 --fusion   the folder fusion_read.py wrote: the model, used to draw view lines and make new views
 --step     a STEP file as the model (needs OCP and the repo's dev/step_mesh.py)
 --sample   the engine's two-sheet sample drawing, to try the editor
@@ -131,18 +132,27 @@ def _model(fusion=None, step=None):
     return None
 
 
+def source_of(step):
+    """The STEP name and fingerprint a drawing made from it records (ADR-060), or None without a STEP."""
+    if not step:
+        return None
+    from sheet2d.drawingfile import step_fingerprint
+    return {'step_name': os.path.basename(step), 'step_sha256': step_fingerprint(step)}
+
+
 def session_from_args(args):
     parts = _model(args.fusion, args.step)
     if args.drawing:
         from drawing_editor import docio
-        return Session(docio.load(args.drawing), path=args.drawing, parts=parts)
+        opened = docio.open_file(args.drawing)
+        return Session(opened['document'], path=args.drawing, parts=parts, source=opened['source'])
     if args.sample or not parts:
         from sheet2d.sample import build_sample
         return Session(build_sample(), parts=parts, out_dir=args.out)
     from sheet2d.viewsheet import build_view_sheet
     title = os.path.splitext(os.path.basename(os.path.normpath(args.step or args.fusion)))[0].upper()
     doc, _report = build_view_sheet(parts, title, source='STEP' if args.step else 'Fusion')
-    return Session(doc, parts=parts, out_dir=args.out)
+    return Session(doc, parts=parts, out_dir=args.out, source=source_of(args.step))
 
 
 def main(argv=None):

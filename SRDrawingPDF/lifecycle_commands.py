@@ -129,9 +129,9 @@ def _numbers_execute(cmd):
             save_choice(comps[rec['id']], source, kind)
             changed += 1
     cfg, client = _vault()
-    if isinstance(client, vault_client.HttpVault):
-        client.login(inputs.itemById('user').value, inputs.itemById('password').value)
     try:
+        if isinstance(client, vault_client.HttpVault):
+            client.login(inputs.itemById('user').value, inputs.itemById('password').value)
         result = flow.get_part_numbers(component_records(design), client, getpass.getuser(),
                                        lambda numbers: write_numbers(design, numbers))
     except vault_client.VaultError as e:

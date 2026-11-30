@@ -75,17 +75,6 @@ automations:
     enabled: true
     slow: true   # needs local Fusion, F3D or the handbuilt-cad venv
     owner: claude
-  - id: editor-slice
-    script: research/editor-slice/server.py
-    helpers: [research/editor-slice/docmodel.py, research/editor-slice/test_slice.py]
-    trigger: manual
-    reads: ["research/editor-slice/*.py"]
-    writes: ["research/_local/**"]
-    committed: gitignored
-    auto_commit: false
-    enabled: true
-    check_cmd: python research/editor-slice/test_slice.py
-    owner: claude
   - id: assembly-test
     script: research/assembly-test/make_package.py
     helpers: [research/assembly-test/build_assembly.py, research/assembly-test/check_step_tree.py, research/assembly-test/dxf_out.py,

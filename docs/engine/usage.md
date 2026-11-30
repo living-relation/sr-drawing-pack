@@ -30,8 +30,8 @@ A message box reports the PDF path when the export finishes. The design document
 ## Lifecycle buttons: Get part numbers, Make drawing, Save to vault
 
 Steps 2, 3 and 6 of the design lifecycle (`docs/SPEC.md`). The buttons sit on the **SR Tools** tab next to SR
-Drawing PDF. The vault is the EasyPDM fork; until its API is built (EasyPDM V1, V2) the buttons can run against a
-test vault on this PC.
+Drawing PDF. The vault is the EasyPDM fork: its part-number calls (V1) are built; its upload call (V2) is not yet, so Save to
+vault makes the package folder and stops there. The buttons can also run against a test vault on this PC.
 
 ### Vault setting
 
@@ -42,15 +42,34 @@ no numbers can be taken and every drawing stays DRAFT (ADR-058).
 {"mode": "fake"}
 ```
 
+The real vault (address is an example):
+
+```json
+{"mode": "http", "url": "http://vault.local:5000"}
+```
+
 | Key | Meaning |
 |---|---|
 | `mode` | `off` (default), `fake` (test vault in a folder on this PC; its numbers are **not real**, use it on scratch designs only) or `http` (the real vault) |
 | `url` | Vault address for `http`, for example `http://vault.local:5000` |
 | `fake_folder` | Folder of the test vault; default `fake-vault` in the settings folder |
-| `reserve_path`, `login_path` | Vault API paths; provisional until EasyPDM V1 lands |
+| `login_path`, `reserve_path`, `lookup_path` | Vault API paths. Defaults are the EasyPDM fork's V1 routes (`/api/auth/login`, `/api/part-numbers/reserve`, `/api/part-numbers/<number>`); change them only for another vault |
+| `timeout_s` | Seconds to wait for the vault (default 10) |
 
 With `http`, Get part numbers asks for the vault user and password and signs in with the vault's own login.
-Nothing is stored.
+Nothing is stored. The vault records who took each number (the vault user, not the PC user). What the add-in
+says when the vault says no:
+
+| Vault answer | Message |
+|---|---|
+| wrong user or password | the vault did not accept that user name or password |
+| too many failed logins | try again in a few minutes |
+| not logged in | the vault wants you to log in first |
+| bad kind or more than 500 of one kind in one go | the vault's own reason |
+| a kind has run out (past `-9999`) | the vault has not enough numbers left |
+| no answer | vault not reachable at the address in `vault.json` |
+
+In every case no number is written into Fusion and the drawing stays DRAFT.
 
 ### Get part numbers
 

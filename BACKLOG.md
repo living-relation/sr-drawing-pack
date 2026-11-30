@@ -120,3 +120,6 @@
 - 2026-11-30 (S1 live test): Fusion gives new components a creation time stamp as part number (RESEARCH 2026-11-30); sr-bom's "number = name means blank" rule misses it. sr-bom change (other repo).
 - 2026-11-30 (S1): the three lifecycle dialogs were not clicked live (MCP scripts cannot fire add-in events); click through them once Fusion loads the add-in from the clone.
 - 2026-11-30 (S1): HttpVault paths (`/api/part-numbers/reserve`, login body) are provisional until EasyPDM V1 lands; align them with S4's API, then add the V2 upload call.
+- 2026-11-30 (integrate): HttpVault now uses the EasyPDM V1 routes (login cookie, reserve 201 `partNumbers`, lookup). Not yet run against a live vault (no vault address on the work PC); try it once the vault runs on staging. The V2 upload call is still to add when the vault has it.
+- 2026-11-30 (integrate): Get part numbers makes one vault call per kind. If a later kind is refused, the numbers of an earlier kind are already taken in the vault but not written into Fusion (they stay unused, never reissued). Show them in the message, or reserve every kind before writing any.
+- 2026-11-30 (integrate): the SR Sheet button still saves the engine's drawing JSON and opens the editor on it; switching it to `.srdrawing` waits on the draft file naming question (a draft has no part number, so no file name).

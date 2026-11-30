@@ -25,10 +25,13 @@ ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'acce
 
 
 class Session(object):
-    def __init__(self, doc, path=None, parts=None, out_dir=None):
+    def __init__(self, doc, path=None, parts=None, out_dir=None, source=None):
+        """source: the STEP name and fingerprint the views come from ({'step_name', 'step_sha256'}), recorded
+        when the drawing is saved as .srdrawing; None when not known."""
         self.parts = parts
         self.path = path
         self.out_dir = out_dir
+        self.source = dict(source) if source else dict(docio.NO_SOURCE)
         self._open_doc(doc)
 
     # ---- state ----
@@ -149,9 +152,10 @@ class Session(object):
             path = a.get('path')
             if not path or not os.path.isfile(path):
                 raise ValueError('no drawing file at %r' % (path,))
-            doc = docio.load(path)
+            opened = docio.open_file(path)
             self.path = path
-            self._open_doc(doc)
+            self.source = opened['source']
+            self._open_doc(opened['document'])
             return {'path': path}
         if name == 'export_pdf':
             out = exports.export_pdf(self.doc, a.get('path') or self._beside('.pdf'))
@@ -166,10 +170,7 @@ class Session(object):
     def _save(self, path):
         if not path:
             raise ValueError('choose where to save the drawing (Save as)')
-        try:
-            docio.save(self.doc, path)
-        except NotImplementedError as exc:
-            raise ValueError(str(exc))
+        docio.save(self.doc, path, source=self.source)
         self.path = path
         self.dirty = False
         return {'path': path}
@@ -209,11 +210,13 @@ class Session(object):
         scene = build_scene(self.doc, self.sheet_id, self.selected_row)
         sheet = next(s for s in self.doc['sheets'] if s['id'] == self.sheet_id)
         frames = []
+        projection = links.projection(self.doc)
         for el in links.views(sheet):
             frames.append({
                 'id': el['id'], 'label': el.get('label') or el['id'], 'kind': el.get('kind') or 'standard',
                 'x': float(el['x']), 'y': float(el['y']), 'w': float(el['w']), 'h': float(el['h']),
-                'name': links.view_name(el), 'link': links.link_of(el), 'sides': links.projectable_sides(el),
+                'name': links.view_name(el), 'link': links.link_of(el),
+                'sides': links.projectable_sides(el, projection),
             })
         scene['frames'] = frames
         scene['selected_view'] = self.selected_view
