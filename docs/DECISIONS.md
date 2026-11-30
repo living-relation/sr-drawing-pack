@@ -561,3 +561,11 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: none.
 - Supersedes: "view-only, explode the whole model" in ADR-066.
 - Reopen if: users need saved exploded views (would need a file format for them).
+
+## ADR-068: Lifecycle approved; parallel streams; one coordinator (2026-11-30, Daniel, E5a, E6a)
+- Status: Accepted
+- Context: The steps 1-9 lifecycle section (PR #49) was written for approval, and two coordinator chats had been working this repo.
+- Decision: The SPEC section "Design lifecycle, steps 1-9" is approved as written, its gaps stay marked (E5a). Daniel's usage has reset, so ADR-062's parallel streams start: S1 Fusion add-in, S2 engine, S3 editor (each its own branch, worktree under the scratch folder, PR), S4 vault V1 in the EasyPDM fork. The coordinator chat that merged PRs #41 to #48 stays the one coordinator for this repo's root STATE (E6a); the SR Drawing Pack project chat launched the streams and hands their tracking to it.
+- Rejected: changes to the lifecycle section first (E5b); this chat as sole coordinator (E6b); two coordinators (E6c).
+- Supersedes: "one stream at a time" in ADR-062 (it lasted until the usage reset).
+- Reopen if: none.
