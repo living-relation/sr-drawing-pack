@@ -2,6 +2,23 @@
 
 This is the only agent rules file in the repo. Do not add a CLAUDE.md or any other agent file; put rules here.
 
+## Buttons and workflow (Daniel, 2026-11-30, ADR-072; read before any add-in, engine, editor or SPEC work)
+- One toolbar button per add-in: this one is **SR Drawing**, on the SR Tools tab only. No second button, command
+  or menu item unless Daniel asks for it by name.
+- Workflow steps (part numbers, checks, model reads, exports the engine needs) are automatic and internal, in one
+  fixed order (`SRDrawing/drawing_job.py`). Never a separate button or command, so no step can run alone or out of order.
+- A SPEC or ADR step is not a button. Read each lifecycle step's label in `docs/SPEC.md` (internal / the one
+  button / editor action / outside the add-in) and build it that way.
+- Actions the engineer decides on (Save, Save to vault, export, edit) live inside the drawing editor.
+- Our engine only. Never build a path on Fusion's drawing engine (Fusion drawings, Fusion PDF export of a drawing).
+- One path per result. When new code replaces old code, delete the old path in the same PR, and update or supersede
+  every ADR, SPEC row and doc it makes obsolete.
+- Found an overlap or a second path to the same result (two buttons that make a drawing, two engines, an export no
+  step needs)? Flag it to Daniel at once, in that reply, and do not build on it.
+- A new user-facing button, command or dialog needs Daniel's explicit OK first.
+- `tests/test_script.py::test_one_button_and_our_engine_only` enforces the one button and the ban on Fusion's
+  drawing engine. Never loosen it without Daniel's OK.
+
 ## Read first, before starting work or asking
 Before starting work or asking the maintainer anything, read in order: (1) this repo's agent guide
 (`AGENTS.md`), (2) its decisions file `docs/DECISIONS.md`, (3) the project's live state in
@@ -91,17 +108,6 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
 - The automatic part numbering and the editor's Save to vault (ADR-058, ADR-060, ADR-072) only call the vault
   through `vault_client`; numbering, storage and approval stay in the EasyPDM fork (ADR-063).
 - Flag anything that drifts past that before building it.
-
-## Buttons and workflow (Daniel, 2026-11-30, ADR-072)
-- One toolbar button per add-in: this one is **SR Drawing**, on the SR Tools tab only. No second button unless
-  Daniel asks for it by name.
-- Workflow steps (part numbers, checks, reads, exports the engine needs) are automatic and internal, in one fixed
-  order (`drawing_job.py`). Never a separate user button or command, so no step can run alone or out of order.
-- Actions the engineer decides on (Save to vault, export, edit) live inside the drawing editor.
-- Our engine only. Never build a path on Fusion's drawing engine (Fusion drawings, Fusion PDF export of a drawing).
-- A new user-facing button, command or dialog needs Daniel's explicit OK first. A SPEC step is not a button.
-- Found an overlap or a second path to the same result (two buttons that both make a drawing, two engines)?
-  Flag it to Daniel at once, in that reply; do not build on it.
 
 ## Who owns what
 - This repo owns requirements, rules, decisions and the plan.
