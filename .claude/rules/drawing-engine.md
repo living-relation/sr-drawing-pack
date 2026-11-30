@@ -1,6 +1,6 @@
 ---
-paths: ["SRDrawingPDF/**", "tests/**", "dev/**"]
-description: How the drawing engine must draw (exact lines, view modes, hardware outline, speed limits, sheet items). Read before changing SRDrawingPDF.
+paths: ["SRDrawing/**", "tests/**", "dev/**"]
+description: How the drawing engine must draw (exact lines, view modes, hardware outline, speed limits, sheet items). Read before changing SRDrawing.
 ---
 # Drawing engine (how the engine must draw)
 

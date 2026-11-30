@@ -94,7 +94,7 @@ def test_background_process_is_started_and_not_waited_on(tmp_path):
 
 
 def test_job_sources_do_not_sleep_or_wait():
-    root = os.path.join(os.path.dirname(__file__), '..', 'SRDrawingPDF')
+    root = os.path.join(os.path.dirname(__file__), '..', 'SRDrawing')
     for name in ('sheet_job.py', 'generate_sheet.py', 'sheet_command.py'):
         text = open(os.path.join(root, name), encoding='utf-8').read()
         assert 'sleep(' not in text, name
@@ -141,7 +141,7 @@ def test_component_rows_skip_nameless_placements():
 
 def test_editor_script_is_the_drawing_editor_inside_the_addin():
     path = editor_script()
-    assert path and path.endswith(os.path.join('SRDrawingPDF', 'drawing_editor', 'server.py'))
+    assert path and path.endswith(os.path.join('SRDrawing', 'drawing_editor', 'server.py'))
 
 
 def test_launch_editor_opens_the_drawing_with_its_model(tmp_path):

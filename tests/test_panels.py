@@ -3,7 +3,7 @@ import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ADDIN = os.path.join(ROOT, os.environ.get('SR_ADDIN_FOLDER', 'SRDrawingPDF'))
+ADDIN = os.path.join(ROOT, os.environ.get('SR_ADDIN_FOLDER', 'SRDrawing'))
 sys.path.insert(0, ADDIN)
 
 from sr_fusion_common import panels  # noqa: E402

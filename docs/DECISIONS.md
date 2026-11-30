@@ -541,7 +541,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 ## ADR-065: One repo; sr-drawing-pdf joined here; Claude owns the engine (2026-11-27, Daniel, E1a)
 - Status: Accepted
 - Context: Rules lived in sr-drawing-pack and code in sr-drawing-pdf, and the split kept drifting. Daniel handed both repos to Claude.
-- Decision: sr-drawing-pdf is merged into this repo with its full git history (main at 780ea75): `SRDrawingPDF/`, `tests/`, `tools/`, `dev/`, `pull.cmd` at the root; its docs under `docs/engine/`; its agent rules folded into AGENTS.md and `.claude/rules/drawing-engine.md`. sr-drawing-pdf is archived, read-only. Claude owns engine and editor work (was Grok). The work-PC Fusion add-in junction is re-pointed at this repo's `SRDrawingPDF/` folder.
+- Decision: sr-drawing-pdf is merged into this repo with its full git history (main at 780ea75): `SRDrawing/`, `tests/`, `tools/`, `dev/`, `pull.cmd` at the root; its docs under `docs/engine/`; its agent rules folded into AGENTS.md and `.claude/rules/drawing-engine.md`. sr-drawing-pdf is archived, read-only. Claude owns engine and editor work (was Grok). The work-PC Fusion add-in junction is re-pointed at this repo's `SRDrawing/` folder (later renamed from `SRDrawingPDF/`, ADR-070).
 - Rejected: moving these docs into sr-drawing-pdf (E1b); keeping two repos (E1c).
 - Supersedes: the "who owns what" split in ADR-020 (sr-drawing-pdf as evidence-only spike).
 - Reopen if: none.
@@ -576,4 +576,12 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Decision: Every new drawing uses third-angle projection unless the user picks first angle for that drawing. The template, the engine defaults and the editor all start in third angle.
 - Rejected: first angle as default.
 - Supersedes: none.
+- Reopen if: none.
+
+## ADR-070: Add-in named SR Drawing (2026-11-30, Daniel)
+- Status: Accepted
+- Context: Daniel wanted a better name than SR Drawing PDF after the engine moved into this repo.
+- Decision: The Fusion add-in is named **SR Drawing**. The add-in folder, module and AddIns junction are `SRDrawing`. The main toolbar command is `srDrawingCmd`, shown as "SR Drawing". Settings live in `%APPDATA%\SRDrawing`. The GitHub repo stays `sr-drawing-pack`.
+- Rejected: keeping the SR Drawing PDF / SRDrawingPDF name.
+- Supersedes: the `SRDrawingPDF` junction and display name in ADR-065.
 - Reopen if: none.

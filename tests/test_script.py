@@ -1,32 +1,32 @@
-"""Checks for the SR Drawing PDF add-in that do not need Fusion."""
+"""Checks for the SR Drawing add-in that do not need Fusion."""
 import json
 import os
 import re
 import struct
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ADDIN = os.path.join(ROOT, 'SRDrawingPDF')
+ADDIN = os.path.join(ROOT, 'SRDrawing')
 
 
 def test_manifest_valid():
-    with open(os.path.join(ADDIN, 'SRDrawingPDF.manifest'), encoding='utf-8') as f:
+    with open(os.path.join(ADDIN, 'SRDrawing.manifest'), encoding='utf-8') as f:
         m = json.load(f)
     assert m['type'] == 'addin' and m['autodeskProduct'] == 'Fusion'
     assert m['author'] == 'Spark Robotic'
-    assert 'SR Drawing PDF' in m['description']['']
+    assert 'SR Drawing' in m['description']['']
     assert m.get('runOnStartup') is True
 
 
 def test_script_is_cleaned_and_renamed():
-    src = open(os.path.join(ADDIN, 'SRDrawingPDF.py'), encoding='utf-8').read()
+    src = open(os.path.join(ADDIN, 'SRDrawing.py'), encoding='utf-8').read()
     assert src.count('def run(') == 1
     assert 'is the active Document.' not in src
     assert 'ActiveDesignToPDF' not in src
-    assert 'SR Drawing PDF' in src
+    assert 'SR Drawing' in src
     assert 'def setup_drawing(' in src
     assert 'def add_dimensions(' in src
     assert 'def start_export(' in src
-    assert "CMD_ID = 'srDrawingPdfCmd'" in src
+    assert "CMD_ID = 'srDrawingCmd'" in src
     assert 'Your code goes here' not in src
 
 
@@ -62,7 +62,7 @@ def test_fail_safe_drawing_flow():
     """The old flow called itemByProductType('DrawingProductType') on every activated document, which raises
     'failed to find product' for a design, and showed message boxes / slept inside documentActivated, which
     locked Fusion up. The handler must only use product_of(), never show UI and hand off to a custom event."""
-    src = open(os.path.join(ADDIN, 'SRDrawingPDF.py'), encoding='utf-8').read()
+    src = open(os.path.join(ADDIN, 'SRDrawing.py'), encoding='utf-8').read()
     assert 'itemByProductType(' not in src.replace("itemByProductType throws", '').replace(
         'never call itemByProductType', '')
     assert 'def product_of(' in src
@@ -91,7 +91,7 @@ def test_product_of_never_raises():
     adsk.core.CommandCreatedEventHandler = adsk.core.InputChangedEventHandler = _H
     adsk.core.CommandEventHandler = adsk.core.DocumentEventHandler = adsk.core.CustomEventHandler = _H
     sys.path.insert(0, ADDIN)
-    spec = importlib.util.spec_from_file_location('srdp_under_test', os.path.join(ADDIN, 'SRDrawingPDF.py'))
+    spec = importlib.util.spec_from_file_location('srdp_under_test', os.path.join(ADDIN, 'SRDrawing.py'))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
 

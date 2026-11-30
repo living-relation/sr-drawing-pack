@@ -1,6 +1,6 @@
 # Overview
 
-SR Drawing PDF is a Spark Robotic script for Autodesk Fusion. It makes a four-view technical
+SR Drawing is a Spark Robotic script for Autodesk Fusion. It makes a four-view technical
 drawing of the active design and exports it as a PDF.
 
 It is part of the Spark Robotic (SR-) tool set for Fusion. This is an add-in, not an add-in: you run

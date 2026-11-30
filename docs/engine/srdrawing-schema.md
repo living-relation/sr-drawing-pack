@@ -86,7 +86,7 @@ Every element has `id` and `type`. Positions are sheet mm.
 Annotations are the `dim`, `hole`, `balloon`, `note_flag` and `notes` elements; there is no second list of them.
 
 **Projected views.** `link` is `{"parent": <view id or null>, "side": "left" | "right" | "top" | "bottom" | null,
-"linked": true | false}`, the same field the drawing editor keeps (`SRDrawingPDF/drawing_editor/links.py`). A view
+"linked": true | false}`, the same field the drawing editor keeps (`SRDrawing/drawing_editor/links.py`). A view
 with a linked parent was projected from it and sits on that `side` of it (SPEC "Views"). The generator links the
 top and right views to the front view: sides `top` and `right` in third angle, `bottom` and `left` in first angle
 (`set_projection` updates them). A view with no `link`, or `parent: null`, is free. Deleting a parent frees its

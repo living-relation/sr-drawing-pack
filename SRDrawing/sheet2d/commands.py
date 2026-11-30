@@ -8,7 +8,7 @@ next time. That dict is ordinary JSON, so it survives a fresh import.
 execute(document, command, args) is the same API with the command name in a
 string, which is what an agent sends.
 
-Inside Fusion, call SRDrawingPDF.editor_api() and use that module. Do not
+Inside Fusion, call SRDrawing.editor_api() and use that module. Do not
 put the add-in folder on sys.path yourself.
 """
 import json

@@ -1,4 +1,4 @@
-"""In-Fusion smoke test for SR Drawing PDF. Run from Fusion (Scripts and Add-Ins, or a Python bridge).
+"""In-Fusion smoke test for SR Drawing. Run from Fusion (Scripts and Add-Ins, or a Python bridge).
 Opens a NEW scratch design, loads the script module, and checks that run() is present. A full PDF
 export still needs the New Drawing confirmation dialog, so this smoke test does not click through
 that dialog. The scratch design is closed WITHOUT saving.
@@ -15,15 +15,15 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) if '__file__'
 
 
 def main():
-    script = os.path.join(ROOT, 'SRDrawingPDF')
+    script = os.path.join(ROOT, 'SRDrawing')
     if script not in sys.path:
         sys.path.insert(0, script)
-    if 'SRDrawingPDF' in sys.modules:
-        del sys.modules['SRDrawingPDF']
-    path = os.path.join(script, 'SRDrawingPDF.py')
-    spec = importlib.util.spec_from_file_location('SRDrawingPDF', path)
+    if 'SRDrawing' in sys.modules:
+        del sys.modules['SRDrawing']
+    path = os.path.join(script, 'SRDrawing.py')
+    spec = importlib.util.spec_from_file_location('SRDrawing', path)
     mod = importlib.util.module_from_spec(spec)
-    sys.modules['SRDrawingPDF'] = mod
+    sys.modules['SRDrawing'] = mod
     spec.loader.exec_module(mod)
     app = adsk.core.Application.get()
     res = {

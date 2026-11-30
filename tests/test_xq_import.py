@@ -13,7 +13,7 @@ def test_xq_imports_without_the_engines_package():
     """)
     run = subprocess.run(
         [sys.executable, '-c', code],
-        cwd='SRDrawingPDF',
+        cwd='SRDrawing',
         capture_output=True, text=True)
     assert run.returncode == 0, run.stderr
     assert 'ok' in run.stdout
@@ -31,7 +31,7 @@ def test_a_spawned_worker_imports_this_module():
     """)
     run = subprocess.run(
         [sys.executable, '-c', code],
-        cwd='SRDrawingPDF',
+        cwd='SRDrawing',
         capture_output=True, text=True)
     assert run.returncode == 0, run.stderr
     assert 'ok' in run.stdout

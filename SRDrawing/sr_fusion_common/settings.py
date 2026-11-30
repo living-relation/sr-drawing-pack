@@ -3,7 +3,7 @@ import json
 import os
 
 
-APP_FOLDER = 'SRDrawingPDF'
+APP_FOLDER = 'SRDrawing'
 
 
 def settings_dir():

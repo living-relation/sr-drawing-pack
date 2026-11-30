@@ -70,7 +70,7 @@ def test_spec_values_win(tmp_path):
 
 
 def test_sheet2d_has_no_hardcoded_product_names():
-    root = os.path.join(os.path.dirname(__file__), '..', 'SRDrawingPDF', 'sheet2d')
+    root = os.path.join(os.path.dirname(__file__), '..', 'SRDrawing', 'sheet2d')
     for dirpath, _, files in os.walk(root):
         for name in files:
             if not name.endswith('.py'):

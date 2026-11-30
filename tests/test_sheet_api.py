@@ -9,7 +9,7 @@ from sheet2d import canvas as D
 from sheet2d.commands import execute
 from sheet2d.sample import build_sample
 
-ADDIN = os.path.join(os.path.dirname(__file__), '..', 'SRDrawingPDF')
+ADDIN = os.path.join(os.path.dirname(__file__), '..', 'SRDrawing')
 
 
 def _go(doc, command, **args):
