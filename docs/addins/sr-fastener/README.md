@@ -323,6 +323,23 @@ without saving.
 tapped hole and a small plain hole; it checks tapped-hole detection, sizing from the hole and from the screw,
 far-side placement, a four-part stack, the warnings, nut-alone and washer-alone inserts and the materials.
 
+`dev/fusion_smoke.py` also has `bolt_main()`, which runs only the bolt-circle check (bug 2026-11-25): SSH-M M8 x
+35 ALLOY-BO on 4 holes of a plate as a body in the root, a body in a sub-component, and a linked component that
+already holds a screw with the same part number. Each must give 4 screws, 4 joints, one screw per hole and no
+notes. The linked case saves one scratch part to a Fusion folder and deletes it afterwards; give the folder id
+with `bolt_main(linked_folder_id=...)` or the `SRFASTENER_SCRATCH_FOLDER` environment variable, or it is skipped.
+
+To run a live test (agents too):
+
+1. Take the machine's fusion-desktop lock (see AGENTS.md).
+2. In Fusion (Python bridge or Scripts dialog), with `<clone>` the path of this repo:
+   ```
+   import os; os.environ['SRFASTENER_DIR'] = r'<clone>\SRFastener'; exec(open(r'<clone>\dev\fusion_smoke.py').read()); bolt_main()
+   ```
+   Use `main()` instead for the full test. Both print a JSON report; `ok` is true when every check passed and
+   `failed` lists the rest.
+3. Release the lock. Never save the scratch designs, and never touch other open documents.
+
 ![Live test plate: one screw of each type](docs/screenshots/test-plate.png)
 
 ## Rules for this repo

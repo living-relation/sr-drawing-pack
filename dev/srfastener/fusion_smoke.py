@@ -9,8 +9,10 @@ material, joints and reuse, registers the toolbar button, then closes the scratc
 bolt_circle() (run by main) places SSH-M M8 x 35 ALLOY-BO on 4 holes of a plate three ways: a body in the root, a
 body in a sub-component, and a linked (referenced) component that already holds a screw with the same part number
 (bug 2026-11-25). Each must give 4 screws, 4 joints, one screw per hole and no notes. The linked case needs a
-saved file: pass linked_folder_id (a Fusion folder id for scratch files). It saves one scratch part there, then
-deletes it. Without it the linked case is skipped with a note.
+saved file: pass linked_folder_id (a Fusion folder id for scratch files), or set SRFASTENER_SCRATCH_FOLDER. It
+saves one scratch part there, then deletes it. Without it the linked case is skipped with a note.
+
+To run only the bolt circle: ... exec(open(...).read()); bolt_main()
 """
 import importlib
 import json
@@ -276,6 +278,36 @@ def bolt_circle(app, core, place, cat, check, report, linked_folder_id=None):
                 report['notes'].append('scratch file srf-smoke-linked-plate not deleted (%s); delete it by hand' % e)
 
 
+def _scratch_folder(linked_folder_id):
+    return linked_folder_id or os.environ.get('SRFASTENER_SCRATCH_FOLDER') or None
+
+
+def bolt_main(linked_folder_id=None, out=None):
+    """Only the bolt-circle cases (plain, sub-component, linked). Prints and returns the report; 'ok' is True when
+    every check passed."""
+    app = adsk.core.Application.get()
+    report = {'checks': [], 'notes': [], 'ok': True}
+
+    def check(name, cond, detail=''):
+        report['checks'].append({'check': name, 'pass': bool(cond), 'detail': str(detail)})
+        if not cond:
+            report['ok'] = False
+
+    try:
+        _, core, place, _ = _load()
+        bolt_circle(app, core, place, core.load_catalog(), check, report, _scratch_folder(linked_folder_id))
+    except Exception:
+        report['ok'] = False
+        report['error'] = traceback.format_exc()
+    report['failed'] = [c for c in report['checks'] if not c['pass']]
+    text = json.dumps(report, indent=1)
+    if out:
+        with open(out, 'w', encoding='utf-8') as f:
+            f.write(text)
+    print(text)
+    return report
+
+
 def main(keep=False, out=None, linked_folder_id=None):
     app = adsk.core.Application.get()
     ui = app.userInterface
@@ -417,7 +449,7 @@ def main(keep=False, out=None, linked_folder_id=None):
         report['bom'] = [{'pn': o.component.partNumber, 'desc': o.component.description,
                           'material': o.component.material.name if o.component.material else None}
                          for o in root.occurrences]
-        bolt_circle(app, core, place, cat, check, report, linked_folder_id)
+        bolt_circle(app, core, place, cat, check, report, _scratch_folder(linked_folder_id))
     except Exception:
         report['ok'] = False
         report['error'] = traceback.format_exc()
