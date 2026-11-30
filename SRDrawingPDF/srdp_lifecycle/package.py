@@ -1,0 +1,107 @@
+"""Save to vault (lifecycle step 6): outputs checklist, outside maker files, and the package folder.
+
+The package folder holds every file of one item plus its hand-over record, ready for the vault client's upload.
+Maker files made by other software (G-code, .nc) are attached here; the vault stamps them (EasyPDM V3).
+"""
+import os
+import shutil
+
+from . import handover as ho
+
+# Default ticks in the outputs checklist, by part type (RESEARCH "Vault linking", proposal kept in ADR-056).
+PART_TYPES = {
+    'plate': ['drawing_pdf', 'drawing_dxf'],
+    'machined': ['drawing_pdf', 'nc'],
+    'printed': ['drawing_pdf', 'gcode'],
+    'assembly': ['drawing_pdf', 'parts_list'],
+    'other': ['drawing_pdf'],
+}
+ROLE_LABELS = {
+    'drawing_pdf': 'Drawing PDF',
+    'drawing_dxf': 'DXF',
+    'nc': 'CNC program (.nc)',
+    'gcode': '3D print G-code',
+    'parts_list': 'Parts list',
+    'drawing_source': 'Editable drawing file',
+    'glb': '3D viewer model (GLB)',
+}
+ROLE_EXT = {
+    'step': ('.step', '.stp'),
+    'bom_json': ('.json',),
+    'drawing_pdf': ('.pdf',),
+    'drawing_dxf': ('.dxf',),
+    'nc': ('.nc', '.ngc', '.tap', '.cnc'),
+    'gcode': ('.gcode', '.gco', '.g', '.bgcode'),
+    'parts_list': ('.csv', '.xlsx', '.pdf'),
+    'drawing_source': ('.srdrawing',),
+    'glb': ('.glb',),
+}
+OUTSIDE_ROLES = ('nc', 'gcode')          # made by other software, attached by the user
+CHECKLIST_ROLES = ('drawing_pdf', 'drawing_dxf', 'nc', 'gcode', 'parts_list', 'drawing_source', 'glb')
+
+
+class PackageError(Exception):
+    """The package cannot be built; the message says what to fix."""
+
+
+def default_part_type(kind):
+    """Assemblies get the assembly checklist; any other item starts at PDF only until the user picks a type."""
+    return 'assembly' if kind in ('ASY', 'SUB') else 'other'
+
+
+def default_outputs(part_type):
+    return list(PART_TYPES.get(part_type) or PART_TYPES['other'])
+
+
+def role_fits(role, path):
+    return os.path.splitext(path or '')[1].lower() in ROLE_EXT.get(role, ())
+
+
+def build_package(out_root, handover, files, wanted):
+    """Copy the STEP and every ticked output into <out_root>/<part number>/ and write the finished hand-over record
+    there. `files` maps role -> path (the STEP under 'step'); `wanted` lists the ticked roles.
+
+    Refuses a draft (no vault number, ADR-058), a ticked role with no file or the wrong file type, and a STEP that
+    no longer matches the record's fingerprint (the model was exported again after Make drawing).
+    Returns (folder, record)."""
+    if handover.get('status') != 'ready':
+        raise PackageError('this drawing is a draft (%s); get part numbers, then Make drawing again'
+                           % '; '.join(handover.get('draft_reasons') or ['not ready']))
+    step = files.get('step') or ''
+    if not step or not os.path.isfile(step):
+        raise PackageError('step: no file')
+    if ho.sha256_file(step) != handover.get('step_sha256'):
+        raise PackageError('STEP changed since Make drawing; run Make drawing again')
+    problems = []
+    for role in wanted:
+        path = files.get(role) or ''
+        if not path or not os.path.isfile(path):
+            problems.append('%s: no file' % role)
+        elif not role_fits(role, path):
+            problems.append('%s: %s is not a %s file' % (role, os.path.basename(path), role))
+    if problems:
+        raise PackageError('; '.join(problems))
+    number = handover['part_number']
+    folder = os.path.join(out_root, number)
+    if os.path.isdir(folder):
+        shutil.rmtree(folder)
+    os.makedirs(folder)
+    fp = handover['step_sha256']
+    entries = []
+    always = ['step'] + (['bom_json'] if files.get('bom_json') else [])     # the model and its data file
+    for role in always + [r for r in wanted if r not in always]:
+        src = files[role]
+        dst = os.path.join(folder, os.path.basename(src))
+        if os.path.exists(dst):
+            raise PackageError('two files are both named %s' % os.path.basename(src))
+        shutil.copy2(src, dst)
+        entries.append({'role': role, 'name': os.path.basename(dst), 'sha256': ho.sha256_file(dst),
+                        'made_from': None if role == 'step' else fp})
+    record = dict(handover, files=entries)
+    if 'drawing_source' in wanted:
+        record['drawing_source'] = os.path.basename(files['drawing_source'])
+    probs = ho.validate(record)
+    if probs:
+        raise PackageError('; '.join(probs))
+    ho.write(record, folder, number)
+    return folder, record

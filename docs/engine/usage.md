@@ -26,3 +26,67 @@ A message box reports the PDF path when the export finishes. The design document
 - You must click OK on the New Drawing dialog. That confirmation cannot be skipped.
 - Dimensions are best-effort. If Fusion will not attach them, the PDF is still exported.
 - View layout is fixed for an A3 landscape sheet. Very large or very small models may need a manual scale change; the add-in uses automatic scale for the base view.
+
+## Lifecycle buttons: Get part numbers, Make drawing, Save to vault
+
+Steps 2, 3 and 6 of the design lifecycle (`docs/SPEC.md`). The buttons sit on the **SR Tools** tab next to SR
+Drawing PDF. The vault is the EasyPDM fork; until its API is built (EasyPDM V1, V2) the buttons can run against a
+test vault on this PC.
+
+### Vault setting
+
+The add-in reads `vault.json` in its settings folder (`%APPDATA%\SRDrawingPDF`). With no file, no vault is set up:
+no numbers can be taken and every drawing stays DRAFT (ADR-058).
+
+```json
+{"mode": "fake"}
+```
+
+| Key | Meaning |
+|---|---|
+| `mode` | `off` (default), `fake` (test vault in a folder on this PC; its numbers are **not real**, use it on scratch designs only) or `http` (the real vault) |
+| `url` | Vault address for `http`, for example `http://vault.local:5000` |
+| `fake_folder` | Folder of the test vault; default `fake-vault` in the settings folder |
+| `reserve_path`, `login_path` | Vault API paths; provisional until EasyPDM V1 lands |
+
+With `http`, Get part numbers asks for the vault user and password and signs in with the vault's own login.
+Nothing is stored.
+
+### Get part numbers
+
+1. Open the design and click **Get part numbers**.
+2. The list shows every component with a blank part number. Pick what each one is: `PRT`, `SUB`, `ASY`, `CBL`,
+   `WIR` (made here), `Bought` or `Customer`. The first pick is a guess: assemblies and parts by their place in
+   the tree, fasteners by name, anything with a maker's number already typed as bought.
+3. Click OK. The vault hands out the next number of each kind and the add-in writes it into each made
+   component's part number. Your picks are saved on the components, so the list remembers them.
+
+Bought and customer parts keep their maker or customer number (type it into Fusion's part number) and get no
+vault number (ADR-064). A linked component (from another design) is numbered in its own design; it is listed and
+uses up no number. If the vault cannot give every number, nothing is written.
+
+### Make drawing
+
+1. Click **Make drawing**. The pre-flight list shows each component missing a part number, a description or a
+   material (bought parts: a maker number and a description).
+2. Pick the output folder and the render mode. With problems listed, tick **Make it anyway** to go on; a missing
+   number keeps the drawing DRAFT.
+3. Click OK. In `<output folder>/<part number>/` the add-in writes the STEP (Fusion's own export), sr-export's
+   `<name>.bom.json` and the hand-over record `<name>.sparkcad.json` (`docs/engine/handover-schema.md`) with
+   the STEP fingerprint.
+
+Needs the SR Export add-in beside this one in the AddIns folder, or its `SRExport` folder set as `srexport_dir` in
+`lifecycle.json`. The views are drawn by the engine from these files.
+
+### Save to vault
+
+1. Click **Save to vault**. The last hand-over file is filled in.
+2. Pick the part type; the outputs checklist ticks its defaults (plate: PDF + DXF; machined: PDF + .nc; printed:
+   PDF + G-code; assembly: PDF + parts list; other: PDF). Change any tick.
+3. Attach the maker files made by other software (.nc, G-code).
+4. Click OK. The add-in builds `<package folder>/<part number>/` with every file and the finished hand-over
+   record, then uploads it through the vault client. The test vault stores it; the real vault upload comes with
+   EasyPDM V2, and until then the package folder is kept ready.
+
+Save to vault refuses a DRAFT, a ticked output with no file, a file of the wrong type, and a STEP that changed
+after Make drawing (run Make drawing again).

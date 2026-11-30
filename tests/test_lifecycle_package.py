@@ -1,0 +1,106 @@
+"""Save to vault (lifecycle step 6): outputs checklist by part type, outside maker files, the package folder."""
+import hashlib
+import json
+import os
+
+import pytest
+
+from srdp_lifecycle import handover, package
+from srdp_lifecycle.vault_client import FakeVault, VaultError
+
+
+def _sha(path):
+    return hashlib.sha256(open(path, 'rb').read()).hexdigest()
+
+
+def make(tmp_path, pn='PRT-0001', kind='PRT'):
+    src = tmp_path / 'src'
+    src.mkdir()
+    step = src / 'model.step'
+    step.write_text("ISO-10303-21;\nHEADER;\nFILE_SCHEMA (('AP242_X'));\nENDSEC;\n", encoding='ascii')
+    item = dict(id='r', name='Bracket', part_number=pn, description='Bracket', material='Al', material_soft=False,
+                is_root=True, has_children=kind in ('ASY', 'SUB'), source_override='', kind_override=kind)
+    h = handover.build(item, str(step))
+    files = {}
+    for role, name, text in (('drawing_pdf', 'model.pdf', '%PDF'), ('drawing_dxf', 'model.dxf', '0\nEOF'),
+                             ('nc', 'op1.nc', 'G0 X0'), ('gcode', 'part.gcode', 'G1 X1'),
+                             ('parts_list', 'parts.csv', 'item,qty')):
+        p = src / name
+        p.write_text(text, encoding='ascii')
+        files[role] = str(p)
+    files['step'] = str(step)
+    return h, files
+
+
+def test_default_outputs_by_part_type():
+    assert package.default_outputs('plate') == ['drawing_pdf', 'drawing_dxf']
+    assert package.default_outputs('machined') == ['drawing_pdf', 'nc']
+    assert package.default_outputs('printed') == ['drawing_pdf', 'gcode']
+    assert package.default_outputs('assembly') == ['drawing_pdf', 'parts_list']
+    assert package.default_outputs('other') == ['drawing_pdf']
+    assert package.default_part_type('ASY') == 'assembly' and package.default_part_type('SUB') == 'assembly'
+    assert package.default_part_type('PRT') == 'other'
+    assert set(package.OUTSIDE_ROLES) == {'nc', 'gcode'}
+
+
+def test_role_accepts_only_its_file_types():
+    assert package.role_fits('nc', 'a.NC') and package.role_fits('gcode', 'b.gcode')
+    assert not package.role_fits('gcode', 'b.nc')
+    assert not package.role_fits('drawing_pdf', 'x.dxf')
+
+
+def test_build_package_copies_files_and_records_fingerprints(tmp_path):
+    h, files = make(tmp_path)
+    out = tmp_path / 'out'
+    folder, rec = package.build_package(str(out), h, files, ['drawing_pdf', 'drawing_dxf', 'nc'])
+    assert os.path.basename(folder) == 'PRT-0001'
+    names = sorted(os.listdir(folder))
+    assert names == sorted(['PRT-0001.sparkcad.json', 'model.step', 'model.pdf', 'model.dxf', 'op1.nc'])
+    fp = h['step_sha256']
+    by_role = {f['role']: f for f in rec['files']}
+    assert set(by_role) == {'step', 'drawing_pdf', 'drawing_dxf', 'nc'}
+    assert by_role['nc'] == {'role': 'nc', 'name': 'op1.nc', 'sha256': _sha(files['nc']), 'made_from': fp}
+    assert by_role['step']['made_from'] is None
+    assert json.load(open(os.path.join(folder, 'PRT-0001.sparkcad.json'), encoding='utf-8')) == rec
+    assert 'gcode' not in by_role                                  # not ticked, not copied
+
+
+def test_build_package_refuses_missing_or_wrong_files(tmp_path):
+    h, files = make(tmp_path)
+    with pytest.raises(package.PackageError, match='gcode: no file'):
+        package.build_package(str(tmp_path / 'o1'), h, dict(files, gcode=''), ['drawing_pdf', 'gcode'])
+    with pytest.raises(package.PackageError, match='nc: .* is not a nc file'):
+        package.build_package(str(tmp_path / 'o2'), h, dict(files, nc=files['gcode']), ['drawing_pdf', 'nc'])
+
+
+def test_build_package_refuses_a_draft(tmp_path):
+    h, files = make(tmp_path, pn='')
+    with pytest.raises(package.PackageError, match='draft'):
+        package.build_package(str(tmp_path / 'o'), h, files, ['drawing_pdf'])
+
+
+def test_build_package_refuses_a_changed_model(tmp_path):
+    h, files = make(tmp_path)
+    with open(files['step'], 'a', encoding='ascii') as f:
+        f.write('DATA;\n')                                            # model re-exported after Make drawing
+    with pytest.raises(package.PackageError, match='STEP changed'):
+        package.build_package(str(tmp_path / 'o'), h, files, ['drawing_pdf'])
+
+
+def test_upload_through_the_fake_vault(tmp_path):
+    vault = FakeVault(str(tmp_path / 'vault'))
+    issued = vault.reserve('PRT', 1, 'dan')
+    h, files = make(tmp_path, pn=issued[0])
+    folder, rec = package.build_package(str(tmp_path / 'out'), h, files, ['drawing_pdf'])
+    res = vault.upload(folder, rec)
+    assert res['status'] == 'in work' and res['part_number'] == issued[0]
+    stored = res['stored']
+    assert sorted(os.listdir(stored)) == sorted(os.listdir(folder))
+
+
+def test_fake_vault_refuses_numbers_it_did_not_issue(tmp_path):
+    vault = FakeVault(str(tmp_path / 'vault'))
+    h, files = make(tmp_path, pn='PRT-0042')
+    folder, rec = package.build_package(str(tmp_path / 'out'), h, files, ['drawing_pdf'])
+    with pytest.raises(VaultError, match='not issued'):
+        vault.upload(folder, rec)

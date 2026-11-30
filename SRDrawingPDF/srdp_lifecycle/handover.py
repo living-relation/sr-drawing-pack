@@ -1,0 +1,156 @@
+"""Hand-over JSON v2, `<name>.sparkcad.json` (docs/engine/handover-schema.md).
+
+One record per item, written by Make drawing and completed by Save to vault. The STEP's sha256 is the item's
+fingerprint (ADR-060): every other file records it in `made_from`.
+"""
+import hashlib
+import json
+import os
+import re
+
+from .part_numbers import classify, is_vault_number
+
+SCHEMA = 'sparkcad-handover'
+SCHEMA_VERSION = 2
+SUFFIX = '.sparkcad.json'
+SHA_RE = re.compile(r'^[0-9a-f]{64}$')
+FILE_SCHEMA_RE = re.compile(r"FILE_SCHEMA\s*\(\s*\(\s*'([^']*)'", re.IGNORECASE)
+PROTOCOLS = (('AP242', ('AP242', 'MANAGED_MODEL_BASED_3D_ENGINEERING')),
+             ('AP214', ('AUTOMOTIVE_DESIGN', 'AP214')),
+             ('AP203', ('CONFIG_CONTROL_DESIGN', 'AP203')))
+
+
+def sha256_file(path, chunk=1 << 20):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for block in iter(lambda: f.read(chunk), b''):
+            h.update(block)
+    return h.hexdigest()
+
+
+def step_schema(path, head_bytes=65536):
+    """The FILE_SCHEMA name in the STEP header, or None when the header has none."""
+    with open(path, 'rb') as f:
+        head = f.read(head_bytes).decode('latin-1')
+    m = FILE_SCHEMA_RE.search(head)
+    return m.group(1).strip() if m else None
+
+
+def step_protocol(path):
+    """'AP242', 'AP214', 'AP203', or None when the file does not say (never guessed)."""
+    schema = (step_schema(path) or '').upper()
+    if not schema:
+        return None
+    for name, marks in PROTOCOLS:
+        if any(mark in schema for mark in marks):
+            return name
+    return None
+
+
+def _direct_count(occurrences):
+    """Occurrences one level under the top: paths without '+' (sr-export writes 'Arm:1+Bracket:1' below)."""
+    return sum(1 for p in occurrences or [] if '+' not in p)
+
+
+def children_from_sidecar(sidecar, overrides=None):
+    """Direct children of the exported item from sr-export's bom.json, with their own quantity.
+
+    sr-export's `quantity` counts every level; a child sub-assembly lists its own children in its own record, so
+    only the first level is kept here. Made children carry their vault number and kind; bought and customer parts
+    are BOM rows carrying the maker or customer number in `part_number` (ADR-064).
+    """
+    overrides = overrides or {}
+    out = []
+    for comp in sidecar.get('components') or []:
+        qty = _direct_count(comp.get('occurrences'))
+        if qty < 1:
+            continue
+        o = overrides.get(comp.get('id')) or {}
+        rec = {'name': comp.get('name'), 'part_number': comp.get('part_number'), 'is_root': False,
+               'has_children': bool(comp.get('is_assembly')), 'source_override': o.get('source') or '',
+               'kind_override': o.get('kind') or ''}
+        c = classify(rec)
+        number = '' if c['blank'] else (comp.get('part_number') or '').strip()
+        out.append({'part_number': number, 'qty': qty, 'source': c['source'], 'kind': c['kind'],
+                    'description': comp.get('description') or ''})
+    return out
+
+
+def _file_entry(role, path, made_from):
+    return {'role': role, 'name': os.path.basename(path), 'sha256': sha256_file(path), 'made_from': made_from}
+
+
+def build(item, step_path, files=None, children=None, render_mode='', rev='', drawing_source=None):
+    """The hand-over record for one item. `item` is a component record (part_numbers module docstring); `files`
+    maps role -> path for the files beside the STEP. A missing vault number makes the record a draft, which Save
+    to vault refuses (ADR-058)."""
+    c = classify(item)
+    number = '' if c['blank'] else (item.get('part_number') or '').strip()
+    fp = sha256_file(step_path)
+    entries = [_file_entry('step', step_path, None)]
+    for role, path in (files or {}).items():
+        if path:
+            entries.append(_file_entry(role, path, fp))
+    kids = list(children or [])
+    reasons = []
+    if not is_vault_number(number):
+        reasons.append('item has no vault part number')
+    if any(k.get('source') == 'made' and not is_vault_number(k.get('part_number')) for k in kids):
+        reasons.append('a made child has no vault part number')
+    return {
+        'schema': SCHEMA,
+        'schema_version': SCHEMA_VERSION,
+        'kind': c['kind'],
+        'part_number': number,
+        'description': (item.get('description') or '').strip(),
+        'rev': rev or '',
+        'status': 'draft' if reasons else 'ready',
+        'draft_reasons': reasons,
+        'render_mode': render_mode or '',
+        'step_sha256': fp,
+        'step_protocol': step_protocol(step_path),
+        'files': entries,
+        'children': kids,
+        'drawing_source': drawing_source,
+    }
+
+
+def validate(h):
+    """Problems with a record (empty list = fine). Used before writing and before upload."""
+    probs = []
+    for key in ('schema', 'schema_version', 'kind', 'part_number', 'description', 'rev', 'status', 'step_sha256',
+                'files', 'children', 'drawing_source'):
+        if key not in h:
+            probs.append('missing ' + key)
+    if h.get('schema') != SCHEMA or h.get('schema_version') != SCHEMA_VERSION:
+        probs.append('not a %s v%d record' % (SCHEMA, SCHEMA_VERSION))
+    if not SHA_RE.match(h.get('step_sha256') or ''):
+        probs.append('step_sha256 is not a sha256')
+    for f in h.get('files') or []:
+        if not f.get('role') or not f.get('name') or not SHA_RE.match(f.get('sha256') or ''):
+            probs.append('file %s is incomplete' % (f.get('name') or '?'))
+        elif f['role'] != 'step' and f.get('made_from') != h.get('step_sha256'):
+            probs.append('file %s was made from another model' % f['name'])
+    for k in h.get('children') or []:
+        if not isinstance(k.get('qty'), int) or k['qty'] < 1:
+            probs.append('child %s has a bad qty' % (k.get('part_number') or '?'))
+        if k.get('source') not in ('made', 'bought', 'customer'):
+            probs.append('child %s has no source' % (k.get('part_number') or '?'))
+    return probs
+
+
+def write(h, folder, base_name):
+    """Atomic write of <base_name>.sparkcad.json in folder. Returns the path."""
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, base_name + SUFFIX)
+    tmp = path + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(h, f, indent=1, ensure_ascii=False)
+        f.write('\n')
+    os.replace(tmp, path)
+    return path
+
+
+def load(path):
+    with open(path, encoding='utf-8') as f:
+        return json.load(f)
