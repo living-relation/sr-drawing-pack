@@ -6,7 +6,7 @@ import pytest
 
 import lifecycle_fusion as lf
 from srdp_lifecycle import flow, handover, package  # noqa: F401
-from srdp_lifecycle.vault_client import FakeVault
+from srdp_lifecycle.vault_client import FakeVault, VaultRefused
 
 STEP_TEXT = "ISO-10303-21;\nHEADER;\nFILE_SCHEMA (('AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF'));\nENDSEC;\n"
 
@@ -143,6 +143,39 @@ def test_auto_part_numbers_without_vault_carries_on_and_flags_it():
                                  lambda numbers: lf.write_numbers(design, numbers))
     assert res['numbers'] == {} and 'no vault is set up' in res['vault_note']
     assert lf.components_by_id(design)['b'].partNumber == 'Bracket'
+
+
+class RefusesPrt(FakeVault):
+    def reserve(self, kind, count, user):
+        if kind == 'PRT':
+            raise VaultRefused('the vault refused (HTTP 403): no PRT numbers for dan', 403, 'forbidden')
+        return FakeVault.reserve(self, kind, count, user)
+
+
+def test_a_later_kind_refused_lists_the_taken_numbers_under_drawing_checks(tmp_path):
+    design = fake_design()
+    vault = RefusesPrt(str(tmp_path))
+    res = flow.auto_part_numbers(lf.component_records(design), vault, 'dan',
+                                 lambda numbers: lf.write_numbers(design, numbers))
+    comps = lf.components_by_id(design)
+    assert res['numbers'] == {} and comps['r'].partNumber == 'Frame' and comps['b'].partNumber == 'Bracket'
+    note = res['vault_note']
+    assert note.startswith('No part numbers written into Fusion: '
+                           'the vault refused (HTTP 403): no PRT numbers for dan.')
+    assert note.count('DRAFT') == 1
+    assert 'Already taken in the vault and left unused: ASY-0001 (Frame).' in note
+    assert 'PRT-' not in note.split('unused:')[1]               # the refused kind took nothing
+    assert note in flow.flags({'vault_note': note})
+
+
+def test_the_first_kind_refused_lists_no_taken_numbers(tmp_path):
+    design = fake_design()
+
+    class RefusesAsy(FakeVault):
+        def reserve(self, kind, count, user):
+            raise VaultRefused('the vault refused (HTTP 403)', 403, 'forbidden')
+    res = flow.auto_part_numbers(lf.component_records(design), RefusesAsy(str(tmp_path)), 'dan', lambda n: [])
+    assert 'unused' not in res['vault_note'] and 'DRAFT' in res['vault_note']
 
 
 def test_choices_are_remembered_on_the_component():

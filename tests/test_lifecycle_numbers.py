@@ -2,7 +2,7 @@
 import pytest
 
 from srdp_lifecycle import part_numbers as pn
-from srdp_lifecycle.vault_client import FakeVault, VaultError
+from srdp_lifecycle.vault_client import FakeVault, VaultError, VaultRefused
 
 
 def rec(name, part_number='', **kw):
@@ -100,5 +100,48 @@ def test_request_numbers_refuses_a_bad_answer(vault):
 
 def test_request_numbers_without_a_vault_gives_nothing():
     rows = pn.plan([rec('A')])
-    with pytest.raises(VaultError):
+    with pytest.raises(VaultError) as err:
         pn.request_numbers(rows, None, user='dan')
+    assert err.value.taken == {}
+
+
+class RefusesKind(FakeVault):
+    """A real counter that says no to one kind, the way a vault can refuse a later call."""
+
+    def __init__(self, folder, refused):
+        FakeVault.__init__(self, folder)
+        self.refused = refused
+
+    def reserve(self, kind, count, user):
+        if kind == self.refused:
+            raise VaultRefused('the vault refused (HTTP 403): no %s numbers for dan' % kind, 403, 'forbidden')
+        return FakeVault.reserve(self, kind, count, user)
+
+
+def test_a_later_kind_refused_reports_the_numbers_already_taken(tmp_path):
+    # ASY and PRT are taken (3 numbers over two calls), then SUB is refused.
+    vault = RefusesKind(str(tmp_path), 'SUB')
+    rows = pn.plan([rec('Top', is_root=True, has_children=True), rec('A'), rec('B'), rec('Arm', has_children=True)])
+    with pytest.raises(VaultRefused) as err:                   # the vault's own error type is kept
+        pn.request_numbers(rows, vault, user='dan')
+    assert err.value.taken == {'Top': 'ASY-0001', 'A': 'PRT-0001', 'B': 'PRT-0002'}
+    assert sorted(vault.issued()) == ['ASY-0001', 'PRT-0001', 'PRT-0002']     # really held in the vault
+
+
+def test_the_first_kind_refused_has_nothing_taken(tmp_path):
+    vault = RefusesKind(str(tmp_path), 'ASY')
+    rows = pn.plan([rec('Top', is_root=True, has_children=True), rec('A')])
+    with pytest.raises(VaultError) as err:
+        pn.request_numbers(rows, vault, user='dan')
+    assert err.value.taken == {} and vault.issued() == {}
+
+
+def test_a_bad_answer_for_a_later_kind_reports_only_earlier_good_numbers(tmp_path):
+    class ShortSub(FakeVault):
+        def reserve(self, kind, count, user):
+            got = FakeVault.reserve(self, kind, count, user)
+            return got[:1] if kind == 'SUB' else got
+    rows = pn.plan([rec('A'), rec('Arm', has_children=True), rec('Leg', has_children=True)])
+    with pytest.raises(VaultError) as err:
+        pn.request_numbers(rows, ShortSub(str(tmp_path)), user='dan')
+    assert err.value.taken == {'A': 'PRT-0001'}

@@ -616,7 +616,20 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   from the start of sr-drawing-pdf (PR #1, ADR-070's `srDrawingCmd` id now runs our engine).
 - Reopen if: Daniel asks for another button by name.
 
-## ADR-073: View display modes like SolidWorks, per view (2026-11-30, Daniel, F3)
+## ADR-073: Numbers taken before a refusal are listed, not hidden (2026-11-30, F5, ADR-055)
+- Status: Accepted
+- Context: Automatic part numbering asks the vault once per kind (ASY, SUB, PRT, ...). If a later kind is refused or
+  answered badly, the earlier kinds' numbers are already reserved in the vault, but nothing is written into Fusion,
+  and the vault never reissues them. The message only gave the refusal, so those numbers were lost from sight.
+- Decision: The Drawing checks line names every number already taken, with its component, and says it stays unused;
+  the engineer can note it or type it into that component's part number in Fusion. Still nothing is written into
+  Fusion on a refusal. Taken as the one real choice (ADR-055): every kind is already reserved before any is
+  written, and the vault has no all-kinds-at-once call and no way to hand numbers back, so listing them is the
+  only fix on this side.
+- Rejected: writing the earlier kinds into Fusion (a half-numbered design); hiding the numbers.
+- Supersedes: none.
+- Reopen if: the vault gets one reserve call for several kinds, or a release call that hands numbers back.
+## ADR-074: View display modes like SolidWorks, per view (2026-11-30, Daniel, F3)
 - Status: Accepted
 - Context: PR #53 added wireframe, which clashed with ADR-033 ("no hidden lines"). Daniel wants the full set of SolidWorks drawing display modes.
 - Decision: Every view has a display mode the user switches in the editor, per view: shaded with edges, hidden lines removed, hidden lines visible (dashed), and wireframe. Each mode offers draft or high quality. Each view also sets tangent edges: visible, hidden, or dashed. Every mode projects edges as they would look viewed in real life. Hidden lines removed stays the default.
@@ -624,7 +637,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Supersedes: ADR-025 (visible edges only) and ADR-033 (hidden lines never drawn, no per-view switch); answers F3.
 - Reopen if: none.
 
-## ADR-074: Draft file names and the sheet 2+ scale box (2026-11-30, Daniel, F1b, F2a)
+## ADR-075: Draft file names and the sheet 2+ scale box (2026-11-30, Daniel, F1b, F2a)
 - Status: Accepted
 - Context: A draft drawing has no part number, so `<part number>.srdrawing` cannot name it; continuation sheets had no scale box.
 - Decision: A drawing with no part number saves as `DRAFT-<title>.srdrawing` and is renamed to `<part number>.srdrawing` once numbered (F1b). The continuation title block (sheet 2 and later) gets a SCALE box (F2a).
@@ -632,7 +645,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Supersedes: the continuation-sheet field list in SPEC "Sheets" (adds SCALE).
 - Reopen if: none.
 
-## ADR-075: Editor window and STEP type (2026-11-30, Daniel, E7, E9)
+## ADR-076: Editor window and STEP type (2026-11-30, Daniel, E7, E9)
 - Status: Accepted
 - Context: The editor opens in a browser tab; Fusion exports AP214 STEP only, and handbuilt-cad rule 23 asks for AP242.
 - Decision: Build both editor windows, a browser tab and a browser app-mode window with no address bar, and let Daniel pick after using them (E7). Keep Fusion's AP214 export as the fingerprinted STEP and also write an AP242 copy beside it with the engine's STEP tools; the hand-over records both (E9).
