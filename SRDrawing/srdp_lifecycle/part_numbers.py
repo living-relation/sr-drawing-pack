@@ -78,23 +78,30 @@ def plan(records):
 
 def request_numbers(rows, client, user):
     """{component id: number}, one vault call per kind. Raises VaultError and returns nothing if the vault is
-    missing or its answer is short, of the wrong kind, malformed or repeated: no number is ever made up here."""
-    if client is None:
-        raise VaultUnavailable('no vault is set up; the drawing stays DRAFT with no number')
-    by_kind = {}
-    for row in rows:
-        by_kind.setdefault(row['kind'], []).append(row['id'])
+    missing or its answer is short, of the wrong kind, malformed or repeated: no number is ever made up here.
+
+    Every VaultError raised here carries `taken`, {component id: number} of the earlier kinds the vault had already
+    handed out before the failing call. Those numbers stay reserved in the vault and are never reissued."""
     out = {}
-    seen = set()
-    for kind, ids in by_kind.items():                       # first-seen order, so the tree order is kept
-        numbers = list(client.reserve(kind, len(ids), user) or [])
-        if len(numbers) != len(ids):
-            raise VaultError('vault gave %d %s numbers for %d components' % (len(numbers), kind, len(ids)))
-        for number in numbers:
-            if kind_of_number(number) != kind:
-                raise VaultError('vault gave %r for a %s component' % (number, kind))
-            if number in seen:
-                raise VaultError('vault gave %s twice' % number)
-            seen.add(number)
-        out.update(zip(ids, numbers))
+    try:
+        if client is None:
+            raise VaultUnavailable('no vault is set up; the drawing stays DRAFT with no number')
+        by_kind = {}
+        for row in rows:
+            by_kind.setdefault(row['kind'], []).append(row['id'])
+        seen = set()
+        for kind, ids in by_kind.items():                   # first-seen order, so the tree order is kept
+            numbers = list(client.reserve(kind, len(ids), user) or [])
+            if len(numbers) != len(ids):
+                raise VaultError('vault gave %d %s numbers for %d components' % (len(numbers), kind, len(ids)))
+            for number in numbers:
+                if kind_of_number(number) != kind:
+                    raise VaultError('vault gave %r for a %s component' % (number, kind))
+                if number in seen:
+                    raise VaultError('vault gave %s twice' % number)
+                seen.add(number)
+            out.update(zip(ids, numbers))
+    except VaultError as e:
+        e.taken = dict(out)
+        raise
     return out

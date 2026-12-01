@@ -29,7 +29,8 @@ def auto_part_numbers(records, client, user, write_numbers):
     """Step 2. Take vault numbers for every made component with a blank number and write them into Fusion.
 
     Never raises for vault trouble: with no vault, a failed login or a short answer nothing is written and the
-    reason comes back in 'vault_note', for the editor to show. Linked components use up no number."""
+    reason comes back in 'vault_note', for the editor to show (with any numbers already taken for earlier kinds,
+    refusal_note). Linked components use up no number."""
     rows = part_numbers.plan(records)
     problems = [(r['name'], LINKED_PROBLEM) for r in rows if r.get('is_linked')]
     rows = [r for r in rows if not r.get('is_linked')]
@@ -38,12 +39,24 @@ def auto_part_numbers(records, client, user, write_numbers):
     try:
         numbers = part_numbers.request_numbers(rows, client, user)
     except VaultError as e:
-        note = 'No part numbers taken: %s.' % e
-        if 'DRAFT' not in note:
-            note += ' The drawing stays DRAFT.'
-        return {'numbers': {}, 'problems': problems, 'vault_note': note}
+        return {'numbers': {}, 'problems': problems, 'vault_note': refusal_note(e, rows)}
     problems += list(write_numbers(numbers) or [])
     return {'numbers': numbers, 'problems': problems, 'vault_note': ''}
+
+
+def refusal_note(error, rows):
+    """The Drawing checks line for a numbering that stopped. When earlier kinds were already handed out before a
+    later kind was refused, those numbers stay reserved in the vault but are not written into Fusion; list them, with
+    their components, so the engineer can note them or type them in by hand instead of using up new ones."""
+    taken = getattr(error, 'taken', None) or {}
+    note = 'No part numbers %s: %s.' % ('written into Fusion' if taken else 'taken', error)
+    if 'DRAFT' not in note:
+        note += ' The drawing stays DRAFT.'
+    if taken:
+        names = {r['id']: r.get('name') or r['id'] for r in rows}
+        note += ' Already taken in the vault and left unused: %s. Type each into its component\'s part number in ' \
+                'Fusion to use it, or note it.' % ', '.join('%s (%s)' % (n, names.get(i, i)) for i, n in taken.items())
+    return note
 
 
 def base_name(item):
