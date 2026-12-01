@@ -257,13 +257,13 @@ function scales() {
   document.getElementById('small-feature').value = v.small_feature_mm;
   var preset = document.getElementById('preset');
   preset.innerHTML = '';
-  (v.presets || ['draft', 'hq']).forEach(function (name) {
+  (v.presets || []).forEach(function (pair) {
     var o = document.createElement('option');
-    o.value = name;
-    o.textContent = name === 'hq' ? 'HQ' : 'Draft';
+    o.value = pair[0];
+    o.textContent = pair[1];
     preset.appendChild(o);
   });
-  preset.value = v.preset || 'draft';
+  preset.value = v.preset;
 }
 
 function tabs() {

@@ -163,6 +163,17 @@ def _lines_for(doc, name):
     return None
 
 
+def _free_key(doc, name):
+    """A lines key for a new `name` view that no view on the drawing uses yet."""
+    used = {el.get('geom') for sheet in doc.get('sheets') or [] for el in views(sheet)}
+    n = 1
+    key = 'editor:%s' % name
+    while key in used:
+        n += 1
+        key = 'editor-%d:%s' % (n, name)
+    return key
+
+
 def project_view(doc, vid, side, make_geometry=None):
     """A projected child on `side` of view vid, at the parent's scale, clear of it by the view gap.
     Lines come from another view of the same name, else from make_geometry(name) (needs the model)."""
@@ -173,8 +184,14 @@ def project_view(doc, vid, side, make_geometry=None):
     if name is None:
         raise ValueError('the engine draws front, top, right and trimetric views only; '
                          'the view on that side is not one of them yet')
+    from sheet2d.engines import display_of, default_quality
     key = _lines_for(doc, name)
-    if key is None and make_geometry is not None:
+    if key is not None and make_geometry is not None and \
+            display_of(view_geometry(key))[1] != default_quality(doc.get('properties')):
+        # A new view starts at the drawing's View quality (ADR-077): with the model, lines at another quality
+        # are made again; without it the view reuses them and says which quality they have.
+        key = make_geometry(name, _free_key(doc, name)) or key
+    elif key is None and make_geometry is not None:
         key = make_geometry(name)
     if key is None or view_geometry(key) is None:
         raise ValueError('open the editor with the model (from Fusion, or --fusion / --step) to make a new %s view'
@@ -198,10 +215,12 @@ def project_view(doc, vid, side, make_geometry=None):
     _sheet, child = find_view(doc, out['result']['id'])
     child['link'] = {'parent': vid, 'side': side, 'linked': True}
     # Lines reused from another view keep that view's display (ADR-074), so the new view says what it shows.
-    from sheet2d.engines import DEFAULT_DISPLAY, display_of
+    from sheet2d.engines import DEFAULT_DISPLAY
     for field, value in zip(('style', 'quality', 'tangent'), display_of(view_geometry(key))):
         if value != DEFAULT_DISPLAY[field]:
             child[field] = value
+        else:
+            child.pop(field, None)
     return doc, child['id']
 
 

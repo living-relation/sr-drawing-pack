@@ -53,7 +53,7 @@ returns a new one. The parts other apps need:
 | Key | Meaning |
 | --- | --- |
 | `version` | Drawing dict version, `1`. |
-| `properties` | Title fields: `project`, `title`, `pn` (part number), `rev`, `material`, `scale` (the sheet scale), `units`, `date`, `drawn`, `source`, `tol`, `tol_tiers`, `tol_angle`; and drawing options: `projection` (`third` default, or `first`), `view_preset`, `min_line_mm`, `small_feature_mm`. |
+| `properties` | Title fields: `project`, `title`, `pn` (part number), `rev`, `material`, `scale` (the sheet scale), `units`, `date`, `drawn`, `source`, `tol`, `tol_tiers`, `tol_angle`; and drawing options: `projection` (`third` default, or `first`), `view_preset` (the drawing-wide View quality, `draft` or `high`, absent = `high`; the quality every new view starts at, ADR-077; an older file's `hq` reads as `high`), `min_line_mm`, `small_feature_mm`. |
 | `draft` | Draft number, or `null` once released. |
 | `revlog` | Rev rows: `rev`, `desc`, `by`, `date` (dd/mm/yy). |
 | `bom` | BOM rows: `key` (stable), `item`, `qty`, `pn`, `desc`, `mat`, `shown`, optional `thumbnail`, `component`. |
@@ -93,7 +93,7 @@ default.
 | Field | Values |
 | --- | --- |
 | `style` | Display mode: `shaded` (shaded with edges: a shaded picture under the visible edges), `visible` (hidden lines removed; default), `hidden_dashed` (hidden lines visible: hidden edges added as dashed lines), `wireframe` (every edge, solid). |
-| `quality` | `high` (default; Exact Lines) or `draft` (Quick Look: a coarser depth picture, no arc fitting). |
+| `quality` | `high` (default; Exact Lines) or `draft` (Quick Look: a coarser depth picture, no arc fitting). A new view takes the drawing's `view_preset` unless it is given its own (ADR-077). |
 | `tangent` | Tangent edges: `visible` (default; thin solid), `hidden`, or `dashed`. |
 
 A detail view takes its parent's lines, so its display is set on the parent.

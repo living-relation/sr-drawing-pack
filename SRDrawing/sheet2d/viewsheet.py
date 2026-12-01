@@ -528,7 +528,8 @@ def _plan(extents, names, rev, sheet_scale, view_scales, projection):
 
 
 def _view_args(n, frame, gkey, scales, sv, projection, display=None):
-    """place_view arguments for a generated view. display: (style, quality, tangent); defaults are not written."""
+    """place_view arguments for a generated view. display: (style, quality, tangent); a default style or
+    tangent setting is not written."""
     args = dict(id='v_' + n, sheet='s1', x=frame[0], y=frame[1], w=frame[2], h=frame[3],
                 label=n.upper(), geom=gkey)
     if abs(scales[n] - sv) > 1e-12:
@@ -538,7 +539,9 @@ def _view_args(n, frame, gkey, scales, sv, projection, display=None):
         args['link'] = link
     from .engines import DEFAULT_DISPLAY
     for field, value in zip(('style', 'quality', 'tangent'), display or ()):
-        if value and value != DEFAULT_DISPLAY[field]:
+        # The quality is always given: left out, the view would take the drawing's View quality (ADR-077),
+        # not the quality its lines were made at.
+        if value and (value != DEFAULT_DISPLAY[field] or field == 'quality'):
             args[field] = value
     return args
 
@@ -554,6 +557,8 @@ def build_view_sheet(parts, title, key='asm', source='', date='', draft=1, px_pe
     names = VIEW_NAMES
     extents = {n: view_extent(parts, n) for n in names}
     state, run = _new_sheet(title, source, date, draft, preset, projection)
+    from .engines import default_quality
+    quality = default_quality(state['doc']['properties'])
     rev = revlog_rect(DrawingDocument.from_dict(state['doc']).revlog)
     sv, scales, plan = _plan(extents, names, rev, sheet_scale, view_scales, projection)
     label = scale_label(sv)
@@ -564,9 +569,10 @@ def build_view_sheet(parts, title, key='asm', source='', date='', draft=1, px_pe
     try:
         for n in names:
             frame = plan['frames'][n]
-            bw, bh = _buffer(frame, px_per_mm)
+            bw, bh = _buffer(frame, px_per_mm_for(quality, px_per_mm))
             t = time.perf_counter()
             view = project_view(parts, n, buf_w=bw, buf_h=bh)
+            view['quality'] = quality
             dt = time.perf_counter() - t
             gkey = register_view_geometry('%s:%s' % (key, n), view)
             run('place_view', **_view_args(n, frame, gkey, scales, sv, projection))
@@ -600,7 +606,7 @@ def build_step_sheet(step, title, key='step', source=None, date='', draft=1, mod
                                                    styles=styles, qualities=qualities, workers=workers)
     extents = {n: views[n]['extent'] for n in names}
     state, run = _new_sheet(title, source if source is not None else os.path.basename(step), date, draft,
-                            'hq' if mode == 'exact' else 'draft', projection)
+                            'high' if mode == 'exact' else 'draft', projection)
     rev = revlog_rect(DrawingDocument.from_dict(state['doc']).revlog)
     sv, scales, plan = _plan(extents, names, rev, sheet_scale, view_scales, projection)
     label = scale_label(sv)

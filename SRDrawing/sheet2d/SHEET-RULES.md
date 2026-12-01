@@ -23,8 +23,9 @@ supplies that text itself.
 
 Views are drawn from exact model edges. A mesh is only the depth picture
 used to decide which edges are visible; the mesh's own edges are not drawn.
-Draft asks for the quicker exact-edge pass. HQ asks for the full one.
-The choice is provisional until the engines have been compared. Every
+Draft quality asks for the quicker exact-edge pass, high quality for the
+full one. Each view has its own quality; new views start at the drawing's
+View quality (ADR-077). Every
 engine keeps visible feature edges only, joined into continuous lines.
 Curved parts are silhouettes, rims and centre marks, never a net of
 triangle edges.

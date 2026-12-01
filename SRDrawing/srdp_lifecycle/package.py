@@ -11,6 +11,9 @@ from . import handover as ho
 # Default ticks in the outputs checklist, by part type (RESEARCH "Vault linking", proposal kept in ADR-056).
 PART_TYPES = {
     'plate': ['drawing_pdf', 'drawing_dxf'],
+    'laser': ['drawing_pdf', 'drawing_dxf'],
+    'plasma': ['drawing_pdf', 'drawing_dxf'],
+    'router': ['drawing_pdf', 'drawing_dxf'],
     'machined': ['drawing_pdf', 'nc'],
     'printed': ['drawing_pdf', 'gcode'],
     'assembly': ['drawing_pdf', 'parts_list'],
@@ -54,13 +57,31 @@ def default_outputs(part_type):
     return list(PART_TYPES.get(part_type) or PART_TYPES['other'])
 
 
+# Part types cut on a laser, plasma or router table get the views-only DXF at 1:1 by default; the rest the
+# full sheet (ADR-077). The engineer can pick the other at export.
+CUT_TABLE_TYPES = ('plate', 'laser', 'plasma', 'router')
+
+
+def default_dxf_content(part_type):
+    """'views' or 'sheet': the DXF content the export starts at for this part type."""
+    return 'views' if part_type in CUT_TABLE_TYPES else 'sheet'
+
+
+def _paths(value):
+    """A role's files: one path, or a list of paths (a DXF per sheet or per view)."""
+    if isinstance(value, (list, tuple)):
+        return [p for p in value if p]
+    return [value] if value else []
+
+
 def role_fits(role, path):
     return os.path.splitext(path or '')[1].lower() in ROLE_EXT.get(role, ())
 
 
 def build_package(out_root, handover, files, wanted):
     """Copy the STEP and every ticked output into <out_root>/<part number>/ and write the finished hand-over record
-    there. `files` maps role -> path (the STEP under 'step'); `wanted` lists the ticked roles.
+    there. `files` maps role -> path, or a list of paths (a DXF per sheet or per view; the STEP under 'step');
+    `wanted` lists the ticked roles.
 
     Refuses a draft (no vault number, ADR-058), a ticked role with no file or the wrong file type, and a STEP that
     no longer matches the record's fingerprint (the model was exported again after the drawing was made).
@@ -75,11 +96,14 @@ def build_package(out_root, handover, files, wanted):
         raise PackageError('the STEP changed after the drawing was made; click SR Drawing in Fusion again')
     problems = []
     for role in wanted:
-        path = files.get(role) or ''
-        if not path or not os.path.isfile(path):
+        paths = _paths(files.get(role))
+        if not paths:
             problems.append('%s: no file' % role)
-        elif not role_fits(role, path):
-            problems.append('%s: %s is not a %s file' % (role, os.path.basename(path), role))
+        for path in paths:
+            if not os.path.isfile(path):
+                problems.append('%s: no file %s' % (role, os.path.basename(path)))
+            elif not role_fits(role, path):
+                problems.append('%s: %s is not a %s file' % (role, os.path.basename(path), role))
     if problems:
         raise PackageError('; '.join(problems))
     number = handover['part_number']
@@ -92,19 +116,19 @@ def build_package(out_root, handover, files, wanted):
     # The model (Fusion's AP214 STEP, the fingerprint; its AP242 copy, ADR-076) and its data file.
     always = ['step'] + [r for r in ('step_ap242', 'bom_json') if files.get(r)]
     for role in always + [r for r in wanted if r not in always]:
-        src = files[role]
-        dst = os.path.join(folder, os.path.basename(src))
-        if os.path.exists(dst):
-            raise PackageError('two files are both named %s' % os.path.basename(src))
-        shutil.copy2(src, dst)
-        entry = {'role': role, 'name': os.path.basename(dst), 'sha256': ho.sha256_file(dst),
-                 'made_from': None if role == 'step' else fp}
-        if role in ('step', 'step_ap242'):
-            entry['protocol'] = ho.step_protocol(dst)
-        entries.append(entry)
+        for src in _paths(files[role]):
+            dst = os.path.join(folder, os.path.basename(src))
+            if os.path.exists(dst):
+                raise PackageError('two files are both named %s' % os.path.basename(src))
+            shutil.copy2(src, dst)
+            entry = {'role': role, 'name': os.path.basename(dst), 'sha256': ho.sha256_file(dst),
+                     'made_from': None if role == 'step' else fp}
+            if role in ('step', 'step_ap242'):
+                entry['protocol'] = ho.step_protocol(dst)
+            entries.append(entry)
     record = dict(handover, files=entries)
     if 'drawing_source' in wanted:
-        record['drawing_source'] = os.path.basename(files['drawing_source'])
+        record['drawing_source'] = os.path.basename(_paths(files['drawing_source'])[0])
     probs = ho.validate(record)
     if probs:
         raise PackageError('; '.join(probs))

@@ -95,13 +95,13 @@ def arc_pts_of(radius):
 
 def test_preset_is_stored_and_shown():
     doc = execute(None, 'add_sheet', {'id': 's1'})['document']
-    out = execute(doc, 'set_view_preset', {'preset': 'hq'})
-    assert out['document']['properties']['view_preset'] == 'hq'
-    assert out['result']['preset'] == 'hq'
+    out = execute(doc, 'set_view_preset', {'preset': 'high'})
+    assert out['document']['properties']['view_preset'] == 'high'
+    assert out['result']['preset'] == 'high'
     assert out['result']['engine'] == 'xq' and out['result']['mode'] == 'exact'
     from sheet2d.scene import build_scene
     scene = build_scene(out['document'])
-    assert scene['views']['preset'] == 'hq'
-    assert scene['views']['presets'] == ['draft', 'hq']
+    assert scene['views']['preset'] == 'high'
+    assert scene['views']['presets'] == [['draft', 'Draft'], ['high', 'High quality']]
     with pytest.raises(ValueError):
         execute(doc, 'set_view_preset', {'preset': 'ultra'})

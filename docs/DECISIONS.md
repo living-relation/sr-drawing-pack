@@ -652,3 +652,26 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: one editor window chosen now; a real desktop window for now; AP214 only; AP242 only.
 - Supersedes: none.
 - Reopen if: Daniel picks one editor window.
+
+## ADR-077: DXF content picked at export; View quality is the default for new views (2026-12-01, Daniel, E8c)
+- Status: Accepted
+- Context: E8 asked what the DXF holds for CNC cutting. The drawing-wide "View quality" setting (draft / high) only
+  recorded a word next to the per-view Quality of ADR-074 and redrew nothing (BACKLOG 2026-11-30).
+- Decision:
+  - DXF export offers both, picked at export in the editor and in Save to vault: **full sheet** (frame, title block,
+    notes, dimensions, views; matches the PDF) or **views only at true 1:1 size** (part outline lines; no frame,
+    text or dimensions; for laser, plasma and router tables) (E8c). Views only is the default for the plate, laser,
+    plasma and router part types, the full sheet for the rest.
+  - Views only is one DXF per view, `<name>-<view label>.dxf`: the visible outline of a front, top or right view
+    in model millimetres, the part's lower-left corner on the origin, true CIRCLE and ARC entities. Centre, hidden
+    and tangent lines are left out; pictorial and detail views are left out and named. One file per view because a
+    cutting table cuts every line in a file: three views in one file would cut three parts. Save to vault sends
+    every file, each its own hand-over entry with role `drawing_dxf`.
+  - The drawing-wide View quality (draft / high) is the default quality of every new view; a view's own Quality
+    (ADR-074) overrides it. Views already on the drawing keep theirs. Same words as the per-view quality; an older
+    drawing's `hq` reads as `high`.
+- Open: G8, the AP242 copy (ADR-076) needs a Python with OCP on the work PCs; stays open.
+- Rejected: full sheet only (E8a); views only (E8b); one views-only DXF holding every view; removing the drawing-wide
+  View quality.
+- Supersedes: answers E8; settles the 2026-11-30 "View quality preset" overlap (BACKLOG).
+- Reopen if: a cutting table needs one file per part of an assembly, or a flat pattern of a sheet-metal part.

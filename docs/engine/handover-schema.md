@@ -36,6 +36,11 @@ design name; such a record is a draft and cannot be saved to the vault (ADR-058)
 | `made_from` | The `step_sha256` it was made from; null for the STEP itself. A file whose `made_from` differs from the record's `step_sha256` fails validation |
 | `protocol` | `step` and `step_ap242` only: `AP242`, `AP214` or `AP203` from that file's header, or null |
 
+**More than one file per role (ADR-077).** A role can have several entries. `drawing_dxf` does when the engineer
+picks the views-only DXF (one file per view, `<name>-<view label>.dxf`, true 1:1 for cutting tables) or the full
+sheet on a drawing with more than one sheet (`<name>-sheet<n>.dxf`). Every entry carries its own `sha256` and
+`made_from`.
+
 **Both STEP files (ADR-076).** Fusion exports AP214 only. That file is the `step` entry and the fingerprint. Beside
 it the add-in writes `<name>.ap242.step` with the engine's STEP tools (OpenCascade, `srdp_lifecycle/stepcopy.py`):
 same assembly tree, names and colours, AP242 header. It is started in the background when SR Drawing builds the
