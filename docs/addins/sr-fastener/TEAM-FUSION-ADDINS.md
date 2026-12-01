@@ -5,7 +5,7 @@ Checked 24 Nov 2026. Facts below come from each repo's README, `.manifest`, and 
 ## TL;DR
 
 1. The four add-ins are public. Clone each repo into `%USERPROFILE%\projects\active\<repo>`.
-2. Open **Command Prompt** (not PowerShell). Make a junction from Fusion's AddIns folder to the add-in folder inside the clone.
+2. In Fusion, press **Shift+S**, click **+** > **Script or add-in from device**, and pick the add-in folder inside each clone (for example `sr-bom\SRBom`). No junction and no copy in AddIns.
 3. In Fusion, press **Shift+S**. Open the **Add-Ins** tab, tick **Run on Startup**, and click **Run**.
 4. Buttons are in the **Design** workspace. Pin one with the three dots, then **Pin to Toolbar**.
 5. To update a clone, double-click `pull.cmd` (or `git pull --ff-only`), then restart Fusion or Stop and Run the add-in.
@@ -66,7 +66,7 @@ Every SR button goes in one place only: the **SR Tools** tab (tab id `SRToolsTab
 
 ## Not an add-in
 
-This repo exists and is public. It is not a Fusion add-in, so there is nothing to junction.
+This repo exists and is public. It is not a Fusion add-in, so there is nothing to link in Fusion.
 
 - **[sr-cadlib](https://github.com/living-relation/sr-cadlib)** is a Python helper library for scripts that drive Fusion. Its README says it is not a Fusion add-in. There is no `.manifest` in the repo.
 These five `sr-*` repos on [github.com/living-relation](https://github.com/living-relation) are the ones in use; `sr-drawing-pdf` is archived (30 Nov 2026).
@@ -79,7 +79,7 @@ If a repo is made private later, you need access to the **living-relation** GitH
 
 ## Install with Git (Windows)
 
-Use **Command Prompt**. `mklink` is a Command Prompt command. A normal window is enough. The READMEs say not to use "Run as administrator".
+Use **Command Prompt** for the clone steps. A normal window is enough; do not use "Run as administrator".
 
 Git for Windows must already be installed. Check:
 
@@ -119,27 +119,18 @@ git clone https://github.com/living-relation/sr-export.git
 git clone https://github.com/living-relation/sr-drawing-pack.git
 ```
 
-4. Still in Command Prompt, make one junction per add-in. The link name must match the add-in folder. The target is that folder inside the clone, not the repo root. Each README uses this Fusion 360 AddIns path.
+4. In Fusion, press **Shift+S** to open **Scripts and Add-Ins**. Click the **+** at the top of the list, choose **Script or add-in from device**, and pick the add-in folder inside the clone (the folder with the `.manifest` file, not the repo root):
 
-```
-mklink /J "%APPDATA%\Autodesk\Autodesk Fusion 360\API\AddIns\SRFastener" "%USERPROFILE%\projects\active\sr-fastener\SRFastener"
-```
+| Repo clone | Folder to pick |
+|---|---|
+| `sr-fastener` | `SRFastener` |
+| `sr-bom` | `SRBom` |
+| `sr-export` | `SRExport` |
+| `sr-drawing-pack` | `SRDrawing` |
 
-```
-mklink /J "%APPDATA%\Autodesk\Autodesk Fusion 360\API\AddIns\SRBom" "%USERPROFILE%\projects\active\sr-bom\SRBom"
-```
+Fusion remembers each link and loads the add-in straight from the clone, so `git pull` updates it. ([Autodesk: Linking Scripts and Add-Ins](https://help.autodesk.com/view/fusion360/ENU/?guid=GUID-9701BBA7-EC0E-4016-A9C8-964AA4838954).)
 
-```
-mklink /J "%APPDATA%\Autodesk\Autodesk Fusion 360\API\AddIns\SRExport" "%USERPROFILE%\projects\active\sr-export\SRExport"
-```
-
-```
-mklink /J "%APPDATA%\Autodesk\Autodesk Fusion 360\API\AddIns\SRDrawing" "%USERPROFILE%\projects\active\sr-drawing-pack\SRDrawing"
-```
-
-If your clone lives in a different folder, change only the second path. It still has to end in `SRFastener`, `SRBom`, `SRExport`, or `SRDrawing`.
-
-Autodesk's current help also lists `%APPDATA%\Autodesk\Autodesk Fusion\API\AddIns` (no "360") as a folder Fusion searches. The API guide still lists the "Autodesk Fusion 360" path as a default search folder too. These READMEs use the Fusion 360 path. If Fusion does not list the add-in, make the same junction under the folder without "360". Which folder your installed Fusion reads first was **unverified** here.
+Do not also make a junction (`mklink /J`) or a copy of these folders in Fusion's `API\AddIns` folder. Fusion follows a junction to the clone and lists the add-in a second time, so it loads twice (seen on two PCs, 30 Nov 2026). Older versions of this guide used junctions; if you have one, delete only the junction (`rmdir "%APPDATA%\Autodesk\Autodesk Fusion 360\API\AddIns\SRBom"`, no `/s`) and keep the link. To remove an add-in, select it and use **Unlink**; the clone is not deleted.
 
 ## Install without Git
 

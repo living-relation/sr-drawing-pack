@@ -13,19 +13,15 @@ Team install and toolbar buttons for every SR Fusion add-in: [docs/TEAM-FUSION-A
 
 ## How this add-in is installed
 
-**SR Fastener is junctioned straight to the repo clone**, so a `git pull` updates what Fusion loads. Fusion's AddIns entry must be named exactly `SRFastener` and must point at the `SRFastener` folder inside this repo, not the repo root.
+**SR Fastener loads straight from this repo's clone** (a Fusion link, no copy and no junction), so a `git pull` updates what Fusion loads. Fusion must load the `SRFastener` folder inside this repo, not the repo root, and only once.
 
 Fusion does not pick up new code until the add-in restarts: restart Fusion, or press **Shift+S**, open **Add-Ins**, and **Stop** then **Run**.
 
 To update, double-click `pull.cmd` in the repo folder. It runs `git pull --ff-only` on this clone only, then reminds you to restart the add-in. Nothing updates on its own: Fusion does not check add-ins for updates, so pull, then restart the add-in.
 
-To create the junction, open a normal Command Prompt (not Run as administrator). `mklink /J` does not need elevation. Both paths below are absolute, so no `cd` is required. Run:
+To add it, in Fusion press **Shift+S**, click the **+** at the top of the Scripts and Add-Ins list, choose **Script or add-in from device**, and pick the `SRFastener` folder in this clone. Then select **SR Fastener**, tick **Run on Startup**, and click **Run**.
 
-```
-mklink /J "%APPDATA%\Autodesk\Autodesk Fusion 360\API\AddIns\SRFastener" "<path-to-this-clone>\SRFastener"
-```
-
-Replace `<path-to-this-clone>` with this repo's clone path on that PC. The active-folder path differs per PC.
+Do not also put a junction or a copy of `SRFastener` in Fusion's `API\AddIns` folder. Fusion follows a junction to the clone and lists the add-in a second time, so it loads twice (seen 2026-11-30). To remove it, select it and use **Unlink**; the clone is not deleted.
 
 ## What it does
 
@@ -242,14 +238,14 @@ as the dimension source only.
 ## Install
 
 1. Clone this repo and keep the folder on disk.
-2. Create the AddIns junction as described in [How this add-in is installed](#how-this-add-in-is-installed). Do not copy the folder into AddIns; a copy will not follow `git pull`.
+2. Add it in Fusion from the clone as described in [How this add-in is installed](#how-this-add-in-is-installed) (**+** > **Script or add-in from device**). Do not copy or junction the folder into AddIns.
 3. In Fusion, press **Shift+S**, open the **Add-Ins** tab, select **SR Fastener**, tick **Run on Startup**, and click **Run**. After a later `git pull`, restart the add-in the same way (**Stop**, then **Run**) or restart Fusion.
 4. The button shows up on the SR Tools tab.
 
 Settings (last type, size, length, material and stack rows) are saved in `%APPDATA%\SRFastener\settings.json`.
 
-To share it with the team, each person clones `https://github.com/living-relation/sr-fastener` and creates the
-`SRFastener` junction as above; `git pull` and Stop/Run the add-in to update.
+To share it with the team, each person clones `https://github.com/living-relation/sr-fastener` and links the
+`SRFastener` folder in Fusion as above (**+** > **Script or add-in from device**); `git pull` and Stop/Run the add-in to update.
 
 ## Where the buttons go
 
