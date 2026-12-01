@@ -12,7 +12,7 @@ Load the `SRExport` folder into Fusion as described in [Install](install.md).
 
 ## Layout
 
-- `SRExport/` — the Fusion add-in (junction this folder into AddIns). Entry point: `SRExport.py` and `SRExport.manifest`.
+- `SRExport/` — the Fusion add-in (Fusion loads this folder straight from the clone). Entry point: `SRExport.py` and `SRExport.manifest`.
 - `SRExport/sr_fusion_common/` — settings and file-name helpers, vendored so the add-in stands alone.
 - `SRExport/export_core.py` — pure path and summary helpers (no Fusion import); unit-tested.
 - `SRExport/export_ops.py` — Fusion-side export calls. After a STEP succeeds it writes the BOM sidecar.
