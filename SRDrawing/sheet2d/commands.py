@@ -95,7 +95,7 @@ COMMAND_DOCS = {
     'set_view_scale': 'Give one view its own scale (\'1:30\', \'2:1\', any ratio) or \'sheet\' to follow the sheet. Generated views are laid out again.',
     'set_sheet_scale': 'Set the sheet scale (title block). Views without their own scale follow it. Generated views are laid out again.',
     'set_view_options': 'Small-line rules for generated views: min_line_mm (smallest line on paper) and small_feature_mm (smaller features keep only their outline). 0 turns one off.',
-    'set_view_preset': 'Draft or HQ. Which engine each preset uses is provisional until the bake-off.',
+    'set_view_preset': 'The drawing-wide View quality, draft or high (ADR-077): the quality every new view starts at. A view\'s own quality overrides it; views already placed keep theirs.',
     'add_detail_view': 'Engineer-only: add or edit a detail view (SOLIDWORKS Detail View options). Never added automatically.',
     'suggest_details': 'Flag places that may want a detail view (section features, crowded small features). Changes no sheet.',
     'add_suggestion': 'Record one suggestion from an outside AI pass. Changes no sheet.',
@@ -869,6 +869,12 @@ def _cmd_place_view(doc, args):
         for field, value in (('style', style), ('quality', quality), ('tangent', tangent)):
             if args.get(field) is not None:
                 fields[field] = value
+    if existing is None and args.get('quality') is None:
+        # A new view starts at the drawing's View quality (ADR-077); absent means high.
+        from .engines import DEFAULT_DISPLAY, default_quality
+        quality = default_quality(doc.properties)
+        if quality != DEFAULT_DISPLAY['quality']:
+            fields['quality'] = quality
     if 'link' in args:
         fields['link'] = _view_link(doc, args.get('id'), args['link'])
     if 'geom' in args:
@@ -1025,10 +1031,10 @@ def _cmd_set_view_options(doc, args):
 
 
 def _cmd_set_view_preset(doc, args):
-    from .engines import PRESETS, engine_for_preset
-    preset = (args.get('preset') or '').strip().lower()
-    if preset not in PRESETS:
-        raise ValueError('preset must be one of %s' % ', '.join(PRESETS))
+    """The drawing-wide View quality (ADR-077): the quality every new view starts at. Views already on the
+    drawing keep their own quality, so nothing is redrawn."""
+    from .engines import check_preset, engine_for_preset
+    preset = check_preset(args.get('preset'))
     engine, mode, note = engine_for_preset(preset)
     doc.properties['view_preset'] = preset
     return {'preset': preset, 'engine': engine.name, 'mode': mode, 'note': note}

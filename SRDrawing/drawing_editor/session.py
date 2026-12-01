@@ -66,7 +66,9 @@ class Session(object):
             return None
         key = key or 'editor:%s' % name
         if el is None:
-            el = self._element_with_geom(key) or NEW_VIEW_FRAME
+            from sheet2d.engines import default_quality
+            el = self._element_with_geom(key) or dict(NEW_VIEW_FRAME,
+                                                      quality=default_quality(self.doc.get('properties')))
         register_view_geometry(key, project_display(self.parts, name, el))
         return key
 
@@ -257,7 +259,8 @@ class Session(object):
             self.exports['pdf'] = out['path']
             return out
         if name == 'export_dxf':
-            out = exports.export_dxf(self.doc, a.get('path') or self._beside('.dxf'))
+            out = exports.export_dxf(self.doc, a.get('path') or self._beside('.dxf'),
+                                     a.get('content') or self.dxf_default())
             self.exports['dxf'] = out['paths'][0]
             return out
         if name == 'save_to_vault':
@@ -296,8 +299,9 @@ class Session(object):
         files['drawing_pdf'] = exports.export_pdf(self.doc, self._beside('.pdf'))['path']
         self.exports['pdf'] = files['drawing_pdf']
         if 'drawing_dxf' in wanted:
-            files['drawing_dxf'] = exports.export_dxf(self.doc, self._beside('.dxf'))['paths'][0]
-            self.exports['dxf'] = files['drawing_dxf']
+            files['drawing_dxf'] = exports.export_dxf(self.doc, self._beside('.dxf'),
+                                                      a.get('dxf_content') or self.dxf_default())['paths']
+            self.exports['dxf'] = files['drawing_dxf'][0]
         attachments = {r: p for r, p in (a.get('attachments') or {}).items() if r in package.OUTSIDE_ROLES and p}
         out_root = os.path.join(self.work['folder'], 'packages')
         try:
@@ -308,17 +312,31 @@ class Session(object):
         return {'vault': {'folder': res['folder'], 'message': res['message'],
                           'uploaded': res['upload'] is not None}}
 
+    def _part_type(self):
+        """The item's part type for the default outputs, or None for a drawing not made from Fusion."""
+        if not self.work:
+            return None
+        if getattr(self, '_ptype', None) is None:
+            from srdp_lifecycle import flow, package
+            kind = None
+            try:
+                kind = flow.handover_record(self.work).get('kind')
+            except Exception:  # noqa: BLE001 - shown as a flag instead
+                pass
+            self._ptype = package.default_part_type(kind)
+        return self._ptype
+
+    def dxf_default(self):
+        """The DXF content the export starts at (ADR-077): views only for parts cut on a table, else the sheet."""
+        from srdp_lifecycle import package
+        return package.default_dxf_content(self._part_type())
+
     def vault_panel(self):
         """What the page needs for the Save to vault button."""
         if not self.work:
             return None
         from srdp_lifecycle import flow, package
-        kind = None
-        try:
-            kind = flow.handover_record(self.work).get('kind')
-        except Exception:  # noqa: BLE001 - shown as a flag instead
-            pass
-        ptype = package.default_part_type(kind)
+        ptype = self._part_type()
         return {'flags': flow.flags(self.work), 'roles': [[r, package.ROLE_LABELS[r]] for r in package.CHECKLIST_ROLES
                                                           if r not in package.OUTSIDE_ROLES],
                 'attach': [[r, package.ROLE_LABELS[r]] for r in package.OUTSIDE_ROLES],
@@ -402,6 +420,8 @@ class Session(object):
         scene['file'] = {'path': self.path or '', 'name': os.path.basename(self.path) if self.path else '',
                          'dirty': self.dirty}
         scene['exports'] = dict(self.exports)
+        scene['dxf'] = {'default': self.dxf_default(),
+                        'choices': [[c, exports.DXF_LABELS[c]] for c in exports.DXF_CONTENTS]}
         scene['vault'] = self.vault_panel()
         from . import window
         scene['editor_window'] = {'mode': window.load_mode(), 'modes': [[m, window.LABELS[m]] for m in window.MODES]}

@@ -40,6 +40,13 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
   sheet page (`dev/sheet_demo.py`) this replaces as the window the add-in opens.
 - Undo (Ctrl+Z, 50 steps), Save (Ctrl+S), Save as, Open, Export PDF, Export DXF. Exports are written beside
   the drawing file.
+- DXF content, picked beside Export DXF and in Save to vault (ADR-077): **Full sheet** (frame, title block, notes,
+  dimensions and views, as the PDF; one file per sheet) or **Views only, 1:1** (for laser, plasma and router
+  tables: one file per front, top or right view, `<name>-<view label>.dxf`, the visible part outline in model mm
+  with the part's lower-left corner on the origin, true circles and arcs; no frame, text, dimensions, centre,
+  hidden or tangent lines; pictorial and detail views are left out and named). Views only is the default for
+  plate, laser, plasma and router part types, the full sheet for the rest.
+- View quality: the quality every new view starts at; each view's own Quality overrides it (ADR-077).
 
 ## Files
 
@@ -47,7 +54,7 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
 |---|---|
 | `links.py` | View links, projection, sheet and scale rules on the engine's drawing dict |
 | `docio.py` | The one load / save module. Every drawing file read or write goes through it |
-| `exports.py` | PDF through the engine; DXF (R12, mm, one file per sheet) from the same item list |
+| `exports.py` | PDF through the engine; full-sheet DXF (R12, mm, one file per sheet) from the same item list; views-only DXF (R12, mm, 1:1, one file per view) from the view lines |
 | `session.py` | One editing session: drawing, undo, selection, file, model |
 | `server.py` | The local server and command line |
 | `static/` | The page (`index.html`, `editor.js`): no framework, no build step |
@@ -80,4 +87,5 @@ the front, the right view to its right. First angle: the top view below the fron
 - Views the engine cannot draw (left, bottom, back of front, and views of views): the buttons are greyed.
 - Moving a view to another sheet; snap and align; multi-select; keep-out areas.
 - Opening and saving use typed paths, not a file dialog.
-- DXF: no true arcs and circles (polylines), no logo picture (R12 has no picture entity).
+- Full-sheet DXF: no true arcs and circles (polylines), no logo picture (R12 has no picture entity). The views-only
+  DXF has true circles and arcs; ellipses are polylines (R12 has no ellipse).

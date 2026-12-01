@@ -391,13 +391,29 @@ function scales() {
   $('small-feature').value = v.small_feature_mm;
   var preset = $('preset');
   preset.innerHTML = '';
-  (v.presets || ['draft', 'hq']).forEach(function (name) {
+  (v.presets || []).forEach(function (pair) {
     var o = document.createElement('option');
-    o.value = name;
-    o.textContent = name === 'hq' ? 'HQ' : 'Draft';
+    o.value = pair[0];
+    o.textContent = pair[1];
     preset.appendChild(o);
   });
-  preset.value = v.preset || 'draft';
+  preset.value = v.preset;
+}
+
+// The DXF content (ADR-077): filled once, starting at the part type's default; the engineer's pick stays.
+function dxfChoices() {
+  var d = scene.dxf;
+  if (!d) return;
+  [$('dxf-content'), $('vault-dxf-content')].forEach(function (sel) {
+    if (sel.options.length) return;
+    d.choices.forEach(function (c) {
+      var o = document.createElement('option');
+      o.value = c[0];
+      o.textContent = c[1];
+      sel.appendChild(o);
+    });
+    sel.value = d.default;
+  });
 }
 
 function part() {
@@ -484,6 +500,7 @@ function openVault() {
   $('vault-attach').innerHTML = v.attach.map(function (r) {
     return '<label>' + esc(r[1]) + ' (full path, optional) <input type="text" data-attach="' + esc(r[0]) + '"></label>';
   }).join('');
+  $('vault-dxf-content').value = $('dxf-content').value;
   $('vault-dialog').showModal();
 }
 
@@ -496,7 +513,7 @@ function saveToVault() {
     if (b.value) { attachments[b.getAttribute('data-attach')] = b.value; wanted.push(b.getAttribute('data-attach')); }
   });
   $('vault-dialog').close();
-  run('save_to_vault', {wanted: wanted, attachments: attachments,
+  run('save_to_vault', {wanted: wanted, attachments: attachments, dxf_content: $('vault-dxf-content').value,
                         user: $('vault-user').value, password: $('vault-password').value}, function (r) {
     $('vault-password').value = '';
     say(esc(r.vault.message) + ' &middot; package folder: ' + esc(r.vault.folder));
@@ -507,6 +524,7 @@ function status() {
   var bar = scene.status_bar || {open: 0, indicator: null};
   $('bang').hidden = !bar.indicator;
   vaultPanel();
+  dxfChoices();
   if (scene.result && (scene.result.path || scene.result.paths || scene.result.vault)) return;   // keep the message
   say(bar.indicator ? bar.open + (bar.open === 1 ? ' suggestion open' : ' suggestions open') : 'Ready.');
 }
@@ -536,9 +554,10 @@ $('pdf').addEventListener('click', function () {
   });
 });
 $('dxf').addEventListener('click', function () {
-  run('export_dxf', {}, function (r) {
+  run('export_dxf', {content: $('dxf-content').value}, function (r) {
     say('DXF written: ' + r.paths.map(esc).join(', ') +
         (r.pictures_left_out ? ' (logo and shaded pictures left out: DXF R12 has lines only)' : '') +
+        (r.left_out && r.left_out.length ? ' (not true size, left out: ' + r.left_out.map(esc).join(', ') + ')' : '') +
         ' <a href="/api/file?kind=dxf">download</a>');
   });
 });

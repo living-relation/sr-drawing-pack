@@ -41,6 +41,9 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 
 - Auto annotation set: item numbers, hole table, callouts, feature dims, weld marks, center lines and marks.
 - Export check boxes: PDF and DXF (ADR-018). Fix or document the inch-unit quirk in DXF.
+- DXF content picked at export (ADR-077): full sheet (matches the PDF) or views only at true 1:1 (part outline,
+  one file per view, for laser, plasma and router tables; the default for those part types). Built in the editor's
+  Export DXF and in Save to vault.
 - Port to the Spark Robotic team account on the work PC.
 
 ## Requirements (captured from Daniel, 2026-11-19)

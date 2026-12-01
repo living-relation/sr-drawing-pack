@@ -5,8 +5,9 @@ line dicts. Line styles: 'vis' (visible edge), 'thin' (tangent edge), 'tand'
 (tangent edge drawn dashed), 'hid' (hidden edge, dashed: only in the hidden
 lines visible mode) and 'ctr' (centre line).
 
-Presets are what the editor offers. The bake-off picked XQ for both:
-Draft is Quick Look, HQ is Exact Lines.
+The drawing-wide View quality (PRESETS, ADR-077) is the quality every new
+view starts at. The bake-off picked XQ for both: draft is Quick Look, high
+is Exact Lines.
 
 Each view has, like a SOLIDWORKS drawing view:
 - a display mode (VIEW_STYLES): 'shaded' (shaded with edges: a shaded picture
@@ -90,12 +91,30 @@ def _fusion():
     from vieweng.fusion import FusionEngine
     return FusionEngine()
 
-# Provisional until the bake-off. Both presets are XQ: Draft is Quick Look,
-# HQ is Exact Lines (ADR-052). The old mesh line engine is not a choice.
+# The drawing-wide View quality (ADR-077): the quality every new view starts at; a view's own quality
+# overrides it. Same words as a view's quality. Both are XQ: draft is Quick Look, high is Exact Lines
+# (ADR-052). The old mesh line engine is not a choice.
 PRESETS = {
     'draft': ('xq', 'quick'),
-    'hq': ('xq', 'exact'),
+    'high': ('xq', 'exact'),
 }
+_OLD_PRESET_WORDS = {'hq': 'high'}   # drawings saved before ADR-077
+
+
+def check_preset(preset):
+    """The drawing-wide View quality word ('draft' or 'high'); an older drawing's 'hq' reads as 'high'.
+    Anything else is refused."""
+    key = (preset or '').strip().lower()
+    key = _OLD_PRESET_WORDS.get(key, key)
+    if key not in PRESETS:
+        raise ValueError('view quality must be one of %s' % ', '.join(PRESETS))
+    return key
+
+
+def default_quality(properties):
+    """The quality a new view starts at: the drawing's View quality, or the view default when it has none."""
+    preset = (properties or {}).get('view_preset')
+    return check_preset(preset) if preset else DEFAULT_DISPLAY['quality']
 
 # Built on first use. Building it at import time loads vieweng.xq while that
 # module is still importing this package, which crashes a worker process.
@@ -126,10 +145,7 @@ def engine_for_preset(preset):
 
     There is no mesh fallback. Lines come from exact edges, or from Fusion.
     """
-    key = (preset or 'draft').strip().lower()
-    if key not in PRESETS:
-        raise ValueError('view preset must be one of %s' % ', '.join(PRESETS))
-    name, mode = PRESETS[key]
+    name, mode = PRESETS[check_preset(preset or 'draft')]
     chosen = get_engine(name)
     _ok, why = chosen.available()
     return chosen, mode, why
