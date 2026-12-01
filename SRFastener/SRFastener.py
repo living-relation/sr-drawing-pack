@@ -156,17 +156,20 @@ def _refresh(inputs, level):
     if level == 'size':
         screw = _st.is_screw()
         press = _st.kind == 'press-in'
-        inputs.itemById('length').isVisible = screw or press
+        # Fusion labels are read-only after creation, so 'Length' and 'Shank' are two
+        # dropdowns and only the one that applies is shown.
+        lid = 'shank' if fam.get('length_kind') == 'shank' else 'length'
+        for iid in ('length', 'shank'):
+            inputs.itemById(iid).isVisible = (screw or press) and iid == lid
         inputs.itemById('thread').isVisible = screw or (press and fam.get('shape') == 'stud')
         if screw or press:
             _st.items['length'] = _length_items(fam, row)
             cur = fc.length_key(row, _st.length)
-            picked = _fill(inputs.itemById('length'), _st.items['length'], cur)
+            picked = _fill(inputs.itemById(lid), _st.items['length'], cur)
             if screw:
                 _st.length = float(picked)
             else:
                 _st.length = picked
-            inputs.itemById('length').name = 'Shank' if fam.get('length_kind') == 'shank' else 'Length'
         # Keep the last screw length when the dialog is on a nut or washer so
         # switching back (or reopening on a nut, then choosing Screws) still lands on it.
         _st.items['finish'] = _finish_items(fam, row)
@@ -177,10 +180,7 @@ def _refresh(inputs, level):
                 box.isVisible = press
         stack = inputs.itemById('stack')
         if stack is not None:
-            if press and fc.press_stack_kinds(fam) == ('screw',):
-                stack.name = 'Stack a mating screw'
-            else:
-                stack.name = 'Stack nuts/washers'
+            # The checkbox label is read-only; the help text below says what stacks.
             help_box = inputs.itemById('stk_help')
             if help_box is not None:
                 if press and fc.press_stack_kinds(fam) == ('screw',):
@@ -745,6 +745,7 @@ class _Created(adsk.core.CommandCreatedEventHandler):
             inputs.addDropDownCommandInput('family', 'Type', adsk.core.DropDownStyles.TextListDropDownStyle)
             inputs.addDropDownCommandInput('size', 'Size', adsk.core.DropDownStyles.TextListDropDownStyle)
             inputs.addDropDownCommandInput('length', 'Length', adsk.core.DropDownStyles.TextListDropDownStyle)
+            inputs.addDropDownCommandInput('shank', 'Shank', adsk.core.DropDownStyles.TextListDropDownStyle)
             inputs.addDropDownCommandInput('finish', 'Material', adsk.core.DropDownStyles.TextListDropDownStyle)
             sel = inputs.addSelectionInput('holes', 'Holes', 'Pick circular hole edges')
             sel.addSelectionFilter('CircularEdges')
@@ -819,8 +820,8 @@ class _Changed(adsk.core.InputChangedEventHandler):
                 _st.size = _sel_key(inputs.itemById('size'), _st.items['size'])
                 _refresh(inputs, 'size')
                 _refresh_stack(inputs)
-            elif cid == 'length':
-                key = _sel_key(inputs.itemById('length'), _st.items['length'])
+            elif cid in ('length', 'shank'):
+                key = _sel_key(inputs.itemById(cid), _st.items['length'])
                 _st.length = key if _st.kind == 'press-in' else float(key)
                 _bom_preview(inputs)
                 _show_warnings(inputs)
