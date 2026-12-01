@@ -4,7 +4,10 @@ The fake HTTP server below copies the EasyPDM fork's V1 routes (research655/Easy
 "sparkCAD part numbers (V1)", AuthEndpoints.cs, PartNumberEndpoints.cs): the login answers with a
 `pdm_session` cookie and the same token in the body; every other /api path answers 401 without it.
 """
+import email.parser
+import email.policy
 import json
+import os
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -60,7 +63,10 @@ class _Vault(BaseHTTPRequestHandler):
     seen = []
     counters = {}
     issued = {}
+    items = set()
+    packages = []
     max_number = 9999
+    refuse = None
 
     def log_message(self, *args):
         pass
@@ -81,8 +87,32 @@ class _Vault(BaseHTTPRequestHandler):
         self._send(401, 'Nie zalogowano.'.encode('utf-8'), 'text/plain; charset=utf-8')
         return False
 
+    def _package(self, raw):
+        msg = email.parser.BytesParser(policy=email.policy.default).parsebytes(
+            b'Content-Type: ' + self.headers['Content-Type'].encode() + b'\r\n\r\n' + raw)
+        parts = [(p.get_param('name', header='content-disposition'), p.get_filename(), p.get_payload(decode=True))
+                 for p in msg.iter_parts()]
+        record = json.loads([p[2] for p in parts if p[0] == 'handover'][0])
+        _Vault.packages.append({'parts': parts, 'record': record, 'cookie': self.headers.get('Cookie')})
+        if _Vault.refuse:
+            return self._send(400, _Vault.refuse)
+        number = record['part_number']
+        created = number not in _Vault.items
+        _Vault.items.add(number)
+        made = [c['part_number'] for c in record['children'] if c['source'] == 'made']
+        return self._send(201 if created else 200, {
+            'itemId': 'item-' + number, 'partNumber': number, 'created': created, 'files': len(parts),
+            'contains': [{'partNumber': n, 'quantity': 1} for n in made if n in _Vault.items],
+            'unknownChildren': [{'partNumber': n, 'quantity': 1, 'reason': 'no vault item yet'}
+                                for n in made if n not in _Vault.items]})
+
     def do_POST(self):
-        body = json.loads(self.rfile.read(int(self.headers['Content-Length'])) or b'{}')
+        raw = self.rfile.read(int(self.headers['Content-Length']))
+        if self.path == '/api/packages':
+            if not self._logged_in():
+                return
+            return self._package(raw)
+        body = json.loads(raw or b'{}')
         _Vault.seen.append(('POST', self.path, body, self.headers.get('Cookie')))
         if self.path == '/api/auth/login':
             if USERS.get(body.get('username')) != body.get('password'):
@@ -122,13 +152,14 @@ class _Vault(BaseHTTPRequestHandler):
                 return self._send(404)
             return self._send(200, {'partNumber': pn, 'kind': _Vault.issued[pn], 'number': int(pn[-4:]),
                                     'reservedById': 'u-1', 'reservedByName': 'Daniel',
-                                    'reservedAt': '2026-11-30T12:00:00Z', 'usedAt': None, 'itemId': None})
+                                    'reservedAt': '2026-11-30T12:00:00Z', 'usedAt': None, 'itemId': ('item-' + pn) if pn in _Vault.items else None})
         self._send(404)
 
 
 @pytest.fixture
 def server():
     _Vault.seen, _Vault.counters, _Vault.issued, _Vault.max_number = [], {'PRT': 11}, {}, 9999
+    _Vault.items, _Vault.packages, _Vault.refuse = set(), [], None
     srv = HTTPServer(('127.0.0.1', 0), _Vault)
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()
@@ -208,6 +239,142 @@ def test_http_vault_unreachable_is_reported_not_guessed():
         v.reserve('PRT', 1, 'dan')
 
 
-def test_http_upload_is_not_there_yet(tmp_path):
-    with pytest.raises(vc.VaultUnavailable, match='upload'):
-        vc.HttpVault('http://127.0.0.1:9').upload(str(tmp_path), {})
+def _package(folder, number, children=(), files=None):
+    """A package folder as build_package leaves it: the files and `<number>.sparkcad.json`."""
+    files = files or {'step': ('%s.step' % number, b'STEP-' + number.encode()),
+                      'drawing_pdf': ('%s.pdf' % number, b'%PDF-' + number.encode())}
+    os.makedirs(folder)
+    entries = []
+    for role, (name, data) in files.items():
+        with open(os.path.join(folder, name), 'wb') as f:
+            f.write(data)
+        entries.append({'role': role, 'name': name, 'sha256': 'x', 'made_from': None})
+    record = {'schema': 'sparkcad-handover', 'schema_version': 2, 'part_number': number, 'files': entries,
+              'children': [{'part_number': c, 'qty': 1, 'source': 'made', 'kind': 'PRT', 'description': ''}
+                           for c in children]
+              + [{'part_number': '91292A111', 'qty': 4, 'source': 'bought', 'kind': None, 'description': 'Screw'}]}
+    with open(os.path.join(folder, number + '.sparkcad.json'), 'w', encoding='utf-8') as f:
+        json.dump(record, f)
+    return str(folder), record
+
+
+def _login(server):
+    v = vc.HttpVault(server)
+    v.login('dan', 'pw')
+    return v
+
+
+def test_upload_posts_the_handover_and_every_file_by_exact_name(server, tmp_path):
+    v = _login(server)
+    folder, record = _package(tmp_path / 'ASY-0001', 'ASY-0001')
+    result = v.upload(folder, record)
+    sent = _Vault.packages[-1]
+    assert sent['cookie'] and 'pdm_session=%s' % TOKEN in sent['cookie']
+    assert [(f, n) for f, n, _d in sent['parts']] == [
+        ('handover', 'ASY-0001.sparkcad.json'), ('files', 'ASY-0001.step'), ('files', 'ASY-0001.pdf')]
+    assert dict((n, d) for _f, n, d in sent['parts'])['ASY-0001.step'] == b'STEP-ASY-0001'
+    assert sent['record'] == record
+    assert result['status'] == 'in work' and result['part_number'] == 'ASY-0001' and result['created']
+    assert result['item_id'] == 'item-ASY-0001' and result['files'] == 3 and result['unknown_children'] == []
+
+
+def test_upload_sends_several_files_of_one_role(server, tmp_path):
+    v = _login(server)
+    folder = tmp_path / 'PRT-0001'
+    os.makedirs(folder)
+    names = ['PRT-0001.step', 'PRT-0001-Front.dxf', 'PRT-0001-Top.dxf']
+    for n in names:
+        (folder / n).write_bytes(n.encode())
+    record = {'part_number': 'PRT-0001', 'children': [], 'files': [
+        {'role': 'step', 'name': names[0]}, {'role': 'drawing_dxf', 'name': names[1]},
+        {'role': 'drawing_dxf', 'name': names[2]}]}
+    (folder / 'PRT-0001.sparkcad.json').write_text(json.dumps(record))
+    v.upload(str(folder), record)
+    assert [n for f, n, _d in _Vault.packages[-1]['parts'] if f == 'files'] == names
+
+
+def test_made_children_are_uploaded_before_the_parent(server, tmp_path):
+    v = _login(server)
+    _Vault.issued.update({'ASY-0001': 'ASY', 'SUB-0001': 'SUB', 'PRT-0001': 'PRT'})
+    _package(tmp_path / 'PRT-0001', 'PRT-0001')
+    _package(tmp_path / 'SUB-0001', 'SUB-0001', children=['PRT-0001'])
+    folder, record = _package(tmp_path / 'ASY-0001', 'ASY-0001', children=['SUB-0001'])
+    result = v.upload(folder, record)
+    assert [p['record']['part_number'] for p in _Vault.packages] == ['PRT-0001', 'SUB-0001', 'ASY-0001']
+    assert result['children_uploaded'] == ['SUB-0001', 'PRT-0001'] and result['unknown_children'] == []
+    assert result['contains'] == ['SUB-0001']
+
+
+def test_a_child_already_in_the_vault_is_not_sent_again(server, tmp_path):
+    v = _login(server)
+    _Vault.issued.update({'ASY-0001': 'ASY', 'PRT-0001': 'PRT'})
+    _Vault.items.add('PRT-0001')
+    _package(tmp_path / 'PRT-0001', 'PRT-0001')
+    folder, record = _package(tmp_path / 'ASY-0001', 'ASY-0001', children=['PRT-0001'])
+    result = v.upload(folder, record)
+    assert [p['record']['part_number'] for p in _Vault.packages] == ['ASY-0001']
+    assert result['children_uploaded'] == []
+
+
+def test_a_child_with_no_package_folder_is_listed_not_invented(server, tmp_path):
+    v = _login(server)
+    _Vault.issued.update({'ASY-0001': 'ASY', 'PRT-0007': 'PRT'})
+    folder, record = _package(tmp_path / 'ASY-0001', 'ASY-0001', children=['PRT-0007'])
+    result = v.upload(folder, record)
+    assert [p['record']['part_number'] for p in _Vault.packages] == ['ASY-0001']
+    assert result['unknown_children'] == ['PRT-0007'] and result['contains'] == []
+
+
+def test_a_listed_file_missing_from_the_folder_sends_nothing(server, tmp_path):
+    v = _login(server)
+    folder, record = _package(tmp_path / 'ASY-0001', 'ASY-0001')
+    os.remove(os.path.join(folder, 'ASY-0001.pdf'))
+    with pytest.raises(vc.VaultError, match='ASY-0001.pdf'):
+        v.upload(folder, record)
+    assert _Vault.packages == []
+
+
+def test_the_vaults_refusal_of_a_package_comes_back_in_its_words(server, tmp_path):
+    v = _login(server)
+    _Vault.refuse = 'Part number ASY-0001 was not issued by the vault.'
+    folder, record = _package(tmp_path / 'ASY-0001', 'ASY-0001')
+    with pytest.raises(vc.VaultRefused, match='was not issued by the vault') as err:
+        v.upload(folder, record)
+    assert err.value.status == 400 and not isinstance(err.value, vc.VaultUnavailable)
+
+
+def test_a_refused_child_stops_before_the_parent_is_sent(server, tmp_path):
+    v = _login(server)
+    _Vault.issued.update({'ASY-0001': 'ASY', 'PRT-0001': 'PRT'})
+    _Vault.refuse = 'A draft cannot be saved to the vault.'
+    _package(tmp_path / 'PRT-0001', 'PRT-0001')
+    folder, record = _package(tmp_path / 'ASY-0001', 'ASY-0001', children=['PRT-0001'])
+    with pytest.raises(vc.VaultRefused, match='made child PRT-0001 could not be saved first'):
+        v.upload(folder, record)
+    assert [p['record']['part_number'] for p in _Vault.packages] == ['PRT-0001']
+
+
+def test_upload_before_login_says_log_in(server, tmp_path):
+    folder, record = _package(tmp_path / 'ASY-0001', 'ASY-0001')
+    with pytest.raises(vc.VaultUnavailable, match='log in'):
+        vc.HttpVault(server).upload(folder, record)
+
+
+def test_upload_to_an_unreachable_vault_is_reported_not_guessed(tmp_path):
+    folder, record = _package(tmp_path / 'ASY-0001', 'ASY-0001')
+    with pytest.raises(vc.VaultUnavailable):
+        vc.HttpVault('http://127.0.0.1:9', timeout=2).upload(folder, record)
+
+
+def test_an_answer_that_does_not_name_the_package_is_refused(server, tmp_path, monkeypatch):
+    v = _login(server)
+    folder, record = _package(tmp_path / 'ASY-0001', 'ASY-0001')
+    monkeypatch.setattr(v, '_call', lambda *a, **k: (201, {'partNumber': 'ASY-0002'}))
+    with pytest.raises(vc.VaultError, match='does not name it'):
+        v.upload(folder, record)
+
+
+def test_settings_carry_the_packages_path_and_upload_timeout():
+    v = vc.from_settings({'mode': 'http', 'url': 'http://x', 'packages_path': '/api/p', 'upload_timeout_s': 7})
+    assert (v.packages_path, v.upload_timeout) == ('/api/p', 7)
+    assert vc.DEFAULTS['packages_path'] == '/api/packages'
