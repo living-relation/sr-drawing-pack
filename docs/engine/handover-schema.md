@@ -20,8 +20,8 @@ design name; such a record is a draft and cannot be saved to the vault (ADR-058)
 | `status` | string | `ready` or `draft` |
 | `draft_reasons` | list of strings | Why it is a draft: `item has no vault part number`, `a made child has no vault part number` |
 | `render_mode` | string | `Exact Lines` or `Quick Look` (ADR-052), from the add-in settings (`lifecycle.json`) |
-| `step_sha256` | string | sha256 of the exported STEP: the item's fingerprint (ADR-060) |
-| `step_protocol` | string or null | `AP242`, `AP214` or `AP203`, read from the STEP header's `FILE_SCHEMA`; null if the header does not say. Fusion's own export writes AP214 and has no setting for AP242 (RESEARCH 2026-11-30) |
+| `step_sha256` | string | sha256 of the STEP Fusion exported (AP214): the item's fingerprint (ADR-060). The AP242 copy never changes it (ADR-076) |
+| `step_protocol` | string or null | `AP242`, `AP214` or `AP203` of that fingerprinted STEP, read from the STEP header's `FILE_SCHEMA`; null if the header does not say. Fusion's own export writes AP214 and has no setting for AP242 (RESEARCH 2026-11-30) |
 | `files` | list | Every file of the item, see below |
 | `children` | list | Direct children of the item, see below |
 | `drawing_source` | string or null | File name of the editable drawing file; null until the engine writes one (its format: `docs/engine/srdrawing-schema.md`, owned by the engine) |
@@ -30,10 +30,18 @@ design name; such a record is a draft and cannot be saved to the vault (ADR-058)
 
 | Field | Meaning |
 |---|---|
-| `role` | `step`, `bom_json`, `drawing_pdf`, `drawing_dxf`, `drawing_source`, `glb`, `parts_list`, `nc`, `gcode` |
+| `role` | `step` (Fusion's AP214 export, the fingerprint), `step_ap242` (the AP242 copy of it), `bom_json`, `drawing_pdf`, `drawing_dxf`, `drawing_source`, `glb`, `parts_list`, `nc`, `gcode` |
 | `name` | File name inside the package folder |
 | `sha256` | sha256 of that file |
 | `made_from` | The `step_sha256` it was made from; null for the STEP itself. A file whose `made_from` differs from the record's `step_sha256` fails validation |
+| `protocol` | `step` and `step_ap242` only: `AP242`, `AP214` or `AP203` from that file's header, or null |
+
+**Both STEP files (ADR-076).** Fusion exports AP214 only. That file is the `step` entry and the fingerprint. Beside
+it the add-in writes `<name>.ap242.step` with the engine's STEP tools (OpenCascade, `srdp_lifecycle/stepcopy.py`):
+same assembly tree, names and colours, AP242 header. It is started in the background when SR Drawing builds the
+sheet, and made at Save to vault if it is not ready yet. Its entry has `made_from` = the AP214 fingerprint. When it
+cannot be written (no OCP in the Python SR Drawing uses), the package carries the AP214 STEP only and the Save to
+vault message says why.
 
 ### `children[]`
 
@@ -78,7 +86,8 @@ In order (`srdp_lifecycle/part_numbers.py`):
  "step_sha256": "9f2c...e1",
  "step_protocol": "AP214",
  "files": [
-  {"role": "step", "name": "ASY-0001.step", "sha256": "9f2c...e1", "made_from": null},
+  {"role": "step", "name": "ASY-0001.step", "sha256": "9f2c...e1", "made_from": null, "protocol": "AP214"},
+  {"role": "step_ap242", "name": "ASY-0001.ap242.step", "sha256": "77b1...0c", "made_from": "9f2c...e1", "protocol": "AP242"},
   {"role": "bom_json", "name": "ASY-0001.bom.json", "sha256": "41aa...07", "made_from": "9f2c...e1"},
   {"role": "drawing_pdf", "name": "ASY-0001.pdf", "sha256": "c3d0...5b", "made_from": "9f2c...e1"}
  ],
@@ -92,6 +101,6 @@ In order (`srdp_lifecycle/part_numbers.py`):
 
 ## Package folder (Save to vault)
 
-`<package folder>/<part number>/` holds the STEP, the `bom.json`, every ticked output, the attached maker files
+`<package folder>/<part number>/` holds the STEP and its AP242 copy, the `bom.json`, every ticked output, the attached maker files
 and the finished `<part number>.sparkcad.json`. Save to vault refuses a draft, a ticked output with no file or the
 wrong file type, two files with the same name, and a STEP whose sha256 no longer matches `step_sha256`.

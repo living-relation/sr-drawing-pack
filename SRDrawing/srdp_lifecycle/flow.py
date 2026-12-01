@@ -7,7 +7,7 @@ One button, one fixed order (ADR-072). Inside Fusion, after one click on SR Draw
   3. drawing checks                           preflight.check: number, description, material
   4. read the model for the views             sheet_job / fusion_read: Fusion meshes, no STEP needed
   5. vault inputs (hidden)                    capture_vault_inputs: STEP + bom.json, kept only for Save to vault
-  6. build the sheet and open the editor      generate_sheet
+  6. build the sheet and open the editor      generate_sheet (it also starts the AP242 copy of the STEP, ADR-076)
 Save to vault is a button inside the editor that the engineer presses when the drawing is ready: save_to_vault.
 None of these steps is a toolbar button, so none can be run alone or out of order.
 """
@@ -16,7 +16,7 @@ import os
 import re
 
 from . import handover as ho
-from . import package, part_numbers, preflight
+from . import package, part_numbers, preflight, stepcopy
 from .vault_client import VaultError, VaultUnavailable
 
 LINKED_PROBLEM = 'linked component: open its own design to number it'
@@ -147,15 +147,20 @@ def save_to_vault(work, files, wanted, attachments, out_root, client):
     all_files = {'step': work['step']}
     if work.get('bom_json'):
         all_files['bom_json'] = work['bom_json']
+    note = ''
+    try:
+        all_files['step_ap242'] = stepcopy.ensure_ap242(work['step'])     # ADR-076: AP242 beside Fusion's AP214
+    except stepcopy.StepCopyError as e:
+        note = ' AP242 copy not written (%s); the package has the AP214 STEP only.' % e
     all_files.update({r: p for r, p in (files or {}).items() if p})
     all_files.update({r: p for r, p in (attachments or {}).items() if p})
     folder, final = package.build_package(out_root, record, all_files, list(wanted))
     if client is None:
         return {'folder': folder, 'handover': final, 'upload': None,
-                'message': 'no vault is set up; the package folder is ready'}
+                'message': 'no vault is set up; the package folder is ready.' + note}
     try:
         result = client.upload(folder, final)
     except VaultUnavailable as e:
-        return {'folder': folder, 'handover': final, 'upload': None, 'message': str(e)}
+        return {'folder': folder, 'handover': final, 'upload': None, 'message': str(e) + note}
     return {'folder': folder, 'handover': final, 'upload': result,
-            'message': 'uploaded %s (%s)' % (final['part_number'], result.get('status'))}
+            'message': 'uploaded %s (%s).%s' % (final['part_number'], result.get('status'), note)}
