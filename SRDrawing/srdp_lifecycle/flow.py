@@ -162,5 +162,10 @@ def save_to_vault(work, files, wanted, attachments, out_root, client):
         result = client.upload(folder, final)
     except VaultUnavailable as e:
         return {'folder': folder, 'handover': final, 'upload': None, 'message': str(e) + note}
-    return {'folder': folder, 'handover': final, 'upload': result,
-            'message': 'uploaded %s (%s).%s' % (final['part_number'], result.get('status'), note)}
+    message = 'uploaded %s (%s).' % (final['part_number'], result.get('status'))
+    if result.get('children_uploaded'):
+        message += ' Made children saved first: %s.' % ', '.join(result['children_uploaded'])
+    if result.get('unknown_children'):
+        message += ' Made children not in the vault yet: %s. Save each from its own design, then save this again ' \
+                   'to link them.' % ', '.join(result['unknown_children'])
+    return {'folder': folder, 'handover': final, 'upload': result, 'message': message + note}

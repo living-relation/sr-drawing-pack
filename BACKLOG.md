@@ -144,3 +144,4 @@
 - 2026-12-01 (feat/dxf-views-quality, ADR-077): the hand-over can now hold several entries with one role (one `drawing_dxf` per view, or per sheet). The EasyPDM fork's upload must accept that.
 - 2026-12-01 (feat/dxf-views-quality): the views-only DXF drops exact duplicate lines (the far edge of a through hole); collinear lines that only partly overlap are still written twice. Join them if a table double-cuts.
 - 2026-12-01 (feat/dxf-views-quality): an assembly's views-only DXF has every part of the assembly in each view file. One file per part needs a per-part view read (ADR-077 "Reopen if").
+- 2026-12-01 (vault upload): HttpVault.upload now posts to EasyPDM V2 (POST /api/packages, merged in research655/EasyPDM #12), made children first when their package folder is beside the parent's. Tested against a fake server that copies the V2 contract, not yet against a live vault or from a live Fusion click. EasyPDM roles not yet sent: none; \harness\ waits for V3.

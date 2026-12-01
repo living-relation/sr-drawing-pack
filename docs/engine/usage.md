@@ -30,7 +30,7 @@ When the drawing is ready, press **Save to vault** in the editor. Tick the outpu
 type), attach maker files made by other software (.nc, G-code) by path, log in if the vault asks, and press
 **Save to vault**. The editor writes the PDF (and DXF or drawing file when ticked), builds the package folder
 with the hand-over record (`docs/engine/handover-schema.md`) and uploads it through the vault client. The test
-vault stores it; the real vault upload comes with EasyPDM V2, and until then the package folder is kept ready.
+vault stores it. With the real vault (http), the package goes to the EasyPDM fork's POST /api/packages (V2): the hand-over as field handover, every file it lists as field iles, named as listed. Made children go first: a made child the vault has no item for yet, whose package folder sits beside this one, is saved before it. A made child with no package folder is listed in the message; save it from its own design, then save this again to link it.
 
 Save to vault refuses a DRAFT (no vault number), a ticked output with no file, and a drawing that was not made by
 SR Drawing from Fusion (a file opened in the editor has no model to send). It needs the SR Export add-in beside
