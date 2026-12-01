@@ -258,3 +258,22 @@ def test_srexport_is_found_beside_the_addin(tmp_path):
     for name in lf.SREXPORT_FILES:
         (other / name).write_text('')
     assert lf.find_srexport(lf.srexport_candidates(str(me), configured=str(other))) == str(other)
+
+
+def test_srexport_found_in_sibling_clone_and_fusion_addins(tmp_path):
+    import lifecycle_fusion as lf
+    me = tmp_path / 'active' / 'sr-drawing-pack' / 'SRDrawing'
+    me.mkdir(parents=True)
+    sib = tmp_path / 'active' / 'sr-export' / 'SRExport'
+    sib.mkdir(parents=True)
+    for f in lf.SREXPORT_FILES:
+        (sib / f).write_text('')
+    assert lf.find_srexport(lf.srexport_candidates(str(me), appdata='')) == str(sib)
+    appdata = tmp_path / 'appdata'
+    addins = appdata / 'Autodesk' / 'Autodesk Fusion 360' / 'API' / 'AddIns' / 'SRExport'
+    addins.mkdir(parents=True)
+    for f in lf.SREXPORT_FILES:
+        (addins / f).write_text('')
+    lone = tmp_path / 'elsewhere' / 'SRDrawing'
+    lone.mkdir(parents=True)
+    assert lf.find_srexport(lf.srexport_candidates(str(lone), appdata=str(appdata))) == str(addins)

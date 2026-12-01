@@ -38,8 +38,10 @@ def auto_part_numbers(records, client, user, write_numbers):
     try:
         numbers = part_numbers.request_numbers(rows, client, user)
     except VaultError as e:
-        return {'numbers': {}, 'problems': problems,
-                'vault_note': 'No part numbers taken: %s. The drawing stays DRAFT.' % e}
+        note = 'No part numbers taken: %s.' % e
+        if 'DRAFT' not in note:
+            note += ' The drawing stays DRAFT.'
+        return {'numbers': {}, 'problems': problems, 'vault_note': note}
     problems += list(write_numbers(numbers) or [])
     return {'numbers': numbers, 'problems': problems, 'vault_note': ''}
 

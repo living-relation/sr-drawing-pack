@@ -85,7 +85,7 @@ class _Side(object):
         from lifecycle_fusion import find_srexport, srexport_candidates, write_sidecar
         found = find_srexport(srexport_candidates(_HERE))
         if not found:
-            raise RuntimeError('the SR Export add-in was not found beside this one')
+            raise RuntimeError('the SR Export add-in was not found (looked beside the sr-drawing-pack clone and in Fusion\'s AddIns folder)')
         return write_sidecar(self.design, step_path, found)
 
 

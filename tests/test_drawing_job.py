@@ -98,6 +98,7 @@ def test_no_vault_still_makes_the_drawing_and_flags_it(tmp_path):
     assert 'write_numbers' not in side.calls
     assert any('no vault is set up' in f for f in flow.flags(data))
     assert {c['problem'] for c in data['checks']} >= {'no part number'}
+    assert data['vault_note'].count('DRAFT') == 1
 
 
 def test_a_failed_step_export_is_flagged_and_the_drawing_still_opens(tmp_path):
