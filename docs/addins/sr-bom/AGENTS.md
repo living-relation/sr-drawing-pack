@@ -42,7 +42,7 @@ fails a PR that leaves a top-level `STATE-*.md`.
 - Work on a branch and open a PR. Never commit to `main`. Delete the branch once it is merged.
 - Run `python tools/check.py` before every push. CI runs the same check.
 - This is the SR BOM Fusion add-in. Keep the add-in folder (`SRBom/`) self-contained: the shared
-  helper lives in `SRBom/sr_fusion_common/` so a junction of `SRBom` into Fusion's AddIns folder works.
+  helper lives in `SRBom/sr_fusion_common/` so Fusion can load `SRBom` straight from the clone.
 - Do not write assembly instructions such as tightening torque or threadlocker notes.
 - Toolbar: one button per add-in, on the SR Tools tab only; workflow steps are automatic, never extra buttons; new buttons need Daniel's OK; flag overlaps at once (see sr-fastener `docs/TEAM-FUSION-ADDINS.md`).
 - Live Fusion tests: take the machine's Fusion lock first, and never touch other people's open documents.

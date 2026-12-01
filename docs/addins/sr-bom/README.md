@@ -8,19 +8,15 @@ report of anything blocked or still empty.
 
 ## How this add-in is installed
 
-**SR BOM is junctioned straight to the repo clone**, so a `git pull` updates what Fusion loads. Fusion's AddIns entry must be named exactly `SRBom` and must point at the `SRBom` folder inside this repo, not the repo root.
+**SR BOM loads straight from this repo's clone** (a Fusion link, no copy and no junction), so a `git pull` updates what Fusion loads. Fusion must load the `SRBom` folder inside this repo, not the repo root, and only once.
 
 Fusion does not pick up new code until the add-in restarts: restart Fusion, or press **Shift+S**, open **Add-Ins**, and **Stop** then **Run**.
 
 To update, double-click `pull.cmd` in the repo folder. It runs `git pull --ff-only` on this clone only, then reminds you to restart the add-in. Nothing updates on its own: Fusion does not check add-ins for updates, so pull, then restart the add-in.
 
-To create the junction, open a normal Command Prompt (not Run as administrator). `mklink /J` does not need elevation. Both paths below are absolute, so no `cd` is required. Run:
+To add it, in Fusion press **Shift+S**, click the **+** at the top of the Scripts and Add-Ins list, choose **Script or add-in from device**, and pick the `SRBom` folder in this clone. Then select **SR BOM**, tick **Run on Startup**, and click **Run**.
 
-```
-mklink /J "%APPDATA%\Autodesk\Autodesk Fusion 360\API\AddIns\SRBom" "<path-to-this-clone>\SRBom"
-```
-
-Replace `<path-to-this-clone>` with this repo's clone path on that PC. The active-folder path differs per PC.
+Do not also put a junction or a copy of `SRBom` in Fusion's `API\AddIns` folder. Fusion follows a junction to the clone and lists the add-in a second time, so it loads twice (seen 2026-11-30). To remove it, select it and use **Unlink**; the clone is not deleted.
 
 ## Features
 
@@ -39,7 +35,7 @@ Replace `<path-to-this-clone>` with this repo's clone path on that PC. The activ
 ## Install
 
 1. Clone this repo and keep the folder on disk.
-2. Create the AddIns junction as described in [How this add-in is installed](#how-this-add-in-is-installed). Do not copy the folder into AddIns; a copy will not follow `git pull`.
+2. Add it in Fusion from the clone as described in [How this add-in is installed](#how-this-add-in-is-installed) (**+** > **Script or add-in from device**). Do not copy or junction the folder into AddIns.
 3. In Fusion, press **Shift+S**, open the **Add-Ins** tab, select **SR BOM**, tick **Run on Startup**, and click **Run**. After a later `git pull`, restart the add-in the same way (**Stop**, then **Run**) or restart Fusion.
 4. The button shows up on the SR Tools tab; see [Where the buttons go](#where-the-buttons-go).
 

@@ -7,15 +7,11 @@
 
 ## Add the add-in in Fusion
 
-The intended install is a directory junction from Fusion's AddIns folder to the `SRBom` folder inside this clone, not a copy. A copied folder will not follow `git pull`. Open a normal Command Prompt (not Run as administrator). `mklink /J` does not need elevation. Both paths below are absolute, so no `cd` is required. Run:
+Fusion loads the add-in straight from the `SRBom` folder inside this clone (a Fusion link), not a copy and not a junction. A copied folder will not follow `git pull`.
 
-```
-mklink /J "%APPDATA%\Autodesk\Autodesk Fusion 360\API\AddIns\SRBom" "<path-to-this-clone>\SRBom"
-```
+To add it, in Fusion press **Shift+S**, click the **+** at the top of the Scripts and Add-Ins list, choose **Script or add-in from device**, and pick the `SRBom` folder in this clone. Then select **SR BOM**, tick **Run on Startup**, and click **Run**.
 
-Replace `<path-to-this-clone>` with this repo's clone path on that PC. The active-folder path differs per PC.
-
-Then open Autodesk Fusion, press **Shift+S**, open the **Add-Ins** tab, select **SR BOM**, tick **Run on Startup**, and click **Run**. After a later `git pull`, restart the add-in (**Stop**, then **Run**) or restart Fusion. An automatic updater (coming soon, in the workstation repo) will pull updates hourly and notify you to restart Fusion.
+Do not also put a junction or a copy of `SRBom` in Fusion's `API\AddIns` folder. Fusion follows a junction to the clone and lists the add-in a second time, so it loads twice (seen 2026-11-30). To remove it, select it and use **Unlink**; the clone is not deleted. After a later `git pull`, restart the add-in (**Stop**, then **Run**) or restart Fusion. An automatic updater (coming soon, in the workstation repo) will pull updates hourly and notify you to restart Fusion.
 
 If Fusion does not list the add-in, confirm you pointed at `SRBom`, not the repo root. The helper library lives inside that folder (`SRBom/sr_fusion_common/`), so the add-in is self-contained.
 
@@ -23,7 +19,7 @@ The **SR BOM** button goes in one place only: the **SR Tools** tab in the Design
 
 ## Uninstall
 
-In the same Scripts and Add-Ins dialog, select **SR BOM**, click **Stop**, then remove it from the list if Fusion provides that option. You can also delete the junction under the AddIns folder. Settings in `%APPDATA%\SRBom\` are left in place unless you delete them yourself.
+In the same Scripts and Add-Ins dialog, select **SR BOM**, click **Stop**, then then **Unlink** it (the broken paper-clip button). The clone is not deleted. Settings in `%APPDATA%\SRBom\` are left in place unless you delete them yourself.
 
 ## Next
 
