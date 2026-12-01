@@ -615,3 +615,17 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   editor action); the five-button part of ADR-071 (the SR Tools tab placement stays); the Fusion-drawing button
   from the start of sr-drawing-pdf (PR #1, ADR-070's `srDrawingCmd` id now runs our engine).
 - Reopen if: Daniel asks for another button by name.
+
+## ADR-073: Numbers taken before a refusal are listed, not hidden (2026-11-30, F5, ADR-055)
+- Status: Accepted
+- Context: Automatic part numbering asks the vault once per kind (ASY, SUB, PRT, ...). If a later kind is refused or
+  answered badly, the earlier kinds' numbers are already reserved in the vault, but nothing is written into Fusion,
+  and the vault never reissues them. The message only gave the refusal, so those numbers were lost from sight.
+- Decision: The Drawing checks line names every number already taken, with its component, and says it stays unused;
+  the engineer can note it or type it into that component's part number in Fusion. Still nothing is written into
+  Fusion on a refusal. Taken as the one real choice (ADR-055): every kind is already reserved before any is
+  written, and the vault has no all-kinds-at-once call and no way to hand numbers back, so listing them is the
+  only fix on this side.
+- Rejected: writing the earlier kinds into Fusion (a half-numbered design); hiding the numbers.
+- Supersedes: none.
+- Reopen if: the vault gets one reserve call for several kinds, or a release call that hands numbers back.
