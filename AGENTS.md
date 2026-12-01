@@ -52,6 +52,7 @@ DECISIONS is never skipped.
 | Notes | store `sr-drawing-pack/INDEX.md` (preferences, machine facts, gotchas; no status) | before asking the maintainer anything |
 | Branch checklist | `TASK.md` at the worktree root, git-ignored | while working the branch |
 | Repo profile | `repo-profile.json` (code / CAD / docs / harness; committed; a rerun uses it) | when rerunning state-init |
+| Skills | `skills/<name>/SKILL.md`: `fusion-addin-install` | before installing, updating, renaming or removing the add-in |
 
 Progress and status live only in the STATE files above, never in the store, `INDEX.md` or a handoff file.
 No HANDOFF or handoffs/ files; STATE-<slug>.md is the handoff. A PR's last commit archives its state file
@@ -118,6 +119,8 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
   read-only; nothing new goes there.
 
 ## Skills to load (declared, not committed)
+- This repo (committed): fusion-addin-install (`skills/fusion-addin-install/SKILL.md`), for any install, update or
+  removal of the SR Drawing add-in in Fusion.
 - workstation-core: session-start, safe-repo-preflight, state-closeout, pr-closeout, coordinator-kit.
 - handbuilt-cad: primary-source-spec-check. Verify claims against official docs and label anything unverified.
 
