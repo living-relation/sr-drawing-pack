@@ -859,3 +859,22 @@ without saving.
 - Command dialogs could not be opened from an MCP script: buttons registered from a script context never fire
   their events (custom events from the script did not fire either). The dialogs run once Fusion loads the add-in
   itself (after `pull.cmd`).
+
+## Strict golden test (2026-11-30, Claude, DansPC)
+`tests/test_xq_golden.py` now checks every XQ view (top, front, right, trimetric) against the model itself: every
+drawn point must lie within 0.15 mm of a projected model edge or of a round face's side outline, and every drawn
+circle, arc or ellipse must match a round model edge (center and radius within 0.1 mm). It also checks that the
+edges a drawing must show are drawn. Golden assembly: a holed plate, the same plate turned 180 degrees, and a tab
+whose end is a short piece of a radius 30 arc (seen edge-on in the front and right views). Run on Exact and Quick.
+
+| Engine broken on purpose (one line, put back after) | New test | Old test |
+|---|---|---|
+| none (main at b6fd124) | 3 passed, 10.7 s | 1 passed |
+| Edge-on arc drawn across the whole diameter (undoes #46) | 2 failed | passed |
+| Turned copy drawn as a moved copy (undoes #47 repeat key) | 2 failed | passed |
+| Short stray line added inside a part | 3 failed | passed |
+| Circle added where the model has none | 3 failed | passed |
+| Folded outline fitted as a full circle (undoes #47 fit gap) | passed | passed |
+
+The last one needs a free-form outline that folds back; the golden model has planes and cylinders only.
+`tests/test_edge_on_arc.py::test_folded_short_curve_is_not_a_full_circle` catches it (1 failed with that line broken).
