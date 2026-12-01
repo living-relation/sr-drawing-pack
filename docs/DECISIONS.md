@@ -629,3 +629,26 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: writing the earlier kinds into Fusion (a half-numbered design); hiding the numbers.
 - Supersedes: none.
 - Reopen if: the vault gets one reserve call for several kinds, or a release call that hands numbers back.
+## ADR-074: View display modes like SolidWorks, per view (2026-11-30, Daniel, F3)
+- Status: Accepted
+- Context: PR #53 added wireframe, which clashed with ADR-033 ("no hidden lines"). Daniel wants the full set of SolidWorks drawing display modes.
+- Decision: Every view has a display mode the user switches in the editor, per view: shaded with edges, hidden lines removed, hidden lines visible (dashed), and wireframe. Each mode offers draft or high quality. Each view also sets tangent edges: visible, hidden, or dashed. Every mode projects edges as they would look viewed in real life. Hidden lines removed stays the default.
+- Rejected: hidden lines never shown (ADR-033); wireframe dropped.
+- Supersedes: ADR-025 (visible edges only) and ADR-033 (hidden lines never drawn, no per-view switch); answers F3.
+- Reopen if: none.
+
+## ADR-075: Draft file names and the sheet 2+ scale box (2026-11-30, Daniel, F1b, F2a)
+- Status: Accepted
+- Context: A draft drawing has no part number, so `<part number>.srdrawing` cannot name it; continuation sheets had no scale box.
+- Decision: A drawing with no part number saves as `DRAFT-<title>.srdrawing` and is renamed to `<part number>.srdrawing` once numbered (F1b). The continuation title block (sheet 2 and later) gets a SCALE box (F2a).
+- Rejected: refuse to save drafts; name drafts after the Fusion design; no scale box on sheet 2+.
+- Supersedes: the continuation-sheet field list in SPEC "Sheets" (adds SCALE).
+- Reopen if: none.
+
+## ADR-076: Editor window and STEP type (2026-11-30, Daniel, E7, E9)
+- Status: Accepted
+- Context: The editor opens in a browser tab; Fusion exports AP214 STEP only, and handbuilt-cad rule 23 asks for AP242.
+- Decision: Build both editor windows, a browser tab and a browser app-mode window with no address bar, and let Daniel pick after using them (E7). Keep Fusion's AP214 export as the fingerprinted STEP and also write an AP242 copy beside it with the engine's STEP tools; the hand-over records both (E9).
+- Rejected: one editor window chosen now; a real desktop window for now; AP214 only; AP242 only.
+- Supersedes: none.
+- Reopen if: Daniel picks one editor window.

@@ -18,6 +18,6 @@ Updated: 2026-11-30 -- Claude (claude.ai chat, SR Drawing Pack project), streams
 ## Pointers
 - Branch_States: generated (state_manager.py branches)
 - Backlog: BACKLOG.md
-- Latest_ADR: ADR-069
+- Latest_ADR: ADR-076
 - Last_Cleanup: 2026-11-30 @ 3bc0a49
-- Question_Counter: F5
+- Question_Counter: G5
