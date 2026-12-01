@@ -22,7 +22,6 @@ def main():
     for m in [m for m in sys.modules if m.split('.')[0] in ('SRBom', 'sr_fusion_common', 'bom_core', 'bom_ops')]:
         del sys.modules[m]
     bops = importlib.import_module('SRBom.bom_ops')
-    bcore = importlib.import_module('SRBom.bom_core')
     bmain = importlib.import_module('SRBom.SRBom')
     app = adsk.core.Application.get()
     out_dir = os.path.join(tempfile.gettempdir(), 'srbom_fusion_smoke')
@@ -43,16 +42,20 @@ def main():
         root.occurrences.addExistingComponent(root.occurrences.item(1).component, adsk.core.Matrix3D.create())
         rows = bops.collect_rows(des)
         res['counts'] = {r['name']: r['qty'] for r in rows}
-        table = bcore.parse_build_json({'parts': [{'name': 'Plate', 'pn': 'SM-001', 'description': 'plate',
-                                                   'material': 'Aluminum 6061'},
-                                                  {'name': 'Block', 'pn': 'SM-002', 'material': 'NoSuchMat'}]})
-        res['filled'] = bcore.fill_from_build(rows, table)
+        for r in rows:
+            if r['name'] == 'Plate':
+                r['part_number'] = 'SM-001'
+                r['description'] = 'plate'
+                r['material'] = 'Aluminum 6061'
+            elif r['name'] == 'Block':
+                r['part_number'] = 'SM-002'
+                r['material'] = 'NoSuchMat'
         blocked = bops.apply_rows(des, rows)
         res['blocked'] = blocked
         back = {r['name']: r for r in bops.collect_rows(des)}
         res['written_plate'] = {k: back['Plate'][k] for k in ('part_number', 'description', 'material')}
         res['written_block_pn'] = back['Block']['part_number']
-        files = bmain.run_exports(out_dir, 'smoke v2', list(back.values()), blocked, res['filled'])
+        files = bmain.run_exports(out_dir, 'smoke v2', list(back.values()), blocked)
         res['bom_files'] = [os.path.basename(f) for f in files]
         ui = app.userInterface
         # Skipped while the installed add-in is running: stop() would delete its shared command and button.

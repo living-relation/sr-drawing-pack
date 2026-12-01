@@ -33,7 +33,7 @@ Load the `SRBom` folder into Fusion as described in [Install](install.md).
 python tools/check.py
 ```
 
-`dev/fusion_smoke.py` is a live test. Take the machine's Fusion lock first. It opens a new scratch design, fills and exports a BOM, registers and removes the button, then closes the design without saving. Output goes to `%TEMP%\srbom_fusion_smoke`. Your open documents are not touched.
+`dev/fusion_smoke.py` is a live test. Take the machine's Fusion lock first. It opens a new scratch design, edits fields and exports a BOM, registers and removes the button, then closes the design without saving. Output goes to `%TEMP%\srbom_fusion_smoke`. Your open documents are not touched.
 
 ## Contributing
 

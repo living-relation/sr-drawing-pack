@@ -1,8 +1,8 @@
 # SR BOM
 
-A Spark Robotic Fusion add-in that counts components, fills part number, description and material
-from a `build.json` or by hand, writes those fields back, and exports a BOM to CSV and Excel plus a
-report of anything blocked or still empty.
+A Spark Robotic Fusion add-in that counts components, lets you edit part number, description and
+material by hand, writes those fields back, and exports a BOM to CSV and Excel plus a report of
+anything blocked or still empty.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -22,7 +22,6 @@ Do not also put a junction or a copy of `SRBom` in Fusion's `API\AddIns` folder.
 
 - **Toolbar button** "SR BOM" on the **SR Tools** tab in the Design workspace (its own panel, nowhere else).
 - Counts every component (pieces per part) in one of three styles: top level, indented, or parts only.
-- Fills part number, description and material from a `build.json`.
 - The table can be edited by hand. **Apply + export** writes Fusion-writable fields back onto the components, then saves `<design>_BOM.csv`, `<design>_BOM.xlsx` and `<design>_BOM_report.txt`.
 - BOM columns: Item, QTY, Part Number, Part Description and Material. Component name, vendor, vendor part number and notes are not offered.
 - Linked (external) components are read-only; the report lists them. A material name must match a library material exactly, or the report lists it as blocked.
@@ -39,7 +38,7 @@ Do not also put a junction or a copy of `SRBom` in Fusion's `API\AddIns` folder.
 3. In Fusion, press **Shift+S**, open the **Add-Ins** tab, select **SR BOM**, tick **Run on Startup**, and click **Run**. After a later `git pull`, restart the add-in the same way (**Stop**, then **Run**) or restart Fusion.
 4. The button shows up on the SR Tools tab; see [Where the buttons go](#where-the-buttons-go).
 
-Settings (last folder, checked columns, last build.json) are saved in `%APPDATA%\SRBom\`.
+Settings (last folder, checked columns, BOM style) are saved in `%APPDATA%\SRBom\`.
 
 See [docs/install.md](docs/install.md) for the full steps, including uninstall.
 
@@ -49,7 +48,7 @@ The **SR BOM** button goes in one place only: the **SR Tools** tab in the Design
 
 ## Usage
 
-Open a design, click **SR BOM**, edit or fill the table, then **Apply + export**. See [docs/usage.md](docs/usage.md) for styles, columns, and the `build.json` format.
+Open a design, click **SR BOM**, edit the table if needed, then **Apply + export**. See [docs/usage.md](docs/usage.md) for styles and columns.
 
 ## Documentation
 

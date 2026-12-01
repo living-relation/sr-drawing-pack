@@ -1,7 +1,6 @@
 """Pure BOM helpers for the SR BOM add-in (no adsk import, unit-tested in tests/test_bom.py)."""
 import csv
 import io
-import json
 import zipfile
 from xml.sax.saxutils import escape
 
@@ -22,7 +21,7 @@ EDITABLE = ['part_number', 'description', 'material']
 REQUIRED = ['part_number', 'description', 'material']
 DEFAULT_COLUMNS = ['item', 'qty', 'part_number', 'description', 'material']
 STYLES = [('top', 'Top level'), ('indented', 'Indented (layered)'), ('parts', 'Parts only')]
-DEFAULTS = {'folder': '', 'build_json': '', 'style': 'top', 'columns': DEFAULT_COLUMNS, 'thumbs': False}
+DEFAULTS = {'folder': '', 'style': 'top', 'columns': DEFAULT_COLUMNS}
 NODE_FIELDS = ['id', 'name', 'part_number', 'description', 'material', '_soft']
 
 
@@ -111,23 +110,9 @@ def spread_edits(rows, merged):
     return rows
 
 
-def thumb_rows(rows):
-    """Rows that get a thumbnail: top-level items only, never children of an expanded subassembly."""
-    return [r for r in rows if r.get('top')]
-
-
 def cell(row, key):
     v = row.get(key, '')
     return v if v is not None else ''
-
-
-_ALIASES = {
-    'name': ['name', 'component', 'part', 'part_name'],
-    'part_number': ['part_number', 'pn', 'partnumber', 'part_no', 'number'],
-    'description': ['description', 'desc', 'title'],
-    'material': ['material', 'mat'],
-    'qty': ['qty', 'quantity', 'count'],
-}
 
 
 def count_parts(component_names):
@@ -136,65 +121,6 @@ def count_parts(component_names):
     for n in component_names:
         counts[n] = counts.get(n, 0) + 1
     return counts
-
-
-def _norm(rec):
-    low = {str(k).strip().lower(): v for k, v in rec.items()}
-    out = {}
-    for key, names in _ALIASES.items():
-        for n in names:
-            if n in low and low[n] not in (None, ''):
-                out[key] = str(low[n])
-                break
-    return out
-
-
-def parse_build_json(data):
-    """Accepts {"parts": [...]}, {"bom": [...]}, a plain list, or {name: {fields}}.
-    Returns {lookup key: fields}; each part is reachable by name and by part number (lowercase)."""
-    if isinstance(data, dict):
-        for k in ('parts', 'bom', 'components', 'items'):
-            if isinstance(data.get(k), (list, dict)):
-                data = data[k]
-                break
-    recs = []
-    if isinstance(data, list):
-        recs = [_norm(r) for r in data if isinstance(r, dict)]
-    elif isinstance(data, dict):
-        for name, v in data.items():
-            if isinstance(v, dict):
-                r = _norm(v)
-                r.setdefault('name', str(name))
-                recs.append(r)
-    table = {}
-    for r in recs:
-        for key in (r.get('name'), r.get('part_number')):
-            if key:
-                table.setdefault(key.strip().lower(), r)
-    return table
-
-
-def load_build_json(path):
-    with open(path, 'r', encoding='utf-8') as f:
-        return parse_build_json(json.load(f))
-
-
-def fill_from_build(rows, table, overwrite=False):
-    """Fill empty cells from build.json. Returns list of (row name, field) filled."""
-    filled = []
-    for row in rows:
-        src = table.get(row['name'].strip().lower()) or table.get((row.get('part_number') or '').strip().lower())
-        if not src:
-            continue
-        for k in EDITABLE:
-            soft = k in row.get('_soft', ())  # Fusion's own default (part number = name, default material)
-            if src.get(k) and (overwrite or soft or not row.get(k)):
-                if row.get(k) != src[k]:
-                    row[k] = src[k]
-                    filled.append((row['name'], k))
-                if soft:
-                    row['_soft'] = [f for f in row['_soft'] if f != k]
-    return filled
 
 
 def empty_cells(rows, required=REQUIRED):
@@ -249,12 +175,10 @@ def write_xlsx(path, rows, sheet='BOM', columns=None):
     return path
 
 
-def report(rows, blocked, filled):
+def report(rows, blocked):
     """blocked: list of (row name, field, reason)."""
     lines = ['SR BOM report', '', 'Parts: %d rows, %d pieces' % (len(rows), sum(int(r.get('qty') or 0) for r in rows))]
     rows = merge_edits(rows) if any('id' in r for r in rows) else rows
-    if filled:
-        lines += ['', 'Filled from build.json (%d):' % len(filled)] + ['  %s: %s' % f for f in filled]
     lines += ['', 'Blocked (%d):' % len(blocked)] + ['  %s: %s - %s' % b for b in blocked]
     emp = empty_cells(rows)
     lines += ['', 'Still empty (%d):' % len(emp)] + ['  %s: %s' % e for e in emp]

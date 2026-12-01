@@ -40,42 +40,23 @@ def test_count_parts():
     assert bom_core.count_parts(['a', 'b', 'a']) == {'a': 2, 'b': 1}
 
 
-@pytest.mark.parametrize('data', [
-    {'parts': [{'Name': 'Leg', 'PN': 'P-1', 'Material': 'Aluminum 6061', 'McMaster': '91290A'}]},
-    [{'component': 'Leg', 'part_number': 'P-1', 'material': 'Aluminum 6061', 'vendor_pn': '91290A'}],
-    {'Leg': {'pn': 'P-1', 'mat': 'Aluminum 6061', 'mcmaster_pn': '91290A'}},
-])
-def test_parse_build_json_shapes(data):
-    t = bom_core.parse_build_json(data)
-    assert t['leg']['part_number'] == 'P-1'
-    assert t['p-1']['material'] == 'Aluminum 6061'
-    assert 'vendor_pn' not in t['leg']  # vendor fields are not part of the BOM any more
-
-
-def test_fill_from_build_respects_overwrite():
-    rows = [{'name': 'Leg', 'qty': 4, 'part_number': 'KEEP', 'description': ''},
-            {'name': 'Other', 'qty': 1}]
-    t = bom_core.parse_build_json({'Leg': {'pn': 'NEW', 'description': 'leg'}})
-    got = bom_core.fill_from_build(rows, t)
-    assert rows[0]['part_number'] == 'KEEP' and rows[0]['description'] == 'leg'
-    assert got == [('Leg', 'description')]
-    bom_core.fill_from_build(rows, t, overwrite=True)
-    assert rows[0]['part_number'] == 'NEW'
-
-
-def test_fill_replaces_fusion_defaults():
-    rows = [{'name': 'Leg', 'part_number': 'Leg', 'material': 'Steel', '_soft': ['part_number', 'material']}]
-    t = bom_core.parse_build_json({'Leg': {'pn': 'P-1', 'material': 'Aluminum 6061'}})
-    assert sorted(f for _, f in bom_core.fill_from_build(rows, t)) == ['material', 'part_number']
-    assert rows[0]['part_number'] == 'P-1' and rows[0]['_soft'] == []
+def test_settings_ignores_removed_keys(tmp_path):
+    """Old settings files may still have build_json and thumbs; load only keeps keys in DEFAULTS."""
+    (tmp_path / 'bom.json').write_text(
+        '{"folder": "/tmp/x", "build_json": "/old/build.json", "thumbs": true, "style": "parts", "columns": ["qty"]}')
+    got = settings.load('bom', bom_core.DEFAULTS, str(tmp_path))
+    assert 'build_json' not in got and 'thumbs' not in got
+    assert got['folder'] == '/tmp/x' and got['style'] == 'parts' and got['columns'] == ['qty']
+    assert set(got) == set(bom_core.DEFAULTS)
 
 
 def test_empty_and_report():
     rows = [{'name': 'Leg', 'qty': 2, 'part_number': 'P', 'description': '', 'material': 'Steel'}]
     assert bom_core.empty_cells(rows) == [('Leg', 'description')]
-    rep = bom_core.report(rows, [('Leg', 'material', 'no material')], [])
+    rep = bom_core.report(rows, [('Leg', 'material', 'no material')])
     assert 'SR BOM report' in rep
     assert '2 pieces' in rep and 'Leg: material - no material' in rep and 'Leg: description' in rep
+    assert 'build.json' not in rep
 
 
 def test_csv_and_xlsx(tmp_path):
@@ -150,7 +131,7 @@ def test_indented_style():
     assert [(r['item'], r['id'], r['qty'], r['level']) for r in rows] == [
         ('1', 'suba', 2, 0), ('1.1', 'screw', 4, 1), ('1.2', 'plate', 1, 1),
         ('2', 'base', 1, 0), ('3', 'screw', 3, 0)]
-    assert [r['id'] for r in bom_core.thumb_rows(rows)] == ['suba', 'base', 'screw']
+    assert [r['id'] for r in rows if r.get('top')] == ['suba', 'base', 'screw']
 
 
 def test_parts_only_style_totals():
@@ -203,6 +184,18 @@ def test_no_component_vendor_or_notes_columns():
     # old saved settings that still list those columns fall back to what is left
     assert bom_core.pick_columns(['name', 'vendor', 'vendor_pn', 'notes']) == bom_core.DEFAULT_COLUMNS
     assert bom_core.pick_columns(['name', 'qty']) == ['qty']
+
+
+def test_no_build_json_or_thumbnail_ui():
+    """Daniel 2026-12-01: BOM always comes from the model; no build.json fill, no dialog thumbnails."""
+    src = open(os.path.join(ADDIN, 'SRBom.py'), encoding='utf-8').read()
+    core_src = open(os.path.join(ADDIN, 'bom_core.py'), encoding='utf-8').read()
+    ops_src = open(os.path.join(ADDIN, 'bom_ops.py'), encoding='utf-8').read()
+    blob = src + core_src + ops_src
+    for needle in ('build.json', 'build_json', 'parse_build_json', 'fill_from_build',
+                   'make_thumbnails', 'thumb_rows', "itemById('thumbs')", "itemById('bjson')"):
+        assert needle not in blob, needle
+    assert 'thumbs' not in bom_core.DEFAULTS and 'build_json' not in bom_core.DEFAULTS
 
 
 def test_column_toggle_uses_the_command_inputs():

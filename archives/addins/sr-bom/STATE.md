@@ -2,7 +2,7 @@
 Repo: sr-bom
 Branch: main
 Last_Verified_SHA: none
-Updated: 2026-11-30 -- state-init (workstation-core template)
+Updated: 2026-12-01 -- ADR-001: BOM comes only from the model (no build.json, no thumbnails)
 
 ## Current Goal
 - Objective: none active; maintained toolkit (workstation-core Toolkit profile)
@@ -18,4 +18,4 @@ Updated: 2026-11-30 -- state-init (workstation-core template)
 ## Pointers
 - Branch_States: generated (state_manager.py branches)
 - Backlog: BACKLOG.md
-- Latest_ADR: none
+- Latest_ADR: ADR-001

@@ -11,8 +11,7 @@ Click **SR BOM** on the **SR Tools** tab in the Design workspace. The dialog lis
 
 - **BOM style:** Top level (root's direct children, quantity per assembly), Indented (every level, item numbers such as 1, 1.1, 1.1.1), or Parts only (leaf parts, total quantity across the assembly).
 - **Columns:** Choose which columns appear. Item and QTY are counted automatically and are not editable.
-- **build.json:** Optionally fill empty cells from a JSON file. Tick **build.json overwrites filled cells** only if the file should replace values you already typed.
-- **Thumbnails:** Optional pictures of top-level items, shown in the dialog only. They are not written into the CSV or Excel files.
+- The table is generated from the model. You can edit part number, description and material by hand.
 - **Apply + export** writes Fusion-writable fields back onto the components, then saves the export files in the folder you pick.
 
 ## Export files
@@ -21,20 +20,9 @@ In the output folder, named after the design (Fusion's ` v12` suffix dropped):
 
 - `<design>_BOM.csv`
 - `<design>_BOM.xlsx`
-- `<design>_BOM_report.txt` — filled cells, anything blocked, and anything still empty
+- `<design>_BOM_report.txt` — anything blocked, and anything still empty
 
 If no design is open, the add-in asks you to open one first.
-
-## build.json
-
-Any of these shapes work. Parts match by component name or part number (not case-sensitive):
-
-```json
-{"parts": [{"name": "Hinge leaf", "part_number": "Hinge-01", "description": "Door hinge leaf",
-            "material": "Aluminum 6061"}]}
-```
-
-also `{"bom": [...]}`, a plain list, or `{"Hinge leaf": {"pn": "Hinge-01", ...}}`. Accepted aliases: `pn`, `desc`, `mat`. Other keys (vendor, notes and the like) are ignored.
 
 ## Limits and known issues
 

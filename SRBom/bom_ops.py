@@ -1,7 +1,4 @@
 """Fusion-side BOM work: read components, count them, write fields back. Separate from the UI for testing."""
-import os
-import tempfile
-
 import adsk.core
 import adsk.fusion
 
@@ -64,44 +61,6 @@ def collect_tree(design):
 def collect_rows(design, style='parts'):
     return core.build_rows(collect_tree(design), style)
 
-
-THUMB_DIR = os.path.join(tempfile.gettempdir(), 'SparkRobotic', 'srbom_thumbs')
-
-
-def _thumb_path(doc_name, comp_id):
-    safe = ''.join(ch if ch.isalnum() or ch in '-_' else '_' for ch in comp_id)
-    d = os.path.join(THUMB_DIR, ''.join(ch if ch.isalnum() else '_' for ch in doc_name))
-    os.makedirs(d, exist_ok=True)
-    return os.path.join(d, safe + '.png')
-
-
-def make_thumbnails(app, design, rows, refresh=False, size=96):
-    """{component id: png path} for top-level rows. Cached per document + component. To render, every other
-    top-level occurrence is hidden briefly, the view is fitted and saved, then visibility and the camera are put
-    back exactly as they were."""
-    doc = app.activeDocument.name
-    want = {r['id']: _thumb_path(doc, r['id']) for r in core.thumb_rows(rows)}
-    todo = {i: p for i, p in want.items() if refresh or not os.path.isfile(p)}
-    if todo:
-        vp = app.activeViewport
-        cam = vp.camera
-        occs = design.rootComponent.occurrences
-        saved = [(occs.item(i), occs.item(i).isLightBulbOn) for i in range(occs.count)]
-        try:
-            for cid, path in todo.items():
-                for o, _ in saved:
-                    on = o.component.id == cid
-                    if o.isLightBulbOn != on:
-                        o.isLightBulbOn = on
-                vp.fit()
-                vp.saveAsImageFile(path, size, size)
-        finally:
-            for o, was in saved:
-                if o.isLightBulbOn != was:
-                    o.isLightBulbOn = was
-            vp.camera = cam
-            vp.refresh()
-    return {i: p for i, p in want.items() if os.path.isfile(p)}
 
 
 def find_material(app, design, name):

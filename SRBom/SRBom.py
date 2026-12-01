@@ -1,4 +1,4 @@
-"""SR BOM: count parts, fill fields from build.json or by hand, write them back, export CSV/Excel + a report."""
+"""SR BOM: count parts, edit fields by hand, write them back, export CSV/Excel + a report."""
 import os
 import sys
 import traceback
@@ -17,7 +17,7 @@ from . import bom_ops as ops  # noqa: E402
 CMD_ID = 'srBomCmd'
 SETTINGS = 'bom'
 _handlers = []
-_state = {'rows': [], 'filled': [], 'tree': [], 'gen': 0}
+_state = {'rows': [], 'tree': [], 'gen': 0}
 _last = {}  # the open command (live tests drive the dialog through it)
 
 
@@ -49,13 +49,12 @@ def _style(inputs):
     return next(k for k, n in core.STYLES if n == name)
 
 
-def _build_table(inputs, rows, cols, thumbs=None):
-    """(Re)build the BOM grid. thumbs: {component id: png} shown on top-level rows only (dialog only)."""
+def _build_table(inputs, rows, cols):
+    """(Re)build the BOM grid."""
     _state['gen'] += 1
     g = _state['gen']
-    show = (['thumb'] if thumbs is not None else []) + cols
-    widths = {'thumb': 2, 'item': 1, 'qty': 1, 'part_number': 3, 'description': 4, 'material': 3}
-    ratio = ':'.join(str(widths[k]) for k in show)
+    widths = {'item': 1, 'qty': 1, 'part_number': 3, 'description': 4, 'material': 3}
+    ratio = ':'.join(str(widths[k]) for k in cols)
     # Rebuild in place. A table deleted and re-added while the dialog is open stays hidden (seen live in
     # Fusion), so the column check boxes looked like they did nothing.
     table = inputs.itemById('bom')
@@ -66,16 +65,12 @@ def _build_table(inputs, rows, cols, thumbs=None):
         table.deleteRow(0)
     table.columnRatio = ratio
     ci = table.commandInputs
-    for c, k in enumerate(show):
-        head = '' if k == 'thumb' else core.HEADERS[k]
-        table.addCommandInput(ci.addTextBoxCommandInput('h%d_%d' % (g, c), '', '<b>%s</b>' % head, 1, True), 0, c)
+    for c, k in enumerate(cols):
+        table.addCommandInput(ci.addTextBoxCommandInput('h%d_%d' % (g, c), '', '<b>%s</b>' % core.HEADERS[k], 1, True), 0, c)
     for r, row in enumerate(rows):
-        for c, k in enumerate(show):
+        for c, k in enumerate(cols):
             iid = 'c%d_%d_%s' % (g, r, k)
-            if k == 'thumb':
-                path = (thumbs or {}).get(row['id']) if row.get('top') else None
-                inp = ci.addImageCommandInput(iid, '', path) if path else ci.addTextBoxCommandInput(iid, '', '', 1, True)
-            elif k in core.EDITABLE:
+            if k in core.EDITABLE:
                 inp = ci.addStringValueInput(iid, '', str(row.get(k, '')))
             else:
                 val = str(row.get(k, ''))
@@ -98,21 +93,9 @@ def _read_table(inputs):
     return _state['rows']
 
 
-def _write_table(inputs):
-    table = inputs.itemById('bom')
-    if table is None:
-        return
-    for r, row in enumerate(_state['rows']):
-        for k in core.EDITABLE:
-            c = _cell(table, r, k)
-            if c:
-                c.value = row.get(k, '')
 
-
-def _refresh(inputs, new_rows=False, refresh_thumbs=False):
+def _refresh(inputs, new_rows=False):
     """Rebuild rows for the chosen style (keeping typed edits) and redraw the grid."""
-    app = adsk.core.Application.get()
-    design = adsk.fusion.Design.cast(app.activeProduct)
     if new_rows:
         merged = core.merge_edits(_read_table(inputs))
         _state['rows'] = core.spread_edits(core.build_rows(_state['tree'], _style(inputs)), merged)
@@ -120,17 +103,10 @@ def _refresh(inputs, new_rows=False, refresh_thumbs=False):
             m = next((x for x in merged if x.get('id') == r['id']), None)
             if m:
                 r['_orig'] = dict(m['_orig'])
-    thumbs = None
-    if inputs.itemById('thumbs').value:
-        try:
-            thumbs = ops.make_thumbnails(app, design, _state['rows'], refresh_thumbs)
-        except Exception as e:
-            thumbs = {}
-            _ui().messageBox('Thumbnails failed: %s' % e, 'SR BOM')
     rows = _state['rows']
     pieces = sum(r['qty'] for r in rows if r.get('top'))
     inputs.itemById('count').formattedText = '%d rows, %d top-level pieces' % (len(rows), pieces)
-    _build_table(inputs, rows, _columns(inputs), thumbs)
+    _build_table(inputs, rows, _columns(inputs))
 
 
 class _Created(adsk.core.CommandCreatedEventHandler):
@@ -149,9 +125,6 @@ class _Created(adsk.core.CommandCreatedEventHandler):
             s = settings.load(SETTINGS, core.DEFAULTS)
             inputs.addStringValueInput('folder', 'Output folder', s.get('folder') or os.path.expanduser('~'))
             inputs.addBoolValueInput('browse', 'Choose folder...', False, '', False)
-            inputs.addStringValueInput('bjson', 'build.json', s.get('build_json') or '')
-            inputs.addBoolValueInput('fill', 'Fill from build.json...', False, '', False)
-            inputs.addBoolValueInput('overwrite', 'build.json overwrites filled cells', True, '', False)
             inputs.addBoolValueInput('csv', 'Export CSV', True, '', True)
             inputs.addBoolValueInput('xlsx', 'Export Excel (.xlsx)', True, '', True)
             dd = inputs.addDropDownCommandInput('style', 'BOM style', adsk.core.DropDownStyles.TextListDropDownStyle)
@@ -162,12 +135,8 @@ class _Created(adsk.core.CommandCreatedEventHandler):
             grp.isExpanded = False
             for k, head in core.COLUMNS:
                 grp.children.addBoolValueInput('col_' + k, head, True, '', k in cols)
-            inputs.addBoolValueInput('thumbs', 'Thumbnails (top-level items, dialog only)', True, '',
-                                     bool(s.get('thumbs')))
-            inputs.addBoolValueInput('rethumb', 'Redo thumbnails', False, '', False)
             _state['tree'] = ops.collect_tree(design)
             _state['rows'] = core.build_rows(_state['tree'], _style(inputs))
-            _state['filled'] = []
             inputs.addTextBoxCommandInput('count', 'Part count', '', 1, True)
             _refresh(inputs)
             inputs.addTextBoxCommandInput('note', '', 'Part number, description and material are written to the '
@@ -183,37 +152,15 @@ class _Changed(adsk.core.InputChangedEventHandler):
     def notify(self, args):
         try:
             inp, inputs = args.input, _root_inputs(args)
-            if inp.id == 'style' or inp.id.startswith('col_') or inp.id == 'thumbs':
+            if inp.id == 'style' or inp.id.startswith('col_'):
                 _read_table(inputs)
                 _refresh(inputs, new_rows=inp.id == 'style')
-            elif inp.id == 'rethumb' and inp.value:
-                inp.value = False
-                _read_table(inputs)
-                if inputs.itemById('thumbs').value:
-                    _refresh(inputs, refresh_thumbs=True)
             elif inp.id == 'browse' and inp.value:
                 inp.value = False
                 dlg = _ui().createFolderDialog()
                 dlg.title = 'BOM output folder'
                 if dlg.showDialog() == adsk.core.DialogResults.DialogOK:
                     inputs.itemById('folder').value = dlg.folder
-            elif inp.id == 'fill' and inp.value:
-                inp.value = False
-                path = inputs.itemById('bjson').value.strip()
-                if not os.path.isfile(path):
-                    dlg = _ui().createFileDialog()
-                    dlg.title = 'Pick build.json'
-                    dlg.filter = 'JSON (*.json)'
-                    if dlg.showOpen() != adsk.core.DialogResults.DialogOK:
-                        return
-                    path = dlg.filename
-                    inputs.itemById('bjson').value = path
-                _read_table(inputs)
-                table = core.load_build_json(path)
-                got = core.fill_from_build(_state['rows'], table, inputs.itemById('overwrite').value)
-                _state['filled'] += got
-                _write_table(inputs)
-                _ui().messageBox('Filled %d cells from build.json.' % len(got), 'SR BOM')
         except Exception:
             _ui().messageBox(traceback.format_exc())
 
@@ -234,10 +181,9 @@ class _Execute(adsk.core.CommandEventHandler):
                 old = next((t for t in typed if t.get('id') == r['id']), {})
                 for k in core.EDITABLE:
                     r[k] = r[k] or old.get(k, '')
-            out = run_exports(folder, app.activeDocument.name, rows, blocked, _state['filled'],
+            out = run_exports(folder, app.activeDocument.name, rows, blocked,
                               inputs.itemById('csv').value, inputs.itemById('xlsx').value, cols)
-            settings.save(SETTINGS, {'folder': folder, 'build_json': inputs.itemById('bjson').value.strip(),
-                                     'style': style, 'columns': cols, 'thumbs': inputs.itemById('thumbs').value})
+            settings.save(SETTINGS, {'folder': folder, 'style': style, 'columns': cols})
             emp = core.empty_cells(rows)
             _ui().messageBox('Written: %s\nBlocked: %d   Still empty: %d\nDetails in the report file.'
                              % (', '.join(os.path.basename(p) for p in out), len(blocked), len(emp)), 'SR BOM')
@@ -245,7 +191,7 @@ class _Execute(adsk.core.CommandEventHandler):
             _ui().messageBox('SR BOM failed:\n' + traceback.format_exc())
 
 
-def run_exports(folder, doc_name, rows, blocked, filled, csv=True, xlsx=True, columns=None):
+def run_exports(folder, doc_name, rows, blocked, csv=True, xlsx=True, columns=None):
     os.makedirs(folder, exist_ok=True)
     base = os.path.join(folder, safe_name(doc_name) + '_BOM')
     out = []
@@ -256,7 +202,7 @@ def run_exports(folder, doc_name, rows, blocked, filled, csv=True, xlsx=True, co
     if xlsx:
         out.append(core.write_xlsx(base + '.xlsx', rows, columns=columns))
     with open(base + '_report.txt', 'w', encoding='utf-8') as f:
-        f.write(core.report(rows, blocked, filled))
+        f.write(core.report(rows, blocked))
     out.append(base + '_report.txt')
     return out
 
