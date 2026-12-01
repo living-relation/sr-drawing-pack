@@ -107,7 +107,9 @@ def test_generate_writes_a_sheet_from_the_read_folder(tmp_path):
         json.dump(_occurrences(), handle)
     result = generate(str(tmp_path), open_editor=False)
     assert os.path.isfile(result['pdf']) and os.path.getsize(result['pdf']) > 100
-    doc = json.load(open(result['json'], encoding='utf-8'))
+    from sheet2d.drawingfile import read_drawing_file
+    assert os.path.basename(result['drawing']) == 'DRAFT-BRACKET V3.srdrawing'  # no part number yet (ADR-075)
+    doc = read_drawing_file(result['drawing'], register=False)['document']
     assert doc['properties']['project'] == 'Spark Robotic / Rig 4'
     assert doc['properties']['title'] == 'BRACKET V3'
     rows = {(r['desc'], r['qty'], r['pn']) for r in doc['bom']}
@@ -146,11 +148,11 @@ def test_editor_script_is_the_drawing_editor_inside_the_addin():
 
 def test_launch_editor_opens_the_drawing_with_its_model(tmp_path):
     calls = []
-    json_path = os.path.join(str(tmp_path), 'drawing.json')
-    launch_editor(json_path, popen=lambda argv: calls.append(argv) or 'proc', read_folder=str(tmp_path))
+    drawing = os.path.join(str(tmp_path), 'DRAFT-BRACKET.srdrawing')
+    launch_editor(drawing, popen=lambda argv: calls.append(argv) or 'proc', read_folder=str(tmp_path))
     argv = calls[0]
     assert argv[1].endswith(os.path.join('drawing_editor', 'server.py'))
-    assert argv[argv.index('--drawing') + 1] == json_path
+    assert argv[argv.index('--drawing') + 1] == drawing
     assert argv[argv.index('--fusion') + 1] == str(tmp_path)
     assert '--open' in argv
 

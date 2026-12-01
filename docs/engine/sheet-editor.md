@@ -107,7 +107,8 @@ The PDF embeds DejaVu Sans (the same family as the filed drawings), subset to th
 ## Sheets, projection and view styles
 
 - **Sheets.** Sheet 1 draws the full title block and the rev table. Sheets 2 and on draw the continuation block
-  (SPEC "Sheets"): DESCRIPTION, DWG NO., REV, SHEET n OF m and the block tolerance; no rev table. Only sheet 1 uses
+  (SPEC "Sheets"): DESCRIPTION, DWG NO., SCALE (that sheet's scale, ADR-075), REV, SHEET n OF m and the block
+  tolerance; no rev table. Only sheet 1 uses
   the full block. All sheets share one size; `set_sheet_size` changes every sheet, and `check` warns about an old
   drawing that mixes sizes. A drawing can keep its own continuation format under `formats['B:continuation']`.
 - **Projection.** Third angle (default): top above front, right to the right. First angle (`set_projection`): top
@@ -307,7 +308,7 @@ The STEP read time is printed but not counted, because the add-in would take the
 
 Run each step as its own short Fusion script (for example through the Fusion MCP), with a pause between calls. The script loads `fusion_read.py` by file path and calls one step. It never sleeps or polls inside Fusion. Do not call the add-in's `run()` or `stop()`.
 
-The **SR Drawing** button does this from inside Fusion, after the automatic part numbers and drawing checks (ADR-072). Each step is its own event and stays under 5 seconds. Mesh chunks use a 3 second budget. When the read is finished, Fusion starts `generate_sheet.py` in another process and does not wait. That process writes `drawing.json` and `sheet.pdf` in the temp folder and opens the drawing editor (`SRDrawing/drawing_editor/server.py --drawing drawing.json --fusion READ_FOLDER --open`; see its README). Fusion's window is free the whole time the sheet is built.
+The **SR Drawing** button does this from inside Fusion, after the automatic part numbers and drawing checks (ADR-072). Each step is its own event and stays under 5 seconds. Mesh chunks use a 3 second budget. When the read is finished, Fusion starts `generate_sheet.py` in another process and does not wait. That process writes the drawing file and `sheet.pdf` in the temp folder and opens the drawing editor on it (`SRDrawing/drawing_editor/server.py --drawing <file>.srdrawing --fusion READ_FOLDER --open`; see its README). The drawing file is `<part number>.srdrawing` when the design has a vault number, else `DRAFT-<title>.srdrawing`; Save in the editor renames a draft to its part number once it has one (ADR-075). Fusion's window is free the whole time the sheet is built.
 
 With no meshes, the sheet still has front, top, right and trimetric frames, a BOM from the component names (part number blank when the read has none), balloons on the trimetric view, and the company / project line from the design. With meshes, the same sheet gets view lines from the current builder.
 

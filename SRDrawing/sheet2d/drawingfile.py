@@ -1,4 +1,5 @@
-"""The editable drawing file: one JSON file, `<part number>.srdrawing` (ADR-059, SPEC lifecycle step 5).
+"""The editable drawing file: one JSON file, `<part number>.srdrawing` (ADR-059, SPEC lifecycle step 5), or
+`DRAFT-<title>.srdrawing` until the drawing has a part number (ADR-075).
 
 It holds the drawing dict the commands work on (sheets, view frames, title
 fields, rev log, BOM rows and placement, notes, dimensions, callouts,
@@ -13,18 +14,40 @@ import os
 FORMAT = 'srdrawing'
 VERSION = 0
 EXTENSION = '.srdrawing'
+DRAFT_PREFIX = 'DRAFT-'
 DECIMALS = 4  # model mm: 0.1 micron
 _BAD_NAME = set('<>:"/\\|?*')
 
 
-def file_name(part_number):
-    """'<part number>.srdrawing'. A blank number, or one that is not a safe file name, is refused."""
+def file_name(part_number, title=None):
+    """'<part number>.srdrawing', or 'DRAFT-<title>.srdrawing' for a drawing with no part number yet (ADR-075).
+
+    A part number that is not a safe file name is refused; so is a draft with no title. In a title, characters a
+    file name cannot hold become '_'."""
     pn = (part_number or '').strip()
-    if not pn:
-        raise ValueError('a drawing file is named by its part number; this drawing has none')
-    if set(pn) & _BAD_NAME or pn in ('.', '..'):
-        raise ValueError('part number %r cannot be a file name' % pn)
-    return pn + EXTENSION
+    if pn:
+        if set(pn) & _BAD_NAME or pn in ('.', '..'):
+            raise ValueError('part number %r cannot be a file name' % pn)
+        return pn + EXTENSION
+    safe = ''.join('_' if ch in _BAD_NAME or ord(ch) < 32 else ch for ch in (title or '')).strip(' .')
+    if not safe:
+        raise ValueError('a drawing with no part number is named by its title; this drawing has neither')
+    return DRAFT_PREFIX + safe + EXTENSION
+
+
+def is_draft_name(path):
+    """True for a 'DRAFT-<title>.srdrawing' file."""
+    name = os.path.basename(path or '')
+    return name.startswith(DRAFT_PREFIX) and name.lower().endswith(EXTENSION)
+
+
+def numbered_path(path, document):
+    """Where a draft drawing file goes once the drawing has a part number: '<part number>.srdrawing' in the same
+    folder (ADR-075). Any other file name, or a drawing still without a number, keeps its path."""
+    pn = ((document or {}).get('properties') or {}).get('pn')
+    if not is_draft_name(path) or not (pn or '').strip():
+        return path
+    return os.path.join(os.path.dirname(path), file_name(pn))
 
 
 def step_fingerprint(path):

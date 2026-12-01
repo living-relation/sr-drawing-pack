@@ -9,6 +9,7 @@ import os
 import tempfile
 
 from sheet2d.commands import execute
+from sheet2d.drawingfile import numbered_path
 from sheet2d.model import DrawingDocument, layout_bom
 from sheet2d.scene import build_scene
 from sheet2d.viewsheet import project_display, register_view_geometry, reproject_sharper, view_geometry
@@ -280,14 +281,19 @@ class Session(object):
             raise ValueError('this drawing was not made by SR Drawing from a Fusion design, so it has no model '
                              'to send to the vault; open the design in Fusion and click SR Drawing')
         wanted = [r for r in (a.get('wanted') or ['drawing_pdf']) if r in package.CHECKLIST_ROLES]
-        files = {'drawing_pdf': exports.export_pdf(self.doc, self._beside('.pdf'))['path']}
+        files = {}
+        if 'drawing_source' in wanted:
+            # First, so a numbered draft is renamed before the PDF and DXF are named beside it.
+            if self.path and docio.is_srdrawing(self.path):
+                files['drawing_source'] = self._save(self.path)['path']
+            else:
+                files['drawing_source'] = numbered_path(self._beside('.srdrawing'), self.doc)
+                docio.save(self.doc, files['drawing_source'], source=self.source)
+        files['drawing_pdf'] = exports.export_pdf(self.doc, self._beside('.pdf'))['path']
         self.exports['pdf'] = files['drawing_pdf']
         if 'drawing_dxf' in wanted:
             files['drawing_dxf'] = exports.export_dxf(self.doc, self._beside('.dxf'))['paths'][0]
             self.exports['dxf'] = files['drawing_dxf']
-        if 'drawing_source' in wanted:
-            files['drawing_source'] = self._beside('.srdrawing')
-            docio.save(self.doc, files['drawing_source'], source=self.source)
         attachments = {r: p for r, p in (a.get('attachments') or {}).items() if r in package.OUTSIDE_ROLES and p}
         out_root = os.path.join(self.work['folder'], 'packages')
         try:
@@ -315,12 +321,23 @@ class Session(object):
                 'ticked': package.default_outputs(ptype)}
 
     def _save(self, path):
+        """Write the drawing. A DRAFT-<title>.srdrawing whose drawing now has a part number is saved as
+        <part number>.srdrawing and the draft file goes (ADR-075); another drawing's file is never overwritten."""
         if not path:
             raise ValueError('choose where to save the drawing (Save as)')
-        docio.save(self.doc, path, source=self.source)
-        self.path = path
+        target = numbered_path(path, self.doc)
+        if target != path and os.path.exists(target):
+            raise ValueError('not saved: %s is already there (another drawing with this part number); '
+                             'save this one under another name (Save as)' % os.path.basename(target))
+        docio.save(self.doc, target, source=self.source)
+        out = {'path': target}
+        if target != path:
+            if os.path.isfile(path):
+                os.remove(path)
+            out['renamed_from'] = path
+        self.path = target
         self.dirty = False
-        return {'path': path}
+        return out
 
     def _beside(self, ext):
         if self.path:

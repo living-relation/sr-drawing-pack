@@ -93,6 +93,9 @@ def build_drawing(out_dir):
             })['document']
     project = company_project(occurrences.get('company') or '', occurrences.get('project') or '')
     doc = execute(doc, 'set_title', {'field': 'project', 'value': project})['document']
+    number = drawing_number(out_dir)
+    if number:
+        doc = execute(doc, 'set_title', {'field': 'pn', 'value': number})['document']
     rows = with_part_numbers(component_rows(occurrences), out_dir)
     if rows:
         doc = execute(doc, 'bom_from_components', {
@@ -113,36 +116,50 @@ def _parts(out_dir):
     return parts
 
 
+def drawing_number(out_dir):
+    """The design's own vault number (the root component's, after the automatic numbering), or '' when it has
+    none: the drawing is then a DRAFT (ADR-058, ADR-075). A number Fusion made up is not a vault number."""
+    from srdp_lifecycle.flow import load_work
+    from srdp_lifecycle.part_numbers import is_vault_number
+    work = load_work(out_dir)
+    records = (work or {}).get('records') or []
+    number = (records[0].get('part_number') or '').strip() if records else ''
+    return number if is_vault_number(number) else ''
+
+
 def write_outputs(out_dir, doc):
-    """(json path, pdf path)."""
-    json_path = os.path.join(out_dir, 'drawing.json')
+    """(drawing file path, pdf path). The drawing is saved as its editable file, <part number>.srdrawing or
+    DRAFT-<title>.srdrawing (ADR-059, ADR-075), with the fingerprint of the STEP the flow kept for the vault."""
+    from sheet2d.drawingfile import file_name, write_drawing_file
+    from srdp_lifecycle.flow import load_work
+    props = doc.get('properties') or {}
+    path = os.path.join(out_dir, file_name(props.get('pn'), props.get('title') or 'DRAWING'))
+    step = ((load_work(out_dir) or {}).get('step')) or None
+    write_drawing_file(path, doc, step_path=step if step and os.path.isfile(step) else None)
     pdf_path = os.path.join(out_dir, 'sheet.pdf')
-    with open(json_path, 'w', encoding='utf-8', newline='\n') as handle:
-        json.dump(doc, handle, indent=1)
-        handle.write('\n')
     export_pdf(DrawingDocument.from_dict(doc), pdf_path)
-    return json_path, pdf_path
+    return path, pdf_path
 
 
-def launch_editor(json_path, popen=None, read_folder=None):
-    """Open the drawing editor window on this drawing. read_folder (the Fusion read) lets it draw the view
-    lines again, since they are not in drawing.json. Returns the process, or None."""
+def launch_editor(drawing_path, popen=None, read_folder=None):
+    """Open the drawing editor window on this drawing file. read_folder (the Fusion read) is the model, for new
+    views and display changes. Returns the process, or None."""
     script = editor_script()
     if script is None:
         return None
     from sheet_job import find_python, popen_quiet
-    argv = [find_python(), script, '--drawing', json_path, '--open']
+    argv = [find_python(), script, '--drawing', drawing_path, '--open']
     if read_folder:
         argv += ['--fusion', read_folder]
     return popen_quiet(argv, popen)
 
 
 def generate(out_dir, open_editor=False, popen=None):
-    """Write drawing.json and sheet.pdf. Open the editor when asked. Do not wait."""
+    """Write the drawing file and sheet.pdf. Open the editor when asked. Do not wait."""
     doc = build_drawing(out_dir)
-    json_path, pdf_path = write_outputs(out_dir, doc)
-    editor = launch_editor(json_path, popen, read_folder=out_dir) if open_editor else None
-    return {'json': json_path, 'pdf': pdf_path, 'editor': editor, 'project': doc['properties'].get('project') or ''}
+    path, pdf_path = write_outputs(out_dir, doc)
+    editor = launch_editor(path, popen, read_folder=out_dir) if open_editor else None
+    return {'drawing': path, 'pdf': pdf_path, 'editor': editor, 'project': doc['properties'].get('project') or ''}
 
 
 def main(argv):

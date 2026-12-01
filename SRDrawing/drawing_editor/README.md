@@ -19,7 +19,7 @@ By hand, from the repo folder:
 ```
 python SRDrawing/drawing_editor/server.py --sample
 python SRDrawing/drawing_editor/server.py --drawing PRT-0001.srdrawing     (no model needed)
-python SRDrawing/drawing_editor/server.py --drawing drawing.json --fusion READ_FOLDER
+python SRDrawing/drawing_editor/server.py --drawing DRAFT-BRACKET.srdrawing --fusion READ_FOLDER   (what SR Drawing opens)
 python SRDrawing/drawing_editor/server.py --step model.step        (needs OCP)
 ```
 
@@ -59,6 +59,10 @@ the engine's own reader and writer (`sheet2d.drawingfile`): the drawing, each vi
 (`link: {parent, side, linked}`), every view's 2D lines and the fingerprint of the STEP the views came from
 (known when the editor was started with `--step`, or kept from the `.srdrawing` it opened). So a saved drawing
 reopens with its view lines and without the STEP or Fusion.
+
+File names (ADR-075): `<part number>.srdrawing`, or `DRAFT-<title>.srdrawing` while the drawing has no part
+number. Save on a `DRAFT-` file whose drawing now has a part number writes `<part number>.srdrawing` beside it and
+removes the draft file; if that name is already taken by another drawing, nothing is written and Save says so.
 
 Any other name writes the engine's drawing JSON, which has the links but no view lines; with the model
 (`--fusion` or `--step`) the editor draws them again on open.
