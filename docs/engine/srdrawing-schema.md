@@ -1,7 +1,9 @@
 # Drawing file schema (`.srdrawing`, version 0)
 
 The editable drawing file (ADR-059, SPEC "Design lifecycle" step 5). One JSON file per drawing, named
-`<part number>.srdrawing` (`sheet2d.drawingfile.file_name`). PDF and DXF are exports of it. It opens without the
+`<part number>.srdrawing`, or `DRAFT-<title>.srdrawing` while the drawing has no part number; once numbered, Save
+renames the draft to `<part number>.srdrawing` (ADR-075; `sheet2d.drawingfile.file_name`, `numbered_path`).
+SR Drawing writes this file in its work folder and opens the editor on it. PDF and DXF are exports of it. It opens without the
 STEP: every view's 2D lines are inside it. The engine reads and writes it; the editor and the Fusion add-in use the
 same functions or commands:
 
@@ -161,5 +163,5 @@ An `analytic: true` flag marks a curve taken from the model's own circle or elli
   the top level, in `source` or in `document` itself do not. Ask for a new key in the schema instead.
 - Change the meaning of a key, or remove one: bump `version` and keep a reader for the old one.
 - The file is written under a temporary name and renamed, so a stopped save never leaves half a file.
-- A drawing with no part number has no file name yet (`file_name` refuses a blank number); see the open question
-  in the PR that added this file.
+- A drawing with no part number is `DRAFT-<title>.srdrawing` (characters a file name cannot hold become `_`).
+  Save never overwrites another drawing's `<part number>.srdrawing`.

@@ -29,7 +29,7 @@ EXT = {'front': (0, 400, 0, 200), 'top': (0, 400, 0, 150), 'right': (0, 150, 0, 
 def test_continuation_template_has_only_the_spec_fields():
     full = {b['field'] for b in default_template('B')['boxes']}
     cont = {b['field'] for b in default_template('B', continuation=True)['boxes']}
-    assert cont == {'pn', 'title', 'rev', 'sheet', 'tol'}
+    assert cont == {'pn', 'title', 'scale', 'rev', 'sheet', 'tol'}  # SCALE added by ADR-075
     assert 'material' in full and 'material' not in cont
 
 

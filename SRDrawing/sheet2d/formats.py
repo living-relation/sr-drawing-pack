@@ -110,7 +110,8 @@ def default_template(size='B', continuation=False):
 
 
 def _continuation_template(size):
-    """Sheet 2 and on: a two-row block (description; drawing number, rev, sheet) and the tolerance block."""
+    """Sheet 2 and on: a two-row block (description; drawing number, scale, rev, sheet) and the tolerance block.
+    SCALE is this sheet's scale (ADR-075)."""
     first = default_template(size)
     by_id = {b['id']: b for b in first['boxes']}
     tol = dict(by_id['tol'])
@@ -126,7 +127,8 @@ def _continuation_template(size):
 
     boxes = [
         box('title', x0, y0 + row, block_w, row, 'title', 'DESCRIPTION'),
-        box('pn', x0, y0, 110 * k, row, 'pn', 'DWG NO.'),
+        box('pn', x0, y0, 82 * k, row, 'pn', 'DWG NO.'),
+        box('scale', x0 + 82 * k, y0, 28 * k, row, 'scale', 'SCALE'),
         box('rev', x0 + 110 * k, y0, 28 * k, row, 'rev', 'REV'),
         box('sheet', x0 + 138 * k, y0, block_w - 138 * k, row, 'sheet', 'SHEET'),
         tol,
