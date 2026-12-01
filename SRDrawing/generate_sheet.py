@@ -154,11 +154,25 @@ def launch_editor(drawing_path, popen=None, read_folder=None):
     return popen_quiet(argv, popen)
 
 
+def start_step_copy(out_dir, popen=None):
+    """Start writing the AP242 copy of the vault STEP in another process (ADR-076), so it is ready by Save to
+    vault (which makes it itself if not). Returns the process, or None when the flow kept no STEP."""
+    from srdp_lifecycle.flow import load_work
+    step = (load_work(out_dir) or {}).get('step')
+    if not step or not os.path.isfile(step):
+        return None
+    from sheet_job import find_python, popen_quiet
+    script = os.path.join(_HERE, 'srdp_lifecycle', 'stepcopy.py')
+    return popen_quiet([find_python(), script, step], popen)
+
+
 def generate(out_dir, open_editor=False, popen=None):
-    """Write the drawing file and sheet.pdf. Open the editor when asked. Do not wait."""
+    """Write the drawing file and sheet.pdf. Open the editor when asked, and start the AP242 copy. Do not wait."""
     doc = build_drawing(out_dir)
     path, pdf_path = write_outputs(out_dir, doc)
     editor = launch_editor(path, popen, read_folder=out_dir) if open_editor else None
+    if open_editor:
+        start_step_copy(out_dir, popen)
     return {'drawing': path, 'pdf': pdf_path, 'editor': editor, 'project': doc['properties'].get('project') or ''}
 
 

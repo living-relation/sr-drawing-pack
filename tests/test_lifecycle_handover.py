@@ -115,7 +115,7 @@ def test_build_handover_v2(tmp_path):
     assert h['render_mode'] == 'Exact Lines'
     assert h['step_sha256'] == fp and h['step_protocol'] == 'AP242'
     assert h['files'] == [
-        {'role': 'step', 'name': 'm.step', 'sha256': fp, 'made_from': None},
+        {'role': 'step', 'name': 'm.step', 'sha256': fp, 'made_from': None, 'protocol': 'AP242'},  # ADR-076
         {'role': 'bom_json', 'name': 'm.bom.json', 'sha256': hashlib.sha256(b'{}').hexdigest(), 'made_from': fp},
     ]
     assert h['children'] == kids

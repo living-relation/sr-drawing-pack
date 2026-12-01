@@ -225,6 +225,10 @@ class Session(object):
             return {'key': key}
         if name == 'set_view_display':
             return self._set_view_display(a)
+        if name == 'set_editor_window':
+            # A setting for the next time the editor opens (ADR-076), not a drawing edit: no undo step.
+            from . import window
+            return {'editor_window': window.save_mode(a.get('mode'))}
         if name == 'undo':
             if not self.undo_stack:
                 return {'undone': False}
@@ -399,5 +403,7 @@ class Session(object):
                          'dirty': self.dirty}
         scene['exports'] = dict(self.exports)
         scene['vault'] = self.vault_panel()
+        from . import window
+        scene['editor_window'] = {'mode': window.load_mode(), 'modes': [[m, window.LABELS[m]] for m in window.MODES]}
         scene['result'] = result
         return scene

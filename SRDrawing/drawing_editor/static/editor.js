@@ -76,6 +76,20 @@ function draw() {
   part();
   list();
   status();
+  editorWindow();
+}
+
+function editorWindow() {
+  var sel = $('editor-window');
+  var ew = scene.editor_window || {modes: []};
+  sel.innerHTML = '';
+  ew.modes.forEach(function (pair) {
+    var o = document.createElement('option');
+    o.value = pair[0];
+    o.textContent = pair[1];
+    sel.appendChild(o);
+  });
+  sel.value = ew.mode;
 }
 
 function sizeSheet() {
@@ -524,7 +538,7 @@ $('pdf').addEventListener('click', function () {
 $('dxf').addEventListener('click', function () {
   run('export_dxf', {}, function (r) {
     say('DXF written: ' + r.paths.map(esc).join(', ') +
-        (r.pictures_left_out ? ' (logo picture left out: DXF R12 has no pictures)' : '') +
+        (r.pictures_left_out ? ' (logo and shaded pictures left out: DXF R12 has lines only)' : '') +
         ' <a href="/api/file?kind=dxf">download</a>');
   });
 });
@@ -532,6 +546,9 @@ $('undo').addEventListener('click', function () { run('undo'); });
 $('vault').addEventListener('click', openVault);
 $('vault-go').addEventListener('click', saveToVault);
 $('zoom').addEventListener('change', function () { zoom = $('zoom').value; sizeSheet(); });
+$('editor-window').addEventListener('change', function () {
+  run('set_editor_window', {mode: $('editor-window').value});
+});
 $('add-sheet').addEventListener('click', function () { run('add_sheet'); });
 $('remove-sheet').addEventListener('click', function () {
   var name = (scene.sheet.name || scene.sheet.id);

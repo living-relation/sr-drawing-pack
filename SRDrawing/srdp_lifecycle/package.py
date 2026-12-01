@@ -27,6 +27,7 @@ ROLE_LABELS = {
 }
 ROLE_EXT = {
     'step': ('.step', '.stp'),
+    'step_ap242': ('.step', '.stp'),
     'bom_json': ('.json',),
     'drawing_pdf': ('.pdf',),
     'drawing_dxf': ('.dxf',),
@@ -88,15 +89,19 @@ def build_package(out_root, handover, files, wanted):
     os.makedirs(folder)
     fp = handover['step_sha256']
     entries = []
-    always = ['step'] + (['bom_json'] if files.get('bom_json') else [])     # the model and its data file
+    # The model (Fusion's AP214 STEP, the fingerprint; its AP242 copy, ADR-076) and its data file.
+    always = ['step'] + [r for r in ('step_ap242', 'bom_json') if files.get(r)]
     for role in always + [r for r in wanted if r not in always]:
         src = files[role]
         dst = os.path.join(folder, os.path.basename(src))
         if os.path.exists(dst):
             raise PackageError('two files are both named %s' % os.path.basename(src))
         shutil.copy2(src, dst)
-        entries.append({'role': role, 'name': os.path.basename(dst), 'sha256': ho.sha256_file(dst),
-                        'made_from': None if role == 'step' else fp})
+        entry = {'role': role, 'name': os.path.basename(dst), 'sha256': ho.sha256_file(dst),
+                 'made_from': None if role == 'step' else fp}
+        if role in ('step', 'step_ap242'):
+            entry['protocol'] = ho.step_protocol(dst)
+        entries.append(entry)
     record = dict(handover, files=entries)
     if 'drawing_source' in wanted:
         record['drawing_source'] = os.path.basename(files['drawing_source'])

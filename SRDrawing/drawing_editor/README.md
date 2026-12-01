@@ -11,8 +11,10 @@ the engine's one sheet item list (`sheet2d.render.render_sheets`), so they canno
 ## Run it
 
 From Fusion: the **SR Drawing** button reads the design, `generate_sheet.py` builds the drawing, then starts this
-editor with the drawing and the read folder (`--drawing ... --fusion ... --open`). The page opens in the
-default browser.
+editor with the drawing and the read folder (`--drawing ... --fusion ... --open`). The page opens as a tab in the
+default browser, or as an app window with no address bar (Edge or Chrome with `--app`), whichever **Open as** in
+the editor's top bar says (ADR-076; default: browser tab; kept in `%APPDATA%\SRDrawing\editor.json`, used the next
+time the editor opens). With no Edge or Chrome on the PC, an app window falls back to a tab.
 
 By hand, from the repo folder:
 

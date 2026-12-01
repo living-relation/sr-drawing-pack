@@ -77,7 +77,10 @@ def children_from_sidecar(sidecar, overrides=None):
 
 
 def _file_entry(role, path, made_from):
-    return {'role': role, 'name': os.path.basename(path), 'sha256': sha256_file(path), 'made_from': made_from}
+    entry = {'role': role, 'name': os.path.basename(path), 'sha256': sha256_file(path), 'made_from': made_from}
+    if role in ('step', 'step_ap242'):
+        entry['protocol'] = step_protocol(path)
+    return entry
 
 
 def build(item, step_path, files=None, children=None, render_mode='', rev='', drawing_source=None):

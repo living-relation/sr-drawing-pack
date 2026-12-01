@@ -8,7 +8,8 @@
 --fusion   the folder fusion_read.py wrote: the model, used to draw view lines and make new views
 --step     a STEP file as the model (needs OCP and the repo's dev/step_mesh.py)
 --sample   the engine's two-sheet sample drawing, to try the editor
---open     open the page in the default browser (the add-in passes this)
+--open     open the page (the add-in passes this): a browser tab, or an app window with no address bar, as the
+           editor-window setting says (ADR-076; set on the page, kept in %APPDATA%\\SRDrawing\\editor.json)
 --port     default 8770. A busy port is refused; with --open a free port is picked instead.
 
 Standard library only; bound to 127.0.0.1. Opened from Fusion by generate_sheet.launch_editor.
@@ -132,6 +133,12 @@ def _model(fusion=None, step=None):
     return None
 
 
+def open_editor_page(url):
+    """Open the page the way the editor-window setting says: a browser tab (default) or an app window (ADR-076)."""
+    from drawing_editor import window
+    return window.open_page(url, window.load_mode())
+
+
 def source_of(step):
     """The STEP name and fingerprint a drawing made from it records (ADR-060), or None without a STEP."""
     if not step:
@@ -178,8 +185,7 @@ def main(argv=None):
     url = 'http://127.0.0.1:%d/' % httpd.server_address[1]
     print('Drawing editor: %s' % url)
     if args.open:
-        import webbrowser
-        webbrowser.open(url)
+        print('Opened as: %s' % open_editor_page(url))
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
