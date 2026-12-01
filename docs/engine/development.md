@@ -12,7 +12,7 @@ Load the `SRDrawing` folder into Fusion as described in [Install](install.md).
 
 ## Layout
 
-- `SRDrawing/` — the Fusion add-in (junction this folder into Scripts). Entry point: `SRDrawing.py` and `SRDrawing.manifest`.
+- `SRDrawing/` — the Fusion add-in (Fusion loads this folder straight from the clone). Entry point: `SRDrawing.py` and `SRDrawing.manifest`.
 - `SRDrawing/sheet2d/` — the size B sheet editor. Pure Python, no Fusion import. The command API is `sheet2d.commands.execute`. See [Sheet editor](sheet-editor.md).
 - `tests/` — checks that do not need Fusion (manifest, the sheet model, rev letters, BOM split, balloons).
 - `dev/fusion_smoke.py` — live test that runs inside Fusion.
