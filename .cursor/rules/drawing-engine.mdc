@@ -12,10 +12,13 @@ Where this file and `docs/DECISIONS.md` disagree, DECISIONS wins. Sheet layout r
 
 ## Lines and views
 - Lines come from exact solid edges. A mesh is only the GPU visibility (depth) buffer. The old mesh engine is retired.
-- Two view modes: DRAFT = XQ Quick, HQ = XQ Exact.
-- Visible edges only. Hardware (screws, nuts, washers, standoffs, inserts) draws as its outline only. Hardware is
+- Two view qualities: draft = XQ Quick, high = XQ Exact; set per view (ADR-074).
+- Four display modes per view, the same in the mesh engine (`sheet2d.project`) and XQ (ADR-074): hidden lines
+  removed (default), hidden lines visible (dashed `hid` lines, none under a visible line), wireframe, shaded with
+  edges (a shaded picture under the visible edges). Names and checks live in `sheet2d.engines` only.
+- Hardware (screws, nuts, washers, standoffs, inserts) draws as its outline only. Hardware is
   found by name with the same rules everywhere (`sheet2d.meshparts.is_hardware`, used by `vieweng.xq.name_is_fastener`).
-- Tangent edges show by default, with a per-view option to hide them.
+- Tangent edges per view: visible (default), hidden or dashed (`tand` lines).
 - The user picks each view's scale. Lines shorter than the minimum paper length are dropped.
 - Never add a detail view on its own; only suggest one.
 

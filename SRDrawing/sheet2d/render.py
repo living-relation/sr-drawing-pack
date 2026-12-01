@@ -57,7 +57,11 @@ def render_sheets(doc):
                 if geom is None and el.get('kind') == 'detail' and el.get('detail'):
                     geom = _detail_geometry(doc, el)
                 if geom is not None:
-                    draw_view_lines(canvas, shown, geom, scale_value(shown.get('scale') or sheet_scale(doc, sheet)), caption,
+                    vscale = scale_value(shown.get('scale') or sheet_scale(doc, sheet))
+                    if geom.get('shade') and el.get('style') == 'shaded':
+                        from .picture import frame_box
+                        canvas.shade(*frame_box(geom['shade'], shown, geom['extent'], vscale), geom['shade'])
+                    draw_view_lines(canvas, shown, geom, vscale, caption,
                                     min_line_mm(doc.properties), small_feature_mm(doc.properties))
                 else:
                     draw_view_box(canvas, shown, caption)

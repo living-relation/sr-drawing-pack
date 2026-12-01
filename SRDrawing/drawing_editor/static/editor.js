@@ -282,6 +282,27 @@ function viewPanel() {
     b.title = b.disabled ? 'The engine cannot draw that view yet' : 'Make the view ' + SIDE_WORD[side] + ' this one';
   });
   $('break-link').disabled = !f.link.linked;
+  var opts = scene.display_options || {};
+  var detail = f.kind === 'detail';
+  ['style', 'quality', 'tangent'].forEach(function (field) {
+    var sel = $('view-' + field);
+    sel.innerHTML = '';
+    (opts[field] || []).forEach(function (pair) {
+      var o = document.createElement('option');
+      o.value = pair[0];
+      o.textContent = pair[1];
+      sel.appendChild(o);
+    });
+    sel.value = f[field];
+    sel.disabled = detail;
+    sel.title = detail ? 'A detail view shows its parent view; set the display on the parent' : '';
+  });
+}
+
+function setDisplay(field) {
+  var args = {id: scene.selected_view};
+  args[field] = $('view-' + field).value;
+  run('set_view_display', args);
 }
 
 function scaleRow(title, current, own, onPick, withSheet, sheetScale) {
@@ -522,6 +543,9 @@ Array.prototype.forEach.call(document.querySelectorAll('[data-side]'), function 
   });
 });
 $('break-link').addEventListener('click', function () { run('break_link', {id: scene.selected_view}); });
+['style', 'quality', 'tangent'].forEach(function (field) {
+  $('view-' + field).addEventListener('change', function () { setDisplay(field); });
+});
 $('delete-view').addEventListener('click', function () { run('delete_view', {id: scene.selected_view}); });
 $('preset').addEventListener('change', function () { run('set_view_preset', {preset: $('preset').value}); });
 $('apply-lines').addEventListener('click', function () {

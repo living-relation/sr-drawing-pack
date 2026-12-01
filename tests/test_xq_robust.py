@@ -40,7 +40,8 @@ def test_a_wide_depth_picture_is_tiled(tmp_path):
     shape = BRepPrimAPI_MakeBox(20, 20, 10).Shape()
     verts, faces, _normals = xq._mesh_arrays(shape, 0.5)
     depth = xq._Depth(verts, faces)
-    image, _to_win, _dz, _px = depth.render((0, 0, 1), (1, 0, 0), (0, 1, 0), 20, 20, TILE * 2)
+    image, _to_win, _dz, _px, picture = depth.render((0, 0, 1), (1, 0, 0), (0, 1, 0), 20, 20, TILE * 2)
+    assert picture is None  # a shaded picture is made only for a shaded-with-edges view
     assert max(image.shape) > TILE
     assert image.min() < 1.0
     step = tmp_path / 'box.step'

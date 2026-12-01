@@ -197,6 +197,11 @@ def project_view(doc, vid, side, make_geometry=None):
     doc = out['document']
     _sheet, child = find_view(doc, out['result']['id'])
     child['link'] = {'parent': vid, 'side': side, 'linked': True}
+    # Lines reused from another view keep that view's display (ADR-074), so the new view says what it shows.
+    from sheet2d.engines import DEFAULT_DISPLAY, display_of
+    for field, value in zip(('style', 'quality', 'tangent'), display_of(view_geometry(key))):
+        if value != DEFAULT_DISPLAY[field]:
+            child[field] = value
     return doc, child['id']
 
 

@@ -22,6 +22,7 @@ STY = {
     'cut': (0.60, (10, 2, 2, 2)),
     'detail': (0.50, (7, 1.8)),
     'tan': (0.25, None),
+    'tand': (0.18, (1.5, 1.0)),  # tangent edge, drawn dashed (ADR-074)
 }
 
 # No edge-break line. A drawing that wants one passes its own tol text.
@@ -107,6 +108,11 @@ class Sheet:
 
     def tri(self, pts):
         self.items.append(('tri', [tuple(float(a) for a in p) for p in pts]))
+
+    def shade(self, x, y, w, h, picture):
+        """A view's shaded picture in the box x, y, w, h (mm). picture: {'w', 'h', 'rgb', 'alpha'}, top row first.
+        Drawn in item order, so it goes before the view's lines."""
+        self.items.append(('sh', float(x), float(y), float(w), float(h), picture))
 
 
 def _wrap(t, w, h, bold=False):

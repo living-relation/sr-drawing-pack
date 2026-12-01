@@ -155,6 +155,12 @@ def page_stream(sheet, missing=None, faces=None):
         elif kind == 'im':
             _, x, y, w, h, data, _typ = it
             _draw_logo(ops, images, x, y, w, h, data, missing, faces)
+        elif kind == 'sh':
+            _, x, y, w, h, pic = it
+            name = 'Im%d' % (len(images) + 1)
+            images.append((name, pic['w'], pic['h'], pic['rgb'], pic.get('alpha')))
+            # The picture's first row is its top row.
+            ops.append('q %.3f 0 0 %.3f %.3f %.3f cm /%s Do Q' % (w * MM, h * MM, x * MM, y * MM, name))
         elif kind == 'tx':
             _, x, y, text, h, ha, va, rot, bold, bg, _layer = it
             if bg and text:

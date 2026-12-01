@@ -2,9 +2,11 @@
 
 The exact hidden-line step (every edge against every face) does not finish on
 a large assembly. These views use the fast path that did: tessellate once,
-keep a depth buffer, draw only the visible feature edges, and join them.
-Hidden edges are never returned. A mesh body's triangle edges are not drawn;
-curved parts contribute silhouettes, rims and centre marks.
+keep a depth buffer, draw the visible feature edges, and join them. The
+view's display mode (ADR-074) adds the hidden edges dashed, draws every edge
+(wireframe), or adds a shaded picture; see project_view. A mesh body's
+triangle edges are not drawn; curved parts contribute silhouettes, rims and
+centre marks.
 
 A mesh part may carry a sixth item, a dict. With 'outline': True (hardware:
 screws, nuts, washers, standoffs, inserts) only the part's outline is drawn: an
@@ -219,10 +221,12 @@ def _sample_depth(z, w, h, u, v, scale, origin):
     return z[y * w + x]
 
 
-def _edge_runs(z, w, h, a, b, right, up, toward, scale, origin, eps, samples=8, owner=None, pid=0, eps_other=None):
+def _edge_runs(z, w, h, a, b, right, up, toward, scale, origin, eps, samples=8, owner=None, pid=0, eps_other=None,
+               hidden=None):
     """Visible runs of one edge. With an owner buffer, the slack `eps` only
     applies against the edge's own part; another part's face in front of it
-    hides it past `eps_other` (so a standoff under a screw head stays hidden)."""
+    hides it past `eps_other` (so a standoff under a screw head stays hidden).
+    A list passed as `hidden` gets the hidden runs."""
     pts = []
     vis = []
     ou, ov = origin
@@ -234,14 +238,21 @@ def _edge_runs(z, w, h, a, b, right, up, toward, scale, origin, eps, samples=8, 
         x = int((u - ou) * scale)
         y = int((v - ov) * scale)
         if x < 0 or y < 0 or x >= w or y >= h:
-            vis.append(False)
+            vis.append(None if hidden is not None else False)  # off the depth picture: neither seen nor hidden
             continue
         k = y * w + x
         slack = eps if owner is None or eps_other is None or owner[k] == pid else eps_other
         vis.append(d >= z[k] - slack)
+    if hidden is None:
+        return _runs_of(vis, pts, samples)
+    hidden.extend(_runs_of([ok is False for ok in vis], pts, samples))
+    return _runs_of([bool(ok) for ok in vis], pts, samples)
+
+
+def _runs_of(flags, pts, samples):
     runs = []
     start = None
-    for i, ok in enumerate(vis):
+    for i, ok in enumerate(flags):
         if ok and start is None:
             start = i
         elif not ok and start is not None:
@@ -336,19 +347,27 @@ def _colinear(a, b, c, tol=0.2):
     return abs(dx1 * dy2 - dy1 * dx2) <= tol * (abs(dx1) + abs(dy1) + abs(dx2) + abs(dy2) + 1.0)
 
 
-def project_view(parts, name, mode='hq', buf_w=_BUF_W, buf_h=_BUF_H):
-    """One view. mode 'hq' is the fast joined view. mode 'exact' tests every edge against every triangle."""
+def project_view(parts, name, mode='hq', buf_w=_BUF_W, buf_h=_BUF_H, style='visible', tangent='visible'):
+    """One view. mode 'hq' is the fast joined view. mode 'exact' tests every edge against every triangle.
+
+    style is the view's display mode (sheet2d.engines.VIEW_STYLES, ADR-074): 'visible' (hidden lines
+    removed), 'hidden_dashed' (hidden edges added as 'hid' lines, except where a visible line already
+    covers them), 'wireframe' (every edge solid) or 'shaded' (the visible edges plus a shaded picture,
+    view['shade']). tangent is 'visible', 'hidden' or 'dashed' (tangent edges as 'tand' lines)."""
+    from .engines import check_display
+    style, _quality, tangent = check_display(style, None, tangent)
     # A real assembly makes millions of small tuples; the cyclic collector would rescan them all.
     was = gc.isenabled()
     gc.disable()
     try:
-        return _project_view(parts, name, mode, buf_w, buf_h)
+        return _project_view(parts, name, mode, buf_w, buf_h, style, tangent)
     finally:
         if was:
             gc.enable()
 
 
-def _project_view(parts, name, mode, buf_w, buf_h):
+def _project_view(parts, name, mode, buf_w, buf_h, style='visible', tangent='visible'):
+    from .engines import apply_tangent
     if name not in _TOWARD:
         raise ValueError('view must be one of %s' % ', '.join(VIEW_NAMES))
     if mode not in ('hq', 'exact'):
@@ -393,31 +412,123 @@ def _project_view(parts, name, mode, buf_w, buf_h):
                        proj[i][0], proj[i][1], proj[i][2],
                        proj[j][0], proj[j][1], proj[j][2],
                        proj[k][0], proj[k][1], proj[k][2], scale, origin, shade, tone, owner, pid)
+    if style == 'wireframe':
+        # Nothing hides anything: every edge passes the depth test.
+        eps = mesh_eps = other_eps = float('inf')
+    hidden = [] if style == 'hidden_dashed' else None
     segments = []
     circles = []
     outline_cache = {}
     for pid, part in enumerate(parts, 1):
+        hid = [] if hidden is not None else None
         if part[0] == 'box':
             pts, _q, edges = _box_faces(part)
             for i, j in edges:
-                for a, b in _edge_runs(z, buf_w, buf_h, pts[i], pts[j], right, up, toward, scale, origin, eps):
+                runs = []
+                for a, b in _edge_runs(z, buf_w, buf_h, pts[i], pts[j], right, up, toward, scale, origin, eps,
+                                       hidden=runs if hid is not None else None):
                     segments.append((a, b, 'vis'))
+                if hid is not None:
+                    hid.extend((a, b, 'vis') for a, b in runs)
         elif part[0] == 'mesh':
             segs = _mesh_features(part, z, buf_w, buf_h, right, up, toward, scale, origin, mesh_eps,
-                                  owner, pid, other_eps)
+                                  owner, pid, other_eps, hidden=hid)
             if len(part) > 5 and part[5] and part[5].get('outline'):
                 segs = _outline_only(part, segs, right, up, outline_cache)
+                if hid:
+                    hid = _outline_only(part, hid, right, up, outline_cache)
             segments.extend(segs)
         else:
-            segments.extend(_cyl_features(part, z, buf_w, buf_h, right, up, toward, scale, origin, eps, circles))
+            segments.extend(_cyl_features(part, z, buf_w, buf_h, right, up, toward, scale, origin, eps, circles,
+                                          hidden=hid))
+        if hid:
+            hidden.extend(hid)
     lines = _join(segments) if mode == 'hq' else [
-        {'kind': 'poly', 'pts': [a, b], 'style': style} for a, b, style in segments]
+        {'kind': 'poly', 'pts': [a, b], 'style': sty} for a, b, sty in segments]
     lines.extend(circles)
-    return {
-        'name': name, 'lines': lines, 'style_counts': _counts(lines),
-        'shade': shade, 'buf': (buf_w, buf_h, origin, scale),
+    if hidden:
+        lines.extend(_hidden_lines(hidden, segments, circles, buf_w, buf_h, origin, scale))
+    view = {
+        'name': name, 'lines': apply_tangent(lines, tangent), 'style': style, 'tangent': tangent,
+        'shade': None, 'buf': (buf_w, buf_h, origin, scale),
         'extent': (u0 + 4.0, u1 - 4.0, v0 + 4.0, v1 - 4.0),
     }
+    view['style_counts'] = _counts(view['lines'])
+    if style == 'shaded':
+        view['shade'] = _shade_picture(z, shade, buf_w, buf_h, origin, scale)
+    return view
+
+
+def _shade_picture(z, shade, w, h, origin, scale):
+    """The shaded picture of a view (sheet2d.picture): one light value per buffer pixel, top row first."""
+    from .picture import tone_to_rgb
+    # A painted pixel has a tone of 60 or more; 0 is paper (nothing painted there).
+    lut = [tone_to_rgb((t - 60) / 140.0) if t else (0, 0, 0) for t in range(256)]
+    tones = shade.tobytes()
+    # The depth buffer's row 0 is the bottom of the view; the picture's first row is its top.
+    tones = b''.join(tones[(h - 1 - row) * w:(h - row) * w] for row in range(h))
+    rgb = bytearray(3 * w * h)
+    for c in range(3):
+        rgb[c::3] = tones.translate(bytes(lut[t][c] for t in range(256)))
+    alpha = tones.translate(bytes([0] + [255] * 255))
+    ou, ov = origin
+    return {'w': w, 'h': h, 'rgb': bytes(rgb), 'alpha': bytes(alpha),
+            'extent': (ou, ou + w / scale, ov, ov + h / scale)}
+
+
+def _hidden_lines(hidden, segments, circles, w, h, origin, scale):
+    """Dashed lines for the hidden runs (a, b, edge style). A piece that lies on a visible line is left out:
+    seen in real life, the visible edge is in front of it. Hidden tangent edges keep tangent=True."""
+    covered = bytearray(w * h)
+    ou, ov = origin
+
+    def mark(px, py):
+        for yy in (py - 1, py, py + 1):
+            if 0 <= yy < h:
+                row = yy * w
+                for xx in (px - 1, px, px + 1):
+                    if 0 <= xx < w:
+                        covered[row + xx] = 1
+
+    def walk(a, b):
+        ax, ay = (a[0] - ou) * scale, (a[1] - ov) * scale
+        bx, by = (b[0] - ou) * scale, (b[1] - ov) * scale
+        n = max(1, int(math.hypot(bx - ax, by - ay) * 2.0))
+        return [(ax + (bx - ax) * i / n, ay + (by - ay) * i / n) for i in range(n + 1)], n
+
+    for a, b, _sty in segments:
+        for x, y in walk(a, b)[0]:
+            mark(int(x), int(y))
+    for c in circles:
+        cu, cv, r = c['c'][0], c['c'][1], c['r']
+        n = max(12, int(2 * math.pi * r * scale * 2))
+        for i in range(n):
+            t = 2 * math.pi * i / n
+            mark(int((cu + r * math.cos(t) - ou) * scale), int((cv + r * math.sin(t) - ov) * scale))
+    pieces = []
+    for a, b, sty in hidden:
+        pts, n = walk(a, b)
+        free = []
+        for x, y in pts:
+            xi, yi = int(x), int(y)
+            free.append(not (0 <= xi < w and 0 <= yi < h and covered[yi * w + xi]))
+        tag = 'hidt' if sty in ('thin', 'tand') else 'hid'
+        start = None
+        for i, ok in enumerate(free + [False]):
+            if ok and start is None:
+                start = i
+            elif not ok and start is not None:
+                if i - 1 > start:
+                    pa, pb = pts[start], pts[i - 1]
+                    pieces.append(((pa[0] / scale + ou, pa[1] / scale + ov), (pb[0] / scale + ou, pb[1] / scale + ov),
+                                   tag))
+                start = None
+    out = []
+    for line in _join(pieces):
+        if line['style'] == 'hidt':
+            line = dict(line, style='hid', tangent=True)
+        out.append(line)
+    return out
 
 
 def _paint_mesh(part, z, w, h, right, up, toward, light, scale, origin, shade, owner=None, pid=0):
@@ -447,11 +558,14 @@ def _paint_mesh(part, z, w, h, right, up, toward, light, scale, origin, shade, o
         _paint(z, w, h, a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], 1.0, (0.0, 0.0), shade, tone, owner, pid)
 
 
-def _mesh_features(part, z, w, h, right, up, toward, scale, origin, eps, owner=None, pid=0, eps_other=None):
-    """Visible B-rep edges of a mesh part, and the silhouettes of its curved faces."""
+def _mesh_features(part, z, w, h, right, up, toward, scale, origin, eps, owner=None, pid=0, eps_other=None,
+                   hidden=None):
+    """Visible B-rep edges of a mesh part, and the silhouettes of its curved faces.
+    A list passed as `hidden` gets the hidden pieces, as (a, b, edge style)."""
     edges = part[3] if len(part) > 3 else ()
     smooth = part[4] if len(part) > 4 else ()
     segs = []
+    runs = [] if hidden is not None else None
     for poly, style in edges:
         prev = poly[0]
         for p in poly[1:]:
@@ -459,8 +573,12 @@ def _mesh_features(part, z, w, h, right, up, toward, scale, origin, eps, owner=N
             du = (p[0] - prev[0]) * right[0] + (p[1] - prev[1]) * right[1] + (p[2] - prev[2]) * right[2]
             dv = (p[0] - prev[0]) * up[0] + (p[1] - prev[1]) * up[1] + (p[2] - prev[2]) * up[2]
             samples = max(1, min(8, int(math.sqrt(du * du + dv * dv) * scale / 3.0)))
-            for a, b in _edge_runs(z, w, h, prev, p, right, up, toward, scale, origin, eps, samples, owner, pid, eps_other):
+            for a, b in _edge_runs(z, w, h, prev, p, right, up, toward, scale, origin, eps, samples, owner, pid,
+                                   eps_other, hidden=runs):
                 segs.append((a, b, style))
+            if runs:
+                hidden.extend((a, b, style) for a, b in runs)
+                del runs[:]
             prev = p
     tx, ty, tz = toward
     for a, b, n1, n2 in smooth:
@@ -468,8 +586,12 @@ def _mesh_features(part, z, w, h, right, up, toward, scale, origin, eps, owner=N
         f2 = n2[0] * tx + n2[1] * ty + n2[2] * tz
         if f1 * f2 >= 0.0:
             continue
-        for p, q in _edge_runs(z, w, h, a, b, right, up, toward, scale, origin, eps, 1, owner, pid, eps_other):
+        for p, q in _edge_runs(z, w, h, a, b, right, up, toward, scale, origin, eps, 1, owner, pid, eps_other,
+                               hidden=runs):
             segs.append((p, q, 'vis'))
+        if runs:
+            hidden.extend((p, q, 'vis') for p, q in runs)
+            del runs[:]
     return segs
 
 
@@ -569,7 +691,7 @@ def _counts(lines):
     return counts
 
 
-def _cyl_features(part, z, w, h, right, up, toward, scale, origin, eps, circles):
+def _cyl_features(part, z, w, h, right, up, toward, scale, origin, eps, circles, hidden=None):
     _k, x, y, z0, r, height, axis = part
     axis_v = [(1, 0, 0), (0, 1, 0), (0, 0, 1)][axis]
     base = [x, y, z0]
@@ -591,8 +713,11 @@ def _cyl_features(part, z, w, h, right, up, toward, scale, origin, eps, circles)
     for sign in (1.0, -1.0):
         a = _add(tuple(base), side, sign * r)
         b = _add(tuple(top), side, sign * r)
-        for p, q in _edge_runs(z, w, h, a, b, right, up, toward, scale, origin, eps):
+        runs = [] if hidden is not None else None
+        for p, q in _edge_runs(z, w, h, a, b, right, up, toward, scale, origin, eps, hidden=runs):
             segs.append((p, q, 'vis'))
+        if runs:
+            hidden.extend((p, q, 'vis') for p, q in runs)
     # Centreline along the axis when the body is in front.
     mid = _add(tuple(base), axis_v, height * 0.5)
     mu, mv, md = _project_point(mid, right, up, toward)
@@ -615,8 +740,11 @@ def _cyl_features(part, z, w, h, right, up, toward, scale, origin, eps, circles)
             ))
         prev = rim[-1]
         for p in rim:
-            for a, b in _edge_runs(z, w, h, prev, p, right, up, toward, scale, origin, eps, samples=2):
+            runs = [] if hidden is not None else None
+            for a, b in _edge_runs(z, w, h, prev, p, right, up, toward, scale, origin, eps, samples=2, hidden=runs):
                 segs.append((a, b, 'thin'))
+            if runs:
+                hidden.extend((a, b, 'thin') for a, b in runs)
             prev = p
     return segs
 
@@ -683,7 +811,7 @@ def render_views_png(parts, path, names=VIEW_NAMES, px=520):
     tiles = []
     for name in names:
         t0 = time.perf_counter()
-        view = project_view(parts, name)
+        view = project_view(parts, name, style='shaded')
         view['seconds'] = time.perf_counter() - t0
         tiles.append(view)
     # Bounds
@@ -720,16 +848,20 @@ def render_views_png(parts, path, names=VIEW_NAMES, px=520):
 def _blit_view(rgb, w, h, ox, oy, px, view, span):
     u0, u1, v0, v1 = span
     scale = (px - 8) / max(u1 - u0, v1 - v0, 1e-6)
-    shade, (bw, bh, origin, bscale) = view.get('shade'), view.get('buf', (0, 0, (0, 0), 1))
-    if shade is not None and bw:
+    pic = view.get('shade')
+    if pic:
+        bw, bh = pic['w'], pic['h']
+        pu0, pu1, pv0, pv1 = pic['extent']
+        bscale = bw / max(pu1 - pu0, 1e-9)
         cell = max(0, int(scale / bscale))
-        for sy in range(bh):
+        for sy in range(bh):  # the picture's first row is its top
             for sx in range(bw):
-                tone = shade[sy * bw + sx]
-                if not tone:
+                if not pic['alpha'][sy * bw + sx]:
                     continue
-                u = origin[0] + (sx + 0.5) / bscale
-                v = origin[1] + (sy + 0.5) / bscale
+                k = 3 * (sy * bw + sx)
+                color = pic['rgb'][k:k + 3]
+                u = pu0 + (sx + 0.5) / bscale
+                v = pv1 - (sy + 0.5) / bscale
                 x = int(ox + 4 + (u - u0) * scale)
                 y = int(oy + px - 4 - (v - v0) * scale)
                 # Fill the whole buffer cell so the shading has no pixel gaps.
@@ -739,7 +871,7 @@ def _blit_view(rgb, w, h, ox, oy, px, view, span):
                         for xx in range(x, x + cell + 1):
                             if 0 <= xx < w:
                                 i = (row + xx) * 3
-                                rgb[i:i + 3] = bytes((tone, tone, tone))
+                                rgb[i:i + 3] = color
     def pix(p):
         return (int(ox + 4 + (p[0] - u0) * scale), int(oy + px - 4 - (p[1] - v0) * scale))
     for line in view['lines']:

@@ -44,7 +44,8 @@ GAP = 16.0           # between views, room for dimensions
 CAPTION_ROOM = 9.0   # under a view that prints a caption
 PX_PER_MM = 4.0      # depth-buffer pixels per printed millimetre
 MAX_BUF = 1800
-STYLE = {'vis': 'vis', 'thin': 'thin', 'ctr': 'ctr'}
+STYLE = {'vis': 'vis', 'thin': 'thin', 'ctr': 'ctr', 'hid': 'hid', 'tand': 'tand'}
+DRAFT_FACTOR = 0.5   # a draft-quality view's depth picture has half the pixels per millimetre
 
 _GEOM = {}
 
@@ -52,14 +53,35 @@ _GEOM = {}
 def register_view_geometry(key, view):
     """Keep a view's lines (model units) for render.py. Returns key.
 
-    style is 'visible' (hidden edges left out) or 'wireframe' (every edge, solid).
+    Also kept: the display the lines were made with (style, quality, tangent; sheet2d.engines, ADR-074) and,
+    for a shaded-with-edges view, its shaded picture ('shade', sheet2d.picture).
     """
     buf = view.get('buf')
     px = view.get('px_per_model_mm')
     _GEOM[key] = {'lines': view['lines'], 'extent': tuple(view['extent']), 'name': view.get('name'),
                   'px_per_model_mm': buf[3] if buf else px,
-                  'style': view.get('style') or 'visible'}
+                  'style': view.get('style') or 'visible',
+                  'quality': view.get('quality') or 'high',
+                  'tangent': view.get('tangent') or 'visible',
+                  'shade': view.get('shade')}
     return key
+
+
+def px_per_mm_for(quality, px_per_mm=None):
+    """Depth-picture pixels per printed millimetre for a view quality."""
+    base = PX_PER_MM if px_per_mm is None else px_per_mm
+    return base * DRAFT_FACTOR if quality == 'draft' else base
+
+
+def project_display(parts, name, el, px_per_mm=None):
+    """One mesh view of `parts` for view element `el` (frame and display settings): its buffer follows the
+    frame size and the view quality, its lines and picture the view's mode and tangent setting."""
+    from .engines import display_of
+    style, quality, tangent = display_of(el)
+    bw, bh = _buffer((0, 0, float(el['w']), float(el['h'])), px_per_mm_for(quality, px_per_mm))
+    view = project_view(parts, name, buf_w=bw, buf_h=bh, style=style, tangent=tangent)
+    view['quality'] = quality
+    return view
 
 
 def view_geometry(key):
@@ -431,14 +453,13 @@ def reproject_sharper(parts, doc, sheet_id=None, px_per_mm=PX_PER_MM, factor=1.2
                 continue
             s = scale_value(el.get('scale')) or sv
             have = geom.get('px_per_model_mm') or 0.0
-            bw, bh = _buffer((0, 0, float(el['w']), float(el['h'])), px_per_mm)
+            bw, bh = _buffer((0, 0, float(el['w']), float(el['h'])), px_per_mm_for(el.get('quality'), px_per_mm))
             want = min(bw / max(geom['extent'][1] - geom['extent'][0], 1e-6),
                        bh / max(geom['extent'][3] - geom['extent'][2], 1e-6))
             if want <= have * factor or s <= 0:
                 continue
             t = time.perf_counter()
-            view = project_view(parts, geom['name'], buf_w=bw, buf_h=bh)
-            register_view_geometry(el['geom'], view)
+            register_view_geometry(el['geom'], project_display(parts, geom['name'], el, px_per_mm))
             out.append((geom['name'], time.perf_counter() - t))
     return out
 
@@ -506,7 +527,8 @@ def _plan(extents, names, rev, sheet_scale, view_scales, projection):
     return sv, scales, arrange(extents, scales, sv, rev, projection=projection)
 
 
-def _view_args(n, frame, gkey, scales, sv, projection, style=None):
+def _view_args(n, frame, gkey, scales, sv, projection, display=None):
+    """place_view arguments for a generated view. display: (style, quality, tangent); defaults are not written."""
     args = dict(id='v_' + n, sheet='s1', x=frame[0], y=frame[1], w=frame[2], h=frame[3],
                 label=n.upper(), geom=gkey)
     if abs(scales[n] - sv) > 1e-12:
@@ -514,8 +536,10 @@ def _view_args(n, frame, gkey, scales, sv, projection, style=None):
     link = projected_link(n, projection, 'v_front')
     if link:
         args['link'] = link
-    if style and style != 'visible':
-        args['style'] = style
+    from .engines import DEFAULT_DISPLAY
+    for field, value in zip(('style', 'quality', 'tangent'), display or ()):
+        if value and value != DEFAULT_DISPLAY[field]:
+            args[field] = value
     return args
 
 
@@ -557,20 +581,23 @@ def build_view_sheet(parts, title, key='asm', source='', date='', draft=1, px_pe
 
 def build_step_sheet(step, title, key='step', source=None, date='', draft=1, mode='exact',
                      sheet_scale=None, view_scales=None, projection='third', styles=None, tangents=True,
-                     workers=None):
+                     qualities=None, workers=None):
     """(drawing dict, report). Front, top, right and trimetric views of a STEP file on one size B sheet.
 
     Lines come from the XQ engine (exact edges, ADR-052): mode 'exact' (Exact
-    Lines) or 'quick' (Quick Look). styles gives views the 'wireframe' style
-    ({'right': 'wireframe'}); every other view is 'visible'. The STEP read is
-    cached by its hash, so a second build of the same file skips it.
+    Lines, high quality) or 'quick' (Quick Look, draft quality) for every view
+    unless qualities says otherwise ({'top': 'draft'}). styles gives views a
+    display mode ({'right': 'wireframe'}, ADR-074); every other view is
+    'visible' (hidden lines removed). tangents: True, False, 'dashed', or a
+    map of view name to tangent setting. The STEP read is cached by its hash,
+    so a second build of the same file skips it.
     """
     from .engines import get_engine
     t0 = time.perf_counter()
     names = VIEW_NAMES
     projection = check_projection(projection)
     views, timing = get_engine('xq').project_views(names, step=step, mode=mode, tangents=tangents,
-                                                   styles=styles, workers=workers)
+                                                   styles=styles, qualities=qualities, workers=workers)
     extents = {n: views[n]['extent'] for n in names}
     state, run = _new_sheet(title, source if source is not None else os.path.basename(step), date, draft,
                             'hq' if mode == 'exact' else 'draft', projection)
@@ -583,21 +610,23 @@ def build_step_sheet(step, title, key='step', source=None, date='', draft=1, mod
         view = dict(views[n])
         view['name'] = n
         gkey = register_view_geometry('%s:%s' % (key, n), view)
-        run('place_view', **_view_args(n, plan['frames'][n], gkey, scales, sv, projection, view.get('style')))
+        display = (view.get('style'), view.get('quality'), view.get('tangent'))
+        run('place_view', **_view_args(n, plan['frames'][n], gkey, scales, sv, projection, display))
         report['views'].append({'name': n, 'seconds': view.get('seconds'), 'lines': len(view['lines']),
                                 'scale': scale_label(scales[n]), 'style': view.get('style') or 'visible'})
     report['seconds'] = time.perf_counter() - t0
     return state['doc'], report
 
 
-def refresh_views(doc, step, mode='exact', tangents=True, workers=None):
-    """Project again, from the STEP, every view whose lines are missing or drawn in another style.
+def refresh_views(doc, step, workers=None):
+    """Project again, from the STEP, every view whose lines are missing or drawn with another display
+    (mode, quality or tangent edges; ADR-074).
 
     Changes the registered lines only (the drawing dict keeps its frames).
     Returns the ids of the views redone, in sheet order. Views with no geometry
     key and detail views (drawn from their parent) are left alone.
     """
-    from .engines import get_engine
+    from .engines import display_of, get_engine
     if isinstance(doc, dict):
         doc = DrawingDocument.from_dict(doc)
     todo = []
@@ -605,19 +634,21 @@ def refresh_views(doc, step, mode='exact', tangents=True, workers=None):
         for el in sheet.get('elements') or []:
             if el.get('type') != 'view' or el.get('kind') == 'detail' or not el.get('geom'):
                 continue
-            want = el.get('style') or 'visible'
+            want = display_of(el)
             geom = view_geometry(el['geom'])
             name = (geom or {}).get('name') or str(el['geom']).rsplit(':', 1)[-1]
             if name not in VIEW_NAMES:
                 continue
-            if geom is None or (geom.get('style') or 'visible') != want:
+            if geom is None or display_of(geom) != want:
                 todo.append((el, name, want))
     if not todo:
         return []
     names = tuple(dict.fromkeys(name for _el, name, _w in todo))
-    styles = {name: want for _el, name, want in todo}
-    views, _timing = get_engine('xq').project_views(names, step=step, mode=mode, tangents=tangents,
-                                                    styles=styles, workers=workers)
+    styles = {name: want[0] for _el, name, want in todo}
+    qualities = {name: want[1] for _el, name, want in todo}
+    tangents = {name: want[2] for _el, name, want in todo}
+    views, _timing = get_engine('xq').project_views(names, step=step, tangents=tangents, styles=styles,
+                                                    qualities=qualities, workers=workers)
     done = []
     for el, name, _want in todo:
         view = dict(views[name])
