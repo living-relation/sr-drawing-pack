@@ -5,8 +5,9 @@ draws (sheet2d.scene), so the PDF, the DXF and the screen cannot drift apart.
 
 DXF: AutoCAD R12 text DXF (AC1009), millimetres, origin at the bottom left of the sheet, one file per sheet.
 Each line style is a layer with its dash pattern as a linetype. Text keeps its height, turn and alignment;
-the plus-minus, diameter and degree signs use the DXF codes %%p, %%c and %%d. A logo picture is not written
-(R12 has no picture entity); the export result counts what was left out.
+the plus-minus, diameter and degree signs use the DXF codes %%p, %%c and %%d. A logo picture and the shaded
+picture of a shaded-with-edges view are not written (R12 has no picture entity): DXF gets lines only. The export
+result counts what was left out.
 """
 import math
 import os
@@ -19,7 +20,7 @@ from sheet2d.render import render_sheets
 LAYERS = {
     'vis': 'VISIBLE', 'thin': 'THIN', 'tan': 'TANGENT', 'ctr': 'CENTER', 'hid': 'HIDDEN', 'dim': 'DIMENSION',
     'border': 'BORDER', 'tb': 'TITLE', 'phantom': 'PHANTOM', 'expl': 'EXPLODE', 'cut': 'CUTTING',
-    'detail': 'DETAIL',
+    'detail': 'DETAIL', 'tand': 'TANGENT_DASHED',
 }
 TEXT_LAYER = 'TEXT'
 FILL_LAYER = 'DIMENSION'

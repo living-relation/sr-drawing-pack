@@ -71,7 +71,7 @@ Pass an `id` or `key` when you create something. Sending the same command again 
 | `place_notes` / `move_notes` / `delete_notes` | Where the notes block sits |
 | `place_note_flag` / `move_note_flag` / `delete_note_flag` | A flag balloon. Stores `note_key` |
 | `place_view` / `move_view` / `delete_view` | A view frame: `kind` (`standard`, `section`, `auxiliary`), `label`, `letter`, `scale`, `show_label`, `style`, `link` (`{parent, side, linked}`: the view it was projected from and the side it sits on; `null` frees it). Deleting a view leaves its projected children as free views. A detail view is not added here |
-| `set_view_style` | `style`: `visible` (default, hidden edges left out) or `wireframe` (every edge, solid). `update_needed` says the lines must be projected again (`viewsheet.refresh_views`) |
+| `set_view_style` | A view's display (ADR-074): `style` (`shaded`, `visible` default, `hidden_dashed`, `wireframe`), `quality` (`high` default, `draft`), `tangent` (`visible` default, `hidden`, `dashed`). A setting left out keeps its value. `update_needed` says the lines must be projected again (`viewsheet.refresh_views` from a STEP; the drawing editor does it from the model) |
 | `view_caption` | The caption lines a view will print. Empty for a view at the sheet scale |
 | `set_view_scale` | Give one view its own `scale` (`1:30`, `2:1`, any ratio) or `sheet` to follow the sheet scale. Generated views are laid out again; `problems` lists anything that no longer fits |
 | `set_sheet_scale` | Set the sheet scale (title block). Views without their own scale follow it. Generated views are laid out again |
@@ -116,10 +116,16 @@ The PDF embeds DejaVu Sans (the same family as the filed drawings), subset to th
   (ISO 5456-2, ASME Y14.3).
 - **Projected views.** The generated top and right views are linked to the front view (`link`, the drawing
   editor's field): sides `top` / `right` in third angle, `bottom` / `left` in first angle.
-- **View styles.** `visible` draws visible edges only. `wireframe` draws every edge and silhouette, solid, nothing
-  hidden. Neither draws dashed hidden lines (ADR-033). `viewsheet.build_step_sheet(step, ..., styles={'right':
-  'wireframe'})` makes a sheet from a STEP with the exact-edge engine; `viewsheet.refresh_views(doc, step)` projects
-  again the views whose style changed.
+- **View display (ADR-074).** Each view has a mode, like a SOLIDWORKS drawing view: shaded with edges (`shaded`: a
+  shaded picture under the visible edges; the PDF and the screen show the picture, DXF gets the lines only), hidden
+  lines removed (`visible`, the default), hidden lines visible (`hidden_dashed`: hidden edges added as dashed lines,
+  except where a visible line covers them) and wireframe (every edge and silhouette, solid). Each view also has a
+  quality (`high` = Exact Lines, `draft` = Quick Look) and a tangent-edge setting (`visible`, `hidden`, `dashed`).
+  In the drawing editor, select a view and pick Mode, Quality and Tangent edges under "Display"; its lines are made
+  again from the model. A drawing opened without the model can still switch tangent edges between solid and dashed,
+  or hide them; anything else asks for the design to be opened from Fusion. `viewsheet.build_step_sheet(step, ...,
+  styles={'right': 'wireframe'}, qualities=..., tangents=...)` makes a sheet from a STEP with the exact-edge engine;
+  `viewsheet.refresh_views(doc, step)` projects again the views whose display changed.
 
 ## Title block format
 

@@ -3,11 +3,16 @@
 Ported from sr-drawing-pack research/render-tests/xq_render.py (ADR-051, ADR-052).
 Needs OCP, VTK and numpy. Without them the engine reports that it cannot run.
 
-Visible edges only: tangent edges are thin solid lines, never dashes. Short
-breaks in a visible run are closed. A view may ask for the wireframe style
-instead (styles={'right': 'wireframe'}): every edge and silhouette, drawn
-solid, nothing hidden; still no dashed hidden lines (ADR-033). Trimetric round edges that are ellipses
-are fitted as ellipses. A STEP file is read once and cached by its hash.
+Each view has a display mode (ADR-074, styles={'right': 'wireframe'}):
+hidden lines removed ('visible', the default: visible edges, short breaks in a
+visible run closed), hidden lines visible ('hidden_dashed': the hidden edges
+added as dashed 'hid' lines, except where a visible line covers them),
+wireframe (every edge and silhouette, solid) or shaded with edges ('shaded':
+the visible edges plus a shaded picture from the same camera). A quality per
+view (qualities={'top': 'draft'}): draft is Quick Look, high is Exact Lines.
+Tangent edges per view: visible (thin solid), hidden or dashed. Trimetric
+round edges that are ellipses are fitted as ellipses. A STEP file is read
+once and cached by its hash.
 """
 import json
 import os
@@ -24,6 +29,8 @@ SMOOTH_DEG = 30.0
 # A larger view is drawn in tiles and stitched. 16384 in one buffer crashed a driver.
 TILE = 4096
 MAX_RES = 8192
+# The shaded picture of a shaded-with-edges view: at most this many pixels on its long side.
+SHADE_PX = 1600
 
 
 class XqEngine(object):
@@ -50,7 +57,8 @@ class XqEngine(object):
         if mode not in ('exact', 'quick'):
             raise ValueError('XQ mode must be exact or quick')
         return _render(step, tuple(names), workers=opts.get('workers'), mode=mode,
-                       tangents=opts.get('tangents', True), styles=opts.get('styles'))
+                       tangents=opts.get('tangents', True), styles=opts.get('styles'),
+                       qualities=opts.get('qualities'))
 
 
 def _imports(name):
@@ -206,22 +214,42 @@ def _read_xcaf(path):
     return compound, names
 
 
+def _tangent_setting(name, tangents):
+    """'visible', 'hidden' or 'dashed' for this view (ADR-074). tangents is True (visible), False (hidden),
+    one setting for every view, or a map of view name to any of those."""
+    from sheet2d.engines import TANGENTS
+    value = tangents.get(name, True) if isinstance(tangents, dict) else tangents
+    if value is None or value is True:
+        return 'visible'
+    if value is False:
+        return 'hidden'
+    if value in TANGENTS:
+        return value
+    raise ValueError('tangents must be true, false, one of %s, or a map of view name to those'
+                     % ', '.join(TANGENTS))
+
+
 def _show_tangents(name, tangents):
     """Tangent edges are drawn unless this view asks to hide them."""
-    if tangents is None or tangents is True:
-        return True
-    if tangents is False:
-        return False
-    if isinstance(tangents, dict):
-        return bool(tangents.get(name, True))
-    raise ValueError('tangents must be true, false, or a map of view name to true or false')
+    return _tangent_setting(name, tangents) != 'hidden'
+
+
+def _view_quality(name, qualities, mode):
+    """'draft' (Quick Look) or 'high' (Exact Lines) for this view; mode sets the default."""
+    from sheet2d.engines import QUALITIES
+    default = 'draft' if mode == 'quick' else 'high'
+    value = qualities.get(name) if isinstance(qualities, dict) else qualities
+    value = value or default
+    if value not in QUALITIES:
+        raise ValueError('view quality must be one of %s' % ', '.join(QUALITIES))
+    return value
 
 
 def _view_style(name, styles):
-    """'visible' (hidden edges left out) unless this view asks for 'wireframe' (every edge, solid).
+    """The view's display mode (sheet2d.engines.VIEW_STYLES, ADR-074); 'visible' (hidden lines removed)
+    unless the view asks for another.
 
     styles is None, one style for every view, or a map of view name to style.
-    No style draws dashed hidden lines (ADR-033).
     """
     if styles is None:
         value = 'visible'
@@ -236,11 +264,15 @@ def _view_style(name, styles):
     return value
 
 
-def _render(step, names, workers=None, mode='exact', tangents=True, styles=None):
+def _render(step, names, workers=None, mode='exact', tangents=True, styles=None, qualities=None):
     import time
     import numpy as np
+    from sheet2d.engines import apply_tangent
     from sheet2d.project import _basis
     t0 = time.perf_counter()
+    view_styles = {name: _view_style(name, styles) for name in names}
+    view_tangents = {name: _tangent_setting(name, tangents) for name in names}
+    view_qualities = {name: _view_quality(name, qualities, mode) for name in names}
     shape, read_s, from_step, part_names = load_shape(step)
     # A loose sheet face is not part of a solid. It must not stretch the view.
     shape = _solids(shape)
@@ -249,10 +281,10 @@ def _render(step, names, workers=None, mode='exact', tangents=True, styles=None)
     scale = _rough_scale(lo, hi, names)
     defl = PAPER_DEFL / max(scale, 1e-6)
     size = float(np.linalg.norm(hi - lo))
-    fit = mode != 'quick'
-    res = int(min(MAX_RES, max(512, (size * scale) / PAPER_PX)))
-    if mode == 'quick':
-        res = min(res, 2048)
+    full_res = int(min(MAX_RES, max(512, (size * scale) / PAPER_PX)))
+    # Draft quality is Quick Look: a 2048 px depth picture and no arc fitting (ADR-052).
+    view_res = {name: (min(full_res, 2048) if view_qualities[name] == 'draft' else full_res) for name in names}
+    res = max(view_res.values()) if view_res else full_res
     step_len = 0.7 * size / res
     t_mesh = time.perf_counter()
     repeated = _repeated_build(shape, defl, step_len, part_names, workers)
@@ -277,7 +309,6 @@ def _render(step, names, workers=None, mode='exact', tangents=True, styles=None)
     views = {}
     per = {}
     corners = _corners(lo, hi)
-    view_styles = {name: _view_style(name, styles) for name in names}
     for name in names:
         tv = time.perf_counter()
         toward, right, up = _basis(name)
@@ -286,15 +317,16 @@ def _render(step, names, workers=None, mode='exact', tangents=True, styles=None)
         u = np.array(up, float)
         ext_r = float(np.ptp(corners @ r))
         ext_u = float(np.ptp(corners @ u))
-        zb, to_win, dz, px = depth.render(c, r, u, ext_r, ext_u, res)
+        style = view_styles[name]
+        zb, to_win, dz, px, shade = depth.render(c, r, u, ext_r, ext_u, view_res[name], shaded=style == 'shaded')
         use_points, use_counts, use_tangent, use_analytic, masks = _with_hardware_outline(
             points, counts, tangent, analytic, hardware, r, u)
         lines = _view_lines(
             V, F, CN, use_points, use_counts, use_tangent, use_analytic,
-            c, r, u, zb, to_win, dz, px, defl, name, fit,
-            show_tangents=_show_tangents(name, tangents), masks=masks,
-            span=max(ext_r, ext_u), wire=view_styles[name] == 'wireframe')
-        lines = _thin_polylines(lines, SIMPLIFY_PX * px)
+            c, r, u, zb, to_win, dz, px, defl, name, view_qualities[name] == 'high',
+            show_tangents=view_tangents[name] != 'hidden', masks=masks,
+            span=max(ext_r, ext_u), wire=style == 'wireframe', hidden=style == 'hidden_dashed')
+        lines = apply_tangent(_thin_polylines(lines, SIMPLIFY_PX * px), view_tangents[name])
         us = [p[0] for line in lines for p in _pts_of(line)]
         vs = [p[1] for line in lines for p in _pts_of(line)]
         if not us:
@@ -302,7 +334,10 @@ def _render(step, names, workers=None, mode='exact', tangents=True, styles=None)
             vs = list(corners @ u)
         views[name] = {
             'name': name,
-            'style': view_styles[name],
+            'style': style,
+            'quality': view_qualities[name],
+            'tangent': view_tangents[name],
+            'shade': shade,
             'px_per_model_mm': 1.0 / px if px else None,
             'lines': lines,
             'extent': (min(us), max(us), min(vs), max(vs)),
@@ -1281,6 +1316,13 @@ class _Depth(object):
         mapper.SetInputData(data)
         actor = vtk.vtkActor()
         actor.SetMapper(mapper)
+        # Only the shaded-with-edges picture uses the colour; the depth picture does not.
+        from sheet2d.picture import BASE, FLOOR
+        prop = actor.GetProperty()
+        prop.SetColor(*BASE)
+        prop.SetAmbient(FLOOR)
+        prop.SetDiffuse(1.0 - FLOOR)
+        prop.SetSpecular(0.0)
         self.ren = vtk.vtkRenderer()
         self.ren.AddActor(actor)
         self.win = _offscreen_window()
@@ -1288,7 +1330,8 @@ class _Depth(object):
         self.center = (verts.min(0) + verts.max(0)) / 2
         self.radius = float(np.linalg.norm(verts.max(0) - verts.min(0)) / 2 + 1e-6)
 
-    def render(self, toward, right, up, ext_r, ext_u, res):
+    def render(self, toward, right, up, ext_r, ext_u, res, shaded=False):
+        """(depth image, to_win, dz, px, shaded picture or None)."""
         import numpy as np
         width, height = _buffer_size(ext_r, ext_u, res)
         toward = np.array(toward, float)
@@ -1304,7 +1347,41 @@ class _Depth(object):
                     th = min(TILE, height - y0)
                     image[y0:y0 + th, x0:x0 + tw] = self._tile(
                         toward, right, up, ext_r, ext_u, width, height, x0, y0, tw, th)
-        return image, *self._mapper(toward, right, up, ext_r, ext_u, width, height)
+        picture = self.shade(toward, right, up, ext_r, ext_u, width, height) if shaded else None
+        return (image, *self._mapper(toward, right, up, ext_r, ext_u, width, height), picture)
+
+    def shade(self, toward, right, up, ext_r, ext_u, width, height):
+        """The shaded picture of the view (sheet2d.picture), at most SHADE_PX on its long side: the same
+        camera as the depth picture, lit by a light at the viewer."""
+        import math
+        import numpy as np
+        from vtk.util import numpy_support as ns
+        k = max(1, int(math.ceil(max(width, height) / float(SHADE_PX))))
+        sw, sh = max(1, width // k), max(1, height // k)
+        scale = max(ext_u, ext_r * height / max(width, 1)) / 2 * 1.04
+        self.win.SetSize(int(sw), int(sh))
+        cam = self.ren.GetActiveCamera()
+        cam.ParallelProjectionOn()
+        cam.SetFocalPoint(*self.center)
+        cam.SetPosition(*(self.center + toward * 4 * self.radius))
+        cam.SetViewUp(*up)
+        cam.SetParallelScale(scale)
+        cam.SetClippingRange(2 * self.radius, 6 * self.radius)
+        self.ren.SetBackground(1.0, 1.0, 1.0)
+        _draw_depth(self.win)
+        rgba = self.vtk.vtkUnsignedCharArray()
+        self.win.GetRGBACharPixelData(0, 0, int(sw) - 1, int(sh) - 1, 0, rgba)
+        zbuf = self.vtk.vtkFloatArray()
+        self.win.GetZbufferData(0, 0, int(sw) - 1, int(sh) - 1, zbuf)
+        rgba = np.array(ns.vtk_to_numpy(rgba), copy=True).reshape(int(sh), int(sw), 4)[::-1]
+        depth = np.array(ns.vtk_to_numpy(zbuf), copy=True).reshape(int(sh), int(sw))[::-1]
+        alpha = np.where(depth < 1.0, 255, 0).astype(np.uint8)
+        cu = float(self.center @ right)
+        cv = float(self.center @ up)
+        half_u = scale
+        half_r = scale * sw / float(sh)
+        return {'w': int(sw), 'h': int(sh), 'rgb': np.ascontiguousarray(rgba[:, :, :3]).tobytes(),
+                'alpha': alpha.tobytes(), 'extent': (cu - half_r, cu + half_r, cv - half_u, cv + half_u)}
 
     def _tile(self, toward, right, up, ext_r, ext_u, width, height, x0, y0, tw, th):
         """One depth tile. x0, y0 are pixels from the bottom left of the full view."""
@@ -1397,38 +1474,97 @@ def _runs(points2d, keep, counts):
     return out
 
 
-def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward, right, up, image, to_win, dz, px, defl, name, fit, show_tangents=True, masks=None, span=None, wire=False):
-    """A view's lines. wire=True is the wireframe style: every edge and silhouette, nothing hidden."""
+def _edge_lines(flat, keep, counts, tangent, analytic, right, up, px, show_tangents, span, name, fit, wire):
+    """Lines of the B-rep edge samples kept in `keep` (curves first, then the sampled runs). keep is changed."""
+    import numpy as np
+    lines = list(_analytic_lines(flat, keep, counts, tangent, analytic, right, up, px, show_tangents, span))
+    for flag, style in ((False, 'vis'), (True, 'thin')):
+        if flag and not show_tangents:
+            continue
+        mask = tangent == flag
+        if not mask.any():
+            continue
+        index = np.nonzero(np.repeat(mask, counts))[0]
+        runs = _runs(flat[index], keep[index], counts[mask])
+        if wire:
+            # Nothing is hidden, so there are no breaks to close: each edge stays its own line,
+            # thinned before it becomes Python points (a wireframe holds every sample of every edge).
+            bridged = [[(float(x), float(y)) for x, y in run]
+                       for run in _simplify_many(runs, SIMPLIFY_PX * px)]
+        else:
+            # Close breaks of about two pixels. Edges not in `keep` stay out.
+            bridged = bridge_gaps([[(float(x), float(y)) for x, y in run] for run in runs], 2.0 * px)
+        for poly in bridged:
+            if len(poly) < 2:
+                continue
+            item = fit_chain(poly, style, ellipses=(fit and name == 'trimetric' and style == 'vis'), curves=fit, max_r=span)
+            if item and _length(item) >= 1.5 * px:
+                lines.append(item)
+    return lines
+
+
+def _as_hidden(lines):
+    """Hidden edges drawn dashed ('hid'); a hidden tangent edge keeps tangent=True."""
+    return [dict(ln, style='hid', tangent=True) if ln.get('style') == 'thin' else dict(ln, style='hid')
+            for ln in lines]
+
+
+class _Cover(object):
+    """Depth-picture pixels a visible line passes through, one pixel wide each side. A hidden edge under a
+    visible line is not drawn: seen in real life, the visible edge is in front of it."""
+
+    def __init__(self, image, to_win):
+        import numpy as np
+        self.np = np
+        self.to_win = to_win
+        self.grid = np.zeros(image.shape, dtype=bool)
+
+    def _pixels(self, pts):
+        np = self.np
+        height, width = self.grid.shape
+        x, y, _z = self.to_win(pts)
+        xi = np.rint(x).astype(int)
+        yi = np.rint(y).astype(int)
+        inside = (xi >= 0) & (yi >= 0) & (xi < width) & (yi < height)
+        return xi, yi, inside
+
+    def add(self, pts):
+        if not len(pts):
+            return
+        np = self.np
+        height, width = self.grid.shape
+        xi, yi, inside = self._pixels(pts)
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                self.grid[np.clip(yi[inside] + dy, 0, height - 1), np.clip(xi[inside] + dx, 0, width - 1)] = True
+
+    def hidden(self, pts, seen):
+        """Samples that are hidden: on the picture, not seen, and not under a visible line."""
+        if not len(pts):
+            return self.np.zeros(0, dtype=bool)
+        xi, yi, inside = self._pixels(pts)
+        out = inside & ~seen
+        out[out] = ~self.grid[yi[out], xi[out]]
+        return out
+
+
+def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward, right, up, image, to_win, dz, px, defl, name, fit, show_tangents=True, masks=None, span=None, wire=False, hidden=False):
+    """A view's lines. wire=True is the wireframe style: every edge and silhouette, nothing hidden.
+    hidden=True (hidden lines visible) adds the hidden edges and silhouettes as dashed 'hid' lines."""
     import numpy as np
     lines = []
+    cover = _Cover(image, to_win) if hidden and not wire else None
+    seen_edges = None
     if len(counts):
         tol = dz * (2.5 * px + defl)
         keep = np.ones(len(points), dtype=bool) if wire else _visible(points, image, to_win, tol)
         flat = np.c_[points @ right, points @ up]
-        lines.extend(_analytic_lines(
-            flat, keep, counts, tangent, analytic, right, up, px, show_tangents, span))
-        for flag, style in ((False, 'vis'), (True, 'thin')):
-            if flag and not show_tangents:
-                continue
-            mask = tangent == flag
-            if not mask.any():
-                continue
-            index = np.nonzero(np.repeat(mask, counts))[0]
-            runs = _runs(flat[index], keep[index], counts[mask])
-            if wire:
-                # Nothing is hidden, so there are no breaks to close: each edge stays its own line,
-                # thinned before it becomes Python points (a wireframe holds every sample of every edge).
-                bridged = [[(float(x), float(y)) for x, y in run]
-                           for run in _simplify_many(runs, SIMPLIFY_PX * px)]
-            else:
-                # Close breaks of about two pixels. Back edges stay out: they were not kept.
-                bridged = bridge_gaps([[(float(x), float(y)) for x, y in run] for run in runs], 2.0 * px)
-            for poly in bridged:
-                if len(poly) < 2:
-                    continue
-                item = fit_chain(poly, style, ellipses=(fit and name == 'trimetric' and style == 'vis'), curves=fit, max_r=span)
-                if item and _length(item) >= 1.5 * px:
-                    lines.append(item)
+        if cover is not None:
+            seen_edges = keep.copy()
+            cover.add(points[keep])
+        lines.extend(_edge_lines(flat, keep, counts, tangent, analytic, right, up, px, show_tangents, span,
+                                 name, fit, wire))
+    sil_hidden = []
     sil = _silhouettes(verts, faces, corners, toward)
     if len(sil):
         projected = np.stack([sil @ right, sil @ up], axis=-1)
@@ -1450,12 +1586,32 @@ def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward
             else:
                 vis = _visible(dense, image, to_win, dz * (2.5 * px + defl))
             flat = np.c_[dense @ right, dense @ up]
-            for run in _runs(flat, vis, np.array([len(dense)])):
-                poly = [(float(x), float(y)) for x, y in run]
-                item = fit_chain(poly, 'vis', ellipses=(fit and name == 'trimetric'), curves=fit, max_r=span)
-                if item and _length(item) >= 1.5 * px:
-                    lines.append(item)
+            lines.extend(_silhouette_lines(flat, vis, name, fit, span, px))
+            if cover is not None:
+                cover.add(dense[vis])
+                sil_hidden.append((dense, flat, vis))
+    if cover is not None:
+        # Hidden edges and silhouettes, after every visible line is in the cover. A large assembly has many
+        # (130 000 on the AOI test assembly), so they are thinned polylines, as in a wireframe: model circles
+        # and arcs stay true curves, nothing else is fitted (ADR-051 keeps the view inside 2 minutes).
+        if seen_edges is not None:
+            hid = cover.hidden(points, seen_edges)
+            lines.extend(_as_hidden(_edge_lines(np.c_[points @ right, points @ up], hid, counts, tangent, analytic,
+                                                right, up, px, show_tangents, span, name, False, True)))
+        for dense, flat, vis in sil_hidden:
+            lines.extend(_as_hidden(_silhouette_lines(flat, cover.hidden(dense, vis), name, False, span, px)))
     return lines
+
+
+def _silhouette_lines(flat, keep, name, fit, span, px):
+    import numpy as np
+    out = []
+    for run in _runs(flat, keep, np.array([len(flat)])):
+        poly = [(float(x), float(y)) for x, y in run]
+        item = fit_chain(poly, 'vis', ellipses=(fit and name == 'trimetric'), curves=fit, max_r=span)
+        if item and _length(item) >= 1.5 * px:
+            out.append(item)
+    return out
 
 
 def _curve_too_wide(item, span):

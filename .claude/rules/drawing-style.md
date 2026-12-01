@@ -20,16 +20,18 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - DejaVu Sans fonts embedded as subsets. Text 3.0 mm; view and section labels 3.5 mm bold.
 
 ## Views
-- Visible edges only. Never hidden lines, in any view, and no switch for them (ADR-033). The one exception is the
-  wireframe view style Daniel asked for (ADR-062, B9a): every edge, solid, never dashed.
+- Display mode per view, switched in the editor, like SOLIDWORKS (ADR-074): **hidden lines removed** (the default:
+  visible edges only), **hidden lines visible** (hidden edges added, dashed), **wireframe** (every edge, solid) and
+  **shaded with edges** (a shaded picture under the visible edges; PDF and screen only, DXF gets the lines). Every
+  mode projects the edges as they would look in real life: a hidden edge under a visible line is not drawn twice.
+  A hidden feature that needs dimensions still gets a section or detail.
 - Lines are smooth and continuous and never look like a mesh, whatever the model is (ADR-039). A mesh body is drawn
   from its creases and silhouettes, never from its triangles.
-- Render modes per view (ADR-052): **Exact Lines** (exact B-rep edges, visibility from the GPU depth buffer, true arcs)
-  and **Quick Look** (the same at a 2048 px depth buffer, no arc fitting, for previews while editing). Released files
-  use Exact Lines. Any mode over 2 minutes from STEP to views on any model fails (ADR-051).
-- Tangent edges: three settings per view, hidden, drawn or partial (ADR-040). Partial hides the start and end
-  segments of each tangent edge, like SOLIDWORKS "Hide ends" (ADR-042). Default: drawn, thin solid, in every
-  view (this differs from handbuilt-cad DRAWING-RULES 16 on purpose).
+- Quality per view (ADR-052, ADR-074): **high** (Exact Lines: exact B-rep edges, visibility from the GPU depth
+  buffer, true arcs) or **draft** (Quick Look: a coarser depth picture, no arc fitting, for previews while editing).
+  Released files use high quality. Any mode over 2 minutes from STEP to views on any model fails (ADR-051).
+- Tangent edges per view (ADR-074): visible (the default, thin solid; this differs from handbuilt-cad
+  DRAWING-RULES 16 on purpose, ADR-040), hidden, or dashed.
 - Centre marks on every visible hole and on arcs of 150 deg or more.
 - Third-angle projection by default: top above front, right to the right, aligned. First angle is a per-drawing
   option (ADR-062, B9a): top below front, right view to the left; the title block names it and draws its symbol.
@@ -59,7 +61,7 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - Thumbnails may live in an external BOM file (ADR-036), made with F3D (ADR-039).
 
 ## Self-check before showing a sheet
-Open every PNG at print scale: no hidden lines; no mesh look; centre marks on holes; sections and details lettered;
+Open every PNG at print scale: hidden lines only in views set to hidden lines visible; no mesh look; centre marks on holes; sections and details lettered;
 labels per the rules above; title block filled and REV matching the rev log; rev table and BOM present; BOM,
 balloons and quantities agree (count, do not eye); nothing overlaps or leaves the sheet; callouts per the rules
 above; no edge-break, torque or threadlocker notes. The engine's `<pdf>.checks.json` says `ok: true`.

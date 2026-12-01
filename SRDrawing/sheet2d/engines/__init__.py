@@ -1,17 +1,84 @@
-"""Pluggable view engines.
+"""Pluggable view engines, and the display settings every view has (ADR-074).
 
 The sheet asks an engine for one view's lines. Every engine returns the same
-line dicts (visible edges only). Hidden lines are dropped here, so an engine
-cannot put dashed back edges on the sheet.
+line dicts. Line styles: 'vis' (visible edge), 'thin' (tangent edge), 'tand'
+(tangent edge drawn dashed), 'hid' (hidden edge, dashed: only in the hidden
+lines visible mode) and 'ctr' (centre line).
 
 Presets are what the editor offers. The bake-off picked XQ for both:
 Draft is Quick Look, HQ is Exact Lines.
 
-A view's style is 'visible' (hidden edges left out, the default) or
-'wireframe' (every edge, drawn solid). Neither draws dashed hidden lines
-(ADR-033).
+Each view has, like a SOLIDWORKS drawing view:
+- a display mode (VIEW_STYLES): 'shaded' (shaded with edges: a shaded picture
+  under the visible edges), 'visible' (hidden lines removed, the default),
+  'hidden_dashed' (hidden lines visible, dashed) or 'wireframe' (every edge,
+  solid). Every mode projects the edges as they would look in real life.
+- a quality (QUALITIES): 'draft' (coarser depth picture, fast) or 'high'.
+- tangent edges (TANGENTS): 'visible' (thin solid, the default), 'hidden' or
+  'dashed'.
 """
-VIEW_STYLES = ('visible', 'wireframe')
+VIEW_STYLES = ('shaded', 'visible', 'hidden_dashed', 'wireframe')
+QUALITIES = ('draft', 'high')
+TANGENTS = ('visible', 'hidden', 'dashed')
+DEFAULT_DISPLAY = {'style': 'visible', 'quality': 'high', 'tangent': 'visible'}
+_LABELS = {'shaded': 'Shaded with edges', 'visible': 'Hidden lines removed',
+           'hidden_dashed': 'Hidden lines visible', 'wireframe': 'Wireframe',
+           'draft': 'Draft', 'high': 'High quality'}
+TANGENT_LABELS = {'visible': 'Visible', 'hidden': 'Hidden', 'dashed': 'Dashed'}
+
+
+def mode_label(value):
+    """The words the editor shows for a display mode or a quality."""
+    return _LABELS[value]
+
+
+def check_display(style=None, quality=None, tangent=None):
+    """(style, quality, tangent) with the defaults filled in. An unknown value is refused."""
+    style = style or DEFAULT_DISPLAY['style']
+    quality = quality or DEFAULT_DISPLAY['quality']
+    tangent = tangent or DEFAULT_DISPLAY['tangent']
+    if style not in VIEW_STYLES:
+        raise ValueError('view display must be one of %s' % ', '.join(VIEW_STYLES))
+    if quality not in QUALITIES:
+        raise ValueError('view quality must be one of %s' % ', '.join(QUALITIES))
+    if tangent not in TANGENTS:
+        raise ValueError('tangent edges must be one of %s' % ', '.join(TANGENTS))
+    return style, quality, tangent
+
+
+def display_of(item):
+    """(style, quality, tangent) of a view element or a view's registered lines."""
+    item = item or {}
+    return check_display(item.get('style'), item.get('quality'), item.get('tangent'))
+
+
+def apply_tangent(lines, tangent):
+    """Tangent edges ('thin') as the view asks: kept, left out, or drawn dashed ('tand').
+    A hidden tangent edge ('hid' with tangent=True) goes when tangent edges are hidden."""
+    if tangent == 'visible':
+        return list(lines)
+    out = []
+    for line in lines:
+        style = line.get('style')
+        if style in ('thin', 'tand'):
+            if tangent == 'hidden':
+                continue
+            line = dict(line, style='tand')
+        elif style == 'hid' and line.get('tangent') and tangent == 'hidden':
+            continue
+        out.append(line)
+    return out
+
+
+def restyle_tangents(lines, old, new):
+    """The lines of a view drawn with tangent edges `old`, redrawn with `new`, or None when that needs the model
+    (the tangent edges were left out)."""
+    if old == new:
+        return list(lines)
+    if old == 'hidden':
+        return None
+    back = [dict(ln, style='thin') if ln.get('style') == 'tand' else ln for ln in lines]
+    return apply_tangent(back, new)
 
 
 def _xq():
@@ -68,21 +135,27 @@ def engine_for_preset(preset):
     return chosen, mode, why
 
 
+LINE_STYLES = ('vis', 'thin', 'tand', 'hid', 'ctr')
+
+
 def normalize_lines(lines):
-    """Visible edges only. A dashed or hidden style never reaches the sheet."""
+    """Every line in one of LINE_STYLES: 'tan' is a tangent edge ('thin'), 'hidden' or 'dash' a hidden edge."""
     out = []
     for line in lines or []:
         style = line.get('style') or 'vis'
-        if style in ('hid', 'hidden', 'dash'):
-            continue
         item = dict(line)
-        item['style'] = 'thin' if style in ('tan', 'thin') else 'vis' if style != 'ctr' else 'ctr'
+        if style in ('hid', 'hidden', 'dash'):
+            item['style'] = 'hid'
+        elif style in ('tan', 'thin'):
+            item['style'] = 'thin'
+        elif style not in LINE_STYLES:
+            item['style'] = 'vis'
         out.append(item)
     return out
 
 
 def project_view(engine, name, parts=None, step=None, **opts):
-    """One view from the named engine, with hidden lines removed."""
+    """One view from the named engine, its lines in the standard styles."""
     eng = engine if hasattr(engine, 'project_view') else get_engine(engine)
     ok, why = eng.available()
     if not ok:

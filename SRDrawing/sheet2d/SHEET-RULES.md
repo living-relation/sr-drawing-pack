@@ -28,8 +28,9 @@ The choice is provisional until the engines have been compared. Every
 engine keeps visible feature edges only, joined into continuous lines.
 Curved parts are silhouettes, rims and centre marks, never a net of
 triangle edges.
-Centre marks and centre lines stay. Tangent rims are thin solid lines.
-No view draws a hidden line.
+Centre marks and centre lines stay. Tangent rims are thin solid lines unless
+the view sets tangent edges hidden or dashed. A view draws hidden lines (dashed)
+only when its display mode is hidden lines visible (ADR-074).
 
 The sheet scale comes from the title block (or the sheet's own scale). Views
 at the sheet scale print no view label and no scale label. Default views

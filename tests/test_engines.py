@@ -25,13 +25,15 @@ def test_engines_are_xq_and_fusion_only():
         get_engine('fusion').project_view('front')
 
 
-def test_hidden_lines_are_dropped_and_tangent_edges_stay_thin():
+def test_line_styles_are_normalized_and_hidden_lines_kept_for_the_hidden_lines_visible_mode():
     lines = normalize_lines([
-        {'kind': 'poly', 'pts': [(0, 0), (1, 0)], 'style': 'hid'},
+        {'kind': 'poly', 'pts': [(0, 0), (1, 0)], 'style': 'hidden'},
         {'kind': 'poly', 'pts': [(0, 1), (1, 1)], 'style': 'tan'},
         {'kind': 'poly', 'pts': [(0, 2), (1, 2)], 'style': 'vis'},
+        {'kind': 'poly', 'pts': [(0, 3), (1, 3)], 'style': 'tand'},
+        {'kind': 'poly', 'pts': [(0, 4), (1, 4)], 'style': 'odd'},
     ])
-    assert [line['style'] for line in lines] == ['thin', 'vis']
+    assert [line['style'] for line in lines] == ['hid', 'thin', 'vis', 'tand', 'vis']
 
 
 def test_small_gaps_join_and_round_edges_fit():

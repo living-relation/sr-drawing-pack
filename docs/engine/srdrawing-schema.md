@@ -74,7 +74,7 @@ Every element has `id` and `type`. Positions are sheet mm.
 
 | `type` | Fields |
 | --- | --- |
-| `view` | `x`, `y`, `w`, `h` (frame, bottom-left corner and size); `kind` (`standard`, `section`, `auxiliary`, `detail`); `label`; `letter`; `scale` (own scale like `2:1`, or absent to follow the sheet); `show_label`; `style` (`visible` default, or `wireframe`); `link` (projection link, below); `geom` (key into `views`); `components` (BOM keys shown in it); `parent` and `detail` (detail views only, below). |
+| `view` | `x`, `y`, `w`, `h` (frame, bottom-left corner and size); `kind` (`standard`, `section`, `auxiliary`, `detail`); `label`; `letter`; `scale` (own scale like `2:1`, or absent to follow the sheet); `show_label`; the view's display (ADR-074, below): `style`, `quality`, `tangent`; `link` (projection link, below); `geom` (key into `views`); `components` (BOM keys shown in it); `parent` and `detail` (detail views only, below). |
 | `dim` | `x1`, `y1`, `x2`, `y2`, `orient` (`h`, `v`, `aligned`), `offset`, `value`, `prefix`, `view`, `decimals`, `role`, `tol`. |
 | `hole` | Hole callout: leader point and text position, `count`, `dia` or `thread` + `tap_drill`, depths, `tol`. |
 | `balloon` | `x`, `y` (balloon), `ax`, `ay` (leader end), `bom_key`. The number shown is that row's `item`. |
@@ -84,6 +84,17 @@ Every element has `id` and `type`. Positions are sheet mm.
 | `magline` | A magnetic line: `x1`, `y1`, `x2`, `y2`. |
 
 Annotations are the `dim`, `hole`, `balloon`, `note_flag` and `notes` elements; there is no second list of them.
+
+**View display** (ADR-074; set per view in the editor, command `set_view_style`). A field that is absent has its
+default.
+
+| Field | Values |
+| --- | --- |
+| `style` | Display mode: `shaded` (shaded with edges: a shaded picture under the visible edges), `visible` (hidden lines removed; default), `hidden_dashed` (hidden lines visible: hidden edges added as dashed lines), `wireframe` (every edge, solid). |
+| `quality` | `high` (default; Exact Lines) or `draft` (Quick Look: a coarser depth picture, no arc fitting). |
+| `tangent` | Tangent edges: `visible` (default; thin solid), `hidden`, or `dashed`. |
+
+A detail view takes its parent's lines, so its display is set on the parent.
 
 **Projected views.** `link` is `{"parent": <view id or null>, "side": "left" | "right" | "top" | "bottom" | null,
 "linked": true | false}`, the same field the drawing editor keeps (`SRDrawing/drawing_editor/links.py`). A view
@@ -107,9 +118,12 @@ One entry per geometry key used by a view element.
  "name": "front",
  "direction": {"toward": [0.0, -1.0, 0.0], "right": [1.0, 0.0, 0.0], "up": [0.0, 0.0, 1.0]},
  "style": "visible",
+ "quality": "high",
+ "tangent": "visible",
  "extent": [u0, u1, v0, v1],
  "px_per_model_mm": null,
- "lines": [ ... ]
+ "lines": [ ... ],
+ "shade": {"png": "<base64 PNG>", "extent": [u0, u1, v0, v1]}
 }
 ```
 
@@ -117,17 +131,20 @@ One entry per geometry key used by a view element.
 | --- | --- |
 | `name` | `front`, `top`, `right`, `trimetric` (more names later). |
 | `direction` | Unit vectors in model space: `toward` points from the model to the viewer; `right` and `up` are the paper axes. A model point `p` lands at `u = p . right`, `v = p . up`. `null` for a name the engine does not know. |
-| `style` | `visible`: hidden edges left out. `wireframe`: every edge and silhouette, drawn solid. No style draws dashed hidden lines (ADR-033). |
+| `style`, `quality`, `tangent` | The display these lines were made with (same values as the view element's, above). When they differ from the element's, the lines are made again from the model. |
 | `extent` | `[u0, u1, v0, v1]`, model mm. The frame's centre is the extent's centre. |
 | `px_per_model_mm` | Depth-buffer resolution the lines were found at, or `null`. |
 | `lines` | The view's lines (below). |
+| `shade` | Only for `style: shaded`: the shaded picture, an RGBA PNG (top row first; transparent where there is no model) as base64 text, and the model-mm box it covers in the view plane. It is placed in the frame exactly like the lines and printed under them in the PDF and on screen. DXF has no pictures: a DXF export of a shaded view has the lines only. |
 
 The frame shows a view at its scale `s` (view `scale`, else the sheet scale): a line point `(u, v)` is drawn at
 `x = frame.x + frame.w / 2 + (u - (u0 + u1) / 2) * s`, `y = frame.y + frame.h / 2 + (v - (v0 + v1) / 2) * s`.
 
 ### Lines
 
-Every line has `kind` and `style`. `style` is `vis` (visible edge), `thin` (tangent edge) or `ctr` (centre line).
+Every line has `kind` and `style`. `style` is `vis` (visible edge), `thin` (tangent edge), `tand` (tangent edge
+drawn dashed), `hid` (hidden edge, dashed; only in a `hidden_dashed` view) or `ctr` (centre line). A hidden tangent
+edge is `hid` with `tangent: true`.
 
 | `kind` | Fields |
 | --- | --- |

@@ -301,6 +301,12 @@ def _item(it, height):
         return (
             '<image x="%.3f" y="%.3f" width="%.3f" height="%.3f" href="%s"/>'
             % (x, height - (y + h), w, h, _esc(data)))
+    if kind == 'sh':
+        from .picture import data_uri
+        _k, x, y, w, h, pic = it
+        return (
+            '<image x="%.3f" y="%.3f" width="%.3f" height="%.3f" preserveAspectRatio="none" '
+            'pointer-events="none" href="%s"/>' % (x, height - (y + h), w, h, data_uri(pic)))
     return ''
 
 

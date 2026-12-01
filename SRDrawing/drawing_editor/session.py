@@ -11,11 +11,13 @@ import tempfile
 from sheet2d.commands import execute
 from sheet2d.model import DrawingDocument, layout_bom
 from sheet2d.scene import build_scene
-from sheet2d.viewsheet import register_view_geometry, reproject_sharper
+from sheet2d.viewsheet import project_display, register_view_geometry, reproject_sharper, view_geometry
 
 from . import docio, exports, links
 
 UNDO_DEPTH = 50
+# A view made with no frame yet (a new projected view) is projected for this frame size, sheet mm.
+NEW_VIEW_FRAME = {'w': 120.0, 'h': 90.0}
 # A new split BOM piece hangs under the rev table, right of the top view (as dev/sheet_demo.py places it).
 SPLIT_AT = {'anchor': 'free', 'x1': 412.0, 'ytop': 245.0, 'max_height': 60.0}
 # Accepted detail views: just above the section view, then to its left.
@@ -41,11 +43,12 @@ class Session(object):
     # ---- state ----
     def _open_doc(self, doc):
         doc = links.ensure_links(doc)
+        self.doc = doc
         if self.parts is not None:
             docio.restore_geometry(doc, self.make_geometry)
             reproject_sharper(self.parts, doc)
-        self.doc = doc
         self.undo_stack = []
+        self.geom_undo = []
         self.dirty = False
         self.sheet_id = doc['sheets'][0]['id'] if doc.get('sheets') else None
         self.selected_view = None
@@ -55,20 +58,98 @@ class Session(object):
     def can_undo(self):
         return bool(self.undo_stack)
 
-    def make_geometry(self, name, key=None):
-        """Project the model for view `name` and register its lines. None without a model."""
+    def make_geometry(self, name, key=None, el=None):
+        """Project the model for view `name` and register its lines. None without a model.
+        el: the view element whose frame and display (mode, quality, tangent edges) the lines are made for."""
         if self.parts is None:
             return None
-        from sheet2d.project import project_view
         key = key or 'editor:%s' % name
-        register_view_geometry(key, project_view(self.parts, name))
+        if el is None:
+            el = self._element_with_geom(key) or NEW_VIEW_FRAME
+        register_view_geometry(key, project_display(self.parts, name, el))
         return key
+
+    def _element_with_geom(self, key, doc=None):
+        doc = doc if doc is not None else getattr(self, 'doc', None)
+        for sheet in (doc or {}).get('sheets') or []:
+            for el in links.views(sheet):
+                if el.get('geom') == key:
+                    return el
+        return None
+
+    def _own_geometry(self, doc, el):
+        """Give view `el` a lines key of its own when another view shares its lines (a projected view can reuse
+        the lines of a view with the same name), so a display change does not redraw the other one too."""
+        key = el.get('geom')
+        shared = [o for s in doc.get('sheets') or [] for o in links.views(s)
+                  if o is not el and o.get('geom') == key]
+        if not shared or view_geometry(key) is None:
+            return
+        head, _sep, name = key.rpartition(':')
+        new = '%s-%s:%s' % (head or 'view', el['id'], name)
+        register_view_geometry(new, dict(view_geometry(key)))
+        el['geom'] = new
+
+    def _sync_views(self, doc, only=None):
+        """Make each view's lines match its display (ADR-074). Without the model, tangent edges are restyled
+        from the lines in hand; anything else raises ValueError naming the view. Returns the ids redone."""
+        from sheet2d.engines import display_of, restyle_tangents
+        done = []
+        for sheet in doc.get('sheets') or []:
+            for el in links.views(sheet):
+                if only is not None and el['id'] != only:
+                    continue
+                key = el.get('geom')
+                geom = view_geometry(key)
+                if geom is None or el.get('kind') == 'detail':
+                    continue
+                want = display_of(el)
+                have = display_of(geom)
+                if want == have:
+                    continue
+                if self.parts is not None:
+                    register_view_geometry(key, project_display(self.parts, geom.get('name'), el))
+                else:
+                    lines = restyle_tangents(geom['lines'], have[2], want[2]) if want[:2] == have[:2] else None
+                    if lines is None:
+                        raise ValueError('%s: this change needs new lines from the model. Open the design in '
+                                         'Fusion and click SR Drawing to edit it with the model.'
+                                         % (el.get('label') or el['id']))
+                    register_view_geometry(key, dict(geom, lines=lines, tangent=want[2]))
+                done.append(el['id'])
+        return done
+
+    def _set_view_display(self, a):
+        """One view's display mode, quality and tangent edges; its lines are made again to match. Undo puts
+        the old lines back."""
+        kept = {}
+
+        def change(doc):
+            out = execute(doc, 'set_view_style', a)
+            doc = out['document']
+            if out['result']['update_needed']:
+                _s, el = links.find_view(doc, a['id'])
+                self._own_geometry(doc, el)
+                kept[el['geom']] = view_geometry(el['geom'])
+                try:
+                    self._sync_views(doc, only=a['id'])
+                except ValueError:
+                    for key, geom in kept.items():
+                        if geom is not None:
+                            register_view_geometry(key, geom)
+                    raise
+            return doc, out['result']
+        result = self._edit(change)
+        self.geom_undo[-1] = kept or None
+        return result
 
     def _edit(self, change):
         before = self.doc
         doc, result = change(copy.deepcopy(before))
         self.undo_stack.append(before)
+        self.geom_undo.append(None)
         del self.undo_stack[:-UNDO_DEPTH]
+        del self.geom_undo[:-UNDO_DEPTH]
         self.doc = doc
         self.dirty = True
         return result
@@ -141,10 +222,15 @@ class Session(object):
                 raise ValueError('no BOM row %r' % key)
             self.selected_row = key
             return {'key': key}
+        if name == 'set_view_display':
+            return self._set_view_display(a)
         if name == 'undo':
             if not self.undo_stack:
                 return {'undone': False}
             self.doc = self.undo_stack.pop()
+            for key, geom in (self.geom_undo.pop() or {}).items():
+                if geom is not None:
+                    register_view_geometry(key, geom)
             self.dirty = True
             ids = [s['id'] for s in self.doc['sheets']]
             if self.sheet_id not in ids:
@@ -270,16 +356,24 @@ class Session(object):
     def scene(self, result=None):
         scene = build_scene(self.doc, self.sheet_id, self.selected_row)
         sheet = next(s for s in self.doc['sheets'] if s['id'] == self.sheet_id)
+        from sheet2d.engines import QUALITIES, TANGENT_LABELS, TANGENTS, VIEW_STYLES, display_of, mode_label
         frames = []
         projection = links.projection(self.doc)
         for el in links.views(sheet):
+            style, quality, tangent = display_of(el)
             frames.append({
                 'id': el['id'], 'label': el.get('label') or el['id'], 'kind': el.get('kind') or 'standard',
                 'x': float(el['x']), 'y': float(el['y']), 'w': float(el['w']), 'h': float(el['h']),
                 'name': links.view_name(el), 'link': links.link_of(el),
                 'sides': links.projectable_sides(el, projection),
+                'style': style, 'quality': quality, 'tangent': tangent,
             })
         scene['frames'] = frames
+        scene['display_options'] = {
+            'style': [[v, mode_label(v)] for v in VIEW_STYLES],
+            'quality': [[v, mode_label(v)] for v in QUALITIES],
+            'tangent': [[v, TANGENT_LABELS[v]] for v in TANGENTS],
+        }
         scene['selected_view'] = self.selected_view
         scene['can_undo'] = self.can_undo()
         scene['first_sheet'] = self.doc['sheets'][0]['id']

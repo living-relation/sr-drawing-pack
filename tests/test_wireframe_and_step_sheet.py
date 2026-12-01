@@ -31,7 +31,7 @@ def test_set_view_style_records_the_style_and_says_when_lines_need_an_update():
     doc, _ = _go(None, 'add_sheet', id='s1')
     doc, _ = _go(doc, 'place_view', id='v1', sheet='s1', x=10, y=80, w=40, h=40, geom='ws:front')
     doc, out = _go(doc, 'set_view_style', id='v1', style='wireframe')
-    assert out == {'id': 'v1', 'style': 'wireframe', 'update_needed': True}
+    assert out == {'id': 'v1', 'style': 'wireframe', 'quality': 'high', 'tangent': 'visible', 'update_needed': True}
     doc, out = _go(doc, 'set_view_style', id='v1', style='visible')
     assert out['update_needed'] is False and doc['sheets'][0]['elements'][0]['style'] == 'visible'
     with pytest.raises(ValueError):
@@ -149,7 +149,7 @@ def test_refresh_views_redraws_a_view_whose_style_changed(tmp_path):
     doc, _report = build_step_sheet(step, 'BLOCK', key='rf', mode='quick')
     assert _circles(view_geometry('rf:front')) == []
     doc, _out = _go(doc, 'set_view_style', id='v_front', style='wireframe')
-    redone = refresh_views(doc, step, mode='quick')
+    redone = refresh_views(doc, step)
     assert redone == ['v_front']
     assert len(_circles(view_geometry('rf:front'))) == 2
-    assert refresh_views(doc, step, mode='quick') == []
+    assert refresh_views(doc, step) == []
