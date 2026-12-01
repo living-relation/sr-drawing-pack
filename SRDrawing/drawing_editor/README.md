@@ -2,7 +2,7 @@
 
 The editor window where a generated drawing is reviewed and edited (lifecycle steps 4 and 5 in `docs/SPEC.md`;
 ADR-024, ADR-037, ADR-059). It runs outside Fusion as a local page and a small Python server on 127.0.0.1,
-standard library only. It lives inside the add-in folder so the add-in can start it through the AddIns junction.
+standard library only. It lives inside the add-in folder so the add-in can start it from the same clone folder.
 
 It grew out of the editor slice (`research/editor-slice/`, 2026-11-22). The slice drew with the handbuilt-cad
 engine; this editor uses this repo's engine (`sheet2d`), and the screen, the PDF and the DXF are all drawn from

@@ -61,7 +61,7 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
 
 ## Map
 - `SRDrawing/`: the Fusion add-in (sheet engine `sheet2d/`, view engines `vieweng/`, XQ = exact lines). Keep it
-  self-contained so the AddIns junction works. `tests/`: pytest suite. `tools/check.py`: the repo check CI runs.
+  self-contained so Fusion can load it straight from the clone. `tests/`: pytest suite. `tools/check.py`: the repo check CI runs.
   `dev/`: local helpers (sheet demo, title editor, timing). `docs/engine/`: install, usage, editor docs.
 - `SRDrawing/srdp_lifecycle/`: rules of the automatic steps inside SR Drawing (part numbers, drawing checks) and of
   Save to vault in the editor (SPEC steps 2, 3, 6; ADR-072), plain Python and unit-tested. The step order is
@@ -137,9 +137,10 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
 - Tests and exports use local desktop Fusion, the way engineers will use the app, not Fusion Compute (ADR-042).
 - Do not start or stop the workstation workers.
 - Nothing is installed into Fusion's AddIns folder until Daniel approves an iteration. When approved,
-  install by a directory junction from AddIns to the add-in folder in the clone (same as sr-bom,
-  sr-export, sr-fastener). For this repo the junction is named `SRDrawing` and points at the `SRDrawing`
-  folder in the clone, never the repo root (`docs/engine/ADDIN-README.md`). `pull.cmd` updates the clone.
+  Fusion loads the add-in straight from the clone: one Fusion link (Scripts and Add-Ins, **+** > Script or
+  add-in from device) to the `SRDrawing` folder, never the repo root, run on startup; no junction and no copy in
+  `API\AddIns` (a junction makes Fusion load it twice). Same for sr-bom, sr-export, sr-fastener
+  (`docs/engine/ADDIN-README.md`). `pull.cmd` updates the clone.
 - Smoke tests close their own design without saving.
 - Never run Fusion or CAD jobs on DRG-Laptop. Work-PC jobs run under keep-awake. No part IDs in chat.
 

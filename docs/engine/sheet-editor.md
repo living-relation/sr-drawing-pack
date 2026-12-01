@@ -350,7 +350,7 @@ The owner's Fusion MCP (https://github.com/living-relation/autodesk-fusion-mcp) 
 
 Do not call the add-in's `run()` or `stop()` from `execute_python`. `stop()` froze Fusion's main thread in testing. Use `editor_api()` and the commands below. Nothing else.
 
-Fusion keeps simple variables between calls, not imported modules. Keep the drawing dict in `drawing_doc`. On a PC where the add-in folder is junctioned into Fusion's AddIns folder, Fusion can load two copies of this file (the junction path and the real folder). They are the same add-in. Ask every loaded copy for the API; `editor_api()` follows the link and returns the one command module.
+Fusion keeps simple variables between calls, not imported modules. Keep the drawing dict in `drawing_doc`. If the add-in folder is also junctioned into Fusion's AddIns folder (not the install method; see install.md), Fusion can load two copies of this file (the junction path and the real folder). They are the same add-in. Ask every loaded copy for the API; `editor_api()` follows the link and returns the one command module.
 
 ```python
 import sys
