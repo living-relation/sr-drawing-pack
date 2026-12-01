@@ -30,6 +30,7 @@ Template profile: Toolkit (workstation-core state-init).
 | Notes | store `sr-bom/INDEX.md` (preferences, machine facts, gotchas; no status) | before asking the maintainer anything |
 | Branch checklist | `TASK.md` at the worktree root, git-ignored | while working the branch |
 | Repo profile | `repo-profile.json` (code / CAD / docs / harness; committed; a rerun uses it) | when rerunning state-init |
+| Skills | `skills/<name>/SKILL.md`: `fusion-addin-install` | before installing, updating, renaming or removing the add-in |
 
 Progress and status live only in the STATE files above, never in the store, `INDEX.md` or a handoff file.
 No HANDOFF or handoffs/ files; STATE-<slug>.md is the handoff. A PR's last commit archives its state file
@@ -37,6 +38,7 @@ No HANDOFF or handoffs/ files; STATE-<slug>.md is the handoff. A PR's last commi
 fails a PR that leaves a top-level `STATE-*.md`.
 
 ## Rules
+- Install, update, rename or remove the add-in in Fusion only by `skills/fusion-addin-install/SKILL.md` (one Fusion link to the clone; no junction, no copy).
 - This repo is **public**. Never commit secrets, tokens, personal or machine paths, or vendor CAD
   files (STEP, f3d, SLDPRT, and the like). `tools/check.py` scans for these.
 - Work on a branch and open a PR. Never commit to `main`. Delete the branch once it is merged.

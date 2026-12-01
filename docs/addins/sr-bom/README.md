@@ -16,7 +16,7 @@ To update, double-click `pull.cmd` in the repo folder. It runs `git pull --ff-on
 
 To add it, in Fusion press **Shift+S**, click the **+** at the top of the Scripts and Add-Ins list, choose **Script or add-in from device**, and pick the `SRBom` folder in this clone. Then select **SR BOM**, tick **Run on Startup**, and click **Run**.
 
-Do not also put a junction or a copy of `SRBom` in Fusion's `API\AddIns` folder. Fusion follows a junction to the clone and lists the add-in a second time, so it loads twice (seen 2026-11-30). To remove it, select it and use **Unlink**; the clone is not deleted.
+Do not also put a junction or a copy of `SRBom` in Fusion's `API\AddIns` folder. Fusion follows a junction to the clone and lists the add-in a second time, so it loads twice (seen 2026-11-30). To remove it, select it and use **Unlink**; the clone is not deleted. Agents follow [`skills/fusion-addin-install/SKILL.md`](skills/fusion-addin-install/SKILL.md) for every install, update or removal.
 
 ## Features
 
