@@ -74,3 +74,10 @@ says when the vault says no:
 
 In every case no number is written into Fusion, the drawing is still made and stays DRAFT, and the reason shows under **Drawing checks** in the editor.
 
+
+## Which Python builds the sheet
+
+The sheet build and the drawing editor run outside Fusion, in Python. SR Drawing uses, in order: the
+`SRDRAWING_PYTHON` environment variable, Fusion's own Python (the `Python` folder next to `Fusion360.exe`), then
+`python` on PATH. If none is found it shows a message; it never starts `Fusion360.exe` with the script. The hidden
+`bom.json` uses SR Export's code, found in the sr-export clone next to this repo's clone or in Fusion's AddIns folder.

@@ -101,11 +101,20 @@ def find_srexport(candidates):
     return None
 
 
-def srexport_candidates(addin_dir, configured=''):
-    """Where sr-export may be: the folder set in settings, SREXPORT_DIR, or beside this add-in in AddIns."""
-    parent = os.path.dirname(os.path.abspath(addin_dir))
-    return [configured, os.environ.get('SREXPORT_DIR', ''), os.path.join(parent, 'SRExport'),
-            os.path.join(parent, 'sr-export', 'SRExport')]
+def srexport_candidates(addin_dir, configured='', appdata=None):
+    """Where sr-export may be: the folder set in settings, SREXPORT_DIR, the sr-export clone beside this repo's
+    clone (projects/active/sr-export/SRExport), beside this add-in folder, or Fusion's AddIns folders."""
+    here = os.path.abspath(addin_dir)
+    parent = os.path.dirname(here)
+    grand = os.path.dirname(parent)
+    appdata = os.environ.get('APPDATA', '') if appdata is None else appdata
+    found = [configured, os.environ.get('SREXPORT_DIR', ''),
+             os.path.join(grand, 'sr-export', 'SRExport'), os.path.join(parent, 'SRExport'),
+             os.path.join(parent, 'sr-export', 'SRExport')]
+    if appdata:
+        for app in ('Autodesk Fusion 360', 'Autodesk Fusion'):
+            found.append(os.path.join(appdata, 'Autodesk', app, 'API', 'AddIns', 'SRExport'))
+    return found
 
 
 def export_step(design, path):

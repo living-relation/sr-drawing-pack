@@ -6,7 +6,6 @@ them. When it does not, the four view frames are empty.
 """
 import json
 import os
-import subprocess
 import sys
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -131,11 +130,11 @@ def launch_editor(json_path, popen=None, read_folder=None):
     script = editor_script()
     if script is None:
         return None
-    popen = popen or subprocess.Popen
-    argv = [sys.executable, script, '--drawing', json_path, '--open']
+    from sheet_job import find_python, popen_quiet
+    argv = [find_python(), script, '--drawing', json_path, '--open']
     if read_folder:
         argv += ['--fusion', read_folder]
-    return popen(argv)
+    return popen_quiet(argv, popen)
 
 
 def generate(out_dir, open_editor=False, popen=None):

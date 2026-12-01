@@ -153,3 +153,45 @@ def test_launch_editor_opens_the_drawing_with_its_model(tmp_path):
     assert argv[argv.index('--drawing') + 1] == json_path
     assert argv[argv.index('--fusion') + 1] == str(tmp_path)
     assert '--open' in argv
+
+
+def test_find_python_never_returns_fusion360_exe(tmp_path):
+    from sheet_job import find_python
+    fusion = os.path.join(str(tmp_path), 'Fusion360.exe')
+    bundled = os.path.join(str(tmp_path), 'Python', 'python.exe')
+    files = {fusion, bundled}
+    got = find_python(executable=fusion, env={}, isfile=lambda p: p in files, which=lambda n: None)
+    assert got == bundled
+    assert not got.lower().endswith('fusion360.exe')
+
+
+def test_find_python_fails_clearly_instead_of_launching_fusion(tmp_path):
+    import pytest
+    from sheet_job import NO_PYTHON, find_python
+    fusion = os.path.join(str(tmp_path), 'Fusion360.exe')
+    with pytest.raises(RuntimeError) as e:
+        find_python(executable=fusion, env={}, isfile=lambda p: p == fusion, which=lambda n: None)
+    assert str(e.value) == NO_PYTHON
+
+
+def test_find_python_order(tmp_path):
+    from sheet_job import PYTHON_ENV, find_python
+    py = os.path.join(str(tmp_path), 'python.exe')
+    mine = os.path.join(str(tmp_path), 'my', 'python.exe')
+    files = {py, mine}
+    assert find_python(executable=py, env={}, isfile=lambda p: p in files, which=lambda n: None) == py
+    assert find_python(executable=py, env={PYTHON_ENV: mine}, isfile=lambda p: p in files,
+                       which=lambda n: None) == mine
+    on_path = os.path.join(str(tmp_path), 'bin', 'python')
+    assert find_python(executable='Fusion360.exe', env={}, isfile=lambda p: False,
+                       which=lambda n: on_path if n == 'python' else None) == on_path
+
+
+def test_launchers_use_find_python_not_sys_executable():
+    import inspect
+    import generate_sheet
+    import sheet_job
+    for fn in (sheet_job.background_command, sheet_job.spawn_background, generate_sheet.launch_editor):
+        src = inspect.getsource(fn)
+        assert 'sys.executable' not in src, fn.__name__
+    assert 'sys.executable' not in inspect.getsource(generate_sheet)
