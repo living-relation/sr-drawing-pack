@@ -130,7 +130,7 @@ git clone https://github.com/living-relation/sr-drawing-pack.git
 
 Fusion remembers each link and loads the add-in straight from the clone, so `git pull` updates it. ([Autodesk: Linking Scripts and Add-Ins](https://help.autodesk.com/view/fusion360/ENU/?guid=GUID-9701BBA7-EC0E-4016-A9C8-964AA4838954).)
 
-Do not also make a junction (`mklink /J`) or a copy of these folders in Fusion's `API\AddIns` folder. Fusion follows a junction to the clone and lists the add-in a second time, so it loads twice (seen on two PCs, 30 Nov 2026). Older versions of this guide used junctions; if you have one, delete only the junction (`rmdir "%APPDATA%\Autodesk\Autodesk Fusion 360\API\AddIns\SRBom"`, no `/s`) and keep the link. To remove an add-in, select it and use **Unlink**; the clone is not deleted.
+Do not also make a junction (`mklink /J`) or a copy of these folders in Fusion's `API\AddIns` folder. Fusion follows a junction to the clone and lists the add-in a second time, so it loads twice (seen on two PCs, 30 Nov 2026). Older versions of this guide used junctions; if you have one, delete only the junction (`rmdir "%APPDATA%\Autodesk\Autodesk Fusion 360\API\AddIns\SRBom"`, no `/s`) and keep the link. To remove an add-in, select it and use **Unlink**; the clone is not deleted. Agents follow each repo's `skills/fusion-addin-install/SKILL.md`.
 
 ## Install without Git
 
