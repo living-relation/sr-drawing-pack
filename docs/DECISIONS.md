@@ -872,3 +872,30 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   to STEP solids by component name; internal parts get no balloon until the exploded install steps (ADR-085) exist.
 - Reopen if: the exploded steps land (balloon internal parts there), or a model's STEP names differ from Fusion's.
 
+## ADR-090: Fusion file names carry the part number and description, never a revision (2026-12-02, Daniel)
+- Status: Accepted.
+- Context: Daniel: the Fusion models are the working copies everything is made from, and we cannot control them, so
+  their names must follow our rules before any drawing or STEP goes to the vault. FH-200's parts are named like
+  `FH-201_Flange_revA` with Fusion's Part Number and Description fields blank, so the BOM showed the whole name as the
+  description and no part number. "Any file name that contains a revision or something similar should get flagged."
+- Decision:
+  - Name = `<part number> <description>`. The space comes from Daniel's 2026-11-19 rule (RESEARCH.md, "Model and
+    drawing share one filename, `<part number> <part description>`"); `_` and `;` are read too. The number is a vault
+    number (PRT/SUB/ASY/CBL/WIR-####) or a legacy prefix such as `FH-201` (accepted, with a warning).
+  - Descriptions read generic to specific, military style (`BRACKET, MOUNTING, MOTOR`). Advice only: a multi-word
+    description without commas gets a warning.
+  - Where Fusion's Part Number or Description is blank, SR Drawing takes them from the name
+    (`part_numbers.with_name_fields`); a number read from our own name counts as made, not bought.
+  - Drawing checks (`preflight.check`, each problem now `block` or `warn`) flag a made part whose name has no number,
+    no description, or a number that differs from its Part Number, and any name (fasteners excepted) with a
+    revision, version, copy word or date (`revA`, `_rB`, `-R1`, `_v2`, `final`, `copy`, `2026-11-30`). Fusion's own
+    ` v3` on the end of a design name is not counted. The vault owns the rev.
+  - The drawing is still made (DRAFT) so the engineer sees it; Save to vault refuses while any blocking name problem
+    remains (`flow.handover_record`) and names the fix ("rename it in Fusion to ...").
+- Rejected: refusing to make the drawing at all (the engineer needs to see what is wrong); ignoring the rev in the
+  name and only warning on a mismatch with the vault (Daniel: flag it); `;` as the main separator (the 11-19 rule
+  already names a space, and the coordinator's "semicolon" may be dictation; `;` is still read).
+- Found while testing: FH-200's `COMPOUND` BOM row is a real solid named `COMPOUND` in the model (70 x 47 x 15 mm,
+  about 4.8 cm3); the new check flags it for a proper name.
+- Reopen if: the vault defines another number format, or Fusion names cannot hold the description Daniel wants.
+

@@ -26,19 +26,19 @@ def test_preflight_lists_each_missing_field():
         rec('SHCS M3x8', '', 'Screw'),                                      # bought, no maker number
         rec('Odd', 'X-12', 'Odd', 'Steel', source_override='made'),         # made but not a vault number
     ])
-    got = sorted((p['component'], p['problem']) for p in probs)
+    got = sorted((p['component'], p['problem']) for p in probs if not p['problem'].startswith('file name'))
     assert got == sorted([
         ('Bracket', 'no part number'),
         ('Plate', 'no description'),
         ('Pin', 'no material'),
         ('Arm', 'no material'),
         ('SHCS M3x8', 'no maker number'),
-        ('Odd', 'part number is not a vault number'),
+        ('Odd', 'legacy part number X-12, not a vault number'),
     ])
 
 
 def test_preflight_clean_design_has_no_problems():
-    assert preflight.check([rec('Pin', 'PRT-0003', 'Pin', 'Steel', is_root=True)]) == []
+    assert preflight.check([rec('PRT-0003 PIN, DOWEL', 'PRT-0003', 'Pin, dowel', 'Steel', is_root=True)]) == []
 
 
 # ---- STEP fingerprint and schema --------------------------------------------------------------------

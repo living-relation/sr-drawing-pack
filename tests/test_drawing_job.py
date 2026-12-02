@@ -28,12 +28,16 @@ class Side(object):
         self.client, self.note, self.step_fails = client, note, step_fails
         self.calls = []
         self.pn = {'r': '', 'b': ''}
+        self.renamed = False      # True: the engineer has named each file '<part number> <description>' (ADR-090)
+
+    def _name(self, key, desc):
+        return '%s %s' % (self.pn[key], desc.upper()) if self.renamed and self.pn[key] else desc
 
     def records(self):
         self.calls.append('records')
-        return [dict(id='r', name='Frame', part_number=self.pn['r'], description='Frame', material='Steel',
+        return [dict(id='r', name=self._name('r', 'Frame'), part_number=self.pn['r'], description='Frame', material='Steel',
                      material_soft=False, is_root=True, has_children=True, source_override='', kind_override=''),
-                dict(id='b', name='Bracket', part_number=self.pn['b'], description='Bracket', material='',
+                dict(id='b', name=self._name('b', 'Bracket'), part_number=self.pn['b'], description='Bracket', material='',
                      material_soft=False, is_root=False, has_children=False, source_override='', kind_override='')]
 
     def write_numbers(self, numbers):
@@ -80,7 +84,10 @@ def test_one_click_runs_every_step_in_order(tmp_path):
     data = flow.load_work(work)
     assert data['numbers'] == {'r': 'ASY-0001', 'b': 'PRT-0001'}
     assert [r['part_number'] for r in data['records']] == ['ASY-0001', 'PRT-0001']
-    assert data['checks'] == [{'component': 'Bracket', 'id': 'b', 'problem': 'no material'}]
+    assert [(c['component'], c['problem'], c['level']) for c in data['checks']] == [
+        ('Frame', 'file name must start with its part number; rename it in Fusion to "ASY-0001 Frame"', 'block'),
+        ('Bracket', 'file name must start with its part number; rename it in Fusion to "PRT-0001 Bracket"', 'block'),
+        ('Bracket', 'no material', 'block')]
     assert os.path.isfile(data['step']) and os.path.isfile(data['bom_json'])
     # the sheet's parts list carries the numbers the flow took
     rows = {(r['desc'], r['pn']) for r in build_drawing(work)['bom']}
@@ -119,12 +126,13 @@ def test_save_to_vault_is_an_editor_command(tmp_path, monkeypatch):
     (vault_dir / 'vault.json').write_text(json.dumps({'mode': 'fake', 'fake_folder': str(tmp_path / 'fv')}))
     monkeypatch.setenv('APPDATA', str(tmp_path / 'appdata'))
     side = Side(tmp_path, client=FakeVault(str(tmp_path / 'fv')))
+    side.renamed = True
     work = str(tmp_path / 'work')
     _run(work, side)
     doc = build_drawing(work)
     ses = Session(doc, path=os.path.join(work, 'drawing.json'), work=flow.load_work(work))
     panel = ses.scene()['vault']
-    assert panel['flags'] == ['Bracket: no material'] and 'drawing_pdf' in panel['ticked']
+    assert panel['flags'] == ['PRT-0001 BRACKET: no material'] and 'drawing_pdf' in panel['ticked']
     out = ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
     assert out['vault']['uploaded'] and 'ASY-0001' in out['vault']['message']
     assert 'ASY-0001.sparkcad.json' in os.listdir(out['vault']['folder'])
@@ -139,6 +147,7 @@ def test_save_to_vault_message_names_children_saved_first_and_children_still_mis
 
     monkeypatch.setenv('APPDATA', str(tmp_path / 'appdata'))
     side = Side(tmp_path, client=FakeVault(str(tmp_path / 'fv')))
+    side.renamed = True
     work = str(tmp_path / 'work')
     _run(work, side)
     ses = Session(build_drawing(work), path=os.path.join(work, 'drawing.json'), work=flow.load_work(work))
@@ -181,3 +190,21 @@ def test_a_cut_short_step_gives_empty_view_frames(tmp_path):
     doc = build_drawing(str(tmp_path))
     views = [el for el in doc['sheets'][0]['elements'] if el.get('type') == 'view']
     assert views and not any(el.get('geom') for el in views)
+
+
+def test_save_to_vault_refuses_a_file_name_without_its_number(tmp_path, monkeypatch):
+    """ADR-090: the Fusion name must be '<part number> <description>' before anything goes to the vault."""
+    from drawing_editor.session import Session
+    vault_dir = tmp_path / 'appdata' / 'SRDrawing'
+    vault_dir.mkdir(parents=True)
+    (vault_dir / 'vault.json').write_text(json.dumps({'mode': 'fake', 'fake_folder': str(tmp_path / 'fv')}))
+    monkeypatch.setenv('APPDATA', str(tmp_path / 'appdata'))
+    side = Side(tmp_path, client=FakeVault(str(tmp_path / 'fv')))
+    work = str(tmp_path / 'work')
+    _run(work, side)
+    ses = Session(build_drawing(work), path=os.path.join(work, 'drawing.json'), work=flow.load_work(work))
+    with pytest.raises(ValueError) as err:
+        ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
+    assert 'fix these Fusion file names' in str(err.value) and '"ASY-0001 Frame"' in str(err.value)
+    assert not os.path.isdir(str(tmp_path / 'fv' / 'ASY-0001'))
+

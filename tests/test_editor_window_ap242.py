@@ -116,6 +116,7 @@ def _vault_setup(tmp_path, monkeypatch):
     from srdp_lifecycle import flow
     from srdp_lifecycle.vault_client import FakeVault
     side = tdj.Side(tmp_path, client=FakeVault(str(tmp_path / 'fv')))
+    side.renamed = True     # named '<number> <description>' (ADR-090)
     work = str(tmp_path / 'work')
     tdj._run(work, side)
     return flow, flow.load_work(work), FakeVault(str(tmp_path / 'fv'))
