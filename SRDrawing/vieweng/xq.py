@@ -82,18 +82,19 @@ def _hash(path):
     return step_fingerprint(path)
 
 
-def load_shape(step):
+def load_shape(step, sha=None):
     """(shape, seconds, from_step, names). The second call reads the cached brep.
 
     names is one string per solid, in the same order. The brep cache does not
     keep names, so they are stored beside it. An old cache has no names.
+    sha: the STEP's fingerprint when the caller already has it.
     """
     import time
     from OCP.BinTools import BinTools
     from OCP.TopoDS import TopoDS_Shape
     t0 = time.perf_counter()
     # r2: the cached shape keeps each part's assembly position. Older caches do not.
-    cache = os.path.join(cache_dir(), _hash(step) + '.r2.brep')
+    cache = os.path.join(cache_dir(), (sha or _hash(step)) + '.r2.brep')
     names_path = cache + '.names.json'
     if os.path.isfile(cache):
         shape = TopoDS_Shape()
@@ -115,6 +116,100 @@ def load_shape(step):
         json.dump(list(names), handle)
     os.replace(names_tmp, names_path)
     return shape, time.perf_counter() - t0, True, names
+
+
+# The triangles and sampled edges of one STEP, kept by its fingerprint and the two sizes they were made at
+# (ADR-053 caches the read; this keeps what comes after it). In memory for the editor's later views, on disk
+# for the next SR Drawing click. b1: the layout of the saved tuple; a new layout needs a new tag.
+# A big assembly's build is hundreds of MB (the AOI: 473 MB), so the disk keeps only the newest few.
+BUILD_TAG = 'b1'
+BUILD_MEMO_SIZE = 2
+BUILD_DISK_KEEP = 3
+_BUILD_MEMO = {}
+
+
+def _build_key(sha, defl, step_len):
+    return '%s.%.6g.%.6g' % (sha, defl, step_len)
+
+
+def _build_path(key):
+    return os.path.join(cache_dir(), '%s.%s.pkl' % (key, BUILD_TAG))
+
+
+def _load_build(key):
+    """The saved build for this key, or None. A damaged file counts as missing."""
+    import pickle
+    if key in _BUILD_MEMO:
+        return _BUILD_MEMO[key]
+    path = _build_path(key)
+    if not os.path.isfile(path):
+        return None
+    try:
+        with open(path, 'rb') as handle:
+            build = pickle.load(handle)
+    except Exception:
+        return None
+    try:
+        os.utime(path)  # newest use, so the trim keeps it
+    except OSError:
+        pass
+    _remember_build(key, build)
+    return build
+
+
+def _remember_build(key, build):
+    _BUILD_MEMO.pop(key, None)
+    _BUILD_MEMO[key] = build
+    while len(_BUILD_MEMO) > BUILD_MEMO_SIZE:
+        _BUILD_MEMO.pop(next(iter(_BUILD_MEMO)))
+
+
+def _save_build(key, build):
+    """Keep the build in memory and on disk. The hardware solids are dropped first: the views use only their
+    edges and triangles."""
+    import pickle
+    V, F, CN, points, counts, tangent, analytic, hardware, unique_solids = build
+    build = (V, F, CN, points, counts, tangent, analytic,
+             [(None, edges, tris) for _solid, edges, tris in hardware], unique_solids)
+    _remember_build(key, build)
+    path = _build_path(key)
+    tmp = path + '.%d.tmp' % os.getpid()
+    try:
+        with open(tmp, 'wb') as handle:
+            pickle.dump(build, handle, protocol=4)
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+    _trim_builds()
+    return build
+
+
+def _trim_builds(keep=None):
+    """Delete all but the `keep` most recently used saved builds, and any build saved in an older layout."""
+    keep = BUILD_DISK_KEEP if keep is None else keep
+    folder = cache_dir()
+    try:
+        names = [n for n in os.listdir(folder) if n.endswith('.pkl')]
+    except OSError:
+        return
+    current, stale = [], []
+    for name in names:
+        (current if name.endswith('.%s.pkl' % BUILD_TAG) else stale).append(os.path.join(folder, name))
+
+    def used(path):
+        try:
+            return os.path.getmtime(path)
+        except OSError:
+            return 0.0
+    current.sort(key=used, reverse=True)
+    for path in stale + current[keep:]:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
 
 
 def _read_step(path):
@@ -276,7 +371,8 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
     view_styles = {name: _view_style(name, styles) for name in names}
     view_tangents = {name: _tangent_setting(name, tangents) for name in names}
     view_qualities = {name: _view_quality(name, qualities, mode) for name in names}
-    shape, read_s, from_step, part_names = load_shape(step)
+    sha = _hash(step)
+    shape, read_s, from_step, part_names = load_shape(step, sha)
     # A loose sheet face is not part of a solid. It must not stretch the view.
     shape = _solids(shape)
     lo, hi = _bbox(shape)
@@ -290,24 +386,33 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
     res = max(view_res.values()) if view_res else full_res
     step_len = 0.7 * size / res
     t_mesh = time.perf_counter()
-    repeated = _repeated_build(shape, defl, step_len, part_names, workers)
-    if repeated is None:
-        V, F, CN = _mesh_arrays(shape, defl)
+    key = _build_key(sha, defl, step_len)
+    build = _load_build(key)
+    if build is not None:
+        V, F, CN, points, counts, tangent, analytic, hardware, unique_solids = build
         mesh_s = time.perf_counter() - t_mesh
-        t_edge = time.perf_counter()
-        plain, hardware = _hardware_split(shape, part_names)
-        if hardware:
-            if plain is None:
-                points, counts, tangent, analytic = _empty_edges()
-            else:
-                points, counts, tangent, analytic = _edges(plain, defl, step_len, workers)
-            hardware = [(solid, _edges(solid, defl, step_len, 1), _solid_triangles(solid)) for solid in hardware]
-        else:
-            points, counts, tangent, analytic = _edges(shape, defl, step_len, workers)
-        edge_s = time.perf_counter() - t_edge
-        unique_solids = None
+        edge_s = 0.0
     else:
-        V, F, CN, points, counts, tangent, analytic, hardware, unique_solids, mesh_s, edge_s = repeated
+        repeated = _repeated_build(shape, defl, step_len, part_names, workers)
+        if repeated is None:
+            V, F, CN = _mesh_arrays(shape, defl)
+            mesh_s = time.perf_counter() - t_mesh
+            t_edge = time.perf_counter()
+            plain, hardware = _hardware_split(shape, part_names)
+            if hardware:
+                if plain is None:
+                    points, counts, tangent, analytic = _empty_edges()
+                else:
+                    points, counts, tangent, analytic = _edges(plain, defl, step_len, workers)
+                hardware = [(solid, _edges(solid, defl, step_len, 1), _solid_triangles(solid)) for solid in hardware]
+            else:
+                points, counts, tangent, analytic = _edges(shape, defl, step_len, workers)
+            edge_s = time.perf_counter() - t_edge
+            unique_solids = None
+        else:
+            V, F, CN, points, counts, tangent, analytic, hardware, unique_solids, mesh_s, edge_s = repeated
+        V, F, CN, points, counts, tangent, analytic, hardware, unique_solids = _save_build(
+            key, (V, F, CN, points, counts, tangent, analytic, hardware, unique_solids))
     depth = _Depth(V, F)
     views = {}
     per = {}
@@ -351,6 +456,7 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
         'engine': 'xq',
         'read_s': round(read_s, 3),
         'from_step': from_step,
+        'build_cached': build is not None,
         'mesh_s': round(mesh_s, 3),
         'edges_s': round(edge_s, 3),
         'views_s': round(sum(v['seconds'] for v in views.values()), 3),

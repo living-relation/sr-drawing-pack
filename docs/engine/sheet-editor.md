@@ -260,7 +260,7 @@ A component record may include `at` as fractions of the view (`[0.3, 0.6]`) or a
 
 `select_bom_row` is the hook for clicking a row. It returns the row's `thumbnail` (a path or data URI stored on the row, for example from a Fusion export) and `highlight`: the balloons that point at the row and the views whose `components` list holds the row key or its `component` token. Set `thumbnail` and `component` with `add_bom_row`, `edit_bom_row` or `load_bom_components`, and a view's `components` with `place_view`.
 
-`dev/sheet_demo.py` draws that highlight and the thumbnail on a local page. Making thumbnails during a Fusion export, filling a view's `components` from Fusion, and splitting the rev table or vertical splits are not done.
+The drawing editor (`SRDrawing/drawing_editor/`) draws that highlight and the thumbnail. Making thumbnails during a Fusion export, filling a view's `components` from Fusion, and splitting the rev table or vertical splits are not done.
 
 ## Tolerance block text
 
@@ -293,52 +293,33 @@ The speed check builds the several-hundred-part assembly as a temporary STEP fil
 python dev/time_views.py views.png
 ```
 
-A part can also be a mesh: `('mesh', points, triangles, edges, smooth)`. `edges` are the body's own edges as `(polyline, style)`, with `'vis'` for sharp edges and `'thin'` for tangent edges. `smooth` holds the inner mesh edges of curved faces with the normals on both sides, so each view finds its own silhouettes. Triangles only hide things; their edges are never drawn. `dev/step_mesh.py` builds these parts from a STEP file, and the same shape fits a Fusion body's mesh and edges.
-
 To time a real assembly, export it from Fusion as STEP to a folder outside this repo, then:
 
 ```text
 python dev/time_views.py views.png --step assembly.step
 ```
 
-The STEP read time is printed but not counted, because the add-in would take the bodies from Fusion directly.
+The STEP read time is printed on its own line. The add-in draws from the same kind of STEP (ADR-083).
 
-## Real views from the open Fusion design
+## Views from the open Fusion design
 
-`SRDrawing/fusion_read.py` reads the open design without exporting anything. It only reads; nothing in the design changes. It works in short steps so no single Fusion call runs long:
+`SRDrawing/fusion_read.py` reads the open design without changing it, in one short step. `list_step(out_dir)` writes `occurrences.json`: each visible body once (by component), and every visible placement with its 4x4 transform. Hidden bodies and hidden occurrences are left out. It also writes `company` and `project` when the design has those names, and leaves them blank when it does not.
 
-- `list_step(out_dir)` writes `occurrences.json`: each visible body once (by component), and every visible placement with its 4x4 transform. Hidden bodies and hidden occurrences are left out. It also writes `company` and `project` when the design has those names, and leaves them blank when it does not.
-- `mesh_step(out_dir, start, budget=3.0, quality='low')` meshes the next unique bodies until about `budget` seconds have passed, and writes one `mesh_NNNNN.bin`. Call it again with the returned `next` until `done` is true. A body used many times is meshed once. `quality` is `'low'`, `'normal'` or `'high'`; `'normal'` gave clean lines at 1:3.
+The **SR Drawing** button runs it after the automatic part numbers and drawing checks (ADR-072), then writes a hidden STEP and sr-export's `bom.json` into the work folder. Each step is its own Fusion event and stays under 5 seconds. Fusion then starts `generate_sheet.py` in another process and does not wait. That process draws front, top, right and trimetric with XQ from the STEP (`sheet2d.viewsheet.build_step_sheet`; Exact Lines unless the SR Drawing setting is Quick Look, ADR-083), writes the drawing file and `sheet.pdf` in the temp folder, and opens the drawing editor on it (`SRDrawing/drawing_editor/server.py --drawing <file>.srdrawing --fusion READ_FOLDER --open`; see its README). The drawing file is `<part number>.srdrawing` when the design has a vault number, else `DRAFT-<title>.srdrawing`; Save in the editor renames a draft to its part number once it has one (ADR-075). Fusion's window is free the whole time the sheet is built.
 
-Run each step as its own short Fusion script (for example through the Fusion MCP), with a pause between calls. The script loads `fusion_read.py` by file path and calls one step. It never sleeps or polls inside Fusion. Do not call the add-in's `run()` or `stop()`.
+XQ keeps each STEP's triangles and sampled edges (the build) by fingerprint, in memory for the editor's later views and on disk for the next click; the disk keeps the 3 most recently used builds. A second click on the same model skips meshing and edge sampling.
 
-The **SR Drawing** button does this from inside Fusion, after the automatic part numbers and drawing checks (ADR-072). Each step is its own event and stays under 5 seconds. Mesh chunks use a 3 second budget. When the read is finished, Fusion starts `generate_sheet.py` in another process and does not wait. That process writes the drawing file and `sheet.pdf` in the temp folder and opens the drawing editor on it (`SRDrawing/drawing_editor/server.py --drawing <file>.srdrawing --fusion READ_FOLDER --open`; see its README). The drawing file is `<part number>.srdrawing` when the design has a vault number, else `DRAFT-<title>.srdrawing`; Save in the editor renames a draft to its part number once it has one (ADR-075). Fusion's window is free the whole time the sheet is built.
-
-With no meshes, the sheet still has front, top, right and trimetric frames, a BOM from the component names (part number blank when the read has none), balloons on the trimetric view, and the company / project line from the design. With meshes, the same sheet gets view lines from the current builder.
-
-The drawing work runs outside Fusion:
-
-```text
-python dev/fusion_sheet.py sheet.pdf --fusion DUMP_FOLDER
-```
-
-`sheet2d.meshparts.load_fusion_dump` turns the dump into mesh parts. Fusion meshes each face on its own, so face edges show up as repeated nodes; those become the drawn edges. `sheet2d.viewsheet.build_view_sheet` makes front, top, right and trimetric views. Each view's lines are kept by a geometry key (`place_view ... geom=`), and both the PDF and the editor draw them. The script prints load, view, sheet and PDF times, and fails the run past 120 seconds.
+With no STEP, or one cut short, the sheet still has front, top, right and trimetric frames, a BOM from the component names (part number blank when the read has none), balloons on the trimetric view, and the company / project line from the design.
 
 ### Scales
 
 The default is one sheet scale for front, top and right: the largest standard scale where they fit together with 16 mm gaps, with the top view clear of the rev table. Top sits above front and right sits to the right of front (third angle). The trimetric takes the largest standard scale that fits the space left over, to the right of the top view or of the right view, and prints `SCALE` when that differs from the sheet scale. The standard list runs 10:1 to 1:50 and includes 1:20, 1:30 and 1:50 for machines.
 
-Any view can then take its own scale, standard or custom (`set_view_scale`), and the sheet scale can change (`set_sheet_scale`). The title block always shows the sheet scale. A view at another scale prints `SCALE 1:16` under it. After a change the generated views are laid out again in the same pattern; when a view no longer fits, the command still applies and `problems` says what overlaps or runs off. From the script:
-
-```text
-python dev/fusion_sheet.py sheet.pdf --fusion DUMP_FOLDER --sheet-scale 1:30 --view trimetric=1:16
-```
-
-In the editor demo a view made bigger is projected again on a finer depth buffer, so its lines stay sharp.
+Any view can then take its own scale, standard or custom (`set_view_scale`), and the sheet scale can change (`set_sheet_scale`). The title block always shows the sheet scale. A view at another scale prints `SCALE 1:16` under it. After a change the generated views are laid out again in the same pattern; when a view no longer fits, the command still applies and `problems` says what overlaps or runs off. From Python: `build_step_sheet(step, title, sheet_scale='1:30', view_scales={'trimetric': '1:16'})`.
 
 ### Small lines and hardware
 
-Hardware draws as its outline only. A part whose component name is hardware (`meshparts.is_hardware`: SR Fastener style codes such as `SBH-`, `NHX-`, `WSL-`, PEM `SO-` / `FHS-`, words such as screw, nut, washer, standoff, and ISO / DIN screw standards; connector screw plugs and terminals are not hardware) keeps only the edges on its own silhouette. An edge with the part's own face on both sides of it in that view (a hex socket, a chamfer ring, a cone line, a thread line) is left out. A socket or hole counts as part of the silhouette. `load_fusion_dump(..., hardware_outline=False)` or `--all-edges` draws every edge.
+Hardware draws as its outline only. A part whose component name is hardware (`meshparts.is_hardware`: SR Fastener style codes such as `SBH-`, `NHX-`, `WSL-`, PEM `SO-` / `FHS-`, words such as screw, nut, washer, standoff, and ISO / DIN screw standards; connector screw plugs and terminals are not hardware) keeps only the edges on its own silhouette. An edge with the part's own face on both sides of it in that view (a hex socket, a chamfer ring, a cone line, a thread line) is left out. A socket or hole counts as part of the silhouette.
 
 Two size rules on paper back this up for every part, set per drawing with `set_view_options`:
 

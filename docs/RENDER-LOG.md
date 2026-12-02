@@ -9,7 +9,7 @@ Every engine change is tested on all three, from the Sparkle Bots hub:
 | Slot | Model | Sheets | Status |
 |---|---|---|---|
 | Part | TBD (pick from hub) | 1 | not run |
-| Small assembly | FH-200 Fuel Hanger Billet Assembly rev A | 1 | run Dec 1, Dec 2 |
+| Small assembly | FH-200 Fuel Hanger Billet Assembly rev A | 1 | run Dec 1, Dec 2 (x2) |
 | Large assembly, more than 2 sheets | AOI enclosure (Daniel's pick) | 3+ | views run Dec 2; 3-sheet test running |
 
 Checks on every run: views (each display mode), BOM rows link to every component, item balloons can be added to any
@@ -17,13 +17,64 @@ component, note flags point to the right sheet and note, rev table rows and rev 
 fields from file properties and the signed-in user's initials.
 
 ## Settings key
-- Engine: `mesh` = today's button path (`generate_sheet.build_view_sheet` → `sheet2d.project.project_view`, Fusion
-  'low' mesh). `XQ` = exact B-rep edges + VTK GPU depth buffer (`sheet2d.viewsheet.build_step_sheet`).
+- Engine: `XQ` = exact B-rep edges + VTK GPU depth buffer (`sheet2d.viewsheet.build_step_sheet`); since ADR-083
+  (PR #74) the SR Drawing button uses it too. `mesh` = the button path before PR #74 (`build_view_sheet` →
+  `sheet2d.project.project_view`, Fusion 'low' mesh), now deleted; it appears only in older entries.
 - Quality: `exact` (high) or `quick` (draft). Style: `visible` (hidden lines removed), `hidden_dashed`, `wireframe`,
   `shaded`. Tangents: `visible`, `hidden`, `dashed`.
 - Views on every sheet: front, top, right, trimetric. Sheet B (11x17). Scale 1:3 unless noted.
 
 ---
+
+## 2026-12-02 · FH-200 and AOI · SR Drawing button on exact lines (PR #74, ADR-083), before/after and times
+- Why: the button drew from the Fusion mesh read; it now draws exact lines (XQ) from the STEP it exports, with the
+  new build cache. Folder: `2026-12-02-button-exact/` (01 FH-200, 02 AOI: before = mesh path, after = button path).
+- Path: `generate_sheet.generate` (the button's background step), fed an `occurrences.json` built from the STEP's
+  solid names and a work file pointing at the STEP, Exact Lines, tangents hidden (default). Script
+  `button_after.py.txt` in the folder. Code: branch `claude/project-thread-7e38xx` at `1ef615e`.
+- Machines: cloud (software GL) and the work PC (RTX 5060, as above). Cold = empty cache folder; cached = a new
+  process, so only the disk build is reused. Fusion not used, no lock needed.
+- Times (s, `generate` only; the work PC's wall time adds about 25 s of test-only name reading and Python start):
+
+| Model | Cloud cold | Cloud cached | Work PC cold | Work PC cached | Before (exact, no build cache, work PC) |
+|---|---|---|---|---|---|
+| FH-200 | 19.8 | 13.5 | - | - | - |
+| AOI (1087 solids) | 123.7 | 43.8 | 95.6 | **25.3** | 68.7 |
+
+- Result: AOI cached on the work PC is 25.3 s, inside the 60 s target; cold 95.6 s is inside the 120 s limit. Lines
+  match the approved "Exact: tangents hidden" look on both models. The AOI build on disk is 473 MB (3 kept).
+- Defects seen, not from this change (Phase 1 list): on the AOI the BOM (164 rows from raw STEP names) runs over the
+  views and sheet, and 164 balloons crowd the trimetric with leaders ending off their parts; on FH-200 several
+  leaders end in empty space and the trimetric's SCALE label touches balloon 6. Real Fusion names will shorten the
+  BOM, but BOM overflow to more sheets and leader tips on parts are still needed.
+
+## 2026-12-02 · AOI enclosure · timing on Daniel's work PC GPU
+- Why: real times on an engineer's PC, not the cloud (Daniel, 2026-12-02). Folder: none (times only; same PDFs as the
+  cloud run below).
+- Machine: work PC, AMD Ryzen 7 5700X (8 cores, 16 threads), NVIDIA GeForce RTX 5060 (driver 621.40; VTK reports
+  "NVIDIA GeForce RTX 5060/PCIe/SSE2", OpenGL 4.5, so the depth buffer runs on the card), 32 GB RAM, Python 3.14,
+  VTK 9.6.2. Fusion was not used (STEP from the cloud export below), so no Fusion lock was needed.
+- Input: the same 88 MB AOI STEP. Code: after = PR #73 head `c5f35e5`; before = main `4b2433e`. One process per
+  code version, cases run in order, so only the first case reads the STEP cold.
+- Times (s, whole sheet; cloud in brackets):
+
+| Case | Work PC | Cloud | Split on the work PC |
+|---|---|---|---|
+| exact, tangents visible (cold read) | 97.6 | - | read 25.2, mesh 18.0, edges 14.0, views 25.5 (6-7 per view) |
+| exact, tangents hidden (preferred) | 68.7 | 87.6 (121.0 cold) | read 0.6, mesh 17.4, edges 13.7, views 23.4 |
+| exact, tangents dashed | 70.1 | 87.5 | views 24.9 |
+| hidden lines visible | 109.1 | 125.9 | views 58.5 (85k-110k lines per view) |
+| wireframe | 95.7 | 108.1 | views 44.6 |
+| shaded with edges | 70.8 | 91.0 | views 25.4 |
+| quick (draft) | 58.7 | 62.4 | views 13.5 (2048 px) |
+| mesh path (today's button) | 57.2 | 46.3 | single-threaded Python |
+| main `4b2433e`, exact tangents hidden | 69.9 | - | same as after: the fixes cost no time |
+
+- Result: the GPU makes exact views about 20% faster than the cloud. The card does only the views (about 6 s each);
+  mesh (17 s) and edges (14 s) are processor work and are redone on every run. Exact cached is 68.7 s, over the
+  60 s target in `.claude/rules/drawing-engine.md` "Speed".
+- Fix planned: keep the mesh and edge results with the STEP's hash (in memory for editor changes, on disk for a new
+  click). Expected cached time about 30-40 s; to be measured on this PC.
 
 ## 2026-12-02 · AOI enclosure (large assembly) · every display mode, before/after
 - Folder: `2026-12-02-aoi/` (project files)

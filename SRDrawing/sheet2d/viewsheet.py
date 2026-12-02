@@ -19,14 +19,12 @@ the group's edge). A screw head then prints as its outer ring, not as a dot made
 of its socket, chamfer and cone edges. Both are drawing properties
 (`min_line_mm`, `small_feature_mm`); 0 turns one off.
 """
-import gc
 import math
 import os
 import time
 
 from .canvas import PH, PW, VIEW_CAPTION_H, VIEW_SUB_H, revlog_rect
 from .model import DrawingDocument
-from .project import project_view, view_extent
 
 # Largest first. handbuilt-cad dwg.STD_SCALES, plus 1:20, 1:30 and 1:50 for machines.
 STD_SCALES = (
@@ -42,10 +40,7 @@ SMALL_FEATURE_MM = 3.0  # a feature smaller than this on paper keeps only its ou
 REGION = (16.0, 67.0, PW - 16.0, PH - 16.0)
 GAP = 16.0           # between views, room for dimensions
 CAPTION_ROOM = 9.0   # under a view that prints a caption
-PX_PER_MM = 4.0      # depth-buffer pixels per printed millimetre
-MAX_BUF = 1800
 STYLE = {'vis': 'vis', 'thin': 'thin', 'ctr': 'ctr', 'hid': 'hid', 'tand': 'tand'}
-DRAFT_FACTOR = 0.5   # a draft-quality view's depth picture has half the pixels per millimetre
 
 _GEOM = {}
 
@@ -67,20 +62,16 @@ def register_view_geometry(key, view):
     return key
 
 
-def px_per_mm_for(quality, px_per_mm=None):
-    """Depth-picture pixels per printed millimetre for a view quality."""
-    base = PX_PER_MM if px_per_mm is None else px_per_mm
-    return base * DRAFT_FACTOR if quality == 'draft' else base
-
-
-def project_display(parts, name, el, px_per_mm=None):
-    """One mesh view of `parts` for view element `el` (frame and display settings): its buffer follows the
-    frame size and the view quality, its lines and picture the view's mode and tangent setting."""
-    from .engines import display_of
+def project_display(step, name, el):
+    """One view of the STEP for view element `el`, drawn with exact lines (XQ) in the element's display: its
+    mode, quality and tangent setting (ADR-074). The STEP read and its triangles and edges are cached by the
+    file's fingerprint, so only the view itself is drawn again."""
+    from .engines import display_of, get_engine
     style, quality, tangent = display_of(el)
-    bw, bh = _buffer((0, 0, float(el['w']), float(el['h'])), px_per_mm_for(quality, px_per_mm))
-    view = project_view(parts, name, buf_w=bw, buf_h=bh, style=style, tangent=tangent)
-    view['quality'] = quality
+    views, _timing = get_engine('xq').project_views((name,), step=step, styles={name: style},
+                                                    qualities={name: quality}, tangents={name: tangent})
+    view = dict(views[name])
+    view['name'] = name
     return view
 
 
@@ -427,43 +418,6 @@ def relayout(doc, sheet_id=None):
     return plan['problems']
 
 
-def _buffer(frame, px_per_mm):
-    bw = int(min(MAX_BUF, max(240, math.ceil(frame[2] * px_per_mm))))
-    bh = int(min(MAX_BUF, max(180, math.ceil(frame[3] * px_per_mm))))
-    return bw, bh
-
-
-def reproject_sharper(parts, doc, sheet_id=None, px_per_mm=PX_PER_MM, factor=1.25):
-    """Project again the generated views whose scale outgrew their depth buffer.
-
-    After a view is made bigger (set_view_scale) its lines were found on a
-    coarser buffer. Returns [(name, seconds)] for the views redone."""
-    from .annotate import scale_value
-    from .model import sheet_scale
-    if isinstance(doc, dict):
-        doc = DrawingDocument.from_dict(doc)
-    out = []
-    for sheet in doc.sheets:
-        if sheet_id not in (None, sheet.get('id')):
-            continue
-        sv = scale_value(sheet_scale(doc, sheet)) or 1.0
-        for el in sheet.get('elements') or []:
-            geom = view_geometry(el.get('geom')) if el.get('type') == 'view' else None
-            if not geom or geom.get('name') not in VIEW_NAMES:
-                continue
-            s = scale_value(el.get('scale')) or sv
-            have = geom.get('px_per_model_mm') or 0.0
-            bw, bh = _buffer((0, 0, float(el['w']), float(el['h'])), px_per_mm_for(el.get('quality'), px_per_mm))
-            want = min(bw / max(geom['extent'][1] - geom['extent'][0], 1e-6),
-                       bh / max(geom['extent'][3] - geom['extent'][2], 1e-6))
-            if want <= have * factor or s <= 0:
-                continue
-            t = time.perf_counter()
-            register_view_geometry(el['geom'], project_display(parts, geom['name'], el, px_per_mm))
-            out.append((geom['name'], time.perf_counter() - t))
-    return out
-
-
 # A projected view's link to its parent (SPEC "Views"), on its view element as the editor keeps it
 # (drawing_editor/links.py): {'parent': <view id or None>, 'side': <side of the parent or None>, 'linked': bool}.
 LINK_SIDES = ('left', 'right', 'top', 'bottom')
@@ -544,45 +498,6 @@ def _view_args(n, frame, gkey, scales, sv, projection, display=None):
         if value and (value != DEFAULT_DISPLAY[field] or field == 'quality'):
             args[field] = value
     return args
-
-
-def build_view_sheet(parts, title, key='asm', source='', date='', draft=1, px_per_mm=PX_PER_MM,
-                     sheet_scale=None, view_scales=None, preset=None, projection='third'):
-    """(drawing dict, report). Four views of mesh `parts` on one size B sheet.
-
-    Default scales come from auto_scales. sheet_scale ('1:30') sets the sheet
-    scale; view_scales ({'trimetric': '1:20'}) gives views their own scale.
-    projection is 'third' (default) or 'first'."""
-    t0 = time.perf_counter()
-    names = VIEW_NAMES
-    extents = {n: view_extent(parts, n) for n in names}
-    state, run = _new_sheet(title, source, date, draft, preset, projection)
-    from .engines import default_quality
-    quality = default_quality(state['doc']['properties'])
-    rev = revlog_rect(DrawingDocument.from_dict(state['doc']).revlog)
-    sv, scales, plan = _plan(extents, names, rev, sheet_scale, view_scales, projection)
-    label = scale_label(sv)
-    run('set_title', field='scale', value=label)
-    report = {'scale': label, 'views': [], 'problems': plan['problems']}
-    was = gc.isenabled()
-    gc.disable()
-    try:
-        for n in names:
-            frame = plan['frames'][n]
-            bw, bh = _buffer(frame, px_per_mm_for(quality, px_per_mm))
-            t = time.perf_counter()
-            view = project_view(parts, n, buf_w=bw, buf_h=bh)
-            view['quality'] = quality
-            dt = time.perf_counter() - t
-            gkey = register_view_geometry('%s:%s' % (key, n), view)
-            run('place_view', **_view_args(n, frame, gkey, scales, sv, projection))
-            report['views'].append({'name': n, 'seconds': dt, 'buffer': (bw, bh), 'lines': len(view['lines']),
-                                    'scale': scale_label(scales[n])})
-    finally:
-        if was:
-            gc.enable()
-    report['seconds'] = time.perf_counter() - t0
-    return state['doc'], report
 
 
 def build_step_sheet(step, title, key='step', source=None, date='', draft=1, mode='exact',

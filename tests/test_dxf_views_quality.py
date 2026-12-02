@@ -12,30 +12,25 @@ def _go(doc, name, **args):
     return out['document'], out['result']
 
 
-def _mesh_box(x, y, z, sx, sy, sz):
-    p = [
-        (x, y, z), (x + sx, y, z), (x + sx, y + sy, z), (x, y + sy, z),
-        (x, y, z + sz), (x + sx, y, z + sz), (x + sx, y + sy, z + sz), (x, y + sy, z + sz),
-    ]
-    quads = ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (3, 7, 6, 2), (0, 4, 7, 3), (1, 2, 6, 5))
-    tris = []
-    for a, b, c, d in quads:
-        tris.append((a, b, c))
-        tris.append((a, c, d))
-    edges = [([p[i], p[j]], 'vis') for i, j in (
-        (0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4), (0, 4), (1, 5), (2, 6), (3, 7))]
-    return ('mesh', p, tris, edges, [])
+@pytest.fixture(scope='module')
+def plate_step(tmp_path_factory):
+    """An 80 x 30 x 6 mm plate, away from the model origin, as a STEP file."""
+    pytest.importorskip('OCP')
+    pytest.importorskip('vtk')
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
+    from OCP.gp import gp_Pnt
+    step = tmp_path_factory.mktemp('plate') / 'plate.step'
+    writer = STEPControl_Writer()
+    writer.Transfer(BRepPrimAPI_MakeBox(gp_Pnt(15.0, -40.0, 7.0), 80.0, 30.0, 6.0).Shape(), STEPControl_AsIs)
+    assert writer.Write(str(step)) == 1
+    return str(step)
 
 
-def _plate():
-    """An 80 x 30 x 6 mm plate, away from the model origin."""
-    return [_mesh_box(15.0, -40.0, 7.0, 80.0, 30.0, 6.0)]
-
-
-def _plate_sheet(key):
-    from sheet2d.viewsheet import build_view_sheet, clear_view_geometry
+def _plate_sheet(step, key):
+    from sheet2d.viewsheet import build_step_sheet, clear_view_geometry
     clear_view_geometry(key + ':')
-    doc, _report = build_view_sheet(_plate(), 'PLATE', key=key, sheet_scale='1:2')
+    doc, _report = build_step_sheet(step, 'PLATE', key=key, mode='quick', sheet_scale='1:2')
     return doc
 
 
@@ -82,9 +77,9 @@ def _bbox(ents):
 
 # ---- views only, true size ----
 
-def test_views_only_dxf_is_the_part_outline_at_true_size_with_no_sheet(tmp_path):
+def test_views_only_dxf_is_the_part_outline_at_true_size_with_no_sheet(tmp_path, plate_step):
     from drawing_editor import exports
-    doc = _plate_sheet('dxv')  # sheet scale 1:2: the sheet shows the plate at half size
+    doc = _plate_sheet(plate_step, 'dxv')  # sheet scale 1:2: the sheet shows the plate at half size
     out = exports.export_dxf(doc, str(tmp_path / 'p.dxf'), content='views')
     assert out['content'] == 'views'
     assert [os.path.basename(p) for p in out['paths']] == ['p-FRONT.dxf', 'p-TOP.dxf', 'p-RIGHT.dxf']
@@ -104,9 +99,9 @@ def test_views_only_dxf_is_the_part_outline_at_true_size_with_no_sheet(tmp_path)
     assert '$INSUNITS\n 70\n4\n' in text  # millimetres
 
 
-def test_full_sheet_dxf_still_has_the_frame_title_block_and_text(tmp_path):
+def test_full_sheet_dxf_still_has_the_frame_title_block_and_text(tmp_path, plate_step):
     from drawing_editor import exports
-    doc = _plate_sheet('dxs')
+    doc = _plate_sheet(plate_step, 'dxs')
     out = exports.export_dxf(doc, str(tmp_path / 's.dxf'))
     assert out['content'] == 'sheet' and len(out['paths']) == 1
     ents = _entities(out['paths'][0])
@@ -197,9 +192,9 @@ def test_dxf_content_default_follows_the_part_type():
         assert package.default_dxf_content(ptype) == 'sheet'
 
 
-def test_editor_offers_both_dxf_contents_and_exports_the_one_picked(tmp_path):
+def test_editor_offers_both_dxf_contents_and_exports_the_one_picked(tmp_path, plate_step):
     from drawing_editor.session import Session
-    ses = Session(_plate_sheet('dxe'), path=str(tmp_path / 'e.srdrawing'))
+    ses = Session(_plate_sheet(plate_step, 'dxe'), path=str(tmp_path / 'e.srdrawing'))
     dxf = ses.scene()['dxf']
     assert dxf['default'] == 'sheet'
     assert [c[0] for c in dxf['choices']] == ['sheet', 'views']
@@ -210,7 +205,7 @@ def test_editor_offers_both_dxf_contents_and_exports_the_one_picked(tmp_path):
     assert [os.path.basename(p) for p in out['paths']] == ['e.dxf']
 
 
-def test_save_to_vault_sends_every_views_only_dxf(tmp_path, monkeypatch):
+def test_save_to_vault_sends_every_views_only_dxf(tmp_path, monkeypatch, plate_step):
     from drawing_editor.session import Session
     from srdp_lifecycle import flow
     seen = {}
@@ -220,7 +215,7 @@ def test_save_to_vault_sends_every_views_only_dxf(tmp_path, monkeypatch):
         return {'folder': out_root, 'message': 'ok', 'upload': None}
     monkeypatch.setattr(flow, 'save_to_vault', fake_save)
     monkeypatch.setattr(Session, '_vault', lambda self, a: None)
-    ses = Session(_plate_sheet('dxw'), path=str(tmp_path / 'w.srdrawing'), work={'folder': str(tmp_path)})
+    ses = Session(_plate_sheet(plate_step, 'dxw'), path=str(tmp_path / 'w.srdrawing'), work={'folder': str(tmp_path)})
     ses.command('save_to_vault', {'wanted': ['drawing_pdf', 'drawing_dxf'], 'dxf_content': 'views'})
     assert [os.path.basename(p) for p in seen['files']['drawing_dxf']] == ['w-FRONT.dxf', 'w-TOP.dxf', 'w-RIGHT.dxf']
     ses.command('save_to_vault', {'wanted': ['drawing_pdf', 'drawing_dxf'], 'dxf_content': 'sheet'})
@@ -285,15 +280,14 @@ def test_view_quality_setting_uses_the_per_view_words_and_reads_old_files():
         _go(doc, 'set_view_preset', preset='ultra')
 
 
-def test_editor_new_projected_view_is_drawn_at_the_drawing_quality(tmp_path):
+def test_editor_new_projected_view_is_drawn_at_the_drawing_quality(tmp_path, plate_step):
     from drawing_editor import links
     from drawing_editor.session import Session
     from sheet2d.engines import display_of
-    from sheet2d.viewsheet import build_view_sheet, clear_view_geometry, view_geometry
+    from sheet2d.viewsheet import build_step_sheet, clear_view_geometry, view_geometry
     clear_view_geometry('dq2:')
-    parts = _plate()
-    doc, _report = build_view_sheet(parts, 'PLATE', key='dq2')
-    ses = Session(doc, parts=parts)
+    doc, _report = build_step_sheet(plate_step, 'PLATE', key='dq2')
+    ses = Session(doc, step=plate_step)
     ses.command('set_view_preset', {'preset': 'draft'})
     made = ses.command('project_view', {'id': 'v_front', 'side': 'right'})['id']
     _s, child = links.find_view(ses.doc, made)

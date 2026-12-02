@@ -46,21 +46,21 @@ def test_title_block_stays_blank_when_the_design_has_no_project(tmp_path):
 
 
 def test_dump_keeps_company_and_project_and_leaves_them_blank(tmp_path):
-    from sheet2d.meshparts import load_fusion_dump
+    from generate_sheet import build_drawing
     folder = tmp_path / 'dump'
     folder.mkdir()
     (folder / 'occurrences.json').write_text(json.dumps({
         'document': 'Bracket v3', 'units': 'mm', 'bodies': [], 'placements': [],
     }), encoding='utf-8')
-    _parts, info = load_fusion_dump(str(folder))
-    assert info['document'] == 'Bracket v3'
-    assert info['company'] == '' and info['project'] == ''
+    block = execute(build_drawing(str(folder)), 'title_block', {'sheet': 's1'})['result']
+    assert block['title'] == 'BRACKET V3'
+    assert block['project'] == ''
     (folder / 'occurrences.json').write_text(json.dumps({
         'document': 'Bracket v3', 'company': 'Spark Robotic', 'project': 'Rig 4',
         'units': 'mm', 'bodies': [], 'placements': [],
     }), encoding='utf-8')
-    _parts, info = load_fusion_dump(str(folder))
-    assert S.company_project(info['company'], info['project']) == 'Spark Robotic / Rig 4'
+    block = execute(build_drawing(str(folder)), 'title_block', {'sheet': 's1'})['result']
+    assert block['project'] == 'Spark Robotic / Rig 4'
 
 
 def test_spec_values_win(tmp_path):

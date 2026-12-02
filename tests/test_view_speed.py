@@ -2,7 +2,7 @@
 
 The timed path is the exact-edge engine (XQ), not the retired mesh-line projector.
 """
-from sheet2d.project import VIEW_LIMIT_S, build_benchmark_assembly, part_count, project_view
+from sheet2d.project import VIEW_LIMIT_S, build_benchmark_assembly, part_count
 
 
 def test_benchmark_assembly_has_several_hundred_parts():
@@ -28,14 +28,3 @@ def test_xq_view_set_finishes_within_two_minutes(tmp_path):
         assert view['lines']
         assert all(line['style'] != 'hid' for line in view['lines'])
     assert any(line['kind'] == 'circle' for line in views['top']['lines'])
-
-
-def test_a_round_part_is_not_drawn_as_a_mesh():
-    part = [('cyl', 0.0, 0.0, 0.0, 5.0, 12.0, 2)]
-    top = project_view(part, 'top')
-    assert any(line['kind'] == 'circle' for line in top['lines'])
-    assert any(line['style'] == 'ctr' for line in top['lines'])
-    assert len(top['lines']) < 8
-    side = project_view(part, 'front')
-    assert 'hid' not in side['style_counts']
-    assert side['style_counts'].get('vis', 0) <= 4

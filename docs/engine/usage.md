@@ -17,9 +17,9 @@ editor. Every step in between is automatic and runs in a fixed order; none of th
    1. takes vault part numbers for made parts with a blank part number and writes them into Fusion
       (fasteners and parts with a maker's number count as bought and keep their number);
    2. checks what the title block and parts list need: a vault number, a description, and a material for parts;
-   3. reads the model for the views (Fusion meshes, in short steps; Fusion stays usable);
-   4. writes a STEP and sr-export's `bom.json` into its work folder, kept only for Save to vault (hidden; the views
-      do not use them);
+   3. lists the components for the parts list (one short step; Fusion stays usable);
+   4. writes a STEP and sr-export's `bom.json` into its work folder (hidden). The views are exact lines drawn from
+      that STEP, and Save to vault uses both. A second click on the same model reuses the saved edges, so it is faster;
    5. builds the sheet outside Fusion and opens the drawing editor.
 3. Anything the add-in could not do (no vault, a missing description, a failed STEP) is listed under
    **Drawing checks** in the editor. The drawing is made anyway.

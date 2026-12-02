@@ -1,10 +1,10 @@
 """The SR Drawing button's steps inside Fusion, one Fusion event each, always in this order (ADR-072):
 
   prepare  read components, take part numbers for blank made parts, read them back, run the drawing checks
-  list     visible bodies and placements           (fusion_read.list_step, via sheet_job)
-  mesh     meshes for the views, a few at a time   (fusion_read.mesh_step, via sheet_job)
-  capture  hidden: STEP + bom.json for Save to vault only (the views use the meshes, not a STEP)
-  done     the caller starts generate_sheet, which builds the sheet and opens the editor
+  list     visible bodies, placements and title fields (fusion_read.list_step, via sheet_job)
+  capture  the STEP (the views are drawn from it) + bom.json for Save to vault
+  done     the caller starts generate_sheet, which draws the views from the STEP, builds the sheet and opens
+           the editor
 
 Plain Python: Fusion comes in as `side`, an object with records(), write_numbers(numbers), vault() ->
 (client, user, note), export_step(path), write_sidecar(step_path) and `reader` (fusion_read). Never sleeps or polls.
@@ -14,7 +14,7 @@ import os
 import sheet_job
 from srdp_lifecycle import flow, preflight
 
-ORDER = ('prepare', 'list', 'mesh', 'capture', 'done')
+ORDER = ('prepare', 'list', 'capture', 'done')
 
 
 def fresh_state():
@@ -40,7 +40,7 @@ def step(state, work, side, render_mode='Exact Lines'):
             'step': None, 'bom_json': None, 'capture_problems': [],
         })
         return {'phase': 'list', 'start': 0}
-    if phase in ('list', 'mesh'):
+    if phase == 'list':
         nxt, _result = sheet_job.one_step(state, work, side.reader)
         return {'phase': 'capture', 'start': 0} if nxt['phase'] == 'ready' else nxt
     if phase == 'capture':
