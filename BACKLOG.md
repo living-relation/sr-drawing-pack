@@ -157,7 +157,7 @@
 - 2026-12-02 (button on STEP, ADR-083): a view made bigger in the editor is no longer re-projected on a finer depth picture (that was the mesh path). Tie the XQ depth resolution to the view's paper size if lines look soft at large scales.
 - 2026-12-02 (button on STEP, ADR-083): one AOI build on disk is about 470 MB (float64 arrays); float32 would halve it. The disk keeps 3 builds.
 - 2026-12-02 (ADR-084): every view option offered before placing must be editable after. Missing in the editor: an options box when placing a new view (style, quality, tangent, scale, label), and re-linking a free view to a parent after Break link.
-- 2026-12-02 (ADR-085): build the assembly-plan finder (base part, contact graph, removal directions, fastener grouping, Fusion joint axes when read) and the install-step sheets in SR Drawing; port handbuilt-cad `asm.add_stage_sheets` / `exploded_shapes` / `visible_candidates`; test on AOI and RTR V2 (Sparkle Bots hub).
+- 2026-12-02 (ADR-085, ADR-091): draw the install-step sheets from the plan (port handbuilt-cad `asm.add_stage_sheets` / `exploded_shapes`), save the plan in the drawing file, wire it to the button; test on AOI and RTR V2 (Sparkle Bots hub).
 - 2026-12-02 (ADR-085): plan editor in the drawing editor (step list, drag parts between steps, direction and distance), plus a repo skill so an engineer's Claude can edit the plan and regenerate.
 - 2026-12-02 (ADR-086): part drawings for made parts (views, dims, hole callouts) and the part-type outputs (NC, DXF, slice files).
 - 2026-12-02 (ADR-087): printed parts: the package needs STEP plus the sliced file / gcode per printer (Bambu H2S, HP 4200); find which slicer output each takes and how it is made and linked to the part rev.
@@ -167,3 +167,5 @@
 - 2026-12-02 (ADR-085): one balloon per item per sheet for small parts on the exploded install-step sheets.
 - 2026-12-02 (ADR-090): read the vault's current rev into the component records so the drawing checks can also say which rev the name should not carry; offer a one-click rename in Fusion from the drawing checks.
 - 2026-12-02 (ADR-090): FH-200 test model: rename FH-201..204 without `_revA`, give FH-200 a description, and name the `COMPOUND` part (70 x 47 x 15 mm) in Fusion (Daniel).
+- 2026-12-02 (ADR-091): plan finder: split steps over about 12 parts into sub-steps; read Fusion joints and the grounded component to override guesses; captured parts such as FH-200's O-ring under the strut leg; wires and crimp terminals should follow their harness, not be guessed one by one.
+

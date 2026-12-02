@@ -821,7 +821,7 @@ def name_is_fastener(name):
     terminals and USB inserts do not.
     """
     from sheet2d.meshparts import NOT_HARDWARE_RE, is_hardware
-    raw = name or ''
+    raw = (name or '').replace('_', ' ')
     text = raw.lower().replace('stand-off', 'standoff').replace('stand off', 'standoff')
     if not text or _NOT_FASTENER.search(text):
         return False

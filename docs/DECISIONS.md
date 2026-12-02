@@ -899,3 +899,28 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   about 4.8 cm3); the new check flags it for a proper name.
 - Reopen if: the vault defines another number format, or Fusion names cannot hold the description Daniel wants.
 
+## ADR-091: How the assembly-plan finder works (ADR-085 step 2) (2026-12-02, Claude Code, clear-winner call)
+- Status: Accepted. Built as `vieweng/asmplan.py`, not yet wired to the button (the install-step sheets come next).
+- Context: ADR-085 asks for an install order found from the STEP with no AI, the same every time, editable after.
+- Decision:
+  - Depth maps: every solid's surface is sampled about one grid cell apart (edges too, so thin triangles count) and
+    projected along a set of directions; per cell and solid the nearest and farthest depth are kept. The cell grows
+    on a big assembly to stay under 2 million samples.
+  - Directions: X, Y, Z and up to 12 slanted ones (parts' large flat face normals, most shared first), plus each
+    screw's own axis for the parts it holds; each tried both ways.
+  - Base: the biggest part by volume (most contacts on a near tie). Contacts: depths meet in two or more cells.
+  - Hardware (name rule, now reading `_` as a space) comes out first along its exact axis (a screw toward its
+    head) and is never tested: it overlaps its tapped hole. It installs in the step of the part it holds.
+  - Rounds: a part is free when under 3 % of its inner cells have other material ahead; parts that come straight
+    off (away from the base) go first. When nothing is free, the least blocked tenth is taken and each is flagged
+    "placed by guess" for the engineer.
+  - Install = removal reversed, then every part must touch something already in place (a floating part waits), then
+    steps whose parts do not touch each other are joined. Titles and notes come from the names.
+- Results (cloud, no GPU): FH-200 3.4 s, 2 steps, 2 guesses; ST185 fusebox (815 solids) 52 s, 30 steps, 137 guesses
+  (mostly wires and crimp terminals); AOI (1086 solids) 68 s, 22 steps, 43 guesses. Plans in project files
+  `research/asmplan/`.
+- Rejected: an AI step finder (ADR-085); axis-only directions (FH-200 mates on slanted faces: every part guessed);
+  testing screws for blocking (they always overlap their holes); one guessed part per round (700 steps on the fusebox).
+- Reopen if: the order is wrong on more than a few parts of AOI or RTR V2 once drawn (ADR-085), or Fusion joints and
+  the grounded component become readable (they override the guess).
+
