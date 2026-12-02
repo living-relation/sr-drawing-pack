@@ -161,3 +161,5 @@
 - 2026-12-02 (ADR-085): one balloon per item per sheet for small parts; balloons only on visible parts (leader tip on the part's own visible line).
 - 2026-12-02 (ADR-085): plan editor in the drawing editor (step list, drag parts between steps, direction and distance), plus a repo skill so an engineer's Claude can edit the plan and regenerate.
 - 2026-12-02 (ADR-086): part drawings for made parts (views, dims, hole callouts) and the part-type outputs (NC, DXF, slice files).
+- 2026-12-02 (ADR-087): printed parts: the package needs STEP plus the sliced file / gcode per printer (Bambu H2S, HP 4200); find which slicer output each takes and how it is made and linked to the part rev.
+- 2026-12-02 (ADR-087): tube fiber laser parts: the package STEP is the machine file; check the tube laser software reads AP242 or needs AP214.

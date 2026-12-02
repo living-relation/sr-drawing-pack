@@ -26,6 +26,25 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-02 · FH-200 and AOI · BOM columns MFR P/N and MATERIAL / FINISH (N4)
+- Why: Daniel's BOM column list (ITEM / QTY / PART NUMBER / DESCRIPTION / MFR P/N / MATERIAL / FINISH) and N4: MFR P/N
+  only for bought parts, from the part's Fusion number; SR Fastener parts show the add-in's universal number and
+  finish, no MFR P/N; every cell stays editable.
+- Method: the button's background step (`generate_sheet.generate`) on each STEP, exact, Sheet B, with flow component
+  records. FH-200 records: FH-201 to FH-204 made and unnumbered; the three screws built with sr-fastener's own
+  `bom_fields` (SS); the O-ring bought with Parker number `2-153 V1263-75` from its STEP name. AOI: no records (166
+  names straight from the STEP). Script: project files `renders/2026-12-02-bom-columns/bom_render.py.txt`.
+- Part: not run; a part drawing has no BOM.
+- Result: FH-200 rows fill as the rule says (screws: SR number, no MFR P/N, `18-8 Stainless Steel`; O-ring: blank
+  PART NUMBER, MFR P/N `2-153 V1263-75`, `FKM`). First run had `ITEM` and `MATERIAL / FINISH` wider than their
+  columns; widths now come from the bold header widths (test `test_every_header_fits_its_column`).
+- Times (cloud, no GPU): FH-200 15.2 s, AOI 45.6 s cached.
+- Seen on AOI, not from this change (next PR): only 53 of 166 rows fit on sheet 1 with no second sheet; the table
+  grows up over the front view; 164 balloons crowd the sheet (needs one balloon per visible item, ADR-085).
+- Renders: `renders/2026-12-02-bom-columns/` 01-02 FH-200, 03-04 AOI.
+
+---
+
 ## 2026-12-02 · FH-200 and AOI · SR Drawing button on exact lines (PR #74, ADR-083), before/after and times
 - Why: the button drew from the Fusion mesh read; it now draws exact lines (XQ) from the STEP it exports, with the
   new build cache. Folder: `2026-12-02-button-exact/` (01 FH-200, 02 AOI: before = mesh path, after = button path).

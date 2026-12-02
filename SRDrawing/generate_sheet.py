@@ -55,9 +55,11 @@ def component_rows(occurrences):
 
 
 def with_part_numbers(rows, out_dir):
-    """Fill each row's part number and description from the SR Drawing flow's component records (taken from
-    Fusion after the automatic numbering), matched by component name. Rows stay as they are without that file."""
+    """Fill each row's part number, description, MFR P/N and material / finish from the SR Drawing flow's component
+    records (taken from Fusion after the automatic numbering), matched by component name, by the N4 rule
+    (part_numbers.bom_cells). Rows stay as they are without that file."""
     from srdp_lifecycle.flow import load_work
+    from srdp_lifecycle.part_numbers import bom_cells
     work = load_work(out_dir)
     if not work:
         return rows
@@ -66,9 +68,9 @@ def with_part_numbers(rows, out_dir):
     for row in rows:
         rec = by_name.get(row['description'])
         if rec:
-            from srdp_lifecycle.part_numbers import is_blank
-            pn = '' if is_blank(rec.get('part_number'), rec.get('name')) else rec.get('part_number') or ''
-            row = dict(row, part_number=pn, description=(rec.get('description') or '').strip() or row['description'])
+            cells = bom_cells(rec)
+            row = dict(row, part_number=cells['pn'], description=cells['desc'] or row['description'],
+                       mfr_pn=cells['mfr'], material=cells['mat'])
         out.append(row)
     return out
 

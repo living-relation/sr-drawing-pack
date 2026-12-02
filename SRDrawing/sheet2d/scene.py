@@ -222,6 +222,7 @@ def _bom_row(row, pieces):
         'item': row.get('item'),
         'pn': row.get('pn') or '',
         'desc': row.get('desc') or '',
+        'mfr': row.get('mfr') or '',
         'mat': row.get('mat') or '',
         'on_sheet': on_sheet,
     }

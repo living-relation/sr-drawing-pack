@@ -817,3 +817,37 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: assembly drawings only (K2, handbuilt-cad rule 40, which stays as written for Daniel's personal models).
 - Supersedes: K2 for SparkCAD.
 - Reopen if: none.
+
+## ADR-087: Which machine file each made part gets (2026-12-02, Daniel)
+- Status: Accepted.
+- Context: Daniel shared his 2026-11-18 file-types email to Max (project files
+  `reference/2026-11-18-file-types-email.md`). He said it is out of date in places; use it only for the machine file
+  types of made parts (CNC, laser, plasma, 3D print). He added: "Step files are better than stl".
+- Decision: a made part's package (ADR-086, J5) holds the file its machine takes, under the part's number and rev:
+  - 3D printed (Bambu Lab H2S, HP 4200): STEP plus the sliced file / gcode. No STL unless a machine requires it.
+  - CO2 laser (LightBurn), fiber laser deck, fiber engraver: DXF.
+  - Router: `.nc` / `.gcode`.
+  - Tube fiber laser: STEP.
+  - The engineer's cut type pick (G9a) decides which machine file is packaged.
+- Rejected: STL as the default print file (Daniel: STEP is better). Everything else in the email (Daniel: outdated).
+- Reopen if: the shop adds a machine.
+
+## ADR-088: BOM columns and who gets a MFR P/N (2026-12-02, Daniel, N4)
+- Status: Accepted.
+- Context: Daniel's Dec 2 feature list names the BOM columns ITEM / QTY / PN / DESC / MFR P/N / MATERIAL-FINISH. N4:
+  only off-the-shelf / purchased items (motors, gearboxes, McMaster and other non-SR hardware, drives) get a MFR P/N,
+  from the part's Fusion properties, typed by the engineer if missing. In-house parts, assemblies and cables: blank.
+  SR Fastener parts: universal part number (contains the size), description and finish fixed by the add-in, no exact
+  MFR P/N; the engineer may type one in the drawing cell.
+- Checked: Fusion's component properties hold only Part Number, Part Name and Description (live, 2026-12-02,
+  `Component.propertyGroups` has one group, General). There is no MFR field to read.
+- Decision: six columns ITEM, QTY, PART NUMBER, DESCRIPTION, MFR P/N, MATERIAL / FINISH (`sheet2d.canvas.BOM_HEADS`).
+  Filled by `srdp_lifecycle.part_numbers.bom_cells`:
+  - bought part (classify): its Fusion part number goes in MFR P/N; PART NUMBER stays blank (J7, never in the vault);
+  - SR Fastener part (its `srfastener` attributes): the add-in's part number, no MFR P/N, the add-in's finish name
+    (it already says the material, e.g. `18-8 Stainless Steel`);
+  - made and customer parts: their own number (blank until numbered), no MFR P/N.
+  Every cell stays editable (`edit_bom_row` field `mfr`); a CSV reads `MFR P/N` and `MATERIAL / FINISH`.
+  A width list saved before the new column is ignored.
+- Rejected: a separate MFR field in Fusion (none exists); repeating the Fusion material before the fastener finish.
+- Reopen if: Fusion adds a manufacturer property, or the edited-cell asterisk and relink (K1) lands.
