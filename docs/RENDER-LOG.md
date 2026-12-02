@@ -10,7 +10,7 @@ Every engine change is tested on all three, from the Sparkle Bots hub:
 |---|---|---|---|
 | Part | TBD (pick from hub) | 1 | not run |
 | Small assembly | FH-200 Fuel Hanger Billet Assembly rev A | 1 | run Dec 1, Dec 2 (x2) |
-| Large assembly, more than 2 sheets | AOI enclosure (Daniel's pick) | 3+ | views run Dec 2; 3-sheet test running |
+| Large assembly, more than 2 sheets | AOI enclosure (Daniel's pick) | 3+ | run Dec 2 (3 sheets) |
 
 Checks on every run: views (each display mode), BOM rows link to every component, item balloons can be added to any
 component, note flags point to the right sheet and note, rev table rows and rev marks on changed items, title block
@@ -23,6 +23,26 @@ fields from file properties and the signed-in user's initials.
 - Quality: `exact` (high) or `quick` (draft). Style: `visible` (hidden lines removed), `hidden_dashed`, `wireframe`,
   `shaded`. Tangents: `visible`, `hidden`, `dashed`.
 - Views on every sheet: front, top, right, trimetric. Sheet B (11x17). Scale 1:3 unless noted.
+
+---
+
+## 2026-12-02 · FH-200 and AOI · BOM onto added sheets, balloons only on visible parts (ADR-089)
+- Why: AOI showed 53 of 166 rows on sheet 1 with the table over the front view, and 164 balloons (ADR-085 asks for
+  balloons only on visible parts, leader tip on the part).
+- Method: the button's background step (`generate_sheet.generate`), exact, tangents visible, Sheet B; FH-200 with
+  its flow records, AOI with none. Visible parts from the new ID picture (`vieweng.owners.visible_parts`, 1400 px,
+  12 px minimum). Script: project files `renders/2026-12-02-bom-overflow-balloons/bom_render.py.txt`.
+- Code: branch `claude/project-thread-7e38xx` on `63a4030`. Tests: 452 passed (`tools/check.py` under xvfb).
+- Part: not run; a part drawing has no BOM or balloons.
+- Times (cloud, no GPU): FH-200 21 to 24 s; AOI 60 s cached, 117 s with an empty cache (under the 120 s fail line,
+  over the 60 s cached target on this machine). ID picture alone: FH-200 2 s.
+- Result:
+  - FH-200: 9 balloons; item 6 (SFHCS M4, hidden behind the bracket) correctly gets none. Tips land on their parts.
+  - AOI: 3 sheets. Sheet 1 has 12 rows below the views; sheets 2 and 3 carry the rest in two columns that clear the
+    title and tolerance blocks. 19 balloons, none over REVISIONS or each other.
+- Open: some leaders cross; tips sit inside the face, not on the part's line; internal parts wait for the exploded
+  steps.
+- Renders: `renders/2026-12-02-bom-overflow-balloons/` 01-02 FH-200, 03-05 AOI sheets 1-3.
 
 ---
 

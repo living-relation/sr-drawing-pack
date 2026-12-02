@@ -90,7 +90,8 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 - Populated accurately from Fusion, showing all sub-assemblies and parts.
 - Columns ITEM, QTY, PART NUMBER, DESCRIPTION, MFR P/N, MATERIAL / FINISH; filled by the N4 rule (ADR-088).
 - Two modes: indented top-level BOM with thumbnails, or parts-only BOM with thumbnails.
-- The BOM can be placed on any sheet.
+- The BOM can be placed on any sheet. On the first generation it stops below the views and continues on added
+  sheets until every row is shown (ADR-089).
 - Copies can be placed on any sheet and stay linked to the parent BOM.
 - Child BOMs are read-only, except rows may be removed, based on the parts visible on the sheet
   where the child was first placed.

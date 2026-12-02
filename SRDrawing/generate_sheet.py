@@ -51,7 +51,7 @@ def component_rows(occurrences):
             order.append(name)
             counts[name] = 0
         counts[name] += 1
-    return [{'description': name, 'part_number': '', 'qty': counts[name]} for name in order]
+    return [{'component_name': name, 'description': name, 'part_number': '', 'qty': counts[name]} for name in order]
 
 
 def with_part_numbers(rows, out_dir):
@@ -66,7 +66,7 @@ def with_part_numbers(rows, out_dir):
     by_name = {(r.get('name') or '').strip(): r for r in work.get('records') or []}
     out = []
     for row in rows:
-        rec = by_name.get(row['description'])
+        rec = by_name.get(row.get('component_name') or row['description'])
         if rec:
             cells = bom_cells(rec)
             row = dict(row, part_number=cells['pn'], description=cells['desc'] or row['description'],
@@ -101,12 +101,47 @@ def build_drawing(out_dir):
     rows = with_part_numbers(component_rows(occurrences), out_dir)
     if rows:
         doc = execute(doc, 'bom_from_components', {
-            'sheet': 's1', 'components': rows, 'replace': True, 'anchor': 'bottom_left',
+            'sheet': 's1', 'components': rows, 'replace': True, 'anchor': 'bottom_left', 'continue_sheets': True,
         })['document']
+        tips = balloon_tips(doc, step) if step else {}
+        if tips:
+            rows = [dict(row, at=tips[row['component_name']]) if row.get('component_name') in tips else row
+                    for row in rows]
         doc = execute(doc, 'auto_balloons', {
-            'sheet': 's1', 'components': rows, 'layout': 'square',
+            'sheet': 's1', 'components': rows, 'layout': 'square', 'skip_untargeted': bool(tips),
         })['document']
     return doc
+
+
+def balloon_tips(doc, step, view_id='v_trimetric'):
+    """{component name: {'x', 'y'}}: a point on each part that shows in the trimetric view, in sheet millimetres
+    (ADR-085: balloons only on visible parts, the leader tip on the part). A part placed more than once takes the
+    copy that shows most. {} when the view or the part picture is missing."""
+    from sheet2d.annotate import scale_value
+    from sheet2d.model import DrawingDocument, resolved_view, sheet_scale
+    from sheet2d.viewsheet import view_geometry
+    from vieweng.owners import visible_parts
+    drawing = DrawingDocument.from_dict(doc)
+    sheet = drawing.sheets[0] if drawing.sheets else None
+    el = next((e for e in (sheet or {}).get('elements') or [] if e.get('id') == view_id), None)
+    geom = view_geometry(el.get('geom')) if el else None
+    if geom is None:
+        return {}
+    try:
+        parts = visible_parts(step, 'trimetric')
+    except Exception:  # noqa: BLE001 - no picture means the balloons are laid out as before
+        return {}
+    shown = resolved_view(drawing, sheet, el)
+    s = float(scale_value(shown.get('scale') or sheet_scale(drawing, sheet)) or 1.0)
+    u0, u1, v0, v1 = geom['extent']
+    cx = float(shown['x']) + float(shown['w']) / 2.0
+    cy = float(shown['y']) + float(shown['h']) / 2.0
+    tips = {}
+    for part in parts or []:
+        name = (part.get('name') or '').strip()
+        if name and name not in tips:
+            tips[name] = {'x': cx + (part['u'] - (u0 + u1) / 2.0) * s, 'y': cy + (part['v'] - (v0 + v1) / 2.0) * s}
+    return tips
 
 
 def view_step(out_dir):

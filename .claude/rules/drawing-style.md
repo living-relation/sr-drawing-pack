@@ -62,6 +62,9 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - BOM columns: ITEM, QTY, PART NUMBER, DESCRIPTION, MFR P/N, MATERIAL / FINISH (ADR-088). MFR P/N only for bought
   parts (their Fusion part number); SR Fastener parts show the add-in's universal number and finish. Every cell is
   editable. Each column is at least as wide as its bold header.
+- The sheet-1 BOM stops below the views; rows that do not fit continue on added sheets, every row once (ADR-089).
+- Balloons go only on parts that show in the view (12 px or more in the ID picture), leader tip on the part; a
+  balloon is big enough for its number (ADR-089).
 
 ## Self-check before showing a sheet
 Open every PNG at print scale: hidden lines only in views set to hidden lines visible; no mesh look; centre marks on holes; sections and details lettered;

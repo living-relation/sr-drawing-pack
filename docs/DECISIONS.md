@@ -851,3 +851,24 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   A width list saved before the new column is ignored.
 - Rejected: a separate MFR field in Fusion (none exists); repeating the Fusion material before the fastener finish.
 - Reopen if: Fusion adds a manufacturer property, or the edited-cell asterisk and relink (K1) lands.
+
+## ADR-089: BOM continues on added sheets; balloons only on parts that show (2026-12-02, Daniel, ADR-085 follow-up)
+- Status: Accepted.
+- Context: on AOI only 53 of 166 BOM rows fit on sheet 1, the table grew up over the front view, and 164 balloons
+  crowded the sheet. ADR-085 asks for balloons only on visible parts with the leader tip on the part.
+- Decision:
+  - The first generation places the sheet-1 BOM bottom left and stops it below the lowest view frame over it
+    (`commands._room_below_views`, 4 mm gap). Rows that do not fit go onto added sheets (`continue_sheets`), each with
+    up to two full-height columns headed "BILL OF MATERIALS (CONT.)"; a column that shares width with the title and
+    tolerance blocks stops above them. Every row is drawn once; no row is dropped.
+  - Which parts show in the trimetric view comes from a flat-colour ID picture, one colour per solid, drawn from the
+    same camera as the shaded picture (`vieweng.owners.visible_parts`). A part with fewer than 12 of 1400 px showing
+    gets no balloon; each leader tip is a pixel well inside its own colour. On any failure the old placement is kept.
+  - Balloons grow to fit 3-digit numbers (`canvas.balloon_radius`) and the layout keeps that size clear of other
+    balloons and sheet items.
+- Rejected: shrinking the BOM font to fit one sheet (unreadable at 166 rows); ray-casting each part's centre (misses
+  parts whose centre is covered); counting hidden parts from the hidden-line pass (lines, not areas).
+- Known limits: leaders can still cross; the tip sits inside the part's visible face, not on its line; rows are tied
+  to STEP solids by component name; internal parts get no balloon until the exploded install steps (ADR-085) exist.
+- Reopen if: the exploded steps land (balloon internal parts there), or a model's STEP names differ from Fusion's.
+

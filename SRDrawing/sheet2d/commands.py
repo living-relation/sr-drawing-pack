@@ -70,7 +70,7 @@ COMMAND_DOCS = {
     'renumber_bom': 'Give the rows item numbers in list order. Balloons follow the keys.',
     'load_bom_csv': 'Load BOM rows from a CSV file or a CSV string.',
     'load_bom_components': 'Load BOM rows from plain component records (part number, description, material, qty).',
-    'bom_from_components': 'Build the BOM from the assembly component list (one row per part, qty summed) and place it. Anchor bottom_left, or above_title.',
+    'bom_from_components': 'Build the BOM from the assembly component list (one row per part, qty summed) and place it. Anchor bottom_left, or above_title. continue_sheets: stop above the views on this sheet and add sheets for the rows that do not fit.',
     'auto_balloons': 'Balloons with leaders on one view (trimetric unless view is set). Item numbers match the BOM. Layout follows SOLIDWORKS Auto Balloon.',
     'place_bom': 'Place or move a BOM region. Rows flow into regions and continue when one fills.',
     'move_bom': 'Move a BOM region. Same fields as place_bom; id is required.',
@@ -649,11 +649,68 @@ def _cmd_bom_from_components(doc, args):
     anchor = args.get('anchor') or 'bottom_left'
     if anchor not in ('bottom_left', 'above_title'):
         raise ValueError('anchor must be bottom_left or above_title')
-    placed = _cmd_place_bom(doc, {'id': args.get('id') or 'bom', 'sheet': sheet_id, 'anchor': anchor})
+    place = {'id': args.get('id') or 'bom', 'sheet': sheet_id, 'anchor': anchor}
+    if args.get('continue_sheets'):
+        room = _room_below_views(doc, sheet_id, anchor)
+        if room is not None:
+            place['max_height'] = room
+    placed = _cmd_place_bom(doc, place)
     loaded['id'] = placed['id']
     loaded['anchor'] = anchor
     loaded['segment'] = placed['segment']
+    if args.get('continue_sheets'):
+        loaded['added_sheets'] = _continue_bom_sheets(doc)
+        loaded['overflow'] = bom_layout(doc)['overflow']
     return loaded
+
+
+BOM_GAP = 4.0
+
+
+def _room_below_views(doc, sheet_id, anchor):
+    """Height a bottom-left BOM may grow on this sheet before it reaches a view frame above it, or None when no
+    view sits over it. Only the bottom-left anchor is limited."""
+    from .canvas import BOM_COLS_COMPACT
+    from .model import FRAME_MARGIN
+    if anchor != 'bottom_left':
+        return None
+    _index, sheet = sheet_by_id(doc, sheet_id)
+    x0, x1 = FRAME_MARGIN, FRAME_MARGIN + sum(BOM_COLS_COMPACT)
+    floors = [float(el['y']) for el in sheet.get('elements') or []
+              if el.get('type') == 'view' and float(el['x']) < x1 and float(el['x']) + float(el['w']) > x0]
+    if not floors:
+        return None
+    return max(min(floors) - FRAME_MARGIN - BOM_GAP, 1.0)
+
+
+def _continue_bom_sheets(doc):
+    """While rows do not fit, add a sheet holding two BOM columns from the top (left and right; one when the sheet
+    is too narrow for two). Returns the ids of the sheets added. Stops when a new sheet takes no row."""
+    from .canvas import BOM_COLS, TOL_W
+    from .model import FRAME_MARGIN, TITLE_H, TITLE_W
+    added = []
+    while bom_layout(doc)['overflow']:
+        before = len(bom_layout(doc)['overflow'])
+        sheet_id = _cmd_add_sheet(doc, {})['id']
+        spec = size_of(doc, doc.sheets[-1].get('size') or 'B')
+        width, height = float(spec['width']), float(spec['height'])
+        # The block tolerance box and the title block fill the bottom TITLE_H: a column that shares any width
+        # with them stops above them.
+        tol_left = width - FRAME_MARGIN - TITLE_W - TOL_W
+        table_w = sum(BOM_COLS)
+        columns = [FRAME_MARGIN + table_w]
+        if width - FRAME_MARGIN - table_w >= columns[0]:
+            columns.append(width - FRAME_MARGIN)
+        for x1 in columns:
+            room = height - 2 * FRAME_MARGIN
+            if x1 > tol_left:
+                room -= TITLE_H + BOM_GAP
+            _cmd_place_bom(doc, {'sheet': sheet_id, 'anchor': 'free', 'x1': x1,
+                                 'ytop': height - FRAME_MARGIN, 'max_height': room})
+        added.append(sheet_id)
+        if len(bom_layout(doc)['overflow']) >= before:
+            break
+    return added
 
 
 def _view_by_id(sheet, view_id):
@@ -718,17 +775,22 @@ def _cmd_auto_balloons(doc, args):
     _rolled, targets = rollup_components(args.get('components') or [])
     del _rolled
     jobs = []
+    skip = bool(args.get('skip_untargeted'))
     for row in rows:
         tips = list(targets.get(row.get('key')) or [None])
+        if skip:
+            tips = [tip for tip in tips if tip is not None]
         if ignore:
-            tips = tips[:1] or [None]
+            tips = tips[:1] if skip else (tips[:1] or [None])
         for index, tip in enumerate(tips):
             jobs.append((row, tip, index))
     frame = (float(view['x']), float(view['y']), float(view['w']), float(view['h']))
     spec = size_of(doc, sheet.get('size') or 'B')
+    from .canvas import balloon_radius
+    radius = max([balloon_radius(row.get('item')) for row, _tip, _i in jobs] or [0.0])
     placements, lines = layout_balloons(
         frame, [tip for _row, tip, _i in jobs], pattern, reverse,
-        _balloon_blockers(doc, sheet, view), (float(spec['width']), float(spec['height'])), magnetic)
+        _balloon_blockers(doc, sheet, view), (float(spec['width']), float(spec['height'])), magnetic, radius)
     kept = []
     for el in sheet.get('elements') or []:
         if el.get('auto') and el.get('view') == view.get('id') and el.get('type') in ('balloon', 'magline'):

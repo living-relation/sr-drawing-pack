@@ -383,13 +383,18 @@ def draw_notes(sh, x, y, notes, h=2.6, width=136):
     return yy
 
 
+def balloon_radius(number):
+    """Radius of the circle drawn for this item number: wider numbers get a bigger circle."""
+    from .font import text_width_mm
+    return max(BALLOON_R, text_width_mm(str(number), BALLOON_TEXT_H, True) / 2.0 + 1.4)
+
+
 def draw_balloon(sh, x, y, ax, ay, number, r=None):
     """Circled item number. The leader ends on the part: no arrowhead and no dot."""
-    from .font import text_width_mm
     label = str(number)
     h = BALLOON_TEXT_H
     if r is None:
-        r = max(BALLOON_R, text_width_mm(label, h, True) / 2.0 + 1.4)
+        r = balloon_radius(label)
     sh.circle((x, y), r, 'tb')
     sh.txt(x, y, label, h=h, bold=True)
     dx, dy = ax - x, ay - y
