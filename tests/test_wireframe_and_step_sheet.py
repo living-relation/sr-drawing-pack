@@ -27,12 +27,12 @@ def test_set_view_style_records_the_style_and_says_when_lines_need_an_update():
     from sheet2d.viewsheet import clear_view_geometry, register_view_geometry
     clear_view_geometry('ws:')
     register_view_geometry('ws:front', {'name': 'front', 'extent': (0, 10, 0, 10), 'style': 'visible',
-                                        'tangent': 'hidden',
+                                        'tangent': 'visible',
                                         'lines': [{'kind': 'poly', 'pts': [(0, 0), (10, 0)], 'style': 'vis'}]})
     doc, _ = _go(None, 'add_sheet', id='s1')
     doc, _ = _go(doc, 'place_view', id='v1', sheet='s1', x=10, y=80, w=40, h=40, geom='ws:front')
     doc, out = _go(doc, 'set_view_style', id='v1', style='wireframe')
-    assert out == {'id': 'v1', 'style': 'wireframe', 'quality': 'high', 'tangent': 'hidden', 'update_needed': True}  # ADR-078
+    assert out == {'id': 'v1', 'style': 'wireframe', 'quality': 'high', 'tangent': 'visible', 'update_needed': True}  # ADR-084
     doc, out = _go(doc, 'set_view_style', id='v1', style='visible')
     assert out['update_needed'] is False and doc['sheets'][0]['elements'][0]['style'] == 'visible'
     with pytest.raises(ValueError):

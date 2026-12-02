@@ -16,7 +16,8 @@ Where this file and `docs/DECISIONS.md` disagree, DECISIONS wins. Sheet layout r
   edges (a shaded picture under the visible edges). Names and checks live in `sheet2d.engines` only.
 - Hardware (screws, nuts, washers, standoffs, inserts) draws as its outline only. Hardware is
   found by name with the same rules everywhere (`sheet2d.meshparts.is_hardware`, used by `vieweng.xq.name_is_fastener`).
-- Tangent edges per view: hidden (default, ADR-078), visible or dashed (`tand` lines).
+- Tangent edges per view: visible (default, ADR-084), hidden or dashed (`tand` lines). Picked when a view is placed
+  and editable on any placed view, like every other view option (ADR-084).
 - The user picks each view's scale. Lines shorter than the minimum paper length are dropped.
 - Never add a detail view on its own; only suggest one.
 

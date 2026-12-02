@@ -754,3 +754,18 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Supersedes: ADR-072's "the Fusion mesh read for the views" and "the views do not use the STEP"; the rest of ADR-072
   stands.
 - Reopen if: the STEP export alone breaks the 2 minute limit (ADR-051) on a real model.
+
+## ADR-084: Tangent edges shown by default; every view option stays editable after placing (2026-12-02, Daniel)
+- Status: Accepted. Code: `sheet2d.engines.DEFAULT_DISPLAY` tangent 'visible'; XQ takes it when no setting is given.
+- Context: ADR-078 hid tangent edges by default after Daniel ticked "Exact: tangents hidden" on the FH-200 renders.
+  His Dec 2 note sets the rule for the default instead: "Default tangent lines are shown. User can pick a different
+  style for tangent lines per view when placing on drawing sheet. Any options that are available before placing a
+  drawing view must also be editable on any placed drawing view."
+- Decision: New views show tangent edges as thin solid lines. Hidden and dashed stay per-view choices (ADR-074),
+  offered when a view is placed. Every option a view offers before it is placed (display mode, quality, tangent
+  edges, scale, label, projection link) is also editable on a placed view, as in SOLIDWORKS' Drawing View
+  PropertyManager.
+- Rejected: hidden by default (ADR-078).
+- Supersedes: ADR-078. handbuilt-cad DRAWING-RULES 16 drops tangent edges in orthographic views; this repo is
+  stricter by Daniel's word and DECISIONS wins here.
+- Reopen if: none.
