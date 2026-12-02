@@ -10,7 +10,7 @@ Every engine change is tested on all three, from the Sparkle Bots hub:
 |---|---|---|---|
 | Part | TBD (pick from hub) | 1 | not run |
 | Small assembly | FH-200 Fuel Hanger Billet Assembly rev A | 1 | run Dec 1, Dec 2 |
-| Large assembly, more than 2 sheets | TBD (pick from hub; AOI is the candidate) | 3+ | not run |
+| Large assembly, more than 2 sheets | AOI enclosure (Daniel's pick) | 3+ | views run Dec 2; 3-sheet test running |
 
 Checks on every run: views (each display mode), BOM rows link to every component, item balloons can be added to any
 component, note flags point to the right sheet and note, rev table rows and rev marks on changed items, title block
@@ -24,6 +24,22 @@ fields from file properties and the signed-in user's initials.
 - Views on every sheet: front, top, right, trimetric. Sheet B (11x17). Scale 1:3 unless noted.
 
 ---
+
+## 2026-12-02 · AOI enclosure (large assembly) · every display mode, before/after
+- Folder: `2026-12-02-aoi/` (project files)
+- Model: SparkleBots hub > Dan > `_drawing-engine-test` > "Enclosure Assy, AOI Prototype, PSU-Jetson-FluidNC" v1.
+  STEP exported with cloud Fusion (Fusion_Compute, MCP.IO export step, 88 MB), because the local Fusion Desktop lock
+  was held by another project's session. ADR (H36a) asks for local desktop Fusion exports; this run deviates.
+- Machine: cloud container, 4 CPU, no GPU (software OpenGL under `xvfb-run`). Times are slow on purpose: real times
+  come from the work PC GPU run.
+- Code: before = main `4b2433e`; after = the full-rim fix + fastener-name fix (scratch, now in the Phase 1 PR).
+- Times (s, whole sheet, cold then cached STEP read): exact tangents hidden 121.0 (cold) / 87.6; tangents visible
+  88.4; dashed 87.5; hidden lines visible 125.9; wireframe 108.1; shaded 91.0; quick 62.4; mesh path 46.3.
+- Results: exact modes draw clean outlines; hidden lines visible and wireframe are dense (85k to 110k lines per view)
+  and read as near-black at 1:3, as expected for a full enclosure.
+- Defect found: top view shows a large internal circle through the lid in every exact mode, before and after the fix;
+  the mesh path does not. The STEP read warns that some faces were skipped for null triangulation; a gap in the depth
+  mesh is the likely cause (not yet confirmed).
 
 ## 2026-12-02 · FH-200 · Dan's marked bugs, before/after
 - Folder: `2026-12-02-fuel-hanger-fixes/`
