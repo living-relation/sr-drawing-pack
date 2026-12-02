@@ -769,3 +769,51 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Supersedes: ADR-078. handbuilt-cad DRAWING-RULES 16 drops tangent edges in orthographic views; this repo is
   stricter by Daniel's word and DECISIONS wins here.
 - Reopen if: none.
+
+## ADR-085: First generation makes the whole assembly package, exploded install steps included (2026-12-02, Daniel, N6)
+- Status: Accepted. Not built yet (Phase 3, test models AOI and RTR V2). Spec below; the engine work is in BACKLOG.
+- Context: Daniel: the handbuilt-cad drawing engine's output as a whole (its rules and packages such as
+  CPDM-ENC-100-F1, ST185-FB-100L, CPDM-JIG-100) is about 95% of the final product he wants. In handbuilt-cad the install steps (which parts move, how far, the step titles) were written by hand, by the
+  agent, in each job spec (`asm.exploded_shapes`, `add_stage_sheets`); the engine only draws them. Daniel (N6): use that
+  approach, but SR Drawing must find a likely assembly order itself and offer the whole package when the drawing is made,
+  everything editable after.
+- Decision: At drawing creation the engineer can tick "Exploded install steps" (on by default for assemblies). The engine
+  then builds, with no AI needed, in this order:
+  1. Sheet 1: an assembled trimetric (or isometric) view, plus the BOM (split onto sheet 2 when it runs out of room),
+     plus front, top and right views in third angle when they fit there at a readable sheet scale; else they go on
+     sheet 2. Sheet 1 balloons only the primary (large, outside) parts; no balloon-every-item.
+  2. An assembly plan found from the STEP: a base part (the largest one most others touch), a contact graph, and a
+     removal direction per part (the first of the six axis directions, or a screw's own axis, that slides it out without
+     hitting anything). Installing is the reverse of taking apart. A finished sub-assembly is one unit (ADR-034).
+     Screws, washers and nuts install in the step of the part they hold. Fusion joint axes, when the add-in can read
+     them, override the guessed directions.
+  3. Install steps, as few as possible so that every BOM item is ballooned at least once and shows where it goes:
+     parts not yet installed are hidden, new parts are pulled out along their removal direction with dotted trail
+     lines back to their place, up to 4 steps per sheet (2 x 2, as handbuilt-cad), each at a readable scale, in
+     assembly order, with a step title and a one-line note made from the plan ("Install 4 x M3 x 8 into the standoffs").
+  4. Balloons only on visible parts, leader tip on that part's own visible line (handbuilt-cad DRAWING-RULES 24). A
+     small part (screw, washer, nut, o-ring, gasket) gets one balloon per sheet, mostly on the exploded steps.
+  5. A section or detail view where a fit is hidden inside (an o-ring groove, a press fit), cut through that feature.
+- The plan is saved in the drawing file as data (steps, parts, directions, distances, titles, notes). The engineer can
+  edit it in the editor (move a part to another step, change a direction or distance, retitle, delete or add a step),
+  move views between sheets, and regenerate one step. An engineer's Claude can edit the same plan through a repo skill
+  and regenerate it; the result is the same every time for the same plan, so it is repeatable and goes to the vault
+  like any other drawing.
+- Rejected: steps written by hand only (slow, the handbuilt-cad way); an AI-only step finder (not repeatable, not
+  available to every user offline); one exploded view for the whole assembly (hidden parts get no balloon).
+- Supersedes: the drawing-engine rule "Never add a detail view on its own; only suggest one" for the first generation
+  (the engineer can still delete it). ADR-062's single explode stays the editor's manual tool.
+- Reopen if: the plan finder gets the order wrong on more than a few parts of AOI or RTR V2.
+
+## ADR-086: Every part we make gets its own drawing (2026-12-02, Daniel, N7)
+- Status: Accepted.
+- Context: Daniel's N6 note: in-house parts "will also have a pdf drawing and step file saved in the vault, with
+  additional paired files linked as needed: nc files (for cnc parts), dxf (for laser cut, cnc router, or plasma table
+  cut parts), gcode/sliced file for 3d printed parts". K2 (Dec 1) and handbuilt-cad DRAWING-RULES 40 said assembly
+  drawings only. This repo's SPEC already said "Every assembly and machined part gets a drawing".
+- Decision: Every made part (machined, cut, printed, modified bought part) gets a part drawing: views, dimensions,
+  hole and thread callouts, title block, rev table; plus its STEP and maker files, all under one part number and rev
+  (J5). Bought (off-the-shelf) parts get no drawing (J7).
+- Rejected: assembly drawings only (K2, handbuilt-cad rule 40, which stays as written for Daniel's personal models).
+- Supersedes: K2 for SparkCAD.
+- Reopen if: none.
