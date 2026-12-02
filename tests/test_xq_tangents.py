@@ -15,12 +15,14 @@ from sheet2d.engines import get_engine
 from vieweng.xq import _show_tangents
 
 
-def test_tangents_show_unless_a_view_hides_them():
+def test_tangents_are_hidden_unless_a_view_shows_them():
+    # ADR-078: hidden by default; True or a per-view setting still shows them.
     assert _show_tangents('top', True)
-    assert _show_tangents('top', None)
+    assert _show_tangents('top', None) is False
     assert _show_tangents('front', False) is False
     assert _show_tangents('top', {'top': False}) is False
-    assert _show_tangents('front', {'top': False}) is True
+    assert _show_tangents('front', {'top': False}) is False
+    assert _show_tangents('front', {'front': True}) is True
 
 
 def test_hiding_tangents_drops_the_fillet_edges(tmp_path):

@@ -21,7 +21,7 @@ Each view has, like a SOLIDWORKS drawing view:
 VIEW_STYLES = ('shaded', 'visible', 'hidden_dashed', 'wireframe')
 QUALITIES = ('draft', 'high')
 TANGENTS = ('visible', 'hidden', 'dashed')
-DEFAULT_DISPLAY = {'style': 'visible', 'quality': 'high', 'tangent': 'visible'}
+DEFAULT_DISPLAY = {'style': 'visible', 'quality': 'high', 'tangent': 'hidden'}  # tangent default: ADR-078
 _LABELS = {'shaded': 'Shaded with edges', 'visible': 'Hidden lines removed',
            'hidden_dashed': 'Hidden lines visible', 'wireframe': 'Wireframe',
            'draft': 'Draft', 'high': 'High quality'}

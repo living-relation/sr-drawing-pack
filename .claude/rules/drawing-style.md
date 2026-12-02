@@ -30,8 +30,8 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - Quality per view (ADR-052, ADR-074): **high** (Exact Lines: exact B-rep edges, visibility from the GPU depth
   buffer, true arcs) or **draft** (Quick Look: a coarser depth picture, no arc fitting, for previews while editing).
   Released files use high quality. Any mode over 2 minutes from STEP to views on any model fails (ADR-051).
-- Tangent edges per view (ADR-074): visible (the default, thin solid; this differs from handbuilt-cad
-  DRAWING-RULES 16 on purpose, ADR-040), hidden, or dashed.
+- Tangent edges per view (ADR-074): hidden (the default, ADR-078; matches handbuilt-cad DRAWING-RULES 16),
+  visible (thin solid) or dashed.
 - Centre marks on every visible hole and on arcs of 150 deg or more.
 - Third-angle projection by default: top above front, right to the right, aligned. First angle is a per-drawing
   option (ADR-062, B9a): top below front, right view to the left; the title block names it and draws its symbol.

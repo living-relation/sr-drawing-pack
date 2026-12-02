@@ -25,7 +25,7 @@ import struct
 # words like screw, nut, washer, standoff, and ISO/DIN screw standards.
 # Connector screw plugs and terminals are not hardware.
 HARDWARE_RE = re.compile(
-    r'(^|[\s,(])(SBH|SHCS|SCH|BHCS|FHCS|FHS|FH|SO|SOS|BSO|TBSO|CSOS|NHX|NTN|NHR|NLN|NYL|WSL|WFL|WSP|PEM)[-\s]'
+    r'(^|[\s,(])(SBH|SHCS|SFHCS|SCH|BHCS|FHCS|FHS|SO|SOS|BSO|TBSO|CSOS|NHX|NTN|NHR|NLN|NYL|WSL|WFL|WSP|PEM)[-_\s]'
     r'|\b(screws?|bolts?|nuts?|washers?|standoffs?|spacers?|rivets?|dowels?|heat[- ]?set|threaded insert)\b'
     r'|\b(ISO|DIN)\s?\d{3,5}\b|^M\d+(\.\d+)?\s*[xX]\s*\d+'
     r'|\u87ba|\u5185\u516d\u89d2|\u5782\u7247|\u76f2\u5b54',

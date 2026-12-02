@@ -586,7 +586,7 @@ def build_view_sheet(parts, title, key='asm', source='', date='', draft=1, px_pe
 
 
 def build_step_sheet(step, title, key='step', source=None, date='', draft=1, mode='exact',
-                     sheet_scale=None, view_scales=None, projection='third', styles=None, tangents=True,
+                     sheet_scale=None, view_scales=None, projection='third', styles=None, tangents=None,
                      qualities=None, workers=None):
     """(drawing dict, report). Front, top, right and trimetric views of a STEP file on one size B sheet.
 
@@ -595,7 +595,7 @@ def build_step_sheet(step, title, key='step', source=None, date='', draft=1, mod
     unless qualities says otherwise ({'top': 'draft'}). styles gives views a
     display mode ({'right': 'wireframe'}, ADR-074); every other view is
     'visible' (hidden lines removed). tangents: True, False, 'dashed', or a
-    map of view name to tangent setting. The STEP read is cached by its hash,
+    map of view name to tangent setting; None (the default) hides them (ADR-078). The STEP read is cached by its hash,
     so a second build of the same file skips it.
     """
     from .engines import get_engine

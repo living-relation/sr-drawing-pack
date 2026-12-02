@@ -15,9 +15,14 @@ Where this file and `docs/DECISIONS.md` disagree, DECISIONS wins. Sheet layout r
   edges (a shaded picture under the visible edges). Names and checks live in `sheet2d.engines` only.
 - Hardware (screws, nuts, washers, standoffs, inserts) draws as its outline only. Hardware is
   found by name with the same rules everywhere (`sheet2d.meshparts.is_hardware`, used by `vieweng.xq.name_is_fastener`).
-- Tangent edges per view: visible (default), hidden or dashed (`tand` lines).
+- Tangent edges per view: hidden (default, ADR-078), visible or dashed (`tand` lines).
 - The user picks each view's scale. Lines shorter than the minimum paper length are dropped.
 - Never add a detail view on its own; only suggest one.
+
+## Tests (ADR-080)
+- Every engine or editor change is tested on one part, the FH-200 fuel hanger and the AOI enclosure (3+ sheets),
+  from the SparkleBots hub, every display mode side by side, and the run is written into `docs/RENDER-LOG.md`.
+- Never call a drawing change working without those renders (Daniel, 2026-12-02).
 
 ## Speed
 - More than 120 s to make the views of any assembly is a fail. Targets on the AOI test assembly: Exact cached
