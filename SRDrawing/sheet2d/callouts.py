@@ -42,6 +42,7 @@ def rollup_components(components):
                 'key': ident,
                 'pn': _text(rec, 'part_number', 'pn'),
                 'desc': _text(rec, 'description', 'desc') or _text(rec, 'name'),
+                'mfr': _text(rec, 'mfr_pn', 'mfr'),
                 'mat': _text(rec, 'material', 'mat'),
                 'qty': 0,
                 'shown': False,
@@ -57,6 +58,8 @@ def rollup_components(components):
             group['desc'] = _text(rec, 'description', 'desc') or _text(rec, 'name')
         if not group['mat']:
             group['mat'] = _text(rec, 'material', 'mat')
+        if not group['mfr']:
+            group['mfr'] = _text(rec, 'mfr_pn', 'mfr')
         if not group['thumbnail'] and rec.get('thumbnail'):
             group['thumbnail'] = rec.get('thumbnail')
         group['tips'].extend(_tips(rec))

@@ -7,6 +7,8 @@ import os
 import sys
 
 ATTR_GROUP = 'SRDrawingPack'
+# sr-fastener writes its universal part number and finish here (fastener_place.make_component).
+FASTENER_GROUP = 'srfastener'
 SREXPORT_FILES = ('sidecar_ops.py', 'sidecar_core.py')
 
 
@@ -17,8 +19,8 @@ def _safe(fn, default=None):
         return default
 
 
-def _attr(comp, name):
-    a = _safe(lambda: comp.attributes.itemByName(ATTR_GROUP, name))
+def _attr(comp, name, group=ATTR_GROUP):
+    a = _safe(lambda: comp.attributes.itemByName(group, name))
     return (_safe(lambda: a.value, '') or '') if a else ''
 
 
@@ -37,6 +39,8 @@ def _record(comp, is_root, root_material, linked):
         'is_linked': linked,
         'source_override': _attr(comp, 'source'),
         'kind_override': _attr(comp, 'kind'),
+        'fastener_pn': _attr(comp, 'part_number', FASTENER_GROUP),
+        'finish': _attr(comp, 'finish', FASTENER_GROUP),
     }
 
 

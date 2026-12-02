@@ -66,6 +66,28 @@ def classify(rec):
     return {'source': source, 'kind': kind, 'needs_number': source == 'made' and blank, 'blank': blank}
 
 
+def bom_cells(rec):
+    """{'pn', 'desc', 'mfr', 'mat'} for one component's BOM row (N4, J7).
+
+    SR Fastener parts: the add-in's universal part number, no MFR P/N, and the add-in's finish name, which already
+    says the material ('18-8 Stainless Steel', 'Alloy Steel Black Oxide').
+    Bought parts: Fusion's part number is the maker's number, so it goes in MFR P/N and PART NUMBER stays blank.
+    Made and customer parts: their own number (blank until numbered), no MFR P/N.
+    The engineer can type over any cell in the drawing.
+    """
+    name = (rec.get('name') or '').strip()
+    desc = (rec.get('description') or '').strip() or name
+    mat = '' if rec.get('material_soft') else (rec.get('material') or '').strip()
+    fastener_pn = (rec.get('fastener_pn') or '').strip()
+    if fastener_pn:
+        return {'pn': fastener_pn, 'desc': desc, 'mfr': '', 'mat': (rec.get('finish') or '').strip() or mat}
+    c = classify(rec)
+    number = '' if c['blank'] else (rec.get('part_number') or '').strip()
+    if c['source'] == 'bought':
+        return {'pn': '', 'desc': desc, 'mfr': number, 'mat': mat}
+    return {'pn': number, 'desc': desc, 'mfr': '', 'mat': mat}
+
+
 def plan(records):
     """The made components with a blank number, in tree order, each with its kind: what SR Drawing numbers automatically."""
     rows = []

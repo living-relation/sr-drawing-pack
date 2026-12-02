@@ -360,6 +360,7 @@ def _row_from_args(args, key, item):
         'qty': _qty(args.get('qty', 1)),
         'pn': args.get('pn') or '',
         'desc': args.get('desc') or '',
+        'mfr': args.get('mfr') or '',
         'mat': args.get('mat') or '',
         'shown': bool(shown) if shown is not None else True,
     }
@@ -387,7 +388,7 @@ def _cmd_add_bom_row(doc, args):
     if key:
         for row in doc.bom:
             if row.get('key') == key:
-                for field in ('qty', 'pn', 'desc', 'mat', 'shown', 'item') + ROW_LINKS:
+                for field in ('qty', 'pn', 'desc', 'mfr', 'mat', 'shown', 'item') + ROW_LINKS:
                     if field in args:
                         row[field] = _qty(args[field]) if field == 'qty' else args[field]
                 return {'key': key, 'item': row.get('item')}
@@ -410,7 +411,7 @@ def _cmd_edit_bom_row(doc, args):
     key = args.get('key')
     for row in doc.bom:
         if row.get('key') == key:
-            for field in ('qty', 'pn', 'desc', 'mat', 'shown', 'item') + ROW_LINKS:
+            for field in ('qty', 'pn', 'desc', 'mfr', 'mat', 'shown', 'item') + ROW_LINKS:
                 if field in args:
                     row[field] = _qty(args[field]) if field == 'qty' else args[field]
             return {'key': key, 'item': row.get('item')}
@@ -457,7 +458,8 @@ def _csv_rows(text):
             'qty': pick('qty') or '1',
             'pn': pick('part number', 'part_number', 'pn'),
             'desc': pick('description', 'desc'),
-            'mat': pick('material', 'material / spec', 'mat'),
+            'mfr': pick('mfr p/n', 'mfr_pn', 'mfr'),
+            'mat': pick('material / finish', 'material', 'material / spec', 'mat'),
             'shown': shown.lower() not in ('0', 'false', 'no', 'n') if shown else True,
             'key': pick('key'),
         })
@@ -481,6 +483,7 @@ def _take_rows(doc, rows, replace):
             'qty': rec.get('qty', 1),
             'pn': rec.get('pn') or rec.get('part_number') or '',
             'desc': rec.get('desc') or rec.get('description') or '',
+            'mfr': rec.get('mfr') or rec.get('mfr_pn') or '',
             'mat': rec.get('mat') or rec.get('material') or '',
             'shown': rec.get('shown', True),
             'thumbnail': rec.get('thumbnail'),
@@ -508,6 +511,7 @@ def _cmd_load_components(doc, args):
             'qty': rec.get('qty', 1),
             'pn': rec.get('part_number', rec.get('pn', '')),
             'desc': rec.get('description', rec.get('desc', '')),
+            'mfr': rec.get('mfr_pn', rec.get('mfr', '')),
             'mat': rec.get('material', rec.get('mat', '')),
             'shown': rec.get('shown', True),
             'thumbnail': rec.get('thumbnail'),
@@ -552,7 +556,10 @@ def _bom_fields(args, existing):
         if key in args and args[key] is not None:
             fields[key] = float(args[key])
     if 'colw' in args and args['colw'] is not None:
+        from .canvas import BOM_HEADS
         fields['colw'] = [float(c) for c in args['colw']]
+        if len(fields['colw']) != len(BOM_HEADS):
+            raise ValueError('colw needs %d widths, one per BOM column' % len(BOM_HEADS))
     if 'max_height' in fields and fields['max_height'] <= 0:
         raise ValueError('max_height must be greater than 0')
     if existing is None:

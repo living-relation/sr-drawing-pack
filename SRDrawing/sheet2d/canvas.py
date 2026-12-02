@@ -70,14 +70,15 @@ REVLOG_HMIN = 1.3
 REVLOG_MAX_H = 48.0
 REVLOG_LP = 1.45
 
-BOM_COLS = (9, 9, 44, 80, 40)
+BOM_COLS = (9, 8, 34, 63, 32, 36)
 # Bottom-left anchor: 140 mm, clears the block tolerance box on size B.
-BOM_COLS_COMPACT = (9, 8, 36, 57, 30)
+BOM_COLS_COMPACT = (9, 8, 25, 40, 26, 32)
 # handbuilt-cad drawing/asm.py bom_table(..., h=2.0). There is no bom_table.py.
 # dwg.py turns that into points as h * (72/25.4) / 0.72, which is 7.874 pt
 # in the filed FH-200 BOM.
 BOM_TEXT_MM = 2.0
-BOM_HEADS = ('ITEM', 'QTY', 'PART NUMBER', 'DESCRIPTION', 'MATERIAL / SPEC')
+# MFR P/N is filled for bought parts only (N4).
+BOM_HEADS = ('ITEM', 'QTY', 'PART NUMBER', 'DESCRIPTION', 'MFR P/N', 'MATERIAL / FINISH')
 BALLOON_R = 5.2
 BALLOON_TEXT_H = 4.4
 
@@ -306,6 +307,7 @@ def bom_row_cells(row):
         str(row.get('qty', '')),
         str(row.get('pn') or ''),
         desc,
+        str(row.get('mfr') or ''),
         str(row.get('mat') or ''),
     ]
 
@@ -329,7 +331,8 @@ def bom_header_height(h, continued):
 def draw_bom(sh, rows, el, continued):
     """Draw one BOM segment. `rows` are already the rows that fit here."""
     h = float(BOM_TEXT_MM if el.get('text_h') is None else el.get('text_h'))
-    colw = tuple(float(c) for c in (el.get('colw') or BOM_COLS))
+    colw = el.get('colw')
+    colw = tuple(float(c) for c in (colw if colw and len(colw) == len(BOM_HEADS) else BOM_COLS))
     x1 = float(el['x1'])
     top = float(el['ytop'])
     x0 = x1 - sum(colw)

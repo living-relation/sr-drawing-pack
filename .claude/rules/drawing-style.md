@@ -59,6 +59,9 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - A finished sub-assembly is one item and one balloon in its parent (ADR-034).
 - Leaders end on a visible line of their own part, never cross linework where avoidable, never overlap.
 - Thumbnails may live in an external BOM file (ADR-036), made with F3D (ADR-039).
+- BOM columns: ITEM, QTY, PART NUMBER, DESCRIPTION, MFR P/N, MATERIAL / FINISH (ADR-088). MFR P/N only for bought
+  parts (their Fusion part number); SR Fastener parts show the add-in's universal number and finish. Every cell is
+  editable. Each column is at least as wide as its bold header.
 
 ## Self-check before showing a sheet
 Open every PNG at print scale: hidden lines only in views set to hidden lines visible; no mesh look; centre marks on holes; sections and details lettered;

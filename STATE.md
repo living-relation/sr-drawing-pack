@@ -1,25 +1,26 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-drawing-pack
 Branch: main
-Last_Verified_SHA: 4b2433e
-Updated: 2026-12-02 -- Claude Code (SparkCAD project coordinator thread), plan + decisions after Dec 2 answers
+Last_Verified_SHA: 2d5cd73
+Updated: 2026-12-02 -- Claude Code (SparkCAD project thread), after PR #76 and the BOM columns PR
 
 ## Current Goal
-- Objective: SparkCAD Phase 1 "drawings look right": the SR Drawing button draws with exact lines (XQ), Daniel's
-  Dec 2 marked bugs fixed, tangents hidden by default (ADR-078), proven on the ADR-080 test set. The vault moves into
-  the IAP SparkCAD module (ADR-079); this repo keeps the add-in, engine and editor.
-- Spec_Ref: docs/DECISIONS.md ADR-078 to ADR-080; SparkCAD system map (Build plan Dec 1, Phase 1)
+- Objective: SparkCAD Phase 1 "drawings look right": the SR Drawing button makes the whole first package (ADR-085)
+  on exact lines (ADR-083), BOM per N4 (ADR-088), proven on the ADR-080 test set. The vault lives in the IAP
+  sparkCAD module (N3a, branch Dan_SparkCAD-Module); this repo keeps the add-in, engine and editor.
+- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-088; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
 - Status: NONE
-- Detail: none. F1-F3, E7-E9 answered (ADR-074 to 077); M1a-M3a, K5, N1a, N3a answered (ADR-078 to 082).
+- Detail: none.
 
 ## Next Single Step
-- [NEXT] Button on build_step_sheet and the mesh view path deleted (ADR-072), next PR after the engine-fix PR.
+- [NEXT] BOM overflow onto more sheets (AOI: 53 of 166 rows fit, table grows over the front view) and one balloon per
+  visible item with its leader tip on the part (ADR-085), tested on FH-200 and AOI.
 
 ## Pointers
 - Branch_States: generated (state_manager.py branches)
 - Backlog: BACKLOG.md
-- Latest_ADR: ADR-087
+- Latest_ADR: ADR-088
 - Last_Cleanup: 2026-11-30 @ 3bc0a49
-- Question_Counter: N3
+- Question_Counter: O2

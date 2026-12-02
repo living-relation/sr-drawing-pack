@@ -4,6 +4,7 @@ import copy
 from .canvas import (
     BOM_COLS,
     BOM_COLS_COMPACT,
+    BOM_HEADS,
     PW,
     PH,
     BOM_TEXT_MM,
@@ -396,7 +397,10 @@ def _bom_text_h(el, first, continued):
 
 def _bom_colw(el, first, continued):
     colw = el.get('colw')
-    if not colw and continued and first is not None and first.get('colw'):
+    if colw and len(colw) != len(BOM_HEADS):
+        colw = None
+    if not colw and continued and first is not None and first.get('colw') \
+            and len(first.get('colw')) == len(BOM_HEADS):
         colw = first.get('colw')
     if not colw and bom_anchor(el) == 'bottom_left':
         # Narrow enough to sit left of the block tolerance box on size B.
