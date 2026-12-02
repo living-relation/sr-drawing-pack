@@ -5,8 +5,8 @@
 
 --drawing  the drawing file to open and save: a .srdrawing (opens without the model) or the engine's
            drawing JSON (see docio.py)
---fusion   the folder fusion_read.py wrote: the model, used to draw view lines and make new views
---step     a STEP file as the model (needs OCP and the repo's dev/step_mesh.py)
+--fusion   the SR Drawing work folder: its exported STEP is the model, used to draw view lines and make new views
+--step     a STEP file as the model (XQ exact lines: needs OCP, VTK and numpy)
 --sample   the engine's two-sheet sample drawing, to try the editor
 --open     open the page (the add-in passes this): a browser tab, or an app window with no address bar, as the
            editor-window setting says (ADR-076; set on the page, kept in %APPDATA%\\SRDrawing\\editor.json)
@@ -120,16 +120,13 @@ def _handler(ses, lock):
 
 
 def _model(fusion=None, step=None):
-    """Model parts for the view engine, or None."""
-    if fusion and any(n.startswith('mesh_') and n.endswith('.bin') for n in os.listdir(fusion)):
-        from sheet2d.meshparts import load_fusion_dump
-        return load_fusion_dump(fusion)[0]
+    """The STEP the views are drawn from: --step, or the one the SR Drawing flow exported into the --fusion
+    folder. None without one."""
     if step:
-        dev = os.path.join(os.path.dirname(_ADDIN), 'dev')
-        if dev not in sys.path:
-            sys.path.insert(0, dev)
-        from step_mesh import load_step
-        return load_step(step)[0]
+        return step
+    if fusion:
+        from generate_sheet import view_step
+        return view_step(fusion)
     return None
 
 
@@ -148,20 +145,20 @@ def source_of(step):
 
 
 def session_from_args(args):
-    parts = _model(args.fusion, args.step)
+    step = _model(args.fusion, args.step)
     from srdp_lifecycle.flow import load_work
     work = load_work(args.fusion) if args.fusion else None
     if args.drawing:
         from drawing_editor import docio
         opened = docio.open_file(args.drawing)
-        return Session(opened['document'], path=args.drawing, parts=parts, source=opened['source'], work=work)
-    if args.sample or not parts:
+        return Session(opened['document'], path=args.drawing, step=step, source=opened['source'], work=work)
+    if args.sample or not step:
         from sheet2d.sample import build_sample
-        return Session(build_sample(), parts=parts, out_dir=args.out)
-    from sheet2d.viewsheet import build_view_sheet
+        return Session(build_sample(), step=step, out_dir=args.out)
+    from sheet2d.viewsheet import build_step_sheet
     title = os.path.splitext(os.path.basename(os.path.normpath(args.step or args.fusion)))[0].upper()
-    doc, _report = build_view_sheet(parts, title, source='STEP' if args.step else 'Fusion')
-    return Session(doc, parts=parts, out_dir=args.out, source=source_of(args.step))
+    doc, _report = build_step_sheet(step, title)
+    return Session(doc, step=step, out_dir=args.out, source=source_of(step))
 
 
 def main(argv=None):

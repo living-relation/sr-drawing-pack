@@ -36,8 +36,7 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
   Select a view for **Break link**, **Delete view** (Delete key; its projected views stay as free views) and
   **Make a projected view** (above, below, left, right, where the engine can draw that view).
 - Scale: sheet scale and each view's own scale. Views keep their positions when a scale changes (ADR-037).
-- BOM rows, split / move tables, balloons, detail suggestions, view quality and small-line settings, as in the
-  sheet page (`dev/sheet_demo.py`) this replaces as the window the add-in opens.
+- BOM rows, split / move tables, balloons, detail suggestions, view quality and small-line settings.
 - Undo (Ctrl+Z, 50 steps), Save (Ctrl+S), Save as, Open, Export PDF, Export DXF. Exports are written beside
   the drawing file.
 - DXF content, picked beside Export DXF and in Save to vault (ADR-077): **Full sheet** (frame, title block, notes,

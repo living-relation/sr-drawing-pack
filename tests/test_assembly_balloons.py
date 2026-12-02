@@ -150,14 +150,11 @@ def test_drag_keeps_the_leader_end():
     svg = build_scene(doc)['svg']
     assert 'data-balloon="%s"' % bid in svg
 
-    import os
-    import sys
-    sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'dev'))
-    from sheet_demo import Demo
-    demo = Demo()
-    before = demo.scene()
-    assert 'data-balloon="b1"' in before['svg']
-    scene = demo.command('move_balloon', {'id': 'b1', 'x': 40, 'y': 50, 'ax': 190, 'ay': 145})
-    assert 'data-balloon="b1"' in scene['svg']
-    found = next(el for el in demo.doc['sheets'][0]['elements'] if el.get('id') == 'b1')
+    from drawing_editor.session import Session
+    from sheet2d.sample import build_sample
+    ses = Session(build_sample())
+    assert 'data-balloon="b1"' in ses.scene()['svg']
+    ses.command('move_balloon', {'id': 'b1', 'x': 40, 'y': 50, 'ax': 190, 'ay': 145})
+    assert 'data-balloon="b1"' in ses.scene()['svg']
+    found = next(el for el in ses.doc['sheets'][0]['elements'] if el.get('id') == 'b1')
     assert found['x'] == 40 and found['ax'] == 190 and found['ay'] == 145

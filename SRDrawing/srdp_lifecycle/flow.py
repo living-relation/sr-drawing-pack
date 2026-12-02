@@ -5,8 +5,8 @@ One button, one fixed order (ADR-072). Inside Fusion, after one click on SR Draw
   1. read the components                      (lifecycle_fusion.component_records)
   2. part numbers for blank made parts        auto_part_numbers: automatic; with no vault it carries on and flags it
   3. drawing checks                           preflight.check: number, description, material
-  4. read the model for the views             sheet_job / fusion_read: Fusion meshes, no STEP needed
-  5. vault inputs (hidden)                    capture_vault_inputs: STEP + bom.json, kept only for Save to vault
+  4. list the components                      sheet_job / fusion_read: occurrences.json, one short step
+  5. STEP + bom.json (hidden)                 capture_vault_inputs: the views are drawn from this STEP (ADR-083)
   6. build the sheet and open the editor      generate_sheet (it also starts the AP242 copy of the STEP, ADR-076)
 Save to vault is a button inside the editor that the engineer presses when the drawing is ready: save_to_vault.
 None of these steps is a toolbar button, so none can be run alone or out of order.

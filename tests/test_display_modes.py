@@ -6,7 +6,6 @@ import math
 import pytest
 
 from sheet2d.commands import execute
-from sheet2d.project import project_view
 
 
 def _go(doc, name, **args):
@@ -14,24 +13,33 @@ def _go(doc, name, **args):
     return out['document'], out['result']
 
 
-def _mesh_box(x, y, z, sx, sy, sz, style='vis'):
-    p = [
-        (x, y, z), (x + sx, y, z), (x + sx, y + sy, z), (x, y + sy, z),
-        (x, y, z + sz), (x + sx, y, z + sz), (x + sx, y + sy, z + sz), (x, y + sy, z + sz),
-    ]
-    quads = ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (3, 7, 6, 2), (0, 4, 7, 3), (1, 2, 6, 5))
-    tris = []
-    for a, b, c, d in quads:
-        tris.append((a, b, c))
-        tris.append((a, c, d))
-    edges = [([p[i], p[j]], style) for i, j in (
-        (0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4), (0, 4), (1, 5), (2, 6), (3, 7))]
-    return ('mesh', p, tris, edges, [])
+def _wall_and_box_step(tmp_path):
+    """A wall in front (y = -5..-3) and a smaller box behind it (x 20..30, z 0..10), as a STEP file."""
+    pytest.importorskip('OCP')
+    pytest.importorskip('vtk')
+    from OCP.BRep import BRep_Builder
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
+    from OCP.TopoDS import TopoDS_Compound
+    from OCP.gp import gp_Pnt
+    comp = TopoDS_Compound()
+    builder = BRep_Builder()
+    builder.MakeCompound(comp)
+    builder.Add(comp, BRepPrimAPI_MakeBox(gp_Pnt(-10, -5, -10), gp_Pnt(70, -3, 30)).Shape())
+    builder.Add(comp, BRepPrimAPI_MakeBox(gp_Pnt(20, 10, 0), gp_Pnt(30, 20, 10)).Shape())
+    step = tmp_path / 'wall_box.step'
+    writer = STEPControl_Writer()
+    writer.Transfer(comp, STEPControl_AsIs)
+    assert writer.Write(str(step)) == 1
+    return str(step)
 
 
-def _wall_and_box():
-    """A wall in front (y = -5..-3) and a smaller box behind it (u 20..30, v 0..10)."""
-    return [_mesh_box(-10, -5, -10, 80, 2, 40), _mesh_box(20, 10, 0, 10, 10, 10)]
+def _step_session(tmp_path, key):
+    from drawing_editor.session import Session
+    from sheet2d.viewsheet import build_step_sheet
+    step = _wall_and_box_step(tmp_path)
+    doc, _report = build_step_sheet(step, 'WALL', key=key, mode='quick')
+    return Session(doc, step=step)
 
 
 def _xs(lines):
@@ -40,61 +48,6 @@ def _xs(lines):
 
 def _by_style(view, style):
     return [ln for ln in view['lines'] if ln['style'] == style]
-
-
-# ---- the mesh engine (the views SR Drawing makes from the Fusion read) ----
-
-def test_hidden_lines_visible_draws_the_box_behind_the_wall_dashed():
-    plain = project_view(_wall_and_box(), 'front', buf_w=400, buf_h=300)
-    dashed = project_view(_wall_and_box(), 'front', buf_w=400, buf_h=300, style='hidden_dashed')
-    assert _by_style(plain, 'hid') == []
-    hid = _by_style(dashed, 'hid')
-    assert hid, 'the box behind the wall is drawn with dashed lines'
-    xs = _xs(hid)
-    assert min(xs) >= 19.0 and max(xs) <= 31.0  # only the hidden box, never the wall
-    # The visible lines are the same lines the hidden-lines-removed view draws.
-    assert sorted(len(ln['pts']) for ln in _by_style(dashed, 'vis')) == \
-        sorted(len(ln['pts']) for ln in _by_style(plain, 'vis'))
-    assert dashed['style'] == 'hidden_dashed' and plain['style'] == 'visible'
-
-
-def test_wireframe_draws_every_edge_solid():
-    plain = project_view(_wall_and_box(), 'front', buf_w=400, buf_h=300)
-    wire = project_view(_wall_and_box(), 'front', buf_w=400, buf_h=300, style='wireframe')
-    assert _by_style(wire, 'hid') == []
-    inside = [ln for ln in _by_style(wire, 'vis') if all(19.0 <= p[0] <= 31.0 for p in ln['pts'])]
-    assert inside, 'the box behind the wall is drawn solid'
-    assert not [ln for ln in _by_style(plain, 'vis') if all(19.0 <= p[0] <= 31.0 for p in ln['pts'])]
-
-
-def test_shaded_with_edges_has_a_shaded_picture_under_the_same_lines():
-    plain = project_view(_wall_and_box(), 'front', buf_w=200, buf_h=150)
-    shaded = project_view(_wall_and_box(), 'front', buf_w=200, buf_h=150, style='shaded')
-    assert plain.get('shade') is None
-    pic = shaded['shade']
-    w, h = pic['w'], pic['h']
-    assert len(pic['rgb']) == 3 * w * h and len(pic['alpha']) == w * h
-    assert 0 in pic['alpha'] and 255 in pic['alpha']  # the model is shaded, the paper around it is not
-    u0, u1, v0, v1 = pic['extent']
-    assert u0 < -9.0 and u1 > 69.0 and v0 < -9.0 and v1 > 29.0  # the picture covers the wall
-    assert len(shaded['lines']) == len(plain['lines'])
-
-
-def test_tangent_edges_visible_hidden_or_dashed():
-    part = [_mesh_box(0, 0, 0, 40, 20, 10, style='thin')]
-    shown = project_view(part, 'front', buf_w=200, buf_h=150, tangent='visible')
-    gone = project_view(part, 'front', buf_w=200, buf_h=150, tangent='hidden')
-    dashed = project_view(part, 'front', buf_w=200, buf_h=150, tangent='dashed')
-    assert _by_style(shown, 'thin')
-    assert gone['lines'] == []
-    assert _by_style(dashed, 'thin') == [] and len(_by_style(dashed, 'tand')) == len(_by_style(shown, 'thin'))
-
-
-def test_unknown_display_values_are_refused():
-    with pytest.raises(ValueError):
-        project_view(_wall_and_box(), 'front', style='hidden')
-    with pytest.raises(ValueError):
-        project_view(_wall_and_box(), 'front', tangent='partial')
 
 
 # ---- the drawing: one command sets mode, quality and tangent edges per view ----
@@ -143,7 +96,10 @@ def test_the_four_modes_are_offered_in_order_with_their_names():
 def _shaded_doc():
     from sheet2d.viewsheet import clear_view_geometry, register_view_geometry
     clear_view_geometry('sd:')
-    view = project_view(_wall_and_box(), 'front', buf_w=120, buf_h=90, style='shaded')
+    shade = {'w': 2, 'h': 2, 'rgb': bytes([200, 200, 200] * 4), 'alpha': bytes([255] * 4),
+             'extent': (0.0, 10.0, 0.0, 10.0)}
+    view = {'name': 'front', 'extent': (0, 10, 0, 10), 'style': 'shaded', 'shade': shade,
+            'lines': [{'kind': 'poly', 'pts': [(0, 0), (10, 0), (10, 10), (0, 10), (0, 0)], 'style': 'vis'}]}
     register_view_geometry('sd:front', view)
     doc, _ = _go(None, 'add_sheet', id='s1')
     doc, _ = _go(doc, 'place_view', id='v1', sheet='s1', x=100, y=100, w=80, h=50, geom='sd:front', style='shaded')
@@ -204,17 +160,14 @@ def test_drawing_file_keeps_display_settings_and_the_shaded_picture(tmp_path):
 
 # ---- the editor: switch a view's display and its lines are made again ----
 
-def test_editor_switches_a_view_to_hidden_lines_visible_and_back():
-    from drawing_editor.session import Session
-    from sheet2d.viewsheet import build_view_sheet, view_geometry
-    parts = _wall_and_box()
-    doc, _report = build_view_sheet(parts, 'WALL', key='ed')
-    ses = Session(doc, parts=parts)
+def test_editor_switches_a_view_to_hidden_lines_visible_and_back(tmp_path):
+    from sheet2d.viewsheet import view_geometry
+    ses = _step_session(tmp_path, 'ed')
     ses.command('set_view_display', {'id': 'v_front', 'style': 'hidden_dashed'})
     geom = view_geometry('ed:front')
     assert geom['style'] == 'hidden_dashed' and any(ln['style'] == 'hid' for ln in geom['lines'])
     frame = next(f for f in ses.scene()['frames'] if f['id'] == 'v_front')
-    assert (frame['style'], frame['quality'], frame['tangent']) == ('hidden_dashed', 'high', 'hidden')  # ADR-078
+    assert (frame['style'], frame['tangent']) == ('hidden_dashed', 'hidden')  # ADR-078
     ses.command('undo')  # puts the old lines back with the old display
     assert view_geometry('ed:front')['style'] == 'visible'
     assert not any(ln['style'] == 'hid' for ln in view_geometry('ed:front')['lines'])
@@ -223,13 +176,9 @@ def test_editor_switches_a_view_to_hidden_lines_visible_and_back():
     assert not any(ln['style'] == 'hid' for ln in view_geometry('ed:front')['lines'])
 
 
-def test_a_projected_view_that_reuses_lines_says_which_display_they_have():
+def test_a_projected_view_that_reuses_lines_says_which_display_they_have(tmp_path):
     from drawing_editor import links
-    from sheet2d.viewsheet import build_view_sheet
-    parts = _wall_and_box()
-    doc, _report = build_view_sheet(parts, 'WALL', key='pr')
-    from drawing_editor.session import Session
-    ses = Session(doc, parts=parts)
+    ses = _step_session(tmp_path, 'pr')
     ses.command('set_view_display', {'id': 'v_top', 'style': 'wireframe'})
     doc, made = links.project_view(ses.doc, 'v_front', 'top')  # a second top view, from the top view's lines
     _s, child = links.find_view(doc, made)
@@ -237,24 +186,19 @@ def test_a_projected_view_that_reuses_lines_says_which_display_they_have():
     assert child['style'] == 'wireframe'
 
 
-def test_draft_quality_uses_a_coarser_depth_picture():
-    from drawing_editor.session import Session
-    from sheet2d.viewsheet import build_view_sheet, view_geometry
-    parts = _wall_and_box()
-    doc, _report = build_view_sheet(parts, 'WALL', key='dq')
-    ses = Session(doc, parts=parts)
+def test_draft_quality_uses_a_coarser_depth_picture(tmp_path):
+    from sheet2d.viewsheet import view_geometry
+    ses = _step_session(tmp_path, 'dq')
+    ses.command('set_view_display', {'id': 'v_front', 'quality': 'high'})
     high = view_geometry('dq:front')['px_per_model_mm']
     ses.command('set_view_display', {'id': 'v_front', 'quality': 'draft'})
     draft = view_geometry('dq:front')
     assert draft['quality'] == 'draft' and draft['px_per_model_mm'] < high * 0.75
 
 
-def test_sharper_reprojection_keeps_the_view_display():
-    from drawing_editor.session import Session
-    from sheet2d.viewsheet import build_view_sheet, view_geometry
-    parts = _wall_and_box()
-    doc, _report = build_view_sheet(parts, 'WALL', key='sk')
-    ses = Session(doc, parts=parts)
+def test_a_view_scale_change_keeps_the_view_display(tmp_path):
+    from sheet2d.viewsheet import view_geometry
+    ses = _step_session(tmp_path, 'sk')
     ses.command('set_view_display', {'id': 'v_front', 'style': 'wireframe', 'tangent': 'dashed'})
     ses.command('set_view_scale', {'id': 'v_front', 'scale': '4:1'})
     geom = view_geometry('sk:front')

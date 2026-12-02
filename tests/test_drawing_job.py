@@ -21,9 +21,6 @@ class Reader(object):
                        'placements': [{'key': 'a', 'occ': 'Frame:1+Bracket:1'}]}, f)
         return {'seconds': 0.1}
 
-    def mesh_step(self, out_dir, start=0, budget=3.0):
-        return {'seconds': 0.1, 'done': True, 'next': 0}
-
 
 class Side(object):
     def __init__(self, tmp, client=None, note='', step_fails=False):
@@ -77,8 +74,8 @@ def test_one_click_runs_every_step_in_order(tmp_path):
     vault = FakeVault(str(tmp_path / 'vault'))
     side = Side(tmp_path, client=vault)
     work = str(tmp_path / 'work')
-    assert _run(work, side) == ['prepare', 'list', 'mesh', 'capture']
-    # numbers come before the checks; the STEP comes only after the model read for the views
+    assert _run(work, side) == ['prepare', 'list', 'capture']
+    # numbers come before the checks and the STEP export; the views are drawn from that STEP
     assert side.calls.index('write_numbers') < side.calls.index('export_step')
     data = flow.load_work(work)
     assert data['numbers'] == {'r': 'ASY-0001', 'b': 'PRT-0001'}
@@ -158,3 +155,29 @@ def test_a_drawing_not_made_from_fusion_has_no_save_to_vault():
     assert ses.scene()['vault'] is None
     with pytest.raises(ValueError, match='not made by SR Drawing'):
         ses.command('save_to_vault', {})
+
+
+def test_only_a_whole_step_file_draws_views(tmp_path):
+    from generate_sheet import is_step_file
+    good = tmp_path / 'a.step'
+    good.write_text('ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\n#1=X();\nENDSEC;\nEND-ISO-10303-21;\n')
+    cut = tmp_path / 'b.step'
+    cut.write_text('ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\n#1=X();\n')
+    empty = tmp_path / 'c.step'
+    empty.write_text('ISO-10303-21;\n')
+    assert is_step_file(str(good))
+    assert not is_step_file(str(cut)) and not is_step_file(str(empty))
+    assert not is_step_file(str(tmp_path / 'missing.step'))
+
+
+def test_a_cut_short_step_gives_empty_view_frames(tmp_path):
+    import json as _json
+    from generate_sheet import build_drawing
+    from srdp_lifecycle.flow import write_work
+    cut = tmp_path / 'cut.step'
+    cut.write_text('ISO-10303-21;\n')
+    (tmp_path / 'occurrences.json').write_text(_json.dumps({'document': 'Box', 'bodies': [], 'placements': []}))
+    write_work(str(tmp_path), {"step": str(cut)})
+    doc = build_drawing(str(tmp_path))
+    views = [el for el in doc['sheets'][0]['elements'] if el.get('type') == 'view']
+    assert views and not any(el.get('geom') for el in views)

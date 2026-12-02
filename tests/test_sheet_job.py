@@ -7,8 +7,7 @@ from sheet_job import STEP_LIMIT_S, fresh_state, one_step, spawn_background
 
 
 class _Reader(object):
-    def __init__(self, mesh_calls=1):
-        self.mesh_calls = mesh_calls
+    def __init__(self):
         self.calls = []
 
     def list_step(self, out_dir):
@@ -17,11 +16,6 @@ class _Reader(object):
         with open(os.path.join(out_dir, 'occurrences.json'), 'w', encoding='utf-8') as handle:
             json.dump(_occurrences(), handle)
         return {'bodies': 1, 'placements': 2, 'seconds': 0.01}
-
-    def mesh_step(self, out_dir, start=0, budget=3.0, quality='low'):
-        self.calls.append(('mesh', start, budget))
-        done = len([c for c in self.calls if c[0] == 'mesh']) >= self.mesh_calls
-        return {'next': start + 1, 'done': done, 'seconds': 0.02, 'total': self.mesh_calls}
 
 
 def _occurrences():
@@ -40,14 +34,10 @@ def _occurrences():
 
 
 def test_steps_stay_short_and_do_not_loop_inside_one_call(tmp_path):
-    reader = _Reader(mesh_calls=2)
-    state = fresh_state()
-    state, result = one_step(state, str(tmp_path), reader)
-    assert result['step'] == 'list' and state['phase'] == 'mesh'
-    state, result = one_step(state, str(tmp_path), reader)
-    assert result['step'] == 'mesh' and result['done'] is False and state['phase'] == 'mesh'
-    state, result = one_step(state, str(tmp_path), reader)
-    assert result['done'] is True and state['phase'] == 'ready'
+    reader = _Reader()
+    state, result = one_step(fresh_state(), str(tmp_path), reader)
+    assert result['step'] == 'list' and state['phase'] == 'ready'
+    assert reader.calls == [('list', str(tmp_path))]
     try:
         one_step(state, str(tmp_path), reader)
     except ValueError as exc:
@@ -67,12 +57,6 @@ def test_a_long_step_is_refused(tmp_path):
         assert 'limit' in str(exc)
     else:
         raise AssertionError('a 5 second step must fail')
-    try:
-        one_step(fresh_state(), str(tmp_path), _Reader(), budget=STEP_LIMIT_S)
-    except ValueError as exc:
-        assert 'under' in str(exc)
-    else:
-        raise AssertionError('budget must stay under 5 seconds')
 
 
 def test_background_process_is_started_and_not_waited_on(tmp_path):

@@ -1,9 +1,8 @@
 """Hand the drawing to a background process so Fusion stays free.
 
-Fusion calls one_step once per turn: first the body list, then mesh chunks.
-Each step has to finish in under 5 seconds. This module never sleeps and
-never polls. When the read is done, spawn_background starts another process
-and returns at once. That process builds the sheet and opens the editor.
+Fusion calls one_step once: the component list. It has to finish in under 5 seconds. This module never sleeps and
+never polls. When the read is done, spawn_background starts another process and returns at once. That process
+builds the sheet from the exported STEP and opens the editor.
 """
 import os
 import shutil
@@ -11,7 +10,6 @@ import subprocess
 import sys
 
 STEP_LIMIT_S = 5.0
-MESH_BUDGET_S = 3.0
 
 
 def fresh_state():
@@ -19,26 +17,17 @@ def fresh_state():
     return {'phase': 'list', 'start': 0}
 
 
-def one_step(state, out_dir, reader, budget=MESH_BUDGET_S):
+def one_step(state, out_dir, reader):
     """Run the next read step. Returns (new state, result).
 
-    `reader` is fusion_read, or a stand-in with list_step and mesh_step.
-    The new phase is 'mesh' after the list, and 'ready' when meshing is done.
+    `reader` is fusion_read, or a stand-in with list_step. The new phase is 'ready' after the list.
     """
-    if budget >= STEP_LIMIT_S:
-        raise ValueError('a Fusion step must stay under %s seconds' % STEP_LIMIT_S)
     os.makedirs(out_dir, exist_ok=True)
-    phase = state.get('phase')
-    if phase == 'list':
-        result = dict(reader.list_step(out_dir))
-        result['step'] = 'list'
-        nxt = {'phase': 'mesh', 'start': 0}
-    elif phase == 'mesh':
-        result = dict(reader.mesh_step(out_dir, state.get('start') or 0, budget=budget))
-        result['step'] = 'mesh'
-        nxt = {'phase': 'ready' if result.get('done') else 'mesh', 'start': result.get('next') or 0}
-    else:
+    if state.get('phase') != 'list':
         raise ValueError('the read is already finished')
+    result = dict(reader.list_step(out_dir))
+    result['step'] = 'list'
+    nxt = {'phase': 'ready', 'start': 0}
     seconds = float(result.get('seconds') or 0)
     if seconds >= STEP_LIMIT_S:
         raise RuntimeError('read step took %.2f s; the limit is %s s' % (seconds, STEP_LIMIT_S))

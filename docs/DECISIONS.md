@@ -734,3 +734,23 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: keep the local initials file until Phase 4 (M2b).
 - Supersedes: the local initials file as the source of record (kept only as an offline fallback until SparkCAD runs).
 - Reopen if: the IAP profile has no initials field.
+
+## ADR-083: SR Drawing draws exact lines from the STEP; the mesh view path is deleted (2026-12-02, J4, ADR-072)
+- Status: Accepted. Code: `generate_sheet.build_drawing` calls `sheet2d.viewsheet.build_step_sheet`;
+  `drawing_job.ORDER` is prepare, list, capture; the build cache is in `vieweng/xq.py` (`BUILD_TAG`, `BUILD_DISK_KEEP`).
+- Context: ADR-072 had the button draw its views from a Fusion mesh read (3 second chunks), while the editor, the tests
+  and the renders Daniel approved (Exact: tangents hidden, ADR-078) use the XQ engine on a STEP. That was two view
+  paths for one result, and the mesh path gave the mesh look and missing lines Daniel marked. J4 already chose XQ for
+  every view, and the button already wrote the STEP for Save to vault.
+- Decision: One path. The button writes the hidden STEP (capture step); the background process draws front, top,
+  right and trimetric from it with XQ at the drawing's quality (Exact Lines, or Quick Look when the setting says so).
+  The Fusion mesh read is deleted (`fusion_read.mesh_step`, the mesh phase, `build_view_sheet`, `load_fusion_dump`,
+  `reproject_sharper`, `dev/fusion_sheet.py`, `dev/step_mesh.py`, `dev/sheet_demo.py`). A missing or cut-short STEP
+  gives empty view frames and the drawing is still made, with the problem listed. XQ keeps each STEP's triangles and
+  sampled edges (the build) in memory and on disk by fingerprint, so a second click on the same model skips meshing
+  and edge sampling. The disk keeps the 3 most recently used builds (one AOI build is about 470 MB).
+- Rejected: keeping the mesh read as a fast preview (two looks for one drawing; Quick Look is the preview); a cache
+  with no size cap.
+- Supersedes: ADR-072's "the Fusion mesh read for the views" and "the views do not use the STEP"; the rest of ADR-072
+  stands.
+- Reopen if: the STEP export alone breaks the 2 minute limit (ADR-051) on a real model.

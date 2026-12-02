@@ -1,8 +1,8 @@
 """Build the sheet from a Fusion read folder, then open the editor.
 
 This runs outside Fusion. It does not import Fusion and it does not sleep.
-Views are frames. When the folder has meshes, the existing view builder fills
-them. When it does not, the four view frames are empty.
+The views are exact lines from the STEP the flow exported (XQ engine, ADR-052, J4), drawn the way the
+SR Drawing setting asks (Exact Lines or Quick Look). With no STEP the four view frames are empty.
 """
 import json
 import os
@@ -77,11 +77,11 @@ def build_drawing(out_dir):
     """A drawing dict from the read folder. Does not need Fusion."""
     with open(os.path.join(out_dir, 'occurrences.json'), encoding='utf-8') as handle:
         occurrences = json.load(handle)
-    parts = _parts(out_dir)
     title = (occurrences.get('document') or 'DRAWING').strip() or 'DRAWING'
-    if parts:
-        from sheet2d.viewsheet import build_view_sheet
-        doc, _report = build_view_sheet(parts, title.upper(), source='%s (Fusion)' % title)
+    step = view_step(out_dir)
+    if step:
+        from sheet2d.viewsheet import build_step_sheet
+        doc, _report = build_step_sheet(step, title.upper(), mode=view_mode(out_dir))
     else:
         doc = None
         doc = execute(doc, 'add_sheet', {'id': 's1', 'name': 'Sheet 1'})['document']
@@ -107,13 +107,31 @@ def build_drawing(out_dir):
     return doc
 
 
-def _parts(out_dir):
-    names = os.listdir(out_dir)
-    if not any(name.startswith('mesh_') and name.endswith('.bin') for name in names):
-        return []
-    from sheet2d.meshparts import load_fusion_dump
-    parts, _info = load_fusion_dump(out_dir)
-    return parts
+def view_step(out_dir):
+    """The STEP the flow exported for this drawing (step 5), or None. The views are drawn from it.
+    A file that is not a whole STEP (no DATA section) counts as none: the STEP reader can crash on one."""
+    from srdp_lifecycle.flow import load_work
+    step = (load_work(out_dir) or {}).get('step')
+    return step if step and is_step_file(step) else None
+
+
+def is_step_file(path):
+    """True for a STEP file with a DATA section and an end mark: the parts a cut-short export lacks."""
+    try:
+        with open(path, 'rb') as handle:
+            head = handle.read(65536)
+            handle.seek(max(0, os.path.getsize(path) - 4096))
+            tail = handle.read()
+    except OSError:
+        return False
+    return head.lstrip().startswith(b'ISO-10303-21') and b'DATA;' in head and b'END-ISO-10303-21' in tail
+
+
+def view_mode(out_dir):
+    """'quick' when the SR Drawing setting is Quick Look, else 'exact' (Exact Lines, the default)."""
+    from srdp_lifecycle.flow import load_work
+    mode = ((load_work(out_dir) or {}).get('render_mode') or '').strip().lower()
+    return 'quick' if mode == 'quick look' else 'exact'
 
 
 def drawing_number(out_dir):
@@ -142,8 +160,8 @@ def write_outputs(out_dir, doc):
 
 
 def launch_editor(drawing_path, popen=None, read_folder=None):
-    """Open the drawing editor window on this drawing file. read_folder (the Fusion read) is the model, for new
-    views and display changes. Returns the process, or None."""
+    """Open the drawing editor window on this drawing file. read_folder (the Fusion read) names the STEP the
+    views come from, for new views and display changes. Returns the process, or None."""
     script = editor_script()
     if script is None:
         return None

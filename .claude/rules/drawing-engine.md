@@ -8,9 +8,10 @@ Source: Daniel's drawing rules as handed over from sr-drawing-pdf (2026-11-26) a
 Where this file and `docs/DECISIONS.md` disagree, DECISIONS wins. Sheet layout rules are in `drawing-style.md`.
 
 ## Lines and views
-- Lines come from exact solid edges. A mesh is only the GPU visibility (depth) buffer. The old mesh engine is retired.
+- Lines come from exact solid edges (XQ), on the SR Drawing button too: it draws from the STEP it exports (ADR-083).
+  A mesh is only the GPU visibility (depth) buffer. The mesh engine and the Fusion mesh read are deleted.
 - Two view qualities: draft = XQ Quick, high = XQ Exact; set per view (ADR-074).
-- Four display modes per view, the same in the mesh engine (`sheet2d.project`) and XQ (ADR-074): hidden lines
+- Four display modes per view (ADR-074): hidden lines
   removed (default), hidden lines visible (dashed `hid` lines, none under a visible line), wireframe, shaded with
   edges (a shaded picture under the visible edges). Names and checks live in `sheet2d.engines` only.
 - Hardware (screws, nuts, washers, standoffs, inserts) draws as its outline only. Hardware is

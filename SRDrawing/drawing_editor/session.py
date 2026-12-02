@@ -12,14 +12,14 @@ from sheet2d.commands import execute
 from sheet2d.drawingfile import numbered_path
 from sheet2d.model import DrawingDocument, layout_bom
 from sheet2d.scene import build_scene
-from sheet2d.viewsheet import project_display, register_view_geometry, reproject_sharper, view_geometry
+from sheet2d.viewsheet import project_display, register_view_geometry, view_geometry
 
 from . import docio, exports, links
 
 UNDO_DEPTH = 50
 # A view made with no frame yet (a new projected view) is projected for this frame size, sheet mm.
 NEW_VIEW_FRAME = {'w': 120.0, 'h': 90.0}
-# A new split BOM piece hangs under the rev table, right of the top view (as dev/sheet_demo.py places it).
+# A new split BOM piece hangs under the rev table, right of the top view.
 SPLIT_AT = {'anchor': 'free', 'x1': 412.0, 'ytop': 245.0, 'max_height': 60.0}
 # Accepted detail views: just above the section view, then to its left.
 DETAIL_SLOTS = ((312.0, 176.0, 78.0, 32.0), (220.0, 176.0, 78.0, 32.0))
@@ -28,14 +28,16 @@ ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'acce
 
 
 class Session(object):
-    def __init__(self, doc, path=None, parts=None, out_dir=None, source=None, work=None):
-        """source: the STEP name and fingerprint the views come from ({'step_name', 'step_sha256'}), recorded
+    def __init__(self, doc, path=None, step=None, out_dir=None, source=None, work=None):
+        """step: the STEP file the views are drawn from (the model), or None; with it new views and display
+        changes are drawn again with exact lines. source: the STEP name and fingerprint the views come from
+        ({'step_name', 'step_sha256'}), recorded
         when the drawing is saved as .srdrawing; None when not known. work: the SR Drawing flow's record
         (srdp_lifecycle.flow.load_work) when the drawing came from Fusion; it carries the flags shown to the
         engineer and what Save to vault needs. None for a drawing opened from a file."""
         self.work = work
         self.vault_client = None
-        self.parts = parts
+        self.step = step
         self.path = path
         self.out_dir = out_dir
         self.source = dict(source) if source else dict(docio.NO_SOURCE)
@@ -45,9 +47,8 @@ class Session(object):
     def _open_doc(self, doc):
         doc = links.ensure_links(doc)
         self.doc = doc
-        if self.parts is not None:
+        if self.step is not None:
             docio.restore_geometry(doc, self.make_geometry)
-            reproject_sharper(self.parts, doc)
         self.undo_stack = []
         self.geom_undo = []
         self.dirty = False
@@ -62,14 +63,14 @@ class Session(object):
     def make_geometry(self, name, key=None, el=None):
         """Project the model for view `name` and register its lines. None without a model.
         el: the view element whose frame and display (mode, quality, tangent edges) the lines are made for."""
-        if self.parts is None:
+        if self.step is None:
             return None
         key = key or 'editor:%s' % name
         if el is None:
             from sheet2d.engines import default_quality
             el = self._element_with_geom(key) or dict(NEW_VIEW_FRAME,
                                                       quality=default_quality(self.doc.get('properties')))
-        register_view_geometry(key, project_display(self.parts, name, el))
+        register_view_geometry(key, project_display(self.step, name, el))
         return key
 
     def _element_with_geom(self, key, doc=None):
@@ -110,8 +111,8 @@ class Session(object):
                 have = display_of(geom)
                 if want == have:
                     continue
-                if self.parts is not None:
-                    register_view_geometry(key, project_display(self.parts, geom.get('name'), el))
+                if self.step is not None:
+                    register_view_geometry(key, project_display(self.step, geom.get('name'), el))
                 else:
                     lines = restyle_tangents(geom['lines'], have[2], want[2]) if want[:2] == have[:2] else None
                     if lines is None:
@@ -189,13 +190,9 @@ class Session(object):
             self.selected_view = made
             return {'id': made}
         if name == 'set_sheet_scale':
-            result = self._edit(lambda d: links.set_sheet_scale(d, a.get('sheet') or self.sheet_id, a['scale']))
-            self._sharpen()
-            return result
+            return self._edit(lambda d: links.set_sheet_scale(d, a.get('sheet') or self.sheet_id, a['scale']))
         if name == 'set_view_scale':
-            result = self._edit(lambda d: links.set_view_scale(d, a['id'], a['scale']))
-            self._sharpen()
-            return result
+            return self._edit(lambda d: links.set_view_scale(d, a['id'], a['scale']))
         if name == 'add_sheet':
             made = self._edit(links.add_sheet)
             self.sheet_id = made
@@ -368,10 +365,6 @@ class Session(object):
         os.makedirs(folder, exist_ok=True)
         return os.path.join(folder, 'drawing' + ext)
 
-    def _sharpen(self):
-        if self.parts is not None:
-            reproject_sharper(self.parts, self.doc, self.sheet_id)
-
     def _engine_args(self, name, a):
         if name == 'move_bom' and not a.get('max_height'):
             layout = layout_bom(DrawingDocument.from_dict(self.doc))
@@ -416,7 +409,7 @@ class Session(object):
         scene['selected_view'] = self.selected_view
         scene['can_undo'] = self.can_undo()
         scene['first_sheet'] = self.doc['sheets'][0]['id']
-        scene['model'] = self.parts is not None
+        scene['model'] = self.step is not None
         scene['file'] = {'path': self.path or '', 'name': os.path.basename(self.path) if self.path else '',
                          'dirty': self.dirty}
         scene['exports'] = dict(self.exports)
