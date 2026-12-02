@@ -157,3 +157,7 @@
 - 2026-12-02 (button on STEP, ADR-083): a view made bigger in the editor is no longer re-projected on a finer depth picture (that was the mesh path). Tie the XQ depth resolution to the view's paper size if lines look soft at large scales.
 - 2026-12-02 (button on STEP, ADR-083): one AOI build on disk is about 470 MB (float64 arrays); float32 would halve it. The disk keeps 3 builds.
 - 2026-12-02 (ADR-084): every view option offered before placing must be editable after. Missing in the editor: an options box when placing a new view (style, quality, tangent, scale, label), and re-linking a free view to a parent after Break link.
+- 2026-12-02 (ADR-085): build the assembly-plan finder (base part, contact graph, removal directions, fastener grouping, Fusion joint axes when read) and the install-step sheets in SR Drawing; port handbuilt-cad `asm.add_stage_sheets` / `exploded_shapes` / `visible_candidates`; test on AOI and RTR V2 (Sparkle Bots hub).
+- 2026-12-02 (ADR-085): one balloon per item per sheet for small parts; balloons only on visible parts (leader tip on the part's own visible line).
+- 2026-12-02 (ADR-085): plan editor in the drawing editor (step list, drag parts between steps, direction and distance), plus a repo skill so an engineer's Claude can edit the plan and regenerate.
+- 2026-12-02 (ADR-086): part drawings for made parts (views, dims, hole callouts) and the part-type outputs (NC, DXF, slice files).

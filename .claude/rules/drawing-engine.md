@@ -19,7 +19,11 @@ Where this file and `docs/DECISIONS.md` disagree, DECISIONS wins. Sheet layout r
 - Tangent edges per view: visible (default, ADR-084), hidden or dashed (`tand` lines). Picked when a view is placed
   and editable on any placed view, like every other view option (ADR-084).
 - The user picks each view's scale. Lines shorter than the minimum paper length are dropped.
-- Never add a detail view on its own; only suggest one.
+- Detail and section views: the first generation adds one where a fit is hidden inside (an o-ring groove, a press fit;
+  ADR-085); after that, the engine only suggests them and the engineer adds them.
+- First generation of an assembly makes the whole package: sheet 1 trimetric + BOM (+ front/top/right if readable),
+  then exploded install steps found from the model, balloons only on visible parts, small parts one balloon per sheet
+  (ADR-085). Every made part gets its own drawing (ADR-086).
 
 ## Tests (ADR-080)
 - Every engine or editor change is tested on one part, the FH-200 fuel hanger and the AOI enclosure (3+ sheets),
