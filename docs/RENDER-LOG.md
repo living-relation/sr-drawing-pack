@@ -25,6 +25,34 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-02 · AOI enclosure · timing on Daniel's work PC GPU
+- Why: real times on an engineer's PC, not the cloud (Daniel, 2026-12-02). Folder: none (times only; same PDFs as the
+  cloud run below).
+- Machine: work PC, AMD Ryzen 7 5700X (8 cores, 16 threads), NVIDIA GeForce RTX 5060 (driver 621.40; VTK reports
+  "NVIDIA GeForce RTX 5060/PCIe/SSE2", OpenGL 4.5, so the depth buffer runs on the card), 32 GB RAM, Python 3.14,
+  VTK 9.6.2. Fusion was not used (STEP from the cloud export below), so no Fusion lock was needed.
+- Input: the same 88 MB AOI STEP. Code: after = PR #73 head `c5f35e5`; before = main `4b2433e`. One process per
+  code version, cases run in order, so only the first case reads the STEP cold.
+- Times (s, whole sheet; cloud in brackets):
+
+| Case | Work PC | Cloud | Split on the work PC |
+|---|---|---|---|
+| exact, tangents visible (cold read) | 97.6 | - | read 25.2, mesh 18.0, edges 14.0, views 25.5 (6-7 per view) |
+| exact, tangents hidden (preferred) | 68.7 | 87.6 (121.0 cold) | read 0.6, mesh 17.4, edges 13.7, views 23.4 |
+| exact, tangents dashed | 70.1 | 87.5 | views 24.9 |
+| hidden lines visible | 109.1 | 125.9 | views 58.5 (85k-110k lines per view) |
+| wireframe | 95.7 | 108.1 | views 44.6 |
+| shaded with edges | 70.8 | 91.0 | views 25.4 |
+| quick (draft) | 58.7 | 62.4 | views 13.5 (2048 px) |
+| mesh path (today's button) | 57.2 | 46.3 | single-threaded Python |
+| main `4b2433e`, exact tangents hidden | 69.9 | - | same as after: the fixes cost no time |
+
+- Result: the GPU makes exact views about 20% faster than the cloud. The card does only the views (about 6 s each);
+  mesh (17 s) and edges (14 s) are processor work and are redone on every run. Exact cached is 68.7 s, over the
+  60 s target in `.claude/rules/drawing-engine.md` "Speed".
+- Fix planned: keep the mesh and edge results with the STEP's hash (in memory for editor changes, on disk for a new
+  click). Expected cached time about 30-40 s; to be measured on this PC.
+
 ## 2026-12-02 · AOI enclosure (large assembly) · every display mode, before/after
 - Folder: `2026-12-02-aoi/` (project files)
 - Model: SparkleBots hub > Dan > `_drawing-engine-test` > "Enclosure Assy, AOI Prototype, PSU-Jetson-FluidNC" v1.
