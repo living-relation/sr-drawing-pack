@@ -772,8 +772,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 
 ## ADR-085: First generation makes the whole assembly package, exploded install steps included (2026-12-02, Daniel, N6)
 - Status: Accepted. Not built yet (Phase 3, test models AOI and RTR V2). Spec below; the engine work is in BACKLOG.
-- Context: Daniel's handbuilt-cad packages (CPDM-ENC-100-F1, ST185-FB-100L, CPDM-JIG-100) are about 95% of the look he
-  wants. In handbuilt-cad the install steps (which parts move, how far, the step titles) were written by hand, by the
+- Context: Daniel: the handbuilt-cad drawing engine's output as a whole (its rules and packages such as
+  CPDM-ENC-100-F1, ST185-FB-100L, CPDM-JIG-100) is about 95% of the final product he wants. In handbuilt-cad the install steps (which parts move, how far, the step titles) were written by hand, by the
   agent, in each job spec (`asm.exploded_shapes`, `add_stage_sheets`); the engine only draws them. Daniel (N6): use that
   approach, but SR Drawing must find a likely assembly order itself and offer the whole package when the drawing is made,
   everything editable after.
