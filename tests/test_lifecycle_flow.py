@@ -218,7 +218,7 @@ def _work(tmp_path, recs, with_files=True):
 
 
 def test_hidden_vault_inputs_and_the_handover_built_at_save_time(tmp_path):
-    recs = [dict(id='r', name='Frame', part_number='ASY-0001', description='Frame', material='', material_soft=False,
+    recs = [dict(id='r', name='ASY-0001 FRAME', part_number='ASY-0001', description='Frame', material='', material_soft=False,
                  is_root=True, has_children=True, source_override='', kind_override='')]
     work = _work(tmp_path, recs)
     assert sorted(os.listdir(os.path.join(work['folder'], 'vault-inputs'))) == ['ASY-0001.bom.json', 'ASY-0001.step']
@@ -247,7 +247,7 @@ def test_a_failed_capture_is_flagged_not_fatal(tmp_path):
 def test_save_to_vault_uploads_the_editor_outputs(tmp_path):
     vault = FakeVault(str(tmp_path / 'vault'))
     number = vault.reserve('PRT', 1, 'dan')[0]
-    recs = [dict(id='r', name='Bracket', part_number=number, description='Bracket', material='Al',
+    recs = [dict(id='r', name=number + ' BRACKET', part_number=number, description='Bracket', material='Al',
                  material_soft=False, is_root=True, has_children=False, source_override='', kind_override='')]
     work = _work(tmp_path, recs)
     pdf = tmp_path / 'drawing.pdf'
@@ -262,14 +262,15 @@ def test_save_to_vault_uploads_the_editor_outputs(tmp_path):
 
 
 def test_save_to_vault_refuses_a_draft_and_keeps_the_package_without_upload(tmp_path):
-    draft = _work(tmp_path, [dict(id='r', name='Frame v3', part_number='', description='', is_root=True)])
+    # a legacy number read from the name passes the name rule but is no vault number, so the item is a draft
+    draft = _work(tmp_path, [dict(id='r', name='FH-200 FRAME v3', part_number='', description='', is_root=True)])
     pdf = tmp_path / 'drawing.pdf'
     pdf.write_text('%PDF')
     with pytest.raises(package.PackageError, match='draft'):
         flow.save_to_vault(draft, {'drawing_pdf': str(pdf)}, ['drawing_pdf'], {}, str(tmp_path / 'p'), None)
     vault = FakeVault(str(tmp_path / 'vault'))
     number = vault.reserve('PRT', 1, 'dan')[0]
-    ready = _work(tmp_path / 'b', [dict(id='r', name='Bracket', part_number=number, description='Bracket',
+    ready = _work(tmp_path / 'b', [dict(id='r', name=number + ' BRACKET', part_number=number, description='Bracket',
                                         material='Al', is_root=True)])
     res = flow.save_to_vault(ready, {'drawing_pdf': str(pdf)}, ['drawing_pdf'], {}, str(tmp_path / 'packages'), None)
     assert res['upload'] is None and 'no vault' in res['message']

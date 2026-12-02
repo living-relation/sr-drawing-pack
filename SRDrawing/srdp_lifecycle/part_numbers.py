@@ -13,6 +13,19 @@ KINDS = ('PRT', 'SUB', 'ASY', 'CBL', 'WIR')
 SOURCES = ('made', 'bought', 'customer')
 PN_RE = re.compile(r'^(PRT|SUB|ASY|CBL|WIR)-(\d{4,})$')
 FUSION_STAMP_RE = re.compile(r'^\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}-\d{3}$')
+# A Fusion file / component name that carries its part number and description (ADR-090): "PRT-0012 BRACKET, MOTOR"
+# (space, Daniel's 2026-11-19 rule), also read with "_" or ";" ("FH-201_Flange"). A rev on the end ("_revA") is split
+# off here and flagged by the drawing checks: the vault owns the rev.
+LEGACY_PN = r'[A-Z]{1,5}-\d{2,}[A-Z]?'
+NAME_RE = re.compile(r'^(?P<pn>(?:PRT|SUB|ASY|CBL|WIR)-\d{4,}|' + LEGACY_PN + r')'
+                     r'(?:[ _;-]+(?P<desc>.*?))??(?:[ _;-]+(?i:rev)[ _-]?(?P<rev>[A-Z0-9]{1,3}))?$')
+VERSION_RE = re.compile(r'\s+v\d+$')
+# Words in a file name that mark a revision, version or copy. The vault owns the rev, so any of these is flagged
+# (Daniel, 2026-12-02): revA, rev_B, _rB, -R1, v2, final, old, copy, draft, wip, latest, dates.
+REV_WORD_RE = re.compile(r'^(?:rev[a-z0-9]{0,3}|r\d{1,2}|v\d{1,3}|final|old|copy|draft|wip|latest|new|'
+                         r'\d{8}|\d{6})$', re.I)
+REV_LETTER_RE = re.compile(r'^r[A-Z]$')
+DATE_RE = re.compile(r'(?<!\d)(?:\d{4}-\d{2}-\d{2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4})(?!\d)')
 
 
 def is_vault_number(part_number):
@@ -32,6 +45,53 @@ def is_blank(part_number, name):
     return not value or value == (name or '').strip() or bool(FUSION_STAMP_RE.match(value))
 
 
+def parse_name(name):
+    """{'pn', 'desc', 'rev'} read from a name like "FH-201_Flange_revA", or None when it does not start with a part
+    number. desc and rev are '' when missing. Fusion's " v12" version suffix is ignored."""
+    text = VERSION_RE.sub('', (name or '').strip())
+    m = NAME_RE.match(text)
+    if not m:
+        return None
+    desc = DATE_RE.sub(' ', m.group('desc') or '')
+    words = [w for w in re.split(r'[ _;]+', desc) if w and not (REV_WORD_RE.match(w) or REV_LETTER_RE.match(w))]
+    desc = ' '.join(words).strip(' -')
+    return {'pn': m.group('pn'), 'desc': desc, 'rev': (m.group('rev') or '').upper()}
+
+
+def revision_words(name):
+    """The words in a name that mark a revision, version, copy or date ('revA', '_v2', 'final', '2026-11-30'),
+    in order. Empty when there are none. Fusion's own version on the end of a design name (" v3") is not counted."""
+    text = VERSION_RE.sub('', (name or '').strip())     # Fusion's own " v3" on the design name is not ours
+    found = DATE_RE.findall(text)
+    rest = DATE_RE.sub(' ', text)
+    tokens = [t for t in re.split(r'[ _\-.()]+', rest) if t]
+    for i, token in enumerate(tokens):
+        if REV_WORD_RE.match(token) or REV_LETTER_RE.match(token):
+            if token.lower() == 'rev' and i + 1 < len(tokens):
+                token = 'rev ' + tokens[i + 1]
+            found.append(token)
+    return found
+
+
+def with_name_fields(records):
+    """Records with the part number and description taken from the component name where Fusion's own fields are
+    blank (the name is the file name for a linked part). Marks 'number_from_name' and keeps 'name_rev'.
+    Hardware and SR Fastener parts are left as they are."""
+    out = []
+    for rec in records or []:
+        rec = dict(rec)
+        parsed = None if rec.get('fastener_pn') or is_hardware(rec.get('name') or '') else parse_name(rec.get('name'))
+        if parsed:
+            rec['name_rev'] = parsed['rev']
+            if is_blank(rec.get('part_number'), rec.get('name')):
+                rec['part_number'] = parsed['pn']
+                rec['number_from_name'] = True
+            if not (rec.get('description') or '').strip() and parsed['desc']:
+                rec['description'] = parsed['desc']
+        out.append(rec)
+    return out
+
+
 def default_kind(is_root, has_children):
     """ASY for the top of an assembly, SUB for an assembly inside it, PRT for a part (a single-part design too)."""
     if has_children:
@@ -42,15 +102,15 @@ def default_kind(is_root, has_children):
 def classify(rec):
     """{'source', 'kind', 'needs_number', 'blank'} for one component record.
 
-    Order: the user's choice saved on the component, then the part number itself (a vault number means made; any
-    other number is a maker's number, so bought), then the hardware name rule the engine uses, then made.
+    Order: the user's choice saved on the component, then the part number itself (a vault number, or one read from
+    our own file name, means made; any other number is a maker's number, so bought), then the hardware name rule the engine uses, then made.
     """
     name = rec.get('name') or ''
     number = (rec.get('part_number') or '').strip()
-    blank = is_blank(number, name)
+    blank = is_blank(number, name) and not rec.get('number_from_name')     # a name that IS the number ("FH-200")
     source = rec.get('source_override') or ''
     if source not in SOURCES:
-        if not blank and is_vault_number(number):
+        if not blank and (is_vault_number(number) or rec.get('number_from_name')):
             source = 'made'
         elif not blank:
             source = 'bought'

@@ -8,7 +8,7 @@ import json
 import os
 import re
 
-from .part_numbers import classify, is_vault_number
+from .part_numbers import classify, is_vault_number, with_name_fields
 
 SCHEMA = 'sparkcad-handover'
 SCHEMA_VERSION = 2
@@ -67,12 +67,14 @@ def children_from_sidecar(sidecar, overrides=None):
             continue
         o = overrides.get(comp.get('id')) or {}
         rec = {'name': comp.get('name'), 'part_number': comp.get('part_number'), 'is_root': False,
+               'description': comp.get('description') or '',
                'has_children': bool(comp.get('is_assembly')), 'source_override': o.get('source') or '',
                'kind_override': o.get('kind') or ''}
+        rec = with_name_fields([rec])[0]
         c = classify(rec)
-        number = '' if c['blank'] else (comp.get('part_number') or '').strip()
+        number = '' if c['blank'] else (rec.get('part_number') or '').strip()
         out.append({'part_number': number, 'qty': qty, 'source': c['source'], 'kind': c['kind'],
-                    'description': comp.get('description') or ''})
+                    'description': rec.get('description') or ''})
     return out
 
 

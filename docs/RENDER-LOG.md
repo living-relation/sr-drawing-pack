@@ -26,6 +26,21 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-02 · FH-200 · part number and description from the file name, name checks (ADR-090)
+- Why: Daniel's marked BOM: `FH-201_Flange_revA` showed whole in DESCRIPTION with PART NUMBER blank, and a stray
+  `COMPOUND` row.
+- Method: the button's background step (`generate_sheet.generate`), exact, Sheet B, FH-200 flow records (a
+  `COMPOUND` record added, as Fusion would list it). Script as `2026-12-02-bom-overflow-balloons/bom_render.py.txt`.
+- Code: branch `claude/project-thread-7e38xx` on `0fa2fff`. Tests: 487 passed (`tools/check.py` under xvfb).
+- Part: not run; this change is in the BOM and the drawing checks only, no views.
+- Time (cloud): FH-200 17.5 to 24 s, as before.
+- Result: rows 1 to 4 now read `FH-201 / Flange` and so on. `COMPOUND` stays: it is a real part with that name, now
+  flagged. Drawing checks (04-fh200-drawing-checks.txt): each `_revA` name blocked, each FH number a legacy warning,
+  `FH-200` blocked for no description, `COMPOUND` blocked for no number or description.
+- Renders: `renders/2026-12-02-file-names/` 01 before, 02 after (BOM crops), 03 whole sheet, 04 checks.
+
+---
+
 ## 2026-12-02 · FH-200 and AOI · BOM onto added sheets, balloons only on visible parts (ADR-089)
 - Why: AOI showed 53 of 166 rows on sheet 1 with the table over the front view, and 164 balloons (ADR-085 asks for
   balloons only on visible parts, leader tip on the part).

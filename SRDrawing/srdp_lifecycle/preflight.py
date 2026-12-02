@@ -3,18 +3,27 @@
 Made items need a vault number, a description and, for parts, a material (Fusion's default material does not
 count, the same rule as sr-bom). Bought and customer parts need their maker or customer number and a description;
 they get no vault item (ADR-064).
+
+File names (ADR-090): the Fusion model is the working copy everything is made from, so a made part's name must be
+`<part number> <description>`, the number our own (vault KIND-####, or a legacy prefix such as FH-201, with a
+warning), and no name may carry a revision, version, copy word or date. Name problems marked 'block' stop Save to
+vault until the name is fixed in Fusion; 'warn' is advice (description order, legacy number).
 """
-from .part_numbers import classify, is_vault_number
+from sheet2d.meshparts import is_hardware
+
+from .part_numbers import classify, is_vault_number, parse_name, revision_words
 
 NEEDS_MATERIAL = ('PRT',)
+BLOCK = 'block'
+WARN = 'warn'
 
 
 def check(records):
-    """[{'component', 'id', 'problem'}] in tree order. Empty when nothing is missing."""
+    """[{'component', 'id', 'problem', 'level'}] in tree order. Empty when nothing is missing."""
     out = []
 
-    def add(rec, problem):
-        out.append({'component': rec.get('name') or '', 'id': rec.get('id'), 'problem': problem})
+    def add(rec, problem, level=BLOCK):
+        out.append({'component': rec.get('name') or '', 'id': rec.get('id'), 'problem': problem, 'level': level})
 
     for rec in records:
         c = classify(rec)
@@ -23,15 +32,60 @@ def check(records):
             if c['blank']:
                 add(rec, 'no part number')
             elif not is_vault_number(number):
-                add(rec, 'part number is not a vault number')
+                add(rec, 'legacy part number %s, not a vault number' % number, WARN)
+            _name_checks(rec, number, add)
         elif c['blank']:
             add(rec, 'no maker number' if c['source'] == 'bought' else 'no customer number')
+        _revision_check(rec, add)
         if not (rec.get('description') or '').strip():
             add(rec, 'no description')
         if c['source'] == 'made' and c['kind'] in NEEDS_MATERIAL:
             if not (rec.get('material') or '').strip() or rec.get('material_soft'):
                 add(rec, 'no material')
     return out
+
+
+def name_blockers(records):
+    """The file-name problems that stop Save to vault (ADR-090)."""
+    return [p for p in check(records) if p['level'] == BLOCK and p['problem'].startswith('file name')]
+
+
+def suggested_name(rec, number=''):
+    """`<part number> <description>`, the name a made part should have."""
+    parsed = parse_name(rec.get('name')) or {}
+    desc = (rec.get('description') or parsed.get('desc') or 'DESCRIPTION').strip()
+    return '%s %s' % (number or parsed.get('pn') or 'PRT-####', desc)
+
+
+def _skip(rec):
+    return bool(rec.get('fastener_pn')) or is_hardware(rec.get('name') or '')
+
+
+def _name_checks(rec, number, add):
+    """A made part's Fusion name: `<part number> <description>`, agreeing with the part number (ADR-090)."""
+    if _skip(rec):
+        return
+    parsed = parse_name(rec.get('name'))
+    hint = suggested_name(rec, number)
+    if not parsed:
+        add(rec, 'file name must start with its part number; rename it in Fusion to "%s"' % hint)
+        return
+    if not parsed['desc']:
+        add(rec, 'file name has no description; rename it in Fusion to "%s"' % hint)
+    elif ',' not in parsed['desc'] and len(parsed['desc'].split()) > 1:
+        add(rec, 'file name description reads best generic to specific, like "PLATE, SIDE"', WARN)
+    if number and parsed['pn'] != number:
+        add(rec, 'file name number %s does not match part number %s' % (parsed['pn'], number))
+
+
+def _revision_check(rec, add):
+    """No name may carry a revision, version, copy word or date: the vault owns the rev (ADR-090)."""
+    if _skip(rec):
+        return
+    words = revision_words(rec.get('name'))
+    if words:
+        add(rec, 'file name has a revision or version (%s); remove it in Fusion, the vault keeps the rev'
+            % ', '.join(words))
 
 
 def summary(problems, limit=40):

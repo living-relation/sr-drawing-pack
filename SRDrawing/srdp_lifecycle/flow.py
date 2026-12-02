@@ -4,7 +4,7 @@ flow runs in tests without Fusion.
 One button, one fixed order (ADR-072). Inside Fusion, after one click on SR Drawing:
   1. read the components                      (lifecycle_fusion.component_records)
   2. part numbers for blank made parts        auto_part_numbers: automatic; with no vault it carries on and flags it
-  3. drawing checks                           preflight.check: number, description, material
+  3. drawing checks                           preflight.check: number, description, material, file name (ADR-090)
   4. list the components                      sheet_job / fusion_read: occurrences.json, one short step
   5. STEP + bom.json (hidden)                 capture_vault_inputs: the views are drawn from this STEP (ADR-083)
   6. build the sheet and open the editor      generate_sheet (it also starts the AP242 copy of the STEP, ADR-076)
@@ -94,7 +94,8 @@ def _first_line(e):
 
 def flags(work):
     """What the editor shows the engineer: check problems, numbering problems and vault notes, one line each."""
-    out = ['%s: %s' % (p['component'], p['problem']) for p in work.get('checks') or []]
+    out = ['%s: %s%s' % (p['component'], 'warning: ' if p.get('level') == preflight.WARN else '', p['problem'])
+           for p in work.get('checks') or []]
     out += ['%s: %s' % tuple(p) for p in work.get('number_problems') or []]
     out += [n for n in [work.get('vault_note')] if n]
     out += list(work.get('capture_problems') or [])
@@ -124,6 +125,10 @@ def handover_record(work):
     records = work.get('records') or []
     if not records:
         raise package.PackageError('the drawing has no component data from Fusion')
+    blockers = preflight.name_blockers(part_numbers.with_name_fields(records))
+    if blockers:
+        raise package.PackageError('fix these Fusion file names, then click SR Drawing again: %s'
+                                   % '; '.join('%s: %s' % (p['component'], p['problem']) for p in blockers))
     step, bom = work.get('step'), work.get('bom_json')
     if not step or not os.path.isfile(step):
         raise package.PackageError('the STEP for the vault was not written when the drawing was made; '

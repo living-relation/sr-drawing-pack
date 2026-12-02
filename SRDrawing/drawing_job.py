@@ -1,6 +1,7 @@
 """The SR Drawing button's steps inside Fusion, one Fusion event each, always in this order (ADR-072):
 
-  prepare  read components, take part numbers for blank made parts, read them back, run the drawing checks
+  prepare  read components (number and description from the file name where Fusion's fields are blank), take part
+           numbers for blank made parts, read them back, run the drawing checks
   list     visible bodies, placements and title fields (fusion_read.list_step, via sheet_job)
   capture  the STEP (the views are drawn from it) + bom.json for Save to vault
   done     the caller starts generate_sheet, which draws the views from the STEP, builds the sheet and opens
@@ -12,7 +13,7 @@ Plain Python: Fusion comes in as `side`, an object with records(), write_numbers
 import os
 
 import sheet_job
-from srdp_lifecycle import flow, preflight
+from srdp_lifecycle import flow, part_numbers, preflight
 
 ORDER = ('prepare', 'list', 'capture', 'done')
 
@@ -26,10 +27,11 @@ def step(state, work, side, render_mode='Exact Lines'):
     os.makedirs(work, exist_ok=True)
     phase = state.get('phase')
     if phase == 'prepare':
-        records = side.records()
+        records = part_numbers.with_name_fields(side.records())     # number + description from the file name
         client, user, note = side.vault()
         numbered = flow.auto_part_numbers(records, client, user, side.write_numbers)
-        records = side.records() if numbered['numbers'] else records     # read back what Fusion kept
+        if numbered['numbers']:
+            records = part_numbers.with_name_fields(side.records())  # read back what Fusion kept
         flow.write_work(work, {
             'records': records,
             'checks': preflight.check(records),

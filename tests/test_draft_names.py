@@ -91,7 +91,8 @@ def _read_folder(tmp_path, records=None, step=None):
 
 
 def _root(pn):
-    return dict(id='r', name='Bracket v3', part_number=pn, description='Bracket', material='Steel',
+    # Fusion shows the design name with its version; a numbered design is named '<number> <description>' (ADR-090)
+    return dict(id='r', name=('%s BRACKET v3' % pn) if pn else 'Bracket v3', part_number=pn, description='Bracket', material='Steel',
                 material_soft=False, is_root=True, has_children=True, source_override='', kind_override='')
 
 
@@ -146,6 +147,7 @@ def test_save_to_vault_sends_the_drawing_file_named_by_its_number(tmp_path, monk
     monkeypatch.setenv('APPDATA', str(tmp_path / 'appdata'))
     from srdp_lifecycle.vault_client import FakeVault
     side = tdj.Side(tmp_path, client=FakeVault(str(tmp_path / 'fv')))
+    side.renamed = True     # named '<number> <description>' (ADR-090)
     work = str(tmp_path / 'work')
     tdj._run(work, side)
     from generate_sheet import generate

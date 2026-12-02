@@ -57,16 +57,22 @@ def component_rows(occurrences):
 def with_part_numbers(rows, out_dir):
     """Fill each row's part number, description, MFR P/N and material / finish from the SR Drawing flow's component
     records (taken from Fusion after the automatic numbering), matched by component name, by the N4 rule
-    (part_numbers.bom_cells). Rows stay as they are without that file."""
+    (part_numbers.bom_cells). A name like "FH-201_Flange_revA" gives the number and description where Fusion's
+    fields are blank (part_numbers.with_name_fields), with or without that file."""
     from srdp_lifecycle.flow import load_work
-    from srdp_lifecycle.part_numbers import bom_cells
-    work = load_work(out_dir)
-    if not work:
-        return rows
-    by_name = {(r.get('name') or '').strip(): r for r in work.get('records') or []}
+    from srdp_lifecycle.part_numbers import bom_cells, with_name_fields
+    work = load_work(out_dir) or {}
+    records = with_name_fields(work.get('records') or [])
+    by_name = {(r.get('name') or '').strip(): r for r in records}
     out = []
     for row in rows:
-        rec = by_name.get(row.get('component_name') or row['description'])
+        name = row.get('component_name') or row['description']
+        rec = by_name.get(name)
+        if rec is None and not work.get('records'):
+            # No Fusion records (a STEP alone): the name still gives the number and description.
+            rec = with_name_fields([{'name': name, 'part_number': '', 'description': ''}])[0]
+            if not rec.get('number_from_name'):
+                rec = None
         if rec:
             cells = bom_cells(rec)
             row = dict(row, part_number=cells['pn'], description=cells['desc'] or row['description'],
