@@ -75,12 +75,14 @@ def rollup_components(components):
     return rows, targets
 
 
-def layout_balloons(view, tips, pattern, reverse, blockers, sheet, magnetic):
+def layout_balloons(view, tips, pattern, reverse, blockers, sheet, magnetic, radius=None):
     """(placements, lines). placements are (x, y, ax, ay) in sheet millimetres.
 
     Balloons sit outside the view on the chosen pattern and move until they
     clear each other and the blockers (other views, the title block, the BOM).
+    radius: the largest balloon drawn (a 3-digit item number is wider than BALLOON_R).
     """
+    clear = max(CLEAR, float(radius) + 1.2) if radius else CLEAR
     if pattern not in LAYOUTS:
         raise ValueError('layout must be one of %s' % ', '.join(LAYOUTS))
     x, y, w, h = (float(v) for v in view)
@@ -94,7 +96,7 @@ def layout_balloons(view, tips, pattern, reverse, blockers, sheet, magnetic):
     placed = []
     centers = []
     for (sx, sy, side), tip in zip(slots, tips):
-        px, py = _clear(sx, sy, (x, y, w, h), blockers, centers, (width, height))
+        px, py = _clear(sx, sy, (x, y, w, h), blockers, centers, (width, height), clear)
         ax, ay = _tip_xy((x, y, w, h), tip, len(placed), n)
         placed.append((px, py, ax, ay, side))
         centers.append((px, py))
@@ -202,32 +204,35 @@ def _square_slots(x, y, w, h, n, pad):
     return slots
 
 
-def _clear(x, y, view, blockers, centers, sheet):
+def _clear(x, y, view, blockers, centers, sheet, clear=CLEAR):
     vx, vy, vw, vh = view
     ox, oy = x - (vx + vw / 2.0), y - (vy + vh / 2.0)
     length = math.hypot(ox, oy) or 1.0
     outward = (ox / length, oy / length)
     along = (-outward[1], outward[0])
     width, height = sheet
-    for step in range(0, 40):
-        shifts = (0,) if step == 0 else (0, step, -step)
-        for shift in shifts:
-            px = x + outward[0] * step * 2.0 + along[0] * shift * 2.0
-            py = y + outward[1] * step * 2.0 + along[1] * shift * 2.0
-            if _free(px, py, blockers, centers, width, height):
-                return px, py
+    for step, shift in _CLEAR_OFFSETS:
+        px = x + outward[0] * step * 2.0 + along[0] * shift * 2.0
+        py = y + outward[1] * step * 2.0 + along[1] * shift * 2.0
+        if _free(px, py, blockers, centers, width, height, clear):
+            return px, py
     return x, y
 
 
-def _free(x, y, blockers, centers, width, height):
-    margin = BALLOON_R + 1.0
+# Nearest first: out from the view up to 80 mm, along its side up to 120 mm either way.
+_CLEAR_OFFSETS = sorted(((o, a) for o in range(0, 41) for a in range(-60, 61)),
+                        key=lambda p: (p[0] * p[0] + p[1] * p[1], p[0], abs(p[1])))
+
+
+def _free(x, y, blockers, centers, width, height, clear=CLEAR):
+    margin = clear - 0.2
     if x < margin or y < margin or x > width - margin or y > height - margin:
         return False
     for rect in blockers:
-        if _hits_rect(x, y, CLEAR, rect):
+        if _hits_rect(x, y, clear, rect):
             return False
     for cx, cy in centers:
-        if math.hypot(x - cx, y - cy) < 2.0 * CLEAR:
+        if math.hypot(x - cx, y - cy) < 2.0 * clear:
             return False
     return True
 
