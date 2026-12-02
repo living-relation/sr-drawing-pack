@@ -312,7 +312,7 @@ def _read_xcaf(path):
 def _tangent_setting(name, tangents):
     """'visible', 'hidden' or 'dashed' for this view (ADR-074). tangents is True (visible), False (hidden),
     one setting for every view, or a map of view name to any of those. None, or a view the map leaves out,
-    takes the default (hidden, ADR-078)."""
+    takes the default (visible, ADR-084)."""
     from sheet2d.engines import DEFAULT_DISPLAY, TANGENTS
     value = tangents.get(name) if isinstance(tangents, dict) else tangents
     if value is None:

@@ -156,3 +156,4 @@
 - 2026-12-02 (button on STEP, ADR-083): `fusion_read.list_step` lists visible occurrences only, so a hidden part drops out of the BOM. SPEC says part visibility never changes the parts listed. List every occurrence; draw only the visible ones.
 - 2026-12-02 (button on STEP, ADR-083): a view made bigger in the editor is no longer re-projected on a finer depth picture (that was the mesh path). Tie the XQ depth resolution to the view's paper size if lines look soft at large scales.
 - 2026-12-02 (button on STEP, ADR-083): one AOI build on disk is about 470 MB (float64 arrays); float32 would halve it. The disk keeps 3 builds.
+- 2026-12-02 (ADR-084): every view option offered before placing must be editable after. Missing in the editor: an options box when placing a new view (style, quality, tangent, scale, label), and re-linking a free view to a parent after Break link.

@@ -167,7 +167,7 @@ def test_editor_switches_a_view_to_hidden_lines_visible_and_back(tmp_path):
     geom = view_geometry('ed:front')
     assert geom['style'] == 'hidden_dashed' and any(ln['style'] == 'hid' for ln in geom['lines'])
     frame = next(f for f in ses.scene()['frames'] if f['id'] == 'v_front')
-    assert (frame['style'], frame['tangent']) == ('hidden_dashed', 'hidden')  # ADR-078
+    assert (frame['style'], frame['tangent']) == ('hidden_dashed', 'visible')  # ADR-084
     ses.command('undo')  # puts the old lines back with the old display
     assert view_geometry('ed:front')['style'] == 'visible'
     assert not any(ln['style'] == 'hid' for ln in view_geometry('ed:front')['lines'])

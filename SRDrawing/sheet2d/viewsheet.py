@@ -510,7 +510,7 @@ def build_step_sheet(step, title, key='step', source=None, date='', draft=1, mod
     unless qualities says otherwise ({'top': 'draft'}). styles gives views a
     display mode ({'right': 'wireframe'}, ADR-074); every other view is
     'visible' (hidden lines removed). tangents: True, False, 'dashed', or a
-    map of view name to tangent setting; None (the default) hides them (ADR-078). The STEP read is cached by its hash,
+    map of view name to tangent setting; None (the default) shows them (ADR-084). The STEP read is cached by its hash,
     so a second build of the same file skips it.
     """
     from .engines import get_engine
