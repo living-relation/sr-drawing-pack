@@ -57,7 +57,7 @@ class XqEngine(object):
         if mode not in ('exact', 'quick'):
             raise ValueError('XQ mode must be exact or quick')
         return _render(step, tuple(names), workers=opts.get('workers'), mode=mode,
-                       tangents=opts.get('tangents', True), styles=opts.get('styles'),
+                       tangents=opts.get('tangents'), styles=opts.get('styles'),
                        qualities=opts.get('qualities'))
 
 
@@ -216,10 +216,13 @@ def _read_xcaf(path):
 
 def _tangent_setting(name, tangents):
     """'visible', 'hidden' or 'dashed' for this view (ADR-074). tangents is True (visible), False (hidden),
-    one setting for every view, or a map of view name to any of those."""
-    from sheet2d.engines import TANGENTS
-    value = tangents.get(name, True) if isinstance(tangents, dict) else tangents
-    if value is None or value is True:
+    one setting for every view, or a map of view name to any of those. None, or a view the map leaves out,
+    takes the default (hidden, ADR-078)."""
+    from sheet2d.engines import DEFAULT_DISPLAY, TANGENTS
+    value = tangents.get(name) if isinstance(tangents, dict) else tangents
+    if value is None:
+        return DEFAULT_DISPLAY['tangent']
+    if value is True:
         return 'visible'
     if value is False:
         return 'hidden'
@@ -264,7 +267,7 @@ def _view_style(name, styles):
     return value
 
 
-def _render(step, names, workers=None, mode='exact', tangents=True, styles=None, qualities=None):
+def _render(step, names, workers=None, mode='exact', tangents=None, styles=None, qualities=None):
     import time
     import numpy as np
     from sheet2d.engines import apply_tangent
@@ -1643,11 +1646,14 @@ def _analytic_lines(flat, keep, counts, tangent, analytic, right, up, px, show_t
         visible = keep[a:b]
         if visible.size < 2 or float(visible.mean()) < 0.45:
             continue
-        # One visible run. A full rim that is mostly in view stays a whole circle or ellipse.
+        # Depth noise can hide a sample or two of a line that is in view: close those small gaps first.
+        closed = abs(info['u1'] - info['u0']) >= 2.0 * np.pi - 0.25
+        visible = _close_small_gaps(visible, RIM_GAP_SAMPLES, closed)
         runs = _param_runs(visible)
         if not runs:
             continue
-        full = abs(info['u1'] - info['u0']) >= 2.0 * np.pi - 0.25 and float(visible.mean()) >= 0.8
+        # A full rim stays a whole circle or ellipse only when no part of it is behind something.
+        full = closed and bool(visible.all())
         spans_u = [(info['u0'], info['u1'])] if full else [
             _param_span(info['u0'], info['u1'], b - a, run) for run in runs]
         style = 'thin' if tangent[i] else 'vis'
@@ -1658,6 +1664,48 @@ def _analytic_lines(flat, keep, counts, tangent, analytic, right, up, px, show_t
             if item and _length(item) >= 1.5 * px:
                 out.append(item)
         keep[a:b] = False
+    return out
+
+
+RIM_GAP_SAMPLES = 3
+
+
+def _close_small_gaps(visible, n, closed=False):
+    """visible with hidden runs of n samples or fewer turned back on (depth noise, not a real cover).
+    On a closed edge a run that wraps round the end counts as one run; on an open edge the ends stay as
+    they are."""
+    import numpy as np
+    out = np.array(visible, dtype=bool)
+    if out.all() or not out.any():
+        return out
+    size = len(out)
+    if not closed:
+        i = 0
+        while i < size:
+            if out[i]:
+                i += 1
+                continue
+            k = i
+            while k < size and not out[k]:
+                k += 1
+            if 0 < i and k < size and k - i <= n:
+                out[i:k] = True
+            i = k
+        return out
+    start = int(np.argmax(out))  # walk from a visible sample so a wrapping hidden run is seen whole
+    i = 0
+    while i < size:
+        j = (start + i) % size
+        if not out[j]:
+            k = i
+            while k < size and not out[(start + k) % size]:
+                k += 1
+            if k - i <= n:
+                for m in range(i, k):
+                    out[(start + m) % size] = True
+            i = k
+        else:
+            i += 1
     return out
 
 

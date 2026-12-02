@@ -675,3 +675,62 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   View quality.
 - Supersedes: answers E8; settles the 2026-11-30 "View quality preset" overlap (BACKLOG).
 - Reopen if: a cutting table needs one file per part of an assembly, or a flat pattern of a sheet-metal part.
+
+## ADR-078: Tangent edges hidden by default (2026-12-02, Daniel)
+- Status: Accepted. Code: `sheet2d.engines.DEFAULT_DISPLAY` tangent 'hidden'; XQ and the mesh engine take it when no
+  tangent setting is given; True or a per-view setting still shows them.
+- Context: Daniel compared every display mode on the FH-200 fuel hanger (Dec 1 renders, SparkCAD project) and ticked
+  "Exact: tangents hidden" as the look he wants.
+- Decision: A new view's tangent edges are hidden. Visible and dashed stay as per-view choices (ADR-074). This now
+  matches handbuilt-cad DRAWING-RULES 16.
+- Rejected: visible by default (ADR-040's default).
+- Supersedes: the tangent default in ADR-040 ("drawn, in every view") and in ADR-074.
+- Reopen if: none.
+
+## ADR-079: The vault is built into the IAP SparkCAD module (2026-12-02, Daniel, K5, N3a, N1a)
+- Status: Accepted
+- Context: The vault was planned as a hard fork of EasyPDM (ADR-063, EasyPDM V-019). Daniel wants the part users reach
+  from the Internal Apps Platform dashboard to live in the SparkCAD module he started, next to SparkPDM.
+- Decision:
+  - The vault (storage, part-number counter, states, check-out and check-in, approvals, PDF stamp, history) is built in
+    the IAP SparkCAD module, reusing SparkPDM's workflow. EasyPDM and its SPEC V1 to V8 are reference designs only.
+  - It runs on the IAP staging server (the clone's deploy steps), then production (K5).
+  - The SR Drawing add-in stays in this repo, installed on each PC, and Save to vault posts to SparkCAD.
+  - Two working repos (N1a): this repo for the add-in, engine and editor; the IAP repo (dev branch) for SparkCAD.
+    Until Daniel has push access to the IAP repo, that work is committed on a local branch in a separate git worktree
+    of the work PC clone, cut from origin/dev, never pushed; pushed and PR'd into dev when access arrives.
+- Rejected: the EasyPDM fork as the vault (ADR-063); a separate server for the vault.
+- Supersedes: ADR-063. The vault client (`srdp_lifecycle/vault_client.py`) is re-pointed when SparkCAD has its API.
+- Reopen if: none.
+
+## ADR-080: Test set and render log for every engine change (2026-12-02, Daniel)
+- Status: Accepted
+- Context: Daniel judges drawings by eye and wants proof, not claims, on large real models, with every method written
+  down so mistakes are caught and not repeated.
+- Decision: Every engine or editor change is tested on three models from the SparkleBots hub: one part, one small
+  assembly (FH-200 fuel hanger) and one large assembly of 3 or more sheets (the AOI enclosure, Daniel's pick). Each run
+  shows every display mode side by side, and checks BOM links to every component, balloons, note flags (right note
+  and sheet), the rev table and rev marks, and the title block fields. Each run is written into `docs/RENDER-LOG.md` (model,
+  engine path, every setting, code version, machine, time, result, defects).
+- Rejected: one small test model; renders without a written record.
+- Supersedes: none.
+- Reopen if: none.
+
+## ADR-081: Revision marks are placed automatically and stay editable (2026-12-02, Daniel, M1a)
+- Status: Accepted. Not built yet (Phase 1).
+- Context: Daniel wants the rev log filled and revision marks on changed items. The rev table exists; marks do not.
+- Decision: At a new rev the engine compares the model with the last released rev (each part's fingerprint and the
+  BOM rows) and puts a rev triangle with the new letter next to each changed part's balloon or BOM row. The engineer
+  can move, add or delete marks in the editor. The rev table row comes from the vault's history.
+- Rejected: the engineer places every mark by hand (M1b).
+- Supersedes: none.
+- Reopen if: none.
+
+## ADR-082: Initials come from the user's IAP login; the vault stamps them at release (2026-12-02, Daniel, M2a)
+- Status: Accepted. Needs the SparkCAD module (ADR-079); until then `sheet2d.settings` initials stay as they are.
+- Context: Title block DRAWN / CHECKED / APPROVED initials come from a local file or an environment variable on each PC.
+- Decision: Users sign in to SparkCAD with their IAP account. The vault stamps the initials from the IAP profile of the
+  person who made, checked and approved the change when it stamps the PDF at release (with ID, rev and date, J1).
+- Rejected: keep the local initials file until Phase 4 (M2b).
+- Supersedes: the local initials file as the source of record (kept only as an offline fallback until SparkCAD runs).
+- Reopen if: the IAP profile has no initials field.

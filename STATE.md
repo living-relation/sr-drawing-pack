@@ -1,23 +1,25 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-drawing-pack
 Branch: main
-Last_Verified_SHA: 3bc0a49
-Updated: 2026-11-30 -- Claude (claude.ai chat, SR Drawing Pack project), streams S1-S4 merged; cleanup
+Last_Verified_SHA: 4b2433e
+Updated: 2026-12-02 -- Claude Code (SparkCAD project coordinator thread), plan + decisions after Dec 2 answers
 
 ## Current Goal
-- Objective: Design lifecycle (SPEC steps 1-9) build: S1 add-in (#51), S2 engine (#53), S3 editor (#52), integration (#55) and vault V1 (EasyPDM #5) are merged. Next: Daniel clicks the 3 add-in dialogs live, answers the open questions, then vault V2 package upload.
-- Spec_Ref: docs/SPEC.md#design-lifecycle-steps-1-9-proposal-2026-11-30-daniel-approves-before-build
+- Objective: SparkCAD Phase 1 "drawings look right": the SR Drawing button draws with exact lines (XQ), Daniel's
+  Dec 2 marked bugs fixed, tangents hidden by default (ADR-078), proven on the ADR-080 test set. The vault moves into
+  the IAP SparkCAD module (ADR-079); this repo keeps the add-in, engine and editor.
+- Spec_Ref: docs/DECISIONS.md ADR-078 to ADR-080; SparkCAD system map (Build plan Dec 1, Phase 1)
 
 ## Active Blocker
-- Status: BLOCKED
-- Detail: waiting on Daniel: F1 draft file naming, F2 sheet 2+ SCALE box, F3 wireframe vs ADR-033, E7 editor window, E8 DXF content, E9 AP214 STEP (full text: BACKLOG 2026-11-30 "open questions"). Vault D9, D10 in the EasyPDM fork.
+- Status: NONE
+- Detail: none. F1-F3, E7-E9 answered (ADR-074 to 077); M1a-M3a, K5, N1a, N3a answered (ADR-078 to 082).
 
 ## Next Single Step
-- [NEXT] Record Daniel's answers to F1-F3 and E7-E9 as ADRs, then strengthen the golden test (tests/test_xq_golden.py) so stray lines and fake circles fail it.
+- [NEXT] Button on build_step_sheet and the mesh view path deleted (ADR-072), next PR after the engine-fix PR.
 
 ## Pointers
 - Branch_States: generated (state_manager.py branches)
 - Backlog: BACKLOG.md
-- Latest_ADR: ADR-077
+- Latest_ADR: ADR-082
 - Last_Cleanup: 2026-11-30 @ 3bc0a49
-- Question_Counter: G5
+- Question_Counter: N3

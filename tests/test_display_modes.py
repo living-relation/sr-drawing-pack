@@ -82,7 +82,7 @@ def test_shaded_with_edges_has_a_shaded_picture_under_the_same_lines():
 
 def test_tangent_edges_visible_hidden_or_dashed():
     part = [_mesh_box(0, 0, 0, 40, 20, 10, style='thin')]
-    shown = project_view(part, 'front', buf_w=200, buf_h=150)
+    shown = project_view(part, 'front', buf_w=200, buf_h=150, tangent='visible')
     gone = project_view(part, 'front', buf_w=200, buf_h=150, tangent='hidden')
     dashed = project_view(part, 'front', buf_w=200, buf_h=150, tangent='dashed')
     assert _by_style(shown, 'thin')
@@ -214,7 +214,7 @@ def test_editor_switches_a_view_to_hidden_lines_visible_and_back():
     geom = view_geometry('ed:front')
     assert geom['style'] == 'hidden_dashed' and any(ln['style'] == 'hid' for ln in geom['lines'])
     frame = next(f for f in ses.scene()['frames'] if f['id'] == 'v_front')
-    assert (frame['style'], frame['quality'], frame['tangent']) == ('hidden_dashed', 'high', 'visible')
+    assert (frame['style'], frame['quality'], frame['tangent']) == ('hidden_dashed', 'high', 'hidden')  # ADR-078
     ses.command('undo')  # puts the old lines back with the old display
     assert view_geometry('ed:front')['style'] == 'visible'
     assert not any(ln['style'] == 'hid' for ln in view_geometry('ed:front')['lines'])
@@ -360,7 +360,7 @@ def test_xq_shaded_view_has_a_picture_and_tangents_can_be_dashed(tmp_path):
     from sheet2d.engines import get_engine
     step = _filleted_block(tmp_path)
     eng = get_engine('xq')
-    plain, _t = eng.project_views(('front',), step=step, mode='quick')
+    plain, _t = eng.project_views(('front',), step=step, mode='quick', tangents=True)
     views, _t = eng.project_views(('front',), step=step, mode='quick', styles={'front': 'shaded'},
                                   tangents={'front': 'dashed'})
     view = views['front']

@@ -347,7 +347,7 @@ def _colinear(a, b, c, tol=0.2):
     return abs(dx1 * dy2 - dy1 * dx2) <= tol * (abs(dx1) + abs(dy1) + abs(dx2) + abs(dy2) + 1.0)
 
 
-def project_view(parts, name, mode='hq', buf_w=_BUF_W, buf_h=_BUF_H, style='visible', tangent='visible'):
+def project_view(parts, name, mode='hq', buf_w=_BUF_W, buf_h=_BUF_H, style='visible', tangent=None):
     """One view. mode 'hq' is the fast joined view. mode 'exact' tests every edge against every triangle.
 
     style is the view's display mode (sheet2d.engines.VIEW_STYLES, ADR-074): 'visible' (hidden lines
