@@ -20,6 +20,6 @@ Updated: 2026-12-02 -- Claude Code (SparkCAD project coordinator thread), plan +
 ## Pointers
 - Branch_States: generated (state_manager.py branches)
 - Backlog: BACKLOG.md
-- Latest_ADR: ADR-082
+- Latest_ADR: ADR-087
 - Last_Cleanup: 2026-11-30 @ 3bc0a49
 - Question_Counter: N3

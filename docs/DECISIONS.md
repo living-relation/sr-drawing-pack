@@ -817,3 +817,17 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: assembly drawings only (K2, handbuilt-cad rule 40, which stays as written for Daniel's personal models).
 - Supersedes: K2 for SparkCAD.
 - Reopen if: none.
+
+## ADR-087: Which machine file each made part gets (2026-12-02, Daniel)
+- Status: Accepted.
+- Context: Daniel shared his 2026-11-18 file-types email to Max (project files
+  `reference/2026-11-18-file-types-email.md`). He said it is out of date in places; use it only for the machine file
+  types of made parts (CNC, laser, plasma, 3D print). He added: "Step files are better than stl".
+- Decision: a made part's package (ADR-086, J5) holds the file its machine takes, under the part's number and rev:
+  - 3D printed (Bambu Lab H2S, HP 4200): STEP plus the sliced file / gcode. No STL unless a machine requires it.
+  - CO2 laser (LightBurn), fiber laser deck, fiber engraver: DXF.
+  - Router: `.nc` / `.gcode`.
+  - Tube fiber laser: STEP.
+  - The engineer's cut type pick (G9a) decides which machine file is packaged.
+- Rejected: STL as the default print file (Daniel: STEP is better). Everything else in the email (Daniel: outdated).
+- Reopen if: the shop adds a machine.
