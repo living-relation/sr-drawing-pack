@@ -22,8 +22,8 @@ NOT_HARDWARE_RE = re.compile(r'\b(plug|terminal|connector|conn|header|socket,|re
 
 
 def is_hardware(name):
-    """True for fasteners and similar hardware by component name."""
-    name = name or ''
+    """True for fasteners and similar hardware by component name. `_` counts as a space ("Power_Nut_Keps_M5")."""
+    name = (name or '').replace('_', ' ')
     return bool(HARDWARE_RE.search(name)) and not NOT_HARDWARE_RE.search(name)
 
 

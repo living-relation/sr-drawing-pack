@@ -26,6 +26,23 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-02 · FH-200, ST185 fusebox, AOI · assembly-plan finder (ADR-091), no sheets yet
+- Why: ADR-085 step 2, the install order found from the STEP. Nothing is drawn yet; the step sheets are next.
+- Method: `vieweng.asmplan.assembly_plan(step)` on each test STEP, cloud container (no GPU). Code: branch
+  `claude/project-thread-7e38xx` on `86a8786`. Tests: `tests/test_asmplan.py` (9).
+- Part: not run (one solid, no order).
+- Results:
+  - FH-200: 3.4 s, base FH-201 flange, 2 steps (strut + saddle + hose clamp + O-ring with their screws; then the
+    foot with its screws), 2 guesses (O-ring, hose clamp). The O-ring would really go in before the strut.
+  - ST185 fusebox: 52 s, 815 solids, 30 steps, 137 guesses (wires and crimp terminals that overlap).
+  - AOI: 68 s, 1086 solids, 22 steps, 43 guesses; late steps hold 40 to 60 parts each (too many for one view).
+- Draft 1 (axis directions only) guessed every FH-200 part; notes in project files `research/asmplan/FINDINGS.md`.
+- Also: hardware names now read `_` as a space (`Power_Nut_Keps_M5`); no FH-200 or AOI name changes class, so their
+  drawings are unchanged; the fusebox's nuts, bolts and washers now draw as outlines, as the rule says.
+- Plans: project files `research/asmplan/plan-*.json`.
+
+---
+
 ## 2026-12-02 · FH-200 · part number and description from the file name, name checks (ADR-090)
 - Why: Daniel's marked BOM: `FH-201_Flange_revA` showed whole in DESCRIPTION with PART NUMBER blank, and a stray
   `COMPOUND` row.
