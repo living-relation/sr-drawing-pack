@@ -470,8 +470,26 @@ def _seat_edge(occ, matrix, prefer_radius):
     return best[1] if best else None
 
 
-def _z_of(occ):
-    return occ.transform2.getAsCoordinateSystem()[3]
+def to_world(design, m):
+    """`m`, a matrix local to the active component (what addNewComponent and a native occurrence's transform2
+    use), expressed in the root (world) frame. With the root active it is a plain copy."""
+    out = m.copy()
+    active = design.activeOccurrence
+    if active is not None:
+        out.transformBy(active.transform2)
+    return out
+
+
+def landed(design, occ, want_m, tol=1e-3):
+    """True when the placed part sits where `want_m` (a WORLD matrix) says: seat point and +z. The part's own
+    transform2 is local to the active component, so it is taken to world first. Comparing it raw against a
+    world matrix picked the wrong joint flip whenever the sub-component was rotated (bug 2026-12-02: screws
+    head-down and nuts on the wrong side in AOI Assembly, Prototype Fixture, DRG)."""
+    now = to_world(design, occ.transform2)
+    want_z = want_m.getAsCoordinateSystem()[3]
+    now_z = now.getAsCoordinateSystem()[3]
+    return (now_z.dotProduct(want_z) > 0.999
+            and now.translation.asPoint().distanceTo(want_m.translation.asPoint()) < tol)
 
 
 def join(design, parent, occ, hole, world_m, local_m, notes, offset=0.0):
@@ -488,8 +506,6 @@ def join(design, parent, occ, hole, world_m, local_m, notes, offset=0.0):
         key = adsk.fusion.JointKeyPointTypes.CenterKeyPoint
         g1 = adsk.fusion.JointGeometry.createByCurve(screw_edge, key)
         g2 = adsk.fusion.JointGeometry.createByCurve(hole.edge, key)
-        want = world_m.getAsCoordinateSystem()[3]
-        want_o = world_m.translation.asPoint()
         joint = None
         tries = [(f, sg) for f in (False, True) for sg in ((1.0, -1.0) if offset else (1.0,))]
         for flipped, sign in tries:
@@ -499,8 +515,7 @@ def join(design, parent, occ, hole, world_m, local_m, notes, offset=0.0):
             if offset:
                 ji.offset = adsk.core.ValueInput.createByReal(sign * offset)
             joint = parent.joints.add(ji)
-            if (_z_of(occ).dotProduct(want) > 0.999
-                    and occ.transform2.translation.asPoint().distanceTo(want_o) < 1e-3):
+            if landed(design, occ, world_m):
                 break
             joint.deleteMe()
             joint = None
@@ -510,7 +525,7 @@ def join(design, parent, occ, hole, world_m, local_m, notes, offset=0.0):
         if joint is None:
             notes.append('no joint: neither joint direction kept the screw in the hole')
             return None
-        got = occ.transform2.translation
+        got = to_world(design, occ.transform2).translation
         if got.asPoint().distanceTo(world_m.translation.asPoint()) > 1e-3:
             notes.append('joint moved the screw off the hole centre; check it')
         return joint
