@@ -1,7 +1,8 @@
 # Hand-over JSON v2 (`<name>.sparkcad.json`)
 
-The record the drawing tool hands to the vault (EasyPDM fork, SPEC "Interfaces"; milestones V2 and V3), one per
-item. It is built when the engineer presses **Save to vault** in the drawing editor, and written into the package folder (ADR-072). The engineer never sees it as a step.
+The record the drawing tool hands to the receiving vault (SPEC "Interfaces"), one per item. Which vault receives it is
+not decided; this schema does not name or depend on one. The `sparkcad` in the schema value and file name is a fixed
+contract label, not a choice of vault. It is built when the engineer presses **Save to vault** in the drawing editor, and written into the package folder (ADR-072). The engineer never sees it as a step.
 Code: `SRDrawing/srdp_lifecycle/handover.py` (build, validate, write). Tests: `tests/test_lifecycle_*.py`.
 
 `<name>` is the item's vault part number (for example `ASY-0012`). A design with no vault number yet uses the
@@ -62,7 +63,7 @@ children in its own record (ADR-057).
 | `kind` | Kind of a made child; null for bought and customer parts |
 | `description` | Fusion component description |
 
-Bought and customer parts get no vault item; the vault keeps them as BOM rows of the assembly (V-012).
+Bought and customer parts get no vault item; the vault keeps them as BOM rows of the assembly.
 
 ## How a component is classed
 
