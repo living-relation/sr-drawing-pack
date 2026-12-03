@@ -92,3 +92,80 @@ def test_off_target_flags_a_part_on_another_hole():
     assert fp.off_target(hole2, _key(-3.536, 3.536, 1.0, -1.0))  # head flipped into the hole
     assert not fp.off_target(hole2, _key(-3.536, 3.536, 1.0 + 5e-4))  # inside tolerance
     assert not fp.off_target('bad', hole1)
+
+
+class _V:
+    def __init__(self, v):
+        self.v = list(v)
+
+    def dotProduct(self, o):
+        return sum(a * b for a, b in zip(self.v, o.v))
+
+    def asPoint(self):
+        return self
+
+    def distanceTo(self, o):
+        return sum((a - b) ** 2 for a, b in zip(self.v, o.v)) ** 0.5
+
+
+class _M:
+    """Row-major 4x4 stand-in for adsk.core.Matrix3D. transformBy(o) makes this = o * this, as in Fusion."""
+
+    def __init__(self, rows):
+        self.r = [list(x) for x in rows]
+
+    def copy(self):
+        return _M(self.r)
+
+    def transformBy(self, o):
+        self.r = [[sum(o.r[i][k] * self.r[k][j] for k in range(4)) for j in range(4)] for i in range(4)]
+
+    @property
+    def translation(self):
+        return _V([self.r[0][3], self.r[1][3], self.r[2][3]])
+
+    def getAsCoordinateSystem(self):
+        col = lambda j: _V([self.r[0][j], self.r[1][j], self.r[2][j]])
+        return col(3), col(0), col(1), col(2)
+
+
+def _rot_x_180(tx=0.0, ty=0.0, tz=0.0):
+    return _M([[1, 0, 0, tx], [0, -1, 0, ty], [0, 0, -1, tz], [0, 0, 0, 1]])
+
+
+def _trans(x, y, z, zz=1.0):
+    return _M([[1, 0, 0, x], [0, 1, 0, y], [0, 0, zz, z], [0, 0, 0, 1]])
+
+
+class _Occ:
+    def __init__(self, m):
+        self.transform2 = m
+
+
+class _Dz:
+    def __init__(self, active):
+        self.activeOccurrence = active
+
+
+def test_to_world_is_a_copy_with_the_root_active():
+    m = _trans(1, 2, 3)
+    out = fp.to_world(_Dz(None), m)
+    assert out is not m and out.r == m.r
+
+
+def test_landed_nested_in_a_rotated_subcomponent():
+    """Sub-component turned 180 deg about x and moved: a head-up world part is head-down in local space.
+    Bug 2026-12-02: the raw local-vs-world compare accepted the wrong (head-down) joint flip here."""
+    design = _Dz(_Occ(_rot_x_180(10, 0, 5)))
+    want_world = _trans(12, 0, 3)  # head-up (+z) at (12, 0, 3)
+    right_local = _rot_x_180(2, 0, 2)  # world: z = -1 * -1 = +1 at (12, 0, 3)
+    wrong_local = _trans(2, 0, 2)  # local +z looks right but is -z in world
+    assert fp.landed(design, _Occ(right_local), want_world)
+    assert not fp.landed(design, _Occ(wrong_local), want_world)
+    assert not fp.landed(design, _Occ(_rot_x_180(2.5, 0, 2)), want_world)  # off the hole centre
+
+
+def test_landed_at_the_root_is_unchanged():
+    design = _Dz(None)
+    assert fp.landed(design, _Occ(_trans(1, 2, 3)), _trans(1, 2, 3))
+    assert not fp.landed(design, _Occ(_trans(1, 2, 3, -1.0)), _trans(1, 2, 3))
