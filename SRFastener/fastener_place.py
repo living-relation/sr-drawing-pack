@@ -501,7 +501,39 @@ def landed(design, occ, want_m, tol=1e-3):
             and now.translation.asPoint().distanceTo(want_m.translation.asPoint()) < tol)
 
 
+def _release_ground(occ):
+    """Un-ground `occ` when Fusion grounded it to its parent; True if it did. Fusion grounds the first occurrence
+    added to a component (isGroundToParent). A grounded part cannot take a rigid joint: the joint comes out
+    'Can't resolve some component positions ... conflicts with assembly relationships (Compute Failed)' (bug
+    2026-12-04: the first screw or nut placed in an empty design or sub-component)."""
+    try:
+        if occ.isGroundToParent:
+            occ.isGroundToParent = False
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def _reground(occ):
+    try:
+        occ.isGroundToParent = True
+    except Exception:
+        pass
+
+
 def join(design, parent, occ, hole, world_m, local_m, notes, offset=0.0):
+    """Rigid joint (see _join). The part is un-grounded first, and grounded again if no joint was made."""
+    released = False
+    if design.designType == adsk.fusion.DesignTypes.ParametricDesignType:
+        released = _release_ground(occ)
+    joint = _join(design, parent, occ, hole, world_m, local_m, notes, offset)
+    if joint is None and released:
+        _reground(occ)
+    return joint
+
+
+def _join(design, parent, occ, hole, world_m, local_m, notes, offset=0.0):
     """Rigid joint between the part's seat edge and the hole edge, `offset` cm out of the hole (stacking).
     Tries both flip states and both offset signs and keeps the one that lands where world_m says."""
     if design.designType != adsk.fusion.DesignTypes.ParametricDesignType:
