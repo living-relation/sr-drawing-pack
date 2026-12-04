@@ -6,8 +6,9 @@ builds the sheet from the exported STEP and opens the editor.
 """
 import os
 import shutil
-import subprocess
 import sys
+
+import runtime_python
 
 STEP_LIMIT_S = 5.0
 
@@ -35,9 +36,13 @@ def one_step(state, out_dir, reader):
     return nxt, result
 
 
-PYTHON_ENV = 'SRDRAWING_PYTHON'
+PYTHON_ENV = runtime_python.PYTHON_ENV   # the one setting name: an optional override (ADR-092)
 NO_PYTHON = ('No Python was found to build the sheet. Set %s to a python.exe (Fusion has one in its '
              '"Python" folder next to Fusion360.exe).' % PYTHON_ENV)
+FIRST_USE = ('SR Drawing is setting up its own Python for this Windows user. This happens once, the first time '
+             'it is used on this PC, and takes a few minutes (it downloads Python, OpenCascade and VTK into '
+             '%s). Fusion stays free to use; the drawing editor opens by itself when it is done. If the '
+             'setup fails, the editor still opens and says why.' % runtime_python.SHOWN_HOME)
 
 
 def _is_python(path):
@@ -46,17 +51,39 @@ def _is_python(path):
     return name.startswith('python') and 'fusion' not in name
 
 
-def find_python(executable=None, env=None, isfile=os.path.isfile, which=shutil.which):
-    """The Python that builds the sheet and runs the editor, outside Fusion.
-
-    Inside Fusion sys.executable is Fusion360.exe; starting that with a .py file makes Fusion try to upload the
-    script. So: SRDRAWING_PYTHON, then sys.executable only when it is a Python, then Fusion's own Python folder
-    next to it, then python on PATH. Raises RuntimeError with NO_PYTHON when none is found."""
-    executable = sys.executable if executable is None else executable
+def own_python(env=None, isfile=os.path.isfile):
+    """The Python with OCP and VTK: SRDRAWING_PYTHON when it is set to a file, else SR Drawing's own per-user
+    Python once it is set up (runtime_python). None while neither is there."""
     env = os.environ if env is None else env
     configured = env.get(PYTHON_ENV, '')
     if configured and isfile(configured):
         return configured
+    return runtime_python.ready_python(runtime_python.home(env), isfile)
+
+
+def needs_setup(env=None, isfile=os.path.isfile):
+    """True when the sheet build has to set up SR Drawing's own Python first."""
+    return own_python(env, isfile) is None
+
+
+def find_python(executable=None, env=None, isfile=os.path.isfile, which=shutil.which):
+    """The Python that builds the sheet and runs the editor, outside Fusion.
+
+    SRDRAWING_PYTHON, then SR Drawing's own per-user Python (ADR-092), then base_python. Raises RuntimeError with
+    NO_PYTHON when none is found."""
+    found = own_python(env, isfile)
+    if found:
+        return found
+    return base_python(executable, isfile, which)
+
+
+def base_python(executable=None, isfile=os.path.isfile, which=shutil.which):
+    """Any plain Python, to start the setup of SR Drawing's own Python with (standard library only).
+
+    Inside Fusion sys.executable is Fusion360.exe; starting that with a .py file makes Fusion try to upload the
+    script. So: sys.executable only when it is a Python, then Fusion's own Python folder next to it, then python on
+    PATH. Raises RuntimeError with NO_PYTHON when none is found."""
+    executable = sys.executable if executable is None else executable
     if _is_python(executable) and isfile(executable):
         return executable
     here = os.path.dirname(executable or '')
@@ -71,19 +98,17 @@ def find_python(executable=None, env=None, isfile=os.path.isfile, which=shutil.w
     raise RuntimeError(NO_PYTHON)
 
 
-def popen_quiet(argv, popen=None):
-    """Start argv without a console window on Windows. Does not wait."""
-    popen = popen or subprocess.Popen
-    if os.name == 'nt' and popen is subprocess.Popen:
-        return popen(argv, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0x08000000))
-    return popen(argv)
+popen_quiet = runtime_python.popen_quiet
 
 
-def background_command(out_dir, python=None):
-    """The command line that builds the sheet. Fusion must not wait on it."""
-    python = python or find_python()
+def background_command(out_dir, python=None, env=None):
+    """The command line that builds the sheet. Fusion must not wait on it. While SR Drawing's own Python is not
+    set up (and no SRDRAWING_PYTHON is set), the command sets it up first, then builds the sheet with it."""
     script = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'generate_sheet.py')
-    return [python, script, out_dir]
+    python = python or own_python(env)
+    if python:
+        return [python, script, out_dir]
+    return runtime_python.setup_command(base_python(), then=[script, out_dir])
 
 
 def spawn_background(out_dir, python=None, popen=None):

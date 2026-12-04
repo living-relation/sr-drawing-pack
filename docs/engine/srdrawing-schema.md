@@ -53,7 +53,7 @@ returns a new one. The parts other apps need:
 | Key | Meaning |
 | --- | --- |
 | `version` | Drawing dict version, `1`. |
-| `properties` | Title fields: `project`, `title`, `pn` (part number), `rev`, `material`, `scale` (the sheet scale), `units`, `date`, `drawn`, `source`, `tol`, `tol_tiers`, `tol_angle`; and drawing options: `projection` (`third` default, or `first`), `view_preset` (the drawing-wide View quality, `draft` or `high`, absent = `high`; the quality every new view starts at, ADR-077; an older file's `hq` reads as `high`), `min_line_mm`, `small_feature_mm`. |
+| `properties` | Title fields: `project`, `title`, `pn` (part number), `rev`, `material`, `scale` (the sheet scale), `units`, `date`, `drawn`, `source`, `tol`, `tol_tiers`, `tol_angle`; and drawing options: `projection` (`third` default, or `first`), `view_preset` (the drawing-wide View quality, `draft` or `high`, absent = `high`; the quality every new view starts at, ADR-077; an older file's `hq` reads as `high`), `min_line_mm`, `small_feature_mm`; and `part_type`, Save to vault's Part type pick (`plate`, `laser`, `plasma`, `router`, `machined`, `printed`, `cable`, `assembly`, `other`; absent = not picked, the kind's default is used; ADR-092). |
 | `draft` | Draft number, or `null` once released. |
 | `revlog` | Rev rows: `rev`, `desc`, `by`, `date` (dd/mm/yy). |
 | `bom` | BOM rows: `key` (stable), `item`, `qty`, `pn`, `desc`, `mat`, `shown`, optional `thumbnail`, `component`. |

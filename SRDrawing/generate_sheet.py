@@ -87,11 +87,17 @@ def build_drawing(out_dir):
         occurrences = json.load(handle)
     title = (occurrences.get('document') or 'DRAWING').strip() or 'DRAWING'
     step = view_step(out_dir)
+    doc = None
     if step:
-        from sheet2d.viewsheet import build_step_sheet
-        doc, _report = build_step_sheet(step, title.upper(), mode=view_mode(out_dir))
-    else:
-        doc = None
+        try:
+            from sheet2d.viewsheet import build_step_sheet
+            doc, _report = build_step_sheet(step, title.upper(), mode=view_mode(out_dir))
+        except ImportError as e:
+            # This Python has no OCP or VTK: SR Drawing's own Python is not set up (ADR-092). Empty view frames,
+            # and the reason under Drawing checks.
+            note_problem(out_dir, no_engine_note(e))
+            step = None
+    if doc is None:
         doc = execute(doc, 'add_sheet', {'id': 's1', 'name': 'Sheet 1'})['document']
         doc = execute(doc, 'set_title', {'field': 'title', 'value': title.upper()})['document']
         doc = execute(doc, 'set_title', {'field': 'source', 'value': '%s (Fusion)' % title})['document']
@@ -148,6 +154,24 @@ def balloon_tips(doc, step, view_id='v_trimetric'):
         if name and name not in tips:
             tips[name] = {'x': cx + (part['u'] - (u0 + u1) / 2.0) * s, 'y': cy + (part['v'] - (v0 + v1) / 2.0) * s}
     return tips
+
+
+def no_engine_note(error):
+    """The Drawing checks line when the views could not be drawn for want of OCP or VTK."""
+    import runtime_python
+    return ('The views are empty: this Python has no %s. %s Then click SR Drawing again.'
+            % (getattr(error, 'name', None) or 'OCP or VTK', runtime_python.status_message(runtime_python.home())))
+
+
+def note_problem(out_dir, text):
+    """Add one line to the flow record's sheet problems, shown under Drawing checks in the editor."""
+    from srdp_lifecycle.flow import load_work, write_work
+    work = load_work(out_dir)
+    if work is None:
+        return
+    work.pop('folder', None)
+    work['sheet_problems'] = list(work.get('sheet_problems') or []) + [text]
+    write_work(out_dir, work)
 
 
 def view_step(out_dir):
@@ -217,14 +241,18 @@ def launch_editor(drawing_path, popen=None, read_folder=None):
 
 def start_step_copy(out_dir, popen=None):
     """Start writing the AP242 copy of the vault STEP in another process (ADR-076), so it is ready by Save to
-    vault (which makes it itself if not). Returns the process, or None when the flow kept no STEP."""
+    vault (which makes it itself if not). Returns the process, or None when the flow kept no STEP or no Python
+    with OCP is set up yet (Save to vault then says so, ADR-092)."""
     from srdp_lifecycle.flow import load_work
     step = (load_work(out_dir) or {}).get('step')
     if not step or not os.path.isfile(step):
         return None
-    from sheet_job import find_python, popen_quiet
+    from sheet_job import own_python, popen_quiet
+    python = own_python()
+    if not python:
+        return None
     script = os.path.join(_HERE, 'srdp_lifecycle', 'stepcopy.py')
-    return popen_quiet([find_python(), script, step], popen)
+    return popen_quiet([python, script, step], popen)
 
 
 def generate(out_dir, open_editor=False, popen=None):

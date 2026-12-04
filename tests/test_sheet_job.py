@@ -59,7 +59,9 @@ def test_a_long_step_is_refused(tmp_path):
         raise AssertionError('a 5 second step must fail')
 
 
-def test_background_process_is_started_and_not_waited_on(tmp_path):
+def test_background_process_is_started_and_not_waited_on(tmp_path, monkeypatch):
+    import sheet_job
+    monkeypatch.setattr(sheet_job, 'own_python', lambda *a, **k: 'own-python')   # set up (ADR-092)
     seen = {}
 
     class Proc(object):
