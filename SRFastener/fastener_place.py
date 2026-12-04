@@ -455,19 +455,28 @@ def _press_properties(design, comp, fam, row, length, notes):
             notes.append('user parameter %s not added: %s' % (name, e))
 
 
-def _seat_edge(occ, matrix, prefer_radius):
-    """Circular edge of the placed screw whose centre is the seat point; closest radius to the hole wins."""
-    origin = matrix.translation
-    seat = adsk.core.Point3D.create(origin.x, origin.y, origin.z)
-    best = None
-    for body in occ.bRepBodies:
-        for e in body.edges:
-            c = adsk.core.Circle3D.cast(e.geometry) or adsk.core.Arc3D.cast(e.geometry)  # arcs: split washer
-            if c and c.center.distanceTo(seat) < 1e-3:
-                score = abs(c.radius - prefer_radius)
-                if best is None or score < best[0]:
-                    best = (score, e)
-    return best[1] if best else None
+def _seat_edge(occ, matrix, prefer_radius, fallback=None):
+    """Circular edge of the placed screw whose centre is the seat point; closest radius to the hole wins.
+    `matrix` is the placement matrix in the frame the new occurrence's edges are reported in: local to the
+    active component, because the occurrence is native to it (bug 2026-12-04: with a rotated sub-component
+    active, the world seat point matched no edge, so 'seat edge not found' and no joint). `fallback` is the
+    world matrix, tried only when nothing matches the local one (root active: the two are the same)."""
+    for m in (matrix, fallback):
+        if m is None:
+            continue
+        origin = m.translation
+        seat = adsk.core.Point3D.create(origin.x, origin.y, origin.z)
+        best = None
+        for body in occ.bRepBodies:
+            for e in body.edges:
+                c = adsk.core.Circle3D.cast(e.geometry) or adsk.core.Arc3D.cast(e.geometry)  # arcs: split washer
+                if c and c.center.distanceTo(seat) < 1e-3:
+                    score = abs(c.radius - prefer_radius)
+                    if best is None or score < best[0]:
+                        best = (score, e)
+        if best:
+            return best[1]
+    return None
 
 
 def to_world(design, m):
@@ -499,7 +508,7 @@ def join(design, parent, occ, hole, world_m, local_m, notes, offset=0.0):
         notes.append('no joint: design is in direct modeling mode')
         return None
     try:
-        screw_edge = _seat_edge(occ, world_m, hole.radius)
+        screw_edge = _seat_edge(occ, local_m, hole.radius, world_m)
         if screw_edge is None:
             notes.append('no joint: seat edge not found')
             return None
@@ -520,7 +529,7 @@ def join(design, parent, occ, hole, world_m, local_m, notes, offset=0.0):
             joint.deleteMe()
             joint = None
             occ.transform2 = local_m  # put it back before the next try
-            screw_edge = _seat_edge(occ, world_m, hole.radius)
+            screw_edge = _seat_edge(occ, local_m, hole.radius, world_m)
             g1 = adsk.fusion.JointGeometry.createByCurve(screw_edge, key)
         if joint is None:
             notes.append('no joint: neither joint direction kept the screw in the hole')

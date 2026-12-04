@@ -107,6 +107,10 @@ class _V:
     def distanceTo(self, o):
         return sum((a - b) ** 2 for a, b in zip(self.v, o.v)) ** 0.5
 
+    x = property(lambda self: self.v[0])
+    y = property(lambda self: self.v[1])
+    z = property(lambda self: self.v[2])
+
 
 class _M:
     """Row-major 4x4 stand-in for adsk.core.Matrix3D. transformBy(o) makes this = o * this, as in Fusion."""
@@ -169,3 +173,115 @@ def test_landed_at_the_root_is_unchanged():
     design = _Dz(None)
     assert fp.landed(design, _Occ(_trans(1, 2, 3)), _trans(1, 2, 3))
     assert not fp.landed(design, _Occ(_trans(1, 2, 3, -1.0)), _trans(1, 2, 3))
+
+
+# --- seat edge and joint in a moved sub-component (bug 2026-12-04: 'no joint: seat edge not found') ---
+
+class _Circle:
+    def __init__(self, centre, radius):
+        self.center, self.radius = _V(centre), radius
+
+
+class _Edge:
+    def __init__(self, centre, radius):
+        self.geometry = _Circle(centre, radius)
+
+
+class _Body:
+    def __init__(self, edges):
+        self.edges = edges
+
+
+def _fake_adsk(monkeypatch, tries):
+    """Point3D / Circle3D / Arc3D and the joint classes the seat-edge search and join() touch."""
+    core, fus = fp.adsk.core, fp.adsk.fusion
+    monkeypatch.setattr(core, 'Point3D', types.SimpleNamespace(create=lambda x, y, z: _V([x, y, z])), raising=False)
+    monkeypatch.setattr(core, 'Circle3D', types.SimpleNamespace(cast=lambda g: g if isinstance(g, _Circle) else None),
+                        raising=False)
+    monkeypatch.setattr(core, 'Arc3D', types.SimpleNamespace(cast=lambda g: None), raising=False)
+    monkeypatch.setattr(core, 'ValueInput', types.SimpleNamespace(createByReal=lambda v: v), raising=False)
+    monkeypatch.setattr(fus, 'DesignTypes', types.SimpleNamespace(ParametricDesignType=1), raising=False)
+    monkeypatch.setattr(fus, 'JointKeyPointTypes', types.SimpleNamespace(CenterKeyPoint=0), raising=False)
+    monkeypatch.setattr(fus, 'JointGeometry', types.SimpleNamespace(createByCurve=lambda e, k: e), raising=False)
+
+
+class _Joint:
+    def deleteMe(self):
+        pass
+
+
+class _JointInput:
+    def setAsRigidJointMotion(self):
+        pass
+
+
+class _Joints:
+    """Rigid joint: moves the part to `lands[i]` on the i-th try."""
+
+    def __init__(self, occ, lands):
+        self.occ, self.lands, self.n = occ, lands, 0
+
+    def createInput(self, g1, g2):
+        self.last = (g1, g2)
+        return _JointInput()
+
+    def add(self, ji):
+        self.occ.transform2 = self.lands[min(self.n, len(self.lands) - 1)]
+        self.n += 1
+        return _Joint()
+
+
+def _nested_case(monkeypatch):
+    """Sub-component turned 180 deg about x and moved. Seat point is (12, 0, 3) in world, (2, 0, 2) in local."""
+    _fake_adsk(monkeypatch, None)
+    active = _Occ(_rot_x_180(10, 0, 5))
+    design = types.SimpleNamespace(activeOccurrence=active, designType=1)
+    world_m, local_m = _trans(12, 0, 3), _rot_x_180(2, 0, 2)
+    # a native occurrence reports its edges in the active component's (local) frame
+    seat = _Edge((2, 0, 2), 0.15)
+    other = _Edge((2, 0, 3), 0.15)
+    occ = _Occ(local_m)
+    occ.bRepBodies = [_Body([other, seat])]
+    return design, occ, seat, world_m, local_m
+
+
+def test_seat_edge_found_in_a_rotated_subcomponent(monkeypatch):
+    design, occ, seat, world_m, local_m = _nested_case(monkeypatch)
+    assert fp._seat_edge(occ, world_m, 0.15) is None  # the old call: world point against local edges
+    assert fp._seat_edge(occ, local_m, 0.15, world_m) is seat
+
+
+def test_seat_edge_falls_back_to_world_frame(monkeypatch):
+    design, occ, seat, world_m, local_m = _nested_case(monkeypatch)
+    occ.bRepBodies = [_Body([_Edge((12, 0, 3), 0.15)])]  # edges reported in world space instead
+    assert fp._seat_edge(occ, local_m, 0.15, world_m) is occ.bRepBodies[0].edges[0]
+
+
+def test_seat_edge_at_the_root_is_unchanged(monkeypatch):
+    _fake_adsk(monkeypatch, None)
+    m = _trans(1, 2, 3)
+    near, far = _Edge((1, 2, 3), 0.4), _Edge((1, 2, 3), 0.2)
+    occ = _Occ(m)
+    occ.bRepBodies = [_Body([near, far])]
+    assert fp._seat_edge(occ, m, 0.21, m) is far  # closest radius wins
+    assert fp._seat_edge(occ, m, 0.21) is far
+
+
+def test_join_makes_a_joint_in_a_rotated_subcomponent(monkeypatch):
+    design, occ, seat, world_m, local_m = _nested_case(monkeypatch)
+    parent = types.SimpleNamespace(joints=_Joints(occ, [local_m]))
+    hole = types.SimpleNamespace(radius=0.15, edge='hole edge')
+    notes = []
+    joint = fp.join(design, parent, occ, hole, world_m, local_m, notes)
+    assert joint is not None
+    assert notes == []
+    assert parent.joints.last == (seat, 'hole edge')
+
+
+def test_join_flips_when_the_first_direction_lands_head_down(monkeypatch):
+    design, occ, seat, world_m, local_m = _nested_case(monkeypatch)
+    wrong = _trans(2, 0, 2)  # local +z is -z in world: head down
+    parent = types.SimpleNamespace(joints=_Joints(occ, [wrong, local_m]))
+    notes = []
+    joint = fp.join(design, parent, occ, types.SimpleNamespace(radius=0.15, edge='e'), world_m, local_m, notes)
+    assert joint is not None and parent.joints.n == 2 and notes == []
