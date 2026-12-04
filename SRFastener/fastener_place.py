@@ -20,10 +20,12 @@ _TOL = 1e-4  # cm
 
 
 class Hole:
-    """centre (Point3D, world), into (unit Vector3D pointing into the material), radius (cm), thread (str|None)."""
+    """centre (Point3D, world), into (unit Vector3D pointing into the material), radius (cm), thread (str|None).
+    frame: Matrix3D taking the edge's own geometry to world, or None when the edge is already in world space."""
 
-    def __init__(self, edge, centre, into, radius, thread):
+    def __init__(self, edge, centre, into, radius, thread, frame=None):
         self.edge, self.centre, self.into, self.radius, self.thread = edge, centre, into, radius, thread
+        self.frame = frame
 
 
 def _hole_feature_thread(native, comp):
@@ -115,7 +117,54 @@ def measure_mount(edge):
     return sheet, nearest
 
 
-def read_hole(edge, flip=False):
+def _token(obj):
+    try:
+        return obj.entityToken
+    except Exception:
+        return None
+
+
+def frame_to_world(design, edge):
+    """Matrix taking `edge`'s geometry to world space, or None when it already is in world space.
+    Fusion reports an entity in the frame of the component that owns it: the root frame is world, but an edge
+    on the active sub-component's own body, or on a body of one of its children, is local to that sub-component.
+    Reading those as world put the parts in the wrong place and the wrong way round (bug 2026-12-04: screw head
+    and nut buried in the plate in a rotated sub-component)."""
+    try:
+        active = design.activeOccurrence
+        if active is None:
+            return None  # the root is active: everything is already world
+        ctx = edge.assemblyContext
+        if ctx is None:
+            owner = edge.body.parentComponent
+            in_root = _token(owner) == _token(design.rootComponent)
+        else:
+            while ctx.assemblyContext is not None:  # outermost occurrence of the proxy's path
+                ctx = ctx.assemblyContext
+            top = _token(ctx)
+            in_root = any(_token(o) == top for o in design.rootComponent.occurrences)
+        return None if in_root else active.transform2.copy()
+    except Exception:
+        return None
+
+
+def _to_world_point(m, p):
+    if m is None:
+        return p
+    out = p.copy()
+    out.transformBy(m)
+    return out
+
+
+def _to_world_vector(m, v):
+    if m is None:
+        return v
+    out = v.copy()
+    out.transformBy(m)
+    return out
+
+
+def read_hole(edge, flip=False, design=None):
     circle = adsk.core.Circle3D.cast(edge.geometry)
     if circle is None:
         arc = adsk.core.Arc3D.cast(edge.geometry)
@@ -145,7 +194,10 @@ def read_hole(edge, flip=False):
         into.scaleBy(-1)
     if flip:
         into.scaleBy(-1)
-    return Hole(edge, centre, into, radius, thread)
+    if design is None:
+        design = adsk.fusion.Design.cast(adsk.core.Application.get().activeProduct)
+    m = frame_to_world(design, edge)
+    return Hole(edge, _to_world_point(m, centre), _to_world_vector(m, into), radius, thread, m)
 
 
 def world_matrix(hole, offset=0.0):
@@ -489,16 +541,44 @@ def to_world(design, m):
     return out
 
 
+def world_pose(design, occ):
+    """Where the part really is, as a world matrix. With a sub-component active, the native occurrence keeps the
+    transform it was placed with: a joint moves it only as seen from the root, so transform2 stays stale and
+    reads 'landed' however the joint came out (bug 2026-12-04: screw head and far-side nut buried in the plate
+    with isFlipped False). The proxy in the root's context carries the solved pose."""
+    active = design.activeOccurrence
+    if active is None:
+        return occ.transform2
+    try:
+        return occ.createForAssemblyContext(active).transform2
+    except Exception:
+        return to_world(design, occ.transform2)
+
+
 def landed(design, occ, want_m, tol=1e-3):
     """True when the placed part sits where `want_m` (a WORLD matrix) says: seat point and +z. The part's own
     transform2 is local to the active component, so it is taken to world first. Comparing it raw against a
     world matrix picked the wrong joint flip whenever the sub-component was rotated (bug 2026-12-02: screws
     head-down and nuts on the wrong side in AOI Assembly, Prototype Fixture, DRG)."""
-    now = to_world(design, occ.transform2)
+    now = world_pose(design, occ)
     want_z = want_m.getAsCoordinateSystem()[3]
     now_z = now.getAsCoordinateSystem()[3]
     return (now_z.dotProduct(want_z) > 0.999
             and now.translation.asPoint().distanceTo(want_m.translation.asPoint()) < tol)
+
+
+def _put_back(design, occ, local_m, world_m):
+    """Return the part to where it was placed. A native occurrence in the active sub-component refuses transform2
+    once a joint has moved it ('transform overrides can only be set on Occurrence proxy from root component'), so
+    the root-context proxy takes the world matrix instead."""
+    try:
+        occ.transform2 = local_m
+        return
+    except Exception:
+        active = design.activeOccurrence
+        if active is None:
+            raise
+    occ.createForAssemblyContext(active).transform2 = world_m
 
 
 def _release_ground(occ):
@@ -560,13 +640,13 @@ def _join(design, parent, occ, hole, world_m, local_m, notes, offset=0.0):
                 break
             joint.deleteMe()
             joint = None
-            occ.transform2 = local_m  # put it back before the next try
+            _put_back(design, occ, local_m, world_m)  # before the next try
             screw_edge = _seat_edge(occ, local_m, hole.radius, world_m)
             g1 = adsk.fusion.JointGeometry.createByCurve(screw_edge, key)
         if joint is None:
             notes.append('no joint: neither joint direction kept the screw in the hole')
             return None
-        got = to_world(design, occ.transform2).translation
+        got = world_pose(design, occ).translation
         if got.asPoint().distanceTo(world_m.translation.asPoint()) > 1e-3:
             notes.append('joint moved the screw off the hole centre; check it')
         return joint
@@ -591,11 +671,12 @@ def far_side(hole):
         c = adsk.core.Circle3D.cast(e.geometry)
         if c is None:
             continue
-        n = c.normal.copy()
+        n = _to_world_vector(hole.frame, c.normal).copy()
         n.normalize()
         if abs(n.dotProduct(axis)) < 0.999:
             continue
-        v = hole.centre.vectorTo(c.center)
+        centre = _to_world_point(hole.frame, c.center)
+        v = hole.centre.vectorTo(centre)
         along = v.dotProduct(axis)
         if along <= _TOL:
             continue
@@ -607,19 +688,19 @@ def far_side(hole):
             if f.geometry.surfaceType != adsk.core.SurfaceTypes.PlaneSurfaceType:
                 continue
             ok, normal = f.evaluator.getNormalAtPoint(f.pointOnFace)
-            if ok and normal.dotProduct(axis) > 0.99:
+            if ok and _to_world_vector(hole.frame, normal).dotProduct(axis) > 0.99:
                 exit_face = True
         if not exit_face:
             continue
         key = (round(along, 5), c.radius)
         if best is None or key[0] > best[0][0] + 1e-5 or (abs(key[0] - best[0][0]) < 1e-5 and key[1] < best[0][1]):
-            best = (key, e, c)
+            best = (key, e, c, centre)
     if best is None:
         return None
-    _, e, c = best
+    _, e, c, centre = best
     into = axis.copy()
     into.scaleBy(-1)
-    return Hole(e, c.center, into, c.radius, hole.thread)
+    return Hole(e, centre, into, c.radius, hole.thread, hole.frame)
 
 
 def _finish_from_pn(pn):
@@ -686,7 +767,7 @@ def _place_one(app, design, cat, it, hole, off, thread, notes, join_hole=None, j
     occ, notes = make_component(app, design, parent, cat, it['fam'], it['row'], it.get('length'), it['finish'],
                                 local, thread and it['kind'] == 'screw', notes)
     join(design, parent, occ, join_hole or hole, wm, local, notes, off if join_off is None else join_off)
-    _PLACED.append((occ, _matrix_key(local)))
+    _PLACED.append((occ, _matrix_key(wm)))
     return occ
 
 
@@ -714,12 +795,13 @@ def off_target(target, now, tol=1e-3):
     return dist > tol or dot < 0.999
 
 
-def check_targets(placed, notes):
+def check_targets(placed, notes, design=None):
     """Note every placed part that a later step moved off its hole, so two parts never share a hole unnoticed.
-    placed: [(occurrence, target from _matrix_key)]."""
+    placed: [(occurrence, world target from _matrix_key)]; `design` reads each part's solved world pose."""
     for occ, target in placed:
         try:
-            if off_target(target, _matrix_key(occ.transform2)):
+            pose = world_pose(design, occ) if design is not None else occ.transform2
+            if off_target(target, _matrix_key(pose)):
                 notes.append('%s moved off its hole after placing; check it' % occ.name)
         except Exception:
             continue
@@ -733,7 +815,7 @@ def _hole_along(hole, distance_cm):
     centre.translateBy(step)
     into = hole.into.copy()
     into.scaleBy(-1)
-    return Hole(hole.edge, centre, into, hole.radius, hole.thread)
+    return Hole(hole.edge, centre, into, hole.radius, hole.thread, hole.frame)
 
 
 def _place_press(app, design, cat, main, rows, hole, thread, notes, occs):
@@ -774,7 +856,7 @@ def place_stack(app, design, cat, main, rows, edges, flip=False, thread=True):
     occs, notes = [], []
     del _PLACED[:]
     for edge in edges:
-        hole = read_hole(edge, flip)
+        hole = read_hole(edge, flip, design)
         if hole is None:
             notes.append('skipped a non-circular edge')
             continue
@@ -802,7 +884,7 @@ def place_stack(app, design, cat, main, rows, edges, flip=False, thread=True):
                 for it in far:
                     occs.append(_place_one(app, design, cat, it, fh, off2, thread, notes))
                     off2 += _thickness(it)
-    check_targets(_PLACED, notes)
+    check_targets(_PLACED, notes, design)
     del _PLACED[:]
     return occs, notes
 
