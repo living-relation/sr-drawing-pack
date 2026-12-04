@@ -99,6 +99,7 @@ def flags(work):
     out += ['%s: %s' % tuple(p) for p in work.get('number_problems') or []]
     out += [n for n in [work.get('vault_note')] if n]
     out += list(work.get('capture_problems') or [])
+    out += list(work.get('sheet_problems') or [])
     return out
 
 

@@ -670,7 +670,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - The drawing-wide View quality (draft / high) is the default quality of every new view; a view's own Quality
     (ADR-074) overrides it. Views already on the drawing keep theirs. Same words as the per-view quality; an older
     drawing's `hq` reads as `high`.
-- Open: G8, the AP242 copy (ADR-076) needs a Python with OCP on the work PCs; stays open.
+- Open: G8, the AP242 copy (ADR-076) needs a Python with OCP on the work PCs (answered by ADR-092, G8a).
 - Rejected: full sheet only (E8a); views only (E8b); one views-only DXF holding every view; removing the drawing-wide
   View quality.
 - Supersedes: answers E8; settles the 2026-11-30 "View quality preset" overlap (BACKLOG).
@@ -924,3 +924,35 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: the order is wrong on more than a few parts of AOI or RTR V2 once drawn (ADR-085), or Fusion joints and
   the grounded component become readable (they override the guess).
 
+## ADR-092: Part type picked in Save to vault; SR Drawing sets up its own Python per user (2026-12-04, Daniel, G9a, G8a)
+- Status: Accepted. Code: `srdp_lifecycle/package.py` (`PART_TYPE_LABELS`), the editor's `set_part_type`,
+  `SRDrawing/runtime_python.py`, `runtime-requirements.txt`, `sheet_job.find_python`, `srdp_lifecycle/stepcopy.py`.
+- Context: G9 (BACKLOG 2026-12-01): no part type was ever picked, so Save to vault's ticks (ADR-056) and the
+  views-only DXF default (ADR-077) only knew assembly or other. G8 (ADR-077 Open): the AP242 copy (ADR-076) needs a
+  Python with OCP, and Fusion's own Python has none. Daniel, 2026-12-04: G9a, G8a, and G8a "must work for every user
+  who uses it, on their computers", not only on a PC that has a handbuilt-cad clone. Found while building it: the
+  sheet build itself needs OCP and VTK too (exact lines from the STEP, ADR-083), so on a PC with only Fusion's Python
+  the views could not be drawn at all.
+- Decision:
+  - G9a: Save to vault has a **Part type** list: Plate, Laser cut, Plasma cut, Router cut, Machined, 3D printed,
+    Cable, Assembly, Other. It sets the ticked outputs (ADR-056 defaults; Cable ticks the PDF only) and what the DXF
+    holds (views only at 1:1 for plate, laser, plasma and router; the full sheet for the rest, ADR-077). Before a
+    pick the type follows the item's kind: ASY / SUB assembly, CBL cable, else other. The pick is one undo step and
+    is kept in the drawing file (`document.properties.part_type`, docs/engine/srdrawing-schema.md).
+  - G8a: SR Drawing sets up its own Python for each Windows user the first time it is needed, with no admin rights
+    and no setting to make: `%LOCALAPPDATA%\SRDrawing\python`, uv (pinned version, checked by sha256) downloads a
+    pinned CPython and installs the pinned, hash-checked packages of `runtime-requirements.txt` (cadquery-ocp, VTK,
+    numpy). `ready.json` is written last, after an import check; a pin change sets up a new environment. The sheet
+    build, the editor and the AP242 copy then run in it.
+  - First click on a PC: Fusion says the setup is running (a few minutes, once); the setup runs in the background
+    with Fusion's own Python, then builds the sheet and opens the editor. If it fails, the editor still opens with
+    empty view frames and the reason under Drawing checks; the next click tries again.
+  - While it is not ready, Save to vault starts it (once), sends the AP214 STEP only and says why.
+  - `SRDRAWING_PYTHON` stays the one setting name, as an optional override (a python.exe with OCP and VTK); nothing
+    is set up when it is set. No environment variable is set on any PC.
+- Rejected: pointing `SRDRAWING_PYTHON` at a handbuilt-cad venv on each PC (only Daniel's PC has one); a venv made
+  from Fusion's Python (its folder changes with every Fusion update, and it is 3.14); packages installed into
+  Fusion's own Python; an installer the engineer runs by hand; unpinned or unhashed packages.
+- Supersedes: answers G8 (ADR-077 Open) and G9 (BACKLOG 2026-12-01); the Python order in docs/engine/usage.md.
+- Reopen if: a work PC cannot reach github.com or pypi.org (then a shared offline copy of the pinned files is
+  needed), or the shop adds a part type.

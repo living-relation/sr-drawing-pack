@@ -160,11 +160,15 @@ class _Step(adsk.core.CustomEventHandler):
         _pending = None
         try:
             import drawing_job
-            from sheet_job import spawn_background
+            from sheet_job import FIRST_USE, needs_setup, spawn_background
             mode = settings.load(LIFECYCLE, LIFECYCLE_DEFAULTS).get('render_mode') or 'Exact Lines'
             state = drawing_job.step(state, work, side, render_mode=mode)
             if state['phase'] == 'done':
+                first = needs_setup()
                 spawn_background(work)
+                if first:
+                    # ADR-092: the first click on a PC sets up SR Drawing's own Python before the sheet is built.
+                    _message(FIRST_USE)
                 return
             _queue(state, work, side)
         except Exception:

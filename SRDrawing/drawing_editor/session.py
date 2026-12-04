@@ -262,6 +262,8 @@ class Session(object):
             return out
         if name == 'save_to_vault':
             return self._save_to_vault(a)
+        if name == 'set_part_type':
+            return self._set_part_type(a)
         raise ValueError('unknown command %r' % (name,))
 
     # ---- Save to vault: the engineer presses it when the drawing is ready ----
@@ -309,19 +311,35 @@ class Session(object):
         return {'vault': {'folder': res['folder'], 'message': res['message'],
                           'uploaded': res['upload'] is not None}}
 
+    def _set_part_type(self, a):
+        """Save to vault's Part type (G9a, ADR-092): kept in the drawing (properties.part_type), one undo step.
+        It sets the default output ticks and DXF content."""
+        from srdp_lifecycle import package
+        value = package.check_part_type(a.get('part_type'))
+
+        def change(doc):
+            doc.setdefault('properties', {})['part_type'] = value
+            return doc, {'part_type': value}
+        return self._edit(change)
+
     def _part_type(self):
-        """The item's part type for the default outputs, or None for a drawing not made from Fusion."""
+        """The item's part type for the default outputs: the engineer's pick kept in the drawing, else the default
+        for its kind (assembly, cable or other). None for a drawing not made from Fusion."""
         if not self.work:
             return None
-        if getattr(self, '_ptype', None) is None:
-            from srdp_lifecycle import flow, package
+        from srdp_lifecycle import package
+        picked = (self.doc.get('properties') or {}).get('part_type')
+        if picked in package.PART_TYPES:
+            return picked
+        if getattr(self, '_kind_type', None) is None:
+            from srdp_lifecycle import flow
             kind = None
             try:
                 kind = flow.handover_record(self.work).get('kind')
             except Exception:  # noqa: BLE001 - shown as a flag instead
                 pass
-            self._ptype = package.default_part_type(kind)
-        return self._ptype
+            self._kind_type = package.default_part_type(kind)
+        return self._kind_type
 
     def dxf_default(self):
         """The DXF content the export starts at (ADR-077): views only for parts cut on a table, else the sheet."""
@@ -337,7 +355,8 @@ class Session(object):
         return {'flags': flow.flags(self.work), 'roles': [[r, package.ROLE_LABELS[r]] for r in package.CHECKLIST_ROLES
                                                           if r not in package.OUTSIDE_ROLES],
                 'attach': [[r, package.ROLE_LABELS[r]] for r in package.OUTSIDE_ROLES],
-                'ticked': package.default_outputs(ptype)}
+                'ticked': package.default_outputs(ptype),
+                'part_type': ptype, 'part_types': [list(p) for p in package.PART_TYPE_LABELS]}
 
     def _save(self, path):
         """Write the drawing. A DRAFT-<title>.srdrawing whose drawing now has a part number is saved as

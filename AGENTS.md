@@ -64,6 +64,8 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
 - `SRDrawing/`: the Fusion add-in (sheet engine `sheet2d/`, view engines `vieweng/`, XQ = exact lines). Keep it
   self-contained so Fusion can load it straight from the clone. `tests/`: pytest suite. `tools/check.py`: the repo check CI runs.
   `dev/`: local helpers (sheet demo, title editor, timing). `docs/engine/`: install, usage, editor docs.
+- `SRDrawing/runtime_python.py`: SR Drawing's own per-user Python with OCP and VTK (ADR-092), set up the first time it
+  is needed from the pins in `SRDrawing/runtime-requirements.txt`; `SRDRAWING_PYTHON` is an optional override.
 - `SRDrawing/srdp_lifecycle/`: rules of the automatic steps inside SR Drawing (part numbers, drawing checks) and of
   Save to vault in the editor (SPEC steps 2, 3, 6; ADR-072), plain Python and unit-tested. The step order is
   `SRDrawing/drawing_job.py`; Fusion glue in `lifecycle_fusion.py` and `SRDrawing.py`.

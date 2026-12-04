@@ -26,8 +26,11 @@ editor. Every step in between is automatic and runs in a fixed order; none of th
 
 ## Save to vault (in the editor)
 
-When the drawing is ready, press **Save to vault** in the editor. Tick the outputs (the defaults follow the part
-type), attach maker files made by other software (.nc, G-code) by path, log in if the vault asks, and press
+When the drawing is ready, press **Save to vault** in the editor. Pick the **Part type** (Plate, Laser cut, Plasma
+cut, Router cut, Machined, 3D printed, Cable, Assembly or Other; ADR-092). It sets which outputs are ticked and what
+the DXF holds (views only at 1:1 for plate, laser, plasma and router; the full sheet for the rest), and the drawing
+file keeps the pick. Before you pick, it follows the part number's kind (ASY / SUB assembly, CBL cable, else
+other). Tick the outputs, attach maker files made by other software (.nc, G-code) by path, log in if the vault asks, and press
 **Save to vault**. The editor writes the PDF (and DXF or drawing file when ticked), builds the package folder
 with the hand-over record (`docs/engine/handover-schema.md`) and uploads it through the vault client. The test
 vault stores it. With the real vault (http), the package goes to the EasyPDM fork's POST /api/packages (V2): the hand-over as field handover, every file it lists as field iles, named as listed. Made children go first: a made child the vault has no item for yet, whose package folder sits beside this one, is saved before it. A made child with no package folder is listed in the message; save it from its own design, then save this again to link it.
@@ -75,9 +78,27 @@ says when the vault says no:
 In every case no number is written into Fusion, the drawing is still made and stays DRAFT, and the reason shows under **Drawing checks** in the editor.
 
 
-## Which Python builds the sheet
+## Which Python builds the sheet (one-time setup per PC)
 
-The sheet build and the drawing editor run outside Fusion, in Python. SR Drawing uses, in order: the
-`SRDRAWING_PYTHON` environment variable, Fusion's own Python (the `Python` folder next to `Fusion360.exe`), then
-`python` on PATH. If none is found it shows a message; it never starts `Fusion360.exe` with the script. The hidden
-`bom.json` uses SR Export's code, found in the sr-export clone next to this repo's clone or in Fusion's AddIns folder.
+The sheet build, the drawing editor and the AP242 copy of the STEP run outside Fusion and need OpenCascade (OCP)
+and VTK. Fusion's own Python has neither, so SR Drawing sets up a Python of its own for each Windows user
+(ADR-092). Nothing to install and no setting to make:
+
+1. Install the add-in ([Install](install.md)) and click **SR Drawing** on a design.
+2. The first time on a PC, Fusion says SR Drawing is setting up its own Python. Click OK and keep working: it runs
+   in the background for a few minutes (it downloads Python, OpenCascade and VTK, about 700 MB on disk, into
+   `%LOCALAPPDATA%\SRDrawing\python`; no admin rights needed).
+3. The drawing editor opens by itself when it is done. Every later click uses it straight away.
+
+If the setup fails (no internet, for example), the editor still opens with empty views and says why under
+**Drawing checks**; the next click on SR Drawing tries again. What it did is in
+`%LOCALAPPDATA%\SRDrawing\python\setup.log`. To start over, close the editor and delete that folder.
+
+Save to vault writes the AP242 copy with the same Python. If you press it before the setup is done, the package
+gets the AP214 STEP only and the message says so; press Save to vault again once the setup is done.
+
+Optional override: set the user environment variable `SRDRAWING_PYTHON` to a `python.exe` that has `cadquery-ocp`
+and `vtk`; SR Drawing then uses that one and sets nothing up. Without either, it falls back to Fusion's own Python
+(the `Python` folder next to `Fusion360.exe`), then `python` on PATH, only to start the setup. It never starts
+`Fusion360.exe` with the script. The hidden `bom.json` uses SR Export's code, found in the sr-export clone next to
+this repo's clone or in Fusion's AddIns folder.

@@ -45,6 +45,9 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
   with the part's lower-left corner on the origin, true circles and arcs; no frame, text, dimensions, centre,
   hidden or tangent lines; pictorial and detail views are left out and named). Views only is the default for
   plate, laser, plasma and router part types, the full sheet for the rest.
+- Part type, picked in Save to vault (G9a, ADR-092): Plate, Laser cut, Plasma cut, Router cut, Machined, 3D printed,
+  Cable, Assembly, Other. It sets the ticked outputs and the DXF content, and is kept in the drawing file
+  (`properties.part_type`); command `set_part_type`, one undo step.
 - View quality: the quality every new view starts at; each view's own Quality overrides it (ADR-077).
 
 ## Files

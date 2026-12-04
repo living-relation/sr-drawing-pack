@@ -9,6 +9,7 @@ import shutil
 from . import handover as ho
 
 # Default ticks in the outputs checklist, by part type (RESEARCH "Vault linking", proposal kept in ADR-056).
+# The engineer picks the part type in Save to vault (G9a, ADR-092); the drawing file keeps the pick.
 PART_TYPES = {
     'plate': ['drawing_pdf', 'drawing_dxf'],
     'laser': ['drawing_pdf', 'drawing_dxf'],
@@ -16,9 +17,22 @@ PART_TYPES = {
     'router': ['drawing_pdf', 'drawing_dxf'],
     'machined': ['drawing_pdf', 'nc'],
     'printed': ['drawing_pdf', 'gcode'],
+    'cable': ['drawing_pdf'],
     'assembly': ['drawing_pdf', 'parts_list'],
     'other': ['drawing_pdf'],
 }
+# The Part type list in Save to vault, in this order.
+PART_TYPE_LABELS = (
+    ('plate', 'Plate'),
+    ('laser', 'Laser cut'),
+    ('plasma', 'Plasma cut'),
+    ('router', 'Router cut'),
+    ('machined', 'Machined'),
+    ('printed', '3D printed'),
+    ('cable', 'Cable'),
+    ('assembly', 'Assembly'),
+    ('other', 'Other'),
+)
 ROLE_LABELS = {
     'drawing_pdf': 'Drawing PDF',
     'drawing_dxf': 'DXF',
@@ -49,8 +63,17 @@ class PackageError(Exception):
 
 
 def default_part_type(kind):
-    """Assemblies get the assembly checklist; any other item starts at PDF only until the user picks a type."""
-    return 'assembly' if kind in ('ASY', 'SUB') else 'other'
+    """The part type before the engineer picks one: assembly for ASY / SUB, cable for CBL, else other."""
+    if kind in ('ASY', 'SUB'):
+        return 'assembly'
+    return 'cable' if kind == 'CBL' else 'other'
+
+
+def check_part_type(value):
+    """The part type if it is one of PART_TYPES; ValueError naming the choices otherwise."""
+    if value not in PART_TYPES:
+        raise ValueError('part type must be one of: %s' % ', '.join(k for k, _l in PART_TYPE_LABELS))
+    return value
 
 
 def default_outputs(part_type):

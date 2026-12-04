@@ -490,13 +490,31 @@ function vaultPanel() {
   });
 }
 
-function openVault() {
+// The ticks follow the part type (G9a): filled when the dialog opens and again when the part type changes.
+function vaultRoles() {
   var v = scene.vault;
-  if (!v) return;
   $('vault-roles').innerHTML = v.roles.map(function (r) {
     return '<label><input type="checkbox" data-role="' + esc(r[0]) + '"' +
       (v.ticked.indexOf(r[0]) >= 0 ? ' checked' : '') + '> ' + esc(r[1]) + '</label>';
   }).join('');
+}
+
+function partTypeChanged() {
+  run('set_part_type', {part_type: $('vault-part-type').value}, function () {
+    vaultRoles();
+    $('dxf-content').value = scene.dxf.default;
+    $('vault-dxf-content').value = scene.dxf.default;
+  });
+}
+
+function openVault() {
+  var v = scene.vault;
+  if (!v) return;
+  $('vault-part-type').innerHTML = v.part_types.map(function (p) {
+    return '<option value="' + esc(p[0]) + '">' + esc(p[1]) + '</option>';
+  }).join('');
+  $('vault-part-type').value = v.part_type;
+  vaultRoles();
   $('vault-attach').innerHTML = v.attach.map(function (r) {
     return '<label>' + esc(r[1]) + ' (full path, optional) <input type="text" data-attach="' + esc(r[0]) + '"></label>';
   }).join('');
@@ -564,6 +582,7 @@ $('dxf').addEventListener('click', function () {
 $('undo').addEventListener('click', function () { run('undo'); });
 $('vault').addEventListener('click', openVault);
 $('vault-go').addEventListener('click', saveToVault);
+$('vault-part-type').addEventListener('change', partTypeChanged);
 $('zoom').addEventListener('change', function () { zoom = $('zoom').value; sizeSheet(); });
 $('editor-window').addEventListener('change', function () {
   run('set_editor_window', {mode: $('editor-window').value});

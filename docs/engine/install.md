@@ -15,12 +15,16 @@ Do not also put a junction or a copy of `SRDrawing` in Fusion's `API\AddIns` fol
 
 If Fusion does not list the add-in, confirm you pointed at `SRDrawing`, not the repo root.
 
+The first click on **SR Drawing** on a PC sets up SR Drawing's own Python for your Windows user (a few minutes, once;
+no admin rights). See [Usage](usage.md#which-python-builds-the-sheet-one-time-setup-per-pc).
+
 
 The add-in has one button, **SR Drawing** (ADR-072). It goes in one place only: the **SR Tools** tab in the Design workspace. Each button has its own panel on that tab, named after the button, so the name shows under the icon. Nothing is placed anywhere while the add-in is not running; stopping the add-in removes its buttons, and the SR Tools tab goes away when no SR add-in is running. No other panel, tab or toolbar gets a button. Older versions also put buttons on the Add-Ins, Make and Insert panels and read a `panels.json` setting; both are gone, and an old `panels.json` file is ignored.
 
 ## Uninstall
 
-In the same Scripts and Add-Ins dialog, select **SR Drawing**, click **Stop**, then then **Unlink** it (the broken paper-clip button). The clone is not deleted. Settings in `%APPDATA%\SRDrawing\` are left in place unless you delete them yourself.
+In the same Scripts and Add-Ins dialog, select **SR Drawing**, click **Stop**, then then **Unlink** it (the broken paper-clip button). The clone is not deleted. Settings in `%APPDATA%\SRDrawing\` and SR Drawing's own Python in `%LOCALAPPDATA%\SRDrawing\python` are left
+in place unless you delete them yourself.
 
 ## Next
 

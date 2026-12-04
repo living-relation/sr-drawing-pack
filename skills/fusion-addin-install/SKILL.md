@@ -20,8 +20,9 @@ Fusion loads `SRDrawing` straight from this repo's clone through ONE Fusion link
   the clone and lists the add-in a second time, so it loads twice (seen on two PCs, 2026-11-30).
 - SR Drawing also needs the sr-export clone beside this one (`<Projects>\active\sr-export\SRExport`) for the
   hidden bom.json; it finds it there, or in `API\AddIns\SRExport`. Install SR Export the same way, once.
-- The sheet build and the editor run with Fusion's bundled `Python\python.exe` (or `SRDRAWING_PYTHON`), never
-  `Fusion360.exe` (`docs/engine/usage.md`).
+- The sheet build and the editor run in SR Drawing's own per-user Python (`%LOCALAPPDATA%\SRDrawing\python`, set up
+  by the first SR Drawing click on a PC; ADR-092), or `SRDRAWING_PYTHON` when it is set; never `Fusion360.exe`
+  (`docs/engine/usage.md`). Do not set `SRDRAWING_PYTHON` on a work PC unless Daniel asks for the override.
 
 ## 1. Check every load path first (every PC, every time)
 - `%APPDATA%\Autodesk\Autodesk Fusion 360\API\AddIns` and `%APPDATA%\Autodesk\Autodesk Fusion\API\AddIns`:

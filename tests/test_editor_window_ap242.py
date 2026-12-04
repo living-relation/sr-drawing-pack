@@ -162,9 +162,11 @@ def test_without_the_step_tools_save_to_vault_still_works_and_says_so(tmp_path, 
     assert 'AP242 copy not written' in res['message'] and 'cadquery-ocp' in res['message']
 
 
-def test_sr_drawing_starts_the_ap242_copy_in_the_background(tmp_path):
+def test_sr_drawing_starts_the_ap242_copy_in_the_background(tmp_path, monkeypatch):
+    import sheet_job
     import test_draft_names as tdn
     from generate_sheet import generate
+    monkeypatch.setattr(sheet_job, 'own_python', lambda *a, **k: 'own-python')   # set up (ADR-092)
     step = tmp_path / 'vault-inputs' / 'ASY-0007.step'
     step.parent.mkdir()
     step.write_text('ISO-10303-21;\n', encoding='ascii')
