@@ -878,3 +878,155 @@ whose end is a short piece of a radius 30 arc (seen edge-on in the front and rig
 
 The last one needs a free-form outline that folds back; the golden model has planes and cylinders only.
 `tests/test_edge_on_arc.py::test_folded_short_curve_is_not_a_full_circle` catches it (1 failed with that line broken).
+
+## IAP merge plan (proposal, 2026-12-04)
+Proposal only, docs only: nothing here is decided until Daniel answers P1 to P9 (section 6). Written by Claude Code
+(merge planner), read-only on the internal apps platform (IAP). Goal (Daniel, 2026-12-04): one system inside the IAP
+made of the SR Drawing add-in (this repo) and the sparkCAD vault.
+
+### Sources used
+| Source | Copy read | Last commit |
+|---|---|---|
+| IAP `dev` (source of truth) | work PC clone (the path in the IAP's root `AGENTS.md`), `origin/dev` `1644ab0` (PR #182) | 2026-12-04; `git ls-remote` showed GitHub's `dev` is the same commit. Not fetched (the clone has untracked files) |
+| IAP `Dan_SparkCAD-Module` (history only) | same clone, `9d4ab5b` | 2026-12-03 |
+| EasyPDM fork `research655/easypdm` | main `07e9dc7` | 2026-12-03 |
+| sr-drawing-pack | `origin/main` `6e60854` | 2026-12-04 |
+
+A cloud session cannot fetch the IAP from GitHub ("not found"); its old cloud copy (2026-11-10) was not used.
+
+**Main finding: the merge route is already decided.** Daniel's N3a (2026-12-02; IAP `docs/spark_cad_design/PLAN.md`,
+EasyPDM V-020, ADR-079 here) builds the vault inside IAP sparkCAD in TypeScript on Supabase. EasyPDM is a design
+reference only. V-019 G6a (EasyPDM is the vault) and G4a (two logins) are superseded. V-019 G7 (move the fork into the
+private IAP repo) is still open: P2.
+
+### 1. Where IAP sparkCAD stands (dev `1644ab0`)
+Built, on `dev` and staging:
+- `apps/spark_cad` at `/spark_cad/`, app key `spark_cad`. Slice 1 (PR #150); pass 1 layout (PR #168, 2026-11-30):
+  SparkPDM two-pane list, quick and advanced search, Data Card / Preview / Model / History tabs, full-screen
+  `/view/:itemId`, STEP in `@spark/eda-view` `Model3DView`, Department and Notes (`0197_scad_card.sql`).
+- H1a printed and laser-cut parts (PR #171, staging 2026-12-03 at `2552a1f`): drawing PDF and/or DXF, optional STEP,
+  maker files by role `dxf`, `nc`, `gcode`, `slice` (`0198_scad_maker_files.sql`), Show-by-machine filter. Soft Goods
+  is testing it on staging now (`docs/spark_cad_design/STATE.md`).
+- Bundle vault UI scaffold (PR #177, 2026-12-03): an item is a bundle of files with one rev, one history and one Data
+  Card; per-file approval scaffold; fingerprint checks in the add-file dialog; Engineering View tab; levels None /
+  Read-only (`guest`) / Engineer (`appadmin`), Platform Admins are Engineers (`apps/spark_cad/AGENTS.md`,
+  `data/permissions.ts`, `0199_scad_access_reset.sql`, not yet run anywhere per `archives/STATE-sparkcad-vault-ui.md`).
+- Duplicates by file name and part number; a new version needs an open change (PR #179, 2026-12-03).
+- Kinds `PRT/SUB/ASY/CBL/WIR` and the `KIND-####` format (`data/rules.ts`). The rev is typed text that the vault does
+  not advance (`normalizeRevText`).
+- Bytes on the NAS through `apps/spark_pdm_files` under `cad/`, no size cap (E5). Tables
+  `scad_items`, `scad_uploads`, `scad_upload_files` (`0191`, `0192`, `0198`).
+- SparkPDM now holds readable documents only (PR #181, `0200_spdm_readable_only.sql`, 2026-12-04).
+
+Scaffold only, not built (`apps/spark_cad/AGENTS.md`): saving approvals, approval emails, storing added files, the
+server-side fingerprint check, trimetric render, a real 3D part tree and DXF view, one Download-all zip.
+
+Planned (PLAN.md "Vault build list" V1-V8 and the system map phases, 2026-12-02/03): 2 Controlled (pass 2 workflow,
+V1 counter, V8 PDF stamp), 3 Connected (V2 package upload from the add-in, pass 3 auto-fill, V4 stale flags),
+4 drawings (this repo), 5 3D tools (viewer explode/hide/measure, V5, V6, ECR for drawings).
+
+Parked: nothing sparkCAD is on `main` (M1, P5a). EasyPDM V1 (`087`, `088`) and V2 (`089_package_upload.sql`) were
+built and tested in the fork; they are reference now.
+
+Stale IAP docs: `docs/spark_cad_design/INDEX.md` calls `Dan_SparkCAD-Module` a read-only archive, PLAN.md N9 calls it
+the working branch; PLAN.md has no status line for PRs #177 and #179.
+
+### 2. Overlaps and conflicts
+| # | Topic | IAP sparkCAD (`dev`) | EasyPDM fork | SR Drawing (this repo) | Settled by |
+|---|---|---|---|---|---|
+| 1 | Where the vault lives | IAP (C1, N3a) | was the vault (V-001, G6a) | ADR-063, then ADR-079 | N3a, V-020, ADR-079 |
+| 2 | Number format | `KIND-####` (`rules.ts`) | V-005 | ADR-058, ADR-064 | V-005, G1a |
+| 3 | Who counts | no counter yet | V1 built (`087`) | `vault_client.reserve` | G2a, J2a: one counter, in IAP |
+| 4 | Kind fits item type | not verified | `088` (D10a) | part type (ADR-092) | D10a |
+| 5 | Customer numbers | R2: the customer's number becomes the main number | V-012: no customer items | ADR-064 | open: **P8** |
+| 6 | Rev labels | typed text; old `0191` skips I, L, O only | V-010 | ADR-011 | V-010 for new revs; typed revs on staging: **P7** |
+| 7 | Who approves | Engineer (`appadmin`) | V-011, V-018 | ADR-064 | V-011, but every Engineer is an "app owner": **P5** |
+| 8 | What is approved | each file (#177 scaffold) | the item rev (SPEC V8) | SPEC step 7 | open: **P6** |
+| 9 | Old files | every upload kept | G3a: keep every released rev | - | G3a |
+| 10 | File roles | PDF, DXF, STEP, `dxf`, `nc`, `gcode`, `slice` | V2 roles | `step`, `step_ap242`, `bom_json`, `drawing_pdf`, `drawing_dxf`, `drawing_source`, `glb`, `parts_list`, `nc`, `gcode` (`docs/engine/handover-schema.md`) | N3a V2/V3 + G5a: IAP adds the missing roles and `harness` |
+| 11 | Fusion, bought, customer models | STEP for viewing | V-012, V-013 | ADR-064 | V-012 |
+| 12 | Documents | SparkPDM, documents only (#181) | V-015 | - | V-015, C1 |
+| 13 | Sign-in | IAP login, `app_memberships` levels | own cookie login (G4a) | `vault_client.login` posts to EasyPDM `/api/auth/login` | people: ADR-082 (IAP login); add-in: **P4** |
+| 14 | Initials on the PDF | - | - | ADR-082 | M2a; an IAP profile initials field is not verified |
+| 15 | 3D viewer | `Model3DView` (STEP) | none | `viewer/index.html` + GLB (ADR-066, ADR-067) | J3, H2a: "own viewer"; which one: **P9** |
+| 16 | Add-in API | none yet | `POST /api/packages`, `/api/part-numbers/reserve` | `vault_client.py` uses those EasyPDM paths | ADR-079: re-point when sparkCAD has its API |
+| 17 | File storage | NAS, `spark_pdm_files` `cad/` | `StorageRoot` disk | package folder | E5, C1 |
+| 18 | Repos | IAP | public fork | own repo | N1a (two repos); fork: **P2**; this repo: **P3** |
+
+Sign-in, not verified: IAP `docs/DEPLOY.md` says people use their Google login, but
+`packages/spark-core/src/repositories/auth.ts` signs in with email and password and the Google lines in
+`infra/supabase/docker-compose.yml` are commented out. This decides how the add-in can sign in (P4).
+
+### 3. Target shape
+| Part | Lives in | Notes |
+|---|---|---|
+| Vault screens (browse, Data Card, approvals, history, viewer) | IAP `apps/spark_cad` | Read-only for the shop, Engineer for engineers |
+| Vault data (items, files, numbers, contains links, approvals) | IAP Supabase Postgres: `scad_` tables and functions, RLS | new migrations from `0201` (check `origin/dev` on disk first) |
+| Vault rules (counter, package checks, stale flags, release check, PDF stamp) | Postgres functions plus one Supabase edge function | EasyPDM V1-V8 behaviour rebuilt; no .NET |
+| File bytes | NAS through `apps/spark_pdm_files`, `cad/` | unchanged |
+| Add-in API | one edge function (name to pick): reserve numbers, look up a number, upload a package | takes the `handover-schema.md` JSON as is, so only `vault_client.py` changes here |
+| SR Drawing add-in, engine, editor, `.srdrawing`, GLB export | this repo, on each engineer PC | N1a; Save to vault posts to IAP |
+| EasyPDM .NET API and its PostgreSQL | not deployed | reference only (V-020) |
+| Sign-in and roles | IAP login; `spark_cad` None / Read-only / Engineer; Platform Admin = Engineer | add-in per P4 |
+| SOPs and other documents | SparkPDM | V-015 |
+
+### 4. Merge routes
+| Route | What | Effort | Risks |
+|---|---|---|---|
+| A. EasyPDM as its own service behind the IAP | run the .NET API and its PostgreSQL on the shop mini-PC; nginx `auth_request` passes the IAP user; the IAP page reads it | medium: .NET and Docker on the shop server, nginx block, login patch, user sync | two databases and two approval systems; .NET outside the IAP stack and CI; the maintainers run one more service; ADR-079 rejected "a separate server for the vault"; staging parts already in `scad_` tables must move |
+| B. Rebuild the vault behaviour in IAP Supabase / TypeScript | keep building on `apps/spark_cad` and `scad_` tables; read EasyPDM as a design reference | larger build, but in the stack the IAP already runs, tests and deploys; about half the screens exist | V1-V8 rules and tests rebuilt; package upload must run every check before any write; add-in client change |
+| C. A first, then B | EasyPDM takes add-in uploads now, ported later | highest: built twice, plus a data move | two counters for a while (breaks G2a); double work |
+
+Recommendation: **B**, which N3a and ADR-079 already chose. Copy behaviour, not code: EasyPDM's
+`EasyPDM.Api.Tests` cases become the checklist for the IAP SQL and unit tests.
+
+### 5. Phases
+Every phase: a branch off `origin/dev` (`feat/dan/<topic>`), PR into `dev`, CI green, Dan merges, staging deploy, Dan
+or Soft Goods test. Production only through the normal reviewed `dev` to `main` release after staging testing (M1, P5a).
+
+| Phase | Work | Done when |
+|---|---|---|
+| 0 Records | answer P1-P9; record them as ADRs here and in IAP PLAN.md; fix the INDEX.md branch line; per P2, copy EasyPDM SPEC V0-V8 and DECISIONS into `docs/spark_cad_design/` as reference | answers recorded in both repos |
+| 1 Hosted (now) | H1a on staging; `0199` checked on staging | Soft Goods signs off on staging; then the reviewed release to `main` |
+| 2 Controlled | pass 2 workflow (states, check-out/in, approvals per V-011 + P5 + P6, bell, history); V1 counter (reserve N per kind, record who, D10a, refuse unissued or used numbers); V-010 rev labels; V8 PDF stamp with IAP initials | SPEC V1 and V8 done criteria pass as SQL tests (like `infra/supabase/tests/scad_maker_files_0198_test.sql`) and unit tests; checked on staging |
+| 3 Connected | add-in API edge function; roles `step_ap242`, `bom_json`, `drawing_source`, `glb`, `parts_list`, `harness`; made children become contains links, bought and customer parts stay BOM rows; V4 stale flags; pass 3 auto-fill. This repo: `vault_client.py` re-pointed, sign-in per P4 | Save to vault from a work PC lands the ADR-080 test set on staging; an unissued number or a fingerprint mismatch stores nothing |
+| 4 Drawings | V7: check-out sends the `.srdrawing` to the editor, check-in stores a new version; rev marks from vault history (ADR-081) | round trip on the ADR-080 test set |
+| 5 3D tools, release check | one viewer per P9 (explode, hide, measure); V5 release check; V6 contains / where used; ECR for drawings | an assembly with an incomplete child cannot release; where used shows the full tree |
+
+Must not change in the IAP (root `AGENTS.md` on `dev`, `apps/spark_cad/AGENTS.md`, sparkCAD PLAN.md):
+- Branch off `origin/dev`, PR into `dev`; never PR or push to `main`; nothing sparkCAD reaches `main` before staging
+  testing is finished (M1, P5a). The old "sparkCAD stays off `dev`" rule is gone (E2/E4, 2026-11-20).
+- Agents never merge into `dev`, not even with `--admin`; Dan does every merge (PR #178).
+- Migrations are append-only: never edit `0191`-`0200` or any applied file; check the last number on `origin/dev`.
+- CODEOWNERS: `infra/`, `packages/`, `scripts/` and migrations are maintainer-owned; call them out in each `dev` PR.
+- `Dan_SparkCAD-Module` is never pruned; no second clone or sibling folder under `active\`.
+- SparkPDM stays documents-only; UI only from `@spark/ui`; data through repositories and TanStack Query; no secrets;
+  done = `pnpm typecheck` + `pnpm lint` + `pnpm test`.
+- Production deploys only when an IAP maintainer authorizes; a staging deploy after a `dev` merge is allowed.
+
+### 6. Questions for Daniel (P1-P9)
+- **P1 Merge route.** a) ⭐ B: keep building the vault in IAP sparkCAD (as N3a) · b) A: EasyPDM as its own service ·
+  c) C: A first, then B.
+- **P2 EasyPDM fork (V-019 G7).** a) ⭐ keep it as a read-only reference: make it private and archive it, and copy its
+  SPEC and DECISIONS into IAP `docs/spark_cad_design/` · b) move the .NET code into the IAP repo as a reference
+  folder · c) leave it public as is.
+- **P3 This repo.** a) ⭐ stays its own repo (N1a); the hand-over JSON is the only link · b) move the add-in, engine and
+  editor into the IAP repo.
+- **P4 Add-in sign-in.** a) ⭐ device login: the add-in opens the browser, the engineer signs in to the IAP and
+  approves, the add-in keeps a per-user token (no password stored) · b) a personal token made in sparkCAD and pasted
+  into the add-in settings · c) IAP email and password typed into the add-in.
+- **P5 Approving your own work.** Every Engineer is an `appadmin`, so V-011's "app owners may approve their own" lets
+  every engineer approve their own change. a) ⭐ only Platform Admins may approve their own; an Engineer needs another
+  Engineer · b) every Engineer may approve their own · c) a separate Approver level.
+- **P6 What is approved.** a) the item rev as a whole, one stamp · b) each file on its own (the #177 scaffold) ·
+  c) ⭐ the rev as a whole, and a maker file added later to that rev gets its own approval (V-007 "Add maker file").
+- **P7 Typed revs on staging (H1a).** a) ⭐ new revs follow V-010 from phase 2; old uploads keep their typed rev ·
+  b) Soft Goods parts keep typed revs · c) re-enter every part at rev A.
+- **P8 Customer numbers (R2 vs V-012).** a) ⭐ parts we make to a customer's print get our `PRT`/`SUB`/`ASY` number with
+  the customer's number in a searchable field; customer-supplied parts stay BOM rows · b) the customer's number becomes
+  the main number for parts made for a customer.
+- **P9 One 3D viewer.** a) ⭐ move this repo's viewer features (GLB, select, explode, hide, move) into IAP
+  `@spark/eda-view` (maintainer-owned), this repo keeps only the GLB export · b) sparkCAD embeds `viewer/index.html`
+  as is · c) extend `Model3DView` on STEP only, no GLB.
+
+ID note: IAP PLAN.md already has an unrelated "P5a" (2026-12-03, system map chat). P1-P9 here are new questions.
