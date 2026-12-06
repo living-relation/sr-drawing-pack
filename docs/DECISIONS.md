@@ -980,7 +980,10 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Decision: the SparkCAD drawing job and the editor's chat edits may call Claude from the IAP server, using that same
   locked setup (company key in the app, egress gateway, no direct client calls, a person accepts every change). Chat
   edits go through a fixed list of edit commands and the drawing rules checker. Staging first; production only after
-  staging testing is finished (P5a).
+  staging testing is finished (P5a). The key is its own admin setting for SparkCAD, swappable without code changes.
+  - Until the company has an Anthropic API account, the key is Daniel's own Console API key, on staging only.
+  - Release gate (Daniel, 2026-12-06): no drawing-AI release to main or production while the key is Daniel's
+    personal one; it is removed from the setting (and revoked in his Console) and replaced by a company key first.
 - Rejected: calls from the engineer's PC or browser with a personal key; free-form edits outside the command list.
 - Supersedes: none (answers P19).
 - Reopen if: the company changes its AI or data policy, or the Electrical Inventory setup changes.
