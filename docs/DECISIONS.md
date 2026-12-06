@@ -956,3 +956,34 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Supersedes: answers G8 (ADR-077 Open) and G9 (BACKLOG 2026-12-01); the Python order in docs/engine/usage.md.
 - Reopen if: a work PC cannot reach github.com or pypi.org (then a shared offline copy of the pinned files is
   needed), or the shop adds a part type.
+
+## ADR-093: Fusion's own drawing is a test answer key only (2026-12-06, Daniel, Q1a)
+- Status: Accepted
+- Context: Fusion Desktop's automatic drawing was timed against ours on FH-200 (project render log, 2026-12-06).
+  Fusion took 89 to 105 s to create and open the drawing; ours makes the whole package in 13.5 to 20 s. Its PDF draws
+  round holes and the hose clamp band cleanly, where ours still shows octagon holes and a solid black band. Its view
+  curves cannot be lifted into our engine: no hidden or visible flag, splines give only end points and ellipses no
+  shape (about 20% of the curves), as spike A also found (docs/RESEARCH.md). Cloud Fusion cannot make drawings.
+- Decision: a Fusion drawing PDF of a test model may be used as the answer key when checking our views (outlines,
+  holes, edges). It is made by hand or by a test script outside this repo's add-in, and never becomes a step of the
+  SR Drawing button, the editor or the server job. ADR-072 and rule 01 stand.
+- Rejected: hybrid (Fusion makes the views, we import its DXF or curves): slow, needs Fusion open, and the curve read
+  loses shapes; none (no comparison at all): loses a free, trusted reference for line accuracy.
+- Supersedes: none.
+- Reopen if: Fusion's API gains section/detail creation and typed, flagged view curves.
+
+## ADR-094: The IAP server may call Claude for drawing help, locked down, staging first (2026-12-06, Daniel, P19a)
+- Status: Accepted
+- Context: Dan wants Claude in the drawing process: a server job makes most of each drawing, then chat edits for what
+  the editor cannot do yet (project REQ 2026-12-06). The IAP already runs Claude for Electrical Inventory quotes in
+  locked containers on the IAP server, with a company key set by a Platform Admin and drafts a person promotes.
+- Decision: the SparkCAD drawing job and the editor's chat edits may call Claude from the IAP server, using that same
+  locked setup (company key in the app, egress gateway, no direct client calls, a person accepts every change). Chat
+  edits go through a fixed list of edit commands and the drawing rules checker. Staging first; production only after
+  staging testing is finished (P5a). The key is its own admin setting for SparkCAD, swappable without code changes.
+  - Until the company has an Anthropic API account, the key is Daniel's own Console API key, on staging only.
+  - Release gate (Daniel, 2026-12-06): no drawing-AI release to main or production while the key is Daniel's
+    personal one; it is removed from the setting (and revoked in his Console) and replaced by a company key first.
+- Rejected: calls from the engineer's PC or browser with a personal key; free-form edits outside the command list.
+- Supersedes: none (answers P19).
+- Reopen if: the company changes its AI or data policy, or the Electrical Inventory setup changes.
