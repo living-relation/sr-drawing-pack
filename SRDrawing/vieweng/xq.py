@@ -907,6 +907,7 @@ def _compound(solids):
 HELIX_MIN_TURN = 1.5 * 3.141592653589793
 THREAD_SIDE_COS = 0.3
 THREAD_END_COS = 0.98
+THREAD_MIN_POLES = 12
 _THREAD_FACES = {}
 
 
@@ -943,7 +944,7 @@ def _helix(points):
     return origin, axis, r, float(z.min()), float(z.max())
 
 
-def _edge_points(edge, n=160):
+def _edge_points(edge, n=64):
     import numpy as np
     from OCP.BRepAdaptor import BRepAdaptor_Curve
     curve = BRepAdaptor_Curve(edge)
@@ -965,15 +966,23 @@ def _thread_face(face):
     from OCP.TopExp import TopExp_Explorer
     from OCP.TopoDS import TopoDS
     from OCP.BRepAdaptor import BRepAdaptor_Curve
-    try:
-        if BRepAdaptor_Surface(face).GetType() != GeomAbs_BSplineSurface:
-            return None
-    except Exception:
-        return None
     key = hash(face)
     for known, value in _THREAD_FACES.get(key, ()):
         if known.IsSame(face):
             return value
+    try:
+        surface = BRepAdaptor_Surface(face)
+        free_form = surface.GetType() == GeomAbs_BSplineSurface
+        if free_form:
+            # A thread face winds at least most of a turn, so it has many poles one way. Most free-form faces
+            # (blends, fillets) have few, and skip the slower helix test.
+            spline = surface.BSpline()
+            free_form = max(spline.NbUPoles(), spline.NbVPoles()) >= THREAD_MIN_POLES
+    except Exception:
+        free_form = False
+    if not free_form:
+        _THREAD_FACES.setdefault(key, []).append((face, None))
+        return None
     helices = []
     explorer = TopExp_Explorer(face, TopAbs_EDGE)
     while explorer.More():
@@ -996,7 +1005,7 @@ def _thread_face(face):
             z.extend([h[3] + shift, h[4] + shift])
         value = (origin, axis, min(radii), max(radii), min(z), max(z), _faces_axis(face, origin, axis))
     _THREAD_FACES.setdefault(key, []).append((face, value))
-    if len(_THREAD_FACES) > 4096:
+    if len(_THREAD_FACES) > 500000:
         _THREAD_FACES.clear()
     return value
 
