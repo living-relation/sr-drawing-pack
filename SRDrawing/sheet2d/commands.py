@@ -262,7 +262,7 @@ def _cmd_set_title(doc, args):
     if field == 'rev' and value not in (None, ''):
         letter, clerical = parse_rev(value)
         value = format_rev(letter, clerical)
-    if field == 'drawn' and value not in (None, ''):
+    if field in ('drawn', 'approved') and value not in (None, ''):
         value = check_initials(value)
     if field == 'tol' and value == '':
         value = None
@@ -287,6 +287,9 @@ def _cmd_title_block(doc, args):
         'sheet': '%d OF %d' % (index + 1, len(doc.sheets)),
         'date': info.get('date') or '',
         'drawn': info.get('drawn') or '',
+        'drawn_date': info.get('drawn_date') or '',
+        'approved': info.get('approved') or '',
+        'approved_date': info.get('approved_date') or '',
         'source': info.get('source') or '',
         'draft': doc.draft,
         'mark': ('DRAFT %d, NOT RELEASED' % doc.draft) if doc.draft else '',

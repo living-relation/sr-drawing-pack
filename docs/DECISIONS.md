@@ -1027,3 +1027,23 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Supersedes: the packed-edges BACKLOG line of 2026-12-06.
 - Reopen if: a needed part only exists as a mesh, or an O-ring-style segmented tube (many tangent pieces) still
   prints dark.
+
+## ADR-097: Title block signs DRAWN and APPROVED BY, carries the company logo, and uses the company's saved formats (2026-12-06, Daniel, Q5a)
+- Status: Accepted
+- Context: sheet 1's title block had one initials box (DRAWN), a DATE box, no approval box and no logo place; a
+  logo could only float in the sheet corner. Daniel (Q5a, then "only drawn and approved by"): add the Spark logo and
+  DRAWN and APPROVED BY boxes, no CHECKED box. He also asked for saved templates that always get used.
+- Decision:
+  - Sheet 1 bottom row: SCALE, UNITS, SIZE, SHEET, DRAWN, APPROVED BY. Each sign-off box shows initials then the
+    date. DRAWN comes from Rev A's BY and date; APPROVED BY is stamped by the vault from the approver's IAP login at
+    release (ADR-082) and stays blank on drafts. The DATE box leaves the default format (the field stays for formats
+    that want it). The projection box's label is PROJECTION, so "3RD ANGLE" prints once.
+  - The company row starts with a logo box (52 mm on size B). A logo set without a position fits that box, keeps
+    its own shape and is centred.
+  - A drawing uses, in order: its own saved format, the company's saved format for that size, the built-in one.
+    The company formats are `<size>.json` and `<size>-continuation.json` in one folder per PC
+    (`~/.sr-drawing/formats`, or `SR_DRAWING_FORMATS`) until the SparkCAD vault serves them as controlled,
+    revisioned files (J5, N3a). The logo lives only in those format files, never in this public repo.
+- Rejected: a CHECKED box (Daniel); a logo in the sheet corner (crowds views and the rev table); committing the logo.
+- Supersedes: the DATE box and the floating-logo default of the format editor.
+- Reopen if: the vault serves formats (switch the folder for the vault copy), or a customer format needs CHECKED.

@@ -26,6 +26,16 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-06 · Part FH-201, FH-200, AOI · title block: Spark logo, DRAWN + APPROVED BY (ADR-097)
+- Why: Q5a (Daniel): Spark logo plus DRAWN and APPROVED BY boxes, no CHECKED; saved formats that always get used.
+- Folder: `2026-12-06-title-block/` (01 title block before, 02 before / after draft / after mock release,
+  03 part FH-201 sheet, 04 AOI sheet 1). The logo comes from a company format file in the PC formats folder
+  (`SR_DRAWING_FORMATS`), never from this repo.
+- Code: main `046a8e6` (before) vs branch `claude/q5a-title-block` (after). Tests: 528 passed, 2 skipped
+  (6 new in test_title_block_signoff).
+- Results: logo fits its box and keeps its shape; DRAWN shows Rev A's initials and date, APPROVED BY the vault's
+  stamp (blank on drafts); projection label prints "3RD ANGLE" once. Views unchanged.
+
 ## 2026-12-06 · Part FH-201, FH-200, AOI · mesh-made bodies as outlines, modeled threads as the symbol (ADR-096)
 - Why: Q4a (Daniel). The FH-200 hose clamp is a body of 814 flat facets (mesh-made); FH-201's two M6 tapped holes
   have modeled helical thread faces. Both printed black.

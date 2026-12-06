@@ -26,8 +26,12 @@ SIZES = {
 
 FIELDS = (
     'project', 'title', 'pn', 'rev', 'material', 'scale', 'units', 'size',
-    'sheet', 'date', 'drawn', 'source', 'tol', 'angle', 'static',
+    'sheet', 'date', 'drawn', 'approved', 'source', 'tol', 'angle', 'static', 'logo',
 )
+
+# Where the company's saved formats live on this PC until the vault serves them: <size>.json and
+# <size>-continuation.json. SR_DRAWING_FORMATS points somewhere else.
+FORMATS_ENV = 'SR_DRAWING_FORMATS'
 
 # The label sits in a band at the top of the box. The value stays below that band.
 LABEL_H = 1.8
@@ -87,20 +91,23 @@ def default_template(size='B', continuation=False):
         return {'id': bid, 'x': round(x, 3), 'y': round(y, 3), 'w': round(w, 3),
                 'h': round(h, 3), 'field': field, 'label': label}
 
+    logo_w = 52 * scale
     boxes = [
-        box('project', x0, y1 - 10 * scale, block_w, 10 * scale, 'project', 'COMPANY / PROJECT'),
+        box('logo', x0, y1 - 10 * scale, logo_w, 10 * scale, 'logo', ''),
+        box('project', x0 + logo_w, y1 - 10 * scale, block_w - logo_w, 10 * scale, 'project', 'COMPANY / PROJECT'),
         box('title', x0, y1 - 24 * scale, block_w, 14 * scale, 'title', 'TITLE'),
         box('pn', x0, y1 - 34 * scale, 90 * scale, 10 * scale, 'pn', 'PART / DWG NO.'),
         box('rev', x0 + 90 * scale, y1 - 34 * scale, 20 * scale, 10 * scale, 'rev', 'REV'),
         box('material', x0 + 110 * scale, y1 - 34 * scale, block_w - 110 * scale, 10 * scale, 'material', 'MATERIAL'),
-        box('scale', x0, y0 + 8 * scale, 30 * scale, block_h - 42 * scale, 'scale', 'SCALE'),
-        box('units', x0 + 30 * scale, y0 + 8 * scale, 22 * scale, block_h - 42 * scale, 'units', 'UNITS'),
-        box('size', x0 + 52 * scale, y0 + 8 * scale, 28 * scale, block_h - 42 * scale, 'size', 'SIZE'),
-        box('sheet', x0 + 80 * scale, y0 + 8 * scale, 28 * scale, block_h - 42 * scale, 'sheet', 'SHEET'),
-        box('date', x0 + 108 * scale, y0 + 8 * scale, 32 * scale, block_h - 42 * scale, 'date', 'DATE'),
-        box('drawn', x0 + 140 * scale, y0 + 8 * scale, block_w - 140 * scale, block_h - 42 * scale, 'drawn', 'DRAWN'),
+        box('scale', x0, y0 + 8 * scale, 26 * scale, block_h - 42 * scale, 'scale', 'SCALE'),
+        box('units', x0 + 26 * scale, y0 + 8 * scale, 20 * scale, block_h - 42 * scale, 'units', 'UNITS'),
+        box('size', x0 + 46 * scale, y0 + 8 * scale, 20 * scale, block_h - 42 * scale, 'size', 'SIZE'),
+        box('sheet', x0 + 66 * scale, y0 + 8 * scale, 26 * scale, block_h - 42 * scale, 'sheet', 'SHEET'),
+        box('drawn', x0 + 92 * scale, y0 + 8 * scale, 43 * scale, block_h - 42 * scale, 'drawn', 'DRAWN'),
+        box('approved', x0 + 135 * scale, y0 + 8 * scale, block_w - 135 * scale, block_h - 42 * scale, 'approved',
+            'APPROVED BY'),
         box('source', x0, y0, 140 * scale, 8 * scale, 'source', 'SOURCE'),
-        box('angle', x0 + 140 * scale, y0, block_w - 140 * scale, 8 * scale, 'angle', '3RD ANGLE'),
+        box('angle', x0 + 140 * scale, y0, block_w - 140 * scale, 8 * scale, 'angle', 'PROJECTION'),
         box('tol', x0 - tol_w, y0, tol_w, block_h, 'tol', 'BLOCK TOLERANCE'),
     ]
     return {
@@ -154,6 +161,13 @@ def field_text(field, info, sheet_no=1, n_sheets=1, static=''):
         return static or ''
     if field == 'tol':
         return info.get('tol') or ''
+    if field == 'logo':
+        return ''
+    if field in ('drawn', 'approved'):
+        # Initials, then the date they signed.
+        who = str(info.get(field) or '').strip()
+        when = str(info.get(field + '_date') or '').strip()
+        return ('%s  %s' % (who, when)).strip() if who else ''
     return str(info.get(field) or '')
 
 
@@ -194,17 +208,46 @@ def set_logo(template, name, data, x=None, y=None, w=40, h=16):
         raise ValueError('a logo needs image data')
     kind = 'svg' if ('<svg' in str(data)[:400].lower() or str(data).startswith('data:image/svg')) else 'png'
     out = copy.deepcopy(template)
-    width = out['width']
+    cell = next((b for b in out.get('boxes') or [] if b.get('field') == 'logo'), None)
+    if cell is not None and x is None and y is None:
+        # Fit the logo's own shape inside the title block's logo box, centred, with a 1 mm margin.
+        bw, bh = float(cell['w']) - 2.0, float(cell['h']) - 2.0
+        aspect = _logo_aspect(data, kind) or (float(w) / float(h))
+        w, h = (bw, bw / aspect) if bw / aspect <= bh else (bh * aspect, bh)
+        x = float(cell['x']) + (float(cell['w']) - w) / 2.0
+        y = float(cell['y']) + (float(cell['h']) - h) / 2.0
     out['logo'] = {
         'name': name or 'logo',
         'data': data,
         'kind': kind,
-        # Top-left, inside the border. The top-right is the revision table.
+        # With no logo box: top-left, inside the border. The top-right is the revision table.
         'x': float(14 if x is None else x),
         'y': float(out['height'] - 10 - h if y is None else y),
         'w': float(w), 'h': float(h),
     }
     return out
+
+
+def _logo_aspect(data, kind):
+    """Width over height of an SVG logo (viewBox, else width and height), or None."""
+    import re
+    if kind != 'svg':
+        return None
+    text = str(data)
+    if text.startswith('data:'):
+        from urllib.parse import unquote
+        import base64
+        header, _, body = text.partition(',')
+        text = base64.b64decode(body).decode('utf-8', 'replace') if ';base64' in header else unquote(body)
+    head = text[:2000]
+    box = re.search(r'viewBox\s*=\s*["\']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)', head)
+    if box and float(box.group(2)) > 0:
+        return float(box.group(1)) / float(box.group(2))
+    w = re.search(r'\bwidth\s*=\s*["\']([\d.]+)', head)
+    h = re.search(r'\bheight\s*=\s*["\']([\d.]+)', head)
+    if w and h and float(h.group(1)) > 0:
+        return float(w.group(1)) / float(h.group(1))
+    return None
 
 
 def clear_logo(template):
@@ -257,7 +300,27 @@ def template_for(document, size, continuation=False):
     found = (document.get('formats') or {}).get(key) if isinstance(document, dict) else None
     if found is None and document is not None and not isinstance(document, dict):
         found = (getattr(document, 'formats', None) or {}).get(key)
-    return found or default_template(size, continuation)
+    return found or company_template(size, continuation) or default_template(size, continuation)
+
+
+def formats_dir(environ=None):
+    environ = os.environ if environ is None else environ
+    return environ.get(FORMATS_ENV) or os.path.join(os.path.expanduser('~'), '.sr-drawing', 'formats')
+
+
+def company_template(size, continuation=False, environ=None):
+    """The company's saved format for this size (and kind), or None when none is saved on this PC.
+    A damaged file counts as none, so a drawing still gets the built-in format."""
+    path = os.path.join(formats_dir(environ), '%s%s.json' % (size, '-' + CONTINUATION if continuation else ''))
+    if not os.path.isfile(path):
+        return None
+    try:
+        template = load_template(path)
+    except (OSError, ValueError):
+        return None
+    if template.get('size') != size or (template.get('kind') == CONTINUATION) != bool(continuation):
+        return None
+    return template
 
 
 def label_rect(w, h, label):

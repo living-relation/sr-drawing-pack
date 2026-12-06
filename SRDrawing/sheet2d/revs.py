@@ -251,6 +251,15 @@ def drawn_by(entries):
     return a[0].by.strip() if a else None
 
 
+def rev_a_date(entries):
+    """The date of Rev A, the day the drawing was first drawn. None when the log has no Rev A row."""
+    for e in entries:
+        e = _as_entry(e)
+        if e.rev.strip().upper() == 'A':
+            return e.date.strip() or None
+    return None
+
+
 def initials_problems(entries):
     """Blank or agent names in BY, and a log with no Rev A row."""
     from .settings import bad_initials

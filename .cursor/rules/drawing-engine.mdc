@@ -44,6 +44,8 @@ Where this file and `docs/DECISIONS.md` disagree, DECISIONS wins. Sheet layout r
 
 ## Sheet items
 - Title block has its own editor: editable layout (tolerance boxes), company logo, saved templates per sheet size.
+- Sheet 1 title block signs DRAWN and APPROVED BY (initials + date, no CHECKED), with the company logo in its own box;
+  a drawing uses its own format, else the company's saved format for that size, else the built-in one (ADR-097).
 - "Parts list" means BOM.
 - Adding a drawing item: offer the options the SOLIDWORKS drawing editor offers for it (PropertyManager or table
   menu) and cite the SOLIDWORKS help page.

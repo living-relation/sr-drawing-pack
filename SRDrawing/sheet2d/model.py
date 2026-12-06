@@ -21,6 +21,7 @@ from .revs import (
     check_letter_matches,
     drawn_by,
     initials_problems,
+    rev_a_date,
     table_rows,
 )
 
@@ -38,7 +39,8 @@ VIEW_OPTIONS = ('min_line_mm', 'small_feature_mm', 'view_preset', 'projection')
 # Save to vault's Part type pick, kept with the drawing (G9a, ADR-092; values in srdp_lifecycle.package).
 DRAWING_OPTIONS = ('part_type',)
 TITLE_FIELDS = (
-    'project', 'title', 'pn', 'rev', 'material', 'scale', 'units', 'date', 'drawn', 'source', 'tol',
+    'project', 'title', 'pn', 'rev', 'material', 'scale', 'units', 'date', 'drawn', 'drawn_date', 'approved',
+    'approved_date', 'source', 'tol',
 )
 
 _EMPTY_PROPS = {
@@ -51,6 +53,9 @@ _EMPTY_PROPS = {
     'units': 'mm',
     'date': '',
     'drawn': '',
+    'drawn_date': '',
+    'approved': '',
+    'approved_date': '',
     'source': '',
     'tol': None,
     'tol_tiers': None,
@@ -251,6 +256,8 @@ def resolved_title(doc, sheet, sheet_no, n_sheets):
         info['scale'] = '-'
     if not info.get('drawn'):
         info['drawn'] = drawn_by(doc.revlog) or ''
+    if info.get('drawn') and not info.get('drawn_date'):
+        info['drawn_date'] = rev_a_date(doc.revlog) or ''
     spec = size_of(doc, sheet.get('size') or 'B')
     info['size_label'] = spec.get('label') or sheet.get('size') or 'B'
     info['size'] = sheet.get('size') or 'B'
