@@ -8,7 +8,7 @@ Every engine change is tested on all three, from the Sparkle Bots hub:
 
 | Slot | Model | Sheets | Status |
 |---|---|---|---|
-| Part | TBD (pick from hub) | 1 | not run |
+| Part | FH-201 flange (one solid cut from the FH-200 STEP) | 1 | run Dec 6 |
 | Small assembly | FH-200 Fuel Hanger Billet Assembly rev A | 1 | run Dec 1, Dec 2 (x2) |
 | Large assembly, more than 2 sheets | AOI enclosure (Daniel's pick) | 3+ | run Dec 2 (3 sheets) |
 
@@ -25,6 +25,40 @@ fields from file properties and the signed-in user's initials.
 - Views on every sheet: front, top, right, trimetric. Sheet B (11x17). Scale 1:3 unless noted.
 
 ---
+
+## 2026-12-06 · Part FH-201, FH-200, AOI · round holes (ADR-095), checked against Fusion's PDF
+- Why: "octagon holes" defect (2026-12-01). The engine already hands exact circles to the sheet; the sheet drew each
+  with `r * 4` straight pieces (12 for a 19 mm hole at 1:3). Fix: as many pieces as keep every chord within
+  0.005 mm of the true curve on paper (`sheet2d.engines.curves.segments_for`), for circles, arcs and ellipses.
+- Folder: `2026-12-06-round-holes/` (05 FH-200 top, 06 AOI front connectors, 07-08 part FH-201, 09-10 clamp band
+  ours vs Fusion at 600 dpi). Scripts: `bom_render.py.txt` (button background step), `part_extract.py.txt`.
+- Part slot: FH-201 flange, cut out of the FH-200 STEP as one solid (first run of the Part slot).
+- Machine: cloud container, 4 CPU, no GPU, `xvfb-run -a`. Code: main `4e1990b` (before) vs branch
+  `claude/round-holes-clamp-band-*` (after). Tests: 522 passed, 2 skipped (4 new in test_round_curves_print_round).
+- Times (s, whole package; before = empty build cache, after = cached, so the gap is the cache, not the fix):
+  FH-201 11.3 / 9.5; FH-200 20.9 / 16.1; AOI 100.2 / 54.0 (3 sheets). PDF size FH-200 539 / 516 KB, AOI 960 / 847 KB.
+- Results: holes, connector rings and arcs print round on all three; nothing else changed.
+- Clamp band: Fusion's own PDF at 600 dpi also prints the band's packed facet edges black (image 10). A rule that
+  prints packed visible lines thin was tried: at that density thin lines still merge, so it was left out.
+- Open defects: clamp band black (both engines); tapped holes on FH-201's block print as filled black dots (modeled
+  thread edges packed tight, image 08), not changed by this fix.
+
+## 2026-12-06 · FH-200 · Fusion's own automatic drawing vs ours (time and curve read-out)
+- Why: Dan asked (2026-12-06) whether Fusion's drawing engine could be the compare point or the source of our views.
+- Folder: `2026-12-06-fusion-vs-ours/` (00 side by side, 01-02 Fusion PDF sheets, 03-04 Fusion API curves plotted).
+- Fusion: Fusion Desktop on the work PC (fusion-desktop lock held), local MCP `fusion_mcp_execute`,
+  `DrawingManager.createDrawingInput(Automatic, ASME)`. Cloud Fusion Compute cannot make drawings (hung > 300 s).
+- Ours: SR Drawing button path, exact lines, tangents hidden (2026-12-02 BOM overflow run, cloud, no GPU).
+- Times: Fusion create + open 89 to 105 s; reading all view curves through the API 140 s more; PDF export 1.1 s.
+  Ours whole package 13.5 s cached, about 20 s cold, on a slower machine.
+- Fusion output: 2 sheets, 4 views (iso + front, right, top), parts list with time-stamp part numbers, no rev table,
+  generic title block. Round holes. Correction (600 dpi check, same day): its hose clamp band also prints as a black patch.
+- Curve read-out: 11,634 curves; no hidden/visible flag; splines give only end points (1,284) and ellipses give no
+  shape (1,041), so about 20% of curves cannot be rebuilt. The plot (03-04) shows hidden lines mixed in and stray
+  large circles. Drawing DXF export exists (`createDXFExportOptions`), not tried.
+- Result: Fusion is slower and its view curves cannot be lifted into our engine. Its PDF is the answer key for line
+  accuracy (Q1a, ADR-093); octagon holes fixed in the next entry.
+- Cleanup: the 2 scratch Fusion drawings were deleted (Fusion trash) on 2026-12-06.
 
 ## 2026-12-02 · FH-200, ST185 fusebox, AOI · assembly-plan finder (ADR-091), no sheets yet
 - Why: ADR-085 step 2, the install order found from the STEP. Nothing is drawn yet; the step sheets are next.

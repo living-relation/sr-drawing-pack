@@ -188,18 +188,18 @@ def draw_view_lines(sh, el, geom, scale, caption=None, min_mm=MIN_LINE_MM, small
         cache.clear()
         cache[key] = thin_small_features(geom['lines'], s, min_mm, small_mm)
     lines, dropped = cache[key]
+    from sheet2d.engines.curves import arc_points, segments_for
     for line in lines:
         sty = STYLE.get(line['style'], 'thin')
         if line['kind'] == 'circle':
             c = line['c']
             r = line['r'] * s
-            sh.circle((cx + (c[0] - uc) * s, cy + (c[1] - vc) * s), r, sty, n=max(12, min(72, int(r * 4))))
+            sh.circle((cx + (c[0] - uc) * s, cy + (c[1] - vc) * s), r, sty, n=segments_for(r))
             continue
         if line['kind'] == 'ellipse':
-            pts = _ellipse_pts(line, 48)
+            pts = _ellipse_pts(line, segments_for(max(line['rx'], line['ry']) * s))
         elif line['kind'] == 'arc':
-            from sheet2d.engines.curves import arc_points
-            pts = arc_points(line, max(8, int(abs(line['a1'] - line['a0']) / (math.pi / 36.0))))
+            pts = arc_points(line, segments_for(line['r'] * s, line['a1'] - line['a0']))
         else:
             pts = line['pts']
         sh.pl([(cx + (p[0] - uc) * s, cy + (p[1] - vc) * s) for p in pts], sty)

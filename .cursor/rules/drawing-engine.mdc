@@ -22,6 +22,8 @@ Where this file and `docs/DECISIONS.md` disagree, DECISIONS wins. Sheet layout r
 - Tangent edges per view: visible (default, ADR-084), hidden or dashed (`tand` lines). Picked when a view is placed
   and editable on any placed view, like every other view option (ADR-084).
 - The user picks each view's scale. Lines shorter than the minimum paper length are dropped.
+- Round edges print round: circles, arcs and ellipses are drawn within 0.005 mm of the true curve on paper
+  (`sheet2d.engines.curves.segments_for`, ADR-095); never a fixed piece count.
 - Detail and section views: the first generation adds one where a fit is hidden inside (an o-ring groove, a press fit;
   ADR-085); after that, the engine only suggests them and the engineer adds them.
 - First generation of an assembly makes the whole package: sheet 1 trimetric + BOM (+ front/top/right if readable),

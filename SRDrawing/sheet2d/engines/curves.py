@@ -195,6 +195,21 @@ def _sweep(a0, a1, amid):
     return a0, a0 - ccw(a1, a0)
 
 
+CHORD_TOL_MM = 0.005  # most a printed chord may stray from its true circle, mm on paper
+MAX_SEGMENTS = 2048
+
+
+def segments_for(r, sweep=2 * math.pi, tol=CHORD_TOL_MM):
+    """Straight pieces needed so a curve of radius r (mm on paper) over `sweep` radians stays within tol of the
+    true curve. A hole then prints round at any size and scale."""
+    r = abs(float(r))
+    sweep = abs(float(sweep))
+    if r <= tol:
+        return max(2, int(math.ceil(sweep / (math.pi / 4))))
+    step = 2.0 * math.acos(1.0 - tol / r)
+    return int(min(MAX_SEGMENTS, max(8, math.ceil(sweep / step))))
+
+
 def arc_points(line, n=24):
     """Points along an arc from a0 to a1. a1 may be less than a0."""
     cx, cy = line['c']
