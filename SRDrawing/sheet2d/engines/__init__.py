@@ -3,7 +3,7 @@
 The sheet asks an engine for one view's lines. Every engine returns the same
 line dicts. Line styles: 'vis' (visible edge), 'thin' (tangent edge), 'tand'
 (tangent edge drawn dashed), 'hid' (hidden edge, dashed: only in the hidden
-lines visible mode) and 'ctr' (centre line).
+lines visible mode), 'ctr' (centre line) and 'thr' (thin thread-symbol line).
 
 The drawing-wide View quality (PRESETS, ADR-077) is the quality every new
 view starts at. The bake-off picked XQ for both: draft is Quick Look, high
@@ -151,7 +151,7 @@ def engine_for_preset(preset):
     return chosen, mode, why
 
 
-LINE_STYLES = ('vis', 'thin', 'tand', 'hid', 'ctr')
+LINE_STYLES = ('vis', 'thin', 'tand', 'hid', 'ctr', 'thr')
 
 
 def normalize_lines(lines):

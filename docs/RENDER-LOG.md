@@ -8,7 +8,7 @@ Every engine change is tested on all three, from the Sparkle Bots hub:
 
 | Slot | Model | Sheets | Status |
 |---|---|---|---|
-| Part | FH-201 flange (one solid cut from the FH-200 STEP) | 1 | run Dec 6 |
+| Part | FH-201 flange (one solid cut from the FH-200 STEP) | 1 | run Dec 6 (x2) |
 | Small assembly | FH-200 Fuel Hanger Billet Assembly rev A | 1 | run Dec 1, Dec 2 (x2) |
 | Large assembly, more than 2 sheets | AOI enclosure (Daniel's pick) | 3+ | run Dec 2 (3 sheets) |
 
@@ -35,6 +35,21 @@ fields from file properties and the signed-in user's initials.
   (6 new in test_title_block_signoff).
 - Results: logo fits its box and keeps its shape; DRAWN shows Rev A's initials and date, APPROVED BY the vault's
   stamp (blank on drafts); projection label prints "3RD ANGLE" once. Views unchanged.
+
+## 2026-12-06 · Part FH-201, FH-200, AOI · mesh-made bodies as outlines, modeled threads as the symbol (ADR-096)
+- Why: Q4a (Daniel). The FH-200 hose clamp is a body of 814 flat facets (mesh-made); FH-201's two M6 tapped holes
+  have modeled helical thread faces. Both printed black.
+- Folder: `2026-12-06-mesh-bodies-threads/` (01 clamp band crops, 02 clamp in all 4 display modes, 03 FH-201
+  tapped holes at 1200 dpi, 04-06 whole sheets before / after). Scripts as in the round-holes entry.
+- Machine: cloud container, 4 CPU, no GPU, `xvfb-run -a`. Code: main `046a8e6` (before) vs branch
+  `claude/q4a-faceted-bodies` (after). Tests: 530 passed, 2 skipped (8 new in test_faceted_and_threads).
+- Times (s, whole package, cold = empty build cache / cached), before -> after:
+  FH-201 10.7 / 9.7 -> 10.3 / 9.5; FH-200 20.2 / 17.0 -> 21.1 / 13.6; AOI 97.9 / 54.2 -> 108.6 / 56.9 (3 sheets).
+  AOI cold +11 s is the thread search on 11,000 free-form faces (still under the 120 s limit; cached under 60 s).
+- Results: clamp band = clean outline + rims in every view and display mode; FH-201 holes = clean rings (the helix
+  is gone; the model's chamfer ring already marks the thread size, so no extra thin circle there). AOI: 58 threads
+  found, sheets unchanged except a few connector pins; no mesh-made bodies. Drawing check names mesh-made bodies.
+- Open: the FH-200 O-ring (segmented tube, 1,439 seams) still draws every seam (BACKLOG).
 
 ## 2026-12-06 · Part FH-201, FH-200, AOI · round holes (ADR-095), checked against Fusion's PDF
 - Why: "octagon holes" defect (2026-12-01). The engine already hands exact circles to the sheet; the sheet drew each

@@ -489,7 +489,22 @@ def document_warnings(doc):
             if el.get('type') == 'note_flag' and el.get('note_key') not in note_keys:
                 warnings.append('note flag %s has no note' % el.get('id'))
     _annotation_warnings(doc, warnings)
+    _faceted_warnings(doc, warnings)
     return warnings
+
+
+def _faceted_warnings(doc, warnings):
+    """A body made from a mesh (many flat facets) is drawn as its outline only; drawings need solid bodies."""
+    from .viewsheet import view_geometry
+    seen = set()
+    for sheet in doc.sheets:
+        for el in sheet.get('elements') or []:
+            geom = view_geometry(el.get('geom')) if el.get('type') == 'view' and el.get('geom') else None
+            for body in (geom or {}).get('faceted') or []:
+                if body not in seen:
+                    seen.add(body)
+                    warnings.append('%s is made of flat facets (a mesh, not a solid): drawn as its outline only. '
+                                    'Use a solid body for a full drawing.' % body)
 
 
 def _annotation_warnings(doc, warnings):
