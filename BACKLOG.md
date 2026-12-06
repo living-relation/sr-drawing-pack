@@ -31,7 +31,7 @@
 - 2026-11-21 (session-start): Daniel's 2026-11-20 answers are not in docs/DECISIONS.md yet: custom editor chosen; data card is the PDM's job, not the app's (changes ADR-022); DXF undecided.
 - [closed 2026-11-22] fusion-lock rule in AGENTS.md: lock retired (Daniel), rule replaced (PR #9).
 - 2026-11-22 (styled sheet): engine gaps for our copy: section takes over a view slot; no BOM, group label, label offset or below-feature detail dimension in the part spec; DXF writer has no CIRCLE / ARC (docs/RESEARCH.md).
-- 2026-11-22 (Daniel): drawing style rules live only in research/_local/out/spike-b/GROK-DRAWING-STYLE-HELP.md (git-ignored). Move the agreed rules into .claude/rules/ after his yes (H7).
+- 2026-11-22 (Daniel): drawing style rules lived only in a git-ignored help file under research/_local/out/spike-b/. Move the agreed rules into .claude/rules/ after his yes (H7). Done: .claude/rules/drawing-style.md.
 
 - 2026-11-22 (editor-slice): one renderer for screen and PDF: have the engine hand its sheet item list (lines, text, hatches) to the page so title block, tables and labels are not written twice (research/editor-slice/README.md, hard part 3).
 - 2026-11-22 (editor-slice): continuation-sheet frame (smaller block, no rev table) is missing in the engine's `frame`; the slice reuses the sheet 1 frame on every sheet.
@@ -56,7 +56,7 @@
 - 2026-11-23 (fast sheet, PR #19): F3D thumbnails 45/45 on the reference assembly, median 0.46 s, max 11.9 s; H25 test done, recommend F3D.
 - 2026-11-23 (fast sheet): bom.json lacks the top assembly's own part number; sr-export change candidate.
 - 2026-11-23 (Daniel): always restate every open question in full (saved to project preferences).
-- 2026-11-23 (rules check): H7 answered by the state protocol ([RULE] -> .claude/rules/): move the style rules from research/_local/out/spike-b/GROK-DRAWING-STYLE-HELP.md into .claude/rules/drawing-style.md, reconciled with ADR-026 and ADR-033 (next PR).
+- 2026-11-23 (rules check): H7 answered by the state protocol ([RULE] -> .claude/rules/): move the style rules from that git-ignored help file into .claude/rules/drawing-style.md, reconciled with ADR-026 and ADR-033 (next PR).
 - 2026-11-23 (rules check): projects root AGENTS.md prefers Fusion Compute MCP (cloud, no window) over local Fusion; this project used local Fusion for every live test. Repeated; switch.
 - 2026-11-23 (rules check): handbuilt-cad models folder takes AP242 STEP only; check which STEP schema Fusion / sr-export writes.
 - [closed 2026-11-23] H7a: drawing style now in .claude/rules/drawing-style.md (PR #23).
@@ -109,8 +109,8 @@
 - 2026-11-25 (render): the STEP cache (`SRDP_CACHE`, default `~/.cache/sr-drawing-pack`) grows without limit; add a size cap or age cleanup.
 - 2026-11-25 (render): Exact Lines sheets have no centre marks (precomputed views carry no circle list) and the DXF has polylines only; write true ARC/CIRCLE entities from the fitted arcs.
 - 2026-11-25 (render): edge sampling is now the largest cost on big assemblies (23 s of CC-000's 37 s warm); BRepAdaptor per-edge overhead in Python. Next idea: sample in C++ (OCCT) or cache sampled edges with the STEP cache.
-- 2026-11-27 (Grok handoff, v4 defects): stray Exact arcs (some giant, outside the view); AOI handle bar missing in the right view (PR #37 claims fixed, verify); stray lines in the AOI right view; weak golden test (`tests/test_xq_golden.py`). Re-check all on the AOI STEP after the hardware-name fix.
-- 2026-11-27 (Grok handoff): after views are cheap, mesh + edge time (~28 s on AOI) is the next speed target if Exact cached is still over 60 s.
+- 2026-11-27 (engine handoff, v4 defects): stray Exact arcs (some giant, outside the view); AOI handle bar missing in the right view (PR #37 claims fixed, verify); stray lines in the AOI right view; weak golden test (`tests/test_xq_golden.py`). Re-check all on the AOI STEP after the hardware-name fix.
+- 2026-11-27 (engine handoff): after views are cheap, mesh + edge time (~28 s on AOI) is the next speed target if Exact cached is still over 60 s.
 - 2026-11-27 (Daniel, D9a): turn on "Automatically delete head branches" on GitHub; agent sessions cannot delete branches (proxy refuses).
 - 2026-11-30 (editor shell): `.srdrawing` reader / writer go in `SRDrawing/drawing_editor/docio.py` once docs/engine/srdrawing-schema.md is on main; the schema needs the view link (`parent`, `side`, `linked`) and the 2D view lines, so a reopened drawing shows lines without the model.
 - 2026-11-30 (editor shell): the engine projects front, top, right and trimetric only (`sheet2d.project`); projected left, bottom and back views, and projections of side views, need new view directions there.

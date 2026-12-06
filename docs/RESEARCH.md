@@ -771,7 +771,7 @@ Status of each step from Fusion model to a new rev, as of 2026-11-25. Proposals 
 - Four work streams in parallel, each its own branch, PR and STATE file, planned with workstation-core wizard (tests first) and run by one agent each: S1 Fusion add-in, S2 engine (sheets, drawing file, fingerprints), S3 editor, S4 vault changes in the EasyPDM fork (Daniel's go needed: sparkCAD is read-only for agents here).
 - Tools already connected: the local Autodesk Fusion MCP and Fusion Compute (live add-in tests, under the fusion-desktop lock), Autodesk Product Help and Context7 (API docs). No new connector found that helps more.
 
-## XQ speed and SR Fastener hardware (2026-11-26, Grok handoff; 2026-11-27, ADR-065)
+## XQ speed and SR Fastener hardware (2026-11-26 handoff; 2026-11-27, ADR-065)
 Work PC (RTX 5060), views front/top/right/trimetric, AOI at 1:3, RTR at 1:30; engine `total_s` in seconds.
 
 | Run | AOI Exact cold | AOI Exact cached | AOI Quick cached | RTR Exact cold | RTR Exact cached | RTR Quick cached |

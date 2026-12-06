@@ -117,7 +117,7 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
 - This repo owns requirements, rules, decisions and the plan.
 - This repo also holds the drawing engine and editor: the `SRDrawing/` Fusion add-in, `tests/`, `tools/`,
   `dev/` and `docs/engine/`, joined from sr-drawing-pdf with its full history (ADR-065).
-- Claude owns engine and editor work (Daniel, 2026-11-27); Grok no longer does. sr-drawing-pdf is archived and
+- Claude owns engine and editor work (Daniel, 2026-11-27). sr-drawing-pdf is archived and
   read-only; nothing new goes there.
 
 ## Skills to load (declared, not committed)
