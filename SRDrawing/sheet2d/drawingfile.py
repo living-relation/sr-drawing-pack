@@ -114,6 +114,8 @@ def _view_record(geom):
         'extent': list(geom['extent']),
         'px_per_model_mm': geom.get('px_per_model_mm'),
     })
+    if geom.get('faceted'):
+        record['faceted'] = list(geom['faceted'])
     record['lines'] = [_clean_line(line) for line in geom['lines']]
     if geom.get('shade'):
         from .picture import to_record
@@ -186,7 +188,8 @@ def read_drawing_file(path, register=True):
                                          'extent': view['extent'], 'style': view.get('style'),
                                          'quality': view.get('quality'), 'tangent': view.get('tangent'),
                                          'shade': from_record(view.get('shade')),
-                                         'px_per_model_mm': view.get('px_per_model_mm')})
+                                         'px_per_model_mm': view.get('px_per_model_mm'),
+                                         'faceted': view.get('faceted') or []})
     source = data.get('source') or {}
     return {'document': document, 'views': views,
             'source': {'step_name': source.get('step_name'), 'step_sha256': source.get('step_sha256')}}

@@ -122,7 +122,7 @@ def load_shape(step, sha=None):
 # (ADR-053 caches the read; this keeps what comes after it). In memory for the editor's later views, on disk
 # for the next SR Drawing click. b1: the layout of the saved tuple; a new layout needs a new tag.
 # A big assembly's build is hundreds of MB (the AOI: 473 MB), so the disk keeps only the newest few.
-BUILD_TAG = 'b1'
+BUILD_TAG = 'b3'
 BUILD_MEMO_SIZE = 2
 BUILD_DISK_KEEP = 3
 _BUILD_MEMO = {}
@@ -168,9 +168,9 @@ def _save_build(key, build):
     """Keep the build in memory and on disk. The hardware solids are dropped first: the views use only their
     edges and triangles."""
     import pickle
-    V, F, CN, points, counts, tangent, analytic, hardware, unique_solids = build
+    V, F, CN, points, counts, tangent, analytic, hardware, unique_solids, faceted, threads = build
     build = (V, F, CN, points, counts, tangent, analytic,
-             [(None, edges, tris) for _solid, edges, tris in hardware], unique_solids)
+             [(None, edges, tris) for _solid, edges, tris in hardware], unique_solids, faceted, threads)
     _remember_build(key, build)
     path = _build_path(key)
     tmp = path + '.%d.tmp' % os.getpid()
@@ -389,7 +389,7 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
     key = _build_key(sha, defl, step_len)
     build = _load_build(key)
     if build is not None:
-        V, F, CN, points, counts, tangent, analytic, hardware, unique_solids = build
+        V, F, CN, points, counts, tangent, analytic, hardware, unique_solids, faceted, threads = build
         mesh_s = time.perf_counter() - t_mesh
         edge_s = 0.0
     else:
@@ -398,21 +398,24 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
             V, F, CN = _mesh_arrays(shape, defl)
             mesh_s = time.perf_counter() - t_mesh
             t_edge = time.perf_counter()
-            plain, hardware = _hardware_split(shape, part_names)
-            if hardware:
+            plain, plain_names, faceted = _facet_split(shape, part_names, step_len)
+            plain, hardware = _hardware_split(plain, plain_names) if plain is not None else (None, [])
+            if hardware or plain is None:
                 if plain is None:
                     points, counts, tangent, analytic = _empty_edges()
                 else:
                     points, counts, tangent, analytic = _edges(plain, defl, step_len, workers)
                 hardware = [(solid, _edges(solid, defl, step_len, 1), _solid_triangles(solid)) for solid in hardware]
             else:
-                points, counts, tangent, analytic = _edges(shape, defl, step_len, workers)
+                points, counts, tangent, analytic = _edges(plain, defl, step_len, workers)
+            threads = _find_threads(plain) if plain is not None else []
             edge_s = time.perf_counter() - t_edge
             unique_solids = None
         else:
-            V, F, CN, points, counts, tangent, analytic, hardware, unique_solids, mesh_s, edge_s = repeated
-        V, F, CN, points, counts, tangent, analytic, hardware, unique_solids = _save_build(
-            key, (V, F, CN, points, counts, tangent, analytic, hardware, unique_solids))
+            V, F, CN, points, counts, tangent, analytic, hardware, unique_solids, faceted, threads, mesh_s, edge_s = \
+                repeated
+        V, F, CN, points, counts, tangent, analytic, hardware, unique_solids, faceted, threads = _save_build(
+            key, (V, F, CN, points, counts, tangent, analytic, hardware, unique_solids, faceted, threads))
     depth = _Depth(V, F)
     views = {}
     per = {}
@@ -429,11 +432,15 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
         zb, to_win, dz, px, shade = depth.render(c, r, u, ext_r, ext_u, view_res[name], shaded=style == 'shaded')
         use_points, use_counts, use_tangent, use_analytic, masks = _with_hardware_outline(
             points, counts, tangent, analytic, hardware, r, u)
+        use_points, use_counts, use_tangent, use_analytic = _with_facet_outline(
+            use_points, use_counts, use_tangent, use_analytic, faceted, c)
         lines = _view_lines(
             V, F, CN, use_points, use_counts, use_tangent, use_analytic,
             c, r, u, zb, to_win, dz, px, defl, name, view_qualities[name] == 'high',
             show_tangents=view_tangents[name] != 'hidden', masks=masks,
             span=max(ext_r, ext_u), wire=style == 'wireframe', hidden=style == 'hidden_dashed')
+        lines.extend(_thread_lines(threads, c, r, u, zb, to_win, dz, px, defl, wire=style == 'wireframe',
+                                   analytic=analytic))
         lines = apply_tangent(_thin_polylines(lines, SIMPLIFY_PX * px), view_tangents[name])
         us = [p[0] for line in lines for p in _pts_of(line)]
         vs = [p[1] for line in lines for p in _pts_of(line)]
@@ -447,6 +454,7 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
             'tangent': view_tangents[name],
             'shade': shade,
             'px_per_model_mm': 1.0 / px if px else None,
+            'faceted': sorted({body or 'unnamed body' for body, _data in faceted}),
             'lines': lines,
             'extent': (min(us), max(us), min(vs), max(vs)),
             'seconds': time.perf_counter() - tv,
@@ -464,6 +472,7 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
         'per_view': per,
         'res': res,
         'unique_solids': unique_solids,
+        'faceted': sorted({name or 'unnamed body' for name, _data in faceted}),
     }
     return views, timing
 
@@ -681,6 +690,8 @@ def _repeated_build(shape, defl, step, part_names=None, workers=None):
     verts_all, faces_all, cn_all = [], [], []
     plain_pts, plain_counts, plain_tan, plain_an = [], [], [], []
     hardware = []
+    faceted = []
+    threads = []
     vcount = 0
     mesh_s = edge_s = 0.0
     protos = [groups[key][0][0] for key in order]
@@ -692,7 +703,11 @@ def _repeated_build(shape, defl, step, part_names=None, workers=None):
         t_mesh = time.perf_counter()
         verts, faces, cn = _mesh_arrays(proto, defl)
         mesh_s += time.perf_counter() - t_mesh
-        fastener = _is_fastener(proto, proto_name)
+        t_edge = time.perf_counter()
+        facets = _facet_edges(proto, step)
+        edge_s += time.perf_counter() - t_edge
+        fastener = facets is None and _is_fastener(proto, proto_name)
+        proto_threads = [] if facets is not None else _find_threads(proto)
         for _solid, center, _name in groups[key]:
             delta = center - origin
             moved = verts + delta
@@ -700,6 +715,11 @@ def _repeated_build(shape, defl, step, part_names=None, workers=None):
             faces_all.append(faces + vcount)
             cn_all.append(cn)
             vcount += len(moved)
+            if facets is not None:
+                fp, fc, ft, fa, normals, crease = facets
+                faceted.append((_name, (fp + delta, fc, ft, fa, normals, crease)))
+                continue
+            threads.extend((o + delta,) + tuple(rest) for o, *rest in proto_threads)
             shifted = _shift_edges(edges, delta)
             if fastener:
                 hardware.append((_solid, shifted, moved[faces]))
@@ -720,7 +740,7 @@ def _repeated_build(shape, defl, step, part_names=None, workers=None):
     else:
         points, counts, tangent, analytic = _empty_edges()
     return (np.concatenate(verts_all), np.concatenate(faces_all), np.concatenate(cn_all),
-            points, counts, tangent, analytic, hardware, len(order), mesh_s, edge_s)
+            points, counts, tangent, analytic, hardware, len(order), faceted, threads, mesh_s, edge_s)
 
 
 def _shift_edges(edges, delta):
@@ -879,6 +899,373 @@ def _compound(solids):
     for solid in solids:
         builder.Add(compound, solid)
     return compound
+
+
+# A modeled thread (helical faces) draws as the standard thread symbol (ASME Y14.6 simplified): the helix
+# edges are left out, and a thin circle marks the thread's other diameter. In the end view that circle is a 3/4
+# arc; in a side view it is two thin lines along the thread, hidden inside a tapped hole like any edge.
+HELIX_MIN_TURN = 1.5 * 3.141592653589793
+THREAD_SIDE_COS = 0.3
+THREAD_END_COS = 0.98
+_THREAD_FACES = {}
+
+
+def _helix(points):
+    """(point on axis, axis, radius, axial start, axial end) when the points follow a helix, else None."""
+    import numpy as np
+    pts = np.asarray(points, float)
+    if len(pts) < 12:
+        return None
+    d2 = np.gradient(np.gradient(pts, axis=0), axis=0)
+    if not np.isfinite(d2).all() or np.abs(d2).max() < 1e-12:
+        return None
+    axis = np.linalg.svd(d2, full_matrices=False)[2][-1]
+    mid = pts.mean(0)
+    rel = pts - mid
+    along = rel @ axis
+    flat = rel - along[:, None] * axis
+    reach = np.linalg.norm(flat, axis=1)
+    if reach.max() < 1e-6:
+        return None
+    e1 = flat[int(np.argmax(reach))] / reach.max()
+    e2 = np.cross(axis, e1)
+    x, y = flat @ e1, flat @ e2
+    a = np.c_[2 * x, 2 * y, np.ones_like(x)]
+    cx, cy, c = np.linalg.lstsq(a, x * x + y * y, rcond=None)[0]
+    r = float(np.sqrt(max(c + cx * cx + cy * cy, 0.0)))
+    if r < 1e-6 or np.abs(np.hypot(x - cx, y - cy) - r).max() > 0.03 * r:
+        return None
+    turn = np.unwrap(np.arctan2(y - cy, x - cx))
+    if abs(float(turn[-1] - turn[0])) < HELIX_MIN_TURN or np.ptp(along) < 0.05 * r:
+        return None
+    origin = mid + cx * e1 + cy * e2
+    z = (pts - origin) @ axis
+    return origin, axis, r, float(z.min()), float(z.max())
+
+
+def _edge_points(edge, n=160):
+    import numpy as np
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    curve = BRepAdaptor_Curve(edge)
+    params = np.linspace(curve.FirstParameter(), curve.LastParameter(), n)
+    out = np.zeros((n, 3))
+    for i, t in enumerate(params):
+        p = curve.Value(float(t))
+        out[i] = (p.X(), p.Y(), p.Z())
+    return out
+
+
+def _thread_face(face):
+    """The thread a helical face belongs to, as (origin, axis, r_min, r_max, z0, z1, internal), or None.
+    Only a free-form face with a helix edge counts. Kept per process: every edge of the face asks."""
+    import numpy as np
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_BSplineSurface, GeomAbs_Line, GeomAbs_Circle
+    from OCP.TopAbs import TopAbs_EDGE
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    try:
+        if BRepAdaptor_Surface(face).GetType() != GeomAbs_BSplineSurface:
+            return None
+    except Exception:
+        return None
+    key = hash(face)
+    for known, value in _THREAD_FACES.get(key, ()):
+        if known.IsSame(face):
+            return value
+    helices = []
+    explorer = TopExp_Explorer(face, TopAbs_EDGE)
+    while explorer.More():
+        edge = _cast(TopoDS, 'Edge')(explorer.Current())
+        try:
+            if BRepAdaptor_Curve(edge).GetType() not in (GeomAbs_Line, GeomAbs_Circle):
+                found = _helix(_edge_points(edge))
+                if found is not None:
+                    helices.append(found)
+        except Exception:
+            pass
+        explorer.Next()
+    value = None
+    if helices:
+        origin, axis = helices[0][0], helices[0][1]
+        radii = [h[2] for h in helices]
+        z = []
+        for h in helices:
+            shift = float((h[0] - origin) @ axis)
+            z.extend([h[3] + shift, h[4] + shift])
+        value = (origin, axis, min(radii), max(radii), min(z), max(z), _faces_axis(face, origin, axis))
+    _THREAD_FACES.setdefault(key, []).append((face, value))
+    if len(_THREAD_FACES) > 4096:
+        _THREAD_FACES.clear()
+    return value
+
+
+def _faces_axis(face, origin, axis):
+    """True when the face looks toward the thread axis: a tapped hole, not a screw."""
+    import numpy as np
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.BRepLProp import BRepLProp_SLProps
+    from OCP.TopAbs import TopAbs_REVERSED
+    surface = BRepAdaptor_Surface(face)
+    u0, u1 = surface.FirstUParameter(), surface.LastUParameter()
+    v0, v1 = surface.FirstVParameter(), surface.LastVParameter()
+    votes = 0
+    for fu in (0.25, 0.5, 0.75):
+        for fv in (0.25, 0.5, 0.75):
+            props = BRepLProp_SLProps(surface, u0 + fu * (u1 - u0), v0 + fv * (v1 - v0), 1, 1e-6)
+            if not props.IsNormalDefined():
+                continue
+            n = props.Normal()
+            normal = np.array([n.X(), n.Y(), n.Z()])
+            if face.Orientation() == TopAbs_REVERSED:
+                normal = -normal
+            p = props.Value()
+            rel = np.array([p.X(), p.Y(), p.Z()]) - origin
+            radial = rel - (rel @ axis) * axis
+            votes += 1 if float(normal @ radial) < 0 else -1
+    return votes > 0
+
+
+def _find_threads(shape):
+    """Every modeled thread in the shape, one per axis: (origin, axis, r_min, r_max, z0, z1, internal)."""
+    import numpy as np
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+    found = []
+    explorer = TopExp_Explorer(shape, TopAbs_FACE)
+    while explorer.More():
+        thread = _thread_face(_cast(TopoDS, 'Face')(explorer.Current()))
+        if thread is not None:
+            found.append(thread)
+        explorer.Next()
+    merged = []
+    for origin, axis, r0, r1, z0, z1, internal in found:
+        for i, (o, a, mr0, mr1, mz0, mz1, inside) in enumerate(merged):
+            rel = origin - o
+            off = np.linalg.norm(rel - (rel @ a) * a)
+            if abs(float(axis @ a)) > 0.999 and off < 0.05 * max(r1, mr1):
+                sign = 1.0 if float(axis @ a) > 0 else -1.0
+                shift = float(rel @ a)
+                zs = [shift + sign * z0, shift + sign * z1]
+                merged[i] = (o, a, min(mr0, r0), max(mr1, r1), min(mz0, *zs), max(mz1, *zs), inside)
+                break
+        else:
+            merged.append((origin, axis, r0, r1, z0, z1, internal))
+    return merged
+
+
+def _thread_lines(threads, toward, right, up, image, to_win, dz, px, defl, wire=False, analytic=()):
+    """Thin thread-symbol lines ('thr') of one view, visible parts only. No end circle where the model
+    already has a round edge of that size on the thread (a chamfer to the thread diameter)."""
+    import numpy as np
+    lines = []
+    rims = [(np.asarray(i['o'], float), float(i['r'])) for i in analytic if i and i.get('r')]
+    t = np.asarray(toward, float)
+    for origin, axis, r0, r1, z0, z1, internal in threads:
+        o = np.asarray(origin, float)
+        a = np.asarray(axis, float)
+        r = r1 if internal else r0
+        if r1 - r0 < 1e-3:
+            continue
+        cos = abs(float(a @ t))
+        runs = []
+        if cos < THREAD_SIDE_COS:
+            w = np.cross(a, t)
+            w /= np.linalg.norm(w)
+            z = np.linspace(z0, z1, 2)
+            for side in (1.0, -1.0):
+                runs.append(o + z[:, None] * a + side * r * w)
+        elif not any(abs(rr - r) < 0.08 * r and np.linalg.norm((c - o) - ((c - o) @ a) * a) < 0.08 * r
+                     for c, rr in rims):
+            e1 = np.asarray(right, float) - (np.asarray(right, float) @ a) * a
+            e1 /= np.linalg.norm(e1)
+            e2 = np.cross(a, e1)
+            if float(e2 @ np.asarray(up, float)) < 0:
+                e2 = -e2
+            sweep = (0.5 * np.pi, 2.0 * np.pi) if cos >= THREAD_END_COS else (0.0, 2.0 * np.pi)
+            th = np.linspace(sweep[0], sweep[1], 96)
+            ring = r * (np.cos(th)[:, None] * e1 + np.sin(th)[:, None] * e2)
+            # The open end of the thread is the one the viewer sees more of. A hole that meets a slanted face
+            # has its mouth where the circle comes out of the part, so each point moves out along the axis
+            # until it is in sight.
+            best = None
+            for end, out in ((z0, -1.0), (z1, 1.0)):
+                run = o + end * a + ring
+                if wire:
+                    seen = np.ones(len(run), bool)
+                else:
+                    seen = np.zeros(len(run), bool)
+                    for step in np.linspace(0.0, 2.0 * r, 41):
+                        moved = run + (out * step) * a
+                        hit = ~seen & _visible(moved, image, to_win, dz * (2.5 * px + defl))
+                        run[hit] = moved[hit]
+                        seen |= hit
+                        if seen.all():
+                            break
+                if best is None or seen.mean() > best[0] + 1e-9:
+                    best = (float(seen.mean()), run, seen)
+            if best[0] > 0:
+                runs.append(best[1])
+        for run in runs:
+            dense = _densify(run, max(px, 1e-6))
+            vis = np.ones(len(dense), bool) if wire else _visible(dense, image, to_win, dz * (2.5 * px + defl))
+            flat = np.c_[dense @ right, dense @ up]
+            start = None
+            for i in range(len(dense) + 1):
+                on = i < len(dense) and vis[i]
+                if on and start is None:
+                    start = i
+                elif not on and start is not None:
+                    piece = flat[start:i]
+                    if i - start >= 2 and np.linalg.norm(np.diff(piece, axis=0), axis=1).sum() >= 0.5 * r:
+                        lines.append({'kind': 'poly', 'style': 'thr',
+                                      'pts': [(float(x), float(y)) for x, y in piece]})
+                    start = None
+    return lines
+
+
+# A body made of many small flat faces (a mesh turned into a solid, often a bought part) draws as its outline:
+# the sharp edges always, and a smooth facet edge only where it is the body's silhouette in that view. Every
+# other facet edge would fill the body with lines.
+FACET_MIN_FACES = 40
+FACET_PLANAR_SHARE = 0.9
+FACET_SMOOTH_SHARE = 0.25
+CREASE_DEG = 30.0
+
+
+def _facet_edges(solid, step):
+    """Edge data for a faceted body, or None when the body is a real solid.
+
+    Returns (points, counts, tangent, analytic, normals, crease). normals holds each edge's two outward face
+    normals; crease is True for an edge between faces that meet at CREASE_DEG or more, or on a curved face.
+    """
+    import numpy as np
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from OCP.GCPnts import GCPnts_QuasiUniformDeflection
+    from OCP.GeomAbs import GeomAbs_Line
+    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
+    from OCP.TopExp import TopExp, TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+    from OCP.collections import (
+        IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher as Map,
+    )
+    mapped = Map()
+    TopExp.MapShapesAndAncestors_s(solid, TopAbs_EDGE, TopAbs_FACE, mapped)
+    n_faces = n_planar = 0
+    explorer = TopExp_Explorer(solid, TopAbs_FACE)
+    while explorer.More():
+        n_faces += 1
+        n_planar += _plane_normal(_cast(TopoDS, 'Face')(explorer.Current())) is not None
+        explorer.Next()
+    if n_faces < FACET_MIN_FACES or n_planar < FACET_PLANAR_SHARE * n_faces:
+        return None
+    cos_crease = np.cos(np.radians(CREASE_DEG))
+    pts, counts, normals, crease = [], [], [], []
+    smooth = total = 0
+    for index in range(1, mapped.Extent() + 1):
+        edge = _cast(TopoDS, 'Edge')(mapped.FindKey(index))
+        if BRep_Tool.Degenerated_s(edge):
+            continue
+        faces = [_cast(TopoDS, 'Face')(face) for face in mapped.FindFromIndex(index)]
+        pair = [_plane_normal(face) for face in faces[:2]]
+        total += 1
+        if len(faces) >= 2 and pair[0] is not None and pair[1] is not None:
+            is_crease = float(np.dot(pair[0], pair[1])) <= cos_crease
+            pair_n = np.stack(pair)
+        else:
+            is_crease = True
+            pair_n = np.full((2, 3), np.nan)
+        smooth += 0 if is_crease else 1
+        try:
+            curve = BRepAdaptor_Curve(edge)
+            if curve.GetType() == GeomAbs_Line:
+                p = curve.Value(curve.FirstParameter())
+                q = curve.Value(curve.LastParameter())
+                sampled = np.array([[p.X(), p.Y(), p.Z()], [q.X(), q.Y(), q.Z()]])
+            else:
+                deflect = GCPnts_QuasiUniformDeflection(curve, step)
+                if not deflect.IsDone() or deflect.NbPoints() < 2:
+                    continue
+                sampled = np.array([[deflect.Value(j).X(), deflect.Value(j).Y(), deflect.Value(j).Z()]
+                                    for j in range(1, deflect.NbPoints() + 1)])
+        except Exception:
+            continue
+        pts.append(sampled)
+        counts.append(len(sampled))
+        normals.append(pair_n)
+        crease.append(is_crease)
+    if not total or smooth < FACET_SMOOTH_SHARE * total or not pts:
+        return None
+    dense, new_counts = _densify_many(pts, step)
+    k = len(new_counts)
+    return (dense, np.asarray(new_counts, int), np.zeros(k, bool), [None] * k,
+            np.stack(normals), np.asarray(crease, bool))
+
+
+def _plane_normal(face):
+    """Outward normal of a flat face, or None for a curved one."""
+    import numpy as np
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_Plane
+    from OCP.TopAbs import TopAbs_REVERSED
+    try:
+        surface = BRepAdaptor_Surface(face)
+        if surface.GetType() != GeomAbs_Plane:
+            return None
+        position = surface.Plane().Position()
+        d = position.Direction()
+        direct = position.Direct()
+    except Exception:
+        return None
+    n = np.array([d.X(), d.Y(), d.Z()]) * (1.0 if direct else -1.0)
+    return -n if face.Orientation() == TopAbs_REVERSED else n
+
+
+def _facet_split(shape, part_names, step):
+    """(other solids as one shape or None, their names, faceted bodies as (name, facet edge data))."""
+    solids = _solid_list(shape)
+    if not solids:
+        return shape, list(part_names or []), []
+    names = list(part_names or [])
+    if len(names) < len(solids):
+        names += [''] * (len(solids) - len(names))
+    rest, rest_names, faceted = [], [], []
+    for solid, name in zip(solids, names):
+        data = _facet_edges(solid, step)
+        if data is None:
+            rest.append(solid)
+            rest_names.append(name)
+        else:
+            faceted.append((name, data))
+    if not faceted:
+        return shape, names, []
+    return (_compound(rest) if rest else None), rest_names, faceted
+
+
+def _with_facet_outline(points, counts, tangent, analytic, faceted, toward):
+    """Add each faceted body's sharp edges and the facet edges on its silhouette in this view."""
+    import numpy as np
+    chunks = [(points, counts, tangent, list(analytic))]
+    t = np.asarray(toward, float)
+    for _name, (fp, fc, ft, fa, normals, crease) in faceted:
+        if not len(fc):
+            continue
+        d = np.nan_to_num(normals @ t)
+        keep = crease | ((d[:, 0] > 1e-9) != (d[:, 1] > 1e-9))
+        if keep.any():
+            kept = np.nonzero(keep)[0]
+            chunks.append((_take_edges(fp, fc, keep), fc[keep], ft[keep], [fa[i] for i in kept]))
+    if len(chunks) == 1:
+        return points, counts, tangent, analytic
+    chunks = [c for c in chunks if len(c[1])]
+    analytic_out = []
+    for c in chunks:
+        analytic_out.extend(c[3])
+    return (np.concatenate([c[0] for c in chunks]), np.concatenate([c[1] for c in chunks]).astype(int),
+            np.concatenate([c[2] for c in chunks]).astype(bool), analytic_out)
 
 
 def _is_fastener(solid, name=''):
@@ -1306,6 +1693,8 @@ def _sample_edges(args):
             continue
         faces = [_cast(TopoDS, 'Face')(face) for face in mapped.FindFromIndex(index)]
         if len(faces) == 1 and BRep_Tool.IsClosed_s(edge, faces[0]):
+            continue
+        if any(_thread_face(face) is not None for face in faces):
             continue
         is_tan = False
         if len(faces) >= 2:

@@ -24,7 +24,7 @@ from sheet2d.render import render_sheets
 LAYERS = {
     'vis': 'VISIBLE', 'thin': 'THIN', 'tan': 'TANGENT', 'ctr': 'CENTER', 'hid': 'HIDDEN', 'dim': 'DIMENSION',
     'border': 'BORDER', 'tb': 'TITLE', 'phantom': 'PHANTOM', 'expl': 'EXPLODE', 'cut': 'CUTTING',
-    'detail': 'DETAIL', 'tand': 'TANGENT_DASHED',
+    'detail': 'DETAIL', 'tand': 'TANGENT_DASHED', 'thr': 'THREAD',
 }
 TEXT_LAYER = 'TEXT'
 FILL_LAYER = 'DIMENSION'

@@ -1002,3 +1002,28 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: a fixed piece count per curve (too coarse for big holes, wasted on tiny ones).
 - Supersedes: none.
 - Reopen if: PDFs grow too large from curve pieces, or the PDF writer gains true arc output.
+
+## ADR-096: Drawings come from solid bodies; mesh-made bodies draw as outlines, modeled threads as the symbol (2026-12-06, Daniel, Q4a)
+- Status: Accepted
+- Context: the FH-200 hose clamp band printed as a black patch (ours and Fusion's, ADR-095) and FH-201's two M6
+  tapped holes printed as black dots. Checked in the STEP: the clamp is a body of 814 flat facets (a mesh turned
+  into a solid, as bought); FH-201's holes have modeled helical thread faces. F3D to STEP keeps exact solids
+  (planes, cylinders, cones, B-splines); it does not make meshes. Daniel: drawings are made from parametric solid or
+  surface bodies (mostly F3D); a mesh body most likely started as a solid.
+- Decision:
+  - Drawings are made from solid or surface bodies only. A body of many flat facets (at least 40 faces, 90% flat,
+    a quarter of its edges between nearly level facets) is drawn as its outline: its sharp edges (facets meeting
+    at 30 degrees or more) always, and a smooth facet seam only where it is the silhouette in that view. The drawing
+    check names each such body and asks for a solid (`sheet2d.model._faceted_warnings`).
+  - A modeled thread (free-form faces with helix edges) draws as the standard thread symbol (ASME Y14.6
+    simplified, the SOLIDWORKS cosmetic thread look): the helix edges are left out; a thin line (`thr` style,
+    0.18 mm, DXF layer THREAD) marks the other thread diameter: a 3/4 circle in the end view, a full circle at the
+    open end in a slanted view, two lines along the thread in a side view. Inside a tapped hole the side lines are
+    hidden like any edge. No end circle where the model already has a round edge of that size (a chamfer to the
+    thread diameter).
+  - Shading stays a per-view display mode (ADR-074 "shaded with edges"); no per-body shading.
+- Rejected: hiding the facets by drawing packed lines thin (ADR-095, still black); shading only the mesh body
+  (a new view feature; the outline already reads clearly, Daniel's idea kept as a fallback).
+- Supersedes: the packed-edges BACKLOG line of 2026-12-06.
+- Reopen if: a needed part only exists as a mesh, or an O-ring-style segmented tube (many tangent pieces) still
+  prints dark.
