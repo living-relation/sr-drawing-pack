@@ -25,12 +25,13 @@ def test_values_sit_clear_of_labels():
     info = {
         'project': 'Spark Robotic / Rig 4', 'title': 'BRACKET', 'pn': 'SR-14',
         'rev': 'A', 'material': 'AL 6061', 'scale': '1:2', 'units': 'mm',
-        'size': 'B', 'date': '2026-11-26', 'drawn': 'DL', 'source': 'FUSION',
+        'size': 'B', 'date': '2026-11-26', 'drawn': 'DL', 'drawn_date': '2026-11-26', 'approved': 'RB',
+        'approved_date': '2026-11-27', 'source': 'FUSION',
     }
     for size in SIZES:
         tpl = default_template(size)
         for box in tpl['boxes']:
-            if box['field'] in ('angle', 'tol'):
+            if box['field'] in ('angle', 'tol', 'logo'):
                 continue
             value = field_text(box['field'], info, 1, 1, box.get('text') or '')
             place = value_place(box['w'], box['h'], value, 4.6 if box['field'] == 'title' else 3.2, False)

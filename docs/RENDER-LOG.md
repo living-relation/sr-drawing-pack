@@ -26,6 +26,16 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-06 · Part FH-201, FH-200, AOI · title block: Spark logo, DRAWN + APPROVED BY (ADR-097)
+- Why: Q5a (Daniel): Spark logo plus DRAWN and APPROVED BY boxes, no CHECKED; saved formats that always get used.
+- Folder: `2026-12-06-title-block/` (01 title block before, 02 before / after draft / after mock release,
+  03 part FH-201 sheet, 04 AOI sheet 1). The logo comes from a company format file in the PC formats folder
+  (`SR_DRAWING_FORMATS`), never from this repo.
+- Code: main `046a8e6` (before) vs branch `claude/q5a-title-block` (after). Tests: 528 passed, 2 skipped
+  (6 new in test_title_block_signoff).
+- Results: logo fits its box and keeps its shape; DRAWN shows Rev A's initials and date, APPROVED BY the vault's
+  stamp (blank on drafts); projection label prints "3RD ANGLE" once. Views unchanged.
+
 ## 2026-12-06 · Part FH-201, FH-200, AOI · round holes (ADR-095), checked against Fusion's PDF
 - Why: "octagon holes" defect (2026-12-01). The engine already hands exact circles to the sheet; the sheet drew each
   with `r * 4` straight pieces (12 for a 19 mm hole at 1:3). Fix: as many pieces as keep every chord within
