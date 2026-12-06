@@ -22,6 +22,7 @@ STY = {
     'cut': (0.60, (10, 2, 2, 2)),
     'detail': (0.50, (7, 1.8)),
     'tan': (0.25, None),
+    'thr': (0.18, None),  # thread symbol (ASME Y14.6 simplified)
     'tand': (0.18, (1.5, 1.0)),  # tangent edge, drawn dashed (ADR-074)
 }
 

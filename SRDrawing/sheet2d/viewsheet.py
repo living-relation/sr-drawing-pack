@@ -40,7 +40,7 @@ SMALL_FEATURE_MM = 3.0  # a feature smaller than this on paper keeps only its ou
 REGION = (16.0, 67.0, PW - 16.0, PH - 16.0)
 GAP = 16.0           # between views, room for dimensions
 CAPTION_ROOM = 9.0   # under a view that prints a caption
-STYLE = {'vis': 'vis', 'thin': 'thin', 'ctr': 'ctr', 'hid': 'hid', 'tand': 'tand'}
+STYLE = {'vis': 'vis', 'thin': 'thin', 'ctr': 'ctr', 'hid': 'hid', 'tand': 'tand', 'thr': 'thr'}
 
 _GEOM = {}
 
