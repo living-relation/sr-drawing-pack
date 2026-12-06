@@ -987,3 +987,18 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: calls from the engineer's PC or browser with a personal key; free-form edits outside the command list.
 - Supersedes: none (answers P19).
 - Reopen if: the company changes its AI or data policy, or the Electrical Inventory setup changes.
+
+## ADR-095: Round edges print round; the clamp band check against Fusion (2026-12-06, Claude Code, clear-winner call)
+- Status: Accepted
+- Context: holes printed as 10- to 12-sided shapes (RENDER-LOG 2026-12-01 "octagon holes"). The engine already
+  hands exact circles, arcs and ellipses to the sheet (ADR-083); the sheet drew a circle with `r * 4` straight pieces
+  (at least 12), so a 19 mm hole at 1:3 became a 12-sided shape. Checked against Fusion's FH-200 PDF (ADR-093).
+- Decision: the sheet draws circles, arcs and ellipses with as many straight pieces as it takes to stay within
+  0.005 mm of the true curve on paper (`sheet2d.engines.curves.segments_for`, `CHORD_TOL_MM`). The editor's picture
+  and the PDF both come from these pieces; the DXF keeps true circles and arcs.
+- Correction to ADR-093's context: at 600 dpi, Fusion's own PDF also prints the FH-200 hose clamp band's packed
+  facet edges as a black patch, so the band is not a defect of our engine alone. A packed-lines-print-thin rule was
+  tried and left out: at that density thin lines still merge, so it changed little.
+- Rejected: a fixed piece count per curve (too coarse for big holes, wasted on tiny ones).
+- Supersedes: none.
+- Reopen if: PDFs grow too large from curve pieces, or the PDF writer gains true arc output.
