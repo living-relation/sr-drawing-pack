@@ -68,6 +68,8 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 - Auto insert and auto annotate options at generation time, and in the app per sheet or per view.
 - Auto-placeable at generation or per sheet: item numbers, hole table, hole and thread callouts,
   feature dimensions, weld marks, hole center lines, hole center marks.
+- Text callouts: plain text placed anywhere, with or without leaders (ADR-099).
+- Every leader tip snaps to any edge or vertex in the drawing and stays attached to it (ADR-099).
 
 ### Views
 
