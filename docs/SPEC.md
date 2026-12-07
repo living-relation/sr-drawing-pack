@@ -70,6 +70,8 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
   feature dimensions, weld marks, hole center lines, hole center marks.
 - Text callouts: plain text placed anywhere, with or without leaders (ADR-099).
 - Every leader tip snaps to any edge or vertex in the drawing and stays attached to it (ADR-099).
+- Balloon number follows the part its leader is snapped to; a note flag keeps its first note; rev markers have no
+  leader (ADR-100).
 
 ### Views
 

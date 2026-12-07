@@ -68,6 +68,8 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - Leaders end on a visible line of their own part, never cross linework where avoidable, never overlap.
 - Every leader (balloon, note flag, hole callout, text callout) snaps to an edge or vertex and stays attached to it.
   Plain text callouts may have a leader or none (ADR-099).
+- Item balloon number = BOM item of the part its leader is snapped to (changes when dragged to another part). Note
+  flags keep their first note wherever they are snapped. Rev markers have no leader (ADR-100).
 - Thumbnails may live in an external BOM file (ADR-036), made with F3D (ADR-039).
 - BOM columns: ITEM, QTY, PART NUMBER, DESCRIPTION, MFR P/N, MATERIAL / FINISH (ADR-088). MFR P/N only for bought
   parts (their Fusion part number); SR Fastener parts show the add-in's universal number and finish. Every cell is
