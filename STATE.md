@@ -21,6 +21,6 @@ Updated: 2026-12-02 -- Claude Code (SparkCAD project thread), after the BOM colu
 ## Pointers
 - Branch_States: generated (state_manager.py branches)
 - Backlog: BACKLOG.md
-- Latest_ADR: ADR-097
+- Latest_ADR: ADR-098
 - Last_Cleanup: 2026-11-30 @ 3bc0a49
 - Question_Counter: O2
