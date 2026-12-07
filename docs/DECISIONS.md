@@ -1078,3 +1078,20 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   note flags that point at a note or at another sheet; tangent edges hidden by default (ADR-078).
 - Supersedes: ADR-081; the note-flag wording in ADR-080 ("right note and sheet"). Confirms ADR-084 over ADR-078.
 - Reopen if: none.
+
+## ADR-099: Plain text callouts, with or without a leader; every leader snaps to any edge or vertex (2026-12-07, Daniel)
+- Status: Accepted. Not built yet: the engine has numbered notes, note flags, balloons and hole callouts, but no free
+  text callout, and leader ends are free points (`ax`, `ay`) that do not snap.
+- Context: Daniel, 2026-12-07: "Also a plain text call-out or annotation is needed, with or without a leader. Any
+  annotation that uses a leader, the leaders must snap to any object edge or vertex in the drawing."
+- Decision:
+  - A text callout is plain text the engineer types and places anywhere on the sheet, with no leader or with one or
+    more leaders. It is an editor action, editable and movable like every other annotation.
+  - Every annotation with a leader (text callout, note flag, item balloon, hole callout and any later one) snaps its
+    leader tip to any edge or vertex in the drawing while it is placed or dragged, as in SOLIDWORKS. The leader
+    stays attached to that edge or vertex when the view moves or is redrawn.
+- Rejected: free leader tips that only look attached.
+- Supersedes: none. Adds to ADR-098 (note flags) and Daniel's Dec 2 ask that every automatic annotation is editable
+  and snappable (BACKLOG 2026-12-02).
+- Reopen if: none.
+
