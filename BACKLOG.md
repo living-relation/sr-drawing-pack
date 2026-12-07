@@ -175,3 +175,4 @@
 - 2026-12-06 (ADR-096): segmented bought bodies (the FH-200 O-ring: 252 cylinder + 252 sphere pieces, 1,439 edges) still draw every seam; check how it prints and whether it needs the outline rule too.
 - 2026-12-07 (ADR-098): build New Rev in the editor (rev-log row with letter, date, IAP initials; free-text description) and the rev-marker element and tool it turns on; move notes from one drawing-wide list to one list per sheet and make `check` warn when a note flag's note is on another sheet.
 - 2026-12-07 (ADR-099): build a plain text callout (with no leader or one or more leaders) and leader snapping to any edge or vertex for every annotation with a leader, kept attached when views move or redraw.
+- 2026-12-07 (ADR-100): when a balloon's leader tip snaps to another part, set its bom_key from that part (number follows); note flags keep note_key on snap; rev markers drawn without a leader.

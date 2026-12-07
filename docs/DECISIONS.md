@@ -1095,3 +1095,23 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   and snappable (BACKLOG 2026-12-02).
 - Reopen if: none.
 
+## ADR-100: What each annotation's leader is linked to; rev markers have no leader (2026-12-07, Daniel)
+- Status: Accepted. Partly built: a balloon stores a BOM key and shows that row's item number, and a note flag stores
+  a note key; neither key follows the leader tip yet, because tips do not snap (ADR-099). Rev markers are not built.
+- Context: Daniel, 2026-12-07: "leaders for item number balloons should be linked to the BOM item number of whatever
+  it's snapped to. so the number in the balloon changes if it's dragged from one part to another. Note flags should
+  stay linked to the same note they were originally linked to, regardless of which object they are snapped to. rev
+  markers get no leaders."
+- Decision:
+  - Item balloon: its number comes from what its leader tip is snapped to. Drag the tip from one part to another
+    and the balloon takes the new part's BOM row key, so its number changes to that row's item number. A renumbered
+    BOM changes the number too.
+  - Note flag: it keeps the note it was first linked to, whatever its leader tip is snapped to or dragged onto. Only
+    an explicit "link to note" edit changes it. The note stays on the flag's sheet (ADR-098).
+  - Rev marker: a triangle with the rev letter and no leader. It is placed next to the change.
+  - Every other leader (text callout, hole callout) snaps per ADR-099 and keeps its own text.
+- Rejected: a balloon that keeps its first number after its leader moves to another part; a note flag that changes
+  note when moved; leaders on rev markers.
+- Supersedes: none. Adds to ADR-098 and ADR-099.
+- Reopen if: none.
+
