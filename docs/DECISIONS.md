@@ -677,7 +677,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: a cutting table needs one file per part of an assembly, or a flat pattern of a sheet-metal part.
 
 ## ADR-078: Tangent edges hidden by default (2026-12-02, Daniel)
-- Status: Accepted. Code: `sheet2d.engines.DEFAULT_DISPLAY` tangent 'hidden'; XQ and the mesh engine take it when no
+- Status: Superseded by ADR-084 the same day (tangent edges are shown by default; Daniel confirmed again 2026-12-07,
+  ADR-098). Kept as history. Old code note: `sheet2d.engines.DEFAULT_DISPLAY` tangent 'hidden'; XQ and the mesh engine take it when no
   tangent setting is given; True or a per-view setting still shows them.
 - Context: Daniel compared every display mode on the FH-200 fuel hanger (Dec 1 renders, SparkCAD project) and ticked
   "Exact: tangents hidden" as the look he wants.
@@ -709,15 +710,16 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   down so mistakes are caught and not repeated.
 - Decision: Every engine or editor change is tested on three models from the SparkleBots hub: one part, one small
   assembly (FH-200 fuel hanger) and one large assembly of 3 or more sheets (the AOI enclosure, Daniel's pick). Each run
-  shows every display mode side by side, and checks BOM links to every component, balloons, note flags (right note
-  and sheet), the rev table and rev marks, and the title block fields. Each run is written into `docs/RENDER-LOG.md` (model,
+  shows every display mode side by side, and checks BOM links to every component, balloons, note flags (leader on the right thing, number
+  matching a note on the same sheet, ADR-098), the rev table and rev marks, and the title block fields. Each run is written into `docs/RENDER-LOG.md` (model,
   engine path, every setting, code version, machine, time, result, defects).
 - Rejected: one small test model; renders without a written record.
 - Supersedes: none.
 - Reopen if: none.
 
 ## ADR-081: Revision marks are placed automatically and stay editable (2026-12-02, Daniel, M1a)
-- Status: Accepted. Not built yet (Phase 1).
+- Status: Superseded by ADR-098 (2026-12-07): the rev log is never filled from the vault's history, and rev markers
+  are placed by the engineer with the rev-marker tool that New Rev turns on. Kept as history.
 - Context: Daniel wants the rev log filled and revision marks on changed items. The rev table exists; marks do not.
 - Decision: At a new rev the engine compares the model with the last released rev (each part's fingerprint and the
   BOM rows) and puts a rev triangle with the new letter next to each changed part's balloon or BOM row. The engineer
@@ -1047,3 +1049,32 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: a CHECKED box (Daniel); a logo in the sheet corner (crowds views and the rev table); committing the logo.
 - Supersedes: the DATE box and the floating-logo default of the format editor.
 - Reopen if: the vault serves formats (switch the folder for the vault copy), or a customer format needs CHECKED.
+
+## ADR-098: Corrections from Daniel: New Rev starts the rev-log row and the rev-marker tool; note flags point at things on their own sheet; tangent edges shown (2026-12-07, Daniel)
+- Status: Accepted. Not built yet: the engine has `add_revision` (a rev-log row) and `note_flag` (a numbered flag with
+  a leader), but no New Rev control, no rev-marker element or tool, and notes are one list for the whole drawing.
+- Context: the SparkCAD system map, ADR-080 and ADR-081 said the rev table is filled from the vault's history, that
+  note flags "point to the right note" and name another sheet, and (from ADR-078) that tangent edges are hidden by
+  default. Daniel, 2026-12-07: "Rev log in drawing is NEVER filled from the vault history. ... Note flags never POINT
+  TO notes. They point to THINGS in the drawing ... The numbered flag corresponds to one note in the note section on
+  that SAME drawing sheet. ... Default tangent edges are always SHOWN."
+- Decision:
+  - Rev log. The engineer starts a change in SparkCAD, opens the drawing and clicks **New Rev** (an editor action,
+    named by Daniel). New Rev adds a rev-log row whose rev letter (ADR-011), date and initials (the signed-in IAP
+    user, ADR-082) fill automatically, and turns on the rev-marker tool. The engineer places as many rev markers
+    (triangle with the rev letter, filled automatically) as the change needs; they can be moved or deleted. The row's
+    description cell is free text, editable any number of times.
+  - Vault history. SparkCAD's history holds only the comments users type on vault actions (submit, approve, reject
+    and so on). It is never copied into the drawing's rev log.
+  - Note flags. A note flag is a numbered flag with a leader whose tip sits on a thing in a view (a part, edge or
+    feature). Its number is one note in the notes block on the same sheet. A flag never points at a note and never
+    refers to a note on another sheet. Notes therefore belong to a sheet; `check` warns when a flag's note is not on
+    the flag's sheet (to build: notes per sheet).
+  - Tangent edges. Shown (thin solid) by default in every view (ADR-084). Every view can set tangent edges to shown,
+    hidden or dashed, and its display style to shaded with edges, visible edges only (default), hidden edges visible
+    or wireframe (ADR-074). Hiding tangents was only an idea to try for views made from meshes, which are hard to draw
+    cleanly; it is not a default.
+- Rejected: rev-log rows from the vault's history; rev marks placed by the engine from a model compare (ADR-081);
+  note flags that point at a note or at another sheet; tangent edges hidden by default (ADR-078).
+- Supersedes: ADR-081; the note-flag wording in ADR-080 ("right note and sheet"). Confirms ADR-084 over ADR-078.
+- Reopen if: none.

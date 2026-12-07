@@ -102,6 +102,9 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 ### Revision table
 
 - Fully functioning revision table. Model and drawing revision must match.
+- New Rev (editor action, ADR-098) adds a row: rev letter, date and initials fill automatically; the description
+  cell is free text, editable any number of times. It also turns on the rev-marker tool (triangle with the rev
+  letter, as many as needed). The rev log is never filled from the vault's history (comments only).
 - Rev format and rules: ADR-011 in [DECISIONS.md](DECISIONS.md).
 
 ### Project rules that apply (Custom CAD Designs)

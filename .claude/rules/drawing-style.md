@@ -15,7 +15,12 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - DRAWN and BY are a person's initials from the drawing-initials setting, never an agent or tool name.
 - Sheet 1: REVISIONS table top right (Rev | Description | By | Date dd/mm/yy, newest 6 rows, Rev A = `Initial`).
   Sheet 2 and on: the continuation block (SPEC), no rev table. Add a sheet only when it carries content.
+- Rev-log rows come only from New Rev in the editor (letter, date, initials filled automatically; description free
+  text). Rev markers: triangle with the rev letter, placed with the rev-marker tool New Rev turns on. Never fill the
+  rev log from the vault's history (ADR-098).
 - Tolerance block bottom centre-left. Notes block bottom left, numbered, upper case.
+- Note flags: a numbered flag whose leader tip sits on a thing in a view; its number is a note on the same sheet
+  (ADR-098).
 - No edge-break, torque or threadlocker note unless Daniel asks for one (edge breaks: DRAWING-RULES 19).
 - DejaVu Sans fonts embedded as subsets. Text 3.0 mm; view and section labels 3.5 mm bold.
 

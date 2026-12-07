@@ -13,7 +13,8 @@ Every engine change is tested on all three, from the Sparkle Bots hub:
 | Large assembly, more than 2 sheets | AOI enclosure (Daniel's pick) | 3+ | run Dec 2 (3 sheets) |
 
 Checks on every run: views (each display mode), BOM rows link to every component, item balloons can be added to any
-component, note flags point to the right sheet and note, rev table rows and rev marks on changed items, title block
+component, note flags point at the right thing and number a note on the same sheet (ADR-098), rev-log rows and rev markers
+from New Rev (ADR-098), title block
 fields from file properties and the signed-in user's initials.
 
 ## Settings key
@@ -160,7 +161,7 @@ fields from file properties and the signed-in user's initials.
 - Why: the button drew from the Fusion mesh read; it now draws exact lines (XQ) from the STEP it exports, with the
   new build cache. Folder: `2026-12-02-button-exact/` (01 FH-200, 02 AOI: before = mesh path, after = button path).
 - Path: `generate_sheet.generate` (the button's background step), fed an `occurrences.json` built from the STEP's
-  solid names and a work file pointing at the STEP, Exact Lines, tangents hidden (default). Script
+  solid names and a work file pointing at the STEP, Exact Lines, tangents hidden (the ADR-078 default that day; ADR-084 shows them). Script
   `button_after.py.txt` in the folder. Code: branch `claude/project-thread-7e38xx` at `1ef615e`.
 - Machines: cloud (software GL) and the work PC (RTX 5060, as above). Cold = empty cache folder; cached = a new
   process, so only the disk build is reused. Fusion not used, no lock needed.
