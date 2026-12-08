@@ -1292,5 +1292,11 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: an outputs-checklist tick for the archive (P10a wants it with every version); asking the engineer to
   attach it by hand (the run already holds the design).
 - Supersedes: none.
-- Reopen if: archives of big assemblies make the click too slow (then write it only at Save to vault) or the file
-  service refuses their size.
+- Limit (checked 2026-12-08 in cloud Fusion 2707): for a design with linked (external) components the archive holds
+  only links to them (RTR V2: 94 of 124 occurrences linked; re-importing its .f3d fails with "cannot be created from a
+  local file containing external references"). A self-contained .f3z cannot be written by the API (Fusion makes true
+  f3z files only in the cloud). Each linked Spark part keeps its own F3D in its own sparkCAD item, so the set is
+  complete across items; restoring an assembly from the vault means re-linking those parts. A part or an assembly with
+  no links round-trips whole (checked: 1 body + 1 component back).
+- Reopen if: archives of big assemblies make the click too slow (then write it only at Save to vault), the file
+  service refuses their size, or the API gains a true f3z export (then send that for assemblies with links).
