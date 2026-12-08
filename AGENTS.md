@@ -71,9 +71,8 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
   `SRDrawing/drawing_job.py`; Fusion glue in `lifecycle_fusion.py` and `SRDrawing.py`.
   The vault is reached only through `srdp_lifecycle/vault_client.py`. Hand-over record: `docs/engine/handover-schema.md`.
 - `.claude/rules/drawing-engine.md`: how the engine must draw (read before changing `SRDrawing/`).
-- `viewer/index.html`: view-only 3D model viewer for vault items (ADR-066). Opens a GLB made by
-  `python -m vieweng.glb model.step model.glb` (run in `SRDrawing/`). Its hardware name rule mirrors
-  `sheet2d.meshparts.is_hardware`; change both together.
+- 3D viewing of vault items is sparkCAD's own viewer in the IAP; this repo's old `viewer/` page and GLB export
+  were deleted (ADR-105).
 - `.claude/rules/drawing-style.md`: how every sheet is made (read before making a drawing).
 - `docs/RESEARCH.md`: test evidence. `docs/REFERENCES.md`: read-only sources and licenses. `docs/DATA-CARD.md`: superseded by ADR-032; kept as reference for any repo that wants it (Daniel, 2026-11-23, H39; ADR-043).
 - `research/fusion-tests/`: one-off test scripts. They need the `SRDP_ROOT` environment variable (path to your clone).
