@@ -81,6 +81,10 @@ class _Side(object):
         from lifecycle_fusion import export_step
         return export_step(self.design, path)
 
+    def export_f3d(self, path):
+        from lifecycle_fusion import export_f3d
+        return export_f3d(self.design, path)
+
     def write_sidecar(self, step_path):
         from lifecycle_fusion import find_srexport, srexport_candidates, write_sidecar
         found = find_srexport(srexport_candidates(_HERE))

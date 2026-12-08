@@ -1277,3 +1277,20 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Supersedes: ADR-092's G9a list and its fixed ticks (ADR-056 defaults by type); ADR-077's CUT_TABLE_TYPES.
 - Open: every Spark-modeled type needs an F3D archive (P10a), which the add-in does not send yet (BACKLOG).
 - Reopen if: sparkCAD's part types stop being recipes of required files.
+
+## ADR-110: SR Drawing writes Fusion's F3D archive with the STEP and sends it with every Save to vault (2026-12-08, Claude, under P10a and Q6a)
+- Status: Accepted (clear-winner pick: P10a keeps a read-only F3D archive with every released rev, and sparkCAD's
+  required-files checklist (Q6a) asks for it on every Spark-modeled type, so an add-in save without it can never be
+  submitted).
+- Context: Save to vault sent the STEP, its AP242 copy, bom.json and the drawing files, never the design itself, so
+  sparkCAD refused Submit ("Required files missing: F3D archive") until someone added the .f3d by hand.
+- Decision: the SR Drawing run's hidden capture step (ADR-072: internal, no button) also writes Fusion's own archive of
+  the whole design (`ExportManager.createFusionArchiveExportOptions` on the root component) as `<part number>.f3d` in
+  the work folder, right after the STEP, from the same design at the same moment. Save to vault always sends it (role
+  `f3d`, `made_from` = the STEP fingerprint, like the other files of that moment). A failed archive export is flagged
+  in the editor and never stops the rest; the engineer then adds the .f3d in sparkCAD.
+- Rejected: an outputs-checklist tick for the archive (P10a wants it with every version); asking the engineer to
+  attach it by hand (the run already holds the design).
+- Supersedes: none.
+- Reopen if: archives of big assemblies make the click too slow (then write it only at Save to vault) or the file
+  service refuses their size.

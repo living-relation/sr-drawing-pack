@@ -3,12 +3,12 @@
   prepare  read components (number and description from the file name where Fusion's fields are blank), take part
            numbers for blank made parts, read them back, run the drawing checks
   list     visible bodies, placements and title fields (fusion_read.list_step, via sheet_job)
-  capture  the STEP (the views are drawn from it) + bom.json for Save to vault
+  capture  the STEP (the views are drawn from it) + bom.json + the F3D archive (P10a) for Save to vault
   done     the caller starts generate_sheet, which draws the views from the STEP, builds the sheet and opens
            the editor
 
 Plain Python: Fusion comes in as `side`, an object with records(), write_numbers(numbers), vault() ->
-(client, user, note), export_step(path), write_sidecar(step_path) and `reader` (fusion_read). Never sleeps or polls.
+(client, user, note), export_step(path), export_f3d(path), write_sidecar(step_path) and `reader` (fusion_read). Never sleeps or polls.
 """
 import os
 
@@ -39,7 +39,7 @@ def step(state, work, side, render_mode='Exact Lines'):
             'number_problems': numbered['problems'],
             'vault_note': note or numbered['vault_note'],
             'render_mode': render_mode,
-            'step': None, 'bom_json': None, 'capture_problems': [],
+            'step': None, 'bom_json': None, 'f3d': None, 'capture_problems': [],
         })
         return {'phase': 'list', 'start': 0}
     if phase == 'list':
@@ -47,9 +47,10 @@ def step(state, work, side, render_mode='Exact Lines'):
         return {'phase': 'capture', 'start': 0} if nxt['phase'] == 'ready' else nxt
     if phase == 'capture':
         data = flow.load_work(work)
-        cap = flow.capture_vault_inputs(work, data['records'], side.export_step, side.write_sidecar)
+        cap = flow.capture_vault_inputs(work, data['records'], side.export_step, side.write_sidecar,
+                                        getattr(side, 'export_f3d', None))
         data.pop('folder', None)
-        data.update(step=cap['step'], bom_json=cap['bom_json'], capture_problems=cap['problems'])
+        data.update(step=cap['step'], bom_json=cap['bom_json'], f3d=cap.get('f3d'), capture_problems=cap['problems'])
         flow.write_work(work, data)
         return {'phase': 'done', 'start': 0}
     raise ValueError('the drawing read is already finished')

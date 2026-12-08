@@ -56,6 +56,7 @@ ROLE_EXT = {
     'step': ('.step', '.stp'),
     'step_ap242': ('.step', '.stp'),
     'bom_json': ('.json',),
+    'f3d': ('.f3d',),
     'drawing_pdf': ('.pdf',),
     'drawing_dxf': ('.dxf',),
     'nc': ('.nc', '.ngc', '.tap', '.cnc'),
@@ -197,8 +198,9 @@ def build_package(out_root, handover, files, wanted):
     os.makedirs(folder)
     fp = handover['step_sha256']
     entries = []
-    # The model (Fusion's AP214 STEP, the fingerprint; its AP242 copy, ADR-076) and its data file.
-    always = ['step'] + [r for r in ('step_ap242', 'bom_json') if files.get(r)]
+    # The model (Fusion's AP214 STEP, the fingerprint; its AP242 copy, ADR-076), its data file and Fusion's archive
+    # of the same design (P10a, ADR-110).
+    always = ['step'] + [r for r in ('step_ap242', 'bom_json', 'f3d') if files.get(r)]
     for role in always + [r for r in wanted if r not in always]:
         for src in _paths(files[role]):
             dst = os.path.join(folder, os.path.basename(src))

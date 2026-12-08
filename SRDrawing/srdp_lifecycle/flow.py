@@ -67,14 +67,16 @@ def base_name(item):
     return UNSAFE_RE.sub('_', item.get('name') or 'design').strip(' .') or 'design'
 
 
-def capture_vault_inputs(work, records, export_step, write_sidecar):
-    """Step 5, hidden. The vault package needs the model as STEP (its fingerprint, ADR-060) and sr-export's
-    bom.json (the item's children). The editor runs outside Fusion, so both are written here, after the read,
-    into the work folder. The views never use them. A failure is flagged, never fatal."""
+def capture_vault_inputs(work, records, export_step, write_sidecar, export_f3d=None):
+    """Step 5, hidden. The vault package needs the model as STEP (its fingerprint, ADR-060), sr-export's
+    bom.json (the item's children) and Fusion's own archive (.f3d, the read-only copy kept with each version,
+    P10a, ADR-110). The editor runs outside Fusion, so all three are written here, after the read, into the work
+    folder, from the same design at the same moment. The views never use them. A failure is flagged, never fatal;
+    without the F3D the package still goes, and sparkCAD's checklist asks for the archive."""
     name = base_name(records[0])
     folder = os.path.join(work, 'vault-inputs')
     os.makedirs(folder, exist_ok=True)
-    out = {'step': None, 'bom_json': None, 'problems': []}
+    out = {'step': None, 'bom_json': None, 'f3d': None, 'problems': []}
     try:
         out['step'] = export_step(os.path.join(folder, name + '.step'))
     except Exception as e:  # noqa: BLE001 - reported to the engineer in the editor
@@ -84,6 +86,12 @@ def capture_vault_inputs(work, records, export_step, write_sidecar):
         out['bom_json'] = write_sidecar(out['step'])
     except Exception as e:  # noqa: BLE001
         out['problems'].append('Save to vault will not work: bom.json was not written (%s)' % _first_line(e))
+    if export_f3d is not None:
+        try:
+            out['f3d'] = export_f3d(os.path.join(folder, name + '.f3d'))
+        except Exception as e:  # noqa: BLE001
+            out['problems'].append('The F3D archive was not written (%s); Save to vault sends the rest, add the '
+                                   '.f3d in sparkCAD' % _first_line(e))
     return out
 
 
@@ -156,6 +164,8 @@ def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=
     all_files = {'step': work['step']}
     if work.get('bom_json'):
         all_files['bom_json'] = work['bom_json']
+    if work.get('f3d') and os.path.isfile(work['f3d']):
+        all_files['f3d'] = work['f3d']               # P10a, ADR-110: the archive goes with every save
     note = ''
     try:
         all_files['step_ap242'] = stepcopy.ensure_ap242(work['step'])     # ADR-076: AP242 beside Fusion's AP214

@@ -6,7 +6,8 @@ Updated: 2026-12-08 -- Claude Code (SparkCAD project thread "Connect Save to vau
 
 ## Current Goal
 - Objective: Save to vault's Part type list is sparkCAD's own list (live, cached offline), the pick rides in the
-  hand-over record and sparkCAD sets it on the item (ADR-109, IAP migration 0212).
+  hand-over record and sparkCAD sets it on the item (ADR-109, IAP migration 0212); the run writes the F3D
+  archive and every save sends it (ADR-110, P10a).
 - Spec_Ref: docs/DECISIONS.md ADR-092, ADR-107, ADR-109; SPEC lifecycle step 6
 
 ## Active Blocker
@@ -20,4 +21,4 @@ Updated: 2026-12-08 -- Claude Code (SparkCAD project thread "Connect Save to vau
 ## Pointers
 - Branch_States: generated (state_manager.py branches)
 - Backlog: BACKLOG.md
-- Latest_ADR: ADR-109
+- Latest_ADR: ADR-110

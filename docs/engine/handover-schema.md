@@ -32,7 +32,7 @@ design name; such a record is a draft and cannot be saved to the vault (ADR-058)
 
 | Field | Meaning |
 |---|---|
-| `role` | `step` (Fusion's AP214 export, the fingerprint), `step_ap242` (the AP242 copy of it), `bom_json`, `drawing_pdf`, `drawing_dxf`, `drawing_source`, `glb`, `parts_list`, `nc`, `gcode` |
+| `role` | `step` (Fusion's AP214 export, the fingerprint), `step_ap242` (the AP242 copy of it), `bom_json`, `f3d` (Fusion's own archive of the same design, written with the STEP, P10a, ADR-110), `drawing_pdf`, `drawing_dxf`, `drawing_source`, `glb`, `parts_list`, `nc`, `gcode` |
 | `name` | File name inside the package folder |
 | `sha256` | sha256 of that file |
 | `made_from` | The `step_sha256` it was made from; null for the STEP itself. A file whose `made_from` differs from the record's `step_sha256` fails validation |

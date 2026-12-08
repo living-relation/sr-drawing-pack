@@ -56,6 +56,12 @@ class Side(object):
             f.write(STEP_TEXT)
         return path
 
+    def export_f3d(self, path):
+        self.calls.append('export_f3d')
+        with open(path, 'wb') as f:
+            f.write(b'PK')
+        return path
+
     def write_sidecar(self, step_path):
         self.calls.append('write_sidecar')
         bom = os.path.splitext(step_path)[0] + '.bom.json'
@@ -80,9 +86,10 @@ def test_one_click_runs_every_step_in_order(tmp_path):
     work = str(tmp_path / 'work')
     assert _run(work, side) == ['prepare', 'list', 'capture']
     # numbers come before the checks and the STEP export; the views are drawn from that STEP
-    assert side.calls.index('write_numbers') < side.calls.index('export_step')
+    assert side.calls.index('write_numbers') < side.calls.index('export_step') < side.calls.index('export_f3d')
     data = flow.load_work(work)
     assert data['numbers'] == {'r': 'ASY-0001', 'b': 'PRT-0001'}
+    assert data['f3d'] and data['f3d'].endswith('.f3d') and os.path.isfile(data['f3d'])
     assert [r['part_number'] for r in data['records']] == ['ASY-0001', 'PRT-0001']
     assert [(c['component'], c['problem'], c['level']) for c in data['checks']] == [
         ('Frame', 'file name must start with its part number; rename it in Fusion to "ASY-0001 Frame"', 'block'),
