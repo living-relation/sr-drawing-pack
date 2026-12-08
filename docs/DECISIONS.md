@@ -1117,7 +1117,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 
 
 ## ADR-101: One explode planner for drawings and the 3D viewer, picked by a side-by-side test (2026-12-08, Daniel, S4a)
-- Status: Accepted. Not built: the side-by-side test.
+- Status: Accepted. Side-by-side test run 2026-12-08 (render log entry and project files
+  `renders/2026-12-08-explode-bakeoff/`); the pick waits for Daniel's answer to T2.
 - Context: Two planners find how a model comes apart: this repo's `vieweng/asmplan.py` (ADR-091, depth maps, Python,
   for the exploded install sheets of ADR-085) and IAP sparkCAD's `viewer3d/data/explode-plan.ts` (ray casts,
   TypeScript, for the 3D viewer's explode, 2026-12-07). Daniel's explode rules of 2026-12-07 apply to both: screws
@@ -1135,6 +1136,11 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: keeping two planners (S4b); using the viewer's planner for both without a test (S4c).
 - Supersedes: none. ADR-091's method stands until the test picks a winner.
 - Reopen if: neither planner meets the 2026-12-07 rules on the test set.
+- Results 2026-12-08 (same view-copy triangles for both, cloud 4 CPU; IAP planner vs asmplan): plan time FH-200
+  0.9 s vs 2.4 s, AOI 14.1 s vs 135.7 s, RTR V2 4.2 s vs 29.5 s; stuck or guessed 1/33/0 vs 2/38/9; screws head
+  first FH-200 6/6 vs 4/6, AOI 131/153 vs 149/153; parts landing on each other at full explode 0/13/3 vs 0/1,293/19.
+  asmplan's moves are install-step clearances, so a full explode barely opens. Its exact-axis screw rule is the
+  one thing the IAP planner lacks.
 
 ## ADR-102: The IAP sparkCAD vault stays the one vault; EasyPDM's tests and code are reused where they help (2026-12-08, Daniel, S6a)
 - Status: Accepted
