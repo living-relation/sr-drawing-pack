@@ -1,7 +1,7 @@
 """Save to vault (a button inside the drawing editor): outputs checklist, outside maker files, and the package folder.
 
 The package folder holds every file of one item plus its hand-over record, ready for the vault client's upload.
-Maker files made by other software (G-code, .nc) are attached here; the vault stamps them (EasyPDM V3).
+Maker files made by other software (G-code, .nc) are attached here; the sparkCAD vault keeps them with the item.
 """
 import os
 import shutil

@@ -1190,3 +1190,30 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: staying public under living-relation (S5b); folding the code into the IAP repo (S5c).
 - Supersedes: none.
 - Reopen if: the transfer would cut cloud agent access that the work still needs; then set up that access first.
+
+## ADR-105: Save to vault talks to sparkCAD through one new call that takes the hand-over record as is (2026-12-08, Claude, under ADR-102 and ADR-103)
+- Status: Accepted (clear-winner pick: it follows ADR-102 and the merge report's plan of one new IAP call; nothing
+  user-facing is added).
+- Context: `vault_client.HttpVault` still called the EasyPDM fork's routes (`/api/auth/login`, `/api/part-numbers/*`,
+  `/api/packages`), which no running vault serves (ADR-102). sparkCAD already has the part-number counter, items,
+  check-out / check-in and the file service its page uses.
+- Decision:
+  - The add-in signs in with the engineer's own platform login (email and password, as the sparkCAD page does) and
+    keeps the session only in memory, renewing it while the editor is open. `vault.json` holds the platform address
+    and its public API key, never a password.
+  - Numbers come from `scad_reserve_numbers` (50 at a time).
+  - Save to vault hands the hand-over record, unchanged, to the one new call `scad_addin_save` (IAP migration 0211).
+    sparkCAD checks it, opens the item (new item, a change on a released item, or a check-out) and asks only for
+    files it does not already hold with the same SHA-256; the add-in checks each file's bytes still match the record,
+    sends it through the file service, records it (`scad_file_stored`) and checks the item in ("Saved from SR Drawing").
+  - Made children with a package folder beside the parent are saved right after it (sparkCAD names the ones it has no
+    item for); a child that fails is named and the parent stays saved.
+  - The number lookup (`part_number_info`) and the EasyPDM multipart package are removed (one path per result).
+  - Submit, approval, release, stamping and Rev letters stay in sparkCAD. Check-out of a drawing back into the editor
+    ("Open from vault", SPEC step 9) is not part of this: it still needs Daniel's OK by name (ADR-103).
+- Rejected: an IAP edge function that takes the whole multipart package (a second path for bytes beside the file
+  service); keeping EasyPDM's routes (ADR-102).
+- Supersedes: the EasyPDM paths of ADR-063's vault client settings (`login_path`, `reserve_path`, `lookup_path`,
+  `packages_path`).
+- Reopen if: platform logins become single sign-on only (the add-in then needs a device sign-in like Electrical
+  Inventory's), or packages exceed what the file service takes.

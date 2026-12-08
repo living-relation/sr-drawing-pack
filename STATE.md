@@ -21,6 +21,6 @@ Updated: 2026-12-08 -- Claude Code (SparkCAD project thread), merge report answe
 ## Pointers
 - Branch_States: generated (state_manager.py branches)
 - Backlog: BACKLOG.md
-- Latest_ADR: ADR-104
+- Latest_ADR: ADR-105
 - Last_Cleanup: 2026-11-30 @ 3bc0a49
 - Question_Counter: S6
