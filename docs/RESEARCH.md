@@ -1033,4 +1033,5 @@ ID note: IAP PLAN.md already has an unrelated "P5a" (2026-12-03, system map chat
 
 Status 2026-12-08 (merge report, https://claude.ai/artifact/LJPxifUnFircHMnKhLzpiP): P1 and P2 answered by ADR-102
 (S6a); P8 by project P8a; P9 by sparkCAD's own viewer (H2a); P6 and P7 settled by what the IAP built (per-file
-approval, SparkPDM rev rule). P3 is asked again as S3 and S5; P4 and P5 stay open.
+approval, SparkPDM rev rule). P3 answered by ADR-103 (S3a, desktop editor + server
+jobs) and ADR-104 (S5a, own repo, moves to the Spark-Robotic organization at the release gate); P4 and P5 stay open.

@@ -1150,3 +1150,43 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Supersedes: answers merge plan P1 (route B) and P2 (docs/RESEARCH.md 2026-12-04). EasyPDM records the same answer
   as V-022, closing V-021's open question.
 - Reopen if: none.
+
+## ADR-103: The drawing editor stays a desktop app on each PC; the IAP server runs the same engine only for unattended jobs (2026-12-08, Daniel, S3a)
+- Status: Accepted. Not built: vault check-out and check-in for drawings, the server's engine jobs, the version check.
+- Context: The merge report (2026-12-08) first proposed moving the editor to the IAP server as a sparkCAD page.
+  Daniel asked whether a desktop app would be faster and more powerful. Evidence (docs/RESEARCH.md, project render
+  log): making views is mostly processor work (STEP read, mesh, edge tracing); the graphics card speeds only the
+  hidden-line pictures, about 20% on the AOI view step; editing redraws flat 2D lines, which any window does at once.
+  The editor already opens as its own window (ADR-076), runs the engine on the PC and works offline. Claude chat
+  edits and the release re-export must run on the server (ADR-094, ADR-082).
+- Decision:
+  - The drawing editor stays a desktop app on each engineer PC, on the PC's own processor and graphics card, with
+    SR Drawing's own Python (ADR-092).
+  - The vault links it: check-out sends the `.srdrawing` to the PC editor; check-in stores the new version through
+    Save to vault (SPEC steps 6 and 9, vault V7).
+  - The IAP server runs a pinned release of the same engine only for jobs nobody sits at: the release re-export
+    with rev and initials filled (ADR-082, Q5a), Claude chat edits through the fixed command list (ADR-094), and
+    redraws when a model changes. Their results come back to the engineer as a new version to review.
+  - One engine, two hosts: the server and every PC run the same engine release. The add-in checks its version
+    against the server's before Save to vault and asks for an update (`pull.cmd`) when they differ.
+  - How a checked-out drawing reaches the editor (an "Open from vault" action, a file association or another way) is
+    a new user-facing control: it needs Daniel's OK by name before it is built (ADR-072, SPEC step 9).
+- Rejected: every editing session on the server with a sparkCAD editor page (S3b: slower to build, network-bound,
+  shared processor); PC only with no engine on the server (S3c: no Claude chat edits or release re-export there).
+- Supersedes: none. Narrows ADR-094's "server drawing job" to the unattended jobs above.
+- Reopen if: engineers need to edit drawings from a PC without Fusion and SR Drawing, or the server's processor
+  proves faster than the PCs for view making.
+
+## ADR-104: sr-drawing-pack stays its own repo and moves to the Spark-Robotic organization as private at the release gate (2026-12-08, Daniel, S5a)
+- Status: Accepted. Not done: the transfer (waits for the release gate).
+- Context: The drawing engine is company work kept in a public repo under Daniel's personal GitHub account
+  (living-relation; LICENSE holder until hand-over, J1b). The add-in must stay a light clone each PC can load
+  (ADR-103), so folding it into the IAP monorepo does not fit. The release gate already holds the API key swap
+  (ADR-094).
+- Decision: this repo stays its own repo (N1a). At the release gate (before anything SparkCAD goes to production),
+  it is transferred from living-relation to the Spark-Robotic GitHub organization and made private, and the
+  LICENSE holder is updated. Until then the public-repo rules in AGENTS.md stand (no secrets, machine paths, vendor
+  CAD files or the company logo).
+- Rejected: staying public under living-relation (S5b); folding the code into the IAP repo (S5c).
+- Supersedes: none.
+- Reopen if: the transfer would cut cloud agent access that the work still needs; then set up that access first.
