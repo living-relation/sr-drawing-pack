@@ -211,7 +211,7 @@ def test_save_to_vault_sends_every_views_only_dxf(tmp_path, monkeypatch, plate_s
     from srdp_lifecycle import flow
     seen = {}
 
-    def fake_save(work, files, wanted, attachments, out_root, client):
+    def fake_save(work, files, wanted, attachments, out_root, client, part_type=None):
         seen['files'] = files
         return {'folder': out_root, 'message': 'ok', 'upload': None}
     monkeypatch.setattr(flow, 'save_to_vault', fake_save)
