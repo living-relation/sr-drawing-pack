@@ -1311,3 +1311,16 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Not done: one line per repeated pattern (for example "x8" on one of eight screws). It clashes with the rule that
   a screw's line runs through the holes it holds; reopen if Daniel wants it.
 - Reopen if: Simple still leaves a large assembly too busy to read.
+
+## ADR-113: This repo uses integration-branch mode (2026-12-08, Daniel, T5a)
+- Status: Accepted. Daniel's card answer T5a, 2026-12-08, after more merge conflicts between parallel PRs: "Can we
+  do less merges, more commits into a single PR to reduce the number of merge and branches i have to delete?".
+  The two modes are workstation-core decision D-2026-12-08-branch-modes.
+- Decision: one long-lived integration branch, `feat/claude/drawing-pack` (named like IAP's `feat/claude/sparkcad`),
+  holds all work. One batched PR from it into `main` stays open; workers add commits to it instead of opening their
+  own branches. It merges when a batch is ready and CI is green, with a merge commit; the branch is never deleted
+  and is refreshed from `main` right after each merge. Saved in `repo-profile.json` (`branch_mode`).
+- First use: the first worker after this merges creates the branch from `main` and opens the batched PR. A PR
+  already open on its own branch when this merges finishes as it is.
+- Not chosen: short-lived branches (one PR per change), which kept conflicting when several threads worked at once.
+- Reopen if: a batch gets too big to review, or two lines of work need separate releases.
