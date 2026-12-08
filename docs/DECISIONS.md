@@ -1115,3 +1115,38 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Supersedes: none. Adds to ADR-098 and ADR-099.
 - Reopen if: none.
 
+
+## ADR-101: One explode planner for drawings and the 3D viewer, picked by a side-by-side test (2026-12-08, Daniel, S4a)
+- Status: Accepted. Not built: the side-by-side test.
+- Context: Two planners find how a model comes apart: this repo's `vieweng/asmplan.py` (ADR-091, depth maps, Python,
+  for the exploded install sheets of ADR-085) and IAP sparkCAD's `viewer3d/data/explode-plan.ts` (ray casts,
+  TypeScript, for the 3D viewer's explode, 2026-12-07). Daniel's explode rules of 2026-12-07 apply to both: screws
+  move along their own axis away from the mating face, attached parts stay in line with where they install, o-rings
+  come out last, straight off the flange face. Two planners give two different explodes of one model (rule 01: one
+  path per result). Found in the merge report of 2026-12-08.
+- Decision:
+  - Both planners run on the ADR-080 test set (FH-200, AOI, RTR V2). Their explodes are rendered side by side,
+    judged against the 2026-12-07 rules and logged in the render log.
+  - The winner becomes the only planner. It runs on the IAP server, where every stored STEP already gets its view
+    copy, and saves the plan as data beside the model. The viewer's explode and the drawing's install sheets both
+    read that one plan; the drawing keeps its own editable copy (ADR-091).
+  - The loser is deleted in the same PR that wires the winner, and the ADR and SPEC rows it obsoletes are updated.
+    The winner is ported to the other language only if the server cannot run it as it is.
+- Rejected: keeping two planners (S4b); using the viewer's planner for both without a test (S4c).
+- Supersedes: none. ADR-091's method stands until the test picks a winner.
+- Reopen if: neither planner meets the 2026-12-07 rules on the test set.
+
+## ADR-102: The IAP sparkCAD vault stays the one vault; EasyPDM's tests and code are reused where they help (2026-12-08, Daniel, S6a)
+- Status: Accepted
+- Context: ADR-079 (N3a) put the vault in IAP sparkCAD. EasyPDM V-021 (2026-12-04) then said the fork "is not
+  reference only" and left open how it joins the IAP (merge plan P1 and P2, docs/RESEARCH.md 2026-12-04). Since then
+  the IAP built the workflow, approvals and part types on staging (migrations 0204 to 0207).
+- Decision: the IAP sparkCAD vault is the one vault, with one part-number counter (J2a). EasyPDM is not run as a
+  second service. Its code is used where it helps: the `EasyPDM.Api.Tests` cases become the checklist for the IAP's
+  SQL and unit tests, and pieces are ported to the IAP stack as needed. The fork is archived once nothing more is
+  taken from it. This repo's vault client talks only to sparkCAD (ADR-079).
+- Rejected: EasyPDM as its own service behind the IAP (S6b); EasyPDM's code moved into the IAP repo as a reference
+  folder (S6c).
+- Supersedes: answers merge plan P1 (route B) and P2 (docs/RESEARCH.md 2026-12-04). EasyPDM records the same answer
+  as V-022, closing V-021's open question.
+- Reopen if: none.
