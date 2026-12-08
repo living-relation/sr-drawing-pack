@@ -87,8 +87,11 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
   a sheet (PDF, DXF, PNG) and the sparkCAD hand-over record from a STEP. Needs `HBCAD_ROOT`; `F3D_EXE` optional.
 
 ## Coordination
-- One coordinator chat owns the root STATE. Workers are dispatched from it, one branch each, each with
-  its own `STATE-<slug>.md` committed on that branch (coordinator-kit).
+- One coordinator chat owns the root STATE. Workers are dispatched from it, each with its own
+  `STATE-<slug>.md` (coordinator-kit).
+- Branch mode: **integration** (Daniel, T5a, 2026-12-08; ADR-113; `repo-profile.json`). Every worker commits to the
+  one integration branch `feat/claude/drawing-pack` (own worktree, `git pull --ff-only` first) and adds to its one
+  batched PR into `main`. No side branches or second PRs. Plain-word terms: workstation `instructions/projects-AGENTS.md`.
 - Every repo change goes through safe-repo-preflight: branch, checks, PR.
 - Before pushing a follow-up commit to a branch, check its PR is still open.
 
@@ -101,6 +104,11 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
 - Work on a branch and open a PR. Never commit to `main`. Pulls are fast-forward only. Never force-push.
   Never skip a hook.
 - Standing merge permission (Daniel, 2026-11-25): an agent merges its own PR as soon as CI is green and every hook and gate passed, without asking, then deletes the merged branch (remote and local) and fast-forwards `main`. Never with a red or skipped check, never by bypassing a gate, never a force-push.
+- Integration mode (ADR-113) changes that for the batched PR: it merges when a batch is ready (the coordinator or
+  Daniel says so) and CI is green, with a merge commit (never squash or rebase). The integration branch is never
+  deleted; right after the merge, refresh it from `main` (`git fetch origin main && git merge origin/main`, push) and
+  open the next batched PR when new work lands. Whoever touches the repo keeps the batched PR green
+  (workstation `pr-ci-guard`).
 
 ## Scope
 - This repo is only the drawing generator: make rule-following drawings, give the editing features, and

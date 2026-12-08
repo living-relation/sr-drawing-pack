@@ -3,5 +3,8 @@
   "stores": [
     "code",
     "docs"
-  ]
+  ],
+  "branch_mode": "integration",
+  "integration_branch": "feat/claude/drawing-pack",
+  "base_branch": "main"
 }
