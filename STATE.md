@@ -2,7 +2,7 @@
 Repo: sr-drawing-pack
 Branch: main
 Last_Verified_SHA: 86a8786
-Updated: 2026-12-08 -- Claude Code (SparkCAD project thread), S8a viewer retire plan (ADR-105), Spark-Robotic ownership rule (ADR-106)
+Updated: 2026-12-08 -- Claude Code (SparkCAD project thread), old viewer + glb.py deleted (ADR-105, T1a)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": the SR Drawing button makes the whole first package (ADR-085)

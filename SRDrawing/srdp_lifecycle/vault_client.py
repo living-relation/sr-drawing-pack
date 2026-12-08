@@ -32,7 +32,7 @@ DEFAULTS = {
     'lookup_path': '/api/part-numbers/',
     'packages_path': '/api/packages',
     'timeout_s': 10,
-    'upload_timeout_s': 300,            # a package carries STEP, GLB and DXF files
+    'upload_timeout_s': 300,            # a package carries STEP, PDF and DXF files
 }
 
 

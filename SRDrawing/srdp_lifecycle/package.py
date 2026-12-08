@@ -40,7 +40,6 @@ ROLE_LABELS = {
     'gcode': '3D print G-code',
     'parts_list': 'Parts list',
     'drawing_source': 'Editable drawing file',
-    'glb': '3D viewer model (GLB)',
 }
 ROLE_EXT = {
     'step': ('.step', '.stp'),
@@ -52,10 +51,9 @@ ROLE_EXT = {
     'gcode': ('.gcode', '.gco', '.g', '.bgcode'),
     'parts_list': ('.csv', '.xlsx', '.pdf'),
     'drawing_source': ('.srdrawing',),
-    'glb': ('.glb',),
 }
 OUTSIDE_ROLES = ('nc', 'gcode')          # made by other software, attached by the user
-CHECKLIST_ROLES = ('drawing_pdf', 'drawing_dxf', 'nc', 'gcode', 'parts_list', 'drawing_source', 'glb')
+CHECKLIST_ROLES = ('drawing_pdf', 'drawing_dxf', 'nc', 'gcode', 'parts_list', 'drawing_source')
 
 
 class PackageError(Exception):
