@@ -1284,3 +1284,30 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Supersedes: ADR-091's planner. ADR-085's install-step sheets get their steps from the explode file.
 - Reopen if: the explode file cannot hold an edited explode that the drawing editor needs.
 
+
+## ADR-111: Explode lines are simplified by default, big assemblies explode in groups, and the auto explode keeps installed order (2026-12-08, Daniel)
+- Status: Accepted. Daniel's requests of 2026-12-08 after the first AOI step-line renders ("too many lines makes
+  explode unusable"). Built in IAP sparkCAD's viewer first (follow-up PR to IAP #214); the desktop editor (ADR-108
+  Phase 2) and the drawing's exploded views (Phase 3) use the same rules.
+- Lines:
+  - Three line modes: Simple (default), All, Off. Simple draws one line per part, only for the part's own steps
+    (no line while it rides with the part it sits on).
+  - A screw's line runs through the holes of every part it holds down; a held part moving out along that same line
+    draws no line of its own.
+  - Lines that lie on top of each other are merged into one; very short lines are dropped.
+  - Each part's line can be turned on or off by hand (parts list button, right-click Show/Hide explode line, works
+    on a selection or a group). These picks win over the mode and are saved in the explode file.
+- Groups:
+  - The whole-model view moves each top subassembly as one block with one line. A "Whole model, every part" view
+    keeps every part's own path.
+  - Each top subassembly is an automatic group that is planned and shown on its own. The engineer can build more
+    groups by picking parts in the list or on the model ("Group selected"); a pick highlights in both places.
+  - Groups are saved in the explode file (the viewer keeps them per browser until that file exists).
+- Installed order (auto explode only; the engineer's own drags are never limited):
+  - Parts never pass through other parts.
+  - A cover (for example the AOI lid) comes off first and ends past every part it covered, so the stack reads in
+    installed order, top to bottom. No order swaps unless there is no other way to show it.
+  - Parts never ride on a screw. Goal: the engineer needs as few edits as possible.
+- Not done: one line per repeated pattern (for example "x8" on one of eight screws). It clashes with the rule that
+  a screw's line runs through the holes it holds; reopen if Daniel wants it.
+- Reopen if: Simple still leaves a large assembly too busy to read.
