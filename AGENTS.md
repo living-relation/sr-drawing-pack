@@ -109,7 +109,7 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
   separate sparkCAD / PDM app (product data management, being built elsewhere per Daniel 2026-11-19; its repo and owner are not visible from this workstation; not the `custom-pdm` power distribution repo). Do not plan or build those here. Expose clean hooks instead, for example
   "re-export with rev X filled in".
 - The automatic part numbering and the editor's Save to vault (ADR-058, ADR-060, ADR-072) only call the vault
-  through `vault_client`; numbering, storage and approval stay in the EasyPDM fork (ADR-063).
+  through `vault_client`; numbering, storage and approval stay in the IAP sparkCAD vault (ADR-079, ADR-102, ADR-107).
 - Flag anything that drifts past that before building it.
 
 ## Who owns what
