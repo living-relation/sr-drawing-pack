@@ -180,3 +180,5 @@
 - 2026-12-08 (S4a, ADR-101): side-by-side explode test of `vieweng/asmplan.py` vs IAP `explode-plan.ts` on FH-200, AOI and RTR V2 against the 2026-12-07 explode rules; keep the winner on the IAP server, delete the loser.
 - 2026-12-08 (S3a, ADR-103): design the vault check-out to PC editor route (needs Daniel's OK by name for any new control), the engine version check before Save to vault, and the server engine jobs (release re-export, chat edits, redraw).
 - 2026-12-08 (S5a, ADR-104): at the release gate, transfer this repo to the Spark-Robotic organization as private and update the LICENSE holder; check cloud agent access first.
+- 2026-12-08 (S8a, ADR-105): add multi-select, explode-selected, Move mode and Hide hardware to sparkCAD's viewer; then delete `viewer/`, `vieweng/glb.py`, its test, the `step-to-glb` automation entry and the `glb` package role in one PR.
+- 2026-12-08 (ADR-106): release checklist line: every shipping repo (this one, IAP, EasyPDM fork if kept) is owned by Spark-Robotic.
