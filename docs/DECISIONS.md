@@ -1118,7 +1118,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 
 ## ADR-101: One explode planner for drawings and the 3D viewer, picked by a side-by-side test (2026-12-08, Daniel, S4a)
 - Status: Accepted. Side-by-side test run 2026-12-08 (render log entry and project files
-  `renders/2026-12-08-explode-bakeoff/`); the pick waits for Daniel's answer to T2.
+  `renders/2026-12-08-explode-bakeoff/`). Winner picked by Daniel 2026-12-08 (T2a): the IAP planner; see ADR-108.
 - Context: Two planners find how a model comes apart: this repo's `vieweng/asmplan.py` (ADR-091, depth maps, Python,
   for the exploded install sheets of ADR-085) and IAP sparkCAD's `viewer3d/data/explode-plan.ts` (ray casts,
   TypeScript, for the 3D viewer's explode, 2026-12-07). Daniel's explode rules of 2026-12-07 apply to both: screws
@@ -1252,3 +1252,35 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   `packages_path`).
 - Reopen if: platform logins become single sign-on only (the add-in then needs a device sign-in like Electrical
   Inventory's), or packages exceed what the file service takes.
+
+## ADR-108: The IAP planner is the one explode planner; explodes are saved as orthogonal step lists in an explode file (2026-12-08, Daniel, T2a + T3a)
+- Status: Accepted. Daniel answered T2a and T3a on 2026-12-08.
+- Context: The ADR-101 side-by-side test (render log 2026-12-08) found that IAP sparkCAD's `viewer3d/data/explode-plan.ts`
+  plans AOI in 14 s against asmplan's 136 s, with 13 parts landing on each other against 1,293. asmplan was better
+  only at backing every screw out along its exact axis. Daniel's rules of 2026-12-08: explodes and smart explode
+  lines are orthogonal step paths, like SolidWorks (BACKLOG 2026-12-08). Every screw's path starts and ends with a
+  move along its own axis. Hand edits happen only in the desktop drawing editor (ADR-103); the sparkCAD viewer is
+  read-only.
+- Decision (T2a):
+  - `explode-plan.ts` is the only explode planner. It takes asmplan's rule that a screw backs out along its exact
+    axis, and it saves each part's path as a list of steps, not just one end offset.
+  - `SRDrawing/vieweng/asmplan.py` and its tests are deleted in the PR that wires the drawing's exploded views to
+    the saved steps. ADR-091's method is retired in that same PR, and its SPEC and BACKLOG rows are updated.
+- Decision (T3a), built in three phases:
+  - Phase 1 (IAP): the planner writes an explode file. It holds each part's orthogonal step list. A screw's first
+    and last step run along its own axis, and lines start at the hole or the mating face. The file is checked into
+    the vault next to the model. The sparkCAD viewer plays it back read-only, with a slider and auto step lines.
+  - Phase 2 (this repo, desktop editor): a 3D explode window with drag locked to one axis, multi-select, a step list
+    and undo. Each drag adds one step. The result is saved to the same explode file.
+  - Phase 3 (this repo): the drawing's exploded views and smart lines come from the explode file. Hand-drawn sketch
+    lines stay in the drawing file.
+  - When the model changes, steps for removed parts are flagged for review, and new parts get auto steps. Steps
+    that were edited by hand are kept.
+  - The target for every phase is Daniel's FH-200 sketch (2026-12-08). Seat and saddle go out one way and their
+    screws the other way. The clamp drops down from the saddle, the O-ring goes up and then sideways, and the flange
+    goes down with its screws backing out along their axis.
+- Rejected: asmplan.py as the planner, ported to the server (T2b); reworking both planners (T2c); auto explodes
+  only, with no editor drag (T3b).
+- Supersedes: ADR-091's planner. ADR-085's install-step sheets get their steps from the explode file.
+- Reopen if: the explode file cannot hold an edited explode that the drawing editor needs.
+
