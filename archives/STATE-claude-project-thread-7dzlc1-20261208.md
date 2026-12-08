@@ -10,13 +10,10 @@ Updated: 2026-12-08 -- Claude Code (SparkCAD project thread "Connect Save to vau
 - Spec_Ref: docs/DECISIONS.md ADR-102, ADR-103, ADR-107; SPEC lifecycle step 6
 
 ## Active Blocker
-- Status: WAITING
-- Detail: IAP PR #211 (migration 0211) must be merged into dev by Daniel and applied on staging before the
-  end-to-end test.
+- Status: NONE (IAP #211 merged 2026-12-08, 0211 on staging; FH-200 part + assembly saved on staging, re-save sent 0 files)
 
 ## Next Single Step
-- [NEXT] End-to-end Save to vault on staging with FH-200 through HttpVault, screenshots of the item in sparkCAD,
-  then archive this file and merge.
+- [NEXT] none on this branch; follow-ups in BACKLOG.md (part type in hand-over, Open from vault)
 
 ## Pointers
 - Branch_States: generated (state_manager.py branches)
