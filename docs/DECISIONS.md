@@ -1269,7 +1269,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     needs a DXF or an NC program. A type sparkCAD adds later works with no add-in change.
   - Before a pick: the one type made for the kind (ASY / SUB assembly, CBL cable), else `other`.
   - The pick is kept in the drawing (`properties.part_type`) and sent in the hand-over record (`part_type`);
-    `scad_addin_save` sets it on the item when it differs (IAP migration 0212) and says so; a type sparkCAD refuses
+    `scad_addin_save` sets it on the item when it differs (IAP migration 0214) and says so; a type sparkCAD refuses
     leaves the item's type as it was and the save message says why. Older drawings' picks read as sparkCAD keys
     (`plate` and `plasma` as `laser`, `machined` as `other`, `printed` as `print_fff`).
 - Rejected: keeping the add-in's own list with a mapping table (two lists to keep in step); setting the type with a
