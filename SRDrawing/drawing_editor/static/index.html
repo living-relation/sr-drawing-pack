@@ -61,7 +61,7 @@
   #bang { width: 28px; height: 28px; font-weight: 700; background: #f5c400; border: 1px solid #1c1c1c; }
   #bang[hidden] { display: none; }
   #vault[hidden], #checks-box[hidden] { display: none; }
-  #vault-dialog label { display: block; margin: 4px 0; }
+  #vault-dialog label, #open-vault-dialog label { display: block; margin: 4px 0; }
   #status.bad { color: #8a1f1f; }
   #status a { color: #1c4fa0; }
 </style>
@@ -72,6 +72,7 @@
   <span id="file"></span>
   <span class="spacer"></span>
   <button id="open" type="button" title="Open a drawing file">Open&hellip;</button>
+  <button id="open-vault" type="button" title="Check a drawing out of sparkCAD and open it here; Save to vault checks it back in">Open from vault&hellip;</button>
   <button id="save" type="button" title="Save (Ctrl+S)">Save</button>
   <button id="save-as" type="button">Save as&hellip;</button>
   <button id="pdf" type="button">Export PDF</button>
@@ -155,6 +156,20 @@
        <span class="muted">(only for an online vault)</span></p>
     <div class="actions">
       <button id="vault-go" type="button" class="primary">Save to vault</button>
+      <button value="cancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="open-vault-dialog">
+  <form method="dialog">
+    <h2>Open from vault</h2>
+    <p class="muted">Checks the drawing out of sparkCAD to you and opens it here with its model. Save to vault checks it back in.</p>
+    <label>Part number <input id="open-vault-number" placeholder="PRT-0017" autocomplete="off"></label>
+    <p><label>sparkCAD email <input id="open-vault-user" type="email"></label>
+       <label>Password <input id="open-vault-password" type="password"></label>
+       <span class="muted">(only the first time this session, for an online vault)</span></p>
+    <div class="actions">
+      <button id="open-vault-go" type="button" class="primary">Open</button>
       <button value="cancel">Cancel</button>
     </div>
   </form>

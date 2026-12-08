@@ -39,6 +39,9 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
 - BOM rows, split / move tables, balloons, detail suggestions, view quality and small-line settings.
 - Undo (Ctrl+Z, 50 steps), Save (Ctrl+S), Save as, Open, Export PDF, Export DXF. Exports are written beside
   the drawing file.
+- **Open from vault…** (ADR-112): type a part number; sparkCAD checks the item out to you (a new change if it was
+  released), and the editor downloads its `.srdrawing` and STEP into `vault-work/<part number>` in the settings
+  folder and opens it. Save to vault checks it back in, sending only what changed. Command `open_from_vault`.
 - DXF content, picked beside Export DXF and in Save to vault (ADR-077): **Full sheet** (frame, title block, notes,
   dimensions and views, as the PDF; one file per sheet) or **Views only, 1:1** (for laser, plasma and router
   tables: one file per front, top or right view, `<name>-<view label>.dxf`, the visible part outline in model mm

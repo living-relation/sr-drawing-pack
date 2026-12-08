@@ -1,0 +1,200 @@
+"""ADR-112 (T4a): Open from vault in the drawing editor. sparkCAD checks the item out; the editable drawing and the
+STEP it was drawn from come down, checked against their SHA-256, into a work folder; the editor opens the drawing
+with its model, and Save to vault checks it back in from that folder with the record the last save left."""
+import hashlib
+import json
+import os
+
+import pytest
+
+from srdp_lifecycle import flow, package
+from srdp_lifecycle import vault_client as vc
+
+
+def _sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def _saved(fake, number, files=None, extra=None):
+    """A package saved into the fake vault as Save to vault leaves it: files plus `<number>.sparkcad.json`."""
+    step = b'ISO-10303-21; STEP ' + number.encode()
+    files = files if files is not None else {
+        'step': ('%s.step' % number, step), 'drawing_pdf': ('%s.pdf' % number, b'%PDF-1'),
+        'drawing_source': ('%s.srdrawing' % number, b'{"drawing": 1}')}
+    folder = os.path.join(str(fake.folder) + '-pkg', number)
+    os.makedirs(folder)
+    entries = []
+    for role, (name, data) in files.items():
+        with open(os.path.join(folder, name), 'wb') as f:
+            f.write(data)
+        entries.append({'role': role, 'name': name, 'sha256': _sha(data),
+                        'made_from': None if role == 'step' else _sha(step)})
+    record = dict({'schema': 'sparkcad-handover', 'schema_version': 2, 'kind': number[:3], 'part_number': number,
+                   'description': 'BRACKET', 'rev': None, 'status': 'ready', 'draft_reasons': [], 'step_sha256': _sha(step),
+                   'files': entries, 'children': [], 'part_type': 'laser'}, **(extra or {}))
+    if 'drawing_source' in files:
+        record['drawing_source'] = files['drawing_source'][0]
+    with open(os.path.join(folder, number + vc.HANDOVER_SUFFIX), 'w', encoding='utf-8') as f:
+        json.dump(record, f)
+    state = fake._load()
+    state['issued'][number] = {'kind': number[:3], 'by': 'dan', 'at': ''}
+    fake._save(state)
+    fake.upload(folder, record)
+    return record
+
+
+@pytest.fixture
+def fake(tmp_path):
+    return vc.FakeVault(str(tmp_path / 'vault'))
+
+
+def test_open_brings_the_drawing_and_its_step_down_and_checks_it_out(fake, tmp_path):
+    record = _saved(fake, 'PRT-0017')
+    out = flow.open_from_vault(fake, ' prt-0017 ', str(tmp_path / 'open'))
+    folder = str(tmp_path / 'open' / 'PRT-0017')
+    assert out['work'] == folder
+    assert out['drawing'] == os.path.join(folder, 'PRT-0017.srdrawing')
+    assert out['step'] == os.path.join(folder, 'vault-inputs', 'PRT-0017.step')
+    with open(out['drawing'], 'rb') as f:
+        assert f.read() == b'{"drawing": 1}'
+    assert vc.sha256_file(out['step']) == record['step_sha256']
+    assert 'checked out to you' in out['message'] and 'Save to vault checks it back in' in out['message']
+    assert 'PRT-0017' in fake._load()['checked_out']
+    work = flow.load_work(folder)
+    assert work['step'] == out['step'] and work['vault_item']['part_number'] == 'PRT-0017'
+    assert work['handover']['part_number'] == 'PRT-0017'
+
+
+def test_the_record_for_check_in_is_the_saved_one_without_its_file_list(fake, tmp_path):
+    record = _saved(fake, 'PRT-0017')
+    work = flow.load_work(flow.open_from_vault(fake, 'PRT-0017', str(tmp_path / 'open'))['work'])
+    rec = flow.handover_record(work)
+    assert rec['part_number'] == 'PRT-0017' and rec['step_sha256'] == record['step_sha256']
+    assert rec['kind'] == 'PRT' and rec['status'] == 'ready'
+    assert not {'files', 'drawing_source', 'part_type'} & set(rec)
+
+
+def test_save_to_vault_from_an_opened_drawing_checks_it_back_in(fake, tmp_path):
+    _saved(fake, 'PRT-0017')
+    out = flow.open_from_vault(fake, 'PRT-0017', str(tmp_path / 'open'))
+    work = flow.load_work(out['work'])
+    with open(out['drawing'], 'w', encoding='utf-8') as f:
+        f.write('{"drawing": 2}')                                   # edited in the editor
+    pdf = os.path.join(out['work'], 'PRT-0017.pdf')
+    with open(pdf, 'wb') as f:
+        f.write(b'%PDF-2')
+    res = flow.save_to_vault(work, {'drawing_pdf': pdf, 'drawing_source': out['drawing']},
+                             ['drawing_pdf', 'drawing_source'], {}, os.path.join(out['work'], 'packages'), fake,
+                             part_type='laser')
+    assert res['upload']['version'] == 2
+    assert 'PRT-0017' not in fake._load().get('checked_out', {})
+    sent = {e['role']: e for e in res['handover']['files']}
+    assert set(sent) >= {'step', 'drawing_pdf', 'drawing_source'}
+    assert sent['drawing_source']['made_from'] == res['handover']['step_sha256']
+    assert res['handover']['part_type'] == 'laser'
+
+
+def test_open_twice_keeps_the_first_folder_and_says_it_is_already_yours(fake, tmp_path):
+    _saved(fake, 'PRT-0017')
+    root = str(tmp_path / 'open')
+    flow.open_from_vault(fake, 'PRT-0017', root)
+    out = flow.open_from_vault(fake, 'PRT-0017', root)
+    assert 'already checked out to you' in out['message']
+    kept = [n for n in os.listdir(root) if n.startswith('PRT-0017.old-')]
+    assert len(kept) == 1 and os.path.isfile(os.path.join(root, kept[0], 'PRT-0017.srdrawing'))
+
+
+def test_an_item_with_no_editable_drawing_is_not_opened(fake, tmp_path):
+    step = b'ISO-10303-21; STEP PRT-0018'
+    _saved(fake, 'PRT-0018', files={'step': ('PRT-0018.step', step), 'drawing_pdf': ('PRT-0018.pdf', b'%PDF')})
+    with pytest.raises(vc.VaultError) as e:
+        flow.open_from_vault(fake, 'PRT-0018', str(tmp_path / 'open'))
+    assert 'PRT-0018 in sparkCAD is missing its editable drawing (.srdrawing)' in str(e.value)
+    assert not os.path.exists(str(tmp_path / 'open' / 'PRT-0018'))
+
+
+def test_a_file_that_comes_down_damaged_is_refused(fake, tmp_path, monkeypatch):
+    _saved(fake, 'PRT-0017')
+    real = fake.download
+
+    def broken(path, dest):
+        real(path, dest)
+        with open(dest, 'ab') as f:
+            f.write(b'!')
+    monkeypatch.setattr(fake, 'download', broken)
+    with pytest.raises(vc.VaultError) as e:
+        flow.open_from_vault(fake, 'PRT-0017', str(tmp_path / 'open'))
+    assert 'damaged' in str(e.value)
+
+
+def test_a_number_not_in_the_vault_or_not_a_vault_number_is_refused(fake, tmp_path):
+    with pytest.raises(vc.VaultRefused):
+        flow.open_from_vault(fake, 'PRT-0099', str(tmp_path / 'open'))
+    with pytest.raises(package.PackageError):
+        flow.open_from_vault(fake, 'bracket', str(tmp_path / 'open'))
+    with pytest.raises(vc.VaultUnavailable):
+        flow.open_from_vault(None, 'PRT-0017', str(tmp_path / 'open'))
+
+
+def test_the_opened_step_missing_later_stops_save_to_vault_plainly(fake, tmp_path):
+    _saved(fake, 'PRT-0017')
+    out = flow.open_from_vault(fake, 'PRT-0017', str(tmp_path / 'open'))
+    work = flow.load_work(out['work'])
+    os.remove(out['step'])
+    with pytest.raises(package.PackageError) as e:
+        flow.handover_record(work)
+    assert 'open the drawing from the vault again' in str(e.value)
+
+
+# ---- the editor: SR Drawing makes and saves the drawing, a new session opens it from the vault ----
+
+def test_the_editor_opens_from_the_vault_and_saves_back(tmp_path, monkeypatch):
+    from drawing_editor import docio
+    from drawing_editor.session import Session
+    import test_drawing_job as tdj
+    from generate_sheet import generate
+    appdata = tmp_path / 'appdata'
+    (appdata / 'SRDrawing').mkdir(parents=True)
+    (appdata / 'SRDrawing' / 'vault.json').write_text(json.dumps({'mode': 'fake', 'fake_folder': str(tmp_path / 'fv')}))
+    monkeypatch.setenv('APPDATA', str(appdata))
+    side = tdj.Side(tmp_path, client=vc.FakeVault(str(tmp_path / 'fv')))
+    side.renamed = True
+    work = str(tmp_path / 'work')
+    tdj._run(work, side)
+    result = generate(work, open_editor=False)
+    opened = docio.open_file(result['drawing'])
+    first = Session(opened['document'], path=result['drawing'], source=opened['source'], work=flow.load_work(work))
+    out = first.command('save_to_vault', {'wanted': ['drawing_pdf']})      # the editable file goes anyway
+    assert out['vault']['uploaded']
+    assert any(n.endswith('.srdrawing') for n in os.listdir(out['vault']['folder']))
+    assert 'drawing_source' not in [r for r, _l in first.vault_panel()['roles']]
+
+    ses = Session(docio.open_file(result['drawing'])['document'])          # any drawing open in the editor
+    got = ses.command('open_from_vault', {'part_number': 'ASY-0001'})
+    assert got['vault']['opened'] and 'checked out to you' in got['vault']['message']
+    assert ses.path.endswith(os.path.join('vault-work', 'ASY-0001', 'ASY-0001.srdrawing'))
+    assert ses.step.endswith(os.path.join('ASY-0001', 'vault-inputs', 'ASY-0001.step'))
+    assert ses.work['vault_item']['part_number'] == 'ASY-0001'
+    assert ses.doc['properties']['pn'] == 'ASY-0001' and not ses.dirty
+    assert ses.scene()['vault'] is not None                                 # Save to vault is offered
+
+    ses.command('set_sheet', {'sheet': ses.doc['sheets'][0]['id']})
+    back = ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
+    assert back['vault']['uploaded']
+    fv = vc.FakeVault(str(tmp_path / 'fv'))
+    assert [u['version'] for u in fv._load()['uploads'] if u['part_number'] == 'ASY-0001'] == [1, 2]
+    assert 'ASY-0001' not in fv._load().get('checked_out', {})
+
+
+def test_the_editor_says_why_it_did_not_open(tmp_path, monkeypatch):
+    from drawing_editor.session import Session
+    appdata = tmp_path / 'appdata'
+    (appdata / 'SRDrawing').mkdir(parents=True)
+    (appdata / 'SRDrawing' / 'vault.json').write_text(json.dumps({'mode': 'fake', 'fake_folder': str(tmp_path / 'fv')}))
+    monkeypatch.setenv('APPDATA', str(appdata))
+    import test_draft_names as tdn
+    ses = Session(tdn._doc('PRT-0042'))
+    with pytest.raises(ValueError) as e:
+        ses.command('open_from_vault', {'part_number': 'PRT-0042'})
+    assert str(e.value).startswith('Not opened from the vault: PRT-0042 is not in the vault')
+    assert ses.doc['properties']['pn'] == 'PRT-0042' and ses.work is None   # the open drawing is untouched

@@ -262,6 +262,8 @@ class Session(object):
             return out
         if name == 'save_to_vault':
             return self._save_to_vault(a)
+        if name == 'open_from_vault':
+            return self._open_from_vault(a)
         if name == 'set_part_type':
             return self._set_part_type(a)
         raise ValueError('unknown command %r' % (name,))
@@ -276,7 +278,7 @@ class Session(object):
         client = vault_client.from_settings(cfg, settings.settings_dir())
         if isinstance(client, vault_client.HttpVault):
             if not a.get('password'):
-                raise ValueError('log in to the vault to save (user and password)')
+                raise ValueError('log in to the vault first (sparkCAD email and password)')
             client.login(a.get('user') or '', a['password'])
         self.vault_client = client
         self._refresh_part_types()
@@ -324,6 +326,8 @@ class Session(object):
             raise ValueError('this drawing was not made by SR Drawing from a Fusion design, so it has no model '
                              'to send to the vault; open the design in Fusion and click SR Drawing')
         wanted = [r for r in (a.get('wanted') or ['drawing_pdf']) if r in package.CHECKLIST_ROLES]
+        if 'drawing_source' not in wanted:
+            wanted.append('drawing_source')      # ADR-112: always sent, so Open from vault can bring it back
         files = {}
         if 'drawing_source' in wanted:
             # First, so a numbered draft is renamed before the PDF and DXF are named beside it.
@@ -348,6 +352,31 @@ class Session(object):
             raise ValueError('Not saved to the vault: %s' % e)
         return {'vault': {'folder': res['folder'], 'message': res['message'],
                           'uploaded': res['upload'] is not None}}
+
+    def _open_from_vault(self, a):
+        """Open from vault (T4a, ADR-112): sparkCAD checks the item out to the engineer; its .srdrawing and STEP
+        come down into a work folder and open here with the model, so views can be redrawn; Save to vault checks
+        it back in."""
+        from sr_fusion_common import settings
+        from srdp_lifecycle import flow, package, vault_client
+        try:
+            client = self._vault(a)
+            res = flow.open_from_vault(client, a.get('part_number'),
+                                       os.path.join(settings.settings_dir(), flow.OPEN_ROOT))
+        except (package.PackageError, vault_client.VaultError) as e:
+            raise ValueError('Not opened from the vault: %s' % e)
+        opened = docio.open_file(res['drawing'])
+        self.work = flow.load_work(res['work'])
+        self.step = res['step']
+        self.path = res['drawing']
+        self.out_dir = res['work']
+        self.source = opened['source']
+        self._item_kind = None
+        self._open_doc(opened['document'])
+        message = res['message']
+        if self.source.get('step_sha256') and self.source['step_sha256'] != self.work['handover'].get('step_sha256'):
+            message += ' Note: this drawing file records another STEP than the one saved with it.'
+        return {'path': self.path, 'vault': {'message': message, 'opened': True}}
 
     def _set_part_type(self, a):
         """Save to vault's Part type (ADR-092, list from sparkCAD ADR-109): kept in the drawing
@@ -385,7 +414,7 @@ class Session(object):
         from srdp_lifecycle import flow, package
         ptype, types = self._part_type(), self._part_types()
         return {'flags': flow.flags(self.work), 'roles': [[r, package.ROLE_LABELS[r]] for r in package.CHECKLIST_ROLES
-                                                          if r not in package.OUTSIDE_ROLES],
+                                                          if r not in package.OUTSIDE_ROLES + ('drawing_source',)],
                 'attach': [[r, package.ROLE_LABELS[r]] for r in package.OUTSIDE_ROLES],
                 'ticked': package.default_outputs(ptype, types),
                 'part_type': ptype,

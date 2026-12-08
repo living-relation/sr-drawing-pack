@@ -125,12 +125,51 @@ class FakeVault(object):
         shutil.copytree(package_folder, stored)
         state['uploads'].append({'part_number': number, 'version': n, 'at': _now(),
                                  'step_sha256': handover.get('step_sha256')})
+        state.setdefault('checked_out', {}).pop(number, None)      # Save to vault checks the item in
         self._save(state)
         out = {'status': 'in work', 'part_number': number, 'version': n, 'stored': stored,
                'unknown_children': unknown}
         if handover.get('part_type'):
             out['part_type'] = {'key': handover['part_type'], 'status': 'set'}
         return out
+
+
+    def open_item(self, part_number):
+        """Open from vault (ADR-112): the newest package of `part_number`, checked out here; answers like the
+        platform's scad_addin_open (partNumber, change, files with their paths in this folder, handover)."""
+        number = (part_number or '').strip().upper()
+        state = self._load()
+        ups = [u for u in state['uploads'] if u['part_number'] == number]
+        if not ups:
+            raise VaultRefused('%s is not in the vault' % (number or 'a blank number'), 404)
+        rel = 'uploads/%s/v%d' % (number, ups[-1]['version'])
+        with open(os.path.join(self.folder, rel, number + HANDOVER_SUFFIX), encoding='utf-8') as f:
+            handover = json.load(f)
+        files = [{'file_name': e['name'], 'role': e['role'], 'sha256': e['sha256'], 'path': rel + '/' + e['name'],
+                  'stored': True} for e in handover.get('files') or []]
+        held = state.setdefault('checked_out', {})
+        change = 'already yours' if number in held else 'checked out'
+        held[number] = _now()
+        self._save(state)
+        return {'partNumber': number, 'itemId': number, 'change': change, 'files': files, 'handover': handover}
+
+    def download(self, path, dest):
+        """Copy one stored file (a path open_item answered) to dest."""
+        src = os.path.normpath(os.path.join(self.folder, path))
+        if not src.startswith(os.path.normpath(self.folder) + os.sep) or not os.path.isfile(src):
+            raise VaultRefused('the vault has no file %s' % path, 404)
+        os.makedirs(os.path.dirname(os.path.abspath(dest)), exist_ok=True)
+        shutil.copyfile(src, dest)
+        return dest
+
+
+def _open_answer(answer, number):
+    """Check scad_addin_open's answer: it names the item, lists files and carries the hand-over record."""
+    if not isinstance(answer, dict) or (answer.get('partNumber') or '').upper() != number:
+        raise VaultError('vault answer for %s does not name it' % number)
+    if not isinstance(answer.get('files'), list) or not isinstance(answer.get('handover'), dict):
+        raise VaultError('vault answer for %s has no file list or no hand-over record' % number)
+    return answer
 
 
 def _reason(raw):
@@ -180,6 +219,25 @@ class HttpVault(object):
         except urllib.error.HTTPError as e:
             return e.code, e.read()
         except (urllib.error.URLError, OSError) as e:
+            raise VaultUnavailable('vault not reachable at %s (%s)' % (self.base_url, getattr(e, 'reason', e)))
+
+    def _fetch(self, path, dest, timeout):
+        """GET path into dest (written beside it first, so a cut download leaves nothing). (status, raw error body);
+        HTTP errors come back as their status."""
+        req = urllib.request.Request(self.base_url + path, headers=self._headers({'Accept': '*/*'}), method='GET')
+        part = dest + '.part'
+        try:
+            with urllib.request.urlopen(req, timeout=timeout or self.timeout) as resp:
+                os.makedirs(os.path.dirname(os.path.abspath(dest)), exist_ok=True)
+                with open(part, 'wb') as out:
+                    shutil.copyfileobj(resp, out, 1 << 20)
+                os.replace(part, dest)
+                return resp.status, b''
+        except urllib.error.HTTPError as e:
+            return e.code, e.read()
+        except (urllib.error.URLError, OSError) as e:
+            if os.path.exists(part):
+                os.remove(part)
             raise VaultUnavailable('vault not reachable at %s (%s)' % (self.base_url, getattr(e, 'reason', e)))
 
     def _headers(self, extra=None, auth=True):
@@ -272,6 +330,28 @@ class HttpVault(object):
         if not isinstance(types, list):
             raise VaultError('vault answer has no part type list')
         return types
+
+    def open_item(self, part_number):
+        """Open from vault (ADR-112, IAP scad_addin_open): the item is checked out to the signed-in engineer (a new
+        change on a released item); the answer lists the working files and the newest hand-over record."""
+        number = (part_number or '').strip().upper()
+        return _open_answer(self._rpc('scad_addin_open', {'p_part_number': number}), number)
+
+    def download(self, path, dest):
+        """One vault file (a path open_item answered) to dest, through the file service."""
+        url = '%s/download?%s' % (self.files_path, urllib.parse.urlencode({'path': path}))
+        self._fresh()
+        status, raw = self._fetch(url, dest, self.upload_timeout)
+        if status == 401 and self.session and self.session.get('refresh_token'):
+            self._token('refresh_token', {'refresh_token': self.session['refresh_token']})
+            status, raw = self._fetch(url, dest, self.upload_timeout)
+        if status == 401:
+            raise VaultUnavailable('the vault wants you to log in first (HTTP 401)')
+        if status // 100 != 2:
+            reason = _reason(raw)
+            raise VaultRefused('the vault did not send %s: %s' % (path.rsplit('/', 1)[-1], reason or 'HTTP %d' % status),
+                               status, reason)
+        return dest
 
     def _store(self, folder, entry):
         """Send one file the vault asked for, after checking its bytes still match the hand-over record."""

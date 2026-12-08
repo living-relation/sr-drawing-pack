@@ -45,7 +45,18 @@ package folder sits beside this one, is saved right after it; one with no packag
 save it from its own design, then save this again to link it.
 
 Save to vault refuses a DRAFT (no vault number), a ticked output with no file, and a drawing that was not made by
-SR Drawing from Fusion (a file opened in the editor has no model to send). It needs the SR Export add-in beside
+SR Drawing from Fusion or opened from the vault (a file opened with plain Open has no model to send). The drawing
+file (`.srdrawing`) is always sent, so the item can be opened again.
+
+## Open from vault (in the editor)
+
+To change a drawing already in sparkCAD, press **Open from vault…** beside Open, type its part number (for example
+PRT-0017) and log in if asked. sparkCAD checks the item out to you; a released item gets a new change ("Opened in
+SR Drawing"). It refuses an item someone else holds, an obsolete one, or one never saved from SR Drawing (open its
+design in Fusion and click SR Drawing instead). The editor downloads the drawing file and the STEP it was drawn
+from into `vault-work\<part number>` in the settings folder (an older copy there is kept as `.old-<time>`), checks
+both against sparkCAD's SHA-256, and opens the drawing. Edit, then **Save to vault**: only changed files go up and
+the item is checked back in. To change the model itself, use Fusion and the SR Drawing button (lifecycle step 8). It needs the SR Export add-in beside
 this one in the AddIns folder for `bom.json`.
 
 ### Vault setting

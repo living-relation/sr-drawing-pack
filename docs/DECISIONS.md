@@ -1358,3 +1358,25 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Not done: one line per repeated pattern (for example "x8" on one of eight screws). It clashes with the rule that
   a screw's line runs through the holes it holds; reopen if Daniel wants it.
 - Reopen if: Simple still leaves a large assembly too busy to read.
+
+## ADR-112: "Open from vault" in the drawing editor checks a sparkCAD drawing out back into the desktop editor (2026-12-08, Daniel, T4a)
+- Status: Accepted. Daniel's answer to T4 (2026-12-08): a) "Open from vault" in the editor's file controls, beside
+  Open. This is the S3a hybrid route (ADR-103): the editor stays on each PC, linked to the vault by check-out/in.
+- On screen: **Open from vault…** beside Open in the editor header (the editor has no menu bar; this is its file
+  area). A small dialog asks for the part number (for example PRT-0017) and, when the vault wants it, the sparkCAD
+  email and password. No other button, command or dialog is added (ADR-072).
+- Behind it (one platform call, IAP migration 0215 `scad_addin_open`): sparkCAD finds the item, refuses one that is
+  hidden, obsolete, never saved from SR Drawing, without a stored `.srdrawing`, or checked out to someone else; a
+  released item gets a new change ("Opened in SR Drawing"); an item in work is checked out to the engineer. It
+  answers the working files and the newest hand-over record it holds.
+- The editor downloads the `.srdrawing` and the STEP it was drawn from into `vault-work/<part number>` in the
+  settings folder (an older copy is kept as `.old-<time>`), checks each file's SHA-256 against sparkCAD's list and
+  the STEP against the record's fingerprint, and opens the drawing. Views can be redrawn from that STEP with no
+  Fusion.
+- Save to vault on an opened drawing reuses the stored hand-over record (same fingerprint, children and kind), so
+  sparkCAD asks only for the files that changed and checks the item back in. A model change still goes through
+  Fusion and the SR Drawing button (SPEC step 8).
+- Save to vault now always sends the drawing file (`.srdrawing`, role `drawing_source`), so every saved item can be
+  opened again; the outputs checklist no longer lists it.
+- Reopen if: engineers need to open a drawing whose STEP sparkCAD lacks, or want a list to pick from instead of
+  typing the number.

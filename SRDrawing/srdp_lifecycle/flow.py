@@ -10,14 +10,17 @@ One button, one fixed order (ADR-072). Inside Fusion, after one click on SR Draw
   6. build the sheet and open the editor      generate_sheet (it also starts the AP242 copy of the STEP, ADR-076)
 Save to vault is a button inside the editor that the engineer presses when the drawing is ready: save_to_vault.
 None of these steps is a toolbar button, so none can be run alone or out of order.
+Open from vault (ADR-112, T4a) is the editor's other vault button: open_from_vault brings a saved drawing and its
+STEP back from sparkCAD, checked out, into a work folder that Save to vault checks back in.
 """
+import datetime
 import json
 import os
 import re
 
 from . import handover as ho
 from . import package, part_numbers, preflight, stepcopy
-from .vault_client import VaultError, VaultUnavailable
+from .vault_client import VaultError, VaultUnavailable, sha256_file
 
 LINKED_PROBLEM = 'linked component: open its own design to number it'
 UNSAFE_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
@@ -130,7 +133,15 @@ def load_work(work):
 
 
 def handover_record(work):
-    """The hand-over record for the vault (docs/engine/handover-schema.md), built when Save to vault is pressed."""
+    """The hand-over record for the vault (docs/engine/handover-schema.md), built when Save to vault is pressed.
+    A drawing opened from the vault (ADR-112) has no Fusion data: it reuses the record its last save left in
+    sparkCAD, for the same STEP, without that save's file list."""
+    if work.get('handover'):
+        step = work.get('step')
+        if not step or not os.path.isfile(step):
+            raise package.PackageError('the STEP opened from the vault is missing; open the drawing from the vault '
+                                       'again')
+        return {k: v for k, v in work['handover'].items() if k not in VAULT_SAVE_FIELDS}
     records = work.get('records') or []
     if not records:
         raise package.PackageError('the drawing has no component data from Fusion')
@@ -151,6 +162,54 @@ def handover_record(work):
         kids = ho.children_from_sidecar(sidecar, overrides)
     return ho.build(records[0], step, files={'bom_json': bom} if bom else {}, children=kids,
                     render_mode=work.get('render_mode') or '')
+
+
+VAULT_SAVE_FIELDS = ('files', 'drawing_source', 'part_type')   # what each save writes again
+OPEN_ROOT = 'vault-work'
+
+
+def open_from_vault(client, part_number, root):
+    """Open from vault (ADR-112). sparkCAD checks the item out (a new change on a released item) and answers its
+    files and newest hand-over record; the editable drawing (.srdrawing) and the STEP it was drawn from come down
+    into <root>/<part number>/, each checked against its SHA-256. A folder already there is kept, renamed with the
+    time. Writes the work record Save to vault uses to check the item back in. Returns {work, drawing, step,
+    message}."""
+    number = (part_number or '').strip().upper()
+    if not part_numbers.is_vault_number(number):
+        raise package.PackageError('type a vault part number, like PRT-0017')
+    if client is None or not hasattr(client, 'open_item'):
+        raise VaultUnavailable('no vault is set up (SR Drawing settings, vault.json)')
+    answer = client.open_item(number)
+    handover = answer['handover']
+    stored = {f.get('file_name'): f for f in answer['files'] if f.get('stored', True)}
+    source = handover.get('drawing_source') or next((n for n in stored if n.lower().endswith('.srdrawing')), '')
+    step = next((e.get('name') for e in handover.get('files') or [] if e.get('role') == 'step'), '')
+    missing = [what for n, what in ((source, 'its editable drawing (.srdrawing)'), (step, 'its STEP'))
+               if not n or n not in stored]
+    if missing:
+        raise VaultError('%s in sparkCAD is missing %s; open its design in Fusion and click SR Drawing'
+                         % (number, ' and '.join(missing)))
+    folder = os.path.join(root, number)
+    if os.path.isdir(folder):
+        os.replace(folder, '%s.old-%s' % (folder, datetime.datetime.now().strftime('%Y%m%d-%H%M%S')))
+    paths = {source: os.path.join(folder, source), step: os.path.join(folder, 'vault-inputs', step)}
+    for name, dest in paths.items():
+        client.download(stored[name]['path'], dest)
+        want = stored[name].get('sha256')
+        if want and sha256_file(dest) != want:
+            raise VaultError('%s came down from the vault damaged (SHA-256 differs); open it again' % name)
+    if sha256_file(paths[step]) != handover.get('step_sha256'):
+        raise VaultError('the STEP in sparkCAD is not the one %s was drawn from; open its design in Fusion and click '
+                         'SR Drawing' % number)
+    item = {'part_number': number, 'item_id': answer.get('itemId'), 'change': answer.get('change'),
+            'rev': answer.get('rev') or ''}
+    write_work(folder, {'records': [], 'handover': handover, 'step': paths[step], 'bom_json': None, 'f3d': None,
+                        'vault_item': item})
+    how = {'change started': 'a new change was started and checked out to you',
+           'checked out': 'checked out to you', 'already yours': 'already checked out to you'}
+    message = 'Opened %s from sparkCAD: %s. Save to vault checks it back in.' % (
+        number, how.get(answer.get('change'), 'checked out to you'))
+    return {'work': folder, 'drawing': paths[source], 'step': paths[step], 'message': message}
 
 
 def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=None):
