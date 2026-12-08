@@ -2,7 +2,7 @@
 Repo: sr-drawing-pack
 Branch: main
 Last_Verified_SHA: 86a8786
-Updated: 2026-12-08 -- Claude Code (SparkCAD project thread), merge report answers S4a and S6a (ADR-101, ADR-102)
+Updated: 2026-12-08 -- Claude Code (SparkCAD project thread), merge report answers S3a, S4a, S5a, S6a (ADR-101 to ADR-104)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": the SR Drawing button makes the whole first package (ADR-085)
@@ -21,6 +21,6 @@ Updated: 2026-12-08 -- Claude Code (SparkCAD project thread), merge report answe
 ## Pointers
 - Branch_States: generated (state_manager.py branches)
 - Backlog: BACKLOG.md
-- Latest_ADR: ADR-102
+- Latest_ADR: ADR-104
 - Last_Cleanup: 2026-11-30 @ 3bc0a49
 - Question_Counter: S6
