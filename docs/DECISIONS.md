@@ -547,7 +547,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: none.
 
 ## ADR-066: 3D model viewer for vault items (2026-11-27, Daniel, E2a)
-- Status: Accepted
+- Status: Superseded by ADR-105 (2026-12-08): the viewer page and GLB export were deleted; sparkCAD's viewer does this job.
 - Context: Daniel wants an interactive 3D viewer for vault models: orbit like Fusion, explode, hide and show parts, no editing.
 - Decision: This repo exports a GLB (compact web 3D file) beside the STEP, keeping the part tree and names, plus one stand-alone viewer page (three.js: orbit, explode, hide/show, part tree). The vault (EasyPDM fork, ADR-063) embeds the page; it does not build its own.
 - Rejected: building it inside the EasyPDM fork (E2b); parking it (E2c).
@@ -555,7 +555,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: GLB export of the AOI assembly is too slow or too large to open in a browser.
 
 ## ADR-067: Viewer selects, explodes and drags parts (2026-11-27, Daniel)
-- Status: Accepted
+- Status: Accepted; these tools now live in sparkCAD's viewer (IAP PR #212, T1a, ADR-105).
 - Context: Daniel wants users to select one or many components and explode or drag just those.
 - Decision: The model viewer (ADR-066) has multi-select (Ctrl/Shift click, tree rows, a Multi-select toggle for touch), an explode slider that acts on the selection (or the whole model when nothing is selected), and a Move mode that drags the selection in the screen plane. Moves and explodes are for looking only: they never change the GLB or STEP, and Reset positions undoes them.
 - Rejected: none.
@@ -1198,7 +1198,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: the transfer would cut cloud agent access that the work still needs; then set up that access first.
 
 ## ADR-105: Retire viewer/ and vieweng/glb.py once sparkCAD's 3D viewer covers every use (2026-12-08, Daniel, S8a)
-- Status: Accepted. Not done: the delete waits until the gaps below are closed in sparkCAD.
+- Status: Accepted. Gaps closed in IAP PR #212 (T1a, Chrome-tested on FH-200); the delete is the PR after it.
 - Context: Two 3D viewers and two GLB makers do the same job. sparkCAD's own viewer (IAP
   `apps/spark_cad/src/features/viewer3d/`) reads STEP in the browser, and the IAP server makes a light GLB view copy of
   big models on upload (`scad_view_convert.py`, P21a). This repo's `viewer/index.html` (ADR-066, ADR-067) opens a GLB
