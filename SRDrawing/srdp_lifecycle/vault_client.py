@@ -5,7 +5,7 @@ Interface, duck-typed:
     upload(package_folder, handover) -> what the vault did with one Save to vault package
 
 FakeVault keeps a counter and the uploads in a local folder (tests, and trying the buttons on scratch designs).
-HttpVault talks to sparkCAD (S6a: the IAP sparkCAD vault is the only vault; ADR-102, ADR-105). It signs in with the
+HttpVault talks to sparkCAD (S6a: the IAP sparkCAD vault is the only vault; ADR-102, ADR-107). It signs in with the
 engineer's own platform login and uses the calls the sparkCAD page uses, plus the one call made for the add-in:
     sign in          POST <url>/auth/v1/token?grant_type=password          (the platform's login)
     numbers          POST <url>/rest/v1/rpc/scad_reserve_numbers

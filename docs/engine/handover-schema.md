@@ -1,7 +1,7 @@
 # Hand-over JSON v2 (`<name>.sparkcad.json`)
 
 The record the drawing tool hands to the receiving vault (SPEC "Interfaces"), one per item. The IAP sparkCAD vault
-receives it as is (`scad_addin_save`, ADR-105); the schema itself does not depend on a vault. The `sparkcad` in the schema value and file name is a fixed
+receives it as is (`scad_addin_save`, ADR-107); the schema itself does not depend on a vault. The `sparkcad` in the schema value and file name is a fixed
 contract label, not a choice of vault. It is built when the engineer presses **Save to vault** in the drawing editor, and written into the package folder (ADR-072). The engineer never sees it as a step.
 Code: `SRDrawing/srdp_lifecycle/handover.py` (build, validate, write). Tests: `tests/test_lifecycle_*.py`.
 

@@ -1117,7 +1117,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 
 
 ## ADR-101: One explode planner for drawings and the 3D viewer, picked by a side-by-side test (2026-12-08, Daniel, S4a)
-- Status: Accepted. Not built: the side-by-side test.
+- Status: Accepted. Side-by-side test run 2026-12-08 (render log entry and project files
+  `renders/2026-12-08-explode-bakeoff/`); the pick waits for Daniel's answer to T2.
 - Context: Two planners find how a model comes apart: this repo's `vieweng/asmplan.py` (ADR-091, depth maps, Python,
   for the exploded install sheets of ADR-085) and IAP sparkCAD's `viewer3d/data/explode-plan.ts` (ray casts,
   TypeScript, for the 3D viewer's explode, 2026-12-07). Daniel's explode rules of 2026-12-07 apply to both: screws
@@ -1135,6 +1136,11 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: keeping two planners (S4b); using the viewer's planner for both without a test (S4c).
 - Supersedes: none. ADR-091's method stands until the test picks a winner.
 - Reopen if: neither planner meets the 2026-12-07 rules on the test set.
+- Results 2026-12-08 (same view-copy triangles for both, cloud 4 CPU; IAP planner vs asmplan): plan time FH-200
+  0.9 s vs 2.4 s, AOI 14.1 s vs 135.7 s, RTR V2 4.2 s vs 29.5 s; stuck or guessed 1/33/0 vs 2/38/9; screws head
+  first FH-200 6/6 vs 4/6, AOI 131/153 vs 149/153; parts landing on each other at full explode 0/13/3 vs 0/1,293/19.
+  asmplan's moves are install-step clearances, so a full explode barely opens. Its exact-axis screw rule is the
+  one thing the IAP planner lacks.
 
 ## ADR-102: The IAP sparkCAD vault stays the one vault; EasyPDM's tests and code are reused where they help (2026-12-08, Daniel, S6a)
 - Status: Accepted
@@ -1191,7 +1197,36 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Supersedes: none.
 - Reopen if: the transfer would cut cloud agent access that the work still needs; then set up that access first.
 
-## ADR-105: Save to vault talks to sparkCAD through one new call that takes the hand-over record as is (2026-12-08, Claude, under ADR-102 and ADR-103)
+## ADR-105: Retire viewer/ and vieweng/glb.py once sparkCAD's 3D viewer covers every use (2026-12-08, Daniel, S8a)
+- Status: Accepted. Not done: the delete waits until the gaps below are closed in sparkCAD.
+- Context: Two 3D viewers and two GLB makers do the same job. sparkCAD's own viewer (IAP
+  `apps/spark_cad/src/features/viewer3d/`) reads STEP in the browser, and the IAP server makes a light GLB view copy of
+  big models on upload (`scad_view_convert.py`, P21a). This repo's `viewer/index.html` (ADR-066, ADR-067) opens a GLB
+  made by `vieweng/glb.py`, an optional `glb` role in the Save to vault package.
+- Check 2026-12-08 (IAP origin/dev 69dc619): sparkCAD has orbit, preset views, display modes and edges, explode by
+  install direction, section, measure, part tree hide / show / isolate / focus. It lacks four ADR-067 uses:
+  multi-select (Ctrl / Shift / Cmd click, tree rows, touch Multi-select toggle), explode only the selected parts, Move
+  mode (drag the selection in the screen plane, Reset positions) and Hide hardware (name rule of
+  `sheet2d.meshparts.is_hardware`).
+- Decision: add those four to sparkCAD's viewer (IAP PR into dev). Once they are on staging and checked, delete
+  `viewer/`, `vieweng/glb.py`, `tests/test_glb_export.py`, the `step-to-glb` automation entry and the `glb` package
+  role (`srdp_lifecycle/package.py`, `docs/engine/handover-schema.md`, SPEC step 6) in one PR, per ADR-072 "one
+  path per result".
+- Rejected: keeping both viewers; deleting now and losing the four ADR-067 uses.
+- Supersedes: ADR-066 (this repo's viewer page and GLB export) once the delete lands; ADR-067's uses move to sparkCAD.
+- Reopen if: a use of the old viewer turns up that sparkCAD cannot do, such as opening a GLB with no vault.
+
+## ADR-106: Every repo in the SparkCAD system becomes Spark-Robotic owned at release (2026-12-08, Daniel)
+- Status: Accepted (rule). Not done: transfers wait for the release gate.
+- Context: Daniel, 2026-12-08: "each will have to be spark robotic owned repos when it's time."
+- Decision: at the release gate every repo this system ships from is owned by the Spark-Robotic GitHub organization:
+  this repo (ADR-104), the IAP (already there) and the EasyPDM fork if any part of it is still kept (V-022 plans to
+  archive it). Checked on the release checklist with the API key swap (ADR-094).
+- Rejected: leaving any shipping repo under a personal account.
+- Supersedes: none; widens ADR-104 to every repo.
+- Reopen if: a repo is only a public upstream the system reads from and never ships.
+
+## ADR-107: Save to vault talks to sparkCAD through one new call that takes the hand-over record as is (2026-12-08, Claude, under ADR-102 and ADR-103)
 - Status: Accepted (clear-winner pick: it follows ADR-102 and the merge report's plan of one new IAP call; nothing
   user-facing is added).
 - Context: `vault_client.HttpVault` still called the EasyPDM fork's routes (`/api/auth/login`, `/api/part-numbers/*`,

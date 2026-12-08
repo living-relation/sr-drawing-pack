@@ -33,7 +33,7 @@ file keeps the pick. Before you pick, it follows the part number's kind (ASY / S
 other). Tick the outputs, attach maker files made by other software (.nc, G-code) by path, log in if the vault asks, and press
 **Save to vault**. The editor writes the PDF (and DXF or drawing file when ticked), builds the package folder
 with the hand-over record (`docs/engine/handover-schema.md`) and uploads it through the vault client. The test
-vault stores it. With the real vault (http), the package goes to the IAP sparkCAD vault (ADR-105): sparkCAD takes the
+vault stores it. With the real vault (http), the package goes to the IAP sparkCAD vault (ADR-107): sparkCAD takes the
 hand-over record as is, checks it (a number it issued, every file made from the STEP fingerprint), opens the item (a new
 item, a new change on a released item, or a check-out) and asks only for the files it does not already hold with the
 same SHA-256. The add-in sends those through the platform's file service and checks the item in ("Saved from SR

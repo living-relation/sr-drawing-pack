@@ -5,9 +5,9 @@ Last_Verified_SHA: ef596d3
 Updated: 2026-12-08 -- Claude Code (SparkCAD project thread "Connect Save to vault to sparkCAD")
 
 ## Current Goal
-- Objective: Save to vault and part numbers talk to the IAP sparkCAD vault (ADR-105): platform login,
+- Objective: Save to vault and part numbers talk to the IAP sparkCAD vault (ADR-107): platform login,
   scad_reserve_numbers, scad_addin_save (IAP migration 0211, IAP PR #211), file service, check-in.
-- Spec_Ref: docs/DECISIONS.md ADR-102, ADR-103, ADR-105; SPEC lifecycle step 6
+- Spec_Ref: docs/DECISIONS.md ADR-102, ADR-103, ADR-107; SPEC lifecycle step 6
 
 ## Active Blocker
 - Status: WAITING
@@ -21,4 +21,4 @@ Updated: 2026-12-08 -- Claude Code (SparkCAD project thread "Connect Save to vau
 ## Pointers
 - Branch_States: generated (state_manager.py branches)
 - Backlog: BACKLOG.md
-- Latest_ADR: ADR-105
+- Latest_ADR: ADR-107
