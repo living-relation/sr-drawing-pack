@@ -138,12 +138,13 @@ def test_save_to_vault_is_an_editor_command(tmp_path, monkeypatch):
     assert 'ASY-0001.sparkcad.json' in os.listdir(out['vault']['folder'])
 
 
-def test_save_to_vault_message_names_children_saved_first_and_children_still_missing(tmp_path, monkeypatch):
+def test_save_to_vault_message_names_children_saved_kept_files_and_children_still_missing(tmp_path, monkeypatch):
     from drawing_editor.session import Session
 
     class Stub(object):
         def upload(self, folder, record):
-            return {'status': 'in work', 'children_uploaded': ['PRT-0001'], 'unknown_children': ['PRT-0002']}
+            return {'status': 'in work', 'children_uploaded': ['PRT-0001'], 'unknown_children': ['PRT-0002'],
+                    'kept': ['ASY-0001 notes.pdf'], 'children_failed': ['PRT-0003 (the vault refused: no)']}
 
     monkeypatch.setenv('APPDATA', str(tmp_path / 'appdata'))
     side = Side(tmp_path, client=FakeVault(str(tmp_path / 'fv')))
@@ -153,7 +154,9 @@ def test_save_to_vault_message_names_children_saved_first_and_children_still_mis
     ses = Session(build_drawing(work), path=os.path.join(work, 'drawing.json'), work=flow.load_work(work))
     ses.vault_client = Stub()
     message = ses.command('save_to_vault', {'wanted': ['drawing_pdf']})['vault']['message']
-    assert 'Made children saved first: PRT-0001.' in message
+    assert 'Made children saved too: PRT-0001.' in message
+    assert 'Kept in the vault from before (not in this package): ASY-0001 notes.pdf.' in message
+    assert 'Made children not saved: PRT-0003 (the vault refused: no).' in message
     assert 'not in the vault yet: PRT-0002' in message
 
 
