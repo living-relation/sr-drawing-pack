@@ -150,11 +150,19 @@ class _Vault(BaseHTTPRequestHandler):
                              'role': f['role']})
             kept = sorted(n for n in have if n not in {f['name'] for f in rec['files']})
             made = sorted({c['part_number'] for c in rec.get('children') or [] if c['source'] == 'made'})
-            return self._send(200, {
+            pt = rec.get('part_type')
+            part_type = ({'key': pt, 'label': PT_LABELS[pt], 'status': 'set'} if pt in PT_LABELS else
+                         {'key': pt, 'status': 'refused', 'reason': 'Pick a part type from the list'} if pt else
+                         {'status': 'unchanged'})
+            return self._send(200, {'partType': part_type,
                 'partNumber': pn, 'itemId': 'item-' + pn, 'uploadId': 'up', 'created': created,
                 'change': 'created' if created else 'checked out', 'send': send, 'unchanged': same, 'kept': kept,
                 'contains': [{'partNumber': c, 'itemId': 'item-' + c} for c in made if c in S.items],
                 'unknownChildren': [{'partNumber': c, 'issued': c in S.issued} for c in made if c not in S.items]})
+        if name == 'scad_part_types':
+            return self._send(200, {'can_edit': False, 'types': [
+                {'key': k, 'label': l, 'kinds': ['PRT'], 'files': [], 'position': 1, 'active': True, 'in_use': 0}
+                for k, l in PT_LABELS.items()]})
         if name == 'scad_file_stored':
             hit = [(p, v) for p, v in S.pending.items() if v[2] == args['p_file']]
             if not hit or hit[0][0] not in S.stored_bytes:
@@ -172,6 +180,9 @@ class _Vault(BaseHTTPRequestHandler):
 
 class S(object):
     """The fake vault's state."""
+
+
+PT_LABELS = {'laser': 'Laser / plasma cut', 'other': 'Other part'}
 
 
 @pytest.fixture
@@ -429,3 +440,44 @@ def test_an_answer_that_does_not_name_the_package_is_refused(server, tmp_path, m
     monkeypatch.setattr(v, '_rpc', lambda *a, **k: {'partNumber': 'ASY-0002'})
     with pytest.raises(vc.VaultError, match='does not name it'):
         v.upload(folder, record)
+
+
+def test_the_part_type_list_comes_from_sparkcad(server):
+    v = _login(server)
+    assert [t['key'] for t in v.part_types()] == ['laser', 'other']
+    assert S.rpcs[-1] == ('scad_part_types', {})
+
+
+def test_the_picked_part_type_rides_in_the_record_and_sparkcad_answers(server, tmp_path):
+    v = _login(server)
+    S.issued['PRT-0001'] = 'PRT'
+    S.issued['PRT-0002'] = 'PRT'
+    folder, record = _package(tmp_path / 'PRT-0001', 'PRT-0001')
+    record['part_type'] = 'laser'
+    assert v.upload(folder, record)['part_type'] == {'key': 'laser', 'label': 'Laser / plasma cut', 'status': 'set'}
+    assert S.records[-1]['part_type'] == 'laser'
+    folder, record = _package(tmp_path / 'PRT-0002', 'PRT-0002')
+    record['part_type'] = 'wood'
+    assert v.upload(folder, record)['part_type']['status'] == 'refused'
+
+
+def test_the_save_message_says_what_happened_to_the_part_type(monkeypatch, tmp_path):
+    from srdp_lifecycle import flow, package
+
+    class Client(object):
+        def __init__(self, answer):
+            self.answer = answer
+
+        def upload(self, folder, record):
+            return dict(self.answer, status='in work')
+    monkeypatch.setattr(flow, 'handover_record', lambda work: {'part_number': 'PRT-0001'})
+    monkeypatch.setattr(flow.stepcopy, 'ensure_ap242', lambda step: None)
+    built = []
+    monkeypatch.setattr(package, 'build_package', lambda root, rec, files, wanted: built.append(rec) or ('f', rec))
+    work = {'step': 's.step'}
+    ok = flow.save_to_vault(work, {}, [], {}, str(tmp_path), Client(
+        {'part_type': {'key': 'laser', 'label': 'Laser / plasma cut', 'status': 'set'}}), part_type='laser')
+    assert built[-1]['part_type'] == 'laser' and 'Part type set in sparkCAD: Laser / plasma cut.' in ok['message']
+    no = flow.save_to_vault(work, {}, [], {}, str(tmp_path), Client(
+        {'part_type': {'key': 'x', 'status': 'refused', 'reason': 'Pick a part type from the list'}}), part_type='x')
+    assert 'Part type not set in sparkCAD (Pick a part type from the list)' in no['message']

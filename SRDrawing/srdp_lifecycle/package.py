@@ -8,31 +8,41 @@ import shutil
 
 from . import handover as ho
 
-# Default ticks in the outputs checklist, by part type (RESEARCH "Vault linking", proposal kept in ADR-056).
-# The engineer picks the part type in Save to vault (G9a, ADR-092); the drawing file keeps the pick.
-PART_TYPES = {
-    'plate': ['drawing_pdf', 'drawing_dxf'],
-    'laser': ['drawing_pdf', 'drawing_dxf'],
-    'plasma': ['drawing_pdf', 'drawing_dxf'],
-    'router': ['drawing_pdf', 'drawing_dxf'],
-    'machined': ['drawing_pdf', 'nc'],
-    'printed': ['drawing_pdf', 'gcode'],
-    'cable': ['drawing_pdf'],
-    'assembly': ['drawing_pdf', 'parts_list'],
-    'other': ['drawing_pdf'],
-}
-# The Part type list in Save to vault, in this order.
-PART_TYPE_LABELS = (
-    ('plate', 'Plate'),
-    ('laser', 'Laser cut'),
-    ('plasma', 'Plasma cut'),
-    ('router', 'Router cut'),
-    ('machined', 'Machined'),
-    ('printed', '3D printed'),
-    ('cable', 'Cable'),
-    ('assembly', 'Assembly'),
-    ('other', 'Other'),
-)
+# Part types are sparkCAD's own list (Q6a: each one is a recipe of required files, kept as data an Engineer or
+# Platform Admin edits in sparkCAD; ADR-109). Save to vault shows that list, read from sparkCAD when signed in and
+# kept in a cache file for offline use; SEED_PART_TYPES (a copy of sparkCAD's first list, IAP migration 0205) is
+# used only when neither is there. The pick is kept in the drawing (properties.part_type) and sent in the hand-over
+# record, and sparkCAD sets it on the item.
+SEED_PART_TYPES = [
+    {'key': 'assembly', 'label': 'Assembly / subassembly', 'kinds': ['ASY', 'SUB'],
+     'files': [{'label': 'STEP model', 'ext': ['step', 'stp']}, {'label': 'Drawing PDF', 'ext': ['pdf']},
+               {'label': 'F3D archive', 'ext': ['f3d'], 'only_spark_modeled': True}]},
+    {'key': 'laser', 'label': 'Laser / plasma cut (CO2, fiber, plasma)', 'kinds': ['PRT'],
+     'files': [{'label': 'STEP model', 'ext': ['step', 'stp']}, {'label': 'DXF cut file', 'ext': ['dxf']},
+               {'label': 'F3D archive', 'ext': ['f3d'], 'only_spark_modeled': True}]},
+    {'key': 'router', 'label': 'CNC router', 'kinds': ['PRT'],
+     'files': [{'label': 'STEP model', 'ext': ['step', 'stp']},
+               {'label': 'NC or G-code', 'ext': ['nc', 'gcode', 'tap', 'ngc']},
+               {'label': 'F3D archive', 'ext': ['f3d'], 'only_spark_modeled': True}]},
+    {'key': 'tube_laser', 'label': 'Tube laser', 'kinds': ['PRT'],
+     'files': [{'label': 'STEP model', 'ext': ['step', 'stp']},
+               {'label': 'F3D archive', 'ext': ['f3d'], 'only_spark_modeled': True}]},
+    {'key': 'print_mjf', 'label': '3D print, MJF (HP 4200)', 'kinds': ['PRT'],
+     'files': [{'label': 'STEP model', 'ext': ['step', 'stp']}, {'label': '3MF print file', 'ext': ['3mf']},
+               {'label': 'F3D archive', 'ext': ['f3d'], 'only_spark_modeled': True}]},
+    {'key': 'print_fff', 'label': '3D print, FFF (Bambu)', 'kinds': ['PRT'],
+     'files': [{'label': 'STEP model', 'ext': ['step', 'stp']},
+               {'label': 'Sliced file (G-code or .gcode.3mf)', 'ext': ['gcode', '3mf']},
+               {'label': 'F3D archive', 'ext': ['f3d'], 'only_spark_modeled': True}]},
+    {'key': 'cable', 'label': 'Cable / wire', 'kinds': ['CBL', 'WIR'],
+     'files': [{'label': 'STEP model', 'ext': ['step', 'stp']}, {'label': 'Drawing PDF', 'ext': ['pdf']}]},
+    {'key': 'other', 'label': 'Other part', 'kinds': [],
+     'files': [{'label': 'STEP model', 'ext': ['step', 'stp']},
+               {'label': 'F3D archive', 'ext': ['f3d'], 'only_spark_modeled': True}]},
+]
+# Picks kept in drawings made before ADR-109 (the add-in's own list, ADR-092), read as sparkCAD's key.
+LEGACY_PART_TYPES = {'plate': 'laser', 'plasma': 'laser', 'machined': 'other', 'printed': 'print_fff'}
+NC_EXTS = ('nc', 'tap', 'ngc')
 ROLE_LABELS = {
     'drawing_pdf': 'Drawing PDF',
     'drawing_dxf': 'DXF',
@@ -62,32 +72,83 @@ class PackageError(Exception):
     """The package cannot be built; the message says what to fix."""
 
 
-def default_part_type(kind):
-    """The part type before the engineer picks one: assembly for ASY / SUB, cable for CBL, else other."""
-    if kind in ('ASY', 'SUB'):
-        return 'assembly'
-    return 'cable' if kind == 'CBL' else 'other'
+def clean_part_types(types):
+    """sparkCAD's list as the add-in uses it: active types with a key and a label, in sparkCAD's order."""
+    out = []
+    for t in types or []:
+        if not isinstance(t, dict) or t.get('active') is False:
+            continue
+        key, label = str(t.get('key') or '').strip(), str(t.get('label') or '').strip()
+        if key and label:
+            out.append({'key': key, 'label': label, 'kinds': list(t.get('kinds') or []),
+                        'files': [f for f in (t.get('files') or []) if isinstance(f, dict)]})
+    return out
 
 
-def check_part_type(value):
-    """The part type if it is one of PART_TYPES; ValueError naming the choices otherwise."""
-    if value not in PART_TYPES:
-        raise ValueError('part type must be one of: %s' % ', '.join(k for k, _l in PART_TYPE_LABELS))
+def part_types_for(kind, types=None):
+    """The Part type list for an item of this kind: the types whose kinds include it, or that name no kind."""
+    types = clean_part_types(types) or clean_part_types(SEED_PART_TYPES)
+    return [t for t in types if not t['kinds'] or not kind or kind in t['kinds']]
+
+
+def find_part_type(key, types=None):
+    """The type with this key (an older drawing's pick read through LEGACY_PART_TYPES), or None."""
+    key = LEGACY_PART_TYPES.get(key, key)
+    for t in clean_part_types(types) or clean_part_types(SEED_PART_TYPES):
+        if t['key'] == key:
+            return t
+    return None
+
+
+def default_part_type(kind, types=None):
+    """The part type before the engineer picks one: the one type that names this kind, when only one does
+    (assembly for ASY / SUB, cable for CBL in sparkCAD's list), else the first that names no kind ('other'), else
+    the first. A part (PRT) has several cut and print types, so it starts at 'other' until the engineer picks."""
+    usable = part_types_for(kind, types)
+    named = [t for t in usable if kind and kind in t['kinds']]
+    if len(named) == 1:
+        return named[0]['key']
+    for t in usable:
+        if not t['kinds']:
+            return t['key']
+    return usable[0]['key'] if usable else None
+
+
+def check_part_type(value, kind=None, types=None):
+    """The part type's key if it is in the list for this kind; ValueError naming the choices otherwise."""
+    usable = part_types_for(kind, types)
+    if value not in [t['key'] for t in usable]:
+        raise ValueError('part type must be one of: %s' % ', '.join(t['label'] for t in usable))
     return value
 
 
-def default_outputs(part_type):
-    return list(PART_TYPES.get(part_type) or PART_TYPES['other'])
+def _exts(ptype):
+    return {str(e).lower() for f in (ptype or {}).get('files') or [] for e in f.get('ext') or []}
 
 
-# Part types cut on a laser, plasma or router table get the views-only DXF at 1:1 by default; the rest the
-# full sheet (ADR-077). The engineer can pick the other at export.
-CUT_TABLE_TYPES = ('plate', 'laser', 'plasma', 'router')
+def default_outputs(part_type, types=None):
+    """The ticks a part type starts with, from its required files in sparkCAD: always the drawing PDF; the DXF when
+    it needs one; the CNC program or print G-code slot when it needs one; the parts list for an assembly type."""
+    t = part_type if isinstance(part_type, dict) else find_part_type(part_type, types)
+    exts = _exts(t)
+    out = ['drawing_pdf']
+    if 'dxf' in exts:
+        out.append('drawing_dxf')
+    if exts & set(NC_EXTS):
+        out.append('nc')
+    elif 'gcode' in exts:
+        out.append('gcode')
+    if t and set(t['kinds']) & {'ASY', 'SUB'}:
+        out.append('parts_list')
+    return out
 
 
-def default_dxf_content(part_type):
-    """'views' or 'sheet': the DXF content the export starts at for this part type."""
-    return 'views' if part_type in CUT_TABLE_TYPES else 'sheet'
+def default_dxf_content(part_type, types=None):
+    """'views' or 'sheet': the DXF content the export starts at (ADR-077): views only at 1:1 for a type cut on a
+    table (it needs a DXF, or an NC program from the router's CAM); the full sheet for the rest."""
+    t = part_type if isinstance(part_type, dict) else find_part_type(part_type, types)
+    exts = _exts(t)
+    return 'views' if 'dxf' in exts or exts & set(NC_EXTS) else 'sheet'
 
 
 def _paths(value):

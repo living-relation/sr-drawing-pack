@@ -185,10 +185,11 @@ def test_views_only_dxf_of_an_exact_step_view_has_the_hole_as_a_circle(tmp_path)
 
 def test_dxf_content_default_follows_the_part_type():
     from srdp_lifecycle import package
-    for ptype in ('plate', 'laser', 'plasma', 'router'):
+    for ptype in ('plate', 'laser', 'plasma', 'router'):        # older picks read as sparkCAD's laser / router
         assert package.default_dxf_content(ptype) == 'views'
+    for ptype in ('laser', 'plate'):
         assert 'drawing_dxf' in package.default_outputs(ptype)
-    for ptype in ('machined', 'printed', 'assembly', 'other', None):
+    for ptype in ('machined', 'printed', 'print_fff', 'print_mjf', 'tube_laser', 'assembly', 'other', None):
         assert package.default_dxf_content(ptype) == 'sheet'
 
 

@@ -25,6 +25,7 @@ design name; such a record is a draft and cannot be saved to the vault (ADR-058)
 | `step_protocol` | string or null | `AP242`, `AP214` or `AP203` of that fingerprinted STEP, read from the STEP header's `FILE_SCHEMA`; null if the header does not say. Fusion's own export writes AP214 and has no setting for AP242 (RESEARCH 2026-11-30) |
 | `files` | list | Every file of the item, see below |
 | `children` | list | Direct children of the item, see below |
+| `part_type` | string, optional | sparkCAD Part type key picked in Save to vault (`laser`, `router`, `assembly`, ...; sparkCAD's list, ADR-109). sparkCAD sets it on the item when it is in its list for the item's kind; left out = keep the item's type (or the kind's default) |
 | `drawing_source` | string or null | File name of the editable drawing file; null until the engine writes one (its format: `docs/engine/srdrawing-schema.md`, owned by the engine) |
 
 ### `files[]`

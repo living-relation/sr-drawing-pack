@@ -145,11 +145,14 @@ def handover_record(work):
                     render_mode=work.get('render_mode') or '')
 
 
-def save_to_vault(work, files, wanted, attachments, out_root, client):
+def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=None):
     """Editor's Save to vault. `files` are the editor's outputs by role (drawing_pdf, drawing_dxf, drawing_source);
-    `attachments` the engineer's maker files (nc, gcode). Builds the package folder, then uploads it through the
+    `attachments` the engineer's maker files (nc, gcode); `part_type` the Part type key picked in Save to vault
+    (sparkCAD's list, ADR-109), sent in the hand-over record. Builds the package folder, then uploads it through the
     vault client. With no vault, or no upload call yet, the package folder is kept and the reason returned."""
     record = handover_record(work)
+    if part_type:
+        record['part_type'] = part_type
     all_files = {'step': work['step']}
     if work.get('bom_json'):
         all_files['bom_json'] = work['bom_json']
@@ -169,6 +172,11 @@ def save_to_vault(work, files, wanted, attachments, out_root, client):
     except VaultUnavailable as e:
         return {'folder': folder, 'handover': final, 'upload': None, 'message': str(e) + note}
     message = 'uploaded %s (%s).' % (final['part_number'], result.get('status'))
+    pt = result.get('part_type') or {}
+    if pt.get('status') == 'set':
+        message += ' Part type set in sparkCAD: %s.' % (pt.get('label') or pt.get('key'))
+    elif pt.get('status') == 'refused':
+        message += ' Part type not set in sparkCAD (%s); pick it on the item in sparkCAD.' % pt.get('reason')
     if result.get('kept'):
         message += ' Kept in the vault from before (not in this package): %s.' % ', '.join(result['kept'])
     if result.get('children_uploaded'):

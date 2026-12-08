@@ -108,6 +108,11 @@ class FakeVault(object):
     def issued(self):
         return dict(self._load()['issued'])
 
+    def part_types(self):
+        """The fake vault's Part type list: the seed copy of sparkCAD's first list."""
+        from .package import SEED_PART_TYPES
+        return [dict(t) for t in SEED_PART_TYPES]
+
     def upload(self, package_folder, handover):
         number = handover.get('part_number') or ''
         state = self._load()
@@ -121,8 +126,11 @@ class FakeVault(object):
         state['uploads'].append({'part_number': number, 'version': n, 'at': _now(),
                                  'step_sha256': handover.get('step_sha256')})
         self._save(state)
-        return {'status': 'in work', 'part_number': number, 'version': n, 'stored': stored,
-                'unknown_children': unknown}
+        out = {'status': 'in work', 'part_number': number, 'version': n, 'stored': stored,
+               'unknown_children': unknown}
+        if handover.get('part_type'):
+            out['part_type'] = {'key': handover['part_type'], 'status': 'set'}
+        return out
 
 
 def _reason(raw):
@@ -257,6 +265,14 @@ class HttpVault(object):
             out += answer
         return out
 
+    def part_types(self):
+        """sparkCAD's Part type list (Q6a; IAP scad_part_types): [{key, label, kinds, files, active}, ...]."""
+        answer = self._rpc('scad_part_types', {})
+        types = answer.get('types') if isinstance(answer, dict) else None
+        if not isinstance(types, list):
+            raise VaultError('vault answer has no part type list')
+        return types
+
     def _store(self, folder, entry):
         """Send one file the vault asked for, after checking its bytes still match the hand-over record."""
         path = os.path.join(folder, entry.get('name') or '')
@@ -316,10 +332,42 @@ class HttpVault(object):
                 'contains': [c.get('partNumber') for c in answer.get('contains') or [] if isinstance(c, dict)]
                 + [c for c in children_uploaded if c in _made_children(handover)],
                 'unknown_children': unknown, 'children_uploaded': children_uploaded,
-                'children_failed': children_failed}
+                'children_failed': children_failed, 'part_type': _part_type_answer(answer.get('partType'))}
 
 
 HANDOVER_SUFFIX = '.sparkcad.json'
+PART_TYPES_CACHE = 'sparkcad-part-types.json'
+
+
+def _part_type_answer(raw):
+    """sparkCAD's answer about the item's part type: {key, label, status set|unchanged|refused, reason}, or {}."""
+    if not isinstance(raw, dict):
+        return {}
+    return {k: raw.get(k) for k in ('key', 'label', 'status', 'reason') if raw.get(k) is not None}
+
+
+def save_part_types_cache(folder, types):
+    """Keep sparkCAD's Part type list for offline use (ADR-109). Never raises: a cache that cannot be written
+    only means the seed list shows next time offline."""
+    try:
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, PART_TYPES_CACHE)
+        tmp = path + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump({'saved': _now(), 'types': types}, f, indent=1)
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def load_part_types_cache(folder):
+    """The Part type list kept at the last sign-in, or None."""
+    try:
+        with open(os.path.join(folder, PART_TYPES_CACHE), encoding='utf-8') as f:
+            types = json.load(f).get('types')
+    except (OSError, ValueError, AttributeError):
+        return None
+    return types if isinstance(types, list) and types else None
 
 
 def _made_children(handover):
