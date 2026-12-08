@@ -18,19 +18,21 @@ editor. Every step in between is automatic and runs in a fixed order; none of th
       (fasteners and parts with a maker's number count as bought and keep their number);
    2. checks what the title block and parts list need: a vault number, a description, and a material for parts;
    3. lists the components for the parts list (one short step; Fusion stays usable);
-   4. writes a STEP and sr-export's `bom.json` into its work folder (hidden). The views are exact lines drawn from
-      that STEP, and Save to vault uses both. A second click on the same model reuses the saved edges, so it is faster;
+   4. writes a STEP, sr-export's `bom.json` and Fusion's own F3D archive of the design into its work folder
+      (hidden; the archive is the read-only copy sparkCAD keeps with each version, P10a, ADR-110). The views are exact
+      lines drawn from that STEP, and Save to vault sends all three. A second click on the same model reuses the saved edges, so it is faster;
    5. builds the sheet outside Fusion and opens the drawing editor.
 3. Anything the add-in could not do (no vault, a missing description, a failed STEP) is listed under
    **Drawing checks** in the editor. The drawing is made anyway.
 
 ## Save to vault (in the editor)
 
-When the drawing is ready, press **Save to vault** in the editor. Pick the **Part type** (Plate, Laser cut, Plasma
-cut, Router cut, Machined, 3D printed, Cable, Assembly or Other; ADR-092). It sets which outputs are ticked and what
-the DXF holds (views only at 1:1 for plate, laser, plasma and router; the full sheet for the rest), and the drawing
-file keeps the pick. Before you pick, it follows the part number's kind (ASY / SUB assembly, CBL cable, else
-other). Tick the outputs, attach maker files made by other software (.nc, G-code) by path, log in if the vault asks, and press
+When the drawing is ready, press **Save to vault** in the editor. Pick the **Part type** from sparkCAD's own list (laser / plasma
+cut, CNC router, tube laser, 3D print MJF or FFF, cable, assembly, other, or whatever sparkCAD's Engineers have set up;
+ADR-092, ADR-109). The list is read from sparkCAD when you sign in and kept for offline use. The type sets which
+outputs are ticked and what the DXF holds (views only at 1:1 for types that need a DXF or an NC program; the full sheet
+for the rest), the drawing file keeps the pick, and sparkCAD sets it on the item when you save, so its required-files
+checklist applies. Before you pick, it follows the part number's kind (ASY / SUB assembly, CBL cable, else other). Tick the outputs, attach maker files made by other software (.nc, G-code) by path, log in if the vault asks, and press
 **Save to vault**. The editor writes the PDF (and DXF or drawing file when ticked), builds the package folder
 with the hand-over record (`docs/engine/handover-schema.md`) and uploads it through the vault client. The test
 vault stores it. With the real vault (http), the package goes to the IAP sparkCAD vault (ADR-107): sparkCAD takes the
@@ -43,7 +45,18 @@ package folder sits beside this one, is saved right after it; one with no packag
 save it from its own design, then save this again to link it.
 
 Save to vault refuses a DRAFT (no vault number), a ticked output with no file, and a drawing that was not made by
-SR Drawing from Fusion (a file opened in the editor has no model to send). It needs the SR Export add-in beside
+SR Drawing from Fusion or opened from the vault (a file opened with plain Open has no model to send). The drawing
+file (`.srdrawing`) is always sent, so the item can be opened again.
+
+## Open from vault (in the editor)
+
+To change a drawing already in sparkCAD, press **Open from vault…** beside Open, type its part number (for example
+PRT-0017) and log in if asked. sparkCAD checks the item out to you; a released item gets a new change ("Opened in
+SR Drawing"). It refuses an item someone else holds, an obsolete one, or one never saved from SR Drawing (open its
+design in Fusion and click SR Drawing instead). The editor downloads the drawing file and the STEP it was drawn
+from into `vault-work\<part number>` in the settings folder (an older copy there is kept as `.old-<time>`), checks
+both against sparkCAD's SHA-256, and opens the drawing. Edit, then **Save to vault**: only changed files go up and
+the item is checked back in. To change the model itself, use Fusion and the SR Drawing button (lifecycle step 8). It needs the SR Export add-in beside
 this one in the AddIns folder for `bom.json`.
 
 ### Vault setting

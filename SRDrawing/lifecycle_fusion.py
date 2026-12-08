@@ -130,6 +130,16 @@ def export_step(design, path):
     return path
 
 
+def export_f3d(design, path):
+    """Fusion's own archive (.f3d) of the whole design, the read-only copy kept with each version (P10a, ADR-110).
+    Returns the path; raises when Fusion reports a failure."""
+    em = design.exportManager
+    opts = em.createFusionArchiveExportOptions(path, design.rootComponent)
+    if not em.execute(opts) or not os.path.isfile(path):
+        raise RuntimeError('Fusion could not export the F3D archive to %s' % path)
+    return path
+
+
 def write_sidecar(design, step_path, srexport_dir):
     """sr-export's <name>.bom.json next to the STEP (ADR-029), through sr-export's own code."""
     if srexport_dir not in sys.path:

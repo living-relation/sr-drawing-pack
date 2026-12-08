@@ -1284,6 +1284,53 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Supersedes: ADR-091's planner. ADR-085's install-step sheets get their steps from the explode file.
 - Reopen if: the explode file cannot hold an edited explode that the drawing editor needs.
 
+## ADR-109: Save to vault's Part type list is sparkCAD's own list, and the pick is set on the item (2026-12-08, Claude, under Q6a and R2a)
+- Status: Accepted (clear-winner pick: Q6a makes sparkCAD's part types the recipes of required files, kept as data
+  its Engineers edit (R2a); two lists for one thing break ADR-072 "one path per result").
+- Context: Save to vault had its own Part type list (ADR-092: Plate, Laser cut, Plasma cut, Router cut, Machined,
+  3D printed, Cable, Assembly, Other), while sparkCAD keeps its own (IAP migration 0205: assembly, laser, router,
+  tube_laser, print_mjf, print_fff, cable, other) and blocks Submit until the item has a type and every required file
+  of it. Items saved from the add-in (ADR-107) came in with no part type.
+- Decision:
+  - The Part type list in Save to vault is sparkCAD's list (`scad_part_types`), read when the engineer signs in and
+    kept in `sparkcad-part-types.json` in the settings folder for offline use; `package.SEED_PART_TYPES` (a copy of
+    0205's list) shows only when neither is there. Only active types whose kinds include the item's kind are shown.
+  - Ticks and DXF content come from the type's required files: the drawing PDF always; the DXF when it needs one;
+    the NC program or G-code slot when it needs one; the parts list for an assembly type; views-only DXF when it
+    needs a DXF or an NC program. A type sparkCAD adds later works with no add-in change.
+  - Before a pick: the one type made for the kind (ASY / SUB assembly, CBL cable), else `other`.
+  - The pick is kept in the drawing (`properties.part_type`) and sent in the hand-over record (`part_type`);
+    `scad_addin_save` sets it on the item when it differs (IAP migration 0214) and says so; a type sparkCAD refuses
+    leaves the item's type as it was and the save message says why. Older drawings' picks read as sparkCAD keys
+    (`plate` and `plasma` as `laser`, `machined` as `other`, `printed` as `print_fff`).
+- Rejected: keeping the add-in's own list with a mapping table (two lists to keep in step); setting the type with a
+  second call after the save (two history lines, not in the same transaction).
+- Supersedes: ADR-092's G9a list and its fixed ticks (ADR-056 defaults by type); ADR-077's CUT_TABLE_TYPES.
+- Open: every Spark-modeled type needs an F3D archive (P10a), which the add-in does not send yet (BACKLOG).
+- Reopen if: sparkCAD's part types stop being recipes of required files.
+
+## ADR-110: SR Drawing writes Fusion's F3D archive with the STEP and sends it with every Save to vault (2026-12-08, Claude, under P10a and Q6a)
+- Status: Accepted (clear-winner pick: P10a keeps a read-only F3D archive with every released rev, and sparkCAD's
+  required-files checklist (Q6a) asks for it on every Spark-modeled type, so an add-in save without it can never be
+  submitted).
+- Context: Save to vault sent the STEP, its AP242 copy, bom.json and the drawing files, never the design itself, so
+  sparkCAD refused Submit ("Required files missing: F3D archive") until someone added the .f3d by hand.
+- Decision: the SR Drawing run's hidden capture step (ADR-072: internal, no button) also writes Fusion's own archive of
+  the whole design (`ExportManager.createFusionArchiveExportOptions` on the root component) as `<part number>.f3d` in
+  the work folder, right after the STEP, from the same design at the same moment. Save to vault always sends it (role
+  `f3d`, `made_from` = the STEP fingerprint, like the other files of that moment). A failed archive export is flagged
+  in the editor and never stops the rest; the engineer then adds the .f3d in sparkCAD.
+- Rejected: an outputs-checklist tick for the archive (P10a wants it with every version); asking the engineer to
+  attach it by hand (the run already holds the design).
+- Supersedes: none.
+- Limit (checked 2026-12-08 in cloud Fusion 2707): for a design with linked (external) components the archive holds
+  only links to them (RTR V2: 94 of 124 occurrences linked; re-importing its .f3d fails with "cannot be created from a
+  local file containing external references"). A self-contained .f3z cannot be written by the API (Fusion makes true
+  f3z files only in the cloud). Each linked Spark part keeps its own F3D in its own sparkCAD item, so the set is
+  complete across items; restoring an assembly from the vault means re-linking those parts. A part or an assembly with
+  no links round-trips whole (checked: 1 body + 1 component back).
+- Reopen if: archives of big assemblies make the click too slow (then write it only at Save to vault), the file
+  service refuses their size, or the API gains a true f3z export (then send that for assemblies with links).
 
 ## ADR-111: Explode lines are simplified by default, big assemblies explode in groups, and the auto explode keeps installed order (2026-12-08, Daniel)
 - Status: Accepted. Daniel's requests of 2026-12-08 after the first AOI step-line renders ("too many lines makes
@@ -1311,6 +1358,28 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Not done: one line per repeated pattern (for example "x8" on one of eight screws). It clashes with the rule that
   a screw's line runs through the holes it holds; reopen if Daniel wants it.
 - Reopen if: Simple still leaves a large assembly too busy to read.
+
+## ADR-112: "Open from vault" in the drawing editor checks a sparkCAD drawing out back into the desktop editor (2026-12-08, Daniel, T4a)
+- Status: Accepted. Daniel's answer to T4 (2026-12-08): a) "Open from vault" in the editor's file controls, beside
+  Open. This is the S3a hybrid route (ADR-103): the editor stays on each PC, linked to the vault by check-out/in.
+- On screen: **Open from vault…** beside Open in the editor header (the editor has no menu bar; this is its file
+  area). A small dialog asks for the part number (for example PRT-0017) and, when the vault wants it, the sparkCAD
+  email and password. No other button, command or dialog is added (ADR-072).
+- Behind it (one platform call, IAP migration 0215 `scad_addin_open`): sparkCAD finds the item, refuses one that is
+  hidden, obsolete, never saved from SR Drawing, without a stored `.srdrawing`, or checked out to someone else; a
+  released item gets a new change ("Opened in SR Drawing"); an item in work is checked out to the engineer. It
+  answers the working files and the newest hand-over record it holds.
+- The editor downloads the `.srdrawing` and the STEP it was drawn from into `vault-work/<part number>` in the
+  settings folder (an older copy is kept as `.old-<time>`), checks each file's SHA-256 against sparkCAD's list and
+  the STEP against the record's fingerprint, and opens the drawing. Views can be redrawn from that STEP with no
+  Fusion.
+- Save to vault on an opened drawing reuses the stored hand-over record (same fingerprint, children and kind), so
+  sparkCAD asks only for the files that changed and checks the item back in. A model change still goes through
+  Fusion and the SR Drawing button (SPEC step 8).
+- Save to vault now always sends the drawing file (`.srdrawing`, role `drawing_source`), so every saved item can be
+  opened again; the outputs checklist no longer lists it.
+- Reopen if: engineers need to open a drawing whose STEP sparkCAD lacks, or want a list to pick from instead of
+  typing the number.
 
 ## ADR-113: This repo uses integration-branch mode (2026-12-08, Daniel, T5a)
 - Status: Accepted. Daniel's card answer T5a, 2026-12-08, after more merge conflicts between parallel PRs: "Can we

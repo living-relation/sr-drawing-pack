@@ -25,13 +25,14 @@ design name; such a record is a draft and cannot be saved to the vault (ADR-058)
 | `step_protocol` | string or null | `AP242`, `AP214` or `AP203` of that fingerprinted STEP, read from the STEP header's `FILE_SCHEMA`; null if the header does not say. Fusion's own export writes AP214 and has no setting for AP242 (RESEARCH 2026-11-30) |
 | `files` | list | Every file of the item, see below |
 | `children` | list | Direct children of the item, see below |
+| `part_type` | string, optional | sparkCAD Part type key picked in Save to vault (`laser`, `router`, `assembly`, ...; sparkCAD's list, ADR-109). sparkCAD sets it on the item when it is in its list for the item's kind; left out = keep the item's type (or the kind's default) |
 | `drawing_source` | string or null | File name of the editable drawing file; null until the engine writes one (its format: `docs/engine/srdrawing-schema.md`, owned by the engine) |
 
 ### `files[]`
 
 | Field | Meaning |
 |---|---|
-| `role` | `step` (Fusion's AP214 export, the fingerprint), `step_ap242` (the AP242 copy of it), `bom_json`, `drawing_pdf`, `drawing_dxf`, `drawing_source`, `parts_list`, `nc`, `gcode` |
+| `role` | `step` (Fusion's AP214 export, the fingerprint), `step_ap242` (the AP242 copy of it), `bom_json`, `f3d` (Fusion's own archive of the same design, written with the STEP, P10a, ADR-110), `drawing_pdf`, `drawing_dxf`, `drawing_source`, `parts_list`, `nc`, `gcode` |
 | `name` | File name inside the package folder |
 | `sha256` | sha256 of that file |
 | `made_from` | The `step_sha256` it was made from; null for the STEP itself. A file whose `made_from` differs from the record's `step_sha256` fails validation |

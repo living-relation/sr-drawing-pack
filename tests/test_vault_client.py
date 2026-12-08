@@ -81,6 +81,22 @@ class _Vault(BaseHTTPRequestHandler):
             self._pgerr('42501', 'Not signed in', 401)
         return user
 
+    def do_GET(self):
+        url = urllib.parse.urlsplit(self.path)
+        q = dict(urllib.parse.parse_qsl(url.query))
+        S.calls.append((url.path, q))
+        if self._user() is None:
+            return
+        path = q.get('path') or ''
+        raw = S.stored_bytes.get(path[4:]) if url.path == '/spark_pdm_files/download' and path.startswith('cad/') else None
+        if raw is None:
+            return self._send(404, {'error': 'File not found'})
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/octet-stream')
+        self.send_header('Content-Length', str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
     def do_POST(self):
         url = urllib.parse.urlsplit(self.path)
         q = dict(urllib.parse.parse_qsl(url.query))
@@ -150,11 +166,33 @@ class _Vault(BaseHTTPRequestHandler):
                              'role': f['role']})
             kept = sorted(n for n in have if n not in {f['name'] for f in rec['files']})
             made = sorted({c['part_number'] for c in rec.get('children') or [] if c['source'] == 'made'})
-            return self._send(200, {
+            pt = rec.get('part_type')
+            part_type = ({'key': pt, 'label': PT_LABELS[pt], 'status': 'set'} if pt in PT_LABELS else
+                         {'key': pt, 'status': 'refused', 'reason': 'Pick a part type from the list'} if pt else
+                         {'status': 'unchanged'})
+            return self._send(200, {'partType': part_type,
                 'partNumber': pn, 'itemId': 'item-' + pn, 'uploadId': 'up', 'created': created,
                 'change': 'created' if created else 'checked out', 'send': send, 'unchanged': same, 'kept': kept,
                 'contains': [{'partNumber': c, 'itemId': 'item-' + c} for c in made if c in S.items],
                 'unknownChildren': [{'partNumber': c, 'issued': c in S.issued} for c in made if c not in S.items]})
+        if name == 'scad_addin_open':
+            pn = args.get('p_part_number')
+            if pn not in S.items:
+                return self._pgerr('22023', '%s is not in sparkCAD' % pn)
+            newest = {}
+            for path, (item, fname, _fid) in S.pending.items():
+                if item == pn and path in S.stored_bytes and S.items[pn].get(fname) == _sha(S.stored_bytes[path]):
+                    newest[fname] = path
+            files = [{'file_name': n, 'path': 'cad/' + p, 'stored': True, 'sha256': S.items[pn][n]}
+                     for n, p in sorted(newest.items())]
+            change = 'already yours' if pn in S.opened else 'checked out'
+            S.opened.add(pn)
+            return self._send(200, {'partNumber': pn, 'itemId': 'item-' + pn, 'change': change, 'files': files,
+                                    'handover': [r for r in S.records if r['part_number'] == pn][-1]})
+        if name == 'scad_part_types':
+            return self._send(200, {'can_edit': False, 'types': [
+                {'key': k, 'label': l, 'kinds': ['PRT'], 'files': [], 'position': 1, 'active': True, 'in_use': 0}
+                for k, l in PT_LABELS.items()]})
         if name == 'scad_file_stored':
             hit = [(p, v) for p, v in S.pending.items() if v[2] == args['p_file']]
             if not hit or hit[0][0] not in S.stored_bytes:
@@ -174,11 +212,15 @@ class S(object):
     """The fake vault's state."""
 
 
+PT_LABELS = {'laser': 'Laser / plasma cut', 'other': 'Other part'}
+
+
 @pytest.fixture
 def server():
     S.calls, S.rpcs, S.records, S.checkins = [], [], [], []
     S.tokens, S.refresh, S.expired, S.n, S.expires_in = {}, {}, set(), 0, 3600
     S.counters, S.issued, S.max_number, S.items, S.pending, S.stored_bytes, S.refuse = {'PRT': 11}, {}, 9999, {}, {}, {}, {}
+    S.opened = set()
     srv = HTTPServer(('127.0.0.1', 0), _Vault)
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()
@@ -429,3 +471,112 @@ def test_an_answer_that_does_not_name_the_package_is_refused(server, tmp_path, m
     monkeypatch.setattr(v, '_rpc', lambda *a, **k: {'partNumber': 'ASY-0002'})
     with pytest.raises(vc.VaultError, match='does not name it'):
         v.upload(folder, record)
+
+
+def test_the_part_type_list_comes_from_sparkcad(server):
+    v = _login(server)
+    assert [t['key'] for t in v.part_types()] == ['laser', 'other']
+    assert S.rpcs[-1] == ('scad_part_types', {})
+
+
+def test_the_picked_part_type_rides_in_the_record_and_sparkcad_answers(server, tmp_path):
+    v = _login(server)
+    S.issued['PRT-0001'] = 'PRT'
+    S.issued['PRT-0002'] = 'PRT'
+    folder, record = _package(tmp_path / 'PRT-0001', 'PRT-0001')
+    record['part_type'] = 'laser'
+    assert v.upload(folder, record)['part_type'] == {'key': 'laser', 'label': 'Laser / plasma cut', 'status': 'set'}
+    assert S.records[-1]['part_type'] == 'laser'
+    folder, record = _package(tmp_path / 'PRT-0002', 'PRT-0002')
+    record['part_type'] = 'wood'
+    assert v.upload(folder, record)['part_type']['status'] == 'refused'
+
+
+def test_the_save_message_says_what_happened_to_the_part_type(monkeypatch, tmp_path):
+    from srdp_lifecycle import flow, package
+
+    class Client(object):
+        def __init__(self, answer):
+            self.answer = answer
+
+        def upload(self, folder, record):
+            return dict(self.answer, status='in work')
+    monkeypatch.setattr(flow, 'handover_record', lambda work: {'part_number': 'PRT-0001'})
+    monkeypatch.setattr(flow.stepcopy, 'ensure_ap242', lambda step: None)
+    built = []
+    monkeypatch.setattr(package, 'build_package', lambda root, rec, files, wanted: built.append(rec) or ('f', rec))
+    work = {'step': 's.step'}
+    ok = flow.save_to_vault(work, {}, [], {}, str(tmp_path), Client(
+        {'part_type': {'key': 'laser', 'label': 'Laser / plasma cut', 'status': 'set'}}), part_type='laser')
+    assert built[-1]['part_type'] == 'laser' and 'Part type set in sparkCAD: Laser / plasma cut.' in ok['message']
+    no = flow.save_to_vault(work, {}, [], {}, str(tmp_path), Client(
+        {'part_type': {'key': 'x', 'status': 'refused', 'reason': 'Pick a part type from the list'}}), part_type='x')
+    assert 'Part type not set in sparkCAD (Pick a part type from the list)' in no['message']
+
+
+def test_open_item_asks_sparkcad_for_the_number_and_returns_its_answer(server, tmp_path):
+    v = _login(server)
+    S.issued['PRT-0001'] = 'PRT'
+    folder, record = _package(tmp_path / 'PRT-0001', 'PRT-0001')
+    v.upload(folder, record)
+    out = v.open_item(' prt-0001 ')
+    assert S.rpcs[-1] == ('scad_addin_open', {'p_part_number': 'PRT-0001'})
+    assert out['change'] == 'checked out' and out['handover'] == record
+    assert sorted(f['file_name'] for f in out['files']) == ['PRT-0001.pdf', 'PRT-0001.step']
+
+
+def test_open_item_passes_sparkcads_refusal_on_in_its_words(server):
+    v = _login(server)
+    with pytest.raises(vc.VaultRefused, match='PRT-0099 is not in sparkCAD'):
+        v.open_item('PRT-0099')
+
+
+def test_download_writes_the_stored_bytes(server, tmp_path):
+    v = _login(server)
+    S.stored_bytes['makers/a/PRT-0001.step'] = b'STEP bytes'
+    dest = str(tmp_path / 'in' / 'PRT-0001.step')
+    assert v.download('cad/makers/a/PRT-0001.step', dest) == dest
+    with open(dest, 'rb') as f:
+        assert f.read() == b'STEP bytes'
+    assert ('/spark_pdm_files/download', {'path': 'cad/makers/a/PRT-0001.step'}) in S.calls
+
+
+def test_a_file_the_vault_does_not_send_is_named_and_nothing_is_left(server, tmp_path):
+    v = _login(server)
+    dest = str(tmp_path / 'PRT-0001.pdf')
+    with pytest.raises(vc.VaultRefused, match='did not send PRT-0001.pdf: File not found'):
+        v.download('cad/makers/a/PRT-0001.pdf', dest)
+    assert os.listdir(str(tmp_path)) == []
+
+
+def test_download_renews_an_expired_session_once(server, tmp_path):
+    v = _login(server)
+    S.stored_bytes['makers/a/x.step'] = b'x'
+    S.expired.add(v.session['access_token'])
+    v.download('cad/makers/a/x.step', str(tmp_path / 'x.step'))
+    assert [p for p, q in S.calls].count('/auth/v1/token') == 2
+
+
+def test_open_from_vault_and_save_back_over_http(server, tmp_path):
+    """The whole loop against sparkCAD's calls: save, open on another PC, edit, save back."""
+    from srdp_lifecycle import flow
+    v = _login(server)
+    S.issued['PRT-0001'] = 'PRT'
+    folder, record = _package(tmp_path / 'pc1' / 'PRT-0001', 'PRT-0001',
+                              files={'step': ('PRT-0001.step', b'STEP-PRT-0001'),
+                                     'drawing_source': ('PRT-0001.srdrawing', b'{"v": 1}')})
+    record.update(description='BRACKET', rev=None, drawing_source='PRT-0001.srdrawing')
+    v.upload(folder, record)
+    out = flow.open_from_vault(v, 'PRT-0001', str(tmp_path / 'pc2'))
+    assert 'checked out to you' in out['message']
+    with open(out['drawing'], 'rb') as f:
+        assert f.read() == b'{"v": 1}'
+    with open(out['drawing'], 'w', encoding='utf-8') as f:
+        f.write('{"v": 2}')
+    S.rpcs[:] = []
+    work = flow.load_work(out['work'])
+    flow.save_to_vault(work, {'drawing_source': out['drawing']}, ['drawing_source'], {},
+                       os.path.join(out['work'], 'packages'), v)
+    sent = [a['p_handover'] for n, a in S.rpcs if n == 'scad_addin_save'][0]
+    assert sent['step_sha256'] == record['step_sha256']
+    assert [n for n, _a in S.rpcs].count('scad_file_stored') == 1          # only the edited drawing went up

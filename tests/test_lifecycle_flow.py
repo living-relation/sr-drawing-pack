@@ -311,3 +311,69 @@ def test_srexport_found_in_sibling_clone_and_fusion_addins(tmp_path):
     lone = tmp_path / 'elsewhere' / 'SRDrawing'
     lone.mkdir(parents=True)
     assert lf.find_srexport(lf.srexport_candidates(str(lone), appdata=str(appdata))) == str(addins)
+
+
+# ---- P10a, ADR-110: Fusion's F3D archive goes with every save ----
+
+def _f3d_export(path):
+    with open(path, 'wb') as f:
+        f.write(b'PK\x03\x04 fusion archive')
+    return path
+
+
+def test_the_f3d_archive_is_written_beside_the_step_and_sent_with_the_package(tmp_path):
+    vault = FakeVault(str(tmp_path / 'vault'))
+    number = vault.reserve('PRT', 1, 'dan')[0]
+    recs = [dict(id='r', name=number + ' BRACKET', part_number=number, description='Bracket', material='Al',
+                 material_soft=False, is_root=True, has_children=False, source_override='', kind_override='')]
+    work = str(tmp_path / 'work')
+    os.makedirs(work)
+    export_step, write_sidecar = _fake_exports(tmp_path)
+    cap = flow.capture_vault_inputs(work, recs, export_step, write_sidecar, _f3d_export)
+    assert cap['f3d'] == os.path.join(work, 'vault-inputs', number + '.f3d') and cap['problems'] == []
+    flow.write_work(work, {'records': recs, 'checks': [], 'numbers': {}, 'number_problems': [], 'vault_note': '',
+                           'render_mode': 'Exact Lines', 'step': cap['step'], 'bom_json': cap['bom_json'],
+                           'f3d': cap['f3d'], 'capture_problems': []})
+    pdf = tmp_path / 'drawing.pdf'
+    pdf.write_text('%PDF')
+    res = flow.save_to_vault(flow.load_work(work), {'drawing_pdf': str(pdf)}, ['drawing_pdf'], {},
+                             str(tmp_path / 'packages'), vault)
+    assert number + '.f3d' in os.listdir(res['folder'])
+    entry = [f for f in res['handover']['files'] if f['role'] == 'f3d'][0]
+    assert entry['name'] == number + '.f3d' and entry['made_from'] == res['handover']['step_sha256']
+
+
+def test_a_failed_f3d_export_is_flagged_and_the_rest_still_goes(tmp_path):
+    def broken(path):
+        raise RuntimeError('archive export failed')
+    recs = [dict(id='r', name='PRT-0001 BRACKET', part_number='PRT-0001', description='Bracket', is_root=True)]
+    export_step, write_sidecar = _fake_exports(tmp_path)
+    cap = flow.capture_vault_inputs(str(tmp_path), recs, export_step, write_sidecar, broken)
+    assert cap['step'] and cap['bom_json'] and cap['f3d'] is None
+    assert cap['problems'] == ['The F3D archive was not written (archive export failed); Save to vault sends the '
+                               'rest, add the .f3d in sparkCAD']
+
+
+def test_fusion_archive_export_uses_fusions_own_archive_of_the_whole_design(tmp_path):
+    seen = []
+
+    class Opts(object):
+        pass
+
+    class EM(object):
+        def createFusionArchiveExportOptions(self, path, comp):
+            seen.append((path, comp))
+            o = Opts()
+            o.path = path
+            return o
+
+        def execute(self, opts):
+            with open(opts.path, 'wb') as f:
+                f.write(b'PK')
+            return True
+
+    class Design(object):
+        exportManager = EM()
+        rootComponent = 'root'
+    path = str(tmp_path / 'PRT-0001.f3d')
+    assert lf.export_f3d(Design(), path) == path and seen == [(path, 'root')]

@@ -538,6 +538,27 @@ function saveToVault() {
   });
 }
 
+// ---- Open from vault (T4a, ADR-112): check out of sparkCAD, download, open here ----
+function openFromVaultDialog() {
+  if (scene.file.dirty && !window.confirm('This drawing has changes that are not saved. Open another anyway?')) return;
+  $('open-vault-user').value = $('open-vault-user').value || $('vault-user').value;
+  $('open-vault-dialog').showModal();
+  $('open-vault-number').focus();
+}
+
+function openFromVault() {
+  var number = $('open-vault-number').value.trim();
+  if (!number) { $('open-vault-number').focus(); return; }
+  $('open-vault-dialog').close();
+  say('Opening ' + esc(number) + ' from the vault&hellip;');
+  run('open_from_vault', {part_number: number, user: $('open-vault-user').value,
+                          password: $('open-vault-password').value}, function (r) {
+    $('open-vault-password').value = '';
+    $('vault-user').value = $('vault-user').value || $('open-vault-user').value;
+    say(esc(r.vault.message) + ' &middot; ' + esc(r.path));
+  });
+}
+
 function status() {
   var bar = scene.status_bar || {open: 0, indicator: null};
   $('bang').hidden = !bar.indicator;
@@ -581,6 +602,11 @@ $('dxf').addEventListener('click', function () {
 });
 $('undo').addEventListener('click', function () { run('undo'); });
 $('vault').addEventListener('click', openVault);
+$('open-vault').addEventListener('click', openFromVaultDialog);
+$('open-vault-go').addEventListener('click', openFromVault);
+$('open-vault-number').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') { e.preventDefault(); openFromVault(); }
+});
 $('vault-go').addEventListener('click', saveToVault);
 $('vault-part-type').addEventListener('change', partTypeChanged);
 $('zoom').addEventListener('change', function () { zoom = $('zoom').value; sizeSheet(); });

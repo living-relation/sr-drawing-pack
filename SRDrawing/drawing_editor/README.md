@@ -39,15 +39,20 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
 - BOM rows, split / move tables, balloons, detail suggestions, view quality and small-line settings.
 - Undo (Ctrl+Z, 50 steps), Save (Ctrl+S), Save as, Open, Export PDF, Export DXF. Exports are written beside
   the drawing file.
+- **Open from vault…** (ADR-112): type a part number; sparkCAD checks the item out to you (a new change if it was
+  released), and the editor downloads its `.srdrawing` and STEP into `vault-work/<part number>` in the settings
+  folder and opens it. Save to vault checks it back in, sending only what changed. Command `open_from_vault`.
 - DXF content, picked beside Export DXF and in Save to vault (ADR-077): **Full sheet** (frame, title block, notes,
   dimensions and views, as the PDF; one file per sheet) or **Views only, 1:1** (for laser, plasma and router
   tables: one file per front, top or right view, `<name>-<view label>.dxf`, the visible part outline in model mm
   with the part's lower-left corner on the origin, true circles and arcs; no frame, text, dimensions, centre,
   hidden or tangent lines; pictorial and detail views are left out and named). Views only is the default for
-  plate, laser, plasma and router part types, the full sheet for the rest.
-- Part type, picked in Save to vault (G9a, ADR-092): Plate, Laser cut, Plasma cut, Router cut, Machined, 3D printed,
-  Cable, Assembly, Other. It sets the ticked outputs and the DXF content, and is kept in the drawing file
-  (`properties.part_type`); command `set_part_type`, one undo step.
+  part types that need a DXF or an NC program (laser / plasma, router), the full sheet for the rest.
+- Part type, picked in Save to vault (G9a, ADR-092): sparkCAD's own list (ADR-109), read from sparkCAD at sign-in and
+  kept for offline use (`sparkcad-part-types.json` in the settings folder; a built-in copy of sparkCAD's first list
+  when neither is there). It sets the ticked outputs and the DXF content from the type's required files, is kept in
+  the drawing file (`properties.part_type`; an older pick such as `plate` reads as `laser`) and is sent in the
+  hand-over record so sparkCAD sets it on the item; command `set_part_type`, one undo step.
 - View quality: the quality every new view starts at; each view's own Quality overrides it (ADR-077).
 
 ## Files

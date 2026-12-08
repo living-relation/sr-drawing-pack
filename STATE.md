@@ -21,6 +21,6 @@ Updated: 2026-12-08 -- Claude Code (SparkCAD project thread), Save to vault to s
 ## Pointers
 - Branch_States: generated (state_manager.py branches)
 - Backlog: BACKLOG.md
-- Latest_ADR: ADR-107
+- Latest_ADR: ADR-113
 - Last_Cleanup: 2026-11-30 @ 3bc0a49
 - Question_Counter: S9
