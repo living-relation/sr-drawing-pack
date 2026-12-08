@@ -177,3 +177,4 @@
 - 2026-12-07 (ADR-099): build a plain text callout (with no leader or one or more leaders) and leader snapping to any edge or vertex for every annotation with a leader, kept attached when views move or redraw.
 - 2026-12-07 (ADR-100): when a balloon's leader tip snaps to another part, set its bom_key from that part (number follows); note flags keep note_key on snap; rev markers drawn without a leader.
 - 2026-12-07 (R4a, Daniel): after the core editor tools (New Rev, text callouts, snapping, dimension and hole-callout click tools), add GD&T feature control frames, datum symbols, surface finish symbols and weld symbols as annotations, each with a leader that snaps like the others (ADR-099).
+- 2026-12-08 (S4a, ADR-101): side-by-side explode test of `vieweng/asmplan.py` vs IAP `explode-plan.ts` on FH-200, AOI and RTR V2 against the 2026-12-07 explode rules; keep the winner on the IAP server, delete the loser.
