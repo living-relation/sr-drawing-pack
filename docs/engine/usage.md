@@ -33,7 +33,14 @@ file keeps the pick. Before you pick, it follows the part number's kind (ASY / S
 other). Tick the outputs, attach maker files made by other software (.nc, G-code) by path, log in if the vault asks, and press
 **Save to vault**. The editor writes the PDF (and DXF or drawing file when ticked), builds the package folder
 with the hand-over record (`docs/engine/handover-schema.md`) and uploads it through the vault client. The test
-vault stores it. With the real vault (http), the package goes to the EasyPDM fork's POST /api/packages (V2): the hand-over as field handover, every file it lists as field iles, named as listed. Made children go first: a made child the vault has no item for yet, whose package folder sits beside this one, is saved before it. A made child with no package folder is listed in the message; save it from its own design, then save this again to link it.
+vault stores it. With the real vault (http), the package goes to the IAP sparkCAD vault (ADR-107): sparkCAD takes the
+hand-over record as is, checks it (a number it issued, every file made from the STEP fingerprint), opens the item (a new
+item, a new change on a released item, or a check-out) and asks only for the files it does not already hold with the
+same SHA-256. The add-in sends those through the platform's file service and checks the item in ("Saved from SR
+Drawing"). Submit, approval and the Rev letter happen in sparkCAD. Files sparkCAD holds from before that this package
+does not list are kept and named in the message. Made children: a made child sparkCAD has no item for yet, whose
+package folder sits beside this one, is saved right after it; one with no package folder is listed in the message;
+save it from its own design, then save this again to link it.
 
 Save to vault refuses a DRAFT (no vault number), a ticked output with no file, and a drawing that was not made by
 SR Drawing from Fusion (a file opened in the editor has no model to send). It needs the SR Export add-in beside
@@ -48,31 +55,36 @@ no numbers can be taken and every drawing stays DRAFT (ADR-058).
 {"mode": "fake"}
 ```
 
-The real vault (address is an example):
+The real vault, sparkCAD on the platform (the address is an example; `api_key` is the platform's public API key, the
+same one its web pages carry; ask the platform admin for both):
 
 ```json
-{"mode": "http", "url": "http://vault.local:5000"}
+{"mode": "http", "url": "https://iap.example", "api_key": "<platform public API key>"}
 ```
 
 | Key | Meaning |
 |---|---|
-| `mode` | `off` (default), `fake` (test vault in a folder on this PC; its numbers are **not real**, use it on scratch designs only) or `http` (the real vault) |
-| `url` | Vault address for `http`, for example `http://vault.local:5000` |
+| `mode` | `off` (default), `fake` (test vault in a folder on this PC; its numbers are **not real**, use it on scratch designs only) or `http` (sparkCAD) |
+| `url` | Platform address for `http` |
+| `api_key` | The platform's public API key (not a password; every platform web page carries it) |
+| `files_path` | The platform's file service; default `/spark_pdm_files` |
 | `fake_folder` | Folder of the test vault; default `fake-vault` in the settings folder |
-| `login_path`, `reserve_path`, `lookup_path` | Vault API paths. Defaults are the EasyPDM fork's V1 routes (`/api/auth/login`, `/api/part-numbers/reserve`, `/api/part-numbers/<number>`); change them only for another vault |
-| `timeout_s` | Seconds to wait for the vault (default 10) |
+| `timeout_s` | Seconds to wait for the vault (default 10); `upload_timeout_s` for each file sent (default 300) |
 
-With `http`, clicking SR Drawing asks once per Fusion session for the vault user and password (leave it blank to make a DRAFT drawing), and Save to vault in the editor asks again and signs in with the vault's own login.
-Nothing is stored. The vault records who took each number (the vault user, not the PC user). What the add-in
-says when the vault says no:
+With `http`, clicking SR Drawing asks once per Fusion session for your sparkCAD email and password (your platform
+login; leave it blank to make a DRAFT drawing), and Save to vault in the editor asks again. Taking numbers and saving
+need the sparkCAD Engineer level. Nothing is stored on the PC; the session is renewed while the editor is open. The
+vault records who took each number and who saved (the platform user, not the PC user). What the add-in says when the
+vault says no:
 
 | Vault answer | Message |
 |---|---|
-| wrong user or password | the vault did not accept that user name or password |
+| wrong email or password | the vault did not accept that email or password |
 | too many failed logins | try again in a few minutes |
-| not logged in | the vault wants you to log in first |
-| bad kind or more than 500 of one kind in one go | the vault's own reason |
-| a kind has run out (past `-9999`) | the vault has not enough numbers left |
+| not logged in, or the session ended | the vault wants you to log in first |
+| not a sparkCAD Engineer, bad kind, a draft, a file made from another model | the vault's own reason |
+| a kind has run out (past `-9999`) | No part numbers left for that kind |
+| sparkCAD older than migration 0211 | the vault has no scad_addin_save call yet |
 | no answer | vault not reachable at the address in `vault.json` |
 
 In every case no number is written into Fusion, the drawing is still made and stays DRAFT, and the reason shows under **Drawing checks** in the editor.

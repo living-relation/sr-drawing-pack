@@ -117,9 +117,9 @@ class _Created(adsk.core.CommandCreatedEventHandler):
             if _needs_login(client):
                 # The only dialog: the vault login (http vault, once per Fusion session). No inputs = no dialog.
                 inputs = cmd.commandInputs
-                inputs.addTextBoxCommandInput('note', '', 'Vault login, to take part numbers for new parts. '
+                inputs.addTextBoxCommandInput('note', '', 'sparkCAD login (your platform email), to take part numbers for new parts. '
                                               'Leave it blank to make a DRAFT drawing without numbers.', 2, True)
-                inputs.addStringValueInput('user', 'Vault user', getpass.getuser())
+                inputs.addStringValueInput('user', 'sparkCAD email', '')
                 inputs.addStringValueInput('password', 'Vault password', '').isPassword = True
             h = _Execute()
             cmd.execute.add(h)
