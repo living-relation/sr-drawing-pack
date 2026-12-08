@@ -1118,7 +1118,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 
 ## ADR-101: One explode planner for drawings and the 3D viewer, picked by a side-by-side test (2026-12-08, Daniel, S4a)
 - Status: Accepted. Side-by-side test run 2026-12-08 (render log entry and project files
-  `renders/2026-12-08-explode-bakeoff/`); the pick waits for Daniel's answer to T1.
+  `renders/2026-12-08-explode-bakeoff/`); the pick waits for Daniel's answer to T2.
 - Context: Two planners find how a model comes apart: this repo's `vieweng/asmplan.py` (ADR-091, depth maps, Python,
   for the exploded install sheets of ADR-085) and IAP sparkCAD's `viewer3d/data/explode-plan.ts` (ray casts,
   TypeScript, for the 3D viewer's explode, 2026-12-07). Daniel's explode rules of 2026-12-07 apply to both: screws
