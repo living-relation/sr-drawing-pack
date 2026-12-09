@@ -14,14 +14,18 @@ Where this file and `docs/DECISIONS.md` disagree, DECISIONS wins. Sheet layout r
 - Four display modes per view (ADR-074): hidden lines
   removed (default), hidden lines visible (dashed `hid` lines, none under a visible line), wireframe, shaded with
   edges (a shaded picture under the visible edges). Names and checks live in `sheet2d.engines` only.
-- Hardware (screws, nuts, washers, standoffs, inserts) draws as its outline only. Hardware is
-  found by name with the same rules everywhere (`sheet2d.meshparts.is_hardware`, used by `vieweng.xq.name_is_fastener`).
+- Small parts draw as their outline only, by SIZE: largest box side under `small_part_pct` % (default 2) of the
+  model's longest side (ADR-114). Names never decide how a part is drawn; the hardware name rule
+  (`sheet2d.meshparts.is_hardware`) is for BOM, part numbers and the IAP viewer's Hide hardware only.
 - Tangent edges per view: visible (default, ADR-084), hidden or dashed (`tand` lines). Picked when a view is placed
   and editable on any placed view, like every other view option (ADR-084).
 - The user picks each view's scale. Lines shorter than the minimum paper length are dropped.
 - Drawings come from solid or surface bodies (mostly F3D to STEP), never meshes. A mesh-made body (many flat facets)
   draws as its outline (sharp edges plus silhouette seams) and the drawing check names it; a modeled thread draws as
-  the thin thread symbol (`thr`), never its helix edges (ADR-096).
+  the ISO 6410 / ASME Y14.6 simplified symbol, never its teeth (ADR-096, ADR-114).
+- Detail and section views are linked to their parent (id + circle or cut line, never a picture). "Show real threads"
+  is a per-view switch on them (default off). A parent out of date makes them draw blank with "Out of date: parent
+  view changed", never old lines (ADR-114).
 - Round edges print round: circles, arcs and ellipses are drawn within 0.005 mm of the true curve on paper
   (`sheet2d.engines.curves.segments_for`, ADR-095); never a fixed piece count.
 - Detail and section views: the first generation adds one where a fit is hidden inside (an o-ring groove, a press fit;

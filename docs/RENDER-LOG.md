@@ -27,6 +27,23 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-09 · Built-in M6 screw + tapped block · thread symbol, real threads, linked detail views (ADR-114)
+- Folder: `renders/2026-12-09-threads/` (project files). Script: `research/render-tests/thread_proof.py <out>`.
+- Input: M6x1 screw (head + modeled helical thread) and a 30 mm block with a blind M6x1 tapped hole, made by
+  `tests/thread_parts.py` (no vendor files). Front view hidden lines visible, others hidden lines removed, 2:1,
+  small_part_pct 0. Detail B (screw) and C (tapped hole) at 4:1.
+- Machine: cloud container, 4 CPU, `xvfb-run -a`, cadquery-ocp + vtk from pip, cold cache. Code: branch
+  `claude/project-thread-muusyd` (this PR).
+- Times (s): whole sheet 3.4; views front 0.42, top 0.42, right 0.69, trimetric 0.64; thread symbol per view 0.008,
+  0.009, 0.008, 0.014; sheet render with real threads off 0.0017, on 0.0020; parent redraw after a display change
+  0.41. Real threads add no noticeable time.
+- Results: 1 off = symbol (thick major, thin minor, end line); 2 on = detail B real thread (60 deg V, crest and root
+  lines at 1.0 mm pitch), detail C unchanged (tapped hole is hidden: dashed symbol; real threads there need a
+  section, T9); 3 parent display changed, not redrawn = both details blank with "Out of date: parent view changed";
+  4 redrawn = details follow; 5 forced failure = blank + warning. Trimetric: screw outline clean, no tooth dots.
+- Open: cutoff 1/2/4 % on FH-200, AOI and RTR V2 (needs the models on Dan's PC); detail of a real tapped hole and
+  screw from those models.
+
 ## 2026-12-06 · Part FH-201, FH-200, AOI · title block: Spark logo, DRAWN + APPROVED BY (ADR-097)
 - Why: Q5a (Daniel): Spark logo plus DRAWN and APPROVED BY boxes, no CHECKED; saved formats that always get used.
 - Folder: `2026-12-06-title-block/` (01 title block before, 02 before / after draft / after mock release,

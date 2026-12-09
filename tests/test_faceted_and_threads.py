@@ -52,7 +52,8 @@ def _helix(radius=3.0, pitch=1.0, turns=3.0, n=200):
 def test_a_helix_is_found_with_its_axis_and_radius():
     found = xq._helix(_helix() + (5.0, 6.0, 7.0))
     assert found is not None
-    origin, axis, radius, z0, z1 = found
+    origin, axis, radius, z0, z1, pitch = found
+    assert abs(pitch - 1.0) < 1e-2
     assert abs(abs(axis[2]) - 1.0) < 1e-3
     assert abs(radius - 3.0) < 1e-2
     assert abs(origin[0] - 5.0) < 1e-2 and abs(origin[1] - 6.0) < 1e-2
@@ -66,7 +67,9 @@ def test_a_circle_and_a_wavy_loop_are_not_helices():
     assert xq._helix(np.c_[wavy * np.cos(t), wavy * np.sin(t), np.zeros_like(t)]) is None
 
 
-THREAD = (np.zeros(3), np.array([0.0, 0.0, 1.0]), 2.5, 3.0, 0.0, 10.0, True)  # an M6 tapped hole
+# An M6 tapped hole: open at z=10, stops in material at z=0 (ADR-114 thread-end line there).
+THREAD = (np.zeros(3), np.array([0.0, 0.0, 1.0]), 2.5, 3.0, 0.0, 10.0, True, 1.0, (True, False))
+SCREW = (np.zeros(3), np.array([0.0, 0.0, 1.0]), 2.5, 3.0, 0.0, 10.0, False, 1.0, (False, True))
 
 
 def _sweep(line):
@@ -76,26 +79,69 @@ def _sweep(line):
 
 
 def test_the_end_view_shows_a_three_quarter_circle_at_the_major_diameter():
-    lines = xq._thread_lines([THREAD], (0, 0, 1), (1, 0, 0), (0, 1, 0), None, None, 1.0, 0.01, 0.01, wire=True)
+    lines, infos = xq._thread_lines([THREAD], (0, 0, 1), (1, 0, 0), (0, 1, 0), None, None, 1.0, 0.01, 0.01,
+                                    wire=True)
+    assert infos == []
     assert len(lines) == 1 and lines[0]['style'] == 'thr'
     radii = np.hypot(*np.array(lines[0]['pts']).T)
     assert np.allclose(radii, 3.0, atol=2e-3)
     assert abs(_sweep(lines[0]) - 1.5 * math.pi) < 0.05
 
 
-def test_the_side_view_shows_two_lines_along_the_thread():
-    lines = xq._thread_lines([THREAD], (0, -1, 0), (1, 0, 0), (0, 0, 1), None, None, 1.0, 0.01, 0.01, wire=True)
-    assert len(lines) == 2
-    xs = sorted(round(float(np.mean([p[0] for p in ln['pts']])), 6) for ln in lines)
-    assert xs == [-3.0, 3.0]
+def _mean_x(line):
+    return round(float(np.mean([p[0] for p in line['pts']])), 6)
+
+
+def test_a_tapped_hole_from_the_side_is_thick_minor_thin_major_and_one_end_line():
+    lines, infos = xq._thread_lines([THREAD], (0, -1, 0), (1, 0, 0), (0, 0, 1), None, None, 1.0, 0.01, 0.01,
+                                    wire=True)
+    thick = sorted(_mean_x(ln) for ln in lines if ln['thread_part'] == 'minor')
+    thin = sorted(_mean_x(ln) for ln in lines if ln['thread_part'] == 'major')
+    ends = [ln for ln in lines if ln['thread_part'] == 'end']
+    assert thick == [-2.5, 2.5] and all(ln['style'] == 'vis' for ln in lines if ln['thread_part'] == 'minor')
+    assert thin == [-3.0, 3.0] and all(ln['style'] == 'thr' for ln in lines if ln['thread_part'] == 'major')
+    assert len(ends) == 1 and all(abs(p[1]) < 1e-9 for p in ends[0]['pts'])  # at z=0, the bottom
+    assert len(infos) == 1 and infos[0]['internal'] and infos[0]['pitch'] == 1.0
+
+
+def test_a_screw_from_the_side_is_thick_major_thin_minor_and_its_end_line():
+    lines, _infos = xq._thread_lines([SCREW], (0, -1, 0), (1, 0, 0), (0, 0, 1), None, None, 1.0, 0.01, 0.01,
+                                     wire=True)
+    assert sorted(_mean_x(ln) for ln in lines if ln['style'] == 'vis' and ln['thread_part'] == 'major') == [-3.0, 3.0]
+    assert sorted(_mean_x(ln) for ln in lines if ln['style'] == 'thr') == [-2.5, 2.5]
+    ends = [ln for ln in lines if ln['thread_part'] == 'end']
+    assert len(ends) == 1 and all(abs(p[1] - 10.0) < 1e-9 for p in ends[0]['pts'])
+
+
+def test_thread_teeth_silhouettes_are_dropped_from_the_side():
+    segs = np.array([[[3.0, 0, 5], [2.9, 0, 5.2]],     # on the thread: dropped
+                     [[3.0, 0, 15], [3.0, 0, 16]],     # past the thread's end: kept
+                     [[8.0, 0, 5], [8.0, 0, 6]]])      # far outside: kept
+    assert list(xq._thread_zone(segs, [SCREW], [0])) == [True, False, False]
 
 
 def test_no_end_circle_where_a_chamfer_already_draws_one():
     rim = {'o': (0.0, 0.0, 10.0), 'r': 3.05}
-    lines = xq._thread_lines([THREAD], (0, 0, 1), (1, 0, 0), (0, 1, 0), None, None, 1.0, 0.01, 0.01, wire=True,
-                             analytic=[rim])
+    lines, _infos = xq._thread_lines([THREAD], (0, 0, 1), (1, 0, 0), (0, 1, 0), None, None, 1.0, 0.01, 0.01,
+                                     wire=True, analytic=[rim])
     assert lines == []
 
 
 def test_thread_lines_keep_their_style():
     assert normalize_lines([{'kind': 'poly', 'style': 'thr', 'pts': [(0, 0), (1, 0)]}])[0]['style'] == 'thr'
+
+
+def test_a_screw_end_on_keeps_its_major_circle_thick_and_its_minor_arc_thin():
+    lines, _infos = xq._thread_lines([SCREW], (0, 0, 1), (1, 0, 0), (0, 1, 0), None, None, 1.0, 0.01, 0.01,
+                                     wire=True)
+    thick = [ln for ln in lines if ln['style'] == 'vis']
+    thin = [ln for ln in lines if ln['style'] == 'thr']
+    assert len(thick) == 1 and np.allclose(np.hypot(*np.array(thick[0]['pts']).T), 3.0, atol=2e-3)
+    assert len(thin) == 1 and abs(_sweep(thin[0]) - 1.5 * math.pi) < 0.05
+
+
+def test_a_slanted_screw_keeps_its_outline_lines():
+    t = np.array([0.0, -0.8, 0.6])
+    lines, infos = xq._thread_lines([SCREW], t, (1, 0, 0), np.cross(t, (1, 0, 0)), None, None, 1.0, 0.01, 0.01,
+                                    wire=True)
+    assert infos == [] and len([ln for ln in lines if ln['thread_part'] == 'major']) == 2

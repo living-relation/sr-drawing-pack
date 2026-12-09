@@ -94,7 +94,7 @@ COMMAND_DOCS = {
     'view_caption': 'The caption lines a view will print (empty at the sheet scale).',
     'set_view_scale': 'Give one view its own scale (\'1:30\', \'2:1\', any ratio) or \'sheet\' to follow the sheet. Generated views are laid out again.',
     'set_sheet_scale': 'Set the sheet scale (title block). Views without their own scale follow it. Generated views are laid out again.',
-    'set_view_options': 'Small-line rules for generated views: min_line_mm (smallest line on paper) and small_feature_mm (smaller features keep only their outline). 0 turns one off.',
+    'set_view_options': 'Small-line rules for generated views: min_line_mm (smallest line on paper), small_feature_mm (smaller features keep only their outline) and small_part_pct (a part smaller than this percent of the model\'s longest side draws as its outline, ADR-114; default 2). 0 turns one off. A new small_part_pct says the views need an update.',
     'set_view_preset': 'The drawing-wide View quality, draft or high (ADR-077): the quality every new view starts at. A view\'s own quality overrides it; views already placed keep theirs.',
     'add_detail_view': 'Engineer-only: add or edit a detail view (SOLIDWORKS Detail View options). Never added automatically.',
     'suggest_details': 'Flag places that may want a detail view (section features, crowded small features). Changes no sheet.',
@@ -936,6 +936,22 @@ def _cmd_place_view(doc, args):
         fields['show_label'] = bool(args['show_label'])
     if 'components' in args:
         fields['components'] = list(args['components'] or [])
+    kind = args.get('kind') or (existing or {}).get('kind')
+    if kind == 'section':
+        # A section view is linked: its parent view and cut line (sheet mm on the parent), never a frozen picture
+        # (ADR-114). Cut geometry and hatch come in a later batch (T9).
+        if args.get('parent') is not None:
+            _ps, pel = find_element(doc, args['parent'])
+            if pel is None or pel.get('type') != 'view' or args['parent'] == args.get('id'):
+                raise ValueError('parent must be another view id')
+            fields['parent'] = args['parent']
+        if args.get('cut') is not None:
+            cut = [[float(p[0]), float(p[1])] for p in args['cut']]
+            if len(cut) < 2:
+                raise ValueError('cut is a line of 2 or more points, sheet mm on the parent view')
+            fields['cut'] = cut
+        if args.get('real_threads') is not None:
+            fields['real_threads'] = bool(args['real_threads'])
     if args.get('style') is not None or args.get('quality') is not None or args.get('tangent') is not None:
         style, quality, tangent = _check_display(args)
         for field, value in (('style', style), ('quality', quality), ('tangent', tangent)):
@@ -1096,9 +1112,22 @@ def _cmd_set_view_options(doc, args):
                 if v < 0:
                     raise ValueError('%s must be 0 or more' % key)
                 doc.properties[key] = v
-    from .viewsheet import min_line_mm, small_feature_mm
+    if 'small_part_pct' in args:
+        from .engines import small_part_pct
+        if args['small_part_pct'] in (None, ''):
+            doc.properties.pop('small_part_pct', None)
+        else:
+            doc.properties['small_part_pct'] = small_part_pct(args['small_part_pct'])
+    from .engines import small_part_pct
+    from .viewsheet import geometry_pct, min_line_mm, small_feature_mm, view_geometry
     out['min_line_mm'] = min_line_mm(doc.properties)
     out['small_feature_mm'] = small_feature_mm(doc.properties)
+    pct = small_part_pct(doc.properties.get('small_part_pct'))
+    out['small_part_pct'] = pct
+    out['update_needed'] = [el['id'] for sheet in doc.sheets for el in sheet.get('elements') or []
+                            if el.get('type') == 'view' and el.get('kind') != 'detail'
+                            and view_geometry(el.get('geom')) is not None
+                            and geometry_pct(view_geometry(el.get('geom'))) != pct]
     return out
 
 
@@ -1237,11 +1266,15 @@ def _cmd_add_detail(doc, args):
     fields['letter'] = letter
     if 'label' in args:
         fields['label'] = args['label']
+    if args.get('real_threads') is not None:
+        # "Show real threads" (ADR-114, Daniel T8a): off draws the thread symbol, on the realistic thread.
+        fields['real_threads'] = bool(args['real_threads'])
     el = _upsert(doc, sheet_id, 'view', args.get('id'), fields, ('x', 'y', 'w', 'h'))
     owner, _el = find_element(doc, el['id'])
     shown = resolved_view(doc, owner, el)
     return {'id': el['id'], 'letter': letter, 'scale': shown.get('scale'),
-            'caption': caption_lines(shown, sheet_scale(doc, owner)), 'detail': el['detail']}
+            'caption': caption_lines(shown, sheet_scale(doc, owner)), 'detail': el['detail'],
+            'real_threads': bool(el.get('real_threads'))}
 
 
 def _view_scales(doc):

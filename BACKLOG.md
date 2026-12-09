@@ -193,3 +193,8 @@
 - 2026-12-09 (sync): docs that lag the ADRs (need Daniel's yes, SPEC is his): ADR-063 still 'Accepted' (EasyPDM holds the vault plan; superseded by ADR-102); ADR-091 not marked superseded by ADR-108; ADR-105 status still says the delete is pending (done in #98); ADR-079 names the IAP 'dev branch'; SPEC GAP 'exploded positions in sr-export's data file' (ADR-108: explode file); RESEARCH 'IAP merge plan' still a proposal though P1, P2 (ADR-102) and P3 (ADR-104) are answered.
 - 2026-12-09 (sync): vault_client `FakeVault` (mode `fake`) is a local save path beside `scad_addin_save`; fine for tests, but it can be picked in vault.json. Decide: tests only, or keep for scratch designs.
 - 2026-12-09 (sync, ADR-108): `vieweng/asmplan.py` and `tests/test_asmplan.py` stay until the Phase 3 wiring PR deletes them (by design, not a leftover).
+- 2026-12-09 (ADR-114, T9): section views: real cut geometry and hatch (capped, parts hatched in different directions,
+  fasteners not cut), drawn from the stored parent + cut line; renders on FH-200 and AOI when built. Real threads in a
+  section then show a tapped hole's thread.
+- 2026-12-09 (ADR-114): proof renders still owed: small_part_pct 1 / 2 / 4 % on FH-200, AOI and RTR V2, and a detail
+  of a real tapped hole and screw with real threads off vs on (`research/render-tests/thread_proof.py --step`).
