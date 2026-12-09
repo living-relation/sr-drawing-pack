@@ -7,7 +7,7 @@ import pytest
 import drawing_job
 from generate_sheet import build_drawing
 from srdp_lifecycle import flow
-from srdp_lifecycle.vault_client import FakeVault
+from fake_vault import FakeVault
 
 STEP_TEXT = "ISO-10303-21;\nHEADER;\nFILE_SCHEMA (('AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF'));\nENDSEC;\n"
 
@@ -130,7 +130,6 @@ def test_save_to_vault_is_an_editor_command(tmp_path, monkeypatch):
     from drawing_editor.session import Session
     vault_dir = tmp_path / 'appdata' / 'SRDrawing'
     vault_dir.mkdir(parents=True)
-    (vault_dir / 'vault.json').write_text(json.dumps({'mode': 'fake', 'fake_folder': str(tmp_path / 'fv')}))
     monkeypatch.setenv('APPDATA', str(tmp_path / 'appdata'))
     side = Side(tmp_path, client=FakeVault(str(tmp_path / 'fv')))
     side.renamed = True
@@ -138,6 +137,7 @@ def test_save_to_vault_is_an_editor_command(tmp_path, monkeypatch):
     _run(work, side)
     doc = build_drawing(work)
     ses = Session(doc, path=os.path.join(work, 'drawing.json'), work=flow.load_work(work))
+    ses.vault_client = FakeVault(str(tmp_path / 'fv'))      # U1: handed in, never a vault.json mode
     panel = ses.scene()['vault']
     assert panel['flags'] == ['PRT-0001 BRACKET: no material'] and 'drawing_pdf' in panel['ticked']
     out = ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
@@ -207,12 +207,12 @@ def test_save_to_vault_refuses_a_file_name_without_its_number(tmp_path, monkeypa
     from drawing_editor.session import Session
     vault_dir = tmp_path / 'appdata' / 'SRDrawing'
     vault_dir.mkdir(parents=True)
-    (vault_dir / 'vault.json').write_text(json.dumps({'mode': 'fake', 'fake_folder': str(tmp_path / 'fv')}))
     monkeypatch.setenv('APPDATA', str(tmp_path / 'appdata'))
     side = Side(tmp_path, client=FakeVault(str(tmp_path / 'fv')))
     work = str(tmp_path / 'work')
     _run(work, side)
     ses = Session(build_drawing(work), path=os.path.join(work, 'drawing.json'), work=flow.load_work(work))
+    ses.vault_client = FakeVault(str(tmp_path / 'fv'))
     with pytest.raises(ValueError) as err:
         ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
     assert 'fix these Fusion file names' in str(err.value) and '"ASY-0001 Frame"' in str(err.value)

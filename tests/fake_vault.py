@@ -1,0 +1,106 @@
+"""The tests' stand-in vault (U1, Daniel 2026-12-09: tests only). It answers like sparkCAD's calls from one local
+folder: state.json (counters, issued numbers) and uploads/. vault.json cannot pick it; the add-in's modes are off and
+http (srdp_lifecycle.vault_client)."""
+import json
+import os
+import shutil
+
+from srdp_lifecycle.vault_client import HANDOVER_SUFFIX, VaultError, VaultRefused, _check_request, _now
+
+
+class FakeVault(object):
+    """A vault stand-in in one folder: state.json (counters, issued numbers) and uploads/."""
+
+    def __init__(self, folder):
+        self.folder = folder
+        self.calls = []
+
+    def _state_path(self):
+        return os.path.join(self.folder, 'state.json')
+
+    def _load(self):
+        try:
+            with open(self._state_path(), encoding='utf-8') as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {'counters': {}, 'issued': {}, 'uploads': []}
+
+    def _save(self, state):
+        os.makedirs(self.folder, exist_ok=True)
+        tmp = self._state_path() + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(state, f, indent=1)
+        os.replace(tmp, self._state_path())
+
+    def reserve(self, kind, count, user):
+        _check_request(kind, count)
+        self.calls.append({'kind': kind, 'count': count, 'user': user})
+        state = self._load()
+        start = int(state['counters'].get(kind, 0))
+        numbers = ['%s-%04d' % (kind, start + i + 1) for i in range(count)]
+        state['counters'][kind] = start + count
+        for n in numbers:
+            state['issued'][n] = {'kind': kind, 'by': user, 'at': _now()}
+        self._save(state)
+        return numbers
+
+    def issued(self):
+        return dict(self._load()['issued'])
+
+    def engine_release(self):
+        """A local vault runs no server engine: never a tag, so the version check skips."""
+        return None
+
+    def part_types(self):
+        """The fake vault's Part type list: the seed copy of sparkCAD's first list."""
+        from srdp_lifecycle.package import SEED_PART_TYPES
+        return [dict(t) for t in SEED_PART_TYPES]
+
+    def upload(self, package_folder, handover):
+        number = handover.get('part_number') or ''
+        state = self._load()
+        if number not in state['issued']:
+            raise VaultError('%s was not issued by this vault' % (number or 'a blank number'))
+        unknown = [c['part_number'] for c in handover.get('children') or []
+                   if c.get('source') == 'made' and c.get('part_number') not in state['issued']]
+        n = sum(1 for u in state['uploads'] if u['part_number'] == number) + 1
+        stored = os.path.join(self.folder, 'uploads', number, 'v%d' % n)
+        shutil.copytree(package_folder, stored)
+        state['uploads'].append({'part_number': number, 'version': n, 'at': _now(),
+                                 'step_sha256': handover.get('step_sha256')})
+        state.setdefault('checked_out', {}).pop(number, None)      # Save to vault checks the item in
+        self._save(state)
+        out = {'status': 'in work', 'part_number': number, 'version': n, 'stored': stored,
+               'unknown_children': unknown}
+        if handover.get('part_type'):
+            out['part_type'] = {'key': handover['part_type'], 'status': 'set'}
+        return out
+
+
+    def open_item(self, part_number):
+        """Open from vault (ADR-112): the newest package of `part_number`, checked out here; answers like the
+        platform's scad_addin_open (partNumber, change, files with their paths in this folder, handover)."""
+        number = (part_number or '').strip().upper()
+        state = self._load()
+        ups = [u for u in state['uploads'] if u['part_number'] == number]
+        if not ups:
+            raise VaultRefused('%s is not in the vault' % (number or 'a blank number'), 404)
+        rel = 'uploads/%s/v%d' % (number, ups[-1]['version'])
+        with open(os.path.join(self.folder, rel, number + HANDOVER_SUFFIX), encoding='utf-8') as f:
+            handover = json.load(f)
+        files = [{'file_name': e['name'], 'role': e['role'], 'sha256': e['sha256'], 'path': rel + '/' + e['name'],
+                  'stored': True} for e in handover.get('files') or []]
+        held = state.setdefault('checked_out', {})
+        change = 'already yours' if number in held else 'checked out'
+        held[number] = _now()
+        self._save(state)
+        return {'partNumber': number, 'itemId': number, 'change': change, 'files': files, 'handover': handover}
+
+    def download(self, path, dest):
+        """Copy one stored file (a path open_item answered) to dest."""
+        src = os.path.normpath(os.path.join(self.folder, path))
+        if not src.startswith(os.path.normpath(self.folder) + os.sep) or not os.path.isfile(src):
+            raise VaultRefused('the vault has no file %s' % path, 404)
+        os.makedirs(os.path.dirname(os.path.abspath(dest)), exist_ok=True)
+        shutil.copyfile(src, dest)
+        return dest

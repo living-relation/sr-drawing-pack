@@ -2,7 +2,8 @@
 import pytest
 
 from srdp_lifecycle import part_numbers as pn
-from srdp_lifecycle.vault_client import FakeVault, VaultError, VaultRefused
+from srdp_lifecycle.vault_client import VaultError, VaultRefused
+from fake_vault import FakeVault
 
 
 def rec(name, part_number='', **kw):

@@ -71,7 +71,10 @@ def run(_context):
             del sys.modules[name]
         import lifecycle_fusion as lf
         from srdp_lifecycle import flow, handover
-        from srdp_lifecycle.vault_client import FakeVault
+        tests_dir = os.path.join(os.path.dirname(SRDP_ADDIN), 'tests')   # U1: the fake vault is test-only
+        if tests_dir not in sys.path:
+            sys.path.insert(0, tests_dir)
+        from fake_vault import FakeVault
         design = adsk.fusion.Design.cast(doc.products.itemByProductType('DesignProductType'))
         build(design)
         vault = FakeVault(os.path.join(OUT, 'vault'))

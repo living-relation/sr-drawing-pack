@@ -15,22 +15,24 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 
 from srdp_lifecycle import vault_client as vc
+from fake_vault import FakeVault  # noqa: E402
 
 
 def test_from_settings_modes(tmp_path):
     assert vc.from_settings({'mode': 'off'}) is None
     assert vc.from_settings({}) is None
     assert vc.from_settings({'mode': 'http', 'url': ''}) is None             # no address: no vault
-    assert isinstance(vc.from_settings({'mode': 'fake', 'fake_folder': str(tmp_path)}), vc.FakeVault)
+    assert vc.from_settings({'mode': 'fake', 'fake_folder': str(tmp_path)}) is None    # U1: tests only, not a mode
+    assert not hasattr(vc, 'FakeVault')
     http = vc.from_settings({'mode': 'http', 'url': 'https://iap.local/', 'api_key': 'k', 'upload_timeout_s': 7})
     assert isinstance(http, vc.HttpVault) and http.base_url == 'https://iap.local'
     assert (http.api_key, http.files_path, http.upload_timeout) == ('k', '/spark_pdm_files', 7)
 
 
 def test_fake_vault_keeps_its_counter_on_disk(tmp_path):
-    a = vc.FakeVault(str(tmp_path))
+    a = FakeVault(str(tmp_path))
     assert a.reserve('PRT', 2, 'dan') == ['PRT-0001', 'PRT-0002']
-    b = vc.FakeVault(str(tmp_path))                                       # a second session, same folder
+    b = FakeVault(str(tmp_path))                                       # a second session, same folder
     assert b.reserve('PRT', 1, 'amy') == ['PRT-0003']
     assert b.reserve('WIR', 1, 'amy') == ['WIR-0001']
     issued = b.issued()
@@ -131,6 +133,8 @@ class _Vault(BaseHTTPRequestHandler):
         name = url.path[len('/rest/v1/rpc/'):] if url.path.startswith('/rest/v1/rpc/') else ''
         args = json.loads(raw or b'{}')
         S.rpcs.append((name, args))
+        if name in S.missing:
+            return self._pgerr('PGRST202', 'Could not find the function public.%s' % name, 404)
         if name == 'scad_reserve_numbers':
             kind, count = args.get('p_kind'), args.get('p_count')
             if kind not in vc.KINDS:
@@ -189,6 +193,8 @@ class _Vault(BaseHTTPRequestHandler):
             S.opened.add(pn)
             return self._send(200, {'partNumber': pn, 'itemId': 'item-' + pn, 'change': change, 'files': files,
                                     'handover': [r for r in S.records if r['part_number'] == pn][-1]})
+        if name == 'scad_engine_release' and S.engine is not None:
+            return self._send(200, S.engine)
         if name == 'scad_part_types':
             return self._send(200, {'can_edit': False, 'types': [
                 {'key': k, 'label': l, 'kinds': ['PRT'], 'files': [], 'position': 1, 'active': True, 'in_use': 0}
@@ -221,6 +227,8 @@ def server():
     S.tokens, S.refresh, S.expired, S.n, S.expires_in = {}, {}, set(), 0, 3600
     S.counters, S.issued, S.max_number, S.items, S.pending, S.stored_bytes, S.refuse = {'PRT': 11}, {}, 9999, {}, {}, {}, {}
     S.opened = set()
+    S.missing = set()
+    S.engine = None                                   # None: the server has no scad_engine_release() yet
     srv = HTTPServer(('127.0.0.1', 0), _Vault)
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()
@@ -310,6 +318,39 @@ def test_a_vault_without_the_add_in_call_says_which_migration_it_needs(server, t
     v = _login(server)
     with pytest.raises(vc.VaultUnavailable, match='0211'):
         v._rpc('scad_no_such_call', {})
+
+
+def test_a_404_names_the_migration_each_call_needs(server):
+    v = _login(server)
+    S.missing = {'scad_addin_open', 'scad_addin_save'}
+    with pytest.raises(vc.VaultUnavailable, match='scad_addin_open call yet .it needs sparkCAD migration 0215 '):
+        v.open_item('PRT-0001')
+    with pytest.raises(vc.VaultUnavailable, match='scad_addin_save call yet .it needs sparkCAD migration 0211 '):
+        v._rpc('scad_addin_save', {'p_handover': {}})
+
+
+def test_engine_release_is_none_until_the_server_has_the_call(server):
+    v = _login(server)
+    assert v.engine_release() is None                  # HTTP 404 / PGRST202: treated as null
+    S.engine = {'tag': None}
+    assert v.engine_release() is None
+    S.engine = {'tag': 'v0.1.0'}
+    assert v.engine_release() == 'v0.1.0'
+
+
+def test_engine_check_at_save(server, monkeypatch):
+    import engine_version
+    v = _login(server)
+    assert vc.engine_check(v)['action'] == 'skip'
+    S.engine = {'tag': 'v0.1.0'}
+    monkeypatch.setattr(engine_version, 'read', lambda path=None: '0.1.0')
+    assert vc.engine_check(v)['action'] == 'ok'
+    monkeypatch.setattr(engine_version, 'read', lambda path=None: '0.0.9')
+    got = vc.engine_check(v)
+    assert got['action'] == 'block' and got['message'].startswith('SR Drawing is out of date: run pull.cmd')
+    monkeypatch.setattr(engine_version, 'read', lambda path=None: '0.2.0-dev')
+    assert vc.engine_check(v)['action'] == 'warn'
+    assert vc.engine_check(None)['action'] == 'skip'
 
 
 def test_http_vault_unreachable_is_reported_not_guessed():

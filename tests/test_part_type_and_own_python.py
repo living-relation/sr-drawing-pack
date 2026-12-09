@@ -8,6 +8,7 @@ import zipfile
 import pytest
 
 import runtime_python as rt
+from fake_vault import FakeVault  # noqa: E402
 
 
 # ---- G9a: the Part type (sparkCAD's list since ADR-109) ----
@@ -128,7 +129,7 @@ def test_the_list_comes_from_sparkcad_once_signed_in_and_is_kept_offline(monkeyp
              'files': [{'label': 'DXF', 'ext': ['dxf']}]},
             {'key': 'other', 'label': 'Other part', 'kinds': [], 'active': True, 'files': []}]
 
-    class Live(vault_client.FakeVault):
+    class Live(FakeVault):
         def part_types(self):
             return live
     ses = _session(monkeypatch)

@@ -143,9 +143,8 @@ def test_save_to_vault_sends_the_drawing_file_named_by_its_number(tmp_path, monk
     import test_drawing_job as tdj
     vault_dir = tmp_path / 'appdata' / 'SRDrawing'
     vault_dir.mkdir(parents=True)
-    (vault_dir / 'vault.json').write_text(json.dumps({'mode': 'fake', 'fake_folder': str(tmp_path / 'fv')}))
     monkeypatch.setenv('APPDATA', str(tmp_path / 'appdata'))
-    from srdp_lifecycle.vault_client import FakeVault
+    from fake_vault import FakeVault
     side = tdj.Side(tmp_path, client=FakeVault(str(tmp_path / 'fv')))
     side.renamed = True     # named '<number> <description>' (ADR-090)
     work = str(tmp_path / 'work')
@@ -156,6 +155,7 @@ def test_save_to_vault_sends_the_drawing_file_named_by_its_number(tmp_path, monk
     from drawing_editor import docio
     opened = docio.open_file(result['drawing'])
     ses = Session(opened['document'], path=result['drawing'], source=opened['source'], work=flow.load_work(work))
+    ses.vault_client = FakeVault(str(tmp_path / 'fv'))      # U1: the fake vault is handed in, never a vault.json mode
     out = ses.command('save_to_vault', {'wanted': ['drawing_pdf', 'drawing_source']})
     assert out['vault']['uploaded']
     sent = os.listdir(out['vault']['folder'])
