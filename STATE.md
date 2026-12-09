@@ -14,8 +14,7 @@ Updated: 2026-12-09 -- Claude Code (SR Drawing Pack thread), synced to ADR-101 t
 
 ## Active Blocker
 - Status: NONE
-- Detail: none blocking [NEXT]. Waiting, not blocking: Open from vault (ADR-112) is merged here but needs IAP migration 0215 (`scad_addin_open`, IAP PR #220)
-  on staging before its end-to-end test. Install-step sheets (ADR-085) wait on the IAP explode file (ADR-108 Phase 1).
+- Detail: none. Install-step sheets (ADR-085) wait on the IAP explode file (ADR-108 Phase 1).
 
 ## Next Single Step
 - [NEXT] ADR-108 Phase 2: 3D explode window in the desktop editor (axis-locked drag, multi-select, step list, undo,
@@ -26,4 +25,4 @@ Updated: 2026-12-09 -- Claude Code (SR Drawing Pack thread), synced to ADR-101 t
 - Backlog: BACKLOG.md
 - Latest_ADR: ADR-113
 - Last_Cleanup: 2026-11-30 @ 3bc0a49
-- Question_Counter: T5
+- Question_Counter: U1
