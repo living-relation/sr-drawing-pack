@@ -41,7 +41,7 @@ def test_default_outputs_by_part_type():
     assert package.default_outputs('other') == ['drawing_pdf']
     assert package.default_part_type('ASY') == 'assembly' and package.default_part_type('SUB') == 'assembly'
     assert package.default_part_type('PRT') == 'other'
-    assert set(package.OUTSIDE_ROLES) == {'nc', 'gcode'}
+    assert set(package.OUTSIDE_ROLES) == {'nc', 'gcode', 'print_3mf'}
 
 
 def test_role_accepts_only_its_file_types():
@@ -64,6 +64,21 @@ def test_build_package_copies_files_and_records_fingerprints(tmp_path):
     assert by_role['step']['made_from'] is None
     assert json.load(open(os.path.join(folder, 'PRT-0001.sparkcad.json'), encoding='utf-8')) == rec
     assert 'gcode' not in by_role                                  # not ticked, not copied
+
+
+def test_a_3mf_or_sliced_gcode_3mf_attaches_as_a_print_file(tmp_path):
+    """IAP Soft Goods pilot (2026-12-09): an MJF .3mf and a Bambu .gcode.3mf could not be attached."""
+    assert package.role_fits('print_3mf', 'lid.3mf') and package.role_fits('print_3mf', 'lid.gcode.3MF')
+    assert not package.role_fits('print_3mf', 'lid.gcode') and not package.role_fits('gcode', 'lid.gcode.3mf')
+    h, files = make(tmp_path)
+    for name in ('lid.3mf', 'lid.gcode.3mf'):
+        printed = tmp_path / 'src' / name
+        printed.write_bytes(b'PK\x03\x04')
+        folder, rec = package.build_package(str(tmp_path / ('o-' + name)), h, dict(files, print_3mf=str(printed)),
+                                            ['drawing_pdf', 'print_3mf'])
+        entry = [f for f in rec['files'] if f['role'] == 'print_3mf']
+        assert [f['name'] for f in entry] == [name] and entry[0]['made_from'] == h['step_sha256']
+        assert name in os.listdir(folder)
 
 
 def test_build_package_refuses_missing_or_wrong_files(tmp_path):

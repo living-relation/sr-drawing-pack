@@ -214,7 +214,7 @@ def open_from_vault(client, part_number, root):
 
 def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=None):
     """Editor's Save to vault. `files` are the editor's outputs by role (drawing_pdf, drawing_dxf, drawing_source);
-    `attachments` the engineer's maker files (nc, gcode); `part_type` the Part type key picked in Save to vault
+    `attachments` the engineer's maker files (nc, gcode, print_3mf); `part_type` the Part type key picked in Save to vault
     (sparkCAD's list, ADR-109), sent in the hand-over record. Builds the package folder, then uploads it through the
     vault client. With no vault, or no upload call yet, the package folder is kept and the reason returned."""
     record = handover_record(work)

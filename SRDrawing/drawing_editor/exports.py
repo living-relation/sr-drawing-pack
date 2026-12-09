@@ -9,8 +9,10 @@ The engineer picks the DXF content at export (ADR-077):
   turn and alignment; the plus-minus, diameter and degree signs use the DXF codes %%p, %%c and %%d. A logo
   picture and the shaded picture of a shaded-with-edges view are not written (R12 has no picture entity): DXF
   gets lines only. The export result counts what was left out.
-- 'views', views only at true 1:1 size for laser, plasma and router tables: one R12 DXF per view
-  (export_views_dxf), the part outline in model millimetres on one layer, with true circles and arcs.
+- 'views', the cut outline at true 1:1 size for laser, plasma and router tables (ADR-116, replacing ADR-077's one
+  DXF per view): ONE R12 DXF, `<part number>_<rev>.dxf`, of the face seen through the part's thickness. Its contours
+  come from a section of the solid through the middle of the thickness (vieweng.cut), not from the view's paper
+  lines, so every contour is closed: one closed POLYLINE per contour (arcs as bulges) or a CIRCLE.
 """
 import math
 import os
@@ -29,11 +31,10 @@ LAYERS = {
 TEXT_LAYER = 'TEXT'
 FILL_LAYER = 'DIMENSION'
 WATERMARK_LAYER = 'WATERMARK'
-OUTLINE_LAYER = LAYERS['vis']
-CUT_STYLES = ('vis',)           # the part outline; centre, hidden and tangent lines are not cut
+CUT_LAYER = 'CUT'
 SHEET, VIEWS = 'sheet', 'views'
 DXF_CONTENTS = (SHEET, VIEWS)
-DXF_LABELS = {SHEET: 'Full sheet (as the PDF)', VIEWS: 'Views only, 1:1 (laser, plasma, router)'}
+DXF_LABELS = {SHEET: 'Full sheet (as the PDF)', VIEWS: 'Cut outline, 1:1 (laser, plasma, router)'}
 _SIGNS = {'±': '%%p', '⌀': '%%c', 'Ø': '%%c', '°': '%%d'}
 _HJUST = {'left': 0, 'center': 1, 'right': 2}
 
@@ -52,10 +53,10 @@ def check_dxf_content(content):
 
 
 def export_dxf(doc, path, content=SHEET):
-    """The DXF the engineer picked (ADR-077): content 'sheet' (the full sheet, as the PDF) or 'views' (each
-    view's part outline at true 1:1 size, for cutting tables; export_views_dxf)."""
+    """The DXF the engineer picked (ADR-077): content 'sheet' (the full sheet, as the PDF) or 'views' (the one cut
+    outline at true 1:1 size, for cutting tables; export_cut_dxf, ADR-116)."""
     if check_dxf_content(content) == VIEWS:
-        return export_views_dxf(doc, path)
+        return export_cut_dxf(doc, path)
     return export_sheet_dxf(doc, path)
 
 
@@ -75,129 +76,94 @@ def export_sheet_dxf(doc, path):
     return {'paths': paths, 'content': SHEET, 'sheets': len(canvases), 'pictures_left_out': skipped}
 
 
-def _true_size(geom):
-    """A view looking straight along a model axis shows faces square to it at their real size; a pictorial
-    view (trimetric) does not."""
-    from sheet2d.project import _TOWARD
-    toward = _TOWARD.get(geom.get('name'))
-    return toward is not None and sum(1 for c in toward if abs(c) > 1e-9) == 1
+def cut_file_name(doc, fallback):
+    """`<part number>_<rev>.dxf` (ADR-116); `<part number>.dxf` while the rev is blank (before approval, the vault
+    stamps it); the drawing's own name when it has no part number yet."""
+    props = (doc or {}).get('properties') or {}
+    pn = re.sub(r'[^A-Za-z0-9._-]+', '_', str(props.get('pn') or '').strip()).strip('_.')
+    rev = re.sub(r'[^A-Za-z0-9._-]+', '_', str(props.get('rev') or '').strip()).strip('_.')
+    if not pn:
+        return fallback
+    return '%s_%s.dxf' % (pn, rev) if rev and rev != '-' else pn + '.dxf'
 
 
-def _file_label(text, used):
-    label = re.sub(r'[^A-Za-z0-9_-]+', '_', str(text)).strip('_') or 'VIEW'
-    base, n = label, 1
-    while label.upper() in used:
-        n += 1
-        label = '%s-%d' % (base, n)
-    used.add(label.upper())
-    return label
-
-
-def export_views_dxf(doc, path):
-    """One DXF per view, `<stem>-<view label>.dxf`: the view's visible part outline in model millimetres
-    (true 1:1, whatever the sheet or view scale), the part's lower-left corner on the origin. No frame, title
-    block, text, dimensions, centre, hidden or tangent lines. Circles and arcs are true CIRCLE and ARC entities.
-
-    Only views that look along a model axis are written; pictorial views and detail views are left out (named
-    in 'left_out'). Raises ValueError when no view can be written."""
+def find_cut(doc):
+    """(view label, cut outline) of the view that looks through the part's thickness, or (None, None)."""
     from sheet2d.viewsheet import view_geometry
-    stem, ext = os.path.splitext(path)
-    paths, left_out, used = [], [], set()
     for sheet in doc.get('sheets') or []:
         for el in sheet.get('elements') or []:
-            if el.get('type') != 'view':
+            if el.get('type') != 'view' or el.get('kind') == 'detail':
                 continue
-            label = el.get('label') or el.get('id')
             geom = view_geometry(el.get('geom'))
-            lines = _once([ln for ln in (geom or {}).get('lines') or [] if ln.get('style') in CUT_STYLES])
-            if el.get('kind') == 'detail' or geom is None or not _true_size(geom) or not lines:
-                left_out.append(label)
-                continue
-            out = '%s-%s%s' % (stem, _file_label(label, used), ext or '.dxf')
-            with open(out, 'w', encoding='ascii', newline='\n') as handle:
-                handle.write(outline_dxf_text(lines))
-            paths.append(out)
-    if not paths:
-        raise ValueError('no view on this drawing can be written at 1:1: views only needs a front, top or right '
-                         'view with lines; pictorial and detail views are not true size')
-    return {'paths': paths, 'content': VIEWS, 'left_out': left_out, 'pictures_left_out': 0}
+            if geom and geom.get('cut'):
+                return el.get('label') or el.get('id'), geom['cut']
+    return None, None
 
 
-SAME_MM = 0.001   # two lines this close are one line on a cutting table
+def export_cut_dxf(doc, path):
+    """ONE DXF, `<part number>_<rev>.dxf` beside `path` (ADR-116): the cut outline of the face seen through the
+    part's thickness, in model millimetres (true 1:1, whatever the sheet or view scale), the part's lower-left
+    corner on the origin, on one layer CUT. Every contour is closed: a closed POLYLINE (arcs as bulges) or a CIRCLE.
+    No frame, title block, text, dimensions, centre, hidden or tangent lines, no other view.
+
+    Raises ValueError when the drawing has no cut outline (not a flat one-body part, or views not drawn from its
+    model) or when a contour of the section did not close."""
+    label, cut = find_cut(doc)
+    if cut is None:
+        raise ValueError('no cut outline: the cut DXF needs a flat, one-body part with a front, top or right view '
+                         'that looks through its thickness, drawn from its model; redraw the views from the model, '
+                         'or pick Full sheet')
+    if cut.get('open'):
+        raise ValueError('the cut outline has %d open piece(s): the model is not a closed solid, so no cut DXF was '
+                         'written' % cut['open'])
+    out = os.path.join(os.path.dirname(path), cut_file_name(doc, os.path.basename(path)))
+    with open(out, 'w', encoding='ascii', newline='\n') as handle:
+        handle.write(cut_dxf_text(cut['loops']))
+    return {'paths': [out], 'content': VIEWS, 'view': label, 'contours': len(cut['loops']),
+            'thickness_mm': cut.get('thickness'), 'pictures_left_out': 0}
 
 
-def _key(ln):
-    """The same line gives the same key, whichever way it was drawn."""
-    def q(v):
-        return int(round(float(v) / SAME_MM))
-    kind = ln['kind']
-    if kind == 'circle':
-        return ('c', q(ln['c'][0]), q(ln['c'][1]), q(ln['r']))
-    if kind == 'arc':
-        a, b = sorted((ln['a0'], ln['a1']))
-        return ('a', q(ln['c'][0]), q(ln['c'][1]), q(ln['r']), round(a, 4), round(b, 4))
-    if kind == 'ellipse':
-        return ('e', q(ln['c'][0]), q(ln['c'][1]), q(ln['rx']), q(ln['ry']), round(ln.get('rot') or 0.0, 4))
-    pts = tuple((q(p[0]), q(p[1])) for p in ln['pts'])
-    return ('p', bool(ln.get('closed')), min(pts, pts[::-1]))
+def _bulge_points(a, b, bulge, n=16):
+    """Points along one bulged segment from a to b (a straight segment when bulge is 0)."""
+    if not bulge:
+        return [a, b]
+    turn = 4.0 * math.atan(bulge)
+    chord = math.hypot(b[0] - a[0], b[1] - a[1])
+    r = chord / (2.0 * math.sin(abs(turn) / 2.0))
+    mx, my = (a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0
+    d = r * math.cos(turn / 2.0)
+    nx, ny = -(b[1] - a[1]) / chord, (b[0] - a[0]) / chord      # left of a -> b
+    cx, cy = mx + nx * d * (1 if turn > 0 else -1), my + ny * d * (1 if turn > 0 else -1)
+    a0 = math.atan2(a[1] - cy, a[0] - cx)
+    return [(cx + r * math.cos(a0 + turn * k / n), cy + r * math.sin(a0 + turn * k / n)) for k in range(n + 1)]
 
 
-def _once(lines):
-    """Each line once: a through hole's far edge lies right under its near edge, and a cutting table would cut
-    it twice."""
-    seen, out = set(), []
-    for ln in lines:
-        key = _key(ln)
-        if key not in seen:
-            seen.add(key)
-            out.append(ln)
-    return out
-
-
-def _line_box(lines):
-    from sheet2d.engines.curves import arc_points
+def _loop_box(loops):
     xs, ys = [], []
-    for ln in lines:
-        if ln['kind'] == 'circle':
-            (cx, cy), r = ln['c'], ln['r']
-            pts = [(cx - r, cy - r), (cx + r, cy + r)]
-        elif ln['kind'] == 'ellipse':
-            pts = _ellipse(ln, 72)
-        elif ln['kind'] == 'arc':
-            pts = arc_points(ln, 72)
-        else:
-            pts = ln['pts']
-        xs += [p[0] for p in pts]
-        ys += [p[1] for p in pts]
+    for lp in loops:
+        if lp['kind'] == 'circle':
+            (cx, cy), r = lp['c'], lp['r']
+            xs += [cx - r, cx + r]
+            ys += [cy - r, cy + r]
+            continue
+        pts, bulge = lp['pts'], lp.get('bulge') or [0.0] * len(lp['pts'])
+        for i, a in enumerate(pts):
+            for p in _bulge_points(a, pts[(i + 1) % len(pts)], bulge[i] if i < len(bulge) else 0.0):
+                xs.append(p[0])
+                ys.append(p[1])
     return min(xs), min(ys), max(xs), max(ys)
 
 
-def _ellipse(ln, n):
-    cx, cy = ln['c']
-    rot = ln.get('rot') or 0.0
-    c, s = math.cos(rot), math.sin(rot)
-    out = []
-    for i in range(n + 1):
-        t = 2 * math.pi * i / n
-        lx, ly = ln['rx'] * math.cos(t), ln['ry'] * math.sin(t)
-        out.append((cx + c * lx - s * ly, cy + s * lx + c * ly))
-    return out
-
-
-def outline_dxf_text(lines):
-    """R12 DXF text of view lines in model mm, moved so their lower-left corner is on the origin."""
-    x0, y0, x1, y1 = _line_box(lines)
+def cut_dxf_text(loops):
+    """R12 DXF text of the cut contours in model mm, moved so their lower-left corner is on the origin."""
+    x0, y0, x1, y1 = _loop_box(loops)
     ents = _Out()
-    for ln in lines:
-        kind = ln['kind']
-        if kind == 'circle':
-            _circle(ents, (ln['c'][0] - x0, ln['c'][1] - y0), ln['r'])
-        elif kind == 'arc':
-            _arc(ents, (ln['c'][0] - x0, ln['c'][1] - y0), ln['r'], ln['a0'], ln['a1'])
-        else:
-            pts = _ellipse(ln, 72) if kind == 'ellipse' else ln['pts']
-            closed = kind == 'ellipse' or bool(ln.get('closed'))
-            _poly(ents, [(p[0] - x0, p[1] - y0) for p in pts], OUTLINE_LAYER, closed)
+    for lp in loops:
+        if lp['kind'] == 'circle':
+            _circle(ents, (lp['c'][0] - x0, lp['c'][1] - y0), lp['r'])
+            continue
+        pts = [(p[0] - x0, p[1] - y0) for p in lp['pts']]
+        _poly(ents, pts, CUT_LAYER, True, lp.get('bulge'))
     o = _Out()
     _header(o, (0, 0), (x1 - x0, y1 - y0))
     _tables(o, ents.layers)
@@ -211,22 +177,8 @@ def outline_dxf_text(lines):
 
 def _circle(o, c, r):
     o.pair(0, 'CIRCLE')
-    o.pair(8, OUTLINE_LAYER)
+    o.pair(8, CUT_LAYER)
     for code, v in ((10, c[0]), (20, c[1]), (30, 0), (40, r)):
-        o.pair(code, _num(v))
-
-
-def _arc(o, c, r, a0, a1):
-    """DXF arcs run counter-clockwise from the start angle; an arc drawn from a0 down to a1 is the same arc
-    from a1 up to a0. A full turn or more is a circle."""
-    if abs(a1 - a0) >= 2 * math.pi - 1e-9:
-        _circle(o, c, r)
-        return
-    start, end = (a0, a1) if a1 >= a0 else (a1, a0)
-    o.pair(0, 'ARC')
-    o.pair(8, OUTLINE_LAYER)
-    for code, v in ((10, c[0]), (20, c[1]), (30, 0), (40, r),
-                    (50, math.degrees(start) % 360.0), (51, math.degrees(end) % 360.0)):
         o.pair(code, _num(v))
 
 
@@ -348,10 +300,10 @@ def _tables(o, used):
     o.pair(0, 'ENDSEC')
 
 
-def _poly(o, pts, layer, closed):
-    if len(pts) < 2:
+def _poly(o, pts, layer, closed, bulge=None):
+    if len(pts) < 2 and not (closed and len(pts) == 1 and bulge):
         return
-    if len(pts) == 2 and not closed:
+    if len(pts) == 2 and not closed and not bulge:
         (x1, y1), (x2, y2) = pts
         o.pair(0, 'LINE')
         o.pair(8, layer)
@@ -365,12 +317,14 @@ def _poly(o, pts, layer, closed):
     o.pair(20, 0)
     o.pair(30, 0)
     o.pair(70, 1 if closed else 0)
-    for x, y in pts:
+    for i, (x, y) in enumerate(pts):
         o.pair(0, 'VERTEX')
         o.pair(8, layer)
         o.pair(10, _num(x))
         o.pair(20, _num(y))
         o.pair(30, 0)
+        if bulge and i < len(bulge) and bulge[i]:
+            o.pair(42, '%.9f' % bulge[i])    # the arc to the next vertex: tan(turn / 4), counter-clockwise positive
     o.pair(0, 'SEQEND')
     o.pair(8, layer)
 

@@ -1,7 +1,7 @@
 """Save to vault (a button inside the drawing editor): outputs checklist, outside maker files, and the package folder.
 
 The package folder holds every file of one item plus its hand-over record, ready for the vault client's upload.
-Maker files made by other software (G-code, .nc) are attached here; the sparkCAD vault keeps them with the item.
+Maker files made by other software (G-code, .nc, .3mf / .gcode.3mf) are attached here; the sparkCAD vault keeps them with the item.
 """
 import os
 import shutil
@@ -48,6 +48,7 @@ ROLE_LABELS = {
     'drawing_dxf': 'DXF',
     'nc': 'CNC program (.nc)',
     'gcode': '3D print G-code',
+    'print_3mf': '3D print file (.3mf or .gcode.3mf)',
     'parts_list': 'Parts list',
     'drawing_source': 'Editable drawing file',
 }
@@ -60,11 +61,12 @@ ROLE_EXT = {
     'drawing_dxf': ('.dxf',),
     'nc': ('.nc', '.ngc', '.tap', '.cnc'),
     'gcode': ('.gcode', '.gco', '.g', '.bgcode'),
+    'print_3mf': ('.3mf',),        # an MJF print file, or a sliced Bambu .gcode.3mf (its last suffix is .3mf)
     'parts_list': ('.csv', '.xlsx', '.pdf'),
     'drawing_source': ('.srdrawing',),
 }
-OUTSIDE_ROLES = ('nc', 'gcode')          # made by other software, attached by the user
-CHECKLIST_ROLES = ('drawing_pdf', 'drawing_dxf', 'nc', 'gcode', 'parts_list', 'drawing_source')
+OUTSIDE_ROLES = ('nc', 'gcode', 'print_3mf')     # made by other software, attached by the user
+CHECKLIST_ROLES = ('drawing_pdf', 'drawing_dxf', 'nc', 'gcode', 'print_3mf', 'parts_list', 'drawing_source')
 
 
 class PackageError(Exception):
@@ -143,7 +145,7 @@ def default_outputs(part_type, types=None):
 
 
 def default_dxf_content(part_type, types=None):
-    """'views' or 'sheet': the DXF content the export starts at (ADR-077): views only at 1:1 for a type cut on a
+    """'views' or 'sheet': the DXF content the export starts at (ADR-077): the cut outline at 1:1 (ADR-116) for a type cut on a
     table (it needs a DXF, or an NC program from the router's CAM); the full sheet for the rest."""
     t = part_type if isinstance(part_type, dict) else find_part_type(part_type, types)
     exts = _exts(t)
@@ -151,7 +153,7 @@ def default_dxf_content(part_type, types=None):
 
 
 def _paths(value):
-    """A role's files: one path, or a list of paths (a DXF per sheet or per view)."""
+    """A role's files: one path, or a list of paths (a DXF per sheet)."""
     if isinstance(value, (list, tuple)):
         return [p for p in value if p]
     return [value] if value else []
@@ -163,7 +165,7 @@ def role_fits(role, path):
 
 def build_package(out_root, handover, files, wanted):
     """Copy the STEP and every ticked output into <out_root>/<part number>/ and write the finished hand-over record
-    there. `files` maps role -> path, or a list of paths (a DXF per sheet or per view; the STEP under 'step');
+    there. `files` maps role -> path, or a list of paths (a DXF per sheet; the STEP under 'step');
     `wanted` lists the ticked roles.
 
     Refuses a draft (no vault number, ADR-058), a ticked role with no file or the wrong file type, and a STEP that
