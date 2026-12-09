@@ -183,7 +183,7 @@ class _Vault(BaseHTTPRequestHandler):
             for path, (item, fname, _fid) in S.pending.items():
                 if item == pn and path in S.stored_bytes and S.items[pn].get(fname) == _sha(S.stored_bytes[path]):
                     newest[fname] = path
-            files = [{'file_name': n, 'path': 'cad/' + p, 'stored': True, 'sha256': S.items[pn][n]}
+            files = [{'file_name': n, 'path': p, 'stored': True, 'sha256': S.items[pn][n]}
                      for n, p in sorted(newest.items())]
             change = 'already yours' if pn in S.opened else 'checked out'
             S.opened.add(pn)
@@ -535,17 +535,19 @@ def test_download_writes_the_stored_bytes(server, tmp_path):
     v = _login(server)
     S.stored_bytes['makers/a/PRT-0001.step'] = b'STEP bytes'
     dest = str(tmp_path / 'in' / 'PRT-0001.step')
-    assert v.download('cad/makers/a/PRT-0001.step', dest) == dest
+    assert v.download('makers/a/PRT-0001.step', dest) == dest           # sparkCAD's table path, as it answers
     with open(dest, 'rb') as f:
         assert f.read() == b'STEP bytes'
     assert ('/spark_pdm_files/download', {'path': 'cad/makers/a/PRT-0001.step'}) in S.calls
+    v.download('cad/makers/a/PRT-0001.step', dest)                         # an already prefixed path is kept
+    assert S.calls[-1] == ('/spark_pdm_files/download', {'path': 'cad/makers/a/PRT-0001.step'})
 
 
 def test_a_file_the_vault_does_not_send_is_named_and_nothing_is_left(server, tmp_path):
     v = _login(server)
     dest = str(tmp_path / 'PRT-0001.pdf')
     with pytest.raises(vc.VaultRefused, match='did not send PRT-0001.pdf: File not found'):
-        v.download('cad/makers/a/PRT-0001.pdf', dest)
+        v.download('makers/a/PRT-0001.pdf', dest)
     assert os.listdir(str(tmp_path)) == []
 
 
@@ -553,7 +555,7 @@ def test_download_renews_an_expired_session_once(server, tmp_path):
     v = _login(server)
     S.stored_bytes['makers/a/x.step'] = b'x'
     S.expired.add(v.session['access_token'])
-    v.download('cad/makers/a/x.step', str(tmp_path / 'x.step'))
+    v.download('makers/a/x.step', str(tmp_path / 'x.step'))
     assert [p for p, q in S.calls].count('/auth/v1/token') == 2
 
 
