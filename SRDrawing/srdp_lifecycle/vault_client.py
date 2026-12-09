@@ -242,7 +242,7 @@ class HttpVault(object):
         return types
 
     def engine_release(self):
-        """The engine release tag the IAP server runs (IAP scad_engine_release(), ADR-114): 'vX.Y.Z', or None when
+        """The engine release tag the IAP server runs (IAP scad_engine_release(), ADR-115): 'vX.Y.Z', or None when
         the server names none or has no such call yet (HTTP 404 / PGRST202)."""
         try:
             answer = self._rpc('scad_engine_release', {})
@@ -389,7 +389,7 @@ def _made_children(handover):
 
 
 def engine_check(client):
-    """The engine version check (ADR-103, ADR-114) against the vault's server: {'action', 'message'}. A vault that
+    """The engine version check (ADR-103, ADR-115) against the vault's server: {'action', 'message'}. A vault that
     cannot answer is a skip; Save to vault itself then says what is wrong."""
     import engine_version
     try:

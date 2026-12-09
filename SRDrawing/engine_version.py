@@ -1,4 +1,4 @@
-"""The engine's version and the check against the version the IAP server runs (ADR-103, ADR-114).
+"""The engine's version and the check against the version the IAP server runs (ADR-103, ADR-115).
 
 The version lives in one file, `SRDrawing/VERSION`: `MAJOR.MINOR.PATCH` on a release tag (`vMAJOR.MINOR.PATCH`,
 annotated, on main), and the next version with `-dev` on main between releases. The IAP server answers the tag it
