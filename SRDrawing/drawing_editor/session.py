@@ -280,7 +280,7 @@ class Session(object):
             if not a.get('password'):
                 raise ValueError('log in to the vault first (sparkCAD email and password)')
             client.login(a.get('user') or '', a['password'])
-            self.version_note = vault_client.engine_check(client)['message']   # ADR-114: at sign-in
+            self.version_note = vault_client.engine_check(client)['message']   # ADR-115: at sign-in
         self.vault_client = client
         self._refresh_part_types()
         return client

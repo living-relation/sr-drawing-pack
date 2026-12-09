@@ -1160,7 +1160,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: none.
 
 ## ADR-103: The drawing editor stays a desktop app on each PC; the IAP server runs the same engine only for unattended jobs (2026-12-08, Daniel, S3a)
-- Status: Accepted. Not built: vault check-out and check-in for drawings, the server's engine jobs, the version check.
+- Status: Accepted. Not built: the server's engine jobs (IAP's worker). Built since: the version check and pinned
+  release (ADR-115), check-out as Open from vault (ADR-112).
 - Context: The merge report (2026-12-08) first proposed moving the editor to the IAP server as a sparkCAD page.
   Daniel asked whether a desktop app would be faster and more powerful. Evidence (docs/RESEARCH.md, project render
   log): making views is mostly processor work (STEP read, mesh, edge tracing); the graphics card speeds only the
@@ -1396,3 +1397,43 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   already open on its own branch when this merges finishes as it is.
 - Not chosen: short-lived branches (one PR per change), which kept conflicting when several threads worked at once.
 - Reopen if: a batch gets too big to review, or two lines of work need separate releases.
+
+## ADR-115: The engine release follows IAP's "Engine release contract": version file, version check, pinned release, one hardware name rule (2026-12-09, Daniel, IAP handoff rev 2: T7a, S3a, S5a, U1)
+- Status: Accepted. Built: the version file and check, `engine_version` in the hand-over record, the JSON command line
+  (`version`, `reexport`), the release tools and CI proof, `hardware_names.json`. Not done: the first tag (needs
+  Daniel's yes), IAP's `scad_engine_release()` and worker (IAP's side).
+- Context: ADR-103 has the IAP server run a pinned release of this engine and the add-in check its version before
+  Save to vault, but named no format. The IAP thread wrote the contract into IAP `docs/spark_cad_design/DECISIONS.md`
+  "Engine release contract with sr-drawing-pack" (IAP dev d844004, rolling branch 5a9e966); Daniel approved it.
+  This ADR points at that record and says how this repo meets it. Where the two differ, the IAP record wins and
+  this ADR is corrected.
+- Decision:
+  - Version: one file, `SRDrawing/VERSION`. A release is an annotated tag `vMAJOR.MINOR.PATCH` on main whose commit
+    has that version; between releases main carries the next version with `-dev`.
+  - Check (`SRDrawing/engine_version.py`): the add-in reads IAP `scad_engine_release()` -> `{"tag": "vX.Y.Z" | null}`
+    at sign-in and right before Save to vault. Null, or no such call yet (HTTP 404 / PGRST202) -> skip. Same tag ->
+    go. A `-dev` build -> warn only. A release build with another tag -> Save to vault is blocked with
+    "SR Drawing is out of date: run pull.cmd"; the package folder is kept.
+  - Hand-over record: extra key `engine_version`; `schema_version` stays 2.
+  - Release assets (`.github/workflows/engine-release.yml`, on the tag): (a) `sr-drawing-engine-vX.Y.Z.tar.gz`,
+    engine only (`SRDrawing/` without the Fusion glue and the Windows per-user Python; same bytes on every rebuild);
+    (b) `server-wheels.txt` in IAP's lock format, `<file> <sha256> <url>` per line: the Python 3.12 manylinux
+    x86_64 wheels (OCP stays 8.0.1.1.0) and every .deb a bare Ubuntu 24.04 needs for them. Made by
+    `tools/release/server_lock.py` from `release/server-requirements.txt` and `release/server-debs.txt`.
+  - No display on the server: the `version` and `reexport` commands use no OCP and no VTK. OCP's Linux wheel loads
+    VTK's libraries and libGL, so the lock carries the VTK wheel and `libgl1`, but no server command draws with VTK.
+  - One command line, JSON in and out, no Fusion import: `SRDrawing/engine_cli.py` (`version`, `reexport`; later
+    `apply` for ADR-094 and `redraw`). No code here talks to the IAP database or runs as a service: the worker is IAP's.
+  - Proof before every tag: CI installs only the lock's files in a fresh `ubuntu:24.04` container with no network
+    and runs `version` and `reexport` (`tools/release/proof.sh`). It runs on pull requests that touch the release
+    files, by hand, and on each tag before the release is published.
+  - Hardware NAME rule (T7a): one rule, owned here, in `SRDrawing/sheet2d/hardware_names.json` (patterns that work
+    the same in Python `re` and JavaScript `RegExp`, flags, `underscore_is_space`, test cases run in both). It adds
+    the old viewer's ADR-067 exclusions (ball nut, ball screw, lead screw, plate, housing, bracket, rail). It is used
+    only for the BOM, part numbers and the viewer's Hide hardware, never for how a part is drawn (the size cutoff,
+    ADR-114, decides that). The IAP keeps a copy replaced at each engine pin. The bare FH code is never hardware.
+  - The tests' fake vault is test-only (U1): `tests/fake_vault.py`; `vault.json` modes are `off` and `http`.
+- Rejected: the server copying engine code (ADR-103); version from git describe (no tag on a fresh clone of a
+  branch); snapshot.ubuntu.com URLs in the lock (they never move, but the service answered 5xx on 2026-12-09).
+- Supersedes: none. Fills ADR-103's "version check" and "pinned release".
+- Reopen if: the IAP record changes, or the server needs a command that draws with VTK.

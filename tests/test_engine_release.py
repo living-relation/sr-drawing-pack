@@ -1,6 +1,6 @@
-"""The pinned engine release (ADR-103, ADR-114): the version file, the check against the IAP server's tag before
+"""The pinned engine release (ADR-103, ADR-115): the version file, the check against the IAP server's tag before
 Save to vault, the hand-over record's engine_version, the JSON command line, and the one hardware NAME rule shipped
-as data (ADR-114)."""
+as data (ADR-115)."""
 import io
 import json
 import os
@@ -155,7 +155,7 @@ def test_cli_runs_as_a_process_with_no_fusion():
     assert json.loads(proc.stdout)['ok']
 
 
-# ---- the one hardware NAME rule, as data (ADR-114) ----
+# ---- the one hardware NAME rule, as data (ADR-115) ----
 
 def test_hardware_names_cases_hold_in_python():
     cases = meshparts.RULE['cases']
@@ -186,3 +186,38 @@ def test_hardware_names_cases_hold_in_javascript():
     proc = subprocess.run(['node', '-e', JS, meshparts.NAMES_FILE], capture_output=True, text=True, timeout=60)
     assert proc.returncode == 0, proc.stderr
     assert json.loads(proc.stdout) == []
+
+
+# ---- the server lock (release/server-wheels.txt) ----
+
+def test_server_lock_lines_are_file_sha256_url_and_keep_ocp_8_0_1_1_0():
+    path = os.path.join(ROOT, 'release', 'server-wheels.txt')
+    with open(path, encoding='utf-8') as f:
+        rows = [ln.split() for ln in f if ln.strip()]
+    assert rows and all(len(r) == 3 and len(r[1]) == 64 and r[2].startswith('https://') for r in rows)
+    assert all(r[2].rsplit('/', 1)[-1].replace('%2b', '+').replace('%7e', '~') == r[0] for r in rows)
+    names = [r[0] for r in rows]
+    assert len(names) == len(set(names))
+    wheels = [n for n in names if n.endswith('.whl')]
+    assert any(n.startswith('cadquery_ocp-8.0.1.1.0-cp312-cp312-manylinux') for n in wheels)
+    assert all('cp312' in n or 'py3-none-any' in n or 'py2.py3-none-any' in n for n in wheels)
+    debs = [n for n in names if n.endswith('.deb')]
+    assert any(n.startswith('python3.12-venv_') for n in debs) and any(n.startswith('libgl1_') for n in debs)
+
+
+def test_engine_tarball_leaves_out_the_fusion_glue_and_rebuilds_byte_for_byte(tmp_path):
+    import hashlib
+    import sys
+    import tarfile
+    tool = os.path.join(ROOT, 'tools', 'release', 'build_engine.py')
+    shas = []
+    for n in (1, 2):
+        out = subprocess.run([sys.executable, tool, '--dev', '--out', str(tmp_path / str(n))], capture_output=True,
+                             text=True, check=True).stdout.strip()
+        shas.append(hashlib.sha256(open(out, 'rb').read()).hexdigest())
+    assert shas[0] == shas[1]
+    with tarfile.open(out) as tar:
+        names = tar.getnames()
+    stem = 'sr-drawing-engine-v%s/' % engine_version.read()
+    assert stem + 'SRDrawing/engine_cli.py' in names and stem + 'SRDrawing/sheet2d/hardware_names.json' in names
+    assert not [n for n in names if n.endswith(('SRDrawing.py', 'fusion_read.py', 'fusion.py', 'runtime_python.py'))]

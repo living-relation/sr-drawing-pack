@@ -1,4 +1,4 @@
-"""Part names: which components are hardware (the BOM, part numbers and Hide hardware; ADR-114) and the component name
+"""Part names: which components are hardware (the BOM, part numbers and Hide hardware; ADR-115) and the component name
 of a Fusion occurrence path.
 
 The Fusion mesh reader that also lived here was deleted when the SR Drawing button moved to exact lines from the
@@ -10,7 +10,7 @@ import json
 import os
 import re
 
-# The one hardware NAME rule (ADR-114), shipped as data so the IAP uses the same rule: hardware_names.json beside
+# The one hardware NAME rule (ADR-115), shipped as data so the IAP uses the same rule: hardware_names.json beside
 # this file. Matched on the component name: SR Fastener style codes (SBH-, NHX-, WSL-, PEM SO-/FHS- ...), words like
 # screw, nut, washer, standoff, and ISO/DIN screw standards. Connector plugs and terminals, ball screws, lead screws,
 # plates, housings, brackets and rails are not hardware (the old viewer's ADR-067 exclusions). Used for the BOM, part

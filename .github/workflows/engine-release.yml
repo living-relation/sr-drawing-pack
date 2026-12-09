@@ -1,0 +1,67 @@
+name: engine-release
+# ADR-115 (IAP "Engine release contract"): prove the engine runs on a clean Ubuntu 24.04 server from
+# release/server-wheels.txt alone, with no network; on a vX.Y.Z tag, publish the two release assets.
+on:
+  pull_request:
+    paths:
+      - 'release/**'
+      - 'tools/release/**'
+      - 'SRDrawing/VERSION'
+      - 'SRDrawing/engine_cli.py'
+      - 'SRDrawing/engine_version.py'
+      - '.github/workflows/engine-release.yml'
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  server-container-proof:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch every file in the lock and check its sha256
+        run: python tools/release/fetch_lock.py release/server-wheels.txt fetched
+      - name: Build the engine tarball
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then python tools/release/build_engine.py --out dist
+          else python tools/release/build_engine.py --dev --out dist; fi
+      - name: Clean Ubuntu 24.04 container, no network, Python 3.12 from the lock's .debs
+        run: |
+          docker run --rm --network none -v "$PWD:/w" -w /w ubuntu:24.04 \
+            sh tools/release/proof.sh fetched "$(ls dist/sr-drawing-engine-*.tar.gz)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engine-tarball
+          path: dist/*.tar.gz
+  release:
+    if: github.ref_type == 'tag'
+    needs: server-container-proof
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag must match SRDrawing/VERSION and be an annotated tag on main
+        run: |
+          v="$(cat SRDrawing/VERSION)"
+          [ "v$v" = "${GITHUB_REF_NAME}" ] || { echo "tag ${GITHUB_REF_NAME} but VERSION is $v"; exit 1; }
+          git fetch --no-tags origin main "+refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
+          [ "$(git cat-file -t "${GITHUB_REF_NAME}")" = "tag" ] || { echo "not an annotated tag"; exit 1; }
+          git merge-base --is-ancestor "${GITHUB_SHA}" origin/main || { echo "tagged commit is not on main"; exit 1; }
+      - uses: actions/download-artifact@v4
+        with:
+          name: engine-tarball
+          path: dist
+      - name: Publish the release with its two assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp release/server-wheels.txt dist/server-wheels.txt
+          (cd dist && sha256sum sr-drawing-engine-*.tar.gz server-wheels.txt > SHA256SUMS)
+          gh release create "${GITHUB_REF_NAME}" dist/sr-drawing-engine-*.tar.gz dist/server-wheels.txt \
+            dist/SHA256SUMS --title "SR Drawing engine ${GITHUB_REF_NAME}" --verify-tag \
+            --notes "Engine-only tarball and the server lock (IAP format). Install: docs/engine/RELEASE.md"
