@@ -144,8 +144,8 @@ so, and the add-in has one button only:
 
 - **GAP** drawing file name and format (proposal: one JSON file, `<part number>.srdrawing`).
 - **GAP** annotation re-attach after a model change (RESEARCH "Annotations that survive a model change").
-- **GAP** exploded views on sheets need exploded positions in sr-export's data file (ADR-062, C2a); the 3D viewer's
-  explode is for looking only (ADR-067).
+- **GAP** exploded views on sheets read the explode file the IAP planner writes beside the model (ADR-108 Phase 3;
+  replaces sr-export's data file, ADR-062 C2a); the sparkCAD viewer plays it back read-only.
 
 ## Interfaces
 

@@ -880,6 +880,8 @@ The last one needs a free-form outline that folds back; the golden model has pla
 `tests/test_edge_on_arc.py::test_folded_short_curve_is_not_a_full_circle` catches it (1 failed with that line broken).
 
 ## IAP merge plan (proposal, 2026-12-04)
+Update 2026-12-09: P1 and P2 are answered by ADR-102 (IAP vault is the one vault), P3 by ADR-104 (this repo stays
+its own repo; the IAP installs a pinned engine release, ADR-103). The rest stays history; the ADRs win.
 Proposal only, docs only: nothing here is decided until Daniel answers P1 to P9 (section 6). Written by Claude Code
 (merge planner), read-only on the internal apps platform (IAP). Goal (Daniel, 2026-12-04): one system inside the IAP
 made of the SR Drawing add-in (this repo) and the sparkCAD vault.
