@@ -146,6 +146,10 @@ class _Execute(adsk.core.CommandEventHandler):
                     try:
                         client.login(user.value, password)
                         _vault_login['client'] = client
+                        version = vault_client.engine_check(client)     # ADR-114: at sign-in
+                        if version['action'] in ('warn', 'block'):
+                            note = version['message'] + ('' if version['action'] == 'warn' else
+                                                         ' Save to vault stays blocked until then.')
                     except vault_client.VaultError as e:
                         note = 'Vault login failed (%s), so no part numbers were taken.' % e
                 else:

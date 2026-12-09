@@ -114,7 +114,7 @@ def test_a_copy_that_is_not_ap242_is_refused(tmp_path, monkeypatch):
 def _vault_setup(tmp_path, monkeypatch):
     import test_drawing_job as tdj
     from srdp_lifecycle import flow
-    from srdp_lifecycle.vault_client import FakeVault
+    from fake_vault import FakeVault
     side = tdj.Side(tmp_path, client=FakeVault(str(tmp_path / 'fv')))
     side.renamed = True     # named '<number> <description>' (ADR-090)
     work = str(tmp_path / 'work')

@@ -8,6 +8,8 @@ import json
 import os
 import re
 
+import engine_version
+
 from .part_numbers import classify, is_vault_number, with_name_fields
 
 SCHEMA = 'sparkcad-handover'
@@ -105,6 +107,7 @@ def build(item, step_path, files=None, children=None, render_mode='', rev='', dr
     return {
         'schema': SCHEMA,
         'schema_version': SCHEMA_VERSION,
+        'engine_version': engine_version.read(),     # ADR-114: extra key only; schema_version stays 2
         'kind': c['kind'],
         'part_number': number,
         'description': (item.get('description') or '').strip(),
