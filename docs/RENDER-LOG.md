@@ -27,6 +27,23 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-09 · FH-200, AOI · small-part cutoff 1 / 2 / 4 % (ADR-114)
+- Folder: `renders/2026-12-09-cutoff/` (project files). Script: `research/render-tests/thread_proof.py <out> --step
+  <model> --pcts ...`. Input STEPs: the Dec 2 files from the DansPC clone's `research/_local/out/render-tests/`.
+- Machine: cloud container, 4 CPU, `xvfb-run -a`, cold cache per cutoff. Code: PR 106 branch.
+- FH-200 (longest side 306 mm): smallest parts are the M4 / M6 screws at 5.0 to 6.1 % (then saddle 15 %). So 0, 1, 2
+  and 4 % draw the same (4156 lines) and 7 % turns the screws to outlines (4153). At 1:3 the screws already print as
+  outlines through the paper rule (`small_feature_mm` 3 mm), so the sheets look alike. 21 s a sheet.
+- AOI (longest side 433 mm): 1 % 9835 lines, 2 % 9507, 4 % 9206 (more small parts drawn as outlines; connectors and
+  ball-joint handles keep their outline). Same-machine timing, old code (main 25f80b2) vs this branch, 4 views:
+  cold 127 s vs 152 s (read, mesh and edges were 7 s slower from a test run sharing the CPU; views 42 s vs 51 s);
+  cached 44 s vs 53 s. First cut was 108 s of views: the thread filter scanned every point for every thread; fixed by
+  sorting the points once (front view 38 s -> 11 s). The rest is outline work for the extra small parts (792 at 2 %)
+  and the thread filter, about +2 s a view.
+- Open: an arc of r 32 mm sits over the round connector at the top of the AOI top view; it is in the old code too
+  (not from this change). RTR V2 not run: its model is on the work PC. On Dan's PC the AOI cold run was 108.6 s on
+  Dec 6, so +9 s of views puts it near the 120 s limit: re-time there.
+
 ## 2026-12-09 · Built-in M6 screw + tapped block · thread symbol, real threads, linked detail views (ADR-114)
 - Folder: `renders/2026-12-09-threads/` (project files). Script: `research/render-tests/thread_proof.py <out>`.
 - Input: M6x1 screw (head + modeled helical thread) and a 30 mm block with a blind M6x1 tapped hole, made by

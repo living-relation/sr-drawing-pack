@@ -1256,22 +1256,39 @@ def _thread_lines(threads, toward, right, up, image, to_win, dz, px, defl, wire=
 
 
 def _thread_zone(segments, threads, sides):
-    """True for each 3D segment that lies on a modeled thread seen from the side: its silhouette is the thread's
-    teeth, which the symbol replaces (ADR-114)."""
+    """True for each 3D segment that lies on a modeled thread: its silhouette or leftover edge is the thread's
+    teeth, which the symbol replaces (ADR-114). Points are sorted along x once, so each thread tests only the few
+    inside its own box (a big assembly has millions of points and dozens of threads)."""
     import numpy as np
     drop = np.zeros(len(segments), bool)
-    if not len(segments):
+    if not len(segments) or not len(sides):
         return drop
     mids = segments.mean(axis=1)
+    order = np.argsort(mids[:, 0], kind='stable')
+    xs = mids[order, 0]
     for index in sides:
         origin, axis, r0, r1, z0, z1 = threads[index][:6]
         o = np.asarray(origin, float)
         a = np.asarray(axis, float)
-        rel = mids - o
+        pad = 0.04 * r1
+        ends = np.array([o + (z0 - pad) * a, o + (z1 + pad) * a])
+        reach = (r1 + pad) * np.sqrt(np.maximum(1.0 - a * a, 0.0)) + 1e-9
+        lo = ends.min(axis=0) - reach
+        hi = ends.max(axis=0) + reach
+        i0, i1 = np.searchsorted(xs, [lo[0], hi[0]])
+        if i0 >= i1:
+            continue
+        cand = order[i0:i1]
+        pts = mids[cand]
+        box = np.all((pts >= lo) & (pts <= hi), axis=1)
+        cand = cand[box]
+        if not len(cand):
+            continue
+        rel = mids[cand] - o
         z = rel @ a
         rad = np.linalg.norm(rel - z[:, None] * a, axis=1)
-        pad = 0.04 * r1
-        drop |= (z >= z0 - pad) & (z <= z1 + pad) & (rad >= r0 - pad) & (rad <= r1 + pad)
+        hit = (z >= z0 - pad) & (z <= z1 + pad) & (rad >= r0 - pad) & (rad <= r1 + pad)
+        drop[cand[hit]] = True
     return drop
 
 
@@ -2162,8 +2179,7 @@ def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward
     if thread_sides and thread_sides[1] and len(counts):
         # Edges left over from the thread's modeling (the core's seam under the teeth) go with the teeth.
         spans = np.cumsum(np.r_[0, counts])
-        pairs = np.stack([points, points], axis=1)
-        inside = _thread_zone(pairs, *thread_sides)
+        inside = _thread_zone(points[:, None, :], *thread_sides)
         whole = np.add.reduceat(inside.astype(int), spans[:-1]) == counts
         if whole.any():
             keep_edge = ~whole
