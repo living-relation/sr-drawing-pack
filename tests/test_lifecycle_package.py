@@ -6,7 +6,8 @@ import os
 import pytest
 
 from srdp_lifecycle import handover, package
-from srdp_lifecycle.vault_client import FakeVault, VaultError
+from srdp_lifecycle.vault_client import VaultError
+from fake_vault import FakeVault
 
 
 def _sha(path):

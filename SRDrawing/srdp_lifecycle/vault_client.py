@@ -4,7 +4,7 @@ Interface, duck-typed:
     reserve(kind, count, user) -> list of `count` new numbers of that kind, recorded as taken by the signed-in user
     upload(package_folder, handover) -> what the vault did with one Save to vault package
 
-FakeVault keeps a counter and the uploads in a local folder (tests, and trying the buttons on scratch designs).
+The tests' stand-in vault (FakeVault) lives in tests/fake_vault.py, never here: no engineer can save to it (U1).
 HttpVault talks to sparkCAD (S6a: the IAP sparkCAD vault is the only vault; ADR-102, ADR-107). It signs in with the
 engineer's own platform login and uses the calls the sparkCAD page uses, plus the one call made for the add-in:
     sign in          POST <url>/auth/v1/token?grant_type=password          (the platform's login)
@@ -30,14 +30,16 @@ KINDS = ('PRT', 'SUB', 'ASY', 'CBL', 'WIR')
 SETTINGS_NAME = 'vault'
 CAD_PREFIX = 'cad'   # the file service's folder for sparkCAD files (uploads and downloads)
 DEFAULTS = {
-    'mode': 'off',                      # off | fake | http
+    'mode': 'off',                      # off | http (U1: the tests' fake vault is not a mode)
     'url': '',                          # platform address, for example https://iap.example
     'api_key': '',                      # the platform's public (anon) API key, as its web pages carry it
-    'fake_folder': '',                  # FakeVault folder (mode fake); blank = <settings folder>/fake-vault
     'files_path': '/spark_pdm_files',   # the platform's file service
     'timeout_s': 10,
     'upload_timeout_s': 300,            # a package carries STEP, PDF and DXF files
 }
+# The sparkCAD migration that adds each add-in call, named when the vault answers 404 for it.
+MIGRATION_OF = {'scad_addin_open': '0215', 'scad_addin_save': '0211', 'scad_file_stored': '0211',
+                'scad_checkin': '0211', 'scad_part_types': '0211', 'scad_reserve_numbers': '0211'}
 RESERVE_MAX = 50                        # scad_reserve_numbers takes 1 to 50 at a time
 CHECKIN_COMMENT = 'Saved from SR Drawing'
 
@@ -68,100 +70,6 @@ def _check_request(kind, count):
         raise VaultError('unknown kind %r (vault kinds: %s)' % (kind, ', '.join(KINDS)))
     if not isinstance(count, int) or count < 1:
         raise VaultError('count must be 1 or more')
-
-
-class FakeVault(object):
-    """A vault stand-in in one folder: state.json (counters, issued numbers) and uploads/."""
-
-    def __init__(self, folder):
-        self.folder = folder
-        self.calls = []
-
-    def _state_path(self):
-        return os.path.join(self.folder, 'state.json')
-
-    def _load(self):
-        try:
-            with open(self._state_path(), encoding='utf-8') as f:
-                return json.load(f)
-        except (OSError, ValueError):
-            return {'counters': {}, 'issued': {}, 'uploads': []}
-
-    def _save(self, state):
-        os.makedirs(self.folder, exist_ok=True)
-        tmp = self._state_path() + '.tmp'
-        with open(tmp, 'w', encoding='utf-8') as f:
-            json.dump(state, f, indent=1)
-        os.replace(tmp, self._state_path())
-
-    def reserve(self, kind, count, user):
-        _check_request(kind, count)
-        self.calls.append({'kind': kind, 'count': count, 'user': user})
-        state = self._load()
-        start = int(state['counters'].get(kind, 0))
-        numbers = ['%s-%04d' % (kind, start + i + 1) for i in range(count)]
-        state['counters'][kind] = start + count
-        for n in numbers:
-            state['issued'][n] = {'kind': kind, 'by': user, 'at': _now()}
-        self._save(state)
-        return numbers
-
-    def issued(self):
-        return dict(self._load()['issued'])
-
-    def part_types(self):
-        """The fake vault's Part type list: the seed copy of sparkCAD's first list."""
-        from .package import SEED_PART_TYPES
-        return [dict(t) for t in SEED_PART_TYPES]
-
-    def upload(self, package_folder, handover):
-        number = handover.get('part_number') or ''
-        state = self._load()
-        if number not in state['issued']:
-            raise VaultError('%s was not issued by this vault' % (number or 'a blank number'))
-        unknown = [c['part_number'] for c in handover.get('children') or []
-                   if c.get('source') == 'made' and c.get('part_number') not in state['issued']]
-        n = sum(1 for u in state['uploads'] if u['part_number'] == number) + 1
-        stored = os.path.join(self.folder, 'uploads', number, 'v%d' % n)
-        shutil.copytree(package_folder, stored)
-        state['uploads'].append({'part_number': number, 'version': n, 'at': _now(),
-                                 'step_sha256': handover.get('step_sha256')})
-        state.setdefault('checked_out', {}).pop(number, None)      # Save to vault checks the item in
-        self._save(state)
-        out = {'status': 'in work', 'part_number': number, 'version': n, 'stored': stored,
-               'unknown_children': unknown}
-        if handover.get('part_type'):
-            out['part_type'] = {'key': handover['part_type'], 'status': 'set'}
-        return out
-
-
-    def open_item(self, part_number):
-        """Open from vault (ADR-112): the newest package of `part_number`, checked out here; answers like the
-        platform's scad_addin_open (partNumber, change, files with their paths in this folder, handover)."""
-        number = (part_number or '').strip().upper()
-        state = self._load()
-        ups = [u for u in state['uploads'] if u['part_number'] == number]
-        if not ups:
-            raise VaultRefused('%s is not in the vault' % (number or 'a blank number'), 404)
-        rel = 'uploads/%s/v%d' % (number, ups[-1]['version'])
-        with open(os.path.join(self.folder, rel, number + HANDOVER_SUFFIX), encoding='utf-8') as f:
-            handover = json.load(f)
-        files = [{'file_name': e['name'], 'role': e['role'], 'sha256': e['sha256'], 'path': rel + '/' + e['name'],
-                  'stored': True} for e in handover.get('files') or []]
-        held = state.setdefault('checked_out', {})
-        change = 'already yours' if number in held else 'checked out'
-        held[number] = _now()
-        self._save(state)
-        return {'partNumber': number, 'itemId': number, 'change': change, 'files': files, 'handover': handover}
-
-    def download(self, path, dest):
-        """Copy one stored file (a path open_item answered) to dest."""
-        src = os.path.normpath(os.path.join(self.folder, path))
-        if not src.startswith(os.path.normpath(self.folder) + os.sep) or not os.path.isfile(src):
-            raise VaultRefused('the vault has no file %s' % path, 404)
-        os.makedirs(os.path.dirname(os.path.abspath(dest)), exist_ok=True)
-        shutil.copyfile(src, dest)
-        return dest
 
 
 def _open_answer(answer, number):
@@ -293,8 +201,9 @@ class HttpVault(object):
         if status // 100 != 2:
             reason = _reason(raw)
             if status == 404 and '/rpc/' in path:
-                raise VaultUnavailable('the vault at %s has no %s call yet (it needs sparkCAD migration 0211 or '
-                                       'later): %s' % (self.base_url, path.rsplit('/', 1)[-1], reason))
+                call = path.rsplit('/', 1)[-1]
+                raise VaultUnavailable('the vault at %s has no %s call yet (it needs sparkCAD migration %s or '
+                                       'later): %s' % (self.base_url, call, MIGRATION_OF.get(call, '0211'), reason))
             raise VaultRefused('the vault refused: %s' % (reason or 'HTTP %d' % status), status, reason)
         return raw
 
@@ -331,6 +240,22 @@ class HttpVault(object):
         if not isinstance(types, list):
             raise VaultError('vault answer has no part type list')
         return types
+
+    def engine_release(self):
+        """The engine release tag the IAP server runs (IAP scad_engine_release(), ADR-114): 'vX.Y.Z', or None when
+        the server names none or has no such call yet (HTTP 404 / PGRST202)."""
+        try:
+            answer = self._rpc('scad_engine_release', {})
+        except VaultUnavailable as e:
+            if 'has no scad_engine_release call' in str(e):
+                return None
+            raise
+        except VaultRefused as e:
+            if e.status == 404 or 'PGRST202' in (e.reason or ''):
+                return None
+            raise
+        tag = answer.get('tag') if isinstance(answer, dict) else None
+        return tag if isinstance(tag, str) and tag else None
 
     def open_item(self, part_number):
         """Open from vault (ADR-112, IAP scad_addin_open): the item is checked out to the signed-in engineer (a new
@@ -463,13 +388,21 @@ def _made_children(handover):
     return out
 
 
+def engine_check(client):
+    """The engine version check (ADR-103, ADR-114) against the vault's server: {'action', 'message'}. A vault that
+    cannot answer is a skip; Save to vault itself then says what is wrong."""
+    import engine_version
+    try:
+        tag = client.engine_release() if client is not None and hasattr(client, 'engine_release') else None
+    except VaultError:
+        tag = None
+    return engine_version.check(tag)
+
+
 def from_settings(cfg, settings_folder=None):
     """The client the settings ask for, or None when no vault is set up (then drawings stay DRAFT)."""
     cfg = dict(DEFAULTS, **(cfg or {}))
     mode = cfg.get('mode')
-    if mode == 'fake':
-        folder = cfg.get('fake_folder') or os.path.join(settings_folder or '.', 'fake-vault')
-        return FakeVault(folder)
     if mode == 'http' and (cfg.get('url') or '').strip():
         return HttpVault(cfg['url'].strip(), cfg.get('api_key') or '', cfg['timeout_s'], cfg['files_path'],
                          cfg['upload_timeout_s'])

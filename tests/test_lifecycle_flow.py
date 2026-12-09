@@ -6,7 +6,8 @@ import pytest
 
 import lifecycle_fusion as lf
 from srdp_lifecycle import flow, handover, package  # noqa: F401
-from srdp_lifecycle.vault_client import FakeVault, VaultRefused
+from srdp_lifecycle.vault_client import VaultRefused
+from fake_vault import FakeVault
 
 STEP_TEXT = "ISO-10303-21;\nHEADER;\nFILE_SCHEMA (('AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF'));\nENDSEC;\n"
 

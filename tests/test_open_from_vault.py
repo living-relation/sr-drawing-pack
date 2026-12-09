@@ -9,6 +9,7 @@ import pytest
 
 from srdp_lifecycle import flow, package
 from srdp_lifecycle import vault_client as vc
+from fake_vault import FakeVault  # noqa: E402
 
 
 def _sha(data):
@@ -45,7 +46,7 @@ def _saved(fake, number, files=None, extra=None):
 
 @pytest.fixture
 def fake(tmp_path):
-    return vc.FakeVault(str(tmp_path / 'vault'))
+    return FakeVault(str(tmp_path / 'vault'))
 
 
 def test_open_brings_the_drawing_and_its_step_down_and_checks_it_out(fake, tmp_path):
@@ -155,21 +156,22 @@ def test_the_editor_opens_from_the_vault_and_saves_back(tmp_path, monkeypatch):
     from generate_sheet import generate
     appdata = tmp_path / 'appdata'
     (appdata / 'SRDrawing').mkdir(parents=True)
-    (appdata / 'SRDrawing' / 'vault.json').write_text(json.dumps({'mode': 'fake', 'fake_folder': str(tmp_path / 'fv')}))
     monkeypatch.setenv('APPDATA', str(appdata))
-    side = tdj.Side(tmp_path, client=vc.FakeVault(str(tmp_path / 'fv')))
+    side = tdj.Side(tmp_path, client=FakeVault(str(tmp_path / 'fv')))
     side.renamed = True
     work = str(tmp_path / 'work')
     tdj._run(work, side)
     result = generate(work, open_editor=False)
     opened = docio.open_file(result['drawing'])
     first = Session(opened['document'], path=result['drawing'], source=opened['source'], work=flow.load_work(work))
+    first.vault_client = FakeVault(str(tmp_path / 'fv'))   # U1: handed in, never a vault.json mode
     out = first.command('save_to_vault', {'wanted': ['drawing_pdf']})      # the editable file goes anyway
     assert out['vault']['uploaded']
     assert any(n.endswith('.srdrawing') for n in os.listdir(out['vault']['folder']))
     assert 'drawing_source' not in [r for r, _l in first.vault_panel()['roles']]
 
     ses = Session(docio.open_file(result['drawing'])['document'])          # any drawing open in the editor
+    ses.vault_client = FakeVault(str(tmp_path / 'fv'))
     got = ses.command('open_from_vault', {'part_number': 'ASY-0001'})
     assert got['vault']['opened'] and 'checked out to you' in got['vault']['message']
     assert ses.path.endswith(os.path.join('vault-work', 'ASY-0001', 'ASY-0001.srdrawing'))
@@ -181,7 +183,7 @@ def test_the_editor_opens_from_the_vault_and_saves_back(tmp_path, monkeypatch):
     ses.command('set_sheet', {'sheet': ses.doc['sheets'][0]['id']})
     back = ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
     assert back['vault']['uploaded']
-    fv = vc.FakeVault(str(tmp_path / 'fv'))
+    fv = FakeVault(str(tmp_path / 'fv'))
     assert [u['version'] for u in fv._load()['uploads'] if u['part_number'] == 'ASY-0001'] == [1, 2]
     assert 'ASY-0001' not in fv._load().get('checked_out', {})
 
@@ -190,10 +192,10 @@ def test_the_editor_says_why_it_did_not_open(tmp_path, monkeypatch):
     from drawing_editor.session import Session
     appdata = tmp_path / 'appdata'
     (appdata / 'SRDrawing').mkdir(parents=True)
-    (appdata / 'SRDrawing' / 'vault.json').write_text(json.dumps({'mode': 'fake', 'fake_folder': str(tmp_path / 'fv')}))
     monkeypatch.setenv('APPDATA', str(appdata))
     import test_draft_names as tdn
     ses = Session(tdn._doc('PRT-0042'))
+    ses.vault_client = FakeVault(str(tmp_path / 'fv'))
     with pytest.raises(ValueError) as e:
         ses.command('open_from_vault', {'part_number': 'PRT-0042'})
     assert str(e.value).startswith('Not opened from the vault: PRT-0042 is not in the vault')

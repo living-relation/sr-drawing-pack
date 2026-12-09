@@ -1,0 +1,45 @@
+{
+ "about": "The one hardware NAME rule (ADR-114): hardware = hardware_re matches and not_hardware_re does not. Used only for the BOM, part numbers and the viewer's Hide hardware; it never decides how a part is drawn. Owned by sr-drawing-pack (SRDrawing/sheet2d/meshparts.py loads it); the IAP keeps a copy, replaced at each engine pin. Patterns must work the same in Python re (re.IGNORECASE | re.ASCII) and JavaScript new RegExp(p, 'i'). With underscore_is_space, '_' is read as a space before matching. Every case below is tested in both.",
+ "flags": "i",
+ "underscore_is_space": true,
+ "hardware_re": "(^|[\\s,(])(SBH|SHCS|SFHCS|SCH|BHCS|FHCS|FHS|SO|SOS|BSO|TBSO|CSOS|NHX|NTN|NHR|NLN|NYL|WSL|WFL|WSP|PEM)[-_\\s]|\\b(screws?|bolts?|nuts?|washers?|standoffs?|spacers?|rivets?|dowels?|heat[- ]?set|threaded insert)\\b|\\b(ISO|DIN)\\s?\\d{3,5}\\b|^M\\d+(\\.\\d+)?\\s*[xX]\\s*\\d+|螺|内六角|垂片|盲孔",
+ "not_hardware_re": "\\b(plug|terminal|connector|conn|header|socket,|receptacle|recepticle|ball ?nuts?|ball ?screws?|lead ?screws?|plates?|housings?|brackets?|rails?)\\b",
+ "cases": {
+  "hardware": [
+   "SBH-M3-0.5 x 8",
+   "NHX-M3-0.5 18-8 SS",
+   "WSL-M2 x 4.4 18-8 SS",
+   "SO-M3-6ZI, Self-Clinching Thru-Thread Standoff M3x0.5 x 6mm, Steel Zinc, PEM",
+   "ISO 7045 M3x35 A2, Pan Head Phillips",
+   "M3X6mm v1",
+   "Standoff, Hex, M3 x 6mm F-F",
+   "SHCS_M4x12",
+   "SFHCS M5x16",
+   "FHCS-M4x10",
+   "SHCS-M3x8",
+   "Power_Nut_Keps_M5_M8_A2",
+   "Logic_Washer_DIN127B_M4",
+   "Logic_Nut_PEM_S-M4-2ZI",
+   "Heat-set insert M3",
+   "内六角螺丝 M4"
+  ],
+  "not_hardware": [
+   "1827842, MC 1,5-16-STF-3,81, Screw Plug, Phoenix Contact",
+   "Lid",
+   "Main Shell",
+   "LP-16-J/TYPEC31/215/SX-42-401, Conn, Jam Nut, LP16, USB Type-C",
+   "COMPOUND (5)",
+   "FH-201_Flange",
+   "FH-200 Fuel Hanger",
+   "Logic_Terminal_TE_42281-1",
+   "Ball screw SFU1605",
+   "Ball nut SFU1605",
+   "Ballscrew 1605 x 500",
+   "Lead screw T8x8",
+   "Screw plate",
+   "Nut housing",
+   "Bolt bracket",
+   "Linear rail MGN12H"
+  ]
+ }
+}

@@ -19,7 +19,7 @@ import os
 import re
 
 from . import handover as ho
-from . import package, part_numbers, preflight, stepcopy
+from . import package, part_numbers, preflight, stepcopy, vault_client
 from .vault_client import VaultError, VaultUnavailable, sha256_file
 
 LINKED_PROBLEM = 'linked component: open its own design to number it'
@@ -236,11 +236,17 @@ def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=
     if client is None:
         return {'folder': folder, 'handover': final, 'upload': None,
                 'message': 'no vault is set up; the package folder is ready.' + note}
+    version = vault_client.engine_check(client)       # ADR-103, ADR-114: right before Save to vault
+    if version['action'] == 'block':
+        return {'folder': folder, 'handover': final, 'upload': None,
+                'message': 'Not saved to the vault: %s The package folder is kept.%s' % (version['message'], note)}
     try:
         result = client.upload(folder, final)
     except VaultUnavailable as e:
         return {'folder': folder, 'handover': final, 'upload': None, 'message': str(e) + note}
     message = 'uploaded %s (%s).' % (final['part_number'], result.get('status'))
+    if version['action'] == 'warn':
+        message += ' Note: %s.' % version['message']
     pt = result.get('part_type') or {}
     if pt.get('status') == 'set':
         message += ' Part type set in sparkCAD: %s.' % (pt.get('label') or pt.get('key'))

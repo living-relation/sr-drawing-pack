@@ -523,7 +523,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: usage resets (switch to parallel streams).
 
 ## ADR-063: The vault plan lives in the EasyPDM fork (2026-11-25, Daniel, D4a)
-- Status: Accepted
+- Status: Superseded by ADR-079 and ADR-102 (2026-12-08): the IAP sparkCAD vault is the one vault; EasyPDM is reference only.
 - Context: The sparkCAD agent must build this plan, not fall back to something else.
 - Decision: The vault side is written into the EasyPDM fork (research655/EasyPDM) on the workstation-core template: its docs/DECISIONS.md V-001 to V-009 and docs/SPEC.md milestones V0 to V8 restate ADR-056 to ADR-061, with a rule that the SPEC is binding. Agents work there on branches and PRs. Open there: D5 rev format, D6 approval rule, D7 purchased parts.
 - Rejected: only Daniel's sparkCAD sessions touch it.
@@ -697,7 +697,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     the IAP SparkCAD module, reusing SparkPDM's workflow. EasyPDM and its SPEC V1 to V8 are reference designs only.
   - It runs on the IAP staging server (the clone's deploy steps), then production (K5).
   - The SR Drawing add-in stays in this repo, installed on each PC, and Save to vault posts to SparkCAD.
-  - Two working repos (N1a): this repo for the add-in, engine and editor; the IAP repo (dev branch) for SparkCAD.
+  - Two working repos (N1a): this repo for the add-in, engine and editor; the IAP repo for SparkCAD (`dev` is its trunk; work lands through its integration branch
+    `feat/claude/sparkcad`, ADR-113 note).
     Until Daniel has push access to the IAP repo, that work is committed on a local branch in a separate git worktree
     of the work PC clone, cut from origin/dev, never pushed; pushed and PR'd into dev when access arrives.
 - Rejected: the EasyPDM fork as the vault (ADR-063); a separate server for the vault.
@@ -902,7 +903,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: the vault defines another number format, or Fusion names cannot hold the description Daniel wants.
 
 ## ADR-091: How the assembly-plan finder works (ADR-085 step 2) (2026-12-02, Claude Code, clear-winner call)
-- Status: Accepted. Built as `vieweng/asmplan.py`, not yet wired to the button (the install-step sheets come next).
+- Status: Superseded by ADR-108 (2026-12-08): IAP's `explode-plan.ts` is the one planner. `vieweng/asmplan.py` stays
+  only until the ADR-108 Phase 3 wiring PR deletes it.
 - Context: ADR-085 asks for an install order found from the STEP with no AI, the same every time, editable after.
 - Decision:
   - Depth maps: every solid's surface is sampled about one grid cell apart (edges too, so thin triangles count) and
@@ -1198,7 +1200,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: the transfer would cut cloud agent access that the work still needs; then set up that access first.
 
 ## ADR-105: Retire viewer/ and vieweng/glb.py once sparkCAD's 3D viewer covers every use (2026-12-08, Daniel, S8a)
-- Status: Accepted. Gaps closed in IAP PR #212 (T1a, Chrome-tested on FH-200); the delete is the PR after it.
+- Status: Accepted and done. Gaps closed in IAP PR #212 (T1a, Chrome-tested on FH-200); `viewer/` and `vieweng/glb.py`
+  deleted in this repo's PR #98.
 - Context: Two 3D viewers and two GLB makers do the same job. sparkCAD's own viewer (IAP
   `apps/spark_cad/src/features/viewer3d/`) reads STEP in the browser, and the IAP server makes a light GLB view copy of
   big models on upload (`scad_view_convert.py`, P21a). This repo's `viewer/index.html` (ADR-066, ADR-067) opens a GLB

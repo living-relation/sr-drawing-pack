@@ -280,6 +280,7 @@ class Session(object):
             if not a.get('password'):
                 raise ValueError('log in to the vault first (sparkCAD email and password)')
             client.login(a.get('user') or '', a['password'])
+            self.version_note = vault_client.engine_check(client)['message']   # ADR-114: at sign-in
         self.vault_client = client
         self._refresh_part_types()
         return client
@@ -376,6 +377,8 @@ class Session(object):
         message = res['message']
         if self.source.get('step_sha256') and self.source['step_sha256'] != self.work['handover'].get('step_sha256'):
             message += ' Note: this drawing file records another STEP than the one saved with it.'
+        if getattr(self, 'version_note', ''):
+            message += ' Note: %s' % self.version_note
         return {'path': self.path, 'vault': {'message': message, 'opened': True}}
 
     def _set_part_type(self, a):
