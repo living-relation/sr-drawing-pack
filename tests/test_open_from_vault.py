@@ -198,3 +198,15 @@ def test_the_editor_says_why_it_did_not_open(tmp_path, monkeypatch):
         ses.command('open_from_vault', {'part_number': 'PRT-0042'})
     assert str(e.value).startswith('Not opened from the vault: PRT-0042 is not in the vault')
     assert ses.doc['properties']['pn'] == 'PRT-0042' and ses.work is None   # the open drawing is untouched
+
+
+def test_a_newly_opened_drawing_starts_at_its_own_dxf_content():
+    """Staging run 2026-12-09: after Open from vault the DXF choice still showed the last drawing's "Full sheet",
+    so a laser part went up with sheet DXFs. Opening resets both DXF choices to the opened drawing's default."""
+    here = os.path.join(os.path.dirname(flow.__file__), '..', 'drawing_editor', 'static')
+    js = open(os.path.join(here, 'editor.js'), encoding='utf-8').read()
+    body = js.split('function openFromVault()', 1)[1].split('\nfunction ', 1)[0]
+    assert 'dxfToDefault();' in body
+    assert "run('open', {path: path}, function (r) { dxfToDefault();" in js
+    reset = js.split('function dxfToDefault()', 1)[1].split('\n}', 1)[0]
+    assert "$('dxf-content').value = scene.dxf.default" in reset and "$('vault-dxf-content').value" in reset

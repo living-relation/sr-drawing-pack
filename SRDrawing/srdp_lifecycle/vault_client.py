@@ -28,6 +28,7 @@ import urllib.request
 
 KINDS = ('PRT', 'SUB', 'ASY', 'CBL', 'WIR')
 SETTINGS_NAME = 'vault'
+CAD_PREFIX = 'cad'   # the file service's folder for sparkCAD files (uploads and downloads)
 DEFAULTS = {
     'mode': 'off',                      # off | fake | http
     'url': '',                          # platform address, for example https://iap.example
@@ -338,8 +339,10 @@ class HttpVault(object):
         return _open_answer(self._rpc('scad_addin_open', {'p_part_number': number}), number)
 
     def download(self, path, dest):
-        """One vault file (a path open_item answered) to dest, through the file service."""
-        url = '%s/download?%s' % (self.files_path, urllib.parse.urlencode({'path': path}))
+        """One vault file (a path open_item answered) to dest, through the file service. sparkCAD answers its own
+        table path (`makers/...`); the file service reads it under the `cad/` prefix, as uploads write it."""
+        rel = path if path.startswith(CAD_PREFIX + '/') else '%s/%s' % (CAD_PREFIX, path.lstrip('/'))
+        url = '%s/download?%s' % (self.files_path, urllib.parse.urlencode({'path': rel}))
         self._fresh()
         status, raw = self._fetch(url, dest, self.upload_timeout)
         if status == 401 and self.session and self.session.get('refresh_token'):
@@ -361,7 +364,7 @@ class HttpVault(object):
         if sha256_file(path) != entry.get('sha256'):
             raise VaultError('%s changed after the package was built; save to the vault again' % entry['name'])
         size = os.path.getsize(path)
-        query = urllib.parse.urlencode({'prefix': 'cad', 'path': entry['path']})
+        query = urllib.parse.urlencode({'prefix': CAD_PREFIX, 'path': entry['path']})
         with open(path, 'rb') as f:
             self._send('%s/upload?%s' % (self.files_path, query), f, 'application/octet-stream',
                        timeout=self.upload_timeout, length=size)
