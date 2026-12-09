@@ -400,6 +400,13 @@ function scales() {
   preset.value = v.preset;
 }
 
+// A newly opened drawing starts at its own part type's DXF content (ADR-077), not the last drawing's pick.
+function dxfToDefault() {
+  if (!scene.dxf) return;
+  $('dxf-content').value = scene.dxf.default;
+  $('vault-dxf-content').value = scene.dxf.default;
+}
+
 // The DXF content (ADR-077): filled once, starting at the part type's default; the engineer's pick stays.
 function dxfChoices() {
   var d = scene.dxf;
@@ -502,8 +509,7 @@ function vaultRoles() {
 function partTypeChanged() {
   run('set_part_type', {part_type: $('vault-part-type').value}, function () {
     vaultRoles();
-    $('dxf-content').value = scene.dxf.default;
-    $('vault-dxf-content').value = scene.dxf.default;
+    dxfToDefault();
   });
 }
 
@@ -555,6 +561,7 @@ function openFromVault() {
                           password: $('open-vault-password').value}, function (r) {
     $('open-vault-password').value = '';
     $('vault-user').value = $('vault-user').value || $('open-vault-user').value;
+    dxfToDefault();
     say(esc(r.vault.message) + ' &middot; ' + esc(r.path));
   });
 }
@@ -584,7 +591,7 @@ $('save-as').addEventListener('click', saveAs);
 $('open').addEventListener('click', function () {
   if (scene.file.dirty && !window.confirm('This drawing has changes that are not saved. Open another anyway?')) return;
   var path = window.prompt('Open a drawing file (full path):', '');
-  if (path) run('open', {path: path}, function (r) { say('Opened ' + esc(r.path)); });
+  if (path) run('open', {path: path}, function (r) { dxfToDefault(); say('Opened ' + esc(r.path)); });
 });
 $('pdf').addEventListener('click', function () {
   run('export_pdf', {}, function (r) {
