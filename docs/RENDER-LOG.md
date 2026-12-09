@@ -27,6 +27,21 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-09 · Stand-in laser plate (synthetic) · cut DXF and arc direction, before/after (ADR-116)
+- Why: IAP Soft Goods pilot blockers 1-3 (wrong-way arcs, loose DXF ends, one DXF per view).
+- Model: a synthetic stand-in, not a hub model: 220 x 140 x 6 mm plate, R12 corners, 4 x 6 mm holes, an obround
+  slot, an S cutout of arcs turning both ways, an ellipse-edged cutout, a blind 2 mm pocket (built by a scratch
+  script with OCP; not committed, vendor CAD files are banned here). The real PRT-0022 logo jig plate and a resonator
+  plate are still to run (their STEPs are not in the cloud session); FH-201 / FH-200 / AOI are unaffected by the cut
+  DXF (assemblies get no cut outline) and only the arc fit changed for them: run them on Dan's PC.
+- Engine: XQ exact, visible, tangents visible, sheet scale 1:1. Machine: cloud container (Linux, xvfb).
+- Code: `4aabe91` (before) vs branch `claude/project-thread-bfgkq3` (after). Tests: 598 passed, 2 skipped.
+- Folder: `2026-12-09-laser-cut/` (standin_before_after.png; both DXFs).
+- Results (`tools/dxf_check.py`): before, 3 files (FRONT, RIGHT edge strips; TOP 20 of 38 ends loose at 0.01 mm,
+  12 at 0.2 mm; 2 of 19 ARCs off the true outline; the blind pocket would be cut). After, one file
+  `PRT-TEST_A.dxf`: 0 ends loose, 8 closed contours (4 CIRCLE, 4 closed POLYLINE, 11 arcs as bulges), 220.0 x 140.0
+  mm, pocket not cut. Section time 0.05 s. The PDF sheet looks the same before and after on this model.
+
 ## 2026-12-06 · Part FH-201, FH-200, AOI · title block: Spark logo, DRAWN + APPROVED BY (ADR-097)
 - Why: Q5a (Daniel): Spark logo plus DRAWN and APPROVED BY boxes, no CHECKED; saved formats that always get used.
 - Folder: `2026-12-06-title-block/` (01 title block before, 02 before / after draft / after mock release,
