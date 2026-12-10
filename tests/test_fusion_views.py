@@ -124,7 +124,7 @@ def test_view_options_round_trip_and_custom_scale(box_step):
     assert doc['properties']['scale'] == '1:4'
     assert _views(doc)['v_trimetric']['scale'] == '1:16'
     out = execute(doc, 'set_view_options', {'min_line_mm': 0.5, 'small_feature_mm': 0})
-    assert out['result'] == {'min_line_mm': 0.5, 'small_feature_mm': 0.0}
+    assert out['result'] == {'min_line_mm': 0.5, 'small_feature_mm': 0.0, 'small_part_pct': 2.0, 'update_needed': []}
     from sheet2d.model import DrawingDocument
     again = DrawingDocument.from_dict(out['document']).to_dict()
     assert again['properties']['min_line_mm'] == 0.5

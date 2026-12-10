@@ -26,6 +26,19 @@ _LABELS = {'shaded': 'Shaded with edges', 'visible': 'Hidden lines removed',
            'hidden_dashed': 'Hidden lines visible', 'wireframe': 'Wireframe',
            'draft': 'Draft', 'high': 'High quality'}
 TANGENT_LABELS = {'visible': 'Visible', 'hidden': 'Hidden', 'dashed': 'Dashed'}
+# Small parts draw as their outline (no inner edges) by SIZE (ADR-114, Daniel T7a): a part whose largest box side
+# is under this percent of the model's longest box side. A drawing setting (properties['small_part_pct']); 0 = off.
+SMALL_PART_PCT = 2.0
+
+
+def small_part_pct(value=None):
+    """The size cutoff in percent: SMALL_PART_PCT when unset, 0 turns it off. Refused outside 0 to 50."""
+    if value in (None, ''):
+        return SMALL_PART_PCT
+    value = float(value)
+    if not 0 <= value <= 50:
+        raise ValueError('small_part_pct must be from 0 to 50')
+    return value
 
 
 def mode_label(value):

@@ -70,8 +70,12 @@ class Session(object):
             from sheet2d.engines import default_quality
             el = self._element_with_geom(key) or dict(NEW_VIEW_FRAME,
                                                       quality=default_quality(self.doc.get('properties')))
-        register_view_geometry(key, project_display(self.step, name, el))
+        register_view_geometry(key, project_display(self.step, name, el, self._small_pct()))
         return key
+
+    def _small_pct(self, doc=None):
+        doc = doc if doc is not None else getattr(self, 'doc', None)
+        return ((doc or {}).get('properties') or {}).get('small_part_pct')
 
     def _element_with_geom(self, key, doc=None):
         doc = doc if doc is not None else getattr(self, 'doc', None)
@@ -97,7 +101,9 @@ class Session(object):
     def _sync_views(self, doc, only=None):
         """Make each view's lines match its display (ADR-074). Without the model, tangent edges are restyled
         from the lines in hand; anything else raises ValueError naming the view. Returns the ids redone."""
-        from sheet2d.engines import display_of, restyle_tangents
+        from sheet2d.engines import display_of, restyle_tangents, small_part_pct
+        from sheet2d.viewsheet import geometry_pct, mark_view_stale
+        pct = small_part_pct(self._small_pct(doc))
         done = []
         for sheet in doc.get('sheets') or []:
             for el in links.views(sheet):
@@ -105,14 +111,20 @@ class Session(object):
                     continue
                 key = el.get('geom')
                 geom = view_geometry(key)
-                if geom is None or el.get('kind') == 'detail':
-                    continue
+                if geom is None or el.get('kind') in ('detail', 'section'):
+                    continue  # a section is made from its cut (_sync_sections)
                 want = display_of(el)
                 have = display_of(geom)
-                if want == have:
+                if want == have and geometry_pct(geom) == pct:
                     continue
                 if self.step is not None:
-                    register_view_geometry(key, project_display(self.step, geom.get('name'), el))
+                    # Out of date until the new lines are in: a linked detail view draws blank, never old lines.
+                    mark_view_stale(key)
+                    register_view_geometry(key, project_display(self.step, geom.get('name'), el, pct))
+                elif want == have:
+                    raise ValueError('%s: a new small-part cutoff needs new lines from the model. Open the design '
+                                     'in Fusion and click SR Drawing to edit it with the model.'
+                                     % (el.get('label') or el['id']))
                 else:
                     lines = restyle_tangents(geom['lines'], have[2], want[2]) if want[:2] == have[:2] else None
                     if lines is None:
@@ -121,7 +133,15 @@ class Session(object):
                                          % (el.get('label') or el['id']))
                     register_view_geometry(key, dict(geom, lines=lines, tangent=want[2]))
                 done.append(el['id'])
-        return done
+        return done + self._sync_sections(doc)
+
+    def _sync_sections(self, doc):
+        """Section views (ADR-117) whose cut, parent, switch or display changed are made again from the model.
+        Without the model they stay blank with "Out of date" (never old lines)."""
+        if self.step is None:
+            return []
+        from sheet2d.viewsheet import refresh_sections
+        return refresh_sections(doc, self.step)
 
     def _set_view_display(self, a):
         """One view's display mode, quality and tangent edges; its lines are made again to match. Undo puts
@@ -137,7 +157,31 @@ class Session(object):
                 kept[el['geom']] = view_geometry(el['geom'])
                 try:
                     self._sync_views(doc, only=a['id'])
-                except ValueError:
+                except Exception:  # the view keeps its old display and its old lines, which match it
+                    for key, geom in kept.items():
+                        if geom is not None:
+                            register_view_geometry(key, geom)
+                    raise
+            return doc, out['result']
+        result = self._edit(change)
+        self.geom_undo[-1] = kept or None
+        return result
+
+    def _set_view_options(self, a):
+        """The drawing's view options. A new small-part cutoff (ADR-114) draws every view again from the model;
+        undo puts the old lines back."""
+        kept = {}
+
+        def change(doc):
+            out = execute(doc, 'set_view_options', self._engine_args('set_view_options', a))
+            doc = out['document']
+            for vid in out['result'].get('update_needed') or []:
+                _s, el = links.find_view(doc, vid)
+                kept[el['geom']] = view_geometry(el['geom'])
+            if kept:
+                try:
+                    self._sync_views(doc)
+                except Exception:
                     for key, geom in kept.items():
                         if geom is not None:
                             register_view_geometry(key, geom)
@@ -161,6 +205,7 @@ class Session(object):
     def _engine(self, name, args):
         def change(doc):
             out = execute(doc, name, args)
+            self._sync_sections(out['document'])
             return out['document'], out['result']
         return self._edit(change)
 
@@ -203,6 +248,16 @@ class Session(object):
             if self.sheet_id == sid:
                 self.sheet_id = self.doc['sheets'][0]['id']
             return result
+        if name == 'set_real_threads':
+            # "Show real threads" on a detail or section view (ADR-114). A detail's lines come from the parent at
+            # every render; a section is cut again from the model (ADR-117).
+            _s, el = links.find_view(self.doc, a['id'])
+            if el.get('kind') not in ('detail', 'section'):
+                raise ValueError('Show real threads is for detail and section views')
+            cmd = 'add_detail_view' if el.get('kind') == 'detail' else 'place_view'
+            return self._engine(cmd, {'id': a['id'], 'real_threads': bool(a.get('on'))})
+        if name == 'set_view_options' and 'small_part_pct' in a:
+            return self._set_view_options(a)
         if name in ENGINE_EDITS:
             return self._engine(name, self._engine_args(name, a))
         if name == 'set_sheet':
@@ -483,6 +538,7 @@ class Session(object):
                 'name': links.view_name(el), 'link': links.link_of(el),
                 'sides': links.projectable_sides(el, projection),
                 'style': style, 'quality': quality, 'tangent': tangent,
+                'real_threads': bool(el.get('real_threads')),
             })
         scene['frames'] = frames
         scene['display_options'] = {
