@@ -196,3 +196,8 @@
 - 2026-12-09 (ADR-115): first engine tag v0.1.0 waits for Daniel's yes (set VERSION to 0.1.0, make the lock again, merge, annotated tag; docs/engine/RELEASE.md). Then IAP builds scad_engine_release() and its worker.
 - 2026-12-09 (ADR-115): engine_cli `apply` (ADR-094 chat edits) and `redraw` (changed model; needs OCP on the server, already in the lock) are not built.
 - 2026-12-09 (ADR-115): hardware_names.json cases are seeded from this repo's tests; IAP selection.test.ts's 14 + 12 cases could not be read from the cloud (no IAP access). Merge them in when IAP sends them.
+- 2026-12-09 (ADR-117): section views: an editor tool to draw the cut line on a view (needs Daniel's OK for the new
+  editor action, ADR-072); stepped (offset) cuts; section renders on FH-200 and AOI.
+- 2026-12-10 (ADR-114): RTR V2 whole sheet takes 193 s in the cloud container (views 80 s cached): over the 120 s
+  limit. Profile: silhouette lines and arc fitting (fit_arc, bridge_gaps). Speed them up, then re-time AOI and RTR V2
+  on Daniel's PC (RENDER-LOG 2026-12-10).

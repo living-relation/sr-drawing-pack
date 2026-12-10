@@ -311,6 +311,9 @@ function viewPanel() {
     sel.disabled = detail;
     sel.title = detail ? 'A detail view shows its parent view; set the display on the parent' : '';
   });
+  var real = $('view-real-threads');
+  real.checked = !!f.real_threads;
+  real.disabled = !(detail || f.kind === 'section');
 }
 
 function setDisplay(field) {
@@ -389,6 +392,7 @@ function scales() {
   });
   $('min-line').value = v.min_line_mm;
   $('small-feature').value = v.small_feature_mm;
+  $('small-part').value = v.small_part_pct;
   var preset = $('preset');
   preset.innerHTML = '';
   (v.presets || []).forEach(function (pair) {
@@ -634,10 +638,15 @@ $('break-link').addEventListener('click', function () { run('break_link', {id: s
 ['style', 'quality', 'tangent'].forEach(function (field) {
   $('view-' + field).addEventListener('change', function () { setDisplay(field); });
 });
+$('view-real-threads').addEventListener('change', function () {
+  run('set_real_threads', {id: scene.selected_view, on: $('view-real-threads').checked});
+});
 $('delete-view').addEventListener('click', function () { run('delete_view', {id: scene.selected_view}); });
 $('preset').addEventListener('change', function () { run('set_view_preset', {preset: $('preset').value}); });
 $('apply-lines').addEventListener('click', function () {
-  run('set_view_options', {min_line_mm: $('min-line').value, small_feature_mm: $('small-feature').value});
+  var opts = {min_line_mm: $('min-line').value, small_feature_mm: $('small-feature').value};
+  if (String(scene.views.small_part_pct) !== $('small-part').value) opts.small_part_pct = $('small-part').value;
+  run('set_view_options', opts);
 });
 $('split-above').addEventListener('click', function () {
   run('split_table', {row: scene.selection.key, where: 'above'});

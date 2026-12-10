@@ -1,4 +1,4 @@
-"""A named screw draws its outline. A connector with the same shape does not."""
+"""Small parts draw their outline by SIZE, not by name (ADR-114). The name rule stays for the explode planner."""
 import pytest
 
 pytest.importorskip('OCP')
@@ -17,7 +17,7 @@ from OCP.XCAFDoc import XCAFDoc_DocumentTool
 from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
 
 from sheet2d.engines import get_engine
-from vieweng.xq import _is_fastener, name_is_fastener
+from vieweng.xq import _is_small, name_is_fastener, small_part_pct
 
 
 def _write_named(path, parts):
@@ -63,25 +63,42 @@ def test_sr_fastener_style_codes_are_fasteners():
         assert not name_is_fastener(name), name
 
 
-def test_a_screw_is_hardware_and_a_box_is_not():
-    screw = _holed(0)
-    assert _is_fastener(screw, 'M3 SHCS')
-    assert not _is_fastener(screw, 'USB connector')
-    assert not _is_fastener(screw, '')
-    assert not _is_fastener(BRepPrimAPI_MakeBox(80, 60, 8).Shape(), 'M3 screw')
+def _holed_big(x, scale):
+    axis = gp_Ax2(gp_Pnt(x, 0, 0), gp_Dir(0, 0, 1))
+    head = BRepPrimAPI_MakeCylinder(axis, 5.0 * scale, 8.0 * scale).Shape()
+    socket = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(x, 0, 5 * scale), gp_Dir(0, 0, 1)), 2.0 * scale,
+                                      4.0 * scale).Shape()
+    return BRepAlgoAPI_Cut(head, socket).Shape()
 
 
-def test_the_socket_circle_is_left_out_of_a_screw_but_not_a_connector(tmp_path):
+def test_small_is_by_size_only():
+    screw = _holed(0)  # 10 mm across
+    assert _is_small(screw, 10.5)
+    assert not _is_small(screw, 9.5)
+    assert not _is_small(screw, 0)
+    assert small_part_pct(None) == 2.0
+    assert small_part_pct(0) == 0.0
+    with pytest.raises(ValueError):
+        small_part_pct(-1)
+
+
+def test_a_small_part_draws_its_outline_whatever_its_name(tmp_path):
+    """Under 2% of the model's longest side: outline only, even named 'USB connector'. A big part named
+    'ball screw' keeps its inner circles."""
     step = tmp_path / 'parts.step'
-    _write_named(str(step), [(_holed(0), 'USB connector'), (_holed(40), 'M3 SHCS')])
+    plate = BRepPrimAPI_MakeBox(gp_Pnt(-40, 200, -80), gp_Pnt(560, 300, -60)).Shape()  # 600 mm long: cutoff 12
+    _write_named(str(step), [(_holed(0), 'USB connector'), (_holed_big(100, 4.0), 'Ball screw SFU1605'),
+                             (plate, 'plate')])
     views, _timing = get_engine('xq').project_views(('top',), step=str(step), mode='exact')
     circles = [line for line in views['top']['lines'] if line['kind'] == 'circle']
-    usb = [line for line in circles if line['c'][0] < 20]
-    screw = [line for line in circles if line['c'][0] > 20]
-    assert usb and any(line['r'] < 3.5 for line in usb)
-    assert any(line['r'] > 4.0 for line in usb)
-    assert screw and all(line['r'] > 3.5 for line in screw)
-    assert any(line['r'] > 4.0 for line in screw)
+    small = [line for line in circles if line['c'][0] < 20]
+    big = [line for line in circles if 50 < line['c'][0] < 150]
+    assert small and all(line['r'] > 3.5 for line in small)
+    assert any(line['r'] < 9.0 for line in big)
+    assert views['top']['small_pct'] == 2.0
+    off, _timing = get_engine('xq').project_views(('top',), step=str(step), mode='exact', small_pct=0)
+    small = [line for line in off['top']['lines'] if line['kind'] == 'circle' and line['c'][0] < 20]
+    assert any(line['r'] < 3.5 for line in small)
 
 
 def _radii(view):
@@ -91,7 +108,7 @@ def _radii(view):
 def test_quick_outline_matches_exact_on_a_screw(tmp_path):
     step = tmp_path / 'wide.step'
     plate = BRepPrimAPI_MakeBox(gp_Pnt(-40, -40, -80), gp_Pnt(500, 300, 0)).Shape()
-    _write_named(str(step), [(_holed(0), 'M3 SHCS'), (plate, 'plate')])
+    _write_named(str(step), [(_holed(0), 'M3 SHCS'), (plate, 'plate')])  # 10 mm part, 540 mm plate
     engine = get_engine('xq')
     exact, _t = engine.project_views(('top',), step=str(step), mode='exact')
     quick, _t = engine.project_views(('top',), step=str(step), mode='quick')

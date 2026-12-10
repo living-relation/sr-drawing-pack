@@ -3,14 +3,18 @@ from .annotate import dim_measure, dim_text, hole_callout_lines, scale_value, vi
 from .detail import draw_detail_mark, draw_detail_outline
 from .canvas import (
     Sheet, draw_balloon, draw_bom, draw_dimension, draw_frame, draw_hole_callout, draw_note_flag, draw_notes,
-    draw_view_box,
+    draw_out_of_date, draw_view_box,
 )
 from .model import (
     _bom_colw, _bom_text_h, find_element, item_of, layout_bom, note_number, notes_with_auto, resolved_title,
     resolved_view, sheet_scale, size_of,
 )
 from .pdf import write_pdf
-from .viewsheet import draw_view_lines, min_line_mm, small_feature_mm, view_geometry
+from .section import draw_section_mark, section_out_of_date
+from .viewsheet import draw_view_lines, geometry_pct, min_line_mm, small_feature_mm, view_geometry, view_stale
+
+LINKED_KINDS = ('detail', 'section')
+OUT_OF_DATE = 'Out of date: parent view changed'
 
 
 def render_sheets(doc):
@@ -53,6 +57,10 @@ def render_sheets(doc):
             if kind == 'view':
                 shown = resolved_view(doc, sheet, el)
                 caption = view_caption(shown, sheet_scale(doc, sheet))
+                if linked_out_of_date(doc, el) or section_out_of_date(doc, el):
+                    # Never stale lines (ADR-114): blank with the warning until the parent's lines are redrawn.
+                    draw_out_of_date(canvas, shown, caption, OUT_OF_DATE)
+                    continue
                 geom = view_geometry(el.get('geom'))
                 if geom is None and el.get('kind') == 'detail' and el.get('detail'):
                     geom = _detail_geometry(doc, el)
@@ -97,6 +105,27 @@ def render_sheets(doc):
     return out
 
 
+def linked_out_of_date(doc, el):
+    """True when a detail or section view's parent view has changed and its lines are not redrawn yet: the
+    parent's lines are marked out of date (a redraw is running or failed), or were made with another display or
+    small-part cutoff than the parent now asks for (ADR-114). A detail view draws from its parent's lines at
+    every render, so once the parent is redrawn the detail follows with no step of its own."""
+    if el.get('kind') not in LINKED_KINDS or not el.get('parent'):
+        return False
+    from .engines import display_of, small_part_pct
+    _psheet, parent = find_element(doc, el['parent'])
+    if parent is None or parent.get('type') != 'view':
+        return True
+    key = parent.get('geom')
+    if view_stale(key):
+        return True
+    pgeom = view_geometry(key)
+    if pgeom is None:
+        return False  # never drawn: the empty frame, as before
+    return display_of(pgeom) != display_of(parent) or \
+        geometry_pct(pgeom) != small_part_pct(doc.properties.get('small_part_pct'))
+
+
 def _detail_geometry(doc, el):
     """The parent view's lines inside the detail boundary, or None when the parent has no lines.
 
@@ -131,7 +160,11 @@ def _detail_geometry(doc, el):
         boundary = {'boundary': 'profile', 'points': [to_model(p) for p in d['points']]}
     else:
         boundary = {'boundary': 'circle', 'center': (mu, mv), 'r': rm}
-    return {'name': pgeom.get('name'), 'lines': clip_lines(pgeom['lines'], boundary),
+    lines = pgeom['lines']
+    if el.get('real_threads') and pgeom.get('threads'):
+        from .threads import with_real_threads
+        lines = with_real_threads(lines, pgeom['threads'])
+    return {'name': pgeom.get('name'), 'lines': clip_lines(lines, boundary),
             'extent': (mu - rm, mu + rm, mv - rm, mv + rm)}
 
 
@@ -149,7 +182,7 @@ def _detail_ratio(doc, sheet, el, shown):
 
 
 def _detail_marks(doc, sheet, canvas):
-    """Detail circles drawn on parent views that sit on this sheet."""
+    """Detail circles and section cut lines drawn on parent views that sit on this sheet."""
     ids = {el.get('id') for el in sheet.get('elements') or []}
     for other in doc.sheets:
         for el in other.get('elements') or []:
@@ -157,6 +190,9 @@ def _detail_marks(doc, sheet, canvas):
                     and el.get('parent') in ids:
                 frame = el if other is sheet else None
                 draw_detail_mark(canvas, el['detail'], el.get('letter') or '?', frame)
+            elif el.get('type') == 'view' and el.get('kind') == 'section' and len(el.get('cut') or []) >= 2 \
+                    and el.get('parent') in ids:
+                draw_section_mark(canvas, el, el.get('letter') or '?')
 
 
 def dimension_text(doc, sheet, el):

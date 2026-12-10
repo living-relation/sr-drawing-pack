@@ -43,6 +43,7 @@ CAPTION_ROOM = 9.0   # under a view that prints a caption
 STYLE = {'vis': 'vis', 'thin': 'thin', 'ctr': 'ctr', 'hid': 'hid', 'tand': 'tand', 'thr': 'thr'}
 
 _GEOM = {}
+_STALE = {}
 
 
 def register_view_geometry(key, view):
@@ -58,18 +59,47 @@ def register_view_geometry(key, view):
                   'style': view.get('style') or 'visible',
                   'quality': view.get('quality') or 'high',
                   'tangent': view.get('tangent') or 'visible',
-                  'shade': view.get('shade')}
+                  'shade': view.get('shade'),
+                  'threads': list(view.get('threads') or []),
+                  'small_pct': view.get('small_pct'),
+                  'hatch': list(view.get('hatch') or []),
+                  'section': view.get('section'),
+                  'cut_sig': view.get('cut_sig')}
+    if view.get('section'):
+        sec = view['section']
+        from .section import section_basis_of
+        _GEOM[key]['basis'] = section_basis_of(sec)
+    _STALE.pop(key, None)
     return key
 
 
-def project_display(step, name, el):
+def mark_view_stale(key, reason='parent view changed'):
+    """The view's lines no longer match its model or display and a redraw is pending or failed (ADR-114). Views
+    linked to it (detail and section views) draw blank with "Out of date" until register_view_geometry clears it."""
+    if key:
+        _STALE[key] = reason
+
+
+def geometry_pct(geom):
+    """The small-part cutoff a view's lines were made with (lines from before ADR-114 count as the default)."""
+    from .engines import small_part_pct
+    return small_part_pct((geom or {}).get('small_pct'))
+
+
+def view_stale(key):
+    """The reason the view's lines are out of date, or None."""
+    return _STALE.get(key) if key else None
+
+
+def project_display(step, name, el, small_pct=None):
     """One view of the STEP for view element `el`, drawn with exact lines (XQ) in the element's display: its
     mode, quality and tangent setting (ADR-074). The STEP read and its triangles and edges are cached by the
     file's fingerprint, so only the view itself is drawn again."""
     from .engines import display_of, get_engine
     style, quality, tangent = display_of(el)
     views, _timing = get_engine('xq').project_views((name,), step=step, styles={name: style},
-                                                    qualities={name: quality}, tangents={name: tangent})
+                                                    qualities={name: quality}, tangents={name: tangent},
+                                                    small_pct=small_pct)
     view = dict(views[name])
     view['name'] = name
     return view
@@ -188,6 +218,13 @@ def draw_view_lines(sh, el, geom, scale, caption=None, min_mm=MIN_LINE_MM, small
         cache.clear()
         cache[key] = thin_small_features(geom['lines'], s, min_mm, small_mm)
     lines, dropped = cache[key]
+    if geom.get('hatch'):
+        # Section views (ADR-117): hatch the cut faces at a paper spacing, so it reads the same at any scale.
+        hkey = ('hatch', round(s, 9))
+        if hkey not in cache:
+            from .section import hatch_lines
+            cache[hkey] = hatch_lines(geom['hatch'], s)
+        lines = list(cache[hkey]) + list(lines)
     from sheet2d.engines.curves import arc_points, segments_for
     for line in lines:
         sty = STYLE.get(line['style'], 'thin')
@@ -502,7 +539,7 @@ def _view_args(n, frame, gkey, scales, sv, projection, display=None):
 
 def build_step_sheet(step, title, key='step', source=None, date='', draft=1, mode='exact',
                      sheet_scale=None, view_scales=None, projection='third', styles=None, tangents=None,
-                     qualities=None, workers=None):
+                     qualities=None, workers=None, small_pct=None):
     """(drawing dict, report). Front, top, right and trimetric views of a STEP file on one size B sheet.
 
     Lines come from the XQ engine (exact edges, ADR-052): mode 'exact' (Exact
@@ -518,10 +555,13 @@ def build_step_sheet(step, title, key='step', source=None, date='', draft=1, mod
     names = VIEW_NAMES
     projection = check_projection(projection)
     views, timing = get_engine('xq').project_views(names, step=step, mode=mode, tangents=tangents,
-                                                   styles=styles, qualities=qualities, workers=workers)
+                                                   styles=styles, qualities=qualities, workers=workers,
+                                                   small_pct=small_pct)
     extents = {n: views[n]['extent'] for n in names}
     state, run = _new_sheet(title, source if source is not None else os.path.basename(step), date, draft,
                             'high' if mode == 'exact' else 'draft', projection)
+    if small_pct not in (None, ''):
+        run('set_view_options', small_part_pct=small_pct)
     rev = revlog_rect(DrawingDocument.from_dict(state['doc']).revlog)
     sv, scales, plan = _plan(extents, names, rev, sheet_scale, view_scales, projection)
     label = scale_label(sv)
@@ -533,7 +573,8 @@ def build_step_sheet(step, title, key='step', source=None, date='', draft=1, mod
         gkey = register_view_geometry('%s:%s' % (key, n), view)
         display = (view.get('style'), view.get('quality'), view.get('tangent'))
         run('place_view', **_view_args(n, plan['frames'][n], gkey, scales, sv, projection, display))
-        report['views'].append({'name': n, 'seconds': view.get('seconds'), 'lines': len(view['lines']),
+        report['views'].append({'name': n, 'seconds': view.get('seconds'), 'thread_s': view.get('thread_s'),
+                                'lines': len(view['lines']),
                                 'scale': scale_label(scales[n]), 'style': view.get('style') or 'visible'})
     report['seconds'] = time.perf_counter() - t0
     return state['doc'], report
@@ -541,15 +582,18 @@ def build_step_sheet(step, title, key='step', source=None, date='', draft=1, mod
 
 def refresh_views(doc, step, workers=None):
     """Project again, from the STEP, every view whose lines are missing or drawn with another display
-    (mode, quality or tangent edges; ADR-074).
+    (mode, quality or tangent edges; ADR-074) or another small-part cutoff (ADR-114).
+    While the engine runs, and if it fails, those views count as out of date (mark_view_stale), so detail views
+    linked to them draw blank with "Out of date" instead of old lines.
 
     Changes the registered lines only (the drawing dict keeps its frames).
     Returns the ids of the views redone, in sheet order. Views with no geometry
     key and detail views (drawn from their parent) are left alone.
     """
-    from .engines import display_of, get_engine
+    from .engines import display_of, get_engine, small_part_pct
     if isinstance(doc, dict):
         doc = DrawingDocument.from_dict(doc)
+    pct = small_part_pct(doc.properties.get('small_part_pct'))
     todo = []
     for sheet in doc.sheets:
         for el in sheet.get('elements') or []:
@@ -560,20 +604,48 @@ def refresh_views(doc, step, workers=None):
             name = (geom or {}).get('name') or str(el['geom']).rsplit(':', 1)[-1]
             if name not in VIEW_NAMES:
                 continue
-            if geom is None or display_of(geom) != want:
+            if geom is None or display_of(geom) != want or geometry_pct(geom) != pct:
                 todo.append((el, name, want))
     if not todo:
-        return []
+        return refresh_sections(doc, step, workers)
     names = tuple(dict.fromkeys(name for _el, name, _w in todo))
     styles = {name: want[0] for _el, name, want in todo}
     qualities = {name: want[1] for _el, name, want in todo}
     tangents = {name: want[2] for _el, name, want in todo}
+    for el, _name, _want in todo:
+        mark_view_stale(el['geom'])
     views, _timing = get_engine('xq').project_views(names, step=step, tangents=tangents, styles=styles,
-                                                    qualities=qualities, workers=workers)
+                                                    qualities=qualities, workers=workers, small_pct=pct)
     done = []
     for el, name, _want in todo:
         view = dict(views[name])
         view['name'] = name
         register_view_geometry(el['geom'], view)
         done.append(el['id'])
+    return done + refresh_sections(doc, step, workers)
+
+
+def refresh_sections(doc, step, workers=None):
+    """Make again every section view (ADR-117) that has a parent and a cut line but no lines, or lines made for
+    another cut, parent or switch. A section whose parent is itself a section waits for it (a few passes).
+    Returns the ids redone."""
+    from .section import section_out_of_date, section_plane, project_section
+    if isinstance(doc, dict):
+        doc = DrawingDocument.from_dict(doc)
+    done = []
+    for _pass in range(3):
+        moved = False
+        for sheet in doc.sheets:
+            for el in sheet.get('elements') or []:
+                if el.get('type') != 'view' or el.get('kind') != 'section' or el['id'] in done:
+                    continue
+                if section_plane(doc, el) is None:
+                    continue
+                if view_geometry(el.get('geom')) is not None and not section_out_of_date(doc, el):
+                    continue
+                project_section(step, doc, el, workers)
+                done.append(el['id'])
+                moved = True
+        if not moved:
+            break
     return done

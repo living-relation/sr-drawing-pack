@@ -1,0 +1,84 @@
+"""Small test solids with a modeled (helical) thread: a screw and a block with a tapped hole (ADR-114 tests and
+the research/render-tests/thread_proof.py renders). Needs OCP."""
+import math
+
+
+def _thread_solid(r0, r1, pitch, length, z0=0.0):
+    """A V-thread ring swept along a helix on a cylinder of radius r0, from z0 up `length`."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakePolygon, BRepBuilderAPI_MakeWire
+    from OCP.BRepLib import BRepLib
+    from OCP.BRepOffsetAPI import BRepOffsetAPI_MakePipeShell
+    from OCP.Geom import Geom_CylindricalSurface
+    from OCP.Geom2d import Geom2d_Line
+    from OCP.gp import gp_Ax3, gp_Dir, gp_Dir2d, gp_Pnt, gp_Pnt2d
+    surface = Geom_CylindricalSurface(gp_Ax3(gp_Pnt(0, 0, z0), gp_Dir(0, 0, 1)), r0)
+    turns = length / pitch - 1.0
+    line = Geom2d_Line(gp_Pnt2d(0, 0.5 * pitch), gp_Dir2d(2 * math.pi, pitch))
+    edge = BRepBuilderAPI_MakeEdge(line, surface, 0.0, turns * math.hypot(2 * math.pi, pitch)).Edge()
+    BRepLib.BuildCurves3d_s(edge)
+    spine = BRepBuilderAPI_MakeWire(edge).Wire()
+    z = z0 + 0.5 * pitch
+    profile = BRepBuilderAPI_MakePolygon(
+        gp_Pnt(r0 - 0.05, 0, z - 0.45 * pitch), gp_Pnt(r1, 0, z - 0.02 * pitch),
+        gp_Pnt(r1, 0, z + 0.02 * pitch), gp_Pnt(r0 - 0.05, 0, z + 0.45 * pitch), True).Wire()
+    pipe = BRepOffsetAPI_MakePipeShell(spine)
+    pipe.SetMode(gp_Dir(0, 0, 1))
+    pipe.Add(profile)
+    pipe.Build()
+    pipe.MakeSolid()
+    return pipe.Shape()
+
+
+def screw(major=6.0, pitch=1.0, length=16.0, head_d=10.0, head_h=6.0):
+    """An M6-like screw standing on its head: head from z=-head_h to 0, threaded shank from 0 to length."""
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Fuse
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+    r1 = major / 2.0
+    r0 = r1 - 0.6134 * pitch
+    head = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, -head_h), gp_Dir(0, 0, 1)), head_d / 2.0, head_h).Shape()
+    core = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, -0.1), gp_Dir(0, 0, 1)), r0, length + 0.1).Shape()
+    body = BRepAlgoAPI_Fuse(head, core).Shape()
+    return BRepAlgoAPI_Fuse(body, _thread_solid(r0, r1, pitch, length - 1.0, 1.0)).Shape()
+
+
+def tapped_block(major=6.0, pitch=1.0, depth=12.0, size=30.0, height=20.0):
+    """A block with one blind tapped hole from its top face (z=height) down `depth`."""
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+    r1 = major / 2.0
+    r0 = r1 - 0.5413 * pitch
+    block = BRepPrimAPI_MakeBox(gp_Pnt(-size / 2, -size / 2, 0), gp_Pnt(size / 2, size / 2, height)).Shape()
+    bore = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, height - depth), gp_Dir(0, 0, 1)), r0, depth + 1).Shape()
+    cutter = BRepAlgoAPI_Fuse(bore, _thread_solid(r0, r1, pitch, depth - 2.0, height - depth + 1.0)).Shape()
+    return BRepAlgoAPI_Cut(block, cutter).Shape()
+
+
+def write_step(path, parts):
+    """parts: [(shape, name)] -> a named STEP."""
+    from OCP.IFSelect import IFSelect_ReturnStatus
+    from OCP.STEPCAFControl import STEPCAFControl_Writer
+    from OCP.STEPControl import STEPControl_AsIs
+    from OCP.TCollection import TCollection_ExtendedString
+    from OCP.TDataStd import TDataStd_Name
+    from OCP.TDocStd import TDocStd_Document
+    from OCP.XCAFApp import XCAFApp_Application
+    from OCP.XCAFDoc import XCAFDoc_DocumentTool
+    app = XCAFApp_Application.GetApplication_s()
+    doc = TDocStd_Document(TCollection_ExtendedString('XmlXCAF'))
+    app.NewDocument(TCollection_ExtendedString('MDTV-XCAF'), doc)
+    tool = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())
+    for shape, name in parts:
+        TDataStd_Name.Set_s(tool.AddShape(shape, False), TCollection_ExtendedString(name))
+    writer = STEPCAFControl_Writer()
+    writer.Transfer(doc, STEPControl_AsIs)
+    assert writer.Write(path) == IFSelect_ReturnStatus.IFSelect_RetDone
+
+
+def moved(shape, dx=0.0, dy=0.0, dz=0.0):
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
+    from OCP.gp import gp_Trsf, gp_Vec
+    trsf = gp_Trsf()
+    trsf.SetTranslation(gp_Vec(dx, dy, dz))
+    return BRepBuilderAPI_Transform(shape, trsf, True).Shape()

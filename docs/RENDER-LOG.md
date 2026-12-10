@@ -27,6 +27,62 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-10 · Dan's review fixes, section views, RTR V2 cutoff (ADR-114, ADR-117)
+- Folder: `renders/2026-12-10-review-fixes/` (project files). Script: `research/render-tests/thread_proof.py`.
+  Machine: cloud container, 4 CPU, `xvfb-run -a`. Code: PR 106 branch.
+- Dan's marks on the 2026-12-09 proof, fixed: (1) the screw tip and the shank under the head lost their lines (the
+  thread filter dropped their end circles): round edges square to a thread stay, the tip gets its outline across
+  the major diameter, slanted views draw both ends; (2) the proof's front view mixed hidden lines into a
+  hidden-lines-removed sheet: every view is now hidden lines removed; (3) the tapped hole was a detail of hidden
+  lines: it is now SECTION A-A, cut on the top view (ADR-117); (4) the AOI top view's stray circle (r 32 mm over the
+  round connector): two edges on one round edge joined end to end and folded back, and the arc fit drew them the
+  long way round; such a chain now stays a polyline. Gone in `AOI_cutoff_2p0pct_fixed.png`.
+- Thread proof: section cut 1.8 s (real threads on 1.8 s), sheet render 0.002 s off / 0.003 s on, parent redraw
+  0.5 s. 1 off = Section A-A hatched to the minor diameter with the symbol, Detail B symbol; 2 on = the cut teeth and
+  Detail B's real thread; 3 parent changed = Detail B blank "Out of date"; 4 redrawn; 5 forced failure on both
+  parents = Detail B and Section A-A blank with the warning.
+- RTR V2 (PRO RTR V2 Standard - Servo - Yaskawa + NP015S, exported read-only from the SparkleBots hub, Spark / RTR v2,
+  v15, 141 occurrences): cutoff 1 % 20925 lines, 2 % 20844, 4 % 20164; ball screws and rails draw normally at
+  all three. Views alone, cached: 80 s (front 46 s, top 11, right 10, trimetric 13). Whole sheet build 193 s here,
+  run alone; the cold runs at 1/2/4 % shared the CPU with other jobs (199 to 229 s). Over the 120 s limit: profile
+  shows silhouette and arc fitting (fit_arc, bridge_gaps) as the big costs. Re-time on Dan's PC; speed-up is the
+  next item.
+- AOI 2 % with the fixes: 176 s cold, sharing the CPU with the RTR run (not a clean timing).
+
+## 2026-12-09 · FH-200, AOI · small-part cutoff 1 / 2 / 4 % (ADR-114)
+- Folder: `renders/2026-12-09-cutoff/` (project files). Script: `research/render-tests/thread_proof.py <out> --step
+  <model> --pcts ...`. Input STEPs: the Dec 2 files from the DansPC clone's `research/_local/out/render-tests/`.
+- Machine: cloud container, 4 CPU, `xvfb-run -a`, cold cache per cutoff. Code: PR 106 branch.
+- FH-200 (longest side 306 mm): smallest parts are the M4 / M6 screws at 5.0 to 6.1 % (then saddle 15 %). So 0, 1, 2
+  and 4 % draw the same (4156 lines) and 7 % turns the screws to outlines (4153). At 1:3 the screws already print as
+  outlines through the paper rule (`small_feature_mm` 3 mm), so the sheets look alike. 21 s a sheet.
+- AOI (longest side 433 mm): 1 % 9835 lines, 2 % 9507, 4 % 9206 (more small parts drawn as outlines; connectors and
+  ball-joint handles keep their outline). Same-machine timing, old code (main 25f80b2) vs this branch, 4 views:
+  cold 127 s vs 152 s (read, mesh and edges were 7 s slower from a test run sharing the CPU; views 42 s vs 51 s);
+  cached 44 s vs 53 s. First cut was 108 s of views: the thread filter scanned every point for every thread; fixed by
+  sorting the points once (front view 38 s -> 11 s). The rest is outline work for the extra small parts (792 at 2 %)
+  and the thread filter, about +2 s a view.
+- Open: an arc of r 32 mm sits over the round connector at the top of the AOI top view; it is in the old code too
+  (not from this change). RTR V2 not run: its model is on the work PC. On Dan's PC the AOI cold run was 108.6 s on
+  Dec 6, so +9 s of views puts it near the 120 s limit: re-time there.
+
+## 2026-12-09 · Built-in M6 screw + tapped block · thread symbol, real threads, linked detail views (ADR-114)
+- Folder: `renders/2026-12-09-threads/` (project files). Script: `research/render-tests/thread_proof.py <out>`.
+- Input: M6x1 screw (head + modeled helical thread) and a 30 mm block with a blind M6x1 tapped hole, made by
+  `tests/thread_parts.py` (no vendor files). Front view hidden lines visible, others hidden lines removed, 2:1,
+  small_part_pct 0. Detail B (screw) and C (tapped hole) at 4:1.
+- Machine: cloud container, 4 CPU, `xvfb-run -a`, cadquery-ocp + vtk from pip, cold cache. Code: branch
+  `claude/project-thread-muusyd` (this PR).
+- Times (s): whole sheet 3.4; views front 0.42, top 0.42, right 0.69, trimetric 0.64; thread symbol per view 0.008,
+  0.009, 0.008, 0.014; sheet render with real threads off 0.0017, on 0.0020; parent redraw after a display change
+  0.41. Real threads add no noticeable time.
+- Results: 1 off = symbol (thick major, thin minor, end line); 2 on = detail B real thread (60 deg V, crest and root
+  lines at 1.0 mm pitch), detail C unchanged (tapped hole is hidden: dashed symbol; real threads there need a
+  section, T9); 3 parent display changed, not redrawn = both details blank with "Out of date: parent view changed";
+  4 redrawn = details follow; 5 forced failure = blank + warning. Trimetric: screw outline clean, no tooth dots.
+- Open: cutoff 1/2/4 % on FH-200, AOI and RTR V2 (needs the models on Dan's PC); detail of a real tapped hole and
+  screw from those models.
+
 ## 2026-12-06 · Part FH-201, FH-200, AOI · title block: Spark logo, DRAWN + APPROVED BY (ADR-097)
 - Why: Q5a (Daniel): Spark logo plus DRAWN and APPROVED BY boxes, no CHECKED; saved formats that always get used.
 - Folder: `2026-12-06-title-block/` (01 title block before, 02 before / after draft / after mock release,
