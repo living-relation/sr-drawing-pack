@@ -83,6 +83,19 @@ fields from file properties and the signed-in user's initials.
 - Open: cutoff 1/2/4 % on FH-200, AOI and RTR V2 (needs the models on Dan's PC); detail of a real tapped hole and
   screw from those models.
 
+## 2026-12-10 · Logo jig plate (SparkleBots hub, Ammortal) · arc direction, before/after (ADR-116)
+- Why: IAP Soft Goods pilot, wrong-way arcs (9 of 62).
+- Model: "logo jig" v2 (Ammortal / Jigs and Tooling; the visible 6.35 mm plate, the PRT-0022 part), STEP exported
+  read-only through Fusion Compute; hub untouched. Working copy kept outside the repo.
+- Engine: XQ exact, visible, tangents visible, auto scale 1:2.5; views-only DXF (ADR-077) and PDF. Cloud container.
+- Code: `4aabe91` (before) vs this branch (after).
+- Folder: `2026-12-10-arc-fix/` (DXF TOP before / after, PDF top view before / after).
+- Results: before, 62 ARCs in the TOP DXF, 9 of them off the true outline (near-full circles on the wrong side; the
+  true outline was taken from a mid-thickness section of the solid, a throwaway script); the PDF top view shows the
+  same stray rings. After: 36 ARCs, 0 off the outline, no stray rings in the PDF. The other 26 chains became
+  polylines: 9 were the wrong-way near-full circles, 17 are short chains that run out and back and are not one arc.
+  Loose ends are unchanged (259 of 266, as IAP found; the closed-outline fix was dropped, IAP rev 2).
+
 ## 2026-12-06 · Part FH-201, FH-200, AOI · title block: Spark logo, DRAWN + APPROVED BY (ADR-097)
 - Why: Q5a (Daniel): Spark logo plus DRAWN and APPROVED BY boxes, no CHECKED; saved formats that always get used.
 - Folder: `2026-12-06-title-block/` (01 title block before, 02 before / after draft / after mock release,

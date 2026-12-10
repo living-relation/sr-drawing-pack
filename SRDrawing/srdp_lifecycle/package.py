@@ -1,7 +1,7 @@
 """Save to vault (a button inside the drawing editor): outputs checklist, outside maker files, and the package folder.
 
 The package folder holds every file of one item plus its hand-over record, ready for the vault client's upload.
-Maker files made by other software (G-code, .nc) are attached here; the sparkCAD vault keeps them with the item.
+Maker files made by other software (G-code, .nc, .3mf / .gcode.3mf) are attached here; the sparkCAD vault keeps them with the item.
 """
 import os
 import shutil
@@ -48,6 +48,7 @@ ROLE_LABELS = {
     'drawing_dxf': 'DXF',
     'nc': 'CNC program (.nc)',
     'gcode': '3D print G-code',
+    'print_3mf': '3D print file (.3mf or .gcode.3mf)',
     'parts_list': 'Parts list',
     'drawing_source': 'Editable drawing file',
 }
@@ -60,11 +61,12 @@ ROLE_EXT = {
     'drawing_dxf': ('.dxf',),
     'nc': ('.nc', '.ngc', '.tap', '.cnc'),
     'gcode': ('.gcode', '.gco', '.g', '.bgcode'),
+    'print_3mf': ('.3mf',),        # an MJF print file, or a sliced Bambu .gcode.3mf (its last suffix is .3mf)
     'parts_list': ('.csv', '.xlsx', '.pdf'),
     'drawing_source': ('.srdrawing',),
 }
-OUTSIDE_ROLES = ('nc', 'gcode')          # made by other software, attached by the user
-CHECKLIST_ROLES = ('drawing_pdf', 'drawing_dxf', 'nc', 'gcode', 'parts_list', 'drawing_source')
+OUTSIDE_ROLES = ('nc', 'gcode', 'print_3mf')     # made by other software, attached by the user
+CHECKLIST_ROLES = ('drawing_pdf', 'drawing_dxf', 'nc', 'gcode', 'print_3mf', 'parts_list', 'drawing_source')
 
 
 class PackageError(Exception):

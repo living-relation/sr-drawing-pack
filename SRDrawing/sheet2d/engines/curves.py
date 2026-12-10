@@ -183,16 +183,40 @@ def _goes_around(ring, cx, cy, max_gap=math.radians(75.0)):
     return max(gaps) <= max_gap
 
 
-def _sweep(a0, a1, amid):
-    """Start and end angles whose sweep passes through the middle sample."""
+def _wrap(d):
+    """An angle step folded into (-pi, pi]: the short way round."""
     twopi = 2.0 * math.pi
+    d = math.fmod(d, twopi)
+    if d > math.pi:
+        d -= twopi
+    elif d <= -math.pi:
+        d += twopi
+    return d
 
-    def ccw(a, b):
-        return (b - a) % twopi
 
-    if ccw(a0, amid) <= ccw(a0, a1) + 1e-9:
-        return a0, a0 + ccw(a0, a1)
-    return a0, a0 - ccw(a1, a0)
+def unwrapped(angles):
+    """The angles in chain order, unwrapped: each step is the short way round from the one before, so the last
+    value minus the first is the chain's real turn (counter-clockwise positive), however it zigzags."""
+    out = [angles[0]]
+    for a in angles[1:]:
+        out.append(out[-1] + _wrap(a - out[-1]))
+    return out
+
+
+def sweep_of(angles, slack=0.0):
+    """(start, end) of the one arc that runs through the angles in chain order, or None.
+
+    The turn is the sum of the wrapped steps (the unwrapped extent), never a guess from one middle sample: a chain
+    that zigzags back and forth still turns the way it goes overall. A chain that runs back past its own start or
+    on past its own end by more than `slack` radians (out along an arc and back again) is not one arc: None."""
+    if len(angles) < 2:
+        return None
+    run = unwrapped(angles)
+    start, end = run[0], run[-1]
+    lo, hi = min(start, end) - slack, max(start, end) + slack
+    if min(run) < lo or max(run) > hi:
+        return None
+    return start, end
 
 
 CHORD_TOL_MM = 0.005  # most a printed chord may stray from its true circle, mm on paper
@@ -223,19 +247,6 @@ def arc_points(line, n=24):
     return pts
 
 
-def _one_way(ring, cx, cy):
-    """True when the points run one way round the center. Two edges on the same round edge, joined end to end,
-    can fold back along it: as one arc that chain would be drawn the long way round, a near-full circle that is
-    not in the model (the stray AOI circles, 2026-12-09)."""
-    # Plain Python: sheet2d bundles nothing Fusion lacks (no numpy).
-    atan2, pi, twopi = math.atan2, math.pi, 2.0 * math.pi
-    ang = [atan2(y - cy, x - cx) for x, y in ring]
-    d = [(b - a + pi) % twopi - pi for a, b in zip(ang, ang[1:])]
-    turn = sum(d)
-    total = sum(abs(v) for v in d)
-    return total <= 1e-9 or abs(turn) >= 0.9 * total
-
-
 def fit_arc(pts, tol):
     """An open arc, or None. A gentle curve is not a giant circle."""
     ring = list(pts)
@@ -257,13 +268,13 @@ def fit_arc(pts, tol):
         return None
     if not _sagitta_ok(ring, cx, cy, r, max(tol, 0.11 * r), False):
         return None
-    if not _one_way(ring, cx, cy):
+    # The way the chain turns: the sum of its wrapped steps (sweep_of). A little back-step is sample noise; more
+    # than that means the chain goes out and back, which no single arc draws.
+    angles = [math.atan2(p[1] - cy, p[0] - cx) for p in ring]
+    got = sweep_of(angles, slack=max(tol, 0.01 * diag) / r)
+    if got is None:
         return None
-    a0 = math.atan2(ring[0][1] - cy, ring[0][0] - cx)
-    a1 = math.atan2(ring[-1][1] - cy, ring[-1][0] - cx)
-    mid = ring[len(ring) // 2]
-    amid = math.atan2(mid[1] - cy, mid[0] - cx)
-    start, end = _sweep(a0, a1, amid)
+    start, end = got
     if abs(end - start) < 1e-3 or abs(end - start) > 2.0 * math.pi - 0.05:
         return None
     return {'kind': 'arc', 'c': (cx, cy), 'r': r, 'a0': start, 'a1': end}
@@ -400,7 +411,7 @@ def analytic_curve(origin, xdir, ydir, radius, u0, u1, right, up, style, partial
             return math.atan2(
                 math.cos(t) * ay + math.sin(t) * by,
                 math.cos(t) * ax + math.sin(t) * bx)
-        a0, a1 = _sweep(_ang(u0), _ang(u1), _ang((u0 + u1) / 2.0))
+        a0, a1 = sweep_of([_ang(u0 + (u1 - u0) * k / 8.0) for k in range(9)])
         return {
             'kind': 'arc', 'c': (cx, cy), 'r': (rx + ry) / 2.0, 'a0': a0, 'a1': a1,
             'style': style, 'analytic': True,
