@@ -1528,3 +1528,29 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   branch); snapshot.ubuntu.com URLs in the lock (they never move, but the service answered 5xx on 2026-12-09).
 - Supersedes: none. Fills ADR-103's "version check" and "pinned release".
 - Reopen if: the IAP record changes, or the server needs a command that draws with VTK.
+
+## ADR-116: Arcs turn the way their chain goes; .3mf and .gcode.3mf attach as one outside role (2026-12-10, Daniel, IAP handoff rev 2 of 2026-12-10, revising the 2026-12-09 Soft Goods pilot handoff)
+- Status: Accepted (built on the feeder PR into `feat/claude/drawing-pack`).
+- Context: IAP's staging pilot (PRT-0021 MJF, PRT-0022 laser logo jig plate) found that 9 of 62 arcs in the engine's
+  views-only DXF and in the PDF top view swept the wrong way (`curves.fit_arc` took the turn from the chain's middle
+  sample; a chain that runs out and back puts that sample behind the start), and that the add-in could not attach
+  `.3mf` or `.gcode.3mf` (`OUTSIDE_ROLES` was only `nc`, `gcode`). The first handoff also asked for closed laser
+  outlines and one cut DXF; IAP's second handoff dropped both: the laser DXF now comes from Fusion's own DXF export,
+  NC from Fusion CAM and sliced files from the slicer apps. A first version of this ADR built a closed cut outline
+  from a section of the solid; it was removed from the PR before merge.
+- Decision:
+  - Arc direction is the unwrapped angle extent: the sum of the wrapped steps along the chain (`curves.sweep_of`).
+    A chain that runs back past its own start or end by more than the fit tolerance (out along an arc and back
+    again) is not one arc and stays the points it was. The analytic arc path uses the same function (one path).
+    This replaces ADR-114's stopgap `_one_way` check in `fit_arc` (same bug, found on the AOI as stray near-full
+    circles) and the old middle-sample `_sweep`: one path, `sweep_of`. A chain that zigzags but stays between its
+    ends is now one arc over its extent (before, `_one_way` turned it into a polyline).
+  - New hand-over role `print_3mf` (`.3mf`, which also holds `.gcode.3mf`): an MJF print file or a sliced Bambu file,
+    attached by the engineer like `nc` and `gcode`. Additive to hand-over schema v2.
+- Not done, by IAP's revision: closed laser contours and one cut DXF named `<part number>_<rev>`. The engine's
+  views-only DXF (ADR-077) stays as it is, and is a retirement candidate (BACKLOG 2026-12-10): it is a second path to
+  a result the vault now gets from Fusion's DXF export. Retiring it is Daniel's call.
+- Rejected: folding `.3mf` into the `gcode` role (an MJF file is not G-code); closed-loop and one-file DXF work in
+  this repo (IAP's second handoff).
+- Supersedes: none.
+- Reopen if: the vault wants the engine to write cut DXFs after all, or a drawing's arcs still turn the wrong way.
