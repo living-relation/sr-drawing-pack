@@ -712,12 +712,20 @@ def _repeated_build(shape, defl, step, part_names=None, workers=None, cutoff=0.0
     part_names = list(part_names or [])
     if len(part_names) < len(solids):
         part_names += [''] * (len(solids) - len(part_names))
+    # Only a solid whose box size and face count repeat can be a copy; the face-by-face key (slow: one OCC call per
+    # face, 19 s on the AOI) is made for those alone. Same grouping as keying all of them (ADR-118).
+    boxes = [_bbox(solid) for solid in solids]
+    rough = [(tuple(round(float(h[i] - l[i]), 3) for i in range(3)), _face_count(solid))
+             for solid, (l, h) in zip(solids, boxes)]
+    seen_rough = {}
+    for r in rough:
+        seen_rough[r] = seen_rough.get(r, 0) + 1
     for index, solid in enumerate(solids):
-        key = _repeat_key(solid)
+        key = _repeat_key(solid) if seen_rough[rough[index]] > 1 else ('solo', index)
         if key not in groups:
             groups[key] = []
             order.append(key)
-        lo, hi = _bbox(solid)
+        lo, hi = boxes[index]
         groups[key].append((solid, (lo + hi) * 0.5, part_names[index]))
     if len(order) == len(solids):
         return None
@@ -793,6 +801,17 @@ def _shift_edges(edges, delta):
         copy['o'] = (ox + float(delta[0]), oy + float(delta[1]), oz + float(delta[2]))
         shifted.append(copy)
     return moved, counts, tangent, shifted
+
+
+def _face_count(solid):
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopExp import TopExp_Explorer
+    explorer = TopExp_Explorer(solid, TopAbs_FACE)
+    n = 0
+    while explorer.More():
+        n += 1
+        explorer.Next()
+    return n
 
 
 def _repeat_key(solid):
@@ -1389,9 +1408,13 @@ def _facet_edges(solid, step):
     TopExp.MapShapesAndAncestors_s(solid, TopAbs_EDGE, TopAbs_FACE, mapped)
     n_faces = n_planar = 0
     explorer = TopExp_Explorer(solid, TopAbs_FACE)
+    normal_of = {}  # face hash -> [(face, normal)]; asking OCC again per edge was 40 s on a 2,460-face part (ADR-118)
     while explorer.More():
         n_faces += 1
-        n_planar += _plane_normal(_cast(TopoDS, 'Face')(explorer.Current())) is not None
+        face = _cast(TopoDS, 'Face')(explorer.Current())
+        normal = _plane_normal(face)
+        normal_of.setdefault(hash(face), []).append((face, normal))
+        n_planar += normal is not None
         explorer.Next()
     if n_faces < FACET_MIN_FACES or n_planar < FACET_PLANAR_SHARE * n_faces:
         return None
@@ -1403,7 +1426,7 @@ def _facet_edges(solid, step):
         if BRep_Tool.Degenerated_s(edge):
             continue
         faces = [_cast(TopoDS, 'Face')(face) for face in mapped.FindFromIndex(index)]
-        pair = [_plane_normal(face) for face in faces[:2]]
+        pair = [_cached_normal(normal_of, face) for face in faces[:2]]
         total += 1
         if len(faces) >= 2 and pair[0] is not None and pair[1] is not None:
             is_crease = float(np.dot(pair[0], pair[1])) <= cos_crease
@@ -1436,6 +1459,14 @@ def _facet_edges(solid, step):
     k = len(new_counts)
     return (dense, np.asarray(new_counts, int), np.zeros(k, bool), [None] * k,
             np.stack(normals), np.asarray(crease, bool))
+
+
+def _cached_normal(normal_of, face):
+    """The flat-face normal found while counting faces; asks OCC only for a face that was not counted."""
+    for other, normal in normal_of.get(hash(face), ()):
+        if other.IsSame(face):
+            return normal
+    return _plane_normal(face)
 
 
 def _plane_normal(face):

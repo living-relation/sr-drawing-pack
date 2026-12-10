@@ -1449,7 +1449,11 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   true curve or a short chain goes the old way (`fit_chain`, with `not_circle` / `not_arc` skipping fits already
   failed). `sheet2d/engines/curves.py` stays numpy-free (Fusion cannot bundle it). The result is the same lines: all
   12 views of FH-200, AOI and RTR V2 match the old code exactly.
-- Not done: `bridge_gaps`, `_visible`, and the cold build (STEP read, mesh, edge sampling, about 90 s of a cold run).
+- Cold build (after the work-PC re-time showed 131 s RTR V2 and 130 s AOI cold): `_facet_edges` asked OCC for each
+  face's normal again for every edge (41 s on one 2,460-face part, two such parts in RTR V2); the normals are now kept
+  from the first pass (3 s). Copy detection (`_repeat_key`, one OCC call per face) now runs only for solids whose box
+  size and face count repeat. Same lines on every view.
+- Not done: `bridge_gaps`, `_visible`, STEP read (about 42 s in the cloud, native OCC), mesh, depth render.
 - Reopen if: the work-PC re-time of AOI or RTR V2 is still over 120 s cold.
 
 ## ADR-117: Section views are cut from the model and hatched; a hidden feature gets a section, not a detail (2026-12-09, Daniel, review of the ADR-114 proof)
