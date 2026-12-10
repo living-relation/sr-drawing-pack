@@ -14,6 +14,7 @@ design name; such a record is a draft and cannot be saved to the vault (ADR-058)
 |---|---|---|
 | `schema` | string | Always `sparkcad-handover` |
 | `schema_version` | int | `2` (v1 was the draft record of `research/render-tests/xq_sheet.py`) |
+| `engine_version` | string | The SR Drawing engine that built the record, from `SRDrawing/VERSION` (`0.1.0`, or `0.2.0-dev` between releases; ADR-115). An extra key: older records lack it and stay v2 |
 | `kind` | string or null | `PRT`, `SUB`, `ASY`, `CBL` or `WIR` (ADR-058, ADR-064); null if the top item is not a made item |
 | `part_number` | string | Vault number `KIND-####`; `""` when the component has none (Fusion's own defaults, the component name or a creation time stamp, count as none) |
 | `description` | string | Fusion component description |

@@ -444,6 +444,19 @@ def draw_view_box(sh, el, caption=None):
         yy -= hh * 1.6
 
 
+def draw_out_of_date(sh, el, caption, text):
+    """A linked view whose parent changed and is not redrawn yet (ADR-114): no lines at all, the warning in the
+    middle of its frame, and its caption so the view can still be found."""
+    x, y = float(el['x']), float(el['y'])
+    w, h = float(el['w']), float(el['h'])
+    sh.txt(x + w / 2, y + h / 2, text, h=2.5, bold=True)
+    yy = y - 2.0
+    for i, line in enumerate(caption or []):
+        hh = VIEW_CAPTION_H if i == 0 and not line.startswith('SCALE ') else VIEW_SUB_H
+        sh.txt(x + w / 2, yy, line, h=hh, bold=(hh == VIEW_CAPTION_H), va='top')
+        yy -= hh * 1.6
+
+
 ARROW_L = 3.0
 ARROW_W = 1.0
 DIM_TEXT_H = 2.5

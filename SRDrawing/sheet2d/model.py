@@ -35,7 +35,7 @@ BUILTIN_SIZES = {
 }
 
 # Drawing-wide view settings kept with the title fields (see sheet2d.viewsheet).
-VIEW_OPTIONS = ('min_line_mm', 'small_feature_mm', 'view_preset', 'projection')
+VIEW_OPTIONS = ('min_line_mm', 'small_feature_mm', 'small_part_pct', 'view_preset', 'projection')
 # Save to vault's Part type pick, kept with the drawing (G9a, ADR-092; values in srdp_lifecycle.package).
 DRAWING_OPTIONS = ('part_type',)
 TITLE_FIELDS = (

@@ -116,6 +116,13 @@ def _view_record(geom):
     })
     if geom.get('faceted'):
         record['faceted'] = list(geom['faceted'])
+    if geom.get('threads'):
+        record['threads'] = _clean(list(geom['threads']))
+    if geom.get('small_pct') is not None:
+        record['small_pct'] = _clean(geom['small_pct'])
+    for extra in ('hatch', 'section', 'cut_sig'):  # section views (ADR-117)
+        if geom.get(extra):
+            record[extra] = _clean(geom[extra])
     record['lines'] = [_clean_line(line) for line in geom['lines']]
     if geom.get('shade'):
         from .picture import to_record
@@ -189,7 +196,12 @@ def read_drawing_file(path, register=True):
                                          'quality': view.get('quality'), 'tangent': view.get('tangent'),
                                          'shade': from_record(view.get('shade')),
                                          'px_per_model_mm': view.get('px_per_model_mm'),
-                                         'faceted': view.get('faceted') or []})
+                                         'faceted': view.get('faceted') or [],
+                                         'threads': view.get('threads') or [],
+                                         'small_pct': view.get('small_pct'),
+                                         'hatch': view.get('hatch') or [],
+                                         'section': view.get('section'),
+                                         'cut_sig': view.get('cut_sig')})
     source = data.get('source') or {}
     return {'document': document, 'views': views,
             'source': {'step_name': source.get('step_name'), 'step_sha256': source.get('step_sha256')}}

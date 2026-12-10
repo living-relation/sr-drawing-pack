@@ -1160,7 +1160,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: none.
 
 ## ADR-103: The drawing editor stays a desktop app on each PC; the IAP server runs the same engine only for unattended jobs (2026-12-08, Daniel, S3a)
-- Status: Accepted. Not built: vault check-out and check-in for drawings, the server's engine jobs, the version check.
+- Status: Accepted. Not built: the server's engine jobs (IAP's worker). Built since: the version check and pinned
+  release (ADR-115), check-out as Open from vault (ADR-112).
 - Context: The merge report (2026-12-08) first proposed moving the editor to the IAP server as a sparkCAD page.
   Daniel asked whether a desktop app would be faster and more powerful. Evidence (docs/RESEARCH.md, project render
   log): making views is mostly processor work (STEP read, mesh, edge tracing); the graphics card speeds only the
@@ -1396,3 +1397,112 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   already open on its own branch when this merges finishes as it is.
 - Not chosen: short-lived branches (one PR per change), which kept conflicting when several threads worked at once.
 - Reopen if: a batch gets too big to review, or two lines of work need separate releases.
+
+## ADR-114: Small parts are simplified by size; threads draw as the ISO 6410 / ASME Y14.6 symbol, real threads per detail view; detail and section views stay linked (2026-12-09, Daniel, T7a + T8a + T9, under Q4a)
+- Status: Accepted (Daniel's IAP handoff addendum T7a and T8a, 2026-12-09; T9 "link now, cut next batch"). Builds on
+  ADR-096 (Q4a: drawings from solids, modeled threads as the symbol).
+- Context: parts were drawn outline-only by NAME (`name_is_fastener`), so a ball screw or rail named like hardware
+  lost its edges and a small unnamed part kept all of its. Modeled threads drew only a thin line (ADR-096); their
+  tooth silhouettes still showed in slanted views. Detail views clipped the parent's lines at render time but could
+  show lines made for an older parent display; section views stored nothing linked.
+- Decision:
+  - Size, not name: a part whose largest box side is under `small_part_pct` percent of the model's longest box side
+    (default 2, a drawing setting in the editor's Small lines box, 0 = off; `sheet2d.engines.small_part_pct`) draws
+    as its outline only, no inner edges (`vieweng.xq._is_small`). Large non-fasteners (ball screws, rails) draw
+    normally. The name rule (`sheet2d.meshparts.is_hardware`, hardware_names.json) is kept only for BOM, part numbers
+    and the IAP viewer's Hide hardware; `vieweng.xq.name_is_fastener` is left only for the explode planner's hardware
+    groups. It never decides how a part is drawn.
+  - Thread symbol in normal views: the modeled teeth (helix edges, tooth silhouettes, leftover core seams) are left
+    out in every view. Side view: external = thick major + thin minor over the thread length; internal = thick
+    minor + thin major; a thick thread-end line where the thread stops against material (probed in the solid, not
+    at a screw tip or hole mouth). Hidden parts are dropped, or dashed in "hidden lines visible". End view: thin 3/4
+    arc (ADR-096), plus a screw's thick major circle; slanted view: a screw's thick outline lines. Thread size goes
+    in the hole callout. Each thread line carries `thread` / `thread_part`; each view keeps its side-view threads'
+    2D facts (`threads`: axis ends, radii, measured pitch, internal, ends).
+  - "Show real threads" per detail or section view (default off): on, each side-view thread is drawn real where its
+    symbol was visible: 60 degree V profile on both sides and crest (thick) and root (thin) lines at the measured
+    pitch, slanted half a pitch (ISO coarse pitch if none was measured), inside the view's region only. Pure 2D from
+    the parent's lines, no model read; true helix geometry was not needed. A thread whose symbol is hidden stays a
+    dashed symbol (a tapped hole needs a section to show real threads).
+  - Linked views: a detail view stores its parent view id and circle or profile; a section view stores its parent
+    view id and cut line (`place_view kind=section parent cut`). Neither keeps a picture. A detail draws from the
+    parent's current lines at every render, so a parent change (model, rev, scale, display, hidden parts, cutoff)
+    shows in it once the parent is redrawn. While the parent's lines are out of date (redraw running or failed:
+    `viewsheet.mark_view_stale`; or made with another display or cutoff than the parent now asks for) the linked
+    view draws BLANK with "Out of date: parent view changed", never old lines. Detail marks, leaders and
+    annotations stay attached (ADR-099).
+  - Time budget: thread symbol work is logged per view (`thread_s`); real threads add no measurable redraw time
+    (RENDER-LOG 2026-12-09).
+- Not done here: section cut geometry and hatch (T9: next BACKLOG item, renders on FH-200 and AOI when built).
+- Supersedes: the "Hardware ... found by name" line of `.claude/rules/drawing-engine.md`; ADR-096's thread bullet
+  where it differs (the thick lines and end lines are new).
+- Reopen if: the 1/2/4 % proof renders on FH-200, AOI or RTR V2 show a needed part lost to the cutoff, or a real
+  thread needs a true helix.
+
+## ADR-117: Section views are cut from the model and hatched; a hidden feature gets a section, not a detail (2026-12-09, Daniel, review of the ADR-114 proof)
+- Status: Accepted (Daniel, 2026-12-09, on the thread proof: "You're using detail views in places where you should
+  use section views"; brings T9's "cut next batch" forward). Builds on ADR-114 (linked views, thread symbol).
+- Context: ADR-114 linked section views to their parent and cut line but drew nothing real for them, so the proof
+  showed a tapped hole as a detail of hidden lines, and that front view mixed hidden lines into a hidden-lines-
+  removed sheet.
+- Decision:
+  - A section view cuts the model (`vieweng.xq.render_section`): the plane holds the cut line and the parent's line
+    of sight; the half toward the viewer is taken away; the view looks the way the arrows point (`flip` turns them
+    round). Its up is the model's +Z where it can be. Parts under the small-part cutoff (ADR-114) are not cut, like
+    fasteners on a drawing, and draw whole.
+  - Cut faces are hatched at 2.5 mm on paper (smaller for a small face), 45 degrees, the next part at 135, then 45 at
+    a wider spacing (`sheet2d.section.hatch_lines`); a face's holes stay clear.
+  - Threads in a section: the cut is always of the real solid. Default: the thread symbol (thick minor + thin major
+    for a hole, thread-end line) with the hatch running to the minor diameter (to the major for a screw), the cut
+    teeth dropped. "Show real threads" on: the cut teeth are drawn as they are.
+  - On the parent: thin chain cut line, thick ends, arrows and letters (ASME Y14.3 / ISO 128-40); caption
+    SECTION A-A. The section's lines record the cut they were made for (`cut_sig`): a moved cut, a new parent, a flip
+    or the switch draws it BLANK with "Out of date" until it is cut again (`viewsheet.refresh_sections`, the editor
+    does it at once when the model is open), never old lines (ADR-114).
+  - Normal views stay hidden-lines-removed by default; a feature hidden inside a part is shown with a section, never
+    with hidden lines mixed into one view (Daniel, 2026-12-09).
+- Not done here: an editor tool to draw the cut line (a new editor action needs Daniel's OK, ADR-072; today
+  `place_view kind=section parent cut` and the drawing chat place it); stepped (offset) cuts use the first and last
+  points only; renders of sections on FH-200 and AOI.
+- Reopen if: a cut takes over the 120 s view budget on a big assembly, or Daniel wants fasteners chosen by name
+  again for "not cut".
+
+## ADR-115: The engine release follows IAP's "Engine release contract": version file, version check, pinned release, one hardware name rule (2026-12-09, Daniel, IAP handoff rev 2: T7a, S3a, S5a, U1)
+- Status: Accepted. Built: the version file and check, `engine_version` in the hand-over record, the JSON command line
+  (`version`, `reexport`), the release tools and CI proof, `hardware_names.json`. Not done: the first tag (needs
+  Daniel's yes), IAP's `scad_engine_release()` and worker (IAP's side).
+- Context: ADR-103 has the IAP server run a pinned release of this engine and the add-in check its version before
+  Save to vault, but named no format. The IAP thread wrote the contract into IAP `docs/spark_cad_design/DECISIONS.md`
+  "Engine release contract with sr-drawing-pack" (IAP dev d844004, rolling branch 5a9e966); Daniel approved it.
+  This ADR points at that record and says how this repo meets it. Where the two differ, the IAP record wins and
+  this ADR is corrected.
+- Decision:
+  - Version: one file, `SRDrawing/VERSION`. A release is an annotated tag `vMAJOR.MINOR.PATCH` on main whose commit
+    has that version; between releases main carries the next version with `-dev`.
+  - Check (`SRDrawing/engine_version.py`): the add-in reads IAP `scad_engine_release()` -> `{"tag": "vX.Y.Z" | null}`
+    at sign-in and right before Save to vault. Null, or no such call yet (HTTP 404 / PGRST202) -> skip. Same tag ->
+    go. A `-dev` build -> warn only. A release build with another tag -> Save to vault is blocked with
+    "SR Drawing is out of date: run pull.cmd"; the package folder is kept.
+  - Hand-over record: extra key `engine_version`; `schema_version` stays 2.
+  - Release assets (`.github/workflows/engine-release.yml`, on the tag): (a) `sr-drawing-engine-vX.Y.Z.tar.gz`,
+    engine only (`SRDrawing/` without the Fusion glue and the Windows per-user Python; same bytes on every rebuild);
+    (b) `server-wheels.txt` in IAP's lock format, `<file> <sha256> <url>` per line: the Python 3.12 manylinux
+    x86_64 wheels (OCP stays 8.0.1.1.0) and every .deb a bare Ubuntu 24.04 needs for them. Made by
+    `tools/release/server_lock.py` from `release/server-requirements.txt` and `release/server-debs.txt`.
+  - No display on the server: the `version` and `reexport` commands use no OCP and no VTK. OCP's Linux wheel loads
+    VTK's libraries and libGL, so the lock carries the VTK wheel and `libgl1`, but no server command draws with VTK.
+  - One command line, JSON in and out, no Fusion import: `SRDrawing/engine_cli.py` (`version`, `reexport`; later
+    `apply` for ADR-094 and `redraw`). No code here talks to the IAP database or runs as a service: the worker is IAP's.
+  - Proof before every tag: CI installs only the lock's files in a fresh `ubuntu:24.04` container with no network
+    and runs `version` and `reexport` (`tools/release/proof.sh`). It runs on pull requests that touch the release
+    files, by hand, and on each tag before the release is published.
+  - Hardware NAME rule (T7a): one rule, owned here, in `SRDrawing/sheet2d/hardware_names.json` (patterns that work
+    the same in Python `re` and JavaScript `RegExp`, flags, `underscore_is_space`, test cases run in both). It adds
+    the old viewer's ADR-067 exclusions (ball nut, ball screw, lead screw, plate, housing, bracket, rail). It is used
+    only for the BOM, part numbers and the viewer's Hide hardware, never for how a part is drawn (the size cutoff,
+    ADR-114, decides that). The IAP keeps a copy replaced at each engine pin. The bare FH code is never hardware.
+  - The tests' fake vault is test-only (U1): `tests/fake_vault.py`; `vault.json` modes are `off` and `http`.
+- Rejected: the server copying engine code (ADR-103); version from git describe (no tag on a fresh clone of a
+  branch); snapshot.ubuntu.com URLs in the lock (they never move, but the service answered 5xx on 2026-12-09).
+- Supersedes: none. Fills ADR-103's "version check" and "pinned release".
+- Reopen if: the IAP record changes, or the server needs a command that draws with VTK.

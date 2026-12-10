@@ -223,6 +223,19 @@ def arc_points(line, n=24):
     return pts
 
 
+def _one_way(ring, cx, cy):
+    """True when the points run one way round the center. Two edges on the same round edge, joined end to end,
+    can fold back along it: as one arc that chain would be drawn the long way round, a near-full circle that is
+    not in the model (the stray AOI circles, 2026-12-09)."""
+    # Plain Python: sheet2d bundles nothing Fusion lacks (no numpy).
+    atan2, pi, twopi = math.atan2, math.pi, 2.0 * math.pi
+    ang = [atan2(y - cy, x - cx) for x, y in ring]
+    d = [(b - a + pi) % twopi - pi for a, b in zip(ang, ang[1:])]
+    turn = sum(d)
+    total = sum(abs(v) for v in d)
+    return total <= 1e-9 or abs(turn) >= 0.9 * total
+
+
 def fit_arc(pts, tol):
     """An open arc, or None. A gentle curve is not a giant circle."""
     ring = list(pts)
@@ -243,6 +256,8 @@ def fit_arc(pts, tol):
     if residual > max(tol, 0.02 * max(diag, 1e-6)):
         return None
     if not _sagitta_ok(ring, cx, cy, r, max(tol, 0.11 * r), False):
+        return None
+    if not _one_way(ring, cx, cy):
         return None
     a0 = math.atan2(ring[0][1] - cy, ring[0][0] - cx)
     a1 = math.atan2(ring[-1][1] - cy, ring[-1][0] - cx)

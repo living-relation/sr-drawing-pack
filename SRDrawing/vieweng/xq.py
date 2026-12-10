@@ -18,7 +18,7 @@ import json
 import os
 import re
 
-from sheet2d.engines import VIEW_STYLES
+from sheet2d.engines import VIEW_STYLES, small_part_pct
 from sheet2d.engines.curves import analytic_curve, bridge_gaps, fit_chain
 from vieweng.window import _draw_depth, _offscreen_window
 
@@ -58,7 +58,7 @@ class XqEngine(object):
             raise ValueError('XQ mode must be exact or quick')
         return _render(step, tuple(names), workers=opts.get('workers'), mode=mode,
                        tangents=opts.get('tangents'), styles=opts.get('styles'),
-                       qualities=opts.get('qualities'))
+                       qualities=opts.get('qualities'), small_pct=opts.get('small_pct'))
 
 
 def _imports(name):
@@ -122,14 +122,14 @@ def load_shape(step, sha=None):
 # (ADR-053 caches the read; this keeps what comes after it). In memory for the editor's later views, on disk
 # for the next SR Drawing click. b1: the layout of the saved tuple; a new layout needs a new tag.
 # A big assembly's build is hundreds of MB (the AOI: 473 MB), so the disk keeps only the newest few.
-BUILD_TAG = 'b3'
+BUILD_TAG = 'b4'  # b4: threads carry pitch and ends; small parts by size (ADR-114)
 BUILD_MEMO_SIZE = 2
 BUILD_DISK_KEEP = 3
 _BUILD_MEMO = {}
 
 
-def _build_key(sha, defl, step_len):
-    return '%s.%.6g.%.6g' % (sha, defl, step_len)
+def _build_key(sha, defl, step_len, small_pct=None):
+    return '%s.%.6g.%.6g.s%.4g' % (sha, defl, step_len, small_part_pct(small_pct))
 
 
 def _build_path(key):
@@ -362,22 +362,38 @@ def _view_style(name, styles):
     return value
 
 
-def _render(step, names, workers=None, mode='exact', tangents=None, styles=None, qualities=None):
+def _render(step, names, workers=None, mode='exact', tangents=None, styles=None, qualities=None, small_pct=None,
+            given=None):
+    """given (section views, ADR-117): {'shape', 'key', 'bases': {name: (toward, right, up)}, 'threads',
+    'cutoff'} draws an already cut shape from its own directions instead of reading `step`."""
     import time
     import numpy as np
     from sheet2d.engines import apply_tangent
-    from sheet2d.project import _basis
+    from sheet2d.project import _basis as _named_basis
+    bases = (given or {}).get('bases') or {}
+
+    def _basis(name):
+        return bases[name] if name in bases else _named_basis(name)
+
     t0 = time.perf_counter()
     view_styles = {name: _view_style(name, styles) for name in names}
     view_tangents = {name: _tangent_setting(name, tangents) for name in names}
     view_qualities = {name: _view_quality(name, qualities, mode) for name in names}
-    sha = _hash(step)
-    shape, read_s, from_step, part_names = load_shape(step, sha)
+    if given:
+        sha = given['key']
+        shape, read_s, from_step, part_names = given['shape'], 0.0, False, []
+    else:
+        sha = _hash(step)
+        shape, read_s, from_step, part_names = load_shape(step, sha)
     # A loose sheet face is not part of a solid. It must not stretch the view.
     shape = _solids(shape)
     lo, hi = _bbox(shape)
+    small_pct = small_part_pct(small_pct)
+    cutoff = small_pct / 100.0 * float(np.max(hi - lo))
+    if given and given.get('cutoff') is not None:
+        cutoff = given['cutoff']  # the whole model's, not the cut half's
     # Depth pixels follow the sheet scale the mesh views would pick, about 0.02 mm on paper.
-    scale = _rough_scale(lo, hi, names)
+    scale = _rough_scale(lo, hi, names, bases)
     defl = PAPER_DEFL / max(scale, 1e-6)
     size = float(np.linalg.norm(hi - lo))
     full_res = int(min(MAX_RES, max(512, (size * scale) / PAPER_PX)))
@@ -386,20 +402,20 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
     res = max(view_res.values()) if view_res else full_res
     step_len = 0.7 * size / res
     t_mesh = time.perf_counter()
-    key = _build_key(sha, defl, step_len)
+    key = _build_key(sha, defl, step_len, small_pct)
     build = _load_build(key)
     if build is not None:
         V, F, CN, points, counts, tangent, analytic, hardware, unique_solids, faceted, threads = build
         mesh_s = time.perf_counter() - t_mesh
         edge_s = 0.0
     else:
-        repeated = _repeated_build(shape, defl, step_len, part_names, workers)
+        repeated = None if given else _repeated_build(shape, defl, step_len, part_names, workers, cutoff)
         if repeated is None:
             V, F, CN = _mesh_arrays(shape, defl)
             mesh_s = time.perf_counter() - t_mesh
             t_edge = time.perf_counter()
             plain, plain_names, faceted = _facet_split(shape, part_names, step_len)
-            plain, hardware = _hardware_split(plain, plain_names) if plain is not None else (None, [])
+            plain, hardware = _small_split(plain, cutoff) if plain is not None else (None, [])
             if hardware or plain is None:
                 if plain is None:
                     points, counts, tangent, analytic = _empty_edges()
@@ -416,6 +432,8 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
                 repeated
         V, F, CN, points, counts, tangent, analytic, hardware, unique_solids, faceted, threads = _save_build(
             key, (V, F, CN, points, counts, tangent, analytic, hardware, unique_solids, faceted, threads))
+    if given and given.get('threads') is not None:
+        threads = given['threads']
     depth = _Depth(V, F)
     views = {}
     per = {}
@@ -434,13 +452,20 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
             points, counts, tangent, analytic, hardware, r, u)
         use_points, use_counts, use_tangent, use_analytic = _with_facet_outline(
             use_points, use_counts, use_tangent, use_analytic, faceted, c)
+        sides = [i for i, th in enumerate(threads) if abs(float(np.asarray(th[1], float) @ c)) < THREAD_SIDE_COS]
+        everyone = list(range(len(threads)))
         lines = _view_lines(
             V, F, CN, use_points, use_counts, use_tangent, use_analytic,
             c, r, u, zb, to_win, dz, px, defl, name, view_qualities[name] == 'high',
             show_tangents=view_tangents[name] != 'hidden', masks=masks,
-            span=max(ext_r, ext_u), wire=style == 'wireframe', hidden=style == 'hidden_dashed')
-        lines.extend(_thread_lines(threads, c, r, u, zb, to_win, dz, px, defl, wire=style == 'wireframe',
-                                   analytic=analytic))
+            span=max(ext_r, ext_u), wire=style == 'wireframe', hidden=style == 'hidden_dashed',
+            thread_sides=(threads, sides), thread_teeth=(threads, everyone))
+        t_thr = time.perf_counter()
+        thread_lines, thread_infos = _thread_lines(threads, c, r, u, zb, to_win, dz, px, defl,
+                                                   wire=style == 'wireframe', analytic=analytic,
+                                                   hidden=style == 'hidden_dashed')
+        lines.extend(thread_lines)
+        thread_s = time.perf_counter() - t_thr
         lines = apply_tangent(_thin_polylines(lines, SIMPLIFY_PX * px), view_tangents[name])
         us = [p[0] for line in lines for p in _pts_of(line)]
         vs = [p[1] for line in lines for p in _pts_of(line)]
@@ -455,6 +480,9 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
             'shade': shade,
             'px_per_model_mm': 1.0 / px if px else None,
             'faceted': sorted({body or 'unnamed body' for body, _data in faceted}),
+            'threads': thread_infos,
+            'thread_s': round(thread_s, 4),
+            'small_pct': small_pct,
             'lines': lines,
             'extent': (min(us), max(us), min(vs), max(vs)),
             'seconds': time.perf_counter() - tv,
@@ -612,14 +640,14 @@ def _corners(lo, hi):
     return np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
 
 
-def _rough_scale(lo, hi, names):
+def _rough_scale(lo, hi, names, bases=None):
     """A sheet-like scale so the depth buffer is about 0.02 mm on paper. Not the sheet layout."""
     import numpy as np
     from sheet2d.project import _basis
     corners = _corners(lo, hi)
     span = 1.0
     for name in names:
-        _c, right, up = _basis(name)
+        _c, right, up = (bases or {}).get(name) or _basis(name)
         r = np.array(right, float)
         u = np.array(up, float)
         span = max(span, float(np.ptp(corners @ r)), float(np.ptp(corners @ u)))
@@ -661,7 +689,7 @@ def _mesh_arrays(shape, defl):
     return verts, faces, _corner_normals(faces, raw)
 
 
-def _repeated_build(shape, defl, step, part_names=None, workers=None):
+def _repeated_build(shape, defl, step, part_names=None, workers=None, cutoff=0.0):
     """Mesh and sample each repeated solid once, then place the copies.
 
     Returns None when almost every solid is unique, so that path stays the
@@ -677,8 +705,7 @@ def _repeated_build(shape, defl, step, part_names=None, workers=None):
     if len(part_names) < len(solids):
         part_names += [''] * (len(solids) - len(part_names))
     for index, solid in enumerate(solids):
-        # Same shape with a different kind of name is not the same part.
-        key = (_repeat_key(solid), name_is_fastener(part_names[index]))
+        key = _repeat_key(solid)
         if key not in groups:
             groups[key] = []
             order.append(key)
@@ -706,7 +733,7 @@ def _repeated_build(shape, defl, step, part_names=None, workers=None):
         t_edge = time.perf_counter()
         facets = _facet_edges(proto, step)
         edge_s += time.perf_counter() - t_edge
-        fastener = facets is None and _is_fastener(proto, proto_name)
+        fastener = facets is None and _is_small(proto, cutoff)
         proto_threads = [] if facets is not None else _find_threads(proto)
         for _solid, center, _name in groups[key]:
             delta = center - origin
@@ -818,12 +845,10 @@ def _corner_normals(faces, raw):
     return cn
 
 
-# A screw, nut, washer, standoff, or the other SR Fastener names, and only when
-# the part is small and turned. A connector, handle, or rail is not hardware
-# even when it is round. Only a recess, chamfer, or cone inside the head is
-# left out. The outer silhouette stays.
-FASTENER_R_MM = 30.0
-FASTENER_L_MM = 200.0
+# Small parts draw as their outline by SIZE (ADR-114, _is_small): under sheet2d.engines.SMALL_PART_PCT percent of the model's
+# longest box side, a drawing setting (small_part_pct). Names no longer decide how a part is drawn; the name rule
+# below is kept for the explode planner's hardware groups (asmplan), and sheet2d.meshparts.is_hardware for the BOM
+# and part numbers.
 _FASTENER_NAME = re.compile(
     r'\b(screws?|bolts?|nuts?|washers?|standoffs?|inserts?|shcs|bhcs|fhcs|rivets?|fasteners?)\b',
     re.I)
@@ -868,26 +893,29 @@ def _solid_list(shape):
     return found
 
 
-def _hardware_split(shape, part_names=None):
-    """(other solids as one shape or None, fastener solids)."""
+def _small_split(shape, cutoff):
+    """(other solids as one shape or None, small solids). A solid whose largest box side is under `cutoff` (model
+    units) is small and draws as its outline only, no inner edges (ADR-114: by size, never by name)."""
     solids = _solid_list(shape)
-    if not solids:
+    if not solids or cutoff <= 0:
         return shape, []
-    part_names = list(part_names or [])
-    if len(part_names) < len(solids):
-        part_names += [''] * (len(solids) - len(part_names))
     hard = []
     rest = []
-    for solid, name in zip(solids, part_names):
-        if _is_fastener(solid, name):
-            hard.append(solid)
-        else:
-            rest.append(solid)
+    for solid in solids:
+        (hard if _is_small(solid, cutoff) else rest).append(solid)
     if not hard:
         return shape, []
     if not rest:
         return None, hard
     return _compound(rest), hard
+
+
+def _is_small(solid, cutoff):
+    """True when the solid's largest box side is under cutoff (model units)."""
+    if cutoff <= 0:
+        return False
+    lo, hi = _bbox(solid)
+    return float(max(hi - lo)) < cutoff
 
 
 def _compound(solids):
@@ -912,7 +940,7 @@ _THREAD_FACES = {}
 
 
 def _helix(points):
-    """(point on axis, axis, radius, axial start, axial end) when the points follow a helix, else None."""
+    """(point on axis, axis, radius, axial start, axial end, pitch) when the points follow a helix, else None."""
     import numpy as np
     pts = np.asarray(points, float)
     if len(pts) < 12:
@@ -941,7 +969,8 @@ def _helix(points):
         return None
     origin = mid + cx * e1 + cy * e2
     z = (pts - origin) @ axis
-    return origin, axis, r, float(z.min()), float(z.max())
+    pitch = 2.0 * np.pi * float(abs(z[-1] - z[0])) / abs(float(turn[-1] - turn[0]))
+    return origin, axis, r, float(z.min()), float(z.max()), pitch
 
 
 def _edge_points(edge, n=64):
@@ -957,7 +986,7 @@ def _edge_points(edge, n=64):
 
 
 def _thread_face(face):
-    """The thread a helical face belongs to, as (origin, axis, r_min, r_max, z0, z1, internal), or None.
+    """The thread a helical face belongs to, as (origin, axis, r_min, r_max, z0, z1, internal, pitch), or None.
     Only a free-form face with a helix edge counts. Kept per process: every edge of the face asks."""
     import numpy as np
     from OCP.BRepAdaptor import BRepAdaptor_Surface
@@ -1003,7 +1032,8 @@ def _thread_face(face):
         for h in helices:
             shift = float((h[0] - origin) @ axis)
             z.extend([h[3] + shift, h[4] + shift])
-        value = (origin, axis, min(radii), max(radii), min(z), max(z), _faces_axis(face, origin, axis))
+        pitch = float(np.median([h[5] for h in helices]))
+        value = (origin, axis, min(radii), max(radii), min(z), max(z), _faces_axis(face, origin, axis), pitch)
     _THREAD_FACES.setdefault(key, []).append((face, value))
     if len(_THREAD_FACES) > 500000:
         _THREAD_FACES.clear()
@@ -1037,102 +1067,288 @@ def _faces_axis(face, origin, axis):
 
 
 def _find_threads(shape):
-    """Every modeled thread in the shape, one per axis: (origin, axis, r_min, r_max, z0, z1, internal)."""
+    """Every modeled thread in the shape, one per axis:
+    (origin, axis, r_min, r_max, z0, z1, internal, pitch, ends). ends says, for z0 and z1, whether the thread
+    stops against material there (a thread-end line, ADR-114) or runs out into the air (a screw tip, a hole
+    mouth)."""
     import numpy as np
     from OCP.TopAbs import TopAbs_FACE
     from OCP.TopExp import TopExp_Explorer
     from OCP.TopoDS import TopoDS
     found = []
-    explorer = TopExp_Explorer(shape, TopAbs_FACE)
-    while explorer.More():
-        thread = _thread_face(_cast(TopoDS, 'Face')(explorer.Current()))
-        if thread is not None:
-            found.append(thread)
-        explorer.Next()
+    for solid in (_solid_list(shape) or [shape]):
+        explorer = TopExp_Explorer(solid, TopAbs_FACE)
+        while explorer.More():
+            thread = _thread_face(_cast(TopoDS, 'Face')(explorer.Current()))
+            if thread is not None:
+                found.append((thread, solid))
+            explorer.Next()
     merged = []
-    for origin, axis, r0, r1, z0, z1, internal in found:
-        for i, (o, a, mr0, mr1, mz0, mz1, inside) in enumerate(merged):
+    for (origin, axis, r0, r1, z0, z1, internal, pitch), solid in found:
+        for i, ((o, a, mr0, mr1, mz0, mz1, inside, mpitch), msolid) in enumerate(merged):
             rel = origin - o
             off = np.linalg.norm(rel - (rel @ a) * a)
             if abs(float(axis @ a)) > 0.999 and off < 0.05 * max(r1, mr1):
                 sign = 1.0 if float(axis @ a) > 0 else -1.0
                 shift = float(rel @ a)
                 zs = [shift + sign * z0, shift + sign * z1]
-                merged[i] = (o, a, min(mr0, r0), max(mr1, r1), min(mz0, *zs), max(mz1, *zs), inside)
+                merged[i] = ((o, a, min(mr0, r0), max(mr1, r1), min(mz0, *zs), max(mz1, *zs), inside, mpitch),
+                             msolid)
                 break
         else:
-            merged.append((origin, axis, r0, r1, z0, z1, internal))
-    return merged
+            merged.append(((origin, axis, r0, r1, z0, z1, internal, pitch), solid))
+    return [thread + (_thread_ends(solid, *thread),) for thread, solid in merged]
 
 
-def _thread_lines(threads, toward, right, up, image, to_win, dz, px, defl, wire=False, analytic=()):
-    """Thin thread-symbol lines ('thr') of one view, visible parts only. No end circle where the model
-    already has a round edge of that size on the thread (a chamfer to the thread diameter)."""
+def _thread_ends(solid, origin, axis, r0, r1, z0, z1, internal, pitch):
+    """(z0 stops in material, z1 stops in material). Probed just past each end: inside a hole at 1.2 x the major
+    radius (material past the bottom, air past the mouth), on a screw at half the minor radius (the shank past
+    the thread's end, air past the tip)."""
+    import numpy as np
+    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
+    from OCP.TopAbs import TopAbs_IN
+    from OCP.gp import gp_Pnt
+    a = np.asarray(axis, float)
+    o = np.asarray(origin, float)
+    side = np.cross(a, [1.0, 0.0, 0.0])
+    if np.linalg.norm(side) < 1e-6:
+        side = np.cross(a, [0.0, 1.0, 0.0])
+    side /= np.linalg.norm(side)
+    reach = 1.2 * r1 if internal else 0.5 * r0
+    step = max(0.5 * (pitch or 0.0), 0.05 * r1)
+    out = []
+    for end, sign in ((z0, -1.0), (z1, 1.0)):
+        inside = False
+        for turn in (1.0, -1.0):
+            p = o + (end + sign * step) * a + turn * reach * side
+            try:
+                classifier = BRepClass3d_SolidClassifier(solid, gp_Pnt(*map(float, p)), 1e-6)
+                inside = inside or classifier.State() == TopAbs_IN
+            except Exception:
+                pass
+        out.append(inside)
+    return tuple(out)
+
+
+def _thread_lines(threads, toward, right, up, image, to_win, dz, px, defl, wire=False, analytic=(), hidden=False):
+    """The thread symbol of one view (ISO 6410 / ASME Y14.6 simplified, ADR-114) and the 2D facts a detail view
+    needs to draw the real thread instead: (lines, infos).
+
+    Side view: external = thick major diameter, thin minor diameter over the thread length, thick thread-end
+    lines; internal = thick minor, thin major. Hidden parts are left out, or dashed ('hid') when the view shows
+    hidden lines. End view: a thin 3/4 arc at the other diameter, as before (ADR-096); no end circle where the
+    model already has a round edge of that size (a chamfer to the thread diameter).
+    Every line carries 'thread' (its index in `threads`) and 'thread_part' (major, minor, end or arc)."""
     import numpy as np
     lines = []
+    infos = []
     rims = [(np.asarray(i['o'], float), float(i['r'])) for i in analytic if i and i.get('r')]
     t = np.asarray(toward, float)
-    for origin, axis, r0, r1, z0, z1, internal in threads:
-        o = np.asarray(origin, float)
-        a = np.asarray(axis, float)
-        r = r1 if internal else r0
-        if r1 - r0 < 1e-3:
-            continue
-        cos = abs(float(a @ t))
-        runs = []
-        if cos < THREAD_SIDE_COS:
-            w = np.cross(a, t)
-            w /= np.linalg.norm(w)
-            z = np.linspace(z0, z1, 2)
-            for side in (1.0, -1.0):
-                runs.append(o + z[:, None] * a + side * r * w)
-        elif not any(abs(rr - r) < 0.08 * r and np.linalg.norm((c - o) - ((c - o) @ a) * a) < 0.08 * r
-                     for c, rr in rims):
-            e1 = np.asarray(right, float) - (np.asarray(right, float) @ a) * a
-            e1 /= np.linalg.norm(e1)
-            e2 = np.cross(a, e1)
-            if float(e2 @ np.asarray(up, float)) < 0:
-                e2 = -e2
-            sweep = (0.5 * np.pi, 2.0 * np.pi) if cos >= THREAD_END_COS else (0.0, 2.0 * np.pi)
-            th = np.linspace(sweep[0], sweep[1], 96)
-            ring = r * (np.cos(th)[:, None] * e1 + np.sin(th)[:, None] * e2)
-            # The open end of the thread is the one the viewer sees more of. A hole that meets a slanted face
-            # has its mouth where the circle comes out of the part, so each point moves out along the axis
-            # until it is in sight.
-            best = None
-            for end, out in ((z0, -1.0), (z1, 1.0)):
-                run = o + end * a + ring
-                if wire:
-                    seen = np.ones(len(run), bool)
-                else:
-                    seen = np.zeros(len(run), bool)
-                    for step in np.linspace(0.0, 2.0 * r, 41):
-                        moved = run + (out * step) * a
-                        hit = ~seen & _visible(moved, image, to_win, dz * (2.5 * px + defl))
-                        run[hit] = moved[hit]
-                        seen |= hit
-                        if seen.all():
-                            break
-                if best is None or seen.mean() > best[0] + 1e-9:
-                    best = (float(seen.mean()), run, seen)
-            if best[0] > 0:
-                runs.append(best[1])
-        for run in runs:
-            dense = _densify(run, max(px, 1e-6))
-            vis = np.ones(len(dense), bool) if wire else _visible(dense, image, to_win, dz * (2.5 * px + defl))
-            flat = np.c_[dense @ right, dense @ up]
+    rt = np.asarray(right, float)
+    ut = np.asarray(up, float)
+    tol = dz * (2.5 * px + defl)
+
+    def emit(run, style, index, part, vis=None, min_len=0.0):
+        dense = _densify(run, max(px, 1e-6))
+        if vis is None:
+            vis = np.ones(len(dense), bool) if wire else _visible(dense, image, to_win, tol)
+        elif len(vis) != len(dense):
+            vis = np.interp(np.linspace(0, 1, len(dense)), np.linspace(0, 1, len(vis)), vis.astype(float)) > 0.5
+        if part == 'end' and not wire:
+            vis = _close_gaps(vis, 0.3)
+        flat = np.c_[dense @ rt, dense @ ut]
+        for keep, sty in ((vis, style), (~vis if hidden and not wire else None, 'hid')):
+            if keep is None:
+                continue
             start = None
             for i in range(len(dense) + 1):
-                on = i < len(dense) and vis[i]
+                on = i < len(dense) and keep[i]
                 if on and start is None:
                     start = i
                 elif not on and start is not None:
                     piece = flat[start:i]
-                    if i - start >= 2 and np.linalg.norm(np.diff(piece, axis=0), axis=1).sum() >= 0.5 * r:
-                        lines.append({'kind': 'poly', 'style': 'thr',
+                    if i - start >= 2 and np.linalg.norm(np.diff(piece, axis=0), axis=1).sum() >= min_len:
+                        lines.append({'kind': 'poly', 'style': sty, 'thread': index, 'thread_part': part,
                                       'pts': [(float(x), float(y)) for x, y in piece]})
                     start = None
-    return lines
+        return vis
+
+    for index, (origin, axis, r0, r1, z0, z1, internal, pitch, ends) in enumerate(threads):
+        o = np.asarray(origin, float)
+        a = np.asarray(axis, float)
+        if r1 - r0 < 1e-3:
+            continue
+        cos = abs(float(a @ t))
+        if cos < THREAD_SIDE_COS:
+            w = np.cross(a, t)
+            w /= np.linalg.norm(w)
+            z = np.linspace(z0, z1, 2)
+            # Thick at the diameter that meets the air (major outside, minor inside a hole); its sight decides the
+            # thin one too, which sits inside the crests and would flicker on its own.
+            thick, thin = (r0, r1) if internal else (r1, r0)
+            for side in (1.0, -1.0):
+                vis = emit(o + z[:, None] * a + side * thick * w, 'vis', index, 'minor' if internal else 'major',
+                           min_len=0.5 * r0)
+                emit(o + z[:, None] * a + side * thin * w, 'thr', index, 'major' if internal else 'minor', vis=vis,
+                     min_len=0.5 * r0)
+            across = np.linspace(-r1, r1, 25)
+            # A screw's end line runs through its core: each point is tested where the core's front face is.
+            lift = np.zeros_like(across) if internal else 0.98 * np.sqrt(np.maximum(r0 * r0 - across ** 2, 0.0))
+            for end, stops in zip((z0, z1), ends):
+                # A thread that stops in material gets its thread-end line; a screw's thread that runs out at
+                # the tip gets the tip's outline across its major diameter, so the end is closed.
+                if stops or not internal:
+                    run = o + end * a + across[:, None] * w
+                    seen = None if wire else _visible(_densify(run + lift[:, None] * t, max(px, 1e-6)), image,
+                                                      to_win, tol)
+                    emit(run, 'vis', index, 'end', vis=seen, min_len=0.25 * r1)
+            p0 = o + z0 * a
+            p1 = o + z1 * a
+            infos.append({'thread': index, 'internal': bool(internal), 'r0': float(r0), 'r1': float(r1),
+                          'pitch': float(pitch) if pitch else None, 'ends': [bool(e) for e in ends],
+                          'p0': (float(p0 @ rt), float(p0 @ ut)), 'p1': (float(p1 @ rt), float(p1 @ ut)),
+                          'n': (float(w @ rt), float(w @ ut))})
+            continue
+        if not internal:
+            # The teeth's silhouettes are gone in every view (ADR-114): the screw's outline is drawn at its major
+            # diameter instead, two lines along it in a slanted view, a circle in the end view.
+            if cos < THREAD_END_COS:
+                w = np.cross(a, t)
+                w /= np.linalg.norm(w)
+                z = np.linspace(z0, z1, 2)
+                for side in (1.0, -1.0):
+                    emit(o + z[:, None] * a + side * r1 * w, 'vis', index, 'major', min_len=0.5 * r0)
+                # Each end at the major diameter: the visible part of its ellipse (the tip's outline, or the
+                # thread-end line where the thread stops on the shank).
+                e1 = w
+                e2 = np.cross(a, e1)
+                th = np.linspace(0.0, 2.0 * np.pi, 97)
+                ring = r1 * (np.cos(th)[:, None] * e1 + np.sin(th)[:, None] * e2)
+                for end in (z0, z1):
+                    emit(o + end * a + ring, 'vis', index, 'end', min_len=0.25 * r1)
+            elif not any(abs(rr - r1) < 0.04 * r1 and np.linalg.norm((c - o) - ((c - o) @ a) * a) < 0.08 * r1
+                         for c, rr in rims):
+                e1 = rt - (rt @ a) * a
+                e1 /= np.linalg.norm(e1)
+                e2 = np.cross(a, e1)
+                th = np.linspace(0.0, 2.0 * np.pi, 97)
+                ring = r1 * (np.cos(th)[:, None] * e1 + np.sin(th)[:, None] * e2)
+                best = None
+                for end in (z0, z1):
+                    run = o + end * a + ring
+                    seen = np.ones(len(run), bool) if wire else _visible(run, image, to_win, tol)
+                    if best is None or seen.mean() > best[0]:
+                        best = (float(seen.mean()), run)
+                emit(best[1], 'vis', index, 'major', min_len=0.5 * r0)
+        r = r1 if internal else r0
+        if any(abs(rr - r) < 0.08 * r and np.linalg.norm((c - o) - ((c - o) @ a) * a) < 0.08 * r
+               for c, rr in rims):
+            continue
+        e1 = rt - (rt @ a) * a
+        e1 /= np.linalg.norm(e1)
+        e2 = np.cross(a, e1)
+        if float(e2 @ ut) < 0:
+            e2 = -e2
+        sweep = (0.5 * np.pi, 2.0 * np.pi) if cos >= THREAD_END_COS else (0.0, 2.0 * np.pi)
+        th = np.linspace(sweep[0], sweep[1], 96)
+        ring = r * (np.cos(th)[:, None] * e1 + np.sin(th)[:, None] * e2)
+        # The open end of the thread is the one the viewer sees more of. A hole that meets a slanted face
+        # has its mouth where the circle comes out of the part, so each point moves out along the axis
+        # until it is in sight.
+        best = None
+        for end, out in ((z0, -1.0), (z1, 1.0)):
+            run = o + end * a + ring
+            if wire:
+                seen = np.ones(len(run), bool)
+            else:
+                seen = np.zeros(len(run), bool)
+                for step in np.linspace(0.0, 2.0 * r, 41):
+                    moved = run + (out * step) * a
+                    hit = ~seen & _visible(moved, image, to_win, tol)
+                    run[hit] = moved[hit]
+                    seen |= hit
+                    if seen.all():
+                        break
+            if best is None or seen.mean() > best[0] + 1e-9:
+                best = (float(seen.mean()), run, seen)
+        if best[0] > 0:
+            dense = _densify(best[1], max(px, 1e-6))
+            vis = np.ones(len(dense), bool) if wire else _visible(dense, image, to_win, tol)
+            before = len(lines)
+            emit(best[1], 'thr', index, 'arc', vis=vis, min_len=0.5 * r)
+            if not hidden:
+                continue
+            # An end arc is never dashed: it is the end view's own mark.
+            lines[before:] = [line for line in lines[before:] if line['style'] != 'hid']
+    return lines, infos
+
+
+def _close_gaps(vis, share):
+    """Fill the sight gaps shorter than `share` of a line that are seen on both sides: an end line crosses the
+    thread's own teeth, so the depth test flickers along it."""
+    import numpy as np
+    vis = np.asarray(vis, bool).copy()
+    on = np.nonzero(vis)[0]
+    if len(on) < 2:
+        return vis
+    limit = max(1, int(share * len(vis)))
+    for a, b in zip(on[:-1], on[1:]):
+        if 1 < b - a <= limit + 1:
+            vis[a:b] = True
+    return vis
+
+
+def _end_circle(pts, threads, sides):
+    """True when an edge's points lie in one plane square to a side thread's axis, at one radius from it."""
+    import numpy as np
+    if len(pts) < 3:
+        return False
+    for index in sides:
+        origin, axis, r0, r1 = threads[index][:4]
+        a = np.asarray(axis, float)
+        rel = pts - np.asarray(origin, float)
+        z = rel @ a
+        rad = np.linalg.norm(rel - z[:, None] * a, axis=1)
+        if np.ptp(z) < 0.02 * r1 and np.ptp(rad) < 0.05 * r1 and rad.mean() > 0.5 * r0:
+            return True
+    return False
+
+
+def _thread_zone(segments, threads, sides):
+    """True for each 3D segment that lies on a modeled thread: its silhouette or leftover edge is the thread's
+    teeth, which the symbol replaces (ADR-114). Points are sorted along x once, so each thread tests only the few
+    inside its own box (a big assembly has millions of points and dozens of threads)."""
+    import numpy as np
+    drop = np.zeros(len(segments), bool)
+    if not len(segments) or not len(sides):
+        return drop
+    mids = segments.mean(axis=1)
+    order = np.argsort(mids[:, 0], kind='stable')
+    xs = mids[order, 0]
+    for index in sides:
+        origin, axis, r0, r1, z0, z1 = threads[index][:6]
+        o = np.asarray(origin, float)
+        a = np.asarray(axis, float)
+        pad = 0.04 * r1
+        ends = np.array([o + (z0 - pad) * a, o + (z1 + pad) * a])
+        reach = (r1 + pad) * np.sqrt(np.maximum(1.0 - a * a, 0.0)) + 1e-9
+        lo = ends.min(axis=0) - reach
+        hi = ends.max(axis=0) + reach
+        i0, i1 = np.searchsorted(xs, [lo[0], hi[0]])
+        if i0 >= i1:
+            continue
+        cand = order[i0:i1]
+        pts = mids[cand]
+        box = np.all((pts >= lo) & (pts <= hi), axis=1)
+        cand = cand[box]
+        if not len(cand):
+            continue
+        rel = mids[cand] - o
+        z = rel @ a
+        rad = np.linalg.norm(rel - z[:, None] * a, axis=1)
+        hit = (z >= z0 - pad) & (z <= z1 + pad) & (rad >= r0 - pad) & (rad <= r1 + pad)
+        drop[cand[hit]] = True
+    return drop
 
 
 # A body made of many small flat faces (a mesh turned into a solid, often a bought part) draws as its outline:
@@ -1275,52 +1491,6 @@ def _with_facet_outline(points, counts, tangent, analytic, faceted, toward):
         analytic_out.extend(c[3])
     return (np.concatenate([c[0] for c in chunks]), np.concatenate([c[1] for c in chunks]).astype(int),
             np.concatenate([c[2] for c in chunks]).astype(bool), analytic_out)
-
-
-def _is_fastener(solid, name=''):
-    """A named fastener that is small and turned. No name means it is not one."""
-    if not name_is_fastener(name):
-        return False
-    import numpy as np
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
-    from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder
-    from OCP.TopAbs import TopAbs_FACE
-    from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
-    axes = []
-    explorer = TopExp_Explorer(solid, TopAbs_FACE)
-    while explorer.More():
-        face = _cast(TopoDS, 'Face')(explorer.Current())
-        try:
-            surface = BRepAdaptor_Surface(face)
-            kind = surface.GetType()
-            if kind == GeomAbs_Cylinder:
-                axis = surface.Cylinder().Axis()
-            elif kind == GeomAbs_Cone:
-                axis = surface.Cone().Axis()
-            else:
-                axis = None
-            if axis is not None:
-                direction = np.array([axis.Direction().X(), axis.Direction().Y(), axis.Direction().Z()])
-                direction = direction / (np.linalg.norm(direction) + 1e-15)
-                if direction[2] < 0 or (abs(direction[2]) < 1e-9 and direction[0] < 0):
-                    direction = -direction
-                origin = np.array([axis.Location().X(), axis.Location().Y(), axis.Location().Z()])
-                axes.append((origin, direction))
-        except Exception:
-            pass
-        explorer.Next()
-    if not axes:
-        return False
-    base = axes[0][1]
-    if any(abs(float(np.dot(base, direction))) < 0.98 for _origin, direction in axes):
-        return False
-    origin = axes[0][0]
-    lo, hi = _bbox(solid)
-    rel = _corners(lo, hi) - origin
-    along = rel @ base
-    radial = np.linalg.norm(rel - along[:, None] * base, axis=1)
-    return float(radial.max()) <= FASTENER_R_MM and float(along.max() - along.min()) <= FASTENER_L_MM
 
 
 def _solid_triangles(solid):
@@ -2055,13 +2225,34 @@ class _Cover(object):
         return out
 
 
-def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward, right, up, image, to_win, dz, px, defl, name, fit, show_tangents=True, masks=None, span=None, wire=False, hidden=False):
+def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward, right, up, image, to_win, dz, px, defl, name, fit, show_tangents=True, masks=None, span=None, wire=False, hidden=False, thread_sides=None, thread_teeth=None):
     """A view's lines. wire=True is the wireframe style: every edge and silhouette, nothing hidden.
-    hidden=True (hidden lines visible) adds the hidden edges and silhouettes as dashed 'hid' lines."""
+    hidden=True (hidden lines visible) adds the hidden edges and silhouettes as dashed 'hid' lines.
+    thread_sides=(threads, indexes): edges left from those threads' modeling (seen from the side) are dropped;
+    thread_teeth=(threads, indexes): those threads' tooth silhouettes are dropped in every view. The thread symbol
+    replaces them (ADR-114)."""
     import numpy as np
     lines = []
     cover = _Cover(image, to_win) if hidden and not wire else None
     seen_edges = None
+    if thread_sides and thread_sides[1] and len(counts):
+        # Edges left over from the thread's modeling (the core's seam under the teeth) go with the teeth.
+        spans = np.cumsum(np.r_[0, counts])
+        inside = _thread_zone(points[:, None, :], *thread_sides)
+        whole = np.add.reduceat(inside.astype(int), spans[:-1]) == counts
+        if whole.any():
+            # A round edge square to a thread's axis is a real end (the screw's tip, the shank under the head):
+            # it stays. Only the modeling's leftovers along the thread go.
+            for e in np.nonzero(whole)[0]:
+                if _end_circle(points[spans[e]:spans[e + 1]], *thread_sides):
+                    whole[e] = False
+        if whole.any():
+            keep_edge = ~whole
+            kept = np.nonzero(keep_edge)[0]
+            points = _take_edges(points, counts, keep_edge) if len(kept) else np.zeros((0, 3))
+            counts = counts[keep_edge]
+            tangent = tangent[keep_edge]
+            analytic = [analytic[i] for i in kept]
     if len(counts):
         tol = dz * (2.5 * px + defl)
         keep = np.ones(len(points), dtype=bool) if wire else _visible(points, image, to_win, tol)
@@ -2078,6 +2269,10 @@ def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward
         keep_len = np.linalg.norm(projected[:, 1] - projected[:, 0], axis=1) > 0.5 * px
         sil = sil[keep_len]
         projected = projected[keep_len]
+        if thread_teeth and thread_teeth[1] and len(sil):
+            off = ~_thread_zone(sil, *thread_teeth)
+            sil = sil[off]
+            projected = projected[off]
         if masks and len(sil):
             outer = _outer_silhouettes(projected, masks)
             sil = sil[outer]
@@ -2306,3 +2501,198 @@ def _chain(projected, segs, tol):
             chain.append(flat3[index[point]])
         out.append(chain)
     return out
+
+
+# Section views (ADR-117): the model cut by the section plane, seen square to it, with the cut faces hatched.
+SECTION_TAG = 'sec1'
+
+
+def section_basis(toward, up_hint):
+    """(toward, right, up) of a view that looks along -toward, with up as close to up_hint as it can be."""
+    import numpy as np
+    t = np.asarray(toward, float)
+    t = t / np.linalg.norm(t)
+    hint = np.asarray(up_hint, float)
+    hint = hint - (hint @ t) * t
+    if np.linalg.norm(hint) < 1e-6:
+        hint = np.array([0.0, 0.0, 1.0]) if abs(t[2]) < 0.85 else np.array([0.0, 1.0, 0.0])
+        hint = hint - (hint @ t) * t
+    up = hint / np.linalg.norm(hint)
+    right = np.cross(up, t)
+    return tuple(t), tuple(right / np.linalg.norm(right)), tuple(up)
+
+
+def _section_key(sha, origin, toward, up, real_threads, pct):
+    import hashlib
+    text = '%s|%s|%s|%s|%s|%s|%s' % (sha, SECTION_TAG, ['%.4f' % v for v in origin], ['%.6f' % v for v in toward],
+                                     ['%.6f' % v for v in up], bool(real_threads), pct)
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def _hatch_to_outline(loops, threads, origin, toward, right, up):
+    """Cut-face loops with each cut thread's teeth taken to its outline: a hole's hatch runs to the minor
+    diameter, a screw's to the major (ISO 6410). The teeth's own lines are dropped like any side view's
+    (ADR-114), so the hatch and the thread symbol meet on one line."""
+    import numpy as np
+    o = np.asarray(origin, float)
+    t = np.asarray(toward, float)
+    r = np.asarray(right, float)
+    u = np.asarray(up, float)
+    out = [np.asarray(loop, float) for loop in loops]
+    for th_origin, axis, r0, r1, z0, z1, internal in (th[:7] for th in threads):
+        a = np.asarray(axis, float)
+        c = np.asarray(th_origin, float)
+        if abs(a @ t) > 0.05 or abs((c - o) @ t) > 0.5 * r0:
+            continue  # the cut does not run along this thread's axis
+        p = np.array([c @ r, c @ u])
+        d = np.array([a @ r, a @ u])
+        d /= np.linalg.norm(d)
+        n = np.array([-d[1], d[0]])
+        pad = 0.04 * r1
+        keep = r0 if internal else r1
+        for loop in out:
+            rel = loop - p
+            z = rel @ d
+            side = rel @ n
+            hit = (z >= z0 - pad) & (z <= z1 + pad) & (np.abs(side) >= r0 - pad) & (np.abs(side) <= r1 + pad)
+            loop[hit] = p + np.outer(z[hit], d) + np.outer(np.sign(side[hit]) * keep, n)
+    cleaned = []
+    for loop in out:
+        if len(loop) < 3:
+            continue
+        step = np.r_[True, np.linalg.norm(np.diff(loop, axis=0), axis=1) > 1e-6]
+        loop = loop[step]
+        cleaned.append([(float(x), float(y)) for x, y in loop])
+    return cleaned
+
+
+def _cut_faces(shape, origin, toward, right, up, defl):
+    """Loops (2D, view right/up) of the faces that lie in the section plane."""
+    import numpy as np
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
+    from OCP.BRepTools import BRepTools_WireExplorer
+    from OCP.GCPnts import GCPnts_QuasiUniformDeflection
+    from OCP.GeomAbs import GeomAbs_Plane
+    from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED, TopAbs_WIRE
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+    cast_face = getattr(TopoDS, 'Face_s', None) or TopoDS.Face
+    cast_wire = getattr(TopoDS, 'Wire_s', None) or TopoDS.Wire
+    o = np.asarray(origin, float)
+    t = np.asarray(toward, float)
+    r = np.asarray(right, float)
+    u = np.asarray(up, float)
+    loops = []
+    faces = TopExp_Explorer(shape, TopAbs_FACE)
+    while faces.More():
+        face = cast_face(faces.Current())
+        faces.Next()
+        surf = BRepAdaptor_Surface(face)
+        if surf.GetType() != GeomAbs_Plane:
+            continue
+        pln = surf.Plane()
+        n = pln.Axis().Direction()
+        p = pln.Location()
+        if abs(abs(n.X() * t[0] + n.Y() * t[1] + n.Z() * t[2]) - 1.0) > 1e-6:
+            continue
+        if abs((np.array([p.X(), p.Y(), p.Z()]) - o) @ t) > max(10 * defl, 1e-4):
+            continue
+        wires = TopExp_Explorer(face, TopAbs_WIRE)
+        while wires.More():
+            wire = cast_wire(wires.Current())
+            wires.Next()
+            pts = []
+            walk = BRepTools_WireExplorer(wire, face)
+            while walk.More():
+                edge = walk.Current()
+                curve = BRepAdaptor_Curve(edge)
+                f, l = curve.FirstParameter(), curve.LastParameter()
+                sampler = GCPnts_QuasiUniformDeflection(curve, defl, f, l)
+                if sampler.IsDone() and sampler.NbPoints() >= 2:
+                    run = [sampler.Value(i + 1) for i in range(sampler.NbPoints())]
+                else:
+                    run = [curve.Value(f), curve.Value(l)]
+                run = [np.array([q.X(), q.Y(), q.Z()]) for q in run]
+                if walk.Orientation() == TopAbs_REVERSED:
+                    run.reverse()
+                pts.extend(run if not pts else run[1:])
+                walk.Next()
+            if len(pts) >= 3:
+                arr = np.array(pts)
+                loops.append([(float(x), float(y)) for x, y in zip(arr @ r, arr @ u)])
+    return loops
+
+
+def render_section(step, origin, toward, up_hint, real_threads=False, small_pct=None, style='visible',
+                   tangent=None, quality=None, workers=None, mode='exact'):
+    """A section view (ADR-117): (view, timing). The model is cut by the plane through `origin` square to
+    `toward`; the half toward the viewer is taken away. Parts under the small-part cutoff are not cut (like
+    fasteners on a drawing) and draw whole. Each cut face is a hatch region: view['hatch'] = [{'part': i, 'loops':
+    [...]}]. Modeled threads draw as the thread symbol, their teeth filled to the outline first, unless
+    real_threads shows the real cut teeth. The cut is always of the real solid; the symbol only changes how
+    it is drawn."""
+    import time
+    import numpy as np
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+    t0 = time.perf_counter()
+    t, r, u = section_basis(toward, up_hint)
+    sha = _hash(step)
+    shape, _read_s, _from_step, _names = load_shape(step, sha)
+    shape = _solids(shape)
+    lo, hi = _bbox(shape)
+    pct = small_part_pct(small_pct)
+    cutoff = pct / 100.0 * float(np.max(hi - lo))
+    size = float(np.linalg.norm(hi - lo)) + 1.0
+    o = np.asarray(origin, float)
+    tv, rv, uv = (np.asarray(v, float) for v in (t, r, u))
+    corner = o - size * rv - size * uv
+    cutter = BRepPrimAPI_MakeBox(gp_Ax2(gp_Pnt(*corner), gp_Dir(*tv), gp_Dir(*rv)), 2 * size, 2 * size, size).Shape()
+    defl = PAPER_DEFL / max(_rough_scale(lo, hi, ('section',), {'section': (t, r, u)}), 1e-6)
+    kept = []
+    threads = []
+    hatch = []
+    for index, solid in enumerate(_solid_list(shape) or [shape]):
+        slo, shi = _bbox(solid)
+        side = _corners(slo, shi) @ tv - o @ tv
+        if side.min() >= 0:
+            continue  # wholly on the side taken away
+        small = _is_small(solid, cutoff)
+        own = _find_threads(solid)
+        if small or side.max() <= 0:
+            kept.append(solid)
+            if not real_threads:
+                threads.extend(own)
+            continue
+        cut = BRepAlgoAPI_Cut(solid, cutter)
+        if not cut.IsDone():
+            kept.append(solid)
+            continue
+        piece = cut.Shape()
+        kept.append(piece)
+        if not real_threads:
+            threads.extend(own)
+        loops = _cut_faces(piece, o, t, r, u, defl)
+        if loops and own and not real_threads:
+            loops = _hatch_to_outline(loops, own, o, t, r, u)
+        if loops:
+            hatch.append({'part': index, 'loops': loops})
+    if not kept:
+        raise ValueError('the section plane leaves nothing to draw')
+    given = {'shape': _compound(kept), 'key': _section_key(sha, o, t, u, real_threads, pct),
+             'bases': {'section': (t, r, u)}, 'threads': threads, 'cutoff': cutoff}
+    views, timing = _render(step, ('section',), workers=workers, mode=mode, tangents={'section': tangent} if tangent
+                            else None, styles={'section': style}, qualities={'section': quality} if quality else None,
+                            small_pct=pct, given=given)
+    view = views['section']
+    view['hatch'] = hatch
+    view['section'] = {'origin': tuple(float(v) for v in o), 'toward': t, 'up': u, 'real_threads': bool(real_threads)}
+    if hatch:
+        us = [p[0] for h in hatch for loop in h['loops'] for p in loop]
+        vs = [p[1] for h in hatch for loop in h['loops'] for p in loop]
+        e = view['extent']
+        view['extent'] = (min(e[0], min(us)), max(e[1], max(us)), min(e[2], min(vs)), max(e[3], max(vs)))
+    timing['section_s'] = round(time.perf_counter() - t0, 3)
+    return view, timing

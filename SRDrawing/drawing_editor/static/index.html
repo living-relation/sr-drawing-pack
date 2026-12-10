@@ -116,6 +116,7 @@
       <div class="scale-row"><span>Mode</span><select id="view-style"></select></div>
       <div class="scale-row"><span>Quality</span><select id="view-quality"></select></div>
       <div class="scale-row"><span>Tangent edges</span><select id="view-tangent"></select></div>
+      <label class="scale-row" title="Detail and section views: draw modeled threads as real threads (crests and roots at their pitch) instead of the thread symbol"><span>Show real threads</span><input id="view-real-threads" type="checkbox"></label>
     </div>
     <h2>Scale</h2>
     <div id="scales"></div>
@@ -127,6 +128,7 @@
     <div class="opt-row">
       <label>Min line <input id="min-line" type="number" min="0" step="0.05"> mm</label>
       <label>Outline under <input id="small-feature" type="number" min="0" step="0.5"> mm</label>
+      <label title="A part smaller than this percent of the model's longest side draws as its outline only">Simple parts under <input id="small-part" type="number" min="0" max="50" step="0.5"> %</label>
       <button id="apply-lines" type="button">Apply</button>
     </div>
     <h2>BOM item</h2>

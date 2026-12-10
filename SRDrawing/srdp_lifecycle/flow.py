@@ -236,7 +236,7 @@ def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=
     if client is None:
         return {'folder': folder, 'handover': final, 'upload': None,
                 'message': 'no vault is set up; the package folder is ready.' + note}
-    version = vault_client.engine_check(client)       # ADR-103, ADR-114: right before Save to vault
+    version = vault_client.engine_check(client)       # ADR-103, ADR-115: right before Save to vault
     if version['action'] == 'block':
         return {'folder': folder, 'handover': final, 'upload': None,
                 'message': 'Not saved to the vault: %s The package folder is kept.%s' % (version['message'], note)}

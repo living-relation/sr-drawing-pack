@@ -1,4 +1,4 @@
-"""SR Drawing engine command line for unattended jobs on the IAP server (ADR-103, ADR-114).
+"""SR Drawing engine command line for unattended jobs on the IAP server (ADR-103, ADR-115).
 
 One JSON object in on stdin, one JSON object out on stdout; exit code 0 when the answer has "ok": true, else 1.
 No Fusion import, no screen, no network, no database: the IAP worker runs it and does all vault work itself.
@@ -6,7 +6,7 @@ No Fusion import, no screen, no network, no database: the IAP worker runs it and
 Commands (more come later: "apply" for ADR-094 chat edits, "redraw" for a changed model):
     {"command": "version"}
         -> {"ok": true, "version": "0.1.0", "tag": "v0.1.0", "dev": false, "handover_schema_version": 2,
-            "commands": [...]}
+            "commands": [...], "ocp": "8.0.1.1.0" or null}
     {"command": "reexport", "drawing": "<path>.srdrawing", "out_folder": "<folder>",
      "title": {"rev": "B", "approved": "DG", "approved_date": "2026-12-09"}, "draft": false, "dxf": "sheet"}
         -> {"ok": true, "drawing": "<out>/<name>.srdrawing", "pdf": "<out>/<name>.pdf", "dxf": ["<out>/<name>.dxf"],
@@ -38,7 +38,19 @@ def _version(_req):
     from srdp_lifecycle.handover import SCHEMA_VERSION
     v = engine_version.read()
     return {'version': v, 'tag': engine_version.tag_of(v), 'dev': engine_version.is_dev(v),
-            'handover_schema_version': SCHEMA_VERSION, 'commands': list(COMMANDS)}
+            'handover_schema_version': SCHEMA_VERSION, 'commands': list(COMMANDS), 'ocp': _installed('cadquery-ocp')}
+
+
+def _installed(dist):
+    """The installed version of a package, or None (read from its metadata; nothing is imported)."""
+    try:
+        from importlib.metadata import PackageNotFoundError, version
+    except ImportError:
+        return None
+    try:
+        return version(dist)
+    except PackageNotFoundError:
+        return None
 
 
 def _reexport(req):

@@ -55,7 +55,7 @@ def build_scene(document, sheet_id=None, selected_key=None):
 def _views(doc, sheet):
     """Scale controls: the sheet scale, each view's own scale, and the standard list."""
     from .model import resolved_view, sheet_scale
-    from .engines import PRESETS, default_quality, mode_label
+    from .engines import PRESETS, default_quality, mode_label, small_part_pct
     from .viewsheet import STD_SCALES, min_line_mm, small_feature_mm
     sc = sheet_scale(doc, sheet)
     rows = []
@@ -77,6 +77,7 @@ def _views(doc, sheet):
         'views': rows,
         'min_line_mm': min_line_mm(doc.properties),
         'small_feature_mm': small_feature_mm(doc.properties),
+        'small_part_pct': small_part_pct(doc.properties.get('small_part_pct')),
         'preset': default_quality(doc.properties),
         'presets': [[q, mode_label(q)] for q in PRESETS],
     }
