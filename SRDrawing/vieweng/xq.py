@@ -739,18 +739,12 @@ def _repeated_build(shape, defl, step, part_names=None, workers=None, cutoff=0.0
     mesh_s = edge_s = 0.0
     protos = [groups[key][0][0] for key in order]
     t_edge = time.perf_counter()
-    sampled = _sample_prototypes(protos, defl, step, workers)
+    built = _build_prototypes(protos, defl, step, workers)
     edge_s += time.perf_counter() - t_edge
-    for key, edges in zip(order, sampled):
+    for key, (edges, (verts, faces, cn), facets, proto_threads, worker_mesh_s) in zip(order, built):
         proto, origin, proto_name = groups[key][0]
-        t_mesh = time.perf_counter()
-        verts, faces, cn = _mesh_arrays(proto, defl)
-        mesh_s += time.perf_counter() - t_mesh
-        t_edge = time.perf_counter()
-        facets = _facet_edges(proto, step)
-        edge_s += time.perf_counter() - t_edge
+        mesh_s += worker_mesh_s
         fastener = facets is None and _is_small(proto, cutoff)
-        proto_threads = [] if facets is not None else _find_threads(proto)
         for _solid, center, _name in groups[key]:
             delta = center - origin
             moved = verts + delta
@@ -1810,6 +1804,44 @@ def _process_pool(width):
 def _worker_ping(value):
     """Used to prove a spawned worker can import this module."""
     return value + 1
+
+
+def _proto_job(args):
+    """Worker: everything one repeated solid needs once: its sampled edges, mesh, faceted edges and threads."""
+    import time
+    from OCP.BinTools import BinTools
+    from OCP.TopoDS import TopoDS_Shape
+    path, defl, step = args
+    edges = _sample_edges((path, 0, 10 ** 12, defl, step))
+    shape = TopoDS_Shape()
+    BinTools.Read_s(shape, path)
+    t0 = time.perf_counter()
+    mesh = _mesh_arrays(shape, defl)
+    mesh_s = time.perf_counter() - t0
+    facets = _facet_edges(shape, step)
+    threads = [] if facets is not None else _find_threads(shape)
+    return edges, mesh, facets, threads, mesh_s
+
+
+def _build_prototypes(shapes, defl, step, workers):
+    """_proto_job for every prototype, several at once when the machine has more than one core (ADR-118)."""
+    paths = [_write_temp_brep(shape, i) for i, shape in enumerate(shapes)]
+    jobs = [(path, defl, step) for path in paths]
+    width = _cpu_workers(workers, len(jobs))
+    try:
+        if width > 1 and len(jobs) > 1:
+            pool = _process_pool(width)
+            parts = list(pool.map(_proto_job, jobs, chunksize=1))
+            pool.shutdown()
+        else:
+            parts = [_proto_job(job) for job in jobs]
+    finally:
+        for path in paths:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+    return parts
 
 
 def _sample_prototypes(shapes, defl, step, workers):

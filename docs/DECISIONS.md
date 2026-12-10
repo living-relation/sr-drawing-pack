@@ -1453,7 +1453,12 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   face's normal again for every edge (41 s on one 2,460-face part, two such parts in RTR V2); the normals are now kept
   from the first pass (3 s). Copy detection (`_repeat_key`, one OCC call per face) now runs only for solids whose box
   size and face count repeat. Same lines on every view.
-- Not done: `bridge_gaps`, `_visible`, STEP read (about 42 s in the cloud, native OCC), mesh, depth render.
+- Work-PC re-time of that: RTR V2 cold 93.5 s (pass), AOI cold 126.4 s (6 s over). So each repeated solid's mesh,
+  faceted edges and thread search now run in the worker pool with its edge sampling (`_proto_job`), not one after
+  another in the main process (AOI: mesh 19 s, threads 12 s, copy keys 14 s of cloud time). Side effect: the mesh is
+  made on the worker's copy of the solid, so a handful of outline points move by a rounding step (RTR V2 front 5013
+  to 5014 lines; AOI top and trimetric same count, different decimals). Repeatable run to run.
+- Not done: `bridge_gaps`, `_visible`, STEP read (about 42 s in the cloud, native OCC), depth render.
 - Reopen if: the work-PC re-time of AOI or RTR V2 is still over 120 s cold.
 
 ## ADR-117: Section views are cut from the model and hatched; a hidden feature gets a section, not a detail (2026-12-09, Daniel, review of the ADR-114 proof)
