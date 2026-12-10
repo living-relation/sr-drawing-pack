@@ -145,7 +145,7 @@ def default_outputs(part_type, types=None):
 
 
 def default_dxf_content(part_type, types=None):
-    """'views' or 'sheet': the DXF content the export starts at (ADR-077): the cut outline at 1:1 (ADR-116) for a type cut on a
+    """'views' or 'sheet': the DXF content the export starts at (ADR-077): views only at 1:1 for a type cut on a
     table (it needs a DXF, or an NC program from the router's CAM); the full sheet for the rest."""
     t = part_type if isinstance(part_type, dict) else find_part_type(part_type, types)
     exts = _exts(t)
@@ -153,7 +153,7 @@ def default_dxf_content(part_type, types=None):
 
 
 def _paths(value):
-    """A role's files: one path, or a list of paths (a DXF per sheet)."""
+    """A role's files: one path, or a list of paths (a DXF per sheet or per view)."""
     if isinstance(value, (list, tuple)):
         return [p for p in value if p]
     return [value] if value else []
@@ -165,7 +165,7 @@ def role_fits(role, path):
 
 def build_package(out_root, handover, files, wanted):
     """Copy the STEP and every ticked output into <out_root>/<part number>/ and write the finished hand-over record
-    there. `files` maps role -> path, or a list of paths (a DXF per sheet; the STEP under 'step');
+    there. `files` maps role -> path, or a list of paths (a DXF per sheet or per view; the STEP under 'step');
     `wanted` lists the ticked roles.
 
     Refuses a draft (no vault number, ADR-058), a ticked role with no file or the wrong file type, and a STEP that

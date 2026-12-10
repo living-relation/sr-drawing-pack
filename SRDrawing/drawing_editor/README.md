@@ -43,12 +43,11 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
   released), and the editor downloads its `.srdrawing` and STEP into `vault-work/<part number>` in the settings
   folder and opens it. Save to vault checks it back in, sending only what changed. Command `open_from_vault`.
 - DXF content, picked beside Export DXF and in Save to vault (ADR-077): **Full sheet** (frame, title block, notes,
-  dimensions and views, as the PDF; one file per sheet) or **Cut outline, 1:1** (for laser, plasma and router
-  tables, ADR-116: ONE file, `<part number>_<rev>.dxf`, of the face seen through a flat part's thickness, from a
-  section of the solid through the middle of its thickness, so every contour is closed: one closed POLYLINE per
-  contour with true arcs as bulges, or a CIRCLE; model mm, the part's lower-left corner on the origin, layer CUT; no
-  frame, text, dimensions or other views; blind pockets and engravings are not cut). The cut outline is the default
-  for part types that need a DXF or an NC program (laser / plasma, router), the full sheet for the rest.
+  dimensions and views, as the PDF; one file per sheet) or **Views only, 1:1** (for laser, plasma and router
+  tables: one file per front, top or right view, `<name>-<view label>.dxf`, the visible part outline in model mm
+  with the part's lower-left corner on the origin, true circles and arcs; no frame, text, dimensions, centre,
+  hidden or tangent lines; pictorial and detail views are left out and named). Views only is the default for
+  part types that need a DXF or an NC program (laser / plasma, router), the full sheet for the rest.
 - Part type, picked in Save to vault (G9a, ADR-092): sparkCAD's own list (ADR-109), read from sparkCAD at sign-in and
   kept for offline use (`sparkcad-part-types.json` in the settings folder; a built-in copy of sparkCAD's first list
   when neither is there). It sets the ticked outputs and the DXF content from the type's required files, is kept in
@@ -62,7 +61,7 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
 |---|---|
 | `links.py` | View links, projection, sheet and scale rules on the engine's drawing dict |
 | `docio.py` | The one load / save module. Every drawing file read or write goes through it |
-| `exports.py` | PDF through the engine; full-sheet DXF (R12, mm, one file per sheet) from the same item list; cut DXF (R12, mm, 1:1, one closed-contour file, ADR-116) from the cut outline the XQ engine makes (`vieweng/cut.py`) |
+| `exports.py` | PDF through the engine; full-sheet DXF (R12, mm, one file per sheet) from the same item list; views-only DXF (R12, mm, 1:1, one file per view) from the view lines |
 | `session.py` | One editing session: drawing, undo, selection, file, model |
 | `server.py` | The local server and command line |
 | `static/` | The page (`index.html`, `editor.js`): no framework, no build step |

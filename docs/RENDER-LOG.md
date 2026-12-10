@@ -27,40 +27,18 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
-## 2026-12-10 · Logo jig plate + resonator V2 plates (SparkleBots hub, Ammortal) · cut DXF and arcs, before/after (ADR-116)
-- Why: the real models behind IAP's Soft Goods pilot blockers 1-3.
-- Models: "logo jig" v2 (Ammortal / Jigs and Tooling; the visible body, 352.45 x 372.7 x 6.35 mm, 50 faces; the
-  PRT-0022 part) and "resonator V2" v13 (Ammortal / Chamber, vX.0): side plate Body1 (260.35 x 6.35 x 414.02, thin
-  along Y, so the FRONT view) and end plate Body8 (6.35 x 241.36 x 414.02, thin along X, so the RIGHT view), each cut
-  out of the visible-body STEP as its own file. STEPs exported read-only through Fusion Compute (cloud), documents
-  closed without saving; nothing in the hub changed. Working copies kept outside the repo.
-- Engine: XQ exact, visible, tangents visible, auto sheet scale (1:2.5, 1:2.5, 1:4). Machine: cloud container.
-  Separate XQ caches for old and new code.
-- Code: `4aabe91` (before) vs PR 108 head (after).
-- Folder: `2026-12-10-laser-cut-hub/` (1 logo DXF, 2 logo PDF top view, 3 and 4 resonator plates; both logo DXFs).
-- Results (`tools/dxf_check.py`, 0.01 mm / 0.2 mm):
-  - Logo jig, before: 3 files; TOP 266 ends, 259 loose (221 at 0.2 mm), 9 of 62 ARCs off the true outline (wrong
-    way round): exactly IAP's numbers. After: 1 file, 0 loose ends, 14 closed contours (6 CIRCLE, 8 POLYLINE).
-    The PDF top view's wrong-way rings are gone too (picture 2).
-  - Resonator side plate, before: 3 files; FRONT 48 of 96 ends loose (8 at 0.2 mm). After: 1 file, 0 loose, 12
-    closed contours.
-  - Resonator end plate, before: 3 files; RIGHT 46 of 66 ends loose (34 at 0.2 mm), counterbores drawn as double
-    rings. After: 1 file, 0 loose, 23 closed contours; counterbored holes cut at their through size.
-
-## 2026-12-09 · Stand-in laser plate (synthetic) · cut DXF and arc direction, before/after (ADR-116)
-- Why: IAP Soft Goods pilot blockers 1-3 (wrong-way arcs, loose DXF ends, one DXF per view).
-- Model: a synthetic stand-in, not a hub model: 220 x 140 x 6 mm plate, R12 corners, 4 x 6 mm holes, an obround
-  slot, an S cutout of arcs turning both ways, an ellipse-edged cutout, a blind 2 mm pocket (built by a scratch
-  script with OCP; not committed, vendor CAD files are banned here). The real PRT-0022 logo jig plate and a resonator
-  plate are still to run (their STEPs are not in the cloud session); FH-201 / FH-200 / AOI are unaffected by the cut
-  DXF (assemblies get no cut outline) and only the arc fit changed for them: run them on Dan's PC.
-- Engine: XQ exact, visible, tangents visible, sheet scale 1:1. Machine: cloud container (Linux, xvfb).
-- Code: `4aabe91` (before) vs branch `claude/project-thread-bfgkq3` (after). Tests: 598 passed, 2 skipped.
-- Folder: `2026-12-09-laser-cut/` (standin_before_after.png; both DXFs).
-- Results (`tools/dxf_check.py`): before, 3 files (FRONT, RIGHT edge strips; TOP 20 of 38 ends loose at 0.01 mm,
-  12 at 0.2 mm; 2 of 19 ARCs off the true outline; the blind pocket would be cut). After, one file
-  `PRT-TEST_A.dxf`: 0 ends loose, 8 closed contours (4 CIRCLE, 4 closed POLYLINE, 11 arcs as bulges), 220.0 x 140.0
-  mm, pocket not cut. Section time 0.05 s. The PDF sheet looks the same before and after on this model.
+## 2026-12-10 · Logo jig plate (SparkleBots hub, Ammortal) · arc direction, before/after (ADR-116)
+- Why: IAP Soft Goods pilot, wrong-way arcs (9 of 62).
+- Model: "logo jig" v2 (Ammortal / Jigs and Tooling; the visible 6.35 mm plate, the PRT-0022 part), STEP exported
+  read-only through Fusion Compute; hub untouched. Working copy kept outside the repo.
+- Engine: XQ exact, visible, tangents visible, auto scale 1:2.5; views-only DXF (ADR-077) and PDF. Cloud container.
+- Code: `4aabe91` (before) vs this branch (after).
+- Folder: `2026-12-10-arc-fix/` (DXF TOP before / after, PDF top view before / after).
+- Results: before, 62 ARCs in the TOP DXF, 9 of them off the true outline (near-full circles on the wrong side; the
+  true outline was taken from a mid-thickness section of the solid, a throwaway script); the PDF top view shows the
+  same stray rings. After: 36 ARCs, 0 off the outline, no stray rings in the PDF. The other 26 chains became
+  polylines: 9 were the wrong-way near-full circles, 17 are short chains that run out and back and are not one arc.
+  Loose ends are unchanged (259 of 266, as IAP found; the closed-outline fix was dropped, IAP rev 2).
 
 ## 2026-12-06 · Part FH-201, FH-200, AOI · title block: Spark logo, DRAWN + APPROVED BY (ADR-097)
 - Why: Q5a (Daniel): Spark logo plus DRAWN and APPROVED BY boxes, no CHECKED; saved formats that always get used.

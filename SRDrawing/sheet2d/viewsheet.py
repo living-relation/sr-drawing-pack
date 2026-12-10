@@ -49,8 +49,7 @@ def register_view_geometry(key, view):
     """Keep a view's lines (model units) for render.py. Returns key.
 
     Also kept: the display the lines were made with (style, quality, tangent; sheet2d.engines, ADR-074) and,
-    for a shaded-with-edges view, its shaded picture ('shade', sheet2d.picture); for the view that looks through
-    a flat part's thickness, its cut outline ('cut', vieweng.cut, ADR-116).
+    for a shaded-with-edges view, its shaded picture ('shade', sheet2d.picture).
     """
     buf = view.get('buf')
     px = view.get('px_per_model_mm')
@@ -60,8 +59,6 @@ def register_view_geometry(key, view):
                   'quality': view.get('quality') or 'high',
                   'tangent': view.get('tangent') or 'visible',
                   'shade': view.get('shade')}
-    if view.get('cut'):
-        _GEOM[key]['cut'] = view['cut']        # the cut outline when the view looks through a flat part (ADR-116)
     return key
 
 

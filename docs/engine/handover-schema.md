@@ -40,8 +40,8 @@ design name; such a record is a draft and cannot be saved to the vault (ADR-058)
 | `protocol` | `step` and `step_ap242` only: `AP242`, `AP214` or `AP203` from that file's header, or null |
 
 **More than one file per role (ADR-077).** A role can have several entries. `drawing_dxf` does when the engineer
-picks the full sheet on a drawing with more than one sheet (`<name>-sheet<n>.dxf`). The cut-outline DXF for cutting
-tables is always one file, `<part number>_<rev>.dxf` (ADR-116; it replaced ADR-077's one file per view). Every entry carries its own `sha256` and
+picks the views-only DXF (one file per view, `<name>-<view label>.dxf`, true 1:1 for cutting tables) or the full
+sheet on a drawing with more than one sheet (`<name>-sheet<n>.dxf`). Every entry carries its own `sha256` and
 `made_from`.
 
 **Both STEP files (ADR-076).** Fusion exports AP214 only. That file is the `step` entry and the fingerprint. Beside

@@ -157,25 +157,6 @@ edge is `hid` with `tangent: true`.
 
 An `analytic: true` flag marks a curve taken from the model's own circle or ellipse rather than fitted.
 
-### Cut outline (`cut`, ADR-116)
-
-Only on the view that looks through a flat, one-body part's thickness (the face a laser, plasma or router table
-cuts); absent elsewhere. Additive: an engine that does not know it ignores it. It is a section of the solid through
-the middle of the thickness, made from the STEP when the view is drawn, kept here so the cut DXF is written without
-the STEP (the release re-export).
-
-```json
-"cut": {"thickness": 6.0, "open": 0, "loops": [
-  {"kind": "loop", "pts": [[u, v], ...], "bulge": [0.0, 0.414213562, ...], "closed": true, "style": "cut"},
-  {"kind": "circle", "c": [u, v], "r": 3.0, "style": "cut"}]}
-```
-
-| Key | Meaning |
-| --- | --- |
-| `thickness` | The part's thickness along the view direction, model mm. |
-| `open` | Section pieces that closed no contour; 0 for a sound solid. A cut DXF is refused when it is not 0. |
-| `loops` | One per contour, in the view's `u`, `v` (model mm). `loop`: closed; `bulge[i]` is the DXF bulge of the segment from `pts[i]` to the next point (`tan(turn / 4)`, counter-clockwise positive; 0 straight), kept to 9 decimals. `circle`: a whole hole. Lines, circles and arcs are exact; other curves are points within 0.005 mm. |
-
 ## Rules
 
 - A reader ignores keys it does not know. Extra keys on an element, BOM row or note survive a save; extra keys at

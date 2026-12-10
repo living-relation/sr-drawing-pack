@@ -406,7 +406,7 @@ class Session(object):
         return package.default_part_type(kind, types)
 
     def dxf_default(self):
-        """The DXF content the export starts at (ADR-077): the cut outline (ADR-116) for parts cut on a table, else the sheet."""
+        """The DXF content the export starts at (ADR-077): views only for parts cut on a table, else the sheet."""
         from srdp_lifecycle import package
         return package.default_dxf_content(self._part_type(), self._part_types())
 

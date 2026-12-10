@@ -654,7 +654,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: Daniel picks one editor window.
 
 ## ADR-077: DXF content picked at export; View quality is the default for new views (2026-12-01, Daniel, E8c)
-- Status: Accepted; the one-DXF-per-view bullet is superseded by ADR-116 (one closed cut outline).
+- Status: Accepted
 - Context: E8 asked what the DXF holds for CNC cutting. The drawing-wide "View quality" setting (draft / high) only
   recorded a word next to the per-view Quality of ADR-074 and redrew nothing (BACKLOG 2026-11-30).
 - Decision:
@@ -1438,40 +1438,25 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Supersedes: none. Fills ADR-103's "version check" and "pinned release".
 - Reopen if: the IAP record changes, or the server needs a command that draws with VTK.
 
-## ADR-116: The cut DXF is one closed outline from a section of the solid, named <part number>_<rev>.dxf; arcs turn the way their chain goes; .3mf files attach (2026-12-09, Claude, IAP Soft Goods pilot handoff forwarded by Daniel)
-- Status: Accepted (built on the feeder PR into `feat/claude/drawing-pack`). Proofs on the real logo jig plate and a
-  resonator plate wait on their STEPs (`docs/RENDER-LOG.md`, 2026-12-09).
-- Context: IAP's staging pilot (PRT-0021 MJF, PRT-0022 laser logo jig plate, 2026-12-09) found four blockers.
-  (1) 9 of 62 arcs in the laser DXF and the PDF top view swept the wrong way: `curves.fit_arc` took the turn from the
-  chain's middle sample, and a chain that runs out and back (a top-face edge joined to the bottom-face edge under it)
-  puts that sample behind the start. (2) 259 of 266 DXF ends were loose (221 even at 0.2 mm): the views-only DXF was
-  built from the view's paper lines, which are hidden-line pieces thinned by size on paper. (3) The laser part type
-  wrote one DXF per view (ADR-077), and two of the three were edge strips. (4) `.3mf` and `.gcode.3mf` could not be
-  attached (`OUTSIDE_ROLES` was only `nc`, `gcode`).
+## ADR-116: Arcs turn the way their chain goes; .3mf and .gcode.3mf attach as one outside role (2026-12-10, Daniel, IAP handoff rev 2 of 2026-12-10, revising the 2026-12-09 Soft Goods pilot handoff)
+- Status: Accepted (built on the feeder PR into `feat/claude/drawing-pack`).
+- Context: IAP's staging pilot (PRT-0021 MJF, PRT-0022 laser logo jig plate) found that 9 of 62 arcs in the engine's
+  views-only DXF and in the PDF top view swept the wrong way (`curves.fit_arc` took the turn from the chain's middle
+  sample; a chain that runs out and back puts that sample behind the start), and that the add-in could not attach
+  `.3mf` or `.gcode.3mf` (`OUTSIDE_ROLES` was only `nc`, `gcode`). The first handoff also asked for closed laser
+  outlines and one cut DXF; IAP's second handoff dropped both: the laser DXF now comes from Fusion's own DXF export,
+  NC from Fusion CAM and sliced files from the slicer apps. A first version of this ADR built a closed cut outline
+  from a section of the solid; it was removed from the PR before merge.
 - Decision:
-  - Arc direction is the unwrapped angle extent: the sum of the wrapped steps along the chain
-    (`curves.sweep_of`). A chain that runs back past its own start or end by more than the fit tolerance is not one
-    arc and stays the points it was. The analytic arc path uses the same function (one path).
-  - The DXF content `views` (key kept, so the editor, Save to vault and `engine_cli reexport "dxf": "views"` are
-    unchanged) is now the **cut outline**: ONE file, `<part number>_<rev>.dxf` (`<part number>.dxf` while the rev is
-    blank; the drawing's own name with no part number), of the face seen through the part's thickness.
-  - The outline comes from the solid, not the view lines: the XQ engine sections the part through the middle of its
-    thickness, square to the view that looks along its thinnest side (`vieweng/cut.py`), when the part is one solid
-    whose thinnest side is clearly thinner than the next. Every contour is closed by construction. Lines, circles and
-    arcs stay exact (arcs as DXF bulges on one closed POLYLINE per contour; a whole hole is a CIRCLE); other curves
-    are points within 0.005 mm. Layer `CUT`, model mm, lower-left corner on the origin. A blind pocket, engraving or
-    counterbore that does not reach the middle of the thickness is not cut.
-  - The outline is kept in the drawing file under that view (`views.<key>.cut`, additive; srdrawing-schema.md), so
-    the release re-export writes the same file without the STEP. A drawing without one (not a flat one-body part,
-    or saved before this change) refuses the cut DXF with a plain message; a section piece that closed no contour
-    refuses it too.
-  - New hand-over role `print_3mf` (`.3mf`: an MJF print file or a sliced `.gcode.3mf`), attached by the engineer
-    like `nc` and `gcode`. Additive to hand-over schema v2.
-  - `tools/dxf_check.py` counts loose ends, closed contours and arcs of any DXF, for these proofs and for IAP.
-- Rejected: joining the view's paper lines into loops (thinned small features and dropped short lines leave real
-  gaps; 221 of 266 ends were still loose at 0.2 mm); the largest flat face's edges (a blind pocket's opening would be
-  cut); one file per view (two edge strips per plate); folding `.3mf` into the `gcode` role (an MJF file is not
-  G-code).
-- Supersedes: ADR-077's "Views only is one DXF per view" bullet (the rest of ADR-077 stands).
-- Reopen if: a cut part is not flat (a bend needs a flat pattern), a part has through features that do not reach the
-  mid-plane, or a cutting table's software cannot read POLYLINE bulges.
+  - Arc direction is the unwrapped angle extent: the sum of the wrapped steps along the chain (`curves.sweep_of`).
+    A chain that runs back past its own start or end by more than the fit tolerance (out along an arc and back
+    again) is not one arc and stays the points it was. The analytic arc path uses the same function (one path).
+  - New hand-over role `print_3mf` (`.3mf`, which also holds `.gcode.3mf`): an MJF print file or a sliced Bambu file,
+    attached by the engineer like `nc` and `gcode`. Additive to hand-over schema v2.
+- Not done, by IAP's revision: closed laser contours and one cut DXF named `<part number>_<rev>`. The engine's
+  views-only DXF (ADR-077) stays as it is, and is a retirement candidate (BACKLOG 2026-12-10): it is a second path to
+  a result the vault now gets from Fusion's DXF export. Retiring it is Daniel's call.
+- Rejected: folding `.3mf` into the `gcode` role (an MJF file is not G-code); closed-loop and one-file DXF work in
+  this repo (IAP's second handoff).
+- Supersedes: none.
+- Reopen if: the vault wants the engine to write cut DXFs after all, or a drawing's arcs still turn the wrong way.

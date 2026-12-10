@@ -93,14 +93,6 @@ def _clean_line(line):
     return out
 
 
-def _cut_loop(loop):
-    """A cut contour (ADR-116). Its bulges keep 9 decimals: at 4, a 100 mm arc could move 0.005 mm."""
-    out = _clean_line(loop)
-    if loop.get('bulge') is not None:
-        out['bulge'] = [round(float(b), 9) for b in loop['bulge']]
-    return out
-
-
 def _direction(name):
     """Unit vectors of a named view: toward the viewer, right and up on the paper. None for an unknown name."""
     from .project import _TOWARD, _basis
@@ -125,10 +117,6 @@ def _view_record(geom):
     if geom.get('faceted'):
         record['faceted'] = list(geom['faceted'])
     record['lines'] = [_clean_line(line) for line in geom['lines']]
-    if geom.get('cut'):
-        cut = geom['cut']
-        record['cut'] = {'thickness': _num(cut.get('thickness') or 0.0), 'open': int(cut.get('open') or 0),
-                         'loops': [_cut_loop(loop) for loop in cut.get('loops') or []]}
     if geom.get('shade'):
         from .picture import to_record
         record['shade'] = _clean(to_record(geom['shade']))
@@ -201,8 +189,7 @@ def read_drawing_file(path, register=True):
                                          'quality': view.get('quality'), 'tangent': view.get('tangent'),
                                          'shade': from_record(view.get('shade')),
                                          'px_per_model_mm': view.get('px_per_model_mm'),
-                                         'faceted': view.get('faceted') or [],
-                                         'cut': view.get('cut')})
+                                         'faceted': view.get('faceted') or []})
     source = data.get('source') or {}
     return {'document': document, 'views': views,
             'source': {'step_name': source.get('step_name'), 'step_sha256': source.get('step_sha256')}}

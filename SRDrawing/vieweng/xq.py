@@ -459,9 +459,6 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
             'extent': (min(us), max(us), min(vs), max(vs)),
             'seconds': time.perf_counter() - tv,
         }
-        cut = _cut_outline(shape, toward, right, up)
-        if cut is not None:
-            views[name]['cut'] = cut
         per[name] = round(views[name]['seconds'], 3)
     timing = {
         'engine': 'xq',
@@ -478,16 +475,6 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
         'faceted': sorted({name or 'unnamed body' for name, _data in faceted}),
     }
     return views, timing
-
-
-def _cut_outline(shape, toward, right, up):
-    """The cut outline (ADR-116) when this view looks through a flat part's thickness, else None. A failure here
-    never stops the view: the cut DXF then says it has no outline."""
-    from vieweng.cut import cut_outline
-    try:
-        return cut_outline(shape, tuple(toward), tuple(right), tuple(up))
-    except Exception:  # noqa: BLE001 - the view lines do not depend on it
-        return None
 
 
 SIMPLIFY_PX = 0.25  # a polyline point closer than this many depth pixels to its chain adds nothing

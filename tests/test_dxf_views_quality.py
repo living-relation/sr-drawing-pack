@@ -1,6 +1,5 @@
-"""DXF content picked at export (ADR-077): the full sheet, or the cut outline at true 1:1 size for laser, plasma
-and router tables (ADR-116: one closed-contour DXF, <part number>_<rev>.dxf). And the drawing-wide View quality: the
-default quality of every new view (ADR-077)."""
+"""DXF content picked at export (ADR-077): the full sheet, or the views only at true 1:1 size for laser, plasma
+and router tables. And the drawing-wide View quality: the default quality of every new view (ADR-077)."""
 import os
 
 import pytest
@@ -76,93 +75,28 @@ def _bbox(ents):
     return min(xs), min(ys), max(xs), max(ys)
 
 
-# ---- the cut outline, true size (ADR-116) ----
+# ---- views only, true size ----
 
-def _loose_ends(path, tol=0.01):
-    import sys
-    tools = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'tools')
-    if tools not in sys.path:
-        sys.path.insert(0, tools)
-    import dxf_check
-    return dxf_check.check(path, tol)
-
-
-def _named(doc, pn='PRT-0042', rev='B'):
-    doc['properties'].update({'pn': pn, 'rev': rev})
-    return doc
-
-
-def test_cut_dxf_is_one_closed_outline_named_pn_rev_at_true_size(tmp_path, plate_step):
+def test_views_only_dxf_is_the_part_outline_at_true_size_with_no_sheet(tmp_path, plate_step):
     from drawing_editor import exports
-    doc = _named(_plate_sheet(plate_step, 'dxv'))  # sheet scale 1:2: the sheet shows the plate at half size
+    doc = _plate_sheet(plate_step, 'dxv')  # sheet scale 1:2: the sheet shows the plate at half size
     out = exports.export_dxf(doc, str(tmp_path / 'p.dxf'), content='views')
-    assert out['content'] == 'views' and out['view'] == 'TOP'   # the face seen through the 6 mm thickness
-    assert [os.path.basename(p) for p in out['paths']] == ['PRT-0042_B.dxf']   # one file, not one per view
-    ents = _entities(out['paths'][0])
-    assert {e['layer'] for e in ents} == {'CUT'}
-    assert not [e for e in ents if e['type'] in ('TEXT', 'SOLID', 'LINE', 'ARC')]
-    x0, y0, x1, y1 = _bbox(ents)
-    assert abs(x0) < 1e-6 and abs(y0) < 1e-6  # the part sits on the origin
-    # The model is 80 x 30 x 6 mm; the DXF is that size, not the sheet's half size.
-    assert (round(x1 - x0, 3), round(y1 - y0, 3)) == (80.0, 30.0)
-    check = _loose_ends(out['paths'][0])
-    assert check['loose_ends'] == 0 and check['closed_contours'] == 1
-    text = open(out['paths'][0], encoding='ascii').read()
+    assert out['content'] == 'views'
+    assert [os.path.basename(p) for p in out['paths']] == ['p-FRONT.dxf', 'p-TOP.dxf', 'p-RIGHT.dxf']
+    assert out['left_out'] == ['TRIMETRIC']  # a pictorial view is not true size
+    sizes = {}
+    for path in out['paths']:
+        ents = _entities(path)
+        assert ents, path
+        assert {e['layer'] for e in ents} == {'VISIBLE'}
+        assert not [e for e in ents if e['type'] in ('TEXT', 'SOLID')]
+        x0, y0, x1, y1 = _bbox(ents)
+        assert abs(x0) < 1e-6 and abs(y0) < 1e-6  # the part sits on the origin
+        sizes[os.path.basename(path)] = (round(x1 - x0, 1), round(y1 - y0, 1))
+    # The model is 80 x 30 x 6 mm; the DXF lines are that size, not the sheet's half size.
+    assert sizes == {'p-FRONT.dxf': (80.0, 6.0), 'p-TOP.dxf': (80.0, 30.0), 'p-RIGHT.dxf': (30.0, 6.0)}
+    text = open(out['paths'][1], encoding='ascii').read()
     assert '$INSUNITS\n 70\n4\n' in text  # millimetres
-
-
-def test_cut_dxf_name_follows_part_number_and_rev():
-    from drawing_editor.exports import cut_file_name
-    assert cut_file_name({'properties': {'pn': 'PRT-0022', 'rev': 'A'}}, 'x.dxf') == 'PRT-0022_A.dxf'
-    assert cut_file_name({'properties': {'pn': 'PRT-0022', 'rev': ''}}, 'x.dxf') == 'PRT-0022.dxf'   # before approval
-    assert cut_file_name({'properties': {'pn': '', 'rev': 'A'}}, 'x.dxf') == 'x.dxf'                # no number yet
-
-
-def test_cut_dxf_writes_each_contour_as_one_closed_polyline_with_true_arcs(tmp_path):
-    import math
-    from drawing_editor import exports
-    from sheet2d.viewsheet import clear_view_geometry, register_view_geometry
-    clear_view_geometry('dxa:')
-    half = math.tan(math.pi / 4.0)          # a half turn: bulge tan(180 deg / 4) = 1
-    register_view_geometry('dxa:top', {'name': 'top', 'extent': (0, 40, 0, 20), 'lines': [
-        {'kind': 'poly', 'pts': [(0, 0), (40, 0)], 'style': 'vis'}], 'cut': {'thickness': 3.0, 'open': 0, 'loops': [
-            {'kind': 'loop', 'pts': [(0, 0), (40, 0), (40, 20), (0, 20)], 'bulge': [0, 0, 0, 0], 'closed': True},
-            {'kind': 'circle', 'c': (10, 10), 'r': 4.0},
-            # an obround slot: two straight sides, two half-round ends
-            {'kind': 'loop', 'pts': [(20, 8), (30, 8), (30, 12), (20, 12)], 'bulge': [0, half, 0, half],
-             'closed': True}]}})
-    doc, _ = _go(None, 'add_sheet', id='s1')
-    doc, _ = _go(doc, 'set_sheet_scale', sheet='s1', scale='2:1')
-    doc, _ = _go(doc, 'place_view', id='v1', sheet='s1', x=100, y=100, w=100, h=60, geom='dxa:top', label='TOP')
-    out = exports.export_dxf(doc, str(tmp_path / 'c.dxf'), content='views')
-    path = out['paths'][0]
-    ents = _entities(path)
-    circles = [e for e in ents if e['type'] == 'CIRCLE']
-    assert len(circles) == 1 and circles[0]['g'][40] == [4.0]
-    assert (circles[0]['g'][10], circles[0]['g'][20]) == ([10.0], [10.0])
-    polys = [e for e in ents if e['type'] == 'POLYLINE']
-    assert len(polys) == 2 and all(e['g'][70] == ['1'] for e in polys)   # closed
-    text = open(path, encoding='ascii').read()
-    assert text.count(' 42\n1.000000000\n') == 2                         # the slot's two round ends
-    check = _loose_ends(path)
-    assert check['loose_ends'] == 0 and check['closed_contours'] == 3 and check['arcs'] == 2
-
-
-def test_cut_dxf_needs_a_cut_outline_and_a_known_content(tmp_path):
-    from drawing_editor import exports
-    from sheet2d.viewsheet import clear_view_geometry, register_view_geometry
-    doc, _ = _go(None, 'add_sheet', id='s1')
-    doc, _ = _go(doc, 'place_view', id='v1', sheet='s1', x=100, y=100, w=40, h=40)
-    with pytest.raises(ValueError, match='no cut outline'):
-        exports.export_dxf(doc, str(tmp_path / 'n.dxf'), content='views')
-    with pytest.raises(ValueError, match='sheet, views'):
-        exports.export_dxf(doc, str(tmp_path / 'n.dxf'), content='parts')
-    clear_view_geometry('dxo:')
-    register_view_geometry('dxo:top', {'name': 'top', 'extent': (0, 1, 0, 1), 'lines': [], 'cut': {
-        'thickness': 1.0, 'open': 2, 'loops': [{'kind': 'circle', 'c': (0, 0), 'r': 1.0}]}})
-    doc, _ = _go(doc, 'place_view', id='v2', sheet='s1', x=10, y=10, w=40, h=40, geom='dxo:top', label='TOP')
-    with pytest.raises(ValueError, match='2 open piece'):
-        exports.export_dxf(doc, str(tmp_path / 'n.dxf'), content='views')
 
 
 def test_full_sheet_dxf_still_has_the_frame_title_block_and_text(tmp_path, plate_step):
@@ -176,52 +110,75 @@ def test_full_sheet_dxf_still_has_the_frame_title_block_and_text(tmp_path, plate
     assert [e for e in ents if e['type'] == 'TEXT']
 
 
-def _jig_plate(path):
-    """A 60 x 40 x 5 plate: a hole, a half-round notch in the edge (an arc that turns the other way), and a blind
-    2 mm pocket from the top that a laser must not cut."""
+def test_views_only_writes_true_circles_and_arcs(tmp_path):
+    from drawing_editor import exports
+    from sheet2d.viewsheet import clear_view_geometry, register_view_geometry
+    clear_view_geometry('dxa:')
+    register_view_geometry('dxa:top', {'name': 'top', 'extent': (-5, 45, -5, 25), 'lines': [
+        {'kind': 'poly', 'pts': [(0, 0), (40, 0), (40, 20), (0, 20)], 'closed': True, 'style': 'vis'},
+        {'kind': 'circle', 'c': (10, 10), 'r': 4.0, 'style': 'vis'},
+        {'kind': 'arc', 'c': (30, 10), 'r': 3.0, 'a0': 3.0, 'a1': 0.5, 'style': 'vis'},
+        # The far edge of a through hole lies right under the near one: cut once, not twice.
+        {'kind': 'circle', 'c': (10.0002, 10), 'r': 4.0, 'style': 'vis'},
+        {'kind': 'arc', 'c': (30, 10), 'r': 3.0, 'a0': 0.5, 'a1': 3.0, 'style': 'vis'},
+        {'kind': 'poly', 'pts': [(40, 20), (40, 0)], 'style': 'vis'},
+        {'kind': 'poly', 'pts': [(40, 0), (40, 20)], 'style': 'vis'},
+        {'kind': 'poly', 'pts': [(0, 10), (40, 10)], 'style': 'ctr'},
+        {'kind': 'poly', 'pts': [(0, 5), (40, 5)], 'style': 'hid'},
+        {'kind': 'poly', 'pts': [(0, 15), (40, 15)], 'style': 'thin'},
+    ]})
+    doc, _ = _go(None, 'add_sheet', id='s1')
+    doc, _ = _go(doc, 'set_sheet_scale', sheet='s1', scale='2:1')
+    doc, _ = _go(doc, 'place_view', id='v1', sheet='s1', x=100, y=100, w=100, h=60, geom='dxa:top', label='TOP')
+    out = exports.export_dxf(doc, str(tmp_path / 'c.dxf'), content='views')
+    ents = _entities(out['paths'][0])
+    circles = [e for e in ents if e['type'] == 'CIRCLE']
+    arcs = [e for e in ents if e['type'] == 'ARC']
+    assert len(circles) == 1 and circles[0]['g'][40] == [4.0]
+    assert (circles[0]['g'][10], circles[0]['g'][20]) == ([10.0], [10.0])
+    assert len(arcs) == 1 and arcs[0]['g'][40] == [3.0]
+    # a0 = 3.0 down to a1 = 0.5 rad is the same arc as 0.5 up to 3.0 counter-clockwise (DXF arcs run CCW)
+    assert (round(arcs[0]['g'][50][0], 3), round(arcs[0]['g'][51][0], 3)) == (28.648, 171.887)
+    # centre, hidden and tangent lines are not part outline: only the 40 x 20 outline, the one edge line (drawn
+    # twice, once each way), the circle and the arc are cut
+    assert len([e for e in ents if e['type'] in ('POLYLINE', 'LINE')]) == 2
+    assert _bbox(ents) == (0.0, 0.0, 40.0, 20.0)
+
+
+def test_views_only_needs_view_lines_and_a_known_content(tmp_path):
+    from drawing_editor import exports
+    doc, _ = _go(None, 'add_sheet', id='s1')
+    doc, _ = _go(doc, 'place_view', id='v1', sheet='s1', x=100, y=100, w=40, h=40)
+    with pytest.raises(ValueError, match='no view'):
+        exports.export_dxf(doc, str(tmp_path / 'n.dxf'), content='views')
+    with pytest.raises(ValueError, match='sheet, views'):
+        exports.export_dxf(doc, str(tmp_path / 'n.dxf'), content='parts')
+
+
+def test_views_only_dxf_of_an_exact_step_view_has_the_hole_as_a_circle(tmp_path):
+    pytest.importorskip('OCP')
+    pytest.importorskip('vtk')
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
     from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
     from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
     from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
-    shape = BRepPrimAPI_MakeBox(60.0, 40.0, 5.0).Shape()
-    for x, y, r in ((20.0, 20.0, 4.0), (60.0, 30.0, 5.0)):
-        tool = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(x, y, -1.0), gp_Dir(0.0, 0.0, 1.0)), r, 7.0).Shape()
-        shape = BRepAlgoAPI_Cut(shape, tool).Shape()
-    shape = BRepAlgoAPI_Cut(shape, BRepPrimAPI_MakeBox(gp_Pnt(35.0, 5.0, 3.0), 10.0, 10.0, 3.0).Shape()).Shape()
+    from drawing_editor import exports
+    from sheet2d.viewsheet import build_step_sheet
+    plate = BRepPrimAPI_MakeBox(60.0, 40.0, 5.0).Shape()
+    hole = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(20.0, 20.0, -1.0), gp_Dir(0.0, 0.0, 1.0)), 4.0, 7.0).Shape()
+    step = tmp_path / 'plate.step'
     writer = STEPControl_Writer()
-    writer.Transfer(shape, STEPControl_AsIs)
-    assert writer.Write(str(path)) == 1
-    return str(path)
-
-
-def test_cut_dxf_of_an_exact_step_is_closed_and_leaves_blind_pockets_uncut(tmp_path):
-    pytest.importorskip('OCP')
-    pytest.importorskip('vtk')
-    from drawing_editor import docio, exports
-    from sheet2d.viewsheet import build_step_sheet, clear_view_geometry
-    step = _jig_plate(tmp_path / 'plate.step')
-    clear_view_geometry('dxp:')
-    doc, _report = build_step_sheet(step, 'PLATE', key='dxp', mode='exact', sheet_scale='1:2')
-    doc = _named(doc, rev='A')
+    writer.Transfer(BRepAlgoAPI_Cut(plate, hole).Shape(), STEPControl_AsIs)
+    assert writer.Write(str(step)) == 1
+    doc, _report = build_step_sheet(str(step), 'PLATE', key='dxp', mode='exact', sheet_scale='1:2')
     out = exports.export_dxf(doc, str(tmp_path / 'pl.dxf'), content='views')
-    assert [os.path.basename(p) for p in out['paths']] == ['PRT-0042_A.dxf']
-    ents = _entities(out['paths'][0])
+    top = next(p for p in out['paths'] if p.endswith('-TOP.dxf'))
+    ents = _entities(top)
     x0, y0, x1, y1 = _bbox(ents)
     assert (round(x1 - x0, 2), round(y1 - y0, 2)) == (60.0, 40.0)
     holes = [e for e in ents if e['type'] == 'CIRCLE']
-    assert len(holes) == 1 and abs(holes[0]['g'][40][0] - 4.0) < 1e-6
-    assert abs(holes[0]['g'][10][0] - 20.0) < 1e-6 and abs(holes[0]['g'][20][0] - 20.0) < 1e-6
-    check = _loose_ends(out['paths'][0])
-    # the outline (with its notch) and the hole; the blind pocket is not a contour
-    assert check['loose_ends'] == 0 and check['closed_contours'] == 2 and check['arcs'] == 1
-    # The drawing file keeps the cut outline, so the release re-export (no STEP, engine_cli) writes the same file.
-    saved = str(tmp_path / 'PRT-0042.srdrawing')
-    docio.save(doc, saved)
-    clear_view_geometry('dxp:')
-    opened = docio.open_file(saved)['document']
-    os.makedirs(str(tmp_path / 'again'))
-    again = exports.export_dxf(opened, str(tmp_path / 'again' / 'x.dxf'), content='views')
-    assert open(again['paths'][0]).read() == open(out['paths'][0]).read()
+    assert len(holes) == 1 and abs(holes[0]['g'][40][0] - 4.0) < 1e-3
+    assert abs(holes[0]['g'][10][0] - 20.0) < 1e-3 and abs(holes[0]['g'][20][0] - 20.0) < 1e-3
 
 
 # ---- picked at export: the editor and Save to vault ----
@@ -243,13 +200,13 @@ def test_editor_offers_both_dxf_contents_and_exports_the_one_picked(tmp_path, pl
     assert dxf['default'] == 'sheet'
     assert [c[0] for c in dxf['choices']] == ['sheet', 'views']
     out = ses.command('export_dxf', {'content': 'views'})
-    assert [os.path.basename(p) for p in out['paths']] == ['e.dxf'] and out['view'] == 'TOP'
+    assert [os.path.basename(p) for p in out['paths']] == ['e-FRONT.dxf', 'e-TOP.dxf', 'e-RIGHT.dxf']
     assert ses.exports['dxf'] == out['paths'][0]
     out = ses.command('export_dxf', {})
     assert [os.path.basename(p) for p in out['paths']] == ['e.dxf']
 
 
-def test_save_to_vault_sends_the_one_cut_dxf(tmp_path, monkeypatch, plate_step):
+def test_save_to_vault_sends_every_views_only_dxf(tmp_path, monkeypatch, plate_step):
     from drawing_editor.session import Session
     from srdp_lifecycle import flow
     seen = {}
@@ -261,8 +218,7 @@ def test_save_to_vault_sends_the_one_cut_dxf(tmp_path, monkeypatch, plate_step):
     monkeypatch.setattr(Session, '_vault', lambda self, a: None)
     ses = Session(_plate_sheet(plate_step, 'dxw'), path=str(tmp_path / 'w.srdrawing'), work={'folder': str(tmp_path)})
     ses.command('save_to_vault', {'wanted': ['drawing_pdf', 'drawing_dxf'], 'dxf_content': 'views'})
-    assert [os.path.basename(p) for p in seen['files']['drawing_dxf']] == ['w.dxf']
-    assert open(seen['files']['drawing_dxf'][0], encoding='ascii').read().count('POLYLINE') == 1
+    assert [os.path.basename(p) for p in seen['files']['drawing_dxf']] == ['w-FRONT.dxf', 'w-TOP.dxf', 'w-RIGHT.dxf']
     ses.command('save_to_vault', {'wanted': ['drawing_pdf', 'drawing_dxf'], 'dxf_content': 'sheet'})
     assert [os.path.basename(p) for p in seen['files']['drawing_dxf']] == ['w.dxf']
 

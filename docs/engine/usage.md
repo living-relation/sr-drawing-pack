@@ -30,7 +30,7 @@ editor. Every step in between is automatic and runs in a fixed order; none of th
 When the drawing is ready, press **Save to vault** in the editor. Pick the **Part type** from sparkCAD's own list (laser / plasma
 cut, CNC router, tube laser, 3D print MJF or FFF, cable, assembly, other, or whatever sparkCAD's Engineers have set up;
 ADR-092, ADR-109). The list is read from sparkCAD when you sign in and kept for offline use. The type sets which
-outputs are ticked and what the DXF holds (the one closed cut outline at 1:1, `<part number>_<rev>.dxf`, ADR-116, for types that need a DXF or an NC program; the full sheet
+outputs are ticked and what the DXF holds (views only at 1:1 for types that need a DXF or an NC program; the full sheet
 for the rest), the drawing file keeps the pick, and sparkCAD sets it on the item when you save, so its required-files
 checklist applies. Before you pick, it follows the part number's kind (ASY / SUB assembly, CBL cable, else other). Tick the outputs, attach maker files made by other software (.nc, G-code, .3mf or .gcode.3mf) by path, log in if the vault asks, and press
 **Save to vault**. The editor writes the PDF (and DXF or drawing file when ticked), builds the package folder
