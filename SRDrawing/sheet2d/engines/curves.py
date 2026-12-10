@@ -227,12 +227,12 @@ def _one_way(ring, cx, cy):
     """True when the points run one way round the center. Two edges on the same round edge, joined end to end,
     can fold back along it: as one arc that chain would be drawn the long way round, a near-full circle that is
     not in the model (the stray AOI circles, 2026-12-09)."""
-    import numpy as np
-    pts = np.asarray(ring, float)
-    ang = np.arctan2(pts[:, 1] - cy, pts[:, 0] - cx)
-    d = (np.diff(ang) + math.pi) % (2.0 * math.pi) - math.pi
-    turn = float(d.sum())
-    total = float(np.abs(d).sum())
+    # Plain Python: sheet2d bundles nothing Fusion lacks (no numpy).
+    atan2, pi, twopi = math.atan2, math.pi, 2.0 * math.pi
+    ang = [atan2(y - cy, x - cx) for x, y in ring]
+    d = [(b - a + pi) % twopi - pi for a, b in zip(ang, ang[1:])]
+    turn = sum(d)
+    total = sum(abs(v) for v in d)
     return total <= 1e-9 or abs(turn) >= 0.9 * total
 
 
