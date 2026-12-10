@@ -109,8 +109,18 @@ def test_a_screw_from_the_side_is_thick_major_thin_minor_and_its_end_line():
                                      wire=True)
     assert sorted(_mean_x(ln) for ln in lines if ln['style'] == 'vis' and ln['thread_part'] == 'major') == [-3.0, 3.0]
     assert sorted(_mean_x(ln) for ln in lines if ln['style'] == 'thr') == [-2.5, 2.5]
-    ends = [ln for ln in lines if ln['thread_part'] == 'end']
-    assert len(ends) == 1 and all(abs(p[1] - 10.0) < 1e-9 for p in ends[0]['pts'])
+    ends = sorted((ln for ln in lines if ln['thread_part'] == 'end'), key=lambda ln: ln['pts'][0][1])
+    # z=0 is the tip, where the thread runs out: its outline closes the screw across the major diameter.
+    # z=10 is where the thread stops on the shank: the thread-end line.
+    assert [round(ln['pts'][0][1], 6) for ln in ends] == [0.0, 10.0]
+    assert all(abs(abs(ln['pts'][0][0]) - 3.0) < 1e-9 and abs(abs(ln['pts'][-1][0]) - 3.0) < 1e-9 for ln in ends)
+
+
+def test_a_slanted_screw_shows_both_ends_at_its_major_diameter():
+    t = np.array([0.0, -0.8, 0.6])
+    lines, _infos = xq._thread_lines([SCREW], t, (1, 0, 0), np.cross(t, (1, 0, 0)), None, None, 1.0, 0.01, 0.01,
+                                     wire=True)
+    assert len([ln for ln in lines if ln['thread_part'] == 'end' and ln['style'] == 'vis']) == 2
 
 
 def test_thread_teeth_silhouettes_are_dropped_from_the_side():
@@ -145,3 +155,28 @@ def test_a_slanted_screw_keeps_its_outline_lines():
     lines, infos = xq._thread_lines([SCREW], t, (1, 0, 0), np.cross(t, (1, 0, 0)), None, None, 1.0, 0.01, 0.01,
                                     wire=True)
     assert infos == [] and len([ln for ln in lines if ln['thread_part'] == 'major']) == 2
+
+
+def test_a_round_edge_square_to_the_thread_stays():
+    """The screw's tip circle and the shank under the head lie in the thread's zone but are real ends."""
+    ring = np.array([[2.5 * math.cos(a), 2.5 * math.sin(a), 10.0] for a in np.linspace(0, 2 * math.pi, 40)])
+    assert xq._end_circle(ring, [SCREW], [0])
+    seam = np.array([[2.5, 0.0, z] for z in np.linspace(1.0, 9.0, 40)])
+    assert not xq._end_circle(seam, [SCREW], [0])
+
+
+def test_a_modeled_screw_keeps_its_tip_and_its_thread_end_in_every_view():
+    import thread_parts as tp
+    import tempfile
+    from sheet2d.engines import normalize_lines  # noqa: F401
+    path = os.path.join(tempfile.mkdtemp(), 'screw.step')
+    tp.write_step(path, [(tp.screw(), 'M6 screw')])
+    views, _ = xq._render(path, ['front', 'trimetric'], workers=1, small_pct=0)[:2]
+    front = [ln for ln in views['front']['lines'] if ln.get('thread_part') == 'end']
+    # Tip at z=16 and the thread's end near z=1, each across the major diameter (6 mm).
+    ys = sorted(round(np.mean([p[1] for p in ln['pts']]), 1) for ln in front)
+    assert len(ys) == 2 and ys[1] - ys[0] > 13
+    for ln in front:
+        xs = [p[0] for p in ln['pts']]
+        assert max(xs) - min(xs) > 5.5
+    assert len([ln for ln in views['trimetric']['lines'] if ln.get('thread_part') == 'end']) >= 2

@@ -72,3 +72,16 @@ def test_a_cut_circle_is_an_arc_not_a_polyline(tmp_path):
     assert arcs
     assert abs(arcs[0]['r'] - 5.0) < 1e-4
     assert all(not (line['kind'] == 'circle' and abs(line['r'] - 5.0) < 0.1) for line in views['top']['lines'])
+
+
+def test_a_chain_that_folds_back_along_an_arc_is_not_a_near_full_circle():
+    """Two edges on one round edge, joined end to end, run out and back: never one arc drawn the long way
+    round (the stray AOI circles, 2026-12-09)."""
+    import math
+    from sheet2d.engines.curves import fit_arc
+    out = [(32.0 * math.cos(a), 32.0 * math.sin(a)) for a in [math.radians(d) for d in range(82, 45, -1)]]
+    back = [(32.0 * math.cos(a), 32.0 * math.sin(a)) for a in [math.radians(d) for d in range(46, 136)]]
+    forth = [(32.0 * math.cos(a), 32.0 * math.sin(a)) for a in [math.radians(d) for d in range(135, 89, -1)]]
+    assert fit_arc(out + back + forth, 0.05) is None
+    one = fit_arc(back, 0.05)
+    assert one and abs(abs(one['a1'] - one['a0']) - math.radians(89)) < 0.02

@@ -81,7 +81,7 @@ def threads(out, log):
     tp.write_step(step, [(tp.moved(tp.screw(), 40), 'M6 screw'), (tp.tapped_block(), 'tapped block')])
     t0 = time.perf_counter()
     doc, report = build_step_sheet(step, 'THREAD PROOF', key='proof', mode='exact', sheet_scale='2:1',
-                                   styles={'front': 'hidden_dashed'}, small_pct=0)
+                                   small_pct=0)
     log['threads_sheet_s'] = round(time.perf_counter() - t0, 3)
     log['views'] = report['views']
     from sheet2d.viewsheet import view_geometry
@@ -102,7 +102,7 @@ def threads(out, log):
     log['render_real_threads_on_s'] = _time_render(doc)
     _save(doc, out, '2_threads_on')
     # Parent change -> the detail redraws from the parent's new lines.
-    doc, _ = _go(doc, 'set_view_style', id='v_front', style='visible')
+    doc, _ = _go(doc, 'set_view_style', id='v_front', tangent='hidden')
     _save(doc, out, '3_parent_changed_pending')  # blank + Out of date until the redraw
     t0 = time.perf_counter()
     refresh_views(doc, step)

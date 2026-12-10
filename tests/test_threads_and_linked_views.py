@@ -178,7 +178,8 @@ def test_a_modeled_screw_draws_the_symbol_not_its_teeth(tmp_path):
     view = views['front']
     assert len(view['threads']) == 1 and abs(view['threads'][0]['pitch'] - 1.0) < 0.01
     parts = [line.get('thread_part') for line in view['lines'] if 'thread' in line]
-    assert parts.count('major') == 2 and parts.count('minor') == 2 and parts.count('end') == 1
+    # Two end lines: the thread's end on the shank and the tip's outline (Dan, 2026-12-09).
+    assert parts.count('major') == 2 and parts.count('minor') == 2 and parts.count('end') == 2
     # No teeth: nothing else drawn between the major lines over the threaded length.
     for line in view['lines']:
         if 'thread' in line or line['kind'] != 'poly':

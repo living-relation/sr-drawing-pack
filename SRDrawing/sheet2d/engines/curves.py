@@ -223,6 +223,22 @@ def arc_points(line, n=24):
     return pts
 
 
+def _one_way(ring, cx, cy):
+    """True when the points run one way round the center. Two edges on the same round edge, joined end to end,
+    can fold back along it: as one arc that chain would be drawn the long way round, a near-full circle that is
+    not in the model (the stray AOI circles, 2026-12-09)."""
+    turn = 0.0
+    total = 0.0
+    prev = math.atan2(ring[0][1] - cy, ring[0][0] - cx)
+    for p in ring[1:]:
+        a = math.atan2(p[1] - cy, p[0] - cx)
+        d = (a - prev + math.pi) % (2.0 * math.pi) - math.pi
+        turn += d
+        total += abs(d)
+        prev = a
+    return total <= 1e-9 or abs(turn) >= 0.9 * total
+
+
 def fit_arc(pts, tol):
     """An open arc, or None. A gentle curve is not a giant circle."""
     ring = list(pts)
@@ -243,6 +259,8 @@ def fit_arc(pts, tol):
     if residual > max(tol, 0.02 * max(diag, 1e-6)):
         return None
     if not _sagitta_ok(ring, cx, cy, r, max(tol, 0.11 * r), False):
+        return None
+    if not _one_way(ring, cx, cy):
         return None
     a0 = math.atan2(ring[0][1] - cy, ring[0][0] - cx)
     a1 = math.atan2(ring[-1][1] - cy, ring[-1][0] - cx)

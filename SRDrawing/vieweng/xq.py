@@ -1138,6 +1138,8 @@ def _thread_lines(threads, toward, right, up, image, to_win, dz, px, defl, wire=
             vis = np.ones(len(dense), bool) if wire else _visible(dense, image, to_win, tol)
         elif len(vis) != len(dense):
             vis = np.interp(np.linspace(0, 1, len(dense)), np.linspace(0, 1, len(vis)), vis.astype(float)) > 0.5
+        if part == 'end' and not wire:
+            vis = _close_gaps(vis, 0.3)
         flat = np.c_[dense @ rt, dense @ ut]
         for keep, sty in ((vis, style), (~vis if hidden and not wire else None, 'hid')):
             if keep is None:
@@ -1177,7 +1179,9 @@ def _thread_lines(threads, toward, right, up, image, to_win, dz, px, defl, wire=
             # A screw's end line runs through its core: each point is tested where the core's front face is.
             lift = np.zeros_like(across) if internal else 0.98 * np.sqrt(np.maximum(r0 * r0 - across ** 2, 0.0))
             for end, stops in zip((z0, z1), ends):
-                if stops:
+                # A thread that stops in material gets its thread-end line; a screw's thread that runs out at
+                # the tip gets the tip's outline across its major diameter, so the end is closed.
+                if stops or not internal:
                     run = o + end * a + across[:, None] * w
                     seen = None if wire else _visible(_densify(run + lift[:, None] * t, max(px, 1e-6)), image,
                                                       to_win, tol)
@@ -1198,6 +1202,14 @@ def _thread_lines(threads, toward, right, up, image, to_win, dz, px, defl, wire=
                 z = np.linspace(z0, z1, 2)
                 for side in (1.0, -1.0):
                     emit(o + z[:, None] * a + side * r1 * w, 'vis', index, 'major', min_len=0.5 * r0)
+                # Each end at the major diameter: the visible part of its ellipse (the tip's outline, or the
+                # thread-end line where the thread stops on the shank).
+                e1 = w
+                e2 = np.cross(a, e1)
+                th = np.linspace(0.0, 2.0 * np.pi, 97)
+                ring = r1 * (np.cos(th)[:, None] * e1 + np.sin(th)[:, None] * e2)
+                for end in (z0, z1):
+                    emit(o + end * a + ring, 'vis', index, 'end', min_len=0.25 * r1)
             elif not any(abs(rr - r1) < 0.04 * r1 and np.linalg.norm((c - o) - ((c - o) @ a) * a) < 0.08 * r1
                          for c, rr in rims):
                 e1 = rt - (rt @ a) * a
@@ -1253,6 +1265,37 @@ def _thread_lines(threads, toward, right, up, image, to_win, dz, px, defl, wire=
             # An end arc is never dashed: it is the end view's own mark.
             lines[before:] = [line for line in lines[before:] if line['style'] != 'hid']
     return lines, infos
+
+
+def _close_gaps(vis, share):
+    """Fill the sight gaps shorter than `share` of a line that are seen on both sides: an end line crosses the
+    thread's own teeth, so the depth test flickers along it."""
+    import numpy as np
+    vis = np.asarray(vis, bool).copy()
+    on = np.nonzero(vis)[0]
+    if len(on) < 2:
+        return vis
+    limit = max(1, int(share * len(vis)))
+    for a, b in zip(on[:-1], on[1:]):
+        if 1 < b - a <= limit + 1:
+            vis[a:b] = True
+    return vis
+
+
+def _end_circle(pts, threads, sides):
+    """True when an edge's points lie in one plane square to a side thread's axis, at one radius from it."""
+    import numpy as np
+    if len(pts) < 3:
+        return False
+    for index in sides:
+        origin, axis, r0, r1 = threads[index][:4]
+        a = np.asarray(axis, float)
+        rel = pts - np.asarray(origin, float)
+        z = rel @ a
+        rad = np.linalg.norm(rel - z[:, None] * a, axis=1)
+        if np.ptp(z) < 0.02 * r1 and np.ptp(rad) < 0.05 * r1 and rad.mean() > 0.5 * r0:
+            return True
+    return False
 
 
 def _thread_zone(segments, threads, sides):
@@ -2181,6 +2224,12 @@ def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward
         spans = np.cumsum(np.r_[0, counts])
         inside = _thread_zone(points[:, None, :], *thread_sides)
         whole = np.add.reduceat(inside.astype(int), spans[:-1]) == counts
+        if whole.any():
+            # A round edge square to a thread's axis is a real end (the screw's tip, the shank under the head):
+            # it stays. Only the modeling's leftovers along the thread go.
+            for e in np.nonzero(whole)[0]:
+                if _end_circle(points[spans[e]:spans[e + 1]], *thread_sides):
+                    whole[e] = False
         if whole.any():
             keep_edge = ~whole
             kept = np.nonzero(keep_edge)[0]
