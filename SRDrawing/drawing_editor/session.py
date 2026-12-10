@@ -111,8 +111,8 @@ class Session(object):
                     continue
                 key = el.get('geom')
                 geom = view_geometry(key)
-                if geom is None or el.get('kind') == 'detail':
-                    continue
+                if geom is None or el.get('kind') in ('detail', 'section'):
+                    continue  # a section is made from its cut (_sync_sections)
                 want = display_of(el)
                 have = display_of(geom)
                 if want == have and geometry_pct(geom) == pct:
@@ -133,7 +133,15 @@ class Session(object):
                                          % (el.get('label') or el['id']))
                     register_view_geometry(key, dict(geom, lines=lines, tangent=want[2]))
                 done.append(el['id'])
-        return done
+        return done + self._sync_sections(doc)
+
+    def _sync_sections(self, doc):
+        """Section views (ADR-117) whose cut, parent, switch or display changed are made again from the model.
+        Without the model they stay blank with "Out of date" (never old lines)."""
+        if self.step is None:
+            return []
+        from sheet2d.viewsheet import refresh_sections
+        return refresh_sections(doc, self.step)
 
     def _set_view_display(self, a):
         """One view's display mode, quality and tangent edges; its lines are made again to match. Undo puts
@@ -197,6 +205,7 @@ class Session(object):
     def _engine(self, name, args):
         def change(doc):
             out = execute(doc, name, args)
+            self._sync_sections(out['document'])
             return out['document'], out['result']
         return self._edit(change)
 
@@ -240,8 +249,8 @@ class Session(object):
                 self.sheet_id = self.doc['sheets'][0]['id']
             return result
         if name == 'set_real_threads':
-            # "Show real threads" on a detail or section view (ADR-114). Lines come from the parent at every
-            # render, so nothing is projected.
+            # "Show real threads" on a detail or section view (ADR-114). A detail's lines come from the parent at
+            # every render; a section is cut again from the model (ADR-117).
             _s, el = links.find_view(self.doc, a['id'])
             if el.get('kind') not in ('detail', 'section'):
                 raise ValueError('Show real threads is for detail and section views')

@@ -362,24 +362,38 @@ def _view_style(name, styles):
     return value
 
 
-def _render(step, names, workers=None, mode='exact', tangents=None, styles=None, qualities=None, small_pct=None):
+def _render(step, names, workers=None, mode='exact', tangents=None, styles=None, qualities=None, small_pct=None,
+            given=None):
+    """given (section views, ADR-117): {'shape', 'key', 'bases': {name: (toward, right, up)}, 'threads',
+    'cutoff'} draws an already cut shape from its own directions instead of reading `step`."""
     import time
     import numpy as np
     from sheet2d.engines import apply_tangent
-    from sheet2d.project import _basis
+    from sheet2d.project import _basis as _named_basis
+    bases = (given or {}).get('bases') or {}
+
+    def _basis(name):
+        return bases[name] if name in bases else _named_basis(name)
+
     t0 = time.perf_counter()
     view_styles = {name: _view_style(name, styles) for name in names}
     view_tangents = {name: _tangent_setting(name, tangents) for name in names}
     view_qualities = {name: _view_quality(name, qualities, mode) for name in names}
-    sha = _hash(step)
-    shape, read_s, from_step, part_names = load_shape(step, sha)
+    if given:
+        sha = given['key']
+        shape, read_s, from_step, part_names = given['shape'], 0.0, False, []
+    else:
+        sha = _hash(step)
+        shape, read_s, from_step, part_names = load_shape(step, sha)
     # A loose sheet face is not part of a solid. It must not stretch the view.
     shape = _solids(shape)
     lo, hi = _bbox(shape)
     small_pct = small_part_pct(small_pct)
     cutoff = small_pct / 100.0 * float(np.max(hi - lo))
+    if given and given.get('cutoff') is not None:
+        cutoff = given['cutoff']  # the whole model's, not the cut half's
     # Depth pixels follow the sheet scale the mesh views would pick, about 0.02 mm on paper.
-    scale = _rough_scale(lo, hi, names)
+    scale = _rough_scale(lo, hi, names, bases)
     defl = PAPER_DEFL / max(scale, 1e-6)
     size = float(np.linalg.norm(hi - lo))
     full_res = int(min(MAX_RES, max(512, (size * scale) / PAPER_PX)))
@@ -395,7 +409,7 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
         mesh_s = time.perf_counter() - t_mesh
         edge_s = 0.0
     else:
-        repeated = _repeated_build(shape, defl, step_len, part_names, workers, cutoff)
+        repeated = None if given else _repeated_build(shape, defl, step_len, part_names, workers, cutoff)
         if repeated is None:
             V, F, CN = _mesh_arrays(shape, defl)
             mesh_s = time.perf_counter() - t_mesh
@@ -418,6 +432,8 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
                 repeated
         V, F, CN, points, counts, tangent, analytic, hardware, unique_solids, faceted, threads = _save_build(
             key, (V, F, CN, points, counts, tangent, analytic, hardware, unique_solids, faceted, threads))
+    if given and given.get('threads') is not None:
+        threads = given['threads']
     depth = _Depth(V, F)
     views = {}
     per = {}
@@ -624,14 +640,14 @@ def _corners(lo, hi):
     return np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
 
 
-def _rough_scale(lo, hi, names):
+def _rough_scale(lo, hi, names, bases=None):
     """A sheet-like scale so the depth buffer is about 0.02 mm on paper. Not the sheet layout."""
     import numpy as np
     from sheet2d.project import _basis
     corners = _corners(lo, hi)
     span = 1.0
     for name in names:
-        _c, right, up = _basis(name)
+        _c, right, up = (bases or {}).get(name) or _basis(name)
         r = np.array(right, float)
         u = np.array(up, float)
         span = max(span, float(np.ptp(corners @ r)), float(np.ptp(corners @ u)))
@@ -2485,3 +2501,198 @@ def _chain(projected, segs, tol):
             chain.append(flat3[index[point]])
         out.append(chain)
     return out
+
+
+# Section views (ADR-117): the model cut by the section plane, seen square to it, with the cut faces hatched.
+SECTION_TAG = 'sec1'
+
+
+def section_basis(toward, up_hint):
+    """(toward, right, up) of a view that looks along -toward, with up as close to up_hint as it can be."""
+    import numpy as np
+    t = np.asarray(toward, float)
+    t = t / np.linalg.norm(t)
+    hint = np.asarray(up_hint, float)
+    hint = hint - (hint @ t) * t
+    if np.linalg.norm(hint) < 1e-6:
+        hint = np.array([0.0, 0.0, 1.0]) if abs(t[2]) < 0.85 else np.array([0.0, 1.0, 0.0])
+        hint = hint - (hint @ t) * t
+    up = hint / np.linalg.norm(hint)
+    right = np.cross(up, t)
+    return tuple(t), tuple(right / np.linalg.norm(right)), tuple(up)
+
+
+def _section_key(sha, origin, toward, up, real_threads, pct):
+    import hashlib
+    text = '%s|%s|%s|%s|%s|%s|%s' % (sha, SECTION_TAG, ['%.4f' % v for v in origin], ['%.6f' % v for v in toward],
+                                     ['%.6f' % v for v in up], bool(real_threads), pct)
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def _hatch_to_outline(loops, threads, origin, toward, right, up):
+    """Cut-face loops with each cut thread's teeth taken to its outline: a hole's hatch runs to the minor
+    diameter, a screw's to the major (ISO 6410). The teeth's own lines are dropped like any side view's
+    (ADR-114), so the hatch and the thread symbol meet on one line."""
+    import numpy as np
+    o = np.asarray(origin, float)
+    t = np.asarray(toward, float)
+    r = np.asarray(right, float)
+    u = np.asarray(up, float)
+    out = [np.asarray(loop, float) for loop in loops]
+    for th_origin, axis, r0, r1, z0, z1, internal in (th[:7] for th in threads):
+        a = np.asarray(axis, float)
+        c = np.asarray(th_origin, float)
+        if abs(a @ t) > 0.05 or abs((c - o) @ t) > 0.5 * r0:
+            continue  # the cut does not run along this thread's axis
+        p = np.array([c @ r, c @ u])
+        d = np.array([a @ r, a @ u])
+        d /= np.linalg.norm(d)
+        n = np.array([-d[1], d[0]])
+        pad = 0.04 * r1
+        keep = r0 if internal else r1
+        for loop in out:
+            rel = loop - p
+            z = rel @ d
+            side = rel @ n
+            hit = (z >= z0 - pad) & (z <= z1 + pad) & (np.abs(side) >= r0 - pad) & (np.abs(side) <= r1 + pad)
+            loop[hit] = p + np.outer(z[hit], d) + np.outer(np.sign(side[hit]) * keep, n)
+    cleaned = []
+    for loop in out:
+        if len(loop) < 3:
+            continue
+        step = np.r_[True, np.linalg.norm(np.diff(loop, axis=0), axis=1) > 1e-6]
+        loop = loop[step]
+        cleaned.append([(float(x), float(y)) for x, y in loop])
+    return cleaned
+
+
+def _cut_faces(shape, origin, toward, right, up, defl):
+    """Loops (2D, view right/up) of the faces that lie in the section plane."""
+    import numpy as np
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
+    from OCP.BRepTools import BRepTools_WireExplorer
+    from OCP.GCPnts import GCPnts_QuasiUniformDeflection
+    from OCP.GeomAbs import GeomAbs_Plane
+    from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED, TopAbs_WIRE
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+    cast_face = getattr(TopoDS, 'Face_s', None) or TopoDS.Face
+    cast_wire = getattr(TopoDS, 'Wire_s', None) or TopoDS.Wire
+    o = np.asarray(origin, float)
+    t = np.asarray(toward, float)
+    r = np.asarray(right, float)
+    u = np.asarray(up, float)
+    loops = []
+    faces = TopExp_Explorer(shape, TopAbs_FACE)
+    while faces.More():
+        face = cast_face(faces.Current())
+        faces.Next()
+        surf = BRepAdaptor_Surface(face)
+        if surf.GetType() != GeomAbs_Plane:
+            continue
+        pln = surf.Plane()
+        n = pln.Axis().Direction()
+        p = pln.Location()
+        if abs(abs(n.X() * t[0] + n.Y() * t[1] + n.Z() * t[2]) - 1.0) > 1e-6:
+            continue
+        if abs((np.array([p.X(), p.Y(), p.Z()]) - o) @ t) > max(10 * defl, 1e-4):
+            continue
+        wires = TopExp_Explorer(face, TopAbs_WIRE)
+        while wires.More():
+            wire = cast_wire(wires.Current())
+            wires.Next()
+            pts = []
+            walk = BRepTools_WireExplorer(wire, face)
+            while walk.More():
+                edge = walk.Current()
+                curve = BRepAdaptor_Curve(edge)
+                f, l = curve.FirstParameter(), curve.LastParameter()
+                sampler = GCPnts_QuasiUniformDeflection(curve, defl, f, l)
+                if sampler.IsDone() and sampler.NbPoints() >= 2:
+                    run = [sampler.Value(i + 1) for i in range(sampler.NbPoints())]
+                else:
+                    run = [curve.Value(f), curve.Value(l)]
+                run = [np.array([q.X(), q.Y(), q.Z()]) for q in run]
+                if walk.Orientation() == TopAbs_REVERSED:
+                    run.reverse()
+                pts.extend(run if not pts else run[1:])
+                walk.Next()
+            if len(pts) >= 3:
+                arr = np.array(pts)
+                loops.append([(float(x), float(y)) for x, y in zip(arr @ r, arr @ u)])
+    return loops
+
+
+def render_section(step, origin, toward, up_hint, real_threads=False, small_pct=None, style='visible',
+                   tangent=None, quality=None, workers=None, mode='exact'):
+    """A section view (ADR-117): (view, timing). The model is cut by the plane through `origin` square to
+    `toward`; the half toward the viewer is taken away. Parts under the small-part cutoff are not cut (like
+    fasteners on a drawing) and draw whole. Each cut face is a hatch region: view['hatch'] = [{'part': i, 'loops':
+    [...]}]. Modeled threads draw as the thread symbol, their teeth filled to the outline first, unless
+    real_threads shows the real cut teeth. The cut is always of the real solid; the symbol only changes how
+    it is drawn."""
+    import time
+    import numpy as np
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+    t0 = time.perf_counter()
+    t, r, u = section_basis(toward, up_hint)
+    sha = _hash(step)
+    shape, _read_s, _from_step, _names = load_shape(step, sha)
+    shape = _solids(shape)
+    lo, hi = _bbox(shape)
+    pct = small_part_pct(small_pct)
+    cutoff = pct / 100.0 * float(np.max(hi - lo))
+    size = float(np.linalg.norm(hi - lo)) + 1.0
+    o = np.asarray(origin, float)
+    tv, rv, uv = (np.asarray(v, float) for v in (t, r, u))
+    corner = o - size * rv - size * uv
+    cutter = BRepPrimAPI_MakeBox(gp_Ax2(gp_Pnt(*corner), gp_Dir(*tv), gp_Dir(*rv)), 2 * size, 2 * size, size).Shape()
+    defl = PAPER_DEFL / max(_rough_scale(lo, hi, ('section',), {'section': (t, r, u)}), 1e-6)
+    kept = []
+    threads = []
+    hatch = []
+    for index, solid in enumerate(_solid_list(shape) or [shape]):
+        slo, shi = _bbox(solid)
+        side = _corners(slo, shi) @ tv - o @ tv
+        if side.min() >= 0:
+            continue  # wholly on the side taken away
+        small = _is_small(solid, cutoff)
+        own = _find_threads(solid)
+        if small or side.max() <= 0:
+            kept.append(solid)
+            if not real_threads:
+                threads.extend(own)
+            continue
+        cut = BRepAlgoAPI_Cut(solid, cutter)
+        if not cut.IsDone():
+            kept.append(solid)
+            continue
+        piece = cut.Shape()
+        kept.append(piece)
+        if not real_threads:
+            threads.extend(own)
+        loops = _cut_faces(piece, o, t, r, u, defl)
+        if loops and own and not real_threads:
+            loops = _hatch_to_outline(loops, own, o, t, r, u)
+        if loops:
+            hatch.append({'part': index, 'loops': loops})
+    if not kept:
+        raise ValueError('the section plane leaves nothing to draw')
+    given = {'shape': _compound(kept), 'key': _section_key(sha, o, t, u, real_threads, pct),
+             'bases': {'section': (t, r, u)}, 'threads': threads, 'cutoff': cutoff}
+    views, timing = _render(step, ('section',), workers=workers, mode=mode, tangents={'section': tangent} if tangent
+                            else None, styles={'section': style}, qualities={'section': quality} if quality else None,
+                            small_pct=pct, given=given)
+    view = views['section']
+    view['hatch'] = hatch
+    view['section'] = {'origin': tuple(float(v) for v in o), 'toward': t, 'up': u, 'real_threads': bool(real_threads)}
+    if hatch:
+        us = [p[0] for h in hatch for loop in h['loops'] for p in loop]
+        vs = [p[1] for h in hatch for loop in h['loops'] for p in loop]
+        e = view['extent']
+        view['extent'] = (min(e[0], min(us)), max(e[1], max(us)), min(e[2], min(vs)), max(e[3], max(vs)))
+    timing['section_s'] = round(time.perf_counter() - t0, 3)
+    return view, timing

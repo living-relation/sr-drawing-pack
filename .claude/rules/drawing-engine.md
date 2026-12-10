@@ -26,6 +26,8 @@ Where this file and `docs/DECISIONS.md` disagree, DECISIONS wins. Sheet layout r
 - Detail and section views are linked to their parent (id + circle or cut line, never a picture). "Show real threads"
   is a per-view switch on them (default off). A parent out of date makes them draw blank with "Out of date: parent
   view changed", never old lines (ADR-114).
+- Section views are cut from the model and hatched (ADR-117). A feature hidden inside a part is shown with a section,
+  never with hidden lines mixed into a hidden-lines-removed view (Daniel, 2026-12-09).
 - Round edges print round: circles, arcs and ellipses are drawn within 0.005 mm of the true curve on paper
   (`sheet2d.engines.curves.segments_for`, ADR-095); never a fixed piece count.
 - Detail and section views: the first generation adds one where a fit is hidden inside (an o-ring groove, a press fit;

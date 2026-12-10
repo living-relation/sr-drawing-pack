@@ -27,6 +27,28 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-10 · Dan's review fixes, section views, RTR V2 cutoff (ADR-114, ADR-117)
+- Folder: `renders/2026-12-10-review-fixes/` (project files). Script: `research/render-tests/thread_proof.py`.
+  Machine: cloud container, 4 CPU, `xvfb-run -a`. Code: PR 106 branch.
+- Dan's marks on the 2026-12-09 proof, fixed: (1) the screw tip and the shank under the head lost their lines (the
+  thread filter dropped their end circles): round edges square to a thread stay, the tip gets its outline across
+  the major diameter, slanted views draw both ends; (2) the proof's front view mixed hidden lines into a
+  hidden-lines-removed sheet: every view is now hidden lines removed; (3) the tapped hole was a detail of hidden
+  lines: it is now SECTION A-A, cut on the top view (ADR-117); (4) the AOI top view's stray circle (r 32 mm over the
+  round connector): two edges on one round edge joined end to end and folded back, and the arc fit drew them the
+  long way round; such a chain now stays a polyline. Gone in `AOI_cutoff_2p0pct_fixed.png`.
+- Thread proof: section cut 1.8 s (real threads on 1.8 s), sheet render 0.002 s off / 0.003 s on, parent redraw
+  0.5 s. 1 off = Section A-A hatched to the minor diameter with the symbol, Detail B symbol; 2 on = the cut teeth and
+  Detail B's real thread; 3 parent changed = Detail B blank "Out of date"; 4 redrawn; 5 forced failure on both
+  parents = Detail B and Section A-A blank with the warning.
+- RTR V2 (PRO RTR V2 Standard - Servo - Yaskawa + NP015S, exported read-only from the SparkleBots hub, Spark / RTR v2,
+  v15, 141 occurrences): cutoff 1 % 20925 lines, 2 % 20844, 4 % 20164; ball screws and rails draw normally at
+  all three. Views alone, cached: 80 s (front 46 s, top 11, right 10, trimetric 13). Whole sheet build 193 s here,
+  run alone; the cold runs at 1/2/4 % shared the CPU with other jobs (199 to 229 s). Over the 120 s limit: profile
+  shows silhouette and arc fitting (fit_arc, bridge_gaps) as the big costs. Re-time on Dan's PC; speed-up is the
+  next item.
+- AOI 2 % with the fixes: 176 s cold, sharing the CPU with the RTR run (not a clean timing).
+
 ## 2026-12-09 · FH-200, AOI · small-part cutoff 1 / 2 / 4 % (ADR-114)
 - Folder: `renders/2026-12-09-cutoff/` (project files). Script: `research/render-tests/thread_proof.py <out> --step
   <model> --pcts ...`. Input STEPs: the Dec 2 files from the DansPC clone's `research/_local/out/render-tests/`.

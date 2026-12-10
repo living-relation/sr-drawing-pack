@@ -10,6 +10,7 @@ from .model import (
     resolved_view, sheet_scale, size_of,
 )
 from .pdf import write_pdf
+from .section import draw_section_mark, section_out_of_date
 from .viewsheet import draw_view_lines, geometry_pct, min_line_mm, small_feature_mm, view_geometry, view_stale
 
 LINKED_KINDS = ('detail', 'section')
@@ -56,7 +57,7 @@ def render_sheets(doc):
             if kind == 'view':
                 shown = resolved_view(doc, sheet, el)
                 caption = view_caption(shown, sheet_scale(doc, sheet))
-                if linked_out_of_date(doc, el):
+                if linked_out_of_date(doc, el) or section_out_of_date(doc, el):
                     # Never stale lines (ADR-114): blank with the warning until the parent's lines are redrawn.
                     draw_out_of_date(canvas, shown, caption, OUT_OF_DATE)
                     continue
@@ -181,7 +182,7 @@ def _detail_ratio(doc, sheet, el, shown):
 
 
 def _detail_marks(doc, sheet, canvas):
-    """Detail circles drawn on parent views that sit on this sheet."""
+    """Detail circles and section cut lines drawn on parent views that sit on this sheet."""
     ids = {el.get('id') for el in sheet.get('elements') or []}
     for other in doc.sheets:
         for el in other.get('elements') or []:
@@ -189,6 +190,9 @@ def _detail_marks(doc, sheet, canvas):
                     and el.get('parent') in ids:
                 frame = el if other is sheet else None
                 draw_detail_mark(canvas, el['detail'], el.get('letter') or '?', frame)
+            elif el.get('type') == 'view' and el.get('kind') == 'section' and len(el.get('cut') or []) >= 2 \
+                    and el.get('parent') in ids:
+                draw_section_mark(canvas, el, el.get('letter') or '?')
 
 
 def dimension_text(doc, sheet, el):

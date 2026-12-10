@@ -1439,6 +1439,34 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: the 1/2/4 % proof renders on FH-200, AOI or RTR V2 show a needed part lost to the cutoff, or a real
   thread needs a true helix.
 
+## ADR-117: Section views are cut from the model and hatched; a hidden feature gets a section, not a detail (2026-12-09, Daniel, review of the ADR-114 proof)
+- Status: Accepted (Daniel, 2026-12-09, on the thread proof: "You're using detail views in places where you should
+  use section views"; brings T9's "cut next batch" forward). Builds on ADR-114 (linked views, thread symbol).
+- Context: ADR-114 linked section views to their parent and cut line but drew nothing real for them, so the proof
+  showed a tapped hole as a detail of hidden lines, and that front view mixed hidden lines into a hidden-lines-
+  removed sheet.
+- Decision:
+  - A section view cuts the model (`vieweng.xq.render_section`): the plane holds the cut line and the parent's line
+    of sight; the half toward the viewer is taken away; the view looks the way the arrows point (`flip` turns them
+    round). Its up is the model's +Z where it can be. Parts under the small-part cutoff (ADR-114) are not cut, like
+    fasteners on a drawing, and draw whole.
+  - Cut faces are hatched at 2.5 mm on paper (smaller for a small face), 45 degrees, the next part at 135, then 45 at
+    a wider spacing (`sheet2d.section.hatch_lines`); a face's holes stay clear.
+  - Threads in a section: the cut is always of the real solid. Default: the thread symbol (thick minor + thin major
+    for a hole, thread-end line) with the hatch running to the minor diameter (to the major for a screw), the cut
+    teeth dropped. "Show real threads" on: the cut teeth are drawn as they are.
+  - On the parent: thin chain cut line, thick ends, arrows and letters (ASME Y14.3 / ISO 128-40); caption
+    SECTION A-A. The section's lines record the cut they were made for (`cut_sig`): a moved cut, a new parent, a flip
+    or the switch draws it BLANK with "Out of date" until it is cut again (`viewsheet.refresh_sections`, the editor
+    does it at once when the model is open), never old lines (ADR-114).
+  - Normal views stay hidden-lines-removed by default; a feature hidden inside a part is shown with a section, never
+    with hidden lines mixed into one view (Daniel, 2026-12-09).
+- Not done here: an editor tool to draw the cut line (a new editor action needs Daniel's OK, ADR-072; today
+  `place_view kind=section parent cut` and the drawing chat place it); stepped (offset) cuts use the first and last
+  points only; renders of sections on FH-200 and AOI.
+- Reopen if: a cut takes over the 120 s view budget on a big assembly, or Daniel wants fasteners chosen by name
+  again for "not cut".
+
 ## ADR-115: The engine release follows IAP's "Engine release contract": version file, version check, pinned release, one hardware name rule (2026-12-09, Daniel, IAP handoff rev 2: T7a, S3a, S5a, U1)
 - Status: Accepted. Built: the version file and check, `engine_version` in the hand-over record, the JSON command line
   (`version`, `reexport`), the release tools and CI proof, `hardware_names.json`. Not done: the first tag (needs

@@ -88,7 +88,7 @@ COMMAND_DOCS = {
     'place_note_flag': 'Place or move a note-flag balloon. It stores a note key.',
     'move_note_flag': 'Move a note flag. id is required.',
     'delete_note_flag': 'Delete a note flag. Missing id is a no-op.',
-    'place_view': 'Place or move a view frame (style, projection link). A detail view is added with add_detail_view, not here.',
+    'place_view': 'Place or move a view frame (style, projection link). A section view (kind section) takes parent, cut (2+ points, sheet mm on the parent), flip and real_threads; its lines and hatch are cut from the model (ADR-117). A detail view is added with add_detail_view, not here.',
     'move_view': 'Move or change a view frame. id is required.',
     'delete_view': 'Delete a view frame. Its projected children become free views. Missing id is a no-op.',
     'view_caption': 'The caption lines a view will print (empty at the sheet scale).',
@@ -939,7 +939,7 @@ def _cmd_place_view(doc, args):
     kind = args.get('kind') or (existing or {}).get('kind')
     if kind == 'section':
         # A section view is linked: its parent view and cut line (sheet mm on the parent), never a frozen picture
-        # (ADR-114). Cut geometry and hatch come in a later batch (T9).
+        # (ADR-114). Its lines and hatch are cut from the model (ADR-117); flip turns the arrows round.
         if args.get('parent') is not None:
             _ps, pel = find_element(doc, args['parent'])
             if pel is None or pel.get('type') != 'view' or args['parent'] == args.get('id'):
@@ -952,6 +952,8 @@ def _cmd_place_view(doc, args):
             fields['cut'] = cut
         if args.get('real_threads') is not None:
             fields['real_threads'] = bool(args['real_threads'])
+        if args.get('flip') is not None:
+            fields['flip'] = bool(args['flip'])
     if args.get('style') is not None or args.get('quality') is not None or args.get('tangent') is not None:
         style, quality, tangent = _check_display(args)
         for field, value in (('style', style), ('quality', quality), ('tangent', tangent)):
@@ -971,6 +973,8 @@ def _cmd_place_view(doc, args):
         fields['geom'] = str(args['geom']) if args['geom'] else None
     el = _upsert(doc, sheet_id, 'view', args.get('id'), fields, ('x', 'y', 'w', 'h'))
     el.setdefault('kind', 'standard')
+    if el['kind'] == 'section' and not el.get('geom'):
+        el['geom'] = 'section:%s' % el['id']  # its lines, cut from the model (ADR-117)
     owner, _el = find_element(doc, el['id'])
     shown = resolved_view(doc, owner, el)
     return {'id': el['id'], 'label': el.get('label') or '', 'caption': caption_lines(shown, sheet_scale(doc, owner))}

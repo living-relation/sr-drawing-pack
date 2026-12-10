@@ -61,7 +61,14 @@ def register_view_geometry(key, view):
                   'tangent': view.get('tangent') or 'visible',
                   'shade': view.get('shade'),
                   'threads': list(view.get('threads') or []),
-                  'small_pct': view.get('small_pct')}
+                  'small_pct': view.get('small_pct'),
+                  'hatch': list(view.get('hatch') or []),
+                  'section': view.get('section'),
+                  'cut_sig': view.get('cut_sig')}
+    if view.get('section'):
+        sec = view['section']
+        from .section import section_basis_of
+        _GEOM[key]['basis'] = section_basis_of(sec)
     _STALE.pop(key, None)
     return key
 
@@ -211,6 +218,13 @@ def draw_view_lines(sh, el, geom, scale, caption=None, min_mm=MIN_LINE_MM, small
         cache.clear()
         cache[key] = thin_small_features(geom['lines'], s, min_mm, small_mm)
     lines, dropped = cache[key]
+    if geom.get('hatch'):
+        # Section views (ADR-117): hatch the cut faces at a paper spacing, so it reads the same at any scale.
+        hkey = ('hatch', round(s, 9))
+        if hkey not in cache:
+            from .section import hatch_lines
+            cache[hkey] = hatch_lines(geom['hatch'], s)
+        lines = list(cache[hkey]) + list(lines)
     from sheet2d.engines.curves import arc_points, segments_for
     for line in lines:
         sty = STYLE.get(line['style'], 'thin')
@@ -593,7 +607,7 @@ def refresh_views(doc, step, workers=None):
             if geom is None or display_of(geom) != want or geometry_pct(geom) != pct:
                 todo.append((el, name, want))
     if not todo:
-        return []
+        return refresh_sections(doc, step, workers)
     names = tuple(dict.fromkeys(name for _el, name, _w in todo))
     styles = {name: want[0] for _el, name, want in todo}
     qualities = {name: want[1] for _el, name, want in todo}
@@ -608,4 +622,30 @@ def refresh_views(doc, step, workers=None):
         view['name'] = name
         register_view_geometry(el['geom'], view)
         done.append(el['id'])
+    return done + refresh_sections(doc, step, workers)
+
+
+def refresh_sections(doc, step, workers=None):
+    """Make again every section view (ADR-117) that has a parent and a cut line but no lines, or lines made for
+    another cut, parent or switch. A section whose parent is itself a section waits for it (a few passes).
+    Returns the ids redone."""
+    from .section import section_out_of_date, section_plane, project_section
+    if isinstance(doc, dict):
+        doc = DrawingDocument.from_dict(doc)
+    done = []
+    for _pass in range(3):
+        moved = False
+        for sheet in doc.sheets:
+            for el in sheet.get('elements') or []:
+                if el.get('type') != 'view' or el.get('kind') != 'section' or el['id'] in done:
+                    continue
+                if section_plane(doc, el) is None:
+                    continue
+                if view_geometry(el.get('geom')) is not None and not section_out_of_date(doc, el):
+                    continue
+                project_section(step, doc, el, workers)
+                done.append(el['id'])
+                moved = True
+        if not moved:
+            break
     return done

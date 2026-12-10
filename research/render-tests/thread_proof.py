@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.join(ROOT, 'tests'))
 from sheet2d.commands import execute  # noqa: E402
 from sheet2d.model import DrawingDocument  # noqa: E402
 from sheet2d.render import export_pdf, render_sheets  # noqa: E402
-from sheet2d.viewsheet import build_step_sheet, mark_view_stale, refresh_views  # noqa: E402
+from sheet2d.viewsheet import build_step_sheet, mark_view_stale, refresh_sections, refresh_views  # noqa: E402
 
 
 def _png(pdf):
@@ -78,9 +78,9 @@ def _time_render(doc, n=3):
 def threads(out, log):
     import thread_parts as tp
     step = os.path.join(out, 'm6_screw_and_tapped_block.step')
-    tp.write_step(step, [(tp.moved(tp.screw(), 40), 'M6 screw'), (tp.tapped_block(), 'tapped block')])
+    tp.write_step(step, [(tp.moved(tp.screw(), 40, 25), 'M6 screw'), (tp.tapped_block(), 'tapped block')])
     t0 = time.perf_counter()
-    doc, report = build_step_sheet(step, 'THREAD PROOF', key='proof', mode='exact', sheet_scale='2:1',
+    doc, report = build_step_sheet(step, 'THREAD PROOF', key='proof', mode='exact', sheet_scale='1:1',
                                    small_pct=0)
     log['threads_sheet_s'] = round(time.perf_counter() - t0, 3)
     log['views'] = report['views']
@@ -88,28 +88,37 @@ def threads(out, log):
     log['thread_symbol_s_per_view'] = {v['name']: v.get('thread_s') for v in report['views']}
     front = view_geometry(_frame(doc, 'v_front')['geom'])
     screw = [t for t in front['threads'] if not t['internal']][0]
-    hole = [t for t in front['threads'] if t['internal']][0]
-    for info, vid, letter in ((screw, 'v_det_screw', 'B'), (hole, 'v_det_hole', 'C')):
-        mid = ((info['p0'][0] + info['p1'][0]) / 2, (info['p0'][1] + info['p1'][1]) / 2)
-        (cx, cy), s = _point_on_sheet(doc, 'v_front', *mid)
-        doc, _ = _go(doc, 'add_detail_view', id=vid, sheet='s1', parent='v_front', letter=letter,
-                     x=150 if letter == 'B' else 218, y=172, w=62, h=62,
-                     cx=cx, cy=cy, r=7.0 * s, scale_mode='custom', scale='4:1')
+    # The screw: a detail view of the front view. The tapped hole is hidden inside the block, so it gets a
+    # section (Dan, 2026-12-09): Section A-A cut on the top view through the hole's axis (ADR-117).
+    mid = ((screw['p0'][0] + screw['p1'][0]) / 2, (screw['p0'][1] + screw['p1'][1]) / 2)
+    (cx, cy), s = _point_on_sheet(doc, 'v_front', *mid)
+    doc, _ = _go(doc, 'add_detail_view', id='v_det_screw', sheet='s1', parent='v_front', letter='B',
+                 x=150, y=200, w=72, h=72, cx=cx, cy=cy, r=7.0 * s, scale_mode='custom', scale='5:1')
+    (hx, hy), _s = _point_on_sheet(doc, 'v_top', 0.0, 0.0)
+    doc, _ = _go(doc, 'place_view', id='v_sec_hole', sheet='s1', kind='section', parent='v_top', letter='A',
+                 x=250, y=125, w=124, h=70, scale='2:1', cut=[[hx - 22, hy], [hx + 22, hy]], flip=True)
+    t0 = time.perf_counter()
+    refresh_sections(doc, step)
+    log['section_cut_s'] = round(time.perf_counter() - t0, 3)
     log['render_real_threads_off_s'] = _time_render(doc)
     _save(doc, out, '1_threads_off')
-    for vid in ('v_det_screw', 'v_det_hole'):
-        doc, _ = _go(doc, 'add_detail_view', id=vid, real_threads=True)
+    doc, _ = _go(doc, 'add_detail_view', id='v_det_screw', real_threads=True)
+    doc, _ = _go(doc, 'place_view', id='v_sec_hole', real_threads=True)
+    t0 = time.perf_counter()
+    refresh_sections(doc, step)
+    log['section_cut_real_threads_s'] = round(time.perf_counter() - t0, 3)
     log['render_real_threads_on_s'] = _time_render(doc)
     _save(doc, out, '2_threads_on')
     # Parent change -> the detail redraws from the parent's new lines.
     doc, _ = _go(doc, 'set_view_style', id='v_front', tangent='hidden')
     _save(doc, out, '3_parent_changed_pending')  # blank + Out of date until the redraw
     t0 = time.perf_counter()
-    refresh_views(doc, step)
+    refresh_views(doc, step)  # the parent first, then the section cut again from it
     log['parent_redraw_s'] = round(time.perf_counter() - t0, 3)
     _save(doc, out, '4_parent_redrawn')
     # Forced failure: the parent's redraw fails -> the detail stays blank with the warning.
     mark_view_stale(_frame(doc, 'v_front')['geom'], 'forced failure')
+    mark_view_stale(_frame(doc, 'v_top')['geom'], 'forced failure')
     _save(doc, out, '5_forced_failure')
     return doc
 
