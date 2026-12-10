@@ -27,6 +27,26 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-10 · Logo jig plate + resonator V2 plates (SparkleBots hub, Ammortal) · cut DXF and arcs, before/after (ADR-116)
+- Why: the real models behind IAP's Soft Goods pilot blockers 1-3.
+- Models: "logo jig" v2 (Ammortal / Jigs and Tooling; the visible body, 352.45 x 372.7 x 6.35 mm, 50 faces; the
+  PRT-0022 part) and "resonator V2" v13 (Ammortal / Chamber, vX.0): side plate Body1 (260.35 x 6.35 x 414.02, thin
+  along Y, so the FRONT view) and end plate Body8 (6.35 x 241.36 x 414.02, thin along X, so the RIGHT view), each cut
+  out of the visible-body STEP as its own file. STEPs exported read-only through Fusion Compute (cloud), documents
+  closed without saving; nothing in the hub changed. Working copies kept outside the repo.
+- Engine: XQ exact, visible, tangents visible, auto sheet scale (1:2.5, 1:2.5, 1:4). Machine: cloud container.
+  Separate XQ caches for old and new code.
+- Code: `4aabe91` (before) vs PR 108 head (after).
+- Folder: `2026-12-10-laser-cut-hub/` (1 logo DXF, 2 logo PDF top view, 3 and 4 resonator plates; both logo DXFs).
+- Results (`tools/dxf_check.py`, 0.01 mm / 0.2 mm):
+  - Logo jig, before: 3 files; TOP 266 ends, 259 loose (221 at 0.2 mm), 9 of 62 ARCs off the true outline (wrong
+    way round): exactly IAP's numbers. After: 1 file, 0 loose ends, 14 closed contours (6 CIRCLE, 8 POLYLINE).
+    The PDF top view's wrong-way rings are gone too (picture 2).
+  - Resonator side plate, before: 3 files; FRONT 48 of 96 ends loose (8 at 0.2 mm). After: 1 file, 0 loose, 12
+    closed contours.
+  - Resonator end plate, before: 3 files; RIGHT 46 of 66 ends loose (34 at 0.2 mm), counterbores drawn as double
+    rings. After: 1 file, 0 loose, 23 closed contours; counterbored holes cut at their through size.
+
 ## 2026-12-09 · Stand-in laser plate (synthetic) · cut DXF and arc direction, before/after (ADR-116)
 - Why: IAP Soft Goods pilot blockers 1-3 (wrong-way arcs, loose DXF ends, one DXF per view).
 - Model: a synthetic stand-in, not a hub model: 220 x 140 x 6 mm plate, R12 corners, 4 x 6 mm holes, an obround
