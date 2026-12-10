@@ -27,6 +27,16 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-10 · RTR V2, AOI, FH-200 · speed-up of the outline lines (ADR-118)
+- Machines: work PC RESEARCH-SPARK-ENGR (Ryzen 7 5700X, 8c/16t) for the "before" numbers; cloud container for the
+  old-vs-new equality check. Final "after" numbers on the work PC: see the next entry (run after this PR merges).
+- Before, work PC (s, 4 views, cold / cached): FH-200 20.4 / 6.5; AOI 107.4 to 122.2 / 28.1 to 36.1; RTR V2 142.6 to
+  151.2 / 51.2 to 57.7. Profile: silhouette arc fitting 51 %, edge lines 22 %, bridge_gaps 11 %. Cause is the code
+  (about 100 chains of 100k to 1.2 M points each, run through plain-Python circle/arc fits), not the machine.
+- After (cloud, 4 views, same box): RTR V2 252 s to 90 s (front 74 to 28); AOI 117 to 115; FH-200 30 to 38 (noise).
+- Result is the same: per-view line lists identical (sha1 of rounded lines) on all 12 views.
+- Tests: `tests/test_fast_chains.py` plus the full suite.
+
 ## 2026-12-10 · Dan's review fixes, section views, RTR V2 cutoff (ADR-114, ADR-117)
 - Folder: `renders/2026-12-10-review-fixes/` (project files). Script: `research/render-tests/thread_proof.py`.
   Machine: cloud container, 4 CPU, `xvfb-run -a`. Code: PR 106 branch.

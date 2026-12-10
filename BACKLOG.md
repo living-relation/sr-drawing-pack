@@ -198,6 +198,5 @@
 - 2026-12-09 (ADR-115): hardware_names.json cases are seeded from this repo's tests; IAP selection.test.ts's 14 + 12 cases could not be read from the cloud (no IAP access). Merge them in when IAP sends them.
 - 2026-12-09 (ADR-117): section views: an editor tool to draw the cut line on a view (needs Daniel's OK for the new
   editor action, ADR-072); stepped (offset) cuts; section renders on FH-200 and AOI.
-- 2026-12-10 (ADR-114): RTR V2 whole sheet takes 193 s in the cloud container (views 80 s cached): over the 120 s
-  limit. Profile: silhouette lines and arc fitting (fit_arc, bridge_gaps). Speed them up, then re-time AOI and RTR V2
-  on Daniel's PC (RENDER-LOG 2026-12-10).
+- 2026-12-10 (ADR-118): arc-fit speed-up done; re-time AOI, RTR V2, FH-200 on Daniel's PC. If still over 120 s cold: speed up
+  `bridge_gaps`, `_visible` and the cold build (STEP read, mesh, edges).
