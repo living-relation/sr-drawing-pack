@@ -21,7 +21,21 @@
    "Logic_Washer_DIN127B_M4",
    "Logic_Nut_PEM_S-M4-2ZI",
    "Heat-set insert M3",
-   "内六角螺丝 M4"
+   "内六角螺丝 M4",
+   "SBH-M3x8",
+   "SHCS M5 x 12",
+   "SFHCS_M6x1.0x16_A2-70",
+   "SFHCS_M4×0.7×14_A2-70",
+   "NHX-M4",
+   "WSL_M6",
+   "Power_Nut_Keps_M5",
+   "Hex Bolt",
+   "Flat washer",
+   "ISO 4762 M4x10",
+   "DIN912",
+   "M3x8",
+   "PEM SO-M3-6",
+   "Heat-set insert"
   ],
   "not_hardware": [
    "1827842, MC 1,5-16-STF-3,81, Screw Plug, Phoenix Contact",
@@ -39,7 +53,17 @@
    "Screw plate",
    "Nut housing",
    "Bolt bracket",
-   "Linear rail MGN12H"
+   "Linear rail MGN12H",
+   "FH-201_Flange_revA:1",
+   "FH-204_Foot_revA",
+   "Base Plate",
+   "Motor bracket",
+   "Screw terminal block",
+   "Lead screw T8",
+   "Linear rail",
+   "Housing",
+   "Header 2x5",
+   ""
   ]
  }
 }

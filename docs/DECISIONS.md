@@ -662,6 +662,9 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     notes, dimensions, views; matches the PDF) or **views only at true 1:1 size** (part outline lines; no frame,
     text or dimensions; for laser, plasma and router tables) (E8c). Views only is the default for the plate, laser,
     plasma and router part types, the full sheet for the rest.
+  - Amended 2026-12-11 (IAP U5, Daniel 2026-12-10): no part type defaults to views only any more; the DXF content
+    starts at the full sheet and the engine's DXF is not ticked by default (the shop DXF and NC come from Fusion and
+    are uploaded in sparkCAD). The engineer may still tick it and pick views only by hand.
   - Views only is one DXF per view, `<name>-<view label>.dxf`: the visible outline of a front, top or right view
     in model millimetres, the part's lower-left corner on the origin, true CIRCLE and ARC entities. Centre, hidden
     and tangent lines are left out; pictorial and detail views are left out and named. One file per view because a

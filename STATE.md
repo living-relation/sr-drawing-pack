@@ -2,7 +2,7 @@
 Repo: sr-drawing-pack
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: 86a8786
-Updated: 2026-12-09 -- Claude Code (SR Drawing Pack thread), synced to ADR-101 to ADR-113
+Updated: 2026-12-11 -- Claude Code (SR Drawing Pack thread), IAP drift check of 2026-12-10
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": the SR Drawing button makes the whole first package (ADR-085)
@@ -14,15 +14,16 @@ Updated: 2026-12-09 -- Claude Code (SR Drawing Pack thread), synced to ADR-101 t
 
 ## Active Blocker
 - Status: NONE
-- Detail: none. Install-step sheets (ADR-085) wait on the IAP explode file (ADR-108 Phase 1).
+- Detail: none. IAP's explode file (ADR-108 Phase 1) is done and on staging since 2026-12-09, so Phase 2 can start;
+  install-step sheets (ADR-085) wait on Phase 2 (engineer's own groups and line picks, see BACKLOG).
 
 ## Next Single Step
 - [NEXT] ADR-108 Phase 2: 3D explode window in the desktop editor (axis-locked drag, multi-select, step list, undo,
-  ADR-111 line rules), saved to the IAP explode file once Phase 1 fixes its format.
+  ADR-111 line rules), saved to the IAP explode file (format fixed: `cad/views/<model path>.explode.json`, BACKLOG 2026-12-11; not started).
 
 ## Pointers
 - Branch_States: generated (state_manager.py branches)
 - Backlog: BACKLOG.md
-- Latest_ADR: ADR-113
+- Latest_ADR: ADR-118
 - Last_Cleanup: 2026-11-30 @ 3bc0a49
-- Question_Counter: U3
+- Question_Counter: U16 (next free; IAP's handoff said U8, but U7-U15 were already used here: U8 DANSPC move, U9 memory copy, U10 agent drafts, U11-U15 architecture picks. IAP must use U16 and up.)
