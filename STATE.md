@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-drawing-pack
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: 86a8786
-Updated: 2026-12-11 -- Claude Code (SR Drawing Pack thread), workstation cleanup pass
+Last_Verified_SHA: 9cceafb
+Updated: 2026-12-11 -- Claude Code (SR Drawing Pack thread), final handoff
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": the SR Drawing button makes the whole first package (ADR-085)
@@ -22,8 +22,8 @@ Updated: 2026-12-11 -- Claude Code (SR Drawing Pack thread), workstation cleanup
   ADR-111 line rules), saved to the IAP explode file (format fixed: `cad/views/<model path>.explode.json`, BACKLOG 2026-12-11; not started).
 
 ## Pointers
-- Branch_States: generated (state_manager.py branches)
 - Backlog: BACKLOG.md
+- Branch_States: full handoff in archives/STATE-handoff-sr-drawing-pack-20261211.md
 - Latest_ADR: ADR-118
-- Last_Cleanup: 2026-12-11 @ (merge commit after merge); workstation-core ef09429 (core version, recorded by the cleanup pass)
-- Question_Counter: U16 (next free; IAP's handoff said U8, but U7-U15 were already used here: U8 DANSPC move, U9 memory copy, U10 agent drafts, U11-U15 architecture picks. IAP must use U16 and up.)
+- Last_Cleanup: 2026-12-11 @ 9cceafb; workstation-core ef09429 (core version)
+- Question_Counter: V1
