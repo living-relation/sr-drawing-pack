@@ -2,7 +2,7 @@
 Repo: sr-drawing-pack
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: 86a8786
-Updated: 2026-12-11 -- Claude Code (SR Drawing Pack thread), IAP drift check of 2026-12-10
+Updated: 2026-12-11 -- Claude Code (SR Drawing Pack thread), engine v0.1.0 tagged
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": the SR Drawing button makes the whole first package (ADR-085)
@@ -24,6 +24,7 @@ Updated: 2026-12-11 -- Claude Code (SR Drawing Pack thread), IAP drift check of 
 ## Pointers
 - Branch_States: generated (state_manager.py branches)
 - Backlog: BACKLOG.md
+- Engine_Release: v0.1.0 tagged 2026-12-11 on 357c6f0; tarball sha256 36553fff97f901977ba866aa38cd65011d3029aeed411dc522584491a6008168; VERSION now 0.1.1-dev (docs/engine/RELEASE.md)
 - Latest_ADR: ADR-118
 - Last_Cleanup: 2026-11-30 @ 3bc0a49
 - Question_Counter: U16 (next free; IAP's handoff said U8, but U7-U15 were already used here: U8 DANSPC move, U9 memory copy, U10 agent drafts, U11-U15 architecture picks. IAP must use U16 and up.)
