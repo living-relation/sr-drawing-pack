@@ -1439,6 +1439,28 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: the 1/2/4 % proof renders on FH-200, AOI or RTR V2 show a needed part lost to the cutoff, or a real
   thread needs a true helix.
 
+## ADR-118: Long outline chains are judged in numpy and thinned where they are made (2026-12-10, Daniel, 120 s render limit)
+- Status: Accepted (Daniel, 2026-12-10: renders must come in under 120 s; timings are taken on the work PC).
+- Context: on the work PC RTR V2 took 143 to 151 s cold and AOI 107 to 122 s. The profile showed the time was code,
+  not the machine: about 100 silhouette chains of 100k to 1.2 M points each were run through plain-Python circle and
+  arc fits (57 M `hypot` calls), then thrown away as "not a real arc".
+- Decision: `xq._fit_chain_fast` takes chains of 200 or more points, runs the same circle/arc tests as
+  `curves.fit_circle` / `fit_arc` in numpy, and returns a thinned polyline at once when the chain is no curve; a
+  true curve or a short chain goes the old way (`fit_chain`, with `not_circle` / `not_arc` skipping fits already
+  failed). `sheet2d/engines/curves.py` stays numpy-free (Fusion cannot bundle it). The result is the same lines: all
+  12 views of FH-200, AOI and RTR V2 match the old code exactly.
+- Cold build (after the work-PC re-time showed 131 s RTR V2 and 130 s AOI cold): `_facet_edges` asked OCC for each
+  face's normal again for every edge (41 s on one 2,460-face part, two such parts in RTR V2); the normals are now kept
+  from the first pass (3 s). Copy detection (`_repeat_key`, one OCC call per face) now runs only for solids whose box
+  size and face count repeat. Same lines on every view.
+- Work-PC re-time of that: RTR V2 cold 93.5 s (pass), AOI cold 126.4 s (6 s over). So each repeated solid's mesh,
+  faceted edges and thread search now run in the worker pool with its edge sampling (`_proto_job`), not one after
+  another in the main process (AOI: mesh 19 s, threads 12 s, copy keys 14 s of cloud time). Side effect: the mesh is
+  made on the worker's copy of the solid, so a handful of outline points move by a rounding step (RTR V2 front 5013
+  to 5014 lines; AOI top and trimetric same count, different decimals). Repeatable run to run.
+- Not done: `bridge_gaps`, `_visible`, STEP read (about 42 s in the cloud, native OCC), depth render.
+- Reopen if: the work-PC re-time of AOI or RTR V2 is still over 120 s cold.
+
 ## ADR-117: Section views are cut from the model and hatched; a hidden feature gets a section, not a detail (2026-12-09, Daniel, review of the ADR-114 proof)
 - Status: Accepted (Daniel, 2026-12-09, on the thread proof: "You're using detail views in places where you should
   use section views"; brings T9's "cut next batch" forward). Builds on ADR-114 (linked views, thread symbol).

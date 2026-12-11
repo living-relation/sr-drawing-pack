@@ -510,10 +510,18 @@ SIMPLIFY_PX = 0.25  # a polyline point closer than this many depth pixels to its
 
 def _simplify(pts, tol):
     """Douglas-Peucker: the fewest points that stay within tol of every sampled point. Ends are kept."""
-    import numpy as np
     n = len(pts)
     if n < 3 or tol <= 0:
         return list(pts)
+    return [pts[i] for i in _simplify_keep(pts, tol)]
+
+
+def _simplify_keep(pts, tol):
+    """Indices _simplify keeps (pts: a list of points or an (n, 2) array)."""
+    import numpy as np
+    n = len(pts)
+    if n < 3 or tol <= 0:
+        return np.arange(n)
     arr = np.asarray(pts, dtype=float)
     keep = np.zeros(n, dtype=bool)
     keep[0] = keep[-1] = True
@@ -538,7 +546,7 @@ def _simplify(pts, tol):
             keep[m] = True
             stack.append((a, m))
             stack.append((m, b))
-    return [pts[i] for i in np.nonzero(keep)[0]]
+    return np.nonzero(keep)[0]
 
 
 def _simplify_many(runs, tol):
@@ -704,12 +712,20 @@ def _repeated_build(shape, defl, step, part_names=None, workers=None, cutoff=0.0
     part_names = list(part_names or [])
     if len(part_names) < len(solids):
         part_names += [''] * (len(solids) - len(part_names))
+    # Only a solid whose box size and face count repeat can be a copy; the face-by-face key (slow: one OCC call per
+    # face, 19 s on the AOI) is made for those alone. Same grouping as keying all of them (ADR-118).
+    boxes = [_bbox(solid) for solid in solids]
+    rough = [(tuple(round(float(h[i] - l[i]), 3) for i in range(3)), _face_count(solid))
+             for solid, (l, h) in zip(solids, boxes)]
+    seen_rough = {}
+    for r in rough:
+        seen_rough[r] = seen_rough.get(r, 0) + 1
     for index, solid in enumerate(solids):
-        key = _repeat_key(solid)
+        key = _repeat_key(solid) if seen_rough[rough[index]] > 1 else ('solo', index)
         if key not in groups:
             groups[key] = []
             order.append(key)
-        lo, hi = _bbox(solid)
+        lo, hi = boxes[index]
         groups[key].append((solid, (lo + hi) * 0.5, part_names[index]))
     if len(order) == len(solids):
         return None
@@ -723,18 +739,12 @@ def _repeated_build(shape, defl, step, part_names=None, workers=None, cutoff=0.0
     mesh_s = edge_s = 0.0
     protos = [groups[key][0][0] for key in order]
     t_edge = time.perf_counter()
-    sampled = _sample_prototypes(protos, defl, step, workers)
+    built = _build_prototypes(protos, defl, step, workers)
     edge_s += time.perf_counter() - t_edge
-    for key, edges in zip(order, sampled):
+    for key, (edges, (verts, faces, cn), facets, proto_threads, worker_mesh_s) in zip(order, built):
         proto, origin, proto_name = groups[key][0]
-        t_mesh = time.perf_counter()
-        verts, faces, cn = _mesh_arrays(proto, defl)
-        mesh_s += time.perf_counter() - t_mesh
-        t_edge = time.perf_counter()
-        facets = _facet_edges(proto, step)
-        edge_s += time.perf_counter() - t_edge
+        mesh_s += worker_mesh_s
         fastener = facets is None and _is_small(proto, cutoff)
-        proto_threads = [] if facets is not None else _find_threads(proto)
         for _solid, center, _name in groups[key]:
             delta = center - origin
             moved = verts + delta
@@ -785,6 +795,17 @@ def _shift_edges(edges, delta):
         copy['o'] = (ox + float(delta[0]), oy + float(delta[1]), oz + float(delta[2]))
         shifted.append(copy)
     return moved, counts, tangent, shifted
+
+
+def _face_count(solid):
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopExp import TopExp_Explorer
+    explorer = TopExp_Explorer(solid, TopAbs_FACE)
+    n = 0
+    while explorer.More():
+        n += 1
+        explorer.Next()
+    return n
 
 
 def _repeat_key(solid):
@@ -1381,9 +1402,13 @@ def _facet_edges(solid, step):
     TopExp.MapShapesAndAncestors_s(solid, TopAbs_EDGE, TopAbs_FACE, mapped)
     n_faces = n_planar = 0
     explorer = TopExp_Explorer(solid, TopAbs_FACE)
+    normal_of = {}  # face hash -> [(face, normal)]; asking OCC again per edge was 40 s on a 2,460-face part (ADR-118)
     while explorer.More():
         n_faces += 1
-        n_planar += _plane_normal(_cast(TopoDS, 'Face')(explorer.Current())) is not None
+        face = _cast(TopoDS, 'Face')(explorer.Current())
+        normal = _plane_normal(face)
+        normal_of.setdefault(hash(face), []).append((face, normal))
+        n_planar += normal is not None
         explorer.Next()
     if n_faces < FACET_MIN_FACES or n_planar < FACET_PLANAR_SHARE * n_faces:
         return None
@@ -1395,7 +1420,7 @@ def _facet_edges(solid, step):
         if BRep_Tool.Degenerated_s(edge):
             continue
         faces = [_cast(TopoDS, 'Face')(face) for face in mapped.FindFromIndex(index)]
-        pair = [_plane_normal(face) for face in faces[:2]]
+        pair = [_cached_normal(normal_of, face) for face in faces[:2]]
         total += 1
         if len(faces) >= 2 and pair[0] is not None and pair[1] is not None:
             is_crease = float(np.dot(pair[0], pair[1])) <= cos_crease
@@ -1428,6 +1453,14 @@ def _facet_edges(solid, step):
     k = len(new_counts)
     return (dense, np.asarray(new_counts, int), np.zeros(k, bool), [None] * k,
             np.stack(normals), np.asarray(crease, bool))
+
+
+def _cached_normal(normal_of, face):
+    """The flat-face normal found while counting faces; asks OCC only for a face that was not counted."""
+    for other, normal in normal_of.get(hash(face), ()):
+        if other.IsSame(face):
+            return normal
+    return _plane_normal(face)
 
 
 def _plane_normal(face):
@@ -1771,6 +1804,44 @@ def _process_pool(width):
 def _worker_ping(value):
     """Used to prove a spawned worker can import this module."""
     return value + 1
+
+
+def _proto_job(args):
+    """Worker: everything one repeated solid needs once: its sampled edges, mesh, faceted edges and threads."""
+    import time
+    from OCP.BinTools import BinTools
+    from OCP.TopoDS import TopoDS_Shape
+    path, defl, step = args
+    edges = _sample_edges((path, 0, 10 ** 12, defl, step))
+    shape = TopoDS_Shape()
+    BinTools.Read_s(shape, path)
+    t0 = time.perf_counter()
+    mesh = _mesh_arrays(shape, defl)
+    mesh_s = time.perf_counter() - t0
+    facets = _facet_edges(shape, step)
+    threads = [] if facets is not None else _find_threads(shape)
+    return edges, mesh, facets, threads, mesh_s
+
+
+def _build_prototypes(shapes, defl, step, workers):
+    """_proto_job for every prototype, several at once when the machine has more than one core (ADR-118)."""
+    paths = [_write_temp_brep(shape, i) for i, shape in enumerate(shapes)]
+    jobs = [(path, defl, step) for path in paths]
+    width = _cpu_workers(workers, len(jobs))
+    try:
+        if width > 1 and len(jobs) > 1:
+            pool = _process_pool(width)
+            parts = list(pool.map(_proto_job, jobs, chunksize=1))
+            pool.shutdown()
+        else:
+            parts = [_proto_job(job) for job in jobs]
+    finally:
+        for path in paths:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+    return parts
 
 
 def _sample_prototypes(shapes, defl, step, workers):
@@ -2174,8 +2245,12 @@ def _edge_lines(flat, keep, counts, tangent, analytic, right, up, px, show_tange
         for poly in bridged:
             if len(poly) < 2:
                 continue
-            item = fit_chain(poly, style, ellipses=(fit and name == 'trimetric' and style == 'vis'), curves=fit, max_r=span)
-            if item and _length(item) >= 1.5 * px:
+            ellipses = fit and name == 'trimetric' and style == 'vis'
+            if fit and len(poly) >= ARC_QUICK_MIN:
+                item = _fit_chain_fast(np.asarray(poly, float), style, ellipses, fit, span, px=px)
+            else:
+                item = fit_chain(poly, style, ellipses=ellipses, curves=fit, max_r=span)
+            if item and (item.pop('_ok', False) or _length(item) >= 1.5 * px):
                 lines.append(item)
     return lines
 
@@ -2305,13 +2380,110 @@ def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward
     return lines
 
 
+ARC_QUICK_MIN = 200  # an open chain this long is first judged in one numpy pass
+
+
+def _kasa(xy):
+    """(cx, cy, r) of the Kasa circle fit of an (n, 2) array, or None (the same fit as curves._circle)."""
+    import numpy as np
+    from sheet2d.engines.curves import _solve3
+    mx, my = xy[:, 0].mean(), xy[:, 1].mean()
+    x, y = xy[:, 0] - mx, xy[:, 1] - my
+    xx, yy = x * x, y * y
+    zz = xx + yy
+    sxy = (x * y).sum()
+    sol = _solve3(((xx.sum(), sxy, x.sum()), (sxy, yy.sum(), y.sum()), (x.sum(), y.sum(), float(len(xy)))),
+                  (-(x * zz).sum(), -(y * zz).sum(), -zz.sum()))
+    if not sol:
+        return None
+    cx, cy = -sol[0] / 2.0, -sol[1] / 2.0
+    r2 = cx * cx + cy * cy - sol[2]
+    if r2 <= 1e-8:
+        return None
+    return float(cx + mx), float(cy + my), float(np.sqrt(r2))
+
+
+def _fit_chain_fast(run, style, ellipses, fit, span, tol=0.05, px=None):
+    """fit_chain for a chain given as an (n, 2) array. A long chain that is neither a circle nor an arc is judged
+    in a few vectorized passes instead of fit_circle's and fit_arc's plain-Python loops over every point (RTR V2
+    front view: about 420 chains of 500 to 11,000 points cost 20 s there, 2 of them were arcs; ADR-118). The same
+    circle, size, residual and sagitta tests as sheet2d.engines.curves; a chain not turned away here goes through
+    fit_chain unchanged, so every result is the same. A polyline settled here is also thinned here (the same
+    Douglas-Peucker _thin_polylines runs later, on the array, not on a million tuples) and dropped when shorter
+    than 1.5 px, as its caller would. An arc or circle bigger than the view is no real edge
+    (_fits_view), and these long dense chains are mostly that: near-straight rails fitted as huge arcs."""
+    import numpy as np
+    n = len(run)
+    closed = n > 2 and abs(run[0, 0] - run[-1, 0]) <= tol and abs(run[0, 1] - run[-1, 1]) <= tol
+
+    def full(**skip):
+        return fit_chain(list(map(tuple, run.tolist())), style, ellipses=ellipses, curves=fit, max_r=span, **skip)
+
+    if not fit or n < ARC_QUICK_MIN:
+        return full()
+    norm = 'thin' if style in ('tan', 'thin') else 'ctr' if style == 'ctr' else 'vis'
+    if closed:
+        ring = run[:-1]
+        got = _kasa(ring)
+        not_circle = got is None or not (1e-3 <= got[2] <= 1e6) or bool(span and got[2] > span)  # _fits_view
+        if not not_circle:
+            cx, cy, r = got
+            limit = max(tol, 0.11 * r)
+            nxt = np.roll(ring, -1, axis=0)
+            mid = (ring + nxt) / 2.0
+            not_circle = bool(np.abs(np.hypot(ring[:, 0] - cx, ring[:, 1] - cy) - r).max() > limit
+                              or np.abs(np.hypot(mid[:, 0] - cx, mid[:, 1] - cy) - r).max() > limit)
+        if not not_circle:
+            return full()
+        if ellipses:
+            return full(not_circle=True, not_arc=True)
+        return _poly(run, norm, True, px)
+    got = _kasa(run)
+    hopeless = got is None
+    if not hopeless:
+        cx, cy, r = got
+        diag = float(np.hypot(run[:, 0] - run[0, 0], run[:, 1] - run[0, 1]).max())
+        hopeless = r < 1e-3 or r > max(50.0, 8.0 * max(diag, 1e-6)) or bool(span and r > span) or \
+            float(np.abs(np.hypot(run[:, 0] - cx, run[:, 1] - cy) - r).max()) > max(tol, 0.02 * max(diag, 1e-6))
+    if not hopeless:
+        # fit_arc's later tests, vectorized: sagitta, one way round, sweep.
+        head = run[:-1]
+        limit = max(tol, 0.11 * r)
+        mid = (head + run[1:]) / 2.0
+        hopeless = bool(np.abs(np.hypot(mid[:, 0] - cx, mid[:, 1] - cy) - r).max() > limit
+                        or np.abs(np.hypot(head[:, 0] - cx, head[:, 1] - cy) - r).max() > limit)
+    if not hopeless:
+        ang = np.arctan2(run[:, 1] - cy, run[:, 0] - cx)
+        step = (np.diff(ang) + np.pi) % (2.0 * np.pi) - np.pi
+        turn, total = float(step.sum()), float(np.abs(step).sum())
+        hopeless = not (total <= 1e-9 or abs(turn) >= 0.9 * total)
+    if not hopeless:
+        twopi = 2.0 * np.pi
+        a0, a1, am = ang[0], ang[-1], ang[n // 2]
+        sweep = (a1 - a0) % twopi if (am - a0) % twopi <= (a1 - a0) % twopi + 1e-9 else (a0 - a1) % twopi
+        hopeless = bool(sweep < 1e-3 or sweep > twopi - 0.05)
+    if hopeless:
+        return _poly(run, norm, False, px)
+    return full(not_circle=True)
+
+
+def _poly(run, style, closed, px):
+    """A polyline dict from an (n, 2) array. With px: thinned like _thin_polylines will and None when under 1.5 px
+    long (the caller drops those)."""
+    import numpy as np
+    if px:
+        if np.hypot(*np.diff(run, axis=0).T).sum() < 1.5 * px:
+            return None
+        run = run[_simplify_keep(run, SIMPLIFY_PX * px)]
+    return {'kind': 'poly', 'pts': list(map(tuple, run.tolist())), 'style': style, 'closed': closed, '_ok': True}
+
+
 def _silhouette_lines(flat, keep, name, fit, span, px):
     import numpy as np
     out = []
     for run in _runs(flat, keep, np.array([len(flat)])):
-        poly = [(float(x), float(y)) for x, y in run]
-        item = fit_chain(poly, 'vis', ellipses=(fit and name == 'trimetric'), curves=fit, max_r=span)
-        if item and _length(item) >= 1.5 * px:
+        item = _fit_chain_fast(run, 'vis', (fit and name == 'trimetric'), fit, span, px=px)
+        if item and (item.pop('_ok', False) or _length(item) >= 1.5 * px):
             out.append(item)
     return out
 
