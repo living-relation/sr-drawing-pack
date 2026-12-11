@@ -26,4 +26,4 @@ Updated: 2026-12-11 -- Claude Code (SR Drawing Pack thread), final handoff
 - Branch_States: full handoff in archives/STATE-handoff-sr-drawing-pack-20261211.md
 - Latest_ADR: ADR-118
 - Last_Cleanup: 2026-12-11 @ 9cceafb; workstation-core ef09429 (core version)
-- Question_Counter: V1 (next free; U IDs are used up; IAP side also uses V, agree the range with the project coordinator)
+- Question_Counter: V1
