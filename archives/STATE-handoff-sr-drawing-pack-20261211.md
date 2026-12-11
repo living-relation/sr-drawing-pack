@@ -18,14 +18,19 @@ Archived-form handoff (the state-files gate blocks a top-level STATE-*.md on mai
 - engine_cli `apply` and `redraw` not built. Section-view cut-line editor tool needs Dan's OK (ADR-117).
 - Timings: re-time AOI, RTR V2, FH-200 on Dan's PC after ADR-116/118 (RENDER-LOG).
 
-## Open questions
-- V1 stamp vs redraw (above). U6 views-only DXF (Dan). Question_Counter is V1 (next free; U IDs used up; IAP side also uses V-series, so agree one range with the project coordinator).
-- Branch deletes need Dan's yes: origin/claude/project-thread-bfgkq3 (coordinator unsure it is merged), origin/claude/project-thread-muusyd (PR 109 merged), origin/pr-104, claude/iap-drift-fixes (PR 111 merged, local). Local scratch worktrees `Projects\_scratch\srdp-*` and `sr-drawing-pack-wscore`. Gitleaks files from the template not added (C1). Integration branch feat/claude/drawing-pack is behind main; refresh is a fast-forward Dan or the coordinator pushes (agent push was blocked). Keep that branch.
-- 75 old STATE-*.md in archives/ left as history.
-
+## Open questions (all left open on Dan's instruction, 2026-12-11; nothing acted on)
+- V1 Stamp vs redraw at release: a) stamp the final rev and approver onto the PDF made at save · b) re-export the PDF at release. No pick recorded; needs Dan.
+- U6 Views-only DXF (`exports.export_views_dxf`, DXF content `views`, editor choice, `engine_cli reexport "dxf": "views"`): a) delete it · b) keep. Needs Dan.
+- A1 Local scratch worktrees (srdp-* and sr-drawing-pack-wscore under the Projects _scratch folder): a) remove the ones that are mine · b) keep. Open.
+- A2 Refresh integration branch feat/claude/drawing-pack from main (fast-forward only; agent push was blocked by the git-safety guard): a) Dan or the coordinator pushes it · b) leave. Open. Keep the branch either way.
+- A3 Delete merged leftover branches: claude/iap-drift-fixes (local, PR 111 merged) and origin/claude/project-thread-muusyd (PR 109 merged), origin/pr-104. a) ⭐ delete · b) keep. Open.
+- C1 Gitleaks (.gitleaks.toml plus fetch/run scripts from the template): a) ⭐ add · b) no. Open.
+- C2 origin/claude/project-thread-bfgkq3: coordinator unsure it is merged (PR 108 shows merged). a) ⭐ delete after the coordinator checks · b) keep. Open.
+- Question_Counter is V1. IAP also uses V-series: agree one range with the project coordinator.
+- 75 old STATE-*.md in archives/ left as history. Full pytest needs HBCAD_ROOT (not set on the work PC).
 ## How to run
 - Repo check (what CI runs): `python tools/check.py` from the repo root.
 - Full pytest needs `HBCAD_ROOT` set to a handbuilt-cad clone (not set on the work PC, so full pytest was not run here).
 - State lint: `python <workstation>/scripts/state/state_lint.py --repo .`; rules sync: `rules_sync.py --repo . --check`.
 - Engine: `python SRDrawing/engine_cli.py` (see docs/engine/RELEASE.md). Add-in install: skills/fusion-addin-install.
-- Work PC clone: `C:\Users\Administrator\Projects\active\sr-drawing-pack`. Merges: merge commit; integration branch never deleted.
+- Work PC clone: the sr-drawing-pack folder under the Projects active folder. Merges: merge commit; integration branch never deleted.
