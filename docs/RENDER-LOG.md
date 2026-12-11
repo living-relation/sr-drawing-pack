@@ -27,6 +27,13 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-11 · RTR V2, AOI, FH-200 · re-time before the v0.1.0 release (ADR-118, ADR-115)
+- Code: main `5881253` (PR 109 merged). Machine: work PC RESEARCH-SPARK-ENGR, one job at a time, fresh cache folder per
+  model (run 1 cold, run 2 cached), `research/render-tests/thread_proof.py --pcts 2` on the same three STEPs as the
+  2026-12-10 runs. Fusion not used, no lock.
+- Whole sheet `generate` (s, cold / cached): FH-200 13.9 / 5.6; RTR V2 70.7 / 30.9; AOI 93.9 / 36.7. All under the
+  120 s limit. Lines per sheet: FH-200 4,149; RTR V2 20,810; AOI 9,504 (same totals as the 2026-12-10 runs).
+
 ## 2026-12-10 · RTR V2, AOI, FH-200 · speed-up of the outline lines (ADR-118)
 - Machines: work PC RESEARCH-SPARK-ENGR (Ryzen 7 5700X, 8c/16t) for the "before" numbers; cloud container for the
   old-vs-new equality check. Final "after" numbers on the work PC: see the next entry (run after this PR merges).

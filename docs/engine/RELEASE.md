@@ -12,8 +12,9 @@ made and what the server installs. The first tag waits for Daniel's yes.
 
 ## Make a release
 1. On the integration branch: set `SRDrawing/VERSION` to `X.Y.Z` (drop `-dev`).
-2. Make the server lock again in a clean Ubuntu 24.04 (Ubuntu drops old .deb URLs when it ships updates):
-   `docker run --rm -v "$PWD:/w" -w /w ubuntu:24.04 sh -c "apt-get update && apt-get install -y python3-pip && python3 tools/release/server_lock.py"`
+2. Make the server lock again in a clean Ubuntu 24.04 (Ubuntu drops old .deb URLs when it ships updates). apt lists the
+   .debs before pip is installed, or it would leave out what pip brings (python3, libssl):
+   `docker run --rm -v "$PWD:/w" -w /w ubuntu:24.04 sh -c "apt-get update && apt-get install --print-uris -qq --no-install-recommends -y $(grep -v '^#' release/server-debs.txt) > /tmp/uris && apt-get install -y python3-pip && SERVER_LOCK_URIS=/tmp/uris python3 tools/release/server_lock.py"`
    It writes `release/server-wheels.txt`.
 3. Merge the batched PR into main (CI's `engine-release / server-container-proof` must be green).
 4. With Daniel's yes: an annotated tag on that main commit, `git tag -a vX.Y.Z -m "SR Drawing engine vX.Y.Z"`, then
