@@ -9,9 +9,10 @@ Ubuntu's archive drops a .deb's URL when an update replaces it, so the lock is m
 IAP deploy keeps the files it fetched. (snapshot.ubuntu.com URLs would never move, but the service answered 5xx on
 2026-12-09, so the lock does not depend on it.)
 
-Run it inside a clean Ubuntu 24.04 (a fresh ubuntu:24.04 container), with python3, python3-pip and apt lists:
-    apt-get update && apt-get install -y python3-pip && python3 tools/release/server_lock.py
-apt then lists every .deb a bare server lacks. The CI proof (checks.yml, server-container-proof) installs from the
+Run it inside a clean Ubuntu 24.04 (a fresh ubuntu:24.04 container). Installing pip first would pull in python3,
+libssl and more, and apt would then leave them out of the lock, so apt lists the .debs of a bare server first:
+    apt-get update && apt-get install --print-uris -qq --no-install-recommends -y $(grep -v '^#' release/server-debs.txt) > /tmp/uris
+    apt-get install -y python3-pip && SERVER_LOCK_URIS=/tmp/uris python3 tools/release/server_lock.py The CI proof (checks.yml, server-container-proof) installs from the
 list in a fresh container with no network, so a missing file fails there.
 """
 import hashlib
@@ -68,8 +69,13 @@ def _sha256_of(url):
 
 
 def debs():
-    text = subprocess.check_output(['apt-get', 'install', '--print-uris', '-qq', '--no-install-recommends', '-y']
-                                   + _lines('server-debs.txt'), text=True)
+    uris = os.environ.get('SERVER_LOCK_URIS')
+    if uris:
+        with open(uris, encoding='utf-8') as f:
+            text = f.read()
+    else:
+        text = subprocess.check_output(['apt-get', 'install', '--print-uris', '-qq', '--no-install-recommends', '-y']
+                                       + _lines('server-debs.txt'), text=True)
     out = []
     for ln in text.splitlines():
         if not ln.startswith("'"):
