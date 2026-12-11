@@ -34,7 +34,7 @@ def make(tmp_path, pn='PRT-0001', kind='PRT'):
 
 
 def test_default_outputs_by_part_type():
-    assert package.default_outputs('laser') == ['drawing_pdf', 'drawing_dxf']
+    assert package.default_outputs('laser') == ['drawing_pdf']        # IAP U5: no engine DXF by default
     assert package.default_outputs('router') == ['drawing_pdf', 'nc']
     assert package.default_outputs('print_fff') == ['drawing_pdf', 'gcode']
     assert package.default_outputs('assembly') == ['drawing_pdf', 'parts_list']

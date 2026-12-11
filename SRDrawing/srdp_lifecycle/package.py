@@ -128,13 +128,13 @@ def _exts(ptype):
 
 
 def default_outputs(part_type, types=None):
-    """The ticks a part type starts with, from its required files in sparkCAD: always the drawing PDF; the DXF when
-    it needs one; the CNC program or print G-code slot when it needs one; the parts list for an assembly type."""
+    """The ticks a part type starts with, from its required files in sparkCAD: always the drawing PDF; the CNC
+    program or print G-code slot when it needs one; the parts list for an assembly type. The engine's DXF is never
+    ticked by default (IAP U5, Daniel 2026-12-10): the shop DXF and NC come from Fusion and are uploaded in sparkCAD;
+    the engineer may still tick the drawing DXF by hand."""
     t = part_type if isinstance(part_type, dict) else find_part_type(part_type, types)
     exts = _exts(t)
     out = ['drawing_pdf']
-    if 'dxf' in exts:
-        out.append('drawing_dxf')
     if exts & set(NC_EXTS):
         out.append('nc')
     elif 'gcode' in exts:
@@ -145,11 +145,9 @@ def default_outputs(part_type, types=None):
 
 
 def default_dxf_content(part_type, types=None):
-    """'views' or 'sheet': the DXF content the export starts at (ADR-077): views only at 1:1 for a type cut on a
-    table (it needs a DXF, or an NC program from the router's CAM); the full sheet for the rest."""
-    t = part_type if isinstance(part_type, dict) else find_part_type(part_type, types)
-    exts = _exts(t)
-    return 'views' if 'dxf' in exts or exts & set(NC_EXTS) else 'sheet'
+    """'views' or 'sheet': the DXF content the export starts at. Always 'sheet' (IAP U5, Daniel 2026-12-10): the
+    views-only DXF (ADR-077) is no longer the default for any type; the engineer may still pick it by hand."""
+    return 'sheet'
 
 
 def _paths(value):
