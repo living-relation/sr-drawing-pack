@@ -163,18 +163,8 @@ def test_note_flags_follow_note_numbers():
     assert gone['removed'] is False
 
 
-def test_csv_and_component_rows(tmp_path):
-    text = 'item,qty,part number,description,material,shown\n1,2,AA-1,WIDGET,STEEL,yes\n2,1,AA-2,HIDDEN,BRASS,no\n'
-    doc, loaded = _go(None, 'load_bom_csv', text=text, replace=True)
-    # load_bom_csv on a brand new document still needs the command to create the doc.
-    # execute(None) starts empty, then adds rows. There is no sheet yet. That is fine.
-    assert loaded['count'] == 2
-    assert doc['bom'][1]['shown'] is False
-    assert doc['bom'][0]['pn'] == 'AA-1'
-    path = tmp_path / 'bom.csv'
-    path.write_text(text)
-    doc, loaded = _go(doc, 'load_bom_csv', path=str(path), replace=True)
-    assert loaded['count'] == 2
+def test_component_rows():
+    doc = None
     doc, loaded = _go(doc, 'load_bom_components', replace=True, components=[
         {'part_number': 'BB-1', 'description': 'BLOCK', 'material': 'AL', 'qty': 3},
     ])

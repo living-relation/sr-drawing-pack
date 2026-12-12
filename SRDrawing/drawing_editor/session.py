@@ -24,7 +24,8 @@ NEW_VIEW_FRAME = {'w': 120.0, 'h': 90.0}
 SPLIT_AT = {'anchor': 'free', 'x1': 412.0, 'ytop': 245.0, 'max_height': 60.0}
 # Accepted detail views: just above the section view, then to its left.
 DETAIL_SLOTS = ((312.0, 176.0, 78.0, 32.0), (220.0, 176.0, 78.0, 32.0))
-ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'accept_suggestion',
+ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'accept_suggestion', 'reset_bom_mfr',
+                'check_bom_row',
                 'dismiss_suggestion', 'set_view_options', 'set_view_preset',
                 'add_explode_line', 'delete_explode_line', 'explode_lines_to_hand')
 
@@ -47,7 +48,13 @@ class Session(object):
         self.source = dict(source) if source else dict(docio.NO_SOURCE)
         self.panel = palette_panel.ModelViews(self)
         self.explode = explode_panel.ExplodeViews(self)
+        # The Fusion read this editor was opened beside (occurrences.json + the numbered records): the BOM's
+        # source. Kept when another drawing is opened, so a saved drawing of the same design refreshes (ADR-134).
+        folder = (work or {}).get('folder')
+        self.model_read = folder if folder and os.path.isfile(os.path.join(folder, 'occurrences.json')) else None
+        self.bom_note = None
         self._open_doc(doc)
+        self._refresh_bom()
 
     # ---- state ----
     def _open_doc(self, doc):
@@ -65,6 +72,38 @@ class Session(object):
 
     def can_undo(self):
         return bool(self.undo_stack)
+
+    # ---- BOM tied to the part files (ADR-134) ----
+    def _refresh_bom(self):
+        """Refresh every locked BOM cell from the model when this drawing belongs to the Fusion read beside it
+        (same part number, or the drawing was made in that read). Typed MFR P/N stay; added, changed and removed
+        rows are flagged. Not an undo step: the BOM always follows the model."""
+        self.bom_note = None
+        read = self.model_read
+        if not read or not self.doc.get('bom'):
+            return None      # no model beside it, or a part drawing (no BOM, ADR-121)
+        from generate_sheet import drawing_number, model_bom_rows, view_step
+        pn = ((self.doc.get('properties') or {}).get('pn') or '').strip()
+        made_here = bool(self.path) and os.path.normcase(os.path.dirname(os.path.abspath(self.path))) == \
+            os.path.normcase(os.path.abspath(read))
+        if not made_here and not (pn and pn == drawing_number(read)):
+            return None      # another design's drawing: its BOM is not this model's
+        rows = model_bom_rows(read)
+        if not rows:
+            return None
+        out = execute(self.doc, 'refresh_bom', {'components': rows})
+        report = out['result']
+        model = 'unknown'
+        step = view_step(read)
+        if step and (self.source or {}).get('step_sha256'):
+            from sheet2d.drawingfile import check_fingerprint
+            model = check_fingerprint({'source': self.source}, step)
+        self.bom_note = {'model': model, 'added': len(report['added']), 'changed': len(report['changed']),
+                         'removed': len(report['removed']), 'balloons_removed': report['balloons_removed']}
+        if not report['unchanged']:
+            self.doc = out['document']
+            self.dirty = True
+        return report
 
     def make_geometry(self, name, key=None, el=None):
         """Project the model for view `name` and register its lines. None without a model.
@@ -335,6 +374,9 @@ class Session(object):
                 raise ValueError('no BOM row %r' % key)
             self.selected_row = key
             return {'key': key}
+        if name == 'edit_bom_mfr':
+            # The one typed BOM cell (ADR-134): engineers only, one undo step.
+            return self._engine('edit_bom_row', {'key': a.get('key') or self.selected_row, 'mfr': a.get('mfr')})
         if name == 'set_view_display':
             return self._set_view_display(a)
         if name == 'set_editor_window':
@@ -363,6 +405,7 @@ class Session(object):
             self.path = path
             self.source = opened['source']
             self._open_doc(opened['document'])
+            self._refresh_bom()
             self.panel.start()
             self.explode.start()
             return {'path': path}
@@ -516,6 +559,7 @@ class Session(object):
         self.source = opened['source']
         self._item_kind = None
         self._open_doc(opened['document'])
+        self._refresh_bom()
         self.panel.start()
         self.explode.start()
         message = res['message']
@@ -644,6 +688,9 @@ class Session(object):
                          'dirty': self.dirty}
         scene['exports'] = dict(self.exports)
         scene['vault'] = self.vault_panel()
+        from sheet2d.bomlink import review_list
+        scene['bom_review'] = review_list(DrawingDocument.from_dict(self.doc))
+        scene['bom_note'] = self.bom_note
         scene['model_views'] = self.panel.summary(self.doc)
         scene['explode'] = self.explode.summary(self.doc)
         from . import window

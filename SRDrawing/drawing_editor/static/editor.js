@@ -123,6 +123,7 @@ function draw() {
   if (exDraw) svg.classList.add('ex-drawing');
   svg.addEventListener('pointermove', onMove);
   svg.addEventListener('pointerup', onUp);
+  svg.addEventListener('contextmenu', onRowMenu);
   header();
   tabs();
   modelViews();
@@ -216,6 +217,7 @@ function followers(id) {
 
 function onDown(e) {
   var svg = e.currentTarget;
+  if (e.button === 2) return;  // right-click opens the BOM row menu (contextmenu)
   if (exDraw) { exClick(svg, e); e.preventDefault(); return; }
   var view = e.target.closest('[data-view]');
   var head = e.target.closest('[data-drag]');
@@ -917,10 +919,122 @@ function part() {
     img.removeAttribute('src');
     img.alt = '';
   }
+  bomCells(sel);
   if (!sel) { text.textContent = 'Click a BOM row.'; return; }
   var hits = (sel.highlight || []).map(function (h) { return h.type + ' ' + h.element; });
   text.textContent = 'Item ' + sel.item + '  ' + (sel.pn || '') +
     (hits.length ? '\nHighlighted: ' + hits.join(', ') : '\nNot on a view or balloon on this drawing.');
+}
+
+// ---- BOM cells tied to the part files (ADR-134): every cell locked except MFR P/N ----
+var CELL_NAMES = [['item', 'ITEM'], ['qty', 'QTY'], ['pn', 'PART NUMBER'], ['desc', 'DESCRIPTION'],
+                  ['mat', 'MATERIAL / FINISH']];
+
+function bomCells(sel) {
+  var box = $('bom-cells');
+  box.hidden = !sel;
+  if (!sel) return;
+  $('bom-cell-rows').innerHTML = CELL_NAMES.map(function (c) {
+    var v = sel[c[0]];
+    return '<tr><th>' + c[1] + '</th><td class="lock">' + esc(v === null || v === undefined ? '' : v) + '</td></tr>';
+  }).join('');
+  var input = $('mfr-input');
+  if (document.activeElement !== input || input.dataset.key !== sel.key) {
+    input.value = sel.mfr || '';
+    input.dataset.key = sel.key;
+  }
+  input.classList.toggle('edited', !!sel.mfr_edited);
+  $('mfr-linked').textContent = sel.mfr_edited
+    ? '* Typed. Part file value: ' + (sel.mfr_linked || '(blank)') + '. Right-click the row: Reset to linked.'
+    : (sel.mfr_linked ? 'From the part file.' : 'Blank: the part has no MFR P/N saved. You may type one.');
+}
+
+function applyMfr() {
+  var input = $('mfr-input');
+  var key = input.dataset.key;
+  var row = (scene.bom || []).filter(function (r) { return r.key === key; })[0];
+  if (!key || !row || (row.mfr || '') === input.value.trim()) return;
+  run('edit_bom_mfr', {key: key, mfr: input.value}, function () { say('MFR P/N set on item ' + esc(row.item) + '.'); });
+}
+
+$('mfr-input').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') { e.preventDefault(); applyMfr(); this.blur(); }
+  if (e.key === 'Escape') { this.value = ''; this.blur(); draw(); }
+  e.stopPropagation();   // Delete / Ctrl+Z in the box edit the text, not the drawing
+});
+$('mfr-input').addEventListener('change', applyMfr);
+
+function rowByKey(key) {
+  return (scene.bom || []).filter(function (r) { return r.key === key; })[0] || null;
+}
+
+function reviewOf(key) {
+  return (scene.bom_review || []).filter(function (r) { return r.key === key; })[0] || null;
+}
+
+function onRowMenu(e) {
+  var row = e.target.closest('[data-key]');
+  if (!row) return;
+  e.preventDefault();
+  showRowMenu(row.getAttribute('data-key'), e.clientX, e.clientY);
+}
+
+function showRowMenu(key, x, y) {
+  var row = rowByKey(key);
+  var review = reviewOf(key);
+  var menu = $('bom-menu');
+  var items = [];
+  if (row) {
+    items.push('<div class="ctx-head">Item ' + esc(row.item) + ' ' + esc(row.pn || row.mfr || row.desc || '') + '</div>');
+    items.push('<button type="button" data-act="mfr">Edit MFR P/N\u2026</button>');
+    items.push('<button type="button" data-act="reset"' + (row.mfr_edited ? '' : ' disabled') +
+               '>Reset to linked</button>');
+  }
+  if (review) items.push('<button type="button" data-act="checked">Mark checked</button>');
+  if (!items.length) return;
+  menu.innerHTML = items.join('');
+  menu.hidden = false;
+  menu.style.left = Math.min(x, window.innerWidth - 210) + 'px';
+  menu.style.top = Math.min(y, window.innerHeight - 130) + 'px';
+  menu.onclick = function (ev) {
+    var act = ev.target.getAttribute('data-act');
+    if (!act || ev.target.disabled) return;
+    menu.hidden = true;
+    if (act === 'mfr') {
+      run('select_bom_row', {key: key}, function () { $('mfr-input').focus(); $('mfr-input').select(); });
+    } else if (act === 'reset') {
+      run('reset_bom_mfr', {key: key}, function () { say('MFR P/N back to the part file value.'); });
+    } else if (act === 'checked') {
+      var args = review.state === 'removed' ? {removed: key} : {key: key};
+      run('check_bom_row', args, function () { say('Marked checked.'); });
+    }
+  };
+}
+
+document.addEventListener('pointerdown', function (e) {
+  if (!e.target.closest('#bom-menu')) $('bom-menu').hidden = true;
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') $('bom-menu').hidden = true;
+});
+
+function bomReview() {
+  var list = scene.bom_review || [];
+  var note = scene.bom_note;
+  $('bom-review-box').hidden = !list.length;
+  var head = list.length + ' BOM change' + (list.length === 1 ? '' : 's') + ' from the model to check';
+  if (note && note.model === 'changed') head = 'Model changed since this drawing was saved: ' + head;
+  $('bom-review-head').textContent = head + '.';
+  var ul = $('bom-review');
+  ul.innerHTML = '';
+  list.forEach(function (r) {
+    var li = document.createElement('li');
+    li.className = r.state;
+    li.textContent = r.text;
+    li.addEventListener('click', function () { if (r.state !== 'removed') run('select_bom_row', {key: r.key}); });
+    li.addEventListener('contextmenu', function (e) { e.preventDefault(); showRowMenu(r.key, e.clientX, e.clientY); });
+    ul.appendChild(li);
+  });
 }
 
 function list() {
@@ -930,13 +1044,22 @@ function list() {
     var li = document.createElement('li');
     var b = document.createElement('button');
     b.type = 'button';
-    b.className = 'rowbtn' + (scene.selection && scene.selection.key === row.key ? ' on' : '');
-    b.textContent = row.item + '  ' + row.pn + '  ' + row.desc;
+    b.className = 'rowbtn' + (scene.selection && scene.selection.key === row.key ? ' on' : '') +
+      (row.review ? ' ' + row.review : '');
+    b.textContent = row.item + '  ' + row.pn + '  ' + row.desc + (row.mfr ? '  ' + row.mfr : '');
+    if (row.mfr_edited) {
+      var star = document.createElement('span');
+      star.className = 'star';
+      star.textContent = ' *';
+      b.appendChild(star);
+    }
     b.addEventListener('click', function () { run('select_bom_row', {key: row.key}); });
+    b.addEventListener('contextmenu', function (e) { e.preventDefault(); showRowMenu(row.key, e.clientX, e.clientY); });
     li.appendChild(b);
     bom.appendChild(li);
   });
   if (!scene.bom.length) bom.innerHTML = '<li class="muted">No BOM rows.</li>';
+  bomReview();
   var sugs = $('sugs');
   sugs.innerHTML = '';
   (scene.suggestions || []).forEach(function (sug) {

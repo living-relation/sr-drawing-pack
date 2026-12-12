@@ -1,0 +1,234 @@
+"""BOM cells are tied to the part files (ADR-134, Daniel 2026-12-12).
+
+Every BOM cell comes from the model: ITEM, QTY, PART NUMBER, DESCRIPTION and MATERIAL / FINISH can never be typed
+on the drawing. The one exception is MFR P/N: it fills from the part (the N4 rule, part_numbers.bom_cells) and an
+engineer may type over it. A typed MFR P/N keeps the part's value beside it, so "Reset to linked" brings it back and
+a model refresh never loses the typed one.
+
+Row fields used here (all optional, so older drawings open as they are):
+  mfr          the MFR P/N shown on the sheet
+  mfr_edited   True when an engineer typed it
+  mfr_linked   the part's own MFR P/N, kept only while mfr_edited
+  name         the component name the row was made from (the stable match key for a refresh)
+  review       {'state': 'added' | 'changed', 'fields': [...]} until the engineer marks the row checked
+Removed rows are listed in the drawing property bom_removed until checked.
+
+Pure Python: the sheet engine must load without OCP (bundle test).
+"""
+
+# Cells an engineer may type into. Everything else is locked to the part file.
+EDITABLE = ('mfr',)
+LOCKED = ('item', 'qty', 'pn', 'desc', 'mat', 'shown')
+# Cells a model refresh compares (item is the drawing's own order: kept, never re-read).
+MODEL_CELLS = ('qty', 'pn', 'desc', 'mfr', 'mat', 'shown')
+CELL_WORDS = {'qty': 'QTY', 'pn': 'PART NUMBER', 'desc': 'DESCRIPTION', 'mfr': 'MFR P/N', 'mat': 'MATERIAL / FINISH',
+              'shown': 'SHOWN', 'item': 'ITEM'}
+LOCK_MESSAGE = ('%s is locked to the part file: change it in the model, then click SR Drawing. '
+                'Only MFR P/N can be typed on the drawing.')
+
+
+def locked_fields(args):
+    """The locked cells a command tries to set (empty when it sets only MFR P/N or row links)."""
+    return [f for f in LOCKED if f in args]
+
+
+def refuse_locked(args):
+    bad = locked_fields(args)
+    if bad:
+        raise ValueError(LOCK_MESSAGE % ', '.join(CELL_WORDS[f] for f in bad))
+
+
+def linked_mfr(row):
+    """The part's own MFR P/N for this row."""
+    if row.get('mfr_edited'):
+        return row.get('mfr_linked') or ''
+    return row.get('mfr') or ''
+
+
+def set_mfr(row, value):
+    """An engineer types MFR P/N. Typing the part's own value back is the same as a reset."""
+    value = '' if value is None else str(value).strip()
+    linked = linked_mfr(row)
+    if value == linked:
+        reset_mfr(row)
+        return
+    row['mfr_linked'] = linked
+    row['mfr_edited'] = True
+    row['mfr'] = value
+
+
+def reset_mfr(row):
+    """Reset to linked: the part's own MFR P/N comes back."""
+    row['mfr'] = linked_mfr(row)
+    row.pop('mfr_linked', None)
+    row.pop('mfr_edited', None)
+
+
+def _norm(value):
+    if isinstance(value, float) and value == int(value):
+        return int(value)
+    if isinstance(value, str):
+        return value.strip()
+    return value
+
+
+def _match(old_rows, new_row, used):
+    """The drawing row a model row belongs to: same component name, else same row key, else same part number."""
+    name = (new_row.get('name') or '').strip()
+    pn = (new_row.get('pn') or '').strip()
+    tests = []
+    if name:
+        tests.append(lambda r: (r.get('name') or '').strip() == name)
+    tests.append(lambda r: r.get('key') == new_row.get('key'))
+    if pn:
+        tests.append(lambda r: (r.get('pn') or '').strip() == pn)
+    for test in tests:
+        for i, row in enumerate(old_rows):
+            if i not in used and test(row):
+                return i
+    return None
+
+
+def refresh(doc, model_rows):
+    """Refresh every locked cell of doc.bom from the model's rows (callouts.rollup_components output).
+
+    Rows keep their key, so balloons keep following them, and their item number unless a removed row leaves a gap
+    (then the list is numbered 1..n again). A typed MFR P/N stays; the part's new
+    value goes beside it. New rows are added at the end, rows whose part left the model are removed with their
+    balloons, and each is flagged for the engineer. Returns a report dict; changes the doc in place.
+    """
+    old_rows = list(doc.bom)
+    used = set()
+    out = []
+    added, changed = [], []
+    for new in model_rows:
+        i = _match(old_rows, new, used)
+        if i is None:
+            out.append(('new', new))
+            continue
+        used.add(i)
+        row = old_rows[i]
+        fields = []
+        for cell in MODEL_CELLS:
+            want = _norm(new.get(cell, '' if cell != 'shown' else True))
+            if cell == 'mfr':
+                if _norm(linked_mfr(row)) != want:
+                    fields.append(cell)
+                    if row.get('mfr_edited'):
+                        row['mfr_linked'] = want
+                        if _norm(row.get('mfr')) == want:
+                            reset_mfr(row)
+                    else:
+                        row['mfr'] = want
+                continue
+            have = _norm(row.get(cell, '' if cell != 'shown' else True))
+            if have != want:
+                fields.append(cell)
+                row[cell] = want
+        for link in ('name', 'thumbnail', 'component'):
+            if new.get(link) and row.get(link) != new.get(link):
+                row[link] = new[link]
+        if fields:
+            review = row.get('review') or {}
+            had = list(review.get('fields') or []) if review.get('state') == 'changed' else []
+            if review.get('state') == 'added':
+                row['review'] = review
+            else:
+                row['review'] = {'state': 'changed', 'fields': had + [f for f in fields if f not in had]}
+            changed.append({'key': row.get('key'), 'item': row.get('item'), 'fields': fields})
+        out.append(('kept', row))
+    keys = {r.get('key') for r in old_rows}
+    top = max([r.get('item') or 0 for r in old_rows if isinstance(r.get('item'), (int, float))] or [0])
+    rows = []
+    for kind, row in out:
+        if kind == 'kept':
+            rows.append(row)
+            continue
+        new = dict(row)
+        key = new.get('key') or 'bom'
+        n = 2
+        base = key
+        while key in keys:
+            key = '%s#%d' % (base, n)
+            n += 1
+        keys.add(key)
+        top += 1
+        new['key'] = key
+        new['item'] = int(top)
+        new['review'] = {'state': 'added', 'fields': []}
+        rows.append(new)
+        added.append({'key': key, 'item': new['item'], 'pn': new.get('pn') or '', 'desc': new.get('desc') or ''})
+    removed = []
+    gone_keys = set()
+    for i, row in enumerate(old_rows):
+        if i in used:
+            continue
+        gone_keys.add(row.get('key'))
+        removed.append({'key': row.get('key'), 'item': row.get('item'), 'pn': row.get('pn') or '',
+                        'desc': row.get('desc') or '', 'mfr': row.get('mfr') or ''})
+    balloons = 0
+    if gone_keys:
+        for sheet in doc.sheets:
+            kept = []
+            for el in sheet.get('elements') or []:
+                if el.get('type') == 'balloon' and el.get('bom_key') in gone_keys:
+                    balloons += 1
+                    for rec in removed:
+                        if rec['key'] == el.get('bom_key'):
+                            rec['balloons'] = rec.get('balloons', 0) + 1
+                    continue
+                kept.append(el)
+            sheet['elements'] = kept
+    if removed:
+        # Close the gaps the removed rows left (balloons follow keys, so their numbers move with the rows).
+        for n, row in enumerate(rows, 1):
+            row['item'] = n
+        for rec in added:
+            rec['item'] = next(r['item'] for r in rows if r.get('key') == rec['key'])
+    doc.bom = rows
+    if removed:
+        doc.properties['bom_removed'] = list(doc.properties.get('bom_removed') or []) + removed
+    return {'added': added, 'changed': changed, 'removed': removed, 'balloons_removed': balloons,
+            'unchanged': not (added or changed or removed)}
+
+
+def mark_checked(doc, key=None, removed=None):
+    """The engineer has checked a flagged row (key), a removed-row note (its key, `removed`), or all (neither)."""
+    hit = 0
+    for row in doc.bom:
+        if row.get('review') and (key is None and removed is None or row.get('key') == key):
+            row.pop('review', None)
+            hit += 1
+    gone = list(doc.properties.get('bom_removed') or [])
+    if removed is not None or (key is None and removed is None):
+        left = [r for r in gone if removed is not None and r.get('key') != removed]
+        hit += len(gone) - len(left)
+        doc.properties['bom_removed'] = left or None
+    return hit
+
+
+def review_list(doc):
+    """What the editor shows the engineer to check after a model change, in BOM order."""
+    out = []
+    for row in doc.bom:
+        review = row.get('review')
+        if not review:
+            continue
+        if review.get('state') == 'added':
+            text = 'Item %s %s: new in the model. Check it and give it a balloon.' % (row.get('item'), _label(row))
+        else:
+            words = ', '.join(CELL_WORDS.get(f, f) for f in review.get('fields') or [])
+            text = 'Item %s %s: %s changed in the model.' % (row.get('item'), _label(row), words)
+        out.append({'key': row.get('key'), 'state': review.get('state'), 'fields': review.get('fields') or [],
+                    'text': text})
+    for rec in doc.properties.get('bom_removed') or []:
+        n = rec.get('balloons') or 0
+        extra = ' Its %d balloon%s went with it.' % (n, '' if n == 1 else 's') if n else ''
+        out.append({'key': rec.get('key'), 'state': 'removed', 'fields': [],
+                    'text': 'Was item %s, %s: no longer in the model, row removed.%s'
+                            % (rec.get('item'), _label(rec), extra)})
+    return out
+
+
+def _label(row):
+    return (row.get('pn') or row.get('desc') or row.get('mfr') or row.get('key') or '').strip()
