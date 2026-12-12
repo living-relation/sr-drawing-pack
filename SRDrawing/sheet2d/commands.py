@@ -47,7 +47,7 @@ from .detail import next_letter, normalize_detail
 from .suggest import CLUSTER_MM, MIN_CLUSTER, SMALL_MM, find_candidates, status_bar
 from .model import BOM_ANCHORS, bom_regions, resolved_view
 
-ROW_LINKS = ('thumbnail', 'component', 'names')   # names: the model's part names on the row (ADR-130)
+ROW_LINKS = ('thumbnail', 'component', 'names')   # names: the model's part names on the row (ADR-131)
 from .render import dimension_text, export_pdf as write_document_pdf
 
 API_ID = 'srDrawingPdfSheetApi'
@@ -649,7 +649,7 @@ def _cmd_place_balloon(doc, args):
 
 
 def _balloon_link(link):
-    """A balloon's part link (ADR-130): {view, solid, u, v}, the point on the part in the view's model mm
+    """A balloon's part link (ADR-131): {view, solid, u, v}, the point on the part in the view's model mm
     without its explode move; None unlinks the balloon (its tip stays where it is)."""
     if link is None:
         return None

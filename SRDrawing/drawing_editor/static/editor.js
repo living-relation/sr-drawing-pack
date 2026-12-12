@@ -645,7 +645,7 @@ function exClick(svg, e) {
   run('add_explode_line', {id: id, a: a, b: at});
 }
 
-// ---- balloons on parts (ADR-130, ADR-100): click a part on any view, its BOM item fills the balloon ----
+// ---- balloons on parts (ADR-131, ADR-100): click a part on any view, its BOM item fills the balloon ----
 var balMode = false;   // "Add balloons" is on
 var balSel = null;     // the balloon last clicked, for Delete
 var balAsk = null;     // the hover question in flight

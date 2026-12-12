@@ -1,4 +1,4 @@
-"""Which part is where in a drawing view, and its BOM row (ADR-130; ADR-100: a balloon shows the BOM item number of
+"""Which part is where in a drawing view, and its BOM row (ADR-131; ADR-100: a balloon shows the BOM item number of
 the part its leader tip is on).
 
 Every view, exploded views included, is drawn from the engine's own solid list (vieweng.xq.load_shape), so solid i is
@@ -11,9 +11,9 @@ A balloon placed on a part keeps a link {view, solid, u, v}: the point on the pa
 without the part's explode move. The leader tip is worked out from the link each time the sheet is drawn
 (tip_of), so it stays on its part when the view moves, its scale changes or the part's explode steps change.
 """
+import math
 import re
 
-import numpy as np
 
 PICTURE_PX = 1400
 _MESH = {}
@@ -62,7 +62,7 @@ def view_direction(el, geom):
 def _moves(el):
     if el.get('kind') != 'exploded':
         return {}
-    return {int(i): np.array(d, float) for i, d in ((el.get('explode') or {}).get('moves') or {}).items()}
+    return {int(i): tuple(float(c) for c in d) for i, d in ((el.get('explode') or {}).get('moves') or {}).items()}
 
 
 def _shown(el, count):
@@ -78,7 +78,7 @@ def picture(step, el, geom):
     """(solid index per pixel, top row first, -1 for none; extent (u0, u1, v0, v1) in the view's model mm; names)."""
     import json
     from .project import basis_of
-    from vieweng.owners import _id_picture
+    from vieweng.owners import part_picture
     from .exploded import step_sha
     name = view_direction(el, geom)
     names, verts, owner = _owned(step)
@@ -87,22 +87,11 @@ def picture(step, el, geom):
                       sorted(shown) if shown is not None else None], sort_keys=True)
     if key in _PICTURES:
         return _PICTURES[key]
-    if shown is not None:
-        keep = np.isin(owner, sorted(shown))
-        verts, owner = verts[keep], owner[keep]
-    if moves:
-        shift = np.zeros((len(names), 3))
-        for i, d in moves.items():
-            if 0 <= i < len(names):
-                shift[i] = d
-        verts = verts + shift[owner][:, None, :]
-    if not len(verts):
+    toward, right, up = basis_of(name)
+    got = part_picture(verts, owner, len(names), moves, shown, toward, right, up, PICTURE_PX)
+    if got is None:
         raise ValueError('%s: no part to read' % el.get('id'))
-    toward, right, up = (np.array(v, float) for v in basis_of(name))
-    pts = verts.reshape(-1, 3)
-    ext_r = float(np.ptp(pts @ right))
-    ext_u = float(np.ptp(pts @ up))
-    ids, extent = _id_picture(verts, owner, toward, right, up, ext_r, ext_u, PICTURE_PX)
+    ids, extent = got
     if len(_PICTURES) > 16:
         _PICTURES.clear()
     _PICTURES[key] = (ids, extent, names)
@@ -171,7 +160,7 @@ def bubble_spot(step, doc, el, x, y, radius=5.2, taken=(), blocked=(), bounds=No
         dx, dy, n = 1.0, 1.0, 2 ** 0.5
     dx, dy = dx / n, dy / n
     clear = radius + 1.5
-    ring = [(clear * np.cos(a), clear * np.sin(a)) for a in np.linspace(0, 2 * np.pi, 16, endpoint=False)] + [(0, 0)]
+    ring = [(clear * math.cos(math.pi * k / 8), clear * math.sin(math.pi * k / 8)) for k in range(16)] + [(0, 0)]
 
     def covers_part(bx, by):
         for ox, oy in ring:
@@ -184,15 +173,16 @@ def bubble_spot(step, doc, el, x, y, radius=5.2, taken=(), blocked=(), bounds=No
 
     # Straight out first; then turned a little more each way, so a bubble blocked below goes beside the drawing.
     for turn in (0, 25, -25, 50, -50, 75, -75, 100, -100, 135, -135, 180):
-        a = np.radians(turn)
-        ex, ey = dx * np.cos(a) - dy * np.sin(a), dx * np.sin(a) + dy * np.cos(a)
-        for k in np.arange(8.0, 60.0, 1.0):
+        a = math.radians(turn)
+        ex, ey = dx * math.cos(a) - dy * math.sin(a), dx * math.sin(a) + dy * math.cos(a)
+        for k in range(8, 60):
             bx, by = x + ex * k, y + ey * k
             if covers_part(bx, by):
                 continue
             if any((bx - tx) ** 2 + (by - ty) ** 2 < (radius + tr + 1.0) ** 2 for tx, ty, tr in taken):
                 continue
-            if any(x0 - radius < bx < x1 + radius and y0 - radius < by < y1 + radius for x0, y0, x1, y1 in blocked):
+            gap = radius + 1.5
+            if any(x0 - gap < bx < x1 + gap and y0 - gap < by < y1 + gap for x0, y0, x1, y1 in blocked):
                 continue
             if bounds and not (bounds[0] + radius < bx < bounds[2] - radius
                                and bounds[1] + radius < by < bounds[3] - radius):
@@ -235,7 +225,7 @@ def _move_uv(el, geom, solid):
     if d is None:
         return 0.0, 0.0
     _t, r, up = basis_of(view_direction(el, geom))
-    return float(d @ np.array(r, float)), float(d @ np.array(up, float))
+    return (float(sum(a * float(b) for a, b in zip(d, r))), float(sum(a * float(b) for a, b in zip(d, up))))
 
 
 def link_for(el, geom, solid, u, v):

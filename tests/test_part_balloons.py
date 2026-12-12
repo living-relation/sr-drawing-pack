@@ -1,4 +1,4 @@
-"""Balloons on parts in any view, exploded views included (ADR-130, ADR-100): the part under the click finds its BOM
+"""Balloons on parts in any view, exploded views included (ADR-131, ADR-100): the part under the click finds its BOM
 row, the balloon shows that row's item number, follows a renumbered BOM, and its leader stays on the part when the
 part's explode steps change or the view moves."""
 import numpy as np

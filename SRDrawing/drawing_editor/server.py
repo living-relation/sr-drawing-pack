@@ -37,7 +37,7 @@ STATIC = {'/': ('index.html', 'text/html; charset=utf-8'), '/index.html': ('inde
 FONTS = os.path.join(_ADDIN, 'sheet2d', 'fonts')
 FILE_TYPES = {'pdf': 'application/pdf'}
 DEFAULT_PORT = 8770
-# Read-only questions the page asks often (hover): the answer only, not the whole sheet again (ADR-130).
+# Read-only questions the page asks often (hover): the answer only, not the whole sheet again (ADR-131).
 QUICK_READS = ('part_at',)
 
 

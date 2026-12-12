@@ -52,7 +52,7 @@ def rollup_components(components):
                 'tips': [],
             })
         group = groups[index[ident]]
-        # the model's own part names on this row, so a part picked in any view finds its row (ADR-130)
+        # the model's own part names on this row, so a part picked in any view finds its row (ADR-131)
         own = _text(rec, 'component_name', 'name')
         if own and own not in group['names']:
             group['names'].append(own)

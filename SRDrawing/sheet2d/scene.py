@@ -408,7 +408,7 @@ def _balloon_hits(doc, sheet):
     out = []
     for el in sheet.get('elements') or []:
         if el.get('type') == 'balloon':
-            ax, ay = balloon_tip(doc, el)   # where the leader is drawn now (ADR-130)
+            ax, ay = balloon_tip(doc, el)   # where the leader is drawn now (ADR-131)
             out.append(dict(el, ax=ax, ay=ay))
     return out
 

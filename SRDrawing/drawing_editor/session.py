@@ -233,7 +233,7 @@ class Session(object):
             return out['document'], out['result']
         return self._edit(change)
 
-    # ---- balloons on parts (ADR-130, ADR-100) ----
+    # ---- balloons on parts (ADR-131, ADR-100) ----
     def _part_at(self, a):
         from sheet2d.model import item_of
         from sheet2d.partpick import part_at
@@ -333,7 +333,7 @@ class Session(object):
         if name == 'set_explode_steps':
             return self._edit(lambda d: self.explode.set_steps(d, a))
         if name == 'part_at':
-            # Which part, and which BOM item, is under a point on a view (ADR-130): read-only.
+            # Which part, and which BOM item, is under a point on a view (ADR-131): read-only.
             return self._part_at(a)
         if name == 'balloon_part':
             return self._balloon_part(a)

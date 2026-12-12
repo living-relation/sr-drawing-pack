@@ -58,6 +58,10 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
   **Make a projected view** (above, below, left, right; any view that looks along one direction, ADR-120).
 - Scale: sheet scale and each view's own scale. Views keep their positions when a scale changes (ADR-037).
 - BOM rows, split / move tables, balloons, detail suggestions, view quality and small-line settings.
+- Add balloons (view tools): click parts in a standard or exploded view; each balloon takes the part's BOM item and
+  follows the part (ADR-131). Click a balloon, then Delete, to remove it.
+- 3D explode window: hide parts (eye, H, Shift+H shows all) and "Save as new state"; saved states sit in the side
+  panel, drag one onto the sheet for a view, and editing a state redraws all its views (ADR-131).
 - Undo (Ctrl+Z, 50 steps), Save (Ctrl+S), Save as, Open, Export PDF. Exports are written beside
   the drawing file.
 - **Open from vault…** (ADR-112): type a part number; sparkCAD checks the item out to you (a new change if it was
