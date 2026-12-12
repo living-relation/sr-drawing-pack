@@ -792,7 +792,7 @@ def _line_samples(line, step):
         t = np.linspace(0.0, 2 * np.pi, n + 1)
         c, s = np.cos(rot), np.sin(rot)
         lx, ly = rx * np.cos(t), ry * np.sin(t)
-        return np.c_[cx + c * lx - s * ly, cy + s * lx + c * ly]
+        return np.column_stack((cx + c * lx - s * ly, cy + s * lx + c * ly))
     elif kind == 'arc':
         n = int(min(20000, max(4, np.ceil(abs(line['a1'] - line['a0']) * line['r'] / step))))
         pts = np.asarray(arc_points(line, n), float)
@@ -837,10 +837,10 @@ class _Grid(object):
             return out
         i, j = self.cells(pts)
         h, w = self.bits.shape
+        rows = [np.clip(j + dy, 0, h - 1) for dy in range(-reach, reach + 1)]
         for dx in range(-reach, reach + 1):
-            for dy in range(-reach, reach + 1):
-                ii = np.clip(i + dx, 0, w - 1)
-                jj = np.clip(j + dy, 0, h - 1)
+            ii = np.clip(i + dx, 0, w - 1)
+            for jj in rows:
                 hit = self.bits[jj, ii]
                 if own is not None and hit.any():
                     for k in np.nonzero(hit)[0]:
@@ -978,7 +978,8 @@ def _simplify_keep(pts, tol):
         if length2 <= 1e-24:
             dist = np.hypot(seg[:, 0] - p[0], seg[:, 1] - p[1])
         else:
-            t = np.clip(((seg - p) @ d) / length2, 0.0, 1.0)
+            # minimum(maximum()) is np.clip without its slow Python wrapper (same values, NaN included)
+            t = np.minimum(np.maximum(((seg - p) @ d) / length2, 0.0), 1.0)
             near = p + t[:, None] * d
             dist = np.hypot(seg[:, 0] - near[:, 0], seg[:, 1] - near[:, 1])
         i = int(np.argmax(dist))
@@ -2593,6 +2594,34 @@ def _densify_many(chunks, step):
     return dense, np.bincount(owners, minlength=len(counts)).astype(int)
 
 
+def _densify_chains(chains, step):
+    """[_densify(chain, step) for chain in chains] in a few numpy passes over all of them (a big assembly's
+    silhouettes are thousands of chains). Each point is worked out by the same sums as _densify's."""
+    import numpy as np
+    if len(chains) < 2:
+        return [_densify(chain, step) for chain in chains]
+    sizes = np.array([len(c) for c in chains])
+    if sizes.min() < 2:
+        return [_densify(chain, step) for chain in chains]
+    allp = np.concatenate(chains)
+    starts = np.r_[0, np.cumsum(sizes)[:-1]]
+    delta = np.linalg.norm(np.diff(allp, axis=0), axis=1)  # the steps between chains are never read
+    pieces_all = np.maximum(1, np.ceil(delta / max(step, 1e-9)).astype(int))
+    out = []
+    for c, chain in enumerate(chains):
+        a = starts[c]
+        b = a + sizes[c] - 1
+        pieces = pieces_all[a:b]
+        if pieces.max() == 1:
+            out.append(chain)
+            continue
+        index = np.repeat(np.arange(len(pieces)), pieces)
+        k = np.arange(pieces.sum()) - np.repeat(np.cumsum(pieces) - pieces, pieces) + 1
+        frac = (k / pieces[index])[:, None]
+        out.append(np.vstack([chain[:1], chain[index] + (chain[index + 1] - chain[index]) * frac]))
+    return out
+
+
 def _densify(points, step):
     import numpy as np
     if len(points) < 2:
@@ -2777,10 +2806,11 @@ def _near_max(image, count):
     return entry[1]
 
 
-def _visible(points, image, to_win, tol):
+def _visible(points, image, to_win, tol, win=None):
+    """True per sample in front of (or on) the depth picture. win: to_win(points) when the caller has it."""
     import numpy as np
     height, width = image.shape
-    x, y, z = to_win(points)
+    x, y, z = win if win is not None else to_win(points)
     xi = np.clip(np.rint(x).astype(int), 0, width - 1)
     yi = np.clip(np.rint(y).astype(int), 0, height - 1)
     block = _near_max(image, len(points))
@@ -2883,21 +2913,41 @@ class _Cover(object):
         inside = (xi >= 0) & (yi >= 0) & (xi < width) & (yi < height)
         return xi, yi, inside
 
-    def add(self, pts):
-        if not len(pts):
+    def pixels(self, win):
+        """(xi, yi) pixel of each sample from its to_win (x, y, z): worked out once, used by add and hidden."""
+        np = self.np
+        return np.rint(win[0]).astype(int), np.rint(win[1]).astype(int)
+
+    def _inside(self, xi, yi):
+        height, width = self.grid.shape
+        return (xi >= 0) & (yi >= 0) & (xi < width) & (yi < height)
+
+    def add(self, pts, px=None):
+        """Mark the samples' pixels. px: their (xi, yi) from pixels() instead of projecting pts again."""
+        if not len(pts if px is None else px[0]):
             return
         np = self.np
         height, width = self.grid.shape
-        xi, yi, inside = self._pixels(pts)
+        if px is None:
+            xi, yi, inside = self._pixels(pts)
+        else:
+            xi, yi = px
+            inside = self._inside(xi, yi)
+        xs = [np.clip(xi[inside] + dx, 0, width - 1) for dx in (-1, 0, 1)]
         for dy in (-1, 0, 1):
-            for dx in (-1, 0, 1):
-                self.grid[np.clip(yi[inside] + dy, 0, height - 1), np.clip(xi[inside] + dx, 0, width - 1)] = True
+            row = np.clip(yi[inside] + dy, 0, height - 1)
+            for col in xs:
+                self.grid[row, col] = True
 
-    def hidden(self, pts, seen):
+    def hidden(self, pts, seen, px=None):
         """Samples that are hidden: on the picture, not seen, and not under a visible line."""
-        if not len(pts):
+        if not len(pts if px is None else px[0]):
             return self.np.zeros(0, dtype=bool)
-        xi, yi, inside = self._pixels(pts)
+        if px is None:
+            xi, yi, inside = self._pixels(pts)
+        else:
+            xi, yi = px
+            inside = self._inside(xi, yi)
         out = inside & ~seen
         out[out] = ~self.grid[yi[out], xi[out]]
         return out
@@ -2931,13 +2981,17 @@ def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward
             counts = counts[keep_edge]
             tangent = tangent[keep_edge]
             analytic = [analytic[i] for i in kept]
+    edge_px = None
     if len(counts):
         tol = dz * (2.5 * px + defl)
-        keep = np.ones(len(points), dtype=bool) if wire else _visible(points, image, to_win, tol)
-        flat = np.c_[points @ right, points @ up]
+        # Hidden lines visible: each sample is projected once, for the depth test and for the cover.
+        win = to_win(points) if cover is not None else None
+        keep = np.ones(len(points), dtype=bool) if wire else _visible(points, image, to_win, tol, win=win)
+        flat = np.column_stack((points @ right, points @ up))
         if cover is not None:
             seen_edges = keep.copy()
-            cover.add(points[keep])
+            edge_px = cover.pixels(win)
+            cover.add(None, px=(edge_px[0][keep], edge_px[1][keep]))
         lines.extend(_edge_lines(flat, keep, counts, tangent, analytic, right, up, px, show_tangents, span,
                                  name, fit, wire))
     sil_hidden = []
@@ -2956,30 +3010,40 @@ def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward
             sil = sil[outer]
             projected = projected[outer]
     if len(sil):
-        chains = [_densify(np.array(chain), max(px, 1e-6)) for chain in _chain(projected, sil, 0.6 * px)
-                  if len(chain) >= 2]
+        chains = _densify_chains([np.array(chain) for chain in _chain(projected, sil, 0.6 * px) if len(chain) >= 2],
+                                 max(px, 1e-6))
         # One depth test for every silhouette sample at once (the AOI trimetric made 8,000 calls of it).
+        sil_px = None
         if chains and not wire:
             cuts = np.cumsum([len(dense) for dense in chains])[:-1]
-            seen_all = np.split(_visible(np.concatenate(chains), image, to_win, dz * (2.5 * px + defl)), cuts)
+            every = np.concatenate(chains)
+            win = to_win(every) if cover is not None else None
+            seen_cat = _visible(every, image, to_win, dz * (2.5 * px + defl), win=win)
+            seen_all = np.split(seen_cat, cuts)
+            if cover is not None:
+                sx, sy = cover.pixels(win)
+                cover.add(None, px=(sx[seen_cat], sy[seen_cat]))  # every chain's visible samples (order-free)
+                sil_px = list(zip(np.split(sx, cuts), np.split(sy, cuts)))
         else:
             seen_all = [np.ones(len(dense), dtype=bool) for dense in chains]
-        for dense, vis in zip(chains, seen_all):
-            flat = np.c_[dense @ right, dense @ up]
+        for c, (dense, vis) in enumerate(zip(chains, seen_all)):
+            flat = np.column_stack((dense @ right, dense @ up))
             lines.extend(_silhouette_lines(flat, vis, name, fit, span, px))
             if cover is not None:
-                cover.add(dense[vis])
-                sil_hidden.append((dense, flat, vis))
+                if sil_px is None:
+                    cover.add(dense[vis])
+                sil_hidden.append((dense, flat, vis, sil_px[c] if sil_px is not None else None))
     if cover is not None:
         # Hidden edges and silhouettes, after every visible line is in the cover. A large assembly has many
         # (130 000 on the AOI test assembly), so they are thinned polylines, as in a wireframe: model circles
         # and arcs stay true curves, nothing else is fitted (ADR-051 keeps the view inside 2 minutes).
         if seen_edges is not None:
-            hid = cover.hidden(points, seen_edges)
+            hid = cover.hidden(points, seen_edges, px=edge_px)
             lines.extend(_as_hidden(_edge_lines(np.c_[points @ right, points @ up], hid, counts, tangent, analytic,
                                                 right, up, px, show_tangents, span, name, False, True)))
-        for dense, flat, vis in sil_hidden:
-            lines.extend(_as_hidden(_silhouette_lines(flat, cover.hidden(dense, vis), name, False, span, px)))
+        for dense, flat, vis, dense_px in sil_hidden:
+            lines.extend(_as_hidden(_silhouette_lines(flat, cover.hidden(dense, vis, px=dense_px), name, False, span,
+                                                      px)))
     return lines
 
 
