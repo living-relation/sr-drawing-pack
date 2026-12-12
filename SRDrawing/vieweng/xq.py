@@ -22,6 +22,7 @@ import re
 from sheet2d.engines import VIEW_STYLES, small_part_pct
 from sheet2d.engines.curves import analytic_curve, bridge_gaps, fit_chain
 from vieweng.window import _draw_depth, _offscreen_window
+from vieweng import tidy as _tidy
 
 PAPER_PX = 0.02
 PAPER_DEFL = 0.02
@@ -513,7 +514,9 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
                                                    hidden=style == 'hidden_dashed')
         lines.extend(thread_lines)
         thread_s = time.perf_counter() - t_thr
-        lines = _clean_lines(lines, px) if style != 'wireframe' else lines
+        if style != 'wireframe':
+            # One line per edge, ends that meet, loops that close (ADR-122).
+            lines = _tidy.join_ends(_clean_lines(_tidy.drop_retraces(lines, px), px), px)
         lines = apply_tangent(_thin_polylines(lines, SIMPLIFY_PX * px), view_tangents[name])
         us = [p[0] for line in lines for p in _pts_of(line)]
         vs = [p[1] for line in lines for p in _pts_of(line)]
@@ -565,7 +568,8 @@ DUP_RUN_PX = 6.0
 SPECK_PX = 15.0
 CLEAN_STYLES = ('vis', 'thin')
 DEFLECT_SPLITS = 6  # a chord that misses its curve is halved at most this many times
-SAME_RING_PX = 0.1  # a circle or arc is a repeat only when it sits on a kept one this closely
+SAME_RING_PX = 0.35  # a circle or arc is a repeat only when it sits on a kept one this closely (centre and radius;
+# a fitted copy of an exact ring is off by up to 0.3 px; a counterbore's rings are 0.8 px apart or more on RTR V2)
 
 
 def _line_samples(line, step):
@@ -677,9 +681,17 @@ def _clean_lines(lines, px):
         covered = grid.near(pts, 1)
         if covered.any():
             if line.get('kind') != 'poly':
-                if covered.mean() >= 0.95 and _same_ring(line, rings, SAME_RING_PX * px):
+                # A curve already drawn: the same ring again, or a tangent edge on a drawn line (ADR-122).
+                same = _same_ring(line, rings, SAME_RING_PX * px)
+                if covered.mean() >= 0.95 and (line.get('style') == 'thin' or same):
                     continue
-                pieces = [(line, pts)]
+                if same and line.get('kind') in ('circle', 'arc'):
+                    # Part of the ring is drawn already (a hole's two rims, half hidden each): keep the rest.
+                    pieces = [(_arc_piece(line, run), run) for run in _bool_runs(~covered, pts, DUP_RUN_PX * px, step)]
+                else:
+                    pieces = [(line, pts)]
+            elif covered.all():
+                continue  # a short piece lying on drawn lines along its whole length (ADR-122)
             else:
                 pieces = []
                 for run in _bool_runs(~covered, pts, DUP_RUN_PX * px, step):
@@ -706,6 +718,25 @@ def _clean_lines(lines, px):
                     continue
         out.append(line)
     return out + others
+
+
+def _arc_piece(line, run):
+    """The stretch of a circle or arc that its samples `run` cover, as an arc turning the same way."""
+    cx, cy = line['c']
+    if line.get('kind') == 'circle':
+        base, sign = 0.0, 1.0
+    else:
+        base, sign = line['a0'], (1.0 if line['a1'] >= line['a0'] else -1.0)
+    twopi = 2.0 * math.pi
+
+    def rel(p):
+        return ((math.atan2(p[1] - cy, p[0] - cx) - base) * sign) % twopi
+
+    s, e = rel(run[0]), rel(run[-1])
+    if e <= s:
+        e += twopi
+    return {'kind': 'arc', 'c': (cx, cy), 'r': line['r'], 'a0': base + sign * s, 'a1': base + sign * e,
+            'style': line.get('style')}
 
 
 def _bool_runs(keep, pts, min_gap, step):
@@ -2790,7 +2821,7 @@ def _true_fit(item, chain, style, max_dev, px):
         dev = max(_curve_dev(item, pts), _curve_dev(dict(item, kind='circle'), test))
     else:
         dev = _curve_dev(item, test)
-    if dev <= max_dev:
+    if dev <= max_dev and (item['kind'] != 'arc' or _tidy.arc_goes_the_chain_way(item, pts, max_dev)):
         return item
     norm = 'thin' if style in ('tan', 'thin') else 'ctr' if style == 'ctr' else 'vis'
     closed = len(pts) > 2 and float(np.hypot(*(pts[0] - pts[-1]))) <= 0.05
