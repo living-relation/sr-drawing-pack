@@ -18,7 +18,7 @@ Updated: 2026-12-12 -- Claude Code (Daniel 12-12 decisions: editor Engineers onl
 - Detail: none. Install-step sheets (ADR-085) wait on saving explode edits (ADR-129) to IAP's explode file (BACKLOG).
 
 ## Next Single Step
-- [NEXT] When #117 (ADR-121 auto layout) lands: open the batch PR feat/claude/drawing-pack -> main (Daniel merges,
+- [NEXT] #117 (ADR-121 auto layout) landed 12-12: open the batch PR feat/claude/drawing-pack -> main (Daniel merges,
   merge commit, keep the branch), tag engine v0.2.0, move the IAP pin (BACKLOG ADR-127).
 
 ## Pointers
