@@ -12,7 +12,8 @@ import os
 
 from sheet2d import drawingfile
 from sheet2d.model import DrawingDocument
-from sheet2d.viewsheet import VIEW_NAMES, view_geometry
+from sheet2d.project import is_view_name
+from sheet2d.viewsheet import view_geometry
 
 from .links import ensure_links, views
 
@@ -78,6 +79,6 @@ def restore_geometry(doc, make_geometry):
             if not key or view_geometry(key) is not None:
                 continue
             name = key.rsplit(':', 1)[-1]
-            if name in VIEW_NAMES and make_geometry(name, key):
+            if is_view_name(name) and make_geometry(name, key):
                 done.append(el['id'])
     return done

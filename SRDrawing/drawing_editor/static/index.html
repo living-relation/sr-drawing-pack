@@ -62,6 +62,20 @@
   #bang[hidden] { display: none; }
   #vault[hidden], #checks-box[hidden] { display: none; }
   #vault-dialog label, #open-vault-dialog label { display: block; margin: 4px 0; }
+  #mv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .mv-card { border: 1px solid #cfcabe; border-radius: 4px; background: #fff; padding: 3px; cursor: grab;
+             user-select: none; position: relative; }
+  .mv-card:hover { border-color: #2a6fdb; }
+  .mv-card.wait { cursor: progress; opacity: 0.6; }
+  .mv-card svg { display: block; width: 100%; height: auto; aspect-ratio: 150 / 110; }
+  .mv-card svg path { fill: none; stroke: #1c1c1c; stroke-width: 0.7; stroke-linejoin: round; }
+  .mv-card .mv-name { font-size: 11px; font-weight: 700; text-align: center; white-space: nowrap; overflow: hidden;
+                      text-overflow: ellipsis; }
+  .mv-card.placed { background: #f1f7ee; }
+  .mv-card.placed .mv-name::after { content: " \2713"; color: #2a6a2a; }
+  .mv-card .mv-custom { position: absolute; top: 3px; left: 4px; font-size: 10px; color: #1c4fa0; }
+  .mv-card .mv-wait { display: grid; place-items: center; aspect-ratio: 150 / 110; color: #777; font-size: 11px; }
+  #sheet.drop-on svg { outline: 2px dashed #2a6fdb; }
   #status.bad { color: #8a1f1f; }
   #status a { color: #1c4fa0; }
 </style>
@@ -98,6 +112,9 @@
       <h2>Drawing checks</h2>
       <ul id="checks" class="bad-list"></ul>
     </div>
+    <h2>Model views</h2>
+    <p id="mv-info" class="muted">Drag a view onto the sheet. Double-click puts it in the middle of the sheet.</p>
+    <div id="mv-grid"></div>
     <h2>View</h2>
     <p id="view-info" class="muted">Click a view to select it. Drag a view to move it.</p>
     <div id="view-tools" hidden>

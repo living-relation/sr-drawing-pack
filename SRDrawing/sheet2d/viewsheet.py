@@ -25,6 +25,7 @@ import time
 
 from .canvas import PH, PW, VIEW_CAPTION_H, VIEW_SUB_H, revlog_rect
 from .model import DrawingDocument
+from .project import is_view_name
 
 # Largest first. handbuilt-cad dwg.STD_SCALES, plus 1:20, 1:30 and 1:50 for machines.
 STD_SCALES = (
@@ -602,7 +603,7 @@ def refresh_views(doc, step, workers=None):
             want = display_of(el)
             geom = view_geometry(el['geom'])
             name = (geom or {}).get('name') or str(el['geom']).rsplit(':', 1)[-1]
-            if name not in VIEW_NAMES:
+            if not is_view_name(name):
                 continue
             if geom is None or display_of(geom) != want or geometry_pct(geom) != pct:
                 todo.append((el, name, want))

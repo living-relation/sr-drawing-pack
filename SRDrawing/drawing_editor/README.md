@@ -31,10 +31,16 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
 
 - Sheets drawn at true scale: zoom Fit, 50 %, 100 % (paper size on screen), 150 %, 200 %. Sheet tabs,
   **+ Sheet**, **Remove sheet** (sheet 1 has the full title block and stays).
+- **Model views** panel (ADR-120): small pictures of the eight standard views (front, top, right, left, back,
+  bottom, isometric, trimetric) and the design's own Fusion Named Views (custom, kept in the drawing as
+  `properties.model_views`). With the model, they are drawn from the STEP in a background process as soon as the
+  editor opens (views already on the drawing are reused); the page reads them from `/api/model-views`. Drag one onto
+  the sheet, or double-click it for the sheet middle: command `place_model_view` `{view, x, y}`, one undo step, a free
+  view at the sheet scale. `palette_panel.py`; directions in `sheet2d/project.py`, pictures in `sheet2d/palette.py`.
 - Views: drag to move. Projected views follow their parent. A view projected left or right of its parent slides
   only left-right; above or below, only up-down. A dashed blue line shows a live link.
   Select a view for **Break link**, **Delete view** (Delete key; its projected views stay as free views) and
-  **Make a projected view** (above, below, left, right, where the engine can draw that view).
+  **Make a projected view** (above, below, left, right; any view that looks along one direction, ADR-120).
 - Scale: sheet scale and each view's own scale. Views keep their positions when a scale changes (ADR-037).
 - BOM rows, split / move tables, balloons, detail suggestions, view quality and small-line settings.
 - Undo (Ctrl+Z, 50 steps), Save (Ctrl+S), Save as, Open, Export PDF, Export DXF. Exports are written beside
@@ -63,6 +69,7 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
 | `docio.py` | The one load / save module. Every drawing file read or write goes through it |
 | `exports.py` | PDF through the engine; full-sheet DXF (R12, mm, one file per sheet) from the same item list; views-only DXF (R12, mm, 1:1, one file per view) from the view lines |
 | `session.py` | One editing session: drawing, undo, selection, file, model |
+| `palette_panel.py` | The Model views panel: background run, pictures, `place_model_view` (ADR-120) |
 | `server.py` | The local server and command line |
 | `static/` | The page (`index.html`, `editor.js`): no framework, no build step |
 
@@ -87,11 +94,10 @@ Any other name writes the engine's drawing JSON, which has the links but no view
 
 The drawing's projection (`set_projection`) decides where a projected view goes. Third angle: the top view above
 the front, the right view to its right. First angle: the top view below the front, the right view to its left.
-**Make a projected view** offers only the sides where the engine can draw the view for that projection.
+**Make a projected view** offers every side of a view that looks along one direction (ADR-120): in third angle the view drawn on a side is the one seen from that side, in first angle the one seen from the opposite side. Isometric, trimetric, detail and section views offer none.
 
 ## Not done yet
 
-- Views the engine cannot draw (left, bottom, back of front, and views of views): the buttons are greyed.
 - Moving a view to another sheet; snap and align; multi-select; keep-out areas.
 - Opening and saving use typed paths, not a file dialog.
 - Full-sheet DXF: no true arcs and circles (polylines), no logo picture (R12 has no picture entity). The views-only

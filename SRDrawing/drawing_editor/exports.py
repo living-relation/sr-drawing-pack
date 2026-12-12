@@ -77,10 +77,9 @@ def export_sheet_dxf(doc, path):
 
 def _true_size(geom):
     """A view looking straight along a model axis shows faces square to it at their real size; a pictorial
-    view (trimetric) does not."""
-    from sheet2d.project import _TOWARD
-    toward = _TOWARD.get(geom.get('name'))
-    return toward is not None and sum(1 for c in toward if abs(c) > 1e-9) == 1
+    view (isometric, trimetric) does not."""
+    from sheet2d.project import is_axis_view
+    return is_axis_view(geom.get('name'))
 
 
 def _file_label(text, used):
