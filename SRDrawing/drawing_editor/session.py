@@ -599,6 +599,7 @@ class Session(object):
                 docio.save(self.doc, files['drawing_source'], source=self.source)
         files['drawing_pdf'] = exports.export_pdf(self.doc, self._beside('.pdf'))['path']
         self.exports['pdf'] = files['drawing_pdf']
+        note = self._explode_pair(files)
         attachments = {r: p for r, p in (a.get('attachments') or {}).items() if r in package.OUTSIDE_ROLES and p}
         out_root = os.path.join(self.work['folder'], 'packages')
         try:
@@ -611,8 +612,30 @@ class Session(object):
             raise ValueError('Not saved to the vault: %s' % e)
         except (package.PackageError, vault_client.VaultError) as e:
             raise ValueError('Not saved to the vault: %s' % e)
-        return {'vault': {'folder': res['folder'], 'message': res['message'],
+        return {'vault': {'folder': res['folder'], 'message': res['message'] + note,
                           'uploaded': res['upload'] is not None}}
+
+    def _explode_pair(self, files):
+        """ADR-136: the drawing's named explode states and the 3D copy they were made on go with Save to vault, so
+        sparkCAD's viewer can play them. Adds them to `files`; returns a note for the message ('' when sent or when
+        the drawing has no state)."""
+        from drawing_editor import explode_export
+        from drawing_editor.explode_panel import states_of
+        if not states_of(self.doc):
+            return ''
+        panel = self.explode
+        if panel.state == 'building':
+            panel.wait()
+        if not panel.copy or not panel.sha:
+            return ' Explode states not sent to sparkCAD: the 3D copy of the model is not ready (%s).' % (
+                panel.error or panel.state)
+        base = os.path.splitext(os.path.basename(files['drawing_pdf']))[0]
+        pair = explode_export.write_pair(self.doc, panel.copy, panel.sha,
+                                         os.path.join(os.path.dirname(files['drawing_pdf']), 'explode'), base)
+        if not pair:
+            return ' Explode states not sent to sparkCAD: none was made on this version of the model.'
+        files.update(pair)
+        return ''
 
     def _open_from_vault(self, a):
         """Open from vault (T4a, ADR-112): sparkCAD checks the item out to the engineer; its .srdrawing and STEP

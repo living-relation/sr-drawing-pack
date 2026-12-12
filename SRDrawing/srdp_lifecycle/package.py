@@ -64,6 +64,8 @@ ROLE_EXT = {
     'print_3mf': ('.3mf',),        # an MJF print file, or a sliced Bambu .gcode.3mf (its last suffix is .3mf)
     'parts_list': ('.csv', '.xlsx', '.pdf'),
     'drawing_source': ('.srdrawing',),
+    'explode_copy': ('.glb',),      # the engine's 3D copy the explode states were made on (ADR-136)
+    'explode_states': ('.json',),   # the drawing's named explode states for sparkCAD's viewer (ADR-136)
 }
 OUTSIDE_ROLES = ('dxf', 'nc', 'gcode', 'print_3mf')     # made by other software (Fusion's DXF too), attached by the user
 CHECKLIST_ROLES = ('drawing_pdf', 'dxf', 'nc', 'gcode', 'print_3mf', 'parts_list', 'drawing_source')
@@ -192,7 +194,7 @@ def build_package(out_root, handover, files, wanted):
     entries = []
     # The model (Fusion's AP214 STEP, the fingerprint; its AP242 copy, ADR-076), its data file and Fusion's archive
     # of the same design (P10a, ADR-110).
-    always = ['step'] + [r for r in ('step_ap242', 'bom_json', 'f3d') if files.get(r)]
+    always = ['step'] + [r for r in ('step_ap242', 'bom_json', 'f3d', 'explode_copy', 'explode_states') if files.get(r)]
     for role in always + [r for r in wanted if r not in always]:
         for src in _paths(files[role]):
             dst = os.path.join(folder, os.path.basename(src))

@@ -138,3 +138,46 @@ def test_a_saved_state_makes_views_and_a_change_redraws_every_view_of_it(boxes, 
     assert 'state' not in _view(ses, v1)['explode'] and _view(ses, v1)['explode']['hidden'] == [2]
     with pytest.raises(ValueError):
         ses.command('set_explode_steps', {'state': sid, 'paths': {}, 'lines': NO_LINES})
+
+
+def test_save_to_vault_sends_the_states_and_their_3d_copy_for_sparkcad(boxes, tmp_path, monkeypatch):
+    """ADR-136: the named states go to the vault as <name>.explode-states.json with the 3D copy they were made on,
+    in the format sparkCAD's viewer reads (part p<i> = solid i, plans as explode-file.ts StoredPlan)."""
+    import hashlib
+    import json
+    import os
+    from drawing_editor import explode_export
+    from srdp_lifecycle import package
+    ses = _session(boxes, tmp_path, monkeypatch)
+    pdf = tmp_path / 'out' / 'ASY-0001.pdf'
+    pdf.parent.mkdir()
+    pdf.write_bytes(b'%PDF-1.4\n')
+    assert ses._explode_pair({'drawing_pdf': str(pdf)}) == ''          # no state: nothing sent, nothing said
+    v1 = ses.command('place_exploded_view', {'variant': 'all', 'x': 150.0, 'y': 150.0})['id']
+    data = ses.command('explode_editor_data', {'id': v1})
+    ses.command('set_explode_steps', {'id': v1, 'paths': data['paths'], 'picks': {'1': False},
+                                      'pick_names': {'1': 'Block'}, 'edited': {}, 'hidden': [2],
+                                      'hidden_names': {'2': 'Pin'}, 'lines': NO_LINES, 'line_mode': 'off',
+                                      'new_state': 'Block off'})
+    files = {'drawing_pdf': str(pdf)}
+    assert ses._explode_pair(files) == ''
+    assert os.path.basename(files['explode_copy']) == 'ASY-0001.explode.glb'
+    assert os.path.basename(files['explode_states']) == 'ASY-0001.explode-states.json'
+    assert all(package.role_fits(r, files[r]) for r in ('explode_copy', 'explode_states'))
+    with open(files['explode_states'], encoding='utf-8') as f:
+        got = json.load(f)
+    with open(files['explode_copy'], 'rb') as f:
+        copy_sha = hashlib.sha256(f.read()).hexdigest()
+    assert got['schema'] == 'sparkcad-explode-states' and got['version'] == 1 and got['parts'] == 3
+    assert got['copy'] == 'ASY-0001.explode.glb' and got['copy_sha256'] == copy_sha
+    assert got['step_sha256'] == ses.explode.sha
+    st, = got['states']
+    assert st['name'] == 'Block off' and st['line_mode'] == 'off'
+    assert st['hidden'] == ['p2'] and st['picks'] == [['p1', False]]
+    plan = st['plan']
+    assert dict((k, v) for k, v in plan['offsets'])['p1'] == [0.0, 0.0, 40.0]
+    assert dict((k, v) for k, v in plan['paths'])['p1'] == [[0.0, 0.0, 40.0]]
+    assert 'p2' not in dict(plan['paths'])                         # a hidden part has no steps in the viewer
+    # A state planned on another version of the model is not sent.
+    ses.doc['properties']['explode_states'][0]['explode']['step'] = '0' * 64
+    assert explode_export.write_pair(ses.doc, ses.explode.copy, ses.explode.sha, str(tmp_path / 'x'), 'A') is None

@@ -2176,3 +2176,31 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   drawing; it should open the existing one with the fresh STEP so the banner offers the update (needs the vault
   lookup). Angle dimensions, ordinate and baseline sets, and tolerance editing per dimension in the panel.
 - Supersedes: SPEC step 8 "GAP: re-attach method unproven" and SPEC GAP "annotation re-attach after a model change".
+
+## ADR-136: Save to vault sends the drawing's named explode states with their 3D copy; sparkCAD's viewer plays them (2026-12-12, Daniel X4a "editor first, sparkCAD viewer later"; format picked by Claude as the clear winner)
+- Context: ADR-129's edits and ADR-131's named explode states lived in the drawing only. sparkCAD's 3D viewer
+  played the server's own plan, so the floor never saw the engineer's explode. Part ids differ between the server's
+  view copy and the engine's copy, so a plan made on one cannot be played on the other.
+- Decision:
+  - Save to vault adds two files to the package when the drawing has at least one explode state planned on this
+    model (`drawing_editor/explode_export.py`): `<name>.explode.glb` (role `explode_copy`: the engine's view copy,
+    `vieweng/explode_copy.py`, one node per engine solid, part `p<i>` = solid i) and `<name>.explode-states.json`
+    (role `explode_states`). Both carry `made_from` = the STEP fingerprint like every made file. States planned on
+    another version of the model are left out; if none is left, or the copy is not ready, nothing is sent and the
+    Save to vault message says why.
+  - States file, schema `sparkcad-explode-states` version 1: `{schema, version, copy, copy_sha256, step_sha256,
+    parts, planner, states: [{id, name, line_mode, hidden, picks, blocks, plan: {offsets, paths, holds}}]}`.
+    `plan` is sparkCAD's `explode-file.ts` StoredPlan (steps in mm along model axes, in order, adding up to the
+    offset; hidden parts have none). `hidden` lists every part the state does not draw; `picks` are the engineer's
+    explode-line picks; `blocks` are subassemblies whose lines are drawn as one. The same text is recorded in IAP
+    `docs/spark_cad_design/DECISIONS.md` and read by IAP `viewer3d/data/engineer-states.ts`.
+  - sparkCAD stores them as ordinary rev files (no new table or migration): they follow check-out, rev and release
+    like every vault file and are part of what the approvers see. The viewer prefers the pair when the same upload
+    holds a STEP whose fingerprint equals `step_sha256` and a copy whose sha256 equals `copy_sha256`; it then opens
+    the copy and lists the states (by name) in its explode picker, the first one shown on open. Otherwise it keeps
+    its own plan. The viewer never edits a state.
+- Why this way: the copy and its plan travel together, so ids always match; ordinary files need no vault change and
+  are controlled by the rev like the drawing they come from; the plan format is the one sparkCAD already reads.
+- Supersedes: BACKLOG 2026-12-12 lines "ADR-129: the 3D explode window's edits live in the drawing only" and
+  "ADR-131, IAP side" (closed when the IAP viewer side merges); SPEC GAP "the edited explode and named states in
+  sparkCAD's viewer".

@@ -158,8 +158,9 @@ so, and the add-in has one button only:
   it holds (W4a); the IAP deploy refuses a release whose copy differs. The engineer edits a placed exploded view in
   the 3D explode window (ADR-129): axis-locked drag adds a step, step list, undo, per-part line picks; hand edits stay
   over a model change. Parts can be hidden there, and a set of steps, hidden parts and line choices saved as a named
-  explode state in the drawing; views made from a state redraw when it changes (ADR-131). **GAP** the edited explode
-  and named states in sparkCAD's viewer; engineer-made groups.
+  explode state in the drawing; views made from a state redraw when it changes (ADR-131). Save to vault sends the
+  states with the 3D copy they were made on; sparkCAD's viewer lists them in its explode picker (ADR-136). **GAP**
+  engineer-made groups.
 
 ## Interfaces
 
