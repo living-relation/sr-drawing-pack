@@ -133,7 +133,8 @@ def bom_cells(rec):
     says the material ('18-8 Stainless Steel', 'Alloy Steel Black Oxide').
     Bought parts: Fusion's part number is the maker's number, so it goes in MFR P/N and PART NUMBER stays blank.
     Made and customer parts: their own number (blank until numbered), no MFR P/N.
-    The engineer can type over any cell in the drawing.
+    These are the linked values: on the drawing every cell is locked to them except MFR P/N, which an engineer may
+    type over and reset to this value (ADR-133).
     """
     name = (rec.get('name') or '').strip()
     desc = (rec.get('description') or '').strip() or name

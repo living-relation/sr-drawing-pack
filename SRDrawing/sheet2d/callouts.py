@@ -47,6 +47,7 @@ def rollup_components(components):
                 'qty': 0,
                 'shown': False,
                 'component': rec.get('component') or ident,
+                'name': _text(rec, 'component_name', 'name'),
                 'thumbnail': rec.get('thumbnail'),
                 'tips': [],
             })
@@ -110,7 +111,7 @@ def _identity(rec):
     pn = _text(rec, 'part_number', 'pn')
     if pn:
         return 'pn:' + pn
-    name = _text(rec, 'name')
+    name = _text(rec, 'name', 'component_name')
     if name:
         return 'name:' + name
     key = _text(rec, 'key')

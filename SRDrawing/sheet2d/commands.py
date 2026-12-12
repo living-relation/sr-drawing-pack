@@ -46,7 +46,7 @@ from .detail import next_letter, normalize_detail
 from .suggest import CLUSTER_MM, MIN_CLUSTER, SMALL_MM, find_candidates, status_bar
 from .model import BOM_ANCHORS, bom_regions, resolved_view
 
-ROW_LINKS = ('thumbnail', 'component')
+ROW_LINKS = ('thumbnail', 'component', 'name')
 from .render import dimension_text, export_pdf as write_document_pdf
 
 API_ID = 'srDrawingPdfSheetApi'
@@ -64,8 +64,11 @@ COMMAND_DOCS = {
     'load_revlog': 'Replace the rev log with a REVLOG.md file.',
     'save_revlog': 'Write the rev log to a REVLOG.md file.',
     'set_draft': 'Set or clear the draft number. Does not change the rev letter or the log.',
-    'add_bom_row': 'Add a BOM row, or update it when key already exists.',
-    'edit_bom_row': 'Change fields on an existing BOM row.',
+    'add_bom_row': 'Add a BOM row (builders: the model, samples, tests). An existing key keeps its locked cells (ADR-133).',
+    'edit_bom_row': 'Type a MFR P/N on a BOM row (the only typed cell, ADR-133; every other cell is locked to the part file). Row links (thumbnail, component) may be set too.',
+    'reset_bom_mfr': 'Reset to linked: the row gets the part\'s own MFR P/N back (ADR-133).',
+    'refresh_bom': 'Refresh every locked BOM cell from the model\'s component list; typed MFR P/N stay; added, changed and removed rows are flagged for the engineer (ADR-133).',
+    'check_bom_row': 'The engineer has checked a flagged BOM row (key), a removed-row note (removed), or all flags (neither).',
     'remove_bom_row': 'Remove a BOM row. Missing key is a no-op. Balloons keep the key.',
     'renumber_bom': 'Give the rows item numbers in list order. Balloons follow the keys.',
     'load_bom_csv': 'Load BOM rows from a CSV file or a CSV string.',
@@ -394,9 +397,16 @@ def _cmd_add_bom_row(doc, args):
     if key:
         for row in doc.bom:
             if row.get('key') == key:
-                for field in ('qty', 'pn', 'desc', 'mfr', 'mat', 'shown', 'item') + ROW_LINKS:
-                    if field in args:
-                        row[field] = _qty(args[field]) if field == 'qty' else args[field]
+                # An existing row's cells are locked to the part file (ADR-133): only links and MFR P/N change.
+                from .bomlink import refuse_locked, set_mfr
+                refuse_locked({f: args[f] for f in args if f in ('qty', 'pn', 'desc', 'mat', 'shown', 'item')
+                               and args[f] is not None
+                               and (_qty(args[f]) if f == 'qty' else args[f]) != row.get(f)})
+                if 'mfr' in args and (args['mfr'] or '') != (row.get('mfr') or ''):
+                    set_mfr(row, args['mfr'])
+                for field in ROW_LINKS:
+                    if args.get(field) is not None:
+                        row[field] = args[field]
                 return {'key': key, 'item': row.get('item')}
     else:
         key = alloc_id(doc, 'bom')
@@ -413,15 +423,48 @@ def _cmd_add_bom_row(doc, args):
     return {'key': key, 'item': item}
 
 
-def _cmd_edit_bom_row(doc, args):
-    key = args.get('key')
+def _bom_row_by_key(doc, key):
     for row in doc.bom:
         if row.get('key') == key:
-            for field in ('qty', 'pn', 'desc', 'mfr', 'mat', 'shown', 'item') + ROW_LINKS:
-                if field in args:
-                    row[field] = _qty(args[field]) if field == 'qty' else args[field]
-            return {'key': key, 'item': row.get('item')}
+            return row
     raise ValueError('no BOM row %r' % key)
+
+
+def _cmd_edit_bom_row(doc, args):
+    """Only MFR P/N is typed on a drawing (ADR-133); every other cell is locked to the part file."""
+    from .bomlink import refuse_locked, set_mfr
+    refuse_locked(args)
+    row = _bom_row_by_key(doc, args.get('key'))
+    if 'mfr' in args:
+        set_mfr(row, args['mfr'])
+    for field in ('thumbnail', 'component'):
+        if field in args:
+            row[field] = args[field]
+    return {'key': row.get('key'), 'item': row.get('item'), 'mfr': row.get('mfr') or '',
+            'mfr_edited': bool(row.get('mfr_edited'))}
+
+
+def _cmd_reset_bom_mfr(doc, args):
+    from .bomlink import reset_mfr
+    row = _bom_row_by_key(doc, args.get('key'))
+    reset_mfr(row)
+    return {'key': row.get('key'), 'mfr': row.get('mfr') or '', 'mfr_edited': False}
+
+
+def _cmd_refresh_bom(doc, args):
+    """Locked cells from the model again (ADR-133). components: the same records bom_from_components takes."""
+    from .bomlink import refresh
+    from .callouts import rollup_components
+    rows, _targets = rollup_components(args.get('components') or [])
+    report = refresh(doc, rows)
+    if report['added'] and bom_regions(doc):
+        report['added_sheets'] = _continue_bom_sheets(doc)
+    return report
+
+
+def _cmd_check_bom_row(doc, args):
+    from .bomlink import mark_checked
+    return {'checked': mark_checked(doc, args.get('key'), args.get('removed'))}
 
 
 def _cmd_remove_bom_row(doc, args):
@@ -494,6 +537,7 @@ def _take_rows(doc, rows, replace):
             'shown': rec.get('shown', True),
             'thumbnail': rec.get('thumbnail'),
             'component': rec.get('component'),
+            'name': rec.get('name'),
         })
         made.append(result)
     return {'count': len(made), 'rows': made}
@@ -1494,8 +1538,12 @@ def _cmd_select_row(doc, args):
                 if key in comps or (row.get('component') and row['component'] in comps):
                     highlight.append({'sheet': sheet['id'], 'element': el['id'], 'type': 'view'})
     piece = next((s['id'] for s in bom_layout(doc)['segments'] if key in s['rows']), None)
+    from .bomlink import linked_mfr
     return {'key': key, 'item': row.get('item'), 'pn': row.get('pn') or '', 'table_piece': piece,
-            'thumbnail': row.get('thumbnail'), 'component': row.get('component'), 'highlight': highlight}
+            'thumbnail': row.get('thumbnail'), 'component': row.get('component'), 'highlight': highlight,
+            'desc': row.get('desc') or '', 'qty': row.get('qty'), 'mat': row.get('mat') or '',
+            'mfr': row.get('mfr') or '', 'mfr_edited': bool(row.get('mfr_edited')), 'mfr_linked': linked_mfr(row),
+            'review': row.get('review')}
 
 
 def _cmd_marks(doc, args):
@@ -1586,6 +1634,9 @@ COMMANDS = {
     'set_draft': _cmd_set_draft,
     'add_bom_row': _cmd_add_bom_row,
     'edit_bom_row': _cmd_edit_bom_row,
+    'reset_bom_mfr': _cmd_reset_bom_mfr,
+    'refresh_bom': _cmd_refresh_bom,
+    'check_bom_row': _cmd_check_bom_row,
     'remove_bom_row': _cmd_remove_bom_row,
     'renumber_bom': _cmd_renumber,
     'load_bom_csv': _cmd_load_csv,
@@ -1672,6 +1723,9 @@ save_revlog = _bind('save_revlog')
 set_draft = _bind('set_draft')
 add_bom_row = _bind('add_bom_row')
 edit_bom_row = _bind('edit_bom_row')
+reset_bom_mfr = _bind('reset_bom_mfr')
+refresh_bom = _bind('refresh_bom')
+check_bom_row = _bind('check_bom_row')
 remove_bom_row = _bind('remove_bom_row')
 renumber_bom = _bind('renumber_bom')
 load_bom_csv = _bind('load_bom_csv')

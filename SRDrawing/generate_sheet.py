@@ -81,6 +81,18 @@ def with_part_numbers(rows, out_dir):
     return out
 
 
+def model_bom_rows(out_dir, occurrences=None):
+    """The model's BOM component rows for the read folder: one per placed part, filled by the N4 rule. The one
+    source of BOM cells, for a new drawing and for refreshing an opened one (ADR-133). [] without a read."""
+    if occurrences is None:
+        path = os.path.join(out_dir, 'occurrences.json')
+        if not os.path.isfile(path):
+            return []
+        with open(path, encoding='utf-8') as handle:
+            occurrences = json.load(handle)
+    return with_part_numbers(component_rows(occurrences), out_dir)
+
+
 def build_drawing(out_dir):
     """A drawing dict from the read folder. Does not need Fusion."""
     with open(os.path.join(out_dir, 'occurrences.json'), encoding='utf-8') as handle:
@@ -116,7 +128,7 @@ def build_drawing(out_dir):
     number = drawing_number(out_dir)
     if number:
         doc = execute(doc, 'set_title', {'field': 'pn', 'value': number})['document']
-    rows = with_part_numbers(component_rows(occurrences), out_dir)
+    rows = model_bom_rows(out_dir, occurrences)
     if rows:
         doc = execute(doc, 'bom_from_components', {
             'sheet': 's1', 'components': rows, 'replace': True, 'anchor': 'bottom_left', 'continue_sheets': True,
