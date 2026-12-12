@@ -27,7 +27,7 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
-## 2026-12-12 · FH-200, RTR V2, AOI · 3D explode window (ADR-128)
+## 2026-12-12 · FH-200, RTR V2, AOI · 3D explode window (ADR-129)
 - Folder: `2026-12-12-explode-window/` (per model: 1 sheet before, 2 window, 3 dragging, 4 after drag, 5 sheet after).
 - Input: FH-200 STEP (1:2), RTR V2 servo STEP (1:10), AOI enclosure STEP (1:10). Code: sr-drawing-pack
   claude/project-thread-vtliso c08a79f. Machine: cloud, 4 CPU, software GL (swiftshader), Chromium via Playwright.

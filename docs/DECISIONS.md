@@ -1867,7 +1867,38 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: the planner becomes private, or the explode file must be the source for drawings once Phase 2 saves
   engineer edits there.
 
-## ADR-128: The 3D explode window edits an exploded view's steps in the drawing editor (2026-12-12, Daniel, W1a, builds ADR-108 Phase 2)
+## ADR-128: Only sparkCAD Engineers use the drawing editor; sign in once, kept in memory for 12 hours (2026-12-12, Daniel, X1a)
+- Status: Accepted (built on `claude/project-thread-rdv8jw`, PR into `feat/claude/drawing-pack`).
+- Daniel (X1a, 2026-12-12): "Only engineers will install and have the editor, but just in case anyone does get it, it
+  should have sign in once and remember you until you close the app or after a time frame."
+- Decision:
+  - The editor asks for the platform sign-in (the same sparkCAD email and password as Save to vault) before it shows
+    the drawing (`drawing_editor/access.py`). The server decides the level, never the PC: `vault_client.access()` asks
+    `/auth/v1/user` who the token is, then the platform's own `is_app_admin(uid, 'spark_cad')` (the check every vault
+    call makes through `scad__engineer`) and, if that says no, the user's own `app_memberships` row for `spark_cad`.
+    No new IAP endpoint is needed.
+  - Engineer: everything. Read-only: view only (sheet tabs, zoom; edit buttons and the side panel hidden; every other
+    command refused with "Only sparkCAD Engineers can edit, save or send drawings to the vault."). No sparkCAD row:
+    told so, the drawing is not shown. No `http` vault in `vault.json`: told the PC has no sign-in set up, nothing can
+    be edited (fails closed). `Session` used as a library (tests) has no gate.
+  - Sign in once: the Fusion add-in's sign-in (once per Fusion session) is handed to the editor it opens in the
+    environment variable `SRDRAWING_SIGN_IN` (access token, its expiry, sign-in time, email), read and removed at
+    start, never a file. Only the access token goes over: the platform turns a refresh token over each time it is used,
+    so two processes sharing one would sign each other out. The add-in renews its session first when less than 30
+    minutes are left, so a handed token reaches the vault for about an hour; after that, Save to vault or Open from vault
+    signs the editor out and its card asks for the password once more (the drawing and its changes stay).
+  - The sign-in lasts until the app closes (memory only, in Fusion and in each editor window) or `sign_in_hours` pass
+    since the sign-in, whichever is first. `sign_in_hours` is a `vault.json` key, default 12 (one workday), so it is
+    easy to change. Fusion's dialog asks again after the limit too.
+  - The Save to vault and Open from vault dialogs lose their own email and password boxes: the editor's sign-in is the
+    one login (one path per result).
+  - The vault still refuses non-Engineers on every call (IAP `scad__engineer`); this gate is the second lock.
+- Not done: a level change on the server mid-session is seen at the next sign-in (vault calls are refused at once by
+  the server anyway). No sign-out button (none asked for; closing the editor signs out).
+- Reopen if: the platform turns off refresh token rotation (then one shared session could be handed over), or Daniel
+  wants a single editor window for all drawings (then one sign-in per Fusion session covers vault calls too).
+
+## ADR-129: The 3D explode window edits an exploded view's steps in the drawing editor (2026-12-12, Daniel, W1a, builds ADR-108 Phase 2)
 - Status: Accepted (built on `claude/project-thread-vtliso`, PR into `feat/claude/drawing-pack`). Daniel's W1a: Phase 3
   first (ADR-123), then Phase 2; T3a asked for the 3D explode window with axis-locked drag, multi-select, a step list
   and undo.

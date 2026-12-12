@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the two scripts the drawing editor runs from sparkCAD's own viewer code (ADR-123, ADR-128, W4a):
+# Build the two scripts the drawing editor runs from sparkCAD's own viewer code (ADR-123, ADR-129, W4a):
 #   - explode-planner.js (global SRExplode): sparkCAD's explode planner, groups and smart lines (viewer3d/data) plus
 #     drawing.ts; the editor runs it in a Web Worker to plan exploded views.
 #   - explode-editor.js (global SRExplode3D): sparkCAD's 3D scene (viewer3d/presentation/cad-scene.ts, with three.js)
@@ -41,7 +41,7 @@ $esb "$here/drawing.ts" --bundle --format=iife --global-name=SRExplode --target=
 echo "built $out/explode-planner.js"
 
 scene_sums=$(sums presentation/cad-scene.ts data/cad-model.ts data/explode-steps.ts data/view-copy.ts data/explode-groups.ts)
-banner="// SR Drawing 3D explode window (ADR-128): sparkCAD's 3D viewer scene (IAP commit $commit,
+banner="// SR Drawing 3D explode window (ADR-129): sparkCAD's 3D viewer scene (IAP commit $commit,
 // apps/spark_cad/src/features/viewer3d) with three.js $THREE_VERSION (MIT) and tools/explode_bundle/explode3d.ts.
 // Built by tools/explode_bundle/build.sh. sha256 of the sparkCAD files:
 $scene_sums"

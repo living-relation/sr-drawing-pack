@@ -1,4 +1,4 @@
-// SR Drawing 3D explode window (ADR-128): sparkCAD's 3D viewer scene (IAP commit 850c31bb29802846d18aa68195df142d64ca0464,
+// SR Drawing 3D explode window (ADR-129): sparkCAD's 3D viewer scene (IAP commit 850c31bb29802846d18aa68195df142d64ca0464,
 // apps/spark_cad/src/features/viewer3d) with three.js 0.186.1 (MIT) and tools/explode_bundle/explode3d.ts.
 // Built by tools/explode_bundle/build.sh. sha256 of the sparkCAD files:
 //   682b5c40011b07fa59bff93d577588b664fd4bd396688ba78187b3c643820c4e  cad-scene.ts

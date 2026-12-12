@@ -1,6 +1,6 @@
 // dev runner: node explode_lines.cjs <explode-editor.js> <copy.glb> <in.json> <out.json>
 // in.json: {paths: {solid: steps}, shown, holds, blocks, picks}; writes the 3D explode window's smart lines
-// (SRExplode3D.linesFor, ADR-128) for those steps, without a browser.
+// (SRExplode3D.linesFor, ADR-129) for those steps, without a browser.
 const fs = require('fs'); const vm = require('vm');
 const [bundle, glb, inf, out] = process.argv.slice(2);
 const ctx = { console, Date, Math, Map, Set, WeakMap, Symbol, Promise, Float32Array, Uint32Array, Uint16Array, Uint8Array, Int8Array,

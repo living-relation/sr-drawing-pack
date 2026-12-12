@@ -111,6 +111,7 @@ def background_command(out_dir, python=None, env=None):
     return runtime_python.setup_command(base_python(), then=[script, out_dir])
 
 
-def spawn_background(out_dir, python=None, popen=None):
-    """Start the sheet process and return it. Does not wait."""
-    return popen_quiet(background_command(out_dir, python), popen)
+def spawn_background(out_dir, python=None, popen=None, env=None):
+    """Start the sheet process and return it. Does not wait. env: its environment; the add-in passes one that hands
+    its sparkCAD sign-in on to the editor the process opens (ADR-128)."""
+    return popen_quiet(background_command(out_dir, python), popen, env)

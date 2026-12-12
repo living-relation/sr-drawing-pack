@@ -319,7 +319,7 @@ def test_without_the_planner_the_panel_says_so(boxes, monkeypatch, tmp_path):
         ses.command('place_exploded_view', {'variant': 'all', 'x': 1, 'y': 1})
 
 
-# ---- the 3D explode window (ADR-128, ADR-108 Phase 2) ----
+# ---- the 3D explode window (ADR-129, ADR-108 Phase 2) ----
 
 def test_window_steps_set_the_moves_and_are_checked():
     from sheet2d.exploded import set_steps

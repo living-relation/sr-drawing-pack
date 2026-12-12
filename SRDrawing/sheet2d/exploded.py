@@ -18,9 +18,9 @@ server's re-export at release, ADR-115):
         'lines': {'simple': [[[x, y, z], ...], ...], 'all': [...]},   # smart explode lines, model mm
         'holds': [[screw part id, [held part id, ...]], ...],   # the planner's line rule input (ADR-111)
         'blocks': [{'id', 'partIds'}, ...],      # subassemblies that move as one block in this view
-        'picks': {solid index: true | false},    # the engineer's own line picks (3D explode window, ADR-128)
+        'picks': {solid index: true | false},    # the engineer's own line picks (3D explode window, ADR-129)
         'pick_names': {solid index: part name},  # the name of each picked part, to keep a pick over a model change
-        'edited': {solid index: part name},      # solids whose steps the engineer made or changed (ADR-128)
+        'edited': {solid index: part name},      # solids whose steps the engineer made or changed (ADR-129)
     }
     el['explode_lines'] = 'simple' | 'all' | 'off'   # which smart lines the view shows (default simple)
     el['sketch'] = [{'pts': [[u, v], ...]}, ...]    # hand-drawn explode lines, the view's model (u, v)
@@ -145,7 +145,7 @@ def _step(value):
 
 
 def set_steps(ex, paths, picks=None, edited=None, lines=None, pick_names=None):
-    """The 3D explode window's result (ADR-128) on a view's 'explode' record, in place: every solid's steps, the
+    """The 3D explode window's result (ADR-129) on a view's 'explode' record, in place: every solid's steps, the
     engineer's line picks, which solids are hand-edited (with their names) and the smart
     lines for those steps. Raises ValueError on anything else."""
     if not isinstance(paths, dict):

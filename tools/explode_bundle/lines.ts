@@ -1,5 +1,5 @@
 // Smart explode lines at full explode, as the sparkCAD viewer draws them (cad-scene.ts drawTrails): shared by the
-// planner script (drawing.ts, a drawing's exploded views) and the 3D explode window (explode3d.ts, ADR-128), so both
+// planner script (drawing.ts, a drawing's exploded views) and the 3D explode window (explode3d.ts, ADR-129), so both
 // give the same lines for the same steps. Only calls sparkCAD's own code (iap/data).
 import { type CadModel, type Vec3 } from './iap/data/cad-model';
 import { type TrailPart, blockTrails, pathLength, pickedTrailLines } from './iap/data/explode-steps';

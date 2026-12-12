@@ -10,7 +10,7 @@
   html, body { margin: 0; height: 100%; }
   body {
     font-family: "DejaVu Sans", sans-serif; font-size: 13px; color: #1c1c1c; background: #eceae4;
-    display: grid; grid-template-rows: auto auto 1fr auto; height: 100vh;
+    display: grid; grid-template-rows: auto auto auto 1fr auto; height: 100vh;
   }
   header, nav, footer {
     display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: #f7f6f2;
@@ -82,7 +82,7 @@
   .ex-card.placed::after { content: " \2713"; color: #2a6a2a; }
   .ex-card .ex-parts { font-weight: 400; color: #777; margin-left: 4px; }
   svg.ex-drawing { cursor: crosshair; }
-  /* 3D explode window (ADR-128) */
+  /* 3D explode window (ADR-129) */
   #x3d { position: fixed; inset: 0; z-index: 50; background: #eceae4; display: grid;
          grid-template-rows: auto 1fr auto; grid-template-columns: 260px 1fr 300px; }
   #x3d[hidden] { display: none; }
@@ -112,6 +112,22 @@
   .mv-card .mv-wait { display: grid; place-items: center; aspect-ratio: 150 / 110; color: #777; font-size: 11px; }
   #sheet.drop-on svg { outline: 2px dashed #2a6fdb; }
   #status.bad { color: #8a1f1f; }
+  /* ADR-128: sign-in card, who is signed in, view only for Read-only */
+  #signin { position: fixed; inset: 0; background: #d5d1c8; display: grid; place-items: center; z-index: 10; }
+  #signin[hidden] { display: none; }
+  #signin form { background: #fff; border: 1px solid #cfcabe; border-radius: 6px; padding: 18px 22px; width: 380px;
+                 box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+  #signin h2 { font-size: 16px; margin: 0 0 8px; }
+  #signin label { display: block; margin: 8px 0; }
+  #signin input { width: 100%; padding: 4px 6px; margin-top: 2px; }
+  #signin-msg.bad { color: #8a1f1f; }
+  #who { color: #555; font-size: 12px; }
+  #who b { color: #1c1c1c; }
+  #view-only-bar { background: #fff3c4; border-bottom: 1px solid #c9b25a; padding: 5px 12px; }
+  #view-only-bar[hidden] { display: none; }
+  body.view-only .edit { display: none !important; }
+  body.view-only main { grid-template-columns: 1fr; }
+  body.view-only aside { display: none; }
   #status a { color: #1c4fa0; }
 </style>
 </head>
@@ -120,23 +136,25 @@
   <h1>SR Drawing Editor</h1>
   <span id="file"></span>
   <span class="spacer"></span>
-  <button id="open" type="button" title="Open a drawing file">Open&hellip;</button>
-  <button id="open-vault" type="button" title="Check a drawing out of sparkCAD and open it here; Save to vault checks it back in">Open from vault&hellip;</button>
-  <button id="save" type="button" title="Save (Ctrl+S)">Save</button>
-  <button id="save-as" type="button">Save as&hellip;</button>
-  <button id="pdf" type="button">Export PDF</button>
-  <button id="undo" type="button" title="Undo (Ctrl+Z)">Undo</button>
-  <button id="vault" type="button" class="primary" title="Send this drawing to the vault when it is ready" hidden>Save to vault&hellip;</button>
+  <span id="who"></span>
+  <button id="open" class="edit" type="button" title="Open a drawing file">Open&hellip;</button>
+  <button id="open-vault" class="edit" type="button" title="Check a drawing out of sparkCAD and open it here; Save to vault checks it back in">Open from vault&hellip;</button>
+  <button id="save" class="edit" type="button" title="Save (Ctrl+S)">Save</button>
+  <button id="save-as" class="edit" type="button">Save as&hellip;</button>
+  <button id="pdf" class="edit" type="button">Export PDF</button>
+  <button id="undo" class="edit" type="button" title="Undo (Ctrl+Z)">Undo</button>
+  <button id="vault" type="button" class="primary edit" title="Send this drawing to the vault when it is ready" hidden>Save to vault&hellip;</button>
   <label>Zoom <select id="zoom">
     <option value="fit">Fit</option><option value="0.5">50%</option>
     <option value="1">100% (true size)</option><option value="1.5">150%</option><option value="2">200%</option>
   </select></label>
-  <label title="How the editor opens next time from SR Drawing">Open as <select id="editor-window"></select></label>
+  <label class="edit" title="How the editor opens next time from SR Drawing">Open as <select id="editor-window"></select></label>
 </header>
+<div id="view-only-bar" hidden></div>
 <nav>
   <span id="tabs"></span>
-  <button id="add-sheet" type="button">+ Sheet</button>
-  <button id="remove-sheet" type="button">Remove sheet</button>
+  <button id="add-sheet" class="edit" type="button">+ Sheet</button>
+  <button id="remove-sheet" class="edit" type="button">Remove sheet</button>
 </nav>
 <main>
   <div id="sheet" class="fit"></div>
@@ -248,9 +266,6 @@
     <label>Part type <select id="vault-part-type" title="Sets the outputs ticked; kept with the drawing"></select></label>
     <div id="vault-roles"></div>
     <div id="vault-attach"></div>
-    <p><label>sparkCAD email <input id="vault-user" type="email"></label>
-       <label>Password <input id="vault-password" type="password"></label>
-       <span class="muted">(only for an online vault)</span></p>
     <div class="actions">
       <button id="vault-go" type="button" class="primary">Save to vault</button>
       <button value="cancel">Cancel</button>
@@ -262,15 +277,24 @@
     <h2>Open from vault</h2>
     <p class="muted">Checks the drawing out of sparkCAD to you and opens it here with its model. Save to vault checks it back in.</p>
     <label>Part number <input id="open-vault-number" placeholder="PRT-0017" autocomplete="off"></label>
-    <p><label>sparkCAD email <input id="open-vault-user" type="email"></label>
-       <label>Password <input id="open-vault-password" type="password"></label>
-       <span class="muted">(only the first time this session, for an online vault)</span></p>
     <div class="actions">
       <button id="open-vault-go" type="button" class="primary">Open</button>
       <button value="cancel">Cancel</button>
     </div>
   </form>
 </dialog>
+<div id="signin" hidden>
+  <form id="signin-form">
+    <h2>Sign in to sparkCAD</h2>
+    <p id="signin-msg" class="muted"></p>
+    <div id="signin-fields">
+      <label>sparkCAD email <input id="signin-email" type="email" autocomplete="username"></label>
+      <label>Password <input id="signin-password" type="password" autocomplete="current-password"></label>
+      <div class="actions"><button id="signin-go" type="submit" class="primary">Sign in</button></div>
+      <p id="signin-hours" class="muted"></p>
+    </div>
+  </form>
+</div>
 <footer>
   <button id="bang" type="button" hidden>!</button>
   <span id="status"></span>

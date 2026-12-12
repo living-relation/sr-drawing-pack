@@ -1,4 +1,4 @@
-// The drawing editor's 3D explode window (ADR-128, ADR-108 Phase 2): sparkCAD's own 3D viewer scene (cad-scene.ts,
+// The drawing editor's 3D explode window (ADR-129, ADR-108 Phase 2): sparkCAD's own 3D viewer scene (cad-scene.ts,
 // unchanged) showing the engine's view copy of the model with one exploded view's steps, where the engineer edits the
 // explode: pick parts (click, Ctrl or Shift-click to add), drag one along a model axis to add one step, list and edit
 // the steps, turn each part's explode line on or off, undo and redo. The page (static/editor.js) builds the window

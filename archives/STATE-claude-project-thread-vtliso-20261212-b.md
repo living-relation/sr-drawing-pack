@@ -8,7 +8,7 @@ Updated: 2026-12-12 -- Claude Code (3D explode editor thread)
 - Objective: ADR-108 Phase 2 (Daniel W1a): 3D explode window in the drawing editor: axis-locked drag (one step
   per drag), multi-select, step list, undo/redo, ADR-111 line rules + per-part line picks, hand edits kept over a
   model change. Built from sparkCAD's own viewer scene (explode-editor.js bundle, banner sums).
-- Spec_Ref: docs/DECISIONS.md ADR-128 (builds ADR-108, ADR-111, ADR-123); SPEC "Exploded views on sheets"
+- Spec_Ref: docs/DECISIONS.md ADR-129 (builds ADR-108, ADR-111, ADR-123); SPEC "Exploded views on sheets"
 
 ## Active Blocker
 - Status: NONE
@@ -19,5 +19,5 @@ Updated: 2026-12-12 -- Claude Code (3D explode editor thread)
 
 ## Pointers
 - Branch_States: none
-- Backlog: BACKLOG.md (2026-12-12 ADR-128 lines)
-- Latest_ADR: ADR-128
+- Backlog: BACKLOG.md (2026-12-12 ADR-129 lines)
+- Latest_ADR: ADR-129

@@ -219,7 +219,7 @@ class ExplodeViews(object):
     def replan(self, doc):
         """Exploded views planned for another version of the model or by another planner version take this plan's
         moves and lines for the same variant and are drawn again; hand-drawn sketch lines stay, and so do the steps
-        and line picks the engineer made in the 3D explode window (ADR-108, ADR-128: matched by part name; edited
+        and line picks the engineer made in the 3D explode window (ADR-108, ADR-129: matched by part name; edited
         parts that are gone are listed for review). Returns (drawing, {'updated', 'missing', 'gone': {view id:
         [part names]}})."""
         from sheet2d.exploded import carry_edits
@@ -245,7 +245,7 @@ class ExplodeViews(object):
             refresh_exploded(doc, self.session.step)
         return doc, {'updated': updated, 'missing': missing, 'gone': gone}
 
-    # ---- the 3D explode window (ADR-128) ----
+    # ---- the 3D explode window (ADR-129) ----
     def editor_data(self, doc, vid):
         """What the 3D explode window needs for one placed exploded view: its steps, parts shown, line rule input,
         picks and edits, plus the planner's own steps for "Back to planner steps" when the page has planned this

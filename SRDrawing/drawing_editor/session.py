@@ -30,13 +30,15 @@ ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'acce
 
 
 class Session(object):
-    def __init__(self, doc, path=None, step=None, out_dir=None, source=None, work=None):
+    def __init__(self, doc, path=None, step=None, out_dir=None, source=None, work=None, access=None):
         """step: the STEP file the views are drawn from (the model), or None; with it new views and display
         changes are drawn again with exact lines. source: the STEP name and fingerprint the views come from
         ({'step_name', 'step_sha256'}), recorded
         when the drawing is saved as .srdrawing; None when not known. work: the SR Drawing flow's record
         (srdp_lifecycle.flow.load_work) when the drawing came from Fusion; it carries the flags shown to the
-        engineer and what Save to vault needs. None for a drawing opened from a file."""
+        engineer and what Save to vault needs. None for a drawing opened from a file. access: the sign-in gate
+        (access.Access, ADR-128); the editor window always has one, None only where this class is used as a library."""
+        self.access = access
         self.work = work
         self.vault_client = None
         self.step = step
@@ -235,6 +237,10 @@ class Session(object):
     def command(self, name, args=None):
         """Run one command; returns its result. Raises ValueError for a bad command or bad arguments."""
         args = dict(args or {})
+        if self.access is not None:
+            self.access.check(name)      # ADR-128: only sparkCAD Engineers change anything
+            if name == 'sign_in':
+                return self._sign_in(args)
         try:
             return self._command(name, args)
         except (KeyError, TypeError) as exc:
@@ -266,7 +272,7 @@ class Session(object):
         if name == 'replan_exploded':
             return self._edit(self.explode.replan)
         if name == 'explode_editor_data':
-            # The 3D explode window (ADR-128) opens on one exploded view: read-only.
+            # The 3D explode window (ADR-129) opens on one exploded view: read-only.
             return self.explode.editor_data(self.doc, a['id'])
         if name == 'set_explode_steps':
             return self._edit(lambda d: self.explode.set_steps(d, a))
@@ -372,10 +378,32 @@ class Session(object):
             return self._set_part_type(a)
         raise ValueError('unknown command %r' % (name,))
 
+    # ---- sign-in (ADR-128) ----
+    def _sign_in(self, a):
+        from srdp_lifecycle import vault_client
+        state = self.access.sign_in(a.get('email') or '', a.get('password') or '')
+        self.vault_client = None
+        if self.access.can_edit():
+            self.version_note = vault_client.engine_check(self.access.client)['message']   # ADR-115: at sign-in
+            self.vault_client = self.access.client
+            self._refresh_part_types()
+        return {'signed_in': state}
+
+    def can_view(self):
+        return self.access is None or self.access.can_view()
+
     # ---- Save to vault: the engineer presses it when the drawing is ready ----
     def _vault(self, a):
         from sr_fusion_common import settings
         from srdp_lifecycle import vault_client
+        if self.access is not None:
+            # ADR-128: the editor's own sign-in is the one login; the server decides it is an Engineer.
+            client = self.access.vault_client()
+            if client is not self.vault_client:
+                self.vault_client = client
+                self.version_note = vault_client.engine_check(client)['message']   # ADR-115: at sign-in
+                self._refresh_part_types()
+            return client
         if self.vault_client is not None:
             return self.vault_client
         cfg = settings.load(vault_client.SETTINGS_NAME, vault_client.DEFAULTS)
@@ -388,6 +416,13 @@ class Session(object):
         self.vault_client = client
         self._refresh_part_types()
         return client
+
+    def _session_gone(self, error):
+        """The vault asked for a new sign-in: the gate signs out, so the page asks for the password again."""
+        from .access import AccessError
+        if self.access is not None and 'log in first' in str(error):
+            self.access.lost_session()
+            raise AccessError(self.access.state()['message'])
 
     def _refresh_part_types(self):
         """Read sparkCAD's Part type list once signed in and keep it for offline use (ADR-109). A failure keeps the
@@ -450,6 +485,9 @@ class Session(object):
             res = flow.save_to_vault(self.work, files, wanted, attachments, out_root, client,
                                      part_type=self._part_type(), stamp_map=stampmap.stamp_map(
                                          DrawingDocument.from_dict(self.doc)))
+        except vault_client.VaultUnavailable as e:
+            self._session_gone(e)
+            raise ValueError('Not saved to the vault: %s' % e)
         except (package.PackageError, vault_client.VaultError) as e:
             raise ValueError('Not saved to the vault: %s' % e)
         return {'vault': {'folder': res['folder'], 'message': res['message'],
@@ -465,6 +503,9 @@ class Session(object):
             client = self._vault(a)
             res = flow.open_from_vault(client, a.get('part_number'),
                                        os.path.join(settings.settings_dir(), flow.OPEN_ROOT))
+        except vault_client.VaultUnavailable as e:
+            self._session_gone(e)
+            raise ValueError('Not opened from the vault: %s' % e)
         except (package.PackageError, vault_client.VaultError) as e:
             raise ValueError('Not opened from the vault: %s' % e)
         opened = docio.open_file(res['drawing'])
@@ -568,6 +609,9 @@ class Session(object):
 
     # ---- what the page draws ----
     def scene(self, result=None):
+        if not self.can_view():
+            # ADR-128: before a sign-in, or with no sparkCAD access, the page gets the sign-in card and no drawing.
+            return {'locked': True, 'access': self.access.state(), 'result': result}
         scene = build_scene(self.doc, self.sheet_id, self.selected_row)
         sheet = next(s for s in self.doc['sheets'] if s['id'] == self.sheet_id)
         from sheet2d.engines import QUALITIES, TANGENT_LABELS, TANGENTS, VIEW_STYLES, display_of, mode_label
@@ -604,5 +648,6 @@ class Session(object):
         scene['explode'] = self.explode.summary(self.doc)
         from . import window
         scene['editor_window'] = {'mode': window.load_mode(), 'modes': [[m, window.LABELS[m]] for m in window.MODES]}
+        scene['access'] = self.access.state() if self.access is not None else None
         scene['result'] = result
         return scene

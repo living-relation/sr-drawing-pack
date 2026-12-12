@@ -44,7 +44,9 @@ def test_fake_vault_keeps_its_counter_on_disk(tmp_path):
 
 
 KEY = 'anon-key'
-USERS = {'dan@spark.test': 'pw'}
+USERS = {'dan@spark.test': 'pw', 'reader@spark.test': 'pw', 'nobody@spark.test': 'pw'}
+# sparkCAD levels as the platform keeps them (app_memberships.role for app spark_cad; ADR-128)
+LEVELS = {'dan@spark.test': 'appadmin', 'reader@spark.test': 'user'}
 
 
 def _sha(data):
@@ -87,8 +89,17 @@ class _Vault(BaseHTTPRequestHandler):
         url = urllib.parse.urlsplit(self.path)
         q = dict(urllib.parse.parse_qsl(url.query))
         S.calls.append((url.path, q))
-        if self._user() is None:
+        user = self._user()
+        if user is None:
             return
+        if url.path == '/auth/v1/user':
+            return self._send(200, {'id': 'uid-' + user, 'email': user, 'aud': 'authenticated'})
+        if url.path == '/rest/v1/app_memberships':
+            # PostgREST with the platform's row rule: a user reads only their own rows.
+            if q.get('app') != 'eq.spark_cad' or q.get('user_id') != 'eq.uid-' + user:
+                return self._send(200, [])
+            role = LEVELS.get(user)
+            return self._send(200, [{'role': role}] if role else [])
         path = q.get('path') or ''
         raw = S.stored_bytes.get(path[4:]) if url.path == '/spark_pdm_files/download' and path.startswith('cad/') else None
         if raw is None:
@@ -121,7 +132,7 @@ class _Vault(BaseHTTPRequestHandler):
             token, refresh = 'tok%d' % S.n, 'ref%d' % S.n
             S.tokens[token], S.refresh[refresh] = user, user
             return self._send(200, {'access_token': token, 'refresh_token': refresh, 'expires_in': S.expires_in,
-                                    'token_type': 'bearer'})
+                                    'token_type': 'bearer', 'user': {'id': 'uid-' + user, 'email': user}})
         user = self._user()
         if user is None:
             return
@@ -193,6 +204,9 @@ class _Vault(BaseHTTPRequestHandler):
             S.opened.add(pn)
             return self._send(200, {'partNumber': pn, 'itemId': 'item-' + pn, 'change': change, 'files': files,
                                     'handover': [r for r in S.records if r['part_number'] == pn][-1]})
+        if name == 'is_app_admin':
+            who = (args.get('uid') or '')[4:]
+            return self._send(200, args.get('app_key') == 'spark_cad' and LEVELS.get(who) == 'appadmin')
         if name == 'scad_engine_release' and S.engine is not None:
             return self._send(200, S.engine)
         if name == 'scad_part_types':
