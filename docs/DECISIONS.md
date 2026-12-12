@@ -1638,3 +1638,42 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Supersedes: README "Not done yet" line on greyed left / bottom / back buttons; the editor's fixed projection table.
 - Reopen if: Daniel wants the views made on Fusion save, or a Named View's direction does not match the STEP's axes
   on a real design (Y-up designs: check on the next live Fusion test).
+
+## ADR-125: Exact re-check of doubtful line bits on the true faces; contact lines and fillet curves kept; sharp detail views prototyped (2026-12-12, Daniel: "Your ideas ... Starting with your suggested 1")
+- Status: Accepted (built on `claude/project-thread-j6fhtd`, PR into `feat/claude/drawing-pack`). Detail-view part:
+  prototype only (`dev/detail_sharp.py`), not wired into the editor.
+- Context: ADR-119 left two strays. Re-measured: FH-200 trimetric's two screw-head rims (233 px each) sit about one
+  pixel under the head's own round, too thin for the depth picture (a mesh) to see. FH-201 trimetric's 0.6 mm arc is
+  NOT a stray: three independent checks (B-rep ray test on every face, solid classifier along the ray, a 4x sharper
+  local depth picture) find it visible. It is the tangent edge where a fillet meets the floor; OCCT's exact HLR
+  reference drops it (the reference is wrong there; its tangent test marks it sharp at 0.01 rad).
+- Decision (Daniel's idea 1, "hybrid"): keep XQ's depth test for every line; re-check only the samples it is unsure of
+  (Exact quality only; Draft skips it).
+  - Doubtful = a kept sample behind every surface drawn around it (its pixel and the 8 beside it) by more than 0.25 px.
+    Most doubtful first, at most 3,000 a view (`EXACT_MAX`), the rest keep the depth answer.
+  - Each doubtful sample casts a ray toward the viewer against the faces whose box covers it (grid-bucketed). Flat
+    faces are tested exactly; curved faces exactly at first, then (after 0.5 s of tests on one face) on that face's own
+    mesh 4x finer than the view's, the true face deciding only when the mesh is too close to call (Daniel's idea 2,
+    "sharper picture only near doubtful edges").
+  - Kept on purpose: a ray that only grazes a face (under 0.1 cosine); a sample still visible 1.5 px to either side of
+    its line (it draws the outline of what is in front); a sample within 1 px of another part's flat face (a contact
+    line: FH-200 front, pin ends seated in the bracket); a stretch under 20 px hidden only by a curved face less than
+    2.5 px in front (a fillet curve passing just behind its own round, FH-201). A longer such stretch goes (the rims).
+  - From each hidden sample the check walks along its edge both ways (gallop, then halve) so a hidden stretch goes
+    whole, tips included.
+- Results (cloud, 4 cores, views in parallel; renders and numbers in `docs/RENDER-LOG.md` 2026-12-12 "exact re-check"):
+  FH-200 trimetric strays 3 to 1 (the 1 left is the real FH-201 tangent arc the reference drops); FH-201 1 to 1 (same
+  arc). Lines missing against the reference: unchanged on every view of both (no real line lost). AOI and RTR V2: 7 and
+  33 small bits removed (2 to 21 px); every one checked with the solid classifier: material in front of all of them.
+  Views time: FH-201 8.5 to 11.4 s, FH-200 10.5 to 15.9 s, AOI 39.7 to 46.1 s, RTR V2 38.1 to 43.6 s.
+- Detail views (Daniel's "accuracy follows view scale"): thinning per scale already exists (lines under 0.3 mm on paper
+  dropped, `thin_small_features`). A detail view today is the parent's lines clipped and enlarged, so a 4:1 detail
+  shows lines made for 1:1. `dev/detail_sharp.py` redraws only the circle's faces at the detail's own scale (mesh,
+  samples and depth pixels sized for it): FH-201 4:1 detail in 3.2 s, smooth curves instead of enlarged broken ones.
+  Wiring it into the editor's add-detail step replaces the enlarge path (one path per result) and needs Daniel's OK.
+- Rejected: a minimum hide distance of 2.5 px for every face (brought the rims back: they are under 2.5 px too);
+  "drop a sliver-hidden line only where it doubles another line" (the rims' neighbour line is 5 px away, fillet curves
+  are 6 px from theirs: no clean cut); a coarse view-mesh pre-test (slower on RTR V2); meshing every curved face
+  before testing (FH-200 top spent 1.4 s meshing two B-spline faces for 49 tests).
+- Supersedes: ADR-119's "Left" item (rims, arc) and its rejected "exact ray test on the mesh" (this tests true faces).
+- Reopen if: a real line goes missing on a test model, or Exact views pass the ADR-074 time limits.

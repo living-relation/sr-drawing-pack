@@ -18,6 +18,7 @@ import json
 import math
 import os
 import re
+import time
 
 from sheet2d.engines import VIEW_STYLES, small_part_pct
 from sheet2d.engines.curves import analytic_curve, bridge_gaps, fit_chain
@@ -482,6 +483,7 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
         }
         return views, timing
     depth = _Depth(V, F)
+    exact_box = []  # made on the first view that needs it (draft views never do)
     views = {}
     per = {}
     corners = _corners(lo, hi)
@@ -506,7 +508,8 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
             c, r, u, zb, to_win, dz, px, defl, name, view_qualities[name] == 'high',
             show_tangents=view_tangents[name] != 'hidden', masks=masks,
             span=max(ext_r, ext_u), wire=style == 'wireframe', hidden=style == 'hidden_dashed',
-            thread_sides=(threads, sides), thread_teeth=(threads, everyone))
+            thread_sides=(threads, sides), thread_teeth=(threads, everyone),
+            exact=_exact_for(exact_box, shape, defl) if view_qualities[name] == 'high' else None)
         t_thr = time.perf_counter()
         thread_lines, thread_infos = _thread_lines(threads, c, r, u, zb, to_win, dz, px, defl,
                                                    wire=style == 'wireframe', analytic=analytic,
@@ -536,6 +539,9 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
             'seconds': time.perf_counter() - tv,
         }
         per[name] = round(views[name]['seconds'], 3)
+        if exact_box:
+            views[name]['exact_checked'], views[name]['exact_hidden'] = exact_box[0].checked, exact_box[0].hidden
+            exact_box[0].checked = exact_box[0].hidden = 0
     timing = {
         'engine': 'xq',
         'read_s': round(read_s, 3),
@@ -898,6 +904,30 @@ def _rough_scale(lo, hi, names, bases=None):
 def _mesh(shape, defl):
     from OCP.BRepMesh import BRepMesh_IncrementalMesh
     BRepMesh_IncrementalMesh(shape, defl, False, 0.25, True)
+
+
+def _mesh_tris(shape, defl):
+    """(n, 3, 3) triangles of the shape meshed at defl (binary STL read back in one go)."""
+    import os
+    import tempfile
+    import numpy as np
+    from OCP.StlAPI import StlAPI_Writer
+    _mesh(shape, defl)
+    path = os.path.join(tempfile.gettempdir(), 'xq_face_%d.stl' % os.getpid())
+    writer = StlAPI_Writer()
+    writer.ASCIIMode = False
+    if not writer.Write(shape, path):
+        return np.zeros((0, 3, 3))
+    dt = np.dtype([('n', '<f4', 3), ('v', '<f4', (3, 3)), ('a', '<u2')])
+    with open(path, 'rb') as handle:
+        handle.seek(80)
+        n = int(np.frombuffer(handle.read(4), '<u4')[0])
+        rec = np.frombuffer(handle.read(n * 50), dt)
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+    return np.asarray(rec['v'], float)
 
 
 def _mesh_arrays(shape, defl):
@@ -2548,6 +2578,480 @@ def _visible(points, image, to_win, tol):
     return z <= best + tol
 
 
+# Exact re-check (ADR-125). The depth picture is a mesh: a line a hair behind a face (FH-200's screw-head rims, a
+# pixel under the head's own round) passes the depth test. Only the edge samples the picture is unsure of are
+# re-checked, by a ray from the sample toward the viewer against the true B-rep faces; most of a view never is.
+# A sample is unsure when it passed only thanks to the depth slack: it sits behind every surface drawn around it
+# (its pixel and the 8 next to it) by more than DOUBT_PX. A line on a face, a crease or an outline never does.
+DOUBT_PX = 0.25
+EXACT_MAX = 3000       # unsure samples re-checked a view, and again samples walked (time cap); the rest keep the depth answer
+EXACT_CELLS = 64       # the faces over a view are bucketed on a grid at most this many cells across
+EXACT_TOL = 1e-4       # face boundary tolerance of the ray test, model mm
+EXACT_ON_PLANE = 1e-4  # a sample this close to a flat face's plane starts on it (model mm)
+SHIFT_PX = 1.5         # a hidden sample this close (depth pixels) to what hides it stays: it draws that outline
+GRAZE_COS = 0.1        # a ray meeting a face at under this cosine (about 84 degrees off its normal) only grazes it
+GRAZE_SLOPE = 9.95     # the same on a triangle: depth slope tan(84 degrees)
+EXACT_FINE = 0.25      # a curved face's own sharp mesh, as a share of the view's mesh deflection
+EXACT_AHEAD = 6.0      # a curved face hides a sample only when this many sharp-mesh deflections in front
+EXACT_CURVED_PX = 2.5  # a curved face this many depth pixels in front hides a sample outright; a thinner sliver
+                       # hides it unless it is a contact line (EXACT_TOUCH_PX)
+EXACT_SLIVER_RUN_PX = 20.0  # a stretch hidden only by curved slivers goes only when at least this long (pixels)
+EXACT_SLIVER_GAP_PX = 6.0   # sliver-hidden stretches this close along a line count as one
+EXACT_TOUCH_PX = 1.0   # a sample this close (in depth pixels) to a flat face's plane sits on it: that face does
+                       # not hide it, and a sliver of curved face does not either (a pin seated in a bracket)
+EXACT_MESH_AFTER = 0.5  # seconds of true-face tests on one curved face before it is meshed (meshing costs more)
+WALK_MAX_STRIDE = 32   # the walk along a hidden edge leaps at most this many samples at a time
+
+
+class _Sheet(object):
+    """Triangles of a mesh seen in one view, ready to ask what lies over a point. says() answers 'hit' (a triangle
+    well in front, the point well inside it), 'miss' (nothing over the point can be in front by `hide`) or None (too
+    close to call). The mesh is within `merr` of the true surface, and a point within `err` of the sample can be
+    `slope * err` nearer or farther, so a triangle is clear of the sample when even its nearest such point stays
+    under the hide depth."""
+
+    def __init__(self, tris, view, pad):
+        import numpy as np
+        self.np = np
+        toward, right, up = view
+        t2 = np.stack([tris @ right, tris @ up], axis=-1)
+        ts = tris @ toward
+        a, b, c = t2[:, 0], t2[:, 1], t2[:, 2]
+        det = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (b[:, 1] - a[:, 1])
+        ok = np.abs(det) > 1e-18
+        self.empty = not ok.any()
+        if self.empty:
+            return
+        t2, ts, det = t2[ok], ts[ok], det[ok]
+        a, b, c = t2[:, 0], t2[:, 1], t2[:, 2]
+        self.longest = np.max(np.stack([np.hypot(*(b - c).T), np.hypot(*(c - a).T), np.hypot(*(a - b).T)]), 0)
+        # depth = s0 + gx * r + gy * u over the triangle: its slope on paper
+        ds1, ds2 = ts[:, 1] - ts[:, 0], ts[:, 2] - ts[:, 0]
+        gx = (ds1 * (c[:, 1] - a[:, 1]) - ds2 * (b[:, 1] - a[:, 1])) / det
+        gy = (ds2 * (b[:, 0] - a[:, 0]) - ds1 * (c[:, 0] - a[:, 0])) / det
+        self.slope = np.hypot(gx, gy)
+        self.t2, self.ts, self.det, self.t3 = t2, ts, det, tris[ok]
+        self.lo, self.hi = t2.min(1), t2.max(1)
+        self.grid = _TriGrid(self.lo, self.hi, pad)
+
+    def says(self, r, u, s, err, merr, hide, p=None, hit_only=False):
+        np = self.np
+        over = self.grid.at(r, u)
+        if len(over):
+            lo, hi = self.lo, self.hi
+            over = over[(lo[over, 0] <= r + err) & (hi[over, 0] >= r - err) & (lo[over, 1] <= u + err) &
+                        (hi[over, 1] >= u - err)]
+        if not len(over):
+            return None if hit_only else 'miss'
+        t2, d = self.t2[over], self.det[over]
+        a, b, c = t2[:, 0], t2[:, 1], t2[:, 2]
+        w1 = ((r - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (u - a[:, 1])) / d
+        w2 = ((b[:, 0] - a[:, 0]) * (u - a[:, 1]) - (r - a[:, 0]) * (b[:, 1] - a[:, 1])) / d
+        w0 = 1.0 - w1 - w2
+        # Signed distance (a bound) from the sample to the triangle's sides: + inside, - outside.
+        side = np.minimum(np.minimum(w0, w1), w2) * np.abs(d) / np.maximum(self.longest[over], 1e-12)
+        near = side > -err
+        if not near.any():
+            return None if hit_only else 'miss'
+        ts = self.ts[over]
+        ahead = (w0 * ts[:, 0] + w1 * ts[:, 1] + w2 * ts[:, 2] - s)[near]
+        slope = self.slope[over][near]
+        if ((side[near] >= err) & (ahead - merr > hide) & (slope < GRAZE_SLOPE)).any():
+            return 'hit'
+        if hit_only:
+            return None
+        if (ahead + slope * err + merr < hide).all():
+            return 'miss'
+        if p is not None and _near_triangles(p, self.t3[over[near]]) < err:
+            # The sample lies on this face (on its own boundary edge), and no part of the face over it is in front:
+            # a face does not hide its own edge unless it folds back over it, which the test above would see.
+            return 'miss'
+        return None
+
+
+def _near_triangles(p, tris):
+    """Shortest 3D distance from point p to the sides of the triangles (n, 3, 3)."""
+    import numpy as np
+    a = tris.reshape(-1, 3)
+    b = tris[:, [1, 2, 0]].reshape(-1, 3)
+    d = b - a
+    t = np.clip(((p - a) * d).sum(1) / np.maximum((d * d).sum(1), 1e-30), 0.0, 1.0)
+    return float(np.linalg.norm(a + t[:, None] * d - p, axis=1).min())
+
+
+class _TriGrid(object):
+    """Triangles bucketed on a grid by their 2D boxes (widened by pad): at(r, u) gives the few that can hold a
+    point, instead of scanning a face's tens of thousands."""
+
+    def __init__(self, lo, hi, pad, max_cells=512):
+        import numpy as np
+        self.np = np
+        n = len(lo)
+        self.lo = lo.min(0) - pad
+        span = np.maximum(hi.max(0) + pad - self.lo, 1e-12)
+        self.g = g = int(max(1, min(max_cells, np.sqrt(n / 2.0))))
+        self.cell = span / g
+        i0 = np.clip(((lo - pad - self.lo) / self.cell).astype(int), 0, g - 1)
+        i1 = np.clip(((hi + pad - self.lo) / self.cell).astype(int), 0, g - 1)
+        nx, ny = i1[:, 0] - i0[:, 0] + 1, i1[:, 1] - i0[:, 1] + 1
+        k = nx * ny
+        tri = np.repeat(np.arange(n), k)
+        local = np.arange(int(k.sum())) - np.repeat(np.cumsum(k) - k, k)
+        cx = np.repeat(i0[:, 0], k) + local % np.repeat(nx, k)
+        cy = np.repeat(i0[:, 1], k) + local // np.repeat(nx, k)
+        cell = cx * g + cy
+        order = np.argsort(cell, kind='stable')
+        self.tri = tri[order]
+        self.start = np.searchsorted(cell[order], np.arange(g * g + 1))
+
+    def at(self, r, u):
+        np = self.np
+        cx = int((r - self.lo[0]) / self.cell[0])
+        cy = int((u - self.lo[1]) / self.cell[1])
+        if not (0 <= cx < self.g and 0 <= cy < self.g):
+            return np.zeros(0, dtype=int)
+        c = cx * self.g + cy
+        return self.tri[self.start[c]:self.start[c + 1]]
+
+
+def _exact_for(box, shape, defl):
+    if not box:
+        box.append(_Exact(shape, defl))
+    return box[0]
+
+
+class _Exact(object):
+    """Ray tests against the shape's B-rep faces. One per render; a face's ray tester is made once and reused by
+    every view."""
+
+    def __init__(self, shape, defl=None):
+        import numpy as np
+        from OCP.Bnd import Bnd_Box
+        from OCP.BRepBndLib import BRepBndLib
+        from OCP.TopAbs import TopAbs_FACE
+        from OCP.TopExp import TopExp_Explorer
+        from OCP.TopoDS import TopoDS
+        self.np = np
+        self.faces = []
+        boxes = []
+        explorer = TopExp_Explorer(shape, TopAbs_FACE)
+        to_face = _cast(TopoDS, 'Face')
+        while explorer.More():
+            face = to_face(explorer.Current())
+            box = Bnd_Box()
+            BRepBndLib.Add_s(face, box, False)
+            if not box.IsVoid():
+                a, b = box.CornerMin(), box.CornerMax()
+                self.faces.append(face)
+                boxes.append((a.X(), a.Y(), a.Z(), b.X(), b.Y(), b.Z()))
+            explorer.Next()
+        b = np.asarray(boxes, float).reshape(-1, 6)
+        lo, hi = b[:, :3], b[:, 3:]
+        self.corners = np.stack([np.where([(k >> i) & 1 for i in range(3)], hi, lo) for k in range(8)], axis=1)
+        self.along = [None] * len(self.faces)
+        self.defl = defl or 0.01
+        self.fine = max(EXACT_FINE * self.defl, 1e-4)
+        self.tris = {}       # face -> its triangles (n, 3, 3), the mesh the depth picture was made at
+        self.flat_tris = {}  # face -> this view's 2D triangles and depths; emptied per view
+        self.testers = {}
+        self.surfaces = {}
+        self.touch = EXACT_ON_PLANE  # set per view in recheck (EXACT_TOUCH_PX)
+        self.exact_s = {}    # face -> seconds spent on true-face tests (it gets a sharp mesh past EXACT_MESH_AFTER)
+        self.checked = 0
+        self.hidden = 0
+
+    def _kind(self, i):
+        """('plane', normal), ('axis', direction) for a cylinder or extrusion, or ('other', None)."""
+        if self.along[i] is None:
+            from OCP.BRepAdaptor import BRepAdaptor_Surface
+            from OCP.GeomAbs import GeomAbs_Cylinder, GeomAbs_Plane, GeomAbs_SurfaceOfExtrusion
+            kind = ('other', None, None)
+            try:
+                surface = BRepAdaptor_Surface(self.faces[i])
+                t = surface.GetType()
+                if t == GeomAbs_Plane:
+                    ax = surface.Plane().Axis()
+                    d, o = ax.Direction(), ax.Location()
+                    kind = ('plane', self.np.array([d.X(), d.Y(), d.Z()]), self.np.array([o.X(), o.Y(), o.Z()]))
+                elif t == GeomAbs_Cylinder:
+                    d = surface.Cylinder().Axis().Direction()
+                    kind = ('axis', self.np.array([d.X(), d.Y(), d.Z()]), None)
+                elif t == GeomAbs_SurfaceOfExtrusion:
+                    d = surface.Direction()
+                    kind = ('axis', self.np.array([d.X(), d.Y(), d.Z()]), None)
+            except Exception:
+                pass
+            self.along[i] = kind
+        return self.along[i]
+
+    def _under(self, i, p):
+        """True when p lies on face i's plane (within self.touch): a straight ray from p meets that plane only at
+        p, or a hair in front of p where a part sits against another part's face."""
+        kind, d, o = self._kind(i)
+        return kind == 'plane' and abs(float(d @ (p - o))) < self.touch
+
+    def _edge_on(self, i, toward):
+        """True for a face seen exactly edge-on (a flat face square to the paper, a hole's wall in a view down its
+        axis). It covers no area, and a ray along it has no single crossing point."""
+        kind, d, _o = self._kind(i)
+        if kind == 'plane':
+            return abs(float(d @ toward)) < 1e-6
+        if kind == 'axis':
+            return abs(float(d @ toward)) > 1.0 - 1e-9
+        return False
+
+    def _tester(self, i):
+        tester = self.testers.get(i)
+        if tester is None:
+            from OCP.IntCurvesFace import IntCurvesFace_Intersector
+            tester = self.testers[i] = IntCurvesFace_Intersector(self.faces[i], EXACT_TOL)
+        return tester
+
+    def _face_tris(self, i):
+        """The face's triangles (n, 3, 3) from its own sharp mesh (EXACT_FINE of the view's deflection), made once
+        on a copy of the face so the model's own mesh is not touched."""
+        tris = self.tris.get(i)
+        if tris is None:
+            from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
+            face = BRepBuilderAPI_Copy(self.faces[i], True, False).Shape()
+            tris = _mesh_tris(face, self.fine)
+            self.tris[i] = tris
+        return tris
+
+    def _mesh_says(self, i, r, u, s, p=None, ahead=None):
+        """What curved face i's sharp mesh says about the ray from the sample at (r, u, depth s): 'hit', 'miss', or
+        None (within the mesh's error of the call: the true face decides)."""
+        sheet = self.flat_tris.get(i)
+        if sheet is None:
+            tris = self._face_tris(i)
+            sheet = self.flat_tris[i] = _Sheet(tris, self.view, 2.0 * self.fine) if len(tris) else False
+        if sheet is False or sheet.empty:
+            return None
+        return sheet.says(r, u, s, 2.0 * self.fine, self.fine, ahead or EXACT_AHEAD * self.fine, p)
+
+    def _hidden(self, p, cand, along, reach, toward, curved=0.0):
+        """True when a ray from p toward the viewer crosses one of the faces cand. Flat faces are tested on the
+        true face (quick). A curved face is first asked on its own sharp mesh; the true face decides only when the
+        sample is within that mesh's error of the call. A curved face hides the sample only when it is more than
+        EXACT_AHEAD sharp-mesh deflections (and reach) in front: a line starting on a curved face is not hidden by
+        that face."""
+        from OCP.gp import gp_Lin, gp_Pnt
+        r, u, s = float(p @ self.view[1]), float(p @ self.view[2]), float(p @ self.view[0])
+        line = gp_Lin(gp_Pnt(float(p[0]), float(p[1]), float(p[2])), along)
+        ahead = max(EXACT_AHEAD * self.fine, reach, curved)  # how far in front a curved face must be to hide p
+        unsure = []
+        for f in cand:
+            f = int(f)
+            if self._edge_on(f, toward) or self._under(f, p):
+                continue
+            if self._kind(f)[0] != 'plane':
+                if f not in self.flat_tris and self.exact_s.get(f, 0.0) < EXACT_MESH_AFTER:
+                    # Few tests so far: the true face answers. A face that keeps costing time gets its sharp mesh.
+                    t = time.perf_counter()
+                    hit = self._ray_hits(f, line, ahead)
+                    self.exact_s[f] = self.exact_s.get(f, 0.0) + time.perf_counter() - t
+                    if hit:
+                        return True
+                    continue
+                said = self._mesh_says(f, r, u, s, p, ahead)
+                if said == 'hit':
+                    return True
+                if said is None:
+                    unsure.append(f)
+                continue
+            if self._ray_hits(f, line, reach):
+                return True
+        return any(self._ray_hits(f, line, ahead) for f in unsure)
+
+    def _ray_hits(self, f, line, start):
+        """True when the ray crosses face f past `start` and not at a graze. A ray that only grazes a face (meets it
+        nearly side-on) passes within a hair of that face's own outline, where a sample's tiny offset from the
+        true edge decides the answer; the outline is drawn there anyway, so a graze does not hide."""
+        tester = self._tester(f)
+        tester.Perform(line, start, 1e12)
+        if not tester.IsDone() or tester.NbPnt() == 0:
+            return False
+        d = line.Direction()
+        kind, normal, _o = self._kind(f)
+        if kind == 'plane':
+            return abs(normal[0] * d.X() + normal[1] * d.Y() + normal[2] * d.Z()) >= GRAZE_COS
+        from OCP.BRepLProp import BRepLProp_SLProps
+        surface = self.surfaces.get(f)
+        if surface is None:
+            from OCP.BRepAdaptor import BRepAdaptor_Surface
+            surface = self.surfaces[f] = BRepAdaptor_Surface(self.faces[f])
+        for k in range(1, tester.NbPnt() + 1):
+            props = BRepLProp_SLProps(surface, tester.UParameter(k), tester.VParameter(k), 1, 1e-9)
+            if not props.IsNormalDefined():
+                return True
+            n = props.Normal()
+            if abs(n.X() * d.X() + n.Y() * d.Y() + n.Z() * d.Z()) >= GRAZE_COS:
+                return True
+        return False
+
+    def recheck(self, points, keep, counts, image, to_win, toward, right, up, dz, px):
+        """keep with the unsure samples that a true face hides set False. From each sample found hidden, the
+        re-check walks along its edge both ways while the samples stay hidden: the ends of a hidden stretch sit
+        right beside the line that hides them, where the depth picture cannot tell (a sunk rim's crescent tips)."""
+        np = self.np
+        if not len(points) or not self.faces:
+            return keep
+        idx = np.nonzero(keep)[0]
+        if not len(idx):
+            return keep
+        height, width = image.shape
+        x, y, z = to_win(points[idx])
+        xi = np.clip(np.rint(x).astype(int), 0, width - 1)
+        yi = np.clip(np.rint(y).astype(int), 0, height - 1)
+        best = np.zeros(len(idx))
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                best = np.maximum(best, image[np.clip(yi + dy, 0, height - 1), np.clip(xi + dx, 0, width - 1)])
+        excess = z - best
+        doubt = excess > dz * DOUBT_PX * px
+        # The most doubtful first (furthest behind what is drawn around them), up to EXACT_MAX a view.
+        idx = idx[doubt][np.argsort(-excess[doubt], kind='stable')][:EXACT_MAX]
+        if not len(idx):
+            return keep
+        from OCP.gp import gp_Dir
+        toward = np.asarray(toward, float)
+        right = np.asarray(right, float)
+        up = np.asarray(up, float)
+        along = gp_Dir(*toward)
+        self.view = (toward, right, up)
+        self.flat_tris = {}
+        cr, cu, cs = self.corners @ right, self.corners @ up, self.corners @ toward
+        rlo, rhi, ulo, uhi, shi = cr.min(1), cr.max(1), cu.min(1), cu.max(1), cs.max(1)
+        reach = max(0.05 * px, 1e-3)  # a face must start at least this far in front of the sample to hide it
+        self.touch = max(EXACT_ON_PLANE, EXACT_TOUCH_PX * px)
+        curved = EXACT_CURVED_PX * px
+
+        face_grid = _TriGrid(np.c_[rlo, ulo], np.c_[rhi, uhi], 0.0, EXACT_CELLS)
+
+        def faces_over(r, u, s):
+            f = face_grid.at(r, u)
+            return f[(rlo[f] <= r) & (rhi[f] >= r) & (ulo[f] <= u) & (uhi[f] >= u) & (shi[f] > s + reach)]
+
+        spans = np.cumsum(np.r_[0, counts]) if len(counts) else np.array([0, len(points)])
+        shift = SHIFT_PX * px
+
+        def hidden_at(q, ahead=0.0):
+            r, u, s = float(q @ right), float(q @ up), float(q @ toward)
+            cand = faces_over(r, u, s)
+            return bool(len(cand)) and self._hidden(q, cand, along, reach, toward, ahead)
+
+        # Drawn samples of every edge, on a grid, for the doubled-line test below.
+        def touches(q):
+            """q sits a hair off a flat face (between EXACT_ON_PLANE and self.touch): a part seated against
+            another part's face. The edge's own flat faces pass through it exactly and do not count."""
+            for f in faces_over(float(q @ right), float(q @ up), float(q @ toward)):
+                kind, d, o = self._kind(int(f))
+                if kind == 'plane' and EXACT_ON_PLANE <= abs(float(d @ (q - o))) < self.touch:
+                    return True
+            return False
+
+        def hid(j):
+            """Sample j is hidden, and still hidden SHIFT_PX to either side across its line: a line within a
+            hair of the outline of what is in front of it stands for that outline and stays. A curved face only a
+            sliver (under EXACT_CURVED_PX) in front still hides the sample (FH-200's screw-head rims, a pixel
+            under the head's own round), except on a line where the part sits against another part's flat face:
+            that contact line is drawn (FH-200 front: pin ends seated in the bracket)."""
+            q = points[j]
+            firm = hidden_at(q, curved)
+            if not firm and not (hidden_at(q) and not touches(q)):
+                return False
+            e = int(np.searchsorted(spans, j, side='right') - 1)
+            a, b = max(j - 1, spans[e]), min(j + 1, spans[e + 1] - 1)
+            d = points[b] - points[a]
+            d2 = np.array([float(d @ right), float(d @ up)])
+            n = float(np.hypot(*d2))
+            if n == 0:
+                firm_mark[j] = firm
+                return True
+            across = (-d2[1] * right + d2[0] * up) / n * shift
+            if not (hidden_at(q + across) and hidden_at(q - across)):
+                return False
+            firm_mark[j] = firm
+            return True
+
+        firm_mark = np.zeros(len(points), dtype=bool)  # hidden by a plane, or a curved face EXACT_CURVED_PX ahead
+        blocked = np.array([hid(j) for j in idx], dtype=bool)
+        kept_before = int(keep.sum())
+        keep_in = keep
+        keep = keep.copy()
+        hidden = idx[blocked]
+        keep[hidden] = False
+        walked = 0
+        if len(hidden) and len(counts):
+            edge = np.searchsorted(spans, hidden, side='right') - 1
+            hid_mark = np.zeros(len(keep), dtype=bool)
+            hid_mark[hidden] = True
+
+            for i, e in zip(hidden, edge):
+                for step in (-1, 1):
+                    # Gallop out (1, 2, 4, ... samples) while the samples stay hidden, then halve back to where the
+                    # stretch ends. A sample the depth test already dropped counts as hidden without a test, so the
+                    # walk crosses the breaks in a hidden stretch.
+                    last, gap = i, 1
+                    end = None
+                    if spans[e] <= i + step < spans[e + 1] and hid_mark[i + step]:
+                        continue  # that side is walked from its own start
+                    while walked < EXACT_MAX:
+                        j = last + step * gap
+                        if not (spans[e] <= j < spans[e + 1]):
+                            end = j
+                            break
+                        if not keep[j]:
+                            last, gap = j, min(2 * gap, WALK_MAX_STRIDE)
+                            continue
+                        walked += 1
+                        if not hid(j):
+                            end = j
+                            break
+                        last, gap = j, min(2 * gap, WALK_MAX_STRIDE)
+                    if end is None:
+                        continue
+                    lo_j, hi_j = last, end  # lo_j hidden, hi_j not (or outside)
+                    while abs(hi_j - lo_j) > 1 and spans[e] <= hi_j < spans[e + 1]:
+                        mid = (lo_j + hi_j) // 2
+                        walked += 1
+                        if not keep[mid] or hid(mid):
+                            lo_j = mid
+                        else:
+                            hi_j = mid
+                    a_j, b_j = sorted((i, lo_j))
+                    keep[a_j:b_j + 1] = False
+                    hid_mark[a_j:b_j + 1] = True
+        # A stretch hidden only by slivers of curved face (no firm sample) and shorter than EXACT_SLIVER_RUN_PX is a
+        # line passing just behind a round's outline (a fillet's tangent edge meeting its plane, FH-201): it stays.
+        # A long one is a rim tucked under a round (FH-200's screw heads) and goes.
+        gone = keep_in & ~keep
+        if gone.any():
+            flat = np.c_[points @ right, points @ up]
+            for e in np.unique(np.searchsorted(spans, np.nonzero(gone)[0], side='right') - 1):
+                a, b = spans[e], spans[e + 1]
+                off = ~keep[a:b]
+                starts = list(np.nonzero(off & ~np.r_[False, off[:-1]])[0] + a)
+                ends = list(np.nonzero(off & ~np.r_[off[1:], False])[0] + a + 1)
+                # Stretches split by a few drawn samples are one stretch (a long rim's tips stay with it).
+                k = 1
+                while k < len(starts):
+                    if np.hypot(*(flat[starts[k]] - flat[ends[k - 1] - 1])) < EXACT_SLIVER_GAP_PX * px:
+                        ends[k - 1] = ends.pop(k)
+                        starts.pop(k)
+                    else:
+                        k += 1
+                for s0, s1 in zip(starts, ends):
+                    if not gone[s0:s1].any() or firm_mark[s0:s1].any():
+                        continue
+                    seg = flat[max(s0 - 1, a):min(s1 + 1, b)]
+                    if np.hypot(*np.diff(seg, axis=0).T).sum() < EXACT_SLIVER_RUN_PX * px:
+                        keep[s0:s1] = keep_in[s0:s1]
+        self.checked += len(idx) + walked
+        self.hidden += int(kept_before - keep.sum())
+        return keep
+
+
 def _runs(points2d, keep, counts):
     """Visible runs. Hidden gaps of up to 8 samples are closed so a line does not break into dashes."""
     import numpy as np
@@ -2655,12 +3159,13 @@ class _Cover(object):
         return out
 
 
-def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward, right, up, image, to_win, dz, px, defl, name, fit, show_tangents=True, masks=None, span=None, wire=False, hidden=False, thread_sides=None, thread_teeth=None):
+def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward, right, up, image, to_win, dz, px, defl, name, fit, show_tangents=True, masks=None, span=None, wire=False, hidden=False, thread_sides=None, thread_teeth=None, exact=None):
     """A view's lines. wire=True is the wireframe style: every edge and silhouette, nothing hidden.
     hidden=True (hidden lines visible) adds the hidden edges and silhouettes as dashed 'hid' lines.
     thread_sides=(threads, indexes): edges left from those threads' modeling (seen from the side) are dropped;
     thread_teeth=(threads, indexes): those threads' tooth silhouettes are dropped in every view. The thread symbol
-    replaces them (ADR-114)."""
+    replaces them (ADR-114).
+    exact: an _Exact for the shape; the samples the depth picture is unsure of are re-checked on the true faces."""
     import numpy as np
     lines = []
     cover = _Cover(image, to_win) if hidden and not wire else None
@@ -2686,6 +3191,8 @@ def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward
     if len(counts):
         tol = dz * (2.5 * px + defl)
         keep = np.ones(len(points), dtype=bool) if wire else _visible(points, image, to_win, tol)
+        if exact is not None and not wire:
+            keep = exact.recheck(points, keep, counts, image, to_win, toward, right, up, dz, px)
         flat = np.c_[points @ right, points @ up]
         if cover is not None:
             seen_edges = keep.copy()
