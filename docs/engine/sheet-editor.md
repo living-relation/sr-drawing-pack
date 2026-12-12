@@ -118,7 +118,7 @@ The PDF embeds DejaVu Sans (the same family as the filed drawings), subset to th
 - **Projected views.** The generated top and right views are linked to the front view (`link`, the drawing
   editor's field): sides `top` / `right` in third angle, `bottom` / `left` in first angle.
 - **View display (ADR-074).** Each view has a mode, like a SOLIDWORKS drawing view: shaded with edges (`shaded`: a
-  shaded picture under the visible edges; the PDF and the screen show the picture, DXF gets the lines only), hidden
+  shaded picture under the visible edges; the PDF and the screen show the picture), hidden
   lines removed (`visible`, the default), hidden lines visible (`hidden_dashed`: hidden edges added as dashed lines,
   except where a visible line covers them) and wireframe (every edge and silhouette, solid). Each view also has a
   quality (`high` = Exact Lines, `draft` = Quick Look) and a tangent-edge setting (`visible`, `hidden`, `dashed`).

@@ -10,11 +10,12 @@ import tempfile
 
 from sheet2d.commands import execute
 from sheet2d.drawingfile import numbered_path
+from sheet2d import stampmap
 from sheet2d.model import DrawingDocument, layout_bom
 from sheet2d.scene import build_scene
 from sheet2d.viewsheet import project_display, register_view_geometry, view_geometry
 
-from . import docio, exports, links, palette_panel
+from . import docio, explode_panel, exports, links, palette_panel
 
 UNDO_DEPTH = 50
 # A view made with no frame yet (a new projected view) is projected for this frame size, sheet mm.
@@ -24,7 +25,8 @@ SPLIT_AT = {'anchor': 'free', 'x1': 412.0, 'ytop': 245.0, 'max_height': 60.0}
 # Accepted detail views: just above the section view, then to its left.
 DETAIL_SLOTS = ((312.0, 176.0, 78.0, 32.0), (220.0, 176.0, 78.0, 32.0))
 ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'accept_suggestion',
-                'dismiss_suggestion', 'set_view_options', 'set_view_preset')
+                'dismiss_suggestion', 'set_view_options', 'set_view_preset',
+                'add_explode_line', 'delete_explode_line', 'explode_lines_to_hand')
 
 
 class Session(object):
@@ -42,6 +44,7 @@ class Session(object):
         self.out_dir = out_dir
         self.source = dict(source) if source else dict(docio.NO_SOURCE)
         self.panel = palette_panel.ModelViews(self)
+        self.explode = explode_panel.ExplodeViews(self)
         self._open_doc(doc)
 
     # ---- state ----
@@ -118,8 +121,8 @@ class Session(object):
                     continue
                 key = el.get('geom')
                 geom = view_geometry(key)
-                if geom is None or el.get('kind') in ('detail', 'section'):
-                    continue  # a section is made from its cut (_sync_sections)
+                if geom is None or el.get('kind') in ('detail', 'section', 'exploded'):
+                    continue  # a section is made from its cut, an exploded view from its plan (_sync_sections)
                 want = display_of(el)
                 have = display_of(geom)
                 if want == have and geometry_pct(geom) == pct:
@@ -143,12 +146,24 @@ class Session(object):
         return done + self._sync_sections(doc)
 
     def _sync_sections(self, doc):
-        """Section views (ADR-117) whose cut, parent, switch or display changed are made again from the model.
+        """Section views (ADR-117) whose cut, parent, switch or display changed are made again from the model,
+        and exploded views (ADR-123) whose plan, direction or display changed are drawn again.
         Without the model they stay blank with "Out of date" (never old lines)."""
         if self.step is None:
             return []
-        from sheet2d.viewsheet import refresh_sections
-        return refresh_sections(doc, self.step)
+        from sheet2d.viewsheet import refresh_exploded, refresh_sections
+        return refresh_sections(doc, self.step) + refresh_exploded(doc, self.step)
+
+    def _turn_exploded(self, doc, vid, view):
+        out = execute(doc, 'place_view', {'id': vid, 'view': view})
+        doc = out['document']
+        self._sync_sections(doc)
+        sheet, el = links.find_view(doc, vid)
+        cx, cy = links.centre(el)
+        links._resize(doc, sheet, el)
+        el['x'] = round(cx - float(el['w']) / 2.0, 4)
+        el['y'] = round(cy - float(el['h']) / 2.0, 4)
+        return doc, out['result']
 
     def _set_view_display(self, a):
         """One view's display mode, quality and tangent edges; its lines are made again to match. Undo puts
@@ -241,6 +256,27 @@ class Session(object):
             made = self._edit(lambda d: self.panel.place(d, a))
             self.selected_view = made['id']
             return made
+        if name == 'explode_plan':
+            # The explode planner's answer from the page (ADR-123): kept for the panel, not a drawing edit.
+            return self.explode.set_plan(a.get('plan'))
+        if name == 'place_exploded_view':
+            made = self._edit(lambda d: self.explode.place(d, a))
+            self.selected_view = made['id']
+            return made
+        if name == 'replan_exploded':
+            return self._edit(self.explode.replan)
+        if name == 'set_explode_lines':
+            _s, el = links.find_view(self.doc, a['id'])
+            if el.get('kind') != 'exploded':
+                raise ValueError('explode lines are for exploded views')
+            return self._engine('place_view', {'id': a['id'], 'explode_lines': a.get('lines')})
+        if name == 'set_explode_direction':
+            _s, el = links.find_view(self.doc, a['id'])
+            if el.get('kind') != 'exploded':
+                raise ValueError('the direction is set here for exploded views only')
+            if el.get('sketch'):
+                raise ValueError('this view has hand-drawn explode lines; delete them before turning the view')
+            return self._edit(lambda d: self._turn_exploded(d, a['id'], a.get('view')))
         if name == 'project_view':
             made = self._edit(lambda d: links.project_view(d, a['id'], a['side'], self.make_geometry))
             self.selected_view = made
@@ -317,15 +353,11 @@ class Session(object):
             self.source = opened['source']
             self._open_doc(opened['document'])
             self.panel.start()
+            self.explode.start()
             return {'path': path}
         if name == 'export_pdf':
             out = exports.export_pdf(self.doc, a.get('path') or self._beside('.pdf'))
             self.exports['pdf'] = out['path']
-            return out
-        if name == 'export_dxf':
-            out = exports.export_dxf(self.doc, a.get('path') or self._beside('.dxf'),
-                                     a.get('content') or self.dxf_default())
-            self.exports['dxf'] = out['paths'][0]
             return out
         if name == 'save_to_vault':
             return self._save_to_vault(a)
@@ -398,7 +430,7 @@ class Session(object):
             wanted.append('drawing_source')      # ADR-112: always sent, so Open from vault can bring it back
         files = {}
         if 'drawing_source' in wanted:
-            # First, so a numbered draft is renamed before the PDF and DXF are named beside it.
+            # First, so a numbered draft is renamed before the PDF is named beside it.
             if self.path and docio.is_srdrawing(self.path):
                 files['drawing_source'] = self._save(self.path)['path']
             else:
@@ -406,16 +438,13 @@ class Session(object):
                 docio.save(self.doc, files['drawing_source'], source=self.source)
         files['drawing_pdf'] = exports.export_pdf(self.doc, self._beside('.pdf'))['path']
         self.exports['pdf'] = files['drawing_pdf']
-        if 'drawing_dxf' in wanted:
-            files['drawing_dxf'] = exports.export_dxf(self.doc, self._beside('.dxf'),
-                                                      a.get('dxf_content') or self.dxf_default())['paths']
-            self.exports['dxf'] = files['drawing_dxf'][0]
         attachments = {r: p for r, p in (a.get('attachments') or {}).items() if r in package.OUTSIDE_ROLES and p}
         out_root = os.path.join(self.work['folder'], 'packages')
         try:
             client = self._vault(a)
             res = flow.save_to_vault(self.work, files, wanted, attachments, out_root, client,
-                                     part_type=self._part_type())
+                                     part_type=self._part_type(), stamp_map=stampmap.stamp_map(
+                                         DrawingDocument.from_dict(self.doc)))
         except (package.PackageError, vault_client.VaultError) as e:
             raise ValueError('Not saved to the vault: %s' % e)
         return {'vault': {'folder': res['folder'], 'message': res['message'],
@@ -442,6 +471,7 @@ class Session(object):
         self._item_kind = None
         self._open_doc(opened['document'])
         self.panel.start()
+        self.explode.start()
         message = res['message']
         if self.source.get('step_sha256') and self.source['step_sha256'] != self.work['handover'].get('step_sha256'):
             message += ' Note: this drawing file records another STEP than the one saved with it.'
@@ -451,7 +481,7 @@ class Session(object):
 
     def _set_part_type(self, a):
         """Save to vault's Part type (ADR-092, list from sparkCAD ADR-109): kept in the drawing
-        (properties.part_type), one undo step. It sets the default output ticks and DXF content."""
+        (properties.part_type), one undo step. It sets the default output ticks."""
         from srdp_lifecycle import package
         value = package.check_part_type(a.get('part_type'), self._kind(), self._part_types())
 
@@ -472,11 +502,6 @@ class Session(object):
         if picked and picked['key'] in [t['key'] for t in package.part_types_for(kind, types)]:
             return picked['key']
         return package.default_part_type(kind, types)
-
-    def dxf_default(self):
-        """The DXF content the export starts at (ADR-077): views only for parts cut on a table, else the sheet."""
-        from srdp_lifecycle import package
-        return package.default_dxf_content(self._part_type(), self._part_types())
 
     def vault_panel(self):
         """What the page needs for the Save to vault button."""
@@ -552,6 +577,9 @@ class Session(object):
                 'sides': links.projectable_sides(el, projection),
                 'style': style, 'quality': quality, 'tangent': tangent,
                 'real_threads': bool(el.get('real_threads')),
+                'explode_lines': el.get('explode_lines') or 'simple' if el.get('kind') == 'exploded' else None,
+                'hand_lines': len(el.get('sketch') or []),
+                'direction': el.get('view') if el.get('kind') == 'exploded' else None,
             })
         scene['frames'] = frames
         scene['display_options'] = {
@@ -566,10 +594,9 @@ class Session(object):
         scene['file'] = {'path': self.path or '', 'name': os.path.basename(self.path) if self.path else '',
                          'dirty': self.dirty}
         scene['exports'] = dict(self.exports)
-        scene['dxf'] = {'default': self.dxf_default(),
-                        'choices': [[c, exports.DXF_LABELS[c]] for c in exports.DXF_CONTENTS]}
         scene['vault'] = self.vault_panel()
         scene['model_views'] = self.panel.summary(self.doc)
+        scene['explode'] = self.explode.summary(self.doc)
         from . import window
         scene['editor_window'] = {'mode': window.load_mode(), 'modes': [[m, window.LABELS[m]] for m in window.MODES]}
         scene['result'] = result

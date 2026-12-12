@@ -1,4 +1,4 @@
-"""View directions shared by the exact-line engine (vieweng.xq), the drawing file, the DXF export, the editor's
+"""View directions shared by the exact-line engine (vieweng.xq), the drawing file, the editor's
 Model views panel (ADR-120) and the speed-check assembly.
 
 The views themselves are drawn from the STEP by the XQ engine (ADR-052, J4). The old mesh projection that lived

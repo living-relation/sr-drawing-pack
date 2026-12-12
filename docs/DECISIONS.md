@@ -654,6 +654,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: Daniel picks one editor window.
 
 ## ADR-077: DXF content picked at export; View quality is the default for new views (2026-12-01, Daniel, E8c)
+- Status: the DXF part is superseded by ADR-127 (2026-12-12): the engine writes no DXF. The view-quality default stands.
 - Status: Accepted
 - Context: E8 asked what the DXF holds for CNC cutting. The drawing-wide "View quality" setting (draft / high) only
   recorded a word next to the per-view Quality of ADR-074 and redrew nothing (BACKLOG 2026-11-30).
@@ -663,8 +664,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     text or dimensions; for laser, plasma and router tables) (E8c). Views only is the default for the plate, laser,
     plasma and router part types, the full sheet for the rest.
   - Amended 2026-12-11 (IAP U5, Daniel 2026-12-10): no part type defaults to views only any more; the DXF content
-    starts at the full sheet and the engine's DXF is not ticked by default (the shop DXF and NC come from Fusion and
-    are uploaded in sparkCAD). The engineer may still tick it and pick views only by hand.
+    starts at the full sheet and the engine's DXF is not ticked by default (the shop DXF is Fusion's export, NC and sliced
+    files come from the shop's own software; all are uploaded in sparkCAD). The engineer may still tick it and pick views only by hand.
   - Views only is one DXF per view, `<name>-<view label>.dxf`: the visible outline of a front, top or right view
     in model millimetres, the part's lower-left corner on the origin, true CIRCLE and ARC entities. Centre, hidden
     and tangent lines are left out; pictorial and detail views are left out and named. One file per view because a
@@ -906,8 +907,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: the vault defines another number format, or Fusion names cannot hold the description Daniel wants.
 
 ## ADR-091: How the assembly-plan finder works (ADR-085 step 2) (2026-12-02, Claude Code, clear-winner call)
-- Status: Superseded by ADR-108 (2026-12-08): IAP's `explode-plan.ts` is the one planner. `vieweng/asmplan.py` stays
-  only until the ADR-108 Phase 3 wiring PR deletes it.
+- Status: Superseded by ADR-108 (2026-12-08): IAP's `explode-plan.ts` is the one planner. `vieweng/asmplan.py` was
+  deleted with ADR-123 (2026-12-12, Phase 3).
 - Context: ADR-085 asks for an install order found from the STEP with no AI, the same every time, editable after.
 - Decision:
   - Depth maps: every solid's surface is sampled about one grid cell apart (edges too, so thin triangles count) and
@@ -1290,6 +1291,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   only, with no editor drag (T3b).
 - Supersedes: ADR-091's planner. ADR-085's install-step sheets get their steps from the explode file.
 - Reopen if: the explode file cannot hold an edited explode that the drawing editor needs.
+- 2026-12-12: Phase 3 built first (Daniel W1a), ADR-123: the drawing plans on the engine's own copy with the same
+  planner, and keeps its plan in the drawing; asmplan deleted.
 
 ## ADR-109: Save to vault's Part type list is sparkCAD's own list, and the pick is set on the item (2026-12-08, Claude, under Q6a and R2a)
 - Status: Accepted (clear-winner pick: Q6a makes sparkCAD's part types the recipes of required files, kept as data
@@ -1683,3 +1686,116 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   and date" (DRAWN is now filled at generation).
 - Reopen if: a part needs dimensions beyond the overall sizes and holes (ordinate or feature dimensions, threads,
   off-axis holes: BACKLOG 2026-12-12), or the IAP login gives initials (switch DRAWN's source).
+
+## ADR-126: The engine says where the vault stamps REV, APPROVED BY and its date (2026-12-12, Daniel, V4a, W5a, W6a)
+- Context: a PDF made at Save to vault has the rev, approved-by and approved-date boxes empty until the vault approves
+  (ADR-011); the title block is otherwise complete. At release sparkCAD writes those three into that PDF and does not
+  re-export it (Daniel, V4a, 2026-12-12; the server `reexport` of ADR-115 stays for chat edits and redraws). The vault
+  cannot find the boxes by looking at the PDF, and a company format can move them.
+- Decision: every Save to vault writes `stamp_map` into the hand-over record, built by `sheet2d/stampmap.py` from the
+  same format and sizes the PDF was drawn with (schema stays v2; extra key; sparkCAD stores the record whole). Per page
+  and field (`rev` on every sheet, `approved` on sheet 1; the APPROVED BY box holds the initials then the date, as
+  `field_text` draws it): the box, the text centre, the width the text must fit, the engine's own text size and weight,
+  and `blank` (the PDF holds no text there; the vault stamps only a blank box). Points, origin bottom left.
+  A format with no such box gives no entry, and the vault falls back to its corner line (older saves).
+  Every save replaces the map; Open from vault never reuses an older one (`flow.VAULT_SAVE_FIELDS`).
+- The revision table (Rev | Description | By | Date, top right) is the rev log of REVLOG.md, not part of V4a: the vault
+  does not add a row to it at release.
+- Daniel (W5a): once the title block is stamped, the vault's red "RELEASED PN REV" corner line is retired; it stays only
+  as the fallback for records with no `stamp_map`.
+- Rejected: finding the boxes by reading the PDF (breaks on a moved format box); a server re-export at release
+  (a second drawing path; Daniel, V4a); stamping a second copy beside the original without filling the title block.
+- Reopen if: the stamped text must match the engine's own font (the vault draws with a standard PDF font; the width it
+  must fit is given, the glyph shapes differ slightly).
+
+## ADR-127: The engine writes no DXF; the shop DXF is Fusion's own export (2026-12-12, Daniel; replaces U6c)
+- Daniel (2026-12-12): "We don't need to make dxf. Fusion already exports working dxf. The machine relies on it so we
+  shouldn't even be trying to make dxf because any error at all will break it."
+- Clarified (Daniel 2026-12-12 14:09Z and 14:13Z): the DXF comes from Fusion's own export (not our editor). NC, G-code and sliced files
+  come from the shop's own software (slicers, NC programs), not from Fusion and not from the engine. Engineers upload all of
+  them, later or with the part.
+- Decision: every DXF path in the engine and editor is deleted now, not after the Soft Goods pilot (replaces U6c, which
+  said to retire the views-only DXF after the pilot):
+  - `exports.export_dxf`, `export_sheet_dxf`, `export_views_dxf` and the R12 writer are gone; `exports.py` is the PDF only.
+  - The editor has no Export DXF button and no "DXF holds" choice (Save to vault and the toolbar); the session commands
+    `export_dxf` and the `drawing_dxf` output are gone; `scene.dxf` is gone.
+  - `engine_cli reexport` writes the drawing file and the PDF only. A request with `"dxf"` set is refused with a clear
+    error (never silently skipped), so a worker still asking for one finds out at once.
+  - Save to vault can still send the DXF, as Fusion made it: a new outside role `dxf` beside `nc`, `gcode` and
+    `print_3mf`, an optional path field in the same dialog (`.dxf` only; no new button). The engine never opens,
+    rewrites or restamps that file; its bytes are the controlled file. sparkCAD also takes it in the browser (IAP U5b).
+    The IAP files it by its `.dxf` ending (role `dxf`), so no IAP change is needed for laser, plasma or router parts.
+  - The handover role `drawing_dxf` is retired. Older records that hold it stay readable; nothing writes it.
+- The arc-direction fix of ADR-116 stays: it makes the PDF views right. Only its DXF output is gone.
+- The vault never edits a DXF (ADR-060's plan to stamp a text note into each DXF is dropped): the file the machine reads
+  is the file Fusion wrote.
+- Supersedes: ADR-077 (DXF content), the DXF part of ADR-018's export boxes, SPEC M3 DXF lines, the "views-only DXF
+  retirement" BACKLOG items of 2026-12-10 and 2026-12-11, and U6 / U6c.
+- Release: the engine's command line and Save to vault change, so the next tag is v0.2.0, not v0.1.1 (a breaking
+  change to `reexport`'s `dxf` key). The IAP pin moves in a later IAP PR after the tag.
+- Reopen if: Daniel wants a DXF the machine cannot get from Fusion (for example a flat pattern of a part Fusion cannot
+  unfold). Then it is a separate, tested tool, never a path in this engine's PDF flow.
+
+## ADR-123: Exploded views on the sheet from sparkCAD's planner, with smart and hand-drawn explode lines (2026-12-12, Daniel, W1a, builds ADR-108 Phase 3)
+- Status: Accepted (built on `claude/project-thread-vtliso`, PR into `feat/claude/drawing-pack`). Where the planner
+  script comes from: W4a (Daniel 2026-12-12: the planner is not private), a built copy ships in this repo.
+- Context: Daniel picked W1a: ADR-108 Phase 3 first (automatic exploded views and smart explode lines on the drawing
+  sheet, plus hand-drawn sketch lines), then Phase 2 (the editor's 3D explode window). The editor had no exploded
+  view; this repo's own planner (`vieweng/asmplan.py`) lost the ADR-101 test and waited to be deleted in this PR.
+- Decision:
+  - One planner: sparkCAD's own `explode-plan.ts`, groups and smart-line code (IAP `viewer3d/data`), never a port.
+    `tools/explode_bundle/build.sh` bundles those files unchanged, with `drawing.ts`, into one script
+    (`SRExplode.planDrawing`) whose banner records the IAP commit and each sparkCAD file's sha256. The editor page
+    runs it in a Web Worker. W4a: the built script is committed (`SRDrawing/drawing_editor/static/explode-planner.js`,
+    about 66 KB) and ships with the editor and the engine release, so exploded views work on any PC with no sign-in
+    and no network. `SRDP_EXPLODE_PLANNER` points the editor at another build.
+  - Kept in step with sparkCAD: the IAP's `scripts/deploy_scad_drawing_worker.sh` compares the banner's sha256s with
+    sparkCAD's own planner files (as committed) and refuses a pinned engine release whose copy differs, as it does
+    for `hardware_names.json`. So when sparkCAD's planner changes on IAP dev, the copy is rebuilt here and goes out in
+    the next engine release before the IAP can deploy it. A placed view keeps the planner version it used; when the
+    editor opens it with a newer planner, the page's new plan replaces it (`replan_exploded`, hand lines stay).
+  - The model it plans: the engine writes its own view copy of the STEP (`vieweng/explode_copy.py`), in the format
+    sparkCAD's view worker writes and its reader takes (GLB, Z up, mm, B-rep face ranges, the server's mesh sizes),
+    with one node per engine solid in the engine's solid order and the STEP's assembly tree around them. So planner
+    part `p<i>` is engine solid `i` (a split piece `p<i>.<k>` moves with its solid), and the planner's groups are the
+    model's top subassemblies, as in the viewer. Written in a background process, cached by the STEP fingerprint.
+  - Offered views, as the viewer offers them: "Exploded" (subassemblies move as blocks), "Exploded, every part", and
+    "Exploded: <subassembly>" for each listed group (3+ parts, not only hardware; hardware = `meshparts.is_hardware`).
+    They show as cards under the Model views panel (ADR-120); drag or double-click places one
+    (`place_exploded_view`), one undo step, a free view at the sheet scale.
+  - The drawing keeps what it needs to draw the view without the planner (the server's re-export at release,
+    ADR-115): view element `kind: 'exploded'` with `view` (direction, default trimetric), `explode` {variant, label,
+    planner version, model key, STEP fingerprint, moves per solid, parts shown, smart lines per mode as 3D
+    polylines}, `explode_lines` (simple / all / off) and `sketch` (hand lines). Its drawn lines go in the drawing
+    file like any view's, with the projected smart lines.
+  - Drawing: `xq.render_exploded` moves the engine's solids by their location only (no geometry copied) and draws
+    them with exact lines from the view's direction, the whole model's small-part cutoff, and the repeated-solid
+    build (AOI cold 122 s -> 66 s). Smart lines are the viewer's own lines at full explode (`pickedTrailLines`,
+    from each part's box centre, `blockTrails` for subassemblies), projected onto the view, thin chain (`expl`).
+    Every step runs along one model axis (ADR-111), so every line is orthogonal.
+  - Hand lines: "Draw explode line" (two clicks on the sheet) adds a line bent onto the nearest model axis as seen on
+    the view; "Edit lines by hand" copies the smart lines shown into hand lines and turns the smart lines off, so
+    each can be deleted; "Delete last hand line". Kept in the view's model units on the element, so they stay put
+    over a redraw, a move or a scale change. Turning a view with hand lines is refused until they are deleted.
+  - Out of date (ADR-114): a new plan, direction or display draws the view again; a changed model (another STEP
+    fingerprint) leaves it blank with "Out of date: model or explode plan changed" until the editor's planner runs
+    on the new copy, then `replan_exploded` gives every such view the new plan of its variant (hand lines stay).
+  - Phase 2 (later) edits the same plan the drawing keeps and also writes sparkCAD's explode file. ADR-108 said Phase
+    3 reads that file. It is made by the same planner from the same kind of copy, so it holds the same steps by
+    construction, but a drawing made from Fusion has no vault copy yet and its part ids are the server's, not the
+    engine's solids. Planning on the engine's own copy works offline and on the first drawing.
+- New editor controls (Daniel's W1a asked for hand sketch lines; flagged per ADR-072): the Exploded views cards;
+  for a selected exploded view, Explode lines (Simple / All / Off), Looks from (trimetric, isometric, front, right,
+  top), Draw explode line, Edit lines by hand, Delete last hand line.
+- Results (cloud 4 CPU, render log 2026-12-12): copy FH-200 1.6 s, RTR V2 91 s, AOI 103 s (background, then cached);
+  plan (Node) FH-200 1.5 s, RTR V2 20 s, AOI 85 s; one exploded view FH-200 about 6 s, AOI 66 s cold / 25 s cached.
+- Rejected: porting the planner to Python (two planners again, ADR-108); reading the vault's explode file for Phase
+  3 (above); a picture of the viewer's explode (never a picture, ADR-114); new geometry for moved parts (moving the
+  location reuses the engine's repeated-solid build).
+- Supersedes: ADR-091's planner code (`vieweng/asmplan.py`, `tests/test_asmplan.py` deleted here, with
+  `xq.name_is_fastener`, the name rule kept only for it); SPEC GAP "exploded views on sheets".
+- Rejected (W4): the editor downloading the script from sparkCAD at sign-in (W4b, picked first, then dropped the same
+  day once Daniel said the planner is not private: it added an IAP route and a sign-in step for no gain); making
+  this repo private (W4c).
+- Reopen if: the planner becomes private, or the explode file must be the source for drawings once Phase 2 saves
+  engineer edits there.
