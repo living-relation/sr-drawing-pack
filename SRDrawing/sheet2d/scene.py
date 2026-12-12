@@ -35,7 +35,7 @@ def build_scene(document, sheet_id=None, selected_key=None):
     selection = _selection(doc, selected_key)
     marks = _marks(selection, sheet.get('id'))
     marks['boxes'] = _mark_boxes(sheet, marks)
-    svg = render_svg(canvas.items, width, height, pieces, marks, _balloon_hits(sheet))
+    svg = render_svg(canvas.items, width, height, pieces, marks, _balloon_hits(doc, sheet))
     dims, callouts = _readouts(doc, sheet)
     return {
         'sheet': {'id': sheet.get('id'), 'name': sheet.get('name') or '', 'width': width, 'height': height},
@@ -403,8 +403,14 @@ def _box(box, height, attrs):
     return '<rect x="%.3f" y="%.3f" width="%.3f" height="%.3f" %s/>' % (x, y, w, h, attrs)
 
 
-def _balloon_hits(sheet):
-    return [el for el in (sheet.get('elements') or []) if el.get('type') == 'balloon']
+def _balloon_hits(doc, sheet):
+    from .partpick import balloon_tip
+    out = []
+    for el in sheet.get('elements') or []:
+        if el.get('type') == 'balloon':
+            ax, ay = balloon_tip(doc, el)   # where the leader is drawn now (ADR-130)
+            out.append(dict(el, ax=ax, ay=ay))
+    return out
 
 
 def _balloon_hit(el, height):

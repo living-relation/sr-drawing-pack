@@ -37,7 +37,7 @@ BUILTIN_SIZES = {
 # Drawing-wide view settings kept with the title fields (see sheet2d.viewsheet).
 VIEW_OPTIONS = ('min_line_mm', 'small_feature_mm', 'small_part_pct', 'view_preset', 'projection')
 # Save to vault's Part type pick, kept with the drawing (G9a, ADR-092; values in srdp_lifecycle.package).
-DRAWING_OPTIONS = ('part_type', 'model_views')
+DRAWING_OPTIONS = ('part_type', 'model_views', 'explode_states')   # explode_states: X4a, ADR-131
 TITLE_FIELDS = (
     'project', 'title', 'pn', 'rev', 'material', 'scale', 'units', 'date', 'drawn', 'drawn_date', 'approved',
     'approved_date', 'source', 'tol',

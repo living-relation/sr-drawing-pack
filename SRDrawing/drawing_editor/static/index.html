@@ -82,6 +82,7 @@
   .ex-card.placed::after { content: " \2713"; color: #2a6a2a; }
   .ex-card .ex-parts { font-weight: 400; color: #777; margin-left: 4px; }
   svg.ex-drawing { cursor: crosshair; }
+  svg.balloon-mode { cursor: copy; }
   /* 3D explode window (ADR-129) */
   #x3d { position: fixed; inset: 0; z-index: 50; background: #eceae4; display: grid;
          grid-template-rows: auto 1fr auto; grid-template-columns: 260px 1fr 300px; }
@@ -100,6 +101,17 @@
   #x3d-parts li:hover { background: #e7eefb; }
   #x3d-parts li.sel { background: #2f7bf5; color: #fff; }
   #x3d-parts li .x3d-mark { color: #b06000; margin-left: 4px; }
+  #x3d-parts li .x3d-eye { display: inline-block; width: 16px; color: #555; }
+  #x3d-parts li.hid { color: #999; }
+  #x3d-parts li.hid .x3d-eye { color: #bbb; }
+  #x3d-state-name { width: 150px; }
+  #st-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .st-card { border: 1px solid #cfcabe; border-left: 4px solid #2a6fdb; border-radius: 4px; background: #fff;
+             padding: 4px 6px; cursor: grab; display: flex; gap: 4px; align-items: center; }
+  .st-card .st-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .st-card.placed { background: #f1f7ee; }
+  .st-card button { padding: 0 5px; flex-shrink: 0; font-size: 11px; }
+  .st-card input { flex: 1; min-width: 0; }
   #x3d-parts li.sel .x3d-mark { color: #ffe08a; }
   #x3d-steps { list-style: none; margin: 4px 0; padding: 0; }
   #x3d-steps li { display: flex; gap: 4px; align-items: center; margin: 3px 0; }
@@ -169,6 +181,9 @@
     <h3>Exploded views</h3>
     <p id="ex-info" class="muted">Exploded views are planned from the model by sparkCAD's explode planner.</p>
     <div id="ex-grid"></div>
+    <h3>Saved explode states</h3>
+    <p id="st-info" class="muted">None yet. In the 3D explode window, "Save as new state" keeps a named set of steps, hidden parts and line choices.</p>
+    <div id="st-grid"></div>
     <h2>View</h2>
     <p id="view-info" class="muted">Click a view to select it. Drag a view to move it.</p>
     <div id="view-tools" hidden>
@@ -182,6 +197,7 @@
       <div class="actions">
         <button id="break-link" type="button">Break link</button>
         <button id="delete-view" type="button" title="Delete key">Delete view</button>
+        <button id="view-balloon" type="button" title="Click parts on any view, exploded views too: each click adds a balloon with that part's BOM item number (ADR-130)">Add balloons</button>
       </div>
       <div class="muted">Display (this view):</div>
       <div class="scale-row"><span>Mode</span><select id="view-style"></select></div>
@@ -220,7 +236,7 @@
       <button id="split-above" type="button" disabled>Split above</button>
       <button id="split-below" type="button" disabled>Split below</button>
     </div>
-    <p class="muted">Drag a table's top band to move that piece. Drag a balloon to move it.</p>
+    <p class="muted">Drag a table's top band to move that piece. Drag a balloon to move it; click one, then Delete, to remove it.</p>
     <h2>BOM</h2>
     <ul id="bom"></ul>
     <h2>Suggestions</h2>
@@ -231,7 +247,10 @@
   <header>
     <h1>Edit explode in 3D</h1>
     <span id="x3d-title" class="muted"></span>
+    <span id="x3d-state" class="muted"></span>
     <span class="spacer"></span>
+    <input id="x3d-state-name" type="text" placeholder="New state name" title="Name for a saved explode state: its steps, hidden parts and line choices, kept in the drawing">
+    <button id="x3d-save-state" type="button" title="Save these steps, hidden parts and line choices as a named explode state, and put this view in it">Save as new state</button>
     <label title="Smart explode lines shown here (the sheet view keeps its own setting)">Lines <select id="x3d-lines"><option value="simple">Simple</option><option value="all">All</option><option value="off">Off</option></select></label>
     <button id="x3d-undo" type="button" title="Ctrl+Z">Undo</button>
     <button id="x3d-redo" type="button" title="Ctrl+Y">Redo</button>
@@ -252,6 +271,12 @@
     <div class="actions">
       <button id="x3d-reset" type="button" title="The selected parts go back to the steps sparkCAD's planner gave them">Back to planner steps</button>
     </div>
+    <h2>Show and hide</h2>
+    <div class="actions">
+      <button id="x3d-hide" type="button" title="H: hide the selected parts; Shift+H shows all (they are not drawn in this view and get no explode line)">Hide selected</button>
+      <button id="x3d-showall" type="button" title="Show every hidden part again">Show all</button>
+    </div>
+    <p class="muted">The eye in the parts list shows or hides one part.</p>
     <h2>Explode line</h2>
     <div class="scale-row" title="The selected parts' own explode line: as the line mode says, always drawn, or never drawn"><span>Line</span><select id="x3d-pick"><option value="auto">As line mode</option><option value="on">Always</option><option value="off">Never</option></select></div>
     <h2>How to</h2>

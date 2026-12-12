@@ -119,7 +119,9 @@ function draw() {
   overlay(svg);
   svg.addEventListener('pointerdown', onDown);
   if (exDraw) svg.classList.add('ex-drawing');
+  if (balMode) svg.classList.add('balloon-mode');
   svg.addEventListener('pointermove', onMove);
+  svg.addEventListener('pointermove', balHover);
   svg.addEventListener('pointerup', onUp);
   header();
   tabs();
@@ -216,9 +218,11 @@ function onDown(e) {
   var svg = e.currentTarget;
   if (viewOnly()) return;      // ADR-128: Read-only looks, never drags
   if (exDraw) { exClick(svg, e); e.preventDefault(); return; }
+  if (balMode && !e.target.closest('[data-balloon]')) { balClick(svg, e); e.preventDefault(); return; }
   var view = e.target.closest('[data-view]');
   var head = e.target.closest('[data-drag]');
   var balloon = e.target.closest('[data-balloon]');
+  if (!balloon) balSel = null;
   var row = e.target.closest('[data-key]');
   var start = point(svg, e);
   if (head) {
@@ -289,7 +293,13 @@ function onUp(e) {
     run('drag_view', {id: done.frame.id, dx: d.dx, dy: d.dy});
     return;
   }
-  if (!done.moved) return;
+  if (!done.moved) {
+    if (done.mode === 'balloon') {
+      balSel = done.id;
+      say('Balloon selected. Delete removes it; drag it to move it.');
+    }
+    return;
+  }
   var dx = done.last.x - done.start.x;
   var dy = -(done.last.y - done.start.y);
   if (done.mode === 'balloon') {
@@ -510,7 +520,7 @@ function explodedViews() {
     info.textContent = 'Drag an exploded view onto the sheet. Double-click puts it in the middle.' +
       (box.stale.length ? ' ' + box.stale.length + ' placed view(s) were planned for another version of the model or planner.' : '');
   }
-  var shown = JSON.stringify([box.state, box.views]);
+  var shown = JSON.stringify([box.state, box.views, box.states]);
   if (shown === ex.shown) return;
   ex.shown = shown;
   grid.innerHTML = '';
@@ -533,6 +543,69 @@ function explodedViews() {
     });
     grid.appendChild(card);
   });
+  explodeStates(box);
+}
+
+// ---- saved explode states (X4a, ADR-131): drag one onto the sheet to make a view ----
+function explodeStates(box) {
+  var grid = $('st-grid');
+  var states = box.states || [];
+  $('st-info').textContent = states.length ?
+    'Drag a state onto the sheet, or double-click it. Changing a state draws all its views again.' :
+    'None yet. In the 3D explode window, "Save as new state" keeps a named set of steps, hidden parts and line choices.';
+  grid.innerHTML = '';
+  states.forEach(function (s) {
+    var card = document.createElement('div');
+    card.className = 'st-card' + (s.on_sheet ? ' placed' : '');
+    card.title = s.name + (s.hidden ? ' - ' + s.hidden + ' part(s) hidden' : '') + (s.on_sheet ? ' - on the drawing' : '') +
+      (s.behind ? ' - planned for another version of the model' : '');
+    var name = document.createElement('span');
+    name.className = 'st-name';
+    name.textContent = s.name + (s.on_sheet ? ' \u2713' : '');
+    card.appendChild(name);
+    [['3D', 'Edit this state in the 3D explode window', function () { x3dOpen(null, s.id); }],
+     ['Rename', 'Rename this state', function () { stRename(card, s); }],
+     ['\u2715', 'Delete this state (its views stay, as plain exploded views)', function () {
+       run('delete_explode_state', {state: s.id}, function () { say('Explode state deleted. Undo puts it back.'); });
+     }]].forEach(function (b) {
+      var btn = document.createElement('button');
+      btn.type = 'button'; btn.textContent = b[0]; btn.title = b[1];
+      btn.addEventListener('click', function (e) { e.stopPropagation(); b[2](); });
+      card.appendChild(btn);
+    });
+    card.draggable = true;
+    card.addEventListener('dragstart', function (e) {
+      e.dataTransfer.setData(EX_DRAG, 'state:' + s.id);
+      e.dataTransfer.effectAllowed = 'copy';
+    });
+    card.addEventListener('dblclick', function () {
+      run('place_exploded_view', {state: s.id, x: scene.sheet.width / 2, y: scene.sheet.height / 2});
+    });
+    grid.appendChild(card);
+  });
+}
+
+function stRename(card, s) {
+  var input = document.createElement('input');
+  input.value = s.name;
+  card.innerHTML = '';
+  card.appendChild(input);
+  input.focus();
+  input.select();
+  var done = false;
+  var finish = function (save) {
+    if (done) return;
+    done = true;
+    var name = input.value.trim();
+    if (save && name && name !== s.name) run('rename_explode_state', {state: s.id, name: name});
+    else { ex.shown = null; explodedViews(); }
+  };
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') finish(true);
+    if (e.key === 'Escape') finish(false);
+    e.stopPropagation();
+  });
+  input.addEventListener('blur', function () { finish(true); });
 }
 
 (function () {
@@ -551,7 +624,9 @@ function explodedViews() {
     e.preventDefault();
     var p = point(svg, e);
     say('Drawing the exploded view from the model…');
-    run('place_exploded_view', {variant: id, x: p.x, y: scene.sheet.height - p.y});
+    var where = {x: p.x, y: scene.sheet.height - p.y};
+    if (id.indexOf('state:') === 0) where.state = id.slice(6); else where.variant = id;
+    run('place_exploded_view', where);
   });
 })();
 
@@ -567,6 +642,58 @@ function exClick(svg, e) {
   var id = exDraw.id;
   exStopDraw();
   run('add_explode_line', {id: id, a: a, b: at});
+}
+
+// ---- balloons on parts (ADR-130, ADR-100): click a part on any view, its BOM item fills the balloon ----
+var balMode = false;   // "Add balloons" is on
+var balSel = null;     // the balloon last clicked, for Delete
+var balAsk = null;     // the hover question in flight
+var balNext = null;
+
+function balView(e) {
+  var v = e.target.closest('[data-view]');
+  return v ? v.getAttribute('data-view') : null;
+}
+
+function balClick(svg, e) {
+  var id = balView(e);
+  if (!id) { say('Click on a part inside a view.'); return; }
+  var p = point(svg, e);
+  var at = {x: p.x, y: scene.sheet.height - p.y};
+  // The server puts the bubble out past the drawing, clear of the parts and the other balloons.
+  run('balloon_part', {view: id, x: at.x, y: at.y},
+      function (r) { say('Balloon ' + esc(r.item) + ' on ' + esc(r.name) + '. Click another part, or Esc to stop.'); });
+}
+
+function balHover(e) {
+  if (!balMode || drag) return;
+  var id = balView(e);
+  if (!id) return;
+  var p = point(e.currentTarget, e);
+  balNext = {view: id, x: p.x, y: scene.sheet.height - p.y};
+  if (balAsk) return;
+  var ask = function () {
+    var q = balNext;
+    balNext = null;
+    balAsk = post('part_at', q).then(function (r) {
+      var got = r.result || {};
+      if (balMode) {
+        say(got.solid == null ? 'No part here.' : got.bom_key ? esc(got.name) + ': item ' + esc(got.item)
+            : esc(got.name) + ': no BOM row, so it cannot take a balloon');
+      }
+    }).catch(function () {}).then(function () {
+      balAsk = null;
+      if (balNext && balMode) ask();
+    });
+  };
+  ask();
+}
+
+function balStop() {
+  balMode = false;
+  var svg = $('sheet').querySelector('svg');
+  if (svg) svg.classList.remove('balloon-mode');
+  $('view-balloon').classList.remove('on');
 }
 
 function exStopDraw() {
@@ -614,19 +741,24 @@ function x3dCopy() {
   });
 }
 
-function x3dOpen(id) {
+function x3dOpen(id, sid) {
   say('Opening the 3D explode window…');
-  Promise.all([post('explode_editor_data', {id: id}), x3dLoad(), x3dCopy()]).then(function (got) {
+  var ask = sid ? {state: sid} : {id: id};
+  Promise.all([post('explode_editor_data', ask), x3dLoad(), x3dCopy()]).then(function (got) {
     var data = got[0].result;
     var lib = got[1];
     $('x3d').hidden = false;
     $('x3d-title').textContent = data.label || '';
-    $('x3d-lines').value = data.line_mode === 'off' ? 'simple' : data.line_mode;
+    $('x3d-state').textContent = data.state ? 'State: ' + data.state.name + (id ? ' (changes show on all its views)' : '') :
+      'Not a saved state';
+    $('x3d-state-name').value = '';
+    $('x3d-state-name').hidden = $('x3d-save-state').hidden = !id;
+    $('x3d-lines').value = data.line_mode;
     $('x3d-filter').value = '';
-    x3d = {id: id, ed: null, parts: [], version: data.version};
+    x3d = {id: id, sid: data.state ? data.state.id : null, ed: null, parts: [], version: data.version};
     x3d.ed = lib.open($('x3d-host'), {copy: got[2], fileName: 'model.glb', paths: data.paths, planned: data.planned,
                                       shown: data.shown, holds: data.holds, blocks: data.blocks, picks: data.picks,
-                                      edited: data.edited, lineMode: $('x3d-lines').value}, x3dState);
+                                      edited: data.edited, hidden: data.hidden, lineMode: $('x3d-lines').value}, x3dState);
     x3dParts();
     x3dState(x3d.ed.state());
     say('');
@@ -651,7 +783,14 @@ function x3dParts() {
     if (!p.shown || (want && p.name.toLowerCase().indexOf(want) < 0) || shown >= 2000) return;
     shown++;
     var li = document.createElement('li');
-    li.textContent = p.name;
+    var eye = document.createElement('span');
+    eye.className = 'x3d-eye';
+    eye.textContent = p.hidden ? '\u25CB' : '\u25C9';
+    eye.title = p.hidden ? 'Hidden: click to show it' : 'Shown: click to hide it';
+    eye.addEventListener('click', function (e) { e.stopPropagation(); x3d.ed.setHidden([p.solid], !p.hidden); });
+    li.appendChild(eye);
+    li.appendChild(document.createTextNode(p.name));
+    if (p.hidden) li.classList.add('hid');
     li.title = p.name + (p.edited ? ' - steps edited by hand' : '') + (p.pick === true ? ' - line always drawn' : p.pick === false ? ' - line never drawn' : '');
     if (p.edited || p.pick !== null) {
       var m = document.createElement('span');
@@ -659,7 +798,7 @@ function x3dParts() {
       m.textContent = (p.edited ? '✎' : '') + (p.pick === false ? ' —' : p.pick === true ? ' ―' : '');
       li.appendChild(m);
     }
-    if (sel[p.solid]) li.className = 'sel';
+    if (sel[p.solid]) li.classList.add('sel');
     li.addEventListener('click', function (e) {
       x3d.ed.select([p.solid], (e.ctrlKey || e.metaKey || e.shiftKey) ? 'toggle' : 'set');
     });
@@ -680,12 +819,15 @@ function x3dState(st) {
     'Click a part. Ctrl or Shift-click adds parts. A part of a subassembly picks the whole subassembly; Alt-click picks the part alone.';
   $('x3d-reset').disabled = !n;
   $('x3d-pick').disabled = !n;
+  $('x3d-hide').disabled = !n;
+  $('x3d-showall').disabled = !st.hidden;
   $('x3d-status').textContent = (st.edited ? st.edited + ' part(s) with hand-edited steps. ' : '') +
+    (st.hidden ? st.hidden + ' part(s) hidden. ' : '') +
     (n > 1 ? 'Steps of the first selected part are listed; a drag moves every selected part.' : '');
   if (st.drag) return; // the lists stay put while dragging
   var ul = $('x3d-steps');
   ul.innerHTML = '';
-  if (!n) return;
+  if (!n) { x3dParts(); return; }
   var solid = st.selected[0].solid;
   if (!st.steps.length) {
     var none = document.createElement('li');
@@ -741,14 +883,23 @@ function x3dSelected() {
   return x3d && x3d.ed ? x3d.ed.state().selected.map(function (p) { return p.solid; }) : [];
 }
 
-function x3dDone() {
+function x3dDone(newState) {
   if (!x3d || !x3d.ed) return;
   var r = x3d.ed.result();
-  var id = x3d.id;
+  var args = {paths: r.paths, picks: r.picks, pick_names: r.pick_names, edited: r.edited, hidden: r.hidden,
+              hidden_names: r.hidden_names, lines: r.lines};
+  if (x3d.id) args.id = x3d.id; else args.state = x3d.sid;
+  // A state keeps its line choice; a lone view keeps its own setting under View.
+  if (x3d.sid || newState) args.line_mode = $('x3d-lines').value;
+  if (newState) args.new_state = newState;
   x3dClose();
   say('Drawing the exploded view with the new steps…');
-  run('set_explode_steps', {id: id, paths: r.paths, picks: r.picks, pick_names: r.pick_names, edited: r.edited, lines: r.lines},
-      function () { say('Exploded view updated. Undo puts the old steps back.'); });
+  run('set_explode_steps', args, function (res) {
+    var n = (res && res.views) ? res.views.length : 0;
+    say(newState ? 'Saved as explode state "' + esc(newState) + '". Drag it from the side panel to make more views.' :
+        n > 1 ? 'Explode state updated: ' + n + ' views drawn again. Undo puts the old steps back.' :
+        'Exploded view updated. Undo puts the old steps back.');
+  });
 }
 
 // After a model change, views that kept hand-edited steps or line picks get their smart lines worked out again here.
@@ -759,8 +910,9 @@ function exRelines(ids) {
   var id = ids[0];
   Promise.all([post('explode_editor_data', {id: id}), x3dLoad(), x3dCopy()]).then(function (got) {
     var d = got[0].result;
-    var lines = got[1].linesFor(got[2], 'model.glb', d.paths, d.shown, d.holds, d.blocks, d.picks);
-    run('set_explode_steps', {id: id, paths: d.paths, picks: d.picks, pick_names: d.pick_names || {}, edited: d.edited, lines: lines},
+    var lines = got[1].linesFor(got[2], 'model.glb', d.paths, d.shown, d.holds, d.blocks, d.picks, d.hidden || []);
+    run('set_explode_steps', {id: id, paths: d.paths, picks: d.picks, pick_names: d.pick_names || {}, edited: d.edited,
+                              hidden: d.hidden || [], hidden_names: d.hidden_names || {}, lines: lines},
         function () { exReline = false; });
   }).catch(function (err) { exReline = false; showError(err); });
 }
@@ -1112,10 +1264,35 @@ $('ex-draw').addEventListener('click', function () {
 document.addEventListener('keydown', function (e) {
   if (e.key === 'Escape' && exDraw) { exStopDraw(); say(''); }
 });
+$('view-balloon').addEventListener('click', function () {
+  if (balMode) { balStop(); say(''); return; }
+  if (exDraw) exStopDraw();
+  balMode = true;
+  $('sheet').querySelector('svg').classList.add('balloon-mode');
+  $('view-balloon').classList.add('on');
+  say('Click a part on any view to balloon it with its BOM item number. Esc stops.');
+});
+document.addEventListener('keydown', function (e) {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (e.key === 'Escape' && balMode) { balStop(); say(''); }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && balSel && !x3d) {
+    var id = balSel;
+    balSel = null;
+    e.stopImmediatePropagation();
+    run('delete_balloon', {id: id}, function () { say('Balloon removed. Undo puts it back.'); });
+  }
+}, true);
 $('ex-hand').addEventListener('click', function () { run('explode_lines_to_hand', {id: scene.selected_view}); });
 $('ex-3d').addEventListener('click', function () { x3dOpen(scene.selected_view); });
 $('x3d-cancel').addEventListener('click', x3dClose);
-$('x3d-done').addEventListener('click', x3dDone);
+$('x3d-done').addEventListener('click', function () { x3dDone(); });
+$('x3d-save-state').addEventListener('click', function () {
+  var name = $('x3d-state-name').value.trim();
+  if (!name) { $('x3d-state-name').focus(); $('x3d-status').textContent = 'Type a name for the new state first.'; return; }
+  x3dDone(name);
+});
+$('x3d-hide').addEventListener('click', function () { if (x3d) x3d.ed.setHidden(x3dSelected(), true); });
+$('x3d-showall').addEventListener('click', function () { if (x3d) x3d.ed.showAll(); });
 $('x3d-undo').addEventListener('click', function () { if (x3d) x3d.ed.undo(); });
 $('x3d-redo').addEventListener('click', function () { if (x3d) x3d.ed.redo(); });
 $('x3d-fit').addEventListener('click', function () { if (x3d) x3d.ed.fit(); });
@@ -1131,6 +1308,10 @@ document.addEventListener('keydown', function (e) {
   var k = e.key.toLowerCase();
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.stopImmediatePropagation(); x3d.ed.undo(); }
   else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); e.stopImmediatePropagation(); x3d.ed.redo(); }
+  else if (!e.ctrlKey && !e.metaKey && !e.altKey && k === 'h') {
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (e.shiftKey) x3d.ed.showAll(); else x3d.ed.setHidden(x3dSelected(), true);
+  }
 }, true);
 $('ex-undo-line').addEventListener('click', function () {
   var f = frameById(scene.selected_view);

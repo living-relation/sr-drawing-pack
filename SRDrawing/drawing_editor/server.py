@@ -37,6 +37,8 @@ STATIC = {'/': ('index.html', 'text/html; charset=utf-8'), '/index.html': ('inde
 FONTS = os.path.join(_ADDIN, 'sheet2d', 'fonts')
 FILE_TYPES = {'pdf': 'application/pdf'}
 DEFAULT_PORT = 8770
+# Read-only questions the page asks often (hover): the answer only, not the whole sheet again (ADR-130).
+QUICK_READS = ('part_at',)
 
 
 class _Server(ThreadingHTTPServer):
@@ -140,6 +142,8 @@ def _handler(ses, lock):
             with lock:
                 try:
                     result = ses.command(body.get('command'), body.get('args') or {})
+                    if body.get('command') in QUICK_READS:
+                        return self._send(200, {'result': result})
                     scene = ses.scene(result)
                 except AccessError as exc:
                     # ADR-128: not allowed, or the sign-in is over; the page shows the sign-in card or banner.

@@ -12,6 +12,7 @@ Inside Fusion, call SRDrawing.editor_api() and use that module. Do not
 put the add-in folder on sys.path yourself.
 """
 import json
+import math
 
 from .model import (
     BUILTIN_SIZES,
@@ -46,7 +47,7 @@ from .detail import next_letter, normalize_detail
 from .suggest import CLUSTER_MM, MIN_CLUSTER, SMALL_MM, find_candidates, status_bar
 from .model import BOM_ANCHORS, bom_regions, resolved_view
 
-ROW_LINKS = ('thumbnail', 'component')
+ROW_LINKS = ('thumbnail', 'component', 'names')   # names: the model's part names on the row (ADR-130)
 from .render import dimension_text, export_pdf as write_document_pdf
 
 API_ID = 'srDrawingPdfSheetApi'
@@ -494,6 +495,7 @@ def _take_rows(doc, rows, replace):
             'shown': rec.get('shown', True),
             'thumbnail': rec.get('thumbnail'),
             'component': rec.get('component'),
+            'names': list(rec.get('names') or []) or None,
         })
         made.append(result)
     return {'count': len(made), 'rows': made}
@@ -638,10 +640,27 @@ def _cmd_place_balloon(doc, args):
         fields['view'] = args['view']
     if 'auto' in args and args['auto'] is not None:
         fields['auto'] = bool(args['auto'])
+    if 'link' in args:
+        fields['link'] = _balloon_link(args['link'])
     if existing is None and 'bom_key' not in fields:
         raise ValueError('bom_key is required')
     el = _upsert(doc, sheet_id, 'balloon', args.get('id'), fields, ('x', 'y', 'ax', 'ay', 'bom_key'))
     return {'id': el['id'], 'bom_key': el.get('bom_key'), 'item': item_of(doc, el.get('bom_key'))}
+
+
+def _balloon_link(link):
+    """A balloon's part link (ADR-130): {view, solid, u, v}, the point on the part in the view's model mm
+    without its explode move; None unlinks the balloon (its tip stays where it is)."""
+    if link is None:
+        return None
+    try:
+        out = {'view': str(link['view']), 'solid': int(link['solid']),
+               'u': float(link['u']), 'v': float(link['v'])}
+    except (KeyError, TypeError, ValueError):
+        raise ValueError('a balloon link needs view, solid, u and v')
+    if out['solid'] < 0 or not all(math.isfinite(out[k]) for k in ('u', 'v')):
+        raise ValueError('bad balloon link')
+    return out
 
 
 def _cmd_bom_from_components(doc, args):
@@ -1504,14 +1523,17 @@ def _cmd_marks(doc, args):
     flags = []
     for el in sheet.get('elements') or []:
         if el.get('type') == 'balloon':
+            from .partpick import balloon_tip
+            ax, ay = balloon_tip(doc, el)
             balloons.append({
                 'id': el.get('id'),
                 'bom_key': el.get('bom_key'),
                 'item': item_of(doc, el.get('bom_key')),
                 'x': el.get('x'),
                 'y': el.get('y'),
-                'ax': el.get('ax'),
-                'ay': el.get('ay'),
+                'ax': ax,
+                'ay': ay,
+                'link': el.get('link'),
             })
         elif el.get('type') == 'note_flag':
             flags.append({
