@@ -57,12 +57,93 @@
   .rowbtn { width: 100%; text-align: left; }
   .rowbtn.on { outline: 2px solid #c98400; }
   .bad-list { color: #9a2a12; font-size: 12px; padding-left: 16px; }
+  table.cells { border-collapse: collapse; width: 100%; margin: 4px 0; font-size: 12px; }
+  table.cells th { text-align: left; font-weight: 400; color: #555; padding: 2px 6px 2px 0; white-space: nowrap; }
+  table.cells td { padding: 2px 0; color: #444; }
+  table.cells td.lock::after { content: " locked"; font-size: 10px; color: #8d887c; margin-left: 4px; }
+  .mfr-row input { width: 100%; }
+  .mfr-row input.edited { border-color: #1c4fa0; color: #1c4fa0; font-weight: 700; }
+  .rowbtn .star { color: #1c4fa0; font-weight: 700; }
+  .rowbtn.added { border-color: #2b8a3e; background: #ebf5ec; }
+  .rowbtn.changed { border-color: #d9480f; background: #fdf0e8; }
+  .review-head { font-weight: 700; color: #9a3d0e; margin: 4px 0; }
+  #bom-review li { font-size: 12px; padding: 3px 6px; border-left: 3px solid #d9480f; background: #fff; cursor: pointer; }
+  #bom-review li.added { border-left-color: #2b8a3e; }
+  #bom-review li.removed { border-left-color: #8a1f1f; color: #555; }
+  .ctx { position: fixed; z-index: 30; background: #fff; border: 1px solid #8d887c; border-radius: 4px;
+         box-shadow: 0 2px 8px rgba(0,0,0,.25); padding: 3px 0; min-width: 190px; }
+  .ctx[hidden] { display: none; }
+  .ctx button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; padding: 5px 12px; background: #fff; }
+  .ctx button:hover:not(:disabled) { background: #fff8dc; }
+  .ctx .ctx-head { font-size: 11px; color: #555; padding: 3px 12px 4px; border-bottom: 1px solid #eee; }
   #thumb { width: 160px; height: 110px; background: #fff; border: 1px solid #cfcabe; display: block; }
   #bang { width: 28px; height: 28px; font-weight: 700; background: #f5c400; border: 1px solid #1c1c1c; }
   #bang[hidden] { display: none; }
   #vault[hidden], #checks-box[hidden] { display: none; }
   #vault-dialog label, #open-vault-dialog label { display: block; margin: 4px 0; }
+  #mv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .mv-card { border: 1px solid #cfcabe; border-radius: 4px; background: #fff; padding: 3px; cursor: grab;
+             user-select: none; position: relative; }
+  .mv-card:hover { border-color: #2a6fdb; }
+  .mv-card.wait { cursor: progress; opacity: 0.6; }
+  .mv-card svg { display: block; width: 100%; height: auto; aspect-ratio: 150 / 110; }
+  .mv-card svg path { fill: none; stroke: #1c1c1c; stroke-width: 0.7; stroke-linejoin: round; }
+  .mv-card .mv-name { font-size: 11px; font-weight: 700; text-align: center; white-space: nowrap; overflow: hidden;
+                      text-overflow: ellipsis; }
+  .mv-card.placed { background: #f1f7ee; }
+  .mv-card.placed .mv-name::after { content: " \2713"; color: #2a6a2a; }
+  .mv-card .mv-custom { position: absolute; top: 3px; left: 4px; font-size: 10px; color: #1c4fa0; }
+  #ex-grid { display: grid; grid-template-columns: 1fr; gap: 4px; }
+  .ex-card { border: 1px solid #cfcabe; border-radius: 4px; background: #fff; padding: 4px 6px; cursor: grab;
+             font-size: 11px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ex-card:hover { border-color: #2a6fdb; }
+  .ex-card.placed { background: #f1f7ee; }
+  .ex-card.placed::after { content: " \2713"; color: #2a6a2a; }
+  .ex-card .ex-parts { font-weight: 400; color: #777; margin-left: 4px; }
+  svg.ex-drawing { cursor: crosshair; }
+  /* 3D explode window (ADR-129) */
+  #x3d { position: fixed; inset: 0; z-index: 50; background: #eceae4; display: grid;
+         grid-template-rows: auto 1fr auto; grid-template-columns: 260px 1fr 300px; }
+  #x3d[hidden] { display: none; }
+  #x3d > header { grid-column: 1 / 4; }
+  #x3d > footer { grid-column: 1 / 4; }
+  #x3d-left, #x3d-right { overflow: auto; padding: 8px; background: #f7f6f2; min-height: 0; }
+  #x3d-left { border-right: 1px solid #cfcabe; }
+  #x3d-right { border-left: 1px solid #cfcabe; }
+  #x3d-view { position: relative; min-width: 0; min-height: 0;
+              background: linear-gradient(#fdfdfd, #e6e8eb); }
+  #x3d-filter { width: 100%; margin-bottom: 6px; }
+  #x3d-parts { list-style: none; margin: 0; padding: 0; font-size: 12px; }
+  #x3d-parts li { padding: 2px 4px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+                  border-radius: 3px; }
+  #x3d-parts li:hover { background: #e7eefb; }
+  #x3d-parts li.sel { background: #2f7bf5; color: #fff; }
+  #x3d-parts li .x3d-mark { color: #b06000; margin-left: 4px; }
+  #x3d-parts li.sel .x3d-mark { color: #ffe08a; }
+  #x3d-steps { list-style: none; margin: 4px 0; padding: 0; }
+  #x3d-steps li { display: flex; gap: 4px; align-items: center; margin: 3px 0; }
+  #x3d-steps input { width: 70px; }
+  #x3d-steps button { padding: 0 5px; }
+  #x3d-host { position: absolute; inset: 0; }
+  #x3d-drag { position: absolute; left: 10px; top: 10px; background: rgba(255,255,255,.9); padding: 3px 7px;
+              border: 1px solid #cfcabe; border-radius: 3px; font-weight: 700; }
+  #x3d-drag[hidden] { display: none; }
+  .mv-card .mv-wait { display: grid; place-items: center; aspect-ratio: 150 / 110; color: #777; font-size: 11px; }
+  #sheet.drop-on svg { outline: 2px dashed #2a6fdb; }
   #status.bad { color: #8a1f1f; }
+  /* ADR-128/130: sign-in card and who is signed in; only Engineers get past the card */
+  #signin { position: fixed; inset: 0; background: #d5d1c8; display: grid; place-items: center; z-index: 10; }
+  #signin[hidden] { display: none; }
+  #signin form { background: #fff; border: 1px solid #cfcabe; border-radius: 6px; padding: 18px 22px; width: 380px;
+                 box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+  #signin h2 { font-size: 16px; margin: 0 0 8px; }
+  #signin label { display: block; margin: 8px 0; }
+  #signin input { width: 100%; padding: 4px 6px; margin-top: 2px; }
+  #signin-msg.bad { color: #8a1f1f; }
+  #who { color: #555; font-size: 12px; }
+  #who b { color: #1c1c1c; }
+  #signin-link { font-size: 15px; margin: 10px 0; }
+  #signin-link[hidden] { display: none; }
   #status a { color: #1c4fa0; }
 </style>
 </head>
@@ -71,15 +152,14 @@
   <h1>SR Drawing Editor</h1>
   <span id="file"></span>
   <span class="spacer"></span>
+  <span id="who"></span>
   <button id="open" type="button" title="Open a drawing file">Open&hellip;</button>
   <button id="open-vault" type="button" title="Check a drawing out of sparkCAD and open it here; Save to vault checks it back in">Open from vault&hellip;</button>
   <button id="save" type="button" title="Save (Ctrl+S)">Save</button>
   <button id="save-as" type="button">Save as&hellip;</button>
   <button id="pdf" type="button">Export PDF</button>
-  <button id="dxf" type="button">Export DXF</button>
-  <select id="dxf-content" title="What the DXF holds: the full sheet, or the views only at true 1:1 size for cutting tables"></select>
   <button id="undo" type="button" title="Undo (Ctrl+Z)">Undo</button>
-  <button id="vault" type="button" class="primary" title="Send this drawing to the vault when it is ready" hidden>Save to vault&hellip;</button>
+  <button id="vault" type="button" class="primary edit" title="Send this drawing to the vault when it is ready" hidden>Save to vault&hellip;</button>
   <label>Zoom <select id="zoom">
     <option value="fit">Fit</option><option value="0.5">50%</option>
     <option value="1">100% (true size)</option><option value="1.5">150%</option><option value="2">200%</option>
@@ -98,6 +178,12 @@
       <h2>Drawing checks</h2>
       <ul id="checks" class="bad-list"></ul>
     </div>
+    <h2>Model views</h2>
+    <p id="mv-info" class="muted">Drag a view onto the sheet. Double-click puts it in the middle of the sheet.</p>
+    <div id="mv-grid"></div>
+    <h3>Exploded views</h3>
+    <p id="ex-info" class="muted">Exploded views are planned from the model by sparkCAD's explode planner.</p>
+    <div id="ex-grid"></div>
     <h2>View</h2>
     <p id="view-info" class="muted">Click a view to select it. Drag a view to move it.</p>
     <div id="view-tools" hidden>
@@ -117,6 +203,17 @@
       <div class="scale-row"><span>Quality</span><select id="view-quality"></select></div>
       <div class="scale-row"><span>Tangent edges</span><select id="view-tangent"></select></div>
       <label class="scale-row" title="Detail and section views: draw modeled threads as real threads (crests and roots at their pitch) instead of the thread symbol"><span>Show real threads</span><input id="view-real-threads" type="checkbox"></label>
+      <div id="ex-tools" hidden>
+        <div class="muted">Exploded view (ADR-123):</div>
+        <div class="scale-row" title="Smart explode lines from each part's home to where it is exploded. Simple: one line per part; All: every step"><span>Explode lines</span><select id="ex-lines"><option value="simple">Simple</option><option value="all">All</option><option value="off">Off</option></select></div>
+        <div class="scale-row"><span>Looks from</span><select id="ex-direction"><option value="trimetric">Trimetric</option><option value="isometric">Isometric</option><option value="front">Front</option><option value="right">Right</option><option value="top">Top</option></select></div>
+        <div class="actions">
+          <button id="ex-3d" type="button" title="Open the 3D explode window: drag parts along the model axes, edit their steps and explode lines">Edit explode in 3D&hellip;</button>
+          <button id="ex-draw" type="button" title="Click the line's start, then its end, on the sheet. It runs along the nearest model axis">Draw explode line</button>
+          <button id="ex-hand" type="button" title="Turn the smart lines into hand-drawn lines you can delete one by one">Edit lines by hand</button>
+          <button id="ex-undo-line" type="button">Delete last hand line</button>
+        </div>
+      </div>
     </div>
     <h2>Scale</h2>
     <div id="scales"></div>
@@ -134,28 +231,68 @@
     <h2>BOM item</h2>
     <img id="thumb" alt="">
     <p id="part" class="muted">Click a BOM row.</p>
+    <div id="bom-cells" hidden>
+      <table class="cells"><tbody id="bom-cell-rows"></tbody></table>
+      <label class="scale-row mfr-row" title="The one BOM cell you can type (ADR-134). Enter applies it."><span>MFR P/N</span><input id="mfr-input" type="text" maxlength="80" spellcheck="false"></label>
+      <p id="mfr-linked" class="muted"></p>
+      <p class="muted">Locked cells come from the part file: change them in the model, then click SR Drawing. Right-click a row for Reset to linked.</p>
+    </div>
     <div class="actions">
       <button id="split-above" type="button" disabled>Split above</button>
       <button id="split-below" type="button" disabled>Split below</button>
     </div>
     <p class="muted">Drag a table's top band to move that piece. Drag a balloon to move it.</p>
     <h2>BOM</h2>
+    <div id="bom-review-box" hidden>
+      <p id="bom-review-head" class="review-head"></p>
+      <ul id="bom-review"></ul>
+      <p class="muted">Click one to find its row. Right-click it (or the row) for Mark checked.</p>
+    </div>
     <ul id="bom"></ul>
     <h2>Suggestions</h2>
     <ul id="sugs"></ul>
   </aside>
 </main>
+<div id="bom-menu" class="ctx" hidden role="menu"></div>
+<div id="x3d" hidden>
+  <header>
+    <h1>Edit explode in 3D</h1>
+    <span id="x3d-title" class="muted"></span>
+    <span class="spacer"></span>
+    <label title="Smart explode lines shown here (the sheet view keeps its own setting)">Lines <select id="x3d-lines"><option value="simple">Simple</option><option value="all">All</option><option value="off">Off</option></select></label>
+    <button id="x3d-undo" type="button" title="Ctrl+Z">Undo</button>
+    <button id="x3d-redo" type="button" title="Ctrl+Y">Redo</button>
+    <button id="x3d-fit" type="button">Fit</button>
+    <button id="x3d-cancel" type="button" title="Close without changing the drawing">Cancel</button>
+    <button id="x3d-done" type="button" title="Put these steps on the exploded view and draw it again">Done</button>
+  </header>
+  <div id="x3d-left">
+    <input id="x3d-filter" type="search" placeholder="Find a part">
+    <ul id="x3d-parts"></ul>
+  </div>
+  <div id="x3d-view"><div id="x3d-host"></div><div id="x3d-drag" hidden></div></div>
+  <div id="x3d-right">
+    <h2>Selected</h2>
+    <p id="x3d-sel" class="muted">Click a part. Ctrl or Shift-click adds parts. A part of a subassembly picks the whole subassembly; Alt-click picks the part alone.</p>
+    <h2>Steps</h2>
+    <ul id="x3d-steps"></ul>
+    <div class="actions">
+      <button id="x3d-reset" type="button" title="The selected parts go back to the steps sparkCAD's planner gave them">Back to planner steps</button>
+    </div>
+    <h2>Explode line</h2>
+    <div class="scale-row" title="The selected parts' own explode line: as the line mode says, always drawn, or never drawn"><span>Line</span><select id="x3d-pick"><option value="auto">As line mode</option><option value="on">Always</option><option value="off">Never</option></select></div>
+    <h2>How to</h2>
+    <p class="muted">Drag a selected part to move it along one model axis: each drag adds one step. While dragging, press X, Y or Z to change the axis; hold Shift for 5 mm steps; Esc cancels the drag. Drag empty space to turn the view, right-drag to pan, scroll to zoom, double-click a part to zoom to it.</p>
+  </div>
+  <footer><span id="x3d-status"></span></footer>
+</div>
 <dialog id="vault-dialog">
   <form method="dialog">
     <h2>Save to vault</h2>
     <p class="muted">Sends this drawing, its outputs and the model to the vault. Press it when the drawing is ready.</p>
-    <label>Part type <select id="vault-part-type" title="Sets the outputs ticked and what the DXF holds; kept with the drawing"></select></label>
+    <label>Part type <select id="vault-part-type" title="Sets the outputs ticked; kept with the drawing"></select></label>
     <div id="vault-roles"></div>
-    <label>DXF holds <select id="vault-dxf-content"></select></label>
     <div id="vault-attach"></div>
-    <p><label>sparkCAD email <input id="vault-user" type="email"></label>
-       <label>Password <input id="vault-password" type="password"></label>
-       <span class="muted">(only for an online vault)</span></p>
     <div class="actions">
       <button id="vault-go" type="button" class="primary">Save to vault</button>
       <button value="cancel">Cancel</button>
@@ -167,15 +304,25 @@
     <h2>Open from vault</h2>
     <p class="muted">Checks the drawing out of sparkCAD to you and opens it here with its model. Save to vault checks it back in.</p>
     <label>Part number <input id="open-vault-number" placeholder="PRT-0017" autocomplete="off"></label>
-    <p><label>sparkCAD email <input id="open-vault-user" type="email"></label>
-       <label>Password <input id="open-vault-password" type="password"></label>
-       <span class="muted">(only the first time this session, for an online vault)</span></p>
     <div class="actions">
       <button id="open-vault-go" type="button" class="primary">Open</button>
       <button value="cancel">Cancel</button>
     </div>
   </form>
 </dialog>
+<div id="signin" hidden>
+  <form id="signin-form">
+    <h2>Sign in to sparkCAD</h2>
+    <p id="signin-msg" class="muted"></p>
+    <p id="signin-link" hidden><a id="signin-sparkcad" target="_blank" rel="noopener">Open sparkCAD</a></p>
+    <div id="signin-fields">
+      <label>sparkCAD email <input id="signin-email" type="email" autocomplete="username"></label>
+      <label>Password <input id="signin-password" type="password" autocomplete="current-password"></label>
+      <div class="actions"><button id="signin-go" type="submit" class="primary">Sign in</button></div>
+      <p id="signin-hours" class="muted"></p>
+    </div>
+  </form>
+</div>
 <footer>
   <button id="bang" type="button" hidden>!</button>
   <span id="status"></span>

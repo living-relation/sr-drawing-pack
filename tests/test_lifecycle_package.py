@@ -23,7 +23,7 @@ def make(tmp_path, pn='PRT-0001', kind='PRT'):
                 is_root=True, has_children=kind in ('ASY', 'SUB'), source_override='', kind_override=kind)
     h = handover.build(item, str(step))
     files = {}
-    for role, name, text in (('drawing_pdf', 'model.pdf', '%PDF'), ('drawing_dxf', 'model.dxf', '0\nEOF'),
+    for role, name, text in (('drawing_pdf', 'model.pdf', '%PDF'), ('dxf', 'model.dxf', '0\nEOF'),
                              ('nc', 'op1.nc', 'G0 X0'), ('gcode', 'part.gcode', 'G1 X1'),
                              ('parts_list', 'parts.csv', 'item,qty')):
         p = src / name
@@ -34,32 +34,33 @@ def make(tmp_path, pn='PRT-0001', kind='PRT'):
 
 
 def test_default_outputs_by_part_type():
-    assert package.default_outputs('laser') == ['drawing_pdf']        # IAP U5: no engine DXF by default
+    assert package.default_outputs('laser') == ['drawing_pdf']        # no engine DXF (ADR-127)
     assert package.default_outputs('router') == ['drawing_pdf', 'nc']
     assert package.default_outputs('print_fff') == ['drawing_pdf', 'gcode']
     assert package.default_outputs('assembly') == ['drawing_pdf', 'parts_list']
     assert package.default_outputs('other') == ['drawing_pdf']
     assert package.default_part_type('ASY') == 'assembly' and package.default_part_type('SUB') == 'assembly'
     assert package.default_part_type('PRT') == 'other'
-    assert set(package.OUTSIDE_ROLES) == {'nc', 'gcode', 'print_3mf'}
+    assert set(package.OUTSIDE_ROLES) == {'dxf', 'nc', 'gcode', 'print_3mf'}   # Fusion's DXF is attached, never made
 
 
 def test_role_accepts_only_its_file_types():
     assert package.role_fits('nc', 'a.NC') and package.role_fits('gcode', 'b.gcode')
     assert not package.role_fits('gcode', 'b.nc')
     assert not package.role_fits('drawing_pdf', 'x.dxf')
+    assert package.role_fits('dxf', 'PLATE.DXF') and not package.role_fits('dxf', 'plate.pdf')
 
 
 def test_build_package_copies_files_and_records_fingerprints(tmp_path):
     h, files = make(tmp_path)
     out = tmp_path / 'out'
-    folder, rec = package.build_package(str(out), h, files, ['drawing_pdf', 'drawing_dxf', 'nc'])
+    folder, rec = package.build_package(str(out), h, files, ['drawing_pdf', 'dxf', 'nc'])
     assert os.path.basename(folder) == 'PRT-0001'
     names = sorted(os.listdir(folder))
     assert names == sorted(['PRT-0001.sparkcad.json', 'model.step', 'model.pdf', 'model.dxf', 'op1.nc'])
     fp = h['step_sha256']
     by_role = {f['role']: f for f in rec['files']}
-    assert set(by_role) == {'step', 'drawing_pdf', 'drawing_dxf', 'nc'}
+    assert set(by_role) == {'step', 'drawing_pdf', 'dxf', 'nc'}
     assert by_role['nc'] == {'role': 'nc', 'name': 'op1.nc', 'sha256': _sha(files['nc']), 'made_from': fp}
     assert by_role['step']['made_from'] is None
     assert json.load(open(os.path.join(folder, 'PRT-0001.sparkcad.json'), encoding='utf-8')) == rec

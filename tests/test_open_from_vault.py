@@ -72,7 +72,7 @@ def test_the_record_for_check_in_is_the_saved_one_without_its_file_list(fake, tm
     rec = flow.handover_record(work)
     assert rec['part_number'] == 'PRT-0017' and rec['step_sha256'] == record['step_sha256']
     assert rec['kind'] == 'PRT' and rec['status'] == 'ready'
-    assert not {'files', 'drawing_source', 'part_type'} & set(rec)
+    assert not {'files', 'drawing_source', 'part_type', 'stamp_map'} & set(rec)   # each save writes these again
 
 
 def test_save_to_vault_from_an_opened_drawing_checks_it_back_in(fake, tmp_path):
@@ -202,13 +202,10 @@ def test_the_editor_says_why_it_did_not_open(tmp_path, monkeypatch):
     assert ses.doc['properties']['pn'] == 'PRT-0042' and ses.work is None   # the open drawing is untouched
 
 
-def test_a_newly_opened_drawing_starts_at_its_own_dxf_content():
-    """Staging run 2026-12-09: after Open from vault the DXF choice still showed the last drawing's "Full sheet",
-    so a laser part went up with sheet DXFs. Opening resets both DXF choices to the opened drawing's default."""
+def test_the_editor_page_has_no_dxf_controls():
+    """ADR-127 (Daniel 2026-12-12): the engine writes no DXF, so the page has no Export DXF button and no DXF content
+    choice; Save to vault offers Fusion's own DXF as an attached file."""
     here = os.path.join(os.path.dirname(flow.__file__), '..', 'drawing_editor', 'static')
+    html = open(os.path.join(here, 'index.html'), encoding='utf-8').read()
     js = open(os.path.join(here, 'editor.js'), encoding='utf-8').read()
-    body = js.split('function openFromVault()', 1)[1].split('\nfunction ', 1)[0]
-    assert 'dxfToDefault();' in body
-    assert "run('open', {path: path}, function (r) { dxfToDefault();" in js
-    reset = js.split('function dxfToDefault()', 1)[1].split('\n}', 1)[0]
-    assert "$('dxf-content').value = scene.dxf.default" in reset and "$('vault-dxf-content').value" in reset
+    assert 'dxf' not in (html + js).lower()

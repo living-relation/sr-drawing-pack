@@ -7,7 +7,8 @@ It is part of the Spark Robotic (SR-) tool set for Fusion. Its button sits on th
 
 ## Features
 
-- One click, no dialog (except a vault login once per Fusion session with a real vault).
+- One click, no dialog (except the sparkCAD sign-in once per Fusion session with a real vault; the editor opens
+  only for sparkCAD Engineers to edit, ADR-128).
 - Automatic, in a fixed order: vault part numbers for blank made parts, drawing checks, the model read for the
   views, then the sheet is built outside Fusion and the editor opens. Problems show under **Drawing checks**.
 - Views, title block, parts list and balloons come from the engine (`sheet2d`).

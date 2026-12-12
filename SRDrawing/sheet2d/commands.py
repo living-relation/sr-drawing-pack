@@ -46,7 +46,7 @@ from .detail import next_letter, normalize_detail
 from .suggest import CLUSTER_MM, MIN_CLUSTER, SMALL_MM, find_candidates, status_bar
 from .model import BOM_ANCHORS, bom_regions, resolved_view
 
-ROW_LINKS = ('thumbnail', 'component')
+ROW_LINKS = ('thumbnail', 'component', 'name')
 from .render import dimension_text, export_pdf as write_document_pdf
 
 API_ID = 'srDrawingPdfSheetApi'
@@ -64,11 +64,13 @@ COMMAND_DOCS = {
     'load_revlog': 'Replace the rev log with a REVLOG.md file.',
     'save_revlog': 'Write the rev log to a REVLOG.md file.',
     'set_draft': 'Set or clear the draft number. Does not change the rev letter or the log.',
-    'add_bom_row': 'Add a BOM row, or update it when key already exists.',
-    'edit_bom_row': 'Change fields on an existing BOM row.',
+    'add_bom_row': 'Add a BOM row (builders: the model, samples, tests). An existing key keeps its locked cells (ADR-134).',
+    'edit_bom_row': 'Type a MFR P/N on a BOM row (the only typed cell, ADR-134; every other cell is locked to the part file). Row links (thumbnail, component) may be set too.',
+    'reset_bom_mfr': 'Reset to linked: the row gets the part\'s own MFR P/N back (ADR-134).',
+    'refresh_bom': 'Refresh every locked BOM cell from the model\'s component list; typed MFR P/N stay; added, changed and removed rows are flagged for the engineer (ADR-134).',
+    'check_bom_row': 'The engineer has checked a flagged BOM row (key), a removed-row note (removed), or all flags (neither).',
     'remove_bom_row': 'Remove a BOM row. Missing key is a no-op. Balloons keep the key.',
     'renumber_bom': 'Give the rows item numbers in list order. Balloons follow the keys.',
-    'load_bom_csv': 'Load BOM rows from a CSV file or a CSV string.',
     'load_bom_components': 'Load BOM rows from plain component records (part number, description, material, qty).',
     'bom_from_components': 'Build the BOM from the assembly component list (one row per part, qty summed) and place it. Anchor bottom_left, or above_title. continue_sheets: stop above the views on this sheet and add sheets for the rows that do not fit.',
     'auto_balloons': 'Balloons with leaders on one view (trimetric unless view is set). Item numbers match the BOM. Layout follows SOLIDWORKS Auto Balloon.',
@@ -90,6 +92,9 @@ COMMAND_DOCS = {
     'delete_note_flag': 'Delete a note flag. Missing id is a no-op.',
     'place_view': 'Place or move a view frame (style, projection link). A section view (kind section) takes parent, cut (2+ points, sheet mm on the parent), flip and real_threads; its lines and hatch are cut from the model (ADR-117). A detail view is added with add_detail_view, not here.',
     'move_view': 'Move or change a view frame. id is required.',
+    'add_explode_line': 'Draw one explode line on an exploded view (ADR-123): from a to b, sheet mm. It is bent to the nearest model axis and kept when the view redraws.',
+    'delete_explode_line': 'Delete one hand-drawn explode line of an exploded view by its index.',
+    'explode_lines_to_hand': 'Edit an exploded view\'s smart explode lines by hand: copy the lines it shows into hand-drawn lines and turn the smart lines off.',
     'delete_view': 'Delete a view frame. Its projected children become free views. Missing id is a no-op.',
     'view_caption': 'The caption lines a view will print (empty at the sheet scale).',
     'set_view_scale': 'Give one view its own scale (\'1:30\', \'2:1\', any ratio) or \'sheet\' to follow the sheet. Generated views are laid out again.',
@@ -391,9 +396,16 @@ def _cmd_add_bom_row(doc, args):
     if key:
         for row in doc.bom:
             if row.get('key') == key:
-                for field in ('qty', 'pn', 'desc', 'mfr', 'mat', 'shown', 'item') + ROW_LINKS:
-                    if field in args:
-                        row[field] = _qty(args[field]) if field == 'qty' else args[field]
+                # An existing row's cells are locked to the part file (ADR-134): only links and MFR P/N change.
+                from .bomlink import refuse_locked, set_mfr
+                refuse_locked({f: args[f] for f in args if f in ('qty', 'pn', 'desc', 'mat', 'shown', 'item')
+                               and args[f] is not None
+                               and (_qty(args[f]) if f == 'qty' else args[f]) != row.get(f)})
+                if 'mfr' in args and (args['mfr'] or '') != (row.get('mfr') or ''):
+                    set_mfr(row, args['mfr'])
+                for field in ROW_LINKS:
+                    if args.get(field) is not None:
+                        row[field] = args[field]
                 return {'key': key, 'item': row.get('item')}
     else:
         key = alloc_id(doc, 'bom')
@@ -410,15 +422,48 @@ def _cmd_add_bom_row(doc, args):
     return {'key': key, 'item': item}
 
 
-def _cmd_edit_bom_row(doc, args):
-    key = args.get('key')
+def _bom_row_by_key(doc, key):
     for row in doc.bom:
         if row.get('key') == key:
-            for field in ('qty', 'pn', 'desc', 'mfr', 'mat', 'shown', 'item') + ROW_LINKS:
-                if field in args:
-                    row[field] = _qty(args[field]) if field == 'qty' else args[field]
-            return {'key': key, 'item': row.get('item')}
+            return row
     raise ValueError('no BOM row %r' % key)
+
+
+def _cmd_edit_bom_row(doc, args):
+    """Only MFR P/N is typed on a drawing (ADR-134); every other cell is locked to the part file."""
+    from .bomlink import refuse_locked, set_mfr
+    refuse_locked(args)
+    row = _bom_row_by_key(doc, args.get('key'))
+    if 'mfr' in args:
+        set_mfr(row, args['mfr'])
+    for field in ('thumbnail', 'component'):
+        if field in args:
+            row[field] = args[field]
+    return {'key': row.get('key'), 'item': row.get('item'), 'mfr': row.get('mfr') or '',
+            'mfr_edited': bool(row.get('mfr_edited'))}
+
+
+def _cmd_reset_bom_mfr(doc, args):
+    from .bomlink import reset_mfr
+    row = _bom_row_by_key(doc, args.get('key'))
+    reset_mfr(row)
+    return {'key': row.get('key'), 'mfr': row.get('mfr') or '', 'mfr_edited': False}
+
+
+def _cmd_refresh_bom(doc, args):
+    """Locked cells from the model again (ADR-134). components: the same records bom_from_components takes."""
+    from .bomlink import refresh
+    from .callouts import rollup_components
+    rows, _targets = rollup_components(args.get('components') or [])
+    report = refresh(doc, rows)
+    if report['added'] and bom_regions(doc):
+        report['added_sheets'] = _continue_bom_sheets(doc)
+    return report
+
+
+def _cmd_check_bom_row(doc, args):
+    from .bomlink import mark_checked
+    return {'checked': mark_checked(doc, args.get('key'), args.get('removed'))}
 
 
 def _cmd_remove_bom_row(doc, args):
@@ -438,35 +483,6 @@ def _cmd_renumber(doc, args):
         items.append({'key': row.get('key'), 'item': n})
         n += 1
     return {'items': items}
-
-
-def _csv_rows(text):
-    import csv
-    import io
-    found = []
-    for rec in csv.DictReader(io.StringIO(text)):
-        norm = {}
-        for k, v in rec.items():
-            norm[(k or '').strip().lower()] = (v or '').strip()
-
-        def pick(*names):
-            for name in names:
-                if norm.get(name):
-                    return norm[name]
-            return ''
-
-        shown = pick('shown')
-        found.append({
-            'item': pick('item'),
-            'qty': pick('qty') or '1',
-            'pn': pick('part number', 'part_number', 'pn'),
-            'desc': pick('description', 'desc'),
-            'mfr': pick('mfr p/n', 'mfr_pn', 'mfr'),
-            'mat': pick('material / finish', 'material', 'material / spec', 'mat'),
-            'shown': shown.lower() not in ('0', 'false', 'no', 'n') if shown else True,
-            'key': pick('key'),
-        })
-    return found
 
 
 def _take_rows(doc, rows, replace):
@@ -491,18 +507,10 @@ def _take_rows(doc, rows, replace):
             'shown': rec.get('shown', True),
             'thumbnail': rec.get('thumbnail'),
             'component': rec.get('component'),
+            'name': rec.get('name'),
         })
         made.append(result)
     return {'count': len(made), 'rows': made}
-
-
-def _cmd_load_csv(doc, args):
-    if args.get('text'):
-        text = args['text']
-    else:
-        with open(args['path'], encoding='utf-8') as f:
-            text = f.read()
-    return _take_rows(doc, _csv_rows(text), bool(args.get('replace', True)))
 
 
 def _cmd_load_components(doc, args):
@@ -753,6 +761,17 @@ def _balloon_blockers(doc, sheet, view):
         if el.get('type') == 'view':
             rects.append((float(el['x']), float(el['y']),
                           float(el['x']) + float(el['w']), float(el['y']) + float(el['h'])))
+            # its SCALE / SECTION caption too, so no balloon sits on the words
+            from .layoutcheck import caption_box
+            cap = caption_box(doc, sheet, el)
+            if cap:
+                rects.append(cap)
+        elif el.get('type') in ('dim', 'hole'):
+            # dimensions and hole callouts placed first keep their place (ADR-121)
+            from .layoutcheck import element_box
+            box = element_box(doc, el)
+            if box:
+                rects.append(box)
     del view
     return rects
 
@@ -937,6 +956,26 @@ def _cmd_place_view(doc, args):
     if 'components' in args:
         fields['components'] = list(args['components'] or [])
     kind = args.get('kind') or (existing or {}).get('kind')
+    if kind == 'exploded':
+        # An exploded view (ADR-123): the planner's moves and smart lines for one variant, the direction it looks
+        # from, which smart lines it shows, and the engineer's hand lines. Its lines are drawn from the model.
+        from .exploded import LINE_MODES
+        from .project import is_view_name
+        if args.get('view') is not None:
+            if not is_view_name(args['view']):
+                raise ValueError('view must be a standard view or a direction name')
+            fields['view'] = args['view']
+        if args.get('explode') is not None:
+            ex = args['explode']
+            if not isinstance(ex, dict) or not isinstance(ex.get('moves'), dict) or not ex.get('step'):
+                raise ValueError("explode must be {'variant', 'moves', 'step', ...} from the explode planner")
+            fields['explode'] = ex
+            if 'label' not in fields and ex.get('label'):
+                fields['label'] = str(ex['label'])
+        if args.get('explode_lines') is not None:
+            if args['explode_lines'] not in LINE_MODES:
+                raise ValueError('explode_lines must be one of %s' % ', '.join(LINE_MODES))
+            fields['explode_lines'] = args['explode_lines']
     if kind == 'section':
         # A section view is linked: its parent view and cut line (sheet mm on the parent), never a frozen picture
         # (ADR-114). Its lines and hatch are cut from the model (ADR-117); flip turns the arrows round.
@@ -975,9 +1014,43 @@ def _cmd_place_view(doc, args):
     el.setdefault('kind', 'standard')
     if el['kind'] == 'section' and not el.get('geom'):
         el['geom'] = 'section:%s' % el['id']  # its lines, cut from the model (ADR-117)
+    if el['kind'] == 'exploded' and not el.get('geom'):
+        el['geom'] = 'exploded:%s' % el['id']  # its lines, drawn from the model with the parts moved (ADR-123)
     owner, _el = find_element(doc, el['id'])
     shown = resolved_view(doc, owner, el)
     return {'id': el['id'], 'label': el.get('label') or '', 'caption': caption_lines(shown, sheet_scale(doc, owner))}
+
+
+def _exploded_view(doc, args):
+    _sheet, el = find_element(doc, args.get('id'))
+    if el is None or el.get('type') != 'view' or el.get('kind') != 'exploded':
+        raise ValueError('id must be an exploded view')
+    return el
+
+
+def _cmd_add_explode_line(doc, args):
+    from .exploded import add_hand_line
+    el = _exploded_view(doc, args)
+    a, b = args.get('a'), args.get('b')
+    if not a or not b:
+        raise ValueError('a and b (sheet mm) are required')
+    return {'id': el['id'], 'index': add_hand_line(doc, el, a, b), 'count': len(el.get('sketch') or [])}
+
+
+def _cmd_delete_explode_line(doc, args):
+    el = _exploded_view(doc, args)
+    sketch = el.get('sketch') or []
+    index = int(args.get('index', -1))
+    if not 0 <= index < len(sketch):
+        raise ValueError('no hand-drawn explode line %d' % index)
+    del sketch[index]
+    return {'id': el['id'], 'count': len(sketch)}
+
+
+def _cmd_explode_lines_to_hand(doc, args):
+    from .exploded import lines_to_hand
+    el = _exploded_view(doc, args)
+    return {'id': el['id'], 'copied': lines_to_hand(el), 'count': len(el.get('sketch') or [])}
 
 
 def _cmd_move_view(doc, args):
@@ -1197,7 +1270,7 @@ def _cmd_delete_dimension(doc, args):
 def _cmd_place_hole(doc, args):
     sheet_id, existing = _owner_sheet(doc, args)
     fields = _num_fields(args, ('x', 'y', 'ax', 'ay'))
-    for key in ('dia', 'thread', 'tap_drill', 'depth', 'thread_depth', 'drill_depth', 'extra'):
+    for key in ('dia', 'thread', 'tap_drill', 'depth', 'thread_depth', 'drill_depth', 'extra', 'view'):
         if key in args:
             fields[key] = args[key]
     if 'count' in args:
@@ -1437,8 +1510,12 @@ def _cmd_select_row(doc, args):
                 if key in comps or (row.get('component') and row['component'] in comps):
                     highlight.append({'sheet': sheet['id'], 'element': el['id'], 'type': 'view'})
     piece = next((s['id'] for s in bom_layout(doc)['segments'] if key in s['rows']), None)
+    from .bomlink import linked_mfr
     return {'key': key, 'item': row.get('item'), 'pn': row.get('pn') or '', 'table_piece': piece,
-            'thumbnail': row.get('thumbnail'), 'component': row.get('component'), 'highlight': highlight}
+            'thumbnail': row.get('thumbnail'), 'component': row.get('component'), 'highlight': highlight,
+            'desc': row.get('desc') or '', 'qty': row.get('qty'), 'mat': row.get('mat') or '',
+            'mfr': row.get('mfr') or '', 'mfr_edited': bool(row.get('mfr_edited')), 'mfr_linked': linked_mfr(row),
+            'review': row.get('review')}
 
 
 def _cmd_marks(doc, args):
@@ -1529,9 +1606,11 @@ COMMANDS = {
     'set_draft': _cmd_set_draft,
     'add_bom_row': _cmd_add_bom_row,
     'edit_bom_row': _cmd_edit_bom_row,
+    'reset_bom_mfr': _cmd_reset_bom_mfr,
+    'refresh_bom': _cmd_refresh_bom,
+    'check_bom_row': _cmd_check_bom_row,
     'remove_bom_row': _cmd_remove_bom_row,
     'renumber_bom': _cmd_renumber,
-    'load_bom_csv': _cmd_load_csv,
     'load_bom_components': _cmd_load_components,
     'bom_from_components': _cmd_bom_from_components,
     'auto_balloons': _cmd_auto_balloons,
@@ -1552,6 +1631,9 @@ COMMANDS = {
     'move_note_flag': _cmd_move_flag,
     'delete_note_flag': _cmd_delete_flag,
     'place_view': _cmd_place_view,
+    'add_explode_line': _cmd_add_explode_line,
+    'delete_explode_line': _cmd_delete_explode_line,
+    'explode_lines_to_hand': _cmd_explode_lines_to_hand,
     'set_view_scale': _cmd_set_view_scale,
     'set_sheet_scale': _cmd_set_sheet_scale,
     'set_view_options': _cmd_set_view_options,
@@ -1612,9 +1694,11 @@ save_revlog = _bind('save_revlog')
 set_draft = _bind('set_draft')
 add_bom_row = _bind('add_bom_row')
 edit_bom_row = _bind('edit_bom_row')
+reset_bom_mfr = _bind('reset_bom_mfr')
+refresh_bom = _bind('refresh_bom')
+check_bom_row = _bind('check_bom_row')
 remove_bom_row = _bind('remove_bom_row')
 renumber_bom = _bind('renumber_bom')
-load_bom_csv = _bind('load_bom_csv')
 load_bom_components = _bind('load_bom_components')
 bom_from_components = _bind('bom_from_components')
 auto_balloons = _bind('auto_balloons')
@@ -1635,6 +1719,9 @@ place_note_flag = _bind('place_note_flag')
 move_note_flag = _bind('move_note_flag')
 delete_note_flag = _bind('delete_note_flag')
 place_view = _bind('place_view')
+add_explode_line = _bind('add_explode_line')
+delete_explode_line = _bind('delete_explode_line')
+explode_lines_to_hand = _bind('explode_lines_to_hand')
 move_view = _bind('move_view')
 delete_view = _bind('delete_view')
 view_caption = _bind('view_caption')

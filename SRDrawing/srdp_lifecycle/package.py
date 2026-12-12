@@ -45,7 +45,7 @@ LEGACY_PART_TYPES = {'plate': 'laser', 'plasma': 'laser', 'machined': 'other', '
 NC_EXTS = ('nc', 'tap', 'ngc')
 ROLE_LABELS = {
     'drawing_pdf': 'Drawing PDF',
-    'drawing_dxf': 'DXF',
+    'dxf': 'Fusion DXF cut file (.dxf)',
     'nc': 'CNC program (.nc)',
     'gcode': '3D print G-code',
     'print_3mf': '3D print file (.3mf or .gcode.3mf)',
@@ -58,15 +58,15 @@ ROLE_EXT = {
     'bom_json': ('.json',),
     'f3d': ('.f3d',),
     'drawing_pdf': ('.pdf',),
-    'drawing_dxf': ('.dxf',),
+    'dxf': ('.dxf',),               # Fusion's own DXF export, never made here (ADR-127)
     'nc': ('.nc', '.ngc', '.tap', '.cnc'),
     'gcode': ('.gcode', '.gco', '.g', '.bgcode'),
     'print_3mf': ('.3mf',),        # an MJF print file, or a sliced Bambu .gcode.3mf (its last suffix is .3mf)
     'parts_list': ('.csv', '.xlsx', '.pdf'),
     'drawing_source': ('.srdrawing',),
 }
-OUTSIDE_ROLES = ('nc', 'gcode', 'print_3mf')     # made by other software, attached by the user
-CHECKLIST_ROLES = ('drawing_pdf', 'drawing_dxf', 'nc', 'gcode', 'print_3mf', 'parts_list', 'drawing_source')
+OUTSIDE_ROLES = ('dxf', 'nc', 'gcode', 'print_3mf')     # made by other software (Fusion's DXF too), attached by the user
+CHECKLIST_ROLES = ('drawing_pdf', 'dxf', 'nc', 'gcode', 'print_3mf', 'parts_list', 'drawing_source')
 
 
 class PackageError(Exception):
@@ -129,9 +129,9 @@ def _exts(ptype):
 
 def default_outputs(part_type, types=None):
     """The ticks a part type starts with, from its required files in sparkCAD: always the drawing PDF; the CNC
-    program or print G-code slot when it needs one; the parts list for an assembly type. The engine's DXF is never
-    ticked by default (IAP U5, Daniel 2026-12-10): the shop DXF and NC come from Fusion and are uploaded in sparkCAD;
-    the engineer may still tick the drawing DXF by hand."""
+    program or print G-code slot when it needs one; the parts list for an assembly type. The engine makes no DXF
+    (ADR-127, Daniel 2026-12-12): the shop DXF is Fusion's own export; NC, G-code and sliced files come from the shop's
+    own software; the engineer attaches them here or uploads them in sparkCAD."""
     t = part_type if isinstance(part_type, dict) else find_part_type(part_type, types)
     exts = _exts(t)
     out = ['drawing_pdf']
@@ -144,14 +144,8 @@ def default_outputs(part_type, types=None):
     return out
 
 
-def default_dxf_content(part_type, types=None):
-    """'views' or 'sheet': the DXF content the export starts at. Always 'sheet' (IAP U5, Daniel 2026-12-10): the
-    views-only DXF (ADR-077) is no longer the default for any type; the engineer may still pick it by hand."""
-    return 'sheet'
-
-
 def _paths(value):
-    """A role's files: one path, or a list of paths (a DXF per sheet or per view)."""
+    """A role's files: one path, or a list of paths."""
     if isinstance(value, (list, tuple)):
         return [p for p in value if p]
     return [value] if value else []
@@ -163,7 +157,7 @@ def role_fits(role, path):
 
 def build_package(out_root, handover, files, wanted):
     """Copy the STEP and every ticked output into <out_root>/<part number>/ and write the finished hand-over record
-    there. `files` maps role -> path, or a list of paths (a DXF per sheet or per view; the STEP under 'step');
+    there. `files` maps role -> path, or a list of paths (the STEP under 'step');
     `wanted` lists the ticked roles.
 
     Refuses a draft (no vault number, ADR-058), a ticked role with no file or the wrong file type, and a STEP that

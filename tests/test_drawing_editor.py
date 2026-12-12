@@ -177,10 +177,19 @@ def test_project_needs_the_model_when_no_view_has_those_lines():
     assert _view(doc, made)['link']['side'] == 'top'
 
 
-def test_project_refuses_a_direction_the_engine_cannot_draw():
+def test_project_makes_every_side_but_not_from_a_pictorial_view():
+    # ADR-120: left, bottom and back are drawn too; isometric and trimetric views have no projected views.
     doc = _generated()
-    with pytest.raises(ValueError, match='front, top, right'):
-        links.project_view(doc, 'v_front', 'left')
+    made_names = []
+
+    def make(name, key=None):
+        made_names.append(name)
+        register_view_geometry('t:' + name, {'lines': [_rect(0, 30, 0, 50)], 'extent': (0, 30, 0, 50), 'name': name})
+        return 't:' + name
+    doc, made = links.project_view(doc, 'v_front', 'left', make_geometry=make)
+    assert made_names == ['left'] and _view(doc, made)['label'] == 'LEFT'
+    with pytest.raises(ValueError, match='isometric and trimetric'):
+        links.project_view(doc, 'v_trimetric', 'right')
 
 
 def _first_angle(prefix='f'):
@@ -205,11 +214,14 @@ def test_first_angle_views_get_first_angle_links():
 
 def test_sides_follow_the_projection():
     third = _generated()
-    assert links.projectable_sides(_view(third, 'v_front'), 'third') == ['right', 'top']
+    every = ['left', 'right', 'top', 'bottom']
+    assert links.projectable_sides(_view(third, 'v_front'), 'third') == every    # ADR-120: all four sides
+    assert links.projectable_sides(_view(third, 'v_trimetric'), 'third') == []
     first = links.ensure_links(_first_angle())
-    assert links.projectable_sides(_view(first, 'v_front'), 'first') == ['left', 'bottom']
-    assert links.projectable_sides(_view(first, 'v_top'), 'first') == ['top']
-    assert links.projectable_sides(_view(first, 'v_right'), 'first') == ['right']
+    assert links.projectable_sides(_view(first, 'v_front'), 'first') == every
+    assert links.placed_name('front', 'top', 'first') == 'bottom'      # first angle: the view above is seen from below
+    assert links.placed_name('front', 'left', 'first') == 'right'
+    assert links.placed_name('front', 'left', 'third') == 'left'
 
 
 def test_first_angle_projects_the_top_view_below_and_the_right_view_left():
@@ -228,10 +240,11 @@ def test_first_angle_projects_the_top_view_below_and_the_right_view_left():
     assert _centre(child)[1] == _centre(front)[1]
 
 
-def test_first_angle_refuses_the_third_angle_sides():
+def test_first_angle_other_sides_are_bottom_and_left_views():
+    # Above the front in first angle is the view seen from below (the bottom view), right of it the left view.
     doc = links.ensure_links(_first_angle())
     for side in ('top', 'right'):
-        with pytest.raises(ValueError, match='front, top, right'):
+        with pytest.raises(ValueError, match='model'):
             links.project_view(doc, 'v_front', side)
 
 
@@ -247,7 +260,7 @@ def test_first_angle_projects_front_back_from_the_top_view():
 def test_session_offers_first_angle_sides():
     ses = Session(links.ensure_links(_first_angle(prefix='fs')))
     frames = {f['id']: f for f in ses.scene()['frames']}
-    assert frames['v_front']['sides'] == ['left', 'bottom']
+    assert frames['v_front']['sides'] == ['left', 'right', 'top', 'bottom']
     made = ses.command('project_view', {'id': 'v_front', 'side': 'bottom'})['id']
     assert _view(ses.doc, made)['geom'] == 'fs:top'
 
@@ -373,26 +386,9 @@ def test_export_pdf_through_the_engine(tmp_path):
         assert handle.read(5) == b'%PDF-'
 
 
-def test_export_dxf_is_the_same_item_list(tmp_path):
-    doc = _generated()
-    doc = execute(doc, 'set_title', {'field': 'title', 'value': 'BRACKET ±0.1'})['document']
-    out = exports.export_dxf(doc, os.path.join(str(tmp_path), 'd.dxf'))
-    assert out['paths'] == [os.path.join(str(tmp_path), 'd.dxf')]
-    text = open(out['paths'][0], encoding='ascii').read()
-    assert text.startswith('  0\nSECTION\n')
-    assert text.rstrip().endswith('EOF')
-    assert '$INSUNITS\n 70\n4\n' in text
-    assert 'BRACKET %%p0.1' in text
-    # The front view outline at 1:1: the 100 x 50 rectangle from 40,80.
-    assert '\n 10\n40\n 20\n80\n' in text and '\n 10\n140\n 20\n130\n' in text
-    assert '\nVISIBLE\n' in text and '\nBORDER\n' in text
-
-
-def test_export_dxf_one_file_per_sheet(tmp_path):
-    doc, _ = links.add_sheet(_generated())
-    out = exports.export_dxf(doc, os.path.join(str(tmp_path), 'd.dxf'))
-    names = [os.path.basename(p) for p in out['paths']]
-    assert names == ['d-sheet1.dxf', 'd-sheet2.dxf']
+def test_the_engine_has_no_dxf_export(tmp_path):
+    """ADR-127 (Daniel 2026-12-12): the shop DXF is Fusion's; no second DXF path exists to break a cut."""
+    assert not [n for n in dir(exports) if 'dxf' in n.lower()]
 
 
 # ---- session and server ----

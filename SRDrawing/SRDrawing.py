@@ -10,6 +10,7 @@ import getpass
 import os
 import sys
 import tempfile
+import time
 import traceback
 
 import adsk.core
@@ -29,7 +30,7 @@ LIFECYCLE_DEFAULTS = {'render_mode': 'Exact Lines'}
 _handlers = []  # keep references alive so Python does not garbage-collect them
 _event = None
 _pending = None          # (state, work folder, side) for the next step
-_vault_login = {}        # the vault client logged in this Fusion session (http vault only)
+_vault_login = {}        # this Fusion session's vault sign-in, in memory only: client, at (time), email (ADR-128)
 
 
 def _app_ui():
@@ -47,9 +48,25 @@ def _vault_config():
     return cfg, vault_client.from_settings(cfg, settings.settings_dir())
 
 
-def _needs_login(client):
+def _needs_login(client, cfg=None):
+    """True when the vault is online and this Fusion session has no sign-in, or its sign-in is past the time limit
+    (vault.json sign_in_hours, default 12; ADR-128). An old sign-in is dropped."""
     from srdp_lifecycle import vault_client
-    return isinstance(client, vault_client.HttpVault) and 'client' not in _vault_login
+    if not isinstance(client, vault_client.HttpVault):
+        return False
+    if 'client' in _vault_login and time.time() >= _vault_login['at'] + vault_client.sign_in_hours(cfg) * 3600:
+        _vault_login.clear()
+    return 'client' not in _vault_login
+
+
+def _editor_env():
+    """The environment for the sheet process: this session's sign-in handed on to the editor it opens (ADR-128),
+    so the engineer signs in once. Never written to a file."""
+    from srdp_lifecycle import vault_client
+    cfg, client = _vault_config()
+    if _needs_login(client, cfg):
+        return vault_client.hand_over_env(None, 0, '')
+    return vault_client.hand_over_env(_vault_login['client'], _vault_login['at'], _vault_login.get('email'))
 
 
 class _Side(object):
@@ -72,8 +89,8 @@ class _Side(object):
     def vault(self):
         if self.note:
             return None, getpass.getuser(), self.note
-        _cfg, client = _vault_config()
-        if _needs_login(client):
+        cfg, client = _vault_config()
+        if _needs_login(client, cfg):
             return None, getpass.getuser(), 'Not logged in to the vault, so no part numbers were taken.'
         return _vault_login.get('client', client), getpass.getuser(), ''
 
@@ -117,12 +134,17 @@ class _Created(adsk.core.CommandCreatedEventHandler):
     def notify(self, args):
         try:
             cmd = args.command
-            _cfg, client = _vault_config()
-            if _needs_login(client):
-                # The only dialog: the vault login (http vault, once per Fusion session). No inputs = no dialog.
+            cfg, client = _vault_config()
+            if _needs_login(client, cfg):
+                # The only dialog: the sparkCAD sign-in (http vault, once per Fusion session, ADR-128). No inputs =
+                # no dialog.
+                from srdp_lifecycle import vault_client
                 inputs = cmd.commandInputs
-                inputs.addTextBoxCommandInput('note', '', 'sparkCAD login (your platform email), to take part numbers for new parts. '
-                                              'Leave it blank to make a DRAFT drawing without numbers.', 2, True)
+                inputs.addTextBoxCommandInput('note', '', 'sparkCAD sign-in (your platform email): takes part numbers for '
+                                              'new parts and opens the drawing editor, where only sparkCAD Engineers '
+                                              'can edit. It lasts until Fusion closes or %s hours pass. Leave it blank '
+                                              'to make a DRAFT drawing without numbers; the editor then asks you to '
+                                              'sign in.' % ('%g' % vault_client.sign_in_hours(cfg)), 3, True)
                 inputs.addStringValueInput('user', 'sparkCAD email', '')
                 inputs.addStringValueInput('password', 'Vault password', '').isPassword = True
             h = _Execute()
@@ -145,7 +167,8 @@ class _Execute(adsk.core.CommandEventHandler):
                     _cfg, client = _vault_config()
                     try:
                         client.login(user.value, password)
-                        _vault_login['client'] = client
+                        _vault_login.update(client=client, at=time.time(),
+                                            email=(client.user_info or {}).get('email') or user.value.strip())
                         version = vault_client.engine_check(client)     # ADR-115: at sign-in
                         if version['action'] in ('warn', 'block'):
                             note = version['message'] + ('' if version['action'] == 'warn' else
@@ -173,7 +196,7 @@ class _Step(adsk.core.CustomEventHandler):
             state = drawing_job.step(state, work, side, render_mode=mode)
             if state['phase'] == 'done':
                 first = needs_setup()
-                spawn_background(work)
+                spawn_background(work, env=_editor_env())
                 if first:
                     # ADR-092: the first click on a PC sets up SR Drawing's own Python before the sheet is built.
                     _message(FIRST_USE)

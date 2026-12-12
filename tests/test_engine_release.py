@@ -125,14 +125,14 @@ def _srdrawing(path):
     return str(path)
 
 
-def test_cli_reexport_fills_the_title_and_writes_pdf_dxf_and_drawing(tmp_path):
+def test_cli_reexport_fills_the_title_and_writes_pdf_and_drawing(tmp_path):
     src = _srdrawing(tmp_path / 'PRT-0042.srdrawing')
     out = tmp_path / 'release'
     code, got = _cli({'command': 'reexport', 'drawing': src, 'out_folder': str(out),
                       'title': {'rev': 'B', 'approved': 'DG', 'approved_date': '2026-12-09'}, 'draft': False})
     assert code == 0 and got['ok'], got
     assert got['pdf'].endswith('PRT-0042.pdf') and open(got['pdf'], 'rb').read(5) == b'%PDF-'
-    assert got['pages'] == 2 and len(got['dxf']) == 2 and all(os.path.isfile(p) for p in got['dxf'])
+    assert got['pages'] == 2 and 'dxf' not in got and not [n for n in os.listdir(out) if n.endswith('.dxf')]
     from drawing_editor import docio
     doc = docio.load(got['drawing'])
     assert (doc['properties']['rev'], doc['properties']['approved']) == ('B', 'DG') and not doc['draft']
@@ -221,3 +221,12 @@ def test_engine_tarball_leaves_out_the_fusion_glue_and_rebuilds_byte_for_byte(tm
     stem = 'sr-drawing-engine-v%s/' % engine_version.read()
     assert stem + 'SRDrawing/engine_cli.py' in names and stem + 'SRDrawing/sheet2d/hardware_names.json' in names
     assert not [n for n in names if n.endswith(('SRDrawing.py', 'fusion_read.py', 'fusion.py', 'runtime_python.py'))]
+
+
+def test_cli_reexport_refuses_a_dxf_request(tmp_path):
+    """ADR-127: the engine writes no DXF; a worker still asking for one is told so, never silently skipped."""
+    src = _srdrawing(tmp_path / 'PRT-0042.srdrawing')
+    code, got = _cli({'command': 'reexport', 'drawing': src, 'out_folder': str(tmp_path / 'o'), 'dxf': 'sheet'})
+    assert code == 1 and 'DXF' in got['error'] and not (tmp_path / 'o').exists()
+    code, got = _cli({'command': 'reexport', 'drawing': src, 'out_folder': str(tmp_path / 'o'), 'dxf': None})
+    assert code == 0 and got['ok']

@@ -17,7 +17,7 @@ from OCP.XCAFDoc import XCAFDoc_DocumentTool
 from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
 
 from sheet2d.engines import get_engine
-from vieweng.xq import _is_small, name_is_fastener, small_part_pct
+from vieweng.xq import _is_small, small_part_pct
 
 
 def _write_named(path, parts):
@@ -38,29 +38,6 @@ def _holed(x):
     head = BRepPrimAPI_MakeCylinder(axis, 5.0, 8.0).Shape()
     socket = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(x, 0, 5), gp_Dir(0, 0, 1)), 2.0, 4.0).Shape()
     return BRepAlgoAPI_Cut(head, socket).Shape()
-
-
-def test_fastener_names_are_screws_not_connectors():
-    assert name_is_fastener('M3 SHCS')
-    assert name_is_fastener('M5 socket head cap screw')
-    assert name_is_fastener('hex nut')
-    assert name_is_fastener('washer')
-    assert name_is_fastener('standoff')
-    assert name_is_fastener('stand-off')
-    assert not name_is_fastener('USB connector')
-    assert not name_is_fastener('handle bar')
-    assert not name_is_fastener('DIN rail')
-    assert not name_is_fastener('right rail')
-    assert not name_is_fastener('')
-
-
-def test_sr_fastener_style_codes_are_fasteners():
-    for name in ('SBH-M3-0.5 x 8', 'SO-M3-6ZI', 'FHS-M3-8', 'NHX-M3', 'NTN-M4', 'WSL-M2',
-                 'M3x06_ISO7045 v1', 'M4x10 phillips'):
-        assert name_is_fastener(name), name
-    for name in ('Screw Plug', 'USB insert', 'jam nut connector', 'terminal screw',
-                 'Z carriage plate', 'pinion', 'ball nut housing plate', 'ball nut', 'lead screw'):
-        assert not name_is_fastener(name), name
 
 
 def _holed_big(x, scale):

@@ -5,7 +5,7 @@ It holds the drawing dict the commands work on (sheets, view frames, title
 fields, rev log, BOM rows and placement, notes, dimensions, callouts,
 balloons), each view's 2D lines, and the sha256 fingerprint of the STEP the
 views were made from. A file opens without the STEP: the lines are in it.
-PDF and DXF are exports of it. Schema: docs/engine/srdrawing-schema.md.
+The PDF is an export of it. Schema: docs/engine/srdrawing-schema.md.
 """
 import hashlib
 import json
@@ -95,10 +95,10 @@ def _clean_line(line):
 
 def _direction(name):
     """Unit vectors of a named view: toward the viewer, right and up on the paper. None for an unknown name."""
-    from .project import _TOWARD, _basis
-    if name not in _TOWARD:
+    from .project import basis_of, is_view_name
+    if not is_view_name(name):
         return None
-    toward, right, up = _basis(name)
+    toward, right, up = basis_of(name)
     return {'toward': list(toward), 'right': list(right), 'up': list(up)}
 
 
@@ -120,7 +120,7 @@ def _view_record(geom):
         record['threads'] = _clean(list(geom['threads']))
     if geom.get('small_pct') is not None:
         record['small_pct'] = _clean(geom['small_pct'])
-    for extra in ('hatch', 'section', 'cut_sig'):  # section views (ADR-117)
+    for extra in ('hatch', 'section', 'cut_sig', 'explode_lines', 'explode_sig', 'basis'):  # ADR-117, ADR-123
         if geom.get(extra):
             record[extra] = _clean(geom[extra])
     record['lines'] = [_clean_line(line) for line in geom['lines']]
@@ -201,7 +201,10 @@ def read_drawing_file(path, register=True):
                                          'small_pct': view.get('small_pct'),
                                          'hatch': view.get('hatch') or [],
                                          'section': view.get('section'),
-                                         'cut_sig': view.get('cut_sig')})
+                                         'cut_sig': view.get('cut_sig'),
+                                         'explode_lines': view.get('explode_lines'),
+                                         'explode_sig': view.get('explode_sig'),
+                                         'basis': view.get('basis')})
     source = data.get('source') or {}
     return {'document': document, 'views': views,
             'source': {'step_name': source.get('step_name'), 'step_sha256': source.get('step_sha256')}}

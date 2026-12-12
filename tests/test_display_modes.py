@@ -116,7 +116,7 @@ def test_a_shaded_view_prints_its_picture_under_its_lines():
     assert kinds.index('sh') < first_line  # the picture first, the lines over it
 
 
-def test_shaded_picture_goes_into_the_pdf_and_the_screen_but_not_the_dxf(tmp_path):
+def test_shaded_picture_goes_into_the_pdf_and_the_screen(tmp_path):
     from drawing_editor import exports
     from sheet2d.scene import build_scene
     doc = _shaded_doc()
@@ -124,16 +124,11 @@ def test_shaded_picture_goes_into_the_pdf_and_the_screen_but_not_the_dxf(tmp_pat
     exports.export_pdf(doc, str(pdf))
     assert pdf.read_bytes().count(b'/Subtype /Image') >= 1
     assert 'data:image/png;base64,' in build_scene(doc)['svg']
-    out = exports.export_dxf(doc, str(tmp_path / 'd.dxf'))
-    assert out['pictures_left_out'] >= 1  # DXF gets lines only
-    assert 'VISIBLE' in (tmp_path / 'd.dxf').read_text(encoding='ascii')
 
 
 def test_hidden_and_dashed_tangent_lines_print_dashed():
     from sheet2d.canvas import STY
     assert STY['hid'][1] and STY['tand'][1]
-    from drawing_editor.exports import LAYERS
-    assert LAYERS['tand'] == 'TANGENT_DASHED'
 
 
 # ---- the .srdrawing file keeps every view's mode, quality, tangent setting and picture ----

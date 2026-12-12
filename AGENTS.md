@@ -79,14 +79,14 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
 - `docs/RESEARCH.md`: test evidence. `docs/REFERENCES.md`: read-only sources and licenses. `docs/DATA-CARD.md`: superseded by ADR-032; kept as reference for any repo that wants it (Daniel, 2026-11-23, H39; ADR-043).
 - `research/fusion-tests/`: one-off test scripts. They need the `SRDP_ROOT` environment variable (path to your clone).
 - `research/spike-b/`: spike B scripts. `views_row.py` and `styled_sheet.py` need `HBCAD_ROOT` (path to a handbuilt-cad clone) and that clone's Python.
-- `SRDrawing/drawing_editor/`: the drawing editor window (review and edit, view links, sheets, save, PDF / DXF),
+- `SRDrawing/drawing_editor/`: the drawing editor window (review and edit, view links, sheets, save, PDF),
   grown from the old `research/editor-slice/`. All drawing-file reads and writes go through its `docio.py`. README there.
 - `research/assembly-test/`: test assembly and its drawing package. It has a README.
 - `research/fusion-data/`: retired (ADR-029); the data file is sr-export's `<name>.bom.json`.
 - `research/thumbnails/`: BOM thumbnails from a STEP with the F3D viewer. Needs `F3D_EXE` (path to f3d.exe).
 - `research/real-test/`: whole-chain test on a real Fusion design, and the hidden-line speed test (`hlr_speed.py`).
 - `research/render-tests/`: render-mode tests on real models. `xq_render.py` is the XQ modes (ADR-052); `xq_sheet.py` makes
-  a sheet (PDF, DXF, PNG) and the sparkCAD hand-over record from a STEP. Needs `HBCAD_ROOT`; `F3D_EXE` optional.
+  a sheet (PDF, PNG) and the sparkCAD hand-over record from a STEP. Needs `HBCAD_ROOT`; `F3D_EXE` optional.
 
 ## Coordination
 - One coordinator chat owns the root STATE. Workers are dispatched from it, each with its own
@@ -146,8 +146,9 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
   starts with `SRDP_SCRATCH`, and close only that.
 - Never call sheets or views APIs on a drawing that has no model reference. It hung Fusion once.
 - `execute_python` runs on Fusion's main thread: a hang kills the MCP. Keep calls short.
-- Local Fusion Desktop has its own app lock, `fusion-desktop` (ADR-054): take it before a script run in the Fusion app or
-  driving the app, check in every 10 min, release when done (workstation `instructions/projects-AGENTS.md`, section 5).
+- Local Fusion Desktop has its own app lock, `fusion-desktop` (ADR-054, ADR-133): take it before a script run in the Fusion app or
+  driving the app, check in every 10 min, release when done (handbuilt-cad plugin `CAD-RULES.md`, "App locks";
+  tool `tools/app-lock/app-lock.ps1`).
 - Tests and exports use local desktop Fusion, the way engineers will use the app, not Fusion Compute (ADR-042).
 - Do not start or stop the workstation workers.
 - Nothing is installed into Fusion's AddIns folder until Daniel approves an iteration. When approved,
@@ -159,9 +160,12 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
 - Never run Fusion or CAD jobs on DRG-Laptop. Work-PC jobs run under keep-awake. No part IDs in chat.
 
 ## Asking Daniel
-- Every question ID is one capital letter plus one digit, never more than 2 characters (A1 ... Z9); every choice is one lower-case letter (A1a, A1b), with a recommendation (Daniel, 2026-11-24). IDs still come from the one counter (`Question_Counter`, coordinator-kit); old H<n> IDs keep their meaning. Never ask what DECISIONS,
+- Every question ID is one capital letter plus one digit, never more than 2 characters (A1 ... Z9); every choice is one lower-case letter (A1a, A1b), with a recommendation (Daniel, 2026-11-24), marked with ⭐ right after its letter (`a) ⭐ ...`), and only that choice (workstation D-2026-11-28-rec-marker). IDs still come from the one counter (`Question_Counter`, coordinator-kit); old H<n> IDs keep their meaning. Never ask what DECISIONS,
   SPEC or STATE already answers.
 - Questions are listed by ID only, never numbered (Daniel, 2026-11-25).
 - When only one choice really moves the project forward, take it and say so; do not ask (Daniel, 2026-11-25, ADR-055).
+  The same goes for a common-sense design choice where the recommendation is the clear winner (fits the ADRs and rules,
+  can be changed later): pick it and say why in one line. Still ask about big direction changes, real tradeoffs and
+  steps that cannot be undone (workstation D-2026-12-02-clear-winner-picks).
 - Every reply uses workstation-core concise mode (Done / Found / Next / Open); it is always on and never turned off (Daniel, 2026-11-25).
 - Daniel does not read code or patch files: fix the problem on a branch + PR and explain what it was in plain words (Daniel, 2026-11-25).

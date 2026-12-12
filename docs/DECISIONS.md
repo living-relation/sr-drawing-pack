@@ -17,6 +17,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Decision: Read both Fusion's component tree and a spec file. The spec file overrides Fusion.
 - Rejected: Fusion only; spec file only.
 - Supersedes: none
+- Superseded in part by ADR-134 (2026-12-12): BOM cells come only from the part files; nothing overrides them
+  (the spec-file override was never built).
 - Reopen if: the two sources disagree often enough to confuse users.
 
 ## ADR-003: Thumbnails (2026-11-19)
@@ -398,6 +400,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: four modes; the current names.
 - Supersedes: the four-mode list of ADR-040 and the per-model pick of ADR-045.
 - Reopen if: none.
+
 ## ADR-049: Every method must make working views before the pick (2026-11-24, Daniel, H56)
 - Status: Accepted
 - Context: UHQ and FAST lost outlines on the CC-500 pendant; HQ bowed the AOI yoke slots. Daniel will not pick two modes (ADR-048, H55) until every method has had the chance to make working views.
@@ -405,6 +408,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: picking from results where a method failed for a fixable reason.
 - Supersedes: none; works with ADR-048.
 - Reopen if: none.
+
 ## ADR-050: PDM shell STEP skipped for now (2026-11-24, Daniel, H53)
 - Status: Accepted
 - Context: The PDM STEP in the models folder (`custom-pdm-enclosure-revF`) holds only the assembly tree; its parts are external references to `Parts/*.stp`, which render_modes.py does not read.
@@ -412,6 +416,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: teaching the renderer to load external references now (H53a).
 - Supersedes: the PDM part of ADR-046.
 - Reopen if: the PDM work settles (ADR-047) or the drawing app must read STEP files with external references.
+
 ## ADR-051: A drawing that takes over 2 minutes fails (2026-11-24, Daniel)
 - Status: Accepted
 - Context: UHQ timed out or ran 6-20 minutes on large assemblies (docs/RESEARCH.md, "All render tests compared"). Daniel: any size model must become an engineering drawing; size is never the reason, the method or the code is.
@@ -419,6 +424,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: per-view timeouts that leave views empty; judging speed with the STEP read left out.
 - Supersedes: the 600 s per-view UHQ timeout of ADR-049, as a pass mark.
 - Reopen if: none.
+
 ## ADR-052: Two render modes: Exact Lines and Quick Look (2026-11-25, Daniel, B1a)
 - Status: Accepted
 - Context: The fix2 and XQ runs (docs/RESEARCH.md) left one method that is both the fastest and the most exact: XQ, exact
@@ -429,6 +435,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: XQ with HQ as the fast mode (B1b); XQ only (B1c).
 - Supersedes: the four modes of ADR-040 and the per-model pick of ADR-045; settles ADR-048.
 - Reopen if: a model shows a defect Exact Lines cannot fix, or Quick Look is not much faster on large models.
+
 ## ADR-053: STEP read cached by file hash (2026-11-25, Daniel, B5a)
 - Status: Accepted
 - Context: The STEP read was 48 % of the worst XQ time (CC-000: 42 s of 88 s), on one core; open-source OCCT has no
@@ -439,6 +446,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: parallel STEP read in worker processes (B5b, kept as a later option); no cache (B5c).
 - Supersedes: none.
 - Reopen if: the cache folder grows too large (no clean-up yet; BACKLOG).
+
 ## ADR-054: Fusion Desktop app lock is back (2026-11-25, Daniel, B3a)
 - Status: Accepted
 - Context: AGENTS.md said the Fusion lock was retired (2026-11-22), but the workstation session hook now adds a
@@ -448,6 +456,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: keeping the lock retired in this repo (B3b).
 - Supersedes: the 2026-11-22 "Fusion lock retired" line in AGENTS.md.
 - Reopen if: the workstation drops the lock.
+
 ## ADR-055: Act on the one real choice (2026-11-25, Daniel)
 - Status: Accepted
 - Context: Daniel: no reason to ask everything.
@@ -629,6 +638,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: writing the earlier kinds into Fusion (a half-numbered design); hiding the numbers.
 - Supersedes: none.
 - Reopen if: the vault gets one reserve call for several kinds, or a release call that hands numbers back.
+
 ## ADR-074: View display modes like SolidWorks, per view (2026-11-30, Daniel, F3)
 - Status: Accepted
 - Context: PR #53 added wireframe, which clashed with ADR-033 ("no hidden lines"). Daniel wants the full set of SolidWorks drawing display modes.
@@ -654,6 +664,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: Daniel picks one editor window.
 
 ## ADR-077: DXF content picked at export; View quality is the default for new views (2026-12-01, Daniel, E8c)
+- Status: the DXF part is superseded by ADR-127 (2026-12-12): the engine writes no DXF. The view-quality default stands.
 - Status: Accepted
 - Context: E8 asked what the DXF holds for CNC cutting. The drawing-wide "View quality" setting (draft / high) only
   recorded a word next to the per-view Quality of ADR-074 and redrew nothing (BACKLOG 2026-11-30).
@@ -663,8 +674,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     text or dimensions; for laser, plasma and router tables) (E8c). Views only is the default for the plate, laser,
     plasma and router part types, the full sheet for the rest.
   - Amended 2026-12-11 (IAP U5, Daniel 2026-12-10): no part type defaults to views only any more; the DXF content
-    starts at the full sheet and the engine's DXF is not ticked by default (the shop DXF and NC come from Fusion and
-    are uploaded in sparkCAD). The engineer may still tick it and pick views only by hand.
+    starts at the full sheet and the engine's DXF is not ticked by default (the shop DXF is Fusion's export, NC and sliced
+    files come from the shop's own software; all are uploaded in sparkCAD). The engineer may still tick it and pick views only by hand.
   - Views only is one DXF per view, `<name>-<view label>.dxf`: the visible outline of a front, top or right view
     in model millimetres, the part's lower-left corner on the origin, true CIRCLE and ARC entities. Centre, hidden
     and tangent lines are left out; pictorial and detail views are left out and named. One file per view because a
@@ -857,6 +868,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   A width list saved before the new column is ignored.
 - Rejected: a separate MFR field in Fusion (none exists); repeating the Fusion material before the fastener finish.
 - Reopen if: Fusion adds a manufacturer property, or the edited-cell asterisk and relink (K1) lands.
+- Amended by ADR-134 (2026-12-12): "Every cell stays editable" is replaced; only MFR P/N can be typed, with the
+  edited mark and Reset to linked; the CSV loader is deleted.
 
 ## ADR-089: BOM continues on added sheets; balloons only on parts that show (2026-12-02, Daniel, ADR-085 follow-up)
 - Status: Accepted.
@@ -906,8 +919,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: the vault defines another number format, or Fusion names cannot hold the description Daniel wants.
 
 ## ADR-091: How the assembly-plan finder works (ADR-085 step 2) (2026-12-02, Claude Code, clear-winner call)
-- Status: Superseded by ADR-108 (2026-12-08): IAP's `explode-plan.ts` is the one planner. `vieweng/asmplan.py` stays
-  only until the ADR-108 Phase 3 wiring PR deletes it.
+- Status: Superseded by ADR-108 (2026-12-08): IAP's `explode-plan.ts` is the one planner. `vieweng/asmplan.py` was
+  deleted with ADR-123 (2026-12-12, Phase 3).
 - Context: ADR-085 asks for an install order found from the STEP with no AI, the same every time, editable after.
 - Decision:
   - Depth maps: every solid's surface is sampled about one grid cell apart (edges too, so thin triangles count) and
@@ -1120,7 +1133,6 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Supersedes: none. Adds to ADR-098 and ADR-099.
 - Reopen if: none.
 
-
 ## ADR-101: One explode planner for drawings and the 3D viewer, picked by a side-by-side test (2026-12-08, Daniel, S4a)
 - Status: Accepted. Side-by-side test run 2026-12-08 (render log entry and project files
   `renders/2026-12-08-explode-bakeoff/`). Winner picked by Daniel 2026-12-08 (T2a): the IAP planner; see ADR-108.
@@ -1290,6 +1302,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   only, with no editor drag (T3b).
 - Supersedes: ADR-091's planner. ADR-085's install-step sheets get their steps from the explode file.
 - Reopen if: the explode file cannot hold an edited explode that the drawing editor needs.
+- 2026-12-12: Phase 3 built first (Daniel W1a), ADR-123: the drawing plans on the engine's own copy with the same
+  planner, and keeps its plan in the drawing; asmplan deleted.
 
 ## ADR-109: Save to vault's Part type list is sparkCAD's own list, and the pick is set on the item (2026-12-08, Claude, under Q6a and R2a)
 - Status: Accepted (clear-winner pick: Q6a makes sparkCAD's part types the recipes of required files, kept as data
@@ -1557,3 +1571,522 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   this repo (IAP's second handoff).
 - Supersedes: none.
 - Reopen if: the vault wants the engine to write cut DXFs after all, or a drawing's arcs still turn the wrong way.
+
+## ADR-119: No stray lines: true fits, smooth-body outlines, a cleanup pass, S-bend sampling; views reuse one build and run in parallel (2026-12-12, Daniel: "Stray lines have to be totally absent from all views ... better and faster without lower quality")
+- Status: Accepted (built on `claude/project-thread-vlq8hm`, PR into `feat/claude/drawing-pack`).
+- Context: XQ views had stray, bent and doubled lines. Measured against OCCT's exact hidden-line removal
+  (HLRBRep, about 30x slower, used only as a reference) on FH-201 and FH-200, and checked by eye on AOI and RTR V2.
+  Causes found, one per defect kind:
+  - Bent arcs: `curves.fit_chain` limits are size-relative (sagitta 0.11 r, residual 0.02 of the box), so a wavy
+    groove became a circle and a trimetric rim became an arc that overshoots the outline.
+  - Straight shortcuts across S-bends: OCCT's `GCPnts_QuasiUniformDeflection` checks only each chord's middle, so on
+    an S-shaped curve it skips the bend (4.6 mm shortcut on the FH-201 groove). The exact reference had the same
+    shortcuts, because it was sampled the same way; its "strays" on FH-201 top were this bug, not HLR.
+  - Rib lines on a segmented o-ring (FH-200: 252 cylinders + 252 spheres, joints up to 10 degrees): every patch edge
+    drawn, the part looks black.
+  - Doubled lines (a hole's top and bottom rims in a top view, coincident edges of touching parts) and loose specks
+    or end-on stubs (a tangent edge seen nearly end-on).
+- Decision:
+  - True fits: a fitted circle, arc or ellipse is kept only if every sample and chord middle of its chain is within
+    1 px (edges) or 2 px (silhouettes) of it (`_true_fit`); else the chain stays a thinned polyline. A curve never
+    moves a line. Analytic curves (ADR-095) are unchanged.
+  - S-bend sampling: every sampled curve is checked at its chords' quarter points and split until each chord is
+    within the deflection (`_deflect_points`, one path for edges, faceted bodies and section cuts). Build tag `b6`.
+  - Smooth bodies draw as outline: a solid with no flat face, 8 or more faces, and every shared edge a seam or under
+    the 30 degree crease (`_is_smooth_body`) carries no edges; its silhouette draws it. This extends ADR-096 (a
+    mesh-made body draws as outline) to patch-made round bodies and matches the CAD rule "smooth bodies, no mesh".
+    It is not an exception to ADR-084: a real rounded part (one rounded rod, a filleted box) has a flat face or fewer
+    patches and keeps its tangent edges. On FH-200, AOI and RTR V2 only the o-ring is caught.
+  - Cleanup pass per view (`_clean_lines`, not in wireframe): a stretch drawn twice is drawn once (within 1 px,
+    stretches over 6 px); a circle or arc is dropped only when it lies on a kept one within 0.1 px (a counterbore's
+    two rings 0.3 mm apart both stay); a short open line (under 15 px) with an end touching nothing is dropped.
+  - Views reuse one build: the build key no longer depends on which views are asked for, so adding a view to a
+    drawing reuses the saved build (AOI: 61.5 s to 15.4 s for one added view). For the editor's add-view.
+  - Parallel views: when a model has 50,000 or more triangles, the views of one request run in the worker pool
+    (`SRDP_VIEW_WORKERS`, 1 = off), each from the saved build. Same lines as one by one (test).
+- Results (cloud, 4 cores; FH-201 and FH-200 stray runs over 4 px against the exact reference, sampled the new way):
+  FH-201 230 + 31 + 1 to 1; FH-200 162 to 3. AOI and RTR V2: no strays found by eye on the zoomed side-by-sides.
+  Views time: AOI 61 to 40 s, RTR V2 47 to 33 s, FH-200 14.5 to 10.5 s, FH-201 11.9 to 8.8 s. Renders and numbers:
+  `docs/RENDER-LOG.md` 2026-12-12.
+- Left (BACKLOG 2026-12-12): FH-201 trimetric, one 0.6 mm arc seen through a 0.17 mm fillet that is finer than the
+  depth mesh; FH-200 trimetric, two screw-head rims sunk about 0.1 mm below the plate face showing as thin crescents.
+  An exact ray test on the mesh was tried for both, found nothing in front (the mesh is coarser than the fillet),
+  doubled the view time, and was removed.
+- Rejected: tightening the depth slack (2.5 px to 1 px changed nothing); a mesh ray test on every near-visible sample
+  (above); dropping all edges of bodies with no flat face (would drop real tangent edges, ADR-084).
+- Supersedes: none. Tests: `tests/test_xq_stray_lines.py`; `test_section_views` now measures the real-thread teeth by
+  drawn length, since repeated tooth flanks are drawn once.
+- Reopen if: a stray line shows on any test model, or a real line goes missing in the cleanup.
+
+## ADR-120: Model views panel: every standard view and the design's Named Views, drawn in the background, dragged onto the sheet (2026-12-12, Daniel, V6a, builds ADR-021)
+- Status: Accepted (built on `claude/project-thread-2f978c`, PR into `feat/claude/drawing-pack`).
+- Context: Daniel asked for SOLIDWORKS-style view handling: the standard views (front, left, right, back, top,
+  bottom, isometric, trimetric) made in the background from the part's origin and orientation, custom views set and
+  saved in the model first, and all of them in a side panel of the drawing editor to pick, drag onto the sheet, or
+  project from. ADR-021 already chose this (side panel, saved model orientations, `Design.namedViews`), but the engine
+  drew only front, top, right and trimetric, and the editor greyed out left, bottom and back.
+- Decision:
+  - Directions (`sheet2d/project.py`): eight standard views from the model's origin axes, Z up, front seen from -Y
+    (the first sheet's four views are unchanged). Bottom is turned so its front edge faces the front view. Any other
+    direction is a view name that carries it, `dir|tx,ty,tz|ux,uy,uz` (toward the viewer, then up), so the engine,
+    its worker processes, the drawing file and the DXF all draw it with no lookup table. A direction equal to a
+    standard view gets the standard name.
+  - Custom views are the design's Fusion Named Views. SR Drawing's model read (`fusion_read.named_view_cameras`)
+    takes only each camera's eye, target and up (never a picture, never Fusion's drawing views; Fusion's built-in
+    HOME, FRONT, TOP, RIGHT are left out); `generate_sheet` keeps them in the drawing as `properties.model_views`
+    (`[{label, view}]`), so they go to the vault with the .srdrawing and come back with Open from vault. No IAP
+    change: no RPC, no hand-over field.
+  - When: inside the one button's flow. The editor opens at once with the first sheet; the panel's other views are
+    drawn from the STEP by our XQ engine in one background process (spawned like the engine's own workers, so the CAD
+    kernel and VTK never share the editor's threads). Views already on the drawing are reused. The page shows a small
+    picture of each as it is ready (`/api/model-views`).
+  - Placing: drag a picture onto any sheet, or double-click for the sheet middle: `place_model_view {view, x, y}`,
+    one undo step, a free view at the sheet scale, labelled with the panel label.
+  - Projected views: any view that looks along one direction projects on all four sides (the parent's view turned
+    90 degrees about its paper axis; third angle shows the side seen from, first angle the opposite). Isometric,
+    trimetric, detail and section views make none. A projected view uses the panel's lines when they are ready.
+- Rejected: building views on every Fusion save (a second trigger outside the one button, ADR-072); Fusion's own
+  views or drawing engine (ADR-072); saving every panel view's lines in the .srdrawing (bigger files for views not
+  used; the STEP plus the directions rebuild them, and the engine's build cache makes that quick); a thread for the
+  background run (the CAD kernel crashed reading a STEP on a second thread in the test suite).
+- Supersedes: README "Not done yet" line on greyed left / bottom / back buttons; the editor's fixed projection table.
+- Reopen if: Daniel wants the views made on Fusion save, or a Named View's direction does not match the STEP's axes
+  on a real design (Y-up designs: check on the next live Fusion test).
+
+## ADR-121: The first draft is laid out the handbuilt-cad way: overall dims, hole callouts, centre marks, balloons on their part's line with no crossing leaders, DRAWN filled (2026-12-12, Daniel, V5a)
+- Status: Accepted (built on `claude/project-thread-ewlphj`, PR into `feat/claude/drawing-pack`).
+- Context: the 2026-12-11 test (handbuilt-cad exact HLR vs our XQ views) found the lines nearly the same but
+  handbuilt-cad's automatic drafts far more finished: clean balloon leaders, overall dimensions, hole callouts. Daniel
+  (V5a): port its automatic drafting into our fast engine so the SR Drawing button's first draft is nearly done; the
+  engineer polishes in the editor. Daniel: "Dimensions must follow rules in handbuilt CAD drawings engine. Same rules
+  for most drawing elements ... Only parts get full dimensions. Assemblies may get reference dimensions overall only."
+  And: "Title block only shows a blank rev block until approval. The rest of the title block should be complete
+  except for the approved by and approved date and Rev letter."
+- Decision (each item names the handbuilt-cad rule or function it follows; ported with credit, never imported, ADR-009):
+  - Part or assembly: one solid with quantity 1 is a part drawing. A part drawing has no BOM and no balloon
+    (`part.make_part`); its material goes in the title block, and MATERIAL says SEE BOM only when there is a BOM.
+  - Overall dimensions (`part.make_part`, CAD-RULES 9 and 10, ADR-006): width below the front view, height left of
+    it, depth below the right view, 9 mm out. A part's are real sizes (two decimals, trailing zeros dropped); an
+    assembly's are reference sizes in parentheses (one decimal) and the only dimensions it gets. A side that runs
+    into the border, title block, tolerance block, rev log, BOM, another view or a view caption gives way to the
+    opposite side (`sheet2d.autodims.overall_dims`).
+  - Hole callouts on part drawings (`feat.analyze`, `part.hole_callouts`, DRAWING-RULES 21a): round holes along the
+    model axes are grouped by axis, entry side and text, each group called out once with its count (`4X`), in the
+    view that looks down its axis (Z top, Y front, X right). THRU has no depth; a blind hole gets its real depth;
+    counterbores and countersinks are extra lines (CBORE / CSK words until the symbols are drawn as vectors); a
+    counterbore on the far side says FAR SIDE. Thread depth is never invented. The text goes where nothing else is
+    (`part.place_leaders` cost search, `sheet2d.autodims.place_text`). Hole finding is `vieweng.holes` (OCP).
+  - Centre marks (DRAWING-RULES 15): on every circle and on arcs of 150 degrees or more in the flat views, one per
+    centre (`viewsheet.center_marks`, `dwg.centermark`). A view can turn them off (`center_marks: false`).
+  - Balloons (DRAWING-RULES 24 and 27, `asm.choose_anchors`, `asm.place_balloons`): each leader tip sits on its own
+    part's drawn outline (rim pixels of the part in the ID picture, snapped to a drawn line within 0.6 mm), tips at
+    least 4 mm apart; balloons take ring places in the order of their tips round the view, then any two crossing
+    leaders swap balloons until none cross. The view's SCALE caption is kept clear like any other blocker.
+  - STEP names: a type name a STEP writer gives an unnamed shape (COMPOUND, SOLID, ... with or without `:1`) never
+    names a BOM row; the parent's name is used (`vieweng.xq._generic`). The brep cache tag goes to r3.
+  - Title block: DRAWN (initials and today's date) is filled when the drawing is made, from the drawing-initials
+    setting (ADR-082's offline fallback until the IAP login gives them). REV, APPROVED BY and its date stay blank
+    until the vault stamps them at release; everything else is filled.
+  - Checks (DRAWING-RULES 13a, 27, 30): the drawing check now lists any element that touches the title block,
+    tolerance block, rev log or border, and per view the balloon pairs that overlap, crowd (tips under 2.4 mm) or
+    cross (`sheet2d.layoutcheck`).
+- Rejected: handbuilt-cad's exact HLR or build123d in the button (FH-200 744 s vs 9 s, 2026-12-11 test); hand-written
+  specs per drawing (the agent wrote those in handbuilt-cad; ours must be automatic); full dimensions on assemblies
+  (Daniel).
+- Supersedes: ADR-089 "Known limits" (leaders crossing, tip inside the face); ADR-097's "DRAWN comes from Rev A's BY
+  and date" (DRAWN is now filled at generation).
+- Reopen if: a part needs dimensions beyond the overall sizes and holes (ordinate or feature dimensions, threads,
+  off-axis holes: BACKLOG 2026-12-12), or the IAP login gives initials (switch DRAWN's source).
+
+## ADR-122: Line tidy before drawing: one line per edge, ends that meet, loops that close (2026-12-12, Daniel: "Stray lines must be totally absent"; his idea 5)
+- Status: Accepted (built on `claude/project-thread-pqipb9`, PR into `feat/claude/drawing-pack`). Builds on ADR-119.
+- Context: after ADR-119 the views had no stray lines against the exact reference, but each line was still many
+  pieces: an edge traced out and back (or a loop traced twice) came through as one polyline over itself, touching
+  pieces of one outline stayed separate, and ends stopped a hair short of the line they meet. Loose ends per 4 views
+  (an open end touching no other line): FH-201 350, FH-200 1,205, AOI 2,272, RTR V2 4,022. A views DXF of a laser
+  plate (logo jig, 6.35 mm, from the Sparkle Bots hub) had 58 loose ends, so its cut outlines did not close.
+  Fitted arcs were checked for the wrong sweep (ADR-116): 0 wrong of 20 / 56 / 154 on FH-201 / FH-200 / RTR V2.
+- Decision: a tidy pass per view, every display mode but wireframe, on visible and tangent lines (`vieweng/tidy.py`):
+  - Retraces drawn once (`drop_retraces`, before `_clean_lines`): a stretch of a polyline that passes within 0.5 px of
+    an earlier part of the same polyline (more than 4 px back along it, for 6 px or more) is cut out, and the short
+    hook where the second pass starts is cut off, so the kept pass ends at its turn. The test is tight on purpose:
+    the two sides of an engraved letter's stroke lie a pixel or more apart and both stay.
+  - Ends meet (`join_ends`, after `_clean_lines`): same-style ends within 4 px meet at their middle (a polyline end
+    moves onto an arc end; arcs never move); two ends that touch nothing at all, within 8 px, are bridged; an end
+    short of a line's side is extended onto it, or onto that line's loose end when one lies within 30 px along it
+    (a sharp tip closes at its point).
+  - One polyline per chain: polylines whose ends meet two by two, same style, become one, closed when it comes back
+    to its start. A tee (an end on another line's side) never joins through.
+  - Specks and staples: an open polyline under 15 px is dropped when no end touches another line, or when both ends
+    touch the same line close together along it (a staple); a rung across a loop stays.
+  - `_clean_lines`: a tangent arc lying on a drawn line is dropped; a ring copy within 0.35 px is dropped (was 0.1 px:
+    fitted copies sit up to 0.3 px off; a counterbore's rings are 0.8 px or more apart and both stay); a short piece
+    lying on drawn lines along its whole length is dropped; a half-covered repeat of a ring keeps only its new part.
+  - `_true_fit` keeps a fitted arc only when every point of its chain lies inside the arc's sweep (guard for ADR-116).
+  - Thread symbol lines (ADR-096) and hidden lines are left as made.
+- Results (cloud, 4 cores, XQ exact, visible; before = PR #115 head): loose ends over 4 views FH-201 350 to 17,
+  FH-200 1,205 to 21, AOI 2,272 to 108, RTR V2 4,022 to 27. Lines per sheet FH-201 548 to 290, FH-200 1,687 to 1,080,
+  AOI 6,839 to 3,875, RTR V2 15,809 to 5,502. Logo jig views DXF 58 to 0 loose ends (test plate 6 to 0). No real line
+  lost: every before-line stretch farther than 2 px from all after-lines was checked; what is left is under 5 px
+  (0.1 mm on paper), mostly a tiny triangulated scribble on RTR V2. Views time unchanged (FH-201 7.4 s, FH-200 9.5 s,
+  AOI 37 s, RTR V2 32 s). Renders: `docs/RENDER-LOG.md` 2026-12-12 (line tidy).
+- Scope: the closed laser loops come from the same view lines that feed the views-only DXF (ADR-116); no new DXF
+  path. A tidied end moves at most 4 depth px (about 0.08 mm on paper), so the views DXF is still a drawing, not a
+  cut file: a true cut file comes from the model's exact flat outline (BACKLOG).
+- Rejected: cutting lines into fixed-length pieces and splitting at every turn-back (left jogs and fragments); a
+  "hair beside a drawn line" cover test (ate engraved letters on AOI and real lines on RTR V2). Both removed.
+- Supersedes: ADR-119's 0.1 px ring test (now 0.35 px). Tests: `tests/test_line_tidy.py` (18).
+- Reopen if: a real line goes missing, a loop that should close stays open, or a view grows a jog at a joint.
+
+## ADR-125: Exact re-check of doubtful line bits on the true faces; contact lines and fillet curves kept; sharp detail views prototyped (2026-12-12, Daniel: "Your ideas ... Starting with your suggested 1")
+- Status: Accepted (built on `claude/project-thread-j6fhtd`, PR into `feat/claude/drawing-pack`). Detail-view part:
+  prototype only (`dev/detail_sharp.py`), not wired into the editor.
+- Context: ADR-119 left two strays. Re-measured: FH-200 trimetric's two screw-head rims (233 px each) sit about one
+  pixel under the head's own round, too thin for the depth picture (a mesh) to see. FH-201 trimetric's 0.6 mm arc is
+  NOT a stray: three independent checks (B-rep ray test on every face, solid classifier along the ray, a 4x sharper
+  local depth picture) find it visible. It is the tangent edge where a fillet meets the floor; OCCT's exact HLR
+  reference drops it (the reference is wrong there; its tangent test marks it sharp at 0.01 rad).
+- Decision (Daniel's idea 1, "hybrid"): keep XQ's depth test for every line; re-check only the samples it is unsure of
+  (Exact quality only; Draft skips it).
+  - Doubtful = a kept sample behind every surface drawn around it (its pixel and the 8 beside it) by more than 0.25 px.
+    Most doubtful first, at most 3,000 a view (`EXACT_MAX`), the rest keep the depth answer.
+  - Each doubtful sample casts a ray toward the viewer against the faces whose box covers it (grid-bucketed). Flat
+    faces are tested exactly; curved faces exactly at first, then (after 0.5 s of tests on one face) on that face's own
+    mesh 4x finer than the view's, the true face deciding only when the mesh is too close to call (Daniel's idea 2,
+    "sharper picture only near doubtful edges").
+  - Kept on purpose: a ray that only grazes a face (under 0.1 cosine); a sample still visible 1.5 px to either side of
+    its line (it draws the outline of what is in front); a sample within 1 px of another part's flat face (a contact
+    line: FH-200 front, pin ends seated in the bracket); a stretch under 20 px hidden only by a curved face less than
+    2.5 px in front (a fillet curve passing just behind its own round, FH-201). A longer such stretch goes (the rims).
+  - From each hidden sample the check walks along its edge both ways (gallop, then halve) so a hidden stretch goes
+    whole, tips included.
+- Results (cloud, 4 cores, views in parallel; renders and numbers in `docs/RENDER-LOG.md` 2026-12-12 "exact re-check"):
+  FH-200 trimetric strays 3 to 1 (the 1 left is the real FH-201 tangent arc the reference drops); FH-201 1 to 1 (same
+  arc). Lines missing against the reference: unchanged on every view of both (no real line lost). AOI and RTR V2: 7 and
+  33 small bits removed (2 to 21 px); every one checked with the solid classifier: material in front of all of them.
+  Views time: FH-201 8.5 to 11.4 s, FH-200 10.5 to 15.9 s, AOI 39.7 to 46.1 s, RTR V2 38.1 to 43.6 s.
+- Detail views (Daniel's "accuracy follows view scale"): thinning per scale already exists (lines under 0.3 mm on paper
+  dropped, `thin_small_features`). A detail view today is the parent's lines clipped and enlarged, so a 4:1 detail
+  shows lines made for 1:1. `dev/detail_sharp.py` redraws only the circle's faces at the detail's own scale (mesh,
+  samples and depth pixels sized for it): FH-201 4:1 detail in 3.2 s, smooth curves instead of enlarged broken ones.
+  Wiring it into the editor's add-detail step replaces the enlarge path (one path per result) and needs Daniel's OK.
+- Rejected: a minimum hide distance of 2.5 px for every face (brought the rims back: they are under 2.5 px too);
+  "drop a sliver-hidden line only where it doubles another line" (the rims' neighbour line is 5 px away, fillet curves
+  are 6 px from theirs: no clean cut); a coarse view-mesh pre-test (slower on RTR V2); meshing every curved face
+  before testing (FH-200 top spent 1.4 s meshing two B-spline faces for 49 tests).
+- Supersedes: ADR-119's "Left" item (rims, arc) and its rejected "exact ray test on the mesh" (this tests true faces).
+- Reopen if: a real line goes missing on a test model, or Exact views pass the ADR-074 time limits.
+
+## ADR-124: Views reuse finished work and run faster with the same math (2026-12-12, Daniel: cache each part's data so changing or adding one view does not redo the rest; run views on separate cores without losing quality; add a view fast enough to use live)
+- Status: Accepted (built on `claude/project-thread-xhy5y5`, PR into `feat/claude/drawing-pack`).
+- Context: after ADR-119 the model's build (triangles and sampled edges) was already saved and shared, yet every view
+  request still fingerprinted the STEP, read its shape back, and drew every asked view again, even one drawn a moment
+  before with the same display. Timed on the four test models (cloud, 4 cores, software GL), the views themselves are
+  the cost: one AOI view about 25 s alone, RTR V2 front 30 s; parallel workers each fingerprinted and re-read the model.
+  Inside one view the time is the depth test of every edge and silhouette sample (RTR V2 front: 17.5 million samples),
+  Douglas-Peucker thinning, the hidden-line cover, the clean-up pass and the depth picture itself.
+- Decision (every change keeps the exact same lines: same formulas, same order of the same numbers):
+  - Finished views are kept (`_VIEW_MEMO` in memory, `views/` in the cache folder on disk, newest 64), keyed by the
+    build key, view name, display mode, tangent setting, quality, depth size and a fingerprint of the engine code
+    (every `.py` in `vieweng/` and `sheet2d/`, plus numpy and VTK versions). Changing one view's display draws only that
+    view; adding back a view, undo, reopening a drawing or the next SR Drawing click on the same model takes the others
+    as they were drawn. Any code change draws them again. `SRDP_VIEW_REUSE=0` turns reuse off. Sections are not kept
+    here (their own cut cache, ADR-117).
+  - The model's box is saved beside its brep (`<sha>.f1.facts.json`), and the STEP fingerprint is kept per file, size
+    and change time: once a model's build is saved, a view request reads neither the STEP nor the shape.
+  - Parallel views (ADR-119): workers get the fingerprint and box from the caller (no hash, no shape read), only views
+    not already kept go to workers, and every core draws a view (the caller only waits).
+  - Same-math speed-ups: the 3 x 3 nearest-depth block is made once per depth picture when enough samples use it
+    (instead of 9 lookups per sample); in hidden-lines-visible mode each sample is projected once for the depth test
+    and the cover; gap joining drops joined pieces from its search grid; silhouette densify, the cover and the clean-up
+    grid do their numpy passes in batches; `np.clip` in Douglas-Peucker is the same min/max without its wrapper.
+- Results (cloud, 4 cores; `docs/RENDER-LOG.md` 2026-12-12 view speed): every line of every view in all four display
+  checks identical before and after (1,291,943 lines on FH-201, FH-200, RTR V2, AOI; line renders pixel-identical).
+  AOI 4 views 59.9 to 34.7 s, hidden lines visible 89.9 to 40.1 s, wireframe 60.5 to 32.4 s, one new view 26.8 to
+  18.3 s, a view drawn before 26.8 to 0.2 s. RTR V2 hidden lines visible 49.0 to 41.1 s, one new view 30.5 to 26.8 s,
+  a view drawn before 0.03 s. FH-200 and FH-201 about the same (a few seconds; small models).
+- Not done here: a brand-new exact view on a big assembly still takes 13 to 27 s on this machine (draft quality only
+  halves it), so "live" add-a-view needs one view split across cores (BACKLOG 2026-12-12). Re-time on Daniel's PC.
+- Rejected: reusing each part's sampled edges across model versions (the sampling size follows the whole model's size,
+  so a changed model rarely matches; the saved build already covers an unchanged model); faster but different
+  arithmetic (squared distances, hand-written dot products), because the lines must stay the same to the last bit.
+- Supersedes: none (extends ADR-119's reuse and parallel views). Tests: `tests/test_xq_view_reuse.py`.
+- Reopen if: a reused view differs from a freshly drawn one, or the view cache grows past its limit.
+
+## ADR-126: The engine says where the vault stamps REV, APPROVED BY and its date (2026-12-12, Daniel, V4a, W5a, W6a)
+- Context: a PDF made at Save to vault has the rev, approved-by and approved-date boxes empty until the vault approves
+  (ADR-011); the title block is otherwise complete. At release sparkCAD writes those three into that PDF and does not
+  re-export it (Daniel, V4a, 2026-12-12; the server `reexport` of ADR-115 stays for chat edits and redraws). The vault
+  cannot find the boxes by looking at the PDF, and a company format can move them.
+- Decision: every Save to vault writes `stamp_map` into the hand-over record, built by `sheet2d/stampmap.py` from the
+  same format and sizes the PDF was drawn with (schema stays v2; extra key; sparkCAD stores the record whole). Per page
+  and field (`rev` on every sheet, `approved` on sheet 1; the APPROVED BY box holds the initials then the date, as
+  `field_text` draws it): the box, the text centre, the width the text must fit, the engine's own text size and weight,
+  and `blank` (the PDF holds no text there; the vault stamps only a blank box). Points, origin bottom left.
+  A format with no such box gives no entry, and the vault falls back to its corner line (older saves).
+  Every save replaces the map; Open from vault never reuses an older one (`flow.VAULT_SAVE_FIELDS`).
+- The revision table (Rev | Description | By | Date, top right) is the rev log of REVLOG.md, not part of V4a: the vault
+  does not add a row to it at release.
+- Daniel (W5a): once the title block is stamped, the vault's red "RELEASED PN REV" corner line is retired; it stays only
+  as the fallback for records with no `stamp_map`.
+- Rejected: finding the boxes by reading the PDF (breaks on a moved format box); a server re-export at release
+  (a second drawing path; Daniel, V4a); stamping a second copy beside the original without filling the title block.
+- Reopen if: the stamped text must match the engine's own font (the vault draws with a standard PDF font; the width it
+  must fit is given, the glyph shapes differ slightly).
+
+## ADR-127: The engine writes no DXF; the shop DXF is Fusion's own export (2026-12-12, Daniel; replaces U6c)
+- Daniel (2026-12-12): "We don't need to make dxf. Fusion already exports working dxf. The machine relies on it so we
+  shouldn't even be trying to make dxf because any error at all will break it."
+- Clarified (Daniel 2026-12-12 14:09Z and 14:13Z): the DXF comes from Fusion's own export (not our editor). NC, G-code and sliced files
+  come from the shop's own software (slicers, NC programs), not from Fusion and not from the engine. Engineers upload all of
+  them, later or with the part.
+- Decision: every DXF path in the engine and editor is deleted now, not after the Soft Goods pilot (replaces U6c, which
+  said to retire the views-only DXF after the pilot):
+  - `exports.export_dxf`, `export_sheet_dxf`, `export_views_dxf` and the R12 writer are gone; `exports.py` is the PDF only.
+  - The editor has no Export DXF button and no "DXF holds" choice (Save to vault and the toolbar); the session commands
+    `export_dxf` and the `drawing_dxf` output are gone; `scene.dxf` is gone.
+  - `engine_cli reexport` writes the drawing file and the PDF only. A request with `"dxf"` set is refused with a clear
+    error (never silently skipped), so a worker still asking for one finds out at once.
+  - Save to vault can still send the DXF, as Fusion made it: a new outside role `dxf` beside `nc`, `gcode` and
+    `print_3mf`, an optional path field in the same dialog (`.dxf` only; no new button). The engine never opens,
+    rewrites or restamps that file; its bytes are the controlled file. sparkCAD also takes it in the browser (IAP U5b).
+    The IAP files it by its `.dxf` ending (role `dxf`), so no IAP change is needed for laser, plasma or router parts.
+  - The handover role `drawing_dxf` is retired. Older records that hold it stay readable; nothing writes it.
+- The arc-direction fix of ADR-116 stays: it makes the PDF views right. Only its DXF output is gone.
+- The vault never edits a DXF (ADR-060's plan to stamp a text note into each DXF is dropped): the file the machine reads
+  is the file Fusion wrote.
+- Supersedes: ADR-077 (DXF content), the DXF part of ADR-018's export boxes, SPEC M3 DXF lines, the "views-only DXF
+  retirement" BACKLOG items of 2026-12-10 and 2026-12-11, and U6 / U6c.
+- Release: the engine's command line and Save to vault change, so the next tag is v0.2.0, not v0.1.1 (a breaking
+  change to `reexport`'s `dxf` key). The IAP pin moves in a later IAP PR after the tag.
+- Reopen if: Daniel wants a DXF the machine cannot get from Fusion (for example a flat pattern of a part Fusion cannot
+  unfold). Then it is a separate, tested tool, never a path in this engine's PDF flow.
+
+## ADR-123: Exploded views on the sheet from sparkCAD's planner, with smart and hand-drawn explode lines (2026-12-12, Daniel, W1a, builds ADR-108 Phase 3)
+- Status: Accepted (built on `claude/project-thread-vtliso`, PR into `feat/claude/drawing-pack`). Where the planner
+  script comes from: W4a (Daniel 2026-12-12: the planner is not private), a built copy ships in this repo.
+- Context: Daniel picked W1a: ADR-108 Phase 3 first (automatic exploded views and smart explode lines on the drawing
+  sheet, plus hand-drawn sketch lines), then Phase 2 (the editor's 3D explode window). The editor had no exploded
+  view; this repo's own planner (`vieweng/asmplan.py`) lost the ADR-101 test and waited to be deleted in this PR.
+- Decision:
+  - One planner: sparkCAD's own `explode-plan.ts`, groups and smart-line code (IAP `viewer3d/data`), never a port.
+    `tools/explode_bundle/build.sh` bundles those files unchanged, with `drawing.ts`, into one script
+    (`SRExplode.planDrawing`) whose banner records the IAP commit and each sparkCAD file's sha256. The editor page
+    runs it in a Web Worker. W4a: the built script is committed (`SRDrawing/drawing_editor/static/explode-planner.js`,
+    about 66 KB) and ships with the editor and the engine release, so exploded views work on any PC with no sign-in
+    and no network. `SRDP_EXPLODE_PLANNER` points the editor at another build.
+  - Kept in step with sparkCAD: the IAP's `scripts/deploy_scad_drawing_worker.sh` compares the banner's sha256s with
+    sparkCAD's own planner files (as committed) and refuses a pinned engine release whose copy differs, as it does
+    for `hardware_names.json`. So when sparkCAD's planner changes on IAP dev, the copy is rebuilt here and goes out in
+    the next engine release before the IAP can deploy it. A placed view keeps the planner version it used; when the
+    editor opens it with a newer planner, the page's new plan replaces it (`replan_exploded`, hand lines stay).
+  - The model it plans: the engine writes its own view copy of the STEP (`vieweng/explode_copy.py`), in the format
+    sparkCAD's view worker writes and its reader takes (GLB, Z up, mm, B-rep face ranges, the server's mesh sizes),
+    with one node per engine solid in the engine's solid order and the STEP's assembly tree around them. So planner
+    part `p<i>` is engine solid `i` (a split piece `p<i>.<k>` moves with its solid), and the planner's groups are the
+    model's top subassemblies, as in the viewer. Written in a background process, cached by the STEP fingerprint.
+  - Offered views, as the viewer offers them: "Exploded" (subassemblies move as blocks), "Exploded, every part", and
+    "Exploded: <subassembly>" for each listed group (3+ parts, not only hardware; hardware = `meshparts.is_hardware`).
+    They show as cards under the Model views panel (ADR-120); drag or double-click places one
+    (`place_exploded_view`), one undo step, a free view at the sheet scale.
+  - The drawing keeps what it needs to draw the view without the planner (the server's re-export at release,
+    ADR-115): view element `kind: 'exploded'` with `view` (direction, default trimetric), `explode` {variant, label,
+    planner version, model key, STEP fingerprint, moves per solid, parts shown, smart lines per mode as 3D
+    polylines}, `explode_lines` (simple / all / off) and `sketch` (hand lines). Its drawn lines go in the drawing
+    file like any view's, with the projected smart lines.
+  - Drawing: `xq.render_exploded` moves the engine's solids by their location only (no geometry copied) and draws
+    them with exact lines from the view's direction, the whole model's small-part cutoff, and the repeated-solid
+    build (AOI cold 122 s -> 66 s). Smart lines are the viewer's own lines at full explode (`pickedTrailLines`,
+    from each part's box centre, `blockTrails` for subassemblies), projected onto the view, thin chain (`expl`).
+    Every step runs along one model axis (ADR-111), so every line is orthogonal.
+  - Hand lines: "Draw explode line" (two clicks on the sheet) adds a line bent onto the nearest model axis as seen on
+    the view; "Edit lines by hand" copies the smart lines shown into hand lines and turns the smart lines off, so
+    each can be deleted; "Delete last hand line". Kept in the view's model units on the element, so they stay put
+    over a redraw, a move or a scale change. Turning a view with hand lines is refused until they are deleted.
+  - Out of date (ADR-114): a new plan, direction or display draws the view again; a changed model (another STEP
+    fingerprint) leaves it blank with "Out of date: model or explode plan changed" until the editor's planner runs
+    on the new copy, then `replan_exploded` gives every such view the new plan of its variant (hand lines stay).
+  - Phase 2 (later) edits the same plan the drawing keeps and also writes sparkCAD's explode file. ADR-108 said Phase
+    3 reads that file. It is made by the same planner from the same kind of copy, so it holds the same steps by
+    construction, but a drawing made from Fusion has no vault copy yet and its part ids are the server's, not the
+    engine's solids. Planning on the engine's own copy works offline and on the first drawing.
+- New editor controls (Daniel's W1a asked for hand sketch lines; flagged per ADR-072): the Exploded views cards;
+  for a selected exploded view, Explode lines (Simple / All / Off), Looks from (trimetric, isometric, front, right,
+  top), Draw explode line, Edit lines by hand, Delete last hand line.
+- Results (cloud 4 CPU, render log 2026-12-12): copy FH-200 1.6 s, RTR V2 91 s, AOI 103 s (background, then cached);
+  plan (Node) FH-200 1.5 s, RTR V2 20 s, AOI 85 s; one exploded view FH-200 about 6 s, AOI 66 s cold / 25 s cached.
+- Rejected: porting the planner to Python (two planners again, ADR-108); reading the vault's explode file for Phase
+  3 (above); a picture of the viewer's explode (never a picture, ADR-114); new geometry for moved parts (moving the
+  location reuses the engine's repeated-solid build).
+- Supersedes: ADR-091's planner code (`vieweng/asmplan.py`, `tests/test_asmplan.py` deleted here, with
+  `xq.name_is_fastener`, the name rule kept only for it); SPEC GAP "exploded views on sheets".
+- Rejected (W4): the editor downloading the script from sparkCAD at sign-in (W4b, picked first, then dropped the same
+  day once Daniel said the planner is not private: it added an IAP route and a sign-in step for no gain); making
+  this repo private (W4c).
+- Reopen if: the planner becomes private, or the explode file must be the source for drawings once Phase 2 saves
+  engineer edits there.
+
+## ADR-128: Only sparkCAD Engineers use the drawing editor; sign in once, kept in memory for 12 hours (2026-12-12, Daniel, X1a)
+- Status: Accepted; its Read-only "view only" mode is replaced by ADR-132 (Read-only users get nothing in the editor).
+- Daniel (X1a, 2026-12-12): "Only engineers will install and have the editor, but just in case anyone does get it, it
+  should have sign in once and remember you until you close the app or after a time frame."
+- Decision:
+  - The editor asks for the platform sign-in (the same sparkCAD email and password as Save to vault) before it shows
+    the drawing (`drawing_editor/access.py`). The server decides the level, never the PC: `vault_client.access()` asks
+    `/auth/v1/user` who the token is, then the platform's own `is_app_admin(uid, 'spark_cad')` (the check every vault
+    call makes through `scad__engineer`) and, if that says no, the user's own `app_memberships` row for `spark_cad`.
+    No new IAP endpoint is needed.
+  - Engineer: everything. Read-only: view only (sheet tabs, zoom; edit buttons and the side panel hidden; every other
+    command refused with "Only sparkCAD Engineers can edit, save or send drawings to the vault."). No sparkCAD row:
+    told so, the drawing is not shown. No `http` vault in `vault.json`: told the PC has no sign-in set up, nothing can
+    be edited (fails closed). `Session` used as a library (tests) has no gate.
+  - Sign in once: the Fusion add-in's sign-in (once per Fusion session) is handed to the editor it opens in the
+    environment variable `SRDRAWING_SIGN_IN` (access token, its expiry, sign-in time, email), read and removed at
+    start, never a file. Only the access token goes over: the platform turns a refresh token over each time it is used,
+    so two processes sharing one would sign each other out. The add-in renews its session first when less than 30
+    minutes are left, so a handed token reaches the vault for about an hour; after that, Save to vault or Open from vault
+    signs the editor out and its card asks for the password once more (the drawing and its changes stay).
+  - The sign-in lasts until the app closes (memory only, in Fusion and in each editor window) or `sign_in_hours` pass
+    since the sign-in, whichever is first. `sign_in_hours` is a `vault.json` key, default 12 (one workday), so it is
+    easy to change. Fusion's dialog asks again after the limit too.
+  - The Save to vault and Open from vault dialogs lose their own email and password boxes: the editor's sign-in is the
+    one login (one path per result).
+  - The vault still refuses non-Engineers on every call (IAP `scad__engineer`); this gate is the second lock.
+- Not done: a level change on the server mid-session is seen at the next sign-in (vault calls are refused at once by
+  the server anyway). No sign-out button (none asked for; closing the editor signs out).
+- Reopen if: the platform turns off refresh token rotation (then one shared session could be handed over), or Daniel
+  wants a single editor window for all drawings (then one sign-in per Fusion session covers vault calls too).
+
+## ADR-129: The 3D explode window edits an exploded view's steps in the drawing editor (2026-12-12, Daniel, W1a, builds ADR-108 Phase 2)
+- Status: Accepted (built on `claude/project-thread-vtliso`, PR into `feat/claude/drawing-pack`). Daniel's W1a: Phase 3
+  first (ADR-123), then Phase 2; T3a asked for the 3D explode window with axis-locked drag, multi-select, a step list
+  and undo.
+- Decision:
+  - One new editor control: **Edit explode in 3D…** under a selected exploded view's tools. It opens a full-window
+    3D explode window over the editor (not a second OS window): parts list on the left, the model in the middle,
+    selection, steps and the part's explode line on the right, Lines / Undo / Redo / Fit / Cancel / Done on top.
+  - The 3D part is sparkCAD's own viewer scene (`viewer3d/presentation/cad-scene.ts`, unchanged, with three.js at
+    the IAP's pinned version), so the window looks and moves like the sparkCAD viewer (same shading, edges, triad,
+    dashed smart lines). `tools/explode_bundle/build.sh` builds it with `explode3d.ts` into
+    `SRDrawing/drawing_editor/static/explode-editor.js` (global `SRExplode3D`), committed and shipped like the
+    planner (W4a); its banner lists the sparkCAD files' sha256s. It shows the engine's view copy of the model
+    (ADR-123), so a planner part `p<i>` is engine solid `i`.
+  - Editing: click a part to pick it (a part of a subassembly that the view moves as one block picks the whole
+    block; Alt-click the part alone); Ctrl or Shift-click adds. Dragging a picked part moves every picked part along
+    one model axis: the axis is the one whose picture on screen runs most like the mouse; X, Y or Z changes it while
+    dragging, Shift snaps to 5 mm (else 1 mm), Esc cancels. Each drag adds one step (ADR-108). The step list edits a
+    step's axis, length (minus turns it round, 0 deletes), order, or deletes it; "Back to planner steps" undoes a
+    part's hand edits. A screw's planned steps run along the screw's own axis (ADR-108) and keep it ("Own axis").
+    Undo and Redo work inside the window (Ctrl+Z / Ctrl+Y); Cancel leaves the drawing as it was.
+  - Explode lines: the window shows the smart lines Simple / All / Off; each part's own line can be set Always or
+    Never (ADR-111 line picks), kept per part.
+  - Done sends `set_explode_steps` (one drawing undo step): the view element's `explode` gets `paths` (every solid's
+    steps), `moves` (their sums, what the engine draws), `picks` and `pick_names`, `edited` (solid -> part name for
+    every hand-edited part) and the smart lines for those steps, worked out by the same sparkCAD code as the planner
+    (`tools/explode_bundle/lines.ts`; a test checks the window's lines equal the planner's for unchanged steps). The
+    engine then draws the view again from the model.
+  - Model change (ADR-108): when the editor re-plans a view for a new model, hand-edited steps and line picks are kept,
+    matched to the new model's solids by part name (the k-th solid of a name to the k-th); parts that never had hand
+    edits take the new plan; edited parts that are gone are named in a warning for the engineer to check. The page
+    then works the smart lines out again for the kept steps (`SRExplode3D.linesFor`, no window).
+- Not done here (BACKLOG 2026-12-12): sending the edited explode to sparkCAD so its viewer plays the engineer's
+  explode (ADR-108 "saved to the same explode file": the server's explode file is planned on the server's own view
+  copy, whose part ids are not the engine's solids; plan: Save to vault also sends the engine's view copy and an
+  explode file planned on it, and the viewer prefers that pair; needs an IAP change); engineer-made groups ("Group
+  selected", ADR-111); a step's own start point for a line (lines start at the part's box centre, as in the viewer).
+- Rejected: a separate 3D viewer of our own (two viewers, ADR-105); a free drag in the screen plane (steps must run
+  along one axis, ADR-111); editing the explode on the 2D sheet (no depth, no axis lock).
+- Supersedes: SPEC GAP "editing the explode itself (Phase 2)".
+- Reopen if: the window is too slow on AOI-size models, or sparkCAD's viewer must show the engineer's edits.
+
+## ADR-130: Read-only users can export the drawing PDF to download or print it (2026-12-12, Daniel; amends ADR-128)
+- Status: Superseded by ADR-132 the same day (Daniel: Read-only users get nothing in the editor; compliance).
+- Daniel (2026-12-12): "Read only can download all vault files." In sparkCAD a Read-only user already downloads every
+  file of a released item (checked on staging the same day). In the editor ADR-128 also refused Export PDF, the only
+  way there to get a PDF to save or print.
+- Decision: Export PDF is a view command (`access.VIEW_COMMANDS`), and its button stays in view-only mode. The PDF is
+  written beside the drawing and opened from the "open" link (`/api/file?kind=pdf`), where the browser saves or prints
+  it. The drawing itself is not changed. Edit, Save, Save as, Open, Open from vault, Save to vault and every sheet edit
+  stay Engineers only.
+- Supersedes: ADR-128's "every other command refused" for `export_pdf` only.
+- Reopen if: a Read-only export should carry a "not a controlled copy" mark, or the released PDF in sparkCAD should be
+  the only one people print.
+
+## ADR-131: Hide/show and named explode states live in the editor first; every part in every view links to its BOM row (2026-12-12, Daniel, X4a)
+- Status: Accepted (decided, not built).
+- Context: Daniel's X4 answer and his BOM rule of 2026-12-12, given while the 3D explode window (ADR-129) and the
+  exploded views on the sheet (ADR-123) were being built.
+- Decision:
+  - X4a: part hide/show and named explode states (a saved set of hidden parts plus explode steps, picked by name for
+    a view) are made and kept in the drawing editor first. sparkCAD's viewer shows them later (ADR-105 stays: one
+    3D viewer; the editor's 3D window is an editing tool, ADR-129).
+  - BOM link: every part in every view, exploded views included, links to its BOM row. Balloons take their item
+    number from that row (they store the BOM key, never a typed number; ADR-089, ADR-100), so renumbering or a BOM
+    change moves the numbers on every sheet.
+  - Branch habits here follow workstation D-2026-12-12-branch-delete-by-mode (X3): feeder branches into
+    `feat/claude/drawing-pack` are deleted after they merge; the integration branch is kept and reused (ADR-113).
+- Rejected: building named states in sparkCAD's viewer first (the editor is where the engineer makes the drawing).
+- Reopen if: sparkCAD's viewer must show the engineer's named states before the editor has them.
+
+## ADR-132: Read-only users get nothing in the drawing editor; they view and download drawings in sparkCAD (2026-12-12, Daniel; replaces ADR-130 and ADR-128's view-only mode)
+- Status: Accepted (built on `claude/project-thread-rdv8jw`, PR into `feat/claude/drawing-pack`).
+- Daniel (2026-12-12): "Read only users shouldn't be able to do anything in the drawing editor so there's no reason
+  they should even be using it. That's compliance risk."
+- Decision: only a sparkCAD Engineer gets past the editor's sign-in card. A Read-only login is treated like no access:
+  the card shows "The drawing editor is for sparkCAD Engineers. View and download drawings in sparkCAD." and a link
+  to sparkCAD (the vault URL from `vault.json` + `/spark_cad/`); nothing of the drawing loads (no sheets, no PDF,
+  every `/api/` read and every command refused with 403), and no token is kept for a non-Engineer. The view-only bar,
+  the `edit` classes and `access.VIEW_COMMANDS` are deleted (one path). Read-only users view, download and print
+  released drawings and files in sparkCAD, which they already can (checked on staging 2026-12-12).
+- Supersedes: ADR-130; ADR-128's "Read-only: view only" line. ADR-128's sign-in, 12 h limit and Fusion hand-over stand.
+- Reopen if: someone other than an Engineer needs the editor for a job sparkCAD cannot do.
+## ADR-133: The Fusion Desktop app lock now lives in handbuilt-cad (2026-12-12, Daniel; first written 2026-12-10 in an unpushed workstation-core 7759ae2 refresh)
+- Status: Accepted
+- Context: ADR-054 points at the workstation `fusion-desktop` lock and AGENTS.md at workstation
+  `instructions/projects-AGENTS.md` section 5. Workstation D-2026-12-09-app-locks-moved-out moved both app locks
+  (Fusion Desktop, harness.design) to the handbuilt-cad plugin and dropped that section. The 12-10 refresh that
+  recorded this (then numbered ADR-118) was never pushed; the work-PC cleanup on 2026-12-12 found it (Daniel's pick:
+  keep what newer workstation-core installs do not cover, drop the rest).
+- Decision: The ADR-054 rule is unchanged (take `fusion-desktop` before a script run in the Fusion app or driving the
+  app, check in every 10 min, release when done). Only its home moves: handbuilt-cad `CAD-RULES.md` "App locks",
+  tool `tools/app-lock/app-lock.ps1`. AGENTS.md also gets the two question rules from that refresh (the ⭐ marker,
+  clear-winner picks), which the later 6da010d install did not carry into AGENTS.md.
+- Rejected: keeping the dead workstation pointer.
+- Supersedes: the lock location in ADR-054 (its rule stays).
+- Reopen if: the lock moves again or handbuilt-cad drops it.
+
+## ADR-134: Every BOM cell is locked to the part files except MFR P/N; a model change refreshes the BOM (2026-12-12, Daniel; replaces K1 and N4's "any cell editable")
+- Status: Accepted (built on `claude/project-thread-37yzkw`, PR into `feat/claude/drawing-pack`).
+- Daniel (2026-12-12): "Lock all cells in the bom from direct edits except the mfr part number field. There's no
+  reason to edit anything else. The mfr part number is optional so it'll only populate if that property is saved for
+  a part, otherwise it'll be blank. All other cells should be tied to the part files data and not editable." Why:
+  "This forces engineers to use the correct parts in any model": a BOM error is fixed in the model, never on the
+  drawing.
+- Decision:
+  - ITEM, QTY, PART NUMBER, DESCRIPTION, MATERIAL / FINISH (and the shown flag) come from the part files only.
+    `edit_bom_row` refuses them with "locked to the part file: change it in the model, then click SR Drawing";
+    `add_bom_row` on an existing row cannot change them. The typed CSV BOM loader (`load_bom_csv`) is deleted (one
+    path: rows come from the model, `generate_sheet.model_bom_rows`).
+  - MFR P/N is the one typed cell. Its linked value is the N4 rule (ADR-088: a bought part's own Fusion part number,
+    else blank). An engineer types it in the BOM item panel; the row keeps the part's value beside it
+    (`mfr_linked`, `mfr_edited`). The editor shows a blue * after a typed MFR P/N (screen only; the PDF prints the
+    value without a mark) and the row's right-click menu has **Reset to linked**. Typing the part's value back is a
+    reset.
+  - Model changes (SPEC step 8, BOM part): when the editor opens a drawing beside a Fusion read of the same design
+    (same part number, or the drawing was made in that read), every locked cell is refreshed from the read
+    (`refresh_bom`). Rows match by component name, then row key, then part number, so they keep their key and balloons keep following them
+    (ADR-131). Item numbers stay, except that a removed row's gap is closed (1..n again; balloon numbers follow). Typed MFR P/N stay; the part's new value goes beside them.
+    New parts are added at the end, parts gone from the model are removed with their balloons.
+    Each added, changed or removed row is flagged: green or orange tint on the sheet (screen only), a "BOM changes
+    from the model to check" list in the BOM panel saying what changed, and **Mark checked** in the right-click menu.
+    The drawing's recorded STEP fingerprint (`drawingfile.check_fingerprint`) adds "Model changed since this
+    drawing was saved". A refresh is not an undo step: the BOM always follows the model.
+  - Rows from the model now key a part with no part number by its component name (`name:<component>`), not by its
+    place in the list, so a refresh finds them again.
+  - No new toolbar button or dialog: the MFR box sits in the existing BOM item panel and the right-click row menu
+    is the one Daniel asked for in N4.
+- Supersedes: K1 (asterisk + relink on any edited cell) and ADR-088's "every cell stays editable"; ADR-002's spec-file
+  override.
+- Left open: the views are not redrawn from the new model when an old drawing is reopened (SPEC step 8 views part,
+  still a GAP); a drawing opened from the vault without a Fusion read is not refreshed (no model data beside it).
+- Reopen if: a BOM cell other than MFR P/N must legitimately differ from the part file.

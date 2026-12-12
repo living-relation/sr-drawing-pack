@@ -47,6 +47,7 @@ def rollup_components(components):
                 'qty': 0,
                 'shown': False,
                 'component': rec.get('component') or ident,
+                'name': _text(rec, 'component_name', 'name'),
                 'thumbnail': rec.get('thumbnail'),
                 'tips': [],
             })
@@ -76,11 +77,17 @@ def rollup_components(components):
 
 
 def layout_balloons(view, tips, pattern, reverse, blockers, sheet, magnetic, radius=None):
-    """(placements, lines). placements are (x, y, ax, ay) in sheet millimetres.
+    """(placements, lines). placements are (x, y, ax, ay) in sheet millimetres, in the order of `tips`.
 
     Balloons sit outside the view on the chosen pattern and move until they
     clear each other and the blockers (other views, the title block, the BOM).
     radius: the largest balloon drawn (a 3-digit item number is wider than BALLOON_R).
+
+    Leaders do not cross (handbuilt-cad DRAWING-RULES 27, `asm.place_balloons`): each balloon takes the place on
+    the pattern that follows the order of the leader tips round the view (Square: a ring round the view, each
+    balloon pulled toward the point straight out from its tip, then spread so none touch; Top / Bottom: left to
+    right; Left / Right: bottom to top; Circular: round the circle), and any two leaders that still cross after the
+    blockers moved them swap places (`untangle`). Reverse turns the order round only when no tip is known.
     """
     clear = max(CLEAR, float(radius) + 1.2) if radius else CLEAR
     if pattern not in LAYOUTS:
@@ -89,28 +96,207 @@ def layout_balloons(view, tips, pattern, reverse, blockers, sheet, magnetic, rad
     n = len(tips)
     if n == 0:
         return [], []
-    slots = _slots(x, y, w, h, n, pattern)
-    if reverse:
-        slots = list(reversed(slots))
+    known = any(_known(tip) for tip in tips)
+    anchors = [_tip_xy((x, y, w, h), tip, i, n) for i, tip in enumerate(tips)]
+    if pattern == 'square' and known:
+        slots = _ring_slots((x, y, w, h), anchors, clear, blockers, sheet)
+    else:
+        slots = _slots(x, y, w, h, n, pattern)
+        if known:
+            slots = _ordered(slots, anchors, pattern, (x + w / 2.0, y + h / 2.0))
+        elif reverse:
+            slots = list(reversed(slots))
     width, height = sheet
     placed = []
     centers = []
-    for (sx, sy, side), tip in zip(slots, tips):
+    for (sx, sy, side), (ax, ay) in zip(slots, anchors):
         px, py = _clear(sx, sy, (x, y, w, h), blockers, centers, (width, height), clear)
-        ax, ay = _tip_xy((x, y, w, h), tip, len(placed), n)
         placed.append((px, py, ax, ay, side))
         centers.append((px, py))
+    if known:
+        placed = untangle(placed)
     lines = []
     if magnetic and pattern != 'circular':
         lines = _magnetic_lines(placed)
     return [(px, py, ax, ay) for px, py, ax, ay, _side in placed], lines
 
 
+def _known(tip):
+    return isinstance(tip, dict) and 'x' in tip and 'y' in tip or isinstance(tip, (list, tuple)) and len(tip) == 2
+
+
+def _ordered(slots, anchors, pattern, center):
+    """The pattern's slots given to the tips in the same order the tips lie in, so leaders do not cross."""
+    n = len(anchors)
+    if pattern in ('top', 'bottom'):
+        order = sorted(range(n), key=lambda i: anchors[i][0])
+        spots = sorted(slots, key=lambda s: s[0])
+    elif pattern in ('left', 'right'):
+        order = sorted(range(n), key=lambda i: anchors[i][1])
+        spots = sorted(slots, key=lambda s: s[1])
+    else:
+        cx, cy = center
+        order = sorted(range(n), key=lambda i: math.atan2(anchors[i][1] - cy, anchors[i][0] - cx))
+        spots = sorted(slots, key=lambda s: math.atan2(s[1] - cy, s[0] - cx))
+        # Turn the ring of spots to the rotation that keeps the leaders shortest.
+        best = min(range(n), key=lambda k: sum(math.hypot(spots[(j + k) % n][0] - anchors[order[j]][0],
+                                                          spots[(j + k) % n][1] - anchors[order[j]][1])
+                                               for j in range(n)))
+        spots = [spots[(j + best) % n] for j in range(n)]
+    out = [None] * n
+    for j, i in enumerate(order):
+        out[i] = spots[j]
+    return out
+
+
+def _ring_slots(view, anchors, clear, blockers, sheet):
+    """One spot per tip on a ring round the view (handbuilt-cad `asm.place_balloons`, credit: handbuilt-cad, read
+    only, ADR-009). Each tip is carried straight out from the ring's centre onto the ring; the spots are then spread
+    along the ring, in tip order, until no two are closer than a balloon and its gap. More tips than one ring holds
+    go onto nested rings further out. Returns (x, y, side) per tip, in tip order."""
+    x, y, w, h = view
+    pad = max(PAD, clear + 1.3)
+    gap = 2.0 * clear
+    cx, cy = x + w / 2.0, y + h / 2.0
+    order = sorted(range(len(anchors)), key=lambda i: math.atan2(anchors[i][1] - cy, anchors[i][0] - cx))
+    per0 = 2.0 * ((w + 2 * pad) + (h + 2 * pad))
+    tiers = max(1, int(math.ceil(len(anchors) * gap * 1.45 / per0)))
+    out = [None] * len(anchors)
+    while True:
+        spots = []
+        for t in range(tiers):
+            grow = pad + t * (gap + 1.0)
+            ring = (x - grow, y - grow, x + w + grow, y + h + grow)
+            members = order[t::tiers]
+            spots += list(zip(members, _spread_on_ring(ring, [anchors[i] for i in members], gap * 1.45)))
+        if tiers >= 8 or _spots_clear(spots, gap):
+            break
+        tiers += 1
+    for i, (sx, sy, side) in spots:
+        out[i] = (sx, sy, side)
+    return out
+
+
+def _spots_clear(spots, gap):
+    pts = [(p[0], p[1]) for _i, p in spots]
+    for a in range(len(pts)):
+        for b in range(a + 1, len(pts)):
+            if math.hypot(pts[a][0] - pts[b][0], pts[a][1] - pts[b][1]) < gap - 0.05:
+                return False
+    return True
+
+
+def _spread_on_ring(ring, anchors, spacing):
+    """Spots on the rectangle `ring` (x0, y0, x1, y1), one per anchor, each first where the line from the centre to
+    its anchor meets the ring, then pushed apart along the ring (order kept) until each pair is `spacing` apart."""
+    x0, y0, x1, y1 = ring
+    W, H = x1 - x0, y1 - y0
+    per = 2.0 * (W + H)
+    cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+    if not anchors:
+        return []
+
+    def to_ring(p):
+        dx, dy = p[0] - cx, p[1] - cy
+        if abs(dx) < 1e-9 and abs(dy) < 1e-9:
+            dx = 1.0
+        t = min((W / 2.0) / abs(dx) if dx else 1e9, (H / 2.0) / abs(dy) if dy else 1e9)
+        qx, qy = cx + dx * t, cy + dy * t
+        if abs(qy - y0) < 1e-6:
+            return qx - x0
+        if abs(qx - x1) < 1e-6:
+            return W + (qy - y0)
+        if abs(qy - y1) < 1e-6:
+            return W + H + (x1 - qx)
+        return 2 * W + H + (y1 - qy)
+
+    def from_ring(s):
+        s %= per
+        if s < W:
+            return x0 + s, y0, 'bottom'
+        s -= W
+        if s < H:
+            return x1, y0 + s, 'right'
+        s -= H
+        if s < W:
+            return x1 - s, y1, 'top'
+        s -= W
+        return x0, y1 - s, 'left'
+
+    pos = [to_ring(a) for a in anchors]
+    ids = list(range(len(pos)))
+    n = len(pos)
+    for _pass in range(3000):
+        pairs = sorted(zip(pos, ids))
+        pos = [p for p, _i in pairs]
+        ids = [i for _p, i in pairs]
+        moved = False
+        for k in range(n if n > 1 else 0):
+            j = (k + 1) % n
+            d = (pos[j] - pos[k]) % per
+            if d < spacing - 1e-6:
+                push = (spacing - d) / 2.0 + 0.01
+                pos[k] -= push
+                pos[j] += push
+                moved = True
+        pos = [p % per for p in pos]
+        if not moved:
+            break
+    out = [None] * n
+    for p, i in zip(pos, ids):
+        out[i] = from_ring(p)
+    return out
+
+
+def crosses(p1, p2, p3, p4):
+    """True when segment p1-p2 crosses segment p3-p4 (handbuilt-cad `asm._cross`)."""
+    def o(a, b, c):
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    return o(p1, p2, p3) * o(p1, p2, p4) < 0 and o(p3, p4, p1) * o(p3, p4, p2) < 0
+
+
+def untangle(placed, passes=200):
+    """Swap the balloons of any two leaders that cross. Two crossing straight leaders swapped never cross and are
+    shorter together, so this ends. placed: (x, y, ax, ay, side) tuples; the tips stay, the balloons move."""
+    placed = list(placed)
+    for _pass in range(passes):
+        swapped = False
+        for i in range(len(placed)):
+            for j in range(i + 1, len(placed)):
+                a, b = placed[i], placed[j]
+                if crosses((a[0], a[1]), (a[2], a[3]), (b[0], b[1]), (b[2], b[3])):
+                    placed[i] = (b[0], b[1], a[2], a[3], b[4])
+                    placed[j] = (a[0], a[1], b[2], b[3], a[4])
+                    swapped = True
+        if not swapped:
+            break
+    return placed
+
+
+TIP_MIN_SEP = 4.0  # leader tips at least this far apart on the page (mm), else "crowded" (handbuilt-cad asm.py)
+
+
+def balloon_counts(placed, radius):
+    """{'placed', 'overlaps', 'crowded', 'crossings'} for one view's balloons (handbuilt-cad `BalloonLog`,
+    DRAWING-RULES 27 and 30). placed: (x, y, ax, ay) tuples; radius: the balloon radius."""
+    out = {'placed': len(placed), 'overlaps': 0, 'crowded': 0, 'crossings': 0}
+    for i in range(len(placed)):
+        for j in range(i + 1, len(placed)):
+            a, b = placed[i], placed[j]
+            if math.hypot(a[0] - b[0], a[1] - b[1]) < 2 * radius + 0.5:
+                out['overlaps'] += 1
+            if math.hypot(a[2] - b[2], a[3] - b[3]) < TIP_MIN_SEP * 0.6:
+                out['crowded'] += 1
+            if crosses((a[0], a[1]), (a[2], a[3]), (b[0], b[1]), (b[2], b[3])):
+                out['crossings'] += 1
+    return out
+
+
 def _identity(rec):
     pn = _text(rec, 'part_number', 'pn')
     if pn:
         return 'pn:' + pn
-    name = _text(rec, 'name')
+    name = _text(rec, 'name', 'component_name')
     if name:
         return 'name:' + name
     key = _text(rec, 'key')

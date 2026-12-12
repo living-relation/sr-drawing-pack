@@ -37,7 +37,7 @@ BUILTIN_SIZES = {
 # Drawing-wide view settings kept with the title fields (see sheet2d.viewsheet).
 VIEW_OPTIONS = ('min_line_mm', 'small_feature_mm', 'small_part_pct', 'view_preset', 'projection')
 # Save to vault's Part type pick, kept with the drawing (G9a, ADR-092; values in srdp_lifecycle.package).
-DRAWING_OPTIONS = ('part_type',)
+DRAWING_OPTIONS = ('part_type', 'model_views', 'bom_removed')
 TITLE_FIELDS = (
     'project', 'title', 'pn', 'rev', 'material', 'scale', 'units', 'date', 'drawn', 'drawn_date', 'approved',
     'approved_date', 'source', 'tol',
@@ -249,7 +249,8 @@ def resolved_title(doc, sheet, sheet_no, n_sheets):
     info = title_info(dict(doc.properties))
     info['units'] = info.get('units') or 'mm'
     if not info.get('material'):
-        info['material'] = 'SEE BOM'
+        # SEE BOM only points somewhere when there is a BOM; a part drawing leaves it blank.
+        info['material'] = 'SEE BOM' if doc.bom else ''
     if sheet.get('scale'):
         info['scale'] = sheet['scale']
     elif not info.get('scale'):
@@ -490,6 +491,9 @@ def document_warnings(doc):
                 warnings.append('note flag %s has no note' % el.get('id'))
     _annotation_warnings(doc, warnings)
     _faceted_warnings(doc, warnings)
+    from .layoutcheck import balloon_warnings, layout_warnings
+    warnings.extend(layout_warnings(doc))
+    warnings.extend(balloon_warnings(doc))
     return warnings
 
 

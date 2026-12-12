@@ -11,8 +11,9 @@ editor. Every step in between is automatic and runs in a fixed order; none of th
 ## Run
 
 1. Click **SR Drawing** on the **SR Tools** tab in the Design workspace. With a real (`http`) vault, the first
-   click in a Fusion session asks for the vault login; leave it blank for a DRAFT drawing. Otherwise there is no
-   dialog.
+   click in a Fusion session asks for the sparkCAD sign-in (it lasts until Fusion closes or `sign_in_hours` pass,
+   default 12) and hands it to the editor, so you sign in once (ADR-128). Leave it blank for a DRAFT drawing; the
+   editor then asks you to sign in. Otherwise there is no dialog.
 2. The add-in then, in order and without asking:
    1. takes vault part numbers for made parts with a blank part number and writes them into Fusion
       (fasteners and parts with a maker's number count as bought and keep their number);
@@ -30,10 +31,9 @@ editor. Every step in between is automatic and runs in a fixed order; none of th
 When the drawing is ready, press **Save to vault** in the editor. Pick the **Part type** from sparkCAD's own list (laser / plasma
 cut, CNC router, tube laser, 3D print MJF or FFF, cable, assembly, other, or whatever sparkCAD's Engineers have set up;
 ADR-092, ADR-109). The list is read from sparkCAD when you sign in and kept for offline use. The type sets which
-outputs are ticked and what the DXF holds (views only at 1:1 for types that need a DXF or an NC program; the full sheet
-for the rest), the drawing file keeps the pick, and sparkCAD sets it on the item when you save, so its required-files
-checklist applies. Before you pick, it follows the part number's kind (ASY / SUB assembly, CBL cable, else other). Tick the outputs, attach maker files made by other software (.nc, G-code, .3mf or .gcode.3mf) by path, log in if the vault asks, and press
-**Save to vault**. The editor writes the PDF (and DXF or drawing file when ticked), builds the package folder
+outputs are ticked, the drawing file keeps the pick, and sparkCAD sets it on the item when you save, so its required-files
+checklist applies. Before you pick, it follows the part number's kind (ASY / SUB assembly, CBL cable, else other). Tick the outputs, attach maker files made by other software (Fusion's DXF, .nc, G-code, .3mf or .gcode.3mf) by path, and press
+**Save to vault**. The editor writes the PDF (and the drawing file), builds the package folder
 with the hand-over record (`docs/engine/handover-schema.md`) and uploads it through the vault client. The test
 vault stores it. With the real vault (http), the package goes to the IAP sparkCAD vault (ADR-107): sparkCAD takes the
 hand-over record as is, checks it (a number it issued, every file made from the STEP fingerprint), opens the item (a new
@@ -51,7 +51,7 @@ file (`.srdrawing`) is always sent, so the item can be opened again.
 ## Open from vault (in the editor)
 
 To change a drawing already in sparkCAD, press **Open from vault…** beside Open, type its part number (for example
-PRT-0017) and log in if asked. sparkCAD checks the item out to you; a released item gets a new change ("Opened in
+PRT-0017). sparkCAD checks the item out to you; a released item gets a new change ("Opened in
 SR Drawing"). It refuses an item someone else holds, an obsolete one, or one never saved from SR Drawing (open its
 design in Fusion and click SR Drawing instead). The editor downloads the drawing file and the STEP it was drawn
 from into `vault-work\<part number>` in the settings folder (an older copy there is kept as `.old-<time>`), checks
@@ -83,11 +83,28 @@ same one its web pages carry; ask the platform admin for both):
 | `files_path` | The platform's file service; default `/spark_pdm_files` |
 | `fake_folder` | Folder of the test vault; default `fake-vault` in the settings folder |
 | `timeout_s` | Seconds to wait for the vault (default 10); `upload_timeout_s` for each file sent (default 300) |
+| `sign_in_hours` | How long a sign-in lasts in Fusion and in the editor, from the moment you sign in (default 12, one workday; ADR-128) |
 
 With `http`, clicking SR Drawing asks once per Fusion session for your sparkCAD email and password (your platform
-login; leave it blank to make a DRAFT drawing), and Save to vault in the editor asks again. Taking numbers and saving
-need the sparkCAD Engineer level. Nothing is stored on the PC; the session is renewed while the editor is open. The
-vault records who took each number and who saved (the platform user, not the PC user). What the add-in says when the
+login; leave it blank to make a DRAFT drawing). Taking numbers and saving need the sparkCAD Engineer level.
+
+## Who can use the editor (ADR-128)
+
+The editor opens on a **Sign in to sparkCAD** card, unless Fusion just handed over its sign-in. The server says what
+the login may do, never the PC:
+
+| sparkCAD access | In the editor |
+|---|---|
+| Engineer | everything: edit, save, export, Save to vault, Open from vault |
+| Read-only | nothing: the sign-in card says the editor is for sparkCAD Engineers and links to sparkCAD, where they view, download and print drawings; no sheet, PDF or command (ADR-132) |
+| none | told the login has no sparkCAD access; the drawing is not shown |
+| no `http` vault in `vault.json` | told the PC has no sparkCAD sign-in set up; nothing can be edited |
+
+The header shows who is signed in, the level and until when. The sign-in lives only in the editor's memory (never on
+disk) and ends when the editor closes or `sign_in_hours` pass since you signed in; then the card asks again and your
+unsaved changes stay. The sign-in handed over from Fusion reaches the vault for about an hour; after that, Save to vault
+or Open from vault asks for the password once more. The vault also refuses non-Engineers on every call, so this is the
+second lock. The vault records who took each number and who saved (the platform user, not the PC user). What the add-in says when the
 vault says no:
 
 | Vault answer | Message |

@@ -10,11 +10,12 @@ import tempfile
 
 from sheet2d.commands import execute
 from sheet2d.drawingfile import numbered_path
+from sheet2d import stampmap
 from sheet2d.model import DrawingDocument, layout_bom
 from sheet2d.scene import build_scene
 from sheet2d.viewsheet import project_display, register_view_geometry, view_geometry
 
-from . import docio, exports, links
+from . import docio, explode_panel, exports, links, palette_panel
 
 UNDO_DEPTH = 50
 # A view made with no frame yet (a new projected view) is projected for this frame size, sheet mm.
@@ -23,25 +24,37 @@ NEW_VIEW_FRAME = {'w': 120.0, 'h': 90.0}
 SPLIT_AT = {'anchor': 'free', 'x1': 412.0, 'ytop': 245.0, 'max_height': 60.0}
 # Accepted detail views: just above the section view, then to its left.
 DETAIL_SLOTS = ((312.0, 176.0, 78.0, 32.0), (220.0, 176.0, 78.0, 32.0))
-ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'accept_suggestion',
-                'dismiss_suggestion', 'set_view_options', 'set_view_preset')
+ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'accept_suggestion', 'reset_bom_mfr',
+                'check_bom_row',
+                'dismiss_suggestion', 'set_view_options', 'set_view_preset',
+                'add_explode_line', 'delete_explode_line', 'explode_lines_to_hand')
 
 
 class Session(object):
-    def __init__(self, doc, path=None, step=None, out_dir=None, source=None, work=None):
+    def __init__(self, doc, path=None, step=None, out_dir=None, source=None, work=None, access=None):
         """step: the STEP file the views are drawn from (the model), or None; with it new views and display
         changes are drawn again with exact lines. source: the STEP name and fingerprint the views come from
         ({'step_name', 'step_sha256'}), recorded
         when the drawing is saved as .srdrawing; None when not known. work: the SR Drawing flow's record
         (srdp_lifecycle.flow.load_work) when the drawing came from Fusion; it carries the flags shown to the
-        engineer and what Save to vault needs. None for a drawing opened from a file."""
+        engineer and what Save to vault needs. None for a drawing opened from a file. access: the sign-in gate
+        (access.Access, ADR-128); the editor window always has one, None only where this class is used as a library."""
+        self.access = access
         self.work = work
         self.vault_client = None
         self.step = step
         self.path = path
         self.out_dir = out_dir
         self.source = dict(source) if source else dict(docio.NO_SOURCE)
+        self.panel = palette_panel.ModelViews(self)
+        self.explode = explode_panel.ExplodeViews(self)
+        # The Fusion read this editor was opened beside (occurrences.json + the numbered records): the BOM's
+        # source. Kept when another drawing is opened, so a saved drawing of the same design refreshes (ADR-134).
+        folder = (work or {}).get('folder')
+        self.model_read = folder if folder and os.path.isfile(os.path.join(folder, 'occurrences.json')) else None
+        self.bom_note = None
         self._open_doc(doc)
+        self._refresh_bom()
 
     # ---- state ----
     def _open_doc(self, doc):
@@ -60,6 +73,38 @@ class Session(object):
     def can_undo(self):
         return bool(self.undo_stack)
 
+    # ---- BOM tied to the part files (ADR-134) ----
+    def _refresh_bom(self):
+        """Refresh every locked BOM cell from the model when this drawing belongs to the Fusion read beside it
+        (same part number, or the drawing was made in that read). Typed MFR P/N stay; added, changed and removed
+        rows are flagged. Not an undo step: the BOM always follows the model."""
+        self.bom_note = None
+        read = self.model_read
+        if not read or not self.doc.get('bom'):
+            return None      # no model beside it, or a part drawing (no BOM, ADR-121)
+        from generate_sheet import drawing_number, model_bom_rows, view_step
+        pn = ((self.doc.get('properties') or {}).get('pn') or '').strip()
+        made_here = bool(self.path) and os.path.normcase(os.path.dirname(os.path.abspath(self.path))) == \
+            os.path.normcase(os.path.abspath(read))
+        if not made_here and not (pn and pn == drawing_number(read)):
+            return None      # another design's drawing: its BOM is not this model's
+        rows = model_bom_rows(read)
+        if not rows:
+            return None
+        out = execute(self.doc, 'refresh_bom', {'components': rows})
+        report = out['result']
+        model = 'unknown'
+        step = view_step(read)
+        if step and (self.source or {}).get('step_sha256'):
+            from sheet2d.drawingfile import check_fingerprint
+            model = check_fingerprint({'source': self.source}, step)
+        self.bom_note = {'model': model, 'added': len(report['added']), 'changed': len(report['changed']),
+                         'removed': len(report['removed']), 'balloons_removed': report['balloons_removed']}
+        if not report['unchanged']:
+            self.doc = out['document']
+            self.dirty = True
+        return report
+
     def make_geometry(self, name, key=None, el=None):
         """Project the model for view `name` and register its lines. None without a model.
         el: the view element whose frame and display (mode, quality, tangent edges) the lines are made for."""
@@ -70,6 +115,12 @@ class Session(object):
             from sheet2d.engines import default_quality
             el = self._element_with_geom(key) or dict(NEW_VIEW_FRAME,
                                                       quality=default_quality(self.doc.get('properties')))
+        from sheet2d.engines import display_of
+        ready = self.panel.lines_for(name, display_of(el))
+        if ready is not None:
+            # Drawn already by the Model views panel (ADR-120): no engine run.
+            register_view_geometry(key, dict(ready))
+            return key
         register_view_geometry(key, project_display(self.step, name, el, self._small_pct()))
         return key
 
@@ -111,8 +162,8 @@ class Session(object):
                     continue
                 key = el.get('geom')
                 geom = view_geometry(key)
-                if geom is None or el.get('kind') in ('detail', 'section'):
-                    continue  # a section is made from its cut (_sync_sections)
+                if geom is None or el.get('kind') in ('detail', 'section', 'exploded'):
+                    continue  # a section is made from its cut, an exploded view from its plan (_sync_sections)
                 want = display_of(el)
                 have = display_of(geom)
                 if want == have and geometry_pct(geom) == pct:
@@ -136,12 +187,24 @@ class Session(object):
         return done + self._sync_sections(doc)
 
     def _sync_sections(self, doc):
-        """Section views (ADR-117) whose cut, parent, switch or display changed are made again from the model.
+        """Section views (ADR-117) whose cut, parent, switch or display changed are made again from the model,
+        and exploded views (ADR-123) whose plan, direction or display changed are drawn again.
         Without the model they stay blank with "Out of date" (never old lines)."""
         if self.step is None:
             return []
-        from sheet2d.viewsheet import refresh_sections
-        return refresh_sections(doc, self.step)
+        from sheet2d.viewsheet import refresh_exploded, refresh_sections
+        return refresh_sections(doc, self.step) + refresh_exploded(doc, self.step)
+
+    def _turn_exploded(self, doc, vid, view):
+        out = execute(doc, 'place_view', {'id': vid, 'view': view})
+        doc = out['document']
+        self._sync_sections(doc)
+        sheet, el = links.find_view(doc, vid)
+        cx, cy = links.centre(el)
+        links._resize(doc, sheet, el)
+        el['x'] = round(cx - float(el['w']) / 2.0, 4)
+        el['y'] = round(cy - float(el['h']) / 2.0, 4)
+        return doc, out['result']
 
     def _set_view_display(self, a):
         """One view's display mode, quality and tangent edges; its lines are made again to match. Undo puts
@@ -213,6 +276,10 @@ class Session(object):
     def command(self, name, args=None):
         """Run one command; returns its result. Raises ValueError for a bad command or bad arguments."""
         args = dict(args or {})
+        if self.access is not None:
+            self.access.check(name)      # ADR-128: only sparkCAD Engineers change anything
+            if name == 'sign_in':
+                return self._sign_in(args)
         try:
             return self._command(name, args)
         except (KeyError, TypeError) as exc:
@@ -230,6 +297,36 @@ class Session(object):
             if self.selected_view == a['id']:
                 self.selected_view = None
             return result
+        if name == 'place_model_view':
+            made = self._edit(lambda d: self.panel.place(d, a))
+            self.selected_view = made['id']
+            return made
+        if name == 'explode_plan':
+            # The explode planner's answer from the page (ADR-123): kept for the panel, not a drawing edit.
+            return self.explode.set_plan(a.get('plan'))
+        if name == 'place_exploded_view':
+            made = self._edit(lambda d: self.explode.place(d, a))
+            self.selected_view = made['id']
+            return made
+        if name == 'replan_exploded':
+            return self._edit(self.explode.replan)
+        if name == 'explode_editor_data':
+            # The 3D explode window (ADR-129) opens on one exploded view: read-only.
+            return self.explode.editor_data(self.doc, a['id'])
+        if name == 'set_explode_steps':
+            return self._edit(lambda d: self.explode.set_steps(d, a))
+        if name == 'set_explode_lines':
+            _s, el = links.find_view(self.doc, a['id'])
+            if el.get('kind') != 'exploded':
+                raise ValueError('explode lines are for exploded views')
+            return self._engine('place_view', {'id': a['id'], 'explode_lines': a.get('lines')})
+        if name == 'set_explode_direction':
+            _s, el = links.find_view(self.doc, a['id'])
+            if el.get('kind') != 'exploded':
+                raise ValueError('the direction is set here for exploded views only')
+            if el.get('sketch'):
+                raise ValueError('this view has hand-drawn explode lines; delete them before turning the view')
+            return self._edit(lambda d: self._turn_exploded(d, a['id'], a.get('view')))
         if name == 'project_view':
             made = self._edit(lambda d: links.project_view(d, a['id'], a['side'], self.make_geometry))
             self.selected_view = made
@@ -277,6 +374,9 @@ class Session(object):
                 raise ValueError('no BOM row %r' % key)
             self.selected_row = key
             return {'key': key}
+        if name == 'edit_bom_mfr':
+            # The one typed BOM cell (ADR-134): engineers only, one undo step.
+            return self._engine('edit_bom_row', {'key': a.get('key') or self.selected_row, 'mfr': a.get('mfr')})
         if name == 'set_view_display':
             return self._set_view_display(a)
         if name == 'set_editor_window':
@@ -305,15 +405,13 @@ class Session(object):
             self.path = path
             self.source = opened['source']
             self._open_doc(opened['document'])
+            self._refresh_bom()
+            self.panel.start()
+            self.explode.start()
             return {'path': path}
         if name == 'export_pdf':
             out = exports.export_pdf(self.doc, a.get('path') or self._beside('.pdf'))
             self.exports['pdf'] = out['path']
-            return out
-        if name == 'export_dxf':
-            out = exports.export_dxf(self.doc, a.get('path') or self._beside('.dxf'),
-                                     a.get('content') or self.dxf_default())
-            self.exports['dxf'] = out['paths'][0]
             return out
         if name == 'save_to_vault':
             return self._save_to_vault(a)
@@ -323,10 +421,32 @@ class Session(object):
             return self._set_part_type(a)
         raise ValueError('unknown command %r' % (name,))
 
+    # ---- sign-in (ADR-128) ----
+    def _sign_in(self, a):
+        from srdp_lifecycle import vault_client
+        state = self.access.sign_in(a.get('email') or '', a.get('password') or '')
+        self.vault_client = None
+        if self.access.can_edit():
+            self.version_note = vault_client.engine_check(self.access.client)['message']   # ADR-115: at sign-in
+            self.vault_client = self.access.client
+            self._refresh_part_types()
+        return {'signed_in': state}
+
+    def can_view(self):
+        return self.access is None or self.access.can_view()
+
     # ---- Save to vault: the engineer presses it when the drawing is ready ----
     def _vault(self, a):
         from sr_fusion_common import settings
         from srdp_lifecycle import vault_client
+        if self.access is not None:
+            # ADR-128: the editor's own sign-in is the one login; the server decides it is an Engineer.
+            client = self.access.vault_client()
+            if client is not self.vault_client:
+                self.vault_client = client
+                self.version_note = vault_client.engine_check(client)['message']   # ADR-115: at sign-in
+                self._refresh_part_types()
+            return client
         if self.vault_client is not None:
             return self.vault_client
         cfg = settings.load(vault_client.SETTINGS_NAME, vault_client.DEFAULTS)
@@ -339,6 +459,13 @@ class Session(object):
         self.vault_client = client
         self._refresh_part_types()
         return client
+
+    def _session_gone(self, error):
+        """The vault asked for a new sign-in: the gate signs out, so the page asks for the password again."""
+        from .access import AccessError
+        if self.access is not None and 'log in first' in str(error):
+            self.access.lost_session()
+            raise AccessError(self.access.state()['message'])
 
     def _refresh_part_types(self):
         """Read sparkCAD's Part type list once signed in and keep it for offline use (ADR-109). A failure keeps the
@@ -386,7 +513,7 @@ class Session(object):
             wanted.append('drawing_source')      # ADR-112: always sent, so Open from vault can bring it back
         files = {}
         if 'drawing_source' in wanted:
-            # First, so a numbered draft is renamed before the PDF and DXF are named beside it.
+            # First, so a numbered draft is renamed before the PDF is named beside it.
             if self.path and docio.is_srdrawing(self.path):
                 files['drawing_source'] = self._save(self.path)['path']
             else:
@@ -394,16 +521,16 @@ class Session(object):
                 docio.save(self.doc, files['drawing_source'], source=self.source)
         files['drawing_pdf'] = exports.export_pdf(self.doc, self._beside('.pdf'))['path']
         self.exports['pdf'] = files['drawing_pdf']
-        if 'drawing_dxf' in wanted:
-            files['drawing_dxf'] = exports.export_dxf(self.doc, self._beside('.dxf'),
-                                                      a.get('dxf_content') or self.dxf_default())['paths']
-            self.exports['dxf'] = files['drawing_dxf'][0]
         attachments = {r: p for r, p in (a.get('attachments') or {}).items() if r in package.OUTSIDE_ROLES and p}
         out_root = os.path.join(self.work['folder'], 'packages')
         try:
             client = self._vault(a)
             res = flow.save_to_vault(self.work, files, wanted, attachments, out_root, client,
-                                     part_type=self._part_type())
+                                     part_type=self._part_type(), stamp_map=stampmap.stamp_map(
+                                         DrawingDocument.from_dict(self.doc)))
+        except vault_client.VaultUnavailable as e:
+            self._session_gone(e)
+            raise ValueError('Not saved to the vault: %s' % e)
         except (package.PackageError, vault_client.VaultError) as e:
             raise ValueError('Not saved to the vault: %s' % e)
         return {'vault': {'folder': res['folder'], 'message': res['message'],
@@ -419,6 +546,9 @@ class Session(object):
             client = self._vault(a)
             res = flow.open_from_vault(client, a.get('part_number'),
                                        os.path.join(settings.settings_dir(), flow.OPEN_ROOT))
+        except vault_client.VaultUnavailable as e:
+            self._session_gone(e)
+            raise ValueError('Not opened from the vault: %s' % e)
         except (package.PackageError, vault_client.VaultError) as e:
             raise ValueError('Not opened from the vault: %s' % e)
         opened = docio.open_file(res['drawing'])
@@ -429,6 +559,9 @@ class Session(object):
         self.source = opened['source']
         self._item_kind = None
         self._open_doc(opened['document'])
+        self._refresh_bom()
+        self.panel.start()
+        self.explode.start()
         message = res['message']
         if self.source.get('step_sha256') and self.source['step_sha256'] != self.work['handover'].get('step_sha256'):
             message += ' Note: this drawing file records another STEP than the one saved with it.'
@@ -438,7 +571,7 @@ class Session(object):
 
     def _set_part_type(self, a):
         """Save to vault's Part type (ADR-092, list from sparkCAD ADR-109): kept in the drawing
-        (properties.part_type), one undo step. It sets the default output ticks and DXF content."""
+        (properties.part_type), one undo step. It sets the default output ticks."""
         from srdp_lifecycle import package
         value = package.check_part_type(a.get('part_type'), self._kind(), self._part_types())
 
@@ -459,11 +592,6 @@ class Session(object):
         if picked and picked['key'] in [t['key'] for t in package.part_types_for(kind, types)]:
             return picked['key']
         return package.default_part_type(kind, types)
-
-    def dxf_default(self):
-        """The DXF content the export starts at (ADR-077): views only for parts cut on a table, else the sheet."""
-        from srdp_lifecycle import package
-        return package.default_dxf_content(self._part_type(), self._part_types())
 
     def vault_panel(self):
         """What the page needs for the Save to vault button."""
@@ -525,6 +653,9 @@ class Session(object):
 
     # ---- what the page draws ----
     def scene(self, result=None):
+        if not self.can_view():
+            # ADR-128: before a sign-in, or with no sparkCAD access, the page gets the sign-in card and no drawing.
+            return {'locked': True, 'access': self.access.state(), 'result': result}
         scene = build_scene(self.doc, self.sheet_id, self.selected_row)
         sheet = next(s for s in self.doc['sheets'] if s['id'] == self.sheet_id)
         from sheet2d.engines import QUALITIES, TANGENT_LABELS, TANGENTS, VIEW_STYLES, display_of, mode_label
@@ -539,6 +670,9 @@ class Session(object):
                 'sides': links.projectable_sides(el, projection),
                 'style': style, 'quality': quality, 'tangent': tangent,
                 'real_threads': bool(el.get('real_threads')),
+                'explode_lines': el.get('explode_lines') or 'simple' if el.get('kind') == 'exploded' else None,
+                'hand_lines': len(el.get('sketch') or []),
+                'direction': el.get('view') if el.get('kind') == 'exploded' else None,
             })
         scene['frames'] = frames
         scene['display_options'] = {
@@ -553,10 +687,14 @@ class Session(object):
         scene['file'] = {'path': self.path or '', 'name': os.path.basename(self.path) if self.path else '',
                          'dirty': self.dirty}
         scene['exports'] = dict(self.exports)
-        scene['dxf'] = {'default': self.dxf_default(),
-                        'choices': [[c, exports.DXF_LABELS[c]] for c in exports.DXF_CONTENTS]}
         scene['vault'] = self.vault_panel()
+        from sheet2d.bomlink import review_list
+        scene['bom_review'] = review_list(DrawingDocument.from_dict(self.doc))
+        scene['bom_note'] = self.bom_note
+        scene['model_views'] = self.panel.summary(self.doc)
+        scene['explode'] = self.explode.summary(self.doc)
         from . import window
         scene['editor_window'] = {'mode': window.load_mode(), 'modes': [[m, window.LABELS[m]] for m in window.MODES]}
+        scene['access'] = self.access.state() if self.access is not None else None
         scene['result'] = result
         return scene

@@ -15,12 +15,14 @@ round edges that are ellipses are fitted as ellipses. A STEP file is read
 once and cached by its hash.
 """
 import json
+import math
 import os
-import re
+import time
 
 from sheet2d.engines import VIEW_STYLES, small_part_pct
 from sheet2d.engines.curves import analytic_curve, bridge_gaps, fit_chain
 from vieweng.window import _draw_depth, _offscreen_window
+from vieweng import tidy as _tidy
 
 PAPER_PX = 0.02
 PAPER_DEFL = 0.02
@@ -76,10 +78,25 @@ def cache_dir():
     return folder
 
 
+_HASH_MEMO = {}
+
+
 def _hash(path):
-    """The STEP cache key: the same sha256 fingerprint the drawing file records (ADR-053, ADR-060)."""
+    """The STEP cache key: the same sha256 fingerprint the drawing file records (ADR-053, ADR-060). Kept per file,
+    size and change time, so the editor's next view does not read a big STEP again just to fingerprint it."""
     from sheet2d.drawingfile import step_fingerprint
-    return step_fingerprint(path)
+    try:
+        st = os.stat(path)
+        stamp = (os.path.realpath(path), st.st_size, st.st_mtime_ns)
+    except OSError:
+        return step_fingerprint(path)
+    sha = _HASH_MEMO.get(stamp)
+    if sha is None:
+        sha = step_fingerprint(path)
+        if len(_HASH_MEMO) > 64:
+            _HASH_MEMO.clear()
+        _HASH_MEMO[stamp] = sha
+    return sha
 
 
 def load_shape(step, sha=None):
@@ -94,7 +111,8 @@ def load_shape(step, sha=None):
     from OCP.TopoDS import TopoDS_Shape
     t0 = time.perf_counter()
     # r2: the cached shape keeps each part's assembly position. Older caches do not.
-    cache = os.path.join(cache_dir(), (sha or _hash(step)) + '.r2.brep')
+    # r3: names skip type names such as COMPOUND (GENERIC_NAMES); r2 names may hold them.
+    cache = os.path.join(cache_dir(), (sha or _hash(step)) + '.r3.brep')
     names_path = cache + '.names.json'
     if os.path.isfile(cache):
         shape = TopoDS_Shape()
@@ -122,7 +140,18 @@ def load_shape(step, sha=None):
 # (ADR-053 caches the read; this keeps what comes after it). In memory for the editor's later views, on disk
 # for the next SR Drawing click. b1: the layout of the saved tuple; a new layout needs a new tag.
 # A big assembly's build is hundreds of MB (the AOI: 473 MB), so the disk keeps only the newest few.
-BUILD_TAG = 'b4'  # b4: threads carry pitch and ends; small parts by size (ADR-114)
+GENERIC_NAMES = frozenset(('COMPOUND', 'COMPSOLID', 'SOLID', 'SHELL', 'FACE', 'BODY', 'PART', 'SHAPE'))
+
+
+def _generic(name):
+    """True for a type name a STEP writer gives an unnamed shape (COMPOUND, COMPOUND:1, SOLID (2)...)."""
+    import re
+    if name.strip().startswith('=>['):  # OCC's own label path for an unnamed shape
+        return True
+    base = re.sub(r'(\s*\(\d+\))?(:\d+)?$', '', name.strip())
+    return base.upper() in GENERIC_NAMES
+
+BUILD_TAG = 'b6'  # b6: curves sampled to defl at quarter points too; b5: smooth bodies carry no edges; b4: threads carry pitch and ends; small parts by size (ADR-114)
 BUILD_MEMO_SIZE = 2
 BUILD_DISK_KEEP = 3
 _BUILD_MEMO = {}
@@ -212,6 +241,164 @@ def _trim_builds(keep=None):
             pass
 
 
+# What a view needs from the model once its build is saved: the box of its solids. Kept beside the brep, so a view
+# drawn from a saved build does not read the model's shape at all (the AOI: 1.6 s per editor view).
+FACTS_TAG = 'f1'
+_FACTS_MEMO = {}
+
+
+def _facts_path(sha):
+    return os.path.join(cache_dir(), '%s.%s.facts.json' % (sha, FACTS_TAG))
+
+
+def _load_facts(sha):
+    """(lo, hi) of the model's solids, or None when not saved yet. Exact: JSON keeps every float64 bit."""
+    import numpy as np
+    if (cache_dir(), sha) in _FACTS_MEMO:
+        return _FACTS_MEMO[(cache_dir(), sha)]
+    try:
+        with open(_facts_path(sha), 'r', encoding='utf-8') as handle:
+            raw = json.load(handle)
+        if raw.get('code') != _code_stamp():
+            return None  # made by other engine code: read the model again
+        facts = (np.array(raw['lo'], dtype=float), np.array(raw['hi'], dtype=float))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+    _FACTS_MEMO[(cache_dir(), sha)] = facts
+    return facts
+
+
+def _save_facts(sha, lo, hi):
+    import numpy as np
+    facts = (np.array(lo, dtype=float), np.array(hi, dtype=float))
+    _FACTS_MEMO[(cache_dir(), sha)] = facts
+    path = _facts_path(sha)
+    tmp = path + '.%d.tmp' % os.getpid()
+    try:
+        with open(tmp, 'w', encoding='utf-8') as handle:
+            json.dump({'lo': facts[0].tolist(), 'hi': facts[1].tolist(), 'code': _code_stamp()}, handle)
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+    return facts
+
+
+# Finished views, kept by everything that decides their lines: the saved build's key, the view's name, display mode,
+# tangent setting, quality and depth size, and the engine's own code. Changing one view's display, adding a view the
+# drawing had before, undo, reopening the drawing or the next SR Drawing click on the same model takes the other views
+# from here instead of drawing them again: the same lines, because they are the lines that were drawn. In memory for
+# the editor; on disk (newest VIEW_DISK_KEEP) for the next session. VIEW_TAG: a new layout of the stored view.
+VIEW_TAG = 'v1'  # SRDP_VIEW_REUSE=0 draws every view again (tests that compare two ways of drawing)
+VIEW_MEMO_SIZE = 24
+VIEW_DISK_KEEP = 64
+_VIEW_MEMO = {}
+_CODE_STAMP = []
+
+
+def _code_stamp():
+    """A fingerprint of the engine code a view is drawn with (every .py in vieweng and sheet2d) and the numpy and VTK
+    versions: any change to them draws views again instead of reusing old ones."""
+    if not _CODE_STAMP:
+        import hashlib
+        import numpy as np
+        digest = hashlib.sha256()
+        here = os.path.dirname(os.path.abspath(__file__))
+        for top in (here, os.path.join(os.path.dirname(here), 'sheet2d')):
+            for folder, dirs, files in os.walk(top):
+                dirs.sort()
+                for name in sorted(files):
+                    if name.endswith('.py'):
+                        digest.update(name.encode('utf-8'))
+                        with open(os.path.join(folder, name), 'rb') as handle:
+                            digest.update(handle.read())
+        try:
+            import vtk
+            vtk_version = vtk.vtkVersion.GetVTKVersion()
+        except Exception:
+            vtk_version = '?'
+        digest.update(('%s|%s' % (np.__version__, vtk_version)).encode('utf-8'))
+        _CODE_STAMP.append(digest.hexdigest()[:16])
+    return _CODE_STAMP[0]
+
+
+def _view_key(build_key, name, style, tangent, quality, res):
+    import hashlib
+    text = '%s|%s|%s|%s|%s|%s|%s|%d|%s|%s' % (build_key, BUILD_TAG, VIEW_TAG, name, style, tangent, quality, res,
+                                              _code_stamp(), cache_dir())
+    return hashlib.sha256(text.encode('utf-8')).hexdigest()[:32]
+
+
+def _views_dir():
+    folder = os.path.join(cache_dir(), 'views')
+    os.makedirs(folder, exist_ok=True)
+    return folder
+
+
+def _load_view(key):
+    """A stored view (a fresh copy the caller may change), or None."""
+    import pickle
+    data = _VIEW_MEMO.get(key)
+    if data is None:
+        path = os.path.join(_views_dir(), key + '.pkl')
+        try:
+            with open(path, 'rb') as handle:
+                data = handle.read()
+            os.utime(path)
+        except OSError:
+            return None
+        _remember_view(key, data)
+    try:
+        return pickle.loads(data)
+    except Exception:
+        _VIEW_MEMO.pop(key, None)
+        return None
+
+
+def _remember_view(key, data):
+    _VIEW_MEMO.pop(key, None)
+    _VIEW_MEMO[key] = data
+    while len(_VIEW_MEMO) > VIEW_MEMO_SIZE:
+        _VIEW_MEMO.pop(next(iter(_VIEW_MEMO)))
+
+
+def _save_view(key, view):
+    import pickle
+    data = pickle.dumps(view, protocol=4)
+    _remember_view(key, data)
+    folder = _views_dir()
+    path = os.path.join(folder, key + '.pkl')
+    tmp = path + '.%d.tmp' % os.getpid()
+    try:
+        with open(tmp, 'wb') as handle:
+            handle.write(data)
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        return
+    try:
+        names = [os.path.join(folder, n) for n in os.listdir(folder) if n.endswith('.pkl')]
+    except OSError:
+        return
+    if len(names) > VIEW_DISK_KEEP:
+        def used(path):
+            try:
+                return os.path.getmtime(path)
+            except OSError:
+                return 0.0
+        names.sort(key=used, reverse=True)
+        for old in names[VIEW_DISK_KEEP:]:
+            try:
+                os.remove(old)
+            except OSError:
+                pass
+
+
 def _read_step(path):
     """(shape, names). Names are read from the STEP file. A plain brep has none."""
     try:
@@ -277,7 +464,12 @@ def _read_xcaf(path):
             explorer.Next()
 
     def walk(label, parent, inherited):
-        name = label_name(label) or inherited
+        own = label_name(label)
+        # STEP writers name unnamed shapes after their type (COMPOUND, SOLID...): keep the
+        # instance or parent name then, as handbuilt-cad does, so the BOM never shows a type.
+        name = next((n for n in (own, inherited) if n and not _generic(n)), None)
+        if name is None:  # nothing better: a type name reads better than OCC's '=>[0:1:1:2]' label path
+            name = next((n for n in (own, inherited) if n and not n.startswith('=>[')), '')
         if XCAFDoc_ShapeTool.IsReference_s(label):
             referred = TDF_Label()
             if XCAFDoc_ShapeTool.GetReferredShape_s(label, referred):
@@ -362,14 +554,39 @@ def _view_style(name, styles):
     return value
 
 
+# Views drawn side by side, each in its own worker process, once the model's build is saved: the same lines as one
+# after another (every worker reads the same saved build), in about the time of the slowest view. A small model
+# draws faster in one process (a worker needs about 2 s to start), so it is used from PARALLEL_MIN_TRIS triangles.
+# SRDP_VIEW_WORKERS=1 turns it off.
+PARALLEL_MIN_TRIS = 50000
+
+
+def _view_workers(names, workers, tris):
+    try:
+        wanted = int(os.environ.get('SRDP_VIEW_WORKERS') or 0)
+    except ValueError:
+        wanted = 0
+    if wanted == 1 or len(names) < 2 or tris < PARALLEL_MIN_TRIS:
+        return 1
+    # The caller only waits while its views are drawn, so every core can draw one.
+    return _cpu_workers(wanted or workers or (os.cpu_count() or 2), len(names))
+
+
+def _view_job(args):
+    """Worker: one view from the saved build. facts (sha, lo, hi) spare it fingerprinting and reading the model."""
+    step, name, opts, facts = args
+    views, timing = _render(step, (name,), _in_worker=True, _facts=facts, **opts)
+    return name, views[name], timing
+
+
 def _render(step, names, workers=None, mode='exact', tangents=None, styles=None, qualities=None, small_pct=None,
-            given=None):
+            given=None, _in_worker=False, _facts=None):
     """given (section views, ADR-117): {'shape', 'key', 'bases': {name: (toward, right, up)}, 'threads',
     'cutoff'} draws an already cut shape from its own directions instead of reading `step`."""
     import time
     import numpy as np
     from sheet2d.engines import apply_tangent
-    from sheet2d.project import _basis as _named_basis
+    from sheet2d.project import VIEW_NAMES, _basis as _named_basis
     bases = (given or {}).get('bases') or {}
 
     def _basis(name):
@@ -381,25 +598,35 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
     view_qualities = {name: _view_quality(name, qualities, mode) for name in names}
     if given:
         sha = given['key']
-        shape, read_s, from_step, part_names = given['shape'], 0.0, False, []
+        shape, read_s, from_step, part_names = given['shape'], 0.0, False, list(given.get('names') or [])
+        # A loose sheet face is not part of a solid. It must not stretch the view.
+        shape = _solids(shape)
+        lo, hi = _bbox(shape)
     else:
-        sha = _hash(step)
-        shape, read_s, from_step, part_names = load_shape(step, sha)
-    # A loose sheet face is not part of a solid. It must not stretch the view.
-    shape = _solids(shape)
-    lo, hi = _bbox(shape)
+        sha = _facts[0] if _facts else _hash(step)
+        facts = _facts[1:] if _facts else _load_facts(sha)
+        shape, read_s, from_step, part_names = None, 0.0, False, []
+        if facts is None:
+            shape, read_s, from_step, part_names = load_shape(step, sha)
+            shape = _solids(shape)  # a loose sheet face is not part of a solid; it must not stretch the view
+            facts = _save_facts(sha, *_bbox(shape))
+        lo, hi = facts
     small_pct = small_part_pct(small_pct)
     cutoff = small_pct / 100.0 * float(np.max(hi - lo))
     if given and given.get('cutoff') is not None:
         cutoff = given['cutoff']  # the whole model's, not the cut half's
     # Depth pixels follow the sheet scale the mesh views would pick, about 0.02 mm on paper.
-    scale = _rough_scale(lo, hi, names, bases)
+    # The build (triangles + sampled edges) is sized from the model alone: the standard views and full quality,
+    # whatever views this call asks for. So one view added in the editor, or a draft view, reuses the build the
+    # sheet made instead of meshing the whole model again (AOI: 61 s -> 14 s for one added view).
+    sized = names if given else tuple(VIEW_NAMES) + tuple(n for n in names if n not in VIEW_NAMES)
+    scale = _rough_scale(lo, hi, sized, bases)
     defl = PAPER_DEFL / max(scale, 1e-6)
     size = float(np.linalg.norm(hi - lo))
     full_res = int(min(MAX_RES, max(512, (size * scale) / PAPER_PX)))
     # Draft quality is Quick Look: a 2048 px depth picture and no arc fitting (ADR-052).
     view_res = {name: (min(full_res, 2048) if view_qualities[name] == 'draft' else full_res) for name in names}
-    res = max(view_res.values()) if view_res else full_res
+    res = max(view_res.values()) if given and view_res else full_res
     step_len = 0.7 * size / res
     t_mesh = time.perf_counter()
     key = _build_key(sha, defl, step_len, small_pct)
@@ -409,12 +636,18 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
         mesh_s = time.perf_counter() - t_mesh
         edge_s = 0.0
     else:
-        repeated = None if given else _repeated_build(shape, defl, step_len, part_names, workers, cutoff)
+        if shape is None:  # the box was known; the build is not saved (a new size, or trimmed): read the model now
+            shape, read_s, from_step, part_names = load_shape(step, sha)
+            shape = _solids(shape)
+        # A cut shape (section) has no repeats; moved whole solids (exploded view, ADR-123) still do.
+        repeated = None if given and not given.get('repeat') else \
+            _repeated_build(shape, defl, step_len, part_names, workers, cutoff)
         if repeated is None:
             V, F, CN = _mesh_arrays(shape, defl)
             mesh_s = time.perf_counter() - t_mesh
             t_edge = time.perf_counter()
             plain, plain_names, faceted = _facet_split(shape, part_names, step_len)
+            plain = _drop_smooth(plain) if plain is not None else None
             plain, hardware = _small_split(plain, cutoff) if plain is not None else (None, [])
             if hardware or plain is None:
                 if plain is None:
@@ -434,11 +667,51 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
             key, (V, F, CN, points, counts, tangent, analytic, hardware, unique_solids, faceted, threads))
     if given and given.get('threads') is not None:
         threads = given['threads']
-    depth = _Depth(V, F)
+    # Views drawn before from this build with the same display come back as they were drawn (_VIEW_MEMO).
+    stored = {}
+    view_keys = {}
+    if not (given or _in_worker) and os.environ.get('SRDP_VIEW_REUSE', '1') != '0':
+        for name in names:
+            view_keys[name] = _view_key(key, name, view_styles[name], view_tangents[name], view_qualities[name],
+                                        view_res[name])
+            tv = time.perf_counter()
+            view = _load_view(view_keys[name])
+            if view is not None:
+                view['seconds'] = time.perf_counter() - tv
+                stored[name] = view
+    todo = [name for name in names if name not in stored]
+    width = 1 if (given or _in_worker) else _view_workers(todo, workers, len(F))
+    if width > 1:
+        opts = {'mode': mode, 'tangents': tangents, 'styles': styles, 'qualities': qualities, 'small_pct': small_pct,
+                'workers': 1}
+        t_views = time.perf_counter()
+        with _process_pool(width) as pool:
+            done = list(pool.map(_view_job, [(step, name, opts, (sha, lo, hi)) for name in todo], chunksize=1))
+        drawn = {name: view for name, view, _t in done}
+        for name in todo:
+            if name in view_keys:
+                _save_view(view_keys[name], drawn[name])
+        drawn.update(stored)
+        views = {name: drawn[name] for name in names}
+        timing = {
+            'engine': 'xq', 'read_s': round(read_s, 3), 'from_step': from_step, 'build_cached': build is not None,
+            'mesh_s': round(mesh_s, 3), 'edges_s': round(edge_s, 3),
+            'views_s': round(time.perf_counter() - t_views, 3), 'total_s': round(time.perf_counter() - t0, 3),
+            'per_view': {name: round(view['seconds'], 3) for name, view in views.items()},
+            'res': res, 'unique_solids': unique_solids, 'view_workers': width, 'views_reused': sorted(stored),
+            'faceted': sorted({name or 'unnamed body' for name, _data in faceted}),
+        }
+        return views, timing
+    depth = _Depth(V, F) if todo else None
+    exact_box = []  # made on the first view that needs it (draft views never do)
     views = {}
     per = {}
     corners = _corners(lo, hi)
     for name in names:
+        if name in stored:
+            views[name] = stored[name]
+            per[name] = round(stored[name]['seconds'], 3)
+            continue
         tv = time.perf_counter()
         toward, right, up = _basis(name)
         c = np.array(toward, float)
@@ -454,18 +727,26 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
             use_points, use_counts, use_tangent, use_analytic, faceted, c)
         sides = [i for i, th in enumerate(threads) if abs(float(np.asarray(th[1], float) @ c)) < THREAD_SIDE_COS]
         everyone = list(range(len(threads)))
+        if view_qualities[name] == 'high' and not exact_box and shape is None:
+            # a saved build (ADR-124) skips reading the model; the exact re-check (ADR-125) needs it: read it once now
+            shape, read_s, from_step, part_names = load_shape(step, sha)
+            shape = _solids(shape)
         lines = _view_lines(
             V, F, CN, use_points, use_counts, use_tangent, use_analytic,
             c, r, u, zb, to_win, dz, px, defl, name, view_qualities[name] == 'high',
             show_tangents=view_tangents[name] != 'hidden', masks=masks,
             span=max(ext_r, ext_u), wire=style == 'wireframe', hidden=style == 'hidden_dashed',
-            thread_sides=(threads, sides), thread_teeth=(threads, everyone))
+            thread_sides=(threads, sides), thread_teeth=(threads, everyone),
+            exact=_exact_for(exact_box, shape, defl) if view_qualities[name] == 'high' else None)
         t_thr = time.perf_counter()
         thread_lines, thread_infos = _thread_lines(threads, c, r, u, zb, to_win, dz, px, defl,
                                                    wire=style == 'wireframe', analytic=analytic,
                                                    hidden=style == 'hidden_dashed')
         lines.extend(thread_lines)
         thread_s = time.perf_counter() - t_thr
+        if style != 'wireframe':
+            # One line per edge, ends that meet, loops that close (ADR-122).
+            lines = _tidy.join_ends(_clean_lines(_tidy.drop_retraces(lines, px), px), px)
         lines = apply_tangent(_thin_polylines(lines, SIMPLIFY_PX * px), view_tangents[name])
         us = [p[0] for line in lines for p in _pts_of(line)]
         vs = [p[1] for line in lines for p in _pts_of(line)]
@@ -487,6 +768,12 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
             'extent': (min(us), max(us), min(vs), max(vs)),
             'seconds': time.perf_counter() - tv,
         }
+        if exact_box:
+            views[name]['exact_checked'], views[name]['exact_hidden'] = exact_box[0].checked, exact_box[0].hidden
+            exact_box[0].checked = exact_box[0].hidden = 0
+        _NEAR.clear()  # the depth picture's block maximum goes with the picture
+        if name in view_keys:
+            _save_view(view_keys[name], views[name])
         per[name] = round(views[name]['seconds'], 3)
     timing = {
         'engine': 'xq',
@@ -501,11 +788,224 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
         'res': res,
         'unique_solids': unique_solids,
         'faceted': sorted({name or 'unnamed body' for name, _data in faceted}),
+        'views_reused': sorted(stored),
     }
     return views, timing
 
 
 SIMPLIFY_PX = 0.25  # a polyline point closer than this many depth pixels to its chain adds nothing
+
+# Clean-up of a view's lines (no line is moved; only repeats and loose specks go):
+# - a stretch of a line drawn on top of a line already kept (within DUP_PX depth pixels for DUP_RUN_PX or more)
+#   is dropped: one edge seen from two parts, a tangent edge under a sharp one. Visible lines win over tangent
+#   lines; true curves are kept before sampled ones.
+# - a short open line (under SPECK_PX, about 0.3 mm on paper) whose two ends touch nothing is a speck, not an edge.
+DUP_PX = 1.0
+DUP_RUN_PX = 6.0
+SPECK_PX = 15.0
+CLEAN_STYLES = ('vis', 'thin')
+DEFLECT_SPLITS = 6  # a chord that misses its curve is halved at most this many times
+SAME_RING_PX = 0.35  # a circle or arc is a repeat only when it sits on a kept one this closely (centre and radius;
+# a fitted copy of an exact ring is off by up to 0.3 px; a counterbore's rings are 0.8 px apart or more on RTR V2)
+
+
+def _line_samples(line, step):
+    """(n, 2) samples along a line, about `step` apart."""
+    import numpy as np
+    from sheet2d.engines.curves import arc_points
+    kind = line.get('kind')
+    if kind == 'poly':
+        pts = np.asarray(line.get('pts') or [], float).reshape(-1, 2)
+    elif kind in ('circle', 'ellipse'):
+        cx, cy = line['c']
+        rx, ry = (line['r'], line['r']) if kind == 'circle' else (line['rx'], line['ry'])
+        rot = line.get('rot') or 0.0
+        n = int(min(20000, max(16, np.ceil(2 * np.pi * max(rx, ry) / step))))
+        t = np.linspace(0.0, 2 * np.pi, n + 1)
+        c, s = np.cos(rot), np.sin(rot)
+        lx, ly = rx * np.cos(t), ry * np.sin(t)
+        return np.column_stack((cx + c * lx - s * ly, cy + s * lx + c * ly))
+    elif kind == 'arc':
+        n = int(min(20000, max(4, np.ceil(abs(line['a1'] - line['a0']) * line['r'] / step))))
+        pts = np.asarray(arc_points(line, n), float)
+    else:
+        return np.zeros((0, 2))
+    if len(pts) < 2:
+        return pts
+    seg = np.hypot(*np.diff(pts, axis=0).T)
+    pieces = np.maximum(1, np.ceil(seg / step).astype(int))
+    index = np.repeat(np.arange(len(seg)), pieces)
+    k = np.arange(pieces.sum()) - np.repeat(np.cumsum(pieces) - pieces, pieces)
+    frac = (k / pieces[index])[:, None]
+    return np.vstack([pts[index] + (pts[index + 1] - pts[index]) * frac, pts[-1:]])
+
+
+class _Grid(object):
+    """A bitmap of `cell`-sized squares over the view: which squares kept lines pass through."""
+
+    def __init__(self, lo, hi, cell):
+        import numpy as np
+        self.np = np
+        self.cell = cell
+        self.lo = np.asarray(lo, float) - 4 * cell
+        size = np.ceil((np.asarray(hi, float) + 4 * cell - self.lo) / cell).astype(int) + 1
+        self.bits = np.zeros((int(size[1]), int(size[0])), dtype=bool)
+
+    def cells(self, pts):
+        ij = self.np.floor((pts - self.lo) / self.cell).astype(int)
+        return ij[:, 0], ij[:, 1]
+
+    def add(self, pts):
+        if len(pts):
+            i, j = self.cells(pts)
+            self.bits[j, i] = True
+
+    def near(self, pts, reach, own=None):
+        """True per point when a kept square lies within `reach` squares; squares in `own` (a set of (i, j)) do
+        not count."""
+        np = self.np
+        out = np.zeros(len(pts), dtype=bool)
+        if not len(pts):
+            return out
+        i, j = self.cells(pts)
+        h, w = self.bits.shape
+        rows = [np.clip(j + dy, 0, h - 1) for dy in range(-reach, reach + 1)]
+        for dx in range(-reach, reach + 1):
+            ii = np.clip(i + dx, 0, w - 1)
+            for jj in rows:
+                hit = self.bits[jj, ii]
+                if own is not None and hit.any():
+                    for k in np.nonzero(hit)[0]:
+                        if (int(ii[k]), int(jj[k])) in own:
+                            hit[k] = False
+                out |= hit
+        return out
+
+
+def _same_ring(line, rings, tol):
+    """True when a circle or arc lies on a kept circle or arc (same centre and radius within tol). Two rings a
+    pixel apart (a counterbore, a chamfer) are both real and both stay; an ellipse is never dropped."""
+    if line.get('kind') not in ('circle', 'arc') or not rings:
+        return False
+    cx, cy = line['c']
+    r = line['r']
+    return any(abs(r - rr) <= tol and math.hypot(cx - x, cy - y) <= tol for x, y, rr in rings)
+
+
+def _clean_lines(lines, px):
+    """The view's lines with repeated stretches and loose specks taken out (see DUP_PX, SPECK_PX)."""
+    import numpy as np
+    if not lines or not px:
+        return lines
+    step = 0.5 * px
+    others = [ln for ln in lines if ln.get('style') not in CLEAN_STYLES]
+    mine = [ln for ln in lines if ln.get('style') in CLEAN_STYLES]
+    samples = [_line_samples(ln, step) for ln in mine]
+    length = [float(np.hypot(*np.diff(pts, axis=0).T).sum()) if len(pts) > 1 else 0.0 for pts in samples]
+    order = sorted(range(len(mine)), key=lambda i: (
+        mine[i].get('style') != 'vis', mine[i].get('kind') == 'poly', -length[i]))
+    filled = [pts for pts in samples if len(pts)]
+    if not filled:
+        return lines
+    every = np.concatenate(filled)
+    grid = _Grid(every.min(axis=0), every.max(axis=0), DUP_PX * px)
+    kept = []
+    rings = []
+    for i in order:
+        line, pts = mine[i], samples[i]
+        if len(pts) < 2:
+            continue
+        covered = grid.near(pts, 1)
+        if covered.any():
+            if line.get('kind') != 'poly':
+                # A curve already drawn: the same ring again, or a tangent edge on a drawn line (ADR-122).
+                same = _same_ring(line, rings, SAME_RING_PX * px)
+                if covered.mean() >= 0.95 and (line.get('style') == 'thin' or same):
+                    continue
+                if same and line.get('kind') in ('circle', 'arc'):
+                    # Part of the ring is drawn already (a hole's two rims, half hidden each): keep the rest.
+                    pieces = [(_arc_piece(line, run), run) for run in _bool_runs(~covered, pts, DUP_RUN_PX * px, step)]
+                else:
+                    pieces = [(line, pts)]
+            elif covered.all():
+                continue  # a short piece lying on drawn lines along its whole length (ADR-122)
+            else:
+                pieces = []
+                for run in _bool_runs(~covered, pts, DUP_RUN_PX * px, step):
+                    pieces.append((dict(line, pts=list(map(tuple, run.tolist())), closed=False), run))
+        else:
+            pieces = [(line, pts)]
+        for piece, run in pieces:
+            grid.add(run)
+            kept.append((piece, run))
+            if piece.get('kind') in ('circle', 'arc'):
+                rings.append((piece['c'][0], piece['c'][1], piece['r']))
+    # Specks and stubs: short open lines with an end touching nothing. A drawn line always ends on another line
+    # (an edge meets edges, a hidden stretch starts at an outline), so a short one with a free end is an edge
+    # seen end-on or a scrap left by the depth test.
+    out = []
+    for ident, (line, run) in enumerate(kept):
+        if line.get('kind') in ('poly', 'arc') and not line.get('closed'):
+            size = float(np.hypot(*np.diff(run, axis=0).T).sum())
+            if size < SPECK_PX * px:
+                ends = np.array([run[0], run[-1]])
+                i, j = grid.cells(run)
+                touch = grid.near(ends, 3, own=set(zip(i.tolist(), j.tolist())))
+                if not touch.all():
+                    continue
+        out.append(line)
+    return out + others
+
+
+def _arc_piece(line, run):
+    """The stretch of a circle or arc that its samples `run` cover, as an arc turning the same way."""
+    cx, cy = line['c']
+    if line.get('kind') == 'circle':
+        base, sign = 0.0, 1.0
+    else:
+        base, sign = line['a0'], (1.0 if line['a1'] >= line['a0'] else -1.0)
+    twopi = 2.0 * math.pi
+
+    def rel(p):
+        return ((math.atan2(p[1] - cy, p[0] - cx) - base) * sign) % twopi
+
+    s, e = rel(run[0]), rel(run[-1])
+    if e <= s:
+        e += twopi
+    return {'kind': 'arc', 'c': (cx, cy), 'r': line['r'], 'a0': base + sign * s, 'a1': base + sign * e,
+            'style': line.get('style')}
+
+
+def _bool_runs(keep, pts, min_gap, step):
+    """Stretches of pts where keep is True; a False stretch shorter than min_gap is kept too (a crossing, not a
+    repeat)."""
+    import numpy as np
+    keep = np.array(keep, dtype=bool)
+    n = len(keep)
+    i = 0
+    while i < n:
+        if keep[i]:
+            i += 1
+            continue
+        j = i
+        while j < n and not keep[j]:
+            j += 1
+        if (j - i) * step < min_gap:
+            keep[i:j] = True
+        i = j
+    runs = []
+    i = 0
+    while i < n:
+        if not keep[i]:
+            i += 1
+            continue
+        j = i
+        while j < n and keep[j]:
+            j += 1
+        if j - i >= 2:
+            runs.append(pts[i:j])
+        i = j
+    return runs
 
 
 def _simplify(pts, tol):
@@ -537,7 +1037,8 @@ def _simplify_keep(pts, tol):
         if length2 <= 1e-24:
             dist = np.hypot(seg[:, 0] - p[0], seg[:, 1] - p[1])
         else:
-            t = np.clip(((seg - p) @ d) / length2, 0.0, 1.0)
+            # minimum(maximum()) is np.clip without its slow Python wrapper (same values, NaN included)
+            t = np.minimum(np.maximum(((seg - p) @ d) / length2, 0.0), 1.0)
             near = p + t[:, None] * d
             dist = np.hypot(seg[:, 0] - near[:, 0], seg[:, 1] - near[:, 1])
         i = int(np.argmax(dist))
@@ -668,6 +1169,30 @@ def _mesh(shape, defl):
     BRepMesh_IncrementalMesh(shape, defl, False, 0.25, True)
 
 
+def _mesh_tris(shape, defl):
+    """(n, 3, 3) triangles of the shape meshed at defl (binary STL read back in one go)."""
+    import os
+    import tempfile
+    import numpy as np
+    from OCP.StlAPI import StlAPI_Writer
+    _mesh(shape, defl)
+    path = os.path.join(tempfile.gettempdir(), 'xq_face_%d.stl' % os.getpid())
+    writer = StlAPI_Writer()
+    writer.ASCIIMode = False
+    if not writer.Write(shape, path):
+        return np.zeros((0, 3, 3))
+    dt = np.dtype([('n', '<f4', 3), ('v', '<f4', (3, 3)), ('a', '<u2')])
+    with open(path, 'rb') as handle:
+        handle.seek(80)
+        n = int(np.frombuffer(handle.read(4), '<u4')[0])
+        rec = np.frombuffer(handle.read(n * 50), dt)
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+    return np.asarray(rec['v'], float)
+
+
 def _mesh_arrays(shape, defl):
     import os
     import tempfile
@@ -745,6 +1270,9 @@ def _repeated_build(shape, defl, step, part_names=None, workers=None, cutoff=0.0
         proto, origin, proto_name = groups[key][0]
         mesh_s += worker_mesh_s
         fastener = facets is None and _is_small(proto, cutoff)
+        if facets is None and _is_smooth_body(proto):
+            edges = _empty_edges()
+            proto_threads = []
         for _solid, center, _name in groups[key]:
             delta = center - origin
             moved = verts + delta
@@ -867,35 +1395,8 @@ def _corner_normals(faces, raw):
 
 
 # Small parts draw as their outline by SIZE (ADR-114, _is_small): under sheet2d.engines.SMALL_PART_PCT percent of the model's
-# longest box side, a drawing setting (small_part_pct). Names no longer decide how a part is drawn; the name rule
-# below is kept for the explode planner's hardware groups (asmplan), and sheet2d.meshparts.is_hardware for the BOM
-# and part numbers.
-_FASTENER_NAME = re.compile(
-    r'\b(screws?|bolts?|nuts?|washers?|standoffs?|inserts?|shcs|bhcs|fhcs|rivets?|fasteners?)\b',
-    re.I)
-# A part that only names a fastener ("ball nut", "screw plate") is not one.
-_NOT_FASTENER = re.compile(
-    r'\b(ball ?nuts?|ball ?screws?|lead ?screws?|plates?|housings?|brackets?|carriages?|rails?|pinions?|blocks?)\b',
-    re.I)
-
-
-def name_is_fastener(name):
-    """True for a real fastener name. A connector, handle, or rail is not one.
-
-    Uses the same rules as sheet2d.meshparts.is_hardware, so SR Fastener style
-    codes (SBH-, SO-, NHX-, FHS-, WSL- ...) count, and connector plugs,
-    terminals and USB inserts do not.
-    """
-    from sheet2d.meshparts import NOT_HARDWARE_RE, is_hardware
-    raw = (name or '').replace('_', ' ')
-    text = raw.lower().replace('stand-off', 'standoff').replace('stand off', 'standoff')
-    if not text or _NOT_FASTENER.search(text):
-        return False
-    if is_hardware(raw):
-        return True
-    if NOT_HARDWARE_RE.search(text) or re.search(r'\busb\b', text):
-        return False
-    return _FASTENER_NAME.search(text) is not None
+# longest box side, a drawing setting (small_part_pct). Names never decide how a part is drawn; the one hardware name
+# rule is sheet2d.meshparts.is_hardware (BOM, part numbers, the explode planner's hardware, ADR-123).
 
 
 def _empty_edges():
@@ -912,6 +1413,93 @@ def _solid_list(shape):
         found.append(explorer.Current())
         explorer.Next()
     return found
+
+
+# A body made only of curved faces that meet at small angles (an o-ring built from 252 cylinders and 252 spheres
+# with up to 10 degree kinks, a ball, a smooth hose or cable) is one rounded surface split into pieces by its modeler.
+# Its joins drawn as lines pile up into black "ribs" (FH-200's o-ring). Such a body draws as its outline (silhouettes)
+# only, like a faceted body (ADR-096). A body with one flat face, or two faces meeting at CREASE_DEG or more, keeps
+# every edge and tangent edge (ADR-084).
+SMOOTH_MIN_FACES = 8  # a smooth body made of this many patches or more (a segmented o-ring) draws as outline
+
+
+def _edge_angle(edge, faces):
+    """Angle in degrees between the two faces' normals at the middle of the edge, or None."""
+    import math
+    import numpy as np
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
+    from OCP.BRepLProp import BRepLProp_SLProps
+    from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
+    from OCP.TopAbs import TopAbs_REVERSED
+    try:
+        curve = BRepAdaptor_Curve(edge)
+        point = curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter()))
+        normals = []
+        for face in faces[:2]:
+            proj = GeomAPI_ProjectPointOnSurf(point, BRep_Tool.Surface_s(face))
+            u, v = proj.LowerDistanceParameters()
+            props = BRepLProp_SLProps(BRepAdaptor_Surface(face), u, v, 1, 1e-6)
+            if not props.IsNormalDefined():
+                return None
+            n = props.Normal()
+            sign = -1.0 if face.Orientation() == TopAbs_REVERSED else 1.0
+            normals.append(sign * np.array([n.X(), n.Y(), n.Z()]))
+    except Exception:
+        return None
+    cos = float(np.clip(normals[0] @ normals[1], -1.0, 1.0))
+    return math.degrees(math.acos(cos))
+
+
+def _is_smooth_body(solid):
+    """True for a solid of two or more curved faces whose every edge is a seam or a join under CREASE_DEG."""
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_Plane
+    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
+    from OCP.TopExp import TopExp, TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+    from OCP.collections import (
+        IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher as Map,
+    )
+    faces = 0
+    explorer = TopExp_Explorer(solid, TopAbs_FACE)
+    while explorer.More():
+        faces += 1
+        try:
+            if BRepAdaptor_Surface(_cast(TopoDS, 'Face')(explorer.Current())).GetType() == GeomAbs_Plane:
+                return False
+        except Exception:
+            return False
+        explorer.Next()
+    if faces < SMOOTH_MIN_FACES:
+        return False
+    mapped = Map()
+    TopExp.MapShapesAndAncestors_s(solid, TopAbs_EDGE, TopAbs_FACE, mapped)
+    for index in range(1, mapped.Extent() + 1):
+        edge = _cast(TopoDS, 'Edge')(mapped.FindKey(index))
+        if BRep_Tool.Degenerated_s(edge):
+            continue
+        pair = [_cast(TopoDS, 'Face')(face) for face in mapped.FindFromIndex(index)]
+        if len(pair) < 2:
+            if len(pair) == 1 and BRep_Tool.IsClosed_s(edge, pair[0]):
+                continue  # a seam
+            return False
+        if pair[0].IsSame(pair[1]):
+            continue
+        angle = _edge_angle(edge, pair)
+        if angle is None or angle >= CREASE_DEG:
+            return False
+    return True
+
+
+def _drop_smooth(shape):
+    """shape without its smooth bodies (their edges are not drawn; their silhouettes still are), or None."""
+    solids = _solid_list(shape)
+    keep = [solid for solid in solids if not _is_smooth_body(solid)]
+    if len(keep) == len(solids):
+        return shape
+    return _compound(keep) if keep else None
 
 
 def _small_split(shape, cutoff):
@@ -1390,7 +1978,6 @@ def _facet_edges(solid, step):
     import numpy as np
     from OCP.BRep import BRep_Tool
     from OCP.BRepAdaptor import BRepAdaptor_Curve
-    from OCP.GCPnts import GCPnts_QuasiUniformDeflection
     from OCP.GeomAbs import GeomAbs_Line
     from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
     from OCP.TopExp import TopExp, TopExp_Explorer
@@ -1436,11 +2023,9 @@ def _facet_edges(solid, step):
                 q = curve.Value(curve.LastParameter())
                 sampled = np.array([[p.X(), p.Y(), p.Z()], [q.X(), q.Y(), q.Z()]])
             else:
-                deflect = GCPnts_QuasiUniformDeflection(curve, step)
-                if not deflect.IsDone() or deflect.NbPoints() < 2:
+                sampled = _deflect_points(curve, step)
+                if sampled is None:
                     continue
-                sampled = np.array([[deflect.Value(j).X(), deflect.Value(j).Y(), deflect.Value(j).Z()]
-                                    for j in range(1, deflect.NbPoints() + 1)])
         except Exception:
             continue
         pts.append(sampled)
@@ -1916,6 +2501,45 @@ def _cast(mod, name):
     return getattr(mod, name + '_s', None) or getattr(mod, name)
 
 
+def _deflect_points(curve, defl, first=None, last=None):
+    """Points along a curve, every chord within defl of it. OCCT's quasi-uniform sampler only checks each chord's
+    middle, so on an S-bend (a wavy groove, a blend) it can skip the whole bend and leave a straight shortcut. Each
+    chord is checked at its quarter points too and split until it holds. None when the curve gives no points."""
+    import numpy as np
+    from OCP.GCPnts import GCPnts_QuasiUniformDeflection
+    if first is None:
+        first, last = curve.FirstParameter(), curve.LastParameter()
+    sampler = GCPnts_QuasiUniformDeflection(curve, defl, first, last)
+    if not sampler.IsDone() or sampler.NbPoints() < 2:
+        return None
+    params = [sampler.Parameter(j) for j in range(1, sampler.NbPoints() + 1)]
+
+    def at(u):
+        q = curve.Value(u)
+        return np.array([q.X(), q.Y(), q.Z()])
+
+    def off(a, b, q):
+        d = b - a
+        n = float(d @ d)
+        t = 0.0 if n == 0 else min(1.0, max(0.0, float((q - a) @ d) / n))
+        return float(np.linalg.norm(q - (a + t * d)))
+
+    out = [at(params[0])]
+    for u0, u1 in zip(params[:-1], params[1:]):
+        stack = [(u0, out[-1], u1, at(u1), 0)]
+        while stack:
+            a_u, a, b_u, b, depth = stack.pop()
+            mids = [a_u + (b_u - a_u) * k / 4.0 for k in (1, 2, 3)]
+            pts = [at(u) for u in mids]
+            if depth >= DEFLECT_SPLITS or max(off(a, b, q) for q in pts) <= defl:
+                out.append(b)
+                continue
+            # Split at the middle; the second half goes on the stack first so the first half comes out first.
+            stack.append((mids[1], pts[1], b_u, b, depth + 1))
+            stack.append((a_u, a, mids[1], pts[1], depth + 1))
+    return np.array(out)
+
+
 def _sample_edges(args):
     """Worker: sample edges [i0, i1). Tangent edges are flagged, not dashed."""
     import numpy as np
@@ -1924,7 +2548,6 @@ def _sample_edges(args):
     from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
     from OCP.BRepLib import BRepLib
     from OCP.BinTools import BinTools
-    from OCP.GCPnts import GCPnts_QuasiUniformDeflection
     from OCP.GeomAbs import GeomAbs_Circle, GeomAbs_Cone, GeomAbs_G1, GeomAbs_Line
     from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
     from OCP.TopExp import TopExp
@@ -1989,12 +2612,9 @@ def _sample_edges(args):
                     'cone': on_cone,
                 }
             else:
-                deflect = GCPnts_QuasiUniformDeflection(curve, defl)
-                if not deflect.IsDone() or deflect.NbPoints() < 2:
+                sampled = _deflect_points(curve, defl)
+                if sampled is None:
                     continue
-                sampled = np.array([
-                    [deflect.Value(j).X(), deflect.Value(j).Y(), deflect.Value(j).Z()]
-                    for j in range(1, deflect.NbPoints() + 1)])
         except Exception:
             continue
         pts.append(sampled)
@@ -2028,6 +2648,34 @@ def _densify_many(chunks, step):
     dense = np.vstack([points[:1], points[index] + (points[index + 1] - points[index]) * frac[:, None]])
     owners = np.r_[edge_id[0], edge_id[index + 1]]
     return dense, np.bincount(owners, minlength=len(counts)).astype(int)
+
+
+def _densify_chains(chains, step):
+    """[_densify(chain, step) for chain in chains] in a few numpy passes over all of them (a big assembly's
+    silhouettes are thousands of chains). Each point is worked out by the same sums as _densify's."""
+    import numpy as np
+    if len(chains) < 2:
+        return [_densify(chain, step) for chain in chains]
+    sizes = np.array([len(c) for c in chains])
+    if sizes.min() < 2:
+        return [_densify(chain, step) for chain in chains]
+    allp = np.concatenate(chains)
+    starts = np.r_[0, np.cumsum(sizes)[:-1]]
+    delta = np.linalg.norm(np.diff(allp, axis=0), axis=1)  # the steps between chains are never read
+    pieces_all = np.maximum(1, np.ceil(delta / max(step, 1e-9)).astype(int))
+    out = []
+    for c, chain in enumerate(chains):
+        a = starts[c]
+        b = a + sizes[c] - 1
+        pieces = pieces_all[a:b]
+        if pieces.max() == 1:
+            out.append(chain)
+            continue
+        index = np.repeat(np.arange(len(pieces)), pieces)
+        k = np.arange(pieces.sum()) - np.repeat(np.cumsum(pieces) - pieces, pieces) + 1
+        frac = (k / pieces[index])[:, None]
+        out.append(np.vstack([chain[:1], chain[index] + (chain[index + 1] - chain[index]) * frac]))
+    return out
 
 
 def _densify(points, step):
@@ -2170,7 +2818,10 @@ class _Depth(object):
         M = np.array([[matrix.GetElement(i, j) for j in range(4)] for i in range(4)])
 
         def to_win(pts):
-            hom = np.c_[pts, np.ones(len(pts))] @ M.T
+            ext = np.empty((len(pts), 4))  # the same array np.c_[pts, ones] makes, without its slow indexing
+            ext[:, :3] = pts
+            ext[:, 3] = 1.0
+            hom = ext @ M.T
             ndc = hom[:, :3] / hom[:, 3:4]
             return ((ndc[:, 0] + 1) / 2 * width - 0.5,
                     (ndc[:, 1] + 1) / 2 * height - 0.5,
@@ -2181,17 +2832,528 @@ class _Depth(object):
         return to_win, dz, px
 
 
-def _visible(points, image, to_win, tol):
+# The nearest depth in each pixel's 3 x 3 block, made once per depth picture when enough samples are tested against
+# it (cheaper than 9 lookups per sample from then on). Same values as the 9 lookups: max is exact. The entry holds
+# the picture itself, so its id cannot be reused while the entry is here; _render clears it after each view.
+_NEAR = {}
+NEAR_MAX_SHARE = 8  # make the block picture once the samples tested reach 1/8 of its pixels
+
+
+def _near_max(image, count):
+    """The 3 x 3 block maximum of `image` (edges repeat, as clipped lookups do), or None while too few samples
+    have been tested against it to pay for it."""
+    import numpy as np
+    entry = _NEAR.get(id(image))
+    if entry is None or entry[0] is not image:
+        _NEAR.clear()
+        entry = _NEAR[id(image)] = [image, None, 0]
+    if entry[1] is None:
+        entry[2] += count
+        if entry[2] * NEAR_MAX_SHARE < image.size:
+            return None
+        rows = image.copy()
+        np.maximum(rows[:, 1:], image[:, :-1], out=rows[:, 1:])
+        np.maximum(rows[:, :-1], image[:, 1:], out=rows[:, :-1])
+        block = rows.copy()
+        np.maximum(block[1:], rows[:-1], out=block[1:])
+        np.maximum(block[:-1], rows[1:], out=block[:-1])
+        np.maximum(block, 0, out=block)
+        entry[1] = block
+    return entry[1]
+
+
+def _visible(points, image, to_win, tol, win=None):
+    """True per sample in front of (or on) the depth picture. win: to_win(points) when the caller has it."""
     import numpy as np
     height, width = image.shape
-    x, y, z = to_win(points)
+    x, y, z = win if win is not None else to_win(points)
     xi = np.clip(np.rint(x).astype(int), 0, width - 1)
     yi = np.clip(np.rint(y).astype(int), 0, height - 1)
-    best = np.zeros(len(points))
-    for dy in (-1, 0, 1):
-        for dx in (-1, 0, 1):
-            best = np.maximum(best, image[np.clip(yi + dy, 0, height - 1), np.clip(xi + dx, 0, width - 1)])
+    block = _near_max(image, len(points))
+    if block is not None:
+        best = block[yi, xi].astype(np.float64)
+    else:
+        best = np.zeros(len(points))
+        cols = [np.clip(xi + dx, 0, width - 1) for dx in (-1, 0, 1)]
+        for dy in (-1, 0, 1):
+            row = np.clip(yi + dy, 0, height - 1) * width
+            for col in cols:
+                best = np.maximum(best, image.ravel()[row + col])
     return z <= best + tol
+
+
+# Exact re-check (ADR-125). The depth picture is a mesh: a line a hair behind a face (FH-200's screw-head rims, a
+# pixel under the head's own round) passes the depth test. Only the edge samples the picture is unsure of are
+# re-checked, by a ray from the sample toward the viewer against the true B-rep faces; most of a view never is.
+# A sample is unsure when it passed only thanks to the depth slack: it sits behind every surface drawn around it
+# (its pixel and the 8 next to it) by more than DOUBT_PX. A line on a face, a crease or an outline never does.
+DOUBT_PX = 0.25
+EXACT_MAX = 3000       # unsure samples re-checked a view, and again samples walked (time cap); the rest keep the depth answer
+EXACT_CELLS = 64       # the faces over a view are bucketed on a grid at most this many cells across
+EXACT_TOL = 1e-4       # face boundary tolerance of the ray test, model mm
+EXACT_ON_PLANE = 1e-4  # a sample this close to a flat face's plane starts on it (model mm)
+SHIFT_PX = 1.5         # a hidden sample this close (depth pixels) to what hides it stays: it draws that outline
+GRAZE_COS = 0.1        # a ray meeting a face at under this cosine (about 84 degrees off its normal) only grazes it
+GRAZE_SLOPE = 9.95     # the same on a triangle: depth slope tan(84 degrees)
+EXACT_FINE = 0.25      # a curved face's own sharp mesh, as a share of the view's mesh deflection
+EXACT_AHEAD = 6.0      # a curved face hides a sample only when this many sharp-mesh deflections in front
+EXACT_CURVED_PX = 2.5  # a curved face this many depth pixels in front hides a sample outright; a thinner sliver
+                       # hides it unless it is a contact line (EXACT_TOUCH_PX)
+EXACT_SLIVER_RUN_PX = 20.0  # a stretch hidden only by curved slivers goes only when at least this long (pixels)
+EXACT_SLIVER_GAP_PX = 6.0   # sliver-hidden stretches this close along a line count as one
+EXACT_TOUCH_PX = 1.0   # a sample this close (in depth pixels) to a flat face's plane sits on it: that face does
+                       # not hide it, and a sliver of curved face does not either (a pin seated in a bracket)
+EXACT_MESH_AFTER = 0.5  # seconds of true-face tests on one curved face before it is meshed (meshing costs more)
+WALK_MAX_STRIDE = 32   # the walk along a hidden edge leaps at most this many samples at a time
+
+
+class _Sheet(object):
+    """Triangles of a mesh seen in one view, ready to ask what lies over a point. says() answers 'hit' (a triangle
+    well in front, the point well inside it), 'miss' (nothing over the point can be in front by `hide`) or None (too
+    close to call). The mesh is within `merr` of the true surface, and a point within `err` of the sample can be
+    `slope * err` nearer or farther, so a triangle is clear of the sample when even its nearest such point stays
+    under the hide depth."""
+
+    def __init__(self, tris, view, pad):
+        import numpy as np
+        self.np = np
+        toward, right, up = view
+        t2 = np.stack([tris @ right, tris @ up], axis=-1)
+        ts = tris @ toward
+        a, b, c = t2[:, 0], t2[:, 1], t2[:, 2]
+        det = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (b[:, 1] - a[:, 1])
+        ok = np.abs(det) > 1e-18
+        self.empty = not ok.any()
+        if self.empty:
+            return
+        t2, ts, det = t2[ok], ts[ok], det[ok]
+        a, b, c = t2[:, 0], t2[:, 1], t2[:, 2]
+        self.longest = np.max(np.stack([np.hypot(*(b - c).T), np.hypot(*(c - a).T), np.hypot(*(a - b).T)]), 0)
+        # depth = s0 + gx * r + gy * u over the triangle: its slope on paper
+        ds1, ds2 = ts[:, 1] - ts[:, 0], ts[:, 2] - ts[:, 0]
+        gx = (ds1 * (c[:, 1] - a[:, 1]) - ds2 * (b[:, 1] - a[:, 1])) / det
+        gy = (ds2 * (b[:, 0] - a[:, 0]) - ds1 * (c[:, 0] - a[:, 0])) / det
+        self.slope = np.hypot(gx, gy)
+        self.t2, self.ts, self.det, self.t3 = t2, ts, det, tris[ok]
+        self.lo, self.hi = t2.min(1), t2.max(1)
+        self.grid = _TriGrid(self.lo, self.hi, pad)
+
+    def says(self, r, u, s, err, merr, hide, p=None, hit_only=False):
+        np = self.np
+        over = self.grid.at(r, u)
+        if len(over):
+            lo, hi = self.lo, self.hi
+            over = over[(lo[over, 0] <= r + err) & (hi[over, 0] >= r - err) & (lo[over, 1] <= u + err) &
+                        (hi[over, 1] >= u - err)]
+        if not len(over):
+            return None if hit_only else 'miss'
+        t2, d = self.t2[over], self.det[over]
+        a, b, c = t2[:, 0], t2[:, 1], t2[:, 2]
+        w1 = ((r - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (u - a[:, 1])) / d
+        w2 = ((b[:, 0] - a[:, 0]) * (u - a[:, 1]) - (r - a[:, 0]) * (b[:, 1] - a[:, 1])) / d
+        w0 = 1.0 - w1 - w2
+        # Signed distance (a bound) from the sample to the triangle's sides: + inside, - outside.
+        side = np.minimum(np.minimum(w0, w1), w2) * np.abs(d) / np.maximum(self.longest[over], 1e-12)
+        near = side > -err
+        if not near.any():
+            return None if hit_only else 'miss'
+        ts = self.ts[over]
+        ahead = (w0 * ts[:, 0] + w1 * ts[:, 1] + w2 * ts[:, 2] - s)[near]
+        slope = self.slope[over][near]
+        if ((side[near] >= err) & (ahead - merr > hide) & (slope < GRAZE_SLOPE)).any():
+            return 'hit'
+        if hit_only:
+            return None
+        if (ahead + slope * err + merr < hide).all():
+            return 'miss'
+        if p is not None and _near_triangles(p, self.t3[over[near]]) < err:
+            # The sample lies on this face (on its own boundary edge), and no part of the face over it is in front:
+            # a face does not hide its own edge unless it folds back over it, which the test above would see.
+            return 'miss'
+        return None
+
+
+def _near_triangles(p, tris):
+    """Shortest 3D distance from point p to the sides of the triangles (n, 3, 3)."""
+    import numpy as np
+    a = tris.reshape(-1, 3)
+    b = tris[:, [1, 2, 0]].reshape(-1, 3)
+    d = b - a
+    t = np.clip(((p - a) * d).sum(1) / np.maximum((d * d).sum(1), 1e-30), 0.0, 1.0)
+    return float(np.linalg.norm(a + t[:, None] * d - p, axis=1).min())
+
+
+class _TriGrid(object):
+    """Triangles bucketed on a grid by their 2D boxes (widened by pad): at(r, u) gives the few that can hold a
+    point, instead of scanning a face's tens of thousands."""
+
+    def __init__(self, lo, hi, pad, max_cells=512):
+        import numpy as np
+        self.np = np
+        n = len(lo)
+        self.lo = lo.min(0) - pad
+        span = np.maximum(hi.max(0) + pad - self.lo, 1e-12)
+        self.g = g = int(max(1, min(max_cells, np.sqrt(n / 2.0))))
+        self.cell = span / g
+        i0 = np.clip(((lo - pad - self.lo) / self.cell).astype(int), 0, g - 1)
+        i1 = np.clip(((hi + pad - self.lo) / self.cell).astype(int), 0, g - 1)
+        nx, ny = i1[:, 0] - i0[:, 0] + 1, i1[:, 1] - i0[:, 1] + 1
+        k = nx * ny
+        tri = np.repeat(np.arange(n), k)
+        local = np.arange(int(k.sum())) - np.repeat(np.cumsum(k) - k, k)
+        cx = np.repeat(i0[:, 0], k) + local % np.repeat(nx, k)
+        cy = np.repeat(i0[:, 1], k) + local // np.repeat(nx, k)
+        cell = cx * g + cy
+        order = np.argsort(cell, kind='stable')
+        self.tri = tri[order]
+        self.start = np.searchsorted(cell[order], np.arange(g * g + 1))
+
+    def at(self, r, u):
+        np = self.np
+        cx = int((r - self.lo[0]) / self.cell[0])
+        cy = int((u - self.lo[1]) / self.cell[1])
+        if not (0 <= cx < self.g and 0 <= cy < self.g):
+            return np.zeros(0, dtype=int)
+        c = cx * self.g + cy
+        return self.tri[self.start[c]:self.start[c + 1]]
+
+
+def _exact_for(box, shape, defl):
+    if not box:
+        box.append(_Exact(shape, defl))
+    return box[0]
+
+
+class _Exact(object):
+    """Ray tests against the shape's B-rep faces. One per render; a face's ray tester is made once and reused by
+    every view."""
+
+    def __init__(self, shape, defl=None):
+        import numpy as np
+        from OCP.Bnd import Bnd_Box
+        from OCP.BRepBndLib import BRepBndLib
+        from OCP.TopAbs import TopAbs_FACE
+        from OCP.TopExp import TopExp_Explorer
+        from OCP.TopoDS import TopoDS
+        self.np = np
+        self.faces = []
+        boxes = []
+        explorer = TopExp_Explorer(shape, TopAbs_FACE)
+        to_face = _cast(TopoDS, 'Face')
+        while explorer.More():
+            face = to_face(explorer.Current())
+            box = Bnd_Box()
+            BRepBndLib.Add_s(face, box, False)
+            if not box.IsVoid():
+                a, b = box.CornerMin(), box.CornerMax()
+                self.faces.append(face)
+                boxes.append((a.X(), a.Y(), a.Z(), b.X(), b.Y(), b.Z()))
+            explorer.Next()
+        b = np.asarray(boxes, float).reshape(-1, 6)
+        lo, hi = b[:, :3], b[:, 3:]
+        self.corners = np.stack([np.where([(k >> i) & 1 for i in range(3)], hi, lo) for k in range(8)], axis=1)
+        self.along = [None] * len(self.faces)
+        self.defl = defl or 0.01
+        self.fine = max(EXACT_FINE * self.defl, 1e-4)
+        self.tris = {}       # face -> its triangles (n, 3, 3), the mesh the depth picture was made at
+        self.flat_tris = {}  # face -> this view's 2D triangles and depths; emptied per view
+        self.testers = {}
+        self.surfaces = {}
+        self.touch = EXACT_ON_PLANE  # set per view in recheck (EXACT_TOUCH_PX)
+        self.exact_s = {}    # face -> seconds spent on true-face tests (it gets a sharp mesh past EXACT_MESH_AFTER)
+        self.checked = 0
+        self.hidden = 0
+
+    def _kind(self, i):
+        """('plane', normal), ('axis', direction) for a cylinder or extrusion, or ('other', None)."""
+        if self.along[i] is None:
+            from OCP.BRepAdaptor import BRepAdaptor_Surface
+            from OCP.GeomAbs import GeomAbs_Cylinder, GeomAbs_Plane, GeomAbs_SurfaceOfExtrusion
+            kind = ('other', None, None)
+            try:
+                surface = BRepAdaptor_Surface(self.faces[i])
+                t = surface.GetType()
+                if t == GeomAbs_Plane:
+                    ax = surface.Plane().Axis()
+                    d, o = ax.Direction(), ax.Location()
+                    kind = ('plane', self.np.array([d.X(), d.Y(), d.Z()]), self.np.array([o.X(), o.Y(), o.Z()]))
+                elif t == GeomAbs_Cylinder:
+                    d = surface.Cylinder().Axis().Direction()
+                    kind = ('axis', self.np.array([d.X(), d.Y(), d.Z()]), None)
+                elif t == GeomAbs_SurfaceOfExtrusion:
+                    d = surface.Direction()
+                    kind = ('axis', self.np.array([d.X(), d.Y(), d.Z()]), None)
+            except Exception:
+                pass
+            self.along[i] = kind
+        return self.along[i]
+
+    def _under(self, i, p):
+        """True when p lies on face i's plane (within self.touch): a straight ray from p meets that plane only at
+        p, or a hair in front of p where a part sits against another part's face."""
+        kind, d, o = self._kind(i)
+        return kind == 'plane' and abs(float(d @ (p - o))) < self.touch
+
+    def _edge_on(self, i, toward):
+        """True for a face seen exactly edge-on (a flat face square to the paper, a hole's wall in a view down its
+        axis). It covers no area, and a ray along it has no single crossing point."""
+        kind, d, _o = self._kind(i)
+        if kind == 'plane':
+            return abs(float(d @ toward)) < 1e-6
+        if kind == 'axis':
+            return abs(float(d @ toward)) > 1.0 - 1e-9
+        return False
+
+    def _tester(self, i):
+        tester = self.testers.get(i)
+        if tester is None:
+            from OCP.IntCurvesFace import IntCurvesFace_Intersector
+            tester = self.testers[i] = IntCurvesFace_Intersector(self.faces[i], EXACT_TOL)
+        return tester
+
+    def _face_tris(self, i):
+        """The face's triangles (n, 3, 3) from its own sharp mesh (EXACT_FINE of the view's deflection), made once
+        on a copy of the face so the model's own mesh is not touched."""
+        tris = self.tris.get(i)
+        if tris is None:
+            from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
+            face = BRepBuilderAPI_Copy(self.faces[i], True, False).Shape()
+            tris = _mesh_tris(face, self.fine)
+            self.tris[i] = tris
+        return tris
+
+    def _mesh_says(self, i, r, u, s, p=None, ahead=None):
+        """What curved face i's sharp mesh says about the ray from the sample at (r, u, depth s): 'hit', 'miss', or
+        None (within the mesh's error of the call: the true face decides)."""
+        sheet = self.flat_tris.get(i)
+        if sheet is None:
+            tris = self._face_tris(i)
+            sheet = self.flat_tris[i] = _Sheet(tris, self.view, 2.0 * self.fine) if len(tris) else False
+        if sheet is False or sheet.empty:
+            return None
+        return sheet.says(r, u, s, 2.0 * self.fine, self.fine, ahead or EXACT_AHEAD * self.fine, p)
+
+    def _hidden(self, p, cand, along, reach, toward, curved=0.0):
+        """True when a ray from p toward the viewer crosses one of the faces cand. Flat faces are tested on the
+        true face (quick). A curved face is first asked on its own sharp mesh; the true face decides only when the
+        sample is within that mesh's error of the call. A curved face hides the sample only when it is more than
+        EXACT_AHEAD sharp-mesh deflections (and reach) in front: a line starting on a curved face is not hidden by
+        that face."""
+        from OCP.gp import gp_Lin, gp_Pnt
+        r, u, s = float(p @ self.view[1]), float(p @ self.view[2]), float(p @ self.view[0])
+        line = gp_Lin(gp_Pnt(float(p[0]), float(p[1]), float(p[2])), along)
+        ahead = max(EXACT_AHEAD * self.fine, reach, curved)  # how far in front a curved face must be to hide p
+        unsure = []
+        for f in cand:
+            f = int(f)
+            if self._edge_on(f, toward) or self._under(f, p):
+                continue
+            if self._kind(f)[0] != 'plane':
+                if f not in self.flat_tris and self.exact_s.get(f, 0.0) < EXACT_MESH_AFTER:
+                    # Few tests so far: the true face answers. A face that keeps costing time gets its sharp mesh.
+                    t = time.perf_counter()
+                    hit = self._ray_hits(f, line, ahead)
+                    self.exact_s[f] = self.exact_s.get(f, 0.0) + time.perf_counter() - t
+                    if hit:
+                        return True
+                    continue
+                said = self._mesh_says(f, r, u, s, p, ahead)
+                if said == 'hit':
+                    return True
+                if said is None:
+                    unsure.append(f)
+                continue
+            if self._ray_hits(f, line, reach):
+                return True
+        return any(self._ray_hits(f, line, ahead) for f in unsure)
+
+    def _ray_hits(self, f, line, start):
+        """True when the ray crosses face f past `start` and not at a graze. A ray that only grazes a face (meets it
+        nearly side-on) passes within a hair of that face's own outline, where a sample's tiny offset from the
+        true edge decides the answer; the outline is drawn there anyway, so a graze does not hide."""
+        tester = self._tester(f)
+        tester.Perform(line, start, 1e12)
+        if not tester.IsDone() or tester.NbPnt() == 0:
+            return False
+        d = line.Direction()
+        kind, normal, _o = self._kind(f)
+        if kind == 'plane':
+            return abs(normal[0] * d.X() + normal[1] * d.Y() + normal[2] * d.Z()) >= GRAZE_COS
+        from OCP.BRepLProp import BRepLProp_SLProps
+        surface = self.surfaces.get(f)
+        if surface is None:
+            from OCP.BRepAdaptor import BRepAdaptor_Surface
+            surface = self.surfaces[f] = BRepAdaptor_Surface(self.faces[f])
+        for k in range(1, tester.NbPnt() + 1):
+            props = BRepLProp_SLProps(surface, tester.UParameter(k), tester.VParameter(k), 1, 1e-9)
+            if not props.IsNormalDefined():
+                return True
+            n = props.Normal()
+            if abs(n.X() * d.X() + n.Y() * d.Y() + n.Z() * d.Z()) >= GRAZE_COS:
+                return True
+        return False
+
+    def recheck(self, points, keep, counts, image, to_win, toward, right, up, dz, px):
+        """keep with the unsure samples that a true face hides set False. From each sample found hidden, the
+        re-check walks along its edge both ways while the samples stay hidden: the ends of a hidden stretch sit
+        right beside the line that hides them, where the depth picture cannot tell (a sunk rim's crescent tips)."""
+        np = self.np
+        if not len(points) or not self.faces:
+            return keep
+        idx = np.nonzero(keep)[0]
+        if not len(idx):
+            return keep
+        height, width = image.shape
+        x, y, z = to_win(points[idx])
+        xi = np.clip(np.rint(x).astype(int), 0, width - 1)
+        yi = np.clip(np.rint(y).astype(int), 0, height - 1)
+        best = np.zeros(len(idx))
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                best = np.maximum(best, image[np.clip(yi + dy, 0, height - 1), np.clip(xi + dx, 0, width - 1)])
+        excess = z - best
+        doubt = excess > dz * DOUBT_PX * px
+        # The most doubtful first (furthest behind what is drawn around them), up to EXACT_MAX a view.
+        idx = idx[doubt][np.argsort(-excess[doubt], kind='stable')][:EXACT_MAX]
+        if not len(idx):
+            return keep
+        from OCP.gp import gp_Dir
+        toward = np.asarray(toward, float)
+        right = np.asarray(right, float)
+        up = np.asarray(up, float)
+        along = gp_Dir(*toward)
+        self.view = (toward, right, up)
+        self.flat_tris = {}
+        cr, cu, cs = self.corners @ right, self.corners @ up, self.corners @ toward
+        rlo, rhi, ulo, uhi, shi = cr.min(1), cr.max(1), cu.min(1), cu.max(1), cs.max(1)
+        reach = max(0.05 * px, 1e-3)  # a face must start at least this far in front of the sample to hide it
+        self.touch = max(EXACT_ON_PLANE, EXACT_TOUCH_PX * px)
+        curved = EXACT_CURVED_PX * px
+
+        face_grid = _TriGrid(np.c_[rlo, ulo], np.c_[rhi, uhi], 0.0, EXACT_CELLS)
+
+        def faces_over(r, u, s):
+            f = face_grid.at(r, u)
+            return f[(rlo[f] <= r) & (rhi[f] >= r) & (ulo[f] <= u) & (uhi[f] >= u) & (shi[f] > s + reach)]
+
+        spans = np.cumsum(np.r_[0, counts]) if len(counts) else np.array([0, len(points)])
+        shift = SHIFT_PX * px
+
+        def hidden_at(q, ahead=0.0):
+            r, u, s = float(q @ right), float(q @ up), float(q @ toward)
+            cand = faces_over(r, u, s)
+            return bool(len(cand)) and self._hidden(q, cand, along, reach, toward, ahead)
+
+        # Drawn samples of every edge, on a grid, for the doubled-line test below.
+        def touches(q):
+            """q sits a hair off a flat face (between EXACT_ON_PLANE and self.touch): a part seated against
+            another part's face. The edge's own flat faces pass through it exactly and do not count."""
+            for f in faces_over(float(q @ right), float(q @ up), float(q @ toward)):
+                kind, d, o = self._kind(int(f))
+                if kind == 'plane' and EXACT_ON_PLANE <= abs(float(d @ (q - o))) < self.touch:
+                    return True
+            return False
+
+        def hid(j):
+            """Sample j is hidden, and still hidden SHIFT_PX to either side across its line: a line within a
+            hair of the outline of what is in front of it stands for that outline and stays. A curved face only a
+            sliver (under EXACT_CURVED_PX) in front still hides the sample (FH-200's screw-head rims, a pixel
+            under the head's own round), except on a line where the part sits against another part's flat face:
+            that contact line is drawn (FH-200 front: pin ends seated in the bracket)."""
+            q = points[j]
+            firm = hidden_at(q, curved)
+            if not firm and not (hidden_at(q) and not touches(q)):
+                return False
+            e = int(np.searchsorted(spans, j, side='right') - 1)
+            a, b = max(j - 1, spans[e]), min(j + 1, spans[e + 1] - 1)
+            d = points[b] - points[a]
+            d2 = np.array([float(d @ right), float(d @ up)])
+            n = float(np.hypot(*d2))
+            if n == 0:
+                firm_mark[j] = firm
+                return True
+            across = (-d2[1] * right + d2[0] * up) / n * shift
+            if not (hidden_at(q + across) and hidden_at(q - across)):
+                return False
+            firm_mark[j] = firm
+            return True
+
+        firm_mark = np.zeros(len(points), dtype=bool)  # hidden by a plane, or a curved face EXACT_CURVED_PX ahead
+        blocked = np.array([hid(j) for j in idx], dtype=bool)
+        kept_before = int(keep.sum())
+        keep_in = keep
+        keep = keep.copy()
+        hidden = idx[blocked]
+        keep[hidden] = False
+        walked = 0
+        if len(hidden) and len(counts):
+            edge = np.searchsorted(spans, hidden, side='right') - 1
+            hid_mark = np.zeros(len(keep), dtype=bool)
+            hid_mark[hidden] = True
+
+            for i, e in zip(hidden, edge):
+                for step in (-1, 1):
+                    # Gallop out (1, 2, 4, ... samples) while the samples stay hidden, then halve back to where the
+                    # stretch ends. A sample the depth test already dropped counts as hidden without a test, so the
+                    # walk crosses the breaks in a hidden stretch.
+                    last, gap = i, 1
+                    end = None
+                    if spans[e] <= i + step < spans[e + 1] and hid_mark[i + step]:
+                        continue  # that side is walked from its own start
+                    while walked < EXACT_MAX:
+                        j = last + step * gap
+                        if not (spans[e] <= j < spans[e + 1]):
+                            end = j
+                            break
+                        if not keep[j]:
+                            last, gap = j, min(2 * gap, WALK_MAX_STRIDE)
+                            continue
+                        walked += 1
+                        if not hid(j):
+                            end = j
+                            break
+                        last, gap = j, min(2 * gap, WALK_MAX_STRIDE)
+                    if end is None:
+                        continue
+                    lo_j, hi_j = last, end  # lo_j hidden, hi_j not (or outside)
+                    while abs(hi_j - lo_j) > 1 and spans[e] <= hi_j < spans[e + 1]:
+                        mid = (lo_j + hi_j) // 2
+                        walked += 1
+                        if not keep[mid] or hid(mid):
+                            lo_j = mid
+                        else:
+                            hi_j = mid
+                    a_j, b_j = sorted((i, lo_j))
+                    keep[a_j:b_j + 1] = False
+                    hid_mark[a_j:b_j + 1] = True
+        # A stretch hidden only by slivers of curved face (no firm sample) and shorter than EXACT_SLIVER_RUN_PX is a
+        # line passing just behind a round's outline (a fillet's tangent edge meeting its plane, FH-201): it stays.
+        # A long one is a rim tucked under a round (FH-200's screw heads) and goes.
+        gone = keep_in & ~keep
+        if gone.any():
+            flat = np.c_[points @ right, points @ up]
+            for e in np.unique(np.searchsorted(spans, np.nonzero(gone)[0], side='right') - 1):
+                a, b = spans[e], spans[e + 1]
+                off = ~keep[a:b]
+                starts = list(np.nonzero(off & ~np.r_[False, off[:-1]])[0] + a)
+                ends = list(np.nonzero(off & ~np.r_[off[1:], False])[0] + a + 1)
+                # Stretches split by a few drawn samples are one stretch (a long rim's tips stay with it).
+                k = 1
+                while k < len(starts):
+                    if np.hypot(*(flat[starts[k]] - flat[ends[k - 1] - 1])) < EXACT_SLIVER_GAP_PX * px:
+                        ends[k - 1] = ends.pop(k)
+                        starts.pop(k)
+                    else:
+                        k += 1
+                for s0, s1 in zip(starts, ends):
+                    if not gone[s0:s1].any() or firm_mark[s0:s1].any():
+                        continue
+                    seg = flat[max(s0 - 1, a):min(s1 + 1, b)]
+                    if np.hypot(*np.diff(seg, axis=0).T).sum() < EXACT_SLIVER_RUN_PX * px:
+                        keep[s0:s1] = keep_in[s0:s1]
+        self.checked += len(idx) + walked
+        self.hidden += int(kept_before - keep.sum())
+        return keep
 
 
 def _runs(points2d, keep, counts):
@@ -2250,6 +3412,7 @@ def _edge_lines(flat, keep, counts, tangent, analytic, right, up, px, show_tange
                 item = _fit_chain_fast(np.asarray(poly, float), style, ellipses, fit, span, px=px)
             else:
                 item = fit_chain(poly, style, ellipses=ellipses, curves=fit, max_r=span)
+            item = _true_fit(item, poly, style, EDGE_FIT_PX * px, px)
             if item and (item.pop('_ok', False) or _length(item) >= 1.5 * px):
                 lines.append(item)
     return lines
@@ -2280,32 +3443,53 @@ class _Cover(object):
         inside = (xi >= 0) & (yi >= 0) & (xi < width) & (yi < height)
         return xi, yi, inside
 
-    def add(self, pts):
-        if not len(pts):
+    def pixels(self, win):
+        """(xi, yi) pixel of each sample from its to_win (x, y, z): worked out once, used by add and hidden."""
+        np = self.np
+        return np.rint(win[0]).astype(int), np.rint(win[1]).astype(int)
+
+    def _inside(self, xi, yi):
+        height, width = self.grid.shape
+        return (xi >= 0) & (yi >= 0) & (xi < width) & (yi < height)
+
+    def add(self, pts, px=None):
+        """Mark the samples' pixels. px: their (xi, yi) from pixels() instead of projecting pts again."""
+        if not len(pts if px is None else px[0]):
             return
         np = self.np
         height, width = self.grid.shape
-        xi, yi, inside = self._pixels(pts)
+        if px is None:
+            xi, yi, inside = self._pixels(pts)
+        else:
+            xi, yi = px
+            inside = self._inside(xi, yi)
+        xs = [np.clip(xi[inside] + dx, 0, width - 1) for dx in (-1, 0, 1)]
         for dy in (-1, 0, 1):
-            for dx in (-1, 0, 1):
-                self.grid[np.clip(yi[inside] + dy, 0, height - 1), np.clip(xi[inside] + dx, 0, width - 1)] = True
+            row = np.clip(yi[inside] + dy, 0, height - 1)
+            for col in xs:
+                self.grid[row, col] = True
 
-    def hidden(self, pts, seen):
+    def hidden(self, pts, seen, px=None):
         """Samples that are hidden: on the picture, not seen, and not under a visible line."""
-        if not len(pts):
+        if not len(pts if px is None else px[0]):
             return self.np.zeros(0, dtype=bool)
-        xi, yi, inside = self._pixels(pts)
+        if px is None:
+            xi, yi, inside = self._pixels(pts)
+        else:
+            xi, yi = px
+            inside = self._inside(xi, yi)
         out = inside & ~seen
         out[out] = ~self.grid[yi[out], xi[out]]
         return out
 
 
-def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward, right, up, image, to_win, dz, px, defl, name, fit, show_tangents=True, masks=None, span=None, wire=False, hidden=False, thread_sides=None, thread_teeth=None):
+def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward, right, up, image, to_win, dz, px, defl, name, fit, show_tangents=True, masks=None, span=None, wire=False, hidden=False, thread_sides=None, thread_teeth=None, exact=None):
     """A view's lines. wire=True is the wireframe style: every edge and silhouette, nothing hidden.
     hidden=True (hidden lines visible) adds the hidden edges and silhouettes as dashed 'hid' lines.
     thread_sides=(threads, indexes): edges left from those threads' modeling (seen from the side) are dropped;
     thread_teeth=(threads, indexes): those threads' tooth silhouettes are dropped in every view. The thread symbol
-    replaces them (ADR-114)."""
+    replaces them (ADR-114).
+    exact: an _Exact for the shape; the samples the depth picture is unsure of are re-checked on the true faces."""
     import numpy as np
     lines = []
     cover = _Cover(image, to_win) if hidden and not wire else None
@@ -2328,13 +3512,19 @@ def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward
             counts = counts[keep_edge]
             tangent = tangent[keep_edge]
             analytic = [analytic[i] for i in kept]
+    edge_px = None
     if len(counts):
         tol = dz * (2.5 * px + defl)
-        keep = np.ones(len(points), dtype=bool) if wire else _visible(points, image, to_win, tol)
-        flat = np.c_[points @ right, points @ up]
+        # Hidden lines visible: each sample is projected once, for the depth test and for the cover.
+        win = to_win(points) if cover is not None else None
+        keep = np.ones(len(points), dtype=bool) if wire else _visible(points, image, to_win, tol, win=win)
+        if exact is not None and not wire:
+            keep = exact.recheck(points, keep, counts, image, to_win, toward, right, up, dz, px)
+        flat = np.column_stack((points @ right, points @ up))
         if cover is not None:
             seen_edges = keep.copy()
-            cover.add(points[keep])
+            edge_px = cover.pixels(win)
+            cover.add(None, px=(edge_px[0][keep], edge_px[1][keep]))
         lines.extend(_edge_lines(flat, keep, counts, tangent, analytic, right, up, px, show_tangents, span,
                                  name, fit, wire))
     sil_hidden = []
@@ -2353,34 +3543,104 @@ def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward
             sil = sil[outer]
             projected = projected[outer]
     if len(sil):
-        chains = _chain(projected, sil, 0.6 * px)
-        for chain in chains:
-            if len(chain) < 2:
-                continue
-            dense = _densify(np.array(chain), max(px, 1e-6))
-            if wire:
-                vis = np.ones(len(dense), dtype=bool)
-            else:
-                vis = _visible(dense, image, to_win, dz * (2.5 * px + defl))
-            flat = np.c_[dense @ right, dense @ up]
+        chains = _densify_chains([np.array(chain) for chain in _chain(projected, sil, 0.6 * px) if len(chain) >= 2],
+                                 max(px, 1e-6))
+        # One depth test for every silhouette sample at once (the AOI trimetric made 8,000 calls of it).
+        sil_px = None
+        if chains and not wire:
+            cuts = np.cumsum([len(dense) for dense in chains])[:-1]
+            every = np.concatenate(chains)
+            win = to_win(every) if cover is not None else None
+            seen_cat = _visible(every, image, to_win, dz * (2.5 * px + defl), win=win)
+            seen_all = np.split(seen_cat, cuts)
+            if cover is not None:
+                sx, sy = cover.pixels(win)
+                cover.add(None, px=(sx[seen_cat], sy[seen_cat]))  # every chain's visible samples (order-free)
+                sil_px = list(zip(np.split(sx, cuts), np.split(sy, cuts)))
+        else:
+            seen_all = [np.ones(len(dense), dtype=bool) for dense in chains]
+        for c, (dense, vis) in enumerate(zip(chains, seen_all)):
+            flat = np.column_stack((dense @ right, dense @ up))
             lines.extend(_silhouette_lines(flat, vis, name, fit, span, px))
             if cover is not None:
-                cover.add(dense[vis])
-                sil_hidden.append((dense, flat, vis))
+                if sil_px is None:
+                    cover.add(dense[vis])
+                sil_hidden.append((dense, flat, vis, sil_px[c] if sil_px is not None else None))
     if cover is not None:
         # Hidden edges and silhouettes, after every visible line is in the cover. A large assembly has many
         # (130 000 on the AOI test assembly), so they are thinned polylines, as in a wireframe: model circles
         # and arcs stay true curves, nothing else is fitted (ADR-051 keeps the view inside 2 minutes).
         if seen_edges is not None:
-            hid = cover.hidden(points, seen_edges)
+            hid = cover.hidden(points, seen_edges, px=edge_px)
             lines.extend(_as_hidden(_edge_lines(np.c_[points @ right, points @ up], hid, counts, tangent, analytic,
                                                 right, up, px, show_tangents, span, name, False, True)))
-        for dense, flat, vis in sil_hidden:
-            lines.extend(_as_hidden(_silhouette_lines(flat, cover.hidden(dense, vis), name, False, span, px)))
+        for dense, flat, vis, dense_px in sil_hidden:
+            lines.extend(_as_hidden(_silhouette_lines(flat, cover.hidden(dense, vis, px=dense_px), name, False, span,
+                                                      px)))
     return lines
 
 
 ARC_QUICK_MIN = 200  # an open chain this long is first judged in one numpy pass
+
+# A fitted circle, arc or ellipse replaces the sampled chain only when it stays this close (depth pixels, about
+# 0.02 mm on paper each) to every sample and every chord middle. The fitters' own limits grow with the curve's size
+# (11% of the radius), so a wavy groove came out a circle and a trimetric rim's ellipse came out an arc that left the
+# outline and ran past its ends. Edges are sampled from the true curve; silhouettes come from the mesh, so they get
+# a little more room. Past the limit the chain stays the polyline it really is.
+EDGE_FIT_PX = 1.0
+SIL_FIT_PX = 2.0
+
+
+def _curve_dev(item, pts):
+    """Largest distance from the (n, 2) points to the fitted curve, and from the chain's ends to the curve's ends."""
+    import numpy as np
+    kind = item.get('kind')
+    cx, cy = item['c']
+    if kind in ('circle', 'arc'):
+        r = item['r']
+        dev = float(np.abs(np.hypot(pts[:, 0] - cx, pts[:, 1] - cy) - r).max())
+        if kind == 'arc':
+            ends = np.array([[cx + r * np.cos(item['a0']), cy + r * np.sin(item['a0'])],
+                             [cx + r * np.cos(item['a1']), cy + r * np.sin(item['a1'])]])
+            dev = max(dev, float(np.hypot(*(ends[0] - pts[0]))), float(np.hypot(*(ends[1] - pts[-1]))))
+        return dev
+    if kind == 'ellipse':
+        rx, ry, rot = item['rx'], item['ry'], item.get('rot') or 0.0
+        t = np.linspace(0.0, 2.0 * np.pi, 1440, endpoint=False)
+        c, s = np.cos(rot), np.sin(rot)
+        lx, ly = rx * np.cos(t), ry * np.sin(t)
+        ring = np.c_[cx + c * lx - s * ly, cy + s * lx + c * ly]
+        worst = 0.0
+        for a in range(0, len(pts), 512):
+            chunk = pts[a:a + 512]
+            d = np.hypot(chunk[:, None, 0] - ring[None, :, 0], chunk[:, None, 1] - ring[None, :, 1]).min(axis=1)
+            worst = max(worst, float(d.max()))
+        return worst
+    return 0.0
+
+
+def _true_fit(item, chain, style, max_dev, px):
+    """item when its curve stays within max_dev of the chain (samples and chord middles), else the chain as a
+    thinned polyline. A curve never moves a line (no bent arcs, no tails past the real ends)."""
+    import numpy as np
+    if not item or item.get('kind') not in ('circle', 'arc', 'ellipse'):
+        return item
+    pts = np.asarray(chain, float)
+    if len(pts) < 2:
+        return item
+    test = np.vstack([pts, (pts[:-1] + pts[1:]) / 2.0])
+    if item['kind'] == 'arc':
+        test = np.vstack([pts[:1], test[1:-1] if len(test) > 2 else test, pts[-1:]])
+        # the end test needs the chain's own ends in order
+        dev = max(_curve_dev(item, pts), _curve_dev(dict(item, kind='circle'), test))
+    else:
+        dev = _curve_dev(item, test)
+    if dev <= max_dev and (item['kind'] != 'arc' or _tidy.arc_goes_the_chain_way(item, pts, max_dev)):
+        return item
+    norm = 'thin' if style in ('tan', 'thin') else 'ctr' if style == 'ctr' else 'vis'
+    closed = len(pts) > 2 and float(np.hypot(*(pts[0] - pts[-1]))) <= 0.05
+    out = _poly(pts, norm, closed, px)
+    return out
 
 
 def _kasa(xy):
@@ -2483,6 +3743,7 @@ def _silhouette_lines(flat, keep, name, fit, span, px):
     out = []
     for run in _runs(flat, keep, np.array([len(flat)])):
         item = _fit_chain_fast(run, 'vis', (fit and name == 'trimetric'), fit, span, px=px)
+        item = _true_fit(item, run, 'vis', SIL_FIT_PX * px, px)
         if item and (item.pop('_ok', False) or _length(item) >= 1.5 * px):
             out.append(item)
     return out
@@ -2744,7 +4005,6 @@ def _cut_faces(shape, origin, toward, right, up, defl):
     from OCP.BRep import BRep_Tool
     from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
     from OCP.BRepTools import BRepTools_WireExplorer
-    from OCP.GCPnts import GCPnts_QuasiUniformDeflection
     from OCP.GeomAbs import GeomAbs_Plane
     from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED, TopAbs_WIRE
     from OCP.TopExp import TopExp_Explorer
@@ -2780,12 +4040,12 @@ def _cut_faces(shape, origin, toward, right, up, defl):
                 edge = walk.Current()
                 curve = BRepAdaptor_Curve(edge)
                 f, l = curve.FirstParameter(), curve.LastParameter()
-                sampler = GCPnts_QuasiUniformDeflection(curve, defl, f, l)
-                if sampler.IsDone() and sampler.NbPoints() >= 2:
-                    run = [sampler.Value(i + 1) for i in range(sampler.NbPoints())]
-                else:
+                run = _deflect_points(curve, defl, f, l)
+                if run is None:
                     run = [curve.Value(f), curve.Value(l)]
-                run = [np.array([q.X(), q.Y(), q.Z()]) for q in run]
+                    run = [np.array([q.X(), q.Y(), q.Z()]) for q in run]
+                else:
+                    run = list(run)
                 if walk.Orientation() == TopAbs_REVERSED:
                     run.reverse()
                 pts.extend(run if not pts else run[1:])
@@ -2867,4 +4127,62 @@ def render_section(step, origin, toward, up_hint, real_threads=False, small_pct=
         e = view['extent']
         view['extent'] = (min(e[0], min(us)), max(e[1], max(us)), min(e[2], min(vs)), max(e[3], max(vs)))
     timing['section_s'] = round(time.perf_counter() - t0, 3)
+    return view, timing
+
+
+EXPLODE_TAG = 'exp1'
+
+
+def _explode_key(sha, moves, shown, pct):
+    import hashlib
+    text = '%s|%s|%s|%s|%s' % (sha, EXPLODE_TAG, sorted((int(i), ['%.4f' % c for c in d]) for i, d in moves.items()),
+                               sorted(shown) if shown is not None else None, pct)
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def render_exploded(step, view_name, moves, shown=None, small_pct=None, style='visible', tangent=None, quality=None,
+                    workers=None, mode='exact'):
+    """An exploded view (ADR-123): (view, timing). The engine's own solids (load_shape, the solid list every view
+    is drawn from) moved by `moves` {solid index: (dx, dy, dz) mm, model axes} and drawn from `view_name`'s
+    direction (a standard view or a direction name, sheet2d.project.basis_of). `shown` (solid indexes) keeps only
+    those solids, for a subassembly's own exploded view; None shows them all. The small-part cutoff is the whole
+    model's, so a screw draws the same as in the other views. Each solid is moved by its location only: no
+    geometry is copied or changed."""
+    import time
+    import numpy as np
+    from OCP.TopLoc import TopLoc_Location
+    from OCP.gp import gp_Trsf, gp_Vec
+    from sheet2d.project import basis_of
+    t0 = time.perf_counter()
+    basis = basis_of(view_name)
+    sha = _hash(step)
+    shape, _read_s, _from_step, all_names = load_shape(step, sha)
+    shape = _solids(shape)
+    lo, hi = _bbox(shape)
+    pct = small_part_pct(small_pct)
+    cutoff = pct / 100.0 * float(np.max(hi - lo))
+    names = []
+    keep = None if shown is None else {int(i) for i in shown}
+    placed = []
+    for index, solid in enumerate(_solid_list(shape) or [shape]):
+        if keep is not None and index not in keep:
+            continue
+        d = moves.get(index) or moves.get(str(index))
+        if d and any(abs(float(c)) > 1e-9 for c in d):
+            trsf = gp_Trsf()
+            trsf.SetTranslation(gp_Vec(float(d[0]), float(d[1]), float(d[2])))
+            solid = solid.Moved(TopLoc_Location(trsf))
+        placed.append(solid)
+        names.append(all_names[index] if index < len(all_names) else '')
+    if not placed:
+        raise ValueError('the exploded view shows no parts')
+    clean = {int(i): tuple(float(c) for c in d) for i, d in moves.items()}
+    given = {'shape': _compound(placed), 'key': _explode_key(sha, clean, keep, pct),
+             'bases': {'exploded': basis}, 'threads': None, 'cutoff': cutoff, 'repeat': True, 'names': names}
+    views, timing = _render(step, ('exploded',), workers=workers, mode=mode,
+                            tangents={'exploded': tangent} if tangent else None, styles={'exploded': style},
+                            qualities={'exploded': quality} if quality else None, small_pct=pct, given=given)
+    view = views['exploded']
+    view['basis'] = tuple(tuple(float(c) for c in v) for v in basis)
+    timing['exploded_s'] = round(time.perf_counter() - t0, 3)
     return view, timing
