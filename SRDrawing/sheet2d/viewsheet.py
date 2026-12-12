@@ -41,7 +41,7 @@ SMALL_FEATURE_MM = 3.0  # a feature smaller than this on paper keeps only its ou
 REGION = (16.0, 67.0, PW - 16.0, PH - 16.0)
 GAP = 16.0           # between views, room for dimensions
 CAPTION_ROOM = 9.0   # under a view that prints a caption
-STYLE = {'vis': 'vis', 'thin': 'thin', 'ctr': 'ctr', 'hid': 'hid', 'tand': 'tand', 'thr': 'thr'}
+STYLE = {'vis': 'vis', 'thin': 'thin', 'ctr': 'ctr', 'hid': 'hid', 'tand': 'tand', 'thr': 'thr', 'expl': 'expl'}
 
 _GEOM = {}
 _STALE = {}
@@ -65,7 +65,11 @@ def register_view_geometry(key, view):
                   'small_pct': view.get('small_pct'),
                   'hatch': list(view.get('hatch') or []),
                   'section': view.get('section'),
-                  'cut_sig': view.get('cut_sig')}
+                  'cut_sig': view.get('cut_sig'),
+                  'explode_lines': view.get('explode_lines'),  # exploded views (ADR-121)
+                  'explode_sig': view.get('explode_sig')}
+    if view.get('basis'):
+        _GEOM[key]['basis'] = tuple(tuple(v) for v in view['basis'])
     if view.get('section'):
         sec = view['section']
         from .section import section_basis_of
@@ -241,6 +245,11 @@ def draw_view_lines(sh, el, geom, scale, caption=None, min_mm=MIN_LINE_MM, small
         else:
             pts = line['pts']
         sh.pl([(cx + (p[0] - uc) * s, cy + (p[1] - vc) * s) for p in pts], sty)
+    if el.get('kind') == 'exploded':
+        # Explode lines (ADR-121): the smart lines of the view's line mode and the hand-drawn ones, thin chain.
+        from .exploded import trail_lines
+        for pts in trail_lines(el, geom):
+            sh.pl([(cx + (p[0] - uc) * s, cy + (p[1] - vc) * s) for p in pts], 'expl')
     yy = y - 2.0
     for i, text in enumerate(caption or []):
         hh = VIEW_CAPTION_H if i == 0 and not text.startswith('SCALE ') else VIEW_SUB_H
@@ -598,7 +607,7 @@ def refresh_views(doc, step, workers=None):
     todo = []
     for sheet in doc.sheets:
         for el in sheet.get('elements') or []:
-            if el.get('type') != 'view' or el.get('kind') == 'detail' or not el.get('geom'):
+            if el.get('type') != 'view' or el.get('kind') in ('detail', 'exploded') or not el.get('geom'):
                 continue
             want = display_of(el)
             geom = view_geometry(el['geom'])
@@ -608,7 +617,7 @@ def refresh_views(doc, step, workers=None):
             if geom is None or display_of(geom) != want or geometry_pct(geom) != pct:
                 todo.append((el, name, want))
     if not todo:
-        return refresh_sections(doc, step, workers)
+        return refresh_sections(doc, step, workers) + refresh_exploded(doc, step, workers)
     names = tuple(dict.fromkeys(name for _el, name, _w in todo))
     styles = {name: want[0] for _el, name, want in todo}
     qualities = {name: want[1] for _el, name, want in todo}
@@ -623,7 +632,33 @@ def refresh_views(doc, step, workers=None):
         view['name'] = name
         register_view_geometry(el['geom'], view)
         done.append(el['id'])
-    return done + refresh_sections(doc, step, workers)
+    return done + refresh_sections(doc, step, workers) + refresh_exploded(doc, step, workers)
+
+
+def refresh_exploded(doc, step, workers=None):
+    """Draw again every exploded view (ADR-121) that has a plan for this STEP but no lines, or lines made for
+    another plan, direction or display. A view planned for another version of the model is left out of date (blank
+    with the warning) until the editor plans it again. Returns the ids redone."""
+    from .exploded import exploded_out_of_date, planned_for, project_exploded, step_sha
+    if isinstance(doc, dict):
+        doc = DrawingDocument.from_dict(doc)
+    done = []
+    sha = None
+    for sheet in doc.sheets:
+        for el in sheet.get('elements') or []:
+            if el.get('type') != 'view' or el.get('kind') != 'exploded' or not el.get('explode'):
+                continue
+            sha = sha or step_sha(step)
+            if not planned_for(el, sha):
+                # Never old lines for a changed model (ADR-114): blank with the warning until it is planned again.
+                mark_view_stale(el.get('geom'), 'model changed: plan the exploded view again')
+                continue
+            if view_geometry(el.get('geom')) is not None and not exploded_out_of_date(doc, el) \
+                    and not view_stale(el.get('geom')):
+                continue
+            project_exploded(step, doc, el, workers)
+            done.append(el['id'])
+    return done
 
 
 def refresh_sections(doc, step, workers=None):

@@ -67,11 +67,13 @@ function draw() {
   sizeSheet();
   overlay(svg);
   svg.addEventListener('pointerdown', onDown);
+  if (exDraw) svg.classList.add('ex-drawing');
   svg.addEventListener('pointermove', onMove);
   svg.addEventListener('pointerup', onUp);
   header();
   tabs();
   modelViews();
+  explodedViews();
   viewPanel();
   scales();
   part();
@@ -161,6 +163,7 @@ function followers(id) {
 
 function onDown(e) {
   var svg = e.currentTarget;
+  if (exDraw) { exClick(svg, e); e.preventDefault(); return; }
   var view = e.target.closest('[data-view]');
   var head = e.target.closest('[data-drag]');
   var balloon = e.target.closest('[data-balloon]');
@@ -376,6 +379,158 @@ function modelViews() {
   });
 })();
 
+// ---- Exploded views (ADR-121): sparkCAD's explode planner runs here, in a worker, on the engine's model copy ----
+var ex = {planning: false, version: -1, error: null, shown: '', timer: null, replanned: false};
+var EX_DRAG = 'application/x-srdp-exploded-view';
+var exDraw = null;  // {id, a} while "Draw explode line" waits for the clicks
+
+var EX_WORKER = [
+  'self.onmessage = function (e) {',
+  '  try {',
+  '    importScripts(e.data.planner);',
+  '    fetch(e.data.copy).then(function (r) {',
+  '      if (!r.ok) throw new Error("the model copy is not ready");',
+  '      return r.arrayBuffer();',
+  '    }).then(function (buf) {',
+  '      var plan = SRExplode.planDrawing(buf, "model.glb", e.data.hardware);',
+  '      delete plan.file;',
+  '      self.postMessage({plan: plan});',
+  '    }).catch(function (err) { self.postMessage({error: String(err && err.message || err)}); });',
+  '  } catch (err) { self.postMessage({error: String(err && err.message || err)}); }',
+  '};'].join('\n');
+
+function exPlan(box) {
+  if (ex.planning) return;
+  ex.planning = true;
+  ex.version = box.version;
+  ex.error = null;
+  var url = URL.createObjectURL(new Blob([EX_WORKER], {type: 'application/javascript'}));
+  var worker = new Worker(url);
+  worker.onmessage = function (m) {
+    worker.terminate();
+    URL.revokeObjectURL(url);
+    ex.planning = false;
+    if (m.data.error) { ex.error = m.data.error; explodedViews(); return; }
+    run('explode_plan', {plan: m.data.plan}, function () {
+      // Views planned for another version of the model take the new plan (their hand lines stay).
+      if (scene.explode && scene.explode.stale.length && !ex.replanned) {
+        ex.replanned = true;
+        run('replan_exploded', {});
+      }
+    });
+  };
+  worker.postMessage({planner: location.origin + '/explode-planner.js', copy: location.origin + '/api/explode/copy.glb',
+                      hardware: box.hardware || []});
+  explodedViews();
+}
+
+function explodedViews() {
+  var box = scene && scene.explode;
+  var grid = $('ex-grid');
+  var info = $('ex-info');
+  if (!box) return;
+  clearTimeout(ex.timer);
+  if (box.state === 'building') {
+    ex.timer = setTimeout(function () {
+      fetch('/api/scene').then(function (r) { return r.json(); }).then(function (next) {
+        if (!drag && !exDraw) load(next);
+      }).catch(function () {});
+    }, 2000);
+  }
+  if (box.state === 'ready' && !box.planned && !ex.planning && !ex.error && ex.version !== box.version) exPlan(box);
+  if (!box.model) {
+    info.textContent = 'Open the drawing with its model to add exploded views.';
+  } else if (box.state === 'no_planner') {
+    info.textContent = 'Exploded views need sparkCAD\'s explode planner on this PC (not installed yet).';
+  } else if (box.state === 'failed' || ex.error) {
+    info.textContent = 'Exploded views could not be planned: ' + (ex.error || box.error || 'engine error');
+  } else if (box.state === 'building') {
+    info.textContent = 'Reading the model for exploded views in the background. You can keep working.';
+  } else if (ex.planning || !box.planned) {
+    info.textContent = 'Planning the explode (' + (box.parts || 0) + ' parts)…';
+  } else {
+    info.textContent = 'Drag an exploded view onto the sheet. Double-click puts it in the middle.' +
+      (box.stale.length ? ' ' + box.stale.length + ' placed view(s) were planned for another version of the model.' : '');
+  }
+  var shown = JSON.stringify([box.state, box.views]);
+  if (shown === ex.shown) return;
+  ex.shown = shown;
+  grid.innerHTML = '';
+  (box.views || []).forEach(function (v) {
+    var card = document.createElement('div');
+    card.className = 'ex-card' + (v.on_sheet ? ' placed' : '');
+    card.textContent = v.label;
+    var n = document.createElement('span');
+    n.className = 'ex-parts';
+    n.textContent = v.parts + ' parts';
+    card.appendChild(n);
+    card.title = v.label + (v.on_sheet ? ' - already on the drawing' : '');
+    card.draggable = true;
+    card.addEventListener('dragstart', function (e) {
+      e.dataTransfer.setData(EX_DRAG, v.id);
+      e.dataTransfer.effectAllowed = 'copy';
+    });
+    card.addEventListener('dblclick', function () {
+      run('place_exploded_view', {variant: v.id, x: scene.sheet.width / 2, y: scene.sheet.height / 2});
+    });
+    grid.appendChild(card);
+  });
+}
+
+(function () {
+  var host = $('sheet');
+  host.addEventListener('dragover', function (e) {
+    if (Array.prototype.indexOf.call(e.dataTransfer.types, EX_DRAG) < 0) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    host.classList.add('drop-on');
+  });
+  host.addEventListener('drop', function (e) {
+    var id = e.dataTransfer.getData(EX_DRAG);
+    var svg = host.querySelector('svg');
+    if (!id || !svg) return;
+    host.classList.remove('drop-on');
+    e.preventDefault();
+    var p = point(svg, e);
+    say('Drawing the exploded view from the model…');
+    run('place_exploded_view', {variant: id, x: p.x, y: scene.sheet.height - p.y});
+  });
+})();
+
+function exClick(svg, e) {
+  var p = point(svg, e);
+  var at = [p.x, scene.sheet.height - p.y];
+  if (!exDraw.a) {
+    exDraw.a = at;
+    say('Click where the explode line ends. It runs along the nearest model axis. Esc cancels.');
+    return;
+  }
+  var a = exDraw.a;
+  var id = exDraw.id;
+  exStopDraw();
+  run('add_explode_line', {id: id, a: a, b: at});
+}
+
+function exStopDraw() {
+  exDraw = null;
+  var svg = $('sheet').querySelector('svg');
+  if (svg) svg.classList.remove('ex-drawing');
+  $('ex-draw').classList.remove('on');
+}
+
+function exTools(f) {
+  var tools = $('ex-tools');
+  tools.hidden = !(f && f.kind === 'exploded');
+  if (tools.hidden) return;
+  $('ex-lines').value = f.explode_lines || 'simple';
+  $('ex-direction').value = f.direction || 'trimetric';
+  $('ex-direction').disabled = f.hand_lines > 0;
+  $('ex-direction').title = f.hand_lines > 0 ? 'Delete the hand-drawn lines before turning the view' : '';
+  $('ex-hand').disabled = (f.explode_lines || 'simple') === 'off';
+  $('ex-undo-line').disabled = !f.hand_lines;
+  $('ex-undo-line').textContent = 'Delete last hand line' + (f.hand_lines ? ' (' + f.hand_lines + ')' : '');
+}
+
 // ---- side panel ----
 var SIDE_WORD = {left: 'left of', right: 'right of', top: 'above', bottom: 'below'};
 
@@ -421,6 +576,7 @@ function viewPanel() {
   var real = $('view-real-threads');
   real.checked = !!f.real_threads;
   real.disabled = !(detail || f.kind === 'section');
+  exTools(f);
 }
 
 function setDisplay(field) {
@@ -744,6 +900,28 @@ Array.prototype.forEach.call(document.querySelectorAll('[data-side]'), function 
 $('break-link').addEventListener('click', function () { run('break_link', {id: scene.selected_view}); });
 ['style', 'quality', 'tangent'].forEach(function (field) {
   $('view-' + field).addEventListener('change', function () { setDisplay(field); });
+});
+$('ex-lines').addEventListener('change', function () {
+  run('set_explode_lines', {id: scene.selected_view, lines: $('ex-lines').value});
+});
+$('ex-direction').addEventListener('change', function () {
+  say('Drawing the exploded view again from the model…');
+  run('set_explode_direction', {id: scene.selected_view, view: $('ex-direction').value});
+});
+$('ex-draw').addEventListener('click', function () {
+  if (exDraw) { exStopDraw(); say(''); return; }
+  exDraw = {id: scene.selected_view, a: null};
+  $('sheet').querySelector('svg').classList.add('ex-drawing');
+  $('ex-draw').classList.add('on');
+  say('Click where the explode line starts, then where it ends. Esc cancels.');
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape' && exDraw) { exStopDraw(); say(''); }
+});
+$('ex-hand').addEventListener('click', function () { run('explode_lines_to_hand', {id: scene.selected_view}); });
+$('ex-undo-line').addEventListener('click', function () {
+  var f = frameById(scene.selected_view);
+  if (f && f.hand_lines) run('delete_explode_line', {id: f.id, index: f.hand_lines - 1});
 });
 $('view-real-threads').addEventListener('change', function () {
   run('set_real_threads', {id: scene.selected_view, on: $('view-real-threads').checked});

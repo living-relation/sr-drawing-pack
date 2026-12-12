@@ -37,6 +37,14 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
   editor opens (views already on the drawing are reused); the page reads them from `/api/model-views`. Drag one onto
   the sheet, or double-click it for the sheet middle: command `place_model_view` `{view, x, y}`, one undo step, a free
   view at the sheet scale. `palette_panel.py`; directions in `sheet2d/project.py`, pictures in `sheet2d/palette.py`.
+- **Exploded views** (ADR-121, under the Model views panel): with the model, the engine writes its copy of the STEP
+  for sparkCAD's explode planner in the background (`/api/explode/copy.glb`, cached by fingerprint); the page runs the
+  planner script (`/explode-planner.js`, from `SRDP_EXPLODE_PLANNER` or the engine cache) in a Web Worker and sends
+  its answer (`explode_plan`). Cards: Exploded, Exploded every part, one per subassembly. Drag or double-click places
+  one (`place_exploded_view`), drawn from the model with the parts moved. A selected exploded view has Explode lines
+  (Simple / All / Off), Looks from, Draw explode line (two clicks, bent onto a model axis), Edit lines by hand, Delete
+  last hand line. A model change leaves it "Out of date" until the new plan comes in (`replan_exploded`).
+  `explode_panel.py`; drawing in `sheet2d/exploded.py`, `vieweng.xq.render_exploded`, copy in `vieweng/explode_copy.py`.
 - Views: drag to move. Projected views follow their parent. A view projected left or right of its parent slides
   only left-right; above or below, only up-down. A dashed blue line shows a live link.
   Select a view for **Break link**, **Delete view** (Delete key; its projected views stay as free views) and
@@ -70,6 +78,7 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
 | `exports.py` | PDF through the engine; full-sheet DXF (R12, mm, one file per sheet) from the same item list; views-only DXF (R12, mm, 1:1, one file per view) from the view lines |
 | `session.py` | One editing session: drawing, undo, selection, file, model |
 | `palette_panel.py` | The Model views panel: background run, pictures, `place_model_view` (ADR-120) |
+| `explode_panel.py` | Exploded views: the planner's model copy, the plan from the page, `place_exploded_view` (ADR-121) |
 | `server.py` | The local server and command line |
 | `static/` | The page (`index.html`, `editor.js`): no framework, no build step |
 

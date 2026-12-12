@@ -74,6 +74,14 @@
   .mv-card.placed { background: #f1f7ee; }
   .mv-card.placed .mv-name::after { content: " \2713"; color: #2a6a2a; }
   .mv-card .mv-custom { position: absolute; top: 3px; left: 4px; font-size: 10px; color: #1c4fa0; }
+  #ex-grid { display: grid; grid-template-columns: 1fr; gap: 4px; }
+  .ex-card { border: 1px solid #cfcabe; border-radius: 4px; background: #fff; padding: 4px 6px; cursor: grab;
+             font-size: 11px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ex-card:hover { border-color: #2a6fdb; }
+  .ex-card.placed { background: #f1f7ee; }
+  .ex-card.placed::after { content: " \2713"; color: #2a6a2a; }
+  .ex-card .ex-parts { font-weight: 400; color: #777; margin-left: 4px; }
+  svg.ex-drawing { cursor: crosshair; }
   .mv-card .mv-wait { display: grid; place-items: center; aspect-ratio: 150 / 110; color: #777; font-size: 11px; }
   #sheet.drop-on svg { outline: 2px dashed #2a6fdb; }
   #status.bad { color: #8a1f1f; }
@@ -115,6 +123,9 @@
     <h2>Model views</h2>
     <p id="mv-info" class="muted">Drag a view onto the sheet. Double-click puts it in the middle of the sheet.</p>
     <div id="mv-grid"></div>
+    <h3>Exploded views</h3>
+    <p id="ex-info" class="muted">Exploded views are planned from the model by sparkCAD's explode planner.</p>
+    <div id="ex-grid"></div>
     <h2>View</h2>
     <p id="view-info" class="muted">Click a view to select it. Drag a view to move it.</p>
     <div id="view-tools" hidden>
@@ -134,6 +145,16 @@
       <div class="scale-row"><span>Quality</span><select id="view-quality"></select></div>
       <div class="scale-row"><span>Tangent edges</span><select id="view-tangent"></select></div>
       <label class="scale-row" title="Detail and section views: draw modeled threads as real threads (crests and roots at their pitch) instead of the thread symbol"><span>Show real threads</span><input id="view-real-threads" type="checkbox"></label>
+      <div id="ex-tools" hidden>
+        <div class="muted">Exploded view (ADR-121):</div>
+        <div class="scale-row" title="Smart explode lines from each part's home to where it is exploded. Simple: one line per part; All: every step"><span>Explode lines</span><select id="ex-lines"><option value="simple">Simple</option><option value="all">All</option><option value="off">Off</option></select></div>
+        <div class="scale-row"><span>Looks from</span><select id="ex-direction"><option value="trimetric">Trimetric</option><option value="isometric">Isometric</option><option value="front">Front</option><option value="right">Right</option><option value="top">Top</option></select></div>
+        <div class="actions">
+          <button id="ex-draw" type="button" title="Click the line's start, then its end, on the sheet. It runs along the nearest model axis">Draw explode line</button>
+          <button id="ex-hand" type="button" title="Turn the smart lines into hand-drawn lines you can delete one by one">Edit lines by hand</button>
+          <button id="ex-undo-line" type="button">Delete last hand line</button>
+        </div>
+      </div>
     </div>
     <h2>Scale</h2>
     <div id="scales"></div>
