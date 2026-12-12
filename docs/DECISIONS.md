@@ -664,8 +664,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     text or dimensions; for laser, plasma and router tables) (E8c). Views only is the default for the plate, laser,
     plasma and router part types, the full sheet for the rest.
   - Amended 2026-12-11 (IAP U5, Daniel 2026-12-10): no part type defaults to views only any more; the DXF content
-    starts at the full sheet and the engine's DXF is not ticked by default (the shop DXF and NC come from Fusion and
-    are uploaded in sparkCAD). The engineer may still tick it and pick views only by hand.
+    starts at the full sheet and the engine's DXF is not ticked by default (the shop DXF is Fusion's export, NC and sliced
+    files come from the shop's own software; all are uploaded in sparkCAD). The engineer may still tick it and pick views only by hand.
   - Views only is one DXF per view, `<name>-<view label>.dxf`: the visible outline of a front, top or right view
     in model millimetres, the part's lower-left corner on the origin, true CIRCLE and ARC entities. Centre, hidden
     and tangent lines are left out; pictorial and detail views are left out and named. One file per view because a
@@ -1666,6 +1666,9 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 ## ADR-127: The engine writes no DXF; the shop DXF is Fusion's own export (2026-12-12, Daniel; replaces U6c)
 - Daniel (2026-12-12): "We don't need to make dxf. Fusion already exports working dxf. The machine relies on it so we
   shouldn't even be trying to make dxf because any error at all will break it."
+- Clarified (Daniel 2026-12-12 14:09Z and 14:13Z): the DXF comes from Fusion's own export (not our editor). NC, G-code and sliced files
+  come from the shop's own software (slicers, NC programs), not from Fusion and not from the engine. Engineers upload all of
+  them, later or with the part.
 - Decision: every DXF path in the engine and editor is deleted now, not after the Soft Goods pilot (replaces U6c, which
   said to retire the views-only DXF after the pilot):
   - `exports.export_dxf`, `export_sheet_dxf`, `export_views_dxf` and the R12 writer are gone; `exports.py` is the PDF only.
