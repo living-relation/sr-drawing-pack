@@ -110,7 +110,7 @@ def test_view_box_caption_goes_under_the_frame():
 def test_bad_view_kind_rejected_and_letter_warnings():
     doc = _base()
     with pytest.raises(ValueError):
-        _go(doc, 'place_view', sheet='s1', x=1, y=1, w=1, h=1, kind='exploded')
+        _go(doc, 'place_view', sheet='s1', x=1, y=1, w=1, h=1, kind='bogus')
     with pytest.raises(ValueError):
         _go(doc, 'place_view', sheet='s1', x=1, y=1, w=1, h=1, kind='detail', letter='B')
     doc, _r = _go(doc, 'place_view', id='front', sheet='s1', x=20, y=160, w=60, h=40, label='FRONT')

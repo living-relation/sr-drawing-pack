@@ -81,7 +81,7 @@ class ModelViews(object):
         done = {}
         for sheet in doc.get('sheets') or []:
             for el in links.views(sheet):
-                if el.get('kind') in ('detail', 'section'):
+                if el.get('kind') in ('detail', 'section', 'exploded'):
                     continue
                 geom = view_geometry(el.get('geom'))
                 name = (geom or {}).get('name')
@@ -160,7 +160,7 @@ class ModelViews(object):
         names = set()
         for sheet in doc.get('sheets') or []:
             for el in links.views(sheet):
-                if el.get('kind') not in ('detail', 'section'):
+                if el.get('kind') not in ('detail', 'section', 'exploded'):
                     names.add(links.view_name(el))
         return names
 

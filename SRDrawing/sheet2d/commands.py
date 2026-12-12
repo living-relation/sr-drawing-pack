@@ -90,6 +90,9 @@ COMMAND_DOCS = {
     'delete_note_flag': 'Delete a note flag. Missing id is a no-op.',
     'place_view': 'Place or move a view frame (style, projection link). A section view (kind section) takes parent, cut (2+ points, sheet mm on the parent), flip and real_threads; its lines and hatch are cut from the model (ADR-117). A detail view is added with add_detail_view, not here.',
     'move_view': 'Move or change a view frame. id is required.',
+    'add_explode_line': 'Draw one explode line on an exploded view (ADR-123): from a to b, sheet mm. It is bent to the nearest model axis and kept when the view redraws.',
+    'delete_explode_line': 'Delete one hand-drawn explode line of an exploded view by its index.',
+    'explode_lines_to_hand': 'Edit an exploded view\'s smart explode lines by hand: copy the lines it shows into hand-drawn lines and turn the smart lines off.',
     'delete_view': 'Delete a view frame. Its projected children become free views. Missing id is a no-op.',
     'view_caption': 'The caption lines a view will print (empty at the sheet scale).',
     'set_view_scale': 'Give one view its own scale (\'1:30\', \'2:1\', any ratio) or \'sheet\' to follow the sheet. Generated views are laid out again.',
@@ -937,6 +940,26 @@ def _cmd_place_view(doc, args):
     if 'components' in args:
         fields['components'] = list(args['components'] or [])
     kind = args.get('kind') or (existing or {}).get('kind')
+    if kind == 'exploded':
+        # An exploded view (ADR-123): the planner's moves and smart lines for one variant, the direction it looks
+        # from, which smart lines it shows, and the engineer's hand lines. Its lines are drawn from the model.
+        from .exploded import LINE_MODES
+        from .project import is_view_name
+        if args.get('view') is not None:
+            if not is_view_name(args['view']):
+                raise ValueError('view must be a standard view or a direction name')
+            fields['view'] = args['view']
+        if args.get('explode') is not None:
+            ex = args['explode']
+            if not isinstance(ex, dict) or not isinstance(ex.get('moves'), dict) or not ex.get('step'):
+                raise ValueError("explode must be {'variant', 'moves', 'step', ...} from the explode planner")
+            fields['explode'] = ex
+            if 'label' not in fields and ex.get('label'):
+                fields['label'] = str(ex['label'])
+        if args.get('explode_lines') is not None:
+            if args['explode_lines'] not in LINE_MODES:
+                raise ValueError('explode_lines must be one of %s' % ', '.join(LINE_MODES))
+            fields['explode_lines'] = args['explode_lines']
     if kind == 'section':
         # A section view is linked: its parent view and cut line (sheet mm on the parent), never a frozen picture
         # (ADR-114). Its lines and hatch are cut from the model (ADR-117); flip turns the arrows round.
@@ -975,9 +998,43 @@ def _cmd_place_view(doc, args):
     el.setdefault('kind', 'standard')
     if el['kind'] == 'section' and not el.get('geom'):
         el['geom'] = 'section:%s' % el['id']  # its lines, cut from the model (ADR-117)
+    if el['kind'] == 'exploded' and not el.get('geom'):
+        el['geom'] = 'exploded:%s' % el['id']  # its lines, drawn from the model with the parts moved (ADR-123)
     owner, _el = find_element(doc, el['id'])
     shown = resolved_view(doc, owner, el)
     return {'id': el['id'], 'label': el.get('label') or '', 'caption': caption_lines(shown, sheet_scale(doc, owner))}
+
+
+def _exploded_view(doc, args):
+    _sheet, el = find_element(doc, args.get('id'))
+    if el is None or el.get('type') != 'view' or el.get('kind') != 'exploded':
+        raise ValueError('id must be an exploded view')
+    return el
+
+
+def _cmd_add_explode_line(doc, args):
+    from .exploded import add_hand_line
+    el = _exploded_view(doc, args)
+    a, b = args.get('a'), args.get('b')
+    if not a or not b:
+        raise ValueError('a and b (sheet mm) are required')
+    return {'id': el['id'], 'index': add_hand_line(doc, el, a, b), 'count': len(el.get('sketch') or [])}
+
+
+def _cmd_delete_explode_line(doc, args):
+    el = _exploded_view(doc, args)
+    sketch = el.get('sketch') or []
+    index = int(args.get('index', -1))
+    if not 0 <= index < len(sketch):
+        raise ValueError('no hand-drawn explode line %d' % index)
+    del sketch[index]
+    return {'id': el['id'], 'count': len(sketch)}
+
+
+def _cmd_explode_lines_to_hand(doc, args):
+    from .exploded import lines_to_hand
+    el = _exploded_view(doc, args)
+    return {'id': el['id'], 'copied': lines_to_hand(el), 'count': len(el.get('sketch') or [])}
 
 
 def _cmd_move_view(doc, args):
@@ -1552,6 +1609,9 @@ COMMANDS = {
     'move_note_flag': _cmd_move_flag,
     'delete_note_flag': _cmd_delete_flag,
     'place_view': _cmd_place_view,
+    'add_explode_line': _cmd_add_explode_line,
+    'delete_explode_line': _cmd_delete_explode_line,
+    'explode_lines_to_hand': _cmd_explode_lines_to_hand,
     'set_view_scale': _cmd_set_view_scale,
     'set_sheet_scale': _cmd_set_sheet_scale,
     'set_view_options': _cmd_set_view_options,
@@ -1635,6 +1695,9 @@ place_note_flag = _bind('place_note_flag')
 move_note_flag = _bind('move_note_flag')
 delete_note_flag = _bind('delete_note_flag')
 place_view = _bind('place_view')
+add_explode_line = _bind('add_explode_line')
+delete_explode_line = _bind('delete_explode_line')
+explode_lines_to_hand = _bind('explode_lines_to_hand')
 move_view = _bind('move_view')
 delete_view = _bind('delete_view')
 view_caption = _bind('view_caption')

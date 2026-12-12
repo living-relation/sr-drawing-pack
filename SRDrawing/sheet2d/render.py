@@ -11,10 +11,12 @@ from .model import (
 )
 from .pdf import write_pdf
 from .section import draw_section_mark, section_out_of_date
+from .exploded import exploded_out_of_date
 from .viewsheet import draw_view_lines, geometry_pct, min_line_mm, small_feature_mm, view_geometry, view_stale
 
 LINKED_KINDS = ('detail', 'section')
 OUT_OF_DATE = 'Out of date: parent view changed'
+EXPLODE_OUT_OF_DATE = 'Out of date: model or explode plan changed'  # exploded views (ADR-123)
 
 
 def render_sheets(doc):
@@ -57,6 +59,10 @@ def render_sheets(doc):
             if kind == 'view':
                 shown = resolved_view(doc, sheet, el)
                 caption = view_caption(shown, sheet_scale(doc, sheet))
+                if el.get('kind') == 'exploded' and (exploded_out_of_date(doc, el) or view_stale(el.get('geom'))):
+                    # Never old lines (ADR-114): blank with the warning until it is drawn from the new plan.
+                    draw_out_of_date(canvas, shown, caption, EXPLODE_OUT_OF_DATE)
+                    continue
                 if linked_out_of_date(doc, el) or section_out_of_date(doc, el):
                     # Never stale lines (ADR-114): blank with the warning until the parent's lines are redrawn.
                     draw_out_of_date(canvas, shown, caption, OUT_OF_DATE)
