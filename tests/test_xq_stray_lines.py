@@ -160,6 +160,7 @@ def test_adding_one_view_reuses_the_build(tmp_path, cache, xq):
 def test_views_in_parallel_match_views_one_by_one(tmp_path, cache, xq, monkeypatch):
     step = _plate_step(tmp_path / 'plate.step')
     names = ('front', 'top', 'trimetric')
+    monkeypatch.setenv('SRDP_VIEW_REUSE', '0')  # draw both times; a reused view would prove nothing
     monkeypatch.setenv('SRDP_VIEW_WORKERS', '1')
     one, _t = xq.XqEngine().project_views(names, step=step, mode='quick')
     monkeypatch.setenv('SRDP_VIEW_WORKERS', '2')
