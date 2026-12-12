@@ -296,7 +296,7 @@ def test_editor_panel_places_an_exploded_view_and_replans_after_a_model_change(b
     el['explode']['step'] = 'old'
     assert ses.scene()['explode']['stale'] == [made['id']]
     result = ses.command('replan_exploded', {})
-    assert result == {'updated': [made['id']], 'missing': []} and ses.scene()['explode']['stale'] == []
+    assert result == {'updated': [made['id']], 'missing': [], 'gone': {}} and ses.scene()['explode']['stale'] == []
     ses.command('undo', {})
     assert ses.scene()['explode']['stale'] == [made['id']]
     ses.command('replan_exploded', {})
@@ -317,3 +317,99 @@ def test_without_the_planner_the_panel_says_so(boxes, monkeypatch, tmp_path):
     assert ses.scene()['explode']['state'] == 'no_planner'
     with pytest.raises(ValueError):
         ses.command('place_exploded_view', {'variant': 'all', 'x': 1, 'y': 1})
+
+
+# ---- the 3D explode window (ADR-129, ADR-108 Phase 2) ----
+
+def test_window_steps_set_the_moves_and_are_checked():
+    from sheet2d.exploded import set_steps
+    ex = element_explode({'id': 'g:1', 'label': 'x', 'partIds': ['p1', 'p2'], 'paths': [['p1', [[0, 0, 5]]]],
+                          'lines': {}, 'holds': [['p2', ['p1']]], 'blocks': []}, 1, 'k', 's')
+    assert ex['paths'] == {'1': [[0.0, 0.0, 5.0]]} and ex['holds'] == [['p2', ['p1']]] and ex['edited'] == {}
+    set_steps(ex, {'1': [[0, 0, 10], [0, 5, 0], [0, 0, 0]], '2': [[3, 4, 0]]}, {'2': False}, {'1': 'Block'},
+              {'simple': [[[0, 0, 0], [0, 0, 10]]], 'all': []}, {'2': 'Screw'})
+    assert ex['moves'] == {'1': [0.0, 5.0, 10.0], '2': [3.0, 4.0, 0.0]}   # a screw's step may run along its own axis
+    assert ex['paths']['1'] == [[0.0, 0.0, 10.0], [0.0, 5.0, 0.0]]       # a zero step is dropped
+    assert ex['picks'] == {'2': False} and ex['pick_names'] == {'2': 'Screw'} and ex['edited'] == {'1': 'Block'}
+    with pytest.raises(ValueError):
+        set_steps(ex, {'3': [[0, 0, 1]]})          # solid 3 is not in this view
+    with pytest.raises(ValueError):
+        set_steps(ex, {'1': [[0, 'x', 1]]})
+    with pytest.raises(ValueError):
+        set_steps(ex, {'1': [[0, 0, float('inf')]]})
+
+
+def test_a_model_change_keeps_hand_edited_steps_by_part_name():
+    from sheet2d.exploded import carry_edits, set_steps
+    old = element_explode(_variant(), 1, 'k', 'old')
+    set_steps(old, {'0': [], '1': [[0, 0, 99]], '2': [[0, 0, 20], [30, 0, 0]]}, {'2': False}, {'1': 'Block'},
+              {'simple': [], 'all': []}, {'2': 'Pin'})
+    new = element_explode(_variant(lift=60.0), 1, 'k2', 'new')
+    # The new model lists its solids in another order and has lost nothing.
+    gone = carry_edits(old, new, ['Block:1', 'Plate:1', 'Pin:1'])
+    assert gone == []
+    assert new['paths']['0'] == [[0.0, 0.0, 99.0]] and new['edited'] == {'0': 'Block'}   # Block is solid 0 now
+    assert new['picks'] == {'2': False} and new['pick_names'] == {'2': 'Pin'}
+    assert new['lines_stale'] is True
+    new2 = element_explode(_variant(lift=60.0), 1, 'k2', 'new')
+    assert carry_edits(old, new2, ['Plate', 'Pin', 'Other']) == ['Block']                # flagged for review
+    assert new2['edited'] == {} and new2['paths']['1'] == [[0.0, 0.0, 60.0]]            # unedited parts: new plan
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='needs Node')
+def test_window_lines_match_the_planner_lines_for_unchanged_steps(boxes, tmp_path):
+    """The 3D window works out smart lines with the same sparkCAD code as the planner: same steps, same lines."""
+    from drawing_editor.explode_panel import EDITOR_SHIPPED, planner_path
+    from vieweng.explode_copy import write_view_copy
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    glb = str(tmp_path / 'copy.glb')
+    write_view_copy(boxes, glb)
+    plan_out = str(tmp_path / 'plan.json')
+    subprocess.run(['node', os.path.join(root, 'dev', 'explode_plan.cjs'), planner_path(), glb, plan_out], check=True,
+                   capture_output=True)
+    with open(plan_out, encoding='utf-8') as handle:
+        variant = json.load(handle)['variants'][0]
+    ex = element_explode(variant, 1, 'k', 's')
+    src = tmp_path / 'in.json'
+    src.write_text(json.dumps({k: ex[k] for k in ('paths', 'shown', 'holds', 'blocks')}))
+    out = tmp_path / 'out.json'
+    subprocess.run(['node', os.path.join(root, 'dev', 'explode_lines.cjs'), EDITOR_SHIPPED, glb, str(src), str(out)],
+                   check=True, capture_output=True)
+    got = json.loads(out.read_text())
+
+    def key(lines):
+        return sorted(tuple(tuple(round(c, 2) for c in p) for p in line) for line in lines)
+    assert key(got['simple']) == key(ex['lines']['simple']) and key(got['all']) == key(ex['lines']['all'])
+
+
+def test_window_result_redraws_the_view_and_undo_puts_the_old_steps_back(boxes, tmp_path, monkeypatch):
+    from drawing_editor import links
+    from drawing_editor.session import Session
+    from sheet2d.viewsheet import clear_view_geometry, view_geometry
+    planner = tmp_path / 'explode-planner.js'
+    planner.write_text('// test stand-in\n')
+    monkeypatch.setenv('SRDP_EXPLODE_PLANNER', str(planner))
+    monkeypatch.setenv('SRDP_CACHE', str(tmp_path / 'cache'))
+    clear_view_geometry()
+    doc, _ = _go(None, 'add_sheet')
+    ses = Session(doc, step=boxes)
+    ses.explode.start(wait=True)
+    ses.command('explode_plan', {'plan': {'version': 1, 'model': 'k', 'parts': 3, 'variants': [_variant()]}})
+    made = ses.command('place_exploded_view', {'variant': 'all', 'x': 200.0, 'y': 150.0})
+    data = ses.command('explode_editor_data', {'id': made['id']})
+    assert data['paths'] == {'0': [], '1': [[0.0, 0.0, 40.0]], '2': [[0.0, 0.0, 20.0], [30.0, 0.0, 0.0]]}
+    assert data['planned'] == data['paths'] and data['edited'] == {} and data['line_mode'] == 'simple'
+    _s, el = links.find_view(ses.doc, made['id'])
+    before = view_geometry(el['geom'])['extent']
+    ses.command('set_explode_steps', {'id': made['id'], 'paths': {'1': [[0, 0, 120]], '2': data['paths']['2']},
+                                      'picks': {}, 'edited': {'1': 'Block'},
+                                      'lines': {'simple': [[[25, 25, 20], [25, 25, 140]]], 'all': []}})
+    _s, el = links.find_view(ses.doc, made['id'])
+    assert el['explode']['moves']['1'] == [0.0, 0.0, 120.0] and el['explode']['edited'] == {'1': 'Block'}
+    after = view_geometry(el['geom'])['extent']
+    assert after != before                                     # drawn again from the model with the new steps
+    ses.command('undo', {})
+    _s, el = links.find_view(ses.doc, made['id'])
+    assert el['explode']['moves']['1'] == [0.0, 0.0, 40.0] and el['explode']['edited'] == {}
+    with pytest.raises(ValueError):
+        ses.command('set_explode_steps', {'id': made['id'], 'paths': {'1': [[0, 0, 1]]}})   # no lines

@@ -1921,3 +1921,118 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   this repo private (W4c).
 - Reopen if: the planner becomes private, or the explode file must be the source for drawings once Phase 2 saves
   engineer edits there.
+
+## ADR-128: Only sparkCAD Engineers use the drawing editor; sign in once, kept in memory for 12 hours (2026-12-12, Daniel, X1a)
+- Status: Accepted; its Read-only "view only" mode is replaced by ADR-132 (Read-only users get nothing in the editor).
+- Daniel (X1a, 2026-12-12): "Only engineers will install and have the editor, but just in case anyone does get it, it
+  should have sign in once and remember you until you close the app or after a time frame."
+- Decision:
+  - The editor asks for the platform sign-in (the same sparkCAD email and password as Save to vault) before it shows
+    the drawing (`drawing_editor/access.py`). The server decides the level, never the PC: `vault_client.access()` asks
+    `/auth/v1/user` who the token is, then the platform's own `is_app_admin(uid, 'spark_cad')` (the check every vault
+    call makes through `scad__engineer`) and, if that says no, the user's own `app_memberships` row for `spark_cad`.
+    No new IAP endpoint is needed.
+  - Engineer: everything. Read-only: view only (sheet tabs, zoom; edit buttons and the side panel hidden; every other
+    command refused with "Only sparkCAD Engineers can edit, save or send drawings to the vault."). No sparkCAD row:
+    told so, the drawing is not shown. No `http` vault in `vault.json`: told the PC has no sign-in set up, nothing can
+    be edited (fails closed). `Session` used as a library (tests) has no gate.
+  - Sign in once: the Fusion add-in's sign-in (once per Fusion session) is handed to the editor it opens in the
+    environment variable `SRDRAWING_SIGN_IN` (access token, its expiry, sign-in time, email), read and removed at
+    start, never a file. Only the access token goes over: the platform turns a refresh token over each time it is used,
+    so two processes sharing one would sign each other out. The add-in renews its session first when less than 30
+    minutes are left, so a handed token reaches the vault for about an hour; after that, Save to vault or Open from vault
+    signs the editor out and its card asks for the password once more (the drawing and its changes stay).
+  - The sign-in lasts until the app closes (memory only, in Fusion and in each editor window) or `sign_in_hours` pass
+    since the sign-in, whichever is first. `sign_in_hours` is a `vault.json` key, default 12 (one workday), so it is
+    easy to change. Fusion's dialog asks again after the limit too.
+  - The Save to vault and Open from vault dialogs lose their own email and password boxes: the editor's sign-in is the
+    one login (one path per result).
+  - The vault still refuses non-Engineers on every call (IAP `scad__engineer`); this gate is the second lock.
+- Not done: a level change on the server mid-session is seen at the next sign-in (vault calls are refused at once by
+  the server anyway). No sign-out button (none asked for; closing the editor signs out).
+- Reopen if: the platform turns off refresh token rotation (then one shared session could be handed over), or Daniel
+  wants a single editor window for all drawings (then one sign-in per Fusion session covers vault calls too).
+
+## ADR-129: The 3D explode window edits an exploded view's steps in the drawing editor (2026-12-12, Daniel, W1a, builds ADR-108 Phase 2)
+- Status: Accepted (built on `claude/project-thread-vtliso`, PR into `feat/claude/drawing-pack`). Daniel's W1a: Phase 3
+  first (ADR-123), then Phase 2; T3a asked for the 3D explode window with axis-locked drag, multi-select, a step list
+  and undo.
+- Decision:
+  - One new editor control: **Edit explode in 3D…** under a selected exploded view's tools. It opens a full-window
+    3D explode window over the editor (not a second OS window): parts list on the left, the model in the middle,
+    selection, steps and the part's explode line on the right, Lines / Undo / Redo / Fit / Cancel / Done on top.
+  - The 3D part is sparkCAD's own viewer scene (`viewer3d/presentation/cad-scene.ts`, unchanged, with three.js at
+    the IAP's pinned version), so the window looks and moves like the sparkCAD viewer (same shading, edges, triad,
+    dashed smart lines). `tools/explode_bundle/build.sh` builds it with `explode3d.ts` into
+    `SRDrawing/drawing_editor/static/explode-editor.js` (global `SRExplode3D`), committed and shipped like the
+    planner (W4a); its banner lists the sparkCAD files' sha256s. It shows the engine's view copy of the model
+    (ADR-123), so a planner part `p<i>` is engine solid `i`.
+  - Editing: click a part to pick it (a part of a subassembly that the view moves as one block picks the whole
+    block; Alt-click the part alone); Ctrl or Shift-click adds. Dragging a picked part moves every picked part along
+    one model axis: the axis is the one whose picture on screen runs most like the mouse; X, Y or Z changes it while
+    dragging, Shift snaps to 5 mm (else 1 mm), Esc cancels. Each drag adds one step (ADR-108). The step list edits a
+    step's axis, length (minus turns it round, 0 deletes), order, or deletes it; "Back to planner steps" undoes a
+    part's hand edits. A screw's planned steps run along the screw's own axis (ADR-108) and keep it ("Own axis").
+    Undo and Redo work inside the window (Ctrl+Z / Ctrl+Y); Cancel leaves the drawing as it was.
+  - Explode lines: the window shows the smart lines Simple / All / Off; each part's own line can be set Always or
+    Never (ADR-111 line picks), kept per part.
+  - Done sends `set_explode_steps` (one drawing undo step): the view element's `explode` gets `paths` (every solid's
+    steps), `moves` (their sums, what the engine draws), `picks` and `pick_names`, `edited` (solid -> part name for
+    every hand-edited part) and the smart lines for those steps, worked out by the same sparkCAD code as the planner
+    (`tools/explode_bundle/lines.ts`; a test checks the window's lines equal the planner's for unchanged steps). The
+    engine then draws the view again from the model.
+  - Model change (ADR-108): when the editor re-plans a view for a new model, hand-edited steps and line picks are kept,
+    matched to the new model's solids by part name (the k-th solid of a name to the k-th); parts that never had hand
+    edits take the new plan; edited parts that are gone are named in a warning for the engineer to check. The page
+    then works the smart lines out again for the kept steps (`SRExplode3D.linesFor`, no window).
+- Not done here (BACKLOG 2026-12-12): sending the edited explode to sparkCAD so its viewer plays the engineer's
+  explode (ADR-108 "saved to the same explode file": the server's explode file is planned on the server's own view
+  copy, whose part ids are not the engine's solids; plan: Save to vault also sends the engine's view copy and an
+  explode file planned on it, and the viewer prefers that pair; needs an IAP change); engineer-made groups ("Group
+  selected", ADR-111); a step's own start point for a line (lines start at the part's box centre, as in the viewer).
+- Rejected: a separate 3D viewer of our own (two viewers, ADR-105); a free drag in the screen plane (steps must run
+  along one axis, ADR-111); editing the explode on the 2D sheet (no depth, no axis lock).
+- Supersedes: SPEC GAP "editing the explode itself (Phase 2)".
+- Reopen if: the window is too slow on AOI-size models, or sparkCAD's viewer must show the engineer's edits.
+
+## ADR-130: Read-only users can export the drawing PDF to download or print it (2026-12-12, Daniel; amends ADR-128)
+- Status: Superseded by ADR-132 the same day (Daniel: Read-only users get nothing in the editor; compliance).
+- Daniel (2026-12-12): "Read only can download all vault files." In sparkCAD a Read-only user already downloads every
+  file of a released item (checked on staging the same day). In the editor ADR-128 also refused Export PDF, the only
+  way there to get a PDF to save or print.
+- Decision: Export PDF is a view command (`access.VIEW_COMMANDS`), and its button stays in view-only mode. The PDF is
+  written beside the drawing and opened from the "open" link (`/api/file?kind=pdf`), where the browser saves or prints
+  it. The drawing itself is not changed. Edit, Save, Save as, Open, Open from vault, Save to vault and every sheet edit
+  stay Engineers only.
+- Supersedes: ADR-128's "every other command refused" for `export_pdf` only.
+- Reopen if: a Read-only export should carry a "not a controlled copy" mark, or the released PDF in sparkCAD should be
+  the only one people print.
+
+## ADR-131: Hide/show and named explode states live in the editor first; every part in every view links to its BOM row (2026-12-12, Daniel, X4a)
+- Status: Accepted (decided, not built).
+- Context: Daniel's X4 answer and his BOM rule of 2026-12-12, given while the 3D explode window (ADR-129) and the
+  exploded views on the sheet (ADR-123) were being built.
+- Decision:
+  - X4a: part hide/show and named explode states (a saved set of hidden parts plus explode steps, picked by name for
+    a view) are made and kept in the drawing editor first. sparkCAD's viewer shows them later (ADR-105 stays: one
+    3D viewer; the editor's 3D window is an editing tool, ADR-129).
+  - BOM link: every part in every view, exploded views included, links to its BOM row. Balloons take their item
+    number from that row (they store the BOM key, never a typed number; ADR-089, ADR-100), so renumbering or a BOM
+    change moves the numbers on every sheet.
+  - Branch habits here follow workstation D-2026-12-12-branch-delete-by-mode (X3): feeder branches into
+    `feat/claude/drawing-pack` are deleted after they merge; the integration branch is kept and reused (ADR-113).
+- Rejected: building named states in sparkCAD's viewer first (the editor is where the engineer makes the drawing).
+- Reopen if: sparkCAD's viewer must show the engineer's named states before the editor has them.
+
+## ADR-132: Read-only users get nothing in the drawing editor; they view and download drawings in sparkCAD (2026-12-12, Daniel; replaces ADR-130 and ADR-128's view-only mode)
+- Status: Accepted (built on `claude/project-thread-rdv8jw`, PR into `feat/claude/drawing-pack`).
+- Daniel (2026-12-12): "Read only users shouldn't be able to do anything in the drawing editor so there's no reason
+  they should even be using it. That's compliance risk."
+- Decision: only a sparkCAD Engineer gets past the editor's sign-in card. A Read-only login is treated like no access:
+  the card shows "The drawing editor is for sparkCAD Engineers. View and download drawings in sparkCAD." and a link
+  to sparkCAD (the vault URL from `vault.json` + `/spark_cad/`); nothing of the drawing loads (no sheets, no PDF,
+  every `/api/` read and every command refused with 403), and no token is kept for a non-Engineer. The view-only bar,
+  the `edit` classes and `access.VIEW_COMMANDS` are deleted (one path). Read-only users view, download and print
+  released drawings and files in sparkCAD, which they already can (checked on staging 2026-12-12).
+- Supersedes: ADR-130; ADR-128's "Read-only: view only" line. ADR-128's sign-in, 12 h limit and Fusion hand-over stand.
+- Reopen if: someone other than an Engineer needs the editor for a job sparkCAD cannot do.

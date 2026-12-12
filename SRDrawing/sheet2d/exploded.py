@@ -12,9 +12,15 @@ server's re-export at release, ADR-115):
         'variant': 'all' | 'parts' | 'g:<group id>',  'label': caption text,
         'planner': sparkCAD's explode file version, 'model': the planner's model key,
         'step': fingerprint (xq._hash) of the STEP it was planned for,
-        'moves': {solid index: [dx, dy, dz]},   # mm, model axes, where each part ends up
+        'moves': {solid index: [dx, dy, dz]},   # mm, model axes, where each part ends up (sum of its steps)
+        'paths': {solid index: [[dx, dy, dz], ...]},   # its steps (model axes; a screw's along its own axis)
         'shown': [solid index, ...] or None,    # a subassembly's own view shows only its parts
         'lines': {'simple': [[[x, y, z], ...], ...], 'all': [...]},   # smart explode lines, model mm
+        'holds': [[screw part id, [held part id, ...]], ...],   # the planner's line rule input (ADR-111)
+        'blocks': [{'id', 'partIds'}, ...],      # subassemblies that move as one block in this view
+        'picks': {solid index: true | false},    # the engineer's own line picks (3D explode window, ADR-129)
+        'pick_names': {solid index: part name},  # the name of each picked part, to keep a pick over a model change
+        'edited': {solid index: part name},      # solids whose steps the engineer made or changed (ADR-129)
     }
     el['explode_lines'] = 'simple' | 'all' | 'off'   # which smart lines the view shows (default simple)
     el['sketch'] = [{'pts': [[u, v], ...]}, ...]    # hand-drawn explode lines, the view's model (u, v)
@@ -60,6 +66,34 @@ def moves_of(paths):
     return out
 
 
+def paths_of(paths):
+    """{solid index: [step, ...]} from the planner's paths, as moves_of picks them (a solid's own piece first)."""
+    out = {}
+    first = {}
+    for pid, steps in paths:
+        index = solid_index(pid)
+        if index is None:
+            continue
+        own = str(pid) == '%s%d' % (_PART, index)
+        if own or index not in first:
+            first[index] = own
+            out[index] = [[round(float(c), 4) for c in s] for s in steps or []]
+    return out
+
+
+def _sum(steps):
+    total = [0.0, 0.0, 0.0]
+    for s in steps:
+        for k in range(3):
+            total[k] += float(s[k])
+    return [round(c, 4) for c in total]
+
+
+def _round_lines(lines):
+    return {mode: [[[round(float(c), 4) for c in p] for p in line] for line in (lines or {}).get(mode) or []]
+            for mode in ('simple', 'all')}
+
+
 def shown_of(part_ids):
     """Solid indexes a variant shows, or None for all."""
     if part_ids is None:
@@ -76,18 +110,119 @@ def _clean_label(text):
 def element_explode(variant, planner_version, model_key, step_sha):
     """The 'explode' record of a view element for one of the planner's variants (tools/explode_bundle/drawing.ts
     DrawingVariant)."""
-    lines = variant.get('lines') or {}
+    paths = paths_of(variant.get('paths') or [])
     return {
         'variant': variant['id'],
         'label': _clean_label(variant.get('label') or 'Exploded'),
         'planner': planner_version,
         'model': model_key,
         'step': step_sha,
-        'moves': {str(i): [round(c, 4) for c in d] for i, d in sorted(moves_of(variant.get('paths') or []).items())},
+        'moves': {str(i): _sum(st) for i, st in sorted(paths.items())},
+        'paths': {str(i): st for i, st in sorted(paths.items())},
         'shown': shown_of(variant.get('partIds')),
-        'lines': {mode: [[[round(float(c), 4) for c in p] for p in line] for line in lines.get(mode) or []]
-                  for mode in ('simple', 'all')},
+        'lines': _round_lines(variant.get('lines')),
+        'holds': [[str(h[0]), [str(x) for x in h[1]]] for h in variant.get('holds') or []],
+        'blocks': [{'id': str(b['id']), 'partIds': [str(x) for x in b.get('partIds') or []]}
+                   for b in variant.get('blocks') or []],
+        'picks': {},
+        'pick_names': {},
+        'edited': {},
     }
+
+
+def _step(value):
+    """One explode step: three finite numbers (mm), else ValueError. A drag in the 3D explode window adds a step
+    along one model axis (ADR-111); a screw's planned steps run along the screw's own axis, which may be tilted
+    (ADR-108), so a step's direction is not checked here."""
+    import math
+    try:
+        v = [float(c) for c in value]
+    except (TypeError, ValueError):
+        raise ValueError('a step is three numbers (mm)')
+    if len(v) != 3 or not all(math.isfinite(c) and abs(c) < 1e6 for c in v):
+        raise ValueError('a step is three numbers (mm)')
+    return [round(c, 4) for c in v]
+
+
+def set_steps(ex, paths, picks=None, edited=None, lines=None, pick_names=None):
+    """The 3D explode window's result (ADR-129) on a view's 'explode' record, in place: every solid's steps, the
+    engineer's line picks, which solids are hand-edited (with their names) and the smart
+    lines for those steps. Raises ValueError on anything else."""
+    if not isinstance(paths, dict):
+        raise ValueError('paths: {solid index: [step, ...]}')
+    shown = ex.get('shown')
+    keep = None if shown is None else {int(i) for i in shown}
+    out = {}
+    for key, steps in paths.items():
+        index = int(key)
+        if index < 0 or (keep is not None and index not in keep):
+            raise ValueError('solid %s is not in this exploded view' % key)
+        if not isinstance(steps, list) or len(steps) > 200:
+            raise ValueError('solid %s: steps must be a list (at most 200)' % key)
+        st = [s for s in (_step(v) for v in steps) if any(abs(c) > 1e-6 for c in s)]
+        if st:
+            out[index] = st
+    ex['paths'] = {str(i): st for i, st in sorted(out.items())}
+    ex['moves'] = {str(i): _sum(st) for i, st in sorted(out.items())}
+    ex['picks'] = {str(int(k)): bool(v) for k, v in sorted((picks or {}).items(), key=lambda kv: int(kv[0]))}
+    names = pick_names or {}
+    ex['pick_names'] = {k: str(names.get(k, names.get(int(k), ''))) for k in ex['picks']}
+    ex['edited'] = {str(int(k)): str(v) for k, v in sorted((edited or {}).items(), key=lambda kv: int(kv[0]))}
+    if lines is not None:
+        ex['lines'] = _round_lines(lines)
+        ex.pop('lines_stale', None)
+    return ex
+
+
+def carry_edits(old, new, names):
+    """After a model change: the new plan `new` (an 'explode' record) keeps the engineer's hand-edited steps and
+    line picks of `old`, matched to the new model's solids by part name (`names`: the new copy's solid names, in
+    solid order; the k-th solid of a name matches the k-th of that name). Returns the names of edited parts that are
+    gone from the model (to be checked by the engineer). Parts the engineer never edited take the new plan's steps.
+    The smart lines are left as planned; the editor works them out again for the kept steps."""
+    edited = old.get('edited') or {}
+    old_names = old.get('pick_names') or {}
+    if not edited and not old_names:
+        return []
+    free = {}
+    for i, n in enumerate(names or []):
+        free.setdefault(_clean_label(n or 'Part %d' % (i + 1)), []).append(i)
+    shown = new.get('shown')
+    keep = None if shown is None else {int(i) for i in shown}
+    old_paths = old.get('paths') or {}
+    old_picks = old.get('picks') or {}
+    gone = []
+    paths = dict(new.get('paths') or {})
+    picks = dict(new.get('picks') or {})
+    kept = {}
+    for key, name in sorted(edited.items(), key=lambda kv: int(kv[0])):
+        slot = free.get(_clean_label(name)) or []
+        if not slot:
+            gone.append(str(name))
+            continue
+        index = slot.pop(0)
+        if keep is not None and index not in keep:
+            gone.append(str(name))
+            continue
+        if old_paths.get(key):
+            paths[str(index)] = old_paths[key]
+        else:
+            paths.pop(str(index), None)
+        if key in old_picks:
+            picks[str(index)] = old_picks[key]
+        kept[str(index)] = str(name)
+    pick_names = {k: kept.get(k, '') for k in picks}
+    for key, name in sorted(old_names.items(), key=lambda kv: int(kv[0])):
+        if key in edited or key not in old_picks:
+            continue
+        slot = free.get(_clean_label(name)) or []
+        if slot:
+            index = slot.pop(0)
+            picks[str(index)] = old_picks[key]
+            pick_names[str(index)] = str(name)
+    set_steps(new, paths, picks, kept, pick_names=pick_names)
+    new['lines_stale'] = bool(kept or picks)
+    return gone
 
 
 def view_name_of(el):

@@ -18,7 +18,11 @@ function post(command, args) {
     body: JSON.stringify({command: command, args: args || {}})
   }).then(function (res) {
     return res.json().then(function (body) {
-      if (!res.ok) throw new Error(body.error || 'request failed');
+      if (!res.ok) {
+        var err = new Error(body.error || 'request failed');
+        if (body.access) err.scene = body;   // ADR-128: not allowed or signed out: show the card or banner
+        throw err;
+      }
       return body;
     });
   });
@@ -29,12 +33,20 @@ function run(command, args, after) {
     return post(command, args).then(function (next) {
       load(next);
       if (after) after(next.result);
-    }).catch(showError);
+    }).catch(function (err) {
+      if (err.scene) load(err.scene);
+      showError(err);
+    });
   });
   return queue;
 }
 
 function showError(err) {
+  if (scene && scene.locked) {
+    $('signin-msg').textContent = err.message || String(err);
+    $('signin-msg').className = 'muted bad';
+    return;
+  }
   var el = $('status');
   el.textContent = err.message || String(err);
   el.className = 'bad';
@@ -52,8 +64,49 @@ function esc(text) {
 
 function load(next) {
   scene = next;
+  if (signin()) return;
   draw();
 }
+
+// ---- sign-in (ADR-128, ADR-130): only sparkCAD Engineers get past the card; the server decides who is one.
+// Anyone else sees only the message and a link to sparkCAD, where Read-only users view and download drawings.
+function signin() {
+  var a = scene.access;
+  $('signin').hidden = !scene.locked;
+  $('who').innerHTML = a && a.email ? 'Signed in: <b>' + esc(a.email) + '</b> &middot; ' + esc(a.label) +
+      (a.until ? ' &middot; until ' + esc(a.until) : '') : '';
+  if (!scene.locked) return false;
+  $('signin-msg').textContent = a.message;
+  $('signin-msg').className = 'muted';
+  sparkcadLink(a);
+  $('signin-fields').hidden = !a.can_sign_in;
+  $('signin-hours').textContent = 'You stay signed in until the editor closes or ' + a.hours + ' hours pass.';
+  ($('signin-email').value ? $('signin-password') : $('signin-email')).focus();
+  return true;
+}
+
+function sparkcadLink(a) {
+  var url = a && a.sparkcad_url;
+  $('signin-link').hidden = !url;
+  if (url) $('signin-sparkcad').href = url;
+}
+
+$('signin-form').addEventListener('submit', function (e) {
+  e.preventDefault();
+  var email = $('signin-email').value, password = $('signin-password').value;
+  $('signin-password').value = '';
+  $('signin-msg').textContent = 'Signing in\u2026';
+  $('signin-msg').className = 'muted';
+  run('sign_in', {email: email, password: password}, function (r) {
+    if (r && r.signed_in && !r.signed_in.can_view) {
+      $('signin-msg').textContent = r.signed_in.message;
+      $('signin-msg').className = 'muted bad';
+      sparkcadLink(r.signed_in);
+    } else {
+      say('Signed in as ' + esc(r.signed_in.email) + ' (' + esc(r.signed_in.label) + ').');
+    }
+  });
+});
 
 function frameById(id) {
   return (scene.frames || []).filter(function (f) { return f.id === id; })[0] || null;
@@ -416,7 +469,11 @@ function exPlan(box) {
       // (their hand lines stay).
       if (scene.explode && scene.explode.stale.length && !ex.replanned) {
         ex.replanned = true;
-        run('replan_exploded', {});
+        run('replan_exploded', {}, function (r) {
+          var gone = [];
+          Object.keys((r && r.gone) || {}).forEach(function (vid) { gone = gone.concat(r.gone[vid]); });
+          if (gone.length) showError(new Error('The model changed: hand-edited explode steps were kept, but these parts are gone from it: ' + gone.join(', ') + '. Check the exploded view.'));
+        });
       }
     });
   };
@@ -439,6 +496,7 @@ function explodedViews() {
     }, 2000);
   }
   if (box.state === 'ready' && !box.planned && !ex.planning && !ex.error && ex.version !== box.version) exPlan(box);
+  if (box.state === 'ready' && box.relines && box.relines.length) exRelines(box.relines);
   if (!box.model) {
     info.textContent = 'Open the drawing with its model to add exploded views.';
   } else if (box.state === 'no_planner') {
@@ -530,6 +588,182 @@ function exTools(f) {
   $('ex-hand').disabled = (f.explode_lines || 'simple') === 'off';
   $('ex-undo-line').disabled = !f.hand_lines;
   $('ex-undo-line').textContent = 'Delete last hand line' + (f.hand_lines ? ' (' + f.hand_lines + ')' : '');
+}
+
+// ---- 3D explode window (ADR-129, ADR-108 Phase 2): sparkCAD's own 3D scene, opened on one exploded view ----
+var x3d = null;          // {id, ed (SRExplode3D editor), parts, filter} while the window is open
+var x3dScript = null;    // promise: /explode-editor.js loaded
+var AXIS = ['X', 'Y', 'Z'];
+
+function x3dLoad() {
+  if (!x3dScript) {
+    x3dScript = new Promise(function (ok, fail) {
+      var tag = document.createElement('script');
+      tag.src = '/explode-editor.js';
+      tag.onload = function () { ok(window.SRExplode3D); };
+      tag.onerror = function () { x3dScript = null; fail(new Error('the 3D explode window script is missing from this install')); };
+      document.head.appendChild(tag);
+    });
+  }
+  return x3dScript;
+}
+
+function x3dCopy() {
+  return fetch('/api/explode/copy.glb').then(function (r) {
+    if (!r.ok) throw new Error('the model copy is not ready yet');
+    return r.arrayBuffer();
+  });
+}
+
+function x3dOpen(id) {
+  say('Opening the 3D explode window…');
+  Promise.all([post('explode_editor_data', {id: id}), x3dLoad(), x3dCopy()]).then(function (got) {
+    var data = got[0].result;
+    var lib = got[1];
+    $('x3d').hidden = false;
+    $('x3d-title').textContent = data.label || '';
+    $('x3d-lines').value = data.line_mode === 'off' ? 'simple' : data.line_mode;
+    $('x3d-filter').value = '';
+    x3d = {id: id, ed: null, parts: [], version: data.version};
+    x3d.ed = lib.open($('x3d-host'), {copy: got[2], fileName: 'model.glb', paths: data.paths, planned: data.planned,
+                                      shown: data.shown, holds: data.holds, blocks: data.blocks, picks: data.picks,
+                                      edited: data.edited, lineMode: $('x3d-lines').value}, x3dState);
+    x3dParts();
+    x3dState(x3d.ed.state());
+    say('');
+  }).catch(function (err) { x3dClose(); showError(err); });
+}
+
+function x3dClose() {
+  if (x3d && x3d.ed) x3d.ed.dispose();
+  x3d = null;
+  $('x3d').hidden = true;
+}
+
+function x3dParts() {
+  if (!x3d || !x3d.ed) return;
+  var want = $('x3d-filter').value.trim().toLowerCase();
+  var sel = {};
+  x3d.ed.state().selected.forEach(function (p) { sel[p.solid] = true; });
+  var ul = $('x3d-parts');
+  ul.innerHTML = '';
+  var shown = 0;
+  x3d.ed.parts().forEach(function (p) {
+    if (!p.shown || (want && p.name.toLowerCase().indexOf(want) < 0) || shown >= 2000) return;
+    shown++;
+    var li = document.createElement('li');
+    li.textContent = p.name;
+    li.title = p.name + (p.edited ? ' - steps edited by hand' : '') + (p.pick === true ? ' - line always drawn' : p.pick === false ? ' - line never drawn' : '');
+    if (p.edited || p.pick !== null) {
+      var m = document.createElement('span');
+      m.className = 'x3d-mark';
+      m.textContent = (p.edited ? '✎' : '') + (p.pick === false ? ' —' : p.pick === true ? ' ―' : '');
+      li.appendChild(m);
+    }
+    if (sel[p.solid]) li.className = 'sel';
+    li.addEventListener('click', function (e) {
+      x3d.ed.select([p.solid], (e.ctrlKey || e.metaKey || e.shiftKey) ? 'toggle' : 'set');
+    });
+    li.addEventListener('dblclick', function () { x3d.ed.select([p.solid], 'set'); x3d.ed.scene.focusParts(['p' + p.solid]); });
+    ul.appendChild(li);
+  });
+}
+
+function x3dState(st) {
+  if (!x3d) return;
+  $('x3d-undo').disabled = !st.canUndo;
+  $('x3d-redo').disabled = !st.canRedo;
+  var dragBox = $('x3d-drag');
+  dragBox.hidden = !st.drag;
+  if (st.drag) dragBox.textContent = st.drag.axis < 0 ? 'Drag along an axis…' : AXIS[st.drag.axis] + ' ' + (st.drag.mm > 0 ? '+' : '') + st.drag.mm + ' mm';
+  var n = st.selected.length;
+  $('x3d-sel').textContent = n ? (n === 1 ? st.selected[0].name : n + ' parts: ' + st.selected.slice(0, 4).map(function (p) { return p.name; }).join(', ') + (n > 4 ? '…' : '')) :
+    'Click a part. Ctrl or Shift-click adds parts. A part of a subassembly picks the whole subassembly; Alt-click picks the part alone.';
+  $('x3d-reset').disabled = !n;
+  $('x3d-pick').disabled = !n;
+  $('x3d-status').textContent = (st.edited ? st.edited + ' part(s) with hand-edited steps. ' : '') +
+    (n > 1 ? 'Steps of the first selected part are listed; a drag moves every selected part.' : '');
+  if (st.drag) return; // the lists stay put while dragging
+  var ul = $('x3d-steps');
+  ul.innerHTML = '';
+  if (!n) return;
+  var solid = st.selected[0].solid;
+  if (!st.steps.length) {
+    var none = document.createElement('li');
+    none.className = 'muted';
+    none.textContent = 'No steps: this part stays put. Drag it to add one.';
+    ul.appendChild(none);
+  }
+  st.steps.forEach(function (v, i) {
+    var nz = [0, 1, 2].filter(function (j) { return Math.abs(v[j]) > 1e-6; });
+    var k = nz.length === 1 ? nz[0] : -1;  // -1: along a screw's own (tilted) axis
+    var len = k >= 0 ? v[k] : Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    var li = document.createElement('li');
+    var lab = document.createElement('span');
+    lab.textContent = (i + 1) + '.';
+    var axis = document.createElement('select');
+    AXIS.forEach(function (name, j) {
+      var o = document.createElement('option');
+      o.value = j; o.textContent = name; axis.appendChild(o);
+    });
+    if (k < 0) {
+      var own = document.createElement('option');
+      own.value = -1; own.textContent = 'Own axis'; own.title = "The screw's own axis, as planned";
+      axis.appendChild(own);
+    }
+    axis.value = k;
+    axis.addEventListener('change', function () { x3d.ed.setStepAxis(solid, i, Number(axis.value)); });
+    var mm = document.createElement('input');
+    mm.type = 'number'; mm.step = '1'; mm.value = Math.round(len * 100) / 100;
+    mm.title = 'Length in mm along the axis; minus goes the other way; 0 deletes the step';
+    mm.addEventListener('change', function () { x3d.ed.setStepLength(solid, i, Number(mm.value)); });
+    var unit = document.createElement('span');
+    unit.textContent = 'mm';
+    li.appendChild(lab); li.appendChild(axis); li.appendChild(mm); li.appendChild(unit);
+    [['↑', 'Earlier', function () { x3d.ed.moveStep(solid, i, -1); }],
+     ['↓', 'Later', function () { x3d.ed.moveStep(solid, i, 1); }],
+     ['✕', 'Delete this step', function () { x3d.ed.deleteStep(solid, i); }]].forEach(function (b) {
+      var btn = document.createElement('button');
+      btn.type = 'button'; btn.textContent = b[0]; btn.title = b[1];
+      btn.addEventListener('click', b[2]);
+      li.appendChild(btn);
+    });
+    ul.appendChild(li);
+  });
+  var parts = x3d.ed.parts();
+  var picks = st.selected.map(function (p) { return parts.filter(function (q) { return q.solid === p.solid; })[0]; });
+  var first = picks[0] ? picks[0].pick : null;
+  var same = picks.every(function (q) { return q && q.pick === first; });
+  $('x3d-pick').value = !same ? 'auto' : first === true ? 'on' : first === false ? 'off' : 'auto';
+  x3dParts();
+}
+
+function x3dSelected() {
+  return x3d && x3d.ed ? x3d.ed.state().selected.map(function (p) { return p.solid; }) : [];
+}
+
+function x3dDone() {
+  if (!x3d || !x3d.ed) return;
+  var r = x3d.ed.result();
+  var id = x3d.id;
+  x3dClose();
+  say('Drawing the exploded view with the new steps…');
+  run('set_explode_steps', {id: id, paths: r.paths, picks: r.picks, pick_names: r.pick_names, edited: r.edited, lines: r.lines},
+      function () { say('Exploded view updated. Undo puts the old steps back.'); });
+}
+
+// After a model change, views that kept hand-edited steps or line picks get their smart lines worked out again here.
+var exReline = false;
+function exRelines(ids) {
+  if (exReline || !ids.length) return;
+  exReline = true;
+  var id = ids[0];
+  Promise.all([post('explode_editor_data', {id: id}), x3dLoad(), x3dCopy()]).then(function (got) {
+    var d = got[0].result;
+    var lines = got[1].linesFor(got[2], 'model.glb', d.paths, d.shown, d.holds, d.blocks, d.picks);
+    run('set_explode_steps', {id: id, paths: d.paths, picks: d.picks, pick_names: d.pick_names || {}, edited: d.edited, lines: lines},
+        function () { exReline = false; });
+  }).catch(function (err) { exReline = false; showError(err); });
 }
 
 // ---- side panel ----
@@ -668,6 +902,67 @@ function scales() {
   preset.value = v.preset;
 }
 
+// BOM item panel, BOM list and Suggestions (restored: deleted by mistake in 6f7ef71)
+function part() {
+  var img = $('thumb');
+  var text = $('part');
+  var sel = scene.selection;
+  var on = !!(sel && sel.key);
+  $('split-above').disabled = !on;
+  $('split-below').disabled = !on;
+  if (sel && sel.thumbnail) {
+    img.src = sel.thumbnail;
+    img.alt = (sel.pn || sel.key) + ' thumbnail';
+  } else {
+    img.removeAttribute('src');
+    img.alt = '';
+  }
+  if (!sel) { text.textContent = 'Click a BOM row.'; return; }
+  var hits = (sel.highlight || []).map(function (h) { return h.type + ' ' + h.element; });
+  text.textContent = 'Item ' + sel.item + '  ' + (sel.pn || '') +
+    (hits.length ? '\nHighlighted: ' + hits.join(', ') : '\nNot on a view or balloon on this drawing.');
+}
+
+function list() {
+  var bom = $('bom');
+  bom.innerHTML = '';
+  scene.bom.forEach(function (row) {
+    var li = document.createElement('li');
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'rowbtn' + (scene.selection && scene.selection.key === row.key ? ' on' : '');
+    b.textContent = row.item + '  ' + row.pn + '  ' + row.desc;
+    b.addEventListener('click', function () { run('select_bom_row', {key: row.key}); });
+    li.appendChild(b);
+    bom.appendChild(li);
+  });
+  if (!scene.bom.length) bom.innerHTML = '<li class="muted">No BOM rows.</li>';
+  var sugs = $('sugs');
+  sugs.innerHTML = '';
+  (scene.suggestions || []).forEach(function (sug) {
+    var li = document.createElement('li');
+    var p = document.createElement('div');
+    p.textContent = sug.text;
+    var row = document.createElement('div');
+    row.className = 'actions';
+    var ok = document.createElement('button');
+    ok.type = 'button';
+    ok.className = 'primary';
+    ok.textContent = 'Accept';
+    ok.addEventListener('click', function () { run('accept_suggestion', {id: sug.id}); });
+    var no = document.createElement('button');
+    no.type = 'button';
+    no.textContent = 'Dismiss';
+    no.addEventListener('click', function () { run('dismiss_suggestion', {id: sug.id}); });
+    row.appendChild(ok);
+    row.appendChild(no);
+    li.appendChild(p);
+    li.appendChild(row);
+    sugs.appendChild(li);
+  });
+  if (!(scene.suggestions || []).length) sugs.innerHTML = '<li class="muted">None open.</li>';
+}
+
 // ---- drawing checks and Save to vault (only for a drawing SR Drawing made from Fusion) ----
 function vaultPanel() {
   var v = scene.vault;
@@ -720,9 +1015,7 @@ function saveToVault() {
     if (b.value) { attachments[b.getAttribute('data-attach')] = b.value; wanted.push(b.getAttribute('data-attach')); }
   });
   $('vault-dialog').close();
-  run('save_to_vault', {wanted: wanted, attachments: attachments,
-                        user: $('vault-user').value, password: $('vault-password').value}, function (r) {
-    $('vault-password').value = '';
+  run('save_to_vault', {wanted: wanted, attachments: attachments}, function (r) {
     say(esc(r.vault.message) + ' &middot; package folder: ' + esc(r.vault.folder));
   });
 }
@@ -730,7 +1023,6 @@ function saveToVault() {
 // ---- Open from vault (T4a, ADR-112): check out of sparkCAD, download, open here ----
 function openFromVaultDialog() {
   if (scene.file.dirty && !window.confirm('This drawing has changes that are not saved. Open another anyway?')) return;
-  $('open-vault-user').value = $('open-vault-user').value || $('vault-user').value;
   $('open-vault-dialog').showModal();
   $('open-vault-number').focus();
 }
@@ -740,10 +1032,7 @@ function openFromVault() {
   if (!number) { $('open-vault-number').focus(); return; }
   $('open-vault-dialog').close();
   say('Opening ' + esc(number) + ' from the vault&hellip;');
-  run('open_from_vault', {part_number: number, user: $('open-vault-user').value,
-                          password: $('open-vault-password').value}, function (r) {
-    $('open-vault-password').value = '';
-    $('vault-user').value = $('vault-user').value || $('open-vault-user').value;
+  run('open_from_vault', {part_number: number}, function (r) {
     say(esc(r.vault.message) + ' &middot; ' + esc(r.path));
   });
 }
@@ -825,6 +1114,25 @@ document.addEventListener('keydown', function (e) {
   if (e.key === 'Escape' && exDraw) { exStopDraw(); say(''); }
 });
 $('ex-hand').addEventListener('click', function () { run('explode_lines_to_hand', {id: scene.selected_view}); });
+$('ex-3d').addEventListener('click', function () { x3dOpen(scene.selected_view); });
+$('x3d-cancel').addEventListener('click', x3dClose);
+$('x3d-done').addEventListener('click', x3dDone);
+$('x3d-undo').addEventListener('click', function () { if (x3d) x3d.ed.undo(); });
+$('x3d-redo').addEventListener('click', function () { if (x3d) x3d.ed.redo(); });
+$('x3d-fit').addEventListener('click', function () { if (x3d) x3d.ed.fit(); });
+$('x3d-lines').addEventListener('change', function () { if (x3d) x3d.ed.setLineMode($('x3d-lines').value); });
+$('x3d-filter').addEventListener('input', x3dParts);
+$('x3d-reset').addEventListener('click', function () { if (x3d) x3d.ed.resetToPlanner(x3dSelected()); });
+$('x3d-pick').addEventListener('change', function () {
+  var v = $('x3d-pick').value;
+  if (x3d) x3d.ed.setPick(x3dSelected(), v === 'on' ? true : v === 'off' ? false : null);
+});
+document.addEventListener('keydown', function (e) {
+  if (!x3d || e.target.tagName === 'INPUT') return;
+  var k = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.stopImmediatePropagation(); x3d.ed.undo(); }
+  else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); e.stopImmediatePropagation(); x3d.ed.redo(); }
+}, true);
 $('ex-undo-line').addEventListener('click', function () {
   var f = frameById(scene.selected_view);
   if (f && f.hand_lines) run('delete_explode_line', {id: f.id, index: f.hand_lines - 1});
@@ -848,10 +1156,12 @@ $('split-below').addEventListener('click', function () {
 $('bang').addEventListener('click', function () { $('sugs').scrollIntoView({block: 'nearest'}); });
 
 document.addEventListener('keydown', function (e) {
+  if (x3d) return; // the 3D explode window has its own keys
   var typing = /^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '');
+  if (scene && scene.locked) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); run('undo'); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); return; }
-  if (typing || !scene) return;
+  if (typing || !scene || scene.locked) return;
   if ((e.key === 'Delete' || e.key === 'Backspace') && scene.selected_view) {
     e.preventDefault();
     run('delete_view', {id: scene.selected_view});
@@ -860,7 +1170,7 @@ document.addEventListener('keydown', function (e) {
   }
 });
 window.addEventListener('beforeunload', function (e) {
-  if (scene && scene.file.dirty) { e.preventDefault(); e.returnValue = ''; }
+  if (scene && scene.file && scene.file.dirty) { e.preventDefault(); e.returnValue = ''; }
 });
 
 fetch('/api/scene').then(function (r) { return r.json(); }).then(load).catch(showError);

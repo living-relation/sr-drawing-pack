@@ -42,6 +42,16 @@ fields from file properties and the signed-in user's initials.
   filled, REV and APPROVED BY blank.
 - Defects left: FH-200 item 6 hidden in the trimetric (no balloon); FH-201 off-axis side holes get no callout;
   CBORE / CSK printed as words; RTR V2 still has 9 crowded tip pairs on the carriage.
+## 2026-12-12 · FH-200, RTR V2, AOI · 3D explode window (ADR-129)
+- Folder: `2026-12-12-explode-window/` (per model: 1 sheet before, 2 window, 3 dragging, 4 after drag, 5 sheet after).
+- Input: FH-200 STEP (1:2), RTR V2 servo STEP (1:10), AOI enclosure STEP (1:10). Code: sr-drawing-pack
+  claude/project-thread-vtliso c08a79f. Machine: cloud, 4 CPU, software GL (swiftshader), Chromium via Playwright.
+- Steps: place the first exploded card, open "Edit explode in 3D…", click a part near the centre, drag up, Done.
+- Times: window open FH-200 5.0 s (12 parts), AOI 4.8 s (1087 parts); drag frame FH-200 100 ms, AOI 484 ms
+  (software GL; a PC GPU should be far faster); Done redraw FH-200 7.9 s, RTR 98 s, AOI 70 s.
+- Result: block pick (RTR: 29-part frame block lifted 1137 mm), step added per drag, lines follow, sheet redrawn.
+- Open: redraw of a big model takes 1 to 2 min (runs in the request; BACKLOG background place); RTR at 1:10 overruns
+  the B sheet (test scale, not a defect).
 
 ## 2026-12-12 · FH-201, FH-200, AOI, RTR V2, logo jig plate · line tidy (ADR-122), before/after
 - Folder: `renders/2026-12-12-line-tidy/` (`<model>-<mode>-compare.png` whole sheets, `z-*.png` zooms, `z-logojig-dxf.png`).

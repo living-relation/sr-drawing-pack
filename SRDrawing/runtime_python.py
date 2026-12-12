@@ -305,12 +305,14 @@ def _fail(base, reason):
         f.write(reason + '\n')
 
 
-def popen_quiet(argv, popen=None):
-    """Start argv without a console window on Windows. Does not wait."""
+def popen_quiet(argv, popen=None, env=None):
+    """Start argv without a console window on Windows. Does not wait. env: the new process's environment (default:
+    this one's)."""
     popen = popen or subprocess.Popen
+    extra = {} if env is None else {'env': env}
     if os.name == 'nt' and popen is subprocess.Popen:
-        return popen(argv, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0x08000000))
-    return popen(argv)
+        return popen(argv, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0x08000000), **extra)
+    return popen(argv, **extra)
 
 
 def setup_command(base_python, then=None):

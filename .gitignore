@@ -31,3 +31,6 @@ venv/
 *.sat
 .tools/
 tools/explode_bundle/iap/
+tools/explode_bundle/node_modules
+tools/explode_bundle/package-lock.json
+tools/explode_bundle/package.json

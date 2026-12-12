@@ -35,7 +35,7 @@ var SRExplode = (() => {
     planDrawing: () => planDrawing
   });
 
-  // tools/explode_bundle/iap/cad-model.ts
+  // tools/explode_bundle/iap/data/cad-model.ts
   function partIdsUnder(n) {
     return [...n.partIds, ...n.children.flatMap(partIdsUnder)];
   }
@@ -185,7 +185,7 @@ var SRExplode = (() => {
     });
   }
 
-  // tools/explode_bundle/iap/view-copy.ts
+  // tools/explode_bundle/iap/data/view-copy.ts
   var GLB_MAGIC = 1179937895;
   var CHUNK_JSON = 1313821514;
   var CHUNK_BIN = 5130562;
@@ -284,7 +284,7 @@ var SRExplode = (() => {
   }
   var BROWSER_READ_MAX_BYTES = 40 * 1024 * 1024;
 
-  // tools/explode_bundle/iap/explode-groups.ts
+  // tools/explode_bundle/iap/data/explode-groups.ts
   function autoGroups(model) {
     let top = model.root;
     while (top.children.length === 1 && top.partIds.length === 0) top = top.children[0];
@@ -339,7 +339,7 @@ var SRExplode = (() => {
     return out;
   }
 
-  // tools/explode_bundle/iap/explode-plan.ts
+  // tools/explode_bundle/iap/data/explode-plan.ts
   var dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   var scale = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
   var add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -1359,7 +1359,7 @@ var SRExplode = (() => {
     return null;
   }
 
-  // tools/explode_bundle/iap/explode-file.ts
+  // tools/explode_bundle/iap/data/explode-file.ts
   var EXPLODE_FILE_VERSION = 1;
   var STORED_UP = [0, 0, 1];
   function modelKey(model) {
@@ -1386,7 +1386,7 @@ var SRExplode = (() => {
     return { version: EXPLODE_FILE_VERSION, model: modelKey(model), up: STORED_UP, whole, groups, seconds: Math.round((Date.now() - t0) / 100) / 10 };
   }
 
-  // tools/explode_bundle/iap/explode-steps.ts
+  // tools/explode_bundle/iap/data/explode-steps.ts
   function pathLength(steps) {
     return steps.reduce((a, s) => a + Math.hypot(s[0], s[1], s[2]), 0);
   }
@@ -1531,7 +1531,7 @@ var SRExplode = (() => {
     return { parts: out, pick: outPick };
   }
 
-  // tools/explode_bundle/drawing.ts
+  // tools/explode_bundle/lines.ts
   function centres(model) {
     const out = /* @__PURE__ */ new Map();
     for (const p of model.parts) {
@@ -1560,8 +1560,7 @@ var SRExplode = (() => {
     }
     return Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) || 1;
   }
-  var toMap = (pairs) => new Map(pairs ?? []);
-  function linesOf(paths, shown, home, near, holds, blocks) {
+  function linesOf(paths, shown, home, near, holds, blocks, picks = /* @__PURE__ */ new Map()) {
     let span2 = 0;
     for (const st of paths.values()) span2 = Math.max(span2, pathLength(st));
     const parts = [];
@@ -1570,12 +1569,15 @@ var SRExplode = (() => {
       const c = home.get(id);
       if (steps?.length && c) parts.push({ id, home: c, steps, f: 1 });
     }
-    const b = blockTrails(parts, blocks, /* @__PURE__ */ new Map());
+    const b = blockTrails(parts, blocks, picks);
     return {
       simple: pickedTrailLines(b.parts, span2, "simple", near, b.pick, holds),
       all: pickedTrailLines(b.parts, span2, "all", near, b.pick, holds)
     };
   }
+
+  // tools/explode_bundle/drawing.ts
+  var toMap = (pairs) => new Map(pairs ?? []);
   function planDrawing(bytes, fileName, hardware = []) {
     const t0 = Date.now();
     const model = readViewCopy(bytes, fileName);
@@ -1591,12 +1593,15 @@ var SRExplode = (() => {
       let paths = toMap(plan.paths);
       if (blocks.length) paths = rigidPaths(paths, blocks);
       const keep = new Set(shown);
+      const holds = (plan.holds ?? []).filter(([pid]) => keep.has(pid));
       variants.push({
         id,
         label,
         partIds,
         paths: [...paths].filter(([pid]) => keep.has(pid)),
-        lines: linesOf(paths, shown, home, near, toMap(plan.holds), blocks)
+        lines: linesOf(paths, shown, home, near, toMap(plan.holds), blocks),
+        holds,
+        blocks: blocks.map((g) => ({ id: g.id, partIds: [...g.partIds] }))
       });
     };
     add2("all", "Exploded", file.whole, allIds2, subs, null);
