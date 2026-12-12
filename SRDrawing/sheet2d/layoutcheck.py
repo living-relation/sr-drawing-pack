@@ -28,6 +28,24 @@ def keepouts(doc, sheet, index, width, height):
     return out
 
 
+def caption_box(doc, sheet, el):
+    """(x0, y0, x1, y1) of the caption printed under a view (SCALE 1:2, SECTION A-A ...), or None."""
+    from .annotate import view_caption
+    from .canvas import VIEW_CAPTION_H, VIEW_SUB_H
+    from .model import resolved_view, sheet_scale
+    try:
+        shown = resolved_view(doc, sheet, el)
+        lines = view_caption(shown, sheet_scale(doc, sheet))
+        x, y, w = float(shown['x']), float(shown['y']), float(shown['w'])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not lines:
+        return None
+    heights = [VIEW_CAPTION_H if i == 0 and not t.startswith('SCALE ') else VIEW_SUB_H for i, t in enumerate(lines)]
+    half = max(len(t) * hh * 0.8 for t, hh in zip(lines, heights)) / 2.0 + 1.0
+    return (x + w / 2 - half, y - 2.0 - sum(hh * 1.6 for hh in heights), x + w / 2 + half, y - 1.5)
+
+
 def element_box(doc, el):
     """(x0, y0, x1, y1) a placed item covers on the sheet, or None for one this check does not judge."""
     kind = el.get('type')

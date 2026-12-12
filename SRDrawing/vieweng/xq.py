@@ -130,6 +130,8 @@ GENERIC_NAMES = frozenset(('COMPOUND', 'COMPSOLID', 'SOLID', 'SHELL', 'FACE', 'B
 def _generic(name):
     """True for a type name a STEP writer gives an unnamed shape (COMPOUND, COMPOUND:1, SOLID (2)...)."""
     import re
+    if name.strip().startswith('=>['):  # OCC's own label path for an unnamed shape
+        return True
     base = re.sub(r'(\s*\(\d+\))?(:\d+)?$', '', name.strip())
     return base.upper() in GENERIC_NAMES
 
@@ -291,7 +293,9 @@ def _read_xcaf(path):
         own = label_name(label)
         # STEP writers name unnamed shapes after their type (COMPOUND, SOLID...): keep the
         # instance or parent name then, as handbuilt-cad does, so the BOM never shows a type.
-        name = inherited if (not own or (_generic(own) and inherited)) else own
+        name = next((n for n in (own, inherited) if n and not _generic(n)), None)
+        if name is None:  # nothing better: a type name reads better than OCC's '=>[0:1:1:2]' label path
+            name = next((n for n in (own, inherited) if n and not n.startswith('=>[')), '')
         if XCAFDoc_ShapeTool.IsReference_s(label):
             referred = TDF_Label()
             if XCAFDoc_ShapeTool.GetReferredShape_s(label, referred):

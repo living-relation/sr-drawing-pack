@@ -1638,3 +1638,48 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Supersedes: README "Not done yet" line on greyed left / bottom / back buttons; the editor's fixed projection table.
 - Reopen if: Daniel wants the views made on Fusion save, or a Named View's direction does not match the STEP's axes
   on a real design (Y-up designs: check on the next live Fusion test).
+
+## ADR-121: The first draft is laid out the handbuilt-cad way: overall dims, hole callouts, centre marks, balloons on their part's line with no crossing leaders, DRAWN filled (2026-12-12, Daniel, V5a)
+- Status: Accepted (built on `claude/project-thread-ewlphj`, PR into `feat/claude/drawing-pack`).
+- Context: the 2026-12-11 test (handbuilt-cad exact HLR vs our XQ views) found the lines nearly the same but
+  handbuilt-cad's automatic drafts far more finished: clean balloon leaders, overall dimensions, hole callouts. Daniel
+  (V5a): port its automatic drafting into our fast engine so the SR Drawing button's first draft is nearly done; the
+  engineer polishes in the editor. Daniel: "Dimensions must follow rules in handbuilt CAD drawings engine. Same rules
+  for most drawing elements ... Only parts get full dimensions. Assemblies may get reference dimensions overall only."
+  And: "Title block only shows a blank rev block until approval. The rest of the title block should be complete
+  except for the approved by and approved date and Rev letter."
+- Decision (each item names the handbuilt-cad rule or function it follows; ported with credit, never imported, ADR-009):
+  - Part or assembly: one solid with quantity 1 is a part drawing. A part drawing has no BOM and no balloon
+    (`part.make_part`); its material goes in the title block, and MATERIAL says SEE BOM only when there is a BOM.
+  - Overall dimensions (`part.make_part`, CAD-RULES 9 and 10, ADR-006): width below the front view, height left of
+    it, depth below the right view, 9 mm out. A part's are real sizes (two decimals, trailing zeros dropped); an
+    assembly's are reference sizes in parentheses (one decimal) and the only dimensions it gets. A side that runs
+    into the border, title block, tolerance block, rev log, BOM, another view or a view caption gives way to the
+    opposite side (`sheet2d.autodims.overall_dims`).
+  - Hole callouts on part drawings (`feat.analyze`, `part.hole_callouts`, DRAWING-RULES 21a): round holes along the
+    model axes are grouped by axis, entry side and text, each group called out once with its count (`4X`), in the
+    view that looks down its axis (Z top, Y front, X right). THRU has no depth; a blind hole gets its real depth;
+    counterbores and countersinks are extra lines (CBORE / CSK words until the symbols are drawn as vectors); a
+    counterbore on the far side says FAR SIDE. Thread depth is never invented. The text goes where nothing else is
+    (`part.place_leaders` cost search, `sheet2d.autodims.place_text`). Hole finding is `vieweng.holes` (OCP).
+  - Centre marks (DRAWING-RULES 15): on every circle and on arcs of 150 degrees or more in the flat views, one per
+    centre (`viewsheet.center_marks`, `dwg.centermark`). A view can turn them off (`center_marks: false`).
+  - Balloons (DRAWING-RULES 24 and 27, `asm.choose_anchors`, `asm.place_balloons`): each leader tip sits on its own
+    part's drawn outline (rim pixels of the part in the ID picture, snapped to a drawn line within 0.6 mm), tips at
+    least 4 mm apart; balloons take ring places in the order of their tips round the view, then any two crossing
+    leaders swap balloons until none cross. The view's SCALE caption is kept clear like any other blocker.
+  - STEP names: a type name a STEP writer gives an unnamed shape (COMPOUND, SOLID, ... with or without `:1`) never
+    names a BOM row; the parent's name is used (`vieweng.xq._generic`). The brep cache tag goes to r3.
+  - Title block: DRAWN (initials and today's date) is filled when the drawing is made, from the drawing-initials
+    setting (ADR-082's offline fallback until the IAP login gives them). REV, APPROVED BY and its date stay blank
+    until the vault stamps them at release; everything else is filled.
+  - Checks (DRAWING-RULES 13a, 27, 30): the drawing check now lists any element that touches the title block,
+    tolerance block, rev log or border, and per view the balloon pairs that overlap, crowd (tips under 2.4 mm) or
+    cross (`sheet2d.layoutcheck`).
+- Rejected: handbuilt-cad's exact HLR or build123d in the button (FH-200 744 s vs 9 s, 2026-12-11 test); hand-written
+  specs per drawing (the agent wrote those in handbuilt-cad; ours must be automatic); full dimensions on assemblies
+  (Daniel).
+- Supersedes: ADR-089 "Known limits" (leaders crossing, tip inside the face); ADR-097's "DRAWN comes from Rev A's BY
+  and date" (DRAWN is now filled at generation).
+- Reopen if: a part needs dimensions beyond the overall sizes and holes (ordinate or feature dimensions, threads,
+  off-axis holes: BACKLOG 2026-12-12), or the IAP login gives initials (switch DRAWN's source).

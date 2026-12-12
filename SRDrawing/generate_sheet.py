@@ -117,7 +117,8 @@ def build_drawing(out_dir):
     if number:
         doc = execute(doc, 'set_title', {'field': 'pn', 'value': number})['document']
     rows = with_part_numbers(component_rows(occurrences), out_dir)
-    part = is_part_drawing(rows)
+    from srdp_lifecycle.flow import load_work
+    part = is_part_drawing(rows, (load_work(out_dir) or {}).get('records'))
     if part:
         # A part drawing has no BOM and no balloon (handbuilt-cad `part.make_part`, ADR-086); its material goes in
         # the title block instead of SEE BOM.
@@ -127,6 +128,10 @@ def build_drawing(out_dir):
         doc = execute(doc, 'bom_from_components', {
             'sheet': 's1', 'components': rows, 'replace': True, 'anchor': 'bottom_left', 'continue_sheets': True,
         })['document']
+    if step:
+        # dimensions before balloons: a dimension has two places, a balloon many, so balloons move round them
+        doc = place_overall_dims(doc, part)
+    if rows and not part:
         tips = balloon_tips(doc, step) if step else {}
         if tips:
             rows = [dict(row, at=tips[row['component_name']]) if row.get('component_name') in tips else row
@@ -135,14 +140,18 @@ def build_drawing(out_dir):
             'sheet': 's1', 'components': rows, 'layout': 'square', 'skip_untargeted': bool(tips),
         })['document']
     doc = sign_drawn(doc)
-    if step:
-        doc = first_draft_annotations(doc, step, part)
+    if step and part:
+        doc = place_hole_callouts(doc, step)
     return doc
 
 
-def is_part_drawing(rows):
-    """True for one part (one BOM row placed once, or none): it gets a part drawing with full dimensions and hole
-    callouts; anything else is an assembly (ADR-006, ADR-086)."""
+def is_part_drawing(rows, records=None):
+    """True for a part drawing (full dimensions and hole callouts, no BOM or balloon); else an assembly (ADR-006,
+    ADR-086, ADR-121). The flow's root record decides when there is one: a root component with no child components is
+    a part. Without records (a plain STEP): no rows, or one row placed once."""
+    root = (records or [None])[0]
+    if isinstance(root, dict) and 'has_children' in root:
+        return not root['has_children']
     if not rows:
         return True
     return len(rows) == 1 and float(rows[0].get('qty') or 1) <= 1
@@ -167,11 +176,13 @@ def _occupied(drawing, sheet):
     """(rectangles already taken on the first sheet: title block, tolerance block, rev log, BOM and every element;
     bounds inside the border)."""
     from sheet2d.canvas import BOM_COLS, BOM_COLS_COMPACT
-    from sheet2d.layoutcheck import element_box, keepouts
+    from sheet2d.layoutcheck import caption_box, element_box, keepouts
     from sheet2d.model import FRAME_MARGIN, _sheet_wh, layout_bom
     width, height = _sheet_wh(drawing, sheet)
     occupied = [rect for _name, rect in keepouts(drawing, sheet, 0, width, height)]
     occupied += [b for b in (element_box(drawing, el) for el in sheet.get('elements') or []) if b]
+    occupied += [b for b in (caption_box(drawing, sheet, el) for el in sheet.get('elements') or []
+                             if el.get('type') == 'view') if b]
     for seg in layout_bom(drawing)['segments']:
         if seg.get('sheet') == sheet.get('id') and seg.get('rows'):
             w = sum(BOM_COLS_COMPACT if seg.get('anchor') == 'bottom_left' else BOM_COLS)
@@ -180,11 +191,10 @@ def _occupied(drawing, sheet):
     return occupied, (m, m, width - m, height - m)
 
 
-def first_draft_annotations(doc, step, part):
-    """Overall dimensions on every drawing (a part's in full, an assembly's as reference sizes in parentheses) and
-    hole callouts on a part, placed clear of everything already on the sheet (ADR-121, `sheet2d.autodims`)."""
-    from sheet2d.annotate import hole_callout_lines
-    from sheet2d.autodims import hole_callout_jobs, overall_dims, place_text
+def place_overall_dims(doc, part):
+    """Overall dimensions on the first sheet: a part's in full, an assembly's as reference sizes in parentheses
+    (ADR-121, `sheet2d.autodims.overall_dims`), each on a side that is clear of everything already there."""
+    from sheet2d.autodims import overall_dims
     from sheet2d.layoutcheck import element_box
     from sheet2d.model import DrawingDocument
     drawing = DrawingDocument.from_dict(doc)
@@ -195,8 +205,15 @@ def first_draft_annotations(doc, step, part):
     blocked = [r for r in occupied if r not in own]
     for args in overall_dims(drawing, sheet, reference=not part, blocked=blocked, bounds=bounds):
         doc = execute(doc, 'place_dimension', dict(args, sheet='s1'))['document']
-    if not part:
-        return doc
+    return doc
+
+
+def place_hole_callouts(doc, step):
+    """One callout per hole group of a part (ADR-121, `vieweng.holes`, `sheet2d.autodims`), text where nothing is."""
+    from sheet2d.annotate import hole_callout_lines
+    from sheet2d.autodims import hole_callout_jobs, place_text
+    from sheet2d.layoutcheck import element_box
+    from sheet2d.model import DrawingDocument
     try:
         from vieweng.holes import hole_groups
         groups = hole_groups(step)
