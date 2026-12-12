@@ -35,7 +35,7 @@ DEFAULTS = {
     'api_key': '',                      # the platform's public (anon) API key, as its web pages carry it
     'files_path': '/spark_pdm_files',   # the platform's file service
     'timeout_s': 10,
-    'upload_timeout_s': 300,            # a package carries STEP, PDF and DXF files
+    'upload_timeout_s': 300,            # a package carries STEP, PDF and the engineer's Fusion DXF files
 }
 # The sparkCAD migration that adds each add-in call, named when the vault answers 404 for it.
 MIGRATION_OF = {'scad_addin_open': '0215', 'scad_addin_save': '0211', 'scad_file_stored': '0211',

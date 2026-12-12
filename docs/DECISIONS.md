@@ -654,6 +654,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: Daniel picks one editor window.
 
 ## ADR-077: DXF content picked at export; View quality is the default for new views (2026-12-01, Daniel, E8c)
+- Status: the DXF part is superseded by ADR-127 (2026-12-12): the engine writes no DXF. The view-quality default stands.
 - Status: Accepted
 - Context: E8 asked what the DXF holds for CNC cutting. The drawing-wide "View quality" setting (draft / high) only
   recorded a word next to the per-view Quality of ADR-074 and redrew nothing (BACKLOG 2026-11-30).
@@ -663,8 +664,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     text or dimensions; for laser, plasma and router tables) (E8c). Views only is the default for the plate, laser,
     plasma and router part types, the full sheet for the rest.
   - Amended 2026-12-11 (IAP U5, Daniel 2026-12-10): no part type defaults to views only any more; the DXF content
-    starts at the full sheet and the engine's DXF is not ticked by default (the shop DXF and NC come from Fusion and
-    are uploaded in sparkCAD). The engineer may still tick it and pick views only by hand.
+    starts at the full sheet and the engine's DXF is not ticked by default (the shop DXF is Fusion's export, NC and sliced
+    files come from the shop's own software; all are uploaded in sparkCAD). The engineer may still tick it and pick views only by hand.
   - Views only is one DXF per view, `<name>-<view label>.dxf`: the visible outline of a front, top or right view
     in model millimetres, the part's lower-left corner on the origin, true CIRCLE and ARC entities. Centre, hidden
     and tangent lines are left out; pictorial and detail views are left out and named. One file per view because a
@@ -1640,6 +1641,167 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Supersedes: README "Not done yet" line on greyed left / bottom / back buttons; the editor's fixed projection table.
 - Reopen if: Daniel wants the views made on Fusion save, or a Named View's direction does not match the STEP's axes
   on a real design (Y-up designs: check on the next live Fusion test).
+
+## ADR-122: Line tidy before drawing: one line per edge, ends that meet, loops that close (2026-12-12, Daniel: "Stray lines must be totally absent"; his idea 5)
+- Status: Accepted (built on `claude/project-thread-pqipb9`, PR into `feat/claude/drawing-pack`). Builds on ADR-119.
+- Context: after ADR-119 the views had no stray lines against the exact reference, but each line was still many
+  pieces: an edge traced out and back (or a loop traced twice) came through as one polyline over itself, touching
+  pieces of one outline stayed separate, and ends stopped a hair short of the line they meet. Loose ends per 4 views
+  (an open end touching no other line): FH-201 350, FH-200 1,205, AOI 2,272, RTR V2 4,022. A views DXF of a laser
+  plate (logo jig, 6.35 mm, from the Sparkle Bots hub) had 58 loose ends, so its cut outlines did not close.
+  Fitted arcs were checked for the wrong sweep (ADR-116): 0 wrong of 20 / 56 / 154 on FH-201 / FH-200 / RTR V2.
+- Decision: a tidy pass per view, every display mode but wireframe, on visible and tangent lines (`vieweng/tidy.py`):
+  - Retraces drawn once (`drop_retraces`, before `_clean_lines`): a stretch of a polyline that passes within 0.5 px of
+    an earlier part of the same polyline (more than 4 px back along it, for 6 px or more) is cut out, and the short
+    hook where the second pass starts is cut off, so the kept pass ends at its turn. The test is tight on purpose:
+    the two sides of an engraved letter's stroke lie a pixel or more apart and both stay.
+  - Ends meet (`join_ends`, after `_clean_lines`): same-style ends within 4 px meet at their middle (a polyline end
+    moves onto an arc end; arcs never move); two ends that touch nothing at all, within 8 px, are bridged; an end
+    short of a line's side is extended onto it, or onto that line's loose end when one lies within 30 px along it
+    (a sharp tip closes at its point).
+  - One polyline per chain: polylines whose ends meet two by two, same style, become one, closed when it comes back
+    to its start. A tee (an end on another line's side) never joins through.
+  - Specks and staples: an open polyline under 15 px is dropped when no end touches another line, or when both ends
+    touch the same line close together along it (a staple); a rung across a loop stays.
+  - `_clean_lines`: a tangent arc lying on a drawn line is dropped; a ring copy within 0.35 px is dropped (was 0.1 px:
+    fitted copies sit up to 0.3 px off; a counterbore's rings are 0.8 px or more apart and both stay); a short piece
+    lying on drawn lines along its whole length is dropped; a half-covered repeat of a ring keeps only its new part.
+  - `_true_fit` keeps a fitted arc only when every point of its chain lies inside the arc's sweep (guard for ADR-116).
+  - Thread symbol lines (ADR-096) and hidden lines are left as made.
+- Results (cloud, 4 cores, XQ exact, visible; before = PR #115 head): loose ends over 4 views FH-201 350 to 17,
+  FH-200 1,205 to 21, AOI 2,272 to 108, RTR V2 4,022 to 27. Lines per sheet FH-201 548 to 290, FH-200 1,687 to 1,080,
+  AOI 6,839 to 3,875, RTR V2 15,809 to 5,502. Logo jig views DXF 58 to 0 loose ends (test plate 6 to 0). No real line
+  lost: every before-line stretch farther than 2 px from all after-lines was checked; what is left is under 5 px
+  (0.1 mm on paper), mostly a tiny triangulated scribble on RTR V2. Views time unchanged (FH-201 7.4 s, FH-200 9.5 s,
+  AOI 37 s, RTR V2 32 s). Renders: `docs/RENDER-LOG.md` 2026-12-12 (line tidy).
+- Scope: the closed laser loops come from the same view lines that feed the views-only DXF (ADR-116); no new DXF
+  path. A tidied end moves at most 4 depth px (about 0.08 mm on paper), so the views DXF is still a drawing, not a
+  cut file: a true cut file comes from the model's exact flat outline (BACKLOG).
+- Rejected: cutting lines into fixed-length pieces and splitting at every turn-back (left jogs and fragments); a
+  "hair beside a drawn line" cover test (ate engraved letters on AOI and real lines on RTR V2). Both removed.
+- Supersedes: ADR-119's 0.1 px ring test (now 0.35 px). Tests: `tests/test_line_tidy.py` (18).
+- Reopen if: a real line goes missing, a loop that should close stays open, or a view grows a jog at a joint.
+## ADR-125: Exact re-check of doubtful line bits on the true faces; contact lines and fillet curves kept; sharp detail views prototyped (2026-12-12, Daniel: "Your ideas ... Starting with your suggested 1")
+- Status: Accepted (built on `claude/project-thread-j6fhtd`, PR into `feat/claude/drawing-pack`). Detail-view part:
+  prototype only (`dev/detail_sharp.py`), not wired into the editor.
+- Context: ADR-119 left two strays. Re-measured: FH-200 trimetric's two screw-head rims (233 px each) sit about one
+  pixel under the head's own round, too thin for the depth picture (a mesh) to see. FH-201 trimetric's 0.6 mm arc is
+  NOT a stray: three independent checks (B-rep ray test on every face, solid classifier along the ray, a 4x sharper
+  local depth picture) find it visible. It is the tangent edge where a fillet meets the floor; OCCT's exact HLR
+  reference drops it (the reference is wrong there; its tangent test marks it sharp at 0.01 rad).
+- Decision (Daniel's idea 1, "hybrid"): keep XQ's depth test for every line; re-check only the samples it is unsure of
+  (Exact quality only; Draft skips it).
+  - Doubtful = a kept sample behind every surface drawn around it (its pixel and the 8 beside it) by more than 0.25 px.
+    Most doubtful first, at most 3,000 a view (`EXACT_MAX`), the rest keep the depth answer.
+  - Each doubtful sample casts a ray toward the viewer against the faces whose box covers it (grid-bucketed). Flat
+    faces are tested exactly; curved faces exactly at first, then (after 0.5 s of tests on one face) on that face's own
+    mesh 4x finer than the view's, the true face deciding only when the mesh is too close to call (Daniel's idea 2,
+    "sharper picture only near doubtful edges").
+  - Kept on purpose: a ray that only grazes a face (under 0.1 cosine); a sample still visible 1.5 px to either side of
+    its line (it draws the outline of what is in front); a sample within 1 px of another part's flat face (a contact
+    line: FH-200 front, pin ends seated in the bracket); a stretch under 20 px hidden only by a curved face less than
+    2.5 px in front (a fillet curve passing just behind its own round, FH-201). A longer such stretch goes (the rims).
+  - From each hidden sample the check walks along its edge both ways (gallop, then halve) so a hidden stretch goes
+    whole, tips included.
+- Results (cloud, 4 cores, views in parallel; renders and numbers in `docs/RENDER-LOG.md` 2026-12-12 "exact re-check"):
+  FH-200 trimetric strays 3 to 1 (the 1 left is the real FH-201 tangent arc the reference drops); FH-201 1 to 1 (same
+  arc). Lines missing against the reference: unchanged on every view of both (no real line lost). AOI and RTR V2: 7 and
+  33 small bits removed (2 to 21 px); every one checked with the solid classifier: material in front of all of them.
+  Views time: FH-201 8.5 to 11.4 s, FH-200 10.5 to 15.9 s, AOI 39.7 to 46.1 s, RTR V2 38.1 to 43.6 s.
+- Detail views (Daniel's "accuracy follows view scale"): thinning per scale already exists (lines under 0.3 mm on paper
+  dropped, `thin_small_features`). A detail view today is the parent's lines clipped and enlarged, so a 4:1 detail
+  shows lines made for 1:1. `dev/detail_sharp.py` redraws only the circle's faces at the detail's own scale (mesh,
+  samples and depth pixels sized for it): FH-201 4:1 detail in 3.2 s, smooth curves instead of enlarged broken ones.
+  Wiring it into the editor's add-detail step replaces the enlarge path (one path per result) and needs Daniel's OK.
+- Rejected: a minimum hide distance of 2.5 px for every face (brought the rims back: they are under 2.5 px too);
+  "drop a sliver-hidden line only where it doubles another line" (the rims' neighbour line is 5 px away, fillet curves
+  are 6 px from theirs: no clean cut); a coarse view-mesh pre-test (slower on RTR V2); meshing every curved face
+  before testing (FH-200 top spent 1.4 s meshing two B-spline faces for 49 tests).
+- Supersedes: ADR-119's "Left" item (rims, arc) and its rejected "exact ray test on the mesh" (this tests true faces).
+- Reopen if: a real line goes missing on a test model, or Exact views pass the ADR-074 time limits.
+## ADR-124: Views reuse finished work and run faster with the same math (2026-12-12, Daniel: cache each part's data so changing or adding one view does not redo the rest; run views on separate cores without losing quality; add a view fast enough to use live)
+- Status: Accepted (built on `claude/project-thread-xhy5y5`, PR into `feat/claude/drawing-pack`).
+- Context: after ADR-119 the model's build (triangles and sampled edges) was already saved and shared, yet every view
+  request still fingerprinted the STEP, read its shape back, and drew every asked view again, even one drawn a moment
+  before with the same display. Timed on the four test models (cloud, 4 cores, software GL), the views themselves are
+  the cost: one AOI view about 25 s alone, RTR V2 front 30 s; parallel workers each fingerprinted and re-read the model.
+  Inside one view the time is the depth test of every edge and silhouette sample (RTR V2 front: 17.5 million samples),
+  Douglas-Peucker thinning, the hidden-line cover, the clean-up pass and the depth picture itself.
+- Decision (every change keeps the exact same lines: same formulas, same order of the same numbers):
+  - Finished views are kept (`_VIEW_MEMO` in memory, `views/` in the cache folder on disk, newest 64), keyed by the
+    build key, view name, display mode, tangent setting, quality, depth size and a fingerprint of the engine code
+    (every `.py` in `vieweng/` and `sheet2d/`, plus numpy and VTK versions). Changing one view's display draws only that
+    view; adding back a view, undo, reopening a drawing or the next SR Drawing click on the same model takes the others
+    as they were drawn. Any code change draws them again. `SRDP_VIEW_REUSE=0` turns reuse off. Sections are not kept
+    here (their own cut cache, ADR-117).
+  - The model's box is saved beside its brep (`<sha>.f1.facts.json`), and the STEP fingerprint is kept per file, size
+    and change time: once a model's build is saved, a view request reads neither the STEP nor the shape.
+  - Parallel views (ADR-119): workers get the fingerprint and box from the caller (no hash, no shape read), only views
+    not already kept go to workers, and every core draws a view (the caller only waits).
+  - Same-math speed-ups: the 3 x 3 nearest-depth block is made once per depth picture when enough samples use it
+    (instead of 9 lookups per sample); in hidden-lines-visible mode each sample is projected once for the depth test
+    and the cover; gap joining drops joined pieces from its search grid; silhouette densify, the cover and the clean-up
+    grid do their numpy passes in batches; `np.clip` in Douglas-Peucker is the same min/max without its wrapper.
+- Results (cloud, 4 cores; `docs/RENDER-LOG.md` 2026-12-12 view speed): every line of every view in all four display
+  checks identical before and after (1,291,943 lines on FH-201, FH-200, RTR V2, AOI; line renders pixel-identical).
+  AOI 4 views 59.9 to 34.7 s, hidden lines visible 89.9 to 40.1 s, wireframe 60.5 to 32.4 s, one new view 26.8 to
+  18.3 s, a view drawn before 26.8 to 0.2 s. RTR V2 hidden lines visible 49.0 to 41.1 s, one new view 30.5 to 26.8 s,
+  a view drawn before 0.03 s. FH-200 and FH-201 about the same (a few seconds; small models).
+- Not done here: a brand-new exact view on a big assembly still takes 13 to 27 s on this machine (draft quality only
+  halves it), so "live" add-a-view needs one view split across cores (BACKLOG 2026-12-12). Re-time on Daniel's PC.
+- Rejected: reusing each part's sampled edges across model versions (the sampling size follows the whole model's size,
+  so a changed model rarely matches; the saved build already covers an unchanged model); faster but different
+  arithmetic (squared distances, hand-written dot products), because the lines must stay the same to the last bit.
+- Supersedes: none (extends ADR-119's reuse and parallel views). Tests: `tests/test_xq_view_reuse.py`.
+- Reopen if: a reused view differs from a freshly drawn one, or the view cache grows past its limit.
+## ADR-126: The engine says where the vault stamps REV, APPROVED BY and its date (2026-12-12, Daniel, V4a, W5a, W6a)
+- Context: a PDF made at Save to vault has the rev, approved-by and approved-date boxes empty until the vault approves
+  (ADR-011); the title block is otherwise complete. At release sparkCAD writes those three into that PDF and does not
+  re-export it (Daniel, V4a, 2026-12-12; the server `reexport` of ADR-115 stays for chat edits and redraws). The vault
+  cannot find the boxes by looking at the PDF, and a company format can move them.
+- Decision: every Save to vault writes `stamp_map` into the hand-over record, built by `sheet2d/stampmap.py` from the
+  same format and sizes the PDF was drawn with (schema stays v2; extra key; sparkCAD stores the record whole). Per page
+  and field (`rev` on every sheet, `approved` on sheet 1; the APPROVED BY box holds the initials then the date, as
+  `field_text` draws it): the box, the text centre, the width the text must fit, the engine's own text size and weight,
+  and `blank` (the PDF holds no text there; the vault stamps only a blank box). Points, origin bottom left.
+  A format with no such box gives no entry, and the vault falls back to its corner line (older saves).
+  Every save replaces the map; Open from vault never reuses an older one (`flow.VAULT_SAVE_FIELDS`).
+- The revision table (Rev | Description | By | Date, top right) is the rev log of REVLOG.md, not part of V4a: the vault
+  does not add a row to it at release.
+- Daniel (W5a): once the title block is stamped, the vault's red "RELEASED PN REV" corner line is retired; it stays only
+  as the fallback for records with no `stamp_map`.
+- Rejected: finding the boxes by reading the PDF (breaks on a moved format box); a server re-export at release
+  (a second drawing path; Daniel, V4a); stamping a second copy beside the original without filling the title block.
+- Reopen if: the stamped text must match the engine's own font (the vault draws with a standard PDF font; the width it
+  must fit is given, the glyph shapes differ slightly).
+
+## ADR-127: The engine writes no DXF; the shop DXF is Fusion's own export (2026-12-12, Daniel; replaces U6c)
+- Daniel (2026-12-12): "We don't need to make dxf. Fusion already exports working dxf. The machine relies on it so we
+  shouldn't even be trying to make dxf because any error at all will break it."
+- Clarified (Daniel 2026-12-12 14:09Z and 14:13Z): the DXF comes from Fusion's own export (not our editor). NC, G-code and sliced files
+  come from the shop's own software (slicers, NC programs), not from Fusion and not from the engine. Engineers upload all of
+  them, later or with the part.
+- Decision: every DXF path in the engine and editor is deleted now, not after the Soft Goods pilot (replaces U6c, which
+  said to retire the views-only DXF after the pilot):
+  - `exports.export_dxf`, `export_sheet_dxf`, `export_views_dxf` and the R12 writer are gone; `exports.py` is the PDF only.
+  - The editor has no Export DXF button and no "DXF holds" choice (Save to vault and the toolbar); the session commands
+    `export_dxf` and the `drawing_dxf` output are gone; `scene.dxf` is gone.
+  - `engine_cli reexport` writes the drawing file and the PDF only. A request with `"dxf"` set is refused with a clear
+    error (never silently skipped), so a worker still asking for one finds out at once.
+  - Save to vault can still send the DXF, as Fusion made it: a new outside role `dxf` beside `nc`, `gcode` and
+    `print_3mf`, an optional path field in the same dialog (`.dxf` only; no new button). The engine never opens,
+    rewrites or restamps that file; its bytes are the controlled file. sparkCAD also takes it in the browser (IAP U5b).
+    The IAP files it by its `.dxf` ending (role `dxf`), so no IAP change is needed for laser, plasma or router parts.
+  - The handover role `drawing_dxf` is retired. Older records that hold it stay readable; nothing writes it.
+- The arc-direction fix of ADR-116 stays: it makes the PDF views right. Only its DXF output is gone.
+- The vault never edits a DXF (ADR-060's plan to stamp a text note into each DXF is dropped): the file the machine reads
+  is the file Fusion wrote.
+- Supersedes: ADR-077 (DXF content), the DXF part of ADR-018's export boxes, SPEC M3 DXF lines, the "views-only DXF
+  retirement" BACKLOG items of 2026-12-10 and 2026-12-11, and U6 / U6c.
+- Release: the engine's command line and Save to vault change, so the next tag is v0.2.0, not v0.1.1 (a breaking
+  change to `reexport`'s `dxf` key). The IAP pin moves in a later IAP PR after the tag.
+- Reopen if: Daniel wants a DXF the machine cannot get from Fusion (for example a flat pattern of a part Fusion cannot
+  unfold). Then it is a separate, tested tool, never a path in this engine's PDF flow.
 
 ## ADR-123: Exploded views on the sheet from sparkCAD's planner, with smart and hand-drawn explode lines (2026-12-12, Daniel, W1a, builds ADR-108 Phase 3)
 - Status: Accepted (built on `claude/project-thread-vtliso`, PR into `feat/claude/drawing-pack`). Where the planner

@@ -125,8 +125,6 @@
   <button id="save" type="button" title="Save (Ctrl+S)">Save</button>
   <button id="save-as" type="button">Save as&hellip;</button>
   <button id="pdf" type="button">Export PDF</button>
-  <button id="dxf" type="button">Export DXF</button>
-  <select id="dxf-content" title="What the DXF holds: the full sheet, or the views only at true 1:1 size for cutting tables"></select>
   <button id="undo" type="button" title="Undo (Ctrl+Z)">Undo</button>
   <button id="vault" type="button" class="primary" title="Send this drawing to the vault when it is ready" hidden>Save to vault&hellip;</button>
   <label>Zoom <select id="zoom">
@@ -247,9 +245,8 @@
   <form method="dialog">
     <h2>Save to vault</h2>
     <p class="muted">Sends this drawing, its outputs and the model to the vault. Press it when the drawing is ready.</p>
-    <label>Part type <select id="vault-part-type" title="Sets the outputs ticked and what the DXF holds; kept with the drawing"></select></label>
+    <label>Part type <select id="vault-part-type" title="Sets the outputs ticked; kept with the drawing"></select></label>
     <div id="vault-roles"></div>
-    <label>DXF holds <select id="vault-dxf-content"></select></label>
     <div id="vault-attach"></div>
     <p><label>sparkCAD email <input id="vault-user" type="email"></label>
        <label>Password <input id="vault-password" type="password"></label>

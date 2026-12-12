@@ -38,6 +38,36 @@ fields from file properties and the signed-in user's initials.
 - Open: redraw of a big model takes 1 to 2 min (runs in the request; BACKLOG background place); RTR at 1:10 overruns
   the B sheet (test scale, not a defect).
 
+## 2026-12-12 · FH-201, FH-200, AOI, RTR V2, logo jig plate · line tidy (ADR-122), before/after
+- Folder: `renders/2026-12-12-line-tidy/` (`<model>-<mode>-compare.png` whole sheets, `z-*.png` zooms, `z-logojig-dxf.png`).
+- Machine: cloud container, 4 CPU, `xvfb-run -a`. XQ exact; modes visible, hidden_dashed, shaded (RTR V2 visible only;
+  wireframe is not tidied). Before = PR #115 head `7419ef5`; after = `claude/project-thread-pqipb9`.
+- Loose ends (4 views): FH-201 350 → 17, FH-200 1,205 → 21, AOI 2,272 → 108, RTR V2 4,022 → 27.
+- Lines per sheet: FH-201 548 → 290, FH-200 1,687 → 1,080, AOI 6,839 → 3,875, RTR V2 15,809 → 5,502.
+- Logo jig views DXF (plate 352 x 373 x 6.35 mm, hub model, exported read-only): loose ends 58 → 0.
+- Times (s, sheet): FH-201 11.0 → 9.3, FH-200 14.2 → 10.9, AOI 71.0 → 38.1 (first run cold), RTR V2 45.3 → 34.5.
+- Seen: FH-200 trimetric groove lines no longer broken; FH-201 top doubled tangent loop gone. Left: FH-200 top o-ring
+  outer rim still shows short gaps where it pinches against the next line (real visibility, not loose ends); hidden
+  lines are not tidied yet (BACKLOG).
+
+## 2026-12-12 · FH-201, FH-200, AOI, RTR V2 · view speed: reuse and same-math speed-ups (ADR-124)
+- Folder: `2026-12-12-view-speed/` (each model: front/top/right/trimetric in hidden lines removed, hidden lines
+  visible and wireframe, drawn from the engine's lines).
+- Input: same four STEPs as the stray-lines entry below (sha256 FH-200 e4b4c5d1, AOI 8c4f6e4b, RTR V2 gz 6b77c04a;
+  FH-201 cut from FH-200). Machine: cloud container, 4 cores, software GL under xvfb, one model at a time, fresh cache.
+- Code: before = `claude/project-thread-vlq8hm` 7419ef5 (PR #115); after = `claude/project-thread-xhy5y5` (ADR-124).
+- Run per model in one process (like the editor): 4 views exact cold; the 4 views in hidden lines visible, wireframe,
+  shaded; one view added (front, hidden lines visible) with the build in memory, after memory is cleared, and drawn
+  fresh (reuse off).
+- Same lines: every line of every run compared as text: FH-201 5,562, FH-200 21,521, RTR V2 373,232, AOI 891,628, all
+  identical. Line renders before and after are pixel-identical.
+- Times (s, before to after): AOI 4 views 59.9 to 34.7, hidden visible 89.9 to 40.1, wireframe 60.5 to 32.4, shaded
+  59.5 to 35.8, new view 26.8 to 18.3, view drawn before 26.8 to 0.2 (0.5 from disk); cold whole run 156.2 to 126.3
+  (43 s of it the STEP read). RTR V2 4 views 37.7 to 35.6, hidden visible 49.0 to 41.1, new view 30.5 to 26.8, view
+  drawn before 30.5 to 0.03. FH-200 4 views 12.1 to 11.9, view drawn before 3.3 to 0.01. FH-201 10.2 to 10.0, 1.9 to
+  0.00. Draft quality one new front view: AOI 12.1 (exact 13.3), RTR V2 11.5 (exact 23.0).
+- Open: a brand-new exact view on a big assembly is not yet "live" (BACKLOG 2026-12-12); re-time on Daniel's PC.
+- Tests: 644 passed, 2 skipped (full suite, `tests/test_xq_view_reuse.py` new); `tools/check.py` PASS.
 ## 2026-12-12 · FH-200, AOI, RTR V2 · Exploded views on the sheet (ADR-123)
 - Folder: `renders/2026-12-12-exploded-views/`: `<model>-modes-grid.png` (the "Exploded" view in hidden lines removed,
   hidden lines visible, wireframe, shaded with edges; Simple lines), `fh200-lines-*.png` (Exploded and Exploded every
@@ -71,6 +101,24 @@ fields from file properties and the signed-in user's initials.
   blocks the editor). After that, every drop and every projected view took 0.05 to 0.2 s (lines from the panel).
 - Result: all views on the right sides and turned to line up with the front (left mirrors right, back mirrors front,
   bottom under the front with its front edge up). No errors.
+
+## 2026-12-12 · FH-201, FH-200, AOI, RTR V2 · exact re-check of doubtful line bits (ADR-125)
+- Folder: `2026-12-12-exact-recheck/` (before | after per view per model, removed bits in red; zooms of the FH-200
+  rims and pin ends; zooms of the removed bits on AOI and RTR V2; FH-201 sharp 4:1 detail vs today's enlarged one).
+- Input: same four STEPs as the ADR-119 run. Machine: cloud container, 4 cores, software GL under xvfb.
+- Code: before = `claude/project-thread-vlq8hm` 7419ef5 (ADR-119, merged); after = `claude/project-thread-j6fhtd`.
+- Settings: XQ exact, visible, tangents visible, front/top/right/trimetric, views in parallel (default).
+- Reference (FH-201, FH-200): OCCT HLRBRep, stray = our line over 3 px from any exact line for over 4 px; missing =
+  exact line over 3 px from ours.
+- Strays before to after: FH-200 trimetric 3 to 1, every other view 0 to 0; FH-201 trimetric 1 to 1 (the 1 left on
+  both is FH-201's fillet tangent arc, visible by three checks; the reference drops it). Missing runs: identical
+  before and after on all 8 views (no real line lost).
+- AOI and RTR V2 (no reference, too slow): removed bits AOI 7, RTR V2 33, 2 to 21 px each; every one checked with the
+  solid classifier along the ray: all behind material.
+- Views time (s) before to after: FH-201 8.5 to 11.4, FH-200 10.5 to 15.9, AOI 39.7 to 46.1, RTR V2 38.1 to 43.6.
+- Detail prototype (`dev/detail_sharp.py`, FH-201 trimetric, circle r 3 mm at 4:1): 3.2 s, 0.005 mm pixels instead of
+  0.023 mm; curves smooth, no breaks.
+- Tests: `tests/test_xq_exact_recheck.py` 9 passed.
 
 ## 2026-12-12 · FH-201, FH-200, AOI, RTR V2 · stray lines removed, faster views (ADR-119)
 - Folder: `2026-12-12-stray-lines/` (before | after side by sides per view, zooms, display modes per model).

@@ -5,7 +5,7 @@ ADR-024, ADR-037, ADR-059). It runs outside Fusion as a local page and a small P
 standard library only. It lives inside the add-in folder so the add-in can start it from the same clone folder.
 
 It grew out of the editor slice (`research/editor-slice/`, 2026-11-22). The slice drew with the handbuilt-cad
-engine; this editor uses this repo's engine (`sheet2d`), and the screen, the PDF and the DXF are all drawn from
+engine; this editor uses this repo's engine (`sheet2d`), and the screen, the PDF are all drawn from
 the engine's one sheet item list (`sheet2d.render.render_sheets`), so they cannot drift apart.
 
 ## Run it
@@ -58,20 +58,16 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
   **Make a projected view** (above, below, left, right; any view that looks along one direction, ADR-120).
 - Scale: sheet scale and each view's own scale. Views keep their positions when a scale changes (ADR-037).
 - BOM rows, split / move tables, balloons, detail suggestions, view quality and small-line settings.
-- Undo (Ctrl+Z, 50 steps), Save (Ctrl+S), Save as, Open, Export PDF, Export DXF. Exports are written beside
+- Undo (Ctrl+Z, 50 steps), Save (Ctrl+S), Save as, Open, Export PDF. Exports are written beside
   the drawing file.
 - **Open from vault…** (ADR-112): type a part number; sparkCAD checks the item out to you (a new change if it was
   released), and the editor downloads its `.srdrawing` and STEP into `vault-work/<part number>` in the settings
   folder and opens it. Save to vault checks it back in, sending only what changed. Command `open_from_vault`.
-- DXF content, picked beside Export DXF and in Save to vault (ADR-077): **Full sheet** (frame, title block, notes,
-  dimensions and views, as the PDF; one file per sheet) or **Views only, 1:1** (for laser, plasma and router
-  tables: one file per front, top or right view, `<name>-<view label>.dxf`, the visible part outline in model mm
-  with the part's lower-left corner on the origin, true circles and arcs; no frame, text, dimensions, centre,
-  hidden or tangent lines; pictorial and detail views are left out and named). Views only is the default for
-  part types that need a DXF or an NC program (laser / plasma, router), the full sheet for the rest.
+- No DXF (ADR-127, Daniel 2026-12-12): the machines run on the DXF Fusion exports itself. Save to vault takes it as an
+  attached file (a path field beside the .nc, G-code and .3mf ones); sparkCAD also takes it in the browser.
 - Part type, picked in Save to vault (G9a, ADR-092): sparkCAD's own list (ADR-109), read from sparkCAD at sign-in and
   kept for offline use (`sparkcad-part-types.json` in the settings folder; a built-in copy of sparkCAD's first list
-  when neither is there). It sets the ticked outputs and the DXF content from the type's required files, is kept in
+  when neither is there). It sets the ticked outputs from the type's required files, is kept in
   the drawing file (`properties.part_type`; an older pick such as `plate` reads as `laser`) and is sent in the
   hand-over record so sparkCAD sets it on the item; command `set_part_type`, one undo step.
 - View quality: the quality every new view starts at; each view's own Quality overrides it (ADR-077).
@@ -82,7 +78,7 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
 |---|---|
 | `links.py` | View links, projection, sheet and scale rules on the engine's drawing dict |
 | `docio.py` | The one load / save module. Every drawing file read or write goes through it |
-| `exports.py` | PDF through the engine; full-sheet DXF (R12, mm, one file per sheet) from the same item list; views-only DXF (R12, mm, 1:1, one file per view) from the view lines |
+| `exports.py` | PDF through the engine. No DXF (ADR-127) |
 | `session.py` | One editing session: drawing, undo, selection, file, model |
 | `palette_panel.py` | The Model views panel: background run, pictures, `place_model_view` (ADR-120) |
 | `explode_panel.py` | Exploded views: the planner's model copy, the plan from the page, `place_exploded_view` (ADR-123) |
@@ -116,5 +112,3 @@ the front, the right view to its right. First angle: the top view below the fron
 
 - Moving a view to another sheet; snap and align; multi-select; keep-out areas.
 - Opening and saving use typed paths, not a file dialog.
-- Full-sheet DXF: no true arcs and circles (polylines), no logo picture (R12 has no picture entity). The views-only
-  DXF has true circles and arcs; ellipses are polylines (R12 has no ellipse).

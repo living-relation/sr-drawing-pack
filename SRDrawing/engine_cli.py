@@ -8,12 +8,13 @@ Commands (more come later: "apply" for ADR-094 chat edits, "redraw" for a change
         -> {"ok": true, "version": "0.1.0", "tag": "v0.1.0", "dev": false, "handover_schema_version": 2,
             "commands": [...], "ocp": "8.0.1.1.0" or null}
     {"command": "reexport", "drawing": "<path>.srdrawing", "out_folder": "<folder>",
-     "title": {"rev": "B", "approved": "DG", "approved_date": "2026-12-09"}, "draft": false, "dxf": "sheet"}
-        -> {"ok": true, "drawing": "<out>/<name>.srdrawing", "pdf": "<out>/<name>.pdf", "dxf": ["<out>/<name>.dxf"],
-            "pages": 2, "missing_glyphs": [], "engine_version": "0.1.0"}
-       The release re-export (ADR-082, ADR-097): the title fields the vault stamps are filled, then the drawing
-       file, the PDF and (unless "dxf" is null) the DXF are written to out_folder. The views' lines come from the
+     "title": {"rev": "B", "approved": "DG", "approved_date": "2026-12-09"}, "draft": false}
+        -> {"ok": true, "drawing": "<out>/<name>.srdrawing", "pdf": "<out>/<name>.pdf",
+            "pages": 2, "missing_glyphs": [], "engine_version": "0.1.1"}
+       A re-export for chat edits and redraws (ADR-082, ADR-115; not used at release, ADR-126): the title fields given
+       are filled, then the drawing file and the PDF are written to out_folder. The views' lines come from the
        drawing file, so no STEP and no OCP are needed. Only the title fields in REEXPORT_TITLE may be set.
+       The engine writes no DXF (ADR-127): a request with a "dxf" key other than null is refused.
 
 Run: python SRDrawing/engine_cli.py < request.json
 """
@@ -62,6 +63,8 @@ def _reexport(req):
     out = req.get('out_folder') or ''
     if not out:
         raise CliError('"out_folder" is required')
+    if req.get('dxf') is not None:
+        raise CliError('the engine writes no DXF (ADR-127); the shop DXF is the one Fusion exports')
     title = req.get('title') or {}
     if not isinstance(title, dict):
         raise CliError('"title" must be an object')
@@ -79,12 +82,8 @@ def _reexport(req):
     stem = os.path.splitext(os.path.basename(src))[0]
     drawing = docio.save(doc, os.path.join(out, stem + docio.SRDRAWING), source=opened['source'])
     pdf = exports.export_pdf(doc, os.path.join(out, stem + '.pdf'))
-    answer = {'drawing': drawing, 'pdf': pdf['path'], 'pages': pdf['pages'], 'missing_glyphs': pdf['missing_glyphs'],
-              'dxf': [], 'engine_version': engine_version.read()}
-    content = req.get('dxf', exports.SHEET)
-    if content is not None:
-        answer['dxf'] = list(exports.export_dxf(doc, os.path.join(out, stem + '.dxf'), content)['paths'])
-    return answer
+    return {'drawing': drawing, 'pdf': pdf['path'], 'pages': pdf['pages'], 'missing_glyphs': pdf['missing_glyphs'],
+            'engine_version': engine_version.read()}
 
 
 def run(req):
