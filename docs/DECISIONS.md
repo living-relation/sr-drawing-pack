@@ -1952,3 +1952,19 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Supersedes: ADR-128's "every other command refused" for `export_pdf` only.
 - Reopen if: a Read-only export should carry a "not a controlled copy" mark, or the released PDF in sparkCAD should be
   the only one people print.
+
+## ADR-131: Hide/show and named explode states live in the editor first; every part in every view links to its BOM row (2026-12-12, Daniel, X4a)
+- Status: Accepted (decided, not built).
+- Context: Daniel's X4 answer and his BOM rule of 2026-12-12, given while the 3D explode window (ADR-129) and the
+  exploded views on the sheet (ADR-123) were being built.
+- Decision:
+  - X4a: part hide/show and named explode states (a saved set of hidden parts plus explode steps, picked by name for
+    a view) are made and kept in the drawing editor first. sparkCAD's viewer shows them later (ADR-105 stays: one
+    3D viewer; the editor's 3D window is an editing tool, ADR-129).
+  - BOM link: every part in every view, exploded views included, links to its BOM row. Balloons take their item
+    number from that row (they store the BOM key, never a typed number; ADR-089, ADR-100), so renumbering or a BOM
+    change moves the numbers on every sheet.
+  - Branch habits here follow workstation D-2026-12-12-branch-delete-by-mode (X3): feeder branches into
+    `feat/claude/drawing-pack` are deleted after they merge; the integration branch is kept and reused (ADR-113).
+- Rejected: building named states in sparkCAD's viewer first (the editor is where the engineer makes the drawing).
+- Reopen if: sparkCAD's viewer must show the engineer's named states before the editor has them.
