@@ -720,6 +720,67 @@ function scales() {
   preset.value = v.preset;
 }
 
+// BOM item panel, BOM list and Suggestions (restored: deleted by mistake with the DXF code in 6f7ef71)
+function part() {
+  var img = $('thumb');
+  var text = $('part');
+  var sel = scene.selection;
+  var on = !!(sel && sel.key);
+  $('split-above').disabled = !on;
+  $('split-below').disabled = !on;
+  if (sel && sel.thumbnail) {
+    img.src = sel.thumbnail;
+    img.alt = (sel.pn || sel.key) + ' thumbnail';
+  } else {
+    img.removeAttribute('src');
+    img.alt = '';
+  }
+  if (!sel) { text.textContent = 'Click a BOM row.'; return; }
+  var hits = (sel.highlight || []).map(function (h) { return h.type + ' ' + h.element; });
+  text.textContent = 'Item ' + sel.item + '  ' + (sel.pn || '') +
+    (hits.length ? '\nHighlighted: ' + hits.join(', ') : '\nNot on a view or balloon on this drawing.');
+}
+
+function list() {
+  var bom = $('bom');
+  bom.innerHTML = '';
+  scene.bom.forEach(function (row) {
+    var li = document.createElement('li');
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'rowbtn' + (scene.selection && scene.selection.key === row.key ? ' on' : '');
+    b.textContent = row.item + '  ' + row.pn + '  ' + row.desc;
+    b.addEventListener('click', function () { run('select_bom_row', {key: row.key}); });
+    li.appendChild(b);
+    bom.appendChild(li);
+  });
+  if (!scene.bom.length) bom.innerHTML = '<li class="muted">No BOM rows.</li>';
+  var sugs = $('sugs');
+  sugs.innerHTML = '';
+  (scene.suggestions || []).forEach(function (sug) {
+    var li = document.createElement('li');
+    var p = document.createElement('div');
+    p.textContent = sug.text;
+    var row = document.createElement('div');
+    row.className = 'actions';
+    var ok = document.createElement('button');
+    ok.type = 'button';
+    ok.className = 'primary';
+    ok.textContent = 'Accept';
+    ok.addEventListener('click', function () { run('accept_suggestion', {id: sug.id}); });
+    var no = document.createElement('button');
+    no.type = 'button';
+    no.textContent = 'Dismiss';
+    no.addEventListener('click', function () { run('dismiss_suggestion', {id: sug.id}); });
+    row.appendChild(ok);
+    row.appendChild(no);
+    li.appendChild(p);
+    li.appendChild(row);
+    sugs.appendChild(li);
+  });
+  if (!(scene.suggestions || []).length) sugs.innerHTML = '<li class="muted">None open.</li>';
+}
+
 // ---- drawing checks and Save to vault (only for a drawing SR Drawing made from Fusion) ----
 function vaultPanel() {
   var v = scene.vault;

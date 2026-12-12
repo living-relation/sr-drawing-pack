@@ -237,3 +237,16 @@ def test_the_add_in_hands_its_sign_in_to_the_sheet_process(tmp_path, monkeypatch
         return 'proc'
     sheet_job.spawn_background(str(tmp_path), popen=popen, env={vc.SIGN_IN_ENV: 'x'})
     assert seen['env'] == {vc.SIGN_IN_ENV: 'x'}
+
+
+def test_every_panel_the_page_draws_is_defined():
+    """draw() calls one function per panel; a missing one stops the page part way (6f7ef71 lost part() and list())."""
+    import re
+    here = os.path.join(os.path.dirname(__file__), '..', 'SRDrawing', 'drawing_editor', 'static')
+    js = open(os.path.join(here, 'editor.js'), encoding='utf-8').read()
+    body = js[js.index('function draw() {'):]
+    body = body[:body.index('\n}\n')]
+    called = re.findall(r'^\s+([A-Za-z_]\w*)\(\);$', body, re.M)
+    assert {'part', 'list', 'status'} <= set(called)
+    missing = [name for name in called if not re.search(r'^function %s\(' % name, js, re.M)]
+    assert missing == []
