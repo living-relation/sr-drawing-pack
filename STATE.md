@@ -24,6 +24,6 @@ Updated: 2026-12-12 -- Claude Code (workstation-core audit: state-fresh gate, gi
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: full handoff in archives/STATE-handoff-sr-drawing-pack-20261211.md
-- Latest_ADR: ADR-120
+- Latest_ADR: ADR-125 (exact re-check, PR #122)
 - Last_Cleanup: 2026-12-12 @ 1ded19a; workstation-core 6da010d (core version)
 - Question_Counter: V1

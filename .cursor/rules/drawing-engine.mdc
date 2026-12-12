@@ -33,6 +33,8 @@ Where this file and `docs/DECISIONS.md` disagree, DECISIONS wins. Sheet layout r
   lines, a staple on one line or a speck touching nothing is dropped; a tangent curve on a drawn edge is dropped;
   a fitted arc must run the chain's way round. No line moves more than 4 px.
 - Adding a view reuses the model's saved build; a large model's views run in parallel (ADR-119).
+- Exact views re-check every line bit the depth picture is unsure of against the true faces (ADR-125). Contact lines
+  (a part against another's face) and fillet curves passing just behind their own round stay; draft views skip it.
 - Drawings come from solid or surface bodies (mostly F3D to STEP), never meshes. A mesh-made body (many flat facets)
   draws as its outline (sharp edges plus silhouette seams) and the drawing check names it; a modeled thread draws as
   the ISO 6410 / ASME Y14.6 simplified symbol, never its teeth (ADR-096, ADR-114).

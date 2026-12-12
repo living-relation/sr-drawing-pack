@@ -54,6 +54,24 @@ fields from file properties and the signed-in user's initials.
 - Result: all views on the right sides and turned to line up with the front (left mirrors right, back mirrors front,
   bottom under the front with its front edge up). No errors.
 
+## 2026-12-12 · FH-201, FH-200, AOI, RTR V2 · exact re-check of doubtful line bits (ADR-125)
+- Folder: `2026-12-12-exact-recheck/` (before | after per view per model, removed bits in red; zooms of the FH-200
+  rims and pin ends; zooms of the removed bits on AOI and RTR V2; FH-201 sharp 4:1 detail vs today's enlarged one).
+- Input: same four STEPs as the ADR-119 run. Machine: cloud container, 4 cores, software GL under xvfb.
+- Code: before = `claude/project-thread-vlq8hm` 7419ef5 (ADR-119, merged); after = `claude/project-thread-j6fhtd`.
+- Settings: XQ exact, visible, tangents visible, front/top/right/trimetric, views in parallel (default).
+- Reference (FH-201, FH-200): OCCT HLRBRep, stray = our line over 3 px from any exact line for over 4 px; missing =
+  exact line over 3 px from ours.
+- Strays before to after: FH-200 trimetric 3 to 1, every other view 0 to 0; FH-201 trimetric 1 to 1 (the 1 left on
+  both is FH-201's fillet tangent arc, visible by three checks; the reference drops it). Missing runs: identical
+  before and after on all 8 views (no real line lost).
+- AOI and RTR V2 (no reference, too slow): removed bits AOI 7, RTR V2 33, 2 to 21 px each; every one checked with the
+  solid classifier along the ray: all behind material.
+- Views time (s) before to after: FH-201 8.5 to 11.4, FH-200 10.5 to 15.9, AOI 39.7 to 46.1, RTR V2 38.1 to 43.6.
+- Detail prototype (`dev/detail_sharp.py`, FH-201 trimetric, circle r 3 mm at 4:1): 3.2 s, 0.005 mm pixels instead of
+  0.023 mm; curves smooth, no breaks.
+- Tests: `tests/test_xq_exact_recheck.py` 9 passed.
+
 ## 2026-12-12 · FH-201, FH-200, AOI, RTR V2 · stray lines removed, faster views (ADR-119)
 - Folder: `2026-12-12-stray-lines/` (before | after side by sides per view, zooms, display modes per model).
 - Input: FH-201 (largest solid of FH-200), FH-200, AOI enclosure, PRO RTR V2 Servo (STEPs from the hub test exports;
