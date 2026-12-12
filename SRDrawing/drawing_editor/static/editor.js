@@ -720,7 +720,7 @@ function scales() {
   preset.value = v.preset;
 }
 
-// BOM item panel, BOM list and Suggestions (restored: deleted by mistake with the DXF code in 6f7ef71)
+// BOM item panel, BOM list and Suggestions (restored: deleted by mistake in 6f7ef71)
 function part() {
   var img = $('thumb');
   var text = $('part');
