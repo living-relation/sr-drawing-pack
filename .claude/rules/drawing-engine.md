@@ -24,7 +24,9 @@ Where this file and `docs/DECISIONS.md` disagree, DECISIONS wins. Sheet layout r
   silhouettes); every curve is sampled within the deflection, S-bends included; a line drawn twice is drawn once (a
   circle only when it lies on another within 0.1 px, so a counterbore keeps both rings); a short line with a free end
   is dropped. A patch-made round body (no flat face, 8+ faces, smooth joints: a segmented o-ring) draws as outline.
-- Adding a view reuses the model's saved build; a large model's views run in parallel (ADR-119).
+- Adding a view reuses the model's saved build; a large model's views run in parallel (ADR-119). A view drawn
+  before with the same build, display and engine code is reused as drawn; a speed-up never changes a line
+  (same math, proven by a line-by-line diff on the four test models, ADR-120).
 - Drawings come from solid or surface bodies (mostly F3D to STEP), never meshes. A mesh-made body (many flat facets)
   draws as its outline (sharp edges plus silhouette seams) and the drawing check names it; a modeled thread draws as
   the ISO 6410 / ASME Y14.6 simplified symbol, never its teeth (ADR-096, ADR-114).

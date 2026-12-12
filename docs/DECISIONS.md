@@ -1603,3 +1603,39 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Supersedes: none. Tests: `tests/test_xq_stray_lines.py`; `test_section_views` now measures the real-thread teeth by
   drawn length, since repeated tooth flanks are drawn once.
 - Reopen if: a stray line shows on any test model, or a real line goes missing in the cleanup.
+
+## ADR-120: Views reuse finished work and run faster with the same math (2026-12-12, Daniel: cache each part's data so changing or adding one view does not redo the rest; run views on separate cores without losing quality; add a view fast enough to use live)
+- Status: Accepted (built on `claude/project-thread-xhy5y5`, PR into `feat/claude/drawing-pack`).
+- Context: after ADR-119 the model's build (triangles and sampled edges) was already saved and shared, yet every view
+  request still fingerprinted the STEP, read its shape back, and drew every asked view again, even one drawn a moment
+  before with the same display. Timed on the four test models (cloud, 4 cores, software GL), the views themselves are
+  the cost: one AOI view about 25 s alone, RTR V2 front 30 s; parallel workers each fingerprinted and re-read the model.
+  Inside one view the time is the depth test of every edge and silhouette sample (RTR V2 front: 17.5 million samples),
+  Douglas-Peucker thinning, the hidden-line cover, the clean-up pass and the depth picture itself.
+- Decision (every change keeps the exact same lines: same formulas, same order of the same numbers):
+  - Finished views are kept (`_VIEW_MEMO` in memory, `views/` in the cache folder on disk, newest 64), keyed by the
+    build key, view name, display mode, tangent setting, quality, depth size and a fingerprint of the engine code
+    (every `.py` in `vieweng/` and `sheet2d/`, plus numpy and VTK versions). Changing one view's display draws only that
+    view; adding back a view, undo, reopening a drawing or the next SR Drawing click on the same model takes the others
+    as they were drawn. Any code change draws them again. `SRDP_VIEW_REUSE=0` turns reuse off. Sections are not kept
+    here (their own cut cache, ADR-117).
+  - The model's box is saved beside its brep (`<sha>.f1.facts.json`), and the STEP fingerprint is kept per file, size
+    and change time: once a model's build is saved, a view request reads neither the STEP nor the shape.
+  - Parallel views (ADR-119): workers get the fingerprint and box from the caller (no hash, no shape read), only views
+    not already kept go to workers, and every core draws a view (the caller only waits).
+  - Same-math speed-ups: the 3 x 3 nearest-depth block is made once per depth picture when enough samples use it
+    (instead of 9 lookups per sample); in hidden-lines-visible mode each sample is projected once for the depth test
+    and the cover; gap joining drops joined pieces from its search grid; silhouette densify, the cover and the clean-up
+    grid do their numpy passes in batches; `np.clip` in Douglas-Peucker is the same min/max without its wrapper.
+- Results (cloud, 4 cores; `docs/RENDER-LOG.md` 2026-12-12 view speed): every line of every view in all four display
+  checks identical before and after (1,291,943 lines on FH-201, FH-200, RTR V2, AOI; line renders pixel-identical).
+  AOI 4 views 59.9 to 34.7 s, hidden lines visible 89.9 to 40.1 s, wireframe 60.5 to 32.4 s, one new view 26.8 to
+  18.3 s, a view drawn before 26.8 to 0.2 s. RTR V2 hidden lines visible 49.0 to 41.1 s, one new view 30.5 to 26.8 s,
+  a view drawn before 0.03 s. FH-200 and FH-201 about the same (a few seconds; small models).
+- Not done here: a brand-new exact view on a big assembly still takes 13 to 27 s on this machine (draft quality only
+  halves it), so "live" add-a-view needs one view split across cores (BACKLOG 2026-12-12). Re-time on Daniel's PC.
+- Rejected: reusing each part's sampled edges across model versions (the sampling size follows the whole model's size,
+  so a changed model rarely matches; the saved build already covers an unchanged model); faster but different
+  arithmetic (squared distances, hand-written dot products), because the lines must stay the same to the last bit.
+- Supersedes: none (extends ADR-119's reuse and parallel views). Tests: `tests/test_xq_view_reuse.py`.
+- Reopen if: a reused view differs from a freshly drawn one, or the view cache grows past its limit.
