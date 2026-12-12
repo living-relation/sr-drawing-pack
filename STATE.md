@@ -18,8 +18,8 @@ Updated: 2026-12-12 -- Claude Code (work-PC cleanup: ADR-133 lock home + AGENTS 
 - Detail: none. Install-step sheets (ADR-085) wait on saving the explode window's edits (ADR-129, PR #126) to IAP's explode file (BACKLOG 2026-12-12).
 
 ## Next Single Step
-- [NEXT] When #117 (ADR-121 auto layout) lands: open the batch PR feat/claude/drawing-pack -> main (Daniel merges,
-  merge commit, keep the branch), tag engine v0.2.0, move the IAP pin (BACKLOG ADR-127).
+- [NEXT] Daniel merges batch PR #133 feat/claude/drawing-pack -> main (merge commit, keep the branch); then tag
+  engine v0.2.0 and move the IAP pin (BACKLOG ADR-127).
 
 ## Pointers
 - Backlog: BACKLOG.md
