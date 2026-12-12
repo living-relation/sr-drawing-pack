@@ -709,6 +709,10 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
             use_points, use_counts, use_tangent, use_analytic, faceted, c)
         sides = [i for i, th in enumerate(threads) if abs(float(np.asarray(th[1], float) @ c)) < THREAD_SIDE_COS]
         everyone = list(range(len(threads)))
+        if view_qualities[name] == 'high' and not exact_box and shape is None:
+            # a saved build (ADR-124) skips reading the model; the exact re-check (ADR-125) needs it: read it once now
+            shape, read_s, from_step, part_names = load_shape(step, sha)
+            shape = _solids(shape)
         lines = _view_lines(
             V, F, CN, use_points, use_counts, use_tangent, use_analytic,
             c, r, u, zb, to_win, dz, px, defl, name, view_qualities[name] == 'high',
