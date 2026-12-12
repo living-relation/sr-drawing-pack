@@ -10,7 +10,7 @@ Updated: 2026-12-12 -- Claude Code (after PRs #115-#127; ADR-128 editor sign-in 
   the one engine, add-in and editor (ADR-104); the IAP runs a pinned release of it, never a copy (ADR-103). The IAP
   sparkCAD vault is the only vault (ADR-102); Save to vault goes only through `scad_addin_save` (ADR-107). 3D viewing
   is sparkCAD's viewer (ADR-105). The IAP planner is the one explode planner (ADR-108).
-- RULES (Daniel 12-12): no engine DXF, shop DXF is Fusion's (ADR-127); only sparkCAD Engineers edit, one 12 h sign-in (ADR-128).
+- RULES (Daniel 12-12): no engine DXF, shop DXF is Fusion's (ADR-127); only sparkCAD Engineers edit, one 12 h sign-in (ADR-128); Read-only views + exports PDF (ADR-130).
 - Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-129; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
@@ -24,7 +24,7 @@ Updated: 2026-12-12 -- Claude Code (after PRs #115-#127; ADR-128 editor sign-in 
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: full handoff in archives/STATE-handoff-sr-drawing-pack-20261211.md
-- Latest_ADR: ADR-129 (3D explode window, PR #126); ADR-128 editor sign-in (PR #127)
+- Latest_ADR: ADR-130 (Read-only exports the PDF); ADR-129 3D explode window (PR #126); ADR-128 sign-in (PR #127)
 - Last_Cleanup: 2026-12-12 @ b1b6e28; workstation-core 6da010d (core version)
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: V1
