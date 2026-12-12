@@ -144,7 +144,8 @@ def test_model_change_refreshes_locked_cells_keeps_typed_mfr_and_flags_rows(doc)
     assert motor['qty'] == 3 and motor['mfr'] == 'TYPED-1' and motor['mfr_linked'] == '57HS76-3005'
     assert set(motor['review']['fields']) == {'qty', 'mfr'}
     cover = _row(doc, 'Cover plate')
-    assert cover['review']['state'] == 'added' and cover['item'] == 4
+    assert cover['review']['state'] == 'added' and cover['item'] == 3     # the gap Spacer left is closed
+    assert [r['item'] for r in doc['bom']] == [1, 2, 3]
     assert [r['desc'] for r in report['removed']] == ['Spacer 10 mm']
     assert all(r['key'] != keys['Spacer 10 mm'] for r in doc['bom'])
     after = _balloons(doc)
@@ -153,7 +154,7 @@ def test_model_change_refreshes_locked_cells_keeps_typed_mfr_and_flags_rows(doc)
     texts = [r['text'] for r in review_list(DrawingDocument.from_dict(doc))]
     assert any('DESCRIPTION changed' in t for t in texts)
     assert any('new in the model' in t for t in texts)
-    assert any('no longer in the model' in t for t in texts)
+    assert any(t.startswith('Was item 3') and 'no longer in the model' in t for t in texts)
     # Reset to linked now brings the NEW part value.
     doc = execute(doc, 'reset_bom_mfr', {'key': keys['Stepper NEMA23']})['document']
     assert next(r for r in doc['bom'] if r['key'] == keys['Stepper NEMA23'])['mfr'] == '57HS76-3005'

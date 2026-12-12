@@ -17,6 +17,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Decision: Read both Fusion's component tree and a spec file. The spec file overrides Fusion.
 - Rejected: Fusion only; spec file only.
 - Supersedes: none
+- Superseded in part by ADR-133 (2026-12-12): BOM cells come only from the part files; nothing overrides them
+  (the spec-file override was never built).
 - Reopen if: the two sources disagree often enough to confuse users.
 
 ## ADR-003: Thumbnails (2026-11-19)
@@ -858,6 +860,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   A width list saved before the new column is ignored.
 - Rejected: a separate MFR field in Fusion (none exists); repeating the Fusion material before the fastener finish.
 - Reopen if: Fusion adds a manufacturer property, or the edited-cell asterisk and relink (K1) lands.
+- Amended by ADR-133 (2026-12-12): "Every cell stays editable" is replaced; only MFR P/N can be typed, with the
+  edited mark and Reset to linked; the CSV loader is deleted.
 
 ## ADR-089: BOM continues on added sheets; balloons only on parts that show (2026-12-02, Daniel, ADR-085 follow-up)
 - Status: Accepted.
@@ -1981,3 +1985,39 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   released drawings and files in sparkCAD, which they already can (checked on staging 2026-12-12).
 - Supersedes: ADR-130; ADR-128's "Read-only: view only" line. ADR-128's sign-in, 12 h limit and Fusion hand-over stand.
 - Reopen if: someone other than an Engineer needs the editor for a job sparkCAD cannot do.
+
+## ADR-133: Every BOM cell is locked to the part files except MFR P/N; a model change refreshes the BOM (2026-12-12, Daniel; replaces K1 and N4's "any cell editable")
+- Status: Accepted (built on `claude/project-thread-37yzkw`, PR into `feat/claude/drawing-pack`).
+- Daniel (2026-12-12): "Lock all cells in the bom from direct edits except the mfr part number field. There's no
+  reason to edit anything else. The mfr part number is optional so it'll only populate if that property is saved for
+  a part, otherwise it'll be blank. All other cells should be tied to the part files data and not editable." Why:
+  "This forces engineers to use the correct parts in any model": a BOM error is fixed in the model, never on the
+  drawing.
+- Decision:
+  - ITEM, QTY, PART NUMBER, DESCRIPTION, MATERIAL / FINISH (and the shown flag) come from the part files only.
+    `edit_bom_row` refuses them with "locked to the part file: change it in the model, then click SR Drawing";
+    `add_bom_row` on an existing row cannot change them. The typed CSV BOM loader (`load_bom_csv`) is deleted (one
+    path: rows come from the model, `generate_sheet.model_bom_rows`).
+  - MFR P/N is the one typed cell. Its linked value is the N4 rule (ADR-088: a bought part's own Fusion part number,
+    else blank). An engineer types it in the BOM item panel; the row keeps the part's value beside it
+    (`mfr_linked`, `mfr_edited`). The editor shows a blue * after a typed MFR P/N (screen only; the PDF prints the
+    value without a mark) and the row's right-click menu has **Reset to linked**. Typing the part's value back is a
+    reset.
+  - Model changes (SPEC step 8, BOM part): when the editor opens a drawing beside a Fusion read of the same design
+    (same part number, or the drawing was made in that read), every locked cell is refreshed from the read
+    (`refresh_bom`). Rows match by component name, then row key, then part number, so they keep their key and balloons keep following them
+    (ADR-131). Item numbers stay, except that a removed row's gap is closed (1..n again; balloon numbers follow). Typed MFR P/N stay; the part's new value goes beside them.
+    New parts are added at the end, parts gone from the model are removed with their balloons.
+    Each added, changed or removed row is flagged: green or orange tint on the sheet (screen only), a "BOM changes
+    from the model to check" list in the BOM panel saying what changed, and **Mark checked** in the right-click menu.
+    The drawing's recorded STEP fingerprint (`drawingfile.check_fingerprint`) adds "Model changed since this
+    drawing was saved". A refresh is not an undo step: the BOM always follows the model.
+  - Rows from the model now key a part with no part number by its component name (`name:<component>`), not by its
+    place in the list, so a refresh finds them again.
+  - No new toolbar button or dialog: the MFR box sits in the existing BOM item panel and the right-click row menu
+    is the one Daniel asked for in N4.
+- Supersedes: K1 (asterisk + relink on any edited cell) and ADR-088's "every cell stays editable"; ADR-002's spec-file
+  override.
+- Left open: the views are not redrawn from the new model when an old drawing is reopened (SPEC step 8 views part,
+  still a GAP); a drawing opened from the vault without a Fusion read is not refreshed (no model data beside it).
+- Reopen if: a BOM cell other than MFR P/N must legitimately differ from the part file.

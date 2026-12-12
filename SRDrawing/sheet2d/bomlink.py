@@ -92,7 +92,8 @@ def _match(old_rows, new_row, used):
 def refresh(doc, model_rows):
     """Refresh every locked cell of doc.bom from the model's rows (callouts.rollup_components output).
 
-    Rows keep their key and item number, so balloons keep following them. A typed MFR P/N stays; the part's new
+    Rows keep their key, so balloons keep following them, and their item number unless a removed row leaves a gap
+    (then the list is numbered 1..n again). A typed MFR P/N stays; the part's new
     value goes beside it. New rows are added at the end, rows whose part left the model are removed with their
     balloons, and each is flagged for the engineer. Returns a report dict; changes the doc in place.
     """
@@ -178,6 +179,12 @@ def refresh(doc, model_rows):
                     continue
                 kept.append(el)
             sheet['elements'] = kept
+    if removed:
+        # Close the gaps the removed rows left (balloons follow keys, so their numbers move with the rows).
+        for n, row in enumerate(rows, 1):
+            row['item'] = n
+        for rec in added:
+            rec['item'] = next(r['item'] for r in rows if r.get('key') == rec['key'])
     doc.bom = rows
     if removed:
         doc.properties['bom_removed'] = list(doc.properties.get('bom_removed') or []) + removed
@@ -218,7 +225,8 @@ def review_list(doc):
         n = rec.get('balloons') or 0
         extra = ' Its %d balloon%s went with it.' % (n, '' if n == 1 else 's') if n else ''
         out.append({'key': rec.get('key'), 'state': 'removed', 'fields': [],
-                    'text': 'Item %s %s: no longer in the model, row removed.%s' % (rec.get('item'), _label(rec), extra)})
+                    'text': 'Was item %s, %s: no longer in the model, row removed.%s'
+                            % (rec.get('item'), _label(rec), extra)})
     return out
 
 

@@ -71,7 +71,6 @@ COMMAND_DOCS = {
     'check_bom_row': 'The engineer has checked a flagged BOM row (key), a removed-row note (removed), or all flags (neither).',
     'remove_bom_row': 'Remove a BOM row. Missing key is a no-op. Balloons keep the key.',
     'renumber_bom': 'Give the rows item numbers in list order. Balloons follow the keys.',
-    'load_bom_csv': 'Load BOM rows from a CSV file or a CSV string.',
     'load_bom_components': 'Load BOM rows from plain component records (part number, description, material, qty).',
     'bom_from_components': 'Build the BOM from the assembly component list (one row per part, qty summed) and place it. Anchor bottom_left, or above_title. continue_sheets: stop above the views on this sheet and add sheets for the rows that do not fit.',
     'auto_balloons': 'Balloons with leaders on one view (trimetric unless view is set). Item numbers match the BOM. Layout follows SOLIDWORKS Auto Balloon.',
@@ -486,35 +485,6 @@ def _cmd_renumber(doc, args):
     return {'items': items}
 
 
-def _csv_rows(text):
-    import csv
-    import io
-    found = []
-    for rec in csv.DictReader(io.StringIO(text)):
-        norm = {}
-        for k, v in rec.items():
-            norm[(k or '').strip().lower()] = (v or '').strip()
-
-        def pick(*names):
-            for name in names:
-                if norm.get(name):
-                    return norm[name]
-            return ''
-
-        shown = pick('shown')
-        found.append({
-            'item': pick('item'),
-            'qty': pick('qty') or '1',
-            'pn': pick('part number', 'part_number', 'pn'),
-            'desc': pick('description', 'desc'),
-            'mfr': pick('mfr p/n', 'mfr_pn', 'mfr'),
-            'mat': pick('material / finish', 'material', 'material / spec', 'mat'),
-            'shown': shown.lower() not in ('0', 'false', 'no', 'n') if shown else True,
-            'key': pick('key'),
-        })
-    return found
-
-
 def _take_rows(doc, rows, replace):
     if replace:
         doc.bom = []
@@ -541,15 +511,6 @@ def _take_rows(doc, rows, replace):
         })
         made.append(result)
     return {'count': len(made), 'rows': made}
-
-
-def _cmd_load_csv(doc, args):
-    if args.get('text'):
-        text = args['text']
-    else:
-        with open(args['path'], encoding='utf-8') as f:
-            text = f.read()
-    return _take_rows(doc, _csv_rows(text), bool(args.get('replace', True)))
 
 
 def _cmd_load_components(doc, args):
@@ -1639,7 +1600,6 @@ COMMANDS = {
     'check_bom_row': _cmd_check_bom_row,
     'remove_bom_row': _cmd_remove_bom_row,
     'renumber_bom': _cmd_renumber,
-    'load_bom_csv': _cmd_load_csv,
     'load_bom_components': _cmd_load_components,
     'bom_from_components': _cmd_bom_from_components,
     'auto_balloons': _cmd_auto_balloons,
@@ -1728,7 +1688,6 @@ refresh_bom = _bind('refresh_bom')
 check_bom_row = _bind('check_bom_row')
 remove_bom_row = _bind('remove_bom_row')
 renumber_bom = _bind('renumber_bom')
-load_bom_csv = _bind('load_bom_csv')
 load_bom_components = _bind('load_bom_components')
 bom_from_components = _bind('bom_from_components')
 auto_balloons = _bind('auto_balloons')

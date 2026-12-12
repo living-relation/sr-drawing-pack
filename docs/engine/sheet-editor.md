@@ -55,9 +55,12 @@ Pass an `id` or `key` when you create something. Sending the same command again 
 | `revision_table` | The rows sheet 1 will draw |
 | `load_revlog` / `save_revlog` | Read or write `REVLOG.md` |
 | `set_draft` | `n` is the draft number, or null to clear it |
-| `add_bom_row` / `edit_bom_row` / `remove_bom_row` | BOM rows |
+| `add_bom_row` / `remove_bom_row` | BOM rows, for builders (the model, samples, tests); an existing row's locked cells never change (ADR-133) |
+| `edit_bom_row` | Type a MFR P/N (`mfr`); every other cell is locked to the part file and refused (ADR-133) |
+| `reset_bom_mfr` | Reset to linked: the part's own MFR P/N comes back |
+| `refresh_bom` | `components`: the model's list again; locked cells refresh, typed MFR P/N stay, rows keep keys and items, added / changed / removed rows are flagged |
+| `check_bom_row` | Clear a flag: `key` (a row), `removed` (a removed-row note), or neither (all) |
 | `renumber_bom` | New item numbers in list order. Balloons follow the row key |
-| `load_bom_csv` | CSV text or a file. Headers: item, qty, part number, description, material, shown |
 | `load_bom_components` | A list of records with `part_number`, `description`, `material`, `qty` |
 | `bom_from_components` | Roll the assembly component list up to one row per part and place the table (`anchor`: `bottom_left` default, or `above_title`) |
 | `place_bom` / `move_bom` / `remove_bom` | A BOM table piece: `sheet`, `anchor` (`bottom_left` default, `above_title`, `free`); a free piece also takes `x1`, `ytop`, `max_height` (mm) |
