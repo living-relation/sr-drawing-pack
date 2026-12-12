@@ -117,6 +117,10 @@ def piece_geometry(doc, sheet_id):
                 'pn': row.get('pn') or '',
                 'desc': row.get('desc') or '',
                 'x0': x0, 'y0': y - hh, 'x1': x1, 'y1': y,
+                # The MFR P/N cell (column 5), its text height, and the ADR-134 marks the editor draws on it.
+                'mfr_x0': x0 + sum(colw[:4]), 'mfr_x1': x0 + sum(colw[:5]), 'text_h': h,
+                'mfr_edited': bool(row.get('mfr_edited')),
+                'review': (row.get('review') or {}).get('state'),
             })
             y -= hh
         out.append({
@@ -176,7 +180,9 @@ def render_svg(items, width, height, pieces=None, marks=None, balloons=None):
             'data-ytop': '%.4f' % piece['ytop'],
         }))
         for row in piece['rows']:
-            parts.append(_hit(row, height, {'data-key': row['key'], 'data-piece': piece['id']}))
+            parts.extend(_row_marks(row, height))
+            parts.append(_hit(row, height, {'data-key': row['key'], 'data-piece': piece['id']},
+                              title=_row_tip(row)))
     parts.append('</svg>')
     return ''.join(parts)
 
@@ -226,6 +232,8 @@ def _bom_row(row, pieces):
         'mfr': row.get('mfr') or '',
         'mat': row.get('mat') or '',
         'on_sheet': on_sheet,
+        'mfr_edited': bool(row.get('mfr_edited')),
+        'review': (row.get('review') or {}).get('state'),
     }
 
 
@@ -437,9 +445,44 @@ def _balloon_hit(el, height):
            float(el['x']), float(el['y']), float(el['ax']), float(el['ay'])))
 
 
-def _hit(box, height, data):
+def _hit(box, height, data, title=None):
     attrs = ' '.join('%s="%s"' % (k, _esc(v)) for k, v in data.items())
-    return _box(box, height, 'fill="#000000" fill-opacity="0" stroke="none" %s' % attrs)
+    rect = _box(box, height, 'fill="#000000" fill-opacity="0" stroke="none" %s' % attrs)
+    if title:
+        rect = rect[:-2] + '><title>%s</title></rect>' % _esc(title)
+    return rect
+
+
+# Editor-only BOM marks (ADR-134); the PDF never prints them.
+EDITED = '#1c4fa0'
+REVIEW = {'added': '#2b8a3e', 'changed': '#d9480f'}
+
+
+def _row_marks(row, height):
+    """A tint on a row the model changed (green new, orange changed) and a blue * after a typed MFR P/N."""
+    out = []
+    tint = REVIEW.get(row.get('review'))
+    if tint:
+        out.append(_box(row, height, 'fill="%s" fill-opacity="0.16" stroke="%s" stroke-width="0.35" '
+                                     'data-review="%s"' % (tint, tint, _esc(row.get('review')))))
+    if row.get('mfr_edited') and row.get('mfr_x1') is not None:
+        size = float(row.get('text_h') or 2.5) * 1.5
+        x = float(row['mfr_x1']) - 0.6
+        y = height - (float(row['y0']) + float(row['y1'])) / 2.0 + size * 0.42
+        out.append('<text x="%.3f" y="%.3f" font-size="%.3f" font-weight="700" fill="%s" text-anchor="end" '
+                   'data-edited="%s">*</text>' % (x, y, size, EDITED, _esc(row.get('key'))))
+    return out
+
+
+def _row_tip(row):
+    tip = 'Locked to the part file. Right-click: MFR P/N.'
+    if row.get('mfr_edited'):
+        tip = 'MFR P/N typed by an engineer (*). Right-click: Reset to linked.'
+    if row.get('review') == 'added':
+        tip += ' New in the model: check it.'
+    elif row.get('review') == 'changed':
+        tip += ' Changed in the model: check it.'
+    return tip
 
 
 def _esc(text):

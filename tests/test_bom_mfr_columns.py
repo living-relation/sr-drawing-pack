@@ -109,7 +109,7 @@ def test_with_part_numbers_fills_mfr_and_material(tmp_path):
     assert rows[1]['part_number'] == 'PRT-0007' and rows[1]['mfr_pn'] == '' and rows[1]['material'] == '6061-T6'
 
 
-def test_components_carry_mfr_into_the_bom_and_the_cell_stays_editable():
+def test_components_carry_mfr_into_the_bom_and_only_that_cell_is_typed():
     doc = execute(None, 'add_sheet', {'id': 's1', 'name': 'Sheet 1'})['document']
     doc = execute(doc, 'bom_from_components', {'sheet': 's1', 'components': [
         {'description': 'Stepper NEMA23', 'part_number': '', 'mfr_pn': '57HS76-3004', 'material': 'Steel', 'qty': 2},
@@ -120,10 +120,10 @@ def test_components_carry_mfr_into_the_bom_and_the_cell_stays_editable():
     assert doc['bom'][0]['mfr'] == '57HS76-3004-A'
 
 
-def test_csv_reads_mfr_and_material_finish_heads():
-    text = 'ITEM,QTY,PART NUMBER,DESCRIPTION,MFR P/N,MATERIAL / FINISH\n1,4,,Washer M5,92141A029,Steel / Zinc\n'
-    doc = execute(None, 'load_bom_csv', {'text': text})['document']
-    assert doc['bom'][0]['mfr'] == '92141A029' and doc['bom'][0]['mat'] == 'Steel / Zinc'
+def test_no_typed_csv_bom_path():
+    # ADR-134: BOM rows come only from the model; the old CSV loader is gone.
+    with pytest.raises(ValueError):
+        execute(None, 'load_bom_csv', {'text': 'ITEM,QTY\n1,1\n'})
 
 
 def test_a_width_list_saved_before_the_mfr_column_is_ignored():

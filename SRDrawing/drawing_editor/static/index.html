@@ -69,6 +69,25 @@
   .rowbtn { width: 100%; text-align: left; }
   .rowbtn.on { outline: 2px solid #c98400; }
   .bad-list { color: #9a2a12; font-size: 12px; padding-left: 16px; }
+  table.cells { border-collapse: collapse; width: 100%; margin: 4px 0; font-size: 12px; }
+  table.cells th { text-align: left; font-weight: 400; color: #555; padding: 2px 6px 2px 0; white-space: nowrap; }
+  table.cells td { padding: 2px 0; color: #444; }
+  table.cells td.lock::after { content: " locked"; font-size: 10px; color: #8d887c; margin-left: 4px; }
+  .mfr-row input { width: 100%; }
+  .mfr-row input.edited { border-color: #1c4fa0; color: #1c4fa0; font-weight: 700; }
+  .rowbtn .star { color: #1c4fa0; font-weight: 700; }
+  .rowbtn.added { border-color: #2b8a3e; background: #ebf5ec; }
+  .rowbtn.changed { border-color: #d9480f; background: #fdf0e8; }
+  .review-head { font-weight: 700; color: #9a3d0e; margin: 4px 0; }
+  #bom-review li { font-size: 12px; padding: 3px 6px; border-left: 3px solid #d9480f; background: #fff; cursor: pointer; }
+  #bom-review li.added { border-left-color: #2b8a3e; }
+  #bom-review li.removed { border-left-color: #8a1f1f; color: #555; }
+  .ctx { position: fixed; z-index: 30; background: #fff; border: 1px solid #8d887c; border-radius: 4px;
+         box-shadow: 0 2px 8px rgba(0,0,0,.25); padding: 3px 0; min-width: 190px; }
+  .ctx[hidden] { display: none; }
+  .ctx button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; padding: 5px 12px; background: #fff; }
+  .ctx button:hover:not(:disabled) { background: #fff8dc; }
+  .ctx .ctx-head { font-size: 11px; color: #555; padding: 3px 12px 4px; border-bottom: 1px solid #eee; }
   #thumb { width: 160px; height: 110px; background: #fff; border: 1px solid #cfcabe; display: block; }
   #bang { width: 28px; height: 28px; font-weight: 700; background: #f5c400; border: 1px solid #1c1c1c; }
   #bang[hidden] { display: none; }
@@ -247,17 +266,29 @@ its scale; dimensions and notes follow their model edges, and any whose edge is 
     <h2>BOM item</h2>
     <img id="thumb" alt="">
     <p id="part" class="muted">Click a BOM row.</p>
+    <div id="bom-cells" hidden>
+      <table class="cells"><tbody id="bom-cell-rows"></tbody></table>
+      <label class="scale-row mfr-row" title="The one BOM cell you can type (ADR-134). Enter applies it."><span>MFR P/N</span><input id="mfr-input" type="text" maxlength="80" spellcheck="false"></label>
+      <p id="mfr-linked" class="muted"></p>
+      <p class="muted">Locked cells come from the part file: change them in the model, then click SR Drawing. Right-click a row for Reset to linked.</p>
+    </div>
     <div class="actions">
       <button id="split-above" type="button" disabled>Split above</button>
       <button id="split-below" type="button" disabled>Split below</button>
     </div>
     <p class="muted">Drag a table's top band to move that piece. Drag a balloon to move it.</p>
     <h2>BOM</h2>
+    <div id="bom-review-box" hidden>
+      <p id="bom-review-head" class="review-head"></p>
+      <ul id="bom-review"></ul>
+      <p class="muted">Click one to find its row. Right-click it (or the row) for Mark checked.</p>
+    </div>
     <ul id="bom"></ul>
     <h2>Suggestions</h2>
     <ul id="sugs"></ul>
   </aside>
 </main>
+<div id="bom-menu" class="ctx" hidden role="menu"></div>
 <div id="x3d" hidden>
   <header>
     <h1>Edit explode in 3D</h1>
