@@ -1557,3 +1557,49 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   this repo (IAP's second handoff).
 - Supersedes: none.
 - Reopen if: the vault wants the engine to write cut DXFs after all, or a drawing's arcs still turn the wrong way.
+
+## ADR-119: No stray lines: true fits, smooth-body outlines, a cleanup pass, S-bend sampling; views reuse one build and run in parallel (2026-12-12, Daniel: "Stray lines have to be totally absent from all views ... better and faster without lower quality")
+- Status: Accepted (built on `claude/project-thread-vlq8hm`, PR into `feat/claude/drawing-pack`).
+- Context: XQ views had stray, bent and doubled lines. Measured against OCCT's exact hidden-line removal
+  (HLRBRep, about 30x slower, used only as a reference) on FH-201 and FH-200, and checked by eye on AOI and RTR V2.
+  Causes found, one per defect kind:
+  - Bent arcs: `curves.fit_chain` limits are size-relative (sagitta 0.11 r, residual 0.02 of the box), so a wavy
+    groove became a circle and a trimetric rim became an arc that overshoots the outline.
+  - Straight shortcuts across S-bends: OCCT's `GCPnts_QuasiUniformDeflection` checks only each chord's middle, so on
+    an S-shaped curve it skips the bend (4.6 mm shortcut on the FH-201 groove). The exact reference had the same
+    shortcuts, because it was sampled the same way; its "strays" on FH-201 top were this bug, not HLR.
+  - Rib lines on a segmented o-ring (FH-200: 252 cylinders + 252 spheres, joints up to 10 degrees): every patch edge
+    drawn, the part looks black.
+  - Doubled lines (a hole's top and bottom rims in a top view, coincident edges of touching parts) and loose specks
+    or end-on stubs (a tangent edge seen nearly end-on).
+- Decision:
+  - True fits: a fitted circle, arc or ellipse is kept only if every sample and chord middle of its chain is within
+    1 px (edges) or 2 px (silhouettes) of it (`_true_fit`); else the chain stays a thinned polyline. A curve never
+    moves a line. Analytic curves (ADR-095) are unchanged.
+  - S-bend sampling: every sampled curve is checked at its chords' quarter points and split until each chord is
+    within the deflection (`_deflect_points`, one path for edges, faceted bodies and section cuts). Build tag `b6`.
+  - Smooth bodies draw as outline: a solid with no flat face, 8 or more faces, and every shared edge a seam or under
+    the 30 degree crease (`_is_smooth_body`) carries no edges; its silhouette draws it. This extends ADR-096 (a
+    mesh-made body draws as outline) to patch-made round bodies and matches the CAD rule "smooth bodies, no mesh".
+    It is not an exception to ADR-084: a real rounded part (one rounded rod, a filleted box) has a flat face or fewer
+    patches and keeps its tangent edges. On FH-200, AOI and RTR V2 only the o-ring is caught.
+  - Cleanup pass per view (`_clean_lines`, not in wireframe): a stretch drawn twice is drawn once (within 1 px,
+    stretches over 6 px); a circle or arc is dropped only when it lies on a kept one within 0.1 px (a counterbore's
+    two rings 0.3 mm apart both stay); a short open line (under 15 px) with an end touching nothing is dropped.
+  - Views reuse one build: the build key no longer depends on which views are asked for, so adding a view to a
+    drawing reuses the saved build (AOI: 61.5 s to 15.4 s for one added view). For the editor's add-view.
+  - Parallel views: when a model has 50,000 or more triangles, the views of one request run in the worker pool
+    (`SRDP_VIEW_WORKERS`, 1 = off), each from the saved build. Same lines as one by one (test).
+- Results (cloud, 4 cores; FH-201 and FH-200 stray runs over 4 px against the exact reference, sampled the new way):
+  FH-201 230 + 31 + 1 to 1; FH-200 162 to 3. AOI and RTR V2: no strays found by eye on the zoomed side-by-sides.
+  Views time: AOI 61 to 40 s, RTR V2 47 to 33 s, FH-200 14.5 to 10.5 s, FH-201 11.9 to 8.8 s. Renders and numbers:
+  `docs/RENDER-LOG.md` 2026-12-12.
+- Left (BACKLOG 2026-12-12): FH-201 trimetric, one 0.6 mm arc seen through a 0.17 mm fillet that is finer than the
+  depth mesh; FH-200 trimetric, two screw-head rims sunk about 0.1 mm below the plate face showing as thin crescents.
+  An exact ray test on the mesh was tried for both, found nothing in front (the mesh is coarser than the fillet),
+  doubled the view time, and was removed.
+- Rejected: tightening the depth slack (2.5 px to 1 px changed nothing); a mesh ray test on every near-visible sample
+  (above); dropping all edges of bodies with no flat face (would drop real tangent edges, ADR-084).
+- Supersedes: none. Tests: `tests/test_xq_stray_lines.py`; `test_section_views` now measures the real-thread teeth by
+  drawn length, since repeated tooth flanks are drawn once.
+- Reopen if: a stray line shows on any test model, or a real line goes missing in the cleanup.

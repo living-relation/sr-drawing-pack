@@ -27,6 +27,27 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-12 · FH-201, FH-200, AOI, RTR V2 · stray lines removed, faster views (ADR-119)
+- Folder: `2026-12-12-stray-lines/` (before | after side by sides per view, zooms, display modes per model).
+- Input: FH-201 (largest solid of FH-200), FH-200, AOI enclosure, PRO RTR V2 Servo (STEPs from the hub test exports;
+  RTR V2 from the work PC's viewer bake). Machine: cloud container, 4 cores, software GL under xvfb.
+- Code: before = `feat/claude/drawing-pack` 6ee7bd7; after = `claude/project-thread-vlq8hm` (ADR-119).
+- Settings: XQ exact, visible (hidden lines removed), tangents visible, front/top/right/trimetric; display modes
+  (shaded, hidden dashed, wireframe) on front + trimetric.
+- Reference: OCCT HLRBRep exact hidden lines, re-sampled with the fixed S-bend sampler. Stray = our line more than
+  3 px from any exact line for over 4 px.
+- Stray runs before to after: FH-201 front 1 to 0, top 230 to 0, right 0 to 0, trimetric 31 to 1; FH-200 front 3 to
+  0, top 130 to 0, right 5 to 0, trimetric 24 to 3. AOI and RTR V2 (exact reference too slow): none found on zooms.
+- Views time (s) before to after: FH-201 11.9 to 8.8, FH-200 14.5 to 10.5, AOI 61.1 to 40.2, RTR V2 46.7 to 32.5
+  (3 views at once). AOI whole run 151.9 to 83.0 (after had the STEP read cached: 37.5 s of the gap). One added AOI
+  view on a saved build: 61.5 to 15.4.
+- Fixed: FH-201 groove drawn as plain circles with loops (now follows the wave); straight shortcuts across S-bends;
+  bent arcs past outlines; FH-200 o-ring rib lines; doubled hole rims and edges; end-on tangent stubs. Kept: RTR V2
+  counterbore double rings (a first cleanup version merged them; fixed before the PR).
+- Open defects: FH-201 trimetric one 0.6 mm arc behind a 0.17 mm fillet; FH-200 trimetric two screw-head rim
+  crescents (0.1 mm below the plate face). BACKLOG 2026-12-12.
+- Tests: 635 passed, 2 skipped (full suite, `tests/test_xq_stray_lines.py` new).
+
 ## 2026-12-11 · RTR V2, AOI, FH-200 · re-time before the v0.1.0 release (ADR-118, ADR-115)
 - Code: main `5881253` (PR 109 merged). Machine: work PC RESEARCH-SPARK-ENGR, one job at a time, fresh cache folder per
   model (run 1 cold, run 2 cached), `research/render-tests/thread_proof.py --pcts 2` on the same three STEPs as the

@@ -62,7 +62,23 @@ def test_a_tapped_hole_section_is_hatched_to_the_minor_diameter_with_the_symbol(
     assert xs and min(xs) == pytest.approx(2.459, abs=0.02)  # hatch stops at the minor diameter
     on, _t = xq.render_section(step, (0, 0, 10), (0, -1, 0), (0, 0, 1), small_pct=0, workers=1, real_threads=True)
     assert not [line for line in on['lines'] if 'thread' in line]
-    assert len(on['lines']) > len(off['lines']) + 20  # the cut teeth are drawn
+    # The cut teeth are drawn: far more line on paper (measured by length, since repeated tooth flanks are drawn
+    # once since ADR-119).
+    assert _drawn_length(on['lines']) > _drawn_length(off['lines']) + 100.0
+
+
+def _drawn_length(lines):
+    import math
+    total = 0.0
+    for line in lines:
+        if line.get('kind') == 'poly':
+            pts = line.get('pts') or []
+            total += sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
+        elif line.get('kind') == 'circle':
+            total += 2 * math.pi * line['r']
+        elif line.get('kind') == 'arc':
+            total += abs(line['a1'] - line['a0']) * line['r']
+    return total
 
 
 @needs_screen
