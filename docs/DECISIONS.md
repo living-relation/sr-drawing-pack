@@ -2036,3 +2036,17 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   released drawings and files in sparkCAD, which they already can (checked on staging 2026-12-12).
 - Supersedes: ADR-130; ADR-128's "Read-only: view only" line. ADR-128's sign-in, 12 h limit and Fusion hand-over stand.
 - Reopen if: someone other than an Engineer needs the editor for a job sparkCAD cannot do.
+## ADR-133: The Fusion Desktop app lock now lives in handbuilt-cad (2026-12-12, Daniel; first written 2026-12-10 in an unpushed workstation-core 7759ae2 refresh)
+- Status: Accepted
+- Context: ADR-054 points at the workstation `fusion-desktop` lock and AGENTS.md at workstation
+  `instructions/projects-AGENTS.md` section 5. Workstation D-2026-12-09-app-locks-moved-out moved both app locks
+  (Fusion Desktop, harness.design) to the handbuilt-cad plugin and dropped that section. The 12-10 refresh that
+  recorded this (then numbered ADR-118) was never pushed; the work-PC cleanup on 2026-12-12 found it (Daniel's pick:
+  keep what newer workstation-core installs do not cover, drop the rest).
+- Decision: The ADR-054 rule is unchanged (take `fusion-desktop` before a script run in the Fusion app or driving the
+  app, check in every 10 min, release when done). Only its home moves: handbuilt-cad `CAD-RULES.md` "App locks",
+  tool `tools/app-lock/app-lock.ps1`. AGENTS.md also gets the two question rules from that refresh (the ⭐ marker,
+  clear-winner picks), which the later 6da010d install did not carry into AGENTS.md.
+- Rejected: keeping the dead workstation pointer.
+- Supersedes: the lock location in ADR-054 (its rule stays).
+- Reopen if: the lock moves again or handbuilt-cad drops it.
