@@ -2,7 +2,7 @@
 Repo: sr-drawing-pack
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: 9cceafb
-Updated: 2026-12-12 -- Claude Code (Daniel's 12-12 answers saved: ADR-131 X4a + BOM link; BOM K1/N4/model-change gaps in BACKLOG)
+Updated: 2026-12-12 -- Claude Code (work-PC cleanup: ADR-133 lock home + AGENTS question rules saved from an unpushed 12-10 refresh)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": the SR Drawing button makes the whole first package (ADR-085)
@@ -24,7 +24,7 @@ Updated: 2026-12-12 -- Claude Code (Daniel's 12-12 answers saved: ADR-131 X4a + 
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: full handoff in archives/STATE-handoff-sr-drawing-pack-20261211.md
-- Latest_ADR: ADR-132 (Read-only gets nothing in the editor; replaces ADR-130); ADR-131 (X4a named states, BOM link)
+- Latest_ADR: ADR-133 (Fusion app lock home = handbuilt-cad); ADR-132 (Read-only gets nothing in the editor)
 - Last_Cleanup: 2026-12-12 @ b1b6e28; workstation-core 6da010d (core version)
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: V1
