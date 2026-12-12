@@ -82,6 +82,33 @@
   .ex-card.placed::after { content: " \2713"; color: #2a6a2a; }
   .ex-card .ex-parts { font-weight: 400; color: #777; margin-left: 4px; }
   svg.ex-drawing { cursor: crosshair; }
+  /* 3D explode window (ADR-128) */
+  #x3d { position: fixed; inset: 0; z-index: 50; background: #eceae4; display: grid;
+         grid-template-rows: auto 1fr auto; grid-template-columns: 260px 1fr 300px; }
+  #x3d[hidden] { display: none; }
+  #x3d > header { grid-column: 1 / 4; }
+  #x3d > footer { grid-column: 1 / 4; }
+  #x3d-left, #x3d-right { overflow: auto; padding: 8px; background: #f7f6f2; min-height: 0; }
+  #x3d-left { border-right: 1px solid #cfcabe; }
+  #x3d-right { border-left: 1px solid #cfcabe; }
+  #x3d-view { position: relative; min-width: 0; min-height: 0;
+              background: linear-gradient(#fdfdfd, #e6e8eb); }
+  #x3d-filter { width: 100%; margin-bottom: 6px; }
+  #x3d-parts { list-style: none; margin: 0; padding: 0; font-size: 12px; }
+  #x3d-parts li { padding: 2px 4px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+                  border-radius: 3px; }
+  #x3d-parts li:hover { background: #e7eefb; }
+  #x3d-parts li.sel { background: #2f7bf5; color: #fff; }
+  #x3d-parts li .x3d-mark { color: #b06000; margin-left: 4px; }
+  #x3d-parts li.sel .x3d-mark { color: #ffe08a; }
+  #x3d-steps { list-style: none; margin: 4px 0; padding: 0; }
+  #x3d-steps li { display: flex; gap: 4px; align-items: center; margin: 3px 0; }
+  #x3d-steps input { width: 70px; }
+  #x3d-steps button { padding: 0 5px; }
+  #x3d-host { position: absolute; inset: 0; }
+  #x3d-drag { position: absolute; left: 10px; top: 10px; background: rgba(255,255,255,.9); padding: 3px 7px;
+              border: 1px solid #cfcabe; border-radius: 3px; font-weight: 700; }
+  #x3d-drag[hidden] { display: none; }
   .mv-card .mv-wait { display: grid; place-items: center; aspect-ratio: 150 / 110; color: #777; font-size: 11px; }
   #sheet.drop-on svg { outline: 2px dashed #2a6fdb; }
   #status.bad { color: #8a1f1f; }
@@ -150,6 +177,7 @@
         <div class="scale-row" title="Smart explode lines from each part's home to where it is exploded. Simple: one line per part; All: every step"><span>Explode lines</span><select id="ex-lines"><option value="simple">Simple</option><option value="all">All</option><option value="off">Off</option></select></div>
         <div class="scale-row"><span>Looks from</span><select id="ex-direction"><option value="trimetric">Trimetric</option><option value="isometric">Isometric</option><option value="front">Front</option><option value="right">Right</option><option value="top">Top</option></select></div>
         <div class="actions">
+          <button id="ex-3d" type="button" title="Open the 3D explode window: drag parts along the model axes, edit their steps and explode lines">Edit explode in 3D&hellip;</button>
           <button id="ex-draw" type="button" title="Click the line's start, then its end, on the sheet. It runs along the nearest model axis">Draw explode line</button>
           <button id="ex-hand" type="button" title="Turn the smart lines into hand-drawn lines you can delete one by one">Edit lines by hand</button>
           <button id="ex-undo-line" type="button">Delete last hand line</button>
@@ -183,6 +211,38 @@
     <ul id="sugs"></ul>
   </aside>
 </main>
+<div id="x3d" hidden>
+  <header>
+    <h1>Edit explode in 3D</h1>
+    <span id="x3d-title" class="muted"></span>
+    <span class="spacer"></span>
+    <label title="Smart explode lines shown here (the sheet view keeps its own setting)">Lines <select id="x3d-lines"><option value="simple">Simple</option><option value="all">All</option><option value="off">Off</option></select></label>
+    <button id="x3d-undo" type="button" title="Ctrl+Z">Undo</button>
+    <button id="x3d-redo" type="button" title="Ctrl+Y">Redo</button>
+    <button id="x3d-fit" type="button">Fit</button>
+    <button id="x3d-cancel" type="button" title="Close without changing the drawing">Cancel</button>
+    <button id="x3d-done" type="button" title="Put these steps on the exploded view and draw it again">Done</button>
+  </header>
+  <div id="x3d-left">
+    <input id="x3d-filter" type="search" placeholder="Find a part">
+    <ul id="x3d-parts"></ul>
+  </div>
+  <div id="x3d-view"><div id="x3d-host"></div><div id="x3d-drag" hidden></div></div>
+  <div id="x3d-right">
+    <h2>Selected</h2>
+    <p id="x3d-sel" class="muted">Click a part. Ctrl or Shift-click adds parts. A part of a subassembly picks the whole subassembly; Alt-click picks the part alone.</p>
+    <h2>Steps</h2>
+    <ul id="x3d-steps"></ul>
+    <div class="actions">
+      <button id="x3d-reset" type="button" title="The selected parts go back to the steps sparkCAD's planner gave them">Back to planner steps</button>
+    </div>
+    <h2>Explode line</h2>
+    <div class="scale-row" title="The selected parts' own explode line: as the line mode says, always drawn, or never drawn"><span>Line</span><select id="x3d-pick"><option value="auto">As line mode</option><option value="on">Always</option><option value="off">Never</option></select></div>
+    <h2>How to</h2>
+    <p class="muted">Drag a selected part to move it along one model axis: each drag adds one step. While dragging, press X, Y or Z to change the axis; hold Shift for 5 mm steps; Esc cancels the drag. Drag empty space to turn the view, right-drag to pan, scroll to zoom, double-click a part to zoom to it.</p>
+  </div>
+  <footer><span id="x3d-status"></span></footer>
+</div>
 <dialog id="vault-dialog">
   <form method="dialog">
     <h2>Save to vault</h2>

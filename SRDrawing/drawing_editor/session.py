@@ -264,6 +264,11 @@ class Session(object):
             return made
         if name == 'replan_exploded':
             return self._edit(self.explode.replan)
+        if name == 'explode_editor_data':
+            # The 3D explode window (ADR-128) opens on one exploded view: read-only.
+            return self.explode.editor_data(self.doc, a['id'])
+        if name == 'set_explode_steps':
+            return self._edit(lambda d: self.explode.set_steps(d, a))
         if name == 'set_explode_lines':
             _s, el = links.find_view(self.doc, a['id'])
             if el.get('kind') != 'exploded':

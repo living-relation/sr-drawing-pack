@@ -1704,3 +1704,45 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   this repo private (W4c).
 - Reopen if: the planner becomes private, or the explode file must be the source for drawings once Phase 2 saves
   engineer edits there.
+
+## ADR-128: The 3D explode window edits an exploded view's steps in the drawing editor (2026-12-12, Daniel, W1a, builds ADR-108 Phase 2)
+- Status: Accepted (built on `claude/project-thread-vtliso`, PR into `feat/claude/drawing-pack`). Daniel's W1a: Phase 3
+  first (ADR-123), then Phase 2; T3a asked for the 3D explode window with axis-locked drag, multi-select, a step list
+  and undo.
+- Decision:
+  - One new editor control: **Edit explode in 3D…** under a selected exploded view's tools. It opens a full-window
+    3D explode window over the editor (not a second OS window): parts list on the left, the model in the middle,
+    selection, steps and the part's explode line on the right, Lines / Undo / Redo / Fit / Cancel / Done on top.
+  - The 3D part is sparkCAD's own viewer scene (`viewer3d/presentation/cad-scene.ts`, unchanged, with three.js at
+    the IAP's pinned version), so the window looks and moves like the sparkCAD viewer (same shading, edges, triad,
+    dashed smart lines). `tools/explode_bundle/build.sh` builds it with `explode3d.ts` into
+    `SRDrawing/drawing_editor/static/explode-editor.js` (global `SRExplode3D`), committed and shipped like the
+    planner (W4a); its banner lists the sparkCAD files' sha256s. It shows the engine's view copy of the model
+    (ADR-123), so a planner part `p<i>` is engine solid `i`.
+  - Editing: click a part to pick it (a part of a subassembly that the view moves as one block picks the whole
+    block; Alt-click the part alone); Ctrl or Shift-click adds. Dragging a picked part moves every picked part along
+    one model axis: the axis is the one whose picture on screen runs most like the mouse; X, Y or Z changes it while
+    dragging, Shift snaps to 5 mm (else 1 mm), Esc cancels. Each drag adds one step (ADR-108). The step list edits a
+    step's axis, length (minus turns it round, 0 deletes), order, or deletes it; "Back to planner steps" undoes a
+    part's hand edits. A screw's planned steps run along the screw's own axis (ADR-108) and keep it ("Own axis").
+    Undo and Redo work inside the window (Ctrl+Z / Ctrl+Y); Cancel leaves the drawing as it was.
+  - Explode lines: the window shows the smart lines Simple / All / Off; each part's own line can be set Always or
+    Never (ADR-111 line picks), kept per part.
+  - Done sends `set_explode_steps` (one drawing undo step): the view element's `explode` gets `paths` (every solid's
+    steps), `moves` (their sums, what the engine draws), `picks` and `pick_names`, `edited` (solid -> part name for
+    every hand-edited part) and the smart lines for those steps, worked out by the same sparkCAD code as the planner
+    (`tools/explode_bundle/lines.ts`; a test checks the window's lines equal the planner's for unchanged steps). The
+    engine then draws the view again from the model.
+  - Model change (ADR-108): when the editor re-plans a view for a new model, hand-edited steps and line picks are kept,
+    matched to the new model's solids by part name (the k-th solid of a name to the k-th); parts that never had hand
+    edits take the new plan; edited parts that are gone are named in a warning for the engineer to check. The page
+    then works the smart lines out again for the kept steps (`SRExplode3D.linesFor`, no window).
+- Not done here (BACKLOG 2026-12-12): sending the edited explode to sparkCAD so its viewer plays the engineer's
+  explode (ADR-108 "saved to the same explode file": the server's explode file is planned on the server's own view
+  copy, whose part ids are not the engine's solids; plan: Save to vault also sends the engine's view copy and an
+  explode file planned on it, and the viewer prefers that pair; needs an IAP change); engineer-made groups ("Group
+  selected", ADR-111); a step's own start point for a line (lines start at the part's box centre, as in the viewer).
+- Rejected: a separate 3D viewer of our own (two viewers, ADR-105); a free drag in the screen plane (steps must run
+  along one axis, ADR-111); editing the explode on the 2D sheet (no depth, no axis lock).
+- Supersedes: SPEC GAP "editing the explode itself (Phase 2)".
+- Reopen if: the window is too slow on AOI-size models, or sparkCAD's viewer must show the engineer's edits.

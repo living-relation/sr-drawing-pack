@@ -27,6 +27,7 @@ COPY_TAG = 'x1'
 
 
 PLANNER_SHIPPED = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static', PLANNER_FILE)
+EDITOR_SHIPPED = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static', 'explode-editor.js')
 
 
 def planner_path():
@@ -112,7 +113,8 @@ class ExplodeViews(object):
                 raise RuntimeError(info['error'])
             if run == self._run:
                 self.sha = sha
-                self.copy = {'glb': glb, 'parts': info['parts'], 'hardware': info.get('hardware') or []}
+                self.copy = {'glb': glb, 'parts': info['parts'], 'hardware': info.get('hardware') or [],
+                             'names': info.get('names') or []}
                 self.state = READY
                 self.seconds = round(time.perf_counter() - t0, 2)
         except Exception as exc:  # noqa: BLE001 - shown in the panel; the drawing is untouched
@@ -157,6 +159,7 @@ class ExplodeViews(object):
     def summary(self, doc):
         placed = set()
         stale = []
+        relines = []
         for sheet in doc.get('sheets') or []:
             for el in links.views(sheet):
                 if el.get('kind') == 'exploded':
@@ -164,11 +167,13 @@ class ExplodeViews(object):
                     placed.add(ex.get('variant'))
                     if self._behind(ex):
                         stale.append(el['id'])
+                    elif ex.get('lines_stale'):
+                        relines.append(el['id'])
         return {
             'state': self.state, 'error': self.error, 'seconds': self.seconds, 'version': self.version,
             'model': self.session.step is not None, 'parts': (self.copy or {}).get('parts'),
             'hardware': (self.copy or {}).get('hardware') or [], 'planned': self.plan is not None,
-            'plan_seconds': (self.plan or {}).get('seconds'), 'stale': stale,
+            'plan_seconds': (self.plan or {}).get('seconds'), 'stale': stale, 'relines': relines,
             'views': [{'id': v['id'], 'label': v.get('label') or v['id'], 'parts': len(v.get('paths') or []),
                        'on_sheet': v['id'] in placed} for v in (self.plan or {}).get('variants') or []],
         }
@@ -213,22 +218,73 @@ class ExplodeViews(object):
 
     def replan(self, doc):
         """Exploded views planned for another version of the model or by another planner version take this plan's
-        moves and lines for the same variant and are drawn again; hand-drawn lines stay. Returns (drawing, {'updated': [...], 'missing': [...]})."""
+        moves and lines for the same variant and are drawn again; hand-drawn sketch lines stay, and so do the steps
+        and line picks the engineer made in the 3D explode window (ADR-108, ADR-128: matched by part name; edited
+        parts that are gone are listed for review). Returns (drawing, {'updated', 'missing', 'gone': {view id:
+        [part names]}})."""
+        from sheet2d.exploded import carry_edits
         from sheet2d.viewsheet import refresh_exploded
-        updated, missing = [], []
+        updated, missing, gone = [], [], {}
+        names = (self.copy or {}).get('names') or []
         for sheet in doc.get('sheets') or []:
             for el in links.views(sheet):
                 ex = el.get('explode') or {}
                 if el.get('kind') != 'exploded' or not self._behind(ex):
                     continue
                 try:
-                    el['explode'] = self._explode(ex.get('variant'))
-                    updated.append(el['id'])
+                    new = self._explode(ex.get('variant'))
                 except ValueError:
                     missing.append(el['id'])
+                    continue
+                lost = carry_edits(ex, new, names)
+                if lost:
+                    gone[el['id']] = lost
+                el['explode'] = new
+                updated.append(el['id'])
         if updated:
             refresh_exploded(doc, self.session.step)
-        return doc, {'updated': updated, 'missing': missing}
+        return doc, {'updated': updated, 'missing': missing, 'gone': gone}
+
+    # ---- the 3D explode window (ADR-128) ----
+    def editor_data(self, doc, vid):
+        """What the 3D explode window needs for one placed exploded view: its steps, parts shown, line rule input,
+        picks and edits, plus the planner's own steps for "Back to planner steps" when the page has planned this
+        model. The model copy itself comes from /api/explode/copy.glb."""
+        from sheet2d.exploded import paths_of
+        _sheet, el = links.find_view(doc, vid)
+        if el.get('kind') != 'exploded':
+            raise ValueError('the 3D explode window is for exploded views')
+        if self.state != READY:
+            raise ValueError('the model copy for exploded views is not ready yet')
+        ex = el.get('explode') or {}
+        if self._behind(ex):
+            raise ValueError('this exploded view was planned for another version of the model: re-plan it first')
+        planned = {}
+        try:
+            planned = {str(i): st for i, st in paths_of(self.variant(ex.get('variant')).get('paths') or []).items()}
+        except ValueError:
+            pass
+        return {'id': vid, 'label': el.get('label') or ex.get('label'), 'paths': ex.get('paths') or {},
+                'planned': planned, 'shown': ex.get('shown'), 'holds': ex.get('holds') or [],
+                'blocks': ex.get('blocks') or [], 'picks': ex.get('picks') or {},
+                'pick_names': ex.get('pick_names') or {}, 'edited': ex.get('edited') or {},
+                'line_mode': el.get('explode_lines') or 'simple', 'version': self.version}
+
+    def set_steps(self, doc, a):
+        """set_explode_steps: the 3D explode window's result on one exploded view (steps, picks, edits, smart
+        lines); the view is drawn again from the model. Returns (drawing, {'id'})."""
+        from sheet2d.exploded import set_steps
+        from sheet2d.viewsheet import refresh_exploded
+        _sheet, el = links.find_view(doc, a['id'])
+        if el.get('kind') != 'exploded':
+            raise ValueError('explode steps are for exploded views')
+        lines = a.get('lines')
+        if not isinstance(lines, dict):
+            raise ValueError('lines: the smart lines for these steps ({simple, all})')
+        set_steps(el['explode'], a.get('paths'), a.get('picks'), a.get('edited'), lines, a.get('pick_names'))
+        if self.session.step is not None:
+            refresh_exploded(doc, self.session.step)
+        return doc, {'id': a['id']}
 
 
 def _copy_job(step, sha, glb, meta):
@@ -236,7 +292,7 @@ def _copy_job(step, sha, glb, meta):
     try:
         from vieweng.explode_copy import write_view_copy
         got = write_view_copy(step, glb, sha)
-        info = {'parts': got['parts'], 'hardware': got['hardware'], 'bytes': got['bytes']}
+        info = {'parts': got['parts'], 'hardware': got['hardware'], 'bytes': got['bytes'], 'names': got['names']}
     except Exception as exc:  # noqa: BLE001 - reported in the panel
         info = {'error': '%s: %s' % (type(exc).__name__, exc)}
     tmp = meta + '.%d.tmp' % os.getpid()

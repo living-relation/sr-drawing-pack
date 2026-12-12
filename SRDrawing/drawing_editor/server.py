@@ -106,6 +106,13 @@ def _handler(ses, lock):
                     return self._send(404, {'error': 'no explode planner on this PC'})
                 with open(path, 'rb') as handle:
                     return self._send(200, handle.read(), 'application/javascript; charset=utf-8')
+            if url.path == '/explode-editor.js':
+                # The 3D explode window's script (ADR-128): sparkCAD's 3D scene, shipped with the editor.
+                from drawing_editor.explode_panel import EDITOR_SHIPPED
+                if not os.path.isfile(EDITOR_SHIPPED):
+                    return self._send(404, {'error': 'the 3D explode window script is missing from this install'})
+                with open(EDITOR_SHIPPED, 'rb') as handle:
+                    return self._send(200, handle.read(), 'application/javascript; charset=utf-8')
             if url.path == '/api/file':
                 kind = (parse_qs(url.query).get('kind') or [''])[0]
                 with lock:

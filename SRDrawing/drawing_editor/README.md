@@ -46,6 +46,12 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
   (Simple / All / Off), Looks from, Draw explode line (two clicks, bent onto a model axis), Edit lines by hand, Delete
   last hand line. A model change leaves it "Out of date" until the new plan comes in (`replan_exploded`).
   `explode_panel.py`; drawing in `sheet2d/exploded.py`, `vieweng.xq.render_exploded`, copy in `vieweng/explode_copy.py`.
+- **3D explode window** (ADR-128): **Edit explode in 3D…** on a selected exploded view opens sparkCAD's own 3D scene
+  (`/explode-editor.js`, `static/explode-editor.js`, built by `tools/explode_bundle/build.sh`) over the editor with the
+  view's parts. Click picks a part (its subassembly when the view moves it as a block; Alt alone), Ctrl/Shift adds;
+  dragging a picked part along a model axis adds one step (X/Y/Z switch, Shift 5 mm, Esc cancels). Step list (axis,
+  length, order, delete), Back to planner steps, per-part explode line (as mode / always / never), Undo / Redo. Done
+  sends `set_explode_steps` and the view is drawn again; Cancel changes nothing. Data: `explode_editor_data`.
 - Views: drag to move. Projected views follow their parent. A view projected left or right of its parent slides
   only left-right; above or below, only up-down. A dashed blue line shows a live link.
   Select a view for **Break link**, **Delete view** (Delete key; its projected views stay as free views) and

@@ -5,11 +5,12 @@
 //
 // The engine (vieweng/explode_copy.py) writes the view copy with one glTF node per solid, in the engine's solid
 // order, so part id `p<i>` is the engine's solid i. The engine moves the solids and draws the lines on the sheet.
-import { type CadModel, type Vec3 } from './iap/cad-model';
-import { readViewCopy } from './iap/view-copy';
-import { EXPLODE_FILE_VERSION, type StoredPlan, buildExplodeFile, modelKey } from './iap/explode-file';
-import { autoGroups, listedGroup, rigidPaths } from './iap/explode-groups';
-import { type LineMode, type TrailPart, blockTrails, pathLength, pickedTrailLines } from './iap/explode-steps';
+import { type Vec3 } from './iap/data/cad-model';
+import { readViewCopy } from './iap/data/view-copy';
+import { EXPLODE_FILE_VERSION, type StoredPlan, buildExplodeFile, modelKey } from './iap/data/explode-file';
+import { autoGroups, listedGroup, rigidPaths } from './iap/data/explode-groups';
+import { type LineMode } from './iap/data/explode-steps';
+import { type Block, centres, linesOf, modelSize } from './lines';
 
 export { EXPLODE_FILE_VERSION };
 
@@ -24,6 +25,10 @@ export interface DrawingVariant {
   paths: [string, Vec3[]][];
   /** smart explode lines at full explode, per line mode, as 3D polylines (mm, model axes) */
   lines: Record<Exclude<LineMode, 'off'>, Vec3[][]>;
+  /** each screw's held parts (the line rule that runs a screw's line through the holes it holds, ADR-111) */
+  holds: [string, string[]][];
+  /** subassemblies that move as one block in this view (one line each) */
+  blocks: Block[];
 }
 
 export interface DrawingExplode {
@@ -38,62 +43,7 @@ export interface DrawingExplode {
   variants: DrawingVariant[];
 }
 
-/** A part's centre: the middle of its box, as the viewer draws its line from (cad-scene.ts `center`). */
-function centres(model: CadModel): Map<string, Vec3> {
-  const out = new Map<string, Vec3>();
-  for (const p of model.parts) {
-    const lo = [Infinity, Infinity, Infinity];
-    const hi = [-Infinity, -Infinity, -Infinity];
-    const pos = p.positions;
-    for (let i = 0; i < pos.length; i += 3)
-      for (let k = 0; k < 3; k++) {
-        if (pos[i + k]! < lo[k]!) lo[k] = pos[i + k]!;
-        if (pos[i + k]! > hi[k]!) hi[k] = pos[i + k]!;
-      }
-    out.set(p.id, [(lo[0]! + hi[0]!) / 2, (lo[1]! + hi[1]!) / 2, (lo[2]! + hi[2]!) / 2]);
-  }
-  return out;
-}
-
-function modelSize(model: CadModel): number {
-  const lo = [Infinity, Infinity, Infinity];
-  const hi = [-Infinity, -Infinity, -Infinity];
-  for (const p of model.parts) {
-    const pos = p.positions;
-    for (let i = 0; i < pos.length; i += 3)
-      for (let k = 0; k < 3; k++) {
-        if (pos[i + k]! < lo[k]!) lo[k] = pos[i + k]!;
-        if (pos[i + k]! > hi[k]!) hi[k] = pos[i + k]!;
-      }
-  }
-  return Math.hypot(hi[0]! - lo[0]!, hi[1]! - lo[1]!, hi[2]! - lo[2]!) || 1;
-}
-
 const toMap = <T>(pairs: [string, T][] | undefined) => new Map<string, T>(pairs ?? []);
-
-/** The viewer's lines for one view (cad-scene.ts drawTrails at full explode, no picks). */
-function linesOf(
-  paths: ReadonlyMap<string, Vec3[]>,
-  shown: readonly string[],
-  home: ReadonlyMap<string, Vec3>,
-  near: number,
-  holds: ReadonlyMap<string, string[]>,
-  blocks: readonly { id: string; partIds: readonly string[] }[],
-): Record<'simple' | 'all', Vec3[][]> {
-  let span = 0;
-  for (const st of paths.values()) span = Math.max(span, pathLength(st));
-  const parts: TrailPart[] = [];
-  for (const id of shown) {
-    const steps = paths.get(id);
-    const c = home.get(id);
-    if (steps?.length && c) parts.push({ id, home: c, steps, f: 1 });
-  }
-  const b = blockTrails(parts, blocks, new Map());
-  return {
-    simple: pickedTrailLines(b.parts, span, 'simple', near, b.pick, holds),
-    all: pickedTrailLines(b.parts, span, 'all', near, b.pick, holds),
-  };
-}
 
 /**
  * Plan a view copy and work out every exploded view the drawing offers. `hardware` lists the part ids the engine
@@ -114,12 +64,15 @@ export function planDrawing(bytes: ArrayBuffer, fileName: string, hardware: read
     let paths = toMap(plan.paths);
     if (blocks.length) paths = rigidPaths(paths, blocks);
     const keep = new Set(shown);
+    const holds = (plan.holds ?? []).filter(([pid]) => keep.has(pid));
     variants.push({
       id,
       label,
       partIds,
       paths: [...paths].filter(([pid]) => keep.has(pid)),
       lines: linesOf(paths, shown, home, near, toMap(plan.holds), blocks),
+      holds,
+      blocks: blocks.map((g) => ({ id: g.id, partIds: [...g.partIds] })),
     });
   };
   add('all', 'Exploded', file.whole, allIds, subs, null);
