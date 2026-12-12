@@ -756,6 +756,17 @@ def _balloon_blockers(doc, sheet, view):
         if el.get('type') == 'view':
             rects.append((float(el['x']), float(el['y']),
                           float(el['x']) + float(el['w']), float(el['y']) + float(el['h'])))
+            # its SCALE / SECTION caption too, so no balloon sits on the words
+            from .layoutcheck import caption_box
+            cap = caption_box(doc, sheet, el)
+            if cap:
+                rects.append(cap)
+        elif el.get('type') in ('dim', 'hole'):
+            # dimensions and hole callouts placed first keep their place (ADR-121)
+            from .layoutcheck import element_box
+            box = element_box(doc, el)
+            if box:
+                rects.append(box)
     del view
     return rects
 
@@ -1254,7 +1265,7 @@ def _cmd_delete_dimension(doc, args):
 def _cmd_place_hole(doc, args):
     sheet_id, existing = _owner_sheet(doc, args)
     fields = _num_fields(args, ('x', 'y', 'ax', 'ay'))
-    for key in ('dia', 'thread', 'tap_drill', 'depth', 'thread_depth', 'drill_depth', 'extra'):
+    for key in ('dia', 'thread', 'tap_drill', 'depth', 'thread_depth', 'drill_depth', 'extra', 'view'):
         if key in args:
             fields[key] = args[key]
     if 'count' in args:
