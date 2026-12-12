@@ -231,4 +231,4 @@ def review_list(doc):
 
 
 def _label(row):
-    return (row.get('pn') or row.get('mfr') or row.get('desc') or row.get('key') or '').strip()
+    return (row.get('pn') or row.get('desc') or row.get('mfr') or row.get('key') or '').strip()

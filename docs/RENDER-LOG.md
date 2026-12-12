@@ -27,6 +27,21 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-12 · FH-200, RTR V2, AOI · BOM locked to the part files, MFR P/N edit + reset, model-change refresh (ADR-133)
+- Folder: `2026-12-12-bom-lock/` (36 screenshots, scripts `make_read.py`, `build.py`, `shots.py` as `.txt`).
+- Input: the three test STEPs; occurrences.json from each STEP's solid names and test part-number records (made parts
+  PRT-0101.., two bought parts with a test maker number), as SR Drawing hands over. Variant b = the model after a
+  change: one description, one material, one part removed, one more copy of a bought part with a revised maker
+  number, one new part. Drawings: `generate_sheet.generate` (Exact Lines). Editor: the real server and page with a
+  stub Engineer sign-in, driven by Playwright (Chromium, 1700x1000 @2x). Machine: cloud container, 4 cores.
+- Build times (s): FH-200 29, RTR V2 87 (2 sheets), AOI 114 (3 sheets, 166 rows).
+- Results, all three: every cell shows "locked" in the BOM item panel; the editor has no command that changes a locked
+  cell (`edit_bom_row` is not an editor command; the engine refuses locked fields). MFR P/N typed: blue * on the sheet
+  and in the list; right-click menu Edit MFR P/N / Reset to linked; reset brings the part's value back. Reopened beside
+  variant b: 3 changed rows tinted orange (fields named), 1 new row green at the end, 1 removed row listed with its
+  balloon removed, item gaps closed, typed MFR P/N kept while the part's value changed; Mark checked clears a flag.
+- Open: views are not redrawn from the new model on reopen (SPEC step 8 views, BACKLOG 2026-12-12).
+
 ## 2026-12-12 · FH-200, RTR V2, AOI · 3D explode window (ADR-129)
 - Folder: `2026-12-12-explode-window/` (per model: 1 sheet before, 2 window, 3 dragging, 4 after drag, 5 sheet after).
 - Input: FH-200 STEP (1:2), RTR V2 servo STEP (1:10), AOI enclosure STEP (1:10). Code: sr-drawing-pack
