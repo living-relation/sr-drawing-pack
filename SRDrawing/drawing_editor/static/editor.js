@@ -18,7 +18,11 @@ function post(command, args) {
     body: JSON.stringify({command: command, args: args || {}})
   }).then(function (res) {
     return res.json().then(function (body) {
-      if (!res.ok) throw new Error(body.error || 'request failed');
+      if (!res.ok) {
+        var err = new Error(body.error || 'request failed');
+        if (body.access) err.scene = body;   // ADR-128: not allowed or signed out: show the card or banner
+        throw err;
+      }
       return body;
     });
   });
@@ -29,12 +33,20 @@ function run(command, args, after) {
     return post(command, args).then(function (next) {
       load(next);
       if (after) after(next.result);
-    }).catch(showError);
+    }).catch(function (err) {
+      if (err.scene) load(err.scene);
+      showError(err);
+    });
   });
   return queue;
 }
 
 function showError(err) {
+  if (scene && scene.locked) {
+    $('signin-msg').textContent = err.message || String(err);
+    $('signin-msg').className = 'muted bad';
+    return;
+  }
   var el = $('status');
   el.textContent = err.message || String(err);
   el.className = 'bad';
@@ -52,8 +64,47 @@ function esc(text) {
 
 function load(next) {
   scene = next;
+  if (signin()) return;
   draw();
 }
+
+// ---- sign-in (ADR-128): only sparkCAD Engineers edit; the server decides who is one ----
+function viewOnly() {
+  return !!(scene && scene.access && !scene.access.can_edit);
+}
+
+function signin() {
+  var a = scene.access;
+  $('signin').hidden = !scene.locked;
+  document.body.classList.toggle('view-only', viewOnly());
+  $('view-only-bar').hidden = !(a && a.can_view && !a.can_edit);
+  $('view-only-bar').textContent = a && a.can_view && !a.can_edit ? a.message : '';
+  $('who').innerHTML = a && a.email ? 'Signed in: <b>' + esc(a.email) + '</b> &middot; ' + esc(a.label) +
+      (a.until ? ' &middot; until ' + esc(a.until) : '') : '';
+  if (!scene.locked) return false;
+  $('signin-msg').textContent = a.message;
+  $('signin-msg').className = 'muted';
+  $('signin-fields').hidden = !a.can_sign_in;
+  $('signin-hours').textContent = 'You stay signed in until the editor closes or ' + a.hours + ' hours pass.';
+  ($('signin-email').value ? $('signin-password') : $('signin-email')).focus();
+  return true;
+}
+
+$('signin-form').addEventListener('submit', function (e) {
+  e.preventDefault();
+  var email = $('signin-email').value, password = $('signin-password').value;
+  $('signin-password').value = '';
+  $('signin-msg').textContent = 'Signing in\u2026';
+  $('signin-msg').className = 'muted';
+  run('sign_in', {email: email, password: password}, function (r) {
+    if (r && r.signed_in && !r.signed_in.can_view) {
+      $('signin-msg').textContent = r.signed_in.message;
+      $('signin-msg').className = 'muted bad';
+    } else {
+      say('Signed in as ' + esc(r.signed_in.email) + ' (' + esc(r.signed_in.label) + ').');
+    }
+  });
+});
 
 function frameById(id) {
   return (scene.frames || []).filter(function (f) { return f.id === id; })[0] || null;
@@ -163,6 +214,7 @@ function followers(id) {
 
 function onDown(e) {
   var svg = e.currentTarget;
+  if (viewOnly()) return;      // ADR-128: Read-only looks, never drags
   if (exDraw) { exClick(svg, e); e.preventDefault(); return; }
   var view = e.target.closest('[data-view]');
   var head = e.target.closest('[data-drag]');
@@ -668,6 +720,67 @@ function scales() {
   preset.value = v.preset;
 }
 
+// BOM item panel, BOM list and Suggestions (restored: deleted by mistake in 6f7ef71)
+function part() {
+  var img = $('thumb');
+  var text = $('part');
+  var sel = scene.selection;
+  var on = !!(sel && sel.key);
+  $('split-above').disabled = !on;
+  $('split-below').disabled = !on;
+  if (sel && sel.thumbnail) {
+    img.src = sel.thumbnail;
+    img.alt = (sel.pn || sel.key) + ' thumbnail';
+  } else {
+    img.removeAttribute('src');
+    img.alt = '';
+  }
+  if (!sel) { text.textContent = 'Click a BOM row.'; return; }
+  var hits = (sel.highlight || []).map(function (h) { return h.type + ' ' + h.element; });
+  text.textContent = 'Item ' + sel.item + '  ' + (sel.pn || '') +
+    (hits.length ? '\nHighlighted: ' + hits.join(', ') : '\nNot on a view or balloon on this drawing.');
+}
+
+function list() {
+  var bom = $('bom');
+  bom.innerHTML = '';
+  scene.bom.forEach(function (row) {
+    var li = document.createElement('li');
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'rowbtn' + (scene.selection && scene.selection.key === row.key ? ' on' : '');
+    b.textContent = row.item + '  ' + row.pn + '  ' + row.desc;
+    b.addEventListener('click', function () { run('select_bom_row', {key: row.key}); });
+    li.appendChild(b);
+    bom.appendChild(li);
+  });
+  if (!scene.bom.length) bom.innerHTML = '<li class="muted">No BOM rows.</li>';
+  var sugs = $('sugs');
+  sugs.innerHTML = '';
+  (scene.suggestions || []).forEach(function (sug) {
+    var li = document.createElement('li');
+    var p = document.createElement('div');
+    p.textContent = sug.text;
+    var row = document.createElement('div');
+    row.className = 'actions';
+    var ok = document.createElement('button');
+    ok.type = 'button';
+    ok.className = 'primary';
+    ok.textContent = 'Accept';
+    ok.addEventListener('click', function () { run('accept_suggestion', {id: sug.id}); });
+    var no = document.createElement('button');
+    no.type = 'button';
+    no.textContent = 'Dismiss';
+    no.addEventListener('click', function () { run('dismiss_suggestion', {id: sug.id}); });
+    row.appendChild(ok);
+    row.appendChild(no);
+    li.appendChild(p);
+    li.appendChild(row);
+    sugs.appendChild(li);
+  });
+  if (!(scene.suggestions || []).length) sugs.innerHTML = '<li class="muted">None open.</li>';
+}
+
 // ---- drawing checks and Save to vault (only for a drawing SR Drawing made from Fusion) ----
 function vaultPanel() {
   var v = scene.vault;
@@ -720,9 +833,7 @@ function saveToVault() {
     if (b.value) { attachments[b.getAttribute('data-attach')] = b.value; wanted.push(b.getAttribute('data-attach')); }
   });
   $('vault-dialog').close();
-  run('save_to_vault', {wanted: wanted, attachments: attachments,
-                        user: $('vault-user').value, password: $('vault-password').value}, function (r) {
-    $('vault-password').value = '';
+  run('save_to_vault', {wanted: wanted, attachments: attachments}, function (r) {
     say(esc(r.vault.message) + ' &middot; package folder: ' + esc(r.vault.folder));
   });
 }
@@ -730,7 +841,6 @@ function saveToVault() {
 // ---- Open from vault (T4a, ADR-112): check out of sparkCAD, download, open here ----
 function openFromVaultDialog() {
   if (scene.file.dirty && !window.confirm('This drawing has changes that are not saved. Open another anyway?')) return;
-  $('open-vault-user').value = $('open-vault-user').value || $('vault-user').value;
   $('open-vault-dialog').showModal();
   $('open-vault-number').focus();
 }
@@ -740,10 +850,7 @@ function openFromVault() {
   if (!number) { $('open-vault-number').focus(); return; }
   $('open-vault-dialog').close();
   say('Opening ' + esc(number) + ' from the vault&hellip;');
-  run('open_from_vault', {part_number: number, user: $('open-vault-user').value,
-                          password: $('open-vault-password').value}, function (r) {
-    $('open-vault-password').value = '';
-    $('vault-user').value = $('vault-user').value || $('open-vault-user').value;
+  run('open_from_vault', {part_number: number}, function (r) {
     say(esc(r.vault.message) + ' &middot; ' + esc(r.path));
   });
 }
@@ -849,9 +956,10 @@ $('bang').addEventListener('click', function () { $('sugs').scrollIntoView({bloc
 
 document.addEventListener('keydown', function (e) {
   var typing = /^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '');
+  if (scene && (scene.locked || viewOnly())) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); run('undo'); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); return; }
-  if (typing || !scene) return;
+  if (typing || !scene || scene.locked || viewOnly()) return;
   if ((e.key === 'Delete' || e.key === 'Backspace') && scene.selected_view) {
     e.preventDefault();
     run('delete_view', {id: scene.selected_view});
@@ -860,7 +968,7 @@ document.addEventListener('keydown', function (e) {
   }
 });
 window.addEventListener('beforeunload', function (e) {
-  if (scene && scene.file.dirty) { e.preventDefault(); e.returnValue = ''; }
+  if (scene && scene.file && scene.file.dirty) { e.preventDefault(); e.returnValue = ''; }
 });
 
 fetch('/api/scene').then(function (r) { return r.json(); }).then(load).catch(showError);

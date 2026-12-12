@@ -2,7 +2,7 @@
 Repo: sr-drawing-pack
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: 9cceafb
-Updated: 2026-12-12 -- Claude Code (state refresh + cleanup check after PRs #115-#124; #117 still open)
+Updated: 2026-12-12 -- Claude Code (after PRs #115-#125; ADR-128 editor sign-in, PR #127; #117 still open)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": the SR Drawing button makes the whole first package (ADR-085)
@@ -10,8 +10,8 @@ Updated: 2026-12-12 -- Claude Code (state refresh + cleanup check after PRs #115
   the one engine, add-in and editor (ADR-104); the IAP runs a pinned release of it, never a copy (ADR-103). The IAP
   sparkCAD vault is the only vault (ADR-102); Save to vault goes only through `scad_addin_save` (ADR-107). 3D viewing
   is sparkCAD's viewer (ADR-105). The IAP planner is the one explode planner (ADR-108).
-- RULE (Daniel 2026-12-12, ADR-127): the engine writes NO DXF; the shop DXF is Fusion's own export, attached or uploaded as is.
-- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-127; SparkCAD system map (Build plan, Phase 1)
+- RULES (Daniel 12-12): no engine DXF, shop DXF is Fusion's (ADR-127); only sparkCAD Engineers edit, one 12 h sign-in (ADR-128).
+- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-128; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
 - Status: NONE
@@ -24,7 +24,7 @@ Updated: 2026-12-12 -- Claude Code (state refresh + cleanup check after PRs #115
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: full handoff in archives/STATE-handoff-sr-drawing-pack-20261211.md
-- Latest_ADR: ADR-127 (no engine DXF, PR #123/#124); ADR-123..125 merged with PRs #120-#122
+- Latest_ADR: ADR-128 (editor sign-in, Engineers only, PR #127); ADR-127 no engine DXF (PR #123/#124)
 - Last_Cleanup: 2026-12-12 @ b1b6e28; workstation-core 6da010d (core version)
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: V1
