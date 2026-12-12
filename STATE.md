@@ -10,8 +10,7 @@ Updated: 2026-12-12 -- Claude Code: ADR-136 explode states to sparkCAD; ADR-135 
   release (ADR-103); IAP vault is the only vault (ADR-102, Save via `scad_addin_save` ADR-107); viewer ADR-105; planner ADR-108.
 - RULES 12-12: no engine DXF (127); Engineers edit, 12 h sign-in (128 X1a); Read-only gets nothing in the editor,
   uses sparkCAD (132); BOM link + named explode states (131 X4a, built); BOM locked except MFR P/N, refresh on model change (134);
-  dims tied to the model, smart dimension, units from the model, Update views (135 X6a); Save to vault sends the
-  named explode states + their 3D copy, sparkCAD's viewer plays them (136).
+  dims tied to the model, smart dimension, Update views (135 X6a); explode states + 3D copy to sparkCAD (136).
 - Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-136; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
