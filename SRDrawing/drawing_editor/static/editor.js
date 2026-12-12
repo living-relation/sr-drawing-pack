@@ -511,89 +511,6 @@ function scales() {
   preset.value = v.preset;
 }
 
-// A newly opened drawing starts at its own part type's DXF content (ADR-077), not the last drawing's pick.
-function dxfToDefault() {
-  if (!scene.dxf) return;
-  $('dxf-content').value = scene.dxf.default;
-  $('vault-dxf-content').value = scene.dxf.default;
-}
-
-// The DXF content (ADR-077): filled once, starting at the part type's default; the engineer's pick stays.
-function dxfChoices() {
-  var d = scene.dxf;
-  if (!d) return;
-  [$('dxf-content'), $('vault-dxf-content')].forEach(function (sel) {
-    if (sel.options.length) return;
-    d.choices.forEach(function (c) {
-      var o = document.createElement('option');
-      o.value = c[0];
-      o.textContent = c[1];
-      sel.appendChild(o);
-    });
-    sel.value = d.default;
-  });
-}
-
-function part() {
-  var img = $('thumb');
-  var text = $('part');
-  var sel = scene.selection;
-  var on = !!(sel && sel.key);
-  $('split-above').disabled = !on;
-  $('split-below').disabled = !on;
-  if (sel && sel.thumbnail) {
-    img.src = sel.thumbnail;
-    img.alt = (sel.pn || sel.key) + ' thumbnail';
-  } else {
-    img.removeAttribute('src');
-    img.alt = '';
-  }
-  if (!sel) { text.textContent = 'Click a BOM row.'; return; }
-  var hits = (sel.highlight || []).map(function (h) { return h.type + ' ' + h.element; });
-  text.textContent = 'Item ' + sel.item + '  ' + (sel.pn || '') +
-    (hits.length ? '\nHighlighted: ' + hits.join(', ') : '\nNot on a view or balloon on this drawing.');
-}
-
-function list() {
-  var bom = $('bom');
-  bom.innerHTML = '';
-  scene.bom.forEach(function (row) {
-    var li = document.createElement('li');
-    var b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'rowbtn' + (scene.selection && scene.selection.key === row.key ? ' on' : '');
-    b.textContent = row.item + '  ' + row.pn + '  ' + row.desc;
-    b.addEventListener('click', function () { run('select_bom_row', {key: row.key}); });
-    li.appendChild(b);
-    bom.appendChild(li);
-  });
-  if (!scene.bom.length) bom.innerHTML = '<li class="muted">No BOM rows.</li>';
-  var sugs = $('sugs');
-  sugs.innerHTML = '';
-  (scene.suggestions || []).forEach(function (sug) {
-    var li = document.createElement('li');
-    var p = document.createElement('div');
-    p.textContent = sug.text;
-    var row = document.createElement('div');
-    row.className = 'actions';
-    var ok = document.createElement('button');
-    ok.type = 'button';
-    ok.className = 'primary';
-    ok.textContent = 'Accept';
-    ok.addEventListener('click', function () { run('accept_suggestion', {id: sug.id}); });
-    var no = document.createElement('button');
-    no.type = 'button';
-    no.textContent = 'Dismiss';
-    no.addEventListener('click', function () { run('dismiss_suggestion', {id: sug.id}); });
-    row.appendChild(ok);
-    row.appendChild(no);
-    li.appendChild(p);
-    li.appendChild(row);
-    sugs.appendChild(li);
-  });
-  if (!(scene.suggestions || []).length) sugs.innerHTML = '<li class="muted">None open.</li>';
-}
-
 // ---- drawing checks and Save to vault (only for a drawing SR Drawing made from Fusion) ----
 function vaultPanel() {
   var v = scene.vault;
@@ -620,7 +537,6 @@ function vaultRoles() {
 function partTypeChanged() {
   run('set_part_type', {part_type: $('vault-part-type').value}, function () {
     vaultRoles();
-    dxfToDefault();
   });
 }
 
@@ -635,7 +551,6 @@ function openVault() {
   $('vault-attach').innerHTML = v.attach.map(function (r) {
     return '<label>' + esc(r[1]) + ' (full path, optional) <input type="text" data-attach="' + esc(r[0]) + '"></label>';
   }).join('');
-  $('vault-dxf-content').value = $('dxf-content').value;
   $('vault-dialog').showModal();
 }
 
@@ -648,7 +563,7 @@ function saveToVault() {
     if (b.value) { attachments[b.getAttribute('data-attach')] = b.value; wanted.push(b.getAttribute('data-attach')); }
   });
   $('vault-dialog').close();
-  run('save_to_vault', {wanted: wanted, attachments: attachments, dxf_content: $('vault-dxf-content').value,
+  run('save_to_vault', {wanted: wanted, attachments: attachments,
                         user: $('vault-user').value, password: $('vault-password').value}, function (r) {
     $('vault-password').value = '';
     say(esc(r.vault.message) + ' &middot; package folder: ' + esc(r.vault.folder));
@@ -672,7 +587,6 @@ function openFromVault() {
                           password: $('open-vault-password').value}, function (r) {
     $('open-vault-password').value = '';
     $('vault-user').value = $('vault-user').value || $('open-vault-user').value;
-    dxfToDefault();
     say(esc(r.vault.message) + ' &middot; ' + esc(r.path));
   });
 }
@@ -681,7 +595,6 @@ function status() {
   var bar = scene.status_bar || {open: 0, indicator: null};
   $('bang').hidden = !bar.indicator;
   vaultPanel();
-  dxfChoices();
   if (scene.result && (scene.result.path || scene.result.paths || scene.result.vault)) return;   // keep the message
   say(bar.indicator ? bar.open + (bar.open === 1 ? ' suggestion open' : ' suggestions open') : 'Ready.');
 }
@@ -702,20 +615,12 @@ $('save-as').addEventListener('click', saveAs);
 $('open').addEventListener('click', function () {
   if (scene.file.dirty && !window.confirm('This drawing has changes that are not saved. Open another anyway?')) return;
   var path = window.prompt('Open a drawing file (full path):', '');
-  if (path) run('open', {path: path}, function (r) { dxfToDefault(); say('Opened ' + esc(r.path)); });
+  if (path) run('open', {path: path}, function (r) { say('Opened ' + esc(r.path)); });
 });
 $('pdf').addEventListener('click', function () {
   run('export_pdf', {}, function (r) {
     say('PDF written: ' + esc(r.path) + ' (' + r.pages + (r.pages === 1 ? ' page' : ' pages') +
         ') <a href="/api/file?kind=pdf" target="_blank" rel="noopener">open</a>');
-  });
-});
-$('dxf').addEventListener('click', function () {
-  run('export_dxf', {content: $('dxf-content').value}, function (r) {
-    say('DXF written: ' + r.paths.map(esc).join(', ') +
-        (r.pictures_left_out ? ' (logo and shaded pictures left out: DXF R12 has lines only)' : '') +
-        (r.left_out && r.left_out.length ? ' (not true size, left out: ' + r.left_out.map(esc).join(', ') + ')' : '') +
-        ' <a href="/api/file?kind=dxf">download</a>');
   });
 });
 $('undo').addEventListener('click', function () { run('undo'); });

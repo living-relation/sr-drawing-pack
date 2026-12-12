@@ -38,5 +38,5 @@ src = os.path.join(work, 'PRT-0042.srdrawing')
 drawingfile.write_drawing_file(src, build_sample())
 got = call({'command': 'reexport', 'drawing': src, 'out_folder': os.path.join(work, 'out'),
             'title': {'rev': 'A', 'approved': 'DG', 'approved_date': '2026-12-09'}, 'draft': False})
-assert open(got['pdf'], 'rb').read(5) == b'%PDF-' and got['dxf'], got
+assert open(got['pdf'], 'rb').read(5) == b'%PDF-' and 'dxf' not in got, got
 print('PROOF PASSED: engine %s, OCP %s, Python %s' % (version['version'], version['ocp'], sys.version.split()[0]))
