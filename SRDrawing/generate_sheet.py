@@ -117,7 +117,13 @@ def build_drawing(out_dir):
     if number:
         doc = execute(doc, 'set_title', {'field': 'pn', 'value': number})['document']
     rows = with_part_numbers(component_rows(occurrences), out_dir)
-    if rows:
+    part = is_part_drawing(rows)
+    if part:
+        # A part drawing has no BOM and no balloon (handbuilt-cad `part.make_part`, ADR-086); its material goes in
+        # the title block instead of SEE BOM.
+        material = (rows[0].get('material') or '').strip() if rows else ''
+        doc = execute(doc, 'set_title', {'field': 'material', 'value': material})['document']
+    elif rows:
         doc = execute(doc, 'bom_from_components', {
             'sheet': 's1', 'components': rows, 'replace': True, 'anchor': 'bottom_left', 'continue_sheets': True,
         })['document']
@@ -128,14 +134,99 @@ def build_drawing(out_dir):
         doc = execute(doc, 'auto_balloons', {
             'sheet': 's1', 'components': rows, 'layout': 'square', 'skip_untargeted': bool(tips),
         })['document']
+    doc = sign_drawn(doc)
+    if step:
+        doc = first_draft_annotations(doc, step, part)
+    return doc
+
+
+def is_part_drawing(rows):
+    """True for one part (one BOM row placed once, or none): it gets a part drawing with full dimensions and hole
+    callouts; anything else is an assembly (ADR-006, ADR-086)."""
+    if not rows:
+        return True
+    return len(rows) == 1 and float(rows[0].get('qty') or 1) <= 1
+
+
+def sign_drawn(doc, today=None, initials=None):
+    """DRAWN is filled when the drawing is made: the engineer's initials and today's date (Daniel 2026-12-12: the
+    whole title block is filled at save except REV, APPROVED BY and its date, which the vault stamps at release;
+    ADR-121). The initials come from the engineer's drawing-initials setting (ADR-082's offline fallback until the
+    add-in reads them from the IAP login); none set leaves DRAWN blank and the drawing check says so."""
+    import datetime
+    from sheet2d.settings import bad_initials, read_initials
+    who = (initials if initials is not None else read_initials()).strip().upper()
+    if not who or bad_initials(who):
+        return doc
+    when = today or datetime.date.today().isoformat()
+    doc = execute(doc, 'set_title', {'field': 'drawn', 'value': who})['document']
+    return execute(doc, 'set_title', {'field': 'drawn_date', 'value': when})['document']
+
+
+def _occupied(drawing, sheet):
+    """(rectangles already taken on the first sheet: title block, tolerance block, rev log, BOM and every element;
+    bounds inside the border)."""
+    from sheet2d.canvas import BOM_COLS, BOM_COLS_COMPACT
+    from sheet2d.layoutcheck import element_box, keepouts
+    from sheet2d.model import FRAME_MARGIN, _sheet_wh, layout_bom
+    width, height = _sheet_wh(drawing, sheet)
+    occupied = [rect for _name, rect in keepouts(drawing, sheet, 0, width, height)]
+    occupied += [b for b in (element_box(drawing, el) for el in sheet.get('elements') or []) if b]
+    for seg in layout_bom(drawing)['segments']:
+        if seg.get('sheet') == sheet.get('id') and seg.get('rows'):
+            w = sum(BOM_COLS_COMPACT if seg.get('anchor') == 'bottom_left' else BOM_COLS)
+            occupied.append((seg['x1'] - w, seg['bottom'], seg['x1'], seg['ytop']))
+    m = FRAME_MARGIN + 1.0
+    return occupied, (m, m, width - m, height - m)
+
+
+def first_draft_annotations(doc, step, part):
+    """Overall dimensions on every drawing (a part's in full, an assembly's as reference sizes in parentheses) and
+    hole callouts on a part, placed clear of everything already on the sheet (ADR-121, `sheet2d.autodims`)."""
+    from sheet2d.annotate import hole_callout_lines
+    from sheet2d.autodims import hole_callout_jobs, overall_dims, place_text
+    from sheet2d.layoutcheck import element_box
+    from sheet2d.model import DrawingDocument
+    drawing = DrawingDocument.from_dict(doc)
+    sheet = drawing.sheets[0]
+    occupied, bounds = _occupied(drawing, sheet)
+    # the two dimensioned views themselves do not block their own dimensions
+    own = [element_box(drawing, el) for el in sheet.get('elements') or [] if el.get('id') in ('v_front', 'v_right')]
+    blocked = [r for r in occupied if r not in own]
+    for args in overall_dims(drawing, sheet, reference=not part, blocked=blocked, bounds=bounds):
+        doc = execute(doc, 'place_dimension', dict(args, sheet='s1'))['document']
+    if not part:
+        return doc
+    try:
+        from vieweng.holes import hole_groups
+        groups = hole_groups(step)
+    except Exception:  # noqa: BLE001 - no hole finder: the drawing keeps its views and dimensions
+        return doc
+    drawing = DrawingDocument.from_dict(doc)
+    sheet = drawing.sheets[0]
+    jobs, _skipped = hole_callout_jobs(drawing, sheet, groups)
+    occupied, bounds = _occupied(drawing, sheet)
+    for args, tip, right in jobs:
+        lines = hole_callout_lines(args, drawing.hole_tol, drawing.properties)
+        x, y = place_text(lines, tip, right, occupied, bounds)
+        doc = execute(doc, 'place_hole_callout', dict(args, sheet='s1', x=x, y=y, ax=tip[0], ay=tip[1]))['document']
+        drawing = DrawingDocument.from_dict(doc)
+        el = next((e for sh in drawing.sheets for e in sh.get('elements') or [] if e.get('id') == args['id']), None)
+        box = element_box(drawing, el) if el else None
+        if box:
+            occupied.append(box)
     return doc
 
 
 def balloon_tips(doc, step, view_id='v_trimetric'):
-    """{component name: {'x', 'y'}}: a point on each part that shows in the trimetric view, in sheet millimetres
-    (ADR-085: balloons only on visible parts, the leader tip on the part). A part placed more than once takes the
-    copy that shows most. {} when the view or the part picture is missing."""
+    """{component name: {'x', 'y'}}: a leader tip on each part that shows in the trimetric view, in sheet millimetres
+    (ADR-085, ADR-121). The tip sits on a drawn line of that part's own outline where it has one (handbuilt-cad
+    DRAWING-RULES 24), spread at least 4 mm from the other tips where the part allows (`autodraft.choose_anchors`);
+    a part with no such line keeps a point well inside its colour. A part placed more than once takes the copy that
+    shows most. {} when the view or the part picture is missing."""
     from sheet2d.annotate import scale_value
+    from sheet2d.autodraft import BAL_MIN_PTS, PointGrid, choose_anchors, line_points, on_line_candidates
+    from sheet2d.autodraft import view_transform
     from sheet2d.model import DrawingDocument, resolved_view, sheet_scale
     from sheet2d.viewsheet import view_geometry
     from vieweng.owners import visible_parts
@@ -151,14 +242,27 @@ def balloon_tips(doc, step, view_id='v_trimetric'):
         return {}
     shown = resolved_view(drawing, sheet, el)
     s = float(scale_value(shown.get('scale') or sheet_scale(drawing, sheet)) or 1.0)
-    u0, u1, v0, v1 = geom['extent']
-    cx = float(shown['x']) + float(shown['w']) / 2.0
-    cy = float(shown['y']) + float(shown['h']) / 2.0
-    tips = {}
+    to_sheet = view_transform(shown, geom, s)
+    grid = None
+    if any(part.get('edge') for part in parts or []):
+        pts = line_points(geom, s)
+        grid = PointGrid([to_sheet(u, v) for u, v in pts], 1.0) if len(pts) else None
+    inner = {}
+    cands = {}
     for part in parts or []:
         name = (part.get('name') or '').strip()
-        if name and name not in tips:
-            tips[name] = {'x': cx + (part['u'] - (u0 + u1) / 2.0) * s, 'y': cy + (part['v'] - (v0 + v1) / 2.0) * s}
+        if not name or name in inner:
+            continue
+        inner[name] = to_sheet(part['u'], part['v'])
+        if grid is not None:
+            on_line = on_line_candidates([to_sheet(u, v) for u, v in part.get('edge') or []], grid)
+            if len(on_line) >= BAL_MIN_PTS:
+                cands[name] = on_line
+    chosen = choose_anchors(cands)
+    tips = {}
+    for name, (x, y) in inner.items():
+        x, y = chosen.get(name, (x, y))
+        tips[name] = {'x': x, 'y': y}
     return tips
 
 

@@ -1197,7 +1197,7 @@ def _cmd_delete_dimension(doc, args):
 def _cmd_place_hole(doc, args):
     sheet_id, existing = _owner_sheet(doc, args)
     fields = _num_fields(args, ('x', 'y', 'ax', 'ay'))
-    for key in ('dia', 'thread', 'tap_drill', 'depth', 'thread_depth', 'drill_depth', 'extra'):
+    for key in ('dia', 'thread', 'tap_drill', 'depth', 'thread_depth', 'drill_depth', 'extra', 'view'):
         if key in args:
             fields[key] = args[key]
     if 'count' in args:

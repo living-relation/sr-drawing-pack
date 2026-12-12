@@ -241,12 +241,63 @@ def draw_view_lines(sh, el, geom, scale, caption=None, min_mm=MIN_LINE_MM, small
         else:
             pts = line['pts']
         sh.pl([(cx + (p[0] - uc) * s, cy + (p[1] - vc) * s) for p in pts], sty)
+    if el.get('center_marks', True) and geom.get('name') in ORTHO_VIEWS and not geom.get('hatch'):
+        for (mu, mv), r, arc in center_marks(lines, s):
+            draw_center_mark(sh, (cx + (mu - uc) * s, cy + (mv - vc) * s), r * s, arc)
     yy = y - 2.0
     for i, text in enumerate(caption or []):
         hh = VIEW_CAPTION_H if i == 0 and not text.startswith('SCALE ') else VIEW_SUB_H
         sh.txt(x + w / 2, yy, text, h=hh, bold=(hh == VIEW_CAPTION_H), va='top')
         yy -= hh * 1.6
     return dropped
+
+
+ORTHO_VIEWS = ('front', 'top', 'right', 'left', 'back', 'bottom')
+MARK_MIN_R_MM = 0.6        # a circle smaller than this on paper gets no centre mark
+MARK_ARC_SWEEP = 150.0     # an arc of this many degrees or more gets one (handbuilt-cad DRAWING-RULES 15)
+
+
+def center_marks(lines, scale):
+    """[((u, v), r, is_arc)]: one centre mark per visible hole or round (full circle, or arc of 150 deg or more),
+    seen end-on in an orthographic view (handbuilt-cad DRAWING-RULES 15, `dwg.circle_marks` / `centermark`; credit:
+    handbuilt-cad, read-only, ADR-009). Circles sharing a centre (a counterbore) get one mark, sized to the largest."""
+    import math
+    marks = []
+    for line in lines:
+        if line.get('style') not in ('vis', 'thin'):
+            continue
+        if line['kind'] == 'circle':
+            arc = False
+        elif line['kind'] == 'arc' and abs(line['a1'] - line['a0']) >= math.radians(MARK_ARC_SWEEP) - 1e-6:
+            arc = True
+        else:
+            continue
+        r = float(line['r'])
+        if r * scale < MARK_MIN_R_MM:
+            continue
+        c = (float(line['c'][0]), float(line['c'][1]))
+        tol = max(0.05 / max(scale, 1e-9), 1e-4)
+        for i, (mc, mr, marc) in enumerate(marks):
+            if abs(mc[0] - c[0]) <= tol and abs(mc[1] - c[1]) <= tol:
+                if r > mr:
+                    marks[i] = (mc, r, marc and arc)
+                elif not arc:
+                    marks[i] = (mc, mr, False)
+                break
+        else:
+            marks.append((c, r, arc))
+    return marks
+
+
+def draw_center_mark(sh, c, r, arc=False, ext=2.0):
+    """A centre mark: a cross through the centre running `ext` mm past a hole, or a short cross on an arc or a
+    small hole (handbuilt-cad `dwg.centermark`)."""
+    L = r + ext
+    if r < 1.2 or arc:
+        L = min(r + ext, 2.5) if arc else 2.5
+    x, y = c
+    sh.line((x - L, y), (x + L, y), 'ctr')
+    sh.line((x, y - L), (x, y + L), 'ctr')
 
 
 def _ellipse_pts(line, n):
