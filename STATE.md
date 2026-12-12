@@ -2,7 +2,7 @@
 Repo: sr-drawing-pack
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: 9cceafb
-Updated: 2026-12-12 -- Claude Code (feeders 118/119/121/122 combined; ADR-126 stamp_map, ADR-127 no engine DXF)
+Updated: 2026-12-12 -- Claude Code (state refresh + cleanup check after PRs #115-#124; #117 still open)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": the SR Drawing button makes the whole first package (ADR-085)
@@ -15,16 +15,16 @@ Updated: 2026-12-12 -- Claude Code (feeders 118/119/121/122 combined; ADR-126 st
 
 ## Active Blocker
 - Status: NONE
-- Detail: none. IAP's explode file (ADR-108 Phase 1) is done and on staging since 2026-12-09, so Phase 2 can start;
-  install-step sheets (ADR-085) wait on Phase 2 (engineer's own groups and line picks, see BACKLOG).
+- Detail: none. Install-step sheets (ADR-085) wait on ADR-108 Phase 2 (IAP explode file is on staging since 2026-12-09).
 
 ## Next Single Step
-- [NEXT] ADR-108 Phase 2: 3D explode window in the desktop editor (axis-locked drag, multi-select, step list, undo,
-  ADR-111 line rules), saved to the IAP explode file (format fixed: `cad/views/<model path>.explode.json`, BACKLOG 2026-12-11; not started).
+- [NEXT] When #117 (ADR-121 auto layout) lands: open the batch PR feat/claude/drawing-pack -> main (Daniel merges,
+  merge commit, keep the branch), tag engine v0.2.0, move the IAP pin (BACKLOG ADR-127); then ADR-108 Phase 2.
 
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: full handoff in archives/STATE-handoff-sr-drawing-pack-20261211.md
 - Latest_ADR: ADR-127 (no engine DXF, PR #123/#124); ADR-123..125 merged with PRs #120-#122
-- Last_Cleanup: 2026-12-12 @ 1ded19a; workstation-core 6da010d (core version)
+- Last_Cleanup: 2026-12-12 @ b1b6e28; workstation-core 6da010d (core version)
+- Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: V1
