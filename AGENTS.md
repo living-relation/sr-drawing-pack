@@ -146,8 +146,9 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
   starts with `SRDP_SCRATCH`, and close only that.
 - Never call sheets or views APIs on a drawing that has no model reference. It hung Fusion once.
 - `execute_python` runs on Fusion's main thread: a hang kills the MCP. Keep calls short.
-- Local Fusion Desktop has its own app lock, `fusion-desktop` (ADR-054): take it before a script run in the Fusion app or
-  driving the app, check in every 10 min, release when done (workstation `instructions/projects-AGENTS.md`, section 5).
+- Local Fusion Desktop has its own app lock, `fusion-desktop` (ADR-054, ADR-133): take it before a script run in the Fusion app or
+  driving the app, check in every 10 min, release when done (handbuilt-cad plugin `CAD-RULES.md`, "App locks";
+  tool `tools/app-lock/app-lock.ps1`).
 - Tests and exports use local desktop Fusion, the way engineers will use the app, not Fusion Compute (ADR-042).
 - Do not start or stop the workstation workers.
 - Nothing is installed into Fusion's AddIns folder until Daniel approves an iteration. When approved,
@@ -159,9 +160,12 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
 - Never run Fusion or CAD jobs on DRG-Laptop. Work-PC jobs run under keep-awake. No part IDs in chat.
 
 ## Asking Daniel
-- Every question ID is one capital letter plus one digit, never more than 2 characters (A1 ... Z9); every choice is one lower-case letter (A1a, A1b), with a recommendation (Daniel, 2026-11-24). IDs still come from the one counter (`Question_Counter`, coordinator-kit); old H<n> IDs keep their meaning. Never ask what DECISIONS,
+- Every question ID is one capital letter plus one digit, never more than 2 characters (A1 ... Z9); every choice is one lower-case letter (A1a, A1b), with a recommendation (Daniel, 2026-11-24), marked with ⭐ right after its letter (`a) ⭐ ...`), and only that choice (workstation D-2026-11-28-rec-marker). IDs still come from the one counter (`Question_Counter`, coordinator-kit); old H<n> IDs keep their meaning. Never ask what DECISIONS,
   SPEC or STATE already answers.
 - Questions are listed by ID only, never numbered (Daniel, 2026-11-25).
 - When only one choice really moves the project forward, take it and say so; do not ask (Daniel, 2026-11-25, ADR-055).
+  The same goes for a common-sense design choice where the recommendation is the clear winner (fits the ADRs and rules,
+  can be changed later): pick it and say why in one line. Still ask about big direction changes, real tradeoffs and
+  steps that cannot be undone (workstation D-2026-12-02-clear-winner-picks).
 - Every reply uses workstation-core concise mode (Done / Found / Next / Open); it is always on and never turned off (Daniel, 2026-11-25).
 - Daniel does not read code or patch files: fix the problem on a branch + PR and explain what it was in plain words (Daniel, 2026-11-25).
