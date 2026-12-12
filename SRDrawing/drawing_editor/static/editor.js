@@ -68,26 +68,27 @@ function load(next) {
   draw();
 }
 
-// ---- sign-in (ADR-128): only sparkCAD Engineers edit; the server decides who is one ----
-function viewOnly() {
-  return !!(scene && scene.access && !scene.access.can_edit);
-}
-
+// ---- sign-in (ADR-128, ADR-130): only sparkCAD Engineers get past the card; the server decides who is one.
+// Anyone else sees only the message and a link to sparkCAD, where Read-only users view and download drawings.
 function signin() {
   var a = scene.access;
   $('signin').hidden = !scene.locked;
-  document.body.classList.toggle('view-only', viewOnly());
-  $('view-only-bar').hidden = !(a && a.can_view && !a.can_edit);
-  $('view-only-bar').textContent = a && a.can_view && !a.can_edit ? a.message : '';
   $('who').innerHTML = a && a.email ? 'Signed in: <b>' + esc(a.email) + '</b> &middot; ' + esc(a.label) +
       (a.until ? ' &middot; until ' + esc(a.until) : '') : '';
   if (!scene.locked) return false;
   $('signin-msg').textContent = a.message;
   $('signin-msg').className = 'muted';
+  sparkcadLink(a);
   $('signin-fields').hidden = !a.can_sign_in;
   $('signin-hours').textContent = 'You stay signed in until the editor closes or ' + a.hours + ' hours pass.';
   ($('signin-email').value ? $('signin-password') : $('signin-email')).focus();
   return true;
+}
+
+function sparkcadLink(a) {
+  var url = a && a.sparkcad_url;
+  $('signin-link').hidden = !url;
+  if (url) $('signin-sparkcad').href = url;
 }
 
 $('signin-form').addEventListener('submit', function (e) {
@@ -100,6 +101,7 @@ $('signin-form').addEventListener('submit', function (e) {
     if (r && r.signed_in && !r.signed_in.can_view) {
       $('signin-msg').textContent = r.signed_in.message;
       $('signin-msg').className = 'muted bad';
+      sparkcadLink(r.signed_in);
     } else {
       say('Signed in as ' + esc(r.signed_in.email) + ' (' + esc(r.signed_in.label) + ').');
     }
@@ -215,7 +217,6 @@ function followers(id) {
 
 function onDown(e) {
   var svg = e.currentTarget;
-  if (viewOnly()) return;      // ADR-128: Read-only looks, never drags
   if (e.button === 2) return;  // right-click opens the BOM row menu (contextmenu)
   if (exDraw) { exClick(svg, e); e.preventDefault(); return; }
   var view = e.target.closest('[data-view]');
@@ -943,7 +944,6 @@ function bomCells(sel) {
     input.dataset.key = sel.key;
   }
   input.classList.toggle('edited', !!sel.mfr_edited);
-  input.disabled = viewOnly();
   $('mfr-linked').textContent = sel.mfr_edited
     ? '* Typed. Part file value: ' + (sel.mfr_linked || '(blank)') + '. Right-click the row: Reset to linked.'
     : (sel.mfr_linked ? 'From the part file.' : 'Blank: the part has no MFR P/N saved. You may type one.');
@@ -980,7 +980,6 @@ function onRowMenu(e) {
 }
 
 function showRowMenu(key, x, y) {
-  if (viewOnly()) return;
   var row = rowByKey(key);
   var review = reviewOf(key);
   var menu = $('bom-menu');
@@ -1282,10 +1281,10 @@ $('bang').addEventListener('click', function () { $('sugs').scrollIntoView({bloc
 document.addEventListener('keydown', function (e) {
   if (x3d) return; // the 3D explode window has its own keys
   var typing = /^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '');
-  if (scene && (scene.locked || viewOnly())) return;
+  if (scene && scene.locked) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); run('undo'); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); return; }
-  if (typing || !scene || scene.locked || viewOnly()) return;
+  if (typing || !scene || scene.locked) return;
   if ((e.key === 'Delete' || e.key === 'Backspace') && scene.selected_view) {
     e.preventDefault();
     run('delete_view', {id: scene.selected_view});

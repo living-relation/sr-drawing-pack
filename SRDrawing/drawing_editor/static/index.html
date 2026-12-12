@@ -10,7 +10,7 @@
   html, body { margin: 0; height: 100%; }
   body {
     font-family: "DejaVu Sans", sans-serif; font-size: 13px; color: #1c1c1c; background: #eceae4;
-    display: grid; grid-template-rows: auto auto auto 1fr auto; height: 100vh;
+    display: grid; grid-template-rows: auto auto 1fr auto; height: 100vh;
   }
   header, nav, footer {
     display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: #f7f6f2;
@@ -131,7 +131,7 @@
   .mv-card .mv-wait { display: grid; place-items: center; aspect-ratio: 150 / 110; color: #777; font-size: 11px; }
   #sheet.drop-on svg { outline: 2px dashed #2a6fdb; }
   #status.bad { color: #8a1f1f; }
-  /* ADR-128: sign-in card, who is signed in, view only for Read-only */
+  /* ADR-128/130: sign-in card and who is signed in; only Engineers get past the card */
   #signin { position: fixed; inset: 0; background: #d5d1c8; display: grid; place-items: center; z-index: 10; }
   #signin[hidden] { display: none; }
   #signin form { background: #fff; border: 1px solid #cfcabe; border-radius: 6px; padding: 18px 22px; width: 380px;
@@ -142,11 +142,8 @@
   #signin-msg.bad { color: #8a1f1f; }
   #who { color: #555; font-size: 12px; }
   #who b { color: #1c1c1c; }
-  #view-only-bar { background: #fff3c4; border-bottom: 1px solid #c9b25a; padding: 5px 12px; }
-  #view-only-bar[hidden] { display: none; }
-  body.view-only .edit { display: none !important; }
-  body.view-only main { grid-template-columns: 1fr; }
-  body.view-only aside { display: none; }
+  #signin-link { font-size: 15px; margin: 10px 0; }
+  #signin-link[hidden] { display: none; }
   #status a { color: #1c4fa0; }
 </style>
 </head>
@@ -156,24 +153,23 @@
   <span id="file"></span>
   <span class="spacer"></span>
   <span id="who"></span>
-  <button id="open" class="edit" type="button" title="Open a drawing file">Open&hellip;</button>
-  <button id="open-vault" class="edit" type="button" title="Check a drawing out of sparkCAD and open it here; Save to vault checks it back in">Open from vault&hellip;</button>
-  <button id="save" class="edit" type="button" title="Save (Ctrl+S)">Save</button>
-  <button id="save-as" class="edit" type="button">Save as&hellip;</button>
+  <button id="open" type="button" title="Open a drawing file">Open&hellip;</button>
+  <button id="open-vault" type="button" title="Check a drawing out of sparkCAD and open it here; Save to vault checks it back in">Open from vault&hellip;</button>
+  <button id="save" type="button" title="Save (Ctrl+S)">Save</button>
+  <button id="save-as" type="button">Save as&hellip;</button>
   <button id="pdf" type="button">Export PDF</button>
-  <button id="undo" class="edit" type="button" title="Undo (Ctrl+Z)">Undo</button>
+  <button id="undo" type="button" title="Undo (Ctrl+Z)">Undo</button>
   <button id="vault" type="button" class="primary edit" title="Send this drawing to the vault when it is ready" hidden>Save to vault&hellip;</button>
   <label>Zoom <select id="zoom">
     <option value="fit">Fit</option><option value="0.5">50%</option>
     <option value="1">100% (true size)</option><option value="1.5">150%</option><option value="2">200%</option>
   </select></label>
-  <label class="edit" title="How the editor opens next time from SR Drawing">Open as <select id="editor-window"></select></label>
+  <label title="How the editor opens next time from SR Drawing">Open as <select id="editor-window"></select></label>
 </header>
-<div id="view-only-bar" hidden></div>
 <nav>
   <span id="tabs"></span>
-  <button id="add-sheet" class="edit" type="button">+ Sheet</button>
-  <button id="remove-sheet" class="edit" type="button">Remove sheet</button>
+  <button id="add-sheet" type="button">+ Sheet</button>
+  <button id="remove-sheet" type="button">Remove sheet</button>
 </nav>
 <main>
   <div id="sheet" class="fit"></div>
@@ -237,7 +233,7 @@
     <p id="part" class="muted">Click a BOM row.</p>
     <div id="bom-cells" hidden>
       <table class="cells"><tbody id="bom-cell-rows"></tbody></table>
-      <label class="scale-row mfr-row" title="The one BOM cell you can type (ADR-133). Enter applies it."><span>MFR P/N</span><input id="mfr-input" class="edit" type="text" maxlength="80" spellcheck="false"></label>
+      <label class="scale-row mfr-row" title="The one BOM cell you can type (ADR-133). Enter applies it."><span>MFR P/N</span><input id="mfr-input" type="text" maxlength="80" spellcheck="false"></label>
       <p id="mfr-linked" class="muted"></p>
       <p class="muted">Locked cells come from the part file: change them in the model, then click SR Drawing. Right-click a row for Reset to linked.</p>
     </div>
@@ -318,6 +314,7 @@
   <form id="signin-form">
     <h2>Sign in to sparkCAD</h2>
     <p id="signin-msg" class="muted"></p>
+    <p id="signin-link" hidden><a id="signin-sparkcad" target="_blank" rel="noopener">Open sparkCAD</a></p>
     <div id="signin-fields">
       <label>sparkCAD email <input id="signin-email" type="email" autocomplete="username"></label>
       <label>Password <input id="signin-password" type="password" autocomplete="current-password"></label>
