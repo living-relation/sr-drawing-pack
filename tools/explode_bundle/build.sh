@@ -11,7 +11,7 @@
 #
 #   tools/explode_bundle/build.sh <IAP apps/spark_cad/src/features/viewer3d folder> <IAP commit> [out folder]
 #
-# Needs Node and esbuild (esbuild on PATH, else npx esbuild). three.js is installed into tools/explode_bundle/node_modules
+# Needs Node; esbuild 0.24.2 is used (on PATH when that version, else npx esbuild@0.24.2). three.js is installed into tools/explode_bundle/node_modules
 # (git-ignored) at THREE_VERSION, which must match "three" in IAP apps/spark_cad/package.json. The sparkCAD files are
 # copied into tools/explode_bundle/iap/ (git-ignored).
 set -eu
@@ -29,7 +29,11 @@ if [ "$(node -p "try{require('$here/node_modules/three/package.json').version}ca
   npm install --prefix "$here" --no-save --no-audit --no-fund "three@$THREE_VERSION" >/dev/null
 fi
 sums() { (cd "$here/iap" && for f in "$@"; do sha256sum "$f" | sed 's#^\([0-9a-f]*\)  .*/\(.*\)$#//   \1  \2#'; done); }
-esb="npx --yes esbuild"; command -v esbuild >/dev/null && esb=esbuild
+# One esbuild version, so the same sources always build the same bytes (a newer esbuild writes class fields
+# differently, and the planner copy's bytes would change with nothing changed in sparkCAD).
+ESBUILD_VERSION=0.24.2
+esb="npx --yes esbuild@$ESBUILD_VERSION"
+command -v esbuild >/dev/null && [ "$(esbuild --version)" = "$ESBUILD_VERSION" ] && esb=esbuild
 
 data_sums=$(sums $(for f in $DATA; do echo "data/$f.ts"; done))
 banner="// SR Drawing explode planner (ADR-123): sparkCAD's explode planner, groups and smart lines (IAP commit $commit,

@@ -112,7 +112,9 @@ def render_sheets(doc):
             elif kind == 'balloon':
                 number = item_of(doc, el.get('bom_key'))
                 if number is not None:
-                    draw_balloon(canvas, float(el['x']), float(el['y']), float(el['ax']), float(el['ay']), number)
+                    from .partpick import balloon_tip   # a balloon on a part follows the part (ADR-131)
+                    ax, ay = balloon_tip(doc, el)
+                    draw_balloon(canvas, float(el['x']), float(el['y']), ax, ay, number)
             elif kind == 'note_flag':
                 number = note_number(doc, el.get('note_key'))
                 if number is not None:

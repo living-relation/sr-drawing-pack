@@ -24,8 +24,8 @@ NEW_VIEW_FRAME = {'w': 120.0, 'h': 90.0}
 SPLIT_AT = {'anchor': 'free', 'x1': 412.0, 'ytop': 245.0, 'max_height': 60.0}
 # Accepted detail views: just above the section view, then to its left.
 DETAIL_SLOTS = ((312.0, 176.0, 78.0, 32.0), (220.0, 176.0, 78.0, 32.0))
-ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'accept_suggestion', 'reset_bom_mfr',
-                'check_bom_row',
+ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'delete_balloon', 'accept_suggestion',
+                'reset_bom_mfr', 'check_bom_row',
                 'dismiss_suggestion', 'set_view_options', 'set_view_preset',
                 'add_explode_line', 'delete_explode_line', 'explode_lines_to_hand',
                 # Smart dimensions tied to the model (ADR-135, Daniel X6a 2026-12-12)
@@ -280,6 +280,58 @@ class Session(object):
             return out['document'], out['result']
         return self._edit(change)
 
+    # ---- balloons on parts (ADR-131, ADR-100) ----
+    def _part_at(self, a):
+        from sheet2d.model import item_of
+        from sheet2d.partpick import part_at
+        if self.step is None:
+            raise ValueError('open the drawing with its model to put balloons on parts')
+        sheet, el = links.find_view(self.doc, a['view'])
+        doc = DrawingDocument.from_dict(self.doc)
+        got = part_at(self.step, doc, el, float(a['x']), float(a['y']))
+        got['item'] = item_of(doc, got['bom_key']) if got['bom_key'] else None
+        got['sheet'] = sheet.get('id')
+        return got
+
+    def _balloon_part(self, a):
+        """A balloon on the part under (x, y) on a view: its leader tip there, its number the part's BOM item,
+        its bubble at (bx, by) (default up and to the right). The balloon stays linked to the part."""
+        from sheet2d.partpick import link_for
+        from sheet2d.viewsheet import view_geometry
+        got = self._part_at(a)
+        if got['solid'] is None:
+            raise ValueError('no part there: click on a part of the view')
+        if not got['bom_key']:
+            raise ValueError('%s has no BOM row, so a balloon on it would have no item number'
+                             % (got['name'] or 'this part'))
+        _s, el = links.find_view(self.doc, a['view'])
+        link = link_for(el, view_geometry(el.get('geom')), got['solid'], got['u'], got['v'])
+        x, y = float(a['x']), float(a['y'])
+        if a.get('bx') is not None and a.get('by') is not None:
+            bx, by = float(a['bx']), float(a['by'])
+        else:
+            # The bubble goes out past the drawing, clear of the parts and the other balloons.
+            from sheet2d.partpick import bubble_spot
+            from sheet2d.model import item_of
+            taken = [((float(e['x']), float(e['y'])), e) for s in self.doc['sheets'] for e in s.get('elements') or []
+                     if e.get('type') == 'balloon' and s.get('id') == got['sheet']]
+            from sheet2d.commands import _balloon_blockers
+            from sheet2d.model import size_of
+            d = DrawingDocument.from_dict(self.doc)
+            sheet = next(s for s in d.sheets if s.get('id') == got['sheet'])
+            frames = [(float(e['x']), float(e['y']), float(e['x']) + float(e['w']), float(e['y']) + float(e['h']))
+                      for e in sheet.get('elements') or [] if e.get('type') == 'view']
+            blocked = [r for r in _balloon_blockers(d, sheet, None) if r not in frames]   # views are not blockers
+            spec = size_of(d, sheet.get('size') or 'B')
+            bounds = (10.0, 10.0, float(spec['width']) - 10.0, float(spec['height']) - 10.0)
+            from sheet2d.canvas import balloon_radius
+            radius = balloon_radius(got['item'] or '')
+            taken = [(tx, ty, balloon_radius(item_of(d, e.get('bom_key')) or '')) for (tx, ty), e in taken]
+            bx, by = bubble_spot(self.step, d, el, x, y, radius=radius, taken=taken, blocked=blocked, bounds=bounds)
+        made = self._engine('place_balloon', {'sheet': got['sheet'], 'bom_key': got['bom_key'], 'view': a['view'],
+                                              'x': bx, 'y': by, 'ax': x, 'ay': y, 'link': link})
+        return dict(made, name=got['name'])
+
     # ---- commands ----
     def command(self, name, args=None):
         """Run one command; returns its result. Raises ValueError for a bad command or bad arguments."""
@@ -319,10 +371,19 @@ class Session(object):
         if name == 'replan_exploded':
             return self._edit(self.explode.replan)
         if name == 'explode_editor_data':
-            # The 3D explode window (ADR-129) opens on one exploded view: read-only.
-            return self.explode.editor_data(self.doc, a['id'])
+            # The 3D explode window (ADR-129) opens on one exploded view or a saved explode state: read-only.
+            return self.explode.editor_data(self.doc, a.get('id'), a.get('state'))
+        if name == 'rename_explode_state':
+            return self._edit(lambda d: self.explode.rename_state(d, a))
+        if name == 'delete_explode_state':
+            return self._edit(lambda d: self.explode.delete_state(d, a))
         if name == 'set_explode_steps':
             return self._edit(lambda d: self.explode.set_steps(d, a))
+        if name == 'part_at':
+            # Which part, and which BOM item, is under a point on a view (ADR-131): read-only.
+            return self._part_at(a)
+        if name == 'balloon_part':
+            return self._balloon_part(a)
         if name == 'set_explode_lines':
             _s, el = links.find_view(self.doc, a['id'])
             if el.get('kind') != 'exploded':
@@ -538,6 +599,7 @@ class Session(object):
                 docio.save(self.doc, files['drawing_source'], source=self.source)
         files['drawing_pdf'] = exports.export_pdf(self.doc, self._beside('.pdf'))['path']
         self.exports['pdf'] = files['drawing_pdf']
+        note = self._explode_pair(files)
         attachments = {r: p for r, p in (a.get('attachments') or {}).items() if r in package.OUTSIDE_ROLES and p}
         out_root = os.path.join(self.work['folder'], 'packages')
         try:
@@ -550,8 +612,30 @@ class Session(object):
             raise ValueError('Not saved to the vault: %s' % e)
         except (package.PackageError, vault_client.VaultError) as e:
             raise ValueError('Not saved to the vault: %s' % e)
-        return {'vault': {'folder': res['folder'], 'message': res['message'],
+        return {'vault': {'folder': res['folder'], 'message': res['message'] + note,
                           'uploaded': res['upload'] is not None}}
+
+    def _explode_pair(self, files):
+        """ADR-136: the drawing's named explode states and the 3D copy they were made on go with Save to vault, so
+        sparkCAD's viewer can play them. Adds them to `files`; returns a note for the message ('' when sent or when
+        the drawing has no state)."""
+        from drawing_editor import explode_export
+        from drawing_editor.explode_panel import states_of
+        if not states_of(self.doc):
+            return ''
+        panel = self.explode
+        if panel.state == 'building':
+            panel.wait()
+        if not panel.copy or not panel.sha:
+            return ' Explode states not sent to sparkCAD: the 3D copy of the model is not ready (%s).' % (
+                panel.error or panel.state)
+        base = os.path.splitext(os.path.basename(files['drawing_pdf']))[0]
+        pair = explode_export.write_pair(self.doc, panel.copy, panel.sha,
+                                         os.path.join(os.path.dirname(files['drawing_pdf']), 'explode'), base)
+        if not pair:
+            return ' Explode states not sent to sparkCAD: none was made on this version of the model.'
+        files.update(pair)
+        return ''
 
     def _open_from_vault(self, a):
         """Open from vault (T4a, ADR-112): sparkCAD checks the item out to the engineer; its .srdrawing and STEP

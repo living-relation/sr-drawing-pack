@@ -32,6 +32,8 @@ export interface EditorInput {
   picks?: Record<string, boolean>;
   /** solid index -> part name, for every solid whose steps the engineer made or changed */
   edited?: Record<string, string>;
+  /** solid indexes the engineer hid (X4a): not drawn, no steps or lines shown for them */
+  hidden?: number[];
   lineMode?: LineMode;
 }
 
@@ -44,6 +46,7 @@ export interface EditorState {
   canUndo: boolean;
   canRedo: boolean;
   edited: number;
+  hidden: number;
 }
 
 export interface EditorResult {
@@ -52,6 +55,9 @@ export interface EditorResult {
   /** each picked part's name, so a pick stays on its part over a model change */
   pick_names: Record<string, string>;
   edited: Record<string, string>;
+  /** hidden solids, and their names so a hidden part stays hidden over a model change */
+  hidden: number[];
+  hidden_names: Record<string, string>;
   lines: Record<'simple' | 'all', Vec3[][]>;
 }
 
@@ -88,6 +94,9 @@ interface Model {
   /** solid -> its part ids (pieces) */
   pieces: Map<number, string[]>;
   names: Map<number, string>;
+  /** the view's own parts (its `shown`) */
+  base: Set<string>;
+  /** what is drawn now: the view's parts less the hidden ones */
   shown: Set<string>;
 }
 
@@ -105,7 +114,11 @@ function readModel(copy: ArrayBuffer, fileName: string, shown: number[] | null):
     if (p.id === `p${s}` || !names.has(s)) names.set(s, (p.name || `Part ${s + 1}`).replace(/\s*:\d+$/, ''));
     if (!keep || keep.has(s)) vis.add(p.id);
   }
-  return { model, pieces, names, shown: vis };
+  return { model, pieces, names, base: vis, shown: new Set(vis) };
+}
+
+function hideIn(m: Model, hidden: Set<number>) {
+  m.shown = new Set([...m.base].filter((id) => !hidden.has(solidOf(id))));
 }
 
 function partPaths(m: Model, paths: Paths, extra: { solids: Set<number>; step: Vec3 } | null): Map<string, Vec3[]> {
@@ -139,15 +152,17 @@ const outSteps = (p: Paths): Record<string, Vec3[]> => {
 
 /** The smart lines for steps the engineer edited, without the window (after a model change keeps hand edits). */
 export function linesFor(copy: ArrayBuffer, fileName: string, paths: Record<string, Vec3[]>, shown: number[] | null,
-                         holds: [string, string[]][], blocks: Block[], picks: Record<string, boolean> = {}) {
+                         holds: [string, string[]][], blocks: Block[], picks: Record<string, boolean> = {},
+                         hidden: number[] = []) {
   const m = readModel(copy, fileName, shown);
+  hideIn(m, new Set(hidden));
   const pk = new Map(Object.entries(picks).map(([k, v]) => [Number(k), !!v]));
   const l = linesFrom(m, toPaths(paths), holds, blocks, pk);
   const r = (lines: Vec3[][]) => lines.map((line) => line.map((p) => p.map(round) as Vec3));
   return { simple: r(l.simple), all: r(l.all) };
 }
 
-interface Snapshot { paths: Paths; picks: Map<number, boolean>; edited: Map<number, string> }
+interface Snapshot { paths: Paths; picks: Map<number, boolean>; edited: Map<number, string>; hidden: Set<number> }
 
 export class ExplodeEditor {
   readonly scene: CadScene;
@@ -156,6 +171,8 @@ export class ExplodeEditor {
   private planned: Paths;
   private picks: Map<number, boolean>;
   private edited: Map<number, string>;
+  private hidden: Set<number>;
+  private hiddenKey = '-';
   private holds: [string, string[]][];
   private blocks: Block[];
   private blockOf = new Map<number, number[]>();
@@ -174,6 +191,8 @@ export class ExplodeEditor {
     this.planned = toPaths(input.planned);
     this.picks = new Map(Object.entries(input.picks ?? {}).map(([k, v]) => [Number(k), !!v]));
     this.edited = new Map(Object.entries(input.edited ?? {}).map(([k, v]) => [Number(k), String(v)]));
+    this.hidden = new Set((input.hidden ?? []).map(Number));
+    hideIn(this.m, this.hidden);
     this.holds = input.holds ?? [];
     this.blocks = input.blocks ?? [];
     for (const b of this.blocks) {
@@ -183,7 +202,6 @@ export class ExplodeEditor {
     this.size = modelSize(this.m.model);
     this.scene = new CadScene(host);
     this.scene.load(this.m.model);
-    this.scene.setHidden(new Set(this.m.model.parts.map((p) => p.id).filter((id) => !this.m.shown.has(id))));
     this.scene.setLineBlocks(this.blocks);
     this.scene.setLineMode(input.lineMode ?? 'simple');
     this.apply();
@@ -207,11 +225,12 @@ export class ExplodeEditor {
   }
 
   // ---- what the page lists ----
-  parts(): { solid: number; name: string; shown: boolean; edited: boolean; pick: boolean | null; steps: number }[] {
+  parts(): { solid: number; name: string; shown: boolean; hidden: boolean; edited: boolean; pick: boolean | null; steps: number }[] {
     return [...this.m.pieces.keys()].sort((a, b) => a - b).map((s) => ({
       solid: s,
       name: this.m.names.get(s) ?? `Part ${s + 1}`,
-      shown: (this.m.pieces.get(s) ?? []).some((id) => this.m.shown.has(id)),
+      shown: (this.m.pieces.get(s) ?? []).some((id) => this.m.base.has(id)),
+      hidden: this.hidden.has(s),
       edited: this.edited.has(s),
       pick: this.picks.has(s) ? this.picks.get(s)! : null,
       steps: (this.paths.get(s) ?? []).length,
@@ -227,6 +246,7 @@ export class ExplodeEditor {
       canUndo: this.undoStack.length > 0,
       canRedo: this.redoStack.length > 0,
       edited: this.edited.size,
+      hidden: this.hidden.size,
     };
   }
 
@@ -253,8 +273,12 @@ export class ExplodeEditor {
   }
 
   // ---- edits (each one undo step) ----
+  private snap(): Snapshot {
+    return { paths: copySteps(this.paths), picks: new Map(this.picks), edited: new Map(this.edited), hidden: new Set(this.hidden) };
+  }
+
   private remember() {
-    this.undoStack.push({ paths: copySteps(this.paths), picks: new Map(this.picks), edited: new Map(this.edited) });
+    this.undoStack.push(this.snap());
     if (this.undoStack.length > 200) this.undoStack.shift();
     this.redoStack = [];
   }
@@ -262,10 +286,13 @@ export class ExplodeEditor {
   private restore(from: Snapshot[], to: Snapshot[]) {
     const s = from.pop();
     if (!s) return;
-    to.push({ paths: copySteps(this.paths), picks: new Map(this.picks), edited: new Map(this.edited) });
+    to.push(this.snap());
     this.paths = s.paths;
     this.picks = s.picks;
     this.edited = s.edited;
+    this.hidden = s.hidden;
+    hideIn(this.m, this.hidden);
+    this.selected = this.selected.filter((x) => !this.hidden.has(x));
     this.apply();
   }
 
@@ -369,6 +396,26 @@ export class ExplodeEditor {
     this.apply();
   }
 
+  /** Hide these parts (true) or show them again (false): one undo step. A hidden part is not drawn in the window
+   * or on the sheet, and has no explode line. */
+  setHidden(solids: number[], hide: boolean) {
+    const change = solids.filter((s) => this.m.pieces.has(s) && this.hidden.has(s) !== hide);
+    if (!change.length) return;
+    this.remember();
+    for (const s of change) {
+      if (hide) this.hidden.add(s);
+      else this.hidden.delete(s);
+    }
+    hideIn(this.m, this.hidden);
+    if (hide) this.selected = this.selected.filter((s) => !this.hidden.has(s));
+    this.apply();
+  }
+
+  /** Show every hidden part again. */
+  showAll() {
+    this.setHidden([...this.hidden], false);
+  }
+
   setLineMode(mode: LineMode) {
     this.scene.setLineMode(mode);
   }
@@ -386,18 +433,32 @@ export class ExplodeEditor {
     }
     const edited: Record<string, string> = {};
     for (const [s, v] of [...this.edited].sort((a, b) => a[0] - b[0])) edited[String(s)] = v;
+    const hidden = [...this.hidden].sort((a, b) => a - b);
+    const hidden_names: Record<string, string> = {};
+    for (const s of hidden) hidden_names[String(s)] = this.m.names.get(s) ?? '';
     const l = linesFrom(this.m, this.paths, this.holds, this.blocks, this.picks);
     const r = (lines: Vec3[][]) => lines.map((line) => line.map((p) => p.map(round) as Vec3));
-    return { paths: outSteps(this.paths), picks, pick_names, edited, lines: { simple: r(l.simple), all: r(l.all) } };
+    return { paths: outSteps(this.paths), picks, pick_names, edited, hidden, hidden_names,
+             lines: { simple: r(l.simple), all: r(l.all) } };
   }
 
   dispose() {
     for (const f of this.off) f();
+    // renderer.dispose() keeps the WebGL context until garbage collection; a big model opened a few times in one
+    // editor session then runs the page out of memory (AOI, 1,087 parts). Drop the context at once.
+    const canvas = this.scene.domElement;
     this.scene.dispose();
+    const gl = (canvas.getContext('webgl2') || canvas.getContext('webgl')) as WebGLRenderingContext | null;
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
   }
 
   // ---- drawing ----
   private apply(extra: { solids: Set<number>; step: Vec3 } | null = null) {
+    const key = [...this.hidden].sort((a, b) => a - b).join(',');
+    if (key !== this.hiddenKey) {
+      this.hiddenKey = key;
+      this.scene.setHidden(new Set(this.m.model.parts.map((p) => p.id).filter((id) => !this.m.shown.has(id))));
+    }
     this.scene.setExplodePlan({ offsets: new Map(), paths: partPaths(this.m, this.paths, extra), holds: new Map(this.holds) });
     this.scene.setLinePicks(partPicks(this.m, this.picks));
     this.scene.setExplode(1);

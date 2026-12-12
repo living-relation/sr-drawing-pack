@@ -27,6 +27,19 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-12 · FH-200, AOI · balloons on parts + hide/show and named explode states (ADR-131)
+- Run folder: `renders/2026-12-12-balloons-states/`. Engine: editor in Chromium with no screen (SwiftShader) on the cloud
+  box (4 CPU, 16 GB), branch claude/project-thread-vtliso. Drawings: one B sheet with a BOM made from the STEP's
+  part names (FH-200 9 rows, 12 solids, 1:1 and 1:2; AOI 166 rows, 1,087 solids, 1:8).
+- `fh200-balloons.png`, `aoi-balloons.png`: "Add balloons", parts clicked in a trimetric model view and an exploded
+  view. FH-200 10 balloons, AOI 12; every number matched the part's BOM row. Click: FH-200 about 0.1 s; AOI 0.3 to
+  0.5 s after a 10.6 s first read of the exploded view.
+- `fh200-x3d-hidden.png`, `aoi-x3d-hidden.png`: 3D explode window with one part hidden (FH-203 saddle / AOI Lid).
+- `fh200-states.png`, `aoi-states.png`: state saved from the window, a second view placed from the state, the state
+  edited (o-ring / Main Shell hidden too): both views redrawn (FH-200 17 s, AOI 160 s with `SRDP_VIEW_WORKERS=2`).
+- Defects: a bubble can sit inside an o-ring's hole; on thin parts a click near an edge can pick the neighbour. AOI
+  with 3 view workers ran the box out of memory (peak 14.4 GB; the browser was killed), BACKLOG 2026-12-12.
+
 ## 2026-12-12 · FH-201, FH-200, AOI, RTR V2 · dimensions tied to the model, smart dimension, units, model change (ADR-135)
 - Folder: `2026-12-12-dims-anchors/` (sheets, before/after, editor screenshots; scripts as `.txt`).
 - Input: the test STEPs (FH-201 = the flange solid cut from FH-200). Sheets: `build_step_sheet`, Exact Lines.

@@ -158,6 +158,7 @@ class ExplodeViews(object):
     # ---- what the page shows ----
     def summary(self, doc):
         placed = set()
+        on_states = set()
         stale = []
         relines = []
         for sheet in doc.get('sheets') or []:
@@ -165,6 +166,8 @@ class ExplodeViews(object):
                 if el.get('kind') == 'exploded':
                     ex = el.get('explode') or {}
                     placed.add(ex.get('variant'))
+                    if ex.get('state'):
+                        on_states.add(ex['state'])
                     if self._behind(ex):
                         stale.append(el['id'])
                     elif ex.get('lines_stale'):
@@ -176,6 +179,9 @@ class ExplodeViews(object):
             'plan_seconds': (self.plan or {}).get('seconds'), 'stale': stale, 'relines': relines,
             'views': [{'id': v['id'], 'label': v.get('label') or v['id'], 'parts': len(v.get('paths') or []),
                        'on_sheet': v['id'] in placed} for v in (self.plan or {}).get('variants') or []],
+            'states': [{'id': s['id'], 'name': s['name'], 'hidden': len(s['explode'].get('hidden') or []),
+                        'edited': len(s['explode'].get('edited') or {}), 'on_sheet': s['id'] in on_states,
+                        'behind': self._behind(s['explode'])} for s in states_of(doc)],
         }
 
     # ---- placing and planning again ----
@@ -198,7 +204,13 @@ class ExplodeViews(object):
         from sheet2d.viewsheet import refresh_exploded
         if self.session.step is None:
             raise ValueError('open the editor with the model to add an exploded view')
-        ex = self._explode(a.get('variant'))
+        lines = a.get('lines') or 'simple'
+        if a.get('state'):
+            st = state_of(doc, a['state'])
+            ex = _view_explode(st)
+            lines = st.get('line_mode') or lines
+        else:
+            ex = self._explode(a.get('variant'))
         sheet_id = a.get('sheet') or self.session.sheet_id
         try:
             cx, cy = float(a['x']), float(a['y'])
@@ -206,7 +218,7 @@ class ExplodeViews(object):
             raise ValueError('x and y (sheet mm) are where the view goes')
         out = execute(doc, 'place_view', {'sheet': sheet_id, 'kind': 'exploded', 'x': cx, 'y': cy, 'w': 1.0,
                                           'h': 1.0, 'view': a.get('view') or DEFAULT_VIEW, 'explode': ex,
-                                          'label': ex['label'], 'explode_lines': a.get('lines') or 'simple'})
+                                          'label': ex['label'], 'explode_lines': lines})
         doc = out['document']
         refresh_exploded(doc, self.session.step)
         sheet, el = links.find_view(doc, out['result']['id'])
@@ -226,10 +238,26 @@ class ExplodeViews(object):
         from sheet2d.viewsheet import refresh_exploded
         updated, missing, gone = [], [], {}
         names = (self.copy or {}).get('names') or []
+        redo = set()
+        for st in states_of(doc):
+            if not self._behind(st['explode']):
+                continue
+            try:
+                new = self._explode(st['explode'].get('variant'))
+            except ValueError:
+                missing.append(st['id'])
+                continue
+            lost = carry_edits(st['explode'], new, names)
+            if lost:
+                gone[st['id']] = lost
+            new['label'] = st['name']
+            st['explode'] = new
+            updated.extend(self._push(doc, st['id']))
+            redo.add(st['id'])
         for sheet in doc.get('sheets') or []:
             for el in links.views(sheet):
                 ex = el.get('explode') or {}
-                if el.get('kind') != 'exploded' or not self._behind(ex):
+                if el.get('kind') != 'exploded' or not self._behind(ex) or ex.get('state') in redo:
                     continue
                 try:
                     new = self._explode(ex.get('variant'))
@@ -246,17 +274,24 @@ class ExplodeViews(object):
         return doc, {'updated': updated, 'missing': missing, 'gone': gone}
 
     # ---- the 3D explode window (ADR-129) ----
-    def editor_data(self, doc, vid):
-        """What the 3D explode window needs for one placed exploded view: its steps, parts shown, line rule input,
-        picks and edits, plus the planner's own steps for "Back to planner steps" when the page has planned this
-        model. The model copy itself comes from /api/explode/copy.glb."""
+    def editor_data(self, doc, vid, sid=None):
+        """What the 3D explode window needs for one placed exploded view, or for a saved explode state (`sid`, no
+        view): its steps, parts shown, hidden parts, line rule input, picks and edits, plus the planner's own steps
+        for "Back to planner steps" when the page has planned this model. The model copy itself comes from
+        /api/explode/copy.glb."""
         from sheet2d.exploded import paths_of
-        _sheet, el = links.find_view(doc, vid)
-        if el.get('kind') != 'exploded':
-            raise ValueError('the 3D explode window is for exploded views')
         if self.state != READY:
             raise ValueError('the model copy for exploded views is not ready yet')
-        ex = el.get('explode') or {}
+        if sid:
+            st = state_of(doc, sid)
+            ex, label, mode = st['explode'], st['name'], st.get('line_mode') or 'simple'
+        else:
+            _sheet, el = links.find_view(doc, vid)
+            if el.get('kind') != 'exploded':
+                raise ValueError('the 3D explode window is for exploded views')
+            ex = el.get('explode') or {}
+            label, mode = el.get('label') or ex.get('label'), el.get('explode_lines') or 'simple'
+            sid = ex.get('state')
         if self._behind(ex):
             raise ValueError('this exploded view was planned for another version of the model: re-plan it first')
         planned = {}
@@ -264,27 +299,148 @@ class ExplodeViews(object):
             planned = {str(i): st for i, st in paths_of(self.variant(ex.get('variant')).get('paths') or []).items()}
         except ValueError:
             pass
-        return {'id': vid, 'label': el.get('label') or ex.get('label'), 'paths': ex.get('paths') or {},
+        st = next((s for s in states_of(doc) if s['id'] == sid), None) if sid else None
+        return {'id': vid, 'label': label, 'paths': ex.get('paths') or {},
                 'planned': planned, 'shown': ex.get('shown'), 'holds': ex.get('holds') or [],
                 'blocks': ex.get('blocks') or [], 'picks': ex.get('picks') or {},
                 'pick_names': ex.get('pick_names') or {}, 'edited': ex.get('edited') or {},
-                'line_mode': el.get('explode_lines') or 'simple', 'version': self.version}
+                'hidden': ex.get('hidden') or [], 'hidden_names': ex.get('hidden_names') or {},
+                'state': {'id': st['id'], 'name': st['name']} if st else None,
+                'states': [{'id': s['id'], 'name': s['name']} for s in states_of(doc)],
+                'line_mode': mode, 'version': self.version}
 
     def set_steps(self, doc, a):
-        """set_explode_steps: the 3D explode window's result on one exploded view (steps, picks, edits, smart
-        lines); the view is drawn again from the model. Returns (drawing, {'id'})."""
+        """set_explode_steps: the 3D explode window's result (steps, picks, edits, hidden parts, smart lines) on one
+        exploded view (`id`) or one saved explode state (`state`, X4a). A view that belongs to a state changes the
+        state, and every view of that state is drawn again from the model. `new_state` (a name) saves the result as
+        a new state and puts the view in it. Returns (drawing, {'id', 'state', 'views'})."""
         from sheet2d.exploded import set_steps
         from sheet2d.viewsheet import refresh_exploded
-        _sheet, el = links.find_view(doc, a['id'])
-        if el.get('kind') != 'exploded':
-            raise ValueError('explode steps are for exploded views')
         lines = a.get('lines')
         if not isinstance(lines, dict):
             raise ValueError('lines: the smart lines for these steps ({simple, all})')
-        set_steps(el['explode'], a.get('paths'), a.get('picks'), a.get('edited'), lines, a.get('pick_names'))
+        args = (a.get('paths'), a.get('picks'), a.get('edited'), lines, a.get('pick_names'),
+                a.get('hidden'), a.get('hidden_names'))
+        count = len((self.copy or {}).get('names') or [])
+        if count and any(int(i) >= count for i in list(a.get('hidden') or []) + list((a.get('paths') or {}).keys())):
+            raise ValueError('a part is not in this model')
+        sid = a.get('state')
+        el = None
+        if a.get('id'):
+            _sheet, el = links.find_view(doc, a['id'])
+            if el.get('kind') != 'exploded':
+                raise ValueError('explode steps are for exploded views')
+            set_steps(el['explode'], *args)
+            if a.get('line_mode') in ('simple', 'all', 'off'):
+                el['explode_lines'] = a['line_mode']
+            sid = sid or el['explode'].get('state')
+        name = (a.get('new_state') or '').strip()
+        if name:
+            if el is None:
+                raise ValueError('save a new explode state from an exploded view')
+            sid = add_state(doc, name, el['explode'], el.get('explode_lines') or 'simple')
+            el['explode']['state'] = sid
+            el['explode']['label'] = name
+            el['label'] = name
+        elif sid:
+            st = state_of(doc, sid)
+            if el is not None:
+                st['explode'] = _state_explode(el['explode'], st['name'])
+                st['line_mode'] = el.get('explode_lines') or st.get('line_mode') or 'simple'
+            else:
+                set_steps(st['explode'], *args)
+                if a.get('line_mode') in ('simple', 'all', 'off'):
+                    st['line_mode'] = a['line_mode']
+        views = self._push(doc, sid) if sid else []
         if self.session.step is not None:
             refresh_exploded(doc, self.session.step)
-        return doc, {'id': a['id']}
+        return doc, {'id': a.get('id'), 'state': sid, 'views': views}
+
+    # ---- saved explode states (X4a, ADR-131) ----
+    def _push(self, doc, sid):
+        """Every exploded view of state `sid` takes the state's steps, hidden parts, picks, lines and line mode.
+        Returns their ids."""
+        st = state_of(doc, sid)
+        out = []
+        for sheet in doc.get('sheets') or []:
+            for el in links.views(sheet):
+                if el.get('kind') == 'exploded' and (el.get('explode') or {}).get('state') == sid:
+                    el['explode'] = _view_explode(st)
+                    el['label'] = st['name']
+                    el['explode_lines'] = st.get('line_mode') or 'simple'
+                    out.append(el['id'])
+        return out
+
+    def rename_state(self, doc, a):
+        name = (a.get('name') or '').strip()
+        if not name:
+            raise ValueError('a state needs a name')
+        if any(s['name'] == name and s['id'] != a.get('state') for s in states_of(doc)):
+            raise ValueError('there is already an explode state named %r' % name)
+        st = state_of(doc, a.get('state'))
+        st['name'] = name
+        st['explode']['label'] = name
+        return doc, {'state': st['id'], 'views': self._push(doc, st['id'])}
+
+    def delete_state(self, doc, a):
+        """The state goes; its views stay on the sheet as they are, as plain exploded views."""
+        st = state_of(doc, a.get('state'))
+        states_of(doc).remove(st)
+        kept = []
+        for sheet in doc.get('sheets') or []:
+            for el in links.views(sheet):
+                ex = el.get('explode') or {}
+                if el.get('kind') == 'exploded' and ex.get('state') == st['id']:
+                    ex.pop('state', None)
+                    kept.append(el['id'])
+        return doc, {'state': st['id'], 'views': kept}
+
+
+STATES = 'explode_states'
+
+
+def states_of(doc):
+    """The drawing's saved explode states (X4a, ADR-131), kept in its properties so they go to the vault with it:
+    [{'id', 'name', 'line_mode', 'explode': the same record an exploded view keeps}]."""
+    props = doc.setdefault('properties', {})
+    states = props.get(STATES)
+    if not isinstance(states, list):
+        states = props[STATES] = []
+    return states
+
+
+def state_of(doc, sid):
+    for st in states_of(doc):
+        if st.get('id') == sid:
+            return st
+    raise ValueError('no explode state %r' % (sid,))
+
+
+def _state_explode(ex, name):
+    import copy
+    out = copy.deepcopy(ex)
+    out.pop('state', None)
+    out['label'] = name
+    return out
+
+
+def _view_explode(st):
+    import copy
+    out = copy.deepcopy(st['explode'])
+    out['state'] = st['id']
+    out['label'] = st['name']
+    return out
+
+
+def add_state(doc, name, ex, line_mode):
+    """A new saved explode state from an 'explode' record. Returns its id."""
+    if any(s['name'] == name for s in states_of(doc)):
+        raise ValueError('there is already an explode state named %r' % name)
+    n = 1 + max([int(s['id'][2:]) for s in states_of(doc) if str(s.get('id', '')).startswith('st') and
+                 s['id'][2:].isdigit()] or [0])
+    sid = 'st%d' % n
+    states_of(doc).append({'id': sid, 'name': name, 'line_mode': line_mode, 'explode': _state_explode(ex, name)})
+    return sid
 
 
 def _copy_job(step, sha, glb, meta):

@@ -127,6 +127,8 @@ def element_explode(variant, planner_version, model_key, step_sha):
         'picks': {},
         'pick_names': {},
         'edited': {},
+        'hidden': [],
+        'hidden_names': {},
     }
 
 
@@ -144,10 +146,10 @@ def _step(value):
     return [round(c, 4) for c in v]
 
 
-def set_steps(ex, paths, picks=None, edited=None, lines=None, pick_names=None):
+def set_steps(ex, paths, picks=None, edited=None, lines=None, pick_names=None, hidden=None, hidden_names=None):
     """The 3D explode window's result (ADR-129) on a view's 'explode' record, in place: every solid's steps, the
-    engineer's line picks, which solids are hand-edited (with their names) and the smart
-    lines for those steps. Raises ValueError on anything else."""
+    engineer's line picks, which solids are hand-edited (with their names), the parts the engineer hid (X4a,
+    ADR-131; None keeps the record's own) and the smart lines for those steps. Raises ValueError on anything else."""
     if not isinstance(paths, dict):
         raise ValueError('paths: {solid index: [step, ...]}')
     shown = ex.get('shown')
@@ -168,6 +170,15 @@ def set_steps(ex, paths, picks=None, edited=None, lines=None, pick_names=None):
     names = pick_names or {}
     ex['pick_names'] = {k: str(names.get(k, names.get(int(k), ''))) for k in ex['picks']}
     ex['edited'] = {str(int(k)): str(v) for k, v in sorted((edited or {}).items(), key=lambda kv: int(kv[0]))}
+    if hidden is not None:
+        if not isinstance(hidden, list) or len(hidden) > 100000:
+            raise ValueError('hidden: a list of solid indexes')
+        gone = sorted({int(i) for i in hidden})
+        if any(i < 0 or (keep is not None and i not in keep) for i in gone):
+            raise ValueError('a hidden part is not in this exploded view')
+        hn = hidden_names or {}
+        ex['hidden'] = gone
+        ex['hidden_names'] = {str(i): str(hn.get(str(i), hn.get(i, ''))) for i in gone}
     if lines is not None:
         ex['lines'] = _round_lines(lines)
         ex.pop('lines_stale', None)
@@ -182,7 +193,8 @@ def carry_edits(old, new, names):
     The smart lines are left as planned; the editor works them out again for the kept steps."""
     edited = old.get('edited') or {}
     old_names = old.get('pick_names') or {}
-    if not edited and not old_names:
+    old_hidden = old.get('hidden_names') or {}
+    if not edited and not old_names and not old_hidden:
         return []
     free = {}
     for i, n in enumerate(names or []):
@@ -220,9 +232,31 @@ def carry_edits(old, new, names):
             index = slot.pop(0)
             picks[str(index)] = old_picks[key]
             pick_names[str(index)] = str(name)
-    set_steps(new, paths, picks, kept, pick_names=pick_names)
-    new['lines_stale'] = bool(kept or picks)
+    hidden, hidden_names = [], {}
+    by_name = {}
+    for i, n in enumerate(names or []):
+        if keep is None or i in keep:
+            by_name.setdefault(_clean_label(n or 'Part %d' % (i + 1)), []).append(i)
+    for key, name in sorted(old_hidden.items(), key=lambda kv: int(kv[0])):
+        slot = by_name.get(_clean_label(name)) or []
+        if slot:
+            index = slot.pop(0)
+            hidden.append(index)
+            hidden_names[str(index)] = str(name)
+    set_steps(new, paths, picks, kept, pick_names=pick_names, hidden=hidden, hidden_names=hidden_names)
+    new['lines_stale'] = bool(kept or picks or hidden)
     return gone
+
+
+def drawn_of(ex, count):
+    """The solids an exploded view draws: its parts (`shown`, None = all `count` solids) less the hidden ones.
+    None when every solid is drawn."""
+    hidden = {int(i) for i in ex.get('hidden') or []}
+    shown = ex.get('shown')
+    if not hidden:
+        return shown
+    base = range(int(count)) if shown is None else shown
+    return [int(i) for i in base if int(i) not in hidden]
 
 
 def view_name_of(el):
@@ -241,7 +275,8 @@ def explode_signature(doc, el):
     small-part cutoff. Hand lines and the line mode are drawn on top and are not part of it."""
     from .engines import display_of, small_part_pct
     ex = el.get('explode') or {}
-    body = json.dumps({'m': ex.get('moves') or {}, 's': ex.get('shown'), 'l': ex.get('lines') or {},
+    body = json.dumps({'m': ex.get('moves') or {}, 's': ex.get('shown'), 'h': ex.get('hidden') or [],
+                       'l': ex.get('lines') or {},
                        'v': view_name_of(el), 'd': list(display_of(el)), 'step': ex.get('step'),
                        'p': small_part_pct(doc.properties.get('small_part_pct'))}, sort_keys=True)
     return hashlib.sha256(body.encode()).hexdigest()[:24]
@@ -312,7 +347,11 @@ def project_exploded(step, doc, el, workers=None):
     style, quality, tangent = display_of(el)
     name = view_name_of(el)
     moves = {int(i): tuple(d) for i, d in (ex.get('moves') or {}).items()}
-    view, _timing = render_exploded(step, name, moves, shown=ex.get('shown'),
+    drawn = ex.get('shown')
+    if ex.get('hidden'):
+        from vieweng.xq import _hash, load_shape
+        drawn = drawn_of(ex, len(load_shape(step, _hash(step))[3] or []))
+    view, _timing = render_exploded(step, name, moves, shown=drawn,
                                     small_pct=small_part_pct(doc.properties.get('small_part_pct')),
                                     style=style, tangent=tangent, quality=quality, workers=workers)
     basis = basis_of(name)

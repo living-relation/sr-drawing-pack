@@ -70,11 +70,18 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
 - BOM cells are locked to the part files (ADR-134). Click a row: its cells show as locked; only **MFR P/N** can be
   typed (Enter applies; a blue * marks it). Right-click a row: **Edit MFR P/N**, **Reset to linked**, **Mark
   checked**. Opened beside a Fusion read of the same design, the BOM refreshes from it and lists what changed.
+- Add balloons (view tools): click parts in a standard or exploded view; each balloon takes the part's BOM item and
+  follows the part (ADR-131). Click a balloon, then Delete, to remove it.
+- 3D explode window: hide parts (eye, H, Shift+H shows all) and "Save as new state"; saved states sit in the side
+  panel, drag one onto the sheet for a view, and editing a state redraws all its views (ADR-131).
 - Undo (Ctrl+Z, 50 steps), Save (Ctrl+S), Save as, Open, Export PDF. Exports are written beside
   the drawing file.
 - **Open from vault…** (ADR-112): type a part number; sparkCAD checks the item out to you (a new change if it was
   released), and the editor downloads its `.srdrawing` and STEP into `vault-work/<part number>` in the settings
   folder and opens it. Save to vault checks it back in, sending only what changed. Command `open_from_vault`.
+- Explode states to sparkCAD (ADR-136): when the drawing has named explode states planned on this model, Save to
+  vault also sends `<name>.explode.glb` (the 3D copy they were made on) and `<name>.explode-states.json`; sparkCAD's
+  3D viewer lists the states in its explode picker. States made on an older model are not sent; the message says so.
 - No DXF (ADR-127, Daniel 2026-12-12): the machines run on the DXF Fusion exports itself. Save to vault takes it as an
   attached file (a path field beside the .nc, G-code and .3mf ones); sparkCAD also takes it in the browser.
 - Part type, picked in Save to vault (G9a, ADR-092): sparkCAD's own list (ADR-109), read from sparkCAD at sign-in and
