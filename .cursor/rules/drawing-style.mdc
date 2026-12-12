@@ -15,7 +15,9 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - Title block bottom right: COMPANY / PROJECT, TITLE, PART / DWG NO., REV, MATERIAL (`SEE BOM` on an assembly),
   SCALE (the sheet scale), UNITS (mm), SIZE `B (11x17)`, SHEET `n OF N`, DATE (yyyy-mm-dd), DRAWN, SOURCE (the STEP
   name), projection symbol (third angle unless the drawing is first angle). Every field filled on a released sheet. REV equals the newest rev-log row (ADR-011).
-- DRAWN and BY are a person's initials from the drawing-initials setting, never an agent or tool name.
+- DRAWN and BY are a person's initials from the drawing-initials setting, never an agent or tool name. DRAWN
+  (initials and date) is filled when the drawing is made; REV, APPROVED BY and its date stay blank until release;
+  every other field is filled (ADR-121). MATERIAL says `SEE BOM` only when the drawing has a BOM.
 - Sheet 1: REVISIONS table top right (Rev | Description | By | Date dd/mm/yy, newest 6 rows, Rev A = `Initial`).
   Sheet 2 and on: the continuation block (SPEC), no rev table. Add a sheet only when it carries content.
 - Rev-log rows come only from New Rev in the editor (letter, date, initials filled automatically; description free
@@ -54,6 +56,9 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 
 ## Dimensions and holes
 - Each key dimension once, in the view where the feature is true size; repeats as `4X` / `(xN)`. No unit suffix.
+- First draft (ADR-121, handbuilt-cad `part.make_part`): a part drawing gets overall width and height on the front
+  view and depth on the right view (real sizes), hole callouts grouped `nX` in the view down each hole's axis, no BOM
+  and no balloon; an assembly gets only overall reference sizes. A dimension whose side is taken moves to the other.
 - Assemblies: overall sizes as reference dimensions in parentheses (ADR-006). Hole positions and fabrication-critical
   sizes go in dimensioned assembly sections and details, never separate part sheets (ADR-034).
 - Tolerance by decimals: the tolerance block sets the tolerance per number of decimal places; each dimension shows
@@ -78,8 +83,10 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
   never with a rev, version, copy word or date; blank Fusion fields are filled from the name; a bad name blocks Save
   to vault (ADR-090).
 - The sheet-1 BOM stops below the views; rows that do not fit continue on added sheets, every row once (ADR-089).
-- Balloons go only on parts that show in the view (12 px or more in the ID picture), leader tip on the part; a
-  balloon is big enough for its number (ADR-089).
+- Balloons go only on parts that show in the view (12 px or more in the ID picture), leader tip on the part's own
+  drawn outline, tips 4 mm apart, balloons in the order of their tips so no two leaders cross, clear of captions,
+  dimensions and every sheet item (ADR-089, ADR-121, DRAWING-RULES 24 and 27); a balloon is big enough for its number.
+- STEP type names (COMPOUND, SOLID, OCC's `=>[0:1:1:7]`) never name a BOM row; the parent's name is used (ADR-121).
 
 ## Self-check before showing a sheet
 Open every PNG at print scale: hidden lines only in views set to hidden lines visible; no mesh look; centre marks on holes; sections and details lettered;

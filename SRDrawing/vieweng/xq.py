@@ -111,7 +111,8 @@ def load_shape(step, sha=None):
     from OCP.TopoDS import TopoDS_Shape
     t0 = time.perf_counter()
     # r2: the cached shape keeps each part's assembly position. Older caches do not.
-    cache = os.path.join(cache_dir(), (sha or _hash(step)) + '.r2.brep')
+    # r3: names skip type names such as COMPOUND (GENERIC_NAMES); r2 names may hold them.
+    cache = os.path.join(cache_dir(), (sha or _hash(step)) + '.r3.brep')
     names_path = cache + '.names.json'
     if os.path.isfile(cache):
         shape = TopoDS_Shape()
@@ -139,6 +140,17 @@ def load_shape(step, sha=None):
 # (ADR-053 caches the read; this keeps what comes after it). In memory for the editor's later views, on disk
 # for the next SR Drawing click. b1: the layout of the saved tuple; a new layout needs a new tag.
 # A big assembly's build is hundreds of MB (the AOI: 473 MB), so the disk keeps only the newest few.
+GENERIC_NAMES = frozenset(('COMPOUND', 'COMPSOLID', 'SOLID', 'SHELL', 'FACE', 'BODY', 'PART', 'SHAPE'))
+
+
+def _generic(name):
+    """True for a type name a STEP writer gives an unnamed shape (COMPOUND, COMPOUND:1, SOLID (2)...)."""
+    import re
+    if name.strip().startswith('=>['):  # OCC's own label path for an unnamed shape
+        return True
+    base = re.sub(r'(\s*\(\d+\))?(:\d+)?$', '', name.strip())
+    return base.upper() in GENERIC_NAMES
+
 BUILD_TAG = 'b6'  # b6: curves sampled to defl at quarter points too; b5: smooth bodies carry no edges; b4: threads carry pitch and ends; small parts by size (ADR-114)
 BUILD_MEMO_SIZE = 2
 BUILD_DISK_KEEP = 3
@@ -452,7 +464,12 @@ def _read_xcaf(path):
             explorer.Next()
 
     def walk(label, parent, inherited):
-        name = label_name(label) or inherited
+        own = label_name(label)
+        # STEP writers name unnamed shapes after their type (COMPOUND, SOLID...): keep the
+        # instance or parent name then, as handbuilt-cad does, so the BOM never shows a type.
+        name = next((n for n in (own, inherited) if n and not _generic(n)), None)
+        if name is None:  # nothing better: a type name reads better than OCC's '=>[0:1:1:2]' label path
+            name = next((n for n in (own, inherited) if n and not n.startswith('=>[')), '')
         if XCAFDoc_ShapeTool.IsReference_s(label):
             referred = TDF_Label()
             if XCAFDoc_ShapeTool.GetReferredShape_s(label, referred):

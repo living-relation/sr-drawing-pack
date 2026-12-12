@@ -178,5 +178,50 @@ def _tips(ids, extent, names, min_px):
             'u': u0 + (c + 0.5) / w * (u1 - u0),
             'v': v1 - (r + 0.5) / h * (v1 - v0),
         })
+    edges = _edge_points(ids, extent)
+    for part in out:
+        part['edge'] = edges.get(part['index'], [])
     out.sort(key=lambda part: -part['px'])
+    return out
+
+
+EDGE_POINTS = 240  # most edge points kept per part
+
+
+def _edge_points(ids, extent, keep=EDGE_POINTS):
+    """{solid index: [(u, v), ...]}: pixels on the rim of each part's colour, in model (u, v) mm. A rim pixel next to
+    the background lies on the part's own outline, a drawn line no other part shares (handbuilt-cad DRAWING-RULES
+    24, `asm.visible_candidates`); those come first. A part with none (it sits wholly in front of other parts) keeps
+    its rim against its neighbours. At most `keep` points per part, spread evenly round the rim."""
+    h, w = ids.shape
+    rim = np.zeros_like(ids, dtype=bool)
+    bare = np.zeros_like(ids, dtype=bool)
+    for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        shifted = np.full_like(ids, -1)
+        ys = slice(max(dy, 0), h + min(dy, 0))
+        yd = slice(max(-dy, 0), h + min(-dy, 0))
+        xs = slice(max(dx, 0), w + min(dx, 0))
+        xd = slice(max(-dx, 0), w + min(-dx, 0))
+        shifted[yd, xd] = ids[ys, xs]
+        rim |= shifted != ids
+        bare |= shifted < 0
+    rim &= ids >= 0
+    u0, u1, v0, v1 = extent
+    out = {}
+    for flag in (rim & bare, rim):
+        rows, cols = np.nonzero(flag)
+        if not len(rows):
+            continue
+        owner = ids[rows, cols]
+        order = np.argsort(owner, kind='stable')
+        owner, rows, cols = owner[order], rows[order], cols[order]
+        starts = np.flatnonzero(np.r_[True, owner[1:] != owner[:-1]])
+        ends = np.r_[starts[1:], len(owner)]
+        for a, b in zip(starts, ends):
+            index = int(owner[a])
+            if index in out:
+                continue
+            pick = np.linspace(a, b - 1, min(keep, b - a)).astype(int)
+            out[index] = [(float(u0 + (cols[i] + 0.5) / w * (u1 - u0)), float(v1 - (rows[i] + 0.5) / h * (v1 - v0)))
+                          for i in pick]
     return out

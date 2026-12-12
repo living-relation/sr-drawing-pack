@@ -1,8 +1,9 @@
 """Who may use the drawing editor (ADR-128, Daniel's X1a): only sparkCAD Engineers edit, save or send to the vault.
 
 The editor asks for the platform sign-in (the same email and password as Save to vault) and asks the server what the
-user may do; the client never decides the level. Engineer: everything. Read-only: the sheets can be looked at, nothing
-changed. No sparkCAD access: told so, nothing shown. The sign-in lives only in this process (never written to disk)
+user may do; the client never decides the level. Engineer: everything. Anyone else (Read-only or no sparkCAD access)
+gets nothing from the drawing: only a message that the editor is for Engineers and a link to sparkCAD, where Read-only
+users view and download released drawings (Daniel 2026-12-12, compliance; ADR-130 replaces the view-only mode). The sign-in lives only in this process (never written to disk)
 and lasts until the editor closes or `sign_in_hours` (vault.json, default 12) pass since the sign-in, whichever is
 first. The Fusion add-in hands its own sign-in over when it opens the editor, so one sign-in covers both.
 
@@ -13,17 +14,14 @@ import time
 ENGINEER, READONLY, NONE = 'engineer', 'readonly', 'none'
 SIGNED_OUT, UNSET = 'signed_out', 'unset'
 LABELS = {ENGINEER: 'Engineer', READONLY: 'Read-only', NONE: 'No sparkCAD access'}
-VIEW_COMMANDS = ('set_sheet', 'select_view', 'select_bom_row', 'sign_in')
 MESSAGES = {
     UNSET: 'This PC has no sparkCAD sign-in set up (vault.json in the SR Drawing settings folder), so the editor '
            'cannot check who you are. Ask the platform admin to set it up.',
     SIGNED_OUT: 'Sign in with your sparkCAD email and password. Only sparkCAD Engineers can edit drawings.',
     NONE: 'This login has no sparkCAD access, so the drawing cannot be shown. Ask a sparkCAD Engineer for access, '
           'or sign in with another login.',
-    READONLY: 'View only: your sparkCAD access is Read-only. Only sparkCAD Engineers can edit, save or send to '
-              'the vault.',
+    READONLY: 'The drawing editor is for sparkCAD Engineers. View and download drawings in sparkCAD.',
 }
-ENGINEERS_ONLY = 'Only sparkCAD Engineers can edit, save or send drawings to the vault.'
 
 
 class AccessError(ValueError):
@@ -41,7 +39,9 @@ class Access(object):
         self.email = ''
         self.signed_in_at = None
         self.note = ''
-        self.unset = make_client() is None
+        first = make_client()
+        self.unset = first is None
+        self.sparkcad_url = (getattr(first, 'base_url', '') or '').rstrip('/') + '/spark_cad/' if first else ''
 
     # ---- signing in ----
     def sign_in(self, email, password):
@@ -80,6 +80,8 @@ class Access(object):
         return self.state()
 
     def _take(self, client, level, email, at):
+        if level != ENGINEER:
+            client = None            # only an Engineer's token is kept; nobody else gets anything here (ADR-130)
         self.client, self.level, self.email, self.signed_in_at, self.note = client, level, email, at, ''
 
     def _sign_out(self, note):
@@ -99,7 +101,8 @@ class Access(object):
         return (self.signed_in_at or 0) + self.hours * 3600
 
     def can_view(self):
-        return self.current() in (ENGINEER, READONLY)
+        """Only an Engineer sees the drawing (ADR-130): Read-only users view drawings in sparkCAD."""
+        return self.current() == ENGINEER
 
     def can_edit(self):
         return self.current() == ENGINEER
@@ -109,10 +112,8 @@ class Access(object):
         if command == 'sign_in':
             return
         level = self.current()
-        if level == ENGINEER or (level == READONLY and command in VIEW_COMMANDS):
+        if level == ENGINEER:
             return
-        if level == READONLY:
-            raise AccessError(ENGINEERS_ONLY)
         raise AccessError(self.note or MESSAGES[level])
 
     def vault_client(self):
@@ -133,9 +134,11 @@ class Access(object):
         """What the page shows: the level, who, until when, and the message for the sign-in card or banner."""
         level = self.current()
         out = {'level': level, 'label': LABELS.get(level, ''), 'email': self.email,
-               'can_view': level in (ENGINEER, READONLY), 'can_edit': level == ENGINEER,
+               'can_view': level == ENGINEER, 'can_edit': level == ENGINEER,
                'can_sign_in': level != UNSET, 'hours': self.hours,
                'message': self.note or MESSAGES.get(level, '')}
+        if level in (READONLY, NONE) and self.sparkcad_url:
+            out['sparkcad_url'] = self.sparkcad_url
         if self.signed_in_at is not None:
             out['until'] = time.strftime('%Y-%m-%d %H:%M', time.localtime(self.until()))
         return out
