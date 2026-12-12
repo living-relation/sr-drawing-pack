@@ -27,12 +27,12 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
-## 2026-12-12 · FH-201, FH-200, AOI, RTR V2 · view speed: reuse and same-math speed-ups (ADR-123)
+## 2026-12-12 · FH-201, FH-200, AOI, RTR V2 · view speed: reuse and same-math speed-ups (ADR-124)
 - Folder: `2026-12-12-view-speed/` (each model: front/top/right/trimetric in hidden lines removed, hidden lines
   visible and wireframe, drawn from the engine's lines).
 - Input: same four STEPs as the stray-lines entry below (sha256 FH-200 e4b4c5d1, AOI 8c4f6e4b, RTR V2 gz 6b77c04a;
   FH-201 cut from FH-200). Machine: cloud container, 4 cores, software GL under xvfb, one model at a time, fresh cache.
-- Code: before = `claude/project-thread-vlq8hm` 7419ef5 (PR #115); after = `claude/project-thread-xhy5y5` (ADR-123).
+- Code: before = `claude/project-thread-vlq8hm` 7419ef5 (PR #115); after = `claude/project-thread-xhy5y5` (ADR-124).
 - Run per model in one process (like the editor): 4 views exact cold; the 4 views in hidden lines visible, wireframe,
   shaded; one view added (front, hidden lines visible) with the build in memory, after memory is cleared, and drawn
   fresh (reuse off).

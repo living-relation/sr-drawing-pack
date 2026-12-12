@@ -1638,7 +1638,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Supersedes: README "Not done yet" line on greyed left / bottom / back buttons; the editor's fixed projection table.
 - Reopen if: Daniel wants the views made on Fusion save, or a Named View's direction does not match the STEP's axes
   on a real design (Y-up designs: check on the next live Fusion test).
-## ADR-123: Views reuse finished work and run faster with the same math (2026-12-12, Daniel: cache each part's data so changing or adding one view does not redo the rest; run views on separate cores without losing quality; add a view fast enough to use live)
+## ADR-124: Views reuse finished work and run faster with the same math (2026-12-12, Daniel: cache each part's data so changing or adding one view does not redo the rest; run views on separate cores without losing quality; add a view fast enough to use live)
 - Status: Accepted (built on `claude/project-thread-xhy5y5`, PR into `feat/claude/drawing-pack`).
 - Context: after ADR-119 the model's build (triangles and sampled edges) was already saved and shared, yet every view
   request still fingerprinted the STEP, read its shape back, and drew every asked view again, even one drawn a moment
