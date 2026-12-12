@@ -16,61 +16,82 @@ def bridge_gaps(polylines, tol):
 
     A spatial hash finds the same neighbor the old scan found: the lowest
     unused index, and the same end-to-end order. The result matches that scan.
+    A joined polyline leaves the hash, so a crowded corner (thousands of
+    silhouette pieces) is not scanned again for every join.
     """
+    from collections import deque
     unused = [list(p) for p in polylines if len(p) >= 2]
     n = len(unused)
-    used = [False] * n
     cell = tol if tol > 0 else 1e-12
+    floor = math.floor
     buckets = {}
+    homes = []
 
     def _cell(p):
-        return (int(math.floor(p[0] / cell)), int(math.floor(p[1] / cell)))
+        return (int(floor(p[0] / cell)), int(floor(p[1] / cell)))
 
     for i, pts in enumerate(unused):
-        buckets.setdefault(_cell(pts[0]), []).append(i)
-        if _cell(pts[-1]) != _cell(pts[0]):
-            buckets.setdefault(_cell(pts[-1]), []).append(i)
+        c0 = _cell(pts[0])
+        c1 = _cell(pts[-1])
+        buckets.setdefault(c0, set()).add(i)
+        if c1 != c0:
+            buckets.setdefault(c1, set()).add(i)
+        homes.append((c0, c1))
 
-    def _nearby(p):
-        cx, cy = _cell(p)
-        found = []
-        for dx in (-2, -1, 0, 1, 2):
-            for dy in (-2, -1, 0, 1, 2):
-                found.extend(buckets.get((cx + dx, cy + dy), ()))
-        return found
+    def _take(i):
+        for c in homes[i]:
+            bucket = buckets.get(c)
+            if bucket is not None:
+                bucket.discard(i)
+
+    def _first(head, tail):
+        """The lowest index whose start or end lies within tol of head or tail (the old scan's pick)."""
+        best = None
+        hx, hy = head
+        tx, ty = tail
+        for end in (tail, head):
+            cx, cy = _cell(end)
+            for dx in (-2, -1, 0, 1, 2):
+                for dy in (-2, -1, 0, 1, 2):
+                    bucket = buckets.get((cx + dx, cy + dy))
+                    if not bucket:
+                        continue
+                    for j in bucket:
+                        if best is not None and j >= best:
+                            continue
+                        other = unused[j]
+                        ax, ay = other[0]
+                        bx, by = other[-1]
+                        if ((abs(tx - ax) <= tol and abs(ty - ay) <= tol)
+                                or (abs(tx - bx) <= tol and abs(ty - by) <= tol)
+                                or (abs(hx - bx) <= tol and abs(hy - by) <= tol)
+                                or (abs(hx - ax) <= tol and abs(hy - ay) <= tol)):
+                            best = j
+        return best
 
     out = []
-    for i, pts in enumerate(unused):
-        if used[i]:
-            continue
-        used[i] = True
-        grew = True
-        while grew:
-            grew = False
-            seen = set()
-            order = []
-            for end in (pts[-1], pts[0]):
-                for j in _nearby(end):
-                    if used[j] or j in seen:
-                        continue
-                    seen.add(j)
-                    order.append(j)
-            order.sort()
-            for j in order:
-                other = unused[j]
-                if _near(pts[-1], other[0], tol):
-                    pts.extend(other[1:])
-                elif _near(pts[-1], other[-1], tol):
-                    pts.extend(reversed(other[:-1]))
-                elif _near(pts[0], other[-1], tol):
-                    pts[:0] = other[:-1]
-                elif _near(pts[0], other[0], tol):
-                    pts[:0] = list(reversed(other[1:]))
-                else:
-                    continue
-                used[j] = True
-                grew = True
+    for i in range(n):
+        if not homes[i]:
+            continue  # joined into an earlier polyline
+        _take(i)
+        homes[i] = ()
+        pts = deque(unused[i])
+        while True:
+            j = _first(pts[0], pts[-1])
+            if j is None:
                 break
+            other = unused[j]
+            if _near(pts[-1], other[0], tol):
+                pts.extend(other[1:])
+            elif _near(pts[-1], other[-1], tol):
+                pts.extend(reversed(other[:-1]))
+            elif _near(pts[0], other[-1], tol):
+                pts.extendleft(reversed(other[:-1]))
+            else:
+                pts.extendleft(other[1:])
+            _take(j)
+            homes[j] = ()
+        pts = list(pts)
         if _near(pts[0], pts[-1], tol) and len(pts) > 2:
             pts[-1] = pts[0]
         out.append(pts)

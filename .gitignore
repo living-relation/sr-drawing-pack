@@ -29,4 +29,5 @@ venv/
 *.igs
 *.x_t
 *.sat
+.tools/
 tools/explode_bundle/iap/

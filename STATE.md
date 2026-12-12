@@ -2,7 +2,7 @@
 Repo: sr-drawing-pack
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: 9cceafb
-Updated: 2026-12-12 -- Claude Code (sparkCAD slice thread), ADR-126 stamp_map, ADR-127 no engine DXF
+Updated: 2026-12-12 -- Claude Code (feeders 118/119/121/122 combined; ADR-126 stamp_map, ADR-127 no engine DXF)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": the SR Drawing button makes the whole first package (ADR-085)
@@ -25,6 +25,6 @@ Updated: 2026-12-12 -- Claude Code (sparkCAD slice thread), ADR-126 stamp_map, A
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: full handoff in archives/STATE-handoff-sr-drawing-pack-20261211.md
-- Latest_ADR: ADR-127
-- Last_Cleanup: 2026-12-11 @ 9cceafb; workstation-core ef09429 (core version)
+- Latest_ADR: ADR-127 (no engine DXF, PR #123/#124); ADR-123..125 merged with PRs #120-#122
+- Last_Cleanup: 2026-12-12 @ 1ded19a; workstation-core 6da010d (core version)
 - Question_Counter: V1

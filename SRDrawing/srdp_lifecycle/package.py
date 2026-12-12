@@ -130,8 +130,8 @@ def _exts(ptype):
 def default_outputs(part_type, types=None):
     """The ticks a part type starts with, from its required files in sparkCAD: always the drawing PDF; the CNC
     program or print G-code slot when it needs one; the parts list for an assembly type. The engine makes no DXF
-    (ADR-127, Daniel 2026-12-12): the shop DXF and NC come from Fusion; the engineer attaches them here or uploads
-    them in sparkCAD."""
+    (ADR-127, Daniel 2026-12-12): the shop DXF is Fusion's own export; NC, G-code and sliced files come from the shop's
+    own software; the engineer attaches them here or uploads them in sparkCAD."""
     t = part_type if isinstance(part_type, dict) else find_part_type(part_type, types)
     exts = _exts(t)
     out = ['drawing_pdf']
