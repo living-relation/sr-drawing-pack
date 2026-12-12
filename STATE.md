@@ -10,8 +10,8 @@ Updated: 2026-12-12 -- Claude Code (X1a thread: ADR-128 editor sign-in, Engineer
   the one engine, add-in and editor (ADR-104); the IAP runs a pinned release of it, never a copy (ADR-103). The IAP
   sparkCAD vault is the only vault (ADR-102); Save to vault goes only through `scad_addin_save` (ADR-107). 3D viewing
   is sparkCAD's viewer (ADR-105). The IAP planner is the one explode planner (ADR-108).
-- RULE (Daniel 2026-12-12, ADR-127): the engine writes NO DXF; the shop DXF is Fusion's own export, attached or uploaded as is.
-- RULE (Daniel X1a, ADR-128): only sparkCAD Engineers edit in the editor; one sign-in, memory only, 12 h (vault.json).
+- RULES (Daniel 2026-12-12): the engine writes NO DXF, the shop DXF is Fusion's own export (ADR-127); only sparkCAD
+  Engineers edit in the editor, one sign-in kept in memory for 12 h (ADR-128).
 - Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-128; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
