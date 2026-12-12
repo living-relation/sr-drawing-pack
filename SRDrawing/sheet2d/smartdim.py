@@ -1,0 +1,464 @@
+"""The editor's smart dimension tool (ADR-135, Daniel X6a 2026-12-12), as engine commands.
+
+Like the SOLIDWORKS Smart Dimension tool: the engineer clicks one or two things on a view and then where the
+text goes; the tool works out what kind of dimension or note it is (sheet2d.features):
+
+- one circle: a hole callout when the model says it is a hole (thread, counterbore, countersink, depth, count),
+  else a diameter; one arc: a radius (fillets too); one short line across a square corner: a chamfer note;
+  one straight line: its length;
+- two picks: the distance between them; a circle counts by its centre (a hole location), two parallel lines by
+  the gap between them, a corner and a line by the square distance to the line;
+- in an isometric, trimetric or exploded view a length is the true model length along a model axis, and a
+  dimension that does not run along one is refused.
+
+Every result is tied to the model (sheet2d.anchors): its value is true size, it follows the view, and it is
+found again after a model change. Units come from the drawing (sheet2d.units); a dimension can add an
+alternate unit. Assembly drawings get reference sizes (handbuilt-cad rule, ADR-121).
+"""
+import math
+
+from . import anchors as A
+from .features import chamfer, default_tol, holes_in_view, is_fillet, match_hole
+from .model import alloc_id, find_element, sheet_by_id
+
+PICK_MM = 2.0      # how far from a line (paper mm) a click still picks it
+_MODEL = {'features': None}
+
+
+def use_model_features(features):
+    """The editor's model holes (vieweng.features3d.model_features), or None without a model."""
+    _MODEL['features'] = features
+
+
+def _features(args):
+    if args.get('features') is not None:
+        return args['features']
+    if args.get('step'):
+        from vieweng.features3d import model_features
+        return model_features(args['step'])
+    return _MODEL['features']
+
+
+def _pick(doc, sheet, point, radius_mm, view=None):
+    x, y = float(point['x']), float(point['y'])
+    vel = view or A.view_at(doc, sheet, x, y)
+    if vel is None:
+        return None, None, None
+    place = A.view_place(doc, sheet, vel)
+    if place is None:
+        return vel, None, None
+    u, v = A.to_model(place, x, y)
+    hit = A.snap(place, u, v, radius_mm / place['s'], prefer=point.get('prefer'))
+    return vel, place, hit
+
+
+def cmd_snap_at(doc, args):
+    """What a click at (x, y) would pick: the target in sheet mm for the editor to light up, and what the tool
+    would make of it. Changes nothing."""
+    _i, sheet = sheet_by_id(doc, args.get('sheet') or doc.sheets[0]['id'])
+    vel, place, hit = _pick(doc, sheet, args, float(args.get('radius') or PICK_MM))
+    if hit is None:
+        return {'hit': None, 'view': vel.get('id') if vel else None}
+    return {'hit': _describe(doc, place, hit, _features(args)), 'view': vel.get('id')}
+
+
+def _describe(doc, place, hit, feats=None):
+    """The target as the editor draws it (sheet mm) and the feature it was recognised as."""
+    out = {'kind': hit['kind']}
+    x, y = A.to_sheet(place, hit['u'], hit['v'])
+    out['x'], out['y'] = round(float(x), 4), round(float(y), 4)
+    if hit.get('r'):
+        out['r'] = round(float(hit['r']) * place['s'], 4)
+    if hit['kind'] == 'ellipse':
+        out['rx'], out['ry'] = round(hit['rx'] * place['s'], 4), round(hit['ry'] * place['s'], 4)
+        out['rot'] = hit.get('rot') or 0.0
+    if hit['kind'] == 'arc':
+        out['a0'], out['a1'] = hit['a0'], hit['a1']
+    if hit['kind'] == 'edge':
+        a = A.to_sheet(place, *hit['a'])
+        b = A.to_sheet(place, *hit['b'])
+        out['a'], out['b'] = [round(a[0], 4), round(a[1], 4)], [round(b[0], 4), round(b[1], 4)]
+    out['feature'] = _recognise(doc, place, hit, feats)[0]
+    return out
+
+
+def _recognise(doc, place, hit, feats=None):
+    """(name, detail): 'hole', 'diameter', 'radius', 'fillet', 'chamfer', 'edge', 'point'."""
+    kind = hit['kind']
+    if kind in ('circle', 'ellipse'):
+        basis = A.view_basis(place)
+        rec, count = match_hole(holes_in_view(feats, basis), hit['u'], hit['v'], hit['r']) \
+            if kind == 'circle' else (None, 0)
+        if rec is not None:
+            return 'hole', (rec, count)
+        return 'diameter', None
+    if kind == 'arc':
+        idx = A.snap_index(place['geom'])
+        arc = {'c': (hit['u'], hit['v']), 'r': hit['r'], 'a0': hit['a0'], 'a1': hit['a1']}
+        return ('fillet' if is_fillet(idx, arc) else 'radius'), None
+    if kind == 'edge':
+        if not hit.get('curved'):
+            ch = chamfer(A.snap_index(place['geom']), hit, _units(doc))
+            if ch:
+                return 'chamfer', ch
+        return 'edge', None
+    return kind, None
+
+
+def _units(doc):
+    from .units import units_of
+    return units_of(doc.properties.get('units'))
+
+
+def _offset_through(orient, p1, p2, at):
+    """The dimension's offset (canvas.draw_dimension) that puts its line through the sheet point `at`."""
+    (x1, y1), (x2, y2) = p1, p2
+    if orient == 'h':
+        top, bot = max(y1, y2), min(y1, y2)
+        off = at[1] - top if at[1] >= top else at[1] - bot
+    elif orient == 'v':
+        left, right = min(x1, x2), max(x1, x2)
+        off = left - at[0] if at[0] <= left else right - at[0]
+    else:
+        dx, dy = x2 - x1, y2 - y1
+        L = math.hypot(dx, dy) or 1.0
+        off = (at[0] - x1) * (-dy / L) + (at[1] - y1) * (dx / L)
+    if abs(off) < 0.5:
+        off = 0.5 if off >= 0 else -0.5
+    return round(off, 4)
+
+
+def _auto_orient(p1, p2, at):
+    (x1, y1), (x2, y2) = p1, p2
+    if abs(y2 - y1) < 1e-6:
+        return 'h'
+    if abs(x2 - x1) < 1e-6:
+        return 'v'
+    lo_x, hi_x, lo_y, hi_y = min(x1, x2), max(x1, x2), min(y1, y2), max(y1, y2)
+    out_x = at[0] < lo_x or at[0] > hi_x
+    out_y = at[1] < lo_y or at[1] > hi_y
+    if out_y and not out_x:
+        return 'h'
+    if out_x and not out_y:
+        return 'v'
+    return 'aligned'
+
+
+def _as_point(hit):
+    """A pick used as one end of a distance: a circle by its centre."""
+    a = dict(hit)
+    if a['kind'] in A.ROUND_KINDS:
+        a['rim'] = False
+    return a
+
+
+def _foot(p, edge):
+    (ax, ay), (bx, by) = edge['a'], edge['b']
+    dx, dy = bx - ax, by - ay
+    L2 = dx * dx + dy * dy or 1.0
+    t = ((p[0] - ax) * dx + (p[1] - ay) * dy) / L2
+    return (ax + t * dx, ay + t * dy), t
+
+
+def _vertex(u, v, ref):
+    """An anchor at a point of an edge (an edge end, or a foot on it): kept as a point on that edge."""
+    out = {'u': round(u, 5), 'v': round(v, 5), 'kind': 'edge', 'a': list(ref['a']), 'b': list(ref['b'])}
+    (ax, ay), (bx, by) = ref['a'], ref['b']
+    L2 = (bx - ax) ** 2 + (by - ay) ** 2 or 1.0
+    out['t'] = round(((u - ax) * (bx - ax) + (v - ay) * (by - ay)) / L2, 5)
+    return out
+
+
+def _corner(idx, u, v):
+    """An anchor at an edge end: the corner there when there is one (found again by its shape)."""
+    hit = idx.nearest_point(u, v, idx.size * 1e-4 + 1e-6, kinds=('vertex',))
+    if hit:
+        return {'u': round(hit[0], 5), 'v': round(hit[1], 5), 'kind': 'vertex',
+                'dirs': idx.corner_dirs(hit[0], hit[1], idx.size * 1e-4 + 1e-6)}
+    return None
+
+
+def _distance_ends(idx, h1, h2):
+    """(anchor 1, anchor 2, forced orient or None) for a distance between two picks."""
+    k1, k2 = h1['kind'], h2['kind']
+    if k1 == 'edge' and k2 == 'edge':
+        d1 = A._dir_deg(h1['b'][0] - h1['a'][0], h1['b'][1] - h1['a'][1])
+        d2 = A._dir_deg(h2['b'][0] - h2['a'][0], h2['b'][1] - h2['a'][1])
+        if min(abs(d1 - d2), 180.0 - abs(d1 - d2)) <= 1.0:
+            # Two parallel lines: the gap between them, square to both.
+            p = (h1['u'], h1['v'])
+            f, _t = _foot(p, h2)
+            orient = 'v' if d1 < 1.0 or d1 > 179.0 else ('h' if abs(d1 - 90.0) < 1.0 else 'aligned')
+            return _vertex(p[0], p[1], h1), _vertex(f[0], f[1], h2), orient
+    if k1 == 'edge' and k2 != 'edge':
+        a2, a1, orient = _distance_ends(idx, h2, h1)
+        return a1, a2, orient
+    if k2 == 'edge' and k1 != 'edge':
+        p = (h1['u'], h1['v'])
+        f, _t = _foot(p, h2)
+        d2 = A._dir_deg(h2['b'][0] - h2['a'][0], h2['b'][1] - h2['a'][1])
+        orient = 'v' if d2 < 1.0 or d2 > 179.0 else ('h' if abs(d2 - 90.0) < 1.0 else 'aligned')
+        return _as_point(h1), _vertex(f[0], f[1], h2), orient
+    return _as_point(h1), _as_point(h2), None
+
+
+def cmd_smart_dimension(doc, args):
+    """Make the dimension or note for one or two picks (sheet mm) and the text spot `at`."""
+    _i, sheet = sheet_by_id(doc, args.get('sheet') or doc.sheets[0]['id'])
+    picks = list(args.get('picks') or [])
+    if not 1 <= len(picks) <= 2:
+        raise ValueError('pick one or two things on a view')
+    at = args.get('at') or picks[-1]
+    at = (float(at['x']), float(at['y']))
+    radius = float(args.get('radius') or PICK_MM)
+    feats = _features(args)
+    vel, place, h1 = _pick(doc, sheet, picks[0], radius)
+    if vel is None:
+        raise ValueError('click on a view to dimension it')
+    if place is None:
+        raise ValueError('%s has no lines yet: draw it from the model first' % (vel.get('label') or vel['id']))
+    if h1 is None:
+        raise ValueError('nothing to dimension there: click on a line, corner, circle or arc')
+    h2 = None
+    if len(picks) == 2:
+        vel2, _p2, h2 = _pick(doc, sheet, picks[1], radius, view=vel)
+        if h2 is None:
+            raise ValueError('the second pick is not on a line of the same view')
+    tol, decimals = default_tol(doc)
+    if 'tol' in args:
+        from .annotate import normalize_tol
+        tol = normalize_tol(args['tol'])
+    if args.get('decimals') is not None:
+        decimals = int(args['decimals'])
+    measure = args.get('measure') or 'auto'
+    idx = A.snap_index(place['geom'])
+    base = {'id': args.get('id') or alloc_id(doc, 'dim'), 'view': vel['id']}
+    for key in ('alt_units', 'alt_decimals'):
+        if args.get(key) not in (None, ''):
+            base[key] = args[key]
+    if h2 is None:
+        what, detail = _recognise(doc, place, h1, feats)
+        if measure in ('diameter', 'radius') and h1['kind'] in A.ROUND_KINDS:
+            what = measure
+        if what == 'hole' and measure in ('auto', 'note'):
+            return _hole_callout(doc, sheet, place, vel, h1, detail, at, args)
+        if what in ('diameter', 'radius', 'fillet', 'hole'):
+            m = 'radius' if what in ('radius', 'fillet') else 'diameter'
+            if m == 'diameter' and h1['kind'] == 'arc' and measure != 'diameter':
+                m = 'radius'
+            anchor = dict(h1, rim=False)
+            el = dict(base, type='dim', measure=m, anchors={'p1': anchor}, tx=round(at[0], 4), ty=round(at[1], 4),
+                      x1=0.0, y1=0.0, x2=0.0, y2=0.0, tol=tol, decimals=decimals)
+            if what == 'fillet':
+                el['fillet'] = True
+            return _finish(doc, sheet, el, place)
+        if what == 'chamfer':
+            el = dict(base, type='dim', measure='chamfer', leg=round(detail['leg'], 5),
+                      angle=round(detail['angle'], 3), anchors={'p1': dict(h1)}, tx=round(at[0], 4),
+                      ty=round(at[1], 4), x1=0.0, y1=0.0, x2=0.0, y2=0.0)
+            return _finish(doc, sheet, el, place)
+        if what == 'edge':
+            ca = _corner(idx, *h1['a']) or _vertex(h1['a'][0], h1['a'][1], h1)
+            cb = _corner(idx, *h1['b']) or _vertex(h1['b'][0], h1['b'][1], h1)
+            a1, a2, forced = ca, cb, None
+        else:
+            raise ValueError('pick a second item to measure from this %s' % h1['kind'])
+    else:
+        a1, a2, forced = _distance_ends(idx, h1, h2)
+    p1 = A.to_sheet(place, a1['u'], a1['v'])
+    p2 = A.to_sheet(place, a2['u'], a2['v'])
+    if math.hypot(p2[0] - p1[0], p2[1] - p1[1]) < 1e-6:
+        raise ValueError('the two picks are the same point')
+    pictorial = A.is_pictorial(place)
+    if pictorial:
+        found = A.axis_length(A.view_basis(place), a2['u'] - a1['u'], a2['v'] - a1['v'])
+        if found is None:
+            raise ValueError('in an isometric, trimetric or exploded view a dimension must run along a model axis '
+                             '(X, Y or Z) to show its true length')
+        orient = 'aligned'
+    else:
+        orient = args.get('orient') or 'auto'
+        if orient == 'auto':
+            orient = forced or _auto_orient(p1, p2, at)
+    el = dict(base, type='dim', measure='linear', orient=orient, anchors={'p1': a1, 'p2': a2},
+              x1=round(p1[0], 4), y1=round(p1[1], 4), x2=round(p2[0], 4), y2=round(p2[1], 4),
+              offset=_offset_through(orient, p1, p2, at), tol=tol, decimals=decimals)
+    return _finish(doc, sheet, el, place)
+
+
+def _finish(doc, sheet, el, place):
+    from .render import dimension_text
+    el = {k: v for k, v in el.items() if v is not None}
+    _owner, old = find_element(doc, el['id'])
+    if old is not None:
+        _owner['elements'].remove(old)
+    sheet['elements'].append(el)
+    el['bind'] = A._snapshot(place)
+    A._write(el, place, place)
+    if el.get('measure') in ('diameter', 'radius') and el['anchors']['p1'].get('kind') in A.ROUND_KINDS:
+        _center_mark(doc, sheet, place, el['anchors']['p1'])
+    return {'id': el['id'], 'type': el['type'], 'measure': el.get('measure'), 'text': dimension_text(doc, sheet, el),
+            'value': A.measure(doc, sheet, el)}
+
+
+def _center_mark(doc, sheet, place, circle):
+    """An ISO center mark on a dimensioned circle, once (hole centres for location dimensions)."""
+    for el in sheet.get('elements') or []:
+        c = (el.get('anchors') or {}).get('c')
+        if el.get('type') == 'center_mark' and c and math.hypot(c['u'] - circle['u'], c['v'] - circle['v']) < 1e-4:
+            return el['id']
+    anchor = {'u': circle['u'], 'v': circle['v'], 'kind': circle['kind'] if circle['kind'] != 'ellipse' else 'center',
+              'r': circle.get('r'), 'rim': False}
+    if circle['kind'] == 'arc':
+        anchor.update(a0=circle['a0'], a1=circle['a1'])
+    x, y = A.to_sheet(place, circle['u'], circle['v'])
+    el = {'id': alloc_id(doc, 'cmark'), 'type': 'center_mark', 'view': place['view'], 'x': round(x, 4),
+          'y': round(y, 4), 'anchors': {'c': anchor}}
+    sheet['elements'].append(el)
+    el['bind'] = A._snapshot(place)
+    A._write(el, place, place)
+    return el['id']
+
+
+def _hole_callout(doc, sheet, place, vel, circle, detail, at, args):
+    from .annotate import hole_callout_lines
+    rec, count = detail
+    anchor = dict(circle)
+    anchor['rim'] = True
+    el = {'id': args.get('id') or alloc_id(doc, 'hole'), 'type': 'hole', 'view': vel['id'],
+          'x': round(at[0], 4), 'y': round(at[1], 4), 'ax': 0.0, 'ay': 0.0,
+          'feature': {k: rec['rec'][k] for k in rec['rec'] if k not in ('dir',)}, 'count': int(count or 1),
+          'dia': round(rec['rec']['dia'], 4), 'anchors': {'a': anchor}}
+    _owner, old = find_element(doc, el['id'])
+    if old is not None:
+        _owner['elements'].remove(old)
+    sheet['elements'].append(el)
+    el['bind'] = A._snapshot(place)
+    A._write(el, place, place)
+    _center_mark(doc, sheet, place, circle)
+    return {'id': el['id'], 'type': 'hole', 'measure': 'hole', 'lines': hole_callout_lines(el, doc.hole_tol,
+                                                                                          doc.properties)}
+
+
+def cmd_place_center_mark(doc, args):
+    """A center mark on the circle or arc at (x, y) of a view."""
+    _i, sheet = sheet_by_id(doc, args.get('sheet') or doc.sheets[0]['id'])
+    vel, place, hit = _pick(doc, sheet, dict(args, prefer='round'), float(args.get('radius') or PICK_MM))
+    if hit is None or hit['kind'] not in A.ROUND_KINDS + ('center',):
+        raise ValueError('click on a circle or arc to mark its centre')
+    return {'id': _center_mark(doc, sheet, place, hit)}
+
+
+def cmd_set_dimension_units(doc, args):
+    """A dimension's alternate unit (ISO style, in brackets after the value) and decimals: alt_units 'mm', 'in'
+    or null (none); alt_decimals and decimals null for the default."""
+    _s, el = find_element(doc, args.get('id'))
+    if el is None or el.get('type') != 'dim':
+        raise ValueError('no dimension %r' % args.get('id'))
+    from .units import units_of
+    if 'alt_units' in args:
+        if args['alt_units'] in (None, '', 'none'):
+            el.pop('alt_units', None)
+        else:
+            el['alt_units'] = units_of(args['alt_units'])
+    for key in ('alt_decimals', 'decimals'):
+        if key in args:
+            if args[key] in (None, ''):
+                el.pop(key, None)
+            else:
+                d = int(args[key])
+                if not 0 <= d <= 6:
+                    raise ValueError('%s must be 0 to 6' % key)
+                el[key] = d
+    from .render import dimension_text
+    return {'id': el['id'], 'text': dimension_text(doc, _s, el), 'alt_units': el.get('alt_units'),
+            'alt_decimals': el.get('alt_decimals'), 'decimals': el.get('decimals')}
+
+
+def cmd_delete_center_mark(doc, args):
+    for sheet in doc.sheets:
+        for i, el in enumerate(sheet.get('elements') or []):
+            if el.get('id') == args.get('id') and el.get('type') == 'center_mark':
+                del sheet['elements'][i]
+                return {'removed': True, 'id': args.get('id')}
+    return {'removed': False, 'id': args.get('id')}
+
+
+# ---------------------------------------------------------------- text spot: select and drag in the editor
+def _text_w(text, h):
+    from .font import text_width_mm
+    from .symbols import has_symbols, line_width
+    lines = str(text).split('\n')
+    return max([line_width(t, h) if has_symbols(t) else text_width_mm(t, h) for t in lines] or [0]), len(lines)
+
+
+def text_box(doc, sheet, el):
+    """(x0, y0, x1, y1) of an annotation's text on the sheet (mm): where a click picks it in the editor."""
+    from .canvas import DIM_TEXT_H
+    from .render import dimension_text
+    h = DIM_TEXT_H
+    kind = el.get('type')
+    if kind == 'hole':
+        from .layoutcheck import element_box
+        return element_box(doc, el)
+    if kind != 'dim':
+        return None
+    text = dimension_text(doc, sheet, el)
+    w, n = _text_w(text, h)
+    tall = h * 1.6 * n + 0.6
+    m = el.get('measure')
+    if m in ('diameter', 'radius', 'chamfer'):
+        tx, ty = float(el.get('tx', 0.0)), float(el.get('ty', 0.0))
+        ax = float(el.get('x1', tx))
+        right = (tx >= ax) if m == 'chamfer' else (tx - ax >= 0)
+        return (tx, ty, tx + w + 2.0, ty + tall) if right else (tx - w - 2.0, ty, tx, ty + tall)
+    x1, y1, x2, y2 = (float(el[k]) for k in ('x1', 'y1', 'x2', 'y2'))
+    off = float(el.get('offset') or 10.0)
+    orient = el.get('orient') or 'aligned'
+    if orient == 'h':
+        ly = max(y1, y2) + off if off >= 0 else min(y1, y2) + off
+        mx = (x1 + x2) / 2.0
+        return (mx - w / 2.0 - 1.0, ly - 0.5, mx + w / 2.0 + 1.0, ly + tall + 0.5)
+    if orient == 'v':
+        lx = min(x1, x2) - off if off >= 0 else max(x1, x2) - off
+        my = (y1 + y2) / 2.0
+        return (lx - tall - 0.5, my - w / 2.0 - 1.0, lx + 0.5, my + w / 2.0 + 1.0)
+    dx, dy = x2 - x1, y2 - y1
+    L = math.hypot(dx, dy) or 1.0
+    nx, ny = -dy / L, dx / L
+    mx, my = (x1 + x2) / 2.0 + nx * off, (y1 + y2) / 2.0 + ny * off
+    half = max(w / 2.0 + 1.0, tall)
+    return (mx - half, my - half, mx + half, my + half)
+
+
+def cmd_move_annotation(doc, args):
+    """Drag a dimension's or hole callout's text to (x, y) on the sheet. A length dimension's line goes through
+    that spot; a diameter, radius, chamfer or hole note puts its text there. Its model points stay."""
+    owner, el = find_element(doc, args.get('id'))
+    if el is None or el.get('type') not in ('dim', 'hole'):
+        raise ValueError('no dimension or hole callout %r' % args.get('id'))
+    x, y = float(args['x']), float(args['y'])
+    if el['type'] == 'hole':
+        el['x'], el['y'] = round(x, 4), round(y, 4)
+    elif el.get('measure') in ('diameter', 'radius', 'chamfer'):
+        el['tx'], el['ty'] = round(x, 4), round(y, 4)
+    else:
+        p1 = (float(el['x1']), float(el['y1']))
+        p2 = (float(el['x2']), float(el['y2']))
+        el['offset'] = _offset_through(el.get('orient') or 'aligned', p1, p2, (x, y))
+    return {'id': el['id']}
+
+
+def cmd_set_drawing_units(doc, args):
+    """The drawing's units from the model (ADR-135): units is the model's length unit as Fusion or the STEP file
+    names it ('mm', 'inch', 'InchDistanceUnits', ...); source 'fusion', 'step' or 'engineer'. A unit that cannot be
+    read keeps the drawing's units and the drawing check asks the engineer to look."""
+    from .units import drawing_units_for
+    units = drawing_units_for(args.get('units'))
+    source = args.get('source') or 'engineer'
+    if units is None:
+        doc.properties['units_from'] = 'unknown'
+    else:
+        doc.properties['units'] = units
+        doc.properties['units_from'] = source
+    return {'units': doc.properties.get('units') or 'mm', 'from': doc.properties['units_from']}

@@ -1,0 +1,214 @@
+"""Feature recognition for the smart dimension tool, and ISO notes (ADR-135, Daniel 2026-12-12).
+
+What a pick on a view is, and which note it gets:
+- a circle that is a hole of the model (vieweng.features3d, seen down its axis): a hole callout, ISO 129-1 /
+  ISO 15786 style: count, diameter or thread, THRU or depth, counterbore, countersink;
+      4X ⌀6.6 THRU / ⌴ ⌀11 ↧ 6.4          M6x1 - 6H ↧ 12 / ⌀5 ↧ 14          ⌀6.6 THRU / ⌵ ⌀12.4 X 90°
+- any other circle (a boss, a pin, a hole with no model at hand): a diameter, ⌀12;
+- an arc: a radius, R3 (a fillet when it runs smoothly into the lines at both its ends);
+- a short straight line cutting a square corner: a chamfer, C1 for 45°, else 1 X 30°;
+- any other straight line: its length; two picks: the distance between them (centres for circles).
+The counterbore and countersink symbols are drawn as lines (sheet2d.symbols): the font has no glyph for them.
+
+Plain Python.
+"""
+import math
+
+from .units import from_mm, primary_decimals, units_of
+
+COUNTERBORE = '⌴'   # ⌴ drawn by sheet2d.symbols
+COUNTERSINK = '⌵'   # ⌵ drawn by sheet2d.symbols
+DEPTH = '↧'         # ↧
+DIA = '⌀'           # ⌀
+
+# ISO 261 coarse pitches (mm), and the nominal sizes a measured major diameter is rounded to.
+ISO_COARSE = ((1.6, 0.35), (2, 0.4), (2.5, 0.45), (3, 0.5), (4, 0.7), (5, 0.8), (6, 1.0), (8, 1.25),
+              (10, 1.5), (12, 1.75), (14, 2.0), (16, 2.0), (18, 2.5), (20, 2.5), (22, 2.5), (24, 3.0),
+              (27, 3.0), (30, 3.5), (36, 4.0))
+ISO_FINE = (0.2, 0.25, 0.35, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0)
+
+
+def num(value_mm, units, decimals=None):
+    """A length printed in the drawing's units: trailing zeros dropped in mm (at most `decimals`), three decimals
+    in inches (ASME), whatever the mm rounding."""
+    v = from_mm(value_mm, units)
+    if units_of(units) == 'in':
+        d = 3
+        text = '%.*f' % (d, v)
+        return text[1:] if text.startswith('0.') else text
+    d = 2 if decimals is None else int(decimals)
+    text = ('%.*f' % (d, v)).rstrip('0').rstrip('.')
+    return text or '0'
+
+
+def iso_thread(major, pitch, internal=True):
+    """'M6x1 - 6H' (internal) or 'M6x1 - 6g' (external), ISO 965 / ISO 6410. The size is the nearest ISO
+    nominal within 4 %, else the measured size; the pitch the nearest standard one; tolerance class 6H / 6g."""
+    nominal = min((row[0] for row in ISO_COARSE), key=lambda d: abs(d - major))
+    size = nominal if abs(nominal - major) <= 0.04 * major else round(major, 1)
+    if pitch and pitch > 0:
+        p = min(ISO_FINE + tuple(r[1] for r in ISO_COARSE), key=lambda q: abs(q - pitch))
+    else:
+        p = dict(ISO_COARSE).get(size) or 1.0
+    return 'M%gx%g - %s' % (size, p, '6H' if internal else '6g')
+
+
+def hole_note(rec, units='mm', count=1):
+    """The lines of a hole callout for one hole record (vieweng.features3d), ISO style."""
+    lead = '%dX ' % count if count > 1 else ''
+    lines = []
+    th = rec.get('thread')
+    if th:
+        depth = 'THRU' if th.get('through') or rec.get('through') else '%s %s' % (DEPTH, num(th['length'], units, 1))
+        lines.append('%s%s %s' % (lead, iso_thread(th['major'], th.get('pitch')), depth))
+        if not rec.get('through') and rec.get('depth') and rec['depth'] > th['length'] + 0.05:
+            lines.append('%s%s %s %s' % (DIA, num(rec['dia'], units), DEPTH, num(rec['depth'], units, 1)))
+    else:
+        depth = 'THRU' if rec.get('through') else '%s %s' % (DEPTH, num(rec.get('depth') or 0.0, units, 1))
+        lines.append('%s%s%s %s' % (lead, DIA, num(rec['dia'], units), depth))
+    if rec.get('cbore'):
+        lines.append('%s %s%s %s %s' % (COUNTERBORE, DIA, num(rec['cbore'][0], units), DEPTH,
+                                         num(rec['cbore'][1], units, 1)))
+    if rec.get('fcbore'):
+        lines.append('%s %s%s %s %s FAR SIDE' % (COUNTERBORE, DIA, num(rec['fcbore'][0], units), DEPTH,
+                                                  num(rec['fcbore'][1], units, 1)))
+    if rec.get('csk'):
+        lines.append('%s %s%s X %g°' % (COUNTERSINK, DIA, num(rec['csk'][0], units, 1), round(rec['csk'][1])))
+    return lines
+
+
+def _dot(a, b):
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+def holes_in_view(features, basis):
+    """[{'u', 'v', 'r', 'rmax', 'rec', 'key'}]: the model's holes that look at the viewer in a view with this
+    basis (toward, right, up), at their entry centre in the view's model units. key groups holes that print the
+    same note."""
+    if not features or not basis:
+        return []
+    toward, right, up = basis
+    out = []
+    for rec in features.get('holes') or []:
+        d = rec.get('dir') or (0, 0, 1)
+        if abs(abs(_dot(d, toward)) - 1.0) > 1e-3:
+            continue
+        c = rec['center']
+        key = (round(rec['dia'], 3), rec.get('through'), round(rec.get('depth') or 0, 2),
+               tuple(round(x, 2) for x in rec.get('cbore') or ()), tuple(round(x, 2) for x in rec.get('fcbore') or ()),
+               tuple(round(x, 1) for x in rec.get('csk') or ()),
+               tuple(sorted((rec.get('thread') or {}).items())))
+        out.append({'u': _dot(c, right), 'v': _dot(c, up), 'r': rec['dia'] / 2.0, 'rmax': rec.get('rmax'),
+                    'rec': rec, 'key': key})
+    return out
+
+
+def match_hole(view_holes, u, v, r):
+    """The hole whose centre is at (u, v) and whose bore, counterbore, countersink or thread has radius r, with
+    how many holes of the view share its note: (hole, count) or (None, 0)."""
+    best = None
+    for h in view_holes:
+        d = math.hypot(h['u'] - u, h['v'] - v)
+        radii = [h['r'], h.get('rmax') or 0.0]
+        rec = h['rec']
+        if rec.get('cbore'):
+            radii.append(rec['cbore'][0] / 2.0)
+        if rec.get('csk'):
+            radii.append(rec['csk'][0] / 2.0)
+        if rec.get('thread'):
+            radii.append(rec['thread']['major'] / 2.0)
+        if d <= max(0.05, 0.02 * h['r']) and any(abs(x - r) <= max(0.05, 0.03 * r) for x in radii):
+            if best is None or d < best[0]:
+                best = (d, h)
+    if best is None:
+        return None, 0
+    hole = best[1]
+    count = sum(1 for h in view_holes if h['key'] == hole['key'])
+    return hole, count
+
+
+def _len(a, b):
+    return math.hypot(b[0] - a[0], b[1] - a[1])
+
+
+def _unit(a, b):
+    L = _len(a, b) or 1.0
+    return ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+
+
+def _neighbour(idx, p, skip, tol):
+    """The other straight edge that ends at point p (not `skip`), as (edge, far end)."""
+    best = None
+    sa, sb = tuple(skip['a']), tuple(skip['b'])
+    for i in idx.near(p[0], p[1], tol, 'e'):
+        e = idx.edges[i]
+        if e.get('curved'):
+            continue
+        ea, eb = tuple(e['a']), tuple(e['b'])
+        if (_len(ea, sa) <= tol and _len(eb, sb) <= tol) or (_len(ea, sb) <= tol and _len(eb, sa) <= tol):
+            continue   # the picked edge itself
+        for near_end, far_end in ((e['a'], e['b']), (e['b'], e['a'])):
+            d = _len(near_end, p)
+            if d <= tol and (best is None or d < best[0]):
+                best = (d, e, far_end)
+    return (best[1], best[2]) if best else (None, None)
+
+
+def chamfer(idx, edge, units='mm'):
+    """{'leg', 'angle', 'text'} when a straight edge is a chamfer: shorter than the two edges it joins, and those
+    two meet at a right angle. 45 degrees prints C<leg> (ISO 129-1), any other angle <leg> X <angle>°."""
+    a, b = tuple(edge['a']), tuple(edge['b'])
+    L = _len(a, b)
+    tol = idx.size * 1e-4 + 1e-6
+    n1, f1 = _neighbour(idx, a, edge, tol)
+    n2, f2 = _neighbour(idx, b, edge, tol)
+    if n1 is None or n2 is None:
+        return None
+    d1 = _unit(a, f1)
+    d2 = _unit(b, f2)
+    if abs(d1[0] * d2[0] + d1[1] * d2[1]) > math.sin(math.radians(1.0)):
+        return None   # the two edges are not square to each other
+    if L >= 0.5 * min(_len(a, f1), _len(b, f2)):
+        return None   # a chamfer is small next to what it cuts
+    e = _unit(a, b)
+    # The legs: how far the chamfer cuts back along each edge (the corner is where the two edge lines meet).
+    leg1 = abs(e[0] * d2[0] + e[1] * d2[1]) * L
+    leg2 = abs(e[0] * d1[0] + e[1] * d1[1]) * L
+    if leg1 < 1e-9 or leg2 < 1e-9:
+        return None
+    angle = math.degrees(math.atan2(leg2, leg1))
+    if abs(angle - 45.0) <= 0.5:
+        return {'leg': leg1, 'angle': 45.0, 'text': 'C%s' % num(leg1, units)}
+    return {'leg': leg1, 'angle': angle, 'text': '%s X %g°' % (num(leg1, units), round(angle, 1))}
+
+
+def is_fillet(idx, arc):
+    """True when an arc runs smoothly (tangent within 3°) into a line at both its ends: a fillet or round."""
+    c, r = arc['c'], arc['r']
+    tol = idx.size * 1e-4 + 1e-6
+    for ang, sign in ((arc['a0'], -1.0), (arc['a1'], 1.0)):
+        p = (c[0] + r * math.cos(ang), c[1] + r * math.sin(ang))
+        tangent = (-math.sin(ang), math.cos(ang))
+        found = False
+        for i in idx.near(p[0], p[1], tol, 'e'):
+            e = idx.edges[i]
+            for near_end, far_end in ((e['a'], e['b']), (e['b'], e['a'])):
+                if _len(near_end, p) <= tol:
+                    d = _unit(near_end, far_end)
+                    if abs(abs(d[0] * tangent[0] + d[1] * tangent[1]) - 1.0) < 1 - math.cos(math.radians(3.0)):
+                        found = True
+        if not found:
+            return False
+    return True
+
+
+def default_tol(doc):
+    """handbuilt-cad rule (ADR-006, ADR-121): an assembly drawing's dimensions are reference sizes; a part's are
+    full dimensions under the general tolerance. An assembly is a drawing whose BOM has more than one row."""
+    return ({'kind': 'ref'}, 1) if len(doc.bom) > 1 else (None, None)
+
+
+def primary_text(value_mm, units, decimals=None, tol=None):
+    """The primary value as dim_text expects it: a number in the drawing's units with its decimals."""
+    v = from_mm(value_mm, units)
+    return v, primary_decimals(v, units, decimals, tol)

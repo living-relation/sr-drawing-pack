@@ -60,6 +60,10 @@ def element_box(doc, el):
         if kind == 'note_flag':
             return (float(el['x']) - FLAG_R, float(el['y']) - FLAG_R, float(el['x']) + FLAG_R, float(el['y']) + FLAG_R)
         if kind == 'dim':
+            if el.get('measure') in ('diameter', 'radius', 'chamfer'):
+                from .smartdim import text_box
+                sheet = next((s for s in doc.sheets if any(e is el for e in s.get('elements') or [])), None)
+                return text_box(doc, sheet, el) if sheet is not None else None
             return _dim_box(el)
         if kind == 'hole':
             return _hole_box(doc, el)
@@ -87,7 +91,9 @@ def _hole_box(doc, el):
     from .font import text_width_mm
     lines = hole_callout_lines(el, doc.hole_tol, doc.properties)
     x, y = float(el['x']), float(el['y'])
-    wmax = max([text_width_mm(t, DIM_TEXT_H) for t in lines] or [0]) + 2.0
+    from .symbols import has_symbols, line_width
+    wmax = max([line_width(t, DIM_TEXT_H) if has_symbols(t) else text_width_mm(t, DIM_TEXT_H)
+                for t in lines] or [0]) + 2.0
     tall = 0.6 + DIM_TEXT_H * 1.6 * max(1, len(lines))
     left = float(el['ax']) <= x
     return (x, y, x + wmax, y + tall) if left else (x - wmax, y, x, y + tall)

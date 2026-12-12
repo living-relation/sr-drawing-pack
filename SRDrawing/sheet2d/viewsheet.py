@@ -600,8 +600,11 @@ def _view_args(n, frame, gkey, scales, sv, projection, display=None):
 
 def build_step_sheet(step, title, key='step', source=None, date='', draft=1, mode='exact',
                      sheet_scale=None, view_scales=None, projection='third', styles=None, tangents=None,
-                     qualities=None, workers=None, small_pct=None):
+                     qualities=None, workers=None, small_pct=None, units=None):
     """(drawing dict, report). Front, top, right and trimetric views of a STEP file on one size B sheet.
+
+    units: the model's length unit as Fusion names it (the add-in reads it); without it the STEP file's own unit
+    sets the drawing's units (ADR-135).
 
     Lines come from the XQ engine (exact edges, ADR-052): mode 'exact' (Exact
     Lines, high quality) or 'quick' (Quick Look, draft quality) for every view
@@ -623,6 +626,11 @@ def build_step_sheet(step, title, key='step', source=None, date='', draft=1, mod
                             'high' if mode == 'exact' else 'draft', projection)
     if small_pct not in (None, ''):
         run('set_view_options', small_part_pct=small_pct)
+    from .units import step_length_unit
+    if units:
+        run('set_drawing_units', units=units, source='fusion')
+    else:
+        run('set_drawing_units', units=step_length_unit(step), source='step')
     rev = revlog_rect(DrawingDocument.from_dict(state['doc']).revlog)
     sv, scales, plan = _plan(extents, names, rev, sheet_scale, view_scales, projection)
     label = scale_label(sv)
