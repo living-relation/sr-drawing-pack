@@ -24,6 +24,6 @@ Updated: 2026-12-11 -- Claude Code (SR Drawing Pack thread), final handoff
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: full handoff in archives/STATE-handoff-sr-drawing-pack-20261211.md
-- Latest_ADR: ADR-118
+- Latest_ADR: ADR-119
 - Last_Cleanup: 2026-12-11 @ 9cceafb; workstation-core ef09429 (core version)
 - Question_Counter: V1

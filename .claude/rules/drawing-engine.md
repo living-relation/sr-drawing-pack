@@ -20,6 +20,11 @@ Where this file and `docs/DECISIONS.md` disagree, DECISIONS wins. Sheet layout r
 - Tangent edges per view: visible (default, ADR-084), hidden or dashed (`tand` lines). Picked when a view is placed
   and editable on any placed view, like every other view option (ADR-084).
 - The user picks each view's scale. Lines shorter than the minimum paper length are dropped.
+- No stray lines (ADR-119): a fitted curve is kept only if it stays within 1 px of its samples (2 px for
+  silhouettes); every curve is sampled within the deflection, S-bends included; a line drawn twice is drawn once (a
+  circle only when it lies on another within 0.1 px, so a counterbore keeps both rings); a short line with a free end
+  is dropped. A patch-made round body (no flat face, 8+ faces, smooth joints: a segmented o-ring) draws as outline.
+- Adding a view reuses the model's saved build; a large model's views run in parallel (ADR-119).
 - Drawings come from solid or surface bodies (mostly F3D to STEP), never meshes. A mesh-made body (many flat facets)
   draws as its outline (sharp edges plus silhouette seams) and the drawing check names it; a modeled thread draws as
   the ISO 6410 / ASME Y14.6 simplified symbol, never its teeth (ADR-096, ADR-114).

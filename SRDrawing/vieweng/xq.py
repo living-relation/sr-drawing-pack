@@ -15,6 +15,7 @@ round edges that are ellipses are fitted as ellipses. A STEP file is read
 once and cached by its hash.
 """
 import json
+import math
 import os
 import re
 
@@ -122,7 +123,7 @@ def load_shape(step, sha=None):
 # (ADR-053 caches the read; this keeps what comes after it). In memory for the editor's later views, on disk
 # for the next SR Drawing click. b1: the layout of the saved tuple; a new layout needs a new tag.
 # A big assembly's build is hundreds of MB (the AOI: 473 MB), so the disk keeps only the newest few.
-BUILD_TAG = 'b4'  # b4: threads carry pitch and ends; small parts by size (ADR-114)
+BUILD_TAG = 'b6'  # b6: curves sampled to defl at quarter points too; b5: smooth bodies carry no edges; b4: threads carry pitch and ends; small parts by size (ADR-114)
 BUILD_MEMO_SIZE = 2
 BUILD_DISK_KEEP = 3
 _BUILD_MEMO = {}
@@ -362,14 +363,38 @@ def _view_style(name, styles):
     return value
 
 
+# Views drawn side by side, each in its own worker process, once the model's build is saved: the same lines as one
+# after another (every worker reads the same saved build), in about the time of the slowest view. A small model
+# draws faster in one process (a worker needs about 2 s to start), so it is used from PARALLEL_MIN_TRIS triangles.
+# SRDP_VIEW_WORKERS=1 turns it off.
+PARALLEL_MIN_TRIS = 50000
+
+
+def _view_workers(names, workers, tris):
+    try:
+        wanted = int(os.environ.get('SRDP_VIEW_WORKERS') or 0)
+    except ValueError:
+        wanted = 0
+    if wanted == 1 or len(names) < 2 or tris < PARALLEL_MIN_TRIS:
+        return 1
+    return _cpu_workers(wanted or workers, len(names))
+
+
+def _view_job(args):
+    """Worker: one view from the saved build."""
+    step, name, opts = args
+    views, timing = _render(step, (name,), _in_worker=True, **opts)
+    return name, views[name], timing
+
+
 def _render(step, names, workers=None, mode='exact', tangents=None, styles=None, qualities=None, small_pct=None,
-            given=None):
+            given=None, _in_worker=False):
     """given (section views, ADR-117): {'shape', 'key', 'bases': {name: (toward, right, up)}, 'threads',
     'cutoff'} draws an already cut shape from its own directions instead of reading `step`."""
     import time
     import numpy as np
     from sheet2d.engines import apply_tangent
-    from sheet2d.project import _basis as _named_basis
+    from sheet2d.project import VIEW_NAMES, _basis as _named_basis
     bases = (given or {}).get('bases') or {}
 
     def _basis(name):
@@ -393,13 +418,17 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
     if given and given.get('cutoff') is not None:
         cutoff = given['cutoff']  # the whole model's, not the cut half's
     # Depth pixels follow the sheet scale the mesh views would pick, about 0.02 mm on paper.
-    scale = _rough_scale(lo, hi, names, bases)
+    # The build (triangles + sampled edges) is sized from the model alone: the standard views and full quality,
+    # whatever views this call asks for. So one view added in the editor, or a draft view, reuses the build the
+    # sheet made instead of meshing the whole model again (AOI: 61 s -> 14 s for one added view).
+    sized = names if given else tuple(VIEW_NAMES) + tuple(n for n in names if n not in VIEW_NAMES)
+    scale = _rough_scale(lo, hi, sized, bases)
     defl = PAPER_DEFL / max(scale, 1e-6)
     size = float(np.linalg.norm(hi - lo))
     full_res = int(min(MAX_RES, max(512, (size * scale) / PAPER_PX)))
     # Draft quality is Quick Look: a 2048 px depth picture and no arc fitting (ADR-052).
     view_res = {name: (min(full_res, 2048) if view_qualities[name] == 'draft' else full_res) for name in names}
-    res = max(view_res.values()) if view_res else full_res
+    res = max(view_res.values()) if given and view_res else full_res
     step_len = 0.7 * size / res
     t_mesh = time.perf_counter()
     key = _build_key(sha, defl, step_len, small_pct)
@@ -415,6 +444,7 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
             mesh_s = time.perf_counter() - t_mesh
             t_edge = time.perf_counter()
             plain, plain_names, faceted = _facet_split(shape, part_names, step_len)
+            plain = _drop_smooth(plain) if plain is not None else None
             plain, hardware = _small_split(plain, cutoff) if plain is not None else (None, [])
             if hardware or plain is None:
                 if plain is None:
@@ -434,6 +464,23 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
             key, (V, F, CN, points, counts, tangent, analytic, hardware, unique_solids, faceted, threads))
     if given and given.get('threads') is not None:
         threads = given['threads']
+    width = 1 if (given or _in_worker) else _view_workers(names, workers, len(F))
+    if width > 1:
+        opts = {'mode': mode, 'tangents': tangents, 'styles': styles, 'qualities': qualities, 'small_pct': small_pct,
+                'workers': 1}
+        t_views = time.perf_counter()
+        with _process_pool(width) as pool:
+            done = list(pool.map(_view_job, [(step, name, opts) for name in names]))
+        views = {name: view for name, view, _t in done}
+        timing = {
+            'engine': 'xq', 'read_s': round(read_s, 3), 'from_step': from_step, 'build_cached': build is not None,
+            'mesh_s': round(mesh_s, 3), 'edges_s': round(edge_s, 3),
+            'views_s': round(time.perf_counter() - t_views, 3), 'total_s': round(time.perf_counter() - t0, 3),
+            'per_view': {name: round(view['seconds'], 3) for name, view in views.items()},
+            'res': res, 'unique_solids': unique_solids, 'view_workers': width,
+            'faceted': sorted({name or 'unnamed body' for name, _data in faceted}),
+        }
+        return views, timing
     depth = _Depth(V, F)
     views = {}
     per = {}
@@ -466,6 +513,7 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
                                                    hidden=style == 'hidden_dashed')
         lines.extend(thread_lines)
         thread_s = time.perf_counter() - t_thr
+        lines = _clean_lines(lines, px) if style != 'wireframe' else lines
         lines = apply_tangent(_thin_polylines(lines, SIMPLIFY_PX * px), view_tangents[name])
         us = [p[0] for line in lines for p in _pts_of(line)]
         vs = [p[1] for line in lines for p in _pts_of(line)]
@@ -506,6 +554,190 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
 
 
 SIMPLIFY_PX = 0.25  # a polyline point closer than this many depth pixels to its chain adds nothing
+
+# Clean-up of a view's lines (no line is moved; only repeats and loose specks go):
+# - a stretch of a line drawn on top of a line already kept (within DUP_PX depth pixels for DUP_RUN_PX or more)
+#   is dropped: one edge seen from two parts, a tangent edge under a sharp one. Visible lines win over tangent
+#   lines; true curves are kept before sampled ones.
+# - a short open line (under SPECK_PX, about 0.3 mm on paper) whose two ends touch nothing is a speck, not an edge.
+DUP_PX = 1.0
+DUP_RUN_PX = 6.0
+SPECK_PX = 15.0
+CLEAN_STYLES = ('vis', 'thin')
+DEFLECT_SPLITS = 6  # a chord that misses its curve is halved at most this many times
+SAME_RING_PX = 0.1  # a circle or arc is a repeat only when it sits on a kept one this closely
+
+
+def _line_samples(line, step):
+    """(n, 2) samples along a line, about `step` apart."""
+    import numpy as np
+    from sheet2d.engines.curves import arc_points
+    kind = line.get('kind')
+    if kind == 'poly':
+        pts = np.asarray(line.get('pts') or [], float).reshape(-1, 2)
+    elif kind in ('circle', 'ellipse'):
+        cx, cy = line['c']
+        rx, ry = (line['r'], line['r']) if kind == 'circle' else (line['rx'], line['ry'])
+        rot = line.get('rot') or 0.0
+        n = int(min(20000, max(16, np.ceil(2 * np.pi * max(rx, ry) / step))))
+        t = np.linspace(0.0, 2 * np.pi, n + 1)
+        c, s = np.cos(rot), np.sin(rot)
+        lx, ly = rx * np.cos(t), ry * np.sin(t)
+        return np.c_[cx + c * lx - s * ly, cy + s * lx + c * ly]
+    elif kind == 'arc':
+        n = int(min(20000, max(4, np.ceil(abs(line['a1'] - line['a0']) * line['r'] / step))))
+        pts = np.asarray(arc_points(line, n), float)
+    else:
+        return np.zeros((0, 2))
+    if len(pts) < 2:
+        return pts
+    seg = np.hypot(*np.diff(pts, axis=0).T)
+    pieces = np.maximum(1, np.ceil(seg / step).astype(int))
+    index = np.repeat(np.arange(len(seg)), pieces)
+    k = np.arange(pieces.sum()) - np.repeat(np.cumsum(pieces) - pieces, pieces)
+    frac = (k / pieces[index])[:, None]
+    return np.vstack([pts[index] + (pts[index + 1] - pts[index]) * frac, pts[-1:]])
+
+
+class _Grid(object):
+    """A bitmap of `cell`-sized squares over the view: which squares kept lines pass through."""
+
+    def __init__(self, lo, hi, cell):
+        import numpy as np
+        self.np = np
+        self.cell = cell
+        self.lo = np.asarray(lo, float) - 4 * cell
+        size = np.ceil((np.asarray(hi, float) + 4 * cell - self.lo) / cell).astype(int) + 1
+        self.bits = np.zeros((int(size[1]), int(size[0])), dtype=bool)
+
+    def cells(self, pts):
+        ij = self.np.floor((pts - self.lo) / self.cell).astype(int)
+        return ij[:, 0], ij[:, 1]
+
+    def add(self, pts):
+        if len(pts):
+            i, j = self.cells(pts)
+            self.bits[j, i] = True
+
+    def near(self, pts, reach, own=None):
+        """True per point when a kept square lies within `reach` squares; squares in `own` (a set of (i, j)) do
+        not count."""
+        np = self.np
+        out = np.zeros(len(pts), dtype=bool)
+        if not len(pts):
+            return out
+        i, j = self.cells(pts)
+        h, w = self.bits.shape
+        for dx in range(-reach, reach + 1):
+            for dy in range(-reach, reach + 1):
+                ii = np.clip(i + dx, 0, w - 1)
+                jj = np.clip(j + dy, 0, h - 1)
+                hit = self.bits[jj, ii]
+                if own is not None and hit.any():
+                    for k in np.nonzero(hit)[0]:
+                        if (int(ii[k]), int(jj[k])) in own:
+                            hit[k] = False
+                out |= hit
+        return out
+
+
+def _same_ring(line, rings, tol):
+    """True when a circle or arc lies on a kept circle or arc (same centre and radius within tol). Two rings a
+    pixel apart (a counterbore, a chamfer) are both real and both stay; an ellipse is never dropped."""
+    if line.get('kind') not in ('circle', 'arc') or not rings:
+        return False
+    cx, cy = line['c']
+    r = line['r']
+    return any(abs(r - rr) <= tol and math.hypot(cx - x, cy - y) <= tol for x, y, rr in rings)
+
+
+def _clean_lines(lines, px):
+    """The view's lines with repeated stretches and loose specks taken out (see DUP_PX, SPECK_PX)."""
+    import numpy as np
+    if not lines or not px:
+        return lines
+    step = 0.5 * px
+    others = [ln for ln in lines if ln.get('style') not in CLEAN_STYLES]
+    mine = [ln for ln in lines if ln.get('style') in CLEAN_STYLES]
+    samples = [_line_samples(ln, step) for ln in mine]
+    length = [float(np.hypot(*np.diff(pts, axis=0).T).sum()) if len(pts) > 1 else 0.0 for pts in samples]
+    order = sorted(range(len(mine)), key=lambda i: (
+        mine[i].get('style') != 'vis', mine[i].get('kind') == 'poly', -length[i]))
+    filled = [pts for pts in samples if len(pts)]
+    if not filled:
+        return lines
+    every = np.concatenate(filled)
+    grid = _Grid(every.min(axis=0), every.max(axis=0), DUP_PX * px)
+    kept = []
+    rings = []
+    for i in order:
+        line, pts = mine[i], samples[i]
+        if len(pts) < 2:
+            continue
+        covered = grid.near(pts, 1)
+        if covered.any():
+            if line.get('kind') != 'poly':
+                if covered.mean() >= 0.95 and _same_ring(line, rings, SAME_RING_PX * px):
+                    continue
+                pieces = [(line, pts)]
+            else:
+                pieces = []
+                for run in _bool_runs(~covered, pts, DUP_RUN_PX * px, step):
+                    pieces.append((dict(line, pts=list(map(tuple, run.tolist())), closed=False), run))
+        else:
+            pieces = [(line, pts)]
+        for piece, run in pieces:
+            grid.add(run)
+            kept.append((piece, run))
+            if piece.get('kind') in ('circle', 'arc'):
+                rings.append((piece['c'][0], piece['c'][1], piece['r']))
+    # Specks and stubs: short open lines with an end touching nothing. A drawn line always ends on another line
+    # (an edge meets edges, a hidden stretch starts at an outline), so a short one with a free end is an edge
+    # seen end-on or a scrap left by the depth test.
+    out = []
+    for ident, (line, run) in enumerate(kept):
+        if line.get('kind') in ('poly', 'arc') and not line.get('closed'):
+            size = float(np.hypot(*np.diff(run, axis=0).T).sum())
+            if size < SPECK_PX * px:
+                ends = np.array([run[0], run[-1]])
+                i, j = grid.cells(run)
+                touch = grid.near(ends, 3, own=set(zip(i.tolist(), j.tolist())))
+                if not touch.all():
+                    continue
+        out.append(line)
+    return out + others
+
+
+def _bool_runs(keep, pts, min_gap, step):
+    """Stretches of pts where keep is True; a False stretch shorter than min_gap is kept too (a crossing, not a
+    repeat)."""
+    import numpy as np
+    keep = np.array(keep, dtype=bool)
+    n = len(keep)
+    i = 0
+    while i < n:
+        if keep[i]:
+            i += 1
+            continue
+        j = i
+        while j < n and not keep[j]:
+            j += 1
+        if (j - i) * step < min_gap:
+            keep[i:j] = True
+        i = j
+    runs = []
+    i = 0
+    while i < n:
+        if not keep[i]:
+            i += 1
+            continue
+        j = i
+        while j < n and keep[j]:
+            j += 1
+        if j - i >= 2:
+            runs.append(pts[i:j])
+        i = j
+    return runs
 
 
 def _simplify(pts, tol):
@@ -745,6 +977,9 @@ def _repeated_build(shape, defl, step, part_names=None, workers=None, cutoff=0.0
         proto, origin, proto_name = groups[key][0]
         mesh_s += worker_mesh_s
         fastener = facets is None and _is_small(proto, cutoff)
+        if facets is None and _is_smooth_body(proto):
+            edges = _empty_edges()
+            proto_threads = []
         for _solid, center, _name in groups[key]:
             delta = center - origin
             moved = verts + delta
@@ -912,6 +1147,93 @@ def _solid_list(shape):
         found.append(explorer.Current())
         explorer.Next()
     return found
+
+
+# A body made only of curved faces that meet at small angles (an o-ring built from 252 cylinders and 252 spheres
+# with up to 10 degree kinks, a ball, a smooth hose or cable) is one rounded surface split into pieces by its modeler.
+# Its joins drawn as lines pile up into black "ribs" (FH-200's o-ring). Such a body draws as its outline (silhouettes)
+# only, like a faceted body (ADR-096). A body with one flat face, or two faces meeting at CREASE_DEG or more, keeps
+# every edge and tangent edge (ADR-084).
+SMOOTH_MIN_FACES = 8  # a smooth body made of this many patches or more (a segmented o-ring) draws as outline
+
+
+def _edge_angle(edge, faces):
+    """Angle in degrees between the two faces' normals at the middle of the edge, or None."""
+    import math
+    import numpy as np
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
+    from OCP.BRepLProp import BRepLProp_SLProps
+    from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
+    from OCP.TopAbs import TopAbs_REVERSED
+    try:
+        curve = BRepAdaptor_Curve(edge)
+        point = curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter()))
+        normals = []
+        for face in faces[:2]:
+            proj = GeomAPI_ProjectPointOnSurf(point, BRep_Tool.Surface_s(face))
+            u, v = proj.LowerDistanceParameters()
+            props = BRepLProp_SLProps(BRepAdaptor_Surface(face), u, v, 1, 1e-6)
+            if not props.IsNormalDefined():
+                return None
+            n = props.Normal()
+            sign = -1.0 if face.Orientation() == TopAbs_REVERSED else 1.0
+            normals.append(sign * np.array([n.X(), n.Y(), n.Z()]))
+    except Exception:
+        return None
+    cos = float(np.clip(normals[0] @ normals[1], -1.0, 1.0))
+    return math.degrees(math.acos(cos))
+
+
+def _is_smooth_body(solid):
+    """True for a solid of two or more curved faces whose every edge is a seam or a join under CREASE_DEG."""
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_Plane
+    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
+    from OCP.TopExp import TopExp, TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+    from OCP.collections import (
+        IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher as Map,
+    )
+    faces = 0
+    explorer = TopExp_Explorer(solid, TopAbs_FACE)
+    while explorer.More():
+        faces += 1
+        try:
+            if BRepAdaptor_Surface(_cast(TopoDS, 'Face')(explorer.Current())).GetType() == GeomAbs_Plane:
+                return False
+        except Exception:
+            return False
+        explorer.Next()
+    if faces < SMOOTH_MIN_FACES:
+        return False
+    mapped = Map()
+    TopExp.MapShapesAndAncestors_s(solid, TopAbs_EDGE, TopAbs_FACE, mapped)
+    for index in range(1, mapped.Extent() + 1):
+        edge = _cast(TopoDS, 'Edge')(mapped.FindKey(index))
+        if BRep_Tool.Degenerated_s(edge):
+            continue
+        pair = [_cast(TopoDS, 'Face')(face) for face in mapped.FindFromIndex(index)]
+        if len(pair) < 2:
+            if len(pair) == 1 and BRep_Tool.IsClosed_s(edge, pair[0]):
+                continue  # a seam
+            return False
+        if pair[0].IsSame(pair[1]):
+            continue
+        angle = _edge_angle(edge, pair)
+        if angle is None or angle >= CREASE_DEG:
+            return False
+    return True
+
+
+def _drop_smooth(shape):
+    """shape without its smooth bodies (their edges are not drawn; their silhouettes still are), or None."""
+    solids = _solid_list(shape)
+    keep = [solid for solid in solids if not _is_smooth_body(solid)]
+    if len(keep) == len(solids):
+        return shape
+    return _compound(keep) if keep else None
 
 
 def _small_split(shape, cutoff):
@@ -1390,7 +1712,6 @@ def _facet_edges(solid, step):
     import numpy as np
     from OCP.BRep import BRep_Tool
     from OCP.BRepAdaptor import BRepAdaptor_Curve
-    from OCP.GCPnts import GCPnts_QuasiUniformDeflection
     from OCP.GeomAbs import GeomAbs_Line
     from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
     from OCP.TopExp import TopExp, TopExp_Explorer
@@ -1436,11 +1757,9 @@ def _facet_edges(solid, step):
                 q = curve.Value(curve.LastParameter())
                 sampled = np.array([[p.X(), p.Y(), p.Z()], [q.X(), q.Y(), q.Z()]])
             else:
-                deflect = GCPnts_QuasiUniformDeflection(curve, step)
-                if not deflect.IsDone() or deflect.NbPoints() < 2:
+                sampled = _deflect_points(curve, step)
+                if sampled is None:
                     continue
-                sampled = np.array([[deflect.Value(j).X(), deflect.Value(j).Y(), deflect.Value(j).Z()]
-                                    for j in range(1, deflect.NbPoints() + 1)])
         except Exception:
             continue
         pts.append(sampled)
@@ -1916,6 +2235,45 @@ def _cast(mod, name):
     return getattr(mod, name + '_s', None) or getattr(mod, name)
 
 
+def _deflect_points(curve, defl, first=None, last=None):
+    """Points along a curve, every chord within defl of it. OCCT's quasi-uniform sampler only checks each chord's
+    middle, so on an S-bend (a wavy groove, a blend) it can skip the whole bend and leave a straight shortcut. Each
+    chord is checked at its quarter points too and split until it holds. None when the curve gives no points."""
+    import numpy as np
+    from OCP.GCPnts import GCPnts_QuasiUniformDeflection
+    if first is None:
+        first, last = curve.FirstParameter(), curve.LastParameter()
+    sampler = GCPnts_QuasiUniformDeflection(curve, defl, first, last)
+    if not sampler.IsDone() or sampler.NbPoints() < 2:
+        return None
+    params = [sampler.Parameter(j) for j in range(1, sampler.NbPoints() + 1)]
+
+    def at(u):
+        q = curve.Value(u)
+        return np.array([q.X(), q.Y(), q.Z()])
+
+    def off(a, b, q):
+        d = b - a
+        n = float(d @ d)
+        t = 0.0 if n == 0 else min(1.0, max(0.0, float((q - a) @ d) / n))
+        return float(np.linalg.norm(q - (a + t * d)))
+
+    out = [at(params[0])]
+    for u0, u1 in zip(params[:-1], params[1:]):
+        stack = [(u0, out[-1], u1, at(u1), 0)]
+        while stack:
+            a_u, a, b_u, b, depth = stack.pop()
+            mids = [a_u + (b_u - a_u) * k / 4.0 for k in (1, 2, 3)]
+            pts = [at(u) for u in mids]
+            if depth >= DEFLECT_SPLITS or max(off(a, b, q) for q in pts) <= defl:
+                out.append(b)
+                continue
+            # Split at the middle; the second half goes on the stack first so the first half comes out first.
+            stack.append((mids[1], pts[1], b_u, b, depth + 1))
+            stack.append((a_u, a, mids[1], pts[1], depth + 1))
+    return np.array(out)
+
+
 def _sample_edges(args):
     """Worker: sample edges [i0, i1). Tangent edges are flagged, not dashed."""
     import numpy as np
@@ -1924,7 +2282,6 @@ def _sample_edges(args):
     from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
     from OCP.BRepLib import BRepLib
     from OCP.BinTools import BinTools
-    from OCP.GCPnts import GCPnts_QuasiUniformDeflection
     from OCP.GeomAbs import GeomAbs_Circle, GeomAbs_Cone, GeomAbs_G1, GeomAbs_Line
     from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
     from OCP.TopExp import TopExp
@@ -1989,12 +2346,9 @@ def _sample_edges(args):
                     'cone': on_cone,
                 }
             else:
-                deflect = GCPnts_QuasiUniformDeflection(curve, defl)
-                if not deflect.IsDone() or deflect.NbPoints() < 2:
+                sampled = _deflect_points(curve, defl)
+                if sampled is None:
                     continue
-                sampled = np.array([
-                    [deflect.Value(j).X(), deflect.Value(j).Y(), deflect.Value(j).Z()]
-                    for j in range(1, deflect.NbPoints() + 1)])
         except Exception:
             continue
         pts.append(sampled)
@@ -2250,6 +2604,7 @@ def _edge_lines(flat, keep, counts, tangent, analytic, right, up, px, show_tange
                 item = _fit_chain_fast(np.asarray(poly, float), style, ellipses, fit, span, px=px)
             else:
                 item = fit_chain(poly, style, ellipses=ellipses, curves=fit, max_r=span)
+            item = _true_fit(item, poly, style, EDGE_FIT_PX * px, px)
             if item and (item.pop('_ok', False) or _length(item) >= 1.5 * px):
                 lines.append(item)
     return lines
@@ -2353,15 +2708,15 @@ def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward
             sil = sil[outer]
             projected = projected[outer]
     if len(sil):
-        chains = _chain(projected, sil, 0.6 * px)
-        for chain in chains:
-            if len(chain) < 2:
-                continue
-            dense = _densify(np.array(chain), max(px, 1e-6))
-            if wire:
-                vis = np.ones(len(dense), dtype=bool)
-            else:
-                vis = _visible(dense, image, to_win, dz * (2.5 * px + defl))
+        chains = [_densify(np.array(chain), max(px, 1e-6)) for chain in _chain(projected, sil, 0.6 * px)
+                  if len(chain) >= 2]
+        # One depth test for every silhouette sample at once (the AOI trimetric made 8,000 calls of it).
+        if chains and not wire:
+            cuts = np.cumsum([len(dense) for dense in chains])[:-1]
+            seen_all = np.split(_visible(np.concatenate(chains), image, to_win, dz * (2.5 * px + defl)), cuts)
+        else:
+            seen_all = [np.ones(len(dense), dtype=bool) for dense in chains]
+        for dense, vis in zip(chains, seen_all):
             flat = np.c_[dense @ right, dense @ up]
             lines.extend(_silhouette_lines(flat, vis, name, fit, span, px))
             if cover is not None:
@@ -2381,6 +2736,66 @@ def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward
 
 
 ARC_QUICK_MIN = 200  # an open chain this long is first judged in one numpy pass
+
+# A fitted circle, arc or ellipse replaces the sampled chain only when it stays this close (depth pixels, about
+# 0.02 mm on paper each) to every sample and every chord middle. The fitters' own limits grow with the curve's size
+# (11% of the radius), so a wavy groove came out a circle and a trimetric rim's ellipse came out an arc that left the
+# outline and ran past its ends. Edges are sampled from the true curve; silhouettes come from the mesh, so they get
+# a little more room. Past the limit the chain stays the polyline it really is.
+EDGE_FIT_PX = 1.0
+SIL_FIT_PX = 2.0
+
+
+def _curve_dev(item, pts):
+    """Largest distance from the (n, 2) points to the fitted curve, and from the chain's ends to the curve's ends."""
+    import numpy as np
+    kind = item.get('kind')
+    cx, cy = item['c']
+    if kind in ('circle', 'arc'):
+        r = item['r']
+        dev = float(np.abs(np.hypot(pts[:, 0] - cx, pts[:, 1] - cy) - r).max())
+        if kind == 'arc':
+            ends = np.array([[cx + r * np.cos(item['a0']), cy + r * np.sin(item['a0'])],
+                             [cx + r * np.cos(item['a1']), cy + r * np.sin(item['a1'])]])
+            dev = max(dev, float(np.hypot(*(ends[0] - pts[0]))), float(np.hypot(*(ends[1] - pts[-1]))))
+        return dev
+    if kind == 'ellipse':
+        rx, ry, rot = item['rx'], item['ry'], item.get('rot') or 0.0
+        t = np.linspace(0.0, 2.0 * np.pi, 1440, endpoint=False)
+        c, s = np.cos(rot), np.sin(rot)
+        lx, ly = rx * np.cos(t), ry * np.sin(t)
+        ring = np.c_[cx + c * lx - s * ly, cy + s * lx + c * ly]
+        worst = 0.0
+        for a in range(0, len(pts), 512):
+            chunk = pts[a:a + 512]
+            d = np.hypot(chunk[:, None, 0] - ring[None, :, 0], chunk[:, None, 1] - ring[None, :, 1]).min(axis=1)
+            worst = max(worst, float(d.max()))
+        return worst
+    return 0.0
+
+
+def _true_fit(item, chain, style, max_dev, px):
+    """item when its curve stays within max_dev of the chain (samples and chord middles), else the chain as a
+    thinned polyline. A curve never moves a line (no bent arcs, no tails past the real ends)."""
+    import numpy as np
+    if not item or item.get('kind') not in ('circle', 'arc', 'ellipse'):
+        return item
+    pts = np.asarray(chain, float)
+    if len(pts) < 2:
+        return item
+    test = np.vstack([pts, (pts[:-1] + pts[1:]) / 2.0])
+    if item['kind'] == 'arc':
+        test = np.vstack([pts[:1], test[1:-1] if len(test) > 2 else test, pts[-1:]])
+        # the end test needs the chain's own ends in order
+        dev = max(_curve_dev(item, pts), _curve_dev(dict(item, kind='circle'), test))
+    else:
+        dev = _curve_dev(item, test)
+    if dev <= max_dev:
+        return item
+    norm = 'thin' if style in ('tan', 'thin') else 'ctr' if style == 'ctr' else 'vis'
+    closed = len(pts) > 2 and float(np.hypot(*(pts[0] - pts[-1]))) <= 0.05
+    out = _poly(pts, norm, closed, px)
+    return out
 
 
 def _kasa(xy):
@@ -2483,6 +2898,7 @@ def _silhouette_lines(flat, keep, name, fit, span, px):
     out = []
     for run in _runs(flat, keep, np.array([len(flat)])):
         item = _fit_chain_fast(run, 'vis', (fit and name == 'trimetric'), fit, span, px=px)
+        item = _true_fit(item, run, 'vis', SIL_FIT_PX * px, px)
         if item and (item.pop('_ok', False) or _length(item) >= 1.5 * px):
             out.append(item)
     return out
@@ -2744,7 +3160,6 @@ def _cut_faces(shape, origin, toward, right, up, defl):
     from OCP.BRep import BRep_Tool
     from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
     from OCP.BRepTools import BRepTools_WireExplorer
-    from OCP.GCPnts import GCPnts_QuasiUniformDeflection
     from OCP.GeomAbs import GeomAbs_Plane
     from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED, TopAbs_WIRE
     from OCP.TopExp import TopExp_Explorer
@@ -2780,12 +3195,12 @@ def _cut_faces(shape, origin, toward, right, up, defl):
                 edge = walk.Current()
                 curve = BRepAdaptor_Curve(edge)
                 f, l = curve.FirstParameter(), curve.LastParameter()
-                sampler = GCPnts_QuasiUniformDeflection(curve, defl, f, l)
-                if sampler.IsDone() and sampler.NbPoints() >= 2:
-                    run = [sampler.Value(i + 1) for i in range(sampler.NbPoints())]
-                else:
+                run = _deflect_points(curve, defl, f, l)
+                if run is None:
                     run = [curve.Value(f), curve.Value(l)]
-                run = [np.array([q.X(), q.Y(), q.Z()]) for q in run]
+                    run = [np.array([q.X(), q.Y(), q.Z()]) for q in run]
+                else:
+                    run = list(run)
                 if walk.Orientation() == TopAbs_REVERSED:
                     run.reverse()
                 pts.extend(run if not pts else run[1:])
