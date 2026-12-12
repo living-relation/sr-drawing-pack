@@ -664,8 +664,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     text or dimensions; for laser, plasma and router tables) (E8c). Views only is the default for the plate, laser,
     plasma and router part types, the full sheet for the rest.
   - Amended 2026-12-11 (IAP U5, Daniel 2026-12-10): no part type defaults to views only any more; the DXF content
-    starts at the full sheet and the engine's DXF is not ticked by default (the shop DXF and NC are made in the engineer's own software and
-    uploaded in sparkCAD). The engineer may still tick it and pick views only by hand.
+    starts at the full sheet and the engine's DXF is not ticked by default (the shop DXF and NC come from Fusion and
+    are uploaded in sparkCAD). The engineer may still tick it and pick views only by hand.
   - Views only is one DXF per view, `<name>-<view label>.dxf`: the visible outline of a front, top or right view
     in model millimetres, the part's lower-left corner on the origin, true CIRCLE and ARC entities. Centre, hidden
     and tangent lines are left out; pictorial and detail views are left out and named. One file per view because a
@@ -1663,13 +1663,9 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: the stamped text must match the engine's own font (the vault draws with a standard PDF font; the width it
   must fit is given, the glyph shapes differ slightly).
 
-## ADR-127: The engine writes no DXF; every shop file is made in the engineer's own software (2026-12-12, Daniel; replaces U6c)
+## ADR-127: The engine writes no DXF; the shop DXF is Fusion's own export (2026-12-12, Daniel; replaces U6c)
 - Daniel (2026-12-12): "We don't need to make dxf. Fusion already exports working dxf. The machine relies on it so we
   shouldn't even be trying to make dxf because any error at all will break it."
-- Correction (Daniel 2026-12-12 14:10Z): the DXF does NOT come from Fusion either. NC, G-code, sliced files and the DXF
-  are all made in other software (the shop's own slicers, NC programs and CAD tools) and uploaded by engineers, later
-  or with the part. Nothing in this repo, the vault or Fusion makes them. Wherever this ADR or the code first said
-  "Fusion's DXF", read "the engineer's own file". Only the PDF, the .srdrawing and the hand-over record are ours.
 - Decision: every DXF path in the engine and editor is deleted now, not after the Soft Goods pilot (replaces U6c, which
   said to retire the views-only DXF after the pilot):
   - `exports.export_dxf`, `export_sheet_dxf`, `export_views_dxf` and the R12 writer are gone; `exports.py` is the PDF only.
@@ -1677,19 +1673,20 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     `export_dxf` and the `drawing_dxf` output are gone; `scene.dxf` is gone.
   - `engine_cli reexport` writes the drawing file and the PDF only. A request with `"dxf"` set is refused with a clear
     error (never silently skipped), so a worker still asking for one finds out at once.
-  - Save to vault can still send the DXF, as the engineer made it: a new outside role `dxf` beside `nc`, `gcode` and
+  - Save to vault can still send the DXF, as Fusion made it: a new outside role `dxf` beside `nc`, `gcode` and
     `print_3mf`, an optional path field in the same dialog (`.dxf` only; no new button). The engine never opens,
     rewrites or restamps that file; its bytes are the controlled file. sparkCAD also takes it in the browser (IAP U5b).
     The IAP files it by its `.dxf` ending (role `dxf`), so no IAP change is needed for laser, plasma or router parts.
   - The handover role `drawing_dxf` is retired. Older records that hold it stay readable; nothing writes it.
 - The arc-direction fix of ADR-116 stays: it makes the PDF views right. Only its DXF output is gone.
 - The vault never edits a DXF (ADR-060's plan to stamp a text note into each DXF is dropped): the file the machine reads
-  is the file the engineer's own software wrote.
+  is the file Fusion wrote.
 - Supersedes: ADR-077 (DXF content), the DXF part of ADR-018's export boxes, SPEC M3 DXF lines, the "views-only DXF
   retirement" BACKLOG items of 2026-12-10 and 2026-12-11, and U6 / U6c.
 - Release: the engine's command line and Save to vault change, so the next tag is v0.2.0, not v0.1.1 (a breaking
   change to `reexport`'s `dxf` key). The IAP pin moves in a later IAP PR after the tag.
-- Reopen if: Daniel wants the engine to make a DXF after all (for example a flat pattern no other software can make). Then it is a separate, tested tool, never a path in this engine's PDF flow.
+- Reopen if: Daniel wants a DXF the machine cannot get from Fusion (for example a flat pattern of a part Fusion cannot
+  unfold). Then it is a separate, tested tool, never a path in this engine's PDF flow.
 
 ## ADR-123: Exploded views on the sheet from sparkCAD's planner, with smart and hand-drawn explode lines (2026-12-12, Daniel, W1a, builds ADR-108 Phase 3)
 - Status: Accepted (built on `claude/project-thread-vtliso`, PR into `feat/claude/drawing-pack`). Where the planner

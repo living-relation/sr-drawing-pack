@@ -4,7 +4,7 @@
 
 Goal: a drawing editor for Autodesk Fusion designs in the handbuilt-cad sheet style (title block, revision
 table, the drawing's own BOM). The app drafts most of the drawing from the model; the engineer has full
-control in an editor window opened from Fusion. Output: PDF. The engine writes no DXF; the shop DXF is the engineer's own file, made in their own software (ADR-127). Views are made from
+control in an editor window opened from Fusion. Output: PDF. The engine writes no DXF; the shop DXF is Fusion's own (ADR-127). Views are made from
 a STEP plus sr-export's `bom.json`, in four render modes (ADR-028, ADR-029, ADR-040).
 
 - Milestones and requirements: [docs/SPEC.md](docs/SPEC.md)

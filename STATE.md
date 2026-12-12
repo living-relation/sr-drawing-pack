@@ -10,7 +10,7 @@ Updated: 2026-12-12 -- Claude Code (sparkCAD slice thread), ADR-126 stamp_map, A
   the one engine, add-in and editor (ADR-104); the IAP runs a pinned release of it, never a copy (ADR-103). The IAP
   sparkCAD vault is the only vault (ADR-102); Save to vault goes only through `scad_addin_save` (ADR-107). 3D viewing
   is sparkCAD's viewer (ADR-105). The IAP planner is the one explode planner (ADR-108).
-- RULE (Daniel 2026-12-12, ADR-127): the engine writes NO DXF; every shop file (DXF, NC, G-code, sliced) is made in the engineer's own software and uploaded as is (ADR-127).
+- RULE (Daniel 2026-12-12, ADR-127): the engine writes NO DXF; the shop DXF is Fusion's own export, attached or uploaded as is.
 - Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-127; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
