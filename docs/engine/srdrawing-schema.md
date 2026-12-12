@@ -53,7 +53,7 @@ returns a new one. The parts other apps need:
 | Key | Meaning |
 | --- | --- |
 | `version` | Drawing dict version, `1`. |
-| `properties` | Title fields: `project`, `title`, `pn` (part number), `rev`, `material`, `scale` (the sheet scale), `units`, `date`, `drawn`, `source`, `tol`, `tol_tiers`, `tol_angle`; and drawing options: `projection` (`third` default, or `first`), `view_preset` (the drawing-wide View quality, `draft` or `high`, absent = `high`; the quality every new view starts at, ADR-077; an older file's `hq` reads as `high`), `min_line_mm`, `small_feature_mm`; and `part_type`, Save to vault's Part type pick: a sparkCAD Part type key (`laser`, `router`, `tube_laser`, `print_mjf`, `print_fff`, `cable`, `assembly`, `other`, or one sparkCAD adds; ADR-109). Older files' `plate` / `plasma` read as `laser`, `machined` as `other`, `printed` as `print_fff`; absent = not picked, the kind's default is used; ADR-092). |
+| `properties` | Title fields: `project`, `title`, `pn` (part number), `rev`, `material`, `scale` (the sheet scale), `units`, `date`, `drawn`, `source`, `tol`, `tol_tiers`, `tol_angle`; and drawing options: `projection` (`third` default, or `first`), `view_preset` (the drawing-wide View quality, `draft` or `high`, absent = `high`; the quality every new view starts at, ADR-077; an older file's `hq` reads as `high`), `min_line_mm`, `small_feature_mm`; `model_views`, the design's custom views for the editor's Model views panel (ADR-120): `[{"label", "view"}]`, a label (the Fusion Named View's name in capitals) and a view name as in `views` below, read from the design's Named Views by SR Drawing (directions only); and `part_type`, Save to vault's Part type pick: a sparkCAD Part type key (`laser`, `router`, `tube_laser`, `print_mjf`, `print_fff`, `cable`, `assembly`, `other`, or one sparkCAD adds; ADR-109). Older files' `plate` / `plasma` read as `laser`, `machined` as `other`, `printed` as `print_fff`; absent = not picked, the kind's default is used; ADR-092). |
 | `draft` | Draft number, or `null` once released. |
 | `revlog` | Rev rows: `rev`, `desc`, `by`, `date` (dd/mm/yy). |
 | `bom` | BOM rows: `key` (stable), `item`, `qty`, `pn`, `desc`, `mat`, `shown`, optional `thumbnail`, `component`. |
@@ -131,7 +131,7 @@ One entry per geometry key used by a view element.
 
 | Key | Meaning |
 | --- | --- |
-| `name` | `front`, `top`, `right`, `trimetric` (more names later). |
+| `name` | The view's direction name (ADR-120): one of the eight standard views `front`, `top`, `right`, `left`, `back`, `bottom`, `isometric`, `trimetric` (model origin axes, Z up, front seen from -Y), or `dir|tx,ty,tz|ux,uy,uz` (toward the viewer, then up on the paper) for a custom view from a Fusion Named View or a projected view of one. |
 | `direction` | Unit vectors in model space: `toward` points from the model to the viewer; `right` and `up` are the paper axes. A model point `p` lands at `u = p . right`, `v = p . up`. `null` for a name the engine does not know. |
 | `style`, `quality`, `tangent` | The display these lines were made with (same values as the view element's, above). When they differ from the element's, the lines are made again from the model. |
 | `extent` | `[u0, u1, v0, v1]`, model mm. The frame's centre is the extent's centre. |

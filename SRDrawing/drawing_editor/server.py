@@ -88,6 +88,10 @@ def _handler(ses, lock):
                         return self._send(200, ses.scene())
                     except ValueError as exc:
                         return self._send(400, {'error': str(exc)})
+            if url.path == '/api/model-views':
+                # No lock: the Model views panel is drawn in the background (ADR-120); its pictures are read as
+                # they are, so the page can show them while a long command runs.
+                return self._send(200, ses.panel.pictures())
             if url.path == '/api/file':
                 kind = (parse_qs(url.query).get('kind') or [''])[0]
                 with lock:
@@ -172,6 +176,7 @@ def main(argv=None):
     ap.add_argument('--port', type=int, default=DEFAULT_PORT)
     args = ap.parse_args(argv)
     ses = session_from_args(args)
+    ses.panel.start()  # the Model views panel fills in the background (ADR-120)
     try:
         httpd = make_server(ses, args.port)
     except OSError:
@@ -188,6 +193,7 @@ def main(argv=None):
     except KeyboardInterrupt:
         pass
     finally:
+        ses.panel.stop()
         httpd.server_close()
     return 0
 

@@ -27,6 +27,21 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-12 · FH-201, FH-200, AOI · Model views panel (ADR-120)
+- Folder: `renders/2026-12-12-model-views/`: `<model>-panel.png` (the panel, all 8 standard views + one custom view),
+  `<model>-editor-placed-and-projected.png` (whole editor), `<model>-sheet2.png` (sheet 2 only).
+- Steps (real mouse, Playwright Chromium): open the editor with the model, wait for the panel, + Sheet, sheet scale
+  (FH-201 1:2, FH-200 1:6, AOI 1:8), drag FRONT onto sheet 2, Make a projected view left, right, above, below, drag
+  ISOMETRIC and the custom view "FRONT-LEFT 3/4" (a Named View camera from -X -Y, up Z). Scripts: `prep.py.txt`,
+  `shoot2.js.txt` in the folder.
+- Machine: cloud container, 4 CPU, `xvfb-run -a`. Code: `claude/project-thread-2f978c`. XQ exact, hidden lines removed,
+  tangents visible.
+- Background panel (5 views drawn, 4 reused from sheet 1): FH-201 11 s, FH-200 16 s, AOI 82 s with ADR-119 merged
+  (98 s before; a cold build each time, since the first sheet was made on the older build tag; it never
+  blocks the editor). After that, every drop and every projected view took 0.05 to 0.2 s (lines from the panel).
+- Result: all views on the right sides and turned to line up with the front (left mirrors right, back mirrors front,
+  bottom under the front with its front edge up). No errors.
+
 ## 2026-12-12 · FH-201, FH-200, AOI, RTR V2 · stray lines removed, faster views (ADR-119)
 - Folder: `2026-12-12-stray-lines/` (before | after side by sides per view, zooms, display modes per model).
 - Input: FH-201 (largest solid of FH-200), FH-200, AOI enclosure, PRO RTR V2 Servo (STEPs from the hub test exports;

@@ -105,6 +105,12 @@ def build_drawing(out_dir):
             doc = execute(doc, 'place_view', {
                 'id': vid, 'sheet': 's1', 'x': x, 'y': y, 'w': w, 'h': h, 'label': label,
             })['document']
+    # The design's custom views (Fusion Named Views, directions only) travel with the drawing for the editor's
+    # Model views panel (ADR-120).
+    from sheet2d.palette import custom_from_cameras
+    custom = custom_from_cameras(occurrences.get('named_views'))
+    if custom:
+        doc.setdefault('properties', {})['model_views'] = custom
     project = company_project(occurrences.get('company') or '', occurrences.get('project') or '')
     doc = execute(doc, 'set_title', {'field': 'project', 'value': project})['document']
     number = drawing_number(out_dir)
