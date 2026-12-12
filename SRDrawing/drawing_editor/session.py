@@ -27,7 +27,12 @@ DETAIL_SLOTS = ((312.0, 176.0, 78.0, 32.0), (220.0, 176.0, 78.0, 32.0))
 ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'accept_suggestion', 'reset_bom_mfr',
                 'check_bom_row',
                 'dismiss_suggestion', 'set_view_options', 'set_view_preset',
-                'add_explode_line', 'delete_explode_line', 'explode_lines_to_hand')
+                'add_explode_line', 'delete_explode_line', 'explode_lines_to_hand',
+                # Smart dimensions tied to the model (ADR-135, Daniel X6a 2026-12-12)
+                'smart_dimension', 'move_annotation', 'set_dimension_units', 'delete_dimension',
+                'delete_hole_callout', 'place_center_mark', 'delete_center_mark')
+# Commands that read the drawing and change nothing: no undo step.
+READ_ONLY = ('snap_at',)
 
 
 class Session(object):
@@ -48,6 +53,8 @@ class Session(object):
         self.source = dict(source) if source else dict(docio.NO_SOURCE)
         self.panel = palette_panel.ModelViews(self)
         self.explode = explode_panel.ExplodeViews(self)
+        self._features = {}
+        self._fingerprint = {}
         # The Fusion read this editor was opened beside (occurrences.json + the numbered records): the BOM's
         # source. Kept when another drawing is opened, so a saved drawing of the same design refreshes (ADR-134).
         folder = (work or {}).get('folder')
@@ -257,6 +264,7 @@ class Session(object):
     def _edit(self, change):
         before = self.doc
         doc, result = change(copy.deepcopy(before))
+        doc = _reanchored(doc)
         self.undo_stack.append(before)
         self.geom_undo.append(None)
         del self.undo_stack[:-UNDO_DEPTH]
@@ -357,6 +365,10 @@ class Session(object):
             return self._set_view_options(a)
         if name in ENGINE_EDITS:
             return self._engine(name, self._engine_args(name, a))
+        if name in READ_ONLY:
+            return execute(copy.deepcopy(self.doc), name, self._engine_args(name, a))['result']
+        if name == 'update_views':
+            return self._update_views()
         if name == 'set_sheet':
             if a.get('sheet') not in [s['id'] for s in self.doc['sheets']]:
                 raise ValueError('no sheet %r' % a.get('sheet'))
@@ -408,6 +420,7 @@ class Session(object):
             self._refresh_bom()
             self.panel.start()
             self.explode.start()
+            self.start_features()
             return {'path': path}
         if name == 'export_pdf':
             out = exports.export_pdf(self.doc, a.get('path') or self._beside('.pdf'))
@@ -508,6 +521,10 @@ class Session(object):
         if not self.work:
             raise ValueError('this drawing was not made by SR Drawing from a Fusion design, so it has no model '
                              'to send to the vault; open the design in Fusion and click SR Drawing')
+        lost = self.model_checks()
+        if lost:
+            # ADR-135: a dimension whose model edge is gone would print a wrong size; fix it before the vault.
+            raise ValueError('Not saved to the vault: %s' % '; '.join(lost))
         wanted = [r for r in (a.get('wanted') or ['drawing_pdf']) if r in package.CHECKLIST_ROLES]
         if 'drawing_source' not in wanted:
             wanted.append('drawing_source')      # ADR-112: always sent, so Open from vault can bring it back
@@ -562,6 +579,7 @@ class Session(object):
         self._refresh_bom()
         self.panel.start()
         self.explode.start()
+        self.start_features()
         message = res['message']
         if self.source.get('step_sha256') and self.source['step_sha256'] != self.work['handover'].get('step_sha256'):
             message += ' Note: this drawing file records another STEP than the one saved with it.'
@@ -632,7 +650,84 @@ class Session(object):
         os.makedirs(folder, exist_ok=True)
         return os.path.join(folder, 'drawing' + ext)
 
+    # ---- the model's holes and the model-changed check (ADR-135) ----
+    def start_features(self):
+        """Read the model's holes in the background so the smart dimension tool can name them. The STEP is read
+        in a spawned process, as the Model views panel does: the STEP reader is not safe beside a second read
+        in the same process."""
+        import threading
+        step = self.step
+        if step is None or step in self._features:
+            return
+        box = self._features[step] = {'done': threading.Event(), 'value': None}
+
+        def work():
+            try:
+                box['value'] = _features_elsewhere(step)
+            except Exception:  # noqa: BLE001 - no hole finder: holes are dimensioned as plain circles
+                box['value'] = None
+            box['done'].set()
+        threading.Thread(target=work, name='srdp-features', daemon=True).start()
+
+    def model_features(self, wait=False):
+        if self.step is None:
+            return None
+        self.start_features()
+        box = self._features[self.step]
+        if wait:
+            box['done'].wait(120)
+        return box['value'] if box['done'].is_set() else None
+
+    def model_changed(self):
+        """True when the model the editor has is not the one the views were drawn from."""
+        recorded = (self.source or {}).get('step_sha256')
+        if self.step is None or not recorded or not os.path.isfile(self.step):
+            return False
+        st = os.stat(self.step)
+        stamp = (self.step, st.st_size, st.st_mtime)
+        if self._fingerprint.get('stamp') != stamp:
+            from sheet2d.drawingfile import step_fingerprint
+            self._fingerprint = {'stamp': stamp, 'sha': step_fingerprint(self.step)}
+        return self._fingerprint['sha'] != recorded
+
+    def model_checks(self):
+        """Drawing checks about the model link (ADR-135): annotations that lost their model edge, a model unit
+        that could not be read, a model newer than the views."""
+        from sheet2d.anchors import anchor_warnings
+        drawing = DrawingDocument.from_dict(self.doc)
+        out = anchor_warnings(drawing)
+        if drawing.properties.get('units_from') == 'unknown':
+            out.append("the model's length unit could not be read; the drawing is in %s: check it"
+                       % (drawing.properties.get('units') or 'mm'))
+        if self.model_changed():
+            out.append('the model changed since these views were drawn: click Update views')
+        return out
+
+    def _update_views(self):
+        """Model changed: draw every view again from the model where it stands and find its notes again.
+        One undo step, the old lines included."""
+        if self.step is None:
+            raise ValueError('open the drawing with its model to update the views')
+        old = {}
+        for sheet in self.doc.get('sheets') or []:
+            for el in links.views(sheet):
+                if el.get('geom'):
+                    old[el['geom']] = view_geometry(el['geom'])
+
+        def change(doc):
+            out = execute(doc, 'update_views', {'step': self.step, 'features': self.model_features(wait=True)})
+            return out['document'], out['result']
+        result = self._edit(change)
+        self.geom_undo[-1] = old
+        self.source = {'step_name': os.path.basename(self.step), 'step_sha256': result['step_sha256']}
+        return result
+
     def _engine_args(self, name, a):
+        if name in ('smart_dimension', 'snap_at'):
+            a = dict(a)
+            a.setdefault('sheet', self.sheet_id)
+            if self.step is not None and 'features' not in a:
+                a['features'] = self.model_features(wait=(name == 'smart_dimension'))
         if name == 'move_bom' and not a.get('max_height'):
             layout = layout_bom(DrawingDocument.from_dict(self.doc))
             seg = next((s for s in layout['segments'] if s.get('id') == a.get('id')), None)
@@ -684,6 +779,9 @@ class Session(object):
         scene['can_undo'] = self.can_undo()
         scene['first_sheet'] = self.doc['sheets'][0]['id']
         scene['model'] = self.step is not None
+        scene['model_changed'] = self.model_changed()
+        scene['model_checks'] = self.model_checks()
+        scene['units'] = self.doc.get('properties', {}).get('units') or 'mm'
         scene['file'] = {'path': self.path or '', 'name': os.path.basename(self.path) if self.path else '',
                          'dirty': self.dirty}
         scene['exports'] = dict(self.exports)
@@ -698,3 +796,44 @@ class Session(object):
         scene['access'] = self.access.state() if self.access is not None else None
         scene['result'] = result
         return scene
+
+
+def _reanchored(doc):
+    """The drawing with every annotation tied to a view put where its view now shows it (ADR-135)."""
+    from sheet2d.anchors import reanchor
+    drawing = DrawingDocument.from_dict(doc)
+    reanchor(drawing)
+    return drawing.to_dict()
+
+
+def _features_job(step, out):
+    """In a spawned process: the model's holes (vieweng.features3d) as JSON into `out`."""
+    import json
+    try:
+        from vieweng.features3d import model_features
+        got = {'features': model_features(step)}
+    except Exception as e:  # noqa: BLE001 - reported to the editor, which then names holes as plain circles
+        got = {'error': '%s: %s' % (type(e).__name__, e)}
+    with open(out, 'w', encoding='utf-8') as handle:
+        json.dump(got, handle, default=list)
+
+
+def _features_elsewhere(step):
+    import json
+    import multiprocessing as mp
+    fd, out = tempfile.mkstemp(prefix='srdp-features-', suffix='.json')
+    os.close(fd)
+    try:
+        proc = mp.get_context('spawn').Process(target=_features_job, args=(step, out), name='model-holes',
+                                               daemon=True)
+        proc.start()
+        proc.join(600)
+        with open(out, encoding='utf-8') as handle:
+            text = handle.read()
+    finally:
+        if os.path.exists(out):
+            os.remove(out)
+    got = json.loads(text) if text else {}
+    if 'features' not in got:
+        raise RuntimeError(got.get('error') or 'the hole reader stopped')
+    return got['features']

@@ -31,6 +31,18 @@
   .vframe:hover { stroke-opacity: 0.45; }
   .vframe.sel { stroke-opacity: 1; stroke-width: 0.8; }
   .vframe.ghost { stroke-opacity: 1; stroke-dasharray: 2 1.5; }
+  /* Smart dimensions (ADR-135) */
+  .dimhit { fill: #000; fill-opacity: 0; stroke: #2a6fdb; stroke-opacity: 0; stroke-width: 0.4; cursor: move; }
+  .dimhit:hover { stroke-opacity: 0.5; }
+  .dimhit.sel { stroke-opacity: 1; stroke-width: 0.6; }
+  .dimhit.lost { stroke: #c98400; stroke-opacity: 1; stroke-width: 0.7; stroke-dasharray: 1.2 0.8; fill: #c98400; fill-opacity: 0.12; }
+  .sd-hl { fill: none; stroke: #e0360b; stroke-width: 0.7; pointer-events: none; }
+  .sd-pick { fill: none; stroke: #1c8a3a; stroke-width: 0.9; pointer-events: none; }
+  .sd-dot { fill: #e0360b; stroke: none; pointer-events: none; }
+  .sd-tip { font: 3px sans-serif; fill: #e0360b; pointer-events: none; }
+  svg.sd-on { cursor: crosshair; }
+  #model-changed { background: #fff3cd; border: 1px solid #c98400; border-radius: 4px; padding: 6px 8px; margin-bottom: 8px; }
+  #model-changed[hidden], #dim-tools[hidden] { display: none; }
   .vlink { stroke: #2a6fdb; stroke-width: 0.35; stroke-dasharray: 2 1.5; fill: none; pointer-events: none; }
   aside { overflow: auto; background: #f7f6f2; border-left: 1px solid #cfcabe; padding: 10px 12px 20px; }
   h2 { font-size: 13px; margin: 14px 0 6px; }
@@ -174,6 +186,12 @@
 <main>
   <div id="sheet" class="fit"></div>
   <aside>
+    <div id="model-changed" hidden>
+      <strong>The model changed.</strong>
+      <p class="muted">These views were drawn from an older model. Update draws every view again where it stands, at
+its scale; dimensions and notes follow their model edges, and any whose edge is gone is marked for you.</p>
+      <div class="actions"><button id="update-views" type="button" class="primary">Update views</button></div>
+    </div>
     <div id="checks-box" hidden>
       <h2>Drawing checks</h2>
       <ul id="checks" class="bad-list"></ul>
@@ -214,6 +232,23 @@
           <button id="ex-undo-line" type="button">Delete last hand line</button>
         </div>
       </div>
+    </div>
+    <h2>Dimensions</h2>
+    <p id="units-info" class="muted"></p>
+    <div class="actions">
+      <button id="smart-dim" type="button" title="Click an edge, corner, circle or arc; then a second one for a distance, or where the text goes. Holes get their callout, arcs a radius, chamfers a C note. Esc stops.">Smart dimension</button>
+    </div>
+    <p id="dim-info" class="muted">Dimensions are tied to the model: they follow their view and show the model's true size.</p>
+    <div id="dim-tools" hidden>
+      <p id="dim-text" class="muted"></p>
+      <div class="opt-row">
+        <label title="Show the value in a second unit too, in brackets (ISO): 25.4 [1.000]">Alternate unit <select id="dim-alt">
+          <option value="">None</option><option value="mm">mm</option><option value="in">inch</option>
+        </select></label>
+        <label>Decimals <input id="dim-dec" type="number" min="0" max="6" step="1" placeholder="auto"></label>
+        <label>Alt decimals <input id="dim-alt-dec" type="number" min="0" max="6" step="1" placeholder="auto"></label>
+      </div>
+      <div class="actions"><button id="dim-delete" type="button" title="Delete key">Delete</button></div>
     </div>
     <h2>Scale</h2>
     <div id="scales"></div>

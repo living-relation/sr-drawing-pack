@@ -120,6 +120,14 @@ COMMAND_DOCS = {
     'move_hole_callout': 'Move or change a hole callout. id is required.',
     'delete_hole_callout': 'Delete a hole callout. Missing id is a no-op.',
     'sheet_marks': 'Balloons and note flags on one sheet, with the numbers they show now.',
+    'set_drawing_units': 'The drawing\'s units from the model (ADR-135): units as Fusion or the STEP file names them, source fusion, step or engineer. mm, cm and m draw in mm; inches and feet in inches. An unreadable unit is flagged under Drawing checks.',
+    'move_annotation': 'Drag a dimension\'s or hole callout\'s text to x, y (sheet mm): a length dimension\'s line goes through that spot, other notes put their text there. Model points stay (ADR-135).',
+    'smart_dimension': 'Smart dimension (ADR-135): picks (1 or 2 sheet points on one view) and at (the text spot). It snaps to corners, circles, arcs, edges, tangent and silhouette lines and works out the dimension: hole callout, diameter, radius, chamfer, length or distance; true model size, tied to the model. Optional orient, measure (auto, diameter, radius), tol, decimals, alt_units, alt_decimals, step or features (model holes).',
+    'snap_at': 'What a smart-dimension click at x, y would pick (sheet mm) and what it is recognised as. Changes nothing.',
+    'place_center_mark': 'Put an ISO center mark on the circle or arc at x, y of a view.',
+    'delete_center_mark': 'Delete a center mark. Missing id is a no-op.',
+    'set_dimension_units': 'A dimension\'s alternate unit in brackets (alt_units mm, in or null) and its decimals (decimals, alt_decimals; null for the default).',
+    'update_views': 'The model changed (step: the new STEP): draw every view again in place (position, scale and settings kept), find each annotation again on the new lines and flag the ones that lost their geometry. Returns kept, moved and lost per annotation.',
     'check': 'Warnings: rev letter, initials, BOM overflow, dangling balloons, view letters, hole tolerance. Export still works.',
     'export_pdf': 'Write the PDF. Returns the path, page count, and warnings.',
     'save': 'Save the drawing JSON.',
@@ -150,6 +158,9 @@ def execute(document, command, args=None):
         raise ValueError('args must be a dict')
     doc = DrawingDocument.from_dict(document)
     result = COMMANDS[command](doc, args)
+    # Annotations tied to a view follow it after any change (ADR-135).
+    from .anchors import reanchor
+    reanchor(doc)
     return {'document': doc.to_dict(), 'result': result}
 
 
@@ -646,6 +657,8 @@ def _cmd_place_balloon(doc, args):
     if existing is None and 'bom_key' not in fields:
         raise ValueError('bom_key is required')
     el = _upsert(doc, sheet_id, 'balloon', args.get('id'), fields, ('x', 'y', 'ax', 'ay', 'bom_key'))
+    owner, _el = find_element(doc, el['id'])
+    _bind_points(doc, owner, el, args, ('a', 'ax', 'ay'))
     return {'id': el['id'], 'bom_key': el.get('bom_key'), 'item': item_of(doc, el.get('bom_key'))}
 
 
@@ -920,6 +933,8 @@ def _cmd_place_flag(doc, args):
     if existing is None and 'note_key' not in fields:
         raise ValueError('note_key is required')
     el = _upsert(doc, sheet_id, 'note_flag', args.get('id'), fields, ('x', 'y', 'ax', 'ay', 'note_key'))
+    owner, _el = find_element(doc, el['id'])
+    _bind_points(doc, owner, el, args, ('a', 'ax', 'ay'))
     return {'id': el['id'], 'note_key': el.get('note_key'), 'number': note_number(doc, el.get('note_key'))}
 
 
@@ -1109,6 +1124,8 @@ def _cmd_delete_view(doc, args):
     out = _delete_element(doc, args.get('id'), 'view')
     freed = []
     if out['removed']:
+        from .anchors import unbind_view
+        unbind_view(doc, args.get('id'))
         for sheet in doc.sheets:
             for el in sheet.get('elements') or []:
                 if el.get('type') == 'view' and (el.get('link') or {}).get('parent') == args.get('id'):
@@ -1236,7 +1253,7 @@ def _owner_sheet(doc, args):
 
 def _cmd_place_dimension(doc, args):
     sheet_id, existing = _owner_sheet(doc, args)
-    fields = _num_fields(args, ('x1', 'y1', 'x2', 'y2', 'offset'))
+    fields = _num_fields(args, ('x1', 'y1', 'x2', 'y2', 'offset', 'tx', 'ty'))
     if 'orient' in args and args['orient'] is not None:
         if args['orient'] not in ('h', 'v', 'aligned'):
             raise ValueError("orient must be 'h', 'v' or 'aligned'")
@@ -1252,9 +1269,35 @@ def _cmd_place_dimension(doc, args):
         fields['role'] = args['role']
     if 'tol' in args:
         fields['tol'] = normalize_tol(args['tol'])
+    if args.get('alt_units') is not None:
+        from .units import units_of
+        fields['alt_units'] = units_of(args['alt_units'])
+    if 'alt_decimals' in args:
+        fields['alt_decimals'] = None if args['alt_decimals'] is None else int(args['alt_decimals'])
     el = _upsert(doc, sheet_id, 'dim', args.get('id'), fields, ('x1', 'y1', 'x2', 'y2'))
     owner, _el = find_element(doc, el['id'])
+    _bind_points(doc, owner, el, args, ('p1', 'x1', 'y1'), ('p2', 'x2', 'y2'))
     return {'id': el['id'], 'text': dimension_text(doc, owner, el), 'tol': el.get('tol')}
+
+
+def _bind_points(doc, sheet, el, args, *points):
+    """Tie an annotation to the view it points at (ADR-135): each attach point given in args is snapped to the
+    view's lines and kept in model units, so it follows the view's moves, scale and model changes."""
+    from .anchors import bind
+    given = [key for key, fx, fy in points if fx in args or fy in args]
+    if args.get('free'):
+        el.pop('bind', None)
+        el.pop('anchors', None)
+        return
+    if given or el.get('bind') or 'view' in args:
+        bind(doc, sheet, el, given=given, view_id=args.get('view'))
+    else:
+        from .anchors import _snapshot, view_place, views_of
+        # Text moved only: the sheet fields are new spots on the same view placement.
+        hit = views_of(doc).get((el.get('bind') or {}).get('view'))
+        place = view_place(doc, hit[0], hit[1]) if hit else None
+        if place is not None:
+            el['bind'] = _snapshot(place)
 
 
 def _cmd_move_dimension(doc, args):
@@ -1282,6 +1325,8 @@ def _cmd_place_hole(doc, args):
     if existing is None and not (fields.get('dia') not in (None, '') or fields.get('thread')):
         raise ValueError('dia or thread is required')
     el = _upsert(doc, sheet_id, 'hole', args.get('id'), fields, ('x', 'y', 'ax', 'ay'))
+    owner, _el = find_element(doc, el['id'])
+    _bind_points(doc, owner, el, args, ('a', 'ax', 'ay'))
     return {'id': el['id'], 'lines': hole_callout_lines(el, doc.hole_tol, doc.properties)}
 
 
@@ -1591,6 +1636,21 @@ def _cmd_open_drawing_file(doc, args):
             'source': info['source']}
 
 
+def _smart(name):
+    def run(doc, args):
+        from . import smartdim
+        return getattr(smartdim, name)(doc, args)
+    run.__name__ = name
+    return run
+
+
+def _cmd_update_views(doc, args):
+    from .modelchange import update_views
+    if not args.get('step'):
+        raise ValueError('step (the changed model) is required')
+    return update_views(doc, args['step'], features=args.get('features'))
+
+
 COMMANDS = {
     'list_commands': _cmd_list,
     'add_sheet': _cmd_add_sheet,
@@ -1660,6 +1720,14 @@ COMMANDS = {
     'move_hole_callout': _cmd_move_hole,
     'delete_hole_callout': _cmd_delete_hole,
     'sheet_marks': _cmd_marks,
+    'smart_dimension': _smart('cmd_smart_dimension'),
+    'snap_at': _smart('cmd_snap_at'),
+    'place_center_mark': _smart('cmd_place_center_mark'),
+    'delete_center_mark': _smart('cmd_delete_center_mark'),
+    'set_dimension_units': _smart('cmd_set_dimension_units'),
+    'move_annotation': _smart('cmd_move_annotation'),
+    'set_drawing_units': _smart('cmd_set_drawing_units'),
+    'update_views': _cmd_update_views,
     'check': _cmd_check,
     'export_pdf': _cmd_export,
     'save': _cmd_save,
@@ -1748,6 +1816,12 @@ place_hole_callout = _bind('place_hole_callout')
 move_hole_callout = _bind('move_hole_callout')
 delete_hole_callout = _bind('delete_hole_callout')
 sheet_marks = _bind('sheet_marks')
+smart_dimension = _bind('smart_dimension')
+snap_at = _bind('snap_at')
+place_center_mark = _bind('place_center_mark')
+delete_center_mark = _bind('delete_center_mark')
+set_dimension_units = _bind('set_dimension_units')
+update_views = _bind('update_views')
 check = _bind('check')
 export_pdf = _bind('export_pdf')
 save = _bind('save')

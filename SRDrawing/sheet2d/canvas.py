@@ -531,10 +531,16 @@ def draw_hole_callout(sh, el, lines):
     x, y = float(el['x']), float(el['y'])
     ax, ay = float(el['ax']), float(el['ay'])
     from .font import text_width_mm
+    from .symbols import draw_lines, has_symbols, line_width
     h = DIM_TEXT_H
-    wmax = max([text_width_mm(t, h) for t in lines] or [0])
+    wmax = max([line_width(t, h) if has_symbols(t) else text_width_mm(t, h) for t in lines] or [0])
     left = ax <= x
-    sh.txt(x + (1.0 if left else -1.0), y + 0.6, '\n'.join(lines), h=h, ha='left' if left else 'right', va='bottom')
+    if any(has_symbols(t) for t in lines):
+        # Counterbore and countersink symbols are drawn as lines (the font has no glyph for them).
+        draw_lines(sh, x + (1.0 if left else -1.0), y + 0.6, lines, h, ha='left' if left else 'right')
+    else:
+        sh.txt(x + (1.0 if left else -1.0), y + 0.6, '\n'.join(lines), h=h, ha='left' if left else 'right',
+               va='bottom')
     shelf_end = x + (wmax + 2.0 if left else -(wmax + 2.0))
     sh.line((x, y), (shelf_end, y), 'dim')
     dx, dy = ax - x, ay - y
@@ -542,3 +548,66 @@ def draw_hole_callout(sh, el, lines):
     if d > 0.5:
         sh.line((x, y), (ax, ay), 'dim')
         _arrow(sh, (ax, ay), dx / d, dy / d)
+
+
+def draw_radial_dimension(sh, el, text):
+    """A diameter or radius dimension (ADR-135): a leader from the text through the centre side of the circle,
+    the arrow on the rim, the text on a short shelf. el: x1, y1 (centre), r (sheet mm), tx, ty (text)."""
+    cx, cy, r = float(el['x1']), float(el['y1']), float(el.get('r') or 0.0)
+    tx, ty = float(el.get('tx', cx + r + 8.0)), float(el.get('ty', cy + r + 8.0))
+    dx, dy = tx - cx, ty - cy
+    d = math.hypot(dx, dy) or 1.0
+    ux, uy = dx / d, dy / d
+    rim = (cx + ux * r, cy + uy * r)
+    if el.get('measure') == 'radius':
+        # ISO 129-1: the line comes from the centre, the arrow touches the arc from inside.
+        sh.line((cx, cy), (tx, ty), 'dim')
+        _arrow(sh, rim, ux, uy)
+    else:
+        # A diameter on a leader: the arrow on the rim, pointing at the centre.
+        sh.line(rim, (tx, ty), 'dim')
+        _arrow(sh, rim, -ux, -uy)
+    _shelf_text(sh, tx, ty, text, ux >= 0)
+
+
+def _shelf_text(sh, x, y, text, right):
+    from .font import text_width_mm
+    from .symbols import draw_lines, has_symbols, line_width
+    h = DIM_TEXT_H
+    lines = str(text).split('\n')
+    w = max([line_width(t, h) if has_symbols(t) else text_width_mm(t, h) for t in lines] or [0])
+    end = x + (w + 2.0 if right else -(w + 2.0))
+    sh.line((x, y), (end, y), 'dim')
+    if any(has_symbols(t) for t in lines):
+        draw_lines(sh, x + (1.0 if right else -1.0), y + 0.6, lines, h, ha='left' if right else 'right')
+    else:
+        sh.txt(x + (1.0 if right else -1.0), y + 0.6, '\n'.join(lines), h=h, ha='left' if right else 'right',
+               va='bottom')
+
+
+def draw_leader_note(sh, el, text):
+    """A note on a leader (a chamfer, ADR-135): arrow at x1, y1, text on a shelf at tx, ty."""
+    ax, ay = float(el['x1']), float(el['y1'])
+    tx, ty = float(el.get('tx', ax + 8.0)), float(el.get('ty', ay + 8.0))
+    dx, dy = ax - tx, ay - ty
+    d = math.hypot(dx, dy)
+    if d > 0.5:
+        sh.line((tx, ty), (ax, ay), 'dim')
+        _arrow(sh, (ax, ay), dx / d, dy / d)
+    _shelf_text(sh, tx, ty, text, tx >= ax)
+
+
+CENTER_GAP = 1.0     # ISO 128: gap between the mark's centre cross and its long dashes
+CENTER_OVER = 2.5    # the lines run this far past the circle
+
+
+def draw_center_mark(sh, el):
+    """ISO 128 centre mark: a small cross at the centre and chain lines past the rim both ways."""
+    x, y, r = float(el['x']), float(el['y']), float(el.get('r') or 2.0)
+    c = min(1.5, 0.3 * r + 0.5)
+    sh.line((x - c, y), (x + c, y), 'thin')
+    sh.line((x, y - c), (x, y + c), 'thin')
+    reach = r + CENTER_OVER
+    if reach > c + CENTER_GAP + 0.5:
+        for sx, sy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            sh.line((x + sx * (c + CENTER_GAP), y + sy * (c + CENTER_GAP)), (x + sx * reach, y + sy * reach), 'ctr')

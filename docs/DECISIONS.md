@@ -1673,7 +1673,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Hole callouts on part drawings (`feat.analyze`, `part.hole_callouts`, DRAWING-RULES 21a): round holes along the
     model axes are grouped by axis, entry side and text, each group called out once with its count (`4X`), in the
     view that looks down its axis (Z top, Y front, X right). THRU has no depth; a blind hole gets its real depth;
-    counterbores and countersinks are extra lines (CBORE / CSK words until the symbols are drawn as vectors); a
+    counterbores and countersinks are extra lines (⌴ and ⌵ symbols drawn as lines since ADR-135); a
     counterbore on the far side says FAR SIDE. Thread depth is never invented. The text goes where nothing else is
     (`part.place_leaders` cost search, `sheet2d.autodims.place_text`). Hole finding is `vieweng.holes` (OCP).
   - Centre marks (DRAWING-RULES 15): on every circle and on arcs of 150 degrees or more in the flat views, one per
@@ -2090,3 +2090,62 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Left open: the views are not redrawn from the new model when an old drawing is reopened (SPEC step 8 views part,
   still a GAP); a drawing opened from the vault without a Fusion read is not refreshed (no model data beside it).
 - Reopen if: a BOM cell other than MFR P/N must legitimately differ from the part file.
+
+## ADR-135: Dimensions and notes are tied to the model; smart dimension tool; units from the model; views updated in place on a model change (2026-12-12, Daniel X6a)
+- Context: a dimension was two sheet points. Changing a view's scale moved the view but not its dimensions, and
+  the value was read off the paper at the new scale (FH-201: 80 read 40 at 2:1). There was no click-and-snap
+  dimension tool, no hole, chamfer or fillet notes from the model, units were always mm, and a model change could
+  not update the views in place (SPEC step 8, GAP). Daniel X6a (2026-12-12): anchor every dimension and note to
+  model geometry, a smart dimension tool that snaps to edges, corners, circles and arcs in every view type and
+  recognises threaded, clearance, counterbore, countersink, blind and through holes, chamfers, fillets and hole
+  centres with ISO symbols; units inherited from the model with an optional alternate unit per dimension; views
+  updated in place on a model change, attached notes kept, lost ones flagged. X6a is Daniel's OK for the new
+  editor tool (ADR-072).
+- Decision:
+  - Anchors (`sheet2d/anchors.py`): a dimension's two points, a hole callout's, balloon's and note flag's leader
+    tip and a centre mark store the model point they touch in the view's own model units (corner with its edge
+    directions, circle or arc centre and radius, a point on an edge, a bare point) plus the view placement they
+    were drawn at. After every command, every render and every editor edit the paper points are put where the view
+    now shows them (`reanchor`): a view moved, rescaled or redrawn carries its notes. Text spots move with their
+    view; a length dimension's offset stays paper mm. Old sheet-point dimensions bind to the view they touch when
+    placed or moved (`place_dimension` with `view`; `free` keeps a paper-only one). Detail circles and section cut
+    lines follow their parent the same way.
+  - Values: a dimension tied to the model reads its true model length from its anchors, at any scale and in
+    detail views; a pictorial view (isometric, trimetric, exploded) only takes a length along a model axis.
+  - Smart dimension (`sheet2d/smartdim.py`, commands `smart_dimension`, `snap_at`, `move_annotation`,
+    `set_dimension_units`, `place_center_mark`): one pick on a hole makes its callout, on a circle a diameter, on
+    an arc a radius (R, a fillet when tangent to both lines), on a short 45 degree cut between square edges a
+    chamfer note (C2, or 2 X 30 degrees), on an edge its length; two picks make a distance (edge to edge, point to
+    edge, centre to centre), horizontal, vertical or aligned by where the text goes. Diameters and radii add an
+    ISO 128 centre mark. The editor's **Smart dimension** button (Dimensions panel) lights the target under the
+    mouse and names it; Shift+click puts the text on a line; Esc stops. Dimensions and hole callouts are selected
+    and dragged by their text, deleted with Delete.
+  - Holes come from the model (`vieweng/features3d.py`: `vieweng.holes` plus modeled threads from XQ): ISO notes,
+    `M6x1 - 6H ↧ 12` with the tap drill line, `⌀6.6 THRU`, `⌴ ⌀11 ↧ 6.5` (counterbore, FAR SIDE when it is), `⌵ ⌀12.4
+    X 90°` (countersink), `4X` for the matching holes of the view. ⌴ and ⌵ are drawn as lines (`symbols.py`): the
+    sheet font has no glyph for them. The first-draft hole callouts (ADR-121) use the same symbols. Cosmetic
+    threads are not in the STEP: a plain hole is never guessed to be tapped (rule 21a).
+  - Units (`sheet2d/units.py`): the drawing's units come from the model, never assumed: Fusion's design unit
+    (`FusionUnitsManager.distanceDisplayUnits`, read by the add-in into `occurrences.json`), else the STEP file's
+    length unit. mm, cm and m draw in mm; inches and feet in inches (3 decimals, ASME leading zero dropped, as the
+    tolerance block says ASME Y14.5). A model whose unit cannot be read keeps mm and the drawing check says so.
+    Lines stay model mm; values convert when printed. Any dimension can add an alternate unit in brackets, ISO
+    style (`25.30 [.996]`), with its own decimals, in the Dimensions panel.
+  - Model change (`sheet2d/modelchange.py`, command `update_views`, SPEC step 8): when the editor's model is not
+    the one the views were drawn from, a banner offers **Update views**. Every view is drawn again from the new
+    model where it stands (centre, scale, display, quality, tangents, links kept); sections are cut again; detail
+    views follow; exploded views wait for the planner's new plan. Each anchor is found again: kept (same spot),
+    moved (the same kind of geometry, nearest within a quarter of the view, nothing else nearly as near, and not
+    a feature that was already there before the change) or lost. Smart hole callouts re-read size and count. Lost
+    notes are outlined orange in the editor, listed under Drawing checks, and Save to vault refuses the drawing
+    until each is picked again or deleted. One undo step, old lines included.
+  - The editor reads the model's holes in a spawned process (the STEP reader is not safe beside another read in
+    one process; a thread crashed the test run).
+- Proof (renders `renders/2026-12-12-dims-anchors/` in project files, `docs/RENDER-LOG.md`): FH-201 at 1:1 and 2:1,
+  FH-200, AOI and RTR V2 at two scales, values unchanged and dimensions on their edges; FH-201 model change (a hole
+  filled, a hole moved 4 mm, one of nine holes filled): filled = lost and flagged, moved = followed, 9X became 7X,
+  centre distance 25.30 became 29.28. The AOI STEP is in inches: its drawing now dimensions in inches.
+- Left open (BACKLOG 2026-12-12): clicking SR Drawing on a design that already has a drawing still makes a new
+  drawing; it should open the existing one with the fresh STEP so the banner offers the update (needs the vault
+  lookup). Angle dimensions, ordinate and baseline sets, and tolerance editing per dimension in the panel.
+- Supersedes: SPEC step 8 "GAP: re-attach method unproven" and SPEC GAP "annotation re-attach after a model change".

@@ -27,6 +27,25 @@ def _design():
     return doc, design
 
 
+def design_length_units(design):
+    """The design's length unit as the engineer set it (Document Settings > Units), e.g. 'mm' or 'in', or None
+    when Fusion does not say (ADR-135). Fusion's internal unit (cm) is not it."""
+    try:
+        import adsk.fusion
+        du = adsk.fusion.DistanceUnits
+        names = {du.MillimeterDistanceUnits: 'mm', du.CentimeterDistanceUnits: 'cm', du.MeterDistanceUnits: 'm',
+                 du.InchDistanceUnits: 'in', du.FootDistanceUnits: 'ft'}
+        got = names.get(adsk.fusion.FusionUnitsManager.cast(design.unitsManager).distanceDisplayUnits)
+        if got:
+            return got
+    except Exception:  # noqa: BLE001 - an older Fusion or a fake: try the plain units manager
+        pass
+    try:
+        return design.unitsManager.defaultLengthUnits or None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def _visible_bodies(component):
     out = []
     for i in range(component.bRepBodies.count):
@@ -153,6 +172,7 @@ def list_step(out_dir):
         'company': fields['company'],
         'project': fields['project'],
         'units': 'cm',
+        'length_units': design_length_units(design),
         'bodies': list(uniques.values()),
         'placements': placements,
         'named_views': named_view_cameras(design),
