@@ -167,11 +167,11 @@ def callout(h):
             csk = (2 * (rr + (b - a) * math.tan(half)), 2 * math.degrees(half))
     extra = []
     if cb:
-        extra.append('CBORE ⌀%s ↧ %s' % (_fmt(cb[0], 2), _fmt(cb[1], 1)))
+        extra.append('⌴ ⌀%s ↧ %s' % (_fmt(cb[0], 2), _fmt(cb[1], 1)))
     if fcb:
-        extra.append('CBORE ⌀%s ↧ %s FAR SIDE' % (_fmt(fcb[0], 2), _fmt(fcb[1], 1)))
+        extra.append('⌴ ⌀%s ↧ %s FAR SIDE' % (_fmt(fcb[0], 2), _fmt(fcb[1], 1)))
     if csk:
-        extra.append('CSK ⌀%s X %s°' % (_fmt(csk[0], 1), _fmt(csk[1], 0)))
+        extra.append('⌵ ⌀%s X %s°' % (_fmt(csk[0], 1), _fmt(csk[1], 0)))
     d = h['d']
     center = tuple(h['base'][i] + entry * d[i] for i in range(3))
     rmax = max(ks) if not csk else csk[0] / 2

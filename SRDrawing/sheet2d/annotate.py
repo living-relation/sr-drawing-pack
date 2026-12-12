@@ -444,7 +444,11 @@ def hole_callout_lines(el, hole_tol, props=None):
     show_in_callout = bool(hole_tol) and hole_tol.get('show') in ('callout', 'both')
     size_tol = own if own else (hole_tol.get('size') if show_in_callout else None)
     thread = (el.get('thread') or '').strip()
-    if thread:
+    if el.get('feature'):
+        # Recognised from the model by the smart dimension tool (ADR-135): the ISO note of that hole.
+        from .features import hole_note
+        lines = hole_note(el['feature'], (props or {}).get('units') or 'mm', count)
+    elif thread:
         tap = el.get('tap_drill')
         if tap not in (None, ''):
             lines.append('%s\u2300%s TAP DRILL%s' % (lead, _fmt_mm(tap), _depth(el.get('drill_depth'))))

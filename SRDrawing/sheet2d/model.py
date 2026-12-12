@@ -35,9 +35,9 @@ BUILTIN_SIZES = {
 }
 
 # Drawing-wide view settings kept with the title fields (see sheet2d.viewsheet).
-VIEW_OPTIONS = ('min_line_mm', 'small_feature_mm', 'small_part_pct', 'view_preset', 'projection')
+VIEW_OPTIONS = ('min_line_mm', 'small_feature_mm', 'small_part_pct', 'view_preset', 'projection', 'units_from')
 # Save to vault's Part type pick, kept with the drawing (G9a, ADR-092; values in srdp_lifecycle.package).
-DRAWING_OPTIONS = ('part_type', 'model_views', 'explode_states')   # explode_states: X4a, ADR-131
+DRAWING_OPTIONS = ('part_type', 'model_views', 'bom_removed', 'explode_states')   # explode_states: X4a, ADR-131
 TITLE_FIELDS = (
     'project', 'title', 'pn', 'rev', 'material', 'scale', 'units', 'date', 'drawn', 'drawn_date', 'approved',
     'approved_date', 'source', 'tol',
@@ -489,6 +489,11 @@ def document_warnings(doc):
                 warnings.append('balloon %s has no BOM row' % el.get('id'))
             if el.get('type') == 'note_flag' and el.get('note_key') not in note_keys:
                 warnings.append('note flag %s has no note' % el.get('id'))
+    from .anchors import anchor_warnings
+    warnings.extend(anchor_warnings(doc))
+    if doc.properties.get('units_from') == 'unknown':
+        warnings.append('the model\'s length unit could not be read; the drawing is in %s: check it'
+                        % (doc.properties.get('units') or 'mm'))
     _annotation_warnings(doc, warnings)
     _faceted_warnings(doc, warnings)
     from .layoutcheck import balloon_warnings, layout_warnings

@@ -40,6 +40,43 @@ fields from file properties and the signed-in user's initials.
 - Defects: a bubble can sit inside an o-ring's hole; on thin parts a click near an edge can pick the neighbour. AOI
   with 3 view workers ran the box out of memory (peak 14.4 GB; the browser was killed), BACKLOG 2026-12-12.
 
+## 2026-12-12 · FH-201, FH-200, AOI, RTR V2 · dimensions tied to the model, smart dimension, units, model change (ADR-135)
+- Folder: `2026-12-12-dims-anchors/` (sheets, before/after, editor screenshots; scripts as `.txt`).
+- Input: the test STEPs (FH-201 = the flange solid cut from FH-200). Sheets: `build_step_sheet`, Exact Lines.
+  Dimensions: `smart_dimension` (a long edge, a diameter, a centre distance) on the view with the most circles,
+  then `set_view_scale` on that view. Model change: FH-201 edited with OCP (a 5.79 hole filled, one 6.6 hole moved
+  4 mm, one 6.6 hole filled), then `update_views`. Editor: the real server and page (library session, no sign-in),
+  Chromium via Playwright, 1600x1000. Machine: cloud container, 4 cores.
+- Build times (s): FH-201 11 (holes read 11), FH-200 25, RTR V2 107, AOI 102 to 150.
+- Two scales, values unchanged and dimensions on their edges: FH-201 1:1 -> 2:1 (43.69, ⌀5.79, 9X ⌀6.6 THRU / ⌴ ⌀12
+  ↧ 2.8 FAR SIDE); FH-200 sheet -> 1:2 (73.65, ⌀14.68, 21.84); RTR V2 -> 1:16 (2656.93, ⌀12.98, 31.31); AOI -> 1:4
+  (13.898, ⌀.224, 2.418). The AOI STEP is written in inches (CONVERSION_BASED_UNIT 'inch'), so its drawing is in
+  inches; RTR V2 is cm, drawn in mm.
+- Model change (FH-201): filled hole's diameter = lost (orange in the editor, Drawing checks, Save to vault
+  refused); moved hole's diameter and the centre distance followed (25.30 -> 29.28); 9X callout became 7X.
+- Editor: hover names the target (hole callout); hole callouts, a centre distance, alternate inch unit
+  (25.30 [.996]) placed; the top view at 1:2 kept every value; the banner's Update views drew 4 views again.
+- Found and fixed in the run: the hole reader in a thread crashed the test run (now a spawned process); a single
+  near-vertical edge was measured across (0.09 on RTR V2), now along itself; a click on a long edge picked a short
+  piece lying on it, now the longest of equally near edges.
+- Open: the add-in still makes a new drawing on a changed design (BACKLOG); text spots chosen by the scripts
+  overlap some lines (an engineer drags them).
+
+## 2026-12-12 · FH-200, RTR V2, AOI · BOM locked to the part files, MFR P/N edit + reset, model-change refresh (ADR-134)
+- Folder: `2026-12-12-bom-lock/` (36 screenshots, scripts `make_read.py`, `build.py`, `shots.py` as `.txt`).
+- Input: the three test STEPs; occurrences.json from each STEP's solid names and test part-number records (made parts
+  PRT-0101.., two bought parts with a test maker number), as SR Drawing hands over. Variant b = the model after a
+  change: one description, one material, one part removed, one more copy of a bought part with a revised maker
+  number, one new part. Drawings: `generate_sheet.generate` (Exact Lines). Editor: the real server and page with a
+  stub Engineer sign-in, driven by Playwright (Chromium, 1700x1000 @2x). Machine: cloud container, 4 cores.
+- Build times (s): FH-200 29, RTR V2 87 (2 sheets), AOI 114 (3 sheets, 166 rows).
+- Results, all three: every cell shows "locked" in the BOM item panel; the editor has no command that changes a locked
+  cell (`edit_bom_row` is not an editor command; the engine refuses locked fields). MFR P/N typed: blue * on the sheet
+  and in the list; right-click menu Edit MFR P/N / Reset to linked; reset brings the part's value back. Reopened beside
+  variant b: 3 changed rows tinted orange (fields named), 1 new row green at the end, 1 removed row listed with its
+  balloon removed, item gaps closed, typed MFR P/N kept while the part's value changed; Mark checked clears a flag.
+- Open: views are not redrawn from the new model on reopen (SPEC step 8 views, BACKLOG 2026-12-12).
+
 ## 2026-12-12 · FH-201, FH-200, AOI, RTR V2 · first-draft auto layout from handbuilt-cad (ADR-121)
 - Folder: `2026-12-12-auto-layout/` (before/after side by side per model, after PDFs, run scripts).
 - Machine: cloud container, 4 CPU, `xvfb-run -a`, cadquery-ocp 8.0.1.1 + vtk. Initials DG from the setting.

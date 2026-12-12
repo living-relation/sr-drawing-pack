@@ -2,8 +2,8 @@
 from .annotate import dim_measure, dim_text, hole_callout_lines, scale_value, view_caption
 from .detail import draw_detail_mark, draw_detail_outline
 from .canvas import (
-    Sheet, draw_balloon, draw_bom, draw_dimension, draw_frame, draw_hole_callout, draw_note_flag, draw_notes,
-    draw_out_of_date, draw_view_box,
+    Sheet, draw_balloon, draw_bom, draw_center_mark, draw_dimension, draw_frame, draw_hole_callout, draw_leader_note,
+    draw_note_flag, draw_notes, draw_out_of_date, draw_radial_dimension, draw_view_box,
 )
 from .model import (
     _bom_colw, _bom_text_h, find_element, item_of, layout_bom, note_number, notes_with_auto, resolved_title,
@@ -23,6 +23,8 @@ def render_sheets(doc):
     """One canvas.Sheet per document sheet, in order."""
     if not doc.sheets:
         raise ValueError('the drawing has no sheets')
+    from .anchors import reanchor
+    reanchor(doc)   # annotations tied to views follow them (ADR-135)
     layout = layout_bom(doc)
     by_region = {seg['id']: seg for seg in layout['segments']}
     row_by_key = {r.get('key'): r for r in doc.bom}
@@ -82,7 +84,16 @@ def render_sheets(doc):
                 if el.get('kind') == 'detail' and el.get('detail'):
                     draw_detail_outline(canvas, el['detail'], el, _detail_ratio(doc, sheet, el, shown))
             elif kind == 'dim':
-                draw_dimension(canvas, el, dimension_text(doc, sheet, el), basic=(el.get('tol') or {}).get('kind') == 'basic')
+                measure = el.get('measure') or 'linear'
+                if measure in ('diameter', 'radius'):
+                    draw_radial_dimension(canvas, el, dimension_text(doc, sheet, el))
+                elif measure == 'chamfer':
+                    draw_leader_note(canvas, el, dimension_text(doc, sheet, el))
+                else:
+                    draw_dimension(canvas, el, dimension_text(doc, sheet, el),
+                                   basic=(el.get('tol') or {}).get('kind') == 'basic')
+            elif kind == 'center_mark':
+                draw_center_mark(canvas, el)
             elif kind == 'hole':
                 draw_hole_callout(canvas, el, hole_callout_lines(el, doc.hole_tol, doc.properties))
             elif kind == 'bom':
@@ -204,29 +215,70 @@ def _detail_marks(doc, sheet, canvas):
 
 
 def dimension_text(doc, sheet, el):
-    """The text a dimension prints: its value plus its own tolerance.
+    """The text a dimension prints: its value plus its own tolerance, and its alternate unit when it has one.
 
     With no tol of its own, a hole position dimension uses the drawing's hole
     position tolerance, and anything else prints the value only (the
-    title-block general tolerance applies).
+    title-block general tolerance applies). A dimension tied to the model (ADR-135) shows the true model size
+    between its anchors; others measure their sheet points at their view's scale. Values print in the drawing's
+    units (sheet2d.units): model millimetres are converted for an inch drawing.
     """
+    from .anchors import measure as true_size
+    from .units import alt_text, from_mm, primary_decimals, units_of
     tol = el.get('tol')
     if not tol and el.get('role') == 'hole_position':
         tol = (doc.hole_tol or {}).get('position')
     if not tol and el.get('role') == 'hole_size':
         tol = (doc.hole_tol or {}).get('size')
+    units = units_of(doc.properties.get('units'))
+    kind = el.get('measure') or 'linear'
+    if kind == 'chamfer':
+        from .features import num
+        leg = float(el.get('leg') or 0.0)
+        angle = float(el.get('angle') or 45.0)
+        if abs(angle - 45.0) <= 0.5:
+            return 'C%s' % num(leg, units, el.get('decimals'))
+        return '%s X %g\u00b0' % (num(leg, units, el.get('decimals')), round(angle, 1))
     value = el.get('value')
+    value_mm = None
     if value in (None, ''):
-        scale = None
-        if el.get('view'):
-            _s, view = find_element(doc, el['view'])
-            if view is not None:
-                scale = scale_value(view.get('scale'))
-        if scale is None:
-            scale = scale_value(sheet_scale(doc, sheet)) or 1.0
-        value = round(dim_measure(el) / scale, 6)
-    prefix = el.get('prefix') or ''
-    return dim_text(value, tol, prefix=prefix, decimals=el.get('decimals'), props=doc.properties)
+        value_mm = true_size(doc, sheet, el)
+        if value_mm is None:
+            value_mm = round(dim_measure(el) / _paper_scale(doc, sheet, el), 6)
+        value = from_mm(value_mm, units)
+        decimals = primary_decimals(value, units, el.get('decimals'), normalize_or_none(tol))
+    else:
+        decimals = el.get('decimals')
+    prefix = el.get('prefix')
+    if prefix is None:
+        prefix = {'diameter': '\u2300', 'radius': 'R'}.get(kind, '')
+    text = dim_text(value, tol, prefix=prefix, decimals=decimals, props=doc.properties)
+    if el.get('alt_units') and value_mm is not None and units_of(el['alt_units']) != units:
+        # ISO 129-1: the alternate value in brackets after the value.
+        lines = text.split('\n')
+        lines[0] = '%s %s' % (lines[0], alt_text(value_mm, el['alt_units'], el.get('alt_decimals')))
+        text = '\n'.join(lines)
+    return text
+
+
+def normalize_or_none(tol):
+    from .annotate import normalize_tol
+    try:
+        return normalize_tol(tol)
+    except ValueError:
+        return None
+
+
+def _paper_scale(doc, sheet, el):
+    """The scale a sheet-only dimension is read at: its view's shown scale (a detail view's own), else the
+    sheet's."""
+    scale = None
+    if el.get('view'):
+        vsheet, view = find_element(doc, el['view'])
+        if view is not None:
+            shown = resolved_view(doc, vsheet, view)
+            scale = scale_value(shown.get('scale') or sheet_scale(doc, vsheet))
+    return scale or scale_value(sheet_scale(doc, sheet)) or 1.0
 
 
 def export_pdf(doc, path):

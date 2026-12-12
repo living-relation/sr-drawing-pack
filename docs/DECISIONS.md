@@ -17,6 +17,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Decision: Read both Fusion's component tree and a spec file. The spec file overrides Fusion.
 - Rejected: Fusion only; spec file only.
 - Supersedes: none
+- Superseded in part by ADR-134 (2026-12-12): BOM cells come only from the part files; nothing overrides them
+  (the spec-file override was never built).
 - Reopen if: the two sources disagree often enough to confuse users.
 
 ## ADR-003: Thumbnails (2026-11-19)
@@ -866,6 +868,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   A width list saved before the new column is ignored.
 - Rejected: a separate MFR field in Fusion (none exists); repeating the Fusion material before the fastener finish.
 - Reopen if: Fusion adds a manufacturer property, or the edited-cell asterisk and relink (K1) lands.
+- Amended by ADR-134 (2026-12-12): "Every cell stays editable" is replaced; only MFR P/N can be typed, with the
+  edited mark and Reset to linked; the CSV loader is deleted.
 
 ## ADR-089: BOM continues on added sheets; balloons only on parts that show (2026-12-02, Daniel, ADR-085 follow-up)
 - Status: Accepted.
@@ -1670,7 +1674,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Hole callouts on part drawings (`feat.analyze`, `part.hole_callouts`, DRAWING-RULES 21a): round holes along the
     model axes are grouped by axis, entry side and text, each group called out once with its count (`4X`), in the
     view that looks down its axis (Z top, Y front, X right). THRU has no depth; a blind hole gets its real depth;
-    counterbores and countersinks are extra lines (CBORE / CSK words until the symbols are drawn as vectors); a
+    counterbores and countersinks are extra lines (⌴ and ⌵ symbols drawn as lines since ADR-135); a
     counterbore on the far side says FAR SIDE. Thread depth is never invented. The text goes where nothing else is
     (`part.place_leaders` cost search, `sheet2d.autodims.place_text`). Hole finding is `vieweng.holes` (OCP).
   - Centre marks (DRAWING-RULES 15): on every circle and on arcs of 150 degrees or more in the flat views, one per
@@ -2077,3 +2081,98 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: keeping the dead workstation pointer.
 - Supersedes: the lock location in ADR-054 (its rule stays).
 - Reopen if: the lock moves again or handbuilt-cad drops it.
+
+## ADR-134: Every BOM cell is locked to the part files except MFR P/N; a model change refreshes the BOM (2026-12-12, Daniel; replaces K1 and N4's "any cell editable")
+- Status: Accepted (built on `claude/project-thread-37yzkw`, PR into `feat/claude/drawing-pack`).
+- Daniel (2026-12-12): "Lock all cells in the bom from direct edits except the mfr part number field. There's no
+  reason to edit anything else. The mfr part number is optional so it'll only populate if that property is saved for
+  a part, otherwise it'll be blank. All other cells should be tied to the part files data and not editable." Why:
+  "This forces engineers to use the correct parts in any model": a BOM error is fixed in the model, never on the
+  drawing.
+- Decision:
+  - ITEM, QTY, PART NUMBER, DESCRIPTION, MATERIAL / FINISH (and the shown flag) come from the part files only.
+    `edit_bom_row` refuses them with "locked to the part file: change it in the model, then click SR Drawing";
+    `add_bom_row` on an existing row cannot change them. The typed CSV BOM loader (`load_bom_csv`) is deleted (one
+    path: rows come from the model, `generate_sheet.model_bom_rows`).
+  - MFR P/N is the one typed cell. Its linked value is the N4 rule (ADR-088: a bought part's own Fusion part number,
+    else blank). An engineer types it in the BOM item panel; the row keeps the part's value beside it
+    (`mfr_linked`, `mfr_edited`). The editor shows a blue * after a typed MFR P/N (screen only; the PDF prints the
+    value without a mark) and the row's right-click menu has **Reset to linked**. Typing the part's value back is a
+    reset.
+  - Model changes (SPEC step 8, BOM part): when the editor opens a drawing beside a Fusion read of the same design
+    (same part number, or the drawing was made in that read), every locked cell is refreshed from the read
+    (`refresh_bom`). Rows match by component name, then row key, then part number, so they keep their key and balloons keep following them
+    (ADR-131). Item numbers stay, except that a removed row's gap is closed (1..n again; balloon numbers follow). Typed MFR P/N stay; the part's new value goes beside them.
+    New parts are added at the end, parts gone from the model are removed with their balloons.
+    Each added, changed or removed row is flagged: green or orange tint on the sheet (screen only), a "BOM changes
+    from the model to check" list in the BOM panel saying what changed, and **Mark checked** in the right-click menu.
+    The drawing's recorded STEP fingerprint (`drawingfile.check_fingerprint`) adds "Model changed since this
+    drawing was saved". A refresh is not an undo step: the BOM always follows the model.
+  - Rows from the model now key a part with no part number by its component name (`name:<component>`), not by its
+    place in the list, so a refresh finds them again.
+  - No new toolbar button or dialog: the MFR box sits in the existing BOM item panel and the right-click row menu
+    is the one Daniel asked for in N4.
+- Supersedes: K1 (asterisk + relink on any edited cell) and ADR-088's "every cell stays editable"; ADR-002's spec-file
+  override.
+- Left open: the views are not redrawn from the new model when an old drawing is reopened (SPEC step 8 views part,
+  still a GAP); a drawing opened from the vault without a Fusion read is not refreshed (no model data beside it).
+- Reopen if: a BOM cell other than MFR P/N must legitimately differ from the part file.
+
+## ADR-135: Dimensions and notes are tied to the model; smart dimension tool; units from the model; views updated in place on a model change (2026-12-12, Daniel X6a)
+- Context: a dimension was two sheet points. Changing a view's scale moved the view but not its dimensions, and
+  the value was read off the paper at the new scale (FH-201: 80 read 40 at 2:1). There was no click-and-snap
+  dimension tool, no hole, chamfer or fillet notes from the model, units were always mm, and a model change could
+  not update the views in place (SPEC step 8, GAP). Daniel X6a (2026-12-12): anchor every dimension and note to
+  model geometry, a smart dimension tool that snaps to edges, corners, circles and arcs in every view type and
+  recognises threaded, clearance, counterbore, countersink, blind and through holes, chamfers, fillets and hole
+  centres with ISO symbols; units inherited from the model with an optional alternate unit per dimension; views
+  updated in place on a model change, attached notes kept, lost ones flagged. X6a is Daniel's OK for the new
+  editor tool (ADR-072).
+- Decision:
+  - Anchors (`sheet2d/anchors.py`): a dimension's two points, a hole callout's, balloon's and note flag's leader
+    tip and a centre mark store the model point they touch in the view's own model units (corner with its edge
+    directions, circle or arc centre and radius, a point on an edge, a bare point) plus the view placement they
+    were drawn at. After every command, every render and every editor edit the paper points are put where the view
+    now shows them (`reanchor`): a view moved, rescaled or redrawn carries its notes. Text spots move with their
+    view; a length dimension's offset stays paper mm. Old sheet-point dimensions bind to the view they touch when
+    placed or moved (`place_dimension` with `view`; `free` keeps a paper-only one). Detail circles and section cut
+    lines follow their parent the same way.
+  - Values: a dimension tied to the model reads its true model length from its anchors, at any scale and in
+    detail views; a pictorial view (isometric, trimetric, exploded) only takes a length along a model axis.
+  - Smart dimension (`sheet2d/smartdim.py`, commands `smart_dimension`, `snap_at`, `move_annotation`,
+    `set_dimension_units`, `place_center_mark`): one pick on a hole makes its callout, on a circle a diameter, on
+    an arc a radius (R, a fillet when tangent to both lines), on a short 45 degree cut between square edges a
+    chamfer note (C2, or 2 X 30 degrees), on an edge its length; two picks make a distance (edge to edge, point to
+    edge, centre to centre), horizontal, vertical or aligned by where the text goes. Diameters and radii add an
+    ISO 128 centre mark. The editor's **Smart dimension** button (Dimensions panel) lights the target under the
+    mouse and names it; Shift+click puts the text on a line; Esc stops. Dimensions and hole callouts are selected
+    and dragged by their text, deleted with Delete.
+  - Holes come from the model (`vieweng/features3d.py`: `vieweng.holes` plus modeled threads from XQ): ISO notes,
+    `M6x1 - 6H ↧ 12` with the tap drill line, `⌀6.6 THRU`, `⌴ ⌀11 ↧ 6.5` (counterbore, FAR SIDE when it is), `⌵ ⌀12.4
+    X 90°` (countersink), `4X` for the matching holes of the view. ⌴ and ⌵ are drawn as lines (`symbols.py`): the
+    sheet font has no glyph for them. The first-draft hole callouts (ADR-121) use the same symbols. Cosmetic
+    threads are not in the STEP: a plain hole is never guessed to be tapped (rule 21a).
+  - Units (`sheet2d/units.py`): the drawing's units come from the model, never assumed: Fusion's design unit
+    (`FusionUnitsManager.distanceDisplayUnits`, read by the add-in into `occurrences.json`), else the STEP file's
+    length unit. mm, cm and m draw in mm; inches and feet in inches (3 decimals, ASME leading zero dropped, as the
+    tolerance block says ASME Y14.5). A model whose unit cannot be read keeps mm and the drawing check says so.
+    Lines stay model mm; values convert when printed. Any dimension can add an alternate unit in brackets, ISO
+    style (`25.30 [.996]`), with its own decimals, in the Dimensions panel.
+  - Model change (`sheet2d/modelchange.py`, command `update_views`, SPEC step 8): when the editor's model is not
+    the one the views were drawn from, a banner offers **Update views**. Every view is drawn again from the new
+    model where it stands (centre, scale, display, quality, tangents, links kept); sections are cut again; detail
+    views follow; exploded views wait for the planner's new plan. Each anchor is found again: kept (same spot),
+    moved (the same kind of geometry, nearest within a quarter of the view, nothing else nearly as near, and not
+    a feature that was already there before the change) or lost. Smart hole callouts re-read size and count. Lost
+    notes are outlined orange in the editor, listed under Drawing checks, and Save to vault refuses the drawing
+    until each is picked again or deleted. One undo step, old lines included.
+  - The editor reads the model's holes in a spawned process (the STEP reader is not safe beside another read in
+    one process; a thread crashed the test run).
+- Proof (renders `renders/2026-12-12-dims-anchors/` in project files, `docs/RENDER-LOG.md`): FH-201 at 1:1 and 2:1,
+  FH-200, AOI and RTR V2 at two scales, values unchanged and dimensions on their edges; FH-201 model change (a hole
+  filled, a hole moved 4 mm, one of nine holes filled): filled = lost and flagged, moved = followed, 9X became 7X,
+  centre distance 25.30 became 29.28. The AOI STEP is in inches: its drawing now dimensions in inches.
+- Left open (BACKLOG 2026-12-12): clicking SR Drawing on a design that already has a drawing still makes a new
+  drawing; it should open the existing one with the fresh STEP so the banner offers the update (needs the vault
+  lookup). Angle dimensions, ordinate and baseline sets, and tolerance editing per dimension in the panel.
+- Supersedes: SPEC step 8 "GAP: re-attach method unproven" and SPEC GAP "annotation re-attach after a model change".

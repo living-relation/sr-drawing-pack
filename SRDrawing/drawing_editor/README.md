@@ -37,6 +37,15 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
   editor opens (views already on the drawing are reused); the page reads them from `/api/model-views`. Drag one onto
   the sheet, or double-click it for the sheet middle: command `place_model_view` `{view, x, y}`, one undo step, a free
   view at the sheet scale. `palette_panel.py`; directions in `sheet2d/project.py`, pictures in `sheet2d/palette.py`.
+- **Dimensions** (ADR-135): **Smart dimension** lights the edge, corner, circle or arc under the mouse and names
+  it (hole callout, diameter, radius, fillet, chamfer, edge length). Click it, then a second item for a distance
+  or the spot for the text (Shift+click on a line); Esc stops. Hole callouts use the model's holes with ISO
+  symbols (⌴ counterbore, ⌵ countersink, ↧ depth, M6x1 - 6H threads). Click a dimension's text to select it,
+  drag to move it, Delete to remove it; set an alternate unit and decimals in the panel. Every dimension is tied to
+  the model: it follows its view and shows the true size at any scale. The drawing's units come from the model.
+- **Model changed** (ADR-135): opened with a newer model, the editor shows **Update views**: every view is drawn
+  again where it stands, notes follow their edges, and any whose edge is gone is outlined orange and listed under
+  Drawing checks; Save to vault waits until each is picked again or deleted.
 - **Exploded views** (ADR-123, under the Model views panel): with the model, the engine writes its copy of the STEP
   for sparkCAD's explode planner in the background (`/api/explode/copy.glb`, cached by fingerprint); the page runs the
   planner script (`/explode-planner.js`: the copy in `static/`, built by `tools/explode_bundle/build.sh`, or
@@ -58,6 +67,9 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
   **Make a projected view** (above, below, left, right; any view that looks along one direction, ADR-120).
 - Scale: sheet scale and each view's own scale. Views keep their positions when a scale changes (ADR-037).
 - BOM rows, split / move tables, balloons, detail suggestions, view quality and small-line settings.
+- BOM cells are locked to the part files (ADR-134). Click a row: its cells show as locked; only **MFR P/N** can be
+  typed (Enter applies; a blue * marks it). Right-click a row: **Edit MFR P/N**, **Reset to linked**, **Mark
+  checked**. Opened beside a Fusion read of the same design, the BOM refreshes from it and lists what changed.
 - Add balloons (view tools): click parts in a standard or exploded view; each balloon takes the part's BOM item and
   follows the part (ADR-131). Click a balloon, then Delete, to remove it.
 - 3D explode window: hide parts (eye, H, Shift+H shows all) and "Save as new state"; saved states sit in the side

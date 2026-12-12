@@ -191,6 +191,6 @@ def test_hole_groups_read_thru_cbore_and_blind_depth(tmp_path, monkeypatch):
     by_dia = {g['dia']: g for g in groups}
     thru = by_dia[6.6]
     assert thru['axis'] == 'Z' and thru['depth'] == 'THRU' and len(thru['holes']) == 2
-    assert any(e.startswith('CBORE ⌀12') and '3' in e for e in thru['extra'])
+    assert any(e.startswith('⌴ ⌀12') and '3' in e for e in thru['extra'])   # ISO symbol, drawn as lines
     blind = by_dia[4.0]
     assert blind['depth'] == 5.0 and not blind['extra']

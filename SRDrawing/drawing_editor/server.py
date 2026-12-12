@@ -30,7 +30,7 @@ if _ADDIN not in sys.path:
     sys.path.insert(0, _ADDIN)
 
 from drawing_editor.access import AccessError  # noqa: E402
-from drawing_editor.session import Session  # noqa: E402
+from drawing_editor.session import READ_ONLY, Session  # noqa: E402
 
 STATIC = {'/': ('index.html', 'text/html; charset=utf-8'), '/index.html': ('index.html', 'text/html; charset=utf-8'),
           '/editor.js': ('editor.js', 'application/javascript; charset=utf-8')}
@@ -142,9 +142,11 @@ def _handler(ses, lock):
             with lock:
                 try:
                     result = ses.command(body.get('command'), body.get('args') or {})
-                    if body.get('command') in QUICK_READS:
-                        return self._send(200, {'result': result})
-                    scene = ses.scene(result)
+                    if body.get('command') in READ_ONLY or body.get('command') in QUICK_READS:
+                        # a hover question (snap_at) changes nothing: no new sheet picture, just the answer
+                        scene = {'result': result}
+                    else:
+                        scene = ses.scene(result)
                 except AccessError as exc:
                     # ADR-128: not allowed, or the sign-in is over; the page shows the sign-in card or banner.
                     return self._send(403, dict(ses.scene(), error=str(exc)))
@@ -220,6 +222,7 @@ def main(argv=None):
     ses = session_from_args(args, sign_in_gate())
     ses.panel.start()  # the Model views panel fills in the background (ADR-120)
     ses.explode.start()  # and the model copy its exploded views are planned on (ADR-123)
+    ses.start_features()  # and the model's holes, for the smart dimension tool (ADR-135)
     try:
         httpd = make_server(ses, args.port)
     except OSError:

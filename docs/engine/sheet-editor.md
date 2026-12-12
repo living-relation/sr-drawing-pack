@@ -55,9 +55,12 @@ Pass an `id` or `key` when you create something. Sending the same command again 
 | `revision_table` | The rows sheet 1 will draw |
 | `load_revlog` / `save_revlog` | Read or write `REVLOG.md` |
 | `set_draft` | `n` is the draft number, or null to clear it |
-| `add_bom_row` / `edit_bom_row` / `remove_bom_row` | BOM rows |
+| `add_bom_row` / `remove_bom_row` | BOM rows, for builders (the model, samples, tests); an existing row's locked cells never change (ADR-134) |
+| `edit_bom_row` | Type a MFR P/N (`mfr`); every other cell is locked to the part file and refused (ADR-134) |
+| `reset_bom_mfr` | Reset to linked: the part's own MFR P/N comes back |
+| `refresh_bom` | `components`: the model's list again; locked cells refresh, typed MFR P/N stay, rows keep keys and items, added / changed / removed rows are flagged |
+| `check_bom_row` | Clear a flag: `key` (a row), `removed` (a removed-row note), or neither (all) |
 | `renumber_bom` | New item numbers in list order. Balloons follow the row key |
-| `load_bom_csv` | CSV text or a file. Headers: item, qty, part number, description, material, shown |
 | `load_bom_components` | A list of records with `part_number`, `description`, `material`, `qty` |
 | `bom_from_components` | Roll the assembly component list up to one row per part and place the table (`anchor`: `bottom_left` default, or `above_title`) |
 | `place_bom` / `move_bom` / `remove_bom` | A BOM table piece: `sheet`, `anchor` (`bottom_left` default, `above_title`, `free`); a free piece also takes `x1`, `ytop`, `max_height` (mm) |
@@ -166,6 +169,23 @@ The block tolerance is set by the number of decimals on a dimension. It prints i
 `set_tolerance_tiers` with `tiers: [{'decimals': 1, 'value': 0.3}, ...]` and `angle` changes them. The inch defaults are common title-block values, not taken from a standard; set your own when they differ. A `tol` text set with `set_title` replaces the generated box text (`check` warns when both are set). Inch values print without a leading zero (`.500`).
 
 The sheet size has its own box in the title block and shows the size letter only (`B`). `title_block` returns `size` (`B`) and `size_label` (`B (11x17)`).
+
+## Dimensions tied to the model (ADR-135)
+
+Every dimension, hole callout, balloon and note flag that touches a view stores the model point it touches
+(`anchors`: corner, circle or arc centre and radius, point on an edge) and the view placement it was drawn at
+(`bind`). After every command its paper points are put where the view now shows them, so moving, rescaling or
+redrawing a view carries its notes, and a dimension's value is the model's true size at any scale.
+
+| Command | What it does |
+|---|---|
+| `smart_dimension` | `picks` (1 or 2 sheet points on one view) and `at` (the text spot). One pick: hole callout, diameter, radius, chamfer note or edge length; two: a distance. Optional `orient`, `measure`, `tol`, `decimals`, `alt_units`, `alt_decimals`, `features` or `step` (the model's holes). |
+| `snap_at` | What a click at `x`, `y` would pick and what it is; changes nothing (the editor's hover). |
+| `move_annotation` | Drag a dimension's or hole callout's text to `x`, `y`. |
+| `set_dimension_units` | A dimension's alternate unit (`mm`, `in` or none) and decimals: `25.30 [.996]`. |
+| `set_drawing_units` | The drawing's units from the model's own unit name (Fusion or STEP); unknown is flagged. |
+| `place_center_mark` / `delete_center_mark` | ISO 128 centre mark on a circle. |
+| `update_views` | The model changed: draw every view again from `step` where it stands and find every note again (kept, moved, lost). |
 
 ## Dimension tolerances
 

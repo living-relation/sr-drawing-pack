@@ -7,6 +7,8 @@ var scene = null;
 var drag = null;
 var zoom = 'fit';
 var queue = Promise.resolve();
+var sd = null;        // Smart dimension tool while on: {picks: [hits], hover: hit, asking, want}
+var selDim = null;    // the selected dimension or hole callout id
 var NS = 'http://www.w3.org/2000/svg';
 
 function $(id) { return document.getElementById(id); }
@@ -119,18 +121,22 @@ function draw() {
   var svg = host.querySelector('svg');
   sizeSheet();
   overlay(svg);
+  dimOverlay(svg);
   svg.addEventListener('pointerdown', onDown);
   if (exDraw) svg.classList.add('ex-drawing');
   if (balMode) svg.classList.add('balloon-mode');
+  if (sd) { svg.classList.add('sd-on'); sdDraw(); }
   svg.addEventListener('pointermove', onMove);
   svg.addEventListener('pointermove', balHover);
   svg.addEventListener('pointerup', onUp);
+  svg.addEventListener('contextmenu', onRowMenu);
   header();
   tabs();
   modelViews();
   explodedViews();
   viewPanel();
   scales();
+  dimPanel();
   part();
   list();
   status();
@@ -218,8 +224,11 @@ function followers(id) {
 
 function onDown(e) {
   var svg = e.currentTarget;
+  if (e.button === 2) return;  // right-click opens the BOM row menu (contextmenu)
   if (exDraw) { exClick(svg, e); e.preventDefault(); return; }
   if (balMode && !e.target.closest('[data-balloon]')) { balClick(svg, e); e.preventDefault(); return; }
+  if (sd) { sdClick(svg, e); e.preventDefault(); return; }
+  var dimHit = e.target.closest('[data-dim]');
   var view = e.target.closest('[data-view]');
   var head = e.target.closest('[data-drag]');
   var balloon = e.target.closest('[data-balloon]');
@@ -237,6 +246,8 @@ function onDown(e) {
   } else if (row) {
     drag = {mode: 'row', key: row.getAttribute('data-key'), start: start};
     return;
+  } else if (dimHit) {
+    drag = {mode: 'dim', id: dimHit.getAttribute('data-dim'), el: dimHit, start: start, last: start, moved: false};
   } else if (view) {
     var f = frameById(view.getAttribute('data-view'));
     drag = {mode: 'view', frame: f, ids: followers(f.id), start: start, last: start, moved: false};
@@ -259,10 +270,15 @@ function viewDelta(d) {
 }
 
 function onMove(e) {
+  if (sd) { sdHover(e.currentTarget, e); return; }
   if (!drag || !drag.last) return;
   var p = point(e.currentTarget, e);
   if (Math.hypot(p.x - drag.start.x, p.y - drag.start.y) > 0.5) drag.moved = true;
   drag.last = p;
+  if (drag.mode === 'dim' && drag.moved) {
+    drag.el.setAttribute('transform', 'translate(' + (p.x - drag.start.x) + ' ' + (p.y - drag.start.y) + ')');
+    drag.el.classList.add('sel');
+  }
   if (drag.mode === 'view' && drag.moved) {
     var d = viewDelta(drag);
     drag.ids.forEach(function (id) {
@@ -285,7 +301,18 @@ function onUp(e) {
     return;
   }
   if (done.mode === 'blank') {
+    if (selDim) { selDim = null; draw(); }
     if (scene.selected_view) run('select_view', {id: null});
+    return;
+  }
+  if (done.mode === 'dim') {
+    selDim = done.id;
+    if (!done.moved) { draw(); return; }
+    // the text's own spot moves by the drag: the engine puts a length dimension's line through the new spot
+    var d0 = (scene.dimensions || []).concat(scene.callouts || []).filter(function (x) { return x.id === done.id; })[0];
+    if (!d0 || !d0.spot) return;
+    var at = {x: d0.spot[0] + (p.x - done.start.x), y: d0.spot[1] - (p.y - done.start.y)};
+    run('move_annotation', {id: done.id, x: at.x, y: at.y});
     return;
   }
   if (done.mode === 'view') {
@@ -1069,10 +1096,122 @@ function part() {
     img.removeAttribute('src');
     img.alt = '';
   }
+  bomCells(sel);
   if (!sel) { text.textContent = 'Click a BOM row.'; return; }
   var hits = (sel.highlight || []).map(function (h) { return h.type + ' ' + h.element; });
   text.textContent = 'Item ' + sel.item + '  ' + (sel.pn || '') +
     (hits.length ? '\nHighlighted: ' + hits.join(', ') : '\nNot on a view or balloon on this drawing.');
+}
+
+// ---- BOM cells tied to the part files (ADR-134): every cell locked except MFR P/N ----
+var CELL_NAMES = [['item', 'ITEM'], ['qty', 'QTY'], ['pn', 'PART NUMBER'], ['desc', 'DESCRIPTION'],
+                  ['mat', 'MATERIAL / FINISH']];
+
+function bomCells(sel) {
+  var box = $('bom-cells');
+  box.hidden = !sel;
+  if (!sel) return;
+  $('bom-cell-rows').innerHTML = CELL_NAMES.map(function (c) {
+    var v = sel[c[0]];
+    return '<tr><th>' + c[1] + '</th><td class="lock">' + esc(v === null || v === undefined ? '' : v) + '</td></tr>';
+  }).join('');
+  var input = $('mfr-input');
+  if (document.activeElement !== input || input.dataset.key !== sel.key) {
+    input.value = sel.mfr || '';
+    input.dataset.key = sel.key;
+  }
+  input.classList.toggle('edited', !!sel.mfr_edited);
+  $('mfr-linked').textContent = sel.mfr_edited
+    ? '* Typed. Part file value: ' + (sel.mfr_linked || '(blank)') + '. Right-click the row: Reset to linked.'
+    : (sel.mfr_linked ? 'From the part file.' : 'Blank: the part has no MFR P/N saved. You may type one.');
+}
+
+function applyMfr() {
+  var input = $('mfr-input');
+  var key = input.dataset.key;
+  var row = (scene.bom || []).filter(function (r) { return r.key === key; })[0];
+  if (!key || !row || (row.mfr || '') === input.value.trim()) return;
+  run('edit_bom_mfr', {key: key, mfr: input.value}, function () { say('MFR P/N set on item ' + esc(row.item) + '.'); });
+}
+
+$('mfr-input').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') { e.preventDefault(); applyMfr(); this.blur(); }
+  if (e.key === 'Escape') { this.value = ''; this.blur(); draw(); }
+  e.stopPropagation();   // Delete / Ctrl+Z in the box edit the text, not the drawing
+});
+$('mfr-input').addEventListener('change', applyMfr);
+
+function rowByKey(key) {
+  return (scene.bom || []).filter(function (r) { return r.key === key; })[0] || null;
+}
+
+function reviewOf(key) {
+  return (scene.bom_review || []).filter(function (r) { return r.key === key; })[0] || null;
+}
+
+function onRowMenu(e) {
+  var row = e.target.closest('[data-key]');
+  if (!row) return;
+  e.preventDefault();
+  showRowMenu(row.getAttribute('data-key'), e.clientX, e.clientY);
+}
+
+function showRowMenu(key, x, y) {
+  var row = rowByKey(key);
+  var review = reviewOf(key);
+  var menu = $('bom-menu');
+  var items = [];
+  if (row) {
+    items.push('<div class="ctx-head">Item ' + esc(row.item) + ' ' + esc(row.pn || row.mfr || row.desc || '') + '</div>');
+    items.push('<button type="button" data-act="mfr">Edit MFR P/N\u2026</button>');
+    items.push('<button type="button" data-act="reset"' + (row.mfr_edited ? '' : ' disabled') +
+               '>Reset to linked</button>');
+  }
+  if (review) items.push('<button type="button" data-act="checked">Mark checked</button>');
+  if (!items.length) return;
+  menu.innerHTML = items.join('');
+  menu.hidden = false;
+  menu.style.left = Math.min(x, window.innerWidth - 210) + 'px';
+  menu.style.top = Math.min(y, window.innerHeight - 130) + 'px';
+  menu.onclick = function (ev) {
+    var act = ev.target.getAttribute('data-act');
+    if (!act || ev.target.disabled) return;
+    menu.hidden = true;
+    if (act === 'mfr') {
+      run('select_bom_row', {key: key}, function () { $('mfr-input').focus(); $('mfr-input').select(); });
+    } else if (act === 'reset') {
+      run('reset_bom_mfr', {key: key}, function () { say('MFR P/N back to the part file value.'); });
+    } else if (act === 'checked') {
+      var args = review.state === 'removed' ? {removed: key} : {key: key};
+      run('check_bom_row', args, function () { say('Marked checked.'); });
+    }
+  };
+}
+
+document.addEventListener('pointerdown', function (e) {
+  if (!e.target.closest('#bom-menu')) $('bom-menu').hidden = true;
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') $('bom-menu').hidden = true;
+});
+
+function bomReview() {
+  var list = scene.bom_review || [];
+  var note = scene.bom_note;
+  $('bom-review-box').hidden = !list.length;
+  var head = list.length + ' BOM change' + (list.length === 1 ? '' : 's') + ' from the model to check';
+  if (note && note.model === 'changed') head = 'Model changed since this drawing was saved: ' + head;
+  $('bom-review-head').textContent = head + '.';
+  var ul = $('bom-review');
+  ul.innerHTML = '';
+  list.forEach(function (r) {
+    var li = document.createElement('li');
+    li.className = r.state;
+    li.textContent = r.text;
+    li.addEventListener('click', function () { if (r.state !== 'removed') run('select_bom_row', {key: r.key}); });
+    li.addEventListener('contextmenu', function (e) { e.preventDefault(); showRowMenu(r.key, e.clientX, e.clientY); });
+    ul.appendChild(li);
+  });
 }
 
 function list() {
@@ -1082,13 +1221,22 @@ function list() {
     var li = document.createElement('li');
     var b = document.createElement('button');
     b.type = 'button';
-    b.className = 'rowbtn' + (scene.selection && scene.selection.key === row.key ? ' on' : '');
-    b.textContent = row.item + '  ' + row.pn + '  ' + row.desc;
+    b.className = 'rowbtn' + (scene.selection && scene.selection.key === row.key ? ' on' : '') +
+      (row.review ? ' ' + row.review : '');
+    b.textContent = row.item + '  ' + row.pn + '  ' + row.desc + (row.mfr ? '  ' + row.mfr : '');
+    if (row.mfr_edited) {
+      var star = document.createElement('span');
+      star.className = 'star';
+      star.textContent = ' *';
+      b.appendChild(star);
+    }
     b.addEventListener('click', function () { run('select_bom_row', {key: row.key}); });
+    b.addEventListener('contextmenu', function (e) { e.preventDefault(); showRowMenu(row.key, e.clientX, e.clientY); });
     li.appendChild(b);
     bom.appendChild(li);
   });
   if (!scene.bom.length) bom.innerHTML = '<li class="muted">No BOM rows.</li>';
+  bomReview();
   var sugs = $('sugs');
   sugs.innerHTML = '';
   (scene.suggestions || []).forEach(function (sug) {
@@ -1119,10 +1267,11 @@ function list() {
 function vaultPanel() {
   var v = scene.vault;
   $('vault').hidden = !v;
-  $('checks-box').hidden = !(v && v.flags.length);
+  var flags = ((v && v.flags) || []).concat(scene.model_checks || []);
+  $('checks-box').hidden = !flags.length;
   var ul = $('checks');
   ul.innerHTML = '';
-  ((v && v.flags) || []).forEach(function (text) {
+  flags.forEach(function (text) {
     var li = document.createElement('li');
     li.textContent = text;
     ul.appendChild(li);
@@ -1268,6 +1417,7 @@ document.addEventListener('keydown', function (e) {
 $('view-balloon').addEventListener('click', function () {
   if (balMode) { balStop(); say(''); return; }
   if (exDraw) exStopDraw();
+  if (sd) sdStop();
   balMode = true;
   $('sheet').querySelector('svg').classList.add('balloon-mode');
   $('view-balloon').classList.add('on');
@@ -1343,6 +1493,12 @@ document.addEventListener('keydown', function (e) {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); run('undo'); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); return; }
   if (typing || !scene || scene.locked) return;
+  if (e.key === 'Escape' && sd) { sdStop(); say(''); return; }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && selDim) {
+    e.preventDefault();
+    dimDelete();
+    return;
+  }
   if ((e.key === 'Delete' || e.key === 'Backspace') && scene.selected_view) {
     e.preventDefault();
     run('delete_view', {id: scene.selected_view});
@@ -1353,5 +1509,203 @@ document.addEventListener('keydown', function (e) {
 window.addEventListener('beforeunload', function (e) {
   if (scene && scene.file && scene.file.dirty) { e.preventDefault(); e.returnValue = ''; }
 });
+
+// ---- Smart dimensions (ADR-135, Daniel X6a 2026-12-12) ----
+// The engine does every rule (snap, what a pick is, the dimension's value from the model); the page only asks
+// what is under the mouse (snap_at, no undo step) and sends the picks.
+function dimOverlay(svg) {
+  var H = scene.sheet.height;
+  var g = svg.querySelector('#overlay') || svg;
+  (scene.dimensions || []).concat(scene.callouts || []).forEach(function (d) {
+    if (!d.box) return;
+    var r = document.createElementNS(NS, 'rect');
+    r.setAttribute('class', 'dimhit' + (d.id === selDim ? ' sel' : '') + (d.lost ? ' lost' : ''));
+    r.setAttribute('x', d.box[0]);
+    r.setAttribute('y', H - d.box[3]);
+    r.setAttribute('width', Math.max(0.5, d.box[2] - d.box[0]));
+    r.setAttribute('height', Math.max(0.5, d.box[3] - d.box[1]));
+    r.setAttribute('data-dim', d.id);
+    var t = document.createElementNS(NS, 'title');
+    t.textContent = d.lost ? d.text + ' (its model edge is gone: pick it again or delete it)' : d.text;
+    r.appendChild(t);
+    g.appendChild(r);
+  });
+}
+
+function dimPanel() {
+  var u = scene.units || 'mm';
+  $('units-info').textContent = 'Drawing units: ' + (u === 'in' ? 'inches' : 'millimetres') + ', from the model.';
+  $('smart-dim').classList.toggle('on', !!sd);
+  var mc = $('model-changed');
+  mc.hidden = !scene.model_changed;
+  var dim = (scene.dimensions || []).filter(function (d) { return d.id === selDim; })[0];
+  var hole = (scene.callouts || []).filter(function (d) { return d.id === selDim; })[0];
+  if (!dim && !hole) { selDim = null; $('dim-tools').hidden = true; return; }
+  $('dim-tools').hidden = false;
+  $('dim-text').textContent = (dim || hole).text + ((dim || hole).lost ? '\nIts model edge is gone: pick it again or delete it.' : '');
+  ['dim-alt', 'dim-dec', 'dim-alt-dec'].forEach(function (id) { $(id).disabled = !dim; });
+  if (dim) {
+    $('dim-alt').value = dim.alt_units || '';
+    $('dim-dec').value = dim.decimals == null ? '' : dim.decimals;
+    $('dim-alt-dec').value = dim.alt_decimals == null ? '' : dim.alt_decimals;
+  }
+}
+
+function dimDelete() {
+  var hole = (scene.callouts || []).some(function (c) { return c.id === selDim; });
+  var id = selDim;
+  selDim = null;
+  run(hole ? 'delete_hole_callout' : 'delete_dimension', {id: id});
+}
+
+function dimUnits(field, value) {
+  var args = {id: selDim};
+  args[field] = value === '' ? null : value;
+  run('set_dimension_units', args);
+}
+
+function sheetPt(svg, e) {
+  var p = point(svg, e);
+  return {x: p.x, y: scene.sheet.height - p.y};
+}
+
+function sdStart() {
+  if (exDraw) exStopDraw();
+  if (balMode) balStop();
+  sd = {picks: [], hover: null, asking: false, want: null};
+  selDim = null;
+  var svg = $('sheet').querySelector('svg');
+  if (svg) svg.classList.add('sd-on');
+  $('smart-dim').classList.add('on');
+  say('Smart dimension: click an edge, corner, circle or arc. Esc stops.');
+}
+
+function sdStop() {
+  sd = null;
+  var svg = $('sheet').querySelector('svg');
+  if (svg) svg.classList.remove('sd-on');
+  var g = $('sd-g');
+  if (g) g.parentNode.removeChild(g);
+  $('smart-dim').classList.remove('on');
+}
+
+function sdAsk(at) {
+  return post('snap_at', {x: at.x, y: at.y}).then(function (body) { return body.result || {}; });
+}
+
+function sdHover(svg, e) {
+  if (!sd) return;
+  sd.want = sheetPt(svg, e);
+  if (sd.asking) return;
+  sd.asking = true;
+  var at = sd.want;
+  sdAsk(at).then(function (r) {
+    if (!sd) return;
+    sd.asking = false;
+    sd.hover = r.hit;
+    sdDraw();
+    if (sd.want !== at) sdHover(svg, {clientX: e.clientX, clientY: e.clientY});
+  }).catch(function () { if (sd) sd.asking = false; });
+}
+
+var FEATURE_TIP = {hole: 'hole callout', diameter: 'diameter', radius: 'radius', fillet: 'fillet radius',
+                   chamfer: 'chamfer', edge: 'edge length', vertex: 'corner', center: 'centre', point: 'point'};
+
+function sdShape(g, hit, cls) {
+  var H = scene.sheet.height;
+  var el;
+  if (hit.kind === 'circle' || hit.kind === 'arc') {
+    el = document.createElementNS(NS, 'circle');
+    el.setAttribute('cx', hit.x); el.setAttribute('cy', H - hit.y); el.setAttribute('r', hit.r);
+  } else if (hit.kind === 'ellipse') {
+    el = document.createElementNS(NS, 'ellipse');
+    el.setAttribute('cx', hit.x); el.setAttribute('cy', H - hit.y);
+    el.setAttribute('rx', hit.rx); el.setAttribute('ry', hit.ry);
+    el.setAttribute('transform', 'rotate(' + (-(hit.rot || 0) * 180 / Math.PI) + ' ' + hit.x + ' ' + (H - hit.y) + ')');
+  } else if (hit.kind === 'edge') {
+    el = document.createElementNS(NS, 'line');
+    el.setAttribute('x1', hit.a[0]); el.setAttribute('y1', H - hit.a[1]);
+    el.setAttribute('x2', hit.b[0]); el.setAttribute('y2', H - hit.b[1]);
+  } else {
+    el = document.createElementNS(NS, 'circle');
+    el.setAttribute('cx', hit.x); el.setAttribute('cy', H - hit.y); el.setAttribute('r', 0.9);
+  }
+  el.setAttribute('class', cls);
+  g.appendChild(el);
+}
+
+function sdDraw() {
+  var svg = $('sheet').querySelector('svg');
+  if (!svg || !sd) return;
+  var g = $('sd-g');
+  if (g) g.parentNode.removeChild(g);
+  g = document.createElementNS(NS, 'g');
+  g.setAttribute('id', 'sd-g');
+  sd.picks.forEach(function (h) { sdShape(g, h, 'sd-pick'); });
+  if (sd.hover) {
+    sdShape(g, sd.hover, 'sd-hl');
+    var t = document.createElementNS(NS, 'text');
+    t.setAttribute('class', 'sd-tip');
+    t.setAttribute('x', sd.hover.x + 2);
+    t.setAttribute('y', scene.sheet.height - sd.hover.y - 2);
+    t.textContent = FEATURE_TIP[sd.hover.feature] || sd.hover.feature || '';
+    g.appendChild(t);
+  }
+  svg.appendChild(g);
+}
+
+function sdClick(svg, e) {
+  var at = sheetPt(svg, e);
+  var place = e.shiftKey;   // Shift+click: put the text here even on a line
+  sdAsk(at).then(function (r) {
+    if (!sd) return;
+    var hit = place ? null : r.hit;
+    var same = hit && sd.picks.length && sd.picks[0].x === hit.x && sd.picks[0].y === hit.y && sd.picks[0].kind === hit.kind;
+    if (sd.picks.length === 0) {
+      if (!hit) { say('Nothing to dimension there: click an edge, corner, circle or arc.'); return; }
+      sd.picks.push(dict(hit, at));
+      sdDraw();
+      say('Now click a second item for a distance, or click where the text goes (Shift+click on a line). Esc stops.');
+      return;
+    }
+    if (sd.picks.length === 1 && hit && !same) {
+      sd.picks.push(dict(hit, at));
+      sdDraw();
+      say('Click where the dimension goes.');
+      return;
+    }
+    var picks = sd.picks.map(function (h) { return {x: h.px, y: h.py, prefer: h.prefer}; });
+    sd.picks = [];
+    sd.hover = null;
+    run('smart_dimension', {picks: picks, at: at}, function (res) {
+      if (res && res.id) selDim = res.id;
+      say('Dimension placed. Click the next item, or Esc to stop.');
+    });
+  });
+}
+
+function dict(hit, at) {
+  // the hit as shown, plus the click spot sent back as the pick (the engine snaps it again)
+  var out = {};
+  Object.keys(hit).forEach(function (k) { out[k] = hit[k]; });
+  out.px = at.x; out.py = at.y;
+  out.prefer = hit.kind === 'edge' ? 'edge' : (hit.kind === 'circle' || hit.kind === 'arc' || hit.kind === 'ellipse') ? 'round' : null;
+  return out;
+}
+
+$('smart-dim').addEventListener('click', function () { if (sd) { sdStop(); say(''); } else sdStart(); });
+$('update-views').addEventListener('click', function () {
+  say('Drawing the views again from the changed model…');
+  run('update_views', {}, function (r) {
+    var lost = (scene.dimensions || []).concat(scene.callouts || []).filter(function (d) { return d.lost; });
+    say('Views updated: ' + ((r && r.redrawn) || []).length + ' drawn again. ' +
+        (lost.length ? lost.length + ' note(s) lost their model edge and are marked in orange.' : 'Every note found its edge again.') +
+        (((r && r.waiting) || []).length ? ' Exploded views are planned again from the model.' : ''));
+  });
+});
+$('dim-alt').addEventListener('change', function () { dimUnits('alt_units', $('dim-alt').value); });
+$('dim-dec').addEventListener('change', function () { dimUnits('decimals', $('dim-dec').value); });
+$('dim-alt-dec').addEventListener('change', function () { dimUnits('alt_decimals', $('dim-alt-dec').value); });
+$('dim-delete').addEventListener('click', dimDelete);
 
 fetch('/api/scene').then(function (r) { return r.json(); }).then(load).catch(showError);
