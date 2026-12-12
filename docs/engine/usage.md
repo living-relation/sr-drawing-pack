@@ -96,7 +96,7 @@ the login may do, never the PC:
 | sparkCAD access | In the editor |
 |---|---|
 | Engineer | everything: edit, save, export, Save to vault, Open from vault |
-| Read-only | view only: sheet tabs and zoom, with a yellow "View only" bar; every edit button and the side panel are gone, and any edit is refused |
+| Read-only | view only: sheet tabs and zoom, with a yellow "View only" bar; every edit button and the side panel are gone, and any edit is refused. Export PDF stays, to download or print the drawing (ADR-130) |
 | none | told the login has no sparkCAD access; the drawing is not shown |
 | no `http` vault in `vault.json` | told the PC has no sparkCAD sign-in set up; nothing can be edited |
 

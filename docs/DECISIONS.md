@@ -1940,6 +1940,19 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Supersedes: SPEC GAP "editing the explode itself (Phase 2)".
 - Reopen if: the window is too slow on AOI-size models, or sparkCAD's viewer must show the engineer's edits.
 
+## ADR-130: Read-only users can export the drawing PDF to download or print it (2026-12-12, Daniel; amends ADR-128)
+- Status: Accepted (built on `claude/project-thread-rdv8jw`, PR into `feat/claude/drawing-pack`).
+- Daniel (2026-12-12): "Read only can download all vault files." In sparkCAD a Read-only user already downloads every
+  file of a released item (checked on staging the same day). In the editor ADR-128 also refused Export PDF, the only
+  way there to get a PDF to save or print.
+- Decision: Export PDF is a view command (`access.VIEW_COMMANDS`), and its button stays in view-only mode. The PDF is
+  written beside the drawing and opened from the "open" link (`/api/file?kind=pdf`), where the browser saves or prints
+  it. The drawing itself is not changed. Edit, Save, Save as, Open, Open from vault, Save to vault and every sheet edit
+  stay Engineers only.
+- Supersedes: ADR-128's "every other command refused" for `export_pdf` only.
+- Reopen if: a Read-only export should carry a "not a controlled copy" mark, or the released PDF in sparkCAD should be
+  the only one people print.
+
 ## ADR-131: Hide/show and named explode states live in the editor first; every part in every view links to its BOM row (2026-12-12, Daniel, X4a)
 - Status: Accepted (decided, not built).
 - Context: Daniel's X4 answer and his BOM rule of 2026-12-12, given while the 3D explode window (ADR-129) and the
