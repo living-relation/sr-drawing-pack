@@ -81,6 +81,11 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 - A left or right child, dragged directly, moves only left-right. A top or bottom child only up-down.
 - The link can be broken by the user. A freed child moves freely and can make its own projected views.
 - Where views come from (saved model orientations, side panel, never rotating the model in the drawing): ADR-021.
+- Model views panel (ADR-120, editor action): the eight standard views (front, top, right, left, back, bottom,
+  isometric, trimetric, from the model's origin axes) and the design's own Fusion Named Views, drawn from the STEP by
+  our engine in the background when the editor opens with the model; drag one onto any sheet (double-click: sheet
+  middle). Any view that looks along one direction makes projected views on all four sides; isometric, trimetric,
+  detail and section views make none.
 
 ### Sheets
 

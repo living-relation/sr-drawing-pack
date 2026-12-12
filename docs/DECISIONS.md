@@ -1604,7 +1604,41 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   drawn length, since repeated tooth flanks are drawn once.
 - Reopen if: a stray line shows on any test model, or a real line goes missing in the cleanup.
 
-## ADR-120: Views reuse finished work and run faster with the same math (2026-12-12, Daniel: cache each part's data so changing or adding one view does not redo the rest; run views on separate cores without losing quality; add a view fast enough to use live)
+## ADR-120: Model views panel: every standard view and the design's Named Views, drawn in the background, dragged onto the sheet (2026-12-12, Daniel, V6a, builds ADR-021)
+- Status: Accepted (built on `claude/project-thread-2f978c`, PR into `feat/claude/drawing-pack`).
+- Context: Daniel asked for SOLIDWORKS-style view handling: the standard views (front, left, right, back, top,
+  bottom, isometric, trimetric) made in the background from the part's origin and orientation, custom views set and
+  saved in the model first, and all of them in a side panel of the drawing editor to pick, drag onto the sheet, or
+  project from. ADR-021 already chose this (side panel, saved model orientations, `Design.namedViews`), but the engine
+  drew only front, top, right and trimetric, and the editor greyed out left, bottom and back.
+- Decision:
+  - Directions (`sheet2d/project.py`): eight standard views from the model's origin axes, Z up, front seen from -Y
+    (the first sheet's four views are unchanged). Bottom is turned so its front edge faces the front view. Any other
+    direction is a view name that carries it, `dir|tx,ty,tz|ux,uy,uz` (toward the viewer, then up), so the engine,
+    its worker processes, the drawing file and the DXF all draw it with no lookup table. A direction equal to a
+    standard view gets the standard name.
+  - Custom views are the design's Fusion Named Views. SR Drawing's model read (`fusion_read.named_view_cameras`)
+    takes only each camera's eye, target and up (never a picture, never Fusion's drawing views; Fusion's built-in
+    HOME, FRONT, TOP, RIGHT are left out); `generate_sheet` keeps them in the drawing as `properties.model_views`
+    (`[{label, view}]`), so they go to the vault with the .srdrawing and come back with Open from vault. No IAP
+    change: no RPC, no hand-over field.
+  - When: inside the one button's flow. The editor opens at once with the first sheet; the panel's other views are
+    drawn from the STEP by our XQ engine in one background process (spawned like the engine's own workers, so the CAD
+    kernel and VTK never share the editor's threads). Views already on the drawing are reused. The page shows a small
+    picture of each as it is ready (`/api/model-views`).
+  - Placing: drag a picture onto any sheet, or double-click for the sheet middle: `place_model_view {view, x, y}`,
+    one undo step, a free view at the sheet scale, labelled with the panel label.
+  - Projected views: any view that looks along one direction projects on all four sides (the parent's view turned
+    90 degrees about its paper axis; third angle shows the side seen from, first angle the opposite). Isometric,
+    trimetric, detail and section views make none. A projected view uses the panel's lines when they are ready.
+- Rejected: building views on every Fusion save (a second trigger outside the one button, ADR-072); Fusion's own
+  views or drawing engine (ADR-072); saving every panel view's lines in the .srdrawing (bigger files for views not
+  used; the STEP plus the directions rebuild them, and the engine's build cache makes that quick); a thread for the
+  background run (the CAD kernel crashed reading a STEP on a second thread in the test suite).
+- Supersedes: README "Not done yet" line on greyed left / bottom / back buttons; the editor's fixed projection table.
+- Reopen if: Daniel wants the views made on Fusion save, or a Named View's direction does not match the STEP's axes
+  on a real design (Y-up designs: check on the next live Fusion test).
+## ADR-123: Views reuse finished work and run faster with the same math (2026-12-12, Daniel: cache each part's data so changing or adding one view does not redo the rest; run views on separate cores without losing quality; add a view fast enough to use live)
 - Status: Accepted (built on `claude/project-thread-xhy5y5`, PR into `feat/claude/drawing-pack`).
 - Context: after ADR-119 the model's build (triangles and sampled edges) was already saved and shared, yet every view
   request still fingerprinted the STEP, read its shape back, and drew every asked view again, even one drawn a moment

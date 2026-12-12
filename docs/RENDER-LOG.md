@@ -27,12 +27,12 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
-## 2026-12-12 · FH-201, FH-200, AOI, RTR V2 · view speed: reuse and same-math speed-ups (ADR-120)
+## 2026-12-12 · FH-201, FH-200, AOI, RTR V2 · view speed: reuse and same-math speed-ups (ADR-123)
 - Folder: `2026-12-12-view-speed/` (each model: front/top/right/trimetric in hidden lines removed, hidden lines
   visible and wireframe, drawn from the engine's lines).
 - Input: same four STEPs as the stray-lines entry below (sha256 FH-200 e4b4c5d1, AOI 8c4f6e4b, RTR V2 gz 6b77c04a;
   FH-201 cut from FH-200). Machine: cloud container, 4 cores, software GL under xvfb, one model at a time, fresh cache.
-- Code: before = `claude/project-thread-vlq8hm` 7419ef5 (PR #115); after = `claude/project-thread-xhy5y5` (ADR-120).
+- Code: before = `claude/project-thread-vlq8hm` 7419ef5 (PR #115); after = `claude/project-thread-xhy5y5` (ADR-123).
 - Run per model in one process (like the editor): 4 views exact cold; the 4 views in hidden lines visible, wireframe,
   shaded; one view added (front, hidden lines visible) with the build in memory, after memory is cleared, and drawn
   fresh (reuse off).
@@ -45,6 +45,20 @@ fields from file properties and the signed-in user's initials.
   0.00. Draft quality one new front view: AOI 12.1 (exact 13.3), RTR V2 11.5 (exact 23.0).
 - Open: a brand-new exact view on a big assembly is not yet "live" (BACKLOG 2026-12-12); re-time on Daniel's PC.
 - Tests: 644 passed, 2 skipped (full suite, `tests/test_xq_view_reuse.py` new); `tools/check.py` PASS.
+## 2026-12-12 · FH-201, FH-200, AOI · Model views panel (ADR-120)
+- Folder: `renders/2026-12-12-model-views/`: `<model>-panel.png` (the panel, all 8 standard views + one custom view),
+  `<model>-editor-placed-and-projected.png` (whole editor), `<model>-sheet2.png` (sheet 2 only).
+- Steps (real mouse, Playwright Chromium): open the editor with the model, wait for the panel, + Sheet, sheet scale
+  (FH-201 1:2, FH-200 1:6, AOI 1:8), drag FRONT onto sheet 2, Make a projected view left, right, above, below, drag
+  ISOMETRIC and the custom view "FRONT-LEFT 3/4" (a Named View camera from -X -Y, up Z). Scripts: `prep.py.txt`,
+  `shoot2.js.txt` in the folder.
+- Machine: cloud container, 4 CPU, `xvfb-run -a`. Code: `claude/project-thread-2f978c`. XQ exact, hidden lines removed,
+  tangents visible.
+- Background panel (5 views drawn, 4 reused from sheet 1): FH-201 11 s, FH-200 16 s, AOI 82 s with ADR-119 merged
+  (98 s before; a cold build each time, since the first sheet was made on the older build tag; it never
+  blocks the editor). After that, every drop and every projected view took 0.05 to 0.2 s (lines from the panel).
+- Result: all views on the right sides and turned to line up with the front (left mirrors right, back mirrors front,
+  bottom under the front with its front edge up). No errors.
 
 ## 2026-12-12 · FH-201, FH-200, AOI, RTR V2 · stray lines removed, faster views (ADR-119)
 - Folder: `2026-12-12-stray-lines/` (before | after side by sides per view, zooms, display modes per model).

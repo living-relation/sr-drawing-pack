@@ -1,4 +1,4 @@
-"""Finished views are reused (ADR-120): a view drawn before with the same build, display and engine code comes back
+"""Finished views are reused (ADR-123): a view drawn before with the same build, display and engine code comes back
 as it was drawn; a changed view is drawn again; once a model's build is saved its shape is not read again. The
 same-math speed-ups (block depth test, one projection per sample for the cover, batched silhouette steps) give the
 same results as the plain way."""

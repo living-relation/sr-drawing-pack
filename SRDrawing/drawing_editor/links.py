@@ -28,16 +28,22 @@ from sheet2d.viewsheet import GAP, PROJECTED_SIDE, view_geometry
 SIDES = ('left', 'right', 'top', 'bottom')
 OPPOSITE = {'left': 'right', 'right': 'left', 'top': 'bottom', 'bottom': 'top'}
 FREE = {'parent': None, 'side': None, 'linked': False}
-# (parent view, side the view is SEEN from) -> that view. Only views the engine can draw.
-SEEN_FROM = {
-    ('front', 'top'): 'top', ('front', 'right'): 'right',
-    ('top', 'bottom'): 'front', ('right', 'left'): 'front',
-}
-# (parent view, side it is placed on) -> the view drawn there, per projection.
-PROJECTION = {
-    'third': dict(SEEN_FROM),
-    'first': {(parent, OPPOSITE[side]): name for (parent, side), name in SEEN_FROM.items()},
-}
+
+
+def seen_from(side, angle='third'):
+    """The side of the parent a view placed on `side` is seen from: the same side in third angle, the opposite
+    side in first angle (the top view below the front)."""
+    return side if angle == 'third' else OPPOSITE[side]
+
+
+def placed_name(parent_name, side, angle='third'):
+    """The view name drawn on `side` of a parent view (sheet2d.project.projected_name, ADR-120): any side of any
+    view that looks along a direction, the standard views by name; None for a pictorial parent (isometric,
+    trimetric) or a view with no lines."""
+    if not parent_name:
+        return None
+    from sheet2d.project import projected_name
+    return projected_name(parent_name, seen_from(side, angle))
 
 
 def view_name(el):
@@ -78,9 +84,10 @@ def projection(doc):
 
 def projectable_sides(el, angle='third'):
     """The sides a new projected view of el can go on, for the drawing's projection `angle`."""
+    if el.get('kind') in ('detail', 'section'):
+        return []
     name = view_name(el)
-    table = PROJECTION[angle]
-    return [side for side in SIDES if (name, side) in table]
+    return [side for side in SIDES if placed_name(name, side, angle)]
 
 
 def ensure_links(doc):
@@ -180,10 +187,12 @@ def project_view(doc, vid, side, make_geometry=None):
     if side not in SIDES:
         raise ValueError('side must be one of %s' % ', '.join(SIDES))
     sheet, parent = find_view(doc, vid)
-    name = PROJECTION[projection(doc)].get((view_name(parent), side))
+    if parent.get('kind') in ('detail', 'section'):
+        raise ValueError('a projected view is made from a model view, not a detail or section view')
+    name = placed_name(view_name(parent), side, projection(doc))
     if name is None:
-        raise ValueError('the engine draws front, top, right and trimetric views only; '
-                         'the view on that side is not one of them yet')
+        raise ValueError('a projected view is made from a view that looks along one direction; '
+                         'isometric and trimetric views have none')
     from sheet2d.engines import display_of, default_quality
     key = _lines_for(doc, name)
     if key is not None and make_geometry is not None and \
@@ -206,8 +215,9 @@ def project_view(doc, vid, side, make_geometry=None):
     else:
         reach = float(parent['h']) / 2.0 + h / 2.0 + GAP
         cx, cy = px, py + (reach if side == 'top' else -reach)
+    from sheet2d.palette import label_for
     args = {'sheet': sheet['id'], 'x': round(cx - w / 2.0, 4), 'y': round(cy - h / 2.0, 4), 'w': round(w, 4),
-            'h': round(h, 4), 'label': name.upper(), 'geom': key}
+            'h': round(h, 4), 'label': label_for(name, doc.get('properties')), 'geom': key}
     if parent.get('scale'):
         args['scale'] = parent['scale']
     out = execute(doc, 'place_view', args)
