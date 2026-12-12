@@ -13,7 +13,8 @@ import time
 ENGINEER, READONLY, NONE = 'engineer', 'readonly', 'none'
 SIGNED_OUT, UNSET = 'signed_out', 'unset'
 LABELS = {ENGINEER: 'Engineer', READONLY: 'Read-only', NONE: 'No sparkCAD access'}
-VIEW_COMMANDS = ('set_sheet', 'select_view', 'select_bom_row', 'sign_in')
+# Read-only may also export the PDF to download or print it (ADR-130); it never changes the drawing.
+VIEW_COMMANDS = ('set_sheet', 'select_view', 'select_bom_row', 'sign_in', 'export_pdf')
 MESSAGES = {
     UNSET: 'This PC has no sparkCAD sign-in set up (vault.json in the SR Drawing settings folder), so the editor '
            'cannot check who you are. Ask the platform admin to set it up.',
