@@ -164,7 +164,7 @@ def handover_record(work):
                     render_mode=work.get('render_mode') or '')
 
 
-VAULT_SAVE_FIELDS = ('files', 'drawing_source', 'part_type')   # what each save writes again
+VAULT_SAVE_FIELDS = ('files', 'drawing_source', 'part_type', 'stamp_map')   # what each save writes again
 OPEN_ROOT = 'vault-work'
 
 
@@ -212,14 +212,17 @@ def open_from_vault(client, part_number, root):
     return {'work': folder, 'drawing': paths[source], 'step': paths[step], 'message': message}
 
 
-def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=None):
-    """Editor's Save to vault. `files` are the editor's outputs by role (drawing_pdf, drawing_dxf, drawing_source);
+def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=None, stamp_map=None):
+    """Editor's Save to vault. `files` are the editor's outputs by role (drawing_pdf, drawing_source);
     `attachments` the engineer's maker files (nc, gcode, print_3mf); `part_type` the Part type key picked in Save to vault
     (sparkCAD's list, ADR-109), sent in the hand-over record. Builds the package folder, then uploads it through the
     vault client. With no vault, or no upload call yet, the package folder is kept and the reason returned."""
     record = handover_record(work)
     if part_type:
         record['part_type'] = part_type
+    record.pop('stamp_map', None)                # never an older save's boxes (ADR-126)
+    if stamp_map:
+        record['stamp_map'] = stamp_map
     all_files = {'step': work['step']}
     if work.get('bom_json'):
         all_files['bom_json'] = work['bom_json']

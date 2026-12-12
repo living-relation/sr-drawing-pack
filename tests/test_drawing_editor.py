@@ -386,26 +386,9 @@ def test_export_pdf_through_the_engine(tmp_path):
         assert handle.read(5) == b'%PDF-'
 
 
-def test_export_dxf_is_the_same_item_list(tmp_path):
-    doc = _generated()
-    doc = execute(doc, 'set_title', {'field': 'title', 'value': 'BRACKET ±0.1'})['document']
-    out = exports.export_dxf(doc, os.path.join(str(tmp_path), 'd.dxf'))
-    assert out['paths'] == [os.path.join(str(tmp_path), 'd.dxf')]
-    text = open(out['paths'][0], encoding='ascii').read()
-    assert text.startswith('  0\nSECTION\n')
-    assert text.rstrip().endswith('EOF')
-    assert '$INSUNITS\n 70\n4\n' in text
-    assert 'BRACKET %%p0.1' in text
-    # The front view outline at 1:1: the 100 x 50 rectangle from 40,80.
-    assert '\n 10\n40\n 20\n80\n' in text and '\n 10\n140\n 20\n130\n' in text
-    assert '\nVISIBLE\n' in text and '\nBORDER\n' in text
-
-
-def test_export_dxf_one_file_per_sheet(tmp_path):
-    doc, _ = links.add_sheet(_generated())
-    out = exports.export_dxf(doc, os.path.join(str(tmp_path), 'd.dxf'))
-    names = [os.path.basename(p) for p in out['paths']]
-    assert names == ['d-sheet1.dxf', 'd-sheet2.dxf']
+def test_the_engine_has_no_dxf_export(tmp_path):
+    """ADR-127 (Daniel 2026-12-12): the shop DXF is Fusion's; no second DXF path exists to break a cut."""
+    assert not [n for n in dir(exports) if 'dxf' in n.lower()]
 
 
 # ---- session and server ----

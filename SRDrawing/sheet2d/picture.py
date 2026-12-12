@@ -2,7 +2,7 @@
 
 A picture is {'w', 'h', 'rgb', 'alpha', 'extent'}: w x h pixels, top row first, 8-bit RGB and 8-bit alpha
 (0 = paper, no model there), and the model-mm box it covers in the view plane, [u0, u1, v0, v1]. The PDF draws it
-as an image, the screen as a PNG, the drawing file keeps it as a base64 PNG. DXF has no pictures.
+as an image, the screen as a PNG, the drawing file keeps it as a base64 PNG.
 """
 import base64
 import struct

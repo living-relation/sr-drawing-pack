@@ -28,21 +28,20 @@ design name; such a record is a draft and cannot be saved to the vault (ADR-058)
 | `children` | list | Direct children of the item, see below |
 | `part_type` | string, optional | sparkCAD Part type key picked in Save to vault (`laser`, `router`, `assembly`, ...; sparkCAD's list, ADR-109). sparkCAD sets it on the item when it is in its list for the item's kind; left out = keep the item's type (or the kind's default) |
 | `drawing_source` | string or null | File name of the editable drawing file; null until the engine writes one (its format: `docs/engine/srdrawing-schema.md`, owned by the engine) |
+| `stamp_map` | object, optional | Where the vault writes REV, APPROVED BY and its date into the PDF at release (ADR-126): `{version: 1, unit: "pt", origin: "bottom-left", pages: [{page, width, height, fields: {rev|approved: {box: [x, y, w, h], center: [x, y], max_width, size, bold, blank}}}]}`, built by `sheet2d/stampmap.py` from the drawing's own format. Every save writes it again; a record without it is stamped with the vault's fallback line |
 
 ### `files[]`
 
 | Field | Meaning |
 |---|---|
-| `role` | `step` (Fusion's AP214 export, the fingerprint), `step_ap242` (the AP242 copy of it), `bom_json`, `f3d` (Fusion's own archive of the same design, written with the STEP, P10a, ADR-110), `drawing_pdf`, `drawing_dxf`, `drawing_source`, `parts_list`, `nc`, `gcode`, `print_3mf` (an MJF `.3mf` print file or a sliced `.gcode.3mf`, attached by the engineer; additive) |
+| `role` | `step` (Fusion's AP214 export, the fingerprint), `step_ap242` (the AP242 copy of it), `bom_json`, `f3d` (Fusion's own archive of the same design, written with the STEP, P10a, ADR-110), `drawing_pdf`, `dxf` (Fusion's own DXF, attached by the engineer; the engine writes none, ADR-127), `drawing_source`, `parts_list`, `nc`, `gcode`, `print_3mf` (an MJF `.3mf` print file or a sliced `.gcode.3mf`, attached by the engineer; additive) |
 | `name` | File name inside the package folder |
 | `sha256` | sha256 of that file |
 | `made_from` | The `step_sha256` it was made from; null for the STEP itself. A file whose `made_from` differs from the record's `step_sha256` fails validation |
 | `protocol` | `step` and `step_ap242` only: `AP242`, `AP214` or `AP203` from that file's header, or null |
 
-**More than one file per role (ADR-077).** A role can have several entries. `drawing_dxf` does when the engineer
-picks the views-only DXF (one file per view, `<name>-<view label>.dxf`, true 1:1 for cutting tables) or the full
-sheet on a drawing with more than one sheet (`<name>-sheet<n>.dxf`). Every entry carries its own `sha256` and
-`made_from`.
+**More than one file per role.** A role can have several entries; every entry carries its own `sha256` and `made_from`.
+Records saved before ADR-127 may hold `drawing_dxf` entries (the engine's own DXF); readers keep them as they are.
 
 **Both STEP files (ADR-076).** Fusion exports AP214 only. That file is the `step` entry and the fingerprint. Beside
 it the add-in writes `<name>.ap242.step` with the engine's STEP tools (OpenCascade, `srdp_lifecycle/stepcopy.py`):
