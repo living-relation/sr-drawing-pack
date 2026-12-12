@@ -17,7 +17,6 @@ once and cached by its hash.
 import json
 import math
 import os
-import re
 
 from sheet2d.engines import VIEW_STYLES, small_part_pct
 from sheet2d.engines.curves import analytic_curve, bridge_gaps, fit_chain
@@ -406,7 +405,7 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
     view_qualities = {name: _view_quality(name, qualities, mode) for name in names}
     if given:
         sha = given['key']
-        shape, read_s, from_step, part_names = given['shape'], 0.0, False, []
+        shape, read_s, from_step, part_names = given['shape'], 0.0, False, list(given.get('names') or [])
     else:
         sha = _hash(step)
         shape, read_s, from_step, part_names = load_shape(step, sha)
@@ -438,7 +437,9 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
         mesh_s = time.perf_counter() - t_mesh
         edge_s = 0.0
     else:
-        repeated = None if given else _repeated_build(shape, defl, step_len, part_names, workers, cutoff)
+        # A cut shape (section) has no repeats; moved whole solids (exploded view, ADR-123) still do.
+        repeated = None if given and not given.get('repeat') else \
+            _repeated_build(shape, defl, step_len, part_names, workers, cutoff)
         if repeated is None:
             V, F, CN = _mesh_arrays(shape, defl)
             mesh_s = time.perf_counter() - t_mesh
@@ -1102,35 +1103,8 @@ def _corner_normals(faces, raw):
 
 
 # Small parts draw as their outline by SIZE (ADR-114, _is_small): under sheet2d.engines.SMALL_PART_PCT percent of the model's
-# longest box side, a drawing setting (small_part_pct). Names no longer decide how a part is drawn; the name rule
-# below is kept for the explode planner's hardware groups (asmplan), and sheet2d.meshparts.is_hardware for the BOM
-# and part numbers.
-_FASTENER_NAME = re.compile(
-    r'\b(screws?|bolts?|nuts?|washers?|standoffs?|inserts?|shcs|bhcs|fhcs|rivets?|fasteners?)\b',
-    re.I)
-# A part that only names a fastener ("ball nut", "screw plate") is not one.
-_NOT_FASTENER = re.compile(
-    r'\b(ball ?nuts?|ball ?screws?|lead ?screws?|plates?|housings?|brackets?|carriages?|rails?|pinions?|blocks?)\b',
-    re.I)
-
-
-def name_is_fastener(name):
-    """True for a real fastener name. A connector, handle, or rail is not one.
-
-    Uses the same rules as sheet2d.meshparts.is_hardware, so SR Fastener style
-    codes (SBH-, SO-, NHX-, FHS-, WSL- ...) count, and connector plugs,
-    terminals and USB inserts do not.
-    """
-    from sheet2d.meshparts import NOT_HARDWARE_RE, is_hardware
-    raw = (name or '').replace('_', ' ')
-    text = raw.lower().replace('stand-off', 'standoff').replace('stand off', 'standoff')
-    if not text or _NOT_FASTENER.search(text):
-        return False
-    if is_hardware(raw):
-        return True
-    if NOT_HARDWARE_RE.search(text) or re.search(r'\busb\b', text):
-        return False
-    return _FASTENER_NAME.search(text) is not None
+# longest box side, a drawing setting (small_part_pct). Names never decide how a part is drawn; the one hardware name
+# rule is sheet2d.meshparts.is_hardware (BOM, part numbers, the explode planner's hardware, ADR-123).
 
 
 def _empty_edges():
@@ -3282,4 +3256,62 @@ def render_section(step, origin, toward, up_hint, real_threads=False, small_pct=
         e = view['extent']
         view['extent'] = (min(e[0], min(us)), max(e[1], max(us)), min(e[2], min(vs)), max(e[3], max(vs)))
     timing['section_s'] = round(time.perf_counter() - t0, 3)
+    return view, timing
+
+
+EXPLODE_TAG = 'exp1'
+
+
+def _explode_key(sha, moves, shown, pct):
+    import hashlib
+    text = '%s|%s|%s|%s|%s' % (sha, EXPLODE_TAG, sorted((int(i), ['%.4f' % c for c in d]) for i, d in moves.items()),
+                               sorted(shown) if shown is not None else None, pct)
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def render_exploded(step, view_name, moves, shown=None, small_pct=None, style='visible', tangent=None, quality=None,
+                    workers=None, mode='exact'):
+    """An exploded view (ADR-123): (view, timing). The engine's own solids (load_shape, the solid list every view
+    is drawn from) moved by `moves` {solid index: (dx, dy, dz) mm, model axes} and drawn from `view_name`'s
+    direction (a standard view or a direction name, sheet2d.project.basis_of). `shown` (solid indexes) keeps only
+    those solids, for a subassembly's own exploded view; None shows them all. The small-part cutoff is the whole
+    model's, so a screw draws the same as in the other views. Each solid is moved by its location only: no
+    geometry is copied or changed."""
+    import time
+    import numpy as np
+    from OCP.TopLoc import TopLoc_Location
+    from OCP.gp import gp_Trsf, gp_Vec
+    from sheet2d.project import basis_of
+    t0 = time.perf_counter()
+    basis = basis_of(view_name)
+    sha = _hash(step)
+    shape, _read_s, _from_step, all_names = load_shape(step, sha)
+    shape = _solids(shape)
+    lo, hi = _bbox(shape)
+    pct = small_part_pct(small_pct)
+    cutoff = pct / 100.0 * float(np.max(hi - lo))
+    names = []
+    keep = None if shown is None else {int(i) for i in shown}
+    placed = []
+    for index, solid in enumerate(_solid_list(shape) or [shape]):
+        if keep is not None and index not in keep:
+            continue
+        d = moves.get(index) or moves.get(str(index))
+        if d and any(abs(float(c)) > 1e-9 for c in d):
+            trsf = gp_Trsf()
+            trsf.SetTranslation(gp_Vec(float(d[0]), float(d[1]), float(d[2])))
+            solid = solid.Moved(TopLoc_Location(trsf))
+        placed.append(solid)
+        names.append(all_names[index] if index < len(all_names) else '')
+    if not placed:
+        raise ValueError('the exploded view shows no parts')
+    clean = {int(i): tuple(float(c) for c in d) for i, d in moves.items()}
+    given = {'shape': _compound(placed), 'key': _explode_key(sha, clean, keep, pct),
+             'bases': {'exploded': basis}, 'threads': None, 'cutoff': cutoff, 'repeat': True, 'names': names}
+    views, timing = _render(step, ('exploded',), workers=workers, mode=mode,
+                            tangents={'exploded': tangent} if tangent else None, styles={'exploded': style},
+                            qualities={'exploded': quality} if quality else None, small_pct=pct, given=given)
+    view = views['exploded']
+    view['basis'] = tuple(tuple(float(c) for c in v) for v in basis)
+    timing['exploded_s'] = round(time.perf_counter() - t0, 3)
     return view, timing

@@ -84,7 +84,7 @@ def projection(doc):
 
 def projectable_sides(el, angle='third'):
     """The sides a new projected view of el can go on, for the drawing's projection `angle`."""
-    if el.get('kind') in ('detail', 'section'):
+    if el.get('kind') in ('detail', 'section', 'exploded'):
         return []
     name = view_name(el)
     return [side for side in SIDES if placed_name(name, side, angle)]
@@ -187,8 +187,8 @@ def project_view(doc, vid, side, make_geometry=None):
     if side not in SIDES:
         raise ValueError('side must be one of %s' % ', '.join(SIDES))
     sheet, parent = find_view(doc, vid)
-    if parent.get('kind') in ('detail', 'section'):
-        raise ValueError('a projected view is made from a model view, not a detail or section view')
+    if parent.get('kind') in ('detail', 'section', 'exploded'):
+        raise ValueError('a projected view is made from a model view, not a detail, section or exploded view')
     name = placed_name(view_name(parent), side, projection(doc))
     if name is None:
         raise ValueError('a projected view is made from a view that looks along one direction; '

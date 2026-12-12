@@ -92,6 +92,20 @@ def _handler(ses, lock):
                 # No lock: the Model views panel is drawn in the background (ADR-120); its pictures are read as
                 # they are, so the page can show them while a long command runs.
                 return self._send(200, ses.panel.pictures())
+            if url.path == '/api/explode/copy.glb':
+                # The model copy sparkCAD's explode planner runs on in the page (ADR-123). No lock: made in the
+                # background and only read here.
+                body = ses.explode.copy_bytes()
+                if body is None:
+                    return self._send(404, {'error': 'the model copy is not ready'})
+                return self._send(200, body, 'model/gltf-binary')
+            if url.path == '/explode-planner.js':
+                from drawing_editor.explode_panel import planner_path
+                path = planner_path()
+                if path is None:
+                    return self._send(404, {'error': 'no explode planner on this PC'})
+                with open(path, 'rb') as handle:
+                    return self._send(200, handle.read(), 'application/javascript; charset=utf-8')
             if url.path == '/api/file':
                 kind = (parse_qs(url.query).get('kind') or [''])[0]
                 with lock:
@@ -177,6 +191,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
     ses = session_from_args(args)
     ses.panel.start()  # the Model views panel fills in the background (ADR-120)
+    ses.explode.start()  # and the model copy its exploded views are planned on (ADR-123)
     try:
         httpd = make_server(ses, args.port)
     except OSError:
@@ -194,6 +209,7 @@ def main(argv=None):
         pass
     finally:
         ses.panel.stop()
+        ses.explode.stop()
         httpd.server_close()
     return 0
 
