@@ -202,7 +202,8 @@ def bom_key_of(doc, name):
             return row.get('key')
     for row in doc.bom:
         key = str(row.get('key') or '')
-        if key.lower() == 'name:' + want or clean_name(row.get('desc')).lower() == want:
+        if (key.lower() == 'name:' + want or clean_name(row.get('name')).lower() == want
+                or clean_name(row.get('desc')).lower() == want):
             return row.get('key')
     return None
 
