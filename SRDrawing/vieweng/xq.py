@@ -77,10 +77,25 @@ def cache_dir():
     return folder
 
 
+_HASH_MEMO = {}
+
+
 def _hash(path):
-    """The STEP cache key: the same sha256 fingerprint the drawing file records (ADR-053, ADR-060)."""
+    """The STEP cache key: the same sha256 fingerprint the drawing file records (ADR-053, ADR-060). Kept per file,
+    size and change time, so the editor's next view does not read a big STEP again just to fingerprint it."""
     from sheet2d.drawingfile import step_fingerprint
-    return step_fingerprint(path)
+    try:
+        st = os.stat(path)
+        stamp = (os.path.realpath(path), st.st_size, st.st_mtime_ns)
+    except OSError:
+        return step_fingerprint(path)
+    sha = _HASH_MEMO.get(stamp)
+    if sha is None:
+        sha = step_fingerprint(path)
+        if len(_HASH_MEMO) > 64:
+            _HASH_MEMO.clear()
+        _HASH_MEMO[stamp] = sha
+    return sha
 
 
 def load_shape(step, sha=None):
@@ -211,6 +226,164 @@ def _trim_builds(keep=None):
             os.remove(path)
         except OSError:
             pass
+
+
+# What a view needs from the model once its build is saved: the box of its solids. Kept beside the brep, so a view
+# drawn from a saved build does not read the model's shape at all (the AOI: 1.6 s per editor view).
+FACTS_TAG = 'f1'
+_FACTS_MEMO = {}
+
+
+def _facts_path(sha):
+    return os.path.join(cache_dir(), '%s.%s.facts.json' % (sha, FACTS_TAG))
+
+
+def _load_facts(sha):
+    """(lo, hi) of the model's solids, or None when not saved yet. Exact: JSON keeps every float64 bit."""
+    import numpy as np
+    if (cache_dir(), sha) in _FACTS_MEMO:
+        return _FACTS_MEMO[(cache_dir(), sha)]
+    try:
+        with open(_facts_path(sha), 'r', encoding='utf-8') as handle:
+            raw = json.load(handle)
+        if raw.get('code') != _code_stamp():
+            return None  # made by other engine code: read the model again
+        facts = (np.array(raw['lo'], dtype=float), np.array(raw['hi'], dtype=float))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+    _FACTS_MEMO[(cache_dir(), sha)] = facts
+    return facts
+
+
+def _save_facts(sha, lo, hi):
+    import numpy as np
+    facts = (np.array(lo, dtype=float), np.array(hi, dtype=float))
+    _FACTS_MEMO[(cache_dir(), sha)] = facts
+    path = _facts_path(sha)
+    tmp = path + '.%d.tmp' % os.getpid()
+    try:
+        with open(tmp, 'w', encoding='utf-8') as handle:
+            json.dump({'lo': facts[0].tolist(), 'hi': facts[1].tolist(), 'code': _code_stamp()}, handle)
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+    return facts
+
+
+# Finished views, kept by everything that decides their lines: the saved build's key, the view's name, display mode,
+# tangent setting, quality and depth size, and the engine's own code. Changing one view's display, adding a view the
+# drawing had before, undo, reopening the drawing or the next SR Drawing click on the same model takes the other views
+# from here instead of drawing them again: the same lines, because they are the lines that were drawn. In memory for
+# the editor; on disk (newest VIEW_DISK_KEEP) for the next session. VIEW_TAG: a new layout of the stored view.
+VIEW_TAG = 'v1'  # SRDP_VIEW_REUSE=0 draws every view again (tests that compare two ways of drawing)
+VIEW_MEMO_SIZE = 24
+VIEW_DISK_KEEP = 64
+_VIEW_MEMO = {}
+_CODE_STAMP = []
+
+
+def _code_stamp():
+    """A fingerprint of the engine code a view is drawn with (every .py in vieweng and sheet2d) and the numpy and VTK
+    versions: any change to them draws views again instead of reusing old ones."""
+    if not _CODE_STAMP:
+        import hashlib
+        import numpy as np
+        digest = hashlib.sha256()
+        here = os.path.dirname(os.path.abspath(__file__))
+        for top in (here, os.path.join(os.path.dirname(here), 'sheet2d')):
+            for folder, dirs, files in os.walk(top):
+                dirs.sort()
+                for name in sorted(files):
+                    if name.endswith('.py'):
+                        digest.update(name.encode('utf-8'))
+                        with open(os.path.join(folder, name), 'rb') as handle:
+                            digest.update(handle.read())
+        try:
+            import vtk
+            vtk_version = vtk.vtkVersion.GetVTKVersion()
+        except Exception:
+            vtk_version = '?'
+        digest.update(('%s|%s' % (np.__version__, vtk_version)).encode('utf-8'))
+        _CODE_STAMP.append(digest.hexdigest()[:16])
+    return _CODE_STAMP[0]
+
+
+def _view_key(build_key, name, style, tangent, quality, res):
+    import hashlib
+    text = '%s|%s|%s|%s|%s|%s|%s|%d|%s|%s' % (build_key, BUILD_TAG, VIEW_TAG, name, style, tangent, quality, res,
+                                              _code_stamp(), cache_dir())
+    return hashlib.sha256(text.encode('utf-8')).hexdigest()[:32]
+
+
+def _views_dir():
+    folder = os.path.join(cache_dir(), 'views')
+    os.makedirs(folder, exist_ok=True)
+    return folder
+
+
+def _load_view(key):
+    """A stored view (a fresh copy the caller may change), or None."""
+    import pickle
+    data = _VIEW_MEMO.get(key)
+    if data is None:
+        path = os.path.join(_views_dir(), key + '.pkl')
+        try:
+            with open(path, 'rb') as handle:
+                data = handle.read()
+            os.utime(path)
+        except OSError:
+            return None
+        _remember_view(key, data)
+    try:
+        return pickle.loads(data)
+    except Exception:
+        _VIEW_MEMO.pop(key, None)
+        return None
+
+
+def _remember_view(key, data):
+    _VIEW_MEMO.pop(key, None)
+    _VIEW_MEMO[key] = data
+    while len(_VIEW_MEMO) > VIEW_MEMO_SIZE:
+        _VIEW_MEMO.pop(next(iter(_VIEW_MEMO)))
+
+
+def _save_view(key, view):
+    import pickle
+    data = pickle.dumps(view, protocol=4)
+    _remember_view(key, data)
+    folder = _views_dir()
+    path = os.path.join(folder, key + '.pkl')
+    tmp = path + '.%d.tmp' % os.getpid()
+    try:
+        with open(tmp, 'wb') as handle:
+            handle.write(data)
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        return
+    try:
+        names = [os.path.join(folder, n) for n in os.listdir(folder) if n.endswith('.pkl')]
+    except OSError:
+        return
+    if len(names) > VIEW_DISK_KEEP:
+        def used(path):
+            try:
+                return os.path.getmtime(path)
+            except OSError:
+                return 0.0
+        names.sort(key=used, reverse=True)
+        for old in names[VIEW_DISK_KEEP:]:
+            try:
+                os.remove(old)
+            except OSError:
+                pass
 
 
 def _read_step(path):
@@ -377,18 +550,19 @@ def _view_workers(names, workers, tris):
         wanted = 0
     if wanted == 1 or len(names) < 2 or tris < PARALLEL_MIN_TRIS:
         return 1
-    return _cpu_workers(wanted or workers, len(names))
+    # The caller only waits while its views are drawn, so every core can draw one.
+    return _cpu_workers(wanted or workers or (os.cpu_count() or 2), len(names))
 
 
 def _view_job(args):
-    """Worker: one view from the saved build."""
-    step, name, opts = args
-    views, timing = _render(step, (name,), _in_worker=True, **opts)
+    """Worker: one view from the saved build. facts (sha, lo, hi) spare it fingerprinting and reading the model."""
+    step, name, opts, facts = args
+    views, timing = _render(step, (name,), _in_worker=True, _facts=facts, **opts)
     return name, views[name], timing
 
 
 def _render(step, names, workers=None, mode='exact', tangents=None, styles=None, qualities=None, small_pct=None,
-            given=None, _in_worker=False):
+            given=None, _in_worker=False, _facts=None):
     """given (section views, ADR-117): {'shape', 'key', 'bases': {name: (toward, right, up)}, 'threads',
     'cutoff'} draws an already cut shape from its own directions instead of reading `step`."""
     import time
@@ -407,12 +581,18 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
     if given:
         sha = given['key']
         shape, read_s, from_step, part_names = given['shape'], 0.0, False, []
+        # A loose sheet face is not part of a solid. It must not stretch the view.
+        shape = _solids(shape)
+        lo, hi = _bbox(shape)
     else:
-        sha = _hash(step)
-        shape, read_s, from_step, part_names = load_shape(step, sha)
-    # A loose sheet face is not part of a solid. It must not stretch the view.
-    shape = _solids(shape)
-    lo, hi = _bbox(shape)
+        sha = _facts[0] if _facts else _hash(step)
+        facts = _facts[1:] if _facts else _load_facts(sha)
+        shape, read_s, from_step, part_names = None, 0.0, False, []
+        if facts is None:
+            shape, read_s, from_step, part_names = load_shape(step, sha)
+            shape = _solids(shape)  # a loose sheet face is not part of a solid; it must not stretch the view
+            facts = _save_facts(sha, *_bbox(shape))
+        lo, hi = facts
     small_pct = small_part_pct(small_pct)
     cutoff = small_pct / 100.0 * float(np.max(hi - lo))
     if given and given.get('cutoff') is not None:
@@ -438,6 +618,9 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
         mesh_s = time.perf_counter() - t_mesh
         edge_s = 0.0
     else:
+        if shape is None:  # the box was known; the build is not saved (a new size, or trimmed): read the model now
+            shape, read_s, from_step, part_names = load_shape(step, sha)
+            shape = _solids(shape)
         repeated = None if given else _repeated_build(shape, defl, step_len, part_names, workers, cutoff)
         if repeated is None:
             V, F, CN = _mesh_arrays(shape, defl)
@@ -464,28 +647,50 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
             key, (V, F, CN, points, counts, tangent, analytic, hardware, unique_solids, faceted, threads))
     if given and given.get('threads') is not None:
         threads = given['threads']
-    width = 1 if (given or _in_worker) else _view_workers(names, workers, len(F))
+    # Views drawn before from this build with the same display come back as they were drawn (_VIEW_MEMO).
+    stored = {}
+    view_keys = {}
+    if not (given or _in_worker) and os.environ.get('SRDP_VIEW_REUSE', '1') != '0':
+        for name in names:
+            view_keys[name] = _view_key(key, name, view_styles[name], view_tangents[name], view_qualities[name],
+                                        view_res[name])
+            tv = time.perf_counter()
+            view = _load_view(view_keys[name])
+            if view is not None:
+                view['seconds'] = time.perf_counter() - tv
+                stored[name] = view
+    todo = [name for name in names if name not in stored]
+    width = 1 if (given or _in_worker) else _view_workers(todo, workers, len(F))
     if width > 1:
         opts = {'mode': mode, 'tangents': tangents, 'styles': styles, 'qualities': qualities, 'small_pct': small_pct,
                 'workers': 1}
         t_views = time.perf_counter()
         with _process_pool(width) as pool:
-            done = list(pool.map(_view_job, [(step, name, opts) for name in names]))
-        views = {name: view for name, view, _t in done}
+            done = list(pool.map(_view_job, [(step, name, opts, (sha, lo, hi)) for name in todo], chunksize=1))
+        drawn = {name: view for name, view, _t in done}
+        for name in todo:
+            if name in view_keys:
+                _save_view(view_keys[name], drawn[name])
+        drawn.update(stored)
+        views = {name: drawn[name] for name in names}
         timing = {
             'engine': 'xq', 'read_s': round(read_s, 3), 'from_step': from_step, 'build_cached': build is not None,
             'mesh_s': round(mesh_s, 3), 'edges_s': round(edge_s, 3),
             'views_s': round(time.perf_counter() - t_views, 3), 'total_s': round(time.perf_counter() - t0, 3),
             'per_view': {name: round(view['seconds'], 3) for name, view in views.items()},
-            'res': res, 'unique_solids': unique_solids, 'view_workers': width,
+            'res': res, 'unique_solids': unique_solids, 'view_workers': width, 'views_reused': sorted(stored),
             'faceted': sorted({name or 'unnamed body' for name, _data in faceted}),
         }
         return views, timing
-    depth = _Depth(V, F)
+    depth = _Depth(V, F) if todo else None
     views = {}
     per = {}
     corners = _corners(lo, hi)
     for name in names:
+        if name in stored:
+            views[name] = stored[name]
+            per[name] = round(stored[name]['seconds'], 3)
+            continue
         tv = time.perf_counter()
         toward, right, up = _basis(name)
         c = np.array(toward, float)
@@ -535,6 +740,9 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
             'extent': (min(us), max(us), min(vs), max(vs)),
             'seconds': time.perf_counter() - tv,
         }
+        _NEAR.clear()  # the depth picture's block maximum goes with the picture
+        if name in view_keys:
+            _save_view(view_keys[name], views[name])
         per[name] = round(views[name]['seconds'], 3)
     timing = {
         'engine': 'xq',
@@ -549,6 +757,7 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
         'res': res,
         'unique_solids': unique_solids,
         'faceted': sorted({name or 'unnamed body' for name, _data in faceted}),
+        'views_reused': sorted(stored),
     }
     return views, timing
 
@@ -2524,7 +2733,10 @@ class _Depth(object):
         M = np.array([[matrix.GetElement(i, j) for j in range(4)] for i in range(4)])
 
         def to_win(pts):
-            hom = np.c_[pts, np.ones(len(pts))] @ M.T
+            ext = np.empty((len(pts), 4))  # the same array np.c_[pts, ones] makes, without its slow indexing
+            ext[:, :3] = pts
+            ext[:, 3] = 1.0
+            hom = ext @ M.T
             ndc = hom[:, :3] / hom[:, 3:4]
             return ((ndc[:, 0] + 1) / 2 * width - 0.5,
                     (ndc[:, 1] + 1) / 2 * height - 0.5,
@@ -2535,16 +2747,52 @@ class _Depth(object):
         return to_win, dz, px
 
 
+# The nearest depth in each pixel's 3 x 3 block, made once per depth picture when enough samples are tested against
+# it (cheaper than 9 lookups per sample from then on). Same values as the 9 lookups: max is exact. The entry holds
+# the picture itself, so its id cannot be reused while the entry is here; _render clears it after each view.
+_NEAR = {}
+NEAR_MAX_SHARE = 8  # make the block picture once the samples tested reach 1/8 of its pixels
+
+
+def _near_max(image, count):
+    """The 3 x 3 block maximum of `image` (edges repeat, as clipped lookups do), or None while too few samples
+    have been tested against it to pay for it."""
+    import numpy as np
+    entry = _NEAR.get(id(image))
+    if entry is None or entry[0] is not image:
+        _NEAR.clear()
+        entry = _NEAR[id(image)] = [image, None, 0]
+    if entry[1] is None:
+        entry[2] += count
+        if entry[2] * NEAR_MAX_SHARE < image.size:
+            return None
+        rows = image.copy()
+        np.maximum(rows[:, 1:], image[:, :-1], out=rows[:, 1:])
+        np.maximum(rows[:, :-1], image[:, 1:], out=rows[:, :-1])
+        block = rows.copy()
+        np.maximum(block[1:], rows[:-1], out=block[1:])
+        np.maximum(block[:-1], rows[1:], out=block[:-1])
+        np.maximum(block, 0, out=block)
+        entry[1] = block
+    return entry[1]
+
+
 def _visible(points, image, to_win, tol):
     import numpy as np
     height, width = image.shape
     x, y, z = to_win(points)
     xi = np.clip(np.rint(x).astype(int), 0, width - 1)
     yi = np.clip(np.rint(y).astype(int), 0, height - 1)
-    best = np.zeros(len(points))
-    for dy in (-1, 0, 1):
-        for dx in (-1, 0, 1):
-            best = np.maximum(best, image[np.clip(yi + dy, 0, height - 1), np.clip(xi + dx, 0, width - 1)])
+    block = _near_max(image, len(points))
+    if block is not None:
+        best = block[yi, xi].astype(np.float64)
+    else:
+        best = np.zeros(len(points))
+        cols = [np.clip(xi + dx, 0, width - 1) for dx in (-1, 0, 1)]
+        for dy in (-1, 0, 1):
+            row = np.clip(yi + dy, 0, height - 1) * width
+            for col in cols:
+                best = np.maximum(best, image.ravel()[row + col])
     return z <= best + tol
 
 
