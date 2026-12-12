@@ -70,6 +70,10 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
 - BOM cells are locked to the part files (ADR-134). Click a row: its cells show as locked; only **MFR P/N** can be
   typed (Enter applies; a blue * marks it). Right-click a row: **Edit MFR P/N**, **Reset to linked**, **Mark
   checked**. Opened beside a Fusion read of the same design, the BOM refreshes from it and lists what changed.
+- Add balloons (view tools): click parts in a standard or exploded view; each balloon takes the part's BOM item and
+  follows the part (ADR-131). Click a balloon, then Delete, to remove it.
+- 3D explode window: hide parts (eye, H, Shift+H shows all) and "Save as new state"; saved states sit in the side
+  panel, drag one onto the sheet for a view, and editing a state redraws all its views (ADR-131).
 - Undo (Ctrl+Z, 50 steps), Save (Ctrl+S), Save as, Open, Export PDF. Exports are written beside
   the drawing file.
 - **Open from vault…** (ADR-112): type a part number; sparkCAD checks the item out to you (a new change if it was

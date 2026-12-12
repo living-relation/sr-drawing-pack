@@ -2,14 +2,14 @@
 Repo: sr-drawing-pack
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: 9cceafb
-Updated: 2026-12-12 -- Claude Code (X6a thread): ADR-135 dims tied to the model; v0.2.0 tagged, 0.2.1-dev
+Updated: 2026-12-12 -- Claude Code: ADR-135 dims (X6a); v0.2.0 tagged, 0.2.1-dev; X4a built (ADR-131)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines
   (ADR-083), BOM per ADR-088, proven on the ADR-080 set. One engine/add-in/editor here (ADR-104); IAP runs a pinned
   release (ADR-103); IAP vault is the only vault (ADR-102, Save via `scad_addin_save` ADR-107); viewer ADR-105; planner ADR-108.
 - RULES 12-12: no engine DXF (127); Engineers edit, 12 h sign-in (128 X1a); Read-only gets nothing in the editor,
-  uses sparkCAD (132); BOM link (131 X4a); BOM locked except MFR P/N, refresh on model change (134);
+  uses sparkCAD (132); BOM link + named explode states (131 X4a, built); BOM locked except MFR P/N, refresh on model change (134);
   dims tied to the model, smart dimension, units from the model, Update views (135 X6a).
 - Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-135; SparkCAD system map (Build plan, Phase 1)
 

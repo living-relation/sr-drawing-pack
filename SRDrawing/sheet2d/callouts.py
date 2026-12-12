@@ -49,9 +49,14 @@ def rollup_components(components):
                 'component': rec.get('component') or ident,
                 'name': _text(rec, 'component_name', 'name'),
                 'thumbnail': rec.get('thumbnail'),
+                'names': [],
                 'tips': [],
             })
         group = groups[index[ident]]
+        # the model's own part names on this row, so a part picked in any view finds its row (ADR-131)
+        own = _text(rec, 'component_name', 'name')
+        if own and own not in group['names']:
+            group['names'].append(own)
         group['qty'] += _qty(rec)
         if rec.get('shown', True):
             group['shown'] = True

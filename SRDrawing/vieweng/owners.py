@@ -80,6 +80,26 @@ def _owned_mesh(shape, solids, mesh):
     return np.ascontiguousarray(rec['v']).astype(np.float64), owner
 
 
+def part_picture(tris, owner, count, moves, shown, toward, right, up, res):
+    """The flat-colour part picture of a drawing view (ADR-131): `tris` / `owner` from `_owned_mesh`, each solid in
+    `moves` ({index: (x, y, z) mm}) shifted first, only the solids in `shown` (None: all). Returns `_id_picture`'s
+    (ids, extent), or None when no part is left to draw."""
+    if shown is not None:
+        keep = np.isin(owner, sorted(shown))
+        tris, owner = tris[keep], owner[keep]
+    if moves:
+        shift = np.zeros((count, 3))
+        for i, d in moves.items():
+            if 0 <= int(i) < count:
+                shift[int(i)] = d
+        tris = tris + shift[owner][:, None, :]
+    if not len(tris):
+        return None
+    toward, right, up = (np.array(v, float) for v in (toward, right, up))
+    pts = tris.reshape(-1, 3)
+    return _id_picture(tris, owner, toward, right, up, float(np.ptp(pts @ right)), float(np.ptp(pts @ up)), res)
+
+
 def _id_picture(tris, owner, toward, right, up, ext_r, ext_u, res):
     """(solid index per pixel, top row first, -1 for background; extent (u0, u1, v0, v1) of the picture)."""
     import vtk

@@ -69,6 +69,9 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 - Every leader tip snaps to any edge or vertex in the drawing and stays attached to it (ADR-099).
 - Balloon number follows the part its leader is snapped to; a note flag keeps its first note; rev markers have no
   leader (ADR-100).
+- Add balloons (ADR-131): click a part in any standard or exploded view; the balloon takes that part's BOM item and
+  its leader tip stays on the part when the view moves, rescales or re-explodes. **GAP** section and detail views;
+  dragging a tip onto another part.
 
 ### Views
 
@@ -154,7 +157,9 @@ so, and the add-in has one button only:
   hand-drawn lines kept over a redraw. The planner ships with the editor as a built copy that names the sparkCAD files
   it holds (W4a); the IAP deploy refuses a release whose copy differs. The engineer edits a placed exploded view in
   the 3D explode window (ADR-129): axis-locked drag adds a step, step list, undo, per-part line picks; hand edits stay
-  over a model change. **GAP** the edited explode in sparkCAD's viewer; engineer-made groups.
+  over a model change. Parts can be hidden there, and a set of steps, hidden parts and line choices saved as a named
+  explode state in the drawing; views made from a state redraw when it changes (ADR-131). **GAP** the edited explode
+  and named states in sparkCAD's viewer; engineer-made groups.
 
 ## Interfaces
 

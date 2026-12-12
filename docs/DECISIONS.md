@@ -1115,7 +1115,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 
 ## ADR-100: What each annotation's leader is linked to; rev markers have no leader (2026-12-07, Daniel)
 - Status: Accepted. Partly built: a balloon stores a BOM key and shows that row's item number, and a note flag stores
-  a note key; neither key follows the leader tip yet, because tips do not snap (ADR-099). Rev markers are not built.
+  a note key. A balloon placed on a part (ADR-131, 2026-12-12) takes the part's row and its tip follows the part;
+  dragging a tip onto another part to re-link it is not built (ADR-099). Rev markers are not built.
 - Context: Daniel, 2026-12-07: "leaders for item number balloons should be linked to the BOM item number of whatever
   it's snapped to. so the number in the balloon changes if it's dragged from one part to another. Note flags should
   stay linked to the same note they were originally linked to, regardless of which object they are snapped to. rev
@@ -2013,7 +2014,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   the only one people print.
 
 ## ADR-131: Hide/show and named explode states live in the editor first; every part in every view links to its BOM row (2026-12-12, Daniel, X4a)
-- Status: Accepted (decided, not built).
+- Status: Accepted. Built 2026-12-12 (editor side), see "Built" below. sparkCAD's viewer side is not built.
 - Context: Daniel's X4 answer and his BOM rule of 2026-12-12, given while the 3D explode window (ADR-129) and the
   exploded views on the sheet (ADR-123) were being built.
 - Decision:
@@ -2027,6 +2028,32 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     `feat/claude/drawing-pack` are deleted after they merge; the integration branch is kept and reused (ADR-113).
 - Rejected: building named states in sparkCAD's viewer first (the editor is where the engineer makes the drawing).
 - Reopen if: sparkCAD's viewer must show the engineer's named states before the editor has them.
+- Built (2026-12-12, check first): before this, nothing tied a clicked part to its BOM row. Only the first build's
+  auto balloons on the trimetric view found rows (by name); the editor could not place a balloon on a part, exploded
+  views had no balloons, and a leader tip stayed on the paper when a view moved.
+  - Part under the cursor (`sheet2d/partpick.py`): engine solid i is the same part in every view, exploded views
+    included (the planner's p<i>, ADR-123). A flat-colour picture of the view (one colour per solid, from the owned
+    mesh `vieweng.owners`) says which solid is at a sheet point; exploded views move each solid by its steps first.
+    Cached per model, direction, moves and shown parts.
+  - BOM row: each BOM row keeps the component names it rolled up (`names`, from bom.json `component_name`); a solid's
+    cleaned STEP name finds its row by those names, then by `name:` key or description. A part with no row gets no
+    balloon and the editor says why (no typed numbers, ADR-089).
+  - The balloon stores its BOM key (number from the row, ADR-100) and a link `{view, solid, u, v}`: the point on the
+    part in the view's own frame, without the explode move. The leader tip is worked out at draw time, so it follows
+    a view drag, a scale change and new explode steps. "Add balloons" (view tools) is the editor action: click parts in
+    any standard or exploded view; the bubble goes to a free spot off the parts, the BOM and the other balloons; click
+    a balloon then Delete removes it. Section and detail views say "balloon the parent view" (not built).
+  - Hide/show: the 3D explode window (ADR-129) hides parts (eye in the parts list, Hide selected or H, Show all or
+    Shift+H). Hidden parts are not drawn in the view, get no explode line and are not in its part picture. They are
+    kept by index and by cleaned name, so they stay hidden over a model change (`exploded.carry_edits`).
+  - Named explode states: "Save as new state" in the 3D window keeps a name, the steps, hidden parts, line picks and
+    line mode in the drawing (`properties.explode_states`, so it goes to the vault with the drawing). The side panel
+    lists them under "Saved explode states": drag one onto the sheet or double-click it for a view, 3D edits it,
+    Rename, delete (its views stay as plain exploded views). A view made from a state is linked to it; editing the
+    state draws every linked view again (one undo step). A model change re-plans states first, then their views.
+  - Tested in the browser 2026-12-12: FH-200 10 balloons, AOI (1,087 parts, 166 rows, 1:8) 12 balloons, every number
+    matched its BOM row, about 0.1 s a click on FH-200 and 0.3 to 0.5 s on AOI after a 10.6 s first read. States:
+    hide, save, second view from the state, edit the state, both views redrawn, on FH-200 and AOI.
 
 ## ADR-132: Read-only users get nothing in the drawing editor; they view and download drawings in sparkCAD (2026-12-12, Daniel; replaces ADR-130 and ADR-128's view-only mode)
 - Status: Accepted (built on `claude/project-thread-rdv8jw`, PR into `feat/claude/drawing-pack`).
