@@ -14,7 +14,7 @@ from sheet2d.model import DrawingDocument, layout_bom
 from sheet2d.scene import build_scene
 from sheet2d.viewsheet import project_display, register_view_geometry, view_geometry
 
-from . import docio, exports, links
+from . import docio, exports, links, palette_panel
 
 UNDO_DEPTH = 50
 # A view made with no frame yet (a new projected view) is projected for this frame size, sheet mm.
@@ -41,6 +41,7 @@ class Session(object):
         self.path = path
         self.out_dir = out_dir
         self.source = dict(source) if source else dict(docio.NO_SOURCE)
+        self.panel = palette_panel.ModelViews(self)
         self._open_doc(doc)
 
     # ---- state ----
@@ -70,6 +71,12 @@ class Session(object):
             from sheet2d.engines import default_quality
             el = self._element_with_geom(key) or dict(NEW_VIEW_FRAME,
                                                       quality=default_quality(self.doc.get('properties')))
+        from sheet2d.engines import display_of
+        ready = self.panel.lines_for(name, display_of(el))
+        if ready is not None:
+            # Drawn already by the Model views panel (ADR-120): no engine run.
+            register_view_geometry(key, dict(ready))
+            return key
         register_view_geometry(key, project_display(self.step, name, el, self._small_pct()))
         return key
 
@@ -230,6 +237,10 @@ class Session(object):
             if self.selected_view == a['id']:
                 self.selected_view = None
             return result
+        if name == 'place_model_view':
+            made = self._edit(lambda d: self.panel.place(d, a))
+            self.selected_view = made['id']
+            return made
         if name == 'project_view':
             made = self._edit(lambda d: links.project_view(d, a['id'], a['side'], self.make_geometry))
             self.selected_view = made
@@ -305,6 +316,7 @@ class Session(object):
             self.path = path
             self.source = opened['source']
             self._open_doc(opened['document'])
+            self.panel.start()
             return {'path': path}
         if name == 'export_pdf':
             out = exports.export_pdf(self.doc, a.get('path') or self._beside('.pdf'))
@@ -429,6 +441,7 @@ class Session(object):
         self.source = opened['source']
         self._item_kind = None
         self._open_doc(opened['document'])
+        self.panel.start()
         message = res['message']
         if self.source.get('step_sha256') and self.source['step_sha256'] != self.work['handover'].get('step_sha256'):
             message += ' Note: this drawing file records another STEP than the one saved with it.'
@@ -556,6 +569,7 @@ class Session(object):
         scene['dxf'] = {'default': self.dxf_default(),
                         'choices': [[c, exports.DXF_LABELS[c]] for c in exports.DXF_CONTENTS]}
         scene['vault'] = self.vault_panel()
+        scene['model_views'] = self.panel.summary(self.doc)
         from . import window
         scene['editor_window'] = {'mode': window.load_mode(), 'modes': [[m, window.LABELS[m]] for m in window.MODES]}
         scene['result'] = result

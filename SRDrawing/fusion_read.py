@@ -3,8 +3,9 @@ runs too long).
 
   step 'list'  - visible bodies, their component and their placement, plus the title fields (fast).
 
-The views are not read here: they are drawn from the STEP the flow exports (ADR-072, J4). Nothing in the design is
-changed. The result goes to occurrences.json in out_dir, so the drawing work can run outside Fusion.
+The views are not read here: they are drawn from the STEP the flow exports (ADR-072, J4). Only the directions of the
+design's Named Views (the engineer's custom views, ADR-120) are read: where each camera looks from and which way is
+up, never a picture or Fusion's own drawing views. Nothing in the design is changed. The result goes to occurrences.json in out_dir, so the drawing work can run outside Fusion.
 
 Never sleeps or polls. Fusion units are centimetres; the file keeps them.
 """
@@ -89,6 +90,40 @@ def _hub_project():
     return ''
 
 
+def _xyz(point):
+    return [float(point.x), float(point.y), float(point.z)]
+
+
+def named_view_cameras(design):
+    """The design's own Named Views (Fusion's browser > Named Views) as [{'name', 'eye', 'target', 'up'}], model
+    coordinates (cm; only the directions are used, ADR-120). Fusion's built-in HOME, FRONT, TOP and RIGHT views are
+    left out: the collection lists them too (spike A, docs/RESEARCH.md), and the panel has its own standard views.
+    A view that cannot be read is skipped; no Named Views gives []."""
+    out = []
+    try:
+        views = design.namedViews
+        count = views.count
+    except Exception:  # noqa: BLE001 - an older Fusion or a product with no named views
+        return out
+    builtin = set()
+    for attr in ('homeNamedView', 'frontNamedView', 'topNamedView', 'rightNamedView'):
+        try:
+            builtin.add(str(getattr(views, attr).name))
+        except Exception:  # noqa: BLE001 - not offered: fall back to the names alone
+            builtin.add(attr[:-len('NamedView')].upper())
+    for i in range(count):
+        try:
+            view = views.item(i)
+            if str(view.name) in builtin:
+                continue
+            cam = view.camera
+            out.append({'name': str(view.name or ''), 'eye': _xyz(cam.eye), 'target': _xyz(cam.target),
+                        'up': [float(cam.upVector.x), float(cam.upVector.y), float(cam.upVector.z)]})
+        except Exception:  # noqa: BLE001 - skip one bad view, keep the rest
+            continue
+    return out
+
+
 def list_step(out_dir):
     """Write occurrences.json: unique bodies and every visible placement."""
     t0 = time.perf_counter()
@@ -120,6 +155,7 @@ def list_step(out_dir):
         'units': 'cm',
         'bodies': list(uniques.values()),
         'placements': placements,
+        'named_views': named_view_cameras(design),
     }
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, 'occurrences.json'), 'w', encoding='utf-8') as handle:

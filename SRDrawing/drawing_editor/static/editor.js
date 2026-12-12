@@ -71,6 +71,7 @@ function draw() {
   svg.addEventListener('pointerup', onUp);
   header();
   tabs();
+  modelViews();
   viewPanel();
   scales();
   part();
@@ -269,6 +270,112 @@ function tabs() {
     'Sheet 1 carries the full title block and stays' : 'Remove this sheet and everything on it';
 }
 
+// ---- Model views panel (ADR-120): every view the model offers, drawn in the background; drag one onto the sheet ----
+var mv = {version: -1, state: null, pictures: {}, timer: null, asking: false, shown: ''};
+var MV_DRAG = 'application/x-srdp-model-view';
+
+function mvAsk() {
+  if (mv.asking) return;
+  mv.asking = true;
+  fetch('/api/model-views').then(function (r) { return r.json(); }).then(function (got) {
+    mv.asking = false;
+    mv.version = got.version;
+    mv.state = got.state;
+    mv.pictures = got.pictures || {};
+    modelViews();
+  }).catch(function () { mv.asking = false; });
+}
+
+function mvPicture(pic) {
+  var svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 ' + pic.w + ' ' + pic.h);
+  var path = document.createElementNS(NS, 'path');
+  path.setAttribute('d', pic.d);
+  svg.appendChild(path);
+  return svg;
+}
+
+function modelViews() {
+  var box = scene && scene.model_views;
+  var grid = $('mv-grid');
+  var info = $('mv-info');
+  if (!box) return;
+  if (box.version > mv.version) mvAsk();  // versions only grow; the pictures answer may be newer than the scene
+  var state = mv.state || box.state;
+  clearTimeout(mv.timer);
+  if (state === 'building') mv.timer = setTimeout(mvAsk, 1500);
+  if (!box.model) {
+    info.textContent = 'Open the drawing with its model (SR Drawing in Fusion, or Open from vault) to add views.';
+  } else if (state === 'failed') {
+    info.textContent = 'The views could not be drawn: ' + (box.error || 'engine error');
+  } else if (state === 'building') {
+    info.textContent = 'Drawing the model views in the background. You can keep working.';
+  } else {
+    info.textContent = 'Drag a view onto the sheet. Double-click puts it in the middle of the sheet.';
+  }
+  // Rebuild the cards only when something they show changed, so a card is never swapped out under the mouse.
+  var shown = JSON.stringify([state, box.model, mv.version, box.views]);
+  if (shown === mv.shown) return;
+  mv.shown = shown;
+  grid.innerHTML = '';
+  box.views.forEach(function (v) {
+    var card = document.createElement('div');
+    var pic = mv.pictures[v.view];
+    card.className = 'mv-card' + (pic ? '' : ' wait') + (v.on_sheet ? ' placed' : '');
+    card.setAttribute('data-model-view', v.view);
+    card.title = v.label + (v.custom ? ' (custom view saved in the model)' : '') +
+      (v.on_sheet ? ' - already on the drawing' : '');
+    if (pic) {
+      card.appendChild(mvPicture(pic));
+    } else {
+      var w = document.createElement('div');
+      w.className = 'mv-wait';
+      w.textContent = box.model ? 'drawing…' : 'no model';
+      card.appendChild(w);
+    }
+    var name = document.createElement('div');
+    name.className = 'mv-name';
+    name.textContent = v.label;
+    card.appendChild(name);
+    if (v.custom) {
+      var c = document.createElement('span');
+      c.className = 'mv-custom';
+      c.textContent = 'custom';
+      card.appendChild(c);
+    }
+    card.draggable = !!box.model;
+    card.addEventListener('dragstart', function (e) {
+      e.dataTransfer.setData(MV_DRAG, v.view);
+      e.dataTransfer.effectAllowed = 'copy';
+    });
+    card.addEventListener('dblclick', function () {
+      if (!box.model) return;
+      run('place_model_view', {view: v.view, x: scene.sheet.width / 2, y: scene.sheet.height / 2});
+    });
+    grid.appendChild(card);
+  });
+}
+
+(function () {
+  var host = $('sheet');
+  host.addEventListener('dragover', function (e) {
+    if (Array.prototype.indexOf.call(e.dataTransfer.types, MV_DRAG) < 0) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    host.classList.add('drop-on');
+  });
+  host.addEventListener('dragleave', function () { host.classList.remove('drop-on'); });
+  host.addEventListener('drop', function (e) {
+    host.classList.remove('drop-on');
+    var view = e.dataTransfer.getData(MV_DRAG);
+    var svg = host.querySelector('svg');
+    if (!view || !svg) return;
+    e.preventDefault();
+    var p = point(svg, e);
+    run('place_model_view', {view: view, x: p.x, y: scene.sheet.height - p.y});
+  });
+})();
+
 // ---- side panel ----
 var SIDE_WORD = {left: 'left of', right: 'right of', top: 'above', bottom: 'below'};
 
@@ -293,7 +400,7 @@ function viewPanel() {
   Array.prototype.forEach.call(document.querySelectorAll('[data-side]'), function (b) {
     var side = b.getAttribute('data-side');
     b.disabled = f.sides.indexOf(side) < 0;
-    b.title = b.disabled ? 'The engine cannot draw that view yet' : 'Make the view ' + SIDE_WORD[side] + ' this one';
+    b.title = b.disabled ? 'No projected view from this view (isometric, trimetric, detail and section views have none)' : 'Make the view ' + SIDE_WORD[side] + ' this one';
   });
   $('break-link').disabled = !f.link.linked;
   var opts = scene.display_options || {};

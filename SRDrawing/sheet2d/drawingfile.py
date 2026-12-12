@@ -95,10 +95,10 @@ def _clean_line(line):
 
 def _direction(name):
     """Unit vectors of a named view: toward the viewer, right and up on the paper. None for an unknown name."""
-    from .project import _TOWARD, _basis
-    if name not in _TOWARD:
+    from .project import basis_of, is_view_name
+    if not is_view_name(name):
         return None
-    toward, right, up = _basis(name)
+    toward, right, up = basis_of(name)
     return {'toward': list(toward), 'right': list(right), 'up': list(up)}
 
 
