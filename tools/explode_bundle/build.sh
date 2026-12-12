@@ -1,10 +1,15 @@
 #!/bin/sh
-# Build the explode planner bundle the drawing editor runs (ADR-123): sparkCAD's own planner (IAP
+# Build the explode planner the drawing editor runs (ADR-123, W4a): sparkCAD's own planner (IAP
 # apps/spark_cad/src/features/viewer3d/data/*.ts, never edited here) plus drawing.ts, as one plain script.
+# The built copy is committed (SRDrawing/drawing_editor/static/explode-planner.js) and ships with the editor and the
+# engine release. Its banner names the IAP commit and the sha256 of each sparkCAD file it holds; the IAP's
+# scripts/deploy_scad_drawing_worker.sh refuses a pinned release whose copy differs from sparkCAD's planner, so
+# rebuild and commit it whenever those files change on IAP dev (same PR as the next engine release).
 #
 #   tools/explode_bundle/build.sh <IAP viewer3d data folder> <IAP commit> [out.js]
 #
-# Needs Node and esbuild (npx esbuild). The IAP files are copied into tools/explode_bundle/iap/ (git-ignored).
+# Needs Node and esbuild (esbuild on PATH, else npx esbuild). The IAP files are copied into
+# tools/explode_bundle/iap/ (git-ignored).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 src=$1
@@ -19,6 +24,7 @@ banner="// SR Drawing explode planner (ADR-123): sparkCAD's explode planner, gro
 // apps/spark_cad/src/features/viewer3d/data) and tools/explode_bundle/drawing.ts. Built by tools/explode_bundle/build.sh.
 // sha256 of the sparkCAD files:
 $sums"
-npx --yes esbuild "$here/drawing.ts" --bundle --format=iife --global-name=SRExplode --target=es2020 \
+esb="npx --yes esbuild"; command -v esbuild >/dev/null && esb=esbuild
+$esb "$here/drawing.ts" --bundle --format=iife --global-name=SRExplode --target=es2020 \
   --banner:js="$banner" --outfile="$out" --log-level=warning
 echo "built $out"

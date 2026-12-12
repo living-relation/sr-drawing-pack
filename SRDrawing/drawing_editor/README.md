@@ -39,7 +39,8 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
   view at the sheet scale. `palette_panel.py`; directions in `sheet2d/project.py`, pictures in `sheet2d/palette.py`.
 - **Exploded views** (ADR-123, under the Model views panel): with the model, the engine writes its copy of the STEP
   for sparkCAD's explode planner in the background (`/api/explode/copy.glb`, cached by fingerprint); the page runs the
-  planner script (`/explode-planner.js`, from `SRDP_EXPLODE_PLANNER` or the engine cache) in a Web Worker and sends
+  planner script (`/explode-planner.js`: the copy in `static/`, built by `tools/explode_bundle/build.sh`, or
+  `SRDP_EXPLODE_PLANNER`) in a Web Worker and sends
   its answer (`explode_plan`). Cards: Exploded, Exploded every part, one per subassembly. Drag or double-click places
   one (`place_exploded_view`), drawn from the model with the parts moved. A selected exploded view has Explode lines
   (Simple / All / Off), Looks from, Draw explode line (two clicks, bent onto a model axis), Edit lines by hand, Delete

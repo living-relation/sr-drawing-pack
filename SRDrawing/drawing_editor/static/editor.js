@@ -412,7 +412,8 @@ function exPlan(box) {
     ex.planning = false;
     if (m.data.error) { ex.error = m.data.error; explodedViews(); return; }
     run('explode_plan', {plan: m.data.plan}, function () {
-      // Views planned for another version of the model take the new plan (their hand lines stay).
+      // Views planned for another version of the model, or by another planner version, take the new plan
+      // (their hand lines stay).
       if (scene.explode && scene.explode.stale.length && !ex.replanned) {
         ex.replanned = true;
         run('replan_exploded', {});
@@ -441,7 +442,7 @@ function explodedViews() {
   if (!box.model) {
     info.textContent = 'Open the drawing with its model to add exploded views.';
   } else if (box.state === 'no_planner') {
-    info.textContent = 'Exploded views need sparkCAD\'s explode planner on this PC (not installed yet).';
+    info.textContent = 'Exploded views need sparkCAD\'s explode planner (explode-planner.js), which is missing from this install. Run pull.cmd to repair it.';
   } else if (box.state === 'failed' || ex.error) {
     info.textContent = 'Exploded views could not be planned: ' + (ex.error || box.error || 'engine error');
   } else if (box.state === 'building') {
@@ -450,7 +451,7 @@ function explodedViews() {
     info.textContent = 'Planning the explode (' + (box.parts || 0) + ' parts)…';
   } else {
     info.textContent = 'Drag an exploded view onto the sheet. Double-click puts it in the middle.' +
-      (box.stale.length ? ' ' + box.stale.length + ' placed view(s) were planned for another version of the model.' : '');
+      (box.stale.length ? ' ' + box.stale.length + ' placed view(s) were planned for another version of the model or planner.' : '');
   }
   var shown = JSON.stringify([box.state, box.views]);
   if (shown === ex.shown) return;

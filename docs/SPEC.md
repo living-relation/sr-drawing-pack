@@ -151,8 +151,8 @@ so, and the add-in has one button only:
 - **GAP** annotation re-attach after a model change (RESEARCH "Annotations that survive a model change").
 - Exploded views on sheets (ADR-108 Phase 3, ADR-123): sparkCAD's planner runs in the editor on the engine's own
   copy of the model; the view is drawn from the model with the parts moved, smart explode lines Simple / All / Off,
-  hand-drawn lines kept over a redraw. **GAP** where the planner script comes from on a PC (W4); editing the explode
-  itself (Phase 2).
+  hand-drawn lines kept over a redraw. The planner ships with the editor as a built copy that names the sparkCAD files
+  it holds (W4a); the IAP deploy refuses a release whose copy differs. **GAP** editing the explode itself (Phase 2).
 
 ## Interfaces
 

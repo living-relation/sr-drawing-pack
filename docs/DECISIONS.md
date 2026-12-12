@@ -1643,15 +1643,22 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 
 ## ADR-123: Exploded views on the sheet from sparkCAD's planner, with smart and hand-drawn explode lines (2026-12-12, Daniel, W1a, builds ADR-108 Phase 3)
 - Status: Accepted (built on `claude/project-thread-vtliso`, PR into `feat/claude/drawing-pack`). Where the planner
-  script comes from on an engineer's PC is Daniel's W4 (open).
+  script comes from: W4a (Daniel 2026-12-12: the planner is not private), a built copy ships in this repo.
 - Context: Daniel picked W1a: ADR-108 Phase 3 first (automatic exploded views and smart explode lines on the drawing
   sheet, plus hand-drawn sketch lines), then Phase 2 (the editor's 3D explode window). The editor had no exploded
   view; this repo's own planner (`vieweng/asmplan.py`) lost the ADR-101 test and waited to be deleted in this PR.
 - Decision:
-  - One planner: sparkCAD's own `explode-plan.ts`, groups and smart-line code (IAP `viewer3d/data`), never a copy
-    or a port. `tools/explode_bundle/build.sh` bundles those files unchanged, with `drawing.ts`, into one script
-    (`SRExplode.planDrawing`), recording the IAP commit and each file's sha256. The editor page runs it in a Web
-    Worker. The repo is public and the planner is private IAP code, so the built script is not committed (W4).
+  - One planner: sparkCAD's own `explode-plan.ts`, groups and smart-line code (IAP `viewer3d/data`), never a port.
+    `tools/explode_bundle/build.sh` bundles those files unchanged, with `drawing.ts`, into one script
+    (`SRExplode.planDrawing`) whose banner records the IAP commit and each sparkCAD file's sha256. The editor page
+    runs it in a Web Worker. W4a: the built script is committed (`SRDrawing/drawing_editor/static/explode-planner.js`,
+    about 66 KB) and ships with the editor and the engine release, so exploded views work on any PC with no sign-in
+    and no network. `SRDP_EXPLODE_PLANNER` points the editor at another build.
+  - Kept in step with sparkCAD: the IAP's `scripts/deploy_scad_drawing_worker.sh` compares the banner's sha256s with
+    sparkCAD's own planner files (as committed) and refuses a pinned engine release whose copy differs, as it does
+    for `hardware_names.json`. So when sparkCAD's planner changes on IAP dev, the copy is rebuilt here and goes out in
+    the next engine release before the IAP can deploy it. A placed view keeps the planner version it used; when the
+    editor opens it with a newer planner, the page's new plan replaces it (`replan_exploded`, hand lines stay).
   - The model it plans: the engine writes its own view copy of the STEP (`vieweng/explode_copy.py`), in the format
     sparkCAD's view worker writes and its reader takes (GLB, Z up, mm, B-rep face ranges, the server's mesh sizes),
     with one node per engine solid in the engine's solid order and the STEP's assembly tree around them. So planner
@@ -1692,5 +1699,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   location reuses the engine's repeated-solid build).
 - Supersedes: ADR-091's planner code (`vieweng/asmplan.py`, `tests/test_asmplan.py` deleted here, with
   `xq.name_is_fastener`, the name rule kept only for it); SPEC GAP "exploded views on sheets".
-- Reopen if: Daniel picks W4c or W4a (only where the script comes from changes), or the explode file must be the
-  source for drawings once Phase 2 saves engineer edits there.
+- Rejected (W4): the editor downloading the script from sparkCAD at sign-in (W4b, picked first, then dropped the same
+  day once Daniel said the planner is not private: it added an IAP route and a sign-in step for no gain); making
+  this repo private (W4c).
+- Reopen if: the planner becomes private, or the explode file must be the source for drawings once Phase 2 saves
+  engineer edits there.

@@ -2,13 +2,15 @@
 
 When the editor opens with the model, the engine writes its view copy of the STEP (vieweng.explode_copy: one glTF
 node per engine solid) in a background process, kept in the engine cache by the STEP's fingerprint. The page then
-runs sparkCAD's own explode planner (the planner script, tools/explode_bundle) on that copy in a Web Worker and
+runs sparkCAD's own explode planner (static/explode-planner.js, built by tools/explode_bundle) on that copy in a Web Worker and
 sends back every exploded view the model offers. Those show as cards in the Model views panel; dragging one onto
 the sheet places an exploded view (`place_exploded_view`), drawn by the engine from the model with the parts
 moved (sheet2d.exploded). Nothing here changes the drawing until a view is placed.
 
-The planner script is sparkCAD's code. The editor reads it from SRDP_EXPLODE_PLANNER, else from
-`<engine cache>/explode-planner.js`; with neither, the panel says exploded views need it (how it gets there: W4).
+The planner script is sparkCAD's code, built unchanged into one script and shipped with the editor (W4a: Daniel
+2026-12-12, the planner is not private). Its banner names the sparkCAD commit and file sha256s it was built from; the
+IAP deploy refuses an engine release whose copy differs from sparkCAD's planner, so the drawing and the sparkCAD viewer
+explode the same way. SRDP_EXPLODE_PLANNER points the editor at another build (tests, a newer sparkCAD planner).
 """
 import json
 import os
@@ -24,13 +26,13 @@ PLANNER_FILE = 'explode-planner.js'
 COPY_TAG = 'x1'
 
 
+PLANNER_SHIPPED = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static', PLANNER_FILE)
+
+
 def planner_path():
-    """The explode planner script the page runs, or None when this PC has none."""
-    env = os.environ.get('SRDP_EXPLODE_PLANNER')
-    if env:
-        return env if os.path.isfile(env) else None
-    from vieweng.xq import cache_dir
-    path = os.path.join(cache_dir(), PLANNER_FILE)
+    """The explode planner script the page runs: SRDP_EXPLODE_PLANNER, else the copy shipped with the editor.
+    None when that file is missing (a broken install)."""
+    path = os.environ.get('SRDP_EXPLODE_PLANNER') or PLANNER_SHIPPED
     return path if os.path.isfile(path) else None
 
 
@@ -160,7 +162,7 @@ class ExplodeViews(object):
                 if el.get('kind') == 'exploded':
                     ex = el.get('explode') or {}
                     placed.add(ex.get('variant'))
-                    if self.sha and ex.get('step') != self.sha:
+                    if self._behind(ex):
                         stale.append(el['id'])
         return {
             'state': self.state, 'error': self.error, 'seconds': self.seconds, 'version': self.version,
@@ -172,6 +174,13 @@ class ExplodeViews(object):
         }
 
     # ---- placing and planning again ----
+    def _behind(self, ex):
+        """True when a placed view's plan is for another version of the model, or (once the page has planned) from
+        another version of sparkCAD's planner than the one this editor ships (W4a: same math as sparkCAD)."""
+        if self.sha and ex.get('step') != self.sha:
+            return True
+        return self.plan is not None and ex.get('planner') != self.plan.get('version')
+
     def _explode(self, vid):
         from sheet2d.exploded import element_explode
         plan = self.plan or {}
@@ -203,14 +212,14 @@ class ExplodeViews(object):
         return doc, {'id': el['id'], 'label': el.get('label')}
 
     def replan(self, doc):
-        """Exploded views planned for another version of the model take this plan's moves and lines for the same
-        variant and are drawn again; hand-drawn lines stay. Returns (drawing, {'updated': [...], 'missing': [...]})."""
+        """Exploded views planned for another version of the model or by another planner version take this plan's
+        moves and lines for the same variant and are drawn again; hand-drawn lines stay. Returns (drawing, {'updated': [...], 'missing': [...]})."""
         from sheet2d.viewsheet import refresh_exploded
         updated, missing = [], []
         for sheet in doc.get('sheets') or []:
             for el in links.views(sheet):
                 ex = el.get('explode') or {}
-                if el.get('kind') != 'exploded' or ex.get('step') == self.sha:
+                if el.get('kind') != 'exploded' or not self._behind(ex):
                     continue
                 try:
                     el['explode'] = self._explode(ex.get('variant'))

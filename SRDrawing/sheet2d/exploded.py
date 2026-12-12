@@ -2,7 +2,7 @@
 planner gives them, drawn from the model with exact lines (vieweng.xq.render_exploded), with the planner's smart
 explode lines and the engineer's own hand-drawn explode lines on top.
 
-The planner runs in the editor (sparkCAD's own code, never a copy: tools/explode_bundle). What it gives one
+The planner runs in the editor (sparkCAD's own code, built unchanged: drawing_editor/static/explode-planner.js). What it gives one
 exploded view is kept on the view element, so the view can be drawn again from the STEP with no planner (the
 server's re-export at release, ADR-115):
 

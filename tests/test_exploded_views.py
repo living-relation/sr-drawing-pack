@@ -223,15 +223,34 @@ def test_engine_copy_has_one_node_per_solid_in_solid_order(boxes, tmp_path):
     assert all(m['extras']['brepFaces'] and len(m['extras']['brepFaces']) == 12 for m in gltf['meshes'])
 
 
-@pytest.mark.skipif(not os.environ.get('SRDP_EXPLODE_PLANNER') or not shutil.which('node'),
-                    reason='needs the explode planner script (SRDP_EXPLODE_PLANNER) and Node')
+SPARKCAD_FILES = ('cad-model', 'explode-plan', 'explode-groups', 'explode-file', 'explode-steps', 'view-copy')
+
+
+def test_shipped_planner_names_the_sparkcad_files_it_was_built_from(monkeypatch):
+    """W4a: the editor ships a built copy of sparkCAD's planner. Its banner carries the IAP commit and one sha256 per
+    sparkCAD file, which the IAP deploy compares with sparkCAD's own files (scripts/deploy_scad_drawing_worker.sh)."""
+    import re
+    from drawing_editor import explode_panel
+    monkeypatch.delenv('SRDP_EXPLODE_PLANNER', raising=False)
+    path = explode_panel.planner_path()
+    assert path == explode_panel.PLANNER_SHIPPED
+    with open(path, encoding='utf-8') as handle:
+        head = ''.join(handle.readline() for _ in range(12))
+    assert re.search(r'IAP commit [0-9a-f]{40}', head)
+    for name in SPARKCAD_FILES:
+        assert re.search(r'^//   [0-9a-f]{64}  %s\.ts$' % re.escape(name), head, re.M), name
+    assert 'var SRExplode' in head
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='needs Node')
 def test_sparkcad_planner_plans_the_engine_copy(boxes, tmp_path):
+    from drawing_editor.explode_panel import planner_path
     from vieweng.explode_copy import write_view_copy
     glb = str(tmp_path / 'copy.glb')
     write_view_copy(boxes, glb)
     out = str(tmp_path / 'plan.json')
     runner = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'dev', 'explode_plan.cjs')
-    subprocess.run(['node', runner, os.environ['SRDP_EXPLODE_PLANNER'], glb, out], check=True, capture_output=True)
+    subprocess.run(['node', runner, planner_path(), glb, out], check=True, capture_output=True)
     with open(out, encoding='utf-8') as handle:
         plan = json.load(handle)
     assert plan['parts'] == 3 and plan['variants'][0]['id'] == 'all'
@@ -280,6 +299,13 @@ def test_editor_panel_places_an_exploded_view_and_replans_after_a_model_change(b
     assert result == {'updated': [made['id']], 'missing': []} and ses.scene()['explode']['stale'] == []
     ses.command('undo', {})
     assert ses.scene()['explode']['stale'] == [made['id']]
+    ses.command('replan_exploded', {})
+    # The editor ships a newer sparkCAD planner (W4a): views planned by the old one are offered for re-planning.
+    _s, el = links.find_view(ses.doc, made['id'])
+    el['explode']['planner'] = 0
+    assert ses.scene()['explode']['stale'] == [made['id']]
+    assert ses.command('replan_exploded', {})['updated'] == [made['id']]
+    assert ses.scene()['explode']['stale'] == []
 
 
 def test_without_the_planner_the_panel_says_so(boxes, monkeypatch, tmp_path):
