@@ -128,11 +128,17 @@ def _offset_through(orient, p1, p2, at):
     return round(off, 4)
 
 
+def _dir_of(a, b):
+    """The direction of a to b in degrees, 0 to 180."""
+    return math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])) % 180.0
+
+
 def _auto_orient(p1, p2, at):
     (x1, y1), (x2, y2) = p1, p2
-    if abs(y2 - y1) < 1e-6:
+    span = max(abs(x2 - x1), abs(y2 - y1))
+    if abs(y2 - y1) <= 1e-3 * span:
         return 'h'
-    if abs(x2 - x1) < 1e-6:
+    if abs(x2 - x1) <= 1e-3 * span:
         return 'v'
     lo_x, hi_x, lo_y, hi_y = min(x1, x2), max(x1, x2), min(y1, y2), max(y1, y2)
     out_x = at[0] < lo_x or at[0] > hi_x
@@ -260,7 +266,10 @@ def cmd_smart_dimension(doc, args):
         if what == 'edge':
             ca = _corner(idx, *h1['a']) or _vertex(h1['a'][0], h1['a'][1], h1)
             cb = _corner(idx, *h1['b']) or _vertex(h1['b'][0], h1['b'][1], h1)
-            a1, a2, forced = ca, cb, None
+            # one edge is measured along itself: a level edge across, an upright one up, a slanted one aligned
+            d = _dir_of(h1['a'], h1['b'])
+            forced = 'h' if d < 0.5 or d > 179.5 else ('v' if abs(d - 90.0) < 0.5 else 'aligned')
+            a1, a2 = ca, cb
         else:
             raise ValueError('pick a second item to measure from this %s' % h1['kind'])
     else:

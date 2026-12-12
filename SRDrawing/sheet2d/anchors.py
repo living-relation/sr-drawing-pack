@@ -278,14 +278,20 @@ class SnapIndex(object):
         return self.rounds[best[1]] if best else None
 
     def nearest_edge(self, u, v, radius, straight_only=False):
+        # Edges just as near (lines drawn on top of each other): the longest wins, so a click on a long edge
+        # picks that edge and not a short piece lying on it.
+        tie = self.size * 1e-5 + 1e-6
         best = None
         for i in self.near(u, v, radius, 'e'):
             e = self.edges[i]
             if straight_only and e['curved']:
                 continue
             d, _t = _seg_distance(e['a'], e['b'], u, v)
-            if d <= radius and (best is None or d < best[0]):
-                best = (d, i)
+            if d > radius:
+                continue
+            length = math.hypot(e['b'][0] - e['a'][0], e['b'][1] - e['a'][1])
+            if best is None or d < best[0] - tie or (abs(d - best[0]) <= tie and length > best[2]):
+                best = (d, i, length)
         return self.edges[best[1]] if best else None
 
     def corner_dirs(self, u, v, tol):
