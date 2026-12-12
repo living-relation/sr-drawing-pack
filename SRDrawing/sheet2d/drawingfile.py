@@ -5,7 +5,7 @@ It holds the drawing dict the commands work on (sheets, view frames, title
 fields, rev log, BOM rows and placement, notes, dimensions, callouts,
 balloons), each view's 2D lines, and the sha256 fingerprint of the STEP the
 views were made from. A file opens without the STEP: the lines are in it.
-PDF and DXF are exports of it. Schema: docs/engine/srdrawing-schema.md.
+The PDF is an export of it. Schema: docs/engine/srdrawing-schema.md.
 """
 import hashlib
 import json

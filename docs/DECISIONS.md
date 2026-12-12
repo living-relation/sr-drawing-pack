@@ -654,6 +654,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: Daniel picks one editor window.
 
 ## ADR-077: DXF content picked at export; View quality is the default for new views (2026-12-01, Daniel, E8c)
+- Status: the DXF part is superseded by ADR-127 (2026-12-12): the engine writes no DXF. The view-quality default stands.
 - Status: Accepted
 - Context: E8 asked what the DXF holds for CNC cutting. The drawing-wide "View quality" setting (draft / high) only
   recorded a word next to the per-view Quality of ADR-074 and redrew nothing (BACKLOG 2026-11-30).
@@ -1640,6 +1641,52 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Supersedes: README "Not done yet" line on greyed left / bottom / back buttons; the editor's fixed projection table.
 - Reopen if: Daniel wants the views made on Fusion save, or a Named View's direction does not match the STEP's axes
   on a real design (Y-up designs: check on the next live Fusion test).
+
+## ADR-126: The engine says where the vault stamps REV, APPROVED BY and its date (2026-12-12, Daniel, V4a, W5a, W6a)
+- Context: a PDF made at Save to vault has the rev, approved-by and approved-date boxes empty until the vault approves
+  (ADR-011); the title block is otherwise complete. At release sparkCAD writes those three into that PDF and does not
+  re-export it (Daniel, V4a, 2026-12-12; the server `reexport` of ADR-115 stays for chat edits and redraws). The vault
+  cannot find the boxes by looking at the PDF, and a company format can move them.
+- Decision: every Save to vault writes `stamp_map` into the hand-over record, built by `sheet2d/stampmap.py` from the
+  same format and sizes the PDF was drawn with (schema stays v2; extra key; sparkCAD stores the record whole). Per page
+  and field (`rev` on every sheet, `approved` on sheet 1; the APPROVED BY box holds the initials then the date, as
+  `field_text` draws it): the box, the text centre, the width the text must fit, the engine's own text size and weight,
+  and `blank` (the PDF holds no text there; the vault stamps only a blank box). Points, origin bottom left.
+  A format with no such box gives no entry, and the vault falls back to its corner line (older saves).
+  Every save replaces the map; Open from vault never reuses an older one (`flow.VAULT_SAVE_FIELDS`).
+- The revision table (Rev | Description | By | Date, top right) is the rev log of REVLOG.md, not part of V4a: the vault
+  does not add a row to it at release.
+- Daniel (W5a): once the title block is stamped, the vault's red "RELEASED PN REV" corner line is retired; it stays only
+  as the fallback for records with no `stamp_map`.
+- Rejected: finding the boxes by reading the PDF (breaks on a moved format box); a server re-export at release
+  (a second drawing path; Daniel, V4a); stamping a second copy beside the original without filling the title block.
+- Reopen if: the stamped text must match the engine's own font (the vault draws with a standard PDF font; the width it
+  must fit is given, the glyph shapes differ slightly).
+
+## ADR-127: The engine writes no DXF; the shop DXF is Fusion's own export (2026-12-12, Daniel; replaces U6c)
+- Daniel (2026-12-12): "We don't need to make dxf. Fusion already exports working dxf. The machine relies on it so we
+  shouldn't even be trying to make dxf because any error at all will break it."
+- Decision: every DXF path in the engine and editor is deleted now, not after the Soft Goods pilot (replaces U6c, which
+  said to retire the views-only DXF after the pilot):
+  - `exports.export_dxf`, `export_sheet_dxf`, `export_views_dxf` and the R12 writer are gone; `exports.py` is the PDF only.
+  - The editor has no Export DXF button and no "DXF holds" choice (Save to vault and the toolbar); the session commands
+    `export_dxf` and the `drawing_dxf` output are gone; `scene.dxf` is gone.
+  - `engine_cli reexport` writes the drawing file and the PDF only. A request with `"dxf"` set is refused with a clear
+    error (never silently skipped), so a worker still asking for one finds out at once.
+  - Save to vault can still send the DXF, as Fusion made it: a new outside role `dxf` beside `nc`, `gcode` and
+    `print_3mf`, an optional path field in the same dialog (`.dxf` only; no new button). The engine never opens,
+    rewrites or restamps that file; its bytes are the controlled file. sparkCAD also takes it in the browser (IAP U5b).
+    The IAP files it by its `.dxf` ending (role `dxf`), so no IAP change is needed for laser, plasma or router parts.
+  - The handover role `drawing_dxf` is retired. Older records that hold it stay readable; nothing writes it.
+- The arc-direction fix of ADR-116 stays: it makes the PDF views right. Only its DXF output is gone.
+- The vault never edits a DXF (ADR-060's plan to stamp a text note into each DXF is dropped): the file the machine reads
+  is the file Fusion wrote.
+- Supersedes: ADR-077 (DXF content), the DXF part of ADR-018's export boxes, SPEC M3 DXF lines, the "views-only DXF
+  retirement" BACKLOG items of 2026-12-10 and 2026-12-11, and U6 / U6c.
+- Release: the engine's command line and Save to vault change, so the next tag is v0.2.0, not v0.1.1 (a breaking
+  change to `reexport`'s `dxf` key). The IAP pin moves in a later IAP PR after the tag.
+- Reopen if: Daniel wants a DXF the machine cannot get from Fusion (for example a flat pattern of a part Fusion cannot
+  unfold). Then it is a separate, tested tool, never a path in this engine's PDF flow.
 
 ## ADR-123: Exploded views on the sheet from sparkCAD's planner, with smart and hand-drawn explode lines (2026-12-12, Daniel, W1a, builds ADR-108 Phase 3)
 - Status: Accepted (built on `claude/project-thread-vtliso`, PR into `feat/claude/drawing-pack`). Where the planner

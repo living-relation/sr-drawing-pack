@@ -79,14 +79,14 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
 - `docs/RESEARCH.md`: test evidence. `docs/REFERENCES.md`: read-only sources and licenses. `docs/DATA-CARD.md`: superseded by ADR-032; kept as reference for any repo that wants it (Daniel, 2026-11-23, H39; ADR-043).
 - `research/fusion-tests/`: one-off test scripts. They need the `SRDP_ROOT` environment variable (path to your clone).
 - `research/spike-b/`: spike B scripts. `views_row.py` and `styled_sheet.py` need `HBCAD_ROOT` (path to a handbuilt-cad clone) and that clone's Python.
-- `SRDrawing/drawing_editor/`: the drawing editor window (review and edit, view links, sheets, save, PDF / DXF),
+- `SRDrawing/drawing_editor/`: the drawing editor window (review and edit, view links, sheets, save, PDF),
   grown from the old `research/editor-slice/`. All drawing-file reads and writes go through its `docio.py`. README there.
 - `research/assembly-test/`: test assembly and its drawing package. It has a README.
 - `research/fusion-data/`: retired (ADR-029); the data file is sr-export's `<name>.bom.json`.
 - `research/thumbnails/`: BOM thumbnails from a STEP with the F3D viewer. Needs `F3D_EXE` (path to f3d.exe).
 - `research/real-test/`: whole-chain test on a real Fusion design, and the hidden-line speed test (`hlr_speed.py`).
 - `research/render-tests/`: render-mode tests on real models. `xq_render.py` is the XQ modes (ADR-052); `xq_sheet.py` makes
-  a sheet (PDF, DXF, PNG) and the sparkCAD hand-over record from a STEP. Needs `HBCAD_ROOT`; `F3D_EXE` optional.
+  a sheet (PDF, PNG) and the sparkCAD hand-over record from a STEP. Needs `HBCAD_ROOT`; `F3D_EXE` optional.
 
 ## Coordination
 - One coordinator chat owns the root STATE. Workers are dispatched from it, each with its own

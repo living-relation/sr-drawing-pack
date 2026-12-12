@@ -10,6 +10,7 @@ import tempfile
 
 from sheet2d.commands import execute
 from sheet2d.drawingfile import numbered_path
+from sheet2d import stampmap
 from sheet2d.model import DrawingDocument, layout_bom
 from sheet2d.scene import build_scene
 from sheet2d.viewsheet import project_display, register_view_geometry, view_geometry
@@ -358,11 +359,6 @@ class Session(object):
             out = exports.export_pdf(self.doc, a.get('path') or self._beside('.pdf'))
             self.exports['pdf'] = out['path']
             return out
-        if name == 'export_dxf':
-            out = exports.export_dxf(self.doc, a.get('path') or self._beside('.dxf'),
-                                     a.get('content') or self.dxf_default())
-            self.exports['dxf'] = out['paths'][0]
-            return out
         if name == 'save_to_vault':
             return self._save_to_vault(a)
         if name == 'open_from_vault':
@@ -434,7 +430,7 @@ class Session(object):
             wanted.append('drawing_source')      # ADR-112: always sent, so Open from vault can bring it back
         files = {}
         if 'drawing_source' in wanted:
-            # First, so a numbered draft is renamed before the PDF and DXF are named beside it.
+            # First, so a numbered draft is renamed before the PDF is named beside it.
             if self.path and docio.is_srdrawing(self.path):
                 files['drawing_source'] = self._save(self.path)['path']
             else:
@@ -442,16 +438,13 @@ class Session(object):
                 docio.save(self.doc, files['drawing_source'], source=self.source)
         files['drawing_pdf'] = exports.export_pdf(self.doc, self._beside('.pdf'))['path']
         self.exports['pdf'] = files['drawing_pdf']
-        if 'drawing_dxf' in wanted:
-            files['drawing_dxf'] = exports.export_dxf(self.doc, self._beside('.dxf'),
-                                                      a.get('dxf_content') or self.dxf_default())['paths']
-            self.exports['dxf'] = files['drawing_dxf'][0]
         attachments = {r: p for r, p in (a.get('attachments') or {}).items() if r in package.OUTSIDE_ROLES and p}
         out_root = os.path.join(self.work['folder'], 'packages')
         try:
             client = self._vault(a)
             res = flow.save_to_vault(self.work, files, wanted, attachments, out_root, client,
-                                     part_type=self._part_type())
+                                     part_type=self._part_type(), stamp_map=stampmap.stamp_map(
+                                         DrawingDocument.from_dict(self.doc)))
         except (package.PackageError, vault_client.VaultError) as e:
             raise ValueError('Not saved to the vault: %s' % e)
         return {'vault': {'folder': res['folder'], 'message': res['message'],
@@ -488,7 +481,7 @@ class Session(object):
 
     def _set_part_type(self, a):
         """Save to vault's Part type (ADR-092, list from sparkCAD ADR-109): kept in the drawing
-        (properties.part_type), one undo step. It sets the default output ticks and DXF content."""
+        (properties.part_type), one undo step. It sets the default output ticks."""
         from srdp_lifecycle import package
         value = package.check_part_type(a.get('part_type'), self._kind(), self._part_types())
 
@@ -509,11 +502,6 @@ class Session(object):
         if picked and picked['key'] in [t['key'] for t in package.part_types_for(kind, types)]:
             return picked['key']
         return package.default_part_type(kind, types)
-
-    def dxf_default(self):
-        """The DXF content the export starts at (ADR-077): views only for parts cut on a table, else the sheet."""
-        from srdp_lifecycle import package
-        return package.default_dxf_content(self._part_type(), self._part_types())
 
     def vault_panel(self):
         """What the page needs for the Save to vault button."""
@@ -606,8 +594,6 @@ class Session(object):
         scene['file'] = {'path': self.path or '', 'name': os.path.basename(self.path) if self.path else '',
                          'dirty': self.dirty}
         scene['exports'] = dict(self.exports)
-        scene['dxf'] = {'default': self.dxf_default(),
-                        'choices': [[c, exports.DXF_LABELS[c]] for c in exports.DXF_CONTENTS]}
         scene['vault'] = self.vault_panel()
         scene['model_views'] = self.panel.summary(self.doc)
         scene['explode'] = self.explode.summary(self.doc)
