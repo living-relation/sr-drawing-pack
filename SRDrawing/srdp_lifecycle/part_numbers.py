@@ -134,7 +134,7 @@ def bom_cells(rec):
     Bought parts: Fusion's part number is the maker's number, so it goes in MFR P/N and PART NUMBER stays blank.
     Made and customer parts: their own number (blank until numbered), no MFR P/N.
     These are the linked values: on the drawing every cell is locked to them except MFR P/N, which an engineer may
-    type over and reset to this value (ADR-133).
+    type over and reset to this value (ADR-134).
     """
     name = (rec.get('name') or '').strip()
     desc = (rec.get('description') or '').strip() or name

@@ -27,7 +27,7 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
-## 2026-12-12 · FH-200, RTR V2, AOI · BOM locked to the part files, MFR P/N edit + reset, model-change refresh (ADR-133)
+## 2026-12-12 · FH-200, RTR V2, AOI · BOM locked to the part files, MFR P/N edit + reset, model-change refresh (ADR-134)
 - Folder: `2026-12-12-bom-lock/` (36 screenshots, scripts `make_read.py`, `build.py`, `shots.py` as `.txt`).
 - Input: the three test STEPs; occurrences.json from each STEP's solid names and test part-number records (made parts
   PRT-0101.., two bought parts with a test maker number), as SR Drawing hands over. Variant b = the model after a

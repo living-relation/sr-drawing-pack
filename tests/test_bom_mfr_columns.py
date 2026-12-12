@@ -121,7 +121,7 @@ def test_components_carry_mfr_into_the_bom_and_only_that_cell_is_typed():
 
 
 def test_no_typed_csv_bom_path():
-    # ADR-133: BOM rows come only from the model; the old CSV loader is gone.
+    # ADR-134: BOM rows come only from the model; the old CSV loader is gone.
     with pytest.raises(ValueError):
         execute(None, 'load_bom_csv', {'text': 'ITEM,QTY\n1,1\n'})
 

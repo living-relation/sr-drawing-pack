@@ -1,4 +1,4 @@
-"""BOM cells tied to the part files (ADR-133, Daniel 2026-12-12).
+"""BOM cells tied to the part files (ADR-134, Daniel 2026-12-12).
 
 Every cell is locked to the part file except MFR P/N; a typed MFR P/N shows a * in the editor and Reset to linked
 brings the part's value back; reopening beside a changed model refreshes the locked cells, keeps typed MFR P/N,

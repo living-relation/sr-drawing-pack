@@ -31,7 +31,7 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 
 - Test assembly with sub-assemblies, built with sr-cadlib.
 - BOM extraction from Fusion: full tree, indented and parts-only, quantities checked against the model.
-- ~~Spec-file override of BOM fields (ADR-002).~~ Dropped: BOM cells come only from the part files (ADR-133).
+- ~~Spec-file override of BOM fields (ADR-002).~~ Dropped: BOM cells come only from the part files (ADR-134).
 - Thumbnails (ADR-003).
 - Sheet 1 and continuation templates.
 - Generation from an open design and from an .f3d on disk.
@@ -97,9 +97,9 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 - Populated accurately from Fusion, showing all sub-assemblies and parts.
 - Columns ITEM, QTY, PART NUMBER, DESCRIPTION, MFR P/N, MATERIAL / FINISH; filled by the N4 rule (ADR-088).
 - Every cell is locked to the part files except MFR P/N, which an engineer may type (blue * in the editor,
-  right-click Reset to linked). A BOM error is fixed in the model, never on the drawing (ADR-133).
+  right-click Reset to linked). A BOM error is fixed in the model, never on the drawing (ADR-134).
 - Reopened beside a changed model, the locked cells refresh, typed MFR P/N stay, balloons keep their rows, and
-  added, changed and removed rows are flagged for the engineer to check (ADR-133).
+  added, changed and removed rows are flagged for the engineer to check (ADR-134).
 - Two modes: indented top-level BOM with thumbnails, or parts-only BOM with thumbnails.
 - The BOM can be placed on any sheet. On the first generation it stops below the views and continues on added
   sheets until every row is shown (ADR-089).

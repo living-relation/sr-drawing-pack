@@ -117,7 +117,7 @@ def piece_geometry(doc, sheet_id):
                 'pn': row.get('pn') or '',
                 'desc': row.get('desc') or '',
                 'x0': x0, 'y0': y - hh, 'x1': x1, 'y1': y,
-                # The MFR P/N cell (column 5), its text height, and the ADR-133 marks the editor draws on it.
+                # The MFR P/N cell (column 5), its text height, and the ADR-134 marks the editor draws on it.
                 'mfr_x0': x0 + sum(colw[:4]), 'mfr_x1': x0 + sum(colw[:5]), 'text_h': h,
                 'mfr_edited': bool(row.get('mfr_edited')),
                 'review': (row.get('review') or {}).get('state'),
@@ -432,7 +432,7 @@ def _hit(box, height, data, title=None):
     return rect
 
 
-# Editor-only BOM marks (ADR-133); the PDF never prints them.
+# Editor-only BOM marks (ADR-134); the PDF never prints them.
 EDITED = '#1c4fa0'
 REVIEW = {'added': '#2b8a3e', 'changed': '#d9480f'}
 

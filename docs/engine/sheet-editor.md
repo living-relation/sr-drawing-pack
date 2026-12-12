@@ -55,8 +55,8 @@ Pass an `id` or `key` when you create something. Sending the same command again 
 | `revision_table` | The rows sheet 1 will draw |
 | `load_revlog` / `save_revlog` | Read or write `REVLOG.md` |
 | `set_draft` | `n` is the draft number, or null to clear it |
-| `add_bom_row` / `remove_bom_row` | BOM rows, for builders (the model, samples, tests); an existing row's locked cells never change (ADR-133) |
-| `edit_bom_row` | Type a MFR P/N (`mfr`); every other cell is locked to the part file and refused (ADR-133) |
+| `add_bom_row` / `remove_bom_row` | BOM rows, for builders (the model, samples, tests); an existing row's locked cells never change (ADR-134) |
+| `edit_bom_row` | Type a MFR P/N (`mfr`); every other cell is locked to the part file and refused (ADR-134) |
 | `reset_bom_mfr` | Reset to linked: the part's own MFR P/N comes back |
 | `refresh_bom` | `components`: the model's list again; locked cells refresh, typed MFR P/N stay, rows keep keys and items, added / changed / removed rows are flagged |
 | `check_bom_row` | Clear a flag: `key` (a row), `removed` (a removed-row note), or neither (all) |

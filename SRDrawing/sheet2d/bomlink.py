@@ -1,4 +1,4 @@
-"""BOM cells are tied to the part files (ADR-133, Daniel 2026-12-12).
+"""BOM cells are tied to the part files (ADR-134, Daniel 2026-12-12).
 
 Every BOM cell comes from the model: ITEM, QTY, PART NUMBER, DESCRIPTION and MATERIAL / FINISH can never be typed
 on the drawing. The one exception is MFR P/N: it fills from the part (the N4 rule, part_numbers.bom_cells) and an

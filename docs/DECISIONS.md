@@ -17,7 +17,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Decision: Read both Fusion's component tree and a spec file. The spec file overrides Fusion.
 - Rejected: Fusion only; spec file only.
 - Supersedes: none
-- Superseded in part by ADR-133 (2026-12-12): BOM cells come only from the part files; nothing overrides them
+- Superseded in part by ADR-134 (2026-12-12): BOM cells come only from the part files; nothing overrides them
   (the spec-file override was never built).
 - Reopen if: the two sources disagree often enough to confuse users.
 
@@ -860,7 +860,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   A width list saved before the new column is ignored.
 - Rejected: a separate MFR field in Fusion (none exists); repeating the Fusion material before the fastener finish.
 - Reopen if: Fusion adds a manufacturer property, or the edited-cell asterisk and relink (K1) lands.
-- Amended by ADR-133 (2026-12-12): "Every cell stays editable" is replaced; only MFR P/N can be typed, with the
+- Amended by ADR-134 (2026-12-12): "Every cell stays editable" is replaced; only MFR P/N can be typed, with the
   edited mark and Reset to linked; the CSV loader is deleted.
 
 ## ADR-089: BOM continues on added sheets; balloons only on parts that show (2026-12-02, Daniel, ADR-085 follow-up)
@@ -1986,7 +1986,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Supersedes: ADR-130; ADR-128's "Read-only: view only" line. ADR-128's sign-in, 12 h limit and Fusion hand-over stand.
 - Reopen if: someone other than an Engineer needs the editor for a job sparkCAD cannot do.
 
-## ADR-133: Every BOM cell is locked to the part files except MFR P/N; a model change refreshes the BOM (2026-12-12, Daniel; replaces K1 and N4's "any cell editable")
+## ADR-134: Every BOM cell is locked to the part files except MFR P/N; a model change refreshes the BOM (2026-12-12, Daniel; replaces K1 and N4's "any cell editable")
 - Status: Accepted (built on `claude/project-thread-37yzkw`, PR into `feat/claude/drawing-pack`).
 - Daniel (2026-12-12): "Lock all cells in the bom from direct edits except the mfr part number field. There's no
   reason to edit anything else. The mfr part number is optional so it'll only populate if that property is saved for

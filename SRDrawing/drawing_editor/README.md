@@ -58,7 +58,7 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
   **Make a projected view** (above, below, left, right; any view that looks along one direction, ADR-120).
 - Scale: sheet scale and each view's own scale. Views keep their positions when a scale changes (ADR-037).
 - BOM rows, split / move tables, balloons, detail suggestions, view quality and small-line settings.
-- BOM cells are locked to the part files (ADR-133). Click a row: its cells show as locked; only **MFR P/N** can be
+- BOM cells are locked to the part files (ADR-134). Click a row: its cells show as locked; only **MFR P/N** can be
   typed (Enter applies; a blue * marks it). Right-click a row: **Edit MFR P/N**, **Reset to linked**, **Mark
   checked**. Opened beside a Fusion read of the same design, the BOM refreshes from it and lists what changed.
 - Undo (Ctrl+Z, 50 steps), Save (Ctrl+S), Save as, Open, Export PDF. Exports are written beside

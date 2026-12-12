@@ -926,7 +926,7 @@ function part() {
     (hits.length ? '\nHighlighted: ' + hits.join(', ') : '\nNot on a view or balloon on this drawing.');
 }
 
-// ---- BOM cells tied to the part files (ADR-133): every cell locked except MFR P/N ----
+// ---- BOM cells tied to the part files (ADR-134): every cell locked except MFR P/N ----
 var CELL_NAMES = [['item', 'ITEM'], ['qty', 'QTY'], ['pn', 'PART NUMBER'], ['desc', 'DESCRIPTION'],
                   ['mat', 'MATERIAL / FINISH']];
 

@@ -83,7 +83,7 @@ def with_part_numbers(rows, out_dir):
 
 def model_bom_rows(out_dir, occurrences=None):
     """The model's BOM component rows for the read folder: one per placed part, filled by the N4 rule. The one
-    source of BOM cells, for a new drawing and for refreshing an opened one (ADR-133). [] without a read."""
+    source of BOM cells, for a new drawing and for refreshing an opened one (ADR-134). [] without a read."""
     if occurrences is None:
         path = os.path.join(out_dir, 'occurrences.json')
         if not os.path.isfile(path):

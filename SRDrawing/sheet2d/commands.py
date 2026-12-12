@@ -64,10 +64,10 @@ COMMAND_DOCS = {
     'load_revlog': 'Replace the rev log with a REVLOG.md file.',
     'save_revlog': 'Write the rev log to a REVLOG.md file.',
     'set_draft': 'Set or clear the draft number. Does not change the rev letter or the log.',
-    'add_bom_row': 'Add a BOM row (builders: the model, samples, tests). An existing key keeps its locked cells (ADR-133).',
-    'edit_bom_row': 'Type a MFR P/N on a BOM row (the only typed cell, ADR-133; every other cell is locked to the part file). Row links (thumbnail, component) may be set too.',
-    'reset_bom_mfr': 'Reset to linked: the row gets the part\'s own MFR P/N back (ADR-133).',
-    'refresh_bom': 'Refresh every locked BOM cell from the model\'s component list; typed MFR P/N stay; added, changed and removed rows are flagged for the engineer (ADR-133).',
+    'add_bom_row': 'Add a BOM row (builders: the model, samples, tests). An existing key keeps its locked cells (ADR-134).',
+    'edit_bom_row': 'Type a MFR P/N on a BOM row (the only typed cell, ADR-134; every other cell is locked to the part file). Row links (thumbnail, component) may be set too.',
+    'reset_bom_mfr': 'Reset to linked: the row gets the part\'s own MFR P/N back (ADR-134).',
+    'refresh_bom': 'Refresh every locked BOM cell from the model\'s component list; typed MFR P/N stay; added, changed and removed rows are flagged for the engineer (ADR-134).',
     'check_bom_row': 'The engineer has checked a flagged BOM row (key), a removed-row note (removed), or all flags (neither).',
     'remove_bom_row': 'Remove a BOM row. Missing key is a no-op. Balloons keep the key.',
     'renumber_bom': 'Give the rows item numbers in list order. Balloons follow the keys.',
@@ -396,7 +396,7 @@ def _cmd_add_bom_row(doc, args):
     if key:
         for row in doc.bom:
             if row.get('key') == key:
-                # An existing row's cells are locked to the part file (ADR-133): only links and MFR P/N change.
+                # An existing row's cells are locked to the part file (ADR-134): only links and MFR P/N change.
                 from .bomlink import refuse_locked, set_mfr
                 refuse_locked({f: args[f] for f in args if f in ('qty', 'pn', 'desc', 'mat', 'shown', 'item')
                                and args[f] is not None
@@ -430,7 +430,7 @@ def _bom_row_by_key(doc, key):
 
 
 def _cmd_edit_bom_row(doc, args):
-    """Only MFR P/N is typed on a drawing (ADR-133); every other cell is locked to the part file."""
+    """Only MFR P/N is typed on a drawing (ADR-134); every other cell is locked to the part file."""
     from .bomlink import refuse_locked, set_mfr
     refuse_locked(args)
     row = _bom_row_by_key(doc, args.get('key'))
@@ -451,7 +451,7 @@ def _cmd_reset_bom_mfr(doc, args):
 
 
 def _cmd_refresh_bom(doc, args):
-    """Locked cells from the model again (ADR-133). components: the same records bom_from_components takes."""
+    """Locked cells from the model again (ADR-134). components: the same records bom_from_components takes."""
     from .bomlink import refresh
     from .callouts import rollup_components
     rows, _targets = rollup_components(args.get('components') or [])

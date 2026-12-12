@@ -49,7 +49,7 @@ class Session(object):
         self.panel = palette_panel.ModelViews(self)
         self.explode = explode_panel.ExplodeViews(self)
         # The Fusion read this editor was opened beside (occurrences.json + the numbered records): the BOM's
-        # source. Kept when another drawing is opened, so a saved drawing of the same design refreshes (ADR-133).
+        # source. Kept when another drawing is opened, so a saved drawing of the same design refreshes (ADR-134).
         folder = (work or {}).get('folder')
         self.model_read = folder if folder and os.path.isfile(os.path.join(folder, 'occurrences.json')) else None
         self.bom_note = None
@@ -73,7 +73,7 @@ class Session(object):
     def can_undo(self):
         return bool(self.undo_stack)
 
-    # ---- BOM tied to the part files (ADR-133) ----
+    # ---- BOM tied to the part files (ADR-134) ----
     def _refresh_bom(self):
         """Refresh every locked BOM cell from the model when this drawing belongs to the Fusion read beside it
         (same part number, or the drawing was made in that read). Typed MFR P/N stay; added, changed and removed
@@ -375,7 +375,7 @@ class Session(object):
             self.selected_row = key
             return {'key': key}
         if name == 'edit_bom_mfr':
-            # The one typed BOM cell (ADR-133): engineers only, one undo step.
+            # The one typed BOM cell (ADR-134): engineers only, one undo step.
             return self._engine('edit_bom_row', {'key': a.get('key') or self.selected_row, 'mfr': a.get('mfr')})
         if name == 'set_view_display':
             return self._set_view_display(a)
