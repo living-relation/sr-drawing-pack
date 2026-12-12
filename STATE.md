@@ -2,7 +2,7 @@
 Repo: sr-drawing-pack
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: 9cceafb
-Updated: 2026-12-12 -- Claude Code (ADR-135 X6a dims tied to the model, smart dimension, units, Update views)
+Updated: 2026-12-12 -- Claude Code (X6a thread): ADR-135 dims tied to the model; v0.2.0 tagged, 0.2.1-dev
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines
@@ -18,8 +18,8 @@ Updated: 2026-12-12 -- Claude Code (ADR-135 X6a dims tied to the model, smart di
 - Detail: none. Install-step sheets (ADR-085) wait on saving explode edits (ADR-129) to IAP's explode file (BACKLOG).
 
 ## Next Single Step
-- [NEXT] Daniel merges batch PR #133 feat/claude/drawing-pack -> main (merge commit, keep the branch); then tag
-  engine v0.2.0 and move the IAP pin (BACKLOG ADR-127).
+- [NEXT] Move IAP's engine pin to v0.2.0 (infra/server-setup/scad-drawing-engine.txt, IAP PR into dev; Daniel
+  merges) and deploy it to staging. v0.2.0 tagged 2026-12-12 on main c06a695.
 
 ## Pointers
 - Backlog: BACKLOG.md
