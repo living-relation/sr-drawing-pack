@@ -2,16 +2,16 @@
 Repo: sr-drawing-pack
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: 9cceafb
-Updated: 2026-12-12 -- Claude Code (after PRs #115-#127; ADR-128 editor sign-in #127, ADR-129 3D explode window #126; #117 still open)
+Updated: 2026-12-12 -- Claude Code (Daniel's 12-12 answers saved: ADR-131 X4a + BOM link; BOM K1/N4/model-change gaps in BACKLOG)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": the SR Drawing button makes the whole first package (ADR-085)
   on exact lines (ADR-083), BOM per N4 (ADR-088), proven on the ADR-080 test set. This repo is its own repo and holds
   the one engine, add-in and editor (ADR-104); the IAP runs a pinned release of it, never a copy (ADR-103). The IAP
-  sparkCAD vault is the only vault (ADR-102); Save to vault goes only through `scad_addin_save` (ADR-107). 3D viewing
-  is sparkCAD's viewer (ADR-105). The IAP planner is the one explode planner (ADR-108).
-- RULES (Daniel 12-12): no engine DXF, shop DXF is Fusion's (ADR-127); only sparkCAD Engineers edit, one 12 h sign-in (ADR-128).
-- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-129; SparkCAD system map (Build plan, Phase 1)
+  sparkCAD vault is the only vault (ADR-102); Save to vault only via `scad_addin_save` (ADR-107). 3D viewing is
+  sparkCAD's viewer (ADR-105). The IAP planner is the one explode planner (ADR-108).
+- RULES (Daniel 12-12): no engine DXF (ADR-127); Engineers only, 12 h sign-in (ADR-128 X1a); BOM link + editor states (ADR-131 X4a).
+- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-131; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
 - Status: NONE
@@ -24,7 +24,7 @@ Updated: 2026-12-12 -- Claude Code (after PRs #115-#127; ADR-128 editor sign-in 
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: full handoff in archives/STATE-handoff-sr-drawing-pack-20261211.md
-- Latest_ADR: ADR-129 (3D explode window, PR #126); ADR-128 editor sign-in (PR #127)
+- Latest_ADR: ADR-131 (X4a named states, BOM link); ADR-130 is open in PR #128
 - Last_Cleanup: 2026-12-12 @ b1b6e28; workstation-core 6da010d (core version)
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: V1
