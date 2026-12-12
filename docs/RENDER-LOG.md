@@ -57,6 +57,25 @@ fields from file properties and the signed-in user's initials.
   0.00. Draft quality one new front view: AOI 12.1 (exact 13.3), RTR V2 11.5 (exact 23.0).
 - Open: a brand-new exact view on a big assembly is not yet "live" (BACKLOG 2026-12-12); re-time on Daniel's PC.
 - Tests: 644 passed, 2 skipped (full suite, `tests/test_xq_view_reuse.py` new); `tools/check.py` PASS.
+## 2026-12-12 · FH-200, AOI, RTR V2 · Exploded views on the sheet (ADR-123)
+- Folder: `renders/2026-12-12-exploded-views/`: `<model>-modes-grid.png` (the "Exploded" view in hidden lines removed,
+  hidden lines visible, wireframe, shaded with edges; Simple lines), `fh200-lines-*.png` (Exploded and Exploded every
+  part with Simple, All and Off lines), `aoi-views-*.png` (every part; Jetson AI controller; FluidNC 6Pack driver,
+  All lines), `rtr-views-*.png` (every part; Z assembly; gantry; X carriage, All lines), the PDFs, `run.log`,
+  `editor-fh200-*.png` (the editor in Chromium: cards, placed view, All lines, one hand line) and `ui-check.js.txt`.
+- Method: `dev/exploded_demo.py <step> <plan.json> <out.pdf>`; plans from sparkCAD's planner (IAP dev 850c31b, built
+  with `tools/explode_bundle/build.sh`) run with Node on the engine's copy (`dev/explode_plan.cjs`). XQ exact,
+  trimetric, tangents visible, small parts 2 %. Machine: cloud container, 4 CPU, `xvfb-run -a`. Code:
+  `claude/project-thread-vtliso`.
+- Times: copy FH-200 1.6 s, RTR V2 91 s, AOI 103 s (first open only, cached); plan FH-200 1.5 s (12 parts), RTR V2
+  20 s (131), AOI 85 s (1,089); views: FH-200 4 modes 20 s, AOI one view 66 s cold (122 s before the repeated-solid
+  build was used for moved solids) and about 25 s with its build cached, AOI 3 group views 130 s, RTR V2 4 modes 79 s.
+- Result: every part moves along model axes; smart lines run from each part's home to where it lands, in thin chain
+  lines; subassemblies move as blocks in "Exploded"; group views show only their parts.
+- Defects / leftovers: smart lines are drawn over parts (no break where a part hides them); FH-200 wireframe shows
+  the clamp with broken arcs (check against the assembled wireframe view); RTR V2 "Exploded" only moves the motors
+  out (the frame and gantry stay, as in the sparkCAD viewer); demo fit picks small scales (AOI 1:10).
+
 ## 2026-12-12 · FH-201, FH-200, AOI · Model views panel (ADR-120)
 - Folder: `renders/2026-12-12-model-views/`: `<model>-panel.png` (the panel, all 8 standard views + one custom view),
   `<model>-editor-placed-and-projected.png` (whole editor), `<model>-sheet2.png` (sheet 2 only).

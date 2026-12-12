@@ -30,3 +30,4 @@ venv/
 *.x_t
 *.sat
 .tools/
+tools/explode_bundle/iap/

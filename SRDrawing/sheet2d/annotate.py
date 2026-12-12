@@ -24,7 +24,7 @@ Rules (Daniel, Nov 22 2026):
 """
 import math
 
-VIEW_KINDS = ('standard', 'detail', 'section', 'auxiliary')
+VIEW_KINDS = ('standard', 'detail', 'section', 'auxiliary', 'exploded')
 
 # Default projected and pictorial views. These never get a name label.
 DEFAULT_VIEW_NAMES = frozenset((
@@ -187,6 +187,8 @@ def view_caption(el, sheet_scale):
     if kind == 'section':
         head = 'SECTION %s-%s' % (letter, letter) if letter else (label or 'SECTION')
         return [head] + ([scale_line] if scale_line else [])
+    if kind == 'exploded':  # ADR-123
+        return [label or 'EXPLODED VIEW'] + ([scale_line] if scale_line else [])
     want = bool(el.get('show_label'))
     lines = []
     if want and label:
