@@ -13,6 +13,7 @@
 --port     default 8770. A busy port is refused; with --open a free port is picked instead.
 
 Standard library only; bound to 127.0.0.1. Opened from Fusion by generate_sheet.launch_editor.
+The page asks for the sparkCAD sign-in first; only sparkCAD Engineers can edit (ADR-128, drawing_editor/access.py).
 """
 import argparse
 import json
@@ -28,6 +29,7 @@ _ADDIN = os.path.dirname(_HERE)
 if _ADDIN not in sys.path:
     sys.path.insert(0, _ADDIN)
 
+from drawing_editor.access import AccessError  # noqa: E402
 from drawing_editor.session import Session  # noqa: E402
 
 STATIC = {'/': ('index.html', 'text/html; charset=utf-8'), '/index.html': ('index.html', 'text/html; charset=utf-8'),
@@ -88,6 +90,8 @@ def _handler(ses, lock):
                         return self._send(200, ses.scene())
                     except ValueError as exc:
                         return self._send(400, {'error': str(exc)})
+            if url.path.startswith('/api/') and url.path != '/api/scene' and not ses.can_view():
+                return self._send(403, {'error': 'sign in first'})   # ADR-128
             if url.path == '/api/model-views':
                 # No lock: the Model views panel is drawn in the background (ADR-120); its pictures are read as
                 # they are, so the page can show them while a long command runs.
@@ -130,6 +134,9 @@ def _handler(ses, lock):
                 try:
                     result = ses.command(body.get('command'), body.get('args') or {})
                     scene = ses.scene(result)
+                except AccessError as exc:
+                    # ADR-128: not allowed, or the sign-in is over; the page shows the sign-in card or banner.
+                    return self._send(403, dict(ses.scene(), error=str(exc)))
                 except ValueError as exc:
                     return self._send(400, {'error': str(exc)})
             self._send(200, scene)
@@ -162,21 +169,31 @@ def source_of(step):
     return {'step_name': os.path.basename(step), 'step_sha256': step_fingerprint(step)}
 
 
-def session_from_args(args):
+def sign_in_gate(environ=None):
+    """The editor's sign-in gate (ADR-128), with the sign-in the Fusion add-in handed over, when it did."""
+    from drawing_editor import access
+    from srdp_lifecycle import vault_client
+    gate = access.from_settings()
+    gate.adopt(vault_client.read_hand_over(environ))
+    return gate
+
+
+def session_from_args(args, gate=None):
     step = _model(args.fusion, args.step)
     from srdp_lifecycle.flow import load_work
     work = load_work(args.fusion) if args.fusion else None
     if args.drawing:
         from drawing_editor import docio
         opened = docio.open_file(args.drawing)
-        return Session(opened['document'], path=args.drawing, step=step, source=opened['source'], work=work)
+        return Session(opened['document'], path=args.drawing, step=step, source=opened['source'], work=work,
+                       access=gate)
     if args.sample or not step:
         from sheet2d.sample import build_sample
-        return Session(build_sample(), step=step, out_dir=args.out)
+        return Session(build_sample(), step=step, out_dir=args.out, access=gate)
     from sheet2d.viewsheet import build_step_sheet
     title = os.path.splitext(os.path.basename(os.path.normpath(args.step or args.fusion)))[0].upper()
     doc, _report = build_step_sheet(step, title)
-    return Session(doc, step=step, out_dir=args.out, source=source_of(step))
+    return Session(doc, step=step, out_dir=args.out, source=source_of(step), access=gate)
 
 
 def main(argv=None):
@@ -189,7 +206,7 @@ def main(argv=None):
     ap.add_argument('--open', action='store_true')
     ap.add_argument('--port', type=int, default=DEFAULT_PORT)
     args = ap.parse_args(argv)
-    ses = session_from_args(args)
+    ses = session_from_args(args, sign_in_gate())
     ses.panel.start()  # the Model views panel fills in the background (ADR-120)
     ses.explode.start()  # and the model copy its exploded views are planned on (ADR-123)
     try:
