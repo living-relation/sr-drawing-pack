@@ -1,30 +1,50 @@
 #!/bin/sh
-# Build the explode planner the drawing editor runs (ADR-123, W4a): sparkCAD's own planner (IAP
-# apps/spark_cad/src/features/viewer3d/data/*.ts, never edited here) plus drawing.ts, as one plain script.
-# The built copy is committed (SRDrawing/drawing_editor/static/explode-planner.js) and ships with the editor and the
-# engine release. Its banner names the IAP commit and the sha256 of each sparkCAD file it holds; the IAP's
-# scripts/deploy_scad_drawing_worker.sh refuses a pinned release whose copy differs from sparkCAD's planner, so
-# rebuild and commit it whenever those files change on IAP dev (same PR as the next engine release).
+# Build the two scripts the drawing editor runs from sparkCAD's own viewer code (ADR-123, ADR-129, W4a):
+#   - explode-planner.js (global SRExplode): sparkCAD's explode planner, groups and smart lines (viewer3d/data) plus
+#     drawing.ts; the editor runs it in a Web Worker to plan exploded views.
+#   - explode-editor.js (global SRExplode3D): sparkCAD's 3D scene (viewer3d/presentation/cad-scene.ts, with three.js)
+#     plus explode3d.ts; the editor's 3D explode window (ADR-108 Phase 2).
+# sparkCAD's files are copied unchanged (never edited here). Both built scripts are committed in
+# SRDrawing/drawing_editor/static and ship with the editor and the engine release. Each banner names the IAP commit and
+# the sha256 of every sparkCAD file it holds; the IAP's scripts/deploy_scad_drawing_worker.sh refuses a pinned release
+# whose planner copy differs from sparkCAD's planner, so rebuild and commit both whenever those files change on IAP dev.
 #
-#   tools/explode_bundle/build.sh <IAP viewer3d data folder> <IAP commit> [out.js]
+#   tools/explode_bundle/build.sh <IAP apps/spark_cad/src/features/viewer3d folder> <IAP commit> [out folder]
 #
-# Needs Node and esbuild (esbuild on PATH, else npx esbuild). The IAP files are copied into
-# tools/explode_bundle/iap/ (git-ignored).
+# Needs Node and esbuild (esbuild on PATH, else npx esbuild). three.js is installed into tools/explode_bundle/node_modules
+# (git-ignored) at THREE_VERSION, which must match "three" in IAP apps/spark_cad/package.json. The sparkCAD files are
+# copied into tools/explode_bundle/iap/ (git-ignored).
 set -eu
+THREE_VERSION=0.186.1
 here=$(cd "$(dirname "$0")" && pwd)
 src=$1
 commit=$2
-out=${3:-$here/../../SRDrawing/drawing_editor/static/explode-planner.js}
-mkdir -p "$here/iap"
-for f in cad-model explode-plan explode-groups explode-file explode-steps view-copy; do
-  cp "$src/$f.ts" "$here/iap/$f.ts"
-done
-sums=$(cd "$here/iap" && sha256sum cad-model.ts explode-plan.ts explode-groups.ts explode-file.ts explode-steps.ts view-copy.ts | sed 's/^/\/\/   /')
+out=${3:-$here/../../SRDrawing/drawing_editor/static}
+DATA="cad-model explode-plan explode-groups explode-file explode-steps view-copy"
+rm -rf "$here/iap"
+mkdir -p "$here/iap/data" "$here/iap/presentation"
+for f in $DATA; do cp "$src/data/$f.ts" "$here/iap/data/$f.ts"; done
+cp "$src/presentation/cad-scene.ts" "$here/iap/presentation/cad-scene.ts"
+if [ "$(node -p "try{require('$here/node_modules/three/package.json').version}catch(e){''}")" != "$THREE_VERSION" ]; then
+  npm install --prefix "$here" --no-save --no-audit --no-fund "three@$THREE_VERSION" >/dev/null
+fi
+sums() { (cd "$here/iap" && for f in "$@"; do sha256sum "$f" | sed 's#^\([0-9a-f]*\)  .*/\(.*\)$#//   \1  \2#'; done); }
+esb="npx --yes esbuild"; command -v esbuild >/dev/null && esb=esbuild
+
+data_sums=$(sums $(for f in $DATA; do echo "data/$f.ts"; done))
 banner="// SR Drawing explode planner (ADR-123): sparkCAD's explode planner, groups and smart lines (IAP commit $commit,
 // apps/spark_cad/src/features/viewer3d/data) and tools/explode_bundle/drawing.ts. Built by tools/explode_bundle/build.sh.
 // sha256 of the sparkCAD files:
-$sums"
-esb="npx --yes esbuild"; command -v esbuild >/dev/null && esb=esbuild
+$data_sums"
 $esb "$here/drawing.ts" --bundle --format=iife --global-name=SRExplode --target=es2020 \
-  --banner:js="$banner" --outfile="$out" --log-level=warning
-echo "built $out"
+  --banner:js="$banner" --outfile="$out/explode-planner.js" --log-level=warning
+echo "built $out/explode-planner.js"
+
+scene_sums=$(sums presentation/cad-scene.ts data/cad-model.ts data/explode-steps.ts data/view-copy.ts data/explode-groups.ts)
+banner="// SR Drawing 3D explode window (ADR-129): sparkCAD's 3D viewer scene (IAP commit $commit,
+// apps/spark_cad/src/features/viewer3d) with three.js $THREE_VERSION (MIT) and tools/explode_bundle/explode3d.ts.
+// Built by tools/explode_bundle/build.sh. sha256 of the sparkCAD files:
+$scene_sums"
+$esb "$here/explode3d.ts" --bundle --format=iife --global-name=SRExplode3D --target=es2020 --minify \
+  --legal-comments=inline --banner:js="$banner" --outfile="$out/explode-editor.js" --log-level=warning
+echo "built $out/explode-editor.js"

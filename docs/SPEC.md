@@ -149,7 +149,9 @@ so, and the add-in has one button only:
 - Exploded views on sheets (ADR-108 Phase 3, ADR-123): sparkCAD's planner runs in the editor on the engine's own
   copy of the model; the view is drawn from the model with the parts moved, smart explode lines Simple / All / Off,
   hand-drawn lines kept over a redraw. The planner ships with the editor as a built copy that names the sparkCAD files
-  it holds (W4a); the IAP deploy refuses a release whose copy differs. **GAP** editing the explode itself (Phase 2).
+  it holds (W4a); the IAP deploy refuses a release whose copy differs. The engineer edits a placed exploded view in
+  the 3D explode window (ADR-129): axis-locked drag adds a step, step list, undo, per-part line picks; hand edits stay
+  over a model change. **GAP** the edited explode in sparkCAD's viewer; engineer-made groups.
 
 ## Interfaces
 
