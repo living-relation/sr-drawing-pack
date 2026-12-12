@@ -42,6 +42,21 @@ fields from file properties and the signed-in user's initials.
   balloon removed, item gaps closed, typed MFR P/N kept while the part's value changed; Mark checked clears a flag.
 - Open: views are not redrawn from the new model on reopen (SPEC step 8 views, BACKLOG 2026-12-12).
 
+## 2026-12-12 · FH-201, FH-200, AOI, RTR V2 · first-draft auto layout from handbuilt-cad (ADR-121)
+- Folder: `2026-12-12-auto-layout/` (before/after side by side per model, after PDFs, run scripts).
+- Machine: cloud container, 4 CPU, `xvfb-run -a`, cadquery-ocp 8.0.1.1 + vtk. Initials DG from the setting.
+- Code: before `1ded19a` (feat/claude/drawing-pack); after this branch.
+- Times (s, whole button step, cold cache): FH-201 13.3 -> 19.3 (hole finder reads the STEP again, about 5 s);
+  FH-200 19.8 -> 14.7; AOI 126.5 -> 84.7.
+- RTR V2 (STEP from the work PC, gz sha256 6b77c04a...): 126.3 -> 91.7 s cold.
+- Balloons on sheet 1 (placed / overlaps / crowded / crossings): FH-200 8/0/1/9 -> 8/0/0/0; AOI 18/0/1/36 -> 20/0/0/0;
+  RTR V2 52/0/23/376 -> 53/0/9/0 (the 9: tips under 2.4 mm apart on the small carriage parts at 1:20).
+  Layout warnings (DRAWING-RULES 13a): 0 on all three.
+- Results: FH-201 is a part drawing (no BOM or balloon), overall dims 120 / 37.8 / 120, four hole callouts, centre
+  marks; FH-200 and AOI get reference overall dims in parentheses; BOM names COMPOUND and `=>[0:1:1:7]` gone; DRAWN
+  filled, REV and APPROVED BY blank.
+- Defects left: FH-200 item 6 hidden in the trimetric (no balloon); FH-201 off-axis side holes get no callout;
+  CBORE / CSK printed as words; RTR V2 still has 9 crowded tip pairs on the carriage.
 ## 2026-12-12 · FH-200, RTR V2, AOI · 3D explode window (ADR-129)
 - Folder: `2026-12-12-explode-window/` (per model: 1 sheet before, 2 window, 3 dragging, 4 after drag, 5 sheet after).
 - Input: FH-200 STEP (1:2), RTR V2 servo STEP (1:10), AOI enclosure STEP (1:10). Code: sr-drawing-pack
@@ -83,6 +98,7 @@ fields from file properties and the signed-in user's initials.
   0.00. Draft quality one new front view: AOI 12.1 (exact 13.3), RTR V2 11.5 (exact 23.0).
 - Open: a brand-new exact view on a big assembly is not yet "live" (BACKLOG 2026-12-12); re-time on Daniel's PC.
 - Tests: 644 passed, 2 skipped (full suite, `tests/test_xq_view_reuse.py` new); `tools/check.py` PASS.
+
 ## 2026-12-12 · FH-200, AOI, RTR V2 · Exploded views on the sheet (ADR-123)
 - Folder: `renders/2026-12-12-exploded-views/`: `<model>-modes-grid.png` (the "Exploded" view in hidden lines removed,
   hidden lines visible, wireframe, shaded with edges; Simple lines), `fh200-lines-*.png` (Exploded and Exploded every

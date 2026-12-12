@@ -80,8 +80,8 @@ class Session(object):
         rows are flagged. Not an undo step: the BOM always follows the model."""
         self.bom_note = None
         read = self.model_read
-        if not read:
-            return None
+        if not read or not self.doc.get('bom'):
+            return None      # no model beside it, or a part drawing (no BOM, ADR-121)
         from generate_sheet import drawing_number, model_bom_rows, view_step
         pn = ((self.doc.get('properties') or {}).get('pn') or '').strip()
         made_here = bool(self.path) and os.path.normcase(os.path.dirname(os.path.abspath(self.path))) == \

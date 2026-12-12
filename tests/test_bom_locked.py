@@ -211,3 +211,13 @@ def test_another_designs_drawing_is_never_refreshed_from_this_model(tmp_path, do
     path = _save(other, str(tmp_path / 'saved' / 'ASY-0099.json'))
     ses = Session(other, path=path, work=flow.load_work(folder))
     assert ses.doc['bom'] == other['bom'] and ses.bom_note is None and not ses.dirty
+
+
+def test_a_part_drawing_gets_no_bom_from_a_refresh(tmp_path):
+    # A part drawing has no BOM (ADR-121); opening it beside its read must not add one.
+    folder = _read(str(tmp_path / 'read4'), [_rec(name='Bracket', part_number='PRT-0007', is_root=True)], ['Bracket'])
+    doc = execute(None, 'add_sheet', {'id': 's1', 'name': 'Sheet 1'})['document']
+    doc = execute(doc, 'set_title', {'field': 'pn', 'value': 'PRT-0007'})['document']
+    path = _save(doc, str(tmp_path / 'read4' / 'PRT-0007.json'))
+    ses = Session(doc, path=path, work=flow.load_work(folder))
+    assert ses.doc['bom'] == [] and ses.bom_note is None

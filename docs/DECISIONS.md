@@ -400,6 +400,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: four modes; the current names.
 - Supersedes: the four-mode list of ADR-040 and the per-model pick of ADR-045.
 - Reopen if: none.
+
 ## ADR-049: Every method must make working views before the pick (2026-11-24, Daniel, H56)
 - Status: Accepted
 - Context: UHQ and FAST lost outlines on the CC-500 pendant; HQ bowed the AOI yoke slots. Daniel will not pick two modes (ADR-048, H55) until every method has had the chance to make working views.
@@ -407,6 +408,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: picking from results where a method failed for a fixable reason.
 - Supersedes: none; works with ADR-048.
 - Reopen if: none.
+
 ## ADR-050: PDM shell STEP skipped for now (2026-11-24, Daniel, H53)
 - Status: Accepted
 - Context: The PDM STEP in the models folder (`custom-pdm-enclosure-revF`) holds only the assembly tree; its parts are external references to `Parts/*.stp`, which render_modes.py does not read.
@@ -414,6 +416,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: teaching the renderer to load external references now (H53a).
 - Supersedes: the PDM part of ADR-046.
 - Reopen if: the PDM work settles (ADR-047) or the drawing app must read STEP files with external references.
+
 ## ADR-051: A drawing that takes over 2 minutes fails (2026-11-24, Daniel)
 - Status: Accepted
 - Context: UHQ timed out or ran 6-20 minutes on large assemblies (docs/RESEARCH.md, "All render tests compared"). Daniel: any size model must become an engineering drawing; size is never the reason, the method or the code is.
@@ -421,6 +424,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: per-view timeouts that leave views empty; judging speed with the STEP read left out.
 - Supersedes: the 600 s per-view UHQ timeout of ADR-049, as a pass mark.
 - Reopen if: none.
+
 ## ADR-052: Two render modes: Exact Lines and Quick Look (2026-11-25, Daniel, B1a)
 - Status: Accepted
 - Context: The fix2 and XQ runs (docs/RESEARCH.md) left one method that is both the fastest and the most exact: XQ, exact
@@ -431,6 +435,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: XQ with HQ as the fast mode (B1b); XQ only (B1c).
 - Supersedes: the four modes of ADR-040 and the per-model pick of ADR-045; settles ADR-048.
 - Reopen if: a model shows a defect Exact Lines cannot fix, or Quick Look is not much faster on large models.
+
 ## ADR-053: STEP read cached by file hash (2026-11-25, Daniel, B5a)
 - Status: Accepted
 - Context: The STEP read was 48 % of the worst XQ time (CC-000: 42 s of 88 s), on one core; open-source OCCT has no
@@ -441,6 +446,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: parallel STEP read in worker processes (B5b, kept as a later option); no cache (B5c).
 - Supersedes: none.
 - Reopen if: the cache folder grows too large (no clean-up yet; BACKLOG).
+
 ## ADR-054: Fusion Desktop app lock is back (2026-11-25, Daniel, B3a)
 - Status: Accepted
 - Context: AGENTS.md said the Fusion lock was retired (2026-11-22), but the workstation session hook now adds a
@@ -450,6 +456,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: keeping the lock retired in this repo (B3b).
 - Supersedes: the 2026-11-22 "Fusion lock retired" line in AGENTS.md.
 - Reopen if: the workstation drops the lock.
+
 ## ADR-055: Act on the one real choice (2026-11-25, Daniel)
 - Status: Accepted
 - Context: Daniel: no reason to ask everything.
@@ -631,6 +638,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: writing the earlier kinds into Fusion (a half-numbered design); hiding the numbers.
 - Supersedes: none.
 - Reopen if: the vault gets one reserve call for several kinds, or a release call that hands numbers back.
+
 ## ADR-074: View display modes like SolidWorks, per view (2026-11-30, Daniel, F3)
 - Status: Accepted
 - Context: PR #53 added wireframe, which clashed with ADR-033 ("no hidden lines"). Daniel wants the full set of SolidWorks drawing display modes.
@@ -1124,7 +1132,6 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   note when moved; leaders on rev markers.
 - Supersedes: none. Adds to ADR-098 and ADR-099.
 - Reopen if: none.
-
 
 ## ADR-101: One explode planner for drawings and the 3D viewer, picked by a side-by-side test (2026-12-08, Daniel, S4a)
 - Status: Accepted. Side-by-side test run 2026-12-08 (render log entry and project files
@@ -1646,6 +1653,51 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: Daniel wants the views made on Fusion save, or a Named View's direction does not match the STEP's axes
   on a real design (Y-up designs: check on the next live Fusion test).
 
+## ADR-121: The first draft is laid out the handbuilt-cad way: overall dims, hole callouts, centre marks, balloons on their part's line with no crossing leaders, DRAWN filled (2026-12-12, Daniel, V5a)
+- Status: Accepted (built on `claude/project-thread-ewlphj`, PR into `feat/claude/drawing-pack`).
+- Context: the 2026-12-11 test (handbuilt-cad exact HLR vs our XQ views) found the lines nearly the same but
+  handbuilt-cad's automatic drafts far more finished: clean balloon leaders, overall dimensions, hole callouts. Daniel
+  (V5a): port its automatic drafting into our fast engine so the SR Drawing button's first draft is nearly done; the
+  engineer polishes in the editor. Daniel: "Dimensions must follow rules in handbuilt CAD drawings engine. Same rules
+  for most drawing elements ... Only parts get full dimensions. Assemblies may get reference dimensions overall only."
+  And: "Title block only shows a blank rev block until approval. The rest of the title block should be complete
+  except for the approved by and approved date and Rev letter."
+- Decision (each item names the handbuilt-cad rule or function it follows; ported with credit, never imported, ADR-009):
+  - Part or assembly: one solid with quantity 1 is a part drawing. A part drawing has no BOM and no balloon
+    (`part.make_part`); its material goes in the title block, and MATERIAL says SEE BOM only when there is a BOM.
+  - Overall dimensions (`part.make_part`, CAD-RULES 9 and 10, ADR-006): width below the front view, height left of
+    it, depth below the right view, 9 mm out. A part's are real sizes (two decimals, trailing zeros dropped); an
+    assembly's are reference sizes in parentheses (one decimal) and the only dimensions it gets. A side that runs
+    into the border, title block, tolerance block, rev log, BOM, another view or a view caption gives way to the
+    opposite side (`sheet2d.autodims.overall_dims`).
+  - Hole callouts on part drawings (`feat.analyze`, `part.hole_callouts`, DRAWING-RULES 21a): round holes along the
+    model axes are grouped by axis, entry side and text, each group called out once with its count (`4X`), in the
+    view that looks down its axis (Z top, Y front, X right). THRU has no depth; a blind hole gets its real depth;
+    counterbores and countersinks are extra lines (CBORE / CSK words until the symbols are drawn as vectors); a
+    counterbore on the far side says FAR SIDE. Thread depth is never invented. The text goes where nothing else is
+    (`part.place_leaders` cost search, `sheet2d.autodims.place_text`). Hole finding is `vieweng.holes` (OCP).
+  - Centre marks (DRAWING-RULES 15): on every circle and on arcs of 150 degrees or more in the flat views, one per
+    centre (`viewsheet.center_marks`, `dwg.centermark`). A view can turn them off (`center_marks: false`).
+  - Balloons (DRAWING-RULES 24 and 27, `asm.choose_anchors`, `asm.place_balloons`): each leader tip sits on its own
+    part's drawn outline (rim pixels of the part in the ID picture, snapped to a drawn line within 0.6 mm), tips at
+    least 4 mm apart; balloons take ring places in the order of their tips round the view, then any two crossing
+    leaders swap balloons until none cross. The view's SCALE caption is kept clear like any other blocker.
+  - STEP names: a type name a STEP writer gives an unnamed shape (COMPOUND, SOLID, ... with or without `:1`) never
+    names a BOM row; the parent's name is used (`vieweng.xq._generic`). The brep cache tag goes to r3.
+  - Title block: DRAWN (initials and today's date) is filled when the drawing is made, from the drawing-initials
+    setting (ADR-082's offline fallback until the IAP login gives them). REV, APPROVED BY and its date stay blank
+    until the vault stamps them at release; everything else is filled.
+  - Checks (DRAWING-RULES 13a, 27, 30): the drawing check now lists any element that touches the title block,
+    tolerance block, rev log or border, and per view the balloon pairs that overlap, crowd (tips under 2.4 mm) or
+    cross (`sheet2d.layoutcheck`).
+- Rejected: handbuilt-cad's exact HLR or build123d in the button (FH-200 744 s vs 9 s, 2026-12-11 test); hand-written
+  specs per drawing (the agent wrote those in handbuilt-cad; ours must be automatic); full dimensions on assemblies
+  (Daniel).
+- Supersedes: ADR-089 "Known limits" (leaders crossing, tip inside the face); ADR-097's "DRAWN comes from Rev A's BY
+  and date" (DRAWN is now filled at generation).
+- Reopen if: a part needs dimensions beyond the overall sizes and holes (ordinate or feature dimensions, threads,
+  off-axis holes: BACKLOG 2026-12-12), or the IAP login gives initials (switch DRAWN's source).
+
 ## ADR-122: Line tidy before drawing: one line per edge, ends that meet, loops that close (2026-12-12, Daniel: "Stray lines must be totally absent"; his idea 5)
 - Status: Accepted (built on `claude/project-thread-pqipb9`, PR into `feat/claude/drawing-pack`). Builds on ADR-119.
 - Context: after ADR-119 the views had no stray lines against the exact reference, but each line was still many
@@ -1685,6 +1737,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   "hair beside a drawn line" cover test (ate engraved letters on AOI and real lines on RTR V2). Both removed.
 - Supersedes: ADR-119's 0.1 px ring test (now 0.35 px). Tests: `tests/test_line_tidy.py` (18).
 - Reopen if: a real line goes missing, a loop that should close stays open, or a view grows a jog at a joint.
+
 ## ADR-125: Exact re-check of doubtful line bits on the true faces; contact lines and fillet curves kept; sharp detail views prototyped (2026-12-12, Daniel: "Your ideas ... Starting with your suggested 1")
 - Status: Accepted (built on `claude/project-thread-j6fhtd`, PR into `feat/claude/drawing-pack`). Detail-view part:
   prototype only (`dev/detail_sharp.py`), not wired into the editor.
@@ -1723,6 +1776,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   before testing (FH-200 top spent 1.4 s meshing two B-spline faces for 49 tests).
 - Supersedes: ADR-119's "Left" item (rims, arc) and its rejected "exact ray test on the mesh" (this tests true faces).
 - Reopen if: a real line goes missing on a test model, or Exact views pass the ADR-074 time limits.
+
 ## ADR-124: Views reuse finished work and run faster with the same math (2026-12-12, Daniel: cache each part's data so changing or adding one view does not redo the rest; run views on separate cores without losing quality; add a view fast enough to use live)
 - Status: Accepted (built on `claude/project-thread-xhy5y5`, PR into `feat/claude/drawing-pack`).
 - Context: after ADR-119 the model's build (triangles and sampled edges) was already saved and shared, yet every view
@@ -1758,6 +1812,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   arithmetic (squared distances, hand-written dot products), because the lines must stay the same to the last bit.
 - Supersedes: none (extends ADR-119's reuse and parallel views). Tests: `tests/test_xq_view_reuse.py`.
 - Reopen if: a reused view differs from a freshly drawn one, or the view cache grows past its limit.
+
 ## ADR-126: The engine says where the vault stamps REV, APPROVED BY and its date (2026-12-12, Daniel, V4a, W5a, W6a)
 - Context: a PDF made at Save to vault has the rev, approved-by and approved-date boxes empty until the vault approves
   (ADR-011); the title block is otherwise complete. At release sparkCAD writes those three into that PDF and does not
@@ -1985,6 +2040,20 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   released drawings and files in sparkCAD, which they already can (checked on staging 2026-12-12).
 - Supersedes: ADR-130; ADR-128's "Read-only: view only" line. ADR-128's sign-in, 12 h limit and Fusion hand-over stand.
 - Reopen if: someone other than an Engineer needs the editor for a job sparkCAD cannot do.
+## ADR-133: The Fusion Desktop app lock now lives in handbuilt-cad (2026-12-12, Daniel; first written 2026-12-10 in an unpushed workstation-core 7759ae2 refresh)
+- Status: Accepted
+- Context: ADR-054 points at the workstation `fusion-desktop` lock and AGENTS.md at workstation
+  `instructions/projects-AGENTS.md` section 5. Workstation D-2026-12-09-app-locks-moved-out moved both app locks
+  (Fusion Desktop, harness.design) to the handbuilt-cad plugin and dropped that section. The 12-10 refresh that
+  recorded this (then numbered ADR-118) was never pushed; the work-PC cleanup on 2026-12-12 found it (Daniel's pick:
+  keep what newer workstation-core installs do not cover, drop the rest).
+- Decision: The ADR-054 rule is unchanged (take `fusion-desktop` before a script run in the Fusion app or driving the
+  app, check in every 10 min, release when done). Only its home moves: handbuilt-cad `CAD-RULES.md` "App locks",
+  tool `tools/app-lock/app-lock.ps1`. AGENTS.md also gets the two question rules from that refresh (the ⭐ marker,
+  clear-winner picks), which the later 6da010d install did not carry into AGENTS.md.
+- Rejected: keeping the dead workstation pointer.
+- Supersedes: the lock location in ADR-054 (its rule stays).
+- Reopen if: the lock moves again or handbuilt-cad drops it.
 
 ## ADR-134: Every BOM cell is locked to the part files except MFR P/N; a model change refreshes the BOM (2026-12-12, Daniel; replaces K1 and N4's "any cell editable")
 - Status: Accepted (built on `claude/project-thread-37yzkw`, PR into `feat/claude/drawing-pack`).
