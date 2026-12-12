@@ -2,7 +2,7 @@
 Repo: sr-drawing-pack
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: 9cceafb
-Updated: 2026-12-12 -- Claude Code: ADR-135 dims (X6a); v0.2.0 tagged, 0.2.1-dev; X4a built (ADR-131)
+Updated: 2026-12-12 -- Claude Code: ADR-136 explode states to sparkCAD; ADR-135 dims (X6a); v0.2.0 tagged, 0.2.1-dev
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines
@@ -10,8 +10,9 @@ Updated: 2026-12-12 -- Claude Code: ADR-135 dims (X6a); v0.2.0 tagged, 0.2.1-dev
   release (ADR-103); IAP vault is the only vault (ADR-102, Save via `scad_addin_save` ADR-107); viewer ADR-105; planner ADR-108.
 - RULES 12-12: no engine DXF (127); Engineers edit, 12 h sign-in (128 X1a); Read-only gets nothing in the editor,
   uses sparkCAD (132); BOM link + named explode states (131 X4a, built); BOM locked except MFR P/N, refresh on model change (134);
-  dims tied to the model, smart dimension, units from the model, Update views (135 X6a).
-- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-135; SparkCAD system map (Build plan, Phase 1)
+  dims tied to the model, smart dimension, units from the model, Update views (135 X6a); Save to vault sends the
+  named explode states + their 3D copy, sparkCAD's viewer plays them (136).
+- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-136; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
 - Status: NONE
@@ -24,7 +25,7 @@ Updated: 2026-12-12 -- Claude Code: ADR-135 dims (X6a); v0.2.0 tagged, 0.2.1-dev
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: full handoff in archives/STATE-handoff-sr-drawing-pack-20261211.md
-- Latest_ADR: ADR-135 (dims tied to the model, smart dimension, units, Update views); ADR-134 (BOM lock)
+- Latest_ADR: ADR-136 (explode states to sparkCAD); ADR-135 (dims tied to the model)
 - Last_Cleanup: 2026-12-12 @ b1b6e28; workstation-core 6da010d (core version)
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: V1
