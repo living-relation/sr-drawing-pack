@@ -1,4 +1,4 @@
-"""Line tidy pass (ADR-121): lines that run out and back are drawn once, ends that belong together meet, touching
+"""Line tidy pass (ADR-122): lines that run out and back are drawn once, ends that belong together meet, touching
 polylines become one, laser outlines close, and a fitted arc never runs the wrong way round."""
 import math
 

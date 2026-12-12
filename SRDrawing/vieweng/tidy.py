@@ -1,4 +1,4 @@
-"""Tidy a view's lines before they are drawn (ADR-121): one line per edge, ends that meet, loops that close.
+"""Tidy a view's lines before they are drawn (ADR-122): one line per edge, ends that meet, loops that close.
 
 XQ traces each edge from samples, so a line that should meet its neighbour stops 1 to 3 depth pixels short (0.02 to
 0.05 mm on paper: unseen on a print, but a laser DXF outline never closes), one edge can come out as a chain that

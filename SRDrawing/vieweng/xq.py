@@ -515,7 +515,7 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
         lines.extend(thread_lines)
         thread_s = time.perf_counter() - t_thr
         if style != 'wireframe':
-            # One line per edge, ends that meet, loops that close (ADR-121).
+            # One line per edge, ends that meet, loops that close (ADR-122).
             lines = _tidy.join_ends(_clean_lines(_tidy.drop_retraces(lines, px), px), px)
         lines = apply_tangent(_thin_polylines(lines, SIMPLIFY_PX * px), view_tangents[name])
         us = [p[0] for line in lines for p in _pts_of(line)]
@@ -681,7 +681,7 @@ def _clean_lines(lines, px):
         covered = grid.near(pts, 1)
         if covered.any():
             if line.get('kind') != 'poly':
-                # A curve already drawn: the same ring again, or a tangent edge on a drawn line (ADR-121).
+                # A curve already drawn: the same ring again, or a tangent edge on a drawn line (ADR-122).
                 same = _same_ring(line, rings, SAME_RING_PX * px)
                 if covered.mean() >= 0.95 and (line.get('style') == 'thin' or same):
                     continue
@@ -691,7 +691,7 @@ def _clean_lines(lines, px):
                 else:
                     pieces = [(line, pts)]
             elif covered.all():
-                continue  # a short piece lying on drawn lines along its whole length (ADR-121)
+                continue  # a short piece lying on drawn lines along its whole length (ADR-122)
             else:
                 pieces = []
                 for run in _bool_runs(~covered, pts, DUP_RUN_PX * px, step):

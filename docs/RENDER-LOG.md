@@ -27,6 +27,18 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-12 · FH-201, FH-200, AOI, RTR V2, logo jig plate · line tidy (ADR-122), before/after
+- Folder: `renders/2026-12-12-line-tidy/` (`<model>-<mode>-compare.png` whole sheets, `z-*.png` zooms, `z-logojig-dxf.png`).
+- Machine: cloud container, 4 CPU, `xvfb-run -a`. XQ exact; modes visible, hidden_dashed, shaded (RTR V2 visible only;
+  wireframe is not tidied). Before = PR #115 head `7419ef5`; after = `claude/project-thread-pqipb9`.
+- Loose ends (4 views): FH-201 350 → 17, FH-200 1,205 → 21, AOI 2,272 → 108, RTR V2 4,022 → 27.
+- Lines per sheet: FH-201 548 → 290, FH-200 1,687 → 1,080, AOI 6,839 → 3,875, RTR V2 15,809 → 5,502.
+- Logo jig views DXF (plate 352 x 373 x 6.35 mm, hub model, exported read-only): loose ends 58 → 0.
+- Times (s, sheet): FH-201 11.0 → 9.3, FH-200 14.2 → 10.9, AOI 71.0 → 38.1 (first run cold), RTR V2 45.3 → 34.5.
+- Seen: FH-200 trimetric groove lines no longer broken; FH-201 top doubled tangent loop gone. Left: FH-200 top o-ring
+  outer rim still shows short gaps where it pinches against the next line (real visibility, not loose ends); hidden
+  lines are not tidied yet (BACKLOG).
+
 ## 2026-12-12 · FH-201, FH-200, AOI · Model views panel (ADR-120)
 - Folder: `renders/2026-12-12-model-views/`: `<model>-panel.png` (the panel, all 8 standard views + one custom view),
   `<model>-editor-placed-and-projected.png` (whole editor), `<model>-sheet2.png` (sheet 2 only).

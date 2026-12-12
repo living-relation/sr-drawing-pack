@@ -1638,3 +1638,43 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Supersedes: README "Not done yet" line on greyed left / bottom / back buttons; the editor's fixed projection table.
 - Reopen if: Daniel wants the views made on Fusion save, or a Named View's direction does not match the STEP's axes
   on a real design (Y-up designs: check on the next live Fusion test).
+
+## ADR-122: Line tidy before drawing: one line per edge, ends that meet, loops that close (2026-12-12, Daniel: "Stray lines must be totally absent"; his idea 5)
+- Status: Accepted (built on `claude/project-thread-pqipb9`, PR into `feat/claude/drawing-pack`). Builds on ADR-119.
+- Context: after ADR-119 the views had no stray lines against the exact reference, but each line was still many
+  pieces: an edge traced out and back (or a loop traced twice) came through as one polyline over itself, touching
+  pieces of one outline stayed separate, and ends stopped a hair short of the line they meet. Loose ends per 4 views
+  (an open end touching no other line): FH-201 350, FH-200 1,205, AOI 2,272, RTR V2 4,022. A views DXF of a laser
+  plate (logo jig, 6.35 mm, from the Sparkle Bots hub) had 58 loose ends, so its cut outlines did not close.
+  Fitted arcs were checked for the wrong sweep (ADR-116): 0 wrong of 20 / 56 / 154 on FH-201 / FH-200 / RTR V2.
+- Decision: a tidy pass per view, every display mode but wireframe, on visible and tangent lines (`vieweng/tidy.py`):
+  - Retraces drawn once (`drop_retraces`, before `_clean_lines`): a stretch of a polyline that passes within 0.5 px of
+    an earlier part of the same polyline (more than 4 px back along it, for 6 px or more) is cut out, and the short
+    hook where the second pass starts is cut off, so the kept pass ends at its turn. The test is tight on purpose:
+    the two sides of an engraved letter's stroke lie a pixel or more apart and both stay.
+  - Ends meet (`join_ends`, after `_clean_lines`): same-style ends within 4 px meet at their middle (a polyline end
+    moves onto an arc end; arcs never move); two ends that touch nothing at all, within 8 px, are bridged; an end
+    short of a line's side is extended onto it, or onto that line's loose end when one lies within 30 px along it
+    (a sharp tip closes at its point).
+  - One polyline per chain: polylines whose ends meet two by two, same style, become one, closed when it comes back
+    to its start. A tee (an end on another line's side) never joins through.
+  - Specks and staples: an open polyline under 15 px is dropped when no end touches another line, or when both ends
+    touch the same line close together along it (a staple); a rung across a loop stays.
+  - `_clean_lines`: a tangent arc lying on a drawn line is dropped; a ring copy within 0.35 px is dropped (was 0.1 px:
+    fitted copies sit up to 0.3 px off; a counterbore's rings are 0.8 px or more apart and both stay); a short piece
+    lying on drawn lines along its whole length is dropped; a half-covered repeat of a ring keeps only its new part.
+  - `_true_fit` keeps a fitted arc only when every point of its chain lies inside the arc's sweep (guard for ADR-116).
+  - Thread symbol lines (ADR-096) and hidden lines are left as made.
+- Results (cloud, 4 cores, XQ exact, visible; before = PR #115 head): loose ends over 4 views FH-201 350 to 17,
+  FH-200 1,205 to 21, AOI 2,272 to 108, RTR V2 4,022 to 27. Lines per sheet FH-201 548 to 290, FH-200 1,687 to 1,080,
+  AOI 6,839 to 3,875, RTR V2 15,809 to 5,502. Logo jig views DXF 58 to 0 loose ends (test plate 6 to 0). No real line
+  lost: every before-line stretch farther than 2 px from all after-lines was checked; what is left is under 5 px
+  (0.1 mm on paper), mostly a tiny triangulated scribble on RTR V2. Views time unchanged (FH-201 7.4 s, FH-200 9.5 s,
+  AOI 37 s, RTR V2 32 s). Renders: `docs/RENDER-LOG.md` 2026-12-12 (line tidy).
+- Scope: the closed laser loops come from the same view lines that feed the views-only DXF (ADR-116); no new DXF
+  path. A tidied end moves at most 4 depth px (about 0.08 mm on paper), so the views DXF is still a drawing, not a
+  cut file: a true cut file comes from the model's exact flat outline (BACKLOG).
+- Rejected: cutting lines into fixed-length pieces and splitting at every turn-back (left jogs and fragments); a
+  "hair beside a drawn line" cover test (ate engraved letters on AOI and real lines on RTR V2). Both removed.
+- Supersedes: ADR-119's 0.1 px ring test (now 0.35 px). Tests: `tests/test_line_tidy.py` (18).
+- Reopen if: a real line goes missing, a loop that should close stays open, or a view grows a jog at a joint.

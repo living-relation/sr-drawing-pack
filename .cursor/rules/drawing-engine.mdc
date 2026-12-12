@@ -25,9 +25,9 @@ Where this file and `docs/DECISIONS.md` disagree, DECISIONS wins. Sheet layout r
 - The user picks each view's scale. Lines shorter than the minimum paper length are dropped.
 - No stray lines (ADR-119): a fitted curve is kept only if it stays within 1 px of its samples (2 px for
   silhouettes); every curve is sampled within the deflection, S-bends included; a line drawn twice is drawn once (a
-  circle only when it lies on another within 0.35 px, so a counterbore keeps both rings; ADR-121); a short line with a free end
+  circle only when it lies on another within 0.35 px, so a counterbore keeps both rings; ADR-122); a short line with a free end
   is dropped. A patch-made round body (no flat face, 8+ faces, smooth joints: a segmented o-ring) draws as outline.
-- Line tidy (ADR-121), every view but wireframe: a line that runs back over itself is drawn once; ends within 4 px
+- Line tidy (ADR-122), every view but wireframe: a line that runs back over itself is drawn once; ends within 4 px
   meet (a true curve never moves), ends that touch nothing within 8 px are bridged, a sharp tip closes at its point;
   touching polylines of one style become one and a laser outline is closed loops; a short piece lying on drawn
   lines, a staple on one line or a speck touching nothing is dropped; a tangent curve on a drawn edge is dropped;
