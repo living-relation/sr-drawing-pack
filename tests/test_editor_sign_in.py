@@ -3,7 +3,6 @@ users only look; anyone else is told they have no access. The server decides the
 and lasts until the editor closes or sign_in_hours pass. The fake platform is the one in test_vault_client.py."""
 import json
 import os
-import re
 import time
 import urllib.error
 import urllib.request
@@ -84,14 +83,17 @@ def test_an_engineer_can_do_everything(server):
     assert gate.vault_client() is gate.client
 
 
-def test_a_reader_only_looks(server):
+def test_a_reader_gets_nothing_in_the_editor_only_a_link_to_sparkcad(server):
+    # Daniel 2026-12-12 (ADR-130): compliance, Read-only users view and download drawings in sparkCAD only.
     gate = _gate(server)
     state = gate.sign_in('reader@spark.test', 'pw')
-    assert state['can_view'] and not state['can_edit'] and 'Read-only' in state['message']
-    gate.check('set_sheet')
-    gate.check('export_pdf')
-    for command in ('drag_view', 'save', 'save_to_vault', 'open_from_vault', 'undo'):
-        with pytest.raises(acc.AccessError, match='Only sparkCAD Engineers'):
+    assert state['level'] == 'readonly' and not state['can_view'] and not state['can_edit']
+    assert 'for sparkCAD Engineers' in state['message'] and 'in sparkCAD' in state['message']
+    assert state['sparkcad_url'].endswith('/spark_cad/') and state['sparkcad_url'].startswith('http')
+    assert gate.client is None                            # no token kept for anyone but an Engineer
+    for command in ('set_sheet', 'select_view', 'export_pdf', 'drag_view', 'save', 'save_to_vault',
+                    'open_from_vault', 'undo'):
+        with pytest.raises(acc.AccessError, match='for sparkCAD Engineers'):
             gate.check(command)
 
 
@@ -203,34 +205,28 @@ def test_the_editor_shows_nothing_until_an_engineer_signs_in(editor):
     assert code == 200 and len(body['sheets']) == 3
 
 
-def test_a_reader_sees_the_sheets_but_cannot_change_them(editor):
+def test_a_reader_sees_no_drawing_and_can_do_nothing(editor):
     url, ses = editor
-    _post(url, 'sign_in', {'email': 'reader@spark.test', 'password': 'pw'})
-    code, body = _post(url, 'set_sheet', {'sheet': ses.doc['sheets'][1]['id']})
-    assert code == 200 and body['access']['level'] == 'readonly' and body['svg']
     before = json.dumps(ses.doc, sort_keys=True)
-    for command in ('add_sheet', 'save', 'save_to_vault'):
+    code, body = _post(url, 'sign_in', {'email': 'reader@spark.test', 'password': 'pw'})
+    assert code == 200 and body['locked'] and 'svg' not in body and body['access']['level'] == 'readonly'
+    assert body['access']['sparkcad_url'].endswith('/spark_cad/')
+    code, body = _get(url, 'api/scene')
+    assert code == 200 and json.loads(body)['locked'] and 'svg' not in json.loads(body)
+    for command in ('set_sheet', 'add_sheet', 'save', 'export_pdf', 'save_to_vault'):
         code, body = _post(url, command)
-        assert code == 403 and 'Only sparkCAD Engineers' in body['error'] and body['svg']
+        assert code == 403 and body['locked'] and 'svg' not in body and 'for sparkCAD Engineers' in body['error']
+    for path in ('api/file?kind=pdf', 'api/model-views'):
+        assert _get(url, path)[0] == 403
     assert json.dumps(ses.doc, sort_keys=True) == before
 
 
-def test_a_reader_can_export_the_pdf_to_download_or_print_it(editor):
-    url, ses = editor
-    _post(url, 'sign_in', {'email': 'reader@spark.test', 'password': 'pw'})
-    before = json.dumps(ses.doc, sort_keys=True)
-    code, body = _post(url, 'export_pdf')
-    assert code == 200, body
-    code, data = _get(url, 'api/file?kind=pdf')
-    assert code == 200 and data[:5] == b'%PDF-'
-    assert json.dumps(ses.doc, sort_keys=True) == before
-
-
-def test_the_export_pdf_button_stays_for_read_only():
+def test_the_page_has_no_view_only_mode_and_links_to_sparkcad():
     here = os.path.join(os.path.dirname(__file__), '..', 'SRDrawing', 'drawing_editor', 'static')
     html = open(os.path.join(here, 'index.html'), encoding='utf-8').read()
-    button = re.search(r'<button id="pdf"[^>]*>', html).group(0)
-    assert 'edit' not in button
+    js = open(os.path.join(here, 'editor.js'), encoding='utf-8').read()
+    assert 'view-only' not in html + js and 'viewOnly' not in js
+    assert 'id="signin-sparkcad"' in html and 'sparkcad_url' in js
 
 
 def test_no_access_sign_in_keeps_the_drawing_hidden(editor):

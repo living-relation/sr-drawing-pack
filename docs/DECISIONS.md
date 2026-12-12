@@ -1868,7 +1868,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   engineer edits there.
 
 ## ADR-128: Only sparkCAD Engineers use the drawing editor; sign in once, kept in memory for 12 hours (2026-12-12, Daniel, X1a)
-- Status: Accepted (built on `claude/project-thread-rdv8jw`, PR into `feat/claude/drawing-pack`).
+- Status: Accepted; its Read-only "view only" mode is replaced by ADR-132 (Read-only users get nothing in the editor).
 - Daniel (X1a, 2026-12-12): "Only engineers will install and have the editor, but just in case anyone does get it, it
   should have sign in once and remember you until you close the app or after a time frame."
 - Decision:
@@ -1941,7 +1941,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: the window is too slow on AOI-size models, or sparkCAD's viewer must show the engineer's edits.
 
 ## ADR-130: Read-only users can export the drawing PDF to download or print it (2026-12-12, Daniel; amends ADR-128)
-- Status: Accepted (built on `claude/project-thread-rdv8jw`, PR into `feat/claude/drawing-pack`).
+- Status: Superseded by ADR-132 the same day (Daniel: Read-only users get nothing in the editor; compliance).
 - Daniel (2026-12-12): "Read only can download all vault files." In sparkCAD a Read-only user already downloads every
   file of a released item (checked on staging the same day). In the editor ADR-128 also refused Export PDF, the only
   way there to get a PDF to save or print.
@@ -1968,3 +1968,16 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     `feat/claude/drawing-pack` are deleted after they merge; the integration branch is kept and reused (ADR-113).
 - Rejected: building named states in sparkCAD's viewer first (the editor is where the engineer makes the drawing).
 - Reopen if: sparkCAD's viewer must show the engineer's named states before the editor has them.
+
+## ADR-132: Read-only users get nothing in the drawing editor; they view and download drawings in sparkCAD (2026-12-12, Daniel; replaces ADR-130 and ADR-128's view-only mode)
+- Status: Accepted (built on `claude/project-thread-rdv8jw`, PR into `feat/claude/drawing-pack`).
+- Daniel (2026-12-12): "Read only users shouldn't be able to do anything in the drawing editor so there's no reason
+  they should even be using it. That's compliance risk."
+- Decision: only a sparkCAD Engineer gets past the editor's sign-in card. A Read-only login is treated like no access:
+  the card shows "The drawing editor is for sparkCAD Engineers. View and download drawings in sparkCAD." and a link
+  to sparkCAD (the vault URL from `vault.json` + `/spark_cad/`); nothing of the drawing loads (no sheets, no PDF,
+  every `/api/` read and every command refused with 403), and no token is kept for a non-Engineer. The view-only bar,
+  the `edit` classes and `access.VIEW_COMMANDS` are deleted (one path). Read-only users view, download and print
+  released drawings and files in sparkCAD, which they already can (checked on staging 2026-12-12).
+- Supersedes: ADR-130; ADR-128's "Read-only: view only" line. ADR-128's sign-in, 12 h limit and Fusion hand-over stand.
+- Reopen if: someone other than an Engineer needs the editor for a job sparkCAD cannot do.
