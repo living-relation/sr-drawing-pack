@@ -90,7 +90,7 @@ COMMAND_DOCS = {
     'delete_note_flag': 'Delete a note flag. Missing id is a no-op.',
     'place_view': 'Place or move a view frame (style, projection link). A section view (kind section) takes parent, cut (2+ points, sheet mm on the parent), flip and real_threads; its lines and hatch are cut from the model (ADR-117). A detail view is added with add_detail_view, not here.',
     'move_view': 'Move or change a view frame. id is required.',
-    'add_explode_line': 'Draw one explode line on an exploded view (ADR-121): from a to b, sheet mm. It is bent to the nearest model axis and kept when the view redraws.',
+    'add_explode_line': 'Draw one explode line on an exploded view (ADR-123): from a to b, sheet mm. It is bent to the nearest model axis and kept when the view redraws.',
     'delete_explode_line': 'Delete one hand-drawn explode line of an exploded view by its index.',
     'explode_lines_to_hand': 'Edit an exploded view\'s smart explode lines by hand: copy the lines it shows into hand-drawn lines and turn the smart lines off.',
     'delete_view': 'Delete a view frame. Its projected children become free views. Missing id is a no-op.',
@@ -941,7 +941,7 @@ def _cmd_place_view(doc, args):
         fields['components'] = list(args['components'] or [])
     kind = args.get('kind') or (existing or {}).get('kind')
     if kind == 'exploded':
-        # An exploded view (ADR-121): the planner's moves and smart lines for one variant, the direction it looks
+        # An exploded view (ADR-123): the planner's moves and smart lines for one variant, the direction it looks
         # from, which smart lines it shows, and the engineer's hand lines. Its lines are drawn from the model.
         from .exploded import LINE_MODES
         from .project import is_view_name
@@ -999,7 +999,7 @@ def _cmd_place_view(doc, args):
     if el['kind'] == 'section' and not el.get('geom'):
         el['geom'] = 'section:%s' % el['id']  # its lines, cut from the model (ADR-117)
     if el['kind'] == 'exploded' and not el.get('geom'):
-        el['geom'] = 'exploded:%s' % el['id']  # its lines, drawn from the model with the parts moved (ADR-121)
+        el['geom'] = 'exploded:%s' % el['id']  # its lines, drawn from the model with the parts moved (ADR-123)
     owner, _el = find_element(doc, el['id'])
     shown = resolved_view(doc, owner, el)
     return {'id': el['id'], 'label': el.get('label') or '', 'caption': caption_lines(shown, sheet_scale(doc, owner))}

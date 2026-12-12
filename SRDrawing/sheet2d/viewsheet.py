@@ -66,7 +66,7 @@ def register_view_geometry(key, view):
                   'hatch': list(view.get('hatch') or []),
                   'section': view.get('section'),
                   'cut_sig': view.get('cut_sig'),
-                  'explode_lines': view.get('explode_lines'),  # exploded views (ADR-121)
+                  'explode_lines': view.get('explode_lines'),  # exploded views (ADR-123)
                   'explode_sig': view.get('explode_sig')}
     if view.get('basis'):
         _GEOM[key]['basis'] = tuple(tuple(v) for v in view['basis'])
@@ -246,7 +246,7 @@ def draw_view_lines(sh, el, geom, scale, caption=None, min_mm=MIN_LINE_MM, small
             pts = line['pts']
         sh.pl([(cx + (p[0] - uc) * s, cy + (p[1] - vc) * s) for p in pts], sty)
     if el.get('kind') == 'exploded':
-        # Explode lines (ADR-121): the smart lines of the view's line mode and the hand-drawn ones, thin chain.
+        # Explode lines (ADR-123): the smart lines of the view's line mode and the hand-drawn ones, thin chain.
         from .exploded import trail_lines
         for pts in trail_lines(el, geom):
             sh.pl([(cx + (p[0] - uc) * s, cy + (p[1] - vc) * s) for p in pts], 'expl')
@@ -636,7 +636,7 @@ def refresh_views(doc, step, workers=None):
 
 
 def refresh_exploded(doc, step, workers=None):
-    """Draw again every exploded view (ADR-121) that has a plan for this STEP but no lines, or lines made for
+    """Draw again every exploded view (ADR-123) that has a plan for this STEP but no lines, or lines made for
     another plan, direction or display. A view planned for another version of the model is left out of date (blank
     with the warning) until the editor plans it again. Returns the ids redone."""
     from .exploded import exploded_out_of_date, planned_for, project_exploded, step_sha

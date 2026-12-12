@@ -37,7 +37,7 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
   editor opens (views already on the drawing are reused); the page reads them from `/api/model-views`. Drag one onto
   the sheet, or double-click it for the sheet middle: command `place_model_view` `{view, x, y}`, one undo step, a free
   view at the sheet scale. `palette_panel.py`; directions in `sheet2d/project.py`, pictures in `sheet2d/palette.py`.
-- **Exploded views** (ADR-121, under the Model views panel): with the model, the engine writes its copy of the STEP
+- **Exploded views** (ADR-123, under the Model views panel): with the model, the engine writes its copy of the STEP
   for sparkCAD's explode planner in the background (`/api/explode/copy.glb`, cached by fingerprint); the page runs the
   planner script (`/explode-planner.js`, from `SRDP_EXPLODE_PLANNER` or the engine cache) in a Web Worker and sends
   its answer (`explode_plan`). Cards: Exploded, Exploded every part, one per subassembly. Drag or double-click places
@@ -78,7 +78,7 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
 | `exports.py` | PDF through the engine; full-sheet DXF (R12, mm, one file per sheet) from the same item list; views-only DXF (R12, mm, 1:1, one file per view) from the view lines |
 | `session.py` | One editing session: drawing, undo, selection, file, model |
 | `palette_panel.py` | The Model views panel: background run, pictures, `place_model_view` (ADR-120) |
-| `explode_panel.py` | Exploded views: the planner's model copy, the plan from the page, `place_exploded_view` (ADR-121) |
+| `explode_panel.py` | Exploded views: the planner's model copy, the plan from the page, `place_exploded_view` (ADR-123) |
 | `server.py` | The local server and command line |
 | `static/` | The page (`index.html`, `editor.js`): no framework, no build step |
 

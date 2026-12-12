@@ -146,7 +146,7 @@ class Session(object):
 
     def _sync_sections(self, doc):
         """Section views (ADR-117) whose cut, parent, switch or display changed are made again from the model,
-        and exploded views (ADR-121) whose plan, direction or display changed are drawn again.
+        and exploded views (ADR-123) whose plan, direction or display changed are drawn again.
         Without the model they stay blank with "Out of date" (never old lines)."""
         if self.step is None:
             return []
@@ -256,7 +256,7 @@ class Session(object):
             self.selected_view = made['id']
             return made
         if name == 'explode_plan':
-            # The explode planner's answer from the page (ADR-121): kept for the panel, not a drawing edit.
+            # The explode planner's answer from the page (ADR-123): kept for the panel, not a drawing edit.
             return self.explode.set_plan(a.get('plan'))
         if name == 'place_exploded_view':
             made = self._edit(lambda d: self.explode.place(d, a))

@@ -16,7 +16,7 @@ from .viewsheet import draw_view_lines, geometry_pct, min_line_mm, small_feature
 
 LINKED_KINDS = ('detail', 'section')
 OUT_OF_DATE = 'Out of date: parent view changed'
-EXPLODE_OUT_OF_DATE = 'Out of date: model or explode plan changed'  # exploded views (ADR-121)
+EXPLODE_OUT_OF_DATE = 'Out of date: model or explode plan changed'  # exploded views (ADR-123)
 
 
 def render_sheets(doc):

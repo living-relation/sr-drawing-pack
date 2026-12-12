@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the explode planner bundle the drawing editor runs (ADR-121): sparkCAD's own planner (IAP
+# Build the explode planner bundle the drawing editor runs (ADR-123): sparkCAD's own planner (IAP
 # apps/spark_cad/src/features/viewer3d/data/*.ts, never edited here) plus drawing.ts, as one plain script.
 #
 #   tools/explode_bundle/build.sh <IAP viewer3d data folder> <IAP commit> [out.js]
@@ -15,7 +15,7 @@ for f in cad-model explode-plan explode-groups explode-file explode-steps view-c
   cp "$src/$f.ts" "$here/iap/$f.ts"
 done
 sums=$(cd "$here/iap" && sha256sum cad-model.ts explode-plan.ts explode-groups.ts explode-file.ts explode-steps.ts view-copy.ts | sed 's/^/\/\/   /')
-banner="// SR Drawing explode planner (ADR-121): sparkCAD's explode planner, groups and smart lines (IAP commit $commit,
+banner="// SR Drawing explode planner (ADR-123): sparkCAD's explode planner, groups and smart lines (IAP commit $commit,
 // apps/spark_cad/src/features/viewer3d/data) and tools/explode_bundle/drawing.ts. Built by tools/explode_bundle/build.sh.
 // sha256 of the sparkCAD files:
 $sums"

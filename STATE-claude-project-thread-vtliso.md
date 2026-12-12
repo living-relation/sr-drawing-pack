@@ -7,7 +7,7 @@ Updated: 2026-12-12 -- Claude Code (exploded views thread)
 ## Current Goal
 - Objective: ADR-108 Phase 3 (Daniel W1a): exploded views on the drawing sheet from sparkCAD's planner, smart
   explode lines (Simple / All / Off), hand-drawn explode lines kept over a redraw; asmplan deleted.
-- Spec_Ref: docs/DECISIONS.md ADR-121 (builds ADR-108, ADR-111); SPEC "Exploded views on sheets"
+- Spec_Ref: docs/DECISIONS.md ADR-123 (builds ADR-108, ADR-111); SPEC "Exploded views on sheets"
 
 ## Active Blocker
 - Status: OPEN
@@ -19,5 +19,5 @@ Updated: 2026-12-12 -- Claude Code (exploded views thread)
 
 ## Pointers
 - Branch_States: none
-- Backlog: BACKLOG.md (2026-12-12 ADR-121 lines)
-- Latest_ADR: ADR-121
+- Backlog: BACKLOG.md (2026-12-12 ADR-123 lines)
+- Latest_ADR: ADR-123

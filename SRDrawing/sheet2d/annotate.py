@@ -187,7 +187,7 @@ def view_caption(el, sheet_scale):
     if kind == 'section':
         head = 'SECTION %s-%s' % (letter, letter) if letter else (label or 'SECTION')
         return [head] + ([scale_line] if scale_line else [])
-    if kind == 'exploded':  # ADR-121
+    if kind == 'exploded':  # ADR-123
         return [label or 'EXPLODED VIEW'] + ([scale_line] if scale_line else [])
     want = bool(el.get('show_label'))
     lines = []

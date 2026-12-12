@@ -1,4 +1,4 @@
-"""Exploded views (ADR-121, ADR-108 Phase 3): sparkCAD's explode plan drawn on the sheet from the model with the
+"""Exploded views (ADR-123, ADR-108 Phase 3): sparkCAD's explode plan drawn on the sheet from the model with the
 parts moved, smart explode lines in three modes, hand-drawn explode lines kept over a redraw, "Out of date" when the
 plan or the model changes, the planner's model copy, and the editor's Model views panel entries."""
 import json

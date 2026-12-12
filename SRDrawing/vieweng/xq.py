@@ -437,7 +437,7 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
         mesh_s = time.perf_counter() - t_mesh
         edge_s = 0.0
     else:
-        # A cut shape (section) has no repeats; moved whole solids (exploded view, ADR-121) still do.
+        # A cut shape (section) has no repeats; moved whole solids (exploded view, ADR-123) still do.
         repeated = None if given and not given.get('repeat') else \
             _repeated_build(shape, defl, step_len, part_names, workers, cutoff)
         if repeated is None:
@@ -1104,7 +1104,7 @@ def _corner_normals(faces, raw):
 
 # Small parts draw as their outline by SIZE (ADR-114, _is_small): under sheet2d.engines.SMALL_PART_PCT percent of the model's
 # longest box side, a drawing setting (small_part_pct). Names never decide how a part is drawn; the one hardware name
-# rule is sheet2d.meshparts.is_hardware (BOM, part numbers, the explode planner's hardware, ADR-121).
+# rule is sheet2d.meshparts.is_hardware (BOM, part numbers, the explode planner's hardware, ADR-123).
 
 
 def _empty_edges():
@@ -3271,7 +3271,7 @@ def _explode_key(sha, moves, shown, pct):
 
 def render_exploded(step, view_name, moves, shown=None, small_pct=None, style='visible', tangent=None, quality=None,
                     workers=None, mode='exact'):
-    """An exploded view (ADR-121): (view, timing). The engine's own solids (load_shape, the solid list every view
+    """An exploded view (ADR-123): (view, timing). The engine's own solids (load_shape, the solid list every view
     is drawn from) moved by `moves` {solid index: (dx, dy, dz) mm, model axes} and drawn from `view_name`'s
     direction (a standard view or a direction name, sheet2d.project.basis_of). `shown` (solid indexes) keeps only
     those solids, for a subassembly's own exploded view; None shows them all. The small-part cutoff is the whole

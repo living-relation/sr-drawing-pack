@@ -93,7 +93,7 @@ def _handler(ses, lock):
                 # they are, so the page can show them while a long command runs.
                 return self._send(200, ses.panel.pictures())
             if url.path == '/api/explode/copy.glb':
-                # The model copy sparkCAD's explode planner runs on in the page (ADR-121). No lock: made in the
+                # The model copy sparkCAD's explode planner runs on in the page (ADR-123). No lock: made in the
                 # background and only read here.
                 body = ses.explode.copy_bytes()
                 if body is None:
@@ -191,7 +191,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
     ses = session_from_args(args)
     ses.panel.start()  # the Model views panel fills in the background (ADR-120)
-    ses.explode.start()  # and the model copy its exploded views are planned on (ADR-121)
+    ses.explode.start()  # and the model copy its exploded views are planned on (ADR-123)
     try:
         httpd = make_server(ses, args.port)
     except OSError:

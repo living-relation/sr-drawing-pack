@@ -120,7 +120,7 @@ def _view_record(geom):
         record['threads'] = _clean(list(geom['threads']))
     if geom.get('small_pct') is not None:
         record['small_pct'] = _clean(geom['small_pct'])
-    for extra in ('hatch', 'section', 'cut_sig', 'explode_lines', 'explode_sig', 'basis'):  # ADR-117, ADR-121
+    for extra in ('hatch', 'section', 'cut_sig', 'explode_lines', 'explode_sig', 'basis'):  # ADR-117, ADR-123
         if geom.get(extra):
             record[extra] = _clean(geom[extra])
     record['lines'] = [_clean_line(line) for line in geom['lines']]

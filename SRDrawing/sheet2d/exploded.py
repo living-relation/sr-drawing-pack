@@ -1,4 +1,4 @@
-"""Exploded views (ADR-121, ADR-108 Phase 3): the model's parts moved apart along the steps sparkCAD's explode
+"""Exploded views (ADR-123, ADR-108 Phase 3): the model's parts moved apart along the steps sparkCAD's explode
 planner gives them, drawn from the model with exact lines (vieweng.xq.render_exploded), with the planner's smart
 explode lines and the engineer's own hand-drawn explode lines on top.
 

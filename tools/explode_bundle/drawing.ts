@@ -1,4 +1,4 @@
-// The drawing's exploded views (ADR-121, ADR-108 Phase 3): sparkCAD's own explode planner, run on the engine's view
+// The drawing's exploded views (ADR-123, ADR-108 Phase 3): sparkCAD's own explode planner, run on the engine's view
 // copy of the model, and the smart explode lines the sparkCAD viewer draws, worked out for every exploded view the
 // drawing offers. Only calls into sparkCAD's code (iap/): the planner, the groups and the lines are the viewer's,
 // never a copy, so a drawing's exploded view and the viewer's show the same explode (one path per result).

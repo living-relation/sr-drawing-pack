@@ -1,4 +1,4 @@
-"""Exploded views in the editor's Model views panel (ADR-121, ADR-108 Phase 3).
+"""Exploded views in the editor's Model views panel (ADR-123, ADR-108 Phase 3).
 
 When the editor opens with the model, the engine writes its view copy of the STEP (vieweng.explode_copy: one glTF
 node per engine solid) in a background process, kept in the engine cache by the STEP's fingerprint. The page then

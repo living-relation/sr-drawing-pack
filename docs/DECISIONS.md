@@ -907,7 +907,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 
 ## ADR-091: How the assembly-plan finder works (ADR-085 step 2) (2026-12-02, Claude Code, clear-winner call)
 - Status: Superseded by ADR-108 (2026-12-08): IAP's `explode-plan.ts` is the one planner. `vieweng/asmplan.py` was
-  deleted with ADR-121 (2026-12-12, Phase 3).
+  deleted with ADR-123 (2026-12-12, Phase 3).
 - Context: ADR-085 asks for an install order found from the STEP with no AI, the same every time, editable after.
 - Decision:
   - Depth maps: every solid's surface is sampled about one grid cell apart (edges too, so thin triangles count) and
@@ -1290,7 +1290,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   only, with no editor drag (T3b).
 - Supersedes: ADR-091's planner. ADR-085's install-step sheets get their steps from the explode file.
 - Reopen if: the explode file cannot hold an edited explode that the drawing editor needs.
-- 2026-12-12: Phase 3 built first (Daniel W1a), ADR-121: the drawing plans on the engine's own copy with the same
+- 2026-12-12: Phase 3 built first (Daniel W1a), ADR-123: the drawing plans on the engine's own copy with the same
   planner, and keeps its plan in the drawing; asmplan deleted.
 
 ## ADR-109: Save to vault's Part type list is sparkCAD's own list, and the pick is set on the item (2026-12-08, Claude, under Q6a and R2a)
@@ -1641,7 +1641,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: Daniel wants the views made on Fusion save, or a Named View's direction does not match the STEP's axes
   on a real design (Y-up designs: check on the next live Fusion test).
 
-## ADR-121: Exploded views on the sheet from sparkCAD's planner, with smart and hand-drawn explode lines (2026-12-12, Daniel, W1a, builds ADR-108 Phase 3)
+## ADR-123: Exploded views on the sheet from sparkCAD's planner, with smart and hand-drawn explode lines (2026-12-12, Daniel, W1a, builds ADR-108 Phase 3)
 - Status: Accepted (built on `claude/project-thread-vtliso`, PR into `feat/claude/drawing-pack`). Where the planner
   script comes from on an engineer's PC is Daniel's W4 (open).
 - Context: Daniel picked W1a: ADR-108 Phase 3 first (automatic exploded views and smart explode lines on the drawing

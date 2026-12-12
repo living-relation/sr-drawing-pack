@@ -1,4 +1,4 @@
-"""Draw exploded views (ADR-121) of a STEP from a planner result and write a PDF: one sheet per variant, each in
+"""Draw exploded views (ADR-123) of a STEP from a planner result and write a PDF: one sheet per variant, each in
 every line mode asked. For renders and timing; the editor does the same through its Model views panel.
 
 Usage:

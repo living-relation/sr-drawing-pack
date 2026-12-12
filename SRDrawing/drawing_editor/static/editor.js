@@ -379,7 +379,7 @@ function modelViews() {
   });
 })();
 
-// ---- Exploded views (ADR-121): sparkCAD's explode planner runs here, in a worker, on the engine's model copy ----
+// ---- Exploded views (ADR-123): sparkCAD's explode planner runs here, in a worker, on the engine's model copy ----
 var ex = {planning: false, version: -1, error: null, shown: '', timer: null, replanned: false};
 var EX_DRAG = 'application/x-srdp-exploded-view';
 var exDraw = null;  // {id, a} while "Draw explode line" waits for the clicks

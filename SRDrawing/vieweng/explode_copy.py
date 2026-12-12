@@ -1,4 +1,4 @@
-"""The model as sparkCAD's explode planner reads it (ADR-121): a light binary glTF (GLB) view copy of the STEP, in the
+"""The model as sparkCAD's explode planner reads it (ADR-123): a light binary glTF (GLB) view copy of the STEP, in the
 format sparkCAD's view worker writes (IAP infra/server-setup/scad_view_convert.py, read by viewer3d/data/view-copy.ts),
 with one node per solid in the engine's own solid order. So the planner's part `p<i>` is the engine's solid i, the
 same solid list every view is drawn from (xq.load_shape), and an exploded view moves exactly those solids.
