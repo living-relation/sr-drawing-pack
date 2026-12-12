@@ -31,7 +31,7 @@ When the drawing is ready, press **Save to vault** in the editor. Pick the **Par
 cut, CNC router, tube laser, 3D print MJF or FFF, cable, assembly, other, or whatever sparkCAD's Engineers have set up;
 ADR-092, ADR-109). The list is read from sparkCAD when you sign in and kept for offline use. The type sets which
 outputs are ticked, the drawing file keeps the pick, and sparkCAD sets it on the item when you save, so its required-files
-checklist applies. Before you pick, it follows the part number's kind (ASY / SUB assembly, CBL cable, else other). Tick the outputs, attach maker files made by other software (Fusion's DXF, .nc, G-code, .3mf or .gcode.3mf) by path, log in if the vault asks, and press
+checklist applies. Before you pick, it follows the part number's kind (ASY / SUB assembly, CBL cable, else other). Tick the outputs, attach maker files made by other software (the DXF, .nc, G-code, .3mf or .gcode.3mf) by path, log in if the vault asks, and press
 **Save to vault**. The editor writes the PDF (and the drawing file), builds the package folder
 with the hand-over record (`docs/engine/handover-schema.md`) and uploads it through the vault client. The test
 vault stores it. With the real vault (http), the package goes to the IAP sparkCAD vault (ADR-107): sparkCAD takes the

@@ -57,7 +57,7 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
 - **Open from vault…** (ADR-112): type a part number; sparkCAD checks the item out to you (a new change if it was
   released), and the editor downloads its `.srdrawing` and STEP into `vault-work/<part number>` in the settings
   folder and opens it. Save to vault checks it back in, sending only what changed. Command `open_from_vault`.
-- No DXF (ADR-127, Daniel 2026-12-12): the machines run on the DXF Fusion exports itself. Save to vault takes it as an
+- No DXF (ADR-127, Daniel 2026-12-12): the machines run on the DXF the engineer makes in their own software. Save to vault takes it as an
   attached file (a path field beside the .nc, G-code and .3mf ones); sparkCAD also takes it in the browser.
 - Part type, picked in Save to vault (G9a, ADR-092): sparkCAD's own list (ADR-109), read from sparkCAD at sign-in and
   kept for offline use (`sparkcad-part-types.json` in the settings folder; a built-in copy of sparkCAD's first list

@@ -41,7 +41,7 @@ def test_default_outputs_by_part_type():
     assert package.default_outputs('other') == ['drawing_pdf']
     assert package.default_part_type('ASY') == 'assembly' and package.default_part_type('SUB') == 'assembly'
     assert package.default_part_type('PRT') == 'other'
-    assert set(package.OUTSIDE_ROLES) == {'dxf', 'nc', 'gcode', 'print_3mf'}   # Fusion's DXF is attached, never made
+    assert set(package.OUTSIDE_ROLES) == {'dxf', 'nc', 'gcode', 'print_3mf'}   # the engineer's DXF is attached, never made
 
 
 def test_role_accepts_only_its_file_types():

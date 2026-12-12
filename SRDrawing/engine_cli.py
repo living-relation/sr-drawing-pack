@@ -64,7 +64,7 @@ def _reexport(req):
     if not out:
         raise CliError('"out_folder" is required')
     if req.get('dxf') is not None:
-        raise CliError('the engine writes no DXF (ADR-127); the shop DXF is the one Fusion exports')
+        raise CliError('the engine writes no DXF (ADR-127); the shop DXF is made in the engineer\'s own software and uploaded')
     title = req.get('title') or {}
     if not isinstance(title, dict):
         raise CliError('"title" must be an object')

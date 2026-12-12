@@ -204,7 +204,7 @@ def test_the_editor_says_why_it_did_not_open(tmp_path, monkeypatch):
 
 def test_the_editor_page_has_no_dxf_controls():
     """ADR-127 (Daniel 2026-12-12): the engine writes no DXF, so the page has no Export DXF button and no DXF content
-    choice; Save to vault offers Fusion's own DXF as an attached file."""
+    choice; Save to vault offers the engineer's own DXF as an attached file."""
     here = os.path.join(os.path.dirname(flow.__file__), '..', 'drawing_editor', 'static')
     html = open(os.path.join(here, 'index.html'), encoding='utf-8').read()
     js = open(os.path.join(here, 'editor.js'), encoding='utf-8').read()

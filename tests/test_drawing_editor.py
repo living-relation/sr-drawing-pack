@@ -387,7 +387,7 @@ def test_export_pdf_through_the_engine(tmp_path):
 
 
 def test_the_engine_has_no_dxf_export(tmp_path):
-    """ADR-127 (Daniel 2026-12-12): the shop DXF is Fusion's; no second DXF path exists to break a cut."""
+    """ADR-127 (Daniel 2026-12-12): the shop DXF is the engineer's own; no second DXF path exists to break a cut."""
     assert not [n for n in dir(exports) if 'dxf' in n.lower()]
 
 

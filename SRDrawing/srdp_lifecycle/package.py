@@ -45,7 +45,7 @@ LEGACY_PART_TYPES = {'plate': 'laser', 'plasma': 'laser', 'machined': 'other', '
 NC_EXTS = ('nc', 'tap', 'ngc')
 ROLE_LABELS = {
     'drawing_pdf': 'Drawing PDF',
-    'dxf': 'Fusion DXF cut file (.dxf)',
+    'dxf': 'DXF cut file (.dxf)',
     'nc': 'CNC program (.nc)',
     'gcode': '3D print G-code',
     'print_3mf': '3D print file (.3mf or .gcode.3mf)',
@@ -58,14 +58,14 @@ ROLE_EXT = {
     'bom_json': ('.json',),
     'f3d': ('.f3d',),
     'drawing_pdf': ('.pdf',),
-    'dxf': ('.dxf',),               # Fusion's own DXF export, never made here (ADR-127)
+    'dxf': ('.dxf',),               # the engineer's own DXF, made in their own software, never here (ADR-127)
     'nc': ('.nc', '.ngc', '.tap', '.cnc'),
     'gcode': ('.gcode', '.gco', '.g', '.bgcode'),
     'print_3mf': ('.3mf',),        # an MJF print file, or a sliced Bambu .gcode.3mf (its last suffix is .3mf)
     'parts_list': ('.csv', '.xlsx', '.pdf'),
     'drawing_source': ('.srdrawing',),
 }
-OUTSIDE_ROLES = ('dxf', 'nc', 'gcode', 'print_3mf')     # made by other software (Fusion's DXF too), attached by the user
+OUTSIDE_ROLES = ('dxf', 'nc', 'gcode', 'print_3mf')     # all made by the engineer's own software, attached by the user
 CHECKLIST_ROLES = ('drawing_pdf', 'dxf', 'nc', 'gcode', 'print_3mf', 'parts_list', 'drawing_source')
 
 
@@ -130,8 +130,8 @@ def _exts(ptype):
 def default_outputs(part_type, types=None):
     """The ticks a part type starts with, from its required files in sparkCAD: always the drawing PDF; the CNC
     program or print G-code slot when it needs one; the parts list for an assembly type. The engine makes no DXF
-    (ADR-127, Daniel 2026-12-12): the shop DXF and NC come from Fusion; the engineer attaches them here or uploads
-    them in sparkCAD."""
+    (ADR-127, Daniel 2026-12-12): the shop DXF, NC and sliced files are made in the engineer's own software; the engineer
+    attaches them here or uploads them in sparkCAD."""
     t = part_type if isinstance(part_type, dict) else find_part_type(part_type, types)
     exts = _exts(t)
     out = ['drawing_pdf']
