@@ -103,7 +103,8 @@ def build_drawing(out_dir):
     if step:
         try:
             from sheet2d.viewsheet import build_step_sheet
-            doc, _report = build_step_sheet(step, title.upper(), mode=view_mode(out_dir))
+            doc, _report = build_step_sheet(step, title.upper(), mode=view_mode(out_dir),
+                                            units=occurrences.get('length_units'))
         except ImportError as e:
             # This Python has no OCP or VTK: SR Drawing's own Python is not set up (ADR-092). Empty view frames,
             # and the reason under Drawing checks.

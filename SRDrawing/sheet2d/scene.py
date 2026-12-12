@@ -238,15 +238,36 @@ def _bom_row(row, pieces):
 
 
 def _readouts(doc, sheet):
+    """Dimensions and hole callouts of the sheet: their text, the box a click picks them by, their unit settings
+    and whether they lost their model geometry (ADR-135)."""
+    from .smartdim import text_box
     dims, callouts = [], []
     for el in sheet.get('elements') or []:
+        if el.get('type') not in ('dim', 'hole'):
+            continue
+        try:
+            box = text_box(doc, sheet, el)
+        except (KeyError, TypeError, ValueError):
+            box = None
+        if el.get('type') == 'hole':
+            spot = (el.get('x'), el.get('y'))
+        elif el.get('measure') in ('diameter', 'radius', 'chamfer'):
+            spot = (el.get('tx'), el.get('ty'))
+        else:
+            spot = ((box[0] + box[2]) / 2.0, (box[1] + box[3]) / 2.0) if box else (None, None)
+        common = {
+            'id': el.get('id'),
+            'spot': [round(float(v), 3) for v in spot] if None not in spot else None,
+            'box': [round(float(v), 3) for v in box] if box else None,
+            'lost': any(a.get('lost') for a in (el.get('anchors') or {}).values()),
+            'tied': bool(el.get('anchors')),
+        }
         if el.get('type') == 'dim':
-            dims.append({'id': el.get('id'), 'text': dimension_text(doc, sheet, el)})
-        elif el.get('type') == 'hole':
-            callouts.append({
-                'id': el.get('id'),
-                'text': '\n'.join(hole_callout_lines(el, doc.hole_tol, doc.properties)),
-            })
+            dims.append(dict(common, text=dimension_text(doc, sheet, el), measure=el.get('measure') or 'linear',
+                             alt_units=el.get('alt_units') or '', decimals=el.get('decimals'),
+                             alt_decimals=el.get('alt_decimals')))
+        else:
+            callouts.append(dict(common, text='\n'.join(hole_callout_lines(el, doc.hole_tol, doc.properties))))
     return dims, callouts
 
 

@@ -170,6 +170,23 @@ The block tolerance is set by the number of decimals on a dimension. It prints i
 
 The sheet size has its own box in the title block and shows the size letter only (`B`). `title_block` returns `size` (`B`) and `size_label` (`B (11x17)`).
 
+## Dimensions tied to the model (ADR-135)
+
+Every dimension, hole callout, balloon and note flag that touches a view stores the model point it touches
+(`anchors`: corner, circle or arc centre and radius, point on an edge) and the view placement it was drawn at
+(`bind`). After every command its paper points are put where the view now shows them, so moving, rescaling or
+redrawing a view carries its notes, and a dimension's value is the model's true size at any scale.
+
+| Command | What it does |
+|---|---|
+| `smart_dimension` | `picks` (1 or 2 sheet points on one view) and `at` (the text spot). One pick: hole callout, diameter, radius, chamfer note or edge length; two: a distance. Optional `orient`, `measure`, `tol`, `decimals`, `alt_units`, `alt_decimals`, `features` or `step` (the model's holes). |
+| `snap_at` | What a click at `x`, `y` would pick and what it is; changes nothing (the editor's hover). |
+| `move_annotation` | Drag a dimension's or hole callout's text to `x`, `y`. |
+| `set_dimension_units` | A dimension's alternate unit (`mm`, `in` or none) and decimals: `25.30 [.996]`. |
+| `set_drawing_units` | The drawing's units from the model's own unit name (Fusion or STEP); unknown is flagged. |
+| `place_center_mark` / `delete_center_mark` | ISO 128 centre mark on a circle. |
+| `update_views` | The model changed: draw every view again from `step` where it stands and find every note again (kept, moved, lost). |
+
 ## Dimension tolerances
 
 Every dimension takes an optional `tol`. A dimension that follows the block tolerance prints no tolerance text: with no `tol`, or with a `tol` equal to the block value for its decimals, it prints the value only. A `tol` prints only when it is tighter than, or different from, the block (`check` warns about one that matches the block and so does not print).

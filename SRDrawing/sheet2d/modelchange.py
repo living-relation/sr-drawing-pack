@@ -1,0 +1,160 @@
+"""Model changed: update the views in place (SPEC lifecycle step 8, ADR-135, Daniel X6a 2026-12-12).
+
+When the model's STEP fingerprint is not the one the drawing was made from, every view is drawn again from the new
+STEP where it stands: its position (frame centre), scale, display, quality, tangent setting, links and label are
+kept; only its lines and frame size change. Section views are cut again; detail views follow their parent.
+Exploded views wait for the explode planner's new plan (the editor plans again by itself, ADR-123) and are then
+reattached the same way.
+
+Annotations are found again on the new lines (sheet2d.anchors.reattach): kept where the geometry did not move,
+moved with it where it did, and flagged lost (with a drawing check) where it is gone.
+"""
+import json
+
+from . import anchors as A
+
+
+def _frames(doc):
+    out = {}
+    for sheet in doc.sheets:
+        for el in sheet.get('elements') or []:
+            if el.get('type') == 'view':
+                out[el['id']] = (sheet, el)
+    return out
+
+
+def _size(geom):
+    if not geom:
+        return None
+    u0, u1, v0, v1 = geom['extent']
+    return max(u1 - u0, v1 - v0)
+
+
+def update_views(doc, step, workers=None, features=None):
+    """Draw every view of `doc` (a DrawingDocument) again from `step`. Returns {'redrawn': [view ids], 'waiting':
+    [exploded view ids], 'kept': [...], 'moved': [...], 'lost': [...], 'step_sha256'}."""
+    from .drawingfile import step_fingerprint
+    from .engines import display_of, get_engine, small_part_pct
+    from .project import is_view_name
+    from .section import project_section, section_plane
+    from .viewsheet import mark_view_stale, register_view_geometry, view_geometry
+    pct = small_part_pct(doc.properties.get('small_part_pct'))
+    frames = _frames(doc)
+    old_sizes, old_idx = {}, {}
+    # Every annotation and child mark is up to date with the old lines before they change.
+    A.reanchor(doc)
+    todo = {}
+    for vid, (sheet, el) in frames.items():
+        geom = view_geometry(el.get('geom'))
+        old_sizes[vid] = _size(geom)
+        place = A.view_place(doc, sheet, el)
+        old_idx[vid] = A.snap_index(place['geom']) if place else None
+        if el.get('kind') in ('detail', 'section', 'exploded') or not el.get('geom'):
+            continue
+        name = (geom or {}).get('name') or str(el['geom']).rsplit(':', 1)[-1]
+        if not is_view_name(name):
+            continue
+        todo.setdefault(el['geom'], (name, display_of(el), []))[2].append(vid)
+    batches = []
+    for key, (name, display, vids) in todo.items():
+        for batch in batches:
+            if name not in batch:
+                batch[name] = (key, display, vids)
+                break
+        else:
+            batches.append({name: (key, display, vids)})
+    redrawn = []
+    for batch in batches:
+        for key, _d, _v in batch.values():
+            mark_view_stale(key, 'model changed')
+        views, _timing = get_engine('xq').project_views(
+            tuple(batch), step=step, styles={n: b[1][0] for n, b in batch.items()},
+            qualities={n: b[1][1] for n, b in batch.items()}, tangents={n: b[1][2] for n, b in batch.items()},
+            workers=workers, small_pct=pct)
+        for name, (key, _display, vids) in batch.items():
+            view = dict(views[name])
+            view['name'] = name
+            register_view_geometry(key, view)
+            redrawn.extend(vids)
+    _refit(doc, redrawn)
+    # Detail circles and cut lines stay on their model spot on the redrawn parents.
+    A.follow_parents(doc)
+    for vid, (sheet, el) in frames.items():
+        if el.get('kind') == 'section' and section_plane(doc, el) is not None:
+            project_section(step, doc, el, workers)
+            redrawn.append(vid)
+    _refit(doc, [vid for vid in redrawn if frames[vid][1].get('kind') == 'section'])
+    waiting = []
+    for vid, (sheet, el) in frames.items():
+        if el.get('kind') == 'exploded':
+            mark_view_stale(el.get('geom'), 'model changed: plan the exploded view again')
+            waiting.append(vid)
+    report = {'redrawn': redrawn, 'waiting': waiting, 'kept': [], 'moved': [], 'lost': []}
+    for vid, (sheet, el) in frames.items():
+        if vid in waiting:
+            continue
+        got = A.reattach(doc, vid, old_sizes.get(vid), old_idx.get(vid))
+        for k in ('kept', 'moved', 'lost'):
+            report[k].extend(got[k])
+    A.reanchor(doc)
+    report['notes'] = refresh_hole_notes(doc, step, features)
+    report['step_sha256'] = step_fingerprint(step)
+    return report
+
+
+def refresh_hole_notes(doc, step, features=None):
+    """Smart hole callouts read the changed model again: size, depth, counterbore, thread and the count of
+    matching holes come from the new holes. A callout whose hole is no longer a hole there is flagged lost.
+    Returns the ids whose note changed."""
+    from .features import holes_in_view, match_hole
+    if features is None:
+        from vieweng.features3d import model_features
+        features = model_features(step)
+    changed = []
+    views = A.views_of(doc)
+    for sheet in doc.sheets:
+        for el in sheet.get('elements') or []:
+            a = (el.get('anchors') or {}).get('a')
+            if el.get('type') != 'hole' or not el.get('feature') or not a or a.get('lost'):
+                continue
+            hit = views.get((el.get('bind') or {}).get('view'))
+            place = A.view_place(doc, hit[0], hit[1]) if hit else None
+            if place is None:
+                continue
+            hole, count = match_hole(holes_in_view(features, A.view_basis(place)), a['u'], a['v'], a.get('r') or 0)
+            if hole is None:
+                a['lost'] = True
+                changed.append(el.get('id'))
+                continue
+            rec = json.loads(json.dumps({k: hole['rec'][k] for k in hole['rec'] if k != 'dir'}))
+            if rec != json.loads(json.dumps(el['feature'])) or int(count) != int(el.get('count') or 1):
+                el['feature'], el['count'], el['dia'] = rec, int(count), round(rec['dia'], 4)
+                changed.append(el.get('id'))
+    return changed
+
+
+def _refit(doc, vids):
+    """Fit each redrawn view's frame to its new lines at its scale, around the same centre (its position)."""
+    from .annotate import scale_value
+    from .model import resolved_view, sheet_scale
+    from .viewsheet import view_geometry
+    frames = _frames(doc)
+    for vid in vids:
+        sheet, el = frames[vid]
+        geom = view_geometry(el.get('geom'))
+        if geom is None:
+            continue
+        shown = resolved_view(doc, sheet, el)
+        s = scale_value(shown.get('scale') or sheet_scale(doc, sheet)) or 1.0
+        u0, u1, v0, v1 = geom['extent']
+        cx = float(el['x']) + float(el['w']) / 2.0
+        cy = float(el['y']) + float(el['h']) / 2.0
+        el['w'], el['h'] = round((u1 - u0) * s, 4), round((v1 - v0) * s, 4)
+        el['x'], el['y'] = round(cx - el['w'] / 2.0, 4), round(cy - el['h'] / 2.0, 4)
+
+
+def reattach_exploded(doc, view_id, old_size=None, old_idx=None):
+    """After an exploded view is drawn from its new plan: find its annotations again."""
+    report = A.reattach(doc, view_id, old_size, old_idx)
+    A.reanchor(doc)
+    return report
