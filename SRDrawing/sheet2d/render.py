@@ -2,8 +2,8 @@
 from .annotate import dim_measure, dim_text, hole_callout_lines, scale_value, view_caption
 from .detail import draw_detail_mark, draw_detail_outline
 from .canvas import (
-    Sheet, draw_balloon, draw_bom, draw_center_mark, draw_dimension, draw_frame, draw_hole_callout, draw_leader_note,
-    draw_note_flag, draw_notes, draw_out_of_date, draw_radial_dimension, draw_view_box,
+    Sheet, draw_angle_dimension, draw_balloon, draw_bom, draw_center_mark, draw_dimension, draw_frame,
+    draw_hole_callout, draw_leader_note, draw_note_flag, draw_notes, draw_out_of_date, draw_radial_dimension, draw_view_box,
 )
 from .model import (
     _bom_colw, _bom_text_h, find_element, item_of, layout_bom, note_number, notes_with_auto, resolved_title,
@@ -83,19 +83,8 @@ def render_sheets(doc):
                     draw_view_box(canvas, shown, caption)
                 if el.get('kind') == 'detail' and el.get('detail'):
                     draw_detail_outline(canvas, el['detail'], el, _detail_ratio(doc, sheet, el, shown))
-            elif kind == 'dim':
-                measure = el.get('measure') or 'linear'
-                if measure in ('diameter', 'radius'):
-                    draw_radial_dimension(canvas, el, dimension_text(doc, sheet, el))
-                elif measure == 'chamfer':
-                    draw_leader_note(canvas, el, dimension_text(doc, sheet, el))
-                else:
-                    draw_dimension(canvas, el, dimension_text(doc, sheet, el),
-                                   basic=(el.get('tol') or {}).get('kind') == 'basic')
-            elif kind == 'center_mark':
-                draw_center_mark(canvas, el)
-            elif kind == 'hole':
-                draw_hole_callout(canvas, el, hole_callout_lines(el, doc.hole_tol, doc.properties))
+            elif kind in ('dim', 'center_mark', 'hole'):
+                draw_annotation(canvas, doc, sheet, el)
             elif kind == 'bom':
                 seg = by_region.get(el.get('id'))
                 if seg and seg['rows']:
@@ -123,6 +112,27 @@ def render_sheets(doc):
         out.append(canvas)
     return out
 
+
+
+def draw_annotation(canvas, doc, sheet, el):
+    """Draw one dimension, centre mark or hole callout (also the smart dimension tool's live preview)."""
+    kind = el.get('type')
+    if kind == 'dim':
+        measure = el.get('measure') or 'linear'
+        if measure in ('diameter', 'radius'):
+            draw_radial_dimension(canvas, el, dimension_text(doc, sheet, el))
+        elif measure == 'chamfer':
+            draw_leader_note(canvas, el, dimension_text(doc, sheet, el))
+        elif measure == 'angle':
+            if 'cx' in el and el.get('ends'):
+                draw_angle_dimension(canvas, el, dimension_text(doc, sheet, el))
+        else:
+            draw_dimension(canvas, el, dimension_text(doc, sheet, el),
+                           basic=(el.get('tol') or {}).get('kind') == 'basic')
+    elif kind == 'center_mark':
+        draw_center_mark(canvas, el)
+    elif kind == 'hole':
+        draw_hole_callout(canvas, el, hole_callout_lines(el, doc.hole_tol, doc.properties))
 
 def linked_out_of_date(doc, el):
     """True when a detail or section view's parent view has changed and its lines are not redrawn yet: the
@@ -239,6 +249,16 @@ def dimension_text(doc, sheet, el):
         if abs(angle - 45.0) <= 0.5:
             return 'C%s' % num(leg, units, el.get('decimals'))
         return '%s X %g\u00b0' % (num(leg, units, el.get('decimals')), round(angle, 1))
+    if kind == 'angle':
+        deg = el.get('value')
+        if deg in (None, ''):
+            deg = true_size(doc, sheet, el)
+        if deg is None:
+            return '?\u00b0'
+        dec = el.get('decimals')
+        if dec is None:
+            dec = 0 if abs(float(deg) - round(float(deg))) < 0.05 else 1
+        return '%.*f\u00b0' % (int(dec), float(deg))
     value = el.get('value')
     value_mm = None
     if value in (None, ''):

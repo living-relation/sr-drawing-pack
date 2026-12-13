@@ -570,6 +570,58 @@ def draw_radial_dimension(sh, el, text):
     _shelf_text(sh, tx, ty, text, ux >= 0)
 
 
+def angle_layout(el):
+    """Where an angle dimension's arc and text go on the sheet: {c, R, a0, sweep, phi, text: (x, y), rays}.
+    el: cx, cy (where the two lines cross), ends (each edge's ends, sheet mm), bis (the side, a direction),
+    tx, ty (the text spot: its distance from the corner is the arc's radius)."""
+    from .anchors import angle_sector
+    cx, cy = float(el['cx']), float(el['cy'])
+    dirs = []
+    for e in el['ends']:
+        dx, dy = float(e[2]) - float(e[0]), float(e[3]) - float(e[1])
+        L = math.hypot(dx, dy) or 1.0
+        dirs.append((dx / L, dy / L))
+    tx, ty = float(el.get('tx', cx + 10.0)), float(el.get('ty', cy + 10.0))
+    bis = el.get('bis') or [tx - cx, ty - cy]
+    a0, sweep = angle_sector((cx, cy), dirs[0], dirs[1], bis)
+    R = max(4.0, math.hypot(tx - cx, ty - cy))
+    phi = math.atan2(ty - cy, tx - cx) % (2 * math.pi)
+    p = phi if phi >= a0 else phi + 2 * math.pi
+    if not a0 <= p <= a0 + sweep:
+        p = a0 + sweep / 2.0      # text outside the side it measures: it sits on the arc's middle
+    lift = DIM_TEXT_H * 0.9
+    return {'c': (cx, cy), 'R': R, 'a0': a0, 'sweep': sweep, 'phi': p, 'dirs': dirs,
+            'text': (cx + (R + lift) * math.cos(p), cy + (R + lift) * math.sin(p))}
+
+
+def draw_angle_dimension(sh, el, text):
+    """An angle between two lines (ADR-137): an arc round the corner across the side the engineer picked,
+    arrows on both lines, extension lines where an edge stops short of the arc, the text level at the arc."""
+    lay = angle_layout(el)
+    (cx, cy), R, a0, sweep = lay['c'], lay['R'], lay['a0'], lay['sweep']
+    n = max(8, int(math.degrees(sweep) / 3))
+    pts = [(cx + R * math.cos(a0 + sweep * i / n), cy + R * math.sin(a0 + sweep * i / n)) for i in range(n + 1)]
+    sh.pl(pts, 'dim')
+    for ang, sign in ((a0, -1.0), (a0 + sweep, 1.0)):
+        tip = (cx + R * math.cos(ang), cy + R * math.sin(ang))
+        _arrow(sh, tip, -math.sin(ang) * sign, math.cos(ang) * sign)
+        ray = (math.cos(ang), math.sin(ang))
+        reach = None
+        for e, (dx, dy) in zip(el['ends'], lay['dirs']):
+            if abs(dx * ray[1] - dy * ray[0]) > 1e-6:
+                continue
+            s_ = [(float(e[0]) - cx) * ray[0] + (float(e[1]) - cy) * ray[1],
+                  (float(e[2]) - cx) * ray[0] + (float(e[3]) - cy) * ray[1]]
+            reach = max(max(s_), 0.0)
+            break
+        if reach is not None and R > reach + DIM_GAP:
+            start = reach + DIM_GAP if reach > 0 else DIM_GAP
+            far = R + DIM_EXT
+            sh.line((cx + ray[0] * start, cy + ray[1] * start), (cx + ray[0] * far, cy + ray[1] * far), 'dim')
+    x, y = lay['text']
+    sh.txt(x, y, text, h=DIM_TEXT_H)
+
+
 def _shelf_text(sh, x, y, text, right):
     from .font import text_width_mm
     from .symbols import draw_lines, has_symbols, line_width

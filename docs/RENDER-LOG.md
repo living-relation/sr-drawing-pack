@@ -27,6 +27,24 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-13 · FH-201, FH-200, AOI, RTR V2 · smart dimension picks like SOLIDWORKS (ADR-137)
+- Folder: `2026-12-13-smartdim-two-picks/` (one side-by-side picture per model: a row per case, columns after pick 1 /
+  after pick 2 live preview / placed; editor logs as JSON; scripts as `.txt`).
+- Input: the test STEPs (FH-201 = the flange solid cut from FH-200), `build_step_sheet` Exact Lines, model holes read
+  (`vieweng.features3d`). The real editor server and page (library session, no sign-in) in Chromium via Playwright,
+  1700x1100 at 2x; real mouse moves and clicks. View: the flat view with the most holes (RTR V2 top view set to 1:16 so
+  its holes are big enough to click). Machine: cloud container, 4 cores, branch claude/project-thread-4m6z0g.
+- Cases: a plain edge alone (status asks for a second pick, no preview; Esc undoes it), a hole alone (its callout
+  previews on the pointer, a click places it), hole to hole, hole from a corner, hole from a wall, two lines (angle).
+- Results (placed): FH-201 9X-type callout ⌀19.45 THRU / ⌴ ⌀30 ↧ 0.4 FAR SIDE, 71.06 centre to centre, 46.31 from a
+  corner, 43.41 square to a wall, 90° angle. FH-200 same callout, 71.06, 62.84, 16.61. AOI (inches) ⌀1.094, 7.756,
+  9.705 from a corner, .787 from a wall. RTR V2 28X ⌀5 THRU, 1250, 1258.43. No page errors; Esc with nothing picked
+  stops the tool on every model.
+- Found and fixed in the run: on AOI the corner sat on the view's frame edge and a click a hair outside the frame
+  picked nothing; a pick now also looks just outside the frame (`smartdim._pick`).
+- Not shown: an odd angle (none of the four flat views had two straight edges meeting at other than 90°: the tests
+  cover 63.4° / 116.6°), arc conditions (tests: 22 near sides, 38 far sides).
+
 ## 2026-12-12 · FH-200, AOI · balloons on parts + hide/show and named explode states (ADR-131)
 - Run folder: `renders/2026-12-12-balloons-states/`. Engine: editor in Chromium with no screen (SwiftShader) on the cloud
   box (4 CPU, 16 GB), branch claude/project-thread-vtliso. Drawings: one B sheet with a BOM made from the STEP's

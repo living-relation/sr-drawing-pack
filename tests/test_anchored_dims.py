@@ -55,7 +55,7 @@ def _el(doc, el_id):
 def test_a_dimension_keeps_its_true_value_and_follows_its_view_at_another_scale():
     doc = _plate('xd:scale')
     x, y = _sheet_pt(doc, 40, 0)   # on the bottom edge
-    doc, res = _go(doc, 'smart_dimension', id='d1', picks=[{'x': x, 'y': y}], at={'x': x, 'y': y - 10})
+    doc, res = _go(doc, 'smart_dimension', id='d1', picks=[{'x': x, 'y': y}] * 2, at={'x': x, 'y': y - 10})
     assert res['id'] == 'd1'
     assert _text(doc, 'd1') == '80'
     before = _el(doc, 'd1')
@@ -151,7 +151,7 @@ def test_units_come_from_the_model_and_a_dimension_can_show_an_alternate_unit(tm
     doc, res = _go(doc, 'set_drawing_units', units='inch', source='step')
     assert res == {'units': 'in', 'from': 'step'}
     x, y = _sheet_pt(doc, 40, 0)
-    doc, _ = _go(doc, 'smart_dimension', id='d1', picks=[{'x': x, 'y': y}], at={'x': x, 'y': y - 10})
+    doc, _ = _go(doc, 'smart_dimension', id='d1', picks=[{'x': x, 'y': y}] * 2, at={'x': x, 'y': y - 10})
     assert _text(doc, 'd1') == '3.150'                      # 80 mm in inches
     doc, _ = _go(doc, 'set_dimension_units', id='d1', alt_units='mm')
     assert _text(doc, 'd1') == '3.150 [80.0]'
@@ -164,7 +164,7 @@ def test_units_come_from_the_model_and_a_dimension_can_show_an_alternate_unit(tm
 def test_a_changed_model_keeps_moves_and_loses_annotations_by_their_geometry():
     doc = _plate('xd:change')
     pick = lambda u, v: dict(zip('xy', _sheet_pt(doc, u, v)))  # noqa: E731
-    doc, _ = _go(doc, 'smart_dimension', id='d_len', picks=[pick(40, 0)], at={'x': 140, 'y': 85})
+    doc, _ = _go(doc, 'smart_dimension', id='d_len', picks=[pick(40, 0)] * 2, at={'x': 140, 'y': 85})
     doc, _ = _go(doc, 'smart_dimension', id='d_big', picks=[pick(25, 20)], at={'x': 90, 'y': 160})
     doc, _ = _go(doc, 'smart_dimension', id='d_small', picks=[pick(63, 20)], at={'x': 200, 'y': 160})
     d = DrawingDocument.from_dict(doc)
@@ -200,7 +200,7 @@ def test_a_filled_hole_is_not_moved_onto_its_neighbour():
 def test_dragging_a_dimension_moves_its_text_and_keeps_its_model_points():
     doc = _plate('xd:drag')
     x, y = _sheet_pt(doc, 40, 0)
-    doc, _ = _go(doc, 'smart_dimension', id='d1', picks=[{'x': x, 'y': y}], at={'x': x, 'y': y - 10})
+    doc, _ = _go(doc, 'smart_dimension', id='d1', picks=[{'x': x, 'y': y}] * 2, at={'x': x, 'y': y - 10})
     before = _el(doc, 'd1')
     doc, _ = _go(doc, 'move_annotation', id='d1', x=x, y=y - 25)
     after = _el(doc, 'd1')
@@ -213,8 +213,8 @@ def test_the_editor_session_dimensions_with_one_undo_step_and_snaps_without_one(
     ses = Session(_plate('xd:ses'))
     x, y = _sheet_pt(ses.doc, 40, 0)
     hit = ses.command('snap_at', {'x': x, 'y': y})['hit']
-    assert hit['feature'] == 'edge' and not ses.can_undo()
-    ses.command('smart_dimension', {'picks': [{'x': x, 'y': y}], 'at': {'x': x, 'y': y - 10}})
+    assert hit['feature'] == 'edge' and hit['alone'] is False and not ses.can_undo()
+    ses.command('smart_dimension', {'picks': [{'x': x, 'y': y}] * 2, 'at': {'x': x, 'y': y - 10}})
     scene = ses.scene()
     assert [d['text'] for d in scene['dimensions']] == ['80'] and scene['dimensions'][0]['box']
     assert scene['model_checks'] == [] and scene['model_changed'] is False

@@ -30,9 +30,10 @@ ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'dele
                 'add_explode_line', 'delete_explode_line', 'explode_lines_to_hand',
                 # Smart dimensions tied to the model (ADR-135, Daniel X6a 2026-12-12)
                 'smart_dimension', 'move_annotation', 'set_dimension_units', 'delete_dimension',
-                'delete_hole_callout', 'place_center_mark', 'delete_center_mark')
+                'delete_hole_callout', 'place_center_mark', 'delete_center_mark',
+                'set_arc_condition')     # ADR-137
 # Commands that read the drawing and change nothing: no undo step.
-READ_ONLY = ('snap_at',)
+READ_ONLY = ('snap_at', 'smart_preview')
 
 
 class Session(object):
@@ -807,7 +808,7 @@ class Session(object):
         return result
 
     def _engine_args(self, name, a):
-        if name in ('smart_dimension', 'snap_at'):
+        if name in ('smart_dimension', 'snap_at', 'smart_preview'):
             a = dict(a)
             a.setdefault('sheet', self.sheet_id)
             if self.step is not None and 'features' not in a:
