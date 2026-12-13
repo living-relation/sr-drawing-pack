@@ -14,7 +14,8 @@ Updated: 2026-12-13 -- Claude Code
 - Detail: none
 
 ## Next Single Step
-- [NEXT] Build engine (angle dims, arc conditions, preview command), then editor flow; renders on FH-200/FH-201/AOI/RTR V2
+- [NEXT] none on this branch: ADR-137 built, PR #142 into feat/claude/drawing-pack; renders in project files
+  renders/2026-12-13-smartdim-two-picks/
 
 ## Pointers
 - Branch_States: none
