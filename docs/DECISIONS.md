@@ -2176,6 +2176,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   drawing; it should open the existing one with the fresh STEP so the banner offers the update (needs the vault
   lookup). Angle dimensions, ordinate and baseline sets, and tolerance editing per dimension in the panel.
 - Supersedes: SPEC step 8 "GAP: re-attach method unproven" and SPEC GAP "annotation re-attach after a model change".
+- Changed by ADR-137 (2026-12-13): the tool now picks like SOLIDWORKS (one pick only for a feature's own dimension,
+  a plain edge waits for a second pick, angles, arc conditions, a live preview, Esc undoes a pick).
 
 ## ADR-136: Save to vault sends the drawing's named explode states with their 3D copy; sparkCAD's viewer plays them (2026-12-12, Daniel X4a "editor first, sparkCAD viewer later"; format picked by Claude as the clear winner)
 - Context: ADR-129's edits and ADR-131's named explode states lived in the drawing only. sparkCAD's 3D viewer
@@ -2204,3 +2206,45 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Supersedes: BACKLOG 2026-12-12 lines "ADR-129: the 3D explode window's edits live in the drawing only" and
   "ADR-131, IAP side" (closed when the IAP viewer side merges); SPEC GAP "the edited explode and named states in
   sparkCAD's viewer".
+
+## ADR-137: Smart dimension picks like SOLIDWORKS: one pick shows only a feature's own dimension, two picks a distance or angle, a live preview, Esc undoes a pick (2026-12-13, Daniel)
+- Context: ADR-135's tool made a dimension from one pick on anything (an edge gave its length at once) and showed
+  nothing until it was placed. Daniel 2026-12-13: "Rather than one click on a feature it should let you choose one
+  point then another. Clicking on a hole or round feature starts with the smart dim showing for the feature,
+  unless you select a second point or hole", so a hole, centre to centre between holes, or a hole's position from a
+  vertex, wall or point; and "Selecting an edge, point or wall shouldn't do anything until you select a second.
+  Unless you're selecting a chamfer, fillet, radius, or hole." He asked to match SOLIDWORKS Smart Dimension.
+- SOLIDWORKS behaviour used (help.solidworks.com 2025: "Dimensioning a 2D Sketch", "Creating Angular Dimensions
+  Between Two Lines", "Locking Dimensions", "Changing the Way the Distance is Measured", "Creating Circular
+  Dimensions"; SOLIDWORKS tech blog 2020-03 on arcs and circles): the type comes from what is picked; the place
+  the text goes decides point-to-point, angular and circular types; Esc undoes the last pick; the dimension snaps
+  to the nearest orientation as the pointer moves and is semi-transparent while placed; right-click locks it; two
+  lines (or a line and a model edge) make an angle whose side follows the pointer; two parallel lines a distance; a
+  point and a line the square distance; a distance to an arc or circle goes to its centre by default (arc condition
+  Center, with Min and Max per end, Shift-pick for the near side).
+- Decision (`sheet2d/smartdim.py`, `sheet2d/anchors.py`, `sheet2d/canvas.py`, editor `static/editor.js`):
+  - First pick on a hole, circle, arc, fillet or chamfer: its own dimension (hole callout, diameter, R, C note) shows
+    at once as a live preview on the pointer; a click on empty sheet places it; a pick on a second item turns it into
+    a distance. A circle's centre point counts as the circle. `snap_at` says `alone: true` for these.
+  - First pick on a plain edge, corner or point: nothing shows; the engine refuses one pick on them. The same edge
+    picked twice is its length (SOLIDWORKS takes a line's length from one pick; Daniel's rule wins here).
+  - Two picks: two straight lines that are not parallel make an angle (`measure: angle`, new): an arc round the
+    corner across the side the text is on, arrows on both lines, extension lines where an edge stops short, the value
+    from the model edges; dragging the text across a line measures that side (`bis`, a model direction, kept so a
+    redrawn edge with its ends swapped keeps the side). Flat views only. Anything else is a distance, horizontal,
+    vertical or aligned by where the text goes (ADR-135), or locked with right-click (`orient`, `side_at`).
+  - Arc conditions: each round end of a distance is `center` (default), `min` or `max`, moved by its radius along the
+    direction measured (`anchors.cond_points`); Shift on a circle pick sets `min`; the Dimensions panel's First end /
+    Second end lists change it (`set_arc_condition`). The value and the extension lines follow.
+  - `smart_preview` (read only, no undo step) runs the same command on a copy and returns the SVG of what a click
+    would place; the editor draws it at 55 % opacity while the pointer moves. Ctrl+click places on a line (Shift
+    moved to the arc condition, as in SOLIDWORKS). Esc drops the last pick; with nothing picked it stops the tool.
+  - Kept from ADR-135: model anchors, true size, units and alternate units, ISO hole notes, pictorial-view rules.
+- Proof (`docs/RENDER-LOG.md` 2026-12-13, project files `renders/2026-12-13-smartdim-two-picks/`): the real editor in
+  Chromium on FH-201, FH-200, AOI and RTR V2: a plain edge waits, a hole previews its callout, hole to hole, hole
+  from a corner, hole from a wall, an angle; no page errors. Tests `tests/test_smartdim_two_picks.py`.
+- Not built (BACKLOG 2026-12-13): midpoint picks, arc length, three-point angles, a circle shown as a linear
+  diameter by placement, dragging an end handle to another min/max spot.
+- Supersedes: ADR-135's "one pick ... on an edge its length" and "Shift+click puts the text on a line"; BACKLOG
+  2026-12-12 "angle dimensions".
+

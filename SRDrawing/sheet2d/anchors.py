@@ -386,13 +386,7 @@ def snap(place, u, v, radius, prefer=None):
         elif what == 'round':
             r = idx.nearest_round(u, v, radius)
             if r:
-                out = {'u': r['c'][0], 'v': r['c'][1], 'kind': r['kind'], 'r': r['r']}
-                if r['kind'] == 'arc':
-                    out['a0'], out['a1'] = r['a0'], r['a1']
-                if r['kind'] == 'ellipse':
-                    out['rx'], out['ry'], out['rot'] = r['rx'], r['ry'], r['rot']
-                out['style'] = r['style']
-                return _rounded(out)
+                return round_anchor(r)
         else:
             e = idx.nearest_edge(u, v, radius)
             if e:
@@ -402,6 +396,30 @@ def snap(place, u, v, radius, prefer=None):
                 return _rounded({'u': pu, 'v': pv, 'kind': 'edge', 'a': list(e['a']), 'b': list(e['b']), 't': t,
                                  'style': e['style'], 'curved': e['curved']})
     return None
+
+
+def round_anchor(r):
+    """An anchor dict for one of a SnapIndex's rounds (circle, arc or ellipse)."""
+    out = {'u': r['c'][0], 'v': r['c'][1], 'kind': r['kind'], 'r': r['r']}
+    if r['kind'] == 'arc':
+        out['a0'], out['a1'] = r['a0'], r['a1']
+    if r['kind'] == 'ellipse':
+        out['rx'], out['ry'], out['rot'] = r['rx'], r['ry'], r['rot']
+    out['style'] = r['style']
+    return _rounded(out)
+
+
+def round_of_center(idx, hit):
+    """The circle or arc a centre point belongs to (the largest full circle first), or None."""
+    tol = idx.size * 1e-5 + 1e-6
+    best = None
+    for r in idx.rounds:
+        if math.hypot(r['c'][0] - hit['u'], r['c'][1] - hit['v']) > tol:
+            continue
+        rank = (abs(r['r'] - float(hit.get('r') or 0.0)) <= tol, r['kind'] == 'circle', r['r'])
+        if best is None or rank > best[0]:
+            best = (rank, r)
+    return round_anchor(best[1]) if best else None
 
 
 def _rounded(anchor):
@@ -522,6 +540,129 @@ def _write(el, place, old):
         el['r'] = round(float(anchors['c']['r']) * place['s'], 4)
     if kind == 'dim' and el.get('measure') in ('diameter', 'radius') and anchors.get('p1'):
         el['r'] = round(float(anchors['p1'].get('r') or 0.0) * place['s'], 4)
+    if kind == 'dim' and (el.get('measure') or 'linear') == 'linear' and _has_cond(anchors):
+        ends = cond_points(el)
+        if ends:
+            (el['x1'], el['y1']), (el['x2'], el['y2']) = (tuple(round(c, 4) for c in to_sheet(place, *p))
+                                                          for p in ends)
+    if kind == 'dim' and el.get('measure') == 'angle':
+        _write_angle(el, place)
+
+
+# ---------------------------------------------------------------- arc conditions (SOLIDWORKS Center / Min / Max)
+ARC_CONDS = ('center', 'min', 'max')
+
+
+def _has_cond(anchors):
+    return any(a.get('cond') in ('min', 'max') and a.get('kind') in ROUND_KINDS + ('center',)
+               for a in anchors.values())
+
+
+def cond_points(el):
+    """The model points a distance dimension measures between when an end is a circle or arc measured to its
+    near (min) or far (max) side instead of its centre: the centre moved by its radius along the direction the
+    dimension measures (across for horizontal, up for vertical, centre to centre for aligned). None when an
+    anchor is missing."""
+    anchors = el.get('anchors') or {}
+    p1, p2 = anchors.get('p1'), anchors.get('p2')
+    if not p1 or not p2:
+        return None
+    c1 = (float(p1['u']), float(p1['v']))
+    c2 = (float(p2['u']), float(p2['v']))
+    orient = el.get('orient') or 'aligned'
+    if orient == 'h':
+        d = (1.0 if c2[0] >= c1[0] else -1.0, 0.0)
+    elif orient == 'v':
+        d = (0.0, 1.0 if c2[1] >= c1[1] else -1.0)
+    else:
+        L = math.hypot(c2[0] - c1[0], c2[1] - c1[1])
+        if L < 1e-12:
+            return c1, c2
+        d = ((c2[0] - c1[0]) / L, (c2[1] - c1[1]) / L)
+
+    def moved(c, a, toward):
+        cond = a.get('cond')
+        r = float(a.get('r') or 0.0)
+        if cond not in ('min', 'max') or r <= 0 or a.get('kind') not in ROUND_KINDS + ('center',):
+            return c
+        k = r if (cond == 'min') == toward else -r
+        return (c[0] + k * d[0], c[1] + k * d[1])
+    return moved(c1, p1, True), moved(c2, p2, False)
+
+
+# ---------------------------------------------------------------- angle dimensions (two lines)
+def _line_dir(a):
+    (ax, ay), (bx, by) = a['a'], a['b']
+    L = math.hypot(bx - ax, by - ay)
+    return ((bx - ax) / L, (by - ay) / L) if L > 1e-12 else None
+
+
+def line_cross(a1, a2):
+    """Where the lines through two edge anchors cross (model units), or None when they are parallel."""
+    d1, d2 = _line_dir(a1), _line_dir(a2)
+    if d1 is None or d2 is None:
+        return None
+    den = d1[0] * d2[1] - d1[1] * d2[0]
+    if abs(den) < 1e-9:
+        return None
+    (px, py), (qx, qy) = a1['a'], a2['a']
+    t = ((qx - px) * d2[1] - (qy - py) * d2[0]) / den
+    return (px + t * d1[0], py + t * d1[1])
+
+
+def angle_sector(c, d1, d2, toward):
+    """The angle between two lines through c with directions d1, d2 that holds the direction `toward` (a vector
+    from c): (start angle, sweep), radians, counter-clockwise. The four rays +-d1, +-d2 cut the plane into four
+    sectors; the pointer side picks one, as in SOLIDWORKS."""
+    rays = sorted(math.atan2(y, x) % (2 * math.pi) for x, y in (d1, (-d1[0], -d1[1]), d2, (-d2[0], -d2[1])))
+    phi = math.atan2(toward[1], toward[0]) % (2 * math.pi)
+    for i in range(4):
+        a0 = rays[i]
+        a1 = rays[(i + 1) % 4] + (2 * math.pi if i == 3 else 0.0)
+        p = phi if phi >= a0 else phi + 2 * math.pi
+        if a0 <= p <= a1:
+            return a0, a1 - a0
+    return rays[0], rays[1] - rays[0]
+
+
+def angle_value(el, place=None):
+    """Degrees an angle dimension shows, from its two model edges and its side (bis, model direction)."""
+    anchors = el.get('anchors') or {}
+    p1, p2 = anchors.get('p1'), anchors.get('p2')
+    if not p1 or not p2 or p1.get('lost') or p2.get('lost'):
+        return None
+    d1, d2 = _line_dir(p1), _line_dir(p2)
+    if d1 is None or d2 is None or abs(d1[0] * d2[1] - d1[1] * d2[0]) < 1e-9:
+        return None
+    bis = el.get('bis') or [d1[0] + d2[0], d1[1] + d2[1]]
+    _a0, sweep = angle_sector((0.0, 0.0), d1, d2, bis)
+    return round(math.degrees(sweep), 6)
+
+
+def set_angle_side(el, place, x, y):
+    """Pick the angle's side from a sheet point (where the text goes, or where the pointer was locked)."""
+    anchors = el.get('anchors') or {}
+    c = line_cross(anchors['p1'], anchors['p2'])
+    if c is None:
+        return
+    u, v = to_model(place, x, y)
+    d1, d2 = _line_dir(anchors['p1']), _line_dir(anchors['p2'])
+    a0, sweep = angle_sector(c, d1, d2, (u - c[0], v - c[1]))
+    mid = a0 + sweep / 2.0
+    el['bis'] = [round(math.cos(mid), 6), round(math.sin(mid), 6)]
+
+
+def _write_angle(el, place):
+    """Sheet fields of an angle dimension: cx, cy (where the lines cross) and each edge's ends (ends)."""
+    anchors = el.get('anchors') or {}
+    p1, p2 = anchors.get('p1'), anchors.get('p2')
+    if not p1 or not p2:
+        return
+    c = line_cross(p1, p2)
+    if c is None:
+        return
+    el['cx'], el['cy'] = (round(v, 4) for v in to_sheet(place, *c))
+    el['ends'] = [[round(v, 4) for v in to_sheet(place, *a['a']) + to_sheet(place, *a['b'])] for a in (p1, p2)]
 
 
 def reanchor(doc):
@@ -657,11 +798,16 @@ def measure(doc, sheet, el):
         return round(2 * r if m == 'diameter' else r, 6)
     if m == 'chamfer':
         return el.get('leg')
+    if m == 'angle':
+        return angle_value(el)
     p1, p2 = anchors.get('p1'), anchors.get('p2')
     if not p1 or not p2:
         return None
-    du = float(p2['u']) - float(p1['u'])
-    dv = float(p2['v']) - float(p1['v'])
+    if _has_cond(anchors):
+        (u1, v1), (u2, v2) = cond_points(el)
+    else:
+        (u1, v1), (u2, v2) = (float(p1['u']), float(p1['v'])), (float(p2['u']), float(p2['v']))
+    du, dv = u2 - u1, v2 - v1
     views = views_of(doc)
     hit = views.get(b.get('view'))
     place = view_place(doc, hit[0], hit[1]) if hit else None

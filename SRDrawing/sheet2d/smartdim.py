@@ -1,19 +1,24 @@
-"""The editor's smart dimension tool (ADR-135, Daniel X6a 2026-12-12), as engine commands.
+"""The editor's smart dimension tool (ADR-135, Daniel X6a 2026-12-12; two picks like SOLIDWORKS, ADR-137,
+Daniel 2026-12-13), as engine commands.
 
-Like the SOLIDWORKS Smart Dimension tool: the engineer clicks one or two things on a view and then where the
-text goes; the tool works out what kind of dimension or note it is (sheet2d.features):
+Like the SOLIDWORKS Smart Dimension tool: the engineer picks one item, then another, then where the text goes;
+the tool works out what kind of dimension or note it is (sheet2d.features):
 
-- one circle: a hole callout when the model says it is a hole (thread, counterbore, countersink, depth, count),
-  else a diameter; one arc: a radius (fillets too); one short line across a square corner: a chamfer note;
-  one straight line: its length;
-- two picks: the distance between them; a circle counts by its centre (a hole location), two parallel lines by
-  the gap between them, a corner and a line by the square distance to the line;
+- one pick on a feature shows that feature's own dimension: a circle is a hole callout when the model says it
+  is a hole (thread, counterbore, countersink, depth, count), else a diameter; an arc a radius (fillets too); a
+  short line across a square corner a chamfer note. A circle's centre point counts as the circle;
+- one pick on a plain edge, corner or point makes nothing: it waits for a second pick (Daniel 2026-12-13). The
+  same edge picked twice is its length;
+- two picks: two lines that are not parallel make an angle, its side picked by where the text goes; anything
+  else the distance between them: a circle counts by its centre (a hole location) unless its end is set to its
+  near (min) or far (max) side, two parallel lines by the gap between them, a corner and a line by the square
+  distance to the line; horizontal, vertical or aligned by where the text goes, or as `orient` says;
 - in an isometric, trimetric or exploded view a length is the true model length along a model axis, and a
-  dimension that does not run along one is refused.
+  dimension that does not run along one is refused; angles are refused there.
 
 Every result is tied to the model (sheet2d.anchors): its value is true size, it follows the view, and it is
 found again after a model change. Units come from the drawing (sheet2d.units); a dimension can add an
-alternate unit. Assembly drawings get reference sizes (handbuilt-cad rule, ADR-121).
+alternate unit. `smart_preview` draws what a click would place, changing nothing (the editor's live preview).
 """
 import math
 
@@ -49,6 +54,11 @@ def _pick(doc, sheet, point, radius_mm, view=None):
         return vel, None, None
     u, v = A.to_model(place, x, y)
     hit = A.snap(place, u, v, radius_mm / place['s'], prefer=point.get('prefer'))
+    if hit is not None and hit['kind'] == 'center':
+        # A circle's centre point is the circle (a small hole's rim and centre are both under the pointer).
+        hit = A.round_of_center(A.snap_index(place['geom']), hit) or hit
+    if hit is not None and point.get('cond') in ('min', 'max') and hit['kind'] in A.ROUND_KINDS:
+        hit['cond'] = point['cond']   # SOLIDWORKS arc condition: the near or far side, not the centre
     return vel, place, hit
 
 
@@ -79,7 +89,12 @@ def _describe(doc, place, hit, feats=None):
         b = A.to_sheet(place, *hit['b'])
         out['a'], out['b'] = [round(a[0], 4), round(a[1], 4)], [round(b[0], 4), round(b[1], 4)]
     out['feature'] = _recognise(doc, place, hit, feats)[0]
+    out['alone'] = out['feature'] in ALONE   # one pick is enough (its own dimension shows at once)
     return out
+
+
+# Features whose own dimension shows on the first pick; a plain edge, corner or point waits for a second pick.
+ALONE = ('hole', 'diameter', 'radius', 'fillet', 'chamfer')
 
 
 def _recognise(doc, place, hit, feats=None):
@@ -151,11 +166,25 @@ def _auto_orient(p1, p2, at):
 
 
 def _as_point(hit):
-    """A pick used as one end of a distance: a circle by its centre."""
+    """A pick used as one end of a distance: a circle by its centre (or its min / max side, cond)."""
     a = dict(hit)
     if a['kind'] in A.ROUND_KINDS:
         a['rim'] = False
     return a
+
+
+def _same_edge(h1, h2):
+    if h1['kind'] != 'edge' or h2['kind'] != 'edge':
+        return False
+    a1, b1, a2, b2 = h1['a'], h1['b'], h2['a'], h2['b']
+    close = lambda p, q: math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-6   # noqa: E731
+    return (close(a1, a2) and close(b1, b2)) or (close(a1, b2) and close(b1, a2))
+
+
+def _parallel(h1, h2, tol_deg=1.0):
+    d1 = A._dir_deg(h1['b'][0] - h1['a'][0], h1['b'][1] - h1['a'][1])
+    d2 = A._dir_deg(h2['b'][0] - h2['a'][0], h2['b'][1] - h2['a'][1])
+    return min(abs(d1 - d2), 180.0 - abs(d1 - d2)) <= tol_deg
 
 
 def _foot(p, edge):
@@ -189,8 +218,7 @@ def _distance_ends(idx, h1, h2):
     k1, k2 = h1['kind'], h2['kind']
     if k1 == 'edge' and k2 == 'edge':
         d1 = A._dir_deg(h1['b'][0] - h1['a'][0], h1['b'][1] - h1['a'][1])
-        d2 = A._dir_deg(h2['b'][0] - h2['a'][0], h2['b'][1] - h2['a'][1])
-        if min(abs(d1 - d2), 180.0 - abs(d1 - d2)) <= 1.0:
+        if _parallel(h1, h2):
             # Two parallel lines: the gap between them, square to both.
             p = (h1['u'], h1['v'])
             f, _t = _foot(p, h2)
@@ -263,15 +291,15 @@ def cmd_smart_dimension(doc, args):
                       angle=round(detail['angle'], 3), anchors={'p1': dict(h1)}, tx=round(at[0], 4),
                       ty=round(at[1], 4), x1=0.0, y1=0.0, x2=0.0, y2=0.0)
             return _finish(doc, sheet, el, place)
-        if what == 'edge':
-            ca = _corner(idx, *h1['a']) or _vertex(h1['a'][0], h1['a'][1], h1)
-            cb = _corner(idx, *h1['b']) or _vertex(h1['b'][0], h1['b'][1], h1)
-            # one edge is measured along itself: a level edge across, an upright one up, a slanted one aligned
-            d = _dir_of(h1['a'], h1['b'])
-            forced = 'h' if d < 0.5 or d > 179.5 else ('v' if abs(d - 90.0) < 0.5 else 'aligned')
-            a1, a2 = ca, cb
-        else:
-            raise ValueError('pick a second item to measure from this %s' % h1['kind'])
+        # Daniel 2026-12-13: a plain edge, corner or point alone makes nothing; it waits for a second pick.
+        raise ValueError('pick a second item to measure from this %s (the same edge again for its length)'
+                         % {'edge': 'edge', 'vertex': 'corner'}.get(h1['kind'], 'point'))
+    elif _same_edge(h1, h2) and not h1.get('curved'):
+        a1, a2, forced = _edge_length(idx, h1)
+    elif h1['kind'] == 'edge' and h2['kind'] == 'edge' and not _parallel(h1, h2):
+        if h1.get('curved') or h2.get('curved'):
+            raise ValueError('an angle needs two straight lines')
+        return _angle(doc, sheet, place, base, h1, h2, at, args)
     else:
         a1, a2, forced = _distance_ends(idx, h1, h2)
     p1 = A.to_sheet(place, a1['u'], a1['v'])
@@ -295,6 +323,35 @@ def cmd_smart_dimension(doc, args):
     return _finish(doc, sheet, el, place)
 
 
+def _edge_length(idx, h):
+    """(anchor 1, anchor 2, orient) for one edge measured along itself: a level edge across, an upright one up,
+    a slanted one aligned."""
+    ca = _corner(idx, *h['a']) or _vertex(h['a'][0], h['a'][1], h)
+    cb = _corner(idx, *h['b']) or _vertex(h['b'][0], h['b'][1], h)
+    d = _dir_of(h['a'], h['b'])
+    return ca, cb, ('h' if d < 0.5 or d > 179.5 else ('v' if abs(d - 90.0) < 0.5 else 'aligned'))
+
+
+def _angle(doc, sheet, place, base, h1, h2, at, args):
+    """An angle between two straight lines; `at` (or `side_at`, a locked pointer spot) picks which of the
+    four angles round the corner."""
+    if A.is_pictorial(place):
+        raise ValueError('angles are measured on a flat view (front, top, side, section, detail), '
+                         'not an isometric, trimetric or exploded one')
+    keep = ('u', 'v', 'kind', 'a', 'b', 't', 'style')
+    p1 = {k: h1[k] for k in keep if k in h1}
+    p2 = {k: h2[k] for k in keep if k in h2}
+    if A.line_cross(p1, p2) is None:
+        raise ValueError('the two lines are parallel: that is a distance, not an angle')
+    el = dict(base, type='dim', measure='angle', anchors={'p1': p1, 'p2': p2}, tx=round(at[0], 4),
+              ty=round(at[1], 4), x1=0.0, y1=0.0, x2=0.0, y2=0.0)
+    if args.get('decimals') is not None:
+        el['decimals'] = int(args['decimals'])
+    side = args.get('side_at') or {'x': at[0], 'y': at[1]}
+    A.set_angle_side(el, place, float(side['x']), float(side['y']))
+    return _finish(doc, sheet, el, place)
+
+
 def _finish(doc, sheet, el, place):
     from .render import dimension_text
     el = {k: v for k, v in el.items() if v is not None}
@@ -307,7 +364,7 @@ def _finish(doc, sheet, el, place):
     if el.get('measure') in ('diameter', 'radius') and el['anchors']['p1'].get('kind') in A.ROUND_KINDS:
         _center_mark(doc, sheet, place, el['anchors']['p1'])
     return {'id': el['id'], 'type': el['type'], 'measure': el.get('measure'), 'text': dimension_text(doc, sheet, el),
-            'value': A.measure(doc, sheet, el)}
+            'value': A.measure(doc, sheet, el), 'orient': el.get('orient')}
 
 
 def _center_mark(doc, sheet, place, circle):
@@ -416,6 +473,12 @@ def text_box(doc, sheet, el):
     w, n = _text_w(text, h)
     tall = h * 1.6 * n + 0.6
     m = el.get('measure')
+    if m == 'angle':
+        if 'cx' not in el or not el.get('ends'):
+            return None
+        from .canvas import angle_layout
+        x, y = angle_layout(el)['text']
+        return (x - w / 2.0 - 1.0, y - tall / 2.0, x + w / 2.0 + 1.0, y + tall / 2.0)
     if m in ('diameter', 'radius', 'chamfer'):
         tx, ty = float(el.get('tx', 0.0)), float(el.get('ty', 0.0))
         ax = float(el.get('x1', tx))
@@ -449,6 +512,12 @@ def cmd_move_annotation(doc, args):
     x, y = float(args['x']), float(args['y'])
     if el['type'] == 'hole':
         el['x'], el['y'] = round(x, 4), round(y, 4)
+    elif el.get('measure') == 'angle':
+        # Dragged across a line, the angle measures the side the text is now on (SOLIDWORKS does the same).
+        el['tx'], el['ty'] = round(x, 4), round(y, 4)
+        place = _place_of(doc, el)
+        if place is not None:
+            A.set_angle_side(el, place, x, y)
     elif el.get('measure') in ('diameter', 'radius', 'chamfer'):
         el['tx'], el['ty'] = round(x, 4), round(y, 4)
     else:
@@ -456,6 +525,58 @@ def cmd_move_annotation(doc, args):
         p2 = (float(el['x2']), float(el['y2']))
         el['offset'] = _offset_through(el.get('orient') or 'aligned', p1, p2, (x, y))
     return {'id': el['id']}
+
+
+def _place_of(doc, el):
+    vid = (el.get('bind') or {}).get('view') or el.get('view')
+    hit = A.views_of(doc).get(vid)
+    return A.view_place(doc, hit[0], hit[1]) if hit else None
+
+
+def cmd_set_arc_condition(doc, args):
+    """Where a distance dimension meets a circle or arc (SOLIDWORKS arc condition): end 'p1' or 'p2', cond
+    'center' (default), 'min' (the near side) or 'max' (the far side)."""
+    owner, el = find_element(doc, args.get('id'))
+    if el is None or el.get('type') != 'dim' or (el.get('measure') or 'linear') != 'linear':
+        raise ValueError('no distance dimension %r' % args.get('id'))
+    end = args.get('end') or 'p1'
+    a = (el.get('anchors') or {}).get(end)
+    if a is None or a.get('kind') not in A.ROUND_KINDS + ('center',):
+        raise ValueError('end %s of %s is not on a circle or arc' % (end, el['id']))
+    cond = args.get('cond') or 'center'
+    if cond not in A.ARC_CONDS:
+        raise ValueError('cond must be center, min or max')
+    if cond == 'center':
+        a.pop('cond', None)
+    else:
+        a['cond'] = cond
+    place = _place_of(doc, el)
+    if place is not None:
+        A._write(el, place, place)
+    from .render import dimension_text
+    return {'id': el['id'], 'end': end, 'cond': cond, 'text': dimension_text(doc, owner, el)}
+
+
+def cmd_smart_preview(doc, args):
+    """What smart_dimension would place for these picks and this pointer spot, drawn as SVG (sheet mm, y down
+    like the editor's sheet), without changing the drawing: the editor's live preview. {'svg', 'text',
+    'measure', 'orient'}, or {'svg': '', 'wait': reason} when the picks need a second item."""
+    from .canvas import Sheet
+    from .model import size_of
+    from .render import draw_annotation
+    from .scene import _item
+    try:
+        res = cmd_smart_dimension(doc, dict(args, id='__preview'))
+    except ValueError as exc:
+        return {'svg': '', 'wait': str(exc)}
+    _i, sheet = sheet_by_id(doc, args.get('sheet') or doc.sheets[0]['id'])
+    height = float(size_of(doc, sheet.get('size') or 'B')['height'])
+    canvas = Sheet()
+    _owner, el = find_element(doc, '__preview')
+    draw_annotation(canvas, doc, sheet, el)
+    svg = ''.join(_item(it, height) for it in canvas.items)
+    return {'svg': svg, 'text': res.get('text') or '\n'.join(res.get('lines') or []),
+            'measure': res.get('measure'), 'orient': res.get('orient')}
 
 
 def cmd_set_drawing_units(doc, args):

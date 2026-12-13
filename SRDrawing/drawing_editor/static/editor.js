@@ -129,7 +129,7 @@ function draw() {
   svg.addEventListener('pointermove', onMove);
   svg.addEventListener('pointermove', balHover);
   svg.addEventListener('pointerup', onUp);
-  svg.addEventListener('contextmenu', onRowMenu);
+  svg.addEventListener('contextmenu', function (e) { if (sd) { sdLock(svg, e); e.preventDefault(); return; } onRowMenu(e); });
   header();
   tabs();
   modelViews();
@@ -1493,7 +1493,7 @@ document.addEventListener('keydown', function (e) {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); run('undo'); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); return; }
   if (typing || !scene || scene.locked) return;
-  if (e.key === 'Escape' && sd) { sdStop(); say(''); return; }
+  if (e.key === 'Escape' && sd) { sdEscape(); return; }
   if ((e.key === 'Delete' || e.key === 'Backspace') && selDim) {
     e.preventDefault();
     dimDelete();
@@ -1541,9 +1541,11 @@ function dimPanel() {
   var dim = (scene.dimensions || []).filter(function (d) { return d.id === selDim; })[0];
   var hole = (scene.callouts || []).filter(function (d) { return d.id === selDim; })[0];
   if (!dim && !hole) { selDim = null; $('dim-tools').hidden = true; return; }
+  ['dim-alt', 'dim-dec', 'dim-alt-dec'].forEach(function (id) { $(id).parentNode.hidden = !!(dim && dim.measure === 'angle' && id !== 'dim-dec'); });
   $('dim-tools').hidden = false;
   $('dim-text').textContent = (dim || hole).text + ((dim || hole).lost ? '\nIts model edge is gone: pick it again or delete it.' : '');
   ['dim-alt', 'dim-dec', 'dim-alt-dec'].forEach(function (id) { $(id).disabled = !dim; });
+  dimArcEnds(dim);
   if (dim) {
     $('dim-alt').value = dim.alt_units || '';
     $('dim-dec').value = dim.decimals == null ? '' : dim.decimals;
@@ -1569,15 +1571,21 @@ function sheetPt(svg, e) {
   return {x: p.x, y: scene.sheet.height - p.y};
 }
 
+// The tool picks like SOLIDWORKS Smart Dimension (ADR-137, Daniel 2026-12-13): a hole, circle, arc or chamfer
+// shows its own dimension at once (a live preview on the pointer); a plain edge, corner or point waits for a
+// second pick; with two picks the preview is the distance or angle between them, horizontal / vertical /
+// aligned (or the angle's side) by where the pointer is. Right-click locks the orientation; a click places it.
+// Esc undoes the last pick (and stops the tool when nothing is picked). Shift on a circle measures to its near
+// side (SOLIDWORKS arc condition Min); Ctrl+click places the text even on a line.
 function sdStart() {
   if (exDraw) exStopDraw();
   if (balMode) balStop();
-  sd = {picks: [], hover: null, asking: false, want: null};
+  sd = {picks: [], hover: null, asking: false, want: null, lock: null, lockAt: null, prev: null, pAsking: false, pWant: null};
   selDim = null;
   var svg = $('sheet').querySelector('svg');
   if (svg) svg.classList.add('sd-on');
   $('smart-dim').classList.add('on');
-  say('Smart dimension: click an edge, corner, circle or arc. Esc stops.');
+  say('Smart dimension: pick a hole, arc or chamfer for its own dimension, or two items for a distance or angle. Esc stops.');
 }
 
 function sdStop() {
@@ -1593,23 +1601,53 @@ function sdAsk(at) {
   return post('snap_at', {x: at.x, y: at.y}).then(function (body) { return body.result || {}; });
 }
 
+function sdReady() {
+  // a preview can show: two picks, or one pick on a feature that has its own dimension
+  return sd && (sd.picks.length === 2 || (sd.picks.length === 1 && sd.picks[0].alone));
+}
+
+function sdArgs(at) {
+  var args = {picks: sd.picks.map(function (h) { return {x: h.px, y: h.py, prefer: h.prefer, cond: h.cond || null}; }),
+              at: {x: at.x, y: at.y}};
+  if (sd.lock) args.orient = sd.lock;
+  if (sd.lockAt) args.side_at = sd.lockAt;
+  return args;
+}
+
+function sdPreview(at) {
+  if (!sdReady()) { if (sd) sd.prev = null; return; }
+  sd.pWant = at;
+  if (sd.pAsking) return;
+  sd.pAsking = true;
+  var key = sd.picks.length;
+  post('smart_preview', sdArgs(at)).then(function (body) {
+    if (!sd) return;
+    sd.pAsking = false;
+    if (sd.picks.length !== key) { sd.prev = null; sdDraw(); return; }
+    sd.prev = body.result || null;
+    sdDraw();
+    if (sd.pWant !== at) sdPreview(sd.pWant);
+  }).catch(function () { if (sd) sd.pAsking = false; });
+}
+
 function sdHover(svg, e) {
   if (!sd) return;
   sd.want = sheetPt(svg, e);
+  sdPreview(sd.want);
   if (sd.asking) return;
   sd.asking = true;
   var at = sd.want;
   sdAsk(at).then(function (r) {
     if (!sd) return;
     sd.asking = false;
-    sd.hover = r.hit;
+    sd.hover = sd.picks.length === 2 ? null : r.hit;   // two picks: the next click only places
     sdDraw();
     if (sd.want !== at) sdHover(svg, {clientX: e.clientX, clientY: e.clientY});
   }).catch(function () { if (sd) sd.asking = false; });
 }
 
 var FEATURE_TIP = {hole: 'hole callout', diameter: 'diameter', radius: 'radius', fillet: 'fillet radius',
-                   chamfer: 'chamfer', edge: 'edge length', vertex: 'corner', center: 'centre', point: 'point'};
+                   chamfer: 'chamfer', edge: 'edge', vertex: 'corner', center: 'centre', point: 'point'};
 
 function sdShape(g, hit, cls) {
   var H = scene.sheet.height;
@@ -1642,55 +1680,141 @@ function sdDraw() {
   g = document.createElementNS(NS, 'g');
   g.setAttribute('id', 'sd-g');
   sd.picks.forEach(function (h) { sdShape(g, h, 'sd-pick'); });
+  if (sd.prev && sd.prev.svg && sdReady()) {
+    var pg = document.createElementNS(NS, 'g');
+    pg.setAttribute('class', 'sd-prev');
+    pg.innerHTML = sd.prev.svg;
+    g.appendChild(pg);
+  }
   if (sd.hover) {
     sdShape(g, sd.hover, 'sd-hl');
     var t = document.createElementNS(NS, 'text');
     t.setAttribute('class', 'sd-tip');
     t.setAttribute('x', sd.hover.x + 2);
     t.setAttribute('y', scene.sheet.height - sd.hover.y - 2);
-    t.textContent = FEATURE_TIP[sd.hover.feature] || sd.hover.feature || '';
+    var same = sd.picks.length === 1 && sdSame(sd.picks[0], sd.hover);
+    t.textContent = same && sd.hover.kind === 'edge' ? 'edge length' : (FEATURE_TIP[sd.hover.feature] || sd.hover.feature || '');
     g.appendChild(t);
   }
   svg.appendChild(g);
 }
 
-function sdClick(svg, e) {
-  var at = sheetPt(svg, e);
-  var place = e.shiftKey;   // Shift+click: put the text here even on a line
-  sdAsk(at).then(function (r) {
-    if (!sd) return;
-    var hit = place ? null : r.hit;
-    var same = hit && sd.picks.length && sd.picks[0].x === hit.x && sd.picks[0].y === hit.y && sd.picks[0].kind === hit.kind;
-    if (sd.picks.length === 0) {
-      if (!hit) { say('Nothing to dimension there: click an edge, corner, circle or arc.'); return; }
-      sd.picks.push(dict(hit, at));
-      sdDraw();
-      say('Now click a second item for a distance, or click where the text goes (Shift+click on a line). Esc stops.');
-      return;
-    }
-    if (sd.picks.length === 1 && hit && !same) {
-      sd.picks.push(dict(hit, at));
-      sdDraw();
-      say('Click where the dimension goes.');
-      return;
-    }
-    var picks = sd.picks.map(function (h) { return {x: h.px, y: h.py, prefer: h.prefer}; });
-    sd.picks = [];
-    sd.hover = null;
-    run('smart_dimension', {picks: picks, at: at}, function (res) {
-      if (res && res.id) selDim = res.id;
-      say('Dimension placed. Click the next item, or Esc to stop.');
-    });
+function sdSame(a, b) {
+  return a && b && a.kind === b.kind && Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6 &&
+    (a.kind !== 'edge' || (a.a[0] === b.a[0] && a.a[1] === b.a[1] && a.b[0] === b.b[0] && a.b[1] === b.b[1]));
+}
+
+function sdSameEdge(a, b) {
+  return a && b && a.kind === 'edge' && b.kind === 'edge' &&
+    ((a.a[0] === b.a[0] && a.a[1] === b.a[1] && a.b[0] === b.b[0] && a.b[1] === b.b[1]) ||
+     (a.a[0] === b.b[0] && a.a[1] === b.b[1] && a.b[0] === b.a[0] && a.b[1] === b.a[1]));
+}
+
+function sdSay() {
+  if (!sd) return;
+  if (sd.picks.length === 0) {
+    say('Smart dimension: pick a hole, arc or chamfer for its own dimension, or two items for a distance or angle. Esc stops.');
+  } else if (sd.picks.length === 1 && sd.picks[0].alone) {
+    say('Click where the ' + (FEATURE_TIP[sd.picks[0].feature] || 'dimension') + ' goes, or pick a second item for a distance. Esc undoes the pick.');
+  } else if (sd.picks.length === 1) {
+    say('Now pick a second item: a hole, corner, edge or line (the same edge again for its length). Esc undoes the pick.');
+  } else {
+    say('Move to choose horizontal, vertical or aligned (or the angle’s side); right-click locks it; click to place. Esc undoes the last pick.');
+  }
+}
+
+function sdPlace(at) {
+  var args = sdArgs(at);
+  sd.picks = [];
+  sd.hover = null;
+  sd.prev = null;
+  sd.lock = null;
+  sd.lockAt = null;
+  run('smart_dimension', args, function (res) {
+    if (res && res.id) selDim = res.id;
+    say('Dimension placed. Pick the next item, or Esc to stop.');
   });
 }
 
-function dict(hit, at) {
+function sdClick(svg, e) {
+  var at = sheetPt(svg, e);
+  var force = e.ctrlKey || e.metaKey;   // Ctrl+click: put the text here even on a line
+  var shift = e.shiftKey;               // Shift on a circle: its near side (arc condition Min)
+  if (sd.picks.length === 2 || (force && sdReady())) { sdPlace(at); return; }
+  sdAsk(at).then(function (r) {
+    if (!sd) return;
+    var hit = r.hit;
+    if (sd.picks.length === 0) {
+      if (!hit) { say('Nothing to dimension there: pick a hole, arc, chamfer, edge or corner.'); return; }
+      sd.picks.push(dict(hit, at, shift));
+    } else if (hit && (!sdSame(sd.picks[0], hit) || sdSameEdge(sd.picks[0], hit))) {
+      sd.picks.push(dict(hit, at, shift));
+    } else if (sd.picks[0].alone) {
+      sdPlace(at);
+      return;
+    } else {
+      say('Pick a second item to measure from: a hole, corner, edge or line (the same edge again for its length).');
+      return;
+    }
+    sd.hover = null;
+    sd.prev = null;
+    sdPreview(at);
+    sdDraw();
+    sdSay();
+  });
+}
+
+function sdEscape() {
+  if (!sd) return;
+  if (!sd.picks.length) { sdStop(); say(''); return; }
+  sd.picks.pop();             // SOLIDWORKS: Esc undoes the last pick
+  sd.lock = null;
+  sd.lockAt = null;
+  sd.prev = null;
+  if (sd.want) sdPreview(sd.want);
+  sdDraw();
+  sdSay();
+}
+
+function sdLock(svg, e) {
+  // Right-click while a two-pick preview shows: lock its orientation (or the angle's side), again to unlock.
+  if (!sd || sd.picks.length !== 2) return false;
+  e.preventDefault();
+  if (sd.lock || sd.lockAt) {
+    sd.lock = null; sd.lockAt = null;
+    say('Unlocked: the dimension follows the pointer again.');
+  } else if (sd.prev && sd.prev.measure === 'angle') {
+    sd.lockAt = sheetPt(svg, e);
+    say('Angle side locked: move the text anywhere, click to place. Right-click unlocks.');
+  } else if (sd.prev && sd.prev.orient) {
+    sd.lock = sd.prev.orient;
+    say('Locked ' + ({h: 'horizontal', v: 'vertical', aligned: 'aligned'}[sd.lock] || sd.lock) + ': click to place. Right-click unlocks.');
+  }
+  if (sd.want) sdPreview(sd.want);
+  return true;
+}
+
+function dict(hit, at, shift) {
   // the hit as shown, plus the click spot sent back as the pick (the engine snaps it again)
   var out = {};
   Object.keys(hit).forEach(function (k) { out[k] = hit[k]; });
   out.px = at.x; out.py = at.y;
-  out.prefer = hit.kind === 'edge' ? 'edge' : (hit.kind === 'circle' || hit.kind === 'arc' || hit.kind === 'ellipse') ? 'round' : null;
+  var round = hit.kind === 'circle' || hit.kind === 'arc' || hit.kind === 'ellipse';
+  out.prefer = hit.kind === 'edge' ? 'edge' : round ? 'round' : null;
+  if (shift && round) out.cond = 'min';
   return out;
+}
+
+function dimArcEnds(dim) {
+  var box = $('dim-arc');
+  var ends = (dim && dim.arc_ends) || {};
+  var keys = Object.keys(ends);
+  box.hidden = !keys.length;
+  ['p1', 'p2'].forEach(function (k) {
+    var sel = $('dim-arc-' + k);
+    sel.parentNode.hidden = !(k in ends);
+    if (k in ends) sel.value = ends[k];
+  });
 }
 
 $('smart-dim').addEventListener('click', function () { if (sd) { sdStop(); say(''); } else sdStart(); });
@@ -1707,5 +1831,10 @@ $('dim-alt').addEventListener('change', function () { dimUnits('alt_units', $('d
 $('dim-dec').addEventListener('change', function () { dimUnits('decimals', $('dim-dec').value); });
 $('dim-alt-dec').addEventListener('change', function () { dimUnits('alt_decimals', $('dim-alt-dec').value); });
 $('dim-delete').addEventListener('click', dimDelete);
+['p1', 'p2'].forEach(function (k) {
+  $('dim-arc-' + k).addEventListener('change', function () {
+    run('set_arc_condition', {id: selDim, end: k, cond: $('dim-arc-' + k).value});
+  });
+});
 
 fetch('/api/scene').then(function (r) { return r.json(); }).then(load).catch(showError);
