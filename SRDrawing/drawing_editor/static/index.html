@@ -40,6 +40,8 @@
   .sd-pick { fill: none; stroke: #1c8a3a; stroke-width: 0.9; pointer-events: none; }
   .sd-dot { fill: #e0360b; stroke: none; pointer-events: none; }
   .sd-tip { font: 3px sans-serif; fill: #e0360b; pointer-events: none; }
+  .sd-prev { opacity: 0.55; pointer-events: none; }
+  #dim-arc[hidden], #dim-arc label[hidden] { display: none; }
   svg.sd-on { cursor: crosshair; }
   #model-changed { background: #fff3cd; border: 1px solid #c98400; border-radius: 4px; padding: 6px 8px; margin-bottom: 8px; }
   #model-changed[hidden], #dim-tools[hidden] { display: none; }
@@ -252,7 +254,7 @@ its scale; dimensions and notes follow their model edges, and any whose edge is 
     <h2>Dimensions</h2>
     <p id="units-info" class="muted"></p>
     <div class="actions">
-      <button id="smart-dim" type="button" title="Click an edge, corner, circle or arc; then a second one for a distance, or where the text goes. Holes get their callout, arcs a radius, chamfers a C note. Esc stops.">Smart dimension</button>
+      <button id="smart-dim" type="button" title="Like SOLIDWORKS Smart Dimension: a hole, arc or chamfer shows its own dimension at once; an edge, corner or point waits for a second pick (distance, or angle between two lines). Move to pick horizontal, vertical or aligned; right-click locks; click places. Shift on a circle: its near side. Esc undoes a pick.">Smart dimension</button>
     </div>
     <p id="dim-info" class="muted">Dimensions are tied to the model: they follow their view and show the model's true size.</p>
     <div id="dim-tools" hidden>
@@ -263,6 +265,10 @@ its scale; dimensions and notes follow their model edges, and any whose edge is 
         </select></label>
         <label>Decimals <input id="dim-dec" type="number" min="0" max="6" step="1" placeholder="auto"></label>
         <label>Alt decimals <input id="dim-alt-dec" type="number" min="0" max="6" step="1" placeholder="auto"></label>
+      </div>
+      <div id="dim-arc" class="opt-row" hidden title="Where the dimension meets a circle or arc (SOLIDWORKS arc condition)">
+        <label>First end <select id="dim-arc-p1"><option value="center">Centre</option><option value="min">Near side (min)</option><option value="max">Far side (max)</option></select></label>
+        <label>Second end <select id="dim-arc-p2"><option value="center">Centre</option><option value="min">Near side (min)</option><option value="max">Far side (max)</option></select></label>
       </div>
       <div class="actions"><button id="dim-delete" type="button" title="Delete key">Delete</button></div>
     </div>

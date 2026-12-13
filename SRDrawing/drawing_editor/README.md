@@ -37,9 +37,15 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
   editor opens (views already on the drawing are reused); the page reads them from `/api/model-views`. Drag one onto
   the sheet, or double-click it for the sheet middle: command `place_model_view` `{view, x, y}`, one undo step, a free
   view at the sheet scale. `palette_panel.py`; directions in `sheet2d/project.py`, pictures in `sheet2d/palette.py`.
-- **Dimensions** (ADR-135): **Smart dimension** lights the edge, corner, circle or arc under the mouse and names
-  it (hole callout, diameter, radius, fillet, chamfer, edge length). Click it, then a second item for a distance
-  or the spot for the text (Shift+click on a line); Esc stops. Hole callouts use the model's holes with ISO
+- **Dimensions** (ADR-135, ADR-137): **Smart dimension** picks like SOLIDWORKS Smart Dimension. It lights the
+  edge, corner, circle or arc under the mouse and names it. A hole, circle, arc or chamfer shows its own dimension
+  at once (hole callout, diameter, radius, C note) as a live preview on the pointer: click to place it, or pick a
+  second item. A plain edge, corner or point shows nothing until a second pick (the same edge again = its length).
+  Two picks preview the distance (hole centre to centre, hole from a corner, wall or point, edge to edge) or, for two
+  lines that are not parallel, the angle; move the pointer to choose horizontal, vertical or aligned (or the
+  angle's side), right-click to lock it, click to place. Shift on a circle measures to its near side; the panel
+  sets each round end to Centre, Near side (min) or Far side (max). Ctrl+click puts the text on a line. Esc undoes
+  the last pick, and stops the tool when nothing is picked. Hole callouts use the model's holes with ISO
   symbols (⌴ counterbore, ⌵ countersink, ↧ depth, M6x1 - 6H threads). Click a dimension's text to select it,
   drag to move it, Delete to remove it; set an alternate unit and decimals in the panel. Every dimension is tied to
   the model: it follows its view and shows the true size at any scale. The drawing's units come from the model.

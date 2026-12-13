@@ -123,8 +123,10 @@ COMMAND_DOCS = {
     'sheet_marks': 'Balloons and note flags on one sheet, with the numbers they show now.',
     'set_drawing_units': 'The drawing\'s units from the model (ADR-135): units as Fusion or the STEP file names them, source fusion, step or engineer. mm, cm and m draw in mm; inches and feet in inches. An unreadable unit is flagged under Drawing checks.',
     'move_annotation': 'Drag a dimension\'s or hole callout\'s text to x, y (sheet mm): a length dimension\'s line goes through that spot, other notes put their text there. Model points stay (ADR-135).',
-    'smart_dimension': 'Smart dimension (ADR-135): picks (1 or 2 sheet points on one view) and at (the text spot). It snaps to corners, circles, arcs, edges, tangent and silhouette lines and works out the dimension: hole callout, diameter, radius, chamfer, length or distance; true model size, tied to the model. Optional orient, measure (auto, diameter, radius), tol, decimals, alt_units, alt_decimals, step or features (model holes).',
-    'snap_at': 'What a smart-dimension click at x, y would pick (sheet mm) and what it is recognised as. Changes nothing.',
+    'smart_dimension': 'Smart dimension (ADR-135, ADR-137): picks (1 or 2 sheet points on one view) and at (the text spot). It snaps to corners, circles, arcs, edges, tangent and silhouette lines and works out the dimension. One pick: hole callout, diameter, radius or chamfer only (a plain edge or corner waits for a second pick; the same edge twice is its length). Two picks: an angle for two lines that are not parallel (side by at, or side_at), else a distance (circle centres unless a pick has cond min or max). True model size, tied to the model. Optional orient, measure (auto, diameter, radius), tol, decimals, alt_units, alt_decimals, step or features (model holes).',
+    'smart_preview': 'What smart_dimension would place for these picks and at, as SVG for the editor\'s live preview (ADR-137). Changes nothing; wait says why when a second pick is needed.',
+    'set_arc_condition': 'Where a distance dimension meets a circle or arc (ADR-137, SOLIDWORKS arc condition): id, end p1 or p2, cond center, min (near side) or max (far side).',
+    'snap_at': 'What a smart-dimension click at x, y would pick (sheet mm), what it is recognised as and whether one pick is enough (alone). Changes nothing.',
     'place_center_mark': 'Put an ISO center mark on the circle or arc at x, y of a view.',
     'delete_center_mark': 'Delete a center mark. Missing id is a no-op.',
     'set_dimension_units': 'A dimension\'s alternate unit in brackets (alt_units mm, in or null) and its decimals (decimals, alt_decimals; null for the default).',
@@ -1744,6 +1746,8 @@ COMMANDS = {
     'sheet_marks': _cmd_marks,
     'smart_dimension': _smart('cmd_smart_dimension'),
     'snap_at': _smart('cmd_snap_at'),
+    'smart_preview': _smart('cmd_smart_preview'),
+    'set_arc_condition': _smart('cmd_set_arc_condition'),
     'place_center_mark': _smart('cmd_place_center_mark'),
     'delete_center_mark': _smart('cmd_delete_center_mark'),
     'set_dimension_units': _smart('cmd_set_dimension_units'),
@@ -1840,6 +1844,8 @@ delete_hole_callout = _bind('delete_hole_callout')
 sheet_marks = _bind('sheet_marks')
 smart_dimension = _bind('smart_dimension')
 snap_at = _bind('snap_at')
+smart_preview = _bind('smart_preview')
+set_arc_condition = _bind('set_arc_condition')
 place_center_mark = _bind('place_center_mark')
 delete_center_mark = _bind('delete_center_mark')
 set_dimension_units = _bind('set_dimension_units')

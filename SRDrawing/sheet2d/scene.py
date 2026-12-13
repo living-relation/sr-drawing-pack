@@ -263,9 +263,12 @@ def _readouts(doc, sheet):
             'tied': bool(el.get('anchors')),
         }
         if el.get('type') == 'dim':
+            ends = {k: (a.get('cond') or 'center') for k, a in (el.get('anchors') or {}).items()
+                    if a.get('kind') in ('circle', 'arc', 'ellipse', 'center')}
             dims.append(dict(common, text=dimension_text(doc, sheet, el), measure=el.get('measure') or 'linear',
                              alt_units=el.get('alt_units') or '', decimals=el.get('decimals'),
-                             alt_decimals=el.get('alt_decimals')))
+                             alt_decimals=el.get('alt_decimals'),
+                             arc_ends=ends if (el.get('measure') or 'linear') == 'linear' else {}))
         else:
             callouts.append(dict(common, text='\n'.join(hole_callout_lines(el, doc.hole_tol, doc.properties))))
     return dims, callouts

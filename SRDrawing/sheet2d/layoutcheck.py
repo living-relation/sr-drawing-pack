@@ -60,7 +60,7 @@ def element_box(doc, el):
         if kind == 'note_flag':
             return (float(el['x']) - FLAG_R, float(el['y']) - FLAG_R, float(el['x']) + FLAG_R, float(el['y']) + FLAG_R)
         if kind == 'dim':
-            if el.get('measure') in ('diameter', 'radius', 'chamfer'):
+            if el.get('measure') in ('diameter', 'radius', 'chamfer', 'angle'):
                 from .smartdim import text_box
                 sheet = next((s for s in doc.sheets if any(e is el for e in s.get('elements') or [])), None)
                 return text_box(doc, sheet, el) if sheet is not None else None
