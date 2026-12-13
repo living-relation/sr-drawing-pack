@@ -46,7 +46,8 @@ def _features(args):
 
 def _pick(doc, sheet, point, radius_mm, view=None):
     x, y = float(point['x']), float(point['y'])
-    vel = view or A.view_at(doc, sheet, x, y)
+    # A part's outline often lies on its view's frame: a click just outside the frame still picks it.
+    vel = view or A.view_at(doc, sheet, x, y) or A.view_at(doc, sheet, x, y, margin=radius_mm)
     if vel is None:
         return None, None, None
     place = A.view_place(doc, sheet, vel)

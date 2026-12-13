@@ -162,3 +162,9 @@ def test_the_live_preview_draws_and_changes_nothing(plate):
     got = ses.command('smart_preview', {'picks': [_pt(plate, 40, 0)], 'at': _pt(plate, 40, -10)})
     assert got['svg'] == '' and 'second item' in got['wait']
     assert not ses.can_undo() and ses.scene()['dimensions'] == []
+
+
+def test_a_corner_on_the_frame_edge_is_picked_from_just_outside_it(plate):
+    x, y = _pt(plate, 0, 0)['x'], _pt(plate, 0, 0)['y']     # the plate's corner is the frame's corner
+    hit = _go(plate, 'snap_at', x=x - 0.4, y=y - 0.4)[1]['hit']
+    assert hit and hit['kind'] == 'vertex'
