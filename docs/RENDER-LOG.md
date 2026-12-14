@@ -9,7 +9,7 @@ Every engine change is tested on all three, from the Sparkle Bots hub:
 | Slot | Model | Sheets | Status |
 |---|---|---|---|
 | Part | FH-201 flange (one solid cut from the FH-200 STEP) | 1 | run Dec 6 (x2) |
-| Small assembly | FH-200 Fuel Hanger Billet Assembly rev A | 1 | run Dec 1, Dec 2 (x2) |
+| Small assembly | FH-200 Fuel Hanger Billet Assembly rev A | 1 | run Dec 1, Dec 2 (x2), Dec 14 |
 | Large assembly, more than 2 sheets | AOI enclosure (Daniel's pick) | 3+ | run Dec 2 (3 sheets) |
 
 Checks on every run: views (each display mode), BOM rows link to every component, item balloons can be added to any
@@ -26,6 +26,21 @@ fields from file properties and the signed-in user's initials.
 - Views on every sheet: front, top, right, trimetric. Sheet B (11x17). Scale 1:3 unless noted.
 
 ---
+
+## 2026-12-14 · FH-200, AOI · section view tool (ADR-140) and rich-text notes (ADR-141)
+- Folder: `2026-12-14-section-tool/` (10/11 FH-200 before/after, 20/21 AOI before/after; script `render_check.py.txt`);
+  editor screens in `2026-12-14-rich-notes/`.
+- Input STEPs: `research/_local/out/render-tests/fuelhanger/` and `aoi/` (git-ignored), copied to the cloud, sha256 checked.
+- Machine: cloud container, 4 CPU, `xvfb-run -a`. Code: branch `claude/project-thread-0m9lv0` at PR #158.
+- Steps through the editor session (same commands as the buttons): base sheet, `add_section_view` straight cut across
+  the top view, `add_section_view` stepped cut (two legs) on the front view + `set_section` arrow 5 mm, thick chain,
+  `place_text_note` with bold, underline, italic, bullets and symbols, leader snapped to a model edge, `export_pdf`.
+- Times (s): FH-200 exact: straight section 5.6, stepped 9.2. AOI quick base 78.6; straight section 34.6 (15.6
+  warm), stepped 55.8 (31.2 warm).
+- Results: both models: sections A and B cut and hatched, stepped cut has no line at the step, note leader tied to the
+  model (FH-200 hole centre, AOI corner), PDF 1 page, no missing glyphs. AOI on one size B sheet needs the right and
+  trimetric views removed to fit both sections (layout, not a defect).
+- Fixed in this run: `place_text_note` from a script needed `sheet`; the editor session now fills in its current sheet.
 
 ## 2026-12-13 · FH-201, FH-200, AOI, RTR V2 · smart dimension picks like SOLIDWORKS (ADR-137)
 - Folder: `2026-12-13-smartdim-two-picks/` (one side-by-side picture per model: a row per case, columns after pick 1 /

@@ -27,6 +27,7 @@ ATTACH = {
     'hole': (('a', 'ax', 'ay'),),
     'balloon': (('a', 'ax', 'ay'),),
     'note_flag': (('a', 'ax', 'ay'),),
+    'text_note': (('a', 'ax', 'ay'),),    # a rich note's leader tip (ADR-141)
     'center_mark': (('c', 'x', 'y'),),
 }
 # Text points that move with the view (as if drawn on it).
@@ -34,6 +35,7 @@ TEXT = {
     'hole': (('x', 'y'),),
     'balloon': (('x', 'y'),),
     'note_flag': (('x', 'y'),),
+    'text_note': (('x', 'y'),),
     'dim': (('tx', 'ty'),),      # radius, diameter and chamfer dimensions: where the text sits
 }
 POINT_KINDS = ('vertex', 'center')

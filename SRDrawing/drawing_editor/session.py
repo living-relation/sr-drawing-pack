@@ -31,7 +31,8 @@ ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'dele
                 # Smart dimensions tied to the model (ADR-135, Daniel X6a 2026-12-12)
                 'smart_dimension', 'move_annotation', 'set_dimension_units', 'delete_dimension',
                 'delete_hole_callout', 'place_center_mark', 'delete_center_mark',
-                'set_arc_condition')     # ADR-137
+                'set_arc_condition',     # ADR-137
+                'place_text_note', 'move_text_note', 'delete_text_note')   # rich-text notes, ADR-141
 # Commands that read the drawing and change nothing: no undo step.
 READ_ONLY = ('snap_at', 'smart_preview')
 
@@ -202,6 +203,72 @@ class Session(object):
             return []
         from sheet2d.viewsheet import refresh_exploded, refresh_sections
         return refresh_sections(doc, self.step) + refresh_exploded(doc, self.step)
+
+    # ---- section views drawn in the editor (ADR-140, builds ADR-117) ----
+    def _add_section(self, doc, a):
+        """add_section_view: a section of view `parent` along `cut` (sheet mm on the parent; 3+ points is a
+        stepped cut), centred at sheet mm (x, y) on the open sheet, with the next free letter. It is cut from the
+        model at once and its frame fits its lines. flip and mark as place_view takes them."""
+        from sheet2d.commands import _used_letters
+        from sheet2d.detail import next_letter
+        if self.step is None:
+            raise ValueError('a section is cut from the model: open the design in Fusion and click SR Drawing to '
+                             'edit it with the model')
+        _ps, parent = links.find_view(doc, a.get('parent'))
+        if parent.get('kind') == 'exploded':
+            raise ValueError('an exploded view cannot be cut; cut a standard view')
+        if view_geometry(parent.get('geom')) is None:
+            raise ValueError('%s has no lines yet to cut' % (parent.get('label') or parent['id']))
+        try:
+            cx, cy = float(a['x']), float(a['y'])
+        except (KeyError, TypeError, ValueError):
+            raise ValueError('x and y (sheet mm) are where the section goes')
+        drawing = DrawingDocument.from_dict(doc)
+        letter = (str(a.get('letter') or '').strip().upper()) or next_letter(_used_letters(drawing))
+        args = {'sheet': a.get('sheet') or self.sheet_id, 'kind': 'section', 'parent': parent['id'],
+                'cut': a.get('cut'), 'letter': letter, 'label': 'Section %s-%s' % (letter, letter),
+                'flip': bool(a.get('flip')), 'x': cx, 'y': cy, 'w': 1.0, 'h': 1.0}
+        if a.get('mark'):
+            args['mark'] = a['mark']
+        out = execute(doc, 'place_view', args)
+        doc = out['document']
+        self._sync_sections(doc)
+        sheet, el = links.find_view(doc, out['result']['id'])
+        el['link'] = dict(links.FREE)
+        links._resize(doc, sheet, el)
+        el['x'] = round(cx - float(el['w']) / 2.0, 4)
+        el['y'] = round(cy - float(el['h']) / 2.0, 4)
+        return doc, {'id': el['id'], 'letter': letter, 'label': el.get('label')}
+
+    def _set_section(self, doc, a):
+        """set_section: change a section view's cut, flip, letter or mark (arrow size, letter height, line style).
+        A new cut or flip cuts it again from the model; its frame keeps its centre."""
+        sheet, el = links.find_view(doc, a.get('id'))
+        if el.get('kind') != 'section':
+            raise ValueError('%s is not a section view' % (el.get('label') or el['id']))
+        args = {'id': el['id']}
+        for key in ('cut', 'flip', 'mark'):
+            if key in a:
+                args[key] = a[key]
+        if a.get('letter') is not None:
+            from sheet2d.commands import _used_letters
+            letter = str(a['letter']).strip().upper()
+            if not letter.isalpha() or len(letter) > 2:
+                raise ValueError('a section letter is one or two letters')
+            if letter in _used_letters(DrawingDocument.from_dict(doc), skip=el['id']):
+                raise ValueError('letter %s is already used on this drawing' % letter)
+            args['letter'] = letter
+            args['label'] = 'Section %s-%s' % (letter, letter)
+        cx, cy = links.centre(el)
+        out = execute(doc, 'place_view', args)
+        doc = out['document']
+        if 'cut' in args or 'flip' in args:
+            self._sync_sections(doc)
+            sheet, el = links.find_view(doc, el['id'])
+            links._resize(doc, sheet, el)
+            el['x'] = round(cx - float(el['w']) / 2.0, 4)
+            el['y'] = round(cy - float(el['h']) / 2.0, 4)
+        return doc, out['result']
 
     def _turn_exploded(self, doc, vid, view):
         out = execute(doc, 'place_view', {'id': vid, 'view': view})
@@ -397,6 +464,12 @@ class Session(object):
             if el.get('sketch'):
                 raise ValueError('this view has hand-drawn explode lines; delete them before turning the view')
             return self._edit(lambda d: self._turn_exploded(d, a['id'], a.get('view')))
+        if name == 'add_section_view':
+            made = self._edit(lambda d: self._add_section(d, a))
+            self.selected_view = made['id']
+            return made
+        if name == 'set_section':
+            return self._edit(lambda d: self._set_section(d, a))
         if name == 'project_view':
             made = self._edit(lambda d: links.project_view(d, a['id'], a['side'], self.make_geometry))
             self.selected_view = made
@@ -819,6 +892,8 @@ class Session(object):
             a.setdefault('sheet', self.sheet_id)
             if self.step is not None and 'features' not in a:
                 a['features'] = self.model_features(wait=(name == 'smart_dimension'))
+        if name == 'place_text_note' and not a.get('sheet'):
+            a = dict(a, sheet=self.sheet_id)
         if name == 'move_bom' and not a.get('max_height'):
             layout = layout_bom(DrawingDocument.from_dict(self.doc))
             seg = next((s for s in layout['segments'] if s.get('id') == a.get('id')), None)
@@ -859,6 +934,7 @@ class Session(object):
                 'explode_lines': el.get('explode_lines') or 'simple' if el.get('kind') == 'exploded' else None,
                 'hand_lines': len(el.get('sketch') or []),
                 'direction': el.get('view') if el.get('kind') == 'exploded' else None,
+                'section': _section_info(el) if el.get('kind') == 'section' else None,
             })
         scene['frames'] = frames
         scene['display_options'] = {
@@ -866,6 +942,12 @@ class Session(object):
             'quality': [[v, mode_label(v)] for v in QUALITIES],
             'tangent': [[v, TANGENT_LABELS[v]] for v in TANGENTS],
         }
+        from sheet2d.section import MARK_DEFAULTS, MARK_LINES, MARK_RANGE
+        scene['section_options'] = {'lines': [[k, v] for k, v in MARK_LINES.items()], 'defaults': MARK_DEFAULTS,
+                                    'range': MARK_RANGE}
+        from sheet2d.richtext import DEFAULT_H, SYMBOLS
+        scene['note_options'] = {'symbols': [list(x) for x in SYMBOLS], 'default_h': DEFAULT_H,
+                                 'sizes': [2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0, 8.0]}
         scene['selected_view'] = self.selected_view
         scene['can_undo'] = self.can_undo()
         scene['first_sheet'] = self.doc['sheets'][0]['id']
@@ -873,6 +955,7 @@ class Session(object):
         scene['model_changed'] = self.model_changed()
         scene['model_checks'] = self.model_checks()
         scene['units'] = self.doc.get('properties', {}).get('units') or 'mm'
+        scene['projection'] = projection
         scene['file'] = {'path': self.path or '', 'name': os.path.basename(self.path) if self.path else '',
                          'dirty': self.dirty}
         scene['exports'] = dict(self.exports)
@@ -887,6 +970,13 @@ class Session(object):
         scene['access'] = self.access.state() if self.access is not None else None
         scene['result'] = result
         return scene
+
+
+def _section_info(el):
+    """What the page needs to show and edit a section view's cut (ADR-140)."""
+    from sheet2d.section import mark_of
+    return {'parent': el.get('parent'), 'cut': el.get('cut') or [], 'flip': bool(el.get('flip')),
+            'letter': el.get('letter') or '', 'mark': mark_of(el)}
 
 
 def _reanchored(doc):

@@ -3955,10 +3955,12 @@ def section_basis(toward, up_hint):
     return tuple(t), tuple(right / np.linalg.norm(right)), tuple(up)
 
 
-def _section_key(sha, origin, toward, up, real_threads, pct):
+def _section_key(sha, origin, toward, up, real_threads, pct, profile=None):
     import hashlib
     text = '%s|%s|%s|%s|%s|%s|%s' % (sha, SECTION_TAG, ['%.4f' % v for v in origin], ['%.6f' % v for v in toward],
                                      ['%.6f' % v for v in up], bool(real_threads), pct)
+    if profile is not None and len(profile) > 2:
+        text += '|' + ';'.join(','.join('%.4f' % c for c in p) for p in profile)
     return hashlib.sha256(text.encode()).hexdigest()
 
 
@@ -4057,13 +4059,18 @@ def _cut_faces(shape, origin, toward, right, up, defl):
 
 
 def render_section(step, origin, toward, up_hint, real_threads=False, small_pct=None, style='visible',
-                   tangent=None, quality=None, workers=None, mode='exact'):
+                   tangent=None, quality=None, workers=None, mode='exact', profile=None, sweep=None):
     """A section view (ADR-117): (view, timing). The model is cut by the plane through `origin` square to
     `toward`; the half toward the viewer is taken away. Parts under the small-part cutoff are not cut (like
     fasteners on a drawing) and draw whole. Each cut face is a hatch region: view['hatch'] = [{'part': i, 'loops':
     [...]}]. Modeled threads draw as the thread symbol, their teeth filled to the outline first, unless
     real_threads shows the real cut teeth. The cut is always of the real solid; the symbol only changes how
-    it is drawn."""
+    it is drawn.
+
+    A stepped (offset) section (ADR-140) passes `profile`, the cut line's corners in model space (3 or more), and
+    `sweep`, the parent view's line of sight: the cutter is the cut line swept along `sweep`, so each cutting
+    leg cuts on its own plane (all square to `toward`) and the jogs join them. Every leg's cut face is hatched;
+    the lines where the planes step are not drawn (ASME Y14.3, ISO 128-44)."""
     import time
     import numpy as np
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
@@ -4081,19 +4088,27 @@ def render_section(step, origin, toward, up_hint, real_threads=False, small_pct=
     o = np.asarray(origin, float)
     tv, rv, uv = (np.asarray(v, float) for v in (t, r, u))
     corner = o - size * rv - size * uv
-    cutter = BRepPrimAPI_MakeBox(gp_Ax2(gp_Pnt(*corner), gp_Dir(*tv), gp_Dir(*rv)), 2 * size, 2 * size, size).Shape()
+    legs = _stepped_legs(profile, tv) if profile is not None and len(profile) > 2 else None
+    if legs:
+        cutter = _stepped_cutter(profile, sweep, tv, size)
+    else:
+        cutter = BRepPrimAPI_MakeBox(gp_Ax2(gp_Pnt(*corner), gp_Dir(*tv), gp_Dir(*rv)), 2 * size, 2 * size,
+                                     size).Shape()
+    planes = [o + ((leg - o) @ tv) * tv for leg in legs] if legs else [o]
     defl = PAPER_DEFL / max(_rough_scale(lo, hi, ('section',), {'section': (t, r, u)}), 1e-6)
     kept = []
     threads = []
     hatch = []
     for index, solid in enumerate(_solid_list(shape) or [shape]):
         slo, shi = _bbox(solid)
-        side = _corners(slo, shi) @ tv - o @ tv
-        if side.min() >= 0:
+        depth = _corners(slo, shi) @ tv
+        near = max(p @ tv for p in planes)   # one plane, or a stepped cut's leg nearest the viewer
+        far = min(p @ tv for p in planes)
+        if depth.min() >= near:
             continue  # wholly on the side taken away
         small = _is_small(solid, cutoff)
         own = _find_threads(solid)
-        if small or side.max() <= 0:
+        if small or depth.max() <= far:
             kept.append(solid)
             if not real_threads:
                 threads.extend(own)
@@ -4103,22 +4118,26 @@ def render_section(step, origin, toward, up_hint, real_threads=False, small_pct=
             kept.append(solid)
             continue
         piece = cut.Shape()
+        if legs and _empty(piece):
+            continue  # the stepped cut took it all
         kept.append(piece)
         if not real_threads:
             threads.extend(own)
-        loops = _cut_faces(piece, o, t, r, u, defl)
+        loops = [loop for plane in planes for loop in _cut_faces(piece, plane, t, r, u, defl)]
         if loops and own and not real_threads:
             loops = _hatch_to_outline(loops, own, o, t, r, u)
         if loops:
             hatch.append({'part': index, 'loops': loops})
     if not kept:
         raise ValueError('the section plane leaves nothing to draw')
-    given = {'shape': _compound(kept), 'key': _section_key(sha, o, t, u, real_threads, pct),
+    given = {'shape': _compound(kept), 'key': _section_key(sha, o, t, u, real_threads, pct, profile),
              'bases': {'section': (t, r, u)}, 'threads': threads, 'cutoff': cutoff}
     views, timing = _render(step, ('section',), workers=workers, mode=mode, tangents={'section': tangent} if tangent
                             else None, styles={'section': style}, qualities={'section': quality} if quality else None,
                             small_pct=pct, given=given)
     view = views['section']
+    if legs:
+        view['lines'] = _drop_step_lines(view['lines'], profile, tv, rv, uv, legs)
     view['hatch'] = hatch
     view['section'] = {'origin': tuple(float(v) for v in o), 'toward': t, 'up': u, 'real_threads': bool(real_threads)}
     if hatch:
@@ -4128,6 +4147,88 @@ def render_section(step, origin, toward, up_hint, real_threads=False, small_pct=
         view['extent'] = (min(e[0], min(us)), max(e[1], max(us)), min(e[2], min(vs)), max(e[3], max(vs)))
     timing['section_s'] = round(time.perf_counter() - t0, 3)
     return view, timing
+
+
+def _stepped_legs(profile, toward):
+    """A stepped cut's cutting legs: one point on each leg that runs square to `toward` (the jogs, which run
+    along it, are left out). None when fewer than one leg is found."""
+    import numpy as np
+    pts = [np.asarray(p, float) for p in profile]
+    t = np.asarray(toward, float)
+    legs = []
+    for a, b in zip(pts, pts[1:]):
+        d = b - a
+        n = float(np.linalg.norm(d))
+        if n < 1e-9:
+            continue
+        if abs(d @ t) / n < 0.02:   # square to the line of sight: a cutting leg
+            legs.append(a)
+    return legs or None
+
+
+def _stepped_cutter(profile, sweep, toward, size):
+    """The solid taken away by a stepped cut: the region on the viewer's side of the cut line, swept along the
+    parent's line of sight. The line's ends run out past the model so the cut goes right through it."""
+    import numpy as np
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakePrism
+    from OCP.gp import gp_Pnt, gp_Vec
+    pts = [np.asarray(p, float) for p in profile]
+    s = np.asarray(sweep, float)
+    s = s / np.linalg.norm(s)
+    t = np.asarray(toward, float)
+    far = 4.0 * size
+    first = pts[0] - (pts[1] - pts[0]) / max(np.linalg.norm(pts[1] - pts[0]), 1e-9) * far
+    last = pts[-1] + (pts[-1] - pts[-2]) / max(np.linalg.norm(pts[-1] - pts[-2]), 1e-9) * far
+    ring = [first] + pts + [last, last + t * far, first + t * far]
+    ring = [p - s * far for p in ring]
+    poly = BRepBuilderAPI_MakePolygon()
+    for p in ring:
+        poly.Add(gp_Pnt(*(float(c) for c in p)))
+    poly.Close()
+    face = BRepBuilderAPI_MakeFace(poly.Wire(), True).Face()
+    return BRepPrimAPI_MakePrism(face, gp_Vec(*(float(c) * 2.0 * far for c in s))).Shape()
+
+
+def _empty(shape):
+    from OCP.TopAbs import TopAbs_SOLID
+    from OCP.TopExp import TopExp_Explorer
+    return not TopExp_Explorer(shape, TopAbs_SOLID).More()
+
+
+def _drop_step_lines(lines, profile, toward, right, up, legs, tol=1e-3):
+    """Leave out the lines where a stepped cut's planes step (each jog seen edge-on): no line marks a change of
+    plane in the section view (ASME Y14.3, ISO 128-44). A jog shows as a line square to the legs, so its points
+    share one coordinate along the legs."""
+    import numpy as np
+    pts = [np.asarray(p, float) for p in profile]
+    t = np.asarray(toward, float)
+    r = np.asarray(right, float)
+    u = np.asarray(up, float)
+    jogs, leg = [], None
+    for a, b in zip(pts, pts[1:]):
+        d = b - a
+        n = float(np.linalg.norm(d))
+        if n < 1e-9:
+            continue
+        if abs(d @ t) / n >= 0.02:
+            jogs.append(a)
+        elif leg is None:
+            leg = d / n
+    if not jogs or leg is None or not legs:
+        return lines
+    axis = np.array([leg @ r, leg @ u])
+    if np.linalg.norm(axis) < 1e-9:
+        return lines
+    axis = axis / np.linalg.norm(axis)
+    marks = [float(np.array([j @ r, j @ u]) @ axis) for j in jogs]
+
+    def on_jog(line):
+        if line.get('kind') != 'poly' or len(line.get('pts') or []) < 2:
+            return False
+        along = [float(p[0]) * axis[0] + float(p[1]) * axis[1] for p in line['pts']]
+        return any(all(abs(v - m) <= tol * max(1.0, abs(m)) for v in along) for m in marks)
+    return [line for line in lines if not on_jog(line)]
 
 
 EXPLODE_TAG = 'exp1'

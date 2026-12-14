@@ -1503,7 +1503,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     with hidden lines mixed into one view (Daniel, 2026-12-09).
 - Not done here: an editor tool to draw the cut line (a new editor action needs Daniel's OK, ADR-072; today
   `place_view kind=section parent cut` and the drawing chat place it); stepped (offset) cuts use the first and last
-  points only; renders of sections on FH-200 and AOI.
+  points only; renders of sections on FH-200 and AOI. (The tool and stepped cuts: ADR-140.)
 - Reopen if: a cut takes over the 120 s view budget on a big assembly, or Daniel wants fasteners chosen by name
   again for "not cut".
 
@@ -2310,3 +2310,57 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   the mark) matters only once a server job calls it, and then needs an engine release (v0.2.1) and the IAP pin.
 - Reopen if: Daniel wants unapproved vault PDFs to say draft again (then the server must re-make the PDF at release,
   option b of W7).
+
+## ADR-140: The editor draws section views like SOLIDWORKS: cut line tool with live preview, stepped cuts, each cut line's own look (2026-12-14, Daniel f1a; builds ADR-117)
+- Status: Accepted. Daniel, 2026-12-14 (f1a): features SOLIDWORKS has are in scope without asking him; the
+  coordinator's build list put the section view tool first. This is his OK for the new editor tool (ADR-072); it is
+  inside the editor's View panel, not a new toolbar button.
+- Context: ADR-117 cut sections from the model but only a command could place one, and a cut of 3+ points used its
+  first and last points only.
+- Decision:
+  - View panel, on a selected view (not exploded or detail): **Horizontal**, **Vertical** (one click; the cut runs
+    across the whole view), **Auxiliary** (two clicks, any angle, Shift for 15 degree steps) and **Stepped** (click the
+    corners; legs and jogs alternate square to each other; double-click or Enter ends it; the first and last legs run
+    out past the view). Clicks snap to hole centres and corners (`snap_at`). Esc takes back the last point, then
+    stops. A live preview shows the cut line, arrows, letter and the section's frame.
+  - Placing: the pointer's side decides the arrows. Third angle: the section goes on the side it is seen from, so
+    the arrows point away from it; first angle: toward it (ASME Y14.3; SOLIDWORKS does the same). F flips them
+    (SOLIDWORKS Flip direction). The section lines up with its parent along the arrows; Ctrl places it anywhere. It
+    gets the next free letter, is cut from the model at once and its frame fits its lines. Without the model the
+    tool says it needs the model. Editor commands `add_section_view`, `set_section` (one undo step each).
+  - A selected section shows **Arrows** (two buttons, one per direction, named by where they point), **Letter**
+    (unique on the drawing), **Arrow size**, **Letter height**, **Cut line** style and **Edit cut line** (draw it again).
+  - Stepped cut in the engine (`vieweng.xq.render_section` `profile`, `sweep`): the cutter is the cut line swept
+    along the parent's line of sight, so each leg cuts on its own plane; every leg's face is hatched, and the line
+    where the planes step is left out (ASME Y14.3, ISO 128-44). The arrows are square to the first leg.
+  - Each section's `mark`: `arrow` (1.5 to 10 mm, default 3), `letter` (2 to 10 mm, default 3.4), `line`:
+    `chain` (thin chain, thick ends and a thick mark at each step; default, ISO 128-44 / ASME Y14.3), `ends` (thick
+    ends and steps only, ISO simplified) or `thick` (thick chain all along, ASME Y14.2). Only changed values are
+    kept. The PDF and the screen draw from the same item list, so they match.
+- Not done: aligned (revolved) sections, half and broken-out sections; the section does not stay locked in line with
+  its parent after it is placed (it is a free view, like a SOLIDWORKS view with alignment broken).
+- SOLIDWORKS behaviour used (help.solidworks.com 2025: "Section View PropertyManager", "Section View Assist").
+- Tests: `tests/test_section_tool.py`.
+
+## ADR-141: Rich-text notes with symbols and a model-tied leader, drawn the same on screen and in the PDF (2026-12-14, Daniel f1a)
+- Status: Accepted. Daniel, 2026-12-14 (f1a): SOLIDWORKS features are in scope without asking; notes were second on
+  the coordinator's build list. The tool sits in the editor's side panel (ADR-072), not a new toolbar button.
+- Context: the editor had only the general notes block and balloon/dimension text; engineers could not add their own
+  formatted note with an arrow to a feature.
+- Decision:
+  - Side panel **Notes > Note**: click where the note's top-left goes, then click an edge for its leader, or press
+    Enter/right-click for a note with no leader. A small text box opens with **B**, *I*, U, superscript, subscript,
+    bullets, text size and symbol buttons: diameter, plus-minus, degree, counterbore, countersink, depth, square and
+    centreline (SOLIDWORKS Note PropertyManager "Text Format" and "Add Symbol"). Double-click a note to edit it; drag
+    to move it; Delete removes it. A selected note has Height, Width (0 = no wrap), Edit text, Leader on/off, Delete.
+  - The note is stored as paragraphs of runs (`text`, `b`, `i`, `u`, `sup`, `sub`), not HTML. The engine
+    (`sheet2d/richtext.py`) lays it out into the same item list the screen and the PDF both draw, so they match;
+    italic is a 12 degree slant in both. Counterbore and countersink are drawn as lines (the font lacks them,
+    `symbols.py`).
+  - The leader tip snaps to a model edge and is tied to it like a dimension (ADR-135, `anchors.py`): it follows the
+    view when the view moves or the model changes; a lost edge shows the note in the lost colour. Arrowhead on an
+    edge, dot on a face point (ASME Y14.2). The leader leaves the note's nearer side with a short shoulder.
+  - Commands `place_text_note`, `move_text_note`, `delete_text_note`; each is one undo step. Engineers only (ADR-128).
+- Not done: multiple leaders per note, balloon-style borders, hyperlinks and linked properties in notes.
+- SOLIDWORKS behaviour used (help.solidworks.com 2025: "Note PropertyManager", "Notes Overview", "Formatting Toolbar").
+- Tests: `tests/test_rich_notes.py`.
