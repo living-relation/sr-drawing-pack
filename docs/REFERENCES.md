@@ -8,10 +8,10 @@ each license. Local clones of the third-party repos live in `research/_local/ref
 | Repo | Use here |
 |---|---|
 | https://github.com/living-relation/handbuilt-cad | Drawing engine (`drawing/`), rev letters, drawing rules, render tools. The output style to match. |
-| https://github.com/living-relation/sr-bom | Fusion BOM add-in: component counting, part number / description / material fields |
+| https://github.com/living-relation/sr-bom | Joined into this repo (`SRBom/`, ADR-138); archived |
 | https://github.com/living-relation/sr-drawing-pdf | Archived. Joined into this repo with full history (ADR-065); its code is `SRDrawing/` here. |
-| https://github.com/living-relation/sr-export | Fusion add-in: STEP, F3D, STL, 3MF, IGES, SAT, DXF export |
-| https://github.com/living-relation/sr-fastener | Fusion add-in: fasteners with BOM fields |
+| https://github.com/living-relation/sr-export | Joined into this repo (`SRExport/`, ADR-138); archived |
+| https://github.com/living-relation/sr-fastener | Joined into this repo (`SRFastener/`, ADR-138); archived |
 | https://github.com/living-relation/sr-cadlib | Agent helper library for Fusion scripting |
 | https://github.com/living-relation/autodesk-fusion-mcp | Fusion MCP add-in (fork of frankhommers). Test harness. |
 | https://github.com/living-relation/workstation | Agent skills: state-init, coordinator-kit, session-start, safe-repo-preflight |

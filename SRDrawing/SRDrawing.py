@@ -103,10 +103,11 @@ class _Side(object):
         return export_f3d(self.design, path)
 
     def write_sidecar(self, step_path):
-        from lifecycle_fusion import find_srexport, srexport_candidates, write_sidecar
-        found = find_srexport(srexport_candidates(_HERE))
+        from lifecycle_fusion import bundled_srexport, write_sidecar
+        found = bundled_srexport(_HERE)
         if not found:
-            raise RuntimeError('the SR Export add-in was not found (looked beside the sr-drawing-pack clone and in Fusion\'s AddIns folder)')
+            raise RuntimeError('SR Export is missing from this SR Tools package (its SRExport folder beside SRDrawing); '
+                               'update the clone with pull.cmd')
         return write_sidecar(self.design, step_path, found)
 
 
@@ -225,6 +226,14 @@ def run(context):
         panels.add_command(ui, cd, CMD_ID)
     except Exception:
         _message('SR Drawing failed to start:\n' + traceback.format_exc())
+        return
+    try:
+        from bundle import ensure_bundled
+        notes = ensure_bundled(app.scripts, _HERE)
+        if notes:
+            _message('SR Tools package:\n' + '\n'.join(notes))
+    except Exception:
+        _message('SR Tools package: could not start the other SR add-ins:\n' + traceback.format_exc())
 
 
 def _remove_ui(ui):

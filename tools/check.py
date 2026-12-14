@@ -14,6 +14,7 @@ BAD = [
     (re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----'), 'private key'),
     (re.compile('head' + 'less', re.I), 'banned word'),
 ]
+ADDIN_TESTS = ('srexport', 'srbom', 'srfastener')
 BAD_EXT = ('.step', '.stp', '.f3d', '.sldprt', '.iges', '.igs', '.x_t', '.sat')
 
 
@@ -41,11 +42,27 @@ def scan():
     return errors
 
 
+def catalog_check():
+    """SR Fastener's catalog.json must match tools/srfastener/build_catalog.py (was sr-fastener's own check)."""
+    sys.path.insert(0, os.path.join(ROOT, 'tools', 'srfastener'))
+    import build_catalog
+    with open(build_catalog.path(), encoding='utf-8') as f:
+        if f.read() != build_catalog.render():
+            return ['SRFastener catalog.json is stale: run python tools/srfastener/build_catalog.py']
+    return []
+
+
 def main():
     errors = scan()
     rc = subprocess.call([sys.executable, '-m', 'pytest', '-q', os.path.join(ROOT, 'tests')])
     if rc:
         errors.append('pytest failed')
+    # Bundled add-ins (ADR-138): each test folder runs in its own process (same module names in each).
+    for addin in ADDIN_TESTS:
+        folder = os.path.join(ROOT, 'tests', 'addins', addin)
+        if subprocess.call([sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider', folder], cwd=folder):
+            errors.append('pytest failed in tests/addins/%s' % addin)
+    errors.extend(catalog_check())
     for e in errors:
         print('FAIL', e)
     print('checks: %s' % ('FAIL' if errors else 'PASS'))
