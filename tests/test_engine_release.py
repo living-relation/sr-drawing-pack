@@ -125,6 +125,22 @@ def _srdrawing(path):
     return str(path)
 
 
+def test_cli_reexport_makes_a_vault_pdf_without_the_draft_mark_unless_asked(tmp_path):
+    """ADR-139 (W7a): the vault's PDF carries no DRAFT n, NOT RELEASED mark; "draft": true still asks for one."""
+    from drawing_editor import docio
+    from sheet2d import drawingfile
+    from sheet2d.sample import build_sample
+    sample = build_sample()
+    sample["draft"] = 1
+    src = str(tmp_path / 'PRT-0043.srdrawing')
+    drawingfile.write_drawing_file(src, sample)
+    assert docio.load(src)['draft'] == 1
+    code, got = _cli({'command': 'reexport', 'drawing': src, 'out_folder': str(tmp_path / 'a')})
+    assert code == 0 and got['ok'] and not docio.load(got['drawing'])['draft']
+    code, got = _cli({'command': 'reexport', 'drawing': src, 'out_folder': str(tmp_path / 'b'), 'draft': True})
+    assert code == 0 and got['ok'] and docio.load(got['drawing'])['draft'] == 1
+
+
 def test_cli_reexport_fills_the_title_and_writes_pdf_and_drawing(tmp_path):
     src = _srdrawing(tmp_path / 'PRT-0042.srdrawing')
     out = tmp_path / 'release'

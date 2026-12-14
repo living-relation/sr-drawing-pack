@@ -157,6 +157,34 @@ def test_save_to_vault_sends_the_picked_part_type_and_never_makes_a_dxf(monkeypa
     assert all(not any('dxf' in role for role in roles) for _t, roles in sent)
 
 
+def test_the_vault_pdf_and_its_stamp_map_have_no_draft_mark_but_the_drawing_keeps_its_draft(monkeypatch, tmp_path):
+    """ADR-139 (W7a, Daniel 2026-12-14): the PDF sent to the vault has no DRAFT band or watermark; local exports and
+    the .srdrawing keep the draft number."""
+    from drawing_editor import exports
+    from sheet2d import stampmap
+    from sheet2d.model import DrawingDocument
+    from srdp_lifecycle import flow
+    ses = _session(monkeypatch)
+    ses.path = str(tmp_path / 'p.srdrawing')
+    ses.doc['draft'] = 1
+    seen = {'pdf': []}
+    monkeypatch.setattr(exports, 'export_pdf', lambda doc, path: seen['pdf'].append(doc.get('draft')) or {'path': path})
+    monkeypatch.setattr(flow, 'save_to_vault',
+                        lambda *a, **k: seen.update(map=k.get('stamp_map')) or
+                        {'folder': 'f', 'message': 'ok', 'upload': None})
+    monkeypatch.setattr(type(ses), '_vault', lambda self, a: None)
+    ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
+    assert seen['pdf'] == [None]
+    clean = DrawingDocument.from_dict(dict(ses.doc, draft=None))
+    assert seen['map'] == stampmap.stamp_map(clean)
+    assert ses.doc['draft'] == 1                      # the drawing itself still says draft
+    # a plain Export PDF keeps the mark
+    got = []
+    monkeypatch.setattr(exports, 'export_pdf', lambda doc, path: got.append(doc.get('draft')) or {'path': path})
+    ses.command('export_pdf', {'path': str(tmp_path / 'x.pdf')})
+    assert got == [1]
+
+
 def test_the_editor_page_has_the_part_type_list():
     here = os.path.join(os.path.dirname(rt.__file__), 'drawing_editor', 'static')
     html = open(os.path.join(here, 'index.html'), encoding='utf-8').read()

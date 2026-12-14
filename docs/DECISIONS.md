@@ -2286,3 +2286,24 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   sr-fastener's `docs/TEAM-FUSION-ADDINS.md` TL;DR (four clones, four links).
 - Reopen if: Fusion stops honoring `Scripts.addExisting` for a folder outside its AddIns path, or an engineer PC must
   run one of the three without SR Drawing.
+
+## ADR-139: The vault's PDF carries no "DRAFT n, NOT RELEASED" mark (2026-12-14, Daniel W7a)
+- Status: Accepted
+- Context: the W9a staging walk-through (2026-12-14) released FH-200 as ASY-0004 Rev A. The release stamp put REV "A"
+  and APPROVED BY "AT 2026-12-14" in the title block, but the same PDF still printed "DRAFT 1, NOT RELEASED" in the
+  title block's top band and as a grey diagonal watermark. The engine bakes the mark into the PDF at Save to vault, the
+  release stamp (IAP `stamp.ts`) only adds text and cannot remove it, and the editor has no control that clears it
+  (`set_draft` is a command only). Daniel picked option a on W7: "Vault PDFs carry no DRAFT mark".
+- Decision:
+  - Save to vault makes its PDF, and the stamp map saved with it, from a copy of the drawing with the draft number
+    cleared (`Session._save_to_vault`). The `.srdrawing` the vault keeps still holds its draft number.
+  - `engine_cli reexport` (the server's re-export) also clears it unless the request says `"draft": true`.
+  - The editor's own Export PDF keeps the mark, so a local print of an unreleased drawing still says draft.
+  - sparkCAD already shows Draft or Approved per file, and the blank REV and APPROVED BY boxes show an unapproved
+    sheet, so the vault PDF needs no mark of its own.
+- Consequences: without the draft band the sheet has 7 mm more room above the title block (`model.py`), so tables and
+  the title block sit 7 mm lower in the vault PDF than on screen while a draft number is set. Stamp boxes follow
+  because the map is made from the same cleared copy. Needs an engine release (v0.2.1) and the IAP pin, then
+  `run-wsl.ps1 -Step drawing`, to reach staging.
+- Reopen if: Daniel wants unapproved vault PDFs to say draft again (then the server must re-make the PDF at release,
+  option b of W7).
