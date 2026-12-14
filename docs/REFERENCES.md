@@ -16,6 +16,19 @@ each license. Local clones of the third-party repos live in `research/_local/ref
 | https://github.com/living-relation/autodesk-fusion-mcp | Fusion MCP add-in (fork of frankhommers). Test harness. |
 | https://github.com/living-relation/workstation | Agent skills: state-init, coordinator-kit, session-start, safe-repo-preflight |
 
+## Tool sweep picks (Daniel Y2a, 2026-12-14)
+
+On trial; review 2027-01-31 and drop any not used (BACKLOG). Plans per pick are in BACKLOG.
+
+| Repo | License | Use here |
+|---|---|---|
+| https://github.com/AutodeskFusion360/Fusion360DevTools | MIT | Add-in dev kit inside Fusion: UI ids, command stream, profiling, data ids, attributes |
+| https://github.com/AutodeskFusion360/FusionAPIReference | CC BY-NC-SA 3.0 | Offline Fusion API docs for agents. Reference only, never copied here |
+| https://github.com/AutodeskFusion360/ChangeComparer_Python | MIT (per README) | Idea source: compare a model before and after a change |
+| https://github.com/BlinkingSun/stl2step | MIT | STL to STEP solid, for parts that only have an STL |
+| https://github.com/TehDmitry/fusion-360-total-exporter | none stated | Sample bulk export loop (STEP, F3D) for a hub backfill. Read only, no copying |
+| https://github.com/openscopeproject/InteractiveHtmlBom | MIT | UI pattern: BOM row and part highlight each other |
+
 ## Third-party repos
 
 Dates are last commit as checked on 2026-11-19.
