@@ -278,40 +278,26 @@ def test_save_to_vault_refuses_a_draft_and_keeps_the_package_without_upload(tmp_
     assert os.path.isfile(os.path.join(res['folder'], number + '.sparkcad.json'))
 
 
-def test_srexport_is_found_beside_the_addin(tmp_path):
-    addins = tmp_path / 'AddIns'
-    me = addins / 'SRDrawing'
-    sre = addins / 'SRExport'
+def test_srexport_is_the_one_beside_srdrawing_in_the_package(tmp_path):
+    root = tmp_path / 'sr-drawing-pack'
+    me = root / 'SRDrawing'
+    sre = root / 'SRExport'
     me.mkdir(parents=True)
     sre.mkdir()
-    assert lf.find_srexport(lf.srexport_candidates(str(me))) is None        # folder there, code not yet
+    assert lf.bundled_srexport(str(me)) is None        # folder there, code not yet
     for name in lf.SREXPORT_FILES:
         (sre / name).write_text('')
-    assert lf.find_srexport(lf.srexport_candidates(str(me))) == str(sre)
-    other = tmp_path / 'elsewhere'
-    other.mkdir()
-    for name in lf.SREXPORT_FILES:
-        (other / name).write_text('')
-    assert lf.find_srexport(lf.srexport_candidates(str(me), configured=str(other))) == str(other)
+    assert lf.bundled_srexport(str(me)) == str(sre)
 
 
-def test_srexport_found_in_sibling_clone_and_fusion_addins(tmp_path):
-    import lifecycle_fusion as lf
+def test_srexport_elsewhere_is_not_used(tmp_path):
     me = tmp_path / 'active' / 'sr-drawing-pack' / 'SRDrawing'
     me.mkdir(parents=True)
-    sib = tmp_path / 'active' / 'sr-export' / 'SRExport'
-    sib.mkdir(parents=True)
+    old = tmp_path / 'active' / 'sr-export' / 'SRExport'       # the retired separate clone (ADR-138)
+    old.mkdir(parents=True)
     for f in lf.SREXPORT_FILES:
-        (sib / f).write_text('')
-    assert lf.find_srexport(lf.srexport_candidates(str(me), appdata='')) == str(sib)
-    appdata = tmp_path / 'appdata'
-    addins = appdata / 'Autodesk' / 'Autodesk Fusion 360' / 'API' / 'AddIns' / 'SRExport'
-    addins.mkdir(parents=True)
-    for f in lf.SREXPORT_FILES:
-        (addins / f).write_text('')
-    lone = tmp_path / 'elsewhere' / 'SRDrawing'
-    lone.mkdir(parents=True)
-    assert lf.find_srexport(lf.srexport_candidates(str(lone), appdata=str(appdata))) == str(addins)
+        (old / f).write_text('')
+    assert lf.bundled_srexport(str(me)) is None
 
 
 # ---- P10a, ADR-110: Fusion's F3D archive goes with every save ----

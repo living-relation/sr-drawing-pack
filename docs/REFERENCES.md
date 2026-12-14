@@ -8,13 +8,41 @@ each license. Local clones of the third-party repos live in `research/_local/ref
 | Repo | Use here |
 |---|---|
 | https://github.com/living-relation/handbuilt-cad | Drawing engine (`drawing/`), rev letters, drawing rules, render tools. The output style to match. |
-| https://github.com/living-relation/sr-bom | Fusion BOM add-in: component counting, part number / description / material fields |
+| https://github.com/living-relation/sr-bom | Joined into this repo (`SRBom/`, ADR-138); archived |
 | https://github.com/living-relation/sr-drawing-pdf | Archived. Joined into this repo with full history (ADR-065); its code is `SRDrawing/` here. |
-| https://github.com/living-relation/sr-export | Fusion add-in: STEP, F3D, STL, 3MF, IGES, SAT, DXF export |
-| https://github.com/living-relation/sr-fastener | Fusion add-in: fasteners with BOM fields |
+| https://github.com/living-relation/sr-export | Joined into this repo (`SRExport/`, ADR-138); archived |
+| https://github.com/living-relation/sr-fastener | Joined into this repo (`SRFastener/`, ADR-138); archived |
 | https://github.com/living-relation/sr-cadlib | Agent helper library for Fusion scripting |
 | https://github.com/living-relation/autodesk-fusion-mcp | Fusion MCP add-in (fork of frankhommers). Test harness. |
 | https://github.com/living-relation/workstation | Agent skills: state-init, coordinator-kit, session-start, safe-repo-preflight |
+
+## Tool sweep picks (Daniel Y2a, 2026-12-14)
+
+On trial; review 2027-01-31 and drop any not used (BACKLOG). Plans per pick are in BACKLOG.
+
+| Repo | License | Use here |
+|---|---|---|
+| https://github.com/AutodeskFusion360/Fusion360DevTools | MIT | Add-in dev kit inside Fusion: UI ids, command stream, profiling, data ids, attributes |
+| https://github.com/AutodeskFusion360/FusionAPIReference | CC BY-NC-SA 3.0 | Offline Fusion API docs for agents. Reference only, never copied here |
+| https://github.com/AutodeskFusion360/ChangeComparer_Python | MIT (per README) | Idea source: compare a model before and after a change |
+| https://github.com/BlinkingSun/stl2step | MIT | STL to STEP solid, for parts that only have an STL |
+| https://github.com/TehDmitry/fusion-360-total-exporter | none stated | Sample bulk export loop (STEP, F3D) for a hub backfill. Read only, no copying |
+| https://github.com/openscopeproject/InteractiveHtmlBom | MIT | UI pattern: BOM row and part highlight each other |
+
+Kept as a list only; each dev PC installs by hand (Daniel, 2026-12-14). Fusion360DevTools, in PowerShell on a dev PC
+(not engineer PCs), then in Fusion: Shift+S > Add-Ins > Fusion360DevTools > Run, tick "Run on Startup".
+
+Install:
+
+```
+git clone https://github.com/AutodeskFusion360/Fusion360DevTools.git "$env:APPDATA\Autodesk\Autodesk Fusion 360\API\AddIns\Fusion360DevTools"
+```
+
+Update:
+
+```
+git -C "$env:APPDATA\Autodesk\Autodesk Fusion 360\API\AddIns\Fusion360DevTools" pull --ff-only
+```
 
 ## Third-party repos
 
