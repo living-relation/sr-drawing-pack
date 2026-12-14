@@ -16,6 +16,10 @@ class FakeScript:
         self.isRunning = True
         return True
 
+    def stop(self):
+        self.isRunning = False
+        return True
+
 
 class FakeScripts:
     def __init__(self, items=()):
@@ -60,12 +64,15 @@ def test_already_linked_and_running_is_left_alone(tmp_path):
     assert s.runs == 0 and scripts.added == []
 
 
-def test_old_separate_clone_running_is_not_loaded_twice(tmp_path):
+def test_old_separate_clone_is_stopped_and_switched_off_and_the_packaged_copy_runs(tmp_path):
     root = _package(tmp_path)
-    old = FakeScript(str(tmp_path / 'sr-export' / 'SRExport'), running=True)
+    old = FakeScript(str(tmp_path / 'sr-export' / 'SRExport'), running=True, startup=True)
     scripts = FakeScripts([old])
     notes = bundle.ensure_bundled(scripts, str(root / 'SRDrawing'), names=('SRExport',))
-    assert scripts.added == [] and len(notes) == 1 and 'unlink' in notes[0]
+    assert notes == []
+    assert not old.isRunning and not old.isRunOnStartup
+    new = scripts.itemByPath(str(root / 'SRExport'))
+    assert new.isRunning and new.isRunOnStartup
 
 
 def test_missing_folder_is_a_note_not_a_crash(tmp_path):

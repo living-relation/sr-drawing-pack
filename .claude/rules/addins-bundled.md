@@ -6,7 +6,8 @@ SR Drawing, joined with their full history. Their old repos are archived; nothin
 - Each add-in folder (`SRDrawing/`, `SRExport/`, `SRBom/`, `SRFastener/`) stays self-contained so Fusion can load it
   straight from the clone; each keeps its own `sr_fusion_common/` copy on purpose.
 - Engineers link only `SRDrawing` in Fusion; SR Drawing adds, sets to run on startup and runs the other three from the
-  same clone (`SRDrawing/bundle.py`). Never ask an engineer to link or install them one by one.
+  same clone (`SRDrawing/bundle.py`). Never ask an engineer to link or install them one by one. A copy of the
+  same add-in linked from an old separate clone is stopped and switched off (the API cannot unlink it).
 - Each add-in keeps its one button on the SR Tools tab (ADR-071, ADR-072). No new button without Daniel's OK.
 - Tests: `tests/addins/<srexport|srbom|srfastener>/`, each run in its own pytest process by `tools/check.py`; the main
   suite skips `tests/addins/`. Old docs, decisions and READMEs: `docs/addins/<repo>/`; old state: `archives/addins/`.

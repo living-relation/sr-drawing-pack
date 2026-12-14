@@ -2,8 +2,9 @@
 
 Engineers link only the SRDrawing folder in Fusion. When SR Drawing starts, it adds SR Export, SR BOM and SR Fastener
 from this clone to Fusion's Scripts and Add-Ins list, sets them to run on startup and runs them, so one install gives
-every SR button. An add-in of the same name that Fusion already runs from another folder (an old separate clone) is
-left alone, so nothing loads twice; the note says which folder to unlink.
+every SR button. A copy of the same add-in linked from another folder (an old separate clone) is stopped and its run
+on startup turned off, so nothing loads twice and the packaged copy is the one that runs. Fusion cannot unlink those
+old entries through the API (they stay listed, off).
 """
 import os
 
@@ -34,11 +35,11 @@ def ensure_bundled(scripts, addin_dir, names=BUNDLED):
             notes.append('%s is missing from this package' % name)
             continue
         try:
-            others = [s for s in (scripts.itemsByName(name) or []) if not _same(_folder(s), folder)]
-            if any(s.isRunning for s in others):
-                notes.append('%s already runs from %s; unlink that one to use the packaged copy'
-                             % (name, _folder(next(s for s in others if s.isRunning))))
-                continue
+            for other in [s for s in (scripts.itemsByName(name) or []) if not _same(_folder(s), folder)]:
+                if other.isRunning:
+                    other.stop()
+                if other.isRunOnStartup:
+                    other.isRunOnStartup = False
             script = scripts.itemByPath(folder) or scripts.addExisting(folder)
             if script is None:
                 notes.append('Fusion would not add %s' % name)

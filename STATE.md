@@ -2,7 +2,7 @@
 Repo: sr-drawing-pack
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: 9cceafb
-Updated: 2026-12-14 -- Claude Code: ADR-138 one SR Tools package (SR Export, SR BOM, SR Fastener joined); ADR-137
+Updated: 2026-12-14 -- Claude Code: ADR-138 one SR Tools package; old separate clones stopped + startup off
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines

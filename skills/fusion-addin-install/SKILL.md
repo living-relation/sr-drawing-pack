@@ -19,9 +19,9 @@ Fusion loads `SRDrawing` straight from this repo's clone through ONE Fusion link
 - Never also put a junction (`mklink /J`) or a copy of `SRDrawing` in `API\AddIns`. Fusion follows the junction to
   the clone and lists the add-in a second time, so it loads twice (seen on two PCs, 2026-11-30).
 - SR Export, SR BOM and SR Fastener come from this clone's `SRExport`, `SRBom` and `SRFastener` folders: SR Drawing
-  links them on its first start (run on startup). Moving a PC off the old separate clones: unlink the old
-  `sr-export\SRExport`, `sr-bom\SRBom` and `sr-fastener\SRFastener` entries (Shift+S, select, Unlink), then restart
-  Fusion. While an old copy still runs, SR Drawing leaves it alone and says which one to unlink.
+  links them on its first start (run on startup). Moving a PC off the old separate clones needs nothing: SR Drawing
+  stops the old `sr-export\SRExport`, `sr-bom\SRBom` and `sr-fastener\SRFastener` entries and turns their Run on
+  Startup off (they stay listed, off; Fusion will not unlink them through the API).
 - The sheet build and the editor run in SR Drawing's own per-user Python (`%LOCALAPPDATA%\SRDrawing\python`, set up
   by the first SR Drawing click on a PC; ADR-092), or `SRDRAWING_PYTHON` when it is set; never `Fusion360.exe`
   (`docs/engine/usage.md`). Do not set `SRDRAWING_PYTHON` on a work PC unless Daniel asks for the override.
