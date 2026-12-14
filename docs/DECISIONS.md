@@ -2441,3 +2441,23 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   write-to-file option for the PNG (left out so the local server writes no new file paths).
 - Tests: `tests/test_agent_helpers.py`.
 
+## ADR-145: Bolt circle centerline, right-click menus on the sheet, and screen-size pick dots (2026-12-14, Daniel f1a)
+- Context: the coordinator's build list (item 5, small wins). SOLIDWORKS has each one, so per Daniel's f1a rule they
+  are built without a question (help.solidworks.com 2025: "Bolt Circle Centerlines", "Shortcut Menus", "Inference
+  Lines and Pointers").
+- Decision:
+  - **Bolt circle** (Dimensions panel, beside Smart dimension; no Fusion toolbar button, ADR-072): click 3 or more holes
+    (full circles) of one view, then Enter, a double-click or a right-click. Engine command `place_bolt_circle`
+    (`sheet2d/boltcircle.py`): a least-squares circle through the hole centres (refused when a hole is more than 2 %
+    of the radius off it, or the holes lie on a line), drawn as a chain circle with a centre cross and a radial chain
+    line through each hole (ISO 128 holes on a pitch circle). The centres are kept in model units on their view, so it
+    follows the view when it moves or changes scale. `delete_bolt_circle` removes it. One undo step each.
+  - **Right-click menus**: on a view (project above, below, left, right; section view; break alignment; delete view),
+    on a dimension (properties, delete), on a note (edit text, delete), on blank sheet (smart dimension, note, bolt
+    circle, add sheet). BOM rows keep their own menu (ADR-134). Each item runs an existing editor command.
+  - **Pick dots and highlights stay the same size on screen** at any zoom (`dotR`, `vector-effect:
+    non-scaling-stroke`), like SOLIDWORKS inference points; they no longer grow to blobs at 200 %.
+  - Hover view frames were already there (a view's frame shows faintly on hover, fully when selected): kept as is.
+- Not done here: ISO fit tolerances on dimensions (next PR).
+- Tests: `tests/test_bolt_circle.py`.
+

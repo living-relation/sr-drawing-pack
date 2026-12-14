@@ -129,11 +129,21 @@ function draw() {
   if (sec) { svg.classList.add('sec-on'); secDraw(); }
   noteOverlay(svg);
   if (noteTool) { svg.classList.add('note-on'); noteDraw(); }
-  svg.addEventListener('dblclick', function (e) { if (sec) { e.preventDefault(); secFinish(); } });
+  svg.addEventListener('dblclick', function (e) {
+    if (sec) { e.preventDefault(); secFinish(); }
+    else if (bc) { e.preventDefault(); bcFinish(); }
+  });
+  if (bc) { svg.classList.add('sd-on'); bcDraw(); }
   svg.addEventListener('pointermove', onMove);
   svg.addEventListener('pointermove', balHover);
   svg.addEventListener('pointerup', onUp);
-  svg.addEventListener('contextmenu', function (e) { if (sd) { sdLock(svg, e); e.preventDefault(); return; } onRowMenu(e); });
+  svg.addEventListener('contextmenu', function (e) {
+    if (sd) { sdLock(svg, e); e.preventDefault(); return; }
+    if (bc) { e.preventDefault(); bcFinish(); return; }
+    if (e.target.closest('[data-key]')) { onRowMenu(e); return; }
+    e.preventDefault();
+    sheetMenu(svg, e);
+  });
   header();
   tabs();
   modelViews();
@@ -236,6 +246,7 @@ function onDown(e) {
   if (noteTool) { noteClick(svg, e); e.preventDefault(); return; }
   if (balMode && !e.target.closest('[data-balloon]')) { balClick(svg, e); e.preventDefault(); return; }
   if (sd) { sdClick(svg, e); e.preventDefault(); return; }
+  if (bc) { bcClick(svg, e); e.preventDefault(); return; }
   var dimHit = e.target.closest('[data-dim]');
   var noteHit = e.target.closest('[data-note]');
   var view = e.target.closest('[data-view]');
@@ -282,6 +293,7 @@ function viewDelta(d) {
 
 function onMove(e) {
   if (sd) { sdHover(e.currentTarget, e); return; }
+  if (bc) { bcHover(e.currentTarget, e); return; }
   if (sec) { secMove(e.currentTarget, e); return; }
   if (noteTool) { noteMove(e.currentTarget, e); return; }
   if (!drag || !drag.last) return;
@@ -1547,6 +1559,8 @@ document.addEventListener('keydown', function (e) {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); return; }
   if (typing || !scene || scene.locked) return;
   if (e.key === 'Escape' && sd) { sdEscape(); return; }
+  if (bc && e.key === 'Escape') { if (bc.picks.length) { bc.picks.pop(); bcDraw(); bcSay(); } else { bcStop(); say(''); } return; }
+  if (bc && e.key === 'Enter') { e.preventDefault(); bcFinish(); return; }
   if ((e.key === 'Delete' || e.key === 'Backspace') && selDim) {
     e.preventDefault();
     dimDelete();
@@ -1631,6 +1645,7 @@ function sheetPt(svg, e) {
 // Esc undoes the last pick (and stops the tool when nothing is picked). Shift on a circle measures to its near
 // side (SOLIDWORKS arc condition Min); Ctrl+click places the text even on a line.
 function sdStart() {
+  if (bc) bcStop();
   if (sec) secStop();
   if (noteTool) noteStop();
   if (exDraw) exStopDraw();
@@ -2038,7 +2053,7 @@ function secDraw() {
   if (g) g.parentNode.removeChild(g);
   g = secSvg('g', {id: 'sec-g'}, svg);
   var cut = sec.phase === 'place' ? sec.cut : secLine(sec.hover, sec.shift);
-  if (sec.snap) secSvg('circle', {'class': 'sec-snap', cx: sec.snap.x, cy: H - sec.snap.y, r: 0.9}, g);
+  if (sec.snap) secSvg('circle', {'class': 'sec-snap', cx: sec.snap.x, cy: H - sec.snap.y, r: dotR(4)}, g);
   if (!cut) return;
   secSvg('polyline', {'class': 'sec-cut', points: cut.map(function (p) { return p.x + ',' + (H - p.y); }).join(' ')}, g);
   if (sec.mode === 's' && sec.phase === 'cut' && sec.pts.length && sec.hover) {
@@ -2323,7 +2338,7 @@ function noteDraw() {
   g = secSvg('g', {id: 'note-g'}, svg);
   if (noteTool.phase === 'tip' && noteTool.snap) sdShape(g, noteTool.snap, 'sd-hl');
   if (noteTool.tip) {
-    secSvg('circle', {'class': 'sec-snap', cx: noteTool.tip.x, cy: H - noteTool.tip.y, r: 0.7}, g);
+    secSvg('circle', {'class': 'sec-snap', cx: noteTool.tip.x, cy: H - noteTool.tip.y, r: dotR(3.5)}, g);
     if (noteTool.hover) {
       secSvg('line', {'class': 'sec-band', x1: noteTool.tip.x, y1: H - noteTool.tip.y, x2: noteTool.hover.x, y2: H - noteTool.hover.y}, g);
       secSvg('rect', {'class': 'sec-ghost', x: noteTool.hover.x, y: H - noteTool.hover.y, width: 30, height: 6}, g);
@@ -2550,3 +2565,150 @@ document.addEventListener('keydown', function (e) {
     run('delete_text_note', {id: id}, function () { say('Note removed. Undo puts it back.'); });
   }
 }, true);
+
+
+// ---- Dots that stay the same size on screen at any zoom (PR 5, f1a) ----
+// A snap or pick dot is `px` screen pixels across whatever the zoom: SOLIDWORKS draws its inference points that way.
+function dotR(px) {
+  var svg = $('sheet').querySelector('svg');
+  if (!svg || !scene) return px * 0.25;
+  var w = svg.getBoundingClientRect().width || 1;
+  return px * scene.sheet.width / w;
+}
+
+// ---- Bolt circle centerline (ADR-145, SOLIDWORKS Bolt Circle Centerline) ----
+// Click three or more holes of one view; Enter, a double-click or a right-click places the chain circle through
+// their centres. Esc takes the last hole back, then stops the tool.
+var bc = null;
+
+function bcStart() {
+  if (sd) sdStop();
+  if (sec) secStop();
+  if (noteTool) noteStop();
+  if (exDraw) exStopDraw();
+  if (balMode) balStop();
+  bc = {picks: [], hover: null, asking: false, want: null, view: null};
+  var svg = $('sheet').querySelector('svg');
+  if (svg) svg.classList.add('sd-on');
+  $('bolt-circle').classList.add('on');
+  bcSay();
+}
+
+function bcStop() {
+  bc = null;
+  var svg = $('sheet').querySelector('svg');
+  if (svg) svg.classList.remove('sd-on');
+  var g = $('bc-g');
+  if (g) g.parentNode.removeChild(g);
+  $('bolt-circle').classList.remove('on');
+}
+
+function bcSay() {
+  var n = bc ? bc.picks.length : 0;
+  say('Bolt circle: click the holes on one view (' + n + ' picked' + (n >= 3 ? '; Enter, double-click or right-click places it' : ', 3 or more') + '). Esc takes the last back.');
+}
+
+function bcHover(svg, e) {
+  bc.want = sheetPt(svg, e);
+  if (bc.asking) return;
+  bc.asking = true;
+  var at = bc.want;
+  post('snap_at', {x: at.x, y: at.y, prefer: 'round'}).then(function (body) {
+    if (!bc) return;
+    bc.asking = false;
+    var hit = (body.result || {}).hit;
+    var view = (body.result || {}).view;
+    bc.hover = hit && hit.kind === 'circle' && (!bc.view || view === bc.view) ? hit : null;
+    if (bc.hover) bc.hover.view = view;
+    bcDraw();
+    if (bc.want !== at) bcHover(svg, {clientX: e.clientX, clientY: e.clientY});
+  }).catch(function () { if (bc) bc.asking = false; });
+}
+
+function bcClick(svg, e) {
+  var h = bc.hover;
+  if (!h) { say('Bolt circle: click on a hole (a full circle)' + (bc.view ? ' of the same view.' : '.')); return; }
+  var i = bc.picks.findIndex(function (p) { return Math.hypot(p.x - h.x, p.y - h.y) < 1e-3; });
+  if (i >= 0) bc.picks.splice(i, 1); else bc.picks.push(h);
+  bc.view = bc.picks.length ? bc.picks[0].view : null;
+  bcDraw();
+  bcSay();
+}
+
+function bcFinish() {
+  if (!bc) return;
+  if (bc.picks.length < 3) { say('Bolt circle: pick at least 3 holes first.'); return; }
+  var picks = bc.picks.map(function (p) { return {x: p.x, y: p.y}; });
+  bcStop();
+  run('place_bolt_circle', {picks: picks}, function (res) {
+    say('Bolt circle through ' + res.holes + ' holes, ⌀' + (+res.dia.toFixed(3)) + ' (model mm). Undo takes it back.');
+  });
+}
+
+function bcDraw() {
+  var svg = $('sheet').querySelector('svg');
+  if (!svg || !bc) return;
+  var g = $('bc-g');
+  if (g) g.parentNode.removeChild(g);
+  g = document.createElementNS(NS, 'g');
+  g.setAttribute('id', 'bc-g');
+  bc.picks.forEach(function (h) { sdShape(g, h, 'sd-pick'); });
+  if (bc.hover) sdShape(g, bc.hover, 'sd-hl');
+  svg.appendChild(g);
+}
+
+$('bolt-circle').addEventListener('click', function () { if (bc) { bcStop(); say(''); } else bcStart(); });
+
+// ---- Right-click menus on the sheet (PR 5, f1a): what the thing under the pointer can do, like SOLIDWORKS ----
+function sheetMenu(svg, e) {
+  var dimHit = e.target.closest('[data-dim]');
+  var noteHit = e.target.closest('[data-note]');
+  var viewHit = e.target.closest('[data-view]');
+  var items = [], acts = {};
+  function add(label, fn, off) {
+    var key = 'a' + items.length;
+    items.push('<button type="button" data-act="' + key + '"' + (off ? ' disabled' : '') + '>' + esc(label) + '</button>');
+    acts[key] = fn;
+  }
+  if (dimHit) {
+    var id = dimHit.getAttribute('data-dim');
+    items.push('<div class="ctx-head">Dimension</div>');
+    add('Properties…', function () { selDim = id; dimPanel(); draw(); });
+    add('Delete', function () { selDim = id; dimDelete(); });
+  } else if (noteHit) {
+    var nid = noteHit.getAttribute('data-note');
+    items.push('<div class="ctx-head">Note</div>');
+    add('Edit text…', function () { selNote = nid; rtOpen(nid); });
+    add('Delete', function () { selNote = null; run('delete_text_note', {id: nid}); });
+  } else if (viewHit) {
+    var vid = viewHit.getAttribute('data-view');
+    var f = frameById(vid) || {};
+    var sides = f.sides || [];
+    items.push('<div class="ctx-head">' + esc(f.label || vid) + '</div>');
+    [['top', 'Project view above'], ['bottom', 'Project view below'], ['left', 'Project view left'],
+     ['right', 'Project view right']].forEach(function (s) {
+      add(s[1], function () { run('project_view', {id: vid, side: s[0]}); }, sides.indexOf(s[0]) < 0);
+    });
+    add('Section view…', function () { run('select_view', {id: vid}, function () { say('Section view: pick a cut type under the view settings, then draw the cut.'); }); },
+        f.kind === 'exploded' || f.kind === 'detail');
+    add('Break alignment', function () { run('break_link', {id: vid}); }, !(f.link && f.link.linked));
+    add('Delete view', function () { run('delete_view', {id: vid}); });
+  } else {
+    items.push('<div class="ctx-head">Sheet</div>');
+    add('Smart dimension', function () { sdStart(); });
+    add('Note', function () { noteStart(); });
+    add('Bolt circle centerline', function () { bcStart(); });
+    add('Add sheet', function () { run('add_sheet'); });
+  }
+  var menu = $('bom-menu');
+  menu.innerHTML = items.join('');
+  menu.hidden = false;
+  menu.style.left = Math.min(e.clientX, window.innerWidth - 210) + 'px';
+  menu.style.top = Math.min(e.clientY, window.innerHeight - 30 * items.length) + 'px';
+  menu.onclick = function (ev) {
+    var act = ev.target.getAttribute('data-act');
+    if (!act || ev.target.disabled) return;
+    menu.hidden = true;
+    acts[act]();
+  };
+}

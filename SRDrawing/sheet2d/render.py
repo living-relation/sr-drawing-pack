@@ -85,6 +85,9 @@ def render_sheets(doc):
                     draw_detail_outline(canvas, el['detail'], el, _detail_ratio(doc, sheet, el, shown))
             elif kind in ('dim', 'center_mark', 'hole'):
                 draw_annotation(canvas, doc, sheet, el)
+            elif kind == 'bolt_circle':
+                from .boltcircle import draw_bolt_circle
+                draw_bolt_circle(canvas, doc, sheet, el)
             elif kind == 'bom':
                 seg = by_region.get(el.get('id'))
                 if seg and seg['rows']:

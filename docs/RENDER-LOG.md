@@ -27,6 +27,15 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-14 · flange test part, FH-200, AOI · bolt circle, right-click menus, screen-size dots (ADR-145)
+- Folder: `2026-12-14-small-wins/` (`bc-0..4` FH-200 editor screens, Chrome via Playwright, `sw.js.txt`;
+  `aoi-bolt-circle.png` from `bc_aoi.py.txt`). Cloud container, 4 CPU, `xvfb-run -a`.
+- Part: `tests/test_bolt_circle.py` flange (six 8 mm holes on 70 mm): circle 70.000, follows a 12 mm view move, undo
+  clears it. FH-200 exact, top view at 200 %: 9 holes of 6.6 picked in the editor, Enter placed a 97.188 circle with
+  a radial line through each hole; pick dots and outlines kept their screen size; right-click on the right view and
+  on blank sheet showed their menus. AOI quick: four 5.7 corner holes, 431.04 circle, placed in under 0.01 s.
+- No defects found.
+
 ## 2026-12-14 · FH-200, AOI · agent helpers and MCP server (ADR-144)
 - Folder: `2026-12-14-agent-helpers/` (`<model>-1-before`, `-2-after`, `-3-undone` PNGs made by `agent_render`;
   script `run.py.txt`). Input STEPs as in the entry below.
