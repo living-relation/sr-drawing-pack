@@ -31,7 +31,8 @@ ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'dele
                 # Smart dimensions tied to the model (ADR-135, Daniel X6a 2026-12-12)
                 'smart_dimension', 'move_annotation', 'set_dimension_units', 'delete_dimension',
                 'delete_hole_callout', 'place_center_mark', 'delete_center_mark',
-                'set_arc_condition')     # ADR-137
+                'set_arc_condition',     # ADR-137
+                'place_text_note', 'move_text_note', 'delete_text_note')   # rich-text notes, ADR-141
 # Commands that read the drawing and change nothing: no undo step.
 READ_ONLY = ('snap_at', 'smart_preview')
 
@@ -942,6 +943,9 @@ class Session(object):
         from sheet2d.section import MARK_DEFAULTS, MARK_LINES, MARK_RANGE
         scene['section_options'] = {'lines': [[k, v] for k, v in MARK_LINES.items()], 'defaults': MARK_DEFAULTS,
                                     'range': MARK_RANGE}
+        from sheet2d.richtext import DEFAULT_H, SYMBOLS
+        scene['note_options'] = {'symbols': [list(x) for x in SYMBOLS], 'default_h': DEFAULT_H,
+                                 'sizes': [2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0, 8.0]}
         scene['selected_view'] = self.selected_view
         scene['can_undo'] = self.can_undo()
         scene['first_sheet'] = self.doc['sheets'][0]['id']
