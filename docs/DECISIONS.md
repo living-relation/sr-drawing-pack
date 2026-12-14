@@ -2339,4 +2339,28 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     kept. The PDF and the screen draw from the same item list, so they match.
 - Not done: aligned (revolved) sections, half and broken-out sections; the section does not stay locked in line with
   its parent after it is placed (it is a free view, like a SOLIDWORKS view with alignment broken).
+- SOLIDWORKS behaviour used (help.solidworks.com 2025: "Section View PropertyManager", "Section View Assist").
 - Tests: `tests/test_section_tool.py`.
+
+## ADR-141: Rich-text notes with symbols and a model-tied leader, drawn the same on screen and in the PDF (2026-12-14, Daniel f1a)
+- Status: Accepted. Daniel, 2026-12-14 (f1a): SOLIDWORKS features are in scope without asking; notes were second on
+  the coordinator's build list. The tool sits in the editor's side panel (ADR-072), not a new toolbar button.
+- Context: the editor had only the general notes block and balloon/dimension text; engineers could not add their own
+  formatted note with an arrow to a feature.
+- Decision:
+  - Side panel **Notes > Note**: click where the note's top-left goes, then click an edge for its leader, or press
+    Enter/right-click for a note with no leader. A small text box opens with **B**, *I*, U, superscript, subscript,
+    bullets, text size and symbol buttons: diameter, plus-minus, degree, counterbore, countersink, depth, square and
+    centreline (SOLIDWORKS Note PropertyManager "Text Format" and "Add Symbol"). Double-click a note to edit it; drag
+    to move it; Delete removes it. A selected note has Height, Width (0 = no wrap), Edit text, Leader on/off, Delete.
+  - The note is stored as paragraphs of runs (`text`, `b`, `i`, `u`, `sup`, `sub`), not HTML. The engine
+    (`sheet2d/richtext.py`) lays it out into the same item list the screen and the PDF both draw, so they match;
+    italic is a 12 degree slant in both. Counterbore and countersink are drawn as lines (the font lacks them,
+    `symbols.py`).
+  - The leader tip snaps to a model edge and is tied to it like a dimension (ADR-135, `anchors.py`): it follows the
+    view when the view moves or the model changes; a lost edge shows the note in the lost colour. Arrowhead on an
+    edge, dot on a face point (ASME Y14.2). The leader leaves the note's nearer side with a short shoulder.
+  - Commands `place_text_note`, `move_text_note`, `delete_text_note`; each is one undo step. Engineers only (ADR-128).
+- Not done: multiple leaders per note, balloon-style borders, hyperlinks and linked properties in notes.
+- SOLIDWORKS behaviour used (help.solidworks.com 2025: "Note PropertyManager", "Notes Overview", "Formatting Toolbar").
+- Tests: `tests/test_rich_notes.py`.

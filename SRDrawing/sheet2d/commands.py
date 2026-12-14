@@ -88,6 +88,9 @@ COMMAND_DOCS = {
     'place_notes': 'Place or move the notes block on a sheet.',
     'move_notes': 'Move the notes block. id is required.',
     'delete_notes': 'Remove a notes block. Missing id is a no-op. The notes stay.',
+    'place_text_note': 'A rich-text note on the sheet (ADR-141, SOLIDWORKS Note): paras [{bullet, runs: [{t, b, i, u, sup, sub, h}]}] or plain text, x, y (top left, sheet mm), width (wrap; 0 none), h (text height, default 3). Optional leader tip ax, ay: snapped to the view under it and tied to the model; leader false removes it.',
+    'move_text_note': 'Move or change a rich-text note. id is required; fields as place_text_note.',
+    'delete_text_note': 'Delete a rich-text note. Missing id is a no-op.',
     'place_note_flag': 'Place or move a note-flag balloon. It stores a note key.',
     'move_note_flag': 'Move a note flag. id is required.',
     'delete_note_flag': 'Delete a note flag. Missing id is a no-op.',
@@ -969,6 +972,43 @@ def _cmd_delete_flag(doc, args):
     return _delete_element(doc, args.get('id'), 'note_flag')
 
 
+def _cmd_place_text_note(doc, args):
+    """A rich-text note (ADR-141): paras (or plain text), x, y its top left, width (wrap, 0 none), h (text height),
+    and an optional leader tip ax, ay that is snapped to the view's edges and tied to the model."""
+    from .richtext import DEFAULT_H, H_RANGE, normalize_paras, plain_text
+    existing_sheet, existing = find_element(doc, args.get('id')) if args.get('id') else (None, None)
+    sheet_id = args.get('sheet') or (existing_sheet.get('id') if existing_sheet else None)
+    if not sheet_id:
+        raise ValueError('sheet is required')
+    fields = _num_fields(args, ('x', 'y', 'width', 'ax', 'ay'))
+    if args.get('h') is not None:
+        h = float(args['h'])
+        if not H_RANGE[0] <= h <= H_RANGE[1]:
+            raise ValueError('text height must be %g to %g mm' % H_RANGE)
+        fields['h'] = h
+    if 'paras' in args or 'text' in args or existing is None:
+        fields['paras'] = normalize_paras(args.get('paras'), args.get('text'))
+    el = _upsert(doc, sheet_id, 'text_note', args.get('id'), fields, ('x', 'y', 'paras'))
+    el.setdefault('h', DEFAULT_H)
+    if args.get('leader') is False:
+        for key in ('ax', 'ay', 'anchors', 'bind'):
+            el.pop(key, None)
+    owner, _el = find_element(doc, el['id'])
+    if el.get('ax') is not None:
+        _bind_points(doc, owner, el, args, ('a', 'ax', 'ay'))
+    return {'id': el['id'], 'text': plain_text(el['paras']), 'tied': bool(el.get('anchors'))}
+
+
+def _cmd_move_text_note(doc, args):
+    if not args.get('id'):
+        raise ValueError('id is required')
+    return _cmd_place_text_note(doc, args)
+
+
+def _cmd_delete_text_note(doc, args):
+    return _delete_element(doc, args.get('id'), 'text_note')
+
+
 def _cmd_place_view(doc, args):
     existing_sheet, existing = find_element(doc, args.get('id')) if args.get('id') else (None, None)
     sheet_id = args.get('sheet') or (existing_sheet.get('id') if existing_sheet else None)
@@ -1719,6 +1759,9 @@ COMMANDS = {
     'place_note_flag': _cmd_place_flag,
     'move_note_flag': _cmd_move_flag,
     'delete_note_flag': _cmd_delete_flag,
+    'place_text_note': _cmd_place_text_note,
+    'move_text_note': _cmd_move_text_note,
+    'delete_text_note': _cmd_delete_text_note,
     'place_view': _cmd_place_view,
     'add_explode_line': _cmd_add_explode_line,
     'delete_explode_line': _cmd_delete_explode_line,
@@ -1817,6 +1860,9 @@ delete_notes = _bind('delete_notes')
 place_note_flag = _bind('place_note_flag')
 move_note_flag = _bind('move_note_flag')
 delete_note_flag = _bind('delete_note_flag')
+place_text_note = _bind('place_text_note')
+move_text_note = _bind('move_text_note')
+delete_text_note = _bind('delete_text_note')
 place_view = _bind('place_view')
 add_explode_line = _bind('add_explode_line')
 delete_explode_line = _bind('delete_explode_line')

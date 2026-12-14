@@ -50,6 +50,18 @@ def _text_op(x_mm, y_mm, text, h_mm, bold, rot, missing, faces):
         face_name, size_s, c, s, -s, c, x_mm * MM, y_mm * MM, shown)
 
 
+ITALIC_SLANT = math.tan(math.radians(12.0))   # the slant of italic note text, PDF and screen alike
+
+
+def _italic_op(x_mm, y_mm, text, h_mm, bold, missing, faces):
+    loaded = faces[bool(bold)]
+    ids, miss = loaded.glyphs(text)
+    missing.extend(miss)
+    hexbody = ''.join('%04X' % gid for gid in ids)
+    return 'BT /%s %.5f Tf 1 0 %.4f 1 %.3f %.3f Tm <%s> Tj ET' % (
+        'F2' if bold else 'F1', font_pt(h_mm, bold), ITALIC_SLANT, x_mm * MM, y_mm * MM, hexbody)
+
+
 def _draw_text(ops, x, y, text, h, ha, va, rot, bold, missing, faces):
     lines = str(text).split('\n')
     pitch = h * 1.6
@@ -111,6 +123,9 @@ def _used_chars(sheets):
             if it[0] == 'tx':
                 bucket = bold if it[8] else regular
                 bucket.update(ch for ch in it[3] if ord(ch) >= 32)
+            elif it[0] == 'it':
+                bucket = bold if it[5] else regular
+                bucket.update(ch for ch in it[3] if ord(ch) >= 32)
             elif it[0] == 'wm':
                 bold.update(ch for ch in it[3] if ord(ch) >= 32)
             elif it[0] == 'im':
@@ -161,6 +176,10 @@ def page_stream(sheet, missing=None, faces=None):
             images.append((name, pic['w'], pic['h'], pic['rgb'], pic.get('alpha')))
             # The picture's first row is its top row.
             ops.append('q %.3f 0 0 %.3f %.3f %.3f cm /%s Do Q' % (w * MM, h * MM, x * MM, y * MM, name))
+        elif kind == 'it':
+            # Italic text of a rich note (ADR-141): the face slanted 12 degrees, baseline-left at x, y.
+            _, x, y, text, h, bold = it
+            ops.append(_italic_op(x, y, text, h, bold, missing, faces))
         elif kind == 'tx':
             _, x, y, text, h, ha, va, rot, bold, bg, _layer = it
             if bg and text:

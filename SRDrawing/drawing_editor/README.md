@@ -77,6 +77,10 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
   section goes (third angle: the arrows point away from it; F flips them), click to place it in line with the parent
   (Ctrl: anywhere). A selected section has Arrows (look either way), Letter, Arrow size, Letter height, Cut line style
   and Edit cut line. Commands `add_section_view`, `set_section`.
+- **Notes** (ADR-141): Note, click the note's place, then an edge for its leader (Enter: no leader). Bold, italic,
+  underline, superscript, subscript, bullets, size and symbol buttons (diameter, plus-minus, degree, counterbore,
+  countersink, depth). The leader is tied to the model and follows the view. Double-click to edit, drag to move,
+  Delete removes. The PDF prints notes exactly as shown.
 - Scale: sheet scale and each view's own scale. Views keep their positions when a scale changes (ADR-037).
 - BOM rows, split / move tables, balloons, detail suggestions, view quality and small-line settings.
 - BOM cells are locked to the part files (ADR-134). Click a row: its cells show as locked; only **MFR P/N** can be

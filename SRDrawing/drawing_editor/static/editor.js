@@ -127,6 +127,8 @@ function draw() {
   if (balMode) svg.classList.add('balloon-mode');
   if (sd) { svg.classList.add('sd-on'); sdDraw(); }
   if (sec) { svg.classList.add('sec-on'); secDraw(); }
+  noteOverlay(svg);
+  if (noteTool) { svg.classList.add('note-on'); noteDraw(); }
   svg.addEventListener('dblclick', function (e) { if (sec) { e.preventDefault(); secFinish(); } });
   svg.addEventListener('pointermove', onMove);
   svg.addEventListener('pointermove', balHover);
@@ -139,6 +141,8 @@ function draw() {
   viewPanel();
   scales();
   dimPanel();
+  notePanel();
+  rtFill();
   part();
   list();
   status();
@@ -229,9 +233,11 @@ function onDown(e) {
   if (e.button === 2) return;  // right-click opens the BOM row menu (contextmenu)
   if (exDraw) { exClick(svg, e); e.preventDefault(); return; }
   if (sec) { secClick(svg, e); e.preventDefault(); return; }
+  if (noteTool) { noteClick(svg, e); e.preventDefault(); return; }
   if (balMode && !e.target.closest('[data-balloon]')) { balClick(svg, e); e.preventDefault(); return; }
   if (sd) { sdClick(svg, e); e.preventDefault(); return; }
   var dimHit = e.target.closest('[data-dim]');
+  var noteHit = e.target.closest('[data-note]');
   var view = e.target.closest('[data-view]');
   var head = e.target.closest('[data-drag]');
   var balloon = e.target.closest('[data-balloon]');
@@ -249,6 +255,8 @@ function onDown(e) {
   } else if (row) {
     drag = {mode: 'row', key: row.getAttribute('data-key'), start: start};
     return;
+  } else if (noteHit) {
+    drag = {mode: 'note', id: noteHit.getAttribute('data-note'), el: noteHit, start: start, last: start, moved: false};
   } else if (dimHit) {
     drag = {mode: 'dim', id: dimHit.getAttribute('data-dim'), el: dimHit, start: start, last: start, moved: false};
   } else if (view) {
@@ -275,10 +283,15 @@ function viewDelta(d) {
 function onMove(e) {
   if (sd) { sdHover(e.currentTarget, e); return; }
   if (sec) { secMove(e.currentTarget, e); return; }
+  if (noteTool) { noteMove(e.currentTarget, e); return; }
   if (!drag || !drag.last) return;
   var p = point(e.currentTarget, e);
   if (Math.hypot(p.x - drag.start.x, p.y - drag.start.y) > 0.5) drag.moved = true;
   drag.last = p;
+  if (drag.mode === 'note' && drag.moved) {
+    drag.el.setAttribute('transform', 'translate(' + (p.x - drag.start.x) + ' ' + (p.y - drag.start.y) + ')');
+    drag.el.classList.add('sel');
+  }
   if (drag.mode === 'dim' && drag.moved) {
     drag.el.setAttribute('transform', 'translate(' + (p.x - drag.start.x) + ' ' + (p.y - drag.start.y) + ')');
     drag.el.classList.add('sel');
@@ -305,8 +318,24 @@ function onUp(e) {
     return;
   }
   if (done.mode === 'blank') {
+    if (selNote) { selNote = null; draw(); }
     if (selDim) { selDim = null; draw(); }
     if (scene.selected_view) run('select_view', {id: null});
+    return;
+  }
+  if (done.mode === 'note') {
+    selNote = done.id;
+    selDim = null;
+    if (!done.moved) {
+      // a second click within 450 ms is a double-click: edit the text (the sheet is redrawn between clicks)
+      var now = Date.now(), again = noteClickAt && noteClickAt.id === done.id && now - noteClickAt.t < 450;
+      noteClickAt = {id: done.id, t: now};
+      draw();
+      if (again) rtOpen(done.id);
+      return;
+    }
+    var n0 = noteById(done.id);
+    run('move_text_note', {id: done.id, x: round4(n0.x + (p.x - done.start.x)), y: round4(n0.y - (p.y - done.start.y))});
     return;
   }
   if (done.mode === 'dim') {
@@ -1585,6 +1614,7 @@ function sheetPt(svg, e) {
 // side (SOLIDWORKS arc condition Min); Ctrl+click places the text even on a line.
 function sdStart() {
   if (sec) secStop();
+  if (noteTool) noteStop();
   if (exDraw) exStopDraw();
   if (balMode) balStop();
   sd = {picks: [], hover: null, asking: false, want: null, lock: null, lockAt: null, prev: null, pAsking: false, pWant: null};
@@ -2204,5 +2234,301 @@ document.addEventListener('keydown', function (e) {
     e.preventDefault(); e.stopImmediatePropagation(); secFinish();
   } else if (e.key.toLowerCase() === 'f' && sec.phase === 'place') {
     e.preventDefault(); sec.flipKey = !sec.flipKey; sec.flip = !sec.flip; secDraw();   // SOLIDWORKS Flip direction
+  }
+}, true);
+
+// ---- Rich-text notes (ADR-141, SOLIDWORKS Note) ----
+// Note tool: click an edge, corner or hole for the leader tip (it snaps there and is tied to the model), or empty
+// sheet for a note with no leader; then click where the text goes and type. The small toolbar sets bold, italic,
+// underline, superscript, subscript, bullets, size and drawing symbols. The engine lays the note out into the
+// sheet's own items, so the screen and the PDF match. Double-click a note to edit it; drag to move; Delete.
+var noteTool = null;   // {tip: {x, y} | null, phase 'tip' | 'text', snap, hover}
+var selNote = null;
+var noteClickAt = null;
+var rtState = null;    // {id | null, x, y, tip}
+
+function noteById(id) { return (scene.text_notes || []).filter(function (n) { return n.id === id; })[0] || null; }
+
+function noteOverlay(svg) {
+  var H = scene.sheet.height;
+  var g = svg.querySelector('#overlay') || svg;
+  (scene.text_notes || []).forEach(function (n) {
+    var b = n.box;
+    var r = secSvg('rect', {'class': 'notehit' + (n.id === selNote ? ' sel' : '') + (n.lost ? ' lost' : ''),
+                            x: b[0] - 0.6, y: H - b[3] - 0.6, width: Math.max(1, b[2] - b[0] + 1.2),
+                            height: Math.max(1, b[3] - b[1] + 1.2), 'data-note': n.id}, g);
+    var t = document.createElementNS(NS, 'title');
+    t.textContent = n.lost ? n.text + ' (its leader lost its model edge: drag it onto an edge again)' : n.text;
+    r.appendChild(t);
+  });
+}
+
+function notePanel() {
+  $('note-tool').classList.toggle('on', !!noteTool);
+  var n = noteById(selNote);
+  if (!n) { selNote = null; $('note-tools').hidden = true; return; }
+  $('note-tools').hidden = false;
+  $('note-text').textContent = n.text + (n.leader ? (n.tied ? '\nLeader tied to the model (' + (n.on === 'point' ? 'on a face' : 'on ' + n.on) + ').' : '\nLeader not on a view.') : '\nNo leader.');
+  if (document.activeElement !== $('note-h')) $('note-h').value = n.h;
+  if (document.activeElement !== $('note-w')) $('note-w').value = n.width;
+  $('note-leader').disabled = !n.leader;
+}
+
+function noteStart() {
+  if (sd) sdStop();
+  if (sec) secStop();
+  if (exDraw) exStopDraw();
+  if (balMode) balStop();
+  noteTool = {tip: null, phase: 'tip', snap: null, hover: null};
+  selNote = null;
+  var svg = $('sheet').querySelector('svg');
+  if (svg) svg.classList.add('note-on');
+  $('note-tool').classList.add('on');
+  say('Note: click an edge, corner or hole for the leader, or empty sheet for a note with no leader. Esc stops.');
+}
+
+function noteStop() {
+  noteTool = null;
+  var svg = $('sheet').querySelector('svg');
+  if (svg) svg.classList.remove('note-on');
+  var g = $('note-g');
+  if (g) g.parentNode.removeChild(g);
+  $('note-tool').classList.remove('on');
+}
+
+function noteDraw() {
+  var svg = $('sheet').querySelector('svg');
+  if (!svg || !noteTool) return;
+  var H = scene.sheet.height;
+  var g = $('note-g');
+  if (g) g.parentNode.removeChild(g);
+  g = secSvg('g', {id: 'note-g'}, svg);
+  if (noteTool.phase === 'tip' && noteTool.snap) sdShape(g, noteTool.snap, 'sd-hl');
+  if (noteTool.tip) {
+    secSvg('circle', {'class': 'sec-snap', cx: noteTool.tip.x, cy: H - noteTool.tip.y, r: 0.7}, g);
+    if (noteTool.hover) {
+      secSvg('line', {'class': 'sec-band', x1: noteTool.tip.x, y1: H - noteTool.tip.y, x2: noteTool.hover.x, y2: H - noteTool.hover.y}, g);
+      secSvg('rect', {'class': 'sec-ghost', x: noteTool.hover.x, y: H - noteTool.hover.y, width: 30, height: 6}, g);
+    }
+  }
+}
+
+function noteMove(svg, e) {
+  var at = sheetPt(svg, e);
+  noteTool.hover = at;
+  noteDraw();
+  if (noteTool.phase !== 'tip' || noteTool.asking) return;
+  noteTool.asking = true;
+  sdAsk(at).then(function (r) {
+    if (!noteTool) return;
+    noteTool.asking = false;
+    noteTool.snap = r.hit || null;
+    noteDraw();
+  }).catch(function () { if (noteTool) noteTool.asking = false; });
+}
+
+function noteClick(svg, e) {
+  var at = sheetPt(svg, e);
+  if (noteTool.phase === 'tip') {
+    var hit = noteTool.snap;
+    if (hit && Math.hypot(hit.x - at.x, hit.y - at.y) < 4 && hit.kind !== 'circle' && hit.kind !== 'arc') {
+      noteTool.tip = {x: hit.x, y: hit.y};
+    } else if (hit && (hit.kind === 'circle' || hit.kind === 'arc')) {
+      // on a hole's rim, at the side nearest the click (SOLIDWORKS attaches to the edge)
+      var d = Math.hypot(at.x - hit.x, at.y - hit.y) || 1;
+      noteTool.tip = {x: hit.x + (at.x - hit.x) / d * hit.r, y: hit.y + (at.y - hit.y) / d * hit.r};
+    } else {
+      var f = (scene.frames || []).filter(function (fr) { return at.x >= fr.x && at.x <= fr.x + fr.w && at.y >= fr.y && at.y <= fr.y + fr.h; })[0];
+      if (f) { noteTool.tip = at; }      // on a view, not on a line: the leader ends on a face (a dot)
+      else { var p = at; noteStop(); rtOpen(null, p.x, p.y, null); return; }
+    }
+    noteTool.phase = 'text';
+    say('Now click where the note text goes.');
+    noteDraw();
+    return;
+  }
+  var tip = noteTool.tip;
+  noteStop();
+  rtOpen(null, at.x, at.y + 3, tip);
+}
+
+// ---- the rich-text box ----
+function rtRunHtml(r) {
+  var t = esc(r.t);
+  if (r.h) t = '<span data-h="' + r.h + '" style="font-size:' + (r.h / 3 * 100) + '%">' + t + '</span>';
+  if (r.sup) t = '<sup>' + t + '</sup>';
+  if (r.sub) t = '<sub>' + t + '</sub>';
+  if (r.u) t = '<u>' + t + '</u>';
+  if (r.i) t = '<i>' + t + '</i>';
+  if (r.b) t = '<b>' + t + '</b>';
+  return t;
+}
+
+function rtHtml(paras) {
+  var out = '', inList = false;
+  (paras || []).forEach(function (p) {
+    var body = (p.runs || []).map(rtRunHtml).join('') || '<br>';
+    if (p.bullet && !inList) { out += '<ul>'; inList = true; }
+    if (!p.bullet && inList) { out += '</ul>'; inList = false; }
+    out += p.bullet ? '<li>' + body + '</li>' : '<div>' + body + '</div>';
+  });
+  if (inList) out += '</ul>';
+  return out;
+}
+
+// The edited box back to paragraphs of runs: each block (div, p, li) or <br> starts a paragraph.
+function rtParas(box) {
+  var paras = [], cur = null;
+  function para(bullet) { cur = {bullet: bullet, runs: []}; paras.push(cur); }
+  function walk(node, st, bullet) {
+    if (node.nodeType === 3) {
+      if (!cur) para(bullet);
+      if (node.nodeValue) cur.runs.push(Object.assign({t: node.nodeValue.replace(/ /g, ' ')}, st));
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    var tag = node.tagName.toLowerCase();
+    if (tag === 'br') {
+      // a <br> ends a line only when more follows in its block; a block's last <br> just keeps an empty line open
+      if (node.nextSibling) para(bullet); else if (!cur) para(bullet);
+      return;
+    }
+    var s = Object.assign({}, st);
+    if (tag === 'b' || tag === 'strong') s.b = true;
+    if (tag === 'i' || tag === 'em') s.i = true;
+    if (tag === 'u') s.u = true;
+    if (tag === 'sup') { s.sup = true; delete s.sub; }
+    if (tag === 'sub') { s.sub = true; delete s.sup; }
+    if (node.getAttribute('data-h')) s.h = parseFloat(node.getAttribute('data-h'));
+    var fw = node.style && node.style.fontWeight;
+    if (fw === 'bold' || parseInt(fw, 10) >= 600) s.b = true;
+    if (node.style && node.style.fontStyle === 'italic') s.i = true;
+    if (node.style && /underline/.test(node.style.textDecoration || '')) s.u = true;
+    var li = tag === 'li';
+    var block = li || tag === 'div' || tag === 'p' || tag === 'ul' || tag === 'ol';
+    // a list item starts its paragraph at once; a div starts one only when text (or an empty line) comes, so a
+    // div that only wraps a list adds no empty line
+    if (li) para(true); else if (block) cur = null;
+    Array.prototype.forEach.call(node.childNodes, function (c) { walk(c, s, li || (bullet && !block) ); });
+    if (block) cur = null;
+  }
+  Array.prototype.forEach.call(box.childNodes, function (c) { walk(c, {}, false); });
+  // drop empty paragraphs at the end, keep empty lines between
+  while (paras.length && !paras[paras.length - 1].runs.some(function (r) { return r.t.trim(); })) paras.pop();
+  return paras;
+}
+
+function rtOpen(id, x, y, tip) {
+  var n = id ? noteById(id) : null;
+  rtState = {id: id, x: n ? n.x : x, y: n ? n.y : y, tip: tip};
+  var box = $('rt-box');
+  box.innerHTML = n ? rtHtml(n.paras) : '<div><br></div>';
+  var svg = $('sheet').querySelector('svg');
+  var H = scene.sheet.height;
+  var pt = svg.createSVGPoint();
+  pt.x = rtState.x; pt.y = H - rtState.y;
+  var q = pt.matrixTransform(svg.getScreenCTM());
+  var rt = $('rt');
+  rt.hidden = false;
+  rt.style.left = Math.max(4, Math.min(window.innerWidth - 440, q.x)) + 'px';
+  rt.style.top = Math.max(4, Math.min(window.innerHeight - 200, q.y - 40)) + 'px';
+  document.execCommand('styleWithCSS', false, false);
+  box.focus();
+  var range = document.createRange();
+  range.selectNodeContents(box);
+  range.collapse(false);
+  var sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+  say('Type the note. The toolbar sets bold, italic, underline, size, superscript, bullets and symbols. Ctrl+Enter or OK places it; Esc cancels.');
+}
+
+function rtClose() { $('rt').hidden = true; rtState = null; }
+
+function rtOk() {
+  if (!rtState) return;
+  var paras = rtParas($('rt-box'));
+  var st = rtState;
+  rtClose();
+  if (!paras.some(function (p) { return p.runs.some(function (r) { return r.t.trim(); }); })) {
+    if (st.id) run('delete_text_note', {id: st.id}, function () { say('Empty note removed.'); });
+    else say('Empty note: nothing placed.');
+    return;
+  }
+  if (st.id) { run('move_text_note', {id: st.id, paras: paras}, function () { say('Note changed.'); }); return; }
+  var args = {sheet: scene.sheet.id, x: round4(st.x), y: round4(st.y), paras: paras};
+  if (st.tip) { args.ax = round4(st.tip.x); args.ay = round4(st.tip.y); }
+  run('place_text_note', args, function (r) {
+    selNote = r.id;
+    say(r.tied ? 'Note placed; its leader is tied to the model.' : 'Note placed.');
+  });
+}
+
+(function rtBar() {
+  Array.prototype.forEach.call(document.querySelectorAll('[data-rt]'), function (b) {
+    b.addEventListener('mousedown', function (e) { e.preventDefault(); });   // keep the text selection
+    b.addEventListener('click', function () { document.execCommand(b.getAttribute('data-rt')); $('rt-box').focus(); });
+  });
+  $('rt-ok').addEventListener('click', rtOk);
+  $('rt-cancel').addEventListener('click', function () { rtClose(); say(''); });
+  $('rt-box').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); rtOk(); }
+    else if (e.key === 'Escape') { e.preventDefault(); rtClose(); say(''); }
+  });
+  $('rt-size').addEventListener('mousedown', function () { rtState && (rtState.range = rtRange()); });
+  $('rt-size').addEventListener('change', function () {
+    var h = parseFloat($('rt-size').value);
+    $('rt-size').value = '';
+    if (!h || !rtState) return;
+    rtRestore(rtState.range);
+    // wrap the selection in a span that carries its height in mm
+    document.execCommand('fontSize', false, '7');
+    Array.prototype.forEach.call($('rt-box').querySelectorAll('font[size="7"]'), function (f) {
+      var span = document.createElement('span');
+      span.setAttribute('data-h', h);
+      span.style.fontSize = (h / 3 * 100) + '%';
+      while (f.firstChild) span.appendChild(f.firstChild);
+      f.parentNode.replaceChild(span, f);
+    });
+    $('rt-box').focus();
+  });
+})();
+
+function rtRange() { var s = window.getSelection(); return s.rangeCount ? s.getRangeAt(0).cloneRange() : null; }
+function rtRestore(r) { if (!r) return; var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); }
+
+function rtFill() {
+  var o = scene.note_options || {sizes: [], symbols: []};
+  var size = $('rt-size');
+  if (size.options.length <= 1) {
+    o.sizes.forEach(function (h) { var op = document.createElement('option'); op.value = h; op.textContent = h + ' mm'; size.appendChild(op); });
+  }
+  var sym = $('rt-symbols');
+  if (!sym.childNodes.length) {
+    o.symbols.forEach(function (pair) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = pair[1] === '⌴' ? '⌴' : pair[1];
+      b.title = pair[0];
+      b.addEventListener('mousedown', function (e) { e.preventDefault(); });
+      b.addEventListener('click', function () { document.execCommand('insertText', false, pair[1]); $('rt-box').focus(); });
+      sym.appendChild(b);
+    });
+  }
+}
+
+$('note-tool').addEventListener('click', function () { if (noteTool) { noteStop(); say(''); } else noteStart(); });
+$('note-edit').addEventListener('click', function () { if (selNote) rtOpen(selNote); });
+$('note-delete').addEventListener('click', function () { var id = selNote; selNote = null; run('delete_text_note', {id: id}); });
+$('note-leader').addEventListener('click', function () { run('move_text_note', {id: selNote, leader: false}); });
+$('note-h').addEventListener('change', function () { run('move_text_note', {id: selNote, h: parseFloat($('note-h').value)}); });
+$('note-w').addEventListener('change', function () { run('move_text_note', {id: selNote, width: parseFloat($('note-w').value) || 0}); });
+document.addEventListener('keydown', function (e) {
+  if (/^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '') || (e.target && e.target.isContentEditable)) return;
+  if (e.key === 'Escape' && noteTool) { e.preventDefault(); e.stopImmediatePropagation(); noteStop(); say(''); return; }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && selNote && !rtState) {
+    e.preventDefault(); e.stopImmediatePropagation();
+    var id = selNote; selNote = null;
+    run('delete_text_note', {id: id}, function () { say('Note removed. Undo puts it back.'); });
   }
 }, true);
