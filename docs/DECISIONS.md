@@ -2305,7 +2305,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     sheet, so the vault PDF needs no mark of its own.
 - Consequences: without the draft band the sheet has 7 mm more room above the title block (`model.py`), so tables and
   the title block sit 7 mm lower in the vault PDF than on screen while a draft number is set. Stamp boxes follow
-  because the map is made from the same cleared copy. Needs an engine release (v0.2.1) and the IAP pin, then
-  `run-wsl.ps1 -Step drawing`, to reach staging.
+  because the map is made from the same cleared copy. The vault PDF is made by the editor on the engineer's PC at
+  Save to vault, so it reaches staging when an engineer pulls main; the server engine's `reexport` (which also clears
+  the mark) matters only once a server job calls it, and then needs an engine release (v0.2.1) and the IAP pin.
 - Reopen if: Daniel wants unapproved vault PDFs to say draft again (then the server must re-make the PDF at release,
   option b of W7).
