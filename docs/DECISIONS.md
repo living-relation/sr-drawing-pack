@@ -2386,8 +2386,11 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     way, so the sheet's lines are exact. Turns join the view's signature and cache key, are kept with hand edits over a
     model change (matched by part name, ADR-129) and travel with saved explode states. Explode lines still start at
     the part's box centre, which a turn about that centre does not move.
-- Not done: sparkCAD's viewer (ADR-136 file pair) plays steps only, so a turned part shows unturned there until the
-  IAP viewer reads `turns` (BACKLOG); turning about the handle's own centre for a group; typing an angle.
+- sparkCAD's viewer (ADR-136 file pair): each state in `<name>.explode-states.json` carries
+  `turns: [[part id, {at, r}], ...]` for its drawn, turned parts (optional; the version stays 1, so an older viewer
+  plays the steps only). sparkCAD's viewer turns each part about `at` by the same list, scaled by the explode slider,
+  so a state looks the same there as on the sheet (IAP PR #240).
+- Not done: turning about the handle's own centre for a group; typing an angle.
 - SOLIDWORKS behaviour used (help.solidworks.com 2025: "Explode PropertyManager", "Exploding Assemblies with the
   Triad", "Rotate Components in Explode Views").
 - Tests: `tests/test_explode_angle_turns.py`.

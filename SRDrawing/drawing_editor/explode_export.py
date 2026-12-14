@@ -17,7 +17,11 @@ viewer3d/data/engineer-states.ts, same ADR on both sides):
                  "blocks": [{"id": "...", "partIds": ["p1", ...]}],   # subassemblies whose lines are drawn as one
                  "plan": {"offsets": [["p1", [x, y, z]], ...],         # sparkCAD explode-file.ts StoredPlan:
                           "paths": [["p1", [[x, y, z], ...]], ...],    # each part's steps (mm, model axes), in
-                          "holds": [["p4", ["p1", ...]], ...]}}]}      # order, adding up to its offset
+                          "holds": [["p4", ["p1", ...]], ...]},      # order, adding up to its offset
+                 "turns": [["p3", {"at": [x, y, z], "r": [[axis, degrees], ...]}], ...]}]}
+"turns" (ADR-142) lists each drawn part the engineer turned: about the model axis (0 X, 1 Y, 2 Z) through "at" (the
+part's own centre, assembled, mm), in order, before its steps. A reader that does not know "turns" plays the steps
+only, so the field is optional and the version stays 1.
 Only states planned on this model (their STEP fingerprint) are written; none means no files are sent."""
 import hashlib
 import json
@@ -62,6 +66,12 @@ def state_entry(st, count):
              if isinstance(h, (list, tuple)) and len(h) == 2 and h[0] in known]
     blocks = [{'id': str(b.get('id')), 'partIds': [x for x in b.get('partIds') or [] if x in known]}
               for b in ex.get('blocks') or [] if isinstance(b, dict)]
+    turns = []
+    for key, turn in sorted((ex.get('turns') or {}).items(), key=lambda kv: int(kv[0])):
+        i = int(key)
+        if 0 <= i < count and i in drawn and isinstance(turn, dict) and turn.get('r'):
+            turns.append([_pid(i), {'at': [float(c) for c in turn['at']],
+                                    'r': [[int(a), float(d)] for a, d in turn['r']]}])
     line_mode = st.get('line_mode') if st.get('line_mode') in ('simple', 'all', 'off') else 'simple'
     return {
         'id': str(st.get('id')),
@@ -74,6 +84,7 @@ def state_entry(st, count):
         'plan': {'offsets': offsets,
                  'paths': [[_pid(i), [[float(c) for c in s] for s in paths[i]]] for i in sorted(paths)],
                  'holds': [h for h in holds if h[1]]},
+        'turns': turns,
     }
 
 
