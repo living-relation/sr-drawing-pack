@@ -12,7 +12,7 @@ each license. Local clones of the third-party repos live in `research/_local/ref
 | https://github.com/living-relation/sr-drawing-pdf | Archived. Joined into this repo with full history (ADR-065); its code is `SRDrawing/` here. |
 | https://github.com/living-relation/sr-export | Joined into this repo (`SRExport/`, ADR-138); archived |
 | https://github.com/living-relation/sr-fastener | Joined into this repo (`SRFastener/`, ADR-138); archived |
-| https://github.com/living-relation/sr-cadlib | Agent helper library for Fusion scripting |
+| https://github.com/living-relation/sr-cadlib | Moved into handbuilt-cad `fusion/sr-cadlib/` with its history (2026-12-14, Z4a); archived. Agent helper library for Fusion scripts; its Fusion API stub is copied here as `tests/adsk_stub.py` |
 | https://github.com/living-relation/autodesk-fusion-mcp | Fusion MCP add-in (fork of frankhommers). Test harness. |
 | https://github.com/living-relation/workstation | Agent skills: state-init, coordinator-kit, session-start, safe-repo-preflight |
 
