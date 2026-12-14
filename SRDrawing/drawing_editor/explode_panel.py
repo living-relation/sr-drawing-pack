@@ -282,6 +282,7 @@ class ExplodeViews(object):
         from sheet2d.exploded import paths_of
         if self.state != READY:
             raise ValueError('the model copy for exploded views is not ready yet')
+        el = None
         if sid:
             st = state_of(doc, sid)
             ex, label, mode = st['explode'], st['name'], st.get('line_mode') or 'simple'
@@ -305,6 +306,7 @@ class ExplodeViews(object):
                 'blocks': ex.get('blocks') or [], 'picks': ex.get('picks') or {},
                 'pick_names': ex.get('pick_names') or {}, 'edited': ex.get('edited') or {},
                 'hidden': ex.get('hidden') or [], 'hidden_names': ex.get('hidden_names') or {},
+                'turns': ex.get('turns') or {}, 'view': el.get('view') if el is not None else None,
                 'state': {'id': st['id'], 'name': st['name']} if st else None,
                 'states': [{'id': s['id'], 'name': s['name']} for s in states_of(doc)],
                 'line_mode': mode, 'version': self.version}
@@ -320,7 +322,7 @@ class ExplodeViews(object):
         if not isinstance(lines, dict):
             raise ValueError('lines: the smart lines for these steps ({simple, all})')
         args = (a.get('paths'), a.get('picks'), a.get('edited'), lines, a.get('pick_names'),
-                a.get('hidden'), a.get('hidden_names'))
+                a.get('hidden'), a.get('hidden_names'), a.get('turns'))
         count = len((self.copy or {}).get('names') or [])
         if count and any(int(i) >= count for i in list(a.get('hidden') or []) + list((a.get('paths') or {}).keys())):
             raise ValueError('a part is not in this model')
