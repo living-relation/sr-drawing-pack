@@ -29,6 +29,21 @@ On trial; review 2027-01-31 and drop any not used (BACKLOG). Plans per pick are 
 | https://github.com/TehDmitry/fusion-360-total-exporter | none stated | Sample bulk export loop (STEP, F3D) for a hub backfill. Read only, no copying |
 | https://github.com/openscopeproject/InteractiveHtmlBom | MIT | UI pattern: BOM row and part highlight each other |
 
+Kept as a list only; each dev PC installs by hand (Daniel, 2026-12-14). Fusion360DevTools, in PowerShell on a dev PC
+(not engineer PCs), then in Fusion: Shift+S > Add-Ins > Fusion360DevTools > Run, tick "Run on Startup".
+
+Install:
+
+```
+git clone https://github.com/AutodeskFusion360/Fusion360DevTools.git "$env:APPDATA\Autodesk\Autodesk Fusion 360\API\AddIns\Fusion360DevTools"
+```
+
+Update:
+
+```
+git -C "$env:APPDATA\Autodesk\Autodesk Fusion 360\API\AddIns\Fusion360DevTools" pull --ff-only
+```
+
 ## Third-party repos
 
 Dates are last commit as checked on 2026-11-19.
