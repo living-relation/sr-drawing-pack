@@ -11,7 +11,7 @@ import os
 import sys
 import types
 
-PKG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'SRFastener')
+PKG = os.path.join(os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..')), 'SRFastener')
 
 if 'adsk' not in sys.modules:  # Fusion's API is not installed outside Fusion; the tested code does not call it
     adsk = types.ModuleType('adsk')

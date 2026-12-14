@@ -2,7 +2,7 @@ import math
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'SRFastener'))
+sys.path.insert(0, os.path.join(os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..')), 'SRFastener'))
 import fastener_core as fc  # noqa: E402
 
 CAT = fc.load_catalog()
@@ -258,14 +258,14 @@ def test_remembered_length_matches_int_catalog_lengths():
     inch = fc.family(CAT, 'SSH-I')
     r = fc.size_row(inch, '1/4')
     assert fc.length_key(r, 0.5) == str([L for L in r['lengths'] if abs(L - 0.5) < 1e-9][0])
-    src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'SRFastener',
+    src = open(os.path.join(os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..')), 'SRFastener',
                             'SRFastener.py'), encoding='utf-8').read()
     assert 'fc.length_key(row, _st.length)' in src
 
 
 def test_refresh_keeps_remembered_length_when_not_a_screw():
     # Switching to (or opening on) a nut/washer must not wipe the last screw length.
-    src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'SRFastener',
+    src = open(os.path.join(os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..')), 'SRFastener',
                             'SRFastener.py'), encoding='utf-8').read()
     start = src.index('def _refresh(')
     end = src.index('def _bom_preview(')

@@ -6,8 +6,8 @@ catalog.pemnet.com item pages. See tools/pem_press.py and data/pem_sources.md.
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'SRFastener'))
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'tools'))
+sys.path.insert(0, os.path.join(os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..')), 'SRFastener'))
+sys.path.insert(0, os.path.join(os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..')), 'tools', 'srfastener'))
 import fastener_core as fc  # noqa: E402
 import pem_press  # noqa: E402
 
@@ -276,7 +276,7 @@ def test_material_check_skips_pem():
     assert switched[0]['finish'] == 'PEM-ZI'
     assert switched[1]['finish'] == 'SS'
     assert kept == []
-    src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'SRFastener',
+    src = open(os.path.join(os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..')), 'SRFastener',
                             'SRFastener.py'), encoding='utf-8').read()
     start = src.index('def _material_prompt(')
     body = src[start:src.index('\n# ---------- event handlers')]

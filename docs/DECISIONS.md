@@ -2248,3 +2248,39 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Supersedes: ADR-135's "one pick ... on an edge its length" and "Shift+click puts the text on a line"; BACKLOG
   2026-12-12 "angle dimensions".
 
+
+## ADR-138: One SR Tools package: SR Export, SR BOM and SR Fastener join this repo; one install switches on all four (2026-12-14, Daniel)
+- Status: Accepted
+- Context: Daniel 2026-12-14: "Everything we use needs to be included in a single package so that my other engineers
+  can install it." Engineers had to clone four repos and link four add-ins, and SR Drawing stopped with "SR Export
+  add-in not found" when the separate sr-export clone was missing (it writes the hidden `bom.json`, ADR-029). The
+  CAD rules require SR Fastener for every fastener, and its part number and finish feed the drawing BOM. Daniel's
+  pick on the bundling card: "One SR Tools package".
+- Decision:
+  - sr-export, sr-bom and sr-fastener are merged into this repo with their full git history (as ADR-065 did for
+    sr-drawing-pdf): add-in folders `SRExport/`, `SRBom/`, `SRFastener/` at the root beside `SRDrawing/`; tests in
+    `tests/addins/<srexport|srbom|srfastener>/` (each run in its own pytest process by `tools/check.py`, since each
+    has its own `fake_fusion` and `test_panels`; the main suite skips `tests/addins/`); SR Fastener's catalog builder
+    in `tools/srfastener/` (its catalog check moved into `tools/check.py`; `.claude/sot.json` entry); smoke scripts in
+    `dev/sr*/`; docs, decisions and READMEs in `docs/addins/<repo>/`; old STATE and BACKLOG in `archives/addins/`.
+    Their agent rules are folded into `.claude/rules/addins-bundled.md`; their old repo files (CI, rules copies,
+    profile, LICENSE, pull.cmd) are dropped and stay in history. The three repos are archived, read-only.
+  - One install: engineers clone this repo and link only `SRDrawing` in Fusion. On start SR Drawing adds SR Export,
+    SR BOM and SR Fastener from the same clone to Fusion's Scripts and Add-Ins list, sets them to run on startup and
+    runs them (`SRDrawing/bundle.py`, Fusion's `Scripts.addExisting`, `Script.isRunOnStartup`, `Script.run`). An
+    add-in of the same name already running from another folder (an old separate clone) is left alone so nothing
+    loads twice, and SR Drawing says which link to unlink.
+  - SR Drawing writes `bom.json` only through the SR Export beside it in the package (`lifecycle_fusion.bundled_srexport`).
+    The old search (settings folder, `SREXPORT_DIR`, the sibling sr-export clone, Fusion's AddIns folder) is deleted:
+    one path per result.
+  - Each add-in keeps its own one button on the SR Tools tab (ADR-071, ADR-072) and its own `sr_fusion_common/` copy,
+    so each folder still loads straight from the clone.
+- Rejected: copying only SR Export's sidecar code into SR Drawing and keeping three separate installs (Daniel's card
+  option b); leaving four repos (option c); an installer the engineer runs by hand (ADR-092).
+- Dev-only tools (Fusion360DevTools, FusionAPIReference) are not in the package: Daniel picked "list only, install by
+  hand" for them (docs/REFERENCES.md "Tool sweep picks").
+- Supersedes: the separate install of sr-bom, sr-export and sr-fastener in AGENTS.md and
+  `skills/fusion-addin-install`; the sr-export search order in `lifecycle_fusion.srexport_candidates` (deleted);
+  sr-fastener's `docs/TEAM-FUSION-ADDINS.md` TL;DR (four clones, four links).
+- Reopen if: Fusion stops honoring `Scripts.addExisting` for a folder outside its AddIns path, or an engineer PC must
+  run one of the three without SR Drawing.

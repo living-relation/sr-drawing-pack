@@ -1,5 +1,8 @@
 # Team guide: SR Fusion add-ins
 
+> **Joined into sr-drawing-pack (ADR-138, 2026-12-14).** This add-in now ships in the one SR Tools package. Install and update steps here are out of date: follow the sr-drawing-pack [README](../../../README.md). Kept for history.
+
+
 Checked 24 Nov 2026. Facts below come from each repo's README, `.manifest`, and toolbar code on `main`, plus the Autodesk and GitHub pages linked at the bottom. This guide was not clicked through in a live Fusion window. Items that could not be confirmed are marked **unverified**. The SR Drawing rows and the button rules were updated 30 Nov 2026.
 
 ## TL;DR

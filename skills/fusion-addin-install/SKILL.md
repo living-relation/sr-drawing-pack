@@ -5,8 +5,8 @@ description: >-
 ---
 # Install the SR Drawing add-in (one way, every PC)
 
-Repo copy for `sr-drawing-pack`. The same method is used for every standalone SR add-in (sr-bom, sr-export,
-sr-fastener, sr-drawing-pack); each repo keeps its own copy. User-facing steps: [README](../../README.md#how-this-add-in-is-installed), full steps: [docs/engine/ADDIN-README.md](../../docs/engine/ADDIN-README.md).
+One SR Tools package (ADR-138): SR Export, SR BOM and SR Fastener ship in this clone beside SR Drawing. Only
+`SRDrawing` is linked; SR Drawing adds and runs the other three itself (`SRDrawing/bundle.py`). User-facing steps: [README](../../README.md#how-this-add-in-is-installed), full steps: [docs/engine/ADDIN-README.md](../../docs/engine/ADDIN-README.md).
 
 ## The method
 Fusion loads `SRDrawing` straight from this repo's clone through ONE Fusion link. No junction, no copy.
@@ -18,8 +18,10 @@ Fusion loads `SRDrawing` straight from this repo's clone through ONE Fusion link
   `<Projects>/active/sr-drawing-pack/SRDrawing/SRDrawing.py`, `runOnStartup` true, `location` 3, `isRemoved` false.
 - Never also put a junction (`mklink /J`) or a copy of `SRDrawing` in `API\AddIns`. Fusion follows the junction to
   the clone and lists the add-in a second time, so it loads twice (seen on two PCs, 2026-11-30).
-- SR Drawing also needs the sr-export clone beside this one (`<Projects>\active\sr-export\SRExport`) for the
-  hidden bom.json; it finds it there, or in `API\AddIns\SRExport`. Install SR Export the same way, once.
+- SR Export, SR BOM and SR Fastener come from this clone's `SRExport`, `SRBom` and `SRFastener` folders: SR Drawing
+  links them on its first start (run on startup). Moving a PC off the old separate clones: unlink the old
+  `sr-export\SRExport`, `sr-bom\SRBom` and `sr-fastener\SRFastener` entries (Shift+S, select, Unlink), then restart
+  Fusion. While an old copy still runs, SR Drawing leaves it alone and says which one to unlink.
 - The sheet build and the editor run in SR Drawing's own per-user Python (`%LOCALAPPDATA%\SRDrawing\python`, set up
   by the first SR Drawing click on a PC; ADR-092), or `SRDRAWING_PYTHON` when it is set; never `Fusion360.exe`
   (`docs/engine/usage.md`). Do not set `SRDRAWING_PYTHON` on a work PC unless Daniel asks for the override.

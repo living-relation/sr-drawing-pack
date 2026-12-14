@@ -15,9 +15,13 @@ a STEP plus sr-export's `bom.json`, in four render modes (ADR-028, ADR-029, ADR-
 - External repos referenced (read-only): [docs/REFERENCES.md](docs/REFERENCES.md)
 
 ## Drawing engine and Fusion add-in
-The engine and editor (joined from sr-drawing-pdf, ADR-065) live in [`SRDrawing/`](SRDrawing). Fusion loads it
-straight from the `SRDrawing` folder of this clone (Scripts and Add-Ins, **+** > Script or add-in from device; no junction); update
-with `pull.cmd`, then restart the add-in. Full steps: [docs/engine/ADDIN-README.md](docs/engine/ADDIN-README.md).
+This repo is the one **SR Tools package** engineers install (ADR-138): SR Drawing ([`SRDrawing/`](SRDrawing), the
+engine and editor, joined from sr-drawing-pdf, ADR-065) plus SR Export ([`SRExport/`](SRExport)), SR BOM
+([`SRBom/`](SRBom)) and SR Fastener ([`SRFastener/`](SRFastener)), joined from their own repos with full history.
+Install: clone this repo, then in Fusion link only the `SRDrawing` folder (Scripts and Add-Ins, **+** > Script or
+add-in from device; no junction); SR Drawing switches on the other three from the same clone. Update with `pull.cmd`,
+then restart Fusion. Full steps: [docs/engine/ADDIN-README.md](docs/engine/ADDIN-README.md). Old docs of the joined
+add-ins: [docs/addins/](docs/addins).
 Tests: `python -m pytest`; repo check: `python tools/check.py`.
 
 License: MIT. See [LICENSE](LICENSE).

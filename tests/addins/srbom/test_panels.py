@@ -3,7 +3,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
+ROOT = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 ADDIN = os.path.join(ROOT, os.environ.get('SR_ADDIN_FOLDER', 'SRBom'))
 sys.path.insert(0, HERE)
 sys.path.insert(0, ADDIN)

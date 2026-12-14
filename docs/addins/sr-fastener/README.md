@@ -1,5 +1,8 @@
 # SR Fastener
 
+> **Joined into sr-drawing-pack (ADR-138, 2026-12-14).** This add-in now ships in the one SR Tools package. Install and update steps here are out of date: follow the sr-drawing-pack [README](../../../README.md). Kept for history.
+
+
 A Fusion add-in that places screws, set screws, nuts and washers. Pick a type, size, length and material, click
 the hole edges, and SR Fastener builds the part, puts it on the hole with a rigid joint, and fills in the
 BOM part number, description and material. One insert can place a screw with any number of nuts and washers

@@ -11,7 +11,7 @@ import tempfile
 import adsk.core
 import adsk.fusion
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) if '__file__' in globals() else os.environ['SRBOM_ROOT']
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')) if '__file__' in globals() else os.environ['SRBOM_ROOT']
 
 
 def main():

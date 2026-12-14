@@ -1190,7 +1190,7 @@ def build():
 
 
 def path():
-    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'SRFastener', 'data', 'catalog.json')
+    return os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'SRFastener', 'data', 'catalog.json')
 
 
 def render():
@@ -1311,7 +1311,7 @@ def sources_md():
 if __name__ == '__main__':
     with open(path(), 'w', encoding='utf-8', newline='\n') as f:
         f.write(render())
-    doc = os.path.join(os.path.dirname(os.path.dirname(path())), '..', 'docs', 'SOURCES.md')
+    doc = os.path.join(os.path.dirname(os.path.dirname(path())), '..', 'docs', 'addins', 'sr-fastener', 'SOURCES.md')
     with open(os.path.normpath(doc), 'w', encoding='utf-8', newline='\n') as f:
         f.write(sources_md())
-    print('wrote', path(), 'and docs/SOURCES.md')
+    print('wrote', path(), 'and docs/addins/sr-fastener/SOURCES.md')

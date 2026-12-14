@@ -97,28 +97,13 @@ def save_choice(comp, source, kind):
     comp.attributes.add(ATTR_GROUP, 'kind', kind or '')
 
 
-def find_srexport(candidates):
-    """The first folder that holds sr-export's sidecar code, or None."""
-    for folder in candidates:
-        if folder and all(os.path.isfile(os.path.join(folder, f)) for f in SREXPORT_FILES):
-            return folder
+def bundled_srexport(addin_dir):
+    """SR Export's folder in this package (ADR-138: it sits beside SRDrawing in the same clone), or None when its
+    sidecar code is missing."""
+    folder = os.path.join(os.path.dirname(os.path.abspath(addin_dir)), 'SRExport')
+    if all(os.path.isfile(os.path.join(folder, f)) for f in SREXPORT_FILES):
+        return folder
     return None
-
-
-def srexport_candidates(addin_dir, configured='', appdata=None):
-    """Where sr-export may be: the folder set in settings, SREXPORT_DIR, the sr-export clone beside this repo's
-    clone (projects/active/sr-export/SRExport), beside this add-in folder, or Fusion's AddIns folders."""
-    here = os.path.abspath(addin_dir)
-    parent = os.path.dirname(here)
-    grand = os.path.dirname(parent)
-    appdata = os.environ.get('APPDATA', '') if appdata is None else appdata
-    found = [configured, os.environ.get('SREXPORT_DIR', ''),
-             os.path.join(grand, 'sr-export', 'SRExport'), os.path.join(parent, 'SRExport'),
-             os.path.join(parent, 'sr-export', 'SRExport')]
-    if appdata:
-        for app in ('Autodesk Fusion 360', 'Autodesk Fusion'):
-            found.append(os.path.join(appdata, 'Autodesk', app, 'API', 'AddIns', 'SRExport'))
-    return found
 
 
 def export_step(design, path):

@@ -9,7 +9,7 @@ import zipfile
 
 import pytest
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..'))
 ADDIN = os.path.join(ROOT, 'SRBom')
 sys.path.insert(0, ADDIN)
 
@@ -202,7 +202,7 @@ def test_column_toggle_uses_the_command_inputs():
     """Column check boxes sit in a group, so args.inputs has no 'bom' table; the handler must use the
     command's own inputs and _cell must tolerate a missing table (the AttributeError Daniel hit)."""
     import os
-    src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'SRBom', 'SRBom.py'),
+    src = open(os.path.join(os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..')), 'SRBom', 'SRBom.py'),
                encoding='utf-8').read()
     assert 'args.firingEvent.sender.commandInputs' in src
     assert 'inp, inputs = args.input, _root_inputs(args)' in src
