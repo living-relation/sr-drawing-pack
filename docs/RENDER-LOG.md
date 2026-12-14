@@ -27,6 +27,22 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-14 · FH-200, AOI · agent helpers and MCP server (ADR-144)
+- Folder: `2026-12-14-agent-helpers/` (`<model>-1-before`, `-2-after`, `-3-undone` PNGs made by `agent_render`;
+  script `run.py.txt`). Input STEPs as in the entry below.
+- Machine: cloud container, 4 CPU, `xvfb-run -a`. Code: branch `claude/project-thread-0m9lv0` at PR 4 of the f1a list.
+- Steps, all through the MCP server against a running editor: `drawing_render`, `drawing_query` summary, free_space,
+  front and top geometry, holes; `drawing_apply` dry run, then the same batch for real (a rich note in the biggest free
+  space, a smart dimension on the longest front edge, a hole callout on the top view's biggest circle); `drawing_check`;
+  `drawing_render`; one Undo.
+- Times (s): FH-200 exact: render 0.5, query 0.01-0.03, holes 9.9 (first read of the model), batch 0.01, check 0.01.
+  AOI quick (sheet built in 53.6): render 0.8, geometry 0.05 (2,828 edges, 179 rounds), holes 60.1 (first read, 200
+  holes), batch 0.02, check 0.15.
+- Results: both batches placed as one undo step (one Undo took the note and dimensions back); dry run left the
+  drawing and its next ids unchanged; check clean. FH-200: 120 dimension and a 19.45 THRU hole callout with its
+  far-side counterbore. AOI: 433 mm edge shown as 17.047 (the drawing is in inches): geometry sizes are model mm, now
+  labelled `model_units` in the answer.
+
 ## 2026-12-14 · FH-200, AOI · section view tool (ADR-140) and rich-text notes (ADR-141)
 - Folder: `2026-12-14-section-tool/` (10/11 FH-200 before/after, 20/21 AOI before/after; script `render_check.py.txt`);
   editor screens in `2026-12-14-rich-notes/`.
