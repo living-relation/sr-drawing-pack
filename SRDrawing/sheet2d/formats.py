@@ -103,11 +103,11 @@ def default_template(size='B', continuation=False):
         box('units', x0 + 26 * scale, y0 + 8 * scale, 20 * scale, block_h - 42 * scale, 'units', 'UNITS'),
         box('size', x0 + 46 * scale, y0 + 8 * scale, 20 * scale, block_h - 42 * scale, 'size', 'SIZE'),
         box('sheet', x0 + 66 * scale, y0 + 8 * scale, 26 * scale, block_h - 42 * scale, 'sheet', 'SHEET'),
-        box('drawn', x0 + 92 * scale, y0 + 8 * scale, 43 * scale, block_h - 42 * scale, 'drawn', 'DRAWN'),
+        box('drawn', x0 + 92 * scale, y0 + 8 * scale, 43 * scale, block_h - 42 * scale, 'drawn', 'DRAWN BY'),
         box('approved', x0 + 135 * scale, y0 + 8 * scale, block_w - 135 * scale, block_h - 42 * scale, 'approved',
             'APPROVED BY'),
         box('source', x0, y0, 140 * scale, 8 * scale, 'source', 'SOURCE'),
-        box('angle', x0 + 140 * scale, y0, block_w - 140 * scale, 8 * scale, 'angle', 'PROJECTION'),
+        box('angle', x0 + 140 * scale, y0, block_w - 140 * scale, 8 * scale, 'angle', ''),
         box('tol', x0 - tol_w, y0, tol_w, block_h, 'tol', 'BLOCK TOLERANCE'),
     ]
     return {
@@ -157,6 +157,9 @@ def field_text(field, info, sheet_no=1, n_sheets=1, static=''):
         return info.get('project') or ''
     if field == 'angle':
         return projection_text(info)
+    if field == 'units':
+        # Inches are the default and are spelled out (Daniel 2026-12-14); metric reads mm.
+        return 'mm' if str(info.get('units') or 'in').strip().lower() in ('mm', 'millimeter', 'millimeters', 'millimetre', 'millimetres') else 'inches'
     if field == 'static':
         return static or ''
     if field == 'tol':
@@ -331,6 +334,20 @@ def label_rect(w, h, label):
     return (1.0, top - LABEL_H, tw, LABEL_H)
 
 
+VALUE_H = 3.2    # every title-block value is this size (Daniel 2026-12-14: one standard size) ...
+TITLE_H = 4.6    # ... except the drawing title, which is larger (3.6 when it is long) ...
+SOURCE_H = 2.2   # ... and the source file name, which is smaller.
+
+
+def value_size(field, value=''):
+    """The size a title-block value is drawn at before it is shrunk to fit its box."""
+    if field == 'title':
+        return TITLE_H if len(value) < 38 else 3.6
+    if field == 'source':
+        return SOURCE_H
+    return VALUE_H
+
+
 def value_place(w, h, value, preferred, bold=False):
     """Center of the value, below the label. None when the box is only a label row.
 
@@ -382,10 +399,8 @@ def template_svg(template, info=None, sheet_no=1, n_sheets=1):
             '<text x="%.3f" y="%.3f" font-size="%.2f" font-family="sans-serif" fill="#666">%s</text>'
             % (x + 1.0, top + LABEL_TOP_GAP + LABEL_H * 0.92, LABEL_H, _esc(box.get('label') or '')))
         value = field_text(box.get('field'), info, sheet_no, n_sheets, box.get('text') or '')
-        bold = box.get('field') in ('project', 'title', 'rev', 'size')
-        preferred = 4.6 if box.get('field') == 'title' and len(value) < 38 else 3.2
-        if box.get('field') == 'title' and len(value) >= 38:
-            preferred = 3.6
+        bold = box.get('field') in ('project', 'title', 'pn', 'rev', 'size')
+        preferred = value_size(box.get('field'), value)
         place = None if box.get('field') in ('angle', 'tol') else value_place(w, h, value, preferred, bold)
         if place:
             parts.append(
@@ -425,10 +440,8 @@ def draw_template(sheet, template, info, sheet_no, n_sheets):
                       h=TOL_H, ha='left', va='top')
             continue
         value = field_text(field, info, sheet_no, n_sheets, box.get('text') or '')
-        bold = field in ('project', 'title', 'rev', 'size')
-        preferred = 4.6 if field == 'title' and len(value) < 38 else 3.2
-        if field == 'title' and len(value) >= 38:
-            preferred = 3.6
+        bold = field in ('project', 'title', 'pn', 'rev', 'size')
+        preferred = value_size(field, value)
         place = value_place(w, h, value, preferred, bold)
         if place:
             sheet.txt(x + place['x'], y + place['y'], value.split('\n')[0], h=place['size'], bold=bold)

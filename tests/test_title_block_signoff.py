@@ -23,7 +23,7 @@ def test_sheet_one_has_drawn_and_approved_by_and_a_logo_box():
         assert not any('CHECK' in (b.get('label') or '') for b in default_template(size)['boxes'])
     labels = {b['field']: b['label'] for b in default_template('B')['boxes']}
     assert labels['approved'] == 'APPROVED BY'
-    assert labels['angle'] == 'PROJECTION'
+    assert labels['angle'] == ''   # the symbol and 3RD ANGLE say it; no word PROJECTION (Daniel 2026-12-14)
 
 
 def test_sign_off_boxes_show_initials_then_date():
@@ -67,3 +67,16 @@ def test_approved_by_takes_initials_only():
     assert out['result']['value'] == 'RB'
     with pytest.raises(ValueError):
         execute(doc, 'set_title', {'field': 'approved', 'value': 'Claude'})
+
+
+def test_template_defaults_are_inches_with_standard_sizes_and_no_surface_finish():
+    """Daniel 2026-12-14: inches by default, DRAWN BY, no PROJECTION word, no surface finish, one value size."""
+    from sheet2d import annotate, canvas, formats
+    assert field_text('units', {}) == 'inches' and field_text('units', {'units': 'mm'}) == 'mm'
+    assert formats.value_size('pn', 'ASY-0004') == formats.value_size('units') == formats.VALUE_H
+    assert formats.value_size('source', 'x.step') == formats.SOURCE_H < formats.VALUE_H < formats.TITLE_H
+    labels = {b['field']: b['label'] for b in default_template('B')['boxes']}
+    assert labels['drawn'] == 'DRAWN BY' and labels['angle'] == ''
+    assert annotate.units_key(None) == 'in' and annotate.block_text({}).startswith('DIMENSIONS ARE IN INCHES')
+    assert 'SURFACE FINISH' not in annotate.block_text({}) + canvas.DEFAULT_TOL
+    assert '.X ±.1' in canvas.DEFAULT_TOL and 'ANGLES ±1°' in canvas.DEFAULT_TOL

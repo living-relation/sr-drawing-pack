@@ -37,15 +37,15 @@ HOLE_TOL_SHOW = ('note', 'callout', 'both')
 
 
 DEFAULT_TIERS = {
-    'mm': [{'decimals': 0, 'value': 0.5}, {'decimals': 1, 'value': 0.2}, {'decimals': 2, 'value': 0.05}],
+    'mm': [{'decimals': 1, 'value': 0.2}, {'decimals': 2, 'value': 0.05}, {'decimals': 3, 'value': 0.005}],
     'in': [{'decimals': 1, 'value': 0.1}, {'decimals': 2, 'value': 0.01}, {'decimals': 3, 'value': 0.005}],
 }
-DEFAULT_ANGLE_TOL = 0.5
+DEFAULT_ANGLE_TOL = 1.0
 
 
 def units_key(units):
-    u = str(units or 'mm').strip().lower()
-    return 'in' if u in ('in', 'inch', 'inches', '"') else 'mm'
+    u = str(units or 'in').strip().lower()
+    return 'mm' if u in ('mm', 'millimeter', 'millimeters', 'millimetre', 'millimetres') else 'in'
 
 
 def normalize_tiers(tiers):
@@ -112,7 +112,6 @@ def block_text(props):
     ang = props.get('tol_angle')
     ang = DEFAULT_ANGLE_TOL if ang in (None, '') else float(ang)
     lines.append('  ANGLES \u00b1%s\u00b0' % fmt_tol_value(ang, False))
-    lines.append('SURFACE FINISH Ra %s' % ('125 \u00b5in' if inch else '3.2 \u00b5m'))
     lines.append('INTERPRET PER ASME Y14.5-2018')
     return '\n'.join(lines)
 
@@ -447,7 +446,7 @@ def hole_callout_lines(el, hole_tol, props=None):
     if el.get('feature'):
         # Recognised from the model by the smart dimension tool (ADR-135): the ISO note of that hole.
         from .features import hole_note
-        lines = hole_note(el['feature'], (props or {}).get('units') or 'mm', count)
+        lines = hole_note(el['feature'], (props or {}).get('units') or 'in', count)
     elif thread:
         tap = el.get('tap_drill')
         if tap not in (None, ''):

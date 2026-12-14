@@ -592,4 +592,4 @@ def cmd_set_drawing_units(doc, args):
     else:
         doc.properties['units'] = units
         doc.properties['units_from'] = source
-    return {'units': doc.properties.get('units') or 'mm', 'from': doc.properties['units_from']}
+    return {'units': doc.properties.get('units') or 'in', 'from': doc.properties['units_from']}
