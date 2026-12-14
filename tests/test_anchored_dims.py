@@ -32,6 +32,7 @@ def _plate(key, lines=PLATE, extent=(0.0, 80.0, 0.0, 40.0)):
     register_view_geometry(key, {'name': 'top', 'extent': extent, 'lines': lines})
     doc, _ = _go(None, 'add_sheet', id='s1')
     doc, _ = _go(doc, 'set_title', field='scale', value='1:1')
+    doc, _ = _go(doc, 'set_title', field='units', value='mm')   # the default is inches; these checks use mm
     doc, _ = _go(doc, 'place_view', id='v_top', sheet='s1', x=100, y=100, w=80, h=40, geom=key)
     return doc
 

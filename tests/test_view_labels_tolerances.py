@@ -19,6 +19,7 @@ def _go(doc, command, **args):
 def _base(scale='1:2'):
     doc, _r = _go(None, 'add_sheet', id='s1')
     doc, _r = _go(doc, 'set_title', field='scale', value=scale)
+    doc, _r = _go(doc, 'set_title', field='units', value='mm')   # the default is inches; these checks use mm
     return doc
 
 

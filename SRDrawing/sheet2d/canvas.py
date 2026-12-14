@@ -28,11 +28,10 @@ STY = {
 
 # No edge-break line. A drawing that wants one passes its own tol text.
 DEFAULT_TOL = (
-    'DIMENSIONS ARE IN MILLIMETERS\n'
+    'DIMENSIONS ARE IN INCHES\n'
     'TOLERANCES:\n'
-    '  X     \u00b10.5      X.X  \u00b10.2\n'
-    '  X.XX  \u00b10.05    ANGLES \u00b10.5\u00b0\n'
-    'SURFACE FINISH Ra 3.2 \u00b5m\n'
+    '  .X \u00b1.1    .XX \u00b1.01\n'
+    '  .XXX \u00b1.005    ANGLES \u00b11\u00b0\n'
     'INTERPRET PER ASME Y14.5-2018'
 )
 
