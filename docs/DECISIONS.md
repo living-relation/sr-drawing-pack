@@ -2392,3 +2392,32 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   Triad", "Rotate Components in Explode Views").
 - Tests: `tests/test_explode_angle_turns.py`.
 
+## ADR-144: Agent helpers in the drawing editor, and a small MCP server over them (2026-12-14, Daniel f1a)
+- Context: the coordinator's build list (item 4) asks for helpers an AI agent can drive the editor with: apply a batch
+  with dry run and undo, query the sheet with stable ids, render a sheet, check the drawing, then an MCP server.
+  SOLIDWORKS has the same idea as its API and macros (help.solidworks.com 2025: "SOLIDWORKS API Help", "Recording
+  and Playing Back Macros"): scripts drive the same document the user edits, and a macro's changes undo with Edit >
+  Undo. So, per Daniel's f1a rule, it is built without a question.
+- Decision:
+  - Four editor commands in `drawing_editor/agent.py`, run by the session like every other command, so the sign-in
+    (Engineers only, ADR-128/132), the locked BOM (ADR-134) and every command's own checks still apply. No new button,
+    menu or dialog (ADR-072).
+  - `agent_apply`: up to 200 `{name, args}` commands in order, as ONE undo step (the batch never trims the undo list
+    halfway; it is trimmed once after). The first failing command stops the batch and nothing of it is kept;
+    `dry_run` runs it and puts the drawing back, view lines included. Undo, save, open, vault, sign-in, export and the
+    agent commands themselves cannot run inside a batch.
+  - `agent_query`: summary, views, a view's geometry (corners and centres, circles and arcs, straight edges),
+    the model's holes, rich notes, dimensions, free space (empty rectangles inside the border, clear of the title
+    block, tolerance block, rev log, views and captions, dimensions, balloons, notes and BOM tables). Ids come from the
+    model geometry (`<view>/c/u,v,r`, `<view>/e/u1,v1,u2,v2`, `hole/x,y,z`), so a redraw or a moved view keeps them.
+  - `agent_render`: a sheet as a PNG (matplotlib, already in the runtime), drawn from the same item list as the PDF,
+    without the DRAFT mark. `agent_check`: the export's warnings, the model-link checks (ADR-135) and views, notes and
+    BOM tables overlapping each other.
+  - The read commands answer without a new sheet picture (server `QUICK_READS`).
+  - `drawing_editor/mcp_server.py`: MCP over stdio, standard library only, tools `drawing_query`, `drawing_apply`,
+    `drawing_render` (an image), `drawing_check`, `drawing_commands`. It only talks to an editor already open on this PC
+    (`127.0.0.1`, `--port`, default 8770), so an agent can never edit a drawing nobody has open or signed in to.
+- Not done: picking an edge by id inside a command (commands still take sheet x, y; the query gives both); a
+  write-to-file option for the PNG (left out so the local server writes no new file paths).
+- Tests: `tests/test_agent_helpers.py`.
+

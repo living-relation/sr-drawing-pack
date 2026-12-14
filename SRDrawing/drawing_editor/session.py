@@ -15,7 +15,7 @@ from sheet2d.model import DrawingDocument, layout_bom
 from sheet2d.scene import build_scene
 from sheet2d.viewsheet import project_display, register_view_geometry, view_geometry
 
-from . import docio, explode_panel, exports, links, palette_panel
+from . import agent, docio, explode_panel, exports, links, palette_panel
 
 UNDO_DEPTH = 50
 # A view made with no frame yet (a new projected view) is projected for this frame size, sheet mm.
@@ -35,6 +35,7 @@ ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'dele
                 'place_text_note', 'move_text_note', 'delete_text_note')   # rich-text notes, ADR-141
 # Commands that read the drawing and change nothing: no undo step.
 READ_ONLY = ('snap_at', 'smart_preview')
+AGENT_READS = ('agent_query', 'agent_render', 'agent_check')   # answers only: no new sheet picture (ADR-144)
 
 
 class Session(object):
@@ -72,6 +73,7 @@ class Session(object):
         if self.step is not None:
             docio.restore_geometry(doc, self.make_geometry)
         self.undo_stack = []
+        self.in_batch = False
         self.geom_undo = []
         self.dirty = False
         self.sheet_id = doc['sheets'][0]['id'] if doc.get('sheets') else None
@@ -353,8 +355,9 @@ class Session(object):
         doc = _reanchored(doc)
         self.undo_stack.append(before)
         self.geom_undo.append(None)
-        del self.undo_stack[:-UNDO_DEPTH]
-        del self.geom_undo[:-UNDO_DEPTH]
+        if not self.in_batch:      # an agent batch (ADR-144) trims once, after it becomes one step
+            del self.undo_stack[:-UNDO_DEPTH]
+            del self.geom_undo[:-UNDO_DEPTH]
         self.doc = doc
         self.dirty = True
         return result
@@ -432,6 +435,9 @@ class Session(object):
             raise ValueError('%s: %s' % (type(exc).__name__, exc))
 
     def _command(self, name, a):
+        if name in agent.AGENT_COMMANDS:
+            # The agent helpers (ADR-144): a batch of these same commands, and read-only questions about the sheet.
+            return agent.run(self, name, a)
         if name == 'drag_view':
             result = self._edit(lambda d: links.drag_view(d, a['id'], a['dx'], a['dy']))
             self.selected_view = a['id']
