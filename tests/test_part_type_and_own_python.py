@@ -185,6 +185,19 @@ def test_the_vault_pdf_and_its_stamp_map_have_no_draft_mark_but_the_drawing_keep
     assert got == [1]
 
 
+def test_the_editor_export_pdf_is_always_a_draft_check_print_even_with_no_draft_number(monkeypatch, tmp_path):
+    """Z1b (Daniel 2026-12-14): the editor's Export PDF is for check prints of work in progress, so it always carries
+    the DRAFT mark; the document itself is not changed."""
+    from drawing_editor import exports
+    ses = _session(monkeypatch)
+    ses.doc['draft'] = None
+    got = []
+    monkeypatch.setattr(exports, 'export_pdf', lambda doc, path: got.append(doc.get('draft')) or {'path': path})
+    ses.command('export_pdf', {'path': str(tmp_path / 'x.pdf')})
+    assert got == [1]
+    assert ses.doc['draft'] is None
+
+
 def test_the_editor_page_has_the_part_type_list():
     here = os.path.join(os.path.dirname(rt.__file__), 'drawing_editor', 'static')
     html = open(os.path.join(here, 'index.html'), encoding='utf-8').read()

@@ -485,7 +485,9 @@ class Session(object):
             self.start_features()
             return {'path': path}
         if name == 'export_pdf':
-            out = exports.export_pdf(self.doc, a.get('path') or self._beside('.pdf'))
+            # A check print from the editor always says DRAFT (Dan Z1b, ADR-139); only the vault copy is clean.
+            check_doc = dict(self.doc, draft=self.doc.get('draft') or 1)
+            out = exports.export_pdf(check_doc, a.get('path') or self._beside('.pdf'))
             self.exports['pdf'] = out['path']
             return out
         if name == 'save_to_vault':
