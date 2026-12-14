@@ -598,7 +598,11 @@ class Session(object):
             else:
                 files['drawing_source'] = numbered_path(self._beside('.srdrawing'), self.doc)
                 docio.save(self.doc, files['drawing_source'], source=self.source)
-        files['drawing_pdf'] = exports.export_pdf(self.doc, self._beside('.pdf'))['path']
+        # ADR-139 (Daniel 2026-12-14, W7a): the vault's PDF carries no "DRAFT n, NOT RELEASED" band or watermark.
+        # sparkCAD shows Draft or Approved and the release stamp fills REV and APPROVED BY, so a released PDF must
+        # not say draft. The .srdrawing keeps its draft number; the PDF and its stamp map are made without it.
+        vault_doc = dict(self.doc, draft=None)
+        files['drawing_pdf'] = exports.export_pdf(vault_doc, self._beside('.pdf'))['path']
         self.exports['pdf'] = files['drawing_pdf']
         note = self._explode_pair(files)
         attachments = {r: p for r, p in (a.get('attachments') or {}).items() if r in package.OUTSIDE_ROLES and p}
@@ -607,7 +611,7 @@ class Session(object):
             client = self._vault(a)
             res = flow.save_to_vault(self.work, files, wanted, attachments, out_root, client,
                                      part_type=self._part_type(), stamp_map=stampmap.stamp_map(
-                                         DrawingDocument.from_dict(self.doc)))
+                                         DrawingDocument.from_dict(vault_doc)))
         except vault_client.VaultUnavailable as e:
             self._session_gone(e)
             raise ValueError('Not saved to the vault: %s' % e)
