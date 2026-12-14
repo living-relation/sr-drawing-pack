@@ -892,6 +892,8 @@ class Session(object):
             a.setdefault('sheet', self.sheet_id)
             if self.step is not None and 'features' not in a:
                 a['features'] = self.model_features(wait=(name == 'smart_dimension'))
+        if name == 'place_text_note' and not a.get('sheet'):
+            a = dict(a, sheet=self.sheet_id)
         if name == 'move_bom' and not a.get('max_height'):
             layout = layout_bom(DrawingDocument.from_dict(self.doc))
             seg = next((s for s in layout['segments'] if s.get('id') == a.get('id')), None)

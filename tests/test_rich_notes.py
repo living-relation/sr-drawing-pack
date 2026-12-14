@@ -125,6 +125,8 @@ def test_the_editor_places_edits_and_undoes_a_note():
     ses.command('undo')
     ses.command('undo')
     assert ses.scene()['text_notes'] == []
+    ses.command('place_text_note', {'x': 40, 'y': 150, 'text': 'NO SHEET GIVEN'})   # the editor's current sheet
+    assert ses.scene()['text_notes'][0]['text'] == 'NO SHEET GIVEN'
 
 
 def test_the_page_has_the_note_tool_and_toolbar():
