@@ -76,8 +76,8 @@ def _reexport(req):
     props = doc.setdefault('properties', {})
     for key, value in title.items():
         props[key] = '' if value is None else str(value)
-    if 'draft' in req:
-        doc['draft'] = bool(req['draft'])
+    # ADR-139: the vault's PDF has no draft mark; a request can still ask for one with "draft": true.
+    doc['draft'] = True if req.get('draft') else None
     os.makedirs(out, exist_ok=True)
     stem = os.path.splitext(os.path.basename(src))[0]
     drawing = docio.save(doc, os.path.join(out, stem + docio.SRDRAWING), source=opened['source'])
