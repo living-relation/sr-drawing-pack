@@ -158,6 +158,7 @@ def test_save_to_vault_sends_the_states_and_their_3d_copy_for_sparkcad(boxes, tm
     ses.command('set_explode_steps', {'id': v1, 'paths': data['paths'], 'picks': {'1': False},
                                       'pick_names': {'1': 'Block'}, 'edited': {}, 'hidden': [2],
                                       'hidden_names': {'2': 'Pin'}, 'lines': NO_LINES, 'line_mode': 'off',
+                                      'turns': {'1': {'at': [25, 25, 20], 'r': [[2, 30]]}},
                                       'new_state': 'Block off'})
     files = {'drawing_pdf': str(pdf)}
     assert ses._explode_pair(files) == ''
@@ -178,6 +179,21 @@ def test_save_to_vault_sends_the_states_and_their_3d_copy_for_sparkcad(boxes, tm
     assert dict((k, v) for k, v in plan['offsets'])['p1'] == [0.0, 0.0, 40.0]
     assert dict((k, v) for k, v in plan['paths'])['p1'] == [[0.0, 0.0, 40.0]]
     assert 'p2' not in dict(plan['paths'])                         # a hidden part has no steps in the viewer
+    assert st['turns'] == [['p1', {'at': [25.0, 25.0, 20.0], 'r': [[2, 30.0]]}]]     # ADR-142: turns travel too
     # A state planned on another version of the model is not sent.
     ses.doc['properties']['explode_states'][0]['explode']['step'] = '0' * 64
     assert explode_export.write_pair(ses.doc, ses.explode.copy, ses.explode.sha, str(tmp_path / 'x'), 'A') is None
+
+
+def test_the_states_file_carries_turns_of_drawn_parts_only():
+    """ADR-142: each drawn, turned part's turns go into the states file for sparkCAD's viewer; a hidden part's and an
+    empty turn are left out, and a state with no turns writes an empty list."""
+    from drawing_editor.explode_export import state_entry
+    ex = element_explode(_variant(), 1, 'k', 'sha')
+    ex['hidden'] = [2]
+    ex['turns'] = {'2': {'at': [0, 0, 0], 'r': [[0, 90]]}, '0': {'at': [1, 2, 3], 'r': [[0, 90], [2, -15.5]]},
+                   '1': {'at': [0, 0, 0], 'r': []}}
+    got = state_entry({'id': 'st1', 'name': 'Turned', 'explode': ex}, 3)
+    assert got['turns'] == [['p0', {'at': [1.0, 2.0, 3.0], 'r': [[0, 90.0], [2, -15.5]]}]]
+    ex.pop('turns')
+    assert state_entry({'id': 'st1', 'name': 'Plain', 'explode': ex}, 3)['turns'] == []
