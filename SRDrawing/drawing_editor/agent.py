@@ -153,7 +153,7 @@ def _place(ses, vid):
 
 def _geometry(ses, vid, limit):
     """A view's snap targets with stable ids: corners and centres, circles and arcs, straight edges. Sheet mm (x, y)
-    to use in any editor command, model units (u, v) for the true size."""
+    to use in any editor command; u, v, r, length are true model size in mm (the drawing may show inches)."""
     from sheet2d.anchors import snap_index, to_sheet
     place = _place(ses, vid)
     idx = snap_index(place['geom'])
@@ -185,7 +185,7 @@ def _geometry(ses, vid, limit):
     edges.sort(key=lambda e: -e['length'])
     rounds.sort(key=lambda r: -r['r'])
     total = {'points': len(pts), 'rounds': len(rounds), 'edges': len(edges)}
-    return {'view': vid, 'scale': _r(place['s'], 6), 'total': total, 'points': pts[:limit], 'rounds': rounds[:limit],
+    return {'view': vid, 'scale': _r(place['s'], 6), 'model_units': 'mm', 'total': total, 'points': pts[:limit], 'rounds': rounds[:limit],
             'edges': edges[:limit], 'cut_short': any(v > limit for v in total.values())}
 
 
@@ -319,7 +319,7 @@ def query(ses, a):
     if what == 'holes':
         if ses.step is None:
             raise ValueError('holes come from the model: open the drawing with its model')
-        return {'holes': _holes(ses)[:limit]}
+        return {'model_units': 'mm', 'holes': _holes(ses)[:limit]}
     if what == 'notes':
         return {'notes': ses.scene().get('text_notes') or []}
     if what == 'dimensions':
