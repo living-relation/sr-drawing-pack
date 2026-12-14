@@ -2267,9 +2267,11 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     profile, LICENSE, pull.cmd) are dropped and stay in history. The three repos are archived, read-only.
   - One install: engineers clone this repo and link only `SRDrawing` in Fusion. On start SR Drawing adds SR Export,
     SR BOM and SR Fastener from the same clone to Fusion's Scripts and Add-Ins list, sets them to run on startup and
-    runs them (`SRDrawing/bundle.py`, Fusion's `Scripts.addExisting`, `Script.isRunOnStartup`, `Script.run`). An
-    add-in of the same name already running from another folder (an old separate clone) is left alone so nothing
-    loads twice, and SR Drawing says which link to unlink.
+    runs them (`SRDrawing/bundle.py`, Fusion's `Scripts.addExisting`, `Script.isRunOnStartup`, `Script.run`). A
+    copy of the same add-in linked from another folder (an old separate clone) is stopped and its run on startup
+    turned off, so nothing loads twice. Fusion refuses to unlink those old entries through the API ("script is not
+    linked"; work PC 2026-12-14), so they stay listed, off. Checked live on the work PC 2026-12-14: the packaged
+    SR Export, SR BOM and SR Fastener run from the clone, the old clones' entries are off.
   - SR Drawing writes `bom.json` only through the SR Export beside it in the package (`lifecycle_fusion.bundled_srexport`).
     The old search (settings folder, `SREXPORT_DIR`, the sibling sr-export clone, Fusion's AddIns folder) is deleted:
     one path per result.
