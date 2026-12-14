@@ -397,6 +397,7 @@ its scale; dimensions and notes follow their model edges, and any whose edge is 
     <button id="x3d-undo" type="button" title="Ctrl+Z">Undo</button>
     <button id="x3d-redo" type="button" title="Ctrl+Y">Redo</button>
     <button id="x3d-fit" type="button">Fit</button>
+    <button id="x3d-angle" type="button" aria-pressed="false" title="Draw the exploded view on the sheet from the angle this window looks from now (Done applies it)">Use this angle</button>
     <button id="x3d-cancel" type="button" title="Close without changing the drawing">Cancel</button>
     <button id="x3d-done" type="button" title="Put these steps on the exploded view and draw it again">Done</button>
   </header>
@@ -413,6 +414,11 @@ its scale; dimensions and notes follow their model edges, and any whose edge is 
     <div class="actions">
       <button id="x3d-reset" type="button" title="The selected parts go back to the steps sparkCAD's planner gave them">Back to planner steps</button>
     </div>
+    <h2>Turns</h2>
+    <p id="x3d-turns" class="muted">No turns.</p>
+    <div class="actions">
+      <button id="x3d-unturn" type="button" title="Take every turn off the selected parts">Clear turns</button>
+    </div>
     <h2>Show and hide</h2>
     <div class="actions">
       <button id="x3d-hide" type="button" title="H: hide the selected parts; Shift+H shows all (they are not drawn in this view and get no explode line)">Hide selected</button>
@@ -422,7 +428,7 @@ its scale; dimensions and notes follow their model edges, and any whose edge is 
     <h2>Explode line</h2>
     <div class="scale-row" title="The selected parts' own explode line: as the line mode says, always drawn, or never drawn"><span>Line</span><select id="x3d-pick"><option value="auto">As line mode</option><option value="on">Always</option><option value="off">Never</option></select></div>
     <h2>How to</h2>
-    <p class="muted">Drag a selected part to move it along one model axis: each drag adds one step. While dragging, press X, Y or Z to change the axis; hold Shift for 5 mm steps; Esc cancels the drag. Drag empty space to turn the view, right-drag to pan, scroll to zoom, double-click a part to zoom to it.</p>
+    <p class="muted">Drag a selected part to move it along one model axis: each drag adds one step. While dragging, press X, Y or Z to change the axis; hold Shift for 5 mm steps; Esc cancels the drag. The handle on the selection: drag an arrow to move along that axis, drag a ring to turn the parts about their own centres (1 degree steps, Shift 15). Drag empty space to turn the view, right-drag to pan, scroll to zoom, double-click a part to zoom to it.</p>
   </div>
   <footer><span id="x3d-status"></span></footer>
 </div>

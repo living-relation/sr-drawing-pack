@@ -129,6 +129,7 @@ def element_explode(variant, planner_version, model_key, step_sha):
         'edited': {},
         'hidden': [],
         'hidden_names': {},
+        'turns': {},
     }
 
 
@@ -146,7 +147,33 @@ def _step(value):
     return [round(c, 4) for c in v]
 
 
-def set_steps(ex, paths, picks=None, edited=None, lines=None, pick_names=None, hidden=None, hidden_names=None):
+def _turn(value):
+    """One part's turns (ADR-142): {'at': [x, y, z] (mm, the part's own centre, assembled), 'r': [[axis, degrees],
+    ...]} with axis 0 X, 1 Y, 2 Z (model axes), applied in order about `at` before the part's steps. Returns the
+    clean record, or None when it turns nothing. ValueError on anything else."""
+    import math
+    if not isinstance(value, dict):
+        raise ValueError('a turn is {at: [x, y, z], r: [[axis, degrees], ...]}')
+    at = _step(value.get('at'))
+    rs = value.get('r')
+    if not isinstance(rs, list) or len(rs) > 50:
+        raise ValueError('turns: r is a list of [axis, degrees] (at most 50)')
+    out = []
+    for r in rs:
+        try:
+            axis, deg = int(r[0]), float(r[1])
+        except (TypeError, ValueError, IndexError):
+            raise ValueError('a turn is [axis, degrees]')
+        if axis not in (0, 1, 2) or not math.isfinite(deg):
+            raise ValueError('a turn is [axis 0, 1 or 2, degrees]')
+        deg = round(math.fmod(deg, 360.0), 4)
+        if abs(deg) > 1e-6:
+            out.append([axis, deg])
+    return {'at': at, 'r': out} if out else None
+
+
+def set_steps(ex, paths, picks=None, edited=None, lines=None, pick_names=None, hidden=None, hidden_names=None,
+              turns=None):
     """The 3D explode window's result (ADR-129) on a view's 'explode' record, in place: every solid's steps, the
     engineer's line picks, which solids are hand-edited (with their names), the parts the engineer hid (X4a,
     ADR-131; None keeps the record's own) and the smart lines for those steps. Raises ValueError on anything else."""
@@ -179,6 +206,18 @@ def set_steps(ex, paths, picks=None, edited=None, lines=None, pick_names=None, h
         hn = hidden_names or {}
         ex['hidden'] = gone
         ex['hidden_names'] = {str(i): str(hn.get(str(i), hn.get(i, ''))) for i in gone}
+    if turns is not None:
+        if not isinstance(turns, dict):
+            raise ValueError('turns: {solid index: turn}')
+        clean = {}
+        for key, value in turns.items():
+            index = int(key)
+            if index < 0 or (keep is not None and index not in keep):
+                raise ValueError('solid %s is not in this exploded view' % key)
+            t = _turn(value)
+            if t:
+                clean[index] = t
+        ex['turns'] = {str(i): t for i, t in sorted(clean.items())}
     if lines is not None:
         ex['lines'] = _round_lines(lines)
         ex.pop('lines_stale', None)
@@ -203,6 +242,8 @@ def carry_edits(old, new, names):
     keep = None if shown is None else {int(i) for i in shown}
     old_paths = old.get('paths') or {}
     old_picks = old.get('picks') or {}
+    old_turns = old.get('turns') or {}
+    turns = {}
     gone = []
     paths = dict(new.get('paths') or {})
     picks = dict(new.get('picks') or {})
@@ -222,6 +263,8 @@ def carry_edits(old, new, names):
             paths.pop(str(index), None)
         if key in old_picks:
             picks[str(index)] = old_picks[key]
+        if key in old_turns:
+            turns[str(index)] = old_turns[key]
         kept[str(index)] = str(name)
     pick_names = {k: kept.get(k, '') for k in picks}
     for key, name in sorted(old_names.items(), key=lambda kv: int(kv[0])):
@@ -243,7 +286,7 @@ def carry_edits(old, new, names):
             index = slot.pop(0)
             hidden.append(index)
             hidden_names[str(index)] = str(name)
-    set_steps(new, paths, picks, kept, pick_names=pick_names, hidden=hidden, hidden_names=hidden_names)
+    set_steps(new, paths, picks, kept, pick_names=pick_names, hidden=hidden, hidden_names=hidden_names, turns=turns)
     new['lines_stale'] = bool(kept or picks or hidden)
     return gone
 
@@ -275,7 +318,8 @@ def explode_signature(doc, el):
     small-part cutoff. Hand lines and the line mode are drawn on top and are not part of it."""
     from .engines import display_of, small_part_pct
     ex = el.get('explode') or {}
-    body = json.dumps({'m': ex.get('moves') or {}, 's': ex.get('shown'), 'h': ex.get('hidden') or [],
+    body = json.dumps({'m': ex.get('moves') or {}, 't': ex.get('turns') or {}, 's': ex.get('shown'),
+                       'h': ex.get('hidden') or [],
                        'l': ex.get('lines') or {},
                        'v': view_name_of(el), 'd': list(display_of(el)), 'step': ex.get('step'),
                        'p': small_part_pct(doc.properties.get('small_part_pct'))}, sort_keys=True)
@@ -351,7 +395,8 @@ def project_exploded(step, doc, el, workers=None):
     if ex.get('hidden'):
         from vieweng.xq import _hash, load_shape
         drawn = drawn_of(ex, len(load_shape(step, _hash(step))[3] or []))
-    view, _timing = render_exploded(step, name, moves, shown=drawn,
+    turns = {int(i): t for i, t in (ex.get('turns') or {}).items()}
+    view, _timing = render_exploded(step, name, moves, shown=drawn, turns=turns or None,
                                     small_pct=small_part_pct(doc.properties.get('small_part_pct')),
                                     style=style, tangent=tangent, quality=quality, workers=workers)
     basis = basis_of(name)

@@ -816,10 +816,13 @@ function x3dOpen(id, sid) {
     $('x3d-state-name').hidden = $('x3d-save-state').hidden = !id;
     $('x3d-lines').value = data.line_mode;
     $('x3d-filter').value = '';
-    x3d = {id: id, sid: data.state ? data.state.id : null, ed: null, parts: [], version: data.version};
+    x3d = {id: id, sid: data.state ? data.state.id : null, ed: null, parts: [], version: data.version, angle: null};
+    $('x3d-angle').setAttribute('aria-pressed', 'false');
+    $('x3d-angle').textContent = 'Use this angle';
+    $('x3d-angle').disabled = !id;
     x3d.ed = lib.open($('x3d-host'), {copy: got[2], fileName: 'model.glb', paths: data.paths, planned: data.planned,
                                       shown: data.shown, holds: data.holds, blocks: data.blocks, picks: data.picks,
-                                      edited: data.edited, hidden: data.hidden, lineMode: $('x3d-lines').value}, x3dState);
+                                      edited: data.edited, hidden: data.hidden, turns: data.turns || {}, lineMode: $('x3d-lines').value}, x3dState);
     x3dParts();
     x3dState(x3d.ed.state());
     say('');
@@ -875,6 +878,10 @@ function x3dState(st) {
   var dragBox = $('x3d-drag');
   dragBox.hidden = !st.drag;
   if (st.drag) dragBox.textContent = st.drag.axis < 0 ? 'Drag along an axis…' : AXIS[st.drag.axis] + ' ' + (st.drag.mm > 0 ? '+' : '') + st.drag.mm + ' mm';
+  if (st.turn) { dragBox.hidden = false; dragBox.textContent = 'Turn about ' + AXIS[st.turn.axis] + ' ' + (st.turn.deg > 0 ? '+' : '') + st.turn.deg + '°'; }
+  $('x3d-turns').textContent = st.turns && st.turns.length ? st.turns.map(function (t) { return AXIS[t[0]] + ' ' + (t[1] > 0 ? '+' : '') + t[1] + '°'; }).join(', ') :
+    (st.selected.length ? 'No turns. Drag a ring of the handle to turn.' : 'No turns.');
+  $('x3d-unturn').disabled = !(st.turns && st.turns.length);
   var n = st.selected.length;
   $('x3d-sel').textContent = n ? (n === 1 ? st.selected[0].name : n + ' parts: ' + st.selected.slice(0, 4).map(function (p) { return p.name; }).join(', ') + (n > 4 ? '…' : '')) :
     'Click a part. Ctrl or Shift-click adds parts. A part of a subassembly picks the whole subassembly; Alt-click picks the part alone.';
@@ -885,7 +892,7 @@ function x3dState(st) {
   $('x3d-status').textContent = (st.edited ? st.edited + ' part(s) with hand-edited steps. ' : '') +
     (st.hidden ? st.hidden + ' part(s) hidden. ' : '') +
     (n > 1 ? 'Steps of the first selected part are listed; a drag moves every selected part.' : '');
-  if (st.drag) return; // the lists stay put while dragging
+  if (st.drag || st.turn) return; // the lists stay put while dragging
   var ul = $('x3d-steps');
   ul.innerHTML = '';
   if (!n) { x3dParts(); return; }
@@ -948,8 +955,9 @@ function x3dDone(newState) {
   if (!x3d || !x3d.ed) return;
   var r = x3d.ed.result();
   var args = {paths: r.paths, picks: r.picks, pick_names: r.pick_names, edited: r.edited, hidden: r.hidden,
-              hidden_names: r.hidden_names, lines: r.lines};
+              hidden_names: r.hidden_names, turns: r.turns, lines: r.lines};
   if (x3d.id) args.id = x3d.id; else args.state = x3d.sid;
+  if (x3d.angle && x3d.id) args.angle = x3d.angle;
   // A state keeps its line choice; a lone view keeps its own setting under View.
   if (x3d.sid || newState) args.line_mode = $('x3d-lines').value;
   if (newState) args.new_state = newState;
@@ -1482,6 +1490,16 @@ $('x3d-showall').addEventListener('click', function () { if (x3d) x3d.ed.showAll
 $('x3d-undo').addEventListener('click', function () { if (x3d) x3d.ed.undo(); });
 $('x3d-redo').addEventListener('click', function () { if (x3d) x3d.ed.redo(); });
 $('x3d-fit').addEventListener('click', function () { if (x3d) x3d.ed.fit(); });
+// "Use this angle" (ADR-142): Done draws the sheet view from the direction the window looks from at this click.
+$('x3d-angle').addEventListener('click', function () {
+  if (!x3d || !x3d.ed) return;
+  if (!x3d.id) { say('Use this angle turns one exploded view: open the window from that view.'); return; }
+  x3d.angle = x3d.ed.viewAngle();
+  $('x3d-angle').setAttribute('aria-pressed', 'true');
+  $('x3d-angle').textContent = 'Angle kept ✓';
+  say('This angle is kept: Done draws the exploded view on the sheet from it. Turn the view and click again to change it.');
+});
+$('x3d-unturn').addEventListener('click', function () { if (x3d) x3d.ed.clearTurns(x3dSelected()); });
 $('x3d-lines').addEventListener('change', function () { if (x3d) x3d.ed.setLineMode($('x3d-lines').value); });
 $('x3d-filter').addEventListener('input', x3dParts);
 $('x3d-reset').addEventListener('click', function () { if (x3d) x3d.ed.resetToPlanner(x3dSelected()); });

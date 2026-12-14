@@ -2364,3 +2364,31 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Not done: multiple leaders per note, balloon-style borders, hyperlinks and linked properties in notes.
 - SOLIDWORKS behaviour used (help.solidworks.com 2025: "Note PropertyManager", "Notes Overview", "Formatting Toolbar").
 - Tests: `tests/test_rich_notes.py`.
+
+## ADR-142: The 3D explode window's "Use this angle" and a move-and-rotate handle on parts (2026-12-14, Daniel f1a; builds ADR-129)
+- Status: Accepted. Daniel, 2026-12-14 (f1a): SOLIDWORKS features are in scope without asking; item 3 of the
+  coordinator's build list. Both live inside the existing 3D explode window (ADR-129), no new toolbar button (ADR-072).
+- Context: an exploded view could only be drawn from a standard view or a direction picked from a list, not the angle
+  the engineer had turned the 3D window to; and parts could only move along an axis, not turn (SOLIDWORKS Explode
+  PropertyManager has a triad with arrows and rotation rings).
+- Decision:
+  - **Use this angle** (window top bar, a view only, not a saved state): keeps the window's viewing direction and up
+    in model axes at that click; **Done** sends it as `angle` with `set_explode_steps`, and the view is drawn from that
+    direction (`project.direction_name`: a standard view when it matches, else a `dir|` direction) in the same undo
+    step. The engine draws true lines from that direction; the window's perspective does not matter.
+  - **Handle** on the selected parts (SOLIDWORKS triad): drag an arrow to move along that model axis (one step, as a
+    part drag does, ADR-111); drag a ring to turn the parts about that model axis, each about its own centre (SOLIDWORKS
+    "Rotate about each component origin"), 1 degree steps, Shift 15, Esc cancels. Each turn is one window undo step.
+    **Turns** lists the first selected part's turns; **Clear turns** takes them off.
+  - Each turned solid gets `explode.turns[solid] = {at, r}`: `at` its own centre (assembled, model mm, from the window's
+    copy) and `r` a list of [axis, degrees] applied in order before its steps. A turn about the same axis as the last
+    adds to it; whole turns drop out. The engine (`vieweng.xq.render_exploded`, `_turn_trsf`) turns the B-rep the same
+    way, so the sheet's lines are exact. Turns join the view's signature and cache key, are kept with hand edits over a
+    model change (matched by part name, ADR-129) and travel with saved explode states. Explode lines still start at
+    the part's box centre, which a turn about that centre does not move.
+- Not done: sparkCAD's viewer (ADR-136 file pair) plays steps only, so a turned part shows unturned there until the
+  IAP viewer reads `turns` (BACKLOG); turning about the handle's own centre for a group; typing an angle.
+- SOLIDWORKS behaviour used (help.solidworks.com 2025: "Explode PropertyManager", "Exploding Assemblies with the
+  Triad", "Rotate Components in Explode Views").
+- Tests: `tests/test_explode_angle_turns.py`.
+

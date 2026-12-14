@@ -34,8 +34,17 @@ export interface EditorInput {
   edited?: Record<string, string>;
   /** solid indexes the engineer hid (X4a): not drawn, no steps or lines shown for them */
   hidden?: number[];
+  /** solid index -> its turns about its own centre before its steps (ADR-142) */
+  turns?: Record<string, Turn>;
   lineMode?: LineMode;
 }
+
+/** A part's turns (ADR-142): [axis 0 X, 1 Y, 2 Z, degrees] about the model axis through `at` (the part's own centre,
+ * assembled), in order, before its steps. The sheet's engine turns the B-rep the same way (vieweng.xq _turn_trsf). */
+export interface Turn { at: Vec3; r: [number, number][] }
+
+/** The window's viewing direction in model axes, for "Use this angle": toward = from the model to the eye. */
+export interface ViewAngle { toward: Vec3; up: Vec3 }
 
 export interface EditorState {
   selected: { solid: number; name: string }[];
@@ -43,6 +52,10 @@ export interface EditorState {
   steps: Vec3[];
   /** while dragging: the axis (0 X, 1 Y, 2 Z, -1 not picked yet) and the distance so far (mm) */
   drag: { axis: number; mm: number } | null;
+  /** while turning with the handle's ring: the axis and the angle so far (degrees) */
+  turn: { axis: number; deg: number } | null;
+  /** the first selected part's turns */
+  turns: [number, number][];
   canUndo: boolean;
   canRedo: boolean;
   edited: number;
@@ -58,6 +71,7 @@ export interface EditorResult {
   /** hidden solids, and their names so a hidden part stays hidden over a model change */
   hidden: number[];
   hidden_names: Record<string, string>;
+  turns: Record<string, Turn>;
   lines: Record<'simple' | 'all', Vec3[][]>;
 }
 
@@ -162,7 +176,29 @@ export function linesFor(copy: ArrayBuffer, fileName: string, paths: Record<stri
   return { simple: r(l.simple), all: r(l.all) };
 }
 
-interface Snapshot { paths: Paths; picks: Map<number, boolean>; edited: Map<number, string>; hidden: Set<number> }
+interface Snapshot { paths: Paths; picks: Map<number, boolean>; edited: Map<number, string>; hidden: Set<number>; turns: Map<number, Turn> }
+
+const AXIS_COLORS = [0xd62828, 0x2a9d3a, 0x1f6feb];
+type PartGroups = Map<string, { group: THREE.Group; center: THREE.Vector3 }>;
+
+/** The rotation of a part's turns (in order, about model axes). */
+export function turnQuat(r: readonly (readonly number[])[]): THREE.Quaternion {
+  const q = new THREE.Quaternion();
+  for (const [axis, deg] of r) {
+    const step = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(...AXES[axis!]!), ((deg ?? 0) * Math.PI) / 180);
+    q.premultiply(step);
+  }
+  return q;
+}
+
+/** Add one turn to a list: a turn about the same axis as the last one adds to it; a whole turn drops out. */
+export function addTurnTo(r: [number, number][], axis: number, deg: number): [number, number][] {
+  const out = r.map((t) => [...t] as [number, number]);
+  const last = out[out.length - 1];
+  if (last && last[0] === axis) last[1] = Math.round(((last[1] + deg) % 360) * 10000) / 10000;
+  else out.push([axis, Math.round((deg % 360) * 10000) / 10000]);
+  return out.filter((t) => Math.abs(t[1]) > 1e-6);
+}
 
 export class ExplodeEditor {
   readonly scene: CadScene;
@@ -172,7 +208,11 @@ export class ExplodeEditor {
   private picks: Map<number, boolean>;
   private edited: Map<number, string>;
   private hidden: Set<number>;
+  private turns: Map<number, Turn>;
   private hiddenKey = '-';
+  private handle = new THREE.Group();
+  private handleParts: { mesh: THREE.Object3D; kind: 'move' | 'turn'; axis: number }[] = [];
+  private spin: { solids: number[]; axis: number; centre: THREE.Vector3; a0: number; deg: number; sign: number } | null = null;
   private holds: [string, string[]][];
   private blocks: Block[];
   private blockOf = new Map<number, number[]>();
@@ -192,6 +232,7 @@ export class ExplodeEditor {
     this.picks = new Map(Object.entries(input.picks ?? {}).map(([k, v]) => [Number(k), !!v]));
     this.edited = new Map(Object.entries(input.edited ?? {}).map(([k, v]) => [Number(k), String(v)]));
     this.hidden = new Set((input.hidden ?? []).map(Number));
+    this.turns = new Map(Object.entries(input.turns ?? {}).map(([k, v]) => [Number(k), { at: [...v.at] as Vec3, r: v.r.map((t) => [...t] as [number, number]) }]));
     hideIn(this.m, this.hidden);
     this.holds = input.holds ?? [];
     this.blocks = input.blocks ?? [];
@@ -204,6 +245,7 @@ export class ExplodeEditor {
     this.scene.load(this.m.model);
     this.scene.setLineBlocks(this.blocks);
     this.scene.setLineMode(input.lineMode ?? 'simple');
+    this.buildHandle();
     this.apply();
     this.scene.fit('iso');
     const down = (e: PointerEvent) => this.down(e);
@@ -243,6 +285,8 @@ export class ExplodeEditor {
       selected: this.selected.map((s) => ({ solid: s, name: this.m.names.get(s) ?? `Part ${s + 1}` })),
       steps: first === undefined ? [] : (this.paths.get(first) ?? []).map((v) => [...v] as Vec3),
       drag: this.live && this.live.axis >= -1 ? { axis: this.live.axis, mm: this.live.mm } : null,
+      turn: this.spin ? { axis: this.spin.axis, deg: this.spin.deg } : null,
+      turns: first === undefined ? [] : (this.turns.get(first)?.r ?? []).map((t) => [...t] as [number, number]),
       canUndo: this.undoStack.length > 0,
       canRedo: this.redoStack.length > 0,
       edited: this.edited.size,
@@ -274,7 +318,8 @@ export class ExplodeEditor {
 
   // ---- edits (each one undo step) ----
   private snap(): Snapshot {
-    return { paths: copySteps(this.paths), picks: new Map(this.picks), edited: new Map(this.edited), hidden: new Set(this.hidden) };
+    return { paths: copySteps(this.paths), picks: new Map(this.picks), edited: new Map(this.edited), hidden: new Set(this.hidden),
+             turns: new Map([...this.turns].map(([k, t]) => [k, { at: [...t.at] as Vec3, r: t.r.map((x) => [...x] as [number, number]) }])) };
   }
 
   private remember() {
@@ -291,6 +336,7 @@ export class ExplodeEditor {
     this.picks = s.picks;
     this.edited = s.edited;
     this.hidden = s.hidden;
+    this.turns = s.turns;
     hideIn(this.m, this.hidden);
     this.selected = this.selected.filter((x) => !this.hidden.has(x));
     this.apply();
@@ -372,6 +418,40 @@ export class ExplodeEditor {
     this.apply();
   }
 
+  /** Turn each of these parts about its own centre by `deg` degrees about one model axis (ADR-142): one undo step. */
+  addTurn(solids: number[], axis: number, deg: number) {
+    if (!solids.length || !(axis >= 0 && axis <= 2) || !Number.isFinite(deg) || Math.abs(deg % 360) < 1e-6) return;
+    this.remember();
+    for (const s of solids) {
+      const t = this.turns.get(s) ?? { at: this.centreOf(s), r: [] };
+      const r = addTurnTo(t.r, axis, deg);
+      if (r.length) this.turns.set(s, { at: t.at, r });
+      else this.turns.delete(s);
+    }
+    this.touched(solids);
+    this.apply();
+  }
+
+  /** Take every turn off these parts: one undo step. */
+  clearTurns(solids: number[]) {
+    const had = solids.filter((s) => this.turns.has(s));
+    if (!had.length) return;
+    this.remember();
+    for (const s of had) this.turns.delete(s);
+    this.touched(had);
+    this.apply();
+  }
+
+  /** "Use this angle" (ADR-142): the direction the window looks from, in model axes, rounded. */
+  viewAngle(): ViewAngle {
+    const cam = this.scene.camera;
+    cam.updateMatrixWorld();
+    const look = cam.getWorldDirection(new THREE.Vector3());
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
+    const r4 = (v: THREE.Vector3) => v.toArray().map((c) => Math.round(c * 10000) / 10000 + 0) as Vec3;
+    return { toward: r4(look.negate()), up: r4(up) };
+  }
+
   /** These parts go back to the planner's own steps (and stop counting as hand-edited). */
   resetToPlanner(solids: number[]) {
     if (!solids.length) return;
@@ -438,7 +518,11 @@ export class ExplodeEditor {
     for (const s of hidden) hidden_names[String(s)] = this.m.names.get(s) ?? '';
     const l = linesFrom(this.m, this.paths, this.holds, this.blocks, this.picks);
     const r = (lines: Vec3[][]) => lines.map((line) => line.map((p) => p.map(round) as Vec3));
-    return { paths: outSteps(this.paths), picks, pick_names, edited, hidden, hidden_names,
+    const turns: Record<string, Turn> = {};
+    for (const [s, t] of [...this.turns].sort((a, b) => a[0] - b[0])) {
+      if (t.r.length) turns[String(s)] = { at: t.at.map(round) as Vec3, r: t.r.map(([a, d]) => [a, round(d)] as [number, number]) };
+    }
+    return { paths: outSteps(this.paths), picks, pick_names, edited, hidden, hidden_names, turns,
              lines: { simple: r(l.simple), all: r(l.all) } };
   }
 
@@ -462,19 +546,154 @@ export class ExplodeEditor {
     this.scene.setExplodePlan({ offsets: new Map(), paths: partPaths(this.m, this.paths, extra), holds: new Map(this.holds) });
     this.scene.setLinePicks(partPicks(this.m, this.picks));
     this.scene.setExplode(1);
+    this.placeTurns();
     this.paint();
+  }
+
+  // ---- turns and the move-and-rotate handle (ADR-142) ----
+  /** cad-scene.ts is sparkCAD's file, copied unchanged: its part groups are read here, not through a new method. */
+  private groups(): PartGroups {
+    return (this.scene as unknown as { parts: PartGroups }).parts;
+  }
+
+  /** A part's own centre, assembled (model mm): the middle of its pieces' boxes. */
+  private centreOf(s: number): Vec3 {
+    const box = new THREE.Box3();
+    const g = this.groups();
+    for (const id of this.m.pieces.get(s) ?? []) {
+      const o = g.get(id);
+      if (!o) continue;
+      const geo = (o.group.children[0] as THREE.Mesh).geometry;
+      if (!geo.boundingBox) geo.computeBoundingBox();
+      box.union(geo.boundingBox!);
+    }
+    const c = box.isEmpty() ? new THREE.Vector3() : box.getCenter(new THREE.Vector3());
+    return c.toArray().map((v) => Math.round(v * 10000) / 10000) as Vec3;
+  }
+
+  /** Each turned part: rotation about its centre, on top of the position cad-scene gave it from its steps. */
+  private placeTurns() {
+    const g = this.groups();
+    const sp = this.spin;
+    for (const [s, ids] of this.m.pieces) {
+      const t = this.turns.get(s);
+      let r = t?.r ?? [];
+      if (sp && sp.solids.includes(s)) r = addTurnTo(r, sp.axis, sp.deg);
+      const q = turnQuat(r);
+      const at = new THREE.Vector3(...(t?.at ?? (r.length ? this.centreOf(s) : [0, 0, 0])));
+      const shift = at.clone().sub(at.clone().applyQuaternion(q));
+      for (const id of ids) {
+        const o = g.get(id);
+        if (!o) continue;
+        o.group.quaternion.copy(q);
+        if (r.length) o.group.position.add(shift);
+      }
+    }
+    this.placeHandle();
+    this.scene.requestRender();
+  }
+
+  private buildHandle() {
+    const on = (m: THREE.Material) => Object.assign(m, { depthTest: false, depthWrite: false, transparent: true });
+    for (let k = 0; k < 3; k++) {
+      const mat = on(new THREE.MeshBasicMaterial({ color: AXIS_COLORS[k] }));
+      const dir = new THREE.Vector3(...AXES[k]!);
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1, 8), mat);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.25, 12), mat);
+      shaft.position.y = 0.5;
+      tip.position.y = 1.1;
+      const arrow = new THREE.Group();
+      arrow.add(shaft, tip);
+      arrow.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.03, 8, 48), on(new THREE.MeshBasicMaterial({ color: AXIS_COLORS[k], opacity: 0.85 })));
+      ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
+      // wider see-through grips around the thin arrow and ring, so they are easy to catch with the mouse
+      const grip = on(new THREE.MeshBasicMaterial({ opacity: 0 }));
+      const shaftGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1.25, 8), grip);
+      shaftGrip.position.y = 0.62;
+      arrow.add(shaftGrip);
+      ring.add(new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.09, 8, 48), grip));
+      for (const o of [shaft, tip, ring]) o.renderOrder = 1000;
+      this.handle.add(arrow, ring);
+      this.handleParts.push({ mesh: arrow, kind: 'move', axis: k }, { mesh: ring, kind: 'turn', axis: k });
+    }
+    this.handle.visible = false;
+    this.scene.scene.add(this.handle);
+  }
+
+  /** The handle sits on the selected parts' middle, as drawn now, sized to the model. */
+  private placeHandle() {
+    if (!this.selected.length) {
+      this.handle.visible = false;
+      return;
+    }
+    const box = new THREE.Box3();
+    const g = this.groups();
+    for (const s of this.selected) for (const id of this.m.pieces.get(s) ?? []) {
+      const o = g.get(id);
+      if (o) box.expandByObject(o.group);
+    }
+    if (box.isEmpty()) {
+      this.handle.visible = false;
+      return;
+    }
+    this.handle.position.copy(box.getCenter(new THREE.Vector3()));
+    this.handle.scale.setScalar(this.size * 0.12);
+    this.handle.visible = true;
+  }
+
+  /** The handle part under the pointer, if any. */
+  private handleAt(x: number, y: number): { kind: 'move' | 'turn'; axis: number } | null {
+    if (!this.handle.visible) return null;
+    const r = this.host.getBoundingClientRect();
+    this.ray.setFromCamera(new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1), this.scene.camera);
+    this.ray.params.Line = { threshold: 1 };
+    this.handle.updateMatrixWorld(true);
+    const hits = this.ray.intersectObject(this.handle, true);
+    for (const h of hits) {
+      const part = this.handleParts.find((p) => p.mesh === h.object || p.mesh.children.includes(h.object) ||
+                                          (h.object.parent !== null && p.mesh.children.includes(h.object.parent)));
+      if (part) return { kind: part.kind, axis: part.axis };
+    }
+    return null;
+  }
+
+  private screenAngle(x: number, y: number, centre: THREE.Vector3): number {
+    const c = this.scene.toScreen(centre.toArray() as Vec3); // px from the canvas corner
+    const r = this.scene.domElement.getBoundingClientRect();
+    return Math.atan2(y - r.top - c.y, x - r.left - c.x);
   }
 
   private paint() {
     const ids = new Set<string>();
     for (const s of this.selected) for (const id of this.m.pieces.get(s) ?? []) ids.add(id);
     this.scene.setSelected(ids);
+    this.placeHandle();
+    this.scene.requestRender();
     this.onChange(this.state());
   }
 
   // ---- mouse: click picks, drag on a part adds one step along a model axis ----
   private down(e: PointerEvent) {
     if (e.button !== 0) return;
+    const grip = this.handleAt(e.clientX, e.clientY);
+    if (grip) {
+      e.stopPropagation();
+      e.preventDefault();
+      const solids = [...this.selected];
+      if (grip.kind === 'move') {
+        // an arrow: drag along that one axis (the same step as dragging the part, ADR-111)
+        this.live = { solids: new Set(solids), anchor: this.handle.position.clone(), x: e.clientX, y: e.clientY, axis: grip.axis, s0: 0, mm: 0, snap: 1 };
+        this.setAxis(grip.axis);
+      } else {
+        const centre = this.handle.position.clone();
+        // seen from the axis's own side, a turn to the left on screen is a plus turn (right-hand rule)
+        const look = this.scene.camera.getWorldDirection(new THREE.Vector3());
+        const sign = look.dot(new THREE.Vector3(...AXES[grip.axis]!)) > 0 ? 1 : -1;
+        this.spin = { solids, axis: grip.axis, centre, a0: this.screenAngle(e.clientX, e.clientY, centre), deg: 0, sign };
+      }
+      return;
+    }
     const hit = this.scene.pick(e.clientX, e.clientY);
     if (!hit) {
       this.press = { x: e.clientX, y: e.clientY, empty: true };
@@ -536,6 +755,16 @@ export class ExplodeEditor {
   }
 
   private move(e: PointerEvent) {
+    const sp = this.spin;
+    if (sp) {
+      let a = this.screenAngle(e.clientX, e.clientY, sp.centre) - sp.a0;
+      a = Math.atan2(Math.sin(a), Math.cos(a));
+      const snap = e.shiftKey ? 15 : 1;
+      sp.deg = Math.round((sp.sign * a * 180) / Math.PI / snap) * snap;
+      this.placeTurns();
+      this.onChange(this.state());
+      return;
+    }
     const L = this.live;
     if (!L) return;
     const dx = e.clientX - L.x;
@@ -559,6 +788,13 @@ export class ExplodeEditor {
     if (press && press.empty && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 4 && !(e.ctrlKey || e.shiftKey || e.metaKey)) {
       this.select([], 'set');
     }
+    const sp = this.spin;
+    if (sp) {
+      this.spin = null;
+      if (Math.abs(sp.deg) > 1e-6) this.addTurn(sp.solids, sp.axis, sp.deg);
+      else this.apply();
+      return;
+    }
     const L = this.live;
     if (!L) return;
     this.live = null;
@@ -574,6 +810,9 @@ export class ExplodeEditor {
       e.preventDefault();
     } else if (L && e.key === 'Escape') {
       this.live = null;
+      this.apply();
+    } else if (this.spin && e.key === 'Escape') {
+      this.spin = null;
       this.apply();
     }
   }

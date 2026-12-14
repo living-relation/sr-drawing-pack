@@ -270,6 +270,24 @@ class Session(object):
             el['y'] = round(cy - float(el['h']) / 2.0, 4)
         return doc, out['result']
 
+    def _explode_done(self, doc, a):
+        """The 3D explode window's Done (ADR-129): its steps and turns, and with `angle` ({toward, up}, model axes,
+        "Use this angle", ADR-142) the view is drawn from the window's own viewing direction, in one undo step."""
+        angle = a.get('angle')
+        if angle:
+            from sheet2d.project import direction_name
+            if not a.get('id'):
+                raise ValueError('Use this angle turns one exploded view; open the window from that view')
+            _s, el = links.find_view(doc, a['id'])
+            if el.get('sketch'):
+                raise ValueError('this view has hand-drawn explode lines; delete them before turning the view')
+            try:
+                view = direction_name(tuple(float(c) for c in angle['toward']), tuple(float(c) for c in angle['up']))
+            except (KeyError, TypeError, ValueError):
+                raise ValueError('angle: {toward: [x, y, z], up: [x, y, z]} with up not along toward')
+            doc, _r = self._turn_exploded(doc, a['id'], view)
+        return self.explode.set_steps(doc, a)
+
     def _turn_exploded(self, doc, vid, view):
         out = execute(doc, 'place_view', {'id': vid, 'view': view})
         doc = out['document']
@@ -446,7 +464,7 @@ class Session(object):
         if name == 'delete_explode_state':
             return self._edit(lambda d: self.explode.delete_state(d, a))
         if name == 'set_explode_steps':
-            return self._edit(lambda d: self.explode.set_steps(d, a))
+            return self._edit(lambda d: self._explode_done(d, a))
         if name == 'part_at':
             # Which part, and which BOM item, is under a point on a view (ADR-131): read-only.
             return self._part_at(a)
