@@ -91,7 +91,7 @@ COMMAND_DOCS = {
     'place_note_flag': 'Place or move a note-flag balloon. It stores a note key.',
     'move_note_flag': 'Move a note flag. id is required.',
     'delete_note_flag': 'Delete a note flag. Missing id is a no-op.',
-    'place_view': 'Place or move a view frame (style, projection link). A section view (kind section) takes parent, cut (2+ points, sheet mm on the parent), flip and real_threads; its lines and hatch are cut from the model (ADR-117). A detail view is added with add_detail_view, not here.',
+    'place_view': 'Place or move a view frame (style, projection link). A section view (kind section) takes parent, cut (2+ points, sheet mm on the parent; 3+ points is a stepped cut whose legs run square to the arrows, ADR-140), flip, real_threads and mark {arrow, letter (sheet mm), line chain, ends or thick}; its lines and hatch are cut from the model (ADR-117). A detail view is added with add_detail_view, not here.',
     'move_view': 'Move or change a view frame. id is required.',
     'add_explode_line': 'Draw one explode line on an exploded view (ADR-123): from a to b, sheet mm. It is bent to the nearest model axis and kept when the view redraws.',
     'delete_explode_line': 'Delete one hand-drawn explode line of an exploded view by its index.',
@@ -1029,6 +1029,11 @@ def _cmd_place_view(doc, args):
             fields['real_threads'] = bool(args['real_threads'])
         if args.get('flip') is not None:
             fields['flip'] = bool(args['flip'])
+        if 'mark' in args:
+            # The cut line's look on the parent: arrow size, letter height, line style (ADR-140).
+            from .section import normalize_mark
+            mark = dict((existing or {}).get('mark') or {}, **(args['mark'] or {})) if args['mark'] else {}
+            fields['mark'] = normalize_mark(mark) or None
     if args.get('style') is not None or args.get('quality') is not None or args.get('tangent') is not None:
         style, quality, tangent = _check_display(args)
         for field, value in (('style', style), ('quality', quality), ('tangent', tangent)):

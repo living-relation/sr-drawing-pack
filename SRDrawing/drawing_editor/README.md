@@ -71,6 +71,12 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
   only left-right; above or below, only up-down. A dashed blue line shows a live link.
   Select a view for **Break link**, **Delete view** (Delete key; its projected views stay as free views) and
   **Make a projected view** (above, below, left, right; any view that looks along one direction, ADR-120).
+- **Section view** (ADR-140, cut from the model ADR-117): select a view, then Horizontal, Vertical (one click),
+  Auxiliary (two clicks, Shift 15 degree steps) or Stepped (click the corners, double-click or Enter ends). Clicks
+  snap to hole centres and corners; a live preview shows the cut, arrows, letter and frame. Move to the side the
+  section goes (third angle: the arrows point away from it; F flips them), click to place it in line with the parent
+  (Ctrl: anywhere). A selected section has Arrows (look either way), Letter, Arrow size, Letter height, Cut line style
+  and Edit cut line. Commands `add_section_view`, `set_section`.
 - Scale: sheet scale and each view's own scale. Views keep their positions when a scale changes (ADR-037).
 - BOM rows, split / move tables, balloons, detail suggestions, view quality and small-line settings.
 - BOM cells are locked to the part files (ADR-134). Click a row: its cells show as locked; only **MFR P/N** can be
