@@ -27,17 +27,17 @@
   #sheet svg { display: block; margin: 0 auto; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
   #sheet [data-key] { cursor: pointer; }
   #sheet [data-drag] { cursor: grab; }
-  .vframe { fill: #000; fill-opacity: 0; stroke: #2a6fdb; stroke-opacity: 0; stroke-width: 0.6; cursor: move; }
+  .vframe { fill: #000; fill-opacity: 0; stroke: #2a6fdb; stroke-opacity: 0; stroke-width: 1.5px; vector-effect: non-scaling-stroke; cursor: move; }
   .vframe:hover { stroke-opacity: 0.45; }
-  .vframe.sel { stroke-opacity: 1; stroke-width: 0.8; }
-  .vframe.ghost { stroke-opacity: 1; stroke-dasharray: 2 1.5; }
+  .vframe.sel { stroke-opacity: 1; stroke-width: 2px; }
+  .vframe.ghost { stroke-opacity: 1; stroke-dasharray: 6px 4px; }
   /* Smart dimensions (ADR-135) */
   .dimhit { fill: #000; fill-opacity: 0; stroke: #2a6fdb; stroke-opacity: 0; stroke-width: 0.4; cursor: move; }
   .dimhit:hover { stroke-opacity: 0.5; }
   .dimhit.sel { stroke-opacity: 1; stroke-width: 0.6; }
   .dimhit.lost { stroke: #c98400; stroke-opacity: 1; stroke-width: 0.7; stroke-dasharray: 1.2 0.8; fill: #c98400; fill-opacity: 0.12; }
-  .sd-hl { fill: none; stroke: #e0360b; stroke-width: 0.7; pointer-events: none; }
-  .sd-pick { fill: none; stroke: #1c8a3a; stroke-width: 0.9; pointer-events: none; }
+  .sd-hl { fill: none; stroke: #e0360b; stroke-width: 2px; vector-effect: non-scaling-stroke; pointer-events: none; }
+  .sd-pick { fill: none; stroke: #1c8a3a; stroke-width: 2.5px; vector-effect: non-scaling-stroke; pointer-events: none; }
   .sd-dot { fill: #e0360b; stroke: none; pointer-events: none; }
   .sd-tip { font: 3px sans-serif; fill: #e0360b; pointer-events: none; }
   .sd-prev { opacity: 0.55; pointer-events: none; }
@@ -297,6 +297,7 @@ its scale; dimensions and notes follow their model edges, and any whose edge is 
     <p id="units-info" class="muted"></p>
     <div class="actions">
       <button id="smart-dim" type="button" title="Like SOLIDWORKS Smart Dimension: a hole, arc or chamfer shows its own dimension at once; an edge, corner or point waits for a second pick (distance, or angle between two lines). Move to pick horizontal, vertical or aligned; right-click locks; click places. Shift on a circle: its near side. Esc undoes a pick.">Smart dimension</button>
+      <button id="bolt-circle" type="button" title="Like SOLIDWORKS Bolt Circle Centerline (ADR-145): click 3 or more holes of one view, then Enter, double-click or right-click. A chain circle runs through their centres, with a centre cross and a radial line through each hole. Esc takes the last hole back.">Bolt circle</button>
     </div>
     <p id="dim-info" class="muted">Dimensions are tied to the model: they follow their view and show the model's true size.</p>
     <div id="dim-tools" hidden>
