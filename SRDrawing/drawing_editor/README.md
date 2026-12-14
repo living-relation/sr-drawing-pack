@@ -109,6 +109,12 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
   the drawing file (`properties.part_type`; an older pick such as `plate` reads as `laser`) and is sent in the
   hand-over record so sparkCAD sets it on the item; command `set_part_type`, one undo step.
 - View quality: the quality every new view starts at; each view's own Quality overrides it (ADR-077).
+- Agent helpers (ADR-144): four commands for an AI agent or a script, through the same sign-in and undo.
+  `agent_query` (`what`: summary, views, geometry of a `view`, holes, notes, dimensions, free_space) answers with
+  stable ids made from the model geometry; `agent_apply` runs a list of `{name, args}` commands as one undo step
+  (`dry_run` puts the drawing back; a failing command keeps nothing); `agent_render` gives a sheet as a PNG;
+  `agent_check` gives the export checks plus overlapping views and notes. An MCP server over them:
+  `python -m drawing_editor.mcp_server [--port 8770]` (run from `SRDrawing`, with the editor open and signed in).
 
 ## Files
 
@@ -121,6 +127,8 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
 | `palette_panel.py` | The Model views panel: background run, pictures, `place_model_view` (ADR-120) |
 | `explode_panel.py` | Exploded views: the planner's model copy, the plan from the page, `place_exploded_view` (ADR-123) |
 | `server.py` | The local server and command line |
+| `agent.py` | Agent helpers: batch apply, query, PNG render, layout check (ADR-144) |
+| `mcp_server.py` | MCP server (stdio) over the agent helpers, talking to a running editor (ADR-144) |
 | `static/` | The page (`index.html`, `editor.js`): no framework, no build step |
 
 Tests: `tests/test_drawing_editor.py`.

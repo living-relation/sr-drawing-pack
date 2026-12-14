@@ -30,7 +30,7 @@ if _ADDIN not in sys.path:
     sys.path.insert(0, _ADDIN)
 
 from drawing_editor.access import AccessError  # noqa: E402
-from drawing_editor.session import READ_ONLY, Session  # noqa: E402
+from drawing_editor.session import AGENT_READS, READ_ONLY, Session  # noqa: E402
 
 STATIC = {'/': ('index.html', 'text/html; charset=utf-8'), '/index.html': ('index.html', 'text/html; charset=utf-8'),
           '/editor.js': ('editor.js', 'application/javascript; charset=utf-8')}
@@ -38,7 +38,7 @@ FONTS = os.path.join(_ADDIN, 'sheet2d', 'fonts')
 FILE_TYPES = {'pdf': 'application/pdf'}
 DEFAULT_PORT = 8770
 # Read-only questions the page asks often (hover): the answer only, not the whole sheet again (ADR-131).
-QUICK_READS = ('part_at',)
+QUICK_READS = ('part_at',) + AGENT_READS
 
 
 class _Server(ThreadingHTTPServer):
