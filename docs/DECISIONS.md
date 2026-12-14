@@ -2298,7 +2298,9 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Save to vault makes its PDF, and the stamp map saved with it, from a copy of the drawing with the draft number
     cleared (`Session._save_to_vault`). The `.srdrawing` the vault keeps still holds its draft number.
   - `engine_cli reexport` (the server's re-export) also clears it unless the request says `"draft": true`.
-  - The editor's own Export PDF keeps the mark, so a local print of an unreleased drawing still says draft.
+  - The editor's own Export PDF always carries the mark (Daniel Z1b, 2026-12-14: "handy to make physical copies to check
+    drawings in process"), even when the drawing has no draft number (it then prints "DRAFT 1"). Drafts are saved
+    only in the vault.
   - sparkCAD already shows Draft or Approved per file, and the blank REV and APPROVED BY boxes show an unapproved
     sheet, so the vault PDF needs no mark of its own.
 - Consequences: without the draft band the sheet has 7 mm more room above the title block (`model.py`), so tables and
