@@ -904,9 +904,9 @@ class Session(object):
         from sheet2d.anchors import anchor_warnings
         drawing = DrawingDocument.from_dict(self.doc)
         out = anchor_warnings(drawing)
-        if drawing.properties.get('units_from') == 'unknown':
-            out.append("the model's length unit could not be read; the drawing is in %s: check it"
-                       % (drawing.properties.get('units') or 'in'))
+        if drawing.properties.get('units_from') == 'unknown' or not drawing.properties.get('units'):
+            out.append("the model's length unit could not be read; the UNITS box is %s: check it"
+                       % (drawing.properties.get('units') or 'blank'))
         if self.model_changed():
             out.append('the model changed since these views were drawn: click Update views')
         return out
@@ -998,7 +998,7 @@ class Session(object):
         scene['model'] = self.step is not None
         scene['model_changed'] = self.model_changed()
         scene['model_checks'] = self.model_checks()
-        scene['units'] = self.doc.get('properties', {}).get('units') or 'in'
+        scene['units'] = self.doc.get('properties', {}).get('units') or 'mm'
         scene['projection'] = projection
         scene['file'] = {'path': self.path or '', 'name': os.path.basename(self.path) if self.path else '',
                          'dirty': self.dirty}

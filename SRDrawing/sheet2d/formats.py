@@ -95,7 +95,7 @@ def default_template(size='B', continuation=False):
     boxes = [
         box('logo', x0, y1 - 10 * scale, logo_w, 10 * scale, 'logo', ''),
         box('project', x0 + logo_w, y1 - 10 * scale, block_w - logo_w, 10 * scale, 'project', 'COMPANY / PROJECT'),
-        box('title', x0, y1 - 24 * scale, block_w, 14 * scale, 'title', 'TITLE'),
+        box('title', x0, y1 - 24 * scale, block_w, 14 * scale, 'title', 'DESCRIPTION'),
         box('pn', x0, y1 - 34 * scale, 90 * scale, 10 * scale, 'pn', 'PART / DWG NO.'),
         box('rev', x0 + 90 * scale, y1 - 34 * scale, 20 * scale, 10 * scale, 'rev', 'REV'),
         box('material', x0 + 110 * scale, y1 - 34 * scale, block_w - 110 * scale, 10 * scale, 'material', 'MATERIAL'),
@@ -158,8 +158,11 @@ def field_text(field, info, sheet_no=1, n_sheets=1, static=''):
     if field == 'angle':
         return projection_text(info)
     if field == 'units':
-        # Inches are the default and are spelled out (Daniel 2026-12-14); metric reads mm.
-        return 'mm' if str(info.get('units') or 'in').strip().lower() in ('mm', 'millimeter', 'millimeters', 'millimetre', 'millimetres') else 'inches'
+        # Whatever the model uses (ADR-135, Daniel 2026-12-15): never fixed to inches or mm. Blank until the unit is read.
+        unit = str(info.get('units') or '').strip().lower()
+        if not unit:
+            return ''
+        return 'inches' if unit in ('in', 'inch', 'inches') else 'mm'
     if field == 'static':
         return static or ''
     if field == 'tol':

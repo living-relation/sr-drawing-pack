@@ -2395,22 +2395,30 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   Triad", "Rotate Components in Explode Views").
 - Tests: `tests/test_explode_angle.py`.
 
-## ADR-143: The built-in title block defaults to inches; one value size; no surface-finish line (2026-12-14, Daniel)
-- Daniel's pinned comments on the HB-versus-SR title-block render, applied to the template (not to the sample file):
-  - **Inches are the default unit.** `units` starts as `in`; the UNITS box reads `inches` (`mm` for a metric drawing);
-    the tolerance note starts `DIMENSIONS ARE IN INCHES`. A drawing still takes its units from the model (ADR-135); a
-    model whose unit cannot be read keeps the inch default and the drawing check says so.
+## ADR-143: Title block defaults: units follow the model; DESCRIPTION; one value size; no surface-finish line (2026-12-14/15, Daniel)
+- Daniel's pinned comments on the HB-versus-SR and before/after title-block renders, applied to the template (not to the sample file):
+  - **Units follow the model, never fixed (2026-12-15, replaces "inches by default").** `units` starts blank and is set
+    from the model by `set_drawing_units` (ADR-135: Fusion's design unit, or the STEP file's). The UNITS box reads
+    `inches` or `mm` from that property; the tolerance note's `DIMENSIONS ARE IN ...` line and the tier decimals
+    follow it. A model whose unit cannot be read leaves the box blank, the note without a unit line, and the drawing
+    check (and Save to vault) says so. Only the math falls back to the engine's mm; nothing shows a guessed unit.
   - **Tolerance rows match their decimals.** Block tiers are `.X ±.1`, `.XX ±.01`, `.XXX ±.005` (inches) and
     `X.X ±0.2`, `X.XX ±0.05`, `X.XXX ±0.005` (mm); no whole-number row. Angles ±1°. Every value stays editable
     (`set_tolerance_tiers`). The values are the coordinator's pick on Daniel's say-so; change them in `DEFAULT_TIERS`.
   - **No surface-finish line on any template.** The note is units, tolerances and the ASME Y14.5 line only.
-  - **Labels:** DRAWN is now DRAWN BY; the PROJECTION word is gone (the symbol and 3RD ANGLE say it).
+  - **Labels:** TITLE is now DESCRIPTION; DRAWN is now DRAWN BY; the PROJECTION word is gone (the symbol and 3RD ANGLE
+    say it).
+  - **Description never repeats the part number (2026-12-15):** when the part number box has a number, a number the
+    design name starts with ("FH-200 Filament Holder Assembly") is left out of the description
+    (`generate_sheet.description_of`). Without a part number the name stays whole.
+  - **Material:** an assembly shows SEE BOM; a part shows its Fusion material (the component's `material`).
   - **Fonts:** one value size (`VALUE_H` 3.2) for every box, the title larger, the part number always bold, the
     source file name smaller (`SOURCE_H` 2.2). `formats.value_size` is the one place that decides.
 - Vault company formats saved before this change keep their own labels; they pick up the new text and sizes when
   re-saved from the built-in format. HB's own template is a different repo and is unchanged.
-- Tests: `tests/test_title_block_signoff.py`, `tests/test_details_tables_tiers.py`; the suites that assumed an mm
-  default now set `units` to `mm` explicitly.
+- Open: the company logo (image upload or plain text) is asked of Daniel; not built here.
+- Tests: `tests/test_title_block_signoff.py`, `tests/test_details_tables_tiers.py`; fixtures that make a drawing
+  without a model now set the unit explicitly.
 
 ## ADR-144: Agent helpers in the drawing editor, and a small MCP server over them (2026-12-14, Daniel f1a)
 - Context: the coordinator's build list (item 4) asks for helpers an AI agent can drive the editor with: apply a batch

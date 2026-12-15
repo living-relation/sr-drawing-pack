@@ -309,7 +309,7 @@ def _cmd_title_block(doc, args):
         'rev': info.get('rev') or '',
         'material': info.get('material') or '',
         'scale': info.get('scale') or '',
-        'units': info.get('units') or 'in',
+        'units': info.get('units') or '',
         'size': info.get('size') or '',
         'size_label': info.get('size_label') or '',
         'tol_block': info.get('tol') or '',

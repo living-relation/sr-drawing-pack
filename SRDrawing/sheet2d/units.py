@@ -45,8 +45,8 @@ def other(units):
 
 
 def units_of(units):
-    u = str(units or 'in').strip().lower()
-    return 'mm' if u in ('mm', 'millimeter', 'millimeters', 'millimetre', 'millimetres') else 'in'
+    u = str(units or 'mm').strip().lower()      # unknown: the engine's own mm, only for the math
+    return 'in' if u in ('in', 'inch', 'inches') else 'mm'
 
 
 def from_mm(value_mm, units):

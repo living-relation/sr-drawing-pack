@@ -33,7 +33,7 @@ def test_default_tiers_by_units():
     assert A.block_tiers({'units': 'mm'}) == [
         {'decimals': 1, 'value': 0.2}, {'decimals': 2, 'value': 0.05}, {'decimals': 3, 'value': 0.005}]
     assert [t['decimals'] for t in A.block_tiers({'units': 'in'})] == [1, 2, 3]
-    assert A.block_tiers({}) == A.block_tiers({'units': 'in'})   # inches are the default
+    assert A.block_tiers({}) == A.block_tiers({'units': 'mm'})   # unit unknown: the engine's mm, no guess shown
     assert 'X.XX \u00b10.05' in A.block_text({'units': 'mm'}) and 'X.XXX \u00b10.005' in A.block_text({'units': 'mm'})
     assert 'SURFACE FINISH' not in A.block_text({'units': 'mm'}) + A.block_text({'units': 'in'})
     text = A.block_text({'units': 'in'})

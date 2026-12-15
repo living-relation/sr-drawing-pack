@@ -545,7 +545,7 @@ def _new_sheet(title, source, date, draft, preset, projection):
         run('set_view_preset', preset=preset)
     if check_projection(projection) != 'third':
         run('set_projection', projection=projection)
-    for field, value in (('title', title), ('material', 'SEE BOM'), ('units', 'in'),
+    for field, value in (('title', title), ('material', 'SEE BOM'),
                          ('source', source), ('date', date)):
         if value:
             run('set_title', field=field, value=value)

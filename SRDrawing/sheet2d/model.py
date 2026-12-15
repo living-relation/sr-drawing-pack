@@ -50,7 +50,7 @@ _EMPTY_PROPS = {
     'rev': '',
     'material': 'SEE BOM',
     'scale': '',
-    'units': 'in',
+    'units': '',        # set from the model (ADR-135); never assumed
     'date': '',
     'drawn': '',
     'drawn_date': '',
@@ -252,7 +252,6 @@ def resolved_title(doc, sheet, sheet_no, n_sheets):
     """Title-block fields for one sheet. Linked to the document, plus sheet n of m."""
     from .settings import title_info
     info = title_info(dict(doc.properties))
-    info['units'] = info.get('units') or 'in'
     if not info.get('material'):
         # SEE BOM only points somewhere when there is a BOM; a part drawing leaves it blank.
         info['material'] = 'SEE BOM' if doc.bom else ''
@@ -496,9 +495,9 @@ def document_warnings(doc):
                 warnings.append('note flag %s has no note' % el.get('id'))
     from .anchors import anchor_warnings
     warnings.extend(anchor_warnings(doc))
-    if doc.properties.get('units_from') == 'unknown':
-        warnings.append('the model\'s length unit could not be read; the drawing is in %s: check it'
-                        % (doc.properties.get('units') or 'in'))
+    if doc.properties.get('units_from') == 'unknown' or not doc.properties.get('units'):
+        warnings.append('the model\'s length unit could not be read; the UNITS box is %s: check it'
+                        % (doc.properties.get('units') or 'blank'))
     _annotation_warnings(doc, warnings)
     _faceted_warnings(doc, warnings)
     from .revmarks import problems as rev_mark_problems

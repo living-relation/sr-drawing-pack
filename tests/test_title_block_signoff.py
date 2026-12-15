@@ -69,14 +69,27 @@ def test_approved_by_takes_initials_only():
         execute(doc, 'set_title', {'field': 'approved', 'value': 'Claude'})
 
 
-def test_template_defaults_are_inches_with_standard_sizes_and_no_surface_finish():
-    """Daniel 2026-12-14: inches by default, DRAWN BY, no PROJECTION word, no surface finish, one value size."""
+def test_template_follows_the_model_unit_and_has_standard_sizes_and_no_surface_finish():
+    """Daniel 2026-12-14/15: UNITS and the tolerance note follow the model's unit (never fixed to inches or mm);
+    DRAWN BY, DESCRIPTION, no PROJECTION word, no surface finish, one value size."""
     from sheet2d import annotate, canvas, formats
-    assert field_text('units', {}) == 'inches' and field_text('units', {'units': 'mm'}) == 'mm'
+    assert field_text('units', {'units': 'in'}) == 'inches' and field_text('units', {'units': 'mm'}) == 'mm'
+    assert field_text('units', {}) == '' and field_text('units', {'units': ''}) == ''   # blank until read
     assert formats.value_size('pn', 'ASY-0004') == formats.value_size('units') == formats.VALUE_H
     assert formats.value_size('source', 'x.step') == formats.SOURCE_H < formats.VALUE_H < formats.TITLE_H
     labels = {b['field']: b['label'] for b in default_template('B')['boxes']}
-    assert labels['drawn'] == 'DRAWN BY' and labels['angle'] == ''
-    assert annotate.units_key(None) == 'in' and annotate.block_text({}).startswith('DIMENSIONS ARE IN INCHES')
-    assert 'SURFACE FINISH' not in annotate.block_text({}) + canvas.DEFAULT_TOL
-    assert '.X ±.1' in canvas.DEFAULT_TOL and 'ANGLES ±1°' in canvas.DEFAULT_TOL
+    assert labels['drawn'] == 'DRAWN BY' and labels['angle'] == '' and labels['title'] == 'DESCRIPTION'
+    assert annotate.block_text({'units': 'in'}).startswith('DIMENSIONS ARE IN INCHES')
+    assert annotate.block_text({'units': 'mm'}).startswith('DIMENSIONS ARE IN MILLIMETERS')
+    assert not annotate.block_text({}).startswith('DIMENSIONS ARE IN')       # unit unknown: no guess
+    assert 'SURFACE FINISH' not in annotate.block_text({}) + canvas.default_tol()
+    assert '.X ±.1' in annotate.block_text({'units': 'in'}) and 'ANGLES ±1°' in canvas.default_tol()
+
+
+def test_description_leaves_out_the_part_number():
+    """Daniel 2026-12-15: a number appears only in the part number box, never repeated in the description."""
+    from generate_sheet import description_of
+    assert description_of('FH-200 Filament Holder Assembly v3', 'ASY-0004') == 'Filament Holder Assembly'
+    assert description_of('FH-200_Filament_Holder_Assembly_revA', 'FH-200') == 'Filament Holder Assembly'
+    assert description_of('FH-200 Filament Holder Assembly', '') == 'FH-200 Filament Holder Assembly'
+    assert description_of('Filament Holder', 'ASY-0004') == 'Filament Holder'
