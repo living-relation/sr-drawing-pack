@@ -437,6 +437,19 @@ class Session(object):
         except (KeyError, TypeError) as exc:
             raise ValueError('%s: %s' % (type(exc).__name__, exc))
 
+    def _company_logo(self, a):
+        """The title block's logo box (Daniel 2026-12-15): a picture uploaded here, or the company name as plain
+        text. Saved on this PC with the company formats, so every drawing uses it; not a drawing edit, so no undo.
+        args: data (PNG or SVG data URI) and name to set the picture; text to set the plain-text name; clear true to
+        drop the picture. No args: what is saved."""
+        from sheet2d import formats
+        if any(k in a for k in ('data', 'text', 'clear')):
+            formats.save_company_identity(name=a.get('text'), logo_name=a.get('name'), logo_data=a.get('data'),
+                                          clear_logo=bool(a.get('clear')))
+        saved = formats.company_identity()
+        logo = saved.get('logo') or None
+        return {'text': saved.get('name') or '', 'has_picture': bool(logo), 'picture_name': (logo or {}).get('name') or ''}
+
     def _command(self, name, a):
         if name in agent.AGENT_COMMANDS:
             # The agent helpers (ADR-144): a batch of these same commands, and read-only questions about the sheet.
@@ -540,6 +553,8 @@ class Session(object):
             return execute(copy.deepcopy(self.doc), name, self._engine_args(name, a))['result']
         if name == 'update_views':
             return self._update_views()
+        if name == 'company_logo':
+            return self._company_logo(a)
         if name == 'set_sheet':
             if a.get('sheet') not in [s['id'] for s in self.doc['sheets']]:
                 raise ValueError('no sheet %r' % a.get('sheet'))
@@ -999,6 +1014,8 @@ class Session(object):
         scene['model_changed'] = self.model_changed()
         scene['model_checks'] = self.model_checks()
         scene['units'] = self.doc.get('properties', {}).get('units') or 'mm'
+        scene['company_logo'] = self._company_logo({})
+        scene['units_read'] = bool(self.doc.get('properties', {}).get('units'))
         scene['projection'] = projection
         scene['file'] = {'path': self.path or '', 'name': os.path.basename(self.path) if self.path else '',
                          'dirty': self.dirty}

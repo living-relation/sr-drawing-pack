@@ -1448,6 +1448,30 @@ $('editor-window').addEventListener('change', function () {
   run('set_editor_window', {mode: $('editor-window').value});
 });
 $('add-sheet').addEventListener('click', function () { run('add_sheet'); });
+
+// Company logo (Daniel 2026-12-15): a picture, or the company name as plain text; kept on this PC with the formats.
+function logoInfo(r) {
+  if (!r) return;
+  $('logo-text').value = r.text || '';
+  $('logo-clear').disabled = !r.has_picture;
+  $('logo-info').textContent = r.has_picture ? 'Logo picture: ' + r.picture_name + '. Remove it to show the plain text.'
+    : 'No picture set: the box shows the company name.';
+}
+$('logo-upload').addEventListener('click', function () { $('logo-file').click(); });
+$('logo-file').addEventListener('change', function () {
+  var f = this.files && this.files[0];
+  this.value = '';
+  if (!f) return;
+  var reader = new FileReader();
+  reader.onload = function () { run('company_logo', {data: reader.result, name: f.name}, logoInfo); };
+  reader.readAsDataURL(f);
+});
+$('logo-clear').addEventListener('click', function () { run('company_logo', {clear: true}, logoInfo); });
+$('logo-text').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') run('company_logo', {text: this.value}, logoInfo);
+});
+$('logo-text').addEventListener('change', function () { run('company_logo', {text: this.value}, logoInfo); });
+
 $('remove-sheet').addEventListener('click', function () {
   var name = (scene.sheet.name || scene.sheet.id);
   if (window.confirm('Remove ' + name + ' and everything on it?')) run('remove_sheet', {sheet: scene.sheet.id});
@@ -1610,7 +1634,10 @@ function dimOverlay(svg) {
 
 function dimPanel() {
   var u = scene.units || 'mm';
-  $('units-info').textContent = 'Drawing units: ' + (u === 'in' ? 'inches' : 'millimetres') + ', from the model.';
+  if (document.activeElement !== $('logo-text')) logoInfo(scene.company_logo);
+  $('units-info').textContent = scene.units_read === false
+    ? 'Drawing units: the model\'s unit was not read, so the UNITS box is blank. Check the model.'
+    : 'Drawing units: ' + (u === 'in' ? 'inches' : 'millimetres') + ', from the model.';
   $('smart-dim').classList.toggle('on', !!sd);
   var mc = $('model-changed');
   mc.hidden = !scene.model_changed;

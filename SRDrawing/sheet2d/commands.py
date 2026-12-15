@@ -303,6 +303,7 @@ def _cmd_title_block(doc, args):
     index, sheet = sheet_by_id(doc, args.get('sheet'))
     info = resolved_title(doc, sheet, index + 1, len(doc.sheets))
     return {
+        'company': info.get('company') or '',
         'project': info.get('project') or '',
         'title': info.get('title') or '',
         'pn': info.get('pn') or '',

@@ -54,7 +54,7 @@ def test_sizes_include_ansi_and_metric():
 def test_edit_boxes_logo_and_save(tmp_path):
     tpl = default_template('B')
     assert any(b['field'] == 'tol' for b in tpl['boxes'])
-    assert any(b['label'] == 'COMPANY / PROJECT' for b in tpl['boxes'])
+    assert any(b['label'] == 'PROJECT' for b in tpl['boxes'])
     tpl = move_box(tpl, 'tol', 30, 12)
     tpl = resize_box(tpl, 'tol', 80, 40)
     tol = next(b for b in tpl['boxes'] if b['id'] == 'tol')
@@ -86,7 +86,7 @@ def test_sheet_uses_the_template_for_its_size():
         texts.extend(it[3] for it in sh.items if it[0] == 'tx')
     blob = '\n'.join(texts)
     assert 'CAGE CODE' in blob and '1ABC2' in blob
-    assert 'COMPANY / PROJECT' in blob
+    assert 'COMPANY' in blob and 'PROJECT' in blob
     assert template_for(loaded, 'A3')['size'] == 'A3'
     svg = template_svg(tpl, {'title': 'BRACKET'})
     assert 'data-box="tol"' in svg and 'BRACKET' in svg
@@ -96,7 +96,7 @@ def test_editor_moves_a_box_and_remembers_the_size(tmp_path):
     editor = Editor(str(tmp_path))
     body = editor.command('boot', {})
     assert body['template']['size'] == 'B'
-    assert 'COMPANY / PROJECT' in body['svg']
+    assert 'COMPANY' in body['svg'] and 'PROJECT' in body['svg']
     moved = editor.command('move', {'id': 'title', 'x': 40, 'y': 50})
     title = next(b for b in moved['template']['boxes'] if b['id'] == 'title')
     assert title['x'] == 40 and title['y'] == 50

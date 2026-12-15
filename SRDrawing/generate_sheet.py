@@ -16,7 +16,6 @@ from sheet2d.commands import execute  # noqa: E402
 from sheet2d.meshparts import component_name  # noqa: E402
 from sheet2d.model import DrawingDocument  # noqa: E402
 from sheet2d.render import export_pdf  # noqa: E402
-from sheet2d.settings import company_project  # noqa: E402
 
 _VIEWS = (
     ('v_front', 'FRONT', 24.0, 150.0, 100.0, 60.0),
@@ -139,7 +138,13 @@ def build_drawing(out_dir):
     custom = custom_from_cameras(occurrences.get('named_views'))
     if custom:
         doc.setdefault('properties', {})['model_views'] = custom
-    project = company_project(occurrences.get('company') or '', occurrences.get('project') or '')
+    # The company is the logo box (picture or plain text); the project is its own box (Daniel 2026-12-15).
+    company = (occurrences.get('company') or '').strip()
+    project = (occurrences.get('project') or '').strip()
+    if company.casefold() == project.casefold():
+        project = ''
+    if company:
+        doc = execute(doc, 'set_title', {'field': 'company', 'value': company})['document']
     doc = execute(doc, 'set_title', {'field': 'project', 'value': project})['document']
     if number:
         doc = execute(doc, 'set_title', {'field': 'pn', 'value': number})['document']
