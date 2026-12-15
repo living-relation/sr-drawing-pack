@@ -27,6 +27,13 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-14 · FH-200, AOI · dimension tolerance box and ISO fits (ADR-146)
+- Folder: `2026-12-14-small-wins/` (`fh200-fit.png`, `aoi-fit.png`, script `fit.py.txt`). Cloud, 4 CPU, xvfb.
+- Steps: smart dimension on the top view's biggest hole, `set_dimension_tol` fit_tol H7 +0.025/0; smart dimension on
+  the longest top edge, `set_dimension_tol` fit h9; `agent_render`.
+- Results: FH-200 (mm) `⌀19.45 H7 (+0.025/0)`, `73.65 h9`; AOI (inches) `⌀.224 H7 (+.025/0)`, `13.898 h9`. Fixed in
+  this run: inch drawings kept the leading zero inside the fit's brackets.
+
 ## 2026-12-14 · flange test part, FH-200, AOI · bolt circle, right-click menus, screen-size dots (ADR-145)
 - Folder: `2026-12-14-small-wins/` (`bc-0..4` FH-200 editor screens, Chrome via Playwright, `sw.js.txt`;
   `aoi-bolt-circle.png` from `bc_aoi.py.txt`). Cloud container, 4 CPU, `xvfb-run -a`.

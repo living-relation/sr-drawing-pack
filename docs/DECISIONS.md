@@ -2461,3 +2461,24 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Not done here: ISO fit tolerances on dimensions (next PR).
 - Tests: `tests/test_bolt_circle.py`.
 
+## ADR-146: A dimension's own tolerance in the editor, including ISO 286 fits (2026-12-14, Daniel f1a)
+- Context: build list item 5 asks for ISO fit tolerances on dimensions. The engine already held per-dimension
+  tolerances (pm, dev, limits, basic, ref) but the editor had no way to set one. SOLIDWORKS has both in the dimension
+  PropertyManager's Tolerance/Precision box (help.solidworks.com 2025: "Dimension PropertyManager - Tolerance/
+  Precision": None, Basic, Bilateral, Limit, Symmetric, Fit, Fit with tolerance, Fit (tolerance only)), so per
+  Daniel's f1a rule it is built without a question.
+- Decision:
+  - Engine command `set_dimension_tol` (one undo step): tol null for the general (title block) tolerance, or a
+    tolerance dict. New kind `fit`: `cls` an ISO 286 hole class (H7), shaft class (g6) or both (H7/g6), checked
+    against the ISO 286 letter and grade codes; `show` fit (`25 H7/g6`), fit_tol (`25 H7 (+0.021/0)`) or tol_only
+    (`25 +0.021/0`); `upper` and `lower` signed deviations in drawing units, both shown with the same digits. Inch
+    drawings drop the leading zero as everywhere else.
+  - Editor: the selected dimension's panel gets a Tolerance box with the SOLIDWORKS list (General, Basic, Bilateral,
+    Limit, Symmetric, Reference, Fit, Fit with tolerance, Fit (tolerance only)), a Class field and the value fields
+    each type needs. Angles keep the general tolerance.
+  - The ISO 286 deviation tables are NOT built in: no licensed copy is in reach (ISO 286-2 is a paid standard; its
+    publisher's sample refuses reuse), and repo rules forbid made-up values. The engineer types the deviations for
+    "with tolerance" displays; "Fit" alone needs none. Filling them from the table is in BACKLOG, waiting on a
+    licensed ISO 286-2 copy.
+- Tests: `tests/test_dimension_fits.py`.
+

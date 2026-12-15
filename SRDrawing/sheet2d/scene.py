@@ -288,7 +288,7 @@ def _readouts(doc, sheet):
                     if a.get('kind') in ('circle', 'arc', 'ellipse', 'center')}
             dims.append(dict(common, text=dimension_text(doc, sheet, el), measure=el.get('measure') or 'linear',
                              alt_units=el.get('alt_units') or '', decimals=el.get('decimals'),
-                             alt_decimals=el.get('alt_decimals'),
+                             alt_decimals=el.get('alt_decimals'), tol=el.get('tol'),
                              arc_ends=ends if (el.get('measure') or 'linear') == 'linear' else {}))
         else:
             callouts.append(dict(common, text='\n'.join(hole_callout_lines(el, doc.hole_tol, doc.properties))))

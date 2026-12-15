@@ -109,6 +109,8 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
   the drawing file (`properties.part_type`; an older pick such as `plate` reads as `laser`) and is sent in the
   hand-over record so sparkCAD sets it on the item; command `set_part_type`, one undo step.
 - View quality: the quality every new view starts at; each view's own Quality overrides it (ADR-077).
+- Tolerance (ADR-146): select a dimension; its Tolerance box sets General, Basic, Bilateral, Limit, Symmetric,
+  Reference or an ISO 286 fit (class like H7/g6, with or without typed deviations). Command `set_dimension_tol`.
 - Bolt circle centerline (ADR-145): Dimensions panel > Bolt circle, click 3+ holes of a view, Enter. Right-click a
   view, dimension, note or blank sheet for its menu. Pick dots keep their screen size at any zoom.
 - Agent helpers (ADR-144): four commands for an AI agent or a script, through the same sign-in and undo.

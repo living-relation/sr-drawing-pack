@@ -41,7 +41,7 @@
   .sd-dot { fill: #e0360b; stroke: none; pointer-events: none; }
   .sd-tip { font: 3px sans-serif; fill: #e0360b; pointer-events: none; }
   .sd-prev { opacity: 0.55; pointer-events: none; }
-  #dim-arc[hidden], #dim-arc label[hidden] { display: none; }
+  #dim-arc[hidden], #dim-arc label[hidden], #dim-tol-row[hidden], #dim-tol-row label[hidden] { display: none; }
   svg.sd-on { cursor: crosshair; }
   #model-changed { background: #fff3cd; border: 1px solid #c98400; border-radius: 4px; padding: 6px 8px; margin-bottom: 8px; }
   #model-changed[hidden], #dim-tools[hidden] { display: none; }
@@ -312,6 +312,16 @@ its scale; dimensions and notes follow their model edges, and any whose edge is 
       <div id="dim-arc" class="opt-row" hidden title="Where the dimension meets a circle or arc (SOLIDWORKS arc condition)">
         <label>First end <select id="dim-arc-p1"><option value="center">Centre</option><option value="min">Near side (min)</option><option value="max">Far side (max)</option></select></label>
         <label>Second end <select id="dim-arc-p2"><option value="center">Centre</option><option value="min">Near side (min)</option><option value="max">Far side (max)</option></select></label>
+      </div>
+      <div id="dim-tol-row" class="opt-row" title="Tolerance, like the SOLIDWORKS dimension Tolerance/Precision box (ADR-146). General uses the title block's tolerance.">
+        <label>Tolerance <select id="dim-tol-kind">
+          <option value="">General</option><option value="basic">Basic</option><option value="dev">Bilateral</option>
+          <option value="limits">Limit</option><option value="pm">Symmetric</option><option value="ref">Reference</option>
+          <option value="fit">Fit</option><option value="fit_tol">Fit with tolerance</option><option value="tol_only">Fit (tolerance only)</option>
+        </select></label>
+        <label id="dim-tol-cls-l">Class <input id="dim-tol-cls" type="text" size="7" placeholder="H7/g6" title="ISO 286: a hole class (H7), a shaft class (g6) or both (H7/g6)"></label>
+        <label id="dim-tol-a-l"><span id="dim-tol-a-t">+</span> <input id="dim-tol-a" type="number" step="0.001" style="width:70px"></label>
+        <label id="dim-tol-b-l"><span id="dim-tol-b-t">&minus;</span> <input id="dim-tol-b" type="number" step="0.001" style="width:70px"></label>
       </div>
       <div class="actions"><button id="dim-delete" type="button" title="Delete key">Delete</button></div>
     </div>
