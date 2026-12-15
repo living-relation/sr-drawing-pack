@@ -267,7 +267,7 @@ def test_sample_pdf_is_two_size_b_sheets(tmp_path):
     assert not _pdf_has(raw, 'DRAFT')
     assert b'+DejaVuSans' in raw
     assert b'/FontFile2' in raw
-    assert 'BREAK SHARP EDGES' not in D.DEFAULT_TOL
+    assert 'BREAK SHARP EDGES' not in D.default_tol()
 
 
 def test_draft_pdf_marks_every_page(tmp_path):
@@ -326,6 +326,7 @@ def test_sheet2d_imports_nothing_fusion_cannot_bundle():
 
 def test_symbols_embed_and_missing_glyphs_warn(tmp_path):
     doc, _info = _go(None, 'add_sheet', id='s1')
+    doc, _info = _go(doc, 'set_drawing_units', units='mm', source='fusion')
     doc, _info = _go(doc, 'add_note', key='n1', text='HOLE \u2300 6.0, \u2264 10, \u2265 4')
     doc, _info = _go(doc, 'place_notes', id='notes', sheet='s1', x=20, y=200)
     path = str(tmp_path / 'symbols.pdf')
@@ -339,12 +340,12 @@ def test_symbols_embed_and_missing_glyphs_warn(tmp_path):
 
 
 def test_default_tolerance_has_no_edge_break_line():
-    assert 'BREAK SHARP EDGES' not in D.DEFAULT_TOL
+    assert 'BREAK SHARP EDGES' not in D.default_tol()
     sh = D.Sheet()
     D.draw_frame(sh, {
         'project': 'P', 'title': 'T', 'pn': 'N', 'rev': 'A', 'material': 'SEE BOM',
         'scale': '1:1', 'drawn': 'DG', 'date': '2026-11-19', 'source': 'a.step',
-        'tol': 'BREAK SHARP EDGES 0.2-0.4\n' + D.DEFAULT_TOL, 'revlog': [],
+        'tol': 'BREAK SHARP EDGES 0.2-0.4\n' + D.default_tol(), 'revlog': [],
     }, 1, 1)
     texts = '\n'.join(it[3] for it in sh.items if it[0] == 'tx')
     assert 'BREAK SHARP EDGES 0.2-0.4' in texts
@@ -367,7 +368,7 @@ def test_long_tolerance_line_wraps_inside_the_block():
 
 
 def test_default_tolerance_keeps_its_lines():
-    assert D.tol_lines(None) == D.DEFAULT_TOL.split('\n')
+    assert D.tol_lines(None) == D.default_tol().split('\n')
     assert len(D.tol_lines(None)) <= D.tol_max_lines()
 
 

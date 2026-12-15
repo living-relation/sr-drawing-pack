@@ -46,6 +46,7 @@ def test_a_draft_file_moves_to_the_part_number_once_numbered(tmp_path):
 def _doc(pn=''):
     doc, _ = _go(None, 'add_sheet', id='s1')
     doc, _ = _go(doc, 'set_title', field='title', value='BRACKET')
+    doc, _ = _go(doc, 'set_drawing_units', units='mm', source='fusion')     # the unit comes from the model
     if pn:
         doc, _ = _go(doc, 'set_title', field='pn', value=pn)
     return doc

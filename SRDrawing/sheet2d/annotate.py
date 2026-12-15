@@ -50,8 +50,9 @@ DEFAULT_ANGLE_TOL = 1.0
 
 
 def units_key(units):
-    u = str(units or 'in').strip().lower()
-    return 'mm' if u in ('mm', 'millimeter', 'millimeters', 'millimetre', 'millimetres') else 'in'
+    # Only the math needs an answer when the model's unit is unknown: the engine's own mm. Nothing shows it.
+    u = str(units or 'mm').strip().lower()
+    return 'in' if u in ('in', 'inch', 'inches') else 'mm'
 
 
 def normalize_tiers(tiers):
@@ -106,7 +107,9 @@ def block_text(props):
     inch = units_key(props.get('units')) == 'in'
     tiers = block_tiers(props)
     parts = ['%s \u00b1%s' % (_tier_pattern(t['decimals'], inch), fmt_tol_value(t['value'], inch)) for t in tiers]
-    lines = ['DIMENSIONS ARE IN %s' % ('INCHES' if inch else 'MILLIMETERS'), 'TOLERANCES:']
+    # The unit line follows the model's unit (ADR-135); with no unit read it is left out, never guessed.
+    lines = ['DIMENSIONS ARE IN %s' % ('INCHES' if inch else 'MILLIMETERS')] if props.get('units') else []
+    lines.append('TOLERANCES:')
     row = '  '
     for p in parts:
         if len(row) + len(p) > 34 and row.strip():
@@ -501,7 +504,7 @@ def hole_callout_lines(el, hole_tol, props=None):
     if el.get('feature'):
         # Recognised from the model by the smart dimension tool (ADR-135): the ISO note of that hole.
         from .features import hole_note
-        lines = hole_note(el['feature'], (props or {}).get('units') or 'in', count)
+        lines = hole_note(el['feature'], (props or {}).get('units') or 'mm', count)
     elif thread:
         tap = el.get('tap_drill')
         if tap not in (None, ''):
