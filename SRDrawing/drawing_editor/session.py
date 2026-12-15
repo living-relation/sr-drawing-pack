@@ -275,7 +275,7 @@ class Session(object):
         return doc, out['result']
 
     def _explode_done(self, doc, a):
-        """The 3D explode window's Done (ADR-129): its steps and turns, and with `angle` ({toward, up}, model axes,
+        """The 3D explode window's Done (ADR-129): its steps, and with `angle` ({toward, up}, model axes,
         "Use this angle", ADR-142) the view is drawn from the window's own viewing direction, in one undo step."""
         angle = a.get('angle')
         if angle:

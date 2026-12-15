@@ -67,8 +67,7 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
   dragging a picked part along a model axis adds one step (X/Y/Z switch, Shift 5 mm, Esc cancels). Step list (axis,
   length, order, delete), Back to planner steps, per-part explode line (as mode / always / never), Undo / Redo. Done
   sends `set_explode_steps` and the view is drawn again; Cancel changes nothing. Data: `explode_editor_data`.
-  A handle on the selection (ADR-142): arrows move along an axis, rings turn the parts about their own centres
-  (1 degree, Shift 15); Turns list and Clear turns. **Use this angle** keeps the window's viewing direction and Done
+  A handle on the selection (ADR-142): arrows move along an axis; parts never turn. **Use this angle** keeps the window's viewing direction and Done
   draws the sheet view from it (same undo step).
 - Views: drag to move. Projected views follow their parent. A view projected left or right of its parent slides
   only left-right; above or below, only up-down. A dashed blue line shows a live link.
