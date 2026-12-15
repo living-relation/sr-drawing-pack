@@ -1613,6 +1613,7 @@ function dimPanel() {
   $('dim-text').textContent = (dim || hole).text + ((dim || hole).lost ? '\nIts model edge is gone: pick it again or delete it.' : '');
   ['dim-alt', 'dim-dec', 'dim-alt-dec'].forEach(function (id) { $(id).disabled = !dim; });
   dimArcEnds(dim);
+  dimTolShow(dim);
   if (dim) {
     $('dim-alt').value = dim.alt_units || '';
     $('dim-dec').value = dim.decimals == null ? '' : dim.decimals;
@@ -2712,3 +2713,59 @@ function sheetMenu(svg, e) {
     acts[act]();
   };
 }
+
+
+// ---- A dimension's tolerance, like the SOLIDWORKS Tolerance/Precision box (ADR-146) ----
+// Bilateral and Limit take + and - as sizes; a fit takes ISO 286 class and its signed upper and lower deviations,
+// typed (the ISO 286 tables are not built in).
+function dimTolKind(t) {
+  if (!t) return '';
+  if (t.kind === 'fit') return t.show === 'fit' ? 'fit' : t.show;
+  return t.kind;
+}
+
+function dimTolFields(kind) {
+  var fit = kind === 'fit' || kind === 'fit_tol' || kind === 'tol_only';
+  $('dim-tol-cls-l').hidden = !fit;
+  var two = kind === 'dev' || kind === 'limits' || kind === 'fit_tol' || kind === 'tol_only';
+  $('dim-tol-a-l').hidden = !(two || kind === 'pm');
+  $('dim-tol-b-l').hidden = !two;
+  $('dim-tol-a-t').textContent = kind === 'pm' ? '±' : (fit ? 'Upper' : '+');
+  $('dim-tol-b-t').textContent = fit ? 'Lower' : '−';
+}
+
+function dimTolShow(dim) {
+  var row = $('dim-tol-row');
+  row.hidden = !dim || dim.measure === 'angle';
+  if (row.hidden) return;
+  var t = dim.tol || null, kind = dimTolKind(t);
+  if (document.activeElement !== $('dim-tol-kind')) $('dim-tol-kind').value = kind;
+  dimTolFields(kind);
+  var a = '', b = '';
+  if (t && t.kind === 'pm') a = t.value;
+  else if (t && (t.kind === 'dev' || t.kind === 'limits') && t.plus != null) { a = t.plus; b = t.minus; }
+  else if (t && (t.kind === 'limits' || t.kind === 'fit') && t.upper != null) { a = t.upper; b = t.lower; }
+  if (document.activeElement !== $('dim-tol-a')) $('dim-tol-a').value = a;
+  if (document.activeElement !== $('dim-tol-b')) $('dim-tol-b').value = b;
+  if (document.activeElement !== $('dim-tol-cls')) $('dim-tol-cls').value = (t && t.cls) || '';
+}
+
+function dimTolApply() {
+  var kind = $('dim-tol-kind').value;
+  dimTolFields(kind);
+  var a = $('dim-tol-a').value, b = $('dim-tol-b').value, cls = $('dim-tol-cls').value.trim();
+  var tol = null;
+  if (kind === 'basic' || kind === 'ref') tol = {kind: kind};
+  else if (kind === 'pm') { if (a === '') return; tol = {kind: 'pm', value: +a}; }
+  else if (kind === 'dev' || kind === 'limits') { if (a === '' && b === '') return; tol = {kind: kind, plus: +(a || 0), minus: +(b || 0)}; }
+  else if (kind === 'fit' || kind === 'fit_tol' || kind === 'tol_only') {
+    if (!cls) { $('dim-tol-cls').focus(); return; }
+    tol = {kind: 'fit', cls: cls, show: kind};
+    if (kind !== 'fit') { if (a === '' || b === '') return; tol.upper = +a; tol.lower = +b; }
+  }
+  run('set_dimension_tol', {id: selDim, tol: tol});
+}
+
+['dim-tol-kind', 'dim-tol-a', 'dim-tol-b', 'dim-tol-cls'].forEach(function (id) {
+  $(id).addEventListener('change', dimTolApply);
+});

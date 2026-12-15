@@ -131,6 +131,7 @@ COMMAND_DOCS = {
     'set_arc_condition': 'Where a distance dimension meets a circle or arc (ADR-137, SOLIDWORKS arc condition): id, end p1 or p2, cond center, min (near side) or max (far side).',
     'snap_at': 'What a smart-dimension click at x, y would pick (sheet mm), what it is recognised as and whether one pick is enough (alone). Changes nothing.',
     'place_center_mark': 'Put an ISO center mark on the circle or arc at x, y of a view.',
+    'set_dimension_tol': 'A dimension\'s own tolerance (ADR-146): tol null for the general tolerance, or {kind: pm (value), dev (plus, minus), limits (plus, minus or upper, lower), basic, ref, fit (cls like H7, g6 or H7/g6; show fit, fit_tol or tol_only; upper and lower signed deviations, typed)}; optional decimals.',
     'place_bolt_circle': 'Bolt circle centerline (ADR-145): picks, 3 or more sheet points [{x, y}] on holes of one view; a chain circle through their centres, a centre cross and a radial chain line through each hole. Follows the view.',
     'delete_bolt_circle': 'Delete a bolt circle centerline. Args: id.',
     'delete_center_mark': 'Delete a center mark. Missing id is a no-op.',
@@ -1807,6 +1808,7 @@ COMMANDS = {
     'smart_preview': _smart('cmd_smart_preview'),
     'set_arc_condition': _smart('cmd_set_arc_condition'),
     'place_center_mark': _smart('cmd_place_center_mark'),
+    'set_dimension_tol': _smart('cmd_set_dimension_tol'),
     'place_bolt_circle': _bolt('cmd_place_bolt_circle'),
     'delete_bolt_circle': _bolt('cmd_delete_bolt_circle'),
     'delete_center_mark': _smart('cmd_delete_center_mark'),
@@ -1910,6 +1912,7 @@ snap_at = _bind('snap_at')
 smart_preview = _bind('smart_preview')
 set_arc_condition = _bind('set_arc_condition')
 place_center_mark = _bind('place_center_mark')
+set_dimension_tol = _bind('set_dimension_tol')
 place_bolt_circle = _bind('place_bolt_circle')
 delete_bolt_circle = _bind('delete_bolt_circle')
 delete_center_mark = _bind('delete_center_mark')
