@@ -2411,6 +2411,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - **Description never repeats the part number (2026-12-15):** when the part number box has a number, a number the
     design name starts with ("FH-200 Filament Holder Assembly") is left out of the description
     (`generate_sheet.description_of`). Without a part number the name stays whole.
+  - **Source (2026-12-15):** SOURCE shows the model's full file name as Fusion has it, with `.f3d`, minus Fusion's
+    ` v12` version suffix (`generate_sheet.source_file_name`); not the name of the STEP copy the flow exports.
   - **Material:** an assembly shows SEE BOM; a part shows its Fusion material (the component's `material`).
   - **Fonts:** one value size (`VALUE_H` 3.2) for every box, the title larger, the part number always bold, the
     source file name smaller (`SOURCE_H` 2.2). `formats.value_size` is the one place that decides.
@@ -2538,15 +2540,17 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   approval dates back with `reexport` `revlog_dates` so the vault's drawing file keeps them (BACKLOG).
 - Tests: `tests/test_rev_marks.py`.
 
-## ADR-149: Title block company box: a logo picture or plain text; PROJECT is its own box (2026-12-15, Daniel)
+## ADR-149: Title block top row is the company: a logo picture or plain text; no PROJECT box (2026-12-15, Daniel)
 - Context: Daniel pinned the SPARK ROBOTIC text and asked for the company logo: upload a picture of the logo (company
   font in the picture) or use plain text, either. The block had an empty logo box and a COMPANY / PROJECT text box.
   He picked "Logo left, project right" on the coordinator's card, which is also the OK by name for the editor control
   (ADR-072).
 - Decision:
-  - The left box (`logo`, label COMPANY) shows the uploaded picture, else the company name in bold text. The right
-    box is PROJECT only. New drawing property `company` (set from the design's company at generation; `project` no
-    longer holds "Company / Project").
+  - The `logo` box (label COMPANY) shows the uploaded picture, else the company name in bold text. First cut had it
+    on the left with a PROJECT box on the right; Daniel then said (pin on company-logo.png) "I want this whole top
+    line to be the company logo, and company name. No project": the box now spans the full block width and the
+    built-in template has no PROJECT box. New drawing property `company` (set from the design's company at
+    generation). The `project` field stays valid for saved company formats that still have a PROJECT box.
   - The picture and the plain-text name are saved on this PC beside the company formats, in `company.json` in the
     formats folder (`formats.company_identity`, `save_company_identity`), so every size and every drawing uses
     them; until the vault serves formats (ADR-097) this is the only place. PNG or SVG, under 1 MB; a drawing's own

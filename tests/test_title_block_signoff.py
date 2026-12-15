@@ -93,3 +93,10 @@ def test_description_leaves_out_the_part_number():
     assert description_of('FH-200_Filament_Holder_Assembly_revA', 'FH-200') == 'Filament Holder Assembly'
     assert description_of('FH-200 Filament Holder Assembly', '') == 'FH-200 Filament Holder Assembly'
     assert description_of('Filament Holder', 'ASY-0004') == 'Filament Holder'
+
+
+def test_source_is_the_models_full_file_name():
+    """Daniel 2026-12-15: SOURCE is tied to the model's full file name, not the STEP copy's name."""
+    from generate_sheet import source_file_name
+    assert source_file_name('FH-200 Filament Holder Assembly v3') == 'FH-200 Filament Holder Assembly.f3d'
+    assert source_file_name('Bracket') == 'Bracket.f3d' and source_file_name('') == ''

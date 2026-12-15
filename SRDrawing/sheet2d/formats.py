@@ -91,10 +91,9 @@ def default_template(size='B', continuation=False):
         return {'id': bid, 'x': round(x, 3), 'y': round(y, 3), 'w': round(w, 3),
                 'h': round(h, 3), 'field': field, 'label': label}
 
-    logo_w = 52 * scale
     boxes = [
-        box('logo', x0, y1 - 10 * scale, logo_w, 10 * scale, 'logo', 'COMPANY'),
-        box('project', x0 + logo_w, y1 - 10 * scale, block_w - logo_w, 10 * scale, 'project', 'PROJECT'),
+        # The whole top row is the company: the logo picture, or the company name as plain text (Daniel 2026-12-15).
+        box('logo', x0, y1 - 10 * scale, block_w, 10 * scale, 'logo', 'COMPANY'),
         box('title', x0, y1 - 24 * scale, block_w, 14 * scale, 'title', 'DESCRIPTION'),
         box('pn', x0, y1 - 34 * scale, 90 * scale, 10 * scale, 'pn', 'PART / DWG NO.'),
         box('rev', x0 + 90 * scale, y1 - 34 * scale, 20 * scale, 10 * scale, 'rev', 'REV'),
@@ -122,8 +121,8 @@ def _continuation_template(size):
     first = default_template(size)
     by_id = {b['id']: b for b in first['boxes']}
     tol = dict(by_id['tol'])
-    x0 = float(by_id['project']['x'])
-    block_w = float(by_id['project']['w'])
+    x0 = float(by_id['logo']['x'])
+    block_w = float(by_id['logo']['w'])
     row = float(by_id['pn']['h'])
     y0 = float(tol['y'])
     k = block_w / 178.0
@@ -471,7 +470,7 @@ def template_svg(template, info=None, sheet_no=1, n_sheets=1):
             parts.append(
                 '<text x="%.3f" y="%.3f" font-size="%.2f" font-family="sans-serif" fill="#111" '
                 'text-anchor="middle" dominant-baseline="central">%s</text>'
-                % (x + place['x'], top + (h - place['y']), place['size'], _esc(value.split('\n')[0][:48])))
+                % (x + place['x'], top + (h - place['y']), place['size'], _esc(value.split('\n')[0][:120])))
     parts.append('</svg>')
     return ''.join(parts)
 
