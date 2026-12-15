@@ -300,6 +300,15 @@ its scale; dimensions and notes follow their model edges, and any whose edge is 
         </div>
       </div>
     </div>
+    <h2>Title block</h2>
+    <p class="muted">The company box shows your logo picture, or the company name as plain text. It is saved on this PC with your company formats, so every drawing uses it.</p>
+    <div class="scale-row"><span>Company name</span><input id="logo-text" type="text" maxlength="60" style="width:150px" placeholder="plain-text logo" title="Shown in the logo box when no picture is set. Enter applies it"></div>
+    <div class="actions">
+      <button id="logo-upload" type="button" title="Choose a PNG or SVG picture of your logo (draw it in your company font first). It replaces the plain text">Upload logo picture&hellip;</button>
+      <button id="logo-clear" type="button" title="Go back to the plain-text company name">Remove picture</button>
+      <input id="logo-file" type="file" accept="image/png,image/svg+xml,.png,.svg" hidden>
+    </div>
+    <p id="logo-info" class="muted"></p>
     <h2>Dimensions</h2>
     <p id="units-info" class="muted"></p>
     <div class="actions">

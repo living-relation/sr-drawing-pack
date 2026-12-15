@@ -2537,3 +2537,22 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - To do outside this repo (IAP, Daniel merges): stamp `revdate` with the approval date at release, and send the
   approval dates back with `reexport` `revlog_dates` so the vault's drawing file keeps them (BACKLOG).
 - Tests: `tests/test_rev_marks.py`.
+
+## ADR-149: Title block company box: a logo picture or plain text; PROJECT is its own box (2026-12-15, Daniel)
+- Context: Daniel pinned the SPARK ROBOTIC text and asked for the company logo: upload a picture of the logo (company
+  font in the picture) or use plain text, either. The block had an empty logo box and a COMPANY / PROJECT text box.
+  He picked "Logo left, project right" on the coordinator's card, which is also the OK by name for the editor control
+  (ADR-072).
+- Decision:
+  - The left box (`logo`, label COMPANY) shows the uploaded picture, else the company name in bold text. The right
+    box is PROJECT only. New drawing property `company` (set from the design's company at generation; `project` no
+    longer holds "Company / Project").
+  - The picture and the plain-text name are saved on this PC beside the company formats, in `company.json` in the
+    formats folder (`formats.company_identity`, `save_company_identity`), so every size and every drawing uses
+    them; until the vault serves formats (ADR-097) this is the only place. PNG or SVG, under 1 MB; a drawing's own
+    saved format picture wins.
+  - Editor: a "Title block" panel (company name, Upload logo picture, Remove picture), command `company_logo`
+    (Engineers only, like every command; not a drawing edit, so no undo).
+- Not built: the vault serving the logo to every PC (with the formats); a logo scanner for the font.
+- Tests: `tests/test_company_logo.py`.
+

@@ -96,7 +96,7 @@ def test_generate_writes_a_sheet_from_the_read_folder(tmp_path):
     from sheet2d.drawingfile import read_drawing_file
     assert os.path.basename(result['drawing']) == 'DRAFT-BRACKET V3.srdrawing'  # no part number yet (ADR-075)
     doc = read_drawing_file(result['drawing'], register=False)['document']
-    assert doc['properties']['project'] == 'Spark Robotic / Rig 4'
+    assert doc['properties']['company'] == 'Spark Robotic' and doc['properties']['project'] == 'Rig 4'
     assert doc['properties']['title'] == 'BRACKET V3'
     rows = {(r['desc'], r['qty'], r['pn']) for r in doc['bom']}
     assert rows == {('Bracket', 2, ''), ('Lid', 1, '')}

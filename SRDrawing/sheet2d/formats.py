@@ -93,8 +93,8 @@ def default_template(size='B', continuation=False):
 
     logo_w = 52 * scale
     boxes = [
-        box('logo', x0, y1 - 10 * scale, logo_w, 10 * scale, 'logo', ''),
-        box('project', x0 + logo_w, y1 - 10 * scale, block_w - logo_w, 10 * scale, 'project', 'COMPANY / PROJECT'),
+        box('logo', x0, y1 - 10 * scale, logo_w, 10 * scale, 'logo', 'COMPANY'),
+        box('project', x0 + logo_w, y1 - 10 * scale, block_w - logo_w, 10 * scale, 'project', 'PROJECT'),
         box('title', x0, y1 - 24 * scale, block_w, 14 * scale, 'title', 'DESCRIPTION'),
         box('pn', x0, y1 - 34 * scale, 90 * scale, 10 * scale, 'pn', 'PART / DWG NO.'),
         box('rev', x0 + 90 * scale, y1 - 34 * scale, 20 * scale, 10 * scale, 'rev', 'REV'),
@@ -168,7 +168,8 @@ def field_text(field, info, sheet_no=1, n_sheets=1, static=''):
     if field == 'tol':
         return info.get('tol') or ''
     if field == 'logo':
-        return ''
+        # Plain-text logo: the company name. An uploaded image replaces it (the drawing code skips the text then).
+        return (info.get('company') or '').strip() or company_identity().get('name') or ''
     if field in ('drawn', 'approved'):
         # Initials, then the date they signed.
         who = str(info.get(field) or '').strip()
@@ -306,7 +307,66 @@ def template_for(document, size, continuation=False):
     found = (document.get('formats') or {}).get(key) if isinstance(document, dict) else None
     if found is None and document is not None and not isinstance(document, dict):
         found = (getattr(document, 'formats', None) or {}).get(key)
-    return found or company_template(size, continuation) or default_template(size, continuation)
+    template = found or company_template(size, continuation) or default_template(size, continuation)
+    return with_company_logo(template)
+
+
+COMPANY_FILE = 'company.json'
+LOGO_MAX_BYTES = 1_500_000
+
+
+def company_path(environ=None):
+    return os.path.join(formats_dir(environ), COMPANY_FILE)
+
+
+def company_identity(environ=None):
+    """{'name': text, 'logo': {'name', 'data', 'kind'} or None} saved with this PC's company formats (Daniel
+    2026-12-15: the logo is an uploaded picture, or the company name as plain text). {} when nothing is saved; a
+    damaged file counts as none."""
+    path = company_path(environ)
+    if not os.path.isfile(path):
+        return {}
+    try:
+        with open(path, encoding='utf-8') as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def save_company_identity(name=None, logo_name=None, logo_data=None, clear_logo=False, environ=None):
+    """Save the company name (plain-text logo) and/or the logo picture (PNG or SVG data URI or SVG text).
+    Returns what is now saved. A picture over LOGO_MAX_BYTES or of another type is refused."""
+    current = dict(company_identity(environ))
+    if name is not None:
+        current['name'] = str(name).strip()[:60]
+    if clear_logo:
+        current['logo'] = None
+    if logo_data:
+        data = str(logo_data)
+        if len(data) > LOGO_MAX_BYTES:
+            raise ValueError('the logo picture is too big: keep it under 1 MB')
+        is_svg = '<svg' in data[:400].lower() or data.startswith('data:image/svg')
+        if not (is_svg or data.startswith('data:image/png')):
+            raise ValueError('the logo must be a PNG or SVG picture')
+        current['logo'] = {'name': logo_name or 'logo', 'data': data, 'kind': 'svg' if is_svg else 'png'}
+    path = company_path(environ)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w', encoding='utf-8', newline='\n') as handle:
+        json.dump(current, handle, indent=1)
+        handle.write('\n')
+    return current
+
+
+def with_company_logo(template):
+    """The template with the company's saved logo picture fitted into its logo box, unless the template has its own
+    picture. Text-only company (no picture): the template is returned as it is and the box shows the name."""
+    if template.get('logo') or not any(b.get('field') == 'logo' for b in template.get('boxes') or []):
+        return template
+    logo = (company_identity() or {}).get('logo')
+    if not logo or not logo.get('data'):
+        return template
+    return set_logo(template, logo.get('name'), logo['data'])
 
 
 def formats_dir(environ=None):
@@ -402,7 +462,9 @@ def template_svg(template, info=None, sheet_no=1, n_sheets=1):
             '<text x="%.3f" y="%.3f" font-size="%.2f" font-family="sans-serif" fill="#666">%s</text>'
             % (x + 1.0, top + LABEL_TOP_GAP + LABEL_H * 0.92, LABEL_H, _esc(box.get('label') or '')))
         value = field_text(box.get('field'), info, sheet_no, n_sheets, box.get('text') or '')
-        bold = box.get('field') in ('project', 'title', 'pn', 'rev', 'size')
+        if box.get('field') == 'logo' and logo:
+            value = ''          # the picture is the logo
+        bold = box.get('field') in ('logo', 'project', 'title', 'pn', 'rev', 'size')
         preferred = value_size(box.get('field'), value)
         place = None if box.get('field') in ('angle', 'tol') else value_place(w, h, value, preferred, bold)
         if place:
@@ -430,6 +492,8 @@ def draw_template(sheet, template, info, sheet_no, n_sheets):
         sheet.pl([(x, y), (x + w, y), (x + w, y + h), (x, y + h)], 'thin', closed=True)
         field = box.get('field')
         label = box.get('label') or ''
+        if field == 'logo' and template.get('logo'):
+            label = ''          # the picture fills the box
         if field == 'angle' and label in ('3RD ANGLE', '1ST ANGLE'):
             label = projection_text(info)
         sheet.txt(x + 1, y + h - LABEL_TOP_GAP, label, h=LABEL_H, ha='left', va='top')
@@ -443,7 +507,9 @@ def draw_template(sheet, template, info, sheet_no, n_sheets):
                       h=TOL_H, ha='left', va='top')
             continue
         value = field_text(field, info, sheet_no, n_sheets, box.get('text') or '')
-        bold = field in ('project', 'title', 'pn', 'rev', 'size')
+        if field == 'logo' and template.get('logo'):
+            value = ''
+        bold = field in ('logo', 'project', 'title', 'pn', 'rev', 'size')
         preferred = value_size(field, value)
         place = value_place(w, h, value, preferred, bold)
         if place:

@@ -37,7 +37,8 @@ def build_sample():
     doc, _result = _run(None, 'add_sheet', id='s1', name='Sheet 1')
     doc, _result = _run(doc, 'add_sheet', id='s2', name='Sheet 2', scale='AS SHOWN')
     fields = (
-        ('project', 'SPARK ROBOTIC'),
+        ('company', 'SPARK ROBOTIC'),
+        ('project', ''),
         ('title', 'SAMPLE BRACKET ASSEMBLY'),
         ('pn', 'SR-SAMPLE-100'),
         ('material', 'SEE BOM'),
