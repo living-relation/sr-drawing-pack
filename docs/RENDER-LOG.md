@@ -27,6 +27,20 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-15 · FH-200, AOI, sample · rev markers and New Rev (ADR-148)
+- Folder: `2026-12-15-rev-markers/` (before/after sheet 1 of each, the editor with New Rev and markers, the check script).
+- Input: the FH-200 and AOI drawing files made 2026-12-11 (`DRAFT-FH200.srdrawing`, `DRAFT-AOI.srdrawing`, real XQ
+  view lines; sha256 checked after the copy), the engine's sample drawing. No STEP needed: markers do not change lines.
+- Machine: cloud container (Linux, 4 cores), branch `claude/project-thread-nye0oa`.
+- Steps per drawing: New Rev A (approved), New Rev B, then a rev-B marker on a balloon, on the trimetric view's centre
+  and on BOM row 1.
+- Times: 0.05 to 0.11 s per marker (free-spot search over every drawn line and text).
+- Result: every marker clear of every line, text, block and the border (checked with the same grid); markers sit by
+  their balloon, in clear space in the view, and at the top-left corner of the BOM next to row 1. Editor: New Rev form,
+  row shows "(draft)" date, Rev marker clicks placed markers, Save to vault refused while a rev had none.
+- Not run: the FH-201 part slot (no part drawing file on hand); the display modes are unchanged by this work.
+- Open: none for markers. Seen, not from this work: AOI balloon 130 touches the rev log (an existing layout warning).
+
 ## 2026-12-14 · FH-200, AOI · dimension tolerance box and ISO fits (ADR-146)
 - Folder: `2026-12-14-small-wins/` (`fh200-fit.png`, `aoi-fit.png`, script `fit.py.txt`). Cloud, 4 CPU, xvfb.
 - Steps: smart dimension on the top view's biggest hole, `set_dimension_tol` fit_tol H7 +0.025/0; smart dimension on

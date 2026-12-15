@@ -110,6 +110,10 @@ def render_sheets(doc):
             elif kind == 'text_note':
                 from .richtext import draw_text_note
                 draw_text_note(canvas, el)
+            elif kind == 'rev_mark':
+                from .revmarks import draw_rev_mark, mark_xy   # ADR-148: follows what it marks
+                mx, my = mark_xy(doc, sheet, el)
+                draw_rev_mark(canvas, mx, my, el.get('rev') or '')
             elif kind == 'note_flag':
                 number = note_number(doc, el.get('note_key'))
                 if number is not None:

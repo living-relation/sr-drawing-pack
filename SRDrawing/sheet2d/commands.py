@@ -52,6 +52,8 @@ from .render import dimension_text, export_pdf as write_document_pdf
 
 API_ID = 'srDrawingPdfSheetApi'
 
+from .revmarks import COMMANDS as _REV_COMMANDS, DOCS as _REV_DOCS, follow as _follow_rev_marks
+
 COMMAND_DOCS = {
     'list_commands': 'Names and one-line summaries of every command.',
     'add_sheet': 'Add a sheet (same size as the others). Pass id to make a retry return the same sheet.',
@@ -147,6 +149,7 @@ COMMAND_DOCS = {
     'save_drawing_file': 'Write the editable drawing file (<part number>.srdrawing): the drawing, every view\'s lines, and the STEP fingerprint.',
     'open_drawing_file': 'Replace this drawing with a .srdrawing file. Its view lines are loaded, so no STEP is needed.',
 }
+COMMAND_DOCS.update(_REV_DOCS)
 
 
 def execute(document, command, args=None):
@@ -170,6 +173,7 @@ def execute(document, command, args=None):
     # Annotations tied to a view follow it after any change (ADR-135).
     from .anchors import reanchor
     reanchor(doc)
+    _follow_rev_marks(doc)    # rev markers follow what they mark (ADR-148)
     return {'document': doc.to_dict(), 'result': result}
 
 
@@ -1826,6 +1830,7 @@ COMMANDS = {
     'save_drawing_file': _cmd_save_drawing_file,
     'open_drawing_file': _cmd_open_drawing_file,
 }
+COMMANDS.update(_REV_COMMANDS)   # New Rev and rev markers (ADR-098, ADR-148)
 
 
 def _bind(name):
@@ -1927,3 +1932,11 @@ set_projection = _bind('set_projection')
 set_view_style = _bind('set_view_style')
 save_drawing_file = _bind('save_drawing_file')
 open_drawing_file = _bind('open_drawing_file')
+new_rev = _bind('new_rev')
+new_rev_info = _bind('new_rev_info')
+edit_rev_desc = _bind('edit_rev_desc')
+approve_rev = _bind('approve_rev')
+place_rev_mark = _bind('place_rev_mark')
+move_rev_mark = _bind('move_rev_mark')
+delete_rev_mark = _bind('delete_rev_mark')
+rev_marks = _bind('rev_marks')

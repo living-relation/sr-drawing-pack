@@ -129,6 +129,8 @@ function draw() {
   if (sec) { svg.classList.add('sec-on'); secDraw(); }
   noteOverlay(svg);
   if (noteTool) { svg.classList.add('note-on'); noteDraw(); }
+  revOverlay(svg);
+  if (revTool) svg.classList.add('revmark-on');
   svg.addEventListener('dblclick', function (e) {
     if (sec) { e.preventDefault(); secFinish(); }
     else if (bc) { e.preventDefault(); bcFinish(); }
@@ -152,6 +154,7 @@ function draw() {
   scales();
   dimPanel();
   notePanel();
+  revPanel();
   rtFill();
   part();
   list();
@@ -244,6 +247,8 @@ function onDown(e) {
   if (exDraw) { exClick(svg, e); e.preventDefault(); return; }
   if (sec) { secClick(svg, e); e.preventDefault(); return; }
   if (noteTool) { noteClick(svg, e); e.preventDefault(); return; }
+  var revHit = e.target.closest('[data-revmark]');
+  if (revTool && !revHit) { revClick(svg, e); e.preventDefault(); return; }
   if (balMode && !e.target.closest('[data-balloon]')) { balClick(svg, e); e.preventDefault(); return; }
   if (sd) { sdClick(svg, e); e.preventDefault(); return; }
   if (bc) { bcClick(svg, e); e.preventDefault(); return; }
@@ -255,7 +260,10 @@ function onDown(e) {
   if (!balloon) balSel = null;
   var row = e.target.closest('[data-key]');
   var start = point(svg, e);
-  if (head) {
+  if (revHit) {
+    var m0 = revMarkById(revHit.getAttribute('data-revmark'));
+    drag = {mode: 'rev', id: m0.id, x: m0.x, y: m0.y, start: start, last: start, moved: false};
+  } else if (head) {
     drag = {mode: 'bom', id: head.getAttribute('data-drag'), x1: parseFloat(head.getAttribute('data-x1')),
             ytop: parseFloat(head.getAttribute('data-ytop')), start: start, last: start, moved: false};
   } else if (balloon) {
@@ -333,6 +341,12 @@ function onUp(e) {
     if (selNote) { selNote = null; draw(); }
     if (selDim) { selDim = null; draw(); }
     if (scene.selected_view) run('select_view', {id: null});
+    return;
+  }
+  if (done.mode === 'rev') {
+    if (!done.moved) { selRev = done.id; draw(); return; }
+    selRev = done.id;
+    run('move_rev_mark', {id: done.id, x: round4(done.x + (p.x - done.start.x)), y: round4(done.y - (p.y - done.start.y))});
     return;
   }
   if (done.mode === 'note') {
@@ -2763,4 +2777,155 @@ function dimTolApply() {
 
 ['dim-tol-kind', 'dim-tol-a', 'dim-tol-b', 'dim-tol-cls'].forEach(function (id) {
   $(id).addEventListener('change', dimTolApply);
+});
+
+// ---- New Rev and rev markers (ADR-098, ADR-100, ADR-148) ----
+// The engine does every rule (next letter, draft date, where a marker fits, what it follows, the missing-marker
+// check that stops Save to vault); the page only asks and shows.
+var revTool = false;   // the rev-marker tool is on
+var selRev = null;     // the selected rev marker id
+
+function revInfo() { return scene.revisions || {rows: [], marks: [], needed: [], missing: [], new_rev: {}}; }
+function revMarkById(id) { return revInfo().marks.filter(function (m) { return m.id === id; })[0] || null; }
+
+function revOverlay(svg) {
+  var H = scene.sheet.height;
+  var g = svg.querySelector('#overlay') || svg;
+  revInfo().marks.forEach(function (m) {
+    var b = m.box;
+    var r = document.createElementNS(NS, 'rect');
+    r.setAttribute('class', 'revhit' + (m.id === selRev ? ' sel' : ''));
+    r.setAttribute('x', b[0] - 0.5);
+    r.setAttribute('y', H - b[3] - 0.5);
+    r.setAttribute('width', b[2] - b[0] + 1);
+    r.setAttribute('height', b[3] - b[1] + 1);
+    r.setAttribute('data-revmark', m.id);
+    var t = document.createElementNS(NS, 'title');
+    t.textContent = 'Rev ' + m.rev + ' marker' + (m.pin ? ' (follows its ' + ({balloon: 'balloon', bom: 'BOM row', note: 'note', view: 'view'}[m.pin] || m.pin) + ')' : '');
+    r.appendChild(t);
+    g.appendChild(r);
+  });
+}
+
+function revPanel() {
+  var info = revInfo();
+  var nr = info.new_rev || {};
+  $('new-rev').disabled = !!nr.blocked;
+  if (!$('new-rev').hasAttribute('data-title')) $('new-rev').setAttribute('data-title', $('new-rev').title);
+  $('new-rev').title = nr.blocked ? nr.reason + ': it is finished in sparkCAD first' : $('new-rev').getAttribute('data-title');
+  $('rev-mark-tool').classList.toggle('on', revTool);
+  var letters = info.needed.length ? info.needed : [];
+  var sel = $('rev-mark-letter');
+  var keep = sel.value;
+  sel.innerHTML = '';
+  letters.slice().reverse().forEach(function (l) {
+    var o = document.createElement('option');
+    o.value = l;
+    o.textContent = 'Rev ' + l;
+    sel.appendChild(o);
+  });
+  if (keep && letters.indexOf(keep) >= 0) sel.value = keep;
+  $('rev-mark-tool').disabled = !letters.length;
+  sel.disabled = !letters.length;
+  var table = $('rev-rows');
+  table.innerHTML = '';
+  info.rows.slice().reverse().forEach(function (row) {
+    var tr = document.createElement('tr');
+    var c1 = document.createElement('td'); c1.innerHTML = '<b>' + esc(row.rev) + '</b>'; tr.appendChild(c1);
+    var c2 = document.createElement('td');
+    if (row.rev === 'A') {
+      c2.textContent = row.desc || 'Initial';
+    } else {
+      var inp = document.createElement('input');
+      inp.type = 'text';
+      inp.value = row.desc;
+      inp.title = 'Description: free text, edit it any time';
+      inp.addEventListener('change', function () { run('edit_rev_desc', {rev: row.rev, desc: inp.value}); });
+      c2.appendChild(inp);
+    }
+    tr.appendChild(c2);
+    var c3 = document.createElement('td'); c3.textContent = row.by; tr.appendChild(c3);
+    var c4 = document.createElement('td');
+    c4.textContent = row.date + (row.draft ? ' (draft)' : '');
+    if (row.draft) { c4.className = 'draft'; c4.title = 'New Rev\'s date. sparkCAD puts the approval date here when the rev is approved.'; }
+    tr.appendChild(c4);
+    table.appendChild(tr);
+  });
+  var ul = $('rev-missing');
+  ul.innerHTML = '';
+  info.missing.forEach(function (l) {
+    var li = document.createElement('li');
+    li.textContent = 'Rev ' + l + ' has no rev marker. Save to vault is blocked until it has one.';
+    ul.appendChild(li);
+  });
+  var m = revMarkById(selRev);
+  if (!m) selRev = null;
+  $('rev-mark-tools').hidden = !m;
+  if (m) $('rev-mark-text').textContent = 'Rev ' + m.rev + ' marker' + (m.pin ? ', follows its ' + ({balloon: 'balloon', bom: 'BOM row', note: 'note', view: 'view'}[m.pin] || m.pin) : ', on the sheet') + '. Drag to move it.';
+}
+
+function revStart() {
+  if (sd) sdStop();
+  if (sec) secStop();
+  if (exDraw) exStopDraw();
+  if (balMode) balStop();
+  if (noteTool) noteStop();
+  revTool = true;
+  var svg = $('sheet').querySelector('svg');
+  if (svg) svg.classList.add('revmark-on');
+  $('rev-mark-tool').classList.add('on');
+  say('Rev marker: click beside each thing that changed for Rev ' + esc($('rev-mark-letter').value) + ' (a balloon, BOM row, note or a spot on a view). Esc stops.');
+}
+
+function revStop() {
+  revTool = false;
+  var svg = $('sheet').querySelector('svg');
+  if (svg) svg.classList.remove('revmark-on');
+  $('rev-mark-tool').classList.remove('on');
+}
+
+function revClick(svg, e) {
+  var p = point(svg, e);
+  var H = scene.sheet.height;
+  run('place_rev_mark', {x: round4(p.x), y: round4(H - p.y), rev: $('rev-mark-letter').value}, function (r) {
+    selRev = r.id;
+    say('Rev ' + esc(r.rev) + ' marker placed. Click the next thing that changed, or Esc to stop.');
+  });
+}
+
+$('rev-mark-tool').addEventListener('click', function () { if (revTool) { revStop(); say(''); } else revStart(); });
+$('rev-mark-delete').addEventListener('click', function () { if (selRev) { var id = selRev; selRev = null; run('delete_rev_mark', {id: id}); } });
+$('new-rev').addEventListener('click', function () {
+  post('new_rev_info', {}).then(function (answer) {
+    var info = answer.result || answer;
+    if (info.blocked) { say(esc(info.reason) + ': it is finished in sparkCAD first.'); return; }
+    $('new-rev-letter').textContent = info.next;
+    $('new-rev-by').value = info.by || '';
+    $('new-rev-desc').value = '';
+    $('new-rev-form').hidden = false;
+    ($('new-rev-by').value ? $('new-rev-desc') : $('new-rev-by')).focus();
+  }).catch(showError);
+});
+$('new-rev-cancel').addEventListener('click', function () { $('new-rev-form').hidden = true; });
+$('new-rev-ok').addEventListener('click', function () {
+  run('new_rev', {by: $('new-rev-by').value.trim(), desc: $('new-rev-desc').value}, function (r) {
+    $('new-rev-form').hidden = true;
+    if (r.needs_marker) {
+      $('rev-mark-letter').value = r.rev;
+      revStart();
+      say('Rev ' + esc(r.rev) + ' started. Click beside each thing that changed to put a rev marker there (at least one is needed before Save to vault). Esc stops.');
+    } else {
+      say('Rev ' + esc(r.rev) + ' started.');
+    }
+  });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable)) return;
+  if (e.key === 'Escape' && revTool) { revStop(); say(''); return; }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && selRev) {
+    e.preventDefault();
+    var id = selRev;
+    selRev = null;
+    run('delete_rev_mark', {id: id});
+  }
 });

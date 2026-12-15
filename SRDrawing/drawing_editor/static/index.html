@@ -56,6 +56,13 @@
   button:disabled { opacity: 0.45; cursor: default; }
   button.on { font-weight: 700; border-color: #1c1c1c; background: #fff8dc; }
   button.primary { background: #1c1c1c; color: #fff; border-color: #1c1c1c; }
+  .rev-rows { width: 100%; border-collapse: collapse; font-size: 12px; margin: 4px 0; }
+  .rev-rows td { border-bottom: 1px solid #ddd; padding: 2px 3px; vertical-align: middle; }
+  .rev-rows input { width: 100%; font-size: 12px; }
+  .rev-rows .draft { color: #8a6d00; }
+  .revhit { fill: #000; fill-opacity: 0; stroke: none; cursor: move; }
+  .revhit.sel { fill: #f5c400; fill-opacity: 0.25; stroke: #c99a00; stroke-width: 0.3; }
+  svg.revmark-on { cursor: crosshair; }
   .grid4 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; width: 210px; }
   .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
   .muted { color: #555; font-size: 12px; margin: 4px 0; white-space: pre-wrap; }
@@ -340,6 +347,29 @@ its scale; dimensions and notes follow their model edges, and any whose edge is 
         <button id="note-leader" type="button">Remove leader</button>
         <button id="note-delete" type="button" title="Delete key">Delete</button>
       </div>
+    </div>
+    <h2>Revisions</h2>
+    <div class="actions">
+      <button id="new-rev" type="button" title="Start a change (ADR-098): adds the next rev-log row with today's date (a draft date until sparkCAD approves it) and your initials, then turns on the rev-marker tool">New Rev&hellip;</button>
+      <button id="rev-mark-tool" type="button" title="Click beside each thing that changed: a balloon, BOM row, note or a spot on a view. The marker (rev letter in a triangle, no leader) goes in the nearest free spot and follows what it marks. Esc stops">Rev marker</button>
+      <select id="rev-mark-letter" title="Which rev the marker shows"></select>
+    </div>
+    <div id="new-rev-form" hidden>
+      <div class="opt-row">
+        <label>Rev <b id="new-rev-letter"></b></label>
+        <label title="Your initials: BY in the rev log">By <input id="new-rev-by" type="text" size="4" maxlength="4"></label>
+      </div>
+      <div class="opt-row"><label style="flex:1">Description <input id="new-rev-desc" type="text" style="width:100%"></label></div>
+      <div class="actions">
+        <button id="new-rev-cancel" type="button">Cancel</button>
+        <button id="new-rev-ok" type="button" class="primary">Add rev</button>
+      </div>
+    </div>
+    <table id="rev-rows" class="rev-rows"></table>
+    <ul id="rev-missing" class="bad-list"></ul>
+    <div id="rev-mark-tools" hidden>
+      <p id="rev-mark-text" class="muted"></p>
+      <div class="actions"><button id="rev-mark-delete" type="button" title="Delete key">Delete marker</button></div>
     </div>
     <h2>Scale</h2>
     <div id="scales"></div>
