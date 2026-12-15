@@ -4234,41 +4234,21 @@ def _drop_step_lines(lines, profile, toward, right, up, legs, tol=1e-3):
 EXPLODE_TAG = 'exp1'
 
 
-def _explode_key(sha, moves, shown, pct, turns=None):
+def _explode_key(sha, moves, shown, pct):
     import hashlib
     text = '%s|%s|%s|%s|%s' % (sha, EXPLODE_TAG, sorted((int(i), ['%.4f' % c for c in d]) for i, d in moves.items()),
                                sorted(shown) if shown is not None else None, pct)
-    if turns:
-        text += '|%s' % sorted((int(i), ['%.4f' % c for c in t['at']], [[int(a), '%.4f' % d] for a, d in t['r']])
-                               for i, t in turns.items())
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def _turn_trsf(turn):
-    """One part's turns (ADR-142) as one gp_Trsf: each [axis, degrees] about the model axis through turn['at'],
-    in order."""
-    import math
-    from OCP.gp import gp_Ax1, gp_Dir, gp_Pnt, gp_Trsf
-    at = gp_Pnt(*(float(c) for c in turn['at']))
-    total = gp_Trsf()
-    for axis, deg in turn['r']:
-        d = [0.0, 0.0, 0.0]
-        d[int(axis)] = 1.0
-        r = gp_Trsf()
-        r.SetRotation(gp_Ax1(at, gp_Dir(*d)), math.radians(float(deg)))
-        total = r.Multiplied(total)
-    return total
-
-
 def render_exploded(step, view_name, moves, shown=None, small_pct=None, style='visible', tangent=None, quality=None,
-                    workers=None, mode='exact', turns=None):
+                    workers=None, mode='exact'):
     """An exploded view (ADR-123): (view, timing). The engine's own solids (load_shape, the solid list every view
     is drawn from) moved by `moves` {solid index: (dx, dy, dz) mm, model axes} and drawn from `view_name`'s
     direction (a standard view or a direction name, sheet2d.project.basis_of). `shown` (solid indexes) keeps only
     those solids, for a subassembly's own exploded view; None shows them all. The small-part cutoff is the whole
     model's, so a screw draws the same as in the other views. Each solid is moved by its location only: no
-    geometry is copied or changed. `turns` {solid index: {'at', 'r'}} turns a part about its own centre before its
-    move (ADR-142)."""
+    geometry is copied or changed."""
     import time
     import numpy as np
     from OCP.TopLoc import TopLoc_Location
@@ -4289,22 +4269,16 @@ def render_exploded(step, view_name, moves, shown=None, small_pct=None, style='v
         if keep is not None and index not in keep:
             continue
         d = moves.get(index) or moves.get(str(index))
-        turn = (turns or {}).get(index) or (turns or {}).get(str(index))
-        moved = bool(d and any(abs(float(c)) > 1e-9 for c in d))
-        if moved or (turn and turn.get('r')):
+        if d and any(abs(float(c)) > 1e-9 for c in d):
             trsf = gp_Trsf()
-            if moved:
-                trsf.SetTranslation(gp_Vec(float(d[0]), float(d[1]), float(d[2])))
-            if turn and turn.get('r'):
-                trsf = trsf.Multiplied(_turn_trsf(turn))
+            trsf.SetTranslation(gp_Vec(float(d[0]), float(d[1]), float(d[2])))
             solid = solid.Moved(TopLoc_Location(trsf))
         placed.append(solid)
         names.append(all_names[index] if index < len(all_names) else '')
     if not placed:
         raise ValueError('the exploded view shows no parts')
     clean = {int(i): tuple(float(c) for c in d) for i, d in moves.items()}
-    clean_turns = {int(i): t for i, t in (turns or {}).items() if t and t.get('r')}
-    given = {'shape': _compound(placed), 'key': _explode_key(sha, clean, keep, pct, clean_turns),
+    given = {'shape': _compound(placed), 'key': _explode_key(sha, clean, keep, pct),
              'bases': {'exploded': basis}, 'threads': None, 'cutoff': cutoff, 'repeat': True, 'names': names}
     views, timing = _render(step, ('exploded',), workers=workers, mode=mode,
                             tangents={'exploded': tangent} if tangent else None, styles={'exploded': style},

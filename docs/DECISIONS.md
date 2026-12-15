@@ -2366,7 +2366,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_rich_notes.py`.
 
 ## ADR-142: The 3D explode window's "Use this angle" and a move-and-rotate handle on parts (2026-12-14, Daniel f1a; builds ADR-129)
-- Status: Accepted. Daniel, 2026-12-14 (f1a): SOLIDWORKS features are in scope without asking; item 3 of the
+- Status: Accepted; the turning half is withdrawn by ADR-147 (parts never turn). Use this angle and the move arrows stay. Daniel, 2026-12-14 (f1a): SOLIDWORKS features are in scope without asking; item 3 of the
   coordinator's build list. Both live inside the existing 3D explode window (ADR-129), no new toolbar button (ADR-072).
 - Context: an exploded view could only be drawn from a standard view or a direction picked from a list, not the angle
   the engineer had turned the 3D window to; and parts could only move along an axis, not turn (SOLIDWORKS Explode
@@ -2393,7 +2393,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Not done: turning about the handle's own centre for a group; typing an angle.
 - SOLIDWORKS behaviour used (help.solidworks.com 2025: "Explode PropertyManager", "Exploding Assemblies with the
   Triad", "Rotate Components in Explode Views").
-- Tests: `tests/test_explode_angle_turns.py`.
+- Tests: `tests/test_explode_angle.py`.
 
 ## ADR-143: The built-in title block defaults to inches; one value size; no surface-finish line (2026-12-14, Daniel)
 - Daniel's pinned comments on the HB-versus-SR title-block render, applied to the template (not to the sample file):
@@ -2482,3 +2482,16 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     licensed ISO 286-2 copy.
 - Tests: `tests/test_dimension_fits.py`.
 
+## ADR-147: Parts never turn in an exploded view (2026-12-15, Daniel; withdraws the turning half of ADR-142)
+- Status: Accepted. Daniel, 2026-12-15: "parts shouldn't turn"; on the follow-up card Daniel picked "No turning anywhere"
+  over keeping turns without the spin, or keeping them on the sheet only.
+- Decision: an exploded view only moves parts (ADR-111 steps); nothing turns a part.
+  - Editor 3D explode window: the handle keeps its three move arrows; the rotation rings, the Turns list and Clear
+    turns are gone (`tools/explode_bundle/explode3d.ts`, rebuilt `explode-editor.js`; the planner copy is unchanged).
+    **Use this angle** stays: it turns the view, not the parts.
+  - Engine: `render_exploded` moves solids only; `_turn_trsf` and the turns in the view signature and cache key are
+    gone. `set_explode_steps` takes no `turns`; `set_steps` drops a `turns` entry an older drawing kept, and a model
+    change carries none, so a drawing saved with turns draws its parts unturned the next time the view is drawn.
+  - Save to vault's states file (ADR-136) carries no `turns`; sparkCAD's viewer plays moves only (IAP: the turn
+    playback of PR #240 is taken out again).
+- Tests: `tests/test_explode_angle.py`, `tests/test_explode_states.py`.

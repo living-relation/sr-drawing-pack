@@ -1,60 +1,49 @@
 """ADR-142 (Daniel f1a 2026-12-14: SOLIDWORKS parity): the 3D explode window's "Use this angle" draws the exploded
-view on the sheet from the window's own viewing direction, and its move-and-rotate handle turns parts about their own
-centres; the engine turns the B-rep the same way before the part's steps."""
+view on the sheet from the window's own viewing direction, and a handle's arrows move the selected parts along a model
+axis. ADR-147 (Daniel 2026-12-15): parts never turn in an exploded view; turns kept in an older drawing are dropped."""
 import os
 
 import pytest
 
-from sheet2d.exploded import _turn, carry_edits, element_explode, set_steps
+from sheet2d.exploded import carry_edits, element_explode, set_steps
 from test_explode_states import NO_LINES, _extent, _session, _view, boxes  # noqa: F401  (boxes is a fixture)
 from test_exploded_views import _variant
 
 needs_screen = pytest.mark.skipif(not os.environ.get('DISPLAY') and os.name != 'nt', reason='needs a screen (xvfb-run)')
+OLD_TURN = {'1': {'at': [25, 25, 20], 'r': [[0, 90]]}}
 
 
-def test_turns_are_checked_and_whole_turns_drop_out():
-    assert _turn({'at': [1, 2, 3], 'r': [[0, 90], [2, 360]]}) == {'at': [1.0, 2.0, 3.0], 'r': [[0, 90.0]]}
-    assert _turn({'at': [0, 0, 0], 'r': [[1, 720]]}) is None
-    for bad in ({'at': [0, 0], 'r': []}, {'at': [0, 0, 0], 'r': [[3, 10]]}, {'at': [0, 0, 0], 'r': 'x'}, [1, 2]):
-        with pytest.raises(ValueError):
-            _turn(bad)
+def test_a_new_record_has_no_turns_and_an_old_records_turns_are_dropped():
     ex = element_explode(_variant(), 1, 'k', 'sha')
-    set_steps(ex, ex['paths'], turns={'1': {'at': [25, 25, 20], 'r': [[0, 90]]}})
-    assert ex['turns'] == {'1': {'at': [25.0, 25.0, 20.0], 'r': [[0, 90.0]]}}
-    set_steps(ex, ex['paths'])            # no turns given: the record keeps its own
-    assert ex['turns']['1']['r'] == [[0, 90.0]]
-    with pytest.raises(ValueError):
-        set_steps(ex, ex['paths'], turns={'9': {'at': [0, 0, 0], 'r': [[0, 5]]}}) if ex.get('shown') else \
-            set_steps(ex, ex['paths'], turns={'-1': {'at': [0, 0, 0], 'r': [[0, 5]]}})
+    assert 'turns' not in ex
+    ex['turns'] = dict(OLD_TURN)              # a drawing saved while turns existed (ADR-142)
+    set_steps(ex, ex['paths'])
+    assert 'turns' not in ex
+    with pytest.raises(TypeError):
+        set_steps(ex, ex['paths'], turns=OLD_TURN)   # nothing takes turns any more
 
 
-def test_a_turned_part_keeps_its_turn_over_a_model_change_by_name():
+def test_a_model_change_carries_no_turns():
     old = element_explode(_variant(), 1, 'k', 'sha')
-    set_steps(old, old['paths'], edited={'1': 'Block'}, turns={'1': {'at': [25, 25, 20], 'r': [[2, 45]]}})
+    set_steps(old, old['paths'], edited={'1': 'Block'})
+    old['turns'] = dict(OLD_TURN)
     new = element_explode(_variant(), 1, 'k', 'sha2')
     assert carry_edits(old, new, ['Pin', 'Block', 'Plate']) == []
-    assert new['turns'] == {'1': {'at': [25.0, 25.0, 20.0], 'r': [[2, 45.0]]}}
+    assert 'turns' not in new
 
 
 @needs_screen
-def test_the_engine_turns_a_part_about_its_centre_before_its_steps(boxes, tmp_path, monkeypatch):
+def test_the_engine_ignores_turns_kept_in_an_older_drawing(boxes, tmp_path, monkeypatch):
     ses = _session(boxes, tmp_path, monkeypatch)
     made = ses.command('place_exploded_view', {'variant': 'all', 'x': 200.0, 'y': 150.0, 'view': 'front'})
     data = ses.command('explode_editor_data', {'id': made['id']})
-    assert data['turns'] == {}
-
-    def top():
-        # The block (solid 1, z 10..30, lifted 40) is the highest part: turned 90 degrees about X around its centre
-        # it spans z 5..35, so the view's top edge rises by 5 mm (lines from the turned B-rep, not a picture).
-        return round(_extent(ses, made['id'])[3], 2)
-
-    before = top()
+    assert 'turns' not in data
+    before = round(_extent(ses, made['id'])[3], 2)
+    # Done with a stray `turns` (an old page) draws the parts unturned: the block's top stays where it was.
     ses.command('set_explode_steps', {'id': made['id'], 'paths': data['paths'], 'edited': {'1': 'Block'},
-                                      'turns': {'1': {'at': [25, 25, 20], 'r': [[0, 90]]}}, 'lines': NO_LINES})
-    assert _view(ses, made['id'])['explode']['turns']['1']['r'] == [[0, 90.0]]
-    assert top() == pytest.approx(before + 5.0, abs=0.05)
-    ses.command('undo')
-    before = top()
+                                      'turns': OLD_TURN, 'lines': NO_LINES})
+    assert 'turns' not in _view(ses, made['id'])['explode']
+    assert round(_extent(ses, made['id'])[3], 2) == pytest.approx(before, abs=0.05)
 
 
 @needs_screen
@@ -79,15 +68,18 @@ def test_use_this_angle_turns_the_sheet_view_in_the_same_undo_step(boxes, tmp_pa
                                           'angle': {'toward': [0, -1, 0], 'up': [0, 0, 1]}})
 
 
-def test_the_window_has_the_angle_button_and_the_handle():
+def test_the_window_has_the_angle_button_and_the_move_handle_but_no_turning():
     here = os.path.dirname(os.path.abspath(__file__))
     static = os.path.join(here, '..', 'SRDrawing', 'drawing_editor', 'static')
     page = open(os.path.join(static, 'index.html'), encoding='utf-8').read()
     js = open(os.path.join(static, 'editor.js'), encoding='utf-8').read()
     bundle = open(os.path.join(static, 'explode-editor.js'), encoding='utf-8').read()
-    for needed in ('id="x3d-angle"', 'id="x3d-turns"', 'id="x3d-unturn"'):
-        assert needed in page
-    for needed in ('viewAngle()', 'args.angle', 'turns: r.turns', 'clearTurns('):
-        assert needed in js
-    for needed in ('viewAngle', 'addTurn', 'clearTurns', 'placeTurns'):
-        assert needed in bundle
+    assert 'id="x3d-angle"' in page
+    assert 'viewAngle()' in js and 'args.angle' in js
+    assert 'viewAngle' in bundle and 'buildHandle' in bundle
+    for gone in ('id="x3d-turns"', 'id="x3d-unturn"', 'drag a ring'):
+        assert gone not in page
+    for gone in ('turns: r.turns', 'clearTurns(', 'st.turn'):
+        assert gone not in js
+    for gone in ('addTurn', 'clearTurns', 'placeTurns'):
+        assert gone not in bundle
