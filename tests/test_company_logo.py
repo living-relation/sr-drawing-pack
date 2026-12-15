@@ -19,11 +19,12 @@ def _formats(tmp_path, monkeypatch):
     monkeypatch.setenv(formats.FORMATS_ENV, str(tmp_path / 'fm'))
 
 
-def test_the_logo_box_shows_the_company_name_and_project_is_its_own_box():
-    labels = {b['field']: b['label'] for b in formats.default_template('B')['boxes']}
-    assert labels['logo'] == 'COMPANY' and labels['project'] == 'PROJECT'
+def test_the_whole_top_row_is_the_company_and_there_is_no_project_box():
+    boxes = formats.default_template('B')['boxes']
+    by = {b['field']: b for b in boxes}
+    assert by['logo']['label'] == 'COMPANY' and 'project' not in by
+    assert abs(by['logo']['w'] - by['title']['w']) < 1e-6 and by['logo']['x'] == by['title']['x']   # full width
     assert formats.field_text('logo', {'company': 'SPARK ROBOTIC'}) == 'SPARK ROBOTIC'
-    assert formats.field_text('project', {'company': 'SPARK ROBOTIC', 'project': 'Line 2'}) == 'Line 2'
 
 
 def test_a_saved_company_name_is_used_when_the_drawing_has_none():
@@ -76,7 +77,7 @@ def test_the_editor_command_saves_and_reports_it():
     assert not ses.command('company_logo', {'clear': True})['has_picture']
 
 
-def test_the_generated_drawing_carries_company_and_project_apart():
+def test_the_generated_drawing_carries_the_company():
     doc = build_sample()
     d = doc if isinstance(doc, dict) else doc.to_dict()
     d = execute(d, 'set_title', {'field': 'company', 'value': 'ACME'})['document']

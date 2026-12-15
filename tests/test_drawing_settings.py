@@ -60,7 +60,7 @@ def test_dump_keeps_company_and_project_and_leaves_them_blank(tmp_path):
         'units': 'mm', 'bodies': [], 'placements': [],
     }), encoding='utf-8')
     block = execute(build_drawing(str(folder)), 'title_block', {'sheet': 's1'})['result']
-    assert block['company'] == 'Spark Robotic' and block['project'] == 'Rig 4'     # ADR-149: two boxes
+    assert block['company'] == 'Spark Robotic'     # ADR-149: the whole top row is the company, no project box
 
 
 def test_spec_values_win(tmp_path):

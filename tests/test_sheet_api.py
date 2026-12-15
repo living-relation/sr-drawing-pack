@@ -184,7 +184,7 @@ def test_save_load_roundtrip(tmp_path):
 def test_frame_has_zones_title_and_draft_mark():
     sh = D.Sheet()
     info = {
-        'project': 'ALPHA', 'title': 'BRACKET', 'pn': 'N-1', 'rev': 'C',
+        'company': 'ALPHA', 'title': 'BRACKET', 'pn': 'N-1', 'rev': 'C',
         'material': 'SEE BOM', 'scale': '1:2', 'units': 'mm', 'date': '2026-11-19',
         'drawn': 'DG', 'source': 'part.step', 'size_label': 'B (11x17)', 'size': 'B',
         'revlog': [], 'draft': 3,

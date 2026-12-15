@@ -104,18 +104,27 @@ def description_of(name, number=''):
     return name
 
 
+def source_file_name(name):
+    """The SOURCE line: the model's full file name as Fusion has it, with the .f3d extension, without Fusion's own
+    " v12" version suffix (not part of the file name) (Daniel 2026-12-15). Blank when the design has no name."""
+    from srdp_lifecycle.part_numbers import VERSION_RE
+    base = VERSION_RE.sub('', (name or '').strip())
+    return base + '.f3d' if base else ''
+
+
 def build_drawing(out_dir):
     """A drawing dict from the read folder. Does not need Fusion."""
     with open(os.path.join(out_dir, 'occurrences.json'), encoding='utf-8') as handle:
         occurrences = json.load(handle)
     number = drawing_number(out_dir)
     title = description_of(occurrences.get('document'), number)
+    source = source_file_name(occurrences.get('document'))
     step = view_step(out_dir)
     doc = None
     if step:
         try:
             from sheet2d.viewsheet import build_step_sheet
-            doc, _report = build_step_sheet(step, title.upper(), mode=view_mode(out_dir),
+            doc, _report = build_step_sheet(step, title.upper(), source=source or None, mode=view_mode(out_dir),
                                             units=occurrences.get('length_units'))
         except ImportError as e:
             # This Python has no OCP or VTK: SR Drawing's own Python is not set up (ADR-092). Empty view frames,
@@ -127,7 +136,7 @@ def build_drawing(out_dir):
         doc = execute(doc, 'set_title', {'field': 'title', 'value': title.upper()})['document']
         # no STEP: the unit is still the design's own (ADR-135); a missing one is flagged, never assumed
         doc = execute(doc, 'set_drawing_units', {'units': occurrences.get('length_units'), 'source': 'fusion'})['document']
-        doc = execute(doc, 'set_title', {'field': 'source', 'value': '%s (Fusion)' % (occurrences.get('document') or title)})['document']
+        doc = execute(doc, 'set_title', {'field': 'source', 'value': source})['document']
         for vid, label, x, y, w, h in _VIEWS:
             doc = execute(doc, 'place_view', {
                 'id': vid, 'sheet': 's1', 'x': x, 'y': y, 'w': w, 'h': h, 'label': label,
@@ -138,14 +147,10 @@ def build_drawing(out_dir):
     custom = custom_from_cameras(occurrences.get('named_views'))
     if custom:
         doc.setdefault('properties', {})['model_views'] = custom
-    # The company is the logo box (picture or plain text); the project is its own box (Daniel 2026-12-15).
+    # The whole top row is the company: logo picture or plain text, no project box (Daniel 2026-12-15).
     company = (occurrences.get('company') or '').strip()
-    project = (occurrences.get('project') or '').strip()
-    if company.casefold() == project.casefold():
-        project = ''
     if company:
         doc = execute(doc, 'set_title', {'field': 'company', 'value': company})['document']
-    doc = execute(doc, 'set_title', {'field': 'project', 'value': project})['document']
     if number:
         doc = execute(doc, 'set_title', {'field': 'pn', 'value': number})['document']
     rows = model_bom_rows(out_dir, occurrences)
