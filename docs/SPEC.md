@@ -118,6 +118,9 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 - New Rev (editor action, ADR-098) adds a row: rev letter, date and initials fill automatically; the description
   cell is free text, editable any number of times. It also turns on the rev-marker tool (triangle with the rev
   letter, as many as needed). The rev log is never filled from the vault's history (comments only).
+- No missing rev markers (ADR-148): every rev after A has at least one marker on the drawing; old markers stay; Save to
+  vault refuses a drawing with a missing one. Markers follow the balloon, BOM row, note or view they mark and sit
+  clear of every line and text. The row's date is a draft until sparkCAD stamps the approval date.
 - Rev format and rules: ADR-011 in [DECISIONS.md](DECISIONS.md).
 
 ### Project rules that apply (Custom CAD Designs)

@@ -34,9 +34,10 @@ ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'dele
                 'place_bolt_circle', 'delete_bolt_circle',   # ADR-145
                 'set_dimension_tol',   # ADR-146
                 'set_arc_condition',     # ADR-137
-                'place_text_note', 'move_text_note', 'delete_text_note')   # rich-text notes, ADR-141
+                'place_text_note', 'move_text_note', 'delete_text_note',   # rich-text notes, ADR-141
+                'new_rev', 'edit_rev_desc', 'place_rev_mark', 'move_rev_mark', 'delete_rev_mark')   # ADR-148
 # Commands that read the drawing and change nothing: no undo step.
-READ_ONLY = ('snap_at', 'smart_preview')
+READ_ONLY = ('snap_at', 'smart_preview', 'rev_marks')
 AGENT_READS = ('agent_query', 'agent_render', 'agent_check')   # answers only: no new sheet picture (ADR-144)
 
 
@@ -524,6 +525,15 @@ class Session(object):
             return self._engine(cmd, {'id': a['id'], 'real_threads': bool(a.get('on'))})
         if name == 'set_view_options' and 'small_part_pct' in a:
             return self._set_view_options(a)
+        if name == 'new_rev_info':
+            # New Rev's dialog (ADR-098, ADR-148): the next letter, and this PC's initials to start the BY box with.
+            from sheet2d.settings import read_initials
+            info = execute(copy.deepcopy(self.doc), name, a)['result']
+            try:
+                info['by'] = read_initials() or ''
+            except ValueError:
+                info['by'] = ''
+            return info
         if name in ENGINE_EDITS:
             return self._engine(name, self._engine_args(name, a))
         if name in READ_ONLY:
@@ -684,6 +694,12 @@ class Session(object):
         if not self.work:
             raise ValueError('this drawing was not made by SR Drawing from a Fusion design, so it has no model '
                              'to send to the vault; open the design in Fusion and click SR Drawing')
+        from sheet2d.revmarks import missing
+        gaps = missing(DrawingDocument.from_dict(self.doc))
+        if gaps:
+            # ADR-148 (Daniel 2026-12-15): a drawing never goes to the vault with a rev that has no rev marker.
+            raise ValueError('Not saved to the vault: no rev marker for rev %s. Click Rev marker and put one '
+                             'beside each thing that changed.' % ', '.join(gaps))
         lost = self.model_checks()
         if lost:
             # ADR-135: a dimension whose model edge is gone would print a wrong size; fix it before the vault.
@@ -702,7 +718,9 @@ class Session(object):
         # ADR-139 (Daniel 2026-12-14, W7a): the vault's PDF carries no "DRAFT n, NOT RELEASED" band or watermark.
         # sparkCAD shows Draft or Approved and the release stamp fills REV and APPROVED BY, so a released PDF must
         # not say draft. The .srdrawing keeps its draft number; the PDF and its stamp map are made without it.
-        vault_doc = dict(self.doc, draft=None)
+        # ADR-148: a rev-log date still New Rev's draft date prints blank; sparkCAD stamps the approval date there.
+        from sheet2d.revmarks import vault_copy
+        vault_doc = vault_copy(dict(self.doc, draft=None))
         files['drawing_pdf'] = exports.export_pdf(vault_doc, self._beside('.pdf'))['path']
         self.exports['pdf'] = files['drawing_pdf']
         note = self._explode_pair(files)
@@ -918,7 +936,7 @@ class Session(object):
             a.setdefault('sheet', self.sheet_id)
             if self.step is not None and 'features' not in a:
                 a['features'] = self.model_features(wait=(name == 'smart_dimension'))
-        if name == 'place_text_note' and not a.get('sheet'):
+        if name in ('place_text_note', 'place_rev_mark') and not a.get('sheet'):
             a = dict(a, sheet=self.sheet_id)
         if name == 'move_bom' and not a.get('max_height'):
             layout = layout_bom(DrawingDocument.from_dict(self.doc))

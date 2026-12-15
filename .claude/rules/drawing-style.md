@@ -20,6 +20,9 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - Rev-log rows come only from New Rev in the editor (letter, date, initials filled automatically; description free
   text). Rev markers: triangle with the rev letter, placed with the rev-marker tool New Rev turns on. Never fill the
   rev log from the vault's history (ADR-098).
+- No missing rev markers (ADR-148): every rev after A has at least one, old ones stay, each follows what it marks and
+  touches no line, text, block or border; Save to vault refuses a drawing with one missing. The row's date is a draft
+  until sparkCAD's approval date replaces it.
 - Tolerance block bottom centre-left. Notes block bottom left, numbered, upper case.
 - Note flags: a numbered flag whose leader tip sits on a thing in a view; its number is a note on the same sheet
   (ADR-098).

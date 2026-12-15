@@ -83,6 +83,11 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
   underline, superscript, subscript, bullets, size and symbol buttons (diameter, plus-minus, degree, counterbore,
   countersink, depth). The leader is tied to the model and follows the view. Double-click to edit, drag to move,
   Delete removes. The PDF prints notes exactly as shown.
+- **Revisions** (ADR-098, ADR-148): **New Rev…** adds the next rev-log row (your initials, a description you can edit
+  any time, today's date as a draft until sparkCAD stamps the approval date) and turns on **Rev marker**. Click beside
+  each thing that changed (a balloon, BOM row, note or a spot on a view): the triangle goes in the nearest free spot
+  and follows that thing. Drag to move, Delete removes. Every rev after A needs a marker; old ones stay; Save to vault
+  refuses a drawing with one missing. New Rev waits until the newest rev is approved.
 - Scale: sheet scale and each view's own scale. Views keep their positions when a scale changes (ADR-037).
 - BOM rows, split / move tables, balloons, detail suggestions, view quality and small-line settings.
 - BOM cells are locked to the part files (ADR-134). Click a row: its cells show as locked; only **MFR P/N** can be

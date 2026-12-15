@@ -9,6 +9,9 @@ Units are PDF points, origin at the bottom left of the page, the same space the 
 
     "rev":      the REV box on that sheet (sheet 1 and the continuation sheets have one);
     "approved": the APPROVED BY box (sheet 1 only; it holds the initials, then the date, as `field_text` does).
+    "revdate":  the DATE cell of the newest rev-log row (sheet 1 only, ADR-148): New Rev's date is a draft date, so
+                the vault PDF leaves it blank and sparkCAD stamps the approval date there, as dd/mm/yy
+                ("format"). Absent when the drawing has no rev log rows.
 
     {"box": [x, y, w, h],        the whole box
      "center": [x, y],           where the value's middle goes (centred on x, cap height centred on y)
@@ -66,5 +69,24 @@ def stamp_map(doc):
                 continue
             place['blank'] = not field_text(field, info, index, n, box.get('text') or '').strip()
             fields[field] = place
+        if index == 1:
+            rd = _revdate(doc, spec)
+            if rd is not None:
+                fields['revdate'] = rd
         pages.append({'page': index, 'width': _pt(spec['width']), 'height': _pt(spec['height']), 'fields': fields})
     return {'version': VERSION, 'unit': 'pt', 'origin': 'bottom-left', 'pages': pages}
+
+
+def _revdate(doc, spec):
+    """The newest rev-log row's DATE cell (ADR-148). blank: the vault copy prints nothing there (its date is still
+    New Rev's draft date, or the row has none)."""
+    from .revmarks import revdate_box
+    got = revdate_box(doc, float(spec['width']), float(spec['height']))
+    if got is None:
+        return None
+    x, y, w, h = got['box']
+    row = next((e for e in reversed(doc.revlog) if e.rev == got['rev']), None)
+    blank = got['draft'] or not (row.date if row is not None else '').strip()
+    return {'box': [_pt(x), _pt(y), _pt(w), _pt(h)], 'center': [_pt(x + w / 2.0), _pt(y + h / 2.0)],
+            'max_width': _pt(max(4.0, w - 1.0)), 'size': round(font_pt(got['text_h'], False), 2), 'bold': False,
+            'blank': bool(blank), 'rev': got['rev'], 'format': 'dd/mm/yy'}

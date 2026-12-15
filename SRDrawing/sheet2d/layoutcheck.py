@@ -57,6 +57,9 @@ def element_box(doc, el):
             number = item_of(doc, el.get('bom_key'))
             r = balloon_radius(number if number is not None else 0)
             return (float(el['x']) - r, float(el['y']) - r, float(el['x']) + r, float(el['y']) + r)
+        if kind == 'rev_mark':
+            from .revmarks import box_of
+            return box_of(float(el['x']), float(el['y']), el.get('rev') or '')
         if kind == 'note_flag':
             return (float(el['x']) - FLAG_R, float(el['y']) - FLAG_R, float(el['x']) + FLAG_R, float(el['y']) + FLAG_R)
         if kind == 'dim':

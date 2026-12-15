@@ -63,9 +63,12 @@ _EMPTY_PROPS = {
 }
 
 
-def _entry_dict(e):
+def _entry_dict(e, drafts=()):
     e = e if isinstance(e, RevEntry) else RevEntry(e['rev'], e.get('desc', ''), e.get('by', ''), e.get('date', ''))
-    return {'rev': e.rev, 'desc': e.desc, 'by': e.by, 'date': e.date}
+    out = {'rev': e.rev, 'desc': e.desc, 'by': e.by, 'date': e.date}
+    if e.rev in drafts:
+        out['draft'] = True        # the date is New Rev's; sparkCAD's approval date replaces it (ADR-148)
+    return out
 
 
 def _as_entry(e):
@@ -88,6 +91,7 @@ class DrawingDocument(object):
         self.hole_tol = None
         self.suggestions = []
         self.formats = {}
+        self.rev_drafts = set()   # letters whose rev-log date is New Rev's draft date until sparkCAD approves (ADR-148)
 
     def to_dict(self):
         return {
@@ -95,7 +99,7 @@ class DrawingDocument(object):
             'seq': self.seq,
             'draft': self.draft,
             'properties': dict(self.properties),
-            'revlog': [_entry_dict(e) for e in self.revlog],
+            'revlog': [_entry_dict(e, self.rev_drafts) for e in self.revlog],
             'bom': [dict(r) for r in self.bom],
             'notes': [dict(n) for n in self.notes],
             'sheets': copy.deepcopy(self.sheets),
@@ -124,6 +128,7 @@ class DrawingDocument(object):
             if key in props:
                 doc.properties[key] = props[key]
         doc.revlog = [_as_entry(e) for e in (data.get('revlog') or [])]
+        doc.rev_drafts = {str(e.get('rev')) for e in (data.get('revlog') or []) if isinstance(e, dict) and e.get('draft')}
         doc.bom = list(data.get('bom') or [])
         doc.notes = list(data.get('notes') or [])
         doc.sheets = list(data.get('sheets') or [])
@@ -496,6 +501,8 @@ def document_warnings(doc):
                         % (doc.properties.get('units') or 'in'))
     _annotation_warnings(doc, warnings)
     _faceted_warnings(doc, warnings)
+    from .revmarks import problems as rev_mark_problems
+    warnings.extend(rev_mark_problems(doc))      # ADR-148: no missing rev markers
     from .layoutcheck import balloon_warnings, layout_warnings
     warnings.extend(layout_warnings(doc))
     warnings.extend(balloon_warnings(doc))

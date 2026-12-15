@@ -1069,8 +1069,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: the vault serves formats (switch the folder for the vault copy), or a customer format needs CHECKED.
 
 ## ADR-098: Corrections from Daniel: New Rev starts the rev-log row and the rev-marker tool; note flags point at things on their own sheet; tangent edges shown (2026-12-07, Daniel)
-- Status: Accepted. Not built yet: the engine has `add_revision` (a rev-log row) and `note_flag` (a numbered flag with
-  a leader), but no New Rev control, no rev-marker element or tool, and notes are one list for the whole drawing.
+- Status: Accepted. New Rev and the rev-marker tool are built (ADR-148, 2026-12-15). Not built yet: notes per sheet
+  (notes are one list for the whole drawing).
 - Context: the SparkCAD system map, ADR-080 and ADR-081 said the rev table is filled from the vault's history, that
   note flags "point to the right note" and name another sheet, and (from ADR-078) that tangent edges are hidden by
   default. Daniel, 2026-12-07: "Rev log in drawing is NEVER filled from the vault history. ... Note flags never POINT
@@ -2495,3 +2495,37 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Save to vault's states file (ADR-136) carries no `turns`; sparkCAD's viewer plays moves only (IAP: the turn
     playback of PR #240 is taken out again).
 - Tests: `tests/test_explode_angle.py`, `tests/test_explode_states.py`.
+
+## ADR-148: Rev markers are never missing, stay on the sheet, follow what they mark; the rev-log date is the approval date (2026-12-15, Daniel; builds ADR-098 and ADR-100)
+- Status: Accepted. Code: `SRDrawing/sheet2d/revmarks.py` (commands `new_rev`, `new_rev_info`, `edit_rev_desc`,
+  `approve_rev`, `place_rev_mark`, `move_rev_mark`, `delete_rev_mark`, `rev_marks`), the editor's Revisions panel
+  (New Rev, Rev marker), the Save to vault block in `drawing_editor/session.py`, the `revdate` stamp-map field
+  (`sheet2d/stampmap.py`) and `revlog_dates` in `engine_cli.py` `reexport`.
+- Context: handbuilt-cad's drawing rules (DRAWING-RULES 12a and 33, 2026-12-15) now fail a drawing whose rev letters
+  have no revision triangle and whose rev-log dates differ from the release record. ADR-098 had New Rev and rev
+  markers but neither was built, and said nothing about missing or old markers or which date the row keeps. Daniel,
+  2026-12-15: "there can't be missing rev balloons in the drawing"; on the date card he picked "Approval date".
+  Keeping old markers, pinning them and placing them clear of everything follow the SOLIDWORKS parity rule (Daniel
+  F1a, 2026-12-14: SOLIDWORKS revision symbols stay on the sheet as annotations) and handbuilt-cad's rule 33.
+- Decision:
+  - No missing markers. Every full letter in the rev log after Rev A needs at least one rev marker on the drawing,
+    the drawing's own letter included. Rev A (a new drawing) and clerical revs (C.01, never rows) need none. A missing
+    marker is a Drawing check, and Save to vault refuses the drawing until it has one.
+  - Old markers stay: Rev C keeps the Rev B markers on the sheet, so the history shows.
+  - A marker is the rev letter in a triangle, with no leader (ADR-100). The rev-marker tool puts it beside what the
+    click is on: a balloon, a BOM row, a note in the notes block or a spot on a view, and it follows that thing when
+    it moves; a click on empty sheet gives a free marker. The engine picks the nearest spot round it that touches no
+    line, text, other marker, the title block, tolerance block, rev log or border (a balloon or note marker also stays
+    out of view frames); with no room the tool says so and places nothing. Markers can be dragged and deleted.
+  - New Rev adds the next letter's row: today's date, the engineer's initials (BY; the box starts from this PC's
+    initials setting because the IAP profile has no initials yet, ADR-082) and a free-text description that can be
+    edited any time. Only one rev is open at a time: New Rev waits until sparkCAD approves the newest rev.
+  - Date: New Rev's date is a draft date (marked "(draft)" in the editor). The PDF that goes to the vault prints that
+    cell blank and the stamp map names it (`revdate`, dd/mm/yy), so sparkCAD stamps the approval date at release, like
+    REV and APPROVED BY (ADR-126). `approve_rev` / `reexport` `revlog_dates` write the approval date into the drawing
+    file, so the next New Rev keeps the real date.
+- Rejected: warn only (Daniel: none may be missing); only the current letter's markers on the sheet (history lost,
+  not SOLIDWORKS); markers with leaders (ADR-100); New Rev's click date as the final date (Daniel picked approval).
+- To do outside this repo (IAP, Daniel merges): stamp `revdate` with the approval date at release, and send the
+  approval dates back with `reexport` `revlog_dates` so the vault's drawing file keeps them (BACKLOG).
+- Tests: `tests/test_rev_marks.py`.
