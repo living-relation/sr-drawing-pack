@@ -2935,6 +2935,11 @@ $('new-rev').addEventListener('click', function () {
 });
 $('new-rev-cancel').addEventListener('click', function () { $('new-rev-form').hidden = true; });
 $('new-rev-ok').addEventListener('click', function () {
+  if (!$('new-rev-by').value.trim()) {
+    say('Type your initials (2 to 4 letters) in By, then press OK.');
+    $('new-rev-by').focus();
+    return;
+  }
   run('new_rev', {by: $('new-rev-by').value.trim(), desc: $('new-rev-desc').value}, function (r) {
     $('new-rev-form').hidden = true;
     if (r.needs_marker) {

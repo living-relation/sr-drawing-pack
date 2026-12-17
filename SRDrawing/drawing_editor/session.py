@@ -744,6 +744,8 @@ class Session(object):
         vault_doc = vault_copy(dict(self.doc, draft=None))
         files['drawing_pdf'] = exports.export_pdf(vault_doc, self._beside('.pdf'))['path']
         self.exports['pdf'] = files['drawing_pdf']
+        if 'parts_list' in wanted:
+            files['parts_list'] = exports.write_parts_list(vault_doc, self._beside('.parts-list.csv'))['path']
         note = self._explode_pair(files)
         attachments = {r: p for r, p in (a.get('attachments') or {}).items() if r in package.OUTSIDE_ROLES and p}
         out_root = os.path.join(self.work['folder'], 'packages')
