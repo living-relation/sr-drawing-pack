@@ -15,8 +15,7 @@ Updated: 2026-12-17 -- Claude Code: Fusion add-in fixes from the work-PC walk-th
 
 ## Active Blocker
 - Status: NONE
-- Detail: none. 12-17 work-PC walk-through found: bundled add-ins shared one sr_fusion_common (SR Drawing read
-  SR Export's settings folder, so no vault) and an engine version warning stopped part numbers; both fixed.
+- Detail: none. 12-17 walk-through fixed: add-ins shared one sr_fusion_common; a version warning stopped part numbers.
 
 ## Next Single Step
 - [NEXT] With the work PC online: pull.cmd, then run the Fusion-button test (FH-200: SR Drawing, edit, Save to vault,
