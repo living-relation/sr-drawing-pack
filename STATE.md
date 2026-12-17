@@ -2,7 +2,7 @@
 Repo: sr-drawing-pack
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: 62ae1a1
-Updated: 2026-12-17 -- Claude Code: batch feat/claude/drawing-pack -> main (PRs 157 to 170, ADR-140 to ADR-149)
+Updated: 2026-12-17 -- Claude Code: Fusion add-in fixes from the work-PC walk-through (own sr_fusion_common, warn keeps numbers)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines
@@ -15,7 +15,8 @@ Updated: 2026-12-17 -- Claude Code: batch feat/claude/drawing-pack -> main (PRs 
 
 ## Active Blocker
 - Status: NONE
-- Detail: none. Real Fusion-button run end to end on the current version not done yet (needs work PC online at office).
+- Detail: none. 12-17 work-PC walk-through found: bundled add-ins shared one sr_fusion_common (SR Drawing read
+  SR Export's settings folder, so no vault) and an engine version warning stopped part numbers; both fixed.
 
 ## Next Single Step
 - [NEXT] With the work PC online: pull.cmd, then run the Fusion-button test (FH-200: SR Drawing, edit, Save to vault,
