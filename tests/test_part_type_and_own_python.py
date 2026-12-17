@@ -157,6 +157,37 @@ def test_save_to_vault_sends_the_picked_part_type_and_never_makes_a_dxf(monkeypa
     assert all(not any('dxf' in role for role in roles) for _t, roles in sent)
 
 
+def test_an_assembly_sends_its_parts_list_made_from_the_drawing_bom(monkeypatch, tmp_path):
+    """Assemblies tick Parts list by default; Save to vault refused 'parts_list: no file' because nothing made it
+    (12-14 and 12-17 walk-throughs). The editor now writes the drawing's own BOM rows as a CSV."""
+    import csv
+    from drawing_editor import exports
+    from srdp_lifecycle import flow
+    ses = _session(monkeypatch, kind='ASY')
+    assert ses.doc.get('bom'), 'the sample drawing has a BOM'
+    ses.path = str(tmp_path / 'ASY-0001.srdrawing')
+    sent = {}
+    monkeypatch.setattr(exports, 'export_pdf', lambda doc, path: {'path': path})
+    monkeypatch.setattr(flow, 'save_to_vault',
+                        lambda *a, **k: sent.update(files=dict(a[1]), wanted=list(a[2])) or
+                        {'folder': 'f', 'message': 'ok', 'upload': None})
+    monkeypatch.setattr(type(ses), '_vault', lambda self, a: None)
+    ses.command('save_to_vault', {'wanted': ses.scene()['vault']['ticked']})
+    assert 'parts_list' in sent['wanted']
+    path = sent['files']['parts_list']
+    assert path.endswith('ASY-0001.parts-list.csv')
+    rows = list(csv.reader(open(path, encoding='utf-8-sig')))
+    assert rows[0] == ['ITEM', 'QTY', 'PART NUMBER', 'DESCRIPTION', 'MFR P/N', 'MATERIAL / FINISH']
+    assert len(rows) == 1 + len(ses.doc['bom'])
+    assert rows[1][2] == (ses.doc['bom'][0].get('pn') or '')
+
+
+def test_no_bom_no_parts_list(tmp_path):
+    from drawing_editor import exports
+    with pytest.raises(ValueError, match='no BOM'):
+        exports.write_parts_list({'bom': []}, str(tmp_path / 'x.csv'))
+
+
 def test_the_vault_pdf_and_its_stamp_map_have_no_draft_mark_but_the_drawing_keeps_its_draft(monkeypatch, tmp_path):
     """ADR-139 (W7a, Daniel 2026-12-14): the PDF sent to the vault has no DRAFT band or watermark; local exports and
     the .srdrawing keep the draft number."""

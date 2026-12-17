@@ -7,8 +7,23 @@ import adsk.core
 import adsk.fusion
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-if _HERE not in sys.path:
-    sys.path.insert(0, _HERE)
+
+
+def _own_common(here):
+    """Use this add-in's own sr_fusion_common. Fusion runs every SR add-in in one Python, and each ships its own copy
+    of that package (its settings folder differs), so the first copy imported would win for all of them. Put this
+    folder first and drop a copy another add-in loaded; modules that already imported keep theirs."""
+    while here in sys.path:
+        sys.path.remove(here)
+    sys.path.insert(0, here)
+    mine = os.path.join(os.path.normcase(os.path.abspath(here)), 'sr_fusion_common')
+    for name in [n for n in sys.modules if n == 'sr_fusion_common' or n.startswith('sr_fusion_common.')]:
+        path = os.path.normcase(os.path.abspath(getattr(sys.modules[name], '__file__', '') or ''))
+        if not path.startswith(mine):
+            del sys.modules[name]
+
+
+_own_common(_HERE)
 from sr_fusion_common import settings, panels  # noqa: E402
 from . import export_core as core  # noqa: E402
 from . import export_ops as ops  # noqa: E402
