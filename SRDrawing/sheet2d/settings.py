@@ -64,8 +64,10 @@ def bad_initials(s):
 def check_initials(s):
     """Return `s` normalised (upper case) or raise ValueError."""
     why = bad_initials(s)
+    if why == 'blank':
+        raise ValueError('Initials needed: type your own initials (2 to 4 letters) in By.')
     if why:
-        raise ValueError('bad initials: %s' % why)
+        raise ValueError('Initials not accepted: %s.' % why)
     return s.strip().upper()
 
 
