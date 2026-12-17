@@ -17,8 +17,23 @@ import adsk.core
 import adsk.fusion
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-if _HERE not in sys.path:
-    sys.path.insert(0, _HERE)
+
+
+def _own_common(here):
+    """Use this add-in's own sr_fusion_common. Fusion runs every SR add-in in one Python, and each ships its own copy
+    of that package (its settings folder differs), so the first copy imported would win for all of them. Put this
+    folder first and drop a copy another add-in loaded; modules that already imported keep theirs."""
+    while here in sys.path:
+        sys.path.remove(here)
+    sys.path.insert(0, here)
+    mine = os.path.join(os.path.normcase(os.path.abspath(here)), 'sr_fusion_common')
+    for name in [n for n in sys.modules if n == 'sr_fusion_common' or n.startswith('sr_fusion_common.')]:
+        path = os.path.normcase(os.path.abspath(getattr(sys.modules[name], '__file__', '') or ''))
+        if not path.startswith(mine):
+            del sys.modules[name]
+
+
+_own_common(_HERE)
 from sr_fusion_common import settings, panels  # noqa: E402
 
 CMD_ID = 'srDrawingCmd'
@@ -72,11 +87,12 @@ def _editor_env():
 class _Side(object):
     """The Fusion calls drawing_job needs, for one design."""
 
-    def __init__(self, design, note=''):
+    def __init__(self, design, note='', info=''):
         import fusion_read
         self.design = design
         self.reader = fusion_read
-        self.note = note
+        self.note = note        # why the vault is not used (no sign-in, sign-in failed, engine blocked)
+        self.info = info        # shown in the editor, vault still used (engine version warning)
 
     def records(self):
         from lifecycle_fusion import component_records
@@ -92,7 +108,7 @@ class _Side(object):
         cfg, client = _vault_config()
         if _needs_login(client, cfg):
             return None, getpass.getuser(), 'Not logged in to the vault, so no part numbers were taken.'
-        return _vault_login.get('client', client), getpass.getuser(), ''
+        return _vault_login.get('client', client), getpass.getuser(), self.info
 
     def export_step(self, path):
         from lifecycle_fusion import export_step
@@ -111,8 +127,9 @@ class _Side(object):
         return write_sidecar(self.design, step_path, found)
 
 
-def begin(note=''):
-    """Start the flow on the active design. Returns the work folder, or None when no design is open."""
+def begin(note='', info=''):
+    """Start the flow on the active design. Returns the work folder, or None when no design is open. `note` says why
+    the vault is not used (no part numbers); `info` is only shown (an engine version warning still takes numbers)."""
     app, _ui = _app_ui()
     design = adsk.fusion.Design.cast(app.activeProduct)
     if design is None:
@@ -120,7 +137,7 @@ def begin(note=''):
         return None
     from drawing_job import fresh_state
     work = tempfile.mkdtemp(prefix='sr-drawing-')
-    _queue(fresh_state(), work, _Side(design, note))
+    _queue(fresh_state(), work, _Side(design, note, info))
     return work
 
 
@@ -158,7 +175,7 @@ class _Created(adsk.core.CommandCreatedEventHandler):
 class _Execute(adsk.core.CommandEventHandler):
     def notify(self, args):
         try:
-            note = ''
+            note = info = ''
             inputs = args.command.commandInputs
             user = inputs.itemById('user')
             if user is not None:
@@ -171,14 +188,15 @@ class _Execute(adsk.core.CommandEventHandler):
                         _vault_login.update(client=client, at=time.time(),
                                             email=(client.user_info or {}).get('email') or user.value.strip())
                         version = vault_client.engine_check(client)     # ADR-115: at sign-in
-                        if version['action'] in ('warn', 'block'):
-                            note = version['message'] + ('' if version['action'] == 'warn' else
-                                                         ' Save to vault stays blocked until then.')
+                        if version['action'] == 'warn':
+                            info = version['message']
+                        elif version['action'] == 'block':
+                            note = version['message'] + ' Save to vault stays blocked until then.'
                     except vault_client.VaultError as e:
                         note = 'Vault login failed (%s), so no part numbers were taken.' % e
                 else:
                     note = 'No vault login, so no part numbers were taken.'
-            begin(note)
+            begin(note, info)
         except Exception:
             _message('SR Drawing failed:\n' + traceback.format_exc())
 
