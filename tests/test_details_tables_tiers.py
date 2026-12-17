@@ -29,15 +29,42 @@ def _texts(doc, n=0):
 # --- block tolerance tiers -------------------------------------------------
 
 def test_default_tiers_by_units():
-    # Each tolerance has as many decimals as its X type (Daniel 2026-12-14): X.X, X.XX, X.XXX; no whole-number row.
-    assert A.block_tiers({'units': 'mm'}) == [
-        {'decimals': 1, 'value': 0.2}, {'decimals': 2, 'value': 0.05}, {'decimals': 3, 'value': 0.005}]
+    # Inch rows have as many decimals as their X type (Daniel 2026-12-14); metric prints ISO 2768-1 instead of mm
+    # rows (ADR-150, handbuilt-cad 2026-12-16): m for machined parts and assemblies, c for printed parts.
+    assert A.block_tiers({'units': 'mm'}) == []
     assert [t['decimals'] for t in A.block_tiers({'units': 'in'})] == [1, 2, 3]
-    assert A.block_tiers({}) == A.block_tiers({'units': 'mm'})   # unit unknown: the engine's mm, no guess shown
-    assert 'X.XX \u00b10.05' in A.block_text({'units': 'mm'}) and 'X.XXX \u00b10.005' in A.block_text({'units': 'mm'})
-    assert 'SURFACE FINISH' not in A.block_text({'units': 'mm'}) + A.block_text({'units': 'in'})
+    assert A.block_tiers({}) == []   # unit unknown: no rows, no guess shown
+    mm = A.block_text({'units': 'mm'})
+    assert mm.splitlines() == ['DIMENSIONS ARE IN MILLIMETERS', 'GENERAL TOLERANCES ISO 2768-m',
+                               'INTERPRET PER ASME Y14.5-2018']
+    assert 'ISO 2768-m' in A.block_text({'units': 'mm', 'part_type': 'assembly'})
+    assert 'ISO 2768-c' in A.block_text({'units': 'mm', 'part_type': 'print_mjf'})
+    assert 'ISO 2768-c' in A.block_text({'units': 'mm', 'part_type': 'print_fff'})
+    assert 'ISO 2768-c' in A.block_text({'units': 'mm', 'part_type': 'printed'})   # pre-ADR-109 pick
+    assert 'ISO 2768-m' in A.block_text({'units': 'mm', 'part_type': 'router'})
+    assert 'ANGLES' not in mm   # ISO 2768 covers angles
+    assert 'ANGLES \u00b12\u00b0' in A.block_text({'units': 'mm', 'tol_angle': 2})   # an angle the engineer set
+    assert A.block_text({}) == 'INTERPRET PER ASME Y14.5-2018'
+    assert 'SURFACE FINISH' not in mm + A.block_text({'units': 'in'})
     text = A.block_text({'units': 'in'})
-    assert '.XXX \u00b1.005' in text and 'INCHES' in text
+    assert '.XXX \u00b1.005' in text and 'INCHES' in text and 'ANGLES \u00b11\u00b0' in text
+    assert 'ISO' not in text
+
+
+def test_custom_tol_text_in_other_units_is_flagged():
+    # ADR-150 (handbuilt-cad dwg.check_tol): a tol text naming other units than the drawing's never ships.
+    assert A.tol_units('GENERAL TOLERANCES ISO 2768-m') == {'mm'}
+    assert A.tol_units('DIMENSIONS ARE IN INCHES') == {'in'}
+    assert A.tol_units('\u00b1.01 unless noted') == set()
+    assert A.tol_units_mismatch({'units': 'in', 'tol': 'ISO 2768-m'}) == {'mm'}
+    assert A.tol_units_mismatch({'units': 'mm', 'tol': 'ALL DIMS IN INCHES'}) == {'in'}
+    assert A.tol_units_mismatch({'units': 'mm', 'tol': 'ISO 2768-f'}) == set()
+    assert A.tol_units_mismatch({'units': '', 'tol': 'ISO 2768-f'}) == set()
+    doc = _base()
+    doc, _ = _go(doc, 'set_title', field='tol', value='DIMENSIONS ARE IN INCHES')
+    warns = execute(doc, 'check', {})['result']
+    warns = warns.get('warnings', warns) if isinstance(warns, dict) else warns
+    assert any('names in but the drawing is in mm' in w for w in warns)
 
 
 def test_tiers_are_configurable_and_print_in_the_title_block():
@@ -55,7 +82,7 @@ def test_tiers_are_configurable_and_print_in_the_title_block():
     with pytest.raises(ValueError):
         _go(doc, 'set_tolerance_tiers', tiers=[{'decimals': 1, 'value': 0.1}, {'decimals': 1, 'value': 0.2}])
     doc, res = _go(doc, 'set_tolerance_tiers', clear=True)
-    assert res['tiers'][0] == {'decimals': 1, 'value': 0.2}   # _base is metric; inches are the default elsewhere
+    assert res['tiers'] == [] and 'ISO 2768-m' in res['text']   # _base is metric: back to ISO 2768 (ADR-150)
 
 
 def test_size_has_its_own_box():
@@ -66,6 +93,12 @@ def test_size_has_its_own_box():
 
 def test_dimension_following_block_shows_no_tolerance():
     doc = _base()
+    # ISO 2768 has no rows by decimals (ADR-150): a dimension's own ± always prints on a default metric drawing.
+    doc, res = _go(doc, 'place_dimension', id='iso', sheet='s1', x1=20, y1=50, x2=70, y2=50,
+                   orient='h', decimals=1, tol={'kind': 'pm', 'value': 0.2})
+    assert res['text'] == '100.0 \u00b10.2'
+    doc, _r = _go(doc, 'set_tolerance_tiers', tiers=[{'decimals': 1, 'value': 0.2}, {'decimals': 2, 'value': 0.05},
+                                                     {'decimals': 3, 'value': 0.005}])
     for decimals, value in ((1, 0.2), (2, 0.05), (3, 0.005)):
         doc, res = _go(doc, 'place_dimension', id='d%d' % decimals, sheet='s1', x1=20, y1=50, x2=70, y2=50,
                        orient='h', decimals=decimals, tol={'kind': 'pm', 'value': value})

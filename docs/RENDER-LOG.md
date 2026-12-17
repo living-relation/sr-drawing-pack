@@ -27,6 +27,16 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-17 · stand-in part, small and large assembly · ISO 2768 block tolerance (ADR-150)
+- Folder: `2026-12-17-tolerance-block/` (00 the tolerance box of all five drawings before/after; 01-03 full sheet 1
+  before/after for the small assembly, the machined part and the large assembly; `models.py.txt`, `render.py.txt`).
+- Input: three stand-in STEP models made with OCP in the cloud (no company files): a bracket with three holes, a
+  4-part small assembly (plate, bracket, two pins), a 36-part large assembly (2 sheets). The PCs were offline, so the
+  hub models were not used.
+- Machine: cloud container (Linux, 4 cores). Before = `feat/claude/drawing-pack` 62ae1a1; after = this branch.
+- Result: metric part, assembly and large assembly print `GENERAL TOLERANCES ISO 2768-m`; the part with Part type
+  `print_mjf` prints `ISO 2768-c`; the inch part is unchanged. Views, BOM and title block otherwise identical.
+
 ## 2026-12-15 · FH-200, AOI, sample · rev markers and New Rev (ADR-148)
 - Folder: `2026-12-15-rev-markers/` (before/after sheet 1 of each, the editor with New Rev and markers, the check script).
 - Input: the FH-200 and AOI drawing files made 2026-12-11 (`DRAFT-FH200.srdrawing`, `DRAFT-AOI.srdrawing`, real XQ

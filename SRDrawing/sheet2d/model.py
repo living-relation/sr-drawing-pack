@@ -486,6 +486,9 @@ def document_warnings(doc):
     n_tol = len(tol_lines(doc.properties.get('tol') or block_text(doc.properties)))
     if n_tol > tol_max_lines():
         warnings.append('tolerance text needs %d lines; the block fits %d' % (n_tol, tol_max_lines()))
+    from .annotate import tol_units_mismatch
+    if tol_units_mismatch(doc.properties):   # ADR-150: never print a tolerance in other units than the sheet's
+        warnings.append(tol_mismatch_text(doc.properties))
     keys = {r.get('key') for r in doc.bom}
     note_keys = {n.get('key') for n in doc.notes}
     for sheet in doc.sheets:
@@ -507,6 +510,14 @@ def document_warnings(doc):
     warnings.extend(layout_warnings(doc))
     warnings.extend(balloon_warnings(doc))
     return warnings
+
+
+def tol_mismatch_text(props):
+    from .annotate import tol_units_mismatch
+    from .annotate import units_key
+    return ('the custom tolerance text names %s but the drawing is in %s; fix the tolerance text or the units'
+            % ('/'.join(sorted(tol_units_mismatch(props))),
+               'inches' if units_key(props.get('units')) == 'in' else 'mm'))
 
 
 def _faceted_warnings(doc, warnings):

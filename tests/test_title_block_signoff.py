@@ -83,7 +83,8 @@ def test_template_follows_the_model_unit_and_has_standard_sizes_and_no_surface_f
     assert annotate.block_text({'units': 'mm'}).startswith('DIMENSIONS ARE IN MILLIMETERS')
     assert not annotate.block_text({}).startswith('DIMENSIONS ARE IN')       # unit unknown: no guess
     assert 'SURFACE FINISH' not in annotate.block_text({}) + canvas.default_tol()
-    assert '.X ±.1' in annotate.block_text({'units': 'in'}) and 'ANGLES ±1°' in canvas.default_tol()
+    assert '.X ±.1' in annotate.block_text({'units': 'in'}) and 'ANGLES ±1°' in annotate.block_text({'units': 'in'})
+    assert 'ISO 2768-m' in annotate.block_text({'units': 'mm'}) and 'X.X' not in annotate.block_text({'units': 'mm'})
 
 
 def test_description_leaves_out_the_part_number():

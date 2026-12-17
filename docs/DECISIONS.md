@@ -2560,3 +2560,31 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Not built: the vault serving the logo to every PC (with the formats); a logo scanner for the font.
 - Tests: `tests/test_company_logo.py`.
 
+
+## ADR-150: Block tolerance is one industry standard: ISO 2768-1 on metric drawings, the common inch rows on inch drawings (2026-12-17, Daniel)
+- Context: handbuilt-cad changed its drawing template on 2026-12-16 (its DECISIONS 2026-12-16, `drawing/dwg.py`
+  `tol_block`): metric sheets print `GENERAL TOLERANCES ISO 2768-m` (machined parts, assemblies) or `ISO 2768-c`
+  (printed parts) instead of mm rows, because `X.XXX ±0.005` mm is a grinding tolerance, not a general one. Daniel:
+  "handbuilt cad updated the tolerance block in the drawing template. use it." and "we won't input any manually. i
+  just need a generic, industry standard acceptable block tolerance to use on everything. anything that needs more
+  specific gets the tolerance on the dimension annotation."
+- Decision (supersedes ADR-143's mm rows `X.X ±0.2`, `X.XX ±0.05`, `X.XXX ±0.005`):
+  - **Metric drawings:** `DIMENSIONS ARE IN MILLIMETERS`, `GENERAL TOLERANCES ISO 2768-m`, `INTERPRET PER ASME
+    Y14.5-2018`. Class `c` (coarse) when the drawing's Part type is a 3D print (`print_mjf`, `print_fff`, older
+    `printed`); `m` (medium) for everything else, assemblies included. No mm rows and no angle line: ISO 2768-1
+    covers linear and angular sizes (ISO 2768-1:1989, https://www.iso.org/standard/7748.html). The class is picked
+    from the Part type automatically; nobody types it.
+  - **Inch drawings:** unchanged, `.X ±.1`, `.XX ±.01`, `.XXX ±.005`, `ANGLES ±1°`. No ISO or ASME standard sets
+    inch general tolerances; these are the common title-block values (handbuilt-cad keeps the same rows).
+  - **Unit not read:** no tolerance lines, only the ASME line; the drawing check already says the unit is missing
+    (ADR-143). Nothing is guessed.
+  - A tighter need goes on that dimension's own tolerance (ADR-146), which now always prints on a metric drawing
+    (ISO 2768 has no rows by decimals to match against).
+  - Tiers set on a drawing with `set_tolerance_tiers` still print as rows in either unit (an override; nothing
+    sets them by default).
+  - A custom tolerance text (`tol`) that names other units than the drawing's (mm, millimeters or ISO 2768 on an inch
+    drawing; inches on a metric one) is a drawing-check warning, and Save to vault refuses it
+    (`annotate.tol_units_mismatch`, from handbuilt-cad `dwg.check_tol`).
+- Not taken from handbuilt-cad's same commit: its file-name-only SOURCE (ours keeps the full Fusion file name, ADR-143)
+  and its part-drawing rule (ours already makes part drawings, ADR-086).
+- Tests: `tests/test_details_tables_tiers.py`, `tests/test_title_block_signoff.py`, `tests/test_view_labels_tolerances.py`.
