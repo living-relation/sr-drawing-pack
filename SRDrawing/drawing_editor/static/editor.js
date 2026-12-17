@@ -126,10 +126,26 @@ function draw() {
   if (exDraw) svg.classList.add('ex-drawing');
   if (balMode) svg.classList.add('balloon-mode');
   if (sd) { svg.classList.add('sd-on'); sdDraw(); }
+  if (sec) { svg.classList.add('sec-on'); secDraw(); }
+  noteOverlay(svg);
+  if (noteTool) { svg.classList.add('note-on'); noteDraw(); }
+  revOverlay(svg);
+  if (revTool) svg.classList.add('revmark-on');
+  svg.addEventListener('dblclick', function (e) {
+    if (sec) { e.preventDefault(); secFinish(); }
+    else if (bc) { e.preventDefault(); bcFinish(); }
+  });
+  if (bc) { svg.classList.add('sd-on'); bcDraw(); }
   svg.addEventListener('pointermove', onMove);
   svg.addEventListener('pointermove', balHover);
   svg.addEventListener('pointerup', onUp);
-  svg.addEventListener('contextmenu', function (e) { if (sd) { sdLock(svg, e); e.preventDefault(); return; } onRowMenu(e); });
+  svg.addEventListener('contextmenu', function (e) {
+    if (sd) { sdLock(svg, e); e.preventDefault(); return; }
+    if (bc) { e.preventDefault(); bcFinish(); return; }
+    if (e.target.closest('[data-key]')) { onRowMenu(e); return; }
+    e.preventDefault();
+    sheetMenu(svg, e);
+  });
   header();
   tabs();
   modelViews();
@@ -137,6 +153,9 @@ function draw() {
   viewPanel();
   scales();
   dimPanel();
+  notePanel();
+  revPanel();
+  rtFill();
   part();
   list();
   status();
@@ -226,16 +245,25 @@ function onDown(e) {
   var svg = e.currentTarget;
   if (e.button === 2) return;  // right-click opens the BOM row menu (contextmenu)
   if (exDraw) { exClick(svg, e); e.preventDefault(); return; }
+  if (sec) { secClick(svg, e); e.preventDefault(); return; }
+  if (noteTool) { noteClick(svg, e); e.preventDefault(); return; }
+  var revHit = e.target.closest('[data-revmark]');
+  if (revTool && !revHit) { revClick(svg, e); e.preventDefault(); return; }
   if (balMode && !e.target.closest('[data-balloon]')) { balClick(svg, e); e.preventDefault(); return; }
   if (sd) { sdClick(svg, e); e.preventDefault(); return; }
+  if (bc) { bcClick(svg, e); e.preventDefault(); return; }
   var dimHit = e.target.closest('[data-dim]');
+  var noteHit = e.target.closest('[data-note]');
   var view = e.target.closest('[data-view]');
   var head = e.target.closest('[data-drag]');
   var balloon = e.target.closest('[data-balloon]');
   if (!balloon) balSel = null;
   var row = e.target.closest('[data-key]');
   var start = point(svg, e);
-  if (head) {
+  if (revHit) {
+    var m0 = revMarkById(revHit.getAttribute('data-revmark'));
+    drag = {mode: 'rev', id: m0.id, x: m0.x, y: m0.y, start: start, last: start, moved: false};
+  } else if (head) {
     drag = {mode: 'bom', id: head.getAttribute('data-drag'), x1: parseFloat(head.getAttribute('data-x1')),
             ytop: parseFloat(head.getAttribute('data-ytop')), start: start, last: start, moved: false};
   } else if (balloon) {
@@ -246,6 +274,8 @@ function onDown(e) {
   } else if (row) {
     drag = {mode: 'row', key: row.getAttribute('data-key'), start: start};
     return;
+  } else if (noteHit) {
+    drag = {mode: 'note', id: noteHit.getAttribute('data-note'), el: noteHit, start: start, last: start, moved: false};
   } else if (dimHit) {
     drag = {mode: 'dim', id: dimHit.getAttribute('data-dim'), el: dimHit, start: start, last: start, moved: false};
   } else if (view) {
@@ -271,10 +301,17 @@ function viewDelta(d) {
 
 function onMove(e) {
   if (sd) { sdHover(e.currentTarget, e); return; }
+  if (bc) { bcHover(e.currentTarget, e); return; }
+  if (sec) { secMove(e.currentTarget, e); return; }
+  if (noteTool) { noteMove(e.currentTarget, e); return; }
   if (!drag || !drag.last) return;
   var p = point(e.currentTarget, e);
   if (Math.hypot(p.x - drag.start.x, p.y - drag.start.y) > 0.5) drag.moved = true;
   drag.last = p;
+  if (drag.mode === 'note' && drag.moved) {
+    drag.el.setAttribute('transform', 'translate(' + (p.x - drag.start.x) + ' ' + (p.y - drag.start.y) + ')');
+    drag.el.classList.add('sel');
+  }
   if (drag.mode === 'dim' && drag.moved) {
     drag.el.setAttribute('transform', 'translate(' + (p.x - drag.start.x) + ' ' + (p.y - drag.start.y) + ')');
     drag.el.classList.add('sel');
@@ -301,8 +338,30 @@ function onUp(e) {
     return;
   }
   if (done.mode === 'blank') {
+    if (selNote) { selNote = null; draw(); }
     if (selDim) { selDim = null; draw(); }
     if (scene.selected_view) run('select_view', {id: null});
+    return;
+  }
+  if (done.mode === 'rev') {
+    if (!done.moved) { selRev = done.id; draw(); return; }
+    selRev = done.id;
+    run('move_rev_mark', {id: done.id, x: round4(done.x + (p.x - done.start.x)), y: round4(done.y - (p.y - done.start.y))});
+    return;
+  }
+  if (done.mode === 'note') {
+    selNote = done.id;
+    selDim = null;
+    if (!done.moved) {
+      // a second click within 450 ms is a double-click: edit the text (the sheet is redrawn between clicks)
+      var now = Date.now(), again = noteClickAt && noteClickAt.id === done.id && now - noteClickAt.t < 450;
+      noteClickAt = {id: done.id, t: now};
+      draw();
+      if (again) rtOpen(done.id);
+      return;
+    }
+    var n0 = noteById(done.id);
+    run('move_text_note', {id: done.id, x: round4(n0.x + (p.x - done.start.x)), y: round4(n0.y - (p.y - done.start.y))});
     return;
   }
   if (done.mode === 'dim') {
@@ -783,7 +842,10 @@ function x3dOpen(id, sid) {
     $('x3d-state-name').hidden = $('x3d-save-state').hidden = !id;
     $('x3d-lines').value = data.line_mode;
     $('x3d-filter').value = '';
-    x3d = {id: id, sid: data.state ? data.state.id : null, ed: null, parts: [], version: data.version};
+    x3d = {id: id, sid: data.state ? data.state.id : null, ed: null, parts: [], version: data.version, angle: null};
+    $('x3d-angle').setAttribute('aria-pressed', 'false');
+    $('x3d-angle').textContent = 'Use this angle';
+    $('x3d-angle').disabled = !id;
     x3d.ed = lib.open($('x3d-host'), {copy: got[2], fileName: 'model.glb', paths: data.paths, planned: data.planned,
                                       shown: data.shown, holds: data.holds, blocks: data.blocks, picks: data.picks,
                                       edited: data.edited, hidden: data.hidden, lineMode: $('x3d-lines').value}, x3dState);
@@ -917,6 +979,7 @@ function x3dDone(newState) {
   var args = {paths: r.paths, picks: r.picks, pick_names: r.pick_names, edited: r.edited, hidden: r.hidden,
               hidden_names: r.hidden_names, lines: r.lines};
   if (x3d.id) args.id = x3d.id; else args.state = x3d.sid;
+  if (x3d.angle && x3d.id) args.angle = x3d.angle;
   // A state keeps its line choice; a lone view keeps its own setting under View.
   if (x3d.sid || newState) args.line_mode = $('x3d-lines').value;
   if (newState) args.new_state = newState;
@@ -991,6 +1054,7 @@ function viewPanel() {
   real.checked = !!f.real_threads;
   real.disabled = !(detail || f.kind === 'section');
   exTools(f);
+  secTools(f);
 }
 
 function setDisplay(field) {
@@ -1384,6 +1448,30 @@ $('editor-window').addEventListener('change', function () {
   run('set_editor_window', {mode: $('editor-window').value});
 });
 $('add-sheet').addEventListener('click', function () { run('add_sheet'); });
+
+// Company logo (Daniel 2026-12-15): a picture, or the company name as plain text; kept on this PC with the formats.
+function logoInfo(r) {
+  if (!r) return;
+  $('logo-text').value = r.text || '';
+  $('logo-clear').disabled = !r.has_picture;
+  $('logo-info').textContent = r.has_picture ? 'Logo picture: ' + r.picture_name + '. Remove it to show the plain text.'
+    : 'No picture set: the box shows the company name.';
+}
+$('logo-upload').addEventListener('click', function () { $('logo-file').click(); });
+$('logo-file').addEventListener('change', function () {
+  var f = this.files && this.files[0];
+  this.value = '';
+  if (!f) return;
+  var reader = new FileReader();
+  reader.onload = function () { run('company_logo', {data: reader.result, name: f.name}, logoInfo); };
+  reader.readAsDataURL(f);
+});
+$('logo-clear').addEventListener('click', function () { run('company_logo', {clear: true}, logoInfo); });
+$('logo-text').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') run('company_logo', {text: this.value}, logoInfo);
+});
+$('logo-text').addEventListener('change', function () { run('company_logo', {text: this.value}, logoInfo); });
+
 $('remove-sheet').addEventListener('click', function () {
   var name = (scene.sheet.name || scene.sheet.id);
   if (window.confirm('Remove ' + name + ' and everything on it?')) run('remove_sheet', {sheet: scene.sheet.id});
@@ -1418,6 +1506,7 @@ $('view-balloon').addEventListener('click', function () {
   if (balMode) { balStop(); say(''); return; }
   if (exDraw) exStopDraw();
   if (sd) sdStop();
+  if (sec) secStop();
   balMode = true;
   $('sheet').querySelector('svg').classList.add('balloon-mode');
   $('view-balloon').classList.add('on');
@@ -1447,6 +1536,15 @@ $('x3d-showall').addEventListener('click', function () { if (x3d) x3d.ed.showAll
 $('x3d-undo').addEventListener('click', function () { if (x3d) x3d.ed.undo(); });
 $('x3d-redo').addEventListener('click', function () { if (x3d) x3d.ed.redo(); });
 $('x3d-fit').addEventListener('click', function () { if (x3d) x3d.ed.fit(); });
+// "Use this angle" (ADR-142): Done draws the sheet view from the direction the window looks from at this click.
+$('x3d-angle').addEventListener('click', function () {
+  if (!x3d || !x3d.ed) return;
+  if (!x3d.id) { say('Use this angle turns one exploded view: open the window from that view.'); return; }
+  x3d.angle = x3d.ed.viewAngle();
+  $('x3d-angle').setAttribute('aria-pressed', 'true');
+  $('x3d-angle').textContent = 'Angle kept ✓';
+  say('This angle is kept: Done draws the exploded view on the sheet from it. Turn the view and click again to change it.');
+});
 $('x3d-lines').addEventListener('change', function () { if (x3d) x3d.ed.setLineMode($('x3d-lines').value); });
 $('x3d-filter').addEventListener('input', x3dParts);
 $('x3d-reset').addEventListener('click', function () { if (x3d) x3d.ed.resetToPlanner(x3dSelected()); });
@@ -1494,6 +1592,8 @@ document.addEventListener('keydown', function (e) {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); return; }
   if (typing || !scene || scene.locked) return;
   if (e.key === 'Escape' && sd) { sdEscape(); return; }
+  if (bc && e.key === 'Escape') { if (bc.picks.length) { bc.picks.pop(); bcDraw(); bcSay(); } else { bcStop(); say(''); } return; }
+  if (bc && e.key === 'Enter') { e.preventDefault(); bcFinish(); return; }
   if ((e.key === 'Delete' || e.key === 'Backspace') && selDim) {
     e.preventDefault();
     dimDelete();
@@ -1534,7 +1634,10 @@ function dimOverlay(svg) {
 
 function dimPanel() {
   var u = scene.units || 'mm';
-  $('units-info').textContent = 'Drawing units: ' + (u === 'in' ? 'inches' : 'millimetres') + ', from the model.';
+  if (document.activeElement !== $('logo-text')) logoInfo(scene.company_logo);
+  $('units-info').textContent = scene.units_read === false
+    ? 'Drawing units: the model\'s unit was not read, so the UNITS box is blank. Check the model.'
+    : 'Drawing units: ' + (u === 'in' ? 'inches' : 'millimetres') + ', from the model.';
   $('smart-dim').classList.toggle('on', !!sd);
   var mc = $('model-changed');
   mc.hidden = !scene.model_changed;
@@ -1546,6 +1649,7 @@ function dimPanel() {
   $('dim-text').textContent = (dim || hole).text + ((dim || hole).lost ? '\nIts model edge is gone: pick it again or delete it.' : '');
   ['dim-alt', 'dim-dec', 'dim-alt-dec'].forEach(function (id) { $(id).disabled = !dim; });
   dimArcEnds(dim);
+  dimTolShow(dim);
   if (dim) {
     $('dim-alt').value = dim.alt_units || '';
     $('dim-dec').value = dim.decimals == null ? '' : dim.decimals;
@@ -1578,6 +1682,9 @@ function sheetPt(svg, e) {
 // Esc undoes the last pick (and stops the tool when nothing is picked). Shift on a circle measures to its near
 // side (SOLIDWORKS arc condition Min); Ctrl+click places the text even on a line.
 function sdStart() {
+  if (bc) bcStop();
+  if (sec) secStop();
+  if (noteTool) noteStop();
   if (exDraw) exStopDraw();
   if (balMode) balStop();
   sd = {picks: [], hover: null, asking: false, want: null, lock: null, lockAt: null, prev: null, pAsking: false, pWant: null};
@@ -1838,3 +1945,1014 @@ $('dim-delete').addEventListener('click', dimDelete);
 });
 
 fetch('/api/scene').then(function (r) { return r.json(); }).then(load).catch(showError);
+
+// ---- Section view tool (ADR-140, builds ADR-117) ----
+// Like SOLIDWORKS' Section View: pick Horizontal, Vertical, Auxiliary (any angle) or Stepped, click the cut on
+// the parent view (clicks snap to hole centres and corners), then move the pointer to the side the section goes
+// (in third angle the arrows point away from it, F flips them) and click to place it, lined up with its parent
+// (Ctrl: anywhere).
+// The engine cuts the model; the page only draws the live preview of the cut line, arrows and frame.
+var sec = null;   // {mode, parent, pts, hover, snap, phase 'cut' | 'place', at, flip, edit, ctrl}
+var SEC_RUN = 4.0;  // the cut runs this far past the parent view's frame (sheet mm)
+
+function secStart(mode, parentId, editId) {
+  if (sd) sdStop();
+  if (exDraw) exStopDraw();
+  if (balMode) balStop();
+  if (!scene.model) { showError(new Error('A section is cut from the model: open the design in Fusion and click SR Drawing to edit it with the model.')); return; }
+  sec = {mode: mode, parent: parentId, pts: [], hover: null, snap: null, phase: 'cut', at: null, flip: false,
+         edit: editId || null, ctrl: false};
+  var svg = $('sheet').querySelector('svg');
+  if (svg) svg.classList.add('sec-on');
+  secButtons();
+  say({h: 'Horizontal section: click where the cut goes.', v: 'Vertical section: click where the cut goes.',
+       a: 'Auxiliary section: click two points on the cut (Shift: 15 degree steps).',
+       s: 'Stepped section: click the corners; the cut steps square to itself. Double-click or Enter ends it.'}[mode] +
+      ' Clicks snap to hole centres and corners. Esc cancels.');
+}
+
+function secStop() {
+  sec = null;
+  var svg = $('sheet').querySelector('svg');
+  if (svg) svg.classList.remove('sec-on');
+  var g = $('sec-g');
+  if (g) g.parentNode.removeChild(g);
+  secButtons();
+}
+
+function secButtons() {
+  Array.prototype.forEach.call(document.querySelectorAll('[data-sec]'), function (b) {
+    b.classList.toggle('on', !!sec && !sec.edit && b.getAttribute('data-sec') === sec.mode);
+  });
+  $('sec-recut').classList.toggle('on', !!sec && !!sec.edit);
+}
+
+function secFrame() { return frameById(sec.parent); }
+
+function secUnit(dx, dy) { var n = Math.hypot(dx, dy) || 1; return [dx / n, dy / n]; }
+
+// The cut runs across the whole parent frame: from the frame's edge to the other edge along the line, plus SEC_RUN.
+function secAcross(p, d) {
+  var f = secFrame();
+  var lo = -Infinity, hi = Infinity;
+  [[d[0], p.x, f.x, f.x + f.w], [d[1], p.y, f.y, f.y + f.h]].forEach(function (c) {
+    if (Math.abs(c[0]) < 1e-9) return;
+    var t0 = (c[2] - c[1]) / c[0], t1 = (c[3] - c[1]) / c[0];
+    lo = Math.max(lo, Math.min(t0, t1));
+    hi = Math.min(hi, Math.max(t0, t1));
+  });
+  if (!isFinite(lo) || !isFinite(hi) || hi < lo) { lo = -10; hi = 10; }
+  return [{x: p.x + d[0] * (lo - SEC_RUN), y: p.y + d[1] * (lo - SEC_RUN)},
+          {x: p.x + d[0] * (hi + SEC_RUN), y: p.y + d[1] * (hi + SEC_RUN)}];
+}
+
+// Out past the frame along the leg, from point p going direction d.
+function secOut(p, d) {
+  var ends = secAcross(p, d);
+  var a = ends[0], b = ends[1];
+  return ((b.x - p.x) * d[0] + (b.y - p.y) * d[1]) > ((a.x - p.x) * d[0] + (a.y - p.y) * d[1]) ? b : a;
+}
+
+// The leg axis of a stepped cut (set by its first leg) and where the pointer bends the next segment.
+function secStepPoint(at) {
+  var last = sec.pts[sec.pts.length - 1];
+  if (sec.pts.length === 1) {
+    return Math.abs(at.x - last.x) >= Math.abs(at.y - last.y) ? {x: at.x, y: last.y} : {x: last.x, y: at.y};
+  }
+  var a = sec.pts[0], b = sec.pts[1];
+  var legH = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y);
+  var onLeg = (sec.pts.length % 2) === 1;   // segments alternate: leg, jog, leg ...
+  var alongX = legH === onLeg;
+  return alongX ? {x: at.x, y: last.y} : {x: last.x, y: at.y};
+}
+
+function secAngle(a, at, shift) {
+  var dx = at.x - a.x, dy = at.y - a.y;
+  if (!shift) return at;
+  var ang = Math.round(Math.atan2(dy, dx) / (Math.PI / 12)) * (Math.PI / 12);
+  var n = Math.hypot(dx, dy);
+  return {x: a.x + Math.cos(ang) * n, y: a.y + Math.sin(ang) * n};
+}
+
+// The finished cut line (sheet mm) for the points picked so far and the pointer at `at`.
+function secLine(at, shift) {
+  var m = sec.mode, p = sec.pts;
+  if (m === 'h') return p.length || at ? secAcross(p[0] || at, [1, 0]) : null;
+  if (m === 'v') return p.length || at ? secAcross(p[0] || at, [0, 1]) : null;
+  if (m === 'a') {
+    if (!p.length) return null;
+    var q = p.length > 1 ? p[1] : (at ? secAngle(p[0], at, shift) : null);
+    if (!q || Math.hypot(q.x - p[0].x, q.y - p[0].y) < 0.5) return null;
+    return secAcross(p[0], secUnit(q.x - p[0].x, q.y - p[0].y));
+  }
+  // stepped
+  var pts = p.slice();
+  if (at && sec.phase === 'cut' && pts.length) pts.push(secStepPoint(at));
+  if (pts.length < 2) return null;
+  if (pts.length % 2 === 1) pts.pop();   // it ends on a leg
+  if (pts.length < 2) return null;
+  var d0 = secUnit(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+  var n = pts.length;
+  var d1 = secUnit(pts[n - 1].x - pts[n - 2].x, pts[n - 1].y - pts[n - 2].y);
+  var out = [secOut(pts[0], [-d0[0], -d0[1]])].concat(pts.slice(1, n - 1)).concat([secOut(pts[n - 1], d1)]);
+  return out;
+}
+
+// Arrows point to the right of the first leg (the engine's arrow_dir), the other way when flipped.
+function secArrow(cut, flip) {
+  var d = secUnit(cut[1].x - cut[0].x, cut[1].y - cut[0].y);
+  var a = [d[1], -d[0]];
+  return flip ? [-a[0], -a[1]] : a;
+}
+
+function secLetter() {
+  if (sec && sec.edit) { var f = frameById(sec.edit); return f && f.section ? f.section.letter : '?'; }
+  var used = (scene.frames || []).map(function (f) { return f.section ? f.section.letter : null; });
+  for (var i = 0; i < 26; i++) {
+    var c = String.fromCharCode(65 + i);
+    if ('IOQ'.indexOf(c) < 0 && used.indexOf(c) < 0) return c;
+  }
+  return '?';
+}
+
+function secSvg(tag, attrs, parent) {
+  var el = document.createElementNS(NS, tag);
+  Object.keys(attrs).forEach(function (k) { el.setAttribute(k, attrs[k]); });
+  parent.appendChild(el);
+  return el;
+}
+
+function secDraw() {
+  var svg = $('sheet').querySelector('svg');
+  if (!svg || !sec) return;
+  var H = scene.sheet.height;
+  var g = $('sec-g');
+  if (g) g.parentNode.removeChild(g);
+  g = secSvg('g', {id: 'sec-g'}, svg);
+  var cut = sec.phase === 'place' ? sec.cut : secLine(sec.hover, sec.shift);
+  if (sec.snap) secSvg('circle', {'class': 'sec-snap', cx: sec.snap.x, cy: H - sec.snap.y, r: dotR(4)}, g);
+  if (!cut) return;
+  secSvg('polyline', {'class': 'sec-cut', points: cut.map(function (p) { return p.x + ',' + (H - p.y); }).join(' ')}, g);
+  if (sec.mode === 's' && sec.phase === 'cut' && sec.pts.length && sec.hover) {
+    var last = sec.pts[sec.pts.length - 1], nxt = secStepPoint(sec.hover);
+    secSvg('line', {'class': 'sec-band', x1: last.x, y1: H - last.y, x2: nxt.x, y2: H - nxt.y}, g);
+  }
+  var a = secArrow(cut, sec.flip);
+  var mark = sec.edit && frameById(sec.edit) ? frameById(sec.edit).section.mark : (scene.section_options || {}).defaults || {arrow: 3, letter: 3.4};
+  var size = mark.arrow || 3, reach = Math.max(6, size + 2.5), letter = secLetter();
+  [[cut[0], cut[1]], [cut[cut.length - 1], cut[cut.length - 2]]].forEach(function (pair) {
+    var end = pair[0], d = secUnit(end.x - pair[1].x, end.y - pair[1].y);
+    var tip = {x: end.x + a[0] * reach, y: end.y + a[1] * reach};
+    secSvg('line', {'class': 'sec-band', x1: end.x, y1: H - end.y, x2: tip.x, y2: H - tip.y}, g);
+    var bx = tip.x - a[0] * size, by = tip.y - a[1] * size, px = -a[1] * size / 3, py = a[0] * size / 3;
+    secSvg('polygon', {'class': 'sec-arrow', points: [tip.x + ',' + (H - tip.y), (bx + px) + ',' + (H - by - py),
+                                                     (bx - px) + ',' + (H - by + py)].join(' ')}, g);
+    var t = secSvg('text', {'class': 'sec-letter', x: tip.x + a[0] * 3 + d[0] * 2.5, y: H - (tip.y + a[1] * 3 + d[1] * 2.5),
+                            'text-anchor': 'middle', 'dominant-baseline': 'middle'}, g);
+    t.textContent = letter;
+  });
+  if (sec.phase === 'place' && sec.at) {
+    var w = sec.size[0], h = sec.size[1];
+    var c = secPlaceAt(sec.at);
+    secSvg('rect', {'class': 'sec-ghost', x: c.x - w / 2, y: H - (c.y + h / 2), width: w, height: h}, g);
+    var cap = secSvg('text', {'class': 'sec-letter', x: c.x, y: H - (c.y - h / 2 - 5), 'text-anchor': 'middle'}, g);
+    cap.textContent = 'SECTION ' + letter + '-' + letter;
+  }
+}
+
+// The section goes on the side the arrows point, lined up with its parent along the arrows (Ctrl: anywhere).
+function secPlaceAt(at) {
+  if (sec.ctrl) return at;
+  var f = secFrame(), a = secArrow(sec.cut, sec.flip);
+  var cx = f.x + f.w / 2, cy = f.y + f.h / 2;
+  var t = (at.x - cx) * a[0] + (at.y - cy) * a[1];
+  return {x: cx + a[0] * t, y: cy + a[1] * t};
+}
+
+function secSnap(at) {
+  return post('snap_at', {x: at.x, y: at.y}).then(function (body) {
+    var hit = body.result && body.result.hit;
+    if (!hit || body.result.view !== sec.parent) return null;
+    if (hit.kind === 'circle' || hit.kind === 'arc' || hit.kind === 'ellipse' || hit.kind === 'vertex' || hit.kind === 'center') return {x: hit.x, y: hit.y};
+    return null;
+  }).catch(function () { return null; });
+}
+
+function secMove(svg, e) {
+  var at = sheetPt(svg, e);
+  sec.shift = e.shiftKey;
+  sec.ctrl = e.ctrlKey || e.metaKey;
+  if (sec.phase === 'place') {
+    var a = secArrow(sec.cut, false), s = (at.x - sec.cut[0].x) * a[0] + (at.y - sec.cut[0].y) * a[1];
+    // Third angle: the section goes on the side it is seen from, so the arrows point away from it; first angle:
+    // toward it (ASME Y14.3, as SOLIDWORKS does). F turns them round (SOLIDWORKS Flip direction).
+    var toward = scene.projection === 'first';
+    sec.flip = ((s < 0) === toward) !== !!sec.flipKey;
+    sec.at = at;
+    secDraw();
+    return;
+  }
+  sec.hover = at;
+  secDraw();
+  if (sec.asking) { sec.want = at; return; }
+  sec.asking = true;
+  secSnap(at).then(function (hit) {
+    if (!sec) return;
+    sec.asking = false;
+    sec.snap = hit;
+    secDraw();
+    if (sec.want) { sec.want = null; secMove(svg, {clientX: e.clientX, clientY: e.clientY, shiftKey: sec.shift, ctrlKey: sec.ctrl}); }
+  });
+}
+
+function secPoint(at) {
+  var p = sec.snap && Math.hypot(sec.snap.x - at.x, sec.snap.y - at.y) < 3 ? {x: sec.snap.x, y: sec.snap.y} : at;
+  if (sec.mode === 's' && sec.pts.length) p = secStepPoint(p);
+  if (sec.mode === 'a' && sec.pts.length) p = secAngle(sec.pts[0], p, sec.shift);
+  return p;
+}
+
+function secClick(svg, e) {
+  var at = sheetPt(svg, e);
+  if (sec.phase === 'place') { secPlace(); return; }
+  var f = secFrame();
+  if (!f) { secStop(); return; }
+  if (!sec.pts.length && (at.x < f.x - 6 || at.x > f.x + f.w + 6 || at.y < f.y - 6 || at.y > f.y + f.h + 6)) {
+    say('Click on the view the section is cut from (outlined in blue).');
+    return;
+  }
+  var p = secPoint(at), last = sec.pts[sec.pts.length - 1];
+  if (last && Math.hypot(p.x - last.x, p.y - last.y) < 0.5) return;   // a double-click's second click
+  sec.pts.push(p);
+  var done = sec.mode === 'h' || sec.mode === 'v' || (sec.mode === 'a' && sec.pts.length === 2);
+  if (done) secCutDone();
+  else secDraw();
+}
+
+function secCutDone() {
+  var cut = secLine(null, false);
+  if (!cut || cut.length < 2) { say('That cut is too short. Click again.'); sec.pts = []; secDraw(); return; }
+  sec.cut = cut;
+  if (sec.edit) {
+    var id = sec.edit;
+    var wire = cut.map(function (p) { return [round4(p.x), round4(p.y)]; });
+    secStop();
+    say('Cutting the section again from the model…');
+    run('set_section', {id: id, cut: wire}, function () { say('Section cut again along the new line.'); });
+    return;
+  }
+  var f = secFrame();
+  sec.size = [f.w, f.h];
+  sec.phase = 'place';
+  say('Move to the side the section goes (the arrows show the way it looks; F flips them), then click to place it. Ctrl: place it anywhere.');
+  secDraw();
+}
+
+function round4(v) { return Math.round(v * 10000) / 10000; }
+
+function secPlace() {
+  var c = secPlaceAt(sec.at || sec.cut[0]);
+  var args = {parent: sec.parent, cut: sec.cut.map(function (p) { return [round4(p.x), round4(p.y)]; }),
+              flip: sec.flip, x: round4(c.x), y: round4(c.y)};
+  secStop();
+  say('Cutting the section from the model…');
+  run('add_section_view', args, function (r) { say('Section ' + esc(r.letter) + '-' + esc(r.letter) + ' placed. Undo removes it.'); });
+}
+
+function secFinish() {
+  if (!sec || sec.phase !== 'cut' || sec.mode !== 's') return;
+  if (sec.pts.length % 2 === 1 && sec.hover) sec.pts.push(secStepPoint(sec.hover));
+  if (sec.pts.length < 2) { say('A stepped cut needs at least one straight leg: click two points or more.'); return; }
+  secCutDone();
+}
+
+function secTools(f) {
+  var can = f && f.kind !== 'exploded' && f.kind !== 'detail';
+  $('sec-new').hidden = !can;
+  var s = f && f.section;
+  $('sec-tools').hidden = !s;
+  if (!s) return;
+  var a = secArrow(s.cut.map(function (p) { return {x: p[0], y: p[1]}; }), false);
+  [['sec-dir-a', false, a], ['sec-dir-b', true, [-a[0], -a[1]]]].forEach(function (b) {
+    var el = $(b[0]);
+    el.textContent = secGlyph(b[2]) + ' Look ' + secWord(b[2]);
+    el.classList.toggle('on', s.flip === b[1]);
+    el.onclick = function () { if (s.flip !== b[1]) { say('Cutting the section again from the model…'); run('set_section', {id: f.id, flip: b[1]}); } };
+  });
+  if (document.activeElement !== $('sec-letter')) $('sec-letter').value = s.letter;
+  if (document.activeElement !== $('sec-arrow')) $('sec-arrow').value = s.mark.arrow;
+  if (document.activeElement !== $('sec-height')) $('sec-height').value = s.mark.letter;
+  var opt = scene.section_options || {lines: []}, line = $('sec-line');
+  line.innerHTML = '';
+  opt.lines.forEach(function (pair) {
+    var o = document.createElement('option');
+    o.value = pair[0];
+    o.textContent = pair[1];
+    line.appendChild(o);
+  });
+  line.value = s.mark.line;
+  var r = opt.range || {};
+  if (r.arrow) { $('sec-arrow').min = r.arrow[0]; $('sec-arrow').max = r.arrow[1]; }
+  if (r.letter) { $('sec-height').min = r.letter[0]; $('sec-height').max = r.letter[1]; }
+}
+
+function secGlyph(a) {
+  var ang = Math.atan2(a[1], a[0]) * 180 / Math.PI;
+  var glyphs = ['→', '↗', '↑', '↖', '←', '↙', '↓', '↘'];
+  return glyphs[((Math.round(ang / 45) % 8) + 8) % 8];
+}
+
+function secWord(a) {
+  if (Math.abs(a[0]) > 0.92) return a[0] > 0 ? 'right' : 'left';
+  if (Math.abs(a[1]) > 0.92) return a[1] > 0 ? 'up' : 'down';
+  return (a[1] > 0 ? 'up' : 'down') + '-' + (a[0] > 0 ? 'right' : 'left');
+}
+
+Array.prototype.forEach.call(document.querySelectorAll('[data-sec]'), function (b) {
+  b.addEventListener('click', function () {
+    var mode = b.getAttribute('data-sec');
+    if (sec && !sec.edit && sec.mode === mode) { secStop(); say(''); return; }
+    secStart(mode, scene.selected_view);
+  });
+});
+$('sec-recut').addEventListener('click', function () {
+  var f = frameById(scene.selected_view);
+  if (!f || !f.section) return;
+  if (sec && sec.edit) { secStop(); say(''); return; }
+  var c = f.section.cut, mode = c.length > 2 ? 's' : Math.abs(c[0][1] - c[1][1]) < 1e-6 ? 'h' : Math.abs(c[0][0] - c[1][0]) < 1e-6 ? 'v' : 'a';
+  secStart(mode, f.section.parent, f.id);
+});
+$('sec-letter').addEventListener('keydown', function (e) {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  run('set_section', {id: scene.selected_view, letter: $('sec-letter').value});
+});
+function secMark(field, value) {
+  var m = {};
+  m[field] = value;
+  run('set_section', {id: scene.selected_view, mark: m});
+}
+$('sec-arrow').addEventListener('change', function () { secMark('arrow', parseFloat($('sec-arrow').value)); });
+$('sec-height').addEventListener('change', function () { secMark('letter', parseFloat($('sec-height').value)); });
+$('sec-line').addEventListener('change', function () { secMark('line', $('sec-line').value); });
+document.addEventListener('keydown', function (e) {
+  if (!sec || /^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '')) return;
+  if (e.key === 'Escape') {
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (sec.phase === 'cut' && sec.pts.length) { sec.pts.pop(); secDraw(); } else { secStop(); say(''); }
+  } else if (e.key === 'Enter') {
+    e.preventDefault(); e.stopImmediatePropagation(); secFinish();
+  } else if (e.key.toLowerCase() === 'f' && sec.phase === 'place') {
+    e.preventDefault(); sec.flipKey = !sec.flipKey; sec.flip = !sec.flip; secDraw();   // SOLIDWORKS Flip direction
+  }
+}, true);
+
+// ---- Rich-text notes (ADR-141, SOLIDWORKS Note) ----
+// Note tool: click an edge, corner or hole for the leader tip (it snaps there and is tied to the model), or empty
+// sheet for a note with no leader; then click where the text goes and type. The small toolbar sets bold, italic,
+// underline, superscript, subscript, bullets, size and drawing symbols. The engine lays the note out into the
+// sheet's own items, so the screen and the PDF match. Double-click a note to edit it; drag to move; Delete.
+var noteTool = null;   // {tip: {x, y} | null, phase 'tip' | 'text', snap, hover}
+var selNote = null;
+var noteClickAt = null;
+var rtState = null;    // {id | null, x, y, tip}
+
+function noteById(id) { return (scene.text_notes || []).filter(function (n) { return n.id === id; })[0] || null; }
+
+function noteOverlay(svg) {
+  var H = scene.sheet.height;
+  var g = svg.querySelector('#overlay') || svg;
+  (scene.text_notes || []).forEach(function (n) {
+    var b = n.box;
+    var r = secSvg('rect', {'class': 'notehit' + (n.id === selNote ? ' sel' : '') + (n.lost ? ' lost' : ''),
+                            x: b[0] - 0.6, y: H - b[3] - 0.6, width: Math.max(1, b[2] - b[0] + 1.2),
+                            height: Math.max(1, b[3] - b[1] + 1.2), 'data-note': n.id}, g);
+    var t = document.createElementNS(NS, 'title');
+    t.textContent = n.lost ? n.text + ' (its leader lost its model edge: drag it onto an edge again)' : n.text;
+    r.appendChild(t);
+  });
+}
+
+function notePanel() {
+  $('note-tool').classList.toggle('on', !!noteTool);
+  var n = noteById(selNote);
+  if (!n) { selNote = null; $('note-tools').hidden = true; return; }
+  $('note-tools').hidden = false;
+  $('note-text').textContent = n.text + (n.leader ? (n.tied ? '\nLeader tied to the model (' + (n.on === 'point' ? 'on a face' : 'on ' + n.on) + ').' : '\nLeader not on a view.') : '\nNo leader.');
+  if (document.activeElement !== $('note-h')) $('note-h').value = n.h;
+  if (document.activeElement !== $('note-w')) $('note-w').value = n.width;
+  $('note-leader').disabled = !n.leader;
+}
+
+function noteStart() {
+  if (sd) sdStop();
+  if (sec) secStop();
+  if (exDraw) exStopDraw();
+  if (balMode) balStop();
+  noteTool = {tip: null, phase: 'tip', snap: null, hover: null};
+  selNote = null;
+  var svg = $('sheet').querySelector('svg');
+  if (svg) svg.classList.add('note-on');
+  $('note-tool').classList.add('on');
+  say('Note: click an edge, corner or hole for the leader, or empty sheet for a note with no leader. Esc stops.');
+}
+
+function noteStop() {
+  noteTool = null;
+  var svg = $('sheet').querySelector('svg');
+  if (svg) svg.classList.remove('note-on');
+  var g = $('note-g');
+  if (g) g.parentNode.removeChild(g);
+  $('note-tool').classList.remove('on');
+}
+
+function noteDraw() {
+  var svg = $('sheet').querySelector('svg');
+  if (!svg || !noteTool) return;
+  var H = scene.sheet.height;
+  var g = $('note-g');
+  if (g) g.parentNode.removeChild(g);
+  g = secSvg('g', {id: 'note-g'}, svg);
+  if (noteTool.phase === 'tip' && noteTool.snap) sdShape(g, noteTool.snap, 'sd-hl');
+  if (noteTool.tip) {
+    secSvg('circle', {'class': 'sec-snap', cx: noteTool.tip.x, cy: H - noteTool.tip.y, r: dotR(3.5)}, g);
+    if (noteTool.hover) {
+      secSvg('line', {'class': 'sec-band', x1: noteTool.tip.x, y1: H - noteTool.tip.y, x2: noteTool.hover.x, y2: H - noteTool.hover.y}, g);
+      secSvg('rect', {'class': 'sec-ghost', x: noteTool.hover.x, y: H - noteTool.hover.y, width: 30, height: 6}, g);
+    }
+  }
+}
+
+function noteMove(svg, e) {
+  var at = sheetPt(svg, e);
+  noteTool.hover = at;
+  noteDraw();
+  if (noteTool.phase !== 'tip' || noteTool.asking) return;
+  noteTool.asking = true;
+  sdAsk(at).then(function (r) {
+    if (!noteTool) return;
+    noteTool.asking = false;
+    noteTool.snap = r.hit || null;
+    noteDraw();
+  }).catch(function () { if (noteTool) noteTool.asking = false; });
+}
+
+function noteClick(svg, e) {
+  var at = sheetPt(svg, e);
+  if (noteTool.phase === 'tip') {
+    var hit = noteTool.snap;
+    if (hit && Math.hypot(hit.x - at.x, hit.y - at.y) < 4 && hit.kind !== 'circle' && hit.kind !== 'arc') {
+      noteTool.tip = {x: hit.x, y: hit.y};
+    } else if (hit && (hit.kind === 'circle' || hit.kind === 'arc')) {
+      // on a hole's rim, at the side nearest the click (SOLIDWORKS attaches to the edge)
+      var d = Math.hypot(at.x - hit.x, at.y - hit.y) || 1;
+      noteTool.tip = {x: hit.x + (at.x - hit.x) / d * hit.r, y: hit.y + (at.y - hit.y) / d * hit.r};
+    } else {
+      var f = (scene.frames || []).filter(function (fr) { return at.x >= fr.x && at.x <= fr.x + fr.w && at.y >= fr.y && at.y <= fr.y + fr.h; })[0];
+      if (f) { noteTool.tip = at; }      // on a view, not on a line: the leader ends on a face (a dot)
+      else { var p = at; noteStop(); rtOpen(null, p.x, p.y, null); return; }
+    }
+    noteTool.phase = 'text';
+    say('Now click where the note text goes.');
+    noteDraw();
+    return;
+  }
+  var tip = noteTool.tip;
+  noteStop();
+  rtOpen(null, at.x, at.y + 3, tip);
+}
+
+// ---- the rich-text box ----
+function rtRunHtml(r) {
+  var t = esc(r.t);
+  if (r.h) t = '<span data-h="' + r.h + '" style="font-size:' + (r.h / 3 * 100) + '%">' + t + '</span>';
+  if (r.sup) t = '<sup>' + t + '</sup>';
+  if (r.sub) t = '<sub>' + t + '</sub>';
+  if (r.u) t = '<u>' + t + '</u>';
+  if (r.i) t = '<i>' + t + '</i>';
+  if (r.b) t = '<b>' + t + '</b>';
+  return t;
+}
+
+function rtHtml(paras) {
+  var out = '', inList = false;
+  (paras || []).forEach(function (p) {
+    var body = (p.runs || []).map(rtRunHtml).join('') || '<br>';
+    if (p.bullet && !inList) { out += '<ul>'; inList = true; }
+    if (!p.bullet && inList) { out += '</ul>'; inList = false; }
+    out += p.bullet ? '<li>' + body + '</li>' : '<div>' + body + '</div>';
+  });
+  if (inList) out += '</ul>';
+  return out;
+}
+
+// The edited box back to paragraphs of runs: each block (div, p, li) or <br> starts a paragraph.
+function rtParas(box) {
+  var paras = [], cur = null;
+  function para(bullet) { cur = {bullet: bullet, runs: []}; paras.push(cur); }
+  function walk(node, st, bullet) {
+    if (node.nodeType === 3) {
+      if (!cur) para(bullet);
+      if (node.nodeValue) cur.runs.push(Object.assign({t: node.nodeValue.replace(/ /g, ' ')}, st));
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    var tag = node.tagName.toLowerCase();
+    if (tag === 'br') {
+      // a <br> ends a line only when more follows in its block; a block's last <br> just keeps an empty line open
+      if (node.nextSibling) para(bullet); else if (!cur) para(bullet);
+      return;
+    }
+    var s = Object.assign({}, st);
+    if (tag === 'b' || tag === 'strong') s.b = true;
+    if (tag === 'i' || tag === 'em') s.i = true;
+    if (tag === 'u') s.u = true;
+    if (tag === 'sup') { s.sup = true; delete s.sub; }
+    if (tag === 'sub') { s.sub = true; delete s.sup; }
+    if (node.getAttribute('data-h')) s.h = parseFloat(node.getAttribute('data-h'));
+    var fw = node.style && node.style.fontWeight;
+    if (fw === 'bold' || parseInt(fw, 10) >= 600) s.b = true;
+    if (node.style && node.style.fontStyle === 'italic') s.i = true;
+    if (node.style && /underline/.test(node.style.textDecoration || '')) s.u = true;
+    var li = tag === 'li';
+    var block = li || tag === 'div' || tag === 'p' || tag === 'ul' || tag === 'ol';
+    // a list item starts its paragraph at once; a div starts one only when text (or an empty line) comes, so a
+    // div that only wraps a list adds no empty line
+    if (li) para(true); else if (block) cur = null;
+    Array.prototype.forEach.call(node.childNodes, function (c) { walk(c, s, li || (bullet && !block) ); });
+    if (block) cur = null;
+  }
+  Array.prototype.forEach.call(box.childNodes, function (c) { walk(c, {}, false); });
+  // drop empty paragraphs at the end, keep empty lines between
+  while (paras.length && !paras[paras.length - 1].runs.some(function (r) { return r.t.trim(); })) paras.pop();
+  return paras;
+}
+
+function rtOpen(id, x, y, tip) {
+  var n = id ? noteById(id) : null;
+  rtState = {id: id, x: n ? n.x : x, y: n ? n.y : y, tip: tip};
+  var box = $('rt-box');
+  box.innerHTML = n ? rtHtml(n.paras) : '<div><br></div>';
+  var svg = $('sheet').querySelector('svg');
+  var H = scene.sheet.height;
+  var pt = svg.createSVGPoint();
+  pt.x = rtState.x; pt.y = H - rtState.y;
+  var q = pt.matrixTransform(svg.getScreenCTM());
+  var rt = $('rt');
+  rt.hidden = false;
+  rt.style.left = Math.max(4, Math.min(window.innerWidth - 440, q.x)) + 'px';
+  rt.style.top = Math.max(4, Math.min(window.innerHeight - 200, q.y - 40)) + 'px';
+  document.execCommand('styleWithCSS', false, false);
+  box.focus();
+  var range = document.createRange();
+  range.selectNodeContents(box);
+  range.collapse(false);
+  var sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+  say('Type the note. The toolbar sets bold, italic, underline, size, superscript, bullets and symbols. Ctrl+Enter or OK places it; Esc cancels.');
+}
+
+function rtClose() { $('rt').hidden = true; rtState = null; }
+
+function rtOk() {
+  if (!rtState) return;
+  var paras = rtParas($('rt-box'));
+  var st = rtState;
+  rtClose();
+  if (!paras.some(function (p) { return p.runs.some(function (r) { return r.t.trim(); }); })) {
+    if (st.id) run('delete_text_note', {id: st.id}, function () { say('Empty note removed.'); });
+    else say('Empty note: nothing placed.');
+    return;
+  }
+  if (st.id) { run('move_text_note', {id: st.id, paras: paras}, function () { say('Note changed.'); }); return; }
+  var args = {sheet: scene.sheet.id, x: round4(st.x), y: round4(st.y), paras: paras};
+  if (st.tip) { args.ax = round4(st.tip.x); args.ay = round4(st.tip.y); }
+  run('place_text_note', args, function (r) {
+    selNote = r.id;
+    say(r.tied ? 'Note placed; its leader is tied to the model.' : 'Note placed.');
+  });
+}
+
+(function rtBar() {
+  Array.prototype.forEach.call(document.querySelectorAll('[data-rt]'), function (b) {
+    b.addEventListener('mousedown', function (e) { e.preventDefault(); });   // keep the text selection
+    b.addEventListener('click', function () { document.execCommand(b.getAttribute('data-rt')); $('rt-box').focus(); });
+  });
+  $('rt-ok').addEventListener('click', rtOk);
+  $('rt-cancel').addEventListener('click', function () { rtClose(); say(''); });
+  $('rt-box').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); rtOk(); }
+    else if (e.key === 'Escape') { e.preventDefault(); rtClose(); say(''); }
+  });
+  $('rt-size').addEventListener('mousedown', function () { rtState && (rtState.range = rtRange()); });
+  $('rt-size').addEventListener('change', function () {
+    var h = parseFloat($('rt-size').value);
+    $('rt-size').value = '';
+    if (!h || !rtState) return;
+    rtRestore(rtState.range);
+    // wrap the selection in a span that carries its height in mm
+    document.execCommand('fontSize', false, '7');
+    Array.prototype.forEach.call($('rt-box').querySelectorAll('font[size="7"]'), function (f) {
+      var span = document.createElement('span');
+      span.setAttribute('data-h', h);
+      span.style.fontSize = (h / 3 * 100) + '%';
+      while (f.firstChild) span.appendChild(f.firstChild);
+      f.parentNode.replaceChild(span, f);
+    });
+    $('rt-box').focus();
+  });
+})();
+
+function rtRange() { var s = window.getSelection(); return s.rangeCount ? s.getRangeAt(0).cloneRange() : null; }
+function rtRestore(r) { if (!r) return; var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); }
+
+function rtFill() {
+  var o = scene.note_options || {sizes: [], symbols: []};
+  var size = $('rt-size');
+  if (size.options.length <= 1) {
+    o.sizes.forEach(function (h) { var op = document.createElement('option'); op.value = h; op.textContent = h + ' mm'; size.appendChild(op); });
+  }
+  var sym = $('rt-symbols');
+  if (!sym.childNodes.length) {
+    o.symbols.forEach(function (pair) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = pair[1] === '⌴' ? '⌴' : pair[1];
+      b.title = pair[0];
+      b.addEventListener('mousedown', function (e) { e.preventDefault(); });
+      b.addEventListener('click', function () { document.execCommand('insertText', false, pair[1]); $('rt-box').focus(); });
+      sym.appendChild(b);
+    });
+  }
+}
+
+$('note-tool').addEventListener('click', function () { if (noteTool) { noteStop(); say(''); } else noteStart(); });
+$('note-edit').addEventListener('click', function () { if (selNote) rtOpen(selNote); });
+$('note-delete').addEventListener('click', function () { var id = selNote; selNote = null; run('delete_text_note', {id: id}); });
+$('note-leader').addEventListener('click', function () { run('move_text_note', {id: selNote, leader: false}); });
+$('note-h').addEventListener('change', function () { run('move_text_note', {id: selNote, h: parseFloat($('note-h').value)}); });
+$('note-w').addEventListener('change', function () { run('move_text_note', {id: selNote, width: parseFloat($('note-w').value) || 0}); });
+document.addEventListener('keydown', function (e) {
+  if (/^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '') || (e.target && e.target.isContentEditable)) return;
+  if (e.key === 'Escape' && noteTool) { e.preventDefault(); e.stopImmediatePropagation(); noteStop(); say(''); return; }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && selNote && !rtState) {
+    e.preventDefault(); e.stopImmediatePropagation();
+    var id = selNote; selNote = null;
+    run('delete_text_note', {id: id}, function () { say('Note removed. Undo puts it back.'); });
+  }
+}, true);
+
+
+// ---- Dots that stay the same size on screen at any zoom (PR 5, f1a) ----
+// A snap or pick dot is `px` screen pixels across whatever the zoom: SOLIDWORKS draws its inference points that way.
+function dotR(px) {
+  var svg = $('sheet').querySelector('svg');
+  if (!svg || !scene) return px * 0.25;
+  var w = svg.getBoundingClientRect().width || 1;
+  return px * scene.sheet.width / w;
+}
+
+// ---- Bolt circle centerline (ADR-145, SOLIDWORKS Bolt Circle Centerline) ----
+// Click three or more holes of one view; Enter, a double-click or a right-click places the chain circle through
+// their centres. Esc takes the last hole back, then stops the tool.
+var bc = null;
+
+function bcStart() {
+  if (sd) sdStop();
+  if (sec) secStop();
+  if (noteTool) noteStop();
+  if (exDraw) exStopDraw();
+  if (balMode) balStop();
+  bc = {picks: [], hover: null, asking: false, want: null, view: null};
+  var svg = $('sheet').querySelector('svg');
+  if (svg) svg.classList.add('sd-on');
+  $('bolt-circle').classList.add('on');
+  bcSay();
+}
+
+function bcStop() {
+  bc = null;
+  var svg = $('sheet').querySelector('svg');
+  if (svg) svg.classList.remove('sd-on');
+  var g = $('bc-g');
+  if (g) g.parentNode.removeChild(g);
+  $('bolt-circle').classList.remove('on');
+}
+
+function bcSay() {
+  var n = bc ? bc.picks.length : 0;
+  say('Bolt circle: click the holes on one view (' + n + ' picked' + (n >= 3 ? '; Enter, double-click or right-click places it' : ', 3 or more') + '). Esc takes the last back.');
+}
+
+function bcHover(svg, e) {
+  bc.want = sheetPt(svg, e);
+  if (bc.asking) return;
+  bc.asking = true;
+  var at = bc.want;
+  post('snap_at', {x: at.x, y: at.y, prefer: 'round'}).then(function (body) {
+    if (!bc) return;
+    bc.asking = false;
+    var hit = (body.result || {}).hit;
+    var view = (body.result || {}).view;
+    bc.hover = hit && hit.kind === 'circle' && (!bc.view || view === bc.view) ? hit : null;
+    if (bc.hover) bc.hover.view = view;
+    bcDraw();
+    if (bc.want !== at) bcHover(svg, {clientX: e.clientX, clientY: e.clientY});
+  }).catch(function () { if (bc) bc.asking = false; });
+}
+
+function bcClick(svg, e) {
+  var h = bc.hover;
+  if (!h) { say('Bolt circle: click on a hole (a full circle)' + (bc.view ? ' of the same view.' : '.')); return; }
+  var i = bc.picks.findIndex(function (p) { return Math.hypot(p.x - h.x, p.y - h.y) < 1e-3; });
+  if (i >= 0) bc.picks.splice(i, 1); else bc.picks.push(h);
+  bc.view = bc.picks.length ? bc.picks[0].view : null;
+  bcDraw();
+  bcSay();
+}
+
+function bcFinish() {
+  if (!bc) return;
+  if (bc.picks.length < 3) { say('Bolt circle: pick at least 3 holes first.'); return; }
+  var picks = bc.picks.map(function (p) { return {x: p.x, y: p.y}; });
+  bcStop();
+  run('place_bolt_circle', {picks: picks}, function (res) {
+    say('Bolt circle through ' + res.holes + ' holes, ⌀' + (+res.dia.toFixed(3)) + ' (model mm). Undo takes it back.');
+  });
+}
+
+function bcDraw() {
+  var svg = $('sheet').querySelector('svg');
+  if (!svg || !bc) return;
+  var g = $('bc-g');
+  if (g) g.parentNode.removeChild(g);
+  g = document.createElementNS(NS, 'g');
+  g.setAttribute('id', 'bc-g');
+  bc.picks.forEach(function (h) { sdShape(g, h, 'sd-pick'); });
+  if (bc.hover) sdShape(g, bc.hover, 'sd-hl');
+  svg.appendChild(g);
+}
+
+$('bolt-circle').addEventListener('click', function () { if (bc) { bcStop(); say(''); } else bcStart(); });
+
+// ---- Right-click menus on the sheet (PR 5, f1a): what the thing under the pointer can do, like SOLIDWORKS ----
+function sheetMenu(svg, e) {
+  var dimHit = e.target.closest('[data-dim]');
+  var noteHit = e.target.closest('[data-note]');
+  var viewHit = e.target.closest('[data-view]');
+  var items = [], acts = {};
+  function add(label, fn, off) {
+    var key = 'a' + items.length;
+    items.push('<button type="button" data-act="' + key + '"' + (off ? ' disabled' : '') + '>' + esc(label) + '</button>');
+    acts[key] = fn;
+  }
+  if (dimHit) {
+    var id = dimHit.getAttribute('data-dim');
+    items.push('<div class="ctx-head">Dimension</div>');
+    add('Properties…', function () { selDim = id; dimPanel(); draw(); });
+    add('Delete', function () { selDim = id; dimDelete(); });
+  } else if (noteHit) {
+    var nid = noteHit.getAttribute('data-note');
+    items.push('<div class="ctx-head">Note</div>');
+    add('Edit text…', function () { selNote = nid; rtOpen(nid); });
+    add('Delete', function () { selNote = null; run('delete_text_note', {id: nid}); });
+  } else if (viewHit) {
+    var vid = viewHit.getAttribute('data-view');
+    var f = frameById(vid) || {};
+    var sides = f.sides || [];
+    items.push('<div class="ctx-head">' + esc(f.label || vid) + '</div>');
+    [['top', 'Project view above'], ['bottom', 'Project view below'], ['left', 'Project view left'],
+     ['right', 'Project view right']].forEach(function (s) {
+      add(s[1], function () { run('project_view', {id: vid, side: s[0]}); }, sides.indexOf(s[0]) < 0);
+    });
+    add('Section view…', function () { run('select_view', {id: vid}, function () { say('Section view: pick a cut type under the view settings, then draw the cut.'); }); },
+        f.kind === 'exploded' || f.kind === 'detail');
+    add('Break alignment', function () { run('break_link', {id: vid}); }, !(f.link && f.link.linked));
+    add('Delete view', function () { run('delete_view', {id: vid}); });
+  } else {
+    items.push('<div class="ctx-head">Sheet</div>');
+    add('Smart dimension', function () { sdStart(); });
+    add('Note', function () { noteStart(); });
+    add('Bolt circle centerline', function () { bcStart(); });
+    add('Add sheet', function () { run('add_sheet'); });
+  }
+  var menu = $('bom-menu');
+  menu.innerHTML = items.join('');
+  menu.hidden = false;
+  menu.style.left = Math.min(e.clientX, window.innerWidth - 210) + 'px';
+  menu.style.top = Math.min(e.clientY, window.innerHeight - 30 * items.length) + 'px';
+  menu.onclick = function (ev) {
+    var act = ev.target.getAttribute('data-act');
+    if (!act || ev.target.disabled) return;
+    menu.hidden = true;
+    acts[act]();
+  };
+}
+
+
+// ---- A dimension's tolerance, like the SOLIDWORKS Tolerance/Precision box (ADR-146) ----
+// Bilateral and Limit take + and - as sizes; a fit takes ISO 286 class and its signed upper and lower deviations,
+// typed (the ISO 286 tables are not built in).
+function dimTolKind(t) {
+  if (!t) return '';
+  if (t.kind === 'fit') return t.show === 'fit' ? 'fit' : t.show;
+  return t.kind;
+}
+
+function dimTolFields(kind) {
+  var fit = kind === 'fit' || kind === 'fit_tol' || kind === 'tol_only';
+  $('dim-tol-cls-l').hidden = !fit;
+  var two = kind === 'dev' || kind === 'limits' || kind === 'fit_tol' || kind === 'tol_only';
+  $('dim-tol-a-l').hidden = !(two || kind === 'pm');
+  $('dim-tol-b-l').hidden = !two;
+  $('dim-tol-a-t').textContent = kind === 'pm' ? '±' : (fit ? 'Upper' : '+');
+  $('dim-tol-b-t').textContent = fit ? 'Lower' : '−';
+}
+
+function dimTolShow(dim) {
+  var row = $('dim-tol-row');
+  row.hidden = !dim || dim.measure === 'angle';
+  if (row.hidden) return;
+  var t = dim.tol || null, kind = dimTolKind(t);
+  if (document.activeElement !== $('dim-tol-kind')) $('dim-tol-kind').value = kind;
+  dimTolFields(kind);
+  var a = '', b = '';
+  if (t && t.kind === 'pm') a = t.value;
+  else if (t && (t.kind === 'dev' || t.kind === 'limits') && t.plus != null) { a = t.plus; b = t.minus; }
+  else if (t && (t.kind === 'limits' || t.kind === 'fit') && t.upper != null) { a = t.upper; b = t.lower; }
+  if (document.activeElement !== $('dim-tol-a')) $('dim-tol-a').value = a;
+  if (document.activeElement !== $('dim-tol-b')) $('dim-tol-b').value = b;
+  if (document.activeElement !== $('dim-tol-cls')) $('dim-tol-cls').value = (t && t.cls) || '';
+}
+
+function dimTolApply() {
+  var kind = $('dim-tol-kind').value;
+  dimTolFields(kind);
+  var a = $('dim-tol-a').value, b = $('dim-tol-b').value, cls = $('dim-tol-cls').value.trim();
+  var tol = null;
+  if (kind === 'basic' || kind === 'ref') tol = {kind: kind};
+  else if (kind === 'pm') { if (a === '') return; tol = {kind: 'pm', value: +a}; }
+  else if (kind === 'dev' || kind === 'limits') { if (a === '' && b === '') return; tol = {kind: kind, plus: +(a || 0), minus: +(b || 0)}; }
+  else if (kind === 'fit' || kind === 'fit_tol' || kind === 'tol_only') {
+    if (!cls) { $('dim-tol-cls').focus(); return; }
+    tol = {kind: 'fit', cls: cls, show: kind};
+    if (kind !== 'fit') { if (a === '' || b === '') return; tol.upper = +a; tol.lower = +b; }
+  }
+  run('set_dimension_tol', {id: selDim, tol: tol});
+}
+
+['dim-tol-kind', 'dim-tol-a', 'dim-tol-b', 'dim-tol-cls'].forEach(function (id) {
+  $(id).addEventListener('change', dimTolApply);
+});
+
+// ---- New Rev and rev markers (ADR-098, ADR-100, ADR-148) ----
+// The engine does every rule (next letter, draft date, where a marker fits, what it follows, the missing-marker
+// check that stops Save to vault); the page only asks and shows.
+var revTool = false;   // the rev-marker tool is on
+var selRev = null;     // the selected rev marker id
+
+function revInfo() { return scene.revisions || {rows: [], marks: [], needed: [], missing: [], new_rev: {}}; }
+function revMarkById(id) { return revInfo().marks.filter(function (m) { return m.id === id; })[0] || null; }
+
+function revOverlay(svg) {
+  var H = scene.sheet.height;
+  var g = svg.querySelector('#overlay') || svg;
+  revInfo().marks.forEach(function (m) {
+    var b = m.box;
+    var r = document.createElementNS(NS, 'rect');
+    r.setAttribute('class', 'revhit' + (m.id === selRev ? ' sel' : ''));
+    r.setAttribute('x', b[0] - 0.5);
+    r.setAttribute('y', H - b[3] - 0.5);
+    r.setAttribute('width', b[2] - b[0] + 1);
+    r.setAttribute('height', b[3] - b[1] + 1);
+    r.setAttribute('data-revmark', m.id);
+    var t = document.createElementNS(NS, 'title');
+    t.textContent = 'Rev ' + m.rev + ' marker' + (m.pin ? ' (follows its ' + ({balloon: 'balloon', bom: 'BOM row', note: 'note', view: 'view'}[m.pin] || m.pin) + ')' : '');
+    r.appendChild(t);
+    g.appendChild(r);
+  });
+}
+
+function revPanel() {
+  var info = revInfo();
+  var nr = info.new_rev || {};
+  $('new-rev').disabled = !!nr.blocked;
+  if (!$('new-rev').hasAttribute('data-title')) $('new-rev').setAttribute('data-title', $('new-rev').title);
+  $('new-rev').title = nr.blocked ? nr.reason + ': it is finished in sparkCAD first' : $('new-rev').getAttribute('data-title');
+  $('rev-mark-tool').classList.toggle('on', revTool);
+  var letters = info.needed.length ? info.needed : [];
+  var sel = $('rev-mark-letter');
+  var keep = sel.value;
+  sel.innerHTML = '';
+  letters.slice().reverse().forEach(function (l) {
+    var o = document.createElement('option');
+    o.value = l;
+    o.textContent = 'Rev ' + l;
+    sel.appendChild(o);
+  });
+  if (keep && letters.indexOf(keep) >= 0) sel.value = keep;
+  $('rev-mark-tool').disabled = !letters.length;
+  sel.disabled = !letters.length;
+  var table = $('rev-rows');
+  table.innerHTML = '';
+  info.rows.slice().reverse().forEach(function (row) {
+    var tr = document.createElement('tr');
+    var c1 = document.createElement('td'); c1.innerHTML = '<b>' + esc(row.rev) + '</b>'; tr.appendChild(c1);
+    var c2 = document.createElement('td');
+    if (row.rev === 'A') {
+      c2.textContent = row.desc || 'Initial';
+    } else {
+      var inp = document.createElement('input');
+      inp.type = 'text';
+      inp.value = row.desc;
+      inp.title = 'Description: free text, edit it any time';
+      inp.addEventListener('change', function () { run('edit_rev_desc', {rev: row.rev, desc: inp.value}); });
+      c2.appendChild(inp);
+    }
+    tr.appendChild(c2);
+    var c3 = document.createElement('td'); c3.textContent = row.by; tr.appendChild(c3);
+    var c4 = document.createElement('td');
+    c4.textContent = row.date + (row.draft ? ' (draft)' : '');
+    if (row.draft) { c4.className = 'draft'; c4.title = 'New Rev\'s date. sparkCAD puts the approval date here when the rev is approved.'; }
+    tr.appendChild(c4);
+    table.appendChild(tr);
+  });
+  var ul = $('rev-missing');
+  ul.innerHTML = '';
+  info.missing.forEach(function (l) {
+    var li = document.createElement('li');
+    li.textContent = 'Rev ' + l + ' has no rev marker. Save to vault is blocked until it has one.';
+    ul.appendChild(li);
+  });
+  var m = revMarkById(selRev);
+  if (!m) selRev = null;
+  $('rev-mark-tools').hidden = !m;
+  if (m) $('rev-mark-text').textContent = 'Rev ' + m.rev + ' marker' + (m.pin ? ', follows its ' + ({balloon: 'balloon', bom: 'BOM row', note: 'note', view: 'view'}[m.pin] || m.pin) : ', on the sheet') + '. Drag to move it.';
+}
+
+function revStart() {
+  if (sd) sdStop();
+  if (sec) secStop();
+  if (exDraw) exStopDraw();
+  if (balMode) balStop();
+  if (noteTool) noteStop();
+  revTool = true;
+  var svg = $('sheet').querySelector('svg');
+  if (svg) svg.classList.add('revmark-on');
+  $('rev-mark-tool').classList.add('on');
+  say('Rev marker: click beside each thing that changed for Rev ' + esc($('rev-mark-letter').value) + ' (a balloon, BOM row, note or a spot on a view). Esc stops.');
+}
+
+function revStop() {
+  revTool = false;
+  var svg = $('sheet').querySelector('svg');
+  if (svg) svg.classList.remove('revmark-on');
+  $('rev-mark-tool').classList.remove('on');
+}
+
+function revClick(svg, e) {
+  var p = point(svg, e);
+  var H = scene.sheet.height;
+  run('place_rev_mark', {x: round4(p.x), y: round4(H - p.y), rev: $('rev-mark-letter').value}, function (r) {
+    selRev = r.id;
+    say('Rev ' + esc(r.rev) + ' marker placed. Click the next thing that changed, or Esc to stop.');
+  });
+}
+
+$('rev-mark-tool').addEventListener('click', function () { if (revTool) { revStop(); say(''); } else revStart(); });
+$('rev-mark-delete').addEventListener('click', function () { if (selRev) { var id = selRev; selRev = null; run('delete_rev_mark', {id: id}); } });
+$('new-rev').addEventListener('click', function () {
+  post('new_rev_info', {}).then(function (answer) {
+    var info = answer.result || answer;
+    if (info.blocked) { say(esc(info.reason) + ': it is finished in sparkCAD first.'); return; }
+    $('new-rev-letter').textContent = info.next;
+    $('new-rev-by').value = info.by || '';
+    $('new-rev-desc').value = '';
+    $('new-rev-form').hidden = false;
+    ($('new-rev-by').value ? $('new-rev-desc') : $('new-rev-by')).focus();
+  }).catch(showError);
+});
+$('new-rev-cancel').addEventListener('click', function () { $('new-rev-form').hidden = true; });
+$('new-rev-ok').addEventListener('click', function () {
+  run('new_rev', {by: $('new-rev-by').value.trim(), desc: $('new-rev-desc').value}, function (r) {
+    $('new-rev-form').hidden = true;
+    if (r.needs_marker) {
+      $('rev-mark-letter').value = r.rev;
+      revStart();
+      say('Rev ' + esc(r.rev) + ' started. Click beside each thing that changed to put a rev marker there (at least one is needed before Save to vault). Esc stops.');
+    } else {
+      say('Rev ' + esc(r.rev) + ' started.');
+    }
+  });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable)) return;
+  if (e.key === 'Escape' && revTool) { revStop(); say(''); return; }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && selRev) {
+    e.preventDefault();
+    var id = selRev;
+    selRev = null;
+    run('delete_rev_mark', {id: id});
+  }
+});

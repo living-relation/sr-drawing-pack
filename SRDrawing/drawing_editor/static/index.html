@@ -27,21 +27,21 @@
   #sheet svg { display: block; margin: 0 auto; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
   #sheet [data-key] { cursor: pointer; }
   #sheet [data-drag] { cursor: grab; }
-  .vframe { fill: #000; fill-opacity: 0; stroke: #2a6fdb; stroke-opacity: 0; stroke-width: 0.6; cursor: move; }
+  .vframe { fill: #000; fill-opacity: 0; stroke: #2a6fdb; stroke-opacity: 0; stroke-width: 1.5px; vector-effect: non-scaling-stroke; cursor: move; }
   .vframe:hover { stroke-opacity: 0.45; }
-  .vframe.sel { stroke-opacity: 1; stroke-width: 0.8; }
-  .vframe.ghost { stroke-opacity: 1; stroke-dasharray: 2 1.5; }
+  .vframe.sel { stroke-opacity: 1; stroke-width: 2px; }
+  .vframe.ghost { stroke-opacity: 1; stroke-dasharray: 6px 4px; }
   /* Smart dimensions (ADR-135) */
   .dimhit { fill: #000; fill-opacity: 0; stroke: #2a6fdb; stroke-opacity: 0; stroke-width: 0.4; cursor: move; }
   .dimhit:hover { stroke-opacity: 0.5; }
   .dimhit.sel { stroke-opacity: 1; stroke-width: 0.6; }
   .dimhit.lost { stroke: #c98400; stroke-opacity: 1; stroke-width: 0.7; stroke-dasharray: 1.2 0.8; fill: #c98400; fill-opacity: 0.12; }
-  .sd-hl { fill: none; stroke: #e0360b; stroke-width: 0.7; pointer-events: none; }
-  .sd-pick { fill: none; stroke: #1c8a3a; stroke-width: 0.9; pointer-events: none; }
+  .sd-hl { fill: none; stroke: #e0360b; stroke-width: 2px; vector-effect: non-scaling-stroke; pointer-events: none; }
+  .sd-pick { fill: none; stroke: #1c8a3a; stroke-width: 2.5px; vector-effect: non-scaling-stroke; pointer-events: none; }
   .sd-dot { fill: #e0360b; stroke: none; pointer-events: none; }
   .sd-tip { font: 3px sans-serif; fill: #e0360b; pointer-events: none; }
   .sd-prev { opacity: 0.55; pointer-events: none; }
-  #dim-arc[hidden], #dim-arc label[hidden] { display: none; }
+  #dim-arc[hidden], #dim-arc label[hidden], #dim-tol-row[hidden], #dim-tol-row label[hidden] { display: none; }
   svg.sd-on { cursor: crosshair; }
   #model-changed { background: #fff3cd; border: 1px solid #c98400; border-radius: 4px; padding: 6px 8px; margin-bottom: 8px; }
   #model-changed[hidden], #dim-tools[hidden] { display: none; }
@@ -56,6 +56,13 @@
   button:disabled { opacity: 0.45; cursor: default; }
   button.on { font-weight: 700; border-color: #1c1c1c; background: #fff8dc; }
   button.primary { background: #1c1c1c; color: #fff; border-color: #1c1c1c; }
+  .rev-rows { width: 100%; border-collapse: collapse; font-size: 12px; margin: 4px 0; }
+  .rev-rows td { border-bottom: 1px solid #ddd; padding: 2px 3px; vertical-align: middle; }
+  .rev-rows input { width: 100%; font-size: 12px; }
+  .rev-rows .draft { color: #8a6d00; }
+  .revhit { fill: #000; fill-opacity: 0; stroke: none; cursor: move; }
+  .revhit.sel { fill: #f5c400; fill-opacity: 0.25; stroke: #c99a00; stroke-width: 0.3; }
+  svg.revmark-on { cursor: crosshair; }
   .grid4 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; width: 210px; }
   .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
   .muted { color: #555; font-size: 12px; margin: 4px 0; white-space: pre-wrap; }
@@ -115,6 +122,30 @@
   .ex-card.placed::after { content: " \2713"; color: #2a6a2a; }
   .ex-card .ex-parts { font-weight: 400; color: #777; margin-left: 4px; }
   svg.ex-drawing { cursor: crosshair; }
+  /* Section view tool (ADR-140) */
+  svg.sec-on { cursor: crosshair; }
+  .sec-cut { fill: none; stroke: #e0360b; stroke-width: 0.6; stroke-dasharray: 6 1.5 1.5 1.5; pointer-events: none; }
+  .sec-band { fill: none; stroke: #e0360b; stroke-width: 0.4; stroke-dasharray: 1.5 1; pointer-events: none; }
+  .sec-arrow { fill: #e0360b; stroke: none; pointer-events: none; }
+  .sec-letter { font: bold 4px sans-serif; fill: #e0360b; pointer-events: none; }
+  .sec-ghost { fill: #e0360b; fill-opacity: 0.05; stroke: #e0360b; stroke-width: 0.5; stroke-dasharray: 2 1.5; pointer-events: none; }
+  .sec-snap { fill: #e0360b; stroke: none; pointer-events: none; }
+  #sec-new[hidden], #sec-tools[hidden] { display: none; }
+  /* Rich-text notes (ADR-141) */
+  .notehit { fill: #000; fill-opacity: 0; stroke: #2a6fdb; stroke-opacity: 0; stroke-width: 0.4; cursor: move; }
+  .notehit:hover { stroke-opacity: 0.5; }
+  .notehit.sel { stroke-opacity: 1; stroke-width: 0.6; }
+  .notehit.lost { stroke: #c98400; stroke-opacity: 1; stroke-dasharray: 1.2 0.8; }
+  svg.note-on { cursor: text; }
+  #note-tools[hidden], #rt[hidden] { display: none; }
+  #rt { position: fixed; z-index: 40; background: #fff; border: 1px solid #2a6fdb; border-radius: 4px;
+        box-shadow: 0 3px 12px rgba(0,0,0,.3); min-width: 420px; max-width: 640px; }
+  #rt-bar { display: flex; flex-wrap: wrap; gap: 3px; padding: 4px; border-bottom: 1px solid #cfcabe; background: #f7f6f2; align-items: center; }
+  #rt-bar button { padding: 1px 6px; min-width: 26px; }
+  #rt-symbols button { font-family: "DejaVu Sans", sans-serif; }
+  #rt-box { padding: 6px 8px; min-height: 48px; max-height: 260px; overflow: auto; outline: none; font-size: 15px; line-height: 1.6; }
+  #rt-box ul { margin: 0; padding-left: 20px; }
+  #rt-box .cb { display: inline-block; }
   svg.balloon-mode { cursor: copy; }
   /* 3D explode window (ADR-129) */
   #x3d { position: fixed; inset: 0; z-index: 50; background: #eceae4; display: grid;
@@ -239,6 +270,24 @@ its scale; dimensions and notes follow their model edges, and any whose edge is 
       <div class="scale-row"><span>Quality</span><select id="view-quality"></select></div>
       <div class="scale-row"><span>Tangent edges</span><select id="view-tangent"></select></div>
       <label class="scale-row" title="Detail and section views: draw modeled threads as real threads (crests and roots at their pitch) instead of the thread symbol"><span>Show real threads</span><input id="view-real-threads" type="checkbox"></label>
+      <div id="sec-new">
+        <div class="muted">Section view (ADR-140): draw the cut line on this view, then place the section.</div>
+        <div class="actions">
+          <button type="button" data-sec="h" title="Click once: a horizontal cut across the whole view">Horizontal</button>
+          <button type="button" data-sec="v" title="Click once: a vertical cut across the whole view">Vertical</button>
+          <button type="button" data-sec="a" title="Click two points: a cut at any angle across the whole view (Shift: 15 degree steps)">Auxiliary</button>
+          <button type="button" data-sec="s" title="Click the corners of a stepped (offset) cut; the cut runs straight, then steps square to itself. Double-click or Enter ends it">Stepped</button>
+        </div>
+      </div>
+      <div id="sec-tools" hidden>
+        <div class="muted">Section view (ADR-140):</div>
+        <div class="scale-row"><span>Arrows</span><span class="actions" style="margin:0"><button id="sec-dir-a" type="button"></button><button id="sec-dir-b" type="button"></button></span></div>
+        <div class="scale-row"><span>Letter</span><input id="sec-letter" type="text" maxlength="2" style="width:50px" title="The letter at the arrows and in SECTION A-A. Enter applies it"></div>
+        <div class="scale-row"><span>Arrow size</span><span><input id="sec-arrow" type="number" step="0.5" style="width:60px"> mm</span></div>
+        <div class="scale-row"><span>Letter height</span><span><input id="sec-height" type="number" step="0.2" style="width:60px"> mm</span></div>
+        <div class="scale-row"><span>Cut line</span><select id="sec-line"></select></div>
+        <div class="actions"><button id="sec-recut" type="button" title="Draw this section's cut line again on its parent view">Edit cut line</button></div>
+      </div>
       <div id="ex-tools" hidden>
         <div class="muted">Exploded view (ADR-123):</div>
         <div class="scale-row" title="Smart explode lines from each part's home to where it is exploded. Simple: one line per part; All: every step"><span>Explode lines</span><select id="ex-lines"><option value="simple">Simple</option><option value="all">All</option><option value="off">Off</option></select></div>
@@ -251,10 +300,20 @@ its scale; dimensions and notes follow their model edges, and any whose edge is 
         </div>
       </div>
     </div>
+    <h2>Title block</h2>
+    <p class="muted">The whole top row of the title block shows your logo picture, or the company name as plain text. It is saved on this PC with your company formats, so every drawing uses it.</p>
+    <div class="scale-row"><span>Company name</span><input id="logo-text" type="text" maxlength="60" style="width:150px" placeholder="plain-text logo" title="Shown in the logo box when no picture is set. Enter applies it"></div>
+    <div class="actions">
+      <button id="logo-upload" type="button" title="Choose a PNG or SVG picture of your logo (draw it in your company font first). It replaces the plain text">Upload logo picture&hellip;</button>
+      <button id="logo-clear" type="button" title="Go back to the plain-text company name">Remove picture</button>
+      <input id="logo-file" type="file" accept="image/png,image/svg+xml,.png,.svg" hidden>
+    </div>
+    <p id="logo-info" class="muted"></p>
     <h2>Dimensions</h2>
     <p id="units-info" class="muted"></p>
     <div class="actions">
       <button id="smart-dim" type="button" title="Like SOLIDWORKS Smart Dimension: a hole, arc or chamfer shows its own dimension at once; an edge, corner or point waits for a second pick (distance, or angle between two lines). Move to pick horizontal, vertical or aligned; right-click locks; click places. Shift on a circle: its near side. Esc undoes a pick.">Smart dimension</button>
+      <button id="bolt-circle" type="button" title="Like SOLIDWORKS Bolt Circle Centerline (ADR-145): click 3 or more holes of one view, then Enter, double-click or right-click. A chain circle runs through their centres, with a centre cross and a radial line through each hole. Esc takes the last hole back.">Bolt circle</button>
     </div>
     <p id="dim-info" class="muted">Dimensions are tied to the model: they follow their view and show the model's true size.</p>
     <div id="dim-tools" hidden>
@@ -270,7 +329,56 @@ its scale; dimensions and notes follow their model edges, and any whose edge is 
         <label>First end <select id="dim-arc-p1"><option value="center">Centre</option><option value="min">Near side (min)</option><option value="max">Far side (max)</option></select></label>
         <label>Second end <select id="dim-arc-p2"><option value="center">Centre</option><option value="min">Near side (min)</option><option value="max">Far side (max)</option></select></label>
       </div>
+      <div id="dim-tol-row" class="opt-row" title="Tolerance, like the SOLIDWORKS dimension Tolerance/Precision box (ADR-146). General uses the title block's tolerance.">
+        <label>Tolerance <select id="dim-tol-kind">
+          <option value="">General</option><option value="basic">Basic</option><option value="dev">Bilateral</option>
+          <option value="limits">Limit</option><option value="pm">Symmetric</option><option value="ref">Reference</option>
+          <option value="fit">Fit</option><option value="fit_tol">Fit with tolerance</option><option value="tol_only">Fit (tolerance only)</option>
+        </select></label>
+        <label id="dim-tol-cls-l">Class <input id="dim-tol-cls" type="text" size="7" placeholder="H7/g6" title="ISO 286: a hole class (H7), a shaft class (g6) or both (H7/g6)"></label>
+        <label id="dim-tol-a-l"><span id="dim-tol-a-t">+</span> <input id="dim-tol-a" type="number" step="0.001" style="width:70px"></label>
+        <label id="dim-tol-b-l"><span id="dim-tol-b-t">&minus;</span> <input id="dim-tol-b" type="number" step="0.001" style="width:70px"></label>
+      </div>
       <div class="actions"><button id="dim-delete" type="button" title="Delete key">Delete</button></div>
+    </div>
+    <h2>Notes</h2>
+    <div class="actions">
+      <button id="note-tool" type="button" title="Like SOLIDWORKS Note: click an edge, corner or hole for the leader (or empty sheet for no leader), then where the text goes, and type. Double-click a note to edit it">Note</button>
+    </div>
+    <div id="note-tools" hidden>
+      <p id="note-text" class="muted"></p>
+      <div class="opt-row">
+        <label title="Text height of the note (runs with their own size keep it)">Height <input id="note-h" type="number" min="1.5" max="12" step="0.5"> mm</label>
+        <label title="Wrap the text at this width; 0 does not wrap">Wrap <input id="note-w" type="number" min="0" step="5"> mm</label>
+      </div>
+      <div class="actions">
+        <button id="note-edit" type="button" title="Or double-click the note">Edit text</button>
+        <button id="note-leader" type="button">Remove leader</button>
+        <button id="note-delete" type="button" title="Delete key">Delete</button>
+      </div>
+    </div>
+    <h2>Revisions</h2>
+    <div class="actions">
+      <button id="new-rev" type="button" title="Start a change (ADR-098): adds the next rev-log row with today's date (a draft date until sparkCAD approves it) and your initials, then turns on the rev-marker tool">New Rev&hellip;</button>
+      <button id="rev-mark-tool" type="button" title="Click beside each thing that changed: a balloon, BOM row, note or a spot on a view. The marker (rev letter in a triangle, no leader) goes in the nearest free spot and follows what it marks. Esc stops">Rev marker</button>
+      <select id="rev-mark-letter" title="Which rev the marker shows"></select>
+    </div>
+    <div id="new-rev-form" hidden>
+      <div class="opt-row">
+        <label>Rev <b id="new-rev-letter"></b></label>
+        <label title="Your initials: BY in the rev log">By <input id="new-rev-by" type="text" size="4" maxlength="4"></label>
+      </div>
+      <div class="opt-row"><label style="flex:1">Description <input id="new-rev-desc" type="text" style="width:100%"></label></div>
+      <div class="actions">
+        <button id="new-rev-cancel" type="button">Cancel</button>
+        <button id="new-rev-ok" type="button" class="primary">Add rev</button>
+      </div>
+    </div>
+    <table id="rev-rows" class="rev-rows"></table>
+    <ul id="rev-missing" class="bad-list"></ul>
+    <div id="rev-mark-tools" hidden>
+      <p id="rev-mark-text" class="muted"></p>
+      <div class="actions"><button id="rev-mark-delete" type="button" title="Delete key">Delete marker</button></div>
     </div>
     <h2>Scale</h2>
     <div id="scales"></div>
@@ -311,6 +419,22 @@ its scale; dimensions and notes follow their model edges, and any whose edge is 
   </aside>
 </main>
 <div id="bom-menu" class="ctx" hidden role="menu"></div>
+<div id="rt" hidden>
+  <div id="rt-bar">
+    <button type="button" data-rt="bold" title="Bold (Ctrl+B)"><b>B</b></button>
+    <button type="button" data-rt="italic" title="Italic (Ctrl+I)"><i>I</i></button>
+    <button type="button" data-rt="underline" title="Underline (Ctrl+U)"><u>U</u></button>
+    <button type="button" data-rt="superscript" title="Superscript">x&sup2;</button>
+    <button type="button" data-rt="subscript" title="Subscript">x&#8322;</button>
+    <button type="button" data-rt="insertUnorderedList" title="Bullets">&bull; List</button>
+    <select id="rt-size" title="Text height of the selected text (mm)"><option value="">Size</option></select>
+    <span id="rt-symbols"></span>
+    <span class="spacer"></span>
+    <button id="rt-cancel" type="button" title="Esc">Cancel</button>
+    <button id="rt-ok" type="button" class="primary" title="Ctrl+Enter">OK</button>
+  </div>
+  <div id="rt-box" contenteditable="true" spellcheck="true"></div>
+</div>
 <div id="x3d" hidden>
   <header>
     <h1>Edit explode in 3D</h1>
@@ -323,6 +447,7 @@ its scale; dimensions and notes follow their model edges, and any whose edge is 
     <button id="x3d-undo" type="button" title="Ctrl+Z">Undo</button>
     <button id="x3d-redo" type="button" title="Ctrl+Y">Redo</button>
     <button id="x3d-fit" type="button">Fit</button>
+    <button id="x3d-angle" type="button" aria-pressed="false" title="Draw the exploded view on the sheet from the angle this window looks from now (Done applies it)">Use this angle</button>
     <button id="x3d-cancel" type="button" title="Close without changing the drawing">Cancel</button>
     <button id="x3d-done" type="button" title="Put these steps on the exploded view and draw it again">Done</button>
   </header>
@@ -348,7 +473,7 @@ its scale; dimensions and notes follow their model edges, and any whose edge is 
     <h2>Explode line</h2>
     <div class="scale-row" title="The selected parts' own explode line: as the line mode says, always drawn, or never drawn"><span>Line</span><select id="x3d-pick"><option value="auto">As line mode</option><option value="on">Always</option><option value="off">Never</option></select></div>
     <h2>How to</h2>
-    <p class="muted">Drag a selected part to move it along one model axis: each drag adds one step. While dragging, press X, Y or Z to change the axis; hold Shift for 5 mm steps; Esc cancels the drag. Drag empty space to turn the view, right-drag to pan, scroll to zoom, double-click a part to zoom to it.</p>
+    <p class="muted">Drag a selected part to move it along one model axis: each drag adds one step. While dragging, press X, Y or Z to change the axis; hold Shift for 5 mm steps; Esc cancels the drag. The handle on the selection: drag an arrow to move along that axis. Drag empty space to turn the view, right-drag to pan, scroll to zoom, double-click a part to zoom to it.</p>
   </div>
   <footer><span id="x3d-status"></span></footer>
 </div>

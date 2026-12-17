@@ -91,11 +91,10 @@ def default_template(size='B', continuation=False):
         return {'id': bid, 'x': round(x, 3), 'y': round(y, 3), 'w': round(w, 3),
                 'h': round(h, 3), 'field': field, 'label': label}
 
-    logo_w = 52 * scale
     boxes = [
-        box('logo', x0, y1 - 10 * scale, logo_w, 10 * scale, 'logo', ''),
-        box('project', x0 + logo_w, y1 - 10 * scale, block_w - logo_w, 10 * scale, 'project', 'COMPANY / PROJECT'),
-        box('title', x0, y1 - 24 * scale, block_w, 14 * scale, 'title', 'TITLE'),
+        # The whole top row is the company: the logo picture, or the company name as plain text (Daniel 2026-12-15).
+        box('logo', x0, y1 - 10 * scale, block_w, 10 * scale, 'logo', 'COMPANY'),
+        box('title', x0, y1 - 24 * scale, block_w, 14 * scale, 'title', 'DESCRIPTION'),
         box('pn', x0, y1 - 34 * scale, 90 * scale, 10 * scale, 'pn', 'PART / DWG NO.'),
         box('rev', x0 + 90 * scale, y1 - 34 * scale, 20 * scale, 10 * scale, 'rev', 'REV'),
         box('material', x0 + 110 * scale, y1 - 34 * scale, block_w - 110 * scale, 10 * scale, 'material', 'MATERIAL'),
@@ -103,11 +102,11 @@ def default_template(size='B', continuation=False):
         box('units', x0 + 26 * scale, y0 + 8 * scale, 20 * scale, block_h - 42 * scale, 'units', 'UNITS'),
         box('size', x0 + 46 * scale, y0 + 8 * scale, 20 * scale, block_h - 42 * scale, 'size', 'SIZE'),
         box('sheet', x0 + 66 * scale, y0 + 8 * scale, 26 * scale, block_h - 42 * scale, 'sheet', 'SHEET'),
-        box('drawn', x0 + 92 * scale, y0 + 8 * scale, 43 * scale, block_h - 42 * scale, 'drawn', 'DRAWN'),
+        box('drawn', x0 + 92 * scale, y0 + 8 * scale, 43 * scale, block_h - 42 * scale, 'drawn', 'DRAWN BY'),
         box('approved', x0 + 135 * scale, y0 + 8 * scale, block_w - 135 * scale, block_h - 42 * scale, 'approved',
             'APPROVED BY'),
         box('source', x0, y0, 140 * scale, 8 * scale, 'source', 'SOURCE'),
-        box('angle', x0 + 140 * scale, y0, block_w - 140 * scale, 8 * scale, 'angle', 'PROJECTION'),
+        box('angle', x0 + 140 * scale, y0, block_w - 140 * scale, 8 * scale, 'angle', ''),
         box('tol', x0 - tol_w, y0, tol_w, block_h, 'tol', 'BLOCK TOLERANCE'),
     ]
     return {
@@ -122,8 +121,8 @@ def _continuation_template(size):
     first = default_template(size)
     by_id = {b['id']: b for b in first['boxes']}
     tol = dict(by_id['tol'])
-    x0 = float(by_id['project']['x'])
-    block_w = float(by_id['project']['w'])
+    x0 = float(by_id['logo']['x'])
+    block_w = float(by_id['logo']['w'])
     row = float(by_id['pn']['h'])
     y0 = float(tol['y'])
     k = block_w / 178.0
@@ -157,12 +156,19 @@ def field_text(field, info, sheet_no=1, n_sheets=1, static=''):
         return info.get('project') or ''
     if field == 'angle':
         return projection_text(info)
+    if field == 'units':
+        # Whatever the model uses (ADR-135, Daniel 2026-12-15): never fixed to inches or mm. Blank until the unit is read.
+        unit = str(info.get('units') or '').strip().lower()
+        if not unit:
+            return ''
+        return 'inches' if unit in ('in', 'inch', 'inches') else 'mm'
     if field == 'static':
         return static or ''
     if field == 'tol':
         return info.get('tol') or ''
     if field == 'logo':
-        return ''
+        # Plain-text logo: the company name. An uploaded image replaces it (the drawing code skips the text then).
+        return (info.get('company') or '').strip() or company_identity().get('name') or ''
     if field in ('drawn', 'approved'):
         # Initials, then the date they signed.
         who = str(info.get(field) or '').strip()
@@ -300,7 +306,66 @@ def template_for(document, size, continuation=False):
     found = (document.get('formats') or {}).get(key) if isinstance(document, dict) else None
     if found is None and document is not None and not isinstance(document, dict):
         found = (getattr(document, 'formats', None) or {}).get(key)
-    return found or company_template(size, continuation) or default_template(size, continuation)
+    template = found or company_template(size, continuation) or default_template(size, continuation)
+    return with_company_logo(template)
+
+
+COMPANY_FILE = 'company.json'
+LOGO_MAX_BYTES = 1_500_000
+
+
+def company_path(environ=None):
+    return os.path.join(formats_dir(environ), COMPANY_FILE)
+
+
+def company_identity(environ=None):
+    """{'name': text, 'logo': {'name', 'data', 'kind'} or None} saved with this PC's company formats (Daniel
+    2026-12-15: the logo is an uploaded picture, or the company name as plain text). {} when nothing is saved; a
+    damaged file counts as none."""
+    path = company_path(environ)
+    if not os.path.isfile(path):
+        return {}
+    try:
+        with open(path, encoding='utf-8') as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def save_company_identity(name=None, logo_name=None, logo_data=None, clear_logo=False, environ=None):
+    """Save the company name (plain-text logo) and/or the logo picture (PNG or SVG data URI or SVG text).
+    Returns what is now saved. A picture over LOGO_MAX_BYTES or of another type is refused."""
+    current = dict(company_identity(environ))
+    if name is not None:
+        current['name'] = str(name).strip()[:60]
+    if clear_logo:
+        current['logo'] = None
+    if logo_data:
+        data = str(logo_data)
+        if len(data) > LOGO_MAX_BYTES:
+            raise ValueError('the logo picture is too big: keep it under 1 MB')
+        is_svg = '<svg' in data[:400].lower() or data.startswith('data:image/svg')
+        if not (is_svg or data.startswith('data:image/png')):
+            raise ValueError('the logo must be a PNG or SVG picture')
+        current['logo'] = {'name': logo_name or 'logo', 'data': data, 'kind': 'svg' if is_svg else 'png'}
+    path = company_path(environ)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w', encoding='utf-8', newline='\n') as handle:
+        json.dump(current, handle, indent=1)
+        handle.write('\n')
+    return current
+
+
+def with_company_logo(template):
+    """The template with the company's saved logo picture fitted into its logo box, unless the template has its own
+    picture. Text-only company (no picture): the template is returned as it is and the box shows the name."""
+    if template.get('logo') or not any(b.get('field') == 'logo' for b in template.get('boxes') or []):
+        return template
+    logo = (company_identity() or {}).get('logo')
+    if not logo or not logo.get('data'):
+        return template
+    return set_logo(template, logo.get('name'), logo['data'])
 
 
 def formats_dir(environ=None):
@@ -329,6 +394,20 @@ def label_rect(w, h, label):
     tw = text_width_mm(label or '', LABEL_H, False)
     top = float(h) - LABEL_TOP_GAP
     return (1.0, top - LABEL_H, tw, LABEL_H)
+
+
+VALUE_H = 3.2    # every title-block value is this size (Daniel 2026-12-14: one standard size) ...
+TITLE_H = 4.6    # ... except the drawing title, which is larger (3.6 when it is long) ...
+SOURCE_H = 2.2   # ... and the source file name, which is smaller.
+
+
+def value_size(field, value=''):
+    """The size a title-block value is drawn at before it is shrunk to fit its box."""
+    if field == 'title':
+        return TITLE_H if len(value) < 38 else 3.6
+    if field == 'source':
+        return SOURCE_H
+    return VALUE_H
 
 
 def value_place(w, h, value, preferred, bold=False):
@@ -382,16 +461,16 @@ def template_svg(template, info=None, sheet_no=1, n_sheets=1):
             '<text x="%.3f" y="%.3f" font-size="%.2f" font-family="sans-serif" fill="#666">%s</text>'
             % (x + 1.0, top + LABEL_TOP_GAP + LABEL_H * 0.92, LABEL_H, _esc(box.get('label') or '')))
         value = field_text(box.get('field'), info, sheet_no, n_sheets, box.get('text') or '')
-        bold = box.get('field') in ('project', 'title', 'rev', 'size')
-        preferred = 4.6 if box.get('field') == 'title' and len(value) < 38 else 3.2
-        if box.get('field') == 'title' and len(value) >= 38:
-            preferred = 3.6
+        if box.get('field') == 'logo' and logo:
+            value = ''          # the picture is the logo
+        bold = box.get('field') in ('logo', 'project', 'title', 'pn', 'rev', 'size')
+        preferred = value_size(box.get('field'), value)
         place = None if box.get('field') in ('angle', 'tol') else value_place(w, h, value, preferred, bold)
         if place:
             parts.append(
                 '<text x="%.3f" y="%.3f" font-size="%.2f" font-family="sans-serif" fill="#111" '
                 'text-anchor="middle" dominant-baseline="central">%s</text>'
-                % (x + place['x'], top + (h - place['y']), place['size'], _esc(value.split('\n')[0][:48])))
+                % (x + place['x'], top + (h - place['y']), place['size'], _esc(value.split('\n')[0][:120])))
     parts.append('</svg>')
     return ''.join(parts)
 
@@ -412,6 +491,8 @@ def draw_template(sheet, template, info, sheet_no, n_sheets):
         sheet.pl([(x, y), (x + w, y), (x + w, y + h), (x, y + h)], 'thin', closed=True)
         field = box.get('field')
         label = box.get('label') or ''
+        if field == 'logo' and template.get('logo'):
+            label = ''          # the picture fills the box
         if field == 'angle' and label in ('3RD ANGLE', '1ST ANGLE'):
             label = projection_text(info)
         sheet.txt(x + 1, y + h - LABEL_TOP_GAP, label, h=LABEL_H, ha='left', va='top')
@@ -425,10 +506,10 @@ def draw_template(sheet, template, info, sheet_no, n_sheets):
                       h=TOL_H, ha='left', va='top')
             continue
         value = field_text(field, info, sheet_no, n_sheets, box.get('text') or '')
-        bold = field in ('project', 'title', 'rev', 'size')
-        preferred = 4.6 if field == 'title' and len(value) < 38 else 3.2
-        if field == 'title' and len(value) >= 38:
-            preferred = 3.6
+        if field == 'logo' and template.get('logo'):
+            value = ''
+        bold = field in ('logo', 'project', 'title', 'pn', 'rev', 'size')
+        preferred = value_size(field, value)
         place = value_place(w, h, value, preferred, bold)
         if place:
             sheet.txt(x + place['x'], y + place['y'], value.split('\n')[0], h=place['size'], bold=bold)

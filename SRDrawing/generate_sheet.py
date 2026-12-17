@@ -16,7 +16,6 @@ from sheet2d.commands import execute  # noqa: E402
 from sheet2d.meshparts import component_name  # noqa: E402
 from sheet2d.model import DrawingDocument  # noqa: E402
 from sheet2d.render import export_pdf  # noqa: E402
-from sheet2d.settings import company_project  # noqa: E402
 
 _VIEWS = (
     ('v_front', 'FRONT', 24.0, 150.0, 100.0, 60.0),
@@ -93,17 +92,39 @@ def model_bom_rows(out_dir, occurrences=None):
     return with_part_numbers(component_rows(occurrences), out_dir)
 
 
+def description_of(name, number=''):
+    """The title-block description from the design name. When the part number box carries a number, the number the
+    name starts with ("FH-200 Filament Holder Assembly") is left out of the description: a number appears only in
+    the part number box (Daniel 2026-12-15). Without a part number the name stays whole."""
+    from srdp_lifecycle.part_numbers import parse_name
+    name = (name or '').strip() or 'DRAWING'
+    parsed = parse_name(name) if number else None
+    if parsed and parsed['desc']:
+        return parsed['desc']
+    return name
+
+
+def source_file_name(name):
+    """The SOURCE line: the model's full file name as Fusion has it, with the .f3d extension, without Fusion's own
+    " v12" version suffix (not part of the file name) (Daniel 2026-12-15). Blank when the design has no name."""
+    from srdp_lifecycle.part_numbers import VERSION_RE
+    base = VERSION_RE.sub('', (name or '').strip())
+    return base + '.f3d' if base else ''
+
+
 def build_drawing(out_dir):
     """A drawing dict from the read folder. Does not need Fusion."""
     with open(os.path.join(out_dir, 'occurrences.json'), encoding='utf-8') as handle:
         occurrences = json.load(handle)
-    title = (occurrences.get('document') or 'DRAWING').strip() or 'DRAWING'
+    number = drawing_number(out_dir)
+    title = description_of(occurrences.get('document'), number)
+    source = source_file_name(occurrences.get('document'))
     step = view_step(out_dir)
     doc = None
     if step:
         try:
             from sheet2d.viewsheet import build_step_sheet
-            doc, _report = build_step_sheet(step, title.upper(), mode=view_mode(out_dir),
+            doc, _report = build_step_sheet(step, title.upper(), source=source or None, mode=view_mode(out_dir),
                                             units=occurrences.get('length_units'))
         except ImportError as e:
             # This Python has no OCP or VTK: SR Drawing's own Python is not set up (ADR-092). Empty view frames,
@@ -113,7 +134,9 @@ def build_drawing(out_dir):
     if doc is None:
         doc = execute(doc, 'add_sheet', {'id': 's1', 'name': 'Sheet 1'})['document']
         doc = execute(doc, 'set_title', {'field': 'title', 'value': title.upper()})['document']
-        doc = execute(doc, 'set_title', {'field': 'source', 'value': '%s (Fusion)' % title})['document']
+        # no STEP: the unit is still the design's own (ADR-135); a missing one is flagged, never assumed
+        doc = execute(doc, 'set_drawing_units', {'units': occurrences.get('length_units'), 'source': 'fusion'})['document']
+        doc = execute(doc, 'set_title', {'field': 'source', 'value': source})['document']
         for vid, label, x, y, w, h in _VIEWS:
             doc = execute(doc, 'place_view', {
                 'id': vid, 'sheet': 's1', 'x': x, 'y': y, 'w': w, 'h': h, 'label': label,
@@ -124,9 +147,10 @@ def build_drawing(out_dir):
     custom = custom_from_cameras(occurrences.get('named_views'))
     if custom:
         doc.setdefault('properties', {})['model_views'] = custom
-    project = company_project(occurrences.get('company') or '', occurrences.get('project') or '')
-    doc = execute(doc, 'set_title', {'field': 'project', 'value': project})['document']
-    number = drawing_number(out_dir)
+    # The whole top row is the company: logo picture or plain text, no project box (Daniel 2026-12-15).
+    company = (occurrences.get('company') or '').strip()
+    if company:
+        doc = execute(doc, 'set_title', {'field': 'company', 'value': company})['document']
     if number:
         doc = execute(doc, 'set_title', {'field': 'pn', 'value': number})['document']
     rows = model_bom_rows(out_dir, occurrences)

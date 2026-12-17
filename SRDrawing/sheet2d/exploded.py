@@ -152,6 +152,7 @@ def set_steps(ex, paths, picks=None, edited=None, lines=None, pick_names=None, h
     ADR-131; None keeps the record's own) and the smart lines for those steps. Raises ValueError on anything else."""
     if not isinstance(paths, dict):
         raise ValueError('paths: {solid index: [step, ...]}')
+    ex.pop('turns', None)       # parts never turn in an exploded view (ADR-147)
     shown = ex.get('shown')
     keep = None if shown is None else {int(i) for i in shown}
     out = {}

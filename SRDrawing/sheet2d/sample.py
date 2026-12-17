@@ -37,7 +37,8 @@ def build_sample():
     doc, _result = _run(None, 'add_sheet', id='s1', name='Sheet 1')
     doc, _result = _run(doc, 'add_sheet', id='s2', name='Sheet 2', scale='AS SHOWN')
     fields = (
-        ('project', 'SPARK ROBOTIC'),
+        ('company', 'SPARK ROBOTIC'),
+        ('project', ''),
         ('title', 'SAMPLE BRACKET ASSEMBLY'),
         ('pn', 'SR-SAMPLE-100'),
         ('material', 'SEE BOM'),
@@ -142,6 +143,11 @@ def build_sample():
             doc, 'place_balloon', id=bid, sheet='s1', bom_key=key, x=x, y=y, ax=ax, ay=ay)
     doc, _result = _run(
         doc, 'place_note_flag', id='f1', sheet='s1', note_key='n1', x=168, y=90, ax=140, ay=100)
+    # Rev markers (ADR-148): every rev after A has one beside what changed. B changed the bracket width (d4) and
+    # added the notes; C is marked on a BOM row.
+    doc, _result = _run(doc, 'place_rev_mark', id='rm1', sheet='s1', rev='B', x=160, y=185)
+    doc, _result = _run(doc, 'place_rev_mark', id='rm2', sheet='s1', rev='B', pin={'kind': 'note', 'key': 'n1'})
+    doc, _result = _run(doc, 'place_rev_mark', id='rm3', sheet='s1', rev='C', pin={'kind': 'bom', 'key': 'p1'})
     # Suggestions for the engineer. They show in the status bar, not on the sheet.
     doc, _result = _run(doc, 'suggest_details', features=[
         {'id': 'groove1', 'view': 'v6', 'x': 335, 'y': 136, 'size': 2.4, 'kind': 'o_ring_groove'},

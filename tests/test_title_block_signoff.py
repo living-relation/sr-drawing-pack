@@ -23,7 +23,7 @@ def test_sheet_one_has_drawn_and_approved_by_and_a_logo_box():
         assert not any('CHECK' in (b.get('label') or '') for b in default_template(size)['boxes'])
     labels = {b['field']: b['label'] for b in default_template('B')['boxes']}
     assert labels['approved'] == 'APPROVED BY'
-    assert labels['angle'] == 'PROJECTION'
+    assert labels['angle'] == ''   # the symbol and 3RD ANGLE say it; no word PROJECTION (Daniel 2026-12-14)
 
 
 def test_sign_off_boxes_show_initials_then_date():
@@ -67,3 +67,36 @@ def test_approved_by_takes_initials_only():
     assert out['result']['value'] == 'RB'
     with pytest.raises(ValueError):
         execute(doc, 'set_title', {'field': 'approved', 'value': 'Claude'})
+
+
+def test_template_follows_the_model_unit_and_has_standard_sizes_and_no_surface_finish():
+    """Daniel 2026-12-14/15: UNITS and the tolerance note follow the model's unit (never fixed to inches or mm);
+    DRAWN BY, DESCRIPTION, no PROJECTION word, no surface finish, one value size."""
+    from sheet2d import annotate, canvas, formats
+    assert field_text('units', {'units': 'in'}) == 'inches' and field_text('units', {'units': 'mm'}) == 'mm'
+    assert field_text('units', {}) == '' and field_text('units', {'units': ''}) == ''   # blank until read
+    assert formats.value_size('pn', 'ASY-0004') == formats.value_size('units') == formats.VALUE_H
+    assert formats.value_size('source', 'x.step') == formats.SOURCE_H < formats.VALUE_H < formats.TITLE_H
+    labels = {b['field']: b['label'] for b in default_template('B')['boxes']}
+    assert labels['drawn'] == 'DRAWN BY' and labels['angle'] == '' and labels['title'] == 'DESCRIPTION'
+    assert annotate.block_text({'units': 'in'}).startswith('DIMENSIONS ARE IN INCHES')
+    assert annotate.block_text({'units': 'mm'}).startswith('DIMENSIONS ARE IN MILLIMETERS')
+    assert not annotate.block_text({}).startswith('DIMENSIONS ARE IN')       # unit unknown: no guess
+    assert 'SURFACE FINISH' not in annotate.block_text({}) + canvas.default_tol()
+    assert '.X ±.1' in annotate.block_text({'units': 'in'}) and 'ANGLES ±1°' in canvas.default_tol()
+
+
+def test_description_leaves_out_the_part_number():
+    """Daniel 2026-12-15: a number appears only in the part number box, never repeated in the description."""
+    from generate_sheet import description_of
+    assert description_of('FH-200 Filament Holder Assembly v3', 'ASY-0004') == 'Filament Holder Assembly'
+    assert description_of('FH-200_Filament_Holder_Assembly_revA', 'FH-200') == 'Filament Holder Assembly'
+    assert description_of('FH-200 Filament Holder Assembly', '') == 'FH-200 Filament Holder Assembly'
+    assert description_of('Filament Holder', 'ASY-0004') == 'Filament Holder'
+
+
+def test_source_is_the_models_full_file_name():
+    """Daniel 2026-12-15: SOURCE is tied to the model's full file name, not the STEP copy's name."""
+    from generate_sheet import source_file_name
+    assert source_file_name('FH-200 Filament Holder Assembly v3') == 'FH-200 Filament Holder Assembly.f3d'
+    assert source_file_name('Bracket') == 'Bracket.f3d' and source_file_name('') == ''

@@ -17,7 +17,7 @@ class Reader(object):
 
     def list_step(self, out_dir):
         with open(os.path.join(out_dir, 'occurrences.json'), 'w', encoding='utf-8') as f:
-            json.dump({'document': 'Frame', 'bodies': [{'key': 'a', 'name': 'Bracket'}],
+            json.dump({'document': 'Frame', 'length_units': 'mm', 'bodies': [{'key': 'a', 'name': 'Bracket'}],
                        'placements': [{'key': 'a', 'occ': 'Frame:1+Bracket:1'}]}, f)
         return {'seconds': 0.1}
 

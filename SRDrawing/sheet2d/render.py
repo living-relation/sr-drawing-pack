@@ -85,6 +85,9 @@ def render_sheets(doc):
                     draw_detail_outline(canvas, el['detail'], el, _detail_ratio(doc, sheet, el, shown))
             elif kind in ('dim', 'center_mark', 'hole'):
                 draw_annotation(canvas, doc, sheet, el)
+            elif kind == 'bolt_circle':
+                from .boltcircle import draw_bolt_circle
+                draw_bolt_circle(canvas, doc, sheet, el)
             elif kind == 'bom':
                 seg = by_region.get(el.get('id'))
                 if seg and seg['rows']:
@@ -104,6 +107,13 @@ def render_sheets(doc):
                     from .partpick import balloon_tip   # a balloon on a part follows the part (ADR-131)
                     ax, ay = balloon_tip(doc, el)
                     draw_balloon(canvas, float(el['x']), float(el['y']), ax, ay, number)
+            elif kind == 'text_note':
+                from .richtext import draw_text_note
+                draw_text_note(canvas, el)
+            elif kind == 'rev_mark':
+                from .revmarks import draw_rev_mark, mark_xy   # ADR-148: follows what it marks
+                mx, my = mark_xy(doc, sheet, el)
+                draw_rev_mark(canvas, mx, my, el.get('rev') or '')
             elif kind == 'note_flag':
                 number = note_number(doc, el.get('note_key'))
                 if number is not None:

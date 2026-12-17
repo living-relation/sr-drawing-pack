@@ -29,10 +29,13 @@ def _texts(doc, n=0):
 # --- block tolerance tiers -------------------------------------------------
 
 def test_default_tiers_by_units():
+    # Each tolerance has as many decimals as its X type (Daniel 2026-12-14): X.X, X.XX, X.XXX; no whole-number row.
     assert A.block_tiers({'units': 'mm'}) == [
-        {'decimals': 0, 'value': 0.5}, {'decimals': 1, 'value': 0.2}, {'decimals': 2, 'value': 0.05}]
+        {'decimals': 1, 'value': 0.2}, {'decimals': 2, 'value': 0.05}, {'decimals': 3, 'value': 0.005}]
     assert [t['decimals'] for t in A.block_tiers({'units': 'in'})] == [1, 2, 3]
-    assert 'X.XX \u00b10.05' in A.block_text({'units': 'mm'})
+    assert A.block_tiers({}) == A.block_tiers({'units': 'mm'})   # unit unknown: the engine's mm, no guess shown
+    assert 'X.XX \u00b10.05' in A.block_text({'units': 'mm'}) and 'X.XXX \u00b10.005' in A.block_text({'units': 'mm'})
+    assert 'SURFACE FINISH' not in A.block_text({'units': 'mm'}) + A.block_text({'units': 'in'})
     text = A.block_text({'units': 'in'})
     assert '.XXX \u00b1.005' in text and 'INCHES' in text
 
@@ -52,7 +55,7 @@ def test_tiers_are_configurable_and_print_in_the_title_block():
     with pytest.raises(ValueError):
         _go(doc, 'set_tolerance_tiers', tiers=[{'decimals': 1, 'value': 0.1}, {'decimals': 1, 'value': 0.2}])
     doc, res = _go(doc, 'set_tolerance_tiers', clear=True)
-    assert res['tiers'][0] == {'decimals': 0, 'value': 0.5}
+    assert res['tiers'][0] == {'decimals': 1, 'value': 0.2}   # _base is metric; inches are the default elsewhere
 
 
 def test_size_has_its_own_box():
@@ -63,7 +66,7 @@ def test_size_has_its_own_box():
 
 def test_dimension_following_block_shows_no_tolerance():
     doc = _base()
-    for decimals, value in ((0, 0.5), (1, 0.2), (2, 0.05)):
+    for decimals, value in ((1, 0.2), (2, 0.05), (3, 0.005)):
         doc, res = _go(doc, 'place_dimension', id='d%d' % decimals, sheet='s1', x1=20, y1=50, x2=70, y2=50,
                        orient='h', decimals=decimals, tol={'kind': 'pm', 'value': value})
         assert '\u00b1' not in res['text']

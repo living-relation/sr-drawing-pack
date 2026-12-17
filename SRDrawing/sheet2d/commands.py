@@ -52,6 +52,8 @@ from .render import dimension_text, export_pdf as write_document_pdf
 
 API_ID = 'srDrawingPdfSheetApi'
 
+from .revmarks import COMMANDS as _REV_COMMANDS, DOCS as _REV_DOCS, follow as _follow_rev_marks
+
 COMMAND_DOCS = {
     'list_commands': 'Names and one-line summaries of every command.',
     'add_sheet': 'Add a sheet (same size as the others). Pass id to make a retry return the same sheet.',
@@ -88,10 +90,13 @@ COMMAND_DOCS = {
     'place_notes': 'Place or move the notes block on a sheet.',
     'move_notes': 'Move the notes block. id is required.',
     'delete_notes': 'Remove a notes block. Missing id is a no-op. The notes stay.',
+    'place_text_note': 'A rich-text note on the sheet (ADR-141, SOLIDWORKS Note): paras [{bullet, runs: [{t, b, i, u, sup, sub, h}]}] or plain text, x, y (top left, sheet mm), width (wrap; 0 none), h (text height, default 3). Optional leader tip ax, ay: snapped to the view under it and tied to the model; leader false removes it.',
+    'move_text_note': 'Move or change a rich-text note. id is required; fields as place_text_note.',
+    'delete_text_note': 'Delete a rich-text note. Missing id is a no-op.',
     'place_note_flag': 'Place or move a note-flag balloon. It stores a note key.',
     'move_note_flag': 'Move a note flag. id is required.',
     'delete_note_flag': 'Delete a note flag. Missing id is a no-op.',
-    'place_view': 'Place or move a view frame (style, projection link). A section view (kind section) takes parent, cut (2+ points, sheet mm on the parent), flip and real_threads; its lines and hatch are cut from the model (ADR-117). A detail view is added with add_detail_view, not here.',
+    'place_view': 'Place or move a view frame (style, projection link). A section view (kind section) takes parent, cut (2+ points, sheet mm on the parent; 3+ points is a stepped cut whose legs run square to the arrows, ADR-140), flip, real_threads and mark {arrow, letter (sheet mm), line chain, ends or thick}; its lines and hatch are cut from the model (ADR-117). A detail view is added with add_detail_view, not here.',
     'move_view': 'Move or change a view frame. id is required.',
     'add_explode_line': 'Draw one explode line on an exploded view (ADR-123): from a to b, sheet mm. It is bent to the nearest model axis and kept when the view redraws.',
     'delete_explode_line': 'Delete one hand-drawn explode line of an exploded view by its index.',
@@ -128,6 +133,9 @@ COMMAND_DOCS = {
     'set_arc_condition': 'Where a distance dimension meets a circle or arc (ADR-137, SOLIDWORKS arc condition): id, end p1 or p2, cond center, min (near side) or max (far side).',
     'snap_at': 'What a smart-dimension click at x, y would pick (sheet mm), what it is recognised as and whether one pick is enough (alone). Changes nothing.',
     'place_center_mark': 'Put an ISO center mark on the circle or arc at x, y of a view.',
+    'set_dimension_tol': 'A dimension\'s own tolerance (ADR-146): tol null for the general tolerance, or {kind: pm (value), dev (plus, minus), limits (plus, minus or upper, lower), basic, ref, fit (cls like H7, g6 or H7/g6; show fit, fit_tol or tol_only; upper and lower signed deviations, typed)}; optional decimals.',
+    'place_bolt_circle': 'Bolt circle centerline (ADR-145): picks, 3 or more sheet points [{x, y}] on holes of one view; a chain circle through their centres, a centre cross and a radial chain line through each hole. Follows the view.',
+    'delete_bolt_circle': 'Delete a bolt circle centerline. Args: id.',
     'delete_center_mark': 'Delete a center mark. Missing id is a no-op.',
     'set_dimension_units': 'A dimension\'s alternate unit in brackets (alt_units mm, in or null) and its decimals (decimals, alt_decimals; null for the default).',
     'update_views': 'The model changed (step: the new STEP): draw every view again in place (position, scale and settings kept), find each annotation again on the new lines and flag the ones that lost their geometry. Returns kept, moved and lost per annotation.',
@@ -141,6 +149,7 @@ COMMAND_DOCS = {
     'save_drawing_file': 'Write the editable drawing file (<part number>.srdrawing): the drawing, every view\'s lines, and the STEP fingerprint.',
     'open_drawing_file': 'Replace this drawing with a .srdrawing file. Its view lines are loaded, so no STEP is needed.',
 }
+COMMAND_DOCS.update(_REV_DOCS)
 
 
 def execute(document, command, args=None):
@@ -164,6 +173,7 @@ def execute(document, command, args=None):
     # Annotations tied to a view follow it after any change (ADR-135).
     from .anchors import reanchor
     reanchor(doc)
+    _follow_rev_marks(doc)    # rev markers follow what they mark (ADR-148)
     return {'document': doc.to_dict(), 'result': result}
 
 
@@ -293,13 +303,14 @@ def _cmd_title_block(doc, args):
     index, sheet = sheet_by_id(doc, args.get('sheet'))
     info = resolved_title(doc, sheet, index + 1, len(doc.sheets))
     return {
+        'company': info.get('company') or '',
         'project': info.get('project') or '',
         'title': info.get('title') or '',
         'pn': info.get('pn') or '',
         'rev': info.get('rev') or '',
         'material': info.get('material') or '',
         'scale': info.get('scale') or '',
-        'units': info.get('units') or 'mm',
+        'units': info.get('units') or '',
         'size': info.get('size') or '',
         'size_label': info.get('size_label') or '',
         'tol_block': info.get('tol') or '',
@@ -969,6 +980,43 @@ def _cmd_delete_flag(doc, args):
     return _delete_element(doc, args.get('id'), 'note_flag')
 
 
+def _cmd_place_text_note(doc, args):
+    """A rich-text note (ADR-141): paras (or plain text), x, y its top left, width (wrap, 0 none), h (text height),
+    and an optional leader tip ax, ay that is snapped to the view's edges and tied to the model."""
+    from .richtext import DEFAULT_H, H_RANGE, normalize_paras, plain_text
+    existing_sheet, existing = find_element(doc, args.get('id')) if args.get('id') else (None, None)
+    sheet_id = args.get('sheet') or (existing_sheet.get('id') if existing_sheet else None)
+    if not sheet_id:
+        raise ValueError('sheet is required')
+    fields = _num_fields(args, ('x', 'y', 'width', 'ax', 'ay'))
+    if args.get('h') is not None:
+        h = float(args['h'])
+        if not H_RANGE[0] <= h <= H_RANGE[1]:
+            raise ValueError('text height must be %g to %g mm' % H_RANGE)
+        fields['h'] = h
+    if 'paras' in args or 'text' in args or existing is None:
+        fields['paras'] = normalize_paras(args.get('paras'), args.get('text'))
+    el = _upsert(doc, sheet_id, 'text_note', args.get('id'), fields, ('x', 'y', 'paras'))
+    el.setdefault('h', DEFAULT_H)
+    if args.get('leader') is False:
+        for key in ('ax', 'ay', 'anchors', 'bind'):
+            el.pop(key, None)
+    owner, _el = find_element(doc, el['id'])
+    if el.get('ax') is not None:
+        _bind_points(doc, owner, el, args, ('a', 'ax', 'ay'))
+    return {'id': el['id'], 'text': plain_text(el['paras']), 'tied': bool(el.get('anchors'))}
+
+
+def _cmd_move_text_note(doc, args):
+    if not args.get('id'):
+        raise ValueError('id is required')
+    return _cmd_place_text_note(doc, args)
+
+
+def _cmd_delete_text_note(doc, args):
+    return _delete_element(doc, args.get('id'), 'text_note')
+
+
 def _cmd_place_view(doc, args):
     existing_sheet, existing = find_element(doc, args.get('id')) if args.get('id') else (None, None)
     sheet_id = args.get('sheet') or (existing_sheet.get('id') if existing_sheet else None)
@@ -1029,6 +1077,11 @@ def _cmd_place_view(doc, args):
             fields['real_threads'] = bool(args['real_threads'])
         if args.get('flip') is not None:
             fields['flip'] = bool(args['flip'])
+        if 'mark' in args:
+            # The cut line's look on the parent: arrow size, letter height, line style (ADR-140).
+            from .section import normalize_mark
+            mark = dict((existing or {}).get('mark') or {}, **(args['mark'] or {})) if args['mark'] else {}
+            fields['mark'] = normalize_mark(mark) or None
     if args.get('style') is not None or args.get('quality') is not None or args.get('tangent') is not None:
         style, quality, tangent = _check_display(args)
         for field, value in (('style', style), ('quality', quality), ('tangent', tangent)):
@@ -1660,6 +1713,14 @@ def _cmd_open_drawing_file(doc, args):
             'source': info['source']}
 
 
+def _bolt(name):
+    def run(doc, args):
+        from . import boltcircle
+        return getattr(boltcircle, name)(doc, args)
+    run.__name__ = name
+    return run
+
+
 def _smart(name):
     def run(doc, args):
         from . import smartdim
@@ -1714,6 +1775,9 @@ COMMANDS = {
     'place_note_flag': _cmd_place_flag,
     'move_note_flag': _cmd_move_flag,
     'delete_note_flag': _cmd_delete_flag,
+    'place_text_note': _cmd_place_text_note,
+    'move_text_note': _cmd_move_text_note,
+    'delete_text_note': _cmd_delete_text_note,
     'place_view': _cmd_place_view,
     'add_explode_line': _cmd_add_explode_line,
     'delete_explode_line': _cmd_delete_explode_line,
@@ -1749,6 +1813,9 @@ COMMANDS = {
     'smart_preview': _smart('cmd_smart_preview'),
     'set_arc_condition': _smart('cmd_set_arc_condition'),
     'place_center_mark': _smart('cmd_place_center_mark'),
+    'set_dimension_tol': _smart('cmd_set_dimension_tol'),
+    'place_bolt_circle': _bolt('cmd_place_bolt_circle'),
+    'delete_bolt_circle': _bolt('cmd_delete_bolt_circle'),
     'delete_center_mark': _smart('cmd_delete_center_mark'),
     'set_dimension_units': _smart('cmd_set_dimension_units'),
     'move_annotation': _smart('cmd_move_annotation'),
@@ -1764,6 +1831,7 @@ COMMANDS = {
     'save_drawing_file': _cmd_save_drawing_file,
     'open_drawing_file': _cmd_open_drawing_file,
 }
+COMMANDS.update(_REV_COMMANDS)   # New Rev and rev markers (ADR-098, ADR-148)
 
 
 def _bind(name):
@@ -1812,6 +1880,9 @@ delete_notes = _bind('delete_notes')
 place_note_flag = _bind('place_note_flag')
 move_note_flag = _bind('move_note_flag')
 delete_note_flag = _bind('delete_note_flag')
+place_text_note = _bind('place_text_note')
+move_text_note = _bind('move_text_note')
+delete_text_note = _bind('delete_text_note')
 place_view = _bind('place_view')
 add_explode_line = _bind('add_explode_line')
 delete_explode_line = _bind('delete_explode_line')
@@ -1847,6 +1918,9 @@ snap_at = _bind('snap_at')
 smart_preview = _bind('smart_preview')
 set_arc_condition = _bind('set_arc_condition')
 place_center_mark = _bind('place_center_mark')
+set_dimension_tol = _bind('set_dimension_tol')
+place_bolt_circle = _bind('place_bolt_circle')
+delete_bolt_circle = _bind('delete_bolt_circle')
 delete_center_mark = _bind('delete_center_mark')
 set_dimension_units = _bind('set_dimension_units')
 update_views = _bind('update_views')
@@ -1859,3 +1933,11 @@ set_projection = _bind('set_projection')
 set_view_style = _bind('set_view_style')
 save_drawing_file = _bind('save_drawing_file')
 open_drawing_file = _bind('open_drawing_file')
+new_rev = _bind('new_rev')
+new_rev_info = _bind('new_rev_info')
+edit_rev_desc = _bind('edit_rev_desc')
+approve_rev = _bind('approve_rev')
+place_rev_mark = _bind('place_rev_mark')
+move_rev_mark = _bind('move_rev_mark')
+delete_rev_mark = _bind('delete_rev_mark')
+rev_marks = _bind('rev_marks')

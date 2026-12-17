@@ -37,6 +37,9 @@ export interface EditorInput {
   lineMode?: LineMode;
 }
 
+/** The window's viewing direction in model axes, for "Use this angle": toward = from the model to the eye. */
+export interface ViewAngle { toward: Vec3; up: Vec3 }
+
 export interface EditorState {
   selected: { solid: number; name: string }[];
   /** the steps of the first selected part */
@@ -164,6 +167,9 @@ export function linesFor(copy: ArrayBuffer, fileName: string, paths: Record<stri
 
 interface Snapshot { paths: Paths; picks: Map<number, boolean>; edited: Map<number, string>; hidden: Set<number> }
 
+const AXIS_COLORS = [0xd62828, 0x2a9d3a, 0x1f6feb];
+type PartGroups = Map<string, { group: THREE.Group; center: THREE.Vector3 }>;
+
 export class ExplodeEditor {
   readonly scene: CadScene;
   private m: Model;
@@ -173,6 +179,8 @@ export class ExplodeEditor {
   private edited: Map<number, string>;
   private hidden: Set<number>;
   private hiddenKey = '-';
+  private handle = new THREE.Group();
+  private handleParts: { mesh: THREE.Object3D; axis: number }[] = [];
   private holds: [string, string[]][];
   private blocks: Block[];
   private blockOf = new Map<number, number[]>();
@@ -204,6 +212,7 @@ export class ExplodeEditor {
     this.scene.load(this.m.model);
     this.scene.setLineBlocks(this.blocks);
     this.scene.setLineMode(input.lineMode ?? 'simple');
+    this.buildHandle();
     this.apply();
     this.scene.fit('iso');
     const down = (e: PointerEvent) => this.down(e);
@@ -372,6 +381,16 @@ export class ExplodeEditor {
     this.apply();
   }
 
+  /** "Use this angle" (ADR-142): the direction the window looks from, in model axes, rounded. */
+  viewAngle(): ViewAngle {
+    const cam = this.scene.camera;
+    cam.updateMatrixWorld();
+    const look = cam.getWorldDirection(new THREE.Vector3());
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
+    const r4 = (v: THREE.Vector3) => v.toArray().map((c) => Math.round(c * 10000) / 10000 + 0) as Vec3;
+    return { toward: r4(look.negate()), up: r4(up) };
+  }
+
   /** These parts go back to the planner's own steps (and stop counting as hand-edited). */
   resetToPlanner(solids: number[]) {
     if (!solids.length) return;
@@ -465,16 +484,95 @@ export class ExplodeEditor {
     this.paint();
   }
 
+  // ---- the move handle on the selection (ADR-142) ----
+  /** cad-scene.ts is sparkCAD's file, copied unchanged: its part groups are read here, not through a new method. */
+  private groups(): PartGroups {
+    return (this.scene as unknown as { parts: PartGroups }).parts;
+  }
+
+  private buildHandle() {
+    const on = (m: THREE.Material) => Object.assign(m, { depthTest: false, depthWrite: false, transparent: true });
+    for (let k = 0; k < 3; k++) {
+      const mat = on(new THREE.MeshBasicMaterial({ color: AXIS_COLORS[k] }));
+      const dir = new THREE.Vector3(...AXES[k]!);
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1, 8), mat);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.25, 12), mat);
+      shaft.position.y = 0.5;
+      tip.position.y = 1.1;
+      const arrow = new THREE.Group();
+      arrow.add(shaft, tip);
+      arrow.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+      // a wider see-through grip around the thin arrow, so it is easy to catch with the mouse
+      const grip = on(new THREE.MeshBasicMaterial({ opacity: 0 }));
+      const shaftGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1.25, 8), grip);
+      shaftGrip.position.y = 0.62;
+      arrow.add(shaftGrip);
+      for (const o of [shaft, tip]) o.renderOrder = 1000;
+      this.handle.add(arrow);
+      this.handleParts.push({ mesh: arrow, axis: k });
+    }
+    this.handle.visible = false;
+    this.scene.scene.add(this.handle);
+  }
+
+  /** The handle sits on the selected parts' middle, as drawn now, sized to the model. */
+  private placeHandle() {
+    if (!this.selected.length) {
+      this.handle.visible = false;
+      return;
+    }
+    const box = new THREE.Box3();
+    const g = this.groups();
+    for (const s of this.selected) for (const id of this.m.pieces.get(s) ?? []) {
+      const o = g.get(id);
+      if (o) box.expandByObject(o.group);
+    }
+    if (box.isEmpty()) {
+      this.handle.visible = false;
+      return;
+    }
+    this.handle.position.copy(box.getCenter(new THREE.Vector3()));
+    this.handle.scale.setScalar(this.size * 0.12);
+    this.handle.visible = true;
+  }
+
+  /** The handle part under the pointer, if any. */
+  private handleAt(x: number, y: number): { axis: number } | null {
+    if (!this.handle.visible) return null;
+    const r = this.host.getBoundingClientRect();
+    this.ray.setFromCamera(new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1), this.scene.camera);
+    this.ray.params.Line = { threshold: 1 };
+    this.handle.updateMatrixWorld(true);
+    const hits = this.ray.intersectObject(this.handle, true);
+    for (const h of hits) {
+      const part = this.handleParts.find((p) => p.mesh === h.object || p.mesh.children.includes(h.object) ||
+                                          (h.object.parent !== null && p.mesh.children.includes(h.object.parent)));
+      if (part) return { axis: part.axis };
+    }
+    return null;
+  }
+
   private paint() {
     const ids = new Set<string>();
     for (const s of this.selected) for (const id of this.m.pieces.get(s) ?? []) ids.add(id);
     this.scene.setSelected(ids);
+    this.placeHandle();
+    this.scene.requestRender();
     this.onChange(this.state());
   }
 
   // ---- mouse: click picks, drag on a part adds one step along a model axis ----
   private down(e: PointerEvent) {
     if (e.button !== 0) return;
+    const grip = this.handleAt(e.clientX, e.clientY);
+    if (grip) {
+      e.stopPropagation();
+      e.preventDefault();
+      // an arrow: drag along that one axis (the same step as dragging the part, ADR-111)
+      this.live = { solids: new Set(this.selected), anchor: this.handle.position.clone(), x: e.clientX, y: e.clientY, axis: grip.axis, s0: 0, mm: 0, snap: 1 };
+      this.setAxis(grip.axis);
+      return;
+    }
     const hit = this.scene.pick(e.clientX, e.clientY);
     if (!hit) {
       this.press = { x: e.clientX, y: e.clientY, empty: true };

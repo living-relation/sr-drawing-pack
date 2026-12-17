@@ -178,6 +178,8 @@ def test_save_to_vault_sends_the_states_and_their_3d_copy_for_sparkcad(boxes, tm
     assert dict((k, v) for k, v in plan['offsets'])['p1'] == [0.0, 0.0, 40.0]
     assert dict((k, v) for k, v in plan['paths'])['p1'] == [[0.0, 0.0, 40.0]]
     assert 'p2' not in dict(plan['paths'])                         # a hidden part has no steps in the viewer
+    assert 'turns' not in st                                       # parts never turn (ADR-147)
     # A state planned on another version of the model is not sent.
     ses.doc['properties']['explode_states'][0]['explode']['step'] = '0' * 64
     assert explode_export.write_pair(ses.doc, ses.explode.copy, ses.explode.sha, str(tmp_path / 'x'), 'A') is None
+

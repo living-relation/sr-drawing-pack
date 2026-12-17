@@ -9,7 +9,7 @@ Every engine change is tested on all three, from the Sparkle Bots hub:
 | Slot | Model | Sheets | Status |
 |---|---|---|---|
 | Part | FH-201 flange (one solid cut from the FH-200 STEP) | 1 | run Dec 6 (x2) |
-| Small assembly | FH-200 Fuel Hanger Billet Assembly rev A | 1 | run Dec 1, Dec 2 (x2) |
+| Small assembly | FH-200 Fuel Hanger Billet Assembly rev A | 1 | run Dec 1, Dec 2 (x2), Dec 14 |
 | Large assembly, more than 2 sheets | AOI enclosure (Daniel's pick) | 3+ | run Dec 2 (3 sheets) |
 
 Checks on every run: views (each display mode), BOM rows link to every component, item balloons can be added to any
@@ -26,6 +26,67 @@ fields from file properties and the signed-in user's initials.
 - Views on every sheet: front, top, right, trimetric. Sheet B (11x17). Scale 1:3 unless noted.
 
 ---
+
+## 2026-12-15 · FH-200, AOI, sample · rev markers and New Rev (ADR-148)
+- Folder: `2026-12-15-rev-markers/` (before/after sheet 1 of each, the editor with New Rev and markers, the check script).
+- Input: the FH-200 and AOI drawing files made 2026-12-11 (`DRAFT-FH200.srdrawing`, `DRAFT-AOI.srdrawing`, real XQ
+  view lines; sha256 checked after the copy), the engine's sample drawing. No STEP needed: markers do not change lines.
+- Machine: cloud container (Linux, 4 cores), branch `claude/project-thread-nye0oa`.
+- Steps per drawing: New Rev A (approved), New Rev B, then a rev-B marker on a balloon, on the trimetric view's centre
+  and on BOM row 1.
+- Times: 0.05 to 0.11 s per marker (free-spot search over every drawn line and text).
+- Result: every marker clear of every line, text, block and the border (checked with the same grid); markers sit by
+  their balloon, in clear space in the view, and at the top-left corner of the BOM next to row 1. Editor: New Rev form,
+  row shows "(draft)" date, Rev marker clicks placed markers, Save to vault refused while a rev had none.
+- Not run: the FH-201 part slot (no part drawing file on hand); the display modes are unchanged by this work.
+- Open: none for markers. Seen, not from this work: AOI balloon 130 touches the rev log (an existing layout warning).
+
+## 2026-12-14 · FH-200, AOI · dimension tolerance box and ISO fits (ADR-146)
+- Folder: `2026-12-14-small-wins/` (`fh200-fit.png`, `aoi-fit.png`, script `fit.py.txt`). Cloud, 4 CPU, xvfb.
+- Steps: smart dimension on the top view's biggest hole, `set_dimension_tol` fit_tol H7 +0.025/0; smart dimension on
+  the longest top edge, `set_dimension_tol` fit h9; `agent_render`.
+- Results: FH-200 (mm) `⌀19.45 H7 (+0.025/0)`, `73.65 h9`; AOI (inches) `⌀.224 H7 (+.025/0)`, `13.898 h9`. Fixed in
+  this run: inch drawings kept the leading zero inside the fit's brackets.
+
+## 2026-12-14 · flange test part, FH-200, AOI · bolt circle, right-click menus, screen-size dots (ADR-145)
+- Folder: `2026-12-14-small-wins/` (`bc-0..4` FH-200 editor screens, Chrome via Playwright, `sw.js.txt`;
+  `aoi-bolt-circle.png` from `bc_aoi.py.txt`). Cloud container, 4 CPU, `xvfb-run -a`.
+- Part: `tests/test_bolt_circle.py` flange (six 8 mm holes on 70 mm): circle 70.000, follows a 12 mm view move, undo
+  clears it. FH-200 exact, top view at 200 %: 9 holes of 6.6 picked in the editor, Enter placed a 97.188 circle with
+  a radial line through each hole; pick dots and outlines kept their screen size; right-click on the right view and
+  on blank sheet showed their menus. AOI quick: four 5.7 corner holes, 431.04 circle, placed in under 0.01 s.
+- No defects found.
+
+## 2026-12-14 · FH-200, AOI · agent helpers and MCP server (ADR-144)
+- Folder: `2026-12-14-agent-helpers/` (`<model>-1-before`, `-2-after`, `-3-undone` PNGs made by `agent_render`;
+  script `run.py.txt`). Input STEPs as in the entry below.
+- Machine: cloud container, 4 CPU, `xvfb-run -a`. Code: branch `claude/project-thread-0m9lv0` at PR 4 of the f1a list.
+- Steps, all through the MCP server against a running editor: `drawing_render`, `drawing_query` summary, free_space,
+  front and top geometry, holes; `drawing_apply` dry run, then the same batch for real (a rich note in the biggest free
+  space, a smart dimension on the longest front edge, a hole callout on the top view's biggest circle); `drawing_check`;
+  `drawing_render`; one Undo.
+- Times (s): FH-200 exact: render 0.5, query 0.01-0.03, holes 9.9 (first read of the model), batch 0.01, check 0.01.
+  AOI quick (sheet built in 53.6): render 0.8, geometry 0.05 (2,828 edges, 179 rounds), holes 60.1 (first read, 200
+  holes), batch 0.02, check 0.15.
+- Results: both batches placed as one undo step (one Undo took the note and dimensions back); dry run left the
+  drawing and its next ids unchanged; check clean. FH-200: 120 dimension and a 19.45 THRU hole callout with its
+  far-side counterbore. AOI: 433 mm edge shown as 17.047 (the drawing is in inches): geometry sizes are model mm, now
+  labelled `model_units` in the answer.
+
+## 2026-12-14 · FH-200, AOI · section view tool (ADR-140) and rich-text notes (ADR-141)
+- Folder: `2026-12-14-section-tool/` (10/11 FH-200 before/after, 20/21 AOI before/after; script `render_check.py.txt`);
+  editor screens in `2026-12-14-rich-notes/`.
+- Input STEPs: `research/_local/out/render-tests/fuelhanger/` and `aoi/` (git-ignored), copied to the cloud, sha256 checked.
+- Machine: cloud container, 4 CPU, `xvfb-run -a`. Code: branch `claude/project-thread-0m9lv0` at PR #158.
+- Steps through the editor session (same commands as the buttons): base sheet, `add_section_view` straight cut across
+  the top view, `add_section_view` stepped cut (two legs) on the front view + `set_section` arrow 5 mm, thick chain,
+  `place_text_note` with bold, underline, italic, bullets and symbols, leader snapped to a model edge, `export_pdf`.
+- Times (s): FH-200 exact: straight section 5.6, stepped 9.2. AOI quick base 78.6; straight section 34.6 (15.6
+  warm), stepped 55.8 (31.2 warm).
+- Results: both models: sections A and B cut and hatched, stepped cut has no line at the step, note leader tied to the
+  model (FH-200 hole centre, AOI corner), PDF 1 page, no missing glyphs. AOI on one size B sheet needs the right and
+  trimetric views removed to fit both sections (layout, not a defect).
+- Fixed in this run: `place_text_note` from a script needed `sheet`; the editor session now fills in its current sheet.
 
 ## 2026-12-13 · FH-201, FH-200, AOI, RTR V2 · smart dimension picks like SOLIDWORKS (ADR-137)
 - Folder: `2026-12-13-smartdim-two-picks/` (one side-by-side picture per model: a row per case, columns after pick 1 /

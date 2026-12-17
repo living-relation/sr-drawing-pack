@@ -1069,8 +1069,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: the vault serves formats (switch the folder for the vault copy), or a customer format needs CHECKED.
 
 ## ADR-098: Corrections from Daniel: New Rev starts the rev-log row and the rev-marker tool; note flags point at things on their own sheet; tangent edges shown (2026-12-07, Daniel)
-- Status: Accepted. Not built yet: the engine has `add_revision` (a rev-log row) and `note_flag` (a numbered flag with
-  a leader), but no New Rev control, no rev-marker element or tool, and notes are one list for the whole drawing.
+- Status: Accepted. New Rev and the rev-marker tool are built (ADR-148, 2026-12-15). Not built yet: notes per sheet
+  (notes are one list for the whole drawing).
 - Context: the SparkCAD system map, ADR-080 and ADR-081 said the rev table is filled from the vault's history, that
   note flags "point to the right note" and name another sheet, and (from ADR-078) that tangent edges are hidden by
   default. Daniel, 2026-12-07: "Rev log in drawing is NEVER filled from the vault history. ... Note flags never POINT
@@ -1503,7 +1503,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     with hidden lines mixed into one view (Daniel, 2026-12-09).
 - Not done here: an editor tool to draw the cut line (a new editor action needs Daniel's OK, ADR-072; today
   `place_view kind=section parent cut` and the drawing chat place it); stepped (offset) cuts use the first and last
-  points only; renders of sections on FH-200 and AOI.
+  points only; renders of sections on FH-200 and AOI. (The tool and stepped cuts: ADR-140.)
 - Reopen if: a cut takes over the 120 s view budget on a big assembly, or Daniel wants fasteners chosen by name
   again for "not cut".
 
@@ -2305,7 +2305,258 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     sheet, so the vault PDF needs no mark of its own.
 - Consequences: without the draft band the sheet has 7 mm more room above the title block (`model.py`), so tables and
   the title block sit 7 mm lower in the vault PDF than on screen while a draft number is set. Stamp boxes follow
-  because the map is made from the same cleared copy. Needs an engine release (v0.2.1) and the IAP pin, then
-  `run-wsl.ps1 -Step drawing`, to reach staging.
+  because the map is made from the same cleared copy. The vault PDF is made by the editor on the engineer's PC at
+  Save to vault, so it reaches staging when an engineer pulls main; the server engine's `reexport` (which also clears
+  the mark) matters only once a server job calls it, and then needs an engine release (v0.2.1) and the IAP pin.
 - Reopen if: Daniel wants unapproved vault PDFs to say draft again (then the server must re-make the PDF at release,
   option b of W7).
+
+## ADR-140: The editor draws section views like SOLIDWORKS: cut line tool with live preview, stepped cuts, each cut line's own look (2026-12-14, Daniel f1a; builds ADR-117)
+- Status: Accepted. Daniel, 2026-12-14 (f1a): features SOLIDWORKS has are in scope without asking him; the
+  coordinator's build list put the section view tool first. This is his OK for the new editor tool (ADR-072); it is
+  inside the editor's View panel, not a new toolbar button.
+- Context: ADR-117 cut sections from the model but only a command could place one, and a cut of 3+ points used its
+  first and last points only.
+- Decision:
+  - View panel, on a selected view (not exploded or detail): **Horizontal**, **Vertical** (one click; the cut runs
+    across the whole view), **Auxiliary** (two clicks, any angle, Shift for 15 degree steps) and **Stepped** (click the
+    corners; legs and jogs alternate square to each other; double-click or Enter ends it; the first and last legs run
+    out past the view). Clicks snap to hole centres and corners (`snap_at`). Esc takes back the last point, then
+    stops. A live preview shows the cut line, arrows, letter and the section's frame.
+  - Placing: the pointer's side decides the arrows. Third angle: the section goes on the side it is seen from, so
+    the arrows point away from it; first angle: toward it (ASME Y14.3; SOLIDWORKS does the same). F flips them
+    (SOLIDWORKS Flip direction). The section lines up with its parent along the arrows; Ctrl places it anywhere. It
+    gets the next free letter, is cut from the model at once and its frame fits its lines. Without the model the
+    tool says it needs the model. Editor commands `add_section_view`, `set_section` (one undo step each).
+  - A selected section shows **Arrows** (two buttons, one per direction, named by where they point), **Letter**
+    (unique on the drawing), **Arrow size**, **Letter height**, **Cut line** style and **Edit cut line** (draw it again).
+  - Stepped cut in the engine (`vieweng.xq.render_section` `profile`, `sweep`): the cutter is the cut line swept
+    along the parent's line of sight, so each leg cuts on its own plane; every leg's face is hatched, and the line
+    where the planes step is left out (ASME Y14.3, ISO 128-44). The arrows are square to the first leg.
+  - Each section's `mark`: `arrow` (1.5 to 10 mm, default 3), `letter` (2 to 10 mm, default 3.4), `line`:
+    `chain` (thin chain, thick ends and a thick mark at each step; default, ISO 128-44 / ASME Y14.3), `ends` (thick
+    ends and steps only, ISO simplified) or `thick` (thick chain all along, ASME Y14.2). Only changed values are
+    kept. The PDF and the screen draw from the same item list, so they match.
+- Not done: aligned (revolved) sections, half and broken-out sections; the section does not stay locked in line with
+  its parent after it is placed (it is a free view, like a SOLIDWORKS view with alignment broken).
+- SOLIDWORKS behaviour used (help.solidworks.com 2025: "Section View PropertyManager", "Section View Assist").
+- Tests: `tests/test_section_tool.py`.
+
+## ADR-141: Rich-text notes with symbols and a model-tied leader, drawn the same on screen and in the PDF (2026-12-14, Daniel f1a)
+- Status: Accepted. Daniel, 2026-12-14 (f1a): SOLIDWORKS features are in scope without asking; notes were second on
+  the coordinator's build list. The tool sits in the editor's side panel (ADR-072), not a new toolbar button.
+- Context: the editor had only the general notes block and balloon/dimension text; engineers could not add their own
+  formatted note with an arrow to a feature.
+- Decision:
+  - Side panel **Notes > Note**: click where the note's top-left goes, then click an edge for its leader, or press
+    Enter/right-click for a note with no leader. A small text box opens with **B**, *I*, U, superscript, subscript,
+    bullets, text size and symbol buttons: diameter, plus-minus, degree, counterbore, countersink, depth, square and
+    centreline (SOLIDWORKS Note PropertyManager "Text Format" and "Add Symbol"). Double-click a note to edit it; drag
+    to move it; Delete removes it. A selected note has Height, Width (0 = no wrap), Edit text, Leader on/off, Delete.
+  - The note is stored as paragraphs of runs (`text`, `b`, `i`, `u`, `sup`, `sub`), not HTML. The engine
+    (`sheet2d/richtext.py`) lays it out into the same item list the screen and the PDF both draw, so they match;
+    italic is a 12 degree slant in both. Counterbore and countersink are drawn as lines (the font lacks them,
+    `symbols.py`).
+  - The leader tip snaps to a model edge and is tied to it like a dimension (ADR-135, `anchors.py`): it follows the
+    view when the view moves or the model changes; a lost edge shows the note in the lost colour. Arrowhead on an
+    edge, dot on a face point (ASME Y14.2). The leader leaves the note's nearer side with a short shoulder.
+  - Commands `place_text_note`, `move_text_note`, `delete_text_note`; each is one undo step. Engineers only (ADR-128).
+- Not done: multiple leaders per note, balloon-style borders, hyperlinks and linked properties in notes.
+- SOLIDWORKS behaviour used (help.solidworks.com 2025: "Note PropertyManager", "Notes Overview", "Formatting Toolbar").
+- Tests: `tests/test_rich_notes.py`.
+
+## ADR-142: The 3D explode window's "Use this angle" and a move-and-rotate handle on parts (2026-12-14, Daniel f1a; builds ADR-129)
+- Status: Accepted; the turning half is withdrawn by ADR-147 (parts never turn). Use this angle and the move arrows stay. Daniel, 2026-12-14 (f1a): SOLIDWORKS features are in scope without asking; item 3 of the
+  coordinator's build list. Both live inside the existing 3D explode window (ADR-129), no new toolbar button (ADR-072).
+- Context: an exploded view could only be drawn from a standard view or a direction picked from a list, not the angle
+  the engineer had turned the 3D window to; and parts could only move along an axis, not turn (SOLIDWORKS Explode
+  PropertyManager has a triad with arrows and rotation rings).
+- Decision:
+  - **Use this angle** (window top bar, a view only, not a saved state): keeps the window's viewing direction and up
+    in model axes at that click; **Done** sends it as `angle` with `set_explode_steps`, and the view is drawn from that
+    direction (`project.direction_name`: a standard view when it matches, else a `dir|` direction) in the same undo
+    step. The engine draws true lines from that direction; the window's perspective does not matter.
+  - **Handle** on the selected parts (SOLIDWORKS triad): drag an arrow to move along that model axis (one step, as a
+    part drag does, ADR-111); drag a ring to turn the parts about that model axis, each about its own centre (SOLIDWORKS
+    "Rotate about each component origin"), 1 degree steps, Shift 15, Esc cancels. Each turn is one window undo step.
+    **Turns** lists the first selected part's turns; **Clear turns** takes them off.
+  - Each turned solid gets `explode.turns[solid] = {at, r}`: `at` its own centre (assembled, model mm, from the window's
+    copy) and `r` a list of [axis, degrees] applied in order before its steps. A turn about the same axis as the last
+    adds to it; whole turns drop out. The engine (`vieweng.xq.render_exploded`, `_turn_trsf`) turns the B-rep the same
+    way, so the sheet's lines are exact. Turns join the view's signature and cache key, are kept with hand edits over a
+    model change (matched by part name, ADR-129) and travel with saved explode states. Explode lines still start at
+    the part's box centre, which a turn about that centre does not move.
+- sparkCAD's viewer (ADR-136 file pair): each state in `<name>.explode-states.json` carries
+  `turns: [[part id, {at, r}], ...]` for its drawn, turned parts (optional; the version stays 1, so an older viewer
+  plays the steps only). sparkCAD's viewer turns each part about `at` by the same list, scaled by the explode slider,
+  so a state looks the same there as on the sheet (IAP PR #240).
+- Not done: turning about the handle's own centre for a group; typing an angle.
+- SOLIDWORKS behaviour used (help.solidworks.com 2025: "Explode PropertyManager", "Exploding Assemblies with the
+  Triad", "Rotate Components in Explode Views").
+- Tests: `tests/test_explode_angle.py`.
+
+## ADR-143: Title block defaults: units follow the model; DESCRIPTION; one value size; no surface-finish line (2026-12-14/15, Daniel)
+- Daniel's pinned comments on the HB-versus-SR and before/after title-block renders, applied to the template (not to the sample file):
+  - **Units follow the model, never fixed (2026-12-15, replaces "inches by default").** `units` starts blank and is set
+    from the model by `set_drawing_units` (ADR-135: Fusion's design unit, or the STEP file's). The UNITS box reads
+    `inches` or `mm` from that property; the tolerance note's `DIMENSIONS ARE IN ...` line and the tier decimals
+    follow it. A model whose unit cannot be read leaves the box blank, the note without a unit line, and the drawing
+    check (and Save to vault) says so. Only the math falls back to the engine's mm; nothing shows a guessed unit.
+  - **Tolerance rows match their decimals.** Block tiers are `.X ±.1`, `.XX ±.01`, `.XXX ±.005` (inches) and
+    `X.X ±0.2`, `X.XX ±0.05`, `X.XXX ±0.005` (mm); no whole-number row. Angles ±1°. Every value stays editable
+    (`set_tolerance_tiers`). The values are the coordinator's pick on Daniel's say-so; change them in `DEFAULT_TIERS`.
+  - **No surface-finish line on any template.** The note is units, tolerances and the ASME Y14.5 line only.
+  - **Labels:** TITLE is now DESCRIPTION; DRAWN is now DRAWN BY; the PROJECTION word is gone (the symbol and 3RD ANGLE
+    say it).
+  - **Description never repeats the part number (2026-12-15):** when the part number box has a number, a number the
+    design name starts with ("FH-200 Filament Holder Assembly") is left out of the description
+    (`generate_sheet.description_of`). Without a part number the name stays whole.
+  - **Source (2026-12-15):** SOURCE shows the model's full file name as Fusion has it, with `.f3d`, minus Fusion's
+    ` v12` version suffix (`generate_sheet.source_file_name`); not the name of the STEP copy the flow exports.
+  - **Material:** an assembly shows SEE BOM; a part shows its Fusion material (the component's `material`).
+  - **Fonts:** one value size (`VALUE_H` 3.2) for every box, the title larger, the part number always bold, the
+    source file name smaller (`SOURCE_H` 2.2). `formats.value_size` is the one place that decides.
+- Vault company formats saved before this change keep their own labels; they pick up the new text and sizes when
+  re-saved from the built-in format. HB's own template is a different repo and is unchanged.
+- Open: the company logo (image upload or plain text) is asked of Daniel; not built here.
+- Tests: `tests/test_title_block_signoff.py`, `tests/test_details_tables_tiers.py`; fixtures that make a drawing
+  without a model now set the unit explicitly.
+
+## ADR-144: Agent helpers in the drawing editor, and a small MCP server over them (2026-12-14, Daniel f1a)
+- Context: the coordinator's build list (item 4) asks for helpers an AI agent can drive the editor with: apply a batch
+  with dry run and undo, query the sheet with stable ids, render a sheet, check the drawing, then an MCP server.
+  SOLIDWORKS has the same idea as its API and macros (help.solidworks.com 2025: "SOLIDWORKS API Help", "Recording
+  and Playing Back Macros"): scripts drive the same document the user edits, and a macro's changes undo with Edit >
+  Undo. So, per Daniel's f1a rule, it is built without a question.
+- Decision:
+  - Four editor commands in `drawing_editor/agent.py`, run by the session like every other command, so the sign-in
+    (Engineers only, ADR-128/132), the locked BOM (ADR-134) and every command's own checks still apply. No new button,
+    menu or dialog (ADR-072).
+  - `agent_apply`: up to 200 `{name, args}` commands in order, as ONE undo step (the batch never trims the undo list
+    halfway; it is trimmed once after). The first failing command stops the batch and nothing of it is kept;
+    `dry_run` runs it and puts the drawing back, view lines included. Undo, save, open, vault, sign-in, export and the
+    agent commands themselves cannot run inside a batch.
+  - `agent_query`: summary, views, a view's geometry (corners and centres, circles and arcs, straight edges),
+    the model's holes, rich notes, dimensions, free space (empty rectangles inside the border, clear of the title
+    block, tolerance block, rev log, views and captions, dimensions, balloons, notes and BOM tables). Ids come from the
+    model geometry (`<view>/c/u,v,r`, `<view>/e/u1,v1,u2,v2`, `hole/x,y,z`), so a redraw or a moved view keeps them.
+  - `agent_render`: a sheet as a PNG (matplotlib, already in the runtime), drawn from the same item list as the PDF,
+    without the DRAFT mark. `agent_check`: the export's warnings, the model-link checks (ADR-135) and views, notes and
+    BOM tables overlapping each other.
+  - The read commands answer without a new sheet picture (server `QUICK_READS`).
+  - `drawing_editor/mcp_server.py`: MCP over stdio, standard library only, tools `drawing_query`, `drawing_apply`,
+    `drawing_render` (an image), `drawing_check`, `drawing_commands`. It only talks to an editor already open on this PC
+    (`127.0.0.1`, `--port`, default 8770), so an agent can never edit a drawing nobody has open or signed in to.
+- Not done: picking an edge by id inside a command (commands still take sheet x, y; the query gives both); a
+  write-to-file option for the PNG (left out so the local server writes no new file paths).
+- Tests: `tests/test_agent_helpers.py`.
+
+## ADR-145: Bolt circle centerline, right-click menus on the sheet, and screen-size pick dots (2026-12-14, Daniel f1a)
+- Context: the coordinator's build list (item 5, small wins). SOLIDWORKS has each one, so per Daniel's f1a rule they
+  are built without a question (help.solidworks.com 2025: "Bolt Circle Centerlines", "Shortcut Menus", "Inference
+  Lines and Pointers").
+- Decision:
+  - **Bolt circle** (Dimensions panel, beside Smart dimension; no Fusion toolbar button, ADR-072): click 3 or more holes
+    (full circles) of one view, then Enter, a double-click or a right-click. Engine command `place_bolt_circle`
+    (`sheet2d/boltcircle.py`): a least-squares circle through the hole centres (refused when a hole is more than 2 %
+    of the radius off it, or the holes lie on a line), drawn as a chain circle with a centre cross and a radial chain
+    line through each hole (ISO 128 holes on a pitch circle). The centres are kept in model units on their view, so it
+    follows the view when it moves or changes scale. `delete_bolt_circle` removes it. One undo step each.
+  - **Right-click menus**: on a view (project above, below, left, right; section view; break alignment; delete view),
+    on a dimension (properties, delete), on a note (edit text, delete), on blank sheet (smart dimension, note, bolt
+    circle, add sheet). BOM rows keep their own menu (ADR-134). Each item runs an existing editor command.
+  - **Pick dots and highlights stay the same size on screen** at any zoom (`dotR`, `vector-effect:
+    non-scaling-stroke`), like SOLIDWORKS inference points; they no longer grow to blobs at 200 %.
+  - Hover view frames were already there (a view's frame shows faintly on hover, fully when selected): kept as is.
+- Not done here: ISO fit tolerances on dimensions (next PR).
+- Tests: `tests/test_bolt_circle.py`.
+
+## ADR-146: A dimension's own tolerance in the editor, including ISO 286 fits (2026-12-14, Daniel f1a)
+- Context: build list item 5 asks for ISO fit tolerances on dimensions. The engine already held per-dimension
+  tolerances (pm, dev, limits, basic, ref) but the editor had no way to set one. SOLIDWORKS has both in the dimension
+  PropertyManager's Tolerance/Precision box (help.solidworks.com 2025: "Dimension PropertyManager - Tolerance/
+  Precision": None, Basic, Bilateral, Limit, Symmetric, Fit, Fit with tolerance, Fit (tolerance only)), so per
+  Daniel's f1a rule it is built without a question.
+- Decision:
+  - Engine command `set_dimension_tol` (one undo step): tol null for the general (title block) tolerance, or a
+    tolerance dict. New kind `fit`: `cls` an ISO 286 hole class (H7), shaft class (g6) or both (H7/g6), checked
+    against the ISO 286 letter and grade codes; `show` fit (`25 H7/g6`), fit_tol (`25 H7 (+0.021/0)`) or tol_only
+    (`25 +0.021/0`); `upper` and `lower` signed deviations in drawing units, both shown with the same digits. Inch
+    drawings drop the leading zero as everywhere else.
+  - Editor: the selected dimension's panel gets a Tolerance box with the SOLIDWORKS list (General, Basic, Bilateral,
+    Limit, Symmetric, Reference, Fit, Fit with tolerance, Fit (tolerance only)), a Class field and the value fields
+    each type needs. Angles keep the general tolerance.
+  - The ISO 286 deviation tables are NOT built in: no licensed copy is in reach (ISO 286-2 is a paid standard; its
+    publisher's sample refuses reuse), and repo rules forbid made-up values. The engineer types the deviations for
+    "with tolerance" displays; "Fit" alone needs none. Filling them from the table is in BACKLOG, waiting on a
+    licensed ISO 286-2 copy.
+- Tests: `tests/test_dimension_fits.py`.
+
+## ADR-147: Parts never turn in an exploded view (2026-12-15, Daniel; withdraws the turning half of ADR-142)
+- Status: Accepted. Daniel, 2026-12-15: "parts shouldn't turn"; on the follow-up card Daniel picked "No turning anywhere"
+  over keeping turns without the spin, or keeping them on the sheet only.
+- Decision: an exploded view only moves parts (ADR-111 steps); nothing turns a part.
+  - Editor 3D explode window: the handle keeps its three move arrows; the rotation rings, the Turns list and Clear
+    turns are gone (`tools/explode_bundle/explode3d.ts`, rebuilt `explode-editor.js`; the planner copy is unchanged).
+    **Use this angle** stays: it turns the view, not the parts.
+  - Engine: `render_exploded` moves solids only; `_turn_trsf` and the turns in the view signature and cache key are
+    gone. `set_explode_steps` takes no `turns`; `set_steps` drops a `turns` entry an older drawing kept, and a model
+    change carries none, so a drawing saved with turns draws its parts unturned the next time the view is drawn.
+  - Save to vault's states file (ADR-136) carries no `turns`; sparkCAD's viewer plays moves only (IAP: the turn
+    playback of PR #240 is taken out again).
+- Tests: `tests/test_explode_angle.py`, `tests/test_explode_states.py`.
+
+## ADR-148: Rev markers are never missing, stay on the sheet, follow what they mark; the rev-log date is the approval date (2026-12-15, Daniel; builds ADR-098 and ADR-100)
+- Status: Accepted. Code: `SRDrawing/sheet2d/revmarks.py` (commands `new_rev`, `new_rev_info`, `edit_rev_desc`,
+  `approve_rev`, `place_rev_mark`, `move_rev_mark`, `delete_rev_mark`, `rev_marks`), the editor's Revisions panel
+  (New Rev, Rev marker), the Save to vault block in `drawing_editor/session.py`, the `revdate` stamp-map field
+  (`sheet2d/stampmap.py`) and `revlog_dates` in `engine_cli.py` `reexport`.
+- Context: handbuilt-cad's drawing rules (DRAWING-RULES 12a and 33, 2026-12-15) now fail a drawing whose rev letters
+  have no revision triangle and whose rev-log dates differ from the release record. ADR-098 had New Rev and rev
+  markers but neither was built, and said nothing about missing or old markers or which date the row keeps. Daniel,
+  2026-12-15: "there can't be missing rev balloons in the drawing"; on the date card he picked "Approval date".
+  Keeping old markers, pinning them and placing them clear of everything follow the SOLIDWORKS parity rule (Daniel
+  F1a, 2026-12-14: SOLIDWORKS revision symbols stay on the sheet as annotations) and handbuilt-cad's rule 33.
+- Decision:
+  - No missing markers. Every full letter in the rev log after Rev A needs at least one rev marker on the drawing,
+    the drawing's own letter included. Rev A (a new drawing) and clerical revs (C.01, never rows) need none. A missing
+    marker is a Drawing check, and Save to vault refuses the drawing until it has one.
+  - Old markers stay: Rev C keeps the Rev B markers on the sheet, so the history shows.
+  - A marker is the rev letter in a triangle, with no leader (ADR-100). The rev-marker tool puts it beside what the
+    click is on: a balloon, a BOM row, a note in the notes block or a spot on a view, and it follows that thing when
+    it moves; a click on empty sheet gives a free marker. The engine picks the nearest spot round it that touches no
+    line, text, other marker, the title block, tolerance block, rev log or border (a balloon or note marker also stays
+    out of view frames); with no room the tool says so and places nothing. Markers can be dragged and deleted.
+  - New Rev adds the next letter's row: today's date, the engineer's initials (BY; the box starts from this PC's
+    initials setting because the IAP profile has no initials yet, ADR-082) and a free-text description that can be
+    edited any time. Only one rev is open at a time: New Rev waits until sparkCAD approves the newest rev.
+  - Date: New Rev's date is a draft date (marked "(draft)" in the editor). The PDF that goes to the vault prints that
+    cell blank and the stamp map names it (`revdate`, dd/mm/yy), so sparkCAD stamps the approval date at release, like
+    REV and APPROVED BY (ADR-126). `approve_rev` / `reexport` `revlog_dates` write the approval date into the drawing
+    file, so the next New Rev keeps the real date.
+- Rejected: warn only (Daniel: none may be missing); only the current letter's markers on the sheet (history lost,
+  not SOLIDWORKS); markers with leaders (ADR-100); New Rev's click date as the final date (Daniel picked approval).
+- To do outside this repo (IAP, Daniel merges): stamp `revdate` with the approval date at release, and send the
+  approval dates back with `reexport` `revlog_dates` so the vault's drawing file keeps them (BACKLOG).
+- Tests: `tests/test_rev_marks.py`.
+
+## ADR-149: Title block top row is the company: a logo picture or plain text; no PROJECT box (2026-12-15, Daniel)
+- Context: Daniel pinned the SPARK ROBOTIC text and asked for the company logo: upload a picture of the logo (company
+  font in the picture) or use plain text, either. The block had an empty logo box and a COMPANY / PROJECT text box.
+  He picked "Logo left, project right" on the coordinator's card, which is also the OK by name for the editor control
+  (ADR-072).
+- Decision:
+  - The `logo` box (label COMPANY) shows the uploaded picture, else the company name in bold text. First cut had it
+    on the left with a PROJECT box on the right; Daniel then said (pin on company-logo.png) "I want this whole top
+    line to be the company logo, and company name. No project": the box now spans the full block width and the
+    built-in template has no PROJECT box. New drawing property `company` (set from the design's company at
+    generation). The `project` field stays valid for saved company formats that still have a PROJECT box.
+  - The picture and the plain-text name are saved on this PC beside the company formats, in `company.json` in the
+    formats folder (`formats.company_identity`, `save_company_identity`), so every size and every drawing uses
+    them; until the vault serves formats (ADR-097) this is the only place. PNG or SVG, under 1 MB; a drawing's own
+    saved format picture wins.
+  - Editor: a "Title block" panel (company name, Upload logo picture, Remove picture), command `company_logo`
+    (Engineers only, like every command; not a drawing edit, so no undo).
+- Not built: the vault serving the logo to every PC (with the formats); a logo scanner for the font.
+- Tests: `tests/test_company_logo.py`.
+

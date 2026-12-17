@@ -442,6 +442,22 @@ def cmd_set_dimension_units(doc, args):
             'alt_decimals': el.get('alt_decimals'), 'decimals': el.get('decimals')}
 
 
+def cmd_set_dimension_tol(doc, args):
+    """A dimension's own tolerance (ADR-146): tol null for the general (title block) tolerance, or a tolerance
+    dict (annotate.normalize_tol): pm, dev, limits, basic, ref or an ISO 286 fit."""
+    _s, el = find_element(doc, args.get('id'))
+    if el is None or el.get('type') != 'dim':
+        raise ValueError('no dimension %r' % args.get('id'))
+    from .annotate import normalize_tol
+    tol = normalize_tol(args.get('tol'))
+    if tol is None:
+        el.pop('tol', None)
+    else:
+        el['tol'] = tol
+    from .render import dimension_text
+    return {'id': el['id'], 'text': dimension_text(doc, _s, el), 'tol': el.get('tol')}
+
+
 def cmd_delete_center_mark(doc, args):
     for sheet in doc.sheets:
         for i, el in enumerate(sheet.get('elements') or []):
@@ -592,4 +608,4 @@ def cmd_set_drawing_units(doc, args):
     else:
         doc.properties['units'] = units
         doc.properties['units_from'] = source
-    return {'units': doc.properties.get('units') or 'mm', 'from': doc.properties['units_from']}
+    return {'units': doc.properties.get('units') or '', 'from': doc.properties['units_from']}

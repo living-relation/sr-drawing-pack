@@ -48,8 +48,25 @@ def build_scene(document, sheet_id=None, selected_key=None):
         'suggestions': [dict(s) for s in doc.suggestions if s.get('status', 'open') == 'open'],
         'dimensions': dims,
         'callouts': callouts,
+        'text_notes': _text_notes(sheet),
         'views': _views(doc, sheet),
+        'revisions': _revisions(doc, sheet),
     }
+
+
+def _revisions(doc, sheet):
+    """The editor's Revisions panel and rev-marker hits (ADR-098, ADR-148)."""
+    from .revmarks import box_of, cmd_new_rev_info, draft_letters, mark_xy, missing, needed_letters
+    drafts = draft_letters(doc)
+    marks = []
+    for el in sheet.get('elements') or []:
+        if el.get('type') == 'rev_mark':
+            x, y = mark_xy(doc, sheet, el)
+            marks.append({'id': el.get('id'), 'rev': el.get('rev'), 'x': x, 'y': y,
+                          'box': list(box_of(x, y, el.get('rev') or '')), 'pin': (el.get('pin') or {}).get('kind')})
+    rows = [{'rev': e.rev, 'desc': e.desc, 'by': e.by, 'date': e.date, 'draft': e.rev in drafts} for e in doc.revlog]
+    return {'rows': rows, 'marks': marks, 'needed': needed_letters(doc), 'missing': missing(doc),
+            'current': doc.properties.get('rev') or '', 'new_rev': cmd_new_rev_info(doc, {})}
 
 
 def _views(doc, sheet):
@@ -237,6 +254,26 @@ def _bom_row(row, pieces):
     }
 
 
+def _text_notes(sheet):
+    """Rich-text notes (ADR-141): their box for picking, their paragraphs for the editor and their leader."""
+    from .richtext import note_box, plain_text
+    out = []
+    for el in sheet.get('elements') or []:
+        if el.get('type') != 'text_note':
+            continue
+        try:
+            box = note_box(el)
+        except (KeyError, TypeError, ValueError):
+            continue
+        anchor = (el.get('anchors') or {}).get('a') or {}
+        out.append({'id': el.get('id'), 'box': [round(float(v), 3) for v in box], 'x': float(el['x']),
+                    'y': float(el['y']), 'h': float(el.get('h') or 3.0), 'width': float(el.get('width') or 0.0),
+                    'paras': el.get('paras') or [], 'text': plain_text(el.get('paras')),
+                    'leader': [float(el['ax']), float(el['ay'])] if el.get('ax') is not None else None,
+                    'tied': bool(anchor), 'on': anchor.get('kind'), 'lost': bool(anchor.get('lost'))})
+    return out
+
+
 def _readouts(doc, sheet):
     """Dimensions and hole callouts of the sheet: their text, the box a click picks them by, their unit settings
     and whether they lost their model geometry (ADR-135)."""
@@ -267,7 +304,7 @@ def _readouts(doc, sheet):
                     if a.get('kind') in ('circle', 'arc', 'ellipse', 'center')}
             dims.append(dict(common, text=dimension_text(doc, sheet, el), measure=el.get('measure') or 'linear',
                              alt_units=el.get('alt_units') or '', decimals=el.get('decimals'),
-                             alt_decimals=el.get('alt_decimals'),
+                             alt_decimals=el.get('alt_decimals'), tol=el.get('tol'),
                              arc_ends=ends if (el.get('measure') or 'linear') == 'linear' else {}))
         else:
             callouts.append(dict(common, text='\n'.join(hole_callout_lines(el, doc.hole_tol, doc.properties))))
@@ -331,6 +368,12 @@ def _item(it, height):
         return _poly(it[1], height, None, True, fill='#111111')
     if kind == 'tx':
         return _text(it, height)
+    if kind == 'it':
+        # Italic note text (ADR-141): the same 12 degree slant as the PDF.
+        _k, x, y, text, h, bold = it
+        return ('<text x="0" y="0" transform="translate(%.3f %.3f) skewX(-12)" font-family="DejaVu Sans" '
+                'font-size="%.3f" font-weight="%s" fill="#111111" text-anchor="start" dominant-baseline="alphabetic">'
+                '%s</text>' % (x, height - y, float(h) / 0.72, '700' if bold else '400', _esc(text)))
     if kind == 'im':
         _k, x, y, w, h, data, _typ = it
         return (

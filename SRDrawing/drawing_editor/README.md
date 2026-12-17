@@ -67,10 +67,27 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
   dragging a picked part along a model axis adds one step (X/Y/Z switch, Shift 5 mm, Esc cancels). Step list (axis,
   length, order, delete), Back to planner steps, per-part explode line (as mode / always / never), Undo / Redo. Done
   sends `set_explode_steps` and the view is drawn again; Cancel changes nothing. Data: `explode_editor_data`.
+  A handle on the selection (ADR-142): arrows move along an axis; parts never turn. **Use this angle** keeps the window's viewing direction and Done
+  draws the sheet view from it (same undo step).
 - Views: drag to move. Projected views follow their parent. A view projected left or right of its parent slides
   only left-right; above or below, only up-down. A dashed blue line shows a live link.
   Select a view for **Break link**, **Delete view** (Delete key; its projected views stay as free views) and
   **Make a projected view** (above, below, left, right; any view that looks along one direction, ADR-120).
+- **Section view** (ADR-140, cut from the model ADR-117): select a view, then Horizontal, Vertical (one click),
+  Auxiliary (two clicks, Shift 15 degree steps) or Stepped (click the corners, double-click or Enter ends). Clicks
+  snap to hole centres and corners; a live preview shows the cut, arrows, letter and frame. Move to the side the
+  section goes (third angle: the arrows point away from it; F flips them), click to place it in line with the parent
+  (Ctrl: anywhere). A selected section has Arrows (look either way), Letter, Arrow size, Letter height, Cut line style
+  and Edit cut line. Commands `add_section_view`, `set_section`.
+- **Notes** (ADR-141): Note, click the note's place, then an edge for its leader (Enter: no leader). Bold, italic,
+  underline, superscript, subscript, bullets, size and symbol buttons (diameter, plus-minus, degree, counterbore,
+  countersink, depth). The leader is tied to the model and follows the view. Double-click to edit, drag to move,
+  Delete removes. The PDF prints notes exactly as shown.
+- **Revisions** (ADR-098, ADR-148): **New Rev…** adds the next rev-log row (your initials, a description you can edit
+  any time, today's date as a draft until sparkCAD stamps the approval date) and turns on **Rev marker**. Click beside
+  each thing that changed (a balloon, BOM row, note or a spot on a view): the triangle goes in the nearest free spot
+  and follows that thing. Drag to move, Delete removes. Every rev after A needs a marker; old ones stay; Save to vault
+  refuses a drawing with one missing. New Rev waits until the newest rev is approved.
 - Scale: sheet scale and each view's own scale. Views keep their positions when a scale changes (ADR-037).
 - BOM rows, split / move tables, balloons, detail suggestions, view quality and small-line settings.
 - BOM cells are locked to the part files (ADR-134). Click a row: its cells show as locked; only **MFR P/N** can be
@@ -96,6 +113,16 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
   the drawing file (`properties.part_type`; an older pick such as `plate` reads as `laser`) and is sent in the
   hand-over record so sparkCAD sets it on the item; command `set_part_type`, one undo step.
 - View quality: the quality every new view starts at; each view's own Quality overrides it (ADR-077).
+- Tolerance (ADR-146): select a dimension; its Tolerance box sets General, Basic, Bilateral, Limit, Symmetric,
+  Reference or an ISO 286 fit (class like H7/g6, with or without typed deviations). Command `set_dimension_tol`.
+- Bolt circle centerline (ADR-145): Dimensions panel > Bolt circle, click 3+ holes of a view, Enter. Right-click a
+  view, dimension, note or blank sheet for its menu. Pick dots keep their screen size at any zoom.
+- Agent helpers (ADR-144): four commands for an AI agent or a script, through the same sign-in and undo.
+  `agent_query` (`what`: summary, views, geometry of a `view`, holes, notes, dimensions, free_space) answers with
+  stable ids made from the model geometry; `agent_apply` runs a list of `{name, args}` commands as one undo step
+  (`dry_run` puts the drawing back; a failing command keeps nothing); `agent_render` gives a sheet as a PNG;
+  `agent_check` gives the export checks plus overlapping views and notes. An MCP server over them:
+  `python -m drawing_editor.mcp_server [--port 8770]` (run from `SRDrawing`, with the editor open and signed in).
 
 ## Files
 
@@ -108,6 +135,8 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
 | `palette_panel.py` | The Model views panel: background run, pictures, `place_model_view` (ADR-120) |
 | `explode_panel.py` | Exploded views: the planner's model copy, the plan from the page, `place_exploded_view` (ADR-123) |
 | `server.py` | The local server and command line |
+| `agent.py` | Agent helpers: batch apply, query, PNG render, layout check (ADR-144) |
+| `mcp_server.py` | MCP server (stdio) over the agent helpers, talking to a running editor (ADR-144) |
 | `static/` | The page (`index.html`, `editor.js`): no framework, no build step |
 
 Tests: `tests/test_drawing_editor.py`.

@@ -27,14 +27,14 @@ STY = {
 }
 
 # No edge-break line. A drawing that wants one passes its own tol text.
-DEFAULT_TOL = (
-    'DIMENSIONS ARE IN MILLIMETERS\n'
-    'TOLERANCES:\n'
-    '  X     \u00b10.5      X.X  \u00b10.2\n'
-    '  X.XX  \u00b10.05    ANGLES \u00b10.5\u00b0\n'
-    'SURFACE FINISH Ra 3.2 \u00b5m\n'
-    'INTERPRET PER ASME Y14.5-2018'
-)
+
+
+def default_tol():
+    """The block tolerance text when a drawing has none: built from the drawing's tiers, with no unit line until the
+    model's unit is read (never fixed to inches or mm)."""
+    from .annotate import block_text
+    return block_text({})
+
 
 # Block tolerance box: 92 mm wide, full title-block height (52 mm); text starts 9 mm below its top.
 TOL_W = 92.0
@@ -50,7 +50,7 @@ def tol_lines(tol):
     from .font import text_width_mm
     avail = TOL_W - 4.0
     lines = []
-    for line in str(tol or DEFAULT_TOL).split('\n'):
+    for line in str(tol or default_tol()).split('\n'):
         if text_width_mm(line, TOL_H) <= avail:
             lines.append(line)
         else:

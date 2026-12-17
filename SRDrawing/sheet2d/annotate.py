@@ -32,20 +32,27 @@ DEFAULT_VIEW_NAMES = frozenset((
     'ISO', 'ISOMETRIC', 'TRIMETRIC', 'DIMETRIC', 'PICTORIAL', 'BASE', 'HOME',
 ))
 
-TOL_KINDS = ('pm', 'dev', 'limits', 'basic', 'ref')
+TOL_KINDS = ('pm', 'dev', 'limits', 'basic', 'ref', 'fit')
+# ISO 286 fit (ADR-146): a hole class (capital letters), a shaft class (small letters), or hole/shaft, each with its
+# tolerance grade (IT01, IT0, IT1 ... IT18).
+FIT_SHOWS = ('fit', 'fit_tol', 'tol_only')     # SOLIDWORKS: Fit, Fit with tolerance, Fit (tolerance only)
+_FIT_GRADE = r'(01|0|1[0-8]|[1-9])'
+_FIT_HOLE = r'(A|B|C|CD|D|E|EF|F|FG|G|H|JS|J|K|M|N|P|R|S|T|U|V|X|Y|Z|ZA|ZB|ZC)' + _FIT_GRADE
+_FIT_SHAFT = r'(a|b|c|cd|d|e|ef|f|fg|g|h|js|j|k|m|n|p|r|s|t|u|v|x|y|z|za|zb|zc)' + _FIT_GRADE
 HOLE_TOL_SHOW = ('note', 'callout', 'both')
 
 
 DEFAULT_TIERS = {
-    'mm': [{'decimals': 0, 'value': 0.5}, {'decimals': 1, 'value': 0.2}, {'decimals': 2, 'value': 0.05}],
+    'mm': [{'decimals': 1, 'value': 0.2}, {'decimals': 2, 'value': 0.05}, {'decimals': 3, 'value': 0.005}],
     'in': [{'decimals': 1, 'value': 0.1}, {'decimals': 2, 'value': 0.01}, {'decimals': 3, 'value': 0.005}],
 }
-DEFAULT_ANGLE_TOL = 0.5
+DEFAULT_ANGLE_TOL = 1.0
 
 
 def units_key(units):
+    # Only the math needs an answer when the model's unit is unknown: the engine's own mm. Nothing shows it.
     u = str(units or 'mm').strip().lower()
-    return 'in' if u in ('in', 'inch', 'inches', '"') else 'mm'
+    return 'in' if u in ('in', 'inch', 'inches') else 'mm'
 
 
 def normalize_tiers(tiers):
@@ -100,7 +107,9 @@ def block_text(props):
     inch = units_key(props.get('units')) == 'in'
     tiers = block_tiers(props)
     parts = ['%s \u00b1%s' % (_tier_pattern(t['decimals'], inch), fmt_tol_value(t['value'], inch)) for t in tiers]
-    lines = ['DIMENSIONS ARE IN %s' % ('INCHES' if inch else 'MILLIMETERS'), 'TOLERANCES:']
+    # The unit line follows the model's unit (ADR-135); with no unit read it is left out, never guessed.
+    lines = ['DIMENSIONS ARE IN %s' % ('INCHES' if inch else 'MILLIMETERS')] if props.get('units') else []
+    lines.append('TOLERANCES:')
     row = '  '
     for p in parts:
         if len(row) + len(p) > 34 and row.strip():
@@ -112,7 +121,6 @@ def block_text(props):
     ang = props.get('tol_angle')
     ang = DEFAULT_ANGLE_TOL if ang in (None, '') else float(ang)
     lines.append('  ANGLES \u00b1%s\u00b0' % fmt_tol_value(ang, False))
-    lines.append('SURFACE FINISH Ra %s' % ('125 \u00b5in' if inch else '3.2 \u00b5m'))
     lines.append('INTERPRET PER ASME Y14.5-2018')
     return '\n'.join(lines)
 
@@ -217,6 +225,10 @@ def normalize_tol(tol):
     {'kind': 'limits', 'upper': 25.05, 'lower': 24.98}
     {'kind': 'basic'}   boxed basic dimension (position comes from a frame)
     {'kind': 'ref'}     (25.00) reference
+    {'kind': 'fit', 'cls': 'H7/g6', 'show': 'fit'}          25 H7/g6 (ISO 286 fit, ADR-146)
+    {'kind': 'fit', 'cls': 'H7', 'show': 'fit_tol', 'upper': 0.021, 'lower': 0}   25 H7 (+0.021/0)
+    show 'tol_only' prints the deviations alone; upper and lower are signed deviations from the nominal, typed by
+    the engineer (ISO 286 values are not built in: no licensed table yet).
     Optional 'decimals' sets the digits shown.
     """
     if tol in (None, '', 'general'):
@@ -229,6 +241,8 @@ def normalize_tol(tol):
     out = {'kind': kind}
     if tol.get('decimals') is not None:
         out['decimals'] = int(tol['decimals'])
+    if kind == 'fit':
+        return _normalize_fit(tol, out)
     if kind == 'pm':
         v = _num(tol.get('value'))
         if v is None or v <= 0:
@@ -307,13 +321,13 @@ def _strip_lead(line, prefix):
     out = []
     for word in line.split(' '):
         w = word
-        for lead in (prefix + '0.', '\u00b10.', '+0.', '-0.', '(0.', '0.'):
+        for lead in (prefix + '0.', '\u00b10.', '+0.', '-0.', '(+0.', '(-0.', '(0.', '0.'):
             if lead and w.startswith(lead):
                 w = lead[:-2] + '.' + w[len(lead):]
                 break
         out.append(w)
     line = ' '.join(out)
-    return line.replace('/-0.', '/-.')
+    return line.replace('/-0.', '/-.').replace('/+0.', '/+.')
 
 
 def _dim_text(value, tol, prefix='', decimals=None):
@@ -349,7 +363,48 @@ def _dim_text(value, tol, prefix='', decimals=None):
         return '%s%s\n%s%s' % (prefix, _f(up, d), prefix, _f(lo, d))
     if kind == 'ref':
         return '(%s)' % base
+    if kind == 'fit':
+        return fit_text(base, tol, d)
     return base  # basic: the caller draws the box
+
+
+def _normalize_fit(tol, out):
+    import re
+    cls = str(tol.get('cls') or '').replace(' ', '')
+    parts = cls.split('/')
+    ok = (len(parts) == 1 and (re.fullmatch(_FIT_HOLE, parts[0]) or re.fullmatch(_FIT_SHAFT, parts[0]))) or \
+        (len(parts) == 2 and re.fullmatch(_FIT_HOLE, parts[0]) and re.fullmatch(_FIT_SHAFT, parts[1]))
+    if not ok:
+        raise ValueError('fit class: a hole class like H7, a shaft class like g6, or both like H7/g6 (ISO 286)')
+    out['cls'] = cls
+    show = tol.get('show') or 'fit'
+    if show not in FIT_SHOWS:
+        raise ValueError('fit show must be one of %s' % ', '.join(FIT_SHOWS))
+    out['show'] = show
+    up, lo = _num(tol.get('upper')), _num(tol.get('lower'))
+    if show != 'fit' or up is not None or lo is not None:
+        if up is None or lo is None:
+            raise ValueError('type the upper and lower deviations for this fit (ISO 286 values are not built in)')
+        if up <= lo:
+            raise ValueError('the upper deviation must be greater than the lower one')
+        out['upper'], out['lower'] = up, lo
+    return out
+
+
+def _signed(v, d):
+    return '0' if v == 0 else ('+' if v > 0 else '-') + _t(abs(v), d)
+
+
+def fit_text(base, tol, d):
+    """A dimension with an ISO 286 fit: class, class with deviations, or deviations only."""
+    if tol['show'] == 'fit':
+        return '%s %s' % (base, tol['cls'])
+    # both deviations with the same digits (the longer one's), as the SOLIDWORKS fit display does
+    dd = max(len(_t(abs(v), d).split('.')[1]) if '.' in _t(abs(v), d) else 0 for v in (tol['upper'], tol['lower']))
+    dev = '%s/%s' % (_signed(tol['upper'], dd), _signed(tol['lower'], dd))
+    if tol['show'] == 'tol_only':
+        return '%s %s' % (base, dev)
+    return '%s %s (%s)' % (base, tol['cls'], dev)
 
 
 def normalize_hole_tol(args, current=None):
@@ -386,6 +441,8 @@ def tol_phrase(tol):
     if tol['kind'] == 'limits':
         d = tol.get('decimals', 2)
         return '%s/%s' % (_f(tol['upper'], d), _f(tol['lower'], d))
+    if tol['kind'] == 'fit':
+        return fit_text('', tol, d).strip()
     return tol['kind'].upper()
 
 

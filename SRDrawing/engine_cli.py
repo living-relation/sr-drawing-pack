@@ -15,6 +15,8 @@ Commands (more come later: "apply" for ADR-094 chat edits, "redraw" for a change
        are filled, then the drawing file and the PDF are written to out_folder. The views' lines come from the
        drawing file, so no STEP and no OCP are needed. Only the title fields in REEXPORT_TITLE may be set.
        The engine writes no DXF (ADR-127): a request with a "dxf" key other than null is refused.
+       Optional "revlog_dates": {"B": "2026-12-20"}: sparkCAD approved those revs on those dates (ADR-148); each
+       row takes its approval date and stops being a draft date, so the next New Rev keeps it.
 
 Run: python SRDrawing/engine_cli.py < request.json
 """
@@ -76,6 +78,16 @@ def _reexport(req):
     props = doc.setdefault('properties', {})
     for key, value in title.items():
         props[key] = '' if value is None else str(value)
+    dates = req.get('revlog_dates') or {}
+    if not isinstance(dates, dict):
+        raise CliError('"revlog_dates" must be an object of rev letter to date')
+    if dates:
+        from sheet2d.commands import execute
+        for rev, date in dates.items():
+            try:
+                doc = execute(doc, 'approve_rev', {'rev': rev, 'date': date})['document']
+            except ValueError as e:
+                raise CliError('revlog_dates: %s' % e)
     # ADR-139: the vault's PDF has no draft mark; a request can still ask for one with "draft": true.
     doc['draft'] = True if req.get('draft') else None
     os.makedirs(out, exist_ok=True)
