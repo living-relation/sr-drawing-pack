@@ -20,7 +20,20 @@ def _base(scale='1:2'):
     doc, _r = _go(None, 'add_sheet', id='s1')
     doc, _r = _go(doc, 'set_title', field='scale', value=scale)
     doc, _r = _go(doc, 'set_title', field='units', value='mm')   # the default is inches; these checks use mm
+    # A metric drawing prints ISO 2768 with no rows (ADR-150); these checks are about rows by decimals, so set some.
+    doc, _r = _go(doc, 'set_tolerance_tiers', tiers=MM_ROWS)
     return doc
+
+
+MM_ROWS = [{'decimals': 1, 'value': 0.2}, {'decimals': 2, 'value': 0.05}, {'decimals': 3, 'value': 0.005}]
+
+
+def test_iso2768_drawing_prints_every_own_tolerance():
+    # ISO 2768 sets no tolerance by decimals, so a hole or dimension tolerance always prints (ADR-150).
+    doc, _r = _go(None, 'add_sheet', id='s1')
+    doc, _r = _go(doc, 'set_title', field='units', value='mm')
+    doc, res = _go(doc, 'set_hole_tolerance', size={'kind': 'pm', 'value': 0.2}, show='both')
+    assert res['note'] == 'ALL HOLES UNLESS OTHERWISE SPECIFIED: HOLE SIZE \u00b10.2.'
 
 
 def _texts(doc):

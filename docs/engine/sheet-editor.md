@@ -159,14 +159,15 @@ When a drawing item is added, the options offered to the user follow the SOLIDWO
 
 ## Block tolerance
 
-The block tolerance is set by the number of decimals on a dimension. It prints in its own box joined to the title block (`BLOCK TOLERANCE`). The tiers are per drawing:
+The block tolerance prints in its own box joined to the title block (`BLOCK TOLERANCE`), from the drawing's units (ADR-150):
 
-| Units | Default tiers | Angles |
+| Units | Block | Angles |
 | --- | --- | --- |
-| mm | `X ±0.5`, `X.X ±0.2`, `X.XX ±0.05` | `±0.5°` |
-| in | `.X ±.1`, `.XX ±.01`, `.XXX ±.005` | `±0.5°` |
+| mm | `GENERAL TOLERANCES ISO 2768-m` (`ISO 2768-c` when the Part type is a 3D print) | covered by ISO 2768 |
+| in | `.X ±.1`, `.XX ±.01`, `.XXX ±.005` | `±1°` |
+| not read | none (the drawing check says the unit is missing) | none |
 
-`set_tolerance_tiers` with `tiers: [{'decimals': 1, 'value': 0.3}, ...]` and `angle` changes them. The inch defaults are common title-block values, not taken from a standard; set your own when they differ. A `tol` text set with `set_title` replaces the generated box text (`check` warns when both are set). Inch values print without a leading zero (`.500`).
+A dimension that needs a tighter tolerance gets its own (ADR-146). `set_tolerance_tiers` with `tiers: [{'decimals': 1, 'value': 0.3}, ...]` and `angle` sets rows by decimals instead (an override; `clear` goes back to the defaults above). The inch rows are common title-block values, not taken from a standard. A `tol` text set with `set_title` replaces the generated box text (`check` warns when both are set, and when it names other units than the drawing's; Save to vault refuses the second). Inch values print without a leading zero (`.500`).
 
 The sheet size has its own box in the title block and shows the size letter only (`B`). `title_block` returns `size` (`B`) and `size_label` (`B (11x17)`).
 

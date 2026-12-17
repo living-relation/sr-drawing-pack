@@ -715,6 +715,12 @@ class Session(object):
             # ADR-148 (Daniel 2026-12-15): a drawing never goes to the vault with a rev that has no rev marker.
             raise ValueError('Not saved to the vault: no rev marker for rev %s. Click Rev marker and put one '
                              'beside each thing that changed.' % ', '.join(gaps))
+        from sheet2d.annotate import tol_units_mismatch
+        from sheet2d.model import tol_mismatch_text
+        d = DrawingDocument.from_dict(self.doc)
+        if tol_units_mismatch(d.properties):
+            # ADR-150 (from handbuilt-cad 2026-12-16): a tolerance note in other units than the sheet never ships.
+            raise ValueError('Not saved to the vault: %s.' % tol_mismatch_text(d.properties))
         lost = self.model_checks()
         if lost:
             # ADR-135: a dimension whose model edge is gone would print a wrong size; fix it before the vault.

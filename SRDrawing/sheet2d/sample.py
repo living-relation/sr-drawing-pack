@@ -49,6 +49,10 @@ def build_sample():
     )
     for field, value in fields:
         doc, _result = _run(doc, 'set_title', field=field, value=value)
+    # A metric drawing prints ISO 2768 by default (ADR-150); the sample sets its own rows so it can show a dimension
+    # whose tolerance matches its row printing none.
+    doc, _result = _run(doc, 'set_tolerance_tiers', tiers=[{'decimals': 1, 'value': 0.2}, {'decimals': 2, 'value': 0.05},
+                                                          {'decimals': 3, 'value': 0.005}])
     doc, _result = _run(
         doc, 'add_revision', rev='A', desc='Initial', by='DG', date='2026-11-01')
     doc, _result = _run(
