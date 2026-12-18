@@ -5,11 +5,13 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'SRDrawing'))
 from sheet2d import revs as R
 
 
-def test_letters_skip_ILOQ():
-    seq = [R.index_to_letter(i) for i in range(22)]
-    assert seq == list('ABCDEFGHJKMNPRSTUVWXYZ')
-    for bad in 'ILOQ':
+def test_letters_skip_ILO():
+    seq = [R.index_to_letter(i) for i in range(23)]
+    assert seq == list('ABCDEFGHJKMNPQRSTUVWXYZ')
+    for bad in 'ILO':
         assert bad not in seq
+    assert R.next_letter('P') == 'Q'
+    assert R.next_letter('Q') == 'R'
 
 
 def test_rollover_past_Z():
@@ -18,7 +20,7 @@ def test_rollover_past_Z():
     assert R.next_letter('AH') == 'AJ'
     assert R.next_letter('AK') == 'AM'
     assert R.next_letter('AN') == 'AP'
-    assert R.next_letter('AP') == 'AR'
+    assert R.next_letter('AP') == 'AQ'
     assert R.next_letter('AZ') == 'BA'
     assert R.next_letter('ZZ') == 'AAA'
 
@@ -29,7 +31,7 @@ def test_roundtrip():
 
 
 def test_invalid_letters():
-    for bad in ('I', 'O', 'AQ', 'L', '', '1'):
+    for bad in ('I', 'O', 'AL', 'L', '', '1'):
         try:
             R.letter_to_index(bad)
         except ValueError:
@@ -41,7 +43,7 @@ def test_release_count():
     assert R.letter_from_release_count(1) == 'A'
     assert R.letter_from_release_count(7) == 'G'
     assert R.letter_from_release_count(9) == 'J'
-    assert R.letter_from_release_count(23) == 'AA'
+    assert R.letter_from_release_count(24) == 'AA'
 
 
 def test_clerical_and_model_bumps():
