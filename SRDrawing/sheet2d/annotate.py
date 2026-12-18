@@ -12,9 +12,12 @@ Rules (Daniel, Nov 22 2026):
   when it differs from the sheet scale.
 - Detail views are never added by the engine. It may only suggest one
   (see suggest.py); the engineer decides.
-- The block (title-block) tolerance is set by the number of decimals on a
-  dimension: X / X.X / X.XX in mm, .X / .XX / .XXX in inches. The tiers are
-  configurable and print in their own box in the title block.
+- The block (title-block) tolerance: inch drawings set it by the number of
+  decimals on a dimension (.X / .XX / .XXX). Metric drawings print one ISO
+  2768-1 general tolerance line instead, class m (machined parts, assemblies)
+  or c (printed parts), with no mm rows (ADR-150, from handbuilt-cad
+  2026-12-16). Tiers set on the drawing (set_tolerance_tiers) still print as
+  rows in either unit. The block prints in its own box in the title block.
 - A dimension that follows the block tolerance prints no tolerance text.
   A tolerance set on one annotation prints only when it differs from the
   block tolerance for that dimension's decimals.
@@ -23,6 +26,7 @@ Rules (Daniel, Nov 22 2026):
   differs from the block tolerance. Hole callouts always carry thread specs.
 """
 import math
+import re
 
 VIEW_KINDS = ('standard', 'detail', 'section', 'auxiliary', 'exploded')
 
@@ -42,11 +46,15 @@ _FIT_SHAFT = r'(a|b|c|cd|d|e|ef|f|fg|g|h|js|j|k|m|n|p|r|s|t|u|v|x|y|z|za|zb|zc)'
 HOLE_TOL_SHOW = ('note', 'callout', 'both')
 
 
+# Inch rows only. A metric drawing has no default rows: it prints ISO 2768-1 (ADR-150), which covers angles too.
 DEFAULT_TIERS = {
-    'mm': [{'decimals': 1, 'value': 0.2}, {'decimals': 2, 'value': 0.05}, {'decimals': 3, 'value': 0.005}],
     'in': [{'decimals': 1, 'value': 0.1}, {'decimals': 2, 'value': 0.01}, {'decimals': 3, 'value': 0.005}],
 }
 DEFAULT_ANGLE_TOL = 1.0
+ISO_LINE = 'GENERAL TOLERANCES ISO 2768-%s'
+ASME_LINE = 'INTERPRET PER ASME Y14.5-2018'
+# sparkCAD part types (srdp_lifecycle.package.SEED_PART_TYPES) printed on a 3D printer get the coarse class.
+PRINTED_PART_TYPES = ('print_mjf', 'print_fff', 'printed')
 
 
 def units_key(units):
@@ -74,11 +82,25 @@ def normalize_tiers(tiers):
 
 
 def block_tiers(props):
-    """The tiers in force for a drawing: its own, else the defaults for its units."""
+    """The tiers in force for a drawing: its own, else the defaults for its units. A metric drawing, or one whose
+    unit is not read yet, has none of its own: [] (ISO 2768 or nothing prints instead, ADR-150)."""
     tiers = props.get('tol_tiers')
     if tiers:
         return normalize_tiers(tiers)
-    return [dict(t) for t in DEFAULT_TIERS[units_key(props.get('units'))]]
+    if not props.get('units'):
+        return []
+    return [dict(t) for t in DEFAULT_TIERS.get(units_key(props.get('units')), [])]
+
+
+def iso2768_class(props):
+    """ISO 2768-1 class of a metric drawing: 'c' for a printed part type, else 'm' (machined parts, assemblies)."""
+    pt = str(props.get('part_type') or '').strip().lower()
+    return 'c' if pt in PRINTED_PART_TYPES or pt.startswith('print_') else 'm'
+
+
+def uses_iso2768(props):
+    """True when the block prints the ISO 2768 line: a metric drawing with no tiers of its own."""
+    return bool(props.get('units')) and units_key(props.get('units')) == 'mm' and not props.get('tol_tiers')
 
 
 def block_value(props, decimals):
@@ -103,9 +125,18 @@ def fmt_tol_value(v, inch):
 
 
 def block_text(props):
-    """The text of the tolerance box in the title block, built from the tiers."""
+    """The text of the tolerance box in the title block (ADR-150): inch rows by decimals plus angles; on a metric
+    drawing one ISO 2768 line; with no unit read, no tolerance lines at all (never guessed; the drawing check says so).
+    Tiers set on the drawing print as rows in either unit."""
     inch = units_key(props.get('units')) == 'in'
+    if uses_iso2768(props):
+        lines = ['DIMENSIONS ARE IN MILLIMETERS', ISO_LINE % iso2768_class(props)]
+        if props.get('tol_angle') not in (None, ''):   # only an angle the engineer set; ISO 2768 covers angles
+            lines.append('  ANGLES \u00b1%s\u00b0' % fmt_tol_value(float(props['tol_angle']), False))
+        return '\n'.join(lines + [ASME_LINE])
     tiers = block_tiers(props)
+    if not tiers:
+        return ASME_LINE
     parts = ['%s \u00b1%s' % (_tier_pattern(t['decimals'], inch), fmt_tol_value(t['value'], inch)) for t in tiers]
     # The unit line follows the model's unit (ADR-135); with no unit read it is left out, never guessed.
     lines = ['DIMENSIONS ARE IN %s' % ('INCHES' if inch else 'MILLIMETERS')] if props.get('units') else []
@@ -121,8 +152,26 @@ def block_text(props):
     ang = props.get('tol_angle')
     ang = DEFAULT_ANGLE_TOL if ang in (None, '') else float(ang)
     lines.append('  ANGLES \u00b1%s\u00b0' % fmt_tol_value(ang, False))
-    lines.append('INTERPRET PER ASME Y14.5-2018')
+    lines.append(ASME_LINE)
     return '\n'.join(lines)
+
+
+_TOL_MM = re.compile(r'MILLIMET|\bMM\b|ISO\s*2768', re.I)
+_TOL_IN = re.compile(r'\bINCH(ES)?\b|\d\s*"', re.I)
+
+
+def tol_units(text):
+    """The units a tolerance text names: {'mm'}, {'in'}, both, or none (ISO 2768 counts as mm). From handbuilt-cad
+    dwg.tol_units (2026-12-16)."""
+    t = str(text or '')
+    return ({'mm'} if _TOL_MM.search(t) else set()) | ({'in'} if _TOL_IN.search(t) else set())
+
+
+def tol_units_mismatch(props):
+    """The units a custom tol text names that are not the drawing's, or an empty set (ADR-150)."""
+    if not props.get('tol') or not props.get('units'):
+        return set()
+    return tol_units(props['tol']) - {units_key(props.get('units'))}
 
 
 def tol_matches_block(tol, props, decimals):

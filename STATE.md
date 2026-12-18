@@ -2,7 +2,7 @@
 Repo: sr-drawing-pack
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: 62ae1a1
-Updated: 2026-12-17 -- Claude Code: Fusion add-in fixes from the work-PC walk-through (own sr_fusion_common, warn keeps numbers)
+Updated: 2026-12-18 -- Claude Code: batch PR #175 opened; ADR-151 records Daniel's 12-18 doc-control decisions (C3 open)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines
@@ -11,20 +11,20 @@ Updated: 2026-12-17 -- Claude Code: Fusion add-in fixes from the work-PC walk-th
 - 12-14/15 on main with this batch: section tool (140), rich notes (141), explode Use this angle (142), template and
   title block (143, 149), agent helpers + MCP (144), bolt circle + right-click menus (145), tolerance box (146),
   parts never turn (147), rev markers (148). Engineers get them with pull.cmd. Staging engine stays v0.2.0.
-- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-149; SparkCAD system map (Build plan, Phase 1)
+- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-151; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
 - Status: NONE
-- Detail: none. 12-17 walk-through fixed: add-ins shared one sr_fusion_common; a version warning stopped part numbers.
+- Detail: open question C3 (rev letters, ADR-151): engine keeps ADR-011 (skip I, L, O, Q) until Daniel picks.
 
 ## Next Single Step
 - [NEXT] With the work PC online: pull.cmd, then run the Fusion-button test (FH-200: SR Drawing, edit, Save to vault,
-  submit, approve with a second login, check Rev A stamp) on staging, screenshots.
+  submit, approve with Dan's own login (admin self-approval; all engineers later, ADR-151), check Rev A stamp) on staging, screenshots.
 
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: full handoff in archives/STATE-handoff-sr-drawing-pack-20261211.md
-- Latest_ADR: ADR-149 (title block top row is the company); ADR-148 (rev markers)
+- Latest_ADR: ADR-151 (12-18 doc-control decisions); ADR-150 (ISO 2768 block tolerance)
 - Last_Cleanup: 2026-12-14 @ ec02b96; workstation-core 8a66af0 (template_id da07757c9623)
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: V1

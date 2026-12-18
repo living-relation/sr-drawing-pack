@@ -7,6 +7,11 @@
   "branch_mode": "integration",
   "integration_branch": "feat/claude/drawing-pack",
   "base_branch": "main",
+  "sweep_trigger": 2,
+  "branch_owners": [
+    "living-relation",
+    "research655"
+  ],
   "autopilot": {
     "tracker": "github",
     "spec_home": "github-issues",
@@ -18,7 +23,7 @@
       "wontfix"
     ],
     "glossary": "GLOSSARY.md",
-    "trust_rung": 1,
+    "trust_rung": 3,
     "test": "python tools/check.py",
     "typecheck": null,
     "ui": null

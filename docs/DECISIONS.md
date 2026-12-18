@@ -2560,3 +2560,58 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Not built: the vault serving the logo to every PC (with the formats); a logo scanner for the font.
 - Tests: `tests/test_company_logo.py`.
 
+
+## ADR-150: Block tolerance is one industry standard: ISO 2768-1 on metric drawings, the common inch rows on inch drawings (2026-12-17, Daniel)
+- Context: handbuilt-cad changed its drawing template on 2026-12-16 (its DECISIONS 2026-12-16, `drawing/dwg.py`
+  `tol_block`): metric sheets print `GENERAL TOLERANCES ISO 2768-m` (machined parts, assemblies) or `ISO 2768-c`
+  (printed parts) instead of mm rows, because `X.XXX ±0.005` mm is a grinding tolerance, not a general one. Daniel:
+  "handbuilt cad updated the tolerance block in the drawing template. use it." and "we won't input any manually. i
+  just need a generic, industry standard acceptable block tolerance to use on everything. anything that needs more
+  specific gets the tolerance on the dimension annotation."
+- Decision (supersedes ADR-143's mm rows `X.X ±0.2`, `X.XX ±0.05`, `X.XXX ±0.005`):
+  - **Metric drawings:** `DIMENSIONS ARE IN MILLIMETERS`, `GENERAL TOLERANCES ISO 2768-m`, `INTERPRET PER ASME
+    Y14.5-2018`. Class `c` (coarse) when the drawing's Part type is a 3D print (`print_mjf`, `print_fff`, older
+    `printed`); `m` (medium) for everything else, assemblies included. No mm rows and no angle line: ISO 2768-1
+    covers linear and angular sizes (ISO 2768-1:1989, https://www.iso.org/standard/7748.html). The class is picked
+    from the Part type automatically; nobody types it.
+  - **Inch drawings:** unchanged, `.X ±.1`, `.XX ±.01`, `.XXX ±.005`, `ANGLES ±1°`. No ISO or ASME standard sets
+    inch general tolerances; these are the common title-block values (handbuilt-cad keeps the same rows).
+  - **Unit not read:** no tolerance lines, only the ASME line; the drawing check already says the unit is missing
+    (ADR-143). Nothing is guessed.
+  - A tighter need goes on that dimension's own tolerance (ADR-146), which now always prints on a metric drawing
+    (ISO 2768 has no rows by decimals to match against).
+  - Tiers set on a drawing with `set_tolerance_tiers` still print as rows in either unit (an override; nothing
+    sets them by default).
+  - A custom tolerance text (`tol`) that names other units than the drawing's (mm, millimeters or ISO 2768 on an inch
+    drawing; inches on a metric one) is a drawing-check warning, and Save to vault refuses it
+    (`annotate.tol_units_mismatch`, from handbuilt-cad `dwg.check_tol`).
+- Not taken from handbuilt-cad's same commit: its file-name-only SOURCE (ours keeps the full Fusion file name, ADR-143)
+  and its part-drawing rule (ours already makes part drawings, ADR-086).
+- Tests: `tests/test_details_tables_tiers.py`, `tests/test_title_block_signoff.py`, `tests/test_view_labels_tolerances.py`.
+
+## ADR-151: Daniel's 2026-12-18 document-control decisions, as they touch this repo (2026-12-18, Daniel)
+- Status: Accepted (recorded from Daniel's "iap" channel account of 2026-12-17/18; the full list and the IAP side
+  live in the IAP repo's sparkCAD DECISIONS). Nothing in the engine changes with this ADR; it records what binds us.
+- Context: Daniel settled how Spark PDM and SparkCAD control documents (doc control + change SOP, the PDM file-control
+  SOP merged into it). Most of it is vault work in the IAP. These points touch the drawing engine, the add-ins or how
+  we test them.
+- Decision:
+  - **Engine on engineers' PCs only.** The drawing engine and editor install on engineers' PCs; the IAP server runs
+    the pinned engine only for unattended jobs. Confirms ADR-103; no change.
+  - **Who approves.** Only engineers and app admins approve; there is no operator role. Engineers may approve their
+    own work (small shop), in Spark PDM and SparkCAD. Approval stays a vault job (ADR-012). Not built yet: today only a platform admin
+    can self-approve in SparkCAD, so the Fusion-button test approves with Daniel's own (admin) login.
+  - **Nests and NC are outside the vault.** Nests and NC programs are made at the machine from approved DXFs
+    (LightBurn or the batch's own nesting program) and are never vaulted or approved. Fits ADR-127 (our engine writes
+    no DXF; shop DXF is Fusion's own export).
+  - **Doc numbers.** The vault gives every document a Spark number at upload; a customer number is kept only as a
+    second number. Fits ADR-019 (the PDM issues numbers).
+  - **Customer drawings and models go to SparkCAD**, customer documents to Spark PDM. The SparkCAD customer path
+    (part-number alias P8a, title-block scan, new-rev detection, drawing-only release) is backlog, not started.
+  - **Changes may start without an ECR** (one should usually follow).
+  - **Files leave only to customers**, never vendors; vault files are never edited and re-uploaded as they are; control
+    ends when a file leaves the vault.
+- Open (not decided here): **C3 rev letters.** ADR-011 skips I, L, O and Q; the vault and the doc control SOP skip
+  I, L and O. ADR-011's "Reopen if" is now met. Daniel picks one rule; until then the engine keeps ADR-011.
+- Supersedes: none.
+- Reopen if: Daniel's IAP decision record for customer provided documents changes any point above.

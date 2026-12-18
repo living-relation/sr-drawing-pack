@@ -56,6 +56,15 @@ def test_bad_initials_refused(bad):
         S.check_initials(bad)
 
 
+def test_refusal_messages_say_what_to_do():
+    with pytest.raises(ValueError) as exc:
+        S.check_initials('  ')
+    assert 'type your own initials' in str(exc.value)
+    with pytest.raises(ValueError) as exc:
+        S.check_initials('Claude')
+    assert str(exc.value).startswith('Initials not accepted:')
+
+
 def test_good_initials():
     assert S.check_initials(' dg ') == 'DG'
 

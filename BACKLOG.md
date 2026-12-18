@@ -261,3 +261,7 @@
 - 2026-12-15 (ADR-148): New Rev's BY box starts from this PC's initials setting; take it from the signed-in IAP user once the IAP profile has an initials field (ADR-082).
 - 2026-12-15 (ADR-148): a drawing's first Rev A row comes from generation with a fixed date; decide whether Rev A also gets the approval date at its first release.
 
+- 2026-12-18 (iap thread, ADR-148 IAP side): sparkCAD's release stamp now fills the stamp map's `revdate` cell with the approval date when its row is the rev being released (IAP rolling PR #245, IAP DECISIONS "REVDATE"; not merged yet). Still open: sending the approval dates back with `reexport` `revlog_dates` (needs IAP's server drawing job).
+- 2026-12-18 (Daniel, ADR-151, C3 open): rev letters conflict. ADR-011 skips I, L, O, Q; the vault and the doc control SOP skip I, L, O. Daniel picks one rule; then change the engine (ADR-011) or the vault and SOP to match.
+- 2026-12-18 (Daniel, ADR-151, not started): SparkCAD customer path, engine side if any: title-block scan of a customer drawing, new customer rev detection, drawing-only release; part-number alias P8a is IAP work.
+- 2026-12-18 (release gate per ADR-104/106, ADR-094, IAP V2b): before production, move this repo to the Spark-Robotic org as private, switch to the company API key, and delete the staging test logins.
