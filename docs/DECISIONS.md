@@ -2588,3 +2588,30 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Not taken from handbuilt-cad's same commit: its file-name-only SOURCE (ours keeps the full Fusion file name, ADR-143)
   and its part-drawing rule (ours already makes part drawings, ADR-086).
 - Tests: `tests/test_details_tables_tiers.py`, `tests/test_title_block_signoff.py`, `tests/test_view_labels_tolerances.py`.
+
+## ADR-151: Daniel's 2026-12-18 document-control decisions, as they touch this repo (2026-12-18, Daniel)
+- Status: Accepted (recorded from Daniel's "iap" channel account of 2026-12-17/18; the full list and the IAP side
+  live in the IAP repo's sparkCAD DECISIONS). Nothing in the engine changes with this ADR; it records what binds us.
+- Context: Daniel settled how Spark PDM and SparkCAD control documents (doc control + change SOP, the PDM file-control
+  SOP merged into it). Most of it is vault work in the IAP. These points touch the drawing engine, the add-ins or how
+  we test them.
+- Decision:
+  - **Engine on engineers' PCs only.** The drawing engine and editor install on engineers' PCs; the IAP server runs
+    the pinned engine only for unattended jobs. Confirms ADR-103; no change.
+  - **Who approves.** Only engineers and app admins approve; there is no operator role. Engineers may approve their
+    own work (small shop), in Spark PDM and SparkCAD. Approval stays a vault job (ADR-012). Not built yet: today only a platform admin
+    can self-approve in SparkCAD, so the Fusion-button test approves with Daniel's own (admin) login.
+  - **Nests and NC are outside the vault.** Nests and NC programs are made at the machine from approved DXFs
+    (LightBurn or the batch's own nesting program) and are never vaulted or approved. Fits ADR-127 (our engine writes
+    no DXF; shop DXF is Fusion's own export).
+  - **Doc numbers.** The vault gives every document a Spark number at upload; a customer number is kept only as a
+    second number. Fits ADR-019 (the PDM issues numbers).
+  - **Customer drawings and models go to SparkCAD**, customer documents to Spark PDM. The SparkCAD customer path
+    (part-number alias P8a, title-block scan, new-rev detection, drawing-only release) is backlog, not started.
+  - **Changes may start without an ECR** (one should usually follow).
+  - **Files leave only to customers**, never vendors; vault files are never edited and re-uploaded as they are; control
+    ends when a file leaves the vault.
+- Open (not decided here): **C3 rev letters.** ADR-011 skips I, L, O and Q; the vault and the doc control SOP skip
+  I, L and O. ADR-011's "Reopen if" is now met. Daniel picks one rule; until then the engine keeps ADR-011.
+- Supersedes: none.
+- Reopen if: Daniel's IAP decision record for customer provided documents changes any point above.
