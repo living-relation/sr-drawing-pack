@@ -86,7 +86,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: the hand-over plan changes.
 
 ## ADR-011: Revision format (2026-11-19)
-- Status: Accepted
+- Status: Accepted; skip set changed by ADR-152 (2026-12-18): letters now skip I, L and O only
 - Context: Three sources listed three different skip sets. Daniel chose the one sr-drawing-pdf and handbuilt-cad already use.
 - Decision: Full revs A, B, C ... Z, AA, AB ..., skipping I, L, O and Q. A clerical rev adds a two-digit decimal (A.01, A.02 ...): "clerically revised this many times at this letter". The decimal resets when the letter goes up (C.02 becomes D). Clerical revs are never in the rev log table. A draft has no rev at all: the rev stays blank until the moment of approval in the PDM. The app formats and checks revs and refuses bad ones; it never assigns one.
 - Rejected: Fusion's skip set (I, O, Q, S, X, Z); decimals as pre-release markers.
@@ -2611,7 +2611,18 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - **Changes may start without an ECR** (one should usually follow).
   - **Files leave only to customers**, never vendors; vault files are never edited and re-uploaded as they are; control
     ends when a file leaves the vault.
-- Open (not decided here): **C3 rev letters.** ADR-011 skips I, L, O and Q; the vault and the doc control SOP skip
-  I, L and O. ADR-011's "Reopen if" is now met. Daniel picks one rule; until then the engine keeps ADR-011.
+- C3 rev letters, open when this was written, was decided the same day: ADR-152.
 - Supersedes: none.
 - Reopen if: Daniel's IAP decision record for customer provided documents changes any point above.
+
+## ADR-152: Rev letters skip I, L and O, matching the vault and the doc control SOP (2026-12-18, Daniel, C3b)
+- Status: Accepted. Daniel's pick b) on C3, 2026-12-18 (from his "iap" channel). Changes ADR-011's skip set.
+- Context: ADR-011 skipped I, L, O and Q; the IAP vault and the doc control SOP skip I, L and O (ADR-011's "Reopen if",
+  BACKLOG 2026-11-19 and 2026-12-18). One rule was needed so the engine and the vault never disagree on the next letter.
+- Decision: rev letters run A to Z skipping I, L and O, then AA, AB ... with the same skips. Q is a normal letter
+  (P then Q then R). Clerical decimals, blank-until-approval and every other part of ADR-011 are unchanged.
+- Effect: `SRDrawing/sheet2d/revs.py` (`LETTERS`), so New Rev, rev markers and the rev-log checks all follow it.
+  Letters before Q are unchanged; only a drawing past Rev P would be affected, and none is near it.
+- Rejected: keeping Q skipped (a) and changing the vault and the SOP instead.
+- Supersedes: ADR-011's skip set only.
+- Tests: `tests/test_revs.py`.

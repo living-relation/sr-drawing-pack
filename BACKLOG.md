@@ -9,7 +9,7 @@
 - 2026-11-19 (Daniel): Final release package per item type not decided (CNC and 3D printed items carry up to 4 file types, incl. sliced files and G-code).
 - 2026-11-19 (session): Fusion MCP showed "failed / Connection closed" from the claude.ai session; needed for plan step 1.1.
 - 2026-11-19 (plan): Q2 license, Q3 skills committed or declared, Q4 where "click thumbnail to expand" happens: still open.
-- 2026-11-19 (session): The Spark Robotic engineering data rules doc lists rev skips I, L, O; ADR-011 uses I, L, O, Q. Rules doc may need a matching edit.
+- [closed 2026-12-18, ADR-152: engine now skips I, L, O like the rules doc] 2026-11-19 (session): The Spark Robotic engineering data rules doc lists rev skips I, L, O; ADR-011 uses I, L, O, Q. Rules doc may need a matching edit.
 - [closed 2026-11-19] DWG converter decision: DWG dropped (ADR-018).
 - 2026-11-19 (Daniel): docs/PLAN.md, REQUIREMENTS.md and README still mention DWG export; update to match ADR-018.
 - [closed 2026-11-19] Who issues part / assembly numbers: the PDM (ADR-019).
@@ -262,6 +262,6 @@
 - 2026-12-15 (ADR-148): a drawing's first Rev A row comes from generation with a fixed date; decide whether Rev A also gets the approval date at its first release.
 
 - 2026-12-18 (iap thread, ADR-148 IAP side): sparkCAD's release stamp now fills the stamp map's `revdate` cell with the approval date when its row is the rev being released (IAP rolling PR #245, IAP DECISIONS "REVDATE"; not merged yet). Still open: sending the approval dates back with `reexport` `revlog_dates` (needs IAP's server drawing job).
-- 2026-12-18 (Daniel, ADR-151, C3 open): rev letters conflict. ADR-011 skips I, L, O, Q; the vault and the doc control SOP skip I, L, O. Daniel picks one rule; then change the engine (ADR-011) or the vault and SOP to match.
+- [closed 2026-12-18, ADR-152: skip I, L, O; engine changed] 2026-12-18 (Daniel, ADR-151, C3 open): rev letters conflict. ADR-011 skips I, L, O, Q; the vault and the doc control SOP skip I, L, O. Daniel picks one rule; then change the engine (ADR-011) or the vault and SOP to match.
 - 2026-12-18 (Daniel, ADR-151, not started): SparkCAD customer path, engine side if any: title-block scan of a customer drawing, new customer rev detection, drawing-only release; part-number alias P8a is IAP work.
 - 2026-12-18 (release gate per ADR-104/106, ADR-094, IAP V2b): before production, move this repo to the Spark-Robotic org as private, switch to the company API key, and delete the staging test logins.
