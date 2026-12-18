@@ -2598,9 +2598,11 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Decision:
   - **Engine on engineers' PCs only.** The drawing engine and editor install on engineers' PCs; the IAP server runs
     the pinned engine only for unattended jobs. Confirms ADR-103; no change.
-  - **Who approves.** Only engineers and app admins approve; there is no operator role. Engineers may approve their
-    own work (small shop), in Spark PDM and SparkCAD. Approval stays a vault job (ADR-012). Not built yet: today only a platform admin
-    can self-approve in SparkCAD, so the Fusion-button test approves with Daniel's own (admin) login.
+  - **Who approves.** Only engineers and app admins approve; there is no operator role. In SparkCAD the Engineer
+    approves, and engineer self-approval (small shop) is planned but not built: today only a platform admin
+    self-approves, so the Fusion-button test approves with Daniel's own (admin) login. Spark PDM keeps its as-built
+    roles (Write access never approves its own files; Document Controller and admin may; Daniel's correction later on
+    2026-12-18). Approval stays a vault job (ADR-012).
   - **Nests and NC are outside the vault.** Nests and NC programs are made at the machine from approved DXFs
     (LightBurn or the batch's own nesting program) and are never vaulted or approved. Fits ADR-127 (our engine writes
     no DXF; shop DXF is Fusion's own export).
