@@ -95,7 +95,7 @@ Pass an `id` or `key` when you create something. Sending the same command again 
 
 Named functions do the same thing: `api.set_title(document, field='title', value='BRACKET')`.
 
-Rev letters skip I, L, O, and Q. `add_revision` refuses a clerical rev such as `C.01` (use `set_title` for that; it does not add a log row). Rev A is always "Initial", and that row sets DRAWN. The sheet shows the newest rows when the log is long. Dates in the log are dd/mm/yy.
+Rev letters skip I, L and O (ADR-152). `add_revision` refuses a clerical rev such as `C.01` (use `set_title` for that; it does not add a log row). Rev A is always "Initial", and that row sets DRAWN. The sheet shows the newest rows when the log is long. Dates in the log are dd/mm/yy.
 
 `set_draft` prints `DRAFT n, NOT RELEASED` and a light watermark. It does not change the rev letter and it does not add a `.01` row.
 
