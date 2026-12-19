@@ -56,7 +56,8 @@ def build_scene(document, sheet_id=None, selected_key=None):
 
 def _revisions(doc, sheet):
     """The editor's Revisions panel and rev-marker hits (ADR-098, ADR-148)."""
-    from .revmarks import box_of, cmd_new_rev_info, draft_letters, mark_xy, missing, needed_letters
+    from .revmarks import (box_of, cmd_new_rev_info, draft_letters, mark_xy, markable_letters, missing, needed_letters,
+                           open_letter)
     drafts = draft_letters(doc)
     marks = []
     for el in sheet.get('elements') or []:
@@ -66,6 +67,7 @@ def _revisions(doc, sheet):
                           'box': list(box_of(x, y, el.get('rev') or '')), 'pin': (el.get('pin') or {}).get('kind')})
     rows = [{'rev': e.rev, 'desc': e.desc, 'by': e.by, 'date': e.date, 'draft': e.rev in drafts} for e in doc.revlog]
     return {'rows': rows, 'marks': marks, 'needed': needed_letters(doc), 'missing': missing(doc),
+            'markable': markable_letters(doc), 'open': open_letter(doc) or '',
             'current': doc.properties.get('rev') or '', 'new_rev': cmd_new_rev_info(doc, {})}
 
 

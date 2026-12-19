@@ -26,6 +26,10 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - No missing rev markers (ADR-148): every rev after A has at least one, old ones stay, each follows what it marks and
   touches no line, text, block or border; Save to vault refuses a drawing with one missing. The row's date is a draft
   until sparkCAD's approval date replaces it.
+- Rev type sets the tools (ADR-153): a clerical rev (C.01) is a drawing-only change (no fit, form, function, BOM
+  part number, quantity, material or finish change): no rev-log row and no rev markers. A letter rev (New Rev) adds
+  the row and opens the rev-marker tool, which the engineer turns on and off as often as needed until sparkCAD
+  approves it. sparkCAD refuses Submit when the drawing's and the model's rev letters differ.
 - Tolerance block bottom centre-left. Notes block bottom left, numbered, upper case.
 - Note flags: a numbered flag whose leader tip sits on a thing in a view; its number is a note on the same sheet
   (ADR-098).
