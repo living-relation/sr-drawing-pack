@@ -2628,3 +2628,30 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: keeping Q skipped (a) and changing the vault and the SOP instead.
 - Supersedes: ADR-011's skip set only.
 - Tests: `tests/test_revs.py`.
+
+## ADR-153: Rev type decides the rev tools: clerical revs get no row and no markers; the marker tool works only during a letter rev; drawing and model letters must match (2026-12-19, Daniel)
+- Status: Accepted. Engine part built (`SRDrawing/sheet2d/revmarks.py` `open_letter`, `markable_letters`; the editor's
+  Rev marker button). The Submit block is sparkCAD's (IAP), handed to that work.
+- Context: Daniel's comment on the SparkCAD system map's "New Rev, in the editor" card, 2026-12-19: "If only the
+  drawing is being edited (no model changes, no bom part number, qty, material, or finish changes, no physical
+  properties of the design changing, no changes to fit, form, or function of the design) for a clerical Rev (decimal
+  revision), a new line is NOT added to the log, And Rev markers are NOT used. The Rev marker tool shall activate for
+  full letter revisions only, adding a row to the log, and activating the tool so the engineer making the edits can
+  place Rev markers as needed. They need to be able to deactivate and reactivate the tool as many times as needed
+  during these types of change. The engineer should be blocked from submitting for approval, any drawing and/or model
+  who's revision letters do not match each other." ADR-011 and ADR-148 already kept clerical revs out of the rev log
+  and out of the marker check, but the rev-marker tool stayed usable on any drawing with a rev after A.
+- Decision:
+  - Clerical rev (C.01, drawing-only): no rev-log row (ADR-011, unchanged) and no rev-marker changes. Placing or
+    deleting a marker is refused while no letter rev is open; moving one (so it stays clear when views move) is
+    still allowed, and pinned markers keep following what they mark.
+  - Letter rev: New Rev adds the row (ADR-098, ADR-148) and opens it. While it is open (until sparkCAD approves it)
+    the Rev marker button works and the engineer turns it on and off as often as needed; markers can be placed for
+    the open letter and for older letters (to fix a gap) and deleted. Approval closes it; the button is off with a
+    tip saying why.
+  - Matching letters: sparkCAD refuses Submit for a drawing or model whose rev letter differs from its partner's.
+    That check lives in the vault (IAP sparkCAD), not in this repo.
+- Rejected: the marker tool always on (Daniel: letter revs only); a one-shot tool that closes after the first
+  marker (Daniel: on and off as many times as needed).
+- Supersedes: none. Narrows ADR-148's "Markers can be dragged and deleted" to drag any time, delete during a letter rev.
+- Tests: `tests/test_rev_marks.py` (`test_markers_change_only_while_a_letter_rev_is_open`).

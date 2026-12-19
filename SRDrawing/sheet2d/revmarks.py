@@ -8,6 +8,9 @@ handbuilt-cad DRAWING-RULES 33; credit: handbuilt-cad, read-only, ADR-009):
   in the rev log after Rev A needs at least one marker on the drawing, the drawing's own letter included. Old
   markers stay, so Rev C still shows the Rev B markers (as SOLIDWORKS revision symbols do). Clerical revs (C.01)
   are never rows and need none. A missing marker is a Drawing check and stops Save to vault.
+- Letter revs only (Daniel 2026-12-19, ADR-153): the rev-marker tool works only while a full letter rev that New Rev
+  started is open (not yet approved); the engineer turns it on and off as often as needed. A clerical rev (C.01, a
+  drawing-only change) adds no row and places, deletes or adds no marker.
 - A marker is pinned to what changed: a balloon (it follows the balloon), a BOM row, a note in the notes block, a
   spot in a view (it follows the view), or a spot on the sheet. It has no leader (ADR-100).
 - The engine puts it in the nearest free spot round that thing: clear of every line, text, other marker, the
@@ -416,6 +419,26 @@ def cmd_approve_rev(doc, args):
     return {'rev': letter, 'date': date}
 
 
+CLOSED_TEXT = ('rev markers go on only during a letter rev: click New Rev first. A clerical rev (like C.01, a '
+               'drawing-only change) adds no rev-log row and no rev markers')
+
+
+def open_letter(doc):
+    """The letter rev New Rev started and sparkCAD has not approved yet, or None (Daniel 2026-12-19: the rev-marker
+    tool works only during a full letter rev; a clerical rev uses none)."""
+    letters = logged_letters(doc)
+    return letters[-1] if letters and letters[-1] in draft_letters(doc) else None
+
+
+def markable_letters(doc):
+    """Letters the rev-marker tool may place now: none unless a letter rev after A is open; then every letter that
+    needs markers (the open one, and older ones so a gap can be fixed during the change)."""
+    letter = open_letter(doc)
+    if not letter or letter == 'A':
+        return []
+    return needed_letters(doc)
+
+
 def cmd_place_rev_mark(doc, args):
     """Put a marker for `rev` (default: the drawing's letter) beside what is at x, y; the engine finds the free spot."""
     from .model import _observe, alloc_id, sheet_by_id
@@ -425,6 +448,8 @@ def cmd_place_rev_mark(doc, args):
         raise ValueError('rev %s is not in the rev log; click New Rev first' % letter)
     if letter == 'A':
         raise ValueError('Rev A is a new drawing and gets no rev markers')
+    if not open_letter(doc):
+        raise ValueError(CLOSED_TEXT)
     given = args.get('pin', True)
     if isinstance(given, dict):
         pin = dict(given)
@@ -482,6 +507,9 @@ def cmd_delete_rev_mark(doc, args):
         sheet, el = _find_mark(doc, args['id'])
     except ValueError:
         return {'deleted': None}
+    if not open_letter(doc):
+        raise ValueError('rev markers change only during a letter rev: click New Rev first. A clerical rev '
+                         '(a drawing-only change) leaves them as they are')
     sheet['elements'].remove(el)
     left = missing(doc)
     return {'deleted': el['id'], 'missing': left}
@@ -494,7 +522,8 @@ def cmd_rev_marks(doc, args):
         x, y = mark_xy(doc, sheet, el)
         out.append({'id': el['id'], 'sheet': sheet.get('id'), 'rev': el.get('rev'), 'x': x, 'y': y,
                     'pin': el.get('pin')})
-    return {'marks': out, 'counts': counts(doc), 'needed': needed_letters(doc), 'missing': missing(doc)}
+    return {'marks': out, 'counts': counts(doc), 'needed': needed_letters(doc), 'missing': missing(doc),
+            'open': open_letter(doc) or '', 'markable': markable_letters(doc)}
 
 
 def follow(doc):
@@ -525,8 +554,10 @@ DOCS = {
                       'drawing\'s letter) beside what is at x, y on sheet: a balloon, BOM row, note or view spot it '
                       'then follows, else a sheet spot. The engine picks the nearest spot clear of every line, '
                       'text, marker, block and the border. pin false: no pin; or pin {kind balloon id | bom key | '
-                      'note key | view id px py} names the thing (then x, y are not needed).',
+                      'note key | view id px py} names the thing (then x, y are not needed). Only during a '
+                      'letter rev New Rev opened; a clerical rev places none.',
     'move_rev_mark': 'Move a rev marker to x, y; it stays pinned to the same thing. id is required.',
-    'delete_rev_mark': 'Delete a rev marker. Missing id is a no-op. Says which revs are left with none.',
+    'delete_rev_mark': 'Delete a rev marker, only during a letter rev New Rev opened. Missing id is a no-op. Says '
+                       'which revs are left with none.',
     'rev_marks': 'Every rev marker, the count per rev, the revs that need one, and the revs still missing one.',
 }
