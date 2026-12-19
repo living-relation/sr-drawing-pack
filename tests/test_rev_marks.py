@@ -73,9 +73,9 @@ def test_edit_rev_desc_changes_only_the_description_and_never_rev_a():
 
 
 def test_every_older_letter_keeps_needing_its_marker():
-    doc = build_sample()
+    doc, _ = _run(build_sample(), 'new_rev', by='DG')
     doc, _ = _run(doc, 'delete_rev_mark', id='rm3')
-    assert revmarks.missing(DrawingDocument.from_dict(doc)) == ['C']
+    assert revmarks.missing(DrawingDocument.from_dict(doc)) == ['C', 'D']
     doc, got = _run(doc, 'delete_rev_mark', id='nothing')
     assert got['deleted'] is None
 
@@ -195,3 +195,32 @@ def test_the_editor_offers_new_rev_with_this_pcs_initials(tmp_path, monkeypatch)
     assert ses.can_undo()
     ses.command('undo', {})
     assert ses.scene()['revisions']['current'] == 'C'
+
+
+def test_markers_change_only_while_a_letter_rev_is_open():
+    """Daniel 2026-12-19 (ADR-153): a clerical rev (drawing-only change) adds no rev-log row and uses no rev markers;
+    the rev-marker tool works only during a full letter rev that New Rev opened."""
+    doc = build_sample()
+    marks = execute(doc, 'rev_marks', {})['result']
+    assert marks['open'] == '' and marks['markable'] == []
+    with pytest.raises(ValueError, match='only during a letter rev'):
+        execute(doc, 'place_rev_mark', {'sheet': 's1', 'rev': 'C', 'x': 210, 'y': 155})
+    with pytest.raises(ValueError, match='only during a letter rev'):
+        execute(doc, 'delete_rev_mark', {'id': 'rm3'})
+    with pytest.raises(ValueError, match='clerical revs are not listed'):
+        execute(doc, 'add_revision', {'rev': 'C.01', 'desc': 'typo', 'by': 'DG', 'date': '2026-12-19'})
+    # New Rev opens D: the tool works for D, and older approved letters that already have markers stay as they are
+    doc, _ = _run(doc, 'new_rev', by='DG', desc='Clamp hole moved')
+    marks = execute(doc, 'rev_marks', {})['result']
+    assert marks['open'] == 'D' and marks['markable'] == ['B', 'C', 'D']
+    doc, got = _run(doc, 'place_rev_mark', sheet='s1', rev='D', x=210, y=155)
+    doc, _ = _run(doc, 'delete_rev_mark', id=got['id'])          # on and off as often as needed
+    doc, got = _run(doc, 'place_rev_mark', sheet='s1', rev='D', x=210, y=155)
+    # an older letter missing its marker can be fixed during the open letter rev
+    doc, _ = _run(doc, 'delete_rev_mark', id='rm3')
+    doc, _ = _run(doc, 'place_rev_mark', sheet='s1', rev='C', pin={'kind': 'bom', 'key': 'p1'})
+    # approved: the tool is off again until the next New Rev
+    doc, _ = _run(doc, 'approve_rev', rev='D', date='2026-12-20')
+    assert execute(doc, 'rev_marks', {})['result']['markable'] == []
+    with pytest.raises(ValueError, match='only during a letter rev'):
+        execute(doc, 'place_rev_mark', {'sheet': 's1', 'rev': 'D', 'x': 100, 'y': 100})

@@ -2841,7 +2841,9 @@ function revPanel() {
   if (!$('new-rev').hasAttribute('data-title')) $('new-rev').setAttribute('data-title', $('new-rev').title);
   $('new-rev').title = nr.blocked ? nr.reason + ': it is finished in sparkCAD first' : $('new-rev').getAttribute('data-title');
   $('rev-mark-tool').classList.toggle('on', revTool);
-  var letters = info.needed.length ? info.needed : [];
+  // Daniel 2026-12-19: the rev-marker tool works only while a letter rev from New Rev is open; a clerical rev uses none.
+  var letters = info.markable || [];
+  if (!letters.length && revTool) revStop();
   var sel = $('rev-mark-letter');
   var keep = sel.value;
   sel.innerHTML = '';
@@ -2853,6 +2855,9 @@ function revPanel() {
   });
   if (keep && letters.indexOf(keep) >= 0) sel.value = keep;
   $('rev-mark-tool').disabled = !letters.length;
+  if (!$('rev-mark-tool').hasAttribute('data-title')) $('rev-mark-tool').setAttribute('data-title', $('rev-mark-tool').title || '');
+  $('rev-mark-tool').title = letters.length ? $('rev-mark-tool').getAttribute('data-title') :
+    'Rev markers go on only during a letter rev: click New Rev first. A clerical (drawing-only) rev uses none.';
   sel.disabled = !letters.length;
   var table = $('rev-rows');
   table.innerHTML = '';

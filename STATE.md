@@ -2,7 +2,7 @@
 Repo: sr-drawing-pack
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: 62ae1a1
-Updated: 2026-12-18 -- Claude Code: ADR-152 rev letters skip I, L, O (C3b); ADR-151 doc-control decisions on main
+Updated: 2026-12-19 -- Claude Code: ADR-153 rev type sets the rev tools (marker tool only in a letter rev)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines
@@ -11,7 +11,7 @@ Updated: 2026-12-18 -- Claude Code: ADR-152 rev letters skip I, L, O (C3b); ADR-
 - 12-14/15 on main with this batch: section tool (140), rich notes (141), explode Use this angle (142), template and
   title block (143, 149), agent helpers + MCP (144), bolt circle + right-click menus (145), tolerance box (146),
   parts never turn (147), rev markers (148). Engineers get them with pull.cmd. Staging engine stays v0.2.0.
-- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-152; SparkCAD system map (Build plan, Phase 1)
+- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-153; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
 - Status: NONE
@@ -24,7 +24,7 @@ Updated: 2026-12-18 -- Claude Code: ADR-152 rev letters skip I, L, O (C3b); ADR-
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: full handoff in archives/STATE-handoff-sr-drawing-pack-20261211.md
-- Latest_ADR: ADR-152 (rev letters skip I, L, O); ADR-151 (12-18 doc-control decisions)
+- Latest_ADR: ADR-153 (clerical revs: no row, no markers; marker tool only during a letter rev)
 - Last_Cleanup: 2026-12-14 @ ec02b96; workstation-core 8a66af0 (template_id da07757c9623)
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: V1
