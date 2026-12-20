@@ -2655,3 +2655,20 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   marker (Daniel: on and off as many times as needed).
 - Supersedes: none. Narrows ADR-148's "Markers can be dragged and deleted" to drag any time, delete during a letter rev.
 - Tests: `tests/test_rev_marks.py` (`test_markers_change_only_while_a_letter_rev_is_open`).
+
+## ADR-154: Every annotation type has its own shape; note flags are a flag pentagon (2026-12-20, Daniel, E1a)
+- Status: Accepted. Built: `SRDrawing/sheet2d/canvas.py` (`note_flag_shape`, `note_flag_box`, `draw_note_flag`) and
+  `layoutcheck.py` (the flag's keep-out box).
+- Context: rev markers (ADR-100, ADR-148) and note flags were both triangles; ADR-100 told them apart only by letter
+  vs number and leader vs none. Daniel's system-map comment, 2026-12-19: "note flags have to use a different shape
+  than Rev flags. Annotation balloons may not share the same shape across types". Card E1, 2026-12-20: he picked
+  "Flag pentagon".
+- Decision: item balloon = circle, rev marker = triangle (unchanged), note flag = flag pentagon: a box holding the
+  note number with a point on one end, as SOLIDWORKS' "Flag Pentagon" note border
+  ([Note PropertyManager](https://help.solidworks.com/2026/English/SolidWorks/Sldworks/HIDD_DVE_ANNOTATION_NOTE.htm),
+  [Creating Flag Notes](https://help.solidworks.com/2017/english/solidworks/sldworks/t_creating_flag_notes.htm)). The
+  point faces the leader's side and the leader starts at the point. Any new annotation type gets a shape no other
+  type uses.
+- Rejected: square box (reads like a GD&T datum box, R4a backlog); hexagon.
+- Supersedes: the "both triangles" note of ADR-100.
+- Tests: `tests/test_annotation_shapes.py`. Render: project files `renders/2026-12-20-note-flag-shape/`.
