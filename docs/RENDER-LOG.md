@@ -27,6 +27,13 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-20 · sample sheet · note flag shape (ADR-154)
+- Input: `sheet2d.sample.build_sample()` exported with `drawing_editor.exports.export_pdf`, cloud container, 300 dpi.
+- Before/after: project files `renders/2026-12-20-note-flag-shape/01-sample-before-after.png`.
+- Result: the note flag moved from a triangle (the same as rev marker B) to a flag pentagon that points at its
+  leader. Balloons, rev markers and every view line are unchanged. FH-200 and AOI first drafts have no note flags
+  (BACKLOG 2026-12-12, ADR-121), so there is nothing to compare on them. Tests: full suite.
+
 ## 2026-12-17 · stand-in part, small and large assembly · ISO 2768 block tolerance (ADR-150)
 - Folder: `2026-12-17-tolerance-block/` (00 the tolerance box of all five drawings before/after; 01-03 full sheet 1
   before/after for the small assembly, the machined part and the large assembly; `models.py.txt`, `render.py.txt`).

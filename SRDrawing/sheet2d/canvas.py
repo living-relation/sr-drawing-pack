@@ -404,15 +404,39 @@ def draw_balloon(sh, x, y, ax, ay, number, r=None):
         sh.line((x + dx / dist * r, y + dy / dist * r), (ax, ay), 'dim')
 
 
+NOTE_FLAG_H = 6.0          # flag height, mm on paper
+NOTE_FLAG_TEXT_H = 3.2
+
+
+def note_flag_shape(x, y, number, ax=None):
+    """A note flag is a flag pentagon (SOLIDWORKS "Flag Pentagon" note border): a box with its number and a point on
+    one end, centred on x, y. Every annotation type has its own shape (Daniel 2026-12-19, ADR-154): item balloons are
+    circles, rev markers triangles. The point faces the leader's side (right unless the tip is to the left).
+    Returns (outline points, the point, the number's centre)."""
+    h = NOTE_FLAG_H
+    t = h / 2.0                                       # depth of the point
+    body = max(h, len(str(number)) * NOTE_FLAG_TEXT_H * 0.8 + 2.4)
+    w = body + t
+    side = -1.0 if ax is not None and ax < x else 1.0
+    back, front = x - side * w / 2.0, x + side * w / 2.0
+    shoulder = front - side * t
+    pts = [(back, y + h / 2.0), (shoulder, y + h / 2.0), (front, y), (shoulder, y - h / 2.0), (back, y - h / 2.0)]
+    return pts, (front, y), ((back + shoulder) / 2.0, y)
+
+
+def note_flag_box(x, y, number, ax=None):
+    pts, _tip, _c = note_flag_shape(x, y, number, ax)
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
 def draw_note_flag(sh, x, y, ax, ay, number):
-    s = 4.2
-    pts = [(x, y + s), (x + s * 0.92, y - s * 0.72), (x - s * 0.92, y - s * 0.72)]
+    pts, tip, centre = note_flag_shape(x, y, number, ax)
     sh.pl(pts, 'tb', closed=True)
-    sh.txt(x, y - 0.5, str(number), h=3.2, bold=True)
-    dx, dy = ax - x, ay - y
-    dist = math.hypot(dx, dy)
-    if dist > s:
-        sh.line((x + dx / dist * s, y + dy / dist * s), (ax, ay), 'dim')
+    sh.txt(centre[0], centre[1] - 0.2, str(number), h=NOTE_FLAG_TEXT_H, bold=True)
+    if math.hypot(ax - tip[0], ay - tip[1]) > 0.5 and not (min(p[0] for p in pts) <= ax <= max(p[0] for p in pts)
+                                                             and min(p[1] for p in pts) <= ay <= max(p[1] for p in pts)):
+        sh.line(tip, (ax, ay), 'dim')
 
 
 VIEW_CAPTION_H = 3.4

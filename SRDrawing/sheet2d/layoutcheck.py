@@ -6,12 +6,11 @@
   `asm.BalloonLog`).
 Each problem is one warning line; export still works, as for every other check.
 """
-from .canvas import DIM_TEXT_H, TOL_W, balloon_radius, revlog_rect
+from .canvas import DIM_TEXT_H, TOL_W, balloon_radius, note_flag_box, revlog_rect
 from .callouts import balloon_counts
-from .model import FRAME_MARGIN, TITLE_H, TITLE_W, item_of, table_rows, title_height
+from .model import FRAME_MARGIN, TITLE_H, TITLE_W, item_of, note_number, table_rows, title_height
 
 PAD = 0.05
-FLAG_R = 4.2
 
 
 def keepouts(doc, sheet, index, width, height):
@@ -61,7 +60,9 @@ def element_box(doc, el):
             from .revmarks import box_of
             return box_of(float(el['x']), float(el['y']), el.get('rev') or '')
         if kind == 'note_flag':
-            return (float(el['x']) - FLAG_R, float(el['y']) - FLAG_R, float(el['x']) + FLAG_R, float(el['y']) + FLAG_R)
+            number = note_number(doc, el.get('note_key'))
+            return note_flag_box(float(el['x']), float(el['y']), number if number is not None else 0,
+                                 float(el['ax']) if el.get('ax') is not None else None)
         if kind == 'dim':
             if el.get('measure') in ('diameter', 'radius', 'chamfer', 'angle'):
                 from .smartdim import text_box
