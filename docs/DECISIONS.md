@@ -2773,6 +2773,9 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     once a day while Fusion stays open.
   - The files change only after Fusion and every Python running from the clone (editor, sheet build) are closed, by a
     fast-forward only. The next Fusion start loads the new version.
+  - The editor's server ends a minute after its page closes (`drawing_editor/server.py` `PageWatch`), so it cannot hold
+    an update up. Never during a command; changes left unsaved are kept for 12 hours. (Added the same day: the server used
+    to run until Windows restarted.)
   - A clone on another branch is left alone. Local edits are never overwritten.
   - Fusion shows a message only when updating has failed for three days, at most once a day: the reason, and to close
     Fusion and run `pull.cmd`.
@@ -2782,7 +2785,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Open: once this repo is private (ADR-104), each PC needs a saved GitHub sign-in with read access; without it the helper
   asks nothing and the three-day message appears. Decide the sign-in at the release gate.
 - Open: every PC follows `main`. Whether engineers should follow releases only is also for the release gate (ADR-115).
-- Tests: `tests/test_self_update.py`.
+- Tests: `tests/test_self_update.py`, `tests/test_editor_ends.py`.
 
 ## ADR-160: Part drawings get a Dimensions sheet with named ordinates (2026-12-21, Daniel, E4a)
 - Status: Accepted. Built: `SRDrawing/sheet2d/partdims.py`, `vieweng/holes.py` (`round_faces_of`), `generate_sheet.py`
