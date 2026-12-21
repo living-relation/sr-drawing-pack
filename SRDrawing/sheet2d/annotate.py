@@ -27,7 +27,7 @@ Rules (Daniel, Nov 22 2026):
 import math
 import re
 
-VIEW_KINDS = ('standard', 'detail', 'section', 'auxiliary', 'exploded')
+VIEW_KINDS = ('standard', 'detail', 'section', 'auxiliary', 'exploded', 'flat')
 
 # Default projected and pictorial views. These never get a name label.
 DEFAULT_VIEW_NAMES = frozenset((
@@ -98,6 +98,8 @@ def block_tiers(props):
     """The tiers in force for a drawing: its own, else the defaults for its units. A metric drawing, or one whose
     unit is not read yet, has none of its own: [] (ISO 2768 or nothing prints instead, ADR-150)."""
     tiers = props.get('tol_tiers')
+    if props.get('sheet_metal'):
+        return []               # the sheet metal block has no rows by decimals (ADR-158)
     if tiers:
         return normalize_tiers(tiers)
     if not props.get('units'):
@@ -141,6 +143,10 @@ def block_text(props):
     """The text of the tolerance box in the title block (ADR-150): inch rows by decimals plus angles; on a metric
     drawing ISO 2768-1 and its class's rows (ADR-155); with no unit read, no tolerance lines at all (never guessed; the drawing check says so).
     Tiers set on the drawing print as rows in either unit."""
+    from .sheetmetal import tol_text as sheet_metal_block
+    block = sheet_metal_block(props)
+    if block is not None:       # a sheet metal part has its own block, by cutting process (ADR-158)
+        return block
     inch = units_key(props.get('units')) == 'in'
     if uses_iso2768(props):
         cls = iso2768_class(props)
@@ -263,6 +269,8 @@ def view_caption(el, sheet_scale):
     if kind == 'section':
         head = 'SECTION %s-%s' % (letter, letter) if letter else (label or 'SECTION')
         return [head] + ([scale_line] if scale_line else [])
+    if kind == 'flat':      # titled by its own marks (ADR-158)
+        return []
     if kind == 'exploded':  # ADR-123
         return [label or 'EXPLODED VIEW'] + ([scale_line] if scale_line else [])
     want = bool(el.get('show_label'))
@@ -595,7 +603,8 @@ def hole_callout_lines(el, hole_tol, props=None):
 
 def _fmt_mm(v):
     if isinstance(v, (int, float)) and not isinstance(v, bool):
-        return ('%.2f' % v).rstrip('0').rstrip('.') if v != int(v) else '%d' % v
+        text = '%.2f' % v
+        return text[:-1] if text.endswith('0') else text      # never a bare whole number (ADR-158)
     return str(v)
 
 

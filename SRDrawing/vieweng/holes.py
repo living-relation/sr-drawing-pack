@@ -175,15 +175,17 @@ def callout(h):
     d = h['d']
     center = tuple(h['base'][i] + entry * d[i] for i in range(3))
     rmax = max(ks) if not csk else csk[0] / 2
-    return {'dia': round(2 * r0, 2), 'depth': 'THRU' if h['through'] else round(depth, 1), 'extra': extra,
+    rec = {'dia': 2 * r0, 'through': h['through'], 'depth': None if h['through'] else depth, 'cbore': cb, 'fcbore': fcb,
+           'csk': csk}
+    return {'rec': rec, 'dia': round(2 * r0, 2), 'depth': 'THRU' if h['through'] else round(depth, 1), 'extra': extra,
             'entry_hi': entry_hi, 'center': center, 'rmax': rmax, 'r0': r0, 'axis': h['axis'],
             'through': h['through']}
 
 
 def hole_groups(step):
-    """[{'axis', 'entry_hi', 'through', 'dia', 'depth', 'extra', 'holes': [{'center', 'r0', 'rmax'}]}]: the holes
+    """[{'axis', 'entry_hi', 'through', 'dia', 'depth', 'extra', 'rec', 'holes': [{'center', 'r0', 'rmax'}]}]: the holes
     of every solid in a part STEP, grouped by axis, entry side and callout text (handbuilt-cad
-    `part.hole_callouts`), largest first."""
+    `part.hole_callouts`), largest first. rec: the sizes in model mm, for `sheet2d.features.hole_note`."""
     from .xq import _hash, _solid_list, _solids, load_shape
     shape, _s, _f, _names = load_shape(step, _hash(step))
     groups = OrderedDict()
@@ -192,6 +194,7 @@ def hole_groups(step):
             c = callout(h)
             key = (c['axis'], c['entry_hi'] or c['through'], c['dia'], str(c['depth']), tuple(c['extra']))
             g = groups.setdefault(key, {'axis': c['axis'], 'entry_hi': c['entry_hi'], 'through': c['through'],
-                                        'dia': c['dia'], 'depth': c['depth'], 'extra': c['extra'], 'holes': []})
+                                        'dia': c['dia'], 'depth': c['depth'], 'extra': c['extra'], 'rec': c['rec'],
+                                        'holes': []})
             g['holes'].append({'center': c['center'], 'r0': c['r0'], 'rmax': c['rmax']})
     return sorted(groups.values(), key=lambda g: (g['axis'], -g['dia']))

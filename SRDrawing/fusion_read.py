@@ -143,6 +143,119 @@ def named_view_cameras(design):
     return out
 
 
+def _dot(a, b):
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+def _cross(a, b):
+    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+
+
+def _edge_2d(edge, to2d):
+    """One flat pattern edge as {'kind': 'line' | 'circle' | 'arc' | 'curve', ...}, model mm in the sheet's plane.
+    A circle or arc is worked out from points on the edge, so no angle convention of the API is relied on."""
+    import math
+    ev = edge.evaluator
+    _ok, t0, t1 = ev.getParameterExtents()
+
+    def at(q):
+        _ok2, p = ev.getPointAtParameter(t0 + (t1 - t0) * q)
+        return to2d(p)
+    kind = str(edge.geometry.objectType).split('::')[-1]
+    a, b = at(0.0), at(1.0)
+    if kind == 'Line3D':
+        return {'kind': 'line', 'a': a, 'b': b}
+    if kind in ('Circle3D', 'Arc3D'):
+        c, r = to2d(edge.geometry.center), float(edge.geometry.radius) * 10.0
+        if kind == 'Circle3D' or math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-4:
+            return {'kind': 'circle', 'c': c, 'r': round(r, 5)}
+        m = at(0.5)
+        a0, am, a1 = (math.atan2(p[1] - c[1], p[0] - c[0]) for p in (a, m, b))
+        turn = 2 * math.pi
+        if (am - a0) % turn <= (a1 - a0) % turn:
+            a1 = a0 + (a1 - a0) % turn          # counterclockwise through the middle point
+        else:
+            a1 = a0 - (a0 - a1) % turn
+        return {'kind': 'arc', 'c': c, 'r': round(r, 5), 'a0': round(a0, 8), 'a1': round(a1, 8)}
+    return {'kind': 'curve', 'pts': [at(i / 32.0) for i in range(33)]}
+
+
+def _bend_radii(body, t):
+    """The distinct inside bend radii of a folded sheet metal body, mm, most used first: each pair of cylinders on one
+    axis whose radii differ by the thickness is a bend."""
+    cyl = []
+    for i in range(body.faces.count):
+        g = body.faces.item(i).geometry
+        if str(g.objectType).endswith('::Cylinder'):
+            cyl.append((float(g.radius), _xyz(g.axis), _xyz(g.origin)))
+    found = {}
+    for r, axis, o in cyl:
+        for r2, axis2, o2 in cyl:
+            if abs(r2 - r - t) > 1e-4 or abs(abs(_dot(axis, axis2)) - 1.0) > 1e-6:
+                continue
+            d = [o2[k] - o[k] for k in range(3)]
+            off = _cross(d, axis)
+            if _dot(off, off) < 1e-8:
+                key = round(r * 10.0, 3)
+                found[key] = found.get(key, 0) + 1
+                break
+    return sorted(found, key=lambda k: (-found[k], k))
+
+
+def _flat_facts(flat):
+    """{'loops', 'bends'} of a flat pattern in its own plane, model mm, seen from the top face."""
+    import math
+    face = flat.topFace
+    _ok, n = face.evaluator.getNormalAtPoint(face.pointOnFace)
+    n = _xyz(n)
+    plane = face.geometry
+    u = _xyz(plane.uDirection)
+    v = _cross(n, u)
+    o = _xyz(plane.origin)
+
+    def to2d(p):
+        d = [x - y for x, y in zip(_xyz(p), o)]
+        return [round(_dot(d, u) * 10.0, 5), round(_dot(d, v) * 10.0, 5)]
+    loops = []
+    for i in range(face.loops.count):
+        loop = face.loops.item(i)
+        loops.append({'outer': bool(loop.isOuter),
+                      'edges': [_edge_2d(loop.edges.item(k), to2d) for k in range(loop.edges.count)]})
+    bends = []
+    body = flat.bendLinesBody
+    for i in range(body.edges.count if body else 0):
+        edge = body.edges.item(i)
+        ok, up, angle = flat.getBendInfo(edge)
+        if ok:
+            line = _edge_2d(edge, to2d)
+            bends.append({'p0': line.get('a') or line['pts'][0], 'p1': line.get('b') or line['pts'][-1], 'up': bool(up),
+                          'angle': round(abs(math.degrees(float(angle))), 3)})
+    return {'loops': loops, 'bends': bends}
+
+
+def sheet_metal_facts(design):
+    """What the drawing needs from a sheet metal part (ADR-158), or None when the open design is not one: a root
+    component with no children and one visible body, that body sheet metal. Lengths in mm. 'flat' is None when the
+    design has no flat pattern: the drawing says so, and this read never makes one (that would change the design)."""
+    root = design.rootComponent
+    if root.occurrences.count:
+        return None
+    shown = _visible_bodies(root)
+    if len(shown) != 1:
+        return None
+    body = root.bRepBodies.item(shown[0])
+    if not getattr(body, 'isSheetMetal', False):
+        return None
+    rule = root.activeSheetMetalRule
+    t = float(rule.thickness.value)
+    radii = _bend_radii(body, t)
+    flat = root.flatPattern
+    return {'component': str(root.name or ''), 'material': str(body.material.name if body.material else ''),
+            'rule': str(rule.name or ''), 'k': round(float(rule.kFactor), 5), 'thickness': round(t * 10.0, 5),
+            'radii': radii, 'radius': radii[0] if radii else round(float(rule.bendRadius.value) * 10.0, 5),
+            'flat': _flat_facts(flat) if flat else None}
+
+
 def list_step(out_dir):
     """Write occurrences.json: unique bodies and every visible placement."""
     t0 = time.perf_counter()
@@ -177,6 +290,10 @@ def list_step(out_dir):
         'placements': placements,
         'named_views': named_view_cameras(design),
     }
+    try:
+        data['sheet_metal'] = sheet_metal_facts(design)
+    except Exception as error:  # noqa: BLE001 - the drawing is still made; its checks say what is missing
+        data['sheet_metal_error'] = '%s: %s' % (type(error).__name__, error)
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, 'occurrences.json'), 'w', encoding='utf-8') as handle:
         json.dump(data, handle)

@@ -15,6 +15,7 @@ Plain Python: the hole finder that needs OCP is `vieweng.holes`.
 import math
 
 from .annotate import scale_value
+from .features import hole_note, num
 from .model import resolved_view, sheet_scale
 
 DIM_OFF = 9.0          # first dimension line this far from the view (handbuilt-cad `side_pos`)
@@ -22,14 +23,6 @@ LEADER_DX = range(8, 150, 5)
 LEADER_DY = range(-100, 101, 4)
 AXIS_VIEW = {'Z': 'v_top', 'Y': 'v_front', 'X': 'v_right'}
 TEXT_H = 2.5
-
-
-def fmt(x, dec):
-    """handbuilt-cad `dwg.fmt`: fixed decimals, trailing zeros dropped."""
-    s = '%.*f' % (dec, x)
-    if dec > 0 and '.' in s:
-        s = s.rstrip('0').rstrip('.')
-    return s
 
 
 def _view(doc, sheet, vid):
@@ -79,7 +72,7 @@ def _pick_side(box, sides, blocked, bounds):
     return sides[0]
 
 
-def _dim_args(ident, side, box, el, value, dec, tol):
+def _dim_args(ident, side, box, el, value, dec, tol, units):
     x0, y0, x1, y1 = box
     if side in ('below', 'above'):
         y = y0 if side == 'below' else y1
@@ -89,7 +82,7 @@ def _dim_args(ident, side, box, el, value, dec, tol):
         x = x0 if side == 'left' else x1
         off = DIM_OFF if side == 'left' else -DIM_OFF
         args = dict(id=ident, x1=x, y1=y0, x2=x, y2=y1, orient='v', offset=off)
-    args.update(view=el['id'], value=fmt(value, dec))
+    args.update(view=el['id'], value=num(value, units, dec))
     if tol:
         args['tol'] = tol
     return args
@@ -101,6 +94,7 @@ def overall_dims(doc, sheet, reference, blocked=(), bounds=None):
     Sides follow handbuilt `part.make_part` (width below the front view, height left of it, depth below the right
     view); a side whose strip runs into `blocked` rectangles or out of `bounds` gives way to the opposite side."""
     dec = 1 if reference else 2
+    units = (doc.properties or {}).get('units') or 'mm'      # the view lines are model mm, the text the drawing's units
     tol = {'kind': 'ref'} if reference else None
     out = []
     front = _view(doc, sheet, 'v_front')
@@ -108,14 +102,14 @@ def overall_dims(doc, sheet, reference, blocked=(), bounds=None):
         el, shown, geom, s = front
         box = drawn_box(shown, geom, s)
         u0, u1, v0, v1 = geom['extent']
-        out.append(_dim_args('ad-w', _pick_side(box, ('below', 'above'), blocked, bounds), box, el, u1 - u0, dec, tol))
-        out.append(_dim_args('ad-h', _pick_side(box, ('left', 'right'), blocked, bounds), box, el, v1 - v0, dec, tol))
+        out.append(_dim_args('ad-w', _pick_side(box, ('below', 'above'), blocked, bounds), box, el, u1 - u0, dec, tol, units))
+        out.append(_dim_args('ad-h', _pick_side(box, ('left', 'right'), blocked, bounds), box, el, v1 - v0, dec, tol, units))
     right = _view(doc, sheet, 'v_right')
     if right:
         el, shown, geom, s = right
         box = drawn_box(shown, geom, s)
         u0, u1, _v0, _v1 = geom['extent']
-        out.append(_dim_args('ad-d', _pick_side(box, ('below', 'above'), blocked, bounds), box, el, u1 - u0, dec, tol))
+        out.append(_dim_args('ad-d', _pick_side(box, ('below', 'above'), blocked, bounds), box, el, u1 - u0, dec, tol, units))
     return out
 
 
@@ -140,6 +134,7 @@ def hole_callout_jobs(doc, sheet, groups):
     """([(place_hole_callout args without x, y), tip], skipped): one callout per hole group that shows in its view.
     groups: `vieweng.holes.hole_groups`. skipped: groups with no hole drawn as a circle in their view."""
     from .project import basis_of
+    units = (doc.properties or {}).get('units') or 'mm'
     jobs, skipped = [], []
     for n, g in enumerate(groups):
         found = _view(doc, sheet, AXIS_VIEW.get(g['axis']))
@@ -172,9 +167,12 @@ def hole_callout_jobs(doc, sheet, groups):
             dirx, diry = 1.0, 1.0
         ang = math.radians(45 if dirx >= 0 else 135)
         tip = (px + rr * math.cos(ang), py + rr * math.sin(ang))
-        args = dict(id='ah-%d' % (n + 1), dia=g['dia'], depth=g['depth'], count=len(seen), view=el['id'])
-        if g.get('extra'):
-            args['extra'] = list(g['extra'])
+        rec = g['rec']
+        args = dict(id='ah-%d' % (n + 1), dia=num(rec['dia'], units), count=len(seen), view=el['id'],
+                    depth='THRU' if rec['through'] else num(rec['depth'], units, 1))
+        extra = hole_note(rec, units)[1:]
+        if extra:
+            args['extra'] = extra
         jobs.append((args, tip, dirx >= 0))
     return jobs, skipped
 
@@ -200,27 +198,31 @@ def _seg_hits(p, q, r):
     return any(crosses(p, q, a, b) for a, b in edges)
 
 
-def place_text(lines, tip, right, occupied, bounds):
+def place_text(lines, tip, right, occupied, bounds, min_dy=0.0):
     """(x, y) of a callout's shelf start: the cheapest free spot near the tip (handbuilt-cad `place_leaders`:
     distance, a 10 mm penalty for the other side, 0.2 per mm up or down, 1000 per item the text covers, 150 per
-    item the leader crosses). occupied: rectangles; bounds: (x0, y0, x1, y1) the text must stay inside."""
+    item the leader crosses). occupied: rectangles; bounds: (x0, y0, x1, y1) the text must stay inside. min_dy: the
+    text sits at least this far above or below the tip, so the leader slants."""
+    spots = sorted(((math.hypot(dx, dy) + (0 if go_right == right else 10) + abs(dy) * 0.2, dx, dy, go_right)
+                    for dx in LEADER_DX for dy in LEADER_DY if abs(dy) >= min_dy for go_right in (True, False)),
+                   key=lambda spot: spot[0])
+    blocks = [r for r in occupied if r[2] - r[0] < 200 and not (r[0] <= tip[0] <= r[2] and r[1] <= tip[1] <= r[3])]
     best = None
-    for dx in LEADER_DX:
-        for dy in LEADER_DY:
-            for go_right in (True, False):
-                tx = tip[0] + (dx if go_right else -dx)
-                ty = tip[1] + dy
-                box = _text_box(lines, tx, ty, go_right)
-                if box[0] < bounds[0] or box[1] < bounds[1] or box[2] > bounds[2] or box[3] > bounds[3]:
-                    continue
-                cost = math.hypot(dx, dy) + (0 if go_right == right else 10) + abs(dy) * 0.2
-                if best is not None and cost >= best[0]:
-                    continue
-                grown = (box[0] - 1.5, box[1] - 1.5, box[2] + 1.5, box[3] + 1.5)
-                cost += 1000 * sum(1 for r in occupied if _hits(grown, r))
-                cost += 150 * sum(1 for r in occupied
-                                  if not (r[0] <= tip[0] <= r[2] and r[1] <= tip[1] <= r[3])
-                                  and (r[2] - r[0]) < 200 and _seg_hits(tip, (tx, ty), r))
-                if best is None or cost < best[0]:
-                    best = (cost, tx, ty)
+    for cost, dx, dy, go_right in spots:       # nearest first, so nothing after the best one needs a look
+        if best is not None and cost >= best[0]:
+            break
+        tx = tip[0] + (dx if go_right else -dx)
+        ty = tip[1] + dy
+        box = _text_box(lines, tx, ty, go_right)
+        if box[0] < bounds[0] or box[1] < bounds[1] or box[2] > bounds[2] or box[3] > bounds[3]:
+            continue
+        grown = (box[0] - 1.5, box[1] - 1.5, box[2] + 1.5, box[3] + 1.5)
+        cost += 1000 * sum(1 for r in occupied if _hits(grown, r))
+        if best is not None and cost >= best[0]:
+            continue
+        leader = (min(tip[0], tx), min(tip[1], ty), max(tip[0], tx), max(tip[1], ty))
+        cost += 150 * sum(1 for r in blocks if r[0] <= leader[2] and leader[0] <= r[2] and r[1] <= leader[3]
+                          and leader[1] <= r[3] and _seg_hits(tip, (tx, ty), r))
+        if best is None or cost < best[0]:
+            best = (cost, tx, ty)
     return (best[1], best[2]) if best else (tip[0] + 10.0, tip[1] + 10.0)

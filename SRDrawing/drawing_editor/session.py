@@ -5,6 +5,7 @@ fails leaves the drawing as it was. The screen comes from the engine (sheet2d.sc
 item list as the PDF) plus the view frames and links this editor adds on top.
 """
 import copy
+import json
 import os
 import tempfile
 
@@ -32,6 +33,7 @@ ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'dele
                 'smart_dimension', 'move_annotation', 'set_dimension_units', 'delete_dimension',
                 'delete_hole_callout', 'place_center_mark', 'delete_center_mark',
                 'place_bolt_circle', 'delete_bolt_circle',   # ADR-145
+                'sheet_metal',   # one answer: material, gauge, cut or mode (ADR-158)
                 'set_dimension_tol',   # ADR-146
                 'set_arc_condition',     # ADR-137
                 'place_text_note', 'move_text_note', 'delete_text_note',   # rich-text notes, ADR-141
@@ -68,6 +70,7 @@ class Session(object):
         self.bom_note = None
         self._open_doc(doc)
         self._refresh_bom()
+        self._refresh_sheet_metal()
 
     # ---- state ----
     def _open_doc(self, doc):
@@ -88,6 +91,32 @@ class Session(object):
         return bool(self.undo_stack)
 
     # ---- BOM tied to the part files (ADR-134) ----
+    def _refresh_sheet_metal(self):
+        """The sheet metal facts of the Fusion read beside this drawing, when they are this part's (ADR-158): a changed
+        model redraws the flat pattern sheet and asks again what to do about a model that fails the checks."""
+        from sheet2d.sheetmetal import data_of
+        if not self.model_read or not self._own_read():
+            return False
+        with open(os.path.join(self.model_read, 'occurrences.json'), encoding='utf-8') as handle:
+            facts = json.load(handle).get('sheet_metal')
+        old = data_of(self.doc.get('properties'))
+        if not facts or old is None or old['facts'] == facts:
+            return False
+        self.doc = execute(self.doc, 'sheet_metal', {'facts': facts})['document']
+        self.dirty = True
+        if self.sheet_id not in [sh['id'] for sh in self.doc['sheets']]:
+            self.sheet_id = self.doc['sheets'][0]['id']      # the model lost its flat pattern: its sheet went
+        return True
+
+    def _own_read(self):
+        """True when the Fusion read beside the editor is this drawing's: made in it, or the same part number."""
+        from generate_sheet import drawing_number
+        read = self.model_read
+        pn = ((self.doc.get('properties') or {}).get('pn') or '').strip()
+        made_here = bool(self.path) and os.path.normcase(os.path.dirname(os.path.abspath(self.path))) == \
+            os.path.normcase(os.path.abspath(read))
+        return made_here or bool(pn and pn == drawing_number(read))
+
     def _refresh_bom(self):
         """Refresh every locked BOM cell from the model when this drawing belongs to the Fusion read beside it
         (same part number, or the drawing was made in that read). Typed MFR P/N stay; added, changed and removed
@@ -96,11 +125,8 @@ class Session(object):
         read = self.model_read
         if not read or not self.doc.get('bom'):
             return None      # no model beside it, or a part drawing (no BOM, ADR-121)
-        from generate_sheet import drawing_number, model_bom_rows, view_step
-        pn = ((self.doc.get('properties') or {}).get('pn') or '').strip()
-        made_here = bool(self.path) and os.path.normcase(os.path.dirname(os.path.abspath(self.path))) == \
-            os.path.normcase(os.path.abspath(read))
-        if not made_here and not (pn and pn == drawing_number(read)):
+        from generate_sheet import model_bom_rows, view_step
+        if not self._own_read():
             return None      # another design's drawing: its BOM is not this model's
         rows = model_bom_rows(read)
         if not rows:
@@ -604,6 +630,7 @@ class Session(object):
             self.source = opened['source']
             self._open_doc(opened['document'])
             self._refresh_bom()
+            self._refresh_sheet_metal()
             self.panel.start()
             self.explode.start()
             self.start_features()
@@ -721,6 +748,11 @@ class Session(object):
         if tol_units_mismatch(d.properties):
             # ADR-150 (from handbuilt-cad 2026-12-16): a tolerance note in other units than the sheet never ships.
             raise ValueError('Not saved to the vault: %s.' % tol_mismatch_text(d.properties))
+        from sheet2d.sheetmetal import release_problems
+        metal = release_problems(d.properties)
+        if metal:
+            # ADR-158 (rule 99): a sheet metal draft or as-modeled drawing is not a release drawing.
+            raise ValueError('Not saved to the vault: %s.' % '; '.join(metal))
         lost = self.model_checks()
         if lost:
             # ADR-135: a dimension whose model edge is gone would print a wrong size; fix it before the vault.
@@ -808,6 +840,7 @@ class Session(object):
         self._item_kind = None
         self._open_doc(opened['document'])
         self._refresh_bom()
+        self._refresh_sheet_metal()
         self.panel.start()
         self.explode.start()
         self.start_features()
@@ -1032,6 +1065,8 @@ class Session(object):
         from sheet2d.bomlink import review_list
         scene['bom_review'] = review_list(DrawingDocument.from_dict(self.doc))
         scene['bom_note'] = self.bom_note
+        from sheet2d.sheetmetal import summary
+        scene['sheet_metal'] = summary(self.doc.get('properties'))
         scene['model_views'] = self.panel.summary(self.doc)
         scene['explode'] = self.explode.summary(self.doc)
         from . import window
