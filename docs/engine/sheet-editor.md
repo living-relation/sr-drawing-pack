@@ -164,6 +164,7 @@ The block tolerance prints in its own box joined to the title block (`BLOCK TOLE
 | Units | Block | Angles |
 | --- | --- | --- |
 | mm | `GENERAL TOLERANCES ISO 2768-m` (`ISO 2768-c` when the process note says MJF or FFF, ADR-166), then that class's rows: linear sizes, radii and chamfers (ADR-155) | the class's rows |
+| in, 3D-printed part | `GENERAL TOLERANCES ISO 2768-c (IN INCHES)`, then the class c rows with sizes and tolerances turned into inches; no rows by decimals (ADR-168) | the class's rows |
 | in | `.X ±.1`, `.XX ±.01`, `.XXX ±.005` | `±1°` |
 | not read | none (the drawing check says the unit is missing) | none |
 

@@ -1,4 +1,4 @@
-"""ADR-168: SR Drawing works out '<vault number> <description>' and the engineer only approves it."""
+"""ADR-169: SR Drawing works out '<vault number> <description>' and the engineer only approves it."""
 import importlib
 import os
 import sys

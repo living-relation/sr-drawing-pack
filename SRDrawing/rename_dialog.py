@@ -1,4 +1,4 @@
-"""The window that shows a part's new Fusion name for the engineer to approve (ADR-168). It opens by itself inside an
+"""The window that shows a part's new Fusion name for the engineer to approve (ADR-169). It opens by itself inside an
 SR Drawing click, only when a name breaks ADR-090; it has no toolbar button. The vault number is shown and cannot be
 changed; only the description can."""
 import html

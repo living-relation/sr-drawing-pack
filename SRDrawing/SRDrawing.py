@@ -160,7 +160,7 @@ class _Created(adsk.core.CommandCreatedEventHandler):
             cfg, client = _vault_config()
             if _needs_login(client, cfg):
                 # The sparkCAD sign-in (http vault, once per Fusion session, ADR-128). No inputs = no dialog. The only
-                # other one opens by itself when a name has to change (rename_dialog, ADR-168).
+                # other one opens by itself when a name has to change (rename_dialog, ADR-169).
                 from srdp_lifecycle import vault_client
                 inputs = cmd.commandInputs
                 inputs.addTextBoxCommandInput('note', '', 'sparkCAD sign-in (your platform email): takes part numbers for '

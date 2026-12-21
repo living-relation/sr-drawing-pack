@@ -518,11 +518,11 @@ def draw_template(sheet, template, info, sheet_no, n_sheets):
             _angle_mark(sheet, x, y, w, h, (info or {}).get('projection'))
             continue
         if field == 'tol':
-            from .canvas import TOL_H, tol_lines
+            from .canvas import tol_height, tol_lines
             if not info.get('no_tolerances'):       # drawn as modeled: the block says no tolerance applies
                 sheet.txt(x + 2, y + h - 4.5, 'UNLESS OTHERWISE SPECIFIED:', h=2.2, ha='left', va='top', bold=True)
             sheet.txt(x + 2, y + min(h - 8, 43.0 * h / 52.0), '\n'.join(tol_lines(info.get('tol'))),
-                      h=TOL_H, ha='left', va='top')
+                      h=tol_height(info.get('tol')), ha='left', va='top')
             continue
         value = field_text(field, info, sheet_no, n_sheets, box.get('text') or '')
         if field == 'logo' and template.get('logo'):

@@ -2975,7 +2975,22 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_center_marks.py`. Render: project files `renders/2026-12-21-center-marks/`.
 - Reopen if: handbuilt-cad changes rule 15.
 
-## ADR-168: SR Drawing renames the Fusion design, the engineer approves (2026-12-21, Daniel)
+## ADR-168: Inch drawings of 3D-printed parts print ISO 2768-c in inches (2026-12-21, Daniel)
+- Status: Accepted. Built: `sheet2d/annotate.py` (`iso2768_inch`, `uses_iso2768`), `sheet2d/canvas.py` (`tol_height`).
+- Context: Daniel, 2026-12-21: anything that changes the template comes from handbuilt-cad and syncs here. Its 0080
+  (DRAWING-RULES 43, 58) gives inch drawings of printed parts their own block. Here they printed the machined rows
+  (.XXX ±.005), tighter than a printed part is held to on a metric drawing.
+- Decision: an inch drawing whose part is 3D printed prints the class c rows with sizes in inches to 2 decimals and
+  tolerances to 3; angle tolerances stay. The heading says `(IN INCHES)`, so the units check reads it as inches. Such a
+  drawing has no rows by decimals. An engineer's own rows, angle or text still win. Machined parts and assemblies keep
+  `.X`, `.XX`, `.XXX`.
+- The block's rows are longer in inches, so a table whose rows run a little past the box prints slightly smaller (2.0 mm
+  at least, 2.2 mm normally) before any row wraps.
+- Supersedes: in ADR-150, "inch drawings print rows by decimals" for 3D-printed parts only.
+- Tests: `tests/test_details_tables_tiers.py`. Render: project files `renders/2026-12-21-printed-inch-block/`.
+- Reopen if: handbuilt-cad changes rule 43 or 58.
+
+## ADR-169: SR Drawing renames the Fusion design, the engineer approves (2026-12-21, Daniel)
 - Status: Accepted. Built: `srdp_lifecycle/naming.py`, `rename_dialog.py`, `lifecycle_fusion.rename`, `drawing_job.py`.
 - Context: Daniel, 2026-12-21, on a design named "poop": "make it mostly automatic, so engineer just approves the change. But
   can see that the vault part number is getting used to rename it. What about getting a proper description on it too".
