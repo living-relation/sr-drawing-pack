@@ -259,7 +259,7 @@ def place_overall_dims(doc, part):
 
 
 def place_part_dimensions(doc, step):
-    """The DIMENSIONS sheet of a part: named ordinates, hole callouts and tables, slots and radii (ADR-159)."""
+    """The DIMENSIONS sheet of a part: named ordinates, hole callouts and tables, slots and radii (ADR-160)."""
     try:
         return execute(doc, 'part_dimensions', {'step': step})['document']
     except ImportError:     # no hole finder without OCP: the drawing keeps its views and overall dimensions

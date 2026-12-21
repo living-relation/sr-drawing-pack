@@ -89,7 +89,7 @@ def render_sheets(doc):
                 from .flatsheet import draw_item     # a flat pattern sheet's own marks, tables and notes (ADR-158)
                 draw_item(canvas, doc, sheet, el)
             elif kind in ('part_dims', 'part_tables'):
-                from .partdims import draw_item     # a part's dimensions sheet (ADR-159)
+                from .partdims import draw_item     # a part's dimensions sheet (ADR-160)
                 draw_item(canvas, doc, sheet, el)
             elif kind == 'bolt_circle':
                 from .boltcircle import draw_bolt_circle

@@ -95,6 +95,12 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
   of x, and a pointer to sheet 1 for the tolerances and notes. No revision table. (Scale: ADR-075; strip: ADR-155.)
 - All sheets share one sheet size and change size together.
 
+### Part dimensions (ADR-160)
+
+- A part drawing gets a Dimensions sheet after sheet 1: the views that need it, larger, with named ordinates, hole
+  callouts, hole tables, slots, bosses and corner radii, all from the model.
+- In the editor a dimension there can be renamed or hidden. A hole no standard view shows is flagged.
+
 ### Sheet metal parts (ADR-158)
 
 - One sheet metal body in the design: MATERIAL prints the gauge line, the tolerance box holds the sheet metal rows, and

@@ -1,4 +1,4 @@
-"""The DIMENSIONS sheet of a part drawing (ADR-159): named ordinates, hole callouts and tables, slots, bosses and
+"""The DIMENSIONS sheet of a part drawing (ADR-160): named ordinates, hole callouts and tables, slots, bosses and
 corner radii, kept in step with the model."""
 import json
 import math

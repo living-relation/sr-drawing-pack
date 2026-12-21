@@ -99,7 +99,7 @@ def update_views(doc, step, workers=None, features=None):
     A.reanchor(doc)
     report['notes'] = refresh_hole_notes(doc, step, features)
     from . import partdims
-    if any(sheet.get('id') == partdims.SHEET for sheet in doc.sheets):      # ADR-159: new holes and distances
+    if any(sheet.get('id') == partdims.SHEET for sheet in doc.sheets):      # ADR-160: new holes and distances
         if features is None:
             from vieweng.features3d import model_features
             features = model_features(step)

@@ -1740,7 +1740,7 @@ function dimOverlay(svg) {
   });
 }
 
-// One named dimension of the Dimensions sheet (ADR-159): its name typed in place, ours back, or hidden. The distance
+// One named dimension of the Dimensions sheet (ADR-160): its name typed in place, ours back, or hidden. The distance
 // itself always comes from the model.
 function ordMenu(o, x, y) {
   var menu = $('bom-menu');

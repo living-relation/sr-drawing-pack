@@ -27,6 +27,15 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-21 · FH-201, nine solids of FH-200 and AOI, FH-200, AOI · Dimensions sheet (ADR-160)
+- Folder: `2026-12-21-part-dimensions/`. Parts: FH-201 flange and nine solids cut from the two assembly STEPs (drawn in
+  their assembly position), a sample plate; both assemblies in full. XQ exact, third angle, size B, mm (AOI inch), home PC
+  without Fusion; the sample plate on cloud Linux under xvfb.
+- Result: all ten parts built in 1 to 18 s; assemblies unchanged (2 and 3 sheets, no layout warnings). The first run showed
+  a size line past the border, tables off the sheet, slot ends listed as holes, piled-up tags, edge breaks as
+  dimensions and long leaders; all fixed and redrawn.
+- Left: a part drawn in a tilted position has no hole callouts (BACKLOG); its drawing check does not say so yet.
+
 ## 2026-12-21 · sheet metal bracket SM-101 · flat pattern sheet (ADR-158)
 - Folder: `2026-12-21-sheet-metal/`. Model: handbuilt-cad's sample bracket built again with OCP (folded STEP) plus the
   same part's flat pattern facts; the Fusion read itself is not in this run. XQ exact, third angle, size B, inch and mm,

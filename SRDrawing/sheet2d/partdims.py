@@ -1,4 +1,4 @@
-"""The DIMENSIONS sheet of a part drawing (ADR-159; handbuilt-cad DRAWING-RULES 45, 49-55, 62-65 and 70).
+"""The DIMENSIONS sheet of a part drawing (ADR-160; handbuilt-cad DRAWING-RULES 45, 49-55, 62-65 and 70).
 
 Sheet 1 introduces the part (standard views, trimetric, overall sizes). This sheet carries the sizes that make it:
 the same front, top and right views again, at the largest standard scale that fits, each with

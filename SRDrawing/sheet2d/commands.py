@@ -157,7 +157,7 @@ COMMAND_DOCS['sheet_metal'] = (
     'the answers and the model problems.')
 
 COMMAND_DOCS['part_dimensions'] = (
-    'Dimensions sheet of a part drawing (ADR-159). step: make or refresh it from the model (ordinates, hole callouts, '
+    'Dimensions sheet of a part drawing (ADR-160). step: make or refresh it from the model (ordinates, hole callouts, '
     'hole tables, slots and radii). Or edit one ordinate: id, axis u or v, at (its distance in mm), name (null restores '
     'ours), hidden.')
 
@@ -1757,7 +1757,7 @@ def _cmd_sheet_metal(doc, args):
 
 
 def _cmd_part_dimensions(doc, args):
-    """Make or refresh a part drawing's dimensions sheet from its model, or edit one ordinate (ADR-159)."""
+    """Make or refresh a part drawing's dimensions sheet from its model, or edit one ordinate (ADR-160)."""
     from . import partdims
     if args.get('id'):
         return partdims.edit(doc, args)

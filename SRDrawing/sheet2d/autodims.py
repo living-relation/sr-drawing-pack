@@ -6,7 +6,7 @@ overall dims, `hole_callouts` placement and `place_leaders`; `drawing/asm.py` ov
 - Parts get full dimensions (ADR-006): overall width below the front view, height left of it, depth below the right
   view (handbuilt-cad `make_part`, `side_pos` 9 mm out), two decimals with trailing zeros dropped (`dwg.fmt`).
 - Assemblies get overall sizes only, as reference dimensions in parentheses, one decimal (ADR-006, `asm.py`).
-- Callout text goes to the nearest free spot (`place_leaders`). What is called out: `sheet2d.partdims` (ADR-159).
+- Callout text goes to the nearest free spot (`place_leaders`). What is called out: `sheet2d.partdims` (ADR-160).
 Plain Python.
 """
 import math
