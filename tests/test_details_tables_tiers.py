@@ -35,15 +35,23 @@ def test_default_tiers_by_units():
     assert [t['decimals'] for t in A.block_tiers({'units': 'in'})] == [1, 2, 3]
     assert A.block_tiers({}) == []   # unit unknown: no rows, no guess shown
     mm = A.block_text({'units': 'mm'})
-    assert mm.splitlines() == ['DIMENSIONS ARE IN MILLIMETERS', 'GENERAL TOLERANCES ISO 2768-m',
-                               'INTERPRET PER ASME Y14.5-2018']
+    # ISO 2768-1 tables 1 to 3, class m, printed in full (ADR-155)
+    assert mm.splitlines() == ['DIMENSIONS ARE IN MILLIMETERS', 'GENERAL TOLERANCES ISO 2768-m:',
+                               '  0.5-3 ±0.1  >3-6 ±0.1  >6-30 ±0.2', '  >30-120 ±0.3  >120-400 ±0.5  >400-1000 ±0.8',
+                               "ANGLES: ≤10 ±1°  >10-50 ±30'  >50-120 ±20'", "  >120-400 ±10'  >400 ±5'",
+                               'RADII, CHAMFERS: 0.5-3 ±0.2  >3-6 ±0.5  >6 ±1.0', 'INTERPRET PER ASME Y14.5-2018']
+    coarse = A.block_text({'units': 'mm', 'part_type': 'print_mjf'})
+    assert '>400-1000 ±2.0' in coarse and "≤10 ±1°30'" in coarse and '>6 ±2.0' in coarse
+    from sheet2d.canvas import tol_lines, tol_max_lines
+    for text in (mm, coarse):   # every row fits the box as written, no wrapping
+        assert tol_lines(text) == text.split('\n') and len(text.split('\n')) <= tol_max_lines()
     assert 'ISO 2768-m' in A.block_text({'units': 'mm', 'part_type': 'assembly'})
     assert 'ISO 2768-c' in A.block_text({'units': 'mm', 'part_type': 'print_mjf'})
     assert 'ISO 2768-c' in A.block_text({'units': 'mm', 'part_type': 'print_fff'})
     assert 'ISO 2768-c' in A.block_text({'units': 'mm', 'part_type': 'printed'})   # pre-ADR-109 pick
     assert 'ISO 2768-m' in A.block_text({'units': 'mm', 'part_type': 'router'})
-    assert 'ANGLES' not in mm   # ISO 2768 covers angles
-    assert 'ANGLES \u00b12\u00b0' in A.block_text({'units': 'mm', 'tol_angle': 2})   # an angle the engineer set
+    own = A.block_text({'units': 'mm', 'tol_angle': 2})   # an angle the engineer set replaces the ISO angle rows
+    assert 'ANGLES \u00b12\u00b0' in own and 'ANGLES:' not in own
     assert A.block_text({}) == 'INTERPRET PER ASME Y14.5-2018'
     assert 'SURFACE FINISH' not in mm + A.block_text({'units': 'in'})
     text = A.block_text({'units': 'in'})

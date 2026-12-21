@@ -27,6 +27,12 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-21 · stand-in part, small and large assembly · later-sheet strip, ISO 2768 rows (ADR-155)
+- Folder: `2026-12-21-hb-template/` (before / after). Models: the OCP stand-ins of 2026-12-17 (a sheet-template change;
+  the hub models were not run). XQ quick, third angle, size B, cloud Linux under xvfb.
+- Result: sheet 2's strip is in place; the 76-row BOM's left column holds 54 rows instead of 46; all ISO rows fit the box unwrapped;
+  no layout warnings. A view placed low on sheet 2 touched the old tolerance block and is clear now.
+
 ## 2026-12-20 · sample sheet · note flag shape (ADR-154)
 - Input: `sheet2d.sample.build_sample()` exported with `drawing_editor.exports.export_pdf`, cloud container, 300 dpi.
 - Before/after: project files `renders/2026-12-20-note-flag-shape/01-sample-before-after.png`.

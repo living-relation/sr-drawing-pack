@@ -43,7 +43,12 @@ when it differs.
 
 The block tolerance is set by the decimals on a dimension (mm: X, X.X, X.XX;
 inch: .X, .XX, .XXX). The tiers are configurable and print in their own box
-joined to the title block. The sheet size letter has its own box.
+joined to the title block. A metric drawing prints ISO 2768-1 and its class's
+rows instead (ADR-155). The sheet size letter has its own box.
+
+Sheets 2 and on carry one thin strip (10 mm) in place of the title and
+tolerance blocks: company, drawing number, REV, SIZE, SCALE, UNITS, SHEET and
+a pointer to sheet 1 for the tolerances and notes (ADR-155).
 
 A dimension that follows the block tolerance shows no tolerance text. A
 tolerance on one annotation prints only when it is tighter than, or

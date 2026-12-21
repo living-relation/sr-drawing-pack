@@ -27,6 +27,7 @@ SIZES = {
 FIELDS = (
     'project', 'title', 'pn', 'rev', 'material', 'scale', 'units', 'size',
     'sheet', 'date', 'drawn', 'approved', 'source', 'tol', 'angle', 'static', 'logo',
+    'size_letter', 'sheet1',
 )
 
 # Where the company's saved formats live on this PC until the vault serves them: <size>.json and
@@ -65,9 +66,8 @@ def format_key(size, continuation=False):
 def default_template(size='B', continuation=False):
     """The built-in format. Size B matches the title block the sheets already draw.
 
-    continuation=True is the format for sheet 2 and on (SPEC "Sheets"): drawing
-    number, description, revision, sheet n of m and the tolerance block. No
-    revision table, no material, scale or source boxes.
+    continuation=True is the format for sheet 2 and on (SPEC "Sheets"): one
+    thin strip that points to sheet 1 for the tolerances (ADR-155).
     """
     if continuation:
         return _continuation_template(size)
@@ -115,34 +115,43 @@ def default_template(size='B', continuation=False):
     }
 
 
+# Sheets 2 and on: (id, field, label, width in mm). 270 mm in all, the width of the tolerance and title blocks together.
+CONTINUATION_H = 10.0
+CONTINUATION_COLS = (
+    ('sheet1', 'sheet1', 'UNLESS OTHERWISE SPECIFIED', 92.0), ('logo', 'logo', 'COMPANY', 46.0),
+    ('pn', 'pn', 'PART / DWG NO.', 50.0), ('rev', 'rev', 'REV', 14.0), ('size', 'size_letter', 'SIZE', 12.0),
+    ('scale', 'scale', 'SCALE', 18.0), ('units', 'units', 'UNITS', 16.0), ('sheet', 'sheet', 'SHEET', 22.0),
+)
+
+
 def _continuation_template(size):
-    """Sheet 2 and on: a two-row block (description; drawing number, scale, rev, sheet) and the tolerance block.
-    SCALE is this sheet's scale (ADR-075)."""
+    """Sheet 2 and on: one thin strip, bottom right (ADR-155, handbuilt-cad DRAWING-RULES 98). It holds what ASME
+    Y14.1 asks of a continuation sheet (drawing number, scale, company, size, sheet) plus REV and UNITS, and points
+    to sheet 1 for the tolerances and notes. SCALE is this sheet's scale (ADR-075)."""
     first = default_template(size)
-    by_id = {b['id']: b for b in first['boxes']}
-    tol = dict(by_id['tol'])
-    x0 = float(by_id['logo']['x'])
-    block_w = float(by_id['logo']['w'])
-    row = float(by_id['pn']['h'])
-    y0 = float(tol['y'])
-    k = block_w / 178.0
-
-    def box(bid, x, y, w, h, field, label):
-        return {'id': bid, 'x': round(x, 3), 'y': round(y, 3), 'w': round(w, 3),
-                'h': round(h, 3), 'field': field, 'label': label}
-
-    boxes = [
-        box('title', x0, y0 + row, block_w, row, 'title', 'DESCRIPTION'),
-        box('pn', x0, y0, 82 * k, row, 'pn', 'DWG NO.'),
-        box('scale', x0 + 82 * k, y0, 28 * k, row, 'scale', 'SCALE'),
-        box('rev', x0 + 110 * k, y0, 28 * k, row, 'rev', 'REV'),
-        box('sheet', x0 + 138 * k, y0, block_w - 138 * k, row, 'sheet', 'SHEET'),
-        tol,
-    ]
+    tol = next(b for b in first['boxes'] if b['id'] == 'tol')
+    x = float(tol['x'])
+    k = (float(first['width']) - 10.0 - x) / sum(col[3] for col in CONTINUATION_COLS)
+    boxes = []
+    for bid, field, label, w in CONTINUATION_COLS:
+        boxes.append({'id': bid, 'x': round(x, 3), 'y': float(tol['y']), 'w': round(w * k, 3),
+                      'h': CONTINUATION_H, 'field': field, 'label': label})
+        x += w * k
     return {
         'size': size, 'kind': CONTINUATION, 'width': first['width'], 'height': first['height'],
         'boxes': boxes, 'logo': None,
     }
+
+
+def block_rects(template):
+    """[(name, (x0, y0, x1, y1))] of the blocks a format draws: the title block (or strip) and, when the format has
+    one, the tolerance block."""
+    groups = {}
+    for box in template.get('boxes') or []:
+        name = 'the tolerance block' if box.get('field') == 'tol' else 'the title block'
+        groups.setdefault(name, []).append(tuple(float(box[key]) for key in ('x', 'y', 'w', 'h')))
+    return [(name, (min(b[0] for b in g), min(b[1] for b in g), max(b[0] + b[2] for b in g), max(b[1] + b[3] for b in g)))
+            for name, g in groups.items()]
 
 
 def field_text(field, info, sheet_no=1, n_sheets=1, static=''):
@@ -152,6 +161,11 @@ def field_text(field, info, sheet_no=1, n_sheets=1, static=''):
         return '%s OF %s' % (sheet_no, n_sheets)
     if field == 'size':
         return str(info.get('size') or '')
+    if field == 'size_letter':
+        return str(info.get('size') or '').split(' ')[0]
+    if field == 'sheet1':
+        # Notes are named only when sheet 1 holds them and this sheet has no notes block of its own (ADR-098).
+        return 'TOLERANCES + NOTES: SEE SHEET 1' if info.get('notes_on_sheet1') else 'TOLERANCES: SEE SHEET 1'
     if field == 'project':
         return info.get('project') or ''
     if field == 'angle':
@@ -463,7 +477,7 @@ def template_svg(template, info=None, sheet_no=1, n_sheets=1):
         value = field_text(box.get('field'), info, sheet_no, n_sheets, box.get('text') or '')
         if box.get('field') == 'logo' and logo:
             value = ''          # the picture is the logo
-        bold = box.get('field') in ('logo', 'project', 'title', 'pn', 'rev', 'size')
+        bold = box.get('field') in ('logo', 'project', 'title', 'pn', 'rev', 'size', 'size_letter')
         preferred = value_size(box.get('field'), value)
         place = None if box.get('field') in ('angle', 'tol') else value_place(w, h, value, preferred, bold)
         if place:
@@ -508,7 +522,7 @@ def draw_template(sheet, template, info, sheet_no, n_sheets):
         value = field_text(field, info, sheet_no, n_sheets, box.get('text') or '')
         if field == 'logo' and template.get('logo'):
             value = ''
-        bold = field in ('logo', 'project', 'title', 'pn', 'rev', 'size')
+        bold = field in ('logo', 'project', 'title', 'pn', 'rev', 'size', 'size_letter')
         preferred = value_size(field, value)
         place = value_place(w, h, value, preferred, bold)
         if place:
