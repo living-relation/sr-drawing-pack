@@ -26,7 +26,7 @@ Do not also put a junction or a copy of `SRExport` in Fusion's `API\AddIns` fold
 - A checkbox per file type. Pick a folder once; it is remembered.
 - Files are named after the design (Fusion's ` v12` suffix dropped), so each export **overwrites in place**.
 - Optional: pick one component to export just that. DXF needs a selected sketch or flat face.
-- Every STEP gets a `<name>.bom.json` beside it with the BOM, mass properties, hole and thread data, and the source document, for the drawing sheet editor. See [docs/sidecar-schema.md](docs/sidecar-schema.md).
+- The STEP of an assembly (not of a single part) gets a `<name>.bom.json` beside it with the BOM, mass properties, hole and thread data, and the source document, for the drawing sheet editor. See [docs/sidecar-schema.md](docs/sidecar-schema.md).
 - IGES and SAT may be blocked on a non-commercial Fusion plan; the result list says so if they are.
 
 ## Requirements

@@ -2,7 +2,7 @@
 Repo: sr-drawing-pack
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: e1c487e
-Updated: 2026-12-21 -- Claude Code: ADR-155 later sheets get one thin strip, metric block prints ISO 2768 rows (HB template)
+Updated: 2026-12-21 -- Claude Code: ADR-156 SR Export BOM for assemblies only; ADR-155 later sheets get one thin strip, metric block prints ISO 2768 rows (HB template)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines
@@ -11,7 +11,7 @@ Updated: 2026-12-21 -- Claude Code: ADR-155 later sheets get one thin strip, met
 - 12-14/15 on main with this batch: section tool (140), rich notes (141), explode Use this angle (142), template and
   title block (143, 149), agent helpers + MCP (144), bolt circle + right-click menus (145), tolerance box (146),
   parts never turn (147), rev markers (148). Engineers get them with pull.cmd. Staging engine stays v0.2.0.
-- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-155; SparkCAD system map (Build plan, Phase 1)
+- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-156; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
 - Status: NONE
@@ -24,7 +24,7 @@ Updated: 2026-12-21 -- Claude Code: ADR-155 later sheets get one thin strip, met
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: full handoff in archives/STATE-handoff-sr-drawing-pack-20261211.md
-- Latest_ADR: ADR-155 (HB template: strip, ISO rows); ADR-154 (note flag = flag pentagon)
+- Latest_ADR: ADR-156 (SR Export BOM: assemblies only); ADR-155 (HB template: strip, ISO rows)
 - Last_Cleanup: 2026-12-14 @ ec02b96; workstation-core 8a66af0 (template_id da07757c9623)
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: V1

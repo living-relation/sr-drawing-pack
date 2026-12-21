@@ -53,7 +53,7 @@ class _Created(adsk.core.CommandCreatedEventHandler):
             grp = inputs.addGroupCommandInput('types', 'File types').children
             for k, label, _ in core.FORMATS:
                 grp.addBoolValueInput('t_' + k, label, True, '', k in s.get('checked', []))
-            inputs.addBoolValueInput('sidecar', 'BOM JSON next to STEP', True, '', bool(s.get('sidecar', True)))
+            inputs.addBoolValueInput('sidecar', 'BOM JSON next to STEP (assemblies only)', True, '', bool(s.get('sidecar', True)))
             inputs.addBoolValueInput('thumbs', 'Part thumbnails (isolates each part briefly)', True, '',
                                      bool(s.get('thumbnails', False)))
             sel = inputs.addSelectionInput('target', 'Component (optional)', 'Leave empty to export the whole design')
