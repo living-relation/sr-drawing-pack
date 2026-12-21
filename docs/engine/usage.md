@@ -25,7 +25,7 @@ editor. Every step in between is automatic and runs in a fixed order; none of th
    5. builds the sheet outside Fusion and opens the drawing editor.
 3. If a Fusion name does not match the vault (ADR-090), a small window opens by itself: the name now, the vault part
    number and a suggested description. Check the description and press **Rename**: Fusion's name, Part Number and
-   Description are set, and assemblies that use the part keep working (ADR-167). **Not now** still makes a draft.
+   Description are set, and assemblies that use the part keep working (ADR-168). **Not now** still makes a draft.
 4. Anything the add-in could not do (no vault, a missing description, a failed STEP) is listed under
    **Drawing checks** in the editor. The drawing is made anyway.
 

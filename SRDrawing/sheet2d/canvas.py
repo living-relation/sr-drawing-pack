@@ -675,17 +675,15 @@ def draw_leader_note(sh, el, text):
     _shelf_text(sh, tx, ty, text, tx >= ax)
 
 
-CENTER_GAP = 1.0     # ISO 128: gap between the mark's centre cross and its long dashes
-CENTER_OVER = 2.5    # the lines run this far past the circle
+CENTER_OVER = 2.5    # a bolt circle's radial lines run this far past each hole
+CMARK_FRAC = 0.6     # a centre mark's arm, as a part of the circle's radius on paper (handbuilt-cad DRAWING-RULES 15)
+CMARK_MAX = 2.5      # and never longer than this, mm
 
 
-def draw_center_mark(sh, el):
-    """ISO 128 centre mark: a small cross at the centre and chain lines past the rim both ways."""
-    x, y, r = float(el['x']), float(el['y']), float(el.get('r') or 2.0)
-    c = min(1.5, 0.3 * r + 0.5)
-    sh.line((x - c, y), (x + c, y), 'thin')
-    sh.line((x, y - c), (x, y + c), 'thin')
-    reach = r + CENTER_OVER
-    if reach > c + CENTER_GAP + 0.5:
-        for sx, sy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            sh.line((x + sx * (c + CENTER_GAP), y + sy * (c + CENTER_GAP)), (x + sx * reach, y + sy * reach), 'ctr')
+def draw_center_mark(sh, x, y, r):
+    """A centre mark: a small plain cross in the middle of a circle of paper radius `r`. It never reaches the circle
+    and nothing is drawn outside it (ADR-167, handbuilt-cad `dwg.centermark`)."""
+    arm = max(0.0, min(CMARK_FRAC * r, CMARK_MAX))
+    if arm > 0:
+        sh.line((x - arm, y), (x + arm, y), 'thin')
+        sh.line((x, y - arm), (x, y + arm), 'thin')

@@ -369,7 +369,7 @@ def _finish(doc, sheet, el, place):
 
 
 def _center_mark(doc, sheet, place, circle):
-    """An ISO center mark on a dimensioned circle, once (hole centres for location dimensions)."""
+    """A center mark on a dimensioned circle, once (hole centres for location dimensions)."""
     for el in sheet.get('elements') or []:
         c = (el.get('anchors') or {}).get('c')
         if el.get('type') == 'center_mark' and c and math.hypot(c['u'] - circle['u'], c['v'] - circle['v']) < 1e-4:

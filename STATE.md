@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: df5795b
-Updated: 2026-12-21 -- Claude Code: one Part and the Fusion rename (ADR-166, 167) next to sharp detail views (ADR-165)
+Updated: 2026-12-21 -- Claude Code: one Part and the Fusion rename (ADR-166, 168) next to smaller centre marks (ADR-167) and sharp details (ADR-165)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -10,8 +10,8 @@ Updated: 2026-12-21 -- Claude Code: one Part and the Fusion rename (ADR-166, 167
   (ADR-102, ADR-107) and runs a pinned engine release (ADR-103), v0.2.0 on staging.
 - On main: sheet metal, part Dimensions and weldment drawings from the HB template (ADR-158, 160, 161), SR Tools updates itself
   when Fusion closes (ADR-159), Save to vault browses for files (ADR-162), the new editor screen (ADR-163), one template with HB (ADR-164).
-- Work branch: sharp details (ADR-165), one universal Part with a process note (ADR-166), SR Drawing renames the Fusion design and the engineer approves (ADR-167).
-- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-167; SparkCAD system map (Build plan, Phase 1)
+- Work branch: sharp details (ADR-165), smaller centre marks (ADR-167), one universal Part with a process note (ADR-166), SR Drawing renames the Fusion design and the engineer approves (ADR-168).
+- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-168; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
 - Status: NONE
@@ -24,7 +24,7 @@ Updated: 2026-12-21 -- Claude Code: one Part and the Fusion rename (ADR-166, 167
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: generated
-- Latest_ADR: ADR-167 (rename in Fusion), ADR-166 (one Part), ADR-165 (sharp detail views)
+- Latest_ADR: ADR-168 (rename in Fusion), ADR-167 (centre marks), ADR-166 (one Part)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id da07757c9623
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y5

@@ -1,4 +1,4 @@
-"""Rename in Fusion (ADR-167, Daniel 2026-12-21): when a made part's Fusion name breaks ADR-090, SR Drawing works out
+"""Rename in Fusion (ADR-168, Daniel 2026-12-21): when a made part's Fusion name breaks ADR-090, SR Drawing works out
 `<vault number> <description>` by itself and the engineer only approves it.
 
 The description comes from the model, best clue first: Fusion's Description, the component's own name, the parts and

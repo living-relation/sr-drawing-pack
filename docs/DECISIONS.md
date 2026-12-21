@@ -2964,7 +2964,18 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_part_guess_and_browse.py`, `tests/test_part_type_and_own_python.py`, `tests/test_lifecycle_package.py`.
 - Reopen if: the shop needs to filter parts by process rather than by the files they carry.
 
-## ADR-167: SR Drawing renames the Fusion design, the engineer approves (2026-12-21, Daniel)
+## ADR-167: Centre marks are a small cross inside the circle (2026-12-21, Daniel)
+- Status: Accepted. Built: `sheet2d/canvas.py` (`draw_center_mark`), `viewsheet.py`, `render.py`.
+- Context: Daniel, 2026-12-21: "need to make circle center marks and lines smaller. they take up too much space in the view.
+  keep them "inside" the middle of the circle". handbuilt-cad leads the template and changed first (0079, DRAWING-RULES 15).
+- Decision: a thin solid cross, each arm 0.6 x the circle's radius on paper and 2.5 mm at most. Holes, arcs of 150 degrees or
+  more and the marks a dimension or hole callout adds all look the same. Circles that share a centre get one size, from the
+  smallest. Bolt circle centrelines are not centre marks and do not change.
+- Supersedes: the size and line of the centre marks in ADR-121 and the "ISO 128 centre mark" of ADR-135's smart dimension.
+- Tests: `tests/test_center_marks.py`. Render: project files `renders/2026-12-21-center-marks/`.
+- Reopen if: handbuilt-cad changes rule 15.
+
+## ADR-168: SR Drawing renames the Fusion design, the engineer approves (2026-12-21, Daniel)
 - Status: Accepted. Built: `srdp_lifecycle/naming.py`, `rename_dialog.py`, `lifecycle_fusion.rename`, `drawing_job.py`.
 - Context: Daniel, 2026-12-21, on a design named "poop": "make it mostly automatic, so engineer just approves the change. But
   can see that the vault part number is getting used to rename it. What about getting a proper description on it too".

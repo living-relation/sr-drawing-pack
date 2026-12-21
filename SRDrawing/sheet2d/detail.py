@@ -266,10 +266,10 @@ def clip_lines(lines, boundary):
         pts = _line_points(line)
         if len(pts) < 2:
             continue
+        if all(inside(x, y) for x, y in pts):
+            out.append(line)
+            continue
         if boundary.get('boundary') == 'profile':
-            if all(inside(x, y) for x, y in pts):
-                out.append(line)
-                continue
             runs = _clip_polygon(pts, poly, step)
         else:
             runs = _clip_circle(pts, m, r)

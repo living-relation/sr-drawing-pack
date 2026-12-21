@@ -134,7 +134,7 @@ COMMAND_DOCS = {
     'smart_preview': 'What smart_dimension would place for these picks and at, as SVG for the editor\'s live preview (ADR-137). Changes nothing; wait says why when a second pick is needed.',
     'set_arc_condition': 'Where a distance dimension meets a circle or arc (ADR-137, SOLIDWORKS arc condition): id, end p1 or p2, cond center, min (near side) or max (far side).',
     'snap_at': 'What a smart-dimension click at x, y would pick (sheet mm), what it is recognised as and whether one pick is enough (alone). Changes nothing.',
-    'place_center_mark': 'Put an ISO center mark on the circle or arc at x, y of a view.',
+    'place_center_mark': 'Put a center mark (a small cross) on the circle or arc at x, y of a view.',
     'set_dimension_tol': 'A dimension\'s own tolerance (ADR-146): tol null for the general tolerance, or {kind: pm (value), dev (plus, minus), limits (plus, minus or upper, lower), basic, ref, fit (cls like H7, g6 or H7/g6; show fit, fit_tol or tol_only; upper and lower signed deviations, typed)}; optional decimals.',
     'place_bolt_circle': 'Bolt circle centerline (ADR-145): picks, 3 or more sheet points [{x, y}] on holes of one view; a chain circle through their centres, a centre cross and a radial chain line through each hole. Follows the view.',
     'delete_bolt_circle': 'Delete a bolt circle centerline. Args: id.',
