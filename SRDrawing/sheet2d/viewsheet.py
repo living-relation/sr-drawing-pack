@@ -232,6 +232,8 @@ def draw_view_lines(sh, el, geom, scale, caption=None, min_mm=MIN_LINE_MM, small
         lines = list(cache[hkey]) + list(lines)
     from sheet2d.engines.curves import arc_points, segments_for
     for line in lines:
+        if line['style'] == 'bend':
+            continue        # a flat pattern's bend line is drawn with its overrun and tag (sheet2d.flatsheet)
         sty = STYLE.get(line['style'], 'thin')
         if line['kind'] == 'circle':
             c = line['c']
@@ -245,7 +247,7 @@ def draw_view_lines(sh, el, geom, scale, caption=None, min_mm=MIN_LINE_MM, small
         else:
             pts = line['pts']
         sh.pl([(cx + (p[0] - uc) * s, cy + (p[1] - vc) * s) for p in pts], sty)
-    if el.get('center_marks', True) and geom.get('name') in ORTHO_VIEWS and not geom.get('hatch'):
+    if el.get('center_marks', True) and geom.get('name') in ORTHO_VIEWS + ('flat',) and not geom.get('hatch'):
         for (mu, mv), r, arc in center_marks(lines, s):
             draw_center_mark(sh, (cx + (mu - uc) * s, cy + (mv - vc) * s), r * s, arc)
     if el.get('kind') == 'exploded':

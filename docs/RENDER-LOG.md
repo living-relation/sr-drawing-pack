@@ -27,6 +27,13 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-21 · sheet metal bracket SM-101 · flat pattern sheet (ADR-158)
+- Folder: `2026-12-21-sheet-metal/`. Model: handbuilt-cad's sample bracket built again with OCP (folded STEP) plus the
+  same part's flat pattern facts; the Fusion read itself is not in this run. XQ exact, third angle, size B, inch and mm,
+  cloud Linux under xvfb.
+- Result: sheet 1 and the FLAT PATTERN sheet with no layout warnings in both units; without its bend reliefs the part
+  prints as a marked draft with both missing reliefs numbered. Editor questions clicked through in Chromium.
+
 ## 2026-12-21 · stand-in part, small and large assembly · later-sheet strip, ISO 2768 rows (ADR-155)
 - Folder: `2026-12-21-hb-template/` (before / after). Models: the OCP stand-ins of 2026-12-17 (a sheet-template change;
   the hub models were not run). XQ quick, third angle, size B, cloud Linux under xvfb.

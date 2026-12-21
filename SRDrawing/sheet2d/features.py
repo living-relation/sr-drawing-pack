@@ -29,16 +29,18 @@ ISO_FINE = (0.2, 0.25, 0.35, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0)
 
 
 def num(value_mm, units, decimals=None):
-    """A length printed in the drawing's units: trailing zeros dropped in mm (at most `decimals`), three decimals
-    in inches (ASME), whatever the mm rounding."""
+    """A length printed in the drawing's units: in mm at most `decimals` (2) with trailing zeros dropped but never
+    fewer than one (50.0, as handbuilt-cad prints it; ADR-158), three decimals in inches (ASME)."""
     v = from_mm(value_mm, units)
     if units_of(units) == 'in':
         d = 3
         text = '%.*f' % (d, v)
         return text[1:] if text.startswith('0.') else text
     d = 2 if decimals is None else int(decimals)
-    text = ('%.*f' % (d, v)).rstrip('0').rstrip('.')
-    return text or '0'
+    text = '%.*f' % (max(1, d), v)
+    while text.endswith('0') and text[-2] != '.':
+        text = text[:-1]
+    return text
 
 
 def iso_thread(major, pitch, internal=True):

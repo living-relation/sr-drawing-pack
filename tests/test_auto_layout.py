@@ -4,7 +4,7 @@ import math
 
 import pytest
 
-from sheet2d.autodims import fmt, overall_dims, place_text
+from sheet2d.autodims import overall_dims, place_text
 from sheet2d.autodraft import PointGrid, choose_anchors, on_line_candidates
 from sheet2d.callouts import balloon_counts, crosses, layout_balloons, untangle
 from sheet2d.commands import execute
@@ -58,10 +58,11 @@ def test_candidates_snap_to_lines_and_anchors_keep_apart():
 
 # --- dimensions (part.make_part, ADR-006 / ADR-086) ----------------------------------------------------------------
 
-def test_fmt_matches_handbuilt():
-    assert fmt(120.0, 2) == '120'
-    assert fmt(37.8, 2) == '37.8'
-    assert fmt(306.25, 1) in ('306.2', '306.3')
+def test_metric_sizes_never_print_a_bare_whole_number():
+    from sheet2d.features import num
+    assert num(120.0, 'mm', 2) == '120.0'
+    assert num(37.8, 'mm', 2) == '37.8'
+    assert num(306.25, 'mm', 1) in ('306.2', '306.3')
 
 
 def _doc_with_views():
@@ -85,8 +86,38 @@ def test_part_gets_full_overall_dims_assembly_gets_reference_only():
     assert [a['id'] for a in part] == ['ad-w', 'ad-h', 'ad-d']
     assert all('tol' not in a for a in part)
     assert all(a['tol'] == {'kind': 'ref'} for a in asm)
-    assert part[0]['value'] == '120' and part[0]['offset'] < 0       # width below the front view
+    assert part[0]['value'] == '120.0' and part[0]['offset'] < 0       # width below the front view
     assert part[1]['orient'] == 'v' and part[1]['offset'] > 0          # height left of it
+
+
+def test_overall_dims_print_inches_on_an_inch_drawing():
+    from sheet2d.model import DrawingDocument
+    doc = execute(_doc_with_views(), 'set_drawing_units', {'units': 'in', 'source': 'fusion'})['document']
+    d = DrawingDocument.from_dict(doc)
+    assert [a['value'] for a in overall_dims(d, d.sheets[0], reference=False)] == ['4.724', '1.575', '2.362']
+
+
+def test_automatic_hole_callouts_print_the_drawings_units(tmp_path, monkeypatch):
+    monkeypatch.setenv('SRDP_CACHE', str(tmp_path / 'cache'))
+    from sheet2d.autodims import hole_callout_jobs
+    from sheet2d.model import DrawingDocument
+    from sheet2d.viewsheet import register_view_geometry
+    from vieweng.holes import hole_groups
+    groups = hole_groups(_plate_step(tmp_path))
+    circles = [{'kind': 'circle', 'c': c, 'r': r, 'style': 'vis'}
+               for c, r in (((15.0, 20.0), 6.0), ((35.0, 20.0), 6.0), ((60.0, 20.0), 2.0))]
+    key = register_view_geometry('autolayout:top', {'name': 'top', 'extent': (0.0, 80.0, 0.0, 40.0), 'lines': circles})
+    got = {}
+    for units in ('mm', 'in'):
+        doc = execute(_doc_with_views(), 'place_view', {'sheet': 's1', 'id': 'v_top', 'x': 60, 'y': 150, 'w': 80, 'h': 40,
+                                                        'geom': key})['document']
+        doc = execute(doc, 'set_drawing_units', {'units': units, 'source': 'fusion'})['document']
+        d = DrawingDocument.from_dict(doc)
+        jobs, skipped = hole_callout_jobs(d, d.sheets[0], groups)
+        assert not skipped
+        got[units] = [(a['count'], a['dia'], a['depth'], a.get('extra')) for a, _tip, _right in jobs]
+    assert got['mm'] == [(2, '6.6', 'THRU', ['⌴ ⌀12.0 ↧ 3.0']), (1, '4.0', '5.0', None)]
+    assert got['in'] == [(2, '.260', 'THRU', ['⌴ ⌀.472 ↧ .118']), (1, '.157', '.197', None)]
 
 
 def test_dimension_moves_to_the_free_side_when_blocked():
