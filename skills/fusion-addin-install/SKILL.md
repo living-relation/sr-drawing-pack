@@ -47,8 +47,9 @@ Fusion loads `SRDrawing` straight from this repo's clone through ONE Fusion link
 - Work-PC jobs run under keep-awake. Never run Fusion on DRG-Laptop.
 
 ## 3. Update
-`git pull --ff-only` in the clone (or double-click `pull.cmd`), then restart Fusion or Stop / Run the add-in in
-Shift+S (a person does this; agents do not call stop / run).
+Automatic (ADR-159): SR Drawing downloads the latest `main` while Fusion is open and moves the clone forward once Fusion
+and the drawing editor are closed. By hand: close Fusion, then `pull.cmd` (`git pull --ff-only`). Never pull while Fusion
+is open: it would run old add-in code with new engine files.
 
 ## 4. Rename or move the clone
 Unlink the old entry (or mark it removed with Fusion closed), then link the new `SRDrawing` folder once. Re-check

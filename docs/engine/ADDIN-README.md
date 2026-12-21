@@ -11,7 +11,7 @@ this repo's engine and opens it in the drawing editor (ADR-072). It does not use
 
 Fusion does not pick up new code until the add-in restarts: restart Fusion, or press **Shift+S**, open **Add-Ins**, and **Stop** then **Run**.
 
-To update, double-click `pull.cmd` in the repo folder. It runs `git pull --ff-only` on this clone only, then reminds you to restart the add-in. Nothing updates on its own: Fusion does not check add-ins for updates, so pull, then restart the add-in.
+SR Tools updates itself (ADR-159). While Fusion is open it downloads the latest version in the background; once Fusion and the drawing editor are closed it switches to it, so the next Fusion start has it. If updating fails for three days, Fusion says so at start and tells you what to do: close Fusion, double-click `pull.cmd` in the repo folder (it runs `git pull --ff-only` on this clone only), and start Fusion again. Use `pull.cmd` the same way to update at once.
 
 To add it, in Fusion press **Shift+S**, click the **+** at the top of the Scripts and Add-Ins list, choose **Script or add-in from device**, and pick the `SRDrawing` folder in this clone. Then select **SR Drawing**, tick **Run on Startup**, and click **Run**.
 
