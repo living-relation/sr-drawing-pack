@@ -41,7 +41,8 @@ SMALL_FEATURE_MM = 3.0  # a feature smaller than this on paper keeps only its ou
 REGION = (16.0, 67.0, PW - 16.0, PH - 16.0)
 GAP = 16.0           # between views, room for dimensions
 CAPTION_ROOM = 9.0   # under a view that prints a caption
-STYLE = {'vis': 'vis', 'thin': 'thin', 'ctr': 'ctr', 'hid': 'hid', 'tand': 'tand', 'thr': 'thr', 'expl': 'expl'}
+# 'thin' (and 'tand' in older drawing files) is a tangent edge: always dashed (ADR-164)
+STYLE = {'vis': 'vis', 'thin': 'tan', 'ctr': 'ctr', 'hid': 'hid', 'tand': 'tan', 'thr': 'thr', 'expl': 'expl'}
 
 _GEOM = {}
 _STALE = {}
@@ -50,8 +51,8 @@ _STALE = {}
 def register_view_geometry(key, view):
     """Keep a view's lines (model units) for render.py. Returns key.
 
-    Also kept: the display the lines were made with (style, quality, tangent; sheet2d.engines, ADR-074) and,
-    for a shaded-with-edges view, its shaded picture ('shade', sheet2d.picture).
+    Also kept: the display the lines were made with (style, quality; sheet2d.engines, ADR-074) and,
+    for a shaded view, its shaded picture ('shade', sheet2d.picture).
     """
     buf = view.get('buf')
     px = view.get('px_per_model_mm')
@@ -59,7 +60,6 @@ def register_view_geometry(key, view):
                   'px_per_model_mm': buf[3] if buf else px,
                   'style': view.get('style') or 'visible',
                   'quality': view.get('quality') or 'high',
-                  'tangent': view.get('tangent') or 'visible',
                   'shade': view.get('shade'),
                   'threads': list(view.get('threads') or []),
                   'small_pct': view.get('small_pct'),
@@ -98,13 +98,12 @@ def view_stale(key):
 
 def project_display(step, name, el, small_pct=None):
     """One view of the STEP for view element `el`, drawn with exact lines (XQ) in the element's display: its
-    mode, quality and tangent setting (ADR-074). The STEP read and its triangles and edges are cached by the
+    mode and quality (ADR-074). The STEP read and its triangles and edges are cached by the
     file's fingerprint, so only the view itself is drawn again."""
     from .engines import display_of, get_engine
-    style, quality, tangent = display_of(el)
+    style, quality = display_of(el)
     views, _timing = get_engine('xq').project_views((name,), step=step, styles={name: style},
-                                                    qualities={name: quality}, tangents={name: tangent},
-                                                    small_pct=small_pct)
+                                                    qualities={name: quality}, small_pct=small_pct)
     view = dict(views[name])
     view['name'] = name
     return view
@@ -207,6 +206,42 @@ def thin_small_features(lines, scale, min_mm=MIN_LINE_MM, small_mm=SMALL_FEATURE
     return kept, len(lines) - len(kept)
 
 
+def merge_tangent_lines(lines, scale):
+    """Straight tangent edges that lie on each other on paper become one line. Two dashed lines out of step fill each
+    other's gaps and read as solid (wireframe draws every edge, so a part's near and far edges often coincide)."""
+    import math
+    tol = 0.02 / max(float(scale or 1.0), 1e-9)     # paper mm
+    groups, out = {}, []
+    for line in lines:
+        pts = line.get('pts') or []
+        tangent = line.get('style') in ('thin', 'tand') or line.get('tangent')
+        if not tangent or line.get('hatch') or line.get('kind') != 'poly' or len(pts) != 2:
+            out.append(line)
+            continue
+        (x0, y0), (x1, y1) = sorted((float(p[0]), float(p[1])) for p in pts)
+        length = math.hypot(x1 - x0, y1 - y0)
+        if length <= tol:
+            out.append(line)
+            continue
+        c, s = (x1 - x0) / length, (y1 - y0) / length
+        if c < 1e-9:
+            c, s = 0.0, 1.0
+        key = (round(math.atan2(s, c), 4), round((y0 * c - x0 * s) / tol))
+        groups.setdefault(key, []).append((x0 * c + y0 * s, x1 * c + y1 * s, (x0, y0), (x1, y1), line))
+    for runs in groups.values():
+        runs.sort(key=lambda r: r[0])
+        cur = list(runs[0])
+        for run in runs[1:]:
+            if run[0] <= cur[1] + tol:
+                if run[1] > cur[1]:
+                    cur[1], cur[3] = run[1], run[3]
+            else:
+                out.append(dict(cur[4], pts=[cur[2], cur[3]]))
+                cur = list(run)
+        out.append(dict(cur[4], pts=[cur[2], cur[3]]))
+    return out
+
+
 def draw_view_lines(sh, el, geom, scale, caption=None, min_mm=MIN_LINE_MM, small_mm=SMALL_FEATURE_MM):
     """The view's visible lines, centred in its frame at `scale`, then its caption.
 
@@ -221,9 +256,13 @@ def draw_view_lines(sh, el, geom, scale, caption=None, min_mm=MIN_LINE_MM, small
     cache = geom.setdefault('_thinned', {})
     if key not in cache:
         cache.clear()
-        cache[key] = thin_small_features(geom['lines'], s, min_mm, small_mm)
+        kept, left_out = thin_small_features(geom['lines'], s, min_mm, small_mm)
+        cache[key] = merge_tangent_lines(kept, s), left_out
     lines, dropped = cache[key]
-    if geom.get('hatch'):
+    plain = el.get('style') == 'shaded_plain'      # Shaded: the picture and no lines at all (ADR-164)
+    if plain:
+        lines = []
+    elif geom.get('hatch'):
         # Section views (ADR-117): hatch the cut faces at a paper spacing, so it reads the same at any scale.
         hkey = ('hatch', round(s, 9))
         if hkey not in cache:
@@ -234,7 +273,7 @@ def draw_view_lines(sh, el, geom, scale, caption=None, min_mm=MIN_LINE_MM, small
     for line in lines:
         if line['style'] == 'bend':
             continue        # a flat pattern's bend line is drawn with its overrun and tag (sheet2d.flatsheet)
-        sty = STYLE.get(line['style'], 'thin')
+        sty = 'thin' if line.get('hatch') else 'tan' if line.get('tangent') else STYLE.get(line['style'], 'thin')
         if line['kind'] == 'circle':
             c = line['c']
             r = line['r'] * s
@@ -582,8 +621,8 @@ def _plan(extents, names, rev, sheet_scale, view_scales, projection):
 
 
 def _view_args(n, frame, gkey, scales, sv, projection, display=None):
-    """place_view arguments for a generated view. display: (style, quality, tangent); a default style or
-    tangent setting is not written."""
+    """place_view arguments for a generated view. display: (style, quality); a default style is not
+    written."""
     args = dict(id='v_' + n, sheet='s1', x=frame[0], y=frame[1], w=frame[2], h=frame[3],
                 label=n.upper(), geom=gkey)
     if abs(scales[n] - sv) > 1e-12:
@@ -592,7 +631,7 @@ def _view_args(n, frame, gkey, scales, sv, projection, display=None):
     if link:
         args['link'] = link
     from .engines import DEFAULT_DISPLAY
-    for field, value in zip(('style', 'quality', 'tangent'), display or ()):
+    for field, value in zip(('style', 'quality'), display or ()):
         # The quality is always given: left out, the view would take the drawing's View quality (ADR-077),
         # not the quality its lines were made at.
         if value and (value != DEFAULT_DISPLAY[field] or field == 'quality'):
@@ -601,7 +640,7 @@ def _view_args(n, frame, gkey, scales, sv, projection, display=None):
 
 
 def build_step_sheet(step, title, key='step', source=None, date='', draft=1, mode='exact',
-                     sheet_scale=None, view_scales=None, projection='third', styles=None, tangents=None,
+                     sheet_scale=None, view_scales=None, projection='third', styles=None,
                      qualities=None, workers=None, small_pct=None, units=None):
     """(drawing dict, report). Front, top, right and trimetric views of a STEP file on one size B sheet.
 
@@ -612,15 +651,14 @@ def build_step_sheet(step, title, key='step', source=None, date='', draft=1, mod
     Lines, high quality) or 'quick' (Quick Look, draft quality) for every view
     unless qualities says otherwise ({'top': 'draft'}). styles gives views a
     display mode ({'right': 'wireframe'}, ADR-074); every other view is
-    'visible' (hidden lines removed). tangents: True, False, 'dashed', or a
-    map of view name to tangent setting; None (the default) shows them (ADR-084). The STEP read is cached by its hash,
+    'visible' (hidden lines removed). The STEP read is cached by its hash,
     so a second build of the same file skips it.
     """
     from .engines import get_engine
     t0 = time.perf_counter()
     names = VIEW_NAMES
     projection = check_projection(projection)
-    views, timing = get_engine('xq').project_views(names, step=step, mode=mode, tangents=tangents,
+    views, timing = get_engine('xq').project_views(names, step=step, mode=mode,
                                                    styles=styles, qualities=qualities, workers=workers,
                                                    small_pct=small_pct)
     extents = {n: views[n]['extent'] for n in names}
@@ -642,7 +680,7 @@ def build_step_sheet(step, title, key='step', source=None, date='', draft=1, mod
         view = dict(views[n])
         view['name'] = n
         gkey = register_view_geometry('%s:%s' % (key, n), view)
-        display = (view.get('style'), view.get('quality'), view.get('tangent'))
+        display = (view.get('style'), view.get('quality'))
         run('place_view', **_view_args(n, plan['frames'][n], gkey, scales, sv, projection, display))
         report['views'].append({'name': n, 'seconds': view.get('seconds'), 'thread_s': view.get('thread_s'),
                                 'lines': len(view['lines']),
@@ -653,7 +691,7 @@ def build_step_sheet(step, title, key='step', source=None, date='', draft=1, mod
 
 def refresh_views(doc, step, workers=None):
     """Project again, from the STEP, every view whose lines are missing or drawn with another display
-    (mode, quality or tangent edges; ADR-074) or another small-part cutoff (ADR-114).
+    (mode or quality; ADR-074) or another small-part cutoff (ADR-114).
     While the engine runs, and if it fails, those views count as out of date (mark_view_stale), so detail views
     linked to them draw blank with "Out of date" instead of old lines.
 
@@ -682,10 +720,9 @@ def refresh_views(doc, step, workers=None):
     names = tuple(dict.fromkeys(name for _el, name, _w in todo))
     styles = {name: want[0] for _el, name, want in todo}
     qualities = {name: want[1] for _el, name, want in todo}
-    tangents = {name: want[2] for _el, name, want in todo}
     for el, _name, _want in todo:
         mark_view_stale(el['geom'])
-    views, _timing = get_engine('xq').project_views(names, step=step, tangents=tangents, styles=styles,
+    views, _timing = get_engine('xq').project_views(names, step=step, styles=styles,
                                                     qualities=qualities, workers=workers, small_pct=pct)
     done = []
     for el, name, _want in todo:

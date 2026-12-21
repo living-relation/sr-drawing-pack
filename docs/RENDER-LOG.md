@@ -22,10 +22,16 @@ fields from file properties and the signed-in user's initials.
   (PR #74) the SR Drawing button uses it too. `mesh` = the button path before PR #74 (`build_view_sheet` →
   `sheet2d.project.project_view`, Fusion 'low' mesh), now deleted; it appears only in older entries.
 - Quality: `exact` (high) or `quick` (draft). Style: `visible` (hidden lines removed), `hidden_dashed`, `wireframe`,
-  `shaded`. Tangents: `visible`, `hidden`, `dashed`.
+  `shaded`, `shaded_plain`. Tangents: always dashed since ADR-164; `visible`, `hidden`, `dashed` in older entries.
 - Views on every sheet: front, top, right, trimetric. Sheet B (11x17). Scale 1:3 unless noted.
 
 ---
+
+## 2026-12-21 · FH-201, FH-200, AOI, sample bracket · one template with handbuilt-cad (ADR-164)
+- Folder: `2026-12-21-view-modes/`. Code 768c910. The bracket (cloud) in all five view modes; the three set models drawn
+  on the home PC from STEP and saved views, no Fusion.
+- Result: tangent edges dashed in every view, Shaded has no lines, sheets and BOM as before (FH-200 2 sheets, 13.1 s;
+  AOI 3 sheets, 45.9 s; no layout warnings). Found and fixed: tangent edges lying on each other read as a solid line.
 
 ## 2026-12-21 · FH-201, FH-200, AOI · editor screen and Model views pictures (ADR-163)
 - Folder: `2026-12-21-editor-polish/`. The three test STEPs (FH-201 = the flange solid cut from FH-200), a stand-in enclosure and

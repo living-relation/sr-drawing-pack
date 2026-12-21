@@ -19,7 +19,7 @@ import math
 import os
 import time
 
-from sheet2d.engines import VIEW_STYLES, small_part_pct
+from sheet2d.engines import SHADED, VIEW_STYLES, small_part_pct
 from sheet2d.engines.curves import analytic_curve, bridge_gaps, fit_chain
 from vieweng.window import _draw_depth, _offscreen_window
 from vieweng import tidy as _tidy
@@ -59,8 +59,7 @@ class XqEngine(object):
         if mode not in ('exact', 'quick'):
             raise ValueError('XQ mode must be exact or quick')
         return _render(step, tuple(names), workers=opts.get('workers'), mode=mode,
-                       tangents=opts.get('tangents'), styles=opts.get('styles'),
-                       qualities=opts.get('qualities'), small_pct=opts.get('small_pct'))
+                       styles=opts.get('styles'), qualities=opts.get('qualities'), small_pct=opts.get('small_pct'))
 
 
 def _imports(name):
@@ -287,7 +286,7 @@ def _save_facts(sha, lo, hi):
 
 
 # Finished views, kept by everything that decides their lines: the saved build's key, the view's name, display mode,
-# tangent setting, quality and depth size, and the engine's own code. Changing one view's display, adding a view the
+# quality and depth size, and the engine's own code. Changing one view's display, adding a view the
 # drawing had before, undo, reopening the drawing or the next SR Drawing click on the same model takes the other views
 # from here instead of drawing them again: the same lines, because they are the lines that were drawn. In memory for
 # the editor; on disk (newest VIEW_DISK_KEEP) for the next session. VIEW_TAG: a new layout of the stored view.
@@ -324,10 +323,10 @@ def _code_stamp():
     return _CODE_STAMP[0]
 
 
-def _view_key(build_key, name, style, tangent, quality, res):
+def _view_key(build_key, name, style, quality, res):
     import hashlib
-    text = '%s|%s|%s|%s|%s|%s|%s|%d|%s|%s' % (build_key, BUILD_TAG, VIEW_TAG, name, style, tangent, quality, res,
-                                              _code_stamp(), cache_dir())
+    text = '%s|%s|%s|%s|%s|%s|%d|%s|%s' % (build_key, BUILD_TAG, VIEW_TAG, name, style, quality, res,
+                                           _code_stamp(), cache_dir())
     return hashlib.sha256(text.encode('utf-8')).hexdigest()[:32]
 
 
@@ -501,29 +500,6 @@ def _read_xcaf(path):
     return compound, names
 
 
-def _tangent_setting(name, tangents):
-    """'visible', 'hidden' or 'dashed' for this view (ADR-074). tangents is True (visible), False (hidden),
-    one setting for every view, or a map of view name to any of those. None, or a view the map leaves out,
-    takes the default (visible, ADR-084)."""
-    from sheet2d.engines import DEFAULT_DISPLAY, TANGENTS
-    value = tangents.get(name) if isinstance(tangents, dict) else tangents
-    if value is None:
-        return DEFAULT_DISPLAY['tangent']
-    if value is True:
-        return 'visible'
-    if value is False:
-        return 'hidden'
-    if value in TANGENTS:
-        return value
-    raise ValueError('tangents must be true, false, one of %s, or a map of view name to those'
-                     % ', '.join(TANGENTS))
-
-
-def _show_tangents(name, tangents):
-    """Tangent edges are drawn unless this view asks to hide them."""
-    return _tangent_setting(name, tangents) != 'hidden'
-
-
 def _view_quality(name, qualities, mode):
     """'draft' (Quick Look) or 'high' (Exact Lines) for this view; mode sets the default."""
     from sheet2d.engines import QUALITIES
@@ -579,13 +555,12 @@ def _view_job(args):
     return name, views[name], timing
 
 
-def _render(step, names, workers=None, mode='exact', tangents=None, styles=None, qualities=None, small_pct=None,
+def _render(step, names, workers=None, mode='exact', styles=None, qualities=None, small_pct=None,
             given=None, _in_worker=False, _facts=None):
     """given (section views, ADR-117): {'shape', 'key', 'bases': {name: (toward, right, up)}, 'threads',
     'cutoff'} draws an already cut shape from its own directions instead of reading `step`."""
     import time
     import numpy as np
-    from sheet2d.engines import apply_tangent
     from sheet2d.project import VIEW_NAMES, _basis as _named_basis
     bases = (given or {}).get('bases') or {}
 
@@ -594,7 +569,6 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
 
     t0 = time.perf_counter()
     view_styles = {name: _view_style(name, styles) for name in names}
-    view_tangents = {name: _tangent_setting(name, tangents) for name in names}
     view_qualities = {name: _view_quality(name, qualities, mode) for name in names}
     if given:
         sha = given['key']
@@ -672,8 +646,7 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
     view_keys = {}
     if not (given or _in_worker) and os.environ.get('SRDP_VIEW_REUSE', '1') != '0':
         for name in names:
-            view_keys[name] = _view_key(key, name, view_styles[name], view_tangents[name], view_qualities[name],
-                                        view_res[name])
+            view_keys[name] = _view_key(key, name, view_styles[name], view_qualities[name], view_res[name])
             tv = time.perf_counter()
             view = _load_view(view_keys[name])
             if view is not None:
@@ -682,7 +655,7 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
     todo = [name for name in names if name not in stored]
     width = 1 if (given or _in_worker) else _view_workers(todo, workers, len(F))
     if width > 1:
-        opts = {'mode': mode, 'tangents': tangents, 'styles': styles, 'qualities': qualities, 'small_pct': small_pct,
+        opts = {'mode': mode, 'styles': styles, 'qualities': qualities, 'small_pct': small_pct,
                 'workers': 1}
         t_views = time.perf_counter()
         with _process_pool(width) as pool:
@@ -720,7 +693,7 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
         ext_r = float(np.ptp(corners @ r))
         ext_u = float(np.ptp(corners @ u))
         style = view_styles[name]
-        zb, to_win, dz, px, shade = depth.render(c, r, u, ext_r, ext_u, view_res[name], shaded=style == 'shaded')
+        zb, to_win, dz, px, shade = depth.render(c, r, u, ext_r, ext_u, view_res[name], shaded=style in SHADED)
         use_points, use_counts, use_tangent, use_analytic, masks = _with_hardware_outline(
             points, counts, tangent, analytic, hardware, r, u)
         use_points, use_counts, use_tangent, use_analytic = _with_facet_outline(
@@ -734,8 +707,7 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
         lines = _view_lines(
             V, F, CN, use_points, use_counts, use_tangent, use_analytic,
             c, r, u, zb, to_win, dz, px, defl, name, view_qualities[name] == 'high',
-            show_tangents=view_tangents[name] != 'hidden', masks=masks,
-            span=max(ext_r, ext_u), wire=style == 'wireframe', hidden=style == 'hidden_dashed',
+            masks=masks, span=max(ext_r, ext_u), wire=style == 'wireframe', hidden=style == 'hidden_dashed',
             thread_sides=(threads, sides), thread_teeth=(threads, everyone),
             exact=_exact_for(exact_box, shape, defl) if view_qualities[name] == 'high' else None)
         t_thr = time.perf_counter()
@@ -747,7 +719,7 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
         if style != 'wireframe':
             # One line per edge, ends that meet, loops that close (ADR-122).
             lines = _tidy.join_ends(_clean_lines(_tidy.drop_retraces(lines, px), px), px)
-        lines = apply_tangent(_thin_polylines(lines, SIMPLIFY_PX * px), view_tangents[name])
+        lines = _thin_polylines(lines, SIMPLIFY_PX * px)
         us = [p[0] for line in lines for p in _pts_of(line)]
         vs = [p[1] for line in lines for p in _pts_of(line)]
         if not us:
@@ -757,7 +729,6 @@ def _render(step, names, workers=None, mode='exact', tangents=None, styles=None,
             'name': name,
             'style': style,
             'quality': view_qualities[name],
-            'tangent': view_tangents[name],
             'shade': shade,
             'px_per_model_mm': 1.0 / px if px else None,
             'faceted': sorted({body or 'unnamed body' for body, _data in faceted}),
@@ -3384,13 +3355,11 @@ def _runs(points2d, keep, counts):
     return out
 
 
-def _edge_lines(flat, keep, counts, tangent, analytic, right, up, px, show_tangents, span, name, fit, wire):
+def _edge_lines(flat, keep, counts, tangent, analytic, right, up, px, span, name, fit, wire):
     """Lines of the B-rep edge samples kept in `keep` (curves first, then the sampled runs). keep is changed."""
     import numpy as np
-    lines = list(_analytic_lines(flat, keep, counts, tangent, analytic, right, up, px, show_tangents, span))
+    lines = list(_analytic_lines(flat, keep, counts, tangent, analytic, right, up, px, span))
     for flag, style in ((False, 'vis'), (True, 'thin')):
-        if flag and not show_tangents:
-            continue
         mask = tangent == flag
         if not mask.any():
             continue
@@ -3483,7 +3452,7 @@ class _Cover(object):
         return out
 
 
-def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward, right, up, image, to_win, dz, px, defl, name, fit, show_tangents=True, masks=None, span=None, wire=False, hidden=False, thread_sides=None, thread_teeth=None, exact=None):
+def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward, right, up, image, to_win, dz, px, defl, name, fit, masks=None, span=None, wire=False, hidden=False, thread_sides=None, thread_teeth=None, exact=None):
     """A view's lines. wire=True is the wireframe style: every edge and silhouette, nothing hidden.
     hidden=True (hidden lines visible) adds the hidden edges and silhouettes as dashed 'hid' lines.
     thread_sides=(threads, indexes): edges left from those threads' modeling (seen from the side) are dropped;
@@ -3525,7 +3494,7 @@ def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward
             seen_edges = keep.copy()
             edge_px = cover.pixels(win)
             cover.add(None, px=(edge_px[0][keep], edge_px[1][keep]))
-        lines.extend(_edge_lines(flat, keep, counts, tangent, analytic, right, up, px, show_tangents, span,
+        lines.extend(_edge_lines(flat, keep, counts, tangent, analytic, right, up, px, span,
                                  name, fit, wire))
     sil_hidden = []
     sil = _silhouettes(verts, faces, corners, toward)
@@ -3573,7 +3542,7 @@ def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward
         if seen_edges is not None:
             hid = cover.hidden(points, seen_edges, px=edge_px)
             lines.extend(_as_hidden(_edge_lines(np.c_[points @ right, points @ up], hid, counts, tangent, analytic,
-                                                right, up, px, show_tangents, span, name, False, True)))
+                                                right, up, px, span, name, False, True)))
         for dense, flat, vis, dense_px in sil_hidden:
             lines.extend(_as_hidden(_silhouette_lines(flat, cover.hidden(dense, vis, px=dense_px), name, False, span,
                                                       px)))
@@ -3760,7 +3729,7 @@ def _curve_too_wide(item, span):
     return False
 
 
-def _analytic_lines(flat, keep, counts, tangent, analytic, right, up, px, show_tangents=True, span=None):
+def _analytic_lines(flat, keep, counts, tangent, analytic, right, up, px, span=None):
     """Circles and ellipses from the real edge. Those edges are then not fitted from samples."""
     import numpy as np
     if not analytic:
@@ -3769,10 +3738,6 @@ def _analytic_lines(flat, keep, counts, tangent, analytic, right, up, px, show_t
     out = []
     for i, info in enumerate(analytic):
         if not info:
-            continue
-        if tangent[i] and not show_tangents:
-            a, b = int(spans[i]), int(spans[i + 1])
-            keep[a:b] = False
             continue
         a, b = int(spans[i]), int(spans[i + 1])
         visible = keep[a:b]
@@ -4059,7 +4024,7 @@ def _cut_faces(shape, origin, toward, right, up, defl):
 
 
 def render_section(step, origin, toward, up_hint, real_threads=False, small_pct=None, style='visible',
-                   tangent=None, quality=None, workers=None, mode='exact', profile=None, sweep=None):
+                   quality=None, workers=None, mode='exact', profile=None, sweep=None):
     """A section view (ADR-117): (view, timing). The model is cut by the plane through `origin` square to
     `toward`; the half toward the viewer is taken away. Parts under the small-part cutoff are not cut (like
     fasteners on a drawing) and draw whole. Each cut face is a hatch region: view['hatch'] = [{'part': i, 'loops':
@@ -4132,8 +4097,7 @@ def render_section(step, origin, toward, up_hint, real_threads=False, small_pct=
         raise ValueError('the section plane leaves nothing to draw')
     given = {'shape': _compound(kept), 'key': _section_key(sha, o, t, u, real_threads, pct, profile),
              'bases': {'section': (t, r, u)}, 'threads': threads, 'cutoff': cutoff}
-    views, timing = _render(step, ('section',), workers=workers, mode=mode, tangents={'section': tangent} if tangent
-                            else None, styles={'section': style}, qualities={'section': quality} if quality else None,
+    views, timing = _render(step, ('section',), workers=workers, mode=mode, styles={'section': style}, qualities={'section': quality} if quality else None,
                             small_pct=pct, given=given)
     view = views['section']
     if legs:
@@ -4241,7 +4205,7 @@ def _explode_key(sha, moves, shown, pct):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def render_exploded(step, view_name, moves, shown=None, small_pct=None, style='visible', tangent=None, quality=None,
+def render_exploded(step, view_name, moves, shown=None, small_pct=None, style='visible', quality=None,
                     workers=None, mode='exact'):
     """An exploded view (ADR-123): (view, timing). The engine's own solids (load_shape, the solid list every view
     is drawn from) moved by `moves` {solid index: (dx, dy, dz) mm, model axes} and drawn from `view_name`'s
@@ -4281,7 +4245,7 @@ def render_exploded(step, view_name, moves, shown=None, small_pct=None, style='v
     given = {'shape': _compound(placed), 'key': _explode_key(sha, clean, keep, pct),
              'bases': {'exploded': basis}, 'threads': None, 'cutoff': cutoff, 'repeat': True, 'names': names}
     views, timing = _render(step, ('exploded',), workers=workers, mode=mode,
-                            tangents={'exploded': tangent} if tangent else None, styles={'exploded': style},
+                            styles={'exploded': style},
                             qualities={'exploded': quality} if quality else None, small_pct=pct, given=given)
     view = views['exploded']
     view['basis'] = tuple(tuple(float(c) for c in v) for v in basis)

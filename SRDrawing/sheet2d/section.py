@@ -143,12 +143,12 @@ def project_section(step, doc, el, workers=None):
     key = el.get('geom') or 'section:%s' % el['id']
     el['geom'] = key
     mark_view_stale(key, 'section redraw')
-    style, quality, tangent = display_of(el)
+    style, quality = display_of(el)
     origin, toward, up_hint = plane
     profile, sweep = section_profile(doc, el)
     view, _timing = render_section(step, origin, toward, up_hint, real_threads=bool(el.get('real_threads')),
                                    small_pct=small_part_pct(doc.properties.get('small_part_pct')),
-                                   style=style, tangent=tangent, quality=quality, workers=workers,
+                                   style=style, quality=quality, workers=workers,
                                    profile=profile, sweep=sweep)
     view = dict(view, name='section')
     register_view_geometry(key, view)

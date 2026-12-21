@@ -21,9 +21,8 @@ STY = {
     'expl': (0.30, (0.4, 1.4)),
     'cut': (0.60, (10, 2, 2, 2)),
     'detail': (0.50, (7, 1.8)),
-    'tan': (0.25, None),
     'thr': (0.18, None),  # thread symbol (ASME Y14.6 simplified)
-    'tand': (0.18, (1.5, 1.0)),  # tangent edge, drawn dashed (ADR-074)
+    'tan': (0.18, (1.2, 0.9)),   # tangent edge: thinner, shorter dashes than a hidden line (ADR-164)
 }
 
 # No edge-break line. A drawing that wants one passes its own tol text.
