@@ -45,3 +45,26 @@ def test_a_dimensioned_counterbore_keeps_its_cross_inside_the_hole():
     d = DrawingDocument.from_dict(doc)
     mark = next(el for el in d.sheets[0]['elements'] if el.get('type') == 'center_mark')
     assert mark['r'] == 6.0 and _mark_radius(d, find_element(d, mark['id'])[0], mark) == 1.5
+
+
+def test_a_hole_that_nearly_fills_a_detail_stays_a_circle_with_its_cross():
+    from sheet2d.detail import clip_lines
+    from sheet2d.viewsheet import center_marks
+    hole = {'kind': 'circle', 'c': (0.4, 0.8), 'r': 7.3, 'style': 'vis'}
+    ring = {'boundary': 'circle', 'center': (0.0, 0.0), 'r': 10.0}
+    lines = clip_lines([hole], ring)
+    assert lines == [hole]
+    assert center_marks(lines, 2.0) == [((0.4, 0.8), 7.3, False)]
+    assert clip_lines([dict(hole, r=9.9)], ring)[0]['kind'] == 'poly'     # a hole the boundary cuts
+
+
+def test_a_drawn_detail_view_has_the_small_cross(tmp_path):
+    from sheet2d.render import render_sheets
+    from sheet2d.viewsheet import refresh_details
+    from test_detail_sharp import _doc
+    step, doc, _c = _doc(tmp_path, 'cmdet:')
+    refresh_details(doc, step)
+    arms = [it[1] for it in render_sheets(doc)[0].items if it[0] in ('pl', 'ln') and len(it[1]) == 2
+            and all(abs(x - 280) < 4 and abs(y - 140) < 4 for x, y in it[1])]
+    # The 1 mm radius hole prints at 4 mm radius: two arms of 0.6 x 4 = 2.4 mm each way.
+    assert sorted(round(max(abs(a[0] - b[0]), abs(a[1] - b[1])), 1) for a, b in arms) == [4.8, 4.8]
