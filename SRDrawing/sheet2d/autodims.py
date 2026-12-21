@@ -1,4 +1,4 @@
-"""Automatic dimensions and hole callouts for the first draft (ADR-121).
+"""Automatic overall dimensions, and where callout text goes, for the first draft (ADR-121).
 
 Ported from handbuilt-cad (read-only source, ADR-009; credit: handbuilt-cad `drawing/part.py` `make_part`
 overall dims, `hole_callouts` placement and `place_leaders`; `drawing/asm.py` overall reference dims). The rules:
@@ -6,22 +6,18 @@ overall dims, `hole_callouts` placement and `place_leaders`; `drawing/asm.py` ov
 - Parts get full dimensions (ADR-006): overall width below the front view, height left of it, depth below the right
   view (handbuilt-cad `make_part`, `side_pos` 9 mm out), two decimals with trailing zeros dropped (`dwg.fmt`).
 - Assemblies get overall sizes only, as reference dimensions in parentheses, one decimal (ADR-006, `asm.py`).
-- Each hole group is called out once, in the view that looks down its axis (top for Z, front for Y, right for X),
-  with an nX count (CAD-RULES 9 and 10), THRU with no depth or the real blind depth (DRAWING-RULES 21a). The leader
-  starts on the hole drawn farthest up and right; the text goes to the nearest free spot (`place_leaders`).
-- A hole that does not show as a circle in that view gets no callout (no leader to a hidden feature).
-Plain Python: the hole finder that needs OCP is `vieweng.holes`.
+- Callout text goes to the nearest free spot (`place_leaders`). What is called out: `sheet2d.partdims` (ADR-159).
+Plain Python.
 """
 import math
 
 from .annotate import scale_value
-from .features import hole_note, num
+from .features import num
 from .model import resolved_view, sheet_scale
 
 DIM_OFF = 9.0          # first dimension line this far from the view (handbuilt-cad `side_pos`)
 LEADER_DX = range(8, 150, 5)
 LEADER_DY = range(-100, 101, 4)
-AXIS_VIEW = {'Z': 'v_top', 'Y': 'v_front', 'X': 'v_right'}
 TEXT_H = 2.5
 
 
@@ -128,53 +124,6 @@ def _drawn_circle(geom, c, radii, tol):
             if best is None or line['r'] > best:
                 best = line['r']
     return best
-
-
-def hole_callout_jobs(doc, sheet, groups):
-    """([(place_hole_callout args without x, y), tip], skipped): one callout per hole group that shows in its view.
-    groups: `vieweng.holes.hole_groups`. skipped: groups with no hole drawn as a circle in their view."""
-    from .project import basis_of
-    units = (doc.properties or {}).get('units') or 'mm'
-    jobs, skipped = [], []
-    for n, g in enumerate(groups):
-        found = _view(doc, sheet, AXIS_VIEW.get(g['axis']))
-        if not found:
-            skipped.append(g)
-            continue
-        el, shown, geom, s = found
-        name = geom.get('name') or el['id'][2:]
-        _t, right, up = basis_of(name)
-        u0, u1, v0, v1 = geom['extent']
-        cx = float(shown['x']) + float(shown['w']) / 2.0
-        cy = float(shown['y']) + float(shown['h']) / 2.0
-        seen = []
-        for hole in g['holes']:
-            p = hole['center']
-            u = sum(p[i] * right[i] for i in range(3))
-            v = sum(p[i] * up[i] for i in range(3))
-            r = _drawn_circle(geom, (u, v), (hole['r0'], hole['rmax']), 0.05)
-            if r is not None:
-                seen.append(((cx + (u - (u0 + u1) / 2.0) * s, cy + (v - (v0 + v1) / 2.0) * s), r * s))
-        if not seen:
-            skipped.append(g)
-            continue
-        dx0, dy0, dx1, dy1 = drawn_box(shown, geom, s)
-        mid = ((dx0 + dx1) / 2.0, (dy0 + dy1) / 2.0)
-        (px, py), rr = max(seen, key=lambda q: (q[0][0] - mid[0]) + 0.6 * (q[0][1] - mid[1])
-                           + 0.001 * math.hypot(q[0][0] - mid[0], q[0][1] - mid[1]))
-        dirx, diry = px - mid[0], py - mid[1]
-        if math.hypot(dirx, diry) < 1e-6:
-            dirx, diry = 1.0, 1.0
-        ang = math.radians(45 if dirx >= 0 else 135)
-        tip = (px + rr * math.cos(ang), py + rr * math.sin(ang))
-        rec = g['rec']
-        args = dict(id='ah-%d' % (n + 1), dia=num(rec['dia'], units), count=len(seen), view=el['id'],
-                    depth='THRU' if rec['through'] else num(rec['depth'], units, 1))
-        extra = hole_note(rec, units)[1:]
-        if extra:
-            args['extra'] = extra
-        jobs.append((args, tip, dirx >= 0))
-    return jobs, skipped
 
 
 def _text_box(lines, x, y, left):

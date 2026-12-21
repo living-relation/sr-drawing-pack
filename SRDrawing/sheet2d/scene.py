@@ -37,7 +37,9 @@ def build_scene(document, sheet_id=None, selected_key=None):
     marks['boxes'] = _mark_boxes(sheet, marks)
     svg = render_svg(canvas.items, width, height, pieces, marks, _balloon_hits(doc, sheet))
     dims, callouts = _readouts(doc, sheet)
+    from .partdims import readouts as ordinate_readouts     # ADR-159
     return {
+        'ordinates': ordinate_readouts(doc, sheet),
         'sheet': {'id': sheet.get('id'), 'name': sheet.get('name') or '', 'width': width, 'height': height},
         'sheets': [{'id': s.get('id'), 'name': s.get('name') or ''} for s in doc.sheets],
         'svg': svg,

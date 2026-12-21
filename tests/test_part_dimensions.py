@@ -1,0 +1,240 @@
+"""The DIMENSIONS sheet of a part drawing (ADR-159): named ordinates, hole callouts and tables, slots, bosses and
+corner radii, kept in step with the model."""
+import json
+import math
+
+import pytest
+
+from sheet2d import partdims as P
+from sheet2d.commands import execute
+from sheet2d.model import DrawingDocument
+from sheet2d.viewsheet import register_view_geometry
+
+LINE = {'kind': 'poly', 'style': 'vis'}
+
+
+def _box(u0, v0, u1, v1):
+    return [dict(LINE, pts=[a, b]) for a, b in (((u0, v0), (u1, v0)), ((u1, v0), (u1, v1)), ((u1, v1), (u0, v1)),
+                                               ((u0, v1), (u0, v0)))]
+
+
+def _hole(x, y, dia, **more):
+    rec = {'axis': 'Z', 'dir': [0, 0, 1], 'center': [x, y, 10.0], 'dia': dia, 'through': True, 'depth': None,
+           'rmax': dia / 2, 'cbore': None, 'fcbore': None, 'csk': None, 'thread': None}
+    return dict(rec, **more)
+
+
+def _cyl(x, y, r, concave, full=False, d=(0.0, 0.0, 1.0)):
+    return {'d': d, 'base': [x, y, 0.0], 'r': r, 'concave': concave, 'full': full}
+
+
+HOLES = [_hole(20.0, 15.0, 6.6), _hole(100.0, 15.0, 6.6), _hole(60.0, 30.0, 10.0)]
+SLOT = {'w': 6.0, 'a': (80.0, 40.0), 'b': (92.0, 40.0)}
+ROUNDS = [_cyl(80.0, 40.0, 3.0, True), _cyl(92.0, 40.0, 3.0, True), _cyl(60.0, 30.0, 9.0, False, True)]
+
+
+def _drawing(tag, holes=HOLES, rounds=ROUNDS, units='mm', step_x=45.0, projection=None):
+    """A 120 x 60 x 20 plate: a 10 high step from x = step_x on, holes, a slot and an 18 mm boss round one hole."""
+    top = _box(0, 0, 120, 60) + [dict(LINE, pts=[(step_x, 0), (step_x, 60)])]
+    top += [{'kind': 'circle', 'c': (h['center'][0], h['center'][1]), 'r': h['dia'] / 2, 'style': 'vis'} for h in holes]
+    (ax, ay), (bx, by) = SLOT['a'], SLOT['b']
+    top += [dict(LINE, pts=[(ax, ay + 3), (bx, by + 3)]), dict(LINE, pts=[(ax, ay - 3), (bx, by - 3)]),
+            {'kind': 'arc', 'c': SLOT['a'], 'r': 3.0, 'a0': math.pi / 2, 'a1': 1.5 * math.pi, 'style': 'vis'},
+            {'kind': 'arc', 'c': SLOT['b'], 'r': 3.0, 'a0': -math.pi / 2, 'a1': math.pi / 2, 'style': 'vis'},
+            {'kind': 'circle', 'c': (60.0, 30.0), 'r': 9.0, 'style': 'vis'}]
+    front = [dict(LINE, pts=[a, b]) for a, b in (((0, 0), (120, 0)), ((120, 0), (120, 20)), ((120, 20), (step_x, 20)),
+                                                ((step_x, 20), (step_x, 10)), ((step_x, 10), (0, 10)), ((0, 10), (0, 0)))]
+    # the sides of the boss show in front as lines, but are no edges
+    front += [dict(LINE, pts=[(x, 20), (x, 24)]) for x in (51.0, 69.0)] + [dict(LINE, pts=[(51, 24), (69, 24)])]
+    right = _box(0, 0, 60, 24) + [dict(LINE, pts=[(0, 10), (60, 10)])]
+    doc = execute(None, 'add_sheet', {'id': 's1', 'name': 'Sheet 1'})['document']
+    doc = execute(doc, 'set_drawing_units', {'units': units, 'source': 'fusion'})['document']
+    if projection:
+        doc = execute(doc, 'set_projection', {'projection': projection})['document']
+    for name, lines, w, h, at in (('front', front, 120, 24, (30, 90)), ('top', top, 120, 60, (30, 130)),
+                                  ('right', right, 60, 24, (180, 90))):
+        key = register_view_geometry('pd-%s:%s' % (tag, name), {'name': name, 'extent': (0.0, float(w), 0.0, float(h)),
+                                                               'lines': lines})
+        doc = execute(doc, 'place_view', {'sheet': 's1', 'id': 'v_' + name, 'x': at[0], 'y': at[1], 'w': w, 'h': h,
+                                          'geom': key, 'label': name.upper()})['document']
+    return execute(doc, 'part_dimensions', {'features': {'holes': holes, 'threads': []}, 'rounds': rounds})['document']
+
+
+def _sheet(doc):
+    return next((s for s in doc['sheets'] if s['id'] == 'dims'), None)
+
+
+def _ords(doc):
+    d = DrawingDocument.from_dict(doc)
+    sheet = next(s for s in d.sheets if s['id'] == 'dims')
+    out = {}
+    for o in P.readouts(d, sheet):
+        if not o['hidden']:
+            out.setdefault(o['view'][2:] + '.' + o['axis'], []).append(('%s %s' % (o['name'], o['text'])).strip())
+    return out
+
+
+def _callouts(doc):
+    from sheet2d.annotate import hole_callout_lines
+    return [hole_callout_lines(e, None, doc['properties']) for e in _sheet(doc)['elements'] if e['type'] == 'hole']
+
+
+def _warnings(doc):
+    return [w for w in execute(doc, 'check', {})['result']['warnings'] if 'dimension' in w or 'hole table' in w or 'touches' in w]
+
+
+def test_each_distance_is_named_and_given_once():
+    doc = _drawing('once')
+    assert [s['id'] for s in doc['sheets']] == ['s1', 'dims']
+    got = _ords(doc)
+    assert got['top.u'] == ['HOLE 20.0', 'EDGE 45.0', 'HOLE/BOSS 60.0', 'SLOT 80.0', 'SLOT 92.0', 'HOLE 100.0', 'END (120.0)']
+    assert got['top.v'] == ['HOLE 15.0', 'HOLE/BOSS 30.0', 'SLOT 40.0', 'END (60.0)']
+    # the step at 45 shows longest in the top view, so the front view leaves it out; the boss's sides are no edges
+    assert 'front.u' not in got
+    assert got['front.v'] == ['EDGE 10.0', 'EDGE 20.0', 'TOP (24.0)']
+    assert 'right.u' not in got                    # nothing of its own: the view is not repeated
+    assert not any(e['type'] == 'hole' for e in doc['sheets'][0]['elements'])
+    assert _warnings(doc) == []
+
+
+def test_callouts_print_the_drawings_units():
+    assert sorted(map(tuple, _callouts(_drawing('mm')))) == [('2X ⌀6.6 THRU',), ('⌀10.0 THRU',)]
+    doc = _drawing('in', units='in')
+    assert sorted(map(tuple, _callouts(doc))) == [('2X ⌀.260 THRU',), ('⌀.394 THRU',)]
+    assert _ords(doc)['front.v'] == ['EDGE .394', 'EDGE .787', 'TOP (.945)']
+
+
+def test_slot_boss_and_corner_radii_notes():
+    lines = [{'kind': 'arc', 'c': (6.0, 6.0), 'r': 6.0, 'a0': math.pi, 'a1': 1.5 * math.pi, 'style': 'vis'},
+             {'kind': 'arc', 'c': (40.0, 40.0), 'r': 2.0, 'a0': 0.0, 'a1': math.pi / 2, 'style': 'vis'}]
+    d = DrawingDocument.from_dict(_drawing('notes'))
+    parts = P._sheet_parts(d, d.sheets[1])
+    what = next(w for el, _v, _p, w in parts if el['view'] == 'd_top')
+    assert [t for t, _p, _r in P.round_notes(what, 'mm')] == ['SLOT 6.0 X 18.0', '⌀18.0']
+    facts = {'groups': [], 'holes': [], 'sides': [[], []],
+             'rounds': [[6.0, 6.0, 6.0, False, False], [40.0, 40.0, 2.0, True, False]]}
+    what = P.shown({'extent': (0.0, 60.0, 0.0, 60.0), 'lines': lines}, facts)
+    assert [t for t, _p, _r in P.round_notes(what, 'mm')] == ['R6.0 OUTSIDE', 'R2.0 INSIDE']
+
+
+def test_a_raised_slot_shape_is_no_slot():
+    rounds = [dict(r, concave=False) if not r['full'] else r for r in ROUNDS]
+    d = DrawingDocument.from_dict(_drawing('raised', rounds=rounds))
+    what = next(w for el, _v, _p, w in P._sheet_parts(d, d.sheets[1]) if el['view'] == 'd_top')
+    assert what['slots'] == []
+
+
+def test_six_of_one_size_go_to_a_hole_table():
+    many = [_hole(10.0 + 6 * i, 50.0, 4.0) for i in range(5)]
+    assert ['5X ⌀4.0 THRU'] in _callouts(_drawing('five', holes=many))
+    doc = _drawing('six', holes=many + [_hole(100.0, 15.0, 4.0), _hole(20.0, 15.0, 6.6)])
+    assert _callouts(doc) == [['⌀6.6 THRU']]                # the table's size line stands for the six
+    assert 'HOLE 100.0' not in _ords(doc)['top.u'] and 'HOLE 20.0' in _ords(doc)['top.u']
+    d = DrawingDocument.from_dict(doc)
+    (table,) = P._tables(d, d.sheets[1], P._sheet_parts(d, d.sheets[1]))
+    assert table['title'] == 'HOLE TABLE, TOP VIEW' and table['sizes'] == ['A1 - A6: ⌀4.0 THRU']
+    assert table['cols'][0][0] == ['A1', '100.0', '15.0'] and table['cols'][0][1] == ['A2', '10.0', '50.0']
+
+
+def test_rename_hide_and_restore_one_dimension():
+    doc = _drawing('edit')
+    doc = execute(doc, 'part_dimensions', {'id': 'pd_top', 'axis': 'u', 'at': 45.0, 'name': ' wall  a '})['document']
+    doc = execute(doc, 'part_dimensions', {'id': 'pd_top', 'axis': 'u', 'at': 20.0, 'hidden': True})['document']
+    assert _ords(doc)['top.u'][:2] == ['WALL A 45.0', 'HOLE/BOSS 60.0']
+    doc = execute(doc, 'part_dimensions', {'id': 'pd_top', 'axis': 'u', 'at': 45.0, 'name': None})['document']
+    doc = execute(doc, 'part_dimensions', {'id': 'pd_top', 'axis': 'u', 'at': 20.0, 'hidden': False})['document']
+    assert _ords(doc)['top.u'][:2] == ['HOLE 20.0', 'EDGE 45.0']
+    assert next(e for e in _sheet(doc)['elements'] if e['id'] == 'pd_top')['edits'] == []
+    with pytest.raises(ValueError):
+        execute(doc, 'part_dimensions', {'id': 'v_top', 'axis': 'u', 'at': 1.0})
+
+
+def test_a_name_whose_edge_is_gone_is_flagged():
+    doc = _drawing('gone')
+    doc = execute(doc, 'part_dimensions', {'id': 'pd_top', 'axis': 'u', 'at': 45.0, 'name': 'WALL'})['document']
+    later = _drawing('gone', step_x=50.0)       # the same views, drawn again from the changed model
+    assert 'EDGE 50.0' in _ords(later)['top.u']
+    assert 'EDGE 50.0' in _ords(doc)['top.u']   # the distance follows by itself
+    assert _warnings(doc) == ['the dimension you named WALL at 45.0 is gone from the model']
+
+
+def test_a_model_change_adds_new_callouts_and_keeps_deleted_ones_away():
+    doc = _drawing('change')
+    big = next(e['id'] for e in _sheet(doc)['elements'] if e['type'] == 'hole' and e['dia'] == 10.0)
+    doc = execute(doc, 'delete_hole_callout', {'id': big})['document']
+    _drawing('change', holes=HOLES + [_hole(30.0, 45.0, 5.0)])
+    doc = execute(doc, 'part_dimensions', {'features': {'holes': HOLES + [_hole(30.0, 45.0, 5.0)], 'threads': []},
+                                           'rounds': ROUNDS})['document']
+    assert sorted(map(tuple, _callouts(doc))) == [('2X ⌀6.6 THRU',), ('⌀5.0 THRU',)]
+    assert 'HOLE 30.0' in _ords(doc)['top.u']
+
+
+def test_a_hole_no_view_shows_is_flagged_until_it_is_called_out():
+    below = _hole(110.0, 50.0, 3.0, through=False, depth=4.0)
+    doc = _drawing('below')
+    doc = execute(doc, 'part_dimensions', {'features': {'holes': HOLES + [below], 'threads': []}, 'rounds': ROUNDS})['document']
+    assert any(w.startswith('1 hole is not dimensioned') for w in _warnings(doc))
+    doc = execute(doc, 'place_view', {'sheet': 'dims', 'id': 'v9', 'x': 250, 'y': 150, 'w': 60, 'h': 30})['document']
+    doc = execute(doc, 'place_hole_callout', {'sheet': 'dims', 'id': 'mine', 'view': 'v9', 'x': 300, 'y': 200, 'ax': 280,
+                                              'ay': 160, 'dia': 3.0, 'depth': 4.0})['document']
+    assert not any('not dimensioned' in w for w in _warnings(doc))
+
+
+def test_a_plain_block_gets_no_dimensions_sheet():
+    doc = execute(None, 'add_sheet', {'id': 's1', 'name': 'Sheet 1'})['document']
+    doc = execute(doc, 'set_drawing_units', {'units': 'mm', 'source': 'fusion'})['document']
+    for name in ('front', 'top', 'right'):
+        key = register_view_geometry('pd-plain:' + name, {'name': name, 'extent': (0.0, 40.0, 0.0, 20.0), 'lines': _box(0, 0, 40, 20)})
+        doc = execute(doc, 'place_view', {'sheet': 's1', 'id': 'v_' + name, 'x': 30, 'y': 90, 'w': 40, 'h': 20, 'geom': key})['document']
+    out = execute(doc, 'part_dimensions', {'features': {'holes': [], 'threads': []}, 'rounds': []})
+    assert out['result'] == {'sheet': None} and len(out['document']['sheets']) == 1
+
+
+def test_first_angle_puts_the_top_view_below_and_the_views_stay_linked():
+    views = {}
+    for projection in ('third', 'first'):
+        doc = _drawing(projection, projection=projection)
+        views[projection] = {e['id']: e for e in _sheet(doc)['elements'] if e['type'] == 'view'}
+    assert views['third']['d_top']['y'] > views['third']['d_front']['y']
+    assert views['first']['d_top']['y'] < views['first']['d_front']['y']
+    assert views['third']['d_top']['link'] == {'parent': 'd_front', 'side': 'top', 'linked': True}
+
+
+def test_the_sheet_draws_and_survives_saving(tmp_path):
+    doc = json.loads(json.dumps(_drawing('save')))
+    out = execute(doc, 'export_pdf', {'path': str(tmp_path / 'p.pdf')})['result']
+    assert out['pages'] == 2 if 'pages' in out else (tmp_path / 'p.pdf').stat().st_size > 1000
+
+
+# --- the model side (feat.analyze, DRAWING-RULES 21a) ---------------------------------------------------------------
+
+def _plate_step(tmp_path):
+    pytest.importorskip('OCP')
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
+    from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+    shape = BRepPrimAPI_MakeBox(80.0, 40.0, 10.0).Shape()
+    down = gp_Dir(0.0, 0.0, -1.0)
+    for x in (15.0, 35.0):   # two through holes 6.6 with a 12 x 3 counterbore from the top
+        shape = BRepAlgoAPI_Cut(shape, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(x, 20.0, 11.0), down), 3.3, 12.0).Shape()).Shape()
+        shape = BRepAlgoAPI_Cut(shape, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(x, 20.0, 11.0), down), 6.0, 4.0).Shape()).Shape()
+    # one blind hole 5 deep, 4 across
+    shape = BRepAlgoAPI_Cut(shape, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(60.0, 20.0, 11.0), down), 2.0, 6.0).Shape()).Shape()
+    step = tmp_path / 'plate.step'
+    writer = STEPControl_Writer()
+    writer.Transfer(shape, STEPControl_AsIs)
+    assert writer.Write(str(step)) == 1
+    return str(step)
+
+
+def test_holes_and_round_faces_come_from_the_model(tmp_path, monkeypatch):
+    monkeypatch.setenv('SRDP_CACHE', str(tmp_path / 'cache'))
+    step = _plate_step(tmp_path)
+    from sheet2d.features import hole_note
+    from vieweng.features3d import model_features
+    from vieweng.holes import round_faces_of
+    notes = sorted(' / '.join(hole_note(h)) for h in model_features(step)['holes'])
+    assert notes == ['⌀4.0 ↧ 5.0', '⌀6.6 THRU / ⌴ ⌀12.0 ↧ 3.0', '⌀6.6 THRU / ⌴ ⌀12.0 ↧ 3.0']
+    faces = round_faces_of(step)
+    assert len(faces) == 5 and all(f['concave'] and f['full'] for f in faces)

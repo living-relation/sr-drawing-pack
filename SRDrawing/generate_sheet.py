@@ -178,7 +178,7 @@ def build_drawing(out_dir):
         })['document']
     doc = sign_drawn(doc)
     if step and part:
-        doc = place_hole_callouts(doc, step)
+        doc = place_part_dimensions(doc, step)
     if part and occurrences.get('sheet_metal'):
         doc = place_sheet_metal(doc, occurrences['sheet_metal'])
     if occurrences.get('sheet_metal_error'):
@@ -258,31 +258,12 @@ def place_overall_dims(doc, part):
     return doc
 
 
-def place_hole_callouts(doc, step):
-    """One callout per hole group of a part (ADR-121, `vieweng.holes`, `sheet2d.autodims`), text where nothing is."""
-    from sheet2d.annotate import hole_callout_lines
-    from sheet2d.autodims import hole_callout_jobs, place_text
-    from sheet2d.layoutcheck import element_box
-    from sheet2d.model import DrawingDocument
+def place_part_dimensions(doc, step):
+    """The DIMENSIONS sheet of a part: named ordinates, hole callouts and tables, slots and radii (ADR-159)."""
     try:
-        from vieweng.holes import hole_groups
-        groups = hole_groups(step)
-    except Exception:  # noqa: BLE001 - no hole finder: the drawing keeps its views and dimensions
+        return execute(doc, 'part_dimensions', {'step': step})['document']
+    except ImportError:     # no hole finder without OCP: the drawing keeps its views and overall dimensions
         return doc
-    drawing = DrawingDocument.from_dict(doc)
-    sheet = drawing.sheets[0]
-    jobs, _skipped = hole_callout_jobs(drawing, sheet, groups)
-    occupied, bounds = _occupied(drawing, sheet)
-    for args, tip, right in jobs:
-        lines = hole_callout_lines(args, drawing.hole_tol, drawing.properties)
-        x, y = place_text(lines, tip, right, occupied, bounds)
-        doc = execute(doc, 'place_hole_callout', dict(args, sheet='s1', x=x, y=y, ax=tip[0], ay=tip[1]))['document']
-        drawing = DrawingDocument.from_dict(doc)
-        el = next((e for sh in drawing.sheets for e in sh.get('elements') or [] if e.get('id') == args['id']), None)
-        box = element_box(drawing, el) if el else None
-        if box:
-            occupied.append(box)
-    return doc
 
 
 def balloon_tips(doc, step, view_id='v_trimetric'):

@@ -156,6 +156,11 @@ COMMAND_DOCS['sheet_metal'] = (
     'facts: what the Fusion model says (fusion_read). Adds or refreshes the FLAT PATTERN sheet. Returns the questions, '
     'the answers and the model problems.')
 
+COMMAND_DOCS['part_dimensions'] = (
+    'Dimensions sheet of a part drawing (ADR-159). step: make or refresh it from the model (ordinates, hole callouts, '
+    'hole tables, slots and radii). Or edit one ordinate: id, axis u or v, at (its distance in mm), name (null restores '
+    'ours), hidden.')
+
 
 def execute(document, command, args=None):
     """Apply one command.
@@ -1751,9 +1756,26 @@ def _cmd_sheet_metal(doc, args):
     return sheetmetal.summary(doc.properties)
 
 
+def _cmd_part_dimensions(doc, args):
+    """Make or refresh a part drawing's dimensions sheet from its model, or edit one ordinate (ADR-159)."""
+    from . import partdims
+    if args.get('id'):
+        return partdims.edit(doc, args)
+    features, rounds = args.get('features'), args.get('rounds')
+    if args.get('step'):
+        from vieweng.features3d import model_features
+        from vieweng.holes import round_faces_of
+        features = features or model_features(args['step'])
+        rounds = rounds if rounds is not None else round_faces_of(args['step'])
+    if features is None:
+        raise ValueError('step (the model) is required')
+    return {'sheet': partdims.SHEET if partdims.build(doc, features, rounds) else None}
+
+
 COMMANDS = {
     'list_commands': _cmd_list,
     'sheet_metal': _cmd_sheet_metal,
+    'part_dimensions': _cmd_part_dimensions,
     'add_sheet': _cmd_add_sheet,
     'remove_sheet': _cmd_remove_sheet,
     'reorder_sheets': _cmd_reorder,
