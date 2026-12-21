@@ -176,6 +176,10 @@
   #sm-dialog label { display: block; margin: 6px 0; }
   #sheet-metal label { display: block; margin: 4px 0; }
   #sheet-metal select { max-width: 100%; }
+  #weld-form { display: grid; grid-template-columns: auto auto; gap: 6px 12px; align-items: center; }
+  #weld-form input[type=number], #weld-form input[type=text] { width: 80px; }
+  #wm-notes textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 12px; margin: 3px 0; }
+  #wm-notes textarea.lost { border-color: #c98400; }
   #sm-notes textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 12px; margin: 3px 0; }
   #sm-notes textarea.lost { border-color: #c98400; }
   #mv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -298,6 +302,7 @@
   <symbol id="i-dim" viewBox="0 0 24 24"><path d="M3 4v16M21 4v16M3 12h5M16 12h5M6 9.5 3 12l3 2.500M18 9.500l3 2.5-3 2.500M10.5 10l1.5-1.500V15"/></symbol>
   <symbol id="i-bolt" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5" stroke-dasharray="4 2"/><circle class="solid" cx="12" cy="4.5" r="2.2"/><circle class="solid" cx="5.5" cy="15.8" r="2.2"/><circle class="solid" cx="18.5" cy="15.8" r="2.2"/><path d="M12 10v4M10 12h4"/></symbol>
   <symbol id="i-note" viewBox="0 0 24 24"><path d="M3 21l6-7M3 21l1-4M3 21l4-1.500M9 14h12M12 4h8M16 4v7"/></symbol>
+  <symbol id="i-weld" viewBox="0 0 24 24"><path d="M3 20l6-8h12M12 12v6l6-6"/></symbol>
   <symbol id="i-balloon" viewBox="0 0 24 24"><circle cx="15" cy="8.5" r="6"/><path d="M10.8 12.8 3 21M13.8 7l1.6-1.300V11.5"/></symbol>
   <symbol id="i-new-rev" viewBox="0 0 24 24"><path d="M10 4 2.5 18h15zM19 3v6M16 6h6"/><path d="M8.5 15h3M8 16l2-6 2 6"/></symbol>
   <symbol id="i-rev-mark" viewBox="0 0 24 24"><path d="M12 4 3 20h18z"/><path d="M10 17l2-6.5 2 6.500M10.7 15h2.6"/></symbol>
@@ -350,6 +355,7 @@
   <div class="group" data-name="Annotate">
     <button id="smart-dim" type="button" title="Smart dimension. Pick a hole, arc or chamfer for its own size, or two items for a distance or angle. Right-click locks the direction, click places, Shift on a circle takes its near side, Esc undoes a pick"><svg class="ic"><use href="#i-dim"/></svg><span>Smart dimension</span></button>
     <button id="note-tool" type="button" title="Note. Click an edge, corner or hole for the leader (or empty sheet for none), then where the text goes. Double-click a note to edit it"><svg class="ic"><use href="#i-note"/></svg><span>Note</span></button>
+    <button id="weld-tool" type="button" disabled title="Weld symbol. Click the joint for the arrow, then where the symbol goes. Double-click a symbol to change it. Turn on Welded assembly in the Sheet tab first"><svg class="ic"><use href="#i-weld"/></svg><span>Weld symbol</span></button>
     <button id="view-balloon" type="button" title="Balloons. Click parts on any view: each click adds a balloon with that part's BOM item number"><svg class="ic"><use href="#i-balloon"/></svg><span>Balloon</span></button>
     <button id="bolt-circle" type="button" title="Bolt circle centerline. Click 3 or more holes of one view, then Enter or double-click. Esc takes the last hole back"><svg class="ic"><use href="#i-bolt"/></svg><span>Bolt circle</span></button>
   </div>
@@ -476,6 +482,13 @@
           <button id="note-delete" type="button" title="Delete key"><svg class="ic"><use href="#i-trash"/></svg><span>Delete</span></button>
         </div>
       </div>
+      <div id="weld-tools" hidden>
+        <div class="prop-head"><b>Weld symbol</b></div>
+        <div class="actions">
+          <button id="weld-edit" type="button" title="Or double-click the symbol"><svg class="ic"><use href="#i-pencil"/></svg><span>Edit</span></button>
+          <button id="weld-delete" type="button" title="Delete key"><svg class="ic"><use href="#i-trash"/></svg><span>Delete</span></button>
+        </div>
+      </div>
       <div id="rev-mark-tools" hidden>
         <div class="prop-head"><b id="rev-mark-text"></b></div>
         <div class="actions"><button id="rev-mark-delete" type="button" title="Delete key"><svg class="ic"><use href="#i-trash"/></svg><span>Delete marker</span></button></div>
@@ -507,6 +520,17 @@
     </section>
 
     <section class="pane" data-pane="sheet" role="tabpanel" hidden>
+      <details class="sec" id="weldment" hidden open>
+        <summary>Weldment</summary>
+        <label class="row" title="Turns the BOM into a cut list read from the model and adds the weld tolerance box, the weld notes and the weld symbol key"><span>Welded assembly</span><input id="wm-on" type="checkbox"></label>
+        <div id="wm-set" hidden>
+          <label class="row" title="Sets the weld process and weld quality in the notes"><span>Weld material</span><select id="wm-material"></select></label>
+          <details id="wm-notes-box">
+            <summary title="Type over any note. Clear one to drop it">Weld notes</summary>
+            <div id="wm-notes"></div>
+          </details>
+        </div>
+      </details>
       <details class="sec" id="sheet-metal" hidden open>
         <summary>Sheet metal</summary>
         <div id="sm-answers"></div>
@@ -673,6 +697,30 @@
     <div class="actions">
       <button id="sm-ok" type="button" class="primary">Use this</button>
       <button value="cancel">Later</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="weld-dialog">
+  <form method="dialog">
+    <h2>Weld symbol</h2>
+    <div id="weld-form">
+      <label for="weld-kind">Weld</label><select id="weld-kind"></select>
+      <label for="weld-side">Side</label><select id="weld-side" title="Arrow side prints below the line, other side above"></select>
+      <label for="weld-size" title="z leg length, a throat, s depth of a butt weld">Size</label><span><select id="weld-letter"></select> <input id="weld-size" type="number" min="0" step="any"></span>
+      <label for="weld-other" data-weld="both" title="Leave blank when both sides are the same">Other side size</label><input id="weld-other" data-weld="both" type="number" min="0" step="any">
+      <label for="weld-length" title="Leave blank to weld the whole joint">Length</label><input id="weld-length" type="number" min="0" step="any">
+      <label for="weld-count" title="Intermittent weld: how many">Number of welds</label><input id="weld-count" type="number" min="1" step="1">
+      <label for="weld-gap" title="Intermittent weld: the gap between two welds">Gap</label><input id="weld-gap" type="number" min="0" step="any">
+      <label for="weld-places" title="The same weld in this many places">Places</label><input id="weld-places" type="number" min="1" step="1">
+      <label for="weld-process" title="ISO 4063 process number: 135 MAG, 141 TIG">Process</label><input id="weld-process" type="text" maxlength="3">
+    </div>
+    <label><input id="weld-around" type="checkbox"> All around</label>
+    <label title="Welded on site, not in the shop"><input id="weld-field" type="checkbox"> Field weld</label>
+    <label title="Finished flat"><input id="weld-flat" type="checkbox"> Flat</label>
+    <p id="weld-bad" class="bad" hidden></p>
+    <div class="actions">
+      <button id="weld-ok" type="button" class="primary">OK</button>
+      <button value="cancel">Cancel</button>
     </div>
   </form>
 </dialog>

@@ -28,6 +28,7 @@ ATTACH = {
     'balloon': (('a', 'ax', 'ay'),),
     'note_flag': (('a', 'ax', 'ay'),),
     'text_note': (('a', 'ax', 'ay'),),    # a rich note's leader tip (ADR-141)
+    'weld': (('a', 'ax', 'ay'),),         # a weld symbol's arrow (ADR-161)
     'center_mark': (('c', 'x', 'y'),),
 }
 # Text points that move with the view (as if drawn on it).
@@ -36,6 +37,7 @@ TEXT = {
     'balloon': (('x', 'y'),),
     'note_flag': (('x', 'y'),),
     'text_note': (('x', 'y'),),
+    'weld': (('x', 'y'),),
     'dim': (('tx', 'ty'),),      # radius, diameter and chamfer dimensions: where the text sits
 }
 POINT_KINDS = ('vertex', 'center')
@@ -1001,7 +1003,7 @@ def lost_annotations(doc):
 
 
 NAMES = {'dim': 'dimension', 'hole': 'hole callout', 'balloon': 'balloon', 'note_flag': 'note flag',
-         'center_mark': 'center mark'}
+         'center_mark': 'center mark', 'weld': 'weld symbol'}
 
 
 def anchor_warnings(doc):

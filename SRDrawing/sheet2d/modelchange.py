@@ -105,6 +105,10 @@ def update_views(doc, step, workers=None, features=None):
             features = model_features(step)
         from vieweng.holes import round_faces_of
         partdims.build(doc, features, round_faces_of(step))
+    from . import weldment
+    if weldment.data_of(doc.properties) is not None:      # ADR-161: new lengths and cut angles
+        from vieweng.cutlist import cuts_of
+        weldment.mark(doc, True, cuts_of(step))
     report['step_sha256'] = step_fingerprint(step)
     return report
 

@@ -266,7 +266,6 @@
 - 2026-12-18 (Daniel, ADR-151, not started): SparkCAD customer path, engine side if any: title-block scan of a customer drawing, new customer rev detection, drawing-only release; part-number alias P8a is IAP work.
 - 2026-12-18 (release gate per ADR-104/106, ADR-094, IAP V2b): before production, move this repo to the Spark-Robotic org as private, switch to the company API key, and delete the staging test logins.
 - 2026-12-21 (ADR-158): live Fusion Desktop test of the sheet metal read on the work PC (agree a time with Daniel): folded part with flat pattern, slots and corner radii, a part with no flat pattern, a down bend, an inch and a mm design.
-- 2026-12-21 (ADR-155, E4a): port handbuilt-cad's weldment template (its DRAWING-RULES 87-97): weldment tolerance block, weld symbols, cut list, key, balloons.
 - 2026-12-21 (ADR-160): handbuilt-cad rules 47, 48 and 68-73 not ported: automatic details of snap features and of features too small to read at the sheet scale.
 - 2026-12-21 (Daniel): after handbuilt-cad merges the unified template rules (it leads until this repo moves), sync them here: rev letters also skip Q (new ADR replacing ADR-152, `revs.py`; an existing Rev Q steps to R; the vault side is another thread's), tangent edges dashed in every view and mode but shaded (ADR-074, ADR-084), a plain shaded mode with no lines.
 - 2026-12-21 (ADR-160): holes that do not run along the model's X, Y or Z axis are not read, so a part drawn in a tilted position gets no hole callouts and no warning: count them and flag them in the drawing check.

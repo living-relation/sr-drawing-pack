@@ -131,6 +131,7 @@ function draw() {
   if (sd) { svg.classList.add('sd-on'); sdDraw(); }
   if (sec) { svg.classList.add('sec-on'); secDraw(); }
   noteOverlay(svg);
+  weldOverlay(svg);
   if (noteTool) { svg.classList.add('note-on'); noteDraw(); }
   revOverlay(svg);
   if (revTool) svg.classList.add('revmark-on');
@@ -157,6 +158,7 @@ function draw() {
   scales();
   dimPanel();
   notePanel();
+  weldmentPanel();
   revPanel();
   rtFill();
   part();
@@ -250,6 +252,7 @@ function onDown(e) {
   if (ordHit && !revTool) { drag = {mode: 'ord', i: +ordHit.getAttribute('data-ord'), start: point(svg, e)}; e.preventDefault(); return; }
   var dimHit = e.target.closest('[data-dim]');
   var noteHit = e.target.closest('[data-note]');
+  var weldHit = e.target.closest('[data-weld-id]');
   var view = e.target.closest('[data-view]');
   var head = e.target.closest('[data-drag]');
   var balloon = e.target.closest('[data-balloon]');
@@ -270,6 +273,8 @@ function onDown(e) {
   } else if (row) {
     drag = {mode: 'row', key: row.getAttribute('data-key'), start: start};
     return;
+  } else if (weldHit) {
+    drag = {mode: 'weld', id: weldHit.getAttribute('data-weld-id'), el: weldHit, start: start, last: start, moved: false};
   } else if (noteHit) {
     drag = {mode: 'note', id: noteHit.getAttribute('data-note'), el: noteHit, start: start, last: start, moved: false};
   } else if (dimHit) {
@@ -304,7 +309,7 @@ function onMove(e) {
   var p = point(e.currentTarget, e);
   if (Math.hypot(p.x - drag.start.x, p.y - drag.start.y) > 0.5) drag.moved = true;
   drag.last = p;
-  if (drag.mode === 'note' && drag.moved) {
+  if ((drag.mode === 'note' || drag.mode === 'weld') && drag.moved) {
     drag.el.setAttribute('transform', 'translate(' + (p.x - drag.start.x) + ' ' + (p.y - drag.start.y) + ')');
     drag.el.classList.add('sel');
   }
@@ -338,7 +343,7 @@ function onUp(e) {
     return;
   }
   if (done.mode === 'blank') {
-    if (selNote || selDim || selRev) { selNote = null; selDim = null; selRev = null; draw(); }
+    if (selNote || selWeld || selDim || selRev) { selNote = selWeld = selDim = selRev = null; draw(); }
     tabBack();
     if (scene.selected_view) run('select_view', {id: null});
     return;
@@ -349,7 +354,9 @@ function onUp(e) {
     run('move_rev_mark', {id: done.id, x: round4(done.x + (p.x - done.start.x)), y: round4(done.y - (p.y - done.start.y))});
     return;
   }
+  if (done.mode === 'weld') { weldUp(done, p); return; }
   if (done.mode === 'note') {
+    selWeld = null;
     selNote = done.id;
     selDim = null;
     if (!done.moved) {
@@ -432,7 +439,7 @@ function badge(name, n) {
 }
 
 function sidebar() {
-  var picked = ['view-tools', 'dim-tools', 'note-tools', 'rev-mark-tools'].some(function (id) { return !$(id).hidden; });
+  var picked = ['view-tools', 'dim-tools', 'note-tools', 'weld-tools', 'rev-mark-tools'].some(function (id) { return !$(id).hidden; });
   $('props-none').hidden = picked;
   if (side.picked && !picked && side.tab === 'props') tabBack();
   side.picked = picked;
@@ -2595,7 +2602,8 @@ function noteOverlay(svg) {
 }
 
 function notePanel() {
-  $('note-tool').classList.toggle('on', !!noteTool);
+  $('note-tool').classList.toggle('on', !!noteTool && !noteTool.weld);
+  $('weld-tool').classList.toggle('on', !!noteTool && !!noteTool.weld);
   var n = noteById(selNote);
   if (!n) { selNote = null; $('note-tools').hidden = true; return; }
   $('note-tools').hidden = false;
@@ -2626,6 +2634,7 @@ function noteStop() {
   var g = $('note-g');
   if (g) g.parentNode.removeChild(g);
   $('note-tool').classList.remove('on');
+  $('weld-tool').classList.remove('on');
 }
 
 function noteDraw() {
@@ -2672,15 +2681,17 @@ function noteClick(svg, e) {
     } else {
       var f = (scene.frames || []).filter(function (fr) { return at.x >= fr.x && at.x <= fr.x + fr.w && at.y >= fr.y && at.y <= fr.y + fr.h; })[0];
       if (f) { noteTool.tip = at; }      // on a view, not on a line: the leader ends on a face (a dot)
+      else if (noteTool.weld) { say('Weld symbol: click the joint on a view.'); return; }
       else { var p = at; noteStop(); rtOpen(null, p.x, p.y, null); return; }
     }
     noteTool.phase = 'text';
-    say('Now click where the note text goes.');
+    say(noteTool.weld ? 'Now click where the symbol goes.' : 'Now click where the note text goes.');
     noteDraw();
     return;
   }
-  var tip = noteTool.tip;
+  var tip = noteTool.tip, weld = noteTool.weld;
   noteStop();
+  if (weld) { weldOpen(null, at, tip); return; }
   rtOpen(null, at.x, at.y + 3, tip);
 }
 
@@ -2866,6 +2877,157 @@ document.addEventListener('keydown', function (e) {
 }, true);
 
 
+// ---- Weldments (ADR-161, SOLIDWORKS Weld Symbol) ----
+// The Weld symbol tool is the Note tool with a different ending: arrow on the joint, then the symbol's place, then
+// its fields. Drag to move; double-click to change; Delete.
+var selWeld = null, weldClickAt = null, weldState = null;    // weldState: {id | null, at, tip}
+
+function weldById(id) { return (scene.welds || []).filter(function (w) { return w.id === id; })[0] || null; }
+
+function weldmentPanel() {
+  var w = scene.weldment;
+  $('weldment').hidden = !w;
+  $('weld-tool').disabled = !(w && w.on);
+  if (!weldById(selWeld)) selWeld = null;
+  $('weld-tools').hidden = !selWeld;
+  if (!w) return;
+  $('wm-on').checked = w.on;
+  $('wm-set').hidden = !w.on;
+  if (!w.on) return;
+  $('wm-material').innerHTML = w.materials.map(function (m) {
+    return '<option value="' + esc(m[0]) + '"' + (m[0] === w.material ? ' selected' : '') + '>' + esc(m[1]) + '</option>';
+  }).join('');
+  if ($('wm-notes').contains(document.activeElement)) return;
+  $('wm-notes').innerHTML = w.notes.map(function (n) {
+    var id = ' data-wmn="' + esc(n.key) + '"';
+    return '<textarea rows="3"' + id + (n.stale ? ' class="lost" title="The drawing changed since you reworded this"' : '') + '>' +
+      esc(n.text) + '</textarea>' + (n.generated !== null && n.text !== n.generated ?
+        '<button type="button"' + id + '>Use the drawing\'s text</button>' : '');
+  }).join('') + '<textarea rows="2" placeholder="Add a note or reference"></textarea>';
+}
+
+$('wm-on').addEventListener('change', function (e) {
+  var on = e.target.checked;
+  run('weldment', {on: on}, function () { say(on ? 'Weldment on. The BOM is now a cut list.' : 'Weldment off. Undo brings its weld symbols back.'); });
+});
+$('wm-material').addEventListener('change', function (e) { run('weldment', {material: e.target.value}); });
+$('wm-notes').addEventListener('change', function (e) {
+  var key = e.target.getAttribute('data-wmn'), text = e.target.value.trim();
+  if (!key && !text) return;
+  e.target.blur();
+  run('weldment', {notes: true, note: key, text: text});
+});
+$('wm-notes').addEventListener('click', function (e) {
+  if (e.target.tagName !== 'BUTTON') return;
+  e.target.blur();
+  run('weldment', {notes: true, note: e.target.getAttribute('data-wmn'), text: null});
+});
+
+function weldOverlay(svg) {
+  var H = scene.sheet.height, g = svg.querySelector('#overlay') || svg;
+  (scene.welds || []).forEach(function (w) {
+    var b = w.box;
+    var r = secSvg('rect', {'class': 'notehit' + (w.id === selWeld ? ' sel' : '') + (w.lost ? ' lost' : ''), x: b[0], y: H - b[3],
+                            width: b[2] - b[0], height: b[3] - b[1], 'data-weld-id': w.id}, g);
+    var t = document.createElementNS(NS, 'title');
+    t.textContent = 'Weld symbol' + (w.lost ? ' (its arrow lost its model edge: delete it and place it again)' : '');
+    r.appendChild(t);
+  });
+}
+
+function weldStart() {
+  noteStart();
+  noteTool.weld = true;
+  $('note-tool').classList.remove('on');
+  $('weld-tool').classList.add('on');
+  say('Weld symbol: click the joint for the arrow. Esc stops.');
+}
+
+function weldUp(done, p) {
+  selWeld = done.id;
+  selNote = selDim = null;
+  if (done.moved) {
+    var w = weldById(done.id);
+    run('move_weld', {id: done.id, x: round4(w.x + (p.x - done.start.x)), y: round4(w.y - (p.y - done.start.y))});
+    return;
+  }
+  var now = Date.now(), again = weldClickAt && weldClickAt.id === done.id && now - weldClickAt.t < 450;
+  weldClickAt = {id: done.id, t: now};
+  draw();
+  showTab('props', true);
+  if (again) weldOpen(done.id);
+}
+
+function weldDelete() {
+  var id = selWeld;
+  selWeld = null;
+  run('delete_weld', {id: id}, function () { say('Weld symbol removed. Undo puts it back.'); });
+}
+
+var WELD_NUMBERS = {'weld-size': 'size', 'weld-other': 'other_size', 'weld-length': 'length', 'weld-count': 'count',
+                    'weld-gap': 'gap', 'weld-places': 'places'};
+var WELD_CHECKS = {'weld-around': 'all_around', 'weld-field': 'field', 'weld-flat': 'flat'};
+
+function weldOpen(id, at, tip) {
+  var o = scene.weldment, w = (id && weldById(id)) || {kind: 'fillet', side: 'arrow'};
+  if (!o || !o.on) return;
+  weldState = {id: id || null, at: at, tip: tip};
+  function fill(sel, rows, value) {
+    $(sel).innerHTML = rows.map(function (r) { return '<option value="' + esc(r[0]) + '">' + esc(r[1]) + '</option>'; }).join('');
+    $(sel).value = value;
+  }
+  fill('weld-kind', o.kinds, w.kind || 'fillet');
+  fill('weld-side', o.sides, w.side || 'arrow');
+  fill('weld-letter', o.letters.map(function (l) { return [l, l]; }), w.letter || ((w.kind || 'fillet') === 'fillet' ? 'z' : 's'));
+  Object.keys(WELD_NUMBERS).forEach(function (k) { $(k).value = w[WELD_NUMBERS[k]] || ''; });
+  Object.keys(WELD_CHECKS).forEach(function (k) { $(k).checked = !!w[WELD_CHECKS[k]]; });
+  $('weld-process').value = w.process || o.process;
+  $('weld-bad').hidden = true;
+  weldBoth();
+  $('weld-dialog').showModal();
+  $('weld-size').focus();
+}
+
+function weldBoth() {
+  var both = $('weld-side').value === 'both';
+  document.querySelectorAll('[data-weld=both]').forEach(function (el) { el.hidden = !both; });
+}
+
+$('weld-side').addEventListener('change', weldBoth);
+$('weld-kind').addEventListener('change', function () { $('weld-letter').value = $('weld-kind').value === 'fillet' ? 'z' : 's'; });
+function weldSave() {
+  var a = {kind: $('weld-kind').value, side: $('weld-side').value, letter: $('weld-letter').value}, bad = '';
+  Object.keys(WELD_NUMBERS).forEach(function (k) {
+    if (!$(k).checkValidity()) bad = 'Check the numbers.';
+    a[WELD_NUMBERS[k]] = $(k).value === '' ? null : parseFloat($(k).value);
+  });
+  Object.keys(WELD_CHECKS).forEach(function (k) { a[WELD_CHECKS[k]] = $(k).checked; });
+  if (a.side !== 'both') a.other_size = null;
+  a.process = $('weld-process').value.trim() === scene.weldment.process ? '' : $('weld-process').value;
+  if (a.kind === 'fillet' && !a.size) bad = 'A fillet weld needs a size.';
+  if ((a.count || a.gap) && !a.length) bad = 'Intermittent welds need a length.';
+  $('weld-bad').hidden = !bad;
+  $('weld-bad').textContent = bad;
+  if (bad) return;
+  $('weld-dialog').close();
+  if (weldState.id) { a.id = weldState.id; run('move_weld', a); return; }
+  a.x = round4(weldState.at.x); a.y = round4(weldState.at.y); a.ax = round4(weldState.tip.x); a.ay = round4(weldState.tip.y);
+  run('place_weld', a, function (r) { selWeld = r.id; draw(); });
+}
+$('weld-ok').addEventListener('click', weldSave);
+$('weld-edit').addEventListener('click', function () { weldOpen(selWeld); });
+$('weld-delete').addEventListener('click', weldDelete);
+$('weld-dialog').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); weldSave(); }
+});
+$('weld-tool').addEventListener('click', function () { if (noteTool && noteTool.weld) { noteStop(); say(''); } else weldStart(); });
+document.addEventListener('keydown', function (e) {
+  if (/^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '') || (e.target && e.target.isContentEditable)) return;
+  if ((e.key === 'Delete' || e.key === 'Backspace') && selWeld && !document.querySelector('dialog[open]')) {
+    e.preventDefault(); e.stopImmediatePropagation(); weldDelete();
+  }
+}, true);
+
 // ---- Dots that stay the same size on screen at any zoom (PR 5, f1a) ----
 // A snap or pick dot is `px` screen pixels across whatever the zoom: SOLIDWORKS draws its inference points that way.
 function dotR(px) {
@@ -2964,6 +3126,7 @@ function sheetMenu(svg, e) {
   if (ordHit) { ordMenu(scene.ordinates[+ordHit.getAttribute('data-ord')], e.clientX, e.clientY); return; }
   var dimHit = e.target.closest('[data-dim]');
   var noteHit = e.target.closest('[data-note]');
+  var weldHit = e.target.closest('[data-weld-id]');
   var viewHit = e.target.closest('[data-view]');
   var items = [], acts = {};
   function add(label, fn, off) {
@@ -2976,6 +3139,11 @@ function sheetMenu(svg, e) {
     items.push('<div class="ctx-head">Dimension</div>');
     add('Properties…', function () { selDim = id; draw(); showTab('props', true); });
     add('Delete', function () { selDim = id; dimDelete(); });
+  } else if (weldHit) {
+    var wid = weldHit.getAttribute('data-weld-id');
+    items.push('<div class="ctx-head">Weld symbol</div>');
+    add('Properties…', function () { weldOpen(wid); });
+    add('Delete', function () { selWeld = wid; weldDelete(); });
   } else if (noteHit) {
     var nid = noteHit.getAttribute('data-note');
     items.push('<div class="ctx-head">Note</div>');
@@ -3001,6 +3169,7 @@ function sheetMenu(svg, e) {
     items.push('<div class="ctx-head">Sheet</div>');
     add('Smart dimension', function () { sdStart(); });
     add('Note', function () { noteStart(); });
+    if (scene.weldment && scene.weldment.on) add('Weld symbol', weldStart);
     add('Bolt circle centerline', function () { bcStart(); });
     add('Add sheet', function () { run('add_sheet'); });
   }

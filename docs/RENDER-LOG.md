@@ -36,6 +36,12 @@ fields from file properties and the signed-in user's initials.
   FH-201 the same. AOI ran without the explode planner (cloud memory limit), so its exploded views were not checked.
 - Left: where a tangent edge lies on a rounded box's outline, the sheet draws that outline thin (BACKLOG).
 
+## 2026-12-21 · sample frame WM-201 · weldment (ADR-161)
+- Folder: `2026-12-21-weldment/`. Model: a stand-in frame like handbuilt-cad's WM-201 (base plate, two uprights and a
+  rail of mitred square tube, two gussets) built with OCP. XQ exact, third angle, size B, inch and mm, cloud Linux under xvfb.
+- Result: lengths, cut angles and stock read right for every piece; no layout warnings. The first run read a triangular
+  gusset as a mitred bar and weld sizes sat on the reference line; both fixed. No real weldment has been drawn yet.
+
 ## 2026-12-21 · FH-201, nine solids of FH-200 and AOI, FH-200, AOI · Dimensions sheet (ADR-160)
 - Folder: `2026-12-21-part-dimensions/`. Parts: FH-201 flange and nine solids cut from the two assembly STEPs (drawn in
   their assembly position), a sample plate; both assemblies in full. XQ exact, third angle, size B, mm (AOI inch), home PC
