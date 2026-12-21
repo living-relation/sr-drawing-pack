@@ -13,7 +13,7 @@ the engine's one sheet item list (`sheet2d.render.render_sheets`), so they canno
 From Fusion: the **SR Drawing** button reads the design, `generate_sheet.py` builds the drawing, then starts this
 editor with the drawing and the read folder (`--drawing ... --fusion ... --open`). The page opens as a tab in the
 default browser, or as an app window with no address bar (Edge or Chrome with `--app`), whichever **Open as** in
-the editor's top bar says (ADR-076; default: browser tab; kept in `%APPDATA%\SRDrawing\editor.json`, used the next
+the editor's settings (the gear, top right) says (ADR-076; default: browser tab; kept in `%APPDATA%\SRDrawing\editor.json`, used the next
 time the editor opens). With no Edge or Chrome on the PC, an app window falls back to a tab.
 
 By hand, from the repo folder:
@@ -27,6 +27,16 @@ python SRDrawing/drawing_editor/server.py --step model.step        (needs OCP)
 
 Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; with `--open` a free one is used.
 
+## Screen layout (ADR-163)
+
+Nothing moves while you work. A tool that does not apply goes grey; it is never hidden or shifted.
+- **Top bar**: files (Open, From vault, Save, Save as, PDF), Undo, the file name, who is signed in, Save to vault, settings.
+- **Tool ribbon**: Annotate, Projected view, Section view, Selected view, Revisions. Icon over a one or two word name.
+- **Side tabs**: Views, Properties, BOM, Sheet, Checks. Clicking a view, dimension, note or rev marker opens Properties;
+  letting go returns to the tab before. Checks opens itself when the model has changed. A badge counts BOM and check items.
+- **Bottom bar**: sheet tabs, messages, zoom.
+Help text goes in a tooltip, not a paragraph.
+
 ## What you can do
 
 - Sheets drawn at true scale: zoom Fit, 50 %, 100 % (paper size on screen), 150 %, 200 %. Sheet tabs,
@@ -36,7 +46,7 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
   `properties.model_views`). With the model, they are drawn from the STEP in a background process as soon as the
   editor opens (views already on the drawing are reused); the page reads them from `/api/model-views`. Drag one onto
   the sheet, or double-click it for the sheet middle: command `place_model_view` `{view, x, y}`, one undo step, a free
-  view at the sheet scale. `palette_panel.py`; directions in `sheet2d/project.py`, pictures in `sheet2d/palette.py`.
+  view at the sheet scale. A picture shows the same visible and tangent lines as the placed view (ADR-163). `palette_panel.py`; directions in `sheet2d/project.py`, pictures in `sheet2d/palette.py`.
 - **Dimensions** (ADR-135, ADR-137): **Smart dimension** picks like SOLIDWORKS Smart Dimension. It lights the
   edge, corner, circle or arc under the mouse and names it. A hole, circle, arc or chamfer shows its own dimension
   at once (hole callout, diameter, radius, C note) as a live preview on the pointer: click to place it, or pick a
@@ -70,7 +80,8 @@ Then open http://127.0.0.1:8770/ (or pass `--open`). A busy port is refused; wit
   A handle on the selection (ADR-142): arrows move along an axis; parts never turn. **Use this angle** keeps the window's viewing direction and Done
   draws the sheet view from it (same undo step).
 - Views: drag to move. Projected views follow their parent. A view projected left or right of its parent slides
-  only left-right; above or below, only up-down. A dashed blue line shows a live link.
+  only left-right; above or below, only up-down. The Properties tab shows
+  **Linked to FRONT** or **Free**; no link line is drawn on the sheet (ADR-163).
   Select a view for **Break link**, **Delete view** (Delete key; its projected views stay as free views) and
   **Make a projected view** (above, below, left, right; any view that looks along one direction, ADR-120).
 - **Section view** (ADR-140, cut from the model ADR-117): select a view, then Horizontal, Vertical (one click),
