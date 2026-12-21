@@ -1742,7 +1742,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 
 ## ADR-125: Exact re-check of doubtful line bits on the true faces; contact lines and fillet curves kept; sharp detail views prototyped (2026-12-12, Daniel: "Your ideas ... Starting with your suggested 1")
 - Status: Accepted (built on `claude/project-thread-j6fhtd`, PR into `feat/claude/drawing-pack`). Detail-view part:
-  prototype only (`dev/detail_sharp.py`), not wired into the editor.
+  prototype only (`dev/detail_sharp.py`), not wired into the editor. Built and the prototype deleted: ADR-165.
 - Context: ADR-119 left two strays. Re-measured: FH-200 trimetric's two screw-head rims (233 px each) sit about one
   pixel under the head's own round, too thin for the depth picture (a mesh) to see. FH-201 trimetric's 0.6 mm arc is
   NOT a stray: three independent checks (B-rep ray test on every face, solid classifier along the ray, a 4x sharper
@@ -2904,3 +2904,51 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: a per-view switch to hide tangent edges (handbuilt-cad's scripts keep one; Daniel wants them always shown).
 - Tests: `tests/test_display_modes.py`, `test_xq_tangents.py`, `test_revs.py`, `test_title_block_signoff.py`.
 - Reopen if: handbuilt-cad changes these rules, or this repo moves to the company and leads.
+
+## ADR-165: Detail views are drawn again from the model at their own scale (2026-12-21, Daniel, F7a)
+- Status: Accepted. Daniel's pick a) on F7 (2026-12-21): "Yes, swap to sharp views", deleting the enlarged path.
+  Built: `sheet2d/detailview.py`, `vieweng/xq.py` (`render_detail`, the `window` of `_render`, `render_section` and
+  `render_exploded`), `sheet2d/viewsheet.py` (`refresh_details`, `refresh_linked`), `sheet2d/modelchange.py`.
+- Context: a detail view was its parent's lines clipped and enlarged (ADR-114 linked views), so a 4:1 detail printed
+  lines made for the parent's scale, four times coarser: broken ends, kinks and stubs at small features. ADR-125
+  prototyped drawing the circle's part again at the detail's scale (`dev/detail_sharp.py`); wiring it in replaced a
+  path and needed Daniel's OK.
+- Decision:
+  - **One path:** every detail view is drawn again from the model inside its boundary, at its own scale. The mesh,
+    edge samples and depth pixels are sized for the detail's paper (0.02 mm, like every view); only the parts whose
+    box falls on the window are drawn (straight-on views: nothing outside it on paper can hide anything inside it).
+    The lines are then cut to the circle or profile. The enlarged-parent path (`render._detail_geometry`) and the
+    prototype are deleted.
+  - **Same rules as every view:** the detail takes its parent's display mode and quality unless it has its own;
+    tangent edges dashed, small parts and threads as in the parent (ADR-164, ADR-114). The small-part cutoff is the
+    whole model's. "Show real threads" draws over the detail's own threads, cut to the boundary. A cut piece of a
+    line keeps what it was (tangent, hatch, part).
+  - **Sources:** a detail of a standard or named view redraws that direction; of a section, the section is cut
+    again and drawn in the window, hatch cut to the boundary; of an exploded view, its moved parts (its explode lines
+    are not shown in the detail); a detail of a detail looks into the same source. A flat pattern has no model behind
+    it (exact 2D curves), so its lines are cut, not drawn again.
+  - **Kept and refreshed like a section:** its lines are kept under its own geometry key and saved in the drawing
+    file with `clip` and `detail_sig`. It is drawn again when its circle, scale, display, parent or model changes;
+    until then it draws blank with "Out of date", never old lines (ADR-114). Without the model (a drawing opened with
+    no STEP) a detail that was never drawn stays blank.
+  - **No exact re-check in a detail:** its depth pixels are already detail-sized, so the ADR-125 re-check (costly on
+    curved faces at that fine a mesh) is left out; FH-200 trimetric detail 16.5 s to 7.7 s, same lines.
+- Measured (cloud, 4 CPUs, 4:1): FH-200 front 5.7 s, trimetric 7.7 s; AOI front (USB-C connectors) 31 s, 6 parts
+  meshed at the detail's fine mesh. Renders: project files `renders/2026-12-21-sharp-detail/`.
+- Not here (BACKLOG): mesh only the faces under the window (the prototype's 3.2 s; needs the small-part and hardware
+  rules to work on faces, not solids); draw details in the background like the Model views panel.
+- Supersedes: the ADR-114 rule that a detail draws from its parent's lines at every render.
+- Rejected: keeping the enlarged lines for drafts (two paths to one result).
+- Tests: `tests/test_detail_sharp.py`; `tests/test_sheets_projection_detail.py`, `tests/test_threads_and_linked_views.py`.
+- Reopen if: a detail must show something its parent's model does not have.
+
+## ADR-167: Centre marks are a small cross inside the circle (2026-12-21, Daniel)
+- Status: Accepted. Built: `sheet2d/canvas.py` (`draw_center_mark`), `viewsheet.py`, `render.py`.
+- Context: Daniel, 2026-12-21: "need to make circle center marks and lines smaller. they take up too much space in the view.
+  keep them "inside" the middle of the circle". handbuilt-cad leads the template and changed first (0079, DRAWING-RULES 15).
+- Decision: a thin solid cross, each arm 0.6 x the circle's radius on paper and 2.5 mm at most. Holes, arcs of 150 degrees or
+  more and the marks a dimension or hole callout adds all look the same. Circles that share a centre get one size, from the
+  smallest. Bolt circle centrelines are not centre marks and do not change.
+- Supersedes: the size and line of the centre marks in ADR-121 and the "ISO 128 centre mark" of ADR-135's smart dimension.
+- Tests: `tests/test_center_marks.py`. Render: project files `renders/2026-12-21-center-marks/`.
+- Reopen if: handbuilt-cad changes rule 15.

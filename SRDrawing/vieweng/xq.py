@@ -594,9 +594,12 @@ def _render(step, names, workers=None, mode='exact', styles=None, qualities=None
     # whatever views this call asks for. So one view added in the editor, or a draft view, reuses the build the
     # sheet made instead of meshing the whole model again (AOI: 61 s -> 14 s for one added view).
     sized = names if given else tuple(VIEW_NAMES) + tuple(n for n in names if n not in VIEW_NAMES)
-    scale = _rough_scale(lo, hi, sized, bases)
+    # A detail view (ADR-165) draws only its window, at its own scale: the mesh, edge samples and depth pixels are
+    # sized for the detail's paper (the same 0.02 mm every view gets), not the parent's.
+    window = (given or {}).get('window')
+    scale = float(window['scale']) if window else _rough_scale(lo, hi, sized, bases)
     defl = PAPER_DEFL / max(scale, 1e-6)
-    size = float(np.linalg.norm(hi - lo))
+    size = float(max(window['ext'])) if window else float(np.linalg.norm(hi - lo))
     full_res = int(min(MAX_RES, max(512, (size * scale) / PAPER_PX)))
     # Draft quality is Quick Look: a 2048 px depth picture and no arc fitting (ADR-052).
     view_res = {name: (min(full_res, 2048) if view_qualities[name] == 'draft' else full_res) for name in names}
@@ -676,6 +679,7 @@ def _render(step, names, workers=None, mode='exact', styles=None, qualities=None
         }
         return views, timing
     depth = _Depth(V, F) if todo else None
+    home = depth.center.copy() if depth is not None else None
     exact_box = []  # made on the first view that needs it (draft views never do)
     views = {}
     per = {}
@@ -692,6 +696,11 @@ def _render(step, names, workers=None, mode='exact', styles=None, qualities=None
         u = np.array(up, float)
         ext_r = float(np.ptp(corners @ r))
         ext_u = float(np.ptp(corners @ u))
+        if window:
+            # The depth picture covers the window only, centred on it (orthographic: nothing outside the window on
+            # paper can hide anything inside it).
+            ext_r, ext_u = (float(e) for e in window['ext'])
+            depth.center = float(window['center'][0]) * r + float(window['center'][1]) * u + float(home @ c) * c
         style = view_styles[name]
         zb, to_win, dz, px, shade = depth.render(c, r, u, ext_r, ext_u, view_res[name], shaded=style in SHADED)
         use_points, use_counts, use_tangent, use_analytic, masks = _with_hardware_outline(
@@ -700,7 +709,7 @@ def _render(step, names, workers=None, mode='exact', styles=None, qualities=None
             use_points, use_counts, use_tangent, use_analytic, faceted, c)
         sides = [i for i, th in enumerate(threads) if abs(float(np.asarray(th[1], float) @ c)) < THREAD_SIDE_COS]
         everyone = list(range(len(threads)))
-        if view_qualities[name] == 'high' and not exact_box and shape is None:
+        if view_qualities[name] == 'high' and not window and not exact_box and shape is None:
             # a saved build (ADR-124) skips reading the model; the exact re-check (ADR-125) needs it: read it once now
             shape, read_s, from_step, part_names = load_shape(step, sha)
             shape = _solids(shape)
@@ -709,7 +718,9 @@ def _render(step, names, workers=None, mode='exact', styles=None, qualities=None
             c, r, u, zb, to_win, dz, px, defl, name, view_qualities[name] == 'high',
             masks=masks, span=max(ext_r, ext_u), wire=style == 'wireframe', hidden=style == 'hidden_dashed',
             thread_sides=(threads, sides), thread_teeth=(threads, everyone),
-            exact=_exact_for(exact_box, shape, defl) if view_qualities[name] == 'high' else None)
+            # A detail's depth pixels are already sized for its paper, so the exact re-check (ADR-125), costly on
+            # curved faces at that fine a mesh, is left out there (ADR-165).
+            exact=_exact_for(exact_box, shape, defl) if view_qualities[name] == 'high' and not window else None)
         t_thr = time.perf_counter()
         thread_lines, thread_infos = _thread_lines(threads, c, r, u, zb, to_win, dz, px, defl,
                                                    wire=style == 'wireframe', analytic=analytic,
@@ -722,7 +733,10 @@ def _render(step, names, workers=None, mode='exact', styles=None, qualities=None
         lines = _thin_polylines(lines, SIMPLIFY_PX * px)
         us = [p[0] for line in lines for p in _pts_of(line)]
         vs = [p[1] for line in lines for p in _pts_of(line)]
-        if not us:
+        if window:
+            cu, cv = (float(x) for x in window['center'])
+            us, vs = [cu - ext_r / 2.0, cu + ext_r / 2.0], [cv - ext_u / 2.0, cv + ext_u / 2.0]
+        elif not us:
             us = list(corners @ r)
             vs = list(corners @ u)
         views[name] = {
@@ -3902,6 +3916,7 @@ def _chain(projected, segs, tol):
 
 
 # Section views (ADR-117): the model cut by the section plane, seen square to it, with the cut faces hatched.
+DETAIL_TAG = 'detail-1'  # bump when a detail view's lines change for the same window (ADR-165)
 SECTION_TAG = 'sec1'
 
 
@@ -3920,13 +3935,82 @@ def section_basis(toward, up_hint):
     return tuple(t), tuple(right / np.linalg.norm(right)), tuple(up)
 
 
-def _section_key(sha, origin, toward, up, real_threads, pct, profile=None):
+def _section_key(sha, origin, toward, up, real_threads, pct, profile=None, window=None):
     import hashlib
     text = '%s|%s|%s|%s|%s|%s|%s' % (sha, SECTION_TAG, ['%.4f' % v for v in origin], ['%.6f' % v for v in toward],
                                      ['%.6f' % v for v in up], bool(real_threads), pct)
     if profile is not None and len(profile) > 2:
         text += '|' + ';'.join(','.join('%.4f' % c for c in p) for p in profile)
+    key = hashlib.sha256(text.encode()).hexdigest()
+    return _window_key(key, window) if window else key
+
+
+def _window_key(key, window):
+    """A build key for a detail view's window (ADR-165): the solids kept and the sizes depend on it."""
+    import hashlib
+    text = '%s|detail|%s|%s|%.6f' % (key, ['%.4f' % float(v) for v in window['center']],
+                                       ['%.4f' % float(v) for v in window['ext']], float(window['scale']))
     return hashlib.sha256(text.encode()).hexdigest()
+
+
+def _in_window(solids, right, up, window, names=None):
+    """The solids whose box falls on a detail view's window (ADR-165), or None when none does. With names, returns
+    (solids, names). In a straight-on (orthographic) view nothing outside the window on paper can hide anything inside
+    it, so the rest are not drawn again."""
+    import numpy as np
+    cu, cv = (float(v) for v in window['center'])
+    hu, hv = (float(v) / 2.0 for v in window['ext'])
+    right = np.asarray(right, float)
+    up = np.asarray(up, float)
+    kept, kept_names = [], []
+    for i, solid in enumerate(solids):
+        corners = _corners(*_bbox(solid))
+        a, b = corners @ right, corners @ up
+        if a.max() < cu - hu or a.min() > cu + hu or b.max() < cv - hv or b.min() > cv + hv:
+            continue
+        kept.append(solid)
+        if names is not None:
+            kept_names.append(names[i] if i < len(names) else '')
+    if not kept:
+        return None
+    return (kept, kept_names) if names is not None else kept
+
+
+def render_detail(step, basis, window, small_pct=None, style='visible', quality=None, workers=None, mode='exact'):
+    """A detail view of a standard or named view (ADR-165): (view, timing). The view `basis` (toward, right, up)
+    is drawn again inside `window` {'center': (u, v), 'ext': (width, height), 'scale': detail scale} at the
+    detail's own scale, with the same display, tangent and small-part rules as every view. The small-part cutoff is
+    the whole model's, so a screw draws the same as in its parent. The caller clips the lines to the boundary."""
+    import time
+    import numpy as np
+    t0 = time.perf_counter()
+    sha = _hash(step)
+    shape, _read_s, _from_step, all_names = load_shape(step, sha)
+    shape = _solids(shape)
+    lo, hi = _bbox(shape)
+    pct = small_part_pct(small_pct)
+    cutoff = pct / 100.0 * float(np.max(hi - lo))
+    toward, right, up = (np.asarray(v, float) for v in basis)
+    solids = _solid_list(shape) or [shape]
+    inside = _in_window(solids, right, up, window, list(all_names))
+    if inside is None:
+        view = {'name': 'detail', 'style': style, 'quality': quality or 'high', 'shade': None, 'lines': [],
+                'threads': [], 'small_pct': pct, 'px_per_model_mm': None, 'faceted': [],
+                'extent': (float(window['center'][0]) - window['ext'][0] / 2.0,
+                           float(window['center'][0]) + window['ext'][0] / 2.0,
+                           float(window['center'][1]) - window['ext'][1] / 2.0,
+                           float(window['center'][1]) + window['ext'][1] / 2.0)}
+        return view, {'detail_s': round(time.perf_counter() - t0, 3), 'solids': 0}
+    placed, names = inside
+    given = {'shape': _compound(placed), 'key': _window_key(sha + '|' + DETAIL_TAG, window), 'window': window,
+             'bases': {'detail': (tuple(toward), tuple(right), tuple(up))}, 'threads': None, 'cutoff': cutoff,
+             'repeat': True, 'names': names}
+    views, timing = _render(step, ('detail',), workers=workers, mode=mode, styles={'detail': style},
+                            qualities={'detail': quality} if quality else None, small_pct=pct, given=given)
+    view = views['detail']
+    timing['detail_s'] = round(time.perf_counter() - t0, 3)
+    timing['solids'] = len(placed)
+    return view, timing
 
 
 def _hatch_to_outline(loops, threads, origin, toward, right, up):
@@ -4024,7 +4108,7 @@ def _cut_faces(shape, origin, toward, right, up, defl):
 
 
 def render_section(step, origin, toward, up_hint, real_threads=False, small_pct=None, style='visible',
-                   quality=None, workers=None, mode='exact', profile=None, sweep=None):
+                   quality=None, workers=None, mode='exact', profile=None, sweep=None, window=None):
     """A section view (ADR-117): (view, timing). The model is cut by the plane through `origin` square to
     `toward`; the half toward the viewer is taken away. Parts under the small-part cutoff are not cut (like
     fasteners on a drawing) and draw whole. Each cut face is a hatch region: view['hatch'] = [{'part': i, 'loops':
@@ -4095,8 +4179,10 @@ def render_section(step, origin, toward, up_hint, real_threads=False, small_pct=
             hatch.append({'part': index, 'loops': loops})
     if not kept:
         raise ValueError('the section plane leaves nothing to draw')
-    given = {'shape': _compound(kept), 'key': _section_key(sha, o, t, u, real_threads, pct, profile),
-             'bases': {'section': (t, r, u)}, 'threads': threads, 'cutoff': cutoff}
+    if window:
+        kept = _in_window(kept, r, u, window) or kept
+    given = {'shape': _compound(kept), 'key': _section_key(sha, o, t, u, real_threads, pct, profile, window),
+             'bases': {'section': (t, r, u)}, 'threads': threads, 'cutoff': cutoff, 'window': window}
     views, timing = _render(step, ('section',), workers=workers, mode=mode, styles={'section': style}, qualities={'section': quality} if quality else None,
                             small_pct=pct, given=given)
     view = views['section']
@@ -4206,7 +4292,7 @@ def _explode_key(sha, moves, shown, pct):
 
 
 def render_exploded(step, view_name, moves, shown=None, small_pct=None, style='visible', quality=None,
-                    workers=None, mode='exact'):
+                    workers=None, mode='exact', window=None):
     """An exploded view (ADR-123): (view, timing). The engine's own solids (load_shape, the solid list every view
     is drawn from) moved by `moves` {solid index: (dx, dy, dz) mm, model axes} and drawn from `view_name`'s
     direction (a standard view or a direction name, sheet2d.project.basis_of). `shown` (solid indexes) keeps only
@@ -4242,7 +4328,14 @@ def render_exploded(step, view_name, moves, shown=None, small_pct=None, style='v
     if not placed:
         raise ValueError('the exploded view shows no parts')
     clean = {int(i): tuple(float(c) for c in d) for i, d in moves.items()}
-    given = {'shape': _compound(placed), 'key': _explode_key(sha, clean, keep, pct),
+    key = _explode_key(sha, clean, keep, pct)
+    if window:
+        _t, right, up = (np.asarray(v, float) for v in basis)
+        inside = _in_window(placed, right, up, window, names)
+        if inside:
+            placed, names = inside
+        key = _window_key(key, window)
+    given = {'shape': _compound(placed), 'key': key, 'window': window,
              'bases': {'exploded': basis}, 'threads': None, 'cutoff': cutoff, 'repeat': True, 'names': names}
     views, timing = _render(step, ('exploded',), workers=workers, mode=mode,
                             styles={'exploded': style},

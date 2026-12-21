@@ -23,8 +23,8 @@ import math
 import os
 import time
 
-from .canvas import PH, PW, VIEW_CAPTION_H, VIEW_SUB_H, revlog_rect
-from .model import DrawingDocument
+from .canvas import PH, PW, VIEW_CAPTION_H, VIEW_SUB_H, draw_center_mark, revlog_rect
+from .model import DrawingDocument, find_element
 from .project import is_view_name
 
 # Largest first. handbuilt-cad dwg.STD_SCALES, plus 1:20, 1:30 and 1:50 for machines.
@@ -67,7 +67,9 @@ def register_view_geometry(key, view):
                   'section': view.get('section'),
                   'cut_sig': view.get('cut_sig'),
                   'explode_lines': view.get('explode_lines'),  # exploded views (ADR-123)
-                  'explode_sig': view.get('explode_sig')}
+                  'explode_sig': view.get('explode_sig'),
+                  'clip': view.get('clip'),  # a detail view's boundary (ADR-165): its hatch is cut to it too
+                  'detail_sig': view.get('detail_sig')}
     if view.get('basis'):
         _GEOM[key]['basis'] = tuple(tuple(v) for v in view['basis'])
     if view.get('section'):
@@ -268,6 +270,9 @@ def draw_view_lines(sh, el, geom, scale, caption=None, min_mm=MIN_LINE_MM, small
         if hkey not in cache:
             from .section import hatch_lines
             cache[hkey] = hatch_lines(geom['hatch'], s)
+            if geom.get('clip'):
+                from .detail import clip_lines
+                cache[hkey] = [dict(line, hatch=True) for line in clip_lines(cache[hkey], geom['clip'])]
         lines = list(cache[hkey]) + list(lines)
     from sheet2d.engines.curves import arc_points, segments_for
     for line in lines:
@@ -287,8 +292,8 @@ def draw_view_lines(sh, el, geom, scale, caption=None, min_mm=MIN_LINE_MM, small
             pts = line['pts']
         sh.pl([(cx + (p[0] - uc) * s, cy + (p[1] - vc) * s) for p in pts], sty)
     if el.get('center_marks', True) and geom.get('name') in ORTHO_VIEWS + ('flat',) and not geom.get('hatch'):
-        for (mu, mv), r, arc in center_marks(lines, s):
-            draw_center_mark(sh, (cx + (mu - uc) * s, cy + (mv - vc) * s), r * s, arc)
+        for (mu, mv), r, _arc in center_marks(lines, s):
+            draw_center_mark(sh, cx + (mu - uc) * s, cy + (mv - vc) * s, r * s)
     if el.get('kind') == 'exploded':
         # Explode lines (ADR-123): the smart lines of the view's line mode and the hand-drawn ones, thin chain.
         from .exploded import trail_lines
@@ -310,7 +315,7 @@ MARK_ARC_SWEEP = 150.0     # an arc of this many degrees or more gets one (handb
 def center_marks(lines, scale):
     """[((u, v), r, is_arc)]: one centre mark per visible hole or round (full circle, or arc of 150 deg or more),
     seen end-on in an orthographic view (handbuilt-cad DRAWING-RULES 15, `dwg.circle_marks` / `centermark`; credit:
-    handbuilt-cad, read-only, ADR-009). Circles sharing a centre (a counterbore) get one mark, sized to the largest."""
+    handbuilt-cad, read-only, ADR-009). Circles sharing a centre (a counterbore) get one mark, sized to the smallest."""
     import math
     marks = []
     for line in lines:
@@ -329,25 +334,11 @@ def center_marks(lines, scale):
         tol = max(0.05 / max(scale, 1e-9), 1e-4)
         for i, (mc, mr, marc) in enumerate(marks):
             if abs(mc[0] - c[0]) <= tol and abs(mc[1] - c[1]) <= tol:
-                if r > mr:
-                    marks[i] = (mc, r, marc and arc)
-                elif not arc:
-                    marks[i] = (mc, mr, False)
+                marks[i] = (mc, min(r, mr), marc and arc)
                 break
         else:
             marks.append((c, r, arc))
     return marks
-
-
-def draw_center_mark(sh, c, r, arc=False, ext=2.0):
-    """A centre mark: a cross through the centre running `ext` mm past a hole, or a short cross on an arc or a
-    small hole (handbuilt-cad `dwg.centermark`)."""
-    L = r + ext
-    if r < 1.2 or arc:
-        L = min(r + ext, 2.5) if arc else 2.5
-    x, y = c
-    sh.line((x - L, y), (x + L, y), 'ctr')
-    sh.line((x, y - L), (x, y + L), 'ctr')
 
 
 def _ellipse_pts(line, n):
@@ -716,7 +707,7 @@ def refresh_views(doc, step, workers=None):
             if geom is None or display_of(geom) != want or geometry_pct(geom) != pct:
                 todo.append((el, name, want))
     if not todo:
-        return refresh_sections(doc, step, workers) + refresh_exploded(doc, step, workers)
+        return refresh_linked(doc, step, workers)
     names = tuple(dict.fromkeys(name for _el, name, _w in todo))
     styles = {name: want[0] for _el, name, want in todo}
     qualities = {name: want[1] for _el, name, want in todo}
@@ -730,7 +721,42 @@ def refresh_views(doc, step, workers=None):
         view['name'] = name
         register_view_geometry(el['geom'], view)
         done.append(el['id'])
-    return done + refresh_sections(doc, step, workers) + refresh_exploded(doc, step, workers)
+    return done + refresh_linked(doc, step, workers)
+
+
+def refresh_linked(doc, step, workers=None):
+    """Section, exploded and then detail views made again where their lines are missing or out of date (a detail
+    may look into a section or an exploded view, so it goes last). Returns the ids redone."""
+    return refresh_sections(doc, step, workers) + refresh_exploded(doc, step, workers) + \
+        refresh_details(doc, step, workers)
+
+
+def refresh_details(doc, step, workers=None):
+    """Draw again, at its own scale (ADR-165), every detail view whose parent is drawn but whose lines are missing
+    or were made for another window, parent, display or model. A detail of a detail waits for it (a few passes).
+    Returns the ids redone."""
+    from .detailview import detail_out_of_date, detail_window, project_detail
+    if isinstance(doc, dict):
+        doc = DrawingDocument.from_dict(doc)
+    done = []
+    for _pass in range(3):
+        moved = False
+        for sheet in doc.sheets:
+            for el in sheet.get('elements') or []:
+                if el.get('type') != 'view' or el.get('kind') != 'detail' or el['id'] in done:
+                    continue
+                _ps, parent = find_element(doc, el.get('parent'))
+                if parent is None or view_stale(parent.get('geom')) or detail_window(doc, el) is None:
+                    continue
+                if view_geometry(el.get('geom')) is not None and not detail_out_of_date(doc, el) \
+                        and not view_stale(el.get('geom')):
+                    continue
+                project_detail(step, doc, el, workers)
+                done.append(el['id'])
+                moved = True
+        if not moved:
+            break
+    return done
 
 
 def refresh_exploded(doc, step, workers=None):

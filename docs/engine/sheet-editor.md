@@ -185,7 +185,7 @@ redrawing a view carries its notes, and a dimension's value is the model's true 
 | `move_annotation` | Drag a dimension's or hole callout's text to `x`, `y`. |
 | `set_dimension_units` | A dimension's alternate unit (`mm`, `in` or none) and decimals: `25.30 [.996]`. |
 | `set_drawing_units` | The drawing's units from the model's own unit name (Fusion or STEP); unknown is flagged. |
-| `place_center_mark` / `delete_center_mark` | ISO 128 centre mark on a circle. |
+| `place_center_mark` / `delete_center_mark` | Centre mark on a circle: a small cross inside it (ADR-167). |
 | `update_views` | The model changed: draw every view again from `step` where it stands and find every note again (kept, moved, lost). |
 
 ## Dimension tolerances
@@ -233,8 +233,11 @@ Detail views are never added automatically, and `place_view` cannot create one. 
 | `label_x`, `label_y` | where the letter goes |
 
 The detail circle and letter draw on the parent view; the outline draws in the detail frame. Inside the frame the
-detail draws the parent view's own lines that fall inside the circle (or profile), enlarged to the detail scale, so
-it needs no lines of its own. A circle cuts the lines exactly; a profile cuts them at about 1/400 of its size. Here `per_standard` draws the ASME look used by these drawings (circle, leader, letter). In SOLIDWORKS the drafting standard picks it; that exact look was not checked. The twice-the-parent default follows a SOLIDWORKS course text, not the help page. View frames do not move when a scale changes, so `pin_position` is stored for the Fusion side. Hatching is not drawn yet, so `scale_hatch` is stored only.
+detail draws the model again at the detail's own scale (ADR-165): only the parts under the circle (or profile), with
+mesh, edges and depth pixels sized for the detail's paper, in the parent's display, then cut to the boundary. A
+detail of a section is cut again; a detail of an exploded view draws its moved parts. A circle cuts the lines
+exactly; a profile cuts them at about 1/400 of its size. The detail is drawn again when its circle, scale, display,
+parent or model changes; until then it is blank with "Out of date". Here `per_standard` draws the ASME look used by these drawings (circle, leader, letter). In SOLIDWORKS the drafting standard picks it; that exact look was not checked. The twice-the-parent default follows a SOLIDWORKS course text, not the help page. View frames do not move when a scale changes, so `pin_position` is stored for the Fusion side. Hatching is not drawn yet, so `scale_hatch` is stored only.
 
 `check` warns about a detail view whose parent is missing.
 

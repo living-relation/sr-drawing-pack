@@ -98,7 +98,9 @@ default.
 Tangent edges have no setting: they always print dashed, except in a `shaded_plain` view (ADR-164). A `tangent` field in
 an older file is ignored; a view saved with them hidden shows them after its lines are made again.
 
-A detail view takes its parent's lines, so its display is set on the parent.
+A detail view has its own lines, drawn again from the model at its own scale (ADR-165). It takes its parent's display
+unless it has its own `style` / `quality`. Its saved view keeps `clip` (the boundary, model units) and `detail_sig`
+(what it was drawn for); a detail whose `detail_sig` no longer matches draws blank with "Out of date".
 
 **Projected views.** `link` is `{"parent": <view id or null>, "side": "left" | "right" | "top" | "bottom" | null,
 "linked": true | false}`, the same field the drawing editor keeps (`SRDrawing/drawing_editor/links.py`). A view

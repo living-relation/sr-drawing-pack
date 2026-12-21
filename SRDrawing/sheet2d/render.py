@@ -13,6 +13,7 @@ from .engines import SHADED
 from .pdf import write_pdf
 from .section import draw_section_mark, section_out_of_date
 from .exploded import exploded_out_of_date
+from .detailview import detail_out_of_date
 from .viewsheet import draw_view_lines, geometry_pct, min_line_mm, small_feature_mm, view_geometry, view_stale
 
 LINKED_KINDS = ('detail', 'section')
@@ -66,13 +67,16 @@ def render_sheets(doc):
                     # Never old lines (ADR-114): blank with the warning until it is drawn from the new plan.
                     draw_out_of_date(canvas, shown, caption, EXPLODE_OUT_OF_DATE)
                     continue
-                if linked_out_of_date(doc, el) or section_out_of_date(doc, el):
+                if linked_out_of_date(doc, el) or section_out_of_date(doc, el) or detail_out_of_date(doc, el):
                     # Never stale lines (ADR-114): blank with the warning until the parent's lines are redrawn.
                     draw_out_of_date(canvas, shown, caption, OUT_OF_DATE)
                     continue
                 geom = view_geometry(el.get('geom'))
-                if geom is None and el.get('kind') == 'detail' and el.get('detail'):
-                    geom = _detail_geometry(doc, el)
+                if geom is not None and el.get('kind') == 'detail':
+                    from .detailview import lines_to_draw   # drawn sharp at its own scale (ADR-165)
+                    lines = lines_to_draw(el, geom)
+                    if lines is not geom['lines']:
+                        geom = dict(geom, lines=lines)
                 if geom is not None:
                     vscale = scale_value(shown.get('scale') or sheet_scale(doc, sheet))
                     if geom.get('shade') and el.get('style') in SHADED:
@@ -139,6 +143,23 @@ def render_sheets(doc):
 
 
 
+def _mark_radius(doc, sheet, el):
+    """Paper radius a dimension's centre mark is sized to: the smallest circle its view shows on that centre, so the
+    cross stays inside a hole when its counterbore was the one dimensioned (ADR-167)."""
+    from .anchors import to_sheet, view_place
+    from .viewsheet import center_marks
+    r = float(el.get('r') or 2.0)
+    view = next((v for v in sheet.get('elements') or [] if v.get('id') == el.get('view')), None)
+    place = view_place(doc, sheet, view)
+    if place is None:
+        return r
+    for (u, v), mr, _arc in center_marks(place['geom']['lines'], place['s']):
+        x, y = to_sheet(place, u, v)
+        if abs(x - float(el['x'])) < 0.05 and abs(y - float(el['y'])) < 0.05:
+            return min(r, mr * place['s'])
+    return r
+
+
 def draw_annotation(canvas, doc, sheet, el):
     """Draw one dimension, centre mark or hole callout (also the smart dimension tool's live preview)."""
     kind = el.get('type')
@@ -155,15 +176,15 @@ def draw_annotation(canvas, doc, sheet, el):
             draw_dimension(canvas, el, dimension_text(doc, sheet, el),
                            basic=(el.get('tol') or {}).get('kind') == 'basic')
     elif kind == 'center_mark':
-        draw_center_mark(canvas, el)
+        draw_center_mark(canvas, float(el['x']), float(el['y']), _mark_radius(doc, sheet, el))
     elif kind == 'hole':
         draw_hole_callout(canvas, el, hole_callout_lines(el, doc.hole_tol, doc.properties))
 
 def linked_out_of_date(doc, el):
     """True when a detail or section view's parent view has changed and its lines are not redrawn yet: the
     parent's lines are marked out of date (a redraw is running or failed), or were made with another display or
-    small-part cutoff than the parent now asks for (ADR-114). A detail view draws from its parent's lines at
-    every render, so once the parent is redrawn the detail follows with no step of its own."""
+    small-part cutoff than the parent now asks for (ADR-114). A detail view is then drawn again at its own scale
+    (sheet2d.detailview, ADR-165); until it is, it draws blank with the warning."""
     if el.get('kind') not in LINKED_KINDS or not el.get('parent'):
         return False
     from .engines import display_of, small_part_pct
@@ -178,48 +199,6 @@ def linked_out_of_date(doc, el):
         return False  # never drawn: the empty frame, as before
     return display_of(pgeom) != display_of(parent) or \
         geometry_pct(pgeom) != small_part_pct(doc.properties.get('small_part_pct'))
-
-
-def _detail_geometry(doc, el):
-    """The parent view's lines inside the detail boundary, or None when the parent has no lines.
-
-    The boundary is in sheet mm on the parent view; it is taken back to model
-    units with the parent's frame and scale, so the detail frame can draw the
-    same lines at its own scale.
-    """
-    from .detail import boundary_center, clip_lines
-    psheet, parent = find_element(doc, el.get('parent'))
-    if parent is None or parent.get('type') != 'view':
-        return None
-    pgeom = view_geometry(parent.get('geom'))
-    if pgeom is None:
-        return None
-    shown_parent = resolved_view(doc, psheet, parent)
-    ps = scale_value(shown_parent.get('scale') or sheet_scale(doc, psheet))
-    if not ps:
-        return None
-    u0, u1, v0, v1 = pgeom['extent']
-    uc, vc = (u0 + u1) / 2.0, (v0 + v1) / 2.0
-    fx = float(parent['x']) + float(parent['w']) / 2.0
-    fy = float(parent['y']) + float(parent['h']) / 2.0
-
-    def to_model(p):
-        return (uc + (float(p[0]) - fx) / ps, vc + (float(p[1]) - fy) / ps)
-
-    d = el['detail']
-    cx, cy, r = boundary_center(d)
-    mu, mv = to_model((cx, cy))
-    rm = r / ps
-    if d.get('boundary') == 'profile':
-        boundary = {'boundary': 'profile', 'points': [to_model(p) for p in d['points']]}
-    else:
-        boundary = {'boundary': 'circle', 'center': (mu, mv), 'r': rm}
-    lines = pgeom['lines']
-    if el.get('real_threads') and pgeom.get('threads'):
-        from .threads import with_real_threads
-        lines = with_real_threads(lines, pgeom['threads'])
-    return {'name': pgeom.get('name'), 'lines': clip_lines(lines, boundary),
-            'extent': (mu - rm, mu + rm, mv - rm, mv + rm)}
 
 
 def _detail_ratio(doc, sheet, el, shown):
