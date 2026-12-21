@@ -132,29 +132,34 @@ def section_out_of_date(doc, el):
     return want is None or geom.get('cut_sig') != want
 
 
-def project_section(step, doc, el, workers=None):
-    """Make the section's lines from the model and keep them under the view's geometry key. Returns the key."""
+def section_view(step, doc, el, workers=None, window=None):
+    """The section's view drawn from the model (vieweng.xq.render_section), not kept anywhere. `window` draws only a
+    detail view's window of it at the detail's scale (ADR-165)."""
     from .engines import display_of, small_part_pct
-    from .viewsheet import mark_view_stale, register_view_geometry
     from vieweng.xq import render_section
     plane = section_plane(doc, el)
     if plane is None:
         raise ValueError('%s: the section needs its parent view drawn and a cut line' % (el.get('id') or 'section'))
-    key = el.get('geom') or 'section:%s' % el['id']
-    el['geom'] = key
-    mark_view_stale(key, 'section redraw')
     style, quality = display_of(el)
     origin, toward, up_hint = plane
     profile, sweep = section_profile(doc, el)
     view, _timing = render_section(step, origin, toward, up_hint, real_threads=bool(el.get('real_threads')),
                                    small_pct=small_part_pct(doc.properties.get('small_part_pct')),
                                    style=style, quality=quality, workers=workers,
-                                   profile=profile, sweep=sweep)
-    view = dict(view, name='section')
-    register_view_geometry(key, view)
-    from .viewsheet import view_geometry
-    geom = view_geometry(key)
-    geom['cut_sig'] = cut_signature(doc, el)
+                                   profile=profile, sweep=sweep, window=window)
+    return dict(view, name='section')
+
+
+def project_section(step, doc, el, workers=None):
+    """Make the section's lines from the model and keep them under the view's geometry key. Returns the key."""
+    from .viewsheet import mark_view_stale, register_view_geometry, view_geometry
+    if section_plane(doc, el) is None:
+        raise ValueError('%s: the section needs its parent view drawn and a cut line' % (el.get('id') or 'section'))
+    key = el.get('geom') or 'section:%s' % el['id']
+    el['geom'] = key
+    mark_view_stale(key, 'section redraw')
+    register_view_geometry(key, section_view(step, doc, el, workers))
+    view_geometry(key)['cut_sig'] = cut_signature(doc, el)
     return key
 
 

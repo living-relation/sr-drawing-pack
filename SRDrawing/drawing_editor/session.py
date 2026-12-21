@@ -232,8 +232,8 @@ class Session(object):
         Without the model they stay blank with "Out of date" (never old lines)."""
         if self.step is None:
             return []
-        from sheet2d.viewsheet import refresh_exploded, refresh_sections
-        return refresh_sections(doc, self.step) + refresh_exploded(doc, self.step)
+        from sheet2d.viewsheet import refresh_linked
+        return refresh_linked(doc, self.step)
 
     # ---- section views drawn in the editor (ADR-140, builds ADR-117) ----
     def _add_section(self, doc, a):
@@ -555,8 +555,8 @@ class Session(object):
                 self.sheet_id = self.doc['sheets'][0]['id']
             return result
         if name == 'set_real_threads':
-            # "Show real threads" on a detail or section view (ADR-114). A detail's lines come from the parent at
-            # every render; a section is cut again from the model (ADR-117).
+            # "Show real threads" on a detail or section view (ADR-114). A detail draws them over its own lines
+            # (ADR-165); a section is cut again from the model (ADR-117).
             _s, el = links.find_view(self.doc, a['id'])
             if el.get('kind') not in ('detail', 'section'):
                 raise ValueError('Show real threads is for detail and section views')

@@ -51,16 +51,13 @@ SEARCH_FRAC = 0.25    # reattach looks this far (a share of the view's size) for
 # ---------------------------------------------------------------- placement
 def view_place(doc, sheet, el):
     """Where a view's model units sit on the sheet: {'view', 'cx', 'cy', 's', 'uc', 'vc', 'geom'}, or None when
-    the view has no lines or no scale. Detail views use the parent's lines inside their boundary (render.py)."""
+    the view has no lines or no scale. A detail view has its own lines, drawn at its own scale (ADR-165)."""
     from .annotate import scale_value
     from .model import resolved_view, sheet_scale
     from .viewsheet import view_geometry
     if el is None or el.get('type') != 'view':
         return None
     geom = view_geometry(el.get('geom'))
-    if geom is None and el.get('kind') == 'detail' and el.get('detail'):
-        from .render import _detail_geometry
-        geom = _detail_geometry(doc, el)
     if geom is None or not geom.get('extent'):
         return None
     shown = resolved_view(doc, sheet, el)

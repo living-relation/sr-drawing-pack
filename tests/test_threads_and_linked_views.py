@@ -98,12 +98,27 @@ def _detail_doc(key):
     return doc
 
 
+def _drawn_detail(doc, key):
+    """The detail as project_detail keeps it (ADR-165): here the parent's symbol lines stand in for its own."""
+    from sheet2d.detailview import detail_signature, detail_window
+    from sheet2d.viewsheet import view_geometry
+    d = DrawingDocument.from_dict(doc)
+    el = [e for e in d.sheets[0]['elements'] if e['id'] == 'v_det'][0]
+    info = detail_window(d, el)
+    register_view_geometry(key, {'name': 'front', 'extent': info['extent'], 'lines': SYMBOL, 'threads': [INFO],
+                                 'small_pct': 2.0, 'clip': info['boundary']})
+    el['geom'] = key
+    view_geometry(key)['detail_sig'] = detail_signature(d, el)
+    return d.to_dict()
+
+
 def test_show_real_threads_is_per_view_and_off_by_default():
-    doc = _detail_doc('rt:front')
+    doc = _drawn_detail(_detail_doc('rt:front'), 'rt:det')
     assert 'real_threads' not in doc['sheets'][0]['elements'][1]
     off = len(_polys(render_sheets(DrawingDocument.from_dict(doc))[0]))
     doc, res = _go(doc, 'add_detail_view', id='v_det', real_threads=True)
     assert res['real_threads'] is True
+    doc = _drawn_detail(doc, 'rt:det')    # the switch is part of what the detail is drawn for
     on = len(_polys(render_sheets(DrawingDocument.from_dict(doc))[0]))
     assert on > off + 10
 
