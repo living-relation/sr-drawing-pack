@@ -64,8 +64,7 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 ## Dimensions and holes
 - Each key dimension once, in the view where the feature is true size; repeats as `4X` / `(xN)`. No unit suffix.
 - First draft (ADR-121, handbuilt-cad `part.make_part`): a part drawing gets overall width and height on the front
-  view and depth on the right view (real sizes), hole callouts grouped `nX` in the view down each hole's axis, no BOM
-  and no balloon; an assembly gets only overall reference sizes. A dimension whose side is taken moves to the other.
+  view and depth on the right view (real sizes), no BOM and no balloon; an assembly gets only overall reference sizes. A dimension whose side is taken moves to the other.
 - Assemblies: overall sizes as reference dimensions in parentheses (ADR-006). Hole positions and fabrication-critical
   sizes go in dimensioned assembly sections and details, never separate part sheets (ADR-034).
 - Block tolerance (ADR-150, ADR-155): metric drawings print ISO 2768-1 (`m`, or `c` for 3D-printed Part types) and
@@ -73,6 +72,8 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
   inch drawings print `.X ±.1`, `.XX ±.01`, `.XXX ±.005`, angles ±1°. Anything tighter goes on that dimension's own
   tolerance. Each dimension shows the default decimals or more or fewer, as the user sets it; hole tables per row or
   per table (ADR-038).
+- Part drawing's Dimensions sheet (ADR-160): named ordinates from each view's lower left 0,0, one callout per hole size,
+  a hole table for 6 or more of a size, slots, OUTSIDE and INSIDE radii. Each distance once; nothing typed, only named.
 - Metric sizes never print as a bare whole number: `50.0`, not `50` (ADR-158).
 - Sheet metal part (ADR-158): gauge MATERIAL line, sheet metal tolerance rows, and a FLAT PATTERN sheet with ordinates,
   bend table and numbered problems. Material, thickness and cut process are asked, never assumed; a failing model is

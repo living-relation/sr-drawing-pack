@@ -2782,3 +2782,32 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   asks nothing and the three-day message appears. Decide the sign-in at the release gate.
 - Open: every PC follows `main`. Whether engineers should follow releases only is also for the release gate (ADR-115).
 - Tests: `tests/test_self_update.py`.
+
+## ADR-160: Part drawings get a Dimensions sheet with named ordinates (2026-12-21, Daniel, E4a)
+- Status: Accepted. Built: `SRDrawing/sheet2d/partdims.py`, `vieweng/holes.py` (`round_faces_of`), `generate_sheet.py`
+  (`place_part_dimensions`), `modelchange.py`, editor (click a dimension on that sheet).
+- Context: card E4a covers all of handbuilt-cad's template changes; Daniel, 2026-12-21: "that's the basis of all my
+  drawing templates". Source: handbuilt-cad DRAWING-RULES 45, 49-55, 62-65 and 70 at 9eaa315 (read-only, ADR-009).
+- Decision:
+  - **Sheet 1** introduces the part: standard views, trimetric, overall sizes. Hole callouts are no longer on it.
+  - **Dimensions sheet** (second): the front, top and right views again at the largest standard scale with room for
+    dimensions. A view that adds nothing is left out; a part with nothing to add has no such sheet.
+  - **Ordinates** from each view's lower left 0,0 below and left of it: straight edges, holes, slot centres, bosses, each
+    with a name (EDGE, HOLE, SLOT, BOSS). An edge two views show is given once, where most of it shows. The far end repeats
+    the overall size in parentheses. At most 12 edges per direction; a note says the 3D model defines the rest.
+    An edge within 0.3 mm of a longer one, a hole or the end is an edge break and gets no ordinate.
+  - **Hole callouts** once per size. Six or more of one size go to a hole table (X LOC, Y LOC, size line) instead.
+    Forty or more of one size are a vent pattern (ours, not handbuilt-cad's): one callout with PLACES PER 3D MODEL.
+    A long table goes on in the next column and the views shrink to make room; its hole tags shrink where they crowd.
+  - **Slots** as width by length, bosses as a diameter, corner radii as OUTSIDE and INSIDE. No depth is made up.
+    Radii under 1 mm on paper are left out, and at most 6 sizes per view are called out. Slot ends are never holes.
+  - Every distance is worked out from the model's lines at each render. A changed model moves them, adds the callout of a
+    new hole size, and does not bring back a callout the engineer deleted.
+  - **Editor:** click a dimension to rename it, go back to our name, or hide it; right-click its view to show it again.
+    A name whose edge is gone is flagged.
+  - **Drawing check:** a hole that the front, top and right views do not show from its open side is flagged.
+- Supersedes: ADR-121's hole callouts on sheet 1 (its text placement and overall dimensions stay).
+- Not ported: automatic details of small features and snap features (rules 47, 48, 68-73); the engineer adds a detail view.
+- Rejected: storing the ordinates as ordinary dimensions (they would go stale and could not renumber or respace).
+- Tests: `tests/test_part_dimensions.py`. Render: project files `renders/2026-12-21-part-dimensions/`.
+- Reopen if: handbuilt-cad changes these rules, or Daniel wants the callouts on sheet 1.

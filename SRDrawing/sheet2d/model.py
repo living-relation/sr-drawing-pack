@@ -38,7 +38,8 @@ BUILTIN_SIZES = {
 VIEW_OPTIONS = ('min_line_mm', 'small_feature_mm', 'small_part_pct', 'view_preset', 'projection', 'units_from')
 # Save to vault's Part type pick, kept with the drawing (G9a, ADR-092; values in srdp_lifecycle.package).
 DRAWING_OPTIONS = ('part_type', 'model_views', 'bom_removed', 'explode_states',   # explode_states: X4a, ADR-131
-                   'sheet_metal')                                        # the model's facts and the answers, ADR-158
+                   'sheet_metal',                                        # the model's facts and the answers, ADR-158
+                   'unseen_holes')                                       # holes no standard view shows, ADR-160
 TITLE_FIELDS = (
     'company', 'project', 'title', 'pn', 'rev', 'material', 'scale', 'units', 'date', 'drawn', 'drawn_date', 'approved',
     'approved_date', 'source', 'tol',
@@ -520,6 +521,8 @@ def document_warnings(doc):
     warnings.extend(anchor_warnings(doc))
     from .sheetmetal import warnings as sheet_metal_warnings
     warnings.extend(sheet_metal_warnings(doc.properties))
+    from .partdims import warnings as part_dim_warnings
+    warnings.extend(part_dim_warnings(doc))
     if doc.properties.get('units_from') == 'unknown' or not doc.properties.get('units'):
         warnings.append('the model\'s length unit could not be read; the UNITS box is %s: check it'
                         % (doc.properties.get('units') or 'blank'))

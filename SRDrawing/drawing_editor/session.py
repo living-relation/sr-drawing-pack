@@ -34,6 +34,7 @@ ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'dele
                 'delete_hole_callout', 'place_center_mark', 'delete_center_mark',
                 'place_bolt_circle', 'delete_bolt_circle',   # ADR-145
                 'sheet_metal',   # one answer: material, gauge, cut or mode (ADR-158)
+                'part_dimensions',   # rename or hide one dimension of the Dimensions sheet (ADR-160)
                 'set_dimension_tol',   # ADR-146
                 'set_arc_condition',     # ADR-137
                 'place_text_note', 'move_text_note', 'delete_text_note',   # rich-text notes, ADR-141
