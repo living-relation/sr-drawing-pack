@@ -28,12 +28,13 @@ editor. Every step in between is automatic and runs in a fixed order; none of th
 
 ## Save to vault (in the editor)
 
-When the drawing is ready, press **Save to vault** in the editor. Pick the **Part type** from sparkCAD's own list (laser / plasma
-cut, CNC router, tube laser, 3D print MJF or FFF, cable, assembly, other, or whatever sparkCAD's Engineers have set up;
-ADR-092, ADR-109). The list is read from sparkCAD when you sign in and kept for offline use. The type sets which
+When the drawing is ready, press **Save to vault** in the editor. Pick the **Part type** from sparkCAD's own list (laser, plasma,
+CNC router, tube laser, 3D print MJF or FFF, cable, assembly, other, or whatever sparkCAD's Engineers have set up;
+ADR-092, ADR-109). The list is read from sparkCAD each time the window opens and kept for offline use. The type sets which
 outputs are ticked, the drawing file keeps the pick, and sparkCAD sets it on the item when you save, so its required-files
-checklist applies. Before you pick, it follows the part number's kind (ASY / SUB assembly, CBL cable, else other). Tick the outputs, attach maker files made by other software (Fusion's DXF, .nc, G-code, .3mf or .gcode.3mf) by path, and press
-**Save to vault**. The editor writes the PDF (and the drawing file), builds the package folder
+checklist applies. Before you pick, it follows the part number's kind (ASY / SUB assembly, CBL cable);
+a part's type is guessed from the model, with the reason under the list, else it is other (ADR-162). Tick the outputs, attach maker files made by other software (Fusion's DXF, .nc, G-code, .3mf or .gcode.3mf) with **Browse**, and press
+**Save to vault**. The window stays open and shows the answer: saved, or why not. The editor writes the PDF (and the drawing file), builds the package folder
 with the hand-over record (`docs/engine/handover-schema.md`) and uploads it through the vault client. The test
 vault stores it. With the real vault (http), the package goes to the IAP sparkCAD vault (ADR-107): sparkCAD takes the
 hand-over record as is, checks it (a number it issued, every file made from the STEP fingerprint), opens the item (a new

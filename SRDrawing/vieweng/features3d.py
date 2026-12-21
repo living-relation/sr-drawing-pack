@@ -37,8 +37,66 @@ def _coaxial(hole_base, hole_d, thread, tol=0.1):
     return off < max(tol, 0.05 * thread['r1'])
 
 
+FLAT_MAX_MM = 13.0          # 1/2 in and thinner: past that a flat part is more likely machined or sawn
+
+
+def flat_thickness(solids):
+    """The thickness (mm) of a part cut from sheet: one solid between two parallel planes, every other face square to
+    them (no pocket, bend, chamfer or countersink), up to 13 mm thick and at least 4 times as wide; else None (ADR-162)."""
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.BRepBndLib import BRepBndLib
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GeomAbs import GeomAbs_Cylinder, GeomAbs_Plane, GeomAbs_SurfaceOfExtrusion
+    from OCP.GProp import GProp_GProps
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+    from .xq import _cast
+    if len(solids) != 1:
+        return None
+    planes, sides = [], []
+    walk = TopExp_Explorer(solids[0], TopAbs_FACE)
+    while walk.More():
+        face = _cast(TopoDS, 'Face')(walk.Current())
+        walk.Next()
+        surf = BRepAdaptor_Surface(face)
+        kind = surf.GetType()
+        if kind == GeomAbs_Plane:
+            pln = surf.Plane()
+            props = GProp_GProps()
+            BRepGProp.SurfaceProperties_s(face, props)
+            planes.append((props.Mass(), pln.Axis().Direction(), pln.Location()))
+        elif kind == GeomAbs_Cylinder:
+            sides.append(surf.Cylinder().Axis().Direction())
+        elif kind == GeomAbs_SurfaceOfExtrusion:
+            sides.append(surf.Direction())
+        else:
+            return None
+    if not planes:
+        return None
+    _area, axis, base = max(planes, key=lambda p: p[0])
+    levels = []
+    for _a, d, at in planes:
+        lean = abs(d.Dot(axis))
+        if lean > 1 - 1e-6:
+            z = sum((at.Coord(i) - base.Coord(i)) * axis.Coord(i) for i in (1, 2, 3))
+            if not any(abs(z - other) < 1e-3 for other in levels):
+                levels.append(z)
+        elif lean > 1e-6:
+            return None
+    if len(levels) != 2 or any(abs(d.Dot(axis)) < 1 - 1e-6 for d in sides):
+        return None
+    thick = abs(levels[0] - levels[1])
+    box = Bnd_Box()
+    BRepBndLib.Add_s(solids[0], box)
+    lo, hi = box.CornerMin(), box.CornerMax()
+    width = sorted(hi.Coord(i) - lo.Coord(i) for i in (1, 2, 3))[1]
+    return round(thick, 4) if thick <= FLAT_MAX_MM and width >= 4 * thick else None
+
+
 def model_features(step, sha=None):
-    """{'holes': [...], 'threads': [...]} for a STEP (model mm). Each hole: axis ('X'|'Y'|'Z' or None), dir,
+    """{'holes': [...], 'threads': [...], 'flat': sheet thickness or None} for a STEP (model mm). Each hole: axis ('X'|'Y'|'Z' or None), dir,
     center (entry centre), dia, through, depth (None when through), cbore [dia, depth] or None, fcbore, csk
     [dia, angle] or None, rmax (outer radius at the entry), thread {major, pitch, length, through} or None."""
     from .holes import analyze, callout
@@ -83,7 +141,11 @@ def model_features(step, sha=None):
                       'through': not ends[0] and not ends[1], 'depth': None if not (ends[0] or ends[1])
                       else th['length'], 'rmax': th['r1'], 'cbore': None, 'fcbore': None, 'csk': None,
                       'thread': _thread_of(th)})
-    out = {'holes': holes, 'threads': threads}
+    try:
+        flat = flat_thickness(solids)
+    except Exception:  # noqa: BLE001 - only a clue for the part type guess; never costs the holes
+        flat = None
+    out = {'holes': holes, 'threads': threads, 'flat': flat}
     _CACHE[sha] = out
     return out
 

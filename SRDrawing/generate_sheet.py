@@ -177,6 +177,9 @@ def build_drawing(out_dir):
             'sheet': 's1', 'components': rows, 'layout': 'square', 'skip_untargeted': bool(tips),
         })['document']
     doc = sign_drawn(doc)
+    if part:
+        from srdp_lifecycle import partguess
+        doc = partguess.note_on(doc, ((load_work(out_dir) or {}).get('records') or [None])[0])
     if step and part:
         doc = place_hole_callouts(doc, step)
     if part and occurrences.get('sheet_metal'):

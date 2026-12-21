@@ -30,7 +30,7 @@ function post(command, args) {
   });
 }
 
-function run(command, args, after) {
+function run(command, args, after, failed) {
   queue = queue.then(function () {
     return post(command, args).then(function (next) {
       load(next);
@@ -38,6 +38,7 @@ function run(command, args, after) {
     }).catch(function (err) {
       if (err.scene) load(err.scene);
       showError(err);
+      if (failed) failed(err);
     });
   });
   return queue;
@@ -1352,24 +1353,82 @@ function vaultRoles() {
   }).join('');
 }
 
+// Windows' own file window, shown by the editor's server: a page cannot see a file's folder (ADR-162).
+function browse(what, picked) {
+  fetch('/api/browse', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({'for': what})}).then(function (res) {
+    return res.json().then(function (got) {
+      if (!res.ok) throw new Error(got.error || 'The file window did not open.');
+      if (got.path) picked(got.path);
+    });
+  }).catch(function (err) {
+    if ($('vault-dialog').open) $('vault-attach-msg').textContent = err.message;
+    else showError(err);
+  });
+}
+
+var attached = {};   // maker files picked in Save to vault: role -> full path
+
+function vaultAttach() {
+  $('vault-attach').innerHTML = scene.vault.attach.map(function (r) {
+    var path = attached[r[0]] || '';
+    return '<div class="attach-row"><span>' + esc(r[1]) + '</span><span class="attach-name' + (path ? '' : ' muted') +
+      '" title="' + esc(path) + '">' + (path ? esc(path.split(/[\\/]/).pop()) : 'No file (optional)') + '</span>' +
+      '<button type="button" data-browse="' + esc(r[0]) + '">Browse&hellip;</button>' +
+      '<button type="button" data-drop="' + esc(r[0]) + '"' + (path ? '' : ' hidden') + '>Remove</button></div>';
+  }).join('') + '<p id="vault-attach-msg" class="bad"></p>';
+}
+
+$('vault-attach').addEventListener('click', function (e) {
+  var role = e.target.getAttribute('data-browse'), drop = e.target.getAttribute('data-drop');
+  if (role) browse(role, function (path) { attached[role] = path; vaultAttach(); });
+  if (drop) { delete attached[drop]; vaultAttach(); }
+});
+
+function partTypeNotes() {
+  var v = scene.vault;
+  $('vault-guess').textContent = v.guess ? 'Guessed from the model: ' + v.guess + '. Change it if that is wrong.' : '';
+  $('vault-material').textContent = v.material_warning;
+}
+
 function partTypeChanged() {
   run('set_part_type', {part_type: $('vault-part-type').value}, function () {
     vaultRoles();
+    partTypeNotes();
   });
 }
 
 function openVault() {
-  var v = scene.vault;
-  if (!v) return;
-  $('vault-part-type').innerHTML = v.part_types.map(function (p) {
-    return '<option value="' + esc(p[0]) + '">' + esc(p[1]) + '</option>';
-  }).join('');
-  $('vault-part-type').value = v.part_type;
-  vaultRoles();
-  $('vault-attach').innerHTML = v.attach.map(function (r) {
-    return '<label>' + esc(r[1]) + ' (full path, optional) <input type="text" data-attach="' + esc(r[0]) + '"></label>';
-  }).join('');
-  $('vault-dialog').showModal();
+  if (!scene.vault) return;
+  // sparkCAD's list is read again first, so the window never shows an old one (ADR-162).
+  run('open_vault_window', {}, function () {
+    var v = scene.vault;
+    if (!v) return;
+    $('vault-part-type').innerHTML = v.part_types.map(function (p) {
+      return '<option value="' + esc(p[0]) + '">' + esc(p[1]) + '</option>';
+    }).join('');
+    $('vault-part-type').value = v.part_type;
+    partTypeNotes();
+    vaultRoles();
+    attached = {};
+    vaultAttach();
+    vaultMessage(v.blocked.length ? 'This cannot be saved to the vault yet. Fix it in Fusion, save the design, then ' +
+      'click SR Drawing again.\n' + v.blocked.join('\n') : '', true);
+    vaultBusy(false);
+    if (!$('vault-dialog').open) $('vault-dialog').showModal();
+  });
+}
+
+// The answer stays in the window, so a save that was refused is never missed (Daniel 2026-12-21).
+function vaultMessage(text, bad) {
+  $('vault-msg').textContent = text;
+  $('vault-msg').className = bad ? 'bad' : '';
+}
+
+function vaultBusy(busy, done) {
+  $('vault-go').disabled = busy;
+  $('vault-go').hidden = !!done;
+  $('vault-close').textContent = done ? 'Close' : 'Cancel';
 }
 
 function saveToVault() {
@@ -1377,12 +1436,19 @@ function saveToVault() {
   Array.prototype.forEach.call(document.querySelectorAll('[data-role]'), function (b) {
     if (b.checked) wanted.push(b.getAttribute('data-role'));
   });
-  Array.prototype.forEach.call(document.querySelectorAll('[data-attach]'), function (b) {
-    if (b.value) { attachments[b.getAttribute('data-attach')] = b.value; wanted.push(b.getAttribute('data-attach')); }
-  });
-  $('vault-dialog').close();
+  Object.keys(attached).forEach(function (role) { attachments[role] = attached[role]; wanted.push(role); });
+  vaultMessage('Saving to the vault\u2026');
+  vaultBusy(true);
   run('save_to_vault', {wanted: wanted, attachments: attachments}, function (r) {
     say(esc(r.vault.message) + ' &middot; package folder: ' + esc(r.vault.folder));
+    var sent = r.vault.uploaded;
+    vaultMessage((sent ? 'Saved to the vault: ' : 'Not saved to the vault: ') +
+      r.vault.message.replace(/^Not saved to the vault: /, ''), !sent);
+    vaultBusy(false, sent);
+  }, function (err) {
+    vaultBusy(false);
+    if (scene.locked) $('vault-dialog').close();       // the sign-in card is under this window
+    else vaultMessage(err.message || String(err), true);
   });
 }
 
@@ -1500,8 +1566,7 @@ function status() {
 
 // ---- file and export ----
 function saveAs() {
-  var path = window.prompt('Save the drawing as (full path, .srdrawing; .json keeps no view lines):', scene.file.path || '');
-  if (path) run('save', {path: path}, function (r) { say('Saved ' + esc(r.path)); });
+  browse('save_as', function (path) { run('save', {path: path}, function (r) { say('Saved ' + esc(r.path)); }); });
 }
 
 function save() {
@@ -1513,8 +1578,7 @@ $('save').addEventListener('click', save);
 $('save-as').addEventListener('click', saveAs);
 $('open').addEventListener('click', function () {
   if (scene.file.dirty && !window.confirm('This drawing has changes that are not saved. Open another anyway?')) return;
-  var path = window.prompt('Open a drawing file (full path):', '');
-  if (path) run('open', {path: path}, function (r) { say('Opened ' + esc(r.path)); });
+  browse('open', function (path) { run('open', {path: path}, function (r) { say('Opened ' + esc(r.path)); }); });
 });
 $('pdf').addEventListener('click', function () {
   run('export_pdf', {}, function (r) {
