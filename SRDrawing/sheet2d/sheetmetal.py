@@ -1,12 +1,13 @@
 """Sheet metal parts: what the model says, what the engineer answered, and what the drawing prints (ADR-158).
 
-The rules are handbuilt-cad DRAWING-RULES 74-86 and 99 (read-only source, ADR-009; the owner's template, 2026-12-21).
-The drawing keeps two things in properties['sheet_metal']:
+The rules are handbuilt-cad DRAWING-RULES 74-86, 99 and 100 (read-only source, ADR-009; the owner's template, 2026-12-21).
+The drawing keeps this in properties['sheet_metal']:
 
     facts    read from the Fusion model (fusion_read.sheet_metal_facts), model mm: material and rule names, thickness,
              K, inside radii, and the flat pattern's outline, cutouts and bend lines
     answers  the engineer's: material, gauge ('16 GA' or 'nonstandard'), cut (laser, punch, waterjet, plasma),
              mode ('draft' or 'override', for a model that fails the checks)
+    notes    what the engineer typed over or added to the generated notes
 
 Everything printed (MATERIAL, the tolerance block, notes, the bend table, the numbered problems) is worked out from
 those two every time, so a changed answer or a changed model never leaves an old line behind. The drawing never
@@ -30,7 +31,6 @@ DRAFT_STAMP = 'DRAFT - NOT FOR FABRICATION'
 DRAFT_NOTE = ('DRAFT: THE MODEL FAILS SHEET METAL CHECKS. FIX THE NUMBERED PROBLEMS ON THE FLAT PATTERN SHEET, '
               'THEN REDRAW.')
 OVERRIDE_NOTE = 'DRAWN AS MODELED ON REQUEST: NOT CHECKED TO SHEET METAL STANDARDS. NO TOLERANCES OR STANDARDS APPLY.'
-RADIUS_TOL_MM = 0.05
 RELIEF_PAST_IN = .020       # a bend relief runs at least this far past the bend zone (rule 86)
 LONG_BEND_MM = 24 * G.IN    # longer bends get the wider angle tolerance (rule 77)
 ARC_STEP = math.radians(5)
@@ -157,7 +157,7 @@ def answer(doc, key, value):
         answers[key] = value
     if key == 'material':
         answers.pop('gauge', None)          # the sizes differ per metal
-    doc.properties[KEY] = {'facts': d['facts'], 'answers': answers}
+    doc.properties[KEY] = dict(d, answers=answers)
     return state(doc.properties)
 
 
@@ -170,7 +170,7 @@ def set_facts(doc, facts):
     if d is not None and d['facts'] == facts:
         return False
     answers = {k: v for k, v in ((d or {}).get('answers') or {}).items() if k != 'mode'}
-    doc.properties[KEY] = {'facts': facts, 'answers': answers}
+    doc.properties[KEY] = dict(d or {}, facts=facts, answers=answers)
     return True
 
 
@@ -197,7 +197,7 @@ def summary(props):
         return None
     return {'questions': st['questions'], 'open': st['open'], 'mode': st['mode'],
             'problems': [problem_text(p, st['units']) for p in st['problems']], 'flat': bool(st['blank']),
-            'release': release_problems(props)}
+            'release': release_problems(props), 'notes': {w: note_rows(props, w) for w in ('part', 'flat')}}
 
 
 def warnings(props):
@@ -209,6 +209,10 @@ def warnings(props):
     row = st['row']
     if row and st['bends'] and G.MATERIALS[row['material']].get('bend_warning'):
         out.append('sheet metal: ' + G.MATERIALS[row['material']]['bend_warning'])
+    if mixed_radii(st):
+        out.append('sheet metal: the bends use more than one inside radius; the bend table says SEE MODEL')
+    out += ['sheet metal: the model changed under a note you reworded: "%s"' % r['text'] for w in ('part', 'flat')
+            for r in note_rows(props, w) if r['stale'] and r['text']]
     if any(b['skew'] for b in st['bends']):
         out.append('sheet metal: a bend line is not square to the blank; dimension it by hand')
     return out
@@ -237,44 +241,99 @@ def stamp(props):
     return DRAFT_STAMP if st and st['mode'] == 'draft' else None
 
 
+def mixed_radii(st):
+    """The inside radii when the bends use more than one: the flat pattern does not say which bend has which."""
+    radii = st['facts'].get('radii') or []
+    return radii if len(radii) > 1 else []
+
+
 def bend_note(st):
     angs = sorted({round(b['angle'], 1) for b in st['bends']})
-    r = 'R%s INSIDE UNLESS NOTED.' % num(st['radius'], st['units'])
+    if mixed_radii(st):
+        r = 'INSIDE RADII %s PER MODEL.' % ', '.join('R' + num(x, st['units']) for x in mixed_radii(st))
+    else:
+        r = 'R%s INSIDE UNLESS NOTED.' % num(st['radius'], st['units'])
     if len(angs) == 1:
         return 'ALL BENDS %g\u00b0, %s' % (angs[0], r)
     return 'BEND ANGLES PER BEND TABLE. ALL BENDS %s' % r
 
 
-def part_notes(props):
-    """The automatic notes on sheet 1."""
+def _generated(st, where):
+    """[(key, text)]: the notes the drawing starts with, on sheet 1 ('part') or the flat pattern sheet ('flat')."""
+    out = []
+    if where == 'flat':
+        out.append(('cutting', 'FLAT PATTERN FOR CUTTING ONLY; FORMED DIMENSIONS ON SHEET 1 GOVERN.'))
+        if st['bends']:
+            out.append(('lines', 'BEND LINES ARE BEND CENTER LINES (%s).' % (
+                'THIN CONTINUOUS, ISO 128' if st['units'] == 'mm' else 'THIN PHANTOM')))
+    elif st['bends']:
+        out.append(('bends', bend_note(st) + ' FORMED DIMENSIONS ARE TO OUTSIDE (MOLD LINE) SURFACES AND GOVERN.'))
+        out.append(('k', 'FLAT PATTERN AND BEND TABLE ON THE FLAT PATTERN SHEET. K = %s; SHOP MAY USE ITS OWN BEND '
+                         'DEDUCTION.' % ('%.2f' % st['k']).lstrip('0')))
+    return out
+
+
+def note_rows(props, where):
+    """[{'key', 'text', 'generated', 'stale'}]: generated notes with the engineer's wording, then the added ones (rule
+    100). generated: the drawing's own text, None for an added note. stale: reworded, and the drawing's own text has
+    changed since."""
     st = state(props)
     if st is None:
         return []
+    typed = (data_of(props).get('notes') or {}).get(where) or {}
     out = []
-    if st['bends']:
-        out.append(bend_note(st) + ' FORMED DIMENSIONS ARE TO OUTSIDE (MOLD LINE) SURFACES AND GOVERN.')
-        out.append('FLAT PATTERN AND BEND TABLE ON THE FLAT PATTERN SHEET. K = %s; SHOP MAY USE ITS OWN BEND '
-                   'DEDUCTION.' % ('%.2f' % st['k']).lstrip('0'))
-    if st['mode'] == 'draft':
-        out.append(DRAFT_NOTE)
-    elif st['mode'] == 'override':
-        out.append(OVERRIDE_NOTE)
-    return out
+    for key, text in _generated(st, where):
+        edit = typed.get(key)
+        out.append({'key': key, 'text': edit['text'] if edit else text, 'generated': text,
+                    'stale': bool(edit) and edit.get('from') != text})
+    return out + [{'key': k, 'text': v['text'], 'generated': None, 'stale': False}
+                  for k, v in typed.items() if k.startswith('added')]
+
+
+def set_note(doc, where, key, text):
+    """The engineer's typing over the generated notes: text '' drops a generated note, None brings its own text back;
+    key None adds a note, and an added note with no text is removed."""
+    d = data_of(doc.properties)
+    if d is None:
+        raise ValueError('this drawing is not a sheet metal part')
+    if where not in ('part', 'flat'):
+        raise ValueError('notes are on: part, flat')
+    typed = {w: dict(v) for w, v in (d.get('notes') or {}).items()}
+    mine = typed.setdefault(where, {})
+    own = dict(_generated(state(doc.properties), where))
+    text = None if text is None else ' '.join(str(text).split())
+    if key is None:
+        if not text:
+            raise ValueError('type the note first')
+        used = [int(k[5:]) for k in mine if k.startswith('added')]
+        mine['added%d' % (max(used or [0]) + 1)] = {'text': text}
+    elif key in own:
+        if text is None or text == own[key]:
+            mine.pop(key, None)
+        else:
+            mine[key] = {'text': text, 'from': own[key]}
+    elif key in mine and key.startswith('added'):
+        if text:
+            mine[key] = {'text': text}
+        else:
+            mine.pop(key)
+    else:
+        raise ValueError('no note %r' % key)
+    doc.properties[KEY] = dict(d, notes=typed)
+
+
+def part_notes(props):
+    """The notes on sheet 1; a draft's or an as-modeled print's note always stays last."""
+    st = state(props)
+    if st is None:
+        return []
+    return [r['text'] for r in note_rows(props, 'part') if r['text']] + {
+        'draft': [DRAFT_NOTE], 'override': [OVERRIDE_NOTE]}.get(st['mode'], [])
 
 
 def flat_notes(props):
     """The notes on the flat pattern sheet."""
-    st = state(props)
-    if st is None:
-        return []
-    out = ['FLAT PATTERN FOR CUTTING ONLY; FORMED DIMENSIONS ON SHEET 1 GOVERN.']
-    if st['bends']:
-        out.append('BEND LINES ARE BEND CENTER LINES (%s).' % (
-            'THIN CONTINUOUS, ISO 128' if st['units'] == 'mm' else 'THIN PHANTOM'))
-    if st['row'] and st['bends'] and not st['problems']:
-        out.append('LIMITS CHECKED FOR %s ON A %d MM V-DIE.' % (
-            'THIS THICKNESS' if st['row'].get('nonstandard') else st['row']['name'], st['row']['v_die_mm']))
-    return out
+    return [r['text'] for r in note_rows(props, 'flat') if r['text']]
 
 
 # ---------------------------------------------------------------- the flat pattern
@@ -436,15 +495,6 @@ def model_problems(st, units):
     out = []
     bad = [b for b in bends if not 0 < b['angle'] <= 180]
     out += [dict(what='bend %s angle %g\u00b0 is not 0 to 180\u00b0' % (b['id'], b['angle']), where=None) for b in bad]
-    if bends or blank is None:
-        radii = st['facts'].get('radii') or []
-        if len(radii) > 1:
-            out.append(dict(what='bends use more than one inside radius (%s); the bend table uses %s' % (
-                ', '.join('R' + num(x, units) for x in radii), 'R' + num(r, units)), where=None))
-        elif st['facts'].get('radius') and abs(r - row['ri_mm']) > RADIUS_TOL_MM:
-            out.append(dict(what='bend radius is R%s; the standard for %s is R%s' % (
-                num(r, units), 'this thickness' if row.get('nonstandard') else '%s %s' % (
-                    row['name'], G.MATERIALS[row['material']]['name']), num(row['ri_mm'], units)), where=None))
     if blank is None or bad:
         return out
     if G.stock_fit(blank['w'], blank['h'], units) is None:

@@ -1,6 +1,6 @@
 """Sheet metal stock, tolerances and bend math (ADR-158).
 
-Ported from handbuilt-cad `drawing/sheetmetal.py` at 4becf0d (read-only source, ADR-009; DRAWING-RULES 74-78, 86, the
+Ported from handbuilt-cad `drawing/sheetmetal.py` at 9eaa315 (read-only source, ADR-009; DRAWING-RULES 74-78, 86, the
 owner's template of 2026-12-21). Every number here is handbuilt-cad's; where each came from, as recorded there:
 
 - Thickness tolerances: the material standards' default tables, 48 in wide, 1 in from the edge, the total split evenly.
@@ -10,7 +10,8 @@ owner's template of 2026-12-21). Every number here is handbuilt-cad's; where eac
   gauge, so the decimal thickness always prints.
 - Shop values, printed with no standard named: the sheet tolerance rows and the flat pattern limits (Protolabs,
   SendCutSend, Protocase, Xometry); the inside radius as a share of the die (The Fabricator; the 6061-T6 share is a
-  placeholder, so every bent 6061 part is flagged); die V about 8t, minimum flange the larger of 4t and .72 V.
+  placeholder, so every bent 6061 part is flagged); die V about 8t, only to
+  look up that radius; minimum flange 4t. No limit tied to one shop's tooling (the owner, 2026-12-21).
 - Bend allowance = pi/180 A (R + K t); bend deduction = 2 tan(A/2)(R + t) - allowance.
 
 Plain Python; lengths are model millimetres unless a name ends in _in.
@@ -104,7 +105,7 @@ def _row(mk, name, t, tol):
     v_mm = min(V_DIES_MM, key=lambda v: abs(v - 8 * t * IN))
     v = v_mm / IN
     ri = round(m['ri_v'] * v, 3)
-    flange = round(max(4 * t, 0.72 * v), 3)
+    flange = round(4 * t, 3)
     return dict(material=mk, name=name, t=t, tol=tol, t_mm=t * IN, v_die=round(v, 3), v_die_mm=v_mm,
                 ri=ri, ri_mm=ri * IN, min_flange=flange, min_flange_mm=flange * IN, k=m['k'])
 

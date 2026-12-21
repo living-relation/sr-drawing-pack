@@ -1408,12 +1408,38 @@ function sheetMetal() {
   $('sm-problems').innerHTML = s.problems.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') +
     (s.flat ? '' : '<li>No flat pattern in the model. In Fusion choose Create Flat Pattern, save, and click SR Drawing again.</li>');
   $('sm-ask').hidden = !s.open;
+  if (!$('sm-notes').contains(document.activeElement)) smNotes(s.notes);
   var mark = scene.file.path + '|' + s.open + '|' + s.problems.join('|');
   if (s.open && !smAsked[mark] && !document.querySelector('dialog[open]')) {
     smAsked[mark] = true;
     smAsk();
   }
 }
+
+// Generated notes are a starting point: typing over one keeps the engineer's words, "Use the drawing's text" undoes that.
+function smNotes(notes) {
+  $('sm-notes').innerHTML = [['part', 'Sheet 1'], ['flat', 'Flat pattern sheet']].map(function (w) {
+    return '<h3>' + w[1] + '</h3>' + notes[w[0]].map(function (n) {
+      var id = ' data-smw="' + w[0] + '" data-smn="' + esc(n.key) + '"';
+      return '<textarea rows="3"' + id + (n.stale ? ' class="lost" title="The model changed since you reworded this"' : '') +
+        '>' + esc(n.text) + '</textarea>' + (n.generated !== null && n.text !== n.generated ?
+          '<button type="button"' + id + '>Use the drawing\'s text</button>' : '');
+    }).join('') + '<textarea rows="2" data-smw="' + w[0] + '" placeholder="Add a note or reference"></textarea>';
+  }).join('');
+}
+
+$('sm-notes').addEventListener('change', function (e) {
+  var key = e.target.getAttribute('data-smn'), text = e.target.value.trim();
+  if (!key && !text) return;
+  e.target.blur();
+  run('sheet_metal', {notes: e.target.getAttribute('data-smw'), note: key, text: text});
+});
+$('sm-notes').addEventListener('click', function (e) {
+  if (e.target.tagName !== 'BUTTON') return;
+  var b = e.target;
+  b.blur();
+  run('sheet_metal', {notes: b.getAttribute('data-smw'), note: b.getAttribute('data-smn'), text: null});
+});
 
 function smAsk() {
   var q = smQuestion(scene.sheet_metal.open);

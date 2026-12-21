@@ -103,9 +103,53 @@ def test_hole_size_edge_and_bend_distances_are_checked():
     assert 'hole diameter under the thickness' in whats
 
 
-def test_a_radius_other_than_the_stock_one_is_flagged():
+def test_the_models_own_radius_is_drawn_not_flagged():
+    """The owner, 2026-12-21: no limit tied to one shop's tooling."""
     st = _state(radius=T, radii=[T])        # Fusion's own rules bend at one thickness
-    assert any('bend radius is' in p['what'] for p in st['problems'])
+    assert st['problems'] == [] and FS.bend_rows(st)[0][3] == 'R.060'
+    assert G.match_gauge('steel_hr', .0598 * IN)[0]['min_flange'] == round(4 * .0598, 3)
+
+
+def test_two_radii_never_print_a_guess():
+    doc = drawing(radii=[R, 2 * R])
+    st = SM.state(doc['properties'])
+    assert st['problems'] == [] and {tuple(r[3:4] + r[5:]) for r in FS.bend_rows(st)} == {('SEE MODEL', '-', '-')}
+    assert 'R.071, R.142 PER MODEL' in SM.part_notes(doc['properties'])[0]
+    assert any('more than one inside radius' in w for w in SM.warnings(doc['properties']))
+
+
+# ---------------------------------------------------------------- typing over the notes (rule 100)
+def _note(doc, where, key, text):
+    return execute(doc, 'sheet_metal', {'notes': where, 'note': key, 'text': text})['document']
+
+
+def test_generated_notes_take_the_engineers_typing():
+    doc = drawing()
+    before = SM.part_notes(doc['properties'])
+    doc = _note(doc, 'part', None, 'REF: CUSTOMER PRINT 4411.')
+    doc = _note(doc, 'part', 'k', '')
+    doc = _note(doc, 'flat', 'cutting', 'CUT FROM THIS SHEET.')
+    assert SM.part_notes(doc['properties']) == [before[0], 'REF: CUSTOMER PRINT 4411.']
+    assert 'CUT FROM THIS SHEET.' in ' '.join(_texts(doc))
+    doc = execute(doc, 'sheet_metal', {'key': 'cut', 'value': 'plasma'})['document']      # an answer keeps the typing
+    assert 'REF: CUSTOMER PRINT 4411.' in SM.part_notes(doc['properties'])
+    doc = _note(_note(doc, 'part', 'k', None), 'part', 'added1', '')
+    assert SM.part_notes(doc['properties']) == before
+    for where, key, text in (('part', 'nope', 'X'), ('back', 'k', 'X'), ('part', None, ' ')):
+        with pytest.raises(ValueError):
+            _note(doc, where, key, text)
+
+
+def test_a_reworded_note_is_flagged_when_the_model_changes_under_it():
+    doc = _note(drawing(), 'part', 'bends', 'BEND ALL TO R.071.')
+    assert not any('reworded' in w for w in SM.warnings(doc['properties']))
+    doc = execute(doc, 'sheet_metal', {'facts': facts(radius=T, radii=[T])})['document']
+    assert any('reworded' in w for w in SM.warnings(doc['properties']))
+
+
+def test_the_draft_note_stays_last():
+    doc = _note(drawing(reliefs=False), 'part', None, 'MY NOTE.')
+    assert SM.part_notes(doc['properties'])[-2:] == ['MY NOTE.', SM.DRAFT_NOTE]
 
 
 # ---------------------------------------------------------------- questions
@@ -322,5 +366,5 @@ def test_editor_leaves_other_drawings_alone():
 def test_page_has_the_panel_and_the_question_box():
     with open(os.path.join(STATIC, 'index.html'), encoding='utf-8') as handle:
         html = handle.read()
-    for ident in ('sheet-metal', 'sm-answers', 'sm-problems', 'sm-ask', 'sm-dialog', 'sm-choices', 'sm-ok'):
+    for ident in ('sheet-metal', 'sm-answers', 'sm-problems', 'sm-ask', 'sm-notes', 'sm-dialog', 'sm-choices', 'sm-ok'):
         assert 'id="%s"' % ident in html

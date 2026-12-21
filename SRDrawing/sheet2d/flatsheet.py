@@ -369,6 +369,9 @@ def draw_table(sh, x0, ytop, cols, header, rows, title=None, h=2.2):
 def bend_rows(st):
     u, r, k, t = st['units'], st['radius'], st['k'], st['t_mm']
     out = []
+    if SM.mixed_radii(st):
+        return [[b['id'], b['dir'], '%g\u00b0' % round(b['angle'], 1), 'SEE MODEL', ('%.2f' % k).lstrip('0'), '-', '-']
+                for b in st['bends']]
     for b in st['bends']:
         ded = G.bend_deduction(b['angle'], r, t, k)
         out.append([b['id'], b['dir'], '%g\u00b0' % round(b['angle'], 1), 'R' + num(r, u), ('%.2f' % k).lstrip('0'),
