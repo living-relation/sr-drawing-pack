@@ -2,7 +2,8 @@
 
 When SR Drawing starts with Fusion it starts one small hidden helper outside Fusion and carries on. The helper:
     1. downloads the latest version from this clone's own GitHub address (at once, then once a day while Fusion is open);
-    2. waits until Fusion and every Python window running from this clone (the drawing editor) are closed;
+    2. waits until Fusion and every Python window running from this clone (the drawing editor) are closed, then downloads
+       once more, so a version released while Fusion was open needs one restart, not two;
     3. moves the clone forward (fast-forward only, never a merge), so the next Fusion start loads the new version.
 Files never change under a running Fusion. Nothing is installed in Windows (no scheduled task, no service).
 
@@ -167,8 +168,8 @@ def _only_one(folder):
 
 
 def helper(clone, pid, folder=None, busy=in_use, wait=wait_for_exit, sleep=time.sleep):
-    """The hidden helper: download now and once a day, apply once Fusion (process `pid`) has closed and nothing else
-    uses the clone. Returns what it did."""
+    """The hidden helper: download now and once a day, and again once Fusion (process `pid`) has closed and nothing else
+    uses the clone; then apply. Without a network at that point it applies the last download. Returns what it did."""
     folder = folder or state_dir()
     lock = _only_one(folder)
     if lock is None:
@@ -179,8 +180,12 @@ def helper(clone, pid, folder=None, busy=in_use, wait=wait_for_exit, sleep=time.
         got = download(clone, folder)
         while not wait(pid, CHECK_EVERY_S):
             got = download(clone, folder) or got
-        while busy(clone):
-            sleep(POLL_S)
+        while True:
+            while busy(clone):
+                sleep(POLL_S)
+            got = download(clone, folder) or got
+            if not busy(clone):     # Fusion may have been started again during the download
+                break
         if not got:
             return 'no download'
         return 'up to date' if apply(clone, folder) else 'refused'
