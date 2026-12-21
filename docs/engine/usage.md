@@ -23,17 +23,18 @@ editor. Every step in between is automatic and runs in a fixed order; none of th
       (hidden; the archive is the read-only copy sparkCAD keeps with each version, P10a, ADR-110). The views are exact
       lines drawn from that STEP, and Save to vault sends all three. A second click on the same model reuses the saved edges, so it is faster;
    5. builds the sheet outside Fusion and opens the drawing editor.
-3. Anything the add-in could not do (no vault, a missing description, a failed STEP) is listed under
+3. If a Fusion name does not match the vault (ADR-090), a small window opens by itself: the name now, the vault part
+   number and a suggested description. Check the description and press **Rename**: Fusion's name, Part Number and
+   Description are set, and assemblies that use the part keep working (ADR-166). **Not now** still makes a draft.
+4. Anything the add-in could not do (no vault, a missing description, a failed STEP) is listed under
    **Drawing checks** in the editor. The drawing is made anyway.
 
 ## Save to vault (in the editor)
 
-When the drawing is ready, press **Save to vault** in the editor. Pick the **Part type** from sparkCAD's own list (laser, plasma,
-CNC router, tube laser, 3D print MJF or FFF, cable, assembly, other, or whatever sparkCAD's Engineers have set up;
-ADR-092, ADR-109). The list is read from sparkCAD each time the window opens and kept for offline use. The type sets which
-outputs are ticked, the drawing file keeps the pick, and sparkCAD sets it on the item when you save, so its required-files
-checklist applies. Before you pick, it follows the part number's kind (ASY / SUB assembly, CBL cable);
-a part's type is guessed from the model, with the reason under the list, else it is other (ADR-162). Tick the outputs, attach maker files made by other software (Fusion's DXF, .nc, G-code, .3mf or .gcode.3mf) with **Browse**, and press
+When the drawing is ready, press **Save to vault** in the editor. Every part is one **Part** (ADR-165):
+the **Process note** says how it is made. SR Drawing suggests it from the model ("PROCESS: MJF, PA12"); accept it or type any
+process. It prints on sheet 1, and a 3D print process there prints the looser ISO 2768-c tolerance. Answer the **Shop files**
+question: attached (add them with **Add file**, any kind), coming later, or not needed. Tick the outputs and press
 **Save to vault**. The window stays open and shows the answer: saved, or why not. The editor writes the PDF (and the drawing file), builds the package folder
 with the hand-over record (`docs/engine/handover-schema.md`) and uploads it through the vault client. The test
 vault stores it. With the real vault (http), the package goes to the IAP sparkCAD vault (ADR-107): sparkCAD takes the

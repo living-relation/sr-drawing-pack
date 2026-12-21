@@ -143,7 +143,7 @@ def model_features(step, sha=None):
                       'thread': _thread_of(th)})
     try:
         flat = flat_thickness(solids)
-    except Exception:  # noqa: BLE001 - only a clue for the part type guess; never costs the holes
+    except Exception:  # noqa: BLE001 - only a clue for the process note; never costs the holes
         flat = None
     out = {'holes': holes, 'threads': threads, 'flat': flat}
     _CACHE[sha] = out

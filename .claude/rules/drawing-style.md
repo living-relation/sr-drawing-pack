@@ -68,7 +68,7 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
   view and depth on the right view (real sizes), no BOM and no balloon; an assembly gets only overall reference sizes. A dimension whose side is taken moves to the other.
 - Assemblies: overall sizes as reference dimensions in parentheses (ADR-006). Hole positions and fabrication-critical
   sizes go in dimensioned assembly sections and details, never separate part sheets (ADR-034).
-- Block tolerance (ADR-150, ADR-155): metric drawings print ISO 2768-1 (`m`, or `c` for 3D-printed Part types) and
+- Block tolerance (ADR-150, ADR-155): metric drawings print ISO 2768-1 (`m`, or `c` when the PROCESS note says a 3D print, ADR-165) and
   that class's rows;
   inch drawings print `.X ±.1`, `.XX ±.01`, `.XXX ±.005`, angles ±1°. Anything tighter goes on that dimension's own
   tolerance. Each dimension shows the default decimals or more or fewer, as the user sets it; hole tables per row or
@@ -100,7 +100,8 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
   editable. Each column is at least as wide as its bold header.
 - Fusion names are `<part number> <description>` (description generic to specific, `BRACKET, MOUNTING, MOTOR`),
   never with a rev, version, copy word or date; blank Fusion fields are filled from the name; a bad name blocks Save
-  to vault (ADR-090).
+  to vault (ADR-090). SR Drawing works out the new name and the engineer approves it (ADR-166).
+- Every part is one Part; how it is made is a PROCESS note the engineer edits, never a list to pick from (ADR-165).
 - The sheet-1 BOM stops below the views; rows that do not fit continue on added sheets, every row once (ADR-089).
 - Balloons go only on parts that show in the view (12 px or more in the ID picture), leader tip on the part's own
   drawn outline, tips 4 mm apart, balloons in the order of their tips so no two leaders cross, clear of captions,

@@ -30,7 +30,10 @@ def test_one_button_and_our_engine_only():
         for name in files:
             if name.endswith('.py'):
                 every += open(os.path.join(dirpath, name), encoding='utf-8').read()
-    assert every.count('addButtonDefinition(') == 1
+    # Fusion opens a window only through a command definition: the rename to approve (ADR-166) has one, never on a toolbar.
+    dialog = open(os.path.join(ADDIN, 'rename_dialog.py'), encoding='utf-8').read()
+    assert every.count('addButtonDefinition(') == 2 and dialog.count('addButtonDefinition(') == 1
+    assert every.count('add_command(ui') == 2 and 'add_command' not in dialog and 'addCommand(' not in dialog
     for gone in ('sheet_command', 'lifecycle_commands', 'srSheetJobCmd', 'srGetPartNumbersCmd', 'srMakeDrawingCmd',
                  'srSaveToVaultCmd'):
         assert gone not in every, gone
