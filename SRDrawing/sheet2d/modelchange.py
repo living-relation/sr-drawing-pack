@@ -98,6 +98,13 @@ def update_views(doc, step, workers=None, features=None):
             report[k].extend(got[k])
     A.reanchor(doc)
     report['notes'] = refresh_hole_notes(doc, step, features)
+    from . import partdims
+    if any(sheet.get('id') == partdims.SHEET for sheet in doc.sheets):      # ADR-160: new holes and distances
+        if features is None:
+            from vieweng.features3d import model_features
+            features = model_features(step)
+        from vieweng.holes import round_faces_of
+        partdims.build(doc, features, round_faces_of(step))
     report['step_sha256'] = step_fingerprint(step)
     return report
 
@@ -127,7 +134,9 @@ def refresh_hole_notes(doc, step, features=None):
                 changed.append(el.get('id'))
                 continue
             rec = json.loads(json.dumps({k: hole['rec'][k] for k in hole['rec'] if k != 'dir'}))
-            if rec != json.loads(json.dumps(el['feature'])) or int(count) != int(el.get('count') or 1):
+            old = json.loads(json.dumps(el['feature']))
+            same = all(rec.get(k) == old.get(k) for k in set(rec) | set(old) if k != 'center')
+            if not same or int(count) != int(el.get('count') or 1):
                 el['feature'], el['count'], el['dia'] = rec, int(count), round(rec['dia'], 4)
                 changed.append(el.get('id'))
     return changed

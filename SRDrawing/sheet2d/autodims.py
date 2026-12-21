@@ -1,4 +1,4 @@
-"""Automatic dimensions and hole callouts for the first draft (ADR-121).
+"""Automatic overall dimensions, and where callout text goes, for the first draft (ADR-121).
 
 Ported from handbuilt-cad (read-only source, ADR-009; credit: handbuilt-cad `drawing/part.py` `make_part`
 overall dims, `hole_callouts` placement and `place_leaders`; `drawing/asm.py` overall reference dims). The rules:
@@ -6,22 +6,19 @@ overall dims, `hole_callouts` placement and `place_leaders`; `drawing/asm.py` ov
 - Parts get full dimensions (ADR-006): overall width below the front view, height left of it, depth below the right
   view (handbuilt-cad `make_part`, `side_pos` 9 mm out), two decimals with trailing zeros dropped (`dwg.fmt`).
 - Assemblies get overall sizes only, as reference dimensions in parentheses, one decimal (ADR-006, `asm.py`).
-- Each hole group is called out once, in the view that looks down its axis (top for Z, front for Y, right for X),
-  with an nX count (CAD-RULES 9 and 10), THRU with no depth or the real blind depth (DRAWING-RULES 21a). The leader
-  starts on the hole drawn farthest up and right; the text goes to the nearest free spot (`place_leaders`).
-- A hole that does not show as a circle in that view gets no callout (no leader to a hidden feature).
-Plain Python: the hole finder that needs OCP is `vieweng.holes`.
+- Callout text goes to the nearest free spot (`place_leaders`). What is called out: `sheet2d.partdims` (ADR-160).
+Plain Python.
 """
 import math
 
 from .annotate import scale_value
-from .features import hole_note, num
+from .features import num
 from .model import resolved_view, sheet_scale
 
 DIM_OFF = 9.0          # first dimension line this far from the view (handbuilt-cad `side_pos`)
 LEADER_DX = range(8, 150, 5)
 LEADER_DY = range(-100, 101, 4)
-AXIS_VIEW = {'Z': 'v_top', 'Y': 'v_front', 'X': 'v_right'}
+LIGHT = 12.0
 TEXT_H = 2.5
 
 
@@ -130,53 +127,6 @@ def _drawn_circle(geom, c, radii, tol):
     return best
 
 
-def hole_callout_jobs(doc, sheet, groups):
-    """([(place_hole_callout args without x, y), tip], skipped): one callout per hole group that shows in its view.
-    groups: `vieweng.holes.hole_groups`. skipped: groups with no hole drawn as a circle in their view."""
-    from .project import basis_of
-    units = (doc.properties or {}).get('units') or 'mm'
-    jobs, skipped = [], []
-    for n, g in enumerate(groups):
-        found = _view(doc, sheet, AXIS_VIEW.get(g['axis']))
-        if not found:
-            skipped.append(g)
-            continue
-        el, shown, geom, s = found
-        name = geom.get('name') or el['id'][2:]
-        _t, right, up = basis_of(name)
-        u0, u1, v0, v1 = geom['extent']
-        cx = float(shown['x']) + float(shown['w']) / 2.0
-        cy = float(shown['y']) + float(shown['h']) / 2.0
-        seen = []
-        for hole in g['holes']:
-            p = hole['center']
-            u = sum(p[i] * right[i] for i in range(3))
-            v = sum(p[i] * up[i] for i in range(3))
-            r = _drawn_circle(geom, (u, v), (hole['r0'], hole['rmax']), 0.05)
-            if r is not None:
-                seen.append(((cx + (u - (u0 + u1) / 2.0) * s, cy + (v - (v0 + v1) / 2.0) * s), r * s))
-        if not seen:
-            skipped.append(g)
-            continue
-        dx0, dy0, dx1, dy1 = drawn_box(shown, geom, s)
-        mid = ((dx0 + dx1) / 2.0, (dy0 + dy1) / 2.0)
-        (px, py), rr = max(seen, key=lambda q: (q[0][0] - mid[0]) + 0.6 * (q[0][1] - mid[1])
-                           + 0.001 * math.hypot(q[0][0] - mid[0], q[0][1] - mid[1]))
-        dirx, diry = px - mid[0], py - mid[1]
-        if math.hypot(dirx, diry) < 1e-6:
-            dirx, diry = 1.0, 1.0
-        ang = math.radians(45 if dirx >= 0 else 135)
-        tip = (px + rr * math.cos(ang), py + rr * math.sin(ang))
-        rec = g['rec']
-        args = dict(id='ah-%d' % (n + 1), dia=num(rec['dia'], units), count=len(seen), view=el['id'],
-                    depth='THRU' if rec['through'] else num(rec['depth'], units, 1))
-        extra = hole_note(rec, units)[1:]
-        if extra:
-            args['extra'] = extra
-        jobs.append((args, tip, dirx >= 0))
-    return jobs, skipped
-
-
 def _text_box(lines, x, y, left):
     from .font import text_width_mm
     w = max([text_width_mm(t, TEXT_H) for t in lines] or [0]) + 2.0
@@ -203,6 +153,40 @@ def place_text(lines, tip, right, occupied, bounds, min_dy=0.0):
     distance, a 10 mm penalty for the other side, 0.2 per mm up or down, 1000 per item the text covers, 150 per
     item the leader crosses). occupied: rectangles; bounds: (x0, y0, x1, y1) the text must stay inside. min_dy: the
     text sits at least this far above or below the tip, so the leader slants."""
+    best = best_text(lines, tip, right, occupied, bounds, min_dy)
+    return best[1:] if best else (tip[0] + 10.0, tip[1] + 10.0)
+
+
+class Grid:
+    """Rectangles by 8 mm cell, so a spot or a leader is only checked against what is near it."""
+    CELL = 8.0
+
+    def __init__(self, rects=()):
+        self.cells = {}
+        for r in set(rects):
+            for key in self._keys(r):
+                self.cells.setdefault(key, []).append(r)
+
+    def _keys(self, r):
+        c = self.CELL
+        return [(i, j) for i in range(int(r[0] // c), int(r[2] // c) + 1) for j in range(int(r[1] // c), int(r[3] // c) + 1)]
+
+    def covers(self, box):
+        return any(_hits(box, r) for key in self._keys(box) for r in self.cells.get(key, ()))
+
+    def crossed(self, p, q):
+        n = max(1, int(math.dist(p, q) / (self.CELL / 2)))
+        keys = set()
+        for i in range(n + 1):
+            x, y = (p[0] + (q[0] - p[0]) * i / n) / self.CELL, (p[1] + (q[1] - p[1]) * i / n) / self.CELL
+            keys.update((int(x + dx), int(y + dy)) for dx in (-0.3, 0.3) for dy in (-0.3, 0.3))
+        near = {r for key in keys for r in self.cells.get(key, ())}
+        return sum(1 for r in near if not (r[0] <= p[0] <= r[2] and r[1] <= p[1] <= r[3]) and _seg_hits(p, q, r))
+
+
+def best_text(lines, tip, right, occupied, bounds, min_dy=0.0, light=None):
+    """(cost, x, y) of `place_text`'s spot, or None when the text fits nowhere inside the bounds.
+    light: a Grid of rectangles the text keeps off too, that a leader may cross for LIGHT each."""
     spots = sorted(((math.hypot(dx, dy) + (0 if go_right == right else 10) + abs(dy) * 0.2, dx, dy, go_right)
                     for dx in LEADER_DX for dy in LEADER_DY if abs(dy) >= min_dy for go_right in (True, False)),
                    key=lambda spot: spot[0])
@@ -217,12 +201,14 @@ def place_text(lines, tip, right, occupied, bounds, min_dy=0.0):
         if box[0] < bounds[0] or box[1] < bounds[1] or box[2] > bounds[2] or box[3] > bounds[3]:
             continue
         grown = (box[0] - 1.5, box[1] - 1.5, box[2] + 1.5, box[3] + 1.5)
-        cost += 1000 * sum(1 for r in occupied if _hits(grown, r))
+        cost += 1000 * sum(1 for r in occupied if _hits(grown, r)) + (1000 if light and light.covers(box) else 0)
         if best is not None and cost >= best[0]:
             continue
         leader = (min(tip[0], tx), min(tip[1], ty), max(tip[0], tx), max(tip[1], ty))
         cost += 150 * sum(1 for r in blocks if r[0] <= leader[2] and leader[0] <= r[2] and r[1] <= leader[3]
                           and leader[1] <= r[3] and _seg_hits(tip, (tx, ty), r))
+        if light and (best is None or cost < best[0]):
+            cost += LIGHT * light.crossed(tip, (tx, ty))
         if best is None or cost < best[0]:
             best = (cost, tx, ty)
-    return (best[1], best[2]) if best else (tip[0] + 10.0, tip[1] + 10.0)
+    return best

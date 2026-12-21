@@ -97,29 +97,6 @@ def test_overall_dims_print_inches_on_an_inch_drawing():
     assert [a['value'] for a in overall_dims(d, d.sheets[0], reference=False)] == ['4.724', '1.575', '2.362']
 
 
-def test_automatic_hole_callouts_print_the_drawings_units(tmp_path, monkeypatch):
-    monkeypatch.setenv('SRDP_CACHE', str(tmp_path / 'cache'))
-    from sheet2d.autodims import hole_callout_jobs
-    from sheet2d.model import DrawingDocument
-    from sheet2d.viewsheet import register_view_geometry
-    from vieweng.holes import hole_groups
-    groups = hole_groups(_plate_step(tmp_path))
-    circles = [{'kind': 'circle', 'c': c, 'r': r, 'style': 'vis'}
-               for c, r in (((15.0, 20.0), 6.0), ((35.0, 20.0), 6.0), ((60.0, 20.0), 2.0))]
-    key = register_view_geometry('autolayout:top', {'name': 'top', 'extent': (0.0, 80.0, 0.0, 40.0), 'lines': circles})
-    got = {}
-    for units in ('mm', 'in'):
-        doc = execute(_doc_with_views(), 'place_view', {'sheet': 's1', 'id': 'v_top', 'x': 60, 'y': 150, 'w': 80, 'h': 40,
-                                                        'geom': key})['document']
-        doc = execute(doc, 'set_drawing_units', {'units': units, 'source': 'fusion'})['document']
-        d = DrawingDocument.from_dict(doc)
-        jobs, skipped = hole_callout_jobs(d, d.sheets[0], groups)
-        assert not skipped
-        got[units] = [(a['count'], a['dia'], a['depth'], a.get('extra')) for a, _tip, _right in jobs]
-    assert got['mm'] == [(2, '6.6', 'THRU', ['⌴ ⌀12.0 ↧ 3.0']), (1, '4.0', '5.0', None)]
-    assert got['in'] == [(2, '.260', 'THRU', ['⌴ ⌀.472 ↧ .118']), (1, '.157', '.197', None)]
-
-
 def test_dimension_moves_to_the_free_side_when_blocked():
     from sheet2d.autodims import _pick_side
     box = (20.0, 80.0, 140.0, 120.0)
@@ -191,37 +168,3 @@ def test_generic_step_names_fall_back_to_the_parent():
     assert _generic('COMPOUND') and _generic('COMPOUND:1') and _generic('SOLID (2):3')
     assert _generic('=>[0:1:1:2]')
     assert not _generic('HCLAMP_SAE24_304SS') and not _generic('Body1')
-
-
-# --- holes (feat.analyze, part.hole_callouts, DRAWING-RULES 21a) ----------------------------------------------------
-
-def _plate_step(tmp_path):
-    pytest.importorskip('OCP')
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
-    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
-    from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
-    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
-    shape = BRepPrimAPI_MakeBox(80.0, 40.0, 10.0).Shape()
-    down = gp_Dir(0.0, 0.0, -1.0)
-    for x in (15.0, 35.0):   # two through holes 6.6 with a 12 x 3 counterbore from the top
-        shape = BRepAlgoAPI_Cut(shape, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(x, 20.0, 11.0), down), 3.3, 12.0).Shape()).Shape()
-        shape = BRepAlgoAPI_Cut(shape, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(x, 20.0, 11.0), down), 6.0, 4.0).Shape()).Shape()
-    # one blind hole 5 deep, 4 across
-    shape = BRepAlgoAPI_Cut(shape, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(60.0, 20.0, 11.0), down), 2.0, 6.0).Shape()).Shape()
-    step = tmp_path / 'plate.step'
-    writer = STEPControl_Writer()
-    writer.Transfer(shape, STEPControl_AsIs)
-    assert writer.Write(str(step)) == 1
-    return str(step)
-
-
-def test_hole_groups_read_thru_cbore_and_blind_depth(tmp_path, monkeypatch):
-    monkeypatch.setenv('SRDP_CACHE', str(tmp_path / 'cache'))
-    from vieweng.holes import hole_groups
-    groups = hole_groups(_plate_step(tmp_path))
-    by_dia = {g['dia']: g for g in groups}
-    thru = by_dia[6.6]
-    assert thru['axis'] == 'Z' and thru['depth'] == 'THRU' and len(thru['holes']) == 2
-    assert any(e.startswith('⌴ ⌀12') and '3' in e for e in thru['extra'])   # ISO symbol, drawn as lines
-    blind = by_dia[4.0]
-    assert blind['depth'] == 5.0 and not blind['extra']
