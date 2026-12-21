@@ -2712,6 +2712,18 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Supersedes: none. Narrows ADR-029's "next to every STEP" for SR Export's button.
 - Tests: `tests/addins/srexport/test_sidecar.py` (the three `test_export_writes_*`).
 
+## ADR-157: This repo is renamed from sr-drawing-pack to sr-tools (2026-12-21, Daniel)
+- Status: Accepted. GitHub renamed 2026-12-21; the old address redirects. Work PC folder and notes folder renamed the same day.
+- Context: the repo holds the whole SR Tools package (ADR-138), not only drawings. Daniel, 2026-12-21: "I would rather
+  change the repo name sooner because it helps me remember what we have changed."
+- Decision: the GitHub repo, its clone folder on each PC and its notes-store folder are named `sr-tools`.
+- Kept: older ADRs, archives and research keep the old name as history. The engine release files
+  (`sr-drawing-engine-*`), the STEP cache folder, `SRDP_ROOT` and the integration branch `feat/claude/drawing-pack`
+  keep their names; renaming them would break pins or open work for no gain.
+- Never create a new repo named `sr-drawing-pack` under the same owner: that ends GitHub's redirect from the old name.
+- Rejected: waiting for the move to the Spark-Robotic organization (ADR-104). That move still stands, under the new name.
+- Supersedes: only the repo name in earlier ADRs.
+
 ## ADR-158: Sheet metal drawings follow the handbuilt-cad template (2026-12-21, Daniel, E4a)
 - Status: Accepted. Built: `SRDrawing/sheet2d/gauges.py`, `sheetmetal.py`, `flatsheet.py`; `fusion_read.py`
   (`sheet_metal_facts`), `generate_sheet.py`, editor panel "Sheet metal". The Fusion read is tested on stand-ins only;

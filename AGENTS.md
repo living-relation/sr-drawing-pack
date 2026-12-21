@@ -1,4 +1,4 @@
-# Agent rules for sr-drawing-pack
+# Agent rules for sr-tools (was sr-drawing-pack until ADR-157)
 
 This is the only agent rules file in the repo. Do not add a CLAUDE.md or any other agent file; put rules here.
 
@@ -24,7 +24,7 @@ This is the only agent rules file in the repo. Do not add a CLAUDE.md or any oth
 Before starting work or asking the maintainer anything, read in order: (1) this repo's agent guide
 (`AGENTS.md`), (2) its decisions file `docs/DECISIONS.md`, (3) the project's live state in
 this repo: `STATE.md` and this branch's `STATE-<slug>.md` at the repo root, (4) the notes in the
-shared store, `<Projects>\_claude\Claude Projects\Working Memory\memory\sr-drawing-pack\INDEX.md` (WSL:
+shared store, `<Projects>\_claude\Claude Projects\Working Memory\memory\sr-tools\INDEX.md` (WSL:
 that same folder under the Windows Projects root; preferences, machine facts, gotchas). If a rule or note already answers a question, act on
 it and cite it - never ask the maintainer something the rules already answer.
 Tiers (decision 2026-11-22): this repo holds the router `AGENTS.md`, SPEC, DECISIONS, rules, data and
@@ -34,7 +34,7 @@ At 80% context, run `state-closeout` (closeout mode); on-demand handoff: `state-
 `HANDOFF` or `handoffs/` files (`STATE-<slug>.md` is the handoff). A PR's last commit archives the
 state file. Store unreachable (PC offline, cloud session): live state is still in the repo. Claude desktop online Memory is a
 separate account-level list and is not this store.
-Project memory: <Projects>\_claude\Claude Projects\Working Memory\memory\sr-drawing-pack\INDEX.md
+Project memory: <Projects>\_claude\Claude Projects\Working Memory\memory\sr-tools\INDEX.md
 
 ## Read order
 As in "Read first" above, with `docs/SPEC.md` (milestones, done criteria and requirements) read after DECISIONS.
@@ -50,7 +50,7 @@ DECISIONS is never skipped.
 | Data (values) | `.claude/sot.json`: SR Fastener's catalog (`tools/srfastener/build_catalog.py`) | before using or changing a value |
 | Live state | `STATE.md` (trunk), `STATE-<slug>.md` (committed on its branch), `archives/` at the repo root | every session; `archives/` only for history |
 | Backlog | `BACKLOG.md` at the repo root | picking the next task, or recording an after-merge step |
-| Notes | store `sr-drawing-pack/INDEX.md` (preferences, machine facts, gotchas; no status) | before asking the maintainer anything |
+| Notes | store `sr-tools/INDEX.md` (preferences, machine facts, gotchas; no status) | before asking the maintainer anything |
 | Branch checklist | `TASK.md` at the worktree root, git-ignored | while working the branch |
 | Repo profile | `repo-profile.json` (code / CAD / docs / harness; committed; a rerun uses it) | when rerunning state-init |
 | Skills | `skills/<name>/SKILL.md`: `fusion-addin-install` | before installing, updating, renaming or removing the add-in |
