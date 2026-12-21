@@ -8,21 +8,47 @@
   @font-face { font-family: "DejaVu Sans"; src: url("/font/DejaVuSans-Bold.ttf"); font-weight: 700; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
+  :root { --line: #cdd1d8; --edge: #aeb4be; --ink: #1d2129; --soft: #5a6270; --panel: #f6f7f9; --blue: #1f66d1;
+          --pick: #dfeafc; --bad: #9a2a12; }
+  [hidden] { display: none !important; }
   body {
-    font-family: "DejaVu Sans", sans-serif; font-size: 13px; color: #1c1c1c; background: #eceae4;
-    display: grid; grid-template-rows: auto auto 1fr auto; height: 100vh;
+    font-family: "Segoe UI", system-ui, "DejaVu Sans", sans-serif; font-size: 13px; color: var(--ink); background: #e6e8ec;
+    display: grid; grid-template-rows: 40px 66px minmax(0, 1fr) 34px; height: 100vh; overflow: hidden;
   }
-  header, nav, footer {
-    display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: #f7f6f2;
-    border-bottom: 1px solid #cfcabe; flex-wrap: wrap;
-  }
-  footer { border-bottom: 0; border-top: 1px solid #cfcabe; }
-  h1 { font-size: 15px; margin: 0 10px 0 0; }
-  #file { color: #555; max-width: 40ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #file.dirty::after { content: " (not saved)"; color: #8a1f1f; }
+  .ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6;
+        stroke-linecap: round; stroke-linejoin: round; }
+  .solid { fill: currentColor; }
+  #icons { position: absolute; }
+  header, footer { display: flex; align-items: center; gap: 6px; padding: 0 10px; background: var(--panel); }
+  h1 { font-size: 14px; margin: 0 8px 0 0; white-space: nowrap; }
   .spacer { flex: 1; }
-  main { display: grid; grid-template-columns: 1fr 320px; min-height: 0; }
-  #sheet { overflow: auto; min-width: 0; min-height: 0; padding: 14px; background: #d5d1c8; }
+  /* Every bar has one fixed height and never wraps, so a control is always in the same place (ADR-163) */
+  #topbar { border-bottom: 1px solid var(--line); min-width: 0; }
+  .cmds { display: flex; gap: 2px; flex: none; }
+  .cmds button, #bottom button { border-color: transparent; background: transparent; }
+  #file { flex: 1; min-width: 0; text-align: center; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #file.dirty::after { content: " (not saved)"; color: var(--bad); font-weight: 400; }
+  #who { flex: 0 1 auto; min-width: 0; max-width: 240px; display: flex; align-items: center; gap: 4px; color: var(--soft); font-size: 12px; }
+  #who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #vault[hidden] { display: inline-flex !important; visibility: hidden; }
+  .menu { position: relative; flex: none; }
+  .menu summary { list-style: none; padding: 5px; border-radius: 4px; cursor: pointer; display: flex; }
+  .menu summary::-webkit-details-marker { display: none; }
+  .menu summary:hover, .menu[open] summary { background: var(--pick); }
+  .menu-box { position: absolute; right: 0; top: 34px; z-index: 20; width: 290px; padding: 8px 12px; background: #fff;
+              border: 1px solid var(--edge); border-radius: 4px; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+  /* Tool ribbon: icon over text, in groups; a tool that cannot be used now is grey, never gone */
+  #ribbon { display: flex; align-items: stretch; background: #fff; border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden;
+            scrollbar-width: thin; }
+  #ribbon .group { position: relative; display: flex; align-items: flex-start; gap: 1px; padding: 3px 8px 15px; border-right: 1px solid var(--line); flex: none; }
+  #ribbon .group::after { content: attr(data-name); position: absolute; left: 0; right: 0; bottom: 1px; text-align: center;
+                          font-size: 10px; color: var(--soft); }
+  #ribbon button { flex-direction: column; justify-content: center; gap: 1px; min-width: 56px; height: 46px; padding: 2px 6px;
+                   border-color: transparent; background: transparent; font-size: 11.5px; }
+  #ribbon .ic { width: 22px; height: 22px; }
+  #rev-mark-letter { width: 74px; align-self: center; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 324px; min-height: 0; }
+  #sheet { overflow: auto; min-width: 0; min-height: 0; padding: 14px; background: #d3d6dc; }
   #sheet.fit svg { width: 100%; height: 100%; }
   #sheet svg { display: block; margin: 0 auto; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
   #sheet [data-key] { cursor: pointer; }
@@ -45,17 +71,48 @@
   svg.sd-on { cursor: crosshair; }
   #model-changed { background: #fff3cd; border: 1px solid #c98400; border-radius: 4px; padding: 6px 8px; margin-bottom: 8px; }
   #model-changed[hidden], #dim-tools[hidden] { display: none; }
-  .vlink { stroke: #2a6fdb; stroke-width: 0.35; stroke-dasharray: 2 1.5; fill: none; pointer-events: none; }
-  aside { overflow: auto; background: #f7f6f2; border-left: 1px solid #cfcabe; padding: 10px 12px 20px; }
+  aside { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-left: 1px solid var(--line); }
+  #side-tabs { display: grid; grid-template-columns: repeat(5, 1fr); flex: none; border-bottom: 1px solid var(--line); background: #e9ebef; }
+  #side-tabs button { position: relative; flex-direction: column; gap: 1px; height: 46px; padding: 2px; border: 0; border-radius: 0;
+                      background: transparent; color: var(--soft); font-size: 11.5px; justify-content: center; }
+  #side-tabs button[aria-selected="true"] { background: var(--panel); color: var(--blue); box-shadow: inset 0 2px 0 var(--blue); }
+  .badge { position: absolute; top: 3px; right: 6px; min-width: 16px; padding: 0 4px; border-radius: 8px; background: #c2410c;
+           color: #fff; font-size: 10px; line-height: 16px; text-align: center; }
+  .pane { flex: 1; min-height: 0; overflow: auto; padding: 0 12px 20px; scrollbar-gutter: stable; }
+  .sec { border-bottom: 1px solid var(--line); padding: 0 0 8px; }
+  .sec:not([open]) { padding-bottom: 0; }
+  .sec > summary { list-style: none; cursor: pointer; font-weight: 600; padding: 8px 0 6px; display: flex; align-items: center; gap: 6px; }
+  .sec > summary::-webkit-details-marker { display: none; }
+  .sec > summary::before { content: ""; width: 5px; height: 5px; border: solid var(--soft); border-width: 0 1.5px 1.5px 0;
+                           transform: rotate(-45deg); margin: 0 3px 0 2px; }
+  .sec[open] > summary::before { transform: rotate(45deg) translate(-1px, -1px); }
+  .row { display: grid; grid-template-columns: 108px minmax(0, 1fr); gap: 6px; align-items: center; margin: 5px 0; }
+  .row > span:first-child { color: var(--soft); }
+  .row select, .row input:not([type]), .row input[type=text] { width: 100%; }
+  .row input[type=checkbox] { justify-self: start; }
+  .row input.short { width: 84px; }
+  .prop-head { display: flex; align-items: center; gap: 8px; min-height: 36px; border-bottom: 1px solid var(--line); }
+  .prop-head b { overflow-wrap: anywhere; white-space: pre-wrap; }
+  .chip { font-size: 11.5px; color: var(--soft); background: #e6e9ee; border-radius: 9px; padding: 1px 8px; white-space: nowrap;
+          overflow: hidden; text-overflow: ellipsis; }
+  .chip:empty { display: none; }
+  .empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 40px 0; color: var(--soft); }
+  .empty .ic { width: 30px; height: 30px; opacity: .55; }
+  .bom-item { display: flex; gap: 10px; align-items: flex-start; }
+  .keys { font-size: 12px; border-collapse: collapse; }
+  .keys th { text-align: left; font-weight: 600; padding: 2px 10px 2px 0; white-space: nowrap; }
   h2 { font-size: 13px; margin: 14px 0 6px; }
-  h2:first-child { margin-top: 0; }
-  button, select, input { font: inherit; font-size: 13px; }
-  button {
-    background: #fff; border: 1px solid #8d887c; border-radius: 4px; padding: 3px 8px; cursor: pointer;
-  }
-  button:disabled { opacity: 0.45; cursor: default; }
-  button.on { font-weight: 700; border-color: #1c1c1c; background: #fff8dc; }
-  button.primary { background: #1c1c1c; color: #fff; border-color: #1c1c1c; }
+  h2:first-child { margin-top: 8px; }
+  button, select, input { font: inherit; font-size: 12.5px; color: inherit; }
+  select, input:not([type=checkbox]):not([type=radio]) { border: 1px solid var(--edge); border-radius: 3px; background: #fff; padding: 2px 4px; min-height: 25px; }
+  button { display: inline-flex; align-items: center; gap: 5px; background: #fff; border: 1px solid var(--edge); border-radius: 4px;
+           padding: 3px 8px; min-height: 26px; cursor: pointer; white-space: nowrap; }
+  button:hover:not(:disabled) { background: var(--pick); }
+  button:disabled, select:disabled { opacity: 0.4; cursor: default; }
+  button:focus-visible, summary:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--blue); outline-offset: -1px; }
+  button.on, #ribbon button.on, #bottom button.on { border-color: var(--blue); background: var(--pick); color: #123f86; }
+  button.primary { background: var(--blue); color: #fff; border-color: var(--blue); }
+  button.primary:hover:not(:disabled) { background: #17529f; }
   .rev-rows { width: 100%; border-collapse: collapse; font-size: 12px; margin: 4px 0; }
   .rev-rows td { border-bottom: 1px solid #ddd; padding: 2px 3px; vertical-align: middle; }
   .rev-rows input { width: 100%; font-size: 12px; }
@@ -63,14 +120,13 @@
   .revhit { fill: #000; fill-opacity: 0; stroke: none; cursor: move; }
   .revhit.sel { fill: #f5c400; fill-opacity: 0.25; stroke: #c99a00; stroke-width: 0.3; }
   svg.revmark-on { cursor: crosshair; }
-  .grid4 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; width: 210px; }
   .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
-  .muted { color: #555; font-size: 12px; margin: 4px 0; white-space: pre-wrap; }
-  .scale-row { display: grid; grid-template-columns: 90px 1fr; gap: 6px; align-items: center; margin: 4px 0; }
+  .muted { color: var(--soft); font-size: 12px; margin: 4px 0; white-space: pre-wrap; }
+  .muted:empty { display: none; }
+  .scale-row { display: grid; grid-template-columns: 108px minmax(0, 1fr); gap: 6px; align-items: center; margin: 4px 0; }
   .scale-row .custom { display: flex; gap: 4px; grid-column: 2; }
-  .scale-row .custom[hidden] { display: none; }
   .scale-row .custom input { width: 80px; }
-  .scale-row.sheet { font-weight: 700; border-bottom: 1px solid #cfcabe; padding-bottom: 6px; }
+  .scale-row.sheet { font-weight: 600; }
   .opt-row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
   .opt-row input { width: 58px; }
   ul { list-style: none; margin: 0; padding: 0; }
@@ -91,7 +147,7 @@
   #bom-review li { font-size: 12px; padding: 3px 6px; border-left: 3px solid #d9480f; background: #fff; cursor: pointer; }
   #bom-review li.added { border-left-color: #2b8a3e; }
   #bom-review li.removed { border-left-color: #8a1f1f; color: #555; }
-  .ctx { position: fixed; z-index: 30; background: #fff; border: 1px solid #8d887c; border-radius: 4px;
+  .ctx { position: fixed; z-index: 30; font-size: 12.5px; background: #fff; border: 1px solid #8d887c; border-radius: 4px;
          box-shadow: 0 2px 8px rgba(0,0,0,.25); padding: 3px 0; min-width: 190px; }
   .ctx[hidden] { display: none; }
   .ctx button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; padding: 5px 12px; background: #fff; }
@@ -99,10 +155,14 @@
   .ctx .ctx-field { display: block; padding: 6px 12px; font-size: 12px; }
   .ctx .ctx-field input { width: 130px; }
   .ctx .ctx-head { font-size: 11px; color: #555; padding: 3px 12px 4px; border-bottom: 1px solid #eee; }
-  #thumb { width: 160px; height: 110px; background: #fff; border: 1px solid #cfcabe; display: block; }
-  #bang { width: 28px; height: 28px; font-weight: 700; background: #f5c400; border: 1px solid #1c1c1c; }
+  #thumb { width: 110px; height: 76px; flex: none; background: #fff; border: 1px solid var(--line); display: block; }
+  #thumb:not([src]) { display: none; }
+  #bottom { border-top: 1px solid var(--line); min-width: 0; }
+  #tabs { display: flex; gap: 2px; flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  #status { flex: 1; min-width: 0; margin-left: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #zoom-box { flex: none; margin-left: auto; color: var(--soft); }
+  #bottom #bang { width: 26px; justify-content: center; font-weight: 700; background: #f5c400; border: 1px solid #1c1c1c; }
   #bang[hidden] { display: none; }
-  #vault[hidden], #checks-box[hidden] { display: none; }
   #vault-dialog label, #open-vault-dialog label { display: block; margin: 4px 0; }
   #vault-dialog { max-width: 34rem; }
   #vault-dialog p { margin: 4px 0; }
@@ -127,8 +187,10 @@
              user-select: none; position: relative; }
   .mv-card:hover { border-color: #2a6fdb; }
   .mv-card.wait { cursor: progress; opacity: 0.6; }
-  .mv-card svg { display: block; width: 100%; height: auto; aspect-ratio: 150 / 110; }
-  .mv-card svg path { fill: none; stroke: #1c1c1c; stroke-width: 0.7; stroke-linejoin: round; }
+  .mv-card svg { display: block; width: 100%; height: auto; aspect-ratio: 300 / 200; }
+  .mv-card svg path { fill: none; stroke: #1c1c1c; stroke-width: 1px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .mv-card svg path.thin { stroke: #6b7280; stroke-width: 0.6px; }
+  .mv-card svg path.dash { stroke: #6b7280; stroke-width: 0.6px; stroke-dasharray: 3 2; }
   .mv-card .mv-name { font-size: 11px; font-weight: 700; text-align: center; white-space: nowrap; overflow: hidden;
                       text-overflow: ellipsis; }
   .mv-card.placed { background: #f1f7ee; }
@@ -163,7 +225,7 @@
   #rt-bar { display: flex; flex-wrap: wrap; gap: 3px; padding: 4px; border-bottom: 1px solid #cfcabe; background: #f7f6f2; align-items: center; }
   #rt-bar button { padding: 1px 6px; min-width: 26px; }
   #rt-symbols button { font-family: "DejaVu Sans", sans-serif; }
-  #rt-box { padding: 6px 8px; min-height: 48px; max-height: 260px; overflow: auto; outline: none; font-size: 15px; line-height: 1.6; }
+  #rt-box { font-family: "DejaVu Sans", sans-serif; padding: 6px 8px; min-height: 48px; max-height: 260px; overflow: auto; outline: none; font-size: 15px; line-height: 1.6; }
   #rt-box ul { margin: 0; padding-left: 20px; }
   #rt-box .cb { display: inline-block; }
   svg.balloon-mode { cursor: copy; }
@@ -205,9 +267,12 @@
   #x3d-drag { position: absolute; left: 10px; top: 10px; background: rgba(255,255,255,.9); padding: 3px 7px;
               border: 1px solid #cfcabe; border-radius: 3px; font-weight: 700; }
   #x3d-drag[hidden] { display: none; }
-  .mv-card .mv-wait { display: grid; place-items: center; aspect-ratio: 150 / 110; color: #777; font-size: 11px; }
+  .mv-card .mv-wait { display: grid; place-items: center; aspect-ratio: 300 / 200; color: #777; font-size: 11px; }
   #sheet.drop-on svg { outline: 2px dashed #2a6fdb; }
-  #status.bad { color: #8a1f1f; }
+  /* A failure sits over the sheet, in full, until the next message: nobody should miss a refused command. */
+  #status.bad { position: fixed; left: 50%; bottom: 52px; transform: translateX(-50%); z-index: 60; max-width: 70vw; margin: 0;
+                white-space: normal; padding: 9px 16px; border-radius: 6px; background: #a32020; color: #fff; font-weight: 600;
+                box-shadow: 0 3px 12px rgba(0,0,0,.3); }
   /* ADR-128/130: sign-in card and who is signed in; only Engineers get past the card */
   #signin { position: fixed; inset: 0; background: #d5d1c8; display: grid; place-items: center; z-index: 10; }
   #signin[hidden] { display: none; }
@@ -217,247 +282,313 @@
   #signin label { display: block; margin: 8px 0; }
   #signin input { width: 100%; padding: 4px 6px; margin-top: 2px; }
   #signin-msg.bad { color: #8a1f1f; }
-  #who { color: #555; font-size: 12px; }
-  #who b { color: #1c1c1c; }
   #signin-link { font-size: 15px; margin: 10px 0; }
   #signin-link[hidden] { display: none; }
   #status a { color: #1c4fa0; }
+  @media (max-width: 1240px) { .cmds button span { display: none; } #ribbon button { min-width: 46px; padding: 2px 3px; } #ribbon .group { padding: 3px 4px 15px; } #who { max-width: 130px; } }
 </style>
 </head>
 <body>
-<header>
-  <h1>SR Drawing Editor</h1>
+<svg id="icons" width="0" height="0" aria-hidden="true">
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 19V6h6l2 2.5h9V11M3 19l3-8h16l-3 8z"/></symbol>
+  <symbol id="i-from-vault" viewBox="0 0 24 24"><path d="M4 9V4h16v5M4 15v5h16v-5M12 7v9M8.5 12.5 12 16l3.5-3.5"/></symbol>
+  <symbol id="i-to-vault" viewBox="0 0 24 24"><path d="M4 9V4h16v5M4 15v5h16v-5M12 17V8M8.5 11.5 12 8l3.5 3.5"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M4 4h13l3 3v13H4zM8 4v5h8V4M7 20v-7h10v7"/></symbol>
+  <symbol id="i-save-as" viewBox="0 0 24 24"><path d="M11 20H4V4h13l3 3v4M8 4v5h8V4M14 20l.7-3 5.3-5.3 2.3 2.3L17 19.3z"/></symbol>
+  <symbol id="i-pdf" viewBox="0 0 24 24"><path d="M6 21V3h8l5 5v13zM14 3v5h5M9 13h7M9 17h7"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11H9"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3.2M12 18.3v3.2M2.5 12h3.2M18.3 12h3.2M5.3 5.3l2.2 2.2M16.5 16.5l2.2 2.2M18.7 5.3l-2.2 2.2M7.5 16.5l-2.2 2.2"/><circle cx="12" cy="12" r="6.4"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c.6-4.5 3.8-6.5 8-6.500s7.4 2 8 6.5"/></symbol>
+  <symbol id="i-dim" viewBox="0 0 24 24"><path d="M3 4v16M21 4v16M3 12h5M16 12h5M6 9.5 3 12l3 2.500M18 9.500l3 2.5-3 2.500M10.5 10l1.5-1.500V15"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5" stroke-dasharray="4 2"/><circle class="solid" cx="12" cy="4.5" r="2.2"/><circle class="solid" cx="5.5" cy="15.8" r="2.2"/><circle class="solid" cx="18.5" cy="15.8" r="2.2"/><path d="M12 10v4M10 12h4"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><path d="M3 21l6-7M3 21l1-4M3 21l4-1.500M9 14h12M12 4h8M16 4v7"/></symbol>
+  <symbol id="i-weld" viewBox="0 0 24 24"><path d="M3 20l6-8h12M12 12v6l6-6"/></symbol>
+  <symbol id="i-balloon" viewBox="0 0 24 24"><circle cx="15" cy="8.5" r="6"/><path d="M10.8 12.8 3 21M13.8 7l1.6-1.300V11.5"/></symbol>
+  <symbol id="i-new-rev" viewBox="0 0 24 24"><path d="M10 4 2.5 18h15zM19 3v6M16 6h6"/><path d="M8.5 15h3M8 16l2-6 2 6"/></symbol>
+  <symbol id="i-rev-mark" viewBox="0 0 24 24"><path d="M12 4 3 20h18z"/><path d="M10 17l2-6.5 2 6.500M10.7 15h2.6"/></symbol>
+  <symbol id="i-above" viewBox="0 0 24 24"><path d="M6 14h12v7H6z"/><path d="M12 11V3M8.5 6 12 2.8 15.5 6"/></symbol>
+  <symbol id="i-below" viewBox="0 0 24 24"><path d="M6 3h12v7H6z"/><path d="M12 13v8M8.5 18l3.5 3.2 3.5-3.2"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M14 6h7v12h-7z"/><path d="M11 12H3M6 8.5 2.8 12 6 15.5"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M3 6h7v12H3z"/><path d="M13 12h8M18 8.500l3.2 3.5-3.2 3.5"/></symbol>
+  <symbol id="i-sec-h" viewBox="0 0 24 24"><path d="M6 5h12v14H6z"/><path d="M2 12h20" stroke-dasharray="4 1.5 1 1.5"/><path d="M2 12v4M22 12v4"/></symbol>
+  <symbol id="i-sec-v" viewBox="0 0 24 24"><path d="M5 6h14v12H5z"/><path d="M12 2v20" stroke-dasharray="4 1.5 1 1.5"/><path d="M12 2h4M12 22h4"/></symbol>
+  <symbol id="i-sec-a" viewBox="0 0 24 24"><path d="M5 5h14v14H5z"/><path d="M3 21 21 3" stroke-dasharray="4 1.5 1 1.5"/></symbol>
+  <symbol id="i-sec-s" viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M2 9h10v6h10" stroke-dasharray="4 1.5 1 1.5"/></symbol>
+  <symbol id="i-unlink" viewBox="0 0 24 24"><path d="M10 7 12 5a4.2 4.2 0 0 1 6 6l-2 2M14 17l-2 2a4.2 4.2 0 0 1-6-6l2-2M4 4l16 16"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></symbol>
+  <symbol id="i-views" viewBox="0 0 24 24"><path d="M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z"/></symbol>
+  <symbol id="i-props" viewBox="0 0 24 24"><path d="M3 6h9M18 6h3M3 12h3M12 12h9M3 18h11M20 18h1"/><circle cx="15" cy="6" r="2.5"/><circle cx="9" cy="12" r="2.5"/><circle cx="17" cy="18" r="2.5"/></symbol>
+  <symbol id="i-bom" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM3 9h18M3 14.500h18M8.5 4v16"/></symbol>
+  <symbol id="i-sheet" viewBox="0 0 24 24"><path d="M2.5 4h19v16h-19zM12 20v-6h9.500M12 17h9.5"/></symbol>
+  <symbol id="i-checks" viewBox="0 0 24 24"><path d="M12 3 2.5 20h19zM12 10v5M12 17.200v.6"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M4 16v4h16v-4M12 16V4M7.5 8.5 12 4l4.5 4.5"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
+  <symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 2.5 20.5 7v10L12 21.5 3.5 17V7zM3.5 7 12 11.5 20.5 7M12 11.500v10"/></symbol>
+  <symbol id="i-line" viewBox="0 0 24 24"><path d="M4 20 20 4" stroke-dasharray="4 2.5"/><circle cx="4" cy="20" r="1.8"/><circle cx="20" cy="4" r="1.8"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20l1-4.500L16.5 4 20 7.5 8.5 19z"/></symbol>
+  <symbol id="i-split-above" viewBox="0 0 24 24"><path d="M3 11h18v10H3zM3 16h18M3 3h18v4H3z"/></symbol>
+  <symbol id="i-split-below" viewBox="0 0 24 24"><path d="M3 3h18v10H3zM3 8h18M3 17h18v4H3z"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11A8 8 0 0 0 5.5 7L3 9.500M3 4v5.500h5.500M4 13a8 8 0 0 0 14.5 4l2.5-2.500M21 20v-5.500h-5.5"/></symbol>
+</svg>
+<header id="topbar">
+  <h1>SR Drawing</h1>
+  <div class="cmds">
+    <button id="open" type="button" title="Open a drawing file"><svg class="ic"><use href="#i-open"/></svg><span>Open</span></button>
+    <button id="open-vault" type="button" title="Check a drawing out of sparkCAD and open it here. Save to vault checks it back in"><svg class="ic"><use href="#i-from-vault"/></svg><span>From vault</span></button>
+    <button id="save" type="button" title="Save (Ctrl+S)"><svg class="ic"><use href="#i-save"/></svg><span>Save</span></button>
+    <button id="save-as" type="button" title="Save under another name"><svg class="ic"><use href="#i-save-as"/></svg><span>Save as</span></button>
+    <button id="pdf" type="button" title="Export every sheet as one PDF"><svg class="ic"><use href="#i-pdf"/></svg><span>PDF</span></button>
+    <button id="undo" type="button" title="Undo (Ctrl+Z)"><svg class="ic"><use href="#i-undo"/></svg><span>Undo</span></button>
+  </div>
   <span id="file"></span>
-  <span class="spacer"></span>
   <span id="who"></span>
-  <button id="open" type="button" title="Open a drawing file">Open&hellip;</button>
-  <button id="open-vault" type="button" title="Check a drawing out of sparkCAD and open it here; Save to vault checks it back in">Open from vault&hellip;</button>
-  <button id="save" type="button" title="Save (Ctrl+S)">Save</button>
-  <button id="save-as" type="button">Save as&hellip;</button>
-  <button id="pdf" type="button">Export PDF</button>
-  <button id="undo" type="button" title="Undo (Ctrl+Z)">Undo</button>
-  <button id="vault" type="button" class="primary edit" title="Send this drawing to the vault when it is ready" hidden>Save to vault&hellip;</button>
-  <label>Zoom <select id="zoom">
-    <option value="fit">Fit</option><option value="0.5">50%</option>
-    <option value="1">100% (true size)</option><option value="1.5">150%</option><option value="2">200%</option>
-  </select></label>
-  <label title="How the editor opens next time from SR Drawing">Open as <select id="editor-window"></select></label>
+  <button id="vault" type="button" class="primary edit" title="Send this drawing to the vault when it is ready" hidden><svg class="ic"><use href="#i-to-vault"/></svg><span>Save to vault</span></button>
+  <details id="settings" class="menu">
+    <summary title="Editor settings" aria-label="Editor settings"><svg class="ic"><use href="#i-gear"/></svg></summary>
+    <div class="menu-box">
+      <label class="row" title="How the editor opens next time from SR Drawing"><span>Open as</span><select id="editor-window"></select></label>
+    </div>
+  </details>
 </header>
-<nav>
-  <span id="tabs"></span>
-  <button id="add-sheet" type="button">+ Sheet</button>
-  <button id="remove-sheet" type="button">Remove sheet</button>
+<nav id="ribbon" aria-label="Drawing tools">
+  <div class="group" data-name="Annotate">
+    <button id="smart-dim" type="button" title="Smart dimension. Pick a hole, arc or chamfer for its own size, or two items for a distance or angle. Right-click locks the direction, click places, Shift on a circle takes its near side, Esc undoes a pick"><svg class="ic"><use href="#i-dim"/></svg><span>Smart dimension</span></button>
+    <button id="note-tool" type="button" title="Note. Click an edge, corner or hole for the leader (or empty sheet for none), then where the text goes. Double-click a note to edit it"><svg class="ic"><use href="#i-note"/></svg><span>Note</span></button>
+    <button id="weld-tool" type="button" disabled title="Weld symbol. Click the joint for the arrow, then where the symbol goes. Double-click a symbol to change it. Turn on Welded assembly in the Sheet tab first"><svg class="ic"><use href="#i-weld"/></svg><span>Weld symbol</span></button>
+    <button id="view-balloon" type="button" title="Balloons. Click parts on any view: each click adds a balloon with that part's BOM item number"><svg class="ic"><use href="#i-balloon"/></svg><span>Balloon</span></button>
+    <button id="bolt-circle" type="button" title="Bolt circle centerline. Click 3 or more holes of one view, then Enter or double-click. Esc takes the last hole back"><svg class="ic"><use href="#i-bolt"/></svg><span>Bolt circle</span></button>
+  </div>
+  <div class="group" data-name="Projected view">
+    <button type="button" data-side="top"><svg class="ic"><use href="#i-above"/></svg><span>Above</span></button>
+    <button type="button" data-side="bottom"><svg class="ic"><use href="#i-below"/></svg><span>Below</span></button>
+    <button type="button" data-side="left"><svg class="ic"><use href="#i-left"/></svg><span>Left</span></button>
+    <button type="button" data-side="right"><svg class="ic"><use href="#i-right"/></svg><span>Right</span></button>
+  </div>
+  <div id="sec-new" class="group" data-name="Section view">
+    <button type="button" data-sec="h" title="Horizontal cut across the whole view: click once"><svg class="ic"><use href="#i-sec-h"/></svg><span>Horizontal</span></button>
+    <button type="button" data-sec="v" title="Vertical cut across the whole view: click once"><svg class="ic"><use href="#i-sec-v"/></svg><span>Vertical</span></button>
+    <button type="button" data-sec="a" title="Cut at any angle: click two points. Shift: 15 degree steps"><svg class="ic"><use href="#i-sec-a"/></svg><span>Auxiliary</span></button>
+    <button type="button" data-sec="s" title="Stepped (offset) cut: click its corners. Double-click or Enter ends it"><svg class="ic"><use href="#i-sec-s"/></svg><span>Stepped</span></button>
+  </div>
+  <div class="group" data-name="Selected view">
+    <button id="break-link" type="button" title="Break alignment: the view moves freely"><svg class="ic"><use href="#i-unlink"/></svg><span>Break link</span></button>
+    <button id="delete-view" type="button" title="Delete view (Delete key)"><svg class="ic"><use href="#i-trash"/></svg><span>Delete</span></button>
+  </div>
+  <div class="group" data-name="Revisions">
+    <button id="new-rev" type="button" title="Start a change: adds the next rev-log row with today's date (a draft date until sparkCAD approves it) and your initials, then turns on the rev marker"><svg class="ic"><use href="#i-new-rev"/></svg><span>New rev</span></button>
+    <button id="rev-mark-tool" type="button" title="Rev marker. Click beside each thing that changed: a balloon, BOM row, note or a spot on a view. Esc stops"><svg class="ic"><use href="#i-rev-mark"/></svg><span>Rev marker</span></button>
+    <select id="rev-mark-letter" title="Which rev the marker shows" aria-label="Rev the marker shows"></select>
+  </div>
 </nav>
 <main>
   <div id="sheet" class="fit"></div>
   <aside>
-    <div id="model-changed" hidden>
-      <strong>The model changed.</strong>
-      <p class="muted">These views were drawn from an older model. Update draws every view again where it stands, at
-its scale; dimensions and notes follow their model edges, and any whose edge is gone is marked for you.</p>
-      <div class="actions"><button id="update-views" type="button" class="primary">Update views</button></div>
+    <div id="side-tabs" role="tablist">
+      <button type="button" role="tab" data-tab="views" title="Views to drag onto the sheet"><svg class="ic"><use href="#i-views"/></svg><span>Views</span></button>
+      <button type="button" role="tab" data-tab="props" title="Settings of what is selected on the sheet"><svg class="ic"><use href="#i-props"/></svg><span>Properties</span></button>
+      <button type="button" role="tab" data-tab="bom" title="Bill of materials"><svg class="ic"><use href="#i-bom"/></svg><span>BOM</span><b class="badge" hidden></b></button>
+      <button type="button" role="tab" data-tab="sheet" title="Scale, title block, revisions and line settings"><svg class="ic"><use href="#i-sheet"/></svg><span>Sheet</span></button>
+      <button type="button" role="tab" data-tab="checks" title="Problems and suggestions"><svg class="ic"><use href="#i-checks"/></svg><span>Checks</span><b class="badge" hidden></b></button>
     </div>
-    <div id="checks-box" hidden>
-      <h2>Drawing checks</h2>
-      <ul id="checks" class="bad-list"></ul>
-    </div>
-    <div id="sheet-metal" hidden>
-      <h2>Sheet metal</h2>
-      <div id="sm-answers"></div>
-      <ul id="sm-problems" class="bad-list"></ul>
-      <div class="actions"><button id="sm-ask" type="button" class="primary" hidden>Answer the open question</button></div>
-      <details id="sm-notes-box">
-        <summary>Notes</summary>
-        <p class="muted">Type over any note. Clear one to drop it.</p>
-        <div id="sm-notes"></div>
+
+    <section class="pane" data-pane="views" role="tabpanel">
+      <details class="sec" id="s-model-views" open>
+        <summary title="Drag a view onto the sheet, or double-click it to put it in the middle">Model views</summary>
+        <p id="mv-info" class="muted"></p>
+        <div id="mv-grid"></div>
       </details>
-    </div>
-    <div id="weldment" hidden>
-      <h2>Weldment</h2>
-      <label title="Turns the BOM into a cut list read from the model and adds the weld tolerance box, the weld notes and the weld symbol key"><input id="wm-on" type="checkbox"> Welded assembly</label>
-      <div id="wm-set" hidden>
-        <label title="Sets the weld process and weld quality in the notes">Weld material <select id="wm-material"></select></label>
-        <details id="wm-notes-box">
-          <summary title="Type over any note. Clear one to drop it">Weld notes</summary>
-          <div id="wm-notes"></div>
+      <details class="sec" id="s-exploded" open>
+        <summary title="Drag an exploded view onto the sheet, or double-click it to put it in the middle">Exploded views</summary>
+        <p id="ex-info" class="muted"></p>
+        <div id="ex-grid"></div>
+      </details>
+      <details class="sec" id="s-states" open>
+        <summary title="Named explode states, saved in the 3D explode window. Drag one onto the sheet. Changing a state draws all its views again">Saved explode states</summary>
+        <p id="st-info" class="muted"></p>
+        <div id="st-grid"></div>
+      </details>
+    </section>
+
+    <section class="pane" data-pane="props" role="tabpanel" hidden>
+      <p id="props-none" class="empty"><svg class="ic"><use href="#i-props"/></svg>Nothing selected</p>
+      <div id="view-tools" hidden>
+        <div class="prop-head"><b id="view-name"></b><span id="view-info" class="chip"></span></div>
+        <details class="sec" id="s-display" open>
+          <summary>Display</summary>
+          <label class="row"><span>Mode</span><select id="view-style"></select></label>
+          <label class="row"><span>Quality</span><select id="view-quality"></select></label>
+          <label class="row" title="Detail and section views: draw modeled threads as real threads instead of the thread symbol"><span>Real threads</span><input id="view-real-threads" type="checkbox"></label>
+        </details>
+        <details class="sec" id="sec-tools" hidden open>
+          <summary>Section</summary>
+          <div class="row"><span>Direction</span><span class="actions"><button id="sec-dir-a" type="button"></button><button id="sec-dir-b" type="button"></button></span></div>
+          <label class="row"><span>Letter</span><input id="sec-letter" class="short" type="text" maxlength="2" title="The letter at the arrows and in SECTION A-A. Enter applies it"></label>
+          <label class="row"><span>Arrow size</span><span><input id="sec-arrow" class="short" type="number" step="0.5"> mm</span></label>
+          <label class="row"><span>Letter height</span><span><input id="sec-height" class="short" type="number" step="0.2"> mm</span></label>
+          <label class="row"><span>Cut line</span><select id="sec-line"></select></label>
+          <div class="actions"><button id="sec-recut" type="button" title="Draw this section's cut line again on its parent view"><svg class="ic"><use href="#i-pencil"/></svg><span>Edit cut line</span></button></div>
+        </details>
+        <details class="sec" id="ex-tools" hidden open>
+          <summary>Explode</summary>
+          <label class="row" title="Lines from each part's home to where it is exploded. Simple: one line per part. All: every step"><span>Explode lines</span><select id="ex-lines"><option value="simple">Simple</option><option value="all">All</option><option value="off">Off</option></select></label>
+          <label class="row"><span>Looks from</span><select id="ex-direction"><option value="trimetric">Trimetric</option><option value="isometric">Isometric</option><option value="front">Front</option><option value="right">Right</option><option value="top">Top</option></select></label>
+          <div class="actions">
+            <button id="ex-3d" type="button" title="Move parts along the model axes, edit their steps and explode lines"><svg class="ic"><use href="#i-cube"/></svg><span>Edit in 3D</span></button>
+            <button id="ex-draw" type="button" title="Click the line's start, then its end, on the sheet. It runs along the nearest model axis"><svg class="ic"><use href="#i-line"/></svg><span>Draw line</span></button>
+            <button id="ex-hand" type="button" title="Turn the automatic lines into lines you can delete one by one"><svg class="ic"><use href="#i-pencil"/></svg><span>Edit lines</span></button>
+            <button id="ex-undo-line" type="button" title="Delete the last hand-drawn line"><svg class="ic"><use href="#i-undo"/></svg><span>Last line</span></button>
+          </div>
         </details>
       </div>
-    </div>
-    <h2>Model views</h2>
-    <p id="mv-info" class="muted">Drag a view onto the sheet. Double-click puts it in the middle of the sheet.</p>
-    <div id="mv-grid"></div>
-    <h3>Exploded views</h3>
-    <p id="ex-info" class="muted">Exploded views are planned from the model by sparkCAD's explode planner.</p>
-    <div id="ex-grid"></div>
-    <h3>Saved explode states</h3>
-    <p id="st-info" class="muted">None yet. In the 3D explode window, "Save as new state" keeps a named set of steps, hidden parts and line choices.</p>
-    <div id="st-grid"></div>
-    <h2>View</h2>
-    <p id="view-info" class="muted">Click a view to select it. Drag a view to move it.</p>
-    <div id="view-tools" hidden>
-      <div class="muted">Make a projected view:</div>
-      <div class="grid4">
-        <button style="grid-area: 1 / 2" type="button" data-side="top">Above</button>
-        <button style="grid-area: 2 / 1" type="button" data-side="left">Left</button>
-        <button style="grid-area: 2 / 3" type="button" data-side="right">Right</button>
-        <button style="grid-area: 3 / 2" type="button" data-side="bottom">Below</button>
+      <div id="dim-tools" hidden>
+        <div class="prop-head"><b id="dim-text"></b></div>
+        <details class="sec" id="s-dim" open>
+          <summary>Dimension</summary>
+          <label class="row"><span>Decimals</span><input id="dim-dec" class="short" type="number" min="0" max="6" step="1" placeholder="auto"></label>
+          <label class="row" title="Show the value in a second unit too, in brackets: 25.4 [1.0]"><span>Second unit</span><select id="dim-alt">
+            <option value="">None</option><option value="mm">mm</option><option value="in">inch</option>
+          </select></label>
+          <label class="row"><span>Its decimals</span><input id="dim-alt-dec" class="short" type="number" min="0" max="6" step="1" placeholder="auto"></label>
+          <div id="dim-arc" hidden title="Where the dimension meets a circle or arc">
+            <label class="row"><span>First end</span><select id="dim-arc-p1"><option value="center">Centre</option><option value="min">Near side (min)</option><option value="max">Far side (max)</option></select></label>
+            <label class="row"><span>Second end</span><select id="dim-arc-p2"><option value="center">Centre</option><option value="min">Near side (min)</option><option value="max">Far side (max)</option></select></label>
+          </div>
+        </details>
+        <details class="sec" id="dim-tol-row" open>
+          <summary title="General uses the title block's tolerance">Tolerance</summary>
+          <label class="row"><span>Type</span><select id="dim-tol-kind">
+            <option value="">General</option><option value="basic">Basic</option><option value="dev">Bilateral</option>
+            <option value="limits">Limit</option><option value="pm">Symmetric</option><option value="ref">Reference</option>
+            <option value="fit">Fit</option><option value="fit_tol">Fit with tolerance</option><option value="tol_only">Fit (tolerance only)</option>
+          </select></label>
+          <label id="dim-tol-cls-l" class="row"><span>Class</span><input id="dim-tol-cls" class="short" type="text" placeholder="H7/g6" title="ISO 286: a hole class (H7), a shaft class (g6) or both (H7/g6)"></label>
+          <label id="dim-tol-a-l" class="row"><span id="dim-tol-a-t">+</span><input id="dim-tol-a" class="short" type="number" step="0.001"></label>
+          <label id="dim-tol-b-l" class="row"><span id="dim-tol-b-t">&minus;</span><input id="dim-tol-b" class="short" type="number" step="0.001"></label>
+        </details>
+        <div class="actions"><button id="dim-delete" type="button" title="Delete key"><svg class="ic"><use href="#i-trash"/></svg><span>Delete</span></button></div>
       </div>
-      <div class="actions">
-        <button id="break-link" type="button">Break link</button>
-        <button id="delete-view" type="button" title="Delete key">Delete view</button>
-        <button id="view-balloon" type="button" title="Click parts on any view, exploded views too: each click adds a balloon with that part's BOM item number (ADR-131)">Add balloons</button>
-      </div>
-      <div class="muted">Display (this view):</div>
-      <div class="scale-row"><span>Mode</span><select id="view-style"></select></div>
-      <div class="scale-row"><span>Quality</span><select id="view-quality"></select></div>
-      <label class="scale-row" title="Detail and section views: draw modeled threads as real threads (crests and roots at their pitch) instead of the thread symbol"><span>Show real threads</span><input id="view-real-threads" type="checkbox"></label>
-      <div id="sec-new">
-        <div class="muted">Section view (ADR-140): draw the cut line on this view, then place the section.</div>
+      <div id="note-tools" hidden>
+        <div class="prop-head"><b>Note</b><span id="note-text" class="chip"></span></div>
+        <details class="sec" id="s-note" open>
+          <summary>Text</summary>
+          <label class="row" title="Text height of the note. Text with its own size keeps it"><span>Height</span><span><input id="note-h" class="short" type="number" min="1.5" max="12" step="0.5"> mm</span></label>
+          <label class="row" title="Wrap the text at this width. 0 does not wrap"><span>Wrap at</span><span><input id="note-w" class="short" type="number" min="0" step="5"> mm</span></label>
+        </details>
         <div class="actions">
-          <button type="button" data-sec="h" title="Click once: a horizontal cut across the whole view">Horizontal</button>
-          <button type="button" data-sec="v" title="Click once: a vertical cut across the whole view">Vertical</button>
-          <button type="button" data-sec="a" title="Click two points: a cut at any angle across the whole view (Shift: 15 degree steps)">Auxiliary</button>
-          <button type="button" data-sec="s" title="Click the corners of a stepped (offset) cut; the cut runs straight, then steps square to itself. Double-click or Enter ends it">Stepped</button>
+          <button id="note-edit" type="button" title="Or double-click the note"><svg class="ic"><use href="#i-pencil"/></svg><span>Edit text</span></button>
+          <button id="note-leader" type="button"><svg class="ic"><use href="#i-unlink"/></svg><span>Remove leader</span></button>
+          <button id="note-delete" type="button" title="Delete key"><svg class="ic"><use href="#i-trash"/></svg><span>Delete</span></button>
         </div>
       </div>
-      <div id="sec-tools" hidden>
-        <div class="muted">Section view (ADR-140):</div>
-        <div class="scale-row"><span>Arrows</span><span class="actions" style="margin:0"><button id="sec-dir-a" type="button"></button><button id="sec-dir-b" type="button"></button></span></div>
-        <div class="scale-row"><span>Letter</span><input id="sec-letter" type="text" maxlength="2" style="width:50px" title="The letter at the arrows and in SECTION A-A. Enter applies it"></div>
-        <div class="scale-row"><span>Arrow size</span><span><input id="sec-arrow" type="number" step="0.5" style="width:60px"> mm</span></div>
-        <div class="scale-row"><span>Letter height</span><span><input id="sec-height" type="number" step="0.2" style="width:60px"> mm</span></div>
-        <div class="scale-row"><span>Cut line</span><select id="sec-line"></select></div>
-        <div class="actions"><button id="sec-recut" type="button" title="Draw this section's cut line again on its parent view">Edit cut line</button></div>
-      </div>
-      <div id="ex-tools" hidden>
-        <div class="muted">Exploded view (ADR-123):</div>
-        <div class="scale-row" title="Smart explode lines from each part's home to where it is exploded. Simple: one line per part; All: every step"><span>Explode lines</span><select id="ex-lines"><option value="simple">Simple</option><option value="all">All</option><option value="off">Off</option></select></div>
-        <div class="scale-row"><span>Looks from</span><select id="ex-direction"><option value="trimetric">Trimetric</option><option value="isometric">Isometric</option><option value="front">Front</option><option value="right">Right</option><option value="top">Top</option></select></div>
+      <div id="weld-tools" hidden>
+        <div class="prop-head"><b>Weld symbol</b></div>
         <div class="actions">
-          <button id="ex-3d" type="button" title="Open the 3D explode window: drag parts along the model axes, edit their steps and explode lines">Edit explode in 3D&hellip;</button>
-          <button id="ex-draw" type="button" title="Click the line's start, then its end, on the sheet. It runs along the nearest model axis">Draw explode line</button>
-          <button id="ex-hand" type="button" title="Turn the smart lines into hand-drawn lines you can delete one by one">Edit lines by hand</button>
-          <button id="ex-undo-line" type="button">Delete last hand line</button>
+          <button id="weld-edit" type="button" title="Or double-click the symbol"><svg class="ic"><use href="#i-pencil"/></svg><span>Edit</span></button>
+          <button id="weld-delete" type="button" title="Delete key"><svg class="ic"><use href="#i-trash"/></svg><span>Delete</span></button>
         </div>
       </div>
-    </div>
-    <h2>Title block</h2>
-    <p class="muted">The whole top row of the title block shows your logo picture, or the company name as plain text. It is saved on this PC with your company formats, so every drawing uses it.</p>
-    <div class="scale-row"><span>Company name</span><input id="logo-text" type="text" maxlength="60" style="width:150px" placeholder="plain-text logo" title="Shown in the logo box when no picture is set. Enter applies it"></div>
-    <div class="actions">
-      <button id="logo-upload" type="button" title="Choose a PNG or SVG picture of your logo (draw it in your company font first). It replaces the plain text">Upload logo picture&hellip;</button>
-      <button id="logo-clear" type="button" title="Go back to the plain-text company name">Remove picture</button>
-      <input id="logo-file" type="file" accept="image/png,image/svg+xml,.png,.svg" hidden>
-    </div>
-    <p id="logo-info" class="muted"></p>
-    <h2>Dimensions</h2>
-    <p id="units-info" class="muted"></p>
-    <div class="actions">
-      <button id="smart-dim" type="button" title="Like SOLIDWORKS Smart Dimension: a hole, arc or chamfer shows its own dimension at once; an edge, corner or point waits for a second pick (distance, or angle between two lines). Move to pick horizontal, vertical or aligned; right-click locks; click places. Shift on a circle: its near side. Esc undoes a pick.">Smart dimension</button>
-      <button id="bolt-circle" type="button" title="Like SOLIDWORKS Bolt Circle Centerline (ADR-145): click 3 or more holes of one view, then Enter, double-click or right-click. A chain circle runs through their centres, with a centre cross and a radial line through each hole. Esc takes the last hole back.">Bolt circle</button>
-    </div>
-    <p id="dim-info" class="muted">Dimensions are tied to the model: they follow their view and show the model's true size.</p>
-    <div id="dim-tools" hidden>
-      <p id="dim-text" class="muted"></p>
-      <div class="opt-row">
-        <label title="Show the value in a second unit too, in brackets (ISO): 25.4 [1.000]">Alternate unit <select id="dim-alt">
-          <option value="">None</option><option value="mm">mm</option><option value="in">inch</option>
-        </select></label>
-        <label>Decimals <input id="dim-dec" type="number" min="0" max="6" step="1" placeholder="auto"></label>
-        <label>Alt decimals <input id="dim-alt-dec" type="number" min="0" max="6" step="1" placeholder="auto"></label>
+      <div id="rev-mark-tools" hidden>
+        <div class="prop-head"><b id="rev-mark-text"></b></div>
+        <div class="actions"><button id="rev-mark-delete" type="button" title="Delete key"><svg class="ic"><use href="#i-trash"/></svg><span>Delete marker</span></button></div>
       </div>
-      <div id="dim-arc" class="opt-row" hidden title="Where the dimension meets a circle or arc (SOLIDWORKS arc condition)">
-        <label>First end <select id="dim-arc-p1"><option value="center">Centre</option><option value="min">Near side (min)</option><option value="max">Far side (max)</option></select></label>
-        <label>Second end <select id="dim-arc-p2"><option value="center">Centre</option><option value="min">Near side (min)</option><option value="max">Far side (max)</option></select></label>
+    </section>
+
+    <section class="pane" data-pane="bom" role="tabpanel" hidden>
+      <div id="bom-review-box" hidden>
+        <p id="bom-review-head" class="review-head" title="Click one to find its row. Right-click it for Mark checked"></p>
+        <ul id="bom-review"></ul>
       </div>
-      <div id="dim-tol-row" class="opt-row" title="Tolerance, like the SOLIDWORKS dimension Tolerance/Precision box (ADR-146). General uses the title block's tolerance.">
-        <label>Tolerance <select id="dim-tol-kind">
-          <option value="">General</option><option value="basic">Basic</option><option value="dev">Bilateral</option>
-          <option value="limits">Limit</option><option value="pm">Symmetric</option><option value="ref">Reference</option>
-          <option value="fit">Fit</option><option value="fit_tol">Fit with tolerance</option><option value="tol_only">Fit (tolerance only)</option>
-        </select></label>
-        <label id="dim-tol-cls-l">Class <input id="dim-tol-cls" type="text" size="7" placeholder="H7/g6" title="ISO 286: a hole class (H7), a shaft class (g6) or both (H7/g6)"></label>
-        <label id="dim-tol-a-l"><span id="dim-tol-a-t">+</span> <input id="dim-tol-a" type="number" step="0.001" style="width:70px"></label>
-        <label id="dim-tol-b-l"><span id="dim-tol-b-t">&minus;</span> <input id="dim-tol-b" type="number" step="0.001" style="width:70px"></label>
+      <details class="sec" id="s-bom-item" open>
+        <summary title="Grey cells come from the part file: change them in the model, then click SR Drawing">Item</summary>
+        <div class="bom-item"><img id="thumb" alt=""><p id="part" class="muted"></p></div>
+        <div id="bom-cells" hidden>
+          <table class="cells"><tbody id="bom-cell-rows"></tbody></table>
+          <label class="row mfr-row" title="The one BOM cell you can type. Enter applies it. Right-click the row to reset it"><span>MFR P/N</span><input id="mfr-input" type="text" maxlength="80" spellcheck="false"></label>
+          <p id="mfr-linked" class="muted"></p>
+        </div>
+        <div class="actions">
+          <button id="split-above" type="button" disabled title="Split the table above this row. Drag a table's top band to move that piece"><svg class="ic"><use href="#i-split-above"/></svg><span>Split above</span></button>
+          <button id="split-below" type="button" disabled title="Split the table below this row. Drag a table's top band to move that piece"><svg class="ic"><use href="#i-split-below"/></svg><span>Split below</span></button>
+        </div>
+      </details>
+      <details class="sec" id="s-bom" open>
+        <summary>Rows</summary>
+        <ul id="bom"></ul>
+      </details>
+    </section>
+
+    <section class="pane" data-pane="sheet" role="tabpanel" hidden>
+      <details class="sec" id="weldment" hidden open>
+        <summary>Weldment</summary>
+        <label class="row" title="Turns the BOM into a cut list read from the model and adds the weld tolerance box, the weld notes and the weld symbol key"><span>Welded assembly</span><input id="wm-on" type="checkbox"></label>
+        <div id="wm-set" hidden>
+          <label class="row" title="Sets the weld process and weld quality in the notes"><span>Weld material</span><select id="wm-material"></select></label>
+          <details id="wm-notes-box">
+            <summary title="Type over any note. Clear one to drop it">Weld notes</summary>
+            <div id="wm-notes"></div>
+          </details>
+        </div>
+      </details>
+      <details class="sec" id="sheet-metal" hidden open>
+        <summary>Sheet metal</summary>
+        <div id="sm-answers"></div>
+        <ul id="sm-problems" class="bad-list"></ul>
+        <div class="actions"><button id="sm-ask" type="button" class="primary" hidden>Answer the open question</button></div>
+        <details id="sm-notes-box">
+          <summary title="Type over any note. Clear one to drop it">Notes</summary>
+          <div id="sm-notes"></div>
+        </details>
+      </details>
+      <details class="sec" id="s-revs" open>
+        <summary>Revisions</summary>
+        <div id="new-rev-form" hidden>
+          <div class="row"><span>Rev</span><b id="new-rev-letter"></b></div>
+          <label class="row" title="Your initials: BY in the rev log"><span>By</span><input id="new-rev-by" class="short" type="text" maxlength="4"></label>
+          <label class="row"><span>Description</span><input id="new-rev-desc" type="text"></label>
+          <div class="actions">
+            <button id="new-rev-ok" type="button" class="primary">Add rev</button>
+            <button id="new-rev-cancel" type="button">Cancel</button>
+          </div>
+        </div>
+        <table id="rev-rows" class="rev-rows"></table>
+      </details>
+      <details class="sec" id="s-scale" open>
+        <summary>Scale</summary>
+        <div id="scales"></div>
+      </details>
+      <details class="sec" id="s-title" open>
+        <summary title="The top row of the title block: your logo picture, or the company name. Saved on this PC for every drawing">Title block</summary>
+        <label class="row"><span>Company</span><input id="logo-text" type="text" maxlength="60" title="Shown when there is no logo picture. Enter applies it"></label>
+        <div class="row"><span>Logo</span><span id="logo-info" class="muted"></span></div>
+        <div class="actions">
+          <button id="logo-upload" type="button" title="Choose a PNG or SVG picture. It replaces the company name"><svg class="ic"><use href="#i-upload"/></svg><span>Upload logo</span></button>
+          <button id="logo-clear" type="button" title="Go back to the company name"><svg class="ic"><use href="#i-close"/></svg><span>Remove logo</span></button>
+          <input id="logo-file" type="file" accept="image/png,image/svg+xml,.png,.svg" hidden>
+        </div>
+        <div class="row"><span>Units</span><span id="units-info" title="The drawing's units follow the model"></span></div>
+      </details>
+      <details class="sec" id="s-lines">
+        <summary>Lines and quality</summary>
+        <label class="row" title="The quality every new view starts at. A view's own Quality is under Properties"><span>New views</span><select id="preset"></select></label>
+        <label class="row" title="Lines shorter than this on paper are left out"><span>Shortest line</span><span><input id="min-line" class="short" type="number" min="0" step="0.05"> mm</span></label>
+        <label class="row" title="A feature smaller than this on paper draws as its outline only"><span>Outline under</span><span><input id="small-feature" class="short" type="number" min="0" step="0.5"> mm</span></label>
+        <label class="row" title="A part smaller than this percent of the model's longest side draws as its outline only"><span>Simple parts under</span><span><input id="small-part" class="short" type="number" min="0" max="50" step="0.5"> %</span></label>
+        <div class="actions"><button id="apply-lines" type="button">Apply</button></div>
+      </details>
+    </section>
+
+    <section class="pane" data-pane="checks" role="tabpanel" hidden>
+      <div id="model-changed" hidden>
+        <strong>The model changed</strong>
+        <button id="update-views" type="button" class="primary" title="Draws every view again where it stands. Dimensions and notes follow their model edges; any whose edge is gone is marked"><svg class="ic"><use href="#i-refresh"/></svg><span>Update views</span></button>
       </div>
-      <div class="actions"><button id="dim-delete" type="button" title="Delete key">Delete</button></div>
-    </div>
-    <h2>Notes</h2>
-    <div class="actions">
-      <button id="note-tool" type="button" title="Like SOLIDWORKS Note: click an edge, corner or hole for the leader (or empty sheet for no leader), then where the text goes, and type. Double-click a note to edit it">Note</button>
-      <button id="weld-tool" type="button" hidden title="Click the joint for the arrow, then where the symbol goes. Double-click a symbol to change it">Weld symbol</button>
-    </div>
-    <div id="note-tools" hidden>
-      <p id="note-text" class="muted"></p>
-      <div class="opt-row">
-        <label title="Text height of the note (runs with their own size keep it)">Height <input id="note-h" type="number" min="1.5" max="12" step="0.5"> mm</label>
-        <label title="Wrap the text at this width; 0 does not wrap">Wrap <input id="note-w" type="number" min="0" step="5"> mm</label>
-      </div>
-      <div class="actions">
-        <button id="note-edit" type="button" title="Or double-click the note">Edit text</button>
-        <button id="note-leader" type="button">Remove leader</button>
-        <button id="note-delete" type="button" title="Delete key">Delete</button>
-      </div>
-    </div>
-    <h2>Revisions</h2>
-    <div class="actions">
-      <button id="new-rev" type="button" title="Start a change (ADR-098): adds the next rev-log row with today's date (a draft date until sparkCAD approves it) and your initials, then turns on the rev-marker tool">New Rev&hellip;</button>
-      <button id="rev-mark-tool" type="button" title="Click beside each thing that changed: a balloon, BOM row, note or a spot on a view. The marker (rev letter in a triangle, no leader) goes in the nearest free spot and follows what it marks. Esc stops">Rev marker</button>
-      <select id="rev-mark-letter" title="Which rev the marker shows"></select>
-    </div>
-    <div id="new-rev-form" hidden>
-      <div class="opt-row">
-        <label>Rev <b id="new-rev-letter"></b></label>
-        <label title="Your initials: BY in the rev log">By <input id="new-rev-by" type="text" size="4" maxlength="4"></label>
-      </div>
-      <div class="opt-row"><label style="flex:1">Description <input id="new-rev-desc" type="text" style="width:100%"></label></div>
-      <div class="actions">
-        <button id="new-rev-cancel" type="button">Cancel</button>
-        <button id="new-rev-ok" type="button" class="primary">Add rev</button>
-      </div>
-    </div>
-    <table id="rev-rows" class="rev-rows"></table>
-    <ul id="rev-missing" class="bad-list"></ul>
-    <div id="rev-mark-tools" hidden>
-      <p id="rev-mark-text" class="muted"></p>
-      <div class="actions"><button id="rev-mark-delete" type="button" title="Delete key">Delete marker</button></div>
-    </div>
-    <h2>Scale</h2>
-    <div id="scales"></div>
-    <ul id="layout-problems" class="bad-list"></ul>
-    <h2>View quality</h2>
-    <div class="opt-row"><label>New views <select id="preset"></select></label></div>
-    <p class="muted">Every new view starts at this quality. A view's own Quality (under View) changes just that view.</p>
-    <h2>Small lines</h2>
-    <div class="opt-row">
-      <label>Min line <input id="min-line" type="number" min="0" step="0.05"> mm</label>
-      <label>Outline under <input id="small-feature" type="number" min="0" step="0.5"> mm</label>
-      <label title="A part smaller than this percent of the model's longest side draws as its outline only">Simple parts under <input id="small-part" type="number" min="0" max="50" step="0.5"> %</label>
-      <button id="apply-lines" type="button">Apply</button>
-    </div>
-    <h2>BOM item</h2>
-    <img id="thumb" alt="">
-    <p id="part" class="muted">Click a BOM row.</p>
-    <div id="bom-cells" hidden>
-      <table class="cells"><tbody id="bom-cell-rows"></tbody></table>
-      <label class="scale-row mfr-row" title="The one BOM cell you can type (ADR-134). Enter applies it."><span>MFR P/N</span><input id="mfr-input" type="text" maxlength="80" spellcheck="false"></label>
-      <p id="mfr-linked" class="muted"></p>
-      <p class="muted">Locked cells come from the part file: change them in the model, then click SR Drawing. Right-click a row for Reset to linked.</p>
-    </div>
-    <div class="actions">
-      <button id="split-above" type="button" disabled>Split above</button>
-      <button id="split-below" type="button" disabled>Split below</button>
-    </div>
-    <p class="muted">Drag a table's top band to move that piece. Drag a balloon to move it; click one, then Delete, to remove it.</p>
-    <h2>BOM</h2>
-    <div id="bom-review-box" hidden>
-      <p id="bom-review-head" class="review-head"></p>
-      <ul id="bom-review"></ul>
-      <p class="muted">Click one to find its row. Right-click it (or the row) for Mark checked.</p>
-    </div>
-    <ul id="bom"></ul>
-    <h2>Suggestions</h2>
-    <ul id="sugs"></ul>
+      <p id="checks-none" class="empty"><svg class="ic"><use href="#i-checks"/></svg>No problems found</p>
+      <div id="checks-box" hidden><h2>Problems</h2><ul id="checks" class="bad-list"></ul></div>
+      <ul id="rev-missing" class="bad-list"></ul>
+      <ul id="layout-problems" class="bad-list"></ul>
+      <div id="sugs-box" hidden><h2>Suggestions</h2><ul id="sugs"></ul></div>
+    </section>
   </aside>
 </main>
 <div id="bom-menu" class="ctx" hidden role="menu"></div>
@@ -500,7 +631,7 @@ its scale; dimensions and notes follow their model edges, and any whose edge is 
   <div id="x3d-view"><div id="x3d-host"></div><div id="x3d-drag" hidden></div></div>
   <div id="x3d-right">
     <h2>Selected</h2>
-    <p id="x3d-sel" class="muted">Click a part. Ctrl or Shift-click adds parts. A part of a subassembly picks the whole subassembly; Alt-click picks the part alone.</p>
+    <p id="x3d-sel" title="Ctrl or Shift-click adds parts. A part of a subassembly picks the whole subassembly; Alt-click picks the part alone" class="muted"></p>
     <h2>Steps</h2>
     <ul id="x3d-steps"></ul>
     <div class="actions">
@@ -511,11 +642,22 @@ its scale; dimensions and notes follow their model edges, and any whose edge is 
       <button id="x3d-hide" type="button" title="H: hide the selected parts; Shift+H shows all (they are not drawn in this view and get no explode line)">Hide selected</button>
       <button id="x3d-showall" type="button" title="Show every hidden part again">Show all</button>
     </div>
-    <p class="muted">The eye in the parts list shows or hides one part.</p>
     <h2>Explode line</h2>
     <div class="scale-row" title="The selected parts' own explode line: as the line mode says, always drawn, or never drawn"><span>Line</span><select id="x3d-pick"><option value="auto">As line mode</option><option value="on">Always</option><option value="off">Never</option></select></div>
-    <h2>How to</h2>
-    <p class="muted">Drag a selected part to move it along one model axis: each drag adds one step. While dragging, press X, Y or Z to change the axis; hold Shift for 5 mm steps; Esc cancels the drag. The handle on the selection: drag an arrow to move along that axis. Drag empty space to turn the view, right-drag to pan, scroll to zoom, double-click a part to zoom to it.</p>
+    <details class="sec" id="s-x3d-keys">
+      <summary>Mouse and keys</summary>
+      <table class="keys">
+        <tr><th>Drag a part</th><td>Move it along one axis</td></tr>
+        <tr><th>X, Y, Z</th><td>Change the axis</td></tr>
+        <tr><th>Shift</th><td>5 mm steps</td></tr>
+        <tr><th>Esc</th><td>Cancel the drag</td></tr>
+        <tr><th>H, Shift+H</th><td>Hide, show all</td></tr>
+        <tr><th>Drag space</th><td>Turn the view</td></tr>
+        <tr><th>Right-drag</th><td>Pan</td></tr>
+        <tr><th>Scroll</th><td>Zoom</td></tr>
+        <tr><th>Double-click</th><td>Zoom to a part</td></tr>
+      </table>
+    </details>
   </div>
   <footer><span id="x3d-status"></span></footer>
 </div>
@@ -538,8 +680,7 @@ its scale; dimensions and notes follow their model edges, and any whose edge is 
 <dialog id="open-vault-dialog">
   <form method="dialog">
     <h2>Open from vault</h2>
-    <p class="muted">Checks the drawing out of sparkCAD to you and opens it here with its model. Save to vault checks it back in.</p>
-    <label>Part number <input id="open-vault-number" placeholder="PRT-0017" autocomplete="off"></label>
+        <label title="Checks the drawing out to you and opens it here with its model. Save to vault checks it back in">Part number <input id="open-vault-number" placeholder="PRT-0017" autocomplete="off"></label>
     <div class="actions">
       <button id="open-vault-go" type="button" class="primary">Open</button>
       <button value="cancel">Cancel</button>
@@ -595,9 +736,16 @@ its scale; dimensions and notes follow their model edges, and any whose edge is 
     </div>
   </form>
 </div>
-<footer>
-  <button id="bang" type="button" hidden>!</button>
-  <span id="status"></span>
+<footer id="bottom">
+  <span id="tabs" role="tablist" aria-label="Sheets"></span>
+  <button id="add-sheet" type="button" title="Add a sheet"><svg class="ic"><use href="#i-plus"/></svg><span>Sheet</span></button>
+  <button id="remove-sheet" type="button"><svg class="ic"><use href="#i-trash"/></svg><span>Remove</span></button>
+  <span id="status" role="status"></span>
+  <button id="bang" type="button" title="Open suggestions" hidden>!</button>
+  <label id="zoom-box">Zoom <select id="zoom">
+    <option value="fit">Fit</option><option value="0.5">50%</option>
+    <option value="1">100% (true size)</option><option value="1.5">150%</option><option value="2">200%</option>
+  </select></label>
 </footer>
 <script src="/editor.js"></script>
 </body>

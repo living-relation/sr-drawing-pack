@@ -2860,6 +2860,26 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_part_guess_and_browse.py`.
 - Reopen if: sparkCAD drops or renames a part type key.
 
+## ADR-163: The editor screen stays put, with icons instead of paragraphs (2026-12-21, Daniel)
+- Status: Accepted. Built: `drawing_editor/static/index.html`, `static/editor.js`, `sheet2d/palette.py`.
+- Context: Daniel's marked-up screenshot, 2026-12-21: "stuff should stay put"; "view previews do not represent the actual
+  sheet views once dragged into place. previews are missing details"; "i need to not see this dotted blue line"; "less text
+  and paragraphs. polish the UI. use buttons with icons and text ... take cues from Fusion and Solidworks".
+- Decision:
+  - **Fixed frame:** top bar, tool ribbon, five side tabs (Views, Properties, BOM, Sheet, Checks) and a bottom bar with the
+    sheet tabs. Bars never wrap. A tool that does not apply goes grey; it is not hidden. **Open as** is in the settings menu.
+  - **Selection opens Properties**, as in SOLIDWORKS; letting go returns to the tab before.
+  - **Words:** a tool is an icon with one or two words. Help is a tooltip, never a paragraph in the side panel.
+  - **No link lines** between views. Properties says "Linked to FRONT" or "Free".
+  - **A failed command** shows its reason in a red box over the sheet, not only in the small bottom line.
+  - **Pictures match the sheet:** a Model views picture draws the visible and tangent lines the placed view draws.
+    A very large model drops its smallest lines first. Before, tangent lines were left out and large models were cut off.
+- Supersedes: the link line and the top bar place of Open as in ADR-076's editor; the panel layout of ADR-120.
+- Not here: smaller center marks. They print, so handbuilt-cad changes first and SR Drawing syncs (Daniel, 2026-12-21).
+- Rejected: a ribbon that swaps tools by selection (tools would move again).
+- Tests: `tests/test_editor_layout.py`, `tests/test_model_views.py`. Render: project files `renders/2026-12-21-editor-polish/`.
+- Reopen if: Daniel wants a tool moved, or a link shown another way.
+
 ## ADR-164: One drawing template with handbuilt-cad: tangent edges always dashed, a plain Shaded mode, rev letters skip Q (2026-12-21, Daniel)
 - Status: Accepted. Built: `sheet2d/engines`, `sheet2d/viewsheet.py`, `vieweng/xq.py`, `sheet2d/revs.py`, the editor's Mode list.
 - Context: Daniel, 2026-12-21: the template must be the same everywhere, handbuilt-cad leads and this repo follows until

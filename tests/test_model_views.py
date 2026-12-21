@@ -139,16 +139,27 @@ def test_model_views_are_kept_in_the_drawing_dict():
     assert again['properties']['model_views'] == doc['properties']['model_views']
 
 
-def test_thumbnail_is_one_small_path_of_the_visible_lines():
+def test_thumbnail_has_the_lines_the_sheet_draws():
     geom = {'extent': (0, 100, 0, 50), 'lines': [
         {'kind': 'poly', 'pts': [(0, 0), (100, 0), (100, 50)], 'style': 'vis'},
         {'kind': 'poly', 'pts': [(0, 10), (100, 10)], 'style': 'hid'},
+        {'kind': 'poly', 'pts': [(0, 20), (100, 20)], 'style': 'thin'},    # a tangent edge
+        {'kind': 'arc', 'c': (50, 25), 'r': 5, 'a0': 0, 'a1': 3, 'style': 'thr'},
         {'kind': 'circle', 'c': (50, 25), 'r': 10, 'style': 'vis'},
         {'kind': 'poly', 'pts': [(1, 1), (1.01, 1.01)], 'style': 'vis'},   # too small to see
     ]}
     pic = palette.thumbnail(geom)
-    assert pic['w'] == palette.THUMB_W and pic['d'].count('M') == 2
+    assert pic['w'] == palette.THUMB_W
+    assert [pic[p].count('M') for p in ('d', 'thin', 'dash')] == [2, 1, 2]
     assert palette.thumbnail({'extent': (0, 1, 0, 1), 'lines': []}) is None
+
+
+def test_a_thumbnail_over_its_limit_drops_the_smallest_lines(monkeypatch):
+    big = {'kind': 'poly', 'pts': [(0, 0), (100, 0)], 'style': 'vis'}
+    small = {'kind': 'poly', 'pts': [(0, 5), (3, 5)], 'style': 'vis'}
+    monkeypatch.setattr(palette, 'THUMB_MAX_POINTS', 3)
+    pic = palette.thumbnail({'extent': (0, 100, 0, 50), 'lines': [small, small, big]})
+    assert pic['d'].count('M') == 1 and pic['d'].endswith('L292.0 %.1f' % (200 - (200 - 50 * 2.84) / 2))
 
 
 # ---- with the model: the panel, placing, projecting, saving ----

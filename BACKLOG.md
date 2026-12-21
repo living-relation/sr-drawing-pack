@@ -266,4 +266,5 @@
 - 2026-12-21 (ADR-158): live Fusion Desktop test of the sheet metal read on the work PC (agree a time with Daniel): folded part with flat pattern, slots and corner radii, a part with no flat pattern, a down bend, an inch and a mm design.
 - 2026-12-21 (ADR-160): handbuilt-cad rules 47, 48 and 68-73 not ported: automatic details of snap features and of features too small to read at the sheet scale.
 - 2026-12-21 (ADR-160): holes that do not run along the model's X, Y or Z axis are not read, so a part drawn in a tilted position gets no hole callouts and no warning: count them and flag them in the drawing check.
+- 2026-12-21 (ADR-163): where a tangent edge lies on the outline of a rounded box, the sheet draws that part of the outline thin (tangent edge) instead of heavy. SOLIDWORKS draws the outline heavy.
 - 2026-12-21 (ADR-164): handbuilt-cad will get smaller centre marks (a small cross inside the circle); when it merges, change `draw_center_mark` here to match.
