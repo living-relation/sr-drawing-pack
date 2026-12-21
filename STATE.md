@@ -27,4 +27,4 @@ Updated: 2026-12-21 -- Claude Code: cleanup, status and backlog matched to what 
 - Latest_ADR: ADR-164 (one template with HB)
 - Last_Cleanup: 2026-12-21 @ 4591d46; workstation-core template_id da07757c9623
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
-- Question_Counter: Y4
+- Question_Counter: Y5
