@@ -39,6 +39,7 @@ VIEW_OPTIONS = ('min_line_mm', 'small_feature_mm', 'small_part_pct', 'view_prese
 # Save to vault's Part type pick, kept with the drawing (G9a, ADR-092; values in srdp_lifecycle.package).
 DRAWING_OPTIONS = ('part_type', 'part_type_guess', 'model_views', 'bom_removed', 'explode_states',   # explode_states: X4a, ADR-131
                    'sheet_metal',                                        # the model's facts and the answers, ADR-158
+                   'weldment',                                           # an assembly marked as welded, ADR-161
                    'unseen_holes')                                       # holes no standard view shows, ADR-160
 TITLE_FIELDS = (
     'company', 'project', 'title', 'pn', 'rev', 'material', 'scale', 'units', 'date', 'drawn', 'drawn_date', 'approved',
@@ -254,6 +255,9 @@ def notes_with_auto(doc):
     from .sheetmetal import part_notes
     for i, line in enumerate(part_notes(doc.properties)):
         notes.append({'key': '_sheet_metal%d' % i, 'text': line})
+    from .weldment import notes as weldment_notes
+    for i, line in enumerate(weldment_notes(doc.properties)):
+        notes.append({'key': '_weldment%d' % i, 'text': line})
     return notes
 
 
@@ -269,6 +273,8 @@ def resolved_title(doc, sheet, sheet_no, n_sheets):
     metal = state(doc.properties)
     if material_text(doc.properties):       # gauge, thickness and spec, from the model and the answers (ADR-158)
         info['material'] = material_text(doc.properties)
+    if doc.properties.get('weldment'):
+        info['material'] = 'SEE CUT LIST'
     if not info.get('material'):
         # SEE BOM only points somewhere when there is a BOM; a part drawing leaves it blank.
         info['material'] = 'SEE BOM' if doc.bom else ''
@@ -374,6 +380,8 @@ def layout_bom(doc):
     starts = [index_of.get(el.get('start_key')) if el.get('start_key') else None for _s, el in regions]
     first = regions[0][1] if regions else None
     skipped = []
+    from .weldment import table as cut_table
+    cut = cut_table(doc.properties)       # a weldment's BOM prints as its cut list (ADR-161)
     for n, (sheet, el) in enumerate(regions):
         start = starts[n]
         if start is not None and start > idx:
@@ -388,14 +396,14 @@ def layout_bom(doc):
                 break
         continued = any(seg['rows'] for seg in segments)
         h = _bom_text_h(el, first, continued)
-        colw = _bom_colw(el, first, continued)
+        colw = _bom_colw(el, first, continued, cut)
         cap = _capacity(doc, sheet, el)
         taken = []
         used = 0.0
         if cap > 0:
             used = bom_header_height(h, continued)
             while idx < stop:
-                hh, _wrapped = bom_row_height(bom_row_cells(rows[idx]), colw, h)
+                hh, _wrapped = bom_row_height(cut[3](rows[idx]) if cut else bom_row_cells(rows[idx]), colw, h)
                 if taken and used + hh > cap + 1e-6:
                     break
                 taken.append(rows[idx].get('key'))
@@ -430,7 +438,9 @@ def _bom_text_h(el, first, continued):
     return BOM_TEXT_MM
 
 
-def _bom_colw(el, first, continued):
+def _bom_colw(el, first, continued, cut=None):
+    if cut:
+        return tuple(float(c) for c in (cut[2] if bom_anchor(el) == 'bottom_left' else cut[1]))
     colw = el.get('colw')
     if colw and len(colw) != len(BOM_HEADS):
         colw = None
@@ -460,6 +470,7 @@ def _bom_warnings(doc, warnings):
         for el in sheet.get('elements') or []:
             if el.get('type') == 'bom' and first is None:
                 first = el
+    from .weldment import table as cut_table
     layout = layout_bom(doc)
     seg_by_id = {seg['id']: seg for seg in layout['segments']}
     for index, sheet in enumerate(doc.sheets):
@@ -476,7 +487,7 @@ def _bom_warnings(doc, warnings):
                 continue
             if not seg or not seg['rows']:
                 continue
-            colw = _bom_colw(el, first, seg['continued'])
+            colw = _bom_colw(el, first, seg['continued'], cut_table(doc.properties))
             box = (seg['x1'] - sum(colw), seg['bottom'], seg['x1'], seg['ytop'])
             if box[0] < -0.01 or box[1] < -0.01 or box[2] > width + 0.01 or box[3] > height + 0.01:
                 warnings.append('BOM region %s runs off the sheet' % el.get('id'))
@@ -521,6 +532,8 @@ def document_warnings(doc):
     warnings.extend(anchor_warnings(doc))
     from .sheetmetal import warnings as sheet_metal_warnings
     warnings.extend(sheet_metal_warnings(doc.properties))
+    from .weldment import warnings as weldment_warnings
+    warnings.extend(weldment_warnings(doc))
     from .partdims import warnings as part_dim_warnings
     warnings.extend(part_dim_warnings(doc))
     if doc.properties.get('units_from') == 'unknown' or not doc.properties.get('units'):

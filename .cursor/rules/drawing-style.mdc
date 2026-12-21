@@ -81,6 +81,9 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - Sheet metal part (ADR-158): gauge MATERIAL line, sheet metal tolerance rows, and a FLAT PATTERN sheet with ordinates,
   bend table and numbered problems. Material, thickness and cut process are asked, never assumed; a failing model is
   a marked draft or an as-modeled print, never a vault drawing.
+- Weldment (ADR-161, ticked by the engineer): the BOM prints as a cut list with stock, length and cut angles read from the
+  model, never typed; ISO 13920-BF tolerance rows; ISO 2553 system B weld symbols with a size letter (`z`, `a` on mm
+  drawings, `s`), on a weldment drawing only; weld notes and symbol key.
 - Hole callouts in ISO syntax: through holes `THRU`, no depth; tapped holes thread plus tap drill; blind holes the real
   thread depth and the drill depth when deeper. Never invent a depth (ADR-034, DRAWING-RULES 21a).
 - The model drives the drawing: change the model or spec and regenerate; never hand-edit a PDF or DXF.

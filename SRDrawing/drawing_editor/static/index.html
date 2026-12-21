@@ -116,6 +116,10 @@
   #sm-dialog label { display: block; margin: 6px 0; }
   #sheet-metal label { display: block; margin: 4px 0; }
   #sheet-metal select { max-width: 100%; }
+  #weld-form { display: grid; grid-template-columns: auto auto; gap: 6px 12px; align-items: center; }
+  #weld-form input[type=number], #weld-form input[type=text] { width: 80px; }
+  #wm-notes textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 12px; margin: 3px 0; }
+  #wm-notes textarea.lost { border-color: #c98400; }
   #sm-notes textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 12px; margin: 3px 0; }
   #sm-notes textarea.lost { border-color: #c98400; }
   #mv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -268,6 +272,17 @@ its scale; dimensions and notes follow their model edges, and any whose edge is 
         <div id="sm-notes"></div>
       </details>
     </div>
+    <div id="weldment" hidden>
+      <h2>Weldment</h2>
+      <label title="Turns the BOM into a cut list read from the model and adds the weld tolerance box, the weld notes and the weld symbol key"><input id="wm-on" type="checkbox"> Welded assembly</label>
+      <div id="wm-set" hidden>
+        <label title="Sets the weld process and weld quality in the notes">Weld material <select id="wm-material"></select></label>
+        <details id="wm-notes-box">
+          <summary title="Type over any note. Clear one to drop it">Weld notes</summary>
+          <div id="wm-notes"></div>
+        </details>
+      </div>
+    </div>
     <h2>Model views</h2>
     <p id="mv-info" class="muted">Drag a view onto the sheet. Double-click puts it in the middle of the sheet.</p>
     <div id="mv-grid"></div>
@@ -371,6 +386,7 @@ its scale; dimensions and notes follow their model edges, and any whose edge is 
     <h2>Notes</h2>
     <div class="actions">
       <button id="note-tool" type="button" title="Like SOLIDWORKS Note: click an edge, corner or hole for the leader (or empty sheet for no leader), then where the text goes, and type. Double-click a note to edit it">Note</button>
+      <button id="weld-tool" type="button" hidden title="Click the joint for the arrow, then where the symbol goes. Double-click a symbol to change it">Weld symbol</button>
     </div>
     <div id="note-tools" hidden>
       <p id="note-text" class="muted"></p>
@@ -540,6 +556,30 @@ its scale; dimensions and notes follow their model edges, and any whose edge is 
     <div class="actions">
       <button id="sm-ok" type="button" class="primary">Use this</button>
       <button value="cancel">Later</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="weld-dialog">
+  <form method="dialog">
+    <h2>Weld symbol</h2>
+    <div id="weld-form">
+      <label for="weld-kind">Weld</label><select id="weld-kind"></select>
+      <label for="weld-side">Side</label><select id="weld-side" title="Arrow side prints below the line, other side above"></select>
+      <label for="weld-size" title="z leg length, a throat, s depth of a butt weld">Size</label><span><select id="weld-letter"></select> <input id="weld-size" type="number" min="0" step="any"></span>
+      <label for="weld-other" data-weld="both" title="Leave blank when both sides are the same">Other side size</label><input id="weld-other" data-weld="both" type="number" min="0" step="any">
+      <label for="weld-length" title="Leave blank to weld the whole joint">Length</label><input id="weld-length" type="number" min="0" step="any">
+      <label for="weld-count" title="Intermittent weld: how many">Number of welds</label><input id="weld-count" type="number" min="1" step="1">
+      <label for="weld-gap" title="Intermittent weld: the gap between two welds">Gap</label><input id="weld-gap" type="number" min="0" step="any">
+      <label for="weld-places" title="The same weld in this many places">Places</label><input id="weld-places" type="number" min="1" step="1">
+      <label for="weld-process" title="ISO 4063 process number: 135 MAG, 141 TIG">Process</label><input id="weld-process" type="text" maxlength="3">
+    </div>
+    <label><input id="weld-around" type="checkbox"> All around</label>
+    <label title="Welded on site, not in the shop"><input id="weld-field" type="checkbox"> Field weld</label>
+    <label title="Finished flat"><input id="weld-flat" type="checkbox"> Flat</label>
+    <p id="weld-bad" class="bad" hidden></p>
+    <div class="actions">
+      <button id="weld-ok" type="button" class="primary">OK</button>
+      <button value="cancel">Cancel</button>
     </div>
   </form>
 </dialog>

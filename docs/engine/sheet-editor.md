@@ -293,6 +293,10 @@ Sheet rules that this package draws are in `SRDrawing/sheet2d/SHEET-RULES.md`.
 
 `part_dimensions` with `step` (or `features` and `rounds`) makes the sheet `dims`, or brings it up to date with a changed model. Each view there has a `part_dims` element that holds what the model knows about that view (holes, round faces) and the engineer's `edits`; the ordinates, slots, bosses and radii are worked out at each render. Hole callouts are ordinary `hole` elements. `part_tables` draws the hole tables and the note. With `id`, `axis` (`u` across, `v` up) and `at` (the distance in mm) it edits one ordinate: `name` (null restores ours) and `hidden`.
 
+## Weldments (ADR-161)
+
+`weldment` with `on` true and `step` marks an assembly as welded: `vieweng.cutlist.cuts_of` reads each piece's stock, length and cut angles into `properties.weldment.cuts`, and the notes and the weld symbol key are placed on free paper or on a new sheet. `on` false takes it all back. `material` sets process and quality; `notes` true with `note` and `text` rewords a note. The BOM rows stay as they are: `weldment.table` only prints other columns. `place_weld`, `move_weld` and `delete_weld` handle the symbols (element type `weld`, sizes kept in mm, anchor `a` tied to the model). In the editor: the Weldment block, and the Weld symbol tool, which is the Note tool with its own last step.
+
 ## Sheet metal (ADR-158)
 
 `sheet_metal` with `facts` (what `fusion_read.sheet_metal_facts` read) turns the drawing into a sheet metal drawing: it sets the MATERIAL line, the tolerance box and the notes, and adds the sheet `flat`. With `key` (`material`, `gauge`, `cut`, `mode`) and `value` it answers one question; `null` clears it. With no arguments it reports. It returns the questions, the first open one, the model problems, and why the drawing may not go to the vault. Facts and answers are kept in `properties.sheet_metal`; every text is worked out from them at each render, never stored.

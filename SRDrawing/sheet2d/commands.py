@@ -156,6 +156,16 @@ COMMAND_DOCS['sheet_metal'] = (
     'facts: what the Fusion model says (fusion_read). Adds or refreshes the FLAT PATTERN sheet. Returns the questions, '
     'the answers and the model problems.')
 
+COMMAND_DOCS['weldment'] = (
+    'Weldment (ADR-161). on true marks the assembly as welded (step: the model, read for the cut list), false takes it '
+    'back; material steel, stainless or aluminum sets the weld process and quality; notes true with note and text rewords '
+    'a generated note as sheet_metal does. Returns the cut list and the settings.')
+COMMAND_DOCS['place_weld'] = (
+    'Place or change a weld symbol on a weldment drawing, ISO 2553 system B (ADR-161): x, y where the reference line '
+    'starts, ax, ay the joint, kind fillet, square, V or bevel, side arrow, other or both, letter z, a or s, size, '
+    'other_size, length, count, gap, places (drawing units), all_around, field, flat, process (ISO 4063 number).')
+COMMAND_DOCS['move_weld'] = 'Move or change a weld symbol. id is required.'
+COMMAND_DOCS['delete_weld'] = 'Delete a weld symbol. Missing id is a no-op.'
 COMMAND_DOCS['part_dimensions'] = (
     'Dimensions sheet of a part drawing (ADR-160). step: make or refresh it from the model (ordinates, hole callouts, '
     'hole tables, slots and radii). Or edit one ordinate: id, axis u or v, at (its distance in mm), name (null restores '
@@ -1756,6 +1766,61 @@ def _cmd_sheet_metal(doc, args):
     return sheetmetal.summary(doc.properties)
 
 
+def _cmd_weldment(doc, args):
+    """Mark an assembly as welded and set it up, or just report the state (ADR-161)."""
+    from . import weldment
+    if 'on' in args:
+        cuts = args.get('cuts')
+        if args['on'] and cuts is None and args.get('step'):
+            from vieweng.cutlist import cuts_of
+            cuts = cuts_of(args['step'])
+        weldment.mark(doc, bool(args['on']), cuts)
+        old = {s.get('id') for s in doc.sheets}
+        if any(e.get('type') == 'bom' for s in doc.sheets for e in s.get('elements') or []):
+            _continue_bom_sheets(doc)       # the cut list may be longer than the BOM it stands in for
+        if args['on']:
+            d = weldment.data_of(doc.properties)
+            new = [s['id'] for s in doc.sheets if s.get('id') not in old]
+            doc.properties[weldment.KEY] = dict(d, sheets=list(d.get('sheets') or []) + new)
+            weldment.place_extras(doc, lambda: _cmd_add_sheet(doc, {'name': 'Weld notes'})['id'])
+    if args.get('material'):
+        weldment.set_material(doc, args['material'])
+    if args.get('notes'):
+        weldment.set_note(doc, args.get('note'), args.get('text'))
+    return weldment.summary(doc)
+
+
+def _cmd_place_weld(doc, args):
+    from . import weldment
+    if weldment.data_of(doc.properties) is None:
+        raise ValueError('weld symbols go on a weldment drawing: mark the assembly as welded first')
+    owner, existing = find_element(doc, args.get('id')) if args.get('id') else (None, None)
+    sheet_id = args.get('sheet') or (owner.get('id') if owner else None)
+    if not sheet_id:
+        raise ValueError('sheet is required')
+    fields = _num_fields(args, ('x', 'y', 'ax', 'ay'))
+    fields.update(weldment.clean_symbol(args, doc.properties))
+    merged = dict(existing or {}, **fields)
+    if (merged.get('kind') or 'fillet') == 'fillet' and not merged.get('size'):
+        raise ValueError('a fillet weld needs a size')
+    if merged.get('count') and not merged.get('length'):
+        raise ValueError('intermittent welds need a length')
+    el = _upsert(doc, sheet_id, 'weld', args.get('id'), fields, ('x', 'y', 'ax', 'ay'))
+    owner, _el = find_element(doc, el['id'])
+    _bind_points(doc, owner, el, args, ('a', 'ax', 'ay'))
+    return {'id': el['id'], 'tied': bool(el.get('anchors'))}
+
+
+def _cmd_move_weld(doc, args):
+    if not args.get('id'):
+        raise ValueError('id is required')
+    return _cmd_place_weld(doc, args)
+
+
+def _cmd_delete_weld(doc, args):
+    return _delete_element(doc, args.get('id'), 'weld')
+
+
 def _cmd_part_dimensions(doc, args):
     """Make or refresh a part drawing's dimensions sheet from its model, or edit one ordinate (ADR-160)."""
     from . import partdims
@@ -1776,6 +1841,10 @@ COMMANDS = {
     'list_commands': _cmd_list,
     'sheet_metal': _cmd_sheet_metal,
     'part_dimensions': _cmd_part_dimensions,
+    'weldment': _cmd_weldment,
+    'place_weld': _cmd_place_weld,
+    'move_weld': _cmd_move_weld,
+    'delete_weld': _cmd_delete_weld,
     'add_sheet': _cmd_add_sheet,
     'remove_sheet': _cmd_remove_sheet,
     'reorder_sheets': _cmd_reorder,

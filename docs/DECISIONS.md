@@ -2813,6 +2813,27 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_part_dimensions.py`. Render: project files `renders/2026-12-21-part-dimensions/`.
 - Reopen if: handbuilt-cad changes these rules, or Daniel wants the callouts on sheet 1.
 
+## ADR-161: Weldment drawings from the HB template (2026-12-21, Daniel, E4a)
+- Status: Accepted. Built: `SRDrawing/sheet2d/weldment.py`, `vieweng/cutlist.py`, commands `weldment`, `place_weld`,
+  `move_weld`, `delete_weld`, editor (Weldment block, Weld symbol tool).
+- Context: card E4a covers all of handbuilt-cad's template changes. Source: handbuilt-cad DRAWING-RULES 87-97 and
+  `drawing/sheetmetal.py` at 9eaa315 (read-only, ADR-009).
+- Decision:
+  - The engineer ticks **Welded assembly**; Fusion has no mark for it. Unticking takes everything below back.
+  - **Cut list:** the BOM table prints ITEM, QTY, DESCRIPTION, MATERIAL / STOCK, LENGTH, ANGLE 1 and ANGLE 2; MATERIAL
+    says SEE CUT LIST. Stock size, length (long point to long point) and cut angles are read from each solid and nothing
+    is typed (ADR-134; handbuilt-cad types them). A changed model refreshes them. The BOM data sent to the vault does
+    not change. A piece that is neither a length of stock nor flat shows a dash and its material.
+  - **Tolerance block** ISO 13920-BF, inch or mm rows. **Notes** (reworded or dropped as for sheet metal, ADR-158) and
+    the **weld symbol key** go on free paper, on a Weld notes sheet when sheet 1 is full.
+  - **Weld symbols** ISO 2553 system B: fillet, square, V, bevel; arrow, other or both sides; size letter z, a (mm
+    drawings only) or s; intermittent, all around, field, flat, places, process number. The arrow is tied to the model
+    (ADR-135). They go only on a weldment drawing.
+  - **Drawing check:** no weld symbol, a fillet without a size, a piece without a material.
+- Rejected: guessing that an assembly is welded from its materials; typing lengths into the cut list.
+- Tests: `tests/test_weldment.py`. Render: project files `renders/2026-12-21-weldment/`.
+- Reopen if: handbuilt-cad changes these rules, or cut lengths can be read from Fusion itself.
+
 ## ADR-162: Save to vault guesses the part type, browses for files, and shows its answer in the window (2026-12-21, Daniel)
 - Status: Accepted. Built: `srdp_lifecycle/partguess.py`, `drawing_editor/filedialog.py`, `vieweng/features3d.py`
   (`flat_thickness`), the editor page.

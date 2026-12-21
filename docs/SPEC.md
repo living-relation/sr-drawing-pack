@@ -101,6 +101,12 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
   callouts, hole tables, slots, bosses and corner radii, all from the model.
 - In the editor a dimension there can be renamed or hidden. A hole no standard view shows is flagged.
 
+### Weldments (ADR-161)
+
+- The engineer ticks Welded assembly. The BOM table becomes a cut list (stock, length, two cut angles) read from the
+  model, the tolerance box holds ISO 13920-BF, and the weld notes and weld symbol key are added.
+- Weld symbols (ISO 2553 system B) are placed with a tool like Note: arrow on the joint, then the symbol, then its fields.
+
 ### Sheet metal parts (ADR-158)
 
 - One sheet metal body in the design: MATERIAL prints the gauge line, the tolerance box holds the sheet metal rows, and

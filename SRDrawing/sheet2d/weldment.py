@@ -1,0 +1,481 @@
+"""Weldment drawings (ADR-161; handbuilt-cad DRAWING-RULES 87-97): an assembly the engineer marks as welded.
+
+    tolerance block   ISO 13920-BF with its rows (92)
+    cut list          the BOM table prints ITEM, QTY, DESCRIPTION, MATERIAL / STOCK, LENGTH and both cut angles (93);
+                      MATERIAL says SEE CUT LIST; the BOM data itself does not change
+    weld symbols      ISO 2553:2019 system B: below the reference line = arrow side, above = other side (87-90)
+    key and notes     (89, 91, 94)
+
+Ported from handbuilt-cad `drawing/sheetmetal.py` at 9eaa315 (credit: handbuilt-cad, read-only, ADR-009). Plain Python;
+`vieweng.cutlist` reads stock, lengths and angles from the model: the cut list is never typed (ADR-134).
+"""
+import math
+
+from .canvas import _arrow
+from .features import num
+from .font import text_width_mm
+from .annotate import units_key
+
+KEY = 'weldment'
+IN = 25.4
+MATERIALS = {
+    'steel': ('Steel', '135', 'ISO 5817-C'),
+    'stainless': ('Stainless steel', '141', 'ISO 5817-C'),
+    'aluminum': ('Aluminum', '141', 'ISO 10042-C'),
+}
+PROCESSES = {'135': 'MAG', '141': 'TIG'}
+KINDS = {'fillet': 'Fillet', 'square': 'Square butt', 'V': 'V butt', 'bevel': 'Bevel butt'}
+SIDES = {'arrow': 'Arrow side', 'other': 'Other side', 'both': 'Both sides'}
+LETTERS = ('z', 'a', 's')
+TOL_B = ((2, 30, 1), (30, 120, 2), (120, 400, 2), (400, 1000, 3), (1000, 2000, 4))
+HEADS = ('ITEM', 'QTY', 'DESCRIPTION', 'MATERIAL / STOCK', 'LENGTH', 'ANGLE 1', 'ANGLE 2')
+COLS = (10, 9, 50, 60, 21, 16, 16)              # as wide as the BOM it stands in for
+COLS_COMPACT = (9, 8, 39, 40, 16, 14, 14)
+H, SYM = 2.3, 3.4                                # text and symbol height (sheet mm)
+TEXT_AT = 2.3                                    # a size sits this far off the reference line (mm)
+REF_LEN = 28.0
+KEY_W, KEY_H = 122.0, 42.0
+
+
+def data_of(props):
+    d = (props or {}).get(KEY)
+    return d if isinstance(d, dict) else None
+
+
+def _material(d):
+    return MATERIALS.get(d.get('material') or 'steel', MATERIALS['steel'])
+
+
+def guess_material(rows):
+    """The weld material the BOM's materials mean, or 'steel'."""
+    text = ' '.join(str(r.get('mat') or '') for r in rows or []).lower()
+    if 'stainless' in text or '304' in text or '316' in text:
+        return 'stainless'
+    return 'aluminum' if 'alum' in text or '6061' in text or '5052' in text else 'steel'
+
+
+# ---------------------------------------------------------------- what the engineer sets
+def mark(doc, on, cuts=None):
+    """Mark the assembly as welded, or not. cuts: {component name: {'length', 'angles'}} from the model."""
+    if not on:
+        ours = (doc.properties.pop(KEY, None) or {}).get('sheets') or []
+        from .model import notes_with_auto
+        drop = ('weld', 'weld_key') if notes_with_auto(doc) else ('weld', 'weld_key', 'notes')
+        for sheet in doc.sheets:
+            sheet['elements'] = [e for e in sheet.get('elements') or [] if e.get('type') not in drop]
+        doc.sheets[:] = [s for s in doc.sheets if s.get('id') not in ours
+                         or any(e.get('type') != 'bom' for e in s.get('elements') or [])]
+        return
+    if not doc.bom:
+        raise ValueError('a weldment is an assembly: this drawing has no BOM')
+    d = dict(data_of(doc.properties) or {'material': guess_material(doc.bom), 'notes': {}})
+    if cuts is not None:
+        d['cuts'] = cuts
+    doc.properties[KEY] = d
+
+
+def set_material(doc, key):
+    if key not in MATERIALS:
+        raise ValueError('weld material is one of: %s' % ', '.join(MATERIALS))
+    doc.properties[KEY] = dict(_need(doc), material=key)
+
+
+def _need(doc):
+    d = data_of(doc.properties)
+    if d is None:
+        raise ValueError('mark the assembly as a weldment first')
+    return d
+
+
+SHAPES = {'tube': 'TUBE', 'square_tube': 'SQ TUBE', 'round_tube': 'ROUND TUBE', 'bar': 'BAR', 'round_bar': 'ROUND BAR',
+          'section': 'SECTION', 'plate': 'PL'}
+
+
+def stock_text(cut, units):
+    """The stock a piece is cut from, as the model shows it: 'SQ TUBE 1.000 x 1.000 x .083 WALL', 'PL .250'."""
+    if not cut or cut.get('shape') not in SHAPES:
+        return ''
+    dims = [num(v, units) for v in cut.get('dims') or []]
+    if cut['shape'].startswith('round') and dims:
+        dims[0] = '⌀' + dims[0]
+    return '%s %s%s' % (SHAPES[cut['shape']], ' x '.join(dims), ' WALL' if cut['shape'].endswith('tube') else '')
+
+
+def cut_row(props, row):
+    """{'stock', 'length' (mm or None), 'a1', 'a2' (degrees or None)} of one BOM row: all from the model (ADR-134)."""
+    cuts = (data_of(props) or {}).get('cuts') or {}
+    cut = next((cuts[n] for n in list(row.get('names') or []) + [row.get('name')] if n in cuts), {})
+    angles = cut.get('angles') or (None, None)
+    parts = [stock_text(cut, props.get('units') or 'mm'), str(row.get('mat') or '').strip()]
+    return {'stock': ', '.join(t for t in parts if t), 'length': cut.get('length'), 'a1': angles[0], 'a2': angles[1]}
+
+
+def _deg(v):
+    return '-' if v is None else '%g°' % round(v, 1)
+
+
+def table(props):
+    """(heads, widths, compact widths, cells of a row) of the cut list, or None for a drawing that is no weldment."""
+    if data_of(props) is None:
+        return None
+    units = props.get('units') or 'mm'
+
+    def cells(row):
+        from .canvas import bom_row_cells
+        item, qty, _pn, desc, _mfr, _mat = bom_row_cells(row)
+        c = cut_row(props, row)
+        return [item, qty, desc, c['stock'], num(c['length'], units) if c['length'] else '-', _deg(c['a1']), _deg(c['a2'])]
+    return HEADS, COLS, COLS_COMPACT, cells
+
+
+# ---------------------------------------------------------------- tolerance block, material, notes
+def tol_text(props):
+    if data_of(props) is None:
+        return None
+    if not props.get('units'):
+        return 'WELDED ASSEMBLY: ISO 13920-BF\nINTERPRET PER ASME Y14.5-2018'
+    if units_key(props.get('units')) == 'mm':
+        lin = ['%d-%d ±%d' % r for r in TOL_B]
+        return '\n'.join(['DIMENSIONS ARE IN MILLIMETERS', 'WELDED ASSEMBLY: ISO 13920-BF', '  ' + '  '.join(lin[:3]),
+                          '  ' + '  '.join(lin[3:]), "  ANGLES: TO 400 ±45'  TO 1000 ±30'",
+                          '  FLATNESS (F): TO 120 1.0  TO 400 1.5', 'INTERPRET PER ASME Y14.5-2018'])
+
+    def i(v):
+        return ('%.2f' % (v / IN)).lstrip('0')
+    lin = ['%s-%s ±%s' % (i(a), i(b), i(v)) for a, b, v in TOL_B]
+    return '\n'.join(['DIMENSIONS ARE IN INCHES', 'WELDED ASSEMBLY: ISO 13920-BF', '  ' + '  '.join(lin[:2]),
+                      '  ' + '  '.join(lin[2:4]), '  ' + lin[4], "  ANGLES: TO %s ±45'  TO %s ±30'" % (i(400), i(1000)),
+                      '  FLATNESS (F): TO %s %s  TO %s %s' % (i(120), i(1.0), i(400), i(1.5)), 'INTERPRET PER ASME Y14.5-2018'])
+
+
+def _generated(props):
+    _label, process, quality = _material(data_of(props))
+    return [
+        ('system', 'WELD SYMBOLS PER ISO 2553:2019, SYSTEM B: SYMBOL BELOW THE REFERENCE LINE = ARROW SIDE, ABOVE = OTHER '
+                   'SIDE.'),
+        ('sizes', 'FILLET SIZES z ARE LEG LENGTH%s. PROCESS NUMBERS PER ISO 4063 (%s = %s). WELD QUALITY %s.' % (
+            '' if units_key(props.get('units') or 'mm') == 'in' else ', a THROAT', process, PROCESSES[process], quality)),
+        ('tol', 'GENERAL TOLERANCES FOR THE WELDED ASSEMBLY ISO 13920-BF (TOLERANCE BLOCK). EACH ITEM HAS ITS OWN PIECE '
+                'DRAWING.'),
+        ('cut', 'CUT LIST: LENGTH = LONG POINT TO LONG POINT. ANGLE = CUT ANGLE FROM SQUARE (0° = SQUARE).'),
+        ('bolted', 'PARTS BOLTED ON AFTER WELDING ARE SHOWN ON THE PARENT ASSEMBLY DRAWING, NOT HERE.'),
+    ]
+
+
+def note_rows(props):
+    """[{'key', 'text', 'generated', 'stale'}]: our notes with the engineer's wording, then the ones they added (rule
+    100, as for sheet metal)."""
+    d = data_of(props)
+    if d is None:
+        return []
+    typed, out = d.get('notes') or {}, []
+    for key, text in _generated(props):
+        edit = typed.get(key)
+        out.append({'key': key, 'text': edit['text'] if edit else text, 'generated': text,
+                    'stale': bool(edit) and edit.get('from') != text})
+    return out + [{'key': k, 'text': v['text'], 'generated': None, 'stale': False} for k, v in typed.items()
+                  if k.startswith('added')]
+
+
+def notes(props):
+    return [r['text'] for r in note_rows(props) if r['text']]
+
+
+def set_note(doc, key, text):
+    """As `sheetmetal.set_note`: '' drops a note, None brings our own words back, key None adds one."""
+    d = _need(doc)
+    mine = {k: dict(v) for k, v in (d.get('notes') or {}).items()}
+    own = dict(_generated(doc.properties))
+    text = None if text is None else ' '.join(str(text).split())
+    if key is None:
+        if not text:
+            raise ValueError('type the note first')
+        used = [int(k[5:]) for k in mine if k.startswith('added')]
+        mine['added%d' % (max(used or [0]) + 1)] = {'text': text}
+    elif key in own:
+        if text is None or text == own[key]:
+            mine.pop(key, None)
+        else:
+            mine[key] = {'text': text, 'from': own[key]}
+    elif key in mine:
+        if text:
+            mine[key] = {'text': text}
+        else:
+            mine.pop(key)
+    else:
+        raise ValueError('no note %r' % key)
+    doc.properties[KEY] = dict(d, notes=mine)
+
+
+# ---------------------------------------------------------------- where the key and the notes go
+NOTES_W = (128.0, 180.0)
+GAP = 3.0
+HANG = 5.0              # a note's wrapped lines hang this far right of its number
+
+
+def _notes_height(doc, width):
+    from .canvas import Sheet, draw_notes
+    from .model import notes_with_auto
+    return -draw_notes(Sheet(), 0.0, 0.0, notes_with_auto(doc), width=width) + 1.0
+
+
+def _taken(doc, index, sheet):
+    from .layoutcheck import caption_box, element_box, keepouts
+    from .model import _sheet_wh, layout_bom, notes_with_auto
+    from .richtext import note_box
+    width, height = _sheet_wh(doc, sheet)
+    out = [rect for _name, rect in keepouts(doc, sheet, index, width, height)]
+    for el in sheet.get('elements') or []:
+        kind = el.get('type')
+        if kind == 'notes' and notes_with_auto(doc):
+            w = float(el.get('width') or 136) + HANG
+            out.append((float(el['x']), float(el['y']) - _notes_height(doc, w - HANG), float(el['x']) + w, float(el['y'])))
+        elif kind == 'text_note':
+            out.append(note_box(el))
+        elif kind == 'balloon' and el.get('ax') is not None:
+            b = element_box(doc, el)
+            out.append((min(b[0], el['ax']), min(b[1], el['ay']), max(b[2], el['ax']), max(b[3], el['ay'])))
+        out += [b for b in (element_box(doc, el), caption_box(doc, sheet, el) if kind == 'view' else None) if b]
+    for seg in layout_bom(doc)['segments']:
+        if seg.get('sheet') == sheet.get('id') and seg.get('rows'):
+            w = sum(COLS_COMPACT if seg.get('anchor') == 'bottom_left' else COLS)
+            out.append((seg['x1'] - w, seg['bottom'], seg['x1'], seg['ytop']))
+    return out, width, height
+
+
+def _free(taken, width, height, w, h, top):
+    """The top left corner of a free w x h spot, leftmost and lowest (or highest) first, or None."""
+    from .model import FRAME_MARGIN
+    m = FRAME_MARGIN + GAP
+    rows = [m + 4.0 * i for i in range(max(0, int((height - 2 * m - h) / 4.0)) + 1)] if h <= height - 2 * m else []
+    for y in ([height - m - h - (y - m) for y in rows] if top else rows):
+        x = m
+        while x + w <= width - m:
+            hit = next((r for r in taken if x < r[2] + GAP and r[0] < x + w + GAP and y < r[3] + GAP and r[1] < y + h + GAP),
+                       None)
+            if hit is None:
+                return x, y + h
+            x = max(hit[2] + GAP + 0.01, x + 1.0)
+    return None
+
+
+def place_extras(doc, add_sheet):
+    """The weld symbol key and the notes on free paper, on a sheet of their own when no sheet has the room (91, 94).
+    add_sheet() makes a sheet and returns its id. What is already placed stays where the engineer put it."""
+    have = {e.get('type') for s in doc.sheets for e in s.get('elements') or []}
+
+    def put(kind, sizes):
+        for index, sheet in enumerate(doc.sheets):
+            taken, width, height = _taken(doc, index, sheet)
+            for w, h in sizes:
+                spot = _free(taken, width, height, w + HANG, h, sheet.get('id') in (_need(doc).get('sheets') or []))
+                if spot:
+                    el = {'id': kind, 'type': kind, 'x': round(spot[0], 3), 'y': round(spot[1], 3)}
+                    if kind == 'notes':
+                        el['width'] = w
+                    sheet['elements'].append(el)
+                    return True
+        return False
+    for kind, sizes in (('notes', [(w, _notes_height(doc, w)) for w in NOTES_W]), ('weld_key', [(KEY_W, KEY_H)])):
+        if kind not in have and not put(kind, sizes):
+            sid = add_sheet()
+            doc.properties[KEY] = dict(_need(doc), sheets=list(_need(doc).get('sheets') or []) + [sid])
+            put(kind, sizes)
+
+
+# ---------------------------------------------------------------- weld symbols
+def _positive(v, what):
+    v = float(v)
+    if not math.isfinite(v) or v <= 0:
+        raise ValueError('%s must be over 0' % what)
+    return v
+
+
+def clean_symbol(args, props):
+    """The checked fields of a weld symbol from command args (sizes in the drawing's units, kept in mm)."""
+    inch = units_key(props.get('units') or 'mm') == 'in'
+    k = IN if inch else 1.0
+    out = {}
+    if 'kind' in args:
+        if args['kind'] not in KINDS:
+            raise ValueError('weld kind is one of: %s' % ', '.join(KINDS))
+        out['kind'] = args['kind']
+    if 'side' in args:
+        if args['side'] not in SIDES:
+            raise ValueError('weld side is one of: %s' % ', '.join(SIDES))
+        out['side'] = args['side']
+    if 'letter' in args:
+        if args['letter'] not in LETTERS:
+            raise ValueError('a weld size starts with its letter: z leg, a throat, s penetration (ISO 2553)')
+        out['letter'] = args['letter']
+    if inch and out.get('letter') == 'a':
+        raise ValueError('inch drawings give fillet sizes as leg length z (handbuilt-cad rule 88)')
+    for f, what in (('size', 'the weld size'), ('other_size', 'the other side size'), ('length', 'the weld length'),
+                    ('gap', 'the gap between welds')):
+        if f in args:
+            out[f] = None if args[f] in (None, '') else _positive(args[f], what) * k
+    for f in ('count', 'places'):
+        if f in args:
+            out[f] = None if args[f] in (None, '') else int(_positive(args[f], f))
+    for f in ('all_around', 'field', 'flat'):
+        if f in args:
+            out[f] = bool(args[f])
+    if 'process' in args:
+        p = ''.join(c for c in str(args['process'] or '') if c.isdigit())[:3]
+        out['process'] = p or None
+    return out
+
+
+def texts(el, props):
+    """(arrow side size, other side size, length, tail) as printed."""
+    units = props.get('units') or 'mm'
+    letter = el.get('letter') or ('z' if (el.get('kind') or 'fillet') == 'fillet' else 's')     # s: butt weld depth
+
+    def size(v):
+        return letter + num(v, units) if v else ''
+    a = size(el.get('size'))
+    b = size(el.get('other_size') or el.get('size'))
+    length = num(el['length'], units) if el.get('length') else ''
+    if length and el.get('count'):
+        length = '%d x %s' % (el['count'], length)
+        if el.get('gap'):
+            length += ' (%s)' % num(el['gap'], units)
+    tail = el.get('process') or _material(data_of(props) or {})[1]
+    if (el.get('places') or 0) > 1:
+        tail += ' %d PL' % el['places']
+    return a, b, length, tail
+
+
+def _frame(el, props):
+    """(direction, symbol centre x, reference line end x, texts) of a symbol whose line starts at (x, y)."""
+    a, b, length, tail = texts(el, props)
+    x = float(el['x'])
+    direction = 1 if float(el.get('ax') if el.get('ax') is not None else x - 1) <= x else -1
+    left = 2.6 + max(text_width_mm(a, H), text_width_mm(b, H)) + SYM / 2 + 1.0
+    right = SYM / 2 + 4 + (text_width_mm(length, H) + 1.4 if length else 0)
+    before, after = (left, right) if direction > 0 else (right, left)       # size left, length right, always
+    total = max(REF_LEN, before + after)
+    xm = x + direction * max(before, min(total / 2, total - after))
+    return direction, xm, x + direction * total, (a, b, length, tail)
+
+
+def box(el, props):
+    """(x0, y0, x1, y1) of the symbol without its leader."""
+    direction, _xm, xe, (_a, _b, _l, tail) = _frame(el, props)
+    x, y = float(el['x']), float(el['y'])
+    far = xe + direction * (3.2 + text_width_mm(tail, 2.2))
+    return (min(x, far) - 1.4, y - SYM - 1.6, max(x, far) + 1.4, y + (5.4 if el.get('field') else SYM + 1.6))
+
+
+def draw_symbol(sh, el, props):
+    """One weld symbol: leader, reference line, ISO 2553 marks, sizes, length and the tail with the process."""
+    x, y = float(el['x']), float(el['y'])
+    direction, xm, xe, (a, b, length, tail) = _frame(el, props)
+    if el.get('ax') is not None:
+        ax, ay = float(el['ax']), float(el['ay'])
+        d = math.hypot(ax - x, ay - y)
+        if d > 0.5:
+            sh.line((x, y), (ax, ay), 'dim')
+            _arrow(sh, (ax, ay), (ax - x) / d, (ay - y) / d)
+    sh.line((x, y), (xe, y), 'vis')
+    kind = el.get('kind') or 'fillet'
+    for sg in {'arrow': (-1,), 'other': (1,)}.get(el.get('side') or 'arrow', (-1, 1)):
+        top = y + sg * SYM
+        if kind == 'fillet':            # the upright leg is always on the left
+            sh.pl([(xm - SYM / 2, y), (xm - SYM / 2, top), (xm + SYM / 2, y)], 'vis')
+        elif kind == 'square':
+            for dx in (-0.8, 0.8):
+                sh.line((xm + dx, y), (xm + dx, top), 'vis')
+        elif kind == 'V':
+            sh.pl([(xm - SYM * 0.55, top), (xm, y), (xm + SYM * 0.55, top)], 'vis')
+        else:
+            sh.pl([(xm - SYM / 2, top), (xm - SYM / 2, y), (xm + SYM / 2, top)], 'vis')
+        if el.get('flat'):
+            sh.line((xm - SYM * 0.7, top + sg), (xm + SYM * 0.7, top + sg), 'vis')
+        size = a if sg < 0 else b
+        if size:
+            sh.txt(xm - SYM / 2 - 1.0, y + sg * TEXT_AT, size, h=H, ha='right')
+        if length:
+            sh.txt(xm + SYM / 2 + 1.4, y + sg * TEXT_AT, length, h=H, ha='left')
+    if el.get('all_around'):
+        sh.circle((x, y), 1.4, 'vis')
+    if el.get('field'):
+        sh.line((x, y), (x, y + 5.0), 'vis')
+        sh.tri([(x, y + 5.0), (x + direction * 3.2, y + 4.0), (x, y + 3.0)])
+    if tail:
+        for s in (2.2, -2.2):
+            sh.line((xe, y), (xe + direction * 2.2, y + s), 'vis')
+        sh.txt(xe + direction * 3.2, y, tail, h=2.2, ha='left' if direction > 0 else 'right')
+
+
+def draw_key(sh, el, props):
+    """The weld symbol key (rule 94): arrow side, other side, intermittent. (x, y) is its top left corner."""
+    x, y = float(el['x']), float(el['y'])
+    inch = units_key(props.get('units') or 'mm') == 'in'
+    size, run, gap = (0.125 * IN, IN, 2 * IN) if inch else (3.0, 25.0, 50.0)
+    sh.txt(x, y - 1.5, 'WELD SYMBOL KEY (ISO 2553 SYSTEM B)', h=H, ha='left', bold=True)
+    base = {'kind': 'fillet', 'letter': 'z', 'size': size}
+    for dx, dy, extra, text in (
+            (8.0, 12.0, {'side': 'arrow'}, 'ARROW SIDE'), (70.0, 12.0, {'side': 'other'}, 'OTHER SIDE'),
+            (8.0, 29.0, {'side': 'arrow', 'count': 3, 'length': run, 'gap': gap}, 'INTERMITTENT: n x l (e), e = GAP')):
+        px, py = x + dx, y - dy
+        draw_symbol(sh, dict(base, x=px, y=py, ax=px - 7.0, ay=py - 5.5, **extra), props)
+        sh.txt(px + 4.0, py - 8.0, text, h=2.0, ha='left')
+
+
+# ---------------------------------------------------------------- checks and the editor's panel
+def warnings(doc):
+    """Drawing checks of a weldment: no weld symbol yet, symbols without a size, pieces with no stock."""
+    d = data_of(doc.properties)
+    if d is None:
+        return []
+    out = []
+    welds = [e for s in doc.sheets for e in s.get('elements') or [] if e.get('type') == 'weld']
+    if not welds:
+        out.append('this weldment has no weld symbol yet')
+    bare = sum(1 for e in welds if (e.get('kind') or 'fillet') == 'fillet' and not e.get('size'))
+    if bare:
+        out.append('%d fillet weld symbol%s no size' % (bare, ' has' if bare == 1 else 's have'))
+    none = [str(r.get('item')) for r in doc.bom if not str(r.get('mat') or '').strip()]
+    if none:
+        which = 'item %s' % ', '.join(none) if len(none) <= 6 else '%d items' % len(none)
+        out.append('no material in the cut list for %s: set it in Fusion' % which)
+    return out
+
+
+def summary(doc):
+    """The editor's Weldment panel, or {'on': False} for an assembly that is not marked; None for a part."""
+    if not doc.bom:
+        return None
+    d = data_of(doc.properties)
+    if d is None:
+        return {'on': False}
+    inch = units_key(doc.properties.get('units') or 'mm') == 'in'
+
+    def shown(v):
+        return None if v is None else round(v / IN, 3) if inch else round(v, 2)
+    rows = []
+    for r in doc.bom:
+        c = cut_row(doc.properties, r)
+        rows.append({'key': r.get('key'), 'item': r.get('item'), 'desc': r.get('desc') or '', 'stock': c['stock'],
+                     'length': shown(c['length']), 'a1': c['a1'], 'a2': c['a2']})
+    return {'on': True, 'material': d.get('material') or 'steel', 'materials': [[k, v[0]] for k, v in MATERIALS.items()],
+            'rows': rows, 'notes': note_rows(doc.properties), 'units': 'in' if inch else 'mm',
+            'process': _material(d)[1], 'kinds': [list(i) for i in KINDS.items()], 'sides': [list(i) for i in SIDES.items()],
+            'letters': ['z', 's'] if inch else list(LETTERS)}
+
+
+def symbols(doc, sheet):
+    """The weld symbols of a sheet as the editor picks and edits them."""
+    inch = units_key(doc.properties.get('units') or 'mm') == 'in'
+    out = []
+    for el in sheet.get('elements') or []:
+        if el.get('type') == 'weld':
+            row = {k: el.get(k) for k in ('id', 'kind', 'side', 'letter', 'count', 'places', 'all_around', 'field', 'flat',
+                                          'process', 'x', 'y')}
+            for k in ('size', 'other_size', 'length', 'gap'):
+                row[k] = None if not el.get(k) else round(el[k] / IN, 4) if inch else round(el[k], 3)
+            row['box'] = [round(v, 3) for v in box(el, doc.properties)]
+            row['lost'] = bool(((el.get('anchors') or {}).get('a') or {}).get('lost'))
+            out.append(row)
+    return out
