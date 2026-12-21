@@ -289,6 +289,10 @@ The tolerance box does not add an edge-break line. Put that text in the `tol` fi
 
 Sheet rules that this package draws are in `SRDrawing/sheet2d/SHEET-RULES.md`.
 
+## Sheet metal (ADR-158)
+
+`sheet_metal` with `facts` (what `fusion_read.sheet_metal_facts` read) turns the drawing into a sheet metal drawing: it sets the MATERIAL line, the tolerance box and the notes, and adds the sheet `flat`. With `key` (`material`, `gauge`, `cut`, `mode`) and `value` it answers one question; `null` clears it. With no arguments it reports. It returns the questions, the first open one, the model problems, and why the drawing may not go to the vault. Facts and answers are kept in `properties.sheet_metal`; every text is worked out from them at each render, never stored.
+
 ## View engines
 
 Lines come from exact model edges. A mesh is only the depth picture that decides which of those edges are visible. The old engine that drew the mesh's own edges is not a choice.

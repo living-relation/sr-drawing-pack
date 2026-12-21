@@ -150,6 +150,11 @@ COMMAND_DOCS = {
     'open_drawing_file': 'Replace this drawing with a .srdrawing file. Its view lines are loaded, so no STEP is needed.',
 }
 COMMAND_DOCS.update(_REV_DOCS)
+COMMAND_DOCS['sheet_metal'] = (
+    'Sheet metal part (ADR-158). Answer a question: key material, gauge, cut or mode, and value (null clears it). '
+    'notes (part or flat), note and text reword a generated note (empty drops it, null restores it); no note adds one. '
+    'facts: what the Fusion model says (fusion_read). Adds or refreshes the FLAT PATTERN sheet. Returns the questions, '
+    'the answers and the model problems.')
 
 
 def execute(document, command, args=None):
@@ -1732,8 +1737,23 @@ def _cmd_update_views(doc, args):
     return update_views(doc, args['step'], features=args.get('features'))
 
 
+def _cmd_sheet_metal(doc, args):
+    """Answer a sheet metal question (key, value), or just report the state (ADR-158)."""
+    from . import flatsheet, sheetmetal
+    if args.get('facts'):
+        sheetmetal.set_facts(doc, args['facts'])
+    if args.get('key'):
+        sheetmetal.answer(doc, args['key'], args.get('value'))
+    if args.get('notes'):
+        sheetmetal.set_note(doc, args['notes'], args.get('note'), args.get('text'))
+    if doc.sheets:
+        flatsheet.build(doc)
+    return sheetmetal.summary(doc.properties)
+
+
 COMMANDS = {
     'list_commands': _cmd_list,
+    'sheet_metal': _cmd_sheet_metal,
     'add_sheet': _cmd_add_sheet,
     'remove_sheet': _cmd_remove_sheet,
     'reorder_sheets': _cmd_reorder,

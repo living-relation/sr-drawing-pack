@@ -58,10 +58,10 @@ def test_a_dimension_keeps_its_true_value_and_follows_its_view_at_another_scale(
     x, y = _sheet_pt(doc, 40, 0)   # on the bottom edge
     doc, res = _go(doc, 'smart_dimension', id='d1', picks=[{'x': x, 'y': y}] * 2, at={'x': x, 'y': y - 10})
     assert res['id'] == 'd1'
-    assert _text(doc, 'd1') == '80'
+    assert _text(doc, 'd1') == '80.0'
     before = _el(doc, 'd1')
     doc, _ = _go(doc, 'set_view_scale', id='v_top', scale='2:1')
-    assert _text(doc, 'd1') == '80'                         # the old bug read 40 here
+    assert _text(doc, 'd1') == '80.0'                         # the old bug read 40 here
     after = _el(doc, 'd1')
     v = _el(doc, 'v_top')
     assert abs((after['x2'] - after['x1']) - 2 * (before['x2'] - before['x1'])) < 1e-6
@@ -80,7 +80,7 @@ def test_old_sheet_point_dimensions_are_bound_to_the_view_they_touch():
     doc, _ = _go(doc, 'place_dimension', id='d1', sheet='s1', view='v_top', x1=x1, y1=y1, x2=x2, y2=y2, orient='h', offset=8)
     assert set(_el(doc, 'd1')['anchors']) == {'p1', 'p2'}
     doc, _ = _go(doc, 'set_view_scale', id='v_top', scale='1:2')
-    assert _text(doc, 'd1') == '80'
+    assert _text(doc, 'd1') == '80.0'
 
 
 def test_smart_dimension_names_a_circle_a_diameter_and_two_circles_a_centre_distance():
@@ -89,14 +89,14 @@ def test_smart_dimension_names_a_circle_a_diameter_and_two_circles_a_centre_dist
     snap = execute(doc, 'snap_at', {'x': x, 'y': y})['result']['hit']
     assert snap['kind'] == 'circle' and snap['feature'] == 'diameter'
     doc, _ = _go(doc, 'smart_dimension', id='d1', picks=[{'x': x, 'y': y}], at={'x': x + 15, 'y': y + 15})
-    assert _text(doc, 'd1') == '⌀10'
+    assert _text(doc, 'd1') == '⌀10.0'
     assert any(el.get('type') == 'center_mark' for el in doc['sheets'][0]['elements'])
     a = _sheet_pt(doc, 20, 20)
     b = _sheet_pt(doc, 60, 20)
     doc, _ = _go(doc, 'smart_dimension', id='d2', picks=[{'x': a[0], 'y': a[1]}, {'x': b[0], 'y': b[1]}],
                  at={'x': (a[0] + b[0]) / 2, 'y': a[1] + 30})
     assert _el(doc, 'd2')['orient'] == 'h'
-    assert _text(doc, 'd2') == '40'
+    assert _text(doc, 'd2') == '40.0'
 
 
 def test_a_model_hole_gets_its_iso_callout_with_vector_symbols():
@@ -108,7 +108,7 @@ def test_a_model_hole_gets_its_iso_callout_with_vector_symbols():
     x, y = _sheet_pt(doc, 25, 20)
     doc, res = _go(doc, 'smart_dimension', id='h1', picks=[{'x': x, 'y': y}], at={'x': x + 20, 'y': y + 20},
                    features=feats)
-    assert res['lines'] == ['⌀10 THRU', '⌴ ⌀16 ↧ 6.5']
+    assert res['lines'] == ['⌀10.0 THRU', '⌴ ⌀16.0 ↧ 6.5']
     page = render_sheets(DrawingDocument.from_dict(doc))[0]
     texts = ' '.join(str(it[3]) for it in page.items if it[0] == 'tx')
     assert '⌴' not in texts and 'CBORE' not in texts       # the symbol is drawn as lines, not a missing glyph
@@ -119,7 +119,7 @@ def test_hole_notes_threads_countersinks_and_inch_units():
     assert iso_thread(10.0, 1.5, False) == 'M10x1.5 - 6g'
     rec = {'dia': 5.0, 'through': False, 'depth': 15.0,
            'thread': {'major': 6.0, 'pitch': 1.0, 'length': 12.0, 'through': False}}
-    assert hole_note(rec) == ['M6x1 - 6H ↧ 12', '⌀5 ↧ 15']
+    assert hole_note(rec) == ['M6x1 - 6H ↧ 12.0', '⌀5.0 ↧ 15.0']
     assert hole_note({'dia': 6.6, 'through': True, 'csk': [12.4, 90]}, count=4) == ['4X ⌀6.6 THRU', '⌵ ⌀12.4 X 90°']
     assert hole_note({'dia': 6.6, 'through': True, 'cbore': [11, 6.5]}, 'in') == ['⌀.260 THRU', '⌴ ⌀.433 ↧ .256']
 
@@ -136,7 +136,7 @@ def test_a_45_degree_corner_cut_is_a_chamfer_note():
     x, y = _sheet_pt(doc, 79.0, 1.0)
     doc, _ = _go(doc, 'smart_dimension', id='c1', picks=[{'x': x, 'y': y, 'prefer': 'edge'}],
                  at={'x': x + 10, 'y': y - 10})
-    assert _text(doc, 'c1') == 'C2'
+    assert _text(doc, 'c1') == 'C2.0'
 
 
 def test_units_come_from_the_model_and_a_dimension_can_show_an_alternate_unit(tmp_path):
@@ -180,7 +180,7 @@ def test_a_changed_model_keeps_moves_and_loses_annotations_by_their_geometry():
     assert 'd_big' in report['moved']
     assert 'd_small' in report['lost']
     A.reanchor(d)
-    assert dimension_text(d, sheet, find_element(d, 'd_big')[1]) == '⌀10'
+    assert dimension_text(d, sheet, find_element(d, 'd_big')[1]) == '⌀10.0'
     assert any('d_small lost its model geometry' in w for w in document_warnings(d))
 
 
@@ -206,7 +206,7 @@ def test_dragging_a_dimension_moves_its_text_and_keeps_its_model_points():
     doc, _ = _go(doc, 'move_annotation', id='d1', x=x, y=y - 25)
     after = _el(doc, 'd1')
     assert after['offset'] == -25.0 and after['anchors'] == before['anchors']
-    assert _text(doc, 'd1') == '80'
+    assert _text(doc, 'd1') == '80.0'
 
 
 def test_the_editor_session_dimensions_with_one_undo_step_and_snaps_without_one():
@@ -217,7 +217,7 @@ def test_the_editor_session_dimensions_with_one_undo_step_and_snaps_without_one(
     assert hit['feature'] == 'edge' and hit['alone'] is False and not ses.can_undo()
     ses.command('smart_dimension', {'picks': [{'x': x, 'y': y}] * 2, 'at': {'x': x, 'y': y - 10}})
     scene = ses.scene()
-    assert [d['text'] for d in scene['dimensions']] == ['80'] and scene['dimensions'][0]['box']
+    assert [d['text'] for d in scene['dimensions']] == ['80.0'] and scene['dimensions'][0]['box']
     assert scene['model_checks'] == [] and scene['model_changed'] is False
     ses.command('undo')
     assert ses.scene()['dimensions'] == []

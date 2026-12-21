@@ -13,8 +13,8 @@ import re
 
 MM_PER = {'mm': 1.0, 'cm': 10.0, 'm': 1000.0, 'in': 25.4, 'ft': 304.8}
 DRAWING_UNITS = ('mm', 'in')
-# Decimals shown when a dimension sets none: a primary mm value keeps the engine's rule (2, or 0 for a whole
-# number); inch values 3 (ASME practice); an alternate value 1 in mm, 3 in inches.
+# Decimals shown when a dimension sets none: a primary mm value keeps the engine's rule (2, or 1 when that
+# says it all: 50.0); inch values 3 (ASME practice); an alternate value 1 in mm, 3 in inches.
 INCH_DECIMALS = 3
 ALT_DECIMALS = {'mm': 1, 'in': 3}
 
@@ -85,7 +85,7 @@ def primary_decimals(value, units, decimals=None, tol=None):
         return int(tol['decimals'])
     if units_of(units) == 'in':
         return INCH_DECIMALS
-    return 2 if abs(value - round(value)) > 1e-9 else 0
+    return 2 if abs(value * 10 - round(value * 10)) > 1e-6 else 1      # never a bare whole number (ADR-158)
 
 
 def alt_text(value_mm, alt_units, decimals=None):

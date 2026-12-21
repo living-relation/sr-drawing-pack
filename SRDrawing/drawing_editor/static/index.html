@@ -102,6 +102,12 @@
   #bang[hidden] { display: none; }
   #vault[hidden], #checks-box[hidden] { display: none; }
   #vault-dialog label, #open-vault-dialog label { display: block; margin: 4px 0; }
+  #sm-dialog { max-width: 30rem; }
+  #sm-dialog label { display: block; margin: 6px 0; }
+  #sheet-metal label { display: block; margin: 4px 0; }
+  #sheet-metal select { max-width: 100%; }
+  #sm-notes textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 12px; margin: 3px 0; }
+  #sm-notes textarea.lost { border-color: #c98400; }
   #mv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .mv-card { border: 1px solid #cfcabe; border-radius: 4px; background: #fff; padding: 3px; cursor: grab;
              user-select: none; position: relative; }
@@ -240,6 +246,17 @@ its scale; dimensions and notes follow their model edges, and any whose edge is 
     <div id="checks-box" hidden>
       <h2>Drawing checks</h2>
       <ul id="checks" class="bad-list"></ul>
+    </div>
+    <div id="sheet-metal" hidden>
+      <h2>Sheet metal</h2>
+      <div id="sm-answers"></div>
+      <ul id="sm-problems" class="bad-list"></ul>
+      <div class="actions"><button id="sm-ask" type="button" class="primary" hidden>Answer the open question</button></div>
+      <details id="sm-notes-box">
+        <summary>Notes</summary>
+        <p class="muted">Type over any note. Clear one to drop it.</p>
+        <div id="sm-notes"></div>
+      </details>
     </div>
     <h2>Model views</h2>
     <p id="mv-info" class="muted">Drag a view onto the sheet. Double-click puts it in the middle of the sheet.</p>
@@ -498,6 +515,18 @@ its scale; dimensions and notes follow their model edges, and any whose edge is 
     <div class="actions">
       <button id="open-vault-go" type="button" class="primary">Open</button>
       <button value="cancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="sm-dialog">
+  <form method="dialog">
+    <h2>Sheet metal</h2>
+    <p id="sm-text"></p>
+    <ul id="sm-list" class="bad-list"></ul>
+    <div id="sm-choices"></div>
+    <div class="actions">
+      <button id="sm-ok" type="button" class="primary">Use this</button>
+      <button value="cancel">Later</button>
     </div>
   </form>
 </dialog>

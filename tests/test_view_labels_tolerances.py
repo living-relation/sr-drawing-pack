@@ -179,7 +179,7 @@ def test_bad_tolerances_rejected(tol):
 def test_every_dimension_takes_an_optional_tolerance():
     doc = _base()
     doc, res = _go(doc, 'place_dimension', id='d1', sheet='s1', x1=20, y1=50, x2=70, y2=50, orient='h')
-    assert res['text'] == '100' and res['tol'] is None
+    assert res['text'] == '100.0' and res['tol'] is None
     doc, res = _go(doc, 'move_dimension', id='d1', tol={'kind': 'pm', 'value': 0.1}, decimals=1)
     assert res['text'] == '100.0 \u00b10.1'
     doc, res = _go(doc, 'move_dimension', id='d1', tol=None)
@@ -194,7 +194,7 @@ def test_dimension_uses_its_view_scale():
     doc = _base()
     doc, _r = _go(doc, 'place_view', id='det', sheet='s1', x=20, y=100, w=40, h=40, scale='2:1')
     doc, res = _go(doc, 'place_dimension', id='d', sheet='s1', x1=20, y1=110, x2=40, y2=110, orient='h', view='det')
-    assert res['text'] == '10'
+    assert res['text'] == '10.0'
 
 
 def test_hole_tolerance_prints_only_where_it_differs_from_the_block():
@@ -216,7 +216,7 @@ def test_hole_tolerance_prints_only_where_it_differs_from_the_block():
     assert res['lines'] == ['4X \u23006.6 +0.1/-0 THRU', 'POSITION \u00b10.02']
     doc, res = _go(doc, 'place_hole_callout', id='h2', sheet='s1', dia=3, tol={'kind': 'pm', 'value': 0.02},
                    x=50, y=60, ax=40, ay=50)
-    assert res['lines'][0] == '\u23003 \u00b10.02'
+    assert res['lines'][0] == '\u23003.0 \u00b10.02'
     doc, res = _go(doc, 'place_dimension', id='p', sheet='s1', x1=20, y1=50, x2=70, y2=50, orient='h',
                    role='hole_position', decimals=2)
     assert res['text'] == '100.00 \u00b10.02'
@@ -239,7 +239,7 @@ def test_tapped_hole_callout_has_tap_drill_and_thread():
     doc = _base()
     doc, res = _go(doc, 'place_hole_callout', id='t', sheet='s1', count=2, thread='M4x0.7 - 6H', tap_drill=3.3,
                    drill_depth=12, thread_depth=10, x=50, y=60, ax=40, ay=50)
-    assert res['lines'] == ['2X \u23003.3 TAP DRILL \u21a7 12', 'M4x0.7 - 6H \u21a7 10']
+    assert res['lines'] == ['2X \u23003.3 TAP DRILL \u21a7 12.0', 'M4x0.7 - 6H \u21a7 10.0']
     with pytest.raises(ValueError):
         _go(doc, 'place_hole_callout', sheet='s1', x=1, y=1, ax=2, ay=2)
 
