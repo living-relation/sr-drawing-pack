@@ -2941,3 +2941,14 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: keeping the enlarged lines for drafts (two paths to one result).
 - Tests: `tests/test_detail_sharp.py`; `tests/test_sheets_projection_detail.py`, `tests/test_threads_and_linked_views.py`.
 - Reopen if: a detail must show something its parent's model does not have.
+
+## ADR-167: Centre marks are a small cross inside the circle (2026-12-21, Daniel)
+- Status: Accepted. Built: `sheet2d/canvas.py` (`draw_center_mark`), `viewsheet.py`, `render.py`.
+- Context: Daniel, 2026-12-21: "need to make circle center marks and lines smaller. they take up too much space in the view.
+  keep them "inside" the middle of the circle". handbuilt-cad leads the template and changed first (0079, DRAWING-RULES 15).
+- Decision: a thin solid cross, each arm 0.6 x the circle's radius on paper and 2.5 mm at most. Holes, arcs of 150 degrees or
+  more and the marks a dimension or hole callout adds all look the same. Circles that share a centre get one size, from the
+  smallest. Bolt circle centrelines are not centre marks and do not change.
+- Supersedes: the size and line of the centre marks in ADR-121 and the "ISO 128 centre mark" of ADR-135's smart dimension.
+- Tests: `tests/test_center_marks.py`. Render: project files `renders/2026-12-21-center-marks/`.
+- Reopen if: handbuilt-cad changes rule 15.

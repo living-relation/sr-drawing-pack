@@ -143,6 +143,23 @@ def render_sheets(doc):
 
 
 
+def _mark_radius(doc, sheet, el):
+    """Paper radius a dimension's centre mark is sized to: the smallest circle its view shows on that centre, so the
+    cross stays inside a hole when its counterbore was the one dimensioned (ADR-167)."""
+    from .anchors import to_sheet, view_place
+    from .viewsheet import center_marks
+    r = float(el.get('r') or 2.0)
+    view = next((v for v in sheet.get('elements') or [] if v.get('id') == el.get('view')), None)
+    place = view_place(doc, sheet, view)
+    if place is None:
+        return r
+    for (u, v), mr, _arc in center_marks(place['geom']['lines'], place['s']):
+        x, y = to_sheet(place, u, v)
+        if abs(x - float(el['x'])) < 0.05 and abs(y - float(el['y'])) < 0.05:
+            return min(r, mr * place['s'])
+    return r
+
+
 def draw_annotation(canvas, doc, sheet, el):
     """Draw one dimension, centre mark or hole callout (also the smart dimension tool's live preview)."""
     kind = el.get('type')
@@ -159,7 +176,7 @@ def draw_annotation(canvas, doc, sheet, el):
             draw_dimension(canvas, el, dimension_text(doc, sheet, el),
                            basic=(el.get('tol') or {}).get('kind') == 'basic')
     elif kind == 'center_mark':
-        draw_center_mark(canvas, el)
+        draw_center_mark(canvas, float(el['x']), float(el['y']), _mark_radius(doc, sheet, el))
     elif kind == 'hole':
         draw_hole_callout(canvas, el, hole_callout_lines(el, doc.hole_tol, doc.properties))
 
