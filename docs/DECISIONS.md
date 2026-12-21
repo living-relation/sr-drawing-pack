@@ -2711,3 +2711,38 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: counting bodies (a multi-body part is still one part).
 - Supersedes: none. Narrows ADR-029's "next to every STEP" for SR Export's button.
 - Tests: `tests/addins/srexport/test_sidecar.py` (the three `test_export_writes_*`).
+
+## ADR-158: Sheet metal drawings follow the handbuilt-cad template (2026-12-21, Daniel, E4a)
+- Status: Accepted. Built: `SRDrawing/sheet2d/gauges.py`, `sheetmetal.py`, `flatsheet.py`; `fusion_read.py`
+  (`sheet_metal_facts`), `generate_sheet.py`, editor panel "Sheet metal". The Fusion read is tested on stand-ins only;
+  the live test in Fusion Desktop is BACKLOG 2026-12-21.
+- Context: Daniel, 2026-12-21: "HB drawing templates updated. Make sure SR drawing gets those changes", then card E4a
+  "All of it, sheet metal first", which also OKs the editor's questions; and "that's the basis of all my drawing
+  templates". Source: handbuilt-cad DRAWING-RULES 74-86 and 99 at 4becf0d (read-only, ADR-009).
+- Decision:
+  - **When:** the open design is one sheet metal body with no child components. Nothing to turn on, no new button.
+  - **Sheet 1:** MATERIAL is the gauge line (gauge, thickness with its standard tolerance, material and ASTM spec); the
+    tolerance box holds the sheet metal rows (cut features by cut process, bend rows, bend angles); two notes say
+    that formed sizes govern.
+  - **FLAT PATTERN sheet:** the flat pattern Fusion made, long side across; ordinates from the blank's lower left
+    corner, bend lines and their distances on their own sides, one callout per hole or slot size, bend table (direction,
+    angle, inside radius, K, allowance, deduction), a hole table instead of callouts past 12 holes, rolling direction
+    arrow when most bend length runs one way.
+  - **Asked once in the editor, never assumed:** material and thickness when the model's do not match one stock size, and
+    how the blank is cut. "Later" is allowed; Save to vault waits for the answers.
+  - **Model checks:** hole size, hole to edge, hole to bend, flange length, bend relief, standard inside radius, stock
+    sheet size. A model that fails is never changed by the drawing. The engineer picks: fix it in Fusion, print a
+    marked draft with each problem numbered in a square on the flat pattern, or draw it as modeled with no tolerances.
+    Save to vault takes neither of the last two.
+  - Everything printed is worked out from the model's facts and the answers at each render, so nothing stale can stay. A
+    changed model refreshes the sheet when the drawing opens beside its read and asks about new problems again.
+  - **Metric sizes never print as a bare whole number** (`50.0`, not `50`), as handbuilt-cad prints them. This is for
+    all drawings, and replaces the "trailing zeros dropped" text of ADR-121's port.
+  - Bug fixed on the way: an inch drawing printed its automatic overall sizes and hole callouts in millimetres.
+- Kept as ours: units from the model (ADR-143); a square for problem numbers because no two annotations share a
+  shape (ADR-154); no DXF of the flat pattern (it comes from Fusion's own export).
+- Rejected: making a flat pattern in the design when it has none (it would change the design); a separate sheet metal
+  button.
+- Tests: `tests/test_sheet_metal.py`, `tests/test_auto_layout.py`. Render: project files `renders/2026-12-21-sheet-metal/`.
+- Reopen if: Fusion's sheet metal rules are set up with other bend radii than the table's (Fusion's own default is
+  radius = thickness, which is flagged).
