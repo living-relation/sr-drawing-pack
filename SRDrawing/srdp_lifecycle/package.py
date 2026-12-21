@@ -10,14 +10,17 @@ from . import handover as ho
 
 # Part types are sparkCAD's own list (Q6a: each one is a recipe of required files, kept as data an Engineer or
 # Platform Admin edits in sparkCAD; ADR-109). Save to vault shows that list, read from sparkCAD when signed in and
-# kept in a cache file for offline use; SEED_PART_TYPES (a copy of sparkCAD's first list, IAP migration 0205) is
+# kept in a cache file for offline use; SEED_PART_TYPES (a copy of sparkCAD's list, 2026-12-21) is
 # used only when neither is there. The pick is kept in the drawing (properties.part_type) and sent in the hand-over
 # record, and sparkCAD sets it on the item.
 SEED_PART_TYPES = [
     {'key': 'assembly', 'label': 'Assembly / subassembly', 'kinds': ['ASY', 'SUB'],
      'files': [{'label': 'STEP model', 'ext': ['step', 'stp']}, {'label': 'Drawing PDF', 'ext': ['pdf']},
                {'label': 'F3D archive', 'ext': ['f3d'], 'only_spark_modeled': True}]},
-    {'key': 'laser', 'label': 'Laser / plasma cut (CO2, fiber, plasma)', 'kinds': ['PRT'],
+    {'key': 'laser', 'label': 'Laser cut (CO2, fiber)', 'kinds': ['PRT'],
+     'files': [{'label': 'STEP model', 'ext': ['step', 'stp']}, {'label': 'DXF cut file', 'ext': ['dxf']},
+               {'label': 'F3D archive', 'ext': ['f3d'], 'only_spark_modeled': True}]},
+    {'key': 'plasma', 'label': 'Plasma cut', 'kinds': ['PRT'],
      'files': [{'label': 'STEP model', 'ext': ['step', 'stp']}, {'label': 'DXF cut file', 'ext': ['dxf']},
                {'label': 'F3D archive', 'ext': ['f3d'], 'only_spark_modeled': True}]},
     {'key': 'router', 'label': 'CNC router', 'kinds': ['PRT'],
@@ -95,12 +98,10 @@ def part_types_for(kind, types=None):
 
 
 def find_part_type(key, types=None):
-    """The type with this key (an older drawing's pick read through LEGACY_PART_TYPES), or None."""
-    key = LEGACY_PART_TYPES.get(key, key)
-    for t in clean_part_types(types) or clean_part_types(SEED_PART_TYPES):
-        if t['key'] == key:
-            return t
-    return None
+    """The type with this key (an older drawing's pick that is not in the list is read through
+    LEGACY_PART_TYPES), or None."""
+    usable = {t['key']: t for t in clean_part_types(types) or clean_part_types(SEED_PART_TYPES)}
+    return usable.get(key) or usable.get(LEGACY_PART_TYPES.get(key))
 
 
 def default_part_type(kind, types=None):

@@ -21,15 +21,15 @@ def _own_settings(monkeypatch, tmp_path):
 
 def test_part_type_list_and_defaults():
     from srdp_lifecycle import package
-    assert [t['key'] for t in package.SEED_PART_TYPES] == ['assembly', 'laser', 'router', 'tube_laser', 'print_mjf',
-                                                           'print_fff', 'cable', 'other']
-    assert [t['key'] for t in package.part_types_for('PRT')] == ['laser', 'router', 'tube_laser', 'print_mjf',
-                                                                  'print_fff', 'other']
+    assert [t['key'] for t in package.SEED_PART_TYPES] == ['assembly', 'laser', 'plasma', 'router', 'tube_laser',
+                                                           'print_mjf', 'print_fff', 'cable', 'other']
+    assert [t['key'] for t in package.part_types_for('PRT')] == ['laser', 'plasma', 'router', 'tube_laser',
+                                                                  'print_mjf', 'print_fff', 'other']
     assert [t['key'] for t in package.part_types_for('ASY')] == ['assembly', 'other']
     assert package.default_part_type('ASY') == 'assembly' and package.default_part_type('SUB') == 'assembly'
     assert package.default_part_type('CBL') == 'cable' and package.default_part_type('PRT') == 'other'
     assert package.default_outputs('cable') == ['drawing_pdf']
-    with pytest.raises(ValueError, match='Laser / plasma cut'):
+    with pytest.raises(ValueError, match='Plasma cut'):
         package.check_part_type('sheet metal', 'PRT')
     with pytest.raises(ValueError, match='part type must be one of'):
         package.check_part_type('laser', 'ASY')
@@ -59,7 +59,9 @@ def test_a_type_added_in_sparkcad_works_from_its_required_files():
 def test_an_older_drawing_pick_reads_as_sparkcad_key():
     from srdp_lifecycle import package
     assert [package.find_part_type(k)['key'] for k in ('plate', 'plasma', 'laser', 'router', 'machined', 'printed')] \
-        == ['laser', 'laser', 'laser', 'router', 'other', 'print_fff']
+        == ['laser', 'plasma', 'laser', 'router', 'other', 'print_fff']
+    no_plasma = [t for t in package.SEED_PART_TYPES if t['key'] != 'plasma']
+    assert package.find_part_type('plasma', no_plasma)['key'] == 'laser'
 
 
 def _session(monkeypatch, kind='PRT', doc=None):
@@ -74,7 +76,7 @@ def test_picking_a_part_type_sets_the_ticks_and_undoes(monkeypatch):
     ses = _session(monkeypatch)
     v = ses.scene()['vault']
     assert v['part_type'] == 'other' and v['ticked'] == ['drawing_pdf']
-    assert v['part_types'][0] == ['laser', 'Laser / plasma cut (CO2, fiber, plasma)']
+    assert v['part_types'][0] == ['laser', 'Laser cut (CO2, fiber)']
     assert 'assembly' not in [k for k, _l in v['part_types']]
     ses.command('set_part_type', {'part_type': 'laser'})
     scene = ses.scene()
@@ -116,7 +118,7 @@ def test_the_drawing_file_keeps_the_pick(monkeypatch, tmp_path):
 def test_an_older_drawing_keeps_its_pick_as_sparkcad_type(monkeypatch):
     from sheet2d.sample import build_sample
     doc = build_sample()
-    doc.setdefault('properties', {})['part_type'] = 'plasma'
+    doc.setdefault('properties', {})['part_type'] = 'plate'
     assert _session(monkeypatch, doc=doc).scene()['vault']['part_type'] == 'laser'
 
 
