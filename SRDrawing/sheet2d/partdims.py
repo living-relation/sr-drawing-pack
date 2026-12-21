@@ -770,7 +770,7 @@ def build(doc, features, rounds):
     for name, (ident, src, _geom, facts, _what) in chosen.items():
         x, y, w, h = (round(v, 4) for v in frames[name])
         view = {'id': ident, 'type': 'view', 'label': name.upper(), 'x': x, 'y': y, 'w': w, 'h': h, 'geom': src['geom']}
-        view.update({k: src[k] for k in ('style', 'quality', 'tangent') if k in src})
+        view.update({k: src[k] for k in ('style', 'quality') if k in src})
         link = projected_link(name, projection, 'd_front') if 'front' in chosen else None
         if link:
             view['link'] = link

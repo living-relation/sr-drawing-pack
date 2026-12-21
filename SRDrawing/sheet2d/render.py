@@ -9,6 +9,7 @@ from .model import (
     _bom_colw, _bom_text_h, find_element, item_of, layout_bom, note_number, notes_with_auto, resolved_title,
     resolved_view, sheet_scale, size_of,
 )
+from .engines import SHADED
 from .pdf import write_pdf
 from .section import draw_section_mark, section_out_of_date
 from .exploded import exploded_out_of_date
@@ -74,7 +75,7 @@ def render_sheets(doc):
                     geom = _detail_geometry(doc, el)
                 if geom is not None:
                     vscale = scale_value(shown.get('scale') or sheet_scale(doc, sheet))
-                    if geom.get('shade') and el.get('style') == 'shaded':
+                    if geom.get('shade') and el.get('style') in SHADED:
                         from .picture import frame_box
                         canvas.shade(*frame_box(geom['shade'], shown, geom['extent'], vscale), geom['shade'])
                     draw_view_lines(canvas, shown, geom, vscale, caption,

@@ -145,7 +145,7 @@ COMMAND_DOCS = {
     'load': 'Replace this drawing with a JSON file.',
     'set_sheet_size': 'Change the size of every sheet. All sheets share one size.',
     'set_projection': 'First- or third-angle projection for the whole drawing. Generated views are laid out again.',
-    'set_view_style': 'A view\'s display (ADR-074): style shaded (shaded with edges), visible (hidden lines removed), hidden_dashed (hidden lines visible) or wireframe; quality draft or high; tangent visible, hidden or dashed. A setting left out keeps its value. Says when its lines need an update.',
+    'set_view_style': 'A view\'s display (ADR-074): style shaded (shaded with edges), shaded_plain (shaded, no lines), visible (hidden lines removed), hidden_dashed (hidden lines visible) or wireframe; quality draft or high. A setting left out keeps its value. Says when its lines need an update.',
     'save_drawing_file': 'Write the editable drawing file (<part number>.srdrawing): the drawing, every view\'s lines, and the STEP fingerprint.',
     'open_drawing_file': 'Replace this drawing with a .srdrawing file. Its view lines are loaded, so no STEP is needed.',
 }
@@ -1098,9 +1098,9 @@ def _cmd_place_view(doc, args):
             from .section import normalize_mark
             mark = dict((existing or {}).get('mark') or {}, **(args['mark'] or {})) if args['mark'] else {}
             fields['mark'] = normalize_mark(mark) or None
-    if args.get('style') is not None or args.get('quality') is not None or args.get('tangent') is not None:
-        style, quality, tangent = _check_display(args)
-        for field, value in (('style', style), ('quality', quality), ('tangent', tangent)):
+    if args.get('style') is not None or args.get('quality') is not None:
+        style, quality = _check_display(args)
+        for field, value in (('style', style), ('quality', quality)):
             if args.get(field) is not None:
                 fields[field] = value
     if existing is None and args.get('quality') is None:
@@ -1187,25 +1187,26 @@ def _view_link(doc, view_id, link):
 
 def _check_display(args):
     from .engines import check_display
-    return check_display(args.get('style'), args.get('quality'), args.get('tangent'))
+    return check_display(args.get('style'), args.get('quality'))
 
 
 def _cmd_set_view_style(doc, args):
-    """A view's display (ADR-074): mode, quality and tangent edges. A setting left out keeps its value."""
+    """A view's display (ADR-074): mode and quality. A setting left out keeps its value."""
     owner, el = find_element(doc, args.get('id'))
     if el is None or el.get('type') != 'view':
         raise ValueError('no view %r' % args.get('id'))
     if el.get('kind') == 'detail':
         raise ValueError('a detail view draws its parent view\'s lines; set the display on the parent')
     from .engines import display_of
-    have = dict(zip(('style', 'quality', 'tangent'), display_of(el)))
+    have = dict(zip(('style', 'quality'), display_of(el)))
     want = {k: (args.get(k) if args.get(k) is not None else have[k]) for k in have}
-    style, quality, tangent = _check_display(want)
-    el['style'], el['quality'], el['tangent'] = style, quality, tangent
+    style, quality = _check_display(want)
+    el['style'], el['quality'] = style, quality
+    el.pop('tangent', None)         # a setting of older drawings (ADR-164)
     from .viewsheet import view_geometry
     geom = view_geometry(el.get('geom'))
-    return {'id': el['id'], 'style': style, 'quality': quality, 'tangent': tangent,
-            'update_needed': geom is None or display_of(geom) != (style, quality, tangent)}
+    return {'id': el['id'], 'style': style, 'quality': quality,
+            'update_needed': geom is None or display_of(geom) != (style, quality)}
 
 
 def _cmd_delete_view(doc, args):

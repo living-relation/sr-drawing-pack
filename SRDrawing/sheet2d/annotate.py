@@ -142,7 +142,8 @@ def fmt_tol_value(v, inch):
 
 def block_text(props):
     """The text of the tolerance box in the title block (ADR-150): inch rows by decimals plus angles; on a metric
-    drawing ISO 2768-1 and its class's rows (ADR-155); with no unit read, no tolerance lines at all (never guessed; the drawing check says so).
+    drawing ISO 2768-1 and its class's rows (ADR-155); with no unit read, the line UNITS NOT SET and the angles only,
+    as handbuilt-cad prints it (ADR-164): never guessed, and the drawing check says so.
     Tiers set on the drawing print as rows in either unit."""
     from .sheetmetal import tol_text as sheet_metal_block
     block = sheet_metal_block(props)
@@ -165,7 +166,10 @@ def block_text(props):
         return '\n'.join(lines + [ASME_LINE])
     tiers = block_tiers(props)
     if not tiers:
-        return ASME_LINE
+        ang = props.get('tol_angle')
+        ang = DEFAULT_ANGLE_TOL if ang in (None, '') else float(ang)
+        return '\n'.join(['UNITS NOT SET: SEE MODEL', 'TOLERANCES:', '  ANGLES \u00b1%s\u00b0' % fmt_tol_value(ang, False),
+                          ASME_LINE])
     parts = ['%s \u00b1%s' % (_tier_pattern(t['decimals'], inch), fmt_tol_value(t['value'], inch)) for t in tiers]
     # The unit line follows the model's unit (ADR-135); with no unit read it is left out, never guessed.
     lines = ['DIMENSIONS ARE IN %s' % ('INCHES' if inch else 'MILLIMETERS')] if props.get('units') else []
