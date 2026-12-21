@@ -3406,3 +3406,6 @@ document.addEventListener('keydown', function (e) {
     run('delete_rev_mark', {id: id});
   }
 });
+
+// The editor's server ends once this connection closes with the page (ADR-159).
+if (window.EventSource) window.srAlive = new EventSource('/api/alive');
