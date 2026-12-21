@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: 45bb9c4
+Last_Verified_SHA: 4591d46
 Updated: 2026-12-21 -- Claude Code: cleanup, status and backlog matched to what is merged
 
 ## Current Goal
@@ -25,6 +25,6 @@ Updated: 2026-12-21 -- Claude Code: cleanup, status and backlog matched to what 
 - Backlog: BACKLOG.md
 - Branch_States: generated
 - Latest_ADR: ADR-164 (one template with HB)
-- Last_Cleanup: 2026-12-21 @ 45bb9c4; workstation-core template_id da07757c9623
+- Last_Cleanup: 2026-12-21 @ 4591d46; workstation-core template_id da07757c9623
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y4
