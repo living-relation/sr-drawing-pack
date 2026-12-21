@@ -8,7 +8,7 @@ Updated: 2026-12-20 -- Claude Code: ADR-154 note flags are a flag pentagon (E1a)
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines
   (ADR-083), BOM per ADR-088, proven on the ADR-080 set. One engine/add-in/editor here (ADR-104); IAP runs a pinned
   release (ADR-103); IAP vault is the only vault (ADR-102, Save via `scad_addin_save` ADR-107); viewer ADR-105; planner ADR-108.
-- 12-14/15 on main with this batch: section tool (140), rich notes (141), explode Use this angle (142), template and
+- 12-21: SR Export BOM file for assemblies only (156). 12-14/15 on main: section tool (140), rich notes (141), explode Use this angle (142), template and
   title block (143, 149), agent helpers + MCP (144), bolt circle + right-click menus (145), tolerance box (146),
   parts never turn (147), rev markers (148). Engineers get them with pull.cmd. Staging engine stays v0.2.0.
 - Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-154; SparkCAD system map (Build plan, Phase 1)

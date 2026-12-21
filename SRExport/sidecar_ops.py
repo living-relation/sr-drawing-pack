@@ -81,6 +81,11 @@ def _linked_source(occ):
     return {'document': _safe(lambda: df.name) if df else None, 'version': _safe(lambda: ref.version)}
 
 
+def is_assembly(comp):
+    """True when the component holds other components. A part with one or many bodies is not an assembly."""
+    return comp.occurrences.count > 0
+
+
 def collect_components(scope_comp, warnings):
     """[(component, record)] counted from scope_comp.allOccurrences (ExtractBOM rule). A design with no
     occurrences (a single part) gets one row for the scope component itself."""

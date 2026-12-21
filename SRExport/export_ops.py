@@ -38,8 +38,9 @@ def dxf_from(entity, path):
 def export(design, keys, folder, base, comp=None, occ=None, dxf_entity=None, sidecar=True, thumbnails=False):
     """Export the chosen formats. comp/occ default to the root. Returns {key: (ok, path_or_error)}.
 
-    When STEP succeeds and sidecar is on, <base>.bom.json (BOM + model data, docs/sidecar-schema.md) is
-    written next to it and reported as 'bom_json'. A sidecar failure never fails the STEP itself."""
+    When STEP succeeds, sidecar is on and comp is an assembly, <base>.bom.json (BOM + model data,
+    docs/addins/sr-export/sidecar-schema.md) is written next to it and reported as 'bom_json'. A single part has no
+    BOM, so none is written (ADR-156). A sidecar failure never fails the STEP itself."""
     em = design.exportManager
     comp = comp or design.rootComponent
     mesh_target = occ or comp
@@ -71,7 +72,8 @@ def export(design, keys, folder, base, comp=None, occ=None, dxf_entity=None, sid
             results[k] = (False, _plan_msg(e))
         if k == 'step' and sidecar and results[k][0]:
             try:
-                results['bom_json'] = (True, sidecar_ops.write_sidecar(design, p, comp, occ, thumbnails))
+                if sidecar_ops.is_assembly(comp):
+                    results['bom_json'] = (True, sidecar_ops.write_sidecar(design, p, comp, occ, thumbnails))
             except Exception as e:
                 results['bom_json'] = (False, _plan_msg(e))
     return results
