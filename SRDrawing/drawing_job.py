@@ -2,7 +2,7 @@
 
   prepare  read components (number and description from the file name where Fusion's fields are blank), take part
            numbers for blank made parts, read them back, run the drawing checks
-  approve  only when a name breaks ADR-090: the add-in shows the new names and the engineer approves (ADR-166)
+  approve  only when a name breaks ADR-090: the add-in shows the new names and the engineer approves (ADR-167)
   rename   the approved names, numbers and descriptions go into Fusion; read back and checked again
   list     visible bodies, placements and title fields (fusion_read.list_step, via sheet_job)
   capture  the STEP (the views are drawn from it) + bom.json + the F3D archive (P10a) for Save to vault

@@ -953,7 +953,7 @@ def _cmd_delete_note(doc, args):
 
 
 def _cmd_set_process(doc, args):
-    """The process note (ADR-165). A drawing with no notes block gets one on its first sheet, where part notes go."""
+    """The process note (ADR-166). A drawing with no notes block gets one on its first sheet, where part notes go."""
     text = ' '.join(str(args.get('text') or '').split())
     if re.fullmatch(r'PROCESS(ES)?\s*:?', text, re.I):
         text = ''

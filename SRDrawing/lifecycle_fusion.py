@@ -108,7 +108,7 @@ RENAME_WAIT_S = 5.0
 
 
 def rename(design, approved, settle=None, clock=time.monotonic):
-    """Give components the approved names (ADR-166). approved: {component id: {'name', 'number', 'description'}}.
+    """Give components the approved names (ADR-167). approved: {component id: {'name', 'number', 'description'}}.
     Returns [(old name, problem)].
 
     The top component takes its name from its file, so the saved file is renamed; assemblies that use it follow by

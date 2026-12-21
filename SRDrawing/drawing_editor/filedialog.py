@@ -106,7 +106,7 @@ def ask(title, filters, save=False, current=None):
 
 def browse(what, current=None):
     """The window for one button on the page: 'open', 'save_as' or 'shop_file' (any type: every machine has its own,
-    ADR-165)."""
+    ADR-166)."""
     if what == 'open':
         return ask('Open a drawing', DRAWINGS)
     if what == 'save_as':

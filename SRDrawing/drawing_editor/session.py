@@ -34,7 +34,7 @@ ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'dele
                 'delete_hole_callout', 'place_center_mark', 'delete_center_mark',
                 'place_bolt_circle', 'delete_bolt_circle',   # ADR-145
                 'sheet_metal',   # one answer: material, gauge, cut or mode (ADR-158)
-                'set_process',   # the process note, how the part is made (ADR-165)
+                'set_process',   # the process note, how the part is made (ADR-166)
                 'part_dimensions',   # rename or hide one dimension of the Dimensions sheet (ADR-160)
                 'weldment', 'place_weld', 'move_weld', 'delete_weld',   # ADR-161
                 'set_dimension_tol',   # ADR-146
@@ -232,8 +232,8 @@ class Session(object):
         Without the model they stay blank with "Out of date" (never old lines)."""
         if self.step is None:
             return []
-        from sheet2d.viewsheet import refresh_exploded, refresh_sections
-        return refresh_sections(doc, self.step) + refresh_exploded(doc, self.step)
+        from sheet2d.viewsheet import refresh_linked
+        return refresh_linked(doc, self.step)
 
     # ---- section views drawn in the editor (ADR-140, builds ADR-117) ----
     def _add_section(self, doc, a):
@@ -555,8 +555,8 @@ class Session(object):
                 self.sheet_id = self.doc['sheets'][0]['id']
             return result
         if name == 'set_real_threads':
-            # "Show real threads" on a detail or section view (ADR-114). A detail's lines come from the parent at
-            # every render; a section is cut again from the model (ADR-117).
+            # "Show real threads" on a detail or section view (ADR-114). A detail draws them over its own lines
+            # (ADR-165); a section is cut again from the model (ADR-117).
             _s, el = links.find_view(self.doc, a['id'])
             if el.get('kind') not in ('detail', 'section'):
                 raise ValueError('Show real threads is for detail and section views')
@@ -882,7 +882,7 @@ class Session(object):
         return self._edit(change)
 
     def _set_shop_files(self, a):
-        """The one question before Submit (E8a, ADR-165): the part's shop files are attached, coming later or not
+        """The one question before Submit (E8a, ADR-166): the part's shop files are attached, coming later or not
         needed. Kept in the drawing (properties.shop_files), one undo step."""
         from srdp_lifecycle import package
         value = package.check_shop_files(a.get('answer'))
@@ -913,7 +913,7 @@ class Session(object):
         return records[0] if records and not records[0].get('has_children') else {}
 
     def _process(self):
-        """How the part is made, a drawing note (ADR-165): its text now, and what the model suggests while there is none.
+        """How the part is made, a drawing note (ADR-166): its text now, and what the model suggests while there is none.
         None for an assembly, and for a sheet metal part, whose own notes and questions say how it is cut."""
         props = self.doc.get('properties') or {}
         part = self._kind() == 'PRT' if self.work else not self.doc.get('bom')

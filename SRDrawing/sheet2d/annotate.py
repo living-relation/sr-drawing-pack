@@ -67,7 +67,7 @@ ISO2768_ROWS = {
 }
 ASME_LINE = 'INTERPRET PER ASME Y14.5-2018'
 # sparkCAD part types (srdp_lifecycle.package.SEED_PART_TYPES) printed on a 3D printer get the coarse class.
-PRINTED_PART_TYPES = ('print_mjf', 'print_fff', 'printed')      # picks kept in drawings made before ADR-165
+PRINTED_PART_TYPES = ('print_mjf', 'print_fff', 'printed')      # picks kept in drawings made before ADR-166
 PRINTED_WORDS = re.compile(r'\bMJF\b|\bmulti[ -]?jet\b|\bFFF\b|\bFDM\b|\bSLS\b|\bSLA\b|\b3D[ -]?print|\bPA[ -]?12\b', re.I)
 
 
@@ -109,7 +109,7 @@ def block_tiers(props):
 
 
 def iso2768_class(props):
-    """ISO 2768-1 class of a metric drawing: 'c' when the process note says 3D printed (ADR-165; an older drawing with no
+    """ISO 2768-1 class of a metric drawing: 'c' when the process note says 3D printed (ADR-166; an older drawing with no
     process note: its printed part type), else 'm' (machined parts, assemblies)."""
     if props.get('process'):
         return 'c' if PRINTED_WORDS.search(props['process']) else 'm'

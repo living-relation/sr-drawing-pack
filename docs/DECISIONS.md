@@ -1742,7 +1742,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 
 ## ADR-125: Exact re-check of doubtful line bits on the true faces; contact lines and fillet curves kept; sharp detail views prototyped (2026-12-12, Daniel: "Your ideas ... Starting with your suggested 1")
 - Status: Accepted (built on `claude/project-thread-j6fhtd`, PR into `feat/claude/drawing-pack`). Detail-view part:
-  prototype only (`dev/detail_sharp.py`), not wired into the editor.
+  prototype only (`dev/detail_sharp.py`), not wired into the editor. Built and the prototype deleted: ADR-165.
 - Context: ADR-119 left two strays. Re-measured: FH-200 trimetric's two screw-head rims (233 px each) sit about one
   pixel under the head's own round, too thin for the depth picture (a mesh) to see. FH-201 trimetric's 0.6 mm arc is
   NOT a stray: three independent checks (B-rep ray test on every face, solid classifier along the ray, a 4x sharper
@@ -2838,7 +2838,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: handbuilt-cad changes these rules, or cut lengths can be read from Fusion itself.
 
 ## ADR-162: Save to vault guesses the part type, browses for files, and shows its answer in the window (2026-12-21, Daniel)
-- Status: Accepted; the type list and the guess are replaced by ADR-165. Built: `srdp_lifecycle/partguess.py` (removed), `drawing_editor/filedialog.py`, `vieweng/features3d.py`
+- Status: Accepted; the type list and the guess are replaced by ADR-166. Built: `srdp_lifecycle/partguess.py` (removed), `drawing_editor/filedialog.py`, `vieweng/features3d.py`
   (`flat_thickness`), the editor page.
 - Context: Daniel, 2026-12-21, on PRT-0033: "choices are too limited. should be able to guess this from the model, too.
   this is an mjf 3d printed part"; "never ask user to type in file path like this. you must allow them to browse for
@@ -2905,7 +2905,44 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_display_modes.py`, `test_xq_tangents.py`, `test_revs.py`, `test_title_block_signoff.py`.
 - Reopen if: handbuilt-cad changes these rules, or this repo moves to the company and leads.
 
-## ADR-165: One universal Part; the process is a drawing note (2026-12-21, Daniel, E8a)
+## ADR-165: Detail views are drawn again from the model at their own scale (2026-12-21, Daniel, F7a)
+- Status: Accepted. Daniel's pick a) on F7 (2026-12-21): "Yes, swap to sharp views", deleting the enlarged path.
+  Built: `sheet2d/detailview.py`, `vieweng/xq.py` (`render_detail`, the `window` of `_render`, `render_section` and
+  `render_exploded`), `sheet2d/viewsheet.py` (`refresh_details`, `refresh_linked`), `sheet2d/modelchange.py`.
+- Context: a detail view was its parent's lines clipped and enlarged (ADR-114 linked views), so a 4:1 detail printed
+  lines made for the parent's scale, four times coarser: broken ends, kinks and stubs at small features. ADR-125
+  prototyped drawing the circle's part again at the detail's scale (`dev/detail_sharp.py`); wiring it in replaced a
+  path and needed Daniel's OK.
+- Decision:
+  - **One path:** every detail view is drawn again from the model inside its boundary, at its own scale. The mesh,
+    edge samples and depth pixels are sized for the detail's paper (0.02 mm, like every view); only the parts whose
+    box falls on the window are drawn (straight-on views: nothing outside it on paper can hide anything inside it).
+    The lines are then cut to the circle or profile. The enlarged-parent path (`render._detail_geometry`) and the
+    prototype are deleted.
+  - **Same rules as every view:** the detail takes its parent's display mode and quality unless it has its own;
+    tangent edges dashed, small parts and threads as in the parent (ADR-164, ADR-114). The small-part cutoff is the
+    whole model's. "Show real threads" draws over the detail's own threads, cut to the boundary. A cut piece of a
+    line keeps what it was (tangent, hatch, part).
+  - **Sources:** a detail of a standard or named view redraws that direction; of a section, the section is cut
+    again and drawn in the window, hatch cut to the boundary; of an exploded view, its moved parts (its explode lines
+    are not shown in the detail); a detail of a detail looks into the same source. A flat pattern has no model behind
+    it (exact 2D curves), so its lines are cut, not drawn again.
+  - **Kept and refreshed like a section:** its lines are kept under its own geometry key and saved in the drawing
+    file with `clip` and `detail_sig`. It is drawn again when its circle, scale, display, parent or model changes;
+    until then it draws blank with "Out of date", never old lines (ADR-114). Without the model (a drawing opened with
+    no STEP) a detail that was never drawn stays blank.
+  - **No exact re-check in a detail:** its depth pixels are already detail-sized, so the ADR-125 re-check (costly on
+    curved faces at that fine a mesh) is left out; FH-200 trimetric detail 16.5 s to 7.7 s, same lines.
+- Measured (cloud, 4 CPUs, 4:1): FH-200 front 5.7 s, trimetric 7.7 s; AOI front (USB-C connectors) 31 s, 6 parts
+  meshed at the detail's fine mesh. Renders: project files `renders/2026-12-21-sharp-detail/`.
+- Not here (BACKLOG): mesh only the faces under the window (the prototype's 3.2 s; needs the small-part and hardware
+  rules to work on faces, not solids); draw details in the background like the Model views panel.
+- Supersedes: the ADR-114 rule that a detail draws from its parent's lines at every render.
+- Rejected: keeping the enlarged lines for drafts (two paths to one result).
+- Tests: `tests/test_detail_sharp.py`; `tests/test_sheets_projection_detail.py`, `tests/test_threads_and_linked_views.py`.
+- Reopen if: a detail must show something its parent's model does not have.
+
+## ADR-166: One universal Part; the process is a drawing note (2026-12-21, Daniel, E8a)
 - Status: Accepted. Built: `srdp_lifecycle/processnote.py`, `package.py`, `sheet2d/model.py`, the editor's Sheet tab and
   Save to vault window. sparkCAD's side is its own change (migration 0231).
 - Context: Daniel, 2026-12-21: "Parts can be anything ... we do have multi-axis CNC machines"; "use one universal part
@@ -2927,7 +2964,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_part_guess_and_browse.py`, `tests/test_part_type_and_own_python.py`, `tests/test_lifecycle_package.py`.
 - Reopen if: the shop needs to filter parts by process rather than by the files they carry.
 
-## ADR-166: SR Drawing renames the Fusion design, the engineer approves (2026-12-21, Daniel)
+## ADR-167: SR Drawing renames the Fusion design, the engineer approves (2026-12-21, Daniel)
 - Status: Accepted. Built: `srdp_lifecycle/naming.py`, `rename_dialog.py`, `lifecycle_fusion.rename`, `drawing_job.py`.
 - Context: Daniel, 2026-12-21, on a design named "poop": "make it mostly automatic, so engineer just approves the change. But
   can see that the vault part number is getting used to rename it. What about getting a proper description on it too".

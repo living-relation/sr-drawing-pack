@@ -88,6 +88,15 @@ def update_views(doc, step, workers=None, features=None):
         if el.get('kind') == 'exploded':
             mark_view_stale(el.get('geom'), 'model changed: plan the exploded view again')
             waiting.append(vid)
+    # Detail views are drawn again at their own scale from the new model (ADR-165); one that looks into an exploded
+    # view waiting for its new plan stays blank with the warning until it is planned.
+    from .viewsheet import refresh_details
+    for vid, (sheet, el) in frames.items():
+        if el.get('kind') == 'detail':
+            mark_view_stale(el.get('geom'), 'model changed')
+    for vid in refresh_details(doc, step, workers):
+        redrawn.append(vid)
+    waiting.extend(vid for vid, (sheet, el) in frames.items() if el.get('kind') == 'detail' and vid not in redrawn)
     report = {'redrawn': redrawn, 'waiting': waiting, 'kept': [], 'moved': [], 'lost': []}
     for vid, (sheet, el) in frames.items():
         if vid in waiting:

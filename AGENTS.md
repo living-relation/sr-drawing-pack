@@ -16,7 +16,7 @@ This is the only agent rules file in the repo. Do not add a CLAUDE.md or any oth
   every ADR, SPEC row and doc it makes obsolete.
 - Found an overlap or a second path to the same result (two buttons that make a drawing, two engines, an export no
   step needs)? Flag it to Daniel at once, in that reply, and do not build on it.
-- A new user-facing button, command or dialog needs Daniel's explicit OK first. The rename window (ADR-166) has it: it
+- A new user-facing button, command or dialog needs Daniel's explicit OK first. The rename window (ADR-167) has it: it
   opens by itself when a Fusion name does not match the vault.
 - `tests/test_script.py::test_one_button_and_our_engine_only` enforces the one button and the ban on Fusion's
   drawing engine. Never loosen it without Daniel's OK.

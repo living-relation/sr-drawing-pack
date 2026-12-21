@@ -1459,7 +1459,7 @@ $('vault-attach').addEventListener('click', function (e) {
   vaultShop();
 });
 
-// The one question before Submit (E8a, ADR-165): sparkCAD keeps Submit locked until it is answered.
+// The one question before Submit (E8a, ADR-166): sparkCAD keeps Submit locked until it is answered.
 var SHOP_NOTES = {
   '': 'Pick one before you submit in sparkCAD.',
   attached: 'No file added here. That is fine when it is already in the vault.',

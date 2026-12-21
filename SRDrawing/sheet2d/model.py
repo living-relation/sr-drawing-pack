@@ -37,7 +37,7 @@ BUILTIN_SIZES = {
 
 # Drawing-wide view settings kept with the title fields (see sheet2d.viewsheet).
 VIEW_OPTIONS = ('min_line_mm', 'small_feature_mm', 'small_part_pct', 'view_preset', 'projection', 'units_from')
-# Save to vault's part type and shop files answer, kept with the drawing (ADR-165; values in srdp_lifecycle.package).
+# Save to vault's part type and shop files answer, kept with the drawing (ADR-166; values in srdp_lifecycle.package).
 DRAWING_OPTIONS = ('part_type', 'shop_files', 'model_views', 'bom_removed', 'explode_states',   # explode_states: X4a, ADR-131
                    'sheet_metal',                                        # the model's facts and the answers, ADR-158
                    'weldment',                                           # an assembly marked as welded, ADR-161
@@ -225,7 +225,7 @@ _PROCESS = re.compile(r'\s*PROCESS(ES)?\b', re.I)
 
 
 def process_note(doc):
-    """The numbered note that says how the part is made ("PROCESS: MJF, PA12", ADR-165), or None. Found by its first
+    """The numbered note that says how the part is made ("PROCESS: MJF, PA12", ADR-166), or None. Found by its first
     word."""
     return next((n for n in doc.notes if _PROCESS.match(n.get('text') or '')), None)
 
@@ -247,7 +247,7 @@ def process_text(doc):
 
 
 def props_with_process(doc):
-    """The title fields plus the process note's words: the tolerance block follows them (ADR-165)."""
+    """The title fields plus the process note's words: the tolerance block follows them (ADR-166)."""
     text = process_text(doc)[0]
     return dict(doc.properties, process=text) if text else doc.properties
 

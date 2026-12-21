@@ -1,4 +1,4 @@
-"""The process note suggested from the model (ADR-165, Daniel 2026-12-21): a part is one universal Part, and how it is
+"""The process note suggested from the model (ADR-166, Daniel 2026-12-21): a part is one universal Part, and how it is
 made is a drawing note the engineer edits freely, "PROCESS: MJF, PA12". Nothing here limits what a part can be.
 
 Best clue first:

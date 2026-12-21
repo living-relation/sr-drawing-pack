@@ -1,4 +1,4 @@
-"""ADR-162 and ADR-165 (Daniel 2026-12-21): the process note is suggested from the model, Save to vault reads sparkCAD's
+"""ADR-162 and ADR-166 (Daniel 2026-12-21): the process note is suggested from the model, Save to vault reads sparkCAD's
 list every time it opens, and files are picked in Windows' own window, never typed as a path."""
 import json
 import os

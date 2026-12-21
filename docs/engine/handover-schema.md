@@ -26,8 +26,8 @@ design name; such a record is a draft and cannot be saved to the vault (ADR-058)
 | `step_protocol` | string or null | `AP242`, `AP214` or `AP203` of that fingerprinted STEP, read from the STEP header's `FILE_SCHEMA`; null if the header does not say. Fusion's own export writes AP214 and has no setting for AP242 (RESEARCH 2026-11-30) |
 | `files` | list | Every file of the item, see below |
 | `children` | list | Direct children of the item, see below |
-| `part_type` | string, optional | sparkCAD Part type key: `part`, `assembly` or `cable`, or one sparkCAD adds (ADR-165; sparkCAD's list, ADR-109). sparkCAD sets it on the item when it is in its list for the item's kind; left out = keep the item's type (or the kind's default) |
-| `shop_files` | string, optional | The engineer's answer in Save to vault: `attached`, `later` or `none` (ADR-165); left out = not answered |
+| `part_type` | string, optional | sparkCAD Part type key: `part`, `assembly` or `cable`, or one sparkCAD adds (ADR-166; sparkCAD's list, ADR-109). sparkCAD sets it on the item when it is in its list for the item's kind; left out = keep the item's type (or the kind's default) |
+| `shop_files` | string, optional | The engineer's answer in Save to vault: `attached`, `later` or `none` (ADR-166); left out = not answered |
 | `drawing_source` | string or null | File name of the editable drawing file; null until the engine writes one (its format: `docs/engine/srdrawing-schema.md`, owned by the engine) |
 | `stamp_map` | object, optional | Where the vault writes REV, APPROVED BY and its date into the PDF at release (ADR-126): `{version: 1, unit: "pt", origin: "bottom-left", pages: [{page, width, height, fields: {rev|approved: {box: [x, y, w, h], center: [x, y], max_width, size, bold, blank}}}]}`, built by `sheet2d/stampmap.py` from the drawing's own format. Every save writes it again; a record without it is stamped with the vault's fallback line |
 
@@ -35,7 +35,7 @@ design name; such a record is a draft and cannot be saved to the vault (ADR-058)
 
 | Field | Meaning |
 |---|---|
-| `role` | `step` (Fusion's AP214 export, the fingerprint), `step_ap242` (the AP242 copy of it), `bom_json`, `f3d` (Fusion's own archive of the same design, written with the STEP, P10a, ADR-110), `drawing_pdf`, `dxf` (Fusion's own DXF, attached by the engineer; the engine writes none, ADR-127), `drawing_source`, `parts_list`, `nc`, `gcode`, `print_3mf` (an MJF `.3mf` print file or a sliced `.gcode.3mf`, attached by the engineer; additive), `shop_file` (any other file the shop needs, attached by the engineer, ADR-165), `explode_copy` + `explode_states` (`<name>.explode.glb` and `<name>.explode-states.json`: the drawing's named explode states and the 3D copy they were made on, for sparkCAD's viewer, ADR-136) |
+| `role` | `step` (Fusion's AP214 export, the fingerprint), `step_ap242` (the AP242 copy of it), `bom_json`, `f3d` (Fusion's own archive of the same design, written with the STEP, P10a, ADR-110), `drawing_pdf`, `dxf` (Fusion's own DXF, attached by the engineer; the engine writes none, ADR-127), `drawing_source`, `parts_list`, `nc`, `gcode`, `print_3mf` (an MJF `.3mf` print file or a sliced `.gcode.3mf`, attached by the engineer; additive), `shop_file` (any other file the shop needs, attached by the engineer, ADR-166), `explode_copy` + `explode_states` (`<name>.explode.glb` and `<name>.explode-states.json`: the drawing's named explode states and the 3D copy they were made on, for sparkCAD's viewer, ADR-136) |
 | `name` | File name inside the package folder |
 | `sha256` | sha256 of that file |
 | `made_from` | The `step_sha256` it was made from; null for the STEP itself. A file whose `made_from` differs from the record's `step_sha256` fails validation |

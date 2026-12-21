@@ -243,39 +243,42 @@ def _detail_doc(scale='2:1'):
     return doc
 
 
-def test_detail_view_draws_the_parent_lines_inside_the_circle_enlarged():
-    doc = _detail_doc('2:1')
-    sheet = render_sheets(DrawingDocument.from_dict(doc))[0]
-    frame_cx, frame_cy = 280.0, 130.0
-    inside = []
-    for item in sheet.items:
-        if item[0] != 'pl' or item[2] != 'vis':
-            continue
-        pts = item[1]
-        if all(250 <= x <= 310 and 100 <= y <= 160 for x, y in pts):
-            inside.append(pts)
-    # The through line, clipped to the circle and doubled: 20 mm model -> 40 mm on paper.
-    flat = [p for p in inside if len(p) == 2]
-    assert len(flat) == 1
-    (x0, y0), (x1, y1) = flat[0]
-    assert abs(x1 - x0) == pytest.approx(40.0, abs=1e-6)
-    assert y0 == pytest.approx(frame_cy) and min(x0, x1) == pytest.approx(frame_cx - 20.0)
-    # The small circle is kept whole, radius doubled.
-    rings = [p for p in inside if len(p) > 10]
-    assert len(rings) == 1
-    r = max(math.hypot(x - frame_cx, y - frame_cy) for x, y in rings[0])
-    assert r == pytest.approx(4.0, rel=1e-3)
-    # Nothing from the line outside the circle (model y = 40 would land at y = 210).
-    assert not any(any(abs(y - 210.0) < 1 for _x, y in item[1]) for item in sheet.items if item[0] == 'pl')
+def _frame_lines(sheet, box=(250, 310, 100, 160)):
+    x0, x1, y0, y1 = box
+    return [it[1] for it in sheet.items if it[0] == 'pl' and it[2] == 'vis'
+            and all(x0 <= x <= x1 and y0 <= y <= y1 for x, y in it[1])]
 
 
-def test_detail_follows_its_scale():
+def test_a_detail_never_shows_its_parents_lines_enlarged():
+    # ADR-165 (Daniel F7a): a detail is drawn again from the model at its own scale. Without the model nothing is
+    # drawn in its frame: never the parent's coarse lines blown up. The model-based tests are in test_detail_sharp.py.
+    for scale in ('2:1', '4:1'):
+        doc = _detail_doc(scale)
+        sheet = render_sheets(DrawingDocument.from_dict(doc))[0]
+        assert _frame_lines(sheet, (230, 330, 90, 170)) == []
+        assert 'A' in _texts(sheet)   # the detail circle's letter stays on the parent view
+
+
+def test_a_drawn_detail_prints_its_own_lines_at_its_scale():
+    from sheet2d.detailview import detail_signature
+    from sheet2d.viewsheet import view_geometry
     doc = _detail_doc('4:1')
-    sheet = render_sheets(DrawingDocument.from_dict(doc))[0]
+    d = DrawingDocument.from_dict(doc)
+    el = [e for e in d.sheets[0]['elements'] if e['id'] == 'v_det'][0]
+    # What project_detail keeps: its own lines in the parent's model units, the window as extent, the boundary.
+    register_view_geometry('dl:det', {'name': 'front', 'extent': (40.0, 60.0, -10.0, 10.0),
+                                      'lines': [{'kind': 'poly', 'pts': [(40.0, 0.0), (60.0, 0.0)], 'style': 'vis'}],
+                                      'clip': {'boundary': 'circle', 'center': (50.0, 0.0), 'r': 10.0}})
+    el['geom'] = 'dl:det'
+    view_geometry('dl:det')['detail_sig'] = detail_signature(d, el)
+    sheet = render_sheets(d)[0]
     # 20 mm of model at 4:1 is 80 mm, centred on the detail frame (x 280, y 130).
-    flat = [it[1] for it in sheet.items if it[0] == 'pl' and it[2] == 'vis' and len(it[1]) == 2
-            and all(abs(y - 130.0) < 1e-6 and 230 <= x <= 330 for x, y in it[1])]
+    flat = [p for p in _frame_lines(sheet, (230, 330, 90, 170)) if len(p) == 2 and abs(p[0][1] - 130.0) < 1e-6]
     assert len(flat) == 1 and abs(flat[0][1][0] - flat[0][0][0]) == pytest.approx(80.0, abs=1e-6)
+    # Another scale is another window: out of date (blank with the warning) until drawn again.
+    from sheet2d.render import OUT_OF_DATE
+    doc2, _ = _go(d.to_dict(), 'add_detail_view', id='v_det', scale_mode='custom', scale='2:1')
+    assert OUT_OF_DATE in _texts(render_sheets(DrawingDocument.from_dict(doc2))[0])
 
 
 def test_clip_handles_arcs_and_profiles():

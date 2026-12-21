@@ -25,13 +25,13 @@ editor. Every step in between is automatic and runs in a fixed order; none of th
    5. builds the sheet outside Fusion and opens the drawing editor.
 3. If a Fusion name does not match the vault (ADR-090), a small window opens by itself: the name now, the vault part
    number and a suggested description. Check the description and press **Rename**: Fusion's name, Part Number and
-   Description are set, and assemblies that use the part keep working (ADR-166). **Not now** still makes a draft.
+   Description are set, and assemblies that use the part keep working (ADR-167). **Not now** still makes a draft.
 4. Anything the add-in could not do (no vault, a missing description, a failed STEP) is listed under
    **Drawing checks** in the editor. The drawing is made anyway.
 
 ## Save to vault (in the editor)
 
-When the drawing is ready, press **Save to vault** in the editor. Every part is one **Part** (ADR-165):
+When the drawing is ready, press **Save to vault** in the editor. Every part is one **Part** (ADR-166):
 the **Process note** says how it is made. SR Drawing suggests it from the model ("PROCESS: MJF, PA12"); accept it or type any
 process. It prints on sheet 1, and a 3D print process there prints the looser ISO 2768-c tolerance. Answer the **Shop files**
 question: attached (add them with **Add file**, any kind), coming later, or not needed. Tick the outputs and press

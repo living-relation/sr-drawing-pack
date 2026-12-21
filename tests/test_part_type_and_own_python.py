@@ -1,4 +1,4 @@
-"""ADR-165. One universal Part type; Save to vault asks whether the shop files are attached, coming later or not
+"""ADR-166. One universal Part type; Save to vault asks whether the shop files are attached, coming later or not
 needed, and the drawing file keeps the answer. G8a: SR Drawing sets up its own Python with OCP per Windows user the first time it is needed;
 SRDRAWING_PYTHON is an optional override; while neither is there the AP242 copy is left out and the reason given."""
 import json
@@ -11,7 +11,7 @@ import runtime_python as rt
 from fake_vault import FakeVault  # noqa: E402
 
 
-# ---- the part type and the shop files question (ADR-165; sparkCAD's list, ADR-109) ----
+# ---- the part type and the shop files question (ADR-166; sparkCAD's list, ADR-109) ----
 
 @pytest.fixture(autouse=True)
 def _own_settings(monkeypatch, tmp_path):

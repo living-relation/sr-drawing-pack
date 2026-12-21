@@ -8,7 +8,7 @@ import shutil
 
 from . import handover as ho
 
-# A part is one universal Part (E8a, ADR-165): how it is made is a drawing note, and the engineer says whether its shop
+# A part is one universal Part (E8a, ADR-166): how it is made is a drawing note, and the engineer says whether its shop
 # files are attached, coming later or not needed. The list is sparkCAD's own data (Q6a, ADR-109): each type is a recipe
 # of required files that an Engineer or Platform Admin edits there. Save to vault shows a choice only when sparkCAD
 # offers more than one type for the item's kind. It is read when signed in and kept in a cache file for offline use;
@@ -43,7 +43,7 @@ ROLE_EXT = {
     'nc': ('.nc', '.ngc', '.tap', '.cnc'),
     'gcode': ('.gcode', '.gco', '.g', '.bgcode'),
     'print_3mf': ('.3mf',),        # an MJF print file, or a sliced Bambu .gcode.3mf (its last suffix is .3mf)
-    'shop_file': None,              # any other file the shop needs: a machine's own program, a setup sheet (ADR-165)
+    'shop_file': None,              # any other file the shop needs: a machine's own program, a setup sheet (ADR-166)
     'parts_list': ('.csv', '.xlsx', '.pdf'),
     'drawing_source': ('.srdrawing',),
     'explode_copy': ('.glb',),      # the engine's 3D copy the explode states were made on (ADR-136)
@@ -77,7 +77,7 @@ def part_types_for(kind, types=None):
 
 
 def find_part_type(key, types=None):
-    """The type with this key, or None (a pick made before ADR-165, such as laser, is no longer in the list)."""
+    """The type with this key, or None (a pick made before ADR-166, such as laser, is no longer in the list)."""
     return {t['key']: t for t in clean_part_types(types) or clean_part_types(SEED_PART_TYPES)}.get(key)
 
 

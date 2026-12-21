@@ -53,7 +53,7 @@ returns a new one. The parts other apps need:
 | Key | Meaning |
 | --- | --- |
 | `version` | Drawing dict version, `1`. |
-| `properties` | Title fields: `project`, `title`, `pn` (part number), `rev`, `material`, `scale` (the sheet scale), `units`, `date`, `drawn`, `source`, `tol`, `tol_tiers`, `tol_angle`; and drawing options: `projection` (`third` default, or `first`), `view_preset` (the drawing-wide View quality, `draft` or `high`, absent = `high`; the quality every new view starts at, ADR-077; an older file's `hq` reads as `high`), `min_line_mm`, `small_feature_mm`; `model_views`, the design's custom views for the editor's Model views panel (ADR-120): `[{"label", "view"}]`, a label (the Fusion Named View's name in capitals) and a view name as in `views` below, read from the design's Named Views by SR Drawing (directions only); `shop_files`, the answer in Save to vault: `attached`, `later` or `none` (ADR-165); and `part_type`, a sparkCAD Part type key (`part`, `assembly`, `cable`, or one sparkCAD adds; an older file's process pick such as `laser` or `print_mjf` reads as `part`; absent = the kind's default). How a part is made is the numbered note that starts with `PROCESS` (ADR-165); an MJF or FFF process there sets the ISO 2768 class to c. |
+| `properties` | Title fields: `project`, `title`, `pn` (part number), `rev`, `material`, `scale` (the sheet scale), `units`, `date`, `drawn`, `source`, `tol`, `tol_tiers`, `tol_angle`; and drawing options: `projection` (`third` default, or `first`), `view_preset` (the drawing-wide View quality, `draft` or `high`, absent = `high`; the quality every new view starts at, ADR-077; an older file's `hq` reads as `high`), `min_line_mm`, `small_feature_mm`; `model_views`, the design's custom views for the editor's Model views panel (ADR-120): `[{"label", "view"}]`, a label (the Fusion Named View's name in capitals) and a view name as in `views` below, read from the design's Named Views by SR Drawing (directions only); `shop_files`, the answer in Save to vault: `attached`, `later` or `none` (ADR-166); and `part_type`, a sparkCAD Part type key (`part`, `assembly`, `cable`, or one sparkCAD adds; an older file's process pick such as `laser` or `print_mjf` reads as `part`; absent = the kind's default). How a part is made is the numbered note that starts with `PROCESS` (ADR-166); an MJF or FFF process there sets the ISO 2768 class to c. |
 | `draft` | Draft number, or `null` once released. |
 | `revlog` | Rev rows: `rev`, `desc`, `by`, `date` (dd/mm/yy). |
 | `bom` | BOM rows: `key` (stable), `item`, `qty`, `pn`, `desc`, `mat`, `shown`, optional `thumbnail`, `component`. |
@@ -98,7 +98,9 @@ default.
 Tangent edges have no setting: they always print dashed, except in a `shaded_plain` view (ADR-164). A `tangent` field in
 an older file is ignored; a view saved with them hidden shows them after its lines are made again.
 
-A detail view takes its parent's lines, so its display is set on the parent.
+A detail view has its own lines, drawn again from the model at its own scale (ADR-165). It takes its parent's display
+unless it has its own `style` / `quality`. Its saved view keeps `clip` (the boundary, model units) and `detail_sig`
+(what it was drawn for); a detail whose `detail_sig` no longer matches draws blank with "Out of date".
 
 **Projected views.** `link` is `{"parent": <view id or null>, "side": "left" | "right" | "top" | "bottom" | null,
 "linked": true | false}`, the same field the drawing editor keeps (`SRDrawing/drawing_editor/links.py`). A view

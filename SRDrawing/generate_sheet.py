@@ -162,7 +162,7 @@ def build_drawing(out_dir):
         material = (rows[0].get('material') or '').strip() if rows else ''
         doc = execute(doc, 'set_title', {'field': 'material', 'value': material})['document']
         if not occurrences.get('sheet_metal'):
-            # How the part is made is a note the engineer edits (ADR-165); a sheet metal part has its own notes. It
+            # How the part is made is a note the engineer edits (ADR-166); a sheet metal part has its own notes. It
             # goes on before the dimensions, so they keep clear of it.
             from srdp_lifecycle import processnote
             found = processnote.suggest(((load_work(out_dir) or {}).get('records') or [None])[0])

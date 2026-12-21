@@ -1,9 +1,9 @@
-"""Rename in Fusion (ADR-166, Daniel 2026-12-21): when a made part's Fusion name breaks ADR-090, SR Drawing works out
+"""Rename in Fusion (ADR-167, Daniel 2026-12-21): when a made part's Fusion name breaks ADR-090, SR Drawing works out
 `<vault number> <description>` by itself and the engineer only approves it.
 
 The description comes from the model, best clue first: Fusion's Description, the component's own name, the parts and
 bodies in it. It is turned generic to specific ("motor bracket" -> "BRACKET, MOTOR"); process and material words are
-left out (they go in the process note, ADR-165). A name that says nothing ("Component1", "poop") gives no suggestion:
+left out (they go in the process note, ADR-166). A name that says nothing ("Component1", "poop") gives no suggestion:
 the engineer types one, none is ever made up. Plain Python.
 """
 import re
