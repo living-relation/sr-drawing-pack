@@ -60,6 +60,8 @@ function say(html) {
   el.className = '';
 }
 
+function icon(name) { return '<svg class="ic"><use href="#i-' + name + '"/></svg>'; }
+
 function esc(text) {
   return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
@@ -75,8 +77,8 @@ function load(next) {
 function signin() {
   var a = scene.access;
   $('signin').hidden = !scene.locked;
-  $('who').innerHTML = a && a.email ? 'Signed in: <b>' + esc(a.email) + '</b> &middot; ' + esc(a.label) +
-      (a.until ? ' &middot; until ' + esc(a.until) : '') : '';
+  $('who').innerHTML = a && a.email ? icon('user') + '<span>' + esc(a.email) + '</span>' : '';
+  $('who').title = a && a.email ? 'Signed in: ' + a.email + ', ' + a.label + (a.until ? ', until ' + a.until : '') : '';
   if (!scene.locked) return false;
   $('signin-msg').textContent = a.message;
   $('signin-msg').className = 'muted';
@@ -161,6 +163,7 @@ function draw() {
   sheetMetal();
   status();
   editorWindow();
+  sidebar();
 }
 
 function editorWindow() {
@@ -195,17 +198,6 @@ function overlay(svg) {
   var H = scene.sheet.height;
   var g = document.createElementNS(NS, 'g');
   g.setAttribute('id', 'overlay');
-  (scene.frames || []).forEach(function (f) {
-    var p = f.link.linked ? frameById(f.link.parent) : null;
-    if (!p) return;
-    var line = document.createElementNS(NS, 'line');
-    line.setAttribute('class', 'vlink');
-    line.setAttribute('x1', p.x + p.w / 2);
-    line.setAttribute('y1', H - (p.y + p.h / 2));
-    line.setAttribute('x2', f.x + f.w / 2);
-    line.setAttribute('y2', H - (f.y + f.h / 2));
-    g.appendChild(line);
-  });
   (scene.frames || []).forEach(function (f) {
     var r = document.createElementNS(NS, 'rect');
     r.setAttribute('class', 'vframe' + (f.id === scene.selected_view ? ' sel' : ''));
@@ -341,17 +333,17 @@ function onUp(e) {
     return;
   }
   if (done.mode === 'row') {
-    if (Math.hypot(p.x - done.start.x, p.y - done.start.y) < 3) run('select_bom_row', {key: done.key});
+    if (Math.hypot(p.x - done.start.x, p.y - done.start.y) < 3) { showTab('bom', true); run('select_bom_row', {key: done.key}); }
     return;
   }
   if (done.mode === 'blank') {
-    if (selNote) { selNote = null; draw(); }
-    if (selDim) { selDim = null; draw(); }
+    if (selNote || selDim || selRev) { selNote = null; selDim = null; selRev = null; draw(); }
+    tabBack();
     if (scene.selected_view) run('select_view', {id: null});
     return;
   }
   if (done.mode === 'rev') {
-    if (!done.moved) { selRev = done.id; draw(); return; }
+    if (!done.moved) { selRev = done.id; draw(); showTab('props', true); return; }
     selRev = done.id;
     run('move_rev_mark', {id: done.id, x: round4(done.x + (p.x - done.start.x)), y: round4(done.y - (p.y - done.start.y))});
     return;
@@ -364,6 +356,7 @@ function onUp(e) {
       var now = Date.now(), again = noteClickAt && noteClickAt.id === done.id && now - noteClickAt.t < 450;
       noteClickAt = {id: done.id, t: now};
       draw();
+      showTab('props', true);
       if (again) rtOpen(done.id);
       return;
     }
@@ -373,7 +366,7 @@ function onUp(e) {
   }
   if (done.mode === 'dim') {
     selDim = done.id;
-    if (!done.moved) { draw(); return; }
+    if (!done.moved) { draw(); showTab('props', true); return; }
     // the text's own spot moves by the drag: the engine puts a length dimension's line through the new spot
     var d0 = (scene.dimensions || []).concat(scene.callouts || []).filter(function (x) { return x.id === done.id; })[0];
     if (!d0 || !d0.spot) return;
@@ -382,7 +375,7 @@ function onUp(e) {
     return;
   }
   if (done.mode === 'view') {
-    if (!done.moved) { run('select_view', {id: done.frame.id}); return; }
+    if (!done.moved) { showTab('props', true); run('select_view', {id: done.frame.id}); return; }
     var d = viewDelta(done);
     run('drag_view', {id: done.frame.id, dx: d.dx, dy: d.dy});
     return;
@@ -403,6 +396,69 @@ function onUp(e) {
   }
 }
 
+// ---- sidebar tabs (ADR-163): five fixed tabs. Clicking something on the sheet opens its tab, as SOLIDWORKS opens the
+// PropertyManager, and letting go of it goes back to the tab that was open. ----
+var side = {tab: 'views', back: null, model: false, picked: false};
+
+function remember(key, value) {
+  try {
+    if (value === undefined) return window.localStorage.getItem('srdp.' + key);
+    window.localStorage.setItem('srdp.' + key, value);
+  } catch (err) { /* no storage: the page starts with its defaults */ }
+  return null;
+}
+
+function showTab(name, auto) {
+  if (auto && side.tab !== name && side.back === null) side.back = side.tab;
+  if (!auto) { side.back = null; remember('tab', name); }
+  side.tab = name;
+  Array.prototype.forEach.call(document.querySelectorAll('[data-tab]'), function (b) {
+    b.setAttribute('aria-selected', String(b.getAttribute('data-tab') === name));
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-pane]'), function (p) {
+    p.hidden = p.getAttribute('data-pane') !== name;
+  });
+}
+
+function tabBack() {
+  if (side.back !== null) { var to = side.back; showTab(to); }
+}
+
+function badge(name, n) {
+  var b = document.querySelector('[data-tab="' + name + '"] .badge');
+  b.hidden = !n;
+  b.textContent = n > 99 ? '99+' : n;
+}
+
+function sidebar() {
+  var picked = ['view-tools', 'dim-tools', 'note-tools', 'rev-mark-tools'].some(function (id) { return !$(id).hidden; });
+  $('props-none').hidden = picked;
+  if (side.picked && !picked && side.tab === 'props') tabBack();
+  side.picked = picked;
+  var sugs = (scene.suggestions || []).length;
+  $('sugs-box').hidden = !sugs;
+  var n = ['checks', 'rev-missing', 'layout-problems'].reduce(function (sum, id) { return sum + $(id).children.length; }, sugs) +
+    (scene.model_changed ? 1 : 0);
+  $('checks-none').hidden = n > 0;
+  badge('checks', n);
+  badge('bom', (scene.bom_review || []).length);
+  if (scene.model_changed && !side.model) showTab('checks', true);
+  side.model = !!scene.model_changed;
+}
+
+Array.prototype.forEach.call(document.querySelectorAll('[data-tab]'), function (b) {
+  b.addEventListener('click', function () { showTab(b.getAttribute('data-tab')); });
+});
+Array.prototype.forEach.call(document.querySelectorAll('details.sec'), function (d) {
+  var kept = remember('open.' + d.id);
+  if (kept !== null) d.open = kept === '1';
+  d.addEventListener('toggle', function () { remember('open.' + d.id, d.open ? '1' : '0'); });
+});
+showTab(document.querySelector('[data-tab="' + remember('tab') + '"]') ? remember('tab') : 'views');
+document.addEventListener('pointerdown', function (e) {
+  if (!e.target.closest('#settings')) $('settings').open = false;
+});
+
 // ---- header and sheet tabs ----
 function header() {
   var f = $('file');
@@ -420,6 +476,8 @@ function tabs() {
     var b = document.createElement('button');
     b.type = 'button';
     b.textContent = sh.name || sh.id;
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', String(sh.id === scene.sheet.id));
     if (sh.id === scene.sheet.id) b.className = 'on';
     b.addEventListener('click', function () { run('set_sheet', {sheet: sh.id}); });
     box.appendChild(b);
@@ -448,9 +506,13 @@ function mvAsk() {
 function mvPicture(pic) {
   var svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', '0 0 ' + pic.w + ' ' + pic.h);
-  var path = document.createElementNS(NS, 'path');
-  path.setAttribute('d', pic.d);
-  svg.appendChild(path);
+  [['thin', pic.thin], ['dash', pic.dash], ['vis', pic.d]].forEach(function (p) {
+    if (!p[1]) return;
+    var path = document.createElementNS(NS, 'path');
+    path.setAttribute('class', p[0]);
+    path.setAttribute('d', p[1]);
+    svg.appendChild(path);
+  });
   return svg;
 }
 
@@ -464,13 +526,14 @@ function modelViews() {
   clearTimeout(mv.timer);
   if (state === 'building') mv.timer = setTimeout(mvAsk, 1500);
   if (!box.model) {
-    info.textContent = 'Open the drawing with its model (SR Drawing in Fusion, or Open from vault) to add views.';
+    info.textContent = 'No model open';
+    info.title = 'Open the drawing with SR Drawing in Fusion, or From vault, to add views';
   } else if (state === 'failed') {
     info.textContent = 'The views could not be drawn: ' + (box.error || 'engine error');
   } else if (state === 'building') {
-    info.textContent = 'Drawing the model views in the background. You can keep working.';
+    info.textContent = 'Drawing views…';
   } else {
-    info.textContent = 'Drag a view onto the sheet. Double-click puts it in the middle of the sheet.';
+    info.textContent = '';
   }
   // Rebuild the cards only when something they show changed, so a card is never swapped out under the mouse.
   var shown = JSON.stringify([state, box.model, mv.version, box.views]);
@@ -489,7 +552,7 @@ function modelViews() {
     } else {
       var w = document.createElement('div');
       w.className = 'mv-wait';
-      w.textContent = box.model ? 'drawing…' : 'no model';
+      w.textContent = box.model ? 'drawing…' : '';
       card.appendChild(w);
     }
     var name = document.createElement('div');
@@ -601,18 +664,17 @@ function explodedViews() {
   if (box.state === 'ready' && !box.planned && !ex.planning && !ex.error && ex.version !== box.version) exPlan(box);
   if (box.state === 'ready' && box.relines && box.relines.length) exRelines(box.relines);
   if (!box.model) {
-    info.textContent = 'Open the drawing with its model to add exploded views.';
+    info.textContent = 'No model open';
   } else if (box.state === 'no_planner') {
-    info.textContent = 'Exploded views need sparkCAD\'s explode planner (explode-planner.js), which is missing from this install. Run pull.cmd to repair it.';
+    info.textContent = 'The explode planner is missing from this install. Update SR Tools to repair it.';
   } else if (box.state === 'failed' || ex.error) {
     info.textContent = 'Exploded views could not be planned: ' + (ex.error || box.error || 'engine error');
   } else if (box.state === 'building') {
-    info.textContent = 'Reading the model for exploded views in the background. You can keep working.';
+    info.textContent = 'Reading the model…';
   } else if (ex.planning || !box.planned) {
     info.textContent = 'Planning the explode (' + (box.parts || 0) + ' parts)…';
   } else {
-    info.textContent = 'Drag an exploded view onto the sheet. Double-click puts it in the middle.' +
-      (box.stale.length ? ' ' + box.stale.length + ' placed view(s) were planned for another version of the model or planner.' : '');
+    info.textContent = box.stale.length ? box.stale.length + ' placed view(s) were planned for another version of the model.' : '';
   }
   var shown = JSON.stringify([box.state, box.views, box.states]);
   if (shown === ex.shown) return;
@@ -624,7 +686,7 @@ function explodedViews() {
     card.textContent = v.label;
     var n = document.createElement('span');
     n.className = 'ex-parts';
-    n.textContent = v.parts + ' parts';
+    n.textContent = v.parts + (v.parts === 1 ? ' part' : ' parts');
     card.appendChild(n);
     card.title = v.label + (v.on_sheet ? ' - already on the drawing' : '');
     card.draggable = true;
@@ -644,9 +706,7 @@ function explodedViews() {
 function explodeStates(box) {
   var grid = $('st-grid');
   var states = box.states || [];
-  $('st-info').textContent = states.length ?
-    'Drag a state onto the sheet, or double-click it. Changing a state draws all its views again.' :
-    'None yet. In the 3D explode window, "Save as new state" keeps a named set of steps, hidden parts and line choices.';
+  $('st-info').textContent = states.length ? '' : 'None';
   grid.innerHTML = '';
   states.forEach(function (s) {
     var card = document.createElement('div');
@@ -807,7 +867,7 @@ function exTools(f) {
   $('ex-direction').title = f.hand_lines > 0 ? 'Delete the hand-drawn lines before turning the view' : '';
   $('ex-hand').disabled = (f.explode_lines || 'simple') === 'off';
   $('ex-undo-line').disabled = !f.hand_lines;
-  $('ex-undo-line').textContent = 'Delete last hand line' + (f.hand_lines ? ' (' + f.hand_lines + ')' : '');
+  $('ex-undo-line').lastElementChild.textContent = 'Last line' + (f.hand_lines ? ' (' + f.hand_lines + ')' : '');
 }
 
 // ---- 3D explode window (ADR-129, ADR-108 Phase 2): sparkCAD's own 3D scene, opened on one exploded view ----
@@ -913,7 +973,7 @@ function x3dState(st) {
   if (st.drag) dragBox.textContent = st.drag.axis < 0 ? 'Drag along an axis…' : AXIS[st.drag.axis] + ' ' + (st.drag.mm > 0 ? '+' : '') + st.drag.mm + ' mm';
   var n = st.selected.length;
   $('x3d-sel').textContent = n ? (n === 1 ? st.selected[0].name : n + ' parts: ' + st.selected.slice(0, 4).map(function (p) { return p.name; }).join(', ') + (n > 4 ? '…' : '')) :
-    'Click a part. Ctrl or Shift-click adds parts. A part of a subassembly picks the whole subassembly; Alt-click picks the part alone.';
+    'Click a part';
   $('x3d-reset').disabled = !n;
   $('x3d-pick').disabled = !n;
   $('x3d-hide').disabled = !n;
@@ -1020,28 +1080,23 @@ var SIDE_WORD = {left: 'left of', right: 'right of', top: 'above', bottom: 'belo
 
 function viewPanel() {
   var f = frameById(scene.selected_view);
-  var info = $('view-info');
   $('view-tools').hidden = !f;
-  if (!f) {
-    info.textContent = 'Click a view to select it. Drag a view to move it; its projected views follow.';
-    return;
-  }
-  var text = f.label;
-  if (f.link.linked) {
-    var p = frameById(f.link.parent);
-    var axis = (f.link.side === 'left' || f.link.side === 'right') ? 'left-right' : 'up-down';
-    text += '\nProjected ' + SIDE_WORD[f.link.side] + ' ' + (p ? p.label : 'its parent') +
-      '. Linked: it follows its parent and slides ' + axis + ' only.';
-  } else {
-    text += '\nFree view: moves anywhere.';
-  }
-  info.textContent = text;
+  // The toolbar's view tools stay in place and go grey when they cannot be used.
   Array.prototype.forEach.call(document.querySelectorAll('[data-side]'), function (b) {
-    var side = b.getAttribute('data-side');
-    b.disabled = f.sides.indexOf(side) < 0;
-    b.title = b.disabled ? 'No projected view from this view (isometric, trimetric, detail and section views have none)' : 'Make the view ' + SIDE_WORD[side] + ' this one';
+    var to = b.getAttribute('data-side');
+    b.disabled = !f || f.sides.indexOf(to) < 0;
+    b.title = !f ? 'Projected view: select a view first' :
+      b.disabled ? 'This view has no projected views' : 'Projected view ' + SIDE_WORD[to] + ' ' + f.label;
   });
-  $('break-link').disabled = !f.link.linked;
+  $('break-link').disabled = !f || !f.link.linked;
+  $('delete-view').disabled = !f;
+  secTools(f);
+  if (!f) return;
+  var p = f.link.linked ? frameById(f.link.parent) : null;
+  $('view-name').textContent = f.label;
+  $('view-info').textContent = f.link.linked ? 'Linked to ' + (p ? p.label : 'its parent') : 'Free';
+  $('view-info').title = f.link.linked ? 'Moves with ' + (p ? p.label : 'its parent') + ' and slides ' +
+    (f.link.side === 'left' || f.link.side === 'right' ? 'left-right' : 'up-down') + ' only' : 'Moves anywhere';
   var opts = scene.display_options || {};
   var detail = f.kind === 'detail';
   ['style', 'quality', 'tangent'].forEach(function (field) {
@@ -1061,7 +1116,6 @@ function viewPanel() {
   real.checked = !!f.real_threads;
   real.disabled = !(detail || f.kind === 'section');
   exTools(f);
-  secTools(f);
 }
 
 function setDisplay(field) {
@@ -1168,10 +1222,10 @@ function part() {
     img.alt = '';
   }
   bomCells(sel);
-  if (!sel) { text.textContent = 'Click a BOM row.'; return; }
+  if (!sel) { text.textContent = 'No row selected'; return; }
   var hits = (sel.highlight || []).map(function (h) { return h.type + ' ' + h.element; });
-  text.textContent = 'Item ' + sel.item + '  ' + (sel.pn || '') +
-    (hits.length ? '\nHighlighted: ' + hits.join(', ') : '\nNot on a view or balloon on this drawing.');
+  text.textContent = 'Item ' + sel.item + '  ' + (sel.pn || '') + (hits.length ? '' : '\nNot on a view');
+  text.title = hits.length ? 'Highlighted: ' + hits.join(', ') : 'No view or balloon on this drawing shows it';
 }
 
 // ---- BOM cells tied to the part files (ADR-134): every cell locked except MFR P/N ----
@@ -1193,8 +1247,7 @@ function bomCells(sel) {
   }
   input.classList.toggle('edited', !!sel.mfr_edited);
   $('mfr-linked').textContent = sel.mfr_edited
-    ? '* Typed. Part file value: ' + (sel.mfr_linked || '(blank)') + '. Right-click the row: Reset to linked.'
-    : (sel.mfr_linked ? 'From the part file.' : 'Blank: the part has no MFR P/N saved. You may type one.');
+    ? 'Part file: ' + (sel.mfr_linked || '(blank)') : '';
 }
 
 function applyMfr() {
@@ -1331,7 +1384,7 @@ function list() {
     li.appendChild(row);
     sugs.appendChild(li);
   });
-  if (!(scene.suggestions || []).length) sugs.innerHTML = '<li class="muted">None open.</li>';
+  if (!(scene.suggestions || []).length) sugs.innerHTML = '';
 }
 
 // ---- drawing checks and Save to vault (only for a drawing SR Drawing made from Fusion) ----
@@ -1548,8 +1601,7 @@ function logoInfo(r) {
   if (!r) return;
   $('logo-text').value = r.text || '';
   $('logo-clear').disabled = !r.has_picture;
-  $('logo-info').textContent = r.has_picture ? 'Logo picture: ' + r.picture_name + '. Remove it to show the plain text.'
-    : 'No picture set: the box shows the company name.';
+  $('logo-info').textContent = r.has_picture ? r.picture_name || 'Picture' : 'Company name';
 }
 $('logo-upload').addEventListener('click', function () { $('logo-file').click(); });
 $('logo-file').addEventListener('change', function () {
@@ -1676,7 +1728,7 @@ $('split-above').addEventListener('click', function () {
 $('split-below').addEventListener('click', function () {
   run('split_table', {row: scene.selection.key, where: 'below'});
 });
-$('bang').addEventListener('click', function () { $('sugs').scrollIntoView({block: 'nearest'}); });
+$('bang').addEventListener('click', function () { showTab('checks'); });
 
 document.addEventListener('keydown', function (e) {
   if (x3d) return; // the 3D explode window has its own keys
@@ -1778,8 +1830,7 @@ function dimPanel() {
   var u = scene.units || 'mm';
   if (document.activeElement !== $('logo-text')) logoInfo(scene.company_logo);
   $('units-info').textContent = scene.units_read === false
-    ? 'Drawing units: the model\'s unit was not read, so the UNITS box is blank. Check the model.'
-    : 'Drawing units: ' + (u === 'in' ? 'inches' : 'millimetres') + ', from the model.';
+    ? 'Not read from the model' : (u === 'in' ? 'Inches' : 'Millimeters');
   $('smart-dim').classList.toggle('on', !!sd);
   var mc = $('model-changed');
   mc.hidden = !scene.model_changed;
@@ -2370,7 +2421,11 @@ function secFinish() {
 
 function secTools(f) {
   var can = f && f.kind !== 'exploded' && f.kind !== 'detail';
-  $('sec-new').hidden = !can;
+  Array.prototype.forEach.call(document.querySelectorAll('[data-sec]'), function (b) {
+    if (!b.hasAttribute('data-title')) b.setAttribute('data-title', b.title);
+    b.disabled = !can;
+    b.title = can ? b.getAttribute('data-title') : f ? 'No section from this view' : 'Section view: select a view first';
+  });
   var s = f && f.section;
   $('sec-tools').hidden = !s;
   if (!s) return;
@@ -2480,7 +2535,8 @@ function notePanel() {
   var n = noteById(selNote);
   if (!n) { selNote = null; $('note-tools').hidden = true; return; }
   $('note-tools').hidden = false;
-  $('note-text').textContent = n.text + (n.leader ? (n.tied ? '\nLeader tied to the model (' + (n.on === 'point' ? 'on a face' : 'on ' + n.on) + ').' : '\nLeader not on a view.') : '\nNo leader.');
+  $('note-text').textContent = n.leader ? (n.tied ? 'Leader on ' + (n.on === 'point' ? 'a face' : n.on) : 'Leader not on a view') : 'No leader';
+  $('note-text').title = n.text;
   if (document.activeElement !== $('note-h')) $('note-h').value = n.h;
   if (document.activeElement !== $('note-w')) $('note-w').value = n.width;
   $('note-leader').disabled = !n.leader;
@@ -2854,7 +2910,7 @@ function sheetMenu(svg, e) {
   if (dimHit) {
     var id = dimHit.getAttribute('data-dim');
     items.push('<div class="ctx-head">Dimension</div>');
-    add('Properties…', function () { selDim = id; dimPanel(); draw(); });
+    add('Properties…', function () { selDim = id; draw(); showTab('props', true); });
     add('Delete', function () { selDim = id; dimDelete(); });
   } else if (noteHit) {
     var nid = noteHit.getAttribute('data-note');
@@ -2870,7 +2926,7 @@ function sheetMenu(svg, e) {
      ['right', 'Project view right']].forEach(function (s) {
       add(s[1], function () { run('project_view', {id: vid, side: s[0]}); }, sides.indexOf(s[0]) < 0);
     });
-    add('Section view…', function () { run('select_view', {id: vid}, function () { say('Section view: pick a cut type under the view settings, then draw the cut.'); }); },
+    add('Section view…', function () { run('select_view', {id: vid}, function () { say('Pick a Section view tool in the toolbar, then draw the cut.'); }); },
         f.kind === 'exploded' || f.kind === 'detail');
     (scene.ordinates || []).filter(function (o) { return o.hidden && o.view === vid; }).forEach(function (o) {
       add('Show ' + (o.name ? o.name + ' ' : '') + o.text, function () { run('part_dimensions', {id: o.id, axis: o.axis, at: o.at, hidden: false}); });
@@ -3034,13 +3090,14 @@ function revPanel() {
   ul.innerHTML = '';
   info.missing.forEach(function (l) {
     var li = document.createElement('li');
-    li.textContent = 'Rev ' + l + ' has no rev marker. Save to vault is blocked until it has one.';
+    li.textContent = 'Rev ' + l + ' needs a rev marker';
+    li.title = 'Save to vault is blocked until it has one';
     ul.appendChild(li);
   });
   var m = revMarkById(selRev);
   if (!m) selRev = null;
   $('rev-mark-tools').hidden = !m;
-  if (m) $('rev-mark-text').textContent = 'Rev ' + m.rev + ' marker' + (m.pin ? ', follows its ' + ({balloon: 'balloon', bom: 'BOM row', note: 'note', view: 'view'}[m.pin] || m.pin) : ', on the sheet') + '. Drag to move it.';
+  if (m) $('rev-mark-text').textContent = 'Rev ' + m.rev + ' marker' + (m.pin ? ', follows its ' + ({balloon: 'balloon', bom: 'BOM row', note: 'note', view: 'view'}[m.pin] || m.pin) : '');
 }
 
 function revStart() {
@@ -3082,10 +3139,12 @@ $('new-rev').addEventListener('click', function () {
     $('new-rev-by').value = info.by || '';
     $('new-rev-desc').value = '';
     $('new-rev-form').hidden = false;
+    showTab('sheet', true);
+    $('s-revs').open = true;
     ($('new-rev-by').value ? $('new-rev-desc') : $('new-rev-by')).focus();
   }).catch(showError);
 });
-$('new-rev-cancel').addEventListener('click', function () { $('new-rev-form').hidden = true; });
+$('new-rev-cancel').addEventListener('click', function () { $('new-rev-form').hidden = true; tabBack(); });
 $('new-rev-ok').addEventListener('click', function () {
   if (!$('new-rev-by').value.trim()) {
     say('Type your initials (2 to 4 letters) in By, then press OK.');
@@ -3094,6 +3153,7 @@ $('new-rev-ok').addEventListener('click', function () {
   }
   run('new_rev', {by: $('new-rev-by').value.trim(), desc: $('new-rev-desc').value}, function (r) {
     $('new-rev-form').hidden = true;
+    tabBack();
     if (r.needs_marker) {
       $('rev-mark-letter').value = r.rev;
       revStart();

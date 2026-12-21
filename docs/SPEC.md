@@ -85,7 +85,9 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
   isometric, trimetric, from the model's origin axes) and the design's own Fusion Named Views, drawn from the STEP by
   our engine in the background when the editor opens with the model; drag one onto any sheet (double-click: sheet
   middle). Any view that looks along one direction makes projected views on all four sides; isometric, trimetric,
-  detail and section views make none.
+  detail and section views make none. A picture shows the same visible and tangent lines as the placed view (ADR-163).
+- Editor screen (ADR-163): fixed top bar, tool ribbon, side tabs and bottom bar. Tools go grey, they never move or
+  disappear. Icons with short names, help in tooltips. No link lines on the sheet.
 
 ### Sheets
 
