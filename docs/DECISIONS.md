@@ -2672,3 +2672,29 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: square box (reads like a GD&T datum box, R4a backlog); hexagon.
 - Supersedes: the "both triangles" note of ADR-100.
 - Tests: `tests/test_annotation_shapes.py`. Render: project files `renders/2026-12-20-note-flag-shape/`.
+
+## ADR-155: Sheets 2 and on carry one thin strip; metric drawings print the ISO 2768 rows (2026-12-21, Daniel)
+- Status: Accepted. Built: `SRDrawing/sheet2d/formats.py` (`_continuation_template`, `block_rects`), `annotate.py`
+  (`ISO2768_ROWS`), `layoutcheck.py` and `commands.py` (the freed room).
+- Context: Daniel, 2026-12-21: "HB drawing templates updated. Make sure SR drawing gets those changes." Since the last
+  port (ADR-150) handbuilt-cad's sheet template changed twice: its DRAWING-RULES 58 (2026-12-17, Daniel chose to print
+  the ISO rows) and 98 (2026-12-21, his pick on that project's card T1, option B: the strip).
+- Decision:
+  - **Sheets 2 and on:** one strip, 10 mm tall and as wide as the tolerance and title blocks together, replaces both. It
+    holds the drawing number, scale, company, size and sheet number (the ASME Y14.1 continuation-sheet minimum, as
+    handbuilt-cad cites it) plus REV and UNITS, and `TOLERANCES + NOTES: SEE SHEET 1`. Views, tables and balloons may
+    use the room above it. The vault still stamps REV on every sheet (ADR-126).
+  - The strip says only `TOLERANCES: SEE SHEET 1` when sheet 1 has no notes or the sheet has its own notes block: our
+    notes belong to their sheet (ADR-098), which handbuilt-cad's do not.
+  - COMPANY is the logo picture or the plain name, as on sheet 1 (ADR-149).
+  - **Metric tolerance block:** `GENERAL TOLERANCES ISO 2768-m:` (or `-c`) and that class's rows from ISO 2768-1:1989
+    tables 1 to 3, so the reader needs no copy of the standard. An angle the engineer sets replaces the angle rows.
+  - A notes block with no notes prints no NOTES heading (handbuilt-cad rule 56).
+- Kept as ours: units from the model and DESCRIPTION (ADR-143), the full-width company row (ADR-149), SOURCE with the
+  full Fusion file name (ADR-143).
+- Not taken here: the sheet metal and weldment template (DRAWING-RULES 74-97, 99) and the part-drawing layout rules
+  (44-55, 62-73); see BACKLOG 2026-12-21.
+- Supersedes: ADR-150's "no mm rows and no angle line"; the two-row continuation block of ADR-062 / ADR-075.
+- Company continuation formats saved earlier keep their own layout until re-saved.
+- Tests: `tests/test_sheets_projection_detail.py`, `tests/test_details_tables_tiers.py`,
+  `tests/test_bom_continue_sheets.py`. Render: project files `renders/2026-12-21-hb-template/`.

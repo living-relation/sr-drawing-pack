@@ -91,8 +91,8 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 
 - Add or remove sheets.
 - Sheet 1 template: full title block and revision table. Only one sheet may use it.
-- Continuation template (sheet 2+): drawing number, description, scale, revision, sheet x of x, tolerance
-  block. No revision table. (Scale added by ADR-075.)
+- Continuation template (sheet 2+): one thin strip with company, drawing number, revision, size, scale, units, sheet x
+  of x, and a pointer to sheet 1 for the tolerances and notes. No revision table. (Scale: ADR-075; strip: ADR-155.)
 - All sheets share one sheet size and change size together.
 
 ### BOM
