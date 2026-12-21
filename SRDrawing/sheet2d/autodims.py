@@ -152,6 +152,12 @@ def place_text(lines, tip, right, occupied, bounds, min_dy=0.0):
     distance, a 10 mm penalty for the other side, 0.2 per mm up or down, 1000 per item the text covers, 150 per
     item the leader crosses). occupied: rectangles; bounds: (x0, y0, x1, y1) the text must stay inside. min_dy: the
     text sits at least this far above or below the tip, so the leader slants."""
+    best = best_text(lines, tip, right, occupied, bounds, min_dy)
+    return best[1:] if best else (tip[0] + 10.0, tip[1] + 10.0)
+
+
+def best_text(lines, tip, right, occupied, bounds, min_dy=0.0):
+    """(cost, x, y) of `place_text`'s spot, or None when the text fits nowhere inside the bounds."""
     spots = sorted(((math.hypot(dx, dy) + (0 if go_right == right else 10) + abs(dy) * 0.2, dx, dy, go_right)
                     for dx in LEADER_DX for dy in LEADER_DY if abs(dy) >= min_dy for go_right in (True, False)),
                    key=lambda spot: spot[0])
@@ -174,4 +180,4 @@ def place_text(lines, tip, right, occupied, bounds, min_dy=0.0):
                           and leader[1] <= r[3] and _seg_hits(tip, (tx, ty), r))
         if best is None or cost < best[0]:
             best = (cost, tx, ty)
-    return (best[1], best[2]) if best else (tip[0] + 10.0, tip[1] + 10.0)
+    return best

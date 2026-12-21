@@ -21,14 +21,17 @@ SHEET = 'dims'
 VIEWS = (('front', 'd_front'), ('top', 'd_top'), ('right', 'd_right'))
 TABLE_FROM = 6
 MAX_EDGES = 12          # straight-edge ordinates per axis of a view; the 3D model defines the rest (rule 64)
-MAX_ROUNDS = 8          # corner radius callouts per view
+MAX_ROUNDS = 6          # corner radius callouts per view
+TRY = 6                 # members of a group tried for its callout
+MIN_ROUND = 1.0         # sheet mm: a corner radius drawn smaller than this gets no callout
+NEAR = 0.3              # model mm: an edge this close to a longer one, a hole or the view's end is an edge break
 ORD_H, ORD_STEP, ORD_OFF = 2.3, 3.5, 12.0
 MARGIN = 38.0           # ordinates below and left of a view
 CALLOUT = 44.0          # callout text right of a view
 ABOVE = 14.0
 AREA = (12.0, 30.0, 418.0, 266.0)
 TABLE_COLS = (13, 21, 21)
-TABLE_W, TABLE_ROWS = 60.0, 44
+TABLE_W = 60.0
 SAME = 0.02             # model mm: two distances this close are one
 NOTE = 'THE 3D MODEL DEFINES EVERY SIZE NOT SHOWN.'
 
@@ -152,11 +155,12 @@ def shown(geom, facts):
             continue
         m = (a['a0'] + a['a1']) / 2
         p = (a['c'][0] + a['r'] * math.cos(m), a['c'][1] + a['r'] * math.sin(m))
-        rows = groups.setdefault((f[3], round(a['r'], 2)), [])
+        key = next((k for k in groups if k[0] == f[3] and abs(k[1] - a['r']) < 0.015), (f[3], round(a['r'], 2)))
+        rows = groups.setdefault(key, [])
         if not any(math.dist(p, q) < 0.05 for q in rows):
             rows.append(p)
     out['radii'] = [{'inside': k[0], 'r': k[1], 'at': pts} for k, pts in
-                    sorted(groups.items(), key=lambda kv: (-len(kv[1]), -kv[0][1]))[:MAX_ROUNDS]]
+                    sorted(groups.items(), key=lambda kv: (-len(kv[1]), -kv[0][1]))]
     out['edges'] = _edge_positions(geom, segs, out['slots'], facts['sides'])
     return out
 
@@ -247,7 +251,8 @@ def ordinates(parts):
         for k in (0, 1):
             ax = _model_axis(place, k)
             rows = [(h['c'][k], 'HOLE') for h in what['holes'] if h['g'] not in skip]
-            rows += [(b['c'][k], 'BOSS') for b in what['bosses']]
+            wide = min(ext[1] - ext[0], ext[3] - ext[2])
+            rows += [(b['c'][k], 'BOSS' if 2 * b['r'] < 0.98 * wide else 'CENTER') for b in what['bosses']]
             rows += [(c[k], 'SLOT') for s in what['slots'] for c in s['ends']]
             edges = []
             for at, L in what['edges'][k]:
@@ -258,12 +263,18 @@ def ordinates(parts):
                         continue
                 edges.append((L, at))
             edges.sort(reverse=True)
-            rows += [(at, 'EDGE') for _L, at in edges[:MAX_EDGES]]
+            kept = [ext[2 * k], ext[2 * k + 1]] + [at for at, _n in rows]
+            named = [at for _L, at in edges if any(abs(at - at0) < SAME * 2 for at0, _n in rows)]
+            rows += [(at, 'EDGE') for at in named]
+            for _L, at in edges:
+                if len(kept) < MAX_EDGES + 2 + len(rows) and all(abs(at - o) >= NEAR for o in kept):
+                    kept.append(at)
+                    rows.append((at, 'EDGE'))
             merged = []
             for at, name in sorted(rows, key=lambda r: r[0]):
                 if merged and at - merged[-1]['at'] < SAME * 2:
                     if name not in merged[-1]['auto'].split('/'):
-                        both = [n for n in ('HOLE', 'SLOT', 'BOSS', 'EDGE') if n in merged[-1]['auto'].split('/') + [name]]
+                        both = [n for n in ('HOLE', 'SLOT', 'BOSS', 'CENTER', 'EDGE') if n in merged[-1]['auto'].split('/') + [name]]
                         merged[-1]['auto'] = '/'.join(both)
                 else:
                     merged.append({'at': at, 'auto': name})
@@ -325,8 +336,9 @@ def _view_box(place):
     return to_sheet(place, u0, v0) + to_sheet(place, u1, v1)
 
 
-def round_notes(what, units):
-    """[(text, model point, radius drawn there)] for the slots, bosses and corner radii of a view."""
+def round_notes(what, units, scale=None):
+    """[(text, model point, radius drawn there)] for the slots, bosses and corner radii of a view. scale:
+    leave out the radii too small to see at it."""
     out = []
     size = {}
     for s in what['slots']:
@@ -338,7 +350,8 @@ def round_notes(what, units):
         size.setdefault(round(b['r'], 2), []).append(b)
     for r, rows in sorted(size.items()):
         out.append((_times(rows) + DIA + num(2 * r, units), [b['c'] for b in rows], r))
-    for g in what['radii']:
+    seen = [g for g in what['radii'] if scale is None or g['r'] * scale >= MIN_ROUND]
+    for g in seen[:MAX_ROUNDS]:
         out.append((_times(g['at']) + 'R%s %s' % (num(g['r'], units), 'INSIDE' if g['inside'] else 'OUTSIDE'), g['at'], 0.0))
     return out
 
@@ -367,8 +380,15 @@ def _line_boxes(place):
         if r['kind'] == 'circle':
             c = to_sheet(place, *r['c'])
             d = r['r'] * place['s'] + 2.0
-            if d < 20.0:
+            if d < 8.0:
                 out.append((c[0] - d, c[1] - d, c[0] + d, c[1] + d))
+                continue
+        if r['kind'] in ('circle', 'arc'):      # small boxes along the curve
+            a0, a1 = (0.0, 2 * math.pi) if r['kind'] == 'circle' else (r['a0'], r['a1'])
+            n = max(2, int(abs(a1 - a0) * r['r'] * place['s'] / 4.0))
+            pts = [to_sheet(place, r['c'][0] + r['r'] * math.cos(a0 + (a1 - a0) * i / n),
+                            r['c'][1] + r['r'] * math.sin(a0 + (a1 - a0) * i / n)) for i in range(n + 1)]
+            out += [(min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])) for a, b in zip(pts, pts[1:])]
     return out
 
 
@@ -379,14 +399,27 @@ def _leader_boxes(p, q):
     return [(min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])) for a, b in zip(pts, pts[1:])]
 
 
-def _tip(points, r, place):
-    """(sheet point, True when the text goes right) of the member of a group nearest the view's upper right."""
+def _tips(points, r, place):
+    """[(sheet point, True when the text goes right, radius on the sheet)] of the members of a group, the ones nearest
+    the view's upper right first."""
     from .anchors import to_sheet
     x0, y0, x1, y1 = _view_box(place)
     mid = ((x0 + x1) / 2, (y0 + y1) / 2)
-    pts = [to_sheet(place, *p) for p in points]
-    p = max(pts, key=lambda q: (q[0] - mid[0]) + 0.6 * (q[1] - mid[1]))
-    return p, p[0] >= mid[0] - 0.01, r * place['s']
+    pts = sorted((to_sheet(place, *p) for p in points), key=lambda q: mid[0] - q[0] + 0.6 * (mid[1] - q[1]))
+    return [(p, p[0] >= mid[0] - 0.01, r * place['s']) for p in pts]
+
+
+def _place(lines, tips, taken, bounds):
+    """(tip, (x, y)) of one callout: of the first members of the group, the one whose text and leader cross least."""
+    from .autodims import best_text
+    best = None
+    for i, (tip, right, rad) in enumerate(tips[:TRY]):
+        got = best_text(lines, tip, right, taken, bounds, min_dy=min(rad, 20.0) + 4.0)
+        if got and (best is None or got[0] + 5.0 * i < best[0]):
+            best = (got[0] + 5.0 * i, tips[i], got[1:])
+        if best and best[0] < 100.0:        # clear of everything
+            break
+    return best[1:] if best else (tips[0], (tips[0][0][0] + 10.0, tips[0][0][1] + 10.0))
 
 
 def blocked(doc, sheet, parts=None):
@@ -410,7 +443,7 @@ def blocked(doc, sheet, parts=None):
                            (box[0], box[1] - ORD_OFF, box[2], box[1] - 0.5))
         out += _line_boxes(place)
     for part in _tables(doc, sheet, parts):
-        out.append(part['box'])
+        out += part['boxes']
     for el in sheet.get('elements') or []:
         if el.get('type') in ('hole', 'dim', 'text_note', 'balloon', 'note_flag', 'rev_mark'):
             b = element_box(doc, el)
@@ -427,9 +460,9 @@ _PLACED = {}
 
 def _callouts(doc, sheet, parts):
     """{part_dims id: [(text, tip, (x, y))]}, worked out once per state of the sheet."""
-    from .autodims import _text_box, place_text
+    from .autodims import _text_box
     units = doc.properties.get('units') or 'mm'
-    jobs = [(el['id'], text, pts, r, place) for el, _v, place, what in parts for text, pts, r in round_notes(what, units)]
+    jobs = [(el['id'], text, pts, r, place) for el, _v, place, what in parts for text, pts, r in round_notes(what, units, place['s'])]
     if not jobs:
         return {}
     holes = [(e.get('id'), e.get('x'), e.get('y'), len(e.get('extra') or ()), e.get('count')) for e in sheet['elements']
@@ -440,11 +473,10 @@ def _callouts(doc, sheet, parts):
         return _PLACED[key]
     taken, bounds = blocked(doc, sheet, parts)
     out = {}
-    tips = [_tip(pts, r, place) for _i, _t, pts, r, place in jobs]
-    ends = [(t[0][0] - 2.5, t[0][1] - 2.5, t[0][0] + 2.5, t[0][1] + 2.5) for t in tips]
-    for n, (ident, text, _pts, _r, _place) in enumerate(jobs):
-        tip, right, rad = tips[n]
-        x, y = place_text([text], tip, right, taken + ends[:n] + ends[n + 1:], bounds, min_dy=min(rad, 20.0) + 4.0)
+    tips = [_tips(pts, r, place) for _i, _t, pts, r, place in jobs]
+    ends = [(t[0][0][0] - 2.5, t[0][0][1] - 2.5, t[0][0][0] + 2.5, t[0][0][1] + 2.5) for t in tips]
+    for n, (ident, text, _pts, _r, _at) in enumerate(jobs):
+        (tip, _right, rad), (x, y) = _place([text], tips[n], taken + ends[:n] + ends[n + 1:], bounds)
         taken.append(_text_box([text], x, y, tip[0] <= x))
         taken += _leader_boxes(tip, (x, y))
         L = max(math.hypot(x - tip[0], y - tip[1]), 1e-9)
@@ -456,58 +488,133 @@ def _callouts(doc, sheet, parts):
 
 
 # ---------------------------------------------------------------- hole tables
-def _tables(doc, sheet, parts):
-    """[{'view', 'letters': {group: letter}, 'rows', 'sizes', 'x', 'y', 'box'}] stacked from the top right."""
+def _table_specs(views, units):
+    """([table], columns) for views [(view id, its facts, what it shows, geometry)]: every table with its rows cut up
+    into pieces that fit, 'spots' [(column, top)] of the pieces, 'low' the top of its size lines."""
     from .flatsheet import ROW_H, _letter
-    units = doc.properties.get('units') or 'mm'
     names = {'d_' + n: n.upper() for n, _i in VIEWS}
-    out, letter, y, n_cols = [], 0, AREA[3] - 4.0, 0
-    for el, _view, place, what in parts:
+    out, letter = [], 0
+    top, bottom = AREA[3] - 4.0, AREA[1]
+    col, y = 0, top
+    for ident, facts, what, geom in views:
         groups = sorted(tabled(what))
         if not groups:
             continue
-        ext = place['geom']['extent']
+        ext = geom['extent']
         rows, sizes, tags = [], [], []
         for g in groups:
             t = _letter(letter)
             letter += 1
-            hs = sorted((h['c'] for h in what['holes'] if h['g'] == g), key=lambda c: (round(c[1], 2), c[0]))
-            for i, c in enumerate(hs, 1):
+            hs = sorted((h for h in what['holes'] if h['g'] == g), key=lambda h: (round(h['c'][1], 2), h['c'][0]))
+            for i, h in enumerate(hs, 1):
                 tag = '%s%d' % (t, i)
-                rows.append([tag, num(c[0] - ext[0], units), num(c[1] - ext[2], units)])
-                tags.append((tag, c))
-            sizes.append('%s1 - %s%d: %s' % (t, t, len(hs), ' '.join(hole_note(el['groups'][g], units))))
-        cols = [rows[i:i + TABLE_ROWS] for i in range(0, len(rows), TABLE_ROWS)]
-        out.append({'view': el['view'], 'title': 'HOLE TABLE, %s VIEW' % names.get(el['view'], ''), 'cols': cols,
-                    'sizes': sizes, 'tags': tags, 'place': place})
-        n_cols = max(n_cols, len(cols))
-    x = AREA[2] - n_cols * TABLE_W + 5.0
+                rows.append([tag, num(h['c'][0] - ext[0], units), num(h['c'][1] - ext[2], units)])
+                tags.append((tag, h['c'], h['r']))
+            sizes += _wrap('%s1 - %s%d:' % (t, t, len(hs)), hole_note(facts['groups'][g], units))
+        t = {'view': ident, 'title': 'HOLE TABLE, %s VIEW' % names.get(ident, ''), 'cols': [], 'spots': [], 'sizes': sizes,
+             'tags': tags, 'low': 0.0}
+        foot = 1.5 + 3.8 * len(sizes)
+        while rows:
+            need = ROW_H * (2 + len(rows)) + foot
+            fit = int((y - bottom) / ROW_H) - 2
+            if need > y - bottom and y < top and (fit < 6 or need <= top - bottom):
+                col, y = col + 1, top
+                continue
+            n = len(rows) if need <= y - bottom else max(1, min(fit, len(rows) - 1))
+            t['cols'].append(rows[:n])
+            t['spots'].append((col, y))
+            rows = rows[n:]
+            y -= ROW_H * (2 + n)
+            if rows:
+                col, y = col + 1, top
+        t['low'] = y
+        y -= foot + 6.0
+        out.append(t)
+    return out, (col + 1 if out else 0)
+
+
+def _wrap(head, notes):
+    """The size of a table's holes on lines no wider than the table."""
+    lines, line = [], head
+    for word in ' '.join(notes).replace('⌴ ', '⌴~').replace('⌵ ', '⌵~').replace('↧ ', '↧~').split(' '):
+        if text_width_mm(line + ' ' + word, 2.2) > TABLE_W - 7.0:
+            lines.append(line)
+            line = '   '
+        line += ' ' + word
+    return [t.replace('~', ' ') for t in lines + [line]]
+
+
+def _tables(doc, sheet, parts):
+    """The hole tables of a sheet as `_table_specs` gives them, placed: 'at' [(x, y)] of the pieces, 'boxes'."""
+    from .flatsheet import ROW_H
+    out, n_cols = _table_specs([(el['view'], el, what, place['geom']) for el, _v, place, what in parts],
+                               doc.properties.get('units') or 'mm')
+    x0 = AREA[2] - n_cols * TABLE_W + 5.0
+    places = {el['view']: place for el, _v, place, _w in parts}
     for t in out:
-        t['x'], t['y'] = x, y
-        y -= ROW_H * (2 + len(t['cols'][0])) + 1.5 + 3.8 * len(t['sizes']) + 6.0
-        t['box'] = (x - 1.0, y + 4.0, AREA[2], t['y'] + 1.0)
+        t['place'] = places[t['view']]
+        t['at'] = [(x0 + c * TABLE_W, y) for c, y in t['spots']]
+        t['boxes'] = [(x - 1.0, y - ROW_H * (2 + len(rows)), x + TABLE_W - 4.0, y + 1.0)
+                      for (x, y), rows in zip(t['at'], t['cols'])]
+        x = t['at'][-1][0]
+        t['boxes'].append((x - 1.0, t['low'] - 1.5 - 3.8 * len(t['sizes']), x + TABLE_W - 4.0, t['low']))
+    return out
+
+
+def _tag_spots(table):
+    """[(tag, x, y, height)]: each hole's tag beside its rim, off the other holes and tags; smaller where it is
+    crowded."""
+    from .anchors import to_sheet
+    s = table['place']['s']
+    at = [(tag, to_sheet(table['place'], *c), r * s) for tag, c, r in table['tags']]
+    cells = {}
+
+    def add(b):
+        for i in range(int(b[0] // 10), int(b[2] // 10) + 1):
+            for j in range(int(b[1] // 10), int(b[3] // 10) + 1):
+                cells.setdefault((i, j), []).append(b)
+
+    def hits(b):
+        near = {q for i in range(int(b[0] // 10), int(b[2] // 10) + 1) for j in range(int(b[1] // 10), int(b[3] // 10) + 1)
+                for q in cells.get((i, j), ())}
+        return sum(1 for q in near if b[0] < q[2] and q[0] < b[2] and b[1] < q[3] and q[1] < b[3])
+    for _t, p, r in at:
+        add((p[0] - r, p[1] - r, p[0] + r, p[1] + r))
+    out = []
+    for tag, p, r in at:
+        best = None
+        for h in (2.0, 1.6, 1.3):
+            w, d, e = text_width_mm(tag, h), 0.71 * r + 0.4, r + 0.5
+            for x, y in ((p[0] + d, p[1] + d), (p[0] - d - w, p[1] + d), (p[0] + d, p[1] - d - h), (p[0] - d - w, p[1] - d - h),
+                         (p[0] - w / 2, p[1] + e), (p[0] - w / 2, p[1] - e - h), (p[0] + e, p[1] - h / 2),
+                         (p[0] - e - w, p[1] - h / 2)):
+                n = hits((x, y, x + w, y + h))
+                if best is None or n < best[0]:
+                    best = (n, x, y, w, h)
+            if best[0] == 0:
+                break
+        _n, x, y, w, h = best
+        add((x, y, x + w, y + h))
+        out.append((tag, x, y, h))
     return out
 
 
 def draw_item(sh, doc, sheet, el):
     """One part_dims (a view's ordinates and callouts) or the sheet's part_tables (hole tables and the note)."""
     from .canvas import draw_hole_callout
-    from .flatsheet import ROW_H, draw_table
+    from .flatsheet import draw_table
     parts = _sheet_parts(doc, sheet)
     units = doc.properties.get('units') or 'mm'
     if el.get('type') == 'part_tables':
-        from .anchors import to_sheet
+        from .symbols import draw_lines
         for t in _tables(doc, sheet, parts):
-            low = t['y']
-            for i, rows in enumerate(t['cols']):
-                low = min(low, draw_table(sh, t['x'] + i * TABLE_W, t['y'], TABLE_COLS, ['TAG', 'X LOC', 'Y LOC'], rows,
-                                          title=t['title'] if i == 0 else 'CONTINUED'))
+            for i, ((x, y), rows) in enumerate(zip(t['at'], t['cols'])):
+                draw_table(sh, x, y, TABLE_COLS, ['TAG', 'X LOC', 'Y LOC'], rows,
+                           title=t['title'] if i == 0 else 'CONTINUED')
             for i, line in enumerate(t['sizes']):
-                from .symbols import draw_lines
-                draw_lines(sh, t['x'], low - 1.5 - 3.8 * i, [line], 2.2, va='top')
-            for tag, c in t['tags']:
-                p = to_sheet(t['place'], *c)
-                sh.txt(p[0] + 1.4, p[1] + 1.4, tag, h=2.0, ha='left', va='bottom')
+                draw_lines(sh, t['at'][-1][0], t['low'] - 1.5 - 3.8 * i, [line], 2.2, va='top')
+            for tag, x, y, h in _tag_spots(t):
+                sh.txt(x, y, tag, h=h, ha='left', va='bottom')
         if parts:
             sh.txt(14.0, 22.0 + (7.0 if doc.draft else 0.0), NOTE, h=ORD_H, ha='left', va='bottom')
         return
@@ -637,8 +744,7 @@ def build(doc, features, rounds):
     _count_unseen(doc, features, rounds, {c[0] for c in chosen.values()})
     if not chosen:
         return False
-    rows = [sum(1 for h in c[4]['holes'] if h['g'] in tabled(c[4])) for c in chosen.values()]
-    table_w = TABLE_W * max([-(-n // TABLE_ROWS) for n in rows] or [0])
+    table_w = TABLE_W * _table_specs([(c[0], c[3], c[4], c[2]) for c in chosen.values()], doc.properties.get('units') or 'mm')[1]
     projection = projection_of(doc)
     sizes = {n: (c[2]['extent'][1] - c[2]['extent'][0], c[2]['extent'][3] - c[2]['extent'][2]) for n, c in chosen.items()}
     _s, label, frames = _frames(sizes, projection, table_w)
@@ -664,7 +770,6 @@ def place_hole_callouts(doc, sheet):
     that already have (or once had) one are left alone, so a callout the engineer deleted stays deleted."""
     from . import anchors as A
     from .annotate import hole_callout_lines
-    from .autodims import place_text
     from .layoutcheck import element_box
     from .smartdim import _hole_callout
     parts = _sheet_parts(doc, sheet)
@@ -683,9 +788,9 @@ def place_hole_callouts(doc, sheet):
                 continue
             if taken is None:
                 taken, bounds = blocked(doc, sheet, parts)
-            tip, right, rad = _tip([h['c'] for h in holes], holes[0]['r'], place)
+            tips = _tips([h['c'] for h in holes], holes[0]['r'], place)
             lines = hole_callout_lines({'feature': rec, 'count': len(holes), 'dia': rec['dia']}, doc.hole_tol, doc.properties)
-            x, y = place_text(lines, tip, right, taken, bounds, min_dy=min(rad, 20.0) + 4.0)
+            (tip, _right, _rad), (x, y) = _place(lines, tips, taken, bounds)
             u, v = A.to_model(place, *tip)
             h = min(holes, key=lambda q: math.dist(q['c'], (u, v)))
             circle = {'kind': 'circle', 'u': h['c'][0], 'v': h['c'][1], 'r': h['r']}
@@ -728,7 +833,7 @@ def edit(doc, args):
 
 
 def warnings(doc):
-    """Drawing checks: holes no view shows, names whose distance is gone, tables too long for the sheet."""
+    """Drawing checks: holes no view shows, names whose distance is gone, tables over a view."""
     out, missed = [], int(doc.properties.get('unseen_holes') or 0)
     sheet = next((s for s in doc.sheets if s.get('id') == SHEET), None)
     parts = _sheet_parts(doc, sheet) if sheet is not None else []
@@ -746,6 +851,8 @@ def warnings(doc):
                 out.append('the dimension you %s at %s is gone from the model'
                            % ('named %s' % e['name'] if e.get('name') else 'hid', num(e['at'], units)))
     for t in _tables(doc, sheet, parts) if parts else []:
-        if t['box'][1] < 24.0:
-            out.append('the hole table of the %s runs off the sheet' % t['title'].split(', ')[-1].lower())
+        if any(b[0] < v[2] and v[0] < b[2] and b[1] < v[3] and v[1] < b[3] for b in t['boxes'] for v in
+               [_view_box(place) for _e, _v, place, _w in parts]):
+            out.append('the hole table of the %s covers a view: move the view or give it a smaller scale'
+                       % t['title'].split(', ')[-1].lower())
     return out

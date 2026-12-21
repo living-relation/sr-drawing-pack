@@ -110,7 +110,9 @@ def analyze(solid):
         for f in cyls:
             k = round(f['r'], 3)
             s = segs.setdefault(k, [f['t0'], f['t1'], 0.0])
-            s[0], s[1], s[2] = min(s[0], f['t0']), max(s[1], f['t1']), s[2] + f['span']
+            mid = (f['t0'] + f['t1']) / 2.0         # how far round it goes there: two slot ends in two walls are no hole
+            around = sum(o['span'] for o in cyls if round(o['r'], 3) == k and o['t0'] <= mid <= o['t1'])
+            s[0], s[1], s[2] = min(s[0], f['t0']), max(s[1], f['t1']), max(s[2], around)
         if not all(v[2] > 2 * math.pi - 0.05 for v in segs.values()):
             continue  # a part-round (a slot end or a fillet), not a hole
         cones = [(f['t0'], f['t1'], f['half']) for f in inward if f['kind'] == 'cone']
