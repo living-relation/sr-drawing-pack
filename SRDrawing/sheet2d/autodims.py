@@ -18,6 +18,7 @@ from .model import resolved_view, sheet_scale
 DIM_OFF = 9.0          # first dimension line this far from the view (handbuilt-cad `side_pos`)
 LEADER_DX = range(8, 150, 5)
 LEADER_DY = range(-100, 101, 4)
+LIGHT = 12.0
 TEXT_H = 2.5
 
 
@@ -156,8 +157,9 @@ def place_text(lines, tip, right, occupied, bounds, min_dy=0.0):
     return best[1:] if best else (tip[0] + 10.0, tip[1] + 10.0)
 
 
-def best_text(lines, tip, right, occupied, bounds, min_dy=0.0):
-    """(cost, x, y) of `place_text`'s spot, or None when the text fits nowhere inside the bounds."""
+def best_text(lines, tip, right, occupied, bounds, min_dy=0.0, light=()):
+    """(cost, x, y) of `place_text`'s spot, or None when the text fits nowhere inside the bounds.
+    light: rectangles the text keeps off too, that a leader may cross for LIGHT each."""
     spots = sorted(((math.hypot(dx, dy) + (0 if go_right == right else 10) + abs(dy) * 0.2, dx, dy, go_right)
                     for dx in LEADER_DX for dy in LEADER_DY if abs(dy) >= min_dy for go_right in (True, False)),
                    key=lambda spot: spot[0])
@@ -172,12 +174,14 @@ def best_text(lines, tip, right, occupied, bounds, min_dy=0.0):
         if box[0] < bounds[0] or box[1] < bounds[1] or box[2] > bounds[2] or box[3] > bounds[3]:
             continue
         grown = (box[0] - 1.5, box[1] - 1.5, box[2] + 1.5, box[3] + 1.5)
-        cost += 1000 * sum(1 for r in occupied if _hits(grown, r))
+        cost += 1000 * sum(1 for r in occupied if _hits(grown, r)) + 1000 * sum(1 for r in light if _hits(box, r))
         if best is not None and cost >= best[0]:
             continue
         leader = (min(tip[0], tx), min(tip[1], ty), max(tip[0], tx), max(tip[1], ty))
         cost += 150 * sum(1 for r in blocks if r[0] <= leader[2] and leader[0] <= r[2] and r[1] <= leader[3]
                           and leader[1] <= r[3] and _seg_hits(tip, (tx, ty), r))
+        cost += LIGHT * sum(1 for r in light if r[0] <= leader[2] and leader[0] <= r[2] and r[1] <= leader[3]
+                            and leader[1] <= r[3] and _seg_hits(tip, (tx, ty), r))
         if best is None or cost < best[0]:
             best = (cost, tx, ty)
     return best

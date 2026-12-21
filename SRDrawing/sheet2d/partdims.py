@@ -409,29 +409,29 @@ def _tips(points, r, place):
     return [(p, p[0] >= mid[0] - 0.01, r * place['s']) for p in pts]
 
 
-def _place(lines, tips, taken, bounds):
+def _place(lines, tips, taken, light, bounds):
     """(tip, (x, y)) of one callout: of the first members of the group, the one whose text and leader cross least."""
     from .autodims import best_text
     best = None
     for i, (tip, right, rad) in enumerate(tips[:TRY]):
-        got = best_text(lines, tip, right, taken, bounds, min_dy=min(rad, 20.0) + 4.0)
+        got = best_text(lines, tip, right, taken, bounds, min_dy=min(rad, 20.0) + 4.0, light=light)
         if got and (best is None or got[0] + 5.0 * i < best[0]):
             best = (got[0] + 5.0 * i, tips[i], got[1:])
-        if best and best[0] < 100.0:        # clear of everything
+        if best and best[0] < 60.0:         # near and clear
             break
     return best[1:] if best else (tips[0], (tips[0][0][0] + 10.0, tips[0][0][1] + 10.0))
 
 
 def blocked(doc, sheet, parts=None):
-    """(rectangles that callout text keeps off, bounds): ordinates, tables, view lines, the strip and every placed
-    callout."""
+    """(rectangles that callout text and leaders keep off, view lines, bounds): the first are ordinates, tables, the
+    strip and every placed callout; a leader may cross a view line where it must, text never sits on one."""
     from .canvas import Sheet
     from .layoutcheck import element_box, keepouts
     from .model import FRAME_MARGIN, _sheet_wh
     parts = _sheet_parts(doc, sheet) if parts is None else parts
     width, height = _sheet_wh(doc, sheet)
     units = doc.properties.get('units') or 'mm'
-    out = [r for _n, r in keepouts(doc, sheet, 1, width, height)]
+    out, light = [r for _n, r in keepouts(doc, sheet, 1, width, height)], []
     ords = ordinates(parts)
     for el, _view, place, _what in parts:
         box = _view_box(place)
@@ -441,9 +441,10 @@ def blocked(doc, sheet, parts=None):
             if hits:        # the lines from the view to the texts
                 out.append((box[0] - ORD_OFF, box[1], box[0] - 0.5, box[3]) if axis == 'v' else
                            (box[0], box[1] - ORD_OFF, box[2], box[1] - 0.5))
-        out += _line_boxes(place)
+        light += _line_boxes(place)
     for part in _tables(doc, sheet, parts):
         out += part['boxes']
+        out += [(x, y, x + text_width_mm(tag, h), y + h) for tag, x, y, h in _tag_spots(part)]
     for el in sheet.get('elements') or []:
         if el.get('type') in ('hole', 'dim', 'text_note', 'balloon', 'note_flag', 'rev_mark'):
             b = element_box(doc, el)
@@ -452,7 +453,7 @@ def blocked(doc, sheet, parts=None):
             if el['type'] == 'hole':
                 out += _leader_boxes((float(el['ax']), float(el['ay'])), (float(el['x']), float(el['y'])))
     m = FRAME_MARGIN + 1.0
-    return out, (m, m, width - m, height - m)
+    return out, light, (m, m, width - m, height - m)
 
 
 _PLACED = {}
@@ -471,12 +472,12 @@ def _callouts(doc, sheet, parts):
                                                                 for el, _v, place, _w in parts]))
     if key in _PLACED:
         return _PLACED[key]
-    taken, bounds = blocked(doc, sheet, parts)
+    taken, light, bounds = blocked(doc, sheet, parts)
     out = {}
     tips = [_tips(pts, r, place) for _i, _t, pts, r, place in jobs]
     ends = [(t[0][0][0] - 2.5, t[0][0][1] - 2.5, t[0][0][0] + 2.5, t[0][0][1] + 2.5) for t in tips]
     for n, (ident, text, _pts, _r, _at) in enumerate(jobs):
-        (tip, _right, rad), (x, y) = _place([text], tips[n], taken + ends[:n] + ends[n + 1:], bounds)
+        (tip, _right, rad), (x, y) = _place([text], tips[n], taken + ends[:n] + ends[n + 1:], light, bounds)
         taken.append(_text_box([text], x, y, tip[0] <= x))
         taken += _leader_boxes(tip, (x, y))
         L = max(math.hypot(x - tip[0], y - tip[1]), 1e-9)
@@ -579,7 +580,8 @@ def _tag_spots(table):
                 for q in cells.get((i, j), ())}
         return sum(1 for q in near if b[0] < q[2] and q[0] < b[2] and b[1] < q[3] and q[1] < b[3])
     for _t, p, r in at:
-        add((p[0] - r, p[1] - r, p[0] + r, p[1] + r))
+        q = 0.7 * r         # the square inside the rim: a tag may sit beside the round
+        add((p[0] - q, p[1] - q, p[0] + q, p[1] + q))
     out = []
     for tag, p, r in at:
         best = None
@@ -773,7 +775,7 @@ def place_hole_callouts(doc, sheet):
     from .layoutcheck import element_box
     from .smartdim import _hole_callout
     parts = _sheet_parts(doc, sheet)
-    taken = bounds = None
+    taken = light = bounds = None
     for el, view, place, what in parts:
         done = el.setdefault('called', [])
         have = [e for e in sheet['elements'] if e.get('type') == 'hole' and (e.get('bind') or {}).get('view') == view['id']]
@@ -787,10 +789,10 @@ def place_hole_callouts(doc, sheet):
             if any(_on_hole(e, holes) for e in have):
                 continue
             if taken is None:
-                taken, bounds = blocked(doc, sheet, parts)
+                taken, light, bounds = blocked(doc, sheet, parts)
             tips = _tips([h['c'] for h in holes], holes[0]['r'], place)
             lines = hole_callout_lines({'feature': rec, 'count': len(holes), 'dia': rec['dia']}, doc.hole_tol, doc.properties)
-            (tip, _right, _rad), (x, y) = _place(lines, tips, taken, bounds)
+            (tip, _right, _rad), (x, y) = _place(lines, tips, taken, light, bounds)
             u, v = A.to_model(place, *tip)
             h = min(holes, key=lambda q: math.dist(q['c'], (u, v)))
             circle = {'kind': 'circle', 'u': h['c'][0], 'v': h['c'][1], 'r': h['r']}
