@@ -38,6 +38,7 @@ def build_scene(document, sheet_id=None, selected_key=None):
     svg = render_svg(canvas.items, width, height, pieces, marks, _balloon_hits(doc, sheet))
     dims, callouts = _readouts(doc, sheet)
     from .partdims import readouts as ordinate_readouts     # ADR-160
+    from .weldment import summary as weldment_summary, symbols as weld_symbols     # ADR-161
     return {
         'ordinates': ordinate_readouts(doc, sheet),
         'sheet': {'id': sheet.get('id'), 'name': sheet.get('name') or '', 'width': width, 'height': height},
@@ -51,6 +52,8 @@ def build_scene(document, sheet_id=None, selected_key=None):
         'dimensions': dims,
         'callouts': callouts,
         'text_notes': _text_notes(sheet),
+        'welds': weld_symbols(doc, sheet),
+        'weldment': weldment_summary(doc),
         'views': _views(doc, sheet),
         'revisions': _revisions(doc, sheet),
     }
@@ -116,13 +119,15 @@ def piece_geometry(doc, sheet_id):
         break
     rows = {r.get('key'): r for r in doc.bom}
     out = []
+    from .weldment import table as cut_table
+    cut = cut_table(doc.properties)
     for seg in layout['segments']:
         if seg.get('sheet') != sheet_id or not seg.get('rows'):
             continue
         el = regions.get(seg.get('id')) or {}
         continued = bool(seg.get('continued'))
         h = _bom_text_h(el, first, continued)
-        colw = _bom_colw(el, first, continued)
+        colw = _bom_colw(el, first, continued, cut)
         x1 = float(seg['x1'])
         top = float(seg['ytop'])
         x0 = x1 - sum(colw)
@@ -131,7 +136,7 @@ def piece_geometry(doc, sheet_id):
         y = top - header
         for key in seg['rows']:
             row = rows.get(key) or {}
-            hh, _wrapped = bom_row_height(bom_row_cells(row), colw, h)
+            hh, _wrapped = bom_row_height(cut[3](row) if cut else bom_row_cells(row), colw, h)
             boxes.append({
                 'key': key,
                 'item': row.get('item'),
@@ -139,7 +144,7 @@ def piece_geometry(doc, sheet_id):
                 'desc': row.get('desc') or '',
                 'x0': x0, 'y0': y - hh, 'x1': x1, 'y1': y,
                 # The MFR P/N cell (column 5), its text height, and the ADR-134 marks the editor draws on it.
-                'mfr_x0': x0 + sum(colw[:4]), 'mfr_x1': x0 + sum(colw[:5]), 'text_h': h,
+                'mfr_x0': None if cut else x0 + sum(colw[:4]), 'mfr_x1': None if cut else x0 + sum(colw[:5]), 'text_h': h,
                 'mfr_edited': bool(row.get('mfr_edited')),
                 'review': (row.get('review') or {}).get('state'),
             })

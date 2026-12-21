@@ -330,11 +330,13 @@ def bom_header_height(h, continued):
     return band
 
 
-def draw_bom(sh, rows, el, continued):
-    """Draw one BOM segment. `rows` are already the rows that fit here."""
+def draw_bom(sh, rows, el, continued, cut=None):
+    """Draw one BOM segment. `rows` are already the rows that fit here. cut: a weldment's cut list columns
+    (`weldment.table`), printed instead of the BOM's."""
+    heads = cut[0] if cut else BOM_HEADS
     h = float(BOM_TEXT_MM if el.get('text_h') is None else el.get('text_h'))
     colw = el.get('colw')
-    colw = tuple(float(c) for c in (colw if colw and len(colw) == len(BOM_HEADS) else BOM_COLS))
+    colw = tuple(float(c) for c in (colw if colw and len(colw) == len(heads) else BOM_COLS))
     x1 = float(el['x1'])
     top = float(el['ytop'])
     x0 = x1 - sum(colw)
@@ -342,21 +344,21 @@ def draw_bom(sh, rows, el, continued):
     y = top
     if continued:
         sh.pl([(x0, y), (x1, y), (x1, y - rh), (x0, y - rh)], 'tb', closed=True)
-        sh.txt((x0 + x1) / 2, y - rh / 2, 'BILL OF MATERIALS (CONT.)', h=h, bold=True)
+        sh.txt((x0 + x1) / 2, y - rh / 2, 'CUT LIST (CONT.)' if cut else 'BILL OF MATERIALS (CONT.)', h=h, bold=True)
         y -= rh
     grid_top = y
     sh.pl([(x0, y), (x1, y), (x1, y - rh * 1.2), (x0, y - rh * 1.2)], 'tb', closed=True)
     xs = _edges(x0, colw)
-    for i, hd in enumerate(BOM_HEADS):
+    for i, hd in enumerate(heads):
         sh.txt((xs[i] + xs[i + 1]) / 2, y - rh * 0.6, hd, h=h, bold=True)
     y -= rh * 1.2
     for row in rows:
-        cells = bom_row_cells(row)
+        cells = cut[3](row) if cut else bom_row_cells(row)
         hh, wrapped = bom_row_height(cells, colw, h)
         sh.pl([(x0, y), (x1, y), (x1, y - hh), (x0, y - hh)], 'thin', closed=True)
         for i, lines in enumerate(wrapped):
             t = '\n'.join(lines)
-            if i < 2:
+            if i < 2 or (cut and i > 3):
                 sh.txt((xs[i] + xs[i + 1]) / 2, y - hh / 2, t, h=h)
             else:
                 sh.txt(xs[i] + 1, y - hh / 2, t, h=h, ha='left')

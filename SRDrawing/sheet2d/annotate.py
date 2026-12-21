@@ -98,7 +98,7 @@ def block_tiers(props):
     """The tiers in force for a drawing: its own, else the defaults for its units. A metric drawing, or one whose
     unit is not read yet, has none of its own: [] (ISO 2768 or nothing prints instead, ADR-150)."""
     tiers = props.get('tol_tiers')
-    if props.get('sheet_metal'):
+    if props.get('sheet_metal') or props.get('weldment'):
         return []               # the sheet metal block has no rows by decimals (ADR-158)
     if tiers:
         return normalize_tiers(tiers)
@@ -145,6 +145,9 @@ def block_text(props):
     Tiers set on the drawing print as rows in either unit."""
     from .sheetmetal import tol_text as sheet_metal_block
     block = sheet_metal_block(props)
+    if block is None:           # a weldment's is ISO 13920 (ADR-161)
+        from .weldment import tol_text as weldment_block
+        block = weldment_block(props)
     if block is not None:       # a sheet metal part has its own block, by cutting process (ADR-158)
         return block
     inch = units_key(props.get('units')) == 'in'
