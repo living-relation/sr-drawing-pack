@@ -33,15 +33,14 @@ def make(tmp_path, pn='PRT-0001', kind='PRT'):
     return h, files
 
 
-def test_default_outputs_by_part_type():
-    assert package.default_outputs('laser') == ['drawing_pdf']        # no engine DXF (ADR-127)
-    assert package.default_outputs('router') == ['drawing_pdf', 'nc']
-    assert package.default_outputs('print_fff') == ['drawing_pdf', 'gcode']
+def test_default_outputs_and_shop_file_roles():
+    assert package.default_outputs('part') == ['drawing_pdf']         # no engine DXF (ADR-127)
     assert package.default_outputs('assembly') == ['drawing_pdf', 'parts_list']
-    assert package.default_outputs('other') == ['drawing_pdf']
-    assert package.default_part_type('ASY') == 'assembly' and package.default_part_type('SUB') == 'assembly'
-    assert package.default_part_type('PRT') == 'other'
-    assert set(package.OUTSIDE_ROLES) == {'dxf', 'nc', 'gcode', 'print_3mf'}   # Fusion's DXF is attached, never made
+    assert package.by_role(['p.DXF', 'a.tap', 'b.gcode', 'c.gcode.3mf', 'd.mpf', 'setup.pdf', 'noext']) == {
+        'dxf': ['p.DXF'], 'nc': ['a.tap'], 'gcode': ['b.gcode'], 'print_3mf': ['c.gcode.3mf'],
+        'shop_file': ['d.mpf', 'setup.pdf', 'noext']}
+    assert package.by_role(None) == {}
+    assert set(package.OUTSIDE_ROLES) == {'dxf', 'nc', 'gcode', 'print_3mf', 'shop_file'}   # Fusion's DXF is attached, never made
 
 
 def test_role_accepts_only_its_file_types():

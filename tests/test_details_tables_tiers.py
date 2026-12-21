@@ -50,6 +50,8 @@ def test_default_tiers_by_units():
     assert 'ISO 2768-c' in A.block_text({'units': 'mm', 'part_type': 'print_fff'})
     assert 'ISO 2768-c' in A.block_text({'units': 'mm', 'part_type': 'printed'})   # pre-ADR-109 pick
     assert 'ISO 2768-m' in A.block_text({'units': 'mm', 'part_type': 'router'})
+    for note, cls in (('PROCESS: MJF, PA12', 'c'), ('PROCESS: 3D printed', 'c'), ('PROCESS: 5-AXIS MACHINED', 'm')):
+        assert 'ISO 2768-' + cls in A.block_text({'units': 'mm', 'process': note, 'part_type': 'print_mjf'})   # ADR-165
     own = A.block_text({'units': 'mm', 'tol_angle': 2})   # an angle the engineer set replaces the ISO angle rows
     assert 'ANGLES \u00b12\u00b0' in own and 'ANGLES:' not in own
     assert A.block_text({}) == 'INTERPRET PER ASME Y14.5-2018'

@@ -1,5 +1,5 @@
-"""ADR-162 (Daniel 2026-12-21): Save to vault shows sparkCAD's list every time it opens, guesses the part type from the
-model, and files are picked in Windows' own window, never typed as a path."""
+"""ADR-162 and ADR-165 (Daniel 2026-12-21): the process note is suggested from the model, Save to vault reads sparkCAD's
+list every time it opens, and files are picked in Windows' own window, never typed as a path."""
 import json
 import os
 import re
@@ -12,45 +12,41 @@ import pytest
 from drawing_editor import filedialog, server as srv
 from drawing_editor.session import Session
 from fake_vault import FakeVault
-from sheet2d.annotate import iso2768_class
 from sheet2d.sample import build_sample
-from srdp_lifecycle import flow, package, partguess, vault_client
+from srdp_lifecycle import flow, processnote, vault_client
 
-KEYS = [t['key'] for t in package.part_types_for('PRT')]
 LID = {'id': 'a', 'name': 'CPDM-ENC-102', 'part_number': 'PRT-0033', 'material': 'Aluminum 6061', 'is_root': True,
        'has_children': False, 'description': 'Lid | walls 3.0, draft 6; M4 heat-set inserts | material: MJF PA12'}
 
 
-def _key(**rec):
-    got = partguess.guess(rec, KEYS)
-    return got and got['key']
+def _note(flat=None, **rec):
+    got = processnote.suggest(rec, flat)
+    return got and got['text'].replace('PROCESS: ', '')
 
 
 def test_the_words_in_the_model_beat_its_material():
-    assert partguess.guess(LID, KEYS) == {'key': 'print_mjf', 'why': 'the description says "MJF"'}
-    assert _key(material='PA 12 - HP 3D High Reusability') == 'print_mjf'
-    assert _key(material='PLA') == 'print_fff' and _key(name='CLIP FDM') == 'print_fff'
-    assert _key(description='LASER CUT GUSSET') == 'laser' and _key(description='plasma-cut base') == 'plasma'
-    assert _key(description='TUBE LASER LEG') == 'tube_laser' and _key(description='CNC ROUTER, BIRCH') == 'router'
+    assert processnote.suggest(LID) == {'text': 'PROCESS: MJF, PA12', 'why': 'the description says "MJF"'}
+    assert _note(material='PA 12 - HP 3D High Reusability') == 'MJF, PA12'
+    assert _note(material='PLA') == 'FFF, PLA' and _note(name='CLIP FDM') == 'FFF'
+    assert _note(description='LASER CUT GUSSET') == 'LASER CUT' and _note(description='plasma-cut base') == 'PLASMA CUT'
+    assert _note(description='TUBE LASER CUT LEG') == 'TUBE LASER CUT' and _note(description='CNC ROUTER, BIRCH') == 'CNC ROUTED'
 
 
-@pytest.mark.parametrize('text', ['ROUTER MOUNT BRACKET', 'LASER HEAD COVER', 'PLASMA TORCH HOLDER', 'PLATE, BASE', ''])
-def test_a_part_named_after_a_machine_is_not_guessed(text):
-    assert _key(description=text, material='Steel') is None
+def test_any_process_and_more_than_one_can_be_named():
+    assert _note(description='5-axis machined manifold') == '5-AXIS MACHINED'
+    assert _note(description='Bracket, laser cut, then milled') == 'LASER CUT, CNC MACHINED'
+    assert _note(description='turned pin') == 'CNC TURNED'
 
 
-def test_shape_and_sheet_metal_are_used_when_no_words_say():
-    steel, ply = {'material': 'Steel'}, {'material': 'Plywood, Birch'}
-    assert partguess.guess(steel, KEYS, flat=3.0)['key'] == 'laser'
-    assert partguess.guess(ply, KEYS, flat=12.0)['key'] == 'router'
-    assert partguess.guess({'material': 'ABS Plastic'}, KEYS, flat=3.0) is None
-    assert partguess.guess(steel, KEYS, {'facts': {}, 'answers': {}})['key'] == 'laser'
-    assert partguess.guess(steel, KEYS, {'facts': {}, 'answers': {'cut': 'plasma'}})['key'] == 'plasma'
-    assert partguess.guess(steel, KEYS, {'facts': {}, 'answers': {'cut': 'punch'}}) is None
+@pytest.mark.parametrize('text', ['ROUTER MOUNT BRACKET', 'LASER HEAD COVER', 'PLASMA TORCH HOLDER', 'PLATE, BASE',
+                                  'MILLING FIXTURE', 'TURN KNOB', ''])
+def test_a_part_named_after_a_machine_gets_no_suggestion(text):
+    assert _note(description=text, material='Steel') is None
 
 
-def test_a_guess_sparkcad_does_not_offer_is_not_made():
-    assert partguess.guess(LID, ['laser', 'other']) is None
+def test_a_flat_plate_is_used_when_no_words_say():
+    assert _note(3.0, material='Steel') == 'LASER CUT' and _note(12.0, material='Plywood, Birch') == 'CNC ROUTED'
+    assert _note(3.0, material='ABS Plastic') is None and _note(material='Steel') is None
 
 
 def _session(monkeypatch, record=LID, kind='PRT', **kw):
@@ -58,36 +54,40 @@ def _session(monkeypatch, record=LID, kind='PRT', **kw):
     return Session(build_sample(), work={'folder': 'unused', 'records': [record]}, **kw)
 
 
-def test_the_window_shows_the_guess_and_the_wrong_material_until_a_pick(monkeypatch):
+def _tolerance(ses):
+    from sheet2d.annotate import iso2768_class
+    from sheet2d.model import DrawingDocument, props_with_process
+    return iso2768_class(props_with_process(DrawingDocument.from_dict(ses.doc)))
+
+
+def test_the_window_suggests_the_note_and_the_tolerance_follows_it(monkeypatch):
     ses = _session(monkeypatch)
     v = ses.scene()['vault']
-    assert v['part_type'] == 'print_mjf' and v['guess'] == 'the description says "MJF"'
-    assert 'Aluminum 6061' in v['material_warning']
-    assert iso2768_class(ses.doc['properties']) == 'c' and not ses.can_undo()
-    ses.command('set_part_type', {'part_type': 'router'})
+    assert ses.scene()['process'] == {'text': '', 'own': False, 'suggested': 'PROCESS: MJF, PA12', 'why': 'the description says "MJF"'}
+    assert 'Aluminum 6061' in v['material_warning'] and _tolerance(ses) == 'm' and not ses.can_undo()
+    ses.command('set_process', {'text': ses.scene()['process']['suggested']})
+    assert _tolerance(ses) == 'c' and ses.scene()['process']['text'] == 'PROCESS: MJF, PA12'
+    ses.command('set_process', {'text': '5-axis machined, then anodized'})
     v = ses.scene()['vault']
-    assert v['part_type'] == 'router' and v['guess'] == '' and v['material_warning'] == ''
-    assert iso2768_class(ses.doc['properties']) == 'm'
+    assert ses.scene()['process']['text'] == 'PROCESS: 5-axis machined, then anodized'
+    assert v['material_warning'] == '' and _tolerance(ses) == 'm'
+    assert sum('PROCESS' in n['text'] for n in ses.doc['notes']) == 1
+    ses.command('set_process', {'text': ''})
+    assert not any('PROCESS' in n['text'] for n in ses.doc['notes'])
 
 
-def test_an_assembly_is_never_guessed_from_its_words(monkeypatch):
-    ses = _session(monkeypatch, dict(LID, has_children=True), kind='ASY')
-    assert ses.scene()['vault']['part_type'] == 'assembly' and 'part_type_guess' not in ses.doc['properties']
+def test_a_process_typed_as_a_note_on_the_sheet_counts_and_is_not_doubled(monkeypatch):
+    ses = _session(monkeypatch)
+    ses.command('place_text_note', {'sheet': 's1', 'x': 20, 'y': 60, 'text': 'Process: SLS nylon'})
+    got = ses.scene()['process']
+    assert got['text'].strip() == 'Process: SLS nylon' and got['own'] and not got['suggested'] and _tolerance(ses) == 'c'
 
 
-def test_saving_accepts_the_guess_but_a_plain_other_stays_open(monkeypatch, tmp_path):
-    from drawing_editor import exports
-    sent = []
-    monkeypatch.setattr(exports, 'export_pdf', lambda doc, path: sent.append(doc['properties'].get('part_type')) or
-                        {'path': path})
-    monkeypatch.setattr(flow, 'save_to_vault', lambda *a, **k: sent.append(k['part_type']) or
-                        {'folder': 'f', 'message': 'ok', 'upload': None})
-    monkeypatch.setattr(Session, '_vault', lambda self, a: None)
-    for record, want in ((LID, ['print_mjf', 'print_mjf']), (dict(LID, description='LID'), [None, 'other'])):
-        ses = _session(monkeypatch, record, path=str(tmp_path / 'p.srdrawing'))
-        del sent[:]
-        ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
-        assert sent == want
+def test_an_assembly_and_a_sheet_metal_part_have_no_process_note_here(monkeypatch):
+    assert _session(monkeypatch, dict(LID, has_children=True), kind='ASY').scene()['process'] is None
+    ses = _session(monkeypatch)
+    ses.doc['properties']['sheet_metal'] = {'facts': {}, 'answers': {}}
+    assert ses._process() is None
 
 
 class _Gate(object):
@@ -114,9 +114,9 @@ def test_a_name_that_stops_the_save_is_said_when_the_window_opens(monkeypatch):
     assert _session(monkeypatch, dict(LID, name='PRT-0033 LID, ENCLOSURE')).scene()['vault']['blocked'] == []
 
 
-def test_a_part_with_a_bad_file_name_is_still_offered_part_types_only():
+def test_a_part_with_a_bad_file_name_is_still_a_part():
     ses = Session(build_sample(), work={'folder': 'unused', 'records': [LID]})
-    assert [k for k, _l in ses.scene()['vault']['part_types']] == KEYS
+    assert ses.scene()['vault']['part_types'] == [['part', 'Part']]
 
 
 def test_a_refused_save_keeps_the_window_open_with_the_reason():
@@ -134,7 +134,7 @@ def test_opening_the_window_reads_the_list_with_the_sign_in_from_fusion(monkeypa
     ses = _session(monkeypatch, access=_Gate(FakeVault(str(tmp_path / 'v'))))
     assert len(ses.vault_panel()['part_types']) == 2
     ses.command('open_vault_window')
-    assert [k for k, _l in ses.vault_panel()['part_types']] == KEYS and ses.vault_panel()['part_type'] == 'print_mjf'
+    assert ses.vault_panel()['part_types'] == [['part', 'Part']] and ses.vault_panel()['part_type'] == 'part'
 
 
 def test_a_kept_list_from_another_vault_is_never_shown(tmp_path):
@@ -151,16 +151,14 @@ def test_tests_never_touch_the_real_settings_folder():
 
 # ---- browsing ----
 
-def test_each_button_offers_its_own_file_types(monkeypatch):
+def test_a_shop_file_can_be_any_type(monkeypatch):
     asked = []
     monkeypatch.setattr(filedialog, 'ask', lambda title, filters, save=False, current=None:
                         asked.append((title, [p for _l, p in filters], save, current)) or 'C:\\x\\part')
-    assert filedialog.browse('print_3mf') == 'C:\\x\\part'
-    filedialog.browse('nc')
+    assert filedialog.browse('shop_file') == 'C:\\x\\part'
     filedialog.browse('open')
-    assert asked == [('3D print file', ['*.3mf'], False, None),
-                     ('CNC program', ['*.nc;*.ngc;*.tap;*.cnc'], False, None),
-                     ('Open a drawing', ['*.srdrawing', '*.json'], False, None)]
+    assert asked == [('Add a shop file', [], False, None), ('Open a drawing', ['*.srdrawing', '*.json'], False, None)]
+    assert filedialog.filter_text(()) == 'All files (*.*)\0*.*\0\0'
     with pytest.raises(ValueError):
         filedialog.browse('drawing_pdf')
 
@@ -196,10 +194,10 @@ def test_the_server_answers_the_path_and_only_to_a_signed_in_engineer(monkeypatc
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     url = 'http://127.0.0.1:%d' % httpd.server_address[1]
     try:
-        assert _post(url, {'for': 'print_3mf'}) == (200, {'path': 'C:\\jobs\\lid.3mf'})
+        assert _post(url, {'for': 'shop_file'}) == (200, {'path': 'C:\\jobs\\lid.3mf'})
         assert _post(url, {'for': 'nonsense'})[0] == 400
         monkeypatch.setattr(ses, 'can_view', lambda: False)
-        assert _post(url, {'for': 'print_3mf'})[0] == 403
+        assert _post(url, {'for': 'shop_file'})[0] == 403
     finally:
         httpd.shutdown()
         httpd.server_close()
@@ -209,7 +207,7 @@ def test_no_place_on_the_page_asks_for_a_typed_path():
     static = os.path.join(os.path.dirname(srv.__file__), 'static')
     text = ''.join(open(os.path.join(static, n), encoding='utf-8').read() for n in ('index.html', 'editor.js'))
     assert not re.search(r'full path[,)]|window\.prompt\([^)]*(path|file)', text, re.I)
-    assert "browse('open'" in text and "browse('save_as'" in text and 'data-browse=' in text
+    assert "browse('open'" in text and "browse('save_as'" in text and "browse('shop_file'" in text
 
 
 # ---- the shape, from a STEP (needs OCP) ----

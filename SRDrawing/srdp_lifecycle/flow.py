@@ -169,7 +169,7 @@ def handover_record(work):
                     render_mode=work.get('render_mode') or '')
 
 
-VAULT_SAVE_FIELDS = ('files', 'drawing_source', 'part_type', 'stamp_map')   # what each save writes again
+VAULT_SAVE_FIELDS = ('files', 'drawing_source', 'part_type', 'shop_files', 'stamp_map')   # what each save writes again
 OPEN_ROOT = 'vault-work'
 
 
@@ -217,14 +217,18 @@ def open_from_vault(client, part_number, root):
     return {'work': folder, 'drawing': paths[source], 'step': paths[step], 'message': message}
 
 
-def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=None, stamp_map=None):
+def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=None, stamp_map=None,
+                  shop_files=None):
     """Editor's Save to vault. `files` are the editor's outputs by role (drawing_pdf, drawing_source);
-    `attachments` the engineer's maker files (nc, gcode, print_3mf); `part_type` the Part type key picked in Save to vault
-    (sparkCAD's list, ADR-109), sent in the hand-over record. Builds the package folder, then uploads it through the
+    `attachments` the engineer's shop files by role (package.by_role); `part_type` the item's Part type key (sparkCAD's
+    list, ADR-109) and `shop_files` the engineer's answer about them (ADR-165), both sent in the hand-over record. Builds the package folder, then uploads it through the
     vault client. With no vault, or no upload call yet, the package folder is kept and the reason returned."""
     record = handover_record(work)
     if part_type:
         record['part_type'] = part_type
+    record.pop('shop_files', None)
+    if shop_files:
+        record['shop_files'] = shop_files
     record.pop('stamp_map', None)                # never an older save's boxes (ADR-126)
     if stamp_map:
         record['stamp_map'] = stamp_map

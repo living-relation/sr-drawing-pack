@@ -34,6 +34,7 @@ ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'dele
                 'delete_hole_callout', 'place_center_mark', 'delete_center_mark',
                 'place_bolt_circle', 'delete_bolt_circle',   # ADR-145
                 'sheet_metal',   # one answer: material, gauge, cut or mode (ADR-158)
+                'set_process',   # the process note, how the part is made (ADR-165)
                 'part_dimensions',   # rename or hide one dimension of the Dimensions sheet (ADR-160)
                 'weldment', 'place_weld', 'move_weld', 'delete_weld',   # ADR-161
                 'set_dimension_tol',   # ADR-146
@@ -73,7 +74,6 @@ class Session(object):
         self._open_doc(doc)
         self._refresh_bom()
         self._refresh_sheet_metal()
-        self._refresh_part_guess()
 
     # ---- state ----
     def _open_doc(self, doc):
@@ -634,7 +634,6 @@ class Session(object):
             self._open_doc(opened['document'])
             self._refresh_bom()
             self._refresh_sheet_metal()
-            self._refresh_part_guess()
             self.panel.start()
             self.explode.start()
             self.start_features()
@@ -653,6 +652,8 @@ class Session(object):
             return self._open_vault_window()
         if name == 'set_part_type':
             return self._set_part_type(a)
+        if name == 'set_shop_files':
+            return self._set_shop_files(a)
         raise ValueError('unknown command %r' % (name,))
 
     # ---- sign-in (ADR-128) ----
@@ -778,11 +779,10 @@ class Session(object):
         wanted = [r for r in (a.get('wanted') or ['drawing_pdf']) if r in package.CHECKLIST_ROLES]
         if 'drawing_source' not in wanted:
             wanted.append('drawing_source')      # ADR-112: always sent, so Open from vault can bring it back
-        ptype = self._part_type()
-        if self._part_guess():
-            # The window showed the guess, so saving accepts it: the drawing and its tolerance block keep it (ADR-162).
-            self.doc.setdefault('properties', {})['part_type'] = ptype
-            self.dirty = True
+        shop = [p for p in a.get('shop_files') or [] if p] if self._kind() == 'PRT' else []
+        wanted = [r for r in wanted if r not in package.OUTSIDE_ROLES]
+        attachments = package.by_role(shop)
+        wanted += attachments
         files = {}
         if 'drawing_source' in wanted:
             # First, so a numbered draft is renamed before the PDF is named beside it.
@@ -802,12 +802,11 @@ class Session(object):
         if 'parts_list' in wanted:
             files['parts_list'] = exports.write_parts_list(vault_doc, self._beside('.parts-list.csv'))['path']
         note = self._explode_pair(files)
-        attachments = {r: p for r, p in (a.get('attachments') or {}).items() if r in package.OUTSIDE_ROLES and p}
         out_root = os.path.join(self.work['folder'], 'packages')
         try:
             client = self._vault(a)
             res = flow.save_to_vault(self.work, files, wanted, attachments, out_root, client,
-                                     part_type=ptype, stamp_map=stampmap.stamp_map(
+                                     part_type=self._part_type(), shop_files=self._shop_files(), stamp_map=stampmap.stamp_map(
                                          DrawingDocument.from_dict(vault_doc)))
         except vault_client.VaultUnavailable as e:
             self._session_gone(e)
@@ -885,55 +884,67 @@ class Session(object):
             return doc, {'part_type': value}
         return self._edit(change)
 
+    def _set_shop_files(self, a):
+        """The one question before Submit (E8a, ADR-165): the part's shop files are attached, coming later or not
+        needed. Kept in the drawing (properties.shop_files), one undo step."""
+        from srdp_lifecycle import package
+        value = package.check_shop_files(a.get('answer'))
+
+        def change(doc):
+            doc.setdefault('properties', {})['shop_files'] = value
+            return doc, {'shop_files': value}
+        return self._edit(change)
+
+    def _shop_files(self):
+        return (self.doc.get('properties') or {}).get('shop_files') if self._kind() == 'PRT' else None
+
     def _part_type(self):
-        """The item's part type key: the engineer's pick kept in the drawing when it is in sparkCAD's list for this
-        kind (an older drawing's own-list pick is read as sparkCAD's key), else the default for the kind. None for
-        a drawing not made from Fusion."""
+        """The item's part type key: the engineer's pick kept in the drawing when sparkCAD still offers it for this kind,
+        else the kind's own type. None for a drawing not made from Fusion."""
         if not self.work:
             return None
         from srdp_lifecycle import package
         kind, types = self._kind(), self._part_types()
-        picked = package.find_part_type((self.doc.get('properties') or {}).get('part_type'), types)
-        if picked and picked['key'] in [t['key'] for t in package.part_types_for(kind, types)]:
-            return picked['key']
-        guessed = self._part_guess()
-        return guessed['key'] if guessed else package.default_part_type(kind, types)
+        picked = (self.doc.get('properties') or {}).get('part_type')
+        if picked in [t['key'] for t in package.part_types_for(kind, types)]:
+            return picked
+        return package.default_part_type(kind, types)
 
     def _model_record(self):
         """The part's own record from Fusion (name, description, material), or {}."""
         records = (self.work or {}).get('records') or []
         return records[0] if records and not records[0].get('has_children') else {}
 
-    def _refresh_part_guess(self):
-        """Until a type is picked, a printed part's tolerance block follows the model's words (ADR-162)."""
-        if self._model_record() and (not self.model_read or self._own_read()):
-            from srdp_lifecycle import partguess
-            partguess.note_on(self.doc, self._model_record())
-
-    def _part_guess(self):
-        """{'key', 'why'}: the type the model points to (ADR-162), or None: picked already, an assembly, no clue."""
-        record = self._model_record()
-        if not record or (self.doc.get('properties') or {}).get('part_type'):
+    def _process(self):
+        """How the part is made, a drawing note (ADR-165): its text now, and what the model suggests while there is none.
+        None for an assembly, and for a sheet metal part, whose own notes and questions say how it is cut."""
+        props = self.doc.get('properties') or {}
+        part = self._kind() == 'PRT' if self.work else not self.doc.get('bom')
+        if not part or props.get('sheet_metal') or props.get('weldment'):
             return None
-        from sheet2d.sheetmetal import data_of
-        from srdp_lifecycle import package, partguess
+        from sheet2d.model import process_text
+        from srdp_lifecycle import processnote
+        text, own = process_text(DrawingDocument.from_dict(self.doc))
+        if text:
+            return {'text': text, 'own': own, 'suggested': '', 'why': ''}
         box = self._features.get(self.step)          # read in the background; never waited for here
-        flat = ((box and box['value']) or {}).get('flat')
-        return partguess.guess(record, [t['key'] for t in package.part_types_for(self._kind(), self._part_types())],
-                               data_of(self.doc.get('properties')), flat)
+        found = processnote.suggest(self._model_record(), ((box and box['value']) or {}).get('flat')) or {}
+        return {'text': '', 'own': False, 'suggested': found.get('text', ''), 'why': found.get('why', '')}
 
     def vault_panel(self):
         """What the page needs for the Save to vault button."""
         if not self.work:
             return None
-        from srdp_lifecycle import flow, package, partguess
-        ptype, types, guessed = self._part_type(), self._part_types(), self._part_guess()
-        return {'guess': guessed['why'] if guessed else '',
-                'blocked': flow.name_problems(self.work),     # shown when the window opens, not after pressing
-                'material_warning': partguess.material_warning(self._model_record(), ptype),
+        from sheet2d.annotate import PRINTED_WORDS
+        from srdp_lifecycle import flow, package, processnote
+        ptype, types, process = self._part_type(), self._part_types(), self._process()
+        printed = bool(process and PRINTED_WORDS.search(process['text'] or process['suggested']))
+        return {'blocked': flow.name_problems(self.work),     # shown when the window opens, not after pressing
+                'material_warning': processnote.material_warning(self._model_record(), printed),
                 'flags': flow.flags(self.work), 'roles': [[r, package.ROLE_LABELS[r]] for r in package.CHECKLIST_ROLES
                                                           if r not in package.OUTSIDE_ROLES + ('drawing_source',)],
-                'attach': [[r, package.ROLE_LABELS[r]] for r in package.OUTSIDE_ROLES],
+                'shop_files': {'answer': self._shop_files() or '', 'choices': [list(c) for c in package.SHOP_FILES]}
+                if self._kind() == 'PRT' else None,
                 'ticked': package.default_outputs(ptype, types),
                 'part_type': ptype,
                 'part_types': [[t['key'], t['label']] for t in package.part_types_for(self._kind(), types)]}
@@ -1114,6 +1125,7 @@ class Session(object):
                          'dirty': self.dirty}
         scene['exports'] = dict(self.exports)
         scene['vault'] = self.vault_panel()
+        scene['process'] = self._process()
         from sheet2d.bomlink import review_list
         scene['bom_review'] = review_list(DrawingDocument.from_dict(self.doc))
         scene['bom_note'] = self.bom_note

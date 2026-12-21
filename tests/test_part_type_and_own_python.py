@@ -1,5 +1,5 @@
-"""ADR-092. G9a: a Part type list in Save to vault sets the default output ticks, and the drawing
-file keeps the pick. G8a: SR Drawing sets up its own Python with OCP per Windows user the first time it is needed;
+"""ADR-165. One universal Part type; Save to vault asks whether the shop files are attached, coming later or not
+needed, and the drawing file keeps the answer. G8a: SR Drawing sets up its own Python with OCP per Windows user the first time it is needed;
 SRDRAWING_PYTHON is an optional override; while neither is there the AP242 copy is left out and the reason given."""
 import json
 import os
@@ -11,7 +11,7 @@ import runtime_python as rt
 from fake_vault import FakeVault  # noqa: E402
 
 
-# ---- G9a: the Part type (sparkCAD's list since ADR-109) ----
+# ---- the part type and the shop files question (ADR-165; sparkCAD's list, ADR-109) ----
 
 @pytest.fixture(autouse=True)
 def _own_settings(monkeypatch, tmp_path):
@@ -19,29 +19,16 @@ def _own_settings(monkeypatch, tmp_path):
     monkeypatch.setenv('APPDATA', str(tmp_path / 'appdata'))
 
 
-def test_part_type_list_and_defaults():
+def test_a_part_has_one_universal_type():
+    """E8a (Daniel 2026-12-21): parts can be anything, so there is no list of processes to pick from."""
     from srdp_lifecycle import package
-    assert [t['key'] for t in package.SEED_PART_TYPES] == ['assembly', 'laser', 'plasma', 'router', 'tube_laser',
-                                                           'print_mjf', 'print_fff', 'cable', 'other']
-    assert [t['key'] for t in package.part_types_for('PRT')] == ['laser', 'plasma', 'router', 'tube_laser',
-                                                                  'print_mjf', 'print_fff', 'other']
-    assert [t['key'] for t in package.part_types_for('ASY')] == ['assembly', 'other']
-    assert package.default_part_type('ASY') == 'assembly' and package.default_part_type('SUB') == 'assembly'
-    assert package.default_part_type('CBL') == 'cable' and package.default_part_type('PRT') == 'other'
-    assert package.default_outputs('cable') == ['drawing_pdf']
-    with pytest.raises(ValueError, match='Plasma cut'):
-        package.check_part_type('sheet metal', 'PRT')
-    with pytest.raises(ValueError, match='part type must be one of'):
-        package.check_part_type('laser', 'ASY')
-
-
-def test_ticks_follow_the_required_files_of_the_type():
-    from srdp_lifecycle import package
-    assert package.default_outputs('laser') == ['drawing_pdf']        # no engine DXF (ADR-127)
-    assert package.default_outputs('router') == ['drawing_pdf', 'nc']
-    assert package.default_outputs('print_fff') == ['drawing_pdf', 'gcode']
-    assert package.default_outputs('print_mjf') == ['drawing_pdf']
+    assert [t['key'] for t in package.SEED_PART_TYPES] == ['assembly', 'part', 'cable']
+    assert [t['key'] for t in package.part_types_for('PRT')] == ['part']
+    assert [package.default_part_type(k) for k in ('PRT', 'ASY', 'SUB', 'CBL')] == ['part', 'assembly', 'assembly', 'cable']
+    assert package.default_outputs('part') == package.default_outputs('cable') == ['drawing_pdf']
     assert package.default_outputs('assembly') == ['drawing_pdf', 'parts_list']
+    with pytest.raises(ValueError, match='part type must be one of: Part'):
+        package.check_part_type('laser', 'PRT')
 
 
 def test_a_type_added_in_sparkcad_works_from_its_required_files():
@@ -56,14 +43,6 @@ def test_a_type_added_in_sparkcad_works_from_its_required_files():
     assert package.find_part_type('old', live) is None
 
 
-def test_an_older_drawing_pick_reads_as_sparkcad_key():
-    from srdp_lifecycle import package
-    assert [package.find_part_type(k)['key'] for k in ('plate', 'plasma', 'laser', 'router', 'machined', 'printed')] \
-        == ['laser', 'plasma', 'laser', 'router', 'other', 'print_fff']
-    no_plasma = [t for t in package.SEED_PART_TYPES if t['key'] != 'plasma']
-    assert package.find_part_type('plasma', no_plasma)['key'] == 'laser'
-
-
 def _session(monkeypatch, kind='PRT', doc=None):
     from drawing_editor.session import Session
     from sheet2d.sample import build_sample
@@ -72,30 +51,22 @@ def _session(monkeypatch, kind='PRT', doc=None):
     return Session(doc or build_sample(), work={'folder': 'unused'})
 
 
-def test_picking_a_part_type_sets_the_ticks_and_undoes(monkeypatch):
+OLD_LIST = [{'key': k, 'label': k, 'kinds': ['PRT'], 'active': True, 'files': []} for k in ('laser', 'router')] + [
+    {'key': 'other', 'label': 'Other part', 'kinds': [], 'active': True, 'files': []}]
+
+
+def test_a_choice_is_shown_only_when_sparkcad_offers_one(monkeypatch):
+    """A sparkCAD that still has the old list, or an Engineer who adds a type there, keeps working."""
     ses = _session(monkeypatch)
-    v = ses.scene()['vault']
-    assert v['part_type'] == 'other' and v['ticked'] == ['drawing_pdf']
-    assert v['part_types'][0] == ['laser', 'Laser cut (CO2, fiber)']
-    assert 'assembly' not in [k for k, _l in v['part_types']]
+    assert ses.scene()['vault']['part_types'] == [['part', 'Part']] and ses.scene()['vault']['part_type'] == 'part'
+    ses._types = OLD_LIST
+    assert ses.scene()['vault']['part_type'] == 'other' and len(ses.scene()['vault']['part_types']) == 3
     ses.command('set_part_type', {'part_type': 'laser'})
-    scene = ses.scene()
-    assert scene['vault']['part_type'] == 'laser' and scene['vault']['ticked'] == ['drawing_pdf']
-    assert ses.dirty
-    assert ses.doc['properties']['part_type'] == 'laser'
-    ses.command('set_part_type', {'part_type': 'print_fff'})
-    assert ses.scene()['vault']['ticked'] == ['drawing_pdf', 'gcode']
-    ses.command('undo')
-    assert ses.scene()['vault']['part_type'] == 'laser'
+    assert ses.dirty and ses.doc['properties']['part_type'] == ses.scene()['vault']['part_type'] == 'laser'
     ses.command('undo')
     assert ses.scene()['vault']['part_type'] == 'other' and 'part_type' not in ses.doc['properties']
-
-
-def test_a_bad_part_type_changes_nothing(monkeypatch):
-    ses = _session(monkeypatch)
     with pytest.raises(ValueError, match='part type must be one of'):
         ses.command('set_part_type', {'part_type': 'wood'})
-    assert not ses.can_undo() and 'part_type' not in ses.doc['properties']
 
 
 def test_the_kind_gives_the_part_type_until_one_is_picked(monkeypatch):
@@ -103,23 +74,25 @@ def test_the_kind_gives_the_part_type_until_one_is_picked(monkeypatch):
     assert _session(monkeypatch, kind='ASY').scene()['vault']['ticked'] == ['drawing_pdf', 'parts_list']
 
 
-def test_the_drawing_file_keeps_the_pick(monkeypatch, tmp_path):
+def test_the_drawing_file_keeps_the_shop_files_answer(monkeypatch, tmp_path):
     from drawing_editor import docio
     ses = _session(monkeypatch)
-    ses.command('set_part_type', {'part_type': 'router'})
+    assert ses.scene()['vault']['shop_files']['answer'] == ''            # never answered for the engineer
+    ses.command('set_shop_files', {'answer': 'later'})
     path = ses.command('save', {'path': str(tmp_path / 'DRAFT-PLATE.srdrawing')})['path']
-    with open(path, encoding='utf-8') as f:
-        assert json.load(f)['document']['properties']['part_type'] == 'router'
-    opened = docio.open_file(path)
-    again = _session(monkeypatch, doc=opened['document'])
-    assert again.scene()['vault']['part_type'] == 'router'
+    again = _session(monkeypatch, doc=docio.open_file(path)['document'])
+    assert again.scene()['vault']['shop_files']['answer'] == 'later'
+    with pytest.raises(ValueError, match='Attached, Coming later, Not needed'):
+        again.command('set_shop_files', {'answer': 'maybe'})
+    assert _session(monkeypatch, kind='ASY').scene()['vault']['shop_files'] is None
 
 
-def test_an_older_drawing_keeps_its_pick_as_sparkcad_type(monkeypatch):
+@pytest.mark.parametrize('pick', ['plate', 'laser', 'print_mjf', 'other'])
+def test_an_older_drawing_with_a_process_pick_is_a_part_now(monkeypatch, pick):
     from sheet2d.sample import build_sample
     doc = build_sample()
-    doc.setdefault('properties', {})['part_type'] = 'plate'
-    assert _session(monkeypatch, doc=doc).scene()['vault']['part_type'] == 'laser'
+    doc.setdefault('properties', {})['part_type'] = pick
+    assert _session(monkeypatch, doc=doc).scene()['vault']['part_type'] == 'part'
 
 
 def test_the_list_comes_from_sparkcad_once_signed_in_and_is_kept_offline(monkeypatch, tmp_path):
@@ -141,7 +114,7 @@ def test_the_list_comes_from_sparkcad_once_signed_in_and_is_kept_offline(monkeyp
     assert later.scene()['vault']['part_type'] == 'waterjet'
 
 
-def test_save_to_vault_sends_the_picked_part_type_and_never_makes_a_dxf(monkeypatch, tmp_path):
+def test_save_to_vault_sends_the_answer_and_every_shop_file_and_never_makes_a_dxf(monkeypatch, tmp_path):
     from drawing_editor import exports
     from srdp_lifecycle import flow
     ses = _session(monkeypatch)
@@ -149,14 +122,16 @@ def test_save_to_vault_sends_the_picked_part_type_and_never_makes_a_dxf(monkeypa
     sent = []
     monkeypatch.setattr(exports, 'export_pdf', lambda doc, path: {'path': path})
     monkeypatch.setattr(flow, 'save_to_vault',
-                        lambda *a, **k: sent.append((k.get('part_type'), sorted(a[1]))) or
+                        lambda *a, **k: sent.append((k['part_type'], k['shop_files'], sorted(a[1]), sorted(a[2]), a[3])) or
                         {'folder': 'f', 'message': 'ok', 'upload': None})
     monkeypatch.setattr(type(ses), '_vault', lambda self, a: None)
     ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
-    ses.command('set_part_type', {'part_type': 'router'})
-    ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
-    assert [t for t, _f in sent] == ['other', 'router']
-    assert all(not any('dxf' in role for role in roles) for _t, roles in sent)
+    made = ['drawing_pdf', 'drawing_source']
+    assert sent[-1] == ('part', None, made, made, {})
+    ses.command('set_shop_files', {'answer': 'attached'})
+    ses.command('save_to_vault', {'wanted': ['drawing_pdf'], 'shop_files': ['a.dxf', 'op1.nc', 'op2.nc', 'op3.mpf']})
+    assert sent[-1] == ('part', 'attached', made, ['drawing_pdf', 'drawing_source', 'dxf', 'nc', 'shop_file'],
+                        {'dxf': ['a.dxf'], 'nc': ['op1.nc', 'op2.nc'], 'shop_file': ['op3.mpf']})
 
 
 def test_an_assembly_sends_its_parts_list_made_from_the_drawing_bom(monkeypatch, tmp_path):
@@ -231,11 +206,12 @@ def test_the_editor_export_pdf_is_always_a_draft_check_print_even_with_no_draft_
     assert ses.doc['draft'] is None
 
 
-def test_the_editor_page_has_the_part_type_list():
+def test_the_editor_page_asks_about_shop_files_and_the_process():
     here = os.path.join(os.path.dirname(rt.__file__), 'drawing_editor', 'static')
     html = open(os.path.join(here, 'index.html'), encoding='utf-8').read()
     js = open(os.path.join(here, 'editor.js'), encoding='utf-8').read()
-    assert 'id="vault-part-type"' in html and "run('set_part_type'" in js
+    assert 'id="vault-shop-choices"' in html and "run('set_shop_files'" in js
+    assert 'data-process' in html and "run('set_process'" in js
 
 
 # ---- G8a: SR Drawing's own Python ----

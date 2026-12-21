@@ -105,14 +105,12 @@ def ask(title, filters, save=False, current=None):
 
 
 def browse(what, current=None):
-    """The window for one button on the page: 'open', 'save_as', or a maker file's role (package.OUTSIDE_ROLES)."""
-    from srdp_lifecycle import package
+    """The window for one button on the page: 'open', 'save_as' or 'shop_file' (any type: every machine has its own,
+    ADR-165)."""
     if what == 'open':
         return ask('Open a drawing', DRAWINGS)
     if what == 'save_as':
         return with_extension(ask('Save the drawing as', DRAWINGS, save=True, current=current))
-    if what in package.OUTSIDE_ROLES:
-        pattern = ';'.join('*' + e for e in package.ROLE_EXT[what])
-        label = package.ROLE_LABELS[what].split(' (')[0]
-        return ask(label, (('%s (%s)' % (label, pattern.replace(';', ', ')), pattern),))
+    if what == 'shop_file':
+        return ask('Add a shop file', ())
     raise BrowseError('nothing to browse for: %r' % (what,))

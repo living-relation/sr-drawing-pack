@@ -8,50 +8,28 @@ import shutil
 
 from . import handover as ho
 
-# Part types are sparkCAD's own list (Q6a: each one is a recipe of required files, kept as data an Engineer or
-# Platform Admin edits in sparkCAD; ADR-109). Save to vault shows that list, read from sparkCAD when signed in and
-# kept in a cache file for offline use; SEED_PART_TYPES (a copy of sparkCAD's list, 2026-12-21) is
-# used only when neither is there. The pick is kept in the drawing (properties.part_type) and sent in the hand-over
-# record, and sparkCAD sets it on the item.
+# A part is one universal Part (E8a, ADR-165): how it is made is a drawing note, and the engineer says whether its shop
+# files are attached, coming later or not needed. The list is sparkCAD's own data (Q6a, ADR-109): each type is a recipe
+# of required files that an Engineer or Platform Admin edits there. Save to vault shows a choice only when sparkCAD
+# offers more than one type for the item's kind. It is read when signed in and kept in a cache file for offline use;
+# SEED_PART_TYPES (a copy of sparkCAD's list, 2026-12-21) is used only when neither is there. The type is kept in the
+# drawing (properties.part_type) and sent in the hand-over record, and sparkCAD sets it on the item.
+_MODEL_AND_DRAWING = [{'label': 'STEP model', 'ext': ['step', 'stp']}, {'label': 'Drawing PDF', 'ext': ['pdf']}]
+_F3D = {'label': 'F3D archive', 'ext': ['f3d'], 'only_spark_modeled': True}
 SEED_PART_TYPES = [
-    {'key': 'assembly', 'label': 'Assembly / subassembly', 'kinds': ['ASY', 'SUB'],
-     'files': [{'label': 'STEP model', 'ext': ['step', 'stp']}, {'label': 'Drawing PDF', 'ext': ['pdf']},
-               {'label': 'F3D archive', 'ext': ['f3d'], 'only_spark_modeled': True}]},
-    {'key': 'laser', 'label': 'Laser cut (CO2, fiber)', 'kinds': ['PRT'],
-     'files': [{'label': 'STEP model', 'ext': ['step', 'stp']}, {'label': 'DXF cut file', 'ext': ['dxf']},
-               {'label': 'F3D archive', 'ext': ['f3d'], 'only_spark_modeled': True}]},
-    {'key': 'plasma', 'label': 'Plasma cut', 'kinds': ['PRT'],
-     'files': [{'label': 'STEP model', 'ext': ['step', 'stp']}, {'label': 'DXF cut file', 'ext': ['dxf']},
-               {'label': 'F3D archive', 'ext': ['f3d'], 'only_spark_modeled': True}]},
-    {'key': 'router', 'label': 'CNC router', 'kinds': ['PRT'],
-     'files': [{'label': 'STEP model', 'ext': ['step', 'stp']},
-               {'label': 'NC or G-code', 'ext': ['nc', 'gcode', 'tap', 'ngc']},
-               {'label': 'F3D archive', 'ext': ['f3d'], 'only_spark_modeled': True}]},
-    {'key': 'tube_laser', 'label': 'Tube laser', 'kinds': ['PRT'],
-     'files': [{'label': 'STEP model', 'ext': ['step', 'stp']},
-               {'label': 'F3D archive', 'ext': ['f3d'], 'only_spark_modeled': True}]},
-    {'key': 'print_mjf', 'label': '3D print, MJF (HP 4200)', 'kinds': ['PRT'],
-     'files': [{'label': 'STEP model', 'ext': ['step', 'stp']}, {'label': '3MF print file', 'ext': ['3mf']},
-               {'label': 'F3D archive', 'ext': ['f3d'], 'only_spark_modeled': True}]},
-    {'key': 'print_fff', 'label': '3D print, FFF (Bambu)', 'kinds': ['PRT'],
-     'files': [{'label': 'STEP model', 'ext': ['step', 'stp']},
-               {'label': 'Sliced file (G-code or .gcode.3mf)', 'ext': ['gcode', '3mf']},
-               {'label': 'F3D archive', 'ext': ['f3d'], 'only_spark_modeled': True}]},
-    {'key': 'cable', 'label': 'Cable / wire', 'kinds': ['CBL', 'WIR'],
-     'files': [{'label': 'STEP model', 'ext': ['step', 'stp']}, {'label': 'Drawing PDF', 'ext': ['pdf']}]},
-    {'key': 'other', 'label': 'Other part', 'kinds': [],
-     'files': [{'label': 'STEP model', 'ext': ['step', 'stp']},
-               {'label': 'F3D archive', 'ext': ['f3d'], 'only_spark_modeled': True}]},
+    {'key': 'assembly', 'label': 'Assembly / subassembly', 'kinds': ['ASY', 'SUB'], 'files': _MODEL_AND_DRAWING + [_F3D]},
+    {'key': 'part', 'label': 'Part', 'kinds': ['PRT'], 'files': _MODEL_AND_DRAWING + [_F3D]},
+    {'key': 'cable', 'label': 'Cable / wire', 'kinds': ['CBL', 'WIR'], 'files': _MODEL_AND_DRAWING},
 ]
-# Picks kept in drawings made before ADR-109 (the add-in's own list, ADR-092), read as sparkCAD's key.
-LEGACY_PART_TYPES = {'plate': 'laser', 'plasma': 'laser', 'machined': 'other', 'printed': 'print_fff'}
-NC_EXTS = ('nc', 'tap', 'ngc')
+# The one question before Submit (E8a): kept in the drawing (properties.shop_files), sent in the hand-over record.
+SHOP_FILES = (('attached', 'Attached'), ('later', 'Coming later'), ('none', 'Not needed'))
 ROLE_LABELS = {
     'drawing_pdf': 'Drawing PDF',
     'dxf': 'Fusion DXF cut file (.dxf)',
     'nc': 'CNC program (.nc)',
     'gcode': '3D print G-code',
     'print_3mf': '3D print file (.3mf or .gcode.3mf)',
+    'shop_file': 'Shop file',
     'parts_list': 'Parts list',
     'drawing_source': 'Editable drawing file',
 }
@@ -65,13 +43,14 @@ ROLE_EXT = {
     'nc': ('.nc', '.ngc', '.tap', '.cnc'),
     'gcode': ('.gcode', '.gco', '.g', '.bgcode'),
     'print_3mf': ('.3mf',),        # an MJF print file, or a sliced Bambu .gcode.3mf (its last suffix is .3mf)
+    'shop_file': None,              # any other file the shop needs: a machine's own program, a setup sheet (ADR-165)
     'parts_list': ('.csv', '.xlsx', '.pdf'),
     'drawing_source': ('.srdrawing',),
     'explode_copy': ('.glb',),      # the engine's 3D copy the explode states were made on (ADR-136)
     'explode_states': ('.json',),   # the drawing's named explode states for sparkCAD's viewer (ADR-136)
 }
-OUTSIDE_ROLES = ('dxf', 'nc', 'gcode', 'print_3mf')     # made by other software (Fusion's DXF too), attached by the user
-CHECKLIST_ROLES = ('drawing_pdf', 'dxf', 'nc', 'gcode', 'print_3mf', 'parts_list', 'drawing_source')
+OUTSIDE_ROLES = ('dxf', 'nc', 'gcode', 'print_3mf', 'shop_file')     # made by other software (Fusion's DXF too), attached by the user
+CHECKLIST_ROLES = ('drawing_pdf', 'dxf', 'nc', 'gcode', 'print_3mf', 'shop_file', 'parts_list', 'drawing_source')
 
 
 class PackageError(Exception):
@@ -98,16 +77,14 @@ def part_types_for(kind, types=None):
 
 
 def find_part_type(key, types=None):
-    """The type with this key (an older drawing's pick that is not in the list is read through
-    LEGACY_PART_TYPES), or None."""
-    usable = {t['key']: t for t in clean_part_types(types) or clean_part_types(SEED_PART_TYPES)}
-    return usable.get(key) or usable.get(LEGACY_PART_TYPES.get(key))
+    """The type with this key, or None (a pick made before ADR-165, such as laser, is no longer in the list)."""
+    return {t['key']: t for t in clean_part_types(types) or clean_part_types(SEED_PART_TYPES)}.get(key)
 
 
 def default_part_type(kind, types=None):
     """The part type before the engineer picks one: the one type that names this kind, when only one does
-    (assembly for ASY / SUB, cable for CBL in sparkCAD's list), else the first that names no kind ('other'), else
-    the first. A part (PRT) has several cut and print types, so it starts at 'other' until the engineer picks."""
+    (part for PRT, assembly for ASY / SUB, cable for CBL in sparkCAD's list), else the first that names no kind, else
+    the first."""
     usable = part_types_for(kind, types)
     named = [t for t in usable if kind and kind in t['kinds']]
     if len(named) == 1:
@@ -126,25 +103,30 @@ def check_part_type(value, kind=None, types=None):
     return value
 
 
-def _exts(ptype):
-    return {str(e).lower() for f in (ptype or {}).get('files') or [] for e in f.get('ext') or []}
-
-
 def default_outputs(part_type, types=None):
-    """The ticks a part type starts with, from its required files in sparkCAD: always the drawing PDF; the CNC
-    program or print G-code slot when it needs one; the parts list for an assembly type. The engine makes no DXF
-    (ADR-127, Daniel 2026-12-12): the shop DXF is Fusion's own export; NC, G-code and sliced files come from the shop's
-    own software; the engineer attaches them here or uploads them in sparkCAD."""
+    """The ticks Save to vault starts with: always the drawing PDF; the parts list for an assembly type."""
     t = part_type if isinstance(part_type, dict) else find_part_type(part_type, types)
-    exts = _exts(t)
-    out = ['drawing_pdf']
-    if exts & set(NC_EXTS):
-        out.append('nc')
-    elif 'gcode' in exts:
-        out.append('gcode')
-    if t and set(t['kinds']) & {'ASY', 'SUB'}:
-        out.append('parts_list')
+    return ['drawing_pdf'] + (['parts_list'] if t and set(t['kinds']) & {'ASY', 'SUB'} else [])
+
+
+def shop_role(path):
+    """The role of a shop file the engineer attached, from its extension: Fusion's DXF, a CNC program, G-code, a print
+    file, or any other file the shop needs. The engine makes none of them (ADR-127)."""
+    return next(r for r in OUTSIDE_ROLES if role_fits(r, path))
+
+
+def by_role(paths):
+    """The attached shop files as {role: [paths]}."""
+    out = {}
+    for path in paths or []:
+        out.setdefault(shop_role(path), []).append(path)
     return out
+
+
+def check_shop_files(value):
+    if value not in [k for k, _label in SHOP_FILES]:
+        raise ValueError('shop files are one of: %s' % ', '.join(label for _k, label in SHOP_FILES))
+    return value
 
 
 def _paths(value):
@@ -155,7 +137,8 @@ def _paths(value):
 
 
 def role_fits(role, path):
-    return os.path.splitext(path or '')[1].lower() in ROLE_EXT.get(role, ())
+    allowed = ROLE_EXT.get(role, ())
+    return allowed is None or os.path.splitext(path or '')[1].lower() in allowed
 
 
 def build_package(out_root, handover, files, wanted):

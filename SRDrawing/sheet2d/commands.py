@@ -13,6 +13,7 @@ put the add-in folder on sys.path yourself.
 """
 import json
 import math
+import re
 
 from .model import (
     BUILTIN_SIZES,
@@ -45,7 +46,7 @@ from .annotate import view_caption as caption_lines
 from .annotate import block_text, block_tiers, normalize_tiers, scale_value
 from .detail import next_letter, normalize_detail
 from .suggest import CLUSTER_MM, MIN_CLUSTER, SMALL_MM, find_candidates, status_bar
-from .model import BOM_ANCHORS, bom_regions, resolved_view
+from .model import BOM_ANCHORS, PROCESS_PREFIX, bom_regions, process_note, props_with_process, resolved_view
 
 ROW_LINKS = ('thumbnail', 'component', 'name', 'names')   # names: the model's part names on the row (ADR-131)
 from .render import dimension_text, export_pdf as write_document_pdf
@@ -87,6 +88,7 @@ COMMAND_DOCS = {
     'add_note': 'Add a note, or replace its text when key already exists.',
     'edit_note': 'Replace a note\'s text.',
     'delete_note': 'Delete a note. Missing key is a no-op. Later notes get new numbers.',
+    'set_process': 'The process note, how the part is made: "MJF, PA12". Added, changed, or removed when text is empty.',
     'place_notes': 'Place or move the notes block on a sheet.',
     'move_notes': 'Move the notes block. id is required.',
     'delete_notes': 'Remove a notes block. Missing id is a no-op. The notes stay.',
@@ -950,6 +952,22 @@ def _cmd_delete_note(doc, args):
     return {'removed': False, 'key': key}
 
 
+def _cmd_set_process(doc, args):
+    """The process note (ADR-165). A drawing with no notes block gets one on its first sheet, where part notes go."""
+    text = ' '.join(str(args.get('text') or '').split())
+    if re.fullmatch(r'PROCESS(ES)?\s*:?', text, re.I):
+        text = ''
+    if text and not re.match(r'PROCESS(ES)?\b', text, re.I):
+        text = PROCESS_PREFIX + text
+    note = process_note(doc)
+    if not text:
+        return _cmd_delete_note(doc, {'key': note['key']}) if note else {'removed': False, 'key': None}
+    out = _cmd_edit_note(doc, {'key': note['key'], 'text': text}) if note else _cmd_add_note(doc, {'text': text})
+    if not any(el.get('type') == 'notes' for sh in doc.sheets for el in sh.get('elements') or []):
+        _cmd_place_notes(doc, {'sheet': doc.sheets[0]['id'], 'x': 14.0, 'y': 62.0, 'width': 128.0})
+    return out
+
+
 def _cmd_place_notes(doc, args):
     existing_sheet, existing = find_element(doc, args.get('id')) if args.get('id') else (None, None)
     sheet_id = args.get('sheet') or (existing_sheet.get('id') if existing_sheet else None)
@@ -1442,7 +1460,7 @@ def _cmd_set_tiers(doc, args):
             if a not in (None, '') and float(a) <= 0:
                 raise ValueError('angle must be greater than 0')
             doc.properties['tol_angle'] = None if a in (None, '') else float(a)
-    return {'tiers': block_tiers(doc.properties), 'text': block_text(doc.properties)}
+    return {'tiers': block_tiers(doc.properties), 'text': block_text(props_with_process(doc))}
 
 
 def _used_letters(doc, skip=None):
@@ -1876,6 +1894,7 @@ COMMANDS = {
     'add_note': _cmd_add_note,
     'edit_note': _cmd_edit_note,
     'delete_note': _cmd_delete_note,
+    'set_process': _cmd_set_process,
     'place_notes': _cmd_place_notes,
     'move_notes': _cmd_move_notes,
     'delete_notes': _cmd_delete_notes,
@@ -1981,6 +2000,7 @@ delete_balloon = _bind('delete_balloon')
 add_note = _bind('add_note')
 edit_note = _bind('edit_note')
 delete_note = _bind('delete_note')
+set_process = _bind('set_process')
 place_notes = _bind('place_notes')
 move_notes = _bind('move_notes')
 delete_notes = _bind('delete_notes')

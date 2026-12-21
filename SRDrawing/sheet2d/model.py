@@ -1,5 +1,6 @@
 """Serializable drawing document. JSON in, JSON out. No Fusion types."""
 import copy
+import re
 
 from .canvas import (
     BOM_COLS,
@@ -36,8 +37,8 @@ BUILTIN_SIZES = {
 
 # Drawing-wide view settings kept with the title fields (see sheet2d.viewsheet).
 VIEW_OPTIONS = ('min_line_mm', 'small_feature_mm', 'small_part_pct', 'view_preset', 'projection', 'units_from')
-# Save to vault's Part type pick, kept with the drawing (G9a, ADR-092; values in srdp_lifecycle.package).
-DRAWING_OPTIONS = ('part_type', 'part_type_guess', 'model_views', 'bom_removed', 'explode_states',   # explode_states: X4a, ADR-131
+# Save to vault's part type and shop files answer, kept with the drawing (ADR-165; values in srdp_lifecycle.package).
+DRAWING_OPTIONS = ('part_type', 'shop_files', 'model_views', 'bom_removed', 'explode_states',   # explode_states: X4a, ADR-131
                    'sheet_metal',                                        # the model's facts and the answers, ADR-158
                    'weldment',                                           # an assembly marked as welded, ADR-161
                    'unseen_holes')                                       # holes no standard view shows, ADR-160
@@ -217,6 +218,40 @@ def note_number(doc, note_key):
     return None
 
 
+PROCESS_PREFIX = 'PROCESS: '
+
+
+_PROCESS = re.compile(r'\s*PROCESS(ES)?\b', re.I)
+
+
+def process_note(doc):
+    """The numbered note that says how the part is made ("PROCESS: MJF, PA12", ADR-165), or None. Found by its first
+    word."""
+    return next((n for n in doc.notes if _PROCESS.match(n.get('text') or '')), None)
+
+
+def process_text(doc):
+    """(words, own): the process note's text, else a note the engineer typed on a sheet that starts with PROCESS (own is
+    then True: it is edited where it stands), else ''."""
+    note = process_note(doc)
+    if note:
+        return note['text'], False
+    from .richtext import plain_text
+    for sheet in doc.sheets:
+        for el in sheet.get('elements') or []:
+            if el.get('type') == 'text_note':
+                text = plain_text(el.get('paras') or [])
+                if _PROCESS.match(text):
+                    return text, True
+    return '', False
+
+
+def props_with_process(doc):
+    """The title fields plus the process note's words: the tolerance block follows them (ADR-165)."""
+    text = process_text(doc)[0]
+    return dict(doc.properties, process=text) if text else doc.properties
+
+
 def sheet_scale(doc, sheet):
     """The scale every view on this sheet uses unless it sets its own."""
     return sheet.get('scale') or doc.properties.get('scale') or ''
@@ -291,7 +326,7 @@ def resolved_title(doc, sheet, sheet_no, n_sheets):
     info['size'] = sheet.get('size') or 'B'
     if not info.get('tol'):
         from .annotate import block_text
-        info['tol'] = block_text(doc.properties)
+        info['tol'] = block_text(props_with_process(doc))
     info['draft'] = doc.draft
     info['stamp'] = stamp(doc.properties)
     info['no_tolerances'] = bool(metal and metal['mode'] == 'override')
@@ -514,7 +549,7 @@ def document_warnings(doc):
         warnings.append('BOM rows do not fit: %s' % ', '.join(str(k) for k in layout['overflow']))
     _bom_warnings(doc, warnings)
     from .annotate import block_text
-    n_tol = len(tol_lines(doc.properties.get('tol') or block_text(doc.properties)))
+    n_tol = len(tol_lines(doc.properties.get('tol') or block_text(props_with_process(doc))))
     if n_tol > tol_max_lines():
         warnings.append('tolerance text needs %d lines; the block fits %d' % (n_tol, tol_max_lines()))
     from .annotate import tol_units_mismatch
