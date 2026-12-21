@@ -91,18 +91,26 @@ def render_sheets(doc):
             elif kind in ('part_dims', 'part_tables'):
                 from .partdims import draw_item     # a part's dimensions sheet (ADR-160)
                 draw_item(canvas, doc, sheet, el)
+            elif kind == 'weld':
+                from .weldment import draw_symbol
+                draw_symbol(canvas, el, doc.properties)
+            elif kind == 'weld_key':
+                from .weldment import draw_key
+                draw_key(canvas, el, doc.properties)
             elif kind == 'bolt_circle':
                 from .boltcircle import draw_bolt_circle
                 draw_bolt_circle(canvas, doc, sheet, el)
             elif kind == 'bom':
                 seg = by_region.get(el.get('id'))
                 if seg and seg['rows']:
+                    from .weldment import table as cut_table     # a weldment prints its cut list (ADR-161)
                     styled = dict(el)
                     styled['text_h'] = _bom_text_h(el, first_bom, seg['continued'])
-                    styled['colw'] = list(_bom_colw(el, first_bom, seg['continued']))
+                    styled['colw'] = list(_bom_colw(el, first_bom, seg['continued'], cut_table(doc.properties)))
                     styled['x1'] = seg['x1']
                     styled['ytop'] = seg['ytop']
-                    draw_bom(canvas, [row_by_key[k] for k in seg['rows'] if k in row_by_key], styled, seg['continued'])
+                    draw_bom(canvas, [row_by_key[k] for k in seg['rows'] if k in row_by_key], styled, seg['continued'],
+                             cut_table(doc.properties))
             elif kind == 'notes' and notes_with_auto(doc):   # no notes, no NOTES heading (ADR-155)
                 draw_notes(
                     canvas, float(el['x']), float(el['y']), notes_with_auto(doc),

@@ -68,6 +68,12 @@ def element_box(doc, el):
             number = note_number(doc, el.get('note_key'))
             return note_flag_box(float(el['x']), float(el['y']), number if number is not None else 0,
                                  float(el['ax']) if el.get('ax') is not None else None)
+        if kind == 'weld':
+            from .weldment import box as weld_box
+            return weld_box(el, doc.properties)
+        if kind == 'weld_key':
+            from .weldment import KEY_H, KEY_W
+            return (float(el['x']), float(el['y']) - KEY_H, float(el['x']) + KEY_W, float(el['y']))
         if kind == 'dim':
             if el.get('measure') in ('diameter', 'radius', 'chamfer', 'angle'):
                 from .smartdim import text_box
