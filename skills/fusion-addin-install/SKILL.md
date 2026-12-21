@@ -1,7 +1,7 @@
 ---
 name: fusion-addin-install
 description: >-
-  Use before installing, updating, renaming or removing the SR Drawing Fusion add-in (sr-drawing-pack) on any PC, so it is always done the same single way and never loads twice.
+  Use before installing, updating, renaming or removing the SR Drawing Fusion add-in (repo sr-tools, was sr-drawing-pack) on any PC, so it is always done the same single way and never loads twice.
 ---
 # Install the SR Drawing add-in (one way, every PC)
 
@@ -10,12 +10,12 @@ One SR Tools package (ADR-138): SR Export, SR BOM and SR Fastener ship in this c
 
 ## The method
 Fusion loads `SRDrawing` straight from this repo's clone through ONE Fusion link. No junction, no copy.
-- Clone: `<Projects>\active\sr-drawing-pack`. The folder Fusion loads: `<Projects>\active\sr-drawing-pack\SRDrawing` (the one with
+- Clone: `<Projects>\active\sr-tools`. The folder Fusion loads: `<Projects>\active\sr-tools\SRDrawing` (the one with
   `SRDrawing.manifest`), never the repo root.
 - Person: Fusion > Shift+S > **+** > **Script or add-in from device** > pick the `SRDrawing` folder > select
   **SR Drawing** > tick **Run on Startup** > **Run**.
 - Agent (no GUI): add one entry to `JSLoadedScriptsinfo` (below) with path
-  `<Projects>/active/sr-drawing-pack/SRDrawing/SRDrawing.py`, `runOnStartup` true, `location` 3, `isRemoved` false.
+  `<Projects>/active/sr-tools/SRDrawing/SRDrawing.py`, `runOnStartup` true, `location` 3, `isRemoved` false.
 - Never also put a junction (`mklink /J`) or a copy of `SRDrawing` in `API\AddIns`. Fusion follows the junction to
   the clone and lists the add-in a second time, so it loads twice (seen on two PCs, 2026-11-30).
 - SR Export, SR BOM and SR Fastener come from this clone's `SRExport`, `SRBom` and `SRFastener` folders: SR Drawing
@@ -47,8 +47,9 @@ Fusion loads `SRDrawing` straight from this repo's clone through ONE Fusion link
 - Work-PC jobs run under keep-awake. Never run Fusion on DRG-Laptop.
 
 ## 3. Update
-`git pull --ff-only` in the clone (or double-click `pull.cmd`), then restart Fusion or Stop / Run the add-in in
-Shift+S (a person does this; agents do not call stop / run).
+Automatic (ADR-159): SR Drawing downloads the latest `main` while Fusion is open and moves the clone forward once Fusion
+and the drawing editor are closed. By hand: close Fusion, then `pull.cmd` (`git pull --ff-only`). Never pull while Fusion
+is open: it would run old add-in code with new engine files.
 
 ## 4. Rename or move the clone
 Unlink the old entry (or mark it removed with Fusion closed), then link the new `SRDrawing` folder once. Re-check
