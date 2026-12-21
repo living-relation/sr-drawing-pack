@@ -13,10 +13,9 @@ Rules (Daniel, Nov 22 2026):
 - Detail views are never added by the engine. It may only suggest one
   (see suggest.py); the engineer decides.
 - The block (title-block) tolerance: inch drawings set it by the number of
-  decimals on a dimension (.X / .XX / .XXX). Metric drawings print one ISO
-  2768-1 general tolerance line instead, class m (machined parts, assemblies)
-  or c (printed parts), with no mm rows (ADR-150, from handbuilt-cad
-  2026-12-16). Tiers set on the drawing (set_tolerance_tiers) still print as
+  decimals on a dimension (.X / .XX / .XXX). Metric drawings print the
+  ISO 2768-1 general tolerances instead, class m (machined parts, assemblies)
+  or c (printed parts), with that class's rows (ADR-150, ADR-155). Tiers set on the drawing (set_tolerance_tiers) still print as
   rows in either unit. The block prints in its own box in the title block.
 - A dimension that follows the block tolerance prints no tolerance text.
   A tolerance set on one annotation prints only when it differs from the
@@ -51,7 +50,21 @@ DEFAULT_TIERS = {
     'in': [{'decimals': 1, 'value': 0.1}, {'decimals': 2, 'value': 0.01}, {'decimals': 3, 'value': 0.005}],
 }
 DEFAULT_ANGLE_TOL = 1.0
-ISO_LINE = 'GENERAL TOLERANCES ISO 2768-%s'
+ISO_LINE = 'GENERAL TOLERANCES ISO 2768-%s:'
+# ISO 2768-1:1989 tables 1 to 3, classes m and c, in mm: linear sizes, angles by the shorter leg, external radii and
+# chamfer heights. The rows print so the reader needs no copy of the standard (ADR-155, from handbuilt-cad
+# DRAWING-RULES 58).
+ISO2768_ROWS = {
+    'm': {'lin': ('0.5-3 \u00b10.1', '>3-6 \u00b10.1', '>6-30 \u00b10.2', '>30-120 \u00b10.3', '>120-400 \u00b10.5',
+                  '>400-1000 \u00b10.8'),
+          'ang': ('\u226410 \u00b11\u00b0', ">10-50 \u00b130'", ">50-120 \u00b120'", ">120-400 \u00b110'", ">400 \u00b15'"),
+          'rad': ('0.5-3 \u00b10.2', '>3-6 \u00b10.5', '>6 \u00b11.0')},
+    'c': {'lin': ('0.5-3 \u00b10.2', '>3-6 \u00b10.3', '>6-30 \u00b10.5', '>30-120 \u00b10.8', '>120-400 \u00b11.2',
+                  '>400-1000 \u00b12.0'),
+          'ang': ("\u226410 \u00b11\u00b030'", '>10-50 \u00b11\u00b0', ">50-120 \u00b130'", ">120-400 \u00b115'",
+                  ">400 \u00b110'"),
+          'rad': ('0.5-3 \u00b10.4', '>3-6 \u00b11.0', '>6 \u00b12.0')},
+}
 ASME_LINE = 'INTERPRET PER ASME Y14.5-2018'
 # sparkCAD part types (srdp_lifecycle.package.SEED_PART_TYPES) printed on a 3D printer get the coarse class.
 PRINTED_PART_TYPES = ('print_mjf', 'print_fff', 'printed')
@@ -126,13 +139,19 @@ def fmt_tol_value(v, inch):
 
 def block_text(props):
     """The text of the tolerance box in the title block (ADR-150): inch rows by decimals plus angles; on a metric
-    drawing one ISO 2768 line; with no unit read, no tolerance lines at all (never guessed; the drawing check says so).
+    drawing ISO 2768-1 and its class's rows (ADR-155); with no unit read, no tolerance lines at all (never guessed; the drawing check says so).
     Tiers set on the drawing print as rows in either unit."""
     inch = units_key(props.get('units')) == 'in'
     if uses_iso2768(props):
-        lines = ['DIMENSIONS ARE IN MILLIMETERS', ISO_LINE % iso2768_class(props)]
-        if props.get('tol_angle') not in (None, ''):   # only an angle the engineer set; ISO 2768 covers angles
+        cls = iso2768_class(props)
+        rows = ISO2768_ROWS[cls]
+        lines = ['DIMENSIONS ARE IN MILLIMETERS', ISO_LINE % cls,
+                 '  ' + '  '.join(rows['lin'][:3]), '  ' + '  '.join(rows['lin'][3:])]
+        if props.get('tol_angle') not in (None, ''):   # an angle the engineer set replaces ISO 2768's angle rows
             lines.append('  ANGLES \u00b1%s\u00b0' % fmt_tol_value(float(props['tol_angle']), False))
+        else:
+            lines += ['ANGLES: ' + '  '.join(rows['ang'][:3]), '  ' + '  '.join(rows['ang'][3:])]
+        lines.append('RADII, CHAMFERS: ' + '  '.join(rows['rad']))
         return '\n'.join(lines + [ASME_LINE])
     tiers = block_tiers(props)
     if not tiers:

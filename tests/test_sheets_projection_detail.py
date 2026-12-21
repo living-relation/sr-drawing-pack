@@ -26,10 +26,16 @@ EXT = {'front': (0, 400, 0, 200), 'top': (0, 400, 0, 150), 'right': (0, 150, 0, 
 
 # --- sheets -----------------------------------------------------------------
 
-def test_continuation_template_has_only_the_spec_fields():
+def test_continuation_template_is_one_strip_with_only_the_spec_fields():
     full = {b['field'] for b in default_template('B')['boxes']}
-    cont = {b['field'] for b in default_template('B', continuation=True)['boxes']}
-    assert cont == {'pn', 'title', 'scale', 'rev', 'sheet', 'tol'}  # SCALE added by ADR-075
+    for size in ('A', 'B', 'D', 'A3'):
+        boxes = default_template(size, continuation=True)['boxes']
+        assert [b['field'] for b in boxes] == ['sheet1', 'logo', 'pn', 'rev', 'size_letter', 'scale', 'units', 'sheet']
+        assert {(b['y'], b['h']) for b in boxes} == {(10.0, 10.0)}                       # one thin row (ADR-155)
+        for left, right in zip(boxes, boxes[1:]):
+            assert abs(left['x'] + left['w'] - right['x']) < 0.01
+        assert abs(boxes[-1]['x'] + boxes[-1]['w'] - (default_template(size)['width'] - 10)) < 0.01
+    cont = {b['field'] for b in boxes}
     assert 'material' in full and 'material' not in cont
 
 
@@ -45,8 +51,10 @@ def test_sheet_two_draws_the_continuation_block_and_no_rev_table():
     t1, t2 = _texts(one), _texts(two)
     assert 'MATERIAL' in t1 and 'REVISIONS' in ' '.join(t1)
     assert 'MATERIAL' not in t2 and 'REVISIONS' not in ' '.join(t2)
-    for text in ('ASY-0003', 'FRAME', 'B', '2 OF 2', 'DWG NO.', 'DESCRIPTION', 'BLOCK TOLERANCE'):
+    for text in ('ASY-0003', 'B', '2 OF 2', 'PART / DWG NO.', 'COMPANY', 'SIZE', 'UNITS', 'SCALE',
+                 'TOLERANCES: SEE SHEET 1'):
         assert text in t2
+    assert 'FRAME' not in t2 and 'BLOCK TOLERANCE' not in t2 and 'BLOCK TOLERANCE' in t1
     assert '1 OF 2' in t1
 
 
@@ -56,7 +64,35 @@ def test_draw_frame_alone_uses_the_continuation_format_after_sheet_one():
     draw_frame(one, {'title': 'X'}, 1, 2)
     draw_frame(two, {'title': 'X'}, 2, 2)
     assert 'MATERIAL' in _texts(one) and 'MATERIAL' not in _texts(two)
-    assert 'DESCRIPTION' in _texts(two)
+    assert 'TOLERANCES: SEE SHEET 1' in _texts(two)
+
+
+def test_the_strip_names_the_notes_only_when_they_are_on_sheet_one():
+    doc, _ = _go(None, 'add_sheet', id='s1')
+    doc, _ = _go(doc, 'add_sheet', id='s2')
+    doc, _ = _go(doc, 'place_notes', id='n1', sheet='s1', x=20, y=100)
+
+    def sheets(d):
+        return [_texts(s) for s in render_sheets(DrawingDocument.from_dict(d))]
+    one, two = sheets(doc)
+    assert 'NOTES:' not in one and 'TOLERANCES: SEE SHEET 1' in two      # no notes: no NOTES heading, none named
+    doc, _ = _go(doc, 'add_note', text='DEBURR.')
+    one, two = sheets(doc)
+    assert 'NOTES:' in one and 'TOLERANCES + NOTES: SEE SHEET 1' in two
+    doc, _ = _go(doc, 'place_notes', id='n2', sheet='s2', x=20, y=100)
+    assert 'TOLERANCES: SEE SHEET 1' in sheets(doc)[1]                   # sheet 2 has its own notes (ADR-098)
+
+
+def test_items_on_sheet_two_may_use_the_room_the_full_blocks_took():
+    from sheet2d.layoutcheck import layout_warnings
+    doc, _ = _go(None, 'add_sheet', id='s1')
+    doc, _ = _go(doc, 'add_sheet', id='s2')
+    for sheet, vid in (('s1', 'v1'), ('s2', 'v2')):
+        doc, _ = _go(doc, 'place_view', id=vid, sheet=sheet, x=200, y=24, w=80, h=40, label='FRONT')
+    doc, _ = _go(doc, 'place_view', id='v3', sheet='s2', x=300, y=15, w=80, h=40, label='TOP')
+    found = layout_warnings(DrawingDocument.from_dict(doc))
+    assert any('v1' in w for w in found) and not any('v2' in w for w in found)
+    assert any('v3' in w and 'the title block' in w for w in found)
 
 
 def test_all_sheets_share_one_size():

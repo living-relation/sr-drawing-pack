@@ -249,6 +249,10 @@ def notes_with_auto(doc):
     return notes
 
 
+def _has_notes(sheet):
+    return any(el.get('type') == 'notes' for el in sheet.get('elements') or [])
+
+
 def resolved_title(doc, sheet, sheet_no, n_sheets):
     """Title-block fields for one sheet. Linked to the document, plus sheet n of m."""
     from .settings import title_info
@@ -273,6 +277,8 @@ def resolved_title(doc, sheet, sheet_no, n_sheets):
     info['draft'] = doc.draft
     info['projection'] = projection_of(doc)
     info['revlog'] = table_rows(doc.revlog, REVLOG_MAX_ROWS) if sheet_no == 1 else None
+    if sheet_no > 1 and notes_with_auto(doc):
+        info['notes_on_sheet1'] = _has_notes(doc.sheets[0]) and not _has_notes(sheet)
     info['sheet_no'] = sheet_no
     info['n_sheets'] = n_sheets
     return info
@@ -295,7 +301,7 @@ def _sheet_wh(doc, sheet):
 
 
 def title_height(doc, sheet):
-    """Height of the title block on this sheet: the full block on sheet 1, the continuation block after it."""
+    """Height of the title block on this sheet: the full block on sheet 1, the thin strip after it (ADR-155)."""
     if not doc.sheets or doc.sheets[0] is sheet:
         return TITLE_H
     from .formats import template_for

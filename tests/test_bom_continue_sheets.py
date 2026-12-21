@@ -45,26 +45,28 @@ def test_without_continue_sheets_nothing_changes():
     assert len(res['document']['sheets']) == 1 and 'added_sheets' not in res['result']
 
 
-def test_added_sheet_left_column_stays_above_the_tolerance_box():
-    from sheet2d.model import FRAME_MARGIN, TITLE_H
+def test_added_sheet_left_column_stays_above_the_strip():
+    from sheet2d.formats import CONTINUATION_H
+    from sheet2d.model import FRAME_MARGIN
     res = execute(_doc_with_front_view(), 'bom_from_components',
                   {'sheet': 's1', 'components': _components(166), 'anchor': 'bottom_left', 'continue_sheets': True})
     layout = layout_bom(DrawingDocument.from_dict(res['document']))
     for seg in layout['segments']:
         if seg['sheet'] != 's1' and seg['anchor'] == 'free' and seg['rows']:
-            assert seg['bottom'] >= FRAME_MARGIN + TITLE_H - 1e-6
+            assert seg['bottom'] >= FRAME_MARGIN + CONTINUATION_H - 1e-6
 
 
 def test_added_sheet_columns_do_not_overlap_each_other_or_the_title_area():
     from sheet2d.canvas import BOM_COLS
-    from sheet2d.model import FRAME_MARGIN, TITLE_H
+    from sheet2d.formats import CONTINUATION_H
+    from sheet2d.model import FRAME_MARGIN
     res = execute(_doc_with_front_view(), 'bom_from_components',
                   {'sheet': 's1', 'components': _components(166), 'anchor': 'bottom_left', 'continue_sheets': True})
     layout = layout_bom(DrawingDocument.from_dict(res['document']))
     by_sheet = {}
     for seg in layout['segments']:
         if seg['sheet'] != 's1':
-            assert seg['bottom'] >= FRAME_MARGIN + TITLE_H - 1e-6
+            assert seg['bottom'] >= FRAME_MARGIN + CONTINUATION_H - 1e-6
             by_sheet.setdefault(seg['sheet'], []).append(seg)
     for segs in by_sheet.values():
         assert len(segs) == 2

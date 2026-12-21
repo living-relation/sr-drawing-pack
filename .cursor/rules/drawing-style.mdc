@@ -19,7 +19,8 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
   (initials and date) is filled when the drawing is made; REV, APPROVED BY and its date stay blank until release;
   every other field is filled (ADR-121). MATERIAL says `SEE BOM` only when the drawing has a BOM.
 - Sheet 1: REVISIONS table top right (Rev | Description | By | Date dd/mm/yy, newest 6 rows, Rev A = `Initial`).
-  Sheet 2 and on: the continuation block (SPEC), no rev table. Add a sheet only when it carries content.
+  Sheet 2 and on: one thin strip (ADR-155: company, number, REV, SIZE, SCALE, UNITS, SHEET, "see sheet 1" for the
+  tolerances and notes), no rev table, no tolerance block. Add a sheet only when it carries content.
 - Rev-log rows come only from New Rev in the editor (letter, date, initials filled automatically; description free
   text). Rev markers: triangle with the rev letter, placed with the rev-marker tool New Rev turns on. Never fill the
   rev log from the vault's history (ADR-098).
@@ -70,7 +71,8 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
   and no balloon; an assembly gets only overall reference sizes. A dimension whose side is taken moves to the other.
 - Assemblies: overall sizes as reference dimensions in parentheses (ADR-006). Hole positions and fabrication-critical
   sizes go in dimensioned assembly sections and details, never separate part sheets (ADR-034).
-- Block tolerance (ADR-150): metric drawings print ISO 2768-1 (`m`, or `c` for 3D-printed Part types), no mm rows;
+- Block tolerance (ADR-150, ADR-155): metric drawings print ISO 2768-1 (`m`, or `c` for 3D-printed Part types) and
+  that class's rows;
   inch drawings print `.X ±.1`, `.XX ±.01`, `.XXX ±.005`, angles ±1°. Anything tighter goes on that dimension's own
   tolerance. Each dimension shows the default decimals or more or fewer, as the user sets it; hole tables per row or
   per table (ADR-038).

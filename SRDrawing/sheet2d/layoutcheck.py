@@ -17,13 +17,18 @@ def keepouts(doc, sheet, index, width, height):
     """[(name, rect)]: the areas nothing may touch on this sheet (title block, tolerance block, rev log)."""
     from .revs import REVLOG_MAX_ROWS
     m = FRAME_MARGIN
+    if index:
+        from .formats import block_rects, template_for
+        out = block_rects(template_for(doc, sheet.get('size') or 'B', continuation=True))
+        if doc.draft:   # the draft stamp sits on top of the title block or strip
+            out = [(n, (r[0], r[1], r[2], r[3] + 7.0) if n == 'the title block' else r) for n, r in out]
+        return out
     top = m + title_height(doc, sheet)
-    if index == 0 and doc.draft:
+    if doc.draft:
         top += 7.0
     out = [('the title block', (width - m - TITLE_W, m, width - m, top)),
            ('the tolerance block', (width - m - TITLE_W - TOL_W, m, width - m - TITLE_W, m + TITLE_H))]
-    if index == 0:
-        out.append(('the rev log', revlog_rect(table_rows(doc.revlog, REVLOG_MAX_ROWS), x1=width - m, y1=height - m)))
+    out.append(('the rev log', revlog_rect(table_rows(doc.revlog, REVLOG_MAX_ROWS), x1=width - m, y1=height - m)))
     return out
 
 
