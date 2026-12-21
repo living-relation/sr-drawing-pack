@@ -2713,7 +2713,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/addins/srexport/test_sidecar.py` (the three `test_export_writes_*`).
 
 ## ADR-157: This repo is renamed from sr-drawing-pack to sr-tools (2026-12-21, Daniel)
-- Status: Accepted. GitHub renamed 2026-12-21; the old address redirects. The PC folders are renamed when Fusion is closed.
+- Status: Accepted. GitHub renamed 2026-12-21; the old address redirects. Work PC folder and notes folder renamed the same day.
 - Context: the repo holds the whole SR Tools package (ADR-138), not only drawings. Daniel, 2026-12-21: "I would rather
   change the repo name sooner because it helps me remember what we have changed."
 - Decision: the GitHub repo, its clone folder on each PC and its notes-store folder are named `sr-tools`.
@@ -2761,3 +2761,24 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   button.
 - Tests: `tests/test_sheet_metal.py`, `tests/test_auto_layout.py`. Render: project files `renders/2026-12-21-sheet-metal/`.
 - Reopen if: handbuilt-cad's sheet metal rules change again.
+
+## ADR-159: SR Tools updates itself when Fusion closes, the same on every PC (2026-12-21, Daniel, E5)
+- Status: Accepted. Built: `SRDrawing/self_update.py`, started by `SRDrawing.py`.
+- Context: Updating meant running `pull.cmd`, and the work PC sat five days behind. Daniel, 2026-12-21: updates "have to
+  work the same for all other engineers that install this package", long term, reliable and automatic, not every 30
+  minutes and not done by Claude, "or at least tell the user in fusion to do something to update it".
+- Decision:
+  - When Fusion starts, SR Drawing starts one hidden helper outside Fusion. It downloads the latest `main` at once, and
+    once a day while Fusion stays open.
+  - The files change only after Fusion and every Python running from the clone (editor, sheet build) are closed, by a
+    fast-forward only. The next Fusion start loads the new version.
+  - A clone on another branch is left alone. Local edits are never overwritten.
+  - Fusion shows a message only when updating has failed for three days, at most once a day: the reason, and to close
+    Fusion and run `pull.cmd`.
+  - It ships inside the package: nothing to install or set up in Windows.
+- Rejected: a Windows scheduled task (needs its own setup on every PC, runs with no Fusion in sight); pulling at Fusion
+  start (the old code is already loading, so old and new would mix); an update button (ADR-072).
+- Open: once this repo is private (ADR-104), each PC needs a saved GitHub sign-in with read access; without it the helper
+  asks nothing and the three-day message appears. Decide the sign-in at the release gate.
+- Open: every PC follows `main`. Whether engineers should follow releases only is also for the release gate (ADR-115).
+- Tests: `tests/test_self_update.py`.

@@ -161,7 +161,8 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
   Fusion loads the add-in straight from the clone: one Fusion link (Scripts and Add-Ins, **+** > Script or
   add-in from device) to the `SRDrawing` folder, never the repo root, run on startup; no junction and no copy in
   `API\AddIns` (a junction makes Fusion load it twice). SR Drawing links SR Export, SR BOM and SR Fastener from
-  the same clone itself (ADR-138); never link them by hand (`docs/engine/ADDIN-README.md`). `pull.cmd` updates the clone.
+  the same clone itself (ADR-138); never link them by hand (`docs/engine/ADDIN-README.md`). The clone updates itself after Fusion closes
+  (`SRDrawing/self_update.py`, ADR-159); `pull.cmd` does it by hand. Never pull a clone while its Fusion is open.
 - Smoke tests close their own design without saving.
 - Never run Fusion or CAD jobs on DRG-Laptop. Work-PC jobs run under keep-awake. No part IDs in chat.
 
