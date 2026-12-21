@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: df5795b
-Updated: 2026-12-21 -- Claude Code: cleanup, status and backlog matched to what is merged
+Updated: 2026-12-21 -- Claude Code: ADR-167 smaller centre marks (HB rule 15); cleanup, status and backlog matched to what is merged
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -24,7 +24,7 @@ Updated: 2026-12-21 -- Claude Code: cleanup, status and backlog matched to what 
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: generated
-- Latest_ADR: ADR-164 (one template with HB)
+- Latest_ADR: ADR-167 (centre marks), ADR-164 (one template with HB)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id da07757c9623
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y5
