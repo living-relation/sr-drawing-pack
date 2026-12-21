@@ -153,7 +153,8 @@ def handover_record(work):
         raise package.PackageError('the drawing has no component data from Fusion')
     blockers = name_problems(work)
     if blockers:
-        raise package.PackageError('fix these Fusion file names, then click SR Drawing again: %s' % '; '.join(blockers))
+        raise package.PackageError('click SR Drawing again in Fusion and approve the new name (a linked part: in its own '
+                                   'design). %s' % '; '.join(blockers))
     step, bom = work.get('step'), work.get('bom_json')
     if not step or not os.path.isfile(step):
         raise package.PackageError('the STEP for the vault was not written when the drawing was made; '

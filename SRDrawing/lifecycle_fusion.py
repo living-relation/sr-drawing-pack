@@ -5,6 +5,7 @@ read back and every failure is reported per component, never skipped silently.
 """
 import os
 import sys
+import time
 
 ATTR_GROUP = 'SRDrawingPack'
 # sr-fastener writes its universal part number and finish here (fastener_place.make_component).
@@ -41,7 +42,19 @@ def _record(comp, is_root, root_material, linked):
         'kind_override': _attr(comp, 'kind'),
         'fastener_pn': _attr(comp, 'part_number', FASTENER_GROUP),
         'finish': _attr(comp, 'finish', FASTENER_GROUP),
+        'inside': _inside(comp),
     }
+
+
+def _inside(comp):
+    """The names in a component that may say what it is, for a rename suggestion: its parts, then its bodies."""
+    names = []
+    for items, name in ((_safe(lambda: comp.occurrences), lambda o: o.component.name),
+                        (_safe(lambda: comp.bRepBodies), lambda b: b.name)):
+        count = _safe(lambda: items.count, 0) or 0
+        if count == 1:                          # more than one: no single name stands for the whole
+            names.append(_safe(lambda: name(items.item(0)), '') or '')
+    return [n for n in names if n]
 
 
 def component_records(design):
@@ -88,6 +101,49 @@ def write_numbers(design, numbers):
             continue
         if _safe(lambda: comp.partNumber) != number:
             problems.append((comp.name, 'Fusion did not keep %s' % number))
+    return problems
+
+
+RENAME_WAIT_S = 5.0
+
+
+def rename(design, approved, settle=None, clock=time.monotonic):
+    """Give components the approved names (ADR-166). approved: {component id: {'name', 'number', 'description'}}.
+    Returns [(old name, problem)].
+
+    The top component takes its name from its file, so the saved file is renamed; assemblies that use it follow by
+    themselves (Fusion links by file id, not by name). The number and description are written AFTER the file rename:
+    Fusion reloads those fields from the file when its name changes, and drops anything written just before (seen live
+    2026-12-21). settle: lets Fusion work through its events, since the open design shows the new name a moment later.
+    """
+    comps = components_by_id(design)
+    problems = []
+    for cid, new in approved.items():
+        comp = comps.get(cid)
+        if comp is None:
+            problems.append((cid, 'component not found'))
+            continue
+        old = comp.name
+        try:
+            if comp.id == design.rootComponent.id:
+                doc = design.parentDocument
+                if doc.isSaved:
+                    doc.dataFile.name = new['name']
+                else:
+                    doc.name = new['name']
+                end = clock() + RENAME_WAIT_S
+                while settle and doc.isSaved and comp.name != new['name'] and clock() < end:
+                    settle()
+            else:
+                comp.name = new['name']
+            comp.partNumber = new['number']
+            comp.description = new['description']
+        except Exception as e:
+            problems.append((old, 'could not be renamed to "%s" (%s)' % (new['name'], str(e).splitlines()[0] if str(e)
+                                                                       else 'error')))
+            continue
+        if _safe(lambda: comp.partNumber) != new['number'] or _safe(lambda: comp.description) != new['description']:
+            problems.append((old, 'Fusion did not keep the number and description of "%s"' % new['name']))
     return problems
 
 
