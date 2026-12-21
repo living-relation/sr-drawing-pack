@@ -55,7 +55,41 @@ def test_files_change_only_after_fusion_and_the_editor_close(pc):
         return len(seen) < 3
 
     assert su.helper(str(clone), 1, state, busy=busy, wait=wait, sleep=lambda s: None) == 'up to date'
-    assert seen == ['one', 'one', 'one'] and version(clone) == 'two'
+    assert seen == ['one'] * 4 and version(clone) == 'two'
+
+
+def test_a_version_released_while_fusion_is_open_needs_one_restart(pc):
+    hub, clone, state = pc
+
+    def wait(_pid, _seconds):
+        commit(hub, 'three')
+        return True
+
+    assert su.helper(str(clone), 1, state, busy=lambda c: False, wait=wait) == 'up to date'
+    assert version(clone) == 'three'
+
+
+def test_offline_when_fusion_closes_still_applies_the_last_download(pc):
+    hub, clone, state = pc
+
+    def wait(_pid, _seconds):
+        os.rename(str(hub), str(hub) + '-gone')
+        return True
+
+    assert su.helper(str(clone), 1, state, busy=lambda c: False, wait=wait) == 'up to date'
+    assert version(clone) == 'two'
+
+
+def test_fusion_started_again_during_the_last_download_is_waited_for(pc):
+    _hub, clone, state = pc
+    answers, seen = [False, True, True, False, False], []
+
+    def busy(_clone):
+        seen.append(version(clone))
+        return answers.pop(0)
+
+    assert su.helper(str(clone), 1, state, busy=busy, wait=closed, sleep=lambda s: None) == 'up to date'
+    assert answers == [] and set(seen) == {'one'} and version(clone) == 'two'
 
 
 def test_a_version_released_while_fusion_stays_open_for_days_is_picked_up(pc):

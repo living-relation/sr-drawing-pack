@@ -2773,6 +2773,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     once a day while Fusion stays open.
   - The files change only after Fusion and every Python running from the clone (editor, sheet build) are closed, by a
     fast-forward only. The next Fusion start loads the new version.
+  - Just before that it downloads once more, so a version released while Fusion was open needs one restart, not two.
+    Offline at that moment: it applies the last download. (Added the same day.)
   - The editor's server ends a minute after its page closes (`drawing_editor/server.py` `PageWatch`), so it cannot hold
     an update up. Never during a command; changes left unsaved are kept for 12 hours. (Added the same day: the server used
     to run until Windows restarted.)
