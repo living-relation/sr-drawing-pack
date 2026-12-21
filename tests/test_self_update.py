@@ -1,0 +1,144 @@
+"""SR Tools updates itself once Fusion is closed (ADR-159)."""
+import os
+import subprocess
+import sys
+
+import pytest
+
+import self_update as su
+
+DAY = 86400
+
+
+def git(folder, *args):
+    subprocess.run(['git', '-C', str(folder), '-c', 'user.name=t', '-c', 'user.email=t@example.com',
+                    '-c', 'commit.gpgsign=false'] + list(args), check=True, stdout=subprocess.PIPE,
+                   stderr=subprocess.STDOUT)
+
+
+def commit(folder, text):
+    (folder / 'VERSION').write_text(text)
+    git(folder, 'add', '.')
+    git(folder, 'commit', '-m', text)
+
+
+@pytest.fixture
+def pc(tmp_path):
+    """(GitHub, this PC's clone, the state folder) with one newer version on GitHub."""
+    hub, clone = tmp_path / 'hub', tmp_path / 'clone'
+    hub.mkdir()
+    git(hub, 'init', '-b', 'main')
+    commit(hub, 'one')
+    subprocess.run(['git', 'clone', '-q', str(hub), str(clone)], check=True)
+    commit(hub, 'two')
+    return hub, clone, str(tmp_path / 'state')
+
+
+def version(clone):
+    return (clone / 'VERSION').read_text()
+
+
+def closed(_pid, _seconds):
+    return True
+
+
+def test_files_change_only_after_fusion_and_the_editor_close(pc):
+    _hub, clone, state = pc
+    seen = []
+
+    def wait(_pid, _seconds):
+        seen.append(version(clone))
+        return True
+
+    def busy(_clone):
+        seen.append(version(clone))
+        return len(seen) < 3
+
+    assert su.helper(str(clone), 1, state, busy=busy, wait=wait, sleep=lambda s: None) == 'up to date'
+    assert seen == ['one', 'one', 'one'] and version(clone) == 'two'
+
+
+def test_a_version_released_while_fusion_stays_open_for_days_is_picked_up(pc):
+    hub, clone, state = pc
+    days = []
+
+    def wait(_pid, seconds):
+        assert seconds == DAY
+        days.append(1)
+        if len(days) == 1:
+            commit(hub, 'three')
+        return len(days) == 3
+
+    su.helper(str(clone), 1, state, busy=lambda c: False, wait=wait)
+    assert version(clone) == 'three'
+
+
+def test_wait_for_exit_sees_a_process_end():
+    p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])
+    assert su.wait_for_exit(p.pid, 0.3) is False
+    p.kill()
+    p.wait()
+    assert su.wait_for_exit(p.pid, 5) is True
+
+
+def test_a_developer_branch_is_left_alone(pc):
+    _hub, clone, state = pc
+    git(clone, 'checkout', '-b', 'work')
+    assert su.helper(str(clone), 1, state, busy=lambda c: False, wait=closed) == 'not on main'
+    assert version(clone) == 'one'
+
+
+def test_local_edits_are_never_overwritten_and_the_reason_is_kept(pc):
+    _hub, clone, state = pc
+    (clone / 'VERSION').write_text('mine')
+    assert su.helper(str(clone), 1, state, busy=lambda c: False, wait=closed) == 'refused'
+    assert version(clone) == 'mine' and su.load_state(state)['problem']
+
+
+def test_only_one_helper_runs(pc):
+    _hub, clone, state = pc
+    lock = su._only_one(state)
+    assert su.helper(str(clone), 1, state, busy=lambda c: False, wait=closed) == 'already running'
+    lock.close()
+    assert su.helper(str(clone), 1, state, busy=lambda c: False, wait=closed) == 'up to date'
+
+
+def test_notice_only_after_days_of_failure_once_a_day_and_gone_after_success(pc):
+    hub, clone, state = pc
+    os.rename(str(hub), str(hub) + '-gone')
+    assert not su.download(str(clone), state, now=0)
+    assert not su.download(str(clone), state, now=4 * DAY)
+    assert su.notice(str(clone), state, now=DAY) == ''
+    text = su.notice(str(clone), state, now=4 * DAY)
+    assert 'pull.cmd' in text and str(clone) in text
+    assert su.notice(str(clone), state, now=4 * DAY + 60) == ''
+    os.rename(str(hub) + '-gone', str(hub))
+    assert su.download(str(clone), state, now=9 * DAY)
+    assert su.notice(str(clone), state, now=9 * DAY) == ''
+
+
+@pytest.mark.parametrize('listing, expected', [
+    ('5|Fusion360.exe|x\nEND', True),
+    ('6|python.exe|"C:\\Py\\python.exe" {root}/SRDrawing/drawing_editor/app.py\nEND', True),
+    ('7|python.exe|python {root}/SRDrawing/self_update.py {root}\nEND', False),
+    ('8|python.exe|python {root}-other/tool.py\nEND', False),
+    ('END', False),
+    ('', True),
+])
+def test_in_use(tmp_path, listing, expected):
+    root = str(tmp_path / 'sr-tools')
+    assert su.in_use(root, run=lambda cmd: (0, listing.replace('{root}', root)), me=1) is expected
+
+
+def test_in_use_waits_when_windows_does_not_answer(tmp_path):
+    assert su.in_use(str(tmp_path), run=lambda cmd: (1, 'END')) is True
+
+
+def test_start_never_waits_and_skips_a_copy_without_git(pc, tmp_path, monkeypatch):
+    _hub, clone, _state = pc
+    monkeypatch.setenv('LOCALAPPDATA', str(tmp_path / 'local'))
+    calls = []
+    assert su.start(str(tmp_path / 'nogit' / 'SRDrawing'), popen=lambda *a, **k: calls.append(a)) == ''
+    assert calls == []
+    assert su.start(str(clone / 'SRDrawing'), popen=lambda *a, **k: calls.append(a)) == ''
+    assert len(calls) == 1 and calls[0][0][-2:] == [str(clone), str(os.getpid())]
