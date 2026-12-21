@@ -345,7 +345,7 @@ def project_exploded(step, doc, el, workers=None):
     key = el.get('geom') or 'exploded:%s' % el['id']
     el['geom'] = key
     mark_view_stale(key, 'exploded view redraw')
-    style, quality, tangent = display_of(el)
+    style, quality = display_of(el)
     name = view_name_of(el)
     moves = {int(i): tuple(d) for i, d in (ex.get('moves') or {}).items()}
     drawn = ex.get('shown')
@@ -354,7 +354,7 @@ def project_exploded(step, doc, el, workers=None):
         drawn = drawn_of(ex, len(load_shape(step, _hash(step))[3] or []))
     view, _timing = render_exploded(step, name, moves, shown=drawn,
                                     small_pct=small_part_pct(doc.properties.get('small_part_pct')),
-                                    style=style, tangent=tangent, quality=quality, workers=workers)
+                                    style=style, quality=quality, workers=workers)
     basis = basis_of(name)
     trails = {mode: _project((ex.get('lines') or {}).get(mode), basis) for mode in ('simple', 'all')}
     u0, u1, v0, v1 = view['extent']

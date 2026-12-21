@@ -112,14 +112,14 @@ def label_for(view, properties=None):
 
 
 def build(step, views, display, small_pct=None, workers=None):
-    """Draw `views` (view names) of the STEP in one XQ run, in `display` (style, quality, tangent).
+    """Draw `views` (view names) of the STEP in one XQ run, in `display` (style, quality).
     Returns ({view name: view lines dict}, timing)."""
     from .engines import get_engine
-    style, quality, tangent = display
+    style, quality = display
     names = tuple(dict.fromkeys(views))
     made, timing = get_engine('xq').project_views(
         names, step=step, styles={n: style for n in names}, qualities={n: quality for n in names},
-        tangents={n: tangent for n in names}, small_pct=small_pct, workers=workers)
+        small_pct=small_pct, workers=workers)
     out = {}
     for n in names:
         view = dict(made[n])
@@ -158,7 +158,7 @@ def thumbnail(geom, width=THUMB_W, height=THUMB_H):
     oy = (height - span_v * s) / 2.0
     parts, total = [], 0
     for line in geom['lines']:
-        if line.get('style') not in ('vis', 'tand'):
+        if line.get('style') not in ('vis', 'thin'):
             continue
         pts = _line_points(line)
         if len(pts) < 2:

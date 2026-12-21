@@ -74,7 +74,7 @@ Pass an `id` or `key` when you create something. Sending the same command again 
 | `place_notes` / `move_notes` / `delete_notes` | Where the notes block sits |
 | `place_note_flag` / `move_note_flag` / `delete_note_flag` | A flag balloon. Stores `note_key` |
 | `place_view` / `move_view` / `delete_view` | A view frame: `kind` (`standard`, `section`, `auxiliary`), `label`, `letter`, `scale`, `show_label`, `style`, `link` (`{parent, side, linked}`: the view it was projected from and the side it sits on; `null` frees it). Deleting a view leaves its projected children as free views. A detail view is not added here |
-| `set_view_style` | A view's display (ADR-074): `style` (`shaded`, `visible` default, `hidden_dashed`, `wireframe`), `quality` (`high` default, `draft`), `tangent` (`visible` default, `hidden`, `dashed`). A setting left out keeps its value. `update_needed` says the lines must be projected again (`viewsheet.refresh_views` from a STEP; the drawing editor does it from the model) |
+| `set_view_style` | A view's display (ADR-074): `style` (`shaded` (with edges), `shaded_plain` (no lines), `visible` default, `hidden_dashed`, `wireframe`), `quality` (`high` default, `draft`). Tangent edges have no setting (ADR-164). A setting left out keeps its value. `update_needed` says the lines must be projected again (`viewsheet.refresh_views` from a STEP; the drawing editor does it from the model) |
 | `view_caption` | The caption lines a view will print. Empty for a view at the sheet scale |
 | `set_view_scale` | Give one view its own `scale` (`1:30`, `2:1`, any ratio) or `sheet` to follow the sheet scale. Generated views are laid out again; `problems` lists anything that no longer fits |
 | `set_sheet_scale` | Set the sheet scale (title block). Views without their own scale follow it. Generated views are laid out again |
@@ -95,7 +95,7 @@ Pass an `id` or `key` when you create something. Sending the same command again 
 
 Named functions do the same thing: `api.set_title(document, field='title', value='BRACKET')`.
 
-Rev letters skip I, L and O (ADR-152). `add_revision` refuses a clerical rev such as `C.01` (use `set_title` for that; it does not add a log row). Rev A is always "Initial", and that row sets DRAWN. The sheet shows the newest rows when the log is long. Dates in the log are dd/mm/yy.
+Rev letters skip I, L, O and Q (ADR-164). `add_revision` refuses a clerical rev such as `C.01` (use `set_title` for that; it does not add a log row). Rev A is always "Initial", and that row sets DRAWN. The sheet shows the newest rows when the log is long. Dates in the log are dd/mm/yy.
 
 `set_draft` prints `DRAFT n, NOT RELEASED` and a light watermark. It does not change the rev letter and it does not add a `.01` row.
 
@@ -121,14 +121,14 @@ The PDF embeds DejaVu Sans (the same family as the filed drawings), subset to th
 - **Projected views.** The generated top and right views are linked to the front view (`link`, the drawing
   editor's field): sides `top` / `right` in third angle, `bottom` / `left` in first angle.
 - **View display (ADR-074).** Each view has a mode, like a SOLIDWORKS drawing view: shaded with edges (`shaded`: a
-  shaded picture under the visible edges; the PDF and the screen show the picture), hidden
+  shaded picture under the visible edges; the PDF and the screen show the picture), shaded (`shaded_plain`: the
+  picture and no lines, ADR-164), hidden
   lines removed (`visible`, the default), hidden lines visible (`hidden_dashed`: hidden edges added as dashed lines,
   except where a visible line covers them) and wireframe (every edge and silhouette, solid). Each view also has a
-  quality (`high` = Exact Lines, `draft` = Quick Look) and a tangent-edge setting (`visible`, `hidden`, `dashed`).
-  In the drawing editor, select a view and pick Mode, Quality and Tangent edges under "Display"; its lines are made
-  again from the model. A drawing opened without the model can still switch tangent edges between solid and dashed,
-  or hide them; anything else asks for the design to be opened from Fusion. `viewsheet.build_step_sheet(step, ...,
-  styles={'right': 'wireframe'}, qualities=..., tangents=...)` makes a sheet from a STEP with the exact-edge engine;
+  quality (`high` = Exact Lines, `draft` = Quick Look). Tangent edges always print dashed (ADR-164).
+  In the drawing editor, select a view and pick Mode and Quality under "Display"; its lines are made
+  again from the model. A drawing opened without the model asks for the design to be opened from Fusion. `viewsheet.build_step_sheet(step, ...,
+  styles={'right': 'wireframe'}, qualities=...)` makes a sheet from a STEP with the exact-edge engine;
   `viewsheet.refresh_views(doc, step)` projects again the views whose display changed.
 
 ## Title block format
@@ -316,7 +316,7 @@ drawing keep theirs (ADR-077). The same two words:
 
 Older drawings that say `hq` read as `high`.
 
-`xq` needs OCP, VTK and numpy, reads a STEP file, and caches the shape by its hash. Parts inside an assembly keep their position, including turned copies. Loose faces that are not part of a solid are ignored, so they cannot stretch the view. The depth picture is drawn in tiles so one buffer never gets big enough to crash the graphics driver. `fusion` only runs inside Fusion; anywhere else it says so and does not wait or create a drawing. A screw, nut, washer, standoff, or other SR Fastener name (also small, and its round faces share one axis, within 30 mm of that axis and 200 mm long) draws its outline only. A socket, chamfer ring, or cone inside the head is left out. The outer silhouette stays. A connector, handle, or rail keeps every edge, even when it is round. Both keep visible edges only (no dashed back edges). A round edge is the real circle or ellipse from the model, not a fit through short straight pieces. In a tilted view that circle is an ellipse, turned to its long axis. A partial round edge is an arc. An open chain becomes an arc only when the radius is sane; a gentle curve stays a polyline, not a giant circle. A circle or arc bigger than the view is left out. Copies of the same part are meshed once and then placed. Edge samples of those copies are taken together, on every core. A tangent edge is a thin solid line and is shown. Pass `tangents=False` to hide them on every view, or `tangents={'top': False}` to hide them on one view. Short gaps in a visible edge are closed. Small features keep their outline, and lines shorter than the minimum are dropped.
+`xq` needs OCP, VTK and numpy, reads a STEP file, and caches the shape by its hash. Parts inside an assembly keep their position, including turned copies. Loose faces that are not part of a solid are ignored, so they cannot stretch the view. The depth picture is drawn in tiles so one buffer never gets big enough to crash the graphics driver. `fusion` only runs inside Fusion; anywhere else it says so and does not wait or create a drawing. A screw, nut, washer, standoff, or other SR Fastener name (also small, and its round faces share one axis, within 30 mm of that axis and 200 mm long) draws its outline only. A socket, chamfer ring, or cone inside the head is left out. The outer silhouette stays. A connector, handle, or rail keeps every edge, even when it is round. Both keep visible edges only (no dashed back edges). A round edge is the real circle or ellipse from the model, not a fit through short straight pieces. In a tilted view that circle is an ellipse, turned to its long axis. A partial round edge is an arc. An open chain becomes an arc only when the radius is sane; a gentle curve stays a polyline, not a giant circle. A circle or arc bigger than the view is left out. Copies of the same part are meshed once and then placed. Edge samples of those copies are taken together, on every core. A tangent edge is always shown, as a thin dashed line (ADR-164). Short gaps in a visible edge are closed. Small features keep their outline, and lines shorter than the minimum are dropped.
 
 ## View generation
 
