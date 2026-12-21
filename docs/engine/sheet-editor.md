@@ -109,9 +109,9 @@ The PDF embeds DejaVu Sans (the same family as the filed drawings), subset to th
 
 ## Sheets, projection and view styles
 
-- **Sheets.** Sheet 1 draws the full title block and the rev table. Sheets 2 and on draw the continuation block
-  (SPEC "Sheets"): DESCRIPTION, DWG NO., SCALE (that sheet's scale, ADR-075), REV, SHEET n OF m and the block
-  tolerance; no rev table. Only sheet 1 uses
+- **Sheets.** Sheet 1 draws the full title block and the rev table. Sheets 2 and on draw one thin
+  strip (10 mm, ADR-155): `TOLERANCES + NOTES: SEE SHEET 1`, COMPANY, PART / DWG NO., REV, SIZE, SCALE (that sheet's
+  scale, ADR-075), UNITS and SHEET n OF m; no rev table. The strip names the notes only when they are on sheet 1. Only sheet 1 uses
   the full block. All sheets share one size; `set_sheet_size` changes every sheet, and `check` warns about an old
   drawing that mixes sizes. A drawing can keep its own continuation format under `formats['B:continuation']`.
 - **Projection.** Third angle (default): top above front, right to the right. First angle (`set_projection`): top
@@ -163,7 +163,7 @@ The block tolerance prints in its own box joined to the title block (`BLOCK TOLE
 
 | Units | Block | Angles |
 | --- | --- | --- |
-| mm | `GENERAL TOLERANCES ISO 2768-m` (`ISO 2768-c` when the Part type is a 3D print) | covered by ISO 2768 |
+| mm | `GENERAL TOLERANCES ISO 2768-m` (`ISO 2768-c` when the Part type is a 3D print), then that class's rows: linear sizes, radii and chamfers (ADR-155) | the class's rows |
 | in | `.X ±.1`, `.XX ±.01`, `.XXX ±.005` | `±1°` |
 | not read | none (the drawing check says the unit is missing) | none |
 

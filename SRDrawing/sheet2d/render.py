@@ -97,7 +97,7 @@ def render_sheets(doc):
                     styled['x1'] = seg['x1']
                     styled['ytop'] = seg['ytop']
                     draw_bom(canvas, [row_by_key[k] for k in seg['rows'] if k in row_by_key], styled, seg['continued'])
-            elif kind == 'notes':
+            elif kind == 'notes' and notes_with_auto(doc):   # no notes, no NOTES heading (ADR-155)
                 draw_notes(
                     canvas, float(el['x']), float(el['y']), notes_with_auto(doc),
                     h=float(el.get('text_h') or 2.6), width=float(el.get('width') or 136))

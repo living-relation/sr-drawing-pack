@@ -168,9 +168,8 @@ def test_save_to_vault_sends_the_drawing_file_named_by_its_number(tmp_path, monk
 def test_the_continuation_block_has_a_scale_box():
     from sheet2d.formats import default_template
     boxes = {b['field']: b for b in default_template('B', continuation=True)['boxes']}
-    assert set(boxes) == {'title', 'pn', 'scale', 'rev', 'sheet', 'tol'}
     assert boxes['scale']['label'] == 'SCALE'
-    row = [boxes[f] for f in ('pn', 'scale', 'rev', 'sheet')]
+    row = [boxes[f] for f in ('pn', 'rev', 'size_letter', 'scale', 'units', 'sheet')]
     for left, right in zip(row, row[1:]):  # one row, side by side, no overlap
         assert abs(left['x'] + left['w'] - right['x']) < 1e-6 and left['y'] == right['y']
 

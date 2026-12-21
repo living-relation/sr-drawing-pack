@@ -742,25 +742,26 @@ def _room_below_views(doc, sheet_id, anchor):
 def _continue_bom_sheets(doc):
     """While rows do not fit, add a sheet holding two BOM columns from the top (left and right; one when the sheet
     is too narrow for two). Returns the ids of the sheets added. Stops when a new sheet takes no row."""
-    from .canvas import BOM_COLS, TOL_W
-    from .model import FRAME_MARGIN, TITLE_H, TITLE_W
+    from .canvas import BOM_COLS
+    from .layoutcheck import keepouts
+    from .model import FRAME_MARGIN
     added = []
     while bom_layout(doc)['overflow']:
         before = len(bom_layout(doc)['overflow'])
         sheet_id = _cmd_add_sheet(doc, {})['id']
         spec = size_of(doc, doc.sheets[-1].get('size') or 'B')
         width, height = float(spec['width']), float(spec['height'])
-        # The block tolerance box and the title block fill the bottom TITLE_H: a column that shares any width
-        # with them stops above them.
-        tol_left = width - FRAME_MARGIN - TITLE_W - TOL_W
+        # A column that shares any width with the sheet's title strip (or a saved format's blocks) stops above it.
+        blocks = [rect for _name, rect in keepouts(doc, doc.sheets[-1], len(doc.sheets) - 1, width, height)]
         table_w = sum(BOM_COLS)
         columns = [FRAME_MARGIN + table_w]
         if width - FRAME_MARGIN - table_w >= columns[0]:
             columns.append(width - FRAME_MARGIN)
         for x1 in columns:
             room = height - 2 * FRAME_MARGIN
-            if x1 > tol_left:
-                room -= TITLE_H + BOM_GAP
+            tops = [r[3] for r in blocks if x1 > r[0] and x1 - table_w < r[2]]
+            if tops:
+                room -= max(tops) - FRAME_MARGIN + BOM_GAP
             _cmd_place_bom(doc, {'sheet': sheet_id, 'anchor': 'free', 'x1': x1,
                                  'ytop': height - FRAME_MARGIN, 'max_height': room})
         added.append(sheet_id)
@@ -787,16 +788,11 @@ def _trimetric_view(sheet):
 
 def _balloon_blockers(doc, sheet, view):
     """Rectangles balloons must stay clear of, including every view frame."""
-    from .canvas import BOM_COLS, BOM_COLS_COMPACT, TOL_W, revlog_rect
+    from .canvas import BOM_COLS, BOM_COLS_COMPACT
+    from .layoutcheck import keepouts
     spec = size_of(doc, sheet.get('size') or 'B')
-    width, height = float(spec['width']), float(spec['height'])
-    margin = 10.0
-    title_left = width - margin - 178.0 - TOL_W
-    rects = [(title_left, margin, width - margin, margin + 52.0)]
-    if doc.draft:
-        rects.append((width - margin - 178.0, margin + 52.0, width - margin, margin + 59.0))
-    rx0, ry0, rx1, ry1 = revlog_rect(doc.revlog, x1=width - margin, y1=height - margin)
-    rects.append((rx0, ry0, rx1, ry1))
+    index = next((i for i, s in enumerate(doc.sheets) if s is sheet), 0)
+    rects = [rect for _name, rect in keepouts(doc, sheet, index, float(spec['width']), float(spec['height']))]
     for seg in bom_layout(doc)['segments']:
         if seg.get('sheet') != sheet.get('id') or not seg.get('rows'):
             continue
