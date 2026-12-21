@@ -2699,8 +2699,21 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_sheets_projection_detail.py`, `tests/test_details_tables_tiers.py`,
   `tests/test_bom_continue_sheets.py`. Render: project files `renders/2026-12-21-hb-template/`.
 
+## ADR-156: SR Export writes a BOM file only for assemblies (2026-12-21, Daniel)
+- Status: Accepted. Built: `SRExport/export_ops.py`, `SRExport/sidecar_ops.py` (`is_assembly`).
+- Context: SR Export wrote `<name>.bom.json` beside every STEP. Daniel, 2026-12-21: it "exports a BOM for every file,
+  even single body parts".
+- Decision: the BOM file is written only when the exported design, or the component picked in the dialog, holds other
+  components. A part gets none, however many bodies it has. The checkbox reads "BOM JSON next to STEP (assemblies
+  only)". SR Export never deletes a BOM file left by an earlier export.
+- Unchanged: SR Drawing's own hidden `bom.json` (ADR-029, ADR-138) is still written for every design, parts included.
+  It calls the writer directly, so single-part drawings and Save to vault work as before.
+- Rejected: counting bodies (a multi-body part is still one part).
+- Supersedes: none. Narrows ADR-029's "next to every STEP" for SR Export's button.
+- Tests: `tests/addins/srexport/test_sidecar.py` (the three `test_export_writes_*`).
+
 ## ADR-157: This repo is renamed from sr-drawing-pack to sr-tools (2026-12-21, Daniel)
-- Status: Accepted. The GitHub rename is done right after PR 185 merges, and this PR merges only after it.
+- Status: Accepted. GitHub renamed 2026-12-21; the old address redirects. The PC folders are renamed when Fusion is closed.
 - Context: the repo holds the whole SR Tools package (ADR-138), not only drawings. Daniel, 2026-12-21: "I would rather
   change the repo name sooner because it helps me remember what we have changed."
 - Decision: the GitHub repo, its clone folder on each PC and its notes-store folder are named `sr-tools`.

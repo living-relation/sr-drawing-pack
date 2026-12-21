@@ -1,4 +1,5 @@
 """Tests for the BOM sidecar: pure helpers plus sidecar_ops against a small fake adsk module."""
+import importlib
 import json
 import os
 import sys
@@ -263,3 +264,50 @@ def test_ops_thumbnails_fail_cleanly_in_read_only_context(monkeypatch, tmp_path)
     doc = ops.build(d, str(tmp_path / 'Box.step'), thumbnails=True, tables={})
     assert all(c['thumbnail'] is None for c in doc['components'])
     assert core.validate(doc) == []
+
+
+# ---- which exports get a BOM (ADR-156) --------------------------------------------------------------
+
+def _export_ops(monkeypatch):
+    """SR Export's export code, loaded as the add-in package against the fake adsk."""
+    _install_fake_adsk(monkeypatch)
+    for name in [n for n in sys.modules if n == 'SRExport' or n.startswith('SRExport.')]:
+        monkeypatch.delitem(sys.modules, name)
+    monkeypatch.syspath_prepend(ROOT)
+    return importlib.import_module('SRExport.export_ops')
+
+
+def _exportable(design):
+    """Give the fake design a working export manager, and its root the assembly's own component list."""
+    def execute(path):
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write('x')
+        return True
+    design.exportManager = Obj(createSTEPExportOptions=lambda p, c: p, createFusionArchiveExportOptions=lambda p, c: p,
+                               execute=execute)
+    design.rootComponent.occurrences = design.rootComponent.allOccurrences
+    return design
+
+
+def test_export_writes_the_bom_for_an_assembly(monkeypatch, tmp_path):
+    ops = _export_ops(monkeypatch)
+    res = ops.export(_exportable(_fake_design()), ['step', 'f3d'], str(tmp_path), 'Box')
+    assert res['bom_json'][0] is True
+    assert {'Box.bom.json', 'Box.f3d', 'Box.step'} <= set(os.listdir(tmp_path))
+
+
+def test_export_writes_no_bom_for_a_single_part(monkeypatch, tmp_path):
+    ops = _export_ops(monkeypatch)
+    design = _exportable(_fake_design())
+    design.rootComponent = design.rootComponent.occurrences.item(0).component  # Plate: two bodies, no components
+    res = ops.export(design, ['step', 'f3d'], str(tmp_path), 'Plate')
+    assert sorted(res) == ['f3d', 'step'] and all(ok for ok, _ in res.values())
+    assert sorted(os.listdir(tmp_path)) == ['Plate.f3d', 'Plate.step']
+
+
+def test_export_writes_no_bom_for_a_part_picked_in_an_assembly(monkeypatch, tmp_path):
+    ops = _export_ops(monkeypatch)
+    design = _exportable(_fake_design())
+    occ = design.rootComponent.occurrences.item(0)
+    res = ops.export(design, ['step'], str(tmp_path), 'Plate', occ.component, occ)
+    assert sorted(res) == ['step'] and os.listdir(tmp_path) == ['Plate.step']
