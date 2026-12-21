@@ -6,7 +6,8 @@ the same front, top and right views again, at the largest standard scale that fi
     ordinates    distances from the view's bottom-left 0,0 to its straight edges, holes, slots and bosses, each named
                  (EDGE, HOLE, SLOT, BOSS; the engineer can rename or hide one), a distance given in one view only
     callouts     slots, bosses and corner radii (OUTSIDE and INSIDE apart); hole sizes are ordinary hole callouts
-    hole tables  a hole size used TABLE_FROM times or more leaves the ordinates for a table with X and Y
+    hole tables  a hole size used TABLE_FROM times or more leaves the ordinates for a table with X and Y; one used
+                 PATTERN_FROM times or more is a vent pattern: its callout says the places are in the 3D model
 
 A view with nothing to dimension is left out; a part with none has no such sheet. What the model knows (holes,
 round faces) is stored per view and refreshed when the model changes; every distance is worked out from the view's
@@ -20,6 +21,8 @@ from .font import text_width_mm
 SHEET = 'dims'
 VIEWS = (('front', 'd_front'), ('top', 'd_top'), ('right', 'd_right'))
 TABLE_FROM = 6
+PATTERN_FROM = 40       # this many of one size is a vent or perforation: one callout, no places
+PATTERN = 'PLACES PER 3D MODEL'
 MAX_EDGES = 12          # straight-edge ordinates per axis of a view; the 3D model defines the rest (rule 64)
 MAX_ROUNDS = 6          # corner radius callouts per view
 TRY = 6                 # members of a group tried for its callout
@@ -209,7 +212,15 @@ def tabled(what):
     count = {}
     for h in what['holes']:
         count[h['g']] = count.get(h['g'], 0) + 1
-    return {g for g, n in count.items() if n >= TABLE_FROM}
+    return {g for g, n in count.items() if TABLE_FROM <= n < PATTERN_FROM}
+
+
+def patterned(what):
+    """The hole sizes of a view with too many holes to place one by one: {group index}."""
+    count = {}
+    for h in what['holes']:
+        count[h['g']] = count.get(h['g'], 0) + 1
+    return {g for g, n in count.items() if n >= PATTERN_FROM}
 
 
 def _edge_keys(geom, what):
@@ -247,7 +258,7 @@ def ordinates(parts):
     out = {}
     for el, _view, place, what in parts:
         ext = place['geom']['extent']
-        skip = tabled(what)
+        skip = tabled(what) | patterned(what)
         for k in (0, 1):
             ax = _model_axis(place, k)
             rows = [(h['c'][k], 'HOLE') for h in what['holes'] if h['g'] not in skip]
@@ -360,7 +371,7 @@ def _times(rows):
     return '%dX ' % len(rows) if len(rows) > 1 else ''
 
 
-def _line_boxes(place):
+def _line_boxes(place, circles=True):
     """Thin rectangles over a view's drawn lines (long slanted ones cut up), so callout text stays off them."""
     from .anchors import snap_index, to_sheet
     out, seen = [], set()
@@ -377,6 +388,8 @@ def _line_boxes(place):
                 seen.add(r)
                 out.append(r)
     for r in idx.rounds:
+        if r['kind'] == 'circle' and not circles and r['r'] * place['s'] < 8.0:
+            continue            # a hole, not a line of the part
         if r['kind'] == 'circle':
             c = to_sheet(place, *r['c'])
             d = r['r'] * place['s'] + 2.0
@@ -564,9 +577,11 @@ def _tables(doc, sheet, parts):
 
 
 def _tag_spots(table):
-    """[(tag, x, y, height)]: each hole's tag beside its rim, off the other holes and tags; smaller where it is
-    crowded."""
+    """[(tag, x, y, height)]: each hole's tag beside its rim, off the other holes, tags and view lines; smaller where
+    it is crowded."""
     from .anchors import to_sheet
+    from .autodims import Grid
+    lines = Grid(_line_boxes(table['place'], False))
     s = table['place']['s']
     at = [(tag, to_sheet(table['place'], *c), r * s) for tag, c, r in table['tags']]
     cells = {}
@@ -591,7 +606,7 @@ def _tag_spots(table):
             for x, y in ((p[0] + d, p[1] + d), (p[0] - d - w, p[1] + d), (p[0] + d, p[1] - d - h), (p[0] - d - w, p[1] - d - h),
                          (p[0] - w / 2, p[1] + e), (p[0] - w / 2, p[1] - e - h), (p[0] + e, p[1] - h / 2),
                          (p[0] - e - w, p[1] - h / 2)):
-                n = hits((x, y, x + w, y + h))
+                n = hits((x, y, x + w, y + h)) + 0.5 * lines.covers((x, y, x + w, y + h))
                 if best is None or n < best[0]:
                     best = (n, x, y, w, h)
             if best[0] == 0:
@@ -793,12 +808,16 @@ def place_hole_callouts(doc, sheet):
                 taken, light, bounds = blocked(doc, sheet, parts)
             tips = _tips([h['c'] for h in holes], holes[0]['r'], place)
             lines = hole_callout_lines({'feature': rec, 'count': len(holes), 'dia': rec['dia']}, doc.hole_tol, doc.properties)
+            more = [PATTERN] if g in patterned(what) else []
+            lines = lines + more
             (tip, _right, _rad), (x, y) = _place(lines, tips, taken, light, bounds)
             u, v = A.to_model(place, *tip)
             h = min(holes, key=lambda q: math.dist(q['c'], (u, v)))
             circle = {'kind': 'circle', 'u': h['c'][0], 'v': h['c'][1], 'r': h['r']}
             made = _hole_callout(doc, sheet, place, view, circle, ({'rec': rec}, len(holes)), (x, y), {})
             made = next(e for e in sheet['elements'] if e.get('id') == made['id'])
+            if more:
+                made['extra'] = more
             box = element_box(doc, made)
             if box:
                 taken.append(box)

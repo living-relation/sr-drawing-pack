@@ -138,6 +138,8 @@ def test_six_of_one_size_go_to_a_hole_table():
 
 def test_long_hole_tables_flow_into_columns_and_tags_stay_apart():
     many = [_hole(4.0 + 4.0 * i, 4.0 + 6.0 * j, 2.0, cbore=[3.4, 1.0], rmax=1.7) for i in range(28) for j in range(3)]
+    for i, h in enumerate(many):        # three sizes, each under the vent pattern limit
+        h['dia'] = 2.0 + 0.2 * (i % 3)
     d = DrawingDocument.from_dict(_drawing('flow', holes=many, rounds=[]))
     parts = P._sheet_parts(d, d.sheets[1])
     (table,) = P._tables(d, d.sheets[1], parts)
@@ -149,6 +151,15 @@ def test_long_hole_tables_flow_into_columns_and_tags_stay_apart():
     boxes = [(x, y, x + text_width_mm(t, h), y + h) for t, x, y, h in P._tag_spots(table)]
     clash = [1 for i, a in enumerate(boxes) for b in boxes[:i] if a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]]
     assert not clash
+
+
+def test_a_vent_pattern_is_one_callout():
+    vent = [_hole(8.0 + 6.0 * i, 44.0 + 4.0 * j, 3.0) for i in range(14) for j in range(3)]
+    doc = _drawing('vent', holes=vent + [_hole(100.0, 15.0, 6.6)])
+    assert ['42X ⌀3.0 THRU', 'PLACES PER 3D MODEL'] in _callouts(doc)
+    d = DrawingDocument.from_dict(doc)
+    assert P._tables(d, d.sheets[1], P._sheet_parts(d, d.sheets[1])) == []
+    assert [t for t in _ords(doc)['top.u'] if t.startswith('HOLE')] == ['HOLE 100.0']
 
 
 def test_a_long_hole_size_wraps_inside_its_table():
