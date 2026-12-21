@@ -289,6 +289,10 @@ The tolerance box does not add an edge-break line. Put that text in the `tol` fi
 
 Sheet rules that this package draws are in `SRDrawing/sheet2d/SHEET-RULES.md`.
 
+## Part dimensions (ADR-160)
+
+`part_dimensions` with `step` (or `features` and `rounds`) makes the sheet `dims`, or brings it up to date with a changed model. Each view there has a `part_dims` element that holds what the model knows about that view (holes, round faces) and the engineer's `edits`; the ordinates, slots, bosses and radii are worked out at each render. Hole callouts are ordinary `hole` elements. `part_tables` draws the hole tables and the note. With `id`, `axis` (`u` across, `v` up) and `at` (the distance in mm) it edits one ordinate: `name` (null restores ours) and `hidden`.
+
 ## Sheet metal (ADR-158)
 
 `sheet_metal` with `facts` (what `fusion_read.sheet_metal_facts` read) turns the drawing into a sheet metal drawing: it sets the MATERIAL line, the tolerance box and the notes, and adds the sheet `flat`. With `key` (`material`, `gauge`, `cut`, `mode`) and `value` it answers one question; `null` clears it. With no arguments it reports. It returns the questions, the first open one, the model problems, and why the drawing may not go to the vault. Facts and answers are kept in `properties.sheet_metal`; every text is worked out from them at each render, never stored.

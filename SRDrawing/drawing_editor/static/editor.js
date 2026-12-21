@@ -254,6 +254,8 @@ function onDown(e) {
   if (balMode && !e.target.closest('[data-balloon]')) { balClick(svg, e); e.preventDefault(); return; }
   if (sd) { sdClick(svg, e); e.preventDefault(); return; }
   if (bc) { bcClick(svg, e); e.preventDefault(); return; }
+  var ordHit = e.target.closest('[data-ord]');
+  if (ordHit && !revTool) { drag = {mode: 'ord', i: +ordHit.getAttribute('data-ord'), start: point(svg, e)}; e.preventDefault(); return; }
   var dimHit = e.target.closest('[data-dim]');
   var noteHit = e.target.closest('[data-note]');
   var view = e.target.closest('[data-view]');
@@ -335,6 +337,10 @@ function onUp(e) {
   var done = drag;
   drag = null;
   var p = point(e.currentTarget, e);
+  if (done.mode === 'ord') {
+    ordMenu(scene.ordinates[done.i], e.clientX, e.clientY);
+    return;
+  }
   if (done.mode === 'row') {
     if (Math.hypot(p.x - done.start.x, p.y - done.start.y) < 3) run('select_bom_row', {key: done.key});
     return;
@@ -1782,6 +1788,54 @@ function dimOverlay(svg) {
     r.appendChild(t);
     g.appendChild(r);
   });
+  (scene.ordinates || []).forEach(function (o, i) {
+    if (!o.box) return;
+    var r = document.createElementNS(NS, 'rect');
+    r.setAttribute('class', 'dimhit');
+    r.setAttribute('x', o.box[0]);
+    r.setAttribute('y', H - o.box[3]);
+    r.setAttribute('width', Math.max(0.5, o.box[2] - o.box[0]));
+    r.setAttribute('height', Math.max(0.5, o.box[3] - o.box[1]));
+    r.setAttribute('data-ord', i);
+    var t = document.createElementNS(NS, 'title');
+    t.textContent = o.name + ' ' + o.text + ': click to rename or hide';
+    r.appendChild(t);
+    g.appendChild(r);
+  });
+}
+
+// One named dimension of the Dimensions sheet (ADR-160): its name typed in place, ours back, or hidden. The distance
+// itself always comes from the model.
+function ordMenu(o, x, y) {
+  var menu = $('bom-menu');
+  menu.innerHTML = '<div class="ctx-head">Dimension ' + esc(o.text) + '</div>' +
+    '<label class="ctx-field">Name <input id="ord-name" type="text" maxlength="24" value="' + esc(o.name) + '"></label>' +
+    '<button type="button" data-act="ok">Rename</button>' +
+    '<button type="button" data-act="auto"' + (o.name === o.auto ? ' disabled' : '') + '>Back to ' + esc(o.auto || 'no name') + '</button>' +
+    '<button type="button" data-act="hide">Hide this dimension</button>';
+  menu.hidden = false;
+  menu.style.left = Math.min(x, window.innerWidth - 230) + 'px';
+  menu.style.top = Math.min(y, window.innerHeight - 170) + 'px';
+  function done(change) {
+    menu.hidden = true;
+    var args = {id: o.id, axis: o.axis, at: o.at};
+    Object.keys(change).forEach(function (k) { args[k] = change[k]; });
+    run('part_dimensions', args);
+  }
+  var input = $('ord-name');
+  input.focus();
+  input.select();
+  input.onkeydown = function (ev) {
+    ev.stopPropagation();
+    if (ev.key === 'Enter') done({name: input.value});
+    if (ev.key === 'Escape') menu.hidden = true;
+  };
+  menu.onclick = function (ev) {
+    var act = ev.target.getAttribute('data-act');
+    if (!act) { ev.stopPropagation(); return; }
+    if (ev.target.disabled) return;
+    done(act === 'ok' ? {name: input.value} : act === 'auto' ? {name: null} : {hidden: true});
+  };
 }
 
 function dimPanel() {
@@ -2850,6 +2904,8 @@ $('bolt-circle').addEventListener('click', function () { if (bc) { bcStop(); say
 
 // ---- Right-click menus on the sheet (PR 5, f1a): what the thing under the pointer can do, like SOLIDWORKS ----
 function sheetMenu(svg, e) {
+  var ordHit = e.target.closest('[data-ord]');
+  if (ordHit) { ordMenu(scene.ordinates[+ordHit.getAttribute('data-ord')], e.clientX, e.clientY); return; }
   var dimHit = e.target.closest('[data-dim]');
   var noteHit = e.target.closest('[data-note]');
   var viewHit = e.target.closest('[data-view]');
@@ -2880,6 +2936,9 @@ function sheetMenu(svg, e) {
     });
     add('Section view…', function () { run('select_view', {id: vid}, function () { say('Section view: pick a cut type under the view settings, then draw the cut.'); }); },
         f.kind === 'exploded' || f.kind === 'detail');
+    (scene.ordinates || []).filter(function (o) { return o.hidden && o.view === vid; }).forEach(function (o) {
+      add('Show ' + (o.name ? o.name + ' ' : '') + o.text, function () { run('part_dimensions', {id: o.id, axis: o.axis, at: o.at, hidden: false}); });
+    });
     add('Break alignment', function () { run('break_link', {id: vid}); }, !(f.link && f.link.linked));
     add('Delete view', function () { run('delete_view', {id: vid}); });
   } else {

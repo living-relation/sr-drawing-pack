@@ -96,8 +96,8 @@ def flat_thickness(solids):
 
 
 def model_features(step, sha=None):
-    """{'holes': [...], 'threads': [...], 'flat': sheet thickness or None} for a STEP (model mm). Each hole: axis ('X'|'Y'|'Z' or None), dir,
-    center (entry centre), dia, through, depth (None when through), cbore [dia, depth] or None, fcbore, csk
+    """{'holes': [...], 'threads': [...], 'flat': sheet thickness or None} for a STEP (model mm). Each
+    hole: axis ('X'|'Y'|'Z' or None), dir, center (entry centre), dia, through, depth (None when through), cbore [dia, depth] or None, fcbore, csk
     [dia, angle] or None, rmax (outer radius at the entry), thread {major, pitch, length, through} or None."""
     from .holes import analyze, callout
     from .xq import _hash, _solid_list, _solids, load_shape

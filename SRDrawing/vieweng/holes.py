@@ -11,7 +11,6 @@ Port of handbuilt-cad `drawing/feat.py` `analyze` and the text rules of `drawing
   a plain hole prints its drilled size (rule 21a: never invent a thread or a depth).
 """
 import math
-from collections import OrderedDict
 
 COAXIAL_MM = 0.1  # bores this close are one hole (handbuilt-cad uses 0.01; the FH-201 STEP drifts 0.05)
 # Which end of each axis the drawing's view of it looks from: top from +Z, right from +X, front from -Y.
@@ -111,7 +110,9 @@ def analyze(solid):
         for f in cyls:
             k = round(f['r'], 3)
             s = segs.setdefault(k, [f['t0'], f['t1'], 0.0])
-            s[0], s[1], s[2] = min(s[0], f['t0']), max(s[1], f['t1']), s[2] + f['span']
+            mid = (f['t0'] + f['t1']) / 2.0         # how far round it goes there: two slot ends in two walls are no hole
+            around = sum(o['span'] for o in cyls if round(o['r'], 3) == k and o['t0'] <= mid <= o['t1'])
+            s[0], s[1], s[2] = min(s[0], f['t0']), max(s[1], f['t1']), max(s[2], around)
         if not all(v[2] > 2 * math.pi - 0.05 for v in segs.values()):
             continue  # a part-round (a slot end or a fillet), not a hole
         cones = [(f['t0'], f['t1'], f['half']) for f in inward if f['kind'] == 'cone']
@@ -134,6 +135,32 @@ def analyze(solid):
         h['dia'] = 2 * rmin
         holes.append(h)
     return holes
+
+
+def round_faces_of(step):
+    """[{'d', 'base', 'r', 'concave', 'full'}]: every cylinder of a part on an X, Y or Z axis (faces of one cylinder
+    joined): concave for a hole, slot end or inside corner, full when it goes all the way round."""
+    from .xq import _hash, _solid_list, _solids, load_shape
+    shape, _s, _f, _names = load_shape(step, _hash(step))
+    out = []
+    for solid in _solid_list(_solids(shape)) or [shape]:
+        rows = []
+        for f in _round_faces(solid):
+            if f['kind'] != 'cyl':
+                continue
+            same = next((g for g in rows if g['axis'] == f['axis'] and g['concave'] == f['concave']
+                         and abs(g['r'] - f['r']) < 1e-3 and math.dist(g['base'], f['base']) < 1e-2), None)
+            if same is None:
+                rows.append(dict(f, spans=[(round(f['t0'], 2), round(f['t1'], 2), f['span'])]))
+            else:
+                same['spans'].append((round(f['t0'], 2), round(f['t1'], 2), f['span']))
+        for g in rows:
+            around = {}
+            for a, b, span in g['spans']:
+                around[(a, b)] = around.get((a, b), 0.0) + span
+            out.append({'d': g['d'], 'base': [float(c) for c in g['base']], 'r': float(g['r']),
+                        'concave': bool(g['concave']), 'full': max(around.values()) > 2 * math.pi - 0.05})
+    return out
 
 
 def _fmt(v, dec):
@@ -180,21 +207,3 @@ def callout(h):
     return {'rec': rec, 'dia': round(2 * r0, 2), 'depth': 'THRU' if h['through'] else round(depth, 1), 'extra': extra,
             'entry_hi': entry_hi, 'center': center, 'rmax': rmax, 'r0': r0, 'axis': h['axis'],
             'through': h['through']}
-
-
-def hole_groups(step):
-    """[{'axis', 'entry_hi', 'through', 'dia', 'depth', 'extra', 'rec', 'holes': [{'center', 'r0', 'rmax'}]}]: the holes
-    of every solid in a part STEP, grouped by axis, entry side and callout text (handbuilt-cad
-    `part.hole_callouts`), largest first. rec: the sizes in model mm, for `sheet2d.features.hole_note`."""
-    from .xq import _hash, _solid_list, _solids, load_shape
-    shape, _s, _f, _names = load_shape(step, _hash(step))
-    groups = OrderedDict()
-    for solid in _solid_list(_solids(shape)):
-        for h in analyze(solid):
-            c = callout(h)
-            key = (c['axis'], c['entry_hi'] or c['through'], c['dia'], str(c['depth']), tuple(c['extra']))
-            g = groups.setdefault(key, {'axis': c['axis'], 'entry_hi': c['entry_hi'], 'through': c['through'],
-                                        'dia': c['dia'], 'depth': c['depth'], 'extra': c['extra'], 'rec': c['rec'],
-                                        'holes': []})
-            g['holes'].append({'center': c['center'], 'r0': c['r0'], 'rmax': c['rmax']})
-    return sorted(groups.values(), key=lambda g: (g['axis'], -g['dia']))
