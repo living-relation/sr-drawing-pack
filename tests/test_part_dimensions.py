@@ -136,6 +136,36 @@ def test_six_of_one_size_go_to_a_hole_table():
     assert table['cols'][0][0] == ['A1', '100.0', '15.0'] and table['cols'][0][1] == ['A2', '10.0', '50.0']
 
 
+def test_long_hole_tables_flow_into_columns_and_tags_stay_apart():
+    many = [_hole(4.0 + 4.0 * i, 4.0 + 6.0 * j, 2.0, cbore=[3.4, 1.0], rmax=1.7) for i in range(28) for j in range(3)]
+    d = DrawingDocument.from_dict(_drawing('flow', holes=many, rounds=[]))
+    parts = P._sheet_parts(d, d.sheets[1])
+    (table,) = P._tables(d, d.sheets[1], parts)
+    assert len(table['cols']) == 2 and sum(map(len, table['cols'])) == len(many)
+    assert all(P.AREA[1] - 1.0 <= b[1] and b[2] <= P.AREA[2] + 2.0 for b in table['boxes'])
+    assert table['at'][1][0] - table['at'][0][0] == P.TABLE_W
+    assert not any('covers a view' in w for w in P.warnings(d))         # the view made room for both columns
+    from sheet2d.font import text_width_mm
+    boxes = [(x, y, x + text_width_mm(t, h), y + h) for t, x, y, h in P._tag_spots(table)]
+    clash = [1 for i, a in enumerate(boxes) for b in boxes[:i] if a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]]
+    assert not clash
+
+
+def test_a_long_hole_size_wraps_inside_its_table():
+    from sheet2d.font import text_width_mm
+    lines = P._wrap('A1 - A9:', ['⌀6.6 THRU', '⌴ ⌀12.0 ↧ 2.8 FAR SIDE'])
+    assert len(lines) > 1 and all(text_width_mm(t, 2.2) <= P.TABLE_W - 7.0 for t in lines)
+    assert ' '.join(' '.join(lines).split()) == 'A1 - A9: ⌀6.6 THRU ⌴ ⌀12.0 ↧ 2.8 FAR SIDE'
+
+
+def test_edge_breaks_and_tiny_radii_are_left_out():
+    assert 'EDGE 19.8' not in _ords(_drawing('break', step_x=19.8))['top.u']      # beside the hole at 20
+    assert 'EDGE 119.8' not in _ords(_drawing('end', step_x=119.8))['top.u']      # beside the end at 120
+    what = {'slots': [], 'bosses': [], 'radii': [{'inside': False, 'r': r, 'at': [(0, 0)]} for r in (0.3, 2.0)]}
+    assert [t for t, _p, _r in P.round_notes(what, 'mm', 1.0)] == ['R2.0 OUTSIDE']
+    assert len(P.round_notes(what, 'mm', 5.0)) == 2
+
+
 def test_rename_hide_and_restore_one_dimension():
     doc = _drawing('edit')
     doc = execute(doc, 'part_dimensions', {'id': 'pd_top', 'axis': 'u', 'at': 45.0, 'name': ' wall  a '})['document']
@@ -238,3 +268,21 @@ def test_holes_and_round_faces_come_from_the_model(tmp_path, monkeypatch):
     assert notes == ['⌀4.0 ↧ 5.0', '⌀6.6 THRU / ⌴ ⌀12.0 ↧ 3.0', '⌀6.6 THRU / ⌴ ⌀12.0 ↧ 3.0']
     faces = round_faces_of(step)
     assert len(faces) == 5 and all(f['concave'] and f['full'] for f in faces)
+
+
+def test_slot_ends_in_two_walls_are_no_holes(tmp_path):
+    pytest.importorskip('OCP')
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+    from vieweng.holes import analyze
+
+    def box(*a):
+        return BRepPrimAPI_MakeBox(gp_Pnt(*a[:3]), gp_Pnt(*a[3:])).Shape()
+
+    def cyl(x, y, r):
+        return BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(x, y, -1.0), gp_Dir(0, 0, 1)), r, 50.0).Shape()
+    shape = BRepAlgoAPI_Cut(box(0, 0, 0, 80, 40, 30), box(-1, -1, 2, 78, 41, 28)).Shape()     # two walls and a web
+    slot = BRepAlgoAPI_Fuse(BRepAlgoAPI_Fuse(cyl(20, 20, 3), cyl(40, 20, 3)).Shape(), box(20, 17, -1, 40, 23, 49)).Shape()
+    shape = BRepAlgoAPI_Cut(BRepAlgoAPI_Cut(shape, slot).Shape(), cyl(60, 20, 2)).Shape()
+    assert [round(h['dia'], 2) for h in analyze(shape)] == [4.0]

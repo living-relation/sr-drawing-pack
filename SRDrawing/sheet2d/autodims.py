@@ -157,9 +157,36 @@ def place_text(lines, tip, right, occupied, bounds, min_dy=0.0):
     return best[1:] if best else (tip[0] + 10.0, tip[1] + 10.0)
 
 
-def best_text(lines, tip, right, occupied, bounds, min_dy=0.0, light=()):
+class Grid:
+    """Rectangles by 8 mm cell, so a spot or a leader is only checked against what is near it."""
+    CELL = 8.0
+
+    def __init__(self, rects=()):
+        self.cells = {}
+        for r in set(rects):
+            for key in self._keys(r):
+                self.cells.setdefault(key, []).append(r)
+
+    def _keys(self, r):
+        c = self.CELL
+        return [(i, j) for i in range(int(r[0] // c), int(r[2] // c) + 1) for j in range(int(r[1] // c), int(r[3] // c) + 1)]
+
+    def covers(self, box):
+        return any(_hits(box, r) for key in self._keys(box) for r in self.cells.get(key, ()))
+
+    def crossed(self, p, q):
+        n = max(1, int(math.dist(p, q) / (self.CELL / 2)))
+        keys = set()
+        for i in range(n + 1):
+            x, y = (p[0] + (q[0] - p[0]) * i / n) / self.CELL, (p[1] + (q[1] - p[1]) * i / n) / self.CELL
+            keys.update((int(x + dx), int(y + dy)) for dx in (-0.3, 0.3) for dy in (-0.3, 0.3))
+        near = {r for key in keys for r in self.cells.get(key, ())}
+        return sum(1 for r in near if not (r[0] <= p[0] <= r[2] and r[1] <= p[1] <= r[3]) and _seg_hits(p, q, r))
+
+
+def best_text(lines, tip, right, occupied, bounds, min_dy=0.0, light=None):
     """(cost, x, y) of `place_text`'s spot, or None when the text fits nowhere inside the bounds.
-    light: rectangles the text keeps off too, that a leader may cross for LIGHT each."""
+    light: a Grid of rectangles the text keeps off too, that a leader may cross for LIGHT each."""
     spots = sorted(((math.hypot(dx, dy) + (0 if go_right == right else 10) + abs(dy) * 0.2, dx, dy, go_right)
                     for dx in LEADER_DX for dy in LEADER_DY if abs(dy) >= min_dy for go_right in (True, False)),
                    key=lambda spot: spot[0])
@@ -174,14 +201,14 @@ def best_text(lines, tip, right, occupied, bounds, min_dy=0.0, light=()):
         if box[0] < bounds[0] or box[1] < bounds[1] or box[2] > bounds[2] or box[3] > bounds[3]:
             continue
         grown = (box[0] - 1.5, box[1] - 1.5, box[2] + 1.5, box[3] + 1.5)
-        cost += 1000 * sum(1 for r in occupied if _hits(grown, r)) + 1000 * sum(1 for r in light if _hits(box, r))
+        cost += 1000 * sum(1 for r in occupied if _hits(grown, r)) + (1000 if light and light.covers(box) else 0)
         if best is not None and cost >= best[0]:
             continue
         leader = (min(tip[0], tx), min(tip[1], ty), max(tip[0], tx), max(tip[1], ty))
         cost += 150 * sum(1 for r in blocks if r[0] <= leader[2] and leader[0] <= r[2] and r[1] <= leader[3]
                           and leader[1] <= r[3] and _seg_hits(tip, (tx, ty), r))
-        cost += LIGHT * sum(1 for r in light if r[0] <= leader[2] and leader[0] <= r[2] and r[1] <= leader[3]
-                            and leader[1] <= r[3] and _seg_hits(tip, (tx, ty), r))
+        if light and (best is None or cost < best[0]):
+            cost += LIGHT * light.crossed(tip, (tx, ty))
         if best is None or cost < best[0]:
             best = (cost, tx, ty)
     return best

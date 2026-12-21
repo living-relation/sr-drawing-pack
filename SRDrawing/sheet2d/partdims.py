@@ -423,8 +423,9 @@ def _place(lines, tips, taken, light, bounds):
 
 
 def blocked(doc, sheet, parts=None):
-    """(rectangles that callout text and leaders keep off, view lines, bounds): the first are ordinates, tables, the
+    """(rectangles that callout text and leaders keep off, Grid of view lines, bounds): the first are ordinates, tables, the
     strip and every placed callout; a leader may cross a view line where it must, text never sits on one."""
+    from .autodims import Grid
     from .canvas import Sheet
     from .layoutcheck import element_box, keepouts
     from .model import FRAME_MARGIN, _sheet_wh
@@ -453,7 +454,7 @@ def blocked(doc, sheet, parts=None):
             if el['type'] == 'hole':
                 out += _leader_boxes((float(el['ax']), float(el['ay'])), (float(el['x']), float(el['y'])))
     m = FRAME_MARGIN + 1.0
-    return out, light, (m, m, width - m, height - m)
+    return out, Grid(light), (m, m, width - m, height - m)
 
 
 _PLACED = {}
