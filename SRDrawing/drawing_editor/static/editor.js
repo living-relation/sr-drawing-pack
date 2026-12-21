@@ -1107,7 +1107,7 @@ function viewPanel() {
     (f.link.side === 'left' || f.link.side === 'right' ? 'left-right' : 'up-down') + ' only' : 'Moves anywhere';
   var opts = scene.display_options || {};
   var detail = f.kind === 'detail';
-  ['style', 'quality', 'tangent'].forEach(function (field) {
+  ['style', 'quality'].forEach(function (field) {
     var sel = $('view-' + field);
     sel.innerHTML = '';
     (opts[field] || []).forEach(function (pair) {
@@ -1699,7 +1699,7 @@ Array.prototype.forEach.call(document.querySelectorAll('[data-side]'), function 
   });
 });
 $('break-link').addEventListener('click', function () { run('break_link', {id: scene.selected_view}); });
-['style', 'quality', 'tangent'].forEach(function (field) {
+['style', 'quality'].forEach(function (field) {
   $('view-' + field).addEventListener('change', function () { setDisplay(field); });
 });
 $('ex-lines').addEventListener('change', function () {

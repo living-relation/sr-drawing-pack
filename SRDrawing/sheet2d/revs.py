@@ -1,6 +1,6 @@
 """Rev letters, clerical decimals, and REVLOG.md.
 
-Letters run A..Z skipping I, L, O, then AA, AB, ... (same skips; ADR-011 as changed by ADR-152).
+Letters run A..Z skipping I, L, O and Q, then AA, AB, ... (same skips; ADR-011 as changed by ADR-164).
 A model change bumps the letter and resets the decimal (C.02 -> D).
 A drawing-only change is a clerical rev: C -> C.01 -> C.02.
 The rev log lists one row per release. Clerical revs are never listed.
@@ -12,8 +12,9 @@ import os
 import re
 from collections import namedtuple
 
-LETTERS = [c for c in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' if c not in 'ILO']
+LETTERS = [c for c in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' if c not in 'ILOQ']
 _IDX = {c: i for i, c in enumerate(LETTERS)}
+_IDX['Q'] = _IDX['P']   # a Rev Q made before ADR-164 still reads, and steps to R
 N = len(LETTERS)
 
 RevEntry = namedtuple('RevEntry', 'rev desc by date')
@@ -22,7 +23,7 @@ REVLOG_MAX_ROWS = 6
 
 
 def index_to_letter(n):
-    """0 -> A, 22 -> Z, 23 -> AA (bijective base 23 over the allowed letters)."""
+    """0 -> A, 21 -> Z, 22 -> AA (bijective base 22 over the allowed letters)."""
     if n < 0:
         raise ValueError('rev index must be >= 0')
     s = ''
@@ -36,7 +37,7 @@ def index_to_letter(n):
 def letter_to_index(s):
     s = s.strip().upper()
     if not is_valid_letter(s):
-        raise ValueError('not a valid rev letter: %r (A-Z, no I/L/O)' % s)
+        raise ValueError('not a valid rev letter: %r (A-Z, no I/L/O/Q)' % s)
     n = 0
     for c in s:
         n = n * N + _IDX[c] + 1

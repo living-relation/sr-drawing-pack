@@ -1,9 +1,9 @@
 """Pluggable view engines, and the display settings every view has (ADR-074).
 
 The sheet asks an engine for one view's lines. Every engine returns the same
-line dicts. Line styles: 'vis' (visible edge), 'thin' (tangent edge), 'tand'
-(tangent edge drawn dashed), 'hid' (hidden edge, dashed: only in the hidden
-lines visible mode), 'ctr' (centre line) and 'thr' (thin thread-symbol line).
+line dicts. Line styles: 'vis' (visible edge), 'thin' (tangent edge), 'hid'
+(hidden edge, dashed: only in the hidden lines visible mode; with 'tangent'
+True for a hidden tangent edge), 'ctr' (centre line) and 'thr' (thin thread-symbol line).
 
 The drawing-wide View quality (PRESETS, ADR-077) is the quality every new
 view starts at. The bake-off picked XQ for both: draft is Quick Look, high
@@ -11,21 +11,21 @@ is Exact Lines.
 
 Each view has, like a SOLIDWORKS drawing view:
 - a display mode (VIEW_STYLES): 'shaded' (shaded with edges: a shaded picture
-  under the visible edges), 'visible' (hidden lines removed, the default),
+  under the visible edges), 'shaded_plain' (shaded: the picture and no lines),
+  'visible' (hidden lines removed, the default),
   'hidden_dashed' (hidden lines visible, dashed) or 'wireframe' (every edge,
   solid). Every mode projects the edges as they would look in real life.
 - a quality (QUALITIES): 'draft' (coarser depth picture, fast) or 'high'.
-- tangent edges (TANGENTS): 'visible' (thin solid, the default), 'hidden' or
-  'dashed'.
+Tangent edges always show, thin and dashed, in every view and every mode that
+has lines (ADR-164, handbuilt-cad DRAWING-RULES 14): there is no setting.
 """
-VIEW_STYLES = ('shaded', 'visible', 'hidden_dashed', 'wireframe')
+VIEW_STYLES = ('shaded', 'shaded_plain', 'visible', 'hidden_dashed', 'wireframe')
 QUALITIES = ('draft', 'high')
-TANGENTS = ('visible', 'hidden', 'dashed')
-DEFAULT_DISPLAY = {'style': 'visible', 'quality': 'high', 'tangent': 'visible'}  # tangent default: ADR-084
-_LABELS = {'shaded': 'Shaded with edges', 'visible': 'Hidden lines removed',
+SHADED = ('shaded', 'shaded_plain')         # the modes with a shaded picture
+DEFAULT_DISPLAY = {'style': 'visible', 'quality': 'high'}
+_LABELS = {'shaded': 'Shaded with edges', 'shaded_plain': 'Shaded', 'visible': 'Hidden lines removed',
            'hidden_dashed': 'Hidden lines visible', 'wireframe': 'Wireframe',
            'draft': 'Draft', 'high': 'High quality'}
-TANGENT_LABELS = {'visible': 'Visible', 'hidden': 'Hidden', 'dashed': 'Dashed'}
 # Small parts draw as their outline (no inner edges) by SIZE (ADR-114, Daniel T7a): a part whose largest box side
 # is under this percent of the model's longest box side. A drawing setting (properties['small_part_pct']); 0 = off.
 SMALL_PART_PCT = 2.0
@@ -46,53 +46,21 @@ def mode_label(value):
     return _LABELS[value]
 
 
-def check_display(style=None, quality=None, tangent=None):
-    """(style, quality, tangent) with the defaults filled in. An unknown value is refused."""
+def check_display(style=None, quality=None):
+    """(style, quality) with the defaults filled in. An unknown value is refused."""
     style = style or DEFAULT_DISPLAY['style']
     quality = quality or DEFAULT_DISPLAY['quality']
-    tangent = tangent or DEFAULT_DISPLAY['tangent']
     if style not in VIEW_STYLES:
         raise ValueError('view display must be one of %s' % ', '.join(VIEW_STYLES))
     if quality not in QUALITIES:
         raise ValueError('view quality must be one of %s' % ', '.join(QUALITIES))
-    if tangent not in TANGENTS:
-        raise ValueError('tangent edges must be one of %s' % ', '.join(TANGENTS))
-    return style, quality, tangent
+    return style, quality
 
 
 def display_of(item):
-    """(style, quality, tangent) of a view element or a view's registered lines."""
+    """(style, quality) of a view element or a view's registered lines."""
     item = item or {}
-    return check_display(item.get('style'), item.get('quality'), item.get('tangent'))
-
-
-def apply_tangent(lines, tangent):
-    """Tangent edges ('thin') as the view asks: kept, left out, or drawn dashed ('tand').
-    A hidden tangent edge ('hid' with tangent=True) goes when tangent edges are hidden."""
-    if tangent == 'visible':
-        return list(lines)
-    out = []
-    for line in lines:
-        style = line.get('style')
-        if style in ('thin', 'tand'):
-            if tangent == 'hidden':
-                continue
-            line = dict(line, style='tand')
-        elif style == 'hid' and line.get('tangent') and tangent == 'hidden':
-            continue
-        out.append(line)
-    return out
-
-
-def restyle_tangents(lines, old, new):
-    """The lines of a view drawn with tangent edges `old`, redrawn with `new`, or None when that needs the model
-    (the tangent edges were left out)."""
-    if old == new:
-        return list(lines)
-    if old == 'hidden':
-        return None
-    back = [dict(ln, style='thin') if ln.get('style') == 'tand' else ln for ln in lines]
-    return apply_tangent(back, new)
+    return check_display(item.get('style'), item.get('quality'))
 
 
 def _xq():
@@ -164,18 +132,18 @@ def engine_for_preset(preset):
     return chosen, mode, why
 
 
-LINE_STYLES = ('vis', 'thin', 'tand', 'hid', 'ctr', 'thr')
+LINE_STYLES = ('vis', 'thin', 'hid', 'ctr', 'thr')
 
 
 def normalize_lines(lines):
-    """Every line in one of LINE_STYLES: 'tan' is a tangent edge ('thin'), 'hidden' or 'dash' a hidden edge."""
+    """Every line in one of LINE_STYLES: 'tan' or 'tand' is a tangent edge ('thin'), 'hidden' or 'dash' a hidden edge."""
     out = []
     for line in lines or []:
         style = line.get('style') or 'vis'
         item = dict(line)
         if style in ('hid', 'hidden', 'dash'):
             item['style'] = 'hid'
-        elif style in ('tan', 'thin'):
+        elif style in ('tan', 'tand', 'thin'):
             item['style'] = 'thin'
         elif style not in LINE_STYLES:
             item['style'] = 'vis'

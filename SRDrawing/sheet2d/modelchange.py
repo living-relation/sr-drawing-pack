@@ -1,7 +1,7 @@
 """Model changed: update the views in place (SPEC lifecycle step 8, ADR-135, Daniel X6a 2026-12-12).
 
 When the model's STEP fingerprint is not the one the drawing was made from, every view is drawn again from the new
-STEP where it stands: its position (frame centre), scale, display, quality, tangent setting, links and label are
+STEP where it stands: its position (frame centre), scale, display, quality, links and label are
 kept; only its lines and frame size change. Section views are cut again; detail views follow their parent.
 Exploded views wait for the explode planner's new plan (the editor plans again by itself, ADR-123) and are then
 reattached the same way.
@@ -69,8 +69,7 @@ def update_views(doc, step, workers=None, features=None):
             mark_view_stale(key, 'model changed')
         views, _timing = get_engine('xq').project_views(
             tuple(batch), step=step, styles={n: b[1][0] for n, b in batch.items()},
-            qualities={n: b[1][1] for n, b in batch.items()}, tangents={n: b[1][2] for n, b in batch.items()},
-            workers=workers, small_pct=pct)
+            qualities={n: b[1][1] for n, b in batch.items()}, workers=workers, small_pct=pct)
         for name, (key, _display, vids) in batch.items():
             view = dict(views[name])
             view['name'] = name

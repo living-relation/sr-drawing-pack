@@ -5,7 +5,7 @@ an 8 by 4 zone grid, the title block, the third-angle symbol, and the
 tolerance block. Size B is 431.8 by 279.4 mm. Other sizes can be registered
 on a drawing; they use the same block layout until a size says otherwise.
 
-Rev letters skip I, L and O (ADR-152). A clerical rev (C.01) is a drawing-only
+Rev letters skip I, L, O and Q (ADR-164). A clerical rev (C.01) is a drawing-only
 change and is not a row in the rev table. The table shows the newest rows
 when the log is long. Rev A description is Initial. DRAWN is Rev A's initials.
 BY is the signed-in IAP user who clicked New Rev (ADR-098), never an agent name.
@@ -30,9 +30,10 @@ View quality (ADR-077). Every
 engine keeps visible feature edges only, joined into continuous lines.
 Curved parts are silhouettes, rims and centre marks, never a net of
 triangle edges.
-Centre marks and centre lines stay. Tangent rims are thin solid lines unless
-the view sets tangent edges hidden or dashed. A view draws hidden lines (dashed)
-only when its display mode is hidden lines visible (ADR-074).
+Centre marks and centre lines stay. Tangent edges are always drawn, always
+dashed, in every view and display mode but Shaded, which prints the picture and
+no lines (ADR-164). A view shows hidden lines only when its display mode does:
+dashed in hidden lines visible, solid in wireframe (ADR-074).
 
 The sheet scale comes from the title block (or the sheet's own scale). Views
 at the sheet scale print no view label and no scale label. Default views
