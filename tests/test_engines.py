@@ -33,7 +33,7 @@ def test_line_styles_are_normalized_and_hidden_lines_kept_for_the_hidden_lines_v
         {'kind': 'poly', 'pts': [(0, 3), (1, 3)], 'style': 'tand'},
         {'kind': 'poly', 'pts': [(0, 4), (1, 4)], 'style': 'odd'},
     ])
-    assert [line['style'] for line in lines] == ['hid', 'thin', 'vis', 'tand', 'vis']
+    assert [line['style'] for line in lines] == ['hid', 'thin', 'vis', 'thin', 'vis']
 
 
 def test_small_gaps_join_and_round_edges_fit():

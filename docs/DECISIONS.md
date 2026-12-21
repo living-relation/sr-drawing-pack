@@ -640,7 +640,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: the vault gets one reserve call for several kinds, or a release call that hands numbers back.
 
 ## ADR-074: View display modes like SolidWorks, per view (2026-11-30, Daniel, F3)
-- Status: Accepted
+- Status: Accepted; ADR-164 adds the plain Shaded mode and removes the tangent-edge setting.
 - Context: PR #53 added wireframe, which clashed with ADR-033 ("no hidden lines"). Daniel wants the full set of SolidWorks drawing display modes.
 - Decision: Every view has a display mode the user switches in the editor, per view: shaded with edges, hidden lines removed, hidden lines visible (dashed), and wireframe. Each mode offers draft or high quality. Each view also sets tangent edges: visible, hidden, or dashed. Every mode projects edges as they would look viewed in real life. Hidden lines removed stays the default.
 - Rejected: hidden lines never shown (ADR-033); wireframe dropped.
@@ -773,7 +773,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: the STEP export alone breaks the 2 minute limit (ADR-051) on a real model.
 
 ## ADR-084: Tangent edges shown by default; every view option stays editable after placing (2026-12-02, Daniel)
-- Status: Accepted. Code: `sheet2d.engines.DEFAULT_DISPLAY` tangent 'visible'; XQ takes it when no setting is given.
+- Status: Accepted; its tangent-edge setting is superseded by ADR-164 (always drawn, always dashed). Code: `sheet2d.engines.DEFAULT_DISPLAY` tangent 'visible'; XQ takes it when no setting is given.
 - Context: ADR-078 hid tangent edges by default after Daniel ticked "Exact: tangents hidden" on the FH-200 renders.
   His Dec 2 note sets the rule for the default instead: "Default tangent lines are shown. User can pick a different
   style for tangent lines per view when placing on drawing sheet. Any options that are available before placing a
@@ -2619,7 +2619,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: Daniel's IAP decision record for customer provided documents changes any point above.
 
 ## ADR-152: Rev letters skip I, L and O, matching the vault and the doc control SOP (2026-12-18, Daniel, C3b)
-- Status: Accepted. Daniel's pick b) on C3, 2026-12-18 (from his "iap" channel). Changes ADR-011's skip set.
+- Status: Superseded by ADR-164 (2026-12-21): Q is skipped again. Daniel's pick b) on C3, 2026-12-18 (from his "iap" channel). Changes ADR-011's skip set.
 - Context: ADR-011 skipped I, L, O and Q; the IAP vault and the doc control SOP skip I, L and O (ADR-011's "Reopen if",
   BACKLOG 2026-11-19 and 2026-12-18). One rule was needed so the engine and the vault never disagree on the next letter.
 - Decision: rev letters run A to Z skipping I, L and O, then AA, AB ... with the same skips. Q is a normal letter
@@ -2773,6 +2773,9 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     once a day while Fusion stays open.
   - The files change only after Fusion and every Python running from the clone (editor, sheet build) are closed, by a
     fast-forward only. The next Fusion start loads the new version.
+  - The editor's server ends a minute after its page closes (`drawing_editor/server.py` `PageWatch`), so it cannot hold
+    an update up. Never during a command; changes left unsaved are kept for 12 hours. (Added the same day: the server used
+    to run until Windows restarted.)
   - A clone on another branch is left alone. Local edits are never overwritten.
   - Fusion shows a message only when updating has failed for three days, at most once a day: the reason, and to close
     Fusion and run `pull.cmd`.
@@ -2782,7 +2785,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Open: once this repo is private (ADR-104), each PC needs a saved GitHub sign-in with read access; without it the helper
   asks nothing and the three-day message appears. Decide the sign-in at the release gate.
 - Open: every PC follows `main`. Whether engineers should follow releases only is also for the release gate (ADR-115).
-- Tests: `tests/test_self_update.py`.
+- Tests: `tests/test_self_update.py`, `tests/test_editor_ends.py`.
 
 ## ADR-160: Part drawings get a Dimensions sheet with named ordinates (2026-12-21, Daniel, E4a)
 - Status: Accepted. Built: `SRDrawing/sheet2d/partdims.py`, `vieweng/holes.py` (`round_faces_of`), `generate_sheet.py`
@@ -2872,10 +2875,32 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - **Words:** a tool is an icon with one or two words. Help is a tooltip, never a paragraph in the side panel.
   - **No link lines** between views. Properties says "Linked to FRONT" or "Free".
   - **A failed command** shows its reason in a red box over the sheet, not only in the small bottom line.
-  - **Pictures match the sheet:** a Model views picture draws the visible, tangent and dashed tangent lines the placed view draws.
+  - **Pictures match the sheet:** a Model views picture draws the visible and tangent lines the placed view draws.
     A very large model drops its smallest lines first. Before, tangent lines were left out and large models were cut off.
 - Supersedes: the link line and the top bar place of Open as in ADR-076's editor; the panel layout of ADR-120.
 - Not here: smaller center marks. They print, so handbuilt-cad changes first and SR Drawing syncs (Daniel, 2026-12-21).
 - Rejected: a ribbon that swaps tools by selection (tools would move again).
 - Tests: `tests/test_editor_layout.py`, `tests/test_model_views.py`. Render: project files `renders/2026-12-21-editor-polish/`.
 - Reopen if: Daniel wants a tool moved, or a link shown another way.
+
+## ADR-164: One drawing template with handbuilt-cad: tangent edges always dashed, a plain Shaded mode, rev letters skip Q (2026-12-21, Daniel)
+- Status: Accepted. Built: `sheet2d/engines`, `sheet2d/viewsheet.py`, `vieweng/xq.py`, `sheet2d/revs.py`, the editor's Mode list.
+- Context: Daniel, 2026-12-21: the template must be the same everywhere, handbuilt-cad leads and this repo follows until
+  it moves to the company. handbuilt-cad merged his list as version 0078 (its PR 146, DRAWING-RULES 12a, 14, 16, 43, 46,
+  98, 101, 102). Most points were here already: units from the model, company row full width, DESCRIPTION, source file name,
+  MFR P/N column, numbered note flags, optional first angle, rev date from the approval.
+- Decision:
+  - **Tangent edges** are always drawn, thin and dashed (handbuilt-cad's dash), in every view and every mode with lines,
+    wireframe included. The per-view setting (visible, hidden, dashed) is gone. Hatch stays solid.
+    Straight ones that lie on each other print as one line, so two dashes out of step never read as solid.
+  - **Shaded** is a new mode: the picture and no lines, automatic centre marks and hatch included. Explode lines and
+    the engineer's own dimensions and notes still print. In files it is `shaded_plain`; `shaded` stays shaded with edges.
+  - **Hidden lines** never turn on by themselves. Hidden lines removed stays the default, as in handbuilt-cad.
+  - **Rev letters** skip I, L, O and Q. A Rev Q made earlier still reads and steps to R.
+  - **Unread units** print handbuilt-cad's lines: UNITS NOT SET: SEE MODEL and the angle tolerance only.
+- Effect on old drawings: tangent edges print dashed at once. A view saved with them hidden shows them after its lines are
+  made again.
+- Supersedes: ADR-152 (Q is skipped again; the vault changed the same way), the tangent-edge setting of ADR-074 and ADR-084.
+- Rejected: a per-view switch to hide tangent edges (handbuilt-cad's scripts keep one; Daniel wants them always shown).
+- Tests: `tests/test_display_modes.py`, `test_xq_tangents.py`, `test_revs.py`, `test_title_block_signoff.py`.
+- Reopen if: handbuilt-cad changes these rules, or this repo moves to the company and leads.

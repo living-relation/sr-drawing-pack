@@ -54,7 +54,8 @@ def test_default_tiers_by_units():
         assert 'ISO 2768-' + cls in A.block_text({'units': 'mm', 'process': note, 'part_type': 'print_mjf'})   # ADR-165
     own = A.block_text({'units': 'mm', 'tol_angle': 2})   # an angle the engineer set replaces the ISO angle rows
     assert 'ANGLES \u00b12\u00b0' in own and 'ANGLES:' not in own
-    assert A.block_text({}) == 'INTERPRET PER ASME Y14.5-2018'
+    none = A.block_text({}).split('\n')          # no unit read: handbuilt-cad's lines, never guessed (ADR-164)
+    assert none[0] == 'UNITS NOT SET: SEE MODEL' and none[-1] == 'INTERPRET PER ASME Y14.5-2018'
     assert 'SURFACE FINISH' not in mm + A.block_text({'units': 'in'})
     text = A.block_text({'units': 'in'})
     assert '.XXX \u00b1.005' in text and 'INCHES' in text and 'ANGLES \u00b11\u00b0' in text

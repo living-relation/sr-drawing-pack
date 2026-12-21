@@ -144,7 +144,7 @@ def test_thumbnail_has_the_lines_the_sheet_draws():
         {'kind': 'poly', 'pts': [(0, 0), (100, 0), (100, 50)], 'style': 'vis'},
         {'kind': 'poly', 'pts': [(0, 10), (100, 10)], 'style': 'hid'},
         {'kind': 'poly', 'pts': [(0, 20), (100, 20)], 'style': 'thin'},    # a tangent edge
-        {'kind': 'arc', 'c': (50, 25), 'r': 5, 'a0': 0, 'a1': 3, 'style': 'tand'},
+        {'kind': 'arc', 'c': (50, 25), 'r': 5, 'a0': 0, 'a1': 3, 'style': 'thr'},
         {'kind': 'circle', 'c': (50, 25), 'r': 10, 'style': 'vis'},
         {'kind': 'poly', 'pts': [(1, 1), (1.01, 1.01)], 'style': 'vis'},   # too small to see
     ]}

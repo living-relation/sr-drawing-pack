@@ -20,7 +20,8 @@ THUMB_PAD = 8.0
 THUMB_MIN_PX = 0.8              # a line shorter than this on the picture is left out
 THUMB_MAX_POINTS = 30000        # a large assembly's picture stays light: its smallest lines go first
 # Line style -> the picture's path: the same lines the sheet draws, heavy, thin and dashed (ADR-163).
-THUMB_PATHS = {'vis': 'd', 'thin': 'thin', 'thr': 'thin', 'tand': 'dash', 'hid': 'dash'}
+# A view's 'thin' lines are its tangent edges, always dashed (ADR-164).
+THUMB_PATHS = {'vis': 'd', 'thr': 'thin', 'thin': 'dash', 'hid': 'dash'}
 LABEL_MAX = 40
 MAX_CUSTOM = 24
 
@@ -114,14 +115,14 @@ def label_for(view, properties=None):
 
 
 def build(step, views, display, small_pct=None, workers=None):
-    """Draw `views` (view names) of the STEP in one XQ run, in `display` (style, quality, tangent).
+    """Draw `views` (view names) of the STEP in one XQ run, in `display` (style, quality).
     Returns ({view name: view lines dict}, timing)."""
     from .engines import get_engine
-    style, quality, tangent = display
+    style, quality = display
     names = tuple(dict.fromkeys(views))
     made, timing = get_engine('xq').project_views(
         names, step=step, styles={n: style for n in names}, qualities={n: quality for n in names},
-        tangents={n: tangent for n in names}, small_pct=small_pct, workers=workers)
+        small_pct=small_pct, workers=workers)
     out = {}
     for n in names:
         view = dict(made[n])

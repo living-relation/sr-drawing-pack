@@ -104,13 +104,12 @@ def _direction(name):
 
 def _view_record(geom):
     from .engines import display_of
-    style, quality, tangent = display_of(geom)
+    style, quality = display_of(geom)
     record = _clean({
         'name': geom.get('name'),
         'direction': _direction(geom.get('name')),
         'style': style,
         'quality': quality,
-        'tangent': tangent,
         'extent': list(geom['extent']),
         'px_per_model_mm': geom.get('px_per_model_mm'),
     })
@@ -193,7 +192,7 @@ def read_drawing_file(path, register=True):
         for key, view in views.items():
             register_view_geometry(key, {'name': view.get('name'), 'lines': view.get('lines') or [],
                                          'extent': view['extent'], 'style': view.get('style'),
-                                         'quality': view.get('quality'), 'tangent': view.get('tangent'),
+                                         'quality': view.get('quality'),
                                          'shade': from_record(view.get('shade')),
                                          'px_per_model_mm': view.get('px_per_model_mm'),
                                          'faceted': view.get('faceted') or [],
