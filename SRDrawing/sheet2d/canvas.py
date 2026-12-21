@@ -39,6 +39,19 @@ def default_tol():
 TOL_W = 92.0
 TOL_H = 2.2
 TOL_TOP = 43.0
+TOL_HMIN = 2.0    # a row a little too long prints this small before it is wrapped (ADR-168)
+
+
+def tol_height(tol):
+    """Text height of the tolerance block: TOL_H, or a little less (never under TOL_HMIN) when that keeps every row of
+    a table on its own line, like handbuilt-cad's block (ADR-168). One long line of text still wraps."""
+    from .font import text_width_mm
+    rows = str(tol or default_tol()).split('\n')
+    if len(rows) == 1:
+        return TOL_H
+    widest = max(text_width_mm(line, TOL_H) for line in rows)
+    h = TOL_H * min(1.0, (TOL_W - 4.0) / max(widest, 1e-9))
+    return h if h >= TOL_HMIN else TOL_H
 
 
 def tol_lines(tol):
@@ -47,6 +60,8 @@ def tol_lines(tol):
     A line that already fits is kept as written, so aligned columns keep their spaces.
     """
     from .font import text_width_mm
+    if tol_height(tol) < TOL_H:
+        return str(tol or default_tol()).split('\n')
     avail = TOL_W - 4.0
     lines = []
     for line in str(tol or default_tol()).split('\n'):
