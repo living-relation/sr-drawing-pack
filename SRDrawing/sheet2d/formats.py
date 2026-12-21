@@ -164,6 +164,8 @@ def field_text(field, info, sheet_no=1, n_sheets=1, static=''):
     if field == 'size_letter':
         return str(info.get('size') or '').split(' ')[0]
     if field == 'sheet1':
+        if info.get('no_tolerances'):
+            return 'NO TOLERANCES (AS MODELED)'     # ADR-158, rule 99
         # Notes are named only when sheet 1 holds them and this sheet has no notes block of its own (ADR-098).
         return 'TOLERANCES + NOTES: SEE SHEET 1' if info.get('notes_on_sheet1') else 'TOLERANCES: SEE SHEET 1'
     if field == 'project':
@@ -509,13 +511,16 @@ def draw_template(sheet, template, info, sheet_no, n_sheets):
             label = ''          # the picture fills the box
         if field == 'angle' and label in ('3RD ANGLE', '1ST ANGLE'):
             label = projection_text(info)
+        if field in ('tol', 'sheet1') and info.get('no_tolerances'):
+            label = ''
         sheet.txt(x + 1, y + h - LABEL_TOP_GAP, label, h=LABEL_H, ha='left', va='top')
         if field == 'angle':
             _angle_mark(sheet, x, y, w, h, (info or {}).get('projection'))
             continue
         if field == 'tol':
             from .canvas import TOL_H, tol_lines
-            sheet.txt(x + 2, y + h - 4.5, 'UNLESS OTHERWISE SPECIFIED:', h=2.2, ha='left', va='top', bold=True)
+            if not info.get('no_tolerances'):       # drawn as modeled: the block says no tolerance applies
+                sheet.txt(x + 2, y + h - 4.5, 'UNLESS OTHERWISE SPECIFIED:', h=2.2, ha='left', va='top', bold=True)
             sheet.txt(x + 2, y + min(h - 8, 43.0 * h / 52.0), '\n'.join(tol_lines(info.get('tol'))),
                       h=TOL_H, ha='left', va='top')
             continue
@@ -524,6 +529,12 @@ def draw_template(sheet, template, info, sheet_no, n_sheets):
             value = ''
         bold = field in ('logo', 'project', 'title', 'pn', 'rev', 'size', 'size_letter')
         preferred = value_size(field, value)
+        two = value.split('\n')
+        if field == 'material' and len(two) > 1:    # sheet metal: gauge line, then the spec (ADR-158)
+            from .font import text_width_mm
+            size = min([2.0] + [2.2 * (w - 2.0) / max(text_width_mm(t, 2.2), 1e-6) for t in two[:2]])
+            sheet.txt(x + w / 2, y + 0.6, '\n'.join(two[:2]), h=size, va='bottom')
+            continue
         place = value_place(w, h, value, preferred, bold)
         if place:
             sheet.txt(x + place['x'], y + place['y'], value.split('\n')[0], h=place['size'], bold=bold)

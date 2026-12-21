@@ -1,0 +1,326 @@
+"""Sheet metal drawings (ADR-158): stock and bend math, the model checks, the questions, the FLAT PATTERN sheet, the
+Fusion read and the editor. The numbers are handbuilt-cad's SM-101 sample."""
+import json
+import math
+import os
+from types import SimpleNamespace as NS
+
+import pytest
+
+from sheet2d import flatsheet as FS
+from sheet2d import gauges as G
+from sheet2d import sheetmetal as SM
+from sheet2d.commands import execute
+from sheet2d.model import DrawingDocument
+from sheet_metal_sample import BA, D, IN, LF, R, T, XT, YT, drawing, facts
+
+STATIC = os.path.join(os.path.dirname(__file__), '..', 'SRDrawing', 'drawing_editor', 'static')
+
+
+def _state(units='in', answers=None, **kw):
+    return SM.state(drawing(units, answers, **kw)['properties'])
+
+
+def _texts(doc, sheet_id='flat'):
+    """Every text the sheet draws."""
+    from sheet2d.canvas import Sheet
+    d = DrawingDocument.from_dict(doc)
+    sheet = next(s for s in d.sheets if s['id'] == sheet_id)
+    out = []
+
+    class Spy(Sheet):
+        def txt(self, x, y, text, **kw):
+            out.append(str(text))
+            return super().txt(x, y, text, **kw)
+    sh = Spy()
+    for el in sheet['elements']:
+        if el['type'] == 'flat_item':
+            FS.draw_item(sh, d, sheet, el)
+    return out
+
+
+# ---------------------------------------------------------------- stock and math
+def test_bend_allowance_and_deduction():
+    ba = G.bend_allowance(90, R, T, .4)
+    assert ba == pytest.approx(BA)
+    assert G.bend_deduction(90, R, T, .4) == pytest.approx(2 * (R + T) - ba)
+    assert G.bend_deduction(180, R, T, .4) is None          # a hem has no mold line
+
+
+def test_thickness_finds_the_gauge_and_never_guesses_between_two():
+    assert [r['name'] for r in G.match_gauge('steel_hr', .0598 * IN)] == ['16 GA']
+    assert G.match_gauge('steel_hr', 1.70) == []
+    assert G.material_from_name('Steel, Galvanized', '') == 'galv'
+    assert G.material_from_name('Mystery metal', '') is None
+
+
+# ---------------------------------------------------------------- the model checks
+def test_the_good_part_passes_and_its_blank_is_the_models():
+    st = _state()
+    assert st['problems'] == [] and st['mode'] is None
+    assert (st['blank']['w'], st['blank']['h']) == (pytest.approx(XT, abs=1e-3), pytest.approx(YT, abs=1e-3))
+    assert [(b['id'], b['dir'], b['angle']) for b in st['bends']] == [('B1', 'UP', 90), ('B2', 'UP', 90), ('B3', 'UP', 90)]
+    assert SM.release_problems(drawing()['properties']) == []
+
+
+def test_a_blank_drawn_upright_in_the_model_is_turned_long_side_across():
+    f = facts()
+    base = _state()
+
+    def turn(p):
+        return [-p[1], p[0]]
+    for lp in f['flat']['loops']:
+        for e in lp['edges']:
+            for k in ('a', 'b', 'c'):
+                if k in e:
+                    e[k] = turn(e[k])
+    for b in f['flat']['bends']:
+        b['p0'], b['p1'] = turn(b['p0']), turn(b['p1'])
+    bends, blank = SM.placed_flat(f['flat'])
+    # which long side is the bottom is free; the size, the holes and the bends are the same part
+    assert (blank['w'], blank['h']) == (pytest.approx(base['blank']['w'], abs=1e-3),
+                                        pytest.approx(base['blank']['h'], abs=1e-3))
+    assert len(blank['holes']) == len(base['blank']['holes']) == 9
+    assert sorted(b['length'] for b in bends) == pytest.approx(sorted(b['length'] for b in base['bends']))
+
+
+def test_missing_reliefs_are_found_and_make_it_a_draft():
+    doc = drawing(reliefs=False)
+    st = SM.state(doc['properties'])
+    assert st['problems'] and all('relief' in p['what'] for p in st['problems'])
+    assert st['mode'] == 'draft' and st['open'] == 'mode'      # not answered yet: it never looks releasable
+    assert SM.stamp(doc['properties']) == SM.DRAFT_STAMP
+    assert 'fails' in SM.release_problems(doc['properties'])[0]
+    assert any('MODEL PROBLEMS' in t for t in _texts(doc))
+
+
+def test_hole_size_edge_and_bend_distances_are_checked():
+    f = facts()
+    f['flat']['loops'] += [{'outer': False, 'edges': [{'kind': 'circle', 'c': c, 'r': r}]} for c, r in (
+        ([LF - 1.0, D / 2], 1.5), ([1.0, D / 2], .5))]
+    whats = [p['what'] for p in SM.state({'units': 'mm', 'sheet_metal': {'facts': f, 'answers': {}}})['problems']]
+    assert 'hole too close to bend B1' in whats and 'hole too close to the edge' in whats
+    assert 'hole diameter under the thickness' in whats
+
+
+def test_a_radius_other_than_the_stock_one_is_flagged():
+    st = _state(radius=T, radii=[T])        # Fusion's own rules bend at one thickness
+    assert any('bend radius is' in p['what'] for p in st['problems'])
+
+
+# ---------------------------------------------------------------- questions
+def test_only_the_cut_is_asked_when_the_model_says_the_rest():
+    doc = drawing(answers={'cut': None})
+    s = SM.summary(doc['properties'])
+    assert s['open'] == 'cut' and [q['key'] for q in s['questions']] == ['cut']
+    assert 'answer the sheet metal questions' in s['release'][0]
+    doc = execute(doc, 'sheet_metal', {'key': 'cut', 'value': 'laser'})['document']
+    assert SM.summary(doc['properties'])['open'] is None
+
+
+def test_unknown_material_and_odd_thickness_are_asked_not_assumed():
+    s = SM.summary(drawing(material='Mystery', rule='')['properties'])
+    assert s['questions'][0]['key'] == 'material' and s['open'] == 'material'
+    s = SM.summary(drawing(thickness=1.70)['properties'])
+    assert s['open'] == 'gauge' and 'not a standard' in next(q for q in s['questions'] if q['key'] == 'gauge')['text']
+
+
+def test_bad_answers_are_refused():
+    doc = drawing()
+    for key, value in (('cut', 'scissors'), ('gauge', '99 GA'), ('mode', 'whatever'), ('colour', 'red')):
+        with pytest.raises(ValueError):
+            execute(doc, 'sheet_metal', {'key': key, 'value': value})
+
+
+def test_a_changed_model_asks_about_new_problems_again():
+    doc = drawing(reliefs=False, answers={'cut': 'laser', 'mode': 'override'})
+    assert SM.state(doc['properties'])['mode'] == 'override'
+    changed = facts(reliefs=False)
+    changed['flat']['loops'].pop()
+    doc = execute(doc, 'sheet_metal', {'facts': changed})['document']
+    answers = doc['properties']['sheet_metal']['answers']
+    assert answers == {'cut': 'laser'} and SM.state(doc['properties'])['open'] == 'mode'
+
+
+# ---------------------------------------------------------------- what prints
+def test_as_modeled_prints_no_tolerances_and_never_reaches_the_vault():
+    doc = drawing(reliefs=False, answers={'cut': 'laser', 'mode': 'override'})
+    assert SM.tol_text(doc['properties']) == G.NO_TOL_TEXT
+    assert SM.OVERRIDE_NOTE in SM.part_notes(doc['properties'])
+    assert SM.stamp(doc['properties']) is None
+    assert 'as-modeled' in SM.release_problems(doc['properties'])[0]
+
+
+@pytest.mark.parametrize('units', ['in', 'mm'])
+def test_flat_sheet_text(units):
+    from sheet2d.features import num
+    doc = drawing(units)
+    texts = _texts(doc)
+    assert 'BLANK %s X %s' % (num(XT, units), num(YT, units)) in texts
+    assert 'BEND TABLE' in texts and 'FLAT PATTERN' in texts
+    assert [t for t in texts if t in ('B1', 'B2', 'B3')] == ['B1', 'B2', 'B3'] * 2          # tags and table
+    assert any('4X' in t for t in texts) and 'GRAIN (ROLLING DIRECTION)' in texts
+    st = SM.state(doc['properties'])
+    assert {r[2] for r in FS.bend_rows(st)} == {'90°'}
+
+
+def test_more_than_twelve_holes_go_to_a_hole_table():
+    f = facts()
+    f['flat']['loops'] += [{'outer': False, 'edges': [{'kind': 'circle', 'c': [70 + 5 * i, 20], 'r': 1.0}]}
+                           for i in range(5)]
+    doc = drawing()
+    doc = execute(doc, 'sheet_metal', {'facts': f})['document']
+    st = SM.state(doc['properties'])
+    assert FS.uses_hole_table(st)
+    texts = _texts(doc)
+    assert any(t.startswith('HOLE TABLE') for t in texts) and 'A1' in texts
+    assert len(FS.ordinate_values(st, with_holes=False)[0]) < len(FS.ordinate_values(st)[0])
+
+
+def test_a_slot_is_called_out_by_width_and_length():
+    f = facts()
+    r, x0, x1, y = 2.0, 80.0, 90.0, 30.0
+    f['flat']['loops'].append({'outer': False, 'edges': [
+        {'kind': 'line', 'a': [x0, y - r], 'b': [x1, y - r]},
+        {'kind': 'arc', 'c': [x1, y], 'r': r, 'a0': -math.pi / 2, 'a1': math.pi / 2},
+        {'kind': 'line', 'a': [x1, y + r], 'b': [x0, y + r]},
+        {'kind': 'arc', 'c': [x0, y], 'r': r, 'a0': math.pi / 2, 'a1': 3 * math.pi / 2}]})
+    st = SM.state({'units': 'mm', 'sheet_metal': {'facts': f, 'answers': {}}})
+    assert [(round(s['w'], 3), round(s['l'], 3)) for s in st['blank']['slots']] == [(4.0, 14.0)]
+    assert any(note == 'SLOT 4.0 X 14.0 THRU' for _l, note, _c in FS.hole_groups(st))
+
+
+def test_crowded_ordinates_keep_their_order_and_a_step_apart():
+    got = FS.spread([0, 1, 2, 50], 3.5)
+    assert all(b - a >= 3.5 - 1e-9 for a, b in zip(got, got[1:]))
+    assert got[-1] == 50 and sum(got[:3]) / 3 == pytest.approx(1.0)
+
+
+def test_saved_and_reopened_drawing_draws_the_same_without_the_model():
+    from sheet2d.viewsheet import clear_view_geometry
+    doc = json.loads(json.dumps(drawing()))
+    before = _texts(doc)
+    clear_view_geometry()
+    assert _texts(doc) == before
+
+
+def test_no_flat_pattern_no_sheet_and_not_releasable():
+    doc = drawing(flat=None)
+    assert [s['id'] for s in doc['sheets']] == ['s1']
+    assert 'no flat pattern' in SM.release_problems(doc['properties'])[0]
+
+
+# ---------------------------------------------------------------- the Fusion read, on stand-ins for the API
+def _p(x, y, z):
+    return NS(x=x, y=y, z=z)
+
+
+class _Edge:
+    def __init__(self, kind, at, **geometry):
+        self.geometry = NS(objectType='adsk::core::' + kind, **geometry)
+        self.evaluator = NS(getParameterExtents=lambda: (True, 0.0, 1.0), getPointAtParameter=lambda q: (True, at(q)))
+
+
+def _line(a, b):
+    return _Edge('Line3D', lambda q: _p(*[a[i] + (b[i] - a[i]) * q for i in range(3)]))
+
+
+def _arc(c, r, a0, a1, kind='Arc3D'):
+    return _Edge(kind, lambda q: _p(c[0] + r * math.cos(a0 + (a1 - a0) * q), c[1] + r * math.sin(a0 + (a1 - a0) * q),
+                                    c[2]), center=_p(*c), radius=r)
+
+
+def _coll(items):
+    return NS(count=len(items), item=lambda i: items[i])
+
+
+def _flat(outer, cutouts, bends):
+    face = NS(evaluator=NS(getNormalAtPoint=lambda _p0: (True, _p(0, 0, 1))), pointOnFace=None,
+              geometry=NS(uDirection=_p(1, 0, 0), origin=_p(0, 0, 0)),
+              loops=_coll([NS(isOuter=i == 0, edges=_coll(es)) for i, es in enumerate([outer] + cutouts)]))
+    return NS(topFace=face, bendLinesBody=NS(edges=_coll(bends)),
+              getBendInfo=lambda _e: (True, True, math.pi / 2))
+
+
+def _cyl(r, x=0.0):
+    return NS(geometry=NS(objectType='adsk::core::Cylinder', radius=r, axis=_p(0, 0, 1), origin=_p(x, 0, 0)))
+
+
+def test_flat_pattern_read_is_millimetres_in_the_sheets_plane():
+    import fusion_read as F
+    square = [_line((0, 0, 0), (10, 0, 0)), _line((10, 0, 0), (10, 5, 0)), _line((10, 5, 0), (0, 5, 0)),
+              _line((0, 5, 0), (0, 0, 0))]
+    flat = F._flat_facts(_flat(square, [[_arc((3, 2, 0), .5, 0, 2 * math.pi, 'Circle3D')]], [_line((5, 0, 0), (5, 5, 0))]))
+    assert flat['loops'][0]['outer'] and flat['loops'][0]['edges'][0] == {'kind': 'line', 'a': [0, 0], 'b': [100, 0]}
+    assert flat['loops'][1]['edges'] == [{'kind': 'circle', 'c': [30, 20], 'r': 5.0}]
+    assert flat['bends'] == [{'p0': [50, 0], 'p1': [50, 50], 'up': True, 'angle': 90.0}]
+
+
+@pytest.mark.parametrize('a0, a1', [(0.2, 1.5), (3.0, 4.0), (1.5, 0.2), (-2.0, 1.0)])
+def test_an_arc_keeps_its_way_round(a0, a1):
+    import fusion_read as F
+    e = F._edge_2d(_arc((1, 1, 0), 2, a0, a1), lambda p: [p.x * 10, p.y * 10])
+    assert e['kind'] == 'arc' and e['a1'] - e['a0'] == pytest.approx(a1 - a0, abs=1e-6)
+    for q in (0, .5, 1):
+        want, got = a0 + (a1 - a0) * q, e['a0'] + (e['a1'] - e['a0']) * q
+        assert (math.cos(got), math.sin(got)) == (pytest.approx(math.cos(want), abs=1e-6),
+                                                  pytest.approx(math.sin(want), abs=1e-6))
+
+
+def test_bend_radius_comes_from_the_folded_body_not_holes():
+    import fusion_read as F
+    # two bends of R 0.1 at 0.15 thick, one hole on another axis
+    body = NS(faces=_coll([_cyl(.1), _cyl(.25), _cyl(.1, 5), _cyl(.25, 5), _cyl(.3, 9)]))
+    assert F._bend_radii(body, .15) == [1.0]
+
+
+# ---------------------------------------------------------------- the editor
+def _session(doc, **kw):
+    from drawing_editor.session import Session
+    return Session(doc, **kw)
+
+
+def test_editor_shows_the_open_question_and_takes_the_answer():
+    ses = _session(drawing(answers={'cut': None}))
+    assert ses.scene()['sheet_metal']['open'] == 'cut'
+    ses.command('sheet_metal', {'key': 'cut', 'value': 'waterjet'})
+    assert ses.scene()['sheet_metal']['open'] is None
+    ses.command('undo')
+    assert ses.scene()['sheet_metal']['open'] == 'cut'
+
+
+def _beside(tmp_path, doc, read_facts):
+    """The drawing opened beside its own Fusion read."""
+    from srdp_lifecycle import flow
+    folder = str(tmp_path / 'read')
+    os.makedirs(folder)
+    with open(os.path.join(folder, 'occurrences.json'), 'w', encoding='utf-8') as handle:
+        json.dump({'document': 'SM-101 BRACKET', 'bodies': [], 'placements': [], 'sheet_metal': read_facts}, handle)
+    flow.write_work(folder, {'records': [{'is_root': True, 'has_children': False}]})
+    return _session(doc, path=os.path.join(folder, 'SM-101.json'), work=flow.load_work(folder))
+
+
+def test_editor_redraws_the_flat_sheet_when_the_model_changed(tmp_path):
+    ses = _beside(tmp_path, drawing(), facts(reliefs=False))
+    assert ses.dirty and ses.scene()['sheet_metal']['open'] == 'mode'
+    (tmp_path / 'same').mkdir()
+    assert not _beside(tmp_path / 'same', drawing(), facts()).dirty
+
+
+@pytest.mark.parametrize('mode', ['draft', 'override', None])
+def test_a_failing_model_never_goes_to_the_vault(tmp_path, mode):
+    ses = _beside(tmp_path, drawing(reliefs=False, answers={'cut': 'laser', 'mode': mode}), facts(reliefs=False))
+    with pytest.raises(ValueError, match='Not saved to the vault: the model fails'):
+        ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
+
+
+def test_editor_leaves_other_drawings_alone():
+    from sheet2d.sample import build_sample
+    assert _session(build_sample()).scene()['sheet_metal'] is None
+
+
+def test_page_has_the_panel_and_the_question_box():
+    with open(os.path.join(STATIC, 'index.html'), encoding='utf-8') as handle:
+        html = handle.read()
+    for ident in ('sheet-metal', 'sm-answers', 'sm-problems', 'sm-ask', 'sm-dialog', 'sm-choices', 'sm-ok'):
+        assert 'id="%s"' % ident in html

@@ -179,7 +179,20 @@ def build_drawing(out_dir):
     doc = sign_drawn(doc)
     if step and part:
         doc = place_hole_callouts(doc, step)
+    if part and occurrences.get('sheet_metal'):
+        doc = place_sheet_metal(doc, occurrences['sheet_metal'])
+    if occurrences.get('sheet_metal_error'):
+        note_problem(out_dir, 'The sheet metal rule or flat pattern could not be read from Fusion (%s): the drawing has '
+                              'no flat pattern sheet.' % occurrences['sheet_metal_error'])
     return doc
+
+
+def place_sheet_metal(doc, facts):
+    """A sheet metal part's facts: its tolerance block, MATERIAL and notes on sheet 1 and the FLAT PATTERN sheet
+    (ADR-158). The questions the model leaves open are asked in the editor."""
+    if not any(e.get('type') == 'notes' for sh in doc['sheets'] for e in sh.get('elements') or []):
+        doc = execute(doc, 'place_notes', {'sheet': doc['sheets'][0]['id'], 'x': 14.0, 'y': 62.0, 'width': 128.0})['document']
+    return execute(doc, 'sheet_metal', {'facts': facts})['document']
 
 
 def is_part_drawing(rows, records=None):

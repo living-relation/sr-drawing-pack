@@ -158,6 +158,7 @@ function draw() {
   rtFill();
   part();
   list();
+  sheetMetal();
   status();
   editorWindow();
 }
@@ -1384,6 +1385,67 @@ function saveToVault() {
     say(esc(r.vault.message) + ' &middot; package folder: ' + esc(r.vault.folder));
   });
 }
+
+// ---- Sheet metal (ADR-158): what the model does not say is asked once, one question at a time ----
+var SM_NAMES = {material: 'Material', gauge: 'Thickness', cut: 'Cut by', mode: 'Model problems'};
+var smAsked = {};   // questions already shown for this drawing: "Later" is not asked again until the button
+
+function smQuestion(key) {
+  return scene.sheet_metal.questions.filter(function (q) { return q.key === key; })[0];
+}
+
+function sheetMetal() {
+  var s = scene.sheet_metal;
+  $('sheet-metal').hidden = !s;
+  if (!s) return;
+  $('sm-answers').innerHTML = s.questions.map(function (q) {
+    return '<label>' + esc(SM_NAMES[q.key]) + ' <select data-sm="' + esc(q.key) + '">' +
+      (q.answer ? '' : '<option value="" selected>Not answered</option>') +
+      q.choices.map(function (c) {
+        return '<option value="' + esc(c[0]) + '"' + (c[0] === q.answer ? ' selected' : '') + '>' + esc(c[1]) + '</option>';
+      }).join('') + '</select></label>';
+  }).join('');
+  $('sm-problems').innerHTML = s.problems.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') +
+    (s.flat ? '' : '<li>No flat pattern in the model. In Fusion choose Create Flat Pattern, save, and click SR Drawing again.</li>');
+  $('sm-ask').hidden = !s.open;
+  var mark = scene.file.path + '|' + s.open + '|' + s.problems.join('|');
+  if (s.open && !smAsked[mark] && !document.querySelector('dialog[open]')) {
+    smAsked[mark] = true;
+    smAsk();
+  }
+}
+
+function smAsk() {
+  var q = smQuestion(scene.sheet_metal.open);
+  if (!q) return;
+  $('sm-text').textContent = q.text;
+  $('sm-list').innerHTML = (q.list || []).map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('');
+  $('sm-choices').innerHTML = q.choices.map(function (c) {
+    var pick = c[0] === q.suggest;
+    return '<label><input type="radio" name="sm-choice" value="' + esc(c[0]) + '"' + (pick ? ' checked' : '') + '> ' +
+      (pick ? '\u2b50 ' : '') + esc(c[1]) + '</label>';
+  }).join('');
+  $('sm-ok').setAttribute('data-key', q.key);
+  $('sm-dialog').showModal();
+}
+
+function smAnswer(key, value) {
+  run('sheet_metal', {key: key, value: value || null}, function () {
+    if (key === 'mode' && value === 'fix') say('Fix the model in Fusion, save, then click SR Drawing again.');
+  });
+}
+
+$('sm-ask').addEventListener('click', smAsk);
+$('sm-answers').addEventListener('change', function (e) {
+  var key = e.target.getAttribute('data-sm');
+  if (key) smAnswer(key, e.target.value);
+});
+$('sm-ok').addEventListener('click', function () {
+  var picked = document.querySelector('input[name="sm-choice"]:checked');
+  if (!picked) return;
+  $('sm-dialog').close();
+  smAnswer($('sm-ok').getAttribute('data-key'), picked.value);
+});
 
 // ---- Open from vault (T4a, ADR-112): check out of sparkCAD, download, open here ----
 function openFromVaultDialog() {

@@ -85,6 +85,9 @@ def render_sheets(doc):
                     draw_detail_outline(canvas, el['detail'], el, _detail_ratio(doc, sheet, el, shown))
             elif kind in ('dim', 'center_mark', 'hole'):
                 draw_annotation(canvas, doc, sheet, el)
+            elif kind == 'flat_item':
+                from .flatsheet import draw_item     # a flat pattern sheet's own marks, tables and notes (ADR-158)
+                draw_item(canvas, doc, sheet, el)
             elif kind == 'bolt_circle':
                 from .boltcircle import draw_bolt_circle
                 draw_bolt_circle(canvas, doc, sheet, el)

@@ -37,7 +37,8 @@ BUILTIN_SIZES = {
 # Drawing-wide view settings kept with the title fields (see sheet2d.viewsheet).
 VIEW_OPTIONS = ('min_line_mm', 'small_feature_mm', 'small_part_pct', 'view_preset', 'projection', 'units_from')
 # Save to vault's Part type pick, kept with the drawing (G9a, ADR-092; values in srdp_lifecycle.package).
-DRAWING_OPTIONS = ('part_type', 'model_views', 'bom_removed', 'explode_states')   # explode_states: X4a, ADR-131
+DRAWING_OPTIONS = ('part_type', 'model_views', 'bom_removed', 'explode_states',   # explode_states: X4a, ADR-131
+                   'sheet_metal')                                        # the model's facts and the answers, ADR-158
 TITLE_FIELDS = (
     'company', 'project', 'title', 'pn', 'rev', 'material', 'scale', 'units', 'date', 'drawn', 'drawn_date', 'approved',
     'approved_date', 'source', 'tol',
@@ -147,6 +148,9 @@ class DrawingDocument(object):
             _observe(doc, row.get('key'))
         for note in doc.notes:
             _observe(doc, note.get('key'))
+        if doc.properties.get('sheet_metal'):
+            from .flatsheet import ensure_geometry
+            ensure_geometry(doc)        # the flat view's lines come from the drawing itself (ADR-158)
         return doc
 
 
@@ -246,6 +250,9 @@ def notes_with_auto(doc):
     text = hole_note_text(doc.hole_tol, doc.properties)
     if text:
         notes.append({'key': '_hole_tol', 'text': text})
+    from .sheetmetal import part_notes
+    for i, line in enumerate(part_notes(doc.properties)):
+        notes.append({'key': '_sheet_metal%d' % i, 'text': line})
     return notes
 
 
@@ -257,6 +264,10 @@ def resolved_title(doc, sheet, sheet_no, n_sheets):
     """Title-block fields for one sheet. Linked to the document, plus sheet n of m."""
     from .settings import title_info
     info = title_info(dict(doc.properties))
+    from .sheetmetal import material_text, stamp, state
+    metal = state(doc.properties)
+    if material_text(doc.properties):       # gauge, thickness and spec, from the model and the answers (ADR-158)
+        info['material'] = material_text(doc.properties)
     if not info.get('material'):
         # SEE BOM only points somewhere when there is a BOM; a part drawing leaves it blank.
         info['material'] = 'SEE BOM' if doc.bom else ''
@@ -275,6 +286,8 @@ def resolved_title(doc, sheet, sheet_no, n_sheets):
         from .annotate import block_text
         info['tol'] = block_text(doc.properties)
     info['draft'] = doc.draft
+    info['stamp'] = stamp(doc.properties)
+    info['no_tolerances'] = bool(metal and metal['mode'] == 'override')
     info['projection'] = projection_of(doc)
     info['revlog'] = table_rows(doc.revlog, REVLOG_MAX_ROWS) if sheet_no == 1 else None
     if sheet_no > 1 and notes_with_auto(doc):
@@ -505,6 +518,8 @@ def document_warnings(doc):
                 warnings.append('note flag %s has no note' % el.get('id'))
     from .anchors import anchor_warnings
     warnings.extend(anchor_warnings(doc))
+    from .sheetmetal import warnings as sheet_metal_warnings
+    warnings.extend(sheet_metal_warnings(doc.properties))
     if doc.properties.get('units_from') == 'unknown' or not doc.properties.get('units'):
         warnings.append('the model\'s length unit could not be read; the UNITS box is %s: check it'
                         % (doc.properties.get('units') or 'blank'))
