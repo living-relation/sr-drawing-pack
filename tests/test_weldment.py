@@ -127,7 +127,7 @@ def test_the_drawing_check_asks_for_weld_symbols():
 # ---- the pieces, measured on solids ----
 def _solids():
     pytest.importorskip('OCP')
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
     from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakePrism
     from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt, gp_Vec
@@ -153,6 +153,8 @@ def _solids():
         'round': cut(cyl(20), cyl(17)), 'rod': cyl(10), 'bar': box(0, 0, 0, 30, 10, 200),
         'plate': cut(box(0, 0, 0, 500, 150, 6), box(20, 20, -1, 40, 40, 7)),
         'gusset': prism([(0, 0, 0), (0, 0, 50), (50, 0, 0)], (0, 5, 0)), 'block': box(0, 0, 0, 50, 40, 30),
+        'screw': BRepAlgoAPI_Fuse(cyl(4), BRepPrimAPI_MakeCylinder(5.0, 5.0).Shape()).Shape(),
+        'folded': cut(box(0, 0, 0, 200, 200, 40), box(2, 2, 2, 198, 201, 41)),
         'angle': cut(box(0, 0, 0, 40, 40, 300), box(4, 4, -1, 41, 41, 301)),
     }
 
@@ -167,4 +169,4 @@ def test_stock_length_and_cut_angles_are_read_from_the_solid():
     assert (got['plate']['shape'], got['plate']['dims'], got['plate']['length']) == ('plate', [6.0, 150.0], 500.0)
     assert got['gusset'] == {'shape': 'plate', 'dims': [5.0]}           # a triangle is no mitred bar
     assert (got['angle']['shape'], got['angle']['dims']) == ('section', [40.0, 40.0, 4.0])
-    assert got['block'] is None
+    assert got['block'] is None and got['screw'] is None and got['folded'] is None

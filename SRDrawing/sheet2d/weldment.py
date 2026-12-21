@@ -438,7 +438,8 @@ def warnings(doc):
         out.append('%d fillet weld symbol%s no size' % (bare, ' has' if bare == 1 else 's have'))
     none = [str(r.get('item')) for r in doc.bom if not str(r.get('mat') or '').strip()]
     if none:
-        out.append('no material in the cut list for item %s: set it in Fusion' % ', '.join(none))
+        which = 'item %s' % ', '.join(none) if len(none) <= 6 else '%d items' % len(none)
+        out.append('no material in the cut list for %s: set it in Fusion' % which)
     return out
 
 

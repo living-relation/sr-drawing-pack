@@ -67,12 +67,16 @@ def _thickness(faces):
     return best
 
 
-def _plate(faces):
-    """{'shape': 'plate', 'dims': [thickness]} of a flat piece: its two biggest faces look opposite ways."""
+def _plate(faces, pts):
+    """{'shape': 'plate', 'dims': [thickness]} of a flat piece: its two biggest faces look opposite ways and nothing
+    stands out past them (a folded part is no plate)."""
     big = sorted(faces, key=lambda f: -f[1])[:2]
     if len(big) < 2 or _dot(big[0][0], big[1][0]) > -1.0 + 1e-6 or big[1][1] < 0.8 * big[0][1]:
         return None
     t = big[0][2] + big[1][2]
+    out = [_dot(p, big[0][0]) for p in pts]
+    if max(out) - min(out) > t + 0.02:
+        return None
     return {'shape': 'plate', 'dims': [round(t, 4)]} if 0.01 < t < 0.35 * math.sqrt(big[0][1]) else None
 
 
@@ -107,7 +111,7 @@ def cut_of(solid):
     its profile), {'shape': 'plate', 'dims': [thickness]} of a flat piece, or None."""
     lines, pts = _edges(solid)
     faces, cylinders = _faces(solid)
-    return _stock(lines, pts, faces, cylinders) or _plate(faces)
+    return _stock(lines, pts, faces, cylinders) or _plate(faces, pts)
 
 
 def _stock(lines, pts, faces, cylinders):
@@ -166,6 +170,8 @@ def _stock(lines, pts, faces, cylinders):
     hollow = max(max(ends[side])[2] for side in (-1, 1)) > 0
     outer = max([rad for rad, inside in along_round if not inside] or [0.0])
     if not sides:
+        if any(outer - rad > 0.02 for rad, inside in along_round if not inside):
+            return None             # a turned part or a screw: more than one outside diameter
         bore = max([rad for rad, inside in along_round if inside] or [0.0])
         shape, dims = ('round_tube', [2 * outer, outer - bore]) if hollow and bore else ('round_bar', [2 * outer])
     else:
