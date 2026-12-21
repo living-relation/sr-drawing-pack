@@ -2698,3 +2698,16 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Company continuation formats saved earlier keep their own layout until re-saved.
 - Tests: `tests/test_sheets_projection_detail.py`, `tests/test_details_tables_tiers.py`,
   `tests/test_bom_continue_sheets.py`. Render: project files `renders/2026-12-21-hb-template/`.
+
+## ADR-156: SR Export writes a BOM file only for assemblies (2026-12-21, Daniel)
+- Status: Accepted. Built: `SRExport/export_ops.py`, `SRExport/sidecar_ops.py` (`is_assembly`).
+- Context: SR Export wrote `<name>.bom.json` beside every STEP. Daniel, 2026-12-21: it "exports a BOM for every file,
+  even single body parts".
+- Decision: the BOM file is written only when the exported design, or the component picked in the dialog, holds other
+  components. A part gets none, however many bodies it has. The checkbox reads "BOM JSON next to STEP (assemblies
+  only)". SR Export never deletes a BOM file left by an earlier export.
+- Unchanged: SR Drawing's own hidden `bom.json` (ADR-029, ADR-138) is still written for every design, parts included.
+  It calls the writer directly, so single-part drawings and Save to vault work as before.
+- Rejected: counting bodies (a multi-body part is still one part).
+- Supersedes: none. Narrows ADR-029's "next to every STEP" for SR Export's button.
+- Tests: `tests/addins/srexport/test_sidecar.py` (the three `test_export_writes_*`).

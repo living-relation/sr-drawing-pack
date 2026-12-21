@@ -14,7 +14,7 @@ Click **SR Export** on the **SR Tools** tab in the Design workspace.
 - **File types:** tick any of STEP, F3D, STL, 3MF, IGES, SAT, and DXF.
 - **Component (optional):** leave empty to export the whole design, or pick one occurrence to export just that component.
 - **DXF source:** required only when DXF is ticked. Pick a sketch or a flat face.
-- **BOM JSON next to STEP:** on by default. Writes `<name>.bom.json` beside the STEP with the BOM (quantities, part number, description, material), mass properties, hole and thread data (tap drill from Fusion's thread tables), and the source document. See [BOM sidecar JSON](sidecar-schema.md).
+- **BOM JSON next to STEP (assemblies only):** on by default. A single part gets no BOM file, however many bodies it has. For an assembly it writes `<name>.bom.json` beside the STEP with the BOM (quantities, part number, description, material), mass properties, hole and thread data (tap drill from Fusion's thread tables), and the source document. See [BOM sidecar JSON](sidecar-schema.md).
 - **Part thumbnails:** off by default. Saves a small PNG per part into `<name>.thumbs/` for the BOM. It isolates each part briefly, then restores the view.
 
 If no design is open, the add-in asks you to open one first. If you tick DXF and do not pick a sketch or face, that format is reported as failed and the others still run.

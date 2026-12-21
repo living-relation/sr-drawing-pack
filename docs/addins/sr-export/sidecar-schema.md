@@ -1,13 +1,14 @@
 # BOM sidecar JSON (`<name>.bom.json`)
 
-Every STEP that SR Export writes gets a sidecar JSON next to it, with the same base name:
+The STEP of an assembly gets a sidecar JSON next to it, with the same base name (SR Export writes none for a single
+part, ADR-156; SR Drawing still writes one for every design into its own hidden work folder):
 `Part.step` → `Part.bom.json`. It carries the BOM and model data that a STEP file cannot: quantities,
 part numbers, descriptions, materials, mass properties, hole and thread data, and the source document.
 It is written for the SR drawing sheet editor (BOM tables and hole callouts), but any tool can read it.
 
 The sidecar is written only when the STEP export succeeds. If the sidecar fails, the STEP still counts
 as exported and the result list shows `BOM JSON` as failed with the reason. Turn it off with the
-**BOM JSON next to STEP** checkbox.
+**BOM JSON next to STEP (assemblies only)** checkbox.
 
 A full example is in [sample.bom.json](sample.bom.json).
 
