@@ -1,5 +1,5 @@
 # STATE (max 30 lines, overwrite only)
-Repo: sr-drawing-pack
+Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: e1c487e
 Updated: 2026-12-21 -- Claude Code: ADR-155 later sheets get one thin strip, metric block prints ISO 2768 rows (HB template)

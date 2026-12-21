@@ -2698,3 +2698,15 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Company continuation formats saved earlier keep their own layout until re-saved.
 - Tests: `tests/test_sheets_projection_detail.py`, `tests/test_details_tables_tiers.py`,
   `tests/test_bom_continue_sheets.py`. Render: project files `renders/2026-12-21-hb-template/`.
+
+## ADR-157: This repo is renamed from sr-drawing-pack to sr-tools (2026-12-21, Daniel)
+- Status: Accepted. The GitHub rename is done right after PR 185 merges, and this PR merges only after it.
+- Context: the repo holds the whole SR Tools package (ADR-138), not only drawings. Daniel, 2026-12-21: "I would rather
+  change the repo name sooner because it helps me remember what we have changed."
+- Decision: the GitHub repo, its clone folder on each PC and its notes-store folder are named `sr-tools`.
+- Kept: older ADRs, archives and research keep the old name as history. The engine release files
+  (`sr-drawing-engine-*`), the STEP cache folder, `SRDP_ROOT` and the integration branch `feat/claude/drawing-pack`
+  keep their names; renaming them would break pins or open work for no gain.
+- Never create a new repo named `sr-drawing-pack` under the same owner: that ends GitHub's redirect from the old name.
+- Rejected: waiting for the move to the Spark-Robotic organization (ADR-104). That move still stands, under the new name.
+- Supersedes: only the repo name in earlier ADRs.

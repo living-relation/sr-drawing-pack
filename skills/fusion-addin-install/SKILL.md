@@ -1,7 +1,7 @@
 ---
 name: fusion-addin-install
 description: >-
-  Use before installing, updating, renaming or removing the SR Drawing Fusion add-in (sr-drawing-pack) on any PC, so it is always done the same single way and never loads twice.
+  Use before installing, updating, renaming or removing the SR Drawing Fusion add-in (repo sr-tools, was sr-drawing-pack) on any PC, so it is always done the same single way and never loads twice.
 ---
 # Install the SR Drawing add-in (one way, every PC)
 
@@ -10,12 +10,12 @@ One SR Tools package (ADR-138): SR Export, SR BOM and SR Fastener ship in this c
 
 ## The method
 Fusion loads `SRDrawing` straight from this repo's clone through ONE Fusion link. No junction, no copy.
-- Clone: `<Projects>\active\sr-drawing-pack`. The folder Fusion loads: `<Projects>\active\sr-drawing-pack\SRDrawing` (the one with
+- Clone: `<Projects>\active\sr-tools`. The folder Fusion loads: `<Projects>\active\sr-tools\SRDrawing` (the one with
   `SRDrawing.manifest`), never the repo root.
 - Person: Fusion > Shift+S > **+** > **Script or add-in from device** > pick the `SRDrawing` folder > select
   **SR Drawing** > tick **Run on Startup** > **Run**.
 - Agent (no GUI): add one entry to `JSLoadedScriptsinfo` (below) with path
-  `<Projects>/active/sr-drawing-pack/SRDrawing/SRDrawing.py`, `runOnStartup` true, `location` 3, `isRemoved` false.
+  `<Projects>/active/sr-tools/SRDrawing/SRDrawing.py`, `runOnStartup` true, `location` 3, `isRemoved` false.
 - Never also put a junction (`mklink /J`) or a copy of `SRDrawing` in `API\AddIns`. Fusion follows the junction to
   the clone and lists the add-in a second time, so it loads twice (seen on two PCs, 2026-11-30).
 - SR Export, SR BOM and SR Fastener come from this clone's `SRExport`, `SRBom` and `SRFastener` folders: SR Drawing

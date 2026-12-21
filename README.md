@@ -1,4 +1,6 @@
-# SR Drawing Pack
+# SR Tools
+
+This repo was named `sr-drawing-pack` until 2026-12-21 (ADR-157); older docs and records use that name.
 
 **Research stage: not ready for use. Milestones and done criteria are in `docs/SPEC.md`.**
 
