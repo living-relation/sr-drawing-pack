@@ -10,8 +10,7 @@ Updated: 2026-12-21 -- Claude Code: cleanup, status and backlog matched to what 
   (ADR-102, ADR-107) and runs a pinned engine release (ADR-103), v0.2.0 on staging.
 - On main: sheet metal, part Dimensions and weldment drawings from the HB template (ADR-158, 160, 161), SR Tools updates itself
   when Fusion closes (ADR-159), Save to vault browses for files (ADR-162).
-- New: one universal Part with a process note (ADR-165); SR Drawing renames the Fusion design, the engineer approves (ADR-166).
-- Also on main (PR #203): the new editor screen (ADR-163) and one template with HB, rev letters also skip Q (ADR-164).
+- New editor screen (ADR-163), one template with HB (ADR-164), one universal Part with a process note (ADR-165); SR Drawing renames the Fusion design, the engineer approves (ADR-166).
 - Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-166; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
