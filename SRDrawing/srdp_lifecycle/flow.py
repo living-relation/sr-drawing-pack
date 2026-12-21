@@ -132,6 +132,12 @@ def load_work(work):
     return data
 
 
+def name_problems(work):
+    """The Fusion file names that stop Save to vault (ADR-090), one line each; [] when it can go."""
+    records = part_numbers.with_name_fields(work.get('records') or [])
+    return ['%s: %s' % (p['component'], p['problem']) for p in preflight.name_blockers(records)]
+
+
 def handover_record(work):
     """The hand-over record for the vault (docs/engine/handover-schema.md), built when Save to vault is pressed.
     A drawing opened from the vault (ADR-112) has no Fusion data: it reuses the record its last save left in
@@ -145,10 +151,9 @@ def handover_record(work):
     records = work.get('records') or []
     if not records:
         raise package.PackageError('the drawing has no component data from Fusion')
-    blockers = preflight.name_blockers(part_numbers.with_name_fields(records))
+    blockers = name_problems(work)
     if blockers:
-        raise package.PackageError('fix these Fusion file names, then click SR Drawing again: %s'
-                                   % '; '.join('%s: %s' % (p['component'], p['problem']) for p in blockers))
+        raise package.PackageError('fix these Fusion file names, then click SR Drawing again: %s' % '; '.join(blockers))
     step, bom = work.get('step'), work.get('bom_json')
     if not step or not os.path.isfile(step):
         raise package.PackageError('the STEP for the vault was not written when the drawing was made; '

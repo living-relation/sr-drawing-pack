@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: b118ccb
-Updated: 2026-12-21 -- Claude Code: ADR-164 one template with handbuilt-cad (dashed tangent edges, Shaded mode, rev letters skip Q); ADR-161 weldment drawings, ADR-160 Dimensions sheet for parts and ADR-158 sheet metal drawings (HB template); ADR-159 SR Tools updates itself when Fusion closes; ADR-157 repo renamed to sr-tools; ADR-156 SR Export BOM for assemblies only; ADR-155 later sheets get one thin strip, metric block prints ISO 2768 rows (HB template)
+Updated: 2026-12-21 -- Claude Code: ADR-164 one template with handbuilt-cad (dashed tangent edges, Shaded mode, rev letters skip Q); ADR-162 Save to vault guesses the part type, browses for files and shows its answer; ADR-161 weldment drawings, ADR-160 Dimensions sheet for parts and ADR-158 sheet metal drawings (HB template); ADR-159 SR Tools updates itself when Fusion closes; ADR-157 repo renamed to sr-tools; ADR-156 SR Export BOM for assemblies only; ADR-155 later sheets get one thin strip, metric block prints ISO 2768 rows (HB template)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines
@@ -24,7 +24,7 @@ Updated: 2026-12-21 -- Claude Code: ADR-164 one template with handbuilt-cad (das
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: full handoff in archives/STATE-handoff-sr-drawing-pack-20261211.md
-- Latest_ADR: ADR-164 (template sync), ADR-161 (weldments), ADR-160 (part Dimensions sheet), ADR-159 (self update), ADR-158 (sheet metal, HB template), ADR-157 (repo renamed to sr-tools); ADR-156 (SR Export BOM: assemblies only)
+- Latest_ADR: ADR-164 (template sync), ADR-162 (Save to vault window), ADR-161 (weldments), ADR-160 (part Dimensions sheet), ADR-159 (self update), ADR-158 (sheet metal, HB template), ADR-157 (repo renamed to sr-tools); ADR-156 (SR Export BOM: assemblies only)
 - Last_Cleanup: 2026-12-14 @ ec02b96; workstation-core 8a66af0 (template_id da07757c9623)
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: V1
