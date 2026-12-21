@@ -27,6 +27,11 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-21 · sample bracket · inch tolerance block for 3D-printed parts (ADR-168)
+- Folder: `2026-12-21-printed-inch-block/`. Sample bracket (OCP), part type MJF print, inch, XQ exact, third angle, size B, cloud Linux.
+- Result: the class c rows print in inches, each on its own line inside the box. The bracket was placed by hand, so the
+  trimetric caption touches its view; that is the test's placement, not the block. No real printed part drawn yet.
+
 ## 2026-12-21 · FH-201, FH-200, AOI · small centre marks (ADR-167)
 - Folder: `2026-12-21-center-marks/`. The three test STEPs (FH-201 with a 2:1 detail view), XQ exact, third angle, size B, cloud Linux.
   Before is the integration branch at PR 205; both sides use the same view lines.

@@ -50,6 +50,27 @@ def test_default_tiers_by_units():
     assert 'ISO 2768-c' in A.block_text({'units': 'mm', 'part_type': 'print_fff'})
     assert 'ISO 2768-c' in A.block_text({'units': 'mm', 'part_type': 'printed'})   # pre-ADR-109 pick
     assert 'ISO 2768-m' in A.block_text({'units': 'mm', 'part_type': 'router'})
+    # An inch drawing of a printed part prints the same class c rows in inches (ADR-168, handbuilt-cad 0080).
+    printed = {'units': 'in', 'part_type': 'print_mjf'}
+    inch = A.block_text(printed)
+    assert inch.splitlines() == [
+        'DIMENSIONS ARE IN INCHES', 'GENERAL TOLERANCES ISO 2768-c (IN INCHES):',
+        '  .02-.12 \u00b1.008  >.12-.24 \u00b1.012  >.24-1.18 \u00b1.020',
+        '  >1.18-4.72 \u00b1.031  >4.72-15.75 \u00b1.047  >15.75-39.37 \u00b1.079',
+        "ANGLES: \u2264.39 \u00b11\u00b030'  >.39-1.97 \u00b11\u00b0  >1.97-4.72 \u00b130'",
+        "  >4.72-15.75 \u00b115'  >15.75 \u00b110'",
+        'RADII, CHAMFERS: .02-.12 \u00b1.016  >.12-.24 \u00b1.039  >.24 \u00b1.079', 'INTERPRET PER ASME Y14.5-2018']
+    from sheet2d.canvas import TOL_H, TOL_HMIN, TOL_W, tol_height
+    from sheet2d.font import text_width_mm
+    h = tol_height(inch)
+    assert TOL_HMIN <= h < TOL_H and tol_height(mm) == TOL_H
+    assert tol_lines(inch) == inch.split('\n')
+    assert max(text_width_mm(line, h) for line in inch.split('\n')) <= TOL_W - 4.0 + 1e-6
+    assert A.block_tiers(printed) == [] and A.block_value(printed, 3) is None
+    assert A.tol_units(inch) == {'in'} and not A.tol_units_mismatch(dict(printed, tol=inch))
+    assert A.tol_units(inch + ' MM') == {'in', 'mm'}
+    assert '.XXX' in A.block_text({'units': 'in', 'part_type': 'router'})
+    assert '.XXX' in A.block_text(dict(printed, tol_tiers=[{'decimals': 3, 'value': 0.005}]))   # the engineer's own rows
     own = A.block_text({'units': 'mm', 'tol_angle': 2})   # an angle the engineer set replaces the ISO angle rows
     assert 'ANGLES \u00b12\u00b0' in own and 'ANGLES:' not in own
     none = A.block_text({}).split('\n')          # no unit read: handbuilt-cad's lines, never guessed (ADR-164)

@@ -51,6 +51,7 @@ DEFAULT_TIERS = {
 }
 DEFAULT_ANGLE_TOL = 1.0
 ISO_LINE = 'GENERAL TOLERANCES ISO 2768-%s:'
+ISO_LINE_INCH = 'GENERAL TOLERANCES ISO 2768-%s (IN INCHES):'
 # ISO 2768-1:1989 tables 1 to 3, classes m and c, in mm: linear sizes, angles by the shorter leg, external radii and
 # chamfer heights. The rows print so the reader needs no copy of the standard (ADR-155, from handbuilt-cad
 # DRAWING-RULES 58).
@@ -65,6 +66,24 @@ ISO2768_ROWS = {
                   ">400 \u00b110'"),
           'rad': ('0.5-3 \u00b10.4', '>3-6 \u00b11.0', '>6 \u00b12.0')},
 }
+_BAND = re.compile('^([>\u2264]?)([\\d.]+)(?:-([\\d.]+))? \u00b1(.+)$')
+
+
+def iso2768_inch(cls):
+    """The class's rows with every length turned into inches: size ranges to 2 decimals, tolerances to 3. Angle
+    tolerances are not lengths and stay. Still the standard's own table (handbuilt-cad `dwg.iso2768_inch`, ADR-168)."""
+    def inch(mm, places):
+        return ('%.*f' % (places, float(mm) / 25.4)).lstrip('0')
+
+    def row(text, length=True):
+        pre, a, b, tol = _BAND.match(text).groups()
+        band = pre + inch(a, 2) + ('-' + inch(b, 2) if b else '')
+        return '%s \u00b1%s' % (band, inch(tol, 3) if length else tol)
+    rows = ISO2768_ROWS[cls]
+    return {'lin': tuple(row(t) for t in rows['lin']), 'ang': tuple(row(t, False) for t in rows['ang']),
+            'rad': tuple(row(t) for t in rows['rad'])}
+
+
 ASME_LINE = 'INTERPRET PER ASME Y14.5-2018'
 # sparkCAD part types (srdp_lifecycle.package.SEED_PART_TYPES) printed on a 3D printer get the coarse class.
 PRINTED_PART_TYPES = ('print_mjf', 'print_fff', 'printed')
@@ -102,21 +121,24 @@ def block_tiers(props):
         return []               # the sheet metal block has no rows by decimals (ADR-158)
     if tiers:
         return normalize_tiers(tiers)
-    if not props.get('units'):
+    if not props.get('units') or uses_iso2768(props):
         return []
     return [dict(t) for t in DEFAULT_TIERS.get(units_key(props.get('units')), [])]
 
 
 def iso2768_class(props):
-    """ISO 2768-1 class of a metric drawing: 'c' for a printed part type (picked, or guessed from the model until then,
+    """ISO 2768-1 class of a drawing: 'c' for a printed part type (picked, or guessed from the model until then,
     ADR-162), else 'm' (machined parts, assemblies)."""
     pt = str(props.get('part_type') or props.get('part_type_guess') or '').strip().lower()
     return 'c' if pt in PRINTED_PART_TYPES or pt.startswith('print_') else 'm'
 
 
 def uses_iso2768(props):
-    """True when the block prints the ISO 2768 line: a metric drawing with no tiers of its own."""
-    return bool(props.get('units')) and units_key(props.get('units')) == 'mm' and not props.get('tol_tiers')
+    """True when the block prints ISO 2768: a metric drawing, or an inch drawing of a 3D-printed part (ADR-168), with
+    no tiers of its own."""
+    if not props.get('units') or props.get('tol_tiers'):
+        return False
+    return units_key(props.get('units')) == 'mm' or iso2768_class(props) != 'm'
 
 
 def block_value(props, decimals):
@@ -155,8 +177,9 @@ def block_text(props):
     inch = units_key(props.get('units')) == 'in'
     if uses_iso2768(props):
         cls = iso2768_class(props)
-        rows = ISO2768_ROWS[cls]
-        lines = ['DIMENSIONS ARE IN MILLIMETERS', ISO_LINE % cls,
+        rows = iso2768_inch(cls) if inch else ISO2768_ROWS[cls]
+        lines = ['DIMENSIONS ARE IN %s' % ('INCHES' if inch else 'MILLIMETERS'),
+                 (ISO_LINE_INCH if inch else ISO_LINE) % cls,
                  '  ' + '  '.join(rows['lin'][:3]), '  ' + '  '.join(rows['lin'][3:])]
         if props.get('tol_angle') not in (None, ''):   # an angle the engineer set replaces ISO 2768's angle rows
             lines.append('  ANGLES \u00b1%s\u00b0' % fmt_tol_value(float(props['tol_angle']), False))
@@ -194,9 +217,11 @@ _TOL_IN = re.compile(r'\bINCH(ES)?\b|\d\s*"', re.I)
 
 
 def tol_units(text):
-    """The units a tolerance text names: {'mm'}, {'in'}, both, or none (ISO 2768 counts as mm). From handbuilt-cad
-    dwg.tol_units (2026-12-16)."""
+    """The units a tolerance text names: {'mm'}, {'in'}, both, or none (ISO 2768 counts as mm, unless the text
+    says its rows are in inches). From handbuilt-cad dwg.tol_units (2026-12-16, 2026-12-21)."""
     t = str(text or '')
+    if re.search(r'ISO\s*2768-\w\s*\(IN INCHES\)', t, re.I) and not re.search(r'MILLIMET|\bMM\b', t, re.I):
+        return {'in'}
     return ({'mm'} if _TOL_MM.search(t) else set()) | ({'in'} if _TOL_IN.search(t) else set())
 
 
