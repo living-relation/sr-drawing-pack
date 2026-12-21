@@ -27,6 +27,11 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-21 · FH-201, FH-200, AOI · small centre marks (ADR-167)
+- Folder: `2026-12-21-center-marks/`. The three test STEPs (FH-201 with a 2:1 detail view), XQ exact, third angle, size B, cloud Linux.
+  Before is the integration branch at PR 205; both sides use the same view lines.
+- Result: every cross stays inside its hole, slot end or detail view hole. Nothing else on the sheets changed.
+
 ## 2026-12-21 · FH-201, FH-200, AOI, sample bracket · one template with handbuilt-cad (ADR-164)
 - Folder: `2026-12-21-view-modes/`. Code 768c910. The bracket (cloud) in all five view modes; the three set models drawn
   on the home PC from STEP and saved views, no Fusion.

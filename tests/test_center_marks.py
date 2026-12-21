@@ -32,3 +32,16 @@ def test_the_cross_is_thin_and_stays_inside_the_circle(r, arm):
 def test_circles_on_one_centre_get_one_mark_sized_to_the_smallest():
     lines = [{'kind': 'circle', 'c': (0.0, 0.0), 'r': r, 'style': 'vis'} for r in (6.0, 3.0, 9.0)]
     assert [(r, arc) for _c, r, arc in center_marks(lines, 1.0)] == [(3.0, False)]
+
+
+def test_a_dimensioned_counterbore_keeps_its_cross_inside_the_hole():
+    from sheet2d.model import DrawingDocument, find_element
+    from sheet2d.render import _mark_radius
+    from test_anchored_dims import _go, _plate, _sheet_pt
+    ring = [{'kind': 'circle', 'c': (20.0, 20.0), 'r': r, 'style': 'vis'} for r in (6.0, 1.5)]
+    doc = _plate('xd:cbore', lines=ring)
+    x, y = _sheet_pt(doc, 26, 20)
+    doc, _ = _go(doc, 'smart_dimension', id='d1', picks=[{'x': x, 'y': y}], at={'x': x + 15, 'y': y + 15})
+    d = DrawingDocument.from_dict(doc)
+    mark = next(el for el in d.sheets[0]['elements'] if el.get('type') == 'center_mark')
+    assert mark['r'] == 6.0 and _mark_radius(d, find_element(d, mark['id'])[0], mark) == 1.5
