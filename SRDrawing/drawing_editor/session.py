@@ -150,7 +150,7 @@ class Session(object):
 
     def make_geometry(self, name, key=None, el=None):
         """Project the model for view `name` and register its lines. None without a model.
-        el: the view element whose frame and display (mode, quality, tangent edges) the lines are made for."""
+        el: the view element whose frame and display (mode, quality) the lines are made for."""
         if self.step is None:
             return None
         key = key or 'editor:%s' % name
@@ -193,9 +193,9 @@ class Session(object):
         el['geom'] = new
 
     def _sync_views(self, doc, only=None):
-        """Make each view's lines match its display (ADR-074). Without the model, tangent edges are restyled
-        from the lines in hand; anything else raises ValueError naming the view. Returns the ids redone."""
-        from sheet2d.engines import display_of, restyle_tangents, small_part_pct
+        """Make each view's lines match its display (ADR-074). Without the model a view whose
+        lines have to change raises ValueError naming the view. Returns the ids redone."""
+        from sheet2d.engines import display_of, small_part_pct
         from sheet2d.viewsheet import geometry_pct, mark_view_stale
         pct = small_part_pct(self._small_pct(doc))
         done = []
@@ -220,12 +220,9 @@ class Session(object):
                                      'in Fusion and click SR Drawing to edit it with the model.'
                                      % (el.get('label') or el['id']))
                 else:
-                    lines = restyle_tangents(geom['lines'], have[2], want[2]) if want[:2] == have[:2] else None
-                    if lines is None:
-                        raise ValueError('%s: this change needs new lines from the model. Open the design in '
-                                         'Fusion and click SR Drawing to edit it with the model.'
-                                         % (el.get('label') or el['id']))
-                    register_view_geometry(key, dict(geom, lines=lines, tangent=want[2]))
+                    raise ValueError('%s: this change needs new lines from the model. Open the design in '
+                                     'Fusion and click SR Drawing to edit it with the model.'
+                                     % (el.get('label') or el['id']))
                 done.append(el['id'])
         return done + self._sync_sections(doc)
 
@@ -334,7 +331,7 @@ class Session(object):
         return doc, out['result']
 
     def _set_view_display(self, a):
-        """One view's display mode, quality and tangent edges; its lines are made again to match. Undo puts
+        """One view's display mode and quality; its lines are made again to match. Undo puts
         the old lines back."""
         kept = {}
 
@@ -1071,17 +1068,17 @@ class Session(object):
             return {'locked': True, 'access': self.access.state(), 'result': result}
         scene = build_scene(self.doc, self.sheet_id, self.selected_row)
         sheet = next(s for s in self.doc['sheets'] if s['id'] == self.sheet_id)
-        from sheet2d.engines import QUALITIES, TANGENT_LABELS, TANGENTS, VIEW_STYLES, display_of, mode_label
+        from sheet2d.engines import QUALITIES, VIEW_STYLES, display_of, mode_label
         frames = []
         projection = links.projection(self.doc)
         for el in links.views(sheet):
-            style, quality, tangent = display_of(el)
+            style, quality = display_of(el)
             frames.append({
                 'id': el['id'], 'label': el.get('label') or el['id'], 'kind': el.get('kind') or 'standard',
                 'x': float(el['x']), 'y': float(el['y']), 'w': float(el['w']), 'h': float(el['h']),
                 'name': links.view_name(el), 'link': links.link_of(el),
                 'sides': links.projectable_sides(el, projection),
-                'style': style, 'quality': quality, 'tangent': tangent,
+                'style': style, 'quality': quality,
                 'real_threads': bool(el.get('real_threads')),
                 'explode_lines': el.get('explode_lines') or 'simple' if el.get('kind') == 'exploded' else None,
                 'hand_lines': len(el.get('sketch') or []),
@@ -1092,7 +1089,6 @@ class Session(object):
         scene['display_options'] = {
             'style': [[v, mode_label(v)] for v in VIEW_STYLES],
             'quality': [[v, mode_label(v)] for v in QUALITIES],
-            'tangent': [[v, TANGENT_LABELS[v]] for v in TANGENTS],
         }
         from sheet2d.section import MARK_DEFAULTS, MARK_LINES, MARK_RANGE
         scene['section_options'] = {'lines': [[k, v] for k, v in MARK_LINES.items()], 'defaults': MARK_DEFAULTS,

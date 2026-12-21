@@ -41,7 +41,7 @@ class ModelViews(object):
     def wanted_display(self, doc=None):
         from sheet2d.engines import DEFAULT_DISPLAY, default_quality
         doc = doc if doc is not None else self.session.doc
-        return (DEFAULT_DISPLAY['style'], default_quality(doc.get('properties')), DEFAULT_DISPLAY['tangent'])
+        return (DEFAULT_DISPLAY['style'], default_quality(doc.get('properties')))
 
     def entries(self, doc=None):
         doc = doc if doc is not None else self.session.doc
@@ -186,7 +186,7 @@ class ModelViews(object):
         return {'version': self.version, 'state': self.state, 'pictures': out}
 
     def lines_for(self, name, display):
-        """The panel's lines for view `name` when they were drawn in `display` (style, quality, tangent) with the
+        """The panel's lines for view `name` when they were drawn in `display` (style, quality) with the
         drawing's small-part cutoff, else None."""
         from sheet2d.engines import display_of, small_part_pct
         from sheet2d.viewsheet import geometry_pct
@@ -208,7 +208,7 @@ class ModelViews(object):
             raise ValueError('open the editor with the model (from Fusion, or Open from vault) to add a %s view'
                              % palette.label_for(name, doc.get('properties')))
         key = palette.PALETTE_KEY % name
-        el = {'w': 120.0, 'h': 90.0, 'style': display[0], 'quality': display[1], 'tangent': display[2]}
+        el = {'w': 120.0, 'h': 90.0, 'style': display[0], 'quality': display[1]}
         from sheet2d.viewsheet import project_display
         register_view_geometry(key, project_display(self.session.step, name, el, self.session._small_pct(doc)))
         self.ready[name] = key

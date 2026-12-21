@@ -11,14 +11,14 @@ Where this file and `docs/DECISIONS.md` disagree, DECISIONS wins. Sheet layout r
 - Lines come from exact solid edges (XQ), on the SR Drawing button too: it draws from the STEP it exports (ADR-083).
   A mesh is only the GPU visibility (depth) buffer. The mesh engine and the Fusion mesh read are deleted.
 - Two view qualities: draft = XQ Quick, high = XQ Exact; set per view (ADR-074).
-- Four display modes per view (ADR-074): hidden lines
+- Five display modes per view (ADR-074, ADR-164): hidden lines
   removed (default), hidden lines visible (dashed `hid` lines, none under a visible line), wireframe, shaded with
-  edges (a shaded picture under the visible edges). Names and checks live in `sheet2d.engines` only.
+  edges (a shaded picture under the visible edges), shaded (the picture and no lines). Names and checks live in `sheet2d.engines` only.
 - Small parts draw as their outline only, by SIZE: largest box side under `small_part_pct` % (default 2) of the
   model's longest side (ADR-114). Names never decide how a part is drawn; the hardware name rule
   (`sheet2d.meshparts.is_hardware`) is for BOM, part numbers and the IAP viewer's Hide hardware only.
-- Tangent edges per view: visible (default, ADR-084), hidden or dashed (`tand` lines). Picked when a view is placed
-  and editable on any placed view, like every other view option (ADR-084).
+- Tangent edges are always drawn, dashed, in every view and mode but shaded; there is no setting (ADR-164). Every
+  other view option is picked when a view is placed and stays editable on it (ADR-084).
 - The user picks each view's scale. Lines shorter than the minimum paper length are dropped.
 - No stray lines (ADR-119): a fitted curve is kept only if it stays within 1 px of its samples (2 px for
   silhouettes); every curve is sampled within the deflection, S-bends included; a line drawn twice is drawn once (a

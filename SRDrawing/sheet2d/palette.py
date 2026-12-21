@@ -15,10 +15,13 @@ import math
 from .project import PICTORIAL, STANDARD_VIEWS, direction_name, is_view_name, basis_of
 
 PALETTE_KEY = 'palette:%s'      # lines key of a panel view (ends in ':<view name>' like every lines key)
-THUMB_W, THUMB_H = 150.0, 110.0  # the panel picture, CSS px
-THUMB_PAD = 6.0
+THUMB_W, THUMB_H = 300.0, 200.0  # the panel picture, drawn at twice its CSS size so small features show
+THUMB_PAD = 8.0
 THUMB_MIN_PX = 0.8              # a line shorter than this on the picture is left out
-THUMB_MAX_POINTS = 9000         # a large assembly's picture stays light
+THUMB_MAX_POINTS = 30000        # a large assembly's picture stays light: its smallest lines go first
+# Line style -> the picture's path: the same lines the sheet draws, heavy, thin and dashed (ADR-163).
+# A view's 'thin' lines are its tangent edges, always dashed (ADR-164).
+THUMB_PATHS = {'vis': 'd', 'thr': 'thin', 'thin': 'dash', 'hid': 'dash'}
 LABEL_MAX = 40
 MAX_CUSTOM = 24
 
@@ -112,14 +115,14 @@ def label_for(view, properties=None):
 
 
 def build(step, views, display, small_pct=None, workers=None):
-    """Draw `views` (view names) of the STEP in one XQ run, in `display` (style, quality, tangent).
+    """Draw `views` (view names) of the STEP in one XQ run, in `display` (style, quality).
     Returns ({view name: view lines dict}, timing)."""
     from .engines import get_engine
-    style, quality, tangent = display
+    style, quality = display
     names = tuple(dict.fromkeys(views))
     made, timing = get_engine('xq').project_views(
         names, step=step, styles={n: style for n in names}, qualities={n: quality for n in names},
-        tangents={n: tangent for n in names}, small_pct=small_pct, workers=workers)
+        small_pct=small_pct, workers=workers)
     out = {}
     for n in names:
         view = dict(made[n])
@@ -147,8 +150,9 @@ def _line_points(line):
 
 
 def thumbnail(geom, width=THUMB_W, height=THUMB_H):
-    """A small picture of a view's visible lines: {'w', 'h', 'd'} with one SVG path (picture px, y down).
-    Hidden, centre and thread-symbol lines are left out; so are lines too small to see."""
+    """A small picture of a view as the sheet draws it: {'w', 'h', 'd', 'thin', 'dash'}, SVG paths (picture px, y down)
+    of the outlines, the thin lines (tangent edges, thread symbols) and the dashed lines. Only lines too small to see
+    are left out, and past THUMB_MAX_POINTS the smallest."""
     if not geom or not geom.get('lines'):
         return None
     u0, u1, v0, v1 = geom['extent']
@@ -156,25 +160,28 @@ def thumbnail(geom, width=THUMB_W, height=THUMB_H):
     s = min((width - 2 * THUMB_PAD) / span_u, (height - 2 * THUMB_PAD) / span_v)
     ox = (width - span_u * s) / 2.0
     oy = (height - span_v * s) / 2.0
-    parts, total = [], 0
+    found = []
     for line in geom['lines']:
-        if line.get('style') not in ('vis', 'tand'):
-            continue
-        pts = _line_points(line)
+        path = THUMB_PATHS.get(line.get('style'))
+        pts = _line_points(line) if path else []
         if len(pts) < 2:
             continue
         xs = [(p[0] - u0) * s + ox for p in pts]
         ys = [height - ((p[1] - v0) * s + oy) for p in pts]
-        if max(xs) - min(xs) < THUMB_MIN_PX and max(ys) - min(ys) < THUMB_MIN_PX:
+        size = max(max(xs) - min(xs), max(ys) - min(ys))
+        if size < THUMB_MIN_PX:
             continue
         keep = [(xs[0], ys[0])]
-        for x, y in zip(xs[1:], ys[1:]):
+        for x, y in zip(xs[1:-1], ys[1:-1]):
             if abs(x - keep[-1][0]) + abs(y - keep[-1][1]) >= THUMB_MIN_PX:
                 keep.append((x, y))
-        if len(keep) < 2:
-            keep.append((xs[-1], ys[-1]))
-        parts.append('M' + 'L'.join('%.1f %.1f' % p for p in keep))
+        keep.append((xs[-1], ys[-1]))       # the true end, so lines meet at corners as on the sheet
+        found.append((size, path, keep))
+    found.sort(key=lambda item: -item[0])
+    out, total = {'d': [], 'thin': [], 'dash': []}, 0
+    for _size, path, keep in found:
         total += len(keep)
         if total > THUMB_MAX_POINTS:
             break
-    return {'w': width, 'h': height, 'd': ''.join(parts)}
+        out[path].append('M' + 'L'.join('%.1f %.1f' % p for p in keep))
+    return dict({'w': width, 'h': height}, **{path: ''.join(parts) for path, parts in out.items()})

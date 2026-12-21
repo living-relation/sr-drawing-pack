@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: b118ccb
-Updated: 2026-12-21 -- Claude Code: ADR-162 Save to vault guesses the part type, browses for files and shows its answer; ADR-161 weldment drawings, ADR-160 Dimensions sheet for parts and ADR-158 sheet metal drawings (HB template); ADR-159 SR Tools updates itself when Fusion closes; ADR-157 repo renamed to sr-tools; ADR-156 SR Export BOM for assemblies only; ADR-155 later sheets get one thin strip, metric block prints ISO 2768 rows (HB template)
+Updated: 2026-12-21 -- Claude Code: ADR-164 one template with handbuilt-cad (dashed tangent edges, Shaded mode, rev letters skip Q); ADR-163 editor screen with a fixed ribbon, side tabs and true previews; ADR-162 Save to vault guesses the part type, browses for files and shows its answer; ADR-161 weldment drawings, ADR-160 Dimensions sheet for parts and ADR-158 sheet metal drawings (HB template); ADR-159 SR Tools updates itself when Fusion closes; ADR-157 repo renamed to sr-tools; ADR-156 SR Export BOM for assemblies only; ADR-155 later sheets get one thin strip, metric block prints ISO 2768 rows (HB template)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines
@@ -11,11 +11,11 @@ Updated: 2026-12-21 -- Claude Code: ADR-162 Save to vault guesses the part type,
 - 12-14/15 on main with this batch: section tool (140), rich notes (141), explode Use this angle (142), template and
   title block (143, 149), agent helpers + MCP (144), bolt circle + right-click menus (145), tolerance box (146),
   parts never turn (147), rev markers (148). Engineers get them automatically (ADR-159). Staging engine stays v0.2.0.
-- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-161; SparkCAD system map (Build plan, Phase 1)
+- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-164; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
 - Status: NONE
-- Detail: none. C3 decided: rev letters skip I, L, O (ADR-152), engine changed to match the vault and SOP.
+- Detail: none. Rev letters skip I, L, O and Q in the engine, the vault and handbuilt-cad (ADR-164).
 
 ## Next Single Step
 - [NEXT] On the work PC (Fusion closed once after ADR-159 lands): run the Fusion-button test (FH-200: SR Drawing, edit, Save to vault,
@@ -24,7 +24,7 @@ Updated: 2026-12-21 -- Claude Code: ADR-162 Save to vault guesses the part type,
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: full handoff in archives/STATE-handoff-sr-drawing-pack-20261211.md
-- Latest_ADR: ADR-162 (Save to vault window), ADR-161 (weldments), ADR-160 (part Dimensions sheet), ADR-159 (self update), ADR-158 (sheet metal, HB template), ADR-157 (repo renamed to sr-tools); ADR-156 (SR Export BOM: assemblies only)
+- Latest_ADR: ADR-164 (template sync), ADR-163 (editor screen), ADR-162 (Save to vault: part type guess, Browse, answer in the window), ADR-161 (weldments), ADR-160 (part Dimensions sheet), ADR-159 (self update), ADR-158 (sheet metal, HB template), ADR-157 (repo renamed to sr-tools); ADR-156 (SR Export BOM: assemblies only)
 - Last_Cleanup: 2026-12-14 @ ec02b96; workstation-core 8a66af0 (template_id da07757c9623)
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: V1

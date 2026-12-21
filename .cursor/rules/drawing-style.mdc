@@ -42,7 +42,7 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 ## Views
 - Display mode per view, switched in the editor, like SOLIDWORKS (ADR-074): **hidden lines removed** (the default:
   visible edges only), **hidden lines visible** (hidden edges added, dashed), **wireframe** (every edge, solid) and
-  **shaded with edges** (a shaded picture under the visible edges; PDF and screen only, DXF gets the lines). Every
+  **shaded with edges** (a shaded picture under the visible edges) and **shaded** (the picture and no lines). Every
   mode projects the edges as they would look in real life: a hidden edge under a visible line is not drawn twice.
   A hidden feature that needs dimensions still gets a section or detail.
 - Lines are smooth and continuous and never look like a mesh, whatever the model is (ADR-039). A mesh body is drawn
@@ -50,7 +50,8 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - Quality per view (ADR-052, ADR-074): **high** (Exact Lines: exact B-rep edges, visibility from the GPU depth
   buffer, true arcs) or **draft** (Quick Look: a coarser depth picture, no arc fitting, for previews while editing).
   Released files use high quality. Any mode over 2 minutes from STEP to views on any model fails (ADR-051).
-- Tangent edges per view (ADR-074): visible (thin solid, the default, ADR-084), hidden or dashed. Every option a
+- Tangent edges are always drawn, thin and dashed, in every view and mode but shaded, which prints no lines
+  (ADR-164, from handbuilt-cad). Hidden lines never turn on by themselves, only by the view's mode. Every option a
   view offers before it is placed stays editable on the placed view (ADR-084).
 - Centre marks on every visible hole and on arcs of 150 deg or more.
 - Third-angle projection by default: top above front, right to the right, aligned. First angle is a per-drawing
