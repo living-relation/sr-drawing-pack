@@ -270,3 +270,4 @@
 - 2026-12-21 (ADR-160): handbuilt-cad rules 47, 48 and 68-73 not ported: automatic details of snap features and of features too small to read at the sheet scale.
 - 2026-12-21 (Daniel): after handbuilt-cad merges the unified template rules (it leads until this repo moves), sync them here: rev letters also skip Q (new ADR replacing ADR-152, `revs.py`; an existing Rev Q steps to R; the vault side is another thread's), tangent edges dashed in every view and mode but shaded (ADR-074, ADR-084), a plain shaded mode with no lines.
 - 2026-12-21 (ADR-160): holes that do not run along the model's X, Y or Z axis are not read, so a part drawn in a tilted position gets no hole callouts and no warning: count them and flag them in the drawing check.
+- 2026-12-21 (ADR-163): where a tangent edge lies on the outline of a rounded box, the sheet draws that part of the outline thin (tangent edge) instead of heavy. SOLIDWORKS draws the outline heavy.

@@ -108,8 +108,9 @@ def block_tiers(props):
 
 
 def iso2768_class(props):
-    """ISO 2768-1 class of a metric drawing: 'c' for a printed part type, else 'm' (machined parts, assemblies)."""
-    pt = str(props.get('part_type') or '').strip().lower()
+    """ISO 2768-1 class of a metric drawing: 'c' for a printed part type (picked, or guessed from the model until then,
+    ADR-162), else 'm' (machined parts, assemblies)."""
+    pt = str(props.get('part_type') or props.get('part_type_guess') or '').strip().lower()
     return 'c' if pt in PRINTED_PART_TYPES or pt.startswith('print_') else 'm'
 
 

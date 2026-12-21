@@ -27,6 +27,15 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-21 · FH-201, FH-200, AOI · editor screen and Model views pictures (ADR-163)
+- Folder: `2026-12-21-editor-polish/`. The three test STEPs (FH-201 = the flange solid cut from FH-200), a stand-in enclosure and
+  the sample drawing. XQ exact, tangents visible, third angle, size B, mm. Editor pages in Chromium at 1900 x 990, cloud Linux.
+- Compared: each Model views picture against its placed view, before and after; every tool clicked, with the place of
+  every button read before and after.
+- Result: no button moved and no page errors. The pictures now show the tangent lines and the full detail of AOI, as placed. FH-200 and
+  FH-201 the same. AOI ran without the explode planner (cloud memory limit), so its exploded views were not checked.
+- Left: where a tangent edge lies on a rounded box's outline, the sheet draws that outline thin (BACKLOG).
+
 ## 2026-12-21 · FH-201, nine solids of FH-200 and AOI, FH-200, AOI · Dimensions sheet (ADR-160)
 - Folder: `2026-12-21-part-dimensions/`. Parts: FH-201 flange and nine solids cut from the two assembly STEPs (drawn in
   their assembly position), a sample plate; both assemblies in full. XQ exact, third angle, size B, mm (AOI inch), home PC

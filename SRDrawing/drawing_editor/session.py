@@ -72,6 +72,7 @@ class Session(object):
         self._open_doc(doc)
         self._refresh_bom()
         self._refresh_sheet_metal()
+        self._refresh_part_guess()
 
     # ---- state ----
     def _open_doc(self, doc):
@@ -632,6 +633,7 @@ class Session(object):
             self._open_doc(opened['document'])
             self._refresh_bom()
             self._refresh_sheet_metal()
+            self._refresh_part_guess()
             self.panel.start()
             self.explode.start()
             self.start_features()
@@ -646,6 +648,8 @@ class Session(object):
             return self._save_to_vault(a)
         if name == 'open_from_vault':
             return self._open_from_vault(a)
+        if name == 'open_vault_window':
+            return self._open_vault_window()
         if name == 'set_part_type':
             return self._set_part_type(a)
         raise ValueError('unknown command %r' % (name,))
@@ -696,12 +700,12 @@ class Session(object):
             self.access.lost_session()
             raise AccessError(self.access.state()['message'])
 
-    def _refresh_part_types(self):
+    def _refresh_part_types(self, client=None):
         """Read sparkCAD's Part type list once signed in and keep it for offline use (ADR-109). A failure keeps the
         list already shown."""
         from sr_fusion_common import settings
         from srdp_lifecycle import vault_client
-        client = self.vault_client
+        client = client or self.vault_client
         if client is None or not hasattr(client, 'part_types'):
             return
         try:
@@ -710,14 +714,23 @@ class Session(object):
             return
         if types:
             self._types = types
-            vault_client.save_part_types_cache(settings.settings_dir(), types)
+            vault_client.save_part_types_cache(settings.settings_dir(), types, getattr(client, 'base_url', ''))
+
+    def _open_vault_window(self):
+        """The Save to vault window is about to open: read sparkCAD's list now (ADR-162). A sign-in handed over by
+        Fusion had not read it before, so the window showed whatever this PC had kept."""
+        client = self.access.client if self.access is not None else self.vault_client
+        if client is not None and getattr(client, 'live', lambda: True)():
+            self._refresh_part_types(client)
+        return {}
 
     def _part_types(self):
         """sparkCAD's Part type list: read this session, else the cache from the last sign-in, else the seed copy."""
         if getattr(self, '_types', None) is None:
             from sr_fusion_common import settings
             from srdp_lifecycle import vault_client
-            self._types = vault_client.load_part_types_cache(settings.settings_dir()) or []
+            url = settings.load(vault_client.SETTINGS_NAME, vault_client.DEFAULTS).get('url') or ''
+            self._types = vault_client.load_part_types_cache(settings.settings_dir(), url.strip().rstrip('/')) or []
         return self._types
 
     def _kind(self):
@@ -728,7 +741,10 @@ class Session(object):
             try:
                 kind = flow.handover_record(self.work).get('kind') or ''
             except Exception:  # noqa: BLE001 - shown as a flag instead
-                pass
+                records = (self.work or {}).get('records') or []     # a bad file name still has a known kind
+                if records:
+                    from srdp_lifecycle.part_numbers import classify
+                    kind = classify(records[0]).get('kind') or ''
             self._item_kind = kind
         return self._item_kind or None
 
@@ -761,6 +777,11 @@ class Session(object):
         wanted = [r for r in (a.get('wanted') or ['drawing_pdf']) if r in package.CHECKLIST_ROLES]
         if 'drawing_source' not in wanted:
             wanted.append('drawing_source')      # ADR-112: always sent, so Open from vault can bring it back
+        ptype = self._part_type()
+        if self._part_guess():
+            # The window showed the guess, so saving accepts it: the drawing and its tolerance block keep it (ADR-162).
+            self.doc.setdefault('properties', {})['part_type'] = ptype
+            self.dirty = True
         files = {}
         if 'drawing_source' in wanted:
             # First, so a numbered draft is renamed before the PDF is named beside it.
@@ -785,7 +806,7 @@ class Session(object):
         try:
             client = self._vault(a)
             res = flow.save_to_vault(self.work, files, wanted, attachments, out_root, client,
-                                     part_type=self._part_type(), stamp_map=stampmap.stamp_map(
+                                     part_type=ptype, stamp_map=stampmap.stamp_map(
                                          DrawingDocument.from_dict(vault_doc)))
         except vault_client.VaultUnavailable as e:
             self._session_gone(e)
@@ -874,15 +895,42 @@ class Session(object):
         picked = package.find_part_type((self.doc.get('properties') or {}).get('part_type'), types)
         if picked and picked['key'] in [t['key'] for t in package.part_types_for(kind, types)]:
             return picked['key']
-        return package.default_part_type(kind, types)
+        guessed = self._part_guess()
+        return guessed['key'] if guessed else package.default_part_type(kind, types)
+
+    def _model_record(self):
+        """The part's own record from Fusion (name, description, material), or {}."""
+        records = (self.work or {}).get('records') or []
+        return records[0] if records and not records[0].get('has_children') else {}
+
+    def _refresh_part_guess(self):
+        """Until a type is picked, a printed part's tolerance block follows the model's words (ADR-162)."""
+        if self._model_record() and (not self.model_read or self._own_read()):
+            from srdp_lifecycle import partguess
+            partguess.note_on(self.doc, self._model_record())
+
+    def _part_guess(self):
+        """{'key', 'why'}: the type the model points to (ADR-162), or None: picked already, an assembly, no clue."""
+        record = self._model_record()
+        if not record or (self.doc.get('properties') or {}).get('part_type'):
+            return None
+        from sheet2d.sheetmetal import data_of
+        from srdp_lifecycle import package, partguess
+        box = self._features.get(self.step)          # read in the background; never waited for here
+        flat = ((box and box['value']) or {}).get('flat')
+        return partguess.guess(record, [t['key'] for t in package.part_types_for(self._kind(), self._part_types())],
+                               data_of(self.doc.get('properties')), flat)
 
     def vault_panel(self):
         """What the page needs for the Save to vault button."""
         if not self.work:
             return None
-        from srdp_lifecycle import flow, package
-        ptype, types = self._part_type(), self._part_types()
-        return {'flags': flow.flags(self.work), 'roles': [[r, package.ROLE_LABELS[r]] for r in package.CHECKLIST_ROLES
+        from srdp_lifecycle import flow, package, partguess
+        ptype, types, guessed = self._part_type(), self._part_types(), self._part_guess()
+        return {'guess': guessed['why'] if guessed else '',
+                'blocked': flow.name_problems(self.work),     # shown when the window opens, not after pressing
+                'material_warning': partguess.material_warning(self._model_record(), ptype),
+                'flags': flow.flags(self.work), 'roles': [[r, package.ROLE_LABELS[r]] for r in package.CHECKLIST_ROLES
                                                           if r not in package.OUTSIDE_ROLES + ('drawing_source',)],
                 'attach': [[r, package.ROLE_LABELS[r]] for r in package.OUTSIDE_ROLES],
                 'ticked': package.default_outputs(ptype, types),

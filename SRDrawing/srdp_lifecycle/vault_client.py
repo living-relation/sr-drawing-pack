@@ -432,25 +432,27 @@ def _part_type_answer(raw):
     return {k: raw.get(k) for k in ('key', 'label', 'status', 'reason') if raw.get(k) is not None}
 
 
-def save_part_types_cache(folder, types):
-    """Keep sparkCAD's Part type list for offline use (ADR-109). Never raises: a cache that cannot be written
-    only means the seed list shows next time offline."""
+def save_part_types_cache(folder, types, vault=''):
+    """Keep sparkCAD's Part type list for offline use (ADR-109), with the vault address it came from. Never raises:
+    a cache that cannot be written only means the seed list shows next time offline."""
     try:
         os.makedirs(folder, exist_ok=True)
         path = os.path.join(folder, PART_TYPES_CACHE)
         tmp = path + '.tmp'
         with open(tmp, 'w', encoding='utf-8') as f:
-            json.dump({'saved': _now(), 'types': types}, f, indent=1)
+            json.dump({'saved': _now(), 'vault': vault, 'types': types}, f, indent=1)
         os.replace(tmp, path)
     except OSError:
         pass
 
 
-def load_part_types_cache(folder):
-    """The Part type list kept at the last sign-in, or None."""
+def load_part_types_cache(folder, vault=''):
+    """The Part type list kept from this vault, or None. A list from another address (a test server, staging before
+    production) is not this vault's list, so it is never shown (ADR-162)."""
     try:
         with open(os.path.join(folder, PART_TYPES_CACHE), encoding='utf-8') as f:
-            types = json.load(f).get('types')
+            kept = json.load(f)
+        types = kept.get('types') if kept.get('vault') == vault else None
     except (OSError, ValueError, AttributeError):
         return None
     return types if isinstance(types, list) and types else None

@@ -52,3 +52,7 @@ def test_no_link_lines_over_the_sheet():
 
 def test_open_as_is_in_the_settings_menu():
     assert 'id="editor-window"' in block(read('index.html'), '<details id="settings"', '</details>')
+
+
+def test_a_failed_command_shows_over_the_sheet():
+    assert re.search(r'#status\.bad \{[^}]*position: fixed', read('index.html'))

@@ -160,10 +160,18 @@
   #bottom { border-top: 1px solid var(--line); min-width: 0; }
   #tabs { display: flex; gap: 2px; flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
   #status { flex: 1; min-width: 0; margin-left: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #zoom-box { flex: none; color: var(--soft); }
+  #zoom-box { flex: none; margin-left: auto; color: var(--soft); }
   #bottom #bang { width: 26px; justify-content: center; font-weight: 700; background: #f5c400; border: 1px solid #1c1c1c; }
   #bang[hidden] { display: none; }
   #vault-dialog label, #open-vault-dialog label { display: block; margin: 4px 0; }
+  #vault-dialog { max-width: 34rem; }
+  #vault-dialog p { margin: 4px 0; }
+  #vault-msg { white-space: pre-line; padding: 8px 10px; border: 1px solid #cfcabe; border-radius: 4px; background: #f6f4ee; overflow-wrap: anywhere; }
+  #vault-msg:empty { display: none; }
+  #vault-dialog #vault-msg.bad { border-color: #8a1f1f; background: #fbeeee; font-size: 13px; }
+  #vault-dialog p.bad { color: #8a1f1f; font-size: 12px; }
+  .attach-row { display: grid; grid-template-columns: 13rem 1fr auto auto; gap: 6px; align-items: center; margin: 6px 0; }
+  .attach-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   #sm-dialog { max-width: 30rem; }
   #sm-dialog label { display: block; margin: 6px 0; }
   #sheet-metal label { display: block; margin: 4px 0; }
@@ -257,7 +265,10 @@
   #x3d-drag[hidden] { display: none; }
   .mv-card .mv-wait { display: grid; place-items: center; aspect-ratio: 300 / 200; color: #777; font-size: 11px; }
   #sheet.drop-on svg { outline: 2px dashed #2a6fdb; }
-  #status.bad { color: #8a1f1f; }
+  /* A failure sits over the sheet, in full, until the next message: nobody should miss a refused command. */
+  #status.bad { position: fixed; left: 50%; bottom: 52px; transform: translateX(-50%); z-index: 60; max-width: 70vw; margin: 0;
+                white-space: normal; padding: 9px 16px; border-radius: 6px; background: #a32020; color: #fff; font-weight: 600;
+                box-shadow: 0 3px 12px rgba(0,0,0,.3); }
   /* ADR-128/130: sign-in card and who is signed in; only Engineers get past the card */
   #signin { position: fixed; inset: 0; background: #d5d1c8; display: grid; place-items: center; z-index: 10; }
   #signin[hidden] { display: none; }
@@ -632,11 +643,14 @@
     <h2>Save to vault</h2>
     <p class="muted">Sends this drawing, its outputs and the model to the vault. Press it when the drawing is ready.</p>
     <label>Part type <select id="vault-part-type" title="Sets the outputs ticked; kept with the drawing"></select></label>
+    <p id="vault-guess" class="muted"></p>
+    <p id="vault-material" class="bad"></p>
     <div id="vault-roles"></div>
     <div id="vault-attach"></div>
+    <p id="vault-msg" role="status"></p>
     <div class="actions">
       <button id="vault-go" type="button" class="primary">Save to vault</button>
-      <button value="cancel">Cancel</button>
+      <button id="vault-close" value="cancel">Cancel</button>
     </div>
   </form>
 </dialog>

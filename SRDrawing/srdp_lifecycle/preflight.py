@@ -9,6 +9,8 @@ File names (ADR-090): the Fusion model is the working copy everything is made fr
 warning), and no name may carry a revision, version, copy word or date. Name problems marked 'block' stop Save to
 vault until the name is fixed in Fusion; 'warn' is advice (description order, legacy number).
 """
+import re
+
 from sheet2d.meshparts import is_hardware
 
 from .part_numbers import classify, is_vault_number, parse_name, revision_words
@@ -53,7 +55,9 @@ def name_blockers(records):
 def suggested_name(rec, number=''):
     """`<part number> <description>`, the name a made part should have."""
     parsed = parse_name(rec.get('name')) or {}
-    desc = (rec.get('description') or parsed.get('desc') or 'DESCRIPTION').strip()
+    desc = rec.get('description') or parsed.get('desc') or ''
+    # Only the leading words: a long description carries notes, and Windows file names cannot hold | / : and the like.
+    desc = re.split(r'[|;:/\\<>"?*\n]', desc)[0].strip(' ,.-') or 'DESCRIPTION'
     return '%s %s' % (number or parsed.get('pn') or 'PRT-####', desc)
 
 

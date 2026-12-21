@@ -1330,6 +1330,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Supersedes: ADR-092's G9a list and its fixed ticks (ADR-056 defaults by type); ADR-077's CUT_TABLE_TYPES.
 - Open: every Spark-modeled type needs an F3D archive (P10a), which the add-in does not send yet (BACKLOG).
 - Reopen if: sparkCAD's part types stop being recipes of required files.
+- 2026-12-21: read each time the window opens, and a part's type is guessed from the model before a pick (ADR-162).
 
 ## ADR-110: SR Drawing writes Fusion's F3D archive with the STEP and sends it with every Save to vault (2026-12-08, Claude, under P10a and Q6a)
 - Status: Accepted (clear-winner pick: P10a keeps a read-only F3D archive with every released rev, and sparkCAD's
@@ -2812,6 +2813,32 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_part_dimensions.py`. Render: project files `renders/2026-12-21-part-dimensions/`.
 - Reopen if: handbuilt-cad changes these rules, or Daniel wants the callouts on sheet 1.
 
+## ADR-162: Save to vault guesses the part type, browses for files, and shows its answer in the window (2026-12-21, Daniel)
+- Status: Accepted. Built: `srdp_lifecycle/partguess.py`, `drawing_editor/filedialog.py`, `vieweng/features3d.py`
+  (`flat_thickness`), the editor page.
+- Context: Daniel, 2026-12-21, on PRT-0033: "choices are too limited. should be able to guess this from the model, too.
+  this is an mjf 3d printed part"; "never ask user to type in file path like this. you must allow them to browse for
+  it"; "save to vault does nothing". Causes: tests run on that PC had written a two-line test list over the kept
+  sparkCAD list; the window showed the kept list because a sign-in handed over by Fusion never read the real one
+  before the save; and a refused save closed the window and put its reason in small text at the foot of the page.
+- Decision:
+  - **List:** read from sparkCAD each time the window opens. The kept copy records the vault it came from and is not used
+    for another. Tests always use their own settings folder.
+  - **Guess, until the engineer picks:** how it is made, in the description, name or material ("MJF", "laser cut"); then
+    a print material (PA12, PLA); then a sheet metal body; then a flat plate up to 13 mm of one thickness (metal laser, wood
+    and plastic sheet router). The window says why. No clue, no guess: "other". Saving accepts the guess shown.
+  - A printed part whose model still has a metal set gets a warning, because MATERIAL prints it. Nothing changes it.
+  - A guess from words sets ISO 2768-c on a printed part's metric sheet before the pick (ADR-150).
+  - **Never a typed file path**, anywhere: the editor's local server shows Windows' own Open and Save windows (Save to
+    vault, Open, Save as). SR Export and SR BOM already have a Choose folder button.
+  - **The answer stays in the window:** saved, or why not. A file name that will be refused (ADR-090) is said when the
+    window opens. The suggested name uses only the description's leading words.
+- Rejected: the browser's own file picker (it hides the folder, so Open and Save as could not write back to the file);
+  guessing from the material first (PRT-0033 says Aluminum 6061 and is printed); guessing from a bare "router" or "laser"
+  (they name things, as in "ROUTER MOUNT").
+- Tests: `tests/test_part_guess_and_browse.py`.
+- Reopen if: sparkCAD drops or renames a part type key.
+
 ## ADR-163: The editor screen stays put, with icons instead of paragraphs (2026-12-21, Daniel)
 - Status: Accepted. Built: `drawing_editor/static/index.html`, `static/editor.js`, `sheet2d/palette.py`.
 - Context: Daniel's marked-up screenshot, 2026-12-21: "stuff should stay put"; "view previews do not represent the actual
@@ -2823,6 +2850,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - **Selection opens Properties**, as in SOLIDWORKS; letting go returns to the tab before.
   - **Words:** a tool is an icon with one or two words. Help is a tooltip, never a paragraph in the side panel.
   - **No link lines** between views. Properties says "Linked to FRONT" or "Free".
+  - **A failed command** shows its reason in a red box over the sheet, not only in the small bottom line.
   - **Pictures match the sheet:** a Model views picture draws the visible, tangent and dashed tangent lines the placed view draws.
     A very large model drops its smallest lines first. Before, tangent lines were left out and large models were cut off.
 - Supersedes: the link line and the top bar place of Open as in ADR-076's editor; the panel layout of ADR-120.
