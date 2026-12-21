@@ -12,6 +12,9 @@
            editor-window setting says (ADR-076; set on the page, kept in %APPDATA%\\SRDrawing\\editor.json)
 --port     default 8770. A busy port is refused; with --open a free port is picked instead.
 
+With --open the server ends by itself once its page is closed (`PageWatch`, ADR-159), so nothing keeps running from
+the clone and SR Tools can update itself.
+
 Standard library only; bound to 127.0.0.1. Opened from Fusion by generate_sheet.launch_editor.
 The page asks for the sparkCAD sign-in first; only sparkCAD Engineers can edit (ADR-128, drawing_editor/access.py).
 """
@@ -21,6 +24,7 @@ import os
 import socket
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -53,12 +57,61 @@ class _Server(ThreadingHTTPServer):
         ThreadingHTTPServer.server_bind(self)
 
 
+class PageWatch(object):
+    """Knows whether an editor page is open: each page holds one connection to /api/alive for as long as it is open.
+
+    `over` says when the server may end: no page has been open for a minute (a reload is not a close; ten minutes when
+    none ever opened) and the drawing is saved. Changes left unsaved are kept for 12 hours, in case the page is opened again."""
+    GRACE_S = 60.0
+    FIRST_S = 600.0
+    UNSAVED_S = 12 * 3600.0
+    BEAT_S = 5.0
+
+    def __init__(self, clock=time.monotonic):
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._open = 0
+        self._closed_at = clock()
+        self._seen = False
+
+    def opened(self):
+        with self._lock:
+            self._open += 1
+            self._seen = True
+
+    def closed(self):
+        with self._lock:
+            self._open -= 1
+            self._closed_at = self._clock()
+
+    def over(self, unsaved):
+        with self._lock:
+            wait = self.UNSAVED_S if unsaved else self.GRACE_S if self._seen else self.FIRST_S
+            return not self._open and self._clock() - self._closed_at >= wait
+
+
+def end_when_closed(httpd, session, poll=5.0, sleep=time.sleep):
+    """Stop `httpd` once its page is closed. Never in the middle of a command (a save to the vault, for example)."""
+    while True:
+        sleep(poll)
+        if httpd.busy.acquire(blocking=False):
+            try:
+                if httpd.page.over(session.dirty):
+                    httpd.shutdown()
+                    return
+            finally:
+                httpd.busy.release()
+
+
 def make_server(session, port=DEFAULT_PORT, host='127.0.0.1'):
     """An HTTP server for one session. Raises OSError when the port is taken."""
-    return _Server((host, port), _handler(session, threading.Lock()))
+    lock, page = threading.Lock(), PageWatch()
+    httpd = _Server((host, port), _handler(session, lock, page))
+    httpd.busy, httpd.page = lock, page
+    return httpd
 
 
-def _handler(ses, lock):
+def _handler(ses, lock, page):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):
             return
@@ -87,6 +140,8 @@ def _handler(ses, lock):
                 if name.endswith('.ttf') and os.path.isfile(font):
                     with open(font, 'rb') as handle:
                         return self._send(200, handle.read(), 'font/ttf')
+            if url.path == '/api/alive':
+                return self._stay()
             if url.path == '/api/scene':
                 with lock:
                     try:
@@ -131,6 +186,23 @@ def _handler(ses, lock):
                                           {'Content-Disposition': '%s; filename="%s"' % (disp, os.path.basename(path))})
                 return self._send(404, {'error': 'nothing exported yet'})
             self._send(404, {'error': 'not found'})
+
+        def _stay(self):
+            """Hold the page's connection open; it breaks when the page closes (ADR-159)."""
+            page.opened()
+            try:
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/event-stream')
+                self.send_header('Cache-Control', 'no-store')
+                self.end_headers()
+                while True:
+                    self.wfile.write(b': open\n\n')
+                    self.wfile.flush()
+                    time.sleep(page.BEAT_S)
+            except OSError:
+                pass
+            finally:
+                page.closed()
 
         def do_POST(self):
             route = urlparse(self.path).path
@@ -244,6 +316,7 @@ def main(argv=None):
     print('Drawing editor: %s' % url)
     if args.open:
         print('Opened as: %s' % open_editor_page(url))
+        threading.Thread(target=end_when_closed, args=(httpd, ses), daemon=True).start()
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
