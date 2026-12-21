@@ -24,7 +24,7 @@ import os
 import time
 
 from .canvas import PH, PW, VIEW_CAPTION_H, VIEW_SUB_H, draw_center_mark, revlog_rect
-from .model import DrawingDocument
+from .model import DrawingDocument, find_element
 from .project import is_view_name
 
 # Largest first. handbuilt-cad dwg.STD_SCALES, plus 1:20, 1:30 and 1:50 for machines.
@@ -67,7 +67,9 @@ def register_view_geometry(key, view):
                   'section': view.get('section'),
                   'cut_sig': view.get('cut_sig'),
                   'explode_lines': view.get('explode_lines'),  # exploded views (ADR-123)
-                  'explode_sig': view.get('explode_sig')}
+                  'explode_sig': view.get('explode_sig'),
+                  'clip': view.get('clip'),  # a detail view's boundary (ADR-165): its hatch is cut to it too
+                  'detail_sig': view.get('detail_sig')}
     if view.get('basis'):
         _GEOM[key]['basis'] = tuple(tuple(v) for v in view['basis'])
     if view.get('section'):
@@ -268,6 +270,9 @@ def draw_view_lines(sh, el, geom, scale, caption=None, min_mm=MIN_LINE_MM, small
         if hkey not in cache:
             from .section import hatch_lines
             cache[hkey] = hatch_lines(geom['hatch'], s)
+            if geom.get('clip'):
+                from .detail import clip_lines
+                cache[hkey] = [dict(line, hatch=True) for line in clip_lines(cache[hkey], geom['clip'])]
         lines = list(cache[hkey]) + list(lines)
     from sheet2d.engines.curves import arc_points, segments_for
     for line in lines:
@@ -702,7 +707,7 @@ def refresh_views(doc, step, workers=None):
             if geom is None or display_of(geom) != want or geometry_pct(geom) != pct:
                 todo.append((el, name, want))
     if not todo:
-        return refresh_sections(doc, step, workers) + refresh_exploded(doc, step, workers)
+        return refresh_linked(doc, step, workers)
     names = tuple(dict.fromkeys(name for _el, name, _w in todo))
     styles = {name: want[0] for _el, name, want in todo}
     qualities = {name: want[1] for _el, name, want in todo}
@@ -716,7 +721,42 @@ def refresh_views(doc, step, workers=None):
         view['name'] = name
         register_view_geometry(el['geom'], view)
         done.append(el['id'])
-    return done + refresh_sections(doc, step, workers) + refresh_exploded(doc, step, workers)
+    return done + refresh_linked(doc, step, workers)
+
+
+def refresh_linked(doc, step, workers=None):
+    """Section, exploded and then detail views made again where their lines are missing or out of date (a detail
+    may look into a section or an exploded view, so it goes last). Returns the ids redone."""
+    return refresh_sections(doc, step, workers) + refresh_exploded(doc, step, workers) + \
+        refresh_details(doc, step, workers)
+
+
+def refresh_details(doc, step, workers=None):
+    """Draw again, at its own scale (ADR-165), every detail view whose parent is drawn but whose lines are missing
+    or were made for another window, parent, display or model. A detail of a detail waits for it (a few passes).
+    Returns the ids redone."""
+    from .detailview import detail_out_of_date, detail_window, project_detail
+    if isinstance(doc, dict):
+        doc = DrawingDocument.from_dict(doc)
+    done = []
+    for _pass in range(3):
+        moved = False
+        for sheet in doc.sheets:
+            for el in sheet.get('elements') or []:
+                if el.get('type') != 'view' or el.get('kind') != 'detail' or el['id'] in done:
+                    continue
+                _ps, parent = find_element(doc, el.get('parent'))
+                if parent is None or view_stale(parent.get('geom')) or detail_window(doc, el) is None:
+                    continue
+                if view_geometry(el.get('geom')) is not None and not detail_out_of_date(doc, el) \
+                        and not view_stale(el.get('geom')):
+                    continue
+                project_detail(step, doc, el, workers)
+                done.append(el['id'])
+                moved = True
+        if not moved:
+            break
+    return done
 
 
 def refresh_exploded(doc, step, workers=None):

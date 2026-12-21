@@ -330,13 +330,34 @@ def _project(lines3d, basis):
     return out
 
 
+def exploded_view(step, doc, el, workers=None, window=None):
+    """The exploded view's parts drawn from the model (vieweng.xq.render_exploded), without its explode lines and
+    not kept anywhere. `window` draws only a detail view's window of it at the detail's scale (ADR-165).
+    ValueError when the view has no plan, or its plan was made for another model (the editor plans it again)."""
+    from .engines import display_of, small_part_pct
+    from vieweng.xq import render_exploded
+    ex = el.get('explode') or {}
+    if ex.get('moves') is None:
+        raise ValueError('%s: the exploded view has no plan yet' % (el.get('id') or 'view'))
+    if not planned_for(el, step_sha(step)):
+        raise ValueError('%s: the exploded view was planned for another version of the model' % el.get('id'))
+    style, quality = display_of(el)
+    moves = {int(i): tuple(d) for i, d in (ex.get('moves') or {}).items()}
+    drawn = ex.get('shown')
+    if ex.get('hidden'):
+        from vieweng.xq import _hash, load_shape
+        drawn = drawn_of(ex, len(load_shape(step, _hash(step))[3] or []))
+    view, _timing = render_exploded(step, view_name_of(el), moves, shown=drawn,
+                                    small_pct=small_part_pct(doc.properties.get('small_part_pct')),
+                                    style=style, quality=quality, workers=workers, window=window)
+    return view
+
+
 def project_exploded(step, doc, el, workers=None):
     """Draw the exploded view from the model and keep its lines under the view's geometry key. Returns the key.
     ValueError when the view has no plan, or its plan was made for another model (the editor plans it again)."""
-    from .engines import display_of, small_part_pct
     from .project import basis_of
     from .viewsheet import mark_view_stale, register_view_geometry, view_geometry
-    from vieweng.xq import render_exploded
     ex = el.get('explode') or {}
     if ex.get('moves') is None:
         raise ValueError('%s: the exploded view has no plan yet' % (el.get('id') or 'view'))
@@ -345,16 +366,8 @@ def project_exploded(step, doc, el, workers=None):
     key = el.get('geom') or 'exploded:%s' % el['id']
     el['geom'] = key
     mark_view_stale(key, 'exploded view redraw')
-    style, quality = display_of(el)
+    view = exploded_view(step, doc, el, workers)
     name = view_name_of(el)
-    moves = {int(i): tuple(d) for i, d in (ex.get('moves') or {}).items()}
-    drawn = ex.get('shown')
-    if ex.get('hidden'):
-        from vieweng.xq import _hash, load_shape
-        drawn = drawn_of(ex, len(load_shape(step, _hash(step))[3] or []))
-    view, _timing = render_exploded(step, name, moves, shown=drawn,
-                                    small_pct=small_part_pct(doc.properties.get('small_part_pct')),
-                                    style=style, quality=quality, workers=workers)
     basis = basis_of(name)
     trails = {mode: _project((ex.get('lines') or {}).get(mode), basis) for mode in ('simple', 'all')}
     u0, u1, v0, v1 = view['extent']

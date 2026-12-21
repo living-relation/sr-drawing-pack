@@ -115,6 +115,7 @@ def boundary_center(d):
     return cx, cy, r
 
 
+_SHAPE_KEYS = ('kind', 'pts', 'c', 'r', 'a0', 'a1', 'rx', 'ry', 'rot', 'ccw')
 PROFILE_STEPS = 400  # samples across a profile boundary when clipping to it
 
 
@@ -272,9 +273,11 @@ def clip_lines(lines, boundary):
             runs = _clip_polygon(pts, poly, step)
         else:
             runs = _clip_circle(pts, m, r)
+        # A cut piece keeps what the line was (tangent, hatch, part), only its shape becomes a polyline.
+        keep = {k: v for k, v in line.items() if k not in _SHAPE_KEYS}
         for run in runs:
             if len(run) >= 2:
-                out.append({'kind': 'poly', 'pts': run, 'style': line.get('style') or 'vis'})
+                out.append(dict(keep, kind='poly', pts=run, style=line.get('style') or 'vis'))
     return out
 
 
