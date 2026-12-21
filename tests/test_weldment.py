@@ -1,0 +1,172 @@
+"""Weldment drawings (ADR-161): the cut list read from the model, the tolerance block, notes, key and weld symbols."""
+import pytest
+
+from sheet2d import weldment as W
+from sheet2d.annotate import block_text
+from sheet2d.commands import execute
+from sheet2d.model import DrawingDocument, document_warnings, notes_with_auto, resolved_title
+
+IN = 25.4
+CUTS = {'UPRIGHT': {'length': 304.8, 'angles': [0.0, 45.0], 'shape': 'square_tube', 'dims': [38.1, 38.1, 3.048]},
+        'GUSSET': {'shape': 'plate', 'dims': [4.7625]}}
+
+
+def _assembly(units='in', views=True):
+    doc = execute(None, 'add_sheet', {'id': 's1', 'name': 'Sheet 1'})['document']
+    doc = execute(doc, 'set_drawing_units', {'units': units, 'source': 'fusion'})['document']
+    rows = [{'component_name': n, 'part_number': 'WM-30%d' % i, 'description': n, 'material': 'Steel, A500', 'qty': 1}
+            for i, n in enumerate(('UPRIGHT', 'GUSSET'), 1)]
+    if views:
+        for vid, x, y, w, h in (('v_front', 16, 80, 169, 104), ('v_top', 16, 200, 169, 50), ('v_right', 201, 80, 50, 104),
+                                ('v_trimetric', 283, 106, 117, 117)):
+            doc = execute(doc, 'place_view', {'sheet': 's1', 'id': vid, 'x': x, 'y': y, 'w': w, 'h': h})['document']
+    return execute(doc, 'bom_from_components', {'sheet': 's1', 'components': rows, 'replace': True,
+                                                'anchor': 'bottom_left', 'continue_sheets': True})['document']
+
+
+def _weldment(units='in', **kw):
+    return execute(_assembly(units, **kw), 'weldment', {'on': True, 'cuts': CUTS})['document']
+
+
+def _types(doc):
+    return [(s['id'], e['type']) for s in doc['sheets'] for e in s['elements'] if e['type'] in ('notes', 'weld_key', 'weld')]
+
+
+def test_the_cut_list_comes_from_the_model_and_replaces_the_bom_columns():
+    doc = _weldment()
+    heads, _w, _c, cells = W.table(doc['properties'])
+    assert heads == ('ITEM', 'QTY', 'DESCRIPTION', 'MATERIAL / STOCK', 'LENGTH', 'ANGLE 1', 'ANGLE 2')
+    rows = {r['name']: cells(r) for r in doc['bom']}
+    assert rows['UPRIGHT'][3:] == ['SQ TUBE 1.500 x 1.500 x .120 WALL, Steel, A500', '12.000', '0°', '45°']
+    assert rows['GUSSET'][3] == 'PL .188, Steel, A500' and rows['GUSSET'][4:] == ['-', '-', '-']
+    d = DrawingDocument.from_dict(doc)
+    assert resolved_title(d, d.sheets[0], 1, len(d.sheets))['material'] == 'SEE CUT LIST'
+    assert doc['bom'] == _assembly()['bom']         # the BOM data itself does not change
+    assert W.table(_assembly()['properties']) is None
+
+
+def test_the_tolerance_block_follows_the_drawing_units():
+    inch, mm = block_text(_weldment()['properties']), block_text(_weldment('mm')['properties'])
+    assert 'ISO 13920-BF' in inch and '1.18-4.72 ±.08' in inch and 'INCHES' in inch
+    assert 'ISO 13920-BF' in mm and '30-120 ±2' in mm and 'MILLIMETERS' in mm
+
+
+def test_marking_places_notes_and_key_on_free_paper_and_unmarking_takes_them_back():
+    from sheet2d.layoutcheck import layout_warnings
+    doc = _weldment()
+    assert sorted(t for _s, t in _types(doc)) == ['notes', 'weld_key']
+    assert [s for s, t in _types(doc) if t == 'notes'] != ['s1']      # no room for them under these views
+    assert layout_warnings(DrawingDocument.from_dict(doc)) == []
+    roomy = _weldment(views=False)
+    assert [s for s, _t in _types(roomy)] == ['s1', 's1'] and len(roomy['sheets']) == 1
+    again = execute(doc, 'weldment', {'on': True, 'cuts': CUTS})['document']
+    assert _types(again) == _types(doc)                     # nothing twice
+    off = execute(doc, 'weldment', {'on': False})['document']
+    assert _types(off) == [] and len(off['sheets']) == 1 and 'weldment' not in off['properties']
+
+
+def test_notes_follow_the_material_and_keep_the_engineers_words():
+    doc = _weldment()
+    text = ' '.join(n['text'] for n in notes_with_auto(DrawingDocument.from_dict(doc)))
+    assert '135 = MAG' in text and 'ISO 5817-C' in text
+    doc = execute(doc, 'weldment', {'material': 'aluminum'})['document']
+    text = ' '.join(W.notes(doc['properties']))
+    assert '141 = TIG' in text and 'ISO 10042-C' in text
+    doc = execute(doc, 'weldment', {'notes': True, 'note': 'bolted', 'text': ''})['document']
+    doc = execute(doc, 'weldment', {'notes': True, 'note': None, 'text': 'GRIND FLUSH'})['document']
+    assert 'BOLTED' not in ' '.join(W.notes(doc['properties'])) and W.notes(doc['properties'])[-1] == 'GRIND FLUSH'
+    with pytest.raises(ValueError):
+        execute(doc, 'weldment', {'material': 'brass'})
+
+
+SYMBOL = {'sheet': 's1', 'x': 90.0, 'y': 140.0, 'ax': 60.0, 'ay': 90.0}
+
+
+def test_a_weld_symbol_prints_its_size_letter_length_and_process():
+    doc = execute(_weldment(), 'place_weld', dict(SYMBOL, size=0.125, side='both', count=3, length=1, gap=2, places=2))
+    wid, doc = doc['result']['id'], doc['document']
+    el = next(e for s in doc['sheets'] for e in s['elements'] if e['id'] == wid)
+    assert el['size'] == pytest.approx(0.125 * IN)
+    assert W.texts(el, doc['properties']) == ('z.125', 'z.125', '3 x 1.000 (2.000)', '135 2 PL')
+    doc = execute(doc, 'move_weld', {'id': wid, 'kind': 'V', 'x': 100.0, 'letter': 's'})['document']
+    el = next(e for s in doc['sheets'] for e in s['elements'] if e['id'] == wid)
+    assert el['x'] == 100.0 and el['ax'] == 60.0 and W.texts(el, doc['properties'])[0] == 's.125'
+    doc = execute(doc, 'delete_weld', {'id': wid})['document']
+    assert 'weld' not in [t for _s, t in _types(doc)]
+
+
+@pytest.mark.parametrize('bad', [{}, {'size': -1}, {'size': 'nan'}, {'size': 0.1, 'letter': 'a'}, {'size': 0.1, 'kind': 'plug'},
+                                 {'size': 0.1, 'count': 3}])
+def test_a_weld_symbol_with_a_wrong_field_is_refused(bad):
+    with pytest.raises(ValueError):
+        execute(_weldment(), 'place_weld', dict(SYMBOL, **bad))
+
+
+def test_a_throat_size_is_allowed_on_a_metric_drawing():
+    doc = execute(_weldment('mm'), 'place_weld', dict(SYMBOL, size=3, letter='a'))['document']
+    el = next(e for s in doc['sheets'] for e in s['elements'] if e['type'] == 'weld')
+    assert W.texts(el, doc['properties'])[0] == 'a3.0'
+
+
+def test_weld_symbols_go_only_on_a_weldment():
+    with pytest.raises(ValueError, match='weldment'):
+        execute(_assembly(), 'place_weld', dict(SYMBOL, size=0.125))
+    part = execute(None, 'add_sheet', {'id': 's1', 'name': 'Sheet 1'})['document']
+    with pytest.raises(ValueError, match='no BOM'):
+        execute(part, 'weldment', {'on': True})
+    assert W.summary(DrawingDocument.from_dict(part)) is None
+
+
+def test_the_drawing_check_asks_for_weld_symbols():
+    doc = _weldment()
+    assert any('no weld symbol' in w for w in document_warnings(DrawingDocument.from_dict(doc)))
+    doc = execute(doc, 'place_weld', dict(SYMBOL, size=0.125))['document']
+    assert not any('weld symbol' in w for w in document_warnings(DrawingDocument.from_dict(doc)))
+
+
+# ---- the pieces, measured on solids ----
+def _solids():
+    pytest.importorskip('OCP')
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakePrism
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt, gp_Vec
+
+    def box(*a):
+        return BRepPrimAPI_MakeBox(gp_Pnt(*a[:3]), gp_Pnt(*a[3:])).Shape()
+
+    def cut(a, b):
+        return BRepAlgoAPI_Cut(a, b).Shape()
+
+    def prism(pts, d):
+        p = BRepBuilderAPI_MakePolygon()
+        for q in pts:
+            p.Add(gp_Pnt(*q))
+        p.Close()
+        return BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(p.Wire()).Face(), gp_Vec(*d)).Shape()
+
+    def cyl(r):
+        return BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), r, 200).Shape()
+    tube = cut(box(0, 0, 0, 40, 40, 300), box(3, 3, -1, 37, 37, 301))
+    return {
+        'mitred': cut(tube, prism([(-1, -1, 259), (-1, -1, 301), (41, -1, 301)], (0, 42, 0))),
+        'round': cut(cyl(20), cyl(17)), 'rod': cyl(10), 'bar': box(0, 0, 0, 30, 10, 200),
+        'plate': cut(box(0, 0, 0, 500, 150, 6), box(20, 20, -1, 40, 40, 7)),
+        'gusset': prism([(0, 0, 0), (0, 0, 50), (50, 0, 0)], (0, 5, 0)), 'block': box(0, 0, 0, 50, 40, 30),
+        'screw': BRepAlgoAPI_Fuse(cyl(4), BRepPrimAPI_MakeCylinder(5.0, 5.0).Shape()).Shape(),
+        'folded': cut(box(0, 0, 0, 200, 200, 40), box(2, 2, 2, 198, 201, 41)),
+        'angle': cut(box(0, 0, 0, 40, 40, 300), box(4, 4, -1, 41, 41, 301)),
+    }
+
+
+def test_stock_length_and_cut_angles_are_read_from_the_solid():
+    from vieweng.cutlist import cut_of
+    got = {k: cut_of(s) for k, s in _solids().items()}
+    assert got['mitred'] == {'length': 300.0, 'angles': [0.0, 45.0], 'shape': 'square_tube', 'dims': [40.0, 40.0, 3.0]}
+    assert (got['round']['shape'], got['round']['dims'], got['round']['length']) == ('round_tube', [40.0, 3.0], 200.0)
+    assert (got['rod']['shape'], got['rod']['dims']) == ('round_bar', [20.0])
+    assert (got['bar']['shape'], got['bar']['dims']) == ('bar', [30.0, 10.0])
+    assert (got['plate']['shape'], got['plate']['dims'], got['plate']['length']) == ('plate', [6.0, 150.0], 500.0)
+    assert got['gusset'] == {'shape': 'plate', 'dims': [5.0]}           # a triangle is no mitred bar
+    assert (got['angle']['shape'], got['angle']['dims']) == ('section', [40.0, 40.0, 4.0])
+    assert got['block'] is None and got['screw'] is None and got['folded'] is None

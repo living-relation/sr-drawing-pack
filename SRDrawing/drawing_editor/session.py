@@ -35,6 +35,7 @@ ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'dele
                 'place_bolt_circle', 'delete_bolt_circle',   # ADR-145
                 'sheet_metal',   # one answer: material, gauge, cut or mode (ADR-158)
                 'part_dimensions',   # rename or hide one dimension of the Dimensions sheet (ADR-160)
+                'weldment', 'place_weld', 'move_weld', 'delete_weld',   # ADR-161
                 'set_dimension_tol',   # ADR-146
                 'set_arc_condition',     # ADR-137
                 'place_text_note', 'move_text_note', 'delete_text_note',   # rich-text notes, ADR-141
@@ -993,7 +994,9 @@ class Session(object):
             a.setdefault('sheet', self.sheet_id)
             if self.step is not None and 'features' not in a:
                 a['features'] = self.model_features(wait=(name == 'smart_dimension'))
-        if name in ('place_text_note', 'place_rev_mark') and not a.get('sheet'):
+        if name == 'weldment' and a.get('on') and self.step is not None:
+            a = dict(a, step=self.step)
+        if name in ('place_text_note', 'place_rev_mark', 'place_weld') and not a.get('sheet'):
             a = dict(a, sheet=self.sheet_id)
         if name == 'move_bom' and not a.get('max_height'):
             layout = layout_bom(DrawingDocument.from_dict(self.doc))
