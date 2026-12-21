@@ -252,6 +252,13 @@ def run(context):
             _message('SR Tools package:\n' + '\n'.join(notes))
     except Exception:
         _message('SR Tools package: could not start the other SR add-ins:\n' + traceback.format_exc())
+    try:
+        import self_update
+        problem = self_update.start(_HERE)      # ADR-159: updates itself once Fusion is closed
+        if problem:
+            _message(problem)
+    except Exception:
+        _message('SR Tools could not start its update check; update with pull.cmd:\n' + traceback.format_exc())
 
 
 def _remove_ui(ui):
