@@ -29,6 +29,7 @@ _ADDIN = os.path.dirname(_HERE)
 if _ADDIN not in sys.path:
     sys.path.insert(0, _ADDIN)
 
+from drawing_editor import filedialog  # noqa: E402
 from drawing_editor.access import AccessError  # noqa: E402
 from drawing_editor.session import AGENT_READS, READ_ONLY, Session  # noqa: E402
 
@@ -132,13 +133,22 @@ def _handler(ses, lock):
             self._send(404, {'error': 'not found'})
 
         def do_POST(self):
-            if urlparse(self.path).path != '/api/command':
+            route = urlparse(self.path).path
+            if route not in ('/api/command', '/api/browse'):
                 return self._send(404, {'error': 'not found'})
             n = int(self.headers.get('Content-Length') or 0)
             try:
                 body = json.loads(self.rfile.read(n).decode('utf-8') or '{}')
             except ValueError:
                 return self._send(400, {'error': 'bad json'})
+            if route == '/api/browse':
+                # Windows' own file window (ADR-162). No lock: it stays open as long as the engineer likes.
+                if not ses.can_view():
+                    return self._send(403, {'error': 'sign in first'})
+                try:
+                    return self._send(200, {'path': filedialog.browse(body.get('for'), ses.path)})
+                except ValueError as exc:
+                    return self._send(400, {'error': str(exc)})
             with lock:
                 try:
                     result = ses.command(body.get('command'), body.get('args') or {})
