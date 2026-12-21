@@ -1,30 +1,30 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: b118ccb
-Updated: 2026-12-21 -- Claude Code: ADR-164 one template with handbuilt-cad (dashed tangent edges, Shaded mode, rev letters skip Q); ADR-163 editor screen with a fixed ribbon, side tabs and true previews; ADR-162 Save to vault guesses the part type, browses for files and shows its answer; ADR-161 weldment drawings, ADR-160 Dimensions sheet for parts and ADR-158 sheet metal drawings (HB template); ADR-159 SR Tools updates itself when Fusion closes; ADR-157 repo renamed to sr-tools; ADR-156 SR Export BOM for assemblies only; ADR-155 later sheets get one thin strip, metric block prints ISO 2768 rows (HB template)
+Last_Verified_SHA: df5795b
+Updated: 2026-12-21 -- Claude Code: cleanup, status and backlog matched to what is merged
 
 ## Current Goal
-- Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines
-  (ADR-083), BOM per ADR-088, proven on the ADR-080 set. One engine/add-in/editor here (ADR-104); IAP runs a pinned
-  release (ADR-103); IAP vault is the only vault (ADR-102, Save via `scad_addin_save` ADR-107); viewer ADR-105; planner ADR-108.
-- 12-14/15 on main with this batch: section tool (140), rich notes (141), explode Use this angle (142), template and
-  title block (143, 149), agent helpers + MCP (144), bolt circle + right-click menus (145), tolerance box (146),
-  parts never turn (147), rev markers (148). Engineers get them automatically (ADR-159). Staging engine stays v0.2.0.
+- Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
+  BOM per ADR-088, proven on the ADR-080 set. One engine, add-in and editor here (ADR-104); the IAP vault is the only vault
+  (ADR-102, ADR-107) and runs a pinned engine release (ADR-103), v0.2.0 on staging.
+- On main: sheet metal, part Dimensions and weldment drawings from the HB template (ADR-158, 160, 161), SR Tools updates itself
+  when Fusion closes (ADR-159), Save to vault guesses the part type and browses for files (ADR-162).
+- Also on main (PR #203): the new editor screen (ADR-163) and one template with HB, rev letters also skip Q (ADR-164).
 - Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-164; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
 - Status: NONE
-- Detail: none. Rev letters skip I, L, O and Q in the engine, the vault and handbuilt-cad (ADR-164).
+- Detail: Fusion checks wait for Fusion and the drawing editor to be closed on the work PC. Part types: E8a, one universal Part, is being built.
 
 ## Next Single Step
-- [NEXT] On the work PC (Fusion closed once after ADR-159 lands): run the Fusion-button test (FH-200: SR Drawing, edit, Save to vault,
-  submit, approve with Dan's own login (admin self-approval; all engineers later, ADR-151), check Rev A stamp) on staging, screenshots.
+- [NEXT] On the work PC, once Fusion is free: load the newest version, then run the Fusion-button test on staging (FH-200: SR Drawing,
+  edit, Save to vault, submit, approve with Daniel's own login (ADR-151), check the Rev A stamp), with screenshots.
 
 ## Pointers
 - Backlog: BACKLOG.md
-- Branch_States: full handoff in archives/STATE-handoff-sr-drawing-pack-20261211.md
-- Latest_ADR: ADR-164 (template sync), ADR-163 (editor screen), ADR-162 (Save to vault: part type guess, Browse, answer in the window), ADR-161 (weldments), ADR-160 (part Dimensions sheet), ADR-159 (self update), ADR-158 (sheet metal, HB template), ADR-157 (repo renamed to sr-tools); ADR-156 (SR Export BOM: assemblies only)
-- Last_Cleanup: 2026-12-14 @ ec02b96; workstation-core 8a66af0 (template_id da07757c9623)
+- Branch_States: generated
+- Latest_ADR: ADR-164 (one template with HB)
+- Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id da07757c9623
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
-- Question_Counter: V1
+- Question_Counter: Y5
