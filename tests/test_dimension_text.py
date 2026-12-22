@@ -102,3 +102,10 @@ def test_a_view_dropped_low_moves_clear_of_the_title_block():
     for box in (element_box(doc, el), caption_box(doc, sheet, el)):
         assert not any(_touches(box, z) for z in zones)
     assert clear_of_blocks(doc, el) == (0.0, 0.0)
+
+
+def test_the_ribbon_delete_is_the_delete_key_for_whatever_is_selected():
+    with open(os.path.join(STATIC, 'editor.js'), encoding='utf-8') as f:
+        js = f.read()
+    assert "$('delete-view').disabled = !(picks.length || singlePick());" in js
+    assert "new KeyboardEvent('keydown', {key: 'Delete'" in js
