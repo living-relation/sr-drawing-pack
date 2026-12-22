@@ -145,7 +145,9 @@ def test_a_write_fusion_did_not_keep_is_reported():
     root = Comp('r', 'Frame', children=1)
     design = Design(root, [Occ(Silent('q', 'Quiet'))])
     probs = lf.write_numbers(design, {'q': 'PRT-0007'})
-    assert probs == [('Quiet', 'Fusion did not keep PRT-0007')]
+    (name, text), = probs
+    assert name == 'Quiet' and text.startswith('Fusion did not keep PRT-0007.')
+    assert 'Remove from shared part number' in text        # the click that helps (ADR-210)
 
 
 def test_auto_part_numbers_without_vault_carries_on_and_flags_it():
