@@ -1547,6 +1547,7 @@ function vaultBusy(busy, done) {
   $('vault-go').disabled = busy;
   $('vault-go').hidden = !!done;
   $('vault-close').textContent = done ? 'Close' : 'Cancel';
+  $('vault-open').hidden = true;
 }
 
 function saveToVault() {
@@ -1560,8 +1561,14 @@ function saveToVault() {
     say(esc(r.vault.message) + ' &middot; package folder: ' + esc(r.vault.folder));
     var sent = r.vault.uploaded;
     vaultMessage((sent ? 'Saved to the vault: ' : 'Not saved to the vault: ') +
-      r.vault.message.replace(/^Not saved to the vault: /, ''), !sent);
+      r.vault.message.replace(/^Not saved to the vault: /, '') +
+      (!r.vault.sparkcad_url ? '' : r.vault.opened ? '\nsparkCAD opened on this item in your browser. Finish the checklist and submit it there.' :
+        '\nNext: open it in sparkCAD, finish the checklist and submit it.'), !sent);
     vaultBusy(false, sent);
+    if (r.vault.sparkcad_url) {                 // also there when the page opened: a closed tab is one click away
+      $('vault-open').href = r.vault.sparkcad_url;
+      $('vault-open').hidden = false;
+    }
   }, function (err) {
     vaultBusy(false);
     if (scene.locked) $('vault-dialog').close();       // the sign-in card is under this window
