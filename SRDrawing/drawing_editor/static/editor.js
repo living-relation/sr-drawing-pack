@@ -241,6 +241,9 @@ function overlay(svg) {
     g.appendChild(r);
     drawingBadge(g, f, H);
   });
+  if (scene.drawing && scene.drawing.waiting.length) {      // the badge says it; the warning would print under it
+    svg.querySelectorAll('text').forEach(function (t) { if (/^Out of date:/.test(t.textContent)) t.style.display = 'none'; });
+  }
   viewsWaiting();
   // BOM rows, table bands and balloons stay on top so they can still be clicked.
   var first = svg.querySelector('[data-balloon], [data-drag], [data-key]');
@@ -291,8 +294,16 @@ function viewsWaiting() {
   vw.timer = setTimeout(vwAsk, 700);
 }
 
+function nowDrawing(id) {         // the badge of the view being drawn says so, without loading the sheet again
+  scene.drawing.now = id;
+  document.querySelectorAll('.vbadge:not(.bad)').forEach(function (b) {
+    b.querySelector('text').textContent = b.getAttribute('data-view') === id ? 'Drawing\u2026' : 'Waiting\u2026';
+  });
+}
+
 function vwAsk() {
   fetch('/api/drawing').then(function (r) { return r.json(); }).then(function (got) {
+    if (got.version === vw.version && scene.drawing && !scene.drawing.updating && got.now !== scene.drawing.now) nowDrawing(got.now);
     if (got.version === vw.version || drag || exDraw) { vw.timer = setTimeout(vwAsk, 700); return; }
     queue = queue.then(function () {
       return fetch('/api/scene').then(function (r) { return r.json(); }).then(load);
@@ -674,7 +685,7 @@ function modelViews() {
     });
     card.addEventListener('dblclick', function () {
       if (!box.model || !pic) return;
-      run('place_model_view', {view: v.view, x: scene.sheet.width / 2, y: scene.sheet.height / 2});
+      run('place_model_view', {view: v.view});
     });
     grid.appendChild(card);
   });
@@ -799,7 +810,7 @@ function explodedViews() {
       e.dataTransfer.effectAllowed = 'copy';
     });
     card.addEventListener('dblclick', function () {
-      run('place_exploded_view', {variant: v.id, x: scene.sheet.width / 2, y: scene.sheet.height / 2});
+      run('place_exploded_view', {variant: v.id});
     });
     grid.appendChild(card);
   });
@@ -837,7 +848,7 @@ function explodeStates(box) {
       e.dataTransfer.effectAllowed = 'copy';
     });
     card.addEventListener('dblclick', function () {
-      run('place_exploded_view', {state: s.id, x: scene.sheet.width / 2, y: scene.sheet.height / 2});
+      run('place_exploded_view', {state: s.id});
     });
     grid.appendChild(card);
   });

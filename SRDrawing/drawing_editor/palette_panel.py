@@ -21,6 +21,7 @@ from sheet2d.commands import execute
 from sheet2d.viewsheet import register_view_geometry, view_geometry
 
 from . import links
+from .freeplace import free_centre
 
 NO_MODEL, BUILDING, READY, FAILED = 'no_model', 'building', 'ready', 'failed'
 
@@ -219,8 +220,8 @@ class ModelViews(object):
         return key
 
     def place(self, doc, a):
-        """place_model_view: put panel view `view` on the open sheet (or `sheet`) centred at sheet mm (x, y), at the
-        drawing's New view settings, as a free view. Returns (drawing, {'id', 'view', 'label'})."""
+        """place_model_view: put panel view `view` on the open sheet (or `sheet`) centred at sheet mm (x, y), or without
+        them in the free place nearest the middle (ADR-192), at the drawing's New view settings, as a free view. Returns (drawing, {'id', 'view', 'label'})."""
         name = a.get('view')
         known = {e['view']: e for e in self.entries(doc)}
         if name not in known:
@@ -229,10 +230,11 @@ class ModelViews(object):
         sheet = next((s for s in doc.get('sheets') or [] if s.get('id') == sheet_id), None)
         if sheet is None:
             raise ValueError('no sheet %r' % (sheet_id,))
+        free = a.get('x') is None and a.get('y') is None
         try:
-            cx, cy = float(a['x']), float(a['y'])
+            cx, cy = (0.0, 0.0) if free else (float(a['x']), float(a['y']))
         except (KeyError, TypeError, ValueError):
-            raise ValueError('x and y (sheet mm) are where the view goes')
+            raise ValueError('x and y (sheet mm) are where the view goes; leave both out for the nearest free place')
         src = self._lines(doc, name)
         key = links._free_key(doc, name)
         register_view_geometry(key, dict(view_geometry(src)))
@@ -245,6 +247,8 @@ class ModelViews(object):
         sheet, el = links.find_view(doc, out['result']['id'])
         el['link'] = dict(links.FREE)
         links._resize(doc, sheet, el)
+        if free:
+            cx, cy = free_centre(self.session, doc, el)
         el['x'] = round(cx - float(el['w']) / 2.0, 4)
         el['y'] = round(cy - float(el['h']) / 2.0, 4)
         return doc, {'id': el['id'], 'view': name, 'label': el.get('label')}

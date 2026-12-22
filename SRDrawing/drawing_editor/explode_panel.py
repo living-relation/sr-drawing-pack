@@ -20,6 +20,7 @@ import time
 from sheet2d.commands import execute
 
 from . import links
+from .freeplace import free_centre
 
 NO_MODEL, NO_PLANNER, BUILDING, READY, FAILED = 'no_model', 'no_planner', 'building', 'ready', 'failed'
 PLANNER_FILE = 'explode-planner.js'
@@ -199,7 +200,7 @@ class ExplodeViews(object):
 
     def place(self, doc, a):
         """place_exploded_view: exploded view `variant` on the open sheet (or `sheet`) centred at sheet mm (x, y),
-        with the drawing's New view settings, drawn from the model. Returns (drawing, {'id', 'label'})."""
+        or without them in the free place nearest the middle (ADR-192), with the drawing's New view settings, drawn from the model. Returns (drawing, {'id', 'label'})."""
         from sheet2d.exploded import DEFAULT_VIEW
         if self.session.step is None:
             raise ValueError('open the editor with the model to add an exploded view')
@@ -211,10 +212,11 @@ class ExplodeViews(object):
         else:
             ex = self._explode(a.get('variant'))
         sheet_id = a.get('sheet') or self.session.sheet_id
+        free = a.get('x') is None and a.get('y') is None
         try:
-            cx, cy = float(a['x']), float(a['y'])
+            cx, cy = (0.0, 0.0) if free else (float(a['x']), float(a['y']))
         except (KeyError, TypeError, ValueError):
-            raise ValueError('x and y (sheet mm) are where the view goes')
+            raise ValueError('x and y (sheet mm) are where the view goes; leave both out for the nearest free place')
         from sheet2d.engines import new_view_display
         style, quality = new_view_display(doc.get('properties'))
         out = execute(doc, 'place_view', {'sheet': sheet_id, 'kind': 'exploded', 'style': style, 'quality': quality,
@@ -226,6 +228,9 @@ class ExplodeViews(object):
         sheet, el = links.find_view(doc, out['result']['id'])
         el['link'] = dict(links.FREE)
         links._resize(doc, sheet, el)
+        if free:
+            cx, cy = free_centre(self.session, doc, el)
+            self.session.to_place[el['id']] = (cx, cy)      # its size is known once its lines land
         el['x'] = round(cx - float(el['w']) / 2.0, 4)
         el['y'] = round(cy - float(el['h']) / 2.0, 4)
         return doc, {'id': el['id'], 'label': el.get('label')}
