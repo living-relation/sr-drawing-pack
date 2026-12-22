@@ -17,6 +17,7 @@ import datetime
 import json
 import os
 import re
+import shutil
 
 from . import handover as ho
 from . import package, part_numbers, preflight, stepcopy, vault_client
@@ -210,6 +211,35 @@ def save_inside(work, numbers, client, parent):
 NOT_DRAWN = 'not_drawn'         # a drawing's property: nobody has made it yet
 
 
+def released_model(work, client):
+    """What sparkCAD released last for this item, against the model in `work`: {'rev', 'same', 'step', 'sha256'}, or
+    None when nothing is released or it could not be asked (sparkCAD checks again at Submit).
+    'step' is the released file. sparkCAD knows a model by its STEP file's bytes, and Fusion writes the time into every
+    export: a save of the same model sends the released file again, so a drawing-only change keeps its letter (ADR-191)."""
+    from sheet2d.drawingfile import same_model
+    step, records = work.get('step'), work.get('records') or [{}]
+    number = ((work.get('handover') or {}).get('part_number') or records[0].get('part_number') or '').strip()
+    if not number or not step or not os.path.isfile(step) or not hasattr(client, 'released_model'):
+        return None
+    try:
+        got = client.released_model(number)
+        if not got or not got.get('sha256'):
+            return None
+        out = {'rev': got['rev'], 'sha256': got['sha256'], 'same': sha256_file(step) == got['sha256'], 'step': step}
+        if not out['same']:
+            path = os.path.join(work['folder'], 'released', got['sha256'][:16], number + '.step')
+            if not os.path.isfile(path) or sha256_file(path) != got['sha256']:
+                client.download(got['path'], path)
+            if sha256_file(path) == got['sha256'] and same_model(step, path):
+                out.update(same=True, step=path)
+                copy = stepcopy.ap242_path(step)
+                if os.path.isfile(copy) and os.path.getmtime(copy) >= os.path.getmtime(step):
+                    shutil.copyfile(copy, stepcopy.ap242_path(path))      # the same model: not made a second time
+        return out
+    except (VaultError, OSError):
+        return None
+
+
 def _drawing_to_start(folder, number, step):
     """An empty drawing file that says it is still to be made. sparkCAD opens only items that have a drawing file; the
     editor makes the first drawing when it opens this one. Drawing all parts now would keep the engineer waiting."""
@@ -281,7 +311,7 @@ def handover_record(work):
         return {k: v for k, v in work['handover'].items() if k not in VAULT_SAVE_FIELDS}
     records = work.get('records') or []
     if not records:
-        raise package.PackageError('the drawing has no component data from Fusion')
+        raise package.PackageError('this drawing has no data from Fusion; open its design in Fusion and click SR Drawing')
     blockers = name_problems(work)
     if blockers:
         raise package.PackageError('click SR Drawing again in Fusion and approve the new name (a linked part: in its own '

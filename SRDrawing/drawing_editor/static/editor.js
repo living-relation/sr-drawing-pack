@@ -1762,11 +1762,23 @@ function smAsk() {
       (pick ? '\u2b50 ' : '') + esc(c[1]) + '</label>';
   }).join('');
   $('sm-ok').setAttribute('data-key', q.key);
-  $('sm-dialog').showModal();
+  $('sm-dialog').returnValue = '';
+  if (!$('sm-dialog').open) $('sm-dialog').showModal();
+}
+
+// Save to vault asks what is still open first, then opens its window by itself (ADR-191).
+var vaultNext = false;
+
+function smAskOrSave() {
+  var open = scene.sheet_metal && scene.sheet_metal.open;
+  if (open && open !== 'mode') { smAsk(); return; }
+  vaultNext = false;
+  openVault();
 }
 
 function smAnswer(key, value) {
   run('sheet_metal', {key: key, value: value || null}, function () {
+    if (vaultNext) { smAskOrSave(); return; }
     if (key === 'mode' && value === 'fix') say('Fix the model in Fusion, save, then click SR Drawing again.');
   });
 }
@@ -1779,7 +1791,7 @@ $('sm-answers').addEventListener('change', function (e) {
 $('sm-ok').addEventListener('click', function () {
   var picked = document.querySelector('input[name="sm-choice"]:checked');
   if (!picked) return;
-  $('sm-dialog').close();
+  $('sm-dialog').close('ok');
   smAnswer($('sm-ok').getAttribute('data-key'), picked.value);
 });
 
@@ -1874,7 +1886,8 @@ $('pdf').addEventListener('click', function () {
 });
 $('undo').addEventListener('click', function () { run('undo'); });
 $('redo').addEventListener('click', function () { run('redo'); });
-$('vault').addEventListener('click', openVault);
+$('vault').addEventListener('click', function () { vaultNext = true; smAskOrSave(); });
+$('sm-dialog').addEventListener('close', function () { if ($('sm-dialog').returnValue !== 'ok') vaultNext = false; });
 $('open-vault').addEventListener('click', openFromVaultDialog);
 $('open-vault-go').addEventListener('click', openFromVault);
 $('open-vault-number').addEventListener('keydown', function (e) {
@@ -3626,6 +3639,18 @@ function revPanel() {
     c4.textContent = row.date + (row.draft ? ' (draft)' : '');
     if (row.draft) { c4.className = 'draft'; c4.title = 'New Rev\'s date. sparkCAD puts the approval date here when the rev is approved.'; }
     tr.appendChild(c4);
+    var c5 = document.createElement('td');
+    if (row.draft && row.rev !== 'A') {
+      var off = document.createElement('button');
+      off.type = 'button';
+      off.textContent = 'Remove';
+      off.title = 'Take Rev ' + row.rev + ' off again, with its rev markers. Undo puts it back';
+      off.addEventListener('click', function () {
+        run('remove_rev', {rev: row.rev}, function () { say('Rev ' + esc(row.rev) + ' removed. Undo puts it back.'); });
+      });
+      c5.appendChild(off);
+    }
+    tr.appendChild(c5);
     table.appendChild(tr);
   });
   if (!info.rows.length) table.innerHTML = '<tr><td class="muted">No revisions yet</td></tr>';

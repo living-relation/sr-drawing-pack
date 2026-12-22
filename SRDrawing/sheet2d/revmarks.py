@@ -382,6 +382,22 @@ def cmd_new_rev(doc, args):
             'needs_marker': letter != 'A'}
 
 
+def cmd_remove_rev(doc, args):
+    """Take back the rev New Rev started, its markers too (ADR-191). Never one sparkCAD has approved, nor Rev A."""
+    letter = base_letter(args.get('rev') or '')
+    if letter == 'A' or letter != open_letter(doc):
+        raise ValueError('only a rev that is not approved yet can be removed')
+    doc.revlog = [e for e in doc.revlog if is_clerical(e.rev) or base_letter(e.rev) != letter]
+    doc.rev_drafts = draft_letters(doc) - {letter}
+    gone = 0
+    for sheet, el in marks(doc):
+        if el.get('rev') == letter:
+            sheet['elements'].remove(el)
+            gone += 1
+    doc.properties['rev'] = logged_letters(doc)[-1]
+    return {'rev': doc.properties['rev'], 'removed': letter, 'markers': gone}
+
+
 def cmd_new_rev_info(doc, args):
     """What New Rev would add: the next letter and whether one is allowed now."""
     letters = logged_letters(doc)
@@ -540,6 +556,7 @@ def follow(doc):
 COMMANDS = {
     'new_rev': cmd_new_rev,
     'new_rev_info': cmd_new_rev_info,
+    'remove_rev': cmd_remove_rev,
     'edit_rev_desc': cmd_edit_rev_desc,
     'approve_rev': cmd_approve_rev,
     'place_rev_mark': cmd_place_rev_mark,
@@ -552,6 +569,7 @@ DOCS = {
                'approves it, by = initials, desc free text) and set the drawing\'s letter. Refused while the newest '
                'rev is not approved. Every rev after A then needs at least one rev marker.',
     'new_rev_info': 'The letter New Rev would add, and whether New Rev is allowed now. Changes nothing.',
+    'remove_rev': 'Take back the rev New Rev started (rev), with its rev markers. Refused once sparkCAD approved it.',
     'edit_rev_desc': 'Edit a rev-log row\'s description (rev, desc). Rev A is always "Initial".',
     'approve_rev': 'sparkCAD approved a rev (rev, date): its row takes the approval date and stops being a draft.',
     'place_rev_mark': 'A rev marker (triangle with the letter, no leader, ADR-100/148) for rev (default the '

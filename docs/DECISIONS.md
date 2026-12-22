@@ -3326,3 +3326,21 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: shipping the platform's address in this public repo; asking for it in a Fusion window (a new dialog).
 - Tests: `tests/test_editor_sign_in.py`, `tests/test_self_update.py`.
 - Reopen if: the package is handed out another way than a clone (a release installer, a private repo).
+
+## ADR-191: A drawing-only change keeps its rev letter, and every refusal says what to do (2026-12-22, Claude Code, pick made overnight at Daniel's word; found releasing a sheet metal part, a welded frame and a printed part)
+- Context: sparkCAD gives a change the next letter only when the model changed (ADR-011, IAP 0229), and it knows a model by its
+  STEP file's bytes. Fusion writes the time into every export, so clicking SR Drawing on an unchanged part made sparkCAD ask
+  for Rev B. The other way round, the editor let New rev start Rev B with no model change; sparkCAD then refused the
+  Submit and said to remove Rev B, which the editor could not do.
+- Decision:
+  - Save to vault compares the model with the one sparkCAD released last. Same geometry and names: the released STEP file
+    goes with the save again, so sparkCAD sees an unchanged model and releases the next decimal (A.01).
+  - New rev on an unchanged model is refused with that reason. A rev already started stops the save.
+  - **Remove** beside a rev that is not approved yet, on the Sheet tab, takes its row and its rev markers off (one undo step).
+  - A model that changed with no new rev is still saved; the answer says to click New rev before Submit.
+  - Save to vault asks the open sheet metal questions first, then opens its window.
+  - Messages from the vault say what to do next, in plain words.
+- When sparkCAD cannot be asked, nothing is blocked: it checks again at Submit.
+- Rejected: changing the fingerprint in sparkCAD (it would have to read STEP files; every stored one would need it).
+- Tests: `tests/test_same_model_keeps_letter.py`.
+- Reopen if: Fusion's STEP export changes more than its time and version for an unchanged model.

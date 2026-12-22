@@ -83,9 +83,9 @@ def test_a_3mf_or_sliced_gcode_3mf_attaches_as_a_print_file(tmp_path):
 
 def test_build_package_refuses_missing_or_wrong_files(tmp_path):
     h, files = make(tmp_path)
-    with pytest.raises(package.PackageError, match='gcode: no file'):
+    with pytest.raises(package.PackageError, match='3D print G-code was not made'):
         package.build_package(str(tmp_path / 'o1'), h, dict(files, gcode=''), ['drawing_pdf', 'gcode'])
-    with pytest.raises(package.PackageError, match='nc: .* is not a nc file'):
+    with pytest.raises(package.PackageError, match='is not a CNC program .*attach the right file'):
         package.build_package(str(tmp_path / 'o2'), h, dict(files, nc=files['gcode']), ['drawing_pdf', 'nc'])
 
 
