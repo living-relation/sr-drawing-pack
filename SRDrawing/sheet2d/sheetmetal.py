@@ -229,13 +229,16 @@ def material_text(props):
     return G.material_line(st['row'], st['units'], override=st['mode'] == 'override')
 
 
-def tol_text(props):
+def block_facts(props):
+    """What the tolerance block needs from a sheet metal part, or None when the drawing is not one: how the blank is
+    cut, whether it is bent, its thickness, the angle tolerance of a long bend (handbuilt-cad DRAWING-RULES 77), and
+    the words that replace the block on a part drawn as modeled (rule 99)."""
     st = state(props)
     if st is None:
         return None
-    if st['mode'] == 'override':
-        return G.NO_TOL_TEXT
-    return G.sheet_tol_block(props.get('units'), st['t_mm'], st['cut'], any(b['length'] > LONG_BEND_MM for b in st['bends']))
+    long_bend = any(b['length'] > LONG_BEND_MM for b in st['bends'])
+    return {'cut': st['cut'] if st['cut'] in G.CUT_PROCESSES else None, 'bends': bool(st['bends']), 't_mm': st['t_mm'],
+            'angle': 2.0 if long_bend else None, 'override': G.NO_TOL_TEXT if st['mode'] == 'override' else None}
 
 
 def stamp(props):

@@ -461,10 +461,12 @@ def point_of(anchor, toward=None):
 
 
 # ---------------------------------------------------------------- binding
-def bind(doc, sheet, el, given=(), view_id=None, snap_mm=SNAP_MM):
+def bind(doc, sheet, el, given=(), view_id=None, snap_mm=SNAP_MM, plain=False):
     """Tie an annotation to the view it points at. `given`: anchor keys whose sheet point was just set (they are
     snapped again from the sheet point); points with no anchor yet are snapped too. An anchor passed in
-    el['anchors'] already (the smart dimension tool's own picks) is kept. Returns True when it is bound."""
+    el['anchors'] already (the smart dimension tool's own picks) is kept. plain: the points stay exactly where they
+    are (an automatic overall size starts at the outermost point of an edge, never at a circle's centre). Returns True
+    when it is bound."""
     spec = ATTACH.get(el.get('type'))
     if not spec:
         return False
@@ -496,7 +498,7 @@ def bind(doc, sheet, el, given=(), view_id=None, snap_mm=SNAP_MM):
         if key in anchors and key not in given:
             continue
         u, v = to_model(place, el[fx], el[fy])
-        hit = snap(place, u, v, snap_mm / place['s'])
+        hit = None if plain else snap(place, u, v, snap_mm / place['s'])
         if hit is None:
             hit = {'u': round(u, 5), 'v': round(v, 5), 'kind': 'point'}
         elif hit['kind'] in ROUND_KINDS and el.get('type') in ('dim', 'center_mark'):
@@ -960,28 +962,42 @@ def find_again(anchor, idx, old_size=None, old_idx=None):
     return lost, 'lost'
 
 
-def _overall_again(doc, el, old, new, scale):
-    """An automatic overall size (`ad-w`, `ad-h`, `ad-d`, sheet2d.autodims) measures the view's outline, and the
-    corners of the outline are rarely on a line: its ends go to the same corners of the new outline, and the size it
-    prints is measured again (ADR-183). A size the engineer typed stays. None when it is not one, or when the
-    engineer has put an end somewhere else."""
+def _overall_again(doc, el, old, new, scale, geom=None):
+    """An automatic overall size (`ad-w`, `ad-h`, `ad-d`, sheet2d.autodims) measures the view's outline: its ends go
+    to the same sides of the new outline, each at the drawn edge nearest the dimension line (autodims.edge_point,
+    ADR-218), and the size it prints is measured again (ADR-183). A size the engineer typed stays, and the dimension
+    line keeps its distance from the view. None when it is not one, or when the engineer has put an end somewhere
+    else."""
     p1, p2 = (el.get('anchors') or {}).get('p1'), (el.get('anchors') or {}).get('p2')
     if not str(el.get('id')).startswith('ad-') or not p1 or not p2 or el.get('value') in (None, ''):
         return None
     tol = SNAP_MM / scale + 1e-3          # `bind` puts an end on a line that is this close to the corner
+    upright = el.get('orient') == 'v'
+    axis, cross, lo = ('v', 'u', 2) if upright else ('u', 'v', 0)
+    off = float(el.get('offset') or 10.0)
+    side = ('left' if off >= 0 else 'right') if upright else ('above' if off >= 0 else 'below')
+    low = side in ('left', 'below')
+    c0 = 0 if upright else 2              # where the cross axis starts in an extent
+    old_far, new_far = old[c0 + (0 if low else 1)], new[c0 + (0 if low else 1)]
+    pick = min if low else max
+    # how far out the dimension line is from the view, model units (canvas.dimension_layout's offset rule)
+    line = pick(float(p1[cross]), float(p2[cross])) + (-1.0 if upright else 1.0) * off / scale
     out, moved = {}, False
+    from .autodims import edge_point
     for key, a in (('p1', p1), ('p2', p2)):
-        at = {}
-        for axis, lo in (('u', 0), ('v', 2)):
-            side = min((lo, lo + 1), key=lambda i: abs(float(a[axis]) - old[i]))
-            if abs(float(a[axis]) - old[side]) > tol:
-                return None
-            at[axis] = round(new[side], 5)
-            moved = moved or abs(new[side] - old[side]) > 1e-3
+        i = min((lo, lo + 1), key=lambda i: abs(float(a[axis]) - old[i]))
+        if abs(float(a[axis]) - old[i]) > tol:
+            return None
+        at = {axis: round(new[i], 5), cross: round(float(a[cross]) + new_far - old_far, 5)}
+        if geom is not None:
+            pt = edge_point(geom, 'v' if upright else 'h', 'min' if i == lo else 'max', side, scale)
+            at = {'u': round(pt[0], 5), 'v': round(pt[1], 5)}
+        moved = moved or abs(new[i] - old[i]) > 1e-3
         out[key] = dict(at, kind='point', u0=a['u'], v0=a['v'])       # u0, v0: reanchor writes it again
+    ends = pick(out['p1'][cross], out['p2'][cross])
+    el['offset'] = round((-1.0 if upright else 1.0) * (line + new_far - old_far - ends) * scale, 4) or el['offset']
     from .features import num
     units = (doc.properties or {}).get('units') or 'mm'
-    lo = 2 if el.get('orient') == 'v' else 0
     decimals = 1 if (el.get('tol') or {}).get('kind') == 'ref' else 2      # as autodims.overall_dims prints them
     if el.get('value') == num(old[lo + 1] - old[lo], units, decimals):
         el['value'] = num(new[lo + 1] - new[lo], units, decimals)
@@ -1005,7 +1021,8 @@ def reattach(doc, view_id, old_size=None, old_idx=None):
         for el in sheet.get('elements') or []:
             if (el.get('bind') or {}).get('view') != view_id:
                 continue
-            how = _overall_again(doc, el, old_idx.extent, idx.extent, place['s']) if old_idx is not None else None
+            how = _overall_again(doc, el, old_idx.extent, idx.extent, place['s'], place['geom']) \
+                if old_idx is not None else None
             if how:
                 report[how].append(el.get('id'))
                 continue
