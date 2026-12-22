@@ -295,10 +295,16 @@ def load_work(work):
     return data
 
 
+LINKED_NO_NUMBER = ('a linked part with no vault number yet. Open its own design, click SR Drawing, press Rename and save '
+                    'it to the vault')
+
+
 def name_problems(work):
     """The Fusion file names that stop Save to vault (ADR-090), one line each; [] when it can go."""
     records = part_numbers.with_name_fields(work.get('records') or [])
-    return ['%s: %s' % (p['component'], p['problem']) for p in preflight.name_blockers(records)]
+    linked = {r.get('id') for r in records if r.get('is_linked') and part_numbers.classify(r)['blank']}
+    return ['%s: %s' % (p['component'], LINKED_NO_NUMBER if p['id'] in linked else p['problem'])
+            for p in preflight.name_blockers(records)]
 
 
 def rename_note(work):
@@ -319,7 +325,8 @@ def handover_record(work):
         if not step or not os.path.isfile(step):
             raise package.PackageError('the STEP opened from the vault is missing; open the drawing from the vault '
                                        'again')
-        return {k: v for k, v in work['handover'].items() if k not in VAULT_SAVE_FIELDS}
+        return dict({k: v for k, v in work['handover'].items() if k not in VAULT_SAVE_FIELDS},
+                    model_sha256=ho.model_fingerprint(step))
     records = work.get('records') or []
     if not records:
         raise package.PackageError('this drawing has no data from Fusion; open its design in Fusion and click SR Drawing')

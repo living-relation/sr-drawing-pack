@@ -93,6 +93,7 @@ def test_save_to_vault_from_an_opened_drawing_checks_it_back_in(fake, tmp_path):
     assert set(sent) >= {'step', 'drawing_pdf', 'drawing_source'}
     assert sent['drawing_source']['made_from'] == res['handover']['step_sha256']
     assert res['handover']['part_type'] == 'laser'
+    assert res['handover']['model_sha256'] == flow.ho.model_fingerprint(work['step'])     # ADR-200
 
 
 def test_open_twice_keeps_the_first_folder_and_says_it_is_already_yours(fake, tmp_path):
