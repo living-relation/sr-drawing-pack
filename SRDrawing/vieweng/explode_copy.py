@@ -284,3 +284,12 @@ def write_view_copy(step, out, sha=None):
     size = glb.write(out, root_ids, {'units': 'mm', 'generator': GENERATOR, 'parts': len(solids)})
     return {'parts': len(solids), 'bytes': size, 'names': names,
             'hardware': ['p%d' % i for i, n in enumerate(names) if is_hardware(n)]}
+
+
+def solid_boxes(glb):
+    """[((x, y, z) low, high)] of each solid of a view copy, in solid order (mesh i is solid i), from its header."""
+    with open(glb, 'rb') as fh:
+        size = struct.unpack('<12xII', fh.read(20))[0]
+        gltf = json.loads(fh.read(size))
+    boxes = [gltf['accessors'][m['primitives'][0]['attributes']['POSITION']] for m in gltf['meshes']]
+    return [(b['min'], b['max']) for b in boxes]
