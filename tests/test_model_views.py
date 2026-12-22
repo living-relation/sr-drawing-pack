@@ -284,15 +284,21 @@ def test_custom_view_places_and_survives_save_and_reopen(bracket, tmp_path):
     assert [v['label'] for v in third.scene()['model_views']['views']][-1] == 'UPRIGHT 45'
 
 
-def test_place_needs_a_known_view_and_a_point(bracket):
+def test_place_needs_a_known_view_and_a_whole_point_or_none(bracket):
     ses = _session(bracket, 'mv4')
     with pytest.raises(ValueError):
         ses.command('place_model_view', {'view': 'side', 'x': 1, 'y': 1})
     with pytest.raises(ValueError):
-        ses.command('place_model_view', {'view': 'left'})
+        ses.command('place_model_view', {'view': 'left', 'x': 5})
     # Not drawn yet (no background run): placing draws it now.
     made = ses.command('place_model_view', {'view': 'isometric', 'x': 300, 'y': 100})
     assert made['label'] == 'ISOMETRIC'
+    # No point (a double-click): it goes in a free place, clear of the one just placed (ADR-192).
+    free = ses.command('place_model_view', {'view': 'left'})
+    from drawing_editor import links
+    one, two = (links.find_view(ses.doc, i)[1] for i in (made['id'], free['id']))
+    assert (one['x'] + one['w'] <= two['x'] or two['x'] + two['w'] <= one['x']
+            or one['y'] + one['h'] <= two['y'] or two['y'] + two['h'] <= one['y'])
 
 
 def test_generate_sheet_keeps_the_named_views(tmp_path, monkeypatch):

@@ -1641,7 +1641,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     drawn from the STEP by our XQ engine in one background process (spawned like the engine's own workers, so the CAD
     kernel and VTK never share the editor's threads). Views already on the drawing are reused. The page shows a small
     picture of each as it is ready (`/api/model-views`).
-  - Placing: drag a picture onto any sheet, or double-click for the sheet middle: `place_model_view {view, x, y}`,
+  - Placing: drag a picture onto any sheet, or double-click for a free place (ADR-192): `place_model_view {view, x, y}`,
     one undo step, a free view at the sheet scale, labelled with the panel label.
   - Projected views: any view that looks along one direction projects on all four sides (the parent's view turned
     90 degrees about its paper axis; third angle shows the side seen from, first angle the opposite). Isometric,
@@ -3347,3 +3347,12 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     After a good Save to vault only the answer and the next step stay.
 - Tests: `tests/test_dimension_text.py`, `tests/test_sheet_checks.py`.
 - Reopen if: engineers want a check to stop Save to vault, or need a typed-over value.
+
+## ADR-192: A double-clicked view goes where there is room (2026-12-22, Claude Code; Dan asked for a polished editor overnight)
+- Context: a double-click on a model view or an exploded view put it in the middle of the sheet, on top of the views already
+  there. While it was drawn it said "Waiting" the whole time, with an "Out of date" warning printed under the badge.
+- Decision: without a point, a view goes in the free place nearest the middle that holds it and its caption. On a full sheet it
+  goes where it covers the least, and the Checks tab says what it covers. An exploded view is placed again once its size is
+  known, unless it was dragged meanwhile. Dragging works as before. The badge says Drawing as soon as the drawing starts.
+- Tests: `tests/test_free_place.py`, `tests/test_model_views.py`.
+- Reopen if: engineers want other views moved to make room.
