@@ -234,6 +234,7 @@ def test_a_pc_without_the_drawing_gets_it_from_sparkcad_and_nothing_is_checked_o
     ses.vault_client = fake
     _note(ses)
     assert ses.command('save_to_vault', {})['vault']['uploaded']
+    fake.check_in('PRT-0001')
     _forget()                                                         # another PC
     second, work2 = _click(tmp_path, 'two', fake, monkeypatch, hole_x=45, stamp='2')
     assert second.get('existing') and not fake._load().get('checked_out')

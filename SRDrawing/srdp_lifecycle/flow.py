@@ -11,7 +11,8 @@ One button, one fixed order (ADR-072). Inside Fusion, after one click on SR Draw
 Save to vault is a button inside the editor that the engineer presses when the drawing is ready: save_to_vault.
 None of these steps is a toolbar button, so none can be run alone or out of order.
 Open from vault (ADR-112, T4a) is the editor's other vault button: open_from_vault brings a saved drawing and its
-STEP back from sparkCAD, checked out, into a work folder that Save to vault checks back in.
+STEP back from sparkCAD into a work folder that Save to vault saves from.
+Neither starts a change nor checks an item out: the engineer does that in sparkCAD first (ADR-200).
 """
 import datetime
 import json
@@ -100,6 +101,19 @@ def capture_vault_inputs(work, records, export_step, write_sidecar, export_f3d=N
     return out
 
 
+def item_number(work):
+    """The vault number Save to vault saves this drawing under, '' without one."""
+    records = part_numbers.with_name_fields((work or {}).get('records') or [{}])
+    return ((work.get('handover') or {}).get('part_number') or records[0].get('part_number') or '').strip()
+
+
+def checkout_problem(client, number, again='save again'):
+    """Why sparkCAD will not take a change to this item from this engineer now, '' when it will (ADR-200)."""
+    if not number or not hasattr(client, 'checkout_state'):
+        return ''
+    return vault_client.checkout_problem(number, client.checkout_state(number), again)
+
+
 def inside_parts(records):
     """The made parts and sub-assemblies that live only inside this design file and have a vault number, in tree
     order (ADR-184). Bought and customer parts never; a linked part is saved from its own design."""
@@ -160,13 +174,13 @@ def capture_inside(work, record, side_for, client, render_mode=''):
 
 
 def inside_rows(work, client):
-    """The Save to vault window's list of parts inside this file (ADR-184): [{number, description, state, problem}].
+    """The Save to vault window's list of parts inside this file (ADR-184): [{number, description, state, problem, url}].
     state: 'new' (not in sparkCAD), 'changed' (saved from inside a file before, and the model is another one now), 'same',
-    or 'linked' (sparkCAD has it from its own design)."""
+    or 'linked' (sparkCAD has it from its own design). url: its page in sparkCAD, when it must be checked out first."""
     from sheet2d.drawingfile import model_fingerprint
     out = []
     for row in load_inside(work.get('folder') or '')['rows']:
-        state, problem = 'new', row.get('problem') or ''
+        state, problem, url = 'new', row.get('problem') or '', ''
         origin = client.saved_inside(row['number'])
         if origin == '':
             state, problem = 'linked', ''
@@ -177,8 +191,11 @@ def inside_rows(work, client):
                 state = 'same' if mine and model_fingerprint(mine) == model_fingerprint(theirs) else 'changed'
             except (VaultError, OSError, TypeError) as e:
                 state, problem = 'changed', problem or 'could not be compared with sparkCAD (%s)' % _first_line(e)
+            if state == 'changed' and not problem:
+                problem = checkout_problem(client, row['number'], 'open this window again')
+                url = client.item_url(row['number']) if problem and hasattr(client, 'item_url') else ''
         out.append({'number': row['number'], 'description': row['description'] or row.get('name') or '',
-                    'state': state, 'problem': problem})
+                    'state': state, 'problem': problem, 'url': url})
     return out
 
 
@@ -195,6 +212,9 @@ def save_inside(work, numbers, client, parent):
                 raise package.PackageError(row['problem'])
             if client.saved_inside(number) == '':       # saved from its own design meanwhile: never written over
                 raise package.PackageError('sparkCAD has it from its own design')
+            held = checkout_problem(client, number)
+            if held:
+                raise package.PackageError(held)
             part = load_work(row['folder'])
             record = dict(handover_record(part), made_inside=parent, model_read=_model_read(part))
             files = {k: part[k] for k in ('step', 'bom_json', 'f3d') if part.get(k)}
@@ -218,8 +238,7 @@ def released_model(work, client):
     'step' is the released file. sparkCAD knows a model by its STEP file's bytes, and Fusion writes the time into every
     export: a save of the same model sends the released file again, so a drawing-only change keeps its letter (ADR-191)."""
     from sheet2d.drawingfile import same_model
-    step, records = work.get('step'), work.get('records') or [{}]
-    number = ((work.get('handover') or {}).get('part_number') or records[0].get('part_number') or '').strip()
+    step, number = work.get('step'), item_number(work)
     if not number or not step or not os.path.isfile(step) or not hasattr(client, 'released_model'):
         return None
     try:
@@ -331,15 +350,16 @@ def handover_record(work):
     if not step or not os.path.isfile(step):
         raise package.PackageError('the STEP for the vault was not written when the drawing was made; '
                                    'click SR Drawing in Fusion again')
-    kids = []
+    kids, size = [], None
     if bom and os.path.isfile(bom):
         with open(bom, encoding='utf-8') as f:
             sidecar = json.load(f)
         overrides = {r['id']: {'source': r.get('source_override') or '', 'kind': r.get('kind_override') or '',
-                               'pieces': r.get('pieces') or 1}
+                               'pieces': r.get('pieces') or 1, 'fastener_pn': r.get('fastener_pn') or ''}
                      for r in records}
         kids = ho.children_from_sidecar(sidecar, overrides)
-    return ho.build(records[0], step, files={'bom_json': bom} if bom else {}, children=kids,
+        size = ho.model_size(sidecar.get('totals'))
+    return ho.build(records[0], step, files={'bom_json': bom} if bom else {}, children=kids, size=size,
                     render_mode=work.get('render_mode') or '')
 
 
@@ -348,16 +368,19 @@ OPEN_ROOT = 'vault-work'
 
 
 def open_from_vault(client, part_number, root):
-    """Open from vault (ADR-112). sparkCAD checks the item out (a new change on a released item) and answers its
-    files and newest hand-over record; the editable drawing (.srdrawing) and the STEP it was drawn from come down
+    """Open from vault (ADR-112), for an item checked out to the engineer (ADR-200). sparkCAD answers its files and
+    newest hand-over record; the editable drawing (.srdrawing) and the STEP it was drawn from come down
     into <root>/<part number>/, each checked against its SHA-256. A folder already there is kept, renamed with the
-    time. Writes the work record Save to vault uses to check the item back in. Returns {work, drawing, step,
+    time. Writes the work record Save to vault uses. Returns {work, drawing, step,
     message}."""
     number = (part_number or '').strip().upper()
     if not part_numbers.is_vault_number(number):
         raise package.PackageError('type a vault part number, like PRT-0017')
     if client is None or not hasattr(client, 'open_item'):
         raise VaultUnavailable('no vault is set up (SR Drawing settings, vault.json)')
+    held = checkout_problem(client, number, 'open it again')
+    if held:
+        raise vault_client.NotCheckedOut(held)
     answer = client.open_item(number)
     handover = answer['handover']
     stored = {f.get('file_name'): f for f in answer['files'] if f.get('stored', True)}
@@ -388,10 +411,8 @@ def open_from_vault(client, part_number, root):
             json.dump(read['occurrences'], f)
     write_work(folder, {'records': (read or {}).get('records') or [], 'handover': handover, 'step': paths[step], 'bom_json': None, 'f3d': None,
                         'vault_item': item})
-    how = {'change started': 'a new change was started and checked out to you',
-           'checked out': 'checked out to you', 'already yours': 'already checked out to you'}
-    message = 'Opened %s from sparkCAD: %s. Save to vault checks it back in.' % (
-        number, how.get(answer.get('change'), 'checked out to you'))
+    message = 'Opened %s from sparkCAD, checked out to you. When you are done, press Save to vault, then check it in in ' \
+              'sparkCAD.' % number
     return {'work': folder, 'drawing': paths[source], 'step': paths[step], 'message': message}
 
 
@@ -435,6 +456,8 @@ def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=
     except VaultUnavailable as e:
         return {'folder': folder, 'handover': final, 'upload': None, 'message': str(e) + note}
     message = '%s is saved as work in progress.' % final['part_number']
+    if result.get('kept_out'):
+        message += ' It stays checked out to you.'
     pt = result.get('part_type') or {}
     if pt.get('status') == 'set' and pt.get('key') not in ('part', 'assembly'):     # the everyday types say nothing new
         message += ' Part type set in sparkCAD: %s.' % (pt.get('label') or pt.get('key'))
@@ -447,6 +470,10 @@ def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=
         message += ' Parts saved too: %s. Each still needs its own drawing: use From vault to start it.' % ', '.join(saved)
     if failed:
         message += ' Parts not saved: %s.' % '; '.join(failed)
+    changed = [n for n in result.get('changed_parts') or [] if n not in saved]
+    if changed:
+        message += ' Changed since their own last save to the vault: %s. Save them too, so the vault has the parts this ' \
+                   'assembly uses.' % ', '.join(changed)
     left = [n for n in result.get('unknown_children') or [] if n not in saved]
     here = [r['number'] for r in load_inside(work.get('folder') or '')['rows']]
     skipped, away = [n for n in left if n in here], [n for n in left if n not in here]

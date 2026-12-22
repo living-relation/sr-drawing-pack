@@ -1014,6 +1014,7 @@ class Session(object):
         if client is not None and getattr(client, 'live', lambda: True)():
             self._refresh_part_types(client)
             self._vault_note = self._newer_in_vault(client)
+            self._checkout = self._checkout_note(client)
             self._inside, self._inside_note = [], ''
             parts = flow.load_inside(self.work['folder']) if self.work else {'of': 0}
             if parts['of']:
@@ -1025,6 +1026,16 @@ class Session(object):
                 except vault_client.VaultError as e:
                     self._inside_note = 'The parts inside this file could not be checked: %s' % e
         return {}
+
+    def _checkout_note(self, client):
+        """For the Save to vault window: {'text', 'url'} when the item must be checked out in sparkCAD first (ADR-200)."""
+        from srdp_lifecycle import flow, vault_client
+        number = flow.item_number(self.work) if self.work else ''
+        try:
+            text = flow.checkout_problem(client, number)
+        except vault_client.VaultError:
+            text = ''                       # Save to vault asks again and says what is wrong
+        return {'text': text, 'url': client.item_url(number) if text and hasattr(client, 'item_url') else ''}
 
     def _newer_in_vault(self, client):
         """The line for the Save to vault window when sparkCAD's drawing is not the one this drawing came from."""
@@ -1093,6 +1104,10 @@ class Session(object):
         if not self.work:
             raise ValueError('this drawing was not made by SR Drawing from a Fusion design, so it has no model '
                              'to send to the vault; open the design in Fusion and click SR Drawing')
+        client = self._save_client(a)
+        refused = self._not_checked_out(client, flow.item_number(self.work))
+        if refused:
+            return {'vault': refused}
         self._first_rev()
         from sheet2d.revmarks import missing
         gaps = missing(DrawingDocument.from_dict(self.doc))
@@ -1115,7 +1130,6 @@ class Session(object):
         if lost:
             # ADR-135: a dimension whose model edge is gone would print a wrong size; fix it before the vault.
             raise ValueError('Not saved to the vault: %s' % '; '.join(lost))
-        client = self._save_client(a)
         was = flow.released_model(self.work, client) if client is not None else None
         from sheet2d.revmarks import open_letter
         letter = open_letter(d)
@@ -1135,6 +1149,8 @@ class Session(object):
             wanted.append('drawing_source')      # ADR-112: always sent, so Open from vault can bring it back
         shop = [p for p in a.get('shop_files') or [] if p] if self._kind() == 'PRT' else []
         wanted = [r for r in wanted if r not in package.OUTSIDE_ROLES]
+        if self._kind() in ('ASY', 'SUB') and 'parts_list' not in wanted:
+            wanted.append('parts_list')          # an assembly never goes without its parts list (ADR-200)
         attachments = package.by_role(shop)
         wanted += attachments
         files = {}
@@ -1167,6 +1183,8 @@ class Session(object):
         except vault_client.VaultUnavailable as e:
             self._session_gone(e)
             raise ValueError('Not saved to the vault: %s' % e)
+        except vault_client.NotCheckedOut as e:
+            return {'vault': self._refused_item(client, flow.item_number(work), str(e))}
         except (package.PackageError, vault_client.VaultError) as e:
             raise ValueError('Not saved to the vault: %s' % e)
         out = {'folder': res['folder'], 'message': res['message'] + note, 'uploaded': res['upload'] is not None}
@@ -1175,6 +1193,23 @@ class Session(object):
             self._vault_note = ''
             out.update(self._open_in_sparkcad(client, (res.get('handover') or {}).get('part_number')))
         return {'vault': out}
+
+    def _not_checked_out(self, client, number):
+        """The answer when this item is not the engineer's to change (ADR-200), None when it is. Asked before anything is
+        written: a refused save leaves the drawing as it was."""
+        from srdp_lifecycle import flow, vault_client
+        try:
+            problem = flow.checkout_problem(client, number)
+        except vault_client.VaultUnavailable as e:
+            self._session_gone(e)
+            raise ValueError('Not saved to the vault: %s' % e)
+        except vault_client.VaultError as e:
+            raise ValueError('Not saved to the vault: %s' % e)
+        return self._refused_item(client, number, problem) if problem else None
+
+    def _refused_item(self, client, number, problem):
+        """sparkCAD wants the item checked out first (ADR-200): say so and open it there, where that is one press."""
+        return dict({'message': problem, 'uploaded': False, 'opened': False}, **self._open_in_sparkcad(client, number))
 
     def _save_client(self, a):
         from srdp_lifecycle import vault_client
@@ -1187,8 +1222,8 @@ class Session(object):
             raise ValueError('Not saved to the vault: %s' % e)
 
     def _open_in_sparkcad(self, client, number):
-        """ADR-170: after a save the work goes on in sparkCAD (checklist, Submit), so its page opens on the item by
-        itself. Returns the address for the window's own button and whether a browser took it. The save is done
+        """ADR-170: after a save the work goes on in sparkCAD (check in, Submit), so its page opens on the item by
+        itself; also when the item must be checked out first (ADR-200). Returns the address for the window's own button and whether a browser took it. The save is done
         either way, so a browser that does not open is never an error."""
         url = client.item_url(number) if hasattr(client, 'item_url') else ''
         if not url:
@@ -1222,9 +1257,8 @@ class Session(object):
         return ''
 
     def _open_from_vault(self, a):
-        """Open from vault (T4a, ADR-112): sparkCAD checks the item out to the engineer; its .srdrawing and STEP
-        come down into a work folder and open here with the model, so views can be redrawn; Save to vault checks
-        it back in."""
+        """Open from vault (T4a, ADR-112): for an item checked out to the engineer (ADR-200), its .srdrawing and STEP
+        come down into a work folder and open here with the model, so views can be redrawn."""
         from sr_fusion_common import settings
         from srdp_lifecycle import flow, package, vault_client
         try:
@@ -1234,6 +1268,9 @@ class Session(object):
         except vault_client.VaultUnavailable as e:
             self._session_gone(e)
             raise ValueError('Not opened from the vault: %s' % e)
+        except vault_client.NotCheckedOut as e:
+            number = (a.get('part_number') or '').strip().upper()
+            return {'vault': self._refused_item(client, number, 'Not opened from the vault: %s' % e)}
         except (package.PackageError, vault_client.VaultError) as e:
             raise ValueError('Not opened from the vault: %s' % e)
         opened = docio.open_file(res['drawing'])
@@ -1325,14 +1362,16 @@ class Session(object):
         if not self.work:
             return None
         from sheet2d.annotate import PRINTED_WORDS
-        from srdp_lifecycle import flow, package, processnote
+        from srdp_lifecycle import flow, package, part_numbers, processnote
         ptype, types, process = self._part_type(), self._part_types(), self._process()
         printed = bool(process and PRINTED_WORDS.search(process['text'] or process['suggested']))
         return {'blocked': flow.name_problems(self.work),     # shown when the window opens, not after pressing
                 'rename': flow.rename_note(self.work),
                 'material_warning': processnote.material_warning(self._model_record(), printed),
                 'flags': flow.flags(self.work) + [n for n in [getattr(self, '_vault_note', '')] if n], 'roles': [[r, package.ROLE_LABELS[r]] for r in package.CHECKLIST_ROLES
-                                                          if r not in package.OUTSIDE_ROLES + ('drawing_source',)],
+                                                          if r not in package.OUTSIDE_ROLES + ('drawing_source', 'parts_list')],
+                'checkout': getattr(self, '_checkout', {'text': '', 'url': ''}),
+                'bought': part_numbers.counted_as_bought(self.work.get('records') or []),
                 'shop_files': {'answer': self._shop_files() or '', 'choices': [list(c) for c in package.SHOP_FILES]}
                 if self._kind() == 'PRT' else None,
                 'ticked': package.default_outputs(ptype, types),

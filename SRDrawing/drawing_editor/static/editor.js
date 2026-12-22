@@ -1652,10 +1652,21 @@ function vaultInside() {
   $('vault-inside-list').innerHTML = rows.map(function (r) {
     return '<label><input type="checkbox" data-inside="' + esc(r.number) + '"' + (r.problem ? '' : ' checked') + '> <b>' +
       esc(r.number) + '</b> ' + esc(r.description) + (r.state === 'changed' && !r.problem ? ' (model changed)' : '') +
-      (r.problem ? '<span class="bad">' + esc(r.problem) + '</span>' : '') + '</label>';
+      (r.problem ? '<span class="bad">' + esc(r.problem) + '</span>' : '') + '</label>' +
+      (r.url ? '<a class="inside-open" href="' + esc(r.url) + '" target="_blank" rel="noopener">Open ' + esc(r.number) + ' in sparkCAD</a>' : '');
   }).join('');
   $('vault-inside-note').textContent = note || (rows.length ? 'Each ticked part is saved as its own item and still needs ' +
     'its own drawing. ' : '') + (there ? there + (there === 1 ? ' part is' : ' parts are') + ' already in the vault and up to date.' : '');
+}
+
+// Parts that count as bought only because of their number: a part Spark makes can hide among them (ADR-200).
+function vaultBought() {
+  var rows = scene.vault.bought;
+  $('vault-bought').hidden = !rows.length;
+  $('vault-bought-head').textContent = rows.length === 1 ? '1 part counts as bought' : rows.length + ' parts count as bought';
+  $('vault-bought-list').innerHTML = rows.map(function (r) {
+    return '<li><b>' + esc(r.number) + '</b> ' + esc(r.name === r.number ? '' : r.name) + '</li>';
+  }).join('');
 }
 
 function shopAnswer(value) {
@@ -1711,10 +1722,12 @@ function openVault() {
     vaultAttach();
     vaultShop();
     vaultInside();
-    vaultMessage(v.blocked.length ? 'This cannot be saved to the vault yet. ' + (v.rename ? v.rename + '.' :
+    vaultBought();
+    vaultMessage(v.checkout.text ? v.checkout.text : v.blocked.length ? 'This cannot be saved to the vault yet. ' + (v.rename ? v.rename + '.' :
       'Fix it in Fusion, save the design, then click SR Drawing again.') + '\n' + v.blocked.slice(0, 5).join('\n') +
       (v.blocked.length > 5 ? '\nThe rest is in the Checks tab' : '') : '', true);
     vaultBusy(false);
+    vaultOpen(v.checkout.url);
     if (!$('vault-dialog').open) $('vault-dialog').showModal();
   });
 }
@@ -1733,6 +1746,11 @@ function vaultBusy(busy, done) {
   $('vault-open').hidden = true;
 }
 
+function vaultOpen(url) {
+  if (url) $('vault-open').href = url;
+  $('vault-open').hidden = !url;
+}
+
 function saveToVault() {
   var wanted = [];
   Array.prototype.forEach.call(document.querySelectorAll('[data-role]'), function (b) {
@@ -1747,13 +1765,11 @@ function saveToVault() {
     var sent = r.vault.uploaded;
     vaultMessage((sent ? '' : 'Not saved to the vault: ') +
       r.vault.message.replace(/^Not saved to the vault: /, '') +
-      (!r.vault.sparkcad_url ? '' : r.vault.opened ? '\nNext: finish the checklist and submit it in sparkCAD, open in your browser.' :
-        '\nNext: open it in sparkCAD, finish the checklist and submit it.'), !sent);
+      (!r.vault.sparkcad_url ? '' : !sent ? (r.vault.opened ? ' It is open in your browser.' : '') :
+        r.vault.opened ? '\nNext, in sparkCAD (open in your browser): check it in, then submit it.' :
+        '\nNext: open it in sparkCAD, check it in, then submit it.'), !sent);
     vaultBusy(false, sent);
-    if (r.vault.sparkcad_url) {                 // also there when the page opened: a closed tab is one click away
-      $('vault-open').href = r.vault.sparkcad_url;
-      $('vault-open').hidden = false;
-    }
+    vaultOpen(r.vault.sparkcad_url);            // also there when the page opened: a closed tab is one click away
   }, function (err) {
     vaultBusy(false);
     if (scene.locked) $('vault-dialog').close();       // the sign-in card is under this window
@@ -1860,7 +1876,7 @@ $('sm-ok').addEventListener('click', function () {
   smAnswer($('sm-ok').getAttribute('data-key'), picked.value);
 });
 
-// ---- Open from vault (T4a, ADR-112): check out of sparkCAD, download, open here ----
+// ---- Open from vault (T4a, ADR-112): download an item checked out to you, open it here ----
 var ov = {items: [], pick: '', ask: 0};
 
 function leaveUnsaved() {        // asked once another drawing is picked, not before the engineer has looked
@@ -1898,7 +1914,7 @@ function ovList() {
     return '<li role="presentation"><button type="button" role="option" data-number="' + esc(i.number) + '" aria-selected="' + (i.number === ov.pick) +
       '"><b>' + esc(i.number) + '</b><span title="' + esc(i.description) + '">' + esc(i.description) + '</span><span class="soft">' +
       (i.rev ? 'Rev ' + esc(i.rev) : '') + '</span><span class="soft">' +
-      (i.held_by ? 'Out: ' + esc(i.held_by) : i.drawing ? '' : 'No drawing yet') + '</span></button></li>';
+      (i.held_by ? 'Out: ' + esc(i.held_by) : !i.mine ? 'Not checked out' : i.drawing ? 'Yours' : 'Yours, no drawing yet') + '</span></button></li>';
   }).join('');
   $('open-vault-info').textContent = shown.length ? '' : 'Nothing found';
   $('open-vault-go').disabled = !ov.pick;

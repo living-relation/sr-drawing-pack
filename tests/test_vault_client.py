@@ -67,6 +67,9 @@ class _Vault(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def _pgerr_open(self, message):
+        return self._send(400, {'code': '22023', 'message': message, 'hint': 'open_item'})
+
     def _pgerr(self, code, message, status=400):
         return self._send(status, {'code': code, 'details': None, 'hint': None, 'message': message})
 
@@ -168,6 +171,9 @@ class _Vault(BaseHTTPRequestHandler):
             if pn not in S.issued:
                 return self._pgerr('22023', '%s was not issued by the vault' % pn)
             created = pn not in S.items
+            if not created and pn not in S.opened:
+                return self._pgerr_open('%s is not checked out to you. In sparkCAD, check it out, then save again.' % pn)
+            S.opened.add(pn)
             have = S.items.setdefault(pn, {})
             send, same = [], []
             for f in rec['files']:
@@ -186,7 +192,7 @@ class _Vault(BaseHTTPRequestHandler):
                          {'key': pt, 'status': 'refused', 'reason': 'Pick a part type from the list'} if pt else
                          {'status': 'unchanged'})
             return self._send(200, {'partType': part_type,
-                'partNumber': pn, 'itemId': 'item-' + pn, 'uploadId': 'up', 'created': created,
+                'partNumber': pn, 'itemId': 'item-' + pn, 'uploadId': 'up', 'created': created, 'keepsCheckOut': S.keeps,
                 'change': 'created' if created else 'checked out', 'send': send, 'unchanged': same, 'kept': kept,
                 'contains': [{'partNumber': c, 'itemId': 'item-' + c} for c in made if c in S.items],
                 'unknownChildren': [{'partNumber': c, 'issued': c in S.issued} for c in made if c not in S.items]})
@@ -200,8 +206,9 @@ class _Vault(BaseHTTPRequestHandler):
                     newest[fname] = path
             files = [{'file_name': n, 'path': p, 'stored': True, 'sha256': S.items[pn][n]}
                      for n, p in sorted(newest.items())]
-            change = 'already yours' if pn in S.opened else 'checked out'
-            S.opened.add(pn)
+            if pn not in S.opened:
+                return self._pgerr_open('%s is not checked out to you. In sparkCAD, check it out, then open it again.' % pn)
+            change = 'already yours'
             return self._send(200, {'partNumber': pn, 'itemId': 'item-' + pn, 'change': change, 'files': files,
                                     'handover': [r for r in S.records if r['part_number'] == pn][-1]})
         if name == 'is_app_admin':
@@ -209,6 +216,14 @@ class _Vault(BaseHTTPRequestHandler):
             return self._send(200, args.get('app_key') == 'spark_cad' and LEVELS.get(who) == 'appadmin')
         if name == 'scad_engine_release' and S.engine is not None:
             return self._send(200, S.engine)
+        if name == 'scad_checkout_state' and S.keeps:
+            pn = args['p_part_number']
+            return self._send(200, {'known': pn in S.items, 'rev': '', 'released': False, 'obsolete': False, 'held_by': '',
+                                    'change_open': pn in S.items, 'mine': pn in S.opened, 'fusion_file': 'urn:x'})
+        if name == 'scad_bundles':
+            return self._send(200, [
+                {'vault_id': p, 'working': {'files': []}, 'released': None, 'checked_out_by_me': p in S.opened}
+                for p in S.items if args['p_query'] in p])
         if name == 'scad_part_types':
             return self._send(200, {'can_edit': False, 'types': [
                 {'key': k, 'label': l, 'kinds': ['PRT'], 'files': [], 'position': 1, 'active': True, 'in_use': 0}
@@ -240,7 +255,7 @@ def server():
     S.calls, S.rpcs, S.records, S.checkins = [], [], [], []
     S.tokens, S.refresh, S.expired, S.n, S.expires_in = {}, {}, set(), 0, 3600
     S.counters, S.issued, S.max_number, S.items, S.pending, S.stored_bytes, S.refuse = {'PRT': 11}, {}, 9999, {}, {}, {}, {}
-    S.opened = set()
+    S.opened, S.keeps = set(), True
     S.missing = set()
     S.engine = None                                   # None: the server has no scad_engine_release() yet
     srv = HTTPServer(('127.0.0.1', 0), _Vault)
@@ -394,7 +409,7 @@ def _package(folder, number, children=(), files=None):
     return str(folder), record
 
 
-def test_upload_hands_the_record_over_as_is_sends_each_file_and_checks_in(server, tmp_path):
+def test_upload_hands_the_record_over_as_is_and_sends_each_file(server, tmp_path):
     v = _login(server)
     S.issued['ASY-0001'] = 'ASY'
     folder, record = _package(tmp_path / 'ASY-0001', 'ASY-0001')
@@ -402,11 +417,61 @@ def test_upload_hands_the_record_over_as_is_sends_each_file_and_checks_in(server
     assert S.records == [record]                                          # the hand-over record, untouched
     assert sorted(p.rsplit('/', 1)[-1] for p in S.stored_bytes) == ['ASY-0001.pdf', 'ASY-0001.step']
     assert S.items['ASY-0001'] == {e['name']: e['sha256'] for e in record['files']}
-    assert S.checkins == [('item-ASY-0001', 'Saved from SR Drawing')]
-    assert [n for n, _a in S.rpcs] == ['scad_addin_save', 'scad_file_stored', 'scad_file_stored', 'scad_checkin']
+    assert S.checkins == [] and result['kept_out']                         # it stays the engineer's (ADR-200)
+    assert [n for n, _a in S.rpcs] == ['scad_addin_save', 'scad_file_stored', 'scad_file_stored']
     assert result['status'] == 'in work' and result['part_number'] == 'ASY-0001' and result['created']
     assert result['item_id'] == 'item-ASY-0001' and result['files'] == ['ASY-0001.step', 'ASY-0001.pdf']
     assert result['unknown_children'] == [] and result['kept'] == []
+
+
+def test_an_older_sparkcad_still_gets_its_check_in(server, tmp_path):
+    v = _login(server)
+    S.issued['PRT-0001'], S.keeps = 'PRT', None
+    v.upload(*_package(tmp_path / 'PRT-0001', 'PRT-0001'))
+    assert S.checkins == [('item-PRT-0001', 'Saved from SR Drawing')]
+
+
+def test_sparkcads_own_refusal_says_where_to_go_on(server, tmp_path):
+    """ADR-200: the vault is the lock. Its words come through as they are, marked so the editor opens the item."""
+    v = _login(server)
+    S.issued['PRT-0001'], S.items['PRT-0001'] = 'PRT', {}
+    with pytest.raises(vc.NotCheckedOut) as e:
+        v.upload(*_package(tmp_path / 'PRT-0001', 'PRT-0001'))
+    assert str(e.value) == 'PRT-0001 is not checked out to you. In sparkCAD, check it out, then save again.'
+    assert S.stored_bytes == {} and S.checkins == []
+
+
+def test_check_out_state_comes_in_one_call_or_from_an_older_sparkcads_list(server):
+    v = _login(server)
+    S.items['PRT-0001'] = {}
+    S.opened.add('PRT-0001')
+    assert v.checkout_state(' prt-0001 ')['fusion_file'] == 'urn:x' and [n for n, _a in S.rpcs] == ['scad_checkout_state']
+    S.keeps = None
+    old = v.checkout_state('PRT-0001')
+    assert old['known'] and old['mine'] and old['fusion_file'] == '' and S.rpcs[-1][0] == 'scad_bundles'
+
+
+def test_who_may_change_an_item(monkeypatch):
+    """ADR-200: only the engineer who has the open change checked out; a new number is free."""
+    monkeypatch.setattr(vc.HttpVault, '_rpc', lambda _s, name, _a: (_ for _ in ()).throw(
+        vc.VaultUnavailable('it has no %s call yet' % name)))
+    v, item = vc.HttpVault('http://vault.test'), {'vault_id': 'PRT-0001', 'rev': 'A', 'released': {'files': []}}
+    monkeypatch.setattr(v, '_item', lambda _n: item)
+
+    def says(**more):
+        state = dict(item, **more)
+        monkeypatch.setattr(v, '_item', lambda _n: state)
+        return vc.checkout_problem('PRT-0001', v.checkout_state('PRT-0001'))
+    change = {'files': []}
+    assert says() == ''.join(['PRT-0001 has no open change. In sparkCAD, start a change (that checks it out to you), ',
+                              'then save again.'])
+    assert says(working=change).startswith('PRT-0001 is not checked out to you. In sparkCAD, check it out')
+    assert says(working=change, checked_out_by_name='A. Engineer') == 'PRT-0001 is checked out to A. Engineer.'
+    assert says(working=change, checked_out_by_me=True, checked_out_by_name='Me') == ''
+    assert says(obsolete=True) == 'PRT-0001 is obsolete in sparkCAD.'
+    monkeypatch.setattr(v, '_item', lambda _n: None)
+    assert v.checkout_state('PRT-0002')['known'] is False
+    assert vc.checkout_problem('PRT-0002', v.checkout_state('PRT-0002')) == ''
 
 
 def test_a_second_save_sends_only_what_changed(server, tmp_path):
@@ -438,6 +503,7 @@ def test_files_the_vault_keeps_from_before_are_named(server, tmp_path):
     v = _login(server)
     S.issued['PRT-0001'] = 'PRT'
     S.items['PRT-0001'] = {'PRT-0001 notes.pdf': 'x'}
+    S.opened.add('PRT-0001')
     folder, record = _package(tmp_path / 'PRT-0001', 'PRT-0001')
     assert v.upload(folder, record)['kept'] == ['PRT-0001 notes.pdf']
 
@@ -457,11 +523,12 @@ def test_a_part_saved_from_inside_an_assembly_says_so_and_can_be_told_apart(serv
     v = _login(server)
     S.issued['PRT-0001'] = 'PRT'
     folder, record = _package(tmp_path / 'PRT-0001', 'PRT-0001')
+    S.keeps = None
     v.upload(folder, dict(record, made_inside='ASY-0001'))
     assert S.checkins == [('item-PRT-0001', 'Saved from inside ASY-0001')]
 
     def says(*comments):
-        history = [{'action': 'Check in', 'comment': c} for c in comments] + [{'action': 'Create', 'comment': ''}]
+        history = [{'action': 'Check in', 'comment': ''}] + [{'action': 'Save', 'comment': c} for c in comments] + [{'action': 'Create', 'comment': ''}]
         monkeypatch.setattr(v, '_item', lambda _n: {'vault_id': 'PRT-0001', 'history': history})
         return v.saved_inside('PRT-0001')
     assert says('fixed a file', 'Saved from inside ASY-0001') == 'ASY-0001'          # newest first
@@ -559,7 +626,7 @@ def test_open_item_asks_sparkcad_for_the_number_and_returns_its_answer(server, t
     v.upload(folder, record)
     out = v.open_item(' prt-0001 ')
     assert S.rpcs[-1] == ('scad_addin_open', {'p_part_number': 'PRT-0001'})
-    assert out['change'] == 'checked out' and out['handover'] == record
+    assert out['change'] == 'already yours' and out['handover'] == record
     assert sorted(f['file_name'] for f in out['files']) == ['PRT-0001.pdf', 'PRT-0001.step']
 
 
@@ -658,6 +725,6 @@ def test_open_from_vault_lists_the_items_to_pick_from(monkeypatch):
     monkeypatch.setattr(v, '_rpc', rpc)
     got = v.items()
     assert asked == [('scad_bundles', {'p_query': ''})]
-    assert got == [{'number': 'ASY-0003', 'rev': 'B', 'drawing': False, 'description': '', 'held_by': 'A. Engineer'},
-                   {'number': 'PRT-0001', 'rev': 'A', 'drawing': True, 'description': 'PLATE', 'held_by': ''},
-                   {'number': 'PRT-0009', 'rev': '', 'drawing': True, 'description': '', 'held_by': ''}]
+    assert got == [{'number': 'ASY-0003', 'rev': 'B', 'drawing': False, 'description': '', 'mine': False, 'held_by': 'A. Engineer'},
+                   {'number': 'PRT-0001', 'rev': 'A', 'drawing': True, 'description': 'PLATE', 'mine': False, 'held_by': ''},
+                   {'number': 'PRT-0009', 'rev': '', 'drawing': True, 'description': '', 'mine': True, 'held_by': ''}]
