@@ -12,6 +12,7 @@ from .vault_client import VaultError, VaultUnavailable
 KINDS = ('PRT', 'SUB', 'ASY', 'CBL', 'WIR')
 SOURCES = ('made', 'bought', 'customer')
 PN_RE = re.compile(r'^(PRT|SUB|ASY|CBL|WIR)-(\d{4,})$')
+SHAPE_NUMBER_RE = re.compile(r'^(?:solid|compound|compsolid|shell)$', re.I)     # a STEP import's stand-in number
 FUSION_STAMP_RE = re.compile(r'^\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}-\d{3}$')
 # A Fusion file / component name that carries its part number and description (ADR-090): "PRT-0012 BRACKET, MOTOR"
 # (space, Daniel's 2026-11-19 rule), also read with "_" or ";" ("FH-201_Flange"). A rev on the end ("_revA") is split
@@ -40,9 +41,11 @@ def kind_of_number(part_number):
 
 def is_blank(part_number, name):
     """No part number typed. Fusion fills one in by itself: the component name, or (new components, seen live on
-    2026-11-30) a creation time stamp like 2026-11-30-08-01-52-630. Both count as blank."""
+    2026-11-30) a creation time stamp like 2026-11-30-08-01-52-630. An imported STEP brings the shape word SOLID or
+    COMPOUND, or its own name with " (1)" (ADR-174). All count as blank."""
     value = (part_number or '').strip()
-    return not value or value == (name or '').strip() or bool(FUSION_STAMP_RE.match(value))
+    return (not value or value == (name or '').strip() or bool(FUSION_STAMP_RE.match(value))
+            or bool(SHAPE_NUMBER_RE.match(value)) or re.sub(r'\s*\(\d+\)$', '', value) == (name or '').strip())
 
 
 def parse_name(name):
@@ -83,7 +86,8 @@ def with_name_fields(records):
         parsed = None if rec.get('fastener_pn') or is_hardware(rec.get('name') or '') else parse_name(rec.get('name'))
         if parsed:
             rec['name_rev'] = parsed['rev']
-            if is_blank(rec.get('part_number'), rec.get('name')):
+            number = (rec.get('part_number') or '').strip()
+            if is_blank(number, rec.get('name')) or (number == parsed['pn'] and not is_vault_number(number)):
                 rec['part_number'] = parsed['pn']
                 rec['number_from_name'] = True
             if not (rec.get('description') or '').strip() and parsed['desc']:
@@ -123,7 +127,10 @@ def classify(rec):
         kind = rec.get('kind_override') or ''
         if kind not in KINDS:
             kind = kind_of_number(number) or default_kind(bool(rec.get('is_root')), bool(rec.get('has_children')))
-    return {'source': source, 'kind': kind, 'needs_number': source == 'made' and blank, 'blank': blank}
+    # An old number of ours in the name ("FH-201") is shown until the vault gives a real one: sparkCAD holds no item
+    # without a vault number, so a drawing that kept it could never be saved there (ADR-174).
+    old = bool(rec.get('number_from_name')) and not is_vault_number(number)
+    return {'source': source, 'kind': kind, 'needs_number': source == 'made' and (blank or old), 'blank': blank}
 
 
 def bom_cells(rec):
@@ -150,7 +157,7 @@ def bom_cells(rec):
 
 
 def plan(records):
-    """The made components with a blank number, in tree order, each with its kind: what SR Drawing numbers automatically."""
+    """The made components with no vault number, in tree order, each with its kind: what SR Drawing numbers automatically."""
     rows = []
     for rec in records:
         c = classify(rec)

@@ -52,7 +52,9 @@ def _rec(name, pn='', desc='', **kw):
 def test_blank_fields_are_filled_from_the_name_and_count_as_made():
     rec = with_name_fields([_rec('FH-201_Flange_revA')])[0]
     assert rec['part_number'] == 'FH-201' and rec['description'] == 'Flange' and rec['number_from_name']
-    assert classify(rec)['source'] == 'made' and not classify(rec)['needs_number']
+    assert classify(rec)['source'] == 'made' and classify(rec)['needs_number']    # an old number: ADR-174
+    typed = with_name_fields([_rec('FH-201_Flange_revA', 'FH-201')])[0]
+    assert classify(typed)['source'] == 'made' and classify(typed)['needs_number']
     assert bom_cells(rec) == {'pn': 'FH-201', 'desc': 'Flange', 'mfr': '', 'mat': '6061-T6'}
 
 
