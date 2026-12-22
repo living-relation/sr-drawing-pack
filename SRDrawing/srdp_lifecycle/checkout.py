@@ -14,7 +14,7 @@ from .vault_client import checkout_problem
 SAVES = frozenset((
     'PLM360SaveCommand', 'SaveDocumentCommand', 'PLM360SaveAsLatestCommand', 'PLM360SaveAsLatestOnQATCommand',
     'SaveMigratedDocumentsCmd', 'SaveComputedStateCommand', 'SaveBOMDataCmd', 'CreateVersionCommand',
-    'CreateVersionCommandFromCtxMenu', 'DashboardCreateMilestoneCommand', 'DisableReadOnlyCmd'))
+    'CreateVersionCommandFromCtxMenu', 'DashboardCreateMilestoneCommand'))
 SAVE_AS = 'PLM360SaveAsCommand'
 # Toolbar panels whose buttons change the model, by the word in the panel's id. Asked from Fusion, so a new tool counts.
 EDIT_PANEL = re.compile(r'Create|Modify|Assemble|Assembly|Construct|Insert|Configure|Snapshot|Primitive|Symmetry|Refold|'

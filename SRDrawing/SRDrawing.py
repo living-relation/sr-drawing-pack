@@ -365,7 +365,6 @@ def _start_lock(app, ui):
                             busy=lambda: _pending is not None)
     _watch(app.registerCustomEvent(vault_lock.EVENT), adsk.core.CustomEventHandler,
            lambda args: _lock.answered(json.loads(args.additionalInfo)))
-    _watch(app.documentOpened, adsk.core.DocumentEventHandler, lambda args: _lock.opened(args.document))
     _watch(app.documentActivated, adsk.core.DocumentEventHandler, lambda args: _lock.came_up())
     _watch(ui.commandStarting, adsk.core.ApplicationCommandEventHandler, lambda args: _lock.starting(args))
 

@@ -79,7 +79,7 @@ def stopped(lock, command):
 
 
 @pytest.mark.parametrize('command, panels, said', [
-    ('PLM360SaveCommand', (), 'save'), ('PLM360SaveAsLatestCommand', (), 'save'), ('DisableReadOnlyCmd', (), 'save'),
+    ('PLM360SaveCommand', (), 'save'), ('PLM360SaveAsLatestCommand', (), 'save'),
     ('Extrude', ('SolidCreatePanel',), 'edit'), ('FusionDragComponentsCommand', (), 'edit'), ('DeleteCommand', (), 'edit'),
     ('FusionDcFilletEditCommand', (), 'edit'), ('SketchActivate', (), 'edit'), ('FusionRollCommand', (), 'edit'),
     ('UnsuppressJointOccurrenceCmd', (), 'edit'), ('srFastenerInsertCmd', (), 'edit'), ('GetLatestCmd', (), 'edit'),
@@ -147,9 +147,9 @@ def test_a_part_edited_in_place_needs_its_own_check_out():
 def test_the_state_is_shown_when_a_model_comes_up():
     lock = make(Design(), {'PRT-0034': RELEASED})
     lock.answered({'number': 'PRT-0034', 'state': RELEASED})
-    assert lock.ui.statusMessage.startswith('LOCKED: PRT-0034 has no open change') and lock.ran == ['EnableReadOnlyCmd']
+    assert lock.ui.statusMessage.startswith('LOCKED: PRT-0034 has no open change')
     lock.answered({'number': 'PRT-0034', 'state': MINE})
-    assert lock.ui.statusMessage == 'PRT-0034 is checked out by you.' and lock.ran[1:] == ['DisableReadOnlyCmd']
+    assert lock.ui.statusMessage == 'PRT-0034 is checked out by you.'
     assert 'checked out to Ana' in checkout.problem('PRT-0034', dict(RELEASED, held_by='Ana'))
 
 

@@ -1,8 +1,9 @@
 """The Fusion side of ADR-201: a vault model is locked until the engineer has it checked out in sparkCAD.
 
-When a vault model is opened, sparkCAD is asked in the background who has it. Locked: Fusion's own "Read-Only For Me" is
-turned on, so its Read-Only label shows on top of the model, and the status bar says why. A command that would change or
-save the model is stopped before it runs; sparkCAD is asked again first, so a check-out made a moment ago counts at once.
+When a vault model is opened, sparkCAD is asked in the background who has it, and Fusion's status bar says how it
+stands. A command that would change or save a locked model is stopped before it runs, with the reason; sparkCAD is asked
+again first, so a check-out made a moment ago counts at once. Fusion's own "Read-Only For Me" is not used: it opens a box
+each time that says changes are fine, they just cannot be saved.
 Save As always works: the design carries the file it belongs to (lifecycle_fusion.stamp), so the copy is known as a copy.
 
 No adsk import at the top: tests pass stand-ins. Everything that touches Fusion runs in its main thread; only the
@@ -31,7 +32,6 @@ class Lock(object):
         self.states = checkout.States()
         self.numbers = {}       # {Fusion file id: its number}: reading one from Fusion takes 0.7 s
         self.asking = set()
-        self.read_only = set()  # Fusion file ids this add-in made read-only
         self.panels = None
         self.said = []          # messages waiting for the command to be over
         self.post = lambda what: self.app.fireCustomEvent(EVENT, json.dumps(what))
@@ -144,12 +144,6 @@ class Lock(object):
             lifecycle_fusion.stamp(design, number, replaces=True)
 
     # ---- Fusion's events ----
-    def opened(self, document):
-        """Fusion forgets Read-Only For Me when a design is closed."""
-        design = _safe(lambda: self.design_of(document))
-        if design is not None:
-            self.read_only.discard(lifecycle_fusion.raw_file_id(design))
-
     def came_up(self):
         """A model was opened or came to the front."""
         design = self._active()
@@ -170,7 +164,6 @@ class Lock(object):
             return
         free, number, why = self.free(design)
         state = self.states.get(number)[0] or {}
-        self._read_only(design, not free)
         if copy or (free and self._other_file(design, state)):
             self._status('This is a copy of %s: free to edit. Click SR Drawing to give it its own number.' % number)
         elif not free:
@@ -195,7 +188,7 @@ class Lock(object):
             self.said.append((kind, number, why))
             self.post({})
             return
-        if kind == 'save' and command != 'DisableReadOnlyCmd':
+        if kind == 'save':
             self._mark_before_save()
 
     def _touched(self, kind):
@@ -238,15 +231,6 @@ class Lock(object):
                     _safe(lambda: walk(panel.controls, panel.id))
             self.panels = found
         return self.panels
-
-    def _read_only(self, design, on):
-        """Fusion's own Read-Only For Me, only where this add-in turned it on."""
-        here = lifecycle_fusion.raw_file_id(design)
-        if not here or on == (here in self.read_only):
-            return
-        name = 'EnableReadOnlyCmd' if on else 'DisableReadOnlyCmd'
-        if _safe(lambda: self.ui.commandDefinitions.itemById(name).execute()):
-            (self.read_only.add if on else self.read_only.discard)(here)
 
     def _status(self, text):
         _safe(lambda: setattr(self.ui, 'statusMessage', text))
