@@ -32,7 +32,8 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - Rev type sets the tools (ADR-153): a clerical rev (C.01) is a drawing-only change (no fit, form, function, BOM
   part number, quantity, material or finish change): no rev-log row and no rev markers. A letter rev (New Rev) adds
   the row and opens the rev-marker tool, which the engineer turns on and off as often as needed until sparkCAD
-  approves it. sparkCAD refuses Submit when the drawing's and the model's rev letters differ.
+  approves it. sparkCAD refuses Submit when the drawing's and the model's rev letters differ. New rev is refused while the model is
+  the released one, and a started rev has a Remove button until it is approved (ADR-191).
 - Tolerance block bottom centre-left. Notes block bottom left, numbered, upper case.
 - Note flags: a numbered flag whose leader tip sits on a thing in a view; its number is a note on the same sheet
   (ADR-098).

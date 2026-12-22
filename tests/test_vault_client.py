@@ -429,7 +429,7 @@ def test_a_file_changed_after_the_package_was_built_is_not_sent(server, tmp_path
     folder, record = _package(tmp_path / 'PRT-0001', 'PRT-0001')
     with open(os.path.join(folder, 'PRT-0001.pdf'), 'ab') as f:
         f.write(b'edited')
-    with pytest.raises(vc.VaultError, match='PRT-0001.pdf changed after the package was built'):
+    with pytest.raises(vc.VaultError, match='PRT-0001.pdf changed while it was being sent. Click Save'):
         v.upload(folder, record)
     assert not any(p.endswith('PRT-0001.pdf') for p in S.stored_bytes) and S.checkins == []
 
@@ -507,7 +507,7 @@ def test_an_answer_that_does_not_name_the_package_is_refused(server, tmp_path, m
     v = _login(server)
     folder, record = _package(tmp_path / 'ASY-0001', 'ASY-0001')
     monkeypatch.setattr(v, '_rpc', lambda *a, **k: {'partNumber': 'ASY-0002'})
-    with pytest.raises(vc.VaultError, match='does not name it'):
+    with pytest.raises(vc.VaultError, match='ASY-0001 is not named in it.*Try again'):
         v.upload(folder, record)
 
 
