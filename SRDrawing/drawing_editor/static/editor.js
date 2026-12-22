@@ -50,8 +50,8 @@ function showError(err) {
     $('signin-msg').className = 'muted bad';
     return;
   }
-  var el = $('status');
-  el.textContent = err.message || String(err);
+  var el = $('status'), text = err.message || String(err);
+  el.textContent = text.charAt(0).toUpperCase() + text.slice(1);
   el.className = 'bad';
 }
 
@@ -530,6 +530,7 @@ function badge(name, n) {
 }
 
 function sidebar() {
+  $('delete-view').disabled = !(picks.length || singlePick());
   var picked = ['view-tools', 'dim-tools', 'note-tools', 'weld-tools', 'rev-mark-tools', 'many-tools'].some(function (id) { return !$(id).hidden; });
   $('props-none').hidden = picked;
   if (side.picked && !picked && side.tab === 'props') tabBack();
@@ -1192,7 +1193,6 @@ function viewPanel() {
       b.disabled ? 'This view has no projected views' : 'Projected view ' + SIDE_WORD[to] + ' ' + f.label;
   });
   $('break-link').disabled = !f || !f.link.linked;
-  $('delete-view').disabled = !f;
   secTools(f);
   detTools(f);
   if (!f) return;
@@ -2058,7 +2058,10 @@ $('ex-undo-line').addEventListener('click', function () {
 $('view-real-threads').addEventListener('change', function () {
   run('set_real_threads', {id: scene.selected_view, on: $('view-real-threads').checked});
 });
-$('delete-view').addEventListener('click', function () { run('delete_view', {id: scene.selected_view}); });
+// Delete on the ribbon is the Delete key: whatever is selected, one thing or several (ADR-190).
+$('delete-view').addEventListener('click', function () {
+  document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Delete', bubbles: true}));
+});
 $('apply-lines').addEventListener('click', function () {
   var opts = {min_line_mm: $('min-line').value, small_feature_mm: $('small-feature').value};
   if (String(scene.views.small_part_pct) !== $('small-part').value) opts.small_part_pct = $('small-part').value;
@@ -2193,6 +2196,7 @@ function dimPanel() {
   if (dim) {
     $('dim-alt').value = dim.alt_units || '';
     $('dim-dec').value = dim.decimals == null ? '' : dim.decimals;
+    $('dim-alt-dec').disabled = !dim.alt_units;
     $('dim-alt-dec').value = dim.alt_decimals == null ? '' : dim.alt_decimals;
   }
 }

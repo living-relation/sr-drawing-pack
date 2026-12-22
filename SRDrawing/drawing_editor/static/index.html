@@ -446,18 +446,16 @@
     <button type="button" data-side="left"><svg class="ic"><use href="#i-left"/></svg><span>Left</span></button>
     <button type="button" data-side="right"><svg class="ic"><use href="#i-right"/></svg><span>Right</span></button>
   </div>
-  <div id="sec-new" class="group" data-name="Section view">
+  <div id="sec-new" class="group" data-name="Section and detail">
     <button type="button" data-sec="h" title="Horizontal cut across the whole view: click once"><svg class="ic"><use href="#i-sec-h"/></svg><span>Horizontal</span></button>
     <button type="button" data-sec="v" title="Vertical cut across the whole view: click once"><svg class="ic"><use href="#i-sec-v"/></svg><span>Vertical</span></button>
     <button type="button" data-sec="a" title="Cut at any angle: click two points. Shift: 15 degree steps"><svg class="ic"><use href="#i-sec-a"/></svg><span>Auxiliary</span></button>
     <button type="button" data-sec="s" title="Stepped (offset) cut: click its corners. Double-click or Enter ends it"><svg class="ic"><use href="#i-sec-s"/></svg><span>Stepped</span></button>
-  </div>
-  <div class="group" data-name="Detail view">
     <button id="detail-tool" type="button" disabled><svg class="ic"><use href="#i-detail"/></svg><span>Detail</span></button>
   </div>
-  <div class="group" data-name="Selected view">
+  <div class="group" data-name="Selected">
     <button id="break-link" type="button" title="Break alignment: the view moves freely"><svg class="ic"><use href="#i-unlink"/></svg><span>Break link</span></button>
-    <button id="delete-view" type="button" title="Delete view (Delete key)"><svg class="ic"><use href="#i-trash"/></svg><span>Delete</span></button>
+    <button id="delete-view" type="button" title="Delete what is selected (Delete key)"><svg class="ic"><use href="#i-trash"/></svg><span>Delete</span></button>
   </div>
   <div class="group" data-name="Revisions">
     <button id="new-rev" type="button" title="Start a change: adds the next rev-log row with today's date (a draft date until sparkCAD approves it) and your initials, then turns on the rev marker"><svg class="ic"><use href="#i-new-rev"/></svg><span>New rev</span></button>
@@ -851,7 +849,7 @@
     <div id="weld-form">
       <label for="weld-kind">Weld</label><select id="weld-kind"></select>
       <label for="weld-side">Side</label><select id="weld-side" title="Arrow side prints below the line, other side above"></select>
-      <label for="weld-size" title="z leg length, a throat, s depth of a butt weld">Size</label><span><select id="weld-letter"></select> <input id="weld-size" type="number" min="0" step="any"></span>
+      <label for="weld-size" title="z leg length, a throat, s depth of a butt weld">Size</label><span><select id="weld-letter" aria-label="Size letter"></select> <input id="weld-size" type="number" min="0" step="any"></span>
       <label for="weld-other" data-weld="both" title="Leave blank when both sides are the same">Other side size</label><input id="weld-other" data-weld="both" type="number" min="0" step="any">
       <label for="weld-length" title="Leave blank to weld the whole joint">Length</label><input id="weld-length" type="number" min="0" step="any">
       <label for="weld-count" title="Intermittent weld: how many">Number of welds</label><input id="weld-count" type="number" min="1" step="1">
