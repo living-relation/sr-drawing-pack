@@ -368,6 +368,7 @@ def _start_lock(app, ui):
     _watch(app.documentActivated, adsk.core.DocumentEventHandler, lambda args: _lock.came_up())
     _watch(app.documentSaved, adsk.core.DocumentEventHandler, lambda args: _lock.came_up())      # after Save As the copy is in front
     _watch(ui.commandStarting, adsk.core.ApplicationCommandEventHandler, lambda args: _lock.starting(args))
+    vault_lock._safe(_lock.came_up)         # the model that is in front already
 
 
 def _stop_lock(app):
