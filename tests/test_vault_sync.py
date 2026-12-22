@@ -66,3 +66,15 @@ def test_a_part_number_fusion_would_not_take_stops_the_save_and_names_the_click(
     (line,) = flow.vault_blockers({'records': recs})
     assert 'stays PRT-0034' in line and 'Remove from shared part number' in line
     assert part_numbers.shared_notes([dict(recs[0], fusion_number='2026-10-05-15-28-15-864')]) == []
+
+
+def test_a_linked_bought_part_with_its_makers_number_never_stops_the_save():
+    """An off-the-shelf part is a Fusion file of its own with the maker's number and no Spark number: listed as bought,
+    no vault item, no material or file-name check. Without any number it is asked for, and the message says how."""
+    root = dict(id='r', name='ASY-0001 FRAME', part_number='ASY-0001', description='FRAME', is_root=True, has_children=True)
+    rail = dict(id='m', name='MGN12H Linear Carriage', part_number='MGN12H', description='', is_linked=True, material='')
+    assert part_numbers.classify(part_numbers.with_name_fields([root, rail])[1])['source'] == 'bought'
+    assert flow.vault_blockers({'records': [root, rail]}) == []
+    assert part_numbers.counted_as_bought([root, rail]) == [{'name': 'MGN12H Linear Carriage', 'number': 'MGN12H'}]
+    (line,) = flow.vault_blockers({'records': [root, dict(rail, part_number='', material='Steel')]})
+    assert "A bought part: type its maker's number in Fusion's Part Number" in line

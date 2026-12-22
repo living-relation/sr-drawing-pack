@@ -209,7 +209,7 @@ def load_work(work):
 
 
 LINKED_NO_NUMBER = ('a linked part with no vault number yet. Open its own design, click SR Drawing, press Rename and save '
-                    'it to the vault')
+                    "it to the vault. A bought part: type its maker's number in Fusion's Part Number instead")
 
 
 HYBRID = 2                      # Fusion's DesignIntentTypes: 0 Part, 1 Assembly, 2 Hybrid
