@@ -115,7 +115,8 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
   Daniel says so) and CI is green, with a merge commit (never squash or rebase). The integration branch is never
   deleted; right after the merge, refresh it from `main` (`git fetch origin main && git merge origin/main`, push) and
   open the next batched PR when new work lands. Whoever touches the repo keeps the batched PR green
-  (workstation `pr-ci-guard`).
+  (workstation `pr-ci-guard`). GitHub refuses a merge into `main` until its required checks pass; never rename a required
+  job without changing that ruleset first (ADR-171).
 
 ## Scope
 - This repo is only the drawing generator: make rule-following drawings, give the editing features, and

@@ -29,8 +29,8 @@ def _dot(a, b):
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
 
-def _round_faces(solid):
-    """Cylinder and cone faces on an X, Y or Z axis: dict per face (kind, r, axis, d, base, t0, t1, span, half,
+def _round_faces(solid, tilted=False):
+    """Cylinder and cone faces on an X, Y or Z axis (tilted: on any other axis, axis None): dict per face (kind, r, axis, d, base, t0, t1, span, half,
     concave)."""
     from OCP.Bnd import Bnd_Box
     from OCP.BRepAdaptor import BRepAdaptor_Surface
@@ -62,9 +62,9 @@ def _round_faces(solid):
         ax = geom.Axis()
         loc = (ax.Location().X(), ax.Location().Y(), ax.Location().Z())
         name = _axname((ax.Direction().X(), ax.Direction().Y(), ax.Direction().Z()))
-        if name is None:
+        if (name is None) != tilted:
             continue
-        d = AXES[name]
+        d = AXES[name] if name else (ax.Direction().X(), ax.Direction().Y(), ax.Direction().Z())
         base = tuple(loc[i] - _dot(loc, d) * d[i] for i in range(3))
         u0, u1, v0, v1 = BRepTools.UVBounds_s(face)
         box = Bnd_Box()
@@ -102,7 +102,7 @@ def analyze(solid):
             groups.append([face])
     holes = []
     for g in groups:
-        inward = [f for f in g if f['kind'] == 'cone' or f['concave']]
+        inward = [f for f in g if f['concave']]     # a cone facing out is a chamfer on the boss round the hole
         cyls = [f for f in inward if f['kind'] == 'cyl']
         if not cyls:
             continue
@@ -135,6 +135,23 @@ def analyze(solid):
         h['dia'] = 2 * rmin
         holes.append(h)
     return holes
+
+
+def tilted_holes(solid):
+    """How many holes run along no X, Y or Z axis: no flat view shows one round, so none gets a callout. Steps of one
+    hole count once; an inside corner is no hole."""
+    found = []
+    for f in _round_faces(solid, tilted=True):
+        if f['kind'] != 'cyl' or not f['concave']:
+            continue
+        for g in found:
+            off = [f['base'][i] - g['base'][i] for i in range(3)]
+            if abs(_dot(f['d'], g['d'])) > 1 - 1e-6 and math.sqrt(_dot(off, off)) < COAXIAL_MM:
+                g['span'][round(f['r'], 3)] = g['span'].get(round(f['r'], 3), 0.0) + f['span']
+                break
+        else:
+            found.append({'d': f['d'], 'base': f['base'], 'span': {round(f['r'], 3): f['span']}})
+    return sum(1 for g in found if max(g['span'].values()) > 2 * math.pi - 0.05)
 
 
 def round_faces_of(step):

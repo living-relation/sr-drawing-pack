@@ -146,11 +146,8 @@ def _bbox(line):
         (cx, cy), r = line['c'], max(line['rx'], line['ry'])
         return (cx - r, cy - r, cx + r, cy + r)
     if line['kind'] == 'arc':
-        from sheet2d.engines.curves import arc_points
-        pts = arc_points(line, 16)
-        xs = [p[0] for p in pts]
-        ys = [p[1] for p in pts]
-        return (min(xs), min(ys), max(xs), max(ys))
+        from sheet2d.engines.curves import arc_box
+        return arc_box(line)
     xs = [p[0] for p in line['pts']]
     ys = [p[1] for p in line['pts']]
     return (min(xs), min(ys), max(xs), max(ys))

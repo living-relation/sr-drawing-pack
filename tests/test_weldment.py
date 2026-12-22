@@ -170,3 +170,27 @@ def test_stock_length_and_cut_angles_are_read_from_the_solid():
     assert got['gusset'] == {'shape': 'plate', 'dims': [5.0]}           # a triangle is no mitred bar
     assert (got['angle']['shape'], got['angle']['dims']) == ('section', [40.0, 40.0, 4.0])
     assert got['block'] is None and got['screw'] is None and got['folded'] is None
+
+
+def test_a_material_the_same_as_the_whole_design_still_prints_in_the_cut_list():
+    """A steel frame in a steel design: Fusion cannot say the pieces' material was chosen (live frame, 2026-12-21)."""
+    from sheet2d import bomlink
+    from sheet2d.callouts import rollup_components
+    comps = [{'component_name': 'UPRIGHT', 'description': 'UPRIGHT', 'material': '', 'mat_default': 'Steel', 'qty': 1},
+             {'component_name': 'GUSSET', 'description': 'GUSSET', 'material': '', 'qty': 1}]
+    doc = execute(_assembly(), 'bom_from_components', {'sheet': 's1', 'components': comps, 'replace': True})['document']
+    doc = execute(doc, 'weldment', {'on': True, 'cuts': CUTS})['document']
+    cells = W.table(doc['properties'])[3]
+    assert [cells(r)[3] for r in doc['bom']] == ['SQ TUBE 1.500 x 1.500 x .120 WALL, Steel', 'PL .188']
+    assert [r['mat'] for r in doc['bom']] == ['', '']           # the BOM keeps its rule
+    said = ' '.join(W.warnings(DrawingDocument.from_dict(doc)))
+    assert 'prints Steel for item 1, the same as the whole design' in said and 'no material in the cut list for item 2' in said
+    d = DrawingDocument.from_dict(doc)
+    comps[0].update(material='Aluminum 6061', mat_default='')
+    bomlink.refresh(d, rollup_components(comps)[0])
+    assert d.bom[0]['mat'] == 'Aluminum 6061' and 'mat_default' not in d.bom[0]
+
+
+def test_a_fraction_of_an_inch_does_not_lose_its_last_digit_through_mm():
+    from sheet2d.features import num
+    assert [num(v * IN, 'in') for v in (.1875, .125, .4375)] == ['.188', '.125', '.438']

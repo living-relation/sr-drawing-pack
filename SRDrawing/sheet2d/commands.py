@@ -48,7 +48,8 @@ from .detail import next_letter, normalize_detail
 from .suggest import CLUSTER_MM, MIN_CLUSTER, SMALL_MM, find_candidates, status_bar
 from .model import BOM_ANCHORS, PROCESS_PREFIX, bom_regions, process_note, props_with_process, resolved_view
 
-ROW_LINKS = ('thumbnail', 'component', 'name', 'names')   # names: the model's part names on the row (ADR-131)
+# names: the model's part names on the row (ADR-131); mat_default: the design's default material, where the part shows it
+ROW_LINKS = ('thumbnail', 'component', 'name', 'names', 'mat_default')
 from .render import dimension_text, export_pdf as write_document_pdf
 
 API_ID = 'srDrawingPdfSheetApi'
@@ -556,6 +557,7 @@ def _take_rows(doc, rows, replace):
             'component': rec.get('component'),
             'name': rec.get('name'),
             'names': list(rec.get('names') or []) or None,
+            'mat_default': rec.get('mat_default') or None,
         })
         made.append(result)
     return {'count': len(made), 'rows': made}
@@ -1461,7 +1463,8 @@ def _cmd_set_tiers(doc, args):
             if a not in (None, '') and float(a) <= 0:
                 raise ValueError('angle must be greater than 0')
             doc.properties['tol_angle'] = None if a in (None, '') else float(a)
-    return {'tiers': block_tiers(doc.properties), 'text': block_text(props_with_process(doc))}
+    props = props_with_process(doc)
+    return {'tiers': block_tiers(props), 'text': block_text(props)}
 
 
 def _used_letters(doc, skip=None):
@@ -1843,6 +1846,7 @@ def _cmd_delete_weld(doc, args):
 def _cmd_part_dimensions(doc, args):
     """Make or refresh a part drawing's dimensions sheet from its model, or edit one ordinate (ADR-160)."""
     from . import partdims
+    from .tapped import with_threads
     if args.get('id'):
         return partdims.edit(doc, args)
     features, rounds = args.get('features'), args.get('rounds')
@@ -1853,7 +1857,7 @@ def _cmd_part_dimensions(doc, args):
         rounds = rounds if rounds is not None else round_faces_of(args['step'])
     if features is None:
         raise ValueError('step (the model) is required')
-    return {'sheet': partdims.SHEET if partdims.build(doc, features, rounds) else None}
+    return {'sheet': partdims.SHEET if partdims.build(doc, with_threads(features, doc.properties), rounds) else None}
 
 
 COMMANDS = {

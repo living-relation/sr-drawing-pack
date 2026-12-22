@@ -27,6 +27,28 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-22: cut-only tolerance block on a sample plate
+- Folder: `2026-12-22-cut-only-block/`. A made-up 6 x 4 x .25 plate, note PROCESS: PLASMA CUT, drawn by the real draft steps in the cloud.
+- Result: the block prints CUT FEATURES (PLASMA) ±.030 and no bend rows (ADR-168). Found: the .250 text sits on its own line (BACKLOG, Later).
+
+## 2026-12-21 · a live welded frame and two live 3D printed parts from Fusion Desktop (ADR-160, 161, 168)
+- Folder: `2026-12-21-weldment-printed-live/`. Work PC, unsaved scratch designs, read by the SR Drawing button's own steps without the
+  vault: a 6-item tube frame (inch), a printed sensor mount (inch, MJF PA12), a printed cable clip (mm, FFF PLA). Exact lines, visible.
+- Result: all cut lengths, cut angles and tube sizes match the design; both parts print the ISO 2768-c block for their unit.
+- Fixed: clip height 15.86 instead of 16.0 and its ordinates; round parts a hair small (302.59 for 302.6); a countersink callout from
+  a chamfer outside the boss; 3/16 weld printed .187; steel pieces of a steel design had no material in the cut list.
+- Open: a balloon leader crosses the SCALE text (BACKLOG). The welds shown are examples placed by hand.
+
+## 2026-12-22 · scratch design live in Fusion, FH-201, FH-200, AOI · tapped holes and hidden parts (ADR-172)
+- Folder: `2026-12-22-tapped-and-hidden/` (before and after of the scratch plate and assembly). Work PC, Fusion 2707.1.38,
+  design closed unsaved; the three test STEPs drawn on the work PC with SR Drawing's own Python, base code against this code.
+  XQ exact, third angle, size B.
+- Scratch: 8 of 8 tapped holes print thread and tap drill (`4X M6x1 - 6H ↧ 10.0 / ⌀5.0 ↧ 12.0`; before, `⌀5.04`); BOM 6 rows
+  instead of 3, balloons only on shown parts.
+- FH-201, FH-200, AOI: 2, 1 and 3 sheets, every element the same as before. FH-201 now warns of 2 tilted holes (its two M6
+  holes at 25 degrees, seen in the STEP). AOI: 32 tapped holes no longer read as counterbored. No live Fusion read in this part.
+- Times on the work PC, first sheet from a new STEP: FH-201 11 s, FH-200 18 s, AOI 63 s plus 26 s to read the STEP.
+
 ## 2026-12-21 · two live sheet metal parts from Fusion Desktop · flat pattern read (ADR-158)
 - Folder: `2026-12-21-sheet-metal-live/`. Work PC, Fusion 2707.1.38, unsaved scratch designs made with Fusion's own flange tools: a bracket
   with a 90 degree up and a 45 degree down flange, holes, a slot and rounded corners (inch), and a one-flange plate
