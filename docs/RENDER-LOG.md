@@ -34,7 +34,8 @@ fields from file properties and the signed-in user's initials.
 - Found and fixed: a double-clicked view landed on other views; the mount's LEFT view lost 5 mm of its boss side and the AOI's
   RIGHT view a piece of its handle's lower edge; time stamps as maker numbers in the AOI's parts list.
 - The mount was the hardware card (ADR-193). The handle was not: a screw behind it, inside the box, took the edge away (ADR-196).
-- After ADR-196, front, right, left and top of FH-201, the mount and FH-200: the same lines as before.
+- After ADR-196, front, right, left and top of FH-201, the mount and FH-200: the same lines as before. AOI on the work PC: RIGHT
+  view gains 46 mm of lines, the handle's lower edge runs whole (114 to 217 mm, before 114 to 115 and 152 to 217).
 
 ## 2026-12-22 · FH-200, AOI · balloons on sections and details, detail speed (ADR-188, ADR-189)
 - Work PC, engine XQ, exact, visible (one detail of each set also hidden dashed), fresh caches. Old code `68ba6ea`, new `4ee696e`.
