@@ -582,6 +582,28 @@ def read_hand_over(environ=None):
     return value
 
 
+def setup_problem(folder):
+    """What is wrong with this PC's connection to sparkCAD, and what to do, in plain words; '' when vault.json is fine.
+    `folder` is the SR Drawing settings folder."""
+    path = os.path.join(folder, SETTINGS_NAME + '.json')
+    fix = ('Ask the platform admin for the ready-made vault.json file, put it in this folder:\n%s\n'
+           'and click SR Drawing in Fusion again.' % folder)
+    if not os.path.isfile(path):
+        if os.path.isfile(path + '.txt'):
+            return ('This PC is not connected to sparkCAD yet: the file is named vault.json.txt. Rename it to vault.json '
+                    'in this folder:\n%s\nand click SR Drawing in Fusion again. (In File Explorer, View > Show > File '
+                    'name extensions shows the full name.)' % folder)
+        return 'This PC is not connected to sparkCAD yet: the file vault.json is missing. ' + fix
+    try:
+        with open(path, encoding='utf-8-sig') as f:
+            cfg = json.load(f)
+    except (OSError, ValueError):
+        return 'The file vault.json on this PC cannot be read, so SR Drawing cannot reach sparkCAD. ' + fix
+    if not isinstance(cfg, dict) or from_settings(cfg) is None:
+        return 'The file vault.json on this PC does not hold the sparkCAD connection. ' + fix
+    return ''
+
+
 def from_settings(cfg, settings_folder=None):
     """The client the settings ask for, or None when no vault is set up (then drawings stay DRAFT)."""
     cfg = dict(DEFAULTS, **(cfg or {}))

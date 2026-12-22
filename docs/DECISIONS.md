@@ -3311,6 +3311,22 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_view_memory.py`.
 - Reopen if: a PC still runs out of memory while previews are drawn.
 
+## ADR-187: One install guide, and a new PC says at once what is missing (2026-12-22, Claude Code; Dan: a second engineer installs SR Tools without help)
+- Context: the guide was followed word for word on the work PC with an empty profile. The download, the add-in's own Python and the
+  updater worked. Three things could not: the guide never named `vault.json`, so the first drawing ended on a sign-in card with
+  no way in; it did not ask for Git, and "cloned or downloaded" allowed a zip, which never updates and never said so;
+  a `vault.json` saved with a byte-order mark (Notepad, PowerShell) was silently taken as missing.
+- Decision:
+  - `docs/engine/install.md` is the only install guide; the other pages point to it. Exact commands, no zip, no copy.
+  - A click on SR Drawing with no usable `vault.json` says what is wrong, the folder and what to do, and stops before the
+    model is read: without sparkCAD the editor shows nothing (ADR-130). Missing, wrongly named, unreadable and empty differ.
+  - No Git, or a copy that is not a clone, is told at Fusion's start at once and then once a day. Waiting does not fix
+    them, so the three-day rule (ADR-159) stays for network failures only.
+  - `pull.cmd` refuses while Fusion is open and says so when Git is missing.
+- Rejected: shipping the platform's address in this public repo; asking for it in a Fusion window (a new dialog).
+- Tests: `tests/test_editor_sign_in.py`, `tests/test_self_update.py`.
+- Reopen if: the package is handed out another way than a clone (a release installer, a private repo).
+
 ## ADR-190: One selection, own text on dimensions, and checks that see the sheet (2026-12-22, Claude Code; Dan asked for a polished editor overnight, found by using it as a first-time engineer)
 - Context: picking a view left the last dimension selected, so the panel showed both and the Delete key took the wrong one. A
   hole callout read from the model silently ignored a size tolerance. A Limit tolerance could round away (6.6 +0.05 printed

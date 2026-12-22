@@ -128,8 +128,9 @@ def status_message(base, now=None, started=False):
         return ('SR Drawing is setting up its own Python for this Windows user (first use on this PC, a few '
                 'minutes, one time only; progress in %s\\setup.log).' % where)
     if st == FAILED:
-        return ('SR Drawing could not set up its own Python (%s). It tries again the next time it is needed; '
-                'details in %s\\setup.log.' % (reason or 'unknown reason', where))
+        return ('SR Drawing could not set up its own Python. Check the internet connection (a company network must allow '
+                'github.com and pypi.org), then click SR Drawing in Fusion again. Reason: %s. Details: %s\\setup.log.'
+                % (reason or 'unknown', where))
     if not base:
         return 'SR Drawing has no per-user folder to set up its own Python in (LOCALAPPDATA is not set).'
     return 'SR Drawing\'s own Python is not set up yet; it is set up the first time it is needed (a few minutes).'

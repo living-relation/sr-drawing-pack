@@ -23,7 +23,7 @@ Updated: 2026-12-22 -- Claude Code: the editor arranges views (snap, line up, se
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: generated
-- Latest_ADR: ADR-190 (one selection, own text, sheet checks), ADR-186 (views drawn within free memory), ADR-185 (design review, From vault list), ADR-184 (parts inside a file), ADR-183 (overall sizes follow the model), ADR-182 (layout, balloons), ADR-181 (outline), ADR-180 (notes per sheet), ADR-179 (first save), ADR-178 (New rev asks sparkCAD), ADR-177 (arranging), ADR-176 (background views, Detail tool), ADR-175 (speed), ADR-174 (imported parts once, Fusion stays awake), ADR-173 (existing drawing), ADR-172 (tapped holes, hidden parts), ADR-170 (a save opens sparkCAD), ADR-169 (rename in Fusion), ADR-168 (inch block for printed parts)
+- Latest_ADR: ADR-190 (one selection, own text, sheet checks), ADR-187 (one install guide, first-run messages), ADR-186 (views drawn within free memory), ADR-185 (design review, From vault list), ADR-184 (parts inside a file), ADR-183 (overall sizes follow the model), ADR-182 (layout, balloons), ADR-181 (outline), ADR-180 (notes per sheet), ADR-179 (first save), ADR-178 (New rev asks sparkCAD), ADR-177 (arranging), ADR-176 (background views, Detail tool), ADR-175 (speed), ADR-174 (imported parts once, Fusion stays awake), ADR-173 (existing drawing), ADR-172 (tapped holes, hidden parts), ADR-170 (a save opens sparkCAD), ADR-169 (rename in Fusion), ADR-168 (inch block for printed parts)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id da07757c9623
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8
