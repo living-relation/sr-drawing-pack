@@ -111,3 +111,12 @@ def test_editor_moves_a_box_and_remembers_the_size(tmp_path):
     other = fresh.command('size', {'size': 'A3'})
     assert other['template']['size'] == 'A3'
     assert all(b['label'] != 'CAGE' for b in other['template']['boxes'])
+
+
+def test_a_long_material_name_breaks_at_its_brackets_instead_of_shrinking():
+    from sheet2d.formats import VALUE_H, material_lines
+    name = 'HP 3D HR CB PA 12 (with HP Jet Fusion 580 Color 3D Printer)'
+    assert material_lines(name, 68, 10, VALUE_H) == ['HP 3D HR CB PA 12', '(with HP Jet Fusion 580 Color 3D Printer)']
+    assert material_lines(name, 40, 10, VALUE_H) == ['HP 3D HR CB PA 12']        # brackets too small to read there
+    for short in ('Aluminum 6061 (T6)', 'Steel', ''):
+        assert material_lines(short, 68, 10, VALUE_H) == [short]

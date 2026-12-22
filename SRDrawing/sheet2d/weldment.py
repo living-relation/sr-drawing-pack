@@ -10,6 +10,7 @@ Ported from handbuilt-cad `drawing/sheetmetal.py` at 9eaa315 (credit: handbuilt-
 `vieweng.cutlist` reads stock, lengths and angles from the model: the cut list is never typed (ADR-134).
 """
 import math
+import re
 
 from .canvas import _arrow
 from .features import num
@@ -462,11 +463,31 @@ def draw_key(sh, el, props):
 
 
 # ---------------------------------------------------------------- checks and the editor's panel
+WELD_NAME = re.compile(r'\bweld(?:ment|ed)\b|\bweld$', re.I)
+
+
+def suggestion(doc):
+    """Why this assembly looks welded ('the description says "WELDED"'), or '' (ADR-192). Only a name that says it: a
+    weld nut or a welding cart is no weldment. Nothing turns on by itself."""
+    if not doc.bom or data_of(doc.properties) is not None:
+        return ''
+    for field, label in (('title', 'description'), ('source', 'model file name')):
+        text = str(doc.properties.get(field) or '')
+        if field == 'source':
+            text = re.sub(r'\.\w{1,8}$', '', text)
+        found = WELD_NAME.search(text.replace('_', ' ').strip())
+        if found:
+            return 'the %s says "%s"' % (label, found.group(0))
+    return ''
+
+
 def warnings(doc):
-    """Drawing checks of a weldment: no weld symbol yet, symbols without a size, pieces with no stock."""
+    """Drawing checks of a weldment: no weld symbol yet, symbols without a size, pieces with no stock. For an assembly
+    not marked as one, only that its name says it is welded."""
     d = data_of(doc.properties)
     if d is None:
-        return []
+        why = suggestion(doc)
+        return ['%s: turn on Welded assembly in the Sheet tab if it is welded' % why] if why else []
     out = []
     welds = [e for s in doc.sheets for e in s.get('elements') or [] if e.get('type') == 'weld']
     if not welds:
@@ -487,12 +508,12 @@ def warnings(doc):
 
 
 def summary(doc):
-    """The editor's Weldment panel, or {'on': False} for an assembly that is not marked; None for a part."""
+    """The editor's Weldment panel, or {'on': False, 'suggested': why it looks welded}; None for a part."""
     if not doc.bom:
         return None
     d = data_of(doc.properties)
     if d is None:
-        return {'on': False}
+        return {'on': False, 'suggested': suggestion(doc)}
     inch = units_key(doc.properties.get('units') or 'mm') == 'in'
 
     def shown(v):

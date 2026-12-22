@@ -291,7 +291,7 @@ def _save_facts(sha, lo, hi):
 # drawing had before, undo, reopening the drawing or the next SR Drawing click on the same model takes the other views
 # from here instead of drawing them again: the same lines, because they are the lines that were drawn. In memory for
 # the editor; on disk (newest VIEW_DISK_KEEP) for the next session. VIEW_TAG: a new layout of the stored view.
-VIEW_TAG = 'v2'  # SRDP_VIEW_REUSE=0 draws every view again (tests that compare two ways of drawing)
+VIEW_TAG = 'v3'  # SRDP_VIEW_REUSE=0 draws every view again (tests that compare two ways of drawing)
 VIEW_MEMO_SIZE = 24
 VIEW_DISK_KEEP = 64
 _VIEW_MEMO = {}
@@ -2986,6 +2986,29 @@ def _visible(points, image, to_win, tol, win=None):
     return z <= best + tol
 
 
+def _on_outline(points, seen, image, to_win, tol, reach):
+    """`seen` with the silhouette samples added that lie within `reach` pixels of the edge of what hides them.
+
+    A round body's silhouette is found from its smooth normals, so it runs up to one mesh deflection inside the outline
+    of its own flat triangles, and there those triangles are in front of it: whether the usual one-pixel look-around
+    reached past them was luck, and a side line could stop short (ADR-192)."""
+    import numpy as np
+    lost = np.nonzero(~seen)[0]
+    if reach <= 1 or not len(lost):
+        return seen
+    height, width = image.shape
+    x, y, z = to_win(points[lost])
+    xi, yi = np.rint(x).astype(int), np.rint(y).astype(int)
+    best = np.zeros(len(lost))
+    for dy in range(-reach, reach + 1):
+        row = np.clip(yi + dy, 0, height - 1) * width
+        for dx in range(-reach, reach + 1):
+            best = np.maximum(best, image.ravel()[row + np.clip(xi + dx, 0, width - 1)])
+    out = seen.copy()
+    out[lost[z <= best + tol]] = True
+    return out
+
+
 # Exact re-check (ADR-125). The depth picture is a mesh: a line a hair behind a face (FH-200's screw-head rims, a
 # pixel under the head's own round) passes the depth test. Only the edge samples the picture is unsure of are
 # re-checked, by a ray from the sample toward the viewer against the true B-rep faces; most of a view never is.
@@ -3673,6 +3696,29 @@ def _tangent_on_outline(points, keep, counts, tangent, image, to_win):
     return tangent & ~((total > 2) & (share >= OUTLINE_SHARE))
 
 
+def _on_true_curves(points, counts, analytic):
+    """points with every circular edge's samples moved out onto its true circle, for the true-face test. The samples
+    lie on the mesh's straight steps, a hair inside a round body, whose own true face then hides them near its outline:
+    the edge around a boss's foot broke there (ADR-192)."""
+    import numpy as np
+    known = [i for i, info in enumerate(analytic or ()) if info]
+    if not known:
+        return points
+    counts = np.asarray(counts)
+    starts = np.cumsum(np.r_[0, counts])
+    size = counts[known]
+    at = np.repeat(starts[known], size) + np.arange(int(size.sum())) - np.repeat(np.cumsum(size) - size, size)
+    o, x, y = (np.repeat(np.array([analytic[i][k] for i in known], float), size, axis=0) for k in 'oxy')
+    r = np.repeat(np.array([analytic[i]['r'] for i in known], float), size)
+    off = points[at] - o
+    a, b = (off * x).sum(1), (off * y).sum(1)
+    n = np.hypot(a, b)
+    ok = n > 0.5 * r
+    out = np.array(points, float)
+    out[at[ok]] = (o + (r / np.where(ok, n, 1.0))[:, None] * (a[:, None] * x + b[:, None] * y))[ok]
+    return out
+
+
 def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward, right, up, image, to_win, dz, px, defl, name, fit, masks=None, span=None, wire=False, hidden=False, thread_sides=None, thread_teeth=None, exact=None):
     """A view's lines. wire=True is the wireframe style: every edge and silhouette, nothing hidden.
     hidden=True (hidden lines visible) adds the hidden edges and silhouettes as dashed 'hid' lines.
@@ -3709,7 +3755,8 @@ def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward
         win = to_win(points) if cover is not None else None
         keep = np.ones(len(points), dtype=bool) if wire else _visible(points, image, to_win, tol, win=win)
         if exact is not None and not wire:
-            keep = exact.recheck(points, keep, counts, image, to_win, toward, right, up, dz, px)
+            keep = exact.recheck(_on_true_curves(points, counts, analytic), keep, counts, image, to_win, toward,
+                                 right, up, dz, px)
         flat = np.column_stack((points @ right, points @ up))
         if not wire:
             tangent = _tangent_on_outline(points, keep, counts, np.asarray(tangent, bool), image, to_win)
@@ -3744,6 +3791,7 @@ def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward
             every = np.concatenate(chains)
             win = to_win(every) if cover is not None else None
             seen_cat = _visible(every, image, to_win, dz * (2.5 * px + defl), win=win)
+            seen_cat = _on_outline(every, seen_cat, image, to_win, dz * (2.5 * px + defl), 1 + int(np.ceil(defl / px)))
             seen_all = np.split(seen_cat, cuts)
             if cover is not None:
                 sx, sy = cover.pixels(win)
@@ -4125,8 +4173,8 @@ def _chain(projected, segs, tol):
 
 
 # Section views (ADR-117): the model cut by the section plane, seen square to it, with the cut faces hatched.
-DETAIL_TAG = 'detail-1'  # bump when a detail view's lines change for the same window (ADR-165)
-SECTION_TAG = 'sec1'
+DETAIL_TAG = 'detail-2'  # bump when a detail view's lines change for the same window (ADR-165)
+SECTION_TAG = 'sec2'
 
 
 def section_basis(toward, up_hint):
@@ -4539,7 +4587,7 @@ def _drop_step_lines(lines, profile, toward, right, up, legs, tol=1e-3):
     return [line for line in lines if not on_jog(line)]
 
 
-EXPLODE_TAG = 'exp1'
+EXPLODE_TAG = 'exp2'
 
 
 def _explode_key(sha, moves, shown, pct):

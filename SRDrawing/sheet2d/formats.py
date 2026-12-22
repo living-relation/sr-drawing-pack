@@ -10,6 +10,7 @@ Company and project text still come from the design. An unknown name stays blank
 import copy
 import json
 import os
+import re
 
 # Landscape millimetres. ANSI A-D and ISO A-series.
 SIZES = {
@@ -455,6 +456,28 @@ def value_place(w, h, value, preferred, bold=False):
     return {'size': size, 'x': float(w) / 2.0, 'y': cy, 'rect': rect}
 
 
+def _two_line_size(lines, w):
+    """The text height at which two lines of MATERIAL fit a box w wide."""
+    from .font import text_width_mm
+    return min([2.0] + [2.2 * (w - 2.0) / max(text_width_mm(t, 2.2), 1e-6) for t in lines[:2]])
+
+
+READABLE = 1.75     # mm: a material name that would print smaller than this is broken up (ADR-192)
+
+
+def material_lines(value, w, h, preferred):
+    """MATERIAL as it prints: one line, or when that line would shrink too small to read, a name ending in brackets
+    ("HP 3D HR CB PA 12 (with HP Jet Fusion 580 Color 3D Printer)") on two lines, the brackets on the second. Brackets
+    still too small to read there are left off the sheet; the record keeps the full name."""
+    value = value or ''
+    place = value_place(w, h, value, preferred)
+    found = re.match(r'^(.*\S)\s*(\(.*\))$', value)
+    if place is None or place['size'] >= READABLE or not found:
+        return [value]
+    lines = list(found.groups())
+    return lines if _two_line_size(lines, w) >= READABLE else lines[:1]
+
+
 def template_svg(template, info=None, sheet_no=1, n_sheets=1):
     """SVG of one title-block format, for the format editor. y grows up in the data and down in the SVG."""
     width, height = float(template['width']), float(template['height'])
@@ -530,9 +553,11 @@ def draw_template(sheet, template, info, sheet_no, n_sheets):
         bold = field in ('logo', 'project', 'title', 'pn', 'rev', 'size', 'size_letter')
         preferred = value_size(field, value)
         two = value.split('\n')
+        if field == 'material' and len(two) == 1:
+            two = material_lines(value, w, h, preferred)
+            value = two[0]
         if field == 'material' and len(two) > 1:    # sheet metal: gauge line, then the spec (ADR-158)
-            from .font import text_width_mm
-            size = min([2.0] + [2.2 * (w - 2.0) / max(text_width_mm(t, 2.2), 1e-6) for t in two[:2]])
+            size = _two_line_size(two, w)
             sheet.txt(x + w / 2, y + 0.6, '\n'.join(two[:2]), h=size, va='bottom')
             continue
         place = value_place(w, h, value, preferred, bold)
