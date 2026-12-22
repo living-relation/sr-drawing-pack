@@ -53,8 +53,11 @@ MATERIALS = {
                    bend_warning='6061-T6 cracks on tight bends: confirm the inside radius with the supplier, or use '
                                 '5052-H32'),
 }
-CUT_PROCESSES = {'laser': .005, 'punch': .005, 'waterjet': .010, 'plasma': .030}    # cut-feature tolerance, inches
-CUT_LABELS = {'laser': 'Laser', 'punch': 'Punch', 'waterjet': 'Waterjet', 'plasma': 'Plasma'}
+CUT_PROCESSES = {'laser': .005, 'punch': .005, 'waterjet': .010, 'plasma': .030,    # cut-feature tolerance, inches
+                 'co2_laser': .005, 'router': .005}
+CUT_LABELS = {'laser': 'Laser', 'punch': 'Punch', 'waterjet': 'Waterjet', 'plasma': 'Plasma',
+              'co2_laser': 'CO2 laser', 'router': 'CNC router'}
+SOFT_CUTS = ('router', 'co2_laser')     # often plastic or wood: a flat part's block is then called CUT PART
 STOCK_IN = ((48, 96), (48, 120), (60, 120))
 STOCK_MM = ((1000, 2000), (1250, 2500), (1500, 3000))
 THIN_LIMIT_IN = 0.13            # the tolerance rows change above this thickness
@@ -190,9 +193,10 @@ def sheet_tol_block(units, t_mm, cut, long_bends=False, bends=True):
     limit = ('T %s %.1f' % ('>' if thick else '\u2264', THIN_LIMIT_IN * IN)) if mm else \
         'T %s .13' % ('>' if thick else '\u2264')
     lines = ['DIMENSIONS ARE IN %s' % ('MILLIMETERS' if mm else 'INCHES')]
-    lines.append('SHEET METAL TOLERANCES (%s):' % limit)
+    lines.append('%s TOLERANCES (%s):' % ('CUT PART' if cut in SOFT_CUTS and not bends else 'SHEET METAL', limit))
     if cut in CUT_PROCESSES:
-        lines.append(('  CUT FEATURES (%s)' % cut.upper()).ljust(29) + f(max(cut_t, CUT_PROCESSES[cut])))
+        cut_t = CUT_PROCESSES[cut] if cut == 'router' else max(cut_t, CUT_PROCESSES[cut])   # a router holds it at any depth
+        lines.append(('  CUT FEATURES (%s)' % cut.replace('_', ' ').upper()).ljust(29) + f(cut_t))
     else:
         lines.append('  CUT FEATURES: CUTTING PROCESS NOT SET')
     if bends:
