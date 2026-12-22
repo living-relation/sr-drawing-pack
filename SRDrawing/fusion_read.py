@@ -54,6 +54,13 @@ def _design_id(doc):
         return ''
 
 
+def _document_name(design):
+    try:
+        return design.parentDocument.name
+    except Exception:  # noqa: BLE001
+        return ''
+
+
 def _visible_bodies(component):
     out = []
     for i in range(component.bRepBodies.count):
@@ -426,10 +433,11 @@ def tapped_holes(design):
     return {'holes': out, 'missed': missed}
 
 
-def list_step(out_dir):
-    """Write occurrences.json: unique bodies, every visible placement, every part (hidden ones too) and tapped hole."""
+def list_step(out_dir, inside=None):
+    """Write occurrences.json: unique bodies, every visible placement, every part (hidden ones too) and tapped hole.
+    inside: one part that lives only in this file, read as if it were a design of its own (lifecycle_fusion.Inside)."""
     t0 = time.perf_counter()
-    doc, design = _design()
+    doc, design = (inside, inside) if inside else _design()
     fields = design_fields(_attributes(design.rootComponent), _hub_project())
     root = design.rootComponent
     uniques = {}
@@ -455,7 +463,8 @@ def list_step(out_dir):
         add(occ.component, occ.fullPathName, list(occ.transform2.asArray()))
     data = {
         'document': doc.name,
-        'design_id': _design_id(doc),
+        'file': _document_name(inside) if inside else doc.name,      # the Fusion file: SOURCE on the sheet
+        'design_id': '' if inside else _design_id(doc),
         'company': fields['company'],
         'project': fields['project'],
         'units': 'cm',
@@ -463,7 +472,7 @@ def list_step(out_dir):
         'bodies': list(uniques.values()),
         'placements': placements,
         'parts': parts,             # hiding a part never takes it out of the BOM (SPEC, ADR-172)
-        'named_views': named_view_cameras(design),
+        'named_views': [] if inside else named_view_cameras(design),
     }
     try:
         data['sheet_metal'] = sheet_metal_facts(design)

@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: 1f64f13
-Updated: 2026-12-22 -- Claude Code: the editor arranges views (snap, line up, several at once, other sheets, ADR-177), has numbered notes per sheet with flags (ADR-180); the first save writes rev A and initials (ADR-179); outlines are heavy and first views spread out (ADR-181, 182); New rev asks sparkCAD (ADR-178); design review pass and a From vault list (ADR-185)
+Updated: 2026-12-22 -- Claude Code: the editor arranges views (snap, line up, several at once, other sheets, ADR-177), has numbered notes per sheet with flags (ADR-180); the first save writes rev A and initials (ADR-179); outlines are heavy and first views spread out (ADR-181, 182); New rev asks sparkCAD (ADR-178); design review pass and a From vault list (ADR-185); Save to vault also saves the made parts inside an assembly's file (ADR-184)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -15,15 +15,15 @@ Updated: 2026-12-22 -- Claude Code: the editor arranges views (snap, line up, se
 
 ## Active Blocker
 - Status: NONE
-- Detail: Rev A and Rev B of the test fuel hanger (ASY-0007) are released on staging.
+- Detail: Rev A and Rev B of the test fuel hanger (ASY-0007) and Rev A of its flange (PRT-0036) are released on staging.
 
 ## Next Single Step
-- [NEXT] Look at the editor inside work Fusion with the newest version and fix what is rough there.
+- [NEXT] Test ADR-184 and the reviewed editor inside work Fusion with the released version, and fix what is rough there.
 
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: generated
-- Latest_ADR: ADR-185 (design review, From vault list), ADR-183 (overall sizes follow the model), ADR-182 (layout, balloons), ADR-181 (outline), ADR-180 (notes per sheet), ADR-179 (first save), ADR-178 (New rev asks sparkCAD), ADR-177 (arranging), ADR-176 (background views, Detail tool), ADR-175 (speed), ADR-174 (imported parts once, Fusion stays awake), ADR-173 (existing drawing), ADR-172 (tapped holes, hidden parts), ADR-170 (a save opens sparkCAD), ADR-169 (rename in Fusion), ADR-168 (inch block for printed parts)
+- Latest_ADR: ADR-185 (design review, From vault list), ADR-184 (parts inside a file), ADR-183 (overall sizes follow the model), ADR-182 (layout, balloons), ADR-181 (outline), ADR-180 (notes per sheet), ADR-179 (first save), ADR-178 (New rev asks sparkCAD), ADR-177 (arranging), ADR-176 (background views, Detail tool), ADR-175 (speed), ADR-174 (imported parts once, Fusion stays awake), ADR-173 (existing drawing), ADR-172 (tapped holes, hidden parts), ADR-170 (a save opens sparkCAD), ADR-169 (rename in Fusion), ADR-168 (inch block for printed parts)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id da07757c9623
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8

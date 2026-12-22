@@ -33,8 +33,9 @@ def _fields(comp, known):
     return known[comp.id]
 
 
-def _record(comp, is_root, root_material, linked, around=(), known=None):
-    """around: the components of an imported part that only hold this one, nearest first (srdp_lifecycle.imported)."""
+def _record(comp, is_root, root_material, linked, around=(), known=None, in_file=False):
+    """around: the components of an imported part that only hold this one, nearest first (srdp_lifecycle.imported).
+    in_file: the part lives only inside this design, not in a linked one (ADR-184)."""
     from fusion_read import pieces
     from srdp_lifecycle.imported import best_name
     from srdp_lifecycle.part_numbers import is_blank
@@ -65,6 +66,7 @@ def _record(comp, is_root, root_material, linked, around=(), known=None):
         'is_root': is_root,
         'has_children': (_safe(lambda: comp.occurrences.count, 0) or 0) > 0,
         'is_linked': linked,
+        'in_file': in_file,
         'source_override': _attr(comp, 'source'),
         'kind_override': _attr(comp, 'kind'),
         'fastener_pn': _attr(comp, 'part_number', FASTENER_GROUP),
@@ -129,8 +131,43 @@ def component_records(design, known=None):
     """One record per part used in the design, the design itself first, then in Fusion's occurrence order."""
     root = design.rootComponent
     root_material = _safe(lambda: root.material.name, '') if _safe(lambda: root.material) else ''
-    return [_record(comp, comp.id == root.id, root_material, linked, around, known)
+    away = _from_other_files(root)
+    return [_record(comp, comp.id == root.id, root_material, linked, around, known, comp.id not in away)
             for comp, linked, around in _parts(design)]
+
+
+def _from_other_files(root):
+    """Ids of the components that come from a linked design: the linked component and everything in it."""
+    away = set()
+    occs = root.allOccurrences
+    for i in range(occs.count):
+        occ = at = occs.item(i)
+        while at is not None:
+            if _safe(lambda: at.isReferencedComponent, False):
+                away.add(occ.component.id)
+                break
+            at = _safe(lambda: at.assemblyContext)
+    return away
+
+
+class Inside(object):
+    """One part that lives only inside an open design, seen as if it were a design of its own (ADR-184): the same
+    read, STEP, archive and bom.json calls then work on it. Everything else is the open design's."""
+
+    def __init__(self, design, comp, name):
+        self._design = design
+        self.rootComponent = comp
+        self.name = name
+
+    def __getattr__(self, what):
+        return getattr(self._design, what)
+
+
+def inside_records(part, record, known=None):
+    """The records of an Inside part: its own first, as the open design has it, then what it holds."""
+    found = component_records(part, known)
+    return [dict(found[0], **{k: record[k] for k in ('name', 'part_number', 'description', 'material_soft') if k in record})
+            ] + found[1:]
 
 
 def has_bodies(design):

@@ -39,7 +39,7 @@ BUILTIN_SIZES = {
 VIEW_OPTIONS = ('min_line_mm', 'small_feature_mm', 'small_part_pct', 'view_preset', 'new_view_style', 'new_view_scale',
                 'projection', 'units_from')
 # Save to vault's part type and shop files answer, kept with the drawing (ADR-166; values in srdp_lifecycle.package).
-DRAWING_OPTIONS = ('part_type', 'shop_files', 'from_model', 'model_views', 'bom_removed', 'explode_states',   # explode_states: X4a, ADR-131
+DRAWING_OPTIONS = ('part_type', 'shop_files', 'from_model', 'not_drawn', 'model_views', 'bom_removed', 'explode_states',   # explode_states: X4a, ADR-131
                    'sheet_metal',                                        # the model's facts and the answers, ADR-158
                    'weldment',                                           # an assembly marked as welded, ADR-161
                    'tapped',                                             # the model's tapped holes, from Fusion, ADR-172
