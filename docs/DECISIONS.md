@@ -3327,6 +3327,34 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_editor_sign_in.py`, `tests/test_self_update.py`.
 - Reopen if: the package is handed out another way than a clone (a release installer, a private repo).
 
+## ADR-188: Balloons on section and detail views; leaders stay off other views (2026-12-22, Claude Code; completes ADR-131 and ADR-182)
+
+- Where: `sheet2d/partpick.py`, `vieweng/owners.py` (`part_picture`), `sheet2d/callouts.py` (`settle`).
+- Decision:
+  - **Section views:** the part picture behind a click is cut on the section's own plane, or on each leg's plane for a
+    stepped cut. A cut face reads as its part. What the cut takes away cannot be picked. Small parts the section
+    draws whole are read whole.
+  - **Detail views:** the picture is the source view's (standard, section or exploded), drawn for the detail's window. Only
+    points inside the detail's boundary count, and the bubble stands outside it.
+  - **Automatic balloons:** a leader that would run over another view, a dimension or a table moves to the free place
+    nearest its tip. That place may be a white corner of its own view's rectangle, outside the outline of the lines.
+  - **A new balloon by click** keeps its bubble and leader off the balloons and leaders already on the view's sheet,
+    and its bubble off the circle that marks a detail. It takes the shortest leader left.
+  - **A detail's outline** is drawn where its lines are cut. It was 1 mm smaller, so lines stuck out past it.
+- Rejected: balloons linked by the parent view only (a part may show in the section and not in the parent).
+- Tests: `tests/test_part_balloons.py`, `tests/test_outline_and_layout.py`.
+- Reopen if: an engineer wants every part of a section ballooned in one click.
+
+## ADR-189: Detail views read a big part's edges in one pass (2026-12-22, Claude Code; continues ADR-175)
+
+- Where: `vieweng/xq.py` (`_edge_faces`, `_sample_edges`, `_rects_meet`, `_edge_lines`).
+- Decision: same lines, less waiting. An edge's two faces are read from the ends of its list, not by a loop through the CAD
+  kernel's Python binding (0.35 ms an edge, now 0.003 ms). All edges are tested against the detail's window together,
+  and only against the boxes that reach them.
+- Checked: every line of the FH-200 and AOI views and details, old code against new (`docs/RENDER-LOG.md`).
+- Left out: a faster way to smooth the mesh corners. Its sums could round differently, and a speed-up never changes a line.
+- Reopen if: the first detail of a big part still takes too long for the engineers.
+
 ## ADR-190: One selection, own text on dimensions, and checks that see the sheet (2026-12-22, Claude Code; Dan asked for a polished editor overnight, found by using it as a first-time engineer)
 - Context: picking a view left the last dimension selected, so the panel showed both and the Delete key took the wrong one. A
   hole callout read from the model silently ignored a size tolerance. A Limit tolerance could round away (6.6 +0.05 printed

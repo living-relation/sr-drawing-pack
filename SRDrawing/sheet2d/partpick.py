@@ -8,7 +8,8 @@ solid moved by its explode move in an exploded view. A sheet point on the view t
 name finds its BOM row.
 
 A balloon placed on a part keeps a link {view, solid, u, v}: the point on the part in the view's model millimetres
-without the part's explode move. The leader tip is worked out from the link each time the sheet is drawn
+without the part's explode move. A section's picture is cut where the section is, and a detail's is its source view's,
+drawn only round the detail (ADR-188). The leader tip is worked out from the link each time the sheet is drawn
 (tip_of), so it stays on its part when the view moves, its scale changes or the part's explode steps change.
 """
 import math
@@ -26,10 +27,11 @@ def clean_name(text):
 
 
 def _owned(step):
-    """(names, triangle corners (n, 3, 3), solid index per triangle) for a STEP, kept while the file is unchanged."""
+    """(names, triangle corners (n, 3, 3), solid index per triangle, largest box side per solid) for a STEP, kept while
+    the file is unchanged."""
     from .exploded import step_sha
     from vieweng.owners import _owned_mesh
-    from vieweng.xq import _mesh, _solid_list, _solids, load_shape
+    from vieweng.xq import _bbox, _mesh, _solid_list, _solids, load_shape
     sha = step_sha(step)
     if sha not in _MESH:
         shape, _s, _f, names = load_shape(step, sha)
@@ -40,23 +42,32 @@ def _owned(step):
             raise ValueError('the model\'s parts could not be told apart in its mesh')
         names = list(names or []) + [''] * max(0, len(solids) - len(names or []))
         _MESH.clear()
-        _MESH[sha] = (names[:len(solids)], verts, owner)
+        _MESH[sha] = (names[:len(solids)], verts, owner, [float(max(b - a for a, b in zip(*_bbox(solid)))) for solid in solids])
     return _MESH[sha]
 
 
-def view_direction(el, geom):
-    """The direction name a view looks from: an exploded view's own, else the one its lines were drawn from.
-    ValueError for a view that cannot be read part by part yet (section and detail views)."""
+def _source(doc, el, geom):
+    """(view element, its lines) the parts are read from: the view itself, or what a detail view looks into."""
+    if el.get('kind') != 'detail':
+        return el, geom or {}
+    from .detailview import source_of
+    from .viewsheet import view_geometry
+    src = source_of(doc, el)[1]
+    return src or {}, view_geometry((src or {}).get('geom')) or {}
+
+
+def view_basis(doc, el, geom):
+    """(toward, right, up) the view's lines were drawn from. ValueError for a view with no model behind it."""
     from .exploded import view_name_of
-    from .project import is_view_name
-    if el.get('kind') == 'exploded':
-        return view_name_of(el)
-    if el.get('kind') in ('section', 'detail') or (geom or {}).get('section'):
-        raise ValueError('balloons on section and detail views are not built yet; balloon the parent view')
-    name = (geom or {}).get('name')
-    if not is_view_name(name):
+    from .project import basis_of, is_view_name
+    src, sgeom = _source(doc, el, geom)
+    if src.get('kind') == 'exploded':
+        return basis_of(view_name_of(src))
+    if sgeom.get('basis'):
+        return tuple(tuple(float(c) for c in v) for v in sgeom['basis'])
+    if not is_view_name(sgeom.get('name')):
         raise ValueError('%s: this view has no direction to read its parts from' % el.get('id'))
-    return name
+    return basis_of(sgeom['name'])
 
 
 def _moves(el):
@@ -74,21 +85,68 @@ def _shown(el, count):
     return None if shown is None else set(int(i) for i in shown)
 
 
-def picture(step, el, geom):
+def _cut(doc, src, sgeom):
+    """How a section view cuts the model, for the part picture: {'planes': [(point on the plane, from, to)], 'along',
+    'pct': the size under which a part is not cut}, or None for a view that cuts nothing. A stepped cut (ADR-140) has one
+    plane per leg, each for its own stretch of the direction `along`."""
+    from .engines import small_part_pct
+    from .section import section_profile
+    sec = sgeom.get('section')
+    if src.get('kind') != 'section' or not sec:
+        return None
+    toward = tuple(float(c) for c in sec['toward'])
+    planes, along = [(tuple(float(c) for c in sec['origin']), None, None)], None
+    profile, _sweep = section_profile(doc, src)
+    if profile:
+        def dot(p, q):
+            return sum(x * y for x, y in zip(p, q))
+        legs = []
+        for p, q in zip(profile, profile[1:]):
+            d = tuple(y - x for x, y in zip(p, q))
+            n = math.sqrt(dot(d, d))
+            if n > 1e-9 and abs(dot(d, toward)) / n < 0.02:     # square to the line of sight: a cutting leg
+                legs.append((p, q))
+                along = along or tuple(c / n for c in d)
+        if legs:
+            planes = [(p, None if i == 0 else dot(p, along), None if i == len(legs) - 1 else dot(q, along))
+                      for i, (p, q) in enumerate(legs)]
+    pct = small_part_pct(doc.properties.get('small_part_pct'))
+    return {'planes': planes, 'along': along, 'pct': pct}
+
+
+def _inside_boundary(clip, u, v):
+    """True when view point (u, v) is inside a detail's boundary; True for a view that has none."""
+    if not clip:
+        return True
+    if clip.get('boundary') == 'profile':
+        pts = clip['points']
+        hit = False
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:] + pts[:1]):
+            if (y0 > v) != (y1 > v) and u < x0 + (v - y0) * (x1 - x0) / (y1 - y0):
+                hit = not hit
+        return hit
+    (cx, cy), r = clip['center'], clip['r']
+    return (u - cx) ** 2 + (v - cy) ** 2 <= r * r
+
+
+def picture(step, doc, el, geom):
     """(solid index per pixel, top row first, -1 for none; extent (u0, u1, v0, v1) in the view's model mm; names)."""
     import json
-    from .project import basis_of
     from vieweng.owners import part_picture
     from .exploded import step_sha
-    name = view_direction(el, geom)
-    names, verts, owner = _owned(step)
-    moves, shown = _moves(el), _shown(el, len(names))
-    key = json.dumps([step_sha(step), name, {str(k): list(v) for k, v in sorted(moves.items())},
-                      sorted(shown) if shown is not None else None], sort_keys=True)
+    toward, right, up = view_basis(doc, el, geom)
+    src, sgeom = _source(doc, el, geom)
+    names, verts, owner, sizes = _owned(step)
+    moves, shown, cut = _moves(src), _shown(src, len(names)), _cut(doc, src, sgeom)
+    window = tuple(float(c) for c in geom['extent']) if el.get('kind') == 'detail' else None
+    key = json.dumps([step_sha(step), toward, right, up, {str(k): list(v) for k, v in sorted(moves.items())},
+                      sorted(shown) if shown is not None else None, cut, window], sort_keys=True)
     if key in _PICTURES:
         return _PICTURES[key]
-    toward, right, up = basis_of(name)
-    got = part_picture(verts, owner, len(names), moves, shown, toward, right, up, PICTURE_PX)
+    if cut:
+        cutoff = cut['pct'] / 100.0 * float((verts.reshape(-1, 3).max(0) - verts.reshape(-1, 3).min(0)).max())
+        cut = dict(cut, whole=[i for i, size in enumerate(sizes) if size < cutoff])
+    got = part_picture(verts, owner, len(names), moves, shown, toward, right, up, PICTURE_PX, cut=cut, window=window)
     if got is None:
         raise ValueError('%s: no part to read' % el.get('id'))
     ids, extent = got
@@ -127,7 +185,9 @@ def solid_at(step, doc, el, x, y, reach_px=6):
     geom = _geom(el)
     to_view, _to_sheet = _frame(doc, el, geom)
     u, v = to_view(x, y)
-    ids, (u0, u1, v0, v1), _names = picture(step, el, geom)
+    if not _inside_boundary(geom.get('clip'), u, v):
+        return None, (u, v)
+    ids, (u0, u1, v0, v1), _names = picture(step, doc, el, geom)
     h, w = ids.shape
     c = int((u - u0) / (u1 - u0) * w)
     r = int((v1 - v) / (v1 - v0) * h)
@@ -145,12 +205,14 @@ def solid_at(step, doc, el, x, y, reach_px=6):
 def bubble_spot(step, doc, el, x, y, radius=5.2, taken=(), blocked=(), bounds=None):
     """Where a balloon's bubble goes for a leader tip at sheet (x, y) on view `el`: straight out from the view's
     middle through the tip, the first spot at least 8 mm out whose bubble covers no part of the view, no other
-    balloon (`taken`: their (x, y, radius)) and no `blocked` rectangle (title block, BOM, rev table), inside `bounds`
-    (x0, y0, x1, y1). Turned up to half a circle when straight out is blocked; 14 mm straight out when nothing
-    is free within 60 mm."""
+    balloon (`taken`: their (x, y, radius)), nothing inside a detail's circle and no `blocked` rectangle (title block,
+    BOM, rev table, captions), inside `bounds` (x0, y0, x1, y1); its leader crosses no blocked rectangle, balloon or
+    leader. Straight out is turned, up to half a circle, when that gives a clearly shorter leader or the way is blocked;
+    14 mm straight out when nothing is free within 60 mm."""
+    from .callouts import _cuts, _through, crosses
     geom = _geom(el)
     to_view, _to_sheet = _frame(doc, el, geom)
-    ids, (u0, u1, v0, v1), _n = picture(step, el, geom)
+    ids, (u0, u1, v0, v1), _n = picture(step, doc, el, geom)
     h, w = ids.shape
     mx = float(el['x']) + float(el['w']) / 2.0
     my = float(el['y']) + float(el['h']) / 2.0
@@ -160,35 +222,75 @@ def bubble_spot(step, doc, el, x, y, radius=5.2, taken=(), blocked=(), bounds=No
         dx, dy, n = 1.0, 1.0, 2 ** 0.5
     dx, dy = dx / n, dy / n
     clear = radius + 1.5
+    reach = 60 if el.get('kind') != 'detail' else 60 + int(max(float(el['w']), float(el['h'])))
     ring = [(clear * math.cos(math.pi * k / 8), clear * math.sin(math.pi * k / 8)) for k in range(16)] + [(0, 0)]
+
+    clip = geom.get('clip') if el.get('kind') == 'detail' else None
 
     def covers_part(bx, by):
         for ox, oy in ring:
             u, v = to_view(bx + ox, by + oy)
+            if clip:                            # a detail's bubbles stay outside its circle
+                if _inside_boundary(clip, u, v):
+                    return True
+                continue
             c = int((u - u0) / (u1 - u0) * w)
             r = int((v1 - v) / (v1 - v0) * h)
             if 0 <= r < h and 0 <= c < w and ids[r, c] >= 0:
                 return True
         return False
 
-    # Straight out first; then turned a little more each way, so a bubble blocked below goes beside the drawing.
-    for turn in (0, 25, -25, 50, -50, 75, -75, 100, -100, 135, -135, 180):
+    from .model import find_element
+    sheet, _el = find_element(doc, el['id'])
+    leaders = [(float(e['x']), float(e['y'])) + tuple(balloon_tip(doc, e)) for e in sheet.get('elements') or []
+               if e.get('type') == 'balloon']
+
+    def tangled(bx, by):
+        """True when the leader would cross another balloon or leader, or the bubble would sit on a leader."""
+        mine = (bx, by, x, y)
+        return any(_through(mine, o, radius + 1.0) or _through(o, mine, radius + 1.0)
+                   or crosses(mine[:2], mine[2:], o[:2], o[2:]) for o in leaders)
+
+    from .detail import boundary_center
+    marks = [boundary_center(e['detail']) for sh in doc.sheets for e in sh.get('elements') or []
+             if e.get('kind') == 'detail' and e.get('detail') and e.get('parent') == el['id']]
+
+    def on_mark(bx, by):
+        """True when the bubble would lie on the circle that marks a detail on this view, or on its letter."""
+        for cx, cy, r in marks:
+            if abs(math.hypot(bx - cx, by - cy) - r) < radius + 1.0:
+                return True
+            out = (r + 8.0) * math.cos(math.pi / 4)
+            if math.hypot(bx - cx - out, by - cy - out) < radius + 3.0:
+                return True
+        return False
+
+    # The shortest leader wins, and each degree turned away from straight out counts as 0.2 mm more.
+    best = None
+    for turn in [0] + [sign * a for a in range(10, 180, 10) for sign in (1, -1)] + [180]:
         a = math.radians(turn)
         ex, ey = dx * math.cos(a) - dy * math.sin(a), dx * math.sin(a) + dy * math.cos(a)
-        for k in range(8, 60):
+        for k in range(8, reach):
+            if best and k + abs(turn) * 0.2 >= best[0]:
+                break
             bx, by = x + ex * k, y + ey * k
-            if covers_part(bx, by):
+            if covers_part(bx, by) or on_mark(bx, by):
                 continue
             if any((bx - tx) ** 2 + (by - ty) ** 2 < (radius + tr + 1.0) ** 2 for tx, ty, tr in taken):
                 continue
             gap = radius + 1.5
             if any(x0 - gap < bx < x1 + gap and y0 - gap < by < y1 + gap for x0, y0, x1, y1 in blocked):
                 continue
+            if any(_cuts((bx, by), (x, y), box) for box in blocked):    # nor its leader over a caption or a table
+                continue
             if bounds and not (bounds[0] + radius < bx < bounds[2] - radius
                                and bounds[1] + radius < by < bounds[3] - radius):
                 continue
-            return float(bx), float(by)
-    return x + dx * 14.0, y + dy * 14.0
+            if tangled(bx, by):
+                continue
+            best = (k + abs(turn) * 0.2, float(bx), float(by))
+            break
+    return best[1:] if best else (x + dx * 14.0, y + dy * 14.0)
 
 
 def bom_key_of(doc, name):
@@ -219,19 +321,18 @@ def part_at(step, doc, el, x, y):
     return {'solid': solid, 'name': clean_name(name), 'bom_key': bom_key_of(doc, name), 'u': u, 'v': v}
 
 
-def _move_uv(el, geom, solid):
+def _move_uv(doc, el, geom, solid):
     """The part's explode move as seen in the view (u, v): (0, 0) outside exploded views."""
-    from .project import basis_of
-    d = _moves(el).get(int(solid))
+    d = _moves(_source(doc, el, geom)[0]).get(int(solid))
     if d is None:
         return 0.0, 0.0
-    _t, r, up = basis_of(view_direction(el, geom))
+    _t, r, up = view_basis(doc, el, geom)
     return (float(sum(a * float(b) for a, b in zip(d, r))), float(sum(a * float(b) for a, b in zip(d, up))))
 
 
-def link_for(el, geom, solid, u, v):
+def link_for(doc, el, geom, solid, u, v):
     """The balloon link for a point (u, v) on solid `solid` of view `el`: the point without the part's move."""
-    mu, mv = _move_uv(el, geom, solid)
+    mu, mv = _move_uv(doc, el, geom, solid)
     return {'view': el['id'], 'solid': int(solid), 'u': round(u - mu, 4), 'v': round(v - mv, 4)}
 
 
@@ -250,7 +351,7 @@ def tip_of(doc, link):
         return None
     try:
         _to_view, to_sheet = _frame(doc, el, geom)
-        mu, mv = _move_uv(el, geom, link.get('solid', -1))
+        mu, mv = _move_uv(doc, el, geom, link.get('solid', -1))
     except ValueError:
         return None
     return to_sheet(float(link['u']) + mu, float(link['v']) + mv)
