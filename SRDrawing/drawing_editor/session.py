@@ -732,6 +732,9 @@ class Session(object):
             self.access.check(name)      # ADR-128: only sparkCAD Engineers change anything
             if name == 'sign_in':
                 return self._sign_in(args)
+            if name == 'sign_out':          # on this PC, for Fusion and every editor window (ADR-212)
+                self.vault_client = None
+                return {'signed_out': self.access.sign_out()}
         if self.views.updating and name not in LOOKS + AGENT_READS:
             raise ValueError('The views are being drawn again from the model. Try again when they are done.')
         drawing = self.views.busy() if name in ('save_to_vault', 'export_pdf') else []
@@ -1077,16 +1080,6 @@ class Session(object):
             self._refresh_part_types(client)
             self._vault_note = self._newer_in_vault(client)
             self._checkout = self._checkout_note(client)
-            self._inside, self._inside_note = [], ''
-            parts = flow.load_inside(self.work['folder']) if self.work else {'of': 0}
-            if parts['of']:
-                if parts['read'] < parts['of']:
-                    self._inside_note = 'Fusion is still reading them (%d of %d). Open this window again in a moment.' \
-                        % (parts['read'], parts['of'])
-                try:
-                    self._inside = flow.inside_rows(self.work, client)
-                except vault_client.VaultError as e:
-                    self._inside_note = 'The parts inside this file could not be checked: %s' % e
         return {}
 
     def _checkout_note(self, client):
@@ -1240,8 +1233,7 @@ class Session(object):
         try:
             res = flow.save_to_vault(work, files, wanted, attachments, out_root, client,
                                      part_type=self._part_type(), shop_files=self._shop_files(), stamp_map=stampmap.stamp_map(
-                                         DrawingDocument.from_dict(vault_doc)),
-                                     inside=[str(n) for n in a.get('inside') or []])
+                                         DrawingDocument.from_dict(vault_doc)))
         except vault_client.VaultUnavailable as e:
             self._session_gone(e)
             raise ValueError('Not saved to the vault: %s' % e)
@@ -1437,7 +1429,7 @@ class Session(object):
                 'shop_files': {'answer': self._shop_files() or '', 'choices': [list(c) for c in package.SHOP_FILES]}
                 if self._kind() == 'PRT' else None,
                 'ticked': package.default_outputs(ptype, types),
-                'inside': getattr(self, '_inside', []), 'inside_note': getattr(self, '_inside_note', ''),
+
                 'part_type': ptype,
                 'part_types': [[t['key'], t['label']] for t in package.part_types_for(self._kind(), types)]}
 

@@ -3,9 +3,11 @@
 The editor asks for the platform sign-in (the same email and password as Save to vault) and asks the server what the
 user may do; the client never decides the level. Engineer: everything. Anyone else (Read-only or no sparkCAD access)
 gets nothing from the drawing: only a message that the editor is for Engineers and a link to sparkCAD, where Read-only
-users view and download released drawings (Daniel 2026-12-12, compliance; ADR-130 replaces the view-only mode). The sign-in lives only in this process (never written to disk)
-and lasts until the editor closes or `sign_in_hours` (vault.json, default 12) pass since the sign-in, whichever is
-first. The Fusion add-in hands its own sign-in over when it opens the editor, so one sign-in covers both.
+users view and download released drawings (Daniel 2026-12-12, compliance; ADR-130 replaces the view-only mode).
+
+The password is typed once (ADR-212, Daniel 2026-12-22): this PC remembers an Engineer's sign-in for its Windows user
+(srdp_lifecycle/kept_sign_in.py; never the password), shared by Fusion and every editor window, until Sign out or
+until the platform no longer accepts it. Each time the editor opens, the server is asked again what the user may do.
 
 The vault refuses non-Engineers on every call by itself (IAP scad__engineer); this gate is the second lock.
 """
@@ -29,11 +31,10 @@ class AccessError(ValueError):
 
 
 class Access(object):
-    def __init__(self, make_client, hours, clock=time.time, problem=''):
+    def __init__(self, make_client, clock=time.time, problem=''):
         """make_client() -> a new vault client (HttpVault), or None when this PC has no online vault set up; `problem`
         then says why and what to do (vault_client.setup_problem)."""
         self.make_client = make_client
-        self.hours = float(hours)
         self.clock = clock
         self.client = None
         self.level = SIGNED_OUT
@@ -45,6 +46,8 @@ class Access(object):
         self.unset = first is None
         if self.unset:
             self.note = problem
+        store = getattr(first, 'store', None)
+        self.remembers = store is not None and store.usable()
         self.sparkcad_url = (getattr(first, 'base_url', '') or '').rstrip('/') + '/spark_cad/' if first else ''
 
     # ---- signing in ----
@@ -61,26 +64,39 @@ class Access(object):
             level = client.access()
         except vault_client.VaultError as e:
             raise AccessError('Not signed in: %s' % e)
+        if level == ENGINEER:
+            client.remember()                # nobody else's sign-in is kept (ADR-132, ADR-212)
         self._take(client, level, (client.user_info or {}).get('email') or email.strip(), self.clock())
         return self.state()
 
-    def adopt(self, handed):
-        """Take the sign-in the Fusion add-in handed over (vault_client.read_hand_over). The server still decides the
-        level. A hand-over that is too old, or one the server does not accept, leaves the editor signed out."""
+    def resume(self):
+        """Take up the sign-in this PC remembers (ADR-212), without a password. The server still decides the level,
+        every time. A sign-in the server no longer accepts, or one that is no longer an Engineer's, is forgotten on
+        this PC. When sparkCAD cannot be reached the sign-in stays kept and the editor stays closed until it can."""
         from srdp_lifecycle import vault_client
-        if self.unset or not handed:
-            return self.state()
-        at = float(handed['signed_in_at'])
-        if self.clock() >= at + self.hours * 3600:
+        if self.unset or self.level == ENGINEER:
             return self.state()
         client = self.make_client()
-        client.adopt(handed)
+        if not client.resume():
+            return self.state()
+        email = client.email
         try:
             level = client.access()
         except vault_client.VaultError as e:
-            self.note = 'The sign-in from Fusion could not be checked (%s); sign in here.' % e
+            if client.session is not None:          # no answer: nothing is forgotten
+                self.note = 'Your sign-in could not be checked (%s). Try again, or sign in here.' % e
             return self.state()
-        self._take(client, level, (client.user_info or {}).get('email') or handed.get('email') or '', at)
+        if level != ENGINEER:
+            client.forget()
+        self._take(client, level, (client.user_info or {}).get('email') or email, client.signed_in_at or self.clock())
+        return self.state()
+
+    def sign_out(self):
+        """Sign out on this PC, for Fusion and every editor window (ADR-212). The user's sparkCAD in a browser, and
+        their sign-in on another PC, stay as they are."""
+        if self.client is not None:
+            self.client.forget(tell_server=True)
+        self._sign_out('You are signed out on this PC. Your changes are kept.')
         return self.state()
 
     def _take(self, client, level, email, at):
@@ -95,16 +111,12 @@ class Access(object):
 
     # ---- what is allowed ----
     def current(self):
-        """The level now: a sign-in past its time limit signs out."""
+        """The level now. A sign-in that was signed out in another SR Tools window is over here too."""
         if self.unset:
             return UNSET
-        if self.signed_in_at is not None and self.clock() >= self.until():
-            self._sign_out('Your sign-in ran out after %s hours. Sign in again; your changes are kept.'
-                           % _hours_text(self.hours))
+        if self.client is not None and not self.client.live():
+            self._sign_out('Sign in again; your changes are kept.')
         return self.level
-
-    def until(self):
-        return (self.signed_in_at or 0) + self.hours * 3600
 
     def can_view(self):
         """Only an Engineer sees the drawing (ADR-130): Read-only users view drawings in sparkCAD."""
@@ -123,13 +135,8 @@ class Access(object):
         raise AccessError(self.note or MESSAGES[level])
 
     def vault_client(self):
-        """The signed-in Engineer's vault client, for Save to vault and Open from vault. The token handed over by
-        Fusion is never renewed here (ADR-128); once it runs out the editor asks for the password again."""
+        """The signed-in Engineer's vault client, for Save to vault and Open from vault."""
         self.check('save_to_vault')
-        if not self.client.live():
-            self._sign_out('Sign in again to reach the vault (the sign-in from Fusion lasts an hour for vault '
-                           'calls); your changes are kept.')
-            raise AccessError(self.note)
         return self.client
 
     def lost_session(self):
@@ -137,25 +144,20 @@ class Access(object):
         self._sign_out('The vault asked you to sign in again; your changes are kept.')
 
     def state(self):
-        """What the page shows: the level, who, until when, and the message for the sign-in card or banner."""
+        """What the page shows: the level, who, and the message for the sign-in card or banner. remembers: this PC
+        keeps an Engineer's sign-in, so the password is typed once."""
         level = self.current()
         out = {'level': level, 'label': LABELS.get(level, ''), 'email': self.email,
                'can_view': level == ENGINEER, 'can_edit': level == ENGINEER,
-               'can_sign_in': level != UNSET, 'hours': self.hours,
+               'can_sign_in': level != UNSET, 'remembers': self.remembers,
                'message': self.note or MESSAGES.get(level, '')}
         if level in (READONLY, NONE) and self.sparkcad_url:
             out['sparkcad_url'] = self.sparkcad_url
-        if self.signed_in_at is not None:
-            out['until'] = time.strftime('%Y-%m-%d %H:%M', time.localtime(self.until()))
         return out
 
 
-def _hours_text(hours):
-    return ('%d' % hours) if float(hours).is_integer() else ('%g' % hours)
-
-
 def from_settings():
-    """The gate for this PC: the online vault from vault.json, the time limit from its sign_in_hours."""
+    """The gate for this PC: the online vault from vault.json."""
     from sr_fusion_common import settings
     from srdp_lifecycle import vault_client
 
@@ -163,6 +165,4 @@ def from_settings():
         cfg = settings.load(vault_client.SETTINGS_NAME, vault_client.DEFAULTS)
         client = vault_client.from_settings(cfg, settings.settings_dir())
         return client if isinstance(client, vault_client.HttpVault) else None
-    cfg = settings.load(vault_client.SETTINGS_NAME, vault_client.DEFAULTS)
-    return Access(make_client, vault_client.sign_in_hours(cfg),
-                  problem=vault_client.setup_problem(settings.settings_dir()))
+    return Access(make_client, problem=vault_client.setup_problem(settings.settings_dir()))

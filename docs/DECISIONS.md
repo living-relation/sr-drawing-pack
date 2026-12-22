@@ -1932,6 +1932,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 
 ## ADR-128: Only sparkCAD Engineers use the drawing editor; sign in once, kept in memory for 12 hours (2026-12-12, Daniel, X1a)
 - Status: Accepted; its Read-only "view only" mode is replaced by ADR-132 (Read-only users get nothing in the editor).
+  Its "memory only, 12 hours" sign-in and the hand-over to the editor are replaced by ADR-212 (the PC remembers it).
 - Daniel (X1a, 2026-12-12): "Only engineers will install and have the editor, but just in case anyone does get it, it
   should have sign in once and remember you until you close the app or after a time frame."
 - Decision:
@@ -3266,7 +3267,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_overall_sizes_follow.py`.
 - Reopen if: an overall size prints a number that is not the view's outline.
 
-## ADR-184: Save to vault on an assembly also saves the made parts inside its file (2026-12-22, coordinator's pick at Daniel's word to choose for him overnight)
+## ADR-184: Save to vault on an assembly also saves the made parts inside its file (2026-12-22, coordinator's pick at Daniel's word to choose for him overnight; REPLACED by ADR-213: such a file is refused)
 
 - Where: `srdp_lifecycle/flow.py` (`inside_parts`, `capture_inside`, `inside_rows`, `save_inside`), `vault_client.py`
   (`saved_inside`), `drawing_job.py` step `inside`, `lifecycle_fusion.Inside`, the Save to vault window. Amends ADR-107
@@ -3699,6 +3700,89 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   wrong number in Fusion. Autodesk documents a call that gives one file a number of its own; try it live before using it.
 - Tests: `tests/test_shared_part_numbers.py`.
 - Reopen if: the live test shows Fusion behaves otherwise.
+
+## ADR-211: SR Tools keeps the Fusion preferences sparkCAD needs, on every connection (2026-12-22, Daniel in words; cards K7a, K8a)
+- Context: Daniel: the add-in must apply the required settings "no matter what", for a new user or another PC, "only overwrite
+  those settings", and "double check every time it connects to SR tools", because "fusion randomly loses settings all the time,
+  like after an update". "You have to allow modification of fusion settings for everything else unrelated." The required values are
+  his own: "auto save on close" disabled, "default type is set to part or assembly, and i do not use hybrid by default", "all
+  internal parts are saved as external files", and his reference and timeline settings. Fusion already carries a user's preferences
+  to every PC they sign in to (Autodesk help, "Work with Fusion preferences"), so no copy of anyone's file is kept (no backups).
+- Decision:
+  - One required set lives in the add-in (`srdp_lifecycle/fusion_settings.py`). At Fusion start, at every SR Drawing click and each
+    time a model comes to the front, SR Tools sets each one that is wrong, reads it back from Fusion, and counts it as done only when
+    Fusion returns an accepted value.
+  - The set: Default design type is never Hybrid (Hybrid becomes Part; Part, Assembly and the electronics types are left alone);
+    Automatic save on close = off; Default Edit-in-Place behavior = Associative (Fusion's default and Daniel's value).
+  - A put-back is said once per Fusion session, with the note that nothing else was touched. A preference Fusion does not take, or
+    an older Fusion that does not have it, is said once per session with where to set it by hand; it is tried again on every connection.
+    (Changed by ADR-213: nothing is said; a preference that is not in place stops Save to vault instead.)
+  - No other preference is ever written, the Preferences window is never locked, and no preferences file is restored.
+- Not yet enforced (Daniel's values, read from his preferences file on the work PC, written 2026-12-22 16:20 ET): "Assembly
+  reference type" = `Legacy` (read as Timeline-based context), "In Hybrid designs create new components as" = `1` (External by his
+  words), "New in-place component relationship behavior" = `CreateAutomatically`. Autodesk's API lists none of them. Fusion keeps
+  that file in memory, rewrites it and syncs it to the Autodesk account with a checksum; a write under a running Fusion is lost and
+  a bad write can reset every preference, so writing it was not built. Default Modeling Mode (the timeline) has an API property, but
+  his file does not record it (Fusion's default), so its value waits for a read in Fusion.
+- Open conflict, told to Daniel, not changed: with Associative edits and the Timeline-based context, an in-place edit that
+  references a neighbor adds a feature to the assembly and reserves it, so a part's own check-out is not enough for it (H4a).
+- Limit: built from Autodesk's API help and tested with stand-ins, not yet in Fusion. That `isAllowReferencesDuringEditInPlace` is the
+  "Default Edit-in-Place behavior" preference is read from its description, not tried.
+- Tests: `tests/test_fusion_settings.py`.
+- Reopen if: the live test shows a preference does not hold, or Autodesk opens the missing preferences to add-ins.
+
+## ADR-212: The PC remembers the sparkCAD sign-in, so the password is typed once (2026-12-22, Daniel in words; replaces part of ADR-128)
+- Context: Daniel: "i need the SR addin to remember my login so i only have to enter my password once. our PCs are all locked with
+  credentials, so unattended computers are secured. the app doesn't require sign in every time SR drawing is used. so make it remember."
+  ADR-128 kept the sign-in in memory only: gone when Fusion closed or after 12 hours, and the editor asked again after an hour.
+- Decision:
+  - The password is never stored. What is kept is the platform's session (its renewable sign-in), in one file in the SR Drawing
+    settings folder (`sparkcad-sign-in.bin`), locked with Windows' own per-user protection (DPAPI): only the same Windows login on the
+    same PC can read it (`srdp_lifecycle/kept_sign_in.py`). It is tied to the vault address in `vault.json`.
+  - Fusion, the sheet process and every editor window use that one file, so one sign-in covers them all, also after Fusion or the
+    PC restarts. The platform turns the renewal token over at each use and ends a session whose old token is used again, so
+    only one program renews at a time (a lock file beside it) and the others take what it kept.
+  - No time limit: `sign_in_hours` is gone from `vault.json` (an old file's key is ignored). It ends on Sign out, or when the
+    platform refuses the renewal (access removed, password changed, a session limit set on the platform); then the password is asked again.
+  - Only an Engineer's sign-in is kept: the server is asked first, in Fusion's sign-in window and in the editor (ADR-132 stays). Each
+    time the editor opens, the server is asked again; a login that is no longer an Engineer's is forgotten on the PC.
+  - Sign out: a small link beside the name in the editor's header (picked by the project coordinator for Daniel, who can still say
+    no). It forgets the sign-in on this PC for Fusion and every editor window and ends that one session on the platform; sparkCAD in
+    a browser and other PCs stay signed in.
+  - The hand-over of an access token from Fusion to the editor (the `SRDRAWING_SIGN_IN` environment variable, and in the new-read
+    call) is deleted: one path per result.
+- Limits: a PC that cannot protect the file (not Windows) keeps nothing; the sign-in then lasts until the program closes. Another
+  program running under the same Windows login could read the file, as it could a browser's saved sign-in. When sparkCAD does not
+  answer, nothing is forgotten and the editor stays closed until it does.
+- Tests: `tests/test_kept_sign_in.py`, `tests/test_editor_sign_in.py`.
+- Reopen if: engineers share one Windows login (then a sign-in per person at each start is needed again), or the platform sets a
+  session time limit that makes the password come back too often.
+
+## ADR-213: Save to vault takes only a file built the vault's way; the preferences are put back silently (2026-12-22, Daniel in words; card K7a; replaces ADR-184, amends ADR-211)
+- Context: Daniel: "it is not good enough for it to simply 'put back' the settings it needs on every connection. the model being
+  saved to the vault must have been created with those settings in place. assemblies may not contain internal only parts except
+  for sr fasteners. any other fasteners must be external files. all components and parts must be external files. all subassemblies
+  must be external files... there needs to be checks for these... the settings override should happen silently". Earlier the same
+  day: inside-only parts "must be blocked hard because it'll break everything", "unless it's being saved as a multi body part";
+  no "hybrid" files "unless it's a single part"; no file with more than one assembly or configuration.
+- Decision: Fusion does not record which preferences were set when a model was made, so the file itself is checked. Save to vault
+  is refused (`flow.built_blockers`, first in `flow.vault_blockers`, shown when the window opens and checked again at the save) when:
+  - a part, sub-assembly or fastener lives only inside the file. Only SR Fastener hardware (its `srfastener` mark) may. The line
+    names up to five and counts the rest. A part with several bodies is one file and goes through.
+  - the design is Hybrid and holds components (`Design.designIntent`; a Hybrid design that is one part is taken);
+  - the design is a configured design or one of its configurations;
+  - a required preference (ADR-211) is not in place when the model is read.
+- The preferences are put back without a message (replaces ADR-211's once-per-session boxes). Nothing else changed in ADR-211.
+- Replaced and deleted (one path per result): ADR-184's path that saved inside parts as items of their own (the "Parts inside
+  this file" list in the Save to vault window, the extra Fusion read per inside part, the "Saved from inside" check-in note).
+  Kept: opening an item that was saved that way before still starts its first drawing.
+- Limits: a model made under wrong preferences but built right passes, and that is meant. Tried with stand-ins only, not in
+  Fusion; a Fusion older than November 2026 has no default-design-type preference and would be stopped at every save: checked in
+  the live trial before release. FH-200, the AOI and weldments with pieces inside are refused until split.
+- Not built yet: the one-click split into linked files (K7a; trial on a copy of the AOI first); the same checks inside linked
+  files (each is checked at its own save); the vault writing number, description and file name back into Fusion, with a block
+  when Fusion refuses (thread "Fix part types in Save to vault").
+- Tests: `tests/test_built_for_the_vault.py`, `tests/test_fusion_settings.py`.
 
 ## ADR-218: handbuilt-cad's new drawing style: value in a broken dimension line, the projection box under the tolerances, one simple tolerance block, no balloons on the assembled view (2026-12-22, Daniel in words and by handbuilt-cad 0098 to 0103; amends ADR-121, ADR-150, ADR-155, ADR-158, ADR-161, ADR-168, ADR-182, ADR-201, ADR-208)
 - Context: Daniel's notes on two editor screenshots: "center on the dimension line. break the line under and just next to the value";

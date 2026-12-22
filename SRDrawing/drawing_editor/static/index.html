@@ -30,6 +30,8 @@
   #file.dirty::after { content: " (not saved)"; color: var(--bad); font-weight: 400; }
   #who { flex: 0 1 auto; min-width: 0; max-width: 240px; display: flex; align-items: center; gap: 4px; color: var(--soft); font-size: 12px; }
   #who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #signout { flex: none; border: 0; background: none; padding: 0 2px; color: var(--soft); font-size: 12px; text-decoration: underline; cursor: pointer; }
+  #signout[hidden] { display: none; }
   #vault[hidden] { display: inline-flex !important; visibility: hidden; }
   .menu { position: relative; flex: none; }
   .menu summary { list-style: none; padding: 5px; border-radius: 4px; cursor: pointer; display: flex; }
@@ -215,11 +217,8 @@
   #vault-dialog p.bad { color: var(--bad); font-size: 12px; }
   .attach-row { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; margin: 6px 0; }
   [data-process] { width: 100%; box-sizing: border-box; }
-  #vault-shop, #vault-inside { border: 1px solid var(--line); border-radius: 4px; margin: 8px 0; padding: 6px 10px; }
+  #vault-shop { border: 1px solid var(--line); border-radius: 4px; margin: 8px 0; padding: 6px 10px; }
   #vault-dialog #vault-shop-choices label { display: inline-block; margin-right: 14px; }
-  #vault-inside-list { max-height: 14rem; overflow-y: auto; }
-  #vault-inside-list .bad { display: block; margin-left: 24px; }
-  #vault-inside-list .inside-open { margin-left: 24px; }
   #vault-bought-list { max-height: 9rem; overflow-y: auto; margin: 4px 0; padding-left: 20px; }
   .attach-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   #sm-dialog { max-width: 30rem; }
@@ -426,6 +425,7 @@
   </div>
   <span id="file"></span>
   <span id="who"></span>
+  <button id="signout" type="button" class="link" title="Sign out of sparkCAD on this PC" hidden>Sign out</button>
   <button id="vault" type="button" class="primary edit" title="Send this drawing to the vault when it is ready" hidden><svg class="ic"><use href="#i-to-vault"/></svg><span>Save to vault</span></button>
   <details id="settings" class="menu">
     <summary title="Editor settings" aria-label="Editor settings"><svg class="ic"><use href="#i-gear"/></svg></summary>
@@ -808,11 +808,6 @@
       <button id="vault-add-file" type="button">Add file&hellip;</button>
       <p id="vault-attach-msg" class="bad"></p>
       <p id="vault-shop-note" class="muted"></p>
-    </fieldset>
-    <fieldset id="vault-inside" hidden>
-      <legend title="Made parts with no Fusion file of their own. Each becomes its own item in sparkCAD, with its model">Parts inside this file</legend>
-      <div id="vault-inside-list"></div>
-      <p id="vault-inside-note" class="muted"></p>
     </fieldset>
     <details id="vault-bought" hidden>
       <summary id="vault-bought-head"></summary>

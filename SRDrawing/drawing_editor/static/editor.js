@@ -110,14 +110,17 @@ function toolsLetGo(moved) {
 function signin() {
   var a = scene.access;
   $('signin').hidden = !scene.locked;
-  $('who').innerHTML = a && a.email ? icon('user') + '<span>' + esc(a.email) + '</span>' : '';
-  $('who').title = a && a.email ? 'Signed in: ' + a.email + ', ' + a.label + (a.until ? ', until ' + a.until : '') : '';
+  var inside = a && a.email && !scene.locked;
+  $('who').innerHTML = inside ? icon('user') + '<span>' + esc(a.email) + '</span>' : '';
+  $('who').title = inside ? 'Signed in: ' + a.email + ', ' + a.label : '';
+  $('signout').hidden = !inside;
   if (!scene.locked) return false;
   $('signin-msg').textContent = a.message;
   $('signin-msg').className = 'muted';
   sparkcadLink(a);
   $('signin-fields').hidden = !a.can_sign_in;
-  $('signin-hours').textContent = 'You stay signed in until the editor closes or ' + a.hours + ' hours pass.';
+  $('signin-hours').textContent = a.remembers ? 'This PC remembers you, so you type the password once.'
+    : 'This PC cannot remember the sign-in, so it lasts until the editor closes.';
   ($('signin-email').value ? $('signin-password') : $('signin-email')).focus();
   return true;
 }
@@ -127,6 +130,12 @@ function sparkcadLink(a) {
   $('signin-link').hidden = !url;
   if (url) $('signin-sparkcad').href = url;
 }
+
+// Sign out (ADR-212): on this PC only, for Fusion and every editor window; sparkCAD in the browser stays signed in.
+$('signout').addEventListener('click', function () {
+  if (window.confirm('Sign out of sparkCAD on this PC? Fusion and every drawing editor window will ask for the '
+                     + 'password again. Your changes are kept.')) run('sign_out', {});
+});
 
 $('signin-form').addEventListener('submit', function (e) {
   e.preventDefault();
@@ -1672,21 +1681,6 @@ function vaultShop() {
   $('vault-shop-note').textContent = s.answer === 'attached' && attached.length ? '' : SHOP_NOTES[s.answer];
 }
 
-// Made parts that live only inside this file (ADR-184): saved with the assembly unless the engineer unticks them.
-function vaultInside() {
-  var all = scene.vault.inside, rows = all.filter(function (r) { return r.state === 'new' || r.state === 'changed'; });
-  var there = all.length - rows.length, note = scene.vault.inside_note;
-  $('vault-inside').hidden = !all.length && !note;
-  $('vault-inside-list').innerHTML = rows.map(function (r) {
-    return '<label><input type="checkbox" data-inside="' + esc(r.number) + '"' + (r.problem ? '' : ' checked') + '> <b>' +
-      esc(r.number) + '</b> ' + esc(r.description) + (r.state === 'changed' && !r.problem ? ' (model changed)' : '') +
-      (r.problem ? '<span class="bad">' + esc(r.problem) + '</span>' : '') + '</label>' +
-      (r.url ? '<a class="inside-open" href="' + esc(r.url) + '" target="_blank" rel="noopener">Open ' + esc(r.number) + ' in sparkCAD</a>' : '');
-  }).join('');
-  $('vault-inside-note').textContent = note || (rows.length ? 'Each ticked part is saved as its own item and still needs ' +
-    'its own drawing. ' : '') + (there ? there + (there === 1 ? ' part is' : ' parts are') + ' already in the vault and up to date.' : '');
-}
-
 // Parts that count as bought only because of their number: a part Spark makes can hide among them (ADR-202).
 function vaultBought() {
   var rows = scene.vault.bought;
@@ -1749,7 +1743,6 @@ function openVault() {
     attached = [];
     vaultAttach();
     vaultShop();
-    vaultInside();
     vaultBought();
     vaultMessage(v.checkout.text ? v.checkout.text : v.blocked.length ? 'This cannot be saved to the vault yet. ' + (v.rename ? v.rename + '.' :
       'Fix it in Fusion, save the design, then click SR Drawing again.') + '\n' + v.blocked.slice(0, 5).join('\n') +
@@ -1784,11 +1777,9 @@ function saveToVault() {
   Array.prototype.forEach.call(document.querySelectorAll('[data-role]'), function (b) {
     if (b.checked) wanted.push(b.getAttribute('data-role'));
   });
-  var inside = Array.prototype.filter.call(document.querySelectorAll('[data-inside]'), function (b) { return b.checked; })
-    .map(function (b) { return b.getAttribute('data-inside'); });
   vaultMessage('Saving to the vault\u2026');
   vaultBusy(true);
-  run('save_to_vault', {wanted: wanted, shop_files: attached, inside: inside}, function (r) {
+  run('save_to_vault', {wanted: wanted, shop_files: attached}, function (r) {
     say(esc(r.vault.message));
     var sent = r.vault.uploaded;
     vaultMessage((sent ? '' : 'Not saved to the vault: ') +

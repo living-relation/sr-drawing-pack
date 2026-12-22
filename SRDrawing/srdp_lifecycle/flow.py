@@ -125,121 +125,6 @@ def checkout_problem(client, number, again='save again'):
     return vault_client.checkout_problem(number, client.checkout_state(number), again)
 
 
-def inside_parts(records):
-    """The made parts and sub-assemblies that live only inside this design file and have a vault number, in tree
-    order (ADR-184). Bought and customer parts never; a linked part is saved from its own design."""
-    out = []
-    for r in part_numbers.with_name_fields(records or [])[1:]:
-        if r.get('in_file') and part_numbers.classify(r)['source'] == 'made' \
-                and part_numbers.is_vault_number((r.get('part_number') or '').strip()):
-            out.append(r)
-    return out
-
-
-INSIDE_FILE = 'parts-inside.json'      # its own file: the parts are read while the editor starts and uses the work record
-
-
-def write_inside(work, of, read, rows):
-    path = os.path.join(work, INSIDE_FILE)
-    with open(path + '.tmp', 'w', encoding='utf-8') as f:
-        json.dump({'of': of, 'read': read, 'rows': rows}, f, indent=1)
-    os.replace(path + '.tmp', path)
-
-
-def load_inside(work):
-    """{'of': how many parts live only inside the file, 'read': how many Fusion has been through, 'rows'}."""
-    try:
-        with open(os.path.join(work, INSIDE_FILE), encoding='utf-8') as f:
-            return json.load(f)
-    except OSError:
-        return {'of': 0, 'read': 0, 'rows': []}
-
-
-def capture_inside(work, record, side_for, client, render_mode=''):
-    """Read one part that lives only inside the open design into <work>/inside/<number>/, a work folder of its own,
-    for Save to vault. None when sparkCAD has it from its own design: that one is linked and never touched. A failure
-    is kept with the row and shown in the Save to vault window."""
-    number = record['part_number'].strip()
-    try:
-        origin = client.saved_inside(number) if hasattr(client, 'saved_inside') else None
-    except VaultError:
-        origin = None                   # asked again when the Save to vault window opens
-    if origin == '':
-        return None
-    folder = os.path.join(work, 'inside', number)
-    row = {'number': number, 'name': record.get('name') or '', 'description': record.get('description') or '',
-           'folder': folder, 'problem': ''}
-    try:
-        os.makedirs(folder, exist_ok=True)
-        side = side_for(record)
-        records = part_numbers.with_name_fields(side.records())
-        side.reader.list_step(folder)
-        cap = capture_vault_inputs(folder, records, side.export_step, side.write_sidecar, side.export_f3d)
-        write_work(folder, {'records': records, 'render_mode': render_mode, 'step': cap['step'],
-                            'bom_json': cap['bom_json'], 'f3d': cap['f3d'], 'capture_problems': cap['problems']})
-        if not (cap['step'] and cap['bom_json']):
-            row['problem'] = '; '.join(cap['problems'])
-    except Exception as e:  # noqa: BLE001 - one part never stops the drawing
-        row['problem'] = 'could not be read from Fusion (%s)' % _first_line(e)
-    return row
-
-
-def inside_rows(work, client):
-    """The Save to vault window's list of parts inside this file (ADR-184): [{number, description, state, problem, url}].
-    state: 'new' (not in sparkCAD), 'changed' (saved from inside a file before, and the model is another one now), 'same',
-    or 'linked' (sparkCAD has it from its own design). url: its page in sparkCAD, when it must be checked out first."""
-    from sheet2d.drawingfile import model_fingerprint
-    out = []
-    for row in load_inside(work.get('folder') or '')['rows']:
-        state, problem, url = 'new', row.get('problem') or '', ''
-        origin = client.saved_inside(row['number'])
-        if origin == '':
-            state, problem = 'linked', ''
-        elif origin:
-            mine = (load_work(row['folder']) or {}).get('step')
-            try:
-                theirs = client.download(client.find_step(row['number'])['path'], os.path.join(row['folder'], 'vault.step'))
-                state = 'same' if mine and model_fingerprint(mine) == model_fingerprint(theirs) else 'changed'
-            except (VaultError, OSError, TypeError) as e:
-                state, problem = 'changed', problem or 'could not be compared with sparkCAD (%s)' % _first_line(e)
-            if state == 'changed' and not problem:
-                problem = checkout_problem(client, row['number'], 'open this window again')
-                url = client.item_url(row['number']) if problem and hasattr(client, 'item_url') else ''
-        out.append({'number': row['number'], 'description': row['description'] or row.get('name') or '',
-                    'state': state, 'problem': problem, 'url': url})
-    return out
-
-
-def save_inside(work, numbers, client, parent):
-    """Save the ticked parts that live only inside this file, each as its own item with its model and an empty drawing.
-    Returns (saved numbers, ['PRT-0001 (why not)', ...]). sparkCAD asks for the drawing before it takes a Submit."""
-    saved, failed = [], []
-    for row in load_inside(work.get('folder') or '')['rows']:
-        number = row['number']
-        if number not in numbers:
-            continue
-        try:
-            if row.get('problem'):
-                raise package.PackageError(row['problem'])
-            if client.saved_inside(number) == '':       # saved from its own design meanwhile: never written over
-                raise package.PackageError('sparkCAD has it from its own design')
-            held = checkout_problem(client, number)
-            if held:
-                raise package.PackageError(held)
-            part = load_work(row['folder'])
-            record = dict(handover_record(part), made_inside=parent, model_read=_model_read(part))
-            files = {k: part[k] for k in ('step', 'bom_json', 'f3d') if part.get(k)}
-            if not client.find_drawing(number):
-                files['drawing_source'] = _drawing_to_start(row['folder'], number, part['step'])
-            folder, final = package.build_package(os.path.join(row['folder'], 'packages'), record, files,
-                                                  [r for r in files if r == 'drawing_source'])
-            client.upload(folder, final)
-            saved.append(number)
-        except (package.PackageError, VaultError) as e:
-            failed.append('%s (%s)' % (number, e))
-    return saved, failed
-
-
 NOT_DRAWN = 'not_drawn'         # a drawing's property: nobody has made it yet
 
 
@@ -269,25 +154,6 @@ def released_model(work, client):
         return out
     except (VaultError, OSError):
         return None
-
-
-def _drawing_to_start(folder, number, step):
-    """An empty drawing file that says it is still to be made. sparkCAD opens only items that have a drawing file; the
-    editor makes the first drawing when it opens this one. Drawing all parts now would keep the engineer waiting."""
-    from sheet2d.commands import execute
-    from sheet2d.drawingfile import write_drawing_file
-    doc = execute(None, 'add_sheet', {'id': 's1', 'name': 'Sheet 1'})['document']
-    doc = execute(doc, 'set_title', {'field': 'pn', 'value': number})['document']
-    doc['properties'][NOT_DRAWN] = True
-    path = os.path.join(folder, number + '.srdrawing')
-    write_drawing_file(path, doc, step_path=step)
-    return path
-
-
-def _model_read(work):
-    """What a first drawing of this part needs beside its STEP: Fusion's read and the component records."""
-    with open(os.path.join(work['folder'], 'occurrences.json'), encoding='utf-8') as f:
-        return {'occurrences': json.load(f), 'records': work['records']}
 
 
 def _first_line(e):
@@ -329,13 +195,43 @@ LINKED_NO_NUMBER = ('a linked part with no vault number yet. Open its own design
                     'it to the vault')
 
 
+HYBRID = 2                      # Fusion's DesignIntentTypes: 0 Part, 1 Assembly, 2 Hybrid
+NAMED = 5                       # parts named in one line; the count says the rest
+
+
+def built_blockers(records):
+    """What in the way the Fusion file is built stops Save to vault (ADR-213, Daniel 2026-12-22), one line each: every
+    part and sub-assembly is a Fusion file of its own, linked in (SR Fastener hardware excepted); a Hybrid design holds
+    one part only; no configurations; the Fusion preferences sparkCAD needs are in place."""
+    if not records:
+        return []
+    root, out = records[0], []
+    out += ['Fusion preference not in place: %s. Set it in Fusion, then click SR Drawing again' % line
+            for line in root.get('settings_missing') or []]
+    if root.get('configured'):
+        out.append('%s: this file has configurations. The vault takes one design per file: save each configuration '
+                   'as a Fusion file of its own' % (root.get('name') or ''))
+    if root.get('design_type') == HYBRID and root.get('has_children'):
+        out.append('%s: this is a Hybrid design that holds components. Change it to an Assembly design in Fusion and '
+                   'link each part in from its own file' % (root.get('name') or ''))
+    inside = [r for r in records[1:] if r.get('in_file') and not r.get('fastener_pn')]
+    if inside:
+        names = [r.get('name') or r.get('fusion_name') or '' for r in inside]
+        out.append('%d part%s only inside this file: %s%s. Every part and sub-assembly must be a Fusion file of its '
+                   'own, linked into this one (SR Fastener hardware excepted)'
+                   % (len(inside), ' lives' if len(inside) == 1 else 's live', ', '.join(names[:NAMED]),
+                      ' and %d more' % (len(names) - NAMED) if len(names) > NAMED else ''))
+    return out
+
+
 def vault_blockers(work):
-    """What in the Fusion model stops Save to vault, one line each; [] when it can go: file names (ADR-090) and made
-    parts with no material (ADR-201)."""
+    """What in the Fusion model stops Save to vault, one line each; [] when it can go: how the file is built
+    (built_blockers, ADR-213), file names (ADR-090) and made parts with no material (ADR-201)."""
     records = part_numbers.with_name_fields(work.get('records') or [])
     linked = {r.get('id') for r in records if r.get('is_linked') and part_numbers.classify(r)['blank']}
-    return ['%s: %s' % (p['component'], LINKED_NO_NUMBER if p['id'] in linked else p['problem'])
-            for p in preflight.name_blockers(records)] + \
+    return built_blockers(records) + \
+        ['%s: %s' % (p['component'], LINKED_NO_NUMBER if p['id'] in linked else p['problem'])
+         for p in preflight.name_blockers(records)] + \
         ['%s: no material%s' % (r.get('name') or '', '; set it in its own design' if r.get('is_linked') else '')
          for r in materials.missing(records)]
 
@@ -369,8 +265,8 @@ def handover_record(work):
         raise package.PackageError('this drawing has no data from Fusion; open its design in Fusion and click SR Drawing')
     blockers = vault_blockers(work)
     if blockers:
-        raise package.PackageError('click SR Drawing again in Fusion and approve the names and materials (a linked '
-                                   'part: in its own design). %s' % '; '.join(blockers))
+        raise package.PackageError('fix this in Fusion, then click SR Drawing again and approve the names and '
+                                   'materials if it asks (a linked part: in its own design). %s' % '; '.join(blockers))
     step, bom = work.get('step'), work.get('bom_json')
     if not step or not os.path.isfile(step):
         raise package.PackageError('the STEP for the vault was not written when the drawing was made; '
@@ -443,8 +339,8 @@ def open_from_vault(client, part_number, root):
 
 
 def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=None, stamp_map=None,
-                  shop_files=None, inside=()):
-    """Editor's Save to vault. `inside`: the ticked parts that live only inside this file (save_inside). `files` are the editor's outputs by role (drawing_pdf, drawing_source);
+                  shop_files=None):
+    """Editor's Save to vault. `files` are the editor's outputs by role (drawing_pdf, drawing_source);
     `attachments` the engineer's shop files by role (package.by_role); `part_type` the item's Part type key (sparkCAD's
     list, ADR-109) and `shop_files` the engineer's answer about them (ADR-166), both sent in the hand-over record. Builds the package folder, then uploads it through the
     vault client. With no vault, or no upload call yet, the package folder is kept and the reason returned."""
@@ -491,20 +387,11 @@ def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=
         message += ' Part type not set in sparkCAD (%s); pick it on the item in sparkCAD.' % pt.get('reason')
     if result.get('kept'):
         message += ' Still in the vault from before: %s.' % ', '.join(result['kept'])
-    saved, failed = save_inside(work, set(inside), client, final['part_number']) if inside else ([], [])
-    if saved:
-        message += ' Parts saved too: %s. Each still needs its own drawing: use From vault to start it.' % ', '.join(saved)
-    if failed:
-        message += ' Parts not saved: %s.' % '; '.join(failed)
-    changed = [n for n in result.get('changed_parts') or [] if n not in saved]
+    changed = result.get('changed_parts') or []
     if changed:
         message += ' Changed since their own last save to the vault: %s. Save them too, so the vault has the parts this ' \
                    'assembly uses.' % ', '.join(changed)
-    left = [n for n in result.get('unknown_children') or [] if n not in saved]
-    here = [r['number'] for r in load_inside(work.get('folder') or '')['rows']]
-    skipped, away = [n for n in left if n in here], [n for n in left if n not in here]
-    if skipped and not failed:
-        message += ' Parts not in the vault yet: %s. To save them, open Save to vault again and tick them.' % ', '.join(skipped)
+    away = result.get('unknown_children') or []
     if away:
         message += ' Parts not in the vault yet: %s. Save each from its own design.' % ', '.join(away)
     return {'folder': folder, 'handover': final, 'upload': result, 'message': message + note,
