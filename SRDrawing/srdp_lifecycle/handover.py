@@ -121,6 +121,7 @@ def build(item, step_path, files=None, children=None, render_mode='', rev='', dr
         'files': entries,
         'children': kids,
         'drawing_source': drawing_source,
+        **{k: item[k] for k in ('fusion_file', 'fusion_file_confirmed') if item.get(k)},      # ADR-200: which Fusion file
     }
 
 
