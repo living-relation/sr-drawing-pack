@@ -44,6 +44,20 @@ class FakeVault(object):
         self._save(state)
         return numbers
 
+    def note_old_number(self, number, old):
+        """Like the vault: only for a number it handed out; one copy of each."""
+        state = self._load()
+        if number not in state['issued']:
+            return False
+        olds = state.setdefault('old_numbers', {}).setdefault(number, [])
+        if old not in olds:
+            olds.append(old)
+        self._save(state)
+        return True
+
+    def old_numbers(self):
+        return self._load().get('old_numbers', {})
+
     def issued(self):
         return dict(self._load()['issued'])
 
@@ -134,11 +148,6 @@ class FakeVault(object):
         rel = 'uploads/%s/v%d' % (part_number, ups[-1]['version'])
         with open(os.path.join(self.folder, rel, part_number + HANDOVER_SUFFIX), encoding='utf-8') as f:
             return rel, json.load(f)
-
-    def saved_inside(self, part_number):
-        """Answers like HttpVault.saved_inside: the assembly whose file the model came from, '' for an own design."""
-        _rel, record = self._newest(part_number)
-        return None if record is None else record.get('made_inside') or ''
 
     def find_step(self, part_number):
         rel, record = self._newest(part_number)

@@ -51,7 +51,6 @@ MIGRATION_OF = {'scad_checkout_state': '0248', 'scad_addin_open': '0215', 'scad_
                 'scad_checkin': '0211', 'scad_part_types': '0211', 'scad_reserve_numbers': '0211'}
 RESERVE_MAX = 50                        # scad_reserve_numbers takes 1 to 50 at a time
 CHECKIN_COMMENT = 'Saved from SR Drawing'
-INSIDE_COMMENT = 'Saved from inside '           # + the assembly's number: the part has no design file of its own (ADR-184)
 
 
 class VaultError(Exception):
@@ -497,6 +496,16 @@ class HttpVault(object):
         svg = answer.get('svg') if isinstance(answer, dict) else None
         return svg if isinstance(svg, str) and svg else None
 
+    def note_old_number(self, number, old):
+        """Tell sparkCAD that vault part `number` used to be called `old` (IAP scad_note_old_number, ADR-217), so a
+        search for the old number finds it. True when noted. Never raises: a server without the call, a refusal or
+        no answer only means the old number is not searchable yet."""
+        try:
+            self._rpc('scad_note_old_number', {'p_vault_id': number, 'p_number': old})
+        except VaultError:
+            return False
+        return True
+
     def open_item(self, part_number):
         """Open from vault (ADR-112, IAP scad_addin_open): the working files and the newest hand-over record of an item
         that is checked out to the signed-in engineer. It never checks out by itself (ADR-202)."""
@@ -530,16 +539,6 @@ class HttpVault(object):
         return {'known': item is not None, 'rev': (item or {}).get('rev') or '', 'released': bool((item or {}).get('released')),
                 'obsolete': bool((item or {}).get('obsolete')), 'change_open': change, 'mine': mine,
                 'held_by': '' if mine else (item or {}).get('checked_out_by_name') or '', 'fusion_file': ''}
-
-    def saved_inside(self, part_number):
-        """Where sparkCAD's model of this item came from (ADR-184): the number of the assembly whose file holds the part,
-        '' when it came from its own design (or was made in sparkCAD), None when there is no such item."""
-        item = self._item(part_number)
-        if item is None:
-            return None
-        said = [str(h.get('comment') or '') for h in item.get('history') or [] if h.get('action') in ('Save', 'Check in')]
-        said = [c for c in said if c == CHECKIN_COMMENT or c.startswith(INSIDE_COMMENT)]       # newest first
-        return said[0][len(INSIDE_COMMENT):] if said and said[0].startswith(INSIDE_COMMENT) else ''
 
     def find_step(self, part_number):
         """sparkCAD's newest model of this item: {'path', 'sha256'}, or None. Checks nothing out."""
@@ -658,8 +657,7 @@ class HttpVault(object):
 
     def upload(self, package_folder, handover):
         """Save one package to sparkCAD: a new item, or one that is checked out to the engineer (ADR-202); then each file
-        it asks for is sent. The item stays checked out: the engineer checks it in in sparkCAD. sparkCAD's History says
-        when the model came from inside another item's file (ADR-184; saved_inside reads it back)."""
+        it asks for is sent. The item stays checked out: the engineer checks it in in sparkCAD."""
         number = handover.get('part_number') or ''
         listed = [f.get('name') or '' for f in handover.get('files') or []]
         for name in listed:
@@ -670,9 +668,8 @@ class HttpVault(object):
             raise _odd_answer('%s is not named in it' % (number or 'a blank number'))
         for entry in answer.get('send') or []:
             self._store(package_folder, entry)
-        if not answer.get('keepsCheckOut'):     # a sparkCAD from before ADR-202 reads where a model came from here
-            self._rpc('scad_checkin', {'p_item': answer.get('itemId'), 'p_comment': INSIDE_COMMENT + handover['made_inside']
-                                       if handover.get('made_inside') else CHECKIN_COMMENT})
+        if not answer.get('keepsCheckOut'):     # a sparkCAD from before ADR-202
+            self._rpc('scad_checkin', {'p_item': answer.get('itemId'), 'p_comment': CHECKIN_COMMENT})
 
         unknown = [u.get('partNumber') for u in answer.get('unknownChildren') or [] if isinstance(u, dict)]
         return {'status': 'in work', 'part_number': number, 'created': bool(answer.get('created')),
