@@ -69,6 +69,11 @@ Help text goes in a tooltip, not a paragraph.
   far it is.
 - **Detail view** (ADR-176): select a view, press **Detail**, click the middle, the edge of the circle and the place. It is
   drawn at twice its parent's scale; change that under Scales. Commands `add_detail_view`, `set_detail`.
+- **Arranging** (ADR-177, `arrange.py`, `static/arrange.js`): drag snaps to other views (Alt: off), Ctrl-click or a box picks
+  several, **Line up** and **Sheet** in Properties, or drop a view on a sheet tab. Arrows nudge, Ctrl+Y redoes, the wheel
+  zooms, the middle button pans, F fits. Commands `move_items`, `delete_items`, `line_up`, `views_to_sheet`, `redo`.
+- **Numbered notes** (ADR-180, `static/notes.js`): the Notes list in the Sheet tab, one list per sheet, and each note's flag.
+  A picked balloon, flag or note shows a dot on its leader's tip: drag it onto another part or edge.
 - **The design's one drawing** (ADR-173): the SR Drawing button opens the drawing a design already has with the new model
   beside it. The editor that has it open takes the model itself (`POST /api/new-read`, with the token the editor wrote
   into the drawing folder's `link.json`), keeps unsaved work, and the page opens again; the older page says so.

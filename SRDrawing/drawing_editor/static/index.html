@@ -56,6 +56,13 @@
   .vframe { fill: #000; fill-opacity: 0; stroke: #2a6fdb; stroke-opacity: 0; stroke-width: 1.5px; vector-effect: non-scaling-stroke; cursor: move; }
   .vframe:hover { stroke-opacity: 0.45; }
   .vframe.sel { stroke-opacity: 1; stroke-width: 2px; }
+  .pick, .vframe.pick { stroke: #1f66d1; stroke-opacity: 1; stroke-width: 2px; vector-effect: non-scaling-stroke; }
+  .guide { stroke: #d6006c; stroke-width: 1px; vector-effect: non-scaling-stroke; pointer-events: none; }
+  .rubber { fill: #1f66d1; fill-opacity: .08; stroke: #1f66d1; stroke-width: 1px; vector-effect: non-scaling-stroke; pointer-events: none; }
+  #sheet.panning, #sheet.panning * { cursor: grabbing !important; }
+  #tabs .drop { background: var(--blue); color: #fff; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .grid3 button { justify-content: center; }
   .vframe.ghost { stroke-opacity: 1; stroke-dasharray: 6px 4px; }
   /* Smart dimensions (ADR-135) */
   .dimhit { fill: #000; fill-opacity: 0; stroke: #2a6fdb; stroke-opacity: 0; stroke-width: 0.4; cursor: move; }
@@ -234,6 +241,15 @@
   .notehit.sel { stroke-opacity: 1; stroke-width: 0.6; }
   .notehit.lost { stroke: #c98400; stroke-opacity: 1; stroke-dasharray: 1.2 0.8; }
   svg.note-on { cursor: text; }
+  .note-rows { width: 100%; border-collapse: collapse; }
+  .note-rows td { padding: 2px 0; vertical-align: top; }
+  .note-rows td:first-child { width: 22px; padding-top: 6px; color: var(--soft); }
+  .note-rows td:last-child { width: 58px; white-space: nowrap; text-align: right; }
+  .note-rows textarea { width: 100%; resize: vertical; font: inherit; }
+  .note-rows textarea:disabled { color: var(--soft); background: transparent; border-color: transparent; resize: none; }
+  button.mini { padding: 3px; min-width: 26px; height: 26px; justify-content: center; }
+  .tip { fill: #fff; stroke: #1f66d1; stroke-width: 2px; vector-effect: non-scaling-stroke; cursor: crosshair; }
+  .guide.lead { fill: none; stroke: #1f66d1; stroke-width: 1.5px; }
   #note-tools[hidden], #rt[hidden] { display: none; }
   #rt { position: fixed; z-index: 40; background: #fff; border: 1px solid #2a6fdb; border-radius: 4px;
         box-shadow: 0 3px 12px rgba(0,0,0,.3); min-width: 420px; max-width: 640px; }
@@ -317,6 +333,7 @@
   <symbol id="i-dim" viewBox="0 0 24 24"><path d="M3 4v16M21 4v16M3 12h5M16 12h5M6 9.5 3 12l3 2.500M18 9.500l3 2.5-3 2.500M10.5 10l1.5-1.500V15"/></symbol>
   <symbol id="i-bolt" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5" stroke-dasharray="4 2"/><circle class="solid" cx="12" cy="4.5" r="2.2"/><circle class="solid" cx="5.5" cy="15.8" r="2.2"/><circle class="solid" cx="18.5" cy="15.8" r="2.2"/><path d="M12 10v4M10 12h4"/></symbol>
   <symbol id="i-note" viewBox="0 0 24 24"><path d="M3 21l6-7M3 21l1-4M3 21l4-1.500M9 14h12M12 4h8M16 4v7"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M3 6h12l6 6-6 6H3z"/><path d="M8.5 9.5l1.7-1v7"/></symbol>
   <symbol id="i-weld" viewBox="0 0 24 24"><path d="M3 20l6-8h12M12 12v6l6-6"/></symbol>
   <symbol id="i-balloon" viewBox="0 0 24 24"><circle cx="15" cy="8.5" r="6"/><path d="M10.8 12.8 3 21M13.8 7l1.6-1.300V11.5"/></symbol>
   <symbol id="i-new-rev" viewBox="0 0 24 24"><path d="M10 4 2.5 18h15zM19 3v6M16 6h6"/><path d="M8.5 15h3M8 16l2-6 2 6"/></symbol>
@@ -330,6 +347,15 @@
   <symbol id="i-sec-a" viewBox="0 0 24 24"><path d="M5 5h14v14H5z"/><path d="M3 21 21 3" stroke-dasharray="4 1.5 1 1.5"/></symbol>
   <symbol id="i-sec-s" viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M2 9h10v6h10" stroke-dasharray="4 1.5 1 1.5"/></symbol>
   <symbol id="i-detail" viewBox="0 0 24 24"><circle cx="14.5" cy="9.500" r="7"/><path d="M11 9.500h7M14.5 6v7M9.500 14.500 3 21"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 5l5 5-5 5"/><path d="M20 10H9.500a5.500 5.500 0 0 0 0 11H13"/></symbol>
+  <symbol id="i-al-l" viewBox="0 0 24 24"><path d="M4 3v18M8 6h12v4H8zM8 14h7v4H8z"/></symbol>
+  <symbol id="i-al-c" viewBox="0 0 24 24"><path d="M12 3v3M12 10v4M12 18v3M5 6h14v4H5zM8 14h8v4H8z"/></symbol>
+  <symbol id="i-al-r" viewBox="0 0 24 24"><path d="M20 3v18M4 6h12v4H4zM9 14h7v4H9z"/></symbol>
+  <symbol id="i-al-t" viewBox="0 0 24 24"><path d="M3 4h18M6 8h4v12H6zM14 8h4v7h-4z"/></symbol>
+  <symbol id="i-al-m" viewBox="0 0 24 24"><path d="M3 12h3M10 12h4M18 12h3M6 5h4v14H6zM14 8h4v8h-4z"/></symbol>
+  <symbol id="i-al-b" viewBox="0 0 24 24"><path d="M3 20h18M6 4h4v12H6zM14 9h4v7h-4z"/></symbol>
+  <symbol id="i-sp-h" viewBox="0 0 24 24"><path d="M3 4v16M21 4v16M9.500 7h5v10h-5z"/></symbol>
+  <symbol id="i-sp-v" viewBox="0 0 24 24"><path d="M4 3h16M4 21h16M7 9.500h10v5H7z"/></symbol>
   <symbol id="i-unlink" viewBox="0 0 24 24"><path d="M10 7 12 5a4.2 4.2 0 0 1 6 6l-2 2M14 17l-2 2a4.2 4.2 0 0 1-6-6l2-2M4 4l16 16"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></symbol>
   <symbol id="i-views" viewBox="0 0 24 24"><path d="M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z"/></symbol>
@@ -356,6 +382,7 @@
     <button id="save-as" type="button" title="Save under another name"><svg class="ic"><use href="#i-save-as"/></svg><span>Save as</span></button>
     <button id="pdf" type="button" title="Export every sheet as one PDF"><svg class="ic"><use href="#i-pdf"/></svg><span>PDF</span></button>
     <button id="undo" type="button" title="Undo (Ctrl+Z)"><svg class="ic"><use href="#i-undo"/></svg><span>Undo</span></button>
+    <button id="redo" type="button" title="Redo (Ctrl+Y)"><svg class="ic"><use href="#i-redo"/></svg><span>Redo</span></button>
   </div>
   <span id="file"></span>
   <span id="who"></span>
@@ -371,6 +398,7 @@
   <div class="group" data-name="Annotate">
     <button id="smart-dim" type="button" title="Smart dimension. Pick a hole, arc or chamfer for its own size, or two items for a distance or angle. Right-click locks the direction, click places, Shift on a circle takes its near side, Esc undoes a pick"><svg class="ic"><use href="#i-dim"/></svg><span>Smart dimension</span></button>
     <button id="note-tool" type="button" title="Note. Click an edge, corner or hole for the leader (or empty sheet for none), then where the text goes. Double-click a note to edit it"><svg class="ic"><use href="#i-note"/></svg><span>Note</span></button>
+    <button id="num-note" type="button" title="Numbered notes of this sheet. The flag beside a note puts its number on a view"><svg class="ic"><use href="#i-flag"/></svg><span>Numbered</span></button>
     <button id="weld-tool" type="button" disabled title="Weld symbol. Click the joint for the arrow, then where the symbol goes. Double-click a symbol to change it. Turn on Welded assembly in the Sheet tab first"><svg class="ic"><use href="#i-weld"/></svg><span>Weld symbol</span></button>
     <button id="view-balloon" type="button" title="Balloons. Click parts on any view: each click adds a balloon with that part's BOM item number"><svg class="ic"><use href="#i-balloon"/></svg><span>Balloon</span></button>
     <button id="bolt-circle" type="button" title="Bolt circle centerline. Click 3 or more holes of one view, then Enter or double-click. Esc takes the last hole back"><svg class="ic"><use href="#i-bolt"/></svg><span>Bolt circle</span></button>
@@ -412,6 +440,12 @@
     </div>
 
     <section class="pane" data-pane="views" role="tabpanel">
+      <details class="sec" id="s-new-view" open>
+        <summary title="What a view starts at when you drag it onto the sheet">New view</summary>
+        <label class="row"><span>Mode</span><select id="new-style"></select></label>
+        <label class="row"><span>Quality</span><select id="new-preset"></select></label>
+        <label class="row"><span>Scale</span><select id="new-scale"></select></label>
+      </details>
       <details class="sec" id="s-model-views" open>
         <summary title="Drag a view onto the sheet, or double-click it to put it in the middle">Model views</summary>
         <p id="mv-info" class="muted"></p>
@@ -435,6 +469,7 @@
         <div class="prop-head"><b id="view-name"></b><span id="view-info" class="chip"></span></div>
         <details class="sec" id="s-display" open>
           <summary>Display</summary>
+          <label class="row"><span>Sheet</span><select id="view-sheet" title="Pick another sheet to move the view there, or drag the view onto the sheet's tab"></select></label>
           <label class="row"><span>Mode</span><select id="view-style"></select></label>
           <label class="row"><span>Quality</span><select id="view-quality"></select></label>
           <label class="row" title="Detail and section views: draw modeled threads as real threads instead of the thread symbol"><span>Real threads</span><input id="view-real-threads" type="checkbox"></label>
@@ -459,6 +494,24 @@
             <button id="ex-undo-line" type="button" title="Delete the last hand-drawn line"><svg class="ic"><use href="#i-undo"/></svg><span>Last line</span></button>
           </div>
         </details>
+      </div>
+      <div id="many-tools" hidden>
+        <div class="prop-head"><b id="many-name"></b></div>
+        <details class="sec" id="s-lineup" open>
+          <summary title="Everything lines up with the one picked first">Line up</summary>
+          <div class="grid3">
+            <button type="button" data-lineup="left" title="Left edges"><svg class="ic"><use href="#i-al-l"/></svg><span>Left</span></button>
+            <button type="button" data-lineup="center" title="Centers, one above the other"><svg class="ic"><use href="#i-al-c"/></svg><span>Center</span></button>
+            <button type="button" data-lineup="right" title="Right edges"><svg class="ic"><use href="#i-al-r"/></svg><span>Right</span></button>
+            <button type="button" data-lineup="top" title="Top edges"><svg class="ic"><use href="#i-al-t"/></svg><span>Top</span></button>
+            <button type="button" data-lineup="middle" title="Centers, side by side"><svg class="ic"><use href="#i-al-m"/></svg><span>Middle</span></button>
+            <button type="button" data-lineup="bottom" title="Bottom edges"><svg class="ic"><use href="#i-al-b"/></svg><span>Bottom</span></button>
+            <button type="button" data-lineup="spread_h" title="Even gaps across (three or more)"><svg class="ic"><use href="#i-sp-h"/></svg><span>Across</span></button>
+            <button type="button" data-lineup="spread_v" title="Even gaps up and down (three or more)"><svg class="ic"><use href="#i-sp-v"/></svg><span>Down</span></button>
+          </div>
+        </details>
+        <label class="row"><span>Sheet</span><select id="many-sheet" title="Pick another sheet to move the views there"></select></label>
+        <div class="actions"><button id="many-delete" type="button" title="Delete key"><svg class="ic"><use href="#i-trash"/></svg><span>Delete</span></button></div>
       </div>
       <div id="dim-tools" hidden>
         <div class="prop-head"><b id="dim-text"></b></div>
@@ -544,6 +597,10 @@
         <div class="actions"><button data-suggest type="button"></button></div>
         <p class="muted" data-why></p>
       </details>
+      <details class="sec" id="s-notes" open>
+        <summary title="Numbered notes printed on this sheet">Notes</summary>
+        <table id="note-rows" class="note-rows"></table>
+      </details>
       <details class="sec" id="weldment" hidden open>
         <summary>Weldment</summary>
         <label class="row" title="Turns the BOM into a cut list read from the model and adds the weld tolerance box, the weld notes and the weld symbol key"><span>Welded assembly</span><input id="wm-on" type="checkbox"></label>
@@ -595,7 +652,6 @@
       </details>
       <details class="sec" id="s-lines">
         <summary>Lines and quality</summary>
-        <label class="row" title="The quality every new view starts at. A view's own Quality is under Properties"><span>New views</span><select id="preset"></select></label>
         <label class="row" title="Lines shorter than this on paper are left out"><span>Shortest line</span><span><input id="min-line" class="short" type="number" min="0" step="0.05"> mm</span></label>
         <label class="row" title="A feature smaller than this on paper draws as its outline only"><span>Outline under</span><span><input id="small-feature" class="short" type="number" min="0" step="0.5"> mm</span></label>
         <label class="row" title="A part smaller than this percent of the model's longest side draws as its outline only"><span>Simple parts under</span><span><input id="small-part" class="short" type="number" min="0" max="50" step="0.5"> %</span></label>
@@ -786,5 +842,7 @@
   </select></label>
 </footer>
 <script src="/editor.js"></script>
+<script src="/arrange.js"></script>
+<script src="/notes.js"></script>
 </body>
 </html>

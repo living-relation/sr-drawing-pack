@@ -16,7 +16,7 @@ from sheet2d.model import DrawingDocument, layout_bom
 from sheet2d.scene import build_scene
 from sheet2d.viewsheet import project_display, scale_label, register_view_geometry, view_geometry
 
-from . import agent, docio, explode_panel, exports, links, palette_panel, view_jobs
+from . import agent, arrange, docio, explode_panel, exports, links, palette_panel, view_jobs
 
 UNDO_DEPTH = 50
 # A view made with no frame yet (a new projected view) is projected for this frame size, sheet mm.
@@ -27,7 +27,7 @@ SPLIT_AT = {'anchor': 'free', 'x1': 412.0, 'ytop': 245.0, 'max_height': 60.0}
 DETAIL_SLOTS = ((312.0, 176.0, 78.0, 32.0), (220.0, 176.0, 78.0, 32.0))
 ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'delete_balloon', 'accept_suggestion',
                 'reset_bom_mfr', 'check_bom_row',
-                'dismiss_suggestion', 'set_view_options', 'set_view_preset',
+                'dismiss_suggestion', 'set_view_options',
                 'add_explode_line', 'delete_explode_line', 'explode_lines_to_hand',
                 # Smart dimensions tied to the model (ADR-135, Daniel X6a 2026-12-12)
                 'smart_dimension', 'move_annotation', 'set_dimension_units', 'delete_dimension',
@@ -40,6 +40,7 @@ ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'dele
                 'set_dimension_tol',   # ADR-146
                 'set_arc_condition',     # ADR-137
                 'place_text_note', 'move_text_note', 'delete_text_note',   # rich-text notes, ADR-141
+                'add_note', 'edit_note', 'delete_note', 'place_note_flag', 'move_note_flag', 'delete_note_flag',   # ADR-180
                 'new_rev', 'edit_rev_desc', 'place_rev_mark', 'move_rev_mark', 'delete_rev_mark')   # ADR-148
 # Commands that read the drawing and change nothing: no undo step.
 READ_ONLY = ('snap_at', 'smart_preview', 'rev_marks')
@@ -91,11 +92,34 @@ class Session(object):
         self.undo_stack = []
         self.in_batch = False
         self.geom_undo = []
+        self.redo_stack = []       # [(drawing, lines)]: what undo took back (ADR-177)
         self.dirty = False
         self.sheet_id = doc['sheets'][0]['id'] if doc.get('sheets') else None
         self.selected_view = None
         self.selected_row = None
         self.exports = {}
+
+    def _go_to(self, doc, lines):
+        """Undo and redo: the drawing becomes `doc`, with the view lines it had."""
+        self.doc = doc
+        for key, geom in (lines or {}).items():
+            if geom is not None:
+                register_view_geometry(key, geom)
+        self.dirty = True
+        doc = copy.deepcopy(doc)
+        for sheet in doc['sheets']:                 # from before its lines came in: they are here now
+            for el in links.views(sheet):
+                if float(el['w']) == float(el['h']) == 1.0 and view_geometry(el.get('geom')) is not None:
+                    self._fit(doc, el)
+                    self.doc = doc
+        ids = [s['id'] for s in self.doc['sheets']]
+        if self.sheet_id not in ids:
+            self.sheet_id = ids[0]
+        try:
+            if self.selected_view:
+                links.find_view(self.doc, self.selected_view)
+        except ValueError:
+            self.selected_view = None
 
     def can_undo(self):
         return bool(self.undo_stack)
@@ -526,6 +550,7 @@ class Session(object):
         doc = _reanchored(doc)
         self.undo_stack.append(before)
         self.geom_undo.append(self.old_lines or None)
+        self.redo_stack = []
         if not self.in_batch:      # an agent batch (ADR-144) trims once, after it becomes one step
             del self.undo_stack[:-UNDO_DEPTH]
             del self.geom_undo[:-UNDO_DEPTH]
@@ -608,8 +633,11 @@ class Session(object):
             radius = balloon_radius(got['item'] or '')
             taken = [(tx, ty, balloon_radius(item_of(d, e.get('bom_key')) or '')) for (tx, ty), e in taken]
             bx, by = bubble_spot(self.step, d, el, x, y, radius=radius, taken=taken, blocked=blocked, bounds=bounds)
-        made = self._engine('place_balloon', {'sheet': got['sheet'], 'bom_key': got['bom_key'], 'view': a['view'],
-                                              'x': bx, 'y': by, 'ax': x, 'ay': y, 'link': link})
+        args = {'sheet': got['sheet'], 'bom_key': got['bom_key'], 'view': a['view'],
+                'x': bx, 'y': by, 'ax': x, 'ay': y, 'link': link}
+        if a.get('id'):             # its leader was put on another part: the number follows, as in SOLIDWORKS
+            args['id'] = a['id']
+        made = self._engine('place_balloon', args)
         return dict(made, name=got['name'])
 
     # ---- commands ----
@@ -652,6 +680,22 @@ class Session(object):
         if name == 'drag_view':
             result = self._edit(lambda d: links.drag_view(d, a['id'], a['dx'], a['dy']))
             self.selected_view = a['id']
+            return result
+        if name == 'move_items':
+            return self._edit(lambda d: arrange.move_items(d, a['ids'], a['dx'], a['dy']))
+        if name == 'delete_items':
+            result = self._edit(lambda d: arrange.delete_items(d, a['ids']))
+            if self.selected_view in result['removed']:
+                self.selected_view = None
+            return result
+        if name == 'line_up':
+            return self._edit(lambda d: arrange.line_up(d, a['ids'], a['how']))
+        if name == 'views_to_sheet':
+            to = a['sheet']
+            result = self._edit(lambda d: arrange.views_to_sheet(d, a['ids'], to, lambda now: (
+                agent._sheet_frame(self, to)[1], [b[:4] for b in agent._boxes(self, now, to)])))
+            self.sheet_id = to
+            self.selected_view = result['ids'][0] if len(result['ids']) == 1 else None
             return result
         if name == 'break_link':
             return self._edit(lambda d: links.break_link(d, a['id']))
@@ -740,19 +784,21 @@ class Session(object):
         if name == 'set_view_options' and 'small_part_pct' in a:
             return self._set_view_options(a)
         if name == 'new_rev_info':
-            # New Rev's dialog (ADR-098, ADR-148): the next letter, and this PC's initials to start the BY box with.
-            from sheet2d.settings import read_initials
+            # New Rev's dialog (ADR-098, ADR-148): the next letter, and the engineer's initials to start the BY box with.
             note = self._take_approvals()
             info = execute(copy.deepcopy(self.doc), name, a)['result']
             if info.get('blocked'):
                 info['reason'] = note or ('%s. Approve it in sparkCAD, then click New rev again.' % info['reason'])
-            try:
-                info['by'] = read_initials() or ''
-            except ValueError:
-                info['by'] = ''
+            info['by'] = self.initials()
             return info
         if name == 'new_rev':
             self._take_approvals()
+        if name == 'set_view_preset':
+            was = self.panel.wanted_display()
+            result = self._engine(name, a)
+            if self.panel.wanted_display() != was and self.views.on():
+                self.panel.start()          # the pictures show what a dragged view will look like
+            return result
         if name in ENGINE_EDITS:
             return self._engine(name, self._engine_args(name, a))
         if name in READ_ONLY:
@@ -790,21 +836,18 @@ class Session(object):
         if name == 'undo':
             if not self.undo_stack:
                 return {'undone': False}
-            self.doc = self.undo_stack.pop()
-            for key, geom in (self.geom_undo.pop() or {}).items():
-                if geom is not None:
-                    register_view_geometry(key, geom)
-            self.dirty = True
-            doc = copy.deepcopy(self.doc)
-            for sheet in doc['sheets']:                 # undone to before its lines came in: they are here now
-                for el in links.views(sheet):
-                    if float(el['w']) == float(el['h']) == 1.0 and view_geometry(el.get('geom')) is not None:
-                        self._fit(doc, el)
-                        self.doc = doc
-            ids = [s['id'] for s in self.doc['sheets']]
-            if self.sheet_id not in ids:
-                self.sheet_id = ids[0]
+            lines = self.geom_undo.pop() or {}
+            self.redo_stack.append((self.doc, {k: view_geometry(k) for k in lines} or None))
+            self._go_to(self.undo_stack.pop(), lines)
             return {'undone': True}
+        if name == 'redo':
+            if not self.redo_stack:
+                return {'redone': False}
+            doc, lines = self.redo_stack.pop()
+            self.undo_stack.append(self.doc)
+            self.geom_undo.append({k: view_geometry(k) for k in lines or {}} or None)
+            self._go_to(doc, lines)
+            return {'redone': True}
         if name == 'save':
             return self._save(a.get('path') or self.path)
         if name == 'open':
@@ -947,11 +990,36 @@ class Session(object):
             self._item_kind = kind
         return self._item_kind or None
 
+    def initials(self):
+        """The engineer's initials: from who is signed in to sparkCAD, else this PC's own setting; '' when unknown."""
+        from sheet2d.settings import bad_initials, initials_from, read_initials
+        if self.access is not None and self.access.email:
+            got = initials_from(self.access.name, self.access.email)
+            if got:
+                return got
+        mine = read_initials()
+        return '' if bad_initials(mine) else mine.upper()
+
+    def _first_rev(self):
+        """A drawing's first save to the vault starts its rev log by itself: rev A, "Initial", signed by the engineer. A
+        drawing released with an empty rev log says nothing about who drew it or when."""
+        from sheet2d.revmarks import logged_letters
+        d = DrawingDocument.from_dict(self.doc)
+        if logged_letters(d) or (d.properties.get('rev') or '').strip():
+            return
+        by = self.initials() or (d.properties.get('drawn') or '')
+        if not by and self.access is None:
+            return              # used as a library: nobody is signed in and nobody can be asked
+        if not by:
+            raise ValueError('Not saved to the vault: the drawing needs your initials. Click New rev and type them in By.')
+        self._engine('new_rev', {'by': by})
+
     def _save_to_vault(self, a):
         from srdp_lifecycle import flow, package, vault_client
         if not self.work:
             raise ValueError('this drawing was not made by SR Drawing from a Fusion design, so it has no model '
                              'to send to the vault; open the design in Fusion and click SR Drawing')
+        self._first_rev()
         from sheet2d.revmarks import missing
         gaps = missing(DrawingDocument.from_dict(self.doc))
         if gaps:
@@ -1300,7 +1368,7 @@ class Session(object):
                 a['features'] = self.model_features(wait=(name == 'smart_dimension'))
         if name == 'weldment' and a.get('on') and self.step is not None:
             a = dict(a, step=self.step)
-        if name in ('place_text_note', 'place_rev_mark', 'place_weld') and not a.get('sheet'):
+        if name in ('place_text_note', 'place_rev_mark', 'place_weld', 'add_note', 'place_note_flag') and not a.get('sheet'):
             a = dict(a, sheet=self.sheet_id)
         if name == 'move_bom' and not a.get('max_height'):
             layout = layout_bom(DrawingDocument.from_dict(self.doc))
@@ -1359,6 +1427,7 @@ class Session(object):
                                  'sizes': [2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0, 8.0]}
         scene['selected_view'] = self.selected_view
         scene['can_undo'] = self.can_undo()
+        scene['can_redo'] = bool(self.redo_stack)
         scene['first_sheet'] = self.doc['sheets'][0]['id']
         scene['model'] = self.step is not None
         scene['model_changed'] = self.model_changed()

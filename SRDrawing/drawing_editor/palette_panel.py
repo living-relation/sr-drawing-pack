@@ -39,9 +39,9 @@ class ModelViews(object):
 
     # ---- the background run ----
     def wanted_display(self, doc=None):
-        from sheet2d.engines import DEFAULT_DISPLAY, default_quality
+        from sheet2d.engines import new_view_display
         doc = doc if doc is not None else self.session.doc
-        return (DEFAULT_DISPLAY['style'], default_quality(doc.get('properties')))
+        return new_view_display(doc.get('properties'))
 
     def entries(self, doc=None):
         doc = doc if doc is not None else self.session.doc
@@ -220,7 +220,7 @@ class ModelViews(object):
 
     def place(self, doc, a):
         """place_model_view: put panel view `view` on the open sheet (or `sheet`) centred at sheet mm (x, y), at the
-        sheet scale, as a free view. Returns (drawing, {'id', 'view', 'label'})."""
+        drawing's New view settings, as a free view. Returns (drawing, {'id', 'view', 'label'})."""
         name = a.get('view')
         known = {e['view']: e for e in self.entries(doc)}
         if name not in known:
@@ -238,7 +238,9 @@ class ModelViews(object):
         register_view_geometry(key, dict(view_geometry(src)))
         out = execute(doc, 'place_view', {'sheet': sheet_id, 'x': cx, 'y': cy, 'w': 1.0, 'h': 1.0,
                                           'label': known[name]['label'], 'geom': key,
-                                          'quality': self.wanted_display(doc)[1]})
+                                          'style': self.wanted_display(doc)[0],
+                                          'quality': self.wanted_display(doc)[1],
+                                          'scale': doc['properties'].get('new_view_scale') or ''})
         doc = out['document']
         sheet, el = links.find_view(doc, out['result']['id'])
         el['link'] = dict(links.FREE)

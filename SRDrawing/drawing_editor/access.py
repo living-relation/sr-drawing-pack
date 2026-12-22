@@ -38,6 +38,7 @@ class Access(object):
         self.level = SIGNED_OUT
         self.email = ''
         self.signed_in_at = None
+        self.name = ''
         self.note = ''
         first = make_client()
         self.unset = first is None
@@ -83,9 +84,11 @@ class Access(object):
         if level != ENGINEER:
             client = None            # only an Engineer's token is kept; nobody else gets anything here (ADR-130)
         self.client, self.level, self.email, self.signed_in_at, self.note = client, level, email, at, ''
+        self.name = client.full_name() if client is not None and hasattr(client, 'full_name') else ''
 
     def _sign_out(self, note):
         self.client, self.level, self.email, self.signed_in_at, self.note = None, SIGNED_OUT, '', None, note
+        self.name = ''
 
     # ---- what is allowed ----
     def current(self):

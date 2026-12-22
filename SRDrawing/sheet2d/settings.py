@@ -83,6 +83,16 @@ def _read_file(p):
         return ''
 
 
+def initials_from(name='', email=''):
+    """A signed-in person's initials, worked out as sparkCAD does for its approval stamp, so one drawing shows one set of
+    letters: the first letter of the first three words of the name (else of the email before its @). '' when that is not
+    2 letters or more: the engineer types them."""
+    text = ((name or '').strip() or (email or '').strip()).split('@')[0]
+    words = [re.sub(r'[^A-Za-z]', '', w) for w in re.split(r'[\s._-]+', text)]
+    got = ''.join(w[0] for w in [w for w in words if w][:3]).upper()
+    return '' if bad_initials(got) else got
+
+
 def read_initials(environ=None, home=None, windows_homes=None):
     """The configured requester initials, or '' when none is set. Does not prompt and does not validate."""
     environ = os.environ if environ is None else environ

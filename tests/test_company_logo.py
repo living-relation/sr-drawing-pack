@@ -54,27 +54,32 @@ def test_the_picture_must_be_png_or_svg_and_small(tmp_path):
         formats.save_company_identity(logo_data='data:image/gif;base64,AAAA')
     with pytest.raises(ValueError, match='too big'):
         formats.save_company_identity(logo_data='data:image/png;base64,' + 'A' * (formats.LOGO_MAX_BYTES + 1))
-    assert formats.company_identity() == {}
+    assert formats.company_identity() == {'name': formats.COMPANY_NAME}
 
 
 def test_a_damaged_company_file_counts_as_none():
     path = formats.company_path()
     os.makedirs(os.path.dirname(path), exist_ok=True)
     open(path, 'w').write('{not json')
-    assert formats.company_identity() == {}
+    assert formats.company_identity() == {'name': formats.COMPANY_NAME}
     assert not formats.template_for({}, 'B').get('logo')
 
 
 def test_the_editor_command_saves_and_reports_it():
     from drawing_editor.session import Session
     ses = Session(build_sample())
-    assert ses.command('company_logo', {}) == {'text': '', 'has_picture': False, 'picture_name': ''}
+    assert ses.command('company_logo', {}) == {'text': formats.COMPANY_NAME, 'has_picture': False, 'picture_name': ''}
     out = ses.command('company_logo', {'text': 'Spark Robotic'})
     assert out['text'] == 'Spark Robotic' and not out['has_picture']
     out = ses.command('company_logo', {'data': SVG, 'name': 'logo.svg'})
     assert out['has_picture'] and out['picture_name'] == 'logo.svg'
     assert ses.scene()['company_logo']['has_picture']
     assert not ses.command('company_logo', {'clear': True})['has_picture']
+
+
+def test_a_name_cleared_on_purpose_stays_blank():
+    formats.save_company_identity(name='')
+    assert formats.company_identity()['name'] == ''
 
 
 def test_the_generated_drawing_carries_the_company():

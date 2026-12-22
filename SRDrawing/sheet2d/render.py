@@ -116,9 +116,9 @@ def render_sheets(doc):
                     styled['ytop'] = seg['ytop']
                     draw_bom(canvas, [row_by_key[k] for k in seg['rows'] if k in row_by_key], styled, seg['continued'],
                              cut_table(doc.properties))
-            elif kind == 'notes' and notes_with_auto(doc):   # no notes, no NOTES heading (ADR-155)
+            elif kind == 'notes' and notes_with_auto(doc, sheet):   # no notes, no NOTES heading (ADR-155)
                 draw_notes(
-                    canvas, float(el['x']), float(el['y']), notes_with_auto(doc),
+                    canvas, float(el['x']), float(el['y']), notes_with_auto(doc, sheet),
                     h=float(el.get('text_h') or 2.6), width=float(el.get('width') or 136))
             elif kind == 'balloon':
                 number = item_of(doc, el.get('bom_key'))
