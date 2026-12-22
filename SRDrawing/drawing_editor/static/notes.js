@@ -100,7 +100,8 @@ document.addEventListener('keyup', function (e) { if (e.key === 'Escape' && scen
 
 function flagPlace(n, at, tip) {
   run('place_note_flag', {note_key: n.key, x: round4(at.x), y: round4(at.y), ax: round4(tip.x), ay: round4(tip.y)}, function (r) {
-    selFlag = r.id;
+    pickOnly('flag', r.id);
+    draw();
     flagStart(n);
     say('Flag ' + r.number + ' placed. Click the next thing, or Esc to stop.');
   });
@@ -218,8 +219,7 @@ function viewUnder(at) {
 function notesUp(svg, e, done) {
   if (done.mode === 'item') {
     clearGuides();
-    selNote = selDim = selWeld = selRev = balSel = null;
-    selFlag = done.kind === 'flag' ? done.id : null;
+    pickOnly(done.kind === 'flag' ? 'flag' : null, done.id);
     if (done.moved) {
       run('move_items', {ids: [done.id], dx: round4(done.last.x - done.start.x), dy: round4(done.start.y - done.last.y)});
     } else {

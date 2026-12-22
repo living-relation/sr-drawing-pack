@@ -27,7 +27,7 @@ function singlePick() { return scene.selected_view || selNote || selDim || selWe
 
 function setPicks(ids) {
   picks = ids.filter(function (id, i) { return pickEl(id) && ids.indexOf(id) === i; });
-  selNote = selDim = selWeld = selRev = selFlag = balSel = null;
+  pickOnly('view');
   if (picks.length === 1 && frameById(picks[0])) {
     var one = picks[0];
     picks = [];

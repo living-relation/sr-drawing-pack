@@ -68,8 +68,9 @@ def _fusion_thread_lines(rec, th, units, lead):
     return lines
 
 
-def hole_note(rec, units='mm', count=1):
-    """The lines of a hole callout for one hole record (vieweng.features3d), ISO style."""
+def hole_note(rec, units='mm', count=1, tol=None, props=None):
+    """The lines of a hole callout for one hole record (vieweng.features3d), ISO style. tol is the size tolerance of
+    a plain hole, in the drawing's units (ADR-190); a tapped hole's fit is its thread class."""
     lead = '%dX ' % count if count > 1 else ''
     lines = []
     th = rec.get('thread')
@@ -82,7 +83,11 @@ def hole_note(rec, units='mm', count=1):
             lines.append('%s%s %s %s' % (DIA, num(rec['dia'], units), DEPTH, num(rec['depth'], units, 1)))
     else:
         depth = 'THRU' if rec.get('through') else '%s %s' % (DEPTH, num(rec.get('depth') or 0.0, units, 1))
-        lines.append('%s%s%s %s' % (lead, DIA, num(rec['dia'], units), depth))
+        size = DIA + num(rec['dia'], units)
+        if tol:
+            from .annotate import dim_text
+            size = dim_text(num(rec['dia'], units), tol, prefix=DIA, props=props).replace('\n', ' / ')
+        lines.append('%s%s %s' % (lead, size, depth))
     if rec.get('cbore'):
         lines.append('%s %s%s %s %s' % (COUNTERBORE, DIA, num(rec['cbore'][0], units), DEPTH,
                                          num(rec['cbore'][1], units, 1)))

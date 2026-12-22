@@ -443,19 +443,57 @@ def cmd_set_dimension_units(doc, args):
 
 
 def cmd_set_dimension_tol(doc, args):
-    """A dimension's own tolerance (ADR-146): tol null for the general (title block) tolerance, or a tolerance
-    dict (annotate.normalize_tol): pm, dev, limits, basic, ref or an ISO 286 fit."""
+    """A dimension's or plain hole callout's own tolerance (ADR-146, ADR-190): tol null for the general (title
+    block) tolerance, or a tolerance dict (annotate.normalize_tol): pm, dev, limits, basic, ref or an ISO 286 fit."""
     _s, el = find_element(doc, args.get('id'))
-    if el is None or el.get('type') != 'dim':
-        raise ValueError('no dimension %r' % args.get('id'))
-    from .annotate import normalize_tol
+    if el is None or el.get('type') not in ('dim', 'hole'):
+        raise ValueError('no dimension or hole callout %r' % args.get('id'))
+    from .annotate import is_threaded, normalize_tol
     tol = normalize_tol(args.get('tol'))
+    if tol is not None:
+        if el['type'] == 'hole' and is_threaded(el):
+            raise ValueError("a tapped hole takes no size tolerance: its thread class sets the fit")
+        if el.get('measure') == 'chamfer':
+            raise ValueError('a chamfer note takes no tolerance of its own')
+        if tol['kind'] == 'basic' and (el['type'] == 'hole' or el.get('measure') == 'angle'):
+            raise ValueError('basic is for lengths, diameters and radii')
+        if tol['kind'] == 'fit' and el.get('measure') == 'angle':
+            raise ValueError('a fit is for sizes, not angles')
     if tol is None:
         el.pop('tol', None)
     else:
         el['tol'] = tol
+    text = _text_of(doc, _s, el)
+    # The same as the title block's: it is not printed twice, and the engineer is told so.
+    return {'id': el['id'], 'text': text, 'tol': el.get('tol'),
+            'same_as_block': bool(tol and tol['kind'] != 'basic' and text == _text_of(doc, _s, dict(el, tol=None, role=None)))}
+
+
+def _text_of(doc, sheet, el):
+    if el['type'] == 'hole':
+        from .annotate import hole_callout_lines
+        return '\n'.join(hole_callout_lines(el, doc.hole_tol, doc.properties))
     from .render import dimension_text
-    return {'id': el['id'], 'text': dimension_text(doc, _s, el), 'tol': el.get('tol')}
+    return dimension_text(doc, sheet, el)
+
+
+def cmd_set_dimension_text(doc, args):
+    """The engineer's own text round a dimension or hole callout (ADR-190): before and after the value, and a line
+    below. Only the fields given change; empty text takes one away. The value itself always comes from the model."""
+    from .annotate import TEXT_FIELDS, TEXT_MAX
+    _s, el = find_element(doc, args.get('id'))
+    if el is None or el.get('type') not in ('dim', 'hole'):
+        raise ValueError('no dimension or hole callout %r' % args.get('id'))
+    for key in TEXT_FIELDS:
+        if key in args:
+            text = ' '.join(str(args[key] or '').split())
+            if len(text) > TEXT_MAX:
+                raise ValueError('keep the text under %d letters: use a note for more' % TEXT_MAX)
+            if text:
+                el[key] = text
+            else:
+                el.pop(key, None)
+    return dict({'id': el['id'], 'text': _text_of(doc, _s, el)}, **{k: el.get(k) or '' for k in TEXT_FIELDS})
 
 
 def cmd_delete_center_mark(doc, args):
