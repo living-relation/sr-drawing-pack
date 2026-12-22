@@ -40,16 +40,30 @@ def _no_balloon(doc):
     left = [str(item_of(doc, row.get('key'))) for row in doc.bom if row.get('shown', True) and row.get('key') not in has]
     if not has or not left:
         return []
-    more = ' and %d more' % (len(left) - 8) if len(left) > 8 else ''
-    return [{'text': 'No balloon for BOM item%s %s%s' % ('' if len(left) == 1 else 's', ', '.join(left[:8]), more),
+    return [{'text': 'No balloon for BOM item%s %s' % ('' if len(left) == 1 else 's', _some(left)),
              'sheet': doc.sheets[0].get('id'), 'id': '', 'kind': ''}]
+
+
+def _typed_fasteners(doc):
+    """One line for the screws, nuts and washers whose number is not SR Fastener's (ADR-201)."""
+    from srdp_lifecycle.hardware import typed_fastener
+    bad = [str(item_of(doc, row.get('key'))) for row in doc.bom
+           if row.get('shown', True) and typed_fastener(row.get('pn'), row.get('desc'), row.get('mfr'))]
+    if not bad:
+        return []
+    return [{'text': 'BOM item%s %s: insert with SR Fastener' % ('' if len(bad) == 1 else 's', _some(bad)),
+             'sheet': doc.sheets[0].get('id'), 'id': '', 'kind': ''}]
+
+
+def _some(items):
+    return ', '.join(items[:8]) + (' and %d more' % (len(items) - 8) if len(items) > 8 else '')
 
 
 def sheet_checks(ses):
     """[{text, sheet, id, kind}]: one line per problem; id and kind name the item a click selects."""
     from .agent import _boxes
     doc = DrawingDocument.from_dict(ses.doc)
-    out = _no_balloon(doc)
+    out = _no_balloon(doc) + _typed_fasteners(doc)
     for index, sheet in enumerate(doc.sheets):
         by_id = {el.get('id'): el for el in sheet.get('elements') or []}
         wide, high = _sheet_wh(doc, sheet)

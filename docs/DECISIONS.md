@@ -3499,6 +3499,15 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_arrange.py`; the tools in a browser on FH-200.
 - Reopen if: engineers want Undo to stay on the sheet they are looking at.
 
+## ADR-200: Save to vault sends a print of the model's geometry (2026-12-22, Claude Code; the owner's test list of 12-22)
+- Context: the same model was saved and released under two part numbers without a word. sparkCAD compared the STEP files, and Fusion
+  writes the time into every export, so two exports of one model never match.
+- Decision: every hand-over record carries `model_sha256`, the geometry print the add-in already uses to see that a model has not
+  changed (ADR-191). sparkCAD warns in its Review when another item has the same print; it never refuses the save. A drawing
+  opened from the vault gets the print too, also when its last save had none.
+- Tests: `tests/test_lifecycle_handover.py`, `tests/test_lifecycle_flow.py`.
+- Reopen if: the warning shows for parts that are meant to share a model.
+
 ## ADR-201: A complete first assembly sheet: exploded view, hardware rows, materials (2026-12-22, Daniel; fulfils ADR-085, amends ADR-088)
 - Context: Daniel, 2026-12-22, on the released fuel hanger sheet: "Where's the o ring? Where's the exploded view? Why are fastener
   part numbers missing? Why are fasteners part numbers in the description? Why is material missing?" The exploded view had to be
@@ -3522,5 +3531,9 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     does not happen here (tested), and a cleared company name already stayed blank. The SIZE column of its hole tables: BACKLOG.
 - Replaced: a part counted as having no material when it matched the whole design's; a design all of one chosen material was then
   asked for it.
+- Same day, handbuilt-cad 0087 (its DRAWING-RULES 104): a fastener put in with SR Fastener prints the number SR Fastener wrote,
+  in both. A screw, nut or washer with any other number and no maker's number is one line in Checks ("insert it with SR
+  Fastener"); handbuilt-cad stops the build there, SR Drawing only says it, because the engineer can fix it in Fusion with the
+  drawing open. The number is never rewritten from an imported name (ADR-088).
 - Tests: `tests/test_first_explode.py`, `tests/test_hardware_rows.py`, `tests/test_missing_material.py`, `tests/test_rename_in_fusion.py`.
 - Reopen if: engineers want another view in the explosion, or hardware arrives with names in another order.

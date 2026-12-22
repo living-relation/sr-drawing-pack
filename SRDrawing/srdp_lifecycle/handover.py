@@ -9,6 +9,7 @@ import os
 import re
 
 import engine_version
+from sheet2d.drawingfile import model_fingerprint
 
 from .part_numbers import bom_cells, classify, is_shop_hardware, is_vault_number, with_name_fields
 
@@ -122,6 +123,7 @@ def build(item, step_path, files=None, children=None, render_mode='', rev='', dr
         'draft_reasons': reasons,
         'render_mode': render_mode or '',
         'step_sha256': fp,
+        'model_sha256': model_fingerprint(step_path),     # ADR-200: extra key, like engine_version
         'step_protocol': step_protocol(step_path),
         'files': entries,
         'children': kids,

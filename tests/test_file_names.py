@@ -92,6 +92,18 @@ def test_name_without_number_or_description_is_blocked():
     assert ('file name has no description, it must be "FH-200 DESCRIPTION"', 'block') in got
 
 
+def test_fusions_time_stamp_is_never_shown_as_the_number():
+    assert ('file name must be "PRT-#### Base plate"', 'block') in \
+        _problems([_rec('TEST PLATE', '2026-12-22-07-48-20-931', 'Base plate')])
+
+
+def test_a_linked_part_without_a_vault_number_says_where_to_fix_it():
+    from srdp_lifecycle import flow
+    plate = dict(_rec('BASE PLATE', '2026-12-22-07-48-20-931'), id='p', is_linked=True)
+    assert flow.vault_blockers({'records': [plate]}) == ['BASE PLATE: ' + flow.LINKED_NO_NUMBER]
+    assert 'must be' in flow.vault_blockers({'records': [dict(plate, is_linked=False)]})[0]
+
+
 def test_name_number_must_match_the_part_number():
     assert ('file name number PRT-0001 does not match part number PRT-0002', 'block') \
         in _problems([_rec('PRT-0001 PIN', 'PRT-0002', 'Pin')])

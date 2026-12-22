@@ -19,6 +19,22 @@ MATERIAL = re.compile(r'^(?:A[1-5](?:-\d{2,3})?|\d{2}-8|(?:303|304|316|410|416)L
                       r'GR\.?\d|ALLOY.*|STEEL|STAINLESS|STL|ZN|ZINC|BRASS|NYLON|TITANIUM|'
                       r'(?:FKM|NBR|HNBR|EPDM|FFKM|PTFE|VMQ|VITON|BUNA|SILICONE)-?[NM]?\d*)$', re.I)
 
+# The numbers SR Fastener writes (SRFastener/fastener_core.part_number), by shape, as handbuilt-cad's DRAWING-RULES 104 checks
+# them: SSH-M3-0.5 x 12 ZN, NHX-M5-0.8 18-8 SS, WGP-M5 x 10 18-8 SS, FHS-M5-12 (PEM).
+_FINISH = r'(?:18-8 SS(?:-BO)?|ALLOY-BO|STL|ZN|GR8|CL10\.9|CL10)'
+_THREAD = r'(?:M\d+(?:\.\d+)?-\d+(?:\.\d+)?|\d+(?:/\d+)?-\d+)'
+_NUM = r'\d+(?:\.\d+)?'
+SMART = re.compile(r'^(?:[A-Z]{3}-%s(?: x %s)? %s|[A-Z]{3}-(?:M%s|\d+(?:/\d+)?) x %s %s|'
+                   r'(?:S|SS|CLS|CLSS|FH|FHS|FH4|SO|SOS|BSO|BSOS|AS|LAS)-[0-9A-Z.]+-[0-9A-Z.]+)$'
+                   % (_THREAD, _NUM, _FINISH, _NUM, _NUM, _FINISH))
+FASTENER = re.compile(r'\b(?:screws?|bolts?|nuts?|washers?|locknuts?)\b', re.I)
+
+
+def typed_fastener(number, desc, maker_number):
+    """True for a screw, nut or washer whose number SR Fastener did not write and that names no maker's number."""
+    kind = (desc or '').split(',')[0]
+    return bool(FASTENER.search(kind)) and not (maker_number or '').strip() and not SMART.match((number or '').strip())
+
 
 def read_name(name):
     """{'number', 'desc', 'mat'} from a hardware name, or None when it does not start with a type code."""

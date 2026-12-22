@@ -40,3 +40,14 @@ def test_hardware_is_marked_for_sparkcad_and_never_takes_a_number_of_ours():
     assert (rows[0]['part_number'], rows[0]['description']) == ('NNL_M4x0.7_A2', 'Nylon-Insert Locknut, M4x0.7')
     assert rows[1]['part_number'] == '91292A118'
     assert part_numbers.plan([{'id': 'a', 'name': 'NNL_M4x0.7_A2', 'part_number': '', 'is_root': False}]) == []
+
+
+def test_a_fastener_sr_fastener_did_not_write_is_said_as_handbuilt_cad_does():
+    """handbuilt-cad DRAWING-RULES 104."""
+    from srdp_lifecycle.hardware import typed_fastener
+    for number in ('SSH-M3-0.5 x 12 ZN', 'SBH-1/4-20 x 1.5 18-8 SS-BO', 'SSH-4-40 x 0.25 18-8 SS', 'NHX-M5-0.8 18-8 SS',
+                   'WGP-M5 x 10 18-8 SS', 'WSA-1/4 x 0.734 18-8 SS', 'FHS-M5-12'):
+        assert not typed_fastener(number, 'Socket Head Screw, M3 x 0.5', '')
+    for number in ('ISO4762-M3x12', 'SFHCS_M6x1.0x16_A2-70_SS', 'SBH-M3-0.5 x 8 v1', ''):
+        assert typed_fastener(number, 'Hex-Drive Flat Head Screw, M6', '')
+    assert not typed_fastener('', 'Pan Head Screw, M3', '91290A115') and not typed_fastener('ORING_1', 'O-Ring, 20x2', '')

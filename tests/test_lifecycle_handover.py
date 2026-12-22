@@ -124,6 +124,17 @@ def test_build_handover_v2(tmp_path):
     assert handover.validate(h) == []
 
 
+def test_two_exports_of_one_model_carry_the_same_model_print(tmp_path):
+    def record(name, stamp, size):
+        step = tmp_path / name
+        step.write_text("ISO-10303-21;\nHEADER;\nFILE_NAME('%s','%s');\nENDSEC;\nDATA;\n#1=PRODUCT('%s','','',());\n"
+                        "#2=CARTESIAN_POINT('',(0.,0.,%s));\nENDSEC;\n" % (name, stamp, name, size), encoding='utf-8')
+        return handover.build(rec('Top', 'PRT-0001', 'Plate', is_root=True), str(step))
+    first, again = record('a.step', '2026-12-22T08:00:00', '5.'), record('b.step', '2026-12-22T09:00:00', '5.')
+    assert first['step_sha256'] != again['step_sha256'] and first['model_sha256'] == again['model_sha256']
+    assert record('c.step', '2026-12-22T08:00:00', '6.')['model_sha256'] != first['model_sha256']
+
+
 def test_handover_is_draft_without_vault_numbers(tmp_path):
     step = _step(tmp_path, 'AUTOMOTIVE_DESIGN')
     no_number = handover.build(rec('Top', '', 'Frame', is_root=True, has_children=True), step)

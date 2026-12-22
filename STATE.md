@@ -24,7 +24,7 @@ Updated: 2026-12-22 -- Claude Code: a new assembly drawing gets its exploded vie
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: generated
-- Latest_ADR: ADR-201 (complete first assembly sheet: exploded view, hardware rows, materials), ADR-199 (tools end cleanly and Undo shows the change), ADR-198 (near outline never pulled back), ADR-197 (Fusion asks to save after a number is written)
+- Latest_ADR: ADR-201 (complete first assembly sheet: exploded view, hardware rows, materials), ADR-200 (Save to vault sends a print of the model), ADR-199 (tools end cleanly and Undo shows the change)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 13546f8b1360
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8

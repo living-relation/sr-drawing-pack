@@ -38,7 +38,7 @@ def check(records):
                 add(rec, 'no part number')
             elif not is_vault_number(number):
                 add(rec, 'legacy part number %s, not a vault number' % number, WARN)
-            _name_checks(rec, number, add)
+            _name_checks(rec, '' if c['blank'] else number, add)     # never Fusion's time stamp as the number
         elif c['blank'] and not said:
             add(rec, 'no maker number' if c['source'] == 'bought' else 'no customer number')
         _revision_check(rec, add)
