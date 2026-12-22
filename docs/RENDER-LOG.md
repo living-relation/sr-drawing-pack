@@ -27,6 +27,12 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-22: views drawn in the background, Detail tool
+- Folder: `2026-12-22-background-views/`. Real editor in Chromium on the cloud box (4 CPU, 15 GB), exact lines. FH-200 and the AOI enclosure.
+- Result: FH-200 detail: page answers in 0.09 s, lines land after 3.6 s. AOI section: answers in 0.1 s, lands after 149 s; a note
+  and a view move made meanwhile took under 0.1 s and stayed. No page errors.
+- Not run: AOI exploded view in the browser together with the explode window (the cloud box ran out of memory once).
+
 ## 2026-12-22: cut-only tolerance block on a sample plate
 - Folder: `2026-12-22-cut-only-block/`. A made-up 6 x 4 x .25 plate, note PROCESS: PLASMA CUT, drawn by the real draft steps in the cloud.
 - Result: the block prints CUT FEATURES (PLASMA) ±.030 and no bend rows (ADR-168). Found: the .250 text sits on its own line (BACKLOG, Later).

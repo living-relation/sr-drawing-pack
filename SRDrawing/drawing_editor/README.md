@@ -62,6 +62,13 @@ Help text goes in a tooltip, not a paragraph.
 - **Model changed** (ADR-135): opened with a newer model, the editor shows **Update views**: every view is drawn
   again where it stands, notes follow their edges, and any whose edge is gone is outlined orange and listed under
   Drawing checks; Save to vault waits until each is picked again or deleted.
+- **Views drawn in the background** (ADR-176, `view_jobs.py`): placing or changing a section, exploded or detail view, a
+  view's display mode, and **Update views** answer at once. The view shows a "Drawing…" badge until its lines land; notes,
+  dimensions and moves work meanwhile (Update views allows looking only). Save to vault and PDF wait until all are in.
+  One worker process keeps the model loaded for the next view and ends after ten quiet minutes. `/api/drawing` says how
+  far it is.
+- **Detail view** (ADR-176): select a view, press **Detail**, click the middle, the edge of the circle and the place. It is
+  drawn at twice its parent's scale; change that under Scales. Commands `add_detail_view`, `set_detail`.
 - **The design's one drawing** (ADR-173): the SR Drawing button opens the drawing a design already has with the new model
   beside it. The editor that has it open takes the model itself (`POST /api/new-read`, with the token the editor wrote
   into the drawing folder's `link.json`), keeps unsaved work, and the page opens again; the older page says so.

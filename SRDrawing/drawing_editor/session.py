@@ -14,9 +14,9 @@ from sheet2d.drawingfile import numbered_path
 from sheet2d import stampmap
 from sheet2d.model import DrawingDocument, layout_bom
 from sheet2d.scene import build_scene
-from sheet2d.viewsheet import project_display, register_view_geometry, view_geometry
+from sheet2d.viewsheet import project_display, scale_label, register_view_geometry, view_geometry
 
-from . import agent, docio, explode_panel, exports, links, palette_panel
+from . import agent, docio, explode_panel, exports, links, palette_panel, view_jobs
 
 UNDO_DEPTH = 50
 # A view made with no frame yet (a new projected view) is projected for this frame size, sheet mm.
@@ -43,6 +43,9 @@ ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'dele
                 'new_rev', 'edit_rev_desc', 'place_rev_mark', 'move_rev_mark', 'delete_rev_mark')   # ADR-148
 # Commands that read the drawing and change nothing: no undo step.
 READ_ONLY = ('snap_at', 'smart_preview', 'rev_marks')
+# What still works while Update views draws every view again (ADR-176): looking, not changing.
+LOOKS = READ_ONLY + ('set_sheet', 'select_view', 'select_bom_row', 'new_rev_info', 'company_logo', 'part_at',
+                     'open_vault_window', 'set_editor_window')
 AGENT_READS = ('agent_query', 'agent_render', 'agent_check')   # answers only: no new sheet picture (ADR-144)
 
 
@@ -65,6 +68,9 @@ class Session(object):
         self.source = dict(source) if source else dict(docio.NO_SOURCE)
         self.panel = palette_panel.ModelViews(self)
         self.explode = explode_panel.ExplodeViews(self)
+        self.old_lines = {}      # lines this edit replaces, for undo
+        self.in_batch = False
+        self.views = view_jobs.ViewJobs(self)
         self._features = {}
         self._fingerprint = {}
         # The Fusion read this editor was opened beside (occurrences.json + the numbered records): the BOM's
@@ -138,6 +144,7 @@ class Session(object):
         self._take_context()
         self._follow_model()
         self._start_model()
+        self.views.kick()
         return True
 
     def _start_model(self):
@@ -268,7 +275,7 @@ class Session(object):
         """Make each view's lines match its display (ADR-074). Without the model a view whose
         lines have to change raises ValueError naming the view. Returns the ids redone."""
         from sheet2d.engines import display_of, small_part_pct
-        from sheet2d.viewsheet import geometry_pct, mark_view_stale
+        from sheet2d.viewsheet import geometry_pct
         pct = small_part_pct(self._small_pct(doc))
         done = []
         for sheet in doc.get('sheets') or []:
@@ -284,9 +291,7 @@ class Session(object):
                 if want == have and geometry_pct(geom) == pct:
                     continue
                 if self.step is not None:
-                    # Out of date until the new lines are in: a linked detail view draws blank, never old lines.
-                    mark_view_stale(key)
-                    register_view_geometry(key, project_display(self.step, geom.get('name'), el, pct))
+                    self.views.display(el, geom.get('name'), pct)
                 elif want == have:
                     raise ValueError('%s: a new small-part cutoff needs new lines from the model. Open the design '
                                      'in Fusion and click SR Drawing to edit it with the model.'
@@ -304,8 +309,72 @@ class Session(object):
         Without the model they stay blank with "Out of date" (never old lines)."""
         if self.step is None:
             return []
-        from sheet2d.viewsheet import refresh_linked
-        return refresh_linked(doc, self.step)
+        return self.views.linked(doc)
+
+    def lines_landed(self, doc, el):
+        """New lines for view `el` of `doc` came in from the background (ADR-176): `doc` becomes the drawing, the view's
+        frame fits its lines around the same centre, and what is tied to the view follows."""
+        self._fit(doc, el)
+        self.doc = _reanchored(doc)
+        self.dirty = True
+
+    @staticmethod
+    def _fit(doc, el):
+        if el.get('kind') not in ('section', 'exploded'):
+            return
+        sheet, el = links.find_view(doc, el['id'])
+        cx, cy = links.centre(el)
+        links._resize(doc, sheet, el)
+        el['x'], el['y'] = round(cx - float(el['w']) / 2.0, 4), round(cy - float(el['h']) / 2.0, 4)
+
+    def _add_detail(self, doc, a):
+        """add_detail_view: a circle (cx, cy, r in sheet mm) on view `parent`, drawn enlarged around (x, y) on the open
+        sheet with the next free letter. scale: its own, else twice its parent's."""
+        if self.step is None:
+            raise ValueError('a detail is drawn from the model: open the design in Fusion and click SR Drawing to '
+                             'edit it with the model')
+        psheet, parent = links.find_view(doc, a.get('parent'))
+        if view_geometry(parent.get('geom')) is None:
+            raise ValueError('%s has no lines yet' % (parent.get('label') or parent['id']))
+        from sheet2d.annotate import scale_value
+        from sheet2d.detail import resolve_scale
+        ps = links._shown_scale(doc, psheet, parent)
+        scale = a.get('scale') or resolve_scale({}, scale_label(ps), None)
+        ds = scale_value(scale)
+        if not ds:
+            raise ValueError('scale must be a ratio like 2:1')
+        r, x, y = float(a['r']), float(a['x']), float(a['y'])
+        if r < 1.0:
+            raise ValueError('the circle is too small: draw it larger')
+        side = round(2.0 * r * ds / ps, 4)
+        out = execute(doc, 'add_detail_view', {
+            'sheet': a.get('sheet') or self.sheet_id, 'parent': parent['id'], 'boundary': 'circle', 'cx': a['cx'],
+            'cy': a['cy'], 'r': r, 'scale': scale, 'x': round(x - side / 2.0, 4), 'y': round(y - side / 2.0, 4),
+            'w': side, 'h': side})
+        doc = out['document']
+        self._sync_sections(doc)
+        _s, el = links.find_view(doc, out['result']['id'])
+        el['link'] = dict(links.FREE)
+        el['label'] = 'Detail %s' % el['letter']
+        return doc, {'id': el['id'], 'letter': el['letter'], 'scale': scale}
+
+    def _set_detail(self, doc, a):
+        """set_detail: a detail view's scale; its frame keeps its centre and its circle on the parent."""
+        from sheet2d.annotate import scale_value
+        sheet, el = links.find_view(doc, a.get('id'))
+        if el.get('kind') != 'detail':
+            raise ValueError('%s is not a detail view' % (el.get('label') or el['id']))
+        ds = scale_value(a.get('scale'))
+        if not ds:
+            raise ValueError('scale must be a ratio like 2:1')
+        cx, cy = links.centre(el)
+        k = ds / links._shown_scale(doc, sheet, el)
+        w, h = round(float(el['w']) * k, 4), round(float(el['h']) * k, 4)
+        out = execute(doc, 'add_detail_view', {'id': el['id'], 'scale': a['scale'], 'scale_mode': 'custom', 'w': w, 'h': h,
+                                               'x': round(cx - w / 2.0, 4), 'y': round(cy - h / 2.0, 4)})
+        doc = out['document']
+        self._sync_sections(doc)
+        return doc, {'id': el['id'], 'scale': a['scale']}
 
     # ---- section views drawn in the editor (ADR-140, builds ADR-117) ----
     def _add_section(self, doc, a):
@@ -423,7 +492,7 @@ class Session(object):
                     raise
             return doc, out['result']
         result = self._edit(change)
-        self.geom_undo[-1] = kept or None
+        self.geom_undo[-1] = dict(self.old_lines, **kept) or None
         return result
 
     def _set_view_options(self, a):
@@ -447,15 +516,16 @@ class Session(object):
                     raise
             return doc, out['result']
         result = self._edit(change)
-        self.geom_undo[-1] = kept or None
+        self.geom_undo[-1] = dict(self.old_lines, **kept) or None
         return result
 
     def _edit(self, change):
         before = self.doc
+        self.old_lines = {}
         doc, result = change(copy.deepcopy(before))
         doc = _reanchored(doc)
         self.undo_stack.append(before)
-        self.geom_undo.append(None)
+        self.geom_undo.append(self.old_lines or None)
         if not self.in_batch:      # an agent batch (ADR-144) trims once, after it becomes one step
             del self.undo_stack[:-UNDO_DEPTH]
             del self.geom_undo[:-UNDO_DEPTH]
@@ -530,10 +600,17 @@ class Session(object):
             self.access.check(name)      # ADR-128: only sparkCAD Engineers change anything
             if name == 'sign_in':
                 return self._sign_in(args)
+        if self.views.updating and name not in LOOKS + AGENT_READS:
+            raise ValueError('The views are being drawn again from the model. Try again when they are done.')
+        drawing = self.views.busy() if name in ('save_to_vault', 'export_pdf') else []
+        if drawing:
+            raise ValueError('Still drawing %s. Try again when it is done.' % ', '.join(drawing))
         try:
             return self._command(name, args)
         except (KeyError, TypeError) as exc:
             raise ValueError('%s: %s' % (type(exc).__name__, exc))
+        finally:
+            self.views.kick()
 
     def _company_logo(self, a):
         """The title block's logo box (Daniel 2026-12-15): a picture uploaded here, or the company name as plain
@@ -606,6 +683,12 @@ class Session(object):
             made = self._edit(lambda d: self._add_section(d, a))
             self.selected_view = made['id']
             return made
+        if name == 'add_detail_view':
+            made = self._edit(lambda d: self._add_detail(d, a))
+            self.selected_view = made['id']
+            return made
+        if name == 'set_detail':
+            return self._edit(lambda d: self._set_detail(d, a))
         if name == 'set_section':
             return self._edit(lambda d: self._set_section(d, a))
         if name == 'project_view':
@@ -687,6 +770,12 @@ class Session(object):
                 if geom is not None:
                     register_view_geometry(key, geom)
             self.dirty = True
+            doc = copy.deepcopy(self.doc)
+            for sheet in doc['sheets']:                 # undone to before its lines came in: they are here now
+                for el in links.views(sheet):
+                    if float(el['w']) == float(el['h']) == 1.0 and view_geometry(el.get('geom')) is not None:
+                        self._fit(doc, el)
+                        self.doc = doc
             ids = [s['id'] for s in self.doc['sheets']]
             if self.sheet_id not in ids:
                 self.sheet_id = ids[0]
@@ -1147,6 +1236,9 @@ class Session(object):
         One undo step, the old lines included."""
         if self.step is None:
             raise ValueError('open the drawing with its model to update the views')
+        if self.views.on():
+            self.views.update()
+            return {'started': True}
         old = {}
         for sheet in self.doc.get('sheets') or []:
             for el in links.views(sheet):
@@ -1158,10 +1250,22 @@ class Session(object):
             return out['document'], out['result']
         result = self._edit(change)
         self.geom_undo[-1] = old
+        self._drawn_from_model(result)
+        return result
+
+    def views_updated(self, doc, result, lines):
+        """Update views is done in the background (ADR-176): one undo step, the old lines included."""
+        old = view_jobs.lines_of(self.doc)
+        for key, geom in lines.items():
+            register_view_geometry(key, geom)
+        self._edit(lambda _doc: (doc, result))
+        self.geom_undo[-1] = old
+        self._drawn_from_model(result)
+
+    def _drawn_from_model(self, result):
         from sheet2d.drawingfile import model_fingerprint
         self.source = {'step_name': os.path.basename(self.step), 'step_sha256': result['step_sha256'],
                        'model_sha256': model_fingerprint(self.step)}
-        return result
 
     def _engine_args(self, name, a):
         if name in ('smart_dimension', 'snap_at', 'smart_preview'):
@@ -1214,6 +1318,8 @@ class Session(object):
                 'hand_lines': len(el.get('sketch') or []),
                 'direction': el.get('view') if el.get('kind') == 'exploded' else None,
                 'section': _section_info(el) if el.get('kind') == 'section' else None,
+                'detail': {'letter': el.get('letter') or '', 'scale': scale_label(links._shown_scale(self.doc, sheet, el))}
+                if el.get('kind') == 'detail' else None,
             })
         scene['frames'] = frames
         scene['display_options'] = {
@@ -1248,6 +1354,7 @@ class Session(object):
         scene['sheet_metal'] = summary(self.doc.get('properties'))
         scene['model_views'] = self.panel.summary(self.doc)
         scene['explode'] = self.explode.summary(self.doc)
+        scene['drawing'] = self.views.summary()
         from . import window
         scene['editor_window'] = {'mode': window.load_mode(), 'modes': [[m, window.LABELS[m]] for m in window.MODES]}
         scene['access'] = self.access.state() if self.access is not None else None

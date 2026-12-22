@@ -70,6 +70,12 @@
   #dim-arc[hidden], #dim-arc label[hidden], #dim-tol-row[hidden], #dim-tol-row label[hidden] { display: none; }
   svg.sd-on { cursor: crosshair; }
   #model-changed { background: #fff3cd; border: 1px solid #c98400; border-radius: 4px; padding: 6px 8px; margin-bottom: 8px; }
+  .vbadge rect { fill: #fff; stroke: #0a6ed1; stroke-width: .3; }
+  .vbadge text { font: 3.6px "Segoe UI", Arial, sans-serif; fill: #0a4f96; text-anchor: middle; }
+  .vbadge circle { fill: none; stroke: #0a6ed1; stroke-width: .7; stroke-dasharray: 8 5; transform-box: fill-box; transform-origin: center; animation: vspin 1s linear infinite; }
+  .vbadge.bad rect { stroke: #b3261e; }
+  .vbadge.bad text { fill: #b3261e; }
+  @keyframes vspin { to { transform: rotate(360deg); } }
   #moved { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: rgba(250, 249, 246, .94); }
   #moved p { margin: 0; }
   #model-changed[hidden], #dim-tools[hidden] { display: none; }
@@ -323,6 +329,7 @@
   <symbol id="i-sec-v" viewBox="0 0 24 24"><path d="M5 6h14v12H5z"/><path d="M12 2v20" stroke-dasharray="4 1.5 1 1.5"/><path d="M12 2h4M12 22h4"/></symbol>
   <symbol id="i-sec-a" viewBox="0 0 24 24"><path d="M5 5h14v14H5z"/><path d="M3 21 21 3" stroke-dasharray="4 1.5 1 1.5"/></symbol>
   <symbol id="i-sec-s" viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M2 9h10v6h10" stroke-dasharray="4 1.5 1 1.5"/></symbol>
+  <symbol id="i-detail" viewBox="0 0 24 24"><circle cx="14.5" cy="9.500" r="7"/><path d="M11 9.500h7M14.5 6v7M9.500 14.500 3 21"/></symbol>
   <symbol id="i-unlink" viewBox="0 0 24 24"><path d="M10 7 12 5a4.2 4.2 0 0 1 6 6l-2 2M14 17l-2 2a4.2 4.2 0 0 1-6-6l2-2M4 4l16 16"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></symbol>
   <symbol id="i-views" viewBox="0 0 24 24"><path d="M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z"/></symbol>
@@ -379,6 +386,9 @@
     <button type="button" data-sec="v" title="Vertical cut across the whole view: click once"><svg class="ic"><use href="#i-sec-v"/></svg><span>Vertical</span></button>
     <button type="button" data-sec="a" title="Cut at any angle: click two points. Shift: 15 degree steps"><svg class="ic"><use href="#i-sec-a"/></svg><span>Auxiliary</span></button>
     <button type="button" data-sec="s" title="Stepped (offset) cut: click its corners. Double-click or Enter ends it"><svg class="ic"><use href="#i-sec-s"/></svg><span>Stepped</span></button>
+  </div>
+  <div class="group" data-name="Detail view">
+    <button id="detail-tool" type="button" disabled><svg class="ic"><use href="#i-detail"/></svg><span>Detail</span></button>
   </div>
   <div class="group" data-name="Selected view">
     <button id="break-link" type="button" title="Break alignment: the view moves freely"><svg class="ic"><use href="#i-unlink"/></svg><span>Break link</span></button>

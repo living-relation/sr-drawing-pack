@@ -3133,3 +3133,25 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Not covered: a design whose only content is one imported part still counts as an assembly of one (BACKLOG).
 - Tests: `tests/test_rename_in_fusion.py`, `tests/addins/srexport/test_sidecar.py`, `tests/test_file_names.py`.
 - Reopen if: Fusion changes how it brings in a STEP, or an engineer needs the old number searchable in sparkCAD.
+
+## ADR-176: Slow views are drawn in the background; the editor has a Detail view tool (2026-12-22, Daniel)
+- Status: Accepted. Built: `drawing_editor/view_jobs.py`, `Session.lines_landed`, `/api/drawing`, the page's Detail tool.
+- Context: the editor stood still while a view of a big assembly was drawn. Measured on the engineer PC with the AOI
+  enclosure (88 MB STEP), 2026-12-21: exploded view 60 s (28 s the second time), section 114 s. Daniel, 2026-12-22: "the app really
+  isn't useable yet". There was also no way to add a detail view by hand, only to accept a suggested one (SPEC: the engineer
+  "adds sheets and detail views as needed").
+- Decision:
+  - Section, exploded and detail views, a view's display change and **Update views** change the drawing at once. One worker
+    process, with the model kept loaded, draws the lines; they land under the server's lock when they are ready.
+  - Lines made for something the engineer changed meanwhile are dropped. Landing is not an undo step: undo goes back past it,
+    and brings old lines back without drawing them again.
+  - While Update views runs the drawing can be looked at, not changed. Save to vault and PDF are refused until every view is
+    in, so nothing goes out with a blank view.
+  - A view that cannot be drawn says so on the view and is tried again only when it is changed.
+  - Agent batches, scripts and tests draw at once, as before.
+  - **Detail** works like SOLIDWORKS Detail View: middle, edge of the circle, place. Twice the parent's scale.
+- Checked: AOI in the browser: a section answers in 0.1 s; a note and a view move done while it is drawn take under 0.1 s.
+- Rejected: threads in the editor process (the CAD kernel crashes on two threads); one process per view (each loads the
+  model again).
+- Tests: `tests/test_background_views.py`.
+- Reopen if: engineers have PCs with under 16 GB memory (the worker holds about 3 GB for the AOI).

@@ -50,7 +50,8 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 
 - At creation the user picks the style, sheets, sheet size, default views and an auto-dimension scheme.
 - The app then generates most of the drawing: default views placed, automatic dimensions, automatic annotation.
-- The engineer has full control over everything already on the sheet, and adds sheets and detail views as needed.
+- The engineer has full control over everything already on the sheet, and adds sheets and detail views as needed
+  (Detail tool, ADR-176). A slow view is drawn in the background; the editor never stands still for it (ADR-176).
 - The editor has built-in agent help or automation for when the engineer wants help while editing.
 - Why: ADR-024. The editor is a separate window opened from Fusion (ADR-037).
 

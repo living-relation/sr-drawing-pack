@@ -153,6 +153,9 @@ def _handler(ses, lock, page, token=None):
                         return self._send(400, {'error': str(exc)})
             if url.path.startswith('/api/') and url.path != '/api/scene' and not ses.can_view():
                 return self._send(403, {'error': 'sign in first'})   # ADR-128
+            if url.path == '/api/drawing':
+                # Views being drawn (ADR-176). No lock: it answers while a long command runs.
+                return self._send(200, {'version': ses.views.version, 'now': ses.views.now})
             if url.path == '/api/model-views':
                 # No lock: the Model views panel is drawn in the background (ADR-120); its pictures are read as
                 # they are, so the page can show them while a long command runs.
@@ -344,6 +347,8 @@ def main(argv=None):
         httpd = make_server(ses, 0, token=token)
     url = 'http://127.0.0.1:%d/' % httpd.server_address[1]
     print('Drawing editor: %s' % url)
+    with httpd.busy:
+        ses.views.start(httpd.busy)      # section, exploded and detail views in the background (ADR-176)
     if args.drawing and args.fusion:
         ses._remember(editor={'port': httpd.server_address[1], 'token': token})
     if args.open:
@@ -357,6 +362,7 @@ def main(argv=None):
     finally:
         ses.panel.stop()
         ses.explode.stop()
+        ses.views.stop()
         httpd.server_close()
     return 0
 
