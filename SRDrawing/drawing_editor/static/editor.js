@@ -1483,9 +1483,26 @@ function vaultPanel() {
   $('checks-box').hidden = !flags.length;
   var ul = $('checks');
   ul.innerHTML = '';
+  // One entry for each part, its problems on one line under the name; a click finds its BOM row.
+  var parts = [], byName = {};
   flags.forEach(function (text) {
+    var m = /^(.{1,80}?): (.+)$/.exec(text);
+    var name = m ? m[1] : '';
+    if (!name) { parts.push({name: '', problems: [text]}); return; }
+    if (!byName[name]) parts.push(byName[name] = {name: name, problems: []});
+    byName[name].problems.push(m[2]);
+  });
+  parts.forEach(function (part) {
     var li = document.createElement('li');
-    li.textContent = text;
+    var row = (scene.bom || []).filter(function (r) {
+      return part.name && (r.desc === part.name || r.pn === part.name || (r.pn && part.name.indexOf(r.pn + ' ') === 0));
+    })[0];
+    li.innerHTML = (part.name ? '<b>' + esc(part.name) + '</b>' : '') + '<span>' + esc(part.problems.join(', ')) + '</span>';
+    if (row) {
+      li.className = 'find';
+      li.title = 'Show item ' + row.item + ' on the sheet';
+      li.addEventListener('click', function () { run('select_bom_row', {key: row.key}); });
+    }
     ul.appendChild(li);
   });
 }
