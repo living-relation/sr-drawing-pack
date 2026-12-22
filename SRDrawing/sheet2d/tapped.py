@@ -1,4 +1,4 @@
-"""Tapped holes as Fusion defines them (ADR-171).
+"""Tapped holes as Fusion defines them (ADR-172).
 
 A cosmetic thread is not in the STEP: the hole there is a plain bore. SR Drawing reads the tapped holes from Fusion
 (`fusion_read.tapped_holes`) and the drawing keeps them in properties['tapped'], so a drawing opened later from the vault

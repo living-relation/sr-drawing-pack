@@ -2152,7 +2152,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     `M6x1 - 6H ↧ 12` with the tap drill line, `⌀6.6 THRU`, `⌴ ⌀11 ↧ 6.5` (counterbore, FAR SIDE when it is), `⌵ ⌀12.4
     X 90°` (countersink), `4X` for the matching holes of the view. ⌴ and ⌵ are drawn as lines (`symbols.py`): the
     sheet font has no glyph for them. The first-draft hole callouts (ADR-121) use the same symbols. Cosmetic
-    threads are not in the STEP: a plain hole is never guessed to be tapped (rule 21a). [2026-12-22, ADR-171: the
+    threads are not in the STEP: a plain hole is never guessed to be tapped (rule 21a). [2026-12-22, ADR-172: the
     add-in now reads them from Fusion.]
   - Units (`sheet2d/units.py`): the drawing's units come from the model, never assumed: Fusion's design unit
     (`FusionUnitsManager.distanceDisplayUnits`, read by the add-in into `occurrences.json`), else the STEP file's
@@ -3018,7 +3018,19 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_rename_in_fusion.py`.
 - Reopen if: Fusion links files by name, or the suggested descriptions are mostly retyped.
 
-## ADR-171: Tapped holes take their thread from Fusion; hidden parts stay in the BOM; tilted holes are flagged (2026-12-22)
+## ADR-170: Save to vault opens sparkCAD on the item (2026-12-22, Daniel)
+- Status: Accepted. Built: `drawing_editor/session.py` (`_open_in_sparkcad`), `vault_client.item_url`, the Save to vault window.
+- Context: Daniel, 2026-12-22: "Save to vault must open the next interface to continue." Until now a save ended with a line of
+  text, and the engineer had to open sparkCAD and look for the item.
+- Decision: when the upload reached the vault, the default browser opens `<vault>/spark_cad/?item=<part number>`: that item with
+  its checklist and Submit in front (the page is sparkCAD's half). The window keeps an **Open in sparkCAD** button. A draft
+  kept on the PC or a refused save opens nothing. A browser that does not open never fails a save.
+- A sparkCAD older than this link opens its list instead; nothing breaks.
+- Rejected: submit and approve inside the editor (they stay in sparkCAD, ADR-107); an app window (the sign-in is in the browser).
+- Tests: `tests/test_save_opens_sparkcad.py`.
+- Reopen if: engineers save several drawings in a row and the extra tabs get in the way.
+
+## ADR-172: Tapped holes take their thread from Fusion; hidden parts stay in the BOM; tilted holes are flagged (2026-12-22)
 - Status: Accepted. Picked overnight for Daniel from logged decisions ("Use already logged decisions or choose for me",
   2026-12-22); each pick is marked. Built: `fusion_read.py` (`tapped_holes`, `parts`), `sheet2d/tapped.py`,
   `sheet2d/features.py`, `vieweng/features3d.py`, `vieweng/holes.py` (`tilted_holes`), `generate_sheet.component_rows`.

@@ -27,7 +27,7 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
-## 2026-12-22 · scratch design live in Fusion, FH-201, FH-200, AOI · tapped holes and hidden parts (ADR-171)
+## 2026-12-22 · scratch design live in Fusion, FH-201, FH-200, AOI · tapped holes and hidden parts (ADR-172)
 - Folder: `2026-12-22-tapped-and-hidden/` (before and after of the scratch plate and assembly). Work PC, Fusion 2707.1.38,
   design closed unsaved; the three test STEPs drawn on the work PC with SR Drawing's own Python, base code against this code.
   XQ exact, third angle, size B.

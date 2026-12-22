@@ -5,7 +5,7 @@ Extends the hole finder of the auto layout (`vieweng.holes`, ADR-121) with the m
 counterbore, far-side counterbore, countersink and, when the model has a modeled thread on that axis, the thread
 (major diameter, pitch, length). A tapped hole whose bore is all thread (no plain cylinder) is found from its thread.
 Threads are never guessed (DRAWING-RULES 21a): a hole with no modeled thread prints its drilled size, unless Fusion says
-it is tapped (`sheet2d.tapped`, ADR-171).
+it is tapped (`sheet2d.tapped`, ADR-172).
 
 The answer is plain JSON (model millimetres), cached by the STEP's fingerprint, so the editor asks once per model.
 Needs OCP; sheet2d.features turns it into notes on a view.

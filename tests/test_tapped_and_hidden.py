@@ -1,4 +1,4 @@
-"""ADR-171: tapped holes come from Fusion (a cosmetic thread is not in the STEP), and a hidden part stays in the BOM."""
+"""ADR-172: tapped holes come from Fusion (a cosmetic thread is not in the STEP), and a hidden part stays in the BOM."""
 import json
 import math
 import os
