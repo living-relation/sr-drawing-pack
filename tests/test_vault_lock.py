@@ -158,6 +158,15 @@ def test_each_file_belongs_to_whoever_has_it_checked_out():
     assert stopped(theirs, SAVE) and theirs.said[0][1] == 'ASY-0007'
 
 
+def test_save_on_a_model_with_nothing_to_save_says_nothing():
+    """Tried in Fusion: Save on an unchanged model writes nothing, so there is nothing to stop."""
+    part = Design()
+    part.parentDocument.isModified = False
+    lock = make(part, {'PRT-0034': RELEASED})
+    lock.came_up()
+    assert not stopped(lock, SAVE) and not lock.said
+
+
 def test_a_save_that_is_no_command_is_stopped_at_the_save_itself():
     lock = make(Design(), {'PRT-0034': RELEASED})
     args = NS(document=lock.app.activeDocument, isOperationCancelled=False, cancelReason='')
@@ -175,6 +184,23 @@ def test_a_save_that_is_no_command_is_stopped_at_the_save_itself():
     args = NS(document=lock.app.activeDocument, isOperationCancelled=False, cancelReason='')
     lock.saving(args)
     assert not args.isOperationCancelled
+
+
+def test_a_file_closed_on_fusions_own_prompt_gets_no_message():
+    """Tried in Fusion: Save on the "unsaved changes" prompt is stopped, Fusion asks "close without save?", and our
+    message comes after that answer. Closed: nothing to say. Kept open: the message, for that file."""
+    part = Design()
+    lock = make(part, {'PRT-0034': RELEASED})
+    lock.came_up()
+    for still_open, boxes in ((False, 0), (True, 1)):
+        lock.told_at.clear()
+        doc = NS(isValid=still_open, activate=lambda: None)
+        lock.design_of = lambda d: part
+        args = NS(document=doc, isOperationCancelled=False, cancelReason='')
+        lock.saving(args)
+        assert args.isOperationCancelled
+        lock.answered({})
+        assert len(lock.picked) == boxes
 
 
 def test_a_save_that_got_through_is_said_plainly():

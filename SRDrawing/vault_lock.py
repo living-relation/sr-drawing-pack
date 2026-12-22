@@ -41,6 +41,7 @@ class Lock(object):
         self.asking = set()
         self.copying = False    # a Save As is running
         self.told_at = {}       # {number: when a stopped save was last said}
+        self.stopped_doc = {}   # {number: the document whose save was stopped at the save itself}
         self.told = ''          # our text in the status bar
         self.said = []          # messages waiting for the command to be over
         self.post = lambda what: self.app.fireCustomEvent(EVENT, json.dumps(what))
@@ -217,6 +218,7 @@ class Lock(object):
         if not free:
             args.isOperationCancelled = True
             _safe(lambda: setattr(args, 'cancelReason', why))
+            self.stopped_doc[number] = args.document
             self._stopped(number, why, asked=False)
 
     def saved(self, args):
@@ -240,8 +242,8 @@ class Lock(object):
         self.post({})
 
     def _written(self):
-        """The designs a save writes now: the one in front, and each changed file it uses (a part edited in place). When
-        only such a part changed, the one in front is not written."""
+        """The designs a save writes now: the one in front when it changed, and each changed file it uses (a part edited
+        in place). Nothing changed: nothing is written, and Save says nothing (tried in Fusion: no save happens)."""
         design = self._active()
         if design is None:
             return []
@@ -253,7 +255,7 @@ class Lock(object):
                 inner = _safe(lambda: self.design_of(used))
                 if inner is not None:
                     changed.append(inner)
-        return ([] if changed and not _safe(lambda: doc.isModified, True) else [design]) + changed
+        return ([design] if _safe(lambda: doc.isModified, True) else []) + changed
 
     def _mark_before_copy(self):
         """Save As: the design in memory gets the file it belongs to, and the copy takes that along."""
@@ -290,6 +292,12 @@ class Lock(object):
         if what == 'slipped':
             self.ui.messageBox(checkout.slipped(number, why), 'SR Drawing')
             return
+        doc = self.stopped_doc.pop(number, None)
+        if doc is not None:     # stopped on Fusion's own "unsaved changes" prompt: Fusion has asked "close without save?"
+            if not _safe(lambda: doc.isValid, False):
+                return          # the engineer closed it: the changes are gone by their own choice
+            if _safe(lambda: self.app.activeDocument != doc, False):
+                _safe(doc.activate)     # Save As must take this file, not the one in front
         client = self.client()
         url = '' if client is None else client.item_url(number)
         other, act = '', None
