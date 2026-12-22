@@ -600,9 +600,10 @@ class Session(object):
         was = flow.released_model(self.work, client) if client is not None else None
         if not was or not was['same']:
             return ''
-        return ('The model has not changed since Rev %s, so this drawing keeps that letter. Change the drawing and click '
-                'Save to vault: sparkCAD releases it with the next decimal, like %s.01. If the part itself changes, change '
-                'it in Fusion first, then click SR Drawing there.' % (was['rev'], was['rev'].split('.')[0]))
+        letter, _dot, tens = was['rev'].partition('.')
+        # One line of the status bar: a longer one is cut off there.
+        return 'No new rev: the model is the same as Rev %s. Click Save to vault; a drawing change releases as %s.%02d.' % (
+            was['rev'], letter, int(tens or 0) + 1)
 
     # ---- balloons on parts (ADR-131, ADR-100) ----
     def _part_at(self, a):

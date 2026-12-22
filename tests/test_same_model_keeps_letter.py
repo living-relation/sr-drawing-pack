@@ -69,8 +69,8 @@ def test_a_drawing_only_change_sends_the_released_model_again(tmp_path, monkeypa
 def test_new_rev_is_refused_while_the_model_is_the_released_one(tmp_path, monkeypatch):
     ses, _sha = _editor(tmp_path, monkeypatch, {'at': '09:00'})
     info = ses.command('new_rev_info', {})
-    assert info['blocked'] and 'has not changed since Rev A' in info['reason'] and 'A.01' in info['reason']
-    with pytest.raises(ValueError, match='has not changed'):
+    assert info['blocked'] and 'the same as Rev A' in info['reason'] and info['reason'].endswith('as A.01.')
+    with pytest.raises(ValueError, match='the same as Rev A'):
         ses.command('new_rev', {'by': 'DG', 'desc': 'Note added'})
 
 
