@@ -16,7 +16,7 @@ as the capture is done (sheet_ready).
 
 Plain Python: Fusion comes in as `side`, an object with records(), write_numbers(numbers), vault() ->
 (client, user, note), file() -> the saved design's file id or '', export_step(path), export_f3d(path), write_sidecar(step_path), `reader` (fusion_read),
-locked() -> why SR Drawing may not write into the design, settle() after the numbers are in (ADR-203, ADR-215),
+locked() -> why SR Drawing may not write into the design, settle() after the numbers are in (ADR-203, ADR-219),
 read_some() -> (read, in all) for the slow fields, rename_file(new), file_renamed(new), rename_part(id, new) and
 write_material(id, name).
 Reading and renaming go part by part, so Fusion stays awake; progress(state) says where it is. Never sleeps.

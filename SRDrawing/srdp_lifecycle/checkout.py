@@ -1,4 +1,4 @@
-"""Who may save over a vault model in Fusion (ADR-215, Daniel 2026-12-22; replaces the edit block of ADR-203): only the
+"""Who may save over a vault model in Fusion (ADR-219, Daniel 2026-12-22; replaces the edit block of ADR-203): only the
 engineer who has it checked out in sparkCAD, after starting a change there. Anyone can open and edit any model; the work is
 kept with Save As, as a file of their own, or dropped.
 
