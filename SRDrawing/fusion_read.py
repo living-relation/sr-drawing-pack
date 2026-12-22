@@ -167,7 +167,8 @@ def _edge_2d(edge, to2d):
     _ok, t0, t1 = ev.getParameterExtents()
 
     def at(q):
-        _ok2, p = ev.getPointAtParameter(t0 + (t1 - t0) * q)
+        # exact at both ends: t0 + (t1 - t0) can land a rounding step past t1, which Fusion refuses
+        _ok2, p = ev.getPointAtParameter(t0 * (1.0 - q) + t1 * q)
         return to2d(p)
     kind = str(edge.geometry.objectType).split('::')[-1]
     a, b = at(0.0), at(1.0)
@@ -230,13 +231,17 @@ def _flat_facts(flat):
         loops.append({'outer': bool(loop.isOuter),
                       'edges': [_edge_2d(loop.edges.item(k), to2d) for k in range(loop.edges.count)]})
     bends = []
-    body = flat.bendLinesBody
+    body = flat.bendLinesBody       # Fusion draws each bend line on both faces of the blank: keep one
     for i in range(body.edges.count if body else 0):
         edge = body.edges.item(i)
         ok, up, angle = flat.getBendInfo(edge)
         if ok:
             line = _edge_2d(edge, to2d)
-            bends.append({'p0': line.get('a') or line['pts'][0], 'p1': line.get('b') or line['pts'][-1], 'up': bool(up),
+            p0, p1 = line.get('a') or line['pts'][0], line.get('b') or line['pts'][-1]
+            if any(max(math.dist(p0, a), math.dist(p1, b)) < 0.01 for k in bends
+                   for a, b in ((k['p0'], k['p1']), (k['p1'], k['p0']))):
+                continue
+            bends.append({'p0': p0, 'p1': p1, 'up': bool(up),
                           'angle': round(abs(math.degrees(float(angle))), 3)})
     return {'loops': loops, 'bends': bends}
 

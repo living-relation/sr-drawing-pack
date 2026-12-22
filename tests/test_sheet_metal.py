@@ -262,7 +262,13 @@ def _p(x, y, z):
 class _Edge:
     def __init__(self, kind, at, **geometry):
         self.geometry = NS(objectType='adsk::core::' + kind, **geometry)
-        self.evaluator = NS(getParameterExtents=lambda: (True, 0.0, 1.0), getPointAtParameter=lambda q: (True, at(q)))
+        t0, t1 = -0.98, 3.99       # t0 + (t1 - t0) is a hair more than t1
+
+        def point(t):
+            if not t0 <= t <= t1:       # Fusion refuses a parameter even one rounding step outside
+                raise RuntimeError("3 : invalid argument parameter")
+            return True, at((t - t0) / (t1 - t0))
+        self.evaluator = NS(getParameterExtents=lambda: (True, t0, t1), getPointAtParameter=point)
 
 
 def _line(a, b):
@@ -294,7 +300,8 @@ def test_flat_pattern_read_is_millimetres_in_the_sheets_plane():
     import fusion_read as F
     square = [_line((0, 0, 0), (10, 0, 0)), _line((10, 0, 0), (10, 5, 0)), _line((10, 5, 0), (0, 5, 0)),
               _line((0, 5, 0), (0, 0, 0))]
-    flat = F._flat_facts(_flat(square, [[_arc((3, 2, 0), .5, 0, 2 * math.pi, 'Circle3D')]], [_line((5, 0, 0), (5, 5, 0))]))
+    flat = F._flat_facts(_flat(square, [[_arc((3, 2, 0), .5, 0, 2 * math.pi, 'Circle3D')]], [
+        _line((5, 0, 0), (5, 5, 0)), _line((5, 5, -.15), (5, 0, -.15))]))      # Fusion has the line on both faces
     assert flat['loops'][0]['outer'] and flat['loops'][0]['edges'][0] == {'kind': 'line', 'a': [0, 0], 'b': [100, 0]}
     assert flat['loops'][1]['edges'] == [{'kind': 'circle', 'c': [30, 20], 'r': 5.0}]
     assert flat['bends'] == [{'p0': [50, 0], 'p1': [50, 50], 'up': True, 'angle': 90.0}]

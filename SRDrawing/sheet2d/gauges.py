@@ -188,10 +188,10 @@ def sheet_tol_block(units, t_mm, cut, long_bends=False):
     lines = ['DIMENSIONS ARE IN %s' % ('MILLIMETERS' if mm else 'INCHES')] if units else []
     lines.append('SHEET METAL TOLERANCES (%s):' % limit)
     if cut in CUT_PROCESSES:
-        lines.append('  CUT FEATURES (%s)  %s' % (cut.upper(), f(max(cut_t, CUT_PROCESSES[cut]))))
+        lines.append(('  CUT FEATURES (%s)' % cut.upper()).ljust(29) + f(max(cut_t, CUT_PROCESSES[cut])))
     else:
         lines.append('  CUT FEATURES: CUTTING PROCESS NOT SET')
-    return '\n'.join(lines + ['  BEND TO EDGE, HOLE, BEND  %s' % f(bend), '  ACROSS 3 OR MORE BENDS  %s' % f(multi),
+    return '\n'.join(lines + ['  BEND TO EDGE, HOLE, BEND   %s' % f(bend), '  ACROSS 3 OR MORE BENDS     %s' % f(multi),
                               '  BEND ANGLES %s' % ('\u00b12\u00b0' if long_bends else '\u00b11\u00b0'), ASME_LINE])
 
 
