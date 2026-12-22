@@ -99,7 +99,7 @@ def read_tree(path):
 def cached_tree(step, sha=None):
     """read_tree, kept beside the engine's STEP cache by the file's fingerprint (a big STEP reads in tens of
     seconds)."""
-    from vieweng.xq import _hash, cache_dir
+    from vieweng.xq import _hash, cache_dir, put, scratch
     sha = sha or _hash(step)
     path = os.path.join(cache_dir(), '%s.%s.tree.json' % (sha, TREE_TAG))
     if os.path.isfile(path):
@@ -109,10 +109,10 @@ def cached_tree(step, sha=None):
         except (OSError, ValueError):
             pass
     tree = read_tree(step)
-    tmp = path + '.%d.tmp' % os.getpid()
+    tmp = scratch(path)
     with open(tmp, 'w', encoding='utf-8') as handle:
         json.dump(tree, handle)
-    os.replace(tmp, path)
+    put(tmp, path)
     return tree
 
 
@@ -217,14 +217,16 @@ class _Glb(object):
         js = json.dumps(gltf, separators=(',', ':')).encode('utf-8')
         js += b' ' * ((4 - len(js) % 4) % 4)
         total = 12 + 8 + len(js) + 8 + len(self.bin)
-        tmp = out + '.%d.tmp' % os.getpid()
+        from vieweng.xq import put, scratch
+        tmp = scratch(out)
         with open(tmp, 'wb') as fh:
             fh.write(struct.pack('<4sII', b'glTF', 2, total))
             fh.write(struct.pack('<I4s', len(js), b'JSON'))
             fh.write(js)
             fh.write(struct.pack('<I4s', len(self.bin), b'BIN\x00'))
             fh.write(self.bin)
-        os.replace(tmp, out)
+        if not put(tmp, out):
+            raise RuntimeError('the 3D copy is in use by another window; try again')
         return total
 
 

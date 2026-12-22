@@ -17,7 +17,7 @@ The caller starts generate_sheet, which draws the views from the STEP, builds th
 as the capture is done (sheet_ready); the parts inside are read while the editor starts.
 
 Plain Python: Fusion comes in as `side`, an object with records(), write_numbers(numbers), vault() ->
-(client, user, note), export_step(path), export_f3d(path), write_sidecar(step_path), `reader` (fusion_read),
+(client, user, note), file() -> the saved design's file id or '', export_step(path), export_f3d(path), write_sidecar(step_path), `reader` (fusion_read),
 locked() -> why the design may not be changed, settle() after the numbers are in (ADR-203),
 read_some() -> (read, in all) for the slow fields, rename_file(new), file_renamed(new), rename_part(id, new) and
 write_material(id, name).
@@ -33,6 +33,9 @@ ORDER = ('prepare', 'approve', 'rename', 'number', 'list', 'capture', 'inside', 
 
 
 FILE_NAME_WAIT_S = 5.0      # how long Fusion may take to show a renamed file
+
+NOT_SAVED = 'This design is not saved in Fusion yet, so it got no part number and the drawing is a DRAFT. Save the design, ' \
+            'then click SR Drawing again.'
 
 
 def progress(state):
@@ -89,11 +92,14 @@ def step(state, work, side, render_mode='Exact Lines'):
                 return {'phase': 'prepare', 'start': read, 'of': parts}
         read = side.records()
         client, user, note = side.vault()
+        design_id = side.file()
         locked = side.locked() if hasattr(side, 'locked') else ''     # not checked out by this engineer (ADR-203)
         if locked:
             client, note = None, 'Nothing was changed in Fusion. ' + locked
+        elif not design_id:         # closed without saving, it would take its numbers with it (ADR-207)
+            client, note = None, note or NOT_SAVED
         # number + description from the file name where Fusion's fields are blank
-        numbered = flow.auto_part_numbers(part_numbers.with_name_fields(read), client, user)
+        numbered = flow.auto_part_numbers(part_numbers.with_name_fields(read), client, user, design_id=design_id)
         # written once, with the new name (a write takes Fusion seconds)
         numbers = {} if locked else dict(part_numbers.lost_numbers(read), **numbered['numbers'])
         records = part_numbers.with_name_fields([dict(r, part_number=numbers.get(r['id'], r['part_number']))

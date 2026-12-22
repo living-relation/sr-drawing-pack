@@ -38,6 +38,13 @@ def planner_path():
     return path if os.path.isfile(path) else None
 
 
+def plain(exc):
+    """What the panel says about a failure: never a file path or an error's class name for a file that was in use."""
+    if isinstance(exc, OSError):
+        return 'a work file of this model could not be read or saved. Close this drawing page and open it again to retry.'
+    return str(exc) or type(exc).__name__
+
+
 class ExplodeViews(object):
     def __init__(self, session):
         self.session = session
@@ -121,7 +128,7 @@ class ExplodeViews(object):
         except Exception as exc:  # noqa: BLE001 - shown in the panel; the drawing is untouched
             if run == self._run:
                 self.state = FAILED
-                self.error = '%s: %s' % (type(exc).__name__, exc)
+                self.error = plain(exc)
         finally:
             if run == self._run:
                 self.version += 1
@@ -466,7 +473,7 @@ def _copy_job(step, sha, glb, meta):
         got = write_view_copy(step, glb, sha)
         info = {'parts': got['parts'], 'hardware': got['hardware'], 'bytes': got['bytes'], 'names': got['names']}
     except Exception as exc:  # noqa: BLE001 - reported in the panel
-        info = {'error': '%s: %s' % (type(exc).__name__, exc)}
+        info = {'error': plain(exc)}
     tmp = meta + '.%d.tmp' % os.getpid()
     with open(tmp, 'w', encoding='utf-8') as handle:
         json.dump(info, handle)

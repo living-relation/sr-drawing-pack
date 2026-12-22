@@ -3625,3 +3625,18 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Checked: FH-201 with its Dimensions sheet and FH-200, with and without hidden lines: none of the automatic sizes is on a hidden line.
 - Tests: `tests/test_sheet_checks.py`.
 - Reopen if: engineers want it to stop the release, or two like features behind each other in one view are still mixed up.
+
+## ADR-207: A design keeps the part numbers it was given, saved or not (2026-12-22; amends ADR-072, ADR-169)
+- Context: SR Drawing takes a number for every made part of a design as soon as it is clicked. Fusion forgets them when the design is
+  closed without saving, so the next click took new ones. In the tests of 2026-12-22, five clicks on designs that were not saved used up
+  233 part, 152 sub-assembly and 4 assembly numbers.
+- Decision:
+  - The numbers sparkCAD gives are noted on the PC per Fusion file and component. The next click on that file uses them again.
+  - A design that was never saved in Fusion gets no number: the drawing opens as a DRAFT and says to save the design first.
+  - A Save As copy is another file, so it still gets its own numbers.
+  - When sparkCAD refuses halfway, the numbers already given are used by the next click instead of listed for typing in.
+- Rejected: taking numbers only once Rename is pressed (the engineer should see the number they approve); one pool of unused numbers
+  (a number could end up in two designs); saving the engineer's design for them.
+- Limit: the note is on the PC. Another PC that opens the same unsaved-number design takes new numbers.
+- Tests: `tests/test_drawing_job.py`.
+- Reopen if: two PCs working on one large new assembly use up numbers often enough to need the note in sparkCAD.

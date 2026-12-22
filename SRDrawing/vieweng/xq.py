@@ -17,6 +17,7 @@ once and cached by its hash.
 import json
 import math
 import os
+import threading
 import time
 
 from sheet2d.engines import SHADED, VIEW_STYLES, small_part_pct
@@ -78,6 +79,27 @@ def cache_dir():
     return folder
 
 
+def scratch(path):
+    """A name of its own to write `path` under: the editor draws in more than one thread and more than one process."""
+    return '%s.%d.%d.tmp' % (path, os.getpid(), threading.get_ident())
+
+
+def put(tmp, path, tries=6):
+    """Move a finished file to its place. Windows refuses while another view has the old one open, so try again for about
+    a second. True when it is there. The cache only saves time, so a file that cannot be moved is dropped."""
+    for turn in range(tries):
+        try:
+            os.replace(tmp, path)
+            return True
+        except OSError:
+            time.sleep(0.03 * 2 ** turn if turn < tries - 1 else 0)
+    try:
+        os.remove(tmp)
+    except OSError:
+        pass
+    return False
+
+
 _HASH_MEMO = {}
 
 
@@ -126,13 +148,13 @@ def load_shape(step, sha=None):
                 names = []
         return shape, time.perf_counter() - t0, False, names
     shape, names = _read_step(step)
-    tmp = cache + '.%d.tmp' % os.getpid()
-    BinTools.Write_s(shape, tmp)
-    os.replace(tmp, cache)
-    names_tmp = names_path + '.%d.tmp' % os.getpid()
+    names_tmp = scratch(names_path)
     with open(names_tmp, 'w', encoding='utf-8') as handle:
         json.dump(list(names), handle)
-    os.replace(names_tmp, names_path)
+    if put(names_tmp, names_path):          # the names first: a cached shape without them would lose them for good
+        tmp = scratch(cache)
+        BinTools.Write_s(shape, tmp)
+        put(tmp, cache)
     return shape, time.perf_counter() - t0, True, names
 
 
@@ -202,11 +224,11 @@ def _save_build(key, build):
              [(None, edges, tris) for _solid, edges, tris in hardware], unique_solids, faceted, threads)
     _remember_build(key, build)
     path = _build_path(key)
-    tmp = path + '.%d.tmp' % os.getpid()
+    tmp = scratch(path)
     try:
         with open(tmp, 'wb') as handle:
             pickle.dump(build, handle, protocol=4)
-        os.replace(tmp, path)
+        put(tmp, path)
     except OSError:
         try:
             os.remove(tmp)
@@ -273,11 +295,11 @@ def _save_facts(sha, lo, hi):
     facts = (np.array(lo, dtype=float), np.array(hi, dtype=float))
     _FACTS_MEMO[(cache_dir(), sha)] = facts
     path = _facts_path(sha)
-    tmp = path + '.%d.tmp' % os.getpid()
+    tmp = scratch(path)
     try:
         with open(tmp, 'w', encoding='utf-8') as handle:
             json.dump({'lo': facts[0].tolist(), 'hi': facts[1].tolist(), 'code': _code_stamp()}, handle)
-        os.replace(tmp, path)
+        put(tmp, path)
     except OSError:
         try:
             os.remove(tmp)
@@ -370,11 +392,11 @@ def _save_view(key, view):
     _remember_view(key, data)
     folder = _views_dir()
     path = os.path.join(folder, key + '.pkl')
-    tmp = path + '.%d.tmp' % os.getpid()
+    tmp = scratch(path)
     try:
         with open(tmp, 'wb') as handle:
             handle.write(data)
-        os.replace(tmp, path)
+        put(tmp, path)
     except OSError:
         try:
             os.remove(tmp)
