@@ -35,7 +35,9 @@ When the drawing is ready, press **Save to vault** in the editor. Every part is 
 the **Process note** says how it is made. SR Drawing suggests it from the model ("PROCESS: MJF, PA12"); accept it or type any
 process. It prints on sheet 1, and a 3D print process there prints the looser ISO 2768-c tolerance. Answer the **Shop files**
 question: attached (add them with **Add file**, any kind), coming later, or not needed. Tick the outputs and press
-**Save to vault**. The window stays open and shows the answer: saved, or why not. The editor writes the PDF (and the drawing file), builds the package folder
+**Save to vault**. After a save sparkCAD opens in the browser on that
+item with its checklist and Submit in front (ADR-170); **Open in sparkCAD** in the window opens it again. A refused save
+opens nothing: the window says why. The editor writes the PDF (and the drawing file), builds the package folder
 with the hand-over record (`docs/engine/handover-schema.md`) and uploads it through the vault client. The test
 vault stores it. With the real vault (http), the package goes to the IAP sparkCAD vault (ADR-107): sparkCAD takes the
 hand-over record as is, checks it (a number it issued, every file made from the STEP fingerprint), opens the item (a new
