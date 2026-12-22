@@ -46,7 +46,7 @@ ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'dele
 READ_ONLY = ('snap_at', 'smart_preview', 'rev_marks')
 # What still works while Update views draws every view again (ADR-176): looking, not changing.
 LOOKS = READ_ONLY + ('set_sheet', 'select_view', 'select_bom_row', 'new_rev_info', 'company_logo', 'part_at',
-                     'open_vault_window', 'set_editor_window')
+                     'open_vault_window', 'vault_items', 'set_editor_window')
 AGENT_READS = ('agent_query', 'agent_render', 'agent_check')   # answers only: no new sheet picture (ADR-144)
 
 
@@ -873,6 +873,8 @@ class Session(object):
             return self._save_to_vault(a)
         if name == 'open_from_vault':
             return self._open_from_vault(a)
+        if name == 'vault_items':
+            return self._vault_items(a)
         if name == 'open_vault_window':
             return self._open_vault_window()
         if name == 'set_part_type':
@@ -942,6 +944,18 @@ class Session(object):
         if types:
             self._types = types
             vault_client.save_part_types_cache(settings.settings_dir(), types, getattr(client, 'base_url', ''))
+
+    def _vault_items(self, a):
+        """The items Open from vault can pick from (ADR-185). Nothing is checked out until one is opened."""
+        from srdp_lifecycle import vault_client
+        try:
+            client = self._vault(a)
+            return {'items': client.items() if hasattr(client, 'items') else []}
+        except vault_client.VaultUnavailable as e:
+            self._session_gone(e)
+            raise ValueError(str(e))
+        except vault_client.VaultError as e:
+            raise ValueError(str(e))
 
     def _open_vault_window(self):
         """The Save to vault window is about to open: read sparkCAD's list now (ADR-162). A sign-in handed over by

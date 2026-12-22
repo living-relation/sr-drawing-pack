@@ -10,7 +10,7 @@ Row fields used here (all optional, so older drawings open as they are):
   mfr_edited   True when an engineer typed it
   mfr_linked   the part's own MFR P/N, kept only while mfr_edited
   name         the component name the row was made from (the stable match key for a refresh)
-  review       {'state': 'added' | 'changed', 'fields': [...]} until the engineer marks the row checked
+  review       {'state': 'added' | 'changed', 'fields': [...], 'was': {field: old value}} until the engineer marks the row checked
 Removed rows are listed in the drawing property bom_removed until checked.
 
 Pure Python: the sheet engine must load without OCP (bundle test).
@@ -108,12 +108,13 @@ def refresh(doc, model_rows):
             continue
         used.add(i)
         row = old_rows[i]
-        fields = []
+        fields, was = [], {}
         for cell in MODEL_CELLS:
             want = _norm(new.get(cell, '' if cell != 'shown' else True))
             if cell == 'mfr':
                 if _norm(linked_mfr(row)) != want:
                     fields.append(cell)
+                    was[cell] = _norm(linked_mfr(row))
                     if row.get('mfr_edited'):
                         row['mfr_linked'] = want
                         if _norm(row.get('mfr')) == want:
@@ -124,6 +125,7 @@ def refresh(doc, model_rows):
             have = _norm(row.get(cell, '' if cell != 'shown' else True))
             if have != want:
                 fields.append(cell)
+                was[cell] = have
                 row[cell] = want
         for link in ('name', 'thumbnail', 'component'):
             if new.get(link) and row.get(link) != new.get(link):
@@ -138,7 +140,8 @@ def refresh(doc, model_rows):
             if review.get('state') == 'added':
                 row['review'] = review
             else:
-                row['review'] = {'state': 'changed', 'fields': had + [f for f in fields if f not in had]}
+                row['review'] = {'state': 'changed', 'fields': had + [f for f in fields if f not in had],
+                                 'was': dict(was, **(review.get('was') or {}))}     # the value last checked
             changed.append({'key': row.get('key'), 'item': row.get('item'), 'fields': fields})
         out.append(('kept', row))
     keys = {r.get('key') for r in old_rows}
@@ -221,8 +224,8 @@ def review_list(doc):
         if review.get('state') == 'added':
             text = 'Item %s %s: new in the model. Check it and give it a balloon.' % (row.get('item'), _label(row))
         else:
-            words = ', '.join(CELL_WORDS.get(f, f) for f in review.get('fields') or [])
-            text = 'Item %s %s: %s changed in the model.' % (row.get('item'), _label(row), words)
+            text = 'Item %s %s: %s' % (row.get('item'), _label(row),
+                                       ', '.join(_change(row, review, f) for f in review.get('fields') or []))
         out.append({'key': row.get('key'), 'state': review.get('state'), 'fields': review.get('fields') or [],
                     'text': text})
     for rec in doc.properties.get('bom_removed') or []:
@@ -232,6 +235,15 @@ def review_list(doc):
                     'text': 'Was item %s, %s: no longer in the model, row removed.%s'
                             % (rec.get('item'), _label(rec), extra)})
     return out
+
+
+def _change(row, review, field):
+    word = CELL_WORDS.get(field, field)
+    was = review.get('was') or {}
+    if field not in was or field == 'shown':
+        return '%s changed' % word
+    return '%s %s to %s' % (word, was[field] if was[field] not in (None, '') else '(blank)',
+                            (linked_mfr(row) if field == 'mfr' else row.get(field)) or '(blank)')
 
 
 def _label(row):

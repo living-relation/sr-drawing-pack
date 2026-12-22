@@ -86,3 +86,28 @@ def test_a_long_list_stays_inside_the_border():
 
 def warnings(doc):
     return document_warnings(DrawingDocument.from_dict(doc))
+
+
+def test_notes_never_print_over_a_table_on_a_full_sheet():
+    """A sheet filled by views and a BOM: the first note goes over a view at worst, never over the BOM (AOI)."""
+    from sheet2d.weldment import _bom_boxes, _notes_height
+    doc, _a = run(None, 'add_sheet', size='B')
+    sid = doc['sheets'][0]['id']
+    rows = [{'component_name': 'Part %d' % i, 'name': 'Part %d' % i, 'part_number': 'P-%d' % i, 'qty': 1} for i in range(12)]
+    doc = execute(doc, 'bom_from_components', {'sheet': sid, 'components': rows, 'replace': True,
+                                               'anchor': 'bottom_left', 'continue_sheets': True})['document']
+    doc = execute(doc, 'place_view', {'sheet': sid, 'view': 'front', 'x': 12, 'y': 62, 'w': 400, 'h': 200})['document']
+    doc = execute(doc, 'add_note', {'sheet': sid, 'text': 'BREAK ALL SHARP EDGES.'})['document']
+    d = DrawingDocument.from_dict(doc)
+    el = next(e for e in d.sheets[0]['elements'] if e['type'] == 'notes')
+    box = (el['x'], el['y'] - _notes_height(d, el['width'], d.sheets[0]), el['x'] + el['width'], el['y'])
+    boxes = _bom_boxes(d, d.sheets[0])
+    assert boxes and not any(box[0] < b[2] and b[0] < box[2] and box[1] < b[3] and b[1] < box[3] for b in boxes)
+
+
+def test_a_long_part_name_breaks_between_its_parts():
+    from sheet2d.canvas import _wrap
+    lines = _wrap('SFHCS_M6x1.0x16_A2-70_SS', 30.0, 2.0)
+    assert len(lines) > 1 and ''.join(lines) == 'SFHCS_M6x1.0x16_A2-70_SS'
+    assert all(line[-1] in '_-' for line in lines[:-1])
+    assert ''.join(_wrap('A' * 60, 26.0, 2.0)) == 'A' * 60

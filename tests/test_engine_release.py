@@ -84,7 +84,8 @@ def test_a_dev_build_saves_with_a_warning_and_records_its_version(tmp_path, monk
     vault = _Server(str(tmp_path / 'vault'), 'v0.1.0')
     work, files = _work(tmp_path, vault)
     res = flow.save_to_vault(work, files, ['drawing_pdf'], {}, str(tmp_path / 'packages'), vault)
-    assert res['upload']['status'] == 'in work' and 'development build' in res['message']
+    assert res['upload']['status'] == 'in work' and 'development build' in res['version_note']
+    assert 'build' not in res['message']
     assert res['handover']['engine_version'] == '0.2.0-dev' and res['handover']['schema_version'] == 2
 
 

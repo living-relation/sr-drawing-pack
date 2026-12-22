@@ -259,9 +259,7 @@ def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=
         result = client.upload(folder, final)
     except VaultUnavailable as e:
         return {'folder': folder, 'handover': final, 'upload': None, 'message': str(e) + note}
-    message = 'uploaded %s (%s).' % (final['part_number'], result.get('status'))
-    if version['action'] == 'warn':
-        message += ' Note: %s.' % version['message']
+    message = '%s is saved as work in progress.' % final['part_number']
     pt = result.get('part_type') or {}
     if pt.get('status') == 'set':
         message += ' Part type set in sparkCAD: %s.' % (pt.get('label') or pt.get('key'))
@@ -276,4 +274,5 @@ def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=
     if result.get('unknown_children'):
         message += ' Made children not in the vault yet: %s. Save each from its own design, then save this again ' \
                    'to link them.' % ', '.join(result['unknown_children'])
-    return {'folder': folder, 'handover': final, 'upload': result, 'message': message + note}
+    return {'folder': folder, 'handover': final, 'upload': result, 'message': message + note,
+            'version_note': version['message'] if version['action'] == 'warn' else ''}
