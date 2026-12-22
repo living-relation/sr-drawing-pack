@@ -417,7 +417,7 @@ def test_upload_hands_the_record_over_as_is_and_sends_each_file(server, tmp_path
     assert S.records == [record]                                          # the hand-over record, untouched
     assert sorted(p.rsplit('/', 1)[-1] for p in S.stored_bytes) == ['ASY-0001.pdf', 'ASY-0001.step']
     assert S.items['ASY-0001'] == {e['name']: e['sha256'] for e in record['files']}
-    assert S.checkins == [] and result['kept_out']                         # it stays the engineer's (ADR-200)
+    assert S.checkins == [] and result['kept_out']                         # it stays the engineer's (ADR-202)
     assert [n for n, _a in S.rpcs] == ['scad_addin_save', 'scad_file_stored', 'scad_file_stored']
     assert result['status'] == 'in work' and result['part_number'] == 'ASY-0001' and result['created']
     assert result['item_id'] == 'item-ASY-0001' and result['files'] == ['ASY-0001.step', 'ASY-0001.pdf']
@@ -432,7 +432,7 @@ def test_an_older_sparkcad_still_gets_its_check_in(server, tmp_path):
 
 
 def test_sparkcads_own_refusal_says_where_to_go_on(server, tmp_path):
-    """ADR-200: the vault is the lock. Its words come through as they are, marked so the editor opens the item."""
+    """ADR-202: the vault is the lock. Its words come through as they are, marked so the editor opens the item."""
     v = _login(server)
     S.issued['PRT-0001'], S.items['PRT-0001'] = 'PRT', {}
     with pytest.raises(vc.NotCheckedOut) as e:
@@ -452,7 +452,7 @@ def test_check_out_state_comes_in_one_call_or_from_an_older_sparkcads_list(serve
 
 
 def test_who_may_change_an_item(monkeypatch):
-    """ADR-200: only the engineer who has the open change checked out; a new number is free."""
+    """ADR-202: only the engineer who has the open change checked out; a new number is free."""
     monkeypatch.setattr(vc.HttpVault, '_rpc', lambda _s, name, _a: (_ for _ in ()).throw(
         vc.VaultUnavailable('it has no %s call yet' % name)))
     v, item = vc.HttpVault('http://vault.test'), {'vault_id': 'PRT-0001', 'rev': 'A', 'released': {'files': []}}

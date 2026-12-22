@@ -95,7 +95,7 @@ def test_children_are_direct_children_with_their_own_qty():
 
 
 def test_an_sr_fastener_is_a_parts_list_row_and_never_an_item():
-    """Daniel 2026-12-22 (ADR-200): no number of ours, not a part to save, whatever its name or Part Number says."""
+    """Daniel 2026-12-22 (ADR-202): no number of ours, not a part to save, whatever its name or Part Number says."""
     from srdp_lifecycle import flow, part_numbers
     screw = dict(id='f', name='Odd name', part_number='', fastener_pn='SBH-M3-8-SS', is_root=False, in_file=True)
     for number in ('', 'Odd name', 'PRT-0012'):
@@ -166,6 +166,17 @@ def test_build_handover_v2(tmp_path):
     assert h['children'] == kids
     assert h['drawing_source'] is None
     assert handover.validate(h) == []
+
+
+def test_two_exports_of_one_model_carry_the_same_model_print(tmp_path):
+    def record(name, stamp, size):
+        step = tmp_path / name
+        step.write_text("ISO-10303-21;\nHEADER;\nFILE_NAME('%s','%s');\nENDSEC;\nDATA;\n#1=PRODUCT('%s','','',());\n"
+                        "#2=CARTESIAN_POINT('',(0.,0.,%s));\nENDSEC;\n" % (name, stamp, name, size), encoding='utf-8')
+        return handover.build(rec('Top', 'PRT-0001', 'Plate', is_root=True), str(step))
+    first, again = record('a.step', '2026-12-22T08:00:00', '5.'), record('b.step', '2026-12-22T09:00:00', '5.')
+    assert first['step_sha256'] != again['step_sha256'] and first['model_sha256'] == again['model_sha256']
+    assert record('c.step', '2026-12-22T08:00:00', '6.')['model_sha256'] != first['model_sha256']
 
 
 def test_handover_is_draft_without_vault_numbers(tmp_path):

@@ -119,7 +119,7 @@ def classify(rec):
 
     Order: the user's choice saved on the component, then the part number itself (a vault number, or one read from
     our own file name, means made; any other number is a maker's number, so bought), then the hardware name rule the engine uses, then made.
-    An SR Fastener part is always bought hardware: a parts-list row, never an item (ADR-200).
+    An SR Fastener part is always bought hardware: a parts-list row, never an item (ADR-202).
     A piece of an imported STEP (Fusion's time stamp with _1, _2 on it) is a bought one without its maker's number
     (ADR-195): it takes no number of ours. Clearing Fusion's Part Number makes it ours.
     """
@@ -148,7 +148,7 @@ def classify(rec):
 
 
 def counted_as_bought(records):
-    """The parts that count as bought only because their Part Number is not one of ours (ADR-200): [{'name', 'number'}].
+    """The parts that count as bought only because their Part Number is not one of ours (ADR-202): [{'name', 'number'}].
     An old or customer number on a part Spark makes looks the same, so the engineer sees the list before saving.
     Hardware and the engineer's own choice are left out."""
     out = []

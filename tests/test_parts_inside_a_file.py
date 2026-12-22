@@ -153,7 +153,7 @@ def test_a_later_save_offers_only_the_part_whose_model_changed(tmp_path, vault):
 
 
 def test_a_changed_part_that_is_not_checked_out_is_refused_and_its_row_opens_it(tmp_path, vault):
-    """ADR-200: the made parts saved along with an assembly follow the same rule as the assembly."""
+    """ADR-202: the made parts saved along with an assembly follow the same rule as the assembly."""
     ses, _side = _editor(tmp_path, vault)
     ses.command('save_to_vault', {'wanted': ['drawing_pdf'], 'inside': ['PRT-0001', 'PRT-0002']})
     vault.check_in('PRT-0001')

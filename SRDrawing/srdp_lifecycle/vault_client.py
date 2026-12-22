@@ -68,7 +68,7 @@ class VaultUnavailable(VaultError):
 
 class VaultRefused(VaultError):
     """The vault answered and said no; `status` is its HTTP code, `reason` its own words, `hint` its machine-readable
-    word ('open_item': the engineer goes on in sparkCAD, on that item, ADR-200)."""
+    word ('open_item': the engineer goes on in sparkCAD, on that item, ADR-202)."""
 
     def __init__(self, message, status, reason='', hint=''):
         VaultError.__init__(self, message)
@@ -81,14 +81,14 @@ OPEN_ITEM = 'open_item'
 
 
 class NotCheckedOut(VaultRefused):
-    """The item is in sparkCAD and not checked out to the signed-in engineer, so nothing was sent (ADR-200)."""
+    """The item is in sparkCAD and not checked out to the signed-in engineer, so nothing was sent (ADR-202)."""
 
     def __init__(self, message):
         VaultRefused.__init__(self, message, 400, message, OPEN_ITEM)
 
 
 def checkout_problem(number, state, again='save again'):
-    """Why the engineer cannot change this item now, and what to do; '' when they can (ADR-200): a number sparkCAD does
+    """Why the engineer cannot change this item now, and what to do; '' when they can (ADR-202): a number sparkCAD does
     not have yet, or an open change checked out to them. `state` is HttpVault.checkout_state's answer. sparkCAD says
     the same in scad_addin_save and scad_addin_open; it has the last word."""
     if not state.get('known') or state.get('mine'):
@@ -410,7 +410,7 @@ class HttpVault(object):
 
     def open_item(self, part_number):
         """Open from vault (ADR-112, IAP scad_addin_open): the working files and the newest hand-over record of an item
-        that is checked out to the signed-in engineer. It never checks out by itself (ADR-200)."""
+        that is checked out to the signed-in engineer. It never checks out by itself (ADR-202)."""
         number = (part_number or '').strip().upper()
         return _open_answer(self._rpc('scad_addin_open', {'p_part_number': number}), number)
 
@@ -423,7 +423,7 @@ class HttpVault(object):
         return next((i for i in answer if (i.get('vault_id') or '').upper() == number), None)
 
     def checkout_state(self, part_number):
-        """Who may change this item now (ADR-200): {'known', 'rev', 'released', 'obsolete', 'change_open', 'mine',
+        """Who may change this item now (ADR-202): {'known', 'rev', 'released', 'obsolete', 'change_open', 'mine',
         'held_by', 'fusion_file'}. known: sparkCAD has the item. mine: a change is open and checked out to the signed-in
         engineer. held_by: the other person who has it checked out, else ''. fusion_file: the Fusion file its last save
         came from, '' when not known. Reads only."""
@@ -561,7 +561,7 @@ class HttpVault(object):
         return '%s/spark_cad/?%s' % (self.base_url, urllib.parse.urlencode({'item': number})) if number else ''
 
     def upload(self, package_folder, handover):
-        """Save one package to sparkCAD: a new item, or one that is checked out to the engineer (ADR-200); then each file
+        """Save one package to sparkCAD: a new item, or one that is checked out to the engineer (ADR-202); then each file
         it asks for is sent. The item stays checked out: the engineer checks it in in sparkCAD. sparkCAD's History says
         when the model came from inside another item's file (ADR-184; saved_inside reads it back)."""
         number = handover.get('part_number') or ''
@@ -574,7 +574,7 @@ class HttpVault(object):
             raise _odd_answer('%s is not named in it' % (number or 'a blank number'))
         for entry in answer.get('send') or []:
             self._store(package_folder, entry)
-        if not answer.get('keepsCheckOut'):     # a sparkCAD from before ADR-200 reads where a model came from here
+        if not answer.get('keepsCheckOut'):     # a sparkCAD from before ADR-202 reads where a model came from here
             self._rpc('scad_checkin', {'p_item': answer.get('itemId'), 'p_comment': INSIDE_COMMENT + handover['made_inside']
                                        if handover.get('made_inside') else CHECKIN_COMMENT})
 

@@ -3496,7 +3496,16 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_arrange.py`; the tools in a browser on FH-200.
 - Reopen if: engineers want Undo to stay on the sheet they are looking at.
 
-## ADR-200: Save to vault needs the part checked out first (2026-12-22, Daniel in words; amends ADR-107, ADR-112, ADR-170 and ADR-184)
+## ADR-200: Save to vault sends a print of the model's geometry (2026-12-22, Claude Code; the owner's test list of 12-22)
+- Context: the same model was saved and released under two part numbers without a word. sparkCAD compared the STEP files, and Fusion
+  writes the time into every export, so two exports of one model never match.
+- Decision: every hand-over record carries `model_sha256`, the geometry print the add-in already uses to see that a model has not
+  changed (ADR-191). sparkCAD warns in its Review when another item has the same print; it never refuses the save. A drawing
+  opened from the vault gets the print too, also when its last save had none.
+- Tests: `tests/test_lifecycle_handover.py`, `tests/test_lifecycle_flow.py`.
+- Reopen if: the warning shows for parts that are meant to share a model.
+
+## ADR-202: Save to vault needs the part checked out first (2026-12-22, Daniel in words; amends ADR-107, ADR-112, ADR-170 and ADR-184)
 - Context: Save to vault and Open from vault started a change on a released part, or checked an open one out, without asking.
   Daniel: "A new save can not start a change. Changes are blocked unless an engineer goes into the vault, starts a change, THEN
   checks out the vault file. No change can begin unless the vault file is checked out by that user. Same rules as spark PDM".
