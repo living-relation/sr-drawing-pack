@@ -238,7 +238,7 @@ function notesUp(svg, e, done) {
   else if (p.kind === 'note') run('move_text_note', args);
   else {
     var f = viewUnder(now);
-    if (!f) { say('Drop the leader on a part.'); draw(); return true; }
+    if (!f) { draw(); say('Drop the leader on a part.'); return true; }
     run('balloon_part', {id: p.id, view: f.id, x: round4(now.x), y: round4(now.y), bx: p.at.x, by: p.at.y}, function (r) {
       say('Item ' + esc(r.item) + ': ' + esc(r.name));
     });

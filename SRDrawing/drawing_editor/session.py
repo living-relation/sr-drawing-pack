@@ -565,6 +565,26 @@ class Session(object):
             return out['document'], out['result']
         return self._edit(change)
 
+    def _take_approvals(self):
+        """New Rev waits for the newest rev's approval, which happens in sparkCAD: ask sparkCAD now and write each
+        approval date into its rev-log row (ADR-148, ADR-178). Answers why it could not ask, or ''."""
+        waiting = [str(r.get('rev')) for r in self.doc.get('revlog') or [] if r.get('draft')]
+        pn = str((self.doc.get('properties') or {}).get('pn') or '').strip()
+        if not waiting or not pn:
+            return ''
+        from srdp_lifecycle import vault_client
+        try:
+            client = self.access.vault_client() if self.access is not None else self.vault_client
+            if client is None:
+                return ''
+            dates = client.release_dates(pn)
+        except vault_client.VaultError as e:
+            return 'Rev %s: sparkCAD could not be asked whether it is approved (%s)' % (waiting[-1], e)
+        for rev in waiting:
+            if rev in dates:
+                self._engine('approve_rev', {'rev': rev, 'date': dates[rev]})
+        return ''
+
     # ---- balloons on parts (ADR-131, ADR-100) ----
     def _part_at(self, a):
         from sheet2d.model import item_of
@@ -765,9 +785,14 @@ class Session(object):
             return self._set_view_options(a)
         if name == 'new_rev_info':
             # New Rev's dialog (ADR-098, ADR-148): the next letter, and the engineer's initials to start the BY box with.
+            note = self._take_approvals()
             info = execute(copy.deepcopy(self.doc), name, a)['result']
+            if info.get('blocked'):
+                info['reason'] = note or ('%s. Approve it in sparkCAD, then click New rev again.' % info['reason'])
             info['by'] = self.initials()
             return info
+        if name == 'new_rev':
+            self._take_approvals()
         if name == 'set_view_preset':
             was = self.panel.wanted_display()
             result = self._engine(name, a)

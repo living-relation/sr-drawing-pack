@@ -70,7 +70,7 @@ Pass an `id` or `key` when you create something. Sending the same command again 
 | `layout_bom` | Which rows fit in each region |
 | `place_balloon` / `move_balloon` / `delete_balloon` | An item balloon. Stores `bom_key`, not a frozen number. Dragging keeps `ax` and `ay` |
 | `auto_balloons` | Balloons with leaders on one view (trimetric by default). `layout`, `reverse`, `ignore_multiple`, `magnetic` |
-| `add_note` / `edit_note` / `delete_note` | Numbered notes |
+| `add_note` / `edit_note` / `delete_note` | Numbered notes; `sheet` makes it that sheet's own note and places its notes block (ADR-180) |
 | `place_notes` / `move_notes` / `delete_notes` | Where the notes block sits |
 | `place_note_flag` / `move_note_flag` / `delete_note_flag` | A flag balloon. Stores `note_key` |
 | `place_view` / `move_view` / `delete_view` | A view frame: `kind` (`standard`, `section`, `auxiliary`), `label`, `letter`, `scale`, `show_label`, `style`, `link` (`{parent, side, linked}`: the view it was projected from and the side it sits on; `null` frees it). Deleting a view leaves its projected children as free views. A detail view is not added here |

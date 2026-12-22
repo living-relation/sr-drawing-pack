@@ -7,7 +7,6 @@ import pytest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'SRDrawing'))
 
-from drawing_editor import arrange  # noqa: E402,F401
 from drawing_editor.session import Session  # noqa: E402
 from sheet2d.commands import execute  # noqa: E402
 from sheet2d.model import DrawingDocument, resolved_title  # noqa: E402

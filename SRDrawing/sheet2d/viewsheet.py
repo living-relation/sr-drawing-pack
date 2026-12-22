@@ -508,6 +508,7 @@ def _spread(frames, region, part):
     each = (free - apart) / (slots - 1)
     if not beside and tri is not None:      # the trimetric stands over the side view: it keeps clear of the top view
         each = min(each, max(0.0, tri[0] - max(frames['top'][0] + frames['top'][2], 0.0)) / 3.0)
+    apart, each = round(apart, 2), math.floor(each * 100.0) / 100.0     # whole steps, as a drag keeps them
     first = frames['right'][0] < frames['front'][0]
     for n, f in frames.items():
         if n == 'trimetric':

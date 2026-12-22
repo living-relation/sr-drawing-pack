@@ -3497,10 +3497,6 @@ function revOverlay(svg) {
 
 function revPanel() {
   var info = revInfo();
-  var nr = info.new_rev || {};
-  $('new-rev').disabled = !!nr.blocked;
-  if (!$('new-rev').hasAttribute('data-title')) $('new-rev').setAttribute('data-title', $('new-rev').title);
-  $('new-rev').title = nr.blocked ? nr.reason + ': it is finished in sparkCAD first' : $('new-rev').getAttribute('data-title');
   $('rev-mark-tool').classList.toggle('on', revTool);
   // Daniel 2026-12-19: the rev-marker tool works only while a letter rev from New Rev is open; a clerical rev uses none.
   var letters = info.markable || [];
@@ -3593,7 +3589,7 @@ $('rev-mark-delete').addEventListener('click', function () { if (selRev) { var i
 $('new-rev').addEventListener('click', function () {
   post('new_rev_info', {}).then(function (answer) {
     var info = answer.result || answer;
-    if (info.blocked) { say(esc(info.reason) + ': it is finished in sparkCAD first.'); return; }
+    if (info.blocked) { say(esc(info.reason)); return; }
     $('new-rev-letter').textContent = info.next;
     $('new-rev-by').value = info.by || '';
     $('new-rev-desc').value = info.next === 'A' ? 'Initial' : '';
