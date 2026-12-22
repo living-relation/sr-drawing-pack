@@ -425,7 +425,7 @@ def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=
         return {'folder': folder, 'handover': final, 'upload': None, 'message': str(e) + note}
     message = '%s is saved as work in progress.' % final['part_number']
     pt = result.get('part_type') or {}
-    if pt.get('status') == 'set':
+    if pt.get('status') == 'set' and pt.get('key') not in ('part', 'assembly'):     # the everyday types say nothing new
         message += ' Part type set in sparkCAD: %s.' % (pt.get('label') or pt.get('key'))
     elif pt.get('status') == 'refused':
         message += ' Part type not set in sparkCAD (%s); pick it on the item in sparkCAD.' % pt.get('reason')

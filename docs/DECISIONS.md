@@ -1641,7 +1641,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     drawn from the STEP by our XQ engine in one background process (spawned like the engine's own workers, so the CAD
     kernel and VTK never share the editor's threads). Views already on the drawing are reused. The page shows a small
     picture of each as it is ready (`/api/model-views`).
-  - Placing: drag a picture onto any sheet, or double-click for the sheet middle: `place_model_view {view, x, y}`,
+  - Placing: drag a picture onto any sheet, or double-click for a free place (ADR-192): `place_model_view {view, x, y}`,
     one undo step, a free view at the sheet scale, labelled with the panel label.
   - Projected views: any view that looks along one direction projects on all four sides (the parent's view turned
     90 degrees about its paper axis; third angle shows the side seen from, first angle the opposite). Isometric,
@@ -3395,6 +3395,26 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: changing the fingerprint in sparkCAD (it would have to read STEP files; every stored one would need it).
 - Tests: `tests/test_same_model_keeps_letter.py`.
 - Reopen if: Fusion's STEP export changes more than its time and version for an unchanged model.
+
+## ADR-192: A double-clicked view goes where there is room (2026-12-22, Claude Code; Dan asked for a polished editor overnight)
+- Context: a double-click on a model view or an exploded view put it in the middle of the sheet, on top of the views already
+  there. While it was drawn it said "Waiting" the whole time, with an "Out of date" warning printed under the badge.
+- Decision: without a point, a view goes in the free place nearest the middle that holds it and its caption. On a full sheet it
+  goes where it covers the least, and the Checks tab says what it covers. An exploded view is placed again once its size is
+  known, unless it was dragged meanwhile. Dragging works as before. The badge says Drawing as soon as the drawing starts.
+- Tests: `tests/test_free_place.py`, `tests/test_model_views.py`.
+- Reopen if: engineers want other views moved to make room.
+
+## ADR-193: A round side keeps its whole outline on every graphics card (2026-12-22, Claude Code; found in work Fusion on the test mount)
+- Context: on the work PC the LEFT view of a mount lost the lower 5 mm of its boss's right side; the same model drew right in the
+  cloud. The line the engine draws for a round side runs up to one mesh deflection inside the outline in the depth picture,
+  where the round itself bends in front of it. Whether the check reached past the outline hung on the graphics card's rounding.
+- Decision: a point of such a line that is hidden only by a hair (its own round) is asked again as far out as the mesh can be off, at
+  most 4 pixels. What lies behind something else stays hidden, and a stretch won back counts only when it joins two seen
+  ones or is long enough to be a line.
+- Checked: the mount on the work PC (whole outline); FH-200 and the mount in the cloud draw the same lines as before.
+- Tests: `tests/test_outline_depth.py`.
+- Reopen if: a round side is still cut short on some PC.
 
 ## ADR-194: The edge around a round boss has no breaks, long material names stay readable, a welded name is pointed out (2026-12-22, Claude Code; found on the released bracket PRT-0040, frame ASY-0008 and mount PRT-0047; continues ADR-125, ADR-161 and ADR-193)
 - Context: on the mount one side line of the round boss stopped short of the plate, and the edge around its foot had two small

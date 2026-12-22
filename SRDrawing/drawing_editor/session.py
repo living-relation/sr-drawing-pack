@@ -17,6 +17,7 @@ from sheet2d.scene import build_scene
 from sheet2d.viewsheet import project_display, scale_label, register_view_geometry, view_geometry
 
 from . import agent, arrange, docio, explode_panel, exports, links, palette_panel, view_jobs
+from .freeplace import free_centre
 
 UNDO_DEPTH = 50
 # A view made with no frame yet (a new projected view) is projected for this frame size, sheet mm.
@@ -71,6 +72,7 @@ class Session(object):
         self.panel = palette_panel.ModelViews(self)
         self.explode = explode_panel.ExplodeViews(self)
         self.old_lines = {}      # lines this edit replaces, for undo
+        self.to_place = {}       # view id -> its centre while it waits for its lines, then it goes where it fits (ADR-192)
         self.in_batch = False
         self.views = view_jobs.ViewJobs(self)
         self._features = {}
@@ -342,6 +344,10 @@ class Session(object):
         """New lines for view `el` of `doc` came in from the background (ADR-176): `doc` becomes the drawing, the view's
         frame fits its lines around the same centre, and what is tied to the view follows."""
         self._fit(doc, el)
+        spot = self.to_place.pop(el['id'], None)
+        if spot and all(abs(p - q) < 0.01 for p, q in zip(spot, links.centre(el))):     # not dragged meanwhile
+            cx, cy = free_centre(self, doc, el)
+            el['x'], el['y'] = round(cx - float(el['w']) / 2.0, 4), round(cy - float(el['h']) / 2.0, 4)
         self.doc = _reanchored(doc)
         self.dirty = True
 

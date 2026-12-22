@@ -3012,6 +3012,43 @@ def _visible(points, image, to_win, tol, win=None):
     return z <= best + tol
 
 
+OUTLINE_REACH_PX = 4   # a silhouette sample looks at most this many depth pixels past its own block for the part's edge
+OUTLINE_RUN = 20       # a stretch won back that joins nothing is at least this many samples (about a pixel each)
+OUTLINE_LAG = 25.0     # ... and only when what hides it there is within this many depth tolerances: its own facet, bending
+
+
+def _outline_visible(points, image, to_win, tol, off_px, cuts, win=None):
+    """_visible for silhouette samples. They lie on the mesh's facets, up to the mesh deflection (`off_px` depth pixels)
+    inside the outline the picture shows, and there the facet itself bends in front of them within a pixel: whether the
+    3 x 3 block reached past the outline hung on the graphics card's rounding, and a round boss could lose part of its
+    side (ADR-193). A sample hidden only by a hair is asked again that far out, in the eight directions; what lies
+    behind something else stays hidden. A stretch won back counts when it joins two seen ones or is OUTLINE_RUN samples
+    long, so no scraps come with it. cuts: where one chain of samples ends and the next starts."""
+    import numpy as np
+    win = win if win is not None else to_win(points)
+    first = _visible(points, image, to_win, tol, win=win)
+    seen = first.copy()
+    reach = min(OUTLINE_REACH_PX, int(np.ceil(off_px)))
+    left = np.nonzero(~seen & _visible(points, image, to_win, OUTLINE_LAG * tol, win=win))[0]
+    for dx in (-reach, 0, reach):
+        for dy in (-reach, 0, reach):
+            if (dx or dy) and len(left):
+                x, y, z = (w[left] for w in win)
+                ok = _visible(points[left], image, to_win, tol, win=(x + dx, y + dy, z))
+                seen[left[ok]] = True
+                left = left[~ok]
+    back = seen & ~first
+    if back.any():
+        edge = np.diff(np.r_[0, back.astype(np.int8), 0])
+        new_chain = np.zeros(len(points) + 1, dtype=bool)
+        new_chain[np.r_[0, np.asarray(cuts, int), len(points)]] = True
+        for a, b in zip(np.nonzero(edge == 1)[0], np.nonzero(edge == -1)[0]):
+            joins = not new_chain[a:b + 1].any() and first[a - 1] and first[b]
+            if b - a < OUTLINE_RUN and not joins:
+                seen[a:b] = False
+    return seen
+
+
 # Exact re-check (ADR-125). The depth picture is a mesh: a line a hair behind a face (FH-200's screw-head rims, a
 # pixel under the head's own round) passes the depth test. Only the edge samples the picture is unsure of are
 # re-checked, by a ray from the sample toward the viewer against the true B-rep faces; most of a view never is.
@@ -3793,7 +3830,7 @@ def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward
             cuts = np.cumsum([len(dense) for dense in chains])[:-1]
             every = np.concatenate(chains)
             win = to_win(every) if cover is not None else None
-            seen_cat = _visible(every, image, to_win, dz * (2.5 * px + defl), win=win)
+            seen_cat = _outline_visible(every, image, to_win, dz * (2.5 * px + defl), defl / px, cuts, win=win)
             seen_all = np.split(seen_cat, cuts)
             if cover is not None:
                 sx, sy = cover.pixels(win)
