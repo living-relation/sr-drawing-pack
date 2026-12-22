@@ -3495,3 +3495,24 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - The Drawing badge of a new view stands clear of its caption.
 - Tests: `tests/test_arrange.py`; the tools in a browser on FH-200.
 - Reopen if: engineers want Undo to stay on the sheet they are looking at.
+
+## ADR-200: Save to vault needs the part checked out first (2026-12-22, Daniel in words; amends ADR-107, ADR-112, ADR-170 and ADR-184)
+- Context: Save to vault and Open from vault started a change on a released part, or checked an open one out, without asking.
+  Daniel: "A new save can not start a change. Changes are blocked unless an engineer goes into the vault, starts a change, THEN
+  checks out the vault file. No change can begin unless the vault file is checked out by that user. Same rules as spark PDM".
+- Decision:
+  - A save or an open goes through only when the part is new, or its open change is checked out to that engineer. sparkCAD refuses
+    it otherwise; SR Drawing asks first (`checkout_state`), so nothing is exported for a save that cannot go in. It says what to
+    do and opens the part in sparkCAD. Each made part saved along with an assembly follows the same rule.
+  - As in Spark PDM: a new part stays with its author after the first save, and a save does not check the part in. The engineer
+    checks it in and submits it in sparkCAD.
+  - An assembly always sends its parts list; there is no box to untick.
+  - SR Fastener hardware (Daniel, same day) is a parts-list row, never an item: it gets no vault number whatever its name or
+    number says, and its row is marked `hardware`.
+  - A part whose number is not a vault number counts as bought. One that Spark makes under an old or customer number would slip
+    past the vault's checks, so the save window lists them and says how to correct one.
+  - The record carries what Fusion measures on each made part (volume, area, center). sparkCAD names the parts whose own last save
+    was another model. Fusion's version number goes up on every save, so it would warn when nothing changed.
+- Tests: `tests/test_vault_client.py`, `tests/test_open_from_vault.py`, `tests/test_parts_inside_a_file.py`,
+  `tests/test_lifecycle_handover.py`.
+- Reopen if: engineers want a save to check the part in as well.

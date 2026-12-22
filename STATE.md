@@ -12,7 +12,7 @@ Updated: 2026-12-22 -- Claude Code: state file shortened to the new line limits;
   when Fusion closes (ADR-159), Save to vault browses for files (ADR-162), the new editor screen (ADR-163), one template with HB (ADR-164).
 - Also on main: sharp details, one universal Part, engineer approval (ADR-165 to 169); a click opens the existing drawing (ADR-173);
   arranging, notes, first save, New rev, From vault list, made parts inside a file (ADR-177 to 185); own text, drawing-only revs (ADR-190, 191).
-- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-199; SparkCAD system map (Build plan, Phase 1)
+- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-200; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
 - Status: NONE
@@ -24,7 +24,7 @@ Updated: 2026-12-22 -- Claude Code: state file shortened to the new line limits;
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: generated
-- Latest_ADR: ADR-199 (tools end cleanly and Undo shows the change), ADR-198 (near outline never pulled back), ADR-197 (Fusion asks to save after a number is written)
+- Latest_ADR: ADR-200 (Save to vault needs the part checked out first), ADR-199 (tools end cleanly and Undo shows the change), ADR-198 (near outline never pulled back), ADR-197 (Fusion asks to save after a number is written)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 13546f8b1360
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8

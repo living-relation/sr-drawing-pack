@@ -28,8 +28,9 @@ design name; such a record is a draft and cannot be saved to the vault (ADR-058)
 | `children` | list | Direct children of the item, see below |
 | `part_type` | string, optional | sparkCAD Part type key: `part`, `assembly` or `cable`, or one sparkCAD adds (ADR-166; sparkCAD's list, ADR-109). sparkCAD sets it on the item when it is in its list for the item's kind; left out = keep the item's type (or the kind's default) |
 | `shop_files` | string, optional | The engineer's answer in Save to vault: `attached`, `later` or `none` (ADR-166); left out = not answered |
-| `made_inside` | string, optional | The assembly whose Fusion file holds this part, for a part with no design file of its own (ADR-184). The check-in comment says it too (`Saved from inside ASY-0007`), which is how the add-in finds it back |
+| `made_inside` | string, optional | The assembly whose Fusion file holds this part, for a part with no design file of its own (ADR-184). sparkCAD's History says it too (`Saved from inside ASY-0007`), which is how the add-in finds it back |
 | `model_read` | object, optional | With `made_inside`: Fusion's read of the part and its component records, from which Open from vault makes the first drawing |
+| `model_size` | object, optional | What Fusion measures on the item: `{volume_mm3, area_mm2, center_mm: [x, y, z]}`. sparkCAD compares it with the `model_size` an assembly's row carries for this part (ADR-200) |
 | `drawing_source` | string or null | File name of the editable drawing file; null until the engine writes one (its format: `docs/engine/srdrawing-schema.md`, owned by the engine) |
 | `stamp_map` | object, optional | Where the vault writes REV, APPROVED BY and its date into the PDF at release (ADR-126): `{version: 1, unit: "pt", origin: "bottom-left", pages: [{page, width, height, fields: {rev|approved: {box: [x, y, w, h], center: [x, y], max_width, size, bold, blank}}}]}`, built by `sheet2d/stampmap.py` from the drawing's own format. Every save writes it again; a record without it is stamped with the vault's fallback line |
 
@@ -57,7 +58,8 @@ vault message says why.
 
 One row per direct child component, from sr-export's `bom.json` (ADR-029). sr-export's `quantity` counts every level,
 so the quantity here counts only occurrences one level down (paths without `+`); a sub-assembly lists its own
-children in its own record (ADR-057).
+children in its own record (ADR-057). A made child also carries `model_size`, the part as this assembly has it. A fastener's
+row has `hardware: true` and is never a part to look for in the vault (ADR-200).
 
 | Field | Meaning |
 |---|---|
