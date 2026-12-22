@@ -33,7 +33,8 @@ def editor_script():
 
 def component_rows(occurrences):
     """One record per component name. qty is how many times that part is placed, hidden ones and all: hiding a part in
-    Fusion never changes the BOM (SPEC, ADR-172), and a part of several bodies counts once.
+    Fusion never changes the BOM (SPEC, ADR-172), and a part of several bodies counts once, unless they
+    are equal screws or the like (fusion_read.pieces).
 
     The part number stays blank here; with_part_numbers fills it from the
     flow's component records. The description is the component name.
@@ -53,7 +54,7 @@ def component_rows(occurrences):
         if name not in counts:
             order.append(name)
             counts[name] = 0
-        counts[name] += 1
+        counts[name] += item.get('pieces') or 1
     return [{'component_name': name, 'description': name, 'part_number': '', 'qty': counts[name]} for name in order]
 
 
