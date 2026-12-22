@@ -80,6 +80,8 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - Inch drawings print 2 places; a sheet metal part and a weldment print 3; a dimension's own decimals win (ADR-221).
 - An assembly's BOM sits on top of the title block as a parts list (header at the bottom, item 1 above it, growing up) and
   stops 25 mm under the rev log; the views keep clear of it (ADR-221).
+- An exploded view has no `EXPLODED VIEW` caption; only a name the engineer typed prints. A long MATERIAL breaks onto two
+  lines before it shrinks. Checks lists a flat face with no size and part-drawing text that names a wire or mating part (ADR-222).
 - One dimensioning method per drawing: a part's overall sizes are the far ordinate lines of its Dimensions sheet, not plain
   dimensions on sheet 1 (ADR-221).
 - Part drawing's Dimensions sheet (ADR-160): named ordinates from each view's lower left 0,0, one callout per hole size,

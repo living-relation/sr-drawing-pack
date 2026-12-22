@@ -177,6 +177,50 @@ def round_faces_of(step):
     return out
 
 
+def step_faces_of(step, min_area=0.5):
+    """[[axis 0 | 1 | 2, position mm]]: where a part has a flat face square to X, Y or Z (its ends, a step, a pocket
+    floor), each position once: the positions a drawing has to give a size for (handbuilt-cad `feat.steps`,
+    DRAWING-RULES 50b). A face bounded only by circles (a hole or counterbore floor, the end ring of a boss) is left
+    out: the hole callout gives it."""
+    from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GeomAbs import GeomAbs_Circle, GeomAbs_Plane
+    from OCP.GProp import GProp_GProps
+    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+    from .xq import _cast, _hash, _solid_list, _solids, load_shape
+    to_face, to_edge = _cast(TopoDS, 'Face'), _cast(TopoDS, 'Edge')
+    shape, _s, _f, _names = load_shape(step, _hash(step))
+    found = set()
+    for solid in _solid_list(_solids(shape)) or [shape]:
+        explorer = TopExp_Explorer(solid, TopAbs_FACE)
+        while explorer.More():
+            face = to_face(explorer.Current())
+            explorer.Next()
+            surf = BRepAdaptor_Surface(face)
+            if surf.GetType() != GeomAbs_Plane:
+                continue
+            plane = surf.Plane()
+            d = plane.Axis().Direction()
+            name = _axname((d.X(), d.Y(), d.Z()))
+            if name is None:
+                continue
+            props = GProp_GProps()
+            BRepGProp.SurfaceProperties_s(face, props)
+            if props.Mass() < min_area:
+                continue
+            edges, round_only = TopExp_Explorer(face, TopAbs_EDGE), True
+            while edges.More() and round_only:
+                round_only = BRepAdaptor_Curve(to_edge(edges.Current())).GetType() == GeomAbs_Circle
+                edges.Next()
+            if round_only:
+                continue
+            at = plane.Location()
+            found.add(('XYZ'.index(name), round(_dot((at.X(), at.Y(), at.Z()), AXES[name]), 3)))
+    return [list(row) for row in sorted(found)]
+
+
 def _fmt(v, dec):
     text = ('%.*f' % (dec, v)).rstrip('0').rstrip('.')
     return text or '0'

@@ -47,7 +47,7 @@ Pass an `id` or `key` when you create something. Sending the same command again 
 | `remove_sheet` | Remove a sheet and the items placed on it |
 | `reorder_sheets` | `order` lists every sheet id once |
 | `add_sheet_size` | Register another size on this drawing (`name`, `width`, `height`, `label`) |
-| `set_sheet_size` | Change the size of every sheet (`size`). All sheets share one size |
+| `set_sheet_size` | Change the size of every sheet (`size`). All sheets share one size. The generated views are laid out again for the new room; the sheet scale steps down only when they no longer fit (ADR-222) |
 | `set_projection` | `projection`: `third` (default) or `first`, for the whole drawing. Generated views are laid out again |
 | `set_title` | Set one linked field (`field`, `value`) |
 | `title_block` | The values one sheet will draw, including `n OF m` |

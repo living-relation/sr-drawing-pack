@@ -316,3 +316,28 @@ def test_overall_sizes_are_the_far_ordinate_lines_on_a_new_drawing():
     assert not [e for e in placed['sheets'][0]['elements'] if e.get('type') == 'dim']
     plain = generate_sheet.place_overall_dims(old, True)
     assert len([e for e in plain['sheets'][0]['elements'] if e.get('type') == 'dim']) == 3
+
+
+def test_a_flat_face_with_no_size_is_listed():
+    """handbuilt-cad DRAWING-RULES 50b (ADR-222): every flat face along X, Y or Z has an ordinate line or a dimension."""
+    steps = [[0, 0.0], [0, 45.0], [0, 120.0], [1, 0.0], [1, 60.0], [2, 0.0], [2, 10.0], [2, 20.0]]
+    args = {'features': {'holes': HOLES, 'threads': []}, 'rounds': ROUNDS}
+    doc = execute(_drawing('steps'), 'part_dimensions', dict(args, steps=steps))['document']
+    assert P.missing_sizes(DrawingDocument.from_dict(doc)) == []
+    floor = execute(doc, 'part_dimensions', dict(args, steps=steps + [[2, 5.0]]))['document']       # a pocket floor
+    assert P.missing_sizes(DrawingDocument.from_dict(floor)) == [(2, 5.0, 5.0)]
+    said = [w for w in execute(floor, 'check', {})['result']['warnings'] if 'has no size' in w]
+    assert said == ['a face 5.0 from the low Z side has no size: add a dimension, or show its line on the Dimensions sheet']
+    hidden = execute(doc, 'part_dimensions', {'id': 'pd_front', 'axis': 'v', 'at': 10.0, 'hidden': True})['document']
+    assert [m[:2] for m in P.missing_sizes(DrawingDocument.from_dict(hidden))] == [(2, 10.0)]        # its line was hidden
+    assert P.missing_sizes(DrawingDocument.from_dict(_drawing('steps0'))) == []                       # model not read: silent
+
+
+def test_the_editors_checks_tab_lists_what_the_part_sheets_leave_open():
+    from drawing_editor.session import Session
+    steps = [[2, 0.0], [2, 5.0], [2, 10.0], [2, 20.0]]
+    doc = execute(_drawing('tab'), 'part_dimensions', {'features': {'holes': HOLES, 'threads': []}, 'rounds': ROUNDS,
+                                                       'steps': steps})['document']
+    ses = Session(doc)
+    assert ses.scene()['model_checks'] == ['A face 5.0 from the low Z side has no size; add a dimension, or show its line on the Dimensions sheet']
+    assert ses.model_checks() == []                  # it only tells: Save to vault is not stopped by it

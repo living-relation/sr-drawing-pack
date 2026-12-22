@@ -120,3 +120,7 @@ def test_a_long_material_name_breaks_at_its_brackets_instead_of_shrinking():
     assert material_lines(name, 40, 10, VALUE_H) == ['HP 3D HR CB PA 12']        # brackets too small to read there
     for short in ('Aluminum 6061 (T6)', 'Steel', ''):
         assert material_lines(short, 68, 10, VALUE_H) == [short]
+    # no brackets: broken at a space before it is shrunk (handbuilt-cad `dwg.material_value`), shortest first line
+    assert material_lines('Aluminum 6061-T6 Anodized Black Type II Class 2', 68, 10, VALUE_H) == [
+        'Aluminum', '6061-T6 Anodized Black Type II Class 2']
+    assert material_lines('Polyoxymethylenecopolymerblacknaturalgradeextruded', 68, 10, VALUE_H)[1:] == []

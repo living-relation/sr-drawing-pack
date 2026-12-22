@@ -133,7 +133,7 @@ def test_exploded_view_moves_the_parts_and_draws_its_lines(boxes):
     assert e[3] - e[2] > a[3] - a[2] + 20 and e != a
     assert len(geom['explode_lines']['simple']) == 1 and len(geom['explode_lines']['all']) == 2
     texts = _texts(doc)
-    assert 'EXPLODED' in texts and OUT_OF_DATE not in texts
+    assert 'EXPLODED' not in texts and 'EXPLODED VIEW' not in texts and OUT_OF_DATE not in texts    # no caption (HB rule 44, ADR-222)
     assert refresh_exploded(doc, boxes) == []          # nothing changed: not drawn again
 
 
