@@ -462,7 +462,7 @@ def _two_line_size(lines, w):
     return min([2.0] + [2.2 * (w - 2.0) / max(text_width_mm(t, 2.2), 1e-6) for t in lines[:2]])
 
 
-READABLE = 1.75     # mm: a material name that would print smaller than this is broken up (ADR-192)
+READABLE = 1.75     # mm: a material name that would print smaller than this is broken up (ADR-194)
 
 
 def material_lines(value, w, h, preferred):

@@ -1,4 +1,4 @@
-"""A round boss on a plate (PRT-0047, ADR-192): its side line reaches the plate, and the edge around its foot has no
+"""A round boss on a plate (PRT-0047, ADR-194): its side line reaches the plate, and the edge around its foot has no
 breaks."""
 import math
 

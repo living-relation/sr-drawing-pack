@@ -3012,29 +3012,6 @@ def _visible(points, image, to_win, tol, win=None):
     return z <= best + tol
 
 
-def _on_outline(points, seen, image, to_win, tol, reach):
-    """`seen` with the silhouette samples added that lie within `reach` pixels of the edge of what hides them.
-
-    A round body's silhouette is found from its smooth normals, so it runs up to one mesh deflection inside the outline
-    of its own flat triangles, and there those triangles are in front of it: whether the usual one-pixel look-around
-    reached past them was luck, and a side line could stop short (ADR-192)."""
-    import numpy as np
-    lost = np.nonzero(~seen)[0]
-    if reach <= 1 or not len(lost):
-        return seen
-    height, width = image.shape
-    x, y, z = to_win(points[lost])
-    xi, yi = np.rint(x).astype(int), np.rint(y).astype(int)
-    best = np.zeros(len(lost))
-    for dy in range(-reach, reach + 1):
-        row = np.clip(yi + dy, 0, height - 1) * width
-        for dx in range(-reach, reach + 1):
-            best = np.maximum(best, image.ravel()[row + np.clip(xi + dx, 0, width - 1)])
-    out = seen.copy()
-    out[lost[z <= best + tol]] = True
-    return out
-
-
 # Exact re-check (ADR-125). The depth picture is a mesh: a line a hair behind a face (FH-200's screw-head rims, a
 # pixel under the head's own round) passes the depth test. Only the edge samples the picture is unsure of are
 # re-checked, by a ray from the sample toward the viewer against the true B-rep faces; most of a view never is.
@@ -3725,7 +3702,7 @@ def _tangent_on_outline(points, keep, counts, tangent, image, to_win):
 def _on_true_curves(points, counts, analytic):
     """points with every circular edge's samples moved out onto its true circle, for the true-face test. The samples
     lie on the mesh's straight steps, a hair inside a round body, whose own true face then hides them near its outline:
-    the edge around a boss's foot broke there (ADR-192)."""
+    the edge around a boss's foot broke there (ADR-194)."""
     import numpy as np
     known = [i for i, info in enumerate(analytic or ()) if info]
     if not known:
@@ -3817,7 +3794,6 @@ def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward
             every = np.concatenate(chains)
             win = to_win(every) if cover is not None else None
             seen_cat = _visible(every, image, to_win, dz * (2.5 * px + defl), win=win)
-            seen_cat = _on_outline(every, seen_cat, image, to_win, dz * (2.5 * px + defl), 1 + int(np.ceil(defl / px)))
             seen_all = np.split(seen_cat, cuts)
             if cover is not None:
                 sx, sy = cover.pixels(win)

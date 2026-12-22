@@ -467,7 +467,7 @@ WELD_NAME = re.compile(r'\bweld(?:ment|ed)\b|\bweld$', re.I)
 
 
 def suggestion(doc):
-    """Why this assembly looks welded ('the description says "WELDED"'), or '' (ADR-192). Only a name that says it: a
+    """Why this assembly looks welded ('the description says "WELDED"'), or '' (ADR-194). Only a name that says it: a
     weld nut or a welding cart is no weldment. Nothing turns on by itself."""
     if not doc.bom or data_of(doc.properties) is not None:
         return ''
