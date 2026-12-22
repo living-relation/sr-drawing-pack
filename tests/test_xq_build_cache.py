@@ -68,3 +68,31 @@ def test_a_damaged_build_file_counts_as_missing(tmp_path, cache):
     xq._BUILD_MEMO.clear()
     views, timing = xq.XqEngine().project_views(('front',), step=step, mode='quick')
     assert timing['build_cached'] is False and views['front']['lines']
+
+
+def test_a_cache_file_in_use_never_stops_a_view(cache, tmp_path, monkeypatch):
+    """Windows refuses to replace a file another view has open (seen live 2026-12-22: "Access is denied" in the panel)."""
+    from vieweng import xq
+    step, real, tried = _box_step(tmp_path / 'box.step'), os.replace, []
+
+    def busy_twice(tmp, path):
+        tried.append(path)
+        if len(tried) < 3:
+            raise PermissionError(13, 'Access is denied', path)
+        return real(tmp, path)
+    monkeypatch.setattr(xq.time, 'sleep', lambda s: None)
+    monkeypatch.setattr(xq.os, 'replace', busy_twice)
+    assert xq.load_shape(step)[2] and not xq.load_shape(step)[2]           # read once, then from the cache
+
+    def always_busy(tmp, path):
+        raise PermissionError(13, 'Access is denied', path)
+    monkeypatch.setattr(xq.os, 'replace', always_busy)
+    other = _box_step(tmp_path / 'other.step', (30.0, 20.0, 10.0))
+    assert xq.load_shape(other)[2] and xq.load_shape(other)[2]             # nothing cached, but the shape is there
+    assert not [n for n in os.listdir(str(cache)) if n.endswith('.tmp')]
+
+
+def test_the_exploded_views_panel_shows_no_file_path():
+    from drawing_editor.explode_panel import plain
+    assert 'x.json' not in plain(PermissionError(13, 'Access is denied', 'x.json'))
+    assert plain(RuntimeError('no solids')) == 'no solids'

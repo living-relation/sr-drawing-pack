@@ -137,6 +137,10 @@ class _Side(object):
             return None, getpass.getuser(), 'Not logged in to the vault, so no part numbers were taken.'
         return _vault_login.get('client', client), getpass.getuser(), self.info
 
+    def file(self):
+        from lifecycle_fusion import raw_file_id
+        return raw_file_id(self.design)
+
     def locked(self):
         return _lock.locked(self.design) if _lock else ''
 
