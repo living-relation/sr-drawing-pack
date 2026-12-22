@@ -50,6 +50,8 @@ def test_default_tiers_by_units():
     assert 'ISO 2768-c' in A.block_text({'units': 'mm', 'part_type': 'print_fff'})
     assert 'ISO 2768-c' in A.block_text({'units': 'mm', 'part_type': 'printed'})   # pre-ADR-109 pick
     assert 'ISO 2768-m' in A.block_text({'units': 'mm', 'part_type': 'router'})
+    for note, cls in (('PROCESS: MJF, PA12', 'c'), ('PROCESS: 3D printed', 'c'), ('PROCESS: 5-AXIS MACHINED', 'm')):
+        assert 'ISO 2768-' + cls in A.block_text({'units': 'mm', 'process': note, 'part_type': 'print_mjf'})   # ADR-166
     # An inch drawing of a printed part prints the same class c rows in inches (ADR-168, handbuilt-cad 0080).
     printed = {'units': 'in', 'part_type': 'print_mjf'}
     inch = A.block_text(printed)
@@ -66,6 +68,8 @@ def test_default_tiers_by_units():
     assert TOL_HMIN <= h < TOL_H and tol_height(mm) == TOL_H
     assert tol_lines(inch) == inch.split('\n')
     assert max(text_width_mm(line, h) for line in inch.split('\n')) <= TOL_W - 4.0 + 1e-6
+    assert A.block_text({'units': 'in', 'process': 'PROCESS: MJF, PA12'}) == inch      # the process note decides (ADR-166)
+    assert '.XXX' in A.block_text(dict(printed, process='PROCESS: 5-AXIS MACHINED'))
     assert A.block_tiers(printed) == [] and A.block_value(printed, 3) is None
     assert A.tol_units(inch) == {'in'} and not A.tol_units_mismatch(dict(printed, tol=inch))
     assert A.tol_units(inch + ' MM') == {'in', 'mm'}

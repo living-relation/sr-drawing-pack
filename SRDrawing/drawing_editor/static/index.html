@@ -170,7 +170,10 @@
   #vault-msg:empty { display: none; }
   #vault-dialog #vault-msg.bad { border-color: #8a1f1f; background: #fbeeee; font-size: 13px; }
   #vault-dialog p.bad { color: #8a1f1f; font-size: 12px; }
-  .attach-row { display: grid; grid-template-columns: 13rem 1fr auto auto; gap: 6px; align-items: center; margin: 6px 0; }
+  .attach-row { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; margin: 6px 0; }
+  [data-process] { width: 100%; box-sizing: border-box; }
+  #vault-shop { border: 1px solid var(--line); border-radius: 4px; margin: 8px 0; padding: 6px 10px; }
+  #vault-dialog #vault-shop-choices label { display: inline-block; margin-right: 14px; }
   .attach-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   #sm-dialog { max-width: 30rem; }
   #sm-dialog label { display: block; margin: 6px 0; }
@@ -519,6 +522,12 @@
     </section>
 
     <section class="pane" data-pane="sheet" role="tabpanel" hidden>
+      <details class="sec process-row" hidden open>
+        <summary title="How the part is made, any process. It prints as a note on sheet 1">Process note</summary>
+        <input data-process type="text" autocomplete="off" placeholder="PROCESS: how it is made">
+        <div class="actions"><button data-suggest type="button"></button></div>
+        <p class="muted" data-why></p>
+      </details>
       <details class="sec" id="weldment" hidden open>
         <summary>Weldment</summary>
         <label class="row" title="Turns the BOM into a cut list read from the model and adds the weld tolerance box, the weld notes and the weld symbol key"><span>Welded assembly</span><input id="wm-on" type="checkbox"></label>
@@ -665,11 +674,22 @@
   <form method="dialog">
     <h2>Save to vault</h2>
     <p class="muted">Sends this drawing, its outputs and the model to the vault. Press it when the drawing is ready.</p>
-    <label>Part type <select id="vault-part-type" title="Sets the outputs ticked; kept with the drawing"></select></label>
-    <p id="vault-guess" class="muted"></p>
+    <label id="vault-type-row">Part type <select id="vault-part-type" title="Kept with the drawing"></select></label>
+    <div class="process-row" title="How the part is made, any process. It prints as a note on sheet 1">
+      <label>Process note <input data-process type="text" autocomplete="off" placeholder="PROCESS: how it is made"></label>
+      <button data-suggest type="button"></button>
+      <p class="muted" data-why></p>
+    </div>
     <p id="vault-material" class="bad"></p>
     <div id="vault-roles"></div>
-    <div id="vault-attach"></div>
+    <fieldset id="vault-shop">
+      <legend title="Cut files, machine programs, sliced files: anything the shop needs to make it">Shop files</legend>
+      <div id="vault-shop-choices"></div>
+      <div id="vault-attach"></div>
+      <button id="vault-add-file" type="button">Add file&hellip;</button>
+      <p id="vault-attach-msg" class="bad"></p>
+      <p id="vault-shop-note" class="muted"></p>
+    </fieldset>
     <p id="vault-msg" role="status"></p>
     <div class="actions">
       <button id="vault-go" type="button" class="primary">Save to vault</button>

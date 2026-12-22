@@ -13,6 +13,7 @@ import tempfile
 import time
 import traceback
 
+import adsk
 import adsk.core
 import adsk.fusion
 
@@ -110,6 +111,10 @@ class _Side(object):
             return None, getpass.getuser(), 'Not logged in to the vault, so no part numbers were taken.'
         return _vault_login.get('client', client), getpass.getuser(), self.info
 
+    def rename(self, approved):
+        from lifecycle_fusion import rename
+        return rename(self.design, approved, adsk.doEvents)
+
     def export_step(self, path):
         from lifecycle_fusion import export_step
         return export_step(self.design, path)
@@ -154,8 +159,8 @@ class _Created(adsk.core.CommandCreatedEventHandler):
             cmd = args.command
             cfg, client = _vault_config()
             if _needs_login(client, cfg):
-                # The only dialog: the sparkCAD sign-in (http vault, once per Fusion session, ADR-128). No inputs =
-                # no dialog.
+                # The sparkCAD sign-in (http vault, once per Fusion session, ADR-128). No inputs = no dialog. The only
+                # other one opens by itself when a name has to change (rename_dialog, ADR-169).
                 from srdp_lifecycle import vault_client
                 inputs = cmd.commandInputs
                 inputs.addTextBoxCommandInput('note', '', 'sparkCAD sign-in (your platform email): takes part numbers for '
@@ -213,6 +218,11 @@ class _Step(adsk.core.CustomEventHandler):
             from sheet_job import FIRST_USE, needs_setup, spawn_background
             mode = settings.load(LIFECYCLE, LIFECYCLE_DEFAULTS).get('render_mode') or 'Exact Lines'
             state = drawing_job.step(state, work, side, render_mode=mode)
+            if state['phase'] == 'approve':
+                import rename_dialog
+                rename_dialog.ask(_app_ui()[1], state['rows'],
+                                  lambda found: _queue(drawing_job.answered(state, found), work, side))
+                return
             if state['phase'] == 'done':
                 first = needs_setup()
                 spawn_background(work, env=_editor_env())
@@ -263,9 +273,11 @@ def run(context):
 
 def _remove_ui(ui):
     panels.remove_command(ui, CMD_ID)
-    cd = ui.commandDefinitions.itemById(CMD_ID)
-    if cd:
-        cd.deleteMe()
+    import rename_dialog
+    for name in (CMD_ID, rename_dialog.CMD_ID):
+        cd = ui.commandDefinitions.itemById(name)
+        if cd:
+            cd.deleteMe()
 
 
 def stop(context):
