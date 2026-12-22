@@ -291,7 +291,7 @@ def _save_facts(sha, lo, hi):
 # drawing had before, undo, reopening the drawing or the next SR Drawing click on the same model takes the other views
 # from here instead of drawing them again: the same lines, because they are the lines that were drawn. In memory for
 # the editor; on disk (newest VIEW_DISK_KEEP) for the next session. VIEW_TAG: a new layout of the stored view.
-VIEW_TAG = 'v4'  # SRDP_VIEW_REUSE=0 draws every view again (tests that compare two ways of drawing)
+VIEW_TAG = 'v5'  # SRDP_VIEW_REUSE=0 draws every view again (tests that compare two ways of drawing)
 VIEW_MEMO_SIZE = 24
 VIEW_DISK_KEEP = 64
 _VIEW_MEMO = {}
@@ -4189,37 +4189,24 @@ def _silhouettes(verts, faces, corners, toward):
     return seg
 
 
+CHAIN_DEEP = 4.0  # ends that meet on paper are one point only when this near in the model (times the paper tolerance)
+
+
 def _chain(projected, segs, tol):
-    """Join 3-D silhouette segments whose 2-D ends are within tol. Returns 3-D polylines."""
+    """Join 3-D silhouette segments whose 2-D ends are within tol. Returns 3-D polylines. Every end keeps its own place
+    in the model: of two handles, one behind the other, a piece of the near one was pulled back to the far one and
+    then counted as hidden (ADR-198)."""
     if not len(segs):
         return []
-    links = []
-    for i, seg in enumerate(segs):
-        a = (float(projected[i, 0, 0]), float(projected[i, 0, 1]))
-        b = (float(projected[i, 1, 0]), float(projected[i, 1, 1]))
-        links.append((a, b, seg[0], seg[1]))
-    # Reuse the 2-D gap joiner on the projected ends, then rebuild 3-D by index.
-    polylines = bridge_gaps([[link[0], link[1]] for link in links], tol)
-    # Each joined point is one of these ends. The first copy wins, same as argmin.
-    flat3 = [p for link in links for p in (link[2], link[3])]
-    index = {}
-    slot = 0
-    for link in links:
-        for point in link[:2]:
-            index.setdefault(point, slot)
-            slot += 1
-    out = []
-    for poly in polylines:
-        chain = []
-        for point in poly:
-            chain.append(flat3[index[point]])
-        out.append(chain)
-    return out
+    import numpy as np
+    flat = np.concatenate([np.asarray(projected, float), np.asarray(segs, float)], axis=2).tolist()
+    polylines = bridge_gaps([[tuple(a), tuple(b)] for a, b in flat], tol, deep=CHAIN_DEEP * tol)
+    return [[np.array(point[2:]) for point in poly] for poly in polylines]
 
 
 # Section views (ADR-117): the model cut by the section plane, seen square to it, with the cut faces hatched.
-DETAIL_TAG = 'detail-3'  # bump when a detail view's lines change for the same window (ADR-165)
-SECTION_TAG = 'sec3'
+DETAIL_TAG = 'detail-4'  # bump when a detail view's lines change for the same window (ADR-165)
+SECTION_TAG = 'sec4'
 
 
 def section_basis(toward, up_hint):
@@ -4632,7 +4619,7 @@ def _drop_step_lines(lines, profile, toward, right, up, legs, tol=1e-3):
     return [line for line in lines if not on_jog(line)]
 
 
-EXPLODE_TAG = 'exp3'
+EXPLODE_TAG = 'exp4'
 
 
 def _explode_key(sha, moves, shown, pct):

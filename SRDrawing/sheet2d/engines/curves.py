@@ -11,13 +11,16 @@ def _near(a, b, tol):
     return abs(a[0] - b[0]) <= tol and abs(a[1] - b[1]) <= tol
 
 
-def bridge_gaps(polylines, tol):
+def bridge_gaps(polylines, tol, deep=None):
     """Join polylines whose ends lie within tol. Short breaks in a visible edge close up.
 
     A spatial hash finds the same neighbor the old scan found: the lowest
     unused index, and the same end-to-end order. The result matches that scan.
     A joined polyline leaves the hash, so a crowded corner (thousands of
     silhouette pieces) is not scanned again for every join.
+
+    deep: the points carry more than x, y (their place in the model). Where two pieces meet on paper but lie farther
+    apart than this in the model, both ends stay, so neither piece is pulled to the other's depth.
     """
     from collections import deque
     unused = [list(p) for p in polylines if len(p) >= 2]
@@ -47,8 +50,8 @@ def bridge_gaps(polylines, tol):
     def _first(head, tail):
         """The lowest index whose start or end lies within tol of head or tail (the old scan's pick)."""
         best = None
-        hx, hy = head
-        tx, ty = tail
+        hx, hy = head[:2]
+        tx, ty = tail[:2]
         for end in (tail, head):
             cx, cy = _cell(end)
             for dx in (-2, -1, 0, 1, 2):
@@ -60,14 +63,18 @@ def bridge_gaps(polylines, tol):
                         if best is not None and j >= best:
                             continue
                         other = unused[j]
-                        ax, ay = other[0]
-                        bx, by = other[-1]
+                        ax, ay = other[0][:2]
+                        bx, by = other[-1][:2]
                         if ((abs(tx - ax) <= tol and abs(ty - ay) <= tol)
                                 or (abs(tx - bx) <= tol and abs(ty - by) <= tol)
                                 or (abs(hx - bx) <= tol and abs(hy - by) <= tol)
                                 or (abs(hx - ax) <= tol and abs(hy - ay) <= tol)):
                             best = j
         return best
+
+    def _drop(p, q):
+        """1 when the ends are one point and one of them goes, 0 when both stay."""
+        return int(deep is None or all(abs(u - v) <= deep for u, v in zip(p[2:], q[2:])))
 
     out = []
     for i in range(n):
@@ -82,17 +89,17 @@ def bridge_gaps(polylines, tol):
                 break
             other = unused[j]
             if _near(pts[-1], other[0], tol):
-                pts.extend(other[1:])
+                pts.extend(other[_drop(pts[-1], other[0]):])
             elif _near(pts[-1], other[-1], tol):
-                pts.extend(reversed(other[:-1]))
+                pts.extend(reversed(other[:len(other) - _drop(pts[-1], other[-1])]))
             elif _near(pts[0], other[-1], tol):
-                pts.extendleft(reversed(other[:-1]))
+                pts.extendleft(reversed(other[:len(other) - _drop(pts[0], other[-1])]))
             else:
-                pts.extendleft(other[1:])
+                pts.extendleft(other[_drop(pts[0], other[0]):])
             _take(j)
             homes[j] = ()
         pts = list(pts)
-        if _near(pts[0], pts[-1], tol) and len(pts) > 2:
+        if _near(pts[0], pts[-1], tol) and len(pts) > 2 and _drop(pts[0], pts[-1]):
             pts[-1] = pts[0]
         out.append(pts)
     return out

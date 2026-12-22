@@ -3474,3 +3474,12 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Open and From vault ask about unsaved changes once a drawing is picked, not before.
 - Tests: `tests/test_lifecycle_flow.py`, `tests/test_same_model_keeps_letter.py`; the frame saved, closed and opened again in work Fusion.
 - Reopen if: Fusion starts to count these fields itself.
+
+## ADR-198: An outline of a near part is never pulled back to a far one (2026-12-22, Claude Code; found on the AOI in work Fusion; continues ADR-193 and ADR-196)
+- Context: after ADR-196 the AOI's handle in the RIGHT view still missed 11 mm of its top edge. The box has two handles, one behind
+  the other. Outline pieces are joined where their ends meet on paper, and the joined point kept only one place in the model:
+  the far handle's. The near piece then ran from the back of the box to the front and counted as hidden.
+- Decision: where two pieces meet on paper but not in the model, both ends stay. Pieces are joined in the same order as before. Saved
+  views, details, sections and exploded views from before are drawn again.
+- Tests: `tests/test_gap_join.py`.
+- Reopen if: an outline still breaks where two parts lie behind each other.

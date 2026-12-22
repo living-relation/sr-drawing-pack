@@ -109,3 +109,15 @@ def test_chain_uses_the_first_matching_end():
     zs = [point[2] for point in chains[0]]
     assert zs == [10.0, 11.0, 12.0, 13.0]
     assert math.isclose(chains[0][-1][1], 1.0)
+
+
+def test_a_near_piece_is_not_pulled_back_to_a_far_one_it_meets_on_paper():
+    """Two handles, one behind the other: the near bar's end sits on the far bar's end on paper (ADR-198)."""
+    from vieweng.xq import _chain
+    segs = np.array([[[0., 0., 0.], [10., 0., 0.]],            # far
+                     [[10.005, 0., 300.], [50., 0., 300.]]])   # near
+    chain = np.array(_chain(segs[:, :, :2], segs, 0.01)[0])
+    near = [p for p in chain.tolist() if p[2] == 300.]
+    assert near == [[10.005, 0., 300.], [50., 0., 300.]]
+    same = np.array([[[0., 0., 0.], [10., 0., 0.]], [[10.005, 0., 0.], [50., 0., 0.]]])
+    assert len(_chain(same[:, :, :2], same, 0.01)[0]) == 3     # one point where they do meet
