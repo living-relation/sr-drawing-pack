@@ -152,7 +152,7 @@ def test_model_change_refreshes_locked_cells_keeps_typed_mfr_and_flags_rows(doc)
     assert keys['Spacer 10 mm'] not in after.values()                 # its balloon went with the row
     assert {b: k for b, k in before.items() if k != keys['Spacer 10 mm']} == after   # the rest still follow
     texts = [r['text'] for r in review_list(DrawingDocument.from_dict(doc))]
-    assert any('DESCRIPTION changed' in t for t in texts)
+    assert any('DESCRIPTION Motor bracket to Motor bracket v2' in t for t in texts)
     assert any('new in the model' in t for t in texts)
     assert any(t.startswith('Was item 3') and 'no longer in the model' in t for t in texts)
     # Reset to linked now brings the NEW part value.
