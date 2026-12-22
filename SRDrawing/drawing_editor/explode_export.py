@@ -77,9 +77,10 @@ def state_entry(st, count):
     }
 
 
-def states_file(doc, copy, step_sha, copy_name, copy_sha):
+def states_file(doc, copy, step_sha, copy_name, copy_sha, sent_sha=None):
     """The states file for the drawing `doc` (a dict), or None when it has no state planned on this model.
-    `copy` is the explode panel's copy record ({'glb', 'parts', ...})."""
+    `copy` is the explode panel's copy record ({'glb', 'parts', ...}); `sent_sha` the STEP that is sent, when that is
+    another export of the same model (ADR-191)."""
     from drawing_editor.explode_panel import states_of
     count = int(copy.get('parts') or 0)
     states = [st for st in states_of(doc) if (st.get('explode') or {}).get('step') == step_sha]
@@ -87,17 +88,17 @@ def states_file(doc, copy, step_sha, copy_name, copy_sha):
         return None
     planner = next(((st.get('explode') or {}).get('planner') for st in states), None)
     return {'schema': SCHEMA, 'version': VERSION, 'copy': copy_name, 'copy_sha256': copy_sha,
-            'step_sha256': step_sha, 'parts': count, 'planner': planner,
+            'step_sha256': sent_sha or step_sha, 'parts': count, 'planner': planner,
             'states': [state_entry(st, count) for st in states]}
 
 
-def write_pair(doc, copy, step_sha, folder, base):
+def write_pair(doc, copy, step_sha, folder, base, sent_sha=None):
     """Write <base>.explode.glb and <base>.explode-states.json into `folder`; returns their paths, or None when the
     drawing has no state for this model."""
     if not copy or not os.path.isfile(copy.get('glb') or ''):
         return None
     copy_name = base + COPY_SUFFIX
-    data = states_file(doc, copy, step_sha, copy_name, _sha256(copy['glb']))
+    data = states_file(doc, copy, step_sha, copy_name, _sha256(copy['glb']), sent_sha)
     if data is None:
         return None
     os.makedirs(folder, exist_ok=True)

@@ -154,19 +154,19 @@ def build_package(out_root, handover, files, wanted):
                            % '; '.join(handover.get('draft_reasons') or ['not ready']))
     step = files.get('step') or ''
     if not step or not os.path.isfile(step):
-        raise PackageError('step: no file')
+        raise PackageError('the model file is missing; click SR Drawing in Fusion again')
     if ho.sha256_file(step) != handover.get('step_sha256'):
         raise PackageError('the STEP changed after the drawing was made; click SR Drawing in Fusion again')
     problems = []
     for role in wanted:
         paths = _paths(files.get(role))
         if not paths:
-            problems.append('%s: no file' % role)
+            problems.append('the %s was not made; click Save to vault again' % ROLE_LABELS.get(role, role))
         for path in paths:
             if not os.path.isfile(path):
-                problems.append('%s: no file %s' % (role, os.path.basename(path)))
+                problems.append('%s is not there any more; attach it again, or make it again' % os.path.basename(path))
             elif not role_fits(role, path):
-                problems.append('%s: %s is not a %s file' % (role, os.path.basename(path), role))
+                problems.append('%s is not a %s; attach the right file' % (os.path.basename(path), ROLE_LABELS.get(role, role)))
     if problems:
         raise PackageError('; '.join(problems))
     number = handover['part_number']
@@ -183,7 +183,8 @@ def build_package(out_root, handover, files, wanted):
         for src in _paths(files[role]):
             dst = os.path.join(folder, os.path.basename(src))
             if os.path.exists(dst):
-                raise PackageError('two files are both named %s' % os.path.basename(src))
+                raise PackageError('two files are both named %s; rename one of them, then attach it again'
+                                   % os.path.basename(src))
             shutil.copy2(src, dst)
             entry = {'role': role, 'name': os.path.basename(dst), 'sha256': ho.sha256_file(dst),
                      'made_from': None if role == 'step' else fp}
