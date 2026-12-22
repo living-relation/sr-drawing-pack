@@ -1,0 +1,240 @@
+"""ADR-214 (Daniel's K7a): one question, then each part that lives only inside the file becomes its own linked Fusion
+file, deepest first. Stand-ins for Fusion; the live trial is on a copy of a real assembly."""
+import drawing_job
+import lifecycle_fusion as lf
+from fake_vault import FakeVault
+from srdp_lifecycle import flow
+from test_drawing_job import Side
+
+
+class SplitSide(Side):
+    """The bracket lives inside the frame's file until it is split; the arm holds a pin."""
+    slow = 0            # how many times Fusion says "still saving"
+    fails = ()
+
+    def __init__(self, *a, **k):
+        Side.__init__(self, *a, **k)
+        self.pn = {'r': 'ASY-0001', 'b': 'PRT-0001', 'u': 'SUB-0001', 'p': 'PRT-0002'}
+        self.renamed, self.linked, self.is_locked = True, set(), ''
+
+    def records(self):
+        names = {'r': 'Frame', 'u': 'Arm', 'p': 'Pin', 'b': 'Bracket'}
+        return [dict(id=i, name=self._name(i, n), part_number=self.pn[i], description=n.upper(), material='Steel',
+                     material_soft=False, is_root=i == 'r', has_children=i in 'ru', source_override='', kind_override='',
+                     fastener_pn='', is_linked=i in self.linked, in_file=i not in self.linked) for i, n in names.items()]
+
+    def locked(self):
+        return self.is_locked
+
+    def split_order(self, ids):
+        return sorted(ids, key='pbu'.index)
+
+    def split_save(self, part):
+        self.calls.append('save ' + part['name'])
+        self.wait = self.slow
+
+    def split_saved(self):
+        self.wait -= 1
+        return self.wait < 0
+
+    def split_swap(self, part):
+        if part['id'] in self.fails:
+            return ['%s:1: not turned into a linked file (no)' % part['name']]
+        self.calls.append('swap ' + part['name'])
+        self.linked.add(part['id'])
+        return []
+
+
+def _to_question(tmp_path, side=None):
+    side = side or SplitSide(tmp_path, client=FakeVault(str(tmp_path / 'vault')))
+    work, state = str(tmp_path / 'work'), drawing_job.fresh_state()
+    while state['phase'] not in ('split_ask', 'done'):
+        state = drawing_job.step(state, work, side)
+    return side, work, state
+
+
+def _finish(state, work, side):
+    said = []
+    while state['phase'] != 'done':
+        said.append(drawing_job.progress(state))
+        state = drawing_job.step(state, work, side)
+    return flow.load_work(work), said
+
+
+def test_the_engineer_is_asked_once_and_the_parts_are_named_deepest_first(tmp_path):
+    _side, _work, state = _to_question(tmp_path)
+    assert [p['name'] for p in state['parts']] == ['PRT-0002 PIN', 'PRT-0001 BRACKET', 'SUB-0001 ARM']
+    text = drawing_job.split_question(state)
+    assert text.startswith('3 parts live only inside this Fusion file') and '  PRT-0002 PIN\n' in text
+    assert 'Joints to these parts may have to be made again' in text
+
+
+def test_yes_makes_each_part_its_own_file_and_the_save_is_free(tmp_path):
+    side, work, state = _to_question(tmp_path)
+    side.slow = 2
+    data, said = _finish(drawing_job.split_answered(state, True), work, side)
+    assert [c for c in side.calls if c[:4] in ('save', 'swap')] == [
+        'save PRT-0002 PIN', 'swap PRT-0002 PIN', 'save PRT-0001 BRACKET', 'swap PRT-0001 BRACKET',
+        'save SUB-0001 ARM', 'swap SUB-0001 ARM']
+    assert 'SR Drawing: making part 2 of 3 its own Fusion file' in said
+    assert flow.built_blockers(data['records']) == [] and data['number_problems'] == []
+    assert side.calls.index('swap SUB-0001 ARM') < side.calls.index('export_step')     # the STEP is of the split model
+
+
+def test_no_changes_nothing_and_the_save_stays_blocked(tmp_path):
+    side, work, state = _to_question(tmp_path)
+    data, _said = _finish(drawing_job.split_answered(state, False), work, side)
+    assert not [c for c in side.calls if c.startswith('save ')]
+    assert flow.built_blockers(data['records'])[0].startswith('3 parts live only inside this file')
+
+
+def test_the_first_failure_stops_the_split_and_is_said(tmp_path):
+    side, work, state = _to_question(tmp_path)
+    side.fails = ('b',)
+    data, _said = _finish(drawing_job.split_answered(state, True), work, side)
+    assert 'save SUB-0001 ARM' not in side.calls and 'swap PRT-0002 PIN' in side.calls
+    assert data['number_problems'] == ['PRT-0001 BRACKET:1: not turned into a linked file (no)']
+    assert flow.built_blockers(data['records'])[0].startswith('2 parts live only inside this file')
+
+
+def test_a_file_fusion_never_finishes_saving_is_given_up_on(tmp_path, monkeypatch):
+    side, work, state = _to_question(tmp_path)
+    side.slow = 10 ** 9
+    monkeypatch.setattr(drawing_job, 'SPLIT_WAIT_S', 0.0)
+    data, _said = _finish(drawing_job.split_answered(state, True), work, side)
+    assert data['number_problems'] == ['PRT-0002 PIN: not made its own file (Fusion did not finish saving the new file)']
+
+
+def test_nothing_is_asked_on_a_model_that_is_not_checked_out_or_never_saved(tmp_path):
+    side = SplitSide(tmp_path, client=FakeVault(str(tmp_path / 'vault')))
+    side.is_locked = 'PRT-0001 is not checked out to you.'
+    assert _to_question(tmp_path, side)[2]['phase'] == 'done'
+    side = SplitSide(tmp_path, client=FakeVault(str(tmp_path / 'vault2')))
+    side.saved_as = ''
+    assert _to_question(tmp_path / 'b', side)[2]['phase'] == 'done'
+
+
+def test_sr_fastener_hardware_stays_inside():
+    recs = [dict(id='r', is_root=True), dict(id='s', name='Screw', in_file=True, fastener_pn='SSH-M4-12-SS'),
+            dict(id='b', name='PRT-0001 BRACKET', in_file=True), dict(id='x', name='PRT-0009 HINGE', in_file=False)]
+    assert drawing_job.split_parts(recs) == [{'id': 'b', 'name': 'PRT-0001 BRACKET', 'description': ''}]
+
+
+# --- the Fusion calls, on stand-ins ---
+
+class Items(list):
+    count = property(len)
+
+    def item(self, i):
+        return self[i]
+
+
+class Occ(object):
+    isReferencedComponent, isLightBulbOn, isGrounded = False, True, False
+
+    def __init__(self, comp, owner, at, path=''):
+        self.component, self.owner, self.transform2, self.fullPathName = comp, owner, at, path
+        self.name = comp.name + ':1'
+
+    def deleteMe(self):
+        self.owner.occurrences.remove(self)
+        return True
+
+
+class Occs(Items):
+    def addByInsert(self, data_file, transform, linked):
+        if data_file == 'other project':
+            return None
+        new = Occ(Comp('new-' + data_file, data_file), self.owner, transform)
+        new.isReferencedComponent = linked
+        self.append(new)
+        return new
+
+
+class Comp(object):
+    def __init__(self, cid, name):
+        self.id, self.name = cid, name
+        self.occurrences = Occs()
+        self.occurrences.owner = self
+        self.saved = []
+
+    def place(self, comp, at):
+        occ = Occ(comp, self, at)
+        self.occurrences.append(occ)
+        return occ
+
+    def saveCopyAs(self, name, folder, description, tag):
+        self.saved.append((name, folder, description, tag))
+        return type('Upload', (), {'uploadState': 1, 'dataFile': name})()
+
+
+class Design(object):
+    def __init__(self):
+        self.rootComponent = Comp('r', 'ASY-0001 FRAME')
+        folder = type('File', (), {'parentFolder': 'the design folder'})
+        self.parentDocument = type('Doc', (), {'dataFile': folder})
+
+    @property
+    def _all(self):
+        out = []
+
+        def walk(comp, path):
+            for occ in comp.occurrences:
+                occ.fullPathName = (path + '+' if path else '') + occ.name
+                out.append(occ)
+                walk(occ.component, occ.fullPathName)
+        walk(self.rootComponent, '')
+        return Items(out)
+
+    def __getattr__(self, name):
+        raise AttributeError(name)
+
+
+def _design():
+    design = Design()
+    root = design.rootComponent
+    arm, pin, bracket = Comp('u', 'SUB-0001 ARM'), Comp('p', 'PRT-0002 PIN'), Comp('b', 'PRT-0001 BRACKET')
+    root.place(arm, 'arm at 1')
+    root.place(bracket, 'bracket at 1')
+    hidden = root.place(bracket, 'bracket at 2')
+    hidden.isLightBulbOn = False
+    arm.place(pin, 'pin in arm')
+    type(root).allOccurrences = property(lambda self: design._all)
+    return design, root, arm, pin, bracket
+
+
+def test_the_deepest_part_goes_first():
+    design, _root, _arm, _pin, _bracket = _design()
+    assert lf.split_order(design, ['u', 'p', 'b']) == ['p', 'u', 'b']
+
+
+def test_a_part_is_saved_into_the_designs_own_folder_under_its_name():
+    design, _root, _arm, _pin, bracket = _design()
+    upload = lf.split_save(design, 'b', 'PRT-0001 BRACKET', 'BRACKET')
+    assert bracket.saved == [('PRT-0001 BRACKET', 'the design folder', 'BRACKET', '')]
+    assert lf.split_saved(upload) == 'PRT-0001 BRACKET'
+    assert lf.split_saved(type('Upload', (), {'uploadState': 0, 'dataFile': None})()) is None
+    import pytest
+    with pytest.raises(RuntimeError):
+        lf.split_saved(type('Upload', (), {'uploadState': 2, 'dataFile': None})())
+
+
+def test_every_placement_becomes_the_linked_file_at_the_same_spot():
+    design, root, _arm, _pin, _bracket = _design()
+    assert lf.split_swap(design, 'b', 'file-b') == []
+    now = [(o.component.id, o.transform2, o.isReferencedComponent, o.isLightBulbOn) for o in root.occurrences]
+    assert now == [('u', 'arm at 1', False, True), ('new-file-b', 'bracket at 1', True, True),
+                   ('new-file-b', 'bracket at 2', True, False)]
+
+
+def test_a_part_inside_a_sub_assembly_is_swapped_where_it_sits():
+    design, _root, arm, _pin, _bracket = _design()
+    assert lf.split_swap(design, 'p', 'file-p') == []
+    assert [(o.component.id, o.transform2) for o in arm.occurrences] == [('new-file-p', 'pin in arm')]
+
+
+def test_a_placement_fusion_will_not_replace_is_left_as_it_was_and_named():
+    design, root, _arm, _pin, _bracket = _design()
+    problems = lf.split_swap(design, 'b', 'other project')
+    assert problems == ['PRT-0001 BRACKET:1: not turned into a linked file (Fusion did not insert the new file)'] * 2
+    assert [o.component.id for o in root.occurrences] == ['u', 'b', 'b']

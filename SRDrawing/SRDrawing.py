@@ -152,6 +152,23 @@ class _Side(object):
     def locked(self):
         return _lock.locked(self.design) if _lock else ''
 
+    def split_order(self, ids):
+        from lifecycle_fusion import split_order
+        return split_order(self.design, ids)
+
+    def split_save(self, part):
+        from lifecycle_fusion import split_save
+        self._upload = split_save(self.design, part['id'], part['name'], part['description'])
+
+    def split_saved(self):
+        from lifecycle_fusion import split_saved
+        self._new_file = split_saved(self._upload)
+        return self._new_file is not None
+
+    def split_swap(self, part):
+        from lifecycle_fusion import split_swap
+        return split_swap(self.design, part['id'], self._new_file)
+
     def settle(self):
         from lifecycle_fusion import settle
         settle(self.design, self.known)
@@ -327,6 +344,12 @@ class _Step(adsk.core.CustomEventHandler):
                 import rename_dialog
                 rename_dialog.ask(_app_ui()[1], state['rows'], side.material_names,
                                   lambda found: _queue(drawing_job.answered(state, found), work, side))
+                return
+            if state['phase'] == 'split_ask':       # ADR-214: one question, then the parts become linked files
+                yes = _app_ui()[1].messageBox(drawing_job.split_question(state), CMD_NAME,
+                                              adsk.core.MessageBoxButtonTypes.YesNoButtonType,
+                                              adsk.core.MessageBoxIconTypes.QuestionIconType) == adsk.core.DialogResults.DialogYes
+                _queue(drawing_job.split_answered(state, yes), work, side)
                 return
             first = False
             if drawing_job.sheet_ready(state):

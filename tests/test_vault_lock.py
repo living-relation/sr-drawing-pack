@@ -211,7 +211,8 @@ def test_sr_drawing_draws_a_locked_model_but_writes_nothing_into_it(tmp_path):
     side = LockedSide(tmp_path, client=FakeVault(str(tmp_path / 'vault')))
     work = str(tmp_path / 'work')
     state = drawing_job.step(drawing_job.fresh_state(), work, side)
-    assert state['phase'] == 'list' and side.client.issued() == {}
+    assert state['phase'] == 'split' and side.client.issued() == {}
+    assert drawing_job.step(state, work, side)['phase'] == 'list'       # a locked model is never asked to be split (ADR-214)
     data = json.load(open(work + '/' + [f for f in __import__('os').listdir(work) if f.endswith('.json')][0]))
     assert 'Nothing was changed in Fusion' in json.dumps(data)
 
