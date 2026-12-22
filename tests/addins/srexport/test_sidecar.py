@@ -311,3 +311,12 @@ def test_export_writes_no_bom_for_a_part_picked_in_an_assembly(monkeypatch, tmp_
     occ = design.rootComponent.occurrences.item(0)
     res = ops.export(design, ['step'], str(tmp_path), 'Plate', occ.component, occ)
     assert sorted(res) == ['step'] and os.listdir(tmp_path) == ['Plate.step']
+
+
+def test_an_imported_part_counts_where_its_outer_component_stood():
+    recs = {'F': {'occurrences': ['Arm:1+Lid (1):1', 'Lid (1):2']}, 'f': {'occurrences': ['Arm:1+Lid (1):1+Lid:1', 'Lid (1):2+Lid:1']},
+            'H': {'occurrences': ['Clamp (1):1']}, 'h': {'occurrences': ['Clamp (1):1+Clamp:1']},
+            'c': {'occurrences': ['Clamp (1):1+Clamp:1+COMPOUND:1']}, 'a': {'occurrences': ['Arm:1']}}
+    core.lift_parts(recs, ['F', 'H', 'h'])
+    assert {k: v['occurrences'] for k, v in recs.items()} == {
+        'f': ['Arm:1+Lid:1', 'Lid:1'], 'c': ['COMPOUND:1'], 'a': ['Arm:1']}

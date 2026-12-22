@@ -61,7 +61,7 @@ def _build(cmd, rows, done):
 
 def _one(inputs, row):
     inputs.addTextBoxCommandInput('old', 'Name now', html.escape(row['old']), 1, True)
-    inputs.addTextBoxCommandInput('number', 'Vault part number', '<b>%s</b>' % html.escape(row['number']), 1, True)
+    inputs.addTextBoxCommandInput('number', 'Part number', '<b>%s</b>' % html.escape(row['number']), 1, True)
     box = inputs.addStringValueInput('d0', 'Description', row['description'])
     box.tooltip = 'What the part is, generic to specific, like BRACKET, MOTOR. It also goes in the title block, the ' \
                   'BOM and the vault.'
@@ -72,7 +72,7 @@ def _many(inputs, rows):
     table = inputs.addTableCommandInput('names', 'Names', 3, '3:2:4')
     table.minimumVisibleRows = min(len(rows) + 1, 4)
     table.maximumVisibleRows = 12
-    for col, title in enumerate(('Name now', 'Vault part number', 'Description')):
+    for col, title in enumerate(('Name now', 'Part number', 'Description')):
         table.addCommandInput(inputs.addTextBoxCommandInput('h%d' % col, '', '<b>%s</b>' % title, 1, True), 0, col)
     for i, row in enumerate(rows):
         table.addCommandInput(inputs.addTextBoxCommandInput('o%d' % i, '', html.escape(row['old']), 1, True), i + 1, 0)

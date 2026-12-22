@@ -10,15 +10,32 @@
            the editor
 
 Plain Python: Fusion comes in as `side`, an object with records(), write_numbers(numbers), vault() ->
-(client, user, note), export_step(path), export_f3d(path), write_sidecar(step_path),
-rename(approved) and `reader` (fusion_read). Never sleeps or polls.
+(client, user, note), export_step(path), export_f3d(path), write_sidecar(step_path), `reader` (fusion_read),
+read_some() -> (read, in all) for the slow fields, and rename_file(new), file_renamed(new), rename_part(id, new).
+Reading and renaming go part by part, so Fusion stays awake; progress(state) says where it is. Never sleeps.
 """
 import os
+import time
 
 import sheet_job
 from srdp_lifecycle import flow, naming, part_numbers, preflight
 
 ORDER = ('prepare', 'approve', 'rename', 'list', 'capture', 'done')
+
+
+FILE_NAME_WAIT_S = 5.0      # how long Fusion may take to show a renamed file
+
+
+def progress(state):
+    """One line for Fusion's status bar while the next step runs."""
+    phase, of = state.get('phase'), state.get('of')
+    if phase == 'prepare':
+        return 'SR Drawing: reading part %d of %d' % (state['start'] + 1, of) if of else 'SR Drawing: reading the parts'
+    if phase == 'rename':
+        return 'SR Drawing: renaming part %d of %d' % (min(state['start'] + 1, len(state['approved'])),
+                                                       len(state['approved']))
+    return {'list': 'SR Drawing: reading the model',
+            'capture': 'SR Drawing: saving the model for the drawing'}.get(phase, '')
 
 
 def fresh_state():
@@ -32,7 +49,8 @@ def answered(state, descriptions):
     for row in state['rows'] if descriptions else []:
         text = naming.tidy(descriptions[row['id']])
         approved[row['id']] = {'name': naming.new_name(row['number'], text), 'number': row['number'],
-                               'description': text}
+                               'description': text, 'around': row.get('around') or [],
+                               'is_root': bool(row.get('is_root'))}
     return {'phase': 'rename', 'start': 0, 'approved': approved} if approved else {'phase': 'list', 'start': 0}
 
 
@@ -41,6 +59,10 @@ def step(state, work, side, render_mode='Exact Lines'):
     os.makedirs(work, exist_ok=True)
     phase = state.get('phase')
     if phase == 'prepare':
+        if hasattr(side, 'read_some'):
+            read, parts = side.read_some()
+            if read < parts:
+                return {'phase': 'prepare', 'start': read, 'of': parts}
         records = part_numbers.with_name_fields(side.records())     # number + description from the file name
         client, user, note = side.vault()
         numbered = flow.auto_part_numbers(records, client, user, side.write_numbers)
@@ -55,10 +77,20 @@ def step(state, work, side, render_mode='Exact Lines'):
             'render_mode': render_mode,
             'step': None, 'bom_json': None, 'f3d': None, 'capture_problems': [],
         })
-        rows = naming.proposals(records) if hasattr(side, 'rename') else []
+        rows = naming.proposals(records) if hasattr(side, 'rename_part') else []
         return {'phase': 'approve', 'rows': rows} if rows else {'phase': 'list', 'start': 0}
     if phase == 'rename':
-        problems = side.rename(state['approved'])
+        approved, at = state['approved'], state['start']
+        problems = list(state.get('problems') or [])
+        ids = sorted(approved, key=lambda cid: not approved[cid].get('is_root'))      # the design's own file first
+        if at < len(ids):
+            new = approved[ids[at]]
+            if new.get('is_root') and 'asked' not in state:
+                refused = side.rename_file(new)
+                return dict(state, asked=time.monotonic(), problems=problems + refused, start=at + bool(refused))
+            if new.get('is_root') and not side.file_renamed(new) and time.monotonic() - state['asked'] < FILE_NAME_WAIT_S:
+                return state
+            return dict(state, start=at + 1, problems=problems + side.rename_part(ids[at], new))
         records = part_numbers.with_name_fields(side.records())
         data = flow.load_work(work)
         data.pop('folder', None)

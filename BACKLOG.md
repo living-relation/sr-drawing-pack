@@ -281,3 +281,5 @@
   - Pick: pull in the first three (rules text, lock script, skill), leave the rest.
 - 2026-12-21 (ADR-168): handbuilt-cad picks the printed-part block only from the word `printed`; here the PROCESS note decides (ADR-166). Handoff sent to handbuilt-cad 2026-12-22; sync its answer. Which block a cut-only flat part gets is question Y7.
 - 2026-12-22 (Later): tolerance blocks for routed sheet, molded parts, soft goods and cables. They print the machined block today; they need a cited standard or Daniel's numbers, and start in handbuilt-cad.
+- 2026-12-22 (Later, ADR-174): a design whose only content is one imported STEP part is an assembly holding one part (ASY + PRT number, assembly drawing). Treat it as the one part it is; the design's own file is then the part.
+- 2026-12-22 (Later, ADR-174): keep a replaced old number (`FH-201`) searchable in sparkCAD, as the customer numbers are.

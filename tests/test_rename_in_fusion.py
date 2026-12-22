@@ -6,9 +6,9 @@ import sys
 import pytest
 
 import drawing_job
+import lifecycle_fusion as lf
 from fake_vault import FakeVault
-from lifecycle_fusion import rename
-from srdp_lifecycle import flow, naming
+from srdp_lifecycle import flow, naming, part_numbers
 from test_drawing_job import Side
 
 
@@ -17,7 +17,7 @@ from test_drawing_job import Side
     ('LID', 'LID'), ('Lid for enclosure', 'LID, ENCLOSURE'), ('bracket left', 'BRACKET, LEFT'),
     ('MJF PA12 enclosure lid', 'LID, ENCLOSURE'), ('PRT-0033_enclosure lid_revA', 'LID, ENCLOSURE'),
     ('6061 aluminum side plate', 'PLATE, SIDE'), ('SensorMount', 'MOUNT, SENSOR'), ('BRACKET, MOTOR', 'BRACKET, MOTOR'),
-    ('Filament Holder Assembly', 'HOLDER ASSEMBLY, FILAMENT'),
+    ('Filament Holder Assembly', 'HOLDER ASSEMBLY, FILAMENT'), ('fuel hanger', 'HANGER, FUEL'), ('Saddle', 'SADDLE'),
     ('poop', ''), ('big poop', ''), ('Component1', ''), ('Untitled', ''), ('Body12', ''), ('', ''),
 ])
 def test_a_name_becomes_a_generic_to_specific_description_or_nothing(name, description):
@@ -53,25 +53,44 @@ def test_what_the_engineer_types_is_checked(typed, ok):
 class RenameSide(Side):
     def __init__(self, *a, **kw):
         Side.__init__(self, *a, **kw)
-        self.names = {}
+        self.names, self.waits, self.reads = {}, 2, 0
+
+    def read_some(self):
+        self.reads += 1
+        return min(self.reads, 3), 3
 
     def records(self):
         return [dict(r, **self.names.get(r['id'], {})) for r in Side.records(self)]
 
-    def rename(self, approved):
+    def rename_file(self, new):
+        self.calls.append('file')
+        return []
+
+    def file_renamed(self, new):
+        self.waits -= 1
+        return self.waits < 0
+
+    def rename_part(self, cid, new):
+        assert self.waits < 0, 'written before Fusion showed the new file name: Fusion would drop it'
         self.calls.append('rename')
-        self.names = {k: {'name': v['name'], 'description': v['description']} for k, v in approved.items()}
+        self.names[cid] = {'name': new['name'], 'description': new['description']}
         return []
 
 
 def _to_approval(tmp_path):
     side = RenameSide(tmp_path, client=FakeVault(str(tmp_path / 'vault')))
     work = str(tmp_path / 'work')
-    return side, work, drawing_job.step(drawing_job.fresh_state(), work, side)
+    state, said = drawing_job.fresh_state(), []
+    while state['phase'] == 'prepare':
+        said.append(drawing_job.progress(state))
+        state = drawing_job.step(state, work, side)
+    assert said == ['SR Drawing: reading the parts', 'SR Drawing: reading part 2 of 3', 'SR Drawing: reading part 3 of 3']
+    return side, work, state
 
 
 def _finish(state, work, side):
     while state['phase'] != 'done':
+        side.calls.append(drawing_job.progress(state))
         state = drawing_job.step(state, work, side)
     return flow.load_work(work)
 
@@ -83,7 +102,8 @@ def test_approved_names_are_in_place_before_the_step_is_written(tmp_path):
     with pytest.raises(ValueError):
         drawing_job.step(state, work, side)
     data = _finish(drawing_job.answered(state, {'r': 'Frame, main', 'b': 'BRACKET, MOTOR'}), work, side)
-    assert side.calls.index('rename') < side.calls.index('export_step')
+    assert side.calls.index('file') < side.calls.index('rename') < side.calls.index('export_step')
+    assert side.calls.count('file') == 1 and 'SR Drawing: renaming part 2 of 2' in side.calls
     assert [r['name'] for r in data['records']] == ['ASY-0001 FRAME, MAIN', 'PRT-0001 BRACKET, MOTOR']
     assert data['records'][0]['description'] == 'FRAME, MAIN' and flow.name_problems(data) == []
 
@@ -94,11 +114,35 @@ def test_not_now_still_makes_the_draft_and_save_to_vault_says_what_to_do(tmp_pat
     assert 'rename' not in side.calls and len(flow.name_problems(data)) == 2
 
 
-class _Comp(object):
-    def __init__(self, cid, name):
-        self.id, self._name, self.partNumber, self.description = cid, name, 'STAMP', ''
+def test_a_file_that_cannot_be_renamed_is_reported_and_the_parts_still_are(tmp_path):
+    side, work, state = _to_approval(tmp_path)
+    side.waits, side.rename_file = -1, lambda new: [('Frame', 'could not be renamed')]
+    data = _finish(drawing_job.answered(state, {'r': 'Frame, main', 'b': 'BRACKET, MOTOR'}), work, side)
+    assert data['number_problems'] == [['Frame', 'could not be renamed']] and list(side.names) == ['b']
 
-    name = property(lambda self: self._name, lambda self, v: setattr(self, '_name', v))
+
+class _Comp(object):
+    """A component as Fusion behaves: a name already used gets " (1)", and each number or description read is counted."""
+    used = None
+
+    def __init__(self, cid, name, inside=(), bodies=0, number='STAMP'):
+        self.id, self._name, self._pn, self._text, self.reads = cid, name, number, '', 0
+        self.occurrences = _Items([_Occ(c) for c in inside])
+        self.bRepBodies = _Items([type('Body', (), {'name': 'Body1'})()] * bodies)
+        self.names = {}
+
+    def _rename(self, value):
+        taken = [n for i, n in self.names.items() if i != self.id]
+        self._name = value + ' (1)' if value in taken else value
+        self.names[self.id] = self._name
+
+    def _count(self, value):
+        self.reads += 1
+        return value
+
+    name = property(lambda self: self._name, _rename)
+    partNumber = property(lambda self: self._count(self._pn), lambda self, v: setattr(self, '_pn', v))
+    description = property(lambda self: self._count(self._text), lambda self, v: setattr(self, '_text', v))
 
 
 class _Items(list):
@@ -109,6 +153,8 @@ class _Items(list):
 
 
 class _Occ(object):
+    isReferencedComponent = False
+
     def __init__(self, comp):
         self.component = comp
 
@@ -117,10 +163,21 @@ class _Design(object):
     """A saved design as Fusion behaves (seen live 2026-12-21): a file rename shows on the open design a moment later,
     and the number and description written before it are lost."""
 
-    def __init__(self, saved=True):
+    def __init__(self, saved=True, inside=None):
         outer = self
-        self.rootComponent = _Comp('r', 'poop')
-        self.rootComponent.allOccurrences = _Items([_Occ(_Comp('b', 'Body'))])
+        inside = [_Comp('b', 'Body', bodies=1)] if inside is None else inside
+        self.rootComponent = _Comp('r', 'poop', inside)
+        every = []
+
+        def walk(comp):
+            for occ in comp.occurrences:
+                every.append(occ)
+                walk(occ.component)
+        walk(self.rootComponent)
+        self.rootComponent.allOccurrences = _Items(every)
+        names = {c.id: c.name for c in [self.rootComponent] + [o.component for o in every]}
+        for comp in [self.rootComponent] + [o.component for o in every]:
+            comp.names = names
         self.waiting = None
 
         class File(object):
@@ -139,10 +196,13 @@ class _Design(object):
 NEW = {'name': 'PRT-0034 BRACKET, MOTOR', 'number': 'PRT-0034', 'description': 'BRACKET, MOTOR'}
 
 
-def test_rename_changes_the_file_first_then_the_fields_and_waits_for_the_new_name():
+def test_the_file_is_renamed_first_and_the_fields_after_fusion_shows_the_new_name():
     design = _Design()
+    assert lf.rename_file(design, NEW) == [] and not lf.file_renamed(design, NEW)
+    design.settle()
+    assert lf.file_renamed(design, NEW) and lf.rename_part(design, 'r', NEW) == []
     child = {'name': 'PRT-0035 LID', 'number': 'PRT-0035', 'description': 'LID'}
-    assert rename(design, {'r': NEW, 'b': child}, design.settle) == []
+    assert lf.rename_part(design, 'b', child) == []
     root, lid = design.rootComponent, design.rootComponent.allOccurrences[0].component
     assert (root.name, root.partNumber, root.description) == tuple(NEW[k] for k in ('name', 'number', 'description'))
     assert (lid.name, lid.partNumber, lid.description) == ('PRT-0035 LID', 'PRT-0035', 'LID')
@@ -150,15 +210,68 @@ def test_rename_changes_the_file_first_then_the_fields_and_waits_for_the_new_nam
 
 def test_a_design_not_saved_yet_gets_the_name_for_its_first_save():
     design = _Design(saved=False)
-    assert rename(design, {'r': NEW}, design.settle) == []
+    assert lf.rename_file(design, NEW) == [] and lf.file_renamed(design, NEW)
     assert design.parentDocument.name == NEW['name'] and design.waiting is None
 
 
 def test_a_refused_rename_is_reported_not_hidden():
     design = _Design()
     design.parentDocument.dataFile = None
-    old, why = rename(design, {'r': NEW}, design.settle)[0]
+    old, why = lf.rename_file(design, NEW)[0]
     assert old == 'poop' and 'could not be renamed to "PRT-0034 BRACKET, MOTOR"' in why
+
+
+# ---- an imported STEP assembly (ADR-174): Fusion nests each part in a component of the same name ----
+def _imported():
+    flange = _Comp('f', 'FH-201_Flange_revA', bodies=1, number='SOLID')
+    screw = _Comp('s', 'SHCS_M4x12', bodies=2, number='Compound')
+    shape = _Comp('c', 'COMPOUND', bodies=1, number='Compound')
+    clamp = _Comp('h', 'HCLAMP_SAE24', [shape], number='Compound')
+    lid = _Comp('l', 'motor lid', bodies=1)
+    return _Design(inside=[
+        _Comp('F', 'FH-201_Flange_revA (1)', [flange], number='FH-201_Flange_revA (1)'),
+        _Comp('S', 'SHCS_M4x12 (1)', [screw], number='91290A140'),
+        _Comp('H', 'HCLAMP_SAE24 (1)', [clamp], number='HCLAMP_SAE24 (1)'),
+        _Comp('U', 'lid sub-assembly', [lid], number='SUB-0007')])
+
+
+def test_an_imported_part_is_one_part_with_one_number():
+    recs = {r['id']: r for r in part_numbers.with_name_fields(lf.component_records(_imported()))}
+    assert list(recs) == ['r', 'f', 's', 'c', 'U', 'l']         # a real sub-assembly with one part stays
+    assert (recs['f']['part_number'], recs['f']['around'], recs['f']['has_children']) == ('FH-201', ['F'], False)
+    assert part_numbers.bom_cells(recs['s'])['mfr'] == '91290A140'      # typed on the outer one
+    assert recs['c']['name'] == 'HCLAMP_SAE24' and recs['c']['fusion_name'] == 'COMPOUND'
+    assert part_numbers.classify(recs['c'])['source'] == 'bought' and part_numbers.bom_cells(recs['c'])['mfr'] == ''
+    assert recs['U']['part_number'] == 'SUB-0007'
+
+
+def test_both_names_of_an_imported_part_change_and_the_next_click_is_clean():
+    design = _imported()
+    rec = [r for r in part_numbers.with_name_fields(lf.component_records(design)) if r['id'] == 'f']
+    row = naming.proposals(rec)[0]
+    assert (row['old'], row['number'], row['description']) == ('FH-201_Flange_revA', 'FH-201', 'FLANGE')
+    new = {'name': 'FH-201 FLANGE', 'number': 'FH-201', 'description': 'FLANGE', 'around': row['around']}
+    assert lf.rename_part(design, 'f', new) == []
+    comps = lf.components_by_id(design)
+    assert (comps['f'].name, comps['F'].name) == ('FH-201 FLANGE', 'FH-201 FLANGE (1)')
+    rec = [r for r in lf.component_records(design) if r['id'] == 'f']
+    assert naming.proposals(rec) == [] and rec[0]['around'] == ['F']
+
+
+def test_each_field_is_read_from_fusion_once_and_a_big_design_is_read_in_pieces():
+    design, known, ticks = _imported(), {}, iter(range(100))
+    seen = [lf.read_some(design, known, seconds=2.5, clock=lambda: next(ticks)) for _ in range(4)]
+    assert seen[0][0] < 6 and seen[-1] == (6, 6)
+    lf.component_records(design, known)
+    lf.write_numbers(design, {'l': 'PRT-0040'}, known)
+    comps = lf.components_by_id(design)
+    before = {i: c.reads for i, c in comps.items()}
+    assert {r['id']: r['part_number'] for r in lf.component_records(design, known)}['l'] == 'PRT-0040'
+    assert {i: c.reads for i, c in comps.items()} == before and before['f'] == 2
+
+
+def test_an_empty_design_has_nothing_to_draw():
+    assert lf.has_bodies(_imported()) and not lf.has_bodies(_Design(inside=[]))
 
 
 class _Event(object):
