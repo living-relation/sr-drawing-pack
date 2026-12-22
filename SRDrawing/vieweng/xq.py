@@ -291,7 +291,7 @@ def _save_facts(sha, lo, hi):
 # drawing had before, undo, reopening the drawing or the next SR Drawing click on the same model takes the other views
 # from here instead of drawing them again: the same lines, because they are the lines that were drawn. In memory for
 # the editor; on disk (newest VIEW_DISK_KEEP) for the next session. VIEW_TAG: a new layout of the stored view.
-VIEW_TAG = 'v1'  # SRDP_VIEW_REUSE=0 draws every view again (tests that compare two ways of drawing)
+VIEW_TAG = 'v2'  # SRDP_VIEW_REUSE=0 draws every view again (tests that compare two ways of drawing)
 VIEW_MEMO_SIZE = 24
 VIEW_DISK_KEEP = 64
 _VIEW_MEMO = {}
@@ -3597,6 +3597,43 @@ class _Cover(object):
         return out
 
 
+OUTLINE_OFF_PX = 3.0      # how far beside a tangent edge the picture is asked whether the part ends there
+OUTLINE_SHARE = 0.8       # a tangent edge with this much of its visible length on the outline is drawn as outline
+
+
+def _tangent_on_outline(points, keep, counts, tangent, image, to_win):
+    """tangent with the edges that lie on the part's own outline set False: seen edge-on, the flat side of a rounded box
+    ends in a tangent edge, and SOLIDWORKS draws the outline heavy there (ADR-181)."""
+    import numpy as np
+    empty = 1.0         # the depth picture where no part is drawn
+    if not tangent.any():
+        return tangent
+    height, width = image.shape
+    x, y, _z = to_win(points)
+    starts = np.r_[0, np.cumsum(counts)[:-1]]
+    edge = np.repeat(np.arange(len(counts)), counts)
+    dx, dy = np.gradient(x) if len(x) > 1 else np.zeros(1), np.gradient(y) if len(y) > 1 else np.zeros(1)
+    for ends, step in ((starts, 1), (starts + counts - 1, -1)):     # no direction from one edge into the next
+        ok = counts > 1
+        i = ends[ok]
+        dx[i], dy[i] = step * (x[i + step] - x[i]), step * (y[i + step] - y[i])
+    size = np.hypot(dx, dy)
+    good = keep & (size > 1e-9)
+    size = np.where(size > 1e-9, size, 1.0)
+    nx, ny = -dy / size * OUTLINE_OFF_PX, dx / size * OUTLINE_OFF_PX
+
+    def bare(side):
+        xi, yi = np.rint(x + side * nx).astype(int), np.rint(y + side * ny).astype(int)
+        inside = (xi >= 0) & (yi >= 0) & (xi < width) & (yi < height)
+        out = ~inside
+        out[inside] = image[yi[inside], xi[inside]] == empty
+        return out
+    on = good & (bare(1.0) != bare(-1.0))
+    total = np.bincount(edge, weights=good, minlength=len(counts))
+    share = np.bincount(edge, weights=on, minlength=len(counts)) / np.maximum(total, 1.0)
+    return tangent & ~((total > 2) & (share >= OUTLINE_SHARE))
+
+
 def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward, right, up, image, to_win, dz, px, defl, name, fit, masks=None, span=None, wire=False, hidden=False, thread_sides=None, thread_teeth=None, exact=None):
     """A view's lines. wire=True is the wireframe style: every edge and silhouette, nothing hidden.
     hidden=True (hidden lines visible) adds the hidden edges and silhouettes as dashed 'hid' lines.
@@ -3635,6 +3672,8 @@ def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward
         if exact is not None and not wire:
             keep = exact.recheck(points, keep, counts, image, to_win, toward, right, up, dz, px)
         flat = np.column_stack((points @ right, points @ up))
+        if not wire:
+            tangent = _tangent_on_outline(points, keep, counts, np.asarray(tangent, bool), image, to_win)
         if cover is not None:
             seen_edges = keep.copy()
             edge_px = cover.pixels(win)

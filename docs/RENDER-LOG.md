@@ -27,6 +27,16 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-22 · FH-200, FH-201, AOI · first sheet layout, outlines, balloons, arranging, notes
+- Folder: `2026-12-22-arrange/` (before-after pairs: top old, bottom new)
+- Input: the three STEP test models. Machine: cloud, no GPU. Code: ADR-177, 179 to 182. Settings: defaults, Exact.
+- Result: views share out the free width on FH-200 and FH-201; the flange's edge-on outline is heavy all the way (was thin
+  and dashed at both ends); FH-200's hidden screw has its balloon on the front view; no leader crosses the SCALE text.
+- AOI: 20 of 177 items show in the trimetric and have balloons; the rest are inside, for section and exploded views.
+- Defects: on the AOI one leader still passes through a neighbour's balloon (item 159 through 166): no free place nearby.
+- Editor walk-through in the browser on FH-200: snap, line up, pick several, move to sheet 2, notes, flags, leader drag; no
+  page errors.
+
 ## 2026-12-22: views drawn in the background, Detail tool
 - Folder: `2026-12-22-background-views/`. Real editor in Chromium on the cloud box (4 CPU, 15 GB), exact lines. FH-200 and the AOI enclosure.
 - Result: FH-200 detail: page answers in 0.09 s, lines land after 3.6 s. AOI section: answers in 0.1 s, lands after 149 s; a note

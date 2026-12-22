@@ -52,6 +52,7 @@ def build_scene(document, sheet_id=None, selected_key=None):
         'dimensions': dims,
         'callouts': callouts,
         'text_notes': _text_notes(sheet),
+        'numbered_notes': _numbered_notes(doc, sheet),
         'welds': weld_symbols(doc, sheet),
         'weldment': weldment_summary(doc),
         'views': _views(doc, sheet),
@@ -103,6 +104,8 @@ def _views(doc, sheet):
         'small_feature_mm': small_feature_mm(doc.properties),
         'small_part_pct': small_part_pct(doc.properties.get('small_part_pct')),
         'preset': default_quality(doc.properties),
+        'new_style': doc.properties.get('new_view_style') or '',
+        'new_scale': doc.properties.get('new_view_scale') or '',
         'presets': [[q, mode_label(q)] for q in PRESETS],
     }
 
@@ -261,6 +264,29 @@ def _bom_row(row, pieces):
         'mfr_edited': bool(row.get('mfr_edited')),
         'review': (row.get('review') or {}).get('state'),
     }
+
+
+def _numbered_notes(doc, sheet):
+    """The sheet's numbered notes as they print, the box of its notes block and its flags (ADR-180)."""
+    from .layoutcheck import element_box
+    from .model import home_sheet, notes_with_auto, sheet_notes
+    typed = {n.get('key') for n in sheet_notes(doc, sheet.get('id'))}
+    els = sheet.get('elements') or []
+    block = next((e for e in els if e.get('type') == 'notes'), None)
+    printed = notes_with_auto(doc, sheet) if block or sheet.get('id') == home_sheet(doc) else []
+    flags = []
+    for el in els:
+        box = element_box(doc, el) if el.get('type') == 'note_flag' else None
+        if box:
+            flags.append({'id': el['id'], 'key': el.get('note_key'), 'box': [round(float(v), 3) for v in box],
+                          'tip': [float(el['ax']), float(el['ay'])]})
+    box = None
+    if block and printed:
+        from .canvas import Sheet, draw_notes
+        x, y, w = float(block['x']), float(block['y']), float(block.get('width') or 136)
+        box = [x, draw_notes(Sheet(), x, y, printed, h=float(block.get('text_h') or 2.6), width=w), x + w, y]
+    return {'rows': [{'key': n.get('key'), 'text': n.get('text') or '', 'number': i, 'auto': n.get('key') not in typed}
+                     for i, n in enumerate(printed, 1)], 'flags': flags, 'block': block and block.get('id'), 'box': box}
 
 
 def _text_notes(sheet):

@@ -199,7 +199,7 @@ class ExplodeViews(object):
 
     def place(self, doc, a):
         """place_exploded_view: exploded view `variant` on the open sheet (or `sheet`) centred at sheet mm (x, y),
-        at the sheet scale, drawn from the model. Returns (drawing, {'id', 'label'})."""
+        with the drawing's New view settings, drawn from the model. Returns (drawing, {'id', 'label'})."""
         from sheet2d.exploded import DEFAULT_VIEW
         if self.session.step is None:
             raise ValueError('open the editor with the model to add an exploded view')
@@ -215,7 +215,10 @@ class ExplodeViews(object):
             cx, cy = float(a['x']), float(a['y'])
         except (KeyError, TypeError, ValueError):
             raise ValueError('x and y (sheet mm) are where the view goes')
-        out = execute(doc, 'place_view', {'sheet': sheet_id, 'kind': 'exploded', 'x': cx, 'y': cy, 'w': 1.0,
+        from sheet2d.engines import new_view_display
+        style, quality = new_view_display(doc.get('properties'))
+        out = execute(doc, 'place_view', {'sheet': sheet_id, 'kind': 'exploded', 'style': style, 'quality': quality,
+                                          'scale': doc['properties'].get('new_view_scale') or '', 'x': cx, 'y': cy, 'w': 1.0,
                                           'h': 1.0, 'view': a.get('view') or DEFAULT_VIEW, 'explode': ex,
                                           'label': ex['label'], 'explode_lines': lines})
         doc = out['document']
