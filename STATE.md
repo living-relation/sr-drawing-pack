@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: b17c90d
-Updated: 2026-12-22 -- Claude Code: sparkCAD's description drives the Fusion file and Save to vault waits for it (ADR-214); not yet tried in Fusion, held until sparkCAD can edit a description
+Updated: 2026-12-22 -- Claude Code: sparkCAD's description drives the Fusion file and Save to vault waits for it (ADR-214); not tried in Fusion, needs sparkCAD's editable Description (IAP 0274)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -24,7 +24,7 @@ Updated: 2026-12-22 -- Claude Code: sparkCAD's description drives the Fusion fil
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: generated
-- Latest_ADR: ADR-214 (sparkCAD's description drives the Fusion file), ADR-211 (required Fusion preferences are put back), ADR-210 (a shared part number is ignored)
+- Latest_ADR: ADR-214 (sparkCAD's description drives the Fusion file), ADR-212 (the PC remembers the sign-in), ADR-211 (required Fusion preferences are put back)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 13546f8b1360
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8

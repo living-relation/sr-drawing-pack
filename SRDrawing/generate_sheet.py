@@ -498,20 +498,15 @@ def start_step_copy(out_dir, popen=None):
 
 
 def signed_in_client():
-    """(vault client, sign-in) from what the add-in handed over; the hand-over stays for the editor. (None, None) when
-    the engineer is not signed in."""
+    """The vault client with the sign-in this PC remembers (ADR-212), or None when nobody is signed in."""
     from sr_fusion_common import settings
     from srdp_lifecycle import vault_client
-    handed = vault_client.read_hand_over(dict(os.environ))
     client = vault_client.from_settings(settings.load(vault_client.SETTINGS_NAME, vault_client.DEFAULTS),
-                                        settings.settings_dir()) if handed else None
-    if client is None:
-        return None, None
-    client.adopt(handed)
-    return client, handed
+                                        settings.settings_dir())
+    return client if isinstance(client, vault_client.HttpVault) and client.resume() else None
 
 
-def open_existing(out_dir, popen=None, client=None, sign_in=None):
+def open_existing(out_dir, popen=None, client=None):
     """SPEC step 8 (ADR-173): the design already has a drawing, so open that one with this Fusion read beside it. An
     editor that has it open takes the read itself, unsaved work and all. None when there is no drawing yet."""
     from srdp_lifecycle import existing
@@ -520,7 +515,7 @@ def open_existing(out_dir, popen=None, client=None, sign_in=None):
     path, url = (link or {}).get('path'), None
     if path:                                    # first: a newer copy must not land under an open editor's unsaved work
         _belongs(out_dir, path)
-        url = existing.hand_over(link, path, out_dir, sign_in)
+        url = existing.hand_over(link, path, out_dir)
     if not url:
         found = existing.choose(number, design, client)
         for text in found['notes']:
@@ -550,16 +545,16 @@ def generate(out_dir, open_editor=False, popen=None, wait=None):
     when asked, and start the AP242 copy. Do not wait. wait: the page that shows a new drawing being made (ADR-195)."""
     if open_editor:
         from srdp_lifecycle.vault_client import VaultError
-        client, sign_in = signed_in_client()
+        client = signed_in_client()
         try:
-            opened = open_existing(out_dir, popen, client, sign_in)
+            opened = open_existing(out_dir, popen, client)
         except VaultError as e:
             note_problem(out_dir, str(e))       # shown in the editor; the new drawing is not the one in sparkCAD
             opened = None
         if opened:
             return opened
         if wait:
-            wait.start(*(waiting_titles(out_dir) if sign_in else ('', '')))    # no names without a sign-in (ADR-128)
+            wait.start(*(waiting_titles(out_dir) if client else ('', '')))    # no names without a sign-in (ADR-128)
     doc = build_drawing(out_dir, wait)
     path, pdf_path = write_outputs(out_dir, doc)
     if wait:
