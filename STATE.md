@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: b17c90d
-Updated: 2026-12-22 -- Claude Code: more of handbuilt-cad's template (ADR-221, browser only): 2-place inches, BOM on the title block, ordinate overall sizes, SIZE in hole tables, the process question, weld table, sheet size list; save-only lock (ADR-219); ADR-216 waits for IAP 0274
+Updated: 2026-12-22 -- Claude Code: more of handbuilt-cad's template (ADR-221, browser only): 2-place inches, BOM on the title block, ordinate overall sizes, SIZE in hole tables, the process question, weld table, sheet size list; save-only lock (ADR-219); ADR-216 tried on scratch parts
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
