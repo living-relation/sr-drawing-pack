@@ -3447,3 +3447,16 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     again, then Rename. Save to vault lists five names and counts the rest. A linked part is still named in its own design.
 - Tests: `tests/test_wait_page.py`, `tests/test_file_names.py`.
 - Reopen if: engineers want to keep working in an old window while the new one loads.
+
+## ADR-196: A screw behind a part never hides its outline, and a lost part number comes back from the name (2026-12-22, Claude Code; found in work Fusion on the AOI and the frame ASY-0008; corrects ADR-114's silhouette rule, continues ADR-169)
+- Context: the RIGHT view of the AOI lost a piece of its handle's lower edge. ADR-195's render log blamed the graphics card; that was
+  wrong. The rule that drops the lines inside a fastener looked only at the flat picture, so a small screw deep inside the box took
+  away the edge of the handle in front of it. Apart from that, after the frame was closed and opened again Fusion gave its pieces their
+  old Part Numbers back (`LONG RAIL`) while their names kept `PRT-0041 RAIL, LONG`, and the parts list went blank.
+- Decision:
+  - A line inside a fastener's shape is dropped only when it is also as near and as far as that fastener. Saved views, details,
+    sections and exploded views from before are drawn again.
+  - When Fusion's Part Number is no vault number and the component's name starts with one, the name's number counts, and SR Drawing
+    writes it back into Fusion. A linked part is still numbered in its own design.
+- Tests: `tests/test_xq_hardware.py`, `tests/test_file_names.py`.
+- Reopen if: an engineer renames a part on purpose to take its vault number away and it comes back.

@@ -291,7 +291,7 @@ def _save_facts(sha, lo, hi):
 # drawing had before, undo, reopening the drawing or the next SR Drawing click on the same model takes the other views
 # from here instead of drawing them again: the same lines, because they are the lines that were drawn. In memory for
 # the editor; on disk (newest VIEW_DISK_KEEP) for the next session. VIEW_TAG: a new layout of the stored view.
-VIEW_TAG = 'v3'  # SRDP_VIEW_REUSE=0 draws every view again (tests that compare two ways of drawing)
+VIEW_TAG = 'v4'  # SRDP_VIEW_REUSE=0 draws every view again (tests that compare two ways of drawing)
 VIEW_MEMO_SIZE = 24
 VIEW_DISK_KEEP = 64
 _VIEW_MEMO = {}
@@ -2186,12 +2186,13 @@ def _solid_triangles(solid):
 def _with_hardware_outline(points, counts, tangent, analytic, hardware, right, up):
     """Add fastener edges, minus socket, chamfer, and cone lines inside the outline.
 
-    Also returns the filled masks, so a silhouette inside a fastener can be
+    Also returns the filled masks, each with how near and far its fastener is, so a silhouette inside a fastener can be
     dropped the same way. Quick and Exact share that test.
     """
     import numpy as np
     chunks = [(points, counts, tangent, list(analytic))]
     masks = []
+    toward = np.cross(right, up)
     for _solid, edges, tris in hardware:
         hp, hc, ht, ha = edges
         if len(hc) == 0 or len(tris) == 0:
@@ -2201,7 +2202,8 @@ def _with_hardware_outline(points, counts, tangent, analytic, hardware, right, u
         tri2 = np.stack([tris @ right, tris @ up], axis=-1)
         mask = _fill_mask(tri2)
         if mask is not None:
-            masks.append(mask)
+            deep = tris @ toward
+            masks.append(mask + (float(deep.min()), float(deep.max())))
         keep = _outline_edges(flat, hc, tri2, list(ha), right, up, mask)
         if not keep.any():
             continue
@@ -2278,12 +2280,13 @@ def _outline_edges(flat, counts, tri2, analytic=None, right=None, up=None, mask=
     return keep
 
 
-def _outer_silhouettes(segs, masks):
+def _outer_silhouettes(segs, masks, deep=None):
     """True for silhouette pieces on the outside of a fastener, not in the head.
 
     One lookup for every piece. A piece with the head on both sides is the
     recess. A piece with air on one side is the outline, including a handle bar
-    that is not a fastener at all.
+    that is not a fastener at all. deep: how near each piece's two ends are. A piece in front of or behind a
+    fastener is another part's outline: a handle in front of a screw inside the box lost a third of its edge (ADR-196).
     """
     import numpy as np
     keep = np.ones(len(segs), dtype=bool)
@@ -2295,11 +2298,14 @@ def _outer_silhouettes(segs, masks):
     scale = np.maximum(length, 1e-12)
     normal = np.stack([-chords[:, 1] / scale, chords[:, 0] / scale], axis=1)
     usable = length > 1e-9
-    for origin, cell, grid in masks:
+    for origin, cell, grid, *reach in masks:
         probe = 0.75 * cell
         side_a = _mask_hits(mids + normal * probe, origin, cell, grid)
         side_b = _mask_hits(mids - normal * probe, origin, cell, grid)
-        keep &= ~(usable & side_a & side_b)
+        inside = usable & side_a & side_b
+        if deep is not None and reach:
+            inside &= (deep.min(1) >= reach[0] - cell) & (deep.max(1) <= reach[1] + cell)
+        keep &= ~inside
     return keep
 
 
@@ -3818,7 +3824,7 @@ def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward
             sil = sil[off]
             projected = projected[off]
         if masks and len(sil):
-            outer = _outer_silhouettes(projected, masks)
+            outer = _outer_silhouettes(projected, masks, sil @ toward)
             sil = sil[outer]
             projected = projected[outer]
     if len(sil):
@@ -4212,8 +4218,8 @@ def _chain(projected, segs, tol):
 
 
 # Section views (ADR-117): the model cut by the section plane, seen square to it, with the cut faces hatched.
-DETAIL_TAG = 'detail-2'  # bump when a detail view's lines change for the same window (ADR-165)
-SECTION_TAG = 'sec2'
+DETAIL_TAG = 'detail-3'  # bump when a detail view's lines change for the same window (ADR-165)
+SECTION_TAG = 'sec3'
 
 
 def section_basis(toward, up_hint):
@@ -4626,7 +4632,7 @@ def _drop_step_lines(lines, profile, toward, right, up, legs, tol=1e-3):
     return [line for line in lines if not on_jog(line)]
 
 
-EXPLODE_TAG = 'exp2'
+EXPLODE_TAG = 'exp3'
 
 
 def _explode_key(sha, moves, shown, pct):
