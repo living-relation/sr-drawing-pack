@@ -760,13 +760,9 @@ class Session(object):
         if name == 'set_view_options' and 'small_part_pct' in a:
             return self._set_view_options(a)
         if name == 'new_rev_info':
-            # New Rev's dialog (ADR-098, ADR-148): the next letter, and this PC's initials to start the BY box with.
-            from sheet2d.settings import read_initials
+            # New Rev's dialog (ADR-098, ADR-148): the next letter, and the engineer's initials to start the BY box with.
             info = execute(copy.deepcopy(self.doc), name, a)['result']
-            try:
-                info['by'] = read_initials() or ''
-            except ValueError:
-                info['by'] = ''
+            info['by'] = self.initials()
             return info
         if name == 'set_view_preset':
             was = self.panel.wanted_display()
@@ -965,11 +961,36 @@ class Session(object):
             self._item_kind = kind
         return self._item_kind or None
 
+    def initials(self):
+        """The engineer's initials: from who is signed in to sparkCAD, else this PC's own setting; '' when unknown."""
+        from sheet2d.settings import bad_initials, initials_from, read_initials
+        if self.access is not None and self.access.email:
+            got = initials_from(self.access.name, self.access.email)
+            if got:
+                return got
+        mine = read_initials()
+        return '' if bad_initials(mine) else mine.upper()
+
+    def _first_rev(self):
+        """A drawing's first save to the vault starts its rev log by itself: rev A, "Initial", signed by the engineer. A
+        drawing released with an empty rev log says nothing about who drew it or when."""
+        from sheet2d.revmarks import logged_letters
+        d = DrawingDocument.from_dict(self.doc)
+        if logged_letters(d) or (d.properties.get('rev') or '').strip():
+            return
+        by = self.initials() or (d.properties.get('drawn') or '')
+        if not by and self.access is None:
+            return              # used as a library: nobody is signed in and nobody can be asked
+        if not by:
+            raise ValueError('Not saved to the vault: the drawing needs your initials. Click New rev and type them in By.')
+        self._engine('new_rev', {'by': by})
+
     def _save_to_vault(self, a):
         from srdp_lifecycle import flow, package, vault_client
         if not self.work:
             raise ValueError('this drawing was not made by SR Drawing from a Fusion design, so it has no model '
                              'to send to the vault; open the design in Fusion and click SR Drawing')
+        self._first_rev()
         from sheet2d.revmarks import missing
         gaps = missing(DrawingDocument.from_dict(self.doc))
         if gaps:

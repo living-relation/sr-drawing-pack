@@ -1,0 +1,63 @@
+"""The first save to the vault starts the rev log by itself and signs with the sparkCAD user's initials (ADR-178)."""
+import os
+import sys
+
+import pytest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, '..', 'SRDrawing'))
+
+from drawing_editor import arrange  # noqa: E402,F401
+from drawing_editor.session import Session  # noqa: E402
+from sheet2d.commands import execute  # noqa: E402
+from sheet2d.model import DrawingDocument, resolved_title  # noqa: E402
+from sheet2d.revmarks import vault_copy  # noqa: E402
+from sheet2d.settings import initials_from  # noqa: E402
+
+
+class Gate(object):
+    def __init__(self, name='', email=''):
+        self.name, self.email = name, email
+
+
+@pytest.fixture(autouse=True)
+def no_pc_setting(monkeypatch, tmp_path):
+    monkeypatch.setattr('sheet2d.settings.read_initials', lambda *a, **k: '')
+
+
+def test_initials_are_worked_out_as_sparkcad_does():
+    assert initials_from('Dana R. Example') == 'DRE'
+    assert initials_from('Intake Test', 'x.y@spark.test') == 'IT'
+    assert initials_from('', 'jane.doe@spark.test') == 'JD'
+    assert initials_from('Mary-Ann Lee Smith Jones') == 'MAL'
+    assert initials_from('Cher') == '' and initials_from() == ''
+
+
+def _ses(gate):
+    ses = Session(execute(None, 'add_sheet', {'size': 'B'})['document'])
+    ses.access = gate
+    return ses
+
+
+def test_the_first_save_writes_rev_a_and_who_drew_it():
+    ses = _ses(Gate('Intake Test', 'it@spark.test'))
+    ses._first_rev()
+    row = ses.doc['revlog'][0]
+    assert (row['rev'], row['desc'], row['by']) == ('A', 'Initial', 'IT')
+    ses._first_rev()
+    assert len(ses.doc['revlog']) == 1
+
+    def drawn(doc):
+        d = DrawingDocument.from_dict(doc)
+        info = resolved_title(d, d.sheets[0], 1, 1)
+        return info['drawn'], info['drawn_date']
+    who, when = drawn(ses.doc)
+    assert who == 'IT' and when[4] == '-' and len(when) == 10       # yyyy-mm-dd, like sparkCAD's approval stamp
+    assert drawn(vault_copy(ses.doc)) == (who, when)                # the vault's PDF keeps the drawn date
+
+
+def test_unknown_initials_are_asked_for_and_nothing_is_saved():
+    ses = _ses(Gate('Cher', 'cher@spark.test'))
+    with pytest.raises(ValueError, match='initials'):
+        ses._first_rev()
+    assert not ses.doc.get('revlog')

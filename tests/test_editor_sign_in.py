@@ -264,5 +264,6 @@ def test_every_panel_the_page_draws_is_defined():
     body = body[:body.index('\n}\n')]
     called = re.findall(r'^\s+([A-Za-z_]\w*)\(\);$', body, re.M)
     assert {'part', 'list', 'status'} <= set(called)
+    js += open(os.path.join(here, 'arrange.js'), encoding='utf-8').read()
     missing = [name for name in called if not re.search(r'^function %s\(' % name, js, re.M)]
     assert missing == []

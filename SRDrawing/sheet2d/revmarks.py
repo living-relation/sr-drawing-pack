@@ -35,6 +35,7 @@ from .revs import (
     parse_rev,
     release_entries,
     to_ddmmyy,
+    to_iso,
 )
 
 TEXT_H = 3.0          # letter height in the triangle, sheet mm
@@ -374,6 +375,9 @@ def cmd_new_rev(doc, args):
     doc.properties['rev'] = letter
     if letter == 'A':
         doc.properties['drawn'] = by
+        # Kept apart from the row, whose date the vault's PDF leaves blank for the approval date.
+        if not doc.properties.get('drawn_date'):
+            doc.properties['drawn_date'] = to_iso(doc.revlog[-1].date)
     return {'rev': letter, 'by': by, 'date': doc.revlog[-1].date, 'draft_date': True,
             'needs_marker': letter != 'A'}
 

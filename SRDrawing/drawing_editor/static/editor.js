@@ -3588,11 +3588,12 @@ $('new-rev').addEventListener('click', function () {
     if (info.blocked) { say(esc(info.reason) + ': it is finished in sparkCAD first.'); return; }
     $('new-rev-letter').textContent = info.next;
     $('new-rev-by').value = info.by || '';
-    $('new-rev-desc').value = '';
+    $('new-rev-desc').value = info.next === 'A' ? 'Initial' : '';
+    $('new-rev-desc').disabled = info.next === 'A';      // rev A is always "Initial"
     $('new-rev-form').hidden = false;
     showTab('sheet', true);
     $('s-revs').open = true;
-    ($('new-rev-by').value ? $('new-rev-desc') : $('new-rev-by')).focus();
+    (!$('new-rev-by').value ? $('new-rev-by') : info.next === 'A' ? $('new-rev-ok') : $('new-rev-desc')).focus();
   }).catch(showError);
 });
 $('new-rev-cancel').addEventListener('click', function () { $('new-rev-form').hidden = true; tabBack(); });
