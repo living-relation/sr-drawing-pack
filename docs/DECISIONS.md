@@ -3370,6 +3370,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     border, in plain words; a click selects the item. It tells, it never blocks a save.
   - A detail dropped where its title would print over the title block moves just clear of it.
   - A view's scale is with its other settings under Properties; the list of every view's scale on the Sheet tab is gone. A
-    drawing of one part shows no exploded views. After a good Save to vault only the answer and the next step stay.
+    drawing of one part shows no exploded views. Delete on the ribbon is the Delete key: it removes whatever is selected.
+    After a good Save to vault only the answer and the next step stay.
 - Tests: `tests/test_dimension_text.py`, `tests/test_sheet_checks.py`.
 - Reopen if: engineers want a check to stop Save to vault, or need a typed-over value.
