@@ -558,7 +558,8 @@ def draw_template(sheet, template, info, sheet_no, n_sheets):
             value = two[0]
         if field == 'material' and len(two) > 1:    # sheet metal: gauge line, then the spec (ADR-158)
             size = _two_line_size(two, w)
-            sheet.txt(x + w / 2, y + 0.6, '\n'.join(two[:2]), h=size, va='bottom')
+            lift = 1.0 if two[1].startswith('(') else 0.6      # brackets hang below the line of text
+            sheet.txt(x + w / 2, y + lift, '\n'.join(two[:2]), h=size, va='bottom')
             continue
         place = value_place(w, h, value, preferred, bold)
         if place:
