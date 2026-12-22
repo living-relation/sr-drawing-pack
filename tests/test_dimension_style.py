@@ -1,0 +1,96 @@
+"""The dimension style (ADR-218, handbuilt-cad DRAWING-RULES 62; Daniel 2026-12-22): the value in the middle of a broken
+dimension line, extension lines one small gap off the measured edge and just past the arrows, overall sizes on the side
+where their extension lines cross the fewest drawn lines, and the projection box under the tolerance block."""
+import pytest
+
+from sheet2d import autodims as AD
+from sheet2d.canvas import ARROW_L, DIM_EXT, DIM_GAP, DIM_TEXT_GAP, Sheet, dimension_layout, dimension_text_box, draw_dimension
+from sheet2d.formats import PROJECTION_H, block_rects, default_template, draw_template
+
+
+def _lines(sh):
+    return [tuple(it[1]) for it in sh.items if it[0] == 'pl' and len(it[1]) == 2]
+
+
+def test_the_value_sits_in_the_middle_of_a_broken_line():
+    sh = Sheet()
+    el = {'x1': 20, 'y1': 40, 'x2': 80, 'y2': 40, 'orient': 'h', 'offset': 12}
+    draw_dimension(sh, el, '60.0')
+    lay = dimension_layout(el, '60.0')
+    assert lay['inside'] and lay['text'] == (50.0, 52.0)
+    text = next(it for it in sh.items if it[0] == 'tx')
+    assert (text[1], text[2], text[7]) == (50.0, 52.0, 0)
+    w = lay['size'][0]
+    left, right = [(p, q) for p, q in _lines(sh) if p[1] == q[1] == 52.0]
+    assert left == ((20.0, 52.0), (pytest.approx(50 - w / 2 - DIM_TEXT_GAP), 52.0))
+    assert right == ((pytest.approx(50 + w / 2 + DIM_TEXT_GAP), 52.0), (80.0, 52.0))
+    box = dimension_text_box(el, '60.0', 0.0)
+    assert box[0] == pytest.approx(50 - w / 2) and box[2] == pytest.approx(50 + w / 2) and box[1] < 52.0 < box[3]
+
+
+def test_extension_lines_start_one_gap_off_the_edge_and_end_just_past_the_arrows():
+    # every extension line starts the same small distance from its measured point, so none touches the part
+    for el in ({'x1': 20, 'y1': 40, 'x2': 80, 'y2': 55, 'orient': 'h', 'offset': 12},
+               {'x1': 20, 'y1': 40, 'x2': 35, 'y2': 90, 'orient': 'v', 'offset': -9}):
+        lay = dimension_layout(el, '1')
+        for (p, q), (x, y) in zip(lay['ext'], ((el['x1'], el['y1']), (el['x2'], el['y2']))):
+            along = abs(p[1] - y) if el['orient'] == 'h' else abs(p[0] - x)
+            assert along == pytest.approx(DIM_GAP)
+            line = lay['a'][1] if el['orient'] == 'h' else lay['a'][0]
+            assert abs((q[1] if el['orient'] == 'h' else q[0]) - line) == pytest.approx(DIM_EXT)
+    assert DIM_GAP == DIM_EXT == DIM_TEXT_GAP == 1.0        # handbuilt-cad EXT_GAP, EXT_OVER, TEXT_GAP
+
+
+def test_a_value_too_long_for_its_line_goes_past_the_far_end_with_the_arrows_outside():
+    sh = Sheet()
+    el = {'x1': 20, 'y1': 40, 'x2': 26, 'y2': 40, 'orient': 'h', 'offset': 12}
+    draw_dimension(sh, el, '6.00 \u00b10.05')
+    lay = dimension_layout(el, '6.00 \u00b10.05')
+    assert not lay['inside'] and lay['text'][1] == 52.0
+    assert lay['text'][0] - lay['size'][0] / 2 == pytest.approx(26 + 4.0 + 2 * DIM_TEXT_GAP)
+    tips = sorted(it[1][0][0] for it in sh.items if it[0] == 'tri')
+    assert tips == [20.0, 26.0] and 6.0 <= 2.0 * ARROW_L + 1.0 + 2 * DIM_TEXT_GAP
+
+
+def test_a_vertical_value_is_level_and_the_line_breaks_round_its_height():
+    el = {'x1': 30, 'y1': 20, 'x2': 30, 'y2': 80, 'orient': 'v', 'offset': 10}
+    lay = dimension_layout(el, '60.0')
+    assert lay['inside'] and lay['text'] == (20.0, 50.0) and lay['gap'] == pytest.approx(lay['size'][1] / 2 + DIM_TEXT_GAP)
+
+
+def test_an_overall_size_goes_where_its_extension_lines_cross_the_fewest_lines():
+    # an L shape: the step's edges lie under the top, so the width goes below; nothing differs left to right
+    box = (0.0, 100.0, 0.0, 60.0)
+    segs = [((0, 0), (100, 0)), ((100, 0), (100, 30)), ((100, 30), (40, 30)), ((40, 30), (40, 60)), ((40, 60), (0, 60)),
+            ((0, 60), (0, 0))]
+    geom = {'lines': [{'pts': [list(p), list(q)], 'layer': 'vis'} for p, q in segs], 'extent': box}
+    pts = AD._drawn_points(geom)
+    ends = [AD.edge_point(geom, 'h', end, side, 0.0, pts) for side in ('below', 'above') for end in ('min', 'max')]
+    assert ends[0] == pytest.approx((0.0, 0.0)) and ends[1] == pytest.approx((100.0, 0.0))
+    assert ends[2] == pytest.approx((0.0, 60.0)) and ends[3][0] == pytest.approx(100.0) and ends[3][1] <= 30.0
+    below = AD.ext_score(geom, 'h', 'below', ends[0], ends[1], 1.0, AD._segments(geom))
+    above = AD.ext_score(geom, 'h', 'above', ends[2], ends[3], 1.0, AD._segments(geom))
+    assert below < above
+
+
+def test_the_projection_box_closes_the_tolerance_block():
+    for size in ('B', 'D', 'A3', 'A'):
+        tpl = default_template(size)
+        boxes = {b['id']: b for b in tpl['boxes']}
+        tol, angle, source = boxes['tol'], boxes['angle'], boxes['source']
+        k = tol['w'] / 92.0
+        assert angle['x'] == tol['x'] and angle['w'] == tol['w'] and angle['h'] == pytest.approx(PROJECTION_H * k, abs=1e-3)
+        assert angle['y'] + angle['h'] == pytest.approx(tol['y'], abs=1e-3) and angle['y'] == source['y']
+        assert source['x'] + source['w'] == pytest.approx(boxes['logo']['x'] + boxes['logo']['w'], abs=1e-3)   # full width
+        rects = dict(block_rects(tpl))
+        assert rects['the tolerance block'][1] == angle['y'] and rects['the tolerance block'][2] == pytest.approx(source['x'], abs=1e-3)
+    for projection, words in (('third', '3RD ANGLE'), ('first', '1ST ANGLE')):
+        sh = Sheet()
+        tpl = default_template('B')
+        draw_template(sh, tpl, {'projection': projection, 'units': 'in'}, 1, 1)
+        angle = next(b for b in tpl['boxes'] if b['id'] == 'angle')
+        text = next(it for it in sh.items if it[0] == 'tx' and it[3] == words)
+        assert angle['x'] < text[1] < angle['x'] + angle['w'] and text[2] == pytest.approx(angle['y'] + angle['h'] / 2)
+        assert text[4] == 3.2                                # the title block's value size
+        circles = [it for it in sh.items if it[0] == 'pl' and len(it[1]) == 49 and angle['y'] < it[1][0][1] < angle['y'] + angle['h']]
+        assert len(circles) == 2 and angle['x'] < circles[0][1][0][0] < text[1]

@@ -46,6 +46,21 @@ def test_it_comes_on_its_own_sheet_as_one_undo_step(boxes, tmp_path, monkeypatch
     assert _balloons(ses) == [1, 2, 3] and _plan(ses, _variant()).get('added') is None         # never a second one
 
 
+def test_the_assembled_view_loses_the_balloons_the_exploded_view_has(boxes, tmp_path, monkeypatch):
+    # Daniel 2026-12-22 (ADR-218): no item balloons on the first 3D view unless there is no other place for them
+    ses = _new(boxes, tmp_path, monkeypatch)
+    keys = [row['key'] for row in ses.doc['bom']]
+    first = ses.doc['sheets'][0]['elements']
+    first += [{'id': 'b%d' % i, 'type': 'balloon', 'bom_key': key, 'view': 'v_trimetric', 'auto': True,
+               'x': 60 + 20 * i, 'y': 200, 'ax': 60 + 20 * i, 'ay': 180} for i, key in enumerate(keys)]
+    first.append({'id': 'own', 'type': 'balloon', 'bom_key': keys[0], 'view': 'v_trimetric', 'x': 40, 'y': 150, 'ax': 45, 'ay': 140})
+    _plan(ses, _variant(), dict(_variant(), id='parts'))
+    assert _balloons(ses) == [1, 2, 3]                  # on the exploded view
+    assert [el['id'] for el in ses.doc['sheets'][0]['elements'] if el['type'] == 'balloon'] == ['own']
+    ses.command('undo')                                 # one step with the exploded view
+    assert len([el for el in ses.doc['sheets'][0]['elements'] if el['type'] == 'balloon']) == len(keys) + 1
+
+
 def test_one_part_or_an_older_drawing_gets_none(boxes, tmp_path, monkeypatch):
     ses = _new(boxes, tmp_path, monkeypatch)
     assert 'added' not in _plan(ses, dict(_variant(), paths=[['p0', []]])) and len(ses.doc['sheets']) == 1

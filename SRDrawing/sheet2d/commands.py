@@ -1476,7 +1476,7 @@ def _bind_points(doc, sheet, el, args, *points):
         el.pop('anchors', None)
         return
     if given or el.get('bind') or 'view' in args:
-        bind(doc, sheet, el, given=given, view_id=args.get('view'))
+        bind(doc, sheet, el, given=given, view_id=args.get('view'), plain=bool(args.get('exact')))
     else:
         from .anchors import _snapshot, view_place, views_of
         # Text moved only: the sheet fields are new spots on the same view placement.

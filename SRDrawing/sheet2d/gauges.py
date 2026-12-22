@@ -57,12 +57,9 @@ CUT_PROCESSES = {'laser': .005, 'punch': .005, 'waterjet': .010, 'plasma': .030,
                  'co2_laser': .005, 'router': .005}
 CUT_LABELS = {'laser': 'Laser', 'punch': 'Punch', 'waterjet': 'Waterjet', 'plasma': 'Plasma',
               'co2_laser': 'CO2 laser', 'router': 'CNC router'}
-SOFT_CUTS = ('router', 'co2_laser')     # often plastic or wood: a flat part's block is then called CUT PART
 STOCK_IN = ((48, 96), (48, 120), (60, 120))
 STOCK_MM = ((1000, 2000), (1250, 2500), (1500, 3000))
-THIN_LIMIT_IN = 0.13            # the tolerance rows change above this thickness
 MODEL_SLOP_IN = .0005           # rounding allowed on a thickness read from a model
-ASME_LINE = 'INTERPRET PER ASME Y14.5-2018'
 NO_TOL_TEXT = 'NO TOLERANCES OR STANDARDS APPLY.\nDRAWN AS MODELED (OVERRIDE).'
 
 
@@ -173,35 +170,6 @@ def material_line(r, units, override=False):
     if override:
         return '%s (%s) %s' % (r['name'], _thickness(r, units), m['name'])
     return '%s (%s \u00b1%s) %s\n%s' % (r['name'], _thickness(r, units), tol_text(r['tol'], units), m['name'], m['spec'])
-
-
-def sheet_tol_block(units, t_mm, cut, long_bends=False, bends=True):
-    """The sheet metal tolerance block: replaces the decimal and ISO 2768 rows. The cut row follows the cutting process
-    and the thickness; with no process picked yet it says so and gives no number. bends=False: a flat part
-    that is only cut has no bend rows. With no unit read there are no length rows (handbuilt-cad DRAWING-RULES 58)."""
-    angle = '  BEND ANGLES %s' % ('\u00b12\u00b0' if long_bends else '\u00b11\u00b0')
-    if not units:
-        return '\n'.join(['UNITS NOT SET: SEE MODEL', 'SHEET METAL TOLERANCES:'] + ([angle] if bends else []) + [ASME_LINE])
-    thick = t_mm is not None and t_mm > THIN_LIMIT_IN * IN + 1e-9
-    cut_t, bend, multi = (.015, .025, .040) if thick else (.005, .015, .030)
-    mm = units_of(units) == 'mm'
-
-    def f(v):
-        if mm:
-            return '\u00b1%.1f' % (v * IN) if v * IN >= 0.15 else '\u00b1%.2f' % (v * IN)
-        return '\u00b1' + tol_text(v, 'in')
-    limit = ('T %s %.1f' % ('>' if thick else '\u2264', THIN_LIMIT_IN * IN)) if mm else \
-        'T %s .13' % ('>' if thick else '\u2264')
-    lines = ['DIMENSIONS ARE IN %s' % ('MILLIMETERS' if mm else 'INCHES')]
-    lines.append('%s TOLERANCES (%s):' % ('CUT PART' if cut in SOFT_CUTS and not bends else 'SHEET METAL', limit))
-    if cut in CUT_PROCESSES:
-        cut_t = CUT_PROCESSES[cut] if cut == 'router' else max(cut_t, CUT_PROCESSES[cut])   # a router holds it at any depth
-        lines.append(('  CUT FEATURES (%s)' % cut.replace('_', ' ').upper()).ljust(29) + f(cut_t))
-    else:
-        lines.append('  CUT FEATURES: CUTTING PROCESS NOT SET')
-    if bends:
-        lines += ['  BEND TO EDGE, HOLE, BEND   %s' % f(bend), '  ACROSS 3 OR MORE BENDS     %s' % f(multi), angle]
-    return '\n'.join(lines + [ASME_LINE])
 
 
 def bend_allowance(angle_deg, r, t, k):
