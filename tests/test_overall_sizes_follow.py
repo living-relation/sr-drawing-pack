@@ -65,3 +65,12 @@ def test_a_size_the_engineer_typed_stays(disc, tmp_path):
     _sizes(disc)['ad-w']['value'] = '40 MAX'
     doc, _got = _update(disc, _disc(str(tmp_path / 'b.step'), 25.0))
     assert _sizes(doc)['ad-w']['value'] == '40 MAX' and _sizes(doc)['ad-h']['value'] == '50.0'
+
+
+def test_an_end_that_sits_on_a_line_near_the_corner_follows_too(disc, tmp_path):
+    """The fuel hanger: one end was on the flange's chamfer, half a millimetre from the outline's corner."""
+    size = _sizes(disc)['ad-w']
+    size['anchors']['p1'] = {'kind': 'vertex', 'dirs': [0.0, 90.0, 315.0], 'u': size['anchors']['p1']['u'],
+                             'v': size['anchors']['p1']['v'] + 0.05}
+    doc, got = _update(disc, _disc(str(tmp_path / 'b.step'), 20.0, hole=True))
+    assert not got['lost'] and _sizes(doc)['ad-w']['value'] == '40.0'

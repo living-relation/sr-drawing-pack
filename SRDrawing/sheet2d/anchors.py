@@ -960,24 +960,24 @@ def find_again(anchor, idx, old_size=None, old_idx=None):
     return lost, 'lost'
 
 
-def _overall_again(doc, el, old, new):
+def _overall_again(doc, el, old, new, scale):
     """An automatic overall size (`ad-w`, `ad-h`, `ad-d`, sheet2d.autodims) measures the view's outline, and the
     corners of the outline are rarely on a line: its ends go to the same corners of the new outline, and the size it
     prints is measured again (ADR-183). A size the engineer typed stays. None when it is not one, or when the
     engineer has put an end somewhere else."""
     p1, p2 = (el.get('anchors') or {}).get('p1'), (el.get('anchors') or {}).get('p2')
-    if not str(el.get('id')).startswith('ad-') or not p1 or not p2:
+    if not str(el.get('id')).startswith('ad-') or not p1 or not p2 or el.get('value') in (None, ''):
         return None
-    tol = max(old[1] - old[0], old[3] - old[2]) * 1e-3 + 1e-3
+    tol = SNAP_MM / scale + 1e-3          # `bind` puts an end on a line that is this close to the corner
     out, moved = {}, False
     for key, a in (('p1', p1), ('p2', p2)):
         at = {}
         for axis, lo in (('u', 0), ('v', 2)):
-            side = next((i for i in (lo, lo + 1) if abs(float(a[axis]) - old[i]) <= tol), None)
-            if side is None:
+            side = min((lo, lo + 1), key=lambda i: abs(float(a[axis]) - old[i]))
+            if abs(float(a[axis]) - old[side]) > tol:
                 return None
             at[axis] = round(new[side], 5)
-            moved = moved or abs(new[side] - old[side]) > tol
+            moved = moved or abs(new[side] - old[side]) > 1e-3
         out[key] = dict(at, kind='point', u0=a['u'], v0=a['v'])       # u0, v0: reanchor writes it again
     from .features import num
     units = (doc.properties or {}).get('units') or 'mm'
@@ -1005,7 +1005,7 @@ def reattach(doc, view_id, old_size=None, old_idx=None):
         for el in sheet.get('elements') or []:
             if (el.get('bind') or {}).get('view') != view_id:
                 continue
-            how = _overall_again(doc, el, old_idx.extent, idx.extent) if old_idx is not None else None
+            how = _overall_again(doc, el, old_idx.extent, idx.extent, place['s']) if old_idx is not None else None
             if how:
                 report[how].append(el.get('id'))
                 continue
