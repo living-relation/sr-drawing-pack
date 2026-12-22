@@ -206,8 +206,9 @@ def bubble_spot(step, doc, el, x, y, radius=5.2, taken=(), blocked=(), bounds=No
     """Where a balloon's bubble goes for a leader tip at sheet (x, y) on view `el`: straight out from the view's
     middle through the tip, the first spot at least 8 mm out whose bubble covers no part of the view, no other
     balloon (`taken`: their (x, y, radius)), nothing inside a detail's circle and no `blocked` rectangle (title block,
-    BOM, rev table, captions), inside `bounds` (x0, y0, x1, y1); its leader crosses no blocked rectangle, balloon or leader. Turned up to half a circle when straight out is blocked; 14 mm straight out when nothing
-    is free within 60 mm."""
+    BOM, rev table, captions), inside `bounds` (x0, y0, x1, y1); its leader crosses no blocked rectangle, balloon or
+    leader. Straight out is turned, up to half a circle, when that gives a clearly shorter leader or the way is blocked;
+    14 mm straight out when nothing is free within 60 mm."""
     from .callouts import _cuts, _through, crosses
     geom = _geom(el)
     to_view, _to_sheet = _frame(doc, el, geom)
@@ -250,11 +251,14 @@ def bubble_spot(step, doc, el, x, y, radius=5.2, taken=(), blocked=(), bounds=No
         return any(_through(mine, o, radius + 1.0) or _through(o, mine, radius + 1.0)
                    or crosses(mine[:2], mine[2:], o[:2], o[2:]) for o in leaders)
 
-    # Straight out first; then turned a little more each way, so a bubble blocked below goes beside the drawing.
+    # The shortest leader wins, and each degree turned away from straight out counts as 0.2 mm more.
+    best = None
     for turn in (0, 25, -25, 50, -50, 75, -75, 100, -100, 135, -135, 180):
         a = math.radians(turn)
         ex, ey = dx * math.cos(a) - dy * math.sin(a), dx * math.sin(a) + dy * math.cos(a)
         for k in range(8, reach):
+            if best and k + abs(turn) * 0.2 >= best[0]:
+                break
             bx, by = x + ex * k, y + ey * k
             if covers_part(bx, by):
                 continue
@@ -270,8 +274,9 @@ def bubble_spot(step, doc, el, x, y, radius=5.2, taken=(), blocked=(), bounds=No
                 continue
             if tangled(bx, by):
                 continue
-            return float(bx), float(by)
-    return x + dx * 14.0, y + dy * 14.0
+            best = (k + abs(turn) * 0.2, float(bx), float(by))
+            break
+    return best[1:] if best else (x + dx * 14.0, y + dy * 14.0)
 
 
 def bom_key_of(doc, name):
