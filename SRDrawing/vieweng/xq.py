@@ -616,7 +616,7 @@ def _render(step, names, workers=None, mode='exact', styles=None, qualities=None
         if shape is None:  # the box was known; the build is not saved (a new size, or trimmed): read the model now
             shape, read_s, from_step, part_names = load_shape(step, sha)
             shape = _solids(shape)
-        # A detail view samples only the edges that come near its window (ADR-173).
+        # A detail view samples only the edges that come near its window (ADR-174).
         near = _near_rects(shape, *_basis(names[0])[1:], window, WINDOW_PAD_PX * size / res) if window else None
         # A cut shape (section) has no repeats; moved whole solids (exploded view, ADR-123) still do.
         repeated = None if given and not given.get('repeat') else \
@@ -2395,9 +2395,18 @@ def _near_rects(shape, right, up, window, pad):
     each grown by pad. An edge outside all of them is not drawn in the detail, and no line in the detail ends on it. The
     outermost edges (lowest u, lowest v) stay too: _clean_start measures from them."""
     import numpy as np
-    from OCP.TopAbs import TopAbs_EDGE
+    from OCP.BRep import BRep_Tool
+    from OCP.TopAbs import TopAbs_EDGE, TopAbs_VERTEX
     from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
     right, up = np.asarray(right, float), np.asarray(up, float)
+    corners = []
+    explorer = TopExp_Explorer(shape, TopAbs_VERTEX)
+    while explorer.More():
+        p = BRep_Tool.Pnt_s(_cast(TopoDS, 'Vertex')(explorer.Current()))
+        corners.append((p.X(), p.Y(), p.Z()))
+        explorer.Next()
+    corners = np.array(corners, float).reshape(-1, 3)
     rects = []
     explorer = TopExp_Explorer(shape, TopAbs_EDGE)
     while explorer.More():
@@ -2407,9 +2416,10 @@ def _near_rects(shape, right, up, window, pad):
     first = np.r_[mid - half, mid + half]
     rects = np.array(rects, float).reshape(-1, 4)
     near = rects[_rects_meet(rects, first[None] + (-pad, -pad, pad, pad))]
+    # A curved edge's box is roomy, so the lowest corner point says how low an edge's box must reach to matter.
     far = np.inf
-    edge = [(rects[:, 0].min(), -far, rects[:, 0].min(), far), (-far, rects[:, 1].min(), far, rects[:, 1].min())]
-    return right, up, np.unique(np.vstack([first[None], near, edge]), axis=0) + (-pad, -pad, pad, pad)
+    edge = [(-far, -far, float((corners @ right).min()), far), (-far, -far, far, float((corners @ up).min()))] if len(corners) else []
+    return right, up, np.unique(np.vstack([first[None], near] + ([edge] if edge else [])), axis=0) + (-pad, -pad, pad, pad)
 
 
 def _flat_box(box, right, up):
@@ -4048,7 +4058,7 @@ def _clean_start(lines, boxes, px):
 def _near_window(lines, boxes, window, pad):
     """The lines of a detail view that come near its window, and those one of them may end on or run along. The rest
     are cut off by its boundary anyway; tidying a long part's every edge at the detail's fine step took most of
-    the time (ADR-173)."""
+    the time (ADR-174)."""
     import numpy as np
     if not lines:
         return lines
