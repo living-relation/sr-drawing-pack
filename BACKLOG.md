@@ -161,7 +161,7 @@
 - 2026-12-02 (ADR-089): leaders still cross on AOI; untangle them (swap balloon slots when two leaders cross) and move each tip from inside the face onto the part's own visible line.
 - 2026-12-02 (ADR-089): balloon rows are tied to STEP solids by component name; tie by Fusion occurrence path instead once the STEP export carries it.
 - 2026-12-02 (ADR-085): one balloon per item per sheet for small parts on the exploded install-step sheets.
-- 2026-12-02 (ADR-090): read the vault's current rev into the component records so the drawing checks can also say which rev the name should not carry; offer a one-click rename in Fusion from the drawing checks.
+- 2026-12-02 (ADR-090): read the vault's current rev into the component records so the drawing checks can also say which rev the name should not carry. (One-click rename: built, ADR-169.)
 - 2026-12-02 (ADR-090): FH-200 test model: rename FH-201..204 without `_revA`, give FH-200 a description, and name the `COMPOUND` part (70 x 47 x 15 mm) in Fusion (Daniel).
 - [closed 2026-12-09, superseded by ADR-108: asmplan retired] 2026-12-02 (ADR-091): plan finder: split steps over about 12 parts into sub-steps; read Fusion joints and the grounded component to override guesses; captured parts such as FH-200's O-ring under the strut leg; wires and crimp terminals should follow their harness, not be guessed one by one.
 - [closed 2026-12-09, ADR-109: `part_type` in the record] 2026-12-04 (ADR-092): the Part type is not in the hand-over record, so the vault does not know it. ADR-087 (which machine file a made part gets) will need it there: add a `part_type` key to docs/engine/handover-schema.md and the EasyPDM fork's upload together.

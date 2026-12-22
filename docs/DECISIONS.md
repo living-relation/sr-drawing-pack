@@ -2773,6 +2773,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     once a day while Fusion stays open.
   - The files change only after Fusion and every Python running from the clone (editor, sheet build) are closed, by a
     fast-forward only. The next Fusion start loads the new version.
+  - Just before that it downloads once more, so a version released while Fusion was open needs one restart, not two.
+    Offline at that moment: it applies the last download. (Added the same day.)
   - The editor's server ends a minute after its page closes (`drawing_editor/server.py` `PageWatch`), so it cannot hold
     an update up. Never during a command; changes left unsaved are kept for 12 hours. (Added the same day: the server used
     to run until Windows restarted.)
@@ -2838,7 +2840,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: handbuilt-cad changes these rules, or cut lengths can be read from Fusion itself.
 
 ## ADR-162: Save to vault guesses the part type, browses for files, and shows its answer in the window (2026-12-21, Daniel)
-- Status: Accepted. Built: `srdp_lifecycle/partguess.py`, `drawing_editor/filedialog.py`, `vieweng/features3d.py`
+- Status: Accepted; the type list and the guess are replaced by ADR-166. Built: `srdp_lifecycle/partguess.py` (removed), `drawing_editor/filedialog.py`, `vieweng/features3d.py`
   (`flat_thickness`), the editor page.
 - Context: Daniel, 2026-12-21, on PRT-0033: "choices are too limited. should be able to guess this from the model, too.
   this is an mjf 3d printed part"; "never ask user to type in file path like this. you must allow them to browse for
@@ -2942,6 +2944,28 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_detail_sharp.py`; `tests/test_sheets_projection_detail.py`, `tests/test_threads_and_linked_views.py`.
 - Reopen if: a detail must show something its parent's model does not have.
 
+## ADR-166: One universal Part; the process is a drawing note (2026-12-21, Daniel, E8a)
+- Status: Accepted. Built: `srdp_lifecycle/processnote.py`, `package.py`, `sheet2d/model.py`, the editor's Sheet tab and
+  Save to vault window. sparkCAD's side is its own change (migration 0231).
+- Context: Daniel, 2026-12-21: "Parts can be anything ... we do have multi-axis CNC machines"; "use one universal part
+  number for everything and the user can input the processes into the drawing notes". He picked E8 a: yes, plus one files
+  question.
+- Decision:
+  - **Types:** Part, Assembly, Cable. The process types (laser, plasma, router, tube laser, MJF, FFF, other) are gone; an
+    old pick reads as Part. A type list shows only when sparkCAD offers more than one type, so either side can ship first.
+  - **Process note:** a numbered note that starts with PROCESS. SR Drawing puts the model's best clue on a new part
+    drawing; the engineer edits it on the Sheet tab, in Save to vault or as a note on the sheet. No clue, no note. Sheet
+    metal and weldment drawings keep their own notes.
+  - **Tolerance:** a 3D print process there prints ISO 2768-c, else m. The note decides, not a type.
+  - **Shop files, one question:** attached, coming later, or not needed. Any file kind. Coming later keeps a pending flag
+    in sparkCAD.
+  - Every part needs a drawing.
+- Supersedes: the type list and guess of ADR-162, the Part type pick of ADR-092 and ADR-109 for parts, Q6a's files per type.
+- Rejected: adding Machined to the list (the list would always be short of something); a free text type (no drawing prints
+  it).
+- Tests: `tests/test_part_guess_and_browse.py`, `tests/test_part_type_and_own_python.py`, `tests/test_lifecycle_package.py`.
+- Reopen if: the shop needs to filter parts by process rather than by the files they carry.
+
 ## ADR-167: Centre marks are a small cross inside the circle (2026-12-21, Daniel)
 - Status: Accepted. Built: `sheet2d/canvas.py` (`draw_center_mark`), `viewsheet.py`, `render.py`.
 - Context: Daniel, 2026-12-21: "need to make circle center marks and lines smaller. they take up too much space in the view.
@@ -2952,3 +2976,39 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Supersedes: the size and line of the centre marks in ADR-121 and the "ISO 128 centre mark" of ADR-135's smart dimension.
 - Tests: `tests/test_center_marks.py`. Render: project files `renders/2026-12-21-center-marks/`.
 - Reopen if: handbuilt-cad changes rule 15.
+
+## ADR-168: Inch drawings of 3D-printed parts print ISO 2768-c in inches (2026-12-21, Daniel)
+- Status: Accepted. Built: `sheet2d/annotate.py` (`iso2768_inch`, `uses_iso2768`), `sheet2d/canvas.py` (`tol_height`).
+- Context: Daniel, 2026-12-21: anything that changes the template comes from handbuilt-cad and syncs here. Its 0080
+  (DRAWING-RULES 43, 58) gives inch drawings of printed parts their own block. Here they printed the machined rows
+  (.XXX ±.005), tighter than a printed part is held to on a metric drawing.
+- Decision: an inch drawing whose part is 3D printed prints the class c rows with sizes in inches to 2 decimals and
+  tolerances to 3; angle tolerances stay. The heading says `(IN INCHES)`, so the units check reads it as inches. Such a
+  drawing has no rows by decimals. An engineer's own rows, angle or text still win. Machined parts and assemblies keep
+  `.X`, `.XX`, `.XXX`.
+- The block's rows are longer in inches, so a table whose rows run a little past the box prints slightly smaller (2.0 mm
+  at least, 2.2 mm normally) before any row wraps.
+- Supersedes: in ADR-150, "inch drawings print rows by decimals" for 3D-printed parts only.
+- Tests: `tests/test_details_tables_tiers.py`. Render: project files `renders/2026-12-21-printed-inch-block/`.
+- Reopen if: handbuilt-cad changes rule 43 or 58.
+
+## ADR-169: SR Drawing renames the Fusion design, the engineer approves (2026-12-21, Daniel)
+- Status: Accepted. Built: `srdp_lifecycle/naming.py`, `rename_dialog.py`, `lifecycle_fusion.rename`, `drawing_job.py`.
+- Context: Daniel, 2026-12-21, on a design named "poop": "make it mostly automatic, so engineer just approves the change. But
+  can see that the vault part number is getting used to rename it. What about getting a proper description on it too".
+- Decision:
+  - **When:** right after the click on SR Drawing, before the STEP is written, and only when a name breaks ADR-090. So the
+    model, drawing, BOM and vault all carry the new name from the start.
+  - **Window:** name now, vault part number (read only), description (editable), new name. **Rename** or **Not now**.
+    Not now still makes a draft; Save to vault stays refused. Several parts of one design share one table.
+  - **Description:** from Fusion's Description, the component's name, or its one part or body, turned generic to specific
+    ("motor bracket" gives BRACKET, MOTOR), without process, material and revision words. If nothing names a part, the box
+    is empty and must be filled in; none is made up, and the old name is refused when it says nothing.
+  - **Written to Fusion:** the file name, then Part Number and Description. The order matters: a file rename makes Fusion
+    reload those two fields, so values written just before it are lost (seen live).
+  - A linked part is renamed from its own design. A bought part is not renamed.
+- Checked live 2026-12-21, Fusion 2707.1.38, throwaway files: the open design shows the new name in about 0.2 s; an assembly
+  that uses the part shows the new name, number and description, also after closing and opening again.
+- Rejected: a Rename button in the editor (it runs outside Fusion, and the STEP would already carry the old name).
+- Tests: `tests/test_rename_in_fusion.py`.
+- Reopen if: Fusion links files by name, or the suggested descriptions are mostly retyped.

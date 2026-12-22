@@ -163,6 +163,7 @@ function draw() {
   rtFill();
   part();
   list();
+  processRows();
   sheetMetal();
   status();
   editorWindow();
@@ -1410,7 +1411,7 @@ function vaultPanel() {
   });
 }
 
-// The ticks follow the part type (G9a): filled when the dialog opens and again when the part type changes.
+// The outputs to send: filled when the dialog opens and again when the part type changes.
 function vaultRoles() {
   var v = scene.vault;
   $('vault-roles').innerHTML = v.roles.map(function (r) {
@@ -1433,35 +1434,85 @@ function browse(what, picked) {
   });
 }
 
-var attached = {};   // maker files picked in Save to vault: role -> full path
+var attached = [];   // full paths of the shop files added in Save to vault
 
 function vaultAttach() {
-  $('vault-attach').innerHTML = scene.vault.attach.map(function (r) {
-    var path = attached[r[0]] || '';
-    return '<div class="attach-row"><span>' + esc(r[1]) + '</span><span class="attach-name' + (path ? '' : ' muted') +
-      '" title="' + esc(path) + '">' + (path ? esc(path.split(/[\\/]/).pop()) : 'No file (optional)') + '</span>' +
-      '<button type="button" data-browse="' + esc(r[0]) + '">Browse&hellip;</button>' +
-      '<button type="button" data-drop="' + esc(r[0]) + '"' + (path ? '' : ' hidden') + '>Remove</button></div>';
-  }).join('') + '<p id="vault-attach-msg" class="bad"></p>';
+  $('vault-attach').innerHTML = attached.map(function (path, i) {
+    return '<div class="attach-row"><span class="attach-name" title="' + esc(path) + '">' +
+      esc(path.split(/[\\/]/).pop()) + '</span><button type="button" data-drop="' + i + '">Remove</button></div>';
+  }).join('');
+  $('vault-attach-msg').textContent = '';
 }
 
+$('vault-add-file').addEventListener('click', function () {
+  browse('shop_file', function (path) {
+    if (attached.indexOf(path) < 0) attached.push(path);
+    vaultAttach();
+    if (scene.vault.shop_files.answer === 'attached') vaultShop(); else shopAnswer('attached');
+  });
+});
 $('vault-attach').addEventListener('click', function (e) {
-  var role = e.target.getAttribute('data-browse'), drop = e.target.getAttribute('data-drop');
-  if (role) browse(role, function (path) { attached[role] = path; vaultAttach(); });
-  if (drop) { delete attached[drop]; vaultAttach(); }
+  var i = e.target.getAttribute('data-drop');
+  if (i === null) return;
+  attached.splice(+i, 1);
+  vaultAttach();
+  vaultShop();
 });
 
-function partTypeNotes() {
-  var v = scene.vault;
-  $('vault-guess').textContent = v.guess ? 'Guessed from the model: ' + v.guess + '. Change it if that is wrong.' : '';
-  $('vault-material').textContent = v.material_warning;
+// The one question before Submit (E8a, ADR-166): sparkCAD keeps Submit locked until it is answered.
+var SHOP_NOTES = {
+  '': 'Pick one before you submit in sparkCAD.',
+  attached: 'No file added here. That is fine when it is already in the vault.',
+  later: 'sparkCAD marks the part not production-ready until the files are in.',
+  none: ''
+};
+
+function vaultShop() {
+  var s = scene.vault.shop_files;
+  $('vault-shop').hidden = !s;
+  if (!s) return;
+  $('vault-shop-choices').innerHTML = s.choices.map(function (c) {
+    return '<label><input type="radio" name="shop-files" value="' + esc(c[0]) + '"' + (c[0] === s.answer ? ' checked' : '') +
+      '> ' + esc(c[1]) + '</label>';
+  }).join('');
+  $('vault-shop-note').textContent = s.answer === 'attached' && attached.length ? '' : SHOP_NOTES[s.answer];
 }
 
-function partTypeChanged() {
-  run('set_part_type', {part_type: $('vault-part-type').value}, function () {
-    vaultRoles();
-    partTypeNotes();
+function shopAnswer(value) {
+  run('set_shop_files', {answer: value}, vaultShop);
+}
+
+$('vault-shop-choices').addEventListener('change', function (e) { shopAnswer(e.target.value); });
+
+// How the part is made is a note on the drawing, never a list to pick from. Shown on the Sheet tab and in Save to vault.
+function processRows() {
+  var p = scene.process;
+  $('vault-material').textContent = scene.vault ? scene.vault.material_warning : '';
+  Array.prototype.forEach.call(document.querySelectorAll('.process-row'), function (row) {
+    row.hidden = !p;
+    if (!p) return;
+    var input = row.querySelector('[data-process]'), use = row.querySelector('[data-suggest]');
+    if (input !== document.activeElement) input.value = p.text;
+    input.disabled = p.own;
+    use.hidden = !p.suggested;
+    use.textContent = 'Use "' + p.suggested + '"';
+    row.querySelector('[data-why]').textContent = p.own ? 'This is a note on the sheet. Double-click it there to change it.' :
+      p.suggested ? 'Suggested from the model: ' + p.why + '.' : '';
   });
+}
+
+Array.prototype.forEach.call(document.querySelectorAll('.process-row'), function (row) {
+  row.querySelector('[data-process]').addEventListener('change', function (e) {
+    e.target.blur();
+    run('set_process', {text: e.target.value});
+  });
+  row.querySelector('[data-suggest]').addEventListener('click', function () {
+    run('set_process', {text: scene.process.suggested});
+  });
+});
+
+function partTypeChanged() {
+  run('set_part_type', {part_type: $('vault-part-type').value}, vaultRoles);
 }
 
 function openVault() {
@@ -1474,10 +1525,11 @@ function openVault() {
       return '<option value="' + esc(p[0]) + '">' + esc(p[1]) + '</option>';
     }).join('');
     $('vault-part-type').value = v.part_type;
-    partTypeNotes();
+    $('vault-type-row').hidden = v.part_types.length < 2;
     vaultRoles();
-    attached = {};
+    attached = [];
     vaultAttach();
+    vaultShop();
     vaultMessage(v.blocked.length ? 'This cannot be saved to the vault yet. Fix it in Fusion, save the design, then ' +
       'click SR Drawing again.\n' + v.blocked.join('\n') : '', true);
     vaultBusy(false);
@@ -1498,14 +1550,13 @@ function vaultBusy(busy, done) {
 }
 
 function saveToVault() {
-  var wanted = [], attachments = {};
+  var wanted = [];
   Array.prototype.forEach.call(document.querySelectorAll('[data-role]'), function (b) {
     if (b.checked) wanted.push(b.getAttribute('data-role'));
   });
-  Object.keys(attached).forEach(function (role) { attachments[role] = attached[role]; wanted.push(role); });
   vaultMessage('Saving to the vault\u2026');
   vaultBusy(true);
-  run('save_to_vault', {wanted: wanted, attachments: attachments}, function (r) {
+  run('save_to_vault', {wanted: wanted, shop_files: attached}, function (r) {
     say(esc(r.vault.message) + ' &middot; package folder: ' + esc(r.vault.folder));
     var sent = r.vault.uploaded;
     vaultMessage((sent ? 'Saved to the vault: ' : 'Not saved to the vault: ') +

@@ -73,7 +73,8 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
   sizes go in dimensioned assembly sections and details, never separate part sheets (ADR-034).
 - Block tolerance (ADR-150, ADR-155): metric drawings print ISO 2768-1 (`m`, or `c` for 3D-printed Part types) and
   that class's rows;
-  inch drawings print `.X ±.1`, `.XX ±.01`, `.XXX ±.005`, angles ±1°. Anything tighter goes on that dimension's own
+  inch drawings of 3D-printed parts print the class c rows in inches (ADR-168); every other
+  inch drawing prints `.X ±.1`, `.XX ±.01`, `.XXX ±.005`, angles ±1°. Anything tighter goes on that dimension's own
   tolerance. Each dimension shows the default decimals or more or fewer, as the user sets it; hole tables per row or
   per table (ADR-038).
 - Part drawing's Dimensions sheet (ADR-160): named ordinates from each view's lower left 0,0, one callout per hole size,
