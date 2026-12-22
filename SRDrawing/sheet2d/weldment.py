@@ -1,6 +1,6 @@
 """Weldment drawings (ADR-161; handbuilt-cad DRAWING-RULES 87-97): an assembly the engineer marks as welded.
 
-    tolerance block   ISO 13920-BF with its rows (92)
+    tolerance block   the one simple block with the weldment values (92, ADR-211; annotate.block_text)
     cut list          the BOM table prints ITEM, QTY, DESCRIPTION, MATERIAL / STOCK, LENGTH and both cut angles (93);
                       MATERIAL says SEE CUT LIST; the BOM data itself does not change
     weld symbols      ISO 2553:2019 system B: below the reference line = arrow side, above = other side (87-90)
@@ -28,7 +28,6 @@ PROCESSES = {'135': 'MAG', '141': 'TIG'}
 KINDS = {'fillet': 'Fillet', 'square': 'Square butt', 'V': 'V butt', 'bevel': 'Bevel butt'}
 SIDES = {'arrow': 'Arrow side', 'other': 'Other side', 'both': 'Both sides'}
 LETTERS = ('z', 'a', 's')
-TOL_B = ((2, 30, 1), (30, 120, 2), (120, 400, 2), (400, 1000, 3), (1000, 2000, 4))
 HEADS = ('ITEM', 'QTY', 'DESCRIPTION', 'MATERIAL / STOCK', 'LENGTH', 'ANGLE 1', 'ANGLE 2')
 COLS = (10, 9, 50, 60, 21, 16, 16)              # as wide as the BOM it stands in for
 COLS_COMPACT = (9, 8, 39, 40, 16, 14, 14)
@@ -136,26 +135,6 @@ def table(props):
 
 
 # ---------------------------------------------------------------- tolerance block, material, notes
-def tol_text(props):
-    if data_of(props) is None:
-        return None
-    if not props.get('units'):
-        return '\n'.join(['UNITS NOT SET: SEE MODEL', 'WELDED ASSEMBLY: ISO 13920-BF',
-                          '  ANGLE AND FLATNESS ROWS ARE BY LENGTH: SEE MODEL UNITS', 'INTERPRET PER ASME Y14.5-2018'])
-    if units_key(props.get('units')) == 'mm':
-        lin = ['%d-%d ±%d' % r for r in TOL_B]
-        return '\n'.join(['DIMENSIONS ARE IN MILLIMETERS', 'WELDED ASSEMBLY: ISO 13920-BF', '  ' + '  '.join(lin[:3]),
-                          '  ' + '  '.join(lin[3:]), "  ANGLES: TO 400 ±45'  TO 1000 ±30'",
-                          '  FLATNESS (F): TO 120 1.0  TO 400 1.5', 'INTERPRET PER ASME Y14.5-2018'])
-
-    def i(v):
-        return ('%.2f' % (v / IN)).lstrip('0')
-    lin = ['%s-%s ±%s' % (i(a), i(b), i(v)) for a, b, v in TOL_B]
-    return '\n'.join(['DIMENSIONS ARE IN INCHES', 'WELDED ASSEMBLY: ISO 13920-BF', '  ' + '  '.join(lin[:2]),
-                      '  ' + '  '.join(lin[2:4]), '  ' + lin[4], "  ANGLES: TO %s ±45'  TO %s ±30'" % (i(400), i(1000)),
-                      '  FLATNESS (F): TO %s %s  TO %s %s' % (i(120), i(1.0), i(400), i(1.5)), 'INTERPRET PER ASME Y14.5-2018'])
-
-
 def _generated(props):
     _label, process, quality = _material(data_of(props))
     return [
@@ -163,8 +142,7 @@ def _generated(props):
                    'SIDE.'),
         ('sizes', 'FILLET SIZES z ARE LEG LENGTH%s. PROCESS NUMBERS PER ISO 4063 (%s = %s). WELD QUALITY %s.' % (
             '' if units_key(props.get('units') or 'mm') == 'in' else ', a THROAT', process, PROCESSES[process], quality)),
-        ('tol', 'GENERAL TOLERANCES FOR THE WELDED ASSEMBLY ISO 13920-BF (TOLERANCE BLOCK). EACH ITEM HAS ITS OWN PIECE '
-                'DRAWING.'),
+        ('tol', 'GENERAL TOLERANCES FOR THE WELDED ASSEMBLY: SEE TOLERANCE BLOCK. EACH ITEM HAS ITS OWN PIECE DRAWING.'),
         ('cut', 'CUT LIST: LENGTH = LONG POINT TO LONG POINT. ANGLE = CUT ANGLE FROM SQUARE (0° = SQUARE).'),
         ('bolted', 'PARTS BOLTED ON AFTER WELDING ARE SHOWN ON THE PARENT ASSEMBLY DRAWING, NOT HERE.'),
     ]

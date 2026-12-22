@@ -36,7 +36,7 @@ editor. Every step in between is automatic and runs in a fixed order; none of th
 
 When the drawing is ready, press **Save to vault** in the editor. Every part is one **Part** (ADR-166):
 the **Process note** says how it is made. SR Drawing suggests it from the model ("PROCESS: MJF, PA12"); accept it or type any
-process. It prints on sheet 1, and a 3D print process there prints the looser ISO 2768-c tolerance. Answer the **Shop files**
+process. It prints on sheet 1, and the tolerance block takes that process's values (a 3D print is looser than a milled part). Answer the **Shop files**
 question: attached (add them with **Add file**, any kind), coming later, or not needed. Tick the outputs and press
 **Save to vault**. After a save sparkCAD opens in the browser on that
 item (ADR-170): check it in there, then submit it. **Open in sparkCAD** in the window opens it again.

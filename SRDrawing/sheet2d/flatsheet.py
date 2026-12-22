@@ -17,6 +17,7 @@ import math
 
 from . import gauges as G
 from . import sheetmetal as SM
+from .canvas import DIM_GAP
 from .features import DIA, num
 from .font import text_width_mm
 
@@ -166,7 +167,7 @@ def _ordinate_row(sh, side, box, base, values, scale, units):
     for v, c, pos in zip(values, where, spread(where, ORD_STEP)):
         t = num(v, units)
         longest = max(longest, text_width_mm(t, ORD_H))
-        pts = [(c, edge + sg * 1.2), (c, at - sg * 5.0), (pos, at - sg * 1.5), (pos, at)]
+        pts = [(c, edge + sg * DIM_GAP), (c, at - sg * 5.0), (pos, at - sg * 1.5), (pos, at)]
         if side in ('left', 'right'):
             pts = [(p[1], p[0]) for p in pts]
             sh.pl(pts, 'dim')

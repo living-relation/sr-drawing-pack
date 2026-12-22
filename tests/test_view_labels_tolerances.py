@@ -266,12 +266,13 @@ def test_redundant_dimension_tolerance_warns():
     assert any('dimension d tolerance matches the block' in w for w in warnings)
 
 
-def test_dimension_arrows_and_rotated_text():
+def test_dimension_arrows_and_level_text():
+    # the value is level and in the middle of its line, also on a vertical dimension (ADR-211; test_dimension_style.py)
     sh = Sheet()
     draw_dimension(sh, {'x1': 10, 'y1': 10, 'x2': 10, 'y2': 50, 'orient': 'v', 'offset': 8}, '40')
     assert sum(1 for it in sh.items if it[0] == 'tri') == 2
     text = [it for it in sh.items if it[0] == 'tx'][0]
-    assert text[7] == 90.0 and text[1] < 2.0
+    assert text[7] == 0 and (text[1], text[2]) == (2.0, 30.0)
 
 
 def test_sample_follows_the_rules(tmp_path):

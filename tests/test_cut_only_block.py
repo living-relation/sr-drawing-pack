@@ -18,9 +18,9 @@ def test_the_note_says_how_it_is_cut(note, cut):
 
 def test_printed_words_match_handbuilt_cad():
     for note in ('MULTIJET', 'Printed part', '3D-printed', 'PA-12'):
-        assert A.iso2768_class({'process': note}) == 'c', note
+        assert P.kind(note) == 'printed', note
     for note in ('blueprint', 'SLAB', 'PA120', 'reprinted'):
-        assert A.iso2768_class({'process': note}) == 'm', note
+        assert P.kind(note) == '', note
 
 
 @pytest.fixture
@@ -41,31 +41,29 @@ def _drawing(units, note, views=('front', 'top')):
     return DrawingDocument.from_dict(doc)
 
 
-def test_a_plasma_cut_plate_prints_the_plasma_row(plate):
+def test_a_plasma_cut_plate_prints_the_plasma_values(plate):
     doc = _drawing('in', 'PROCESS: PLASMA CUT, A36')
     assert thinnest_mm(doc) == pytest.approx(6.35)
     assert A.block_text(props_with_process(doc)).split('\n') == [
-        'DIMENSIONS ARE IN INCHES', 'SHEET METAL TOLERANCES (T > .13):', '  CUT FEATURES (PLASMA)      ±.030', A.ASME_LINE]
+        'DIMENSIONS ARE IN INCHES', 'TOLERANCES:', '  .X    ±.1', '  .XX   ±.03', '  .XXX  ±.030', '  ANGLES ±1°', A.ASME_LINE]
     assert '±0.8' in A.block_text(props_with_process(_drawing('mm', 'PROCESS: PLASMA CUT')))
     assert '±.015' in A.block_text(props_with_process(_drawing('in', 'PROCESS: LASER CUT')))     # thick: never tighter
-    assert '.XXX' in A.block_text(props_with_process(_drawing('in', 'PROCESS: LASER CUT, CNC MACHINED')))
+    assert '±.005' in A.block_text(props_with_process(_drawing('in', 'PROCESS: LASER CUT, CNC MACHINED')))
 
 
-def test_no_thickness_known_keeps_the_machined_rows(plate):
-    doc = _drawing('in', 'PROCESS: PLASMA CUT', views=('front',))
-    assert thinnest_mm(doc) is None and '.XXX' in A.block_text(props_with_process(doc))
+def test_no_thickness_known_keeps_the_thin_value(plate):
+    doc = _drawing('in', 'PROCESS: LASER CUT', views=('front',))
+    assert thinnest_mm(doc) is None and '±.005' in A.block_text(props_with_process(doc))
 
 
 def test_the_engineers_own_rows_and_angle_win(plate):
     props = props_with_process(_drawing('in', 'PROCESS: LASER CUT'))
-    assert '.XX' in A.block_text(dict(props, tol_tiers=[{'decimals': 2, 'value': 0.02}]))
+    assert A.block_text(dict(props, tol_tiers=[{'decimals': 2, 'value': 0.02}])).split('\n')[2:4] == ['  .XX   ±.02', '  ANGLES ±1°']
     assert 'ANGLES ±0.5°' in A.block_text(dict(props, tol_angle=0.5))
 
 
 def test_unread_units_print_no_length_rows():
-    from sheet2d.gauges import sheet_tol_block
-    from sheet2d.weldment import tol_text
-    for text in (sheet_tol_block(None, 3.0, 'plasma'), sheet_tol_block(None, 3.0, 'plasma', bends=False),
-                 tol_text({'weldment': {'on': True}})):
+    for props in ({'process': 'PLASMA CUT', 'thin_mm': 3.0}, {'weldment': {'on': True}}):
+        text = A.block_text(props)
         assert text.startswith('UNITS NOT SET: SEE MODEL') and text.endswith(A.ASME_LINE)
         assert 'INCHES' not in text and '±.' not in text

@@ -12,11 +12,10 @@ Rules (Daniel, Nov 22 2026):
   when it differs from the sheet scale.
 - Detail views are never added by the engine. It may only suggest one
   (see suggest.py); the engineer decides.
-- The block (title-block) tolerance: inch drawings set it by the number of
-  decimals on a dimension (.X / .XX / .XXX). Metric drawings print the
-  ISO 2768-1 general tolerances instead, class m (machined metal parts, assemblies)
-  or c (printed parts, machined plastic and wood), with that class's rows (ADR-150, ADR-155). Tiers set on the drawing (set_tolerance_tiers) still print as
-  rows in either unit. The block prints in its own box in the title block.
+- The block (title-block) tolerance goes by the number of decimals on a
+  dimension (.X / .XX / .XXX; metric X.X / X.XX), with the values of the way
+  the part is made (ADR-211). Tiers set on the drawing (set_tolerance_tiers)
+  print as its rows instead. The block prints in its own box beside the title block.
 - A dimension that follows the block tolerance prints no tolerance text.
   A tolerance set on one annotation prints only when it differs from the
   block tolerance for that dimension's decimals.
@@ -47,47 +46,8 @@ _FIT_SHAFT = r'(a|b|c|cd|d|e|ef|f|fg|g|h|js|j|k|m|n|p|r|s|t|u|v|x|y|z|za|zb|zc)'
 HOLE_TOL_SHOW = ('note', 'callout', 'both')
 
 
-# Inch rows only. A metric drawing has no default rows: it prints ISO 2768-1 (ADR-150), which covers angles too.
-DEFAULT_TIERS = {
-    'in': [{'decimals': 1, 'value': 0.1}, {'decimals': 2, 'value': 0.01}, {'decimals': 3, 'value': 0.005}],
-}
 DEFAULT_ANGLE_TOL = 1.0
-ISO_LINE = 'GENERAL TOLERANCES ISO 2768-%s:'
-ISO_LINE_INCH = 'GENERAL TOLERANCES ISO 2768-%s (IN INCHES):'
-# ISO 2768-1:1989 tables 1 to 3, classes m and c, in mm: linear sizes, angles by the shorter leg, external radii and
-# chamfer heights. The rows print so the reader needs no copy of the standard (ADR-155, from handbuilt-cad
-# DRAWING-RULES 58).
-ISO2768_ROWS = {
-    'm': {'lin': ('0.5-3 \u00b10.1', '>3-6 \u00b10.1', '>6-30 \u00b10.2', '>30-120 \u00b10.3', '>120-400 \u00b10.5',
-                  '>400-1000 \u00b10.8'),
-          'ang': ('\u226410 \u00b11\u00b0', ">10-50 \u00b130'", ">50-120 \u00b120'", ">120-400 \u00b110'", ">400 \u00b15'"),
-          'rad': ('0.5-3 \u00b10.2', '>3-6 \u00b10.5', '>6 \u00b11.0')},
-    'c': {'lin': ('0.5-3 \u00b10.2', '>3-6 \u00b10.3', '>6-30 \u00b10.5', '>30-120 \u00b10.8', '>120-400 \u00b11.2',
-                  '>400-1000 \u00b12.0'),
-          'ang': ("\u226410 \u00b11\u00b030'", '>10-50 \u00b11\u00b0', ">50-120 \u00b130'", ">120-400 \u00b115'",
-                  ">400 \u00b110'"),
-          'rad': ('0.5-3 \u00b10.4', '>3-6 \u00b11.0', '>6 \u00b12.0')},
-}
-_BAND = re.compile('^([>\u2264]?)([\\d.]+)(?:-([\\d.]+))? \u00b1(.+)$')
-
-
-def iso2768_inch(cls):
-    """The class's rows with every length turned into inches: size ranges to 2 decimals, tolerances to 3. Angle
-    tolerances are not lengths and stay. Still the standard's own table (handbuilt-cad `dwg.iso2768_inch`, ADR-168)."""
-    def inch(mm, places):
-        return ('%.*f' % (places, float(mm) / 25.4)).lstrip('0')
-
-    def row(text, length=True):
-        pre, a, b, tol = _BAND.match(text).groups()
-        band = pre + inch(a, 2) + ('-' + inch(b, 2) if b else '')
-        return '%s \u00b1%s' % (band, inch(tol, 3) if length else tol)
-    rows = ISO2768_ROWS[cls]
-    return {'lin': tuple(row(t) for t in rows['lin']), 'ang': tuple(row(t, False) for t in rows['ang']),
-            'rad': tuple(row(t) for t in rows['rad'])}
-
-
 ASME_LINE = 'INTERPRET PER ASME Y14.5-2018'
-# sparkCAD part types (srdp_lifecycle.package.SEED_PART_TYPES) printed on a 3D printer get the coarse class.
 PRINTED_PART_TYPES = ('print_mjf', 'print_fff', 'printed')      # picks kept in drawings made before ADR-166
 
 
@@ -115,51 +75,51 @@ def normalize_tiers(tiers):
     return [{'decimals': d, 'value': out[d]} for d in sorted(out)]
 
 
+def _made(props):
+    """(process note, material, thickness of a cut, angle tolerance) the block's values follow, or None when the block
+    has no rows: no unit read, a harness, or a sheet metal part drawn as modeled. A sheet metal part names its cut and,
+    when bent, the press brake; a weldment names welding (handbuilt-cad DRAWING-RULES 58, 77, 92)."""
+    from .sheetmetal import block_facts
+    from .weldment import data_of
+    if not props.get('units'):
+        return None
+    note = str(props.get('process') or '')
+    part_type = str(props.get('part_type') or '').strip().lower()
+    if not note and (part_type in PRINTED_PART_TYPES or part_type.startswith('print_')):
+        note = '3D PRINTED'     # a drawing made before the process note (ADR-166) keeps its printed part type
+    sheet = block_facts(props)
+    if sheet is not None:
+        if sheet.get('override'):
+            return None
+        words = [sheet['cut'] or ''] + (['press_brake'] if sheet['bends'] else []) + [note]
+        return ', '.join(w for w in words if w), props.get('material'), sheet['t_mm'], sheet['angle']
+    if data_of(props) is not None:
+        return ', '.join(w for w in ('weldment', note) if w), props.get('material'), None, None
+    if P.kind(note) == 'harness':
+        return None
+    return note, props.get('material'), props.get('thin_mm') if P.cut_process(note) else None, None
+
+
 def block_tiers(props):
-    """The tiers in force for a drawing: its own, else the defaults for its units. A metric drawing, or one whose
-    unit is not read yet, has none of its own: [] (ISO 2768 or nothing prints instead, ADR-150)."""
-    tiers = props.get('tol_tiers')
-    if props.get('sheet_metal') or props.get('weldment'):
-        return []               # the sheet metal block has no rows by decimals (ADR-158)
-    if tiers:
-        return normalize_tiers(tiers)
-    if uses_cut_block(props):
+    """The rows in force for a drawing: its own, else the ones for how it is made (ADR-211): inches .X, .XX and .XXX;
+    millimetres X.X and X.XX, which hold the .XX and .XXX values. [] when the unit is not read yet and for a harness."""
+    if props.get('tol_tiers'):
+        return normalize_tiers(props['tol_tiers'])
+    made = _made(props)
+    if made is None:
         return []
-    if not props.get('units') or shop_kind(props) or uses_iso2768(props):
-        return []
-    return [dict(t) for t in DEFAULT_TIERS.get(units_key(props.get('units')), [])]
+    rows = P.dec_rows(*made[:3])
+    if units_key(props.get('units')) == 'in':
+        return [{'decimals': d + 1, 'value': v} for d, v in enumerate(rows)]
+    return [{'decimals': 1, 'value': P.mm_value(rows[1])}, {'decimals': 2, 'value': P.mm_value(rows[2])}]
 
 
-def iso2768_class(props):
-    """ISO 2768-1 class of a drawing: 'c' when the process note says 3D printed (ADR-166; an older drawing with no
-    process note: its printed part type) and for a machined plastic or wood part (ADR-208), else 'm' (machined metal
-    parts, assemblies)."""
-    kind = P.kind(props.get('process'))
-    if kind == 'printed' or (kind == 'machined' or not props.get('process')) and P.is_soft(props.get('material')):
-        return 'c'
-    if props.get('process'):
-        return 'm'
-    pt = str(props.get('part_type') or '').strip().lower()
-    return 'c' if pt in PRINTED_PART_TYPES or pt.startswith('print_') else 'm'
-
-
-def uses_cut_block(props):
-    """True for a flat part that is only cut (Daniel, Y7a; ADR-168): its size across the thinnest way is known, and it has
-    no tiers of its own. With no size known the machined rows stay, never a guessed thickness."""
-    return bool(P.cut_process(props.get('process')) and props.get('thin_mm') and not props.get('tol_tiers'))
-
-
-def shop_kind(props):
-    """'fdm', 'pcb' or 'harness' when the drawing prints that shop block (ADR-208), else None."""
-    return None if not props.get('units') or props.get('tol_tiers') else P.shop_kind(props.get('process'))
-
-
-def uses_iso2768(props):
-    """True when the block prints ISO 2768: a metric drawing, or an inch drawing of a part held to the coarse class
-    (3D printed, or machined plastic or wood; ADR-168, ADR-208), with no tiers of its own."""
-    if not props.get('units') or props.get('tol_tiers') or uses_cut_block(props) or shop_kind(props):
-        return False
-    return units_key(props.get('units')) == 'mm' or iso2768_class(props) != 'm'
+def block_angle(props):
+    """The angle tolerance in degrees: the engineer's own, else 1, or 2 on a sheet metal part with a long bend."""
+    if props.get('tol_angle') not in (None, ''):
+        return float(props['tol_angle'])
+    made = _made(props)
+    return made[3] if made and made[3] else DEFAULT_ANGLE_TOL
 
 
 def block_value(props, decimals):
@@ -184,69 +144,40 @@ def fmt_tol_value(v, inch):
 
 
 def block_text(props):
-    """The text of the tolerance box in the title block: the block that fits how the part is made, and one more row
-    when it also has engraved marks (ADR-208; not on a weldment or a harness)."""
-    text = _block_text(props)
-    if props.get('units') and 'laser_engrave' in P.keys(props.get('process')) and not props.get('weldment') \
-            and shop_kind(props) != 'harness' and text.endswith(ASME_LINE):
-        text = text[:-len(ASME_LINE)] + P.engraved_row(units_key(props['units']) == 'in') + '\n' + ASME_LINE
-    return text
-
-
-def _block_text(props):
-    """The block without the engraved marks (ADR-150): inch rows by decimals plus angles; on a metric
-    drawing ISO 2768-1 and its class's rows (ADR-155); with no unit read, the line UNITS NOT SET and the angles only,
-    as handbuilt-cad prints it (ADR-164): never guessed, and the drawing check says so.
-    Tiers set on the drawing print as rows in either unit."""
-    from .sheetmetal import tol_text as sheet_metal_block
-    block = sheet_metal_block(props)
-    if block is None:           # a weldment's is ISO 13920 (ADR-161)
-        from .weldment import tol_text as weldment_block
-        block = weldment_block(props)
-    if block is not None:       # a sheet metal part has its own block, by cutting process (ADR-158)
-        return block
-    if uses_cut_block(props):   # the sheet metal block without its bend rows
-        from .gauges import sheet_tol_block
-        text = sheet_tol_block(props.get('units'), props['thin_mm'], P.cut_process(props['process']), bends=False)
-        if props.get('tol_angle') not in (None, ''):    # an angle the engineer set still prints
-            text = text.replace(ASME_LINE, '  ANGLES \u00b1%s\u00b0\n' % fmt_tol_value(float(props['tol_angle']), False) + ASME_LINE)
-        return text
-    inch = units_key(props.get('units')) == 'in'
-    which = shop_kind(props)
-    if which:
-        own = props.get('tol_angle') not in (None, '')
-        angle = '  ANGLES \u00b1%s\u00b0' % fmt_tol_value(float(props['tol_angle']) if own else DEFAULT_ANGLE_TOL, False)
-        rows = P.shop_rows(which, inch, angle)
-        if own and angle not in rows:       # an angle the engineer set still prints
-            rows.append(angle)
-        return '\n'.join(['DIMENSIONS ARE IN %s' % ('INCHES' if inch else 'MILLIMETERS')] + rows + [ASME_LINE])
-    if uses_iso2768(props):
-        cls = iso2768_class(props)
-        rows = iso2768_inch(cls) if inch else ISO2768_ROWS[cls]
-        lines = ['DIMENSIONS ARE IN %s' % ('INCHES' if inch else 'MILLIMETERS'),
-                 (ISO_LINE_INCH if inch else ISO_LINE) % cls,
-                 '  ' + '  '.join(rows['lin'][:3]), '  ' + '  '.join(rows['lin'][3:])]
-        if props.get('tol_angle') not in (None, ''):   # an angle the engineer set replaces ISO 2768's angle rows
-            lines.append('  ANGLES \u00b1%s\u00b0' % fmt_tol_value(float(props['tol_angle']), False))
-        else:
-            lines += ['ANGLES: ' + '  '.join(rows['ang'][:3]), '  ' + '  '.join(rows['ang'][3:])]
-        lines.append('RADII, CHAMFERS: ' + '  '.join(rows['rad']))
-        return '\n'.join(lines + [ASME_LINE])
+    """The text of the tolerance box: one simple block for every way of making a part (ADR-211, handbuilt-cad
+    DRAWING-RULES 58): the unit, TOLERANCES, a row per number of decimals with that process's values, the angles and
+    the ASME line. A harness has its own length rows; engraved marks add a row; a sheet metal part drawn as modeled
+    says no tolerance applies; with no unit read the line UNITS NOT SET and the angles only, never a guess.
+    Tiers set on the drawing print as its rows in either unit."""
+    from .sheetmetal import block_facts
+    sheet = block_facts(props)
+    if sheet is not None and sheet.get('override'):
+        return sheet['override']
+    angle = '  ANGLES \u00b1%s\u00b0' % fmt_tol_value(block_angle(props), False)
+    if not props.get('units'):
+        return '\n'.join(['UNITS NOT SET: SEE MODEL', 'TOLERANCES:', angle, ASME_LINE])
+    inch = units_key(props['units']) == 'in'
+    lines = ['DIMENSIONS ARE IN %s' % ('INCHES' if inch else 'MILLIMETERS')]
     tiers = block_tiers(props)
-    if not tiers:
-        ang = props.get('tol_angle')
-        ang = DEFAULT_ANGLE_TOL if ang in (None, '') else float(ang)
-        return '\n'.join(['UNITS NOT SET: SEE MODEL', 'TOLERANCES:', '  ANGLES \u00b1%s\u00b0' % fmt_tol_value(ang, False),
-                          ASME_LINE])
-    # The unit line follows the model's unit (ADR-135); with no unit read it is left out, never guessed.
-    lines = ['DIMENSIONS ARE IN %s' % ('INCHES' if inch else 'MILLIMETERS')] if props.get('units') else []
-    lines.append('TOLERANCES:')
-    lines += ['  %-6s\u00b1%s' % (_tier_pattern(t['decimals'], inch), fmt_tol_value(t['value'], inch)) for t in tiers]
-    ang = props.get('tol_angle')
-    ang = DEFAULT_ANGLE_TOL if ang in (None, '') else float(ang)
-    lines.append('  ANGLES \u00b1%s\u00b0' % fmt_tol_value(ang, False))
-    lines.append(ASME_LINE)
-    return '\n'.join(lines)
+    harness = not tiers and P.kind(props.get('process')) == 'harness'
+    if harness:
+        lines += P.harness_rows(inch)
+    else:
+        lines.append('TOLERANCES:')
+        lines += ['  %-6s\u00b1%s' % (_tier_pattern(t['decimals'], inch), _row_value(t, inch)) for t in tiers]
+        lines.append(angle)
+        if 'laser_engrave' in P.keys(props.get('process')):
+            lines.append(P.engraved_row(inch))
+    return '\n'.join(lines + [ASME_LINE])
+
+
+def _row_value(tier, inch):
+    """A row's value with as many decimals as the row: .XX \u00b1.01, .XXX \u00b1.010; an engineer's finer value keeps its
+    own digits."""
+    text = fmt_tol_value(tier['value'], inch)
+    if inch and '.' in text and len(text.split('.')[1]) < tier['decimals']:
+        text = text + '0' * (tier['decimals'] - len(text.split('.')[1]))
+    return text
 
 
 _TOL_MM = re.compile(r'MILLIMET|\bMM\b|ISO\s*2768', re.I)

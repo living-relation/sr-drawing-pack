@@ -1,9 +1,7 @@
-"""What a process note says about how a part is made, and the tolerance blocks that follow from it (ADR-208; the table is
-handbuilt-cad DRAWING-RULES 58, its `dwg.PROCESSES`). Values and words change in handbuilt-cad first, then here.
-
-Cut, bent and welded parts have their blocks in gauges.py and weldment.py; the machined and ISO 2768 rows are in
-annotate.py. Here: the words, and the shop rows (FDM, PCB, harness, engraved marks). No standard publishes those, so the
-block names none. Plain Python, no imports from this package."""
+"""What a process note says about how a part is made, and the tolerance values that follow from it (ADR-208, ADR-211; the
+table is handbuilt-cad DRAWING-RULES 58, its `dwg.PROCESSES` and `dwg.DEC_TOL`). Values and words change in handbuilt-cad
+first, then here. annotate.py prints the block. Plain Python, no imports from this package."""
+import math
 import re
 
 # key: (kind, whole-word pattern). Order matters where words overlap: the first pattern that fits at a spot wins ("printed
@@ -34,7 +32,7 @@ _WORDS = re.compile(r'(?<![A-Za-z0-9])(?:%s)(?![A-Za-z0-9])' % '|'.join(
 STRONGEST = ('welded', 'bent', 'pcb', 'harness', 'printed', 'cut', 'machined', 'generic')    # when a note names several
 _TUBE = re.compile(r'(?<![A-Za-z0-9])TUB(?:E|ES|ING)(?![A-Za-z0-9])', re.I)
 
-# Machined plastic and wood hold one ISO 2768 class less than metal.
+# Machined plastic and wood hold looser than metal.
 _SOFT = re.compile(
     r'(?<![A-Za-z0-9])(PLASTIC|ABS|PLA|PETG|ASA|NYLON|PA[\s-]?\d{1,2}|POM|ACETAL|DELRIN|UHMW(?:PE)?|HDPE|LDPE|POLY\w*|PTFE|'
     r'TEFLON|PEEK|PEI|ULTEM|PC|ACRYLIC|PMMA|PVC|G[\s-]?10|FR[\s-]?4|GAROLITE|PHENOLIC|TPU|NORYL|'
@@ -65,40 +63,60 @@ def is_soft(material):
     return bool(_SOFT.search(str(material or '')))
 
 
-# Shop rows: (inch, mm).
-FDM_PERCENT, FDM_LEAST = 0.5, ('.020', '0.5')
-PCB_ROWS = (('  BOARD OUTLINE, ROUTED    \u00b1%s', ('.008', '0.2')), ('  BOARD OUTLINE, V-SCORED  \u00b1%s', ('.020', '0.5')),
-            ('  FINISHED HOLE SIZE       \u00b1%s', ('.003', '0.08')),
-            ('  BOARD THICKNESS \u00b110%% (UNDER %s)', ('.039: \u00b1.004', '1.0: \u00b10.1')))
-# A wire is never short: plus only, by length; the last row is a percentage. Places along it: about half of that each way.
-HARNESS_LENGTH = (('TO 12 +1.00/-0', '12-60 +2.00/-0', '60-120 +4.00/-0', '120-300 +6.00/-0', 'OVER 300 +5%/-0'),
-                  ('TO 300 +25/-0', '300-1500 +50/-0', '1500-3000 +100/-0', '3000-7500 +150/-0', 'OVER 7500 +5%/-0'))
-HARNESS_PLACES = (('TO 12 \u00b1.50', '12-60 \u00b11.00', 'OVER 60 \u00b12.00'),
-                  ('TO 300 \u00b113', '300-1500 \u00b125', 'OVER 1500 \u00b150'))
+# One simple block for every process (handbuilt-cad DRAWING-RULES 58, `dwg.DEC_TOL`; ADR-211): the inch values of the
+# .X, .XX and .XXX rows. Shop values for general manufacturing, so the block names no standard beside them.
+DEC_TOL = {
+    'generic': (.1, .01, .005),         # assemblies and anything that names no process
+    'mill': (.1, .01, .005), 'turn': (.1, .01, .005),
+    'router': (.1, .01, .005), 'laser': (.1, .01, .005), 'co2_laser': (.1, .01, .005), 'punch': (.1, .01, .005),
+    'pcb': (.1, .01, .008),             # routed board outline
+    'waterjet': (.1, .02, .010),
+    'press_brake': (.1, .02, .015),     # bend to edge, hole or bend
+    'mjf': (.1, .02, .010), 'sls': (.1, .02, .010), 'sla': (.1, .02, .010), 'printed': (.1, .02, .010),
+    'fdm': (.1, .02, .020),
+    'plasma': (.1, .03, .030),
+    'weldment': (.1, .06, .030),
+}
+SOFT_MACHINED = (.1, .02, .010)         # machined plastic and wood hold looser than metal
+THICK_CUT = .015                        # a metal cut over .13 thick holds .XXX to this at best
+THICK_CUT_KEYS = ('laser', 'co2_laser', 'punch', 'waterjet', 'plasma')      # a router keeps its own at any thickness
+THICK_LIMIT_MM = 0.13 * 25.4
+MM_ROW = {.005: 0.13, .008: 0.2, .01: 0.25, .015: 0.4, .02: 0.5, .03: 0.8, .06: 1.5}     # inch value: its mm value
+ANGLE_TOL_LONG = 2.0                    # sheet metal bends longer than 24 in
+# A wire is never short: plus only, by length; the last band is a percentage. (up to (in, mm), plus (in, mm)).
+HARNESS_LEN = (((12, 300), (1.0, 25)), ((60, 1500), (2.0, 50)), ((120, 3000), (4.0, 100)), ((300, 7500), (6.0, 150)),
+               (None, (5, 5)))
 ENGRAVED = ('.020', '0.5')
 
 
-def shop_kind(note):
-    """'fdm', 'pcb' or 'harness' when the note's block is a shop one, else None."""
-    k = kind(note)
-    if k == 'printed':
-        named = next((p for p in keys(note) if PROCESSES[p][0] == 'printed' and p != 'printed'), None)
-        return 'fdm' if named == 'fdm' else None
-    return k if k in ('pcb', 'harness') else None
+def dec_rows(note=None, material=None, t_mm=None):
+    """The (.X, .XX, .XXX) inch values for a process note: each named process's values, the loosest of each row when
+    it names several; none named: the generic ones. Machined plastic or wood is looser; a metal cut over .13 thick
+    holds .XXX to .015 at best; the .XX row is never tighter than the .XXX row."""
+    named = [k for k in keys(note) if k in DEC_TOL]
+    rows = [DEC_TOL[k] for k in named] or [DEC_TOL['generic']]
+    if is_soft(material) and kind(note) in ('machined', 'generic', ''):
+        rows.append(SOFT_MACHINED)
+    out = [max(r[i] for r in rows) for i in range(3)]
+    if t_mm is not None and t_mm > THICK_LIMIT_MM + 1e-9 and any(k in THICK_CUT_KEYS for k in named):
+        out[2] = max(out[2], THICK_CUT)
+    out[1] = max(out[1], math.ceil(round(out[2] * 100, 6)) / 100.0)
+    return tuple(out)
 
 
-def shop_rows(which, inch, angle):
-    """The rows of a shop block, title first. angle: the text of its angle row; only FDM has one of its own."""
+def mm_value(inch_value):
+    """The mm value a metric block prints for an inch row's value."""
+    return MM_ROW.get(round(inch_value, 3), round(inch_value * 25.4, 2))
+
+
+def harness_rows(inch):
+    """The rows of a harness block, title first: wire length plus only by length, places along a run half of it each
+    way."""
     i = 0 if inch else 1
-    if which == 'fdm':
-        return ['FDM PRINT TOLERANCES:', '  \u00b1%g%% OF SIZE, NOT LESS THAN \u00b1%s' % (FDM_PERCENT, FDM_LEAST[i]), angle]
-    if which == 'pcb':
-        return ['PCB TOLERANCES:'] + [text % values[i] for text, values in PCB_ROWS] + [
-            '  COPPER, MASK, SILK: PER FABRICATION DATA']
-    length = HARNESS_LENGTH[i]
-    return ['HARNESS TOLERANCES (LENGTH AND POSITION ONLY):', '  WIRE / CABLE LENGTH (NEVER SHORT):',
-            '    ' + '  '.join(length[:3]), '    ' + '  '.join(length[3:]), '  BREAKOUT, LABEL AND TIE POSITIONS:',
-            '    ' + '  '.join(HARNESS_PLACES[i])]
+    bands = ['TO %g +%g' % (up[i], tol[i]) if up else 'OVER %g +%g%%' % (lo[i], tol[i])
+             for (up, tol), lo in zip(HARNESS_LEN, [None] + [u for u, _ in HARNESS_LEN[:-1]])]
+    return ['HARNESS TOLERANCES:', '  LENGTH (NEVER SHORT): ' + '  '.join(bands[:2]), '    ' + '  '.join(bands[2:]),
+            '  POSITIONS: \u00b1 HALF THE LENGTH TOLERANCE']
 
 
 def engraved_row(inch):

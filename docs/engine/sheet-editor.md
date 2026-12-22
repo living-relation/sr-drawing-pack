@@ -115,8 +115,8 @@ The PDF embeds DejaVu Sans (the same family as the filed drawings), subset to th
   the full block. All sheets share one size; `set_sheet_size` changes every sheet, and `check` warns about an old
   drawing that mixes sizes. A drawing can keep its own continuation format under `formats['B:continuation']`.
 - **Projection.** Third angle (default): top above front, right to the right. First angle (`set_projection`): top
-  below front, right view to the left of front. The title block names it (`3RD ANGLE` / `1ST ANGLE`) and draws the
-  matching symbol: the cone's narrow end points toward the circles in third angle, away from them in first angle
+  below front, right view to the left of front. A box across the bottom of the tolerance block names it (`3RD ANGLE` /
+  `1ST ANGLE`, ADR-211) and draws the matching symbol: the cone's narrow end points toward the circles in third angle, away from them in first angle
   (ISO 5456-2, ASME Y14.3).
 - **Projected views.** The generated top and right views are linked to the front view (`link`, the drawing
   editor's field): sides `top` / `right` in third angle, `bottom` / `left` in first angle.
@@ -159,22 +159,26 @@ When a drawing item is added, the options offered to the user follow the SOLIDWO
 
 ## Block tolerance
 
-The block tolerance prints in its own box joined to the title block (`BLOCK TOLERANCE`), from the drawing's units (ADR-150):
+The block tolerance prints in its own box joined to the title block (`BLOCK TOLERANCE`). Every block reads the same (ADR-211,
+handbuilt-cad DRAWING-RULES 58): the unit, `TOLERANCES:`, a row per number of decimals, `ANGLES ±1°`, `INTERPRET PER ASME Y14.5-2018`.
+The values follow how the part is made (the process note); a note that names several ways takes the loosest of each row.
 
-| Units | Block | Angles |
-| --- | --- | --- |
-| mm | `GENERAL TOLERANCES ISO 2768-m` (`ISO 2768-c` for a printed part and for machined plastic or wood, ADR-166, ADR-208), then that class's rows: linear sizes, radii and chamfers (ADR-155) | the class's rows |
-| in, printed part, machined plastic or wood | `GENERAL TOLERANCES ISO 2768-c (IN INCHES)`, then the class c rows with sizes and tolerances turned into inches; no rows by decimals (ADR-168, ADR-208) | the class's rows |
-| FDM / FFF print | `FDM PRINT TOLERANCES`: ±0.5% of size, not less than ±.020 in / ±0.5 mm (ADR-208) | `±1°` |
-| circuit board | `PCB TOLERANCES`: outline, finished holes, thickness (ADR-208) | none |
-| harness | `HARNESS TOLERANCES`: wire length (never short) and positions (ADR-208) | none |
-| in | `.X ±.1`, `.XX ±.01`, `.XXX ±.005` | `±1°` |
-| not read | none (the drawing check says the unit is missing) | none |
+| Made by | `.X` | `.XX` (mm `X.X`) | `.XXX` (mm `X.XX`) |
+| --- | --- | --- | --- |
+| nothing named, assembly, milled, turned, routed, laser, CO2 laser, punched | ±.1 | ±.01 (0.25) | ±.005 (0.13) |
+| circuit board | ±.1 | ±.01 (0.25) | ±.008 (0.2) |
+| waterjet; MJF, SLS, SLA or other print; machined plastic or wood | ±.1 | ±.02 (0.5) | ±.010 (0.25) |
+| press brake (sheet metal: with its cut) | ±.1 | ±.02 (0.5) | ±.015 (0.4) |
+| FDM / FFF print | ±.1 | ±.02 (0.5) | ±.020 (0.5) |
+| plasma | ±.1 | ±.03 (0.8) | ±.030 (0.8) |
+| welded | ±.1 | ±.06 (1.5) | ±.030 (0.8) |
 
-Engraved marks in the process note add one row for their position. An assembly always gets the plain mm or inch block. The words and
-values are in `sheet2d/processes.py`; cut and bent parts: `gauges.py`; welded: `weldment.py`.
+Metal cut over .13 thick holds `.XXX` to ±.015 at best; a bend longer than 24 in makes the angles ±2°. A harness has length rows
+of its own and no angle row. Engraved marks in the process note add one row for their position. An assembly gets the first row
+unless it is a harness or a circuit board. With no unit read the block has no length rows and the drawing check says so. The
+table is `sheet2d/processes.py` (`DEC_TOL`), copied from handbuilt-cad, which changes first.
 
-A dimension that needs a tighter tolerance gets its own (ADR-146). `set_tolerance_tiers` with `tiers: [{'decimals': 1, 'value': 0.3}, ...]` and `angle` sets rows by decimals instead (an override; `clear` goes back to the defaults above). The inch rows are common title-block values, not taken from a standard. A `tol` text set with `set_title` replaces the generated box text (`check` warns when both are set, and when it names other units than the drawing's; Save to vault refuses the second). Inch values print without a leading zero (`.500`).
+A dimension that needs a tighter tolerance gets its own (ADR-146). `set_tolerance_tiers` with `tiers: [{'decimals': 1, 'value': 0.3}, ...]` and `angle` sets rows by decimals instead (an override; `clear` goes back to the rows above). The values are shop values for general manufacturing, not taken from a standard. A `tol` text set with `set_title` replaces the generated box text (`check` warns when both are set, and when it names other units than the drawing's; Save to vault refuses the second). Inch values print without a leading zero (`.500`).
 
 The sheet size has its own box in the title block and shows the size letter only (`B`). `title_block` returns `size` (`B`) and `size_label` (`B (11x17)`).
 

@@ -67,22 +67,24 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - Each key dimension once, in the view where the feature is true size; repeats as `4X` / `(xN)`. No unit suffix.
 - First draft (ADR-121, handbuilt-cad `part.make_part`): a part drawing gets overall width and height on the front
   view and depth on the right view (real sizes), no BOM and no balloon; an assembly gets only overall reference sizes. A dimension whose side is taken moves to the other.
+- Dimension style (ADR-211): the value level, in the middle of its line, the line broken 1 mm each side of it; extension lines
+  start 1 mm from the measured edge and end 1 mm past the arrow; an overall size takes the side where they cross the fewest lines.
+- The assembled 3D view on sheet 1 carries a balloon only for an item no other view shows (ADR-211).
 - Assemblies: overall sizes as reference dimensions in parentheses (ADR-006). Hole positions and fabrication-critical
   sizes go in dimensioned assembly sections and details, never separate part sheets (ADR-034).
-- Block tolerance (ADR-150, ADR-155): metric drawings print ISO 2768-1 (`m`, or `c` when the PROCESS note says a 3D print, ADR-166) and
-  that class's rows;
-  inch drawings of 3D-printed parts print the class c rows in inches (ADR-168); every other
-  inch drawing prints `.X ±.1`, `.XX ±.01`, `.XXX ±.005`, angles ±1°. Anything tighter goes on that dimension's own
+- Block tolerance (ADR-211, handbuilt-cad DRAWING-RULES 58): one simple block on every drawing: `.X`, `.XX`, `.XXX` rows (metric
+  `X.X`, `X.XX`), angles ±1°, the ASME line, with the values of the way the part is made (`sheet2d/processes.py`); no ISO 2768 or
+  ISO 13920 rows. Anything tighter goes on that dimension's own
   tolerance. Each dimension shows the default decimals or more or fewer, as the user sets it; hole tables per row or
   per table (ADR-038).
 - Part drawing's Dimensions sheet (ADR-160): named ordinates from each view's lower left 0,0, one callout per hole size,
   a hole table for 6 or more of a size, slots, OUTSIDE and INSIDE radii. Each distance once; nothing typed, only named.
 - Metric sizes never print as a bare whole number: `50.0`, not `50` (ADR-158).
-- Sheet metal part (ADR-158): gauge MATERIAL line, sheet metal tolerance rows, and a FLAT PATTERN sheet with ordinates,
+- Sheet metal part (ADR-158): gauge MATERIAL line, the simple tolerance block with its cut and the press brake (ADR-211), and a FLAT PATTERN sheet with ordinates,
   bend table and numbered problems. Material, thickness and cut process are asked, never assumed; a failing model is
   a marked draft or an as-modeled print, never a vault drawing.
 - Weldment (ADR-161, ticked by the engineer): the BOM prints as a cut list with stock, length and cut angles read from the
-  model, never typed; ISO 13920-BF tolerance rows; ISO 2553 system B weld symbols with a size letter (`z`, `a` on mm
+  model, never typed; the simple tolerance block with the weldment values (ADR-211); ISO 2553 system B weld symbols with a size letter (`z`, `a` on mm
   drawings, `s`), on a weldment drawing only; weld notes and symbol key.
 - Hole callouts in ISO syntax: through holes `THRU`, no depth; tapped holes thread plus tap drill; blind holes the real
   thread depth and the drill depth when deeper. Never invent a depth (ADR-034, DRAWING-RULES 21a). Thread and tap drill
