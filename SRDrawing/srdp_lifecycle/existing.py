@@ -152,14 +152,14 @@ def _download(client, number, design_id, vault):
 
 
 # ---- the editor that already has the drawing open ----
-def hand_over(link, path, folder, sign_in=None, opener=None):
+def hand_over(link, path, folder, opener=None):
     """Give a new Fusion read to the editor that has this drawing open, so work not saved yet is kept. Returns the
     editor's address, or None when no editor has it open."""
     editor = (link or {}).get('editor') or {}
     if not editor.get('port') or not editor.get('token'):
         return None
     url = 'http://127.0.0.1:%d/' % int(editor['port'])
-    body = json.dumps({'token': editor['token'], 'drawing': path, 'folder': folder, 'sign_in': sign_in}).encode('utf-8')
+    body = json.dumps({'token': editor['token'], 'drawing': path, 'folder': folder}).encode('utf-8')
     req = urllib.request.Request(url + 'api/new-read', body, {'Content-Type': 'application/json'})
     opener = opener or urllib.request.build_opener(urllib.request.ProxyHandler({})).open    # never through a proxy
     try:

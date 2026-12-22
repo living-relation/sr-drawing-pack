@@ -732,6 +732,9 @@ class Session(object):
             self.access.check(name)      # ADR-128: only sparkCAD Engineers change anything
             if name == 'sign_in':
                 return self._sign_in(args)
+            if name == 'sign_out':          # on this PC, for Fusion and every editor window (ADR-212)
+                self.vault_client = None
+                return {'signed_out': self.access.sign_out()}
         if self.views.updating and name not in LOOKS + AGENT_READS:
             raise ValueError('The views are being drawn again from the model. Try again when they are done.')
         drawing = self.views.busy() if name in ('save_to_vault', 'export_pdf') else []

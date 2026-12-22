@@ -30,6 +30,8 @@
   #file.dirty::after { content: " (not saved)"; color: var(--bad); font-weight: 400; }
   #who { flex: 0 1 auto; min-width: 0; max-width: 240px; display: flex; align-items: center; gap: 4px; color: var(--soft); font-size: 12px; }
   #who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #signout { flex: none; border: 0; background: none; padding: 0 2px; color: var(--soft); font-size: 12px; text-decoration: underline; cursor: pointer; }
+  #signout[hidden] { display: none; }
   #vault[hidden] { display: inline-flex !important; visibility: hidden; }
   .menu { position: relative; flex: none; }
   .menu summary { list-style: none; padding: 5px; border-radius: 4px; cursor: pointer; display: flex; }
@@ -426,6 +428,7 @@
   </div>
   <span id="file"></span>
   <span id="who"></span>
+  <button id="signout" type="button" class="link" title="Sign out of sparkCAD on this PC" hidden>Sign out</button>
   <button id="vault" type="button" class="primary edit" title="Send this drawing to the vault when it is ready" hidden><svg class="ic"><use href="#i-to-vault"/></svg><span>Save to vault</span></button>
   <details id="settings" class="menu">
     <summary title="Editor settings" aria-label="Editor settings"><svg class="ic"><use href="#i-gear"/></svg></summary>
