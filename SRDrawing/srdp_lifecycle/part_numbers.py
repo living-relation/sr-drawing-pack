@@ -13,7 +13,7 @@ from .vault_client import VaultError, VaultUnavailable
 KINDS = ('PRT', 'SUB', 'ASY', 'CBL', 'WIR')
 SOURCES = ('made', 'bought', 'customer')
 PN_RE = re.compile(r'^(PRT|SUB|ASY|CBL|WIR)-(\d{4,})$')
-SHAPE_NUMBER_RE = re.compile(r'^(?:solid|compound|compsolid|shell)$', re.I)     # a STEP import's stand-in number
+SHAPE_NUMBER_RE = re.compile(r'^(?:solid|compound|compsolid|shell)(?:_\d+)?$', re.I)     # a STEP import's stand-in number; Fusion adds _1, _2 to a repeat
 FUSION_STAMP_RE = re.compile(r'^\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}-\d{3}(?:_\d+)?$')
 IMPORT_STAMP_RE = re.compile(r'^\d{4}(?:-\d{2}){5}-\d{3}_\d+$')     # one of many pieces a STEP import brought at once
 # A Fusion file / component name that carries its part number and description (ADR-090): "PRT-0012 BRACKET, MOTOR"

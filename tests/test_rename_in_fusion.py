@@ -248,6 +248,14 @@ def test_an_imported_part_is_one_part_with_one_number():
     assert recs['U']['part_number'] == 'SUB-0007'
 
 
+def test_the_second_part_of_an_imported_step_is_ours_too():
+    # Fusion numbers them SOLID, SOLID_1, SOLID_2 ... (seen live 2026-12-22); SOLID_1 was read as a maker's number
+    for number in ('SOLID', 'SOLID_1', 'Compound_12'):
+        rec, = part_numbers.with_name_fields([{'name': 'FH-202_Strut_revA', 'part_number': number}])
+        assert (rec['part_number'], part_numbers.classify(rec)['source']) == ('FH-202', 'made')
+    assert not part_numbers.is_blank('SOLID_1A', 'x') and not part_numbers.is_blank('SOLIDWORKS_1', 'x')
+
+
 def test_both_names_of_an_imported_part_change_and_the_next_click_is_clean():
     design = _imported()
     rec = [r for r in part_numbers.with_name_fields(lf.component_records(design)) if r['id'] == 'f']
