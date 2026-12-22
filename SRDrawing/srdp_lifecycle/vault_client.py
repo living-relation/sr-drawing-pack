@@ -18,8 +18,8 @@ engineer's own platform login and uses the calls the sparkCAD page uses, plus th
                                                                             own calls make, scad__engineer)
                      GET  <url>/rest/v1/app_memberships?app=eq.spark_cad   (any sparkCAD row: Read-only)
 The vault's address and the platform's public API key come from the add-in's settings file (vault.json in the add-in
-settings folder), never from the repo. The session lives only in the HttpVault object and nothing is stored. Errors
-are raised, never turned into made-up numbers.
+settings folder), never from the repo. The password is never stored. An Engineer's session is remembered on this PC for its Windows user
+(kept_sign_in, ADR-212), so the password is typed once. Errors are raised, never turned into made-up numbers.
 """
 import datetime
 import hashlib
@@ -41,15 +41,11 @@ DEFAULTS = {
     'files_path': '/spark_pdm_files',   # the platform's file service
     'timeout_s': 10,
     'upload_timeout_s': 300,            # a package carries STEP, PDF and the engineer's Fusion DXF files
-    'sign_in_hours': 12,                # ADR-128: a sign-in lasts until the app closes or this many hours pass
 }
 APP_KEY = 'spark_cad'                   # sparkCAD's key in the platform's app_memberships
 LEVELS = ('engineer', 'readonly', 'none')
-# ADR-128: the Fusion add-in hands its sign-in to the editor it starts in this environment variable (never a file):
-# {"access_token", "expires_at", "signed_in_at", "email"}. No refresh token: the platform turns a refresh token
-# over each time it is used, so two processes sharing one would sign each other out.
-SIGN_IN_ENV = 'SRDRAWING_SIGN_IN'
-HAND_OVER_MIN_LEFT_S = 1800             # the add-in renews its session first when less than this is left
+RENEW_LEFT_S = 60                       # a session is renewed when less than this is left (they last an hour)
+LOGIN_REFUSED = (400, 401, 403, 422)    # the platform's "no" to a login or a renewal
 # The sparkCAD migration that adds each add-in call, named when the vault answers 404 for it.
 MIGRATION_OF = {'scad_checkout_state': '0248', 'scad_addin_open': '0215', 'scad_addin_save': '0211', 'scad_file_stored': '0211',
                 'scad_checkin': '0211', 'scad_part_types': '0211', 'scad_reserve_numbers': '0211'}
@@ -181,10 +177,11 @@ def sha256_file(path):
 
 
 class HttpVault(object):
-    """The sparkCAD vault over HTTP. Sign in once with login(); the session is kept (and renewed) for later calls."""
+    """The sparkCAD vault over HTTP. Sign in once with login(); the session is kept (and renewed) for later calls.
+    store: where this PC remembers an Engineer's sign-in (kept_sign_in.Store), or None to remember nothing."""
 
     def __init__(self, base_url, api_key='', timeout=DEFAULTS['timeout_s'], files_path=DEFAULTS['files_path'],
-                 upload_timeout=DEFAULTS['upload_timeout_s']):
+                 upload_timeout=DEFAULTS['upload_timeout_s'], store=None):
         self.base_url = (base_url or '').rstrip('/')
         self.api_key = (api_key or '').strip()
         self.files_path = '/' + (files_path or DEFAULTS['files_path']).strip('/')
@@ -192,6 +189,10 @@ class HttpVault(object):
         self.upload_timeout = upload_timeout
         self.session = None                 # {'access_token', 'refresh_token', 'expires_at'}
         self.user_info = None               # {'id', 'email'} of the signed-in user, from the server
+        self.store = store
+        self.kept = False                   # this session is the one the store holds
+        self.email = ''
+        self.signed_in_at = 0.0
 
     # ---- transport ----
     def _open(self, path, data, headers, timeout):
@@ -240,7 +241,7 @@ class HttpVault(object):
                                  self._headers({'Content-Type': 'application/json'}, auth=False), self.timeout)
         if status == 429:
             raise VaultRefused('too many failed logins; try again in a few minutes', 429, _reason(raw))
-        if status in (400, 401, 403, 422):
+        if status in LOGIN_REFUSED:
             raise VaultRefused('the vault did not accept that email or password', status, _reason(raw))
         if status // 100 != 2:
             raise VaultRefused('the vault\'s login refused (HTTP %d): %s' % (status, _reason(raw)), status, _reason(raw))
@@ -257,8 +258,44 @@ class HttpVault(object):
     def _fresh(self):
         """Renew the session a minute before it runs out (the platform's sessions last an hour)."""
         s = self.session
-        if s and s.get('refresh_token') and time.time() > s['expires_at'] - 60:
-            self._token('refresh_token', {'refresh_token': s['refresh_token']})
+        if s and s.get('refresh_token') and time.time() > s['expires_at'] - RENEW_LEFT_S:
+            self._renew()
+
+    def _renew(self, min_left=RENEW_LEFT_S):
+        """Renew the session. A remembered sign-in is shared by Fusion and every editor window on this PC, and the
+        platform turns the renewal token over each time it is used: so one of them renews at a time, and the others
+        take what it kept (ADR-212). A renewal the platform refuses (signed out, access removed, password changed)
+        forgets the sign-in on this PC."""
+        if not self.kept or self.store is None:
+            return self._token('refresh_token', {'refresh_token': self.session['refresh_token']})
+        with self.store.lock():
+            kept = self.store.load()
+            if kept is None:                # signed out in another SR Tools window
+                self._drop()
+                raise VaultUnavailable('the vault wants you to log in first')
+            if kept['refresh_token'] != self.session['refresh_token'] and kept['expires_at'] > time.time() + min_left:
+                return self._take_kept(kept)        # another window renewed it already
+            try:
+                self._token('refresh_token', {'refresh_token': kept['refresh_token']})
+            except VaultRefused as e:
+                if e.status in LOGIN_REFUSED:
+                    self.store.clear()
+                    self._drop()
+                    raise VaultUnavailable('the vault wants you to log in first (your kept sign-in is no longer '
+                                           'accepted)')
+                raise
+            self.email, self.signed_in_at = kept['email'], kept['signed_in_at']
+            self.store.save(self.session, self.email, self.signed_in_at)
+
+    def _take_kept(self, kept):
+        self.session = {'access_token': kept['access_token'], 'refresh_token': kept['refresh_token'],
+                        'expires_at': kept['expires_at']}
+        if kept['email'] != self.email:
+            self.user_info = None
+        self.email, self.signed_in_at, self.kept = kept['email'], kept['signed_in_at'], True
+
+    def _drop(self):
+        self.session, self.user_info, self.kept, self.email, self.signed_in_at = None, None, False, '', 0.0
 
     def _send(self, path, data, content_type, timeout=None, length=None):
         """POST with the session; one renewal and retry when the vault says the session ran out. `data` is bytes, or
@@ -269,7 +306,7 @@ class HttpVault(object):
         self._fresh()
         status, raw = self._open(path, data, self._headers(extra), timeout)
         if status == 401 and self.session and self.session.get('refresh_token'):
-            self._token('refresh_token', {'refresh_token': self.session['refresh_token']})
+            self._renew()
             if hasattr(data, 'seek'):
                 data.seek(0)
             status, raw = self._open(path, data, self._headers(extra), timeout)
@@ -317,27 +354,69 @@ class HttpVault(object):
 
     # ---- the interface ----
     def login(self, user, password):
-        """Sign in with the engineer's own platform login (email and password); the session lives only here."""
-        return self._token('password', {'email': (user or '').strip(), 'password': password or ''})
+        """Sign in with the engineer's own platform login (email and password). The session lives only here until
+        remember() keeps it."""
+        self.kept = False
+        answer = self._token('password', {'email': (user or '').strip(), 'password': password or ''})
+        self.email = (self.user_info or {}).get('email') or (user or '').strip()
+        self.signed_in_at = time.time()
+        return answer
+
+    def remember(self):
+        """Keep this sign-in on this PC for its Windows user (ADR-212). Call it only once the server has said the user
+        is a sparkCAD Engineer: nobody else's sign-in is kept. True when it was kept."""
+        if self.store is None or not self.session or not self.session.get('refresh_token'):
+            return False
+        with self.store.lock():
+            self.kept = self.store.save(self.session, self.email, self.signed_in_at)
+        return self.kept
+
+    def resume(self):
+        """Take up the sign-in this PC remembers, without a password. True when there is one. Nothing is asked of
+        the server here: the first call renews it when it has to."""
+        kept = self.store.load() if self.store is not None else None
+        if kept is None:
+            return False
+        self.user_info = None
+        self._take_kept(kept)
+        return True
+
+    def forget(self, tell_server=False):
+        """Sign out on this PC: the kept sign-in is deleted, for Fusion and every editor window. tell_server also ends
+        this one session on the platform (never the user's sessions in a browser or on another PC)."""
+        if tell_server and self.session:
+            try:
+                self._open('/auth/v1/logout?scope=local', b'{}', self._headers({'Content-Type': 'application/json'}),
+                           self.timeout)
+            except VaultError:
+                pass                        # not reachable: the PC still forgets it
+        if self.store is not None:
+            with self.store.lock():
+                self.store.clear()
+        self._drop()
 
     def adopt(self, handed):
-        """Use a session handed over by the Fusion add-in (ADR-128): its access token only, never renewed here."""
+        """Use a session another client of this program lent (hand_over): its access token only, never renewed here."""
         self.session = {'access_token': handed['access_token'], 'refresh_token': '',
                         'expires_at': float(handed.get('expires_at') or 0)}
         self.user_info = None
 
-    def hand_over(self, min_left=HAND_OVER_MIN_LEFT_S):
-        """The access token to hand to the editor (ADR-128), renewed first when less than `min_left` seconds are
-        left. {'access_token', 'expires_at'}. Raises VaultUnavailable when not signed in."""
+    def hand_over(self, min_left=120):
+        """The access token for one short question asked through another client (the vault lock in Fusion), renewed
+        first when less than `min_left` seconds are left. {'access_token', 'expires_at'}. Raises VaultUnavailable when
+        not signed in."""
         s = self.session
         if not s:
             raise VaultUnavailable('the vault wants you to log in first')
         if s.get('refresh_token') and time.time() > s['expires_at'] - min_left:
-            self._token('refresh_token', {'refresh_token': s['refresh_token']})
+            self._renew(min_left)
         return {'access_token': self.session['access_token'], 'expires_at': self.session['expires_at']}
 
     def live(self):
-        """True while the session can still make calls: its token has time left, or it can be renewed."""
+        """True while the session can still make calls: its token has time left, or it can be renewed. A remembered
+        sign-in that was signed out in another SR Tools window is over here too."""
+        if self.kept and not self.store.exists():
+            self._drop()
         s = self.session
         return bool(s) and (bool(s.get('refresh_token')) or time.time() < s['expires_at'] - 30)
 
@@ -554,7 +633,7 @@ class HttpVault(object):
         self._fresh()
         status, raw = self._fetch(url, dest, self.upload_timeout)
         if status == 401 and self.session and self.session.get('refresh_token'):
-            self._token('refresh_token', {'refresh_token': self.session['refresh_token']})
+            self._renew()
             status, raw = self._fetch(url, dest, self.upload_timeout)
         if status == 401:
             raise VaultUnavailable('the vault wants you to log in first (HTTP 401)')
@@ -665,48 +744,6 @@ def keep_logo(client):
     return bool(svg) and keep_spark_logo(svg)
 
 
-def sign_in_hours(cfg):
-    """How long a sign-in lasts (ADR-128): vault.json sign_in_hours, default 12; a bad value is the default."""
-    try:
-        hours = float((cfg or {}).get('sign_in_hours', DEFAULTS['sign_in_hours']))
-    except (TypeError, ValueError):
-        hours = DEFAULTS['sign_in_hours']
-    return hours if hours > 0 else DEFAULTS['sign_in_hours']
-
-
-def hand_over_env(client, signed_in_at, email, environ=None):
-    """A copy of the environment with the add-in's sign-in handed over (ADR-128), for the process it starts.
-    The environment as it is when the add-in is not signed in or cannot hand over."""
-    env = dict(os.environ if environ is None else environ)
-    env.pop(SIGN_IN_ENV, None)
-    if client is None or not hasattr(client, 'hand_over'):
-        return env
-    try:
-        token = client.hand_over()
-    except VaultError:
-        return env
-    env[SIGN_IN_ENV] = json.dumps(dict(token, signed_in_at=float(signed_in_at), email=email or ''))
-    return env
-
-
-def read_hand_over(environ=None):
-    """The sign-in the add-in handed over, or None. Removed from the environment once read, so the processes this
-    one starts do not get it."""
-    env = os.environ if environ is None else environ
-    raw = env.pop(SIGN_IN_ENV, None)
-    if not raw:
-        return None
-    try:
-        value = json.loads(raw)
-        float(value['signed_in_at'])
-        float(value['expires_at'])
-        if not value.get('access_token'):
-            return None
-    except (ValueError, KeyError, TypeError):
-        return None
-    return value
-
-
 def setup_problem(folder):
     """What is wrong with this PC's connection to sparkCAD, and what to do, in plain words; '' when vault.json is fine.
     `folder` is the SR Drawing settings folder."""
@@ -734,6 +771,9 @@ def from_settings(cfg, settings_folder=None):
     cfg = dict(DEFAULTS, **(cfg or {}))
     mode = cfg.get('mode')
     if mode == 'http' and (cfg.get('url') or '').strip():
-        return HttpVault(cfg['url'].strip(), cfg.get('api_key') or '', cfg['timeout_s'], cfg['files_path'],
-                         cfg['upload_timeout_s'])
+        from srdp_lifecycle import kept_sign_in
+        url = cfg['url'].strip()
+        store = kept_sign_in.Store(settings_folder, url) if settings_folder else None
+        return HttpVault(url, cfg.get('api_key') or '', cfg['timeout_s'], cfg['files_path'], cfg['upload_timeout_s'],
+                         store=store)
     return None

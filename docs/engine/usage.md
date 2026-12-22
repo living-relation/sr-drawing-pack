@@ -11,9 +11,9 @@ editor. Every step in between is automatic and runs in a fixed order; none of th
 ## Run
 
 1. Click **SR Drawing** on the **SR Tools** tab in the Design workspace. With a real (`http`) vault, the first
-   click in a Fusion session asks for the sparkCAD sign-in (it lasts until Fusion closes or `sign_in_hours` pass,
-   default 12) and hands it to the editor, so you sign in once (ADR-128). Leave it blank for a DRAFT drawing; the
-   editor then asks you to sign in. Otherwise there is no dialog.
+   click on this PC asks for the sparkCAD sign-in. The PC remembers it for your Windows login, for Fusion and the
+   editor, so you type the password once (ADR-212). Leave it blank for a DRAFT drawing; the editor then asks you to
+   sign in. Otherwise there is no dialog.
 2. The add-in then, in order and without asking:
    1. takes vault part numbers for made parts with a blank or an old part number (`FH-201`) and writes them into
       Fusion (fasteners and parts with a maker's number count as bought and keep their number). A part of an imported
@@ -106,15 +106,14 @@ same one its web pages carry; ask the platform admin for both):
 | `api_key` | The platform's public API key (not a password; every platform web page carries it) |
 | `files_path` | The platform's file service; default `/spark_pdm_files` |
 | `timeout_s` | Seconds to wait for the vault (default 10); `upload_timeout_s` for each file sent (default 300) |
-| `sign_in_hours` | How long a sign-in lasts in Fusion and in the editor, from the moment you sign in (default 12, one workday; ADR-128) |
 
-With `http`, clicking SR Drawing asks once per Fusion session for your sparkCAD email and password (your platform
+With `http`, clicking SR Drawing asks once for your sparkCAD email and password (your platform
 login; leave it blank to make a DRAFT drawing). Taking numbers and saving need the sparkCAD Engineer level.
 
 ## Who can use the editor (ADR-128)
 
-The editor opens on a **Sign in to sparkCAD** card, unless Fusion just handed over its sign-in. The server says what
-the login may do, never the PC:
+The editor opens on a **Sign in to sparkCAD** card, unless this PC remembers your sign-in. The server says what
+the login may do, never the PC, and it is asked each time the editor opens:
 
 | sparkCAD access | In the editor |
 |---|---|
@@ -123,10 +122,12 @@ the login may do, never the PC:
 | none | told the login has no sparkCAD access; the drawing is not shown |
 | no `http` vault in `vault.json` | told the PC is not connected to sparkCAD yet, and which file goes where; nothing can be edited |
 
-The header shows who is signed in, the level and until when. The sign-in lives only in the editor's memory (never on
-disk) and ends when the editor closes or `sign_in_hours` pass since you signed in; then the card asks again and your
-unsaved changes stay. The sign-in handed over from Fusion reaches the vault for about an hour; after that, Save to vault
-or Open from vault asks for the password once more. The vault also refuses non-Engineers on every call, so this is the
+The header shows who is signed in, with **Sign out** beside it. You type the password once (ADR-212): the PC keeps
+an Engineer's sign-in (never the password) in the SR Drawing settings folder, locked by Windows to your Windows
+login, and Fusion and every editor window use it, also after Fusion or the PC restarts. It ends when you click Sign
+out (on this PC only; sparkCAD in your browser stays signed in), or when sparkCAD no longer accepts it (your access
+was removed or your password changed); then the card asks again and your unsaved changes stay. A Read-only login is
+never remembered. The vault also refuses non-Engineers on every call, so this is the
 second lock. The vault records who took each number and who saved (the platform user, not the PC user). What the add-in says when the
 vault says no:
 

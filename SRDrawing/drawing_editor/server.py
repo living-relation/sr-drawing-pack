@@ -221,7 +221,7 @@ def _handler(ses, lock, page, token=None):
                 return self._send(403, {'error': 'not allowed'})
             with lock:
                 if ses.access is not None:
-                    ses.access.adopt(body.get('sign_in'))
+                    ses.access.resume()     # signed in in Fusion since this editor opened (ADR-212)
                 try:
                     taken = ses.new_read(body.get('folder') or '', body.get('drawing') or '')
                 except ValueError as exc:
@@ -299,12 +299,11 @@ def source_of(step):
     return {'step_name': os.path.basename(step), 'step_sha256': step_fingerprint(step)}
 
 
-def sign_in_gate(environ=None):
-    """The editor's sign-in gate (ADR-128), with the sign-in the Fusion add-in handed over, when it did."""
+def sign_in_gate():
+    """The editor's sign-in gate (ADR-128), with the sign-in this PC remembers, when it does (ADR-212)."""
     from drawing_editor import access
-    from srdp_lifecycle import vault_client
     gate = access.from_settings()
-    gate.adopt(vault_client.read_hand_over(environ))
+    gate.resume()
     return gate
 
 
