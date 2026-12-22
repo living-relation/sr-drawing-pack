@@ -190,7 +190,8 @@ def _geometry(ses, vid, limit):
 
 
 def _holes(ses):
-    feats = ses.model_features(wait=True) or {}
+    from sheet2d.tapped import with_threads
+    feats = with_threads(ses.model_features(wait=True), ses.doc.get('properties')) or {}
     out = []
     for i, h in enumerate(feats.get('holes') or []):
         c = h.get('center') or (0, 0, 0)

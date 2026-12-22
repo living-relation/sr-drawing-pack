@@ -32,7 +32,8 @@ def editor_script():
 
 
 def component_rows(occurrences):
-    """One record per component name. qty is how many placements use that name.
+    """One record per component name. qty is how many times that part is placed, hidden ones and all: hiding a part in
+    Fusion never changes the BOM (SPEC, ADR-170), and a part of several bodies counts once.
 
     The part number stays blank here; with_part_numbers fills it from the
     flow's component records. The description is the component name.
@@ -40,8 +41,11 @@ def component_rows(occurrences):
     """
     counts = {}
     order = []
+    parts = occurrences.get('parts')        # every placed part; a read from before ADR-170 has the visible bodies only
+    if parts is not None:
+        parts = parts + [p for p in occurrences.get('placements') or [] if not p.get('occ')][:1]    # bodies in the design itself
     names = {b.get('key'): (b.get('name') or '') for b in occurrences.get('bodies') or []}
-    for item in occurrences.get('placements') or []:
+    for item in occurrences.get('placements') or [] if parts is None else parts:
         name = component_name(item.get('occ') or '') or names.get(item.get('key')) or ''
         name = name.strip()
         if not name:
@@ -147,6 +151,8 @@ def build_drawing(out_dir):
     custom = custom_from_cameras(occurrences.get('named_views'))
     if custom:
         doc.setdefault('properties', {})['model_views'] = custom
+    if (occurrences.get('tapped') or {}).get('holes'):
+        doc.setdefault('properties', {})['tapped'] = occurrences['tapped']['holes']     # ADR-170
     # The whole top row is the company: logo picture or plain text, no project box (Daniel 2026-12-15).
     company = (occurrences.get('company') or '').strip()
     if company:
@@ -188,6 +194,13 @@ def build_drawing(out_dir):
         doc = place_part_dimensions(doc, step)
     if part and occurrences.get('sheet_metal'):
         doc = place_sheet_metal(doc, occurrences['sheet_metal'])
+    if occurrences.get('tapped_error'):
+        note_problem(out_dir, 'The threads of tapped holes could not be read from Fusion (%s): check every hole callout.'
+                     % occurrences['tapped_error'])
+    lost = (occurrences.get('tapped') or {}).get('missed')
+    if part and lost:
+        note_problem(out_dir, '%d tapped hole feature%s in Fusion could not be found on the part: check the hole callouts.'
+                     % (lost, '' if lost == 1 else 's'))
     if occurrences.get('sheet_metal_error'):
         note_problem(out_dir, 'The sheet metal rule or flat pattern could not be read from Fusion (%s): the drawing has '
                               'no flat pattern sheet.' % occurrences['sheet_metal_error'])

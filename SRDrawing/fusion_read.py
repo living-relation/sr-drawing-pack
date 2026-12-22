@@ -1,7 +1,7 @@
 """Read the open Fusion design's component list, in one short step (Fusion's hang detector fires when one call
 runs too long).
 
-  step 'list'  - visible bodies, their component and their placement, plus the title fields (fast).
+  step 'list'  - every part, the visible bodies with their placement, the tapped holes and the title fields (fast).
 
 The views are not read here: they are drawn from the STEP the flow exports (ADR-072, J4). Only the directions of the
 design's Named Views (the engineer's custom views, ADR-120) are read: where each camera looks from and which way is
@@ -261,8 +261,153 @@ def sheet_metal_facts(design):
             'flat': _flat_facts(flat) if flat else None}
 
 
+def _tap_drills():
+    """A function (type, designation, class) -> tap drill mm or None, from Fusion's own thread tables, read by the bundled
+    SR Export (ADR-138). They are opened once, at the first tapped hole."""
+    found = {}
+
+    def drill(info):
+        if 'tables' not in found:
+            import sys
+            from lifecycle_fusion import bundled_srexport
+            folder = bundled_srexport(os.path.dirname(os.path.abspath(__file__)))
+            if folder and folder not in sys.path:
+                sys.path.insert(0, folder)
+            import sidecar_core
+            import sidecar_ops
+            found.update(tables=sidecar_ops.thread_tables(), look=sidecar_core.lookup_tap_drill)
+        if info.isTapered:
+            size = info.taperTapDrillDiameter
+            return round(float(size) * 10.0, 4) if size else None
+        return found['look'](found['tables'], info.threadType, info.threadDesignation, info.threadClass)['diameter_mm']
+    return drill
+
+
+def _bore(face):
+    """(end, end, radius) of a cylindrical face, cm in its component, or None for any other face."""
+    g = face.geometry
+    if not str(g.objectType).endswith('::Cylinder'):
+        return None
+    axis, origin = _xyz(g.axis), _xyz(g.origin)
+    along = []
+    for i in range(face.edges.count):
+        ev = face.edges.item(i).evaluator
+        _ok, t0, t1 = ev.getParameterExtents()
+        for q in (0.0, 0.5, 1.0):
+            _ok2, p = ev.getPointAtParameter(t0 * (1.0 - q) + t1 * q)
+            along.append(_dot([a - b for a, b in zip(_xyz(p), origin)], axis))
+    if not along:
+        return None
+    return tuple([origin[k] + t * axis[k] for k in range(3)] for t in (min(along), max(along))) + (float(g.radius),)
+
+
+def _moved(tap, m):
+    """A tapped hole put through a 4 x 4 row-major matrix (cm)."""
+    return dict(tap, **{k: [sum(m[4 * r + c] * tap[k][c] for c in range(3)) + m[4 * r + 3] for r in range(3)]
+                        for k in ('a', 'b')})
+
+
+def _mirrored(tap, plane):
+    o, n = _xyz(plane.origin), _xyz(plane.normal)
+    size = _dot(n, n)
+
+    def flip(p):
+        off = 2.0 * _dot([a - b for a, b in zip(p, o)], n) / size
+        return [p[k] - off * n[k] for k in range(3)]
+    return dict(tap, a=flip(tap['a']), b=flip(tap['b']))
+
+
+def _items(collection):
+    return [collection.item(i) for i in range(collection.count)] if collection else []
+
+
+def _suppressed(feature):
+    return bool(getattr(feature, 'isSuppressed', False))
+
+
+def _component_taps(comp, drill):
+    """({component id: [tapped hole]}, how many tapped features have no bore left) for the features of one component.
+    A hole can cut a body of another component, so each goes to the component its face is on. A pattern or a mirror
+    repeats its tapped holes: Fusion keeps the thread on the first one only."""
+    taps, made, missed = {}, {}, 0
+    fs = comp.features
+
+    def add(cid, tap):
+        have = taps.setdefault(cid, [])
+        same = next((t for t in have if all(abs(t[k][i] - tap[k][i]) < 1e-4 for k in ('a', 'b') for i in range(3))), None)
+        if same is None:
+            have.append(tap)
+        return same or tap
+    for thread in _items(fs.threadFeatures):
+        info = thread.threadInfo
+        if _suppressed(thread) or not info.isInternal:
+            continue
+        hole = thread.hole
+        faces = _items(hole.sideFaces) if hole else _items(thread.inputCylindricalFaces) or _items(thread.faces)
+        bores = [(face, bore) for face, bore in ((f, _bore(f)) for f in faces) if bore]
+        least = min([bore[2] for _f, bore in bores] or [0.0])
+        got = []
+        for face, bore in bores:
+            if hole and bore[2] > least + 1e-5:
+                continue        # a counterbored hole: the thread is in its smallest bore
+            tap = {'a': bore[0], 'b': bore[1], 'r': bore[2], 'body': face.body.name, 'major': float(info.majorDiameter),
+                   'designation': str(info.threadDesignation), 'class': str(info.threadClass or ''), 'drill': drill(info),
+                   'length': None if thread.isFullLength else float(thread.threadLength.value)}
+            cid = face.body.parentComponent.id
+            got.append((cid, add(cid, tap)))
+        missed += not got
+        made[thread.name] = got
+        if hole:
+            made[hole.name] = got
+    repeats = [f for group in (fs.rectangularPatternFeatures, fs.circularPatternFeatures, fs.pathPatternFeatures,
+                               fs.mirrorFeatures) for f in _items(group) if not _suppressed(f)]
+    for feature in sorted(repeats, key=lambda f: f.timelineObject.index):
+        source = []
+        for entity in _items(feature.inputEntities):
+            if str(entity.objectType).endswith('::BRepBody'):
+                source += [(comp.id, t) for t in taps.get(comp.id, []) if t['body'] == entity.name]
+            else:
+                source += made.get(entity.name, [])
+        if not source:
+            continue
+        if str(feature.objectType).endswith('::MirrorFeature'):
+            copies = [(cid, _mirrored(t, feature.mirrorPlane.geometry)) for cid, t in source]
+        else:
+            copies = [(cid, _moved(t, e.transform.asArray())) for e in _items(feature.patternElements) if not e.isSuppressed
+                      for cid, t in source]
+        made[feature.name] = source + [(cid, add(cid, t)) for cid, t in copies]
+    return taps, missed
+
+
+def tapped_holes(design):
+    """({'holes': every tapped hole of the design in model mm, 'missed': tapped features with no bore left}): what the
+    STEP cannot say about a cosmetic thread (ADR-170; the record is in sheet2d.tapped)."""
+    root = design.rootComponent
+    occs = _items(root.allOccurrences)
+    comps = {root.id: root}
+    for occ in occs:
+        comps.setdefault(occ.component.id, occ.component)
+    drill, taps, missed = _tap_drills(), {}, 0
+    for comp in comps.values():
+        got, lost = _component_taps(comp, drill)
+        missed += lost
+        for cid, rows in got.items():
+            taps.setdefault(cid, []).extend(rows)
+    placed = list(taps.get(root.id, []))
+    for occ in occs:
+        rows = taps.get(occ.component.id)
+        if rows:
+            matrix = occ.transform2.asArray()
+            placed += [_moved(t, matrix) for t in rows]
+    out = [{'a': [round(v * 10.0, 5) for v in t['a']], 'b': [round(v * 10.0, 5) for v in t['b']],
+            'dia': round(t['r'] * 20.0, 5), 'major': round(t['major'] * 10.0, 5), 'designation': t['designation'],
+            'class': t['class'], 'length': None if t['length'] is None else round(t['length'] * 10.0, 5), 'drill': t['drill']}
+           for t in placed]
+    return {'holes': out, 'missed': missed}
+
+
 def list_step(out_dir):
-    """Write occurrences.json: unique bodies and every visible placement."""
+    """Write occurrences.json: unique bodies, every visible placement, every part (hidden ones too) and tapped hole."""
     t0 = time.perf_counter()
     doc, design = _design()
     fields = design_fields(_attributes(design.rootComponent), _hub_project())
@@ -279,10 +424,12 @@ def list_step(out_dir):
 
     identity = [1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0]
     add(root, '', identity)
-    occs = root.allOccurrences
-    for i in range(occs.count):
-        occ = occs.item(i)
-        if not occ.isLightBulbOn or not occ.isVisible:
+    parts = []
+    for occ in _items(root.allOccurrences):
+        shown = bool(occ.isLightBulbOn and occ.isVisible)
+        if occ.component.bRepBodies.count:
+            parts.append({'occ': occ.fullPathName, 'name': occ.component.name, 'shown': shown})
+        if not shown:
             continue
         add(occ.component, occ.fullPathName, list(occ.transform2.asArray()))
     data = {
@@ -293,12 +440,17 @@ def list_step(out_dir):
         'length_units': design_length_units(design),
         'bodies': list(uniques.values()),
         'placements': placements,
+        'parts': parts,             # hiding a part never takes it out of the BOM (SPEC, ADR-170)
         'named_views': named_view_cameras(design),
     }
     try:
         data['sheet_metal'] = sheet_metal_facts(design)
     except Exception as error:  # noqa: BLE001 - the drawing is still made; its checks say what is missing
         data['sheet_metal_error'] = '%s: %s' % (type(error).__name__, error)
+    try:
+        data['tapped'] = tapped_holes(design)
+    except Exception as error:  # noqa: BLE001 - the holes then print as drilled, and the checks say so
+        data['tapped_error'] = '%s: %s' % (type(error).__name__, error)
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, 'occurrences.json'), 'w', encoding='utf-8') as handle:
         json.dump(data, handle)

@@ -4,7 +4,8 @@ Extends the hole finder of the auto layout (`vieweng.holes`, ADR-121) with the m
 (`vieweng.xq._find_threads`): every hole of every solid with its axis, entry centre, size, through or blind depth,
 counterbore, far-side counterbore, countersink and, when the model has a modeled thread on that axis, the thread
 (major diameter, pitch, length). A tapped hole whose bore is all thread (no plain cylinder) is found from its thread.
-Threads are never guessed (DRAWING-RULES 21a): a hole with no modeled thread prints its drilled size.
+Threads are never guessed (DRAWING-RULES 21a): a hole with no modeled thread prints its drilled size, unless Fusion says
+it is tapped (`sheet2d.tapped`, ADR-170).
 
 The answer is plain JSON (model millimetres), cached by the STEP's fingerprint, so the editor asks once per model.
 Needs OCP; sheet2d.features turns it into notes on a view.
@@ -96,7 +97,7 @@ def flat_thickness(solids):
 
 
 def model_features(step, sha=None):
-    """{'holes': [...], 'threads': [...], 'flat': sheet thickness or None} for a STEP (model mm). Each
+    """{'holes': [...], 'bores': [both ends of each hole's bore], 'threads': [...], 'flat': sheet thickness or None} for a STEP (model mm). Each
     hole: axis ('X'|'Y'|'Z' or None), dir, center (entry centre), dia, through, depth (None when through), cbore [dia, depth] or None, fcbore, csk
     [dia, angle] or None, rmax (outer radius at the entry), thread {major, pitch, length, through} or None."""
     from .holes import analyze, callout
@@ -107,7 +108,7 @@ def model_features(step, sha=None):
     shape, _s, _f, _names = load_shape(step, sha)
     solids = _solid_list(_solids(shape)) or [shape]
     threads = _thread_records(_solids(shape))
-    holes = []
+    holes, bores = [], []
     used = set()
     for solid in solids:
         for h in analyze(solid):
@@ -128,6 +129,8 @@ def model_features(step, sha=None):
                     rec['thread'] = _thread_of(th)
                     break
             holes.append(rec)
+            ends = h['segs'][min(h['segs'])]
+            bores.append([[float(h['base'][k] + t * h['d'][k]) for k in range(3)] for t in ends])
     for i, th in enumerate(threads):
         if i in used or not th['internal']:
             continue
@@ -141,11 +144,12 @@ def model_features(step, sha=None):
                       'through': not ends[0] and not ends[1], 'depth': None if not (ends[0] or ends[1])
                       else th['length'], 'rmax': th['r1'], 'cbore': None, 'fcbore': None, 'csk': None,
                       'thread': _thread_of(th)})
+        bores.append([list(o), top])
     try:
         flat = flat_thickness(solids)
     except Exception:  # noqa: BLE001 - only a clue for the process note; never costs the holes
         flat = None
-    out = {'holes': holes, 'threads': threads, 'flat': flat}
+    out = {'holes': holes, 'bores': bores, 'threads': threads, 'flat': flat}
     _CACHE[sha] = out
     return out
 

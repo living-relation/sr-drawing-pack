@@ -73,6 +73,7 @@ class Session(object):
         self.bom_note = None
         self._open_doc(doc)
         self._refresh_bom()
+        self._refresh_tapped()
         self._refresh_sheet_metal()
 
     # ---- state ----
@@ -110,6 +111,18 @@ class Session(object):
         if self.sheet_id not in [sh['id'] for sh in self.doc['sheets']]:
             self.sheet_id = self.doc['sheets'][0]['id']      # the model lost its flat pattern: its sheet went
         return True
+
+    def _refresh_tapped(self):
+        """The tapped holes of the Fusion read beside this drawing (ADR-170). The callouts follow with Update views."""
+        if not self.model_read or not self._own_read():
+            return
+        with open(os.path.join(self.model_read, 'occurrences.json'), encoding='utf-8') as handle:
+            found = json.load(handle).get('tapped')
+        props = self.doc.setdefault('properties', {})
+        if found is None or (props.get('tapped') or []) == found['holes']:
+            return
+        props['tapped'] = found['holes']
+        self.dirty = True
 
     def _own_read(self):
         """True when the Fusion read beside the editor is this drawing's: made in it, or the same part number."""
@@ -630,6 +643,7 @@ class Session(object):
             self.source = opened['source']
             self._open_doc(opened['document'])
             self._refresh_bom()
+            self._refresh_tapped()
             self._refresh_sheet_metal()
             self.panel.start()
             self.explode.start()
@@ -859,6 +873,7 @@ class Session(object):
         self._item_kind = None
         self._open_doc(opened['document'])
         self._refresh_bom()
+        self._refresh_tapped()
         self._refresh_sheet_metal()
         self.panel.start()
         self.explode.start()
@@ -1021,6 +1036,12 @@ class Session(object):
         if drawing.properties.get('units_from') == 'unknown' or not drawing.properties.get('units'):
             out.append("the model's length unit could not be read; the UNITS box is %s: check it"
                        % (drawing.properties.get('units') or 'blank'))
+        if any(sheet.get('id') == 'dims' for sheet in self.doc.get('sheets') or []):
+            from sheet2d.tapped import unplaced
+            lost = unplaced(self.model_features(), self.doc.get('properties'))
+            if lost:
+                out.append('%d tapped hole%s in Fusion match%s no hole read from the model: check the hole callouts'
+                           % ((lost, '', 'es') if lost == 1 else (lost, 's', '')))
         if self.model_changed():
             out.append('the model changed since these views were drawn: click Update views')
         return out
