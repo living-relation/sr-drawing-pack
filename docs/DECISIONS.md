@@ -3311,6 +3311,22 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_view_memory.py`.
 - Reopen if: a PC still runs out of memory while previews are drawn.
 
+## ADR-187: One install guide, and a new PC says at once what is missing (2026-12-22, Claude Code; Dan: a second engineer installs SR Tools without help)
+- Context: the guide was followed word for word on the work PC with an empty profile. The download, the add-in's own Python and the
+  updater worked. Three things could not: the guide never named `vault.json`, so the first drawing ended on a sign-in card with
+  no way in; it did not ask for Git, and "cloned or downloaded" allowed a zip, which never updates and never said so;
+  a `vault.json` saved with a byte-order mark (Notepad, PowerShell) was silently taken as missing.
+- Decision:
+  - `docs/engine/install.md` is the only install guide; the other pages point to it. Exact commands, no zip, no copy.
+  - A click on SR Drawing with no usable `vault.json` says what is wrong, the folder and what to do, and stops before the
+    model is read: without sparkCAD the editor shows nothing (ADR-130). Missing, wrongly named, unreadable and empty differ.
+  - No Git, or a copy that is not a clone, is told at Fusion's start at once and then once a day. Waiting does not fix
+    them, so the three-day rule (ADR-159) stays for network failures only.
+  - `pull.cmd` refuses while Fusion is open and says so when Git is missing.
+- Rejected: shipping the platform's address in this public repo; asking for it in a Fusion window (a new dialog).
+- Tests: `tests/test_editor_sign_in.py`, `tests/test_self_update.py`.
+- Reopen if: the package is handed out another way than a clone (a release installer, a private repo).
+
 ## ADR-188: Balloons on section and detail views; leaders stay off other views (2026-12-22, Claude Code; completes ADR-131 and ADR-182)
 
 - Where: `sheet2d/partpick.py`, `vieweng/owners.py` (`part_picture`), `sheet2d/callouts.py` (`settle`).
@@ -3322,6 +3338,18 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     points inside the detail's boundary count, and the bubble stands outside it.
   - **Automatic balloons:** a leader that would run over another view, a dimension or a table moves to the free place
     nearest its tip. That place may be a white corner of its own view's rectangle, outside the outline of the lines.
+  - **A new balloon by click** keeps its bubble and leader off the balloons and leaders already on the view's sheet.
+  - **A detail's outline** is drawn where its lines are cut. It was 1 mm smaller, so lines stuck out past it.
 - Rejected: balloons linked by the parent view only (a part may show in the section and not in the parent).
 - Tests: `tests/test_part_balloons.py`, `tests/test_outline_and_layout.py`.
 - Reopen if: an engineer wants every part of a section ballooned in one click.
+
+## ADR-189: Detail views read a big part's edges in one pass (2026-12-22, Claude Code; continues ADR-175)
+
+- Where: `vieweng/xq.py` (`_edge_faces`, `_sample_edges`, `_rects_meet`, `_edge_lines`).
+- Decision: same lines, less waiting. An edge's two faces are read from the ends of its list, not by a loop through the CAD
+  kernel's Python binding (0.35 ms an edge, now 0.003 ms). All edges are tested against the detail's window together,
+  and only against the boxes that reach them.
+- Checked: every line of the FH-200 and AOI views and details, old code against new (`docs/RENDER-LOG.md`).
+- Left out: a faster way to smooth the mesh corners. Its sums could round differently, and a speed-up never changes a line.
+- Reopen if: the first detail of a big part still takes too long for the engineers.

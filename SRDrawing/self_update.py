@@ -14,11 +14,13 @@ one message Fusion shows at start: what is wrong and what to do. Standard librar
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
 
 BRANCH = 'main'
+GUIDE = 'https://github.com/living-relation/sr-tools/blob/main/docs/engine/install.md'
 CHECK_EVERY_S = 24 * 3600.0
 POLL_S = 20.0
 TELL_AFTER_S = 3 * 24 * 3600.0      # a short network or GitHub outage is never shown
@@ -207,12 +209,34 @@ def notice(clone, folder=None, now=None):
             % (time.strftime('%Y-%m-%d', time.localtime(data['since'])), clone, data['problem']))
 
 
-def start(addin_dir, popen=None):
+def install_problem(clone, which=shutil.which):
+    """Why this PC can never update itself, however long it waits, and the fix; '' when it can."""
+    if not which('git'):
+        return ('SR Tools cannot update itself: Git is not installed on this PC.\n\nTo fix it: install Git for Windows '
+                'from git-scm.com (keep every default), then restart Fusion.')
+    if not os.path.exists(os.path.join(clone, '.git')):
+        return ('SR Tools cannot update itself: this copy was downloaded as a zip or copied, not cloned with Git.\n\n'
+                'To fix it, follow "Moving from a zip or a copied folder" in the install guide:\n%s\n\nThe copy in use '
+                'now:\n%s' % (GUIDE, clone))
+    return ''
+
+
+def _once_a_day(text, folder, now):
+    data = load_state(folder)
+    if not text or now - data.get('told', 0) < TELL_EVERY_S:
+        return ''
+    data['told'] = now
+    save_state(data, folder)
+    return text
+
+
+def start(addin_dir, popen=None, which=shutil.which):
     """Called when SR Drawing starts. Starts the helper, never waits, and returns the notice to show ('' = none)."""
     from sheet_job import base_python, popen_quiet
     clone = os.path.dirname(os.path.abspath(addin_dir))
-    if not os.path.exists(os.path.join(clone, '.git')):
-        return ''
+    problem = install_problem(clone, which)
+    if problem:         # waiting never fixes these, so they are told at once, not after three days (ADR-187)
+        return _once_a_day(problem, None, time.time())
     popen_quiet([base_python(), os.path.abspath(__file__), clone, str(os.getpid())], popen)
     return notice(clone)
 
