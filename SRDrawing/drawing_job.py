@@ -27,7 +27,7 @@ import os
 import time
 
 import sheet_job
-from srdp_lifecycle import flow, materials, naming, part_numbers, preflight
+from srdp_lifecycle import flow, materials, naming, part_numbers, preflight, vault_sync
 
 ORDER = ('prepare', 'approve', 'rename', 'number', 'list', 'capture', 'inside', 'done')
 
@@ -104,12 +104,15 @@ def step(state, work, side, render_mode='Exact Lines'):
         numbers = {} if locked else dict(part_numbers.lost_numbers(read), **numbered['numbers'])
         records = part_numbers.with_name_fields([dict(r, part_number=numbers.get(r['id'], r['part_number']))
                                                  for r in read])
+        said = vault_sync.told(client)
+        records = vault_sync.mark(records, said)
         flow.write_work(work, {
             'records': records,
             'checks': preflight.check(records),
             'numbers': numbers,
             'number_problems': numbered['problems'] + part_numbers.shared_notes(read),
             'vault_note': note or numbered['vault_note'],
+            'vault_descriptions': vault_sync.kept(records, said),
             'render_mode': render_mode,
             'step': None, 'bom_json': None, 'f3d': None, 'capture_problems': [],
         })
@@ -147,8 +150,8 @@ def step(state, work, side, render_mode='Exact Lines'):
             return dict(state, materials=picked, problems=problems)
         if hasattr(side, 'settle'):
             side.settle()
-        records = part_numbers.with_name_fields(side.records())
         data = flow.load_work(work)
+        records = vault_sync.mark(part_numbers.with_name_fields(side.records()), data.get('vault_descriptions'))
         data.pop('folder', None)
         flow.write_work(work, dict(data, records=records, checks=preflight.check(records),
                                    number_problems=data['number_problems'] + problems))

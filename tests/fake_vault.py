@@ -102,6 +102,9 @@ class FakeVault(object):
         self._mine(number, 'open it again')
         return {'partNumber': number, 'itemId': number, 'change': 'already yours', 'files': files, 'handover': handover}
 
+    def descriptions(self):
+        return dict(self._load().get('descriptions') or {})
+
     def checkout_state(self, part_number):
         """Answers like HttpVault.checkout_state. check_in and check_out are what the engineer does in sparkCAD."""
         state = self._load()

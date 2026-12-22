@@ -508,6 +508,13 @@ class HttpVault(object):
                         'held_by': '' if item.get('checked_out_by_me') else item.get('checked_out_by_name') or ''})
         return sorted(out, key=lambda i: i['number'])
 
+    def descriptions(self):
+        """{part number: description} of every item, as sparkCAD's data cards have them (ADR-214). Reads only."""
+        answer = self._rpc('scad_bundles', {'p_query': ''})
+        if not isinstance(answer, list):
+            raise _odd_answer('no item list')
+        return {i['vault_id']: i.get('description') or '' for i in answer if isinstance(i, dict) and i.get('vault_id')}
+
     def release_dates(self, part_number):
         """{rev: 'YYYY-MM-DD'}: each rev sparkCAD has released for this item and the day it was approved, in this
         PC's time (ADR-178). {} when sparkCAD does not have the item. Reads only: nothing is checked out."""

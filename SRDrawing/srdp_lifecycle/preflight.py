@@ -41,6 +41,9 @@ def check(records):
             _name_checks(rec, '' if c['blank'] else number, add)     # never Fusion's time stamp as the number
         elif c['blank'] and not said:
             add(rec, 'no maker number' if c['source'] == 'bought' else 'no customer number')
+        if rec.get('vault_description'):        # sparkCAD's data card drives Fusion (ADR-214)
+            add(rec, 'file name and description must follow sparkCAD: "%s %s"%s' % (
+                number, rec['vault_description'], '. Open its own design and click SR Drawing' if rec.get('is_linked') else ''))
         _revision_check(rec, add)
         if not (rec.get('description') or '').strip() and not said:
             add(rec, 'no description')

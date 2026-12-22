@@ -3728,3 +3728,23 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   "Default Edit-in-Place behavior" preference is read from its description, not tried.
 - Tests: `tests/test_fusion_settings.py`.
 - Reopen if: the live test shows a preference does not hold, or Autodesk opens the missing preferences to add-ins.
+
+## ADR-214: sparkCAD's description drives the Fusion file (2026-12-22, Daniel in words; continues ADR-169, ADR-210)
+- Context: Daniel: "every file must have it's properties, filename, and description and PN updateable by the vault so everything can
+  sync. there needs to be checks for these." Before this, a description only went from Fusion to sparkCAD, at Save to vault, and a
+  part number or description Fusion refused to take (a shared part number, ADR-210) was a note, not a stop.
+- Decision:
+  - sparkCAD wins. On every SR Drawing click the add-in reads each item's description from sparkCAD in one call. Where a made
+    part with a vault number has another description in Fusion, the Rename window (ADR-169) offers sparkCAD's text, marked
+    "sparkCAD", and one approval writes the file name, part number and description: the same path as every rename.
+  - A linked part is written in its own design; the assembly's check names it and says so.
+  - Save to vault waits while a name or description differs from sparkCAD's, and while Fusion shows another number for a part
+    than the vault's (the message names the click that takes it out of the shared group). The older text can so never
+    overwrite the item.
+  - Part numbers already come from the vault only (ADR-072, ADR-207); the file name is always `<number> <description>` (ADR-090).
+  - No vault, not signed in or no answer: nothing is compared and the click goes on; Save to vault needs the vault anyway.
+- Needs: sparkCAD must let the engineer who has the item checked out edit its description. Today only a save from Fusion sets
+  it, so this is not released before that is live (IAP, own PR); without it a description could never change.
+- Limit: tested with stand-ins, not yet in Fusion. The other properties (material, mass) still go from Fusion to sparkCAD only.
+- Tests: `tests/test_vault_sync.py`.
+- Reopen if: engineers need to change a description from Fusion, or sparkCAD's item list gets too long for one call.
