@@ -3016,3 +3016,16 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: a Rename button in the editor (it runs outside Fusion, and the STEP would already carry the old name).
 - Tests: `tests/test_rename_in_fusion.py`.
 - Reopen if: Fusion links files by name, or the suggested descriptions are mostly retyped.
+
+## ADR-171: GitHub blocks a merge into main until the checks pass (2026-12-22, Daniel, Y8a)
+- Status: Accepted. Set on GitHub as the ruleset `main needs green checks`; the scan is `.github/workflows/secret-scan.yml`.
+- Context: the checks ran on every pull request, but GitHub still allowed a merge with a failed one, and nothing scanned for
+  leaked passwords or keys.
+- Decision:
+  - `main` takes a change only through a pull request with these jobs green: `checks`, `windows-depth-window`, `gate`,
+    `fresh`, `scan`. Nobody is exempt, admins included.
+  - Not on `feat/claude/drawing-pack`: agents push merges of `main` straight to it (ADR-113).
+  - Renaming or removing one of these jobs needs the ruleset changed first, or every pull request into `main` stays blocked.
+  - `check` is not required: two workflows use that job name, so GitHub cannot tell them apart.
+- Rejected: requiring a branch to be up to date with `main` (the agents' merge guard already does that).
+- Reopen if: a required job is renamed, or a needed merge gets stuck.
