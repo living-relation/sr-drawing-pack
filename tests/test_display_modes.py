@@ -73,7 +73,8 @@ def test_set_view_style_takes_quality_too():
     doc, out = _go(doc, 'set_view_style', id='v1', style='shaded', quality='draft')
     el = doc['sheets'][0]['elements'][0]
     assert (el['style'], el['quality']) == ('shaded', 'draft') and 'tangent' not in el
-    assert out == {'id': 'v1', 'style': 'shaded', 'quality': 'draft', 'update_needed': True}
+    assert out == {'id': 'v1', 'style': 'shaded', 'quality': 'draft', 'followed': [],
+                   'redraw': ['v1'], 'update_needed': True}
     doc, out = _go(doc, 'set_view_style', id='v1', style='visible', quality='high')
     assert out['update_needed'] is False
     doc, out = _go(doc, 'set_view_style', id='v1', quality='draft')  # one setting alone keeps the other
@@ -226,6 +227,7 @@ def test_editor_switches_a_view_to_hidden_lines_visible_and_back(tmp_path):
 def test_a_projected_view_that_reuses_lines_says_which_display_they_have(tmp_path):
     from drawing_editor import links
     ses = _step_session(tmp_path, 'pr')
+    ses.command('break_link', {'id': 'v_top'})
     ses.command('set_view_display', {'id': 'v_top', 'style': 'wireframe'})
     doc, made = links.project_view(ses.doc, 'v_front', 'top')  # a second top view, from the top view's lines
     _s, child = links.find_view(doc, made)
@@ -365,6 +367,7 @@ def test_refresh_views_redraws_a_view_whose_mode_changed(tmp_path):
     from sheet2d.viewsheet import build_step_sheet, refresh_views, view_geometry
     step = _holed_block(tmp_path)
     doc, _report = build_step_sheet(step, 'BLOCK', key='rq', mode='quick')
+    doc, _out = _go(doc, 'place_view', id='v_top', link=None)        # a view of its own (ADR-209)
     doc, _out = _go(doc, 'set_view_style', id='v_top', style='wireframe')
     assert refresh_views(doc, step) == ['v_top']
     assert view_geometry('rq:top')['style'] == 'wireframe'

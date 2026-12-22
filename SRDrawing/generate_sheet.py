@@ -241,15 +241,17 @@ def sign_drawn(doc, today=None, initials=None):
     """DRAWN is filled when the drawing is made: the engineer's initials and today's date (Daniel 2026-12-12: the
     whole title block is filled at save except REV, APPROVED BY and its date, which the vault stamps at release;
     ADR-121). The initials come from the engineer's drawing-initials setting (ADR-082's offline fallback until the
-    add-in reads them from the IAP login); none set leaves DRAWN blank and the drawing check says so."""
+    add-in reads them from the IAP login); none set leaves DRAWN blank and the drawing check says so. The date is
+    today's either way (the DATE box, ADR-209)."""
     import datetime
     from sheet2d.settings import bad_initials, read_initials
     who = (initials if initials is not None else read_initials()).strip().upper()
+    if not (doc.get('properties') or {}).get('drawn_date'):
+        when = today or datetime.date.today().isoformat()
+        doc = execute(doc, 'set_title', {'field': 'drawn_date', 'value': when})['document']
     if not who or bad_initials(who):
         return doc
-    when = today or datetime.date.today().isoformat()
-    doc = execute(doc, 'set_title', {'field': 'drawn', 'value': who})['document']
-    return execute(doc, 'set_title', {'field': 'drawn_date', 'value': when})['document']
+    return execute(doc, 'set_title', {'field': 'drawn', 'value': who})['document']
 
 
 def _occupied(drawing, sheet):

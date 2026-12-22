@@ -84,7 +84,9 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 - Any view can generate projected views. A projected view is a child of the view it came from.
 - Children move with the parent. The parent can be dragged anywhere.
 - A left or right child, dragged directly, moves only left-right. A top or bottom child only up-down.
-- The link can be broken by the user. A freed child moves freely and can make its own projected views.
+- A child shows its parent's scale, display mode and quality, always; sections do too. A sheet's scale is set per sheet and
+  moves every view on it by the same number of steps (Daniel 2026-12-22, ADR-209).
+- The link can be broken by the user. A freed child moves freely, has its own scale and display and can make its own projected views.
 - Where views come from (saved model orientations, side panel, never rotating the model in the drawing): ADR-021.
 - Model views panel (ADR-120, editor action): the eight standard views (front, top, right, left, back, bottom,
   isometric, trimetric, from the model's origin axes) and the design's own Fusion Named Views, drawn from the STEP by

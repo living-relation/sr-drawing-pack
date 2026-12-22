@@ -108,8 +108,8 @@ COMMAND_DOCS = {
     'explode_lines_to_hand': 'Edit an exploded view\'s smart explode lines by hand: copy the lines it shows into hand-drawn lines and turn the smart lines off.',
     'delete_view': 'Delete a view frame. Its projected children become free views. Missing id is a no-op.',
     'view_caption': 'The caption lines a view will print (empty at the sheet scale).',
-    'set_view_scale': 'Give one view its own scale (\'1:30\', \'2:1\', any ratio) or \'sheet\' to follow the sheet. Generated views are laid out again.',
-    'set_sheet_scale': 'Set the sheet scale (title block). Views without their own scale follow it. Generated views are laid out again.',
+    'set_view_scale': 'Set a view\'s scale (\'1:30\', \'2:1\', any ratio) or \'sheet\' to follow the sheet. Its projected views and sections follow it. Generated views are laid out again.',
+    'set_sheet_scale': 'Set one sheet\'s scale (title block; every sheet when none is named). Every view on it moves the same number of steps up or down the scale list. Generated views are laid out again.',
     'set_view_options': 'Small-line rules for generated views: min_line_mm (smallest line on paper), small_feature_mm (smaller features keep only their outline) and small_part_pct (a part smaller than this percent of the model\'s longest side draws as its outline, ADR-114; default 2). 0 turns one off. A new small_part_pct says the views need an update.',
     'set_view_preset': 'What every new view starts at: preset (quality, draft or high, ADR-077), style (display mode) and scale (ADR-177). A view\'s own quality overrides it; views already placed keep theirs.',
     'add_detail_view': 'Engineer-only: add or edit a detail view (SOLIDWORKS Detail View options). Never added automatically.',
@@ -1277,12 +1277,15 @@ def _check_display(args):
 
 
 def _cmd_set_view_style(doc, args):
-    """A view's display (ADR-074): mode and quality. A setting left out keeps its value."""
+    """A view's display (ADR-074): mode and quality. A setting left out keeps its value. Its projected views and
+    sections take it too (ADR-209)."""
     owner, el = find_element(doc, args.get('id'))
     if el is None or el.get('type') != 'view':
         raise ValueError('no view %r' % args.get('id'))
     if el.get('kind') == 'detail':
         raise ValueError('a detail view draws its parent view\'s lines; set the display on the parent')
+    from . import family
+    family.refuse_driven(doc, el)
     from .engines import display_of
     have = dict(zip(('style', 'quality'), display_of(el)))
     want = {k: (args.get(k) if args.get(k) is not None else have[k]) for k in have}
@@ -1290,9 +1293,12 @@ def _cmd_set_view_style(doc, args):
     el['style'], el['quality'] = style, quality
     el.pop('tangent', None)         # a setting of older drawings (ADR-164)
     from .viewsheet import view_geometry
-    geom = view_geometry(el.get('geom'))
-    return {'id': el['id'], 'style': style, 'quality': quality,
-            'update_needed': geom is None or display_of(geom) != (style, quality)}
+    followed = family.follow_display(doc, el['id'])
+    due = [vid for vid in [el['id']] + followed
+           if display_of(view_geometry(find_element(doc, vid)[1].get('geom'))) != (style, quality)
+           or view_geometry(find_element(doc, vid)[1].get('geom')) is None]
+    return {'id': el['id'], 'style': style, 'quality': quality, 'followed': followed, 'redraw': due,
+            'update_needed': bool(due)}
 
 
 def _cmd_delete_view(doc, args):
@@ -1333,24 +1339,25 @@ def _scale_text(value):
 
 
 def _cmd_set_view_scale(doc, args):
+    """A view's scale. Its projected views and sections take it too, on any sheet (ADR-209)."""
     owner, el = find_element(doc, args.get('id'))
     if el is None or el.get('type') != 'view':
         raise ValueError('no view %r' % args.get('id'))
     if el.get('kind') == 'detail':
         raise ValueError('a detail view scale is set with add_detail_view')
-    text = _scale_text(args.get('scale'))
-    from .annotate import same_scale
-    if text is not None and same_scale(text, sheet_scale(doc, owner)):
-        text = None  # the sheet scale: follow the sheet
-    el['scale'] = text
+    from . import family
     from .viewsheet import relayout
+    text = _scale_text(args.get('scale'))
+    followed = family.set_view_scale(doc, owner, el, text)
     problems = relayout(doc, owner.get('id'))
     shown = resolved_view(doc, owner, el)
-    return {'id': el['id'], 'scale': text, 'caption': caption_lines(shown, sheet_scale(doc, owner)),
-            'problems': problems}
+    return {'id': el['id'], 'scale': el['scale'], 'followed': followed,
+            'caption': caption_lines(shown, sheet_scale(doc, owner)), 'problems': problems}
 
 
 def _cmd_set_sheet_scale(doc, args):
+    """The scale of one sheet (every sheet when none is named): every view on it moves the same number of steps up or
+    down the scale list (ADR-209)."""
     text = _scale_text(args.get('scale'))
     if text is None:
         raise ValueError('scale is required')
@@ -1358,16 +1365,11 @@ def _cmd_set_sheet_scale(doc, args):
     sheets = [sh for sh in doc.sheets if sheet_id in (None, sh.get('id'))]
     if not sheets:
         raise ValueError('no sheet %r' % sheet_id)
-    from .annotate import same_scale
-    doc.properties['scale'] = text
-    problems = []
+    from . import family
     from .viewsheet import relayout
+    problems = []
     for sh in sheets:
-        if sh.get('scale'):
-            sh['scale'] = text
-        for el in sh.get('elements') or []:
-            if el.get('type') == 'view' and el.get('kind') != 'detail' and el.get('scale') and same_scale(el['scale'], text):
-                el['scale'] = None
+        family.set_sheet_scale(doc, sh, text)
         problems += relayout(doc, sh.get('id'))
     return {'scale': text, 'problems': problems}
 

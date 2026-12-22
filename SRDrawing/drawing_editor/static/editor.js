@@ -210,6 +210,21 @@ function draw() {
   sidebar();
 }
 
+var scaleClickAt = 0;     // the last click on the title block's SCALE box
+
+function inBox(at, b) {
+  return !!b && at.x >= b[0] && at.x <= b[0] + b[2] && at.y >= b[1] && at.y <= b[1] + b[3];
+}
+
+// Double-click SCALE in the title block: this sheet's scale, ready to pick (ADR-209).
+function sheetScaleEdit() {
+  showTab('sheet');
+  $('s-scale').open = true;
+  var sel = document.querySelector('#scales select');
+  sel.scrollIntoView({block: 'nearest'});
+  sel.focus();
+}
+
 function editorWindow() {
   var sel = $('editor-window');
   var ew = scene.editor_window || {modes: []};
@@ -461,6 +476,10 @@ function onUp(e) {
     return;
   }
   if (done.mode === 'blank') {
+    // a second click within 450 ms is a double-click (the sheet is redrawn between clicks)
+    var t1 = Date.now(), onScale = !done.moved && inBox({x: p.x, y: scene.sheet.height - p.y}, scene.scale_box);
+    if (onScale && t1 - scaleClickAt < 450) { sheetScaleEdit(); return; }
+    scaleClickAt = onScale ? t1 : 0;
     if (clearPicks()) return;
     pickOnly();
     draw();
@@ -1221,15 +1240,18 @@ function viewPanel() {
     b.title = !f ? 'Projected view: select a view first' :
       b.disabled ? 'This view has no projected views' : 'Projected view ' + SIDE_WORD[to] + ' ' + f.label;
   });
-  $('break-link').disabled = !f || !f.link.linked;
+  $('break-link').disabled = !f || !f.follows;
   secTools(f);
   detTools(f);
   if (!f) return;
-  var p = f.link.linked ? frameById(f.link.parent) : null;
+  // A child view shows what its parent shows until Break link (ADR-209); its parent may be on another sheet.
+  var p = f.follows ? frameById(f.follows) : null;
+  var from = p ? p.label : 'its parent';
+  var kids = scene.frames.filter(function (o) { return o.follows === f.id; }).map(function (o) { return o.label; });
   $('view-name').textContent = f.label;
-  $('view-info').textContent = f.link.linked ? 'Linked to ' + (p ? p.label : 'its parent') : 'Free';
-  $('view-info').title = f.link.linked ? 'Moves with ' + (p ? p.label : 'its parent') + ' and slides ' +
-    (f.link.side === 'left' || f.link.side === 'right' ? 'left-right' : 'up-down') + ' only' : 'Moves anywhere';
+  $('view-info').textContent = f.follows ? 'Follows ' + from : kids.length ? 'Parent view' : 'Independent';
+  $('view-info').title = f.follows ? 'Scale and display come from ' + from + '. Break link makes this view independent.' :
+    kids.length ? 'Drives ' + kids.join(', ') : 'Its own scale and display';
   var opts = scene.display_options || {};
   var detail = f.kind === 'detail';
   sheetChoices($('view-sheet'));
@@ -1243,8 +1265,9 @@ function viewPanel() {
       sel.appendChild(o);
     });
     sel.value = f[field];
-    sel.disabled = detail;
-    sel.title = detail ? 'A detail view shows its parent view; set the display on the parent' : '';
+    sel.disabled = detail || !!f.follows;
+    sel.title = detail ? 'A detail view shows its parent view; set the display on the parent' :
+      f.follows ? 'Set on ' + from + ', or Break link' : '';
   });
   var real = $('view-real-threads');
   real.checked = !!f.real_threads;
@@ -1319,10 +1342,14 @@ function scales() {
   var own = $('view-scale');
   own.innerHTML = '';
   v.views.filter(function (view) { return view.id === scene.selected_view; }).forEach(function (view) {
-    var detail = view.kind === 'detail';
-    own.appendChild(scaleRow('Scale', view.shown, detail ? view.shown : view.scale, function (value) {
+    var detail = view.kind === 'detail', f = frameById(view.id), p = f && f.follows ? frameById(f.follows) : null;
+    var row = own.appendChild(scaleRow('Scale', view.shown, detail ? view.shown : view.scale, function (value) {
       run(detail ? 'set_detail' : 'set_view_scale', {id: view.id, scale: value});
     }, !detail, sheetScale));
+    if (f && f.follows) {
+      Array.prototype.forEach.call(row.querySelectorAll('select, input, button'), function (c) { c.disabled = true; });
+      row.title = 'Set on ' + (p ? p.label : 'its parent') + ', or Break link';
+    }
   });
   var probs = $('layout-problems');
   probs.innerHTML = '';

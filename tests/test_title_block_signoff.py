@@ -19,7 +19,7 @@ def test_sheet_one_has_drawn_and_approved_by_and_a_logo_box():
     for size in ('A', 'B', 'D', 'A3'):
         fields = [b['field'] for b in default_template(size)['boxes']]
         assert 'drawn' in fields and 'approved' in fields and 'logo' in fields
-        assert 'date' not in fields
+        assert fields.index('drawn') < fields.index('approved') < fields.index('date')    # Daniel 2026-12-22
         assert not any('CHECK' in (b.get('label') or '') for b in default_template(size)['boxes'])
     labels = {b['field']: b['label'] for b in default_template('B')['boxes']}
     assert labels['approved'] == 'APPROVED BY'
@@ -32,6 +32,18 @@ def test_sign_off_boxes_show_initials_then_date():
     assert field_text('approved', info) == 'RB  2026-12-08'
     assert field_text('approved', {'approved_date': '2026-12-08'}) == ''
     assert field_text('drawn', {'drawn': 'DG'}) == 'DG'
+
+
+def test_the_date_box_shows_the_drawn_date_and_drawn_by_only_initials():
+    from sheet2d.canvas import Sheet
+    from sheet2d.formats import draw_template
+    info = {'drawn': 'DG', 'drawn_date': '2026-12-22', 'approved': 'RB', 'approved_date': '2026-12-23'}
+    texts = []
+    sheet = Sheet()
+    sheet.txt = lambda x, y, text, **kw: texts.append(text)
+    draw_template(sheet, default_template('B'), info, 1, 1)
+    assert 'DG' in texts and '2026-12-22' in texts and 'RB  2026-12-23' in texts
+    assert 'DG  2026-12-22' not in texts
 
 
 def test_the_logo_fits_the_logo_box_and_keeps_its_shape():

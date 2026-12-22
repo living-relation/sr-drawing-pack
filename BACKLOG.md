@@ -305,3 +305,4 @@
 - 2026-12-22 (Later, ADR-203): when someone else has a locked model, the message says who, not what to do; add "ask them to check it in".
 - 2026-12-22 (Next, ADR-208, handbuilt-cad rule 58a): before a part's first drawing the engineer confirms how it is made. Today the process note is only suggested; a part without one gets the machined block.
 - 2026-12-22 (Next, handbuilt-cad rules 105 to 107 and long material names): labels named by shape (SLOT, NOTCH), and a long material name on two lines instead of tiny print. Compare with SR Drawing.
+- 2026-12-22 (Daniel, marked-up screenshots, Next): copy from handbuilt-cad once it has them: value centered in a broken dimension line, extension lines that start 1 mm from the measured feature and end 1 mm past the arrow and stay out of the part, no balloons on the first 3D view when another view shows the item, the 3RD ANGLE box at the bottom of the tolerance block (handoff given 2026-12-22, ADR-209).

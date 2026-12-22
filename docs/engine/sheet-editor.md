@@ -76,8 +76,8 @@ Pass an `id` or `key` when you create something. Sending the same command again 
 | `place_view` / `move_view` / `delete_view` | A view frame: `kind` (`standard`, `section`, `auxiliary`), `label`, `letter`, `scale`, `show_label`, `style`, `link` (`{parent, side, linked}`: the view it was projected from and the side it sits on; `null` frees it). Deleting a view leaves its projected children as free views. A detail view is not added here |
 | `set_view_style` | A view's display (ADR-074): `style` (`shaded` (with edges), `shaded_plain` (no lines), `visible` default, `hidden_dashed`, `wireframe`), `quality` (`high` default, `draft`). Tangent edges have no setting (ADR-164). A setting left out keeps its value. `update_needed` says the lines must be projected again (`viewsheet.refresh_views` from a STEP; the drawing editor does it from the model) |
 | `view_caption` | The caption lines a view will print. Empty for a view at the sheet scale |
-| `set_view_scale` | Give one view its own `scale` (`1:30`, `2:1`, any ratio) or `sheet` to follow the sheet scale. Generated views are laid out again; `problems` lists anything that no longer fits |
-| `set_sheet_scale` | Set the sheet scale (title block). Views without their own scale follow it. Generated views are laid out again |
+| `set_view_scale` | Set a view's `scale` (`1:30`, `2:1`, any ratio) or `sheet` to follow the sheet scale. Its projected views and sections take it too; a view that follows a parent refuses it (ADR-209). Generated views are laid out again; `problems` lists anything that no longer fits |
+| `set_sheet_scale` | Set one `sheet`'s scale (title block; every sheet when none is named). Every view on it moves the same number of steps on the standard list (ADR-209). Generated views are laid out again |
 | `set_view_options` | `min_line_mm` and `small_feature_mm` for generated views (see "Small lines and hardware") |
 | `add_detail_view` | Engineer only: add or edit a detail view with the SOLIDWORKS Detail View options (below) |
 | `suggest_details` / `add_suggestion` | Record suggestions for the engineer. Changes no sheet |
@@ -139,7 +139,7 @@ The options follow SOLIDWORKS Edit Sheet Format ([sheet formats](https://help.so
 
 ## View labels and scale
 
-The sheet scale is set once: the title-block `scale`, or a sheet's own `scale`. Views follow these rules (`annotate.view_caption`):
+The sheet scale is set per sheet: sheet 1's is the title-block `scale`, another sheet has its own `scale`. Views follow these rules (`annotate.view_caption`):
 
 - A view with no `scale`, or the same scale as the sheet, prints no view label and no scale label.
 - Default views never print their name: front, top, bottom, left, right, back, side, isometric, trimetric, dimetric, pictorial. `FRONT VIEW` counts too.
@@ -360,7 +360,7 @@ With no STEP, or one cut short, the sheet still has front, top, right and trimet
 
 The default is one sheet scale for front, top and right: the largest standard scale where they fit together with 16 mm gaps, with the top view clear of the rev table. Top sits above front and right sits to the right of front (third angle). The trimetric takes the largest standard scale that fits the space left over, to the right of the top view or of the right view, and prints `SCALE` when that differs from the sheet scale. The standard list runs 10:1 to 1:50 and includes 1:20, 1:30 and 1:50 for machines.
 
-Any view can then take its own scale, standard or custom (`set_view_scale`), and the sheet scale can change (`set_sheet_scale`). The title block always shows the sheet scale. A view at another scale prints `SCALE 1:16` under it. After a change the generated views are laid out again in the same pattern; when a view no longer fits, the command still applies and `problems` says what overlaps or runs off. From Python: `build_step_sheet(step, title, sheet_scale='1:30', view_scales={'trimetric': '1:16'})`.
+Any view that follows no other can then take its own scale, standard or custom (`set_view_scale`); the views projected from it and the sections cut from it take it too, on any sheet, and its details move the same number of steps (ADR-209). Each sheet has its own scale (`set_sheet_scale`): every view on it moves the same number of steps up or down the standard list, or by the same factor when a scale is not on it. The title block always shows the sheet scale, which is the scale of the sheet's main view: changing that view changes the title block, and the 3D view keeps its size. A view at another scale prints `SCALE 1:16` under it. After a change the generated views are laid out again in the same pattern; when a view no longer fits, the command still applies and `problems` says what overlaps or runs off. From Python: `build_step_sheet(step, title, sheet_scale='1:30', view_scales={'trimetric': '1:16'})`.
 
 ### Small lines and hardware
 
