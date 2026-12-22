@@ -15,15 +15,17 @@ editor. Every step in between is automatic and runs in a fixed order; none of th
    default 12) and hands it to the editor, so you sign in once (ADR-128). Leave it blank for a DRAFT drawing; the
    editor then asks you to sign in. Otherwise there is no dialog.
 2. The add-in then, in order and without asking:
-   1. takes vault part numbers for made parts with a blank part number and writes them into Fusion
-      (fasteners and parts with a maker's number count as bought and keep their number);
+   1. takes vault part numbers for made parts with a blank or an old part number (`FH-201`) and writes them into
+      Fusion (fasteners and parts with a maker's number count as bought and keep their number). A part of an imported
+      STEP counts once, though Fusion shows it as nested components (ADR-174). Fusion's status bar says where it is.
+      A design with no body gets a message and takes no number;
    2. checks what the title block and parts list need: a vault number, a description, and a material for parts;
    3. lists the components for the parts list (one short step; Fusion stays usable);
    4. writes a STEP, sr-export's `bom.json` and Fusion's own F3D archive of the design into its work folder
       (hidden; the archive is the read-only copy sparkCAD keeps with each version, P10a, ADR-110). The views are exact
       lines drawn from that STEP, and Save to vault sends all three. A second click on the same model reuses the saved edges, so it is faster;
    5. builds the sheet outside Fusion and opens the drawing editor.
-3. If a Fusion name does not match the vault (ADR-090), a small window opens by itself: the name now, the vault part
+3. If a Fusion name does not match the vault (ADR-090), a small window opens by itself: the name now, the part
    number and a suggested description. Check the description and press **Rename**: Fusion's name, Part Number and
    Description are set, and assemblies that use the part keep working (ADR-169). **Not now** still makes a draft.
 4. Anything the add-in could not do (no vault, a missing description, a failed STEP) is listed under

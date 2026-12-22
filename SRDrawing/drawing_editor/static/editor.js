@@ -130,6 +130,7 @@ function draw() {
   if (balMode) svg.classList.add('balloon-mode');
   if (sd) { svg.classList.add('sd-on'); sdDraw(); }
   if (sec) { svg.classList.add('sec-on'); secDraw(); }
+  if (det) { svg.classList.add('sec-on'); detDraw(); }
   noteOverlay(svg);
   weldOverlay(svg);
   if (noteTool) { svg.classList.add('note-on'); noteDraw(); }
@@ -214,10 +215,65 @@ function overlay(svg) {
     t.textContent = f.label;
     r.appendChild(t);
     g.appendChild(r);
+    drawingBadge(g, f, H);
   });
+  viewsWaiting();
   // BOM rows, table bands and balloons stay on top so they can still be clicked.
   var first = svg.querySelector('[data-balloon], [data-drag], [data-key]');
   if (first) svg.insertBefore(g, first); else svg.appendChild(g);
+}
+
+// ---- views drawn in the background (ADR-176): a badge on the view until its lines land; the page stays free ----
+var vw = {timer: null, version: -1};
+
+function drawingBadge(g, f, H) {
+  var d = scene.drawing || {waiting: [], failed: {}};
+  var waiting = d.updating || d.waiting.indexOf(f.id) >= 0;
+  var failed = d.failed[f.id];
+  if (!waiting && !failed) return;
+  var cx = f.x + f.w / 2, cy = H - (f.y + f.h / 2);
+  var box = document.createElementNS(NS, 'g');
+  box.setAttribute('class', 'vbadge' + (failed ? ' bad' : ''));
+  box.setAttribute('data-view', f.id);
+  var r = document.createElementNS(NS, 'rect');
+  var w = failed ? 44 : 34;
+  [['x', cx - w / 2], ['y', cy - 5], ['width', w], ['height', 10], ['rx', 2]].forEach(function (a) { r.setAttribute(a[0], a[1]); });
+  var t = document.createElementNS(NS, 'text');
+  t.setAttribute('x', cx + (failed ? 0 : 3));
+  t.setAttribute('y', cy + 1.4);
+  t.textContent = failed ? 'Could not be drawn' : d.updating || d.now === f.id ? 'Drawing…' : 'Waiting…';
+  box.appendChild(r);
+  box.appendChild(t);
+  if (failed) {
+    var tip = document.createElementNS(NS, 'title');
+    tip.textContent = failed;
+    box.appendChild(tip);
+  } else {
+    var c = document.createElementNS(NS, 'circle');
+    [['cx', cx - 11], ['cy', cy], ['r', 2]].forEach(function (a) { c.setAttribute(a[0], a[1]); });
+    box.appendChild(c);
+  }
+  g.appendChild(box);
+}
+
+function viewsWaiting() {
+  clearTimeout(vw.timer);
+  var d = scene.drawing;
+  $('update-views').disabled = !!(d && d.updating);
+  if (vw.updating && d && !d.updating) viewsUpdated(d.report);
+  vw.updating = !!(d && d.updating);
+  if (!d || !(d.waiting.length || d.now || d.updating)) return;
+  vw.version = d.version;
+  vw.timer = setTimeout(vwAsk, 700);
+}
+
+function vwAsk() {
+  fetch('/api/drawing').then(function (r) { return r.json(); }).then(function (got) {
+    if (got.version === vw.version || drag || exDraw) { vw.timer = setTimeout(vwAsk, 700); return; }
+    queue = queue.then(function () {
+      return fetch('/api/scene').then(function (r) { return r.json(); }).then(load);
+    }).catch(function () { vw.timer = setTimeout(vwAsk, 2000); });
+  }).catch(function () { vw.timer = setTimeout(vwAsk, 2000); });
 }
 
 function point(svg, e) {
@@ -243,6 +299,7 @@ function onDown(e) {
   if (e.button === 2) return;  // right-click opens the BOM row menu (contextmenu)
   if (exDraw) { exClick(svg, e); e.preventDefault(); return; }
   if (sec) { secClick(svg, e); e.preventDefault(); return; }
+  if (det) { detClick(svg, e); e.preventDefault(); return; }
   if (noteTool) { noteClick(svg, e); e.preventDefault(); return; }
   var revHit = e.target.closest('[data-revmark]');
   if (revTool && !revHit) { revClick(svg, e); e.preventDefault(); return; }
@@ -305,6 +362,7 @@ function onMove(e) {
   if (sd) { sdHover(e.currentTarget, e); return; }
   if (bc) { bcHover(e.currentTarget, e); return; }
   if (sec) { secMove(e.currentTarget, e); return; }
+  if (det) { detMove(e.currentTarget, e); return; }
   if (noteTool) { noteMove(e.currentTarget, e); return; }
   if (!drag || !drag.last) return;
   var p = point(e.currentTarget, e);
@@ -1100,6 +1158,7 @@ function viewPanel() {
   $('break-link').disabled = !f || !f.link.linked;
   $('delete-view').disabled = !f;
   secTools(f);
+  detTools(f);
   if (!f) return;
   var p = f.link.linked ? frameById(f.link.parent) : null;
   $('view-name').textContent = f.label;
@@ -1189,7 +1248,12 @@ function scales() {
     run('set_sheet_scale', {sheet: scene.sheet.id, scale: value});
   }, false, sheetScale));
   v.views.forEach(function (view) {
-    if (view.kind === 'detail') return;
+    if (view.kind === 'detail') {
+      host.appendChild(scaleRow(view.label, view.shown, view.shown, function (value) {
+        run('set_detail', {id: view.id, scale: value});
+      }, false, view.shown));
+      return;
+    }
     host.appendChild(scaleRow(view.label, view.shown, view.scale, function (value) {
       run('set_view_scale', {id: view.id, scale: value});
     }, true, sheetScale));
@@ -1782,6 +1846,7 @@ $('view-balloon').addEventListener('click', function () {
   if (exDraw) exStopDraw();
   if (sd) sdStop();
   if (sec) secStop();
+  if (det) detStop();
   balMode = true;
   $('sheet').querySelector('svg').classList.add('balloon-mode');
   $('view-balloon').classList.add('on');
@@ -2006,6 +2071,7 @@ function sheetPt(svg, e) {
 function sdStart() {
   if (bc) bcStop();
   if (sec) secStop();
+  if (det) detStop();
   if (noteTool) noteStop();
   if (exDraw) exStopDraw();
   if (balMode) balStop();
@@ -2250,12 +2316,18 @@ $('smart-dim').addEventListener('click', function () { if (sd) { sdStop(); say('
 $('update-views').addEventListener('click', function () {
   say('Drawing the views again from the changed model…');
   run('update_views', {}, function (r) {
+    if (r && r.started) { say('Drawing every view again from the model. You can look around meanwhile.'); return; }
+    viewsUpdated(r);
+  });
+});
+
+function viewsUpdated(r) {
+  if (r && r.error) { showError(new Error('The views were not updated: ' + r.error)); return; }
     var lost = (scene.dimensions || []).concat(scene.callouts || []).filter(function (d) { return d.lost; });
     say('Views updated: ' + ((r && r.redrawn) || []).length + ' drawn again. ' +
         (lost.length ? lost.length + ' note(s) lost their model edge and are marked in orange.' : 'Every note found its edge again.') +
         (((r && r.waiting) || []).length ? ' Exploded views are planned again from the model.' : ''));
-  });
-});
+}
 $('dim-alt').addEventListener('change', function () { dimUnits('alt_units', $('dim-alt').value); });
 $('dim-dec').addEventListener('change', function () { dimUnits('decimals', $('dim-dec').value); });
 $('dim-alt-dec').addEventListener('change', function () { dimUnits('alt_decimals', $('dim-alt-dec').value); });
@@ -2274,6 +2346,81 @@ fetch('/api/scene').then(function (r) { return r.json(); }).then(load).catch(sho
 // (in third angle the arrows point away from it, F flips them) and click to place it, lined up with its parent
 // (Ctrl: anywhere).
 // The engine cuts the model; the page only draws the live preview of the cut line, arrows and frame.
+// ---- Detail view tool (SOLIDWORKS Detail View): click the middle, then the edge of the circle, then the place ----
+var det = null;   // {parent, c, r, at, phase 'circle' | 'place'}
+
+function detStart() {
+  if (sd) sdStop();
+  if (exDraw) exStopDraw();
+  if (balMode) balStop();
+  if (sec) secStop();
+  if (noteTool) noteStop();
+  var f = frameById(scene.selected_view);
+  det = {parent: f.id, c: null, r: 0, at: null, phase: 'circle'};
+  $('sheet').querySelector('svg').classList.add('sec-on');
+  $('detail-tool').classList.add('on');
+  say('Click the middle of the detail.');
+}
+
+function detStop() {
+  det = null;
+  var svg = $('sheet').querySelector('svg'), g = $('det-g');
+  if (svg) svg.classList.remove('sec-on');
+  if (g) g.parentNode.removeChild(g);
+  $('detail-tool').classList.remove('on');
+}
+
+function detDraw() {
+  var svg = $('sheet').querySelector('svg'), H = scene.sheet.height, g = $('det-g');
+  if (!svg || !det) return;
+  if (g) g.parentNode.removeChild(g);
+  g = secSvg('g', {id: 'det-g'}, svg);
+  if (!det.c) return;
+  var r = det.phase === 'place' ? det.r : det.at ? Math.hypot(det.at.x - det.c.x, det.at.y - det.c.y) : 0;
+  secSvg('circle', {'class': 'sec-ghost', cx: det.c.x, cy: H - det.c.y, r: r}, g);
+  if (det.phase !== 'place' || !det.at) return;
+  secSvg('circle', {'class': 'sec-ghost', cx: det.at.x, cy: H - det.at.y, r: 2 * r}, g);
+}
+
+function detMove(svg, e) { det.at = sheetPt(svg, e); detDraw(); }
+
+function detClick(svg, e) {
+  var at = sheetPt(svg, e), f = frameById(det.parent);
+  det.at = at;
+  if (!f) { detStop(); return; }
+  if (!det.c) {
+    if (at.x < f.x || at.x > f.x + f.w || at.y < f.y || at.y > f.y + f.h) { say('Click on ' + esc(f.label) + ', the selected view.'); return; }
+    det.c = at;
+    say('Click how far the circle reaches.');
+  } else if (det.phase === 'circle') {
+    var r = Math.hypot(at.x - det.c.x, at.y - det.c.y);
+    if (r < 1) return;   // a double-click's second click
+    det.r = r;
+    det.phase = 'place';
+    say('Click where the detail goes.');
+  } else {
+    var args = {parent: det.parent, cx: round4(det.c.x), cy: round4(det.c.y), r: round4(det.r), x: round4(at.x), y: round4(at.y)};
+    detStop();
+    run('add_detail_view', args, function (r) { say('Detail ' + esc(r.letter) + ' placed at ' + esc(r.scale) + '.'); });
+    return;
+  }
+  detDraw();
+}
+
+function detTools(f) {
+  var b = $('detail-tool');
+  b.disabled = !f || !scene.model;
+  b.title = !scene.model ? 'Detail view: open the drawing with its model first' : f ? 'Detail view. Click the middle, the edge of the circle, then where it goes' :
+    'Detail view: select a view first';
+}
+
+$('detail-tool').addEventListener('click', function () { if (det) { detStop(); say(''); } else detStart(); });
+document.addEventListener('keydown', function (e) {
+  if (!det || e.key !== 'Escape') return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (det.phase === 'place') { det.phase = 'circle'; detDraw(); } else if (det.c) { det.c = null; detDraw(); } else { detStop(); say(''); }
+}, true);
+
 var sec = null;   // {mode, parent, pts, hover, snap, phase 'cut' | 'place', at, flip, edit, ctrl}
 var SEC_RUN = 4.0;  // the cut runs this far past the parent view's frame (sheet mm)
 
@@ -2281,6 +2428,7 @@ function secStart(mode, parentId, editId) {
   if (sd) sdStop();
   if (exDraw) exStopDraw();
   if (balMode) balStop();
+  if (det) detStop();
   if (!scene.model) { showError(new Error('A section is cut from the model: open the design in Fusion and click SR Drawing to edit it with the model.')); return; }
   sec = {mode: mode, parent: parentId, pts: [], hover: null, snap: null, phase: 'cut', at: null, flip: false,
          edit: editId || null, ctrl: false};
@@ -2675,6 +2823,7 @@ function notePanel() {
 function noteStart() {
   if (sd) sdStop();
   if (sec) secStop();
+  if (det) detStop();
   if (exDraw) exStopDraw();
   if (balMode) balStop();
   noteTool = {tip: null, phase: 'tip', snap: null, hover: null};
@@ -3103,6 +3252,7 @@ var bc = null;
 function bcStart() {
   if (sd) sdStop();
   if (sec) secStop();
+  if (det) detStop();
   if (noteTool) noteStop();
   if (exDraw) exStopDraw();
   if (balMode) balStop();
@@ -3394,6 +3544,7 @@ function revPanel() {
 function revStart() {
   if (sd) sdStop();
   if (sec) secStop();
+  if (det) detStop();
   if (exDraw) exStopDraw();
   if (balMode) balStop();
   if (noteTool) noteStop();
@@ -3466,4 +3617,12 @@ document.addEventListener('keydown', function (e) {
 });
 
 // The editor's server ends once this connection closes with the page (ADR-159).
-if (window.EventSource) window.srAlive = new EventSource('/api/alive');
+if (window.EventSource) {
+  window.srAlive = new EventSource('/api/alive');
+  // SR Drawing was clicked again in Fusion: the drawing goes on in the page that just opened (ADR-173).
+  window.srAlive.onmessage = function (e) {
+    if (e.data !== 'moved') return;
+    window.srAlive.close();
+    $('moved').hidden = false;
+  };
+}

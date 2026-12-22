@@ -60,6 +60,7 @@ def children_from_sidecar(sidecar, overrides=None):
     sr-export's `quantity` counts every level; a child sub-assembly lists its own children in its own record, so
     only the first level is kept here. Made children carry their vault number and kind; bought and customer parts
     are BOM rows carrying the maker or customer number in `part_number` (ADR-064).
+    `pieces` in overrides: how many equal screws one component holds (fusion_read.pieces).
     """
     overrides = overrides or {}
     out = []
@@ -75,7 +76,7 @@ def children_from_sidecar(sidecar, overrides=None):
         rec = with_name_fields([rec])[0]
         c = classify(rec)
         number = '' if c['blank'] else (rec.get('part_number') or '').strip()
-        out.append({'part_number': number, 'qty': qty, 'source': c['source'], 'kind': c['kind'],
+        out.append({'part_number': number, 'qty': qty * (o.get('pieces') or 1), 'source': c['source'], 'kind': c['kind'],
                     'description': rec.get('description') or ''})
     return out
 

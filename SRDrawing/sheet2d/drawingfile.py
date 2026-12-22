@@ -10,6 +10,7 @@ The PDF is an export of it. Schema: docs/engine/srdrawing-schema.md.
 import hashlib
 import json
 import os
+import re
 
 FORMAT = 'srdrawing'
 VERSION = 0
@@ -57,6 +58,19 @@ def step_fingerprint(path):
         for block in iter(lambda: handle.read(1 << 20), b''):
             digest.update(block)
     return digest.hexdigest()
+
+
+_TEXT = re.compile(rb"'(?:[^']|'')*'")
+_DATES = re.compile(rb'#\d+\s*=\s*(?:CALENDAR_DATE|LOCAL_TIME|DATE_AND_TIME|COORDINATED_UNIVERSAL_TIME_OFFSET)\b[^;]*;')
+
+
+def model_fingerprint(step):
+    """sha256 of the STEP's geometry: its DATA section without names and dates. Fusion writes the time and the file's
+    version into every export, so two exports of one unchanged model never have the same bytes."""
+    with open(step, 'rb') as handle:
+        data = handle.read()
+    data = data[max(0, data.find(b'DATA;')):]
+    return hashlib.sha256(_DATES.sub(b'', _TEXT.sub(b"''", data)).translate(None, b' \t\r\n')).hexdigest()
 
 
 def _num(value):
@@ -130,7 +144,7 @@ def _view_record(geom):
     return record
 
 
-def file_dict(document, step_sha256=None, step_name=None):
+def file_dict(document, step_sha256=None, step_name=None, model_sha256=None):
     """The file's JSON content for a drawing dict, with the lines of every view that has them."""
     from .model import DrawingDocument
     from .viewsheet import view_geometry
@@ -145,14 +159,15 @@ def file_dict(document, step_sha256=None, step_name=None):
     out = _clean({
         'format': FORMAT,
         'version': VERSION,
-        'source': {'step_name': step_name, 'step_sha256': step_sha256},
+        'source': dict({'step_name': step_name, 'step_sha256': step_sha256},
+                       **({'model_sha256': model_sha256} if model_sha256 else {})),     # ADR-173
         'document': doc,
     })
     out['views'] = views
     return out
 
 
-def write_drawing_file(path, document, step_sha256=None, step_name=None, step_path=None):
+def write_drawing_file(path, document, step_sha256=None, step_name=None, step_path=None, model_sha256=None):
     """Write the drawing file. step_path fills the fingerprint and name from the STEP itself.
 
     The file is written under a temporary name and renamed, so a stopped save
@@ -161,7 +176,8 @@ def write_drawing_file(path, document, step_sha256=None, step_name=None, step_pa
     if step_path:
         step_sha256 = step_fingerprint(step_path)
         step_name = os.path.basename(step_path)
-    data = file_dict(document, step_sha256, step_name)
+        model_sha256 = model_fingerprint(step_path)
+    data = file_dict(document, step_sha256, step_name, model_sha256)
     tmp = '%s.%d.tmp' % (path, os.getpid())
     with open(tmp, 'w', encoding='utf-8', newline='\n') as handle:
         # Compact: a view can hold hundreds of thousands of numbers. Sorted keys keep the bytes stable.
@@ -208,7 +224,8 @@ def read_drawing_file(path, register=True):
                                          'clip': view.get('clip'), 'detail_sig': view.get('detail_sig')})
     source = data.get('source') or {}
     return {'document': document, 'views': views,
-            'source': {'step_name': source.get('step_name'), 'step_sha256': source.get('step_sha256')}}
+            'source': dict({'step_name': source.get('step_name'), 'step_sha256': source.get('step_sha256')},
+                           **({'model_sha256': source['model_sha256']} if source.get('model_sha256') else {}))}
 
 
 def check_fingerprint(info, step_path):

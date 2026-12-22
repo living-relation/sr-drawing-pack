@@ -12,6 +12,8 @@ Port of handbuilt-cad `drawing/feat.py` `analyze` and the text rules of `drawing
 """
 import math
 
+from .inside import Inside
+
 COAXIAL_MM = 0.1  # bores this close are one hole (handbuilt-cad uses 0.01; the FH-201 STEP drifts 0.05)
 # Which end of each axis the drawing's view of it looks from: top from +Z, right from +X, front from -Y.
 VIEWER_HI = {'X': True, 'Y': False, 'Z': True}
@@ -82,13 +84,6 @@ def _round_faces(solid, tilted=False):
     return out
 
 
-def _inside(solid, p):
-    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
-    from OCP.TopAbs import TopAbs_IN
-    from OCP.gp import gp_Pnt
-    return BRepClass3d_SolidClassifier(solid, gp_Pnt(*p), 0.01).State() == TopAbs_IN
-
-
 def analyze(solid):
     """[hole dict] for one solid (handbuilt-cad `feat.analyze`): axis, d, base, segs {radius: (t0, t1)},
     cones [(t0, t1, half)], lo, hi, open_lo, open_hi, through, dia."""
@@ -101,6 +96,7 @@ def analyze(solid):
         else:
             groups.append([face])
     holes = []
+    inside = None
     for g in groups:
         inward = [f for f in g if f['concave']]     # a cone facing out is a chamfer on the boss round the hole
         cyls = [f for f in inward if f['kind'] == 'cyl']
@@ -128,8 +124,9 @@ def analyze(solid):
         off = tuple(perp[i] / n * 0.5 * rmin for i in range(3))
         probe = 0.35 * rmin + 0.1
         b = h['base']
-        h['open_lo'] = not _inside(solid, tuple(b[i] + off[i] + (lo - probe) * d[i] for i in range(3)))
-        h['open_hi'] = not _inside(solid, tuple(b[i] + off[i] + (hi + probe) * d[i] for i in range(3)))
+        inside = inside or Inside(solid, 0.01)
+        h['open_lo'] = not inside(tuple(b[i] + off[i] + (lo - probe) * d[i] for i in range(3)))
+        h['open_hi'] = not inside(tuple(b[i] + off[i] + (hi + probe) * d[i] for i in range(3)))
         h['lo'], h['hi'] = lo, hi
         h['through'] = h['open_lo'] and h['open_hi']
         h['dia'] = 2 * rmin

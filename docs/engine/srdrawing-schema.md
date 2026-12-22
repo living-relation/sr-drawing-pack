@@ -24,7 +24,7 @@ and exports at once. `check_fingerprint` answers `match`, `changed` (the model c
 {
  "format": "srdrawing",
  "version": 0,
- "source": {"step_name": "PRT-0042.step", "step_sha256": "<64 hex>"},
+ "source": {"step_name": "PRT-0042.step", "step_sha256": "<64 hex>", "model_sha256": "<64 hex>"},
  "document": { ... },
  "views": { "<geometry key>": { ... } }
 }
@@ -36,6 +36,7 @@ and exports at once. `check_fingerprint` answers `match`, `changed` (the model c
 | `version` | `0`. A reader refuses a version it does not know. |
 | `source.step_name` | File name of the STEP the views came from (no folder). `null` when not known. |
 | `source.step_sha256` | sha256 of that STEP's bytes (ADR-060). The vault compares it; the STEP cache uses the same hash (ADR-053). `null` when not known. |
+| `source.model_sha256` | Optional (ADR-173). sha256 of the STEP's geometry only: the DATA section without names, dates and white space. The same model exported twice has the same value although `step_sha256` differs. |
 | `document` | The drawing: everything the editor changes (below). |
 | `views` | The 2D lines of each view, keyed by the view's geometry key (below). |
 
