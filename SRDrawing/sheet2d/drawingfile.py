@@ -78,12 +78,14 @@ def _num(value):
     return 0.0 if out == 0 else out
 
 
-def _clean(value):
-    """JSON-ready copy: tuples become lists, floats are rounded, keys starting with _ (caches) are dropped."""
+def as_saved(value):
+    """JSON-ready copy, as the drawing file keeps it: tuples become lists, floats are rounded, keys starting with _
+    (caches) are dropped. A value from a file is compared with a new one only through this: the same hole read again is
+    not equal otherwise."""
     if isinstance(value, dict):
-        return {str(k): _clean(v) for k, v in value.items() if not str(k).startswith('_')}
+        return {str(k): as_saved(v) for k, v in value.items() if not str(k).startswith('_')}
     if isinstance(value, (list, tuple)):
-        return [_clean(v) for v in value]
+        return [as_saved(v) for v in value]
     if isinstance(value, bool) or value is None or isinstance(value, str):
         return value
     if isinstance(value, int):
@@ -95,7 +97,7 @@ def _clean(value):
 
 
 def _clean_line(line):
-    """_clean for one view line, with a fast path for its point list (views can hold millions of points)."""
+    """as_saved for one view line, with a fast path for its point list (views can hold millions of points)."""
     out = {}
     for key, value in line.items():
         if str(key).startswith('_'):
@@ -103,7 +105,7 @@ def _clean_line(line):
         if key == 'pts':
             out[key] = [[_num(p[0]), _num(p[1])] for p in value]
         else:
-            out[str(key)] = _clean(value)
+            out[str(key)] = as_saved(value)
     return out
 
 
@@ -119,7 +121,7 @@ def _direction(name):
 def _view_record(geom):
     from .engines import display_of
     style, quality = display_of(geom)
-    record = _clean({
+    record = as_saved({
         'name': geom.get('name'),
         'direction': _direction(geom.get('name')),
         'style': style,
@@ -130,17 +132,17 @@ def _view_record(geom):
     if geom.get('faceted'):
         record['faceted'] = list(geom['faceted'])
     if geom.get('threads'):
-        record['threads'] = _clean(list(geom['threads']))
+        record['threads'] = as_saved(list(geom['threads']))
     if geom.get('small_pct') is not None:
-        record['small_pct'] = _clean(geom['small_pct'])
+        record['small_pct'] = as_saved(geom['small_pct'])
     for extra in ('hatch', 'section', 'cut_sig', 'explode_lines', 'explode_sig', 'basis',   # ADR-117, ADR-123
                   'clip', 'detail_sig'):                                                    # ADR-165
         if geom.get(extra):
-            record[extra] = _clean(geom[extra])
+            record[extra] = as_saved(geom[extra])
     record['lines'] = [_clean_line(line) for line in geom['lines']]
     if geom.get('shade'):
         from .picture import to_record
-        record['shade'] = _clean(to_record(geom['shade']))
+        record['shade'] = as_saved(to_record(geom['shade']))
     return record
 
 
@@ -156,7 +158,7 @@ def file_dict(document, step_sha256=None, step_name=None, model_sha256=None):
             geom = view_geometry(key)
             if geom is not None:
                 views[key] = _view_record(geom)
-    out = _clean({
+    out = as_saved({
         'format': FORMAT,
         'version': VERSION,
         'source': dict({'step_name': step_name, 'step_sha256': step_sha256},

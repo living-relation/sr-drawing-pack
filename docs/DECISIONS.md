@@ -3248,3 +3248,54 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Leaders keep clear of the view's SCALE text and of other balloons: balloons swap or move the shortest way.
 - Tests: `tests/test_outline_and_layout.py`.
 - Reopen if: none.
+
+## ADR-183: The automatic overall sizes follow a changed model (2026-12-22, Claude Code, found in the Rev B run; completes ADR-121 and ADR-135)
+
+- Where: `sheet2d/anchors.py` `_overall_again`, used by `reattach`.
+- Context: an overall size measures the outline of its view, and the corners of that outline often have no line. After
+  any model change **Update views** called all three sizes lost and Save to vault refused the drawing. Where the corners
+  did have a line, the size moved but kept printing its old number.
+- Decision: the ends of `ad-w`, `ad-h` and `ad-d` go to the same corners of the new outline, and the printed number is
+  measured again. A size the engineer typed stays, and a size the engineer moved to something else is found again like
+  any other dimension.
+- Rejected: letting Save to vault pass with lost sizes (a wrong size could be released).
+- Tests: `tests/test_overall_sizes_follow.py`.
+- Reopen if: an overall size prints a number that is not the view's outline.
+
+## ADR-184: Save to vault on an assembly also saves the made parts inside its file (2026-12-22, coordinator's pick at Daniel's word to choose for him overnight)
+
+- Where: `srdp_lifecycle/flow.py` (`inside_parts`, `capture_inside`, `inside_rows`, `save_inside`), `vault_client.py`
+  (`saved_inside`), `drawing_job.py` step `inside`, `lifecycle_fusion.Inside`, the Save to vault window. Amends ADR-107
+  (children were sent only when a package folder happened to lie beside the parent; that path is removed) and ADR-112.
+- Context: the fuel hanger's four made parts live only inside the assembly's Fusion file. Save to vault said "save each
+  from its own design", and they have none, so they could never get into sparkCAD.
+- Decision:
+  - The window lists each made part and sub-assembly that lives only in this file, with number and description, ticked.
+    Bought and customer parts are never listed. A part from a linked design is saved from that design.
+  - Each ticked part becomes its own item with Fusion's STEP, archive and `bom.json` of that part alone, and an empty
+    drawing file marked `not_drawn` (sparkCAD opens only items that have one). It has no PDF, so sparkCAD does not take
+    its Submit. **From vault** on it makes the first drawing. A drawing sparkCAD already has is never replaced by an empty one.
+  - **What sparkCAD has from its own design is never touched.** sparkCAD's check-in comment tells the two apart
+    (`Saved from inside ASY-0007`). A part saved from inside a file has no other source, so when its model changes in the
+    assembly it is offered again, marked "model changed"; the save opens a change, and nothing is released by it.
+  - The editor starts first; Fusion then reads the parts one at a time, so a big assembly does not wait for them.
+- Rejected: never updating a part that is already in the vault (the assembly would show a new hole and the part's own model
+  would not); cutting the parts out of the assembly's STEP (no Fusion archive, which sparkCAD requires).
+- Tests: `tests/test_parts_inside_a_file.py`, `tests/test_vault_client.py`.
+- Reopen if: reading the parts slows Fusion on a real large assembly, or engineers want every part in its own file.
+
+## ADR-185: Design review of the editor: pick from the vault, short prompts, one look (2026-12-22, Claude Code; Dan asked for a polished editor overnight, review with the ui-design-review plugin)
+- Decision:
+  - **From vault** shows sparkCAD's items to pick from and finds as you type; nobody types a part number from memory. Items with
+    a drawing or a model, no obsolete ones. The list only reads (`scad_bundles`); opening checks out as before (ADR-112).
+  - Status prompts are one short line. The Save to vault result says what was saved; a development build is no longer named
+    there (the check itself and a refused old version are unchanged, ADR-115).
+  - The BOM list is plain rows that never run past the panel. Windows, menus and lists use the same colors and corners. On a
+    small window the ribbon keeps every tool, icons only after Annotate. The note box stays over the sheet.
+  - The notes block goes to the best free place: room to grow, then a tight fit, then under a balloon's leader; on a full
+    sheet over a view, never over a table.
+  - Checks shows one entry for each part; a click finds it. A BOM change says the old and the new value and has its own
+    Mark checked button, with one for all.
+  - A long part name in a table breaks after a `_`, `-`, `/` or `,` when that takes no extra line.
+- Tests: `tests/test_vault_client.py`, `tests/test_sheet_notes.py`, `tests/test_engine_release.py`.
+- Reopen if: the vault list gets slow (sparkCAD sends each item's full history with it).

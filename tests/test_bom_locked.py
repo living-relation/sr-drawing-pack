@@ -139,7 +139,7 @@ def test_model_change_refreshes_locked_cells_keeps_typed_mfr_and_flags_rows(doc)
     out = execute(doc, 'refresh_bom', {'components': model_bom_rows(folder)})
     doc, report = out['document'], out['result']
     bracket = next(r for r in doc['bom'] if r['key'] == keys['Motor bracket'])
-    assert bracket['desc'] == 'Motor bracket v2' and bracket['review'] == {'state': 'changed', 'fields': ['desc']}
+    assert bracket['desc'] == 'Motor bracket v2' and bracket['review'] == {'state': 'changed', 'fields': ['desc'], 'was': {'desc': 'Motor bracket'}}
     motor = next(r for r in doc['bom'] if r['key'] == keys['Stepper NEMA23'])
     assert motor['qty'] == 3 and motor['mfr'] == 'TYPED-1' and motor['mfr_linked'] == '57HS76-3005'
     assert set(motor['review']['fields']) == {'qty', 'mfr'}
@@ -152,7 +152,7 @@ def test_model_change_refreshes_locked_cells_keeps_typed_mfr_and_flags_rows(doc)
     assert keys['Spacer 10 mm'] not in after.values()                 # its balloon went with the row
     assert {b: k for b, k in before.items() if k != keys['Spacer 10 mm']} == after   # the rest still follow
     texts = [r['text'] for r in review_list(DrawingDocument.from_dict(doc))]
-    assert any('DESCRIPTION changed' in t for t in texts)
+    assert any('DESCRIPTION Motor bracket to Motor bracket v2' in t for t in texts)
     assert any('new in the model' in t for t in texts)
     assert any(t.startswith('Was item 3') and 'no longer in the model' in t for t in texts)
     # Reset to linked now brings the NEW part value.
@@ -195,6 +195,7 @@ def test_editor_reopens_a_drawing_beside_a_changed_model_and_refreshes(tmp_path,
     assert ses.dirty and ses.bom_note['changed'] == 1
     scene = ses.scene()
     assert scene['bom_review'][0]['state'] == 'changed'
+    assert ' to ' in scene['bom_review'][0]['text']        # the old value and the new one
     ses.command('edit_bom_mfr', {'key': key, 'mfr': 'MCM-9'})
     assert next(r for r in ses.doc['bom'] if r['key'] == key)['mfr'] == 'MCM-9'
     with pytest.raises(ValueError, match='unknown command'):

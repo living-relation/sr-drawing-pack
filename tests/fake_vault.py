@@ -100,6 +100,24 @@ class FakeVault(object):
         self._save(state)
         return {'partNumber': number, 'itemId': number, 'change': change, 'files': files, 'handover': handover}
 
+    def _newest(self, part_number):
+        ups = [u for u in self._load()['uploads'] if u['part_number'] == part_number]
+        if not ups:
+            return None, None
+        rel = 'uploads/%s/v%d' % (part_number, ups[-1]['version'])
+        with open(os.path.join(self.folder, rel, part_number + HANDOVER_SUFFIX), encoding='utf-8') as f:
+            return rel, json.load(f)
+
+    def saved_inside(self, part_number):
+        """Answers like HttpVault.saved_inside: the assembly whose file the model came from, '' for an own design."""
+        _rel, record = self._newest(part_number)
+        return None if record is None else record.get('made_inside') or ''
+
+    def find_step(self, part_number):
+        rel, record = self._newest(part_number)
+        f = next((e for e in (record or {}).get('files') or [] if e['role'] == 'step'), None)
+        return f and {'path': rel + '/' + f['name'], 'sha256': f['sha256']}
+
     def find_drawing(self, part_number):
         """The newest editable drawing, with nothing checked out (answers like HttpVault.find_drawing)."""
         ups = [u for u in self._load()['uploads'] if u['part_number'] == part_number]

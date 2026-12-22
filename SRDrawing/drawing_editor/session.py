@@ -46,7 +46,7 @@ ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'dele
 READ_ONLY = ('snap_at', 'smart_preview', 'rev_marks')
 # What still works while Update views draws every view again (ADR-176): looking, not changing.
 LOOKS = READ_ONLY + ('set_sheet', 'select_view', 'select_bom_row', 'new_rev_info', 'company_logo', 'part_at',
-                     'open_vault_window', 'set_editor_window')
+                     'open_vault_window', 'vault_items', 'set_editor_window')
 AGENT_READS = ('agent_query', 'agent_render', 'agent_check')   # answers only: no new sheet picture (ADR-144)
 
 
@@ -188,13 +188,14 @@ class Session(object):
     def _refresh_sheet_metal(self):
         """The sheet metal facts of the Fusion read beside this drawing, when they are this part's (ADR-158): a changed
         model redraws the flat pattern sheet and asks again what to do about a model that fails the checks."""
+        from sheet2d.drawingfile import as_saved
         from sheet2d.sheetmetal import data_of
         if not self.model_read or not self._own_read():
             return False
         with open(os.path.join(self.model_read, 'occurrences.json'), encoding='utf-8') as handle:
             facts = json.load(handle).get('sheet_metal')
         old = data_of(self.doc.get('properties'))
-        if not facts or old is None or old['facts'] == facts:
+        if not facts or old is None or as_saved(old['facts']) == as_saved(facts):
             return False
         self.doc = execute(self.doc, 'sheet_metal', {'facts': facts})['document']
         self.dirty = True
@@ -204,12 +205,13 @@ class Session(object):
 
     def _refresh_tapped(self):
         """The tapped holes of the Fusion read beside this drawing (ADR-172). The callouts follow with Update views."""
+        from sheet2d.drawingfile import as_saved
         if not self.model_read or not self._own_read():
             return
         with open(os.path.join(self.model_read, 'occurrences.json'), encoding='utf-8') as handle:
             found = json.load(handle).get('tapped')
         props = self.doc.setdefault('properties', {})
-        if found is None or (props.get('tapped') or []) == found['holes']:
+        if found is None or as_saved(props.get('tapped') or []) == as_saved(found['holes']):
             return
         props['tapped'] = found['holes']
         self.source.pop('model_sha256', None)   # a thread is not in the geometry: this counts as a changed model
@@ -873,6 +875,8 @@ class Session(object):
             return self._save_to_vault(a)
         if name == 'open_from_vault':
             return self._open_from_vault(a)
+        if name == 'vault_items':
+            return self._vault_items(a)
         if name == 'open_vault_window':
             return self._open_vault_window()
         if name == 'set_part_type':
@@ -943,13 +947,36 @@ class Session(object):
             self._types = types
             vault_client.save_part_types_cache(settings.settings_dir(), types, getattr(client, 'base_url', ''))
 
+    def _vault_items(self, a):
+        """The items Open from vault can pick from (ADR-185). Nothing is checked out until one is opened."""
+        from srdp_lifecycle import vault_client
+        try:
+            client = self._vault(a)
+            return {'items': client.items() if hasattr(client, 'items') else []}
+        except vault_client.VaultUnavailable as e:
+            self._session_gone(e)
+            raise ValueError(str(e))
+        except vault_client.VaultError as e:
+            raise ValueError(str(e))
+
     def _open_vault_window(self):
         """The Save to vault window is about to open: read sparkCAD's list now (ADR-162). A sign-in handed over by
         Fusion had not read it before, so the window showed whatever this PC had kept."""
+        from srdp_lifecycle import flow, vault_client
         client = self.access.client if self.access is not None else self.vault_client
         if client is not None and getattr(client, 'live', lambda: True)():
             self._refresh_part_types(client)
             self._vault_note = self._newer_in_vault(client)
+            self._inside, self._inside_note = [], ''
+            parts = flow.load_inside(self.work['folder']) if self.work else {'of': 0}
+            if parts['of']:
+                if parts['read'] < parts['of']:
+                    self._inside_note = 'Fusion is still reading them (%d of %d). Open this window again in a moment.' \
+                        % (parts['read'], parts['of'])
+                try:
+                    self._inside = flow.inside_rows(self.work, client)
+                except vault_client.VaultError as e:
+                    self._inside_note = 'The parts inside this file could not be checked: %s' % e
         return {}
 
     def _newer_in_vault(self, client):
@@ -1072,7 +1099,8 @@ class Session(object):
             client = self._vault(a)
             res = flow.save_to_vault(self.work, files, wanted, attachments, out_root, client,
                                      part_type=self._part_type(), shop_files=self._shop_files(), stamp_map=stampmap.stamp_map(
-                                         DrawingDocument.from_dict(vault_doc)))
+                                         DrawingDocument.from_dict(vault_doc)),
+                                     inside=[str(n) for n in a.get('inside') or []])
         except vault_client.VaultUnavailable as e:
             self._session_gone(e)
             raise ValueError('Not saved to the vault: %s' % e)
@@ -1135,6 +1163,13 @@ class Session(object):
             raise ValueError('Not opened from the vault: %s' % e)
         except (package.PackageError, vault_client.VaultError) as e:
             raise ValueError('Not opened from the vault: %s' % e)
+        opened = docio.open_file(res['drawing'])
+        if (opened['document'].get('properties') or {}).get(flow.NOT_DRAWN):
+            # Saved from inside an assembly's file (ADR-184): this is its first drawing.
+            from generate_sheet import build_drawing
+            from sheet2d.drawingfile import write_drawing_file
+            write_drawing_file(res['drawing'], build_drawing(res['work']), step_path=res['step'])
+            res['message'] = res['message'].replace('Opened', 'Started the first drawing of', 1)
         opened = docio.open_file(res['drawing'])
         self.work = vault_work = flow.load_work(res['work'])
         self.path = res['drawing']
@@ -1227,6 +1262,7 @@ class Session(object):
                 'shop_files': {'answer': self._shop_files() or '', 'choices': [list(c) for c in package.SHOP_FILES]}
                 if self._kind() == 'PRT' else None,
                 'ticked': package.default_outputs(ptype, types),
+                'inside': getattr(self, '_inside', []), 'inside_note': getattr(self, '_inside_note', ''),
                 'part_type': ptype,
                 'part_types': [[t['key'], t['label']] for t in package.part_types_for(self._kind(), types)]}
 

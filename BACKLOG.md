@@ -285,5 +285,6 @@
 - 2026-12-22 (Later): the text of a short vertical dimension (.250 on a thin plate, sheet 1) sits on its own dimension line.
 - 2026-12-22 (ADR-172, Later): a cosmetic tapped hole has its callout but no thread symbol (the thin 3/4 circle) in the views; a cut one has it.
 - 2026-12-22 (ADR-172, Later): the end view of a hole with a cut (modeled) thread shows a stray piece of arc below the hole.
+- 2026-12-22 (Later): handbuilt-cad 0082 (rule 13c) can put an assembly's front, top and right size views on the first BOM sheet, larger, leaving sheet 1 to the trimetric. Optional there, off by default; copy the option here.
 - 2026-12-22 (Later, ADR-174): a design whose only content is one imported STEP part is an assembly holding one part (ASY + PRT number, assembly drawing). Treat it as the one part it is; the design's own file is then the part.
 - 2026-12-22 (Later, ADR-174): keep a replaced old number (`FH-201`) searchable in sparkCAD, as the customer numbers are.

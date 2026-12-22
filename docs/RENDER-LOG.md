@@ -27,6 +27,14 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-22 · FH-200, FH-201, AOI, ASY-0007 · design review of the editor screens (ADR-185)
+- Run folder: `renders/2026-12-22-design-review/`. Engine XQ, exact, visible, sheet B. Cloud container (software GPU); ASY-0007
+  on the work PC with the read of the Rev B run and sparkCAD staging's own item list (17 items, 0.2 s). Nothing was saved.
+- Editor on the AOI (177 parts): opens in 0.4 s once drawn, picks a view in 0.5 s, moves one in 0.6 s, undo 0.3 s.
+- Fixed: notes printed over the BOM on the full AOI sheet; BOM rows ran past the panel; the note box covered the panel; the
+  COMPANY box was blank on a PC whose company file had no name.
+- Defects left: on a full sheet a long notes block may cover part of a view until it is dragged.
+
 ## 2026-12-22 · FH-200, FH-201, AOI · first sheet layout, outlines, balloons, arranging, notes
 - Folder: `2026-12-22-arrange/` (before-after pairs: top old, bottom new)
 - Input: the three STEP test models. Machine: cloud, no GPU. Code: ADR-177, 179 to 182. Settings: defaults, Exact.
