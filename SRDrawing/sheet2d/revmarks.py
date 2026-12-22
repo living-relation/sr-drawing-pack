@@ -207,8 +207,8 @@ class _Grid(object):
                 x0 = _x - (tw / 2.0 if ha == 'center' else (tw if ha == 'right' else 0.0))
                 y1 = _y + (tall / 2.0 if va == 'center' else (0.0 if va == 'top' else tall))
                 self._fill((x0, y1 - tall, x0 + tw, y1))
-        for _name, rect in keepouts(doc, sheet, index, self.w, self.h):
-            self._fill(rect)
+        for rect in [r for _name, r in keepouts(doc, sheet, index, self.w, self.h)] + canvas.tables:
+            self._fill(rect)        # a table is solid, its empty cells too (handbuilt-cad DRAWING-RULES 33, ADR-201)
         if avoid_views:
             # A marker for a balloon or note stays outside the view frames, beside what it marks. A BOM row's may
             # use the empty part of a frame next to the table (lines are still kept clear), so it stays near its row.

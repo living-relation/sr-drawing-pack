@@ -329,6 +329,9 @@ class _Core:
     Application = Application
     DocumentTypes = DocumentTypes
 
+    class DropDownStyles:
+        TextListDropDownStyle = 1
+
 
 class _Fusion:
     TemporaryBRepManager = TemporaryBRepManager

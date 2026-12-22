@@ -71,6 +71,7 @@ row has `hardware: true` and is never a part to look for in the vault (ADR-202).
 | `source` | `made`, `bought` or `customer` |
 | `kind` | Kind of a made child; null for bought and customer parts |
 | `description` | Fusion component description |
+| `hardware` | `true` on a screw, nut, washer, O-ring or clamp (SR Fastener's, or named like one, ADR-201); left out on every other row. It exists only inside this assembly: never a vault item, never a missing part. With no maker number in Fusion, `part_number` is the hardware's own number from the drawing's BOM; `description` is the BOM's too |
 
 Bought and customer parts get no vault item; the vault keeps them as BOM rows of the assembly.
 

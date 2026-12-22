@@ -759,8 +759,9 @@ function exPlan(box) {
     worker.terminate();
     URL.revokeObjectURL(url);
     ex.planning = false;
-    if (m.data.error) { ex.error = m.data.error; explodedViews(); return; }
-    run('explode_plan', {plan: m.data.plan}, function () {
+    if (m.data.error) { ex.error = m.data.error; run('explode_plan', {error: m.data.error}); return; }
+    run('explode_plan', {plan: m.data.plan}, function (made) {
+      if (made && made.added) say('Exploded view added on ' + made.added + '.');
       // Views planned for another version of the model, or by another planner version, take the new plan
       // (their hand lines stay).
       if (scene.explode && scene.explode.stale.length && !ex.replanned) {

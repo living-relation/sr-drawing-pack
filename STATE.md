@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: b759461
-Updated: 2026-12-22 -- Claude Code: a vault model is locked in Fusion until it is checked out (ADR-203)
+Updated: 2026-12-22 -- Claude Code: a complete first assembly sheet (ADR-201), a check-out before a save (ADR-202), a vault model locked in Fusion until it is checked out (ADR-203)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -24,7 +24,7 @@ Updated: 2026-12-22 -- Claude Code: a vault model is locked in Fusion until it i
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: generated
-- Latest_ADR: ADR-203 (Fusion stops edits and saves on a model that is not checked out), ADR-202 (Save to vault needs the part checked out first), ADR-200 (Save to vault sends a print of the model)
+- Latest_ADR: ADR-203 (Fusion stops edits and saves on a model that is not checked out), ADR-202 (Save to vault needs the part checked out first), ADR-201 (complete first assembly sheet: exploded view, hardware rows, materials)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 13546f8b1360
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8

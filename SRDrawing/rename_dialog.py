@@ -1,6 +1,6 @@
-"""The window that shows a part's new Fusion name for the engineer to approve (ADR-169). It opens by itself inside an
-SR Drawing click, only when a name breaks ADR-090; it has no toolbar button. The vault number is shown and cannot be
-changed; only the description can."""
+"""The window that opens by itself inside an SR Drawing click when a part's Fusion name breaks ADR-090 (ADR-169) or a made
+part has no material (ADR-201); it has no toolbar button. The engineer approves the new names and picks the materials.
+The vault number is shown and cannot be changed; only the description can."""
 import html
 
 import adsk.core
@@ -8,22 +8,29 @@ import adsk.core
 from srdp_lifecycle import naming
 
 CMD_ID = 'srDrawingRename'
+PICK = 'Choose'
+MORE = 'More materials...'
 _handlers = []          # the open window's event handlers, kept alive
-_answer = None          # {component id: description} once approved
+_answer = None          # {component id: {'description', 'material'}} once approved
 
 
-def ask(ui, rows, done):
-    """Show the window. done(answer) runs once it closes: {component id: description}, or None when not approved."""
+def ask(ui, rows, materials, done):
+    """Show the window. rows: srdp_lifecycle.materials.ask_rows. materials() -> {'short', 'all'}: the names to pick
+    from, read only when a part needs one. done(answer) runs once it closes: {component id: {'description',
+    'material'}}, or None when not approved."""
     global _answer
     _answer = None
     del _handlers[:]
     old = ui.commandDefinitions.itemById(CMD_ID)
     if old:
         old.deleteMe()
-    cd = ui.commandDefinitions.addButtonDefinition(CMD_ID, 'Rename to match the vault', '')
-    _on(cd.commandCreated, adsk.core.CommandCreatedEventHandler, lambda args: _build(args.command, rows, done))
+    names = any(row.get('rename', True) for row in rows)
+    title = 'Rename to match the vault' if names else 'Choose the material'
+    cd = ui.commandDefinitions.addButtonDefinition(CMD_ID, title, '')
+    lists = materials() if any(row.get('needs_material') for row in rows) else {'short': [], 'all': []}
+    _on(cd.commandCreated, adsk.core.CommandCreatedEventHandler, lambda args: _build(args.command, rows, lists, done))
     if not cd.execute():
-        raise RuntimeError('Fusion did not open the rename window')
+        raise RuntimeError('Fusion did not open the window for names and materials')
 
 
 def _on(event, base, run):
@@ -35,70 +42,118 @@ def _on(event, base, run):
     _handlers.append(handler)
 
 
-def _build(cmd, rows, done):
-    cmd.okButtonText = 'Rename'
+def _build(cmd, rows, lists, done):
+    cmd.okButtonText = 'Rename' if any(row.get('rename', True) for row in rows) else 'Save'
     cmd.cancelButtonText = 'Not now'
     cmd.isExecutedWhenPreEmpted = False
     inputs = cmd.commandInputs
     if len(rows) == 1:
         cmd.setDialogInitialSize(430, 330)
-        _one(inputs, rows[0])
+        _one(inputs, rows[0], lists)
     else:
-        cmd.setDialogInitialSize(640, 420)
-        _many(inputs, rows)
+        cmd.setDialogInitialSize(820, 460)
+        _many(inputs, rows, lists)
     inputs.addTextBoxCommandInput('state', '', '', 3, True)
     _refresh(inputs, rows)
-    _on(cmd.inputChanged, adsk.core.InputChangedEventHandler, lambda args: _refresh(inputs, rows))
+    _on(cmd.inputChanged, adsk.core.InputChangedEventHandler, lambda args: _changed(args.input, inputs, rows, lists))
     _on(cmd.validateInputs, adsk.core.ValidateInputsEventHandler,
         lambda args: setattr(args, 'areInputsValid', not _problem(inputs, rows)))
 
     def approved(_args):
         global _answer
-        _answer = _typed(inputs, rows)
+        _answer = {row['id']: {'description': _typed(inputs, i, row), 'material': _picked(inputs, 'm%d' % i)}
+                   for i, row in enumerate(rows)}
     _on(cmd.execute, adsk.core.CommandEventHandler, approved)
     _on(cmd.destroy, adsk.core.CommandEventHandler, lambda args: done(_answer))
 
 
-def _one(inputs, row):
-    inputs.addTextBoxCommandInput('old', 'Name now', html.escape(row['old']), 1, True)
-    inputs.addTextBoxCommandInput('number', 'Part number', '<b>%s</b>' % html.escape(row['number']), 1, True)
-    box = inputs.addStringValueInput('d0', 'Description', row['description'])
-    box.tooltip = 'What the part is, generic to specific, like BRACKET, MOTOR. It also goes in the title block, the ' \
-                  'BOM and the vault.'
-    inputs.addTextBoxCommandInput('new', 'New name', '', 2, True)
+def _drop_down(inputs, key, label, lists):
+    box = inputs.addDropDownCommandInput(key, label, adsk.core.DropDownStyles.TextListDropDownStyle)
+    box.maxVisibleItems = 16
+    _fill(box, [PICK] + lists['short'] + ([MORE] if lists['all'] else []), PICK)
+    return box
 
 
-def _many(inputs, rows):
-    table = inputs.addTableCommandInput('names', 'Names', 3, '3:2:4')
+def _fill(box, names, chosen):
+    box.listItems.clear()
+    for name in names:
+        box.listItems.add(name, name == chosen)
+
+
+def _picked(inputs, key):
+    """The material picked in a drop-down, or ''."""
+    box = inputs.itemById(key)
+    item = box.selectedItem if box else None
+    return item.name if item and item.name not in (PICK, MORE) else ''
+
+
+def _one(inputs, row, lists):
+    inputs.addTextBoxCommandInput('old', 'Name now' if row.get('rename', True) else 'Part', html.escape(row['old']), 1, True)
+    if row.get('rename', True):
+        inputs.addTextBoxCommandInput('number', 'Part number', '<b>%s</b>' % html.escape(row['number']), 1, True)
+        box = inputs.addStringValueInput('d0', 'Description', row['description'])
+        box.tooltip = 'What the part is, generic to specific, like BRACKET, MOTOR. It also goes in the title block, ' \
+                      'the BOM and the vault.'
+        inputs.addTextBoxCommandInput('new', 'New name', '', 2, True)
+    if row.get('needs_material'):
+        _drop_down(inputs, 'm0', 'Material', lists)
+
+
+def _many(inputs, rows, lists):
+    bare = [row for row in rows if row.get('needs_material')]
+    if len(bare) > 1:
+        _drop_down(inputs, 'all', 'Material for all', lists)
+    titles = ('Name now', 'Part number', 'Description') + (('Material',) if bare else ())
+    table = inputs.addTableCommandInput('names', 'Names', len(titles), '3:2:4:4' if bare else '3:2:4')
     table.minimumVisibleRows = min(len(rows) + 1, 4)
     table.maximumVisibleRows = 12
-    for col, title in enumerate(('Name now', 'Part number', 'Description')):
+    for col, title in enumerate(titles):
         table.addCommandInput(inputs.addTextBoxCommandInput('h%d' % col, '', '<b>%s</b>' % title, 1, True), 0, col)
     for i, row in enumerate(rows):
         table.addCommandInput(inputs.addTextBoxCommandInput('o%d' % i, '', html.escape(row['old']), 1, True), i + 1, 0)
         table.addCommandInput(inputs.addTextBoxCommandInput('n%d' % i, '', '<b>%s</b>' % html.escape(row['number']), 1,
                                                             True), i + 1, 1)
-        table.addCommandInput(inputs.addStringValueInput('d%d' % i, '', row['description']), i + 1, 2)
+        table.addCommandInput(inputs.addStringValueInput('d%d' % i, '', row['description']) if row.get('rename', True) else
+                              inputs.addTextBoxCommandInput('t%d' % i, '', html.escape(row['description']), 1, True),
+                              i + 1, 2)
+        if row.get('needs_material'):
+            table.addCommandInput(_drop_down(inputs, 'm%d' % i, '', lists), i + 1, 3)
 
 
-def _typed(inputs, rows):
-    return {row['id']: inputs.itemById('d%d' % i).value for i, row in enumerate(rows)}
+def _typed(inputs, i, row):
+    return inputs.itemById('d%d' % i).value if row.get('rename', True) else row['description']
+
+
+def _changed(changed, inputs, rows, lists):
+    """MORE swaps a drop-down's short list for every material in Fusion; the one above the table sets every part."""
+    key = changed.id if changed else ''
+    if key == 'all' or key[:1] == 'm' and key[1:].isdigit():
+        item = changed.selectedItem
+        if item and item.name == MORE:
+            _fill(changed, [PICK] + lists['all'], PICK)
+        elif key == 'all' and _picked(inputs, 'all'):
+            name = _picked(inputs, 'all')
+            for i, row in enumerate(rows):
+                if row.get('needs_material'):
+                    _fill(inputs.itemById('m%d' % i), [PICK] + list(dict.fromkeys(lists['short'] + [name])) + [MORE], name)
+    _refresh(inputs, rows)
 
 
 def _problem(inputs, rows):
-    typed = _typed(inputs, rows)
-    for row in rows:
-        why = naming.problem(row['number'], typed[row['id']], row['old'])
-        if why:
-            return '%s: %s.' % (row['number'], why)
+    for i, row in enumerate(rows):
+        if row.get('rename', True):
+            why = naming.problem(row['number'], _typed(inputs, i, row), row['old'])
+            if why:
+                return '%s: %s.' % (row['number'], why)
+        if row.get('needs_material') and not _picked(inputs, 'm%d' % i):
+            return '%s: choose the material.' % (row['number'] or row['old'])
     return ''
 
 
 def _refresh(inputs, rows):
-    if len(rows) == 1:
-        typed = naming.tidy(inputs.itemById('d0').value)
-        inputs.itemById('new').formattedText = '<b>%s</b>' % html.escape(naming.new_name(rows[0]['number'], typed))
+    if inputs.itemById('new'):
+        inputs.itemById('new').formattedText = '<b>%s</b>' % html.escape(
+            naming.new_name(rows[0]['number'], naming.tidy(inputs.itemById('d0').value)))
     inputs.itemById('state').formattedText = html.escape(
-        _problem(inputs, rows) or 'After Rename, save the design in Fusion so it keeps the new part numbers. '
-                                  'Assemblies that use this keep working. Not now still makes a draft, but Save to '
-                                  'vault needs the new name.')
+        _problem(inputs, rows) or 'Save the design in Fusion afterwards so it keeps this. '
+                                  'Not now still makes a draft, but it cannot go to the vault.')

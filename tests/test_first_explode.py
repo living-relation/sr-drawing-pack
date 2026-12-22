@@ -1,0 +1,119 @@
+"""ADR-201: a new assembly drawing gets its exploded view by itself, with a balloon on every BOM item."""
+import threading
+
+import pytest
+
+from sheet2d.commands import execute
+from sheet2d.model import DrawingDocument, item_of
+from test_background_views import _wait
+from test_exploded_views import _boxes_step, _variant
+from test_part_balloons import _session
+
+
+@pytest.fixture(scope='module')
+def boxes(tmp_path_factory):
+    return _boxes_step(str(tmp_path_factory.mktemp('fe') / 'boxes.step'))
+
+
+def _new(boxes, tmp_path, monkeypatch):
+    from drawing_editor.first_explode import WANTED
+    ses = _session(boxes, tmp_path, monkeypatch)
+    ses.doc['properties'][WANTED] = True
+    ses.explode.start(wait=True)
+    return ses
+
+
+def _plan(ses, *variants):
+    return ses.command('explode_plan', {'plan': {'version': 1, 'model': 'k', 'parts': 3, 'variants': list(variants)}})
+
+
+def _balloons(ses):
+    doc = DrawingDocument.from_dict(ses.doc)
+    return sorted(item_of(doc, el['bom_key']) for el in doc.sheets[-1]['elements'] if el['type'] == 'balloon')
+
+
+def test_it_comes_on_its_own_sheet_as_one_undo_step(boxes, tmp_path, monkeypatch):
+    ses = _new(boxes, tmp_path, monkeypatch)
+    got = _plan(ses, _variant(), dict(_variant(), id='parts'))
+    assert got['added'] == 'Sheet 2' and len(ses.doc['sheets']) == 2
+    view = next(el for el in ses.doc['sheets'][1]['elements'] if el['type'] == 'view')
+    assert view['label'] == 'Exploded view' and view['explode']['variant'] == 'parts' and 'first' not in view
+    assert _balloons(ses) == [1, 2, 3] and ses.scene()['sheet_checks'] == []
+    assert all(el['link'] for el in ses.doc['sheets'][1]['elements'] if el['type'] == 'balloon')
+    ses.command('undo')
+    assert len(ses.doc['sheets']) == 1
+    ses.command('redo')
+    assert _balloons(ses) == [1, 2, 3] and _plan(ses, _variant()).get('added') is None         # never a second one
+
+
+def test_one_part_or_an_older_drawing_gets_none(boxes, tmp_path, monkeypatch):
+    ses = _new(boxes, tmp_path, monkeypatch)
+    assert 'added' not in _plan(ses, dict(_variant(), paths=[['p0', []]])) and len(ses.doc['sheets']) == 1
+    ses = _session(boxes, tmp_path, monkeypatch)
+    ses.explode.start(wait=True)
+    assert 'added' not in _plan(ses, _variant()) and len(ses.doc['sheets']) == 1
+
+
+def test_a_plan_that_failed_is_said_and_nothing_waits_for_it(boxes, tmp_path, monkeypatch):
+    from drawing_editor import first_explode
+    ses = _new(boxes, tmp_path, monkeypatch)
+    assert first_explode.waiting(ses) == ['the exploded view']
+    ses.command('explode_plan', {'error': 'out of memory'})
+    assert first_explode.waiting(ses) == [] and ses.scene()['explode']['error']
+
+
+def test_a_big_machine_keeps_its_subassemblies_whole_and_its_sheet_readable(boxes, tmp_path, monkeypatch):
+    from drawing_editor import first_explode
+    ses = _new(boxes, tmp_path, monkeypatch)
+    monkeypatch.setattr(first_explode, 'MOST', 2)
+    _plan(ses, _variant(), dict(_variant(), id='parts'))
+    view = next(el for el in ses.doc['sheets'][1]['elements'] if el['type'] == 'view')
+    assert view['explode']['variant'] == 'all' and len(_balloons(ses)) == 2
+    left = {1, 2, 3} - set(_balloons(ses))
+    assert [c['text'] for c in ses.scene()['sheet_checks']] == ['No balloon for BOM item %d' % left.pop()]
+
+
+def test_lines_from_the_background_bring_the_balloons_also_after_an_undo(boxes, tmp_path, monkeypatch):
+    ses, lock = _new(boxes, tmp_path, monkeypatch), threading.Lock()
+    with lock:
+        ses.views.start(lock)
+    try:
+        with lock:
+            _plan(ses, _variant())
+            ses.command('place_text_note', {'text': 'MEANWHILE', 'x': 60, 'y': 60})
+        _wait(ses, lock)
+        assert _balloons(ses) == [1, 2, 3]
+        with lock:
+            ses.command('undo')                                 # to before the lines came in: the same balloons
+        assert _balloons(ses) == [1, 2, 3] and not ses.views.busy()
+    finally:
+        ses.views.stop()
+
+
+def test_a_rev_marker_never_sits_in_an_empty_bom_cell():
+    from sheet2d.revmarks import _Grid
+    from sheet2d.sample import build_sample
+    doc = DrawingDocument.from_dict(build_sample() if isinstance(build_sample(), dict) else build_sample().to_dict())
+    from sheet2d.render import render_sheets
+    x0, y0, x1, y1 = render_sheets(doc)[0].tables[0]
+    grid = _Grid(doc, doc.sheets[0])
+    assert not any(grid.free((x, y, x + 0.5, y + 0.5)) for x in range(int(x0) + 1, int(x1) - 1, 3)
+                   for y in range(int(y0) + 1, int(y1) - 1, 2))
+
+
+def test_an_edge_right_below_a_nearer_edge_is_not_drawn_across_the_face(tmp_path):
+    """handbuilt-cad 0084: a board edge that lines up with a lid's slot must not show on the lid beside the slot."""
+    pytest.importorskip('OCP')
+    pytest.importorskip('vtk')
+    import thread_parts as tp
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.gp import gp_Pnt
+    from sheet2d.engines import get_engine
+    lid = BRepAlgoAPI_Cut(BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 20), 100, 100, 5).Shape(),
+                          BRepPrimAPI_MakeBox(gp_Pnt(30, 45, 19), 40, 10, 7).Shape()).Shape()
+    path = str(tmp_path / 'lid.step')
+    tp.write_step(path, [(lid, 'Lid'), (BRepPrimAPI_MakeBox(gp_Pnt(10, 45, 0), 80, 30, 5).Shape(), 'Board')])
+    lines = get_engine('xq').project_views(('top',), step=path, mode='exact')[0]['top']['lines']
+    inside = [p for line in lines for p in line.get('pts') or [] if 1 < p[0] < 99 and 1 < p[1] < 99]
+    assert inside and all(29.9 < p[0] < 70.1 and 44.9 < p[1] < 55.1 for p in inside)

@@ -94,8 +94,8 @@ def test_balloon_tips_maps_view_points_to_the_sheet(monkeypatch):
         {'index': 2, 'name': 'Screw', 'px': 50, 'u': 60.0, 'v': 25.0}])
     doc = execute(doc, 'set_sheet_scale', {'sheet': 's1', 'scale': '1:2'})['document']
     tips = generate_sheet.balloon_tips(doc, 'x.step')
-    assert tips['Shell'] == {'x': 280.0, 'y': 200.0}
-    assert tips['Screw'] == {'x': 285.0, 'y': 200.0}
+    assert tips['Shell'] == {'x': 280.0, 'y': 200.0, 'solid': 0}
+    assert tips['Screw'] == {'x': 285.0, 'y': 200.0, 'solid': 2}
 
 
 def test_balloon_tips_is_empty_when_the_picture_fails(monkeypatch):
