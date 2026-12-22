@@ -24,74 +24,84 @@ def test_the_whole_top_row_is_the_company_and_there_is_no_project_box():
     by = {b['field']: b for b in boxes}
     assert by['logo']['label'] == 'COMPANY' and 'project' not in by
     assert abs(by['logo']['w'] - by['title']['w']) < 1e-6 and by['logo']['x'] == by['title']['x']   # full width
-    assert formats.field_text('logo', {'company': 'SPARK ROBOTIC'}) == 'SPARK ROBOTIC'
 
 
-def test_a_saved_company_name_is_used_when_the_drawing_has_none():
-    formats.save_company_identity(name='Spark Robotic')
-    assert formats.field_text('logo', {}) == 'Spark Robotic'
-    assert formats.field_text('logo', {'company': 'Other'}) == 'Other'
+def _box(template):
+    return next(b for b in template['boxes'] if b['field'] == 'logo')
 
 
-def test_a_saved_picture_is_fitted_into_the_logo_box_and_replaces_the_text():
-    template = formats.template_for({}, 'B')
-    assert not template.get('logo')
-    formats.save_company_identity(logo_name='logo.svg', logo_data=SVG)
-    template = formats.template_for({}, 'B')
-    box = next(b for b in template['boxes'] if b['field'] == 'logo')
-    logo = template['logo']
-    assert logo['kind'] == 'svg' and logo['name'] == 'logo.svg'
-    assert box['x'] <= logo['x'] and logo['x'] + logo['w'] <= box['x'] + box['w']
-    assert box['y'] <= logo['y'] and logo['y'] + logo['h'] <= box['y'] + box['h']
-    svg = formats.template_svg(template, {'company': 'SPARK ROBOTIC'})
+def test_a_spark_design_always_shows_the_spark_logo_on_every_sheet():
+    """ADR-204: nothing saved before, on the PC, in the format or in the drawing, wins over it."""
+    os.makedirs(formats.formats_dir())
+    with open(os.path.join(formats.formats_dir(), 'company.json'), 'w', encoding='utf-8') as handle:
+        handle.write('{"name": "Other", "logo": {"name": "old.svg", "data": "<svg/>"}}')
+    d = attach({'properties': {'company': 'ACME'}}, formats.set_logo(formats.default_template('B'), 'old.svg', SVG))
+    template = formats.template_for(d, 'B')
+    assert not template['logo'] and formats.field_text('logo', {'company': 'ACME'}, static=_box(template)['text']) == 'SPARK ROBOTIC'
+    assert formats.keep_spark_logo(SVG)
+    for later in (False, True):
+        template = formats.template_for(d, 'B', continuation=later)
+        box, logo = _box(template), template['logo']
+        assert logo['name'] == formats.LOGO_FILE and logo['data'] == SVG
+        assert box['x'] <= logo['x'] and logo['x'] + logo['w'] <= box['x'] + box['w']
+        assert box['y'] <= logo['y'] and logo['y'] + logo['h'] <= box['y'] + box['h']
+    svg = formats.template_svg(template, {})
     assert 'data-logo="1"' in svg and 'SPARK ROBOTIC' not in svg      # the picture is the logo, no text over it
-    formats.save_company_identity(clear_logo=True)
-    assert not formats.template_for({}, 'B').get('logo')
 
 
-def test_the_picture_must_be_png_or_svg_and_small(tmp_path):
-    with pytest.raises(ValueError, match='PNG or SVG'):
-        formats.save_company_identity(logo_data='data:image/gif;base64,AAAA')
-    with pytest.raises(ValueError, match='too big'):
-        formats.save_company_identity(logo_data='data:image/png;base64,' + 'A' * (formats.LOGO_MAX_BYTES + 1))
-    assert formats.company_identity() == {'name': formats.COMPANY_NAME}
+def attach(doc, template):
+    return formats.attach_template(doc, template)
 
 
-def test_a_damaged_company_file_counts_as_none():
-    path = formats.company_path()
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    open(path, 'w').write('{not json')
-    assert formats.company_identity() == {'name': formats.COMPANY_NAME}
-    assert not formats.template_for({}, 'B').get('logo')
+def test_a_logo_that_cannot_be_drawn_is_not_kept():
+    for bad in ('', '<html></html>', '<svg', 'data:image/gif;base64,AAAA', '<svg>' + 'A' * formats.LOGO_MAX_BYTES):
+        assert not formats.keep_spark_logo(bad)
+    assert formats.spark_logo() is None
 
 
-def test_a_file_saved_before_names_had_a_default_still_prints_the_company():
-    path = formats.company_path()
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, 'w', encoding='utf-8') as handle:
-        handle.write('{"logo": null}')
-    assert formats.company_identity() == {'name': formats.COMPANY_NAME, 'logo': None}
+def test_the_drawing_file_carries_the_logo_to_a_pc_that_has_none(tmp_path):
+    from sheet2d.drawingfile import read_drawing_file, write_drawing_file
+    doc = build_sample()
+    doc = doc if isinstance(doc, dict) else doc.to_dict()
+    formats.keep_spark_logo(SVG)
+    path = str(tmp_path / 'a.srdrawing')
+    write_drawing_file(path, doc)
+    os.remove(os.path.join(formats.formats_dir(), formats.LOGO_FILE))
+    assert formats.template_for(read_drawing_file(path)['document'], 'B')['logo']['data'] == SVG
+    assert not formats.template_for(doc, 'B')['logo']
 
 
-def test_the_editor_command_saves_and_reports_it():
+def test_only_a_customers_design_takes_another_name_or_logo():
     from drawing_editor.session import Session
     ses = Session(build_sample())
-    assert ses.command('company_logo', {}) == {'text': formats.COMPANY_NAME, 'has_picture': False, 'picture_name': ''}
-    out = ses.command('company_logo', {'text': 'Spark Robotic'})
-    assert out['text'] == 'Spark Robotic' and not out['has_picture']
-    out = ses.command('company_logo', {'data': SVG, 'name': 'logo.svg'})
-    assert out['has_picture'] and out['picture_name'] == 'logo.svg'
-    assert ses.scene()['company_logo']['has_picture']
-    assert not ses.command('company_logo', {'clear': True})['has_picture']
+    formats.keep_spark_logo(SVG)
+    assert ses.scene()['owner'] == {'name': 'SPARK ROBOTIC', 'picture': formats.LOGO_FILE, 'spark': True}
+    theirs = SVG.replace('#c00', '#00c')
+    with pytest.raises(ValueError, match='keeps the Spark logo'):
+        ses.command('set_customer', {'data': theirs, 'picture': 'x.svg'})
+    ses.command('set_customer', {'name': 'ACME'})
+    template = formats.template_for(ses.doc, 'B')
+    assert not template['logo'] and _box(template)['text'] == 'ACME'
+    with pytest.raises(ValueError, match='PNG or SVG'):
+        ses.command('set_customer', {'data': 'data:image/gif;base64,AAAA'})
+    ses.command('set_customer', {'data': theirs, 'picture': 'acme.svg'})
+    assert ses.scene()['owner'] == {'name': 'ACME', 'picture': 'acme.svg', 'spark': False}
+    assert formats.template_for(ses.doc, 'B', continuation=True)['logo']['data'] == theirs
+    ses.command('set_customer', {'clear': True})
+    assert not ses.scene()['owner']['picture']
+    ses.command('undo')
+    ses.command('set_customer', {'name': ''})
+    assert ses.scene()['owner']['spark'] and 'customer' not in ses.doc['properties']
 
 
-def test_a_name_cleared_on_purpose_stays_blank():
-    formats.save_company_identity(name='')
-    assert formats.company_identity()['name'] == ''
+def test_the_logo_comes_with_the_sign_in():
+    from srdp_lifecycle import vault_client
 
+    class Vault:
+        svg = SVG
 
-def test_the_generated_drawing_carries_the_company():
-    doc = build_sample()
-    d = doc if isinstance(doc, dict) else doc.to_dict()
-    d = execute(d, 'set_title', {'field': 'company', 'value': 'ACME'})['document']
-    assert execute(d, 'title_block', {'sheet': 's1'})['result']['company'] == 'ACME'
+        def company_logo(self):
+            return self.svg
+    assert vault_client.keep_logo(Vault()) and formats.spark_logo() == SVG
+    Vault.svg = None                                                   # an older server: the kept copy stays
+    assert not vault_client.keep_logo(Vault()) and not vault_client.keep_logo(None) and formats.spark_logo() == SVG

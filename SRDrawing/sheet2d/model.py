@@ -44,7 +44,8 @@ DRAWING_OPTIONS = ('part_type', 'shop_files', 'from_model', 'not_drawn', 'model_
                    'weldment',                                           # an assembly marked as welded, ADR-161
                    'tapped',                                             # the model's tapped holes, from Fusion, ADR-172
                    'tilted_holes',                                       # holes along no model axis, ADR-172
-                   'unseen_holes')                                       # holes no standard view shows, ADR-160
+                   'unseen_holes',                                       # holes no standard view shows, ADR-160
+                   'customer', 'spark_logo')                             # who owns the design, and the logo it carries, ADR-204
 TITLE_FIELDS = (
     'company', 'project', 'title', 'pn', 'rev', 'material', 'scale', 'units', 'date', 'drawn', 'drawn_date', 'approved',
     'approved_date', 'source', 'tol',

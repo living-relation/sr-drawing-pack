@@ -159,9 +159,6 @@ def build_drawing(out_dir, wait=None):
     if (occurrences.get('tapped') or {}).get('holes'):
         doc.setdefault('properties', {})['tapped'] = occurrences['tapped']['holes']     # ADR-172
     # The whole top row is the company: logo picture or plain text, no project box (Daniel 2026-12-15).
-    company = (occurrences.get('company') or '').strip()
-    if company:
-        doc = execute(doc, 'set_title', {'field': 'company', 'value': company})['document']
     if number:
         doc = execute(doc, 'set_title', {'field': 'pn', 'value': number})['document']
     rows = model_bom_rows(out_dir, occurrences)

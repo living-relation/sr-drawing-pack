@@ -298,6 +298,7 @@ class _Execute(adsk.core.CommandEventHandler):
                         if _lock:
                             _lock.signed_in()
                         version = vault_client.engine_check(client)     # ADR-115: at sign-in
+                        vault_client.keep_logo(client)
                         if version['action'] == 'warn':
                             info = version['message']
                         elif version['action'] == 'block':

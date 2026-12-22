@@ -2545,6 +2545,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_rev_marks.py`.
 
 ## ADR-149: Title block top row is the company: a logo picture or plain text; no PROJECT box (2026-12-15, Daniel)
+- Status: the picture and name kept per PC (`company.json`) and the free logo upload are replaced by ADR-204; the full-width row stays.
 - Context: Daniel pinned the SPARK ROBOTIC text and asked for the company logo: upload a picture of the logo (company
   font in the picture) or use plain text, either. The block had an empty logo box and a COMPANY / PROJECT text box.
   He picked "Logo left, project right" on the coordinator's card, which is also the OK by name for the editor control
@@ -3581,3 +3582,20 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   gets through; it can then not be saved to the file or to the vault.
 - Tests: `tests/test_vault_lock.py`; live in work Fusion on test parts (locked part, locked assemblies, checked-out part, Save As copy).
 - Reopen if: Fusion lets an add-in cancel a save, or engineers miss the status bar text.
+
+## ADR-204: The Spark logo is locked on Spark's own drawings (2026-12-22, Daniel in words; replaces the per-PC logo of ADR-149, amends ADR-097)
+- Context: Daniel: "Title block logo needs to be locked in for spark owned designs". Any engineer could upload a picture, type another
+  company or clear it, and each PC showed what was saved on it, so two PCs could print different title blocks.
+- Decision:
+  - A design is Spark's unless its Customer field names someone else. A Spark design always shows the Spark logo in the COMPANY row,
+    on sheet 1 and on every later sheet. The editor shows it with a lock and offers no way to change, clear or replace it. A picture
+    or name saved earlier, on the PC or in a company format, does not win over it.
+  - A customer's design shows the customer's name, or their logo once one is uploaded. That is kept in the drawing, not on the PC, and can
+    be undone. Emptying the Customer field makes it a Spark design again.
+  - sparkCAD holds the logo and hands it to SR Drawing at sign-in; the PC keeps a copy, so work goes on when sparkCAD is
+    away. A saved drawing carries the logo with it, so the sheet drawn on the server at release is the same. Until a PC has the logo,
+    the row reads SPARK ROBOTIC. The logo is never in this public repo.
+- Rejected: the logo inside this repo (public); a file each engineer puts on the PC (they would differ); guessing the customer from the
+  part number.
+- Tests: `tests/test_company_logo.py`, `tests/test_logo_pdf.py`.
+- Reopen if: Spark changes its logo (change it in sparkCAD), or the vault's own customer field should fill in Customer by itself.
