@@ -343,7 +343,7 @@ def _component_taps(comp, drill):
         if _suppressed(thread) or not info.isInternal:
             continue
         hole = thread.hole
-        faces = _items(hole.sideFaces) if hole else _items(thread.inputCylindricalFaces) or _items(thread.faces)
+        faces = _items(hole.sideFaces if hole else thread.faces)    # inputCylindricalFaces needs the timeline rolled back
         bores = [(face, bore) for face, bore in ((f, _bore(f)) for f in faces) if bore]
         least = min([bore[2] for _f, bore in bores] or [0.0])
         got = []
@@ -355,7 +355,7 @@ def _component_taps(comp, drill):
                    'length': None if thread.isFullLength else float(thread.threadLength.value)}
             cid = face.body.parentComponent.id
             got.append((cid, add(cid, tap)))
-        missed += not got
+        missed += not got and not thread.isModeled      # a cut thread is in the STEP itself
         made[thread.name] = got
         if hole:
             made[hole.name] = got

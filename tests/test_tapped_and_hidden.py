@@ -65,7 +65,7 @@ def _tapped(comp, name, faces, length=None, **info):
     hole = NS(name=name, sideFaces=_Coll(faces), objectType='adsk::fusion::HoleFeature')
     comp.features.threadFeatures.append(NS(
         name='Thread' + name, threadInfo=_info(**info), hole=hole, isFullLength=length is None, isSuppressed=False,
-        threadLength=NS(value=length), faces=_Coll(), inputCylindricalFaces=None))
+        isModeled=False, threadLength=NS(value=length), faces=_Coll()))
     return hole
 
 
