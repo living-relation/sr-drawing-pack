@@ -968,7 +968,7 @@ def _clean_lines(lines, px, start=None):
             else:
                 pieces = []
                 for run in _bool_runs(~covered, pts, DUP_RUN_PX * px, step):
-                    pieces.append((dict(line, pts=list(map(tuple, np.asarray(run, float).tolist())), closed=False), run))
+                    pieces.append((dict(line, pts=list(map(tuple, run.tolist())), closed=False), run))
         else:
             pieces = [(line, pts)]
         for piece, run in pieces:
@@ -2480,7 +2480,7 @@ def _rects_meet(rects, others):
     out = np.zeros(len(rects), dtype=bool)
     if not len(rects) or not len(others):
         return out
-    # Only the others that reach the rects at all, largest first; a rect that has met one is not asked again (ADR-188).
+    # Only the others that reach the rects at all, largest first; a rect that has met one is not asked again (ADR-189).
     others = others[(others[:, 2] >= rects[:, 0].min()) & (others[:, 0] <= rects[:, 2].max())
                     & (others[:, 3] >= rects[:, 1].min()) & (others[:, 1] <= rects[:, 3].max())]
     order = np.argsort(-(others[:, 2] - others[:, 0]) * (others[:, 3] - others[:, 1]), kind='stable')
@@ -2617,7 +2617,7 @@ def _cast(mod, name):
 
 def _edge_faces(mapped, index):
     """The faces of edge `index` in an edge-to-faces map. Stepping through OCCT's own list from Python takes 0.35 ms an
-    edge, most of the time on a part with thousands of edges; its two ends give the same faces in 0.003 ms (ADR-188)."""
+    edge, most of the time on a part with thousands of edges; its two ends give the same faces in 0.003 ms (ADR-189)."""
     from OCP.TopoDS import TopoDS
     face = _cast(TopoDS, 'Face')
     found = mapped.FindFromIndex(index)
@@ -3895,7 +3895,7 @@ def _fit_chain_fast(run, style, ellipses, fit, span, tol=0.05, px=None):
     closed = n > 2 and abs(run[0, 0] - run[-1, 0]) <= tol and abs(run[0, 1] - run[-1, 1]) <= tol
 
     def full(**skip):
-        return fit_chain(list(map(tuple, np.asarray(run, float).tolist())), style, ellipses=ellipses, curves=fit, max_r=span, **skip)
+        return fit_chain(list(map(tuple, run.tolist())), style, ellipses=ellipses, curves=fit, max_r=span, **skip)
 
     if not fit or n < ARC_QUICK_MIN:
         return full()
@@ -3953,7 +3953,7 @@ def _poly(run, style, closed, px):
         if np.hypot(*np.diff(run, axis=0).T).sum() < 1.5 * px:
             return None
         run = run[_simplify_keep(run, SIMPLIFY_PX * px)]
-    return {'kind': 'poly', 'pts': list(map(tuple, np.asarray(run, float).tolist())), 'style': style, 'closed': closed, '_ok': True}
+    return {'kind': 'poly', 'pts': list(map(tuple, run.tolist())), 'style': style, 'closed': closed, '_ok': True}
 
 
 def _silhouette_lines(flat, keep, name, fit, span, px):

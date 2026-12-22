@@ -9,7 +9,7 @@ name finds its BOM row.
 
 A balloon placed on a part keeps a link {view, solid, u, v}: the point on the part in the view's model millimetres
 without the part's explode move. A section's picture is cut where the section is, and a detail's is its source view's,
-drawn only round the detail (ADR-187). The leader tip is worked out from the link each time the sheet is drawn
+drawn only round the detail (ADR-188). The leader tip is worked out from the link each time the sheet is drawn
 (tip_of), so it stays on its part when the view moves, its scale changes or the part's explode steps change.
 """
 import math

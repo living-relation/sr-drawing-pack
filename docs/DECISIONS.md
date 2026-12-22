@@ -3311,7 +3311,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_view_memory.py`.
 - Reopen if: a PC still runs out of memory while previews are drawn.
 
-## ADR-187: Balloons on section and detail views; leaders stay off other views (2026-12-22, Claude Code; completes ADR-131 and ADR-182)
+## ADR-188: Balloons on section and detail views; leaders stay off other views (2026-12-22, Claude Code; completes ADR-131 and ADR-182)
 
 - Where: `sheet2d/partpick.py`, `vieweng/owners.py` (`part_picture`), `sheet2d/callouts.py` (`settle`).
 - Decision:

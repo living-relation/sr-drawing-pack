@@ -363,7 +363,7 @@ def settle(placed, text, blockers, sheet, clear, frame=None, outline=None):
     stays.
     frame, outline: the balloons' own view, its rectangle and the outline round its lines. With them a leader that runs
     over anything else on the sheet (another view, a dimension, a table) gets the place nearest its tip instead, which
-    may be a free corner of its own view's rectangle (ADR-187)."""
+    may be a free corner of its own view's rectangle (ADR-188)."""
     others = [b for b in blockers if frame and tuple(b) != tuple(frame) and b != text]
     loose = others + ([text] if text else [])
 
