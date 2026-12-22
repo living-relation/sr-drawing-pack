@@ -3300,6 +3300,17 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_vault_client.py`, `tests/test_sheet_notes.py`, `tests/test_engine_release.py`.
 - Reopen if: the vault list gets slow (sparkCAD sends each item's full history with it).
 
+## ADR-186: Views of a big model are drawn only as many at once as the free memory holds (2026-12-22, Claude Code; found in the overnight test of the editor on the AOI)
+- Context: views drawn side by side (ADR-119) used every processor core. One AOI view takes 3.4 to 3.9 GB while it is drawn, one
+  FH-200 view 1.9 GB. The view previews of the AOI filled a 15 GB machine and the system ended the editor page. A PC with
+  more cores, and Fusion open, would run out sooner.
+- Decision: before drawing, the engine reads the free memory, keeps 2 GB of it for Fusion and the editor, and draws as many
+  views at once as fit (always at least one). A small model is drawn as fast as before where memory allows.
+- Checked: AOI previews, all eight in 60 s, 10.1 GB at the most for everything running (before: over 12.8 GB, then ended).
+- Not covered: two runs that start at the same moment both count the same free memory.
+- Tests: `tests/test_view_memory.py`.
+- Reopen if: a PC still runs out of memory while previews are drawn.
+
 ## ADR-187: Balloons on section and detail views; leaders stay off other views (2026-12-22, Claude Code; completes ADR-131 and ADR-182)
 
 - Where: `sheet2d/partpick.py`, `vieweng/owners.py` (`part_picture`), `sheet2d/callouts.py` (`settle`).

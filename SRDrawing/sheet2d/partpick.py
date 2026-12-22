@@ -205,8 +205,8 @@ def solid_at(step, doc, el, x, y, reach_px=6):
 def bubble_spot(step, doc, el, x, y, radius=5.2, taken=(), blocked=(), bounds=None):
     """Where a balloon's bubble goes for a leader tip at sheet (x, y) on view `el`: straight out from the view's
     middle through the tip, the first spot at least 8 mm out whose bubble covers no part of the view, no other
-    balloon (`taken`: their (x, y, radius)), nothing inside a detail's circle and no `blocked` rectangle (title block, BOM, rev table), inside `bounds`
-    (x0, y0, x1, y1). Turned up to half a circle when straight out is blocked; 14 mm straight out when nothing
+    balloon (`taken`: their (x, y, radius)), nothing inside a detail's circle and no `blocked` rectangle (title block,
+    BOM, rev table, captions), inside `bounds` (x0, y0, x1, y1); its leader crosses no blocked rectangle. Turned up to half a circle when straight out is blocked; 14 mm straight out when nothing
     is free within 60 mm."""
     from .callouts import _cuts
     geom = _geom(el)
