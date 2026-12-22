@@ -319,7 +319,8 @@ def handover_record(work):
         if not step or not os.path.isfile(step):
             raise package.PackageError('the STEP opened from the vault is missing; open the drawing from the vault '
                                        'again')
-        return {k: v for k, v in work['handover'].items() if k not in VAULT_SAVE_FIELDS}
+        return dict({k: v for k, v in work['handover'].items() if k not in VAULT_SAVE_FIELDS},
+                    model_sha256=ho.model_fingerprint(step))
     records = work.get('records') or []
     if not records:
         raise package.PackageError('this drawing has no data from Fusion; open its design in Fusion and click SR Drawing')

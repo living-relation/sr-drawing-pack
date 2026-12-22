@@ -23,6 +23,7 @@ design name; such a record is a draft and cannot be saved to the vault (ADR-058)
 | `draft_reasons` | list of strings | Why it is a draft: `item has no vault part number`, `a made child has no vault part number` |
 | `render_mode` | string | `Exact Lines` or `Quick Look` (ADR-052), from the add-in settings (`lifecycle.json`) |
 | `step_sha256` | string | sha256 of the STEP Fusion exported (AP214): the item's fingerprint (ADR-060). The AP242 copy never changes it (ADR-076) |
+| `model_sha256` | string | sha256 of the STEP's geometry alone, without names and dates, so two exports of one unchanged model give the same value (ADR-200). sparkCAD warns when another item already has it. An extra key: older records lack it and stay v2 |
 | `step_protocol` | string or null | `AP242`, `AP214` or `AP203` of that fingerprinted STEP, read from the STEP header's `FILE_SCHEMA`; null if the header does not say. Fusion's own export writes AP214 and has no setting for AP242 (RESEARCH 2026-11-30) |
 | `files` | list | Every file of the item, see below |
 | `children` | list | Direct children of the item, see below |

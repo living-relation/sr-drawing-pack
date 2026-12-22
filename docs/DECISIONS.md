@@ -3495,3 +3495,12 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - The Drawing badge of a new view stands clear of its caption.
 - Tests: `tests/test_arrange.py`; the tools in a browser on FH-200.
 - Reopen if: engineers want Undo to stay on the sheet they are looking at.
+
+## ADR-200: Save to vault sends a print of the model's geometry (2026-12-22, Claude Code; the owner's test list of 12-22)
+- Context: the same model was saved and released under two part numbers without a word. sparkCAD compared the STEP files, and Fusion
+  writes the time into every export, so two exports of one model never match.
+- Decision: every hand-over record carries `model_sha256`, the geometry print the add-in already uses to see that a model has not
+  changed (ADR-191). sparkCAD warns in its Review when another item has the same print; it never refuses the save. A drawing
+  opened from the vault gets the print too, also when its last save had none.
+- Tests: `tests/test_lifecycle_handover.py`, `tests/test_lifecycle_flow.py`.
+- Reopen if: the warning shows for parts that are meant to share a model.
