@@ -637,3 +637,20 @@ def test_open_from_vault_and_save_back_over_http(server, tmp_path):
     sent = [a['p_handover'] for n, a in S.rpcs if n == 'scad_addin_save'][0]
     assert sent['step_sha256'] == record['step_sha256']
     assert [n for n, _a in S.rpcs].count('scad_file_stored') == 1          # only the edited drawing went up
+
+
+def test_release_dates_reads_the_page_list_and_takes_only_this_item(monkeypatch):
+    """ADR-176: the newest rev's approval day comes from the sparkCAD page's own item list; nothing is checked out."""
+    v = vc.HttpVault('http://vault.test')
+    asked = []
+
+    def rpc(name, args):
+        asked.append((name, args))
+        return [{'vault_id': 'PRT-00340', 'part_number': 'PRT-00340', 'revisions': [
+                    {'rev': 'C', 'released_at': '2026-01-01T12:00:00+00:00'}]},
+                {'vault_id': 'PRT-0034', 'part_number': 'PRT-0034', 'revisions': [
+                    {'rev': 'B', 'released_at': None}, {'rev': 'A', 'released_at': '2026-12-21T12:00:00.5+00:00'}]}]
+    monkeypatch.setattr(v, '_rpc', rpc)
+    assert v.release_dates(' prt-0034 ') == {'A': '2026-12-21'}
+    assert asked == [('scad_bundles', {'p_query': 'PRT-0034'})]
+    assert v.release_dates('PRT-9999') == {}

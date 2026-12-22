@@ -12,6 +12,7 @@ engineer's own platform login and uses the calls the sparkCAD page uses, plus th
     Save to vault    POST <url>/rest/v1/rpc/scad_addin_save                (takes the hand-over record as is)
                      POST <url>/spark_pdm_files/upload?prefix=cad&path=..  (each file it asks for, as the page does)
                      POST <url>/rest/v1/rpc/scad_file_stored, then scad_checkin
+    approval dates   POST <url>/rest/v1/rpc/scad_bundles                   (the page's own item list)
     who and what     GET  <url>/auth/v1/user                               (the signed-in user, checked by the server)
                      POST <url>/rest/v1/rpc/is_app_admin                   (sparkCAD Engineer: the check the vault's
                                                                             own calls make, scad__engineer)
@@ -340,6 +341,23 @@ class HttpVault(object):
         change on a released item); the answer lists the working files and the newest hand-over record."""
         number = (part_number or '').strip().upper()
         return _open_answer(self._rpc('scad_addin_open', {'p_part_number': number}), number)
+
+    def release_dates(self, part_number):
+        """{rev: 'YYYY-MM-DD'}: each rev sparkCAD has released for this item and the day it was approved, in this
+        PC's time (ADR-176). {} when sparkCAD does not have the item. Reads only: nothing is checked out."""
+        number = (part_number or '').strip().upper()
+        rows = self._rpc('scad_bundles', {'p_query': number})
+        row = next((r for r in rows or [] if isinstance(r, dict)
+                    and number in (r.get('vault_id'), r.get('part_number'))), None)
+        out = {}
+        for rev in (row or {}).get('revisions') or []:
+            try:
+                at = datetime.datetime.fromisoformat(str(rev.get('released_at')).replace('Z', '+00:00'))
+            except ValueError:
+                continue
+            if rev.get('rev'):
+                out[str(rev['rev'])] = at.astimezone().date().isoformat()
+        return out
 
     def download(self, path, dest):
         """One vault file (a path open_item answered) to dest, through the file service. sparkCAD answers its own

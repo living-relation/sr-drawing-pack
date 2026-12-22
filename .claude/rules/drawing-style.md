@@ -23,7 +23,7 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
   rev log from the vault's history (ADR-098).
 - No missing rev markers (ADR-148): every rev after A has at least one, old ones stay, each follows what it marks and
   touches no line, text, block or border; Save to vault refuses a drawing with one missing. The row's date is a draft
-  until sparkCAD's approval date replaces it.
+  until sparkCAD's approval date replaces it; New rev asks sparkCAD for it (ADR-176).
 - Every annotation type has its own shape (ADR-154): item balloon = circle, rev marker = triangle, note flag = flag
   pentagon (SOLIDWORKS "Flag Pentagon" note border), its point toward the leader. No two types share a shape.
 - Rev type sets the tools (ADR-153): a clerical rev (C.01) is a drawing-only change (no fit, form, function, BOM
