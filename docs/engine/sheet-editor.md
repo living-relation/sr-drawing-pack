@@ -163,10 +163,16 @@ The block tolerance prints in its own box joined to the title block (`BLOCK TOLE
 
 | Units | Block | Angles |
 | --- | --- | --- |
-| mm | `GENERAL TOLERANCES ISO 2768-m` (`ISO 2768-c` when the process note says MJF or FFF, ADR-166), then that class's rows: linear sizes, radii and chamfers (ADR-155) | the class's rows |
-| in, 3D-printed part | `GENERAL TOLERANCES ISO 2768-c (IN INCHES)`, then the class c rows with sizes and tolerances turned into inches; no rows by decimals (ADR-168) | the class's rows |
+| mm | `GENERAL TOLERANCES ISO 2768-m` (`ISO 2768-c` for a printed part and for machined plastic or wood, ADR-166, ADR-208), then that class's rows: linear sizes, radii and chamfers (ADR-155) | the class's rows |
+| in, printed part, machined plastic or wood | `GENERAL TOLERANCES ISO 2768-c (IN INCHES)`, then the class c rows with sizes and tolerances turned into inches; no rows by decimals (ADR-168, ADR-208) | the class's rows |
+| FDM / FFF print | `FDM PRINT TOLERANCES`: ±0.5% of size, not less than ±.020 in / ±0.5 mm (ADR-208) | `±1°` |
+| circuit board | `PCB TOLERANCES`: outline, finished holes, thickness (ADR-208) | none |
+| harness | `HARNESS TOLERANCES`: wire length (never short) and positions (ADR-208) | none |
 | in | `.X ±.1`, `.XX ±.01`, `.XXX ±.005` | `±1°` |
 | not read | none (the drawing check says the unit is missing) | none |
+
+Engraved marks in the process note add one row for their position. An assembly always gets the plain mm or inch block. The words and
+values are in `sheet2d/processes.py`; cut and bent parts: `gauges.py`; welded: `weldment.py`.
 
 A dimension that needs a tighter tolerance gets its own (ADR-146). `set_tolerance_tiers` with `tiers: [{'decimals': 1, 'value': 0.3}, ...]` and `angle` sets rows by decimals instead (an override; `clear` goes back to the defaults above). The inch rows are common title-block values, not taken from a standard. A `tol` text set with `set_title` replaces the generated box text (`check` warns when both are set, and when it names other units than the drawing's; Save to vault refuses the second). Inch values print without a leading zero (`.500`).
 

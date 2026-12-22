@@ -51,7 +51,7 @@ def test_a_flat_plate_is_used_when_no_words_say():
 
 def _session(monkeypatch, record=LID, kind='PRT', **kw):
     monkeypatch.setattr(flow, 'handover_record', lambda work: {'kind': kind})
-    return Session(build_sample(), work={'folder': 'unused', 'records': [record]}, **kw)
+    return Session(dict(build_sample(), bom=[]), work={'folder': 'unused', 'records': [record]}, **kw)
 
 
 def _tolerance(ses):

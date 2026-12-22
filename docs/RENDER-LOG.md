@@ -27,6 +27,10 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-22 · FH-201, FH-200 · a tolerance block for every process (ADR-208)
+- Machine: cloud. Images: `renders/2026-12-22-process-blocks/`: the ten blocks in inches, and FH-201 as machined, FDM and harness.
+- FH-200 (an assembly) keeps the general block whatever its note says. AOI not drawn: an assembly's block did not change.
+
 ## 2026-12-22 · FH-200, AOI · exploded sheets until every item has a balloon (ADR-205)
 - Engine: XQ, exact, visible, tangents dashed. Machine: cloud (software depth picture).
 - Images: `renders/2026-12-22-aoi-exploded-sheets/`.

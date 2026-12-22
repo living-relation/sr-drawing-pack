@@ -3640,3 +3640,19 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Limit: the note is on the PC. Another PC that opens the same unsaved-number design takes new numbers.
 - Tests: `tests/test_drawing_job.py`.
 - Reopen if: two PCs working on one large new assembly use up numbers often enough to need the note in sparkCAD.
+
+## ADR-208: A tolerance block for every process (2026-12-22, handbuilt-cad 0096, its DRAWING-RULES 58; amends ADR-166, ADR-168)
+- Context: Daniel: every tolerance block is standardized in handbuilt-cad and copied here. Its new version has a block for every process he
+  named, with ranges shops publish, "as appropriate for various materials also".
+- Decision: the process note's words pick the block (`sheet2d/processes.py`), the same words and values as handbuilt-cad:
+  - FDM: ±0.5% of size, never under ±.020 in / ±0.5 mm. MJF, SLS and SLA keep ISO 2768-c.
+  - Machined plastic and wood: ISO 2768-c, by the model's material. Machined metal is unchanged.
+  - CNC router and CO2 laser: cut rows of their own (±.005), called CUT PART on a flat part. "CNC ROUTED" printed the machined rows before.
+  - Circuit board and harness: shop rows; they name no standard. Engraved marks add one row for their position.
+  - An assembly gets the general block whatever its note says (Daniel: "Assemblies always require the same generic block").
+- Our pick: an assembly whose note says harness or circuit board gets that block, because here a harness is always an assembly.
+- Not copied: handbuilt-cad stops before a part's first drawing and asks how it is made (rule 58a). Here the note is suggested from the
+  model and the engineer edits it (ADR-166). In BACKLOG.
+- Checked: 1,440 combinations of process, material, unit and thickness print the same text as handbuilt-cad 0096.
+- Tests: `tests/test_process_blocks.py`, `tests/test_cut_only_block.py`. Pictures: `renders/2026-12-22-process-blocks/`.
+- Reopen if: handbuilt-cad changes rule 58.

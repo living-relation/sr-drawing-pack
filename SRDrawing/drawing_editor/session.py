@@ -1389,10 +1389,10 @@ class Session(object):
         """What the page needs for the Save to vault button."""
         if not self.work:
             return None
-        from sheet2d.annotate import PRINTED_WORDS
+        from sheet2d.processes import kind
         from srdp_lifecycle import flow, package, part_numbers, processnote
         ptype, types, process = self._part_type(), self._part_types(), self._process()
-        printed = bool(process and PRINTED_WORDS.search(process['text'] or process['suggested']))
+        printed = bool(process and kind(process['text'] or process['suggested']) == 'printed')
         return {'blocked': flow.vault_blockers(self.work),     # shown when the window opens, not after pressing
                 'rename': flow.fix_note(self.work),
                 'material_warning': processnote.material_warning(self._model_record(), printed),
