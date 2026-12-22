@@ -3701,6 +3701,35 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_shared_part_numbers.py`.
 - Reopen if: the live test shows Fusion behaves otherwise.
 
+## ADR-211: SR Tools keeps the Fusion preferences sparkCAD needs, on every connection (2026-12-22, Daniel in words; cards K7a, K8a)
+- Context: Daniel: the add-in must apply the required settings "no matter what", for a new user or another PC, "only overwrite
+  those settings", and "double check every time it connects to SR tools", because "fusion randomly loses settings all the time,
+  like after an update". "You have to allow modification of fusion settings for everything else unrelated." The required values are
+  his own: "auto save on close" disabled, "default type is set to part or assembly, and i do not use hybrid by default", "all
+  internal parts are saved as external files", and his reference and timeline settings. Fusion already carries a user's preferences
+  to every PC they sign in to (Autodesk help, "Work with Fusion preferences"), so no copy of anyone's file is kept (no backups).
+- Decision:
+  - One required set lives in the add-in (`srdp_lifecycle/fusion_settings.py`). At Fusion start, at every SR Drawing click and each
+    time a model comes to the front, SR Tools sets each one that is wrong, reads it back from Fusion, and counts it as done only when
+    Fusion returns an accepted value.
+  - The set: Default design type is never Hybrid (Hybrid becomes Part; Part, Assembly and the electronics types are left alone);
+    Automatic save on close = off; Default Edit-in-Place behavior = Associative (Fusion's default and Daniel's value).
+  - A put-back is said once per Fusion session, with the note that nothing else was touched. A preference Fusion does not take, or
+    an older Fusion that does not have it, is said once per session with where to set it by hand; it is tried again on every connection.
+  - No other preference is ever written, the Preferences window is never locked, and no preferences file is restored.
+- Not yet enforced (Daniel's values, read from his preferences file on the work PC, written 2026-12-22 16:20 ET): "Assembly
+  reference type" = `Legacy` (read as Timeline-based context), "In Hybrid designs create new components as" = `1` (External by his
+  words), "New in-place component relationship behavior" = `CreateAutomatically`. Autodesk's API lists none of them. Fusion keeps
+  that file in memory, rewrites it and syncs it to the Autodesk account with a checksum; a write under a running Fusion is lost and
+  a bad write can reset every preference, so writing it was not built. Default Modeling Mode (the timeline) has an API property, but
+  his file does not record it (Fusion's default), so its value waits for a read in Fusion.
+- Open conflict, told to Daniel, not changed: with Associative edits and the Timeline-based context, an in-place edit that
+  references a neighbor adds a feature to the assembly and reserves it, so a part's own check-out is not enough for it (H4a).
+- Limit: built from Autodesk's API help and tested with stand-ins, not yet in Fusion. That `isAllowReferencesDuringEditInPlace` is the
+  "Default Edit-in-Place behavior" preference is read from its description, not tried.
+- Tests: `tests/test_fusion_settings.py`.
+- Reopen if: the live test shows a preference does not hold, or Autodesk opens the missing preferences to add-ins.
+
 ## ADR-212: The PC remembers the sparkCAD sign-in, so the password is typed once (2026-12-22, Daniel in words; replaces part of ADR-128)
 - Context: Daniel: "i need the SR addin to remember my login so i only have to enter my password once. our PCs are all locked with
   credentials, so unattended computers are secured. the app doesn't require sign in every time SR drawing is used. so make it remember."

@@ -190,6 +190,10 @@ def test_fusion_remembers_only_an_engineer_and_asks_nothing_when_remembered():
     needs = src[src.index('def _needs_login'):src.index('def _after_sign_in')]
     assert 'client.resume()' in needs and 'hours' not in src
     assert 'SRDRAWING_SIGN_IN' not in src and '_editor_env' not in src
+    import ast
+    import re
+    ast.parse(src)
+    assert set(re.findall(r'_needs_login\(([^)]*)\)', src)) == {'client'}        # every caller, one argument
 
 
 def test_the_page_has_a_sign_out_link_and_no_time_limit_text():
