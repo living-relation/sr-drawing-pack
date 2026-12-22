@@ -27,7 +27,7 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
-## 2026-12-22: hole reading and detail views, old code against new (ADR-174)
+## 2026-12-22: hole reading and detail views, old code against new (ADR-175)
 - Work PC, engine Python 3.13, every line compared. No sheet looks different, so there are no images.
 - Hole reading (s, old to new, same answers): FH-201 9.0 to 0.03; FH-200 9.3 to 0.07; AOI holes 34.9 to 6.6, threads 9.5 to 2.3.
 - FH-200 details at 4:1 (s, first / from the saved build): front 12.1 to 6.2 / 6.7 to 1.5; right 9.6 to 5.6 / 4.9 to 1.5;

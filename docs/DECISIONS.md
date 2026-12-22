@@ -3087,7 +3087,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_tapped_and_hidden.py`.
 - Reopen if: Daniel wants a part left out of the BOM by hiding it, or Fusion gives pattern copies their own thread.
 
-## ADR-174: Faster hole reading and detail views, same lines (2026-12-22)
+## ADR-175: Faster hole reading and detail views, same lines (2026-12-22)
 
 - Where: `SRDrawing/vieweng/inside.py` (new), `holes.py`, `xq.py` (`_near_rects`, `_clean_start`, `_near_window`), `tidy.py` (`_Hash`).
 - Context: Open CASCADE took up to 0.3 s to say whether one point is inside a part with modeled threads, and a sharp detail

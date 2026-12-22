@@ -1,4 +1,4 @@
-"""Is a point inside a solid? Asked at both ends of every hole and thread (ADR-174)."""
+"""Is a point inside a solid? Asked at both ends of every hole and thread (ADR-175)."""
 import math
 
 

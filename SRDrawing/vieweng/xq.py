@@ -617,7 +617,7 @@ def _render(step, names, workers=None, mode='exact', styles=None, qualities=None
         if shape is None:  # the box was known; the build is not saved (a new size, or trimmed): read the model now
             shape, read_s, from_step, part_names = load_shape(step, sha)
             shape = _solids(shape)
-        # A detail view samples only the edges that come near its window (ADR-174).
+        # A detail view samples only the edges that come near its window (ADR-175).
         near = _near_rects(shape, *_basis(names[0])[1:], window, WINDOW_PAD_PX * size / res) if window else None
         # A cut shape (section) has no repeats; moved whole solids (exploded view, ADR-123) still do.
         repeated = None if given and not given.get('repeat') else \
@@ -4114,7 +4114,7 @@ def _clean_start(lines, boxes, px):
 def _near_window(lines, boxes, window, pad):
     """The lines of a detail view that come near its window, and those one of them may end on or run along. The rest
     are cut off by its boundary anyway; tidying a long part's every edge at the detail's fine step took most of
-    the time (ADR-174)."""
+    the time (ADR-175)."""
     import numpy as np
     if not lines:
         return lines
