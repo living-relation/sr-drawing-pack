@@ -219,6 +219,8 @@ def note_number(doc, note_key):
 
 
 PROCESS_PREFIX = 'PROCESS: '
+# The model axes across and up each straight-on view (w wide, d deep, h high).
+_VIEW_AXES = {'front': 'wh', 'back': 'wh', 'left': 'dh', 'right': 'dh', 'top': 'wd', 'bottom': 'wd'}
 
 
 _PROCESS = re.compile(r'\s*PROCESS(ES)?\b', re.I)
@@ -247,9 +249,27 @@ def process_text(doc):
 
 
 def props_with_process(doc):
-    """The title fields plus the process note's words: the tolerance block follows them (ADR-166)."""
+    """The title fields plus the process note's words and the part's thinnest size: the tolerance block follows them
+    (ADR-166, ADR-168)."""
     text = process_text(doc)[0]
-    return dict(doc.properties, process=text) if text else doc.properties
+    if not text:
+        return doc.properties
+    return dict(doc.properties, process=text, thin_mm=None if doc.bom else thinnest_mm(doc))
+
+
+def thinnest_mm(doc):
+    """The model's thinnest size (mm) from its straight-on views, which start from its true edges; None until two of
+    them look along different axes."""
+    from .viewsheet import view_geometry
+    sizes = {}
+    for sheet in doc.sheets:
+        for el in sheet.get('elements') or []:
+            geom = view_geometry(el.get('geom')) if el.get('type') == 'view' else None
+            axes = _VIEW_AXES.get(geom.get('name')) if geom and el.get('kind', 'standard') == 'standard' else None
+            if axes:
+                u0, u1, v0, v1 = geom['extent']
+                sizes.update(zip(axes, (u1 - u0, v1 - v0)))
+    return min(sizes.values()) if len(sizes) == 3 else None
 
 
 def sheet_scale(doc, sheet):

@@ -27,6 +27,10 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-22: cut-only tolerance block on a sample plate
+- Folder: `2026-12-22-cut-only-block/`. A made-up 6 x 4 x .25 plate, note PROCESS: PLASMA CUT, drawn by the real draft steps in the cloud.
+- Result: the block prints CUT FEATURES (PLASMA) ±.030 and no bend rows (ADR-168). Found: the .250 text sits on its own line (BACKLOG, Later).
+
 ## 2026-12-21 · a live welded frame and two live 3D printed parts from Fusion Desktop (ADR-160, 161, 168)
 - Folder: `2026-12-21-weldment-printed-live/`. Work PC, unsaved scratch designs, read by the SR Drawing button's own steps without the
   vault: a 6-item tube frame (inch), a printed sensor mount (inch, MJF PA12), a printed cable clip (mm, FFF PLA). Exact lines, visible.

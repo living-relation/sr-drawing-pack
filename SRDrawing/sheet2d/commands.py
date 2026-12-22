@@ -1463,7 +1463,8 @@ def _cmd_set_tiers(doc, args):
             if a not in (None, '') and float(a) <= 0:
                 raise ValueError('angle must be greater than 0')
             doc.properties['tol_angle'] = None if a in (None, '') else float(a)
-    return {'tiers': block_tiers(doc.properties), 'text': block_text(props_with_process(doc))}
+    props = props_with_process(doc)
+    return {'tiers': block_tiers(props), 'text': block_text(props)}
 
 
 def _used_letters(doc, skip=None):

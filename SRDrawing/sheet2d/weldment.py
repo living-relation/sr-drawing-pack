@@ -139,7 +139,8 @@ def tol_text(props):
     if data_of(props) is None:
         return None
     if not props.get('units'):
-        return 'WELDED ASSEMBLY: ISO 13920-BF\nINTERPRET PER ASME Y14.5-2018'
+        return '\n'.join(['UNITS NOT SET: SEE MODEL', 'WELDED ASSEMBLY: ISO 13920-BF',
+                          '  ANGLE AND FLATNESS ROWS ARE BY LENGTH: SEE MODEL UNITS', 'INTERPRET PER ASME Y14.5-2018'])
     if units_key(props.get('units')) == 'mm':
         lin = ['%d-%d ±%d' % r for r in TOL_B]
         return '\n'.join(['DIMENSIONS ARE IN MILLIMETERS', 'WELDED ASSEMBLY: ISO 13920-BF', '  ' + '  '.join(lin[:3]),

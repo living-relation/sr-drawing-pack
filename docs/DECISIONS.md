@@ -3001,6 +3001,12 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   New or changed blocks start in handbuilt-cad.
 - Addendum 2026-12-22 (Daniel, card Y7a): a flat part that is only cut by laser, plasma or waterjet prints the sheet metal
   block's cut row for its process, without the bend rows. handbuilt-cad builds it first; it is copied here after that.
+- Addendum 2026-12-22 (handbuilt-cad 0081, its rule 58 table): built. The process note's laser, plasma, waterjet or punch
+  picks the cut row; the thickness is the thinnest size in the part's straight-on views, and with none known the machined
+  rows stay. A note that also names machining, or says tube, keeps the machined block; handbuilt-cad does not make those
+  two exceptions yet (handoff sent). `printed` counts as a printing word. Sheet metal and weldment blocks with no unit read
+  say UNITS NOT SET: SEE MODEL and print no length rows. All 115 block cases compared with 0081 are the same.
+  Tests: `tests/test_cut_only_block.py`.
 - Supersedes: in ADR-150, "inch drawings print rows by decimals" for 3D-printed parts only.
 - Tests: `tests/test_details_tables_tiers.py`. Render: project files `renders/2026-12-21-printed-inch-block/`.
 - Reopen if: handbuilt-cad changes rule 43 or 58.

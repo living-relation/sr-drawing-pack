@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: 323d092
-Updated: 2026-12-22 -- Claude Code: live tube frame and two printed parts read and drawn; true overall sizes, no false countersink, cut list material (ADR-160, 161); Y7a cut-only flat parts wait for handbuilt-cad (ADR-168)
+Updated: 2026-12-22 -- Claude Code: live tube frame and two printed parts read and drawn; true overall sizes, no false countersink, cut list material (ADR-160, 161); tolerance blocks match handbuilt-cad 0081, cut-only flat parts included (ADR-168)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
