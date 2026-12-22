@@ -78,6 +78,12 @@ def _now():
     return datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat()
 
 
+def _editable(version):
+    """The stored .srdrawing files of one version of an item, as scad_bundles lists them."""
+    return [f for f in (version or {}).get('files') or [] if f.get('stored') and f.get('sha256') and f.get('path')
+            and (f.get('file_name') or '').lower().endswith('.srdrawing')]
+
+
 def _check_request(kind, count):
     if kind not in KINDS:
         raise VaultError('unknown kind %r (vault kinds: %s)' % (kind, ', '.join(KINDS)))
@@ -360,6 +366,25 @@ class HttpVault(object):
             raise VaultError('vault answer has no item list')
         return next((i for i in answer if (i.get('vault_id') or '').upper() == number), None)
 
+    def items(self):
+        """The items Open from vault can pick from (ADR-184): [{'number', 'description', 'rev', 'drawing', 'held_by'}],
+        by number. Items with an editable drawing or a model; obsolete ones are left out. drawing: it has an editable
+        drawing. held_by as in find_drawing. Reads only: nothing is checked out."""
+        answer = self._rpc('scad_bundles', {'p_query': ''})
+        if not isinstance(answer, list):
+            raise VaultError('vault answer has no item list')
+        out = []
+        for item in answer:
+            files = [f for v in (item.get('working'), item.get('released')) for f in (v or {}).get('files') or []]
+            drawing = any(_editable(v) for v in (item.get('working'), item.get('released')))
+            model = any((f.get('file_name') or '').lower().endswith(('.step', '.stp')) for f in files)
+            if not item.get('vault_id') or item.get('obsolete') or not (drawing or model):
+                continue
+            out.append({'number': item['vault_id'], 'rev': item.get('rev') or '', 'drawing': drawing,
+                        'description': item.get('description') or '',
+                        'held_by': '' if item.get('checked_out_by_me') else item.get('checked_out_by_name') or ''})
+        return sorted(out, key=lambda i: i['number'])
+
     def release_dates(self, part_number):
         """{rev: 'YYYY-MM-DD'}: each rev sparkCAD has released for this item and the day it was approved, in this
         PC's time (ADR-178). {} when sparkCAD does not have the item. Reads only: nothing is checked out."""
@@ -379,13 +404,11 @@ class HttpVault(object):
         vault has no such item or no editable drawing. held_by: who has it checked out, '' when free or yours."""
         item = self._item(part_number)
         for version in ((item or {}).get('working'), (item or {}).get('released')):
-            for f in (version or {}).get('files') or []:
-                if (f.get('file_name') or '').lower().endswith('.srdrawing') and f.get('stored') and f.get('sha256') \
-                        and f.get('path'):
-                    who = f.get('added_by_name') or ''
-                    return {'name': f['file_name'], 'path': f['path'], 'sha256': f['sha256'],
-                            'by': 'saved by %s' % who if who else '',
-                            'held_by': '' if item.get('checked_out_by_me') else item.get('checked_out_by_name') or ''}
+            for f in _editable(version)[:1]:
+                who = f.get('added_by_name') or ''
+                return {'name': f['file_name'], 'path': f['path'], 'sha256': f['sha256'],
+                        'by': 'saved by %s' % who if who else '',
+                        'held_by': '' if item.get('checked_out_by_me') else item.get('checked_out_by_name') or ''}
         return None
 
     def download(self, path, dest):

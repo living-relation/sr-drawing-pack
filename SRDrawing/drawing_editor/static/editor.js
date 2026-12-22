@@ -213,10 +213,11 @@ function overlay(svg) {
   (scene.frames || []).forEach(function (f) {
     var r = document.createElementNS(NS, 'rect');
     r.setAttribute('class', 'vframe' + (f.id === scene.selected_view ? ' sel' : ''));
-    r.setAttribute('x', f.x);
-    r.setAttribute('y', H - (f.y + f.h));
-    r.setAttribute('width', f.w);
-    r.setAttribute('height', f.h);
+    var gap = 1.5;                                  // sheet mm: the frame never covers the view's outermost lines
+    r.setAttribute('x', f.x - gap);
+    r.setAttribute('y', H - (f.y + f.h) - gap);
+    r.setAttribute('width', f.w + 2 * gap);
+    r.setAttribute('height', f.h + 2 * gap);
     r.setAttribute('data-view', f.id);
     var t = document.createElementNS(NS, 'title');
     t.textContent = f.label;
@@ -549,7 +550,7 @@ function header() {
   var f = $('file');
   f.textContent = scene.file.name || 'Not saved yet';
   f.title = scene.file.path || '';
-  f.className = scene.file.dirty ? 'dirty' : '';
+  f.className = scene.file.dirty && scene.file.name ? 'dirty' : '';
   $('undo').disabled = !scene.can_undo;
   $('redo').disabled = !scene.can_redo;
   document.title = (scene.file.dirty ? '* ' : '') + (scene.file.name || 'Drawing') + ' - SR Drawing Editor';
@@ -1636,9 +1637,9 @@ function saveToVault() {
   vaultMessage('Saving to the vault\u2026');
   vaultBusy(true);
   run('save_to_vault', {wanted: wanted, shop_files: attached}, function (r) {
-    say(esc(r.vault.message) + ' &middot; package folder: ' + esc(r.vault.folder));
+    say(esc(r.vault.message));
     var sent = r.vault.uploaded;
-    vaultMessage((sent ? 'Saved to the vault: ' : 'Not saved to the vault: ') +
+    vaultMessage((sent ? '' : 'Not saved to the vault: ') +
       r.vault.message.replace(/^Not saved to the vault: /, '') +
       (!r.vault.sparkcad_url ? '' : r.vault.opened ? '\nsparkCAD opened on this item in your browser. Finish the checklist and submit it there.' :
         '\nNext: open it in sparkCAD, finish the checklist and submit it.'), !sent);
@@ -1742,21 +1743,63 @@ $('sm-ok').addEventListener('click', function () {
 });
 
 // ---- Open from vault (T4a, ADR-112): check out of sparkCAD, download, open here ----
+var ov = {items: [], pick: '', ask: 0};
+
 function openFromVaultDialog() {
   if (scene.file.dirty && !window.confirm('This drawing has changes that are not saved. Open another anyway?')) return;
+  var mine = ++ov.ask;
+  ov.items = [];
+  ov.pick = '';
+  $('open-vault-number').value = '';
+  ovList();
+  $('open-vault-info').textContent = 'Looking in the vault\u2026';
   $('open-vault-dialog').showModal();
   $('open-vault-number').focus();
+  post('vault_items').then(function (next) {
+    if (mine !== ov.ask) return;                      // the window was opened again meanwhile
+    ov.items = (next.result || {}).items || [];
+    ovList();
+  }).catch(function (err) {
+    if (mine !== ov.ask) return;
+    if (err.scene) { $('open-vault-dialog').close(); load(err.scene); showError(err); return; }
+    $('open-vault-info').textContent = err.message || String(err);
+  });
+}
+
+function ovList() {
+  var words = $('open-vault-number').value.trim().toLowerCase().split(/\s+/);
+  var shown = ov.items.filter(function (i) {
+    var text = (i.number + ' ' + i.description).toLowerCase();
+    return words.every(function (w) { return text.indexOf(w) >= 0; });
+  });
+  if (!shown.some(function (i) { return i.number === ov.pick; })) ov.pick = shown.length === 1 ? shown[0].number : '';
+  $('open-vault-list').innerHTML = shown.map(function (i) {
+    return '<li role="presentation"><button type="button" role="option" data-number="' + esc(i.number) + '" aria-selected="' + (i.number === ov.pick) +
+      '"><b>' + esc(i.number) + '</b><span title="' + esc(i.description) + '">' + esc(i.description) + '</span><span class="soft">' +
+      (i.rev ? 'Rev ' + esc(i.rev) : '') + '</span><span class="soft">' +
+      (i.held_by ? 'Out: ' + esc(i.held_by) : i.drawing ? '' : 'No drawing yet') + '</span></button></li>';
+  }).join('');
+  $('open-vault-info').textContent = shown.length ? '' : 'Nothing found';
+  $('open-vault-go').disabled = !ov.pick;
 }
 
 function openFromVault() {
-  var number = $('open-vault-number').value.trim();
-  if (!number) { $('open-vault-number').focus(); return; }
+  var number = ov.pick;
+  if (!number) return;
   $('open-vault-dialog').close();
   say('Opening ' + esc(number) + ' from the vault&hellip;');
-  run('open_from_vault', {part_number: number}, function (r) {
-    say(esc(r.vault.message) + ' &middot; ' + esc(r.path));
-  });
+  run('open_from_vault', {part_number: number}, function (r) { say(esc(r.vault.message)); });
 }
+
+$('open-vault-list').addEventListener('click', function (e) {
+  var b = e.target.closest('[data-number]');
+  if (!b) return;
+  ov.pick = b.getAttribute('data-number');
+  Array.prototype.forEach.call(this.querySelectorAll('[data-number]'), function (o) { o.setAttribute('aria-selected', String(o === b)); });
+  $('open-vault-go').disabled = false;
+});
+$('open-vault-list').addEventListener('dblclick', openFromVault);
+$('open-vault-number').addEventListener('input', ovList);
 
 function status() {
   var bar = scene.status_bar || {open: 0, indicator: null};

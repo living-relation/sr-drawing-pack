@@ -3248,3 +3248,17 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Leaders keep clear of the view's SCALE text and of other balloons: balloons swap or move the shortest way.
 - Tests: `tests/test_outline_and_layout.py`.
 - Reopen if: none.
+
+## ADR-184: Design review of the editor: pick from the vault, short prompts, one look (2026-12-22, Claude Code; Dan asked for a polished editor overnight, review with the ui-design-review plugin)
+- Decision:
+  - **From vault** shows sparkCAD's items to pick from and finds as you type; nobody types a part number from memory. Items with
+    a drawing or a model, no obsolete ones. The list only reads (`scad_bundles`); opening checks out as before (ADR-112).
+  - Status prompts are one short line. The Save to vault result says what was saved; a development build is no longer named
+    there (the check itself and a refused old version are unchanged, ADR-115).
+  - The BOM list is plain rows that never run past the panel. Windows, menus and lists use the same colors and corners. On a
+    small window the ribbon keeps every tool, icons only after Annotate. The note box stays over the sheet.
+  - The notes block goes to the best free place: room to grow, then a tight fit, then under a balloon's leader; on a full
+    sheet over a view, never over a table.
+  - A long part name in a table breaks after a `_`, `-`, `/` or `,` when that takes no extra line.
+- Tests: `tests/test_vault_client.py`, `tests/test_sheet_notes.py`, `tests/test_engine_release.py`.
+- Reopen if: the vault list gets slow (sparkCAD sends each item's full history with it).

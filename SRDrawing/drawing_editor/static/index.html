@@ -156,6 +156,10 @@
   .rowbtn .pn, .rowbtn .desc { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .rowbtn .pn { flex: 0 1 auto; }
   .rowbtn .desc { flex: 1 1 0; color: var(--soft); }
+  #bom li { margin: 0; border-bottom: 1px solid #e4e7ec; }
+  #bom .rowbtn { border-color: transparent; background: transparent; border-radius: 3px; min-height: 24px; padding: 2px 4px; }
+  #bom .rowbtn:hover { background: var(--pick); }
+  #bom .rowbtn.on { background: #fdf3df; }
   .rowbtn.on { outline: 2px solid #c98400; }
   .bad-list { color: #9a2a12; font-size: 12px; padding-left: 16px; }
   table.cells { border-collapse: collapse; width: 100%; margin: 4px 0; font-size: 12px; }
@@ -188,6 +192,15 @@
   #bang[hidden] { display: none; }
   #vault-dialog label, #open-vault-dialog label { display: block; margin: 4px 0; }
   #vault-dialog { max-width: 34rem; }
+  #open-vault-dialog { width: 520px; }
+  #open-vault-number { width: 100%; }
+  #open-vault-list { height: 264px; overflow: auto; margin-top: 8px; border: 1px solid var(--line); border-radius: 4px; }
+  #open-vault-list li { margin: 0; }
+  #open-vault-list button { display: grid; grid-template-columns: 92px minmax(0, 1fr) 48px 110px; gap: 8px; width: 100%; border: 0;
+                            border-bottom: 1px solid #e4e7ec; border-radius: 0; text-align: left; min-height: 28px; }
+  #open-vault-list button[aria-selected="true"] { background: var(--pick); color: #123f86; }
+  #open-vault-list span { overflow: hidden; text-overflow: ellipsis; }
+  #open-vault-list .soft { color: var(--soft); }
   #vault-dialog p { margin: 4px 0; }
   #vault-msg { white-space: pre-line; padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); overflow-wrap: anywhere; }
   #vault-msg:empty { display: none; }
@@ -786,9 +799,11 @@
 <dialog id="open-vault-dialog">
   <form method="dialog">
     <h2>Open from vault</h2>
-    <label title="Checks the drawing out to you and opens it here with its model. Save to vault checks it back in">Part number <input id="open-vault-number" placeholder="PRT-0017" autocomplete="off"></label>
+    <input id="open-vault-number" type="search" placeholder="Find a part" aria-label="Find a part" autocomplete="off">
+    <ul id="open-vault-list" role="listbox" aria-label="Drawings in the vault"></ul>
+    <p id="open-vault-info" class="muted" role="status"></p>
     <div class="actions">
-      <button id="open-vault-go" type="button" class="primary">Open</button>
+      <button id="open-vault-go" type="button" class="primary" title="Checks the drawing out to you and opens it here with its model. Save to vault checks it back in">Open</button>
       <button value="cancel">Cancel</button>
     </div>
   </form>
