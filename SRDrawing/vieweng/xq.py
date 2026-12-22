@@ -1482,7 +1482,7 @@ def _is_smooth_body(solid):
         edge = _cast(TopoDS, 'Edge')(mapped.FindKey(index))
         if BRep_Tool.Degenerated_s(edge):
             continue
-        pair = [_cast(TopoDS, 'Face')(face) for face in mapped.FindFromIndex(index)]
+        pair = _edge_faces(mapped, index)
         if len(pair) < 2:
             if len(pair) == 1 and BRep_Tool.IsClosed_s(edge, pair[0]):
                 continue  # a seam
@@ -2010,7 +2010,7 @@ def _facet_edges(solid, step):
         edge = _cast(TopoDS, 'Edge')(mapped.FindKey(index))
         if BRep_Tool.Degenerated_s(edge):
             continue
-        faces = [_cast(TopoDS, 'Face')(face) for face in mapped.FindFromIndex(index)]
+        faces = _edge_faces(mapped, index)
         pair = [_cached_normal(normal_of, face) for face in faces[:2]]
         total += 1
         if len(faces) >= 2 and pair[0] is not None and pair[1] is not None:
@@ -2563,6 +2563,18 @@ def _cast(mod, name):
     return getattr(mod, name + '_s', None) or getattr(mod, name)
 
 
+def _edge_faces(mapped, index):
+    """The faces of edge `index` in an edge-to-faces map. Stepping through OCCT's own list from Python takes 0.35 ms an
+    edge, most of the time on a part with thousands of edges; its two ends give the same faces in 0.003 ms (ADR-188)."""
+    from OCP.TopoDS import TopoDS
+    face = _cast(TopoDS, 'Face')
+    found = mapped.FindFromIndex(index)
+    n = found.Size()
+    if n > 2:
+        return [face(f) for f in found]
+    return [face(found.First()), face(found.Last())][:n] if n else []
+
+
 def _deflect_points(curve, defl, first=None, last=None):
     """Points along a curve, every chord within defl of it. OCCT's quasi-uniform sampler only checks each chord's
     middle, so on an S-bend (a wavy groove, a blend) it can skip the whole bend and leave a straight shortcut. Each
@@ -2629,7 +2641,7 @@ def _sample_edges(args):
             continue
         if near is not None and not _rects_meet(near[2], _flat_box(_bbox(edge), *near[:2])[None]).any():
             continue
-        faces = [_cast(TopoDS, 'Face')(face) for face in mapped.FindFromIndex(index)]
+        faces = _edge_faces(mapped, index)
         if len(faces) == 1 and BRep_Tool.IsClosed_s(edge, faces[0]):
             continue
         if any(_thread_face(face) is not None for face in faces):
