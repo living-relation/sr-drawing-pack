@@ -294,3 +294,4 @@
 - 2026-12-22 (Later, ADR-188): a detail added after balloons are already on a view can put its dashed circle on one of them. Balloons added after the detail keep clear of it.
 - 2026-12-22 (Later, for handbuilt-cad, which leads the template): a long material name (`HP 3D HR CB PA 12 (with HP Jet Fusion 580 Color 3D Printer)`) prints about 1 mm high in the title block. Let it take two lines.
 - 2026-12-22 (Later, for handbuilt-cad): a balloon with a three-digit item number is larger than the rest.
+- 2026-12-22 (Later): Checks could say which BOM items have no balloon on any sheet (one line, for example "12 items have no balloon: 4, 7, ..."). On a large assembly the first sheet leaves small hidden parts without one.
