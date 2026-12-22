@@ -1932,6 +1932,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 
 ## ADR-128: Only sparkCAD Engineers use the drawing editor; sign in once, kept in memory for 12 hours (2026-12-12, Daniel, X1a)
 - Status: Accepted; its Read-only "view only" mode is replaced by ADR-132 (Read-only users get nothing in the editor).
+  Its "memory only, 12 hours" sign-in and the hand-over to the editor are replaced by ADR-212 (the PC remembers it).
 - Daniel (X1a, 2026-12-12): "Only engineers will install and have the editor, but just in case anyone does get it, it
   should have sign in once and remember you until you close the app or after a time frame."
 - Decision:
@@ -3728,6 +3729,33 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   "Default Edit-in-Place behavior" preference is read from its description, not tried.
 - Tests: `tests/test_fusion_settings.py`.
 - Reopen if: the live test shows a preference does not hold, or Autodesk opens the missing preferences to add-ins.
+
+## ADR-212: The PC remembers the sparkCAD sign-in, so the password is typed once (2026-12-22, Daniel in words; replaces part of ADR-128)
+- Context: Daniel: "i need the SR addin to remember my login so i only have to enter my password once. our PCs are all locked with
+  credentials, so unattended computers are secured. the app doesn't require sign in every time SR drawing is used. so make it remember."
+  ADR-128 kept the sign-in in memory only: gone when Fusion closed or after 12 hours, and the editor asked again after an hour.
+- Decision:
+  - The password is never stored. What is kept is the platform's session (its renewable sign-in), in one file in the SR Drawing
+    settings folder (`sparkcad-sign-in.bin`), locked with Windows' own per-user protection (DPAPI): only the same Windows login on the
+    same PC can read it (`srdp_lifecycle/kept_sign_in.py`). It is tied to the vault address in `vault.json`.
+  - Fusion, the sheet process and every editor window use that one file, so one sign-in covers them all, also after Fusion or the
+    PC restarts. The platform turns the renewal token over at each use and ends a session whose old token is used again, so
+    only one program renews at a time (a lock file beside it) and the others take what it kept.
+  - No time limit: `sign_in_hours` is gone from `vault.json` (an old file's key is ignored). It ends on Sign out, or when the
+    platform refuses the renewal (access removed, password changed, a session limit set on the platform); then the password is asked again.
+  - Only an Engineer's sign-in is kept: the server is asked first, in Fusion's sign-in window and in the editor (ADR-132 stays). Each
+    time the editor opens, the server is asked again; a login that is no longer an Engineer's is forgotten on the PC.
+  - Sign out: a small link beside the name in the editor's header (picked by the project coordinator for Daniel, who can still say
+    no). It forgets the sign-in on this PC for Fusion and every editor window and ends that one session on the platform; sparkCAD in
+    a browser and other PCs stay signed in.
+  - The hand-over of an access token from Fusion to the editor (the `SRDRAWING_SIGN_IN` environment variable, and in the new-read
+    call) is deleted: one path per result.
+- Limits: a PC that cannot protect the file (not Windows) keeps nothing; the sign-in then lasts until the program closes. Another
+  program running under the same Windows login could read the file, as it could a browser's saved sign-in. When sparkCAD does not
+  answer, nothing is forgotten and the editor stays closed until it does.
+- Tests: `tests/test_kept_sign_in.py`, `tests/test_editor_sign_in.py`.
+- Reopen if: engineers share one Windows login (then a sign-in per person at each start is needed again), or the platform sets a
+  session time limit that makes the password come back too often.
 
 ## ADR-215: Fusion stops only the save over a vault model that is not checked out (2026-12-22, Daniel in words and card H4a; replaces the edit block of ADR-203)
 - Context: ADR-203 stopped every command that changes a model the engineer has not checked out. Daniel, the same day: "you can open
