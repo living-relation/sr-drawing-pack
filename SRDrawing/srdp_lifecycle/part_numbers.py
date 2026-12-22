@@ -102,10 +102,25 @@ def with_name_fields(records):
 def lost_numbers(records):
     """{component id: our number} for parts whose name still has it while Fusion's Part Number does not: Fusion drops a
     number when the design is closed before it is saved (seen live 2026-12-22). Not a linked part: that is numbered in its
-    own design."""
-    return {rec['id']: named['part_number'] for rec, named in zip(records, with_name_fields(records))
+    own design. Also the design itself when it notes its number and Fusion has none: taken out of a shared one (ADR-210)."""
+    lost = {rec['id']: named['part_number'] for rec, named in zip(records, with_name_fields(records))
             if named.get('number_from_name') and is_vault_number(named['part_number']) and not rec.get('is_linked')
             and (rec.get('part_number') or '').strip() != named['part_number']}
+    lost.update((rec['id'], rec['part_number']) for rec in records if 'fusion_number' in rec and not rec.get('is_linked')
+                and is_blank(rec['fusion_number'], rec.get('fusion_name') or rec.get('name')))
+    return lost
+
+
+# Fusion lets several files share one part number; a new number on one of them is given to all of them (Autodesk help).
+UNSHARE = ('In Fusion, right-click the part in the Browser, choose Properties, click the three dots beside Part Number and '
+           'choose Remove from shared part number. Then click SR Drawing again.')
+
+
+def shared_notes(records):
+    """[(name, text)] for the parts whose number in Fusion is not the one they have in sparkCAD (ADR-210)."""
+    return [(r['name'], 'Fusion shows part number %s, but this part is %s and stays %s. It probably shares its number with '
+                        'another file. %s' % (r['fusion_number'], r['part_number'], r['part_number'], UNSHARE))
+            for r in records if r.get('fusion_number') and not is_blank(r['fusion_number'], r.get('fusion_name') or r['name'])]
 
 
 def default_kind(is_root, has_children):

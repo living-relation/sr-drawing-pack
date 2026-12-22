@@ -3682,3 +3682,20 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   3D view, the 3RD ANGLE box under the tolerances (handoff of 2026-12-22, BACKLOG).
 - Tests: `tests/test_view_family.py`, `tests/test_title_block_signoff.py`. Pictures: `renders/2026-12-22-parent-views/`.
 - Reopen if: engineers want one child at another scale while it still lines up with its parent.
+
+## ADR-210: A part number Fusion shares between files never changes a vault part's own number (2026-12-22, Daniel in words; continues ADR-203, ADR-207)
+- Context: Daniel: "if a part we save to the vault has a "shared" part number, will it be ignored and we can go on our merry way?"
+  Fusion can put several files under one part number. Autodesk's help says a new number on one of them goes to all of them, and that
+  only the primary file may change the number and description. A Save As copy kept under the shared number would so give its new
+  vault number to the released part it was made from.
+- Decision:
+  - The number a design notes for itself (ADR-203) wins over the number Fusion shows, for the design and for a linked part in an assembly.
+  - When Fusion shows another vault number for it, nothing is written back (that would change the other file). The editor says which
+    number counts and which click takes the file out of the group.
+  - When Fusion refuses a number, the design notes it and the drawing and the save go on with it.
+  - A design taken out of the group gets its own number written back by the next SR Drawing click.
+- Not used: Fusion's own BOM export and "used in" list; SR Drawing's parts list already has what sparkCAD needs.
+- Limit: built from Autodesk's help and tested with stand-ins, not yet in Fusion. Another file in the group may still show the
+  wrong number in Fusion. Autodesk documents a call that gives one file a number of its own; try it live before using it.
+- Tests: `tests/test_shared_part_numbers.py`.
+- Reopen if: the live test shows Fusion behaves otherwise.
