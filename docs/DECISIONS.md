@@ -3283,3 +3283,19 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   would not); cutting the parts out of the assembly's STEP (no Fusion archive, which sparkCAD requires).
 - Tests: `tests/test_parts_inside_a_file.py`, `tests/test_vault_client.py`.
 - Reopen if: reading the parts slows Fusion on a real large assembly, or engineers want every part in its own file.
+
+## ADR-185: Design review of the editor: pick from the vault, short prompts, one look (2026-12-22, Claude Code; Dan asked for a polished editor overnight, review with the ui-design-review plugin)
+- Decision:
+  - **From vault** shows sparkCAD's items to pick from and finds as you type; nobody types a part number from memory. Items with
+    a drawing or a model, no obsolete ones. The list only reads (`scad_bundles`); opening checks out as before (ADR-112).
+  - Status prompts are one short line. The Save to vault result says what was saved; a development build is no longer named
+    there (the check itself and a refused old version are unchanged, ADR-115).
+  - The BOM list is plain rows that never run past the panel. Windows, menus and lists use the same colors and corners. On a
+    small window the ribbon keeps every tool, icons only after Annotate. The note box stays over the sheet.
+  - The notes block goes to the best free place: room to grow, then a tight fit, then under a balloon's leader; on a full
+    sheet over a view, never over a table.
+  - Checks shows one entry for each part; a click finds it. A BOM change says the old and the new value and has its own
+    Mark checked button, with one for all.
+  - A long part name in a table breaks after a `_`, `-`, `/` or `,` when that takes no extra line.
+- Tests: `tests/test_vault_client.py`, `tests/test_sheet_notes.py`, `tests/test_engine_release.py`.
+- Reopen if: the vault list gets slow (sparkCAD sends each item's full history with it).

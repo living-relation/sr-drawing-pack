@@ -637,3 +637,27 @@ def test_release_dates_reads_the_page_list_and_takes_only_this_item(monkeypatch)
     assert v.release_dates(' prt-0034 ') == {'A': '2026-12-21'}
     assert asked == [('scad_bundles', {'p_query': 'PRT-0034'})]
     assert v.release_dates('PRT-9999') == {}
+
+
+def test_open_from_vault_lists_the_items_to_pick_from(monkeypatch):
+    """ADR-185: items with a drawing or a model, not the obsolete ones; nothing is checked out."""
+    v = vc.HttpVault('http://vault.test')
+    asked = []
+    drawing = {'file_name': 'P.srdrawing', 'stored': True, 'sha256': 'a' * 64, 'path': 'makers/x/P.srdrawing'}
+    step = dict(drawing, file_name='P.step')
+
+    def rpc(name, args):
+        asked.append((name, args))
+        return [{'vault_id': 'PRT-0001', 'description': 'PLATE', 'rev': 'A', 'working': None, 'released': {'files': [drawing]}},
+                {'vault_id': 'PRT-0002', 'released': {'files': [dict(drawing, file_name='P.pdf')]}},
+                {'vault_id': 'PRT-0003', 'obsolete': True, 'released': {'files': [drawing]}},
+                {'vault_id': 'ASY-0003', 'rev': 'B', 'working': {'files': [step]}, 'released': None,
+                 'checked_out_by_name': 'A. Engineer'},
+                {'vault_id': 'PRT-0009', 'working': {'files': [drawing]}, 'released': None, 'checked_out_by_me': True,
+                 'checked_out_by_name': 'Me'}]
+    monkeypatch.setattr(v, '_rpc', rpc)
+    got = v.items()
+    assert asked == [('scad_bundles', {'p_query': ''})]
+    assert got == [{'number': 'ASY-0003', 'rev': 'B', 'drawing': False, 'description': '', 'held_by': 'A. Engineer'},
+                   {'number': 'PRT-0001', 'rev': 'A', 'drawing': True, 'description': 'PLATE', 'held_by': ''},
+                   {'number': 'PRT-0009', 'rev': '', 'drawing': True, 'description': '', 'held_by': ''}]

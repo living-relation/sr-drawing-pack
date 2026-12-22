@@ -216,6 +216,7 @@ def set_note(doc, key, text):
 
 # ---------------------------------------------------------------- where the key and the notes go
 NOTES_W = (128.0, 180.0)
+NARROW_W = (96.0, 72.0, 52.0)     # on a crowded sheet
 GAP = 3.0
 HANG = 5.0              # a note's wrapped lines hang this far right of its number
 
@@ -226,9 +227,9 @@ def _notes_height(doc, width, sheet=None):
     return -draw_notes(Sheet(), 0.0, 0.0, notes_with_auto(doc, sheet), width=width) + 1.0
 
 
-def _taken(doc, index, sheet):
+def _taken(doc, index, sheet, leaders=True):
     from .layoutcheck import caption_box, element_box, keepouts
-    from .model import _sheet_wh, layout_bom, notes_with_auto
+    from .model import _sheet_wh, notes_with_auto
     from .richtext import note_box
     width, height = _sheet_wh(doc, sheet)
     out = [rect for _name, rect in keepouts(doc, sheet, index, width, height)]
@@ -241,13 +242,27 @@ def _taken(doc, index, sheet):
             out.append(note_box(el))
         elif kind == 'balloon' and el.get('ax') is not None:
             b = element_box(doc, el)
-            out.append((min(b[0], el['ax']), min(b[1], el['ay']), max(b[2], el['ax']), max(b[3], el['ay'])))
+            if leaders:
+                out.append((min(b[0], el['ax']), min(b[1], el['ay']), max(b[2], el['ax']), max(b[3], el['ay'])))
         out += [b for b in (element_box(doc, el), caption_box(doc, sheet, el) if kind == 'view' else None) if b]
+    return out + _bom_boxes(doc, sheet), width, height
+
+
+def _tables(doc, index, sheet):
+    from .layoutcheck import keepouts
+    from .model import _sheet_wh
+    width, height = _sheet_wh(doc, sheet)
+    return [rect for _name, rect in keepouts(doc, sheet, index, width, height)] + _bom_boxes(doc, sheet), width, height
+
+
+def _bom_boxes(doc, sheet):
+    from .model import layout_bom
+    out = []
     for seg in layout_bom(doc)['segments']:
         if seg.get('sheet') == sheet.get('id') and seg.get('rows'):
             w = sum(COLS_COMPACT if seg.get('anchor') == 'bottom_left' else COLS)
             out.append((seg['x1'] - w, seg['bottom'], seg['x1'], seg['ytop']))
-    return out, width, height
+    return out
 
 
 def _free(taken, width, height, w, h, top):
@@ -267,14 +282,19 @@ def _free(taken, width, height, w, h, top):
 
 
 def notes_spot(doc, sheet):
-    """{x, y, width} of a free place for this sheet's notes block, else the part drawing's place, bottom left."""
+    """{x, y, width} of a free place for this sheet's notes block: one with room to grow first, then one the notes
+    just fit, then one a balloon's leader may cross. On a full sheet they go over the views, never over a table."""
     index = next(i for i, s in enumerate(doc.sheets) if s is sheet)
-    taken, width, height = _taken(doc, index, sheet)
-    for w in NOTES_W:
-        spot = _free(taken, width, height, w + HANG, max(25.0, _notes_height(doc, w, sheet)), False)
-        if spot:
-            return {'x': round(spot[0], 3), 'y': round(spot[1], 3), 'width': float(w)}
-    return {'x': 14.0, 'y': 62.0, 'width': 128.0}
+    for leaders, room, widths in ((True, 25.0, NOTES_W), (True, 0.0, NOTES_W + NARROW_W), (False, 0.0, NOTES_W + NARROW_W)):
+        taken, width, height = _taken(doc, index, sheet, leaders)
+        for w in widths:
+            spot = _free(taken, width, height, w + HANG, max(room, _notes_height(doc, w, sheet)), False)
+            if spot:
+                return {'x': round(spot[0], 3), 'y': round(spot[1], 3), 'width': float(w)}
+    w = NOTES_W[0]
+    taken, width, height = _tables(doc, index, sheet)
+    spot = _free(taken, width, height, w + HANG, _notes_height(doc, w, sheet), False)
+    return {'x': round(spot[0], 3), 'y': round(spot[1], 3), 'width': w} if spot else {'x': 14.0, 'y': 62.0, 'width': w}
 
 
 def place_extras(doc, add_sheet):

@@ -345,7 +345,8 @@ def company_identity(environ=None):
             data = json.load(handle)
     except (OSError, ValueError):
         data = None
-    return data if isinstance(data, dict) else {'name': COMPANY_NAME}
+    # A file from before the name had a default holds none: that is not a name cleared on purpose.
+    return dict({'name': COMPANY_NAME}, **(data if isinstance(data, dict) else {}))
 
 
 def save_company_identity(name=None, logo_name=None, logo_data=None, clear_logo=False, environ=None):

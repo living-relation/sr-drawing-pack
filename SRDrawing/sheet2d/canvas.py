@@ -159,22 +159,23 @@ def _wrap(t, w, h, bold=False):
 
 
 def _pieces(word, avail, h, bold):
-    """Split a word that is wider than the column. Shorter words stay whole."""
+    """Split a word that is wider than the column: after a _ - / or , so a part name breaks between its parts, unless
+    that takes more lines than filling each one. Shorter words stay whole."""
     from .font import text_width_mm
     if text_width_mm(word, h, bold) <= avail:
         return [word]
-    parts = []
-    cur = ''
-    for ch in word:
-        trial = cur + ch
-        if cur and text_width_mm(trial, h, bold) > avail:
-            parts.append(cur)
-            cur = ch
-        else:
-            cur = trial
-    if cur:
-        parts.append(cur)
-    return parts or ['']
+
+    def split(nice):
+        parts, cur = [], ''
+        for ch in word:
+            if cur and text_width_mm(cur + ch, h, bold) > avail:
+                cut = (max(cur.rfind(c) for c in '_-/,') + 1 if nice else 0) or len(cur)
+                parts.append(cur[:cut])
+                cur = cur[cut:]
+            cur += ch
+        return parts + [cur]
+    full, nice = split(False), split(True)
+    return nice if len(nice) == len(full) else full
 
 
 def _edges(x0, cols):

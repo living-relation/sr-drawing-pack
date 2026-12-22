@@ -213,10 +213,11 @@ function overlay(svg) {
   (scene.frames || []).forEach(function (f) {
     var r = document.createElementNS(NS, 'rect');
     r.setAttribute('class', 'vframe' + (f.id === scene.selected_view ? ' sel' : ''));
-    r.setAttribute('x', f.x);
-    r.setAttribute('y', H - (f.y + f.h));
-    r.setAttribute('width', f.w);
-    r.setAttribute('height', f.h);
+    var gap = 1.5;                                  // sheet mm: the frame never covers the view's outermost lines
+    r.setAttribute('x', f.x - gap);
+    r.setAttribute('y', H - (f.y + f.h) - gap);
+    r.setAttribute('width', f.w + 2 * gap);
+    r.setAttribute('height', f.h + 2 * gap);
     r.setAttribute('data-view', f.id);
     var t = document.createElementNS(NS, 'title');
     t.textContent = f.label;
@@ -547,9 +548,9 @@ document.addEventListener('pointerdown', function (e) {
 // ---- header and sheet tabs ----
 function header() {
   var f = $('file');
-  f.textContent = scene.file.name || 'not saved yet';
+  f.textContent = scene.file.name || 'Not saved yet';
   f.title = scene.file.path || '';
-  f.className = scene.file.dirty ? 'dirty' : '';
+  f.className = scene.file.dirty && scene.file.name ? 'dirty' : '';
   $('undo').disabled = !scene.can_undo;
   $('redo').disabled = !scene.can_redo;
   document.title = (scene.file.dirty ? '* ' : '') + (scene.file.name || 'Drawing') + ' - SR Drawing Editor';
@@ -998,7 +999,7 @@ function x3dOpen(id, sid) {
     $('x3d-filter').value = '';
     x3d = {id: id, sid: data.state ? data.state.id : null, ed: null, parts: [], version: data.version, angle: null};
     $('x3d-angle').setAttribute('aria-pressed', 'false');
-    $('x3d-angle').textContent = 'Use this angle';
+    $('x3d-angle').lastElementChild.textContent = 'Use this angle';
     $('x3d-angle').disabled = !id;
     x3d.ed = lib.open($('x3d-host'), {copy: got[2], fileName: 'model.glb', paths: data.paths, planned: data.planned,
                                       shown: data.shown, holds: data.holds, blocks: data.blocks, picks: data.picks,
@@ -1309,7 +1310,7 @@ function part() {
   bomCells(sel);
   if (!sel) { text.textContent = 'No row selected'; return; }
   var hits = (sel.highlight || []).map(function (h) { return h.type + ' ' + h.element; });
-  text.textContent = 'Item ' + sel.item + '  ' + (sel.pn || '') + (hits.length ? '' : '\nNot on a view');
+  text.textContent = hits.length ? '' : 'Not on a view';
   text.title = hits.length ? 'Highlighted: ' + hits.join(', ') : 'No view or balloon on this drawing shows it';
 }
 
@@ -1408,20 +1409,27 @@ function bomReview() {
   var list = scene.bom_review || [];
   var note = scene.bom_note;
   $('bom-review-box').hidden = !list.length;
-  var head = list.length + ' BOM change' + (list.length === 1 ? '' : 's') + ' from the model to check';
-  if (note && note.model === 'changed') head = 'Model changed since this drawing was saved: ' + head;
-  $('bom-review-head').textContent = head + '.';
+  var head = list.length + ' BOM change' + (list.length === 1 ? '' : 's') + ' to check';
+  if (note && note.model === 'changed') head += ' (model changed)';
+  $('bom-review-head').textContent = head;
+  $('bom-review-all').hidden = list.length < 2;
   var ul = $('bom-review');
   ul.innerHTML = '';
   list.forEach(function (r) {
     var li = document.createElement('li');
     li.className = r.state;
-    li.textContent = r.text;
+    li.innerHTML = '<span>' + esc(r.text) + '</span><button type="button" class="mini" title="Mark checked" aria-label="Mark checked">' + icon('ok') + '</button>';
+    li.querySelector('button').addEventListener('click', function (e) {
+      e.stopPropagation();
+      run('check_bom_row', r.state === 'removed' ? {removed: r.key} : {key: r.key});
+    });
     li.addEventListener('click', function () { if (r.state !== 'removed') run('select_bom_row', {key: r.key}); });
     li.addEventListener('contextmenu', function (e) { e.preventDefault(); showRowMenu(r.key, e.clientX, e.clientY); });
     ul.appendChild(li);
   });
 }
+
+$('bom-review-all').addEventListener('click', function () { run('check_bom_row', {}); });
 
 function list() {
   var bom = $('bom');
@@ -1432,7 +1440,9 @@ function list() {
     b.type = 'button';
     b.className = 'rowbtn' + (scene.selection && scene.selection.key === row.key ? ' on' : '') +
       (row.review ? ' ' + row.review : '');
-    b.textContent = row.item + '  ' + row.pn + '  ' + row.desc + (row.mfr ? '  ' + row.mfr : '');
+    var desc = [row.desc === row.pn ? '' : row.desc, row.mfr].filter(Boolean).join('  ');
+    b.innerHTML = '<b>' + esc(row.item) + '</b>' + (row.pn ? '<span class="pn">' + esc(row.pn) + '</span>' : '') + '<span class="desc">' + esc(desc) + '</span>';
+    b.title = [row.pn, desc].filter(Boolean).join('  ');
     if (row.mfr_edited) {
       var star = document.createElement('span');
       star.className = 'star';
@@ -1480,9 +1490,26 @@ function vaultPanel() {
   $('checks-box').hidden = !flags.length;
   var ul = $('checks');
   ul.innerHTML = '';
+  // One entry for each part, its problems on one line under the name; a click finds its BOM row.
+  var parts = [], byName = {};
   flags.forEach(function (text) {
+    var m = /^(.{1,80}?): (.+)$/.exec(text);
+    var name = m ? m[1] : '';
+    if (!name) { parts.push({name: '', problems: [text]}); return; }
+    if (!byName[name]) parts.push(byName[name] = {name: name, problems: []});
+    byName[name].problems.push(m[2]);
+  });
+  parts.forEach(function (part) {
     var li = document.createElement('li');
-    li.textContent = text;
+    var row = (scene.bom || []).filter(function (r) {
+      return part.name && (r.desc === part.name || r.pn === part.name || (r.pn && part.name.indexOf(r.pn + ' ') === 0));
+    })[0];
+    li.innerHTML = (part.name ? '<b>' + esc(part.name) + '</b>' : '') + '<span>' + esc(part.problems.join(', ')) + '</span>';
+    if (row) {
+      li.className = 'find';
+      li.title = 'Show item ' + row.item + ' on the sheet';
+      li.addEventListener('click', function () { run('select_bom_row', {key: row.key}); });
+    }
     ul.appendChild(li);
   });
 }
@@ -1651,9 +1678,9 @@ function saveToVault() {
   vaultMessage('Saving to the vault\u2026');
   vaultBusy(true);
   run('save_to_vault', {wanted: wanted, shop_files: attached, inside: inside}, function (r) {
-    say(esc(r.vault.message) + ' &middot; package folder: ' + esc(r.vault.folder));
+    say(esc(r.vault.message));
     var sent = r.vault.uploaded;
-    vaultMessage((sent ? 'Saved to the vault: ' : 'Not saved to the vault: ') +
+    vaultMessage((sent ? '' : 'Not saved to the vault: ') +
       r.vault.message.replace(/^Not saved to the vault: /, '') +
       (!r.vault.sparkcad_url ? '' : r.vault.opened ? '\nsparkCAD opened on this item in your browser. Finish the checklist and submit it there.' :
         '\nNext: open it in sparkCAD, finish the checklist and submit it.'), !sent);
@@ -1757,21 +1784,63 @@ $('sm-ok').addEventListener('click', function () {
 });
 
 // ---- Open from vault (T4a, ADR-112): check out of sparkCAD, download, open here ----
+var ov = {items: [], pick: '', ask: 0};
+
 function openFromVaultDialog() {
   if (scene.file.dirty && !window.confirm('This drawing has changes that are not saved. Open another anyway?')) return;
+  var mine = ++ov.ask;
+  ov.items = [];
+  ov.pick = '';
+  $('open-vault-number').value = '';
+  ovList();
+  $('open-vault-info').textContent = 'Looking in the vault\u2026';
   $('open-vault-dialog').showModal();
   $('open-vault-number').focus();
+  post('vault_items').then(function (next) {
+    if (mine !== ov.ask) return;                      // the window was opened again meanwhile
+    ov.items = (next.result || {}).items || [];
+    ovList();
+  }).catch(function (err) {
+    if (mine !== ov.ask) return;
+    if (err.scene) { $('open-vault-dialog').close(); load(err.scene); showError(err); return; }
+    $('open-vault-info').textContent = err.message || String(err);
+  });
+}
+
+function ovList() {
+  var words = $('open-vault-number').value.trim().toLowerCase().split(/\s+/);
+  var shown = ov.items.filter(function (i) {
+    var text = (i.number + ' ' + i.description).toLowerCase();
+    return words.every(function (w) { return text.indexOf(w) >= 0; });
+  });
+  if (!shown.some(function (i) { return i.number === ov.pick; })) ov.pick = shown.length === 1 ? shown[0].number : '';
+  $('open-vault-list').innerHTML = shown.map(function (i) {
+    return '<li role="presentation"><button type="button" role="option" data-number="' + esc(i.number) + '" aria-selected="' + (i.number === ov.pick) +
+      '"><b>' + esc(i.number) + '</b><span title="' + esc(i.description) + '">' + esc(i.description) + '</span><span class="soft">' +
+      (i.rev ? 'Rev ' + esc(i.rev) : '') + '</span><span class="soft">' +
+      (i.held_by ? 'Out: ' + esc(i.held_by) : i.drawing ? '' : 'No drawing yet') + '</span></button></li>';
+  }).join('');
+  $('open-vault-info').textContent = shown.length ? '' : 'Nothing found';
+  $('open-vault-go').disabled = !ov.pick;
 }
 
 function openFromVault() {
-  var number = $('open-vault-number').value.trim();
-  if (!number) { $('open-vault-number').focus(); return; }
+  var number = ov.pick;
+  if (!number) return;
   $('open-vault-dialog').close();
   say('Opening ' + esc(number) + ' from the vault&hellip;');
-  run('open_from_vault', {part_number: number}, function (r) {
-    say(esc(r.vault.message) + ' &middot; ' + esc(r.path));
-  });
+  run('open_from_vault', {part_number: number}, function (r) { say(esc(r.vault.message)); });
 }
+
+$('open-vault-list').addEventListener('click', function (e) {
+  var b = e.target.closest('[data-number]');
+  if (!b) return;
+  ov.pick = b.getAttribute('data-number');
+  Array.prototype.forEach.call(this.querySelectorAll('[data-number]'), function (o) { o.setAttribute('aria-selected', String(o === b)); });
+  $('open-vault-go').disabled = false;
+});
+$('open-vault-list').addEventListener('dblclick', openFromVault);
+$('open-vault-number').addEventListener('input', ovList);
 
 function status() {
   var bar = scene.status_bar || {open: 0, indicator: null};
@@ -1912,8 +1981,8 @@ $('x3d-angle').addEventListener('click', function () {
   if (!x3d.id) { say('Use this angle turns one exploded view: open the window from that view.'); return; }
   x3d.angle = x3d.ed.viewAngle();
   $('x3d-angle').setAttribute('aria-pressed', 'true');
-  $('x3d-angle').textContent = 'Angle kept ✓';
-  say('This angle is kept: Done draws the exploded view on the sheet from it. Turn the view and click again to change it.');
+  $('x3d-angle').lastElementChild.textContent = 'Angle kept ✓';
+  say('Angle kept. Done draws the exploded view from it.');
 });
 $('x3d-lines').addEventListener('change', function () { if (x3d) x3d.ed.setLineMode($('x3d-lines').value); });
 $('x3d-filter').addEventListener('input', x3dParts);
@@ -2109,7 +2178,7 @@ function sdStart() {
   var svg = $('sheet').querySelector('svg');
   if (svg) svg.classList.add('sd-on');
   $('smart-dim').classList.add('on');
-  say('Smart dimension: pick a hole, arc or chamfer for its own dimension, or two items for a distance or angle. Esc stops.');
+  say('Smart dimension: pick a hole or arc, or two items. Esc stops.');
 }
 
 function sdStop() {
@@ -2237,13 +2306,13 @@ function sdSameEdge(a, b) {
 function sdSay() {
   if (!sd) return;
   if (sd.picks.length === 0) {
-    say('Smart dimension: pick a hole, arc or chamfer for its own dimension, or two items for a distance or angle. Esc stops.');
+    say('Smart dimension: pick a hole or arc, or two items. Esc stops.');
   } else if (sd.picks.length === 1 && sd.picks[0].alone) {
-    say('Click where the ' + (FEATURE_TIP[sd.picks[0].feature] || 'dimension') + ' goes, or pick a second item for a distance. Esc undoes the pick.');
+    say('Click where the ' + (FEATURE_TIP[sd.picks[0].feature] || 'dimension') + ' goes, or pick a second item. Esc undoes.');
   } else if (sd.picks.length === 1) {
-    say('Now pick a second item: a hole, corner, edge or line (the same edge again for its length). Esc undoes the pick.');
+    say('Pick a second item, or the same edge again for its length. Esc undoes.');
   } else {
-    say('Move to choose horizontal, vertical or aligned (or the angle’s side); right-click locks it; click to place. Esc undoes the last pick.');
+    say('Click to place. Right-click locks the direction. Esc undoes.');
   }
 }
 
@@ -2277,7 +2346,7 @@ function sdClick(svg, e) {
       sdPlace(at);
       return;
     } else {
-      say('Pick a second item to measure from: a hole, corner, edge or line (the same edge again for its length).');
+      say('Pick a second item, or the same edge again for its length.');
       return;
     }
     sd.hover = null;
@@ -2703,7 +2772,7 @@ function secCutDone() {
   var f = secFrame();
   sec.size = [f.w, f.h];
   sec.phase = 'place';
-  say('Move to the side the section goes (the arrows show the way it looks; F flips them), then click to place it. Ctrl: place it anywhere.');
+  say('Click to place the section. F flips it, Ctrl places it anywhere.');
   secDraw();
 }
 
@@ -2860,7 +2929,7 @@ function noteStart() {
   var svg = $('sheet').querySelector('svg');
   if (svg) svg.classList.add('note-on');
   $('note-tool').classList.add('on');
-  say('Note: click an edge, corner or hole for the leader, or empty sheet for a note with no leader. Esc stops.');
+  say('Note: click an edge or hole for a leader, or empty sheet for none. Esc stops.');
 }
 
 function noteStop() {
@@ -3011,8 +3080,9 @@ function rtOpen(id, x, y, tip) {
   var q = pt.matrixTransform(svg.getScreenCTM());
   var rt = $('rt');
   rt.hidden = false;
-  rt.style.left = Math.max(4, Math.min(window.innerWidth - 440, q.x)) + 'px';
-  rt.style.top = Math.max(4, Math.min(window.innerHeight - 200, q.y - 40)) + 'px';
+  var area = $('sheet').getBoundingClientRect();     // stays over the sheet, never over the side panel
+  rt.style.left = Math.max(area.left + 4, Math.min(area.right - rt.offsetWidth - 8, q.x)) + 'px';
+  rt.style.top = Math.max(area.top + 4, Math.min(area.bottom - 200, q.y - 40)) + 'px';
   document.execCommand('styleWithCSS', false, false);
   box.focus();
   var range = document.createRange();
@@ -3021,7 +3091,7 @@ function rtOpen(id, x, y, tip) {
   var sel = window.getSelection();
   sel.removeAllRanges();
   sel.addRange(range);
-  say('Type the note. The toolbar sets bold, italic, underline, size, superscript, bullets and symbols. Ctrl+Enter or OK places it; Esc cancels.');
+  say('Type the note. Ctrl+Enter places it, Esc cancels.');
 }
 
 function rtClose() { $('rt').hidden = true; rtState = null; }
@@ -3527,6 +3597,7 @@ function revPanel() {
     o.textContent = 'Rev ' + l;
     sel.appendChild(o);
   });
+  if (!letters.length) sel.innerHTML = '<option value="">Rev</option>';
   if (keep && letters.indexOf(keep) >= 0) sel.value = keep;
   $('rev-mark-tool').disabled = !letters.length;
   if (!$('rev-mark-tool').hasAttribute('data-title')) $('rev-mark-tool').setAttribute('data-title', $('rev-mark-tool').title || '');
@@ -3557,6 +3628,7 @@ function revPanel() {
     tr.appendChild(c4);
     table.appendChild(tr);
   });
+  if (!info.rows.length) table.innerHTML = '<tr><td class="muted">No revisions yet</td></tr>';
   var ul = $('rev-missing');
   ul.innerHTML = '';
   info.missing.forEach(function (l) {
@@ -3582,7 +3654,7 @@ function revStart() {
   var svg = $('sheet').querySelector('svg');
   if (svg) svg.classList.add('revmark-on');
   $('rev-mark-tool').classList.add('on');
-  say('Rev marker: click beside each thing that changed for Rev ' + esc($('rev-mark-letter').value) + ' (a balloon, BOM row, note or a spot on a view). Esc stops.');
+  say('Rev marker: click beside each thing that changed for Rev ' + esc($('rev-mark-letter').value) + '. Esc stops.');
 }
 
 function revStop() {
@@ -3620,7 +3692,7 @@ $('new-rev').addEventListener('click', function () {
 $('new-rev-cancel').addEventListener('click', function () { $('new-rev-form').hidden = true; tabBack(); });
 $('new-rev-ok').addEventListener('click', function () {
   if (!$('new-rev-by').value.trim()) {
-    say('Type your initials (2 to 4 letters) in By, then press OK.');
+    say('Type your initials (2 to 4 letters) in By.');
     $('new-rev-by').focus();
     return;
   }
@@ -3630,7 +3702,7 @@ $('new-rev-ok').addEventListener('click', function () {
     if (r.needs_marker) {
       $('rev-mark-letter').value = r.rev;
       revStart();
-      say('Rev ' + esc(r.rev) + ' started. Click beside each thing that changed to put a rev marker there (at least one is needed before Save to vault). Esc stops.');
+      say('Rev ' + esc(r.rev) + ' started. Click beside each thing that changed. Esc stops.');
     } else {
       say('Rev ' + esc(r.rev) + ' started.');
     }
