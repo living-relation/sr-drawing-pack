@@ -1,0 +1,112 @@
+"""Is a point inside a solid? Asked at both ends of every hole and thread (ADR-173)."""
+import math
+
+
+def classify(solid, p, tol):
+    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
+    from OCP.TopAbs import TopAbs_IN
+    from OCP.gp import gp_Pnt
+    return BRepClass3d_SolidClassifier(solid, gp_Pnt(*p), tol).State() == TopAbs_IN
+
+
+# Leaning a little off the axes, so a ray seldom runs along a wall or through an edge.
+RAYS = tuple(tuple(c / math.sqrt(1.0 + 0.11 ** 2 + 0.07 ** 2) for c in ray) for ray in (
+    (1.0, 0.11, 0.07), (-1.0, 0.07, 0.11), (0.07, 1.0, 0.11), (0.11, -1.0, 0.07), (0.11, 0.07, 1.0), (0.07, 0.11, -1.0)))
+RAY_NEAR_MM = 0.05      # a face this close to the point: the solid classifier decides
+RAY_GRAZE = 0.02        # a ray this nearly along a face (cosine to its normal) has no clear crossing
+
+
+class Inside(object):
+    """Is a point inside this solid? The same answer as `classify`, sooner: OCC's classifier shoots its ray at every
+    free-form thread face of the part (0.3 s a point on FH-201). Here two rays, the ones that meet the fewest such faces,
+    count the faces they cross. When they do not agree, or a crossing is not clean (near an edge, along a wall, close to
+    the point), the classifier decides."""
+
+    def __init__(self, solid, tol):
+        from OCP.Bnd import Bnd_Box
+        from OCP.BRepAdaptor import BRepAdaptor_Surface
+        from OCP.BRepBndLib import BRepBndLib
+        from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Plane
+        from OCP.TopAbs import TopAbs_FACE
+        from OCP.TopExp import TopExp_Explorer
+        from OCP.TopoDS import TopoDS
+        from .xq import _cast
+        self.solid, self.tol, self.faces, self.testers, self.asked = solid, tol, [], {}, 0
+        explorer = TopExp_Explorer(solid, TopAbs_FACE)
+        while explorer.More():
+            face = _cast(TopoDS, 'Face')(explorer.Current())
+            explorer.Next()
+            box = Bnd_Box()
+            BRepBndLib.Add_s(face, box, False)
+            if box.IsVoid():
+                continue
+            lo, hi = box.CornerMin(), box.CornerMax()
+            surface = BRepAdaptor_Surface(face)
+            easy = surface.GetType() in (GeomAbs_Plane, GeomAbs_Cylinder, GeomAbs_Cone)
+            self.faces.append((face, surface, 1 if easy else 100, (lo.X(), lo.Y(), lo.Z()), (hi.X(), hi.Y(), hi.Z())))
+
+    def __call__(self, p):
+        rays = []
+        for ray in RAYS:
+            met = [i for i, f in enumerate(self.faces) if _meets(p, ray, f[3], f[4], RAY_NEAR_MM)]
+            rays.append((sum(self.faces[i][2] for i in met), ray, met))
+        rays.sort(key=lambda r: r[0])
+        try:
+            said = [self._count(p, ray, met) for _cost, ray, met in rays[:2]]
+            if None not in said and said[0] == said[1] and not self._close(p):
+                return said[0]
+        except Exception:  # noqa: BLE001 - a face OCC cannot test: the classifier decides
+            pass
+        self.asked += 1
+        return classify(self.solid, p, self.tol)
+
+    def _close(self, p):
+        """True when a face may lie within RAY_NEAR_MM of p."""
+        from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
+        from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+        from OCP.gp import gp_Pnt
+        near = [f for f in self.faces if all(f[3][k] - RAY_NEAR_MM <= p[k] <= f[4][k] + RAY_NEAR_MM for k in range(3))]
+        if any(f[2] > 1 for f in near):
+            return True
+        point = BRepBuilderAPI_MakeVertex(gp_Pnt(*p)).Vertex()
+        for f in near:
+            gap = BRepExtrema_DistShapeShape(point, f[0])
+            if not gap.IsDone() or gap.Value() < RAY_NEAR_MM:
+                return True
+        return False
+
+    def _count(self, p, ray, met):
+        """True inside (an odd number of faces crossed), False outside, None when a crossing is not clean."""
+        from OCP.BRepLProp import BRepLProp_SLProps
+        from OCP.IntCurvesFace import IntCurvesFace_Intersector
+        from OCP.TopAbs import TopAbs_IN
+        from OCP.gp import gp_Dir, gp_Lin, gp_Pnt
+        line = gp_Lin(gp_Pnt(*p), gp_Dir(*ray))
+        crossed = 0
+        for i in met:
+            tester = self.testers.get(i)
+            if tester is None:
+                tester = self.testers[i] = IntCurvesFace_Intersector(self.faces[i][0], 1e-4)
+            tester.Perform(line, -RAY_NEAR_MM, 1e12)
+            if not tester.IsDone():
+                return None
+            for k in range(1, tester.NbPnt() + 1):
+                if tester.State(k) != TopAbs_IN or tester.WParameter(k) < RAY_NEAR_MM:
+                    return None
+                at = BRepLProp_SLProps(self.faces[i][1], tester.UParameter(k), tester.VParameter(k), 1, 1e-9)
+                if not at.IsNormalDefined():
+                    return None
+                n = at.Normal()
+                if abs(n.X() * ray[0] + n.Y() * ray[1] + n.Z() * ray[2]) < RAY_GRAZE:
+                    return None
+                crossed += 1
+        return crossed % 2 == 1
+
+
+def _meets(p, ray, lo, hi, pad):
+    """True when the ray from p meets the box lo to hi grown by pad. No part of the ray is zero (RAYS)."""
+    near, far = 0.0, float('inf')
+    for k in range(3):
+        a, b = (lo[k] - pad - p[k]) / ray[k], (hi[k] + pad - p[k]) / ray[k]
+        near, far = max(near, min(a, b)), min(far, max(a, b))
+    return near <= far
