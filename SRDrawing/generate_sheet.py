@@ -65,6 +65,7 @@ def with_part_numbers(rows, out_dir):
     (part_numbers.bom_cells). A name like "FH-201_Flange_revA" gives the number and description where Fusion's
     fields are blank (part_numbers.with_name_fields), with or without that file."""
     from srdp_lifecycle.flow import load_work
+    from srdp_lifecycle.hardware import read_name
     from srdp_lifecycle.part_numbers import bom_cells, with_name_fields
     work = load_work(out_dir) or {}
     records = with_name_fields(work.get('records') or [])
@@ -76,7 +77,7 @@ def with_part_numbers(rows, out_dir):
         if rec is None and not work.get('records'):
             # No Fusion records (a STEP alone): the name still gives the number and description.
             rec = with_name_fields([{'name': name, 'part_number': '', 'description': ''}])[0]
-            if not rec.get('number_from_name'):
+            if not rec.get('number_from_name') and not read_name(name):
                 rec = None
         if rec:
             cells = bom_cells(rec)
@@ -197,6 +198,9 @@ def build_drawing(out_dir, wait=None):
         })['document']
         if tips:
             doc = balloon_the_hidden(doc, step, rows, tips)
+        if step:
+            from drawing_editor.first_explode import WANTED
+            doc.setdefault('properties', {})[WANTED] = True      # the editor adds it (ADR-201)
     doc = follow_titles(doc, model_titles(out_dir))
     doc = sign_drawn(doc)
     if step and part:
@@ -320,15 +324,10 @@ def balloon_the_hidden(doc, step, rows, tips):
 
 
 def balloon_tips(doc, step, view_id='v_trimetric', only=None):
-    """{component name: {'x', 'y'}}: a leader tip on each part that shows in the trimetric view, in sheet millimetres
-    (ADR-085, ADR-121). The tip sits on a drawn line of that part's own outline where it has one (handbuilt-cad
-    DRAWING-RULES 24), spread at least 4 mm from the other tips where the part allows (`autodraft.choose_anchors`);
-    a part with no such line keeps a point well inside its colour. A part placed more than once takes the copy that
-    shows most. only: just the parts with these names. {} when the view or the part picture is missing."""
-    from sheet2d.annotate import scale_value
-    from sheet2d.autodraft import BAL_MIN_PTS, PointGrid, choose_anchors, line_points, on_line_candidates
-    from sheet2d.autodraft import view_transform
-    from sheet2d.model import DrawingDocument, resolved_view, sheet_scale
+    """{component name: {'x', 'y', 'solid'}} for the parts that show in a view of the first sheet (partpick.leader_tips).
+    {} when the view or the part picture is missing."""
+    from sheet2d.model import DrawingDocument
+    from sheet2d.partpick import leader_tips
     from sheet2d.viewsheet import view_geometry
     from vieweng.owners import visible_parts
     drawing = DrawingDocument.from_dict(doc)
@@ -341,30 +340,7 @@ def balloon_tips(doc, step, view_id='v_trimetric', only=None):
         parts = visible_parts(step, view_id[2:])
     except Exception:  # noqa: BLE001 - no picture means the balloons are laid out as before
         return {}
-    shown = resolved_view(drawing, sheet, el)
-    s = float(scale_value(shown.get('scale') or sheet_scale(drawing, sheet)) or 1.0)
-    to_sheet = view_transform(shown, geom, s)
-    grid = None
-    if any(part.get('edge') for part in parts or []):
-        pts = line_points(geom, s)
-        grid = PointGrid([to_sheet(u, v) for u, v in pts], 1.0) if len(pts) else None
-    inner = {}
-    cands = {}
-    for part in parts or []:
-        name = (part.get('name') or '').strip()
-        if not name or name in inner or (only is not None and name not in only):
-            continue
-        inner[name] = to_sheet(part['u'], part['v'])
-        if grid is not None:
-            on_line = on_line_candidates([to_sheet(u, v) for u, v in part.get('edge') or []], grid)
-            if len(on_line) >= BAL_MIN_PTS:
-                cands[name] = on_line
-    chosen = choose_anchors(cands)
-    tips = {}
-    for name, (x, y) in inner.items():
-        x, y = chosen.get(name, (x, y))
-        tips[name] = {'x': x, 'y': y}
-    return tips
+    return leader_tips(drawing, el, geom, parts, only)
 
 
 def no_engine_note(error):

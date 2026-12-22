@@ -8,6 +8,7 @@ import sys
 import time
 
 ATTR_GROUP = 'SRDrawingPack'
+MATERIAL_CHOSEN = 'material_chosen'      # the material an engineer picked in SR Drawing's window (ADR-201)
 # sr-fastener writes its universal part number and finish here (fastener_place.make_component).
 FASTENER_GROUP = 'srfastener'
 SREXPORT_FILES = ('sidecar_ops.py', 'sidecar_core.py')
@@ -33,14 +34,37 @@ def _fields(comp, known):
     return known[comp.id]
 
 
-def _record(comp, is_root, root_material, linked, around=(), known=None, in_file=False):
+def default_material(design):
+    """The material Fusion gives every new body by itself: the preference, or the design's own when it cannot be read."""
+    def preferred():
+        import adsk.core
+        return adsk.core.Application.get().preferences.materialPreferences.defaultMaterial.name
+    name = _safe(preferred)
+    return name if isinstance(name, str) else ''
+
+
+def _material(comp, default):
+    """(name, True when nobody chose it). Fusion shows a component's material only when all its bodies share one, so
+    mixed bodies are read one by one (seen live 2026-12-22). Fusion's default counts once it was picked here."""
+    own = _safe(lambda: comp.material.name, '') if _safe(lambda: comp.material) else ''
+    names = [own] if own else list(dict.fromkeys(n for n in (_safe(lambda: b.material.name, '') for b in _bodies(comp)) if n))
+    chosen = _attr(comp, MATERIAL_CHOSEN)
+    return ' / '.join(names), bool(default and default in names and chosen != default)
+
+
+def _bodies(comp):
+    bodies = _safe(lambda: comp.bRepBodies)
+    return [bodies.item(i) for i in range(_safe(lambda: bodies.count, 0) or 0)]
+
+
+def _record(comp, is_root, default, linked, around=(), known=None, in_file=False):
     """around: the components of an imported part that only hold this one, nearest first (srdp_lifecycle.imported).
     in_file: the part lives only inside this design, not in a linked one (ADR-184)."""
     from fusion_read import pieces
     from srdp_lifecycle.imported import best_name
     from srdp_lifecycle.part_numbers import is_blank
     known = {} if known is None else known
-    material = _safe(lambda: comp.material.name, '') if _safe(lambda: comp.material) else ''
+    material, unchosen = _material(comp, default)
     number, description = _fields(comp, known)
     name = comp.name
     if around:
@@ -60,9 +84,8 @@ def _record(comp, is_root, root_material, linked, around=(), known=None, in_file
         'around': [c.id for c in around],
         'part_number': number,
         'description': description,
-        'material': material or '',
-        # sr-bom's rule: a part showing the design's own default material has no material chosen yet.
-        'material_soft': bool(not is_root and material and material == root_material),
+        'material': material,
+        'material_soft': unchosen,          # Fusion's default material: nobody has chosen one yet (ADR-201)
         'is_root': is_root,
         'has_children': (_safe(lambda: comp.occurrences.count, 0) or 0) > 0,
         'is_linked': linked,
@@ -130,9 +153,9 @@ def read_some(design, known, seconds=1.0, clock=time.monotonic):
 def component_records(design, known=None):
     """One record per part used in the design, the design itself first, then in Fusion's occurrence order."""
     root = design.rootComponent
-    root_material = _safe(lambda: root.material.name, '') if _safe(lambda: root.material) else ''
+    default = default_material(design)
     away = _from_other_files(root)
-    return [_record(comp, comp.id == root.id, root_material, linked, around, known, comp.id not in away)
+    return [_record(comp, comp.id == root.id, default, linked, around, known, comp.id not in away)
             for comp, linked, around in _parts(design)]
 
 
@@ -264,6 +287,55 @@ def rename_part(design, cid, new, known=None):
         known[cid] = [k or '' for k in kept]
     if kept != [new['number'], new['description']]:
         return [(old, 'Fusion did not keep the number and description of "%s"' % new['name'])]
+    return []
+
+
+def material_names(design):
+    """What the material drop-downs offer: {'short': [...], 'all': [...]} (materials.choices)."""
+    import adsk.core
+    from srdp_lifecycle.materials import choices
+    app = adsk.core.Application.get()
+
+    def names(get):
+        items = _safe(get)
+        return [items.item(i).name for i in range(_safe(lambda: items.count, 0) or 0)]
+    libraries = app.materialLibraries
+    every = [n for i in range(libraries.count) for n in names(lambda: libraries.item(i).materials)]
+    default = default_material(design)
+    return {'short': choices([n for n in names(lambda: design.materials) if n != default],
+                             names(lambda: app.favoriteMaterials), every) + ([default] if default else []),
+            'all': sorted(set(every), key=str.lower)}
+
+
+def _find_material(design, name):
+    import adsk.core
+    libraries = adsk.core.Application.get().materialLibraries
+    for get in [lambda: design.materials] + [lambda i=i: libraries.item(i).materials for i in range(libraries.count)]:
+        found = _safe(lambda: get().itemByName(name))
+        if found:
+            return found
+    return None
+
+
+def write_material(design, cid, name):
+    """Give a part the material the engineer picked (ADR-201): every body that has none or Fusion's default takes it; a
+    body with its own material keeps it. Returns [(component name, problem)]."""
+    comp = components_by_id(design).get(cid)
+    if comp is None:
+        return [(cid, 'component not found')]
+    material, default = _find_material(design, name), default_material(design)
+    if material is None:
+        return [(comp.name, 'Fusion has no material called %s' % name)]
+    try:
+        for body in _bodies(comp):
+            if (_safe(lambda: body.material.name, '') or '') in ('', default):
+                body.material = material
+        comp.attributes.add(ATTR_GROUP, MATERIAL_CHOSEN, name)
+    except Exception as e:
+        return [(comp.name, 'could not take the material %s (%s)' % (name, str(e).splitlines()[0] if str(e) else 'error'))]
+    left, unchosen = _material(comp, default)
+    if unchosen or name not in left.split(' / '):
+        return [(comp.name, 'Fusion did not keep the material %s' % name)]
     return []
 
 

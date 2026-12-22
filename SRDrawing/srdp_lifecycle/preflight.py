@@ -1,7 +1,7 @@
 """Drawing checks (automatic, inside SR Drawing): what the title block and parts list are missing.
 
 Made items need a vault number, a description and, for parts, a material (Fusion's default material does not
-count, the same rule as sr-bom). Bought and customer parts need their maker or customer number and a description;
+count until it is chosen, ADR-201). Bought and customer parts need their maker or customer number and a description;
 they get no vault item (ADR-064).
 
 File names (ADR-090): the Fusion model is the working copy everything is made from, so a made part's name must be
@@ -13,9 +13,10 @@ import re
 
 from sheet2d.meshparts import is_hardware
 
+from . import hardware
+from .materials import missing
 from .part_numbers import classify, is_vault_number, parse_name, revision_words
 
-NEEDS_MATERIAL = ('PRT',)
 BLOCK = 'block'
 WARN = 'warn'
 
@@ -27,8 +28,10 @@ def check(records):
     def add(rec, problem, level=BLOCK):
         out.append({'component': rec.get('name') or '', 'id': rec.get('id'), 'problem': problem, 'level': level})
 
+    bare = {id(rec) for rec in missing(records)}
     for rec in records:
         c = classify(rec)
+        said = c['source'] == 'bought' and hardware.read_name(rec.get('name'))     # its name says it all (ADR-201)
         number = (rec.get('part_number') or '').strip()
         if c['source'] == 'made':
             if c['blank']:
@@ -36,14 +39,13 @@ def check(records):
             elif not is_vault_number(number):
                 add(rec, 'legacy part number %s, not a vault number' % number, WARN)
             _name_checks(rec, number, add)
-        elif c['blank']:
+        elif c['blank'] and not said:
             add(rec, 'no maker number' if c['source'] == 'bought' else 'no customer number')
         _revision_check(rec, add)
-        if not (rec.get('description') or '').strip():
+        if not (rec.get('description') or '').strip() and not said:
             add(rec, 'no description')
-        if c['source'] == 'made' and c['kind'] in NEEDS_MATERIAL:
-            if not (rec.get('material') or '').strip() or rec.get('material_soft'):
-                add(rec, 'no material')
+        if id(rec) in bare:
+            add(rec, 'no material')
     return out
 
 

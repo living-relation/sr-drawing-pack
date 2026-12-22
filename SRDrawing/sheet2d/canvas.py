@@ -87,7 +87,7 @@ REVLOG_LP = 1.45
 
 BOM_COLS = (9, 8, 34, 63, 32, 36)
 # Bottom-left anchor: 140 mm, clears the block tolerance box on size B.
-BOM_COLS_COMPACT = (9, 8, 25, 40, 26, 32)
+BOM_COLS_COMPACT = (9, 8, 31, 39, 22, 31)
 # handbuilt-cad drawing/asm.py bom_table(..., h=2.0). There is no bom_table.py.
 # dwg.py turns that into points as h * (72/25.4) / 0.72, which is 7.874 pt
 # in the filed FH-200 BOM.
@@ -104,6 +104,7 @@ class Sheet:
     def __init__(self):
         self.items = []
         self.rects = []
+        self.tables = []        # (x0, y0, x1, y1) of each ruled table: solid for a rev triangle, empty cells too
         self.page_size = (PW, PH)
 
     def pl(self, pts, sty='thin', closed=False):
@@ -381,6 +382,7 @@ def draw_bom(sh, rows, el, continued, cut=None):
     for xx in xs[1:-1]:
         sh.line((xx, grid_top), (xx, y), 'thin')
     sh.pl([(x0, top), (x1, top), (x1, y), (x0, y)], 'tb', closed=True)
+    sh.tables.append((x0, y, x1, top))
     return y
 
 

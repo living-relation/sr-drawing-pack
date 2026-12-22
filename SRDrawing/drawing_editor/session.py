@@ -16,7 +16,7 @@ from sheet2d.model import DrawingDocument, layout_bom
 from sheet2d.scene import build_scene
 from sheet2d.viewsheet import project_display, scale_label, register_view_geometry, view_geometry
 
-from . import agent, arrange, docio, explode_panel, exports, links, palette_panel, view_jobs
+from . import agent, arrange, docio, explode_panel, exports, first_explode, links, palette_panel, view_jobs
 from .freeplace import free_centre
 
 UNDO_DEPTH = 50
@@ -86,6 +86,7 @@ class Session(object):
         self.explode = explode_panel.ExplodeViews(self)
         self.old_lines = {}      # lines this edit replaces, for undo
         self.to_place = {}       # view id -> its centre while it waits for its lines, then it goes where it fits (ADR-192)
+        self.first_parts = {}           # what the first exploded view shows, for an undo back to before its lines came
         self.in_batch = False
         self.views = view_jobs.ViewJobs(self)
         self._features = {}
@@ -129,6 +130,9 @@ class Session(object):
                 if float(el['w']) == float(el['h']) == 1.0 and view_geometry(el.get('geom')) is not None:
                     self._fit(doc, el)
                     self.doc = doc
+        for vid in [el['id'] for sheet in doc['sheets'] for el in links.views(sheet) if el.get(first_explode.MARK)]:
+            if vid in self.first_parts:
+                self.doc = doc = first_explode.finish(doc, vid, self.first_parts[vid])
         self.sheet_id = _sheet_to_show(before, self.doc, was)
         try:
             if self.selected_view:
@@ -352,10 +356,13 @@ class Session(object):
             return []
         return self.views.linked(doc)
 
-    def lines_landed(self, doc, el):
+    def lines_landed(self, doc, el, parts=None):
         """New lines for view `el` of `doc` came in from the background (ADR-176): `doc` becomes the drawing, the view's
         frame fits its lines around the same centre, and what is tied to the view follows."""
         self._fit(doc, el)
+        if el.get(first_explode.MARK):
+            self.first_parts[el['id']] = parts
+            doc = first_explode.finish(doc, el['id'], parts)
         spot = self.to_place.pop(el['id'], None)
         if spot and all(abs(p - q) < 0.01 for p, q in zip(spot, links.centre(el))):     # not dragged meanwhile
             cx, cy = free_centre(self, doc, el)
@@ -753,7 +760,11 @@ class Session(object):
             return made
         if name == 'explode_plan':
             # The explode planner's answer from the page (ADR-123): kept for the panel, not a drawing edit.
-            return self.explode.set_plan(a.get('plan'))
+            if a.get('error'):
+                return self.explode.plan_failed(a['error'])
+            got = self.explode.set_plan(a.get('plan'))
+            added = first_explode.add(self)
+            return dict(got, added=added) if added else got
         if name == 'place_exploded_view':
             made = self._edit(lambda d: self.explode.place(d, a))
             self.selected_view = made['id']
@@ -1328,8 +1339,8 @@ class Session(object):
         from srdp_lifecycle import flow, package, processnote
         ptype, types, process = self._part_type(), self._part_types(), self._process()
         printed = bool(process and PRINTED_WORDS.search(process['text'] or process['suggested']))
-        return {'blocked': flow.name_problems(self.work),     # shown when the window opens, not after pressing
-                'rename': flow.rename_note(self.work),
+        return {'blocked': flow.vault_blockers(self.work),     # shown when the window opens, not after pressing
+                'rename': flow.fix_note(self.work),
                 'material_warning': processnote.material_warning(self._model_record(), printed),
                 'flags': flow.flags(self.work) + [n for n in [getattr(self, '_vault_note', '')] if n], 'roles': [[r, package.ROLE_LABELS[r]] for r in package.CHECKLIST_ROLES
                                                           if r not in package.OUTSIDE_ROLES + ('drawing_source',)],

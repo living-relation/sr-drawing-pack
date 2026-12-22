@@ -23,6 +23,8 @@ class Reader(object):
 
 
 class Side(object):
+    material = 'Aluminum 6061'
+
     def __init__(self, tmp, client=None, note='', step_fails=False):
         self.reader = Reader()
         self.client, self.note, self.step_fails = client, note, step_fails
@@ -37,7 +39,7 @@ class Side(object):
         self.calls.append('records')
         return [dict(id='r', name=self._name('r', 'Frame'), part_number=self.pn['r'], description='Frame', material='Steel',
                      material_soft=False, is_root=True, has_children=True, source_override='', kind_override=''),
-                dict(id='b', name=self._name('b', 'Bracket'), part_number=self.pn['b'], description='Bracket', material='',
+                dict(id='b', name=self._name('b', 'Bracket'), part_number=self.pn['b'], description='Bracket', material=self.material,
                      material_soft=False, is_root=False, has_children=False, source_override='', kind_override='')]
 
     def write_numbers(self, numbers):
@@ -93,8 +95,7 @@ def test_one_click_runs_every_step_in_order(tmp_path):
     assert [r['part_number'] for r in data['records']] == ['ASY-0001', 'PRT-0001']
     assert [(c['component'], c['problem'], c['level']) for c in data['checks']] == [
         ('Frame', 'file name must be "ASY-0001 Frame"', 'block'),
-        ('Bracket', 'file name must be "PRT-0001 Bracket"', 'block'),
-        ('Bracket', 'no material', 'block')]
+        ('Bracket', 'file name must be "PRT-0001 Bracket"', 'block')]
     assert os.path.isfile(data['step']) and os.path.isfile(data['bom_json'])
     # the sheet's parts list carries the numbers the flow took
     rows = {(r['desc'], r['pn']) for r in build_drawing(work)['bom']}
@@ -139,7 +140,7 @@ def test_save_to_vault_is_an_editor_command(tmp_path, monkeypatch):
     ses = Session(doc, path=os.path.join(work, 'drawing.json'), work=flow.load_work(work))
     ses.vault_client = FakeVault(str(tmp_path / 'fv'))      # U1: handed in, never a vault.json mode
     panel = ses.scene()['vault']
-    assert panel['flags'] == ['PRT-0001 BRACKET: no material'] and 'drawing_pdf' in panel['ticked']
+    assert panel['flags'] == [] and 'drawing_pdf' in panel['ticked']
     out = ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
     assert out['vault']['uploaded'] and 'ASY-0001' in out['vault']['message']
     assert 'ASY-0001.sparkcad.json' in os.listdir(out['vault']['folder'])
@@ -219,6 +220,6 @@ def test_save_to_vault_refuses_a_file_name_without_its_number(tmp_path, monkeypa
     ses.vault_client = FakeVault(str(tmp_path / 'fv'))
     with pytest.raises(ValueError) as err:
         ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
-    assert 'approve the new name' in str(err.value) and '"ASY-0001 Frame"' in str(err.value)
+    assert 'approve the names' in str(err.value) and '"ASY-0001 Frame"' in str(err.value)
     assert not os.path.isdir(str(tmp_path / 'fv' / 'ASY-0001'))
 

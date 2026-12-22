@@ -85,14 +85,15 @@ def fake_design():
     return Design(root, [Occ(bracket), Occ(bracket), Occ(screw), Occ(linked, linked=True)])
 
 
-def test_component_records_from_fusion():
+def test_component_records_from_fusion(monkeypatch):
     recs = lf.component_records(fake_design())
     assert [(r['id'], r['part_number'], r['is_root'], r['has_children'], r['is_linked']) for r in recs] == [
         ('r', 'Frame', True, True, False), ('b', 'Bracket', False, False, False),
         ('s', '91292A111', False, False, False), ('l', 'Hinge', False, False, True)]
     assert recs[1]['material_soft'] is False
+    monkeypatch.setattr(lf, 'default_material', lambda design: 'Steel')
     d = fake_design()
-    d.rootComponent.allOccurrences.items[0].component.material = Named('Steel')     # same as the design default
+    d.rootComponent.allOccurrences.items[0].component.material = Named('Steel')     # Fusion's default
     assert lf.component_records(d)[1]['material_soft'] is True
 
 
@@ -236,13 +237,13 @@ def test_hidden_vault_inputs_and_the_handover_built_at_save_time(tmp_path):
     assert h['status'] == 'ready' and h['step_protocol'] == 'AP242' and h['render_mode'] == 'Exact Lines'
     assert h['children'] == [
         {'part_number': 'PRT-0001', 'qty': 2, 'source': 'made', 'kind': 'PRT', 'description': 'Bracket'},
-        {'part_number': '91292A111', 'qty': 1, 'source': 'bought', 'kind': None, 'description': 'Screw'}]
+        {'part_number': '91292A111', 'qty': 1, 'source': 'bought', 'kind': None, 'description': 'Screw', 'hardware': True}]
 
 
 def test_a_failed_capture_is_flagged_not_fatal(tmp_path):
     def broken(path):
         raise RuntimeError('export failed')
-    recs = [dict(id='r', name='Frame', part_number='', description='', is_root=True)]
+    recs = [dict(id='r', name='Frame', part_number='', description='', material='Al', is_root=True)]
     cap = flow.capture_vault_inputs(str(tmp_path), recs, broken, None)
     assert cap['step'] is None and 'STEP was not written (export failed)' in cap['problems'][0]
     work = {'records': recs, 'checks': [{'component': 'Frame', 'problem': 'no description'}],
@@ -273,7 +274,7 @@ def test_save_to_vault_uploads_the_editor_outputs(tmp_path):
 
 def test_save_to_vault_refuses_a_draft_and_keeps_the_package_without_upload(tmp_path):
     # a legacy number read from the name passes the name rule but is no vault number, so the item is a draft
-    draft = _work(tmp_path, [dict(id='r', name='FH-200 FRAME v3', part_number='', description='', is_root=True)])
+    draft = _work(tmp_path, [dict(id='r', name='FH-200 FRAME v3', part_number='', description='', material='Al', is_root=True)])
     pdf = tmp_path / 'drawing.pdf'
     pdf.write_text('%PDF')
     with pytest.raises(package.PackageError, match='draft'):

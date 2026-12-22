@@ -887,6 +887,8 @@ def _cmd_auto_balloons(doc, args):
     rows = [row for row in doc.bom if row.get('shown', True)]
     _rolled, targets = rollup_components(args.get('components') or [])
     del _rolled
+    if args.get('tips'):            # {BOM row key: {'x', 'y'}}: read from the view itself
+        targets = {key: [{'x': float(t['x']), 'y': float(t['y'])}] for key, t in args['tips'].items()}
     jobs = []
     skip = bool(args.get('skip_untargeted'))
     for row in rows:

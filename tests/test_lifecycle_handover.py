@@ -32,7 +32,6 @@ def test_preflight_lists_each_missing_field():
         ('Plate', 'no description'),
         ('Pin', 'no material'),
         ('Arm', 'no material'),
-        ('SHCS M3x8', 'no maker number'),
         ('Odd', 'legacy part number X-12, not a vault number'),
     ])
 
@@ -88,7 +87,7 @@ def test_children_are_direct_children_with_their_own_qty():
     assert kids == [
         {'part_number': 'PRT-0001', 'qty': 2, 'source': 'made', 'kind': 'PRT', 'description': 'Bracket'},
         {'part_number': 'SUB-0001', 'qty': 1, 'source': 'made', 'kind': 'SUB', 'description': 'Arm'},
-        {'part_number': '91292A111', 'qty': 4, 'source': 'bought', 'kind': None, 'description': 'Screw'},
+        {'part_number': '91292A111', 'qty': 4, 'source': 'bought', 'kind': None, 'description': 'Screw', 'hardware': True},
         {'part_number': 'ACME-77', 'qty': 1, 'source': 'customer', 'kind': None, 'description': 'Housing'},
     ]
 

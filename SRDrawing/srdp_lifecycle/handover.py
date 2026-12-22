@@ -10,7 +10,7 @@ import re
 
 import engine_version
 
-from .part_numbers import classify, is_vault_number, with_name_fields
+from .part_numbers import bom_cells, classify, is_shop_hardware, is_vault_number, with_name_fields
 
 SCHEMA = 'sparkcad-handover'
 SCHEMA_VERSION = 2
@@ -72,12 +72,17 @@ def children_from_sidecar(sidecar, overrides=None):
         rec = {'name': comp.get('name'), 'part_number': comp.get('part_number'), 'is_root': False,
                'description': comp.get('description') or '',
                'has_children': bool(comp.get('is_assembly')), 'source_override': o.get('source') or '',
-               'kind_override': o.get('kind') or ''}
+               'kind_override': o.get('kind') or '', 'fastener_pn': o.get('fastener_pn') or '',
+               'finish': o.get('finish') or '', 'material': comp.get('material') or ''}
         rec = with_name_fields([rec])[0]
         c = classify(rec)
         number = '' if c['blank'] else (rec.get('part_number') or '').strip()
-        out.append({'part_number': number, 'qty': qty * (o.get('pieces') or 1), 'source': c['source'], 'kind': c['kind'],
-                    'description': rec.get('description') or ''})
+        row = {'part_number': number, 'qty': qty * (o.get('pieces') or 1), 'source': c['source'], 'kind': c['kind'],
+               'description': rec.get('description') or ''}
+        if c['source'] == 'bought' and is_shop_hardware(rec):       # as on the drawing's BOM (ADR-201)
+            cells = bom_cells(rec)
+            row.update(hardware=True, part_number=number or cells['pn'], description=cells['desc'] or row['description'])
+        out.append(row)
     return out
 
 

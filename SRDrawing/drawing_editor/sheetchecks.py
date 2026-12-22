@@ -34,11 +34,22 @@ def _name(doc, sheet, el):
             'notes': 'The notes list'}.get(kind)
 
 
+def _no_balloon(doc):
+    """One line for the BOM items no balloon on any sheet points at (ADR-201)."""
+    has = {el.get('bom_key') for sheet in doc.sheets for el in sheet.get('elements') or [] if el.get('type') == 'balloon'}
+    left = [str(item_of(doc, row.get('key'))) for row in doc.bom if row.get('shown', True) and row.get('key') not in has]
+    if not has or not left:
+        return []
+    more = ' and %d more' % (len(left) - 8) if len(left) > 8 else ''
+    return [{'text': 'No balloon for BOM item%s %s%s' % ('' if len(left) == 1 else 's', ', '.join(left[:8]), more),
+             'sheet': doc.sheets[0].get('id'), 'id': '', 'kind': ''}]
+
+
 def sheet_checks(ses):
     """[{text, sheet, id, kind}]: one line per problem; id and kind name the item a click selects."""
     from .agent import _boxes
     doc = DrawingDocument.from_dict(ses.doc)
-    out = []
+    out = _no_balloon(doc)
     for index, sheet in enumerate(doc.sheets):
         by_id = {el.get('id'): el for el in sheet.get('elements') or []}
         wide, high = _sheet_wh(doc, sheet)

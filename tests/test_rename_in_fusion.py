@@ -102,25 +102,25 @@ def test_approved_names_are_in_place_before_the_step_is_written(tmp_path):
         ('Frame', 'ASY-0001', 'FRAME'), ('Bracket', 'PRT-0001', 'BRACKET')]
     with pytest.raises(ValueError):
         drawing_job.step(state, work, side)
-    data = _finish(drawing_job.answered(state, {'r': 'Frame, main', 'b': 'BRACKET, MOTOR'}), work, side)
+    data = _finish(drawing_job.answered(state, {'r': {'description': 'Frame, main'}, 'b': {'description': 'BRACKET, MOTOR'}}), work, side)
     assert side.calls.index('file') < side.calls.index('rename') < side.calls.index('export_step')
     assert 'write_numbers' not in side.calls       # a renamed part gets its number with the name: one slow write, not two
     assert side.calls.count('file') == 1 and 'SR Drawing: renaming part 2 of 2' in side.calls
     assert [r['name'] for r in data['records']] == ['ASY-0001 FRAME, MAIN', 'PRT-0001 BRACKET, MOTOR']
-    assert data['records'][0]['description'] == 'FRAME, MAIN' and flow.name_problems(data) == []
+    assert data['records'][0]['description'] == 'FRAME, MAIN' and flow.vault_blockers(data) == []
 
 
 def test_not_now_still_makes_the_draft_and_save_to_vault_says_what_to_do(tmp_path):
     side, work, state = _to_approval(tmp_path)
     data = _finish(drawing_job.answered(state, None), work, side)
-    assert 'rename' not in side.calls and len(flow.name_problems(data)) == 2
+    assert 'rename' not in side.calls and len(flow.vault_blockers(data)) == 2
     assert side.pn == {'r': 'ASY-0001', 'b': 'PRT-0001'} and side.calls.count('write_numbers') == 2     # still written
 
 
 def test_a_file_that_cannot_be_renamed_is_reported_and_the_parts_still_are(tmp_path):
     side, work, state = _to_approval(tmp_path)
     side.waits, side.rename_file = -1, lambda new: [('Frame', 'could not be renamed')]
-    data = _finish(drawing_job.answered(state, {'r': 'Frame, main', 'b': 'BRACKET, MOTOR'}), work, side)
+    data = _finish(drawing_job.answered(state, {'r': {'description': 'Frame, main'}, 'b': {'description': 'BRACKET, MOTOR'}}), work, side)
     assert data['number_problems'] == [['Frame', 'could not be renamed']] and list(side.names) == ['b']
 
 
@@ -294,6 +294,22 @@ class _Input(object):
         self.value = self.formattedText = value
 
 
+class _Choices(list):
+    def add(self, name, selected):
+        self.append(type('Item', (), {'name': name, 'on': selected})())
+
+    def pick(self, name):
+        for item in self:
+            item.on = item.name == name
+
+
+class _DropDown(object):
+    def __init__(self):
+        self.listItems = _Choices()
+
+    selectedItem = property(lambda self: next((i for i in self.listItems if i.on), None))
+
+
 class _Inputs(dict):
     itemById = dict.get
 
@@ -301,7 +317,14 @@ class _Inputs(dict):
         return self.setdefault(key, _Input(text))
 
     def addStringValueInput(self, key, _name, value):
-        return self.setdefault(key, _Input(value))
+        box = self.setdefault(key, _Input(value))
+        box.id = key
+        return box
+
+    def addDropDownCommandInput(self, key, _name, _style):
+        box = self.setdefault(key, _DropDown())
+        box.id = key
+        return box
 
     def addTableCommandInput(self, *_a):
         class Table(object):
@@ -356,11 +379,21 @@ def _open(dialog, rows):
 
     class Ui(object):
         commandDefinitions = Definitions()
-    dialog.ask(Ui(), rows, answers.append)
+    dialog.ask(Ui(), rows, lambda: {'short': ['Aluminum 6061', 'Nylon 6'], 'all': ['Acrylic', 'Nylon 6']}, answers.append)
     return made.window, answers
 
 
 ROW = {'id': 'r', 'old': 'poop', 'number': 'PRT-0034', 'description': '', 'source': '', 'is_root': True}
+
+
+class _Changed(object):
+    def __init__(self, window, key):
+        self.input = window.commandInputs[key]
+
+
+def _pick(window, key, name):
+    window.commandInputs[key].listItems.pick(name)
+    window.inputChanged.fire(_Changed(window, key))
 
 
 def _valid(window):
@@ -375,11 +408,11 @@ def test_the_window_shows_the_vault_number_and_waits_for_a_description(dialog):
     assert window.commandInputs['old'].value == 'poop' and 'PRT-0034' in window.commandInputs['number'].value
     assert not _valid(window) and window.okButtonText == 'Rename'
     window.commandInputs['d0'].value = 'bracket, motor'
-    window.inputChanged.fire()
+    window.inputChanged.fire(_Changed(window, 'd0'))
     assert _valid(window) and 'PRT-0034 BRACKET, MOTOR' in window.commandInputs['new'].formattedText
     window.execute.fire()
     window.destroy.fire()
-    assert answers == [{'r': 'bracket, motor'}]
+    assert answers == [{'r': {'description': 'bracket, motor', 'material': ''}}]
 
 
 def test_not_now_answers_none_and_several_parts_share_one_window(dialog):
@@ -387,3 +420,30 @@ def test_not_now_answers_none_and_several_parts_share_one_window(dialog):
     assert not _valid(window) and 'PRT-0035' in window.commandInputs['state'].formattedText
     window.destroy.fire()
     assert answers == [None]
+
+
+BARE = {'id': 'b', 'old': 'PRT-0035 LID', 'number': 'PRT-0035', 'description': 'LID', 'rename': False, 'needs_material': True}
+
+
+def test_a_part_with_a_good_name_is_only_asked_for_its_material(dialog):
+    window, answers = _open(dialog, [BARE])
+    assert window.okButtonText == 'Save' and 'd0' not in window.commandInputs and not _valid(window)
+    assert 'choose the material' in window.commandInputs['state'].formattedText
+    _pick(window, 'm0', dialog.MORE)                    # the short list becomes every material Fusion has
+    assert [i.name for i in window.commandInputs['m0'].listItems] == [dialog.PICK, 'Acrylic', 'Nylon 6'] and not _valid(window)
+    _pick(window, 'm0', 'Acrylic')
+    assert _valid(window)
+    window.execute.fire()
+    window.destroy.fire()
+    assert answers == [{'b': {'description': 'LID', 'material': 'Acrylic'}}]
+
+
+def test_one_pick_sets_every_part_and_one_can_still_differ(dialog):
+    window, answers = _open(dialog, [dict(ROW, description='FRAME'), BARE, dict(BARE, id='c')])
+    assert 'm0' not in window.commandInputs                   # the first only needs its name
+    _pick(window, 'all', 'Aluminum 6061')
+    assert _valid(window)
+    _pick(window, 'm2', 'Nylon 6')
+    window.execute.fire()
+    window.destroy.fire()
+    assert [answers[0][i]['material'] for i in ('r', 'b', 'c')] == ['', 'Aluminum 6061', 'Nylon 6']

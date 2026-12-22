@@ -20,7 +20,7 @@ import re
 import shutil
 
 from . import handover as ho
-from . import naming, package, part_numbers, preflight, stepcopy, vault_client
+from . import materials, naming, package, part_numbers, preflight, stepcopy, vault_client
 from .vault_client import VaultError, VaultUnavailable, sha256_file
 
 LINKED_PROBLEM = 'linked component: open its own design to number it'
@@ -267,7 +267,7 @@ def _first_line(e):
 
 def flags(work):
     """What the editor shows the engineer: check problems, numbering problems and vault notes, one line each."""
-    out = [t for t in [rename_note(work)] if t]
+    out = [t for t in [fix_note(work)] if t]
     out += ['%s: %s%s' % (p['component'], 'warning: ' if p.get('level') == preflight.WARN else '', p['problem'])
            for p in work.get('checks') or []]
     out += ['%s: %s' % tuple(p) for p in work.get('number_problems') or []]
@@ -295,19 +295,26 @@ def load_work(work):
     return data
 
 
-def name_problems(work):
-    """The Fusion file names that stop Save to vault (ADR-090), one line each; [] when it can go."""
+def vault_blockers(work):
+    """What in the Fusion model stops Save to vault, one line each; [] when it can go: file names (ADR-090) and made
+    parts with no material (ADR-201)."""
     records = part_numbers.with_name_fields(work.get('records') or [])
-    return ['%s: %s' % (p['component'], p['problem']) for p in preflight.name_blockers(records)]
+    return ['%s: %s' % (p['component'], p['problem']) for p in preflight.name_blockers(records)] + \
+        ['%s: no material%s' % (r.get('name') or '', '; set it in its own design' if r.get('is_linked') else '')
+         for r in materials.missing(records)]
 
 
-def rename_note(work):
-    """The one line that fixes every file name SR Drawing can rename itself (ADR-169), or '' when there is none."""
-    n = len(naming.proposals(part_numbers.with_name_fields(work.get('records') or [])))
-    if not n:
+def fix_note(work):
+    """The one line that fixes every file name and missing material SR Drawing can write itself (ADR-169, ADR-201), or
+    '' when there is none."""
+    records = part_numbers.with_name_fields(work.get('records') or [])
+    rows = materials.ask_rows(records, naming.proposals(records))
+    if not rows:
         return ''
-    return 'To fix %s in one go, click SR Drawing in Fusion again and press Rename' % (
-        'this file name' if n == 1 else 'these %d file names' % n)
+    names, bare = any(r['rename'] for r in rows), any(r['needs_material'] for r in rows)
+    return 'Click SR Drawing in Fusion again and %s in the window that opens' % (
+        'approve the names and pick the materials' if names and bare else
+        'approve the new names' if names else 'pick the material')
 
 
 def handover_record(work):
@@ -323,10 +330,10 @@ def handover_record(work):
     records = work.get('records') or []
     if not records:
         raise package.PackageError('this drawing has no data from Fusion; open its design in Fusion and click SR Drawing')
-    blockers = name_problems(work)
+    blockers = vault_blockers(work)
     if blockers:
-        raise package.PackageError('click SR Drawing again in Fusion and approve the new name (a linked part: in its own '
-                                   'design). %s' % '; '.join(blockers))
+        raise package.PackageError('click SR Drawing again in Fusion and approve the names and materials (a linked '
+                                   'part: in its own design). %s' % '; '.join(blockers))
     step, bom = work.get('step'), work.get('bom_json')
     if not step or not os.path.isfile(step):
         raise package.PackageError('the STEP for the vault was not written when the drawing was made; '
@@ -336,7 +343,8 @@ def handover_record(work):
         with open(bom, encoding='utf-8') as f:
             sidecar = json.load(f)
         overrides = {r['id']: {'source': r.get('source_override') or '', 'kind': r.get('kind_override') or '',
-                               'pieces': r.get('pieces') or 1}
+                               'pieces': r.get('pieces') or 1, 'fastener_pn': r.get('fastener_pn') or '',
+                               'finish': r.get('finish') or ''}
                      for r in records}
         kids = ho.children_from_sidecar(sidecar, overrides)
     return ho.build(records[0], step, files={'bom_json': bom} if bom else {}, children=kids,

@@ -2,9 +2,11 @@
 
   prepare  read components (number and description from the file name where Fusion's fields are blank), take part
            numbers for made parts without one, run the drawing checks
-  approve  only when a name breaks ADR-090: the add-in shows the new names and the engineer approves (ADR-169)
+  approve  only when a name breaks ADR-090 or a made part has no material: the add-in shows the new names, the
+           engineer approves them and picks the materials (ADR-169, ADR-201)
   rename   the approved names, numbers and descriptions go into Fusion
-  number   the numbers of parts that were not renamed go into Fusion; everything written is read back and checked
+  number   the numbers of parts that were not renamed and the picked materials go into Fusion; everything written is
+           read back and checked
   list     visible bodies, placements and title fields (fusion_read.list_step, via sheet_job)
   capture  the STEP (the views are drawn from it) + bom.json + the F3D archive (P10a) for Save to vault
   inside   the same for each made part that lives only inside this file, one per event, so Save to vault can save it
@@ -16,14 +18,15 @@ as the capture is done (sheet_ready); the parts inside are read while the editor
 
 Plain Python: Fusion comes in as `side`, an object with records(), write_numbers(numbers), vault() ->
 (client, user, note), export_step(path), export_f3d(path), write_sidecar(step_path), `reader` (fusion_read),
-read_some() -> (read, in all) for the slow fields, and rename_file(new), file_renamed(new), rename_part(id, new).
+read_some() -> (read, in all) for the slow fields, rename_file(new), file_renamed(new), rename_part(id, new) and
+write_material(id, name).
 Reading and renaming go part by part, so Fusion stays awake; progress(state) says where it is. Never sleeps.
 """
 import os
 import time
 
 import sheet_job
-from srdp_lifecycle import flow, naming, part_numbers, preflight
+from srdp_lifecycle import flow, materials, naming, part_numbers, preflight
 
 ORDER = ('prepare', 'approve', 'rename', 'number', 'list', 'capture', 'inside', 'done')
 
@@ -56,19 +59,22 @@ def fresh_state():
     return {'phase': 'prepare', 'start': 0}
 
 
-def answered(state, descriptions):
-    """The state after the engineer answered 'approve'. descriptions: {component id: text}, or None when they said no:
-    the drawing is still made, and its checks say which names stop Save to vault."""
+def answered(state, answer):
+    """The state after the engineer answered 'approve'. answer: {component id: {'description', 'material'}}, or None when
+    they said no: the drawing is still made, and its checks say what stops Save to vault."""
     approved = {}
-    for row in state['rows'] if descriptions else []:
-        text = naming.tidy(descriptions[row['id']])
+    for row in state['rows'] if answer else []:
+        if not row.get('rename', True):
+            continue
+        text = naming.tidy(answer[row['id']]['description'])
         approved[row['id']] = {'name': naming.new_name(row['number'], text), 'number': row['number'],
                                'description': text, 'around': row.get('around') or [],
                                'is_root': bool(row.get('is_root'))}
     numbers = {cid: n for cid, n in (state.get('numbers') or {}).items() if cid not in approved}
+    picked = {cid: a['material'] for cid, a in (answer or {}).items() if a.get('material')}
     if approved:
-        return {'phase': 'rename', 'start': 0, 'approved': approved, 'numbers': numbers}
-    return {'phase': 'number', 'start': 0, 'numbers': numbers}
+        return {'phase': 'rename', 'start': 0, 'approved': approved, 'numbers': numbers, 'materials': picked}
+    return {'phase': 'number', 'start': 0, 'numbers': numbers, 'materials': picked}
 
 
 def step(state, work, side, render_mode='Exact Lines'):
@@ -97,7 +103,7 @@ def step(state, work, side, render_mode='Exact Lines'):
             'render_mode': render_mode,
             'step': None, 'bom_json': None, 'f3d': None, 'capture_problems': [],
         })
-        rows = naming.proposals(records) if hasattr(side, 'rename_part') else []
+        rows = materials.ask_rows(records, naming.proposals(records)) if hasattr(side, 'rename_part') else []
         if rows:
             return {'phase': 'approve', 'rows': rows, 'numbers': numbers}
         return {'phase': 'number' if numbers else 'list', 'start': 0, 'numbers': numbers}
@@ -113,13 +119,19 @@ def step(state, work, side, render_mode='Exact Lines'):
             if new.get('is_root') and not side.file_renamed(new) and time.monotonic() - state['asked'] < FILE_NAME_WAIT_S:
                 return state
             return dict(state, start=at + 1, problems=problems + side.rename_part(ids[at], new))
-        return {'phase': 'number', 'start': 0, 'numbers': state.get('numbers') or {}, 'problems': problems}
+        return {'phase': 'number', 'start': 0, 'numbers': state.get('numbers') or {}, 'problems': problems,
+                'materials': state.get('materials') or {}}
     if phase == 'number':
         left, problems = dict(state['numbers']), list(state.get('problems') or [])
         if left:
             cid = next(iter(left))
             problems += list(side.write_numbers({cid: left.pop(cid)}) or [])
             return dict(state, numbers=left, problems=problems)
+        picked = dict(state.get('materials') or {})
+        if picked:
+            cid = next(iter(picked))
+            problems += list(side.write_material(cid, picked.pop(cid)) or [])
+            return dict(state, materials=picked, problems=problems)
         records = part_numbers.with_name_fields(side.records())
         data = flow.load_work(work)
         data.pop('folder', None)

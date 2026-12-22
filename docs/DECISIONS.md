@@ -788,7 +788,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: none.
 
 ## ADR-085: First generation makes the whole assembly package, exploded install steps included (2026-12-02, Daniel, N6)
-- Status: Accepted. Not built yet (Phase 3, test models AOI and RTR V2). Spec below; the engine work is in BACKLOG.
+- Status: Accepted. The first generation adds an exploded view by itself since ADR-201; the numbered install steps are not built.
+  Spec below; the engine work is in BACKLOG.
 - Context: Daniel: the handbuilt-cad drawing engine's output as a whole (its rules and packages such as
   CPDM-ENC-100-F1, ST185-FB-100L, CPDM-JIG-100) is about 95% of the final product he wants. In handbuilt-cad the install steps (which parts move, how far, the step titles) were written by hand, by the
   agent, in each job spec (`asm.exploded_shapes`, `add_stage_sheets`); the engine only draws them. Daniel (N6): use that
@@ -870,6 +871,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: Fusion adds a manufacturer property, or the edited-cell asterisk and relink (K1) lands.
 - Amended by ADR-134 (2026-12-12): "Every cell stays editable" is replaced; only MFR P/N can be typed, with the
   edited mark and Reset to linked; the CSV loader is deleted.
+- Amended by ADR-201 (2026-12-22): hardware named by type, size and material fills PART NUMBER, DESCRIPTION and MATERIAL / FINISH
+  from its name.
 
 ## ADR-089: BOM continues on added sheets; balloons only on parts that show (2026-12-02, Daniel, ADR-085 follow-up)
 - Status: Accepted.
@@ -3495,3 +3498,29 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - The Drawing badge of a new view stands clear of its caption.
 - Tests: `tests/test_arrange.py`; the tools in a browser on FH-200.
 - Reopen if: engineers want Undo to stay on the sheet they are looking at.
+
+## ADR-201: A complete first assembly sheet: exploded view, hardware rows, materials (2026-12-22, Daniel; fulfils ADR-085, amends ADR-088)
+- Context: Daniel, 2026-12-22, on the released fuel hanger sheet: "Where's the o ring? Where's the exploded view? Why are fastener
+  part numbers missing? Why are fasteners part numbers in the description? Why is material missing?" The exploded view had to be
+  placed by hand, imported screws printed their whole coded name as the description, and no part had a material in Fusion.
+- Decision:
+  - Exploded view: a new assembly drawing gets one by itself on a last sheet, as large as fits, with a balloon on every BOM item
+    it shows; one Undo takes it away. Over 40 BOM items the subassemblies stay whole and the sheet gets 40 balloons, items without
+    one first. A PDF or a save waits for it. A drawing made before keeps what it has. Checks names the BOM items without a balloon.
+  - Hardware rows: a component named type, size, material (`SFHCS_M6x1.0x16_A2-70_SS`) fills PART NUMBER (that name),
+    DESCRIPTION ("Hex-Drive Flat Head Screw, M6x1.0x16") and MATERIAL / FINISH ("A2-70 SS"). Only words in the name are used; a name
+    that does not start with a known type code stays as it was, and a maker's number is never made up. What an engineer typed as the
+    description wins, and a number typed in Fusion stays in MFR P/N (ADR-088).
+  - Hardware is never a sparkCAD item (Daniel, 2026-12-22: SR Fasteners "don't actually exist outside of the assembly they're used
+    in"): its hand-over row is `bought` with `hardware: true` (`docs/engine/handover-schema.md`), whatever was chosen on it before.
+  - Material: Fusion gives every body its default material, so only another one, or the default picked by an engineer, counts. The
+    rename window (ADR-169, no new window) also opens for a made part without one and offers a list: the design's own, the
+    favorites, common shop materials, then every Fusion material, and one choice for all parts. The pick goes into the Fusion bodies
+    that have none (a body with its own keeps it), so title block, BOM and vault read it from the model (ADR-134). "Not now" still
+    makes the draft; Save to vault waits until every made part has a material. A linked part is set in its own design.
+  - From handbuilt-cad 0084 and 0085: a rev triangle never lands inside a table, empty cells too (rule 33). Its false hidden edge
+    does not happen here (tested), and a cleared company name already stayed blank. The SIZE column of its hole tables: BACKLOG.
+- Replaced: a part counted as having no material when it matched the whole design's; a design all of one chosen material was then
+  asked for it.
+- Tests: `tests/test_first_explode.py`, `tests/test_hardware_rows.py`, `tests/test_missing_material.py`, `tests/test_rename_in_fusion.py`.
+- Reopen if: engineers want another view in the explosion, or hardware arrives with names in another order.

@@ -150,6 +150,12 @@ class ExplodeViews(object):
         self.version += 1
         return self.summary(self.session.doc)
 
+    def plan_failed(self, error):
+        """The page could not plan this model: nothing waits for its exploded view any more."""
+        self.state, self.error = FAILED, str(error)[:300]
+        self.version += 1
+        return self.summary(self.session.doc)
+
     def variant(self, vid):
         for v in (self.plan or {}).get('variants') or []:
             if v.get('id') == vid:
