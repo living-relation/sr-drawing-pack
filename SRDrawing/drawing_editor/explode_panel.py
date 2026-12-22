@@ -214,7 +214,8 @@ class ExplodeViews(object):
     def place(self, doc, a):
         """place_exploded_view: exploded view `variant` on the open sheet (or `sheet`) centred at sheet mm (x, y),
         or without them in the free place nearest the middle (ADR-192), with the drawing's New view settings, drawn from the model. Returns (drawing, {'id', 'label'})."""
-        from sheet2d.exploded import DEFAULT_VIEW
+        from sheet2d.exploded import DEFAULT_VIEW, hide_solids
+        from vieweng.explode_copy import solid_boxes
         if self.session.step is None:
             raise ValueError('open the editor with the model to add an exploded view')
         lines = a.get('lines') or 'simple'
@@ -224,6 +225,8 @@ class ExplodeViews(object):
             lines = st.get('line_mode') or lines
         else:
             ex = self._explode(a.get('variant'))
+            if a.get('hide'):           # {solid: name}: a view of a stretch of the machine (ADR-205)
+                hide_solids(ex, a['hide'], solid_boxes(self.copy['glb']))
         sheet_id = a.get('sheet') or self.session.sheet_id
         free = a.get('x') is None and a.get('y') is None
         try:

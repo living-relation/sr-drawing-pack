@@ -77,7 +77,7 @@ Every element has `id` and `type`. Positions are sheet mm.
 
 | `type` | Fields |
 | --- | --- |
-| `view` | `x`, `y`, `w`, `h` (frame, bottom-left corner and size); `kind` (`standard`, `section`, `auxiliary`, `detail`); `label`; `letter`; `scale` (own scale like `2:1`, or absent to follow the sheet); `show_label`; the view's display (ADR-074, below): `style`, `quality`; `link` (projection link, below); `geom` (key into `views`); `components` (BOM keys shown in it); `parent` and `detail` (detail views only, below). |
+| `view` | `x`, `y`, `w`, `h` (frame, bottom-left corner and size); `kind` (`standard`, `section`, `auxiliary`, `detail`); `label`; `letter`; `scale` (own scale like `2:1`, or absent to follow the sheet); `show_label`; `caption_drop` (mm its caption sits lower than usual, below its balloons, ADR-205); the view's display (ADR-074, below): `style`, `quality`; `link` (projection link, below); `geom` (key into `views`); `components` (BOM keys shown in it); `parent` and `detail` (detail views only, below). |
 | `dim` | `x1`, `y1`, `x2`, `y2`, `orient` (`h`, `v`, `aligned`), `offset`, `value`, `prefix`, `view`, `decimals`, `role`, `tol`. |
 | `hole` | Hole callout: leader point and text position, `count`, `dia` or `thread` + `tap_drill`, depths, `tol`. |
 | `balloon` | `x`, `y` (balloon), `ax`, `ay` (leader end), `bom_key`. The number shown is that row's `item`. |

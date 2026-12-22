@@ -62,15 +62,66 @@ def test_a_plan_that_failed_is_said_and_nothing_waits_for_it(boxes, tmp_path, mo
     assert first_explode.waiting(ses) == [] and ses.scene()['explode']['error']
 
 
-def test_a_big_machine_keeps_its_subassemblies_whole_and_its_sheet_readable(boxes, tmp_path, monkeypatch):
+def _shown(ses):
+    """[(sheet index, caption, BOM items on its balloons)] of every exploded view, in sheet order."""
+    from sheet2d.model import item_of
+    doc = DrawingDocument.from_dict(ses.doc)
+    return [(i, el['label'], sorted(int(item_of(doc, b['bom_key'])) for b in sheet['elements']
+                                    if b['type'] == 'balloon' and b.get('view') == el['id']))
+            for i, sheet in enumerate(ses.doc['sheets']) for el in sheet['elements']
+            if el['type'] == 'view' and el.get('kind') == 'exploded']
+
+
+def test_a_big_machine_gets_as_many_views_as_it_takes_for_a_balloon_on_every_item(boxes, tmp_path, monkeypatch):
+    # ADR-205: too many items for one view are split over neighbouring stretches, never left without a balloon
     from drawing_editor import first_explode
     ses = _new(boxes, tmp_path, monkeypatch)
     monkeypatch.setattr(first_explode, 'MOST', 2)
     _plan(ses, _variant(), dict(_variant(), id='parts'))
-    view = next(el for el in ses.doc['sheets'][1]['elements'] if el['type'] == 'view')
-    assert view['explode']['variant'] == 'all' and len(_balloons(ses)) == 2
-    left = {1, 2, 3} - set(_balloons(ses))
-    assert [c['text'] for c in ses.scene()['sheet_checks']] == ['No balloon for BOM item %d' % left.pop()]
+    got = _shown(ses)
+    assert sorted(i for _n, _label, items in got for i in items) == [1, 2, 3]
+    assert [label for _n, label, _items in got] == ['Exploded view, 1 of 2', 'Exploded view, 2 of 2']
+    assert len({n for n, _label, _items in got}) == 2 and ses.scene()['sheet_checks'] == []
+    ses.command('undo')
+    assert len(ses.doc['sheets']) == 1                  # all of them are one step
+
+
+def test_a_subassembly_gets_its_own_view_and_two_small_ones_share_a_sheet():
+    from drawing_editor import first_explode
+    views = [{'id': n, 'items': [1] * size, 'hide': [], 'half': None} for n, size in (('a', 5), ('big', 30), ('b', 5), ('c', 5))]
+    got = first_explode._halves(views)
+    assert [(v['id'], v['half']) for v in got] == [('a', 0), ('b', 1), ('big', None), ('c', None)]
+
+
+def test_items_no_view_shows_get_one_of_their_own_with_one_piece_each():
+    from drawing_editor import first_explode
+    plan = {'variants': [{'id': 'all', 'paths': [['p%d' % i, []] for i in range(6)]},
+                         {'id': 'g:1', 'label': 'Gearbox:1', 'paths': [['p%d' % i, []] for i in (2, 3, 4)]}]}
+    boxes = [((0, 0, 0), (10, 10, 10))] * 5 + [((0, 0, 0), (9, 9, 9))]
+    got = first_explode._rest(plan, {'k3': 3, 'k5': 5}, boxes)
+    assert [(v['variant'], v['items'], v['hide'], v['half'], v['row'], v['rest']) for v in got] == [
+        ('g:1', ['k3'], [0, 1, 2, 4, 5], None, 1, 1), ('all', ['k5'], [0, 1, 2, 3, 4], None, 0, 1)]
+    assert 'gearbox' in got[0]['label'].lower() and got[0]['label'].endswith('other parts')
+    got = first_explode._rest(plan, {'k2': 2, 'k3': 3}, boxes[:3] + [((0, 0, 0), (0.1, 0.1, 0.1))] + boxes[4:])
+    assert [v['items'] for v in got] == [['k2'], ['k3']]        # a speck beside a big part is on its own
+
+
+def test_a_caption_moves_below_the_balloons_that_would_sit_on_it():
+    from sheet2d.layoutcheck import caption_box
+    from sheet2d.commands import execute
+    doc = execute(DrawingDocument().to_dict(), 'add_sheet', {'size': 'B'})['document']
+    doc = execute(doc, 'place_view', {'sheet': doc['sheets'][0]['id'], 'id': 'v', 'x': 100, 'y': 120, 'w': 60, 'h': 40,
+                                      'label': 'EXPLODED: A LONG NAME', 'kind': 'exploded'})['document']
+    before = caption_box(*_view_v(doc))
+    doc['sheets'][0]['elements'][0]['caption_drop'] = 20.0
+    after = caption_box(*_view_v(doc))
+    assert [round(b - a, 3) for a, b in zip(before, after)] == [0, -20, 0, -20]
+
+
+def _view_v(doc):
+    from sheet2d.model import find_element
+    drawing = DrawingDocument.from_dict(doc)
+    return (drawing,) + tuple(find_element(drawing, 'v'))
 
 
 def test_lines_from_the_background_bring_the_balloons_also_after_an_undo(boxes, tmp_path, monkeypatch):

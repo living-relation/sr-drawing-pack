@@ -481,7 +481,7 @@ def draw_view_box(sh, el, caption=None):
     if el.get('letter') and (el.get('kind') in ('detail', 'section', 'auxiliary')):
         tag = '%s %s' % (el.get('kind'), el.get('letter'))
     sh.txt(x + 1.2, y + h - 1.2, '[%s]' % str(tag).lower(), h=1.8, ha='left', va='top')
-    yy = y - 2.0
+    yy = y - 2.0 - float(el.get('caption_drop') or 0.0)
     for i, line in enumerate(caption or []):
         hh = VIEW_CAPTION_H if i == 0 and not line.startswith('SCALE ') else VIEW_SUB_H
         sh.txt(x + w / 2, yy, line, h=hh, bold=(hh == VIEW_CAPTION_H), va='top')

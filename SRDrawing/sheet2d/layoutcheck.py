@@ -36,6 +36,7 @@ def caption_box(doc, sheet, el):
     """(x0, y0, x1, y1) of the caption printed under a view (SCALE 1:2, SECTION A-A ...), or None."""
     from .annotate import view_caption
     from .canvas import VIEW_CAPTION_H, VIEW_SUB_H
+    from .font import text_width_mm
     from .model import resolved_view, sheet_scale
     try:
         shown = resolved_view(doc, sheet, el)
@@ -46,7 +47,8 @@ def caption_box(doc, sheet, el):
     if not lines:
         return None
     heights = [VIEW_CAPTION_H if i == 0 and not t.startswith('SCALE ') else VIEW_SUB_H for i, t in enumerate(lines)]
-    half = max(len(t) * hh * 0.8 for t, hh in zip(lines, heights)) / 2.0 + 1.0
+    y -= float(shown.get('caption_drop') or 0.0)
+    half = max(text_width_mm(t, hh, hh == VIEW_CAPTION_H) for t, hh in zip(lines, heights)) / 2.0 + 1.0
     return (x + w / 2 - half, y - 2.0 - sum(hh * 1.6 for hh in heights), x + w / 2 + half, y - 1.5)
 
 

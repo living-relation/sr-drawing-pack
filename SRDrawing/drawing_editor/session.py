@@ -132,7 +132,7 @@ class Session(object):
                     self.doc = doc
         for vid in [el['id'] for sheet in doc['sheets'] for el in links.views(sheet) if el.get(first_explode.MARK)]:
             if vid in self.first_parts:
-                self.doc = doc = first_explode.finish(doc, vid, self.first_parts[vid])
+                self.doc = doc = first_explode.landed(self, doc, vid, self.first_parts[vid])
         self.sheet_id = _sheet_to_show(before, self.doc, was)
         try:
             if self.selected_view:
@@ -362,7 +362,7 @@ class Session(object):
         self._fit(doc, el)
         if el.get(first_explode.MARK):
             self.first_parts[el['id']] = parts
-            doc = first_explode.finish(doc, el['id'], parts)
+            doc = first_explode.landed(self, doc, el['id'], parts)
         spot = self.to_place.pop(el['id'], None)
         if spot and all(abs(p - q) < 0.01 for p, q in zip(spot, links.centre(el))):     # not dragged meanwhile
             cx, cy = free_centre(self, doc, el)

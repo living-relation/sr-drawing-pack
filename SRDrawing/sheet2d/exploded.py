@@ -186,6 +186,26 @@ def set_steps(ex, paths, picks=None, edited=None, lines=None, pick_names=None, h
     return ex
 
 
+def hide_solids(ex, hide, boxes, slack=1.0):
+    """Leave solids out of a planned view, in place: `hide` {solid index: name}; `boxes` [(low, high)] of every solid where
+    it is built. Of the smart lines, those that start or end on a part still shown and stay within what is shown are kept."""
+    ex['hidden'] = sorted(int(i) for i in hide)
+    ex['hidden_names'] = {str(i): str(n) for i, n in hide.items()}
+    shown = []
+    for i in drawn_of(ex, len(boxes)) or []:
+        move = ex['moves'].get(str(i)) or (0.0, 0.0, 0.0)
+        shown.append(tuple([c + m + side for c, m in zip(box, move)] for box, side in zip(boxes[i], (-slack, slack))))
+    if not shown:
+        return
+    room = [min(b[0][k] for b in shown) for k in range(3)], [max(b[1][k] for b in shown) for k in range(3)]
+
+    def inside(p, box):
+        return all(lo <= c <= hi for lo, c, hi in zip(box[0], p, box[1]))
+    for mode, lines in ex['lines'].items():
+        ex['lines'][mode] = [line for line in lines if all(inside(p, room) for p in line)
+                             and any(inside(p, box) for box in shown for p in (line[0], line[-1]))]
+
+
 def carry_edits(old, new, names):
     """After a model change: the new plan `new` (an 'explode' record) keeps the engineer's hand-edited steps and
     line picks of `old`, matched to the new model's solids by part name (`names`: the new copy's solid names, in
