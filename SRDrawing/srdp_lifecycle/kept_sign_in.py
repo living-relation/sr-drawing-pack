@@ -22,10 +22,20 @@ _ENTROPY = b'SR Tools sparkCAD sign-in v1'
 _NO_UI = 0x1                # CRYPTPROTECT_UI_FORBIDDEN: never a Windows prompt
 
 
+_made = []                  # the one protector of this program, made at first use
+
+
 def windows_protector():
-    """(protect, unprotect) on Windows' per-user data protection, bytes in and bytes out; None where there is none."""
+    """(protect, unprotect) on Windows' per-user data protection, bytes in and bytes out; None where there is none.
+    Made once: the Windows calls are set up for one data type, and a second set-up would break the first."""
     if sys.platform != 'win32':
         return None
+    if not _made:
+        _made.append(_make_protector())
+    return _made[0]
+
+
+def _make_protector():
     import ctypes
     from ctypes import wintypes
 
