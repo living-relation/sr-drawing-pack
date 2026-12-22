@@ -3766,17 +3766,30 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Anyone can open and edit any model. Nothing pops up while editing; the status bar says `PROTECTED` and why, or checked out by you.
   - A save over a vault model is stopped unless that engineer has it checked out. The message says why and offers the ways on: Save As
     (the work becomes a file of their own), open the part in sparkCAD to check it out, or keep working. To drop the changes, the file
-    is closed without saving.
-  - A save writes every changed file. Saving an assembly is stopped while a changed part in it is someone else's, and that part is
-    named. A part changed in place saves on its own check-out when the assembly itself did not change; a changed assembly needs the
-    assembly's check-out.
-  - A save is watched in three places: the save commands before they run, the save itself (for the prompt on close and automatic
-    saves), and after a save, where one that got through is reported and never hidden.
+    is closed without saving. Save on a model with nothing to save says nothing.
+  - A save is watched in three places: the save commands before they run (so the message comes before Fusion's description
+    window), the save itself (Save on Fusion's "unsaved changes" prompt, automatic saves), and after a save, where one that got
+    through is reported and never hidden.
+  - A part changed inside an assembly: Fusion saves the assembly together with the parts changed in it, or none of them. So every
+    file of that save needs the engineer's check-out, and the message names the one that stops it. When only their own parts
+    changed and the assembly is someone else's, the message offers to save those parts on their own; the assembly is not written.
   - Unchanged from ADR-203: Save As and its copies, designs that are not in the vault, what counts when sparkCAD cannot be reached,
     and that SR Drawing writes no names or numbers into a model that is not checked out.
 - Deleted with it: the lists of commands that count as a change.
-- Limits: stopping the save itself (`isOperationCancelled`) is in Autodesk's API help but not proven in our Fusion; until the live
-  trial, the prompt on close and automatic saves may get through, and are then reported. The vault refuses such a file in any case
-  (ADR-202). Saving only the assembly and leaving a changed part behind is not something Fusion offers.
-- Tests: `tests/test_vault_lock.py`. Live trial in work Fusion: open.
-- Reopen if: the live trial shows a save path that cannot be stopped, or engineers want the pop-up back while editing.
+- Tried in work Fusion v2707.1.38 on scratch files, 2026-12-22 (answers made up, sparkCAD not changed):
+  - Save button and saves by script on a protected part: stopped, version unchanged, changes kept.
+  - The save itself, with the command watch off: `isOperationCancelled` stops it, version unchanged. (ADR-203 called this
+    unsupported; that was wrong.)
+  - Save on the "unsaved changes" prompt at close: stopped; Fusion then asks "Failed to save document. Close document without
+    save?", and our message follows only if the file stays open.
+  - A part changed in place, both files the engineer's: one save writes a new version of both, although Fusion does not mark the
+    assembly as changed. The part someone else's: nothing is written. Stopping only the part at the save itself stops the whole
+    save, so a save cannot leave one file out. The assembly someone else's: nothing is written either; the same part saved from its
+    own window writes only the part.
+  - A checked-out part saves as usual.
+- Limits: tried with Daniel's preferences only (Associative edit in place, timeline-based assembly reference); the "Timeless"
+  reference type has no API and was not tried. Automatic versioning and save on close are off on Daniel's PC and required off
+  (ADR-211); they go through the same save and were not tried on their own. A save through a path SR Tools does not see is
+  reported afterwards, and the vault refuses such a file in any case (ADR-202).
+- Tests: `tests/test_vault_lock.py`.
+- Reopen if: a save path turns up that cannot be stopped, or engineers want the pop-up back while editing.

@@ -51,8 +51,8 @@ part checked out until you check it in.
 window) says how it stands: `PROTECTED` and why, or checked out by you. Only the save is held: saving over a vault model works
 while it is checked out to you. A stopped save says why and offers the ways on: **Save As** (your work becomes a file of your own,
 and the next SR Drawing click gives it its own number), open the part in sparkCAD to check it out and save again, or keep
-working. To drop your changes, close the file without saving. Saving an assembly also saves each changed part in it, so it is
-stopped while one of those is someone else's. If you have the first model checked out, SR Drawing asks whether a copy takes its
+working. To drop your changes, close the file without saving. Fusion saves an assembly together with the parts changed inside it, so that save is
+stopped while one of those files is someone else's. If only your own parts changed, the message offers to save just those. If you have the first model checked out, SR Drawing asks whether a copy takes its
 place. When sparkCAD cannot be reached, a model you had out in this Fusion session can still be saved; others stay protected.
 
 An assembly always sends its parts list. Parts that count as bought only because of their part number are listed in the
