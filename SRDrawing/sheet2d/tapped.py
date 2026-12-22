@@ -1,0 +1,80 @@
+"""Tapped holes as Fusion defines them (ADR-172).
+
+A cosmetic thread is not in the STEP: the hole there is a plain bore. SR Drawing reads the tapped holes from Fusion
+(`fusion_read.tapped_holes`) and the drawing keeps them in properties['tapped'], so a drawing opened later from the vault
+still knows them. Each one: {'a', 'b': the bore's two ends (model mm, the STEP's coordinates), 'dia': the bore,
+'major', 'designation', 'class', 'length': thread length or None for the whole bore, 'drill': Fusion's tap drill or None}.
+
+A STEP hole gets its thread only where Fusion has a tapped bore on the same axis, of the same size and at the same depth;
+a thread is never guessed (DRAWING-RULES 21a). Plain Python.
+"""
+import math
+
+KEY = 'tapped'
+AXIS_TOL = 0.05     # mm off the axis
+DIA_TOL = 0.05      # mm between Fusion's bore and the STEP's
+
+
+def _sub(p, q):
+    return [p[i] - q[i] for i in range(3)]
+
+
+def _dot(p, q):
+    return sum(p[i] * q[i] for i in range(3))
+
+
+def _match(tap, holes, bores, used):
+    """The index of the STEP hole this tapped bore is, or None: the one whose bore overlaps it most."""
+    run = _sub(tap['b'], tap['a'])
+    length = math.sqrt(_dot(run, run))
+    if length < 1e-6:
+        return None
+    d = [c / length for c in run]
+    best = None
+    for i, rec in enumerate(holes):
+        if i in used or i >= len(bores) or abs(abs(_dot(rec['dir'], d)) - 1.0) > 1e-3:
+            continue
+        ends = [_sub(p, tap['a']) for p in bores[i]]
+        along = sorted(_dot(p, d) for p in ends)
+        off = _sub(ends[0], [_dot(ends[0], d) * c for c in d])
+        if _dot(off, off) > AXIS_TOL ** 2 or not (rec.get('thread') or abs(rec['dia'] - tap['dia']) <= DIA_TOL):
+            continue
+        shared = min(length, along[1]) - max(0.0, along[0])
+        if shared > 0.01 and (best is None or shared > best[0]):
+            best = (shared, i)
+    return best[1] if best else None
+
+
+def _join(features, taps):
+    """({hole index: tapped record}, how many tapped holes have no STEP hole)."""
+    found, missing = {}, 0
+    for tap in taps:
+        i = _match(tap, features.get('holes') or [], features.get('bores') or [], found)
+        if i is None:
+            missing += 1
+        else:
+            found[i] = tap
+    return found, missing
+
+
+def with_threads(features, props):
+    """The model's holes (vieweng.features3d) with Fusion's threads on them. The input is not changed."""
+    taps = (props or {}).get(KEY)
+    if not taps or not features:
+        return features
+    found, _missing = _join(features, taps)
+    holes = [dict(h) for h in features.get('holes') or []]
+    for i, tap in found.items():
+        bore = math.dist(tap['a'], tap['b'])
+        length = min(tap.get('length') or bore, bore)
+        # one record for a cut and a cosmetic thread of the same size, so both count in one callout; the pitch is in the name
+        holes[i]['thread'] = {'major': tap['major'], 'pitch': 0.0, 'length': length,
+                              'through': bool(holes[i].get('through')) and length > bore - 0.05,
+                              'designation': tap['designation'], 'class': tap.get('class') or '', 'drill': tap.get('drill')}
+    return dict(features, holes=holes)
+
+
+def unplaced(features, props):
+    """How many of Fusion's tapped holes match no hole of the model the drawing is made from."""
+    taps = (props or {}).get(KEY)
+    return _join(features, taps)[1] if taps and features else 0

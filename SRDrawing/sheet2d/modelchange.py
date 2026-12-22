@@ -112,7 +112,8 @@ def update_views(doc, step, workers=None, features=None):
             from vieweng.features3d import model_features
             features = model_features(step)
         from vieweng.holes import round_faces_of
-        partdims.build(doc, features, round_faces_of(step))
+        from .tapped import with_threads
+        partdims.build(doc, with_threads(features, doc.properties), round_faces_of(step))
     from . import weldment
     if weldment.data_of(doc.properties) is not None:      # ADR-161: new lengths and cut angles
         from vieweng.cutlist import cuts_of
@@ -129,6 +130,8 @@ def refresh_hole_notes(doc, step, features=None):
     if features is None:
         from vieweng.features3d import model_features
         features = model_features(step)
+    from .tapped import with_threads
+    features = with_threads(features, doc.properties)
     changed = []
     views = A.views_of(doc)
     for sheet in doc.sheets:
