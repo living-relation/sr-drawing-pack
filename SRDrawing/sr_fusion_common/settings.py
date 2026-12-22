@@ -15,7 +15,7 @@ def load(name, defaults, folder=None):
     path = os.path.join(folder or settings_dir(), name + '.json')
     data = dict(defaults)
     try:
-        with open(path, 'r', encoding='utf-8') as f:
+        with open(path, 'r', encoding='utf-8-sig') as f:
             saved = json.load(f)
         if isinstance(saved, dict):
             data.update({k: v for k, v in saved.items() if k in defaults})

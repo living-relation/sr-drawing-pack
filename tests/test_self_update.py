@@ -168,11 +168,17 @@ def test_in_use_waits_when_windows_does_not_answer(tmp_path):
     assert su.in_use(str(tmp_path), run=lambda cmd: (1, 'END')) is True
 
 
-def test_start_never_waits_and_skips_a_copy_without_git(pc, tmp_path, monkeypatch):
+def test_start_never_waits_and_says_at_once_when_a_pc_can_never_update(pc, tmp_path, monkeypatch):
     _hub, clone, _state = pc
     monkeypatch.setenv('LOCALAPPDATA', str(tmp_path / 'local'))
     calls = []
-    assert su.start(str(tmp_path / 'nogit' / 'SRDrawing'), popen=lambda *a, **k: calls.append(a)) == ''
+    zipped = str(tmp_path / 'zip' / 'SRDrawing')
+    text = su.start(zipped, popen=lambda *a, **k: calls.append(a))
+    assert 'downloaded as a zip' in text and su.GUIDE in text
+    assert su.start(zipped, popen=lambda *a, **k: calls.append(a)) == ''            # once a day
+    os.remove(os.path.join(su.state_dir(), su.STATE_FILE))
+    text = su.start(str(clone / 'SRDrawing'), popen=lambda *a, **k: calls.append(a), which=lambda name: None)
+    assert 'Git is not installed' in text and 'git-scm.com' in text
     assert calls == []
     assert su.start(str(clone / 'SRDrawing'), popen=lambda *a, **k: calls.append(a)) == ''
     assert len(calls) == 1 and calls[0][0][-2:] == [str(clone), str(os.getpid())]
