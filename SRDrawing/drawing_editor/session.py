@@ -1473,6 +1473,8 @@ class Session(object):
         scene['model'] = self.step is not None
         scene['model_changed'] = self.model_changed()
         scene['model_checks'] = self.model_checks()
+        from .sheetchecks import sheet_checks
+        scene['sheet_checks'] = sheet_checks(self)
         scene['units'] = self.doc.get('properties', {}).get('units') or 'mm'
         scene['company_logo'] = self._company_logo({})
         scene['units_read'] = bool(self.doc.get('properties', {}).get('units'))

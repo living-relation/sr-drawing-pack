@@ -1502,7 +1502,8 @@ function vaultPanel() {
   var v = scene.vault;
   $('vault').hidden = !v;
   var flags = ((v && v.flags) || []).concat(scene.model_checks || []);
-  $('checks-box').hidden = !flags.length;
+  var spots = scene.sheet_checks || [];
+  $('checks-box').hidden = !flags.length && !spots.length;
   var ul = $('checks');
   ul.innerHTML = '';
   // One entry for each part, its problems on one line under the name; a click finds its BOM row.
@@ -1527,6 +1528,25 @@ function vaultPanel() {
     }
     ul.appendChild(li);
   });
+  spots.forEach(function (c) {
+    var li = document.createElement('li');
+    li.className = 'find';
+    li.title = 'Show it on the sheet';
+    li.innerHTML = '<span>' + esc(c.text) + '</span>';
+    li.addEventListener('click', function () { goTo(c); });
+    ul.appendChild(li);
+  });
+}
+
+// Select the thing a check is about, on its sheet. The Checks tab stays open, so the next one is a click away.
+var GO_KIND = {dim: 'dim', hole: 'dim', text_note: 'note', weld: 'weld', rev_mark: 'rev', note_flag: 'flag', balloon: 'balloon'};
+function goTo(c) {
+  function pick() {
+    if (c.kind === 'view') { run('select_view', {id: c.id}); return; }
+    pickOnly(GO_KIND[c.kind], c.id);
+    draw();
+  }
+  if (c.sheet === scene.sheet.id) pick(); else run('set_sheet', {sheet: c.sheet}, pick);
 }
 
 // The outputs to send: filled when the dialog opens and again when the part type changes.
@@ -3141,6 +3161,7 @@ function rtOk() {
   run('place_text_note', args, function (r) {
     pickOnly('note', r.id);
     draw();
+    showTab('props', true);
     say(r.tied ? 'Note placed; its leader is tied to the model.' : 'Note placed.');
   });
 }

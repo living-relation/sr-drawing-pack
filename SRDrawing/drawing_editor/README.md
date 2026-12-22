@@ -139,7 +139,12 @@ Help text goes in a tooltip, not a paragraph.
   type for the item (`set_part_type`); the last list read is kept in `sparkcad-part-types.json` for offline use.
 - View quality: the quality every new view starts at; each view's own Quality overrides it (ADR-077).
 - Tolerance (ADR-146): select a dimension; its Tolerance box sets General, Basic, Bilateral, Limit, Symmetric,
-  Reference or an ISO 286 fit (class like H7/g6, with or without typed deviations). Command `set_dimension_tol`.
+  Reference or an ISO 286 fit (class like H7/g6, with or without typed deviations). Command `set_dimension_tol`. A plain
+  hole callout and an angle take one too; a tapped hole does not, its thread class is its fit (ADR-190).
+- Text (ADR-190): words before and after a dimension's or hole callout's value, and a line below it (`2X`, `TYP`,
+  `DEBURR`). The value itself always comes from the model. Command `set_dimension_text`.
+- Checks tab (ADR-190): also names views on top of each other and anything on the title block, tolerance block, revision
+  table, BOM table or border (`sheetchecks.py`). A click selects the item on its sheet. It never stops a save.
 - Bolt circle centerline (ADR-145): Dimensions panel > Bolt circle, click 3+ holes of a view, Enter. Right-click a
   view, dimension, note or blank sheet for its menu. Pick dots keep their screen size at any zoom.
 - Agent helpers (ADR-144): four commands for an AI agent or a script, through the same sign-in and undo.
