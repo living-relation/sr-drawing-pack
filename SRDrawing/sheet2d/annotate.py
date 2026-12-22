@@ -87,7 +87,22 @@ def iso2768_inch(cls):
 ASME_LINE = 'INTERPRET PER ASME Y14.5-2018'
 # sparkCAD part types (srdp_lifecycle.package.SEED_PART_TYPES) printed on a 3D printer get the coarse class.
 PRINTED_PART_TYPES = ('print_mjf', 'print_fff', 'printed')      # picks kept in drawings made before ADR-166
-PRINTED_WORDS = re.compile(r'\bMJF\b|\bmulti[ -]?jet\b|\bFFF\b|\bFDM\b|\bSLS\b|\bSLA\b|\b3D[ -]?print|\bPA[ -]?12\b', re.I)
+# The process note's words, as whole words in any case (handbuilt-cad DRAWING-RULES 58, its `dwg.process_kind`).
+PRINTED_WORDS = re.compile(r'(?<![A-Za-z0-9])(MJF|MULTI[\s-]?JET|FFF|FDM|SLS|SLA|3D[\s-]?PRINT(?:ED|ING)?|PA[\s-]?12|PRINTED)'
+                           r'(?![A-Za-z0-9])', re.I)
+CUT_WORDS = re.compile(r'(?<![A-Za-z0-9])(LASER|PLASMA|WATER[\s-]?JET|PUNCH(?:ED)?)(?![A-Za-z0-9])', re.I)
+# Not a flat part that is only cut: one that is also machined, and laser-cut tube (Daniel, Y7a).
+NOT_ONLY_CUT = re.compile(r'(?<![A-Za-z0-9])(MACHINED|CNC|MILLED|TURNED|TUBE|TUBING)(?![A-Za-z0-9])', re.I)
+
+
+def cut_process(process):
+    """How a flat part that is only cut is cut ('laser', 'plasma', 'waterjet', 'punch'), from its process note; else None."""
+    text = str(process or '')
+    m = CUT_WORDS.search(text)
+    if not m or PRINTED_WORDS.search(text) or NOT_ONLY_CUT.search(text):
+        return None
+    word = re.sub(r'[\s-]', '', m.group(1)).lower()
+    return 'punch' if word.startswith('punch') else word
 
 
 def units_key(units):
@@ -122,6 +137,8 @@ def block_tiers(props):
         return []               # the sheet metal block has no rows by decimals (ADR-158)
     if tiers:
         return normalize_tiers(tiers)
+    if uses_cut_block(props):
+        return []
     if not props.get('units') or uses_iso2768(props):
         return []
     return [dict(t) for t in DEFAULT_TIERS.get(units_key(props.get('units')), [])]
@@ -136,10 +153,16 @@ def iso2768_class(props):
     return 'c' if pt in PRINTED_PART_TYPES or pt.startswith('print_') else 'm'
 
 
+def uses_cut_block(props):
+    """True for a flat part that is only cut (Daniel, Y7a; ADR-168): its size across the thinnest way is known, and it has
+    no tiers of its own. With no size known the machined rows stay, never a guessed thickness."""
+    return bool(cut_process(props.get('process')) and props.get('thin_mm') and not props.get('tol_tiers'))
+
+
 def uses_iso2768(props):
     """True when the block prints ISO 2768: a metric drawing, or an inch drawing of a 3D-printed part (ADR-168), with
     no tiers of its own."""
-    if not props.get('units') or props.get('tol_tiers'):
+    if not props.get('units') or props.get('tol_tiers') or uses_cut_block(props):
         return False
     return units_key(props.get('units')) == 'mm' or iso2768_class(props) != 'm'
 
@@ -177,6 +200,12 @@ def block_text(props):
         block = weldment_block(props)
     if block is not None:       # a sheet metal part has its own block, by cutting process (ADR-158)
         return block
+    if uses_cut_block(props):   # the sheet metal block without its bend rows
+        from .gauges import sheet_tol_block
+        text = sheet_tol_block(props.get('units'), props['thin_mm'], cut_process(props['process']), bends=False)
+        if props.get('tol_angle') not in (None, ''):    # an angle the engineer set still prints
+            text = text.replace(ASME_LINE, '  ANGLES \u00b1%s\u00b0\n' % fmt_tol_value(float(props['tol_angle']), False) + ASME_LINE)
+        return text
     inch = units_key(props.get('units')) == 'in'
     if uses_iso2768(props):
         cls = iso2768_class(props)

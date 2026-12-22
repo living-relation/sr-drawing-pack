@@ -279,8 +279,9 @@
   - Old experiments only: 15 scripts under `research/` import its drawing engine or run in its Python. They are records; archive them or let them stop working.
   - Not ported, decide each: printed parts list (rule 41), detail views of small features (47, 48, 68-73), redline old-against-new PDF, install-step sheets.
   - Pick: pull in the first three (rules text, lock script, skill), leave the rest.
-- 2026-12-21 (ADR-168): handbuilt-cad picks the printed-part block only from the word `printed`; here the PROCESS note decides (ADR-166). Handoff sent to handbuilt-cad 2026-12-22; sync its answer. Which block a cut-only flat part gets is question Y7.
+- 2026-12-22 (Later): a balloon's leader can cross its view's SCALE text (live tube frame, item 5). The balloon keeps clear of the text, its leader does not.
 - 2026-12-22 (Later): tolerance blocks for routed sheet, molded parts, soft goods and cables. They print the machined block today; they need a cited standard or Daniel's numbers, and start in handbuilt-cad.
+- 2026-12-22 (Later): the text of a short vertical dimension (.250 on a thin plate, sheet 1) sits on its own dimension line.
 - 2026-12-22 (ADR-172, Later): a cosmetic tapped hole has its callout but no thread symbol (the thin 3/4 circle) in the views; a cut one has it.
 - 2026-12-22 (ADR-172, Later): the end view of a hole with a cut (modeled) thread shows a stray piece of arc below the hole.
 - 2026-12-22 (Later, ADR-174): a design whose only content is one imported STEP part is an assembly holding one part (ASY + PRT number, assembly drawing). Treat it as the one part it is; the design's own file is then the part.

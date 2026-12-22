@@ -172,9 +172,13 @@ def material_line(r, units, override=False):
     return '%s (%s \u00b1%s) %s\n%s' % (r['name'], _thickness(r, units), tol_text(r['tol'], units), m['name'], m['spec'])
 
 
-def sheet_tol_block(units, t_mm, cut, long_bends=False):
+def sheet_tol_block(units, t_mm, cut, long_bends=False, bends=True):
     """The sheet metal tolerance block: replaces the decimal and ISO 2768 rows. The cut row follows the cutting process
-    and the thickness; with no process picked yet it says so and gives no number."""
+    and the thickness; with no process picked yet it says so and gives no number. bends=False: a flat part
+    that is only cut has no bend rows. With no unit read there are no length rows (handbuilt-cad DRAWING-RULES 58)."""
+    angle = '  BEND ANGLES %s' % ('\u00b12\u00b0' if long_bends else '\u00b11\u00b0')
+    if not units:
+        return '\n'.join(['UNITS NOT SET: SEE MODEL', 'SHEET METAL TOLERANCES:'] + ([angle] if bends else []) + [ASME_LINE])
     thick = t_mm is not None and t_mm > THIN_LIMIT_IN * IN + 1e-9
     cut_t, bend, multi = (.015, .025, .040) if thick else (.005, .015, .030)
     mm = units_of(units) == 'mm'
@@ -185,14 +189,15 @@ def sheet_tol_block(units, t_mm, cut, long_bends=False):
         return '\u00b1' + tol_text(v, 'in')
     limit = ('T %s %.1f' % ('>' if thick else '\u2264', THIN_LIMIT_IN * IN)) if mm else \
         'T %s .13' % ('>' if thick else '\u2264')
-    lines = ['DIMENSIONS ARE IN %s' % ('MILLIMETERS' if mm else 'INCHES')] if units else []
+    lines = ['DIMENSIONS ARE IN %s' % ('MILLIMETERS' if mm else 'INCHES')]
     lines.append('SHEET METAL TOLERANCES (%s):' % limit)
     if cut in CUT_PROCESSES:
         lines.append(('  CUT FEATURES (%s)' % cut.upper()).ljust(29) + f(max(cut_t, CUT_PROCESSES[cut])))
     else:
         lines.append('  CUT FEATURES: CUTTING PROCESS NOT SET')
-    return '\n'.join(lines + ['  BEND TO EDGE, HOLE, BEND   %s' % f(bend), '  ACROSS 3 OR MORE BENDS     %s' % f(multi),
-                              '  BEND ANGLES %s' % ('\u00b12\u00b0' if long_bends else '\u00b11\u00b0'), ASME_LINE])
+    if bends:
+        lines += ['  BEND TO EDGE, HOLE, BEND   %s' % f(bend), '  ACROSS 3 OR MORE BENDS     %s' % f(multi), angle]
+    return '\n'.join(lines + [ASME_LINE])
 
 
 def bend_allowance(angle_deg, r, t, k):
