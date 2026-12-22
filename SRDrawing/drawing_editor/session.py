@@ -11,8 +11,9 @@ import tempfile
 
 from sheet2d.commands import execute
 from sheet2d.drawingfile import numbered_path
-from sheet2d import stampmap
+from sheet2d import family, stampmap
 from sheet2d.model import DrawingDocument, layout_bom
+from sheet2d.formats import template_for
 from sheet2d.scene import build_scene
 from sheet2d.viewsheet import project_display, scale_label, register_view_geometry, view_geometry
 
@@ -325,7 +326,7 @@ class Session(object):
         done = []
         for sheet in doc.get('sheets') or []:
             for el in links.views(sheet):
-                if only is not None and el['id'] != only:
+                if only is not None and el['id'] not in only:
                     continue
                 key = el.get('geom')
                 geom = view_geometry(key)
@@ -455,7 +456,9 @@ class Session(object):
         letter = (str(a.get('letter') or '').strip().upper()) or next_letter(_used_letters(drawing))
         args = {'sheet': a.get('sheet') or self.sheet_id, 'kind': 'section', 'parent': parent['id'],
                 'cut': a.get('cut'), 'letter': letter, 'label': 'Section %s-%s' % (letter, letter),
-                'flip': bool(a.get('flip')), 'x': cx, 'y': cy, 'w': 1.0, 'h': 1.0}
+                'flip': bool(a.get('flip')), 'x': cx, 'y': cy, 'w': 1.0, 'h': 1.0,
+                'scale': scale_label(links._shown_scale(doc, _ps, parent)),       # as its parent (ADR-209)
+                'style': parent.get('style'), 'quality': parent.get('quality')}
         if a.get('mark'):
             args['mark'] = a['mark']
         out = execute(doc, 'place_view', args)
@@ -527,20 +530,51 @@ class Session(object):
         el['y'] = round(cy - float(el['h']) / 2.0, 4)
         return doc, out['result']
 
+    def _rescaled(self, doc, result):
+        """After a scale change: details are drawn again at their new scale (ADR-165)."""
+        if any(el.get('kind') == 'detail' for s in doc.get('sheets') or [] for el in links.views(s)):
+            doc = _reanchored(doc)          # their circles on the parent first
+            self._sync_sections(doc)
+        return doc, result
+
+    def _real_threads(self, doc, vid, on):
+        """A section's switch goes to its details and the sections cut from it too (ADR-209)."""
+        ids = [vid]
+        for i in ids:
+            ids += [el['id'] for s in doc.get('sheets') or [] for el in links.views(s) if el['id'] not in ids
+                    and (family.driver_of(el) == i or (el.get('kind') == 'detail' and el.get('parent') == i))]
+        result = None
+        for i in ids:
+            _s, el = links.find_view(doc, i)
+            out = execute(doc, 'add_detail_view' if el.get('kind') == 'detail' else 'place_view',
+                          {'id': i, 'real_threads': on})
+            doc, result = out['document'], result or out['result']
+        self._sync_sections(doc)
+        return doc, result
+
+    def _project(self, doc, vid, side):
+        """A projected view, shown as its parent is (ADR-209)."""
+        _s, parent = links.find_view(doc, vid)
+        look = {k: parent.get(k) for k in ('style', 'quality')}
+        return links.project_view(doc, vid, side, lambda name, key=None: self.make_geometry(
+            name, key, dict(NEW_VIEW_FRAME, **look)))
+
     def _set_view_display(self, a):
-        """One view's display mode and quality; its lines are made again to match. Undo puts
-        the old lines back."""
+        """One view's display mode and quality, and with it the views that follow it (ADR-209); their lines are
+        made again to match. Undo puts the old lines back."""
         kept = {}
 
         def change(doc):
             out = execute(doc, 'set_view_style', a)
             doc = out['document']
-            if out['result']['update_needed']:
-                _s, el = links.find_view(doc, a['id'])
-                self._own_geometry(doc, el)
-                kept[el['geom']] = view_geometry(el['geom'])
+            due = out['result']['redraw']
+            if due:
+                for vid in due:
+                    _s, el = links.find_view(doc, vid)
+                    self._own_geometry(doc, el)
+                    kept[el['geom']] = view_geometry(el['geom'])
                 try:
-                    self._sync_views(doc, only=a['id'])
+                    self._sync_views(doc, only=due)
                 except Exception:  # the view keeps its old display and its old lines, which match it
                     for key, geom in kept.items():
                         if geom is not None:
@@ -824,13 +858,14 @@ class Session(object):
         if name == 'set_section':
             return self._edit(lambda d: self._set_section(d, a))
         if name == 'project_view':
-            made = self._edit(lambda d: links.project_view(d, a['id'], a['side'], self.make_geometry))
+            made = self._edit(lambda d: self._project(d, a['id'], a['side']))
             self.selected_view = made
             return {'id': made}
         if name == 'set_sheet_scale':
-            return self._edit(lambda d: links.set_sheet_scale(d, a.get('sheet') or self.sheet_id, a['scale']))
+            return self._edit(lambda d: self._rescaled(*links.set_sheet_scale(d, a.get('sheet') or self.sheet_id,
+                                                                              a['scale'])))
         if name == 'set_view_scale':
-            return self._edit(lambda d: links.set_view_scale(d, a['id'], a['scale']))
+            return self._edit(lambda d: self._rescaled(*links.set_view_scale(d, a['id'], a['scale'])))
         if name == 'add_sheet':
             made = self._edit(links.add_sheet)
             self.sheet_id = made
@@ -847,8 +882,7 @@ class Session(object):
             _s, el = links.find_view(self.doc, a['id'])
             if el.get('kind') not in ('detail', 'section'):
                 raise ValueError('Show real threads is for detail and section views')
-            cmd = 'add_detail_view' if el.get('kind') == 'detail' else 'place_view'
-            return self._engine(cmd, {'id': a['id'], 'real_threads': bool(a.get('on'))})
+            return self._edit(lambda d: self._real_threads(d, a['id'], bool(a.get('on'))))
         if name == 'set_view_options' and 'small_part_pct' in a:
             return self._set_view_options(a)
         if name == 'new_rev_info':
@@ -1580,7 +1614,7 @@ class Session(object):
             frames.append({
                 'id': el['id'], 'label': el.get('label') or el['id'], 'kind': el.get('kind') or 'standard',
                 'x': float(el['x']), 'y': float(el['y']), 'w': float(el['w']), 'h': float(el['h']),
-                'name': links.view_name(el), 'link': links.link_of(el),
+                'name': links.view_name(el), 'link': links.link_of(el), 'follows': family.driver_of(el),
                 'sides': links.projectable_sides(el, projection),
                 'style': style, 'quality': quality,
                 'real_threads': bool(el.get('real_threads')),
@@ -1616,6 +1650,8 @@ class Session(object):
         scene['owner'] = self._owner()
         scene['units_read'] = bool(self.doc.get('properties', {}).get('units'))
         scene['projection'] = projection
+        scene['scale_box'] = _scale_box_of(template_for(DrawingDocument.from_dict(self.doc), sheet.get('size') or 'B',
+                                                       continuation=sheet is not self.doc['sheets'][0]))
         scene['file'] = {'path': self.path or '', 'name': os.path.basename(self.path) if self.path else '',
                          'dirty': self.dirty}
         scene['exports'] = dict(self.exports)
@@ -1634,6 +1670,12 @@ class Session(object):
         scene['access'] = self.access.state() if self.access is not None else None
         scene['result'] = result
         return scene
+
+
+def _scale_box_of(template):
+    """[x, y, w, h] (sheet mm) of a format's SCALE box, or None."""
+    return next(([float(b[k]) for k in ('x', 'y', 'w', 'h')] for b in template.get('boxes') or []
+                 if b.get('field') == 'scale'), None)
 
 
 def _section_info(el):

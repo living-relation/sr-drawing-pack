@@ -1058,7 +1058,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   DRAWN and APPROVED BY boxes, no CHECKED box. He also asked for saved templates that always get used.
 - Decision:
   - Sheet 1 bottom row: SCALE, UNITS, SIZE, SHEET, DRAWN, APPROVED BY. Each sign-off box shows initials then the
-    date. DRAWN comes from Rev A's BY and date; APPROVED BY is stamped by the vault from the approver's IAP login at
+    date (since ADR-209 the drawn date has its own DATE box again). DRAWN comes from Rev A's BY and date; APPROVED BY is stamped by the vault from the approver's IAP login at
     release (ADR-082) and stays blank on drafts. The DATE box leaves the default format (the field stays for formats
     that want it). The projection box's label is PROJECTION, so "3RD ANGLE" prints once.
   - The company row starts with a logo box (52 mm on size B). A logo set without a position fits that box, keeps
@@ -3656,3 +3656,29 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Checked: 1,440 combinations of process, material, unit and thickness print the same text as handbuilt-cad 0096.
 - Tests: `tests/test_process_blocks.py`, `tests/test_cut_only_block.py`. Pictures: `renders/2026-12-22-process-blocks/`.
 - Reopen if: handbuilt-cad changes rule 58.
+
+## ADR-209: A parent view drives its children; each sheet has its own scale; DATE is back in the title block (2026-12-22, Daniel in words; amends ADR-037, ADR-077, ADR-097)
+- Context: Daniel, on two marked-up screenshots: "parent view drives the children, always. children scale did not change when i edited the
+  parent scale - it must. children can be "orphaned" from parent views, allowing them to behave as fully independent, separate
+  drawing views"; "child views must match parent view Display settings"; "I need to be able to change the sheet scale per sheet. if
+  sheet scale changes, all views on that sheet must change with it, respectively (larger or smaller in the same number of steps)";
+  "ADD DATE TO THIS ROW. MAKE DRAWN AND APPROVED SMALLER TO FIT". His title block said 5:1 while the front view was at 2:1.
+- Decision:
+  - A child is a projected view or a section. It always shows its parent's scale, mode and quality, on any sheet. Its own
+    controls are grey and say which view it follows. Break link makes it independent (a section keeps its cut line).
+  - A new projected view or section starts as its parent, no longer at the drawing's View quality.
+  - A detail draws its parent's lines; its scale stays its own and moves the same number of steps as its parent's.
+  - Real threads on a section goes to the details and sections made from it.
+  - A sheet's scale is that sheet's only. Every view on it moves the same number of steps on the standard list; a scale that is
+    not on the list, or would leave it, changes by the same factor.
+  - The scale of the sheet's main view (the one that drives the others, or the only straight-on one) is the sheet's scale, so the
+    title block always agrees with it. The 3D view then keeps its size and prints its own scale.
+  - Double-click SCALE in the title block opens that sheet's scale.
+  - Views stay where they are when a scale changes (ADR-037).
+  - The title row ends DRAWN BY (initials), APPROVED BY (initials and date, stamped at release), DATE (the day it was drawn).
+- Rejected: a child that may differ until the next change of its parent ("always"); moving children closer or apart by themselves.
+- Limit: a drawing saved before this keeps its views as they were until its parent view or sheet scale is changed once.
+- With handbuilt-cad first, then here: values centered in the dimension line, extension lines from the feature, no balloons on the first
+  3D view, the 3RD ANGLE box under the tolerances (handoff of 2026-12-22, BACKLOG).
+- Tests: `tests/test_view_family.py`, `tests/test_title_block_signoff.py`. Pictures: `renders/2026-12-22-parent-views/`.
+- Reopen if: engineers want one child at another scale while it still lines up with its parent.

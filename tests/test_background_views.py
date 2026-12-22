@@ -112,6 +112,7 @@ def test_a_display_change_keeps_the_old_lines_until_the_new_ones_land(tmp_path):
     ses, lock = _session(tmp_path)
     try:
         with lock:
+            ses.command('break_link', {'id': 'v_right'})
             ses.command('set_view_display', {'id': 'v_right', 'style': 'wireframe'})
             key = _view(ses, 'v_right')['geom']
             assert view_geometry(key)['style'] == 'visible' and ses.views.busy()

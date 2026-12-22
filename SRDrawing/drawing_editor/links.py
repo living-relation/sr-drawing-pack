@@ -10,7 +10,8 @@ A view's projection link lives on its view element:
 
 - Children follow their parent when it moves; grandchildren follow too.
 - A linked left / right child dragged directly slides only left-right; a top / bottom child only up-down.
-- break_link frees a child. A free view moves anywhere and can make its own projected views.
+- A child shows its parent's scale, display mode and quality (sheet2d.family, ADR-209); so does a section.
+- break_link frees a child: it moves anywhere, has its own scale and display and can make its own projected views.
 - Deleting a parent leaves its children on the sheet as free views.
 - A sheet or view scale change keeps every view centre where it was. Overlaps are for the user to fix.
 - Sheet 1 carries the full title block and cannot be removed.
@@ -20,6 +21,7 @@ side (the top view below the front, the right view left of it).
 """
 import copy
 
+from sheet2d import family
 from sheet2d.annotate import scale_value
 from sheet2d.commands import execute
 from sheet2d.model import DrawingDocument, projection_of, resolved_view, sheet_scale
@@ -139,7 +141,7 @@ def drag_view(doc, vid, dx, dy):
 def break_link(doc, vid):
     doc = copy.deepcopy(doc)
     _sheet, el = find_view(doc, vid)
-    el['link'] = dict(FREE)
+    family.orphan(el)
     return doc, {'id': vid}
 
 
@@ -193,12 +195,11 @@ def project_view(doc, vid, side, make_geometry=None):
     if name is None:
         raise ValueError('a projected view is made from a view that looks along one direction; '
                          'isometric and trimetric views have none')
-    from sheet2d.engines import display_of, default_quality
+    from sheet2d.engines import display_of
     key = _lines_for(doc, name)
-    if key is not None and make_geometry is not None and \
-            display_of(view_geometry(key))[1] != default_quality(doc.get('properties')):
-        # A new view starts at the drawing's View quality (ADR-077): with the model, lines at another quality
-        # are made again; without it the view reuses them and says which quality they have.
+    if key is not None and make_geometry is not None and display_of(view_geometry(key)) != display_of(parent):
+        # A child is shown as its parent is (ADR-209): with the model, lines for another display are made again;
+        # without it the view reuses them and says what they show.
         key = make_geometry(name, _free_key(doc, name)) or key
     elif key is None and make_geometry is not None:
         key = make_geometry(name)

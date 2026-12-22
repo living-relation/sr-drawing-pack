@@ -103,9 +103,10 @@ def default_template(size='B', continuation=False):
         box('units', x0 + 26 * scale, y0 + 8 * scale, 20 * scale, block_h - 42 * scale, 'units', 'UNITS'),
         box('size', x0 + 46 * scale, y0 + 8 * scale, 20 * scale, block_h - 42 * scale, 'size', 'SIZE'),
         box('sheet', x0 + 66 * scale, y0 + 8 * scale, 26 * scale, block_h - 42 * scale, 'sheet', 'SHEET'),
-        box('drawn', x0 + 92 * scale, y0 + 8 * scale, 43 * scale, block_h - 42 * scale, 'drawn', 'DRAWN BY'),
-        box('approved', x0 + 135 * scale, y0 + 8 * scale, block_w - 135 * scale, block_h - 42 * scale, 'approved',
-            'APPROVED BY'),
+        # Initials, initials and approval date (stamped at release), the day it was drawn (Daniel 2026-12-22, ADR-209).
+        box('drawn', x0 + 92 * scale, y0 + 8 * scale, 25 * scale, block_h - 42 * scale, 'drawn', 'DRAWN BY'),
+        box('approved', x0 + 117 * scale, y0 + 8 * scale, 34 * scale, block_h - 42 * scale, 'approved', 'APPROVED BY'),
+        box('date', x0 + 151 * scale, y0 + 8 * scale, block_w - 151 * scale, block_h - 42 * scale, 'date', 'DATE'),
         box('source', x0, y0, 140 * scale, 8 * scale, 'source', 'SOURCE'),
         box('angle', x0 + 140 * scale, y0, block_w - 140 * scale, 8 * scale, 'angle', ''),
         box('tol', x0 - tol_w, y0, tol_w, block_h, 'tol', 'BLOCK TOLERANCE'),
@@ -185,12 +186,21 @@ def field_text(field, info, sheet_no=1, n_sheets=1, static=''):
         return info.get('tol') or ''
     if field == 'logo':
         return static or COMPANY_NAME       # the owner's name (with_owner); the drawing code skips it beside a picture
+    if field == 'date':
+        return str(info.get('date') or info.get('drawn_date') or '')
+    if field == 'drawn' and info.get('has_date_box'):
+        return str(info.get('drawn') or '').strip()
     if field in ('drawn', 'approved'):
-        # Initials, then the date they signed.
+        # Initials, then the date they signed. A format with a DATE box shows the drawn date there.
         who = str(info.get(field) or '').strip()
         when = str(info.get(field + '_date') or '').strip()
         return ('%s  %s' % (who, when)).strip() if who else ''
     return str(info.get(field) or '')
+
+
+def _with_date_box(template, info):
+    """`info` for a format that has a DATE box: DRAWN BY then shows the initials alone."""
+    return dict(info or {}, has_date_box=any(b.get('field') == 'date' for b in template.get('boxes') or []))
 
 
 def add_box(template, field='static', label='NOTE', x=20, y=20, w=40, h=12, text=''):
@@ -499,6 +509,7 @@ def template_svg(template, info=None, sheet_no=1, n_sheets=1):
     logo = template.get('logo')
     if logo:
         parts.append(_logo_svg(logo, height))
+    info = _with_date_box(template, info)
     for box in template.get('boxes') or []:
         x, y, w, h = float(box['x']), float(box['y']), float(box['w']), float(box['h'])
         top = height - (y + h)
@@ -525,6 +536,7 @@ def template_svg(template, info=None, sheet_no=1, n_sheets=1):
 
 def draw_template(sheet, template, info, sheet_no, n_sheets):
     """Draw the format onto a sheet canvas. Coordinates are millimetres, origin bottom left."""
+    info = _with_date_box(template, info)
     groups = {}
     for box in template.get('boxes') or []:
         groups.setdefault('tol' if box.get('field') == 'tol' else 'title', []).append(box)
