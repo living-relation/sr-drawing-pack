@@ -119,6 +119,15 @@ def test_write_failure_is_reported_per_component():
     assert [p[0] for p in probs] == ['Bracket'] and comps['r'].partNumber == 'ASY-0005'
 
 
+def test_fusion_is_made_to_ask_to_save_after_a_number_is_written():
+    design = fake_design()
+    note = lambda: design.rootComponent.attributes.itemByName(lf.ATTR_GROUP, 'numbers_written')
+    lf.write_numbers(design, {})
+    assert note() is None
+    lf.write_numbers(design, {'b': 'PRT-0005'})
+    assert note() is not None
+
+
 class Silent(Comp):
     """A component that takes the write without error but keeps its old number."""
 

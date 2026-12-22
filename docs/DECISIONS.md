@@ -3460,3 +3460,26 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     writes it back into Fusion. A linked part is still numbered in its own design.
 - Tests: `tests/test_xq_hardware.py`, `tests/test_file_names.py`.
 - Reopen if: an engineer renames a part on purpose to take its vault number away and it comes back.
+
+## ADR-197: Fusion asks to save after SR Drawing writes a number (2026-12-22, Claude Code; found on the frame ASY-0008; continues ADR-169 and ADR-196)
+- Context: Fusion does not count a written Part Number or Description as a change. Measured in work Fusion: the design is "not
+  modified" after a number is written, and is modified after an attribute is added; once the design is saved the number stays. So an
+  engineer who clicked SR Drawing and closed Fusion was never asked to save, and the new numbers were gone.
+- Decision:
+  - After a number or description is written, SR Drawing leaves a note (an attribute) on the design, so Fusion asks to save on
+    closing.
+  - A description typed or gone in Fusion no longer counts as a changed model: the frame's STEP files differed only in that, and
+    the editor asked to draw every view again. A drawing saved before this without a description asks once more.
+  - Checks names a changed model once: the bar with Update views, no second line under Problems.
+  - Open and From vault ask about unsaved changes once a drawing is picked, not before.
+- Tests: `tests/test_lifecycle_flow.py`, `tests/test_same_model_keeps_letter.py`; the frame saved, closed and opened again in work Fusion.
+- Reopen if: Fusion starts to count these fields itself.
+
+## ADR-198: An outline of a near part is never pulled back to a far one (2026-12-22, Claude Code; found on the AOI in work Fusion; continues ADR-193 and ADR-196)
+- Context: after ADR-196 the AOI's handle in the RIGHT view still missed 11 mm of its top edge. The box has two handles, one behind
+  the other. Outline pieces are joined where their ends meet on paper, and the joined point kept only one place in the model:
+  the far handle's. The near piece then ran from the back of the box to the front and counted as hidden.
+- Decision: where two pieces meet on paper but not in the model, both ends stay. Pieces are joined in the same order as before. Saved
+  views, details, sections and exploded views from before are drawn again.
+- Tests: `tests/test_gap_join.py`.
+- Reopen if: an outline still breaks where two parts lie behind each other.

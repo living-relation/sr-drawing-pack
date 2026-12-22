@@ -36,6 +36,8 @@ fields from file properties and the signed-in user's initials.
 - The mount was the hardware card (ADR-193). The handle was not: a screw behind it, inside the box, took the edge away (ADR-196).
 - After ADR-196, front, right, left and top of FH-201, the mount and FH-200: the same lines as before. AOI on the work PC: RIGHT
   view gains 46 mm of lines, the handle's lower edge runs whole (114 to 217 mm, before 114 to 115 and 152 to 217).
+- ADR-198: the handle's top edge missed 11 mm (two handles behind each other). Work PC after: whole, with both ends closed; RIGHT gains
+  35 mm of lines, FRONT 12 mm. FH-201, the mount and FH-200, 5 views each: total line length the same within 1 mm.
 
 ## 2026-12-22 · FH-200, AOI · balloons on sections and details, detail speed (ADR-188, ADR-189)
 - Work PC, engine XQ, exact, visible (one detail of each set also hidden dashed), fresh caches. Old code `68ba6ea`, new `4ee696e`.

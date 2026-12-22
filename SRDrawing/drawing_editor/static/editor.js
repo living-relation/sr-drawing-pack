@@ -1696,7 +1696,7 @@ function openVault() {
     vaultInside();
     vaultMessage(v.blocked.length ? 'This cannot be saved to the vault yet. ' + (v.rename ? v.rename + '.' :
       'Fix it in Fusion, save the design, then click SR Drawing again.') + '\n' + v.blocked.slice(0, 5).join('\n') +
-      (v.blocked.length > 5 ? '\nand ' + (v.blocked.length - 5) + ' more, in the Checks tab' : '') : '', true);
+      (v.blocked.length > 5 ? '\nThe rest is in the Checks tab' : '') : '', true);
     vaultBusy(false);
     if (!$('vault-dialog').open) $('vault-dialog').showModal();
   });
@@ -1846,8 +1846,11 @@ $('sm-ok').addEventListener('click', function () {
 // ---- Open from vault (T4a, ADR-112): check out of sparkCAD, download, open here ----
 var ov = {items: [], pick: '', ask: 0};
 
+function leaveUnsaved() {        // asked once another drawing is picked, not before the engineer has looked
+  return !scene.file.dirty || window.confirm('This drawing has changes that are not saved. Open another anyway?');
+}
+
 function openFromVaultDialog() {
-  if (scene.file.dirty && !window.confirm('This drawing has changes that are not saved. Open another anyway?')) return;
   var mine = ++ov.ask;
   ov.items = [];
   ov.pick = '';
@@ -1886,7 +1889,7 @@ function ovList() {
 
 function openFromVault() {
   var number = ov.pick;
-  if (!number) return;
+  if (!number || !leaveUnsaved()) return;
   $('open-vault-dialog').close();
   say('Opening ' + esc(number) + ' from the vault&hellip;');
   run('open_from_vault', {part_number: number}, function (r) { say(esc(r.vault.message)); });
@@ -1924,8 +1927,9 @@ function save() {
 $('save').addEventListener('click', save);
 $('save-as').addEventListener('click', saveAs);
 $('open').addEventListener('click', function () {
-  if (scene.file.dirty && !window.confirm('This drawing has changes that are not saved. Open another anyway?')) return;
-  browse('open', function (path) { run('open', {path: path}, function (r) { say('Opened ' + esc(r.path)); }); });
+  browse('open', function (path) {
+    if (leaveUnsaved()) run('open', {path: path}, function (r) { say('Opened ' + esc(r.path)); });
+  });
 });
 $('pdf').addEventListener('click', function () {
   run('export_pdf', {}, function (r) {
