@@ -588,7 +588,7 @@ class HttpVault(object):
         return sorted(out, key=lambda i: i['number'])
 
     def descriptions(self):
-        """{part number: description} of every item, as sparkCAD's data cards have them (ADR-214). Reads only."""
+        """{part number: description} of every item, as sparkCAD's data cards have them (ADR-216). Reads only."""
         answer = self._rpc('scad_bundles', {'p_query': ''})
         if not isinstance(answer, list):
             raise _odd_answer('no item list')

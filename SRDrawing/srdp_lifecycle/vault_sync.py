@@ -1,4 +1,4 @@
-"""sparkCAD's data card drives Fusion (ADR-214): where an item's description in sparkCAD differs from the one in Fusion, the
+"""sparkCAD's data card drives Fusion (ADR-216): where an item's description in sparkCAD differs from the one in Fusion, the
 Fusion file follows. Plain Python; the writing is the Rename step's (lifecycle_fusion.rename_part)."""
 from . import naming, part_numbers
 from .vault_client import VaultError

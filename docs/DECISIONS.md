@@ -3757,7 +3757,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: engineers share one Windows login (then a sign-in per person at each start is needed again), or the platform sets a
   session time limit that makes the password come back too often.
 
-## ADR-214: sparkCAD's description drives the Fusion file (2026-12-22, Daniel in words; continues ADR-169, ADR-210)
+## ADR-216: sparkCAD's description drives the Fusion file (2026-12-22, Daniel in words; continues ADR-169, ADR-210)
 - Context: Daniel: "every file must have it's properties, filename, and description and PN updateable by the vault so everything can
   sync. there needs to be checks for these." Before this, a description only went from Fusion to sparkCAD, at Save to vault, and a
   part number or description Fusion refused to take (a shared part number, ADR-210) was a note, not a stop.

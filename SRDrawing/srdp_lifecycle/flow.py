@@ -332,7 +332,7 @@ LINKED_NO_NUMBER = ('a linked part with no vault number yet. Open its own design
 def vault_blockers(work):
     """What in the Fusion model stops Save to vault, one line each; [] when it can go: file names (ADR-090) and made
     parts with no material (ADR-201), a name or description that differs from sparkCAD's and a part number Fusion would not
-    take (ADR-214)."""
+    take (ADR-216)."""
     records = part_numbers.with_name_fields(work.get('records') or [])
     linked = {r.get('id') for r in records if r.get('is_linked') and part_numbers.classify(r)['blank']}
     return ['%s: %s' % (p['component'], LINKED_NO_NUMBER if p['id'] in linked else p['problem'])
