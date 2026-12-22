@@ -20,7 +20,7 @@ import re
 import shutil
 
 from . import handover as ho
-from . import package, part_numbers, preflight, stepcopy, vault_client
+from . import naming, package, part_numbers, preflight, stepcopy, vault_client
 from .vault_client import VaultError, VaultUnavailable, sha256_file
 
 LINKED_PROBLEM = 'linked component: open its own design to number it'
@@ -177,7 +177,8 @@ def inside_rows(work, client):
                 state = 'same' if mine and model_fingerprint(mine) == model_fingerprint(theirs) else 'changed'
             except (VaultError, OSError, TypeError) as e:
                 state, problem = 'changed', problem or 'could not be compared with sparkCAD (%s)' % _first_line(e)
-        out.append({'number': row['number'], 'description': row['description'], 'state': state, 'problem': problem})
+        out.append({'number': row['number'], 'description': row['description'] or row.get('name') or '',
+                    'state': state, 'problem': problem})
     return out
 
 
@@ -266,7 +267,8 @@ def _first_line(e):
 
 def flags(work):
     """What the editor shows the engineer: check problems, numbering problems and vault notes, one line each."""
-    out = ['%s: %s%s' % (p['component'], 'warning: ' if p.get('level') == preflight.WARN else '', p['problem'])
+    out = [t for t in [rename_note(work)] if t]
+    out += ['%s: %s%s' % (p['component'], 'warning: ' if p.get('level') == preflight.WARN else '', p['problem'])
            for p in work.get('checks') or []]
     out += ['%s: %s' % tuple(p) for p in work.get('number_problems') or []]
     out += [n for n in [work.get('vault_note')] if n]
@@ -297,6 +299,15 @@ def name_problems(work):
     """The Fusion file names that stop Save to vault (ADR-090), one line each; [] when it can go."""
     records = part_numbers.with_name_fields(work.get('records') or [])
     return ['%s: %s' % (p['component'], p['problem']) for p in preflight.name_blockers(records)]
+
+
+def rename_note(work):
+    """The one line that fixes every file name SR Drawing can rename itself (ADR-169), or '' when there is none."""
+    n = len(naming.proposals(part_numbers.with_name_fields(work.get('records') or [])))
+    if not n:
+        return ''
+    return 'To fix %s in one go, click SR Drawing in Fusion again and press Rename' % (
+        'this file name' if n == 1 else 'these %d file names' % n)
 
 
 def handover_record(work):

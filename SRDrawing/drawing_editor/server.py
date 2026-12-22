@@ -10,6 +10,7 @@
 --sample   the engine's two-sheet sample drawing, to try the editor
 --open     open the page (the add-in passes this): a browser tab, or an app window with no address bar, as the
            editor-window setting says (ADR-076; set on the page, kept in %APPDATA%\\SRDrawing\\editor.json)
+--wait-page  the page SR Drawing opened while the drawing was made (ADR-195): it turns into the editor.
 --port     default 8770. A busy port is refused; with --open a free port is picked instead.
 
 With --open the server ends by itself once its page is closed (`PageWatch`, ADR-159), so nothing keeps running from
@@ -333,6 +334,7 @@ def main(argv=None):
     ap.add_argument('--sample', action='store_true')
     ap.add_argument('--out', help='folder for exports when the drawing has no file yet')
     ap.add_argument('--open', action='store_true')
+    ap.add_argument('--wait-page', help='the window that shows this drawing being made; it turns into the editor')
     ap.add_argument('--port', type=int, default=DEFAULT_PORT)
     args = ap.parse_args(argv)
     ses = session_from_args(args, sign_in_gate())
@@ -354,7 +356,8 @@ def main(argv=None):
     if args.drawing and args.fusion:
         ses._remember(editor={'port': httpd.server_address[1], 'token': token})
     if args.open:
-        print('Opened as: %s' % open_editor_page(url))
+        from waitpage import hand_on
+        print('Opened as: %s' % ('the waiting window' if hand_on(args.wait_page, url) else open_editor_page(url)))
         ses.open_web = open_web_page
         threading.Thread(target=end_when_closed, args=(httpd, ses), daemon=True).start()
     try:

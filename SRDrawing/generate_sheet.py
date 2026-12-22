@@ -12,6 +12,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
+import waitpage  # noqa: E402
 from sheet2d.commands import execute  # noqa: E402
 from sheet2d.meshparts import component_name  # noqa: E402
 from sheet2d.model import DrawingDocument  # noqa: E402
@@ -119,7 +120,7 @@ def source_file_name(name):
     return base + '.f3d' if base else ''
 
 
-def build_drawing(out_dir):
+def build_drawing(out_dir, wait=None):
     """A drawing dict from the read folder. Does not need Fusion."""
     with open(os.path.join(out_dir, 'occurrences.json'), encoding='utf-8') as handle:
         occurrences = json.load(handle)
@@ -181,6 +182,8 @@ def build_drawing(out_dir):
         doc = execute(doc, 'bom_from_components', {
             'sheet': 's1', 'components': rows, 'replace': True, 'anchor': 'bottom_left', 'continue_sheets': True,
         })['document']
+    if wait:
+        wait.say(waitpage.BALLOONS)
     if step:
         # dimensions before balloons: a dimension has two places, a balloon many, so balloons move round them
         doc = place_overall_dims(doc, part)
@@ -488,9 +491,9 @@ def _belongs(out_dir, path):
         write_work(out_dir, dict(work, drawing=path))
 
 
-def launch_editor(drawing_path, popen=None, read_folder=None):
+def launch_editor(drawing_path, popen=None, read_folder=None, wait_url=None):
     """Open the drawing editor window on this drawing file. read_folder (the Fusion read) names the STEP the
-    views come from, for new views and display changes. Returns the process, or None."""
+    views come from, for new views and display changes. wait_url: the window that waits for it (ADR-195). Returns the process, or None."""
     script = editor_script()
     if script is None:
         return None
@@ -498,6 +501,8 @@ def launch_editor(drawing_path, popen=None, read_folder=None):
     argv = [find_python(), script, '--drawing', drawing_path, '--open']
     if read_folder:
         argv += ['--fusion', read_folder]
+    if wait_url:
+        argv += ['--wait-page', wait_url]
     return popen_quiet(argv, popen)
 
 
@@ -557,9 +562,17 @@ def open_existing(out_dir, popen=None, client=None, sign_in=None):
     return {'drawing': path, 'pdf': None, 'editor': editor, 'existing': True, 'project': ''}
 
 
-def generate(out_dir, open_editor=False, popen=None):
+def waiting_titles(out_dir):
+    """(part number, description) for the page that shows the drawing being made."""
+    with open(os.path.join(out_dir, 'occurrences.json'), encoding='utf-8') as handle:
+        name = json.load(handle).get('document')
+    number = drawing_number(out_dir)
+    return number, description_of(name, number).upper()
+
+
+def generate(out_dir, open_editor=False, popen=None, wait=None):
     """Open the design's drawing when it has one, else make it: write the drawing file and sheet.pdf, open the editor
-    when asked, and start the AP242 copy. Do not wait."""
+    when asked, and start the AP242 copy. Do not wait. wait: the page that shows a new drawing being made (ADR-195)."""
     if open_editor:
         from srdp_lifecycle.vault_client import VaultError
         client, sign_in = signed_in_client()
@@ -570,9 +583,13 @@ def generate(out_dir, open_editor=False, popen=None):
             opened = None
         if opened:
             return opened
-    doc = build_drawing(out_dir)
+        if wait:
+            wait.start(*(waiting_titles(out_dir) if sign_in else ('', '')))    # no names without a sign-in (ADR-128)
+    doc = build_drawing(out_dir, wait)
     path, pdf_path = write_outputs(out_dir, doc)
-    editor = launch_editor(path, popen, read_folder=out_dir) if open_editor else None
+    if wait:
+        wait.say(waitpage.OPENING)
+    editor = launch_editor(path, popen, read_folder=out_dir, wait_url=wait and wait.url) if open_editor else None
     if open_editor:
         start_step_copy(out_dir, popen)
     return {'drawing': path, 'pdf': pdf_path, 'editor': editor, 'project': doc['properties'].get('project') or ''}
@@ -582,7 +599,13 @@ def main(argv):
     if len(argv) != 2:
         print('usage: python generate_sheet.py READ_FOLDER')
         return 2
-    generate(argv[1], open_editor=True)
+    wait = waitpage.WaitPage()
+    try:
+        generate(argv[1], open_editor=True, wait=wait)
+    except Exception as e:
+        wait.fail('The drawing could not be made. Click SR Drawing in Fusion again.\n%s' % (e or type(e).__name__))
+        raise
+    wait.finish()
     return 0
 
 

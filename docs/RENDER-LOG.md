@@ -27,6 +27,14 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-22 · FH-200, PRT-0047 mount, AOI · first-time engineer walk (ADR-192, ADR-193, ADR-195)
+- Engine: XQ, exact, visible, tangents dashed. Machines: work PC in Fusion (hardware graphics card), cloud (software depth picture).
+- Images: `renders/2026-12-22-first-time-engineer/`.
+- Work Fusion, click to sheet: mount 11 s, fuel hanger 21 s, AOI (788 pieces) 169 s, its model views 56 s more.
+- Found and fixed: a double-clicked view landed on other views; the mount's LEFT view lost 5 mm of its boss side and the AOI's
+  RIGHT view parts of its handle, both on the hardware card only; time stamps as maker numbers in the AOI's parts list.
+- Checked in the cloud after the fix: the handle's four sides are whole; FH-200 and the mount draw the same lines as before.
+
 ## 2026-12-22 · FH-200, AOI · balloons on sections and details, detail speed (ADR-188, ADR-189)
 - Work PC, engine XQ, exact, visible (one detail of each set also hidden dashed), fresh caches. Old code `68ba6ea`, new `4ee696e`.
 - Lines: 8 full views and 24 details, old against new: 32 of 32 the same.

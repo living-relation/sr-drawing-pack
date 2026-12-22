@@ -88,8 +88,8 @@ def test_legacy_number_is_a_warning_only():
 
 def test_name_without_number_or_description_is_blocked():
     got = _problems([_rec('COMPOUND'), _rec('FH-200', is_root=True, has_children=True)])
-    assert ('file name must start with its part number; rename it in Fusion to "PRT-#### DESCRIPTION"', 'block') in got
-    assert ('file name has no description; rename it in Fusion to "FH-200 DESCRIPTION"', 'block') in got
+    assert ('file name must be "PRT-#### DESCRIPTION"', 'block') in got
+    assert ('file name has no description, it must be "FH-200 DESCRIPTION"', 'block') in got
 
 
 def test_name_number_must_match_the_part_number():
@@ -126,3 +126,23 @@ def test_a_name_that_is_only_the_number_still_counts_as_numbered():
     rec = with_name_fields([_rec('FH-200', is_root=True, has_children=True)])[0]
     assert rec['part_number'] == 'FH-200' and not classify(rec)['blank']
     assert ('no part number', 'block') not in _problems([_rec('FH-200', is_root=True, has_children=True)])
+
+
+def test_many_bad_names_get_one_line_that_fixes_them_all():
+    recs = [{'id': str(i), 'name': 'Lid %d' % i, 'part_number': 'PRT-%04d' % i, 'description': '', 'material': 'PLA',
+             'is_root': False, 'has_children': False} for i in (1, 2, 3)]
+    work = {'records': recs, 'checks': []}
+    assert flow.flags(work) == ['To fix these 3 file names in one go, click SR Drawing in Fusion again and press Rename']
+    linked = [dict(r, is_linked=True) for r in recs]            # renamed in their own designs
+    assert flow.rename_note({'records': linked}) == ''
+
+
+def test_a_time_stamp_fusion_made_up_is_no_maker_number():
+    from srdp_lifecycle.part_numbers import bom_cells, classify, is_blank
+    piece = {'name': 'Pin1Body', 'part_number': '2026-09-08-17-50-23-663_12'}      # one of many in an imported STEP
+    assert bom_cells(piece)['mfr'] == '' and bom_cells(piece)['pn'] == ''
+    assert classify(piece) == {'source': 'bought', 'kind': None, 'needs_number': False, 'blank': True}
+    assert [p['problem'] for p in preflight.check([dict(piece, id='1', description='x')])] == ['no maker number']
+    new = classify({'name': 'Plate', 'part_number': '2026-09-08-17-50-23-663'})     # a component made in Fusion
+    assert new['source'] == 'made' and new['needs_number']
+    assert not is_blank('2026-09-08_1', 'Plate')
