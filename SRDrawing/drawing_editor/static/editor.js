@@ -547,7 +547,7 @@ document.addEventListener('pointerdown', function (e) {
 // ---- header and sheet tabs ----
 function header() {
   var f = $('file');
-  f.textContent = scene.file.name || 'not saved yet';
+  f.textContent = scene.file.name || 'Not saved yet';
   f.title = scene.file.path || '';
   f.className = scene.file.dirty ? 'dirty' : '';
   $('undo').disabled = !scene.can_undo;
@@ -998,7 +998,7 @@ function x3dOpen(id, sid) {
     $('x3d-filter').value = '';
     x3d = {id: id, sid: data.state ? data.state.id : null, ed: null, parts: [], version: data.version, angle: null};
     $('x3d-angle').setAttribute('aria-pressed', 'false');
-    $('x3d-angle').textContent = 'Use this angle';
+    $('x3d-angle').lastElementChild.textContent = 'Use this angle';
     $('x3d-angle').disabled = !id;
     x3d.ed = lib.open($('x3d-host'), {copy: got[2], fileName: 'model.glb', paths: data.paths, planned: data.planned,
                                       shown: data.shown, holds: data.holds, blocks: data.blocks, picks: data.picks,
@@ -1309,7 +1309,7 @@ function part() {
   bomCells(sel);
   if (!sel) { text.textContent = 'No row selected'; return; }
   var hits = (sel.highlight || []).map(function (h) { return h.type + ' ' + h.element; });
-  text.textContent = 'Item ' + sel.item + '  ' + (sel.pn || '') + (hits.length ? '' : '\nNot on a view');
+  text.textContent = hits.length ? '' : 'Not on a view';
   text.title = hits.length ? 'Highlighted: ' + hits.join(', ') : 'No view or balloon on this drawing shows it';
 }
 
@@ -1432,7 +1432,9 @@ function list() {
     b.type = 'button';
     b.className = 'rowbtn' + (scene.selection && scene.selection.key === row.key ? ' on' : '') +
       (row.review ? ' ' + row.review : '');
-    b.textContent = row.item + '  ' + row.pn + '  ' + row.desc + (row.mfr ? '  ' + row.mfr : '');
+    var desc = [row.desc === row.pn ? '' : row.desc, row.mfr].filter(Boolean).join('  ');
+    b.innerHTML = '<b>' + esc(row.item) + '</b><span class="pn">' + esc(row.pn) + '</span><span class="desc">' + esc(desc) + '</span>';
+    b.title = [row.pn, desc].filter(Boolean).join('  ');
     if (row.mfr_edited) {
       var star = document.createElement('span');
       star.className = 'star';
@@ -1895,8 +1897,8 @@ $('x3d-angle').addEventListener('click', function () {
   if (!x3d.id) { say('Use this angle turns one exploded view: open the window from that view.'); return; }
   x3d.angle = x3d.ed.viewAngle();
   $('x3d-angle').setAttribute('aria-pressed', 'true');
-  $('x3d-angle').textContent = 'Angle kept ✓';
-  say('This angle is kept: Done draws the exploded view on the sheet from it. Turn the view and click again to change it.');
+  $('x3d-angle').lastElementChild.textContent = 'Angle kept ✓';
+  say('Angle kept. Done draws the exploded view from it.');
 });
 $('x3d-lines').addEventListener('change', function () { if (x3d) x3d.ed.setLineMode($('x3d-lines').value); });
 $('x3d-filter').addEventListener('input', x3dParts);
@@ -2092,7 +2094,7 @@ function sdStart() {
   var svg = $('sheet').querySelector('svg');
   if (svg) svg.classList.add('sd-on');
   $('smart-dim').classList.add('on');
-  say('Smart dimension: pick a hole, arc or chamfer for its own dimension, or two items for a distance or angle. Esc stops.');
+  say('Smart dimension: pick a hole or arc, or two items. Esc stops.');
 }
 
 function sdStop() {
@@ -2220,13 +2222,13 @@ function sdSameEdge(a, b) {
 function sdSay() {
   if (!sd) return;
   if (sd.picks.length === 0) {
-    say('Smart dimension: pick a hole, arc or chamfer for its own dimension, or two items for a distance or angle. Esc stops.');
+    say('Smart dimension: pick a hole or arc, or two items. Esc stops.');
   } else if (sd.picks.length === 1 && sd.picks[0].alone) {
-    say('Click where the ' + (FEATURE_TIP[sd.picks[0].feature] || 'dimension') + ' goes, or pick a second item for a distance. Esc undoes the pick.');
+    say('Click where the ' + (FEATURE_TIP[sd.picks[0].feature] || 'dimension') + ' goes, or pick a second item. Esc undoes.');
   } else if (sd.picks.length === 1) {
-    say('Now pick a second item: a hole, corner, edge or line (the same edge again for its length). Esc undoes the pick.');
+    say('Pick a second item, or the same edge again for its length. Esc undoes.');
   } else {
-    say('Move to choose horizontal, vertical or aligned (or the angle’s side); right-click locks it; click to place. Esc undoes the last pick.');
+    say('Click to place. Right-click locks the direction. Esc undoes.');
   }
 }
 
@@ -2260,7 +2262,7 @@ function sdClick(svg, e) {
       sdPlace(at);
       return;
     } else {
-      say('Pick a second item to measure from: a hole, corner, edge or line (the same edge again for its length).');
+      say('Pick a second item, or the same edge again for its length.');
       return;
     }
     sd.hover = null;
@@ -2686,7 +2688,7 @@ function secCutDone() {
   var f = secFrame();
   sec.size = [f.w, f.h];
   sec.phase = 'place';
-  say('Move to the side the section goes (the arrows show the way it looks; F flips them), then click to place it. Ctrl: place it anywhere.');
+  say('Click to place the section. F flips it, Ctrl places it anywhere.');
   secDraw();
 }
 
@@ -2843,7 +2845,7 @@ function noteStart() {
   var svg = $('sheet').querySelector('svg');
   if (svg) svg.classList.add('note-on');
   $('note-tool').classList.add('on');
-  say('Note: click an edge, corner or hole for the leader, or empty sheet for a note with no leader. Esc stops.');
+  say('Note: click an edge or hole for a leader, or empty sheet for none. Esc stops.');
 }
 
 function noteStop() {
@@ -2994,8 +2996,9 @@ function rtOpen(id, x, y, tip) {
   var q = pt.matrixTransform(svg.getScreenCTM());
   var rt = $('rt');
   rt.hidden = false;
-  rt.style.left = Math.max(4, Math.min(window.innerWidth - 440, q.x)) + 'px';
-  rt.style.top = Math.max(4, Math.min(window.innerHeight - 200, q.y - 40)) + 'px';
+  var area = $('sheet').getBoundingClientRect();     // stays over the sheet, never over the side panel
+  rt.style.left = Math.max(area.left + 4, Math.min(area.right - rt.offsetWidth - 8, q.x)) + 'px';
+  rt.style.top = Math.max(area.top + 4, Math.min(area.bottom - 200, q.y - 40)) + 'px';
   document.execCommand('styleWithCSS', false, false);
   box.focus();
   var range = document.createRange();
@@ -3004,7 +3007,7 @@ function rtOpen(id, x, y, tip) {
   var sel = window.getSelection();
   sel.removeAllRanges();
   sel.addRange(range);
-  say('Type the note. The toolbar sets bold, italic, underline, size, superscript, bullets and symbols. Ctrl+Enter or OK places it; Esc cancels.');
+  say('Type the note. Ctrl+Enter places it, Esc cancels.');
 }
 
 function rtClose() { $('rt').hidden = true; rtState = null; }
@@ -3510,6 +3513,7 @@ function revPanel() {
     o.textContent = 'Rev ' + l;
     sel.appendChild(o);
   });
+  if (!letters.length) sel.innerHTML = '<option value="">Rev</option>';
   if (keep && letters.indexOf(keep) >= 0) sel.value = keep;
   $('rev-mark-tool').disabled = !letters.length;
   if (!$('rev-mark-tool').hasAttribute('data-title')) $('rev-mark-tool').setAttribute('data-title', $('rev-mark-tool').title || '');
@@ -3540,6 +3544,7 @@ function revPanel() {
     tr.appendChild(c4);
     table.appendChild(tr);
   });
+  if (!info.rows.length) table.innerHTML = '<tr><td class="muted">No revisions yet</td></tr>';
   var ul = $('rev-missing');
   ul.innerHTML = '';
   info.missing.forEach(function (l) {
@@ -3565,7 +3570,7 @@ function revStart() {
   var svg = $('sheet').querySelector('svg');
   if (svg) svg.classList.add('revmark-on');
   $('rev-mark-tool').classList.add('on');
-  say('Rev marker: click beside each thing that changed for Rev ' + esc($('rev-mark-letter').value) + ' (a balloon, BOM row, note or a spot on a view). Esc stops.');
+  say('Rev marker: click beside each thing that changed for Rev ' + esc($('rev-mark-letter').value) + '. Esc stops.');
 }
 
 function revStop() {
@@ -3603,7 +3608,7 @@ $('new-rev').addEventListener('click', function () {
 $('new-rev-cancel').addEventListener('click', function () { $('new-rev-form').hidden = true; tabBack(); });
 $('new-rev-ok').addEventListener('click', function () {
   if (!$('new-rev-by').value.trim()) {
-    say('Type your initials (2 to 4 letters) in By, then press OK.');
+    say('Type your initials (2 to 4 letters) in By.');
     $('new-rev-by').focus();
     return;
   }
@@ -3613,7 +3618,7 @@ $('new-rev-ok').addEventListener('click', function () {
     if (r.needs_marker) {
       $('rev-mark-letter').value = r.rev;
       revStart();
-      say('Rev ' + esc(r.rev) + ' started. Click beside each thing that changed to put a rev marker there (at least one is needed before Save to vault). Esc stops.');
+      say('Rev ' + esc(r.rev) + ' started. Click beside each thing that changed. Esc stops.');
     } else {
       say('Rev ' + esc(r.rev) + ' started.');
     }

@@ -41,7 +41,7 @@
   #ribbon { display: flex; align-items: stretch; background: #fff; border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden;
             scrollbar-width: thin; }
   #ribbon .group { position: relative; display: flex; align-items: flex-start; gap: 1px; padding: 3px 8px 15px; border-right: 1px solid var(--line); flex: none; }
-  #ribbon .group::after { content: attr(data-name); position: absolute; left: 0; right: 0; bottom: 1px; text-align: center;
+  #ribbon .group::after { content: attr(data-name); position: absolute; left: 0; right: 0; bottom: 1px; text-align: center; white-space: nowrap;
                           font-size: 10px; color: var(--soft); }
   #ribbon button { flex-direction: column; justify-content: center; gap: 1px; min-width: 56px; height: 46px; padding: 2px 6px;
                    border-color: transparent; background: transparent; font-size: 11.5px; }
@@ -102,7 +102,7 @@
                            transform: rotate(-45deg); margin: 0 3px 0 2px; }
   .sec[open] > summary::before { transform: rotate(45deg) translate(-1px, -1px); }
   .row { display: grid; grid-template-columns: 108px minmax(0, 1fr); gap: 6px; align-items: center; margin: 5px 0; }
-  .row > span:first-child { color: var(--soft); }
+  .row > span:first-child { color: var(--soft); white-space: nowrap; }
   .row select, .row input:not([type]), .row input[type=text] { width: 100%; }
   .row input[type=checkbox] { justify-self: start; }
   .row input.short { width: 84px; }
@@ -113,6 +113,7 @@
   .chip:empty { display: none; }
   .empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 40px 0; color: var(--soft); }
   .empty .ic { width: 30px; height: 30px; opacity: .55; }
+  #checks-none .ic { color: #2b8a3e; opacity: 1; }
   .bom-item { display: flex; gap: 10px; align-items: flex-start; }
   .keys { font-size: 12px; border-collapse: collapse; }
   .keys th { text-align: left; font-weight: 600; padding: 2px 10px 2px 0; white-space: nowrap; }
@@ -150,27 +151,30 @@
   .opt-row input { width: 58px; }
   ul { list-style: none; margin: 0; padding: 0; }
   li { margin: 0 0 4px; }
-  .rowbtn { width: 100%; text-align: left; }
+  .rowbtn { width: 100%; text-align: left; gap: 8px; overflow: hidden; }
+  .rowbtn b { flex: none; min-width: 20px; color: var(--soft); }
+  .rowbtn .pn, .rowbtn .desc { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .rowbtn .pn { flex: 0 1 auto; }
+  .rowbtn .desc { flex: 1 1 0; color: var(--soft); }
   .rowbtn.on { outline: 2px solid #c98400; }
   .bad-list { color: #9a2a12; font-size: 12px; padding-left: 16px; }
   table.cells { border-collapse: collapse; width: 100%; margin: 4px 0; font-size: 12px; }
   table.cells th { text-align: left; font-weight: 400; color: #555; padding: 2px 6px 2px 0; white-space: nowrap; }
   table.cells td { padding: 2px 0; color: #444; }
-  table.cells td.lock::after { content: " locked"; font-size: 10px; color: #8d887c; margin-left: 4px; }
   .mfr-row input { width: 100%; }
-  .mfr-row input.edited { border-color: #1c4fa0; color: #1c4fa0; font-weight: 700; }
-  .rowbtn .star { color: #1c4fa0; font-weight: 700; }
+  .mfr-row input.edited { border-color: var(--blue); color: var(--blue); font-weight: 700; }
+  .rowbtn .star { color: var(--blue); font-weight: 700; }
   .rowbtn.added { border-color: #2b8a3e; background: #ebf5ec; }
   .rowbtn.changed { border-color: #d9480f; background: #fdf0e8; }
   .review-head { font-weight: 700; color: #9a3d0e; margin: 4px 0; }
   #bom-review li { font-size: 12px; padding: 3px 6px; border-left: 3px solid #d9480f; background: #fff; cursor: pointer; }
   #bom-review li.added { border-left-color: #2b8a3e; }
-  #bom-review li.removed { border-left-color: #8a1f1f; color: #555; }
-  .ctx { position: fixed; z-index: 30; font-size: 12.5px; background: #fff; border: 1px solid #8d887c; border-radius: 4px;
+  #bom-review li.removed { border-left-color: var(--bad); color: #555; }
+  .ctx { position: fixed; z-index: 30; font-size: 12.5px; background: #fff; border: 1px solid var(--edge); border-radius: 4px;
          box-shadow: 0 2px 8px rgba(0,0,0,.25); padding: 3px 0; min-width: 190px; }
   .ctx[hidden] { display: none; }
   .ctx button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; padding: 5px 12px; background: #fff; }
-  .ctx button:hover:not(:disabled) { background: #fff8dc; }
+  .ctx button:hover:not(:disabled) { background: var(--pick); }
   .ctx .ctx-field { display: block; padding: 6px 12px; font-size: 12px; }
   .ctx .ctx-field input { width: 130px; }
   .ctx .ctx-head { font-size: 11px; color: #555; padding: 3px 12px 4px; border-bottom: 1px solid #eee; }
@@ -185,10 +189,10 @@
   #vault-dialog label, #open-vault-dialog label { display: block; margin: 4px 0; }
   #vault-dialog { max-width: 34rem; }
   #vault-dialog p { margin: 4px 0; }
-  #vault-msg { white-space: pre-line; padding: 8px 10px; border: 1px solid #cfcabe; border-radius: 4px; background: #f6f4ee; overflow-wrap: anywhere; }
+  #vault-msg { white-space: pre-line; padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); overflow-wrap: anywhere; }
   #vault-msg:empty { display: none; }
-  #vault-dialog #vault-msg.bad { border-color: #8a1f1f; background: #fbeeee; font-size: 13px; }
-  #vault-dialog p.bad { color: #8a1f1f; font-size: 12px; }
+  #vault-dialog #vault-msg.bad { border-color: var(--bad); background: #fbeeee; font-size: 13px; }
+  #vault-dialog p.bad { color: var(--bad); font-size: 12px; }
   .attach-row { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; margin: 6px 0; }
   [data-process] { width: 100%; box-sizing: border-box; }
   #vault-shop { border: 1px solid var(--line); border-radius: 4px; margin: 8px 0; padding: 6px 10px; }
@@ -205,7 +209,7 @@
   #sm-notes textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 12px; margin: 3px 0; }
   #sm-notes textarea.lost { border-color: #c98400; }
   #mv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .mv-card { border: 1px solid #cfcabe; border-radius: 4px; background: #fff; padding: 3px; cursor: grab;
+  .mv-card { border: 1px solid var(--line); border-radius: 4px; background: #fff; padding: 3px; cursor: grab;
              user-select: none; position: relative; }
   .mv-card:hover { border-color: #2a6fdb; }
   .mv-card.wait { cursor: progress; opacity: 0.6; }
@@ -217,9 +221,9 @@
                       text-overflow: ellipsis; }
   .mv-card.placed { background: #f1f7ee; }
   .mv-card.placed .mv-name::after { content: " \2713"; color: #2a6a2a; }
-  .mv-card .mv-custom { position: absolute; top: 3px; left: 4px; font-size: 10px; color: #1c4fa0; }
+  .mv-card .mv-custom { position: absolute; top: 3px; left: 4px; font-size: 10px; color: var(--blue); }
   #ex-grid { display: grid; grid-template-columns: 1fr; gap: 4px; }
-  .ex-card { border: 1px solid #cfcabe; border-radius: 4px; background: #fff; padding: 4px 6px; cursor: grab;
+  .ex-card { border: 1px solid var(--line); border-radius: 4px; background: #fff; padding: 4px 6px; cursor: grab;
              font-size: 11px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ex-card:hover { border-color: #2a6fdb; }
   .ex-card.placed { background: #f1f7ee; }
@@ -253,7 +257,7 @@
   #note-tools[hidden], #rt[hidden] { display: none; }
   #rt { position: fixed; z-index: 40; background: #fff; border: 1px solid #2a6fdb; border-radius: 4px;
         box-shadow: 0 3px 12px rgba(0,0,0,.3); min-width: 420px; max-width: 640px; }
-  #rt-bar { display: flex; flex-wrap: wrap; gap: 3px; padding: 4px; border-bottom: 1px solid #cfcabe; background: #f7f6f2; align-items: center; }
+  #rt-bar { display: flex; flex-wrap: wrap; gap: 3px; padding: 4px; border-bottom: 1px solid var(--line); background: var(--panel); align-items: center; }
   #rt-bar button { padding: 1px 6px; min-width: 26px; }
   #rt-symbols button { font-family: "DejaVu Sans", sans-serif; }
   #rt-box { font-family: "DejaVu Sans", sans-serif; padding: 6px 8px; min-height: 48px; max-height: 260px; overflow: auto; outline: none; font-size: 15px; line-height: 1.6; }
@@ -266,9 +270,9 @@
   #x3d[hidden] { display: none; }
   #x3d > header { grid-column: 1 / 4; }
   #x3d > footer { grid-column: 1 / 4; }
-  #x3d-left, #x3d-right { overflow: auto; padding: 8px; background: #f7f6f2; min-height: 0; }
-  #x3d-left { border-right: 1px solid #cfcabe; }
-  #x3d-right { border-left: 1px solid #cfcabe; }
+  #x3d-left, #x3d-right { overflow: auto; padding: 8px; background: var(--panel); min-height: 0; }
+  #x3d-left { border-right: 1px solid var(--line); }
+  #x3d-right { border-left: 1px solid var(--line); }
   #x3d-view { position: relative; min-width: 0; min-height: 0;
               background: linear-gradient(#fdfdfd, #e6e8eb); }
   #x3d-filter { width: 100%; margin-bottom: 6px; }
@@ -283,7 +287,7 @@
   #x3d-parts li.hid .x3d-eye { color: #bbb; }
   #x3d-state-name { width: 150px; }
   #st-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
-  .st-card { border: 1px solid #cfcabe; border-left: 4px solid #2a6fdb; border-radius: 4px; background: #fff;
+  .st-card { border: 1px solid var(--line); border-left: 4px solid #2a6fdb; border-radius: 4px; background: #fff;
              padding: 4px 6px; cursor: grab; display: flex; gap: 4px; align-items: center; }
   .st-card .st-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .st-card.placed { background: #f1f7ee; }
@@ -296,7 +300,7 @@
   #x3d-steps button { padding: 0 5px; }
   #x3d-host { position: absolute; inset: 0; }
   #x3d-drag { position: absolute; left: 10px; top: 10px; background: rgba(255,255,255,.9); padding: 3px 7px;
-              border: 1px solid #cfcabe; border-radius: 3px; font-weight: 700; }
+              border: 1px solid var(--line); border-radius: 3px; font-weight: 700; }
   #x3d-drag[hidden] { display: none; }
   .mv-card .mv-wait { display: grid; place-items: center; aspect-ratio: 300 / 200; color: #777; font-size: 11px; }
   #sheet.drop-on svg { outline: 2px dashed #2a6fdb; }
@@ -305,17 +309,23 @@
                 white-space: normal; padding: 9px 16px; border-radius: 6px; background: #a32020; color: #fff; font-weight: 600;
                 box-shadow: 0 3px 12px rgba(0,0,0,.3); }
   /* ADR-128/130: sign-in card and who is signed in; only Engineers get past the card */
-  #signin { position: fixed; inset: 0; background: #d5d1c8; display: grid; place-items: center; z-index: 10; }
+  #signin { position: fixed; inset: 0; background: #e6e8ec; display: grid; place-items: center; z-index: 10; }
   #signin[hidden] { display: none; }
-  #signin form { background: #fff; border: 1px solid #cfcabe; border-radius: 6px; padding: 18px 22px; width: 380px;
+  #signin form { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 18px 22px; width: 380px;
                  box-shadow: 0 2px 10px rgba(0,0,0,.18); }
   #signin h2 { font-size: 16px; margin: 0 0 8px; }
   #signin label { display: block; margin: 8px 0; }
   #signin input { width: 100%; padding: 4px 6px; margin-top: 2px; }
-  #signin-msg.bad { color: #8a1f1f; }
+  #signin-msg.bad { color: var(--bad); }
   #signin-link { font-size: 15px; margin: 10px 0; }
   #signin-link[hidden] { display: none; }
-  #status a { color: #1c4fa0; }
+  #status a { color: var(--blue); }
+  dialog { border: 1px solid var(--edge); border-radius: 6px; padding: 14px 18px 16px; color: var(--ink); min-width: 340px;
+           box-shadow: 0 8px 30px rgba(0,0,0,.28); }
+  dialog::backdrop { background: rgba(29,33,41,.32); }
+  dialog h2, dialog h2:first-child { font-size: 15px; margin: 0 0 10px; }
+  dialog .actions { margin-top: 12px; }
+  @media (max-width: 1180px) { #ribbon .group:not(:first-child) button span { display: none; } #ribbon .group:not(:first-child) button { min-width: 36px; } }
   @media (max-width: 1240px) { .cmds button span { display: none; } #ribbon button { min-width: 46px; padding: 2px 3px; } #ribbon .group { padding: 3px 4px 15px; } #who { max-width: 130px; } }
 </style>
 </head>
@@ -363,6 +373,10 @@
   <symbol id="i-bom" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM3 9h18M3 14.500h18M8.5 4v16"/></symbol>
   <symbol id="i-sheet" viewBox="0 0 24 24"><path d="M2.5 4h19v16h-19zM12 20v-6h9.500M12 17h9.5"/></symbol>
   <symbol id="i-checks" viewBox="0 0 24 24"><path d="M12 3 2.5 20h19zM12 10v5M12 17.200v.6"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M7.5 12.5l3 3 6-6.5"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M8 8h8v8H8z"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-hide" viewBox="0 0 24 24"><path d="M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7zM4 4l16 16"/></symbol>
   <symbol id="i-upload" viewBox="0 0 24 24"><path d="M4 16v4h16v-4M12 16V4M7.5 8.5 12 4l4.5 4.5"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
@@ -664,7 +678,7 @@
         <strong>The model changed</strong>
         <button id="update-views" type="button" class="primary" title="Draws every view again where it stands. Dimensions and notes follow their model edges; any whose edge is gone is marked"><svg class="ic"><use href="#i-refresh"/></svg><span>Update views</span></button>
       </div>
-      <p id="checks-none" class="empty"><svg class="ic"><use href="#i-checks"/></svg>No problems found</p>
+      <p id="checks-none" class="empty"><svg class="ic"><use href="#i-ok"/></svg>No problems found</p>
       <div id="checks-box" hidden><h2>Problems</h2><ul id="checks" class="bad-list"></ul></div>
       <ul id="rev-missing" class="bad-list"></ul>
       <ul id="layout-problems" class="bad-list"></ul>
@@ -696,14 +710,14 @@
     <span id="x3d-state" class="muted"></span>
     <span class="spacer"></span>
     <input id="x3d-state-name" type="text" placeholder="New state name" title="Name for a saved explode state: its steps, hidden parts and line choices, kept in the drawing">
-    <button id="x3d-save-state" type="button" title="Save these steps, hidden parts and line choices as a named explode state, and put this view in it">Save as new state</button>
+    <button id="x3d-save-state" type="button" title="Save these steps, hidden parts and line choices as a named explode state, and put this view in it"><svg class="ic"><use href="#i-save"/></svg><span>Save as new state</span></button>
     <label title="Smart explode lines shown here (the sheet view keeps its own setting)">Lines <select id="x3d-lines"><option value="simple">Simple</option><option value="all">All</option><option value="off">Off</option></select></label>
-    <button id="x3d-undo" type="button" title="Ctrl+Z">Undo</button>
-    <button id="x3d-redo" type="button" title="Ctrl+Y">Redo</button>
-    <button id="x3d-fit" type="button">Fit</button>
-    <button id="x3d-angle" type="button" aria-pressed="false" title="Draw the exploded view on the sheet from the angle this window looks from now (Done applies it)">Use this angle</button>
+    <button id="x3d-undo" type="button" title="Ctrl+Z"><svg class="ic"><use href="#i-undo"/></svg><span>Undo</span></button>
+    <button id="x3d-redo" type="button" title="Ctrl+Y"><svg class="ic"><use href="#i-redo"/></svg><span>Redo</span></button>
+    <button id="x3d-fit" type="button"><svg class="ic"><use href="#i-fit"/></svg><span>Fit</span></button>
+    <button id="x3d-angle" type="button" aria-pressed="false" title="Draw the exploded view on the sheet from the angle this window looks from now (Done applies it)"><svg class="ic"><use href="#i-views"/></svg><span>Use this angle</span></button>
     <button id="x3d-cancel" type="button" title="Close without changing the drawing">Cancel</button>
-    <button id="x3d-done" type="button" title="Put these steps on the exploded view and draw it again">Done</button>
+    <button id="x3d-done" type="button" class="primary" title="Put these steps on the exploded view and draw it again">Done</button>
   </header>
   <div id="x3d-left">
     <input id="x3d-filter" type="search" placeholder="Find a part">
@@ -716,12 +730,12 @@
     <h2>Steps</h2>
     <ul id="x3d-steps"></ul>
     <div class="actions">
-      <button id="x3d-reset" type="button" title="The selected parts go back to the steps sparkCAD's planner gave them">Back to planner steps</button>
+      <button id="x3d-reset" type="button" title="The selected parts go back to the steps sparkCAD's planner gave them"><svg class="ic"><use href="#i-refresh"/></svg><span>Back to planner steps</span></button>
     </div>
     <h2>Show and hide</h2>
     <div class="actions">
-      <button id="x3d-hide" type="button" title="H: hide the selected parts; Shift+H shows all (they are not drawn in this view and get no explode line)">Hide selected</button>
-      <button id="x3d-showall" type="button" title="Show every hidden part again">Show all</button>
+      <button id="x3d-hide" type="button" title="H: hide the selected parts; Shift+H shows all (they are not drawn in this view and get no explode line)"><svg class="ic"><use href="#i-hide"/></svg><span>Hide selected</span></button>
+      <button id="x3d-showall" type="button" title="Show every hidden part again"><svg class="ic"><use href="#i-eye"/></svg><span>Show all</span></button>
     </div>
     <h2>Explode line</h2>
     <div class="scale-row" title="The selected parts' own explode line: as the line mode says, always drawn, or never drawn"><span>Line</span><select id="x3d-pick"><option value="auto">As line mode</option><option value="on">Always</option><option value="off">Never</option></select></div>
@@ -744,8 +758,7 @@
 </div>
 <dialog id="vault-dialog">
   <form method="dialog">
-    <h2>Save to vault</h2>
-    <p class="muted">Sends this drawing, its outputs and the model to the vault. Press it when the drawing is ready.</p>
+    <h2 title="Sends this drawing, its outputs and the model to the vault">Save to vault</h2>
     <label id="vault-type-row">Part type <select id="vault-part-type" title="Kept with the drawing"></select></label>
     <div class="process-row" title="How the part is made, any process. It prints as a note on sheet 1">
       <label>Process note <input data-process type="text" autocomplete="off" placeholder="PROCESS: how it is made"></label>
@@ -773,7 +786,7 @@
 <dialog id="open-vault-dialog">
   <form method="dialog">
     <h2>Open from vault</h2>
-        <label title="Checks the drawing out to you and opens it here with its model. Save to vault checks it back in">Part number <input id="open-vault-number" placeholder="PRT-0017" autocomplete="off"></label>
+    <label title="Checks the drawing out to you and opens it here with its model. Save to vault checks it back in">Part number <input id="open-vault-number" placeholder="PRT-0017" autocomplete="off"></label>
     <div class="actions">
       <button id="open-vault-go" type="button" class="primary">Open</button>
       <button value="cancel">Cancel</button>
