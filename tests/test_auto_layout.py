@@ -94,7 +94,7 @@ def test_overall_dims_print_inches_on_an_inch_drawing():
     from sheet2d.model import DrawingDocument
     doc = execute(_doc_with_views(), 'set_drawing_units', {'units': 'in', 'source': 'fusion'})['document']
     d = DrawingDocument.from_dict(doc)
-    assert [a['value'] for a in overall_dims(d, d.sheets[0], reference=False)] == ['4.724', '1.575', '2.362']
+    assert [a['value'] for a in overall_dims(d, d.sheets[0], reference=False)] == ['4.72', '1.57', '2.36']      # 2 places (ADR-221)
 
 
 def test_dimension_moves_to_the_free_side_when_blocked():

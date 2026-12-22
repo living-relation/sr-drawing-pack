@@ -97,8 +97,11 @@ def render_sheets(doc):
                 from .partdims import draw_item     # a part's dimensions sheet (ADR-160)
                 draw_item(canvas, doc, sheet, el)
             elif kind == 'weld':
-                from .weldment import draw_symbol
-                draw_symbol(canvas, el, doc.properties)
+                from .weldment import draw_symbol, props_of
+                draw_symbol(canvas, el, props_of(doc))
+            elif kind == 'weld_table':
+                from .weldment import draw_weld_table
+                draw_weld_table(canvas, el, doc)
             elif kind == 'weld_key':
                 from .weldment import draw_key
                 draw_key(canvas, el, doc.properties)
@@ -115,7 +118,7 @@ def render_sheets(doc):
                     styled['x1'] = seg['x1']
                     styled['ytop'] = seg['ytop']
                     draw_bom(canvas, [row_by_key[k] for k in seg['rows'] if k in row_by_key], styled, seg['continued'],
-                             cut_table(doc.properties))
+                             cut_table(doc.properties), up=bool(seg.get('up')))
             elif kind == 'notes' and notes_with_auto(doc, sheet):   # no notes, no NOTES heading (ADR-155)
                 draw_notes(
                     canvas, float(el['x']), float(el['y']), notes_with_auto(doc, sheet),
@@ -251,7 +254,10 @@ def value_text(doc, sheet, el):
         tol = (doc.hole_tol or {}).get('position')
     if not tol and el.get('role') == 'hole_size':
         tol = (doc.hole_tol or {}).get('size')
-    units = units_of(doc.properties.get('units'))
+    from .units import shown_units
+    units = shown_units(doc.properties)
+    if units_of(units) != 'in':
+        units = units_of(units)
     kind = el.get('measure') or 'linear'
     if kind == 'chamfer':
         from .features import num

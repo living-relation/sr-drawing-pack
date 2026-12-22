@@ -1021,8 +1021,11 @@ def _cmd_delete_note(doc, args):
 
 
 def _cmd_set_process(doc, args):
-    """The process note (ADR-166). A drawing with no notes block gets one on its first sheet, where part notes go."""
+    """The process note (ADR-166). A drawing with no notes block gets one on its first sheet, where part notes go.
+    confirm: the engineer said so; the first drawing of a part asks until then (ADR-221, `model.process_open`)."""
     text = ' '.join(str(args.get('text') or '').split())
+    if args.get('confirm') and text:
+        doc.properties['process_confirmed'] = True
     if re.fullmatch(r'PROCESS(ES)?\s*:?', text, re.I):
         text = ''
     if text and not re.match(r'PROCESS(ES)?\b', text, re.I):
@@ -1882,6 +1885,8 @@ def _cmd_weldment(doc, args):
             weldment.place_extras(doc, lambda: _cmd_add_sheet(doc, {'name': 'Weld notes'})['id'])
     if args.get('material'):
         weldment.set_material(doc, args['material'])
+    if 'weld_table' in args:        # W1, W2 in the symbols' tails and one row per weld (ADR-221)
+        weldment.set_table(doc, bool(args['weld_table']), lambda: _cmd_add_sheet(doc, {'name': 'Weld table'})['id'])
     if args.get('notes'):
         weldment.set_note(doc, args.get('note'), args.get('text'))
     return weldment.summary(doc)
@@ -1932,7 +1937,8 @@ def _cmd_part_dimensions(doc, args):
         rounds = rounds if rounds is not None else round_faces_of(args['step'])
     if features is None:
         raise ValueError('step (the model) is required')
-    return {'sheet': partdims.SHEET if partdims.build(doc, with_threads(features, doc.properties), rounds) else None}
+    made = partdims.build(doc, with_threads(features, doc.properties), rounds, overall=bool(args.get('overall')))
+    return {'sheet': partdims.SHEET if made else None}
 
 
 COMMANDS = {
