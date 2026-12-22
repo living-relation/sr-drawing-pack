@@ -1,6 +1,7 @@
-"""ADR-112 (T4a): Open from vault in the drawing editor. sparkCAD checks the item out; the editable drawing and the
+"""ADR-112 (T4a): Open from vault in the drawing editor. The editable drawing and the
 STEP it was drawn from come down, checked against their SHA-256, into a work folder; the editor opens the drawing
-with its model, and Save to vault checks it back in from that folder with the record the last save left."""
+with its model, and Save to vault saves from that folder with the record the last save left. ADR-202: only an item that is
+checked out to the engineer opens or takes a save; neither ever starts a change or checks out by itself."""
 import hashlib
 import json
 import os
@@ -49,7 +50,7 @@ def fake(tmp_path):
     return FakeVault(str(tmp_path / 'vault'))
 
 
-def test_open_brings_the_drawing_and_its_step_down_and_checks_it_out(fake, tmp_path):
+def test_open_brings_the_drawing_and_its_step_down(fake, tmp_path):
     record = _saved(fake, 'PRT-0017')
     out = flow.open_from_vault(fake, ' prt-0017 ', str(tmp_path / 'open'))
     folder = str(tmp_path / 'open' / 'PRT-0017')
@@ -59,8 +60,7 @@ def test_open_brings_the_drawing_and_its_step_down_and_checks_it_out(fake, tmp_p
     with open(out['drawing'], 'rb') as f:
         assert f.read() == b'{"drawing": 1}'
     assert vc.sha256_file(out['step']) == record['step_sha256']
-    assert 'checked out to you' in out['message'] and 'Save to vault checks it back in' in out['message']
-    assert 'PRT-0017' in fake._load()['checked_out']
+    assert 'checked out to you' in out['message'] and 'then check it in in sparkCAD' in out['message']
     work = flow.load_work(folder)
     assert work['step'] == out['step'] and work['vault_item']['part_number'] == 'PRT-0017'
     assert work['handover']['part_number'] == 'PRT-0017'
@@ -75,7 +75,7 @@ def test_the_record_for_check_in_is_the_saved_one_without_its_file_list(fake, tm
     assert not {'files', 'drawing_source', 'part_type', 'stamp_map'} & set(rec)   # each save writes these again
 
 
-def test_save_to_vault_from_an_opened_drawing_checks_it_back_in(fake, tmp_path):
+def test_save_to_vault_from_an_opened_drawing_keeps_it_checked_out(fake, tmp_path):
     _saved(fake, 'PRT-0017')
     out = flow.open_from_vault(fake, 'PRT-0017', str(tmp_path / 'open'))
     work = flow.load_work(out['work'])
@@ -88,21 +88,29 @@ def test_save_to_vault_from_an_opened_drawing_checks_it_back_in(fake, tmp_path):
                              ['drawing_pdf', 'drawing_source'], {}, os.path.join(out['work'], 'packages'), fake,
                              part_type='laser')
     assert res['upload']['version'] == 2
-    assert 'PRT-0017' not in fake._load().get('checked_out', {})
+    assert 'PRT-0017' in fake._load()['checked_out'] and 'It stays checked out to you' in res['message']
     sent = {e['role']: e for e in res['handover']['files']}
     assert set(sent) >= {'step', 'drawing_pdf', 'drawing_source'}
     assert sent['drawing_source']['made_from'] == res['handover']['step_sha256']
     assert res['handover']['part_type'] == 'laser'
+    assert res['handover']['model_sha256'] == flow.ho.model_fingerprint(work['step'])     # ADR-200
 
 
-def test_open_twice_keeps_the_first_folder_and_says_it_is_already_yours(fake, tmp_path):
+def test_open_twice_keeps_the_first_folder(fake, tmp_path):
     _saved(fake, 'PRT-0017')
     root = str(tmp_path / 'open')
     flow.open_from_vault(fake, 'PRT-0017', root)
-    out = flow.open_from_vault(fake, 'PRT-0017', root)
-    assert 'already checked out to you' in out['message']
+    flow.open_from_vault(fake, 'PRT-0017', root)
     kept = [n for n in os.listdir(root) if n.startswith('PRT-0017.old-')]
     assert len(kept) == 1 and os.path.isfile(os.path.join(root, kept[0], 'PRT-0017.srdrawing'))
+
+
+def test_an_item_not_checked_out_is_not_opened_and_stays_as_it_was(fake, tmp_path):
+    _saved(fake, 'PRT-0017')
+    fake.check_in('PRT-0017')
+    with pytest.raises(vc.NotCheckedOut, match='In sparkCAD, check it out, then open it again'):
+        flow.open_from_vault(fake, 'PRT-0017', str(tmp_path / 'open'))
+    assert not fake._load()['checked_out'] and not os.path.exists(str(tmp_path / 'open'))
 
 
 def test_an_item_with_no_editable_drawing_is_not_opened(fake, tmp_path):
@@ -185,7 +193,26 @@ def test_the_editor_opens_from_the_vault_and_saves_back(tmp_path, monkeypatch):
     assert back['vault']['uploaded']
     fv = FakeVault(str(tmp_path / 'fv'))
     assert [u['version'] for u in fv._load()['uploads'] if u['part_number'] == 'ASY-0001'] == [1, 2]
-    assert 'ASY-0001' not in fv._load().get('checked_out', {})
+    assert 'ASY-0001' in fv._load()['checked_out']
+
+    # Checked in: the next save and the next open are refused, in words, and sparkCAD opens on the item (ADR-202).
+    fv.check_in('ASY-0001')
+    ses.vault_client = fv
+    fv.item_url = lambda n: 'https://vault.example/spark_cad/?item=' + n
+    pages, before, was = [], ses.path, json.dumps(ses.doc)
+    ses.open_web = lambda url: pages.append(url) or True
+    ses.command('open_vault_window', {})
+    note = ses.scene()['vault']['checkout']
+    assert note == {'text': 'ASY-0001 is not checked out to you. In sparkCAD, check it out, then save again.',
+                    'url': 'https://vault.example/spark_cad/?item=ASY-0001'} and pages == []
+    no = ses.command('save_to_vault', {'wanted': ['drawing_pdf']})['vault']
+    assert not no['uploaded'] and no['message'] == note['text'] and no['opened'] and pages == [note['url']]
+    no = ses.command('open_from_vault', {'part_number': 'asy-0001'})['vault']
+    assert no['message'].startswith('Not opened from the vault: ASY-0001 is not checked out') and len(pages) == 2
+    assert ses.path == before and json.dumps(ses.doc) == was
+    assert len([u for u in fv._load()['uploads'] if u['part_number'] == 'ASY-0001']) == 2
+    fv.check_out('ASY-0001')
+    assert ses.command('save_to_vault', {'wanted': ['drawing_pdf']})['vault']['uploaded']
 
 
 def test_the_editor_says_why_it_did_not_open(tmp_path, monkeypatch):

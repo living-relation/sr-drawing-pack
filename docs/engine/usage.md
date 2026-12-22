@@ -39,14 +39,30 @@ the **Process note** says how it is made. SR Drawing suggests it from the model 
 process. It prints on sheet 1, and a 3D print process there prints the looser ISO 2768-c tolerance. Answer the **Shop files**
 question: attached (add them with **Add file**, any kind), coming later, or not needed. Tick the outputs and press
 **Save to vault**. After a save sparkCAD opens in the browser on that
-item with its checklist and Submit in front (ADR-170); **Open in sparkCAD** in the window opens it again. A refused save
-opens nothing: the window says why. The editor writes the PDF (and the drawing file), builds the package folder
+item (ADR-170): check it in there, then submit it. **Open in sparkCAD** in the window opens it again.
+
+**Check it out first (ADR-202).** The first save of a new part works right away, and the part stays checked out to you. After
+that a save goes in only while the part is checked out to you. In sparkCAD, press **Start a change** on a released part (that
+checks it out to you) or **Check out** on one that is already under change. Save to vault never does either by itself: it says
+what is missing and opens the part in sparkCAD. The same goes for each part saved along with an assembly. A save keeps the
+part checked out until you check it in.
+
+**Fusion holds you to it (ADR-203).** Open a vault model and Fusion's status bar (bottom of the window) says how it stands:
+`LOCKED` and why, or checked out by you. In a locked model you can look, measure, section and export; a command that changes or
+saves it is stopped and says what to do. Check the part out in sparkCAD and try again; no restart is needed. **Save As** always
+works: the copy is free to edit, and the next SR Drawing click gives it its own number. If you have the first model checked out,
+SR Drawing asks whether this file takes its place. When sparkCAD cannot be reached, a model you had out in this Fusion session
+stays open to you and others stay locked.
+
+An assembly always sends its parts list. Parts that count as bought only because of their part number are listed in the
+window: if Spark makes one, clear its Part Number in Fusion, save, and click SR Drawing again. SR Fastener hardware is a
+parts-list row and never becomes an item. If a part's model is not the one last saved to the vault, the message names it.
+ The editor writes the PDF (and the drawing file), builds the package folder
 with the hand-over record (`docs/engine/handover-schema.md`) and uploads it through the vault client. The test
 vault stores it. With the real vault (http), the package goes to the IAP sparkCAD vault (ADR-107): sparkCAD takes the
-hand-over record as is, checks it (a number it issued, every file made from the STEP fingerprint), opens the item (a new
-item, a new change on a released item, or a check-out) and asks only for the files it does not already hold with the
-same SHA-256. The add-in sends those through the platform's file service and checks the item in ("Saved from SR
-Drawing"). Submit, approval and the Rev letter happen in sparkCAD. Files sparkCAD holds from before that this package
+hand-over record as is, checks it (a number it issued, every file made from the STEP fingerprint, a new item or one checked
+out to you) and asks only for the files it does not already hold with the same SHA-256. The add-in sends those through the
+platform's file service. Check in, Submit, approval and the Rev letter happen in sparkCAD. Files sparkCAD holds from before that this package
 does not list are kept and named in the message. Made children: a made child sparkCAD has no item for yet, whose
 package folder sits beside this one, is saved right after it; one with no package folder is listed in the message;
 save it from its own design, then save this again to link it.
@@ -58,12 +74,11 @@ file (`.srdrawing`) is always sent, so the item can be opened again.
 ## Open from vault (in the editor)
 
 To change a drawing already in sparkCAD, press **Open from vault…** beside Open, type its part number (for example
-PRT-0017). sparkCAD checks the item out to you; a released item gets a new change ("Opened in
-SR Drawing"). It refuses an item someone else holds, an obsolete one, or one never saved from SR Drawing (open its
-design in Fusion and click SR Drawing instead). The editor downloads the drawing file and the STEP it was drawn
+PRT-0017). Check it out in sparkCAD first (ADR-202); otherwise the editor says so and opens it in sparkCAD. It also
+refuses an obsolete item, or one never saved from SR Drawing (open its design in Fusion and click SR Drawing instead). The editor downloads the drawing file and the STEP it was drawn
 from into `vault-work\<part number>` in the settings folder (an older copy there is kept as `.old-<time>`), checks
 both against sparkCAD's SHA-256, and opens the drawing. Edit, then **Save to vault**: only changed files go up and
-the item is checked back in. To change the model itself, use Fusion and the SR Drawing button (lifecycle step 8).
+the item stays checked out to you. To change the model itself, use Fusion and the SR Drawing button (lifecycle step 8).
 
 ### Vault setting
 

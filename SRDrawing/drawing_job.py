@@ -16,6 +16,7 @@ as the capture is done (sheet_ready); the parts inside are read while the editor
 
 Plain Python: Fusion comes in as `side`, an object with records(), write_numbers(numbers), vault() ->
 (client, user, note), export_step(path), export_f3d(path), write_sidecar(step_path), `reader` (fusion_read),
+locked() -> why the design may not be changed, settle() after the numbers are in (ADR-203),
 read_some() -> (read, in all) for the slow fields, and rename_file(new), file_renamed(new), rename_part(id, new).
 Reading and renaming go part by part, so Fusion stays awake; progress(state) says where it is. Never sleeps.
 """
@@ -82,10 +83,13 @@ def step(state, work, side, render_mode='Exact Lines'):
                 return {'phase': 'prepare', 'start': read, 'of': parts}
         read = side.records()
         client, user, note = side.vault()
+        locked = side.locked() if hasattr(side, 'locked') else ''     # not checked out by this engineer (ADR-203)
+        if locked:
+            client, note = None, 'Nothing was changed in Fusion. ' + locked
         # number + description from the file name where Fusion's fields are blank
         numbered = flow.auto_part_numbers(part_numbers.with_name_fields(read), client, user)
         # written once, with the new name (a write takes Fusion seconds)
-        numbers = dict(part_numbers.lost_numbers(read), **numbered['numbers'])
+        numbers = {} if locked else dict(part_numbers.lost_numbers(read), **numbered['numbers'])
         records = part_numbers.with_name_fields([dict(r, part_number=numbers.get(r['id'], r['part_number']))
                                                  for r in read])
         flow.write_work(work, {
@@ -97,7 +101,7 @@ def step(state, work, side, render_mode='Exact Lines'):
             'render_mode': render_mode,
             'step': None, 'bom_json': None, 'f3d': None, 'capture_problems': [],
         })
-        rows = naming.proposals(records) if hasattr(side, 'rename_part') else []
+        rows = naming.proposals(records) if hasattr(side, 'rename_part') and not locked else []
         if rows:
             return {'phase': 'approve', 'rows': rows, 'numbers': numbers}
         return {'phase': 'number' if numbers else 'list', 'start': 0, 'numbers': numbers}
@@ -120,6 +124,8 @@ def step(state, work, side, render_mode='Exact Lines'):
             cid = next(iter(left))
             problems += list(side.write_numbers({cid: left.pop(cid)}) or [])
             return dict(state, numbers=left, problems=problems)
+        if hasattr(side, 'settle'):
+            side.settle()
         records = part_numbers.with_name_fields(side.records())
         data = flow.load_work(work)
         data.pop('folder', None)

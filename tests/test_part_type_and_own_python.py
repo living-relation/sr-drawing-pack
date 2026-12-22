@@ -161,7 +161,7 @@ def test_an_assembly_sends_its_parts_list_made_from_the_drawing_bom(monkeypatch,
 
 def test_no_bom_no_parts_list(tmp_path):
     from drawing_editor import exports
-    with pytest.raises(ValueError, match='no BOM'):
+    with pytest.raises(ValueError, match='always sends one'):
         exports.write_parts_list({'bom': []}, str(tmp_path / 'x.csv'))
 
 

@@ -3495,3 +3495,56 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - The Drawing badge of a new view stands clear of its caption.
 - Tests: `tests/test_arrange.py`; the tools in a browser on FH-200.
 - Reopen if: engineers want Undo to stay on the sheet they are looking at.
+
+## ADR-200: Save to vault sends a print of the model's geometry (2026-12-22, Claude Code; the owner's test list of 12-22)
+- Context: the same model was saved and released under two part numbers without a word. sparkCAD compared the STEP files, and Fusion
+  writes the time into every export, so two exports of one model never match.
+- Decision: every hand-over record carries `model_sha256`, the geometry print the add-in already uses to see that a model has not
+  changed (ADR-191). sparkCAD warns in its Review when another item has the same print; it never refuses the save. A drawing
+  opened from the vault gets the print too, also when its last save had none.
+- Tests: `tests/test_lifecycle_handover.py`, `tests/test_lifecycle_flow.py`.
+- Reopen if: the warning shows for parts that are meant to share a model.
+
+## ADR-202: Save to vault needs the part checked out first (2026-12-22, Daniel in words; amends ADR-107, ADR-112, ADR-170 and ADR-184)
+- Context: Save to vault and Open from vault started a change on a released part, or checked an open one out, without asking.
+  Daniel: "A new save can not start a change. Changes are blocked unless an engineer goes into the vault, starts a change, THEN
+  checks out the vault file. No change can begin unless the vault file is checked out by that user. Same rules as spark PDM".
+- Decision:
+  - A save or an open goes through only when the part is new, or its open change is checked out to that engineer. sparkCAD refuses
+    it otherwise; SR Drawing asks first (`checkout_state`), so nothing is exported for a save that cannot go in. It says what to
+    do and opens the part in sparkCAD. Each made part saved along with an assembly follows the same rule.
+  - As in Spark PDM: a new part stays with its author after the first save, and a save does not check the part in. The engineer
+    checks it in and submits it in sparkCAD.
+  - An assembly always sends its parts list; there is no box to untick.
+  - SR Fastener hardware (Daniel, same day) is a parts-list row, never an item: it gets no vault number whatever its name or
+    number says, and its row is marked `hardware`.
+  - A part whose number is not a vault number counts as bought. One that Spark makes under an old or customer number would slip
+    past the vault's checks, so the save window lists them and says how to correct one.
+  - The record carries what Fusion measures on each made part (volume, area, center). sparkCAD names the parts whose own last save
+    was another model. Fusion's version number goes up on every save, so it would warn when nothing changed.
+- Tests: `tests/test_vault_client.py`, `tests/test_open_from_vault.py`, `tests/test_parts_inside_a_file.py`,
+  `tests/test_lifecycle_handover.py`.
+- Reopen if: engineers want a save to check the part in as well.
+
+## ADR-203: Fusion stops edits and saves on a vault model that is not checked out (2026-12-22, Daniel: card B7a and in words; continues ADR-202, ADR-169, ADR-170)
+- Context: ADR-202 refuses the save into the vault, but an engineer could still change and save the Fusion file of a released part
+  and find out at the end. Daniel: "Changes are blocked unless an engineer goes into the vault, starts a change, THEN checks out the
+  vault file", and "don't block save as so they are able to start a new version of a part or modify a part to create a different part".
+- Decision:
+  - When a vault model comes to the front, SR Tools asks sparkCAD who has it and says so in Fusion's status bar: LOCKED and why, or
+    checked out by you. A command that changes or saves a locked model is stopped before it runs, with the reason and a way to open the
+    item in sparkCAD. sparkCAD is asked again at that moment, so a check-out made just before counts at once.
+  - Looking, measuring, sections, export and Save As always work. A design without a vault number, or whose number sparkCAD does not
+    know yet, is never locked. A part edited inside an assembly needs its own check-out as well as the assembly's.
+  - Save As: the design carries the file it belongs to, so the copy knows it is one. It is free to edit, and the next SR Drawing click
+    gives it and the parts inside its file new numbers; linked parts keep theirs. If the engineer has the first model checked out, SR
+    Drawing asks whether this file takes its place.
+  - sparkCAD cannot be reached, or nobody is signed in: the model stays locked, except that an answer already given in this Fusion
+    session still counts, so an outage does not stop the engineer who has the part out.
+  - SR Drawing itself writes no numbers or names into a locked design; it still makes the drawing.
+- Tried and dropped: Fusion's own Read-Only For Me (it opens a box on each model, and still lets the model be changed); a text on the
+  canvas (Fusion then counts the design as changed); stopping the save event (Fusion does not support it).
+- Limits: Fusion only lets an add-in stop commands. A change made by another add-in or a script, or by a command SR Tools does not know,
+  gets through; it can then not be saved to the file or to the vault.
+- Tests: `tests/test_vault_lock.py`; live in work Fusion on test parts (locked part, locked assemblies, checked-out part, Save As copy).
+- Reopen if: Fusion lets an add-in cancel a save, or engineers miss the status bar text.

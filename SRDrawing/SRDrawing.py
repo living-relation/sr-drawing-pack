@@ -44,8 +44,11 @@ STEP_EVENT = 'srDrawingStep'
 LIFECYCLE = 'lifecycle'
 LIFECYCLE_DEFAULTS = {'render_mode': 'Exact Lines'}
 _handlers = []  # keep references alive so Python does not garbage-collect them
+_watched = []   # (event, handler) of the vault lock, taken off again when the add-in stops
 _event = None
 _pending = None          # (state, work folder, side) for the next step
+_lock = None             # vault_lock.Lock: vault models that are not checked out cannot be changed (ADR-203)
+_sign_in_only = False    # the next sign-in window only signs in, no drawing
 _vault_login = {}        # this Fusion session's vault sign-in, in memory only: client, at (time), email (ADR-128)
 
 
@@ -85,6 +88,24 @@ def _editor_env():
     return vault_client.hand_over_env(_vault_login['client'], _vault_login['at'], _vault_login.get('email'))
 
 
+def _token():
+    """An access token for a question to sparkCAD, or None when nobody is signed in."""
+    from srdp_lifecycle import vault_client
+    cfg, client = _vault_config()
+    if client is None or _needs_login(client, cfg):
+        return None
+    try:
+        return _vault_login['client'].hand_over(min_left=120)
+    except vault_client.VaultError:
+        return None
+
+
+def _ask_sign_in():
+    global _sign_in_only
+    _sign_in_only = True
+    _app_ui()[1].commandDefinitions.itemById(CMD_ID).execute()
+
+
 class _Side(object):
     """The Fusion calls drawing_job needs, for one design."""
 
@@ -115,6 +136,15 @@ class _Side(object):
         if _needs_login(client, cfg):
             return None, getpass.getuser(), 'Not logged in to the vault, so no part numbers were taken.'
         return _vault_login.get('client', client), getpass.getuser(), self.info
+
+    def locked(self):
+        return _lock.locked(self.design) if _lock else ''
+
+    def settle(self):
+        from lifecycle_fusion import settle
+        settle(self.design, self.known)
+        if _lock:
+            _lock.renumbered()
 
     def rename_file(self, new):
         from lifecycle_fusion import rename_file
@@ -177,6 +207,8 @@ def begin(note='', info=''):
         _message('There is nothing to draw yet: this design has no bodies. Open or model a part, then click SR Drawing '
                  'again.')
         return None
+    if _lock:
+        _lock.sort_out_copy(design)
     from drawing_job import fresh_state
     work = tempfile.mkdtemp(prefix='sr-drawing-')
     _queue(fresh_state(), work, _Side(design, note, info))
@@ -206,6 +238,8 @@ def _busy(text=''):
 
 class _Created(adsk.core.CommandCreatedEventHandler):
     def notify(self, args):
+        global _sign_in_only
+        only, _sign_in_only = _sign_in_only, False
         try:
             cmd = args.command
             cfg, client = _vault_config()
@@ -214,7 +248,10 @@ class _Created(adsk.core.CommandCreatedEventHandler):
                 # other one opens by itself when a name has to change (rename_dialog, ADR-169).
                 from srdp_lifecycle import vault_client
                 inputs = cmd.commandInputs
-                inputs.addTextBoxCommandInput('note', '', 'sparkCAD sign-in (your platform email): takes part numbers for '
+                inputs.addTextBoxCommandInput('note', '', 'sparkCAD sign-in (your platform email): shows which vault '
+                                              'models you have checked out, so you can change them in Fusion. It lasts '
+                                              'until Fusion closes or %s hours pass.' % (
+                                                  '%g' % vault_client.sign_in_hours(cfg)) if only else 'sparkCAD sign-in (your platform email): takes part numbers for '
                                               'new parts and opens the drawing editor, where only sparkCAD Engineers '
                                               'can edit. It lasts until Fusion closes or %s hours pass. Leave it blank '
                                               'to make a DRAFT drawing without numbers; the editor then asks you to '
@@ -222,6 +259,7 @@ class _Created(adsk.core.CommandCreatedEventHandler):
                 inputs.addStringValueInput('user', 'sparkCAD email', '')
                 inputs.addStringValueInput('password', 'sparkCAD password', '').isPassword = True
             h = _Execute()
+            h.only = only
             cmd.execute.add(h)
             _handlers.append(h)
         except Exception:
@@ -229,6 +267,8 @@ class _Created(adsk.core.CommandCreatedEventHandler):
 
 
 class _Execute(adsk.core.CommandEventHandler):
+    only = False            # sign in, make no drawing
+
     def notify(self, args):
         try:
             from srdp_lifecycle import vault_client
@@ -247,6 +287,8 @@ class _Execute(adsk.core.CommandEventHandler):
                         client.login(user.value, password)
                         _vault_login.update(client=client, at=time.time(),
                                             email=(client.user_info or {}).get('email') or user.value.strip())
+                        if _lock:
+                            _lock.signed_in()
                         version = vault_client.engine_check(client)     # ADR-115: at sign-in
                         if version['action'] == 'warn':
                             info = version['message']
@@ -256,6 +298,10 @@ class _Execute(adsk.core.CommandEventHandler):
                         note = 'Vault login failed (%s), so no part numbers were taken.' % e
                 else:
                     note = 'No vault login, so no part numbers were taken.'
+            if self.only:
+                if note:
+                    _message(note)
+                return
             begin(note, info)
         except Exception:
             _message('SR Drawing failed:\n' + traceback.format_exc())
@@ -295,6 +341,51 @@ class _Step(adsk.core.CustomEventHandler):
             _message('SR Drawing failed while reading the design:\n' + traceback.format_exc())
 
 
+def _watch(event, base, act):
+    """Run act(args) on a Fusion event. A fault in it never stops Fusion's own command."""
+    class Handler(base):
+        def notify(self, args):
+            try:
+                act(args)
+            except Exception:
+                adsk.core.Application.get().log('SR Drawing vault lock: ' + traceback.format_exc())
+    handler = Handler()
+    event.add(handler)
+    _watched.append((event, handler))
+
+
+def _start_lock(app, ui):
+    """ADR-203: ask sparkCAD about each vault model that is opened, and stop changes to one that is not checked out."""
+    global _lock
+    import json
+    import vault_lock
+    _stop_lock(app)
+    _lock = vault_lock.Lock(app, ui, _token, lambda: _vault_config()[1], _ask_sign_in,
+                            lambda doc: adsk.fusion.Design.cast(doc.products.itemByProductType('DesignProductType')),
+                            busy=lambda: _pending is not None)
+    _watch(app.registerCustomEvent(vault_lock.EVENT), adsk.core.CustomEventHandler,
+           lambda args: _lock.answered(json.loads(args.additionalInfo)))
+    _watch(app.documentActivated, adsk.core.DocumentEventHandler, lambda args: _lock.came_up())
+    _watch(app.documentSaved, adsk.core.DocumentEventHandler, lambda args: _lock.came_up())      # after Save As the copy is in front
+    _watch(ui.commandStarting, adsk.core.ApplicationCommandEventHandler, lambda args: _lock.starting(args))
+    vault_lock._safe(_lock.came_up)         # the model that is in front already
+
+
+def _stop_lock(app):
+    global _lock
+    _lock = None
+    for event, handler in _watched:
+        try:
+            event.remove(handler)
+        except Exception:
+            pass
+    del _watched[:]
+    try:
+        app.unregisterCustomEvent('srDrawingVaultState')
+    except Exception:
+        pass
+
+
 def run(context):
     """Add the one SR Drawing button to the SR Tools tab and the step event."""
     global _event
@@ -315,6 +406,11 @@ def run(context):
     except Exception:
         _message('SR Drawing failed to start:\n' + traceback.format_exc())
         return
+    try:
+        _start_lock(app, ui)
+    except Exception:
+        _message('SR Drawing could not start its check-out watch, so vault models are not locked in Fusion:\n'
+                 + traceback.format_exc())
     try:
         from bundle import ensure_bundled
         notes = ensure_bundled(app.scripts, _HERE)
@@ -345,6 +441,7 @@ def stop(context):
     try:
         app, ui = _app_ui()
         _remove_ui(ui)
+        _stop_lock(app)
         _pending = None
         if _event is not None:
             try:

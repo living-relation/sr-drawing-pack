@@ -25,6 +25,73 @@ def _attr(comp, name, group=ATTR_GROUP):
     return (_safe(lambda: a.value, '') or '') if a else ''
 
 
+# The design's own note of the Fusion file it is and its vault number (ADR-203). Save As copies the note with the design, so
+# a copy carries another file's id. FILE_OK: the engineer said this file replaces the one sparkCAD knew.
+FILE, NUMBER, FILE_OK = 'vault_file', 'vault_number', 'vault_file_ok'
+
+
+def raw_file_id(design):
+    """Fusion's id of the design's file, '' before the first save. While a first save is still being sent it is a path."""
+    return _safe(lambda: design.parentDocument.dataFile.id if design.parentDocument.isSaved else '', '') or ''
+
+
+def file_id(design):
+    """The lasting id of the design's Fusion file (it stays the same from version to version), '' when there is none yet."""
+    raw = raw_file_id(design)
+    return raw if raw.startswith('urn:') else ''
+
+
+def file_note(design):
+    root = design.rootComponent
+    return {'file': _attr(root, FILE), 'number': _attr(root, NUMBER), 'ok': bool(_attr(root, FILE_OK))}
+
+
+def is_copy(design):
+    """True when the design says it is another file: it was made with Save As from a vault model."""
+    note = file_note(design)
+    return bool(note['file']) and note['file'] != raw_file_id(design)
+
+
+def stamp(design, number, replaces=False, file=None):
+    """Note in the design which file it is and which vault number it has. replaces: the engineer said it takes the place of
+    the file sparkCAD has for that number. file: another file's id, for a design that is a copy of it."""
+    attributes = design.rootComponent.attributes
+    attributes.add(ATTR_GROUP, FILE, file_id(design) if file is None else file)
+    attributes.add(ATTR_GROUP, NUMBER, number)
+    old = attributes.itemByName(ATTR_GROUP, FILE_OK)
+    if replaces:
+        attributes.add(ATTR_GROUP, FILE_OK, '1')
+    elif old:
+        old.deleteMe()
+
+
+def settle(design, known=None):
+    """After SR Drawing wrote the numbers: the design is its own model now, a copy no longer. A copy that got no number yet
+    stays a copy."""
+    number = _fields(design.rootComponent, {} if known is None else known)[0]
+    from srdp_lifecycle.part_numbers import is_vault_number
+    if is_vault_number(number) and not (is_copy(design) and number == file_note(design)['number']):
+        stamp(design, number, replaces=file_note(design)['ok'] and not is_copy(design))
+
+
+def as_copy(records):
+    """The records of a Save As copy: the parts in this file still carry the first model's numbers, so they are taken off
+    here (and from the names) and SR Drawing gives new ones. A linked part is its own file and keeps its number."""
+    from srdp_lifecycle.part_numbers import is_vault_number, kind_of_number, parse_name
+    out = []
+    for rec in records:
+        rec = dict(rec)
+        named = parse_name(rec['name']) or {}
+        ours = is_vault_number(named.get('pn'))
+        number = rec['part_number'] if is_vault_number(rec['part_number']) else named.get('pn') if ours else ''
+        if number and (rec['is_root'] or rec.get('in_file')):
+            rec.update(copy_of=number, part_number='', kind_override=rec['kind_override'] or kind_of_number(number))
+            if ours:
+                rec['name'] = named['desc'] or 'Copy'
+        out.append(rec)
+    return out
+
+
 def _fields(comp, known):
     """(part number, description) of a component. Fusion fetches each from the cloud, about 0.4 s a field (measured
     2026-12-22), so a value read or written once in this flow is kept in `known` {component id: [number, text]}."""
@@ -132,8 +199,12 @@ def component_records(design, known=None):
     root = design.rootComponent
     root_material = _safe(lambda: root.material.name, '') if _safe(lambda: root.material) else ''
     away = _from_other_files(root)
-    return [_record(comp, comp.id == root.id, root_material, linked, around, known, comp.id not in away)
-            for comp, linked, around in _parts(design)]
+    found = [_record(comp, comp.id == root.id, root_material, linked, around, known, comp.id not in away)
+             for comp, linked, around in _parts(design)]
+    if is_copy(design):
+        found = as_copy(found)
+    found[0].update(fusion_file=file_id(design), fusion_file_confirmed=file_note(design)['ok'])
+    return found
 
 
 def _from_other_files(root):
@@ -166,6 +237,8 @@ class Inside(object):
 def inside_records(part, record, known=None):
     """The records of an Inside part: its own first, as the open design has it, then what it holds."""
     found = component_records(part, known)
+    for key in ('fusion_file', 'fusion_file_confirmed'):        # it has no file of its own
+        found[0].pop(key, None)
     return [dict(found[0], **{k: record[k] for k in ('name', 'part_number', 'description', 'material_soft') if k in record})
             ] + found[1:]
 
