@@ -43,8 +43,8 @@ def alone(why, parts):
     the parts changed in it, so each part is saved from its own window."""
     names = ', '.join(parts)
     return ('The assembly was not saved.\n\n%s\n\nFusion saves an assembly together with the parts changed inside it. '
-            'Your changes to %s can be saved without it.\n\nYes: save %s now, each on its own.\nNo: keep working.'
-            % (why, names, names))
+            'Your changes to %s can be saved without it.\n\nYes: save %s now, %s.\nNo: keep working.'
+            % (why, names, names, 'each on its own' if len(parts) > 1 else 'on its own'))
 
 
 def slipped(number, why):

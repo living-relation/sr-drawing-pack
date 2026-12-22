@@ -165,7 +165,7 @@ def test_each_file_belongs_to_whoever_has_it_checked_out():
     theirs.answer = 'yes'
     theirs.answered({})
     text, three = theirs.picked[-1]
-    assert 'PRT-0034' in text and 'Yes: save PRT-0034 now' in text and not three
+    assert 'PRT-0034' in text and 'Yes: save PRT-0034 now, on its own.' in text and not three
     assert saved == ['Saved on its own from ASY-0007 HANGER'] and front == ['part', 'assembly']
     asm.parentDocument.isModified = True                 # I moved it: that belongs to the assembly's engineer
     assert stopped(theirs, SAVE) and theirs.said[0][:2] == ('stopped', 'ASY-0007')
