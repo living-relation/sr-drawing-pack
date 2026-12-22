@@ -185,6 +185,12 @@ def components_by_id(design):
     return found
 
 
+def _ask_to_save(design):
+    """Fusion does not count a written Part Number or Description as a change: it closes the design without asking to
+    save, and the number is gone (seen live 2026-12-22). A note on the design does count, so Fusion asks."""
+    _safe(lambda: design.rootComponent.attributes.add(ATTR_GROUP, 'numbers_written', str(int(time.time()))))
+
+
 def write_numbers(design, numbers, known=None):
     """Write {component id: number} into Fusion's part numbers. Returns [(component name, problem)]."""
     comps = components_by_id(design)
@@ -200,6 +206,7 @@ def write_numbers(design, numbers, known=None):
             problems.append((comp.name, 'could not write %s (%s); a linked component is numbered in its own '
                                         'design' % (number, str(e).splitlines()[0] if str(e) else 'error')))
             continue
+        _ask_to_save(design)
         kept = _safe(lambda: comp.partNumber)
         if known is not None and cid in known:
             known[cid][0] = kept or ''
@@ -251,6 +258,7 @@ def rename_part(design, cid, new, known=None):
         comp.description = new['description']
     except Exception as e:
         return [_why(old, new, e)]
+    _ask_to_save(design)
     kept = [_safe(lambda: comp.partNumber), _safe(lambda: comp.description)]
     if known is not None:
         known[cid] = [k or '' for k in kept]

@@ -64,6 +64,8 @@ _TEXT = re.compile(rb"'(?:[^']|'')*'")
 _DATES = re.compile(rb'#\d+\s*=\s*(?:CALENDAR_DATE|LOCAL_TIME|DATE_AND_TIME|COORDINATED_UNIVERSAL_TIME_OFFSET)\b[^;]*;')
 
 
+# A part without a description is written as $, one with it as text: PRODUCT('id','name',$,(#1)).
+_NO_DESCRIPTION = re.compile(rb"(\bPRODUCT\s*\(\s*''\s*,\s*''\s*,\s*)\$")
 _VERSION = re.compile(rb' v\d+(?=\'$)')
 
 
@@ -73,7 +75,8 @@ def model_fingerprint(step):
     with open(step, 'rb') as handle:
         data = handle.read()
     data = data[max(0, data.find(b'DATA;')):]
-    return hashlib.sha256(_DATES.sub(b'', _TEXT.sub(b"''", data)).translate(None, b' \t\r\n')).hexdigest()
+    data = _NO_DESCRIPTION.sub(rb"\1''", _DATES.sub(b'', _TEXT.sub(b"''", data)))
+    return hashlib.sha256(data.translate(None, b' \t\r\n')).hexdigest()
 
 
 def same_model(a, b):
