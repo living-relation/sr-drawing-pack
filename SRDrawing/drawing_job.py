@@ -16,7 +16,7 @@ as the capture is done (sheet_ready); the parts inside are read while the editor
 
 Plain Python: Fusion comes in as `side`, an object with records(), write_numbers(numbers), vault() ->
 (client, user, note), export_step(path), export_f3d(path), write_sidecar(step_path), `reader` (fusion_read),
-locked() -> why the design may not be changed, settle() after the numbers are in (ADR-200),
+locked() -> why the design may not be changed, settle() after the numbers are in (ADR-201),
 read_some() -> (read, in all) for the slow fields, and rename_file(new), file_renamed(new), rename_part(id, new).
 Reading and renaming go part by part, so Fusion stays awake; progress(state) says where it is. Never sleeps.
 """
@@ -83,7 +83,7 @@ def step(state, work, side, render_mode='Exact Lines'):
                 return {'phase': 'prepare', 'start': read, 'of': parts}
         read = side.records()
         client, user, note = side.vault()
-        locked = side.locked() if hasattr(side, 'locked') else ''     # not checked out by this engineer (ADR-200)
+        locked = side.locked() if hasattr(side, 'locked') else ''     # not checked out by this engineer (ADR-201)
         if locked:
             client, note = None, 'Nothing was changed in Fusion. ' + locked
         # number + description from the file name where Fusion's fields are blank

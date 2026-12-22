@@ -1,4 +1,4 @@
-"""The Fusion side of ADR-200: a vault model is locked until the engineer has it checked out in sparkCAD.
+"""The Fusion side of ADR-201: a vault model is locked until the engineer has it checked out in sparkCAD.
 
 When a vault model is opened, sparkCAD is asked in the background who has it. Locked: Fusion's own "Read-Only For Me" is
 turned on, so its Read-Only label shows on top of the model, and the status bar says why. A command that would change or
@@ -105,12 +105,13 @@ class Lock(object):
         number, copy = self.identity(design)
         if not number or copy:
             return True, number, ''
-        if how and (not checkout.is_free(self.states.get(number)[0]) or self.states.age(number) > RECHECK_S[how]):
+        if how and (checkout.problem(number, self.states.get(number)[0]) or self.states.age(number) > RECHECK_S[how]):
             self.ask_now(number)
         state, problem = self.states.get(number)
         if self._other_file(design, state):
             return True, number, ''
-        return checkout.is_free(state), number, checkout.why(number, state, problem)
+        why = checkout.problem(number, state, problem)
+        return not why, number, why
 
     @staticmethod
     def _other_file(design, state):

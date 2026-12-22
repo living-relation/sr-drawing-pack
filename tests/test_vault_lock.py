@@ -1,4 +1,4 @@
-"""ADR-200: a vault model can be changed in Fusion only by the engineer who has it checked out; Save As stays open."""
+"""ADR-201: a vault model can be changed in Fusion only by the engineer who has it checked out; Save As stays open."""
 import json
 import types
 
@@ -96,7 +96,7 @@ def test_looking_and_save_as_stay_open_and_changes_are_known(command, panels, sa
 def test_a_released_model_is_locked_and_a_checked_out_one_is_not():
     lock = make(Design(), {'PRT-0034': RELEASED})
     assert stopped(lock, 'Extrude') and stopped(lock, 'PLM360SaveCommand')
-    assert 'Rev A is released. Start a change' in lock.said[0][2]
+    assert 'start a change' in lock.said[0][2]
     assert not stopped(lock, 'MeasureCommand') and not stopped(lock, 'PLM360SaveAsCommand')
     lock.vault.answers['PRT-0034'] = MINE               # checked out in sparkCAD a moment ago: it counts at once
     assert not stopped(lock, 'Extrude') and not stopped(lock, 'PLM360SaveCommand')
@@ -147,10 +147,10 @@ def test_a_part_edited_in_place_needs_its_own_check_out():
 def test_the_state_is_shown_when_a_model_comes_up():
     lock = make(Design(), {'PRT-0034': RELEASED})
     lock.answered({'number': 'PRT-0034', 'state': RELEASED})
-    assert lock.ui.statusMessage.startswith('LOCKED: PRT-0034 Rev A is released') and lock.ran == ['EnableReadOnlyCmd']
+    assert lock.ui.statusMessage.startswith('LOCKED: PRT-0034 has no open change') and lock.ran == ['EnableReadOnlyCmd']
     lock.answered({'number': 'PRT-0034', 'state': MINE})
     assert lock.ui.statusMessage == 'PRT-0034 is checked out by you.' and lock.ran[1:] == ['DisableReadOnlyCmd']
-    assert 'checked out by Ana' in checkout.why('PRT-0034', dict(RELEASED, held_by='Ana'))
+    assert 'checked out to Ana' in checkout.problem('PRT-0034', dict(RELEASED, held_by='Ana'))
 
 
 def _rec(**kw):

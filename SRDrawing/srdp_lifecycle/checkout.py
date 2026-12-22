@@ -1,4 +1,4 @@
-"""Who may change a vault model in Fusion (ADR-200, Daniel 2026-12-22): only the engineer who has it checked out in
+"""Who may change a vault model in Fusion (ADR-201, Daniel 2026-12-22): only the engineer who has it checked out in
 sparkCAD, after starting a change there. Everyone else can look, measure, export and use Save As; the copy is free.
 
 Plain Python: which Fusion commands count as a change or a save, what the vault's answer means, and the words shown. The
@@ -8,6 +8,8 @@ PLM360SaveCommand; dragging a part starts FusionDragComponentsCommand).
 """
 import re
 import time
+
+from .vault_client import checkout_problem
 
 SAVES = frozenset((
     'PLM360SaveCommand', 'SaveDocumentCommand', 'PLM360SaveAsLatestCommand', 'PLM360SaveAsLatestOnQATCommand',
@@ -43,24 +45,12 @@ def kind(command, panels=()):
     return ''
 
 
-def is_free(state):
-    """May this engineer change the model? An item sparkCAD does not have yet is free: there is nothing to check out."""
-    return bool(state) and (not state.get('known') or bool(state.get('mine')))
-
-
-def why(number, state, problem=''):
-    """One or two sentences: where the item stands and what to do. problem: why sparkCAD could not be asked."""
+def problem(number, state, no_answer=''):
+    """'' when this engineer may change the model, else why not and what to do: the same words as in Save to vault.
+    no_answer: why sparkCAD could not be asked (then state is None)."""
     if state is None:
-        return '%s is a vault part, and sparkCAD could not say who has it checked out. %s' % (number, problem)
-    rev = ' Rev %s' % state['rev'] if state.get('rev') else ''
-    if state.get('obsolete'):
-        return '%s%s is obsolete in sparkCAD.' % (number, rev)
-    if state.get('held_by'):
-        return '%s%s is checked out by %s.' % (number, rev, state['held_by'])
-    if state.get('change_open'):
-        return '%s%s has an open change, but you do not have it checked out. Check it out in sparkCAD first.' % (number, rev)
-    return '%s%s is %s. Start a change in sparkCAD, then check it out.' % (
-        number, rev, 'released' if state.get('released') else 'not checked out')
+        return '%s is a vault part, and sparkCAD could not say who has it checked out. %s' % (number, no_answer)
+    return checkout_problem(number, state, 'make your change')
 
 
 def refusal(kind_, text):

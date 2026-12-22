@@ -25,7 +25,7 @@ def _attr(comp, name, group=ATTR_GROUP):
     return (_safe(lambda: a.value, '') or '') if a else ''
 
 
-# The design's own note of the Fusion file it is and its vault number (ADR-200). Save As copies the note with the design, so
+# The design's own note of the Fusion file it is and its vault number (ADR-201). Save As copies the note with the design, so
 # a copy carries another file's id. FILE_OK: the engineer said this file replaces the one sparkCAD knew.
 FILE, NUMBER, FILE_OK = 'vault_file', 'vault_number', 'vault_file_ok'
 
