@@ -24,6 +24,7 @@ class Reader(object):
 
 class Side(object):
     material = 'Aluminum 6061'
+    saved_as = 'urn:adsk.wipprod:dm.lineage:frame'      # '' before the first save
 
     def __init__(self, tmp, client=None, note='', step_fails=False):
         self.reader = Reader()
@@ -49,6 +50,9 @@ class Side(object):
 
     def vault(self):
         return self.client, 'dan', self.note
+
+    def file(self):
+        return self.saved_as
 
     def export_step(self, path):
         self.calls.append('export_step')
@@ -223,3 +227,41 @@ def test_save_to_vault_refuses_a_file_name_without_its_number(tmp_path, monkeypa
     assert 'approve the names' in str(err.value) and '"ASY-0001 Frame"' in str(err.value)
     assert not os.path.isdir(str(tmp_path / 'fv' / 'ASY-0001'))
 
+
+def test_the_same_design_gets_the_same_numbers_when_it_was_closed_without_saving(tmp_path):
+    vault = FakeVault(str(tmp_path / 'vault'))
+    for click in ('one', 'two', 'three'):               # a new Side: Fusion lost what the last click wrote
+        side = Side(tmp_path, client=vault)
+        _run(str(tmp_path / click), side)
+        assert side.pn == {'r': 'ASY-0001', 'b': 'PRT-0001'}
+    other = Side(tmp_path, client=vault)                # another file, a Save As copy for one, has the same component ids
+    other.saved_as = 'urn:adsk.wipprod:dm.lineage:other'
+    _run(str(tmp_path / 'other'), other)
+    assert other.pn == {'r': 'ASY-0002', 'b': 'PRT-0002'}
+
+
+def test_a_design_never_saved_uses_up_no_number(tmp_path):
+    vault = FakeVault(str(tmp_path / 'vault'))
+    side = Side(tmp_path, client=vault)
+    side.saved_as = ''
+    work = str(tmp_path / 'work')
+    _run(work, side)
+    assert side.pn == {'r': '', 'b': ''}
+    assert flow.load_work(work)['vault_note'] == drawing_job.NOT_SAVED
+    assert vault.reserve('PRT', 1, 'dan') == ['PRT-0001']
+
+
+def test_numbers_taken_before_a_refusal_are_used_by_the_next_click(tmp_path):
+    from srdp_lifecycle.vault_client import VaultRefused
+
+    class NoParts(FakeVault):
+        def reserve(self, kind, count, user):
+            if kind == 'PRT':
+                raise VaultRefused('the vault refused', 403, 'forbidden')
+            return FakeVault.reserve(self, kind, count, user)
+    side, work = Side(tmp_path, client=NoParts(str(tmp_path / 'vault'))), str(tmp_path / 'work')
+    _run(work, side)
+    assert 'ASY-0001. The next SR Drawing click uses them.' in flow.load_work(work)['vault_note'] and not side.pn['r']
+    side = Side(tmp_path, client=FakeVault(str(tmp_path / 'vault')))
+    _run(str(tmp_path / 'again'), side)
+    assert side.pn == {'r': 'ASY-0001', 'b': 'PRT-0001'}

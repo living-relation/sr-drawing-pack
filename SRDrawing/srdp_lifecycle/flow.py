@@ -21,7 +21,7 @@ import re
 import shutil
 
 from . import handover as ho
-from . import materials, naming, package, part_numbers, preflight, stepcopy, vault_client
+from . import existing, materials, naming, package, part_numbers, preflight, stepcopy, vault_client
 from .vault_client import VaultError, VaultUnavailable, sha256_file
 
 LINKED_PROBLEM = 'linked component: open its own design to number it'
@@ -30,35 +30,46 @@ WORK_FILE = 'srdrawing-work.json'
 WORK_VERSION = 1
 
 
-def auto_part_numbers(records, client, user, write_numbers=None):
+def auto_part_numbers(records, client, user, write_numbers=None, design_id=''):
     """Step 2. Take vault numbers for every made component without one. write_numbers puts them into Fusion; without it
     the caller does that later, part by part (drawing_job).
 
     Never raises for vault trouble: with no vault, a failed login or a short answer nothing is written and the
     reason comes back in 'vault_note', for the editor to show (with any numbers already taken for earlier kinds,
-    refusal_note). Linked components use up no number."""
+    refusal_note). Linked components use up no number. A part of the Fusion file `design_id` that was given a number
+    before gets the same one again, whether or not the design was saved with it (ADR-207)."""
     rows = part_numbers.plan(records)
     problems = [(r['name'], LINKED_PROBLEM) for r in rows if r.get('is_linked')]
     rows = [r for r in rows if not r.get('is_linked')]
     if not rows:
         return {'numbers': {}, 'problems': problems, 'vault_note': ''}
+    in_use = {r.get('part_number') for r in records}
+    given = existing.numbers(design_id)
+    numbers = {r['id']: given[r['id']] for r in rows
+               if part_numbers.kind_of_number(given.get(r['id'])) == r['kind'] and given[r['id']] not in in_use}
+    rows = [r for r in rows if r['id'] not in numbers]
     try:
-        numbers = part_numbers.request_numbers(rows, client, user)
+        taken = part_numbers.request_numbers(rows, client, user) if rows else {}
     except VaultError as e:
-        return {'numbers': {}, 'problems': problems, 'vault_note': refusal_note(e, rows)}
+        existing.keep_numbers(design_id, getattr(e, 'taken', None))
+        return {'numbers': {}, 'problems': problems, 'vault_note': refusal_note(e, rows, kept=bool(design_id))}
+    existing.keep_numbers(design_id, taken)
+    numbers.update(taken)
     problems += list(write_numbers(numbers) or []) if write_numbers else []
     return {'numbers': numbers, 'problems': problems, 'vault_note': ''}
 
 
-def refusal_note(error, rows):
+def refusal_note(error, rows, kept=False):
     """The Drawing checks line for a numbering that stopped. When earlier kinds were already handed out before a
     later kind was refused, those numbers stay reserved in the vault but are not written into Fusion; list them, with
-    their components, so the engineer can note them or type them in by hand instead of using up new ones."""
+    their components, so the engineer can note them or type them in by hand instead of using up new ones. kept: the next click uses them."""
     taken = getattr(error, 'taken', None) or {}
     note = 'No part numbers %s: %s.' % ('written into Fusion' if taken else 'taken', error)
     if 'DRAFT' not in note:
         note += ' The drawing stays DRAFT.'
-    if taken:
+    if taken and kept:
+        note += ' Already taken in the vault: %s. The next SR Drawing click uses them.' % ', '.join(taken.values())
+    elif taken:
         names = {r['id']: r.get('name') or r['id'] for r in rows}
         note += ' Already taken in the vault and left unused: %s. Type each into its component\'s part number in ' \
                 'Fusion to use it, or note it.' % ', '.join('%s (%s)' % (n, names.get(i, i)) for i, n in taken.items())

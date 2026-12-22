@@ -13,6 +13,7 @@ from .part_numbers import is_vault_number
 from .vault_client import VaultError, sha256_file
 
 LINK = 'link.json'
+NUMBERS = 'numbers.json'
 EXTENSION = '.srdrawing'
 
 
@@ -50,6 +51,30 @@ def remember(number, design_id, **changes):
         with open(tmp, 'w', encoding='utf-8', newline='\n') as handle:
             json.dump(data, handle, indent=1)
         os.replace(tmp, os.path.join(folder, LINK))
+
+
+def numbers(design_id):
+    """{component id: part number} sparkCAD already gave this Fusion file (ADR-207). Fusion keeps a number only once the
+    design is saved, so this is how the next click finds it again."""
+    data = {}
+    for folder in folders(None, design_id):
+        try:
+            with open(os.path.join(folder, NUMBERS), encoding='utf-8') as handle:
+                data = json.load(handle)
+        except (OSError, ValueError):
+            pass
+    return data if isinstance(data, dict) else {}
+
+
+def keep_numbers(design_id, taken):
+    """Note the numbers just taken for this Fusion file, before anything else can go wrong."""
+    for folder in folders(None, design_id) if taken else []:
+        data = dict(numbers(design_id), **taken)
+        os.makedirs(folder, exist_ok=True)
+        tmp = os.path.join(folder, '%s.%d.tmp' % (NUMBERS, os.getpid()))
+        with open(tmp, 'w', encoding='utf-8', newline='\n') as handle:
+            json.dump(data, handle, indent=1)
+        os.replace(tmp, os.path.join(folder, NUMBERS))
 
 
 def local(number, design_id):
