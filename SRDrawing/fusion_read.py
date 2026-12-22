@@ -307,16 +307,6 @@ def _moved(tap, m):
                         for k in ('a', 'b')})
 
 
-def _mirrored(tap, plane):
-    o, n = _xyz(plane.origin), _xyz(plane.normal)
-    size = _dot(n, n)
-
-    def flip(p):
-        off = 2.0 * _dot([a - b for a, b in zip(p, o)], n) / size
-        return [p[k] - off * n[k] for k in range(3)]
-    return dict(tap, a=flip(tap['a']), b=flip(tap['b']))
-
-
 def _items(collection):
     return [collection.item(i) for i in range(collection.count)] if collection else []
 
@@ -326,18 +316,15 @@ def _suppressed(feature):
 
 
 def _component_taps(comp, drill):
-    """({component id: [tapped hole]}, how many tapped features have no bore left) for the features of one component.
-    A hole can cut a body of another component, so each goes to the component its face is on. A pattern or a mirror
-    repeats its tapped holes: Fusion keeps the thread on the first one only."""
-    taps, made, missed = {}, {}, 0
+    """({component id: [tapped hole]}, how many tapped holes could not be read) for the features of one component. A hole
+    can cut a body of another component, so each goes to the component its face is on."""
+    taps, missed = {}, 0
     fs = comp.features
 
     def add(cid, tap):
         have = taps.setdefault(cid, [])
-        same = next((t for t in have if all(abs(t[k][i] - tap[k][i]) < 1e-4 for k in ('a', 'b') for i in range(3))), None)
-        if same is None:
+        if not any(_span(t['a'], tap['a']) < 1e-4 and _span(t['b'], tap['b']) < 1e-4 for t in have):
             have.append(tap)
-        return same or tap
     for thread in _items(fs.threadFeatures):
         info = thread.threadInfo
         if _suppressed(thread) or not info.isInternal:
@@ -346,41 +333,49 @@ def _component_taps(comp, drill):
         faces = _items(hole.sideFaces if hole else thread.faces)    # inputCylindricalFaces needs the timeline rolled back
         bores = [(face, bore) for face, bore in ((f, _bore(f)) for f in faces) if bore]
         least = min([bore[2] for _f, bore in bores] or [0.0])
-        got = []
         for face, bore in bores:
             if hole and bore[2] > least + 1e-5:
                 continue        # a counterbored hole: the thread is in its smallest bore
-            tap = {'a': bore[0], 'b': bore[1], 'r': bore[2], 'body': face.body.name, 'major': float(info.majorDiameter),
-                   'designation': str(info.threadDesignation), 'class': str(info.threadClass or ''), 'drill': drill(info),
-                   'length': None if thread.isFullLength else float(thread.threadLength.value)}
-            cid = face.body.parentComponent.id
-            got.append((cid, add(cid, tap)))
-        missed += not got and not thread.isModeled      # a cut thread is in the STEP itself
-        made[thread.name] = got
-        if hole:
-            made[hole.name] = got
-    repeats = [f for group in (fs.rectangularPatternFeatures, fs.circularPatternFeatures, fs.pathPatternFeatures,
-                               fs.mirrorFeatures) for f in _items(group) if not _suppressed(f)]
-    for feature in sorted(repeats, key=lambda f: f.timelineObject.index):
-        source = []
-        for entity in _items(feature.inputEntities):
-            if str(entity.objectType).endswith('::BRepBody'):
-                source += [(comp.id, t) for t in taps.get(comp.id, []) if t['body'] == entity.name]
-            else:
-                source += made.get(entity.name, [])
-        if not source:
-            continue
-        if str(feature.objectType).endswith('::MirrorFeature'):
-            copies = [(cid, _mirrored(t, feature.mirrorPlane.geometry)) for cid, t in source]
-        else:
-            copies = [(cid, _moved(t, e.transform.asArray())) for e in _items(feature.patternElements) if not e.isSuppressed
-                      for cid, t in source]
-        made[feature.name] = source + [(cid, add(cid, t)) for cid, t in copies]
-    return taps, missed
+            add(face.body.parentComponent.id, {
+                'a': bore[0], 'b': bore[1], 'r': bore[2], 'major': float(info.majorDiameter),
+                'designation': str(info.threadDesignation), 'class': str(info.threadClass or ''), 'drill': drill(info),
+                'length': None if thread.isFullLength else float(thread.threadLength.value)})
+        missed += not bores and not thread.isModeled      # a cut thread is in the STEP itself
+    return taps, missed + _repeated(fs, taps, add)
+
+
+def _repeated(fs, taps, add):
+    """A pattern or a mirror repeats a tapped hole, but Fusion keeps the thread on the first one only, and says what was
+    repeated only with the timeline rolled back, which a read must not do. So a repeated bore takes the thread of the
+    tapped bore of its own size: Fusion gives a tapped bore the thread's minor diameter (M6x1: 5.035 mm), which no drilled
+    hole has. Returns how many fit two different threads: those are not guessed."""
+    unsure = 0
+    known = {cid: list(rows) for cid, rows in taps.items()}
+    for group in (fs.rectangularPatternFeatures, fs.circularPatternFeatures, fs.pathPatternFeatures, fs.mirrorFeatures):
+        for feature in _items(group):
+            for face in _items(feature.faces) if known and not _suppressed(feature) else []:
+                cid = face.body.parentComponent.id
+                bore = _bore(face) if cid in known else None
+                same = [t for t in known[cid] if abs(t['r'] - bore[2]) < 1e-5] if bore else []
+                deep = [t for t in same if abs(_span(t['a'], t['b']) - _span(bore[0], bore[1])) < 1e-4]
+                kinds = []
+                for t in deep or same:
+                    kind = {k: v for k, v in t.items() if k not in ('a', 'b')}
+                    if not any(all(kind[k] == other[k] for k in ('designation', 'class', 'length')) for other in kinds):
+                        kinds.append(kind)
+                if len(kinds) == 1:
+                    add(cid, dict(kinds[0], a=bore[0], b=bore[1]))
+                unsure += len(kinds) > 1
+    return unsure
+
+
+def _span(p, q):
+    d = [a - b for a, b in zip(p, q)]
+    return _dot(d, d) ** 0.5
 
 
 def tapped_holes(design):
-    """({'holes': every tapped hole of the design in model mm, 'missed': tapped features with no bore left}): what the
+    """({'holes': every tapped hole of the design in model mm, 'missed': tapped holes that could not be read}): what the
     STEP cannot say about a cosmetic thread (ADR-170; the record is in sheet2d.tapped)."""
     root = design.rootComponent
     occs = _items(root.allOccurrences)

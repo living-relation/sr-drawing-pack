@@ -91,18 +91,27 @@ def test_a_counterbored_tapped_hole_is_read_once_from_its_smallest_bore(drill):
 
 
 def test_patterns_and_mirrors_repeat_the_thread_and_outside_threads_are_left_out(drill):
+    """Seen live in Fusion 2707.1.38: a repeat keeps the bore's size but no thread, and cannot name its source."""
     comp = _comp()
-    hole = _tapped(comp, 'Hole1', [_bore(comp, 1, 1, 0, 2, 0.25)])
+    r = 0.251775
+    _tapped(comp, 'Hole1', [_bore(comp, 1, 1, 0, 2, r)])
     _tapped(comp, 'Stud', [_bore(comp, 9, 9, 0, 2, 0.3)], internal=False)
-    pattern = NS(name='Pattern1', objectType='adsk::fusion::RectangularPatternFeature', isSuppressed=False,
-                 timelineObject=NS(index=5), inputEntities=_Coll([hole]),
-                 patternElements=_Coll([_moved(0, 0), _moved(2, 0)]))
-    comp.features.rectangularPatternFeatures.append(pattern)
-    comp.features.mirrorFeatures.append(NS(
-        name='Mirror1', objectType='adsk::fusion::MirrorFeature', isSuppressed=False, timelineObject=NS(index=6),
-        inputEntities=_Coll([pattern]), mirrorPlane=NS(geometry=NS(origin=_pt(0, 3, 0), normal=_pt(0, 1, 0)))))
-    got = fusion_read.tapped_holes(_design(comp))['holes']
-    assert sorted((h['a'][0], h['a'][1]) for h in got) == [(10, 10), (10, 50), (30, 10), (30, 50)]
+    comp.features.rectangularPatternFeatures.append(NS(isSuppressed=False, faces=_Coll([
+        _bore(comp, 3, 1, 0, 2, r), _bore(comp, 5, 1, 0, 2, 0.25), _bore(comp, 7, 1, 0, 2, 0.3)])))
+    comp.features.mirrorFeatures.append(NS(isSuppressed=False, faces=_Coll([_bore(comp, 1, 5, 0, 1, r)])))
+    got = fusion_read.tapped_holes(_design(comp))
+    assert sorted((h['a'][0], h['a'][1]) for h in got['holes']) == [(10, 10), (10, 50), (30, 10)] and not got['missed']
+
+
+def test_a_repeat_that_fits_two_threads_is_not_guessed(drill):
+    comp = _comp()
+    _tapped(comp, 'Hole1', [_bore(comp, 1, 1, 0, 2, 0.25)], length=1.0)
+    _tapped(comp, 'Hole2', [_bore(comp, 2, 1, 0, 3, 0.25)], length=1.5)
+    comp.features.mirrorFeatures.append(NS(isSuppressed=False, faces=_Coll([
+        _bore(comp, 1, 5, 0, 2, 0.25), _bore(comp, 2, 5, 0, 1, 0.25)])))
+    got = fusion_read.tapped_holes(_design(comp))
+    assert got['missed'] == 1                                                   # neither depth fits the second one
+    assert [(h['a'][:2], h['length']) for h in got['holes']][2:] == [([10, 50], 10.0)]
 
 
 def test_a_placed_part_gives_its_holes_in_the_assembly_and_a_lost_bore_is_counted(drill):
