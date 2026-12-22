@@ -1069,8 +1069,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: the vault serves formats (switch the folder for the vault copy), or a customer format needs CHECKED.
 
 ## ADR-098: Corrections from Daniel: New Rev starts the rev-log row and the rev-marker tool; note flags point at things on their own sheet; tangent edges shown (2026-12-07, Daniel)
-- Status: Accepted. New Rev and the rev-marker tool are built (ADR-148, 2026-12-15). Not built yet: notes per sheet
-  (notes are one list for the whole drawing).
+- Status: Accepted. New Rev and the rev-marker tool are built (ADR-148, 2026-12-15). Notes per sheet: ADR-180 (2026-12-22).
 - Context: the SparkCAD system map, ADR-080 and ADR-081 said the rev table is filled from the vault's history, that
   note flags "point to the right note" and name another sheet, and (from ADR-078) that tangent edges are hidden by
   default. Daniel, 2026-12-07: "Rev log in drawing is NEVER filled from the vault history. ... Note flags never POINT
@@ -3086,3 +3085,179 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Supersedes: ADR-135's "Cosmetic threads are not in the STEP" limit; the visible-only part list of ADR-083.
 - Tests: `tests/test_tapped_and_hidden.py`.
 - Reopen if: Daniel wants a part left out of the BOM by hiding it, or Fusion gives pattern copies their own thread.
+
+## ADR-173: Clicking SR Drawing opens the drawing a design already has (2026-12-22, SPEC step 8, Daniel)
+- Status: Accepted. Built: `srdp_lifecycle/existing.py`, `generate_sheet.open_existing`, `Session._take_context`,
+  `Session.new_read`, `HttpVault.find_drawing`, `/api/new-read`.
+- Context: every click made a new drawing, so edits were lost to a second file. After Open from vault the BOM followed Fusion
+  while the STEP was the vault's old copy, and Save to vault sent that pair (ADR-134 notes of 2026-12-12).
+- Decision:
+  - Each design has one drawing folder under the SR Drawing settings folder, found by part number and by the Fusion file's
+    id, so a draft is still found after it gets its number and new name. `link.json` there holds where the drawing was last
+    saved and which sparkCAD copy it matches.
+  - A click opens, in this order: the drawing already open in an editor (that editor takes the new model; unsaved work and
+    undo stay, and the older page says so), this PC's file, sparkCAD's newest one. sparkCAD's is also taken when it is newer
+    and this PC's file has no changes. When both changed, this PC's opens with a warning; nothing is thrown away.
+  - A drawing made by an earlier click that nobody saved, edited or sent is made new: it loses nothing and is up to date.
+  - The lookup (`scad_bundles`) only reads. Nothing is checked out before Save to vault.
+  - Title, material, source file and part number follow the model until the engineer types over them. The BOM follows as
+    before (ADR-134). Views wait for **Update views**, and Save to vault is refused until then.
+  - A drawing only ever goes with its own design's model: open another design's drawing and Save to vault is refused.
+  - `source.model_sha256` tells a changed model from the same model exported again (Fusion writes the time into the STEP).
+- Rejected: redrawing the views without asking (annotations can lose their geometry, so the engineer looks first); a "New or
+  existing?" question at each click (the answer is known).
+- Tests: `tests/test_existing_drawing.py`.
+- Reopen if: engineers move drawing files by hand often, or want more than one drawing per design.
+
+## ADR-174: Imported parts count once, every made part gets a vault number, Fusion stays awake (2026-12-22, Claude Code, picks made overnight at Daniel's word)
+- Status: Accepted. Built: `srdp_lifecycle/imported.py`, `part_numbers.py`, `lifecycle_fusion.py`, `drawing_job.py`, SR Export
+  `sidecar_ops.py`. Amends ADR-090 (old numbers) and ADR-169 (order of the writes).
+- Context: the FH-200 fuel hanger (a STEP import) run through SR Drawing on the work PC. Fusion brings each part in as two or
+  three nested components with one name, so parts were counted twice, screws printed `Compound` as MFR P/N, the O-ring and hose
+  clamp took SUB numbers, and Save to vault refused names the rename window never offered. `FH-201` was "accepted with a
+  warning", yet sparkCAD takes no made part without a vault number (ADR-058), so that assembly could never be saved. Fusion
+  froze for about 70 s: each Part Number or Description read asks the cloud (0.4 s measured) and all were read three times.
+- Decision:
+  - **One imported part = one part.** An outer component with no body that holds only one component of the same name (or same
+    number, or a shape word such as COMPOUND) is not a part. Its part takes the number, the name and the one BOM row, and
+    `bom.json` lists it where the outer one stood. A sub-assembly whose name says something else stays.
+  - **Equal screws in one component count each** (`fusion_read.pieces`): the import brings "2x screw" in as one component with
+    two equal bodies, and the BOM said 1. Only for hardware names; other parts of several bodies stay one part (ADR-172).
+  - `SOLID`, `COMPOUND` and `<name> (1)` as Part Number count as blank. O-rings and hose clamps are hardware (bought).
+  - **An old number (`FH-201`) is replaced by a vault number**; the rename window shows the old name beside the new one. Without
+    a vault it still prints, as before.
+  - **A design with no body** gets a message and takes no number.
+  - **Part by part:** reading and renaming take one short Fusion event each, with a line in Fusion's status bar. Every field is
+    read once per click, and a renamed part's number is written once, with its name (a write takes 2 to 5 s). No nested event loop (`adsk.doEvents`) in the rename any more.
+- Rejected: keeping FH numbers and letting sparkCAD take them (two number systems in one vault); a modal progress window
+  (an error could leave Fusion locked).
+- Not covered: a design whose only content is one imported part still counts as an assembly of one (BACKLOG).
+- Tests: `tests/test_rename_in_fusion.py`, `tests/addins/srexport/test_sidecar.py`, `tests/test_file_names.py`.
+- Reopen if: Fusion changes how it brings in a STEP, or an engineer needs the old number searchable in sparkCAD.
+
+## ADR-175: Faster hole reading and detail views, same lines (2026-12-22)
+
+- Where: `SRDrawing/vieweng/inside.py` (new), `holes.py`, `xq.py` (`_near_rects`, `_clean_start`, `_near_window`), `tidy.py` (`_Hash`).
+- Context: Open CASCADE took up to 0.3 s to say whether one point is inside a part with modeled threads, and a sharp detail
+  view (ADR-165) prepared every edge and line of the parts in its circle, then threw most of them away.
+- Decision:
+  - **Inside or outside:** two slightly leaning rays count the faces they cross. When the two disagree or a ray grazes an
+    edge, Open CASCADE's own answer is used, as before.
+  - **Detail views:** only the edges near the circle, the edges those may end on, and the outermost edges (the clean-up grid
+    starts there) are sampled. Only the lines near the circle are cleaned up.
+- Rule: a speed change is accepted only when every line is compared, old code against new. Differences no bigger than
+  floating point rounding (0.000002 mm) and a line stored in the opposite direction are allowed.
+- Times and comparison: `docs/RENDER-LOG.md`, 2026-12-22.
+- Rejected: a coarser mesh or fewer samples in details (changes lines).
+- Tests: `tests/test_faster_same_lines.py`.
+- Reopen if: a detail misses a line that the full view shows.
+
+## ADR-176: Slow views are drawn in the background; the editor has a Detail view tool (2026-12-22, Daniel)
+- Status: Accepted. Built: `drawing_editor/view_jobs.py`, `Session.lines_landed`, `/api/drawing`, the page's Detail tool.
+- Context: the editor stood still while a view of a big assembly was drawn. Measured on the engineer PC with the AOI
+  enclosure (88 MB STEP), 2026-12-21: exploded view 60 s (28 s the second time), section 114 s. Daniel, 2026-12-22: "the app really
+  isn't useable yet". There was also no way to add a detail view by hand, only to accept a suggested one (SPEC: the engineer
+  "adds sheets and detail views as needed").
+- Decision:
+  - Section, exploded and detail views, a view's display change and **Update views** change the drawing at once. One worker
+    process, with the model kept loaded, draws the lines; they land under the server's lock when they are ready.
+  - Lines made for something the engineer changed meanwhile are dropped. Landing is not an undo step: undo goes back past it,
+    and brings old lines back without drawing them again.
+  - While Update views runs the drawing can be looked at, not changed. Save to vault and PDF are refused until every view is
+    in, so nothing goes out with a blank view.
+  - A view that cannot be drawn says so on the view and is tried again only when it is changed.
+  - Agent batches, scripts and tests draw at once, as before.
+  - **Detail** works like SOLIDWORKS Detail View: middle, edge of the circle, place. Twice the parent's scale.
+- Checked: AOI in the browser: a section answers in 0.1 s; a note and a view move done while it is drawn take under 0.1 s.
+- Rejected: threads in the editor process (the CAD kernel crashes on two threads); one process per view (each loads the
+  model again).
+- Tests: `tests/test_background_views.py`.
+- Reopen if: engineers have PCs with under 16 GB memory (the worker holds about 3 GB for the AOI).
+
+## ADR-177: Views are arranged as in SOLIDWORKS: snap, line up, pick several, move to another sheet (2026-12-22, Claude Code, picks made overnight at Daniel's word)
+- Status: Accepted. Built: `drawing_editor/arrange.py`, `static/arrange.js`, `Session.redo`.
+- Context: views could only be moved one at a time and by eye, never to another sheet, and there was no redo or mouse zoom.
+  SOLIDWORKS has all of it (F1a: that makes it a yes).
+- Decision:
+  - A dragged view snaps to the middle or edge of another view, with a pink guide line. Alt turns snapping off.
+  - Ctrl or Shift and a click, a box drawn round things, or Ctrl+A picks several. They move, line up, spread and delete
+    together, in one undo step. The first one picked stays; a linked view moves only along its line.
+  - A view goes to another sheet by dropping it on the sheet's tab or with **Sheet** in Properties. What is tied to it and
+    the views linked to it go along; it lands clear of what is there.
+  - Arrow keys nudge 1 mm (10 with Shift). Ctrl+Y redoes. The wheel zooms at the pointer, the middle button pans, F fits.
+  - **New view** in the Views tab sets the display, quality and scale a view gets when it is placed. The pictures match it.
+- Rejected: a grid to snap to (nothing on a drawing sits on a grid).
+- Tests: `tests/test_arrange.py`.
+- Reopen if: none.
+
+## ADR-178: New rev asks sparkCAD whether the last rev was approved (2026-12-22, Claude Code, pick made overnight at Daniel's word; completes ADR-148)
+
+- Where: `srdp_lifecycle/vault_client.py` `release_dates`, `drawing_editor/session.py` `_take_approvals`, `static/editor.js`.
+- Context: approval happens in sparkCAD, so the engineer's drawing never heard of it. Its newest rev stayed a draft, New
+  rev was greyed out, and Rev B could never be started from the drawing that made Rev A.
+- Decision: clicking **New rev** asks sparkCAD, with the editor's own sign-in, which revs it has released. Each waiting
+  row takes its approval date and stops being a draft; then the next letter is offered. The button is never greyed out:
+  while the rev still waits, or sparkCAD cannot be reached, the click says so and changes nothing.
+- It uses the item list the sparkCAD page already reads (`scad_bundles`). Reading it checks nothing out, and IAP needs no
+  change.
+- Rejected: writing the date into the vault's stored drawing at release (the server would have to rewrite an approved
+  file); asking at every open (slower, and the drawing would change without a click).
+- Tests: `tests/test_new_rev_after_approval.py`, `tests/test_vault_client.py`.
+- Reopen if: sparkCAD's item list changes shape, or a rev is released without an approval date.
+
+## ADR-179: The first save starts the rev log and signs it with the sparkCAD user's initials (2026-12-22, Claude Code, from the staging test; completes ADR-082 and ADR-148)
+- Context: a new drawing went to the vault with an empty rev table, no DRAWN BY and an empty COMPANY box, and its dates came
+  in two styles.
+- Decision:
+  - **Save to vault** adds rev A, "Initial", today, when the log is empty. Later revs still need **New rev**.
+  - The initials are worked out from the signed-in person's sparkCAD name exactly as sparkCAD's approval stamp does it, so
+    both boxes match. A name that gives fewer than two letters is asked for; nothing is saved until then. This PC's own
+    setting counts only when nobody is signed in.
+  - Title block dates are yyyy-mm-dd, as the stamp prints them. The rev table keeps dd/mm/yy (the HB template's rule).
+  - COMPANY prints SPARK ROBOTIC until a logo or another name is set; a name cleared on purpose stays blank.
+- Tests: `tests/test_first_rev.py`, `tests/test_company_logo.py`.
+- Reopen if: sparkCAD changes how it makes initials.
+
+## ADR-180: Numbered notes belong to a sheet; a flag and its note are on the same one (2026-12-22, Claude Code; builds what ADR-098 left open)
+- Decision:
+  - A note may carry the sheet it is for. One without is a general note and prints on the sheet with the general notes, as
+    before; old drawings print the same. Each sheet numbers its own notes from 1. Automatic notes stay with the general ones.
+  - The **Notes** list in the Sheet tab shows this sheet's notes: type to add, clear to delete. The flag button beside a note
+    puts its number on a view: click the thing, then the place. The notes block finds free paper by itself and can be dragged.
+  - Deleting a note deletes its flags; deleting a sheet deletes its own notes. `check` warns when a flag's note is elsewhere.
+  - A balloon, flag or note that is picked shows a dot on its leader's tip. Dragging it moves the tip: onto another edge, or
+    for a balloon onto another part, whose item number it takes (ADR-100).
+- Rejected: one list per sheet in the file (older versions could not read it).
+- Tests: `tests/test_sheet_notes.py`.
+- Reopen if: none.
+
+## ADR-181: A tangent edge on the outline is drawn as outline (2026-12-22, Claude Code; "do what SOLIDWORKS does", 2026-12-21)
+- Context: seen edge-on, the flat side of a rounded box ends in a tangent edge, so part of the part's outline printed thin and
+  dashed (FH-201's flange), and vanished with tangent edges hidden.
+- Decision: a tangent edge with 80 percent or more of its visible length on the outline (part on one side, nothing on the
+  other) is a visible edge. The depth picture of the view decides. Wireframe is unchanged.
+- Tests: `tests/test_outline_and_layout.py`.
+- Reopen if: a template rule asks for thin outlines.
+
+## ADR-182: The first views share out the free width; every part gets a balloon where it shows (2026-12-22, Claude Code, from the staging test)
+- Decision:
+  - The views of a new drawing no longer sit against the left border: the free width is shared left of them, between them and
+    right of them. Scales and heights do not change, and the old places are kept when the new ones would touch something.
+  - A part the trimetric hides gets its balloon on the front, right or top view, at most eight a view. An assembly that hides
+    more than sixteen (a closed cabinet) is left to section and exploded views.
+  - Leaders keep clear of the view's SCALE text and of other balloons: balloons swap or move the shortest way.
+- Tests: `tests/test_outline_and_layout.py`.
+- Reopen if: none.
+
+## ADR-183: The automatic overall sizes follow a changed model (2026-12-22, Claude Code, found in the Rev B run; completes ADR-121 and ADR-135)
+
+- Where: `sheet2d/anchors.py` `_overall_again`, used by `reattach`.
+- Context: an overall size measures the outline of its view, and the corners of that outline often have no line. After
+  any model change **Update views** called all three sizes lost and Save to vault refused the drawing. Where the corners
+  did have a line, the size moved but kept printing its old number.
+- Decision: the ends of `ad-w`, `ad-h` and `ad-d` go to the same corners of the new outline, and the printed number is
+  measured again. A size the engineer typed stays, and a size the engineer moved to something else is found again like
+  any other dimension.
+- Rejected: letting Save to vault pass with lost sizes (a wrong size could be released).
+- Tests: `tests/test_overall_sizes_follow.py`.
+- Reopen if: an overall size prints a number that is not the view's outline.

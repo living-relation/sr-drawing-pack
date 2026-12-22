@@ -62,6 +62,21 @@ Help text goes in a tooltip, not a paragraph.
 - **Model changed** (ADR-135): opened with a newer model, the editor shows **Update views**: every view is drawn
   again where it stands, notes follow their edges, and any whose edge is gone is outlined orange and listed under
   Drawing checks; Save to vault waits until each is picked again or deleted.
+- **Views drawn in the background** (ADR-176, `view_jobs.py`): placing or changing a section, exploded or detail view, a
+  view's display mode, and **Update views** answer at once. The view shows a "Drawing…" badge until its lines land; notes,
+  dimensions and moves work meanwhile (Update views allows looking only). Save to vault and PDF wait until all are in.
+  One worker process keeps the model loaded for the next view and ends after ten quiet minutes. `/api/drawing` says how
+  far it is.
+- **Detail view** (ADR-176): select a view, press **Detail**, click the middle, the edge of the circle and the place. It is
+  drawn at twice its parent's scale; change that under Scales. Commands `add_detail_view`, `set_detail`.
+- **Arranging** (ADR-177, `arrange.py`, `static/arrange.js`): drag snaps to other views (Alt: off), Ctrl-click or a box picks
+  several, **Line up** and **Sheet** in Properties, or drop a view on a sheet tab. Arrows nudge, Ctrl+Y redoes, the wheel
+  zooms, the middle button pans, F fits. Commands `move_items`, `delete_items`, `line_up`, `views_to_sheet`, `redo`.
+- **Numbered notes** (ADR-180, `static/notes.js`): the Notes list in the Sheet tab, one list per sheet, and each note's flag.
+  A picked balloon, flag or note shows a dot on its leader's tip: drag it onto another part or edge.
+- **The design's one drawing** (ADR-173): the SR Drawing button opens the drawing a design already has with the new model
+  beside it. The editor that has it open takes the model itself (`POST /api/new-read`, with the token the editor wrote
+  into the drawing folder's `link.json`), keeps unsaved work, and the page opens again; the older page says so.
 - **Exploded views** (ADR-123, under the Model views panel): with the model, the engine writes its copy of the STEP
   for sparkCAD's explode planner in the background (`/api/explode/copy.glb`, cached by fingerprint); the page runs the
   planner script (`/explode-planner.js`: the copy in `static/`, built by `tools/explode_bundle/build.sh`, or

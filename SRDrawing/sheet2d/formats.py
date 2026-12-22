@@ -327,6 +327,7 @@ def template_for(document, size, continuation=False):
 
 
 COMPANY_FILE = 'company.json'
+COMPANY_NAME = 'SPARK ROBOTIC'      # what the company row says until a name or a logo is saved on this PC
 LOGO_MAX_BYTES = 1_500_000
 
 
@@ -336,17 +337,15 @@ def company_path(environ=None):
 
 def company_identity(environ=None):
     """{'name': text, 'logo': {'name', 'data', 'kind'} or None} saved with this PC's company formats (Daniel
-    2026-12-15: the logo is an uploaded picture, or the company name as plain text). {} when nothing is saved; a
-    damaged file counts as none."""
+    2026-12-15: the logo is an uploaded picture, or the company name as plain text). The company's own name when
+    nothing is saved or the file is damaged; a name cleared on purpose stays blank."""
     path = company_path(environ)
-    if not os.path.isfile(path):
-        return {}
     try:
         with open(path, encoding='utf-8') as handle:
             data = json.load(handle)
     except (OSError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
+        data = None
+    return data if isinstance(data, dict) else {'name': COMPANY_NAME}
 
 
 def save_company_identity(name=None, logo_name=None, logo_data=None, clear_logo=False, environ=None):

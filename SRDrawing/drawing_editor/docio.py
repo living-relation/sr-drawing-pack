@@ -65,7 +65,7 @@ def _read_srdrawing(path):
 def _write_srdrawing(doc, path, source):
     source = source or NO_SOURCE
     return drawingfile.write_drawing_file(path, doc, step_sha256=source.get('step_sha256'),
-                                          step_name=source.get('step_name'))
+                                          step_name=source.get('step_name'), model_sha256=source.get('model_sha256'))
 
 
 def restore_geometry(doc, make_geometry):

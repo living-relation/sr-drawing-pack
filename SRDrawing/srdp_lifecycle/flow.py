@@ -28,8 +28,9 @@ WORK_FILE = 'srdrawing-work.json'
 WORK_VERSION = 1
 
 
-def auto_part_numbers(records, client, user, write_numbers):
-    """Step 2. Take vault numbers for every made component with a blank number and write them into Fusion.
+def auto_part_numbers(records, client, user, write_numbers=None):
+    """Step 2. Take vault numbers for every made component without one. write_numbers puts them into Fusion; without it
+    the caller does that later, part by part (drawing_job).
 
     Never raises for vault trouble: with no vault, a failed login or a short answer nothing is written and the
     reason comes back in 'vault_note', for the editor to show (with any numbers already taken for earlier kinds,
@@ -43,7 +44,7 @@ def auto_part_numbers(records, client, user, write_numbers):
         numbers = part_numbers.request_numbers(rows, client, user)
     except VaultError as e:
         return {'numbers': {}, 'problems': problems, 'vault_note': refusal_note(e, rows)}
-    problems += list(write_numbers(numbers) or [])
+    problems += list(write_numbers(numbers) or []) if write_numbers else []
     return {'numbers': numbers, 'problems': problems, 'vault_note': ''}
 
 
@@ -163,7 +164,8 @@ def handover_record(work):
     if bom and os.path.isfile(bom):
         with open(bom, encoding='utf-8') as f:
             sidecar = json.load(f)
-        overrides = {r['id']: {'source': r.get('source_override') or '', 'kind': r.get('kind_override') or ''}
+        overrides = {r['id']: {'source': r.get('source_override') or '', 'kind': r.get('kind_override') or '',
+                               'pieces': r.get('pieces') or 1}
                      for r in records}
         kids = ho.children_from_sidecar(sidecar, overrides)
     return ho.build(records[0], step, files={'bom_json': bom} if bom else {}, children=kids,

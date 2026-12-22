@@ -23,7 +23,7 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
   rev log from the vault's history (ADR-098).
 - No missing rev markers (ADR-148): every rev after A has at least one, old ones stay, each follows what it marks and
   touches no line, text, block or border; Save to vault refuses a drawing with one missing. The row's date is a draft
-  until sparkCAD's approval date replaces it.
+  until sparkCAD's approval date replaces it; New rev asks sparkCAD for it (ADR-178).
 - Every annotation type has its own shape (ADR-154): item balloon = circle, rev marker = triangle, note flag = flag
   pentagon (SOLIDWORKS "Flag Pentagon" note border), its point toward the leader. No two types share a shape.
 - Rev type sets the tools (ADR-153): a clerical rev (C.01) is a drawing-only change (no fit, form, function, BOM
@@ -102,7 +102,8 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
   editable. Each column is at least as wide as its bold header.
 - Fusion names are `<part number> <description>` (description generic to specific, `BRACKET, MOUNTING, MOTOR`),
   never with a rev, version, copy word or date; blank Fusion fields are filled from the name; a bad name blocks Save
-  to vault (ADR-090). SR Drawing works out the new name and the engineer approves it (ADR-169).
+  to vault (ADR-090). SR Drawing works out the new name and the engineer approves it (ADR-169). An old number such as
+  `FH-201` gets a vault number, and a part of an imported STEP counts once (ADR-174).
 - Every part is one Part; how it is made is a PROCESS note the engineer edits, never a list to pick from (ADR-166).
 - The sheet-1 BOM stops below the views; rows that do not fit continue on added sheets, every row once (ADR-089).
 - Balloons go only on parts that show in the view (12 px or more in the ID picture), leader tip on the part's own

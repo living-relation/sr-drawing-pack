@@ -50,7 +50,8 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 
 - At creation the user picks the style, sheets, sheet size, default views and an auto-dimension scheme.
 - The app then generates most of the drawing: default views placed, automatic dimensions, automatic annotation.
-- The engineer has full control over everything already on the sheet, and adds sheets and detail views as needed.
+- The engineer has full control over everything already on the sheet, and adds sheets and detail views as needed
+  (Detail tool, ADR-176). A slow view is drawn in the background; the editor never stands still for it (ADR-176).
 - The editor has built-in agent help or automation for when the engineer wants help while editing.
 - Why: ADR-024. The editor is a separate window opened from Fusion (ADR-037).
 
@@ -70,8 +71,12 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 - Balloon number follows the part its leader is snapped to; a note flag keeps its first note; rev markers have no
   leader (ADR-100).
 - Add balloons (ADR-131): click a part in any standard or exploded view; the balloon takes that part's BOM item and
-  its leader tip stays on the part when the view moves, rescales or re-explodes. **GAP** section and detail views;
-  dragging a tip onto another part.
+  its leader tip stays on the part when the view moves, rescales or re-explodes. Drag the tip onto another part and the
+  number follows (ADR-180). **GAP** section and detail views.
+- Arranging (ADR-177): views snap and line up, several can be picked at once, and a view moves to another sheet with what is
+  tied to it.
+- Numbered notes belong to a sheet, and a flag's note is on the flag's sheet (ADR-098, ADR-180).
+- The first save to the vault writes rev A and the engineer's initials by itself (ADR-179).
 
 ### Views
 
@@ -142,7 +147,8 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
   letter, as many as needed). The rev log is never filled from the vault's history (comments only).
 - No missing rev markers (ADR-148): every rev after A has at least one marker on the drawing; old markers stay; Save to
   vault refuses a drawing with a missing one. Markers follow the balloon, BOM row, note or view they mark and sit
-  clear of every line and text. The row's date is a draft until sparkCAD stamps the approval date.
+  clear of every line and text. The row's date is a draft until sparkCAD stamps the approval date; New rev
+  asks sparkCAD for that date and writes it into the drawing (ADR-178).
 - Rev format and rules: ADR-011 in [DECISIONS.md](DECISIONS.md).
 
 ### Project rules that apply (Custom CAD Designs)
@@ -168,12 +174,12 @@ so, and the add-in has one button only:
 |---|---|---|---|
 | 1. Design | **[outside the add-in]** User models in Fusion; the model lives in the Fusion hub as a living or prototype file | nothing | ADR-064 |
 | 2. Get part numbers | **[internal, not a button]** Automatic inside SR Drawing (ADR-072): no button, no list to click | Vault counter hands out PRT / SUB / ASY / CBL / WIR-#### and records who took them; add-in writes them into each Fusion component. Bought and customer parts keep their maker / customer number. Vault unreachable: no number, drawing stays DRAFT. One vault call per kind; if a later kind is refused, nothing is written and the numbers already taken for earlier kinds are listed under Drawing checks (ADR-073) | ADR-058, ADR-064, ADR-073, vault V1 |
-| 3. Make drawing | **[the one button]** + **[internal, not a button]** One click on SR Drawing (ADR-072): drawing checks (missing number, description, material; file name `<part number> <description>` with no rev, ADR-090; a name that breaks this opens a window with the new name, vault number and suggested description, for the engineer to approve, ADR-169) run automatically and show in the editor; style, sheets, size, views, scales and outputs are set in the editor | After the component list the add-in writes a hidden STEP + sr-export `bom.json` + Fusion's own F3D archive of the design (P10a, ADR-110, sent with every Save to vault); the views are exact lines (XQ) drawn from that STEP, which Save to vault also uses (ADR-083); STEP sha256 = fingerprint; engine draws views (under 2 min), indented BOM, title block from Fusion fields | ADR-028, 029, 051, 052, 056, 062, 083, 110 |
+| 3. Make drawing | **[the one button]** + **[internal, not a button]** One click on SR Drawing (ADR-072): drawing checks (missing number, description, material; file name `<part number> <description>` with no rev, ADR-090; a name that breaks this opens a window with the new name, vault number and suggested description, for the engineer to approve, ADR-169; an imported part counts once and an old number is replaced, ADR-174) run automatically and show in the editor; style, sheets, size, views, scales and outputs are set in the editor | After the component list the add-in writes a hidden STEP + sr-export `bom.json` + Fusion's own F3D archive of the design (P10a, ADR-110, sent with every Save to vault); the views are exact lines (XQ) drawn from that STEP, which Save to vault also uses (ADR-083); STEP sha256 = fingerprint; engine draws views (under 2 min), indented BOM, title block from Fusion fields | ADR-028, 029, 051, 052, 056, 062, 083, 110 |
 | 4. Review and edit | **[editor action]** Editor window opens every generated drawing; user edits, annotates, adds sheets and views. Only sparkCAD Engineers edit: the editor asks for the sparkCAD sign-in (or takes Fusion's), anyone else (Read-only or no access) gets nothing from the drawing, only a link to sparkCAD (ADR-128, ADR-132) | Editor works on the drawing file, not the PDF. The server decides the level; the sign-in stays in memory until the editor closes or `sign_in_hours` (default 12) pass | ADR-024, 037, 128, 132, review rule |
 | 5. Save | **[editor action]** Save | Drawing file written: sheets, views (direction, scale, position), annotations, BOM placement, fingerprint, 2D view lines; PDF exported from it | ADR-059 |
 | 6. Save to vault | **[editor action]** Button inside the drawing editor, pressed by the engineer when the drawing is ready (ADR-072): every part is one Part, how it is made is the PROCESS note on the drawing (suggested from the model, edited freely), outputs checklist, and one answer about shop files: attached here, coming later, or not needed (ADR-166) | Package to sparkCAD (ADR-107): the vault takes the hand-over JSON as is (children, fingerprints, file roles), checks the number and that every file was made from the STEP fingerprint, opens the item (new item, a change, or a check-out) and asks only for files it does not already hold; the add-in sends them and checks the item in ("Saved from SR Drawing"); sparkCAD then opens in the browser on that item (ADR-170); submit and approval stay in sparkCAD | ADR-060, 102, 105, 107, 109, 170 |
 | 7. Approve and release | **[outside the add-in]** Approver (not the author) approves in the vault | Release check for assemblies (every custom child complete, fingerprints match); rev letter per ADR-011; PDF stamped with number, rev, date | ADR-011, 061, vault V5, V8, V-010, V-011 |
-| 8. Model changes | **[the one button]** + **[internal, not a button]** (clicking SR Drawing on a design that already has a drawing; no separate command) User changes the Fusion model, then opens its drawing from the add-in: banner "Model changed: update views?" | Add-in exports a fresh STEP and compares fingerprints; views regenerate in place (editor **Update views**, ADR-135); annotations re-attach by geometry (kept, moved, lost), lost ones flagged and blocking Save to vault (**GAP**: the add-in still makes a new drawing instead of opening the existing one). On upload the vault marks the old drawing and maker files stale and flags parents "review needed"; approval gives a new rev letter, a drawing-only change a decimal (C to C.01) | ADR-011, 061, 135, vault V4 |
+| 8. Model changes | **[the one button]** + **[internal, not a button]** (clicking SR Drawing on a design that already has a drawing; no separate command) User changes the Fusion model, then opens its drawing from the add-in: banner "Model changed: update views?" | Add-in exports a fresh STEP and compares fingerprints; views regenerate in place (editor **Update views**, ADR-135); annotations re-attach by geometry (kept, moved, lost), lost ones flagged and blocking Save to vault. The drawing found is this PC's, or sparkCAD's when this PC has none or only an unchanged older one; an editor that has it open takes the new model and keeps unsaved work (ADR-173). On upload the vault marks the old drawing and maker files stale and flags parents "review needed"; approval gives a new rev letter, a drawing-only change a decimal (C to C.01) | ADR-011, 061, 135, 173, vault V4 |
 | 9. Edit a vault drawing | **[editor action]** **Open from vault…** beside Open in the editor (Daniel's T4a): type the part number (the editor's sign-in, ADR-128) | One sparkCAD call checks the item out to the engineer (a new change on a released item) and answers its files and hand-over record; the editor downloads the `.srdrawing` and its STEP, checks their SHA-256, and opens the drawing (views redraw from that STEP without Fusion). Save to vault (step 6) reuses the record, sends only changed files and checks the item back in. Model changes still go through step 8 | ADR-059, ADR-103, ADR-112 |
 
 - **GAP** drawing file name and format (proposal: one JSON file, `<part number>.srdrawing`).

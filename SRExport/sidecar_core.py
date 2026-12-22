@@ -83,6 +83,17 @@ def count_components(occurrence_component_ids):
     return out
 
 
+def lift_parts(recs, around):
+    """Take the components in `around` out of recs {id: {'occurrences': [paths]}} and out of the paths of what they
+    hold: 'Lid (1):1+Lid:1' becomes 'Lid:1', so the part counts at the level the outer one stood."""
+    outer = sorted((p for cid in around for p in recs.pop(cid, {}).get('occurrences') or []), key=len, reverse=True)
+    for path in outer:
+        above = path.rpartition('+')[0]
+        for rec in recs.values():
+            rec['occurrences'] = [(above + '+' if above else '') + p[len(path) + 1:] if p.startswith(path + '+') else p
+                                  for p in rec['occurrences']]
+
+
 # ---- thread tables ---------------------------------------------------------------------------------
 
 def _num(text):

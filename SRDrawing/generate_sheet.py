@@ -33,7 +33,8 @@ def editor_script():
 
 def component_rows(occurrences):
     """One record per component name. qty is how many times that part is placed, hidden ones and all: hiding a part in
-    Fusion never changes the BOM (SPEC, ADR-172), and a part of several bodies counts once.
+    Fusion never changes the BOM (SPEC, ADR-172), and a part of several bodies counts once, unless they
+    are equal screws or the like (fusion_read.pieces).
 
     The part number stays blank here; with_part_numbers fills it from the
     flow's component records. The description is the component name.
@@ -53,7 +54,7 @@ def component_rows(occurrences):
         if name not in counts:
             order.append(name)
             counts[name] = 0
-        counts[name] += 1
+        counts[name] += item.get('pieces') or 1
     return [{'component_name': name, 'description': name, 'part_number': '', 'qty': counts[name]} for name in order]
 
 
@@ -66,7 +67,7 @@ def with_part_numbers(rows, out_dir):
     from srdp_lifecycle.part_numbers import bom_cells, with_name_fields
     work = load_work(out_dir) or {}
     records = with_name_fields(work.get('records') or [])
-    by_name = {(r.get('name') or '').strip(): r for r in records}
+    by_name = {(r.get('fusion_name') or r.get('name') or '').strip(): r for r in records}
     out = []
     for row in rows:
         name = row.get('component_name') or row['description']
@@ -191,6 +192,9 @@ def build_drawing(out_dir):
         doc = execute(doc, 'auto_balloons', {
             'sheet': 's1', 'components': rows, 'layout': 'square', 'skip_untargeted': bool(tips),
         })['document']
+        if tips:
+            doc = balloon_the_hidden(doc, step, rows, tips)
+    doc = follow_titles(doc, model_titles(out_dir))
     doc = sign_drawn(doc)
     if step and part:
         doc = place_part_dimensions(doc, step)
@@ -288,12 +292,36 @@ def place_part_dimensions(doc, step):
         return doc
 
 
-def balloon_tips(doc, step, view_id='v_trimetric'):
+HIDDEN_BALLOONS = 8      # the most balloons one straight-on view takes for parts the trimetric hides
+
+
+def balloon_the_hidden(doc, step, rows, tips):
+    """A part that no pixel of the trimetric shows gets its balloon on the front, right or top view, the first that shows
+    it (ADR-182). What none of them shows is left to a section or exploded view, and so is an assembly that hides more
+    parts than these views have room for (a closed cabinet)."""
+    left = [r for r in rows if r.get('component_name') and r['component_name'] not in tips]
+    if len(left) > 2 * HIDDEN_BALLOONS:
+        return doc
+    for view_id in ('v_front', 'v_right', 'v_top'):
+        if not left:
+            break
+        found = balloon_tips(doc, step, view_id, {r['component_name'] for r in left})
+        mine = [dict(r, at=found[r['component_name']]) for r in left if r['component_name'] in found][:HIDDEN_BALLOONS]
+        if not mine:
+            continue
+        doc = execute(doc, 'auto_balloons', {'sheet': 's1', 'view': view_id, 'components': mine, 'layout': 'square',
+                                             'skip_untargeted': True})['document']
+        done = {r['component_name'] for r in mine}
+        left = [r for r in left if r['component_name'] not in done]
+    return doc
+
+
+def balloon_tips(doc, step, view_id='v_trimetric', only=None):
     """{component name: {'x', 'y'}}: a leader tip on each part that shows in the trimetric view, in sheet millimetres
     (ADR-085, ADR-121). The tip sits on a drawn line of that part's own outline where it has one (handbuilt-cad
     DRAWING-RULES 24), spread at least 4 mm from the other tips where the part allows (`autodraft.choose_anchors`);
     a part with no such line keeps a point well inside its colour. A part placed more than once takes the copy that
-    shows most. {} when the view or the part picture is missing."""
+    shows most. only: just the parts with these names. {} when the view or the part picture is missing."""
     from sheet2d.annotate import scale_value
     from sheet2d.autodraft import BAL_MIN_PTS, PointGrid, choose_anchors, line_points, on_line_candidates
     from sheet2d.autodraft import view_transform
@@ -307,7 +335,7 @@ def balloon_tips(doc, step, view_id='v_trimetric'):
     if geom is None:
         return {}
     try:
-        parts = visible_parts(step, 'trimetric')
+        parts = visible_parts(step, view_id[2:])
     except Exception:  # noqa: BLE001 - no picture means the balloons are laid out as before
         return {}
     shown = resolved_view(drawing, sheet, el)
@@ -321,7 +349,7 @@ def balloon_tips(doc, step, view_id='v_trimetric'):
     cands = {}
     for part in parts or []:
         name = (part.get('name') or '').strip()
-        if not name or name in inner:
+        if not name or name in inner or (only is not None and name not in only):
             continue
         inner[name] = to_sheet(part['u'], part['v'])
         if grid is not None:
@@ -392,18 +420,72 @@ def drawing_number(out_dir):
     return number if is_vault_number(number) else ''
 
 
+def model_titles(out_dir):
+    """The title fields the model gives: {'pn', 'title', 'source', 'material' (a part drawing's)}."""
+    with open(os.path.join(out_dir, 'occurrences.json'), encoding='utf-8') as handle:
+        occurrences = json.load(handle)
+    from srdp_lifecycle.flow import load_work
+    number = drawing_number(out_dir)
+    out = {'pn': number, 'title': description_of(occurrences.get('document'), number).upper(),
+           'source': source_file_name(occurrences.get('document'))}
+    rows = model_bom_rows(out_dir, occurrences)
+    if is_part_drawing(rows, (load_work(out_dir) or {}).get('records')):
+        out['material'] = (rows[0].get('material') or '').strip() if rows else ''
+    return out
+
+
+def follow_titles(doc, titles):
+    """Title fields that still say what the model said last time follow the model (ADR-173); a field the engineer typed
+    over stays. Returns the drawing (the same one when nothing changed)."""
+    props = doc.get('properties') or {}
+    before = props.get('from_model') or {}
+    out = doc
+    for field, value in titles.items():
+        now = props.get(field) or ''
+        if value and value != now and (not now or now == before.get(field) or field in ('pn', 'source')):
+            out = execute(out, 'set_title', {'field': field, 'value': value})['document']
+    if before != titles:
+        out = dict(out, properties=dict(out['properties'], from_model=dict(titles)))
+    return out
+
+
+def design_id(out_dir):
+    path = os.path.join(out_dir, 'occurrences.json')
+    if not os.path.isfile(path):
+        return ''
+    with open(path, encoding='utf-8') as handle:
+        return json.load(handle).get('design_id') or ''
+
+
 def write_outputs(out_dir, doc):
     """(drawing file path, pdf path). The drawing is saved as its editable file, <part number>.srdrawing or
     DRAFT-<title>.srdrawing (ADR-059, ADR-075), with the fingerprint of the STEP the flow kept for the vault."""
     from sheet2d.drawingfile import file_name, write_drawing_file
     from srdp_lifecycle.flow import load_work
     props = doc.get('properties') or {}
-    path = os.path.join(out_dir, file_name(props.get('pn'), props.get('title') or 'DRAWING'))
+    from srdp_lifecycle import existing
+    from srdp_lifecycle.vault_client import sha256_file
+    homes = existing.folders(props.get('pn'), design_id(out_dir))
+    home = homes[0] if homes else out_dir       # ADR-173: a design's drawing has a lasting place of its own
+    os.makedirs(home, exist_ok=True)
+    path = os.path.join(home, file_name(props.get('pn'), props.get('title') or 'DRAWING'))
     step = ((load_work(out_dir) or {}).get('step')) or None
     write_drawing_file(path, doc, step_path=step if step and os.path.isfile(step) else None)
+    existing.remember(props.get('pn'), design_id(out_dir), path=path, vault_sha256=None, editor=None,
+                      made_sha256=sha256_file(path))
+    _belongs(out_dir, path)
     pdf_path = os.path.join(out_dir, 'sheet.pdf')
     export_pdf(DrawingDocument.from_dict(doc), pdf_path)
     return path, pdf_path
+
+
+def _belongs(out_dir, path):
+    """Note in the read's record which drawing it is for, so the editor takes the read as that drawing's own."""
+    from srdp_lifecycle.flow import load_work, write_work
+    work = load_work(out_dir)
+    if work is not None:
+        work.pop('folder', None)
+        write_work(out_dir, dict(work, drawing=path))
 
 
 def launch_editor(drawing_path, popen=None, read_folder=None):
@@ -435,8 +517,59 @@ def start_step_copy(out_dir, popen=None):
     return popen_quiet([python, script, step], popen)
 
 
+def signed_in_client():
+    """(vault client, sign-in) from what the add-in handed over; the hand-over stays for the editor. (None, None) when
+    the engineer is not signed in."""
+    from sr_fusion_common import settings
+    from srdp_lifecycle import vault_client
+    handed = vault_client.read_hand_over(dict(os.environ))
+    client = vault_client.from_settings(settings.load(vault_client.SETTINGS_NAME, vault_client.DEFAULTS),
+                                        settings.settings_dir()) if handed else None
+    if client is None:
+        return None, None
+    client.adopt(handed)
+    return client, handed
+
+
+def open_existing(out_dir, popen=None, client=None, sign_in=None):
+    """SPEC step 8 (ADR-173): the design already has a drawing, so open that one with this Fusion read beside it. An
+    editor that has it open takes the read itself, unsaved work and all. None when there is no drawing yet."""
+    from srdp_lifecycle import existing
+    number, design = drawing_number(out_dir), design_id(out_dir)
+    link, _gone = existing.local(number, design)
+    path, url = (link or {}).get('path'), None
+    if path:                                    # first: a newer copy must not land under an open editor's unsaved work
+        _belongs(out_dir, path)
+        url = existing.hand_over(link, path, out_dir, sign_in)
+    if not url:
+        found = existing.choose(number, design, client)
+        for text in found['notes']:
+            note_problem(out_dir, text)
+        path = found['path']
+        if not path:
+            return None
+        _belongs(out_dir, path)
+    if url:
+        from drawing_editor import window
+        window.open_page(url, window.load_mode())
+    editor = None if url else launch_editor(path, popen, read_folder=out_dir)
+    start_step_copy(out_dir, popen)
+    return {'drawing': path, 'pdf': None, 'editor': editor, 'existing': True, 'project': ''}
+
+
 def generate(out_dir, open_editor=False, popen=None):
-    """Write the drawing file and sheet.pdf. Open the editor when asked, and start the AP242 copy. Do not wait."""
+    """Open the design's drawing when it has one, else make it: write the drawing file and sheet.pdf, open the editor
+    when asked, and start the AP242 copy. Do not wait."""
+    if open_editor:
+        from srdp_lifecycle.vault_client import VaultError
+        client, sign_in = signed_in_client()
+        try:
+            opened = open_existing(out_dir, popen, client, sign_in)
+        except VaultError as e:
+            note_problem(out_dir, str(e))       # shown in the editor; the new drawing is not the one in sparkCAD
+            opened = None
+        if opened:
+            return opened
     doc = build_drawing(out_dir)
     path, pdf_path = write_outputs(out_dir, doc)
     editor = launch_editor(path, popen, read_folder=out_dir) if open_editor else None

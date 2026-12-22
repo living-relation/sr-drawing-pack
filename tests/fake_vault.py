@@ -47,6 +47,10 @@ class FakeVault(object):
     def issued(self):
         return dict(self._load()['issued'])
 
+    def release_dates(self, part_number):
+        """The revs this vault has released: {rev: 'YYYY-MM-DD'} (tests fill `released`)."""
+        return dict(getattr(self, 'released', {}).get(part_number) or {})
+
     def engine_release(self):
         """A local vault runs no server engine: never a tag, so the version check skips."""
         return None
@@ -95,6 +99,18 @@ class FakeVault(object):
         held[number] = _now()
         self._save(state)
         return {'partNumber': number, 'itemId': number, 'change': change, 'files': files, 'handover': handover}
+
+    def find_drawing(self, part_number):
+        """The newest editable drawing, with nothing checked out (answers like HttpVault.find_drawing)."""
+        ups = [u for u in self._load()['uploads'] if u['part_number'] == part_number]
+        if not ups:
+            return None
+        rel = 'uploads/%s/v%d' % (part_number, ups[-1]['version'])
+        with open(os.path.join(self.folder, rel, part_number + HANDOVER_SUFFIX), encoding='utf-8') as f:
+            files = json.load(f).get('files') or []
+        f = next((e for e in files if e['name'].endswith('.srdrawing')), None)
+        return f and {'name': f['name'], 'path': rel + '/' + f['name'], 'sha256': f['sha256'], 'by': 'saved by Ann',
+                      'held_by': ''}
 
     def download(self, path, dest):
         """Copy one stored file (a path open_item answered) to dest."""

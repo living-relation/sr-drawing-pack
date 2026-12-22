@@ -199,9 +199,8 @@ class ExplodeViews(object):
 
     def place(self, doc, a):
         """place_exploded_view: exploded view `variant` on the open sheet (or `sheet`) centred at sheet mm (x, y),
-        at the sheet scale, drawn from the model. Returns (drawing, {'id', 'label'})."""
+        with the drawing's New view settings, drawn from the model. Returns (drawing, {'id', 'label'})."""
         from sheet2d.exploded import DEFAULT_VIEW
-        from sheet2d.viewsheet import refresh_exploded
         if self.session.step is None:
             raise ValueError('open the editor with the model to add an exploded view')
         lines = a.get('lines') or 'simple'
@@ -216,11 +215,14 @@ class ExplodeViews(object):
             cx, cy = float(a['x']), float(a['y'])
         except (KeyError, TypeError, ValueError):
             raise ValueError('x and y (sheet mm) are where the view goes')
-        out = execute(doc, 'place_view', {'sheet': sheet_id, 'kind': 'exploded', 'x': cx, 'y': cy, 'w': 1.0,
+        from sheet2d.engines import new_view_display
+        style, quality = new_view_display(doc.get('properties'))
+        out = execute(doc, 'place_view', {'sheet': sheet_id, 'kind': 'exploded', 'style': style, 'quality': quality,
+                                          'scale': doc['properties'].get('new_view_scale') or '', 'x': cx, 'y': cy, 'w': 1.0,
                                           'h': 1.0, 'view': a.get('view') or DEFAULT_VIEW, 'explode': ex,
                                           'label': ex['label'], 'explode_lines': lines})
         doc = out['document']
-        refresh_exploded(doc, self.session.step)
+        self.session.views.linked(doc)
         sheet, el = links.find_view(doc, out['result']['id'])
         el['link'] = dict(links.FREE)
         links._resize(doc, sheet, el)
@@ -235,7 +237,6 @@ class ExplodeViews(object):
         parts that are gone are listed for review). Returns (drawing, {'updated', 'missing', 'gone': {view id:
         [part names]}})."""
         from sheet2d.exploded import carry_edits
-        from sheet2d.viewsheet import refresh_exploded
         updated, missing, gone = [], [], {}
         names = (self.copy or {}).get('names') or []
         redo = set()
@@ -270,7 +271,7 @@ class ExplodeViews(object):
                 el['explode'] = new
                 updated.append(el['id'])
         if updated:
-            refresh_exploded(doc, self.session.step)
+            self.session.views.linked(doc)
         return doc, {'updated': updated, 'missing': missing, 'gone': gone}
 
     # ---- the 3D explode window (ADR-129) ----
@@ -317,7 +318,6 @@ class ExplodeViews(object):
         state, and every view of that state is drawn again from the model. `new_state` (a name) saves the result as
         a new state and puts the view in it. Returns (drawing, {'id', 'state', 'views'})."""
         from sheet2d.exploded import set_steps
-        from sheet2d.viewsheet import refresh_exploded
         lines = a.get('lines')
         if not isinstance(lines, dict):
             raise ValueError('lines: the smart lines for these steps ({simple, all})')
@@ -355,7 +355,7 @@ class ExplodeViews(object):
                     st['line_mode'] = a['line_mode']
         views = self._push(doc, sid) if sid else []
         if self.session.step is not None:
-            refresh_exploded(doc, self.session.step)
+            self.session.views.linked(doc)
         return doc, {'id': a.get('id'), 'state': sid, 'views': views}
 
     # ---- saved explode states (X4a, ADR-131) ----

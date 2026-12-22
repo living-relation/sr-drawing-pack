@@ -36,9 +36,10 @@ BUILTIN_SIZES = {
 }
 
 # Drawing-wide view settings kept with the title fields (see sheet2d.viewsheet).
-VIEW_OPTIONS = ('min_line_mm', 'small_feature_mm', 'small_part_pct', 'view_preset', 'projection', 'units_from')
+VIEW_OPTIONS = ('min_line_mm', 'small_feature_mm', 'small_part_pct', 'view_preset', 'new_view_style', 'new_view_scale',
+                'projection', 'units_from')
 # Save to vault's part type and shop files answer, kept with the drawing (ADR-166; values in srdp_lifecycle.package).
-DRAWING_OPTIONS = ('part_type', 'shop_files', 'model_views', 'bom_removed', 'explode_states',   # explode_states: X4a, ADR-131
+DRAWING_OPTIONS = ('part_type', 'shop_files', 'from_model', 'model_views', 'bom_removed', 'explode_states',   # explode_states: X4a, ADR-131
                    'sheet_metal',                                        # the model's facts and the answers, ADR-158
                    'weldment',                                           # an assembly marked as welded, ADR-161
                    'tapped',                                             # the model's tapped holes, from Fusion, ADR-172
@@ -213,11 +214,34 @@ def item_of(doc, bom_key):
     return None
 
 
+def home_sheet(doc):
+    """The id of the sheet the general notes print on: every note with no sheet of its own is one (ADR-180)."""
+    own = {n.get('sheet') for n in doc.notes}
+    for sheet in doc.sheets:
+        if _has_notes(sheet) and sheet.get('id') not in own:
+            return sheet.get('id')
+    return doc.sheets[0].get('id') if doc.sheets else None
+
+
+def sheet_notes(doc, sheet_id):
+    """The typed notes of one sheet, in the order they are numbered. A flag and its note are on the same sheet (ADR-098).
+    A notes block on a sheet with no notes of its own prints the general ones, as drawings made before ADR-180 do."""
+    ids, home = {s.get('id') for s in doc.sheets}, home_sheet(doc)
+    own = [n for n in doc.notes if n.get('sheet') == sheet_id]
+    if own and sheet_id != home:
+        return own
+    if sheet_id != home and not any(s.get('id') == sheet_id and _has_notes(s) for s in doc.sheets):
+        return []
+    return [n for n in doc.notes if n.get('sheet') in (None, home) or n.get('sheet') not in ids]
+
+
 def note_number(doc, note_key):
-    for i, note in enumerate(doc.notes, 1):
-        if note.get('key') == note_key:
-            return i
-    return None
+    note = next((n for n in doc.notes if n.get('key') == note_key), None)
+    if note is None:
+        return None
+    ids = {s.get('id') for s in doc.sheets}
+    where = note.get('sheet') if note.get('sheet') in ids else home_sheet(doc)
+    return next((i for i, n in enumerate(sheet_notes(doc, where), 1) if n is note), None)
 
 
 PROCESS_PREFIX = 'PROCESS: '
@@ -299,13 +323,16 @@ def projection_of(doc):
     return 'first' if doc.properties.get('projection') == 'first' else 'third'
 
 
-def notes_with_auto(doc):
-    """User notes, then the hole tolerance note when the drawing has one.
-
-    The automatic note goes last so it never renumbers a user note or a flag.
+def notes_with_auto(doc, sheet=None):
+    """What the notes block of `sheet` prints (default the sheet with the general notes): its typed notes, then, with the
+    general notes, the automatic ones. Those go last so they never renumber a typed note or a flag.
     """
+    home = home_sheet(doc)
+    where = sheet.get('id') if sheet else home
+    if where != home and any(n.get('sheet') == where for n in doc.notes):
+        return sheet_notes(doc, where)
     from .annotate import hole_note_text
-    notes = list(doc.notes)
+    notes = sheet_notes(doc, home) if doc.sheets else list(doc.notes)
     text = hole_note_text(doc.hole_tol, doc.properties)
     if text:
         notes.append({'key': '_hole_tol', 'text': text})
@@ -355,7 +382,9 @@ def resolved_title(doc, sheet, sheet_no, n_sheets):
     info['projection'] = projection_of(doc)
     info['revlog'] = table_rows(doc.revlog, REVLOG_MAX_ROWS) if sheet_no == 1 else None
     if sheet_no > 1 and notes_with_auto(doc):
-        info['notes_on_sheet1'] = _has_notes(doc.sheets[0]) and not _has_notes(sheet)
+        first = doc.sheets[0]
+        info['notes_on_sheet1'] = _has_notes(first) and (not _has_notes(sheet) or any(n.get('sheet') == sheet.get('id')
+                                                                                      for n in doc.notes))
     info['sheet_no'] = sheet_no
     info['n_sheets'] = n_sheets
     return info
@@ -585,6 +614,9 @@ def document_warnings(doc):
                 warnings.append('balloon %s has no BOM row' % el.get('id'))
             if el.get('type') == 'note_flag' and el.get('note_key') not in note_keys:
                 warnings.append('note flag %s has no note' % el.get('id'))
+            elif el.get('type') == 'note_flag' and not any(n.get('key') == el['note_key']
+                                                           for n in sheet_notes(doc, sheet.get('id'))):
+                warnings.append('note flag %s: its note is on another sheet' % el.get('id'))   # ADR-098
     from .anchors import anchor_warnings
     warnings.extend(anchor_warnings(doc))
     from .sheetmetal import warnings as sheet_metal_warnings

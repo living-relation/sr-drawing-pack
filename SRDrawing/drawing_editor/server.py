@@ -19,8 +19,10 @@ Standard library only; bound to 127.0.0.1. Opened from Fusion by generate_sheet.
 The page asks for the sparkCAD sign-in first; only sparkCAD Engineers can edit (ADR-128, drawing_editor/access.py).
 """
 import argparse
+import hmac
 import json
 import os
+import secrets
 import socket
 import sys
 import threading
@@ -38,7 +40,9 @@ from drawing_editor.access import AccessError  # noqa: E402
 from drawing_editor.session import AGENT_READS, READ_ONLY, Session  # noqa: E402
 
 STATIC = {'/': ('index.html', 'text/html; charset=utf-8'), '/index.html': ('index.html', 'text/html; charset=utf-8'),
-          '/editor.js': ('editor.js', 'application/javascript; charset=utf-8')}
+          '/editor.js': ('editor.js', 'application/javascript; charset=utf-8'),
+          '/arrange.js': ('arrange.js', 'application/javascript; charset=utf-8'),
+          '/notes.js': ('notes.js', 'application/javascript; charset=utf-8')}
 FONTS = os.path.join(_ADDIN, 'sheet2d', 'fonts')
 FILE_TYPES = {'pdf': 'application/pdf'}
 DEFAULT_PORT = 8770
@@ -73,6 +77,7 @@ class PageWatch(object):
         self._open = 0
         self._closed_at = clock()
         self._seen = False
+        self.moved = 0          # SR Drawing was clicked again: the drawing goes on in a new page (ADR-173)
 
     def opened(self):
         with self._lock:
@@ -103,15 +108,15 @@ def end_when_closed(httpd, session, poll=5.0, sleep=time.sleep):
                 httpd.busy.release()
 
 
-def make_server(session, port=DEFAULT_PORT, host='127.0.0.1'):
+def make_server(session, port=DEFAULT_PORT, host='127.0.0.1', token=None):
     """An HTTP server for one session. Raises OSError when the port is taken."""
     lock, page = threading.Lock(), PageWatch()
-    httpd = _Server((host, port), _handler(session, lock, page))
+    httpd = _Server((host, port), _handler(session, lock, page, token))
     httpd.busy, httpd.page = lock, page
     return httpd
 
 
-def _handler(ses, lock, page):
+def _handler(ses, lock, page, token=None):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):
             return
@@ -150,6 +155,9 @@ def _handler(ses, lock, page):
                         return self._send(400, {'error': str(exc)})
             if url.path.startswith('/api/') and url.path != '/api/scene' and not ses.can_view():
                 return self._send(403, {'error': 'sign in first'})   # ADR-128
+            if url.path == '/api/drawing':
+                # Views being drawn (ADR-176). No lock: it answers while a long command runs.
+                return self._send(200, {'version': ses.views.version, 'now': ses.views.now})
             if url.path == '/api/model-views':
                 # No lock: the Model views panel is drawn in the background (ADR-120); its pictures are read as
                 # they are, so the page can show them while a long command runs.
@@ -190,13 +198,14 @@ def _handler(ses, lock, page):
         def _stay(self):
             """Hold the page's connection open; it breaks when the page closes (ADR-159)."""
             page.opened()
+            moved = page.moved
             try:
                 self.send_response(200)
                 self.send_header('Content-Type', 'text/event-stream')
                 self.send_header('Cache-Control', 'no-store')
                 self.end_headers()
                 while True:
-                    self.wfile.write(b': open\n\n')
+                    self.wfile.write(b': open\n\n' if page.moved == moved else b'data: moved\n\n')
                     self.wfile.flush()
                     time.sleep(page.BEAT_S)
             except OSError:
@@ -204,15 +213,33 @@ def _handler(ses, lock, page):
             finally:
                 page.closed()
 
+        def _new_read(self, body):
+            """The SR Drawing button hands over a new Fusion read of the drawing open here (ADR-173). Only the add-in on
+            this PC knows the token."""
+            if not token or not hmac.compare_digest(str(body.get('token') or ''), token):
+                return self._send(403, {'error': 'not allowed'})
+            with lock:
+                if ses.access is not None:
+                    ses.access.adopt(body.get('sign_in'))
+                try:
+                    taken = ses.new_read(body.get('folder') or '', body.get('drawing') or '')
+                except ValueError as exc:
+                    return self._send(400, {'error': str(exc)})
+                if taken:
+                    page.moved += 1
+            self._send(200, {'taken': taken})
+
         def do_POST(self):
             route = urlparse(self.path).path
-            if route not in ('/api/command', '/api/browse'):
+            if route not in ('/api/command', '/api/browse', '/api/new-read'):
                 return self._send(404, {'error': 'not found'})
             n = int(self.headers.get('Content-Length') or 0)
             try:
                 body = json.loads(self.rfile.read(n).decode('utf-8') or '{}')
             except ValueError:
                 return self._send(400, {'error': 'bad json'})
+            if route == '/api/new-read':
+                return self._new_read(body)
             if route == '/api/browse':
                 # Windows' own file window (ADR-162). No lock: it stays open as long as the engineer likes.
                 if not ses.can_view():
@@ -312,15 +339,20 @@ def main(argv=None):
     ses.panel.start()  # the Model views panel fills in the background (ADR-120)
     ses.explode.start()  # and the model copy its exploded views are planned on (ADR-123)
     ses.start_features()  # and the model's holes, for the smart dimension tool (ADR-135)
+    token = secrets.token_hex(16)
     try:
-        httpd = make_server(ses, args.port)
+        httpd = make_server(ses, args.port, token=token)
     except OSError:
         if not args.open:
             print('Port %d is in use. Close the other editor or pass --port.' % args.port)
             return 1
-        httpd = make_server(ses, 0)
+        httpd = make_server(ses, 0, token=token)
     url = 'http://127.0.0.1:%d/' % httpd.server_address[1]
     print('Drawing editor: %s' % url)
+    with httpd.busy:
+        ses.views.start(httpd.busy)      # section, exploded and detail views in the background (ADR-176)
+    if args.drawing and args.fusion:
+        ses._remember(editor={'port': httpd.server_address[1], 'token': token})
     if args.open:
         print('Opened as: %s' % open_editor_page(url))
         ses.open_web = open_web_page
@@ -332,6 +364,7 @@ def main(argv=None):
     finally:
         ses.panel.stop()
         ses.explode.stop()
+        ses.views.stop()
         httpd.server_close()
     return 0
 

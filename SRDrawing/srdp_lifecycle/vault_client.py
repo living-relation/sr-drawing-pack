@@ -12,6 +12,7 @@ engineer's own platform login and uses the calls the sparkCAD page uses, plus th
     Save to vault    POST <url>/rest/v1/rpc/scad_addin_save                (takes the hand-over record as is)
                      POST <url>/spark_pdm_files/upload?prefix=cad&path=..  (each file it asks for, as the page does)
                      POST <url>/rest/v1/rpc/scad_file_stored, then scad_checkin
+    approval dates   POST <url>/rest/v1/rpc/scad_bundles                   (the page's own item list)
     who and what     GET  <url>/auth/v1/user                               (the signed-in user, checked by the server)
                      POST <url>/rest/v1/rpc/is_app_admin                   (sparkCAD Engineer: the check the vault's
                                                                             own calls make, scad__engineer)
@@ -286,6 +287,16 @@ class HttpVault(object):
         self.user_info = {'id': answer['id'], 'email': answer.get('email') or ''}
         return dict(self.user_info)
 
+    def full_name(self):
+        """The signed-in user's name in the platform's own profile, '' when it has none or cannot be read."""
+        try:
+            rows = self._get_json('/rest/v1/profiles?select=full_name&id=eq.%s'
+                                  % urllib.parse.quote((self.user_info or self.whoami())['id']))
+        except VaultError:
+            return ''
+        row = rows[0] if isinstance(rows, list) and rows and isinstance(rows[0], dict) else {}
+        return str(row.get('full_name') or '')
+
     def access(self):
         """The signed-in user's sparkCAD level, decided by the server (ADR-128): 'engineer' when the platform's own
         Engineer check (is_app_admin for spark_cad, the one the vault's calls make) says yes, 'readonly' with any
@@ -340,6 +351,42 @@ class HttpVault(object):
         change on a released item); the answer lists the working files and the newest hand-over record."""
         number = (part_number or '').strip().upper()
         return _open_answer(self._rpc('scad_addin_open', {'p_part_number': number}), number)
+
+    def _item(self, part_number):
+        """One item from the sparkCAD page's own list (IAP scad_bundles), or None. Checks nothing out."""
+        number = (part_number or '').strip().upper()
+        answer = self._rpc('scad_bundles', {'p_query': number})
+        if not isinstance(answer, list):
+            raise VaultError('vault answer has no item list')
+        return next((i for i in answer if (i.get('vault_id') or '').upper() == number), None)
+
+    def release_dates(self, part_number):
+        """{rev: 'YYYY-MM-DD'}: each rev sparkCAD has released for this item and the day it was approved, in this
+        PC's time (ADR-178). {} when sparkCAD does not have the item. Reads only: nothing is checked out."""
+        out = {}
+        for rev in (self._item(part_number) or {}).get('revisions') or []:
+            try:
+                at = datetime.datetime.fromisoformat(str(rev.get('released_at')).replace('Z', '+00:00'))
+            except ValueError:
+                continue
+            if rev.get('rev'):
+                out[str(rev['rev'])] = at.astimezone().date().isoformat()
+        return out
+
+    def find_drawing(self, part_number):
+        """The newest editable drawing sparkCAD holds for a part number (its open change, else the released rev), without
+        checking anything out (ADR-173, IAP scad_bundles): {'name', 'path', 'sha256', 'by', 'held_by'}. None when the
+        vault has no such item or no editable drawing. held_by: who has it checked out, '' when free or yours."""
+        item = self._item(part_number)
+        for version in ((item or {}).get('working'), (item or {}).get('released')):
+            for f in (version or {}).get('files') or []:
+                if (f.get('file_name') or '').lower().endswith('.srdrawing') and f.get('stored') and f.get('sha256') \
+                        and f.get('path'):
+                    who = f.get('added_by_name') or ''
+                    return {'name': f['file_name'], 'path': f['path'], 'sha256': f['sha256'],
+                            'by': 'saved by %s' % who if who else '',
+                            'held_by': '' if item.get('checked_out_by_me') else item.get('checked_out_by_name') or ''}
+        return None
 
     def download(self, path, dest):
         """One vault file (a path open_item answered) to dest, through the file service. sparkCAD answers its own

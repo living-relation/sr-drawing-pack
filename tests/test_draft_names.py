@@ -118,7 +118,8 @@ def test_sr_drawing_names_the_file_by_the_vault_number_and_records_the_step(tmp_
     assert os.path.basename(result['drawing']) == 'ASY-0007.srdrawing'
     info = drawingfile.read_drawing_file(result['drawing'], register=False)
     assert info['document']['properties']['pn'] == 'ASY-0007'
-    assert info['source'] == {'step_name': 'ASY-0007.step', 'step_sha256': drawingfile.step_fingerprint(str(step))}
+    assert info['source'] == {'step_name': 'ASY-0007.step', 'step_sha256': drawingfile.step_fingerprint(str(step)),
+                              'model_sha256': drawingfile.model_fingerprint(str(step))}
 
 
 def test_a_non_vault_number_in_fusion_is_not_a_drawing_number(tmp_path):

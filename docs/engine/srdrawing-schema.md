@@ -24,7 +24,7 @@ and exports at once. `check_fingerprint` answers `match`, `changed` (the model c
 {
  "format": "srdrawing",
  "version": 0,
- "source": {"step_name": "PRT-0042.step", "step_sha256": "<64 hex>"},
+ "source": {"step_name": "PRT-0042.step", "step_sha256": "<64 hex>", "model_sha256": "<64 hex>"},
  "document": { ... },
  "views": { "<geometry key>": { ... } }
 }
@@ -36,6 +36,7 @@ and exports at once. `check_fingerprint` answers `match`, `changed` (the model c
 | `version` | `0`. A reader refuses a version it does not know. |
 | `source.step_name` | File name of the STEP the views came from (no folder). `null` when not known. |
 | `source.step_sha256` | sha256 of that STEP's bytes (ADR-060). The vault compares it; the STEP cache uses the same hash (ADR-053). `null` when not known. |
+| `source.model_sha256` | Optional (ADR-173). sha256 of the STEP's geometry only: the DATA section without names, dates and white space. The same model exported twice has the same value although `step_sha256` differs. |
 | `document` | The drawing: everything the editor changes (below). |
 | `views` | The 2D lines of each view, keyed by the view's geometry key (below). |
 
@@ -53,11 +54,11 @@ returns a new one. The parts other apps need:
 | Key | Meaning |
 | --- | --- |
 | `version` | Drawing dict version, `1`. |
-| `properties` | Title fields: `project`, `title`, `pn` (part number), `rev`, `material`, `scale` (the sheet scale), `units`, `date`, `drawn`, `source`, `tol`, `tol_tiers`, `tol_angle`; and drawing options: `projection` (`third` default, or `first`), `view_preset` (the drawing-wide View quality, `draft` or `high`, absent = `high`; the quality every new view starts at, ADR-077; an older file's `hq` reads as `high`), `min_line_mm`, `small_feature_mm`; `model_views`, the design's custom views for the editor's Model views panel (ADR-120): `[{"label", "view"}]`, a label (the Fusion Named View's name in capitals) and a view name as in `views` below, read from the design's Named Views by SR Drawing (directions only); `shop_files`, the answer in Save to vault: `attached`, `later` or `none` (ADR-166); and `part_type`, a sparkCAD Part type key (`part`, `assembly`, `cable`, or one sparkCAD adds; an older file's process pick such as `laser` or `print_mjf` reads as `part`; absent = the kind's default). How a part is made is the numbered note that starts with `PROCESS` (ADR-166); an MJF or FFF process there sets the ISO 2768 class to c. |
+| `properties` | Title fields: `project`, `title`, `pn` (part number), `rev`, `material`, `scale` (the sheet scale), `units`, `date`, `drawn`, `source`, `tol`, `tol_tiers`, `tol_angle`; and drawing options: `projection` (`third` default, or `first`), `view_preset` (the drawing-wide View quality, `draft` or `high`, absent = `high`; the quality every new view starts at, ADR-077; an older file's `hq` reads as `high`), `min_line_mm`, `small_feature_mm`; `model_views`, the design's custom views for the editor's Model views panel (ADR-120): `[{"label", "view"}]`, a label (the Fusion Named View's name in capitals) and a view name as in `views` below, read from the design's Named Views by SR Drawing (directions only); `shop_files`, the answer in Save to vault: `attached`, `later` or `none` (ADR-166); and `part_type`, a sparkCAD Part type key (`part`, `assembly`, `cable`, or one sparkCAD adds; an older file's process pick such as `laser` or `print_mjf` reads as `part`; absent = the kind's default). How a part is made is the numbered note that starts with `PROCESS` (ADR-166); an MJF or FFF process there sets the ISO 2768 class to c. `new_view_style` and `new_view_scale`: what a newly placed view starts at (ADR-177). |
 | `draft` | Draft number, or `null` once released. |
 | `revlog` | Rev rows: `rev`, `desc`, `by`, `date` (dd/mm/yy). |
 | `bom` | BOM rows: `key` (stable), `item`, `qty`, `pn`, `desc`, `mat`, `shown`, optional `thumbnail`, `component`. |
-| `notes` | Numbered notes: `key`, `text`. The number is the list order. |
+| `notes` | Numbered notes: `key`, `text`, and `sheet` (optional, ADR-180): the sheet the note is for; without it the note is a general one. The number is the order in the sheet's own list. |
 | `sheets` | Ordered sheets (below). Sheet 1 uses the full title block and rev table; sheets 2 and on use the continuation block. |
 | `sizes` | Extra sheet sizes registered on this drawing. |
 | `formats` | Title-block formats saved on this drawing, keyed by size (`B`) or `B:continuation`. |
