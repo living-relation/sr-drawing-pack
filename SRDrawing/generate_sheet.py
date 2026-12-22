@@ -161,6 +161,13 @@ def build_drawing(out_dir):
         # the title block instead of SEE BOM.
         material = (rows[0].get('material') or '').strip() if rows else ''
         doc = execute(doc, 'set_title', {'field': 'material', 'value': material})['document']
+        if not occurrences.get('sheet_metal'):
+            # How the part is made is a note the engineer edits (ADR-166); a sheet metal part has its own notes. It
+            # goes on before the dimensions, so they keep clear of it.
+            from srdp_lifecycle import processnote
+            found = processnote.suggest(((load_work(out_dir) or {}).get('records') or [None])[0])
+            if found:
+                doc = execute(doc, 'set_process', {'text': found['text']})['document']
     elif rows:
         doc = execute(doc, 'bom_from_components', {
             'sheet': 's1', 'components': rows, 'replace': True, 'anchor': 'bottom_left', 'continue_sheets': True,
@@ -177,9 +184,6 @@ def build_drawing(out_dir):
             'sheet': 's1', 'components': rows, 'layout': 'square', 'skip_untargeted': bool(tips),
         })['document']
     doc = sign_drawn(doc)
-    if part:
-        from srdp_lifecycle import partguess
-        doc = partguess.note_on(doc, ((load_work(out_dir) or {}).get('records') or [None])[0])
     if step and part:
         doc = place_part_dimensions(doc, step)
     if part and occurrences.get('sheet_metal'):
