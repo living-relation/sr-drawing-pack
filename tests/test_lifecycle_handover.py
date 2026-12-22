@@ -88,9 +88,52 @@ def test_children_are_direct_children_with_their_own_qty():
     assert kids == [
         {'part_number': 'PRT-0001', 'qty': 2, 'source': 'made', 'kind': 'PRT', 'description': 'Bracket'},
         {'part_number': 'SUB-0001', 'qty': 1, 'source': 'made', 'kind': 'SUB', 'description': 'Arm'},
-        {'part_number': '91292A111', 'qty': 4, 'source': 'bought', 'kind': None, 'description': 'Screw'},
+        {'part_number': '91292A111', 'qty': 4, 'source': 'bought', 'kind': None, 'description': 'Screw',
+         'hardware': True},
         {'part_number': 'ACME-77', 'qty': 1, 'source': 'customer', 'kind': None, 'description': 'Housing'},
     ]
+
+
+def test_an_sr_fastener_is_a_parts_list_row_and_never_an_item():
+    """Daniel 2026-12-22 (ADR-200): no number of ours, not a part to save, whatever its name or Part Number says."""
+    from srdp_lifecycle import flow, part_numbers
+    screw = dict(id='f', name='Odd name', part_number='', fastener_pn='SBH-M3-8-SS', is_root=False, in_file=True)
+    for number in ('', 'Odd name', 'PRT-0012'):
+        one = dict(screw, part_number=number)
+        assert part_numbers.classify(one)['needs_number'] is False and part_numbers.classify(one)['source'] == 'bought'
+        assert flow.inside_parts([dict(id='r', name='Top', is_root=True), one]) == []
+    comp = {'id': 'f', 'name': 'Odd name', 'part_number': 'SBH-M3-8-SS', 'occurrences': ['Odd name:1'], 'description': 'Screw',
+            'physical': {'volume_mm3': 1.0, 'area_mm2': 1.0, 'center_of_mass_mm': [0, 0, 0]}}
+    row, = handover.children_from_sidecar({'components': [comp]}, {'f': {'fastener_pn': 'SBH-M3-8-SS'}})
+    assert row == {'part_number': 'SBH-M3-8-SS', 'qty': 1, 'source': 'bought', 'kind': None, 'description': 'Screw',
+                   'hardware': True}
+    # A part Spark makes keeps its place, also when its name reads like hardware.
+    comp = dict(comp, name='SHCS M3x8', part_number='PRT-0012')
+    row, = handover.children_from_sidecar({'components': [comp]})
+    assert row['source'] == 'made' and 'hardware' not in row
+
+
+def test_a_made_part_carries_what_fusion_measured(tmp_path):
+    size = {'volume_mm3': 100.0, 'area_mm2': 50.0, 'center_of_mass_mm': [1.0, 2.0, 3.0]}
+    comp = {'id': 'c', 'name': 'Plate', 'part_number': 'PRT-0001', 'occurrences': ['Plate:1'], 'physical': size}
+    want = {'volume_mm3': 100.0, 'area_mm2': 50.0, 'center_mm': [1.0, 2.0, 3.0]}
+    row, = handover.children_from_sidecar({'components': [comp]})
+    assert row['model_size'] == want
+    row, = handover.children_from_sidecar({'components': [dict(comp, physical=None)]})
+    assert 'model_size' not in row
+    step = _step(tmp_path, 'AP242')
+    assert handover.build(rec('Plate', 'PRT-0001', 'Plate'), step, size=handover.model_size(size))['model_size'] == want
+    assert 'model_size' not in handover.build(rec('Plate', 'PRT-0001', 'Plate'), step)
+
+
+def test_parts_that_count_as_bought_only_by_their_number_are_named():
+    from srdp_lifecycle.part_numbers import counted_as_bought
+    records = [dict(id='r', name='Top', part_number='ASY-0001', is_root=True),
+               dict(id='1', name='Flange', part_number='FH-201'), dict(id='2', name='Flange', part_number='FH-201'),
+               dict(id='3', name='SHCS M3x8', part_number='91292A111'), dict(id='4', name='Plate', part_number='PRT-0001'),
+               dict(id='5', name='Motor', part_number='ACME-7', source_override='bought'),
+               dict(id='6', name='Odd', part_number='SBH-M3', fastener_pn='SBH-M3')]
+    assert counted_as_bought(records) == [{'name': 'Flange', 'number': 'FH-201'}]
 
 
 def test_single_part_has_no_children():

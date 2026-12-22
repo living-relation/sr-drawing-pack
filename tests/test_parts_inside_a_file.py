@@ -152,6 +152,31 @@ def test_a_later_save_offers_only_the_part_whose_model_changed(tmp_path, vault):
     assert _rows(ses) == [('PRT-0001', 'BRACKET', 'changed'), ('PRT-0002', 'LID', 'same')]
 
 
+def test_a_changed_part_that_is_not_checked_out_is_refused_and_its_row_opens_it(tmp_path, vault):
+    """ADR-200: the made parts saved along with an assembly follow the same rule as the assembly."""
+    ses, _side = _editor(tmp_path, vault)
+    ses.command('save_to_vault', {'wanted': ['drawing_pdf'], 'inside': ['PRT-0001', 'PRT-0002']})
+    vault.check_in('PRT-0001')
+    vault.item_url = lambda n: 'https://vault.example/spark_cad/?item=' + n
+    side = AsmSide(tmp_path, client=vault)
+    side.sizes = {'b': (40.0, 25.0, 5.0), 'l': (30.0, 30.0, 3.0)}
+    ses, _side = _editor(tmp_path, vault, 'again', side)
+    row, same = ses.scene()['vault']['inside']
+    assert 'PRT-0001 is not checked out to you' in row['problem'] and row['url'].endswith('?item=PRT-0001')
+    assert same['state'] == 'same' and not same['problem']
+    out = ses.command('save_to_vault', {'wanted': ['drawing_pdf'], 'inside': ['PRT-0001']})['vault']
+    assert out['uploaded'] and 'Parts not saved: PRT-0001 (PRT-0001 is not checked out to you' in out['message']
+    assert _sent(vault) == ['ASY-0001', 'PRT-0001', 'PRT-0002', 'ASY-0001']
+
+
+def test_an_assembly_always_sends_its_parts_list(tmp_path, vault):
+    ses, _side = _editor(tmp_path, vault)
+    assert 'parts_list' not in [r for r, _l in ses.scene()['vault']['roles']]          # nothing to untick
+    ses.command('save_to_vault', {'wanted': ['drawing_pdf'], 'inside': []})
+    _rel, record = vault._newest('ASY-0001')
+    assert 'parts_list' in [f['role'] for f in record['files']]
+
+
 def test_a_part_fusion_could_not_export_is_shown_and_never_stops_the_assembly(tmp_path, vault):
     side = AsmSide(tmp_path, client=vault)
     side.sizes = {'b': None, 'l': (30.0, 30.0, 3.0)}

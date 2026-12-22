@@ -219,6 +219,8 @@
   #vault-dialog #vault-shop-choices label { display: inline-block; margin-right: 14px; }
   #vault-inside-list { max-height: 14rem; overflow-y: auto; }
   #vault-inside-list .bad { display: block; margin-left: 24px; }
+  #vault-inside-list .inside-open { margin-left: 24px; }
+  #vault-bought-list { max-height: 9rem; overflow-y: auto; margin: 4px 0; padding-left: 20px; }
   .attach-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   #sm-dialog { max-width: 30rem; }
   #sm-dialog label { display: block; margin: 6px 0; }
@@ -414,7 +416,7 @@
   <h1>SR Drawing</h1>
   <div class="cmds">
     <button id="open" type="button" title="Open a drawing file"><svg class="ic"><use href="#i-open"/></svg><span>Open</span></button>
-    <button id="open-vault" type="button" title="Check a drawing out of sparkCAD and open it here. Save to vault checks it back in"><svg class="ic"><use href="#i-from-vault"/></svg><span>From vault</span></button>
+    <button id="open-vault" type="button" title="Open a drawing you have checked out in sparkCAD"><svg class="ic"><use href="#i-from-vault"/></svg><span>From vault</span></button>
     <button id="save" type="button" title="Save (Ctrl+S)"><svg class="ic"><use href="#i-save"/></svg><span>Save</span></button>
     <button id="save-as" type="button" title="Save under another name"><svg class="ic"><use href="#i-save-as"/></svg><span>Save as</span></button>
     <button id="pdf" type="button" title="Export every sheet as one PDF"><svg class="ic"><use href="#i-pdf"/></svg><span>PDF</span></button>
@@ -811,6 +813,11 @@
       <div id="vault-inside-list"></div>
       <p id="vault-inside-note" class="muted"></p>
     </fieldset>
+    <details id="vault-bought" hidden>
+      <summary id="vault-bought-head"></summary>
+      <ul id="vault-bought-list"></ul>
+      <p class="muted">Their part numbers are not vault numbers. Does Spark make one? Clear its Part Number in Fusion, save the design, then click SR Drawing again.</p>
+    </details>
     </div>
     <p id="vault-msg" role="status"></p>
     <div class="actions">
@@ -827,7 +834,7 @@
     <ul id="open-vault-list" role="listbox" aria-label="Drawings in the vault"></ul>
     <p id="open-vault-info" class="muted" role="status"></p>
     <div class="actions">
-      <button id="open-vault-go" type="button" class="primary" title="Checks the drawing out to you and opens it here with its model. Save to vault checks it back in">Open</button>
+      <button id="open-vault-go" type="button" class="primary" title="Opens it here with its model. Check it out in sparkCAD first">Open</button>
       <button value="cancel">Cancel</button>
     </div>
   </form>

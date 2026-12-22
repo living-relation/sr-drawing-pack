@@ -53,7 +53,7 @@ DECISIONS is never skipped.
 | Backlog | `BACKLOG.md` at the repo root | picking the next task, or recording an after-merge step |
 | Notes | store `sr-tools/INDEX.md` (preferences, machine facts, gotchas; no status) | before asking the maintainer anything |
 | Branch checklist | `TASK.md` at the worktree root, git-ignored | while working the branch |
-| Repo profile | `repo-profile.json` (code / CAD / docs / harness; committed; a rerun uses it) | when rerunning state-init |
+| Repo profile | `repo-profile.json` (code / CAD / docs / harness, the branch mode, the `autopilot` block, and `template_id`; committed; a rerun uses it) | when rerunning state-init |
 | Skills | `skills/<name>/SKILL.md`: `fusion-addin-install` | before installing, updating, renaming or removing the add-in |
 
 Progress and status live only in the STATE files above, never in the store, `INDEX.md` or a handoff file.

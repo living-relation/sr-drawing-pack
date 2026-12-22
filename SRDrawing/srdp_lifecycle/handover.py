@@ -9,6 +9,7 @@ import os
 import re
 
 import engine_version
+from sheet2d.meshparts import is_hardware
 
 from .part_numbers import classify, is_vault_number, with_name_fields
 
@@ -72,13 +73,28 @@ def children_from_sidecar(sidecar, overrides=None):
         rec = {'name': comp.get('name'), 'part_number': comp.get('part_number'), 'is_root': False,
                'description': comp.get('description') or '',
                'has_children': bool(comp.get('is_assembly')), 'source_override': o.get('source') or '',
-               'kind_override': o.get('kind') or ''}
+               'kind_override': o.get('kind') or '', 'fastener_pn': o.get('fastener_pn') or ''}
         rec = with_name_fields([rec])[0]
         c = classify(rec)
         number = '' if c['blank'] else (rec.get('part_number') or '').strip()
-        out.append({'part_number': number, 'qty': qty * (o.get('pieces') or 1), 'source': c['source'], 'kind': c['kind'],
-                    'description': rec.get('description') or ''})
+        row = {'part_number': number, 'qty': qty * (o.get('pieces') or 1), 'source': c['source'], 'kind': c['kind'],
+               'description': rec.get('description') or ''}
+        if c['source'] == 'bought' and (rec['fastener_pn'] or is_hardware(comp.get('name') or '')):
+            row['hardware'] = True               # a parts-list row only: sparkCAD never looks for an item (ADR-200)
+        size = model_size(comp.get('physical')) if c['source'] == 'made' else None
+        out.append(dict(row, model_size=size) if size else row)
     return out
+
+
+def model_size(physical):
+    """What Fusion measures on a model, {volume_mm3, area_mm2, center_mm}, or None. The assembly's record carries each made
+    part's and the part's own record carries its own, so sparkCAD sees when the two are not the same model (ADR-200).
+    Fusion's version number cannot tell: it goes up on every save."""
+    p = physical or {}
+    center = p.get('center_of_mass_mm')
+    if not p.get('volume_mm3') or not p.get('area_mm2') or not center:
+        return None
+    return {'volume_mm3': p['volume_mm3'], 'area_mm2': p['area_mm2'], 'center_mm': list(center)}
 
 
 def _file_entry(role, path, made_from):
@@ -88,7 +104,7 @@ def _file_entry(role, path, made_from):
     return entry
 
 
-def build(item, step_path, files=None, children=None, render_mode='', rev='', drawing_source=None):
+def build(item, step_path, files=None, children=None, render_mode='', rev='', drawing_source=None, size=None):
     """The hand-over record for one item. `item` is a component record (part_numbers module docstring); `files`
     maps role -> path for the files beside the STEP. A missing vault number makes the record a draft, which Save
     to vault refuses (ADR-058)."""
@@ -105,7 +121,7 @@ def build(item, step_path, files=None, children=None, render_mode='', rev='', dr
         reasons.append('item has no vault part number')
     if any(k.get('source') == 'made' and not is_vault_number(k.get('part_number')) for k in kids):
         reasons.append('a made child has no vault part number')
-    return {
+    out = {
         'schema': SCHEMA,
         'schema_version': SCHEMA_VERSION,
         'engine_version': engine_version.read(),     # ADR-115: extra key only; schema_version stays 2
@@ -123,6 +139,9 @@ def build(item, step_path, files=None, children=None, render_mode='', rev='', dr
         'drawing_source': drawing_source,
         **{k: item[k] for k in ('fusion_file', 'fusion_file_confirmed') if item.get(k)},      # ADR-200: which Fusion file
     }
+    if size:
+        out['model_size'] = size
+    return out
 
 
 def validate(h):

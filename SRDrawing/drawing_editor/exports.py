@@ -25,7 +25,7 @@ def write_parts_list(doc, path):
     from sheet2d.canvas import BOM_HEADS, bom_row_cells
     rows = (doc.get('bom') if isinstance(doc, dict) else getattr(doc, 'bom', None)) or []
     if not rows:
-        raise ValueError('this drawing has no BOM, so there is no parts list to send; untick Parts list or add a BOM')
+        raise ValueError('this assembly drawing has no parts list, and an assembly always sends one. Click SR Drawing in Fusion to read it again')
     with open(path, 'w', newline='', encoding='utf-8-sig') as f:
         w = csv.writer(f)
         w.writerow(BOM_HEADS)
