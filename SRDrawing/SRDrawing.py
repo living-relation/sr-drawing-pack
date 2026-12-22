@@ -47,7 +47,7 @@ _handlers = []  # keep references alive so Python does not garbage-collect them
 _watched = []   # (event, handler) of the vault lock, taken off again when the add-in stops
 _event = None
 _pending = None          # (state, work folder, side) for the next step
-_lock = None             # vault_lock.Lock: vault models that are not checked out cannot be changed (ADR-201)
+_lock = None             # vault_lock.Lock: vault models that are not checked out cannot be changed (ADR-203)
 _sign_in_only = False    # the next sign-in window only signs in, no drawing
 _vault_login = {}        # this Fusion session's vault sign-in, in memory only: client, at (time), email (ADR-128)
 
@@ -355,7 +355,7 @@ def _watch(event, base, act):
 
 
 def _start_lock(app, ui):
-    """ADR-201: ask sparkCAD about each vault model that is opened, and stop changes to one that is not checked out."""
+    """ADR-203: ask sparkCAD about each vault model that is opened, and stop changes to one that is not checked out."""
     global _lock
     import json
     import vault_lock

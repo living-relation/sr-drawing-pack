@@ -1,4 +1,4 @@
-"""The Fusion side of ADR-201: a vault model is locked until the engineer has it checked out in sparkCAD.
+"""The Fusion side of ADR-203: a vault model is locked until the engineer has it checked out in sparkCAD.
 
 When a vault model is opened, sparkCAD is asked in the background who has it, and Fusion's status bar says how it
 stands. A command that would change or save a locked model is stopped before it runs, with the reason; sparkCAD is asked

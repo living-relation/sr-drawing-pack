@@ -1,4 +1,4 @@
-"""Who may change a vault model in Fusion (ADR-201, Daniel 2026-12-22): only the engineer who has it checked out in
+"""Who may change a vault model in Fusion (ADR-203, Daniel 2026-12-22): only the engineer who has it checked out in
 sparkCAD, after starting a change there. Everyone else can look, measure, export and use Save As; the copy is free.
 
 Plain Python: which Fusion commands count as a change or a save, what the vault's answer means, and the words shown. The

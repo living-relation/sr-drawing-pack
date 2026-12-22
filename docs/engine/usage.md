@@ -47,7 +47,7 @@ checks it out to you) or **Check out** on one that is already under change. Save
 what is missing and opens the part in sparkCAD. The same goes for each part saved along with an assembly. A save keeps the
 part checked out until you check it in.
 
-**Fusion holds you to it (ADR-201).** Open a vault model and Fusion's status bar (bottom of the window) says how it stands:
+**Fusion holds you to it (ADR-203).** Open a vault model and Fusion's status bar (bottom of the window) says how it stands:
 `LOCKED` and why, or checked out by you. In a locked model you can look, measure, section and export; a command that changes or
 saves it is stopped and says what to do. Check the part out in sparkCAD and try again; no restart is needed. **Save As** always
 works: the copy is free to edit, and the next SR Drawing click gives it its own number. If you have the first model checked out,

@@ -33,8 +33,8 @@ design name; such a record is a draft and cannot be saved to the vault (ADR-058)
 | `model_size` | object, optional | What Fusion measures on the item: `{volume_mm3, area_mm2, center_mm: [x, y, z]}`. sparkCAD compares it with the `model_size` an assembly's row carries for this part (ADR-200) |
 | `drawing_source` | string or null | File name of the editable drawing file; null until the engine writes one (its format: `docs/engine/srdrawing-schema.md`, owned by the engine) |
 | `stamp_map` | object, optional | Where the vault writes REV, APPROVED BY and its date into the PDF at release (ADR-126): `{version: 1, unit: "pt", origin: "bottom-left", pages: [{page, width, height, fields: {rev|approved: {box: [x, y, w, h], center: [x, y], max_width, size, bold, blank}}}]}`, built by `sheet2d/stampmap.py` from the drawing's own format. Every save writes it again; a record without it is stamped with the vault's fallback line |
-| `fusion_file` | string, optional | Fusion's own id of the file the model came from, so sparkCAD can tell a Save As copy that still carries this number (ADR-201) |
-| `fusion_file_confirmed` | true, optional | The engineer said this file takes the place of the one saved before (ADR-201) |
+| `fusion_file` | string, optional | Fusion's own id of the file the model came from, so sparkCAD can tell a Save As copy that still carries this number (ADR-203) |
+| `fusion_file_confirmed` | true, optional | The engineer said this file takes the place of the one saved before (ADR-203) |
 
 ### `files[]`
 

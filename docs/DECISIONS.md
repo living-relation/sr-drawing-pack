@@ -3517,8 +3517,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   `tests/test_lifecycle_handover.py`.
 - Reopen if: engineers want a save to check the part in as well.
 
-## ADR-201: Fusion stops edits and saves on a vault model that is not checked out (2026-12-22, Daniel: card B7a and in words; continues ADR-200, ADR-169, ADR-170)
-- Context: ADR-200 refuses the save into the vault, but an engineer could still change and save the Fusion file of a released part
+## ADR-203: Fusion stops edits and saves on a vault model that is not checked out (2026-12-22, Daniel: card B7a and in words; continues ADR-202, ADR-169, ADR-170)
+- Context: ADR-202 refuses the save into the vault, but an engineer could still change and save the Fusion file of a released part
   and find out at the end. Daniel: "Changes are blocked unless an engineer goes into the vault, starts a change, THEN checks out the
   vault file", and "don't block save as so they are able to start a new version of a part or modify a part to create a different part".
 - Decision:
