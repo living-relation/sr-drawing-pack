@@ -108,7 +108,7 @@ def step(state, work, side, render_mode='Exact Lines'):
             'records': records,
             'checks': preflight.check(records),
             'numbers': numbers,
-            'number_problems': numbered['problems'],
+            'number_problems': numbered['problems'] + part_numbers.shared_notes(read),
             'vault_note': note or numbered['vault_note'],
             'render_mode': render_mode,
             'step': None, 'bom_json': None, 'f3d': None, 'capture_problems': [],
