@@ -41,6 +41,7 @@ class Lock(object):
         self.asking = set()
         self.copying = False    # a Save As is running
         self.told_at = {}       # {number: when a stopped save was last said}
+        self.alone = [], []     # (documents, numbers) of the engineer's own parts changed inside someone else's assembly
         self.stopped_doc = {}   # {number: the document whose save was stopped at the save itself}
         self.told = ''          # our text in the status bar
         self.said = []          # messages waiting for the command to be over
@@ -201,11 +202,20 @@ class Lock(object):
             return
         if command not in checkout.SAVES:
             return
-        for design in self._written():
-            free, number, why = self.free(design, 'save')
+        written = self._written()
+        answers = [self.free(design, 'save') for design in written]
+        for design, (free, number, why) in zip(written, answers):
             if not free:
                 args.isCanceled = True
-                self._stopped(number, why)
+                parts = written[1:]
+                if design is written[0] and parts and all(a[0] for a in answers[1:]) \
+                        and not _safe(lambda: design.parentDocument.isModified, True):
+                    # only parts changed, all of them this engineer's: they save from their own windows (tried in Fusion)
+                    self.alone = [d.parentDocument for d in parts], [a[1] for a in answers[1:]]
+                    self.said.append(('alone', number, why))
+                    self.post({})
+                else:
+                    self._stopped(number, why)
                 return
         self._mark_before_save()
 
@@ -242,8 +252,9 @@ class Lock(object):
         self.post({})
 
     def _written(self):
-        """The designs a save writes now: the one in front when it changed, and each changed file it uses (a part edited
-        in place). Nothing changed: nothing is written, and Save says nothing (tried in Fusion: no save happens)."""
+        """The designs a save writes now, the one in front first: it is written when it changed or when a file it uses
+        changed (a part edited in place; Fusion then saves both or neither, tried 2026-12-22). Nothing changed: nothing
+        is written, and Save says nothing."""
         design = self._active()
         if design is None:
             return []
@@ -255,7 +266,7 @@ class Lock(object):
                 inner = _safe(lambda: self.design_of(used))
                 if inner is not None:
                     changed.append(inner)
-        return ([design] if _safe(lambda: doc.isModified, True) else []) + changed
+        return ([design] if changed or _safe(lambda: doc.isModified, True) else []) + changed
 
     def _mark_before_copy(self):
         """Save As: the design in memory gets the file it belongs to, and the copy takes that along."""
@@ -291,6 +302,15 @@ class Lock(object):
         """The message after a stopped save, with the ways on."""
         if what == 'slipped':
             self.ui.messageBox(checkout.slipped(number, why), 'SR Drawing')
+            return
+        if what == 'alone':
+            docs, numbers = self.alone
+            if self._pick(checkout.alone(why, numbers), False) == 'yes':
+                back = _safe(lambda: self.app.activeDocument)
+                for doc in docs:
+                    _safe(doc.activate)
+                    _safe(lambda: doc.save('Saved on its own from %s' % _safe(lambda: back.name, 'its assembly')))
+                _safe(back.activate)
             return
         doc = self.stopped_doc.pop(number, None)
         if doc is not None:     # stopped on Fusion's own "unsaved changes" prompt: Fusion has asked "close without save?"

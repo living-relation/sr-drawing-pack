@@ -150,12 +150,25 @@ def test_each_file_belongs_to_whoever_has_it_checked_out():
     assert stopped(lock, SAVE) and lock.said[0][1] == 'PRT-0034'
     part.parentDocument.isModified = False               # the part was only looked at: my assembly saves
     assert not stopped(lock, SAVE)
-    # my part, changed in place inside someone else's assembly that did not change: the part saves
+    # my part, changed in place inside someone else's assembly that did not change. Fusion saves both files or neither
+    # (tried 2026-12-22), so the save is stopped and the part is offered on its own, from its own window
     theirs = make(_uses(asm, part), {'ASY-0007': RELEASED, 'PRT-0034': MINE})
     asm.parentDocument.isModified = False
-    assert not stopped(theirs, SAVE)
+    saved, front = [], []
+    part.parentDocument.activate = lambda: front.append('part')
+    part.parentDocument.save = lambda text: saved.append(text) or True
+    asm.parentDocument.activate = lambda: front.append('assembly')
+    asm.parentDocument.name = 'ASY-0007 HANGER'
+    theirs.app.activeDocument = asm.parentDocument
+    theirs._active = lambda: asm
+    assert stopped(theirs, SAVE) and theirs.said[0][:2] == ('alone', 'ASY-0007')
+    theirs.answer = 'yes'
+    theirs.answered({})
+    text, three = theirs.picked[-1]
+    assert 'PRT-0034' in text and 'Yes: save PRT-0034 now' in text and not three
+    assert saved == ['Saved on its own from ASY-0007 HANGER'] and front == ['part', 'assembly']
     asm.parentDocument.isModified = True                 # I moved it: that belongs to the assembly's engineer
-    assert stopped(theirs, SAVE) and theirs.said[0][1] == 'ASY-0007'
+    assert stopped(theirs, SAVE) and theirs.said[0][:2] == ('stopped', 'ASY-0007')
 
 
 def test_save_on_a_model_with_nothing_to_save_says_nothing():

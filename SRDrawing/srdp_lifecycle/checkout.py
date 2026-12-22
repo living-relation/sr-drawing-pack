@@ -38,6 +38,15 @@ def refusal(why, other=''):
                 why, 'No: %s\nCancel: keep working.\n' % other if other else 'No: keep working.\n'))
 
 
+def alone(why, parts):
+    """The assembly is not this engineer's, the parts changed inside it are (H4a). Fusion saves an assembly together with
+    the parts changed in it, so each part is saved from its own window."""
+    names = ', '.join(parts)
+    return ('The assembly was not saved.\n\n%s\n\nFusion saves an assembly together with the parts changed inside it. '
+            'Your changes to %s can be saved without it.\n\nYes: save %s now, each on its own.\nNo: keep working.'
+            % (why, names, names))
+
+
 def slipped(number, why):
     """A save SR Tools could not stop."""
     return ('Fusion saved %s, and SR Tools could not stop it.\n\n%s\n\nThe vault is unchanged, and Save to vault will '
