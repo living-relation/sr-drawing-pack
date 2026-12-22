@@ -16,6 +16,7 @@ from .canvas import (
     tol_lines,
     tol_max_lines,
 )
+from .processes import kind as process_kind
 from .revs import (
     REVLOG_MAX_ROWS,
     RevEntry,
@@ -277,11 +278,12 @@ def process_text(doc):
 
 def props_with_process(doc):
     """The title fields plus the process note's words and the part's thinnest size: the tolerance block follows them
-    (ADR-166, ADR-168)."""
+    (ADR-166, ADR-168). An assembly mixes part types, so it gets the general block whatever its note says, unless it is a
+    harness or a circuit board (ADR-208)."""
     text = process_text(doc)[0]
-    if not text:
-        return doc.properties
-    return dict(doc.properties, process=text, thin_mm=None if doc.bom else thinnest_mm(doc))
+    if len(doc.bom) > 1 or any(float(row.get('qty') or 1) > 1 for row in doc.bom):      # one row placed once is a part
+        return dict(doc.properties, process=text if process_kind(text) in ('harness', 'pcb') else 'ASSEMBLY')
+    return dict(doc.properties, process=text, thin_mm=thinnest_mm(doc)) if text else doc.properties
 
 
 def thinnest_mm(doc):

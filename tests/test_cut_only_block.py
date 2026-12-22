@@ -2,6 +2,7 @@
 import pytest
 
 from sheet2d import annotate as A
+from sheet2d import processes as P
 from sheet2d.commands import execute
 from sheet2d.model import DrawingDocument, props_with_process, thinnest_mm
 from sheet2d.viewsheet import clear_view_geometry, register_view_geometry
@@ -12,7 +13,7 @@ from sheet2d.viewsheet import clear_view_geometry, register_view_geometry
     ('WATERJET CUT', 'waterjet'), ('PUNCHED', 'punch'), ('PROCESS: LASER CUT, CNC MACHINED', None),
     ('PROCESS: TUBE LASER CUT', None), ('PROCESS: MJF, PA12, LASER ENGRAVED', None), ('lasered', None), ('', None)])
 def test_the_note_says_how_it_is_cut(note, cut):
-    assert A.cut_process(note) == cut
+    assert P.cut_process(note) == cut
 
 
 def test_printed_words_match_handbuilt_cad():

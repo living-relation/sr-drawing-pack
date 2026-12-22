@@ -17,6 +17,10 @@ _I = re.I
 PROCESS_WORDS = (
     ('MJF', re.compile(r'\bMJF\b|\bmulti[ -]?jet(?: fusion)?\b|\bHP ?4200\b', _I)),
     ('FFF', re.compile(r'\bFFF\b|\bFDM\b|\bBambu\b', _I)),
+    ('SLS', re.compile(r'\bSLS\b')),
+    ('SLA', re.compile(r'\bSLA\b')),
+    ('LASER ENGRAVED', re.compile(r'\blaser[ -]?engraved?\b', _I)),
+    ('CO2 LASER CUT', re.compile(r'\bCO2[ -]?laser(?:[ -]?cut)?\b', _I)),
     ('TUBE LASER CUT', re.compile(r'\btube[ -]laser(?:[ -]cut)?\b|\blaser[ -]cut tub(?:e|ing)\b', _I)),
     ('PLASMA CUT', re.compile(r'\bplasma[ -]?cut\b', _I)),
     ('LASER CUT', re.compile(r'\blaser[ -]?cut\b', _I)),
