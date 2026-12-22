@@ -843,6 +843,29 @@ def _balloon_blockers(doc, sheet, view):
     return rects
 
 
+def _view_outline(doc, sheet, view):
+    """The outline round a view's lines on the sheet (callouts.hull), or None while it has none."""
+    from .annotate import scale_value
+    from .autodraft import view_transform
+    from .callouts import hull
+    from .viewsheet import view_geometry
+    geom = view_geometry(view.get('geom'))
+    if geom is None:
+        return None
+    shown = resolved_view(doc, sheet, view)
+    to_sheet = view_transform(shown, geom, float(scale_value(shown.get('scale') or sheet_scale(doc, sheet)) or 1.0))
+    pts = []
+    for line in geom.get('lines') or []:
+        if line.get('kind') in ('circle', 'arc', 'ellipse'):
+            (u, v), rx = line['c'], line.get('rx') or line.get('r') or 0.0
+            r = max(rx, line.get('ry') or 0.0)
+            pts += [(u + r * math.cos(k * math.pi / 6), v + r * math.sin(k * math.pi / 6)) for k in range(12)]
+        else:
+            pts += line.get('pts') or []
+    outline = hull([to_sheet(float(u), float(v)) for u, v in pts])
+    return outline if len(outline) > 2 else None
+
+
 def _cmd_auto_balloons(doc, args):
     """Leaders on one view. Item numbers are the BOM item numbers."""
     from .callouts import LAYOUTS, layout_balloons, rollup_components
@@ -884,7 +907,8 @@ def _cmd_auto_balloons(doc, args):
     if not magnetic:
         from .callouts import CLEAR, settle
         placements = settle(placements, caption_box(doc, sheet, view), _balloon_blockers(doc, sheet, view),
-                            (float(spec['width']), float(spec['height'])), max(CLEAR, radius + 1.2))
+                            (float(spec['width']), float(spec['height'])), max(CLEAR, radius + 1.2),
+                            (frame[0], frame[1], frame[0] + frame[2], frame[1] + frame[3]), _view_outline(doc, sheet, view))
     kept = []
     for el in sheet.get('elements') or []:
         if el.get('auto') and el.get('view') == view.get('id') and el.get('type') in ('balloon', 'magline'):

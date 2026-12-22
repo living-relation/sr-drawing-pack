@@ -321,26 +321,74 @@ _SETTLE_OFFSETS = sorted(((2.0 * dx, 2.0 * dy) for dx in range(-30, 31) for dy i
                          key=lambda d: (d[0] * d[0] + d[1] * d[1], d))
 
 
-def settle(placed, text, blockers, sheet, clear):
+def hull(points):
+    """The convex outline round the points, corners in order."""
+    pts = sorted(set((round(float(x), 3), round(float(y), 3)) for x, y in points))
+    if len(pts) < 3:
+        return pts
+
+    def side(points):
+        out = []
+        for p in points:
+            while len(out) > 1 and ((out[-1][0] - out[-2][0]) * (p[1] - out[-2][1])
+                                    - (out[-1][1] - out[-2][1]) * (p[0] - out[-2][0])) <= 0:
+                out.pop()
+            out.append(p)
+        return out[:-1]
+    return side(pts) + side(pts[::-1])
+
+
+def _hits_hull(x, y, r, outline):
+    """True when the circle at (x, y) touches the convex outline or lies in it."""
+    inside, near = True, False
+    for (x0, y0), (x1, y1) in zip(outline, outline[1:] + outline[:1]):
+        dx, dy = x1 - x0, y1 - y0
+        inside = inside and dx * (y - y0) - dy * (x - x0) >= 0
+        t = max(0.0, min(1.0, ((x - x0) * dx + (y - y0) * dy) / ((dx * dx + dy * dy) or 1.0)))
+        near = near or math.hypot(x0 + t * dx - x, y0 + t * dy - y) < r
+    return near or inside
+
+
+def _cuts(a, b, box):
+    """True when the straight line a-b passes through the rectangle."""
+    if any(box[0] < p[0] < box[2] and box[1] < p[1] < box[3] for p in (a, b)):
+        return True
+    c = [(box[0], box[1]), (box[2], box[1]), (box[2], box[3]), (box[0], box[3])]
+    return any(crosses(a, b, c[i], c[(i + 1) % 4]) for i in range(4))
+
+
+def settle(placed, text, blockers, sheet, clear, frame=None, outline=None):
     """placed (x, y, ax, ay) with each balloon whose leader runs through the box `text` (the view's caption), another
     balloon or another leader moved the shortest way to a place where it does none of that; one with no such place
-    stays."""
+    stays.
+    frame, outline: the balloons' own view, its rectangle and the outline round its lines. With them a leader that runs
+    over anything else on the sheet (another view, a dimension, a table) gets the place nearest its tip instead, which
+    may be a free corner of its own view's rectangle (ADR-187)."""
+    others = [b for b in blockers if frame and tuple(b) != tuple(frame) and b != text]
+    loose = others + ([text] if text else [])
+
     def bad(p, rest):
         a, b = (p[0], p[1]), (p[2], p[3])
-        if text:
-            c = [(text[0], text[1]), (text[2], text[1]), (text[2], text[3]), (text[0], text[3])]
-            if any(crosses(a, b, c[i], c[(i + 1) % 4]) for i in range(4)):
-                return True
+        if text and _cuts(a, b, text):
+            return True
         return any(_through(p, o, clear) or _through(o, p, clear) or crosses(a, b, o[:2], o[2:]) for o in rest)
+
+    def over(p):
+        return any(_cuts(p[:2], p[2:], box) for box in others)
     placed = list(placed)
     for i, p in enumerate(placed):
         rest = placed[:i] + placed[i + 1:]
-        if not bad(p, rest):
+        astray = over(p)
+        if not astray and not bad(p, rest):
             continue
         centers = [o[:2] for o in rest]
-        for dx, dy in _SETTLE_OFFSETS:
-            q = (p[0] + dx, p[1] + dy, p[2], p[3])
-            if _free(q[0], q[1], blockers, centers, sheet[0], sheet[1], clear) and not bad(q, rest):
+        spots = [(p[0] + dx, p[1] + dy, p[2], p[3]) for dx, dy in _SETTLE_OFFSETS]
+        if astray and outline:
+            near = [(p[2] + dx, p[3] + dy, p[2], p[3]) for dx, dy in _SETTLE_OFFSETS]
+            spots = [q for q in near if not _hits_hull(q[0], q[1], clear, outline)] + spots
+        for n, q in enumerate(spots):
+            room = loose if n < len(spots) - len(_SETTLE_OFFSETS) else blockers
+            if _free(q[0], q[1], room, centers, sheet[0], sheet[1], clear) and not bad(q, rest) and not over(q):
                 placed[i] = q
                 break
     return placed

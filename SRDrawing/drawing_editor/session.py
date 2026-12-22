@@ -612,7 +612,7 @@ class Session(object):
             raise ValueError('%s has no BOM row, so a balloon on it would have no item number'
                              % (got['name'] or 'this part'))
         _s, el = links.find_view(self.doc, a['view'])
-        link = link_for(el, view_geometry(el.get('geom')), got['solid'], got['u'], got['v'])
+        link = link_for(DrawingDocument.from_dict(self.doc), el, view_geometry(el.get('geom')), got['solid'], got['u'], got['v'])
         x, y = float(a['x']), float(a['y'])
         if a.get('bx') is not None and a.get('by') is not None:
             bx, by = float(a['bx']), float(a['by'])
