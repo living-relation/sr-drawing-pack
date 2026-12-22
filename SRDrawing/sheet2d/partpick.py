@@ -206,9 +206,9 @@ def bubble_spot(step, doc, el, x, y, radius=5.2, taken=(), blocked=(), bounds=No
     """Where a balloon's bubble goes for a leader tip at sheet (x, y) on view `el`: straight out from the view's
     middle through the tip, the first spot at least 8 mm out whose bubble covers no part of the view, no other
     balloon (`taken`: their (x, y, radius)), nothing inside a detail's circle and no `blocked` rectangle (title block,
-    BOM, rev table, captions), inside `bounds` (x0, y0, x1, y1); its leader crosses no blocked rectangle. Turned up to half a circle when straight out is blocked; 14 mm straight out when nothing
+    BOM, rev table, captions), inside `bounds` (x0, y0, x1, y1); its leader crosses no blocked rectangle, balloon or leader. Turned up to half a circle when straight out is blocked; 14 mm straight out when nothing
     is free within 60 mm."""
-    from .callouts import _cuts
+    from .callouts import _cuts, _through, crosses
     geom = _geom(el)
     to_view, _to_sheet = _frame(doc, el, geom)
     ids, (u0, u1, v0, v1), _n = picture(step, doc, el, geom)
@@ -239,6 +239,17 @@ def bubble_spot(step, doc, el, x, y, radius=5.2, taken=(), blocked=(), bounds=No
                 return True
         return False
 
+    from .model import find_element
+    sheet, _el = find_element(doc, el['id'])
+    leaders = [(float(e['x']), float(e['y'])) + tuple(balloon_tip(doc, e)) for e in sheet.get('elements') or []
+               if e.get('type') == 'balloon']
+
+    def tangled(bx, by):
+        """True when the leader would cross another balloon or leader, or the bubble would sit on a leader."""
+        mine = (bx, by, x, y)
+        return any(_through(mine, o, radius + 1.0) or _through(o, mine, radius + 1.0)
+                   or crosses(mine[:2], mine[2:], o[:2], o[2:]) for o in leaders)
+
     # Straight out first; then turned a little more each way, so a bubble blocked below goes beside the drawing.
     for turn in (0, 25, -25, 50, -50, 75, -75, 100, -100, 135, -135, 180):
         a = math.radians(turn)
@@ -256,6 +267,8 @@ def bubble_spot(step, doc, el, x, y, radius=5.2, taken=(), blocked=(), bounds=No
                 continue
             if bounds and not (bounds[0] + radius < bx < bounds[2] - radius
                                and bounds[1] + radius < by < bounds[3] - radius):
+                continue
+            if tangled(bx, by):
                 continue
             return float(bx), float(by)
     return x + dx * 14.0, y + dy * 14.0

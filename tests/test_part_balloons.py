@@ -215,3 +215,28 @@ def test_a_detail_view_takes_balloons_inside_its_circle(boxes, tmp_path, monkeyp
     ball = _balloon(ses, b['id'])
     mid = float(el['x']) + float(el['w']) / 2.0, float(el['y']) + float(el['h']) / 2.0
     assert np.hypot(ball['x'] - mid[0], ball['y'] - mid[1]) > float(el['w']) / 2.0
+
+
+def test_new_balloons_on_one_view_do_not_tangle(boxes, tmp_path, monkeypatch):
+    from sheet2d.callouts import balloon_counts, _through
+    ses = _session(boxes, tmp_path, monkeypatch)
+    made = _made_section(ses, [(-5, 25), (85, 25)])
+    for point in ((25, 25, 20), (25, 25, 5), (30, 25, 15), (60, 25, 25), (60, 25, 5), (20, 25, 15)):
+        x, y = _spot(ses, made['id'], point)
+        ses.command('balloon_part', {'view': made['id'], 'x': x, 'y': y})
+    placed = [(e['x'], e['y'], e['ax'], e['ay']) for e in ses.doc['sheets'][0]['elements'] if e.get('type') == 'balloon']
+    counts = balloon_counts(placed, 5.2)
+    assert counts['placed'] == 6 and counts['overlaps'] == 0 and counts['crossings'] == 0
+    assert not [1 for a in placed for b in placed if a is not b and _through(a, b, 5.2)]
+
+
+def test_the_detail_outline_is_where_its_lines_end():
+    from sheet2d.detail import draw_detail_outline
+
+    class Paper(object):
+        def pl(self, pts, style, closed=False):
+            self.pts = pts
+    paper = Paper()
+    d = {'boundary': 'circle', 'cx': 50.0, 'cy': 50.0, 'r': 14.0}
+    draw_detail_outline(paper, d, {'x': 100.0, 'y': 100.0, 'w': 56.0, 'h': 56.0}, 2.0)
+    assert max(p[0] for p in paper.pts) == pytest.approx(156.0)
