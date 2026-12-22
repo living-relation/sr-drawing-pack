@@ -519,25 +519,6 @@ def test_children_the_vault_does_not_have_are_listed_and_never_sent_by_themselve
     assert result['contains'] == ['PRT-0001'] and result['unknown_children'] == ['PRT-0007']
 
 
-def test_a_part_saved_from_inside_an_assembly_says_so_and_can_be_told_apart(server, tmp_path, monkeypatch):
-    v = _login(server)
-    S.issued['PRT-0001'] = 'PRT'
-    folder, record = _package(tmp_path / 'PRT-0001', 'PRT-0001')
-    S.keeps = None
-    v.upload(folder, dict(record, made_inside='ASY-0001'))
-    assert S.checkins == [('item-PRT-0001', 'Saved from inside ASY-0001')]
-
-    def says(*comments):
-        history = [{'action': 'Check in', 'comment': ''}] + [{'action': 'Save', 'comment': c} for c in comments] + [{'action': 'Create', 'comment': ''}]
-        monkeypatch.setattr(v, '_item', lambda _n: {'vault_id': 'PRT-0001', 'history': history})
-        return v.saved_inside('PRT-0001')
-    assert says('fixed a file', 'Saved from inside ASY-0001') == 'ASY-0001'          # newest first
-    assert says('Saved from SR Drawing', 'Saved from inside ASY-0001') == ''        # it has its own design now
-    assert says() == ''                                                             # made in sparkCAD
-    monkeypatch.setattr(v, '_item', lambda _n: None)
-    assert v.saved_inside('PRT-0001') is None
-
-
 def test_a_listed_file_missing_from_the_folder_sends_nothing(server, tmp_path):
     v = _login(server)
     S.issued['ASY-0001'] = 'ASY'
