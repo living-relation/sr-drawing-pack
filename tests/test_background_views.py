@@ -150,9 +150,11 @@ def test_a_detail_is_drawn_twice_its_parents_scale_and_its_scale_can_be_changed(
     top = scale_value(next(v for v in ses.scene()['views']['views'] if v['id'] == 'v_top')['shown'])
     assert scale_value(frame['detail']['scale']) == pytest.approx(2 * top) and el['w'] == pytest.approx(56)
     assert view_geometry(el['geom'])['lines'] and ses.selected_view == made['id']
+    middle = (el['x'] + el['w'] / 2, el['y'] + el['h'] / 2)
+    assert middle[0] == pytest.approx(300) and middle[1] > 70       # moved up, clear of the title block (ADR-190)
     ses.command('set_detail', {'id': made['id'], 'scale': '3:1'})
     el = _view(ses, made['id'])
-    assert (el['x'] + el['w'] / 2, el['y'] + el['h'] / 2) == pytest.approx((300, 70))
+    assert (el['x'] + el['w'] / 2, el['y'] + el['h'] / 2) == pytest.approx(middle)
     assert el['w'] == pytest.approx(28 * 3 / top, abs=1e-3)
     with pytest.raises(ValueError, match='too small'):
         ses.command('add_detail_view', {'parent': 'v_top', 'cx': x, 'cy': y, 'r': 0.2, 'x': 300, 'y': 70})

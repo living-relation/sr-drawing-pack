@@ -27,6 +27,13 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-22 · FH-201, FH-200, AOI · the editor used as a first-time engineer (ADR-190)
+- Run folder: `renders/2026-12-22-first-time-engineer/` (before-after pairs). Cloud container (4 cores, 15 GB, software GPU). Engine
+  XQ, exact, visible, sheet B. Real editor in Chromium; nothing saved.
+- Fixed: a view and an old dimension selected together; no own text or tolerance on a hole callout; a detail's title over the title
+  block; Checks blind to views on top of each other; a tool's prompt wiped when a view landed.
+- Fresh drawings of all three models show no sheet check. Reading the page with the new checks: AOI 0.27 s, FH-200 0.07 s.
+
 ## 2026-12-22 · AOI, FH-200, FH-201 · memory while views are drawn (ADR-186), a section, the flange's side holes
 - Cloud container (4 cores, 15 GB, software GPU). Engine XQ, visible, sheet B. No pictures kept.
 - Memory for one view: AOI 3.4 to 3.9 GB (back, bottom, left), FH-200 back 1.9 GB.
