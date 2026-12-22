@@ -968,7 +968,7 @@ def _clean_lines(lines, px, start=None):
             else:
                 pieces = []
                 for run in _bool_runs(~covered, pts, DUP_RUN_PX * px, step):
-                    pieces.append((dict(line, pts=list(map(tuple, run.tolist())), closed=False), run))
+                    pieces.append((dict(line, pts=list(map(tuple, np.asarray(run, float).tolist())), closed=False), run))
         else:
             pieces = [(line, pts)]
         for piece, run in pieces:
@@ -3578,11 +3578,11 @@ def _edge_lines(flat, keep, counts, tangent, analytic, right, up, px, span, name
         if wire:
             # Nothing is hidden, so there are no breaks to close: each edge stays its own line,
             # thinned before it becomes Python points (a wireframe holds every sample of every edge).
-            bridged = [list(map(tuple, run.tolist()))
+            bridged = [list(map(tuple, np.asarray(run, float).tolist()))
                        for run in _simplify_many(runs, SIMPLIFY_PX * px)]
         else:
             # Close breaks of about two pixels. Edges not in `keep` stay out.
-            bridged = bridge_gaps([list(map(tuple, run.tolist())) for run in runs], 2.0 * px)
+            bridged = bridge_gaps([list(map(tuple, np.asarray(run, float).tolist())) for run in runs], 2.0 * px)
         for poly in bridged:
             if len(poly) < 2:
                 continue
@@ -3895,7 +3895,7 @@ def _fit_chain_fast(run, style, ellipses, fit, span, tol=0.05, px=None):
     closed = n > 2 and abs(run[0, 0] - run[-1, 0]) <= tol and abs(run[0, 1] - run[-1, 1]) <= tol
 
     def full(**skip):
-        return fit_chain(list(map(tuple, run.tolist())), style, ellipses=ellipses, curves=fit, max_r=span, **skip)
+        return fit_chain(list(map(tuple, np.asarray(run, float).tolist())), style, ellipses=ellipses, curves=fit, max_r=span, **skip)
 
     if not fit or n < ARC_QUICK_MIN:
         return full()
@@ -3953,7 +3953,7 @@ def _poly(run, style, closed, px):
         if np.hypot(*np.diff(run, axis=0).T).sum() < 1.5 * px:
             return None
         run = run[_simplify_keep(run, SIMPLIFY_PX * px)]
-    return {'kind': 'poly', 'pts': list(map(tuple, run.tolist())), 'style': style, 'closed': closed, '_ok': True}
+    return {'kind': 'poly', 'pts': list(map(tuple, np.asarray(run, float).tolist())), 'style': style, 'closed': closed, '_ok': True}
 
 
 def _silhouette_lines(flat, keep, name, fit, span, px):
