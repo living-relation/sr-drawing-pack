@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: 323d092
+Last_Verified_SHA: bb7f82e
 Updated: 2026-12-22 -- Claude Code: live tube frame and two printed parts read and drawn; true overall sizes, no false countersink, cut list material (ADR-160, 161); tolerance blocks match handbuilt-cad 0081, cut-only flat parts included (ADR-168); tapped holes take their thread from Fusion and hidden parts stay in the BOM (ADR-172)
 
 ## Current Goal
