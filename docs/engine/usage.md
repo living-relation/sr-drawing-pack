@@ -47,6 +47,13 @@ checks it out to you) or **Check out** on one that is already under change. Save
 what is missing and opens the part in sparkCAD. The same goes for each part saved along with an assembly. A save keeps the
 part checked out until you check it in.
 
+**Fusion holds you to it (ADR-203).** Open a vault model and Fusion's status bar (bottom of the window) says how it stands:
+`LOCKED` and why, or checked out by you. In a locked model you can look, measure, section and export; a command that changes or
+saves it is stopped and says what to do. Check the part out in sparkCAD and try again; no restart is needed. **Save As** always
+works: the copy is free to edit, and the next SR Drawing click gives it its own number. If you have the first model checked out,
+SR Drawing asks whether this file takes its place. When sparkCAD cannot be reached, a model you had out in this Fusion session
+stays open to you and others stay locked.
+
 An assembly always sends its parts list. Parts that count as bought only because of their part number are listed in the
 window: if Spark makes one, clear its Part Number in Fusion, save, and click SR Drawing again. SR Fastener hardware is a
 parts-list row and never becomes an item. If a part's model is not the one last saved to the vault, the message names it.
