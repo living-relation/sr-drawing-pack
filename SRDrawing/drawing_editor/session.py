@@ -188,13 +188,14 @@ class Session(object):
     def _refresh_sheet_metal(self):
         """The sheet metal facts of the Fusion read beside this drawing, when they are this part's (ADR-158): a changed
         model redraws the flat pattern sheet and asks again what to do about a model that fails the checks."""
+        from sheet2d.drawingfile import as_saved
         from sheet2d.sheetmetal import data_of
         if not self.model_read or not self._own_read():
             return False
         with open(os.path.join(self.model_read, 'occurrences.json'), encoding='utf-8') as handle:
             facts = json.load(handle).get('sheet_metal')
         old = data_of(self.doc.get('properties'))
-        if not facts or old is None or old['facts'] == facts:
+        if not facts or old is None or as_saved(old['facts']) == as_saved(facts):
             return False
         self.doc = execute(self.doc, 'sheet_metal', {'facts': facts})['document']
         self.dirty = True
@@ -204,12 +205,13 @@ class Session(object):
 
     def _refresh_tapped(self):
         """The tapped holes of the Fusion read beside this drawing (ADR-172). The callouts follow with Update views."""
+        from sheet2d.drawingfile import as_saved
         if not self.model_read or not self._own_read():
             return
         with open(os.path.join(self.model_read, 'occurrences.json'), encoding='utf-8') as handle:
             found = json.load(handle).get('tapped')
         props = self.doc.setdefault('properties', {})
-        if found is None or (props.get('tapped') or []) == found['holes']:
+        if found is None or as_saved(props.get('tapped') or []) == as_saved(found['holes']):
             return
         props['tapped'] = found['holes']
         self.source.pop('model_sha256', None)   # a thread is not in the geometry: this counts as a changed model

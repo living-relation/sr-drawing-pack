@@ -158,10 +158,15 @@ def test_a_hole_tapped_since_asks_for_new_views_although_the_geometry_is_the_sam
     path = os.path.join(work2, 'occurrences.json')
     with open(path, encoding='utf-8') as f:
         read = json.load(f)
-    read['tapped'] = {'holes': [{'thread': 'M6x1'}]}
+    read['tapped'] = {'holes': [{'thread': 'M6x1', 'a': [0.24774, 1.0, 2.0]}]}
     with open(path, 'w', encoding='utf-8') as f:
         json.dump(read, f)
-    assert _editor(second, work2).model_changed()
+    ses = _editor(second, work2)
+    assert ses.model_changed()
+    ses.command('update_views')
+    ses.command('save')
+    # The file keeps four decimals: the same thread read once more is not a changed model (fuel hanger, 2026-12-22).
+    assert not _editor(second, work2).model_changed()
 
 
 def test_a_draft_is_found_again_after_it_got_its_number_and_a_new_name(tmp_path):
