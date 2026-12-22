@@ -66,7 +66,7 @@ def with_part_numbers(rows, out_dir):
     from srdp_lifecycle.part_numbers import bom_cells, with_name_fields
     work = load_work(out_dir) or {}
     records = with_name_fields(work.get('records') or [])
-    by_name = {(r.get('name') or '').strip(): r for r in records}
+    by_name = {(r.get('fusion_name') or r.get('name') or '').strip(): r for r in records}
     out = []
     for row in rows:
         name = row.get('component_name') or row['description']

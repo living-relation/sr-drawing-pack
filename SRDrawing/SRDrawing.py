@@ -93,15 +93,20 @@ class _Side(object):
         self.design = design
         self.reader = fusion_read
         self.note = note        # why the vault is not used (no sign-in, sign-in failed, engine blocked)
+        self.known = {}         # part numbers and descriptions read so far (each read asks the cloud)
         self.info = info        # shown in the editor, vault still used (engine version warning)
+
+    def read_some(self):
+        from lifecycle_fusion import read_some
+        return read_some(self.design, self.known)
 
     def records(self):
         from lifecycle_fusion import component_records
-        return component_records(self.design)
+        return component_records(self.design, self.known)
 
     def write_numbers(self, numbers):
         from lifecycle_fusion import write_numbers
-        return write_numbers(self.design, numbers)
+        return write_numbers(self.design, numbers, self.known)
 
     def vault(self):
         if self.note:
@@ -111,9 +116,17 @@ class _Side(object):
             return None, getpass.getuser(), 'Not logged in to the vault, so no part numbers were taken.'
         return _vault_login.get('client', client), getpass.getuser(), self.info
 
-    def rename(self, approved):
-        from lifecycle_fusion import rename
-        return rename(self.design, approved, adsk.doEvents)
+    def rename_file(self, new):
+        from lifecycle_fusion import rename_file
+        return rename_file(self.design, new)
+
+    def file_renamed(self, new):
+        from lifecycle_fusion import file_renamed
+        return file_renamed(self.design, new)
+
+    def rename_part(self, cid, new):
+        from lifecycle_fusion import rename_part
+        return rename_part(self.design, cid, new, self.known)
 
     def export_step(self, path):
         from lifecycle_fusion import export_step
@@ -129,7 +142,7 @@ class _Side(object):
         if not found:
             raise RuntimeError('SR Export is missing from this SR Tools package (its SRExport folder beside SRDrawing); '
                                'update the clone with pull.cmd')
-        return write_sidecar(self.design, step_path, found)
+        return write_sidecar(self.design, step_path, found, self.known)
 
 
 def begin(note='', info=''):
@@ -139,6 +152,11 @@ def begin(note='', info=''):
     design = adsk.fusion.Design.cast(app.activeProduct)
     if design is None:
         _message('Open a design first.')
+        return None
+    from lifecycle_fusion import has_bodies
+    if not has_bodies(design):          # before the vault is asked: an empty design must not use up a part number
+        _message('There is nothing to draw yet: this design has no bodies. Open or model a part, then click SR Drawing '
+                 'again.')
         return None
     from drawing_job import fresh_state
     work = tempfile.mkdtemp(prefix='sr-drawing-')
@@ -150,7 +168,21 @@ def _queue(state, work, side):
     """Ask Fusion to run the next step. Returns at once."""
     global _pending
     _pending = (state, work, side)
+    from drawing_job import progress
+    _busy(progress(state))
     adsk.core.Application.get().fireCustomEvent(STEP_EVENT, '')
+
+
+def _busy(text=''):
+    """What SR Drawing is doing, in Fusion's status bar; '' takes it away. Never modal, so it can never lock Fusion."""
+    try:
+        bar = adsk.core.Application.get().userInterface.progressBar
+        if text:
+            bar.showBusy(text, False)
+        else:
+            bar.hide()
+    except Exception:
+        pass            # an older Fusion without the bar still makes the drawing
 
 
 class _Created(adsk.core.CommandCreatedEventHandler):
@@ -219,6 +251,7 @@ class _Step(adsk.core.CustomEventHandler):
             mode = settings.load(LIFECYCLE, LIFECYCLE_DEFAULTS).get('render_mode') or 'Exact Lines'
             state = drawing_job.step(state, work, side, render_mode=mode)
             if state['phase'] == 'approve':
+                _busy()
                 import rename_dialog
                 rename_dialog.ask(_app_ui()[1], state['rows'],
                                   lambda found: _queue(drawing_job.answered(state, found), work, side))
@@ -226,12 +259,14 @@ class _Step(adsk.core.CustomEventHandler):
             if state['phase'] == 'done':
                 first = needs_setup()
                 spawn_background(work, env=_editor_env())
+                _busy()
                 if first:
                     # ADR-092: the first click on a PC sets up SR Drawing's own Python before the sheet is built.
                     _message(FIRST_USE)
                 return
             _queue(state, work, side)
         except Exception:
+            _busy()
             _message('SR Drawing failed while reading the design:\n' + traceback.format_exc())
 
 

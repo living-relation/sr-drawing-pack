@@ -24,7 +24,7 @@ Updated: 2026-12-22 -- Claude Code: clicking SR Drawing opens the drawing a desi
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: generated
-- Latest_ADR: ADR-173 (existing drawing), ADR-172 (tapped holes, hidden parts), ADR-170 (a save opens sparkCAD), ADR-169 (rename in Fusion), ADR-168 (inch block for printed parts)
+- Latest_ADR: ADR-174 (imported parts once, Fusion stays awake), ADR-173 (existing drawing), ADR-172 (tapped holes, hidden parts), ADR-170 (a save opens sparkCAD), ADR-169 (rename in Fusion), ADR-168 (inch block for printed parts)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id da07757c9623
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8

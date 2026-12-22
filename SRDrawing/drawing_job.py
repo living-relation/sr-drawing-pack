@@ -1,24 +1,44 @@
 """The SR Drawing button's steps inside Fusion, one Fusion event each, always in this order (ADR-072):
 
   prepare  read components (number and description from the file name where Fusion's fields are blank), take part
-           numbers for blank made parts, read them back, run the drawing checks
+           numbers for made parts without one, run the drawing checks
   approve  only when a name breaks ADR-090: the add-in shows the new names and the engineer approves (ADR-169)
-  rename   the approved names, numbers and descriptions go into Fusion; read back and checked again
+  rename   the approved names, numbers and descriptions go into Fusion
+  number   the numbers of parts that were not renamed go into Fusion; everything written is read back and checked
   list     visible bodies, placements and title fields (fusion_read.list_step, via sheet_job)
   capture  the STEP (the views are drawn from it) + bom.json + the F3D archive (P10a) for Save to vault
   done     the caller starts generate_sheet, which draws the views from the STEP, builds the sheet and opens
            the editor
 
 Plain Python: Fusion comes in as `side`, an object with records(), write_numbers(numbers), vault() ->
-(client, user, note), export_step(path), export_f3d(path), write_sidecar(step_path),
-rename(approved) and `reader` (fusion_read). Never sleeps or polls.
+(client, user, note), export_step(path), export_f3d(path), write_sidecar(step_path), `reader` (fusion_read),
+read_some() -> (read, in all) for the slow fields, and rename_file(new), file_renamed(new), rename_part(id, new).
+Reading and renaming go part by part, so Fusion stays awake; progress(state) says where it is. Never sleeps.
 """
 import os
+import time
 
 import sheet_job
 from srdp_lifecycle import flow, naming, part_numbers, preflight
 
-ORDER = ('prepare', 'approve', 'rename', 'list', 'capture', 'done')
+ORDER = ('prepare', 'approve', 'rename', 'number', 'list', 'capture', 'done')
+
+
+FILE_NAME_WAIT_S = 5.0      # how long Fusion may take to show a renamed file
+
+
+def progress(state):
+    """One line for Fusion's status bar while the next step runs."""
+    phase, of = state.get('phase'), state.get('of')
+    if phase == 'prepare':
+        return 'SR Drawing: reading part %d of %d' % (state['start'] + 1, of) if of else 'SR Drawing: reading the parts'
+    if phase == 'rename':
+        return 'SR Drawing: renaming part %d of %d' % (min(state['start'] + 1, len(state['approved'])),
+                                                       len(state['approved']))
+    if phase == 'number' and state['numbers']:
+        return 'SR Drawing: writing the part numbers, %d to go' % len(state['numbers'])
+    return {'number': 'SR Drawing: checking the names', 'list': 'SR Drawing: reading the model',
+            'capture': 'SR Drawing: saving the model for the drawing'}.get(phase, '')
 
 
 def fresh_state():
@@ -32,8 +52,12 @@ def answered(state, descriptions):
     for row in state['rows'] if descriptions else []:
         text = naming.tidy(descriptions[row['id']])
         approved[row['id']] = {'name': naming.new_name(row['number'], text), 'number': row['number'],
-                               'description': text}
-    return {'phase': 'rename', 'start': 0, 'approved': approved} if approved else {'phase': 'list', 'start': 0}
+                               'description': text, 'around': row.get('around') or [],
+                               'is_root': bool(row.get('is_root'))}
+    numbers = {cid: n for cid, n in (state.get('numbers') or {}).items() if cid not in approved}
+    if approved:
+        return {'phase': 'rename', 'start': 0, 'approved': approved, 'numbers': numbers}
+    return {'phase': 'number', 'start': 0, 'numbers': numbers}
 
 
 def step(state, work, side, render_mode='Exact Lines'):
@@ -41,29 +65,54 @@ def step(state, work, side, render_mode='Exact Lines'):
     os.makedirs(work, exist_ok=True)
     phase = state.get('phase')
     if phase == 'prepare':
-        records = part_numbers.with_name_fields(side.records())     # number + description from the file name
+        if hasattr(side, 'read_some'):
+            read, parts = side.read_some()
+            if read < parts:
+                return {'phase': 'prepare', 'start': read, 'of': parts}
+        read = side.records()
         client, user, note = side.vault()
-        numbered = flow.auto_part_numbers(records, client, user, side.write_numbers)
-        if numbered['numbers']:
-            records = part_numbers.with_name_fields(side.records())  # read back what Fusion kept
+        # number + description from the file name where Fusion's fields are blank
+        numbered = flow.auto_part_numbers(part_numbers.with_name_fields(read), client, user)
+        numbers = numbered['numbers']       # written once, with the new name (a write takes Fusion seconds)
+        records = part_numbers.with_name_fields([dict(r, part_number=numbers.get(r['id'], r['part_number']))
+                                                 for r in read])
         flow.write_work(work, {
             'records': records,
             'checks': preflight.check(records),
-            'numbers': numbered['numbers'],
+            'numbers': numbers,
             'number_problems': numbered['problems'],
             'vault_note': note or numbered['vault_note'],
             'render_mode': render_mode,
             'step': None, 'bom_json': None, 'f3d': None, 'capture_problems': [],
         })
-        rows = naming.proposals(records) if hasattr(side, 'rename') else []
-        return {'phase': 'approve', 'rows': rows} if rows else {'phase': 'list', 'start': 0}
+        rows = naming.proposals(records) if hasattr(side, 'rename_part') else []
+        if rows:
+            return {'phase': 'approve', 'rows': rows, 'numbers': numbers}
+        return {'phase': 'number' if numbers else 'list', 'start': 0, 'numbers': numbers}
     if phase == 'rename':
-        problems = side.rename(state['approved'])
+        approved, at = state['approved'], state['start']
+        problems = list(state.get('problems') or [])
+        ids = sorted(approved, key=lambda cid: not approved[cid].get('is_root'))      # the design's own file first
+        if at < len(ids):
+            new = approved[ids[at]]
+            if new.get('is_root') and 'asked' not in state:
+                refused = side.rename_file(new)
+                return dict(state, asked=time.monotonic(), problems=problems + refused, start=at + bool(refused))
+            if new.get('is_root') and not side.file_renamed(new) and time.monotonic() - state['asked'] < FILE_NAME_WAIT_S:
+                return state
+            return dict(state, start=at + 1, problems=problems + side.rename_part(ids[at], new))
+        return {'phase': 'number', 'start': 0, 'numbers': state.get('numbers') or {}, 'problems': problems}
+    if phase == 'number':
+        left, problems = dict(state['numbers']), list(state.get('problems') or [])
+        if left:
+            cid = next(iter(left))
+            problems += list(side.write_numbers({cid: left.pop(cid)}) or [])
+            return dict(state, numbers=left, problems=problems)
         records = part_numbers.with_name_fields(side.records())
         data = flow.load_work(work)
         data.pop('folder', None)
         flow.write_work(work, dict(data, records=records, checks=preflight.check(records),
-                                   number_problems=data['number_problems'] + list(problems or [])))
+                                   number_problems=data['number_problems'] + problems))
         return {'phase': 'list', 'start': 0}
     if phase == 'list':
         nxt, _result = sheet_job.one_step(state, work, side.reader)
