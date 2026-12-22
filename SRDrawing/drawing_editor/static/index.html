@@ -177,6 +177,10 @@
   .rowbtn.changed { border-color: #d9480f; background: #fdf0e8; }
   .review-head { font-weight: 700; color: #9a3d0e; margin: 4px 0; }
   #bom-review li { font-size: 12px; padding: 3px 6px; border-left: 3px solid #d9480f; background: #fff; cursor: pointer; }
+  #bom-review li { display: flex; align-items: center; gap: 6px; }
+  #bom-review li span { flex: 1; overflow-wrap: anywhere; min-width: 0; }
+  #bom-review button { border-color: transparent; background: transparent; color: #2b8a3e; }
+  #bom-review-box { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
   #bom-review li.added { border-left-color: #2b8a3e; }
   #bom-review li.removed { border-left-color: var(--bad); color: #555; }
   .ctx { position: fixed; z-index: 30; font-size: 12.5px; background: #fff; border: 1px solid var(--edge); border-radius: 4px;
@@ -600,8 +604,9 @@
 
     <section class="pane" data-pane="bom" role="tabpanel" hidden>
       <div id="bom-review-box" hidden>
-        <p id="bom-review-head" class="review-head" title="Click one to find its row. Right-click it for Mark checked"></p>
+        <p id="bom-review-head" class="review-head"></p>
         <ul id="bom-review"></ul>
+        <div class="actions"><button id="bom-review-all" type="button"><svg class="ic"><use href="#i-ok"/></svg><span>Mark all checked</span></button></div>
       </div>
       <details class="sec" id="s-bom-item" open>
         <summary title="Grey cells come from the part file: change them in the model, then click SR Drawing">Item</summary>

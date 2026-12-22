@@ -1409,20 +1409,27 @@ function bomReview() {
   var list = scene.bom_review || [];
   var note = scene.bom_note;
   $('bom-review-box').hidden = !list.length;
-  var head = list.length + ' BOM change' + (list.length === 1 ? '' : 's') + ' from the model to check';
-  if (note && note.model === 'changed') head = 'Model changed since this drawing was saved: ' + head;
-  $('bom-review-head').textContent = head + '.';
+  var head = list.length + ' BOM change' + (list.length === 1 ? '' : 's') + ' to check';
+  if (note && note.model === 'changed') head += ' (model changed)';
+  $('bom-review-head').textContent = head;
+  $('bom-review-all').hidden = list.length < 2;
   var ul = $('bom-review');
   ul.innerHTML = '';
   list.forEach(function (r) {
     var li = document.createElement('li');
     li.className = r.state;
-    li.textContent = r.text;
+    li.innerHTML = '<span>' + esc(r.text) + '</span><button type="button" class="mini" title="Mark checked" aria-label="Mark checked">' + icon('ok') + '</button>';
+    li.querySelector('button').addEventListener('click', function (e) {
+      e.stopPropagation();
+      run('check_bom_row', r.state === 'removed' ? {removed: r.key} : {key: r.key});
+    });
     li.addEventListener('click', function () { if (r.state !== 'removed') run('select_bom_row', {key: r.key}); });
     li.addEventListener('contextmenu', function (e) { e.preventDefault(); showRowMenu(r.key, e.clientX, e.clientY); });
     ul.appendChild(li);
   });
 }
+
+$('bom-review-all').addEventListener('click', function () { run('check_bom_row', {}); });
 
 function list() {
   var bom = $('bom');
@@ -1434,7 +1441,7 @@ function list() {
     b.className = 'rowbtn' + (scene.selection && scene.selection.key === row.key ? ' on' : '') +
       (row.review ? ' ' + row.review : '');
     var desc = [row.desc === row.pn ? '' : row.desc, row.mfr].filter(Boolean).join('  ');
-    b.innerHTML = '<b>' + esc(row.item) + '</b><span class="pn">' + esc(row.pn) + '</span><span class="desc">' + esc(desc) + '</span>';
+    b.innerHTML = '<b>' + esc(row.item) + '</b>' + (row.pn ? '<span class="pn">' + esc(row.pn) + '</span>' : '') + '<span class="desc">' + esc(desc) + '</span>';
     b.title = [row.pn, desc].filter(Boolean).join('  ');
     if (row.mfr_edited) {
       var star = document.createElement('span');

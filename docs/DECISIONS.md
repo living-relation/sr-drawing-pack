@@ -3259,6 +3259,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     small window the ribbon keeps every tool, icons only after Annotate. The note box stays over the sheet.
   - The notes block goes to the best free place: room to grow, then a tight fit, then under a balloon's leader; on a full
     sheet over a view, never over a table.
+  - Checks shows one entry for each part; a click finds it. A BOM change says the old and the new value and has its own
+    Mark checked button, with one for all.
   - A long part name in a table breaks after a `_`, `-`, `/` or `,` when that takes no extra line.
 - Tests: `tests/test_vault_client.py`, `tests/test_sheet_notes.py`, `tests/test_engine_release.py`.
 - Reopen if: the vault list gets slow (sparkCAD sends each item's full history with it).
