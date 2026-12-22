@@ -128,7 +128,7 @@ def proposals(records):
         if rec.get('id') not in bad or rec.get('is_linked') or c['source'] != 'made' or c['blank']:
             continue
         description, source = suggest_description(rec)
-        rows.append({'id': rec['id'], 'old': part_numbers.VERSION_RE.sub('', (rec.get('name') or '').strip()),
+        rows.append({'id': rec.get('id'), 'old': part_numbers.VERSION_RE.sub('', (rec.get('name') or '').strip()),
                      'number': rec['part_number'].strip(), 'description': description, 'source': source,
                      'is_root': bool(rec.get('is_root')), 'around': rec.get('around') or []})
     return rows

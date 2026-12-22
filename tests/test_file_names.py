@@ -129,7 +129,6 @@ def test_a_name_that_is_only_the_number_still_counts_as_numbered():
 
 
 def test_many_bad_names_get_one_line_that_fixes_them_all():
-    from srdp_lifecycle import flow
     recs = [{'id': str(i), 'name': 'Lid %d' % i, 'part_number': 'PRT-%04d' % i, 'description': '', 'material': 'PLA',
              'is_root': False, 'has_children': False} for i in (1, 2, 3)]
     work = {'records': recs, 'checks': []}
@@ -139,8 +138,11 @@ def test_many_bad_names_get_one_line_that_fixes_them_all():
 
 
 def test_a_time_stamp_fusion_made_up_is_no_maker_number():
-    from srdp_lifecycle.part_numbers import classify, is_blank
-    for stamp in ('2026-09-08-17-50-23-663', '2026-09-08-17-50-23-663_1', '2026-09-08-17-50-23-663_12'):
-        assert is_blank(stamp, 'Plate')
-        assert classify({'name': 'Plate', 'part_number': stamp})['source'] == 'made'
+    from srdp_lifecycle.part_numbers import bom_cells, classify, is_blank
+    piece = {'name': 'Pin1Body', 'part_number': '2026-09-08-17-50-23-663_12'}      # one of many in an imported STEP
+    assert bom_cells(piece)['mfr'] == '' and bom_cells(piece)['pn'] == ''
+    assert classify(piece) == {'source': 'bought', 'kind': None, 'needs_number': False, 'blank': True}
+    assert [p['problem'] for p in preflight.check([dict(piece, id='1', description='x')])] == ['no maker number']
+    new = classify({'name': 'Plate', 'part_number': '2026-09-08-17-50-23-663'})     # a component made in Fusion
+    assert new['source'] == 'made' and new['needs_number']
     assert not is_blank('2026-09-08_1', 'Plate')

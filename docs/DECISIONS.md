@@ -3424,8 +3424,9 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - A new drawing opens the editor's window as soon as Fusion has handed over the model. It shows three steps and the time,
     and the same window turns into the editor. Closed early, the editor opens its own. A failure is shown there.
     A design that already has a drawing opens as before. It is the editor's window, not a new dialog (ADR-072).
-  - A time stamp with `_1`, `_2` on the end counts as no part number, like one without. Such a part is ours until its maker's
-    number is typed.
+  - A time stamp with `_1`, `_2` on the end prints nowhere. Fusion gives one to the pieces of an imported STEP, so such a piece stays a bought
+    one that lacks its maker's number, and takes no number of ours. Clearing its Part Number in Fusion makes it ours.
+  - A part without a description shows its Fusion name in Save to vault's list.
   - One line on top of the Checks tab and in Save to vault says how to fix all names SR Drawing can rename itself: click SR Drawing
     again, then Rename. Save to vault lists five names and counts the rest. A linked part is still named in its own design.
 - Tests: `tests/test_wait_page.py`, `tests/test_file_names.py`.

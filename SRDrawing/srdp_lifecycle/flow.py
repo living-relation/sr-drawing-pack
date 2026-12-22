@@ -177,7 +177,8 @@ def inside_rows(work, client):
                 state = 'same' if mine and model_fingerprint(mine) == model_fingerprint(theirs) else 'changed'
             except (VaultError, OSError, TypeError) as e:
                 state, problem = 'changed', problem or 'could not be compared with sparkCAD (%s)' % _first_line(e)
-        out.append({'number': row['number'], 'description': row['description'], 'state': state, 'problem': problem})
+        out.append({'number': row['number'], 'description': row['description'] or row.get('name') or '',
+                    'state': state, 'problem': problem})
     return out
 
 
