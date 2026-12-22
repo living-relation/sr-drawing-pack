@@ -513,11 +513,12 @@ def _arrow(sh, tip, ux, uy):
     sh.tri([tip, (bx + px, by + py), (bx - px, by - py)])
 
 
-def draw_dimension(sh, el, text, basic=False):
+def draw_dimension(sh, el, text, basic=None):
     """Linear dimension: extension lines, dimension line with arrows, text.
 
     orient 'h' measures x, 'v' measures y, 'aligned' measures along the points.
     offset moves the dimension line off the points (mm, + is up / left of the line).
+    basic: the value to box, without the engineer's own text round it.
     """
     x1, y1, x2, y2 = (float(el[k]) for k in ('x1', 'y1', 'x2', 'y2'))
     off = float(el.get('offset') or 10.0)
@@ -559,13 +560,25 @@ def draw_dimension(sh, el, text, basic=False):
     rad = math.radians(ang)
     tx, ty = mx - math.sin(rad) * lift, my + math.cos(rad) * lift
     sh.txt(tx, ty, text, h=DIM_TEXT_H, rot=round(ang, 3) if abs(ang) > 0.01 else 0, bg=False)
-    if basic and nlines == 1:
-        from .font import text_width_mm
-        tw = text_width_mm(text, DIM_TEXT_H) / 2 + 0.8
+    if basic:
+        x0, x1, w = _boxed_part(text, basic)
+        up = DIM_TEXT_H * 1.6 * (nlines - 1) / 2.0      # the value is on the first line
         hh = DIM_TEXT_H / 2 + 0.8
         c, s_ = math.cos(rad), math.sin(rad)
-        pts = [(tx + c * px - s_ * py, ty + s_ * px + c * py) for px, py in ((-tw, -hh), (tw, -hh), (tw, hh), (-tw, hh))]
+        pts = [(tx + c * px - s_ * py, ty + s_ * px + c * py)
+               for px, py in ((x0 - w / 2, up - hh), (x1 - w / 2, up - hh), (x1 - w / 2, up + hh), (x0 - w / 2, up + hh))]
         sh.pl(pts, 'thin', closed=True)
+
+
+def _boxed_part(text, value):
+    """(x0, x1, w): where the box of a basic value starts and ends along the first line of `text`, and that line's
+    width."""
+    from .font import text_width_mm
+    line = text.split('\n')[0]
+    w = text_width_mm(line, DIM_TEXT_H)
+    at = max(line.find(value), 0)
+    start = text_width_mm(line[:at], DIM_TEXT_H) if at else 0.0
+    return start - 0.8, start + text_width_mm(value, DIM_TEXT_H) + 0.8, w
 
 
 def draw_hole_callout(sh, el, lines):
@@ -592,7 +605,7 @@ def draw_hole_callout(sh, el, lines):
         _arrow(sh, (ax, ay), dx / d, dy / d)
 
 
-def draw_radial_dimension(sh, el, text):
+def draw_radial_dimension(sh, el, text, basic=None):
     """A diameter or radius dimension (ADR-135): a leader from the text through the centre side of the circle,
     the arrow on the rim, the text on a short shelf. el: x1, y1 (centre), r (sheet mm), tx, ty (text)."""
     cx, cy, r = float(el['x1']), float(el['y1']), float(el.get('r') or 0.0)
@@ -610,6 +623,12 @@ def draw_radial_dimension(sh, el, text):
         sh.line(rim, (tx, ty), 'dim')
         _arrow(sh, rim, -ux, -uy)
     _shelf_text(sh, tx, ty, text, ux >= 0)
+    if basic:
+        x0, x1, w = _boxed_part(text, basic)
+        base = tx + 1.0 if ux >= 0 else tx - 1.0 - w
+        y0 = ty + 0.6 + DIM_TEXT_H * 1.6 * text.count('\n')
+        sh.pl([(base + x0, y0 - 0.6), (base + x1, y0 - 0.6), (base + x1, y0 + DIM_TEXT_H + 0.8),
+               (base + x0, y0 + DIM_TEXT_H + 0.8)], 'thin', closed=True)
 
 
 def angle_layout(el):

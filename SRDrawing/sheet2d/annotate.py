@@ -492,7 +492,10 @@ def _dim_text(value, tol, prefix='', decimals=None):
         else:
             if nominal is None:
                 raise ValueError('limits from plus/minus need a numeric value')
+            # from the value as printed, with the digits the tolerance needs: 6.6 +0.05 reads 6.65, never 6.6 / 6.6
+            nominal = round(nominal, d)
             up, lo = nominal + tol['plus'], nominal - tol['minus']
+        d = max([d] + [len(t.split('.')[1]) for t in (_t(up, d), _t(lo, d)) if '.' in t])
         return '%s%s\n%s%s' % (prefix, _f(up, d), prefix, _f(lo, d))
     if kind == 'ref':
         return '(%s)' % base
@@ -623,6 +626,24 @@ def hole_note_text(hole_tol, props=None):
     return 'ALL HOLES UNLESS OTHERWISE SPECIFIED: %s.' % ', '.join(parts)
 
 
+TEXT_FIELDS = ('before', 'after', 'below')     # the engineer's own words round a dimension or hole callout (ADR-190)
+TEXT_MAX = 60
+
+
+def with_own_text(el, lines):
+    """The lines with the engineer's own text (ADR-190): before and after the value on its first line, and a line of
+    its own below everything."""
+    if not lines or not any(el.get(k) for k in TEXT_FIELDS):
+        return lines
+    first = ' '.join(t for t in (el.get('before'), lines[0], el.get('after')) if t)
+    return [first] + list(lines[1:]) + ([el['below']] if el.get('below') else [])
+
+
+def is_threaded(el):
+    """True for a tapped hole's callout: its fit is the thread's class, so it takes no size tolerance."""
+    return bool((el.get('feature') or {}).get('thread') or (el.get('thread') or '').strip())
+
+
 def hole_callout_lines(el, hole_tol, props=None):
     """Lines of a hole callout. Thread specs always print. The hole size
     tolerance is added when the drawing shows it in callouts (or both) and it
@@ -637,7 +658,7 @@ def hole_callout_lines(el, hole_tol, props=None):
     if el.get('feature'):
         # Recognised from the model by the smart dimension tool (ADR-135): the ISO note of that hole.
         from .features import hole_note
-        lines = hole_note(el['feature'], (props or {}).get('units') or 'mm', count)
+        lines = hole_note(el['feature'], (props or {}).get('units') or 'mm', count, size_tol, props)
     elif thread:
         tap = el.get('tap_drill')
         if tap not in (None, ''):
@@ -655,7 +676,7 @@ def hole_callout_lines(el, hole_tol, props=None):
     pos = hole_differs(hole_tol, props, 'position') if show_in_callout else None
     if pos and not el.get('position_tol_off'):
         lines.append('POSITION %s' % tol_phrase(pos))
-    return lines
+    return with_own_text(el, lines)
 
 
 def _fmt_mm(v):

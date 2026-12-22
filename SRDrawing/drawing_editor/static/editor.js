@@ -57,8 +57,23 @@ function showError(err) {
 
 function say(html) {
   var el = $('status');
-  el.innerHTML = html;
   el.className = '';
+  if (html) el.innerHTML = html; else status();     // a tool ended: back to the standing line
+}
+
+// One thing is selected at a time (ADR-190): picking a dimension, note, symbol, marker, flag or balloon lets go of
+// everything else, a view too, so the panel and the Delete key are always about the same thing.
+function pickOnly(kind, id) {
+  selDim = kind === 'dim' ? id : null;
+  selNote = kind === 'note' ? id : null;
+  selWeld = kind === 'weld' ? id : null;
+  selRev = kind === 'rev' ? id : null;
+  selFlag = kind === 'flag' ? id : null;
+  balSel = kind === 'balloon' ? id : null;
+  if (kind !== 'view' && scene.selected_view) {
+    scene.selected_view = null;
+    run('select_view', {id: null});
+  }
 }
 
 function icon(name) { return '<svg class="ic"><use href="#i-' + name + '"/></svg>'; }
@@ -68,6 +83,7 @@ function esc(text) {
 }
 
 function load(next) {
+  if (scene && next.selected_view && next.selected_view !== scene.selected_view) pickOnly('view');
   scene = next;
   if (signin()) return;
   draw();
@@ -418,22 +434,20 @@ function onUp(e) {
   }
   if (done.mode === 'blank') {
     if (clearPicks()) return;
-    if (selNote || selWeld || selDim || selRev) { selNote = selWeld = selDim = selRev = null; draw(); }
+    pickOnly();
+    draw();
     tabBack();
-    if (scene.selected_view) run('select_view', {id: null});
     return;
   }
   if (done.mode === 'rev') {
-    if (!done.moved) { selRev = done.id; draw(); showTab('props', true); return; }
-    selRev = done.id;
+    pickOnly('rev', done.id);
+    if (!done.moved) { draw(); showTab('props', true); return; }
     run('move_rev_mark', {id: done.id, x: round4(done.x + (p.x - done.start.x)), y: round4(done.y - (p.y - done.start.y))});
     return;
   }
   if (done.mode === 'weld') { weldUp(done, p); return; }
   if (done.mode === 'note') {
-    selWeld = null;
-    selNote = done.id;
-    selDim = null;
+    pickOnly('note', done.id);
     if (!done.moved) {
       // a second click within 450 ms is a double-click: edit the text (the sheet is redrawn between clicks)
       var now = Date.now(), again = noteClickAt && noteClickAt.id === done.id && now - noteClickAt.t < 450;
@@ -448,7 +462,7 @@ function onUp(e) {
     return;
   }
   if (done.mode === 'dim') {
-    selDim = done.id;
+    pickOnly('dim', done.id);
     if (!done.moved) { draw(); showTab('props', true); return; }
     // the text's own spot moves by the drag: the engine puts a length dimension's line through the new spot
     var d0 = (scene.dimensions || []).concat(scene.callouts || []).filter(function (x) { return x.id === done.id; })[0];
@@ -466,8 +480,7 @@ function onUp(e) {
   }
   if (!done.moved) {
     if (done.mode === 'balloon') {
-      selNote = selDim = selWeld = selRev = null;
-      balSel = done.id;
+      pickOnly('balloon', done.id);
       draw();
       say('Drag the blue dot to put it on another part.');
     }
@@ -2040,8 +2053,9 @@ document.addEventListener('keydown', function (e) {
   if ((e.key === 'Delete' || e.key === 'Backspace') && scene.selected_view) {
     e.preventDefault();
     run('delete_view', {id: scene.selected_view});
-  } else if (e.key === 'Escape' && scene.selected_view) {
-    run('select_view', {id: null});
+  } else if (e.key === 'Escape' && singlePick()) {
+    pickOnly();
+    draw();
   }
 });
 window.addEventListener('beforeunload', function (e) {
@@ -2129,12 +2143,16 @@ function dimPanel() {
   var dim = (scene.dimensions || []).filter(function (d) { return d.id === selDim; })[0];
   var hole = (scene.callouts || []).filter(function (d) { return d.id === selDim; })[0];
   if (!dim && !hole) { selDim = null; $('dim-tools').hidden = true; return; }
-  ['dim-alt', 'dim-dec', 'dim-alt-dec'].forEach(function (id) { $(id).parentNode.hidden = !!(dim && dim.measure === 'angle' && id !== 'dim-dec'); });
+  // a hole callout's decimals follow the drawing; an angle has no second unit
+  ['dim-alt', 'dim-dec', 'dim-alt-dec'].forEach(function (id) { $(id).parentNode.hidden = !dim || (dim.measure === 'angle' && id !== 'dim-dec'); });
+  $('s-dim').hidden = !dim;
   $('dim-tools').hidden = false;
   $('dim-text').textContent = (dim || hole).text + ((dim || hole).lost ? '\nIts model edge is gone: pick it again or delete it.' : '');
-  ['dim-alt', 'dim-dec', 'dim-alt-dec'].forEach(function (id) { $(id).disabled = !dim; });
   dimArcEnds(dim);
-  dimTolShow(dim);
+  dimTolShow(dim || hole, !dim);
+  ['before', 'after', 'below'].forEach(function (k) {
+    if (document.activeElement !== $('dim-' + k)) $('dim-' + k).value = (dim || hole)[k] || '';
+  });
   if (dim) {
     $('dim-alt').value = dim.alt_units || '';
     $('dim-dec').value = dim.decimals == null ? '' : dim.decimals;
@@ -2324,7 +2342,7 @@ function sdPlace(at) {
   sd.lock = null;
   sd.lockAt = null;
   run('smart_dimension', args, function (res) {
-    if (res && res.id) selDim = res.id;
+    if (res && res.id) { pickOnly('dim', res.id); draw(); showTab('props', true); }
     say('Dimension placed. Pick the next item, or Esc to stop.');
   });
 }
@@ -2429,6 +2447,13 @@ function viewsUpdated(r) {
 $('dim-alt').addEventListener('change', function () { dimUnits('alt_units', $('dim-alt').value); });
 $('dim-dec').addEventListener('change', function () { dimUnits('decimals', $('dim-dec').value); });
 $('dim-alt-dec').addEventListener('change', function () { dimUnits('alt_decimals', $('dim-alt-dec').value); });
+['before', 'after', 'below'].forEach(function (k) {
+  $('dim-' + k).addEventListener('change', function () {
+    var args = {id: selDim};
+    args[k] = $('dim-' + k).value;
+    run('set_dimension_text', args);
+  });
+});
 $('dim-delete').addEventListener('click', dimDelete);
 ['p1', 'p2'].forEach(function (k) {
   $('dim-arc-' + k).addEventListener('change', function () {
@@ -3110,7 +3135,8 @@ function rtOk() {
   var args = {sheet: scene.sheet.id, x: round4(st.x), y: round4(st.y), paras: paras};
   if (st.tip) { args.ax = round4(st.tip.x); args.ay = round4(st.tip.y); }
   run('place_text_note', args, function (r) {
-    selNote = r.id;
+    pickOnly('note', r.id);
+    draw();
     say(r.tied ? 'Note placed; its leader is tied to the model.' : 'Note placed.');
   });
 }
@@ -3252,8 +3278,7 @@ function weldStart() {
 }
 
 function weldUp(done, p) {
-  selWeld = done.id;
-  selNote = selDim = null;
+  pickOnly('weld', done.id);
   if (done.moved) {
     var w = weldById(done.id);
     run('move_weld', {id: done.id, x: round4(w.x + (p.x - done.start.x)), y: round4(w.y - (p.y - done.start.y))});
@@ -3518,10 +3543,14 @@ function dimTolFields(kind) {
   $('dim-tol-b-t').textContent = fit ? 'Lower' : '−';
 }
 
-function dimTolShow(dim) {
+function dimTolShow(dim, hole) {
   var row = $('dim-tol-row');
-  row.hidden = !dim || dim.measure === 'angle';
+  row.hidden = dim.measure === 'chamfer' || !!dim.threaded;     // a thread's fit is its class
   if (row.hidden) return;
+  var angle = dim.measure === 'angle';
+  Array.prototype.forEach.call($('dim-tol-kind').options, function (o) {
+    o.hidden = o.disabled = (o.value === 'basic' && (hole || angle)) || (angle && /^(fit|fit_tol|tol_only)$/.test(o.value));
+  });
   var t = dim.tol || null, kind = dimTolKind(t);
   if (document.activeElement !== $('dim-tol-kind')) $('dim-tol-kind').value = kind;
   dimTolFields(kind);
@@ -3547,7 +3576,9 @@ function dimTolApply() {
     tol = {kind: 'fit', cls: cls, show: kind};
     if (kind !== 'fit') { if (a === '' || b === '') return; tol.upper = +a; tol.lower = +b; }
   }
-  run('set_dimension_tol', {id: selDim, tol: tol});
+  run('set_dimension_tol', {id: selDim, tol: tol}, function (r) {
+    if (r.same_as_block) say('Same as the title block, so it is not printed twice.');
+  });
 }
 
 ['dim-tol-kind', 'dim-tol-a', 'dim-tol-b', 'dim-tol-cls'].forEach(function (id) {
@@ -3668,7 +3699,8 @@ function revClick(svg, e) {
   var p = point(svg, e);
   var H = scene.sheet.height;
   run('place_rev_mark', {x: round4(p.x), y: round4(H - p.y), rev: $('rev-mark-letter').value}, function (r) {
-    selRev = r.id;
+    pickOnly('rev', r.id);
+    draw();
     say('Rev ' + esc(r.rev) + ' marker placed. Click the next thing that changed, or Esc to stop.');
   });
 }
