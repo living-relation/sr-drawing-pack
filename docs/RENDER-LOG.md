@@ -27,6 +27,12 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-22 · FH-201, FH-200, AOI · a parent view drives its children, a scale per sheet (ADR-209)
+- Machine: cloud, real page (Playwright Chromium). Images: `renders/2026-12-22-parent-views/` (before, after, a child, a sheet scale, AOI, title row).
+- Steps: front view one scale step down, then hidden lines visible; select the top view, Break link; the sheet one more step down.
+- Result on all three: top and right took both changes, the title block agreed each time, the freed top view got its own controls
+  back, and the sheet change moved every view one step (FH-200 1:4 to 1:5, its 3D view 1:2 to 1:2.5).
+
 ## 2026-12-22 · FH-201, FH-200 · a tolerance block for every process (ADR-208)
 - Machine: cloud. Images: `renders/2026-12-22-process-blocks/`: the ten blocks in inches, and FH-201 as machined, FDM and harness.
 - FH-200 (an assembly) keeps the general block whatever its note says. AOI not drawn: an assembly's block did not change.

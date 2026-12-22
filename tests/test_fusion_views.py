@@ -92,6 +92,7 @@ def test_arrange_lists_what_does_not_fit():
 
 def test_set_view_scale_lays_out_again_and_prints_caption(box_step):
     doc, report = build_step_sheet(box_step, 'Box', key='t-scale', mode='quick')
+    doc = execute(doc, 'place_view', {'id': 'v_right', 'link': None})['document']      # a view of its own (ADR-209)
     before = _views(doc)['v_right']
     out = execute(doc, 'set_view_scale', {'id': 'v_right', 'scale': '1:2' if report['scale'] != '1:2' else '1:4'})
     doc = out['document']
@@ -109,7 +110,6 @@ def test_set_view_scale_lays_out_again_and_prints_caption(box_step):
 
 def test_set_sheet_scale_moves_views_that_follow_it(box_step):
     doc, report = build_step_sheet(box_step, 'Box', key='t-sheet', mode='quick')
-    doc = execute(doc, 'set_view_scale', {'id': 'v_top', 'scale': '1:5'})['document']
     out = execute(doc, 'set_sheet_scale', {'scale': '1:5'})
     doc = out['document']
     assert doc['properties']['scale'] == '1:5'

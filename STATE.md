@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: 03770ce
-Updated: 2026-12-22 -- Claude Code: a tolerance block for every process, from handbuilt-cad (ADR-208)
+Last_Verified_SHA: b17c90d
+Updated: 2026-12-22 -- Claude Code: a parent view drives its children, a scale per sheet, DATE in the title row (ADR-209)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -11,8 +11,8 @@ Updated: 2026-12-22 -- Claude Code: a tolerance block for every process, from ha
 - On main: sheet metal, part Dimensions and weldment drawings from the HB template (ADR-158, 160, 161), SR Tools updates itself
   when Fusion closes (ADR-159), Save to vault browses for files (ADR-162), the new editor screen (ADR-163), one template with HB (ADR-164).
 - Also on main: sharp details, one universal Part, engineer approval (ADR-165 to 169); a click opens the existing drawing (ADR-173);
-  arranging to made parts inside a file (ADR-177 to 185); own text, drawing-only revs (ADR-190, 191). Complete first assembly sheet, check out first (ADR-201 to 203). Logo lock, hidden-line dims (ADR-204, 206), part numbers kept (ADR-207), a balloon on every item (ADR-205). Work branch: ADR-208.
-- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-208; SparkCAD system map (Build plan, Phase 1)
+  arranging to made parts inside a file (ADR-177 to 185); own text, drawing-only revs (ADR-190, 191); a complete first assembly sheet, check out first (ADR-201 to 203); logo lock, balloons, kept numbers, process tolerances (ADR-204 to 208). Work branch: ADR-209.
+- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-209; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
 - Status: NONE
@@ -24,7 +24,7 @@ Updated: 2026-12-22 -- Claude Code: a tolerance block for every process, from ha
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: generated
-- Latest_ADR: ADR-208 (a tolerance block for every process), ADR-207 (a design keeps the numbers it was given), ADR-206 (a dimension on a hidden line is listed in Checks)
+- Latest_ADR: ADR-209 (a parent view drives its children, a scale per sheet), ADR-208 (a tolerance block for every process), ADR-207 (a design keeps the numbers it was given)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 13546f8b1360
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8

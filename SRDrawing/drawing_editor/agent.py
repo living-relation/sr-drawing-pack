@@ -39,7 +39,7 @@ SESSION_DOCS = {
     'line_up': 'Line up with the first id, or spread three or more evenly. Args: ids, how (left, center, right, top, '
                'middle, bottom, spread_h, spread_v).',
     'views_to_sheet': 'Move views, with what is tied to them, to another sheet and show it. Args: ids, sheet.',
-    'break_link': 'Break a projected view\'s alignment to its parent. Args: id.',
+    'break_link': 'Make a projected or section view independent of its parent (place, scale, display). Args: id.',
     'project_view': 'Project a new view off a view. Args: id, side (left, right, above, below).',
     'place_model_view': 'Place a standard or named model view (needs the Model views panel ready). Args: view, x, y (leave x and y out for a free place).',
     'add_section_view': 'Section view from a cut line drawn on a parent view (ADR-140). Args: parent, cut [[x, y], ...] '
@@ -47,7 +47,7 @@ SESSION_DOCS = {
     'set_section': 'Change a section view: cut, flip, letter, mark. Args: id and the fields.',
     'set_real_threads': 'Show real threads on a detail or section view. Args: id, on.',
     'set_sheet_scale': 'Sheet scale. Args: scale (e.g. "1:2"), sheet.',
-    'set_view_scale': 'One view\'s own scale, or null for the sheet scale. Args: id, scale.',
+    'set_view_scale': 'A view\'s scale, or null for the sheet scale; views that follow it take it too. Args: id, scale.',
     'add_sheet': 'Add a sheet and show it.',
     'remove_sheet': 'Remove a sheet. Args: sheet.',
     'set_sheet': 'Show another sheet. Args: sheet.',
