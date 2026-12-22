@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: b17c90d
-Updated: 2026-12-22 -- Claude Code: Fusion stops only the save over a vault model that is not checked out (ADR-215); the PC remembers the sign-in (ADR-212); Fusion preferences are put back (ADR-211)
+Updated: 2026-12-22 -- Claude Code: Fusion stops only the save over a vault model that is not checked out (ADR-215, tried in Fusion); Save to vault refuses files not built the vault's way (ADR-213)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -24,7 +24,7 @@ Updated: 2026-12-22 -- Claude Code: Fusion stops only the save over a vault mode
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: generated
-- Latest_ADR: ADR-215 (only the save over a protected model is stopped), ADR-212 (the PC remembers the sign-in), ADR-211 (required Fusion preferences are put back)
+- Latest_ADR: ADR-215 (only the save over a protected model is stopped), ADR-213 (Save to vault takes only a file built the vault's way), ADR-212 (the PC remembers the sign-in)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 13546f8b1360
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8
