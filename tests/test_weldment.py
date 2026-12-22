@@ -194,3 +194,19 @@ def test_a_material_the_same_as_the_whole_design_still_prints_in_the_cut_list():
 def test_a_fraction_of_an_inch_does_not_lose_its_last_digit_through_mm():
     from sheet2d.features import num
     assert [num(v * IN, 'in') for v in (.1875, .125, .4375)] == ['.188', '.125', '.438']
+
+
+def test_an_assembly_whose_name_says_welded_is_suggested_and_never_turned_on():
+    doc = _assembly()
+
+    def why(**props):
+        return W.summary(DrawingDocument.from_dict(dict(doc, properties=dict(doc['properties'], **props))))['suggested']
+    assert why(title='FRAME, CART, WELDED') == 'the description says "WELDED"'
+    assert why(title='FRAME', source='cart_frame_weldment.f3d') == 'the model file name says "weldment"'
+    for name in ('PLATE, WELD NUT', 'CART, WELDING', 'FRAME, CART'):
+        assert why(title=name, source='frame.f3d') == ''
+    named = dict(doc, properties=dict(doc['properties'], title='FRAME, CART, WELDED'))
+    hint = 'the description says "WELDED": turn on Welded assembly in the Sheet tab if it is welded'
+    assert hint in document_warnings(DrawingDocument.from_dict(named))
+    marked = DrawingDocument.from_dict(execute(named, 'weldment', {'on': True, 'cuts': CUTS})['document'])
+    assert marked.properties.get('weldment') and hint not in document_warnings(marked)

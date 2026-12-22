@@ -3281,6 +3281,8 @@ function weldmentPanel() {
   if (!w) return;
   $('wm-on').checked = w.on;
   $('wm-set').hidden = !w.on;
+  $('wm-why').hidden = w.on || !w.suggested;
+  $('wm-why').textContent = w.suggested ? 'Looks welded: ' + w.suggested + '. Tick the box if it is.' : '';
   if (!w.on) return;
   $('wm-material').innerHTML = w.materials.map(function (m) {
     return '<option value="' + esc(m[0]) + '"' + (m[0] === w.material ? ' selected' : '') + '>' + esc(m[1]) + '</option>';

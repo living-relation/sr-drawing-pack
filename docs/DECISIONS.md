@@ -3416,6 +3416,22 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_outline_depth.py`.
 - Reopen if: a round side is still cut short on some PC.
 
+## ADR-194: The edge around a round boss has no breaks, long material names stay readable, a welded name is pointed out (2026-12-22, Claude Code; found on the released bracket PRT-0040, frame ASY-0008 and mount PRT-0047; continues ADR-125, ADR-161 and ADR-193)
+- Context: on the mount one side line of the round boss stopped short of the plate, and the edge around its foot had two small
+  breaks. MATERIAL printed Fusion's whole name in tiny text. A design named "cart frame welded" opened as a plain assembly
+  and nothing said so.
+- Decision:
+  - The side line is fixed by ADR-193; the test here covers it too.
+  - The true-face re-check tests a circular edge on its true circle, not on the mesh's straight steps, which lie a hair
+    inside the round body and were hidden by it. Other curves are still tested on the mesh.
+  - Saved views, details, sections and exploded views from before are drawn again.
+  - A material name that would print under 1.75 mm high and ends in brackets prints on two lines, the brackets on the
+    second. Brackets still too small there are left off the sheet; the record keeps the full name.
+  - An assembly whose description or model file name says weldment, welded, or ends in weld gets a line under Welded assembly
+    and in Checks. Nothing turns on by itself; a weld nut or a welding cart gets no hint.
+- Tests: `tests/test_round_boss_lines.py`, `tests/test_weldment.py`, `tests/test_title_template.py`.
+- Reopen if: a break shows in a curve that is no circle.
+
 ## ADR-195: The window opens at once, and one line fixes every file name (2026-12-22, Claude Code; Dan asked for a polished editor overnight, found on the AOI in work Fusion)
 - Context: on the AOI (788 pieces) the sheet came 169 s after the click, with only a line in Fusion's status bar until then, and a
   drawing that failed said nothing at all. Its parts list showed Fusion's own time stamps (`2026-09-08-17-50-23-663_1`) as maker
