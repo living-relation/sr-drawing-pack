@@ -3134,6 +3134,25 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_rename_in_fusion.py`, `tests/addins/srexport/test_sidecar.py`, `tests/test_file_names.py`.
 - Reopen if: Fusion changes how it brings in a STEP, or an engineer needs the old number searchable in sparkCAD.
 
+<<<<<<< HEAD
+## ADR-175: Faster hole reading and detail views, same lines (2026-12-22)
+
+- Where: `SRDrawing/vieweng/inside.py` (new), `holes.py`, `xq.py` (`_near_rects`, `_clean_start`, `_near_window`), `tidy.py` (`_Hash`).
+- Context: Open CASCADE took up to 0.3 s to say whether one point is inside a part with modeled threads, and a sharp detail
+  view (ADR-165) prepared every edge and line of the parts in its circle, then threw most of them away.
+- Decision:
+  - **Inside or outside:** two slightly leaning rays count the faces they cross. When the two disagree or a ray grazes an
+    edge, Open CASCADE's own answer is used, as before.
+  - **Detail views:** only the edges near the circle, the edges those may end on, and the outermost edges (the clean-up grid
+    starts there) are sampled. Only the lines near the circle are cleaned up.
+- Rule: a speed change is accepted only when every line is compared, old code against new. Differences no bigger than
+  floating point rounding (0.000002 mm) and a line stored in the opposite direction are allowed.
+- Times and comparison: `docs/RENDER-LOG.md`, 2026-12-22.
+- Rejected: a coarser mesh or fewer samples in details (changes lines).
+- Tests: `tests/test_faster_same_lines.py`.
+- Reopen if: a detail misses a line that the full view shows.
+>>>>>>> origin/feat/claude/drawing-pack
+
 ## ADR-176: Slow views are drawn in the background; the editor has a Detail view tool (2026-12-22, Daniel)
 - Status: Accepted. Built: `drawing_editor/view_jobs.py`, `Session.lines_landed`, `/api/drawing`, the page's Detail tool.
 - Context: the editor stood still while a view of a big assembly was drawn. Measured on the engineer PC with the AOI
@@ -3155,3 +3174,4 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   model again).
 - Tests: `tests/test_background_views.py`.
 - Reopen if: engineers have PCs with under 16 GB memory (the worker holds about 3 GB for the AOI).
+=======

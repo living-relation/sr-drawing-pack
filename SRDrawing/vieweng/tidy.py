@@ -143,19 +143,19 @@ def _end(line, side):
 
 
 class _Hash(object):
-    """Points binned in square cells of `cell`: the indices of points within one cell of a point."""
+    """Points binned in square cells of `cell`: the indices of points within one cell of a point. asked: the only places
+    `near` will be called for; the points far from all of them (most of a view's samples) are then left out."""
 
-    def __init__(self, pts, cell):
+    def __init__(self, pts, cell, asked=None):
         import numpy as np
         self.np = np
         self.cell = cell
-        self.pts = np.asarray(pts, float).reshape(-1, 2)
-        keys = np.floor(self.pts / cell).astype(np.int64)
-        self.keys = keys
+        pts = np.asarray(pts, float).reshape(-1, 2)
+        some = None if asked is None or not len(pts) else _by_places(pts, np.asarray(asked, float).reshape(-1, 2), cell)
+        keys = np.floor((pts if some is None else pts[some]) / cell).astype(np.int64)
         order = np.lexsort((keys[:, 1], keys[:, 0]))
-        self.order = order
         k = keys[order]
-        self.k = k
+        self.order = order if some is None else some[order]
         change = np.r_[True, (k[1:] != k[:-1]).any(axis=1)] if len(k) else np.zeros(0, bool)
         starts = np.nonzero(change)[0]
         ends = np.r_[starts[1:], len(k)]
@@ -167,6 +167,24 @@ class _Hash(object):
         found = [self.order[s:e] for di in (-1, 0, 1) for dj in (-1, 0, 1)
                  for s, e in [self.bins.get((i + di, j + dj), (0, 0))] if e > s]
         return np.concatenate(found) if found else np.zeros(0, dtype=np.int64)
+
+
+HASH_GRID = 2048       # at most this many squares across when sorting out which points are near the places asked for
+
+
+def _by_places(pts, places, cell):
+    """Indices, in order, of every point within one cell of a place, and some a little further off."""
+    import numpy as np
+    lo = np.minimum(pts.min(axis=0), places.min(axis=0)) if len(places) else pts.min(axis=0)
+    hi = np.maximum(pts.max(axis=0), places.max(axis=0)) if len(places) else pts.max(axis=0)
+    square = max(2.0 * cell, float((hi - lo).max()) / HASH_GRID)     # a point one cell off is at most one square off
+    marks = np.zeros(tuple(((hi - lo) / square).astype(int) + 3), dtype=bool)
+    at = ((places - lo) / square).astype(int) + 1
+    for di in (-1, 0, 1):
+        for dj in (-1, 0, 1):
+            marks[at[:, 0] + di, at[:, 1] + dj] = True
+    own = ((pts - lo) / square).astype(int) + 1
+    return np.nonzero(marks[own[:, 0], own[:, 1]])[0]
 
 
 def _samples(line, step):
@@ -207,9 +225,9 @@ def join_ends(lines, px, styles=STYLES):
     samples = np.concatenate(samples)
     owner = np.concatenate(owner)
     along = np.concatenate(along)
-    side_hash = _Hash(samples, reach)
     ends = [(i, side) for i in sorted(is_open) for side in (0, 1)]
     end_pts = np.array([_end(lines[i], side) for i, side in ends], float)
+    side_hash = _Hash(samples, reach, asked=end_pts)     # an end is only looked up while it has not moved
     end_hash = _Hash(end_pts, reach)
 
     # 1. End meets end: closest pairs first, each end once.
@@ -350,7 +368,7 @@ def _drop_specks(lines, px, styles):
     owner = np.concatenate([np.full(len(s), i) for i, s in parts])
     along = np.concatenate([np.r_[0.0, np.cumsum(np.hypot(*np.diff(s, axis=0).T))] for _i, s in parts])
     total = {i: float(np.hypot(*np.diff(s, axis=0).T).sum()) for i, s in parts}
-    grid = _Hash(samples, 0.5 * px)
+    grid = _Hash(samples, 0.5 * px, asked=[_end(lines[i], side) for i in short for side in (0, 1)])
     gone = set()
     for i in short:
         size = float(np.hypot(*np.diff(np.asarray(lines[i]['pts'], float), axis=0).T).sum())
