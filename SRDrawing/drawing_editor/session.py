@@ -26,6 +26,7 @@ NEW_VIEW_FRAME = {'w': 120.0, 'h': 90.0}
 SPLIT_AT = {'anchor': 'free', 'x1': 412.0, 'ytop': 245.0, 'max_height': 60.0}
 # Accepted detail views: just above the section view, then to its left.
 DETAIL_SLOTS = ((312.0, 176.0, 78.0, 32.0), (220.0, 176.0, 78.0, 32.0))
+MODEL_CHANGED = 'the model changed since these views were drawn: click Update views'
 ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'delete_balloon', 'accept_suggestion',
                 'reset_bom_mfr', 'check_bom_row',
                 'dismiss_suggestion', 'set_view_options',
@@ -1419,7 +1420,7 @@ class Session(object):
                 out.append('%d tapped hole%s in Fusion match%s no hole read from the model: check the hole callouts'
                            % ((lost, '', 'es') if lost == 1 else (lost, 's', '')))
         if self.model_changed():
-            out.append('the model changed since these views were drawn: click Update views')
+            out.append(MODEL_CHANGED)
         return out
 
     def _update_views(self):
@@ -1529,7 +1530,8 @@ class Session(object):
         scene['first_sheet'] = self.doc['sheets'][0]['id']
         scene['model'] = self.step is not None
         scene['model_changed'] = self.model_changed()
-        scene['model_checks'] = self.model_checks()
+        # the editor says a changed model in its own bar, with the button (ADR-197)
+        scene['model_checks'] = [c for c in self.model_checks() if c != MODEL_CHANGED]
         from .sheetchecks import sheet_checks
         scene['sheet_checks'] = sheet_checks(self)
         scene['units'] = self.doc.get('properties', {}).get('units') or 'mm'

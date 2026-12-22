@@ -9,7 +9,7 @@ from drawing_editor.session import Session
 from fake_vault import FakeVault
 from generate_sheet import build_drawing
 from sheet2d.commands import execute
-from sheet2d.drawingfile import same_model
+from sheet2d.drawingfile import model_fingerprint, same_model
 from sheet2d.sample import build_sample
 from srdp_lifecycle import flow, vault_client
 from test_drawing_job import Side, _run
@@ -29,6 +29,16 @@ def test_the_same_model_written_twice_is_one_model(tmp_path):
     assert same_model(a, _step(tmp_path / 'b.step', at='11:00', version=' v2'))
     assert not same_model(a, _step(tmp_path / 'c.step', z='2.'))
     assert not same_model(a, _step(tmp_path / 'd.step', desc='BRACKET'))
+
+
+def test_a_description_gone_or_typed_in_fusion_is_not_a_changed_model(tmp_path):
+    a, b = _step(tmp_path / 'a.step'), _step(tmp_path / 'b.step')
+    with open(b, encoding='ascii') as f:
+        text = f.read().replace("'MOUNT',(#3)", '$,(#3)')           # how Fusion writes a part without a description
+    with open(b, 'w', encoding='ascii', newline='\n') as f:
+        f.write(text)
+    assert '$,(#3)' in text and model_fingerprint(a) == model_fingerprint(b)
+    assert model_fingerprint(a) != model_fingerprint(_step(tmp_path / 'c.step', z='2.'))
 
 
 def _editor(tmp_path, monkeypatch, released, rev='A'):
