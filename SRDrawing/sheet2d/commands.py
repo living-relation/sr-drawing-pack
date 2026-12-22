@@ -1843,6 +1843,7 @@ def _cmd_delete_weld(doc, args):
 def _cmd_part_dimensions(doc, args):
     """Make or refresh a part drawing's dimensions sheet from its model, or edit one ordinate (ADR-160)."""
     from . import partdims
+    from .tapped import with_threads
     if args.get('id'):
         return partdims.edit(doc, args)
     features, rounds = args.get('features'), args.get('rounds')
@@ -1853,7 +1854,7 @@ def _cmd_part_dimensions(doc, args):
         rounds = rounds if rounds is not None else round_faces_of(args['step'])
     if features is None:
         raise ValueError('step (the model) is required')
-    return {'sheet': partdims.SHEET if partdims.build(doc, features, rounds) else None}
+    return {'sheet': partdims.SHEET if partdims.build(doc, with_threads(features, doc.properties), rounds) else None}
 
 
 COMMANDS = {

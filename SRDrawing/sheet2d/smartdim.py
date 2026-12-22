@@ -35,13 +35,13 @@ def use_model_features(features):
     _MODEL['features'] = features
 
 
-def _features(args):
-    if args.get('features') is not None:
-        return args['features']
-    if args.get('step'):
+def _features(doc, args):
+    from .tapped import with_threads
+    feats = args.get('features')
+    if feats is None and args.get('step'):
         from vieweng.features3d import model_features
-        return model_features(args['step'])
-    return _MODEL['features']
+        feats = model_features(args['step'])
+    return with_threads(_MODEL['features'] if feats is None else feats, doc.properties)
 
 
 def _pick(doc, sheet, point, radius_mm, view=None):
@@ -70,7 +70,7 @@ def cmd_snap_at(doc, args):
     vel, place, hit = _pick(doc, sheet, args, float(args.get('radius') or PICK_MM))
     if hit is None:
         return {'hit': None, 'view': vel.get('id') if vel else None}
-    return {'hit': _describe(doc, place, hit, _features(args)), 'view': vel.get('id')}
+    return {'hit': _describe(doc, place, hit, _features(doc, args)), 'view': vel.get('id')}
 
 
 def _describe(doc, place, hit, feats=None):
@@ -246,7 +246,7 @@ def cmd_smart_dimension(doc, args):
     at = args.get('at') or picks[-1]
     at = (float(at['x']), float(at['y']))
     radius = float(args.get('radius') or PICK_MM)
-    feats = _features(args)
+    feats = _features(doc, args)
     vel, place, h1 = _pick(doc, sheet, picks[0], radius)
     if vel is None:
         raise ValueError('click on a view to dimension it')

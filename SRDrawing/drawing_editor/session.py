@@ -58,6 +58,7 @@ class Session(object):
         self.access = access
         self.work = work
         self.vault_client = None
+        self.open_web = None        # opens a web page on this PC; the editor's server sets it, a test never does
         self.step = step
         self.path = path
         self.out_dir = out_dir
@@ -98,6 +99,7 @@ class Session(object):
         """What follows the Fusion read by itself when a drawing opens beside it: the title fields the model gives, the
         BOM and the sheet metal facts. The views wait for Update views."""
         from sheet2d.drawingfile import model_fingerprint
+        self._refresh_tapped()
         recorded = (self.source or {}).get('model_sha256')
         if recorded and self.model_changed(bytes_only=True) and not self.model_changed():
             # The same model exported again: the views are right as they are, and they now belong to this STEP.
@@ -168,6 +170,19 @@ class Session(object):
         if self.sheet_id not in [sh['id'] for sh in self.doc['sheets']]:
             self.sheet_id = self.doc['sheets'][0]['id']      # the model lost its flat pattern: its sheet went
         return True
+
+    def _refresh_tapped(self):
+        """The tapped holes of the Fusion read beside this drawing (ADR-172). The callouts follow with Update views."""
+        if not self.model_read or not self._own_read():
+            return
+        with open(os.path.join(self.model_read, 'occurrences.json'), encoding='utf-8') as handle:
+            found = json.load(handle).get('tapped')
+        props = self.doc.setdefault('properties', {})
+        if found is None or (props.get('tapped') or []) == found['holes']:
+            return
+        props['tapped'] = found['holes']
+        self.source.pop('model_sha256', None)   # a thread is not in the geometry: this counts as a changed model
+        self.dirty = True
 
     def _own_read(self):
         """True when the Fusion read beside the editor is this drawing's: made in it, or the same part number."""
@@ -881,11 +896,25 @@ class Session(object):
             raise ValueError('Not saved to the vault: %s' % e)
         except (package.PackageError, vault_client.VaultError) as e:
             raise ValueError('Not saved to the vault: %s' % e)
-        if res['upload'] is not None:
+        out = {'folder': res['folder'], 'message': res['message'] + note, 'uploaded': res['upload'] is not None}
+        if out['uploaded']:
             self._remember(vault_sha256=vault_client.sha256_file(files['drawing_source']))
             self._vault_note = ''
-        return {'vault': {'folder': res['folder'], 'message': res['message'] + note,
-                          'uploaded': res['upload'] is not None}}
+            out.update(self._open_in_sparkcad(client, (res.get('handover') or {}).get('part_number')))
+        return {'vault': out}
+
+    def _open_in_sparkcad(self, client, number):
+        """ADR-170: after a save the work goes on in sparkCAD (checklist, Submit), so its page opens on the item by
+        itself. Returns the address for the window's own button and whether a browser took it. The save is done
+        either way, so a browser that does not open is never an error."""
+        url = client.item_url(number) if hasattr(client, 'item_url') else ''
+        if not url:
+            return {}
+        try:
+            opened = bool(self.open_web and self.open_web(url))
+        except Exception:  # noqa: BLE001 - the button in the window opens it
+            opened = False
+        return {'sparkcad_url': url, 'opened': opened}
 
     def _explode_pair(self, files):
         """ADR-136: the drawing's named explode states and the 3D copy they were made on go with Save to vault, so
@@ -1103,6 +1132,12 @@ class Session(object):
         if drawing.properties.get('units_from') == 'unknown' or not drawing.properties.get('units'):
             out.append("the model's length unit could not be read; the UNITS box is %s: check it"
                        % (drawing.properties.get('units') or 'blank'))
+        if any(sheet.get('id') == 'dims' for sheet in self.doc.get('sheets') or []):
+            from sheet2d.tapped import unplaced
+            lost = unplaced(self.model_features(), self.doc.get('properties'))
+            if lost:
+                out.append('%d tapped hole%s in Fusion match%s no hole read from the model: check the hole callouts'
+                           % ((lost, '', 'es') if lost == 1 else (lost, 's', '')))
         if self.model_changed():
             out.append('the model changed since these views were drawn: click Update views')
         return out

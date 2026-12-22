@@ -1,0 +1,255 @@
+"""ADR-172: tapped holes come from Fusion (a cosmetic thread is not in the STEP), and a hidden part stays in the BOM."""
+import json
+import math
+import os
+import sys
+from types import SimpleNamespace as NS
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import adsk_stub  # noqa: E402
+
+import fusion_read  # noqa: E402
+import generate_sheet  # noqa: E402
+from sheet2d.features import hole_note  # noqa: E402
+from sheet2d.tapped import unplaced, with_threads  # noqa: E402
+
+
+@pytest.fixture
+def stub():
+    names = ('adsk', 'adsk.core', 'adsk.fusion')
+    saved = {n: sys.modules[n] for n in names if n in sys.modules}
+    adsk_stub.install(sys.modules)
+    yield adsk_stub
+    for n in names:
+        sys.modules.pop(n, None)
+    sys.modules.update(saved)
+
+
+class _Coll(list):
+    @property
+    def count(self):
+        return len(self)
+
+    def item(self, i):
+        return self[i]
+
+
+def _pt(x, y, z):
+    return NS(x=x, y=y, z=z)
+
+
+def _bore(comp, x, y, z0, z1, r):
+    """A cylinder face along Z with its two rim circles, cm."""
+    def rim(z):
+        return NS(evaluator=NS(getParameterExtents=lambda: (True, 0.0, 2 * math.pi),
+                               getPointAtParameter=lambda t: (True, _pt(x + r * math.cos(t), y + r * math.sin(t), z))))
+    return NS(geometry=NS(objectType='adsk::core::Cylinder', axis=_pt(0, 0, 1), origin=_pt(x, y, 0), radius=r),
+              edges=_Coll([rim(z0), rim(z1)]), body=NS(name='Body1', parentComponent=comp))
+
+
+def _info(name='M6x1', cls='6H', major=0.6, internal=True):
+    return NS(isInternal=internal, isTapered=False, majorDiameter=major, threadDesignation=name, threadClass=cls,
+              threadType='ISO Metric profile')
+
+
+def _comp(cid='c1'):
+    comp = NS(id=cid)
+    comp.features = NS(threadFeatures=_Coll(), rectangularPatternFeatures=_Coll(), circularPatternFeatures=_Coll(),
+                       pathPatternFeatures=_Coll(), mirrorFeatures=_Coll())
+    return comp
+
+
+def _tapped(comp, name, faces, length=None, **info):
+    hole = NS(name=name, sideFaces=_Coll(faces), objectType='adsk::fusion::HoleFeature')
+    comp.features.threadFeatures.append(NS(
+        name='Thread' + name, threadInfo=_info(**info), hole=hole, isFullLength=length is None, isSuppressed=False,
+        isModeled=False, threadLength=NS(value=length), faces=_Coll()))
+    return hole
+
+
+def _moved(dx, dy):
+    return NS(isSuppressed=False, transform=NS(asArray=lambda: (1, 0, 0, dx, 0, 1, 0, dy, 0, 0, 1, 0, 0, 0, 0, 1)))
+
+
+def _design(comp, occs=()):
+    return NS(rootComponent=NS(id=comp.id, features=comp.features, allOccurrences=_Coll(occs)))
+
+
+@pytest.fixture
+def drill(monkeypatch):
+    monkeypatch.setattr(fusion_read, '_tap_drills', lambda: lambda info: 5.0)
+
+
+def test_a_counterbored_tapped_hole_is_read_once_from_its_smallest_bore(drill):
+    comp = _comp()
+    _tapped(comp, 'Hole1', [_bore(comp, 1, 1, 1.5, 2, 0.5), _bore(comp, 1, 1, 0, 1.5, 0.25)], length=1.0)
+    got = fusion_read.tapped_holes(_design(comp))
+    assert got == {'missed': 0, 'holes': [{'a': [10, 10, 0], 'b': [10, 10, 15], 'dia': 5.0, 'major': 6.0, 'length': 10.0,
+                                          'designation': 'M6x1', 'class': '6H', 'drill': 5.0}]}
+
+
+def test_patterns_and_mirrors_repeat_the_thread_and_outside_threads_are_left_out(drill):
+    """Seen live in Fusion 2707.1.38: a repeat keeps the bore's size but no thread, and cannot name its source."""
+    comp = _comp()
+    r = 0.251775
+    _tapped(comp, 'Hole1', [_bore(comp, 1, 1, 0, 2, r)])
+    _tapped(comp, 'Stud', [_bore(comp, 9, 9, 0, 2, 0.3)], internal=False)
+    comp.features.rectangularPatternFeatures.append(NS(isSuppressed=False, faces=_Coll([
+        _bore(comp, 3, 1, 0, 2, r), _bore(comp, 5, 1, 0, 2, 0.25), _bore(comp, 7, 1, 0, 2, 0.3)])))
+    comp.features.mirrorFeatures.append(NS(isSuppressed=False, faces=_Coll([_bore(comp, 1, 5, 0, 1, r)])))
+    got = fusion_read.tapped_holes(_design(comp))
+    assert sorted((h['a'][0], h['a'][1]) for h in got['holes']) == [(10, 10), (10, 50), (30, 10)] and not got['missed']
+
+
+def test_a_repeat_that_fits_two_threads_is_not_guessed(drill):
+    comp = _comp()
+    _tapped(comp, 'Hole1', [_bore(comp, 1, 1, 0, 2, 0.25)], length=1.0)
+    _tapped(comp, 'Hole2', [_bore(comp, 2, 1, 0, 3, 0.25)], length=1.5)
+    comp.features.mirrorFeatures.append(NS(isSuppressed=False, faces=_Coll([
+        _bore(comp, 1, 5, 0, 2, 0.25), _bore(comp, 2, 5, 0, 1, 0.25)])))
+    got = fusion_read.tapped_holes(_design(comp))
+    assert got['missed'] == 1                                                   # neither depth fits the second one
+    assert [(h['a'][:2], h['length']) for h in got['holes']][2:] == [([10, 50], 10.0)]
+
+
+def test_a_placed_part_gives_its_holes_in_the_assembly_and_a_lost_bore_is_counted(drill):
+    part, top = _comp('part'), _comp('top')
+    _tapped(part, 'Hole1', [_bore(part, 1, 1, 0, 2, 0.25)])
+    _tapped(part, 'Gone', [])
+    occ = NS(component=part, transform2=_moved(10, 5).transform)
+    got = fusion_read.tapped_holes(_design(top, [occ]))
+    assert got['missed'] == 1 and [h['a'] for h in got['holes']] == [[110, 60, 0]]
+
+
+def _tap(x, y, z0, z1, **kw):
+    return dict({'a': [x, y, z0], 'b': [x, y, z1], 'dia': 5.0, 'major': 6.0, 'length': None, 'designation': 'M6x1',
+                 'class': '6H', 'drill': 5.0}, **kw)
+
+
+def _hole(x, y, z0, z1, through=True, dia=5.0):
+    return ({'axis': 'Z', 'dir': [0, 0, 1], 'center': [x, y, z1], 'dia': dia, 'through': through,
+             'depth': None if through else z1 - z0, 'rmax': dia / 2, 'cbore': None, 'fcbore': None, 'csk': None,
+             'thread': None}, [[x, y, z0], [x, y, z1]])
+
+
+def _features(*rows):
+    return {'holes': [r[0] for r in rows], 'bores': [r[1] for r in rows]}
+
+
+def test_only_the_hole_fusion_taps_gets_the_thread():
+    """A plain hole of the same size, one above the tapped one, and a hole of another size stay plain."""
+    feats = _features(_hole(0, 0, 0, 10), _hole(0, 0, 10, 20), _hole(30, 0, 0, 20), _hole(50, 0, 0, 20, dia=6.6))
+    props = {'tapped': [_tap(0, 0, 10, 20), _tap(50, 0, 0, 20)]}
+    got = with_threads(feats, props)
+    assert [bool(h['thread']) for h in got['holes']] == [False, True, False, False]
+    assert not any(h['thread'] for h in feats['holes'])         # the model's own list is not changed
+    assert unplaced(feats, props) == 1                          # the 6.6 hole is not the 5.0 bore Fusion taps
+    assert with_threads(feats, {}) is feats and with_threads(None, props) is None
+
+
+@pytest.mark.parametrize('hole, tap, units, want', [
+    (_hole(0, 0, 0, 20), {}, 'mm', ['M6x1 - 6H THRU', '⌀5.0 THRU']),
+    (_hole(0, 0, 0, 20), {'length': 12.0}, 'mm', ['M6x1 - 6H ↧ 12.0', '⌀5.0 THRU']),
+    (_hole(0, 0, 0, 20), {'drill': None}, 'mm', ['M6x1 - 6H THRU']),
+    (_hole(0, 0, 0, 20, through=False), {'length': 12.0, 'drill': None}, 'mm', ['M6x1 - 6H ↧ 12.0', '⌀5.0 ↧ 20.0']),
+    (_hole(0, 0, 0, 20), {'designation': '1/4-20 UNC', 'class': '2B', 'drill': 5.1054}, 'in',
+     ['1/4-20 UNC-2B THRU', '⌀.201 THRU']),
+    (_hole(0, 0, 0, 20), {'designation': '1/8-27 NPT', 'class': '', 'drill': None}, 'in', ['1/8-27 NPT THRU'])])
+def test_the_callout_is_fusions_thread_then_the_tap_drill(hole, tap, units, want):
+    rec = with_threads(_features(hole), {'tapped': [_tap(0, 0, 0, 20, **tap)]})['holes'][0]
+    assert hole_note(rec, units) == want
+    assert hole_note(rec, units, 4)[0] == '4X ' + want[0]
+
+
+def _plate_step(tmp_path):
+    pytest.importorskip('OCP')
+    pytest.importorskip('vtk')
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+    from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
+    shape = BRepPrimAPI_MakeBox(100.0, 60.0, 20.0).Shape()
+    for x, z, h in ((10, 8, 30), (30, 8, 30), (70, -5, 40)):        # two blind, one through, all 5 mm
+        tool = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(x, 20, z), gp_Dir(0, 0, 1)), 2.5, h).Shape()
+        shape = BRepAlgoAPI_Cut(shape, tool).Shape()
+    step = str(tmp_path / 'plate.step')
+    writer = STEPControl_Writer()
+    writer.Transfer(shape, STEPControl_AsIs)
+    assert writer.Write(step) == 1
+    return step
+
+
+def test_a_new_part_drawing_calls_out_the_thread_and_keeps_it_when_saved(tmp_path, monkeypatch):
+    monkeypatch.setenv('SRDP_CACHE', str(tmp_path / 'cache'))
+    from sheet2d.annotate import hole_callout_lines
+    from sheet2d.model import DrawingDocument
+    from srdp_lifecycle.flow import write_work
+    step = _plate_step(tmp_path)
+    (tmp_path / 'occurrences.json').write_text(json.dumps({
+        'document': 'Plate', 'length_units': 'mm', 'bodies': [{'key': 'a', 'name': 'Plate'}], 'parts': [],
+        'placements': [{'key': 'a', 'occ': ''}],
+        'tapped': {'missed': 0, 'holes': [_tap(10, 20, 8, 20, length=10.0), _tap(30, 20, 8, 20, length=10.0)]}}))
+    write_work(str(tmp_path), {'step': step, 'records': [{'name': 'Plate', 'has_children': False}], 'render_mode': 'Quick Look'})
+    doc = DrawingDocument.from_dict(generate_sheet.build_drawing(str(tmp_path))).to_dict()
+    notes = sorted(' / '.join(hole_callout_lines(e, None, doc['properties'])) for sh in doc['sheets']
+                   for e in sh['elements'] if e.get('type') == 'hole')
+    assert notes == ['2X M6x1 - 6H ↧ 10.0 / ⌀5.0 ↧ 12.0', '⌀5.0 THRU']
+    assert len(doc['properties']['tapped']) == 2                # travels with the drawing
+
+
+def test_a_tilted_hole_is_counted_and_the_drawing_check_says_so(tmp_path, monkeypatch):
+    """BACKLOG 2026-12-21 (ADR-160): it had no callout and no warning. A tilted pin or inside corner is no hole."""
+    pytest.importorskip('OCP')
+    monkeypatch.setenv('SRDP_CACHE', str(tmp_path / 'cache'))
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+    from sheet2d import partdims
+    from sheet2d.model import DrawingDocument
+    from vieweng.holes import tilted_holes
+
+    def tool(x, z, r, h):
+        return BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(x, 20, z), gp_Dir(1, 0, 1)), r, h).Shape()
+    shape = BRepPrimAPI_MakeBox(100.0, 60.0, 20.0).Shape()
+    assert tilted_holes(shape) == 0
+    shape = BRepAlgoAPI_Fuse(shape, tool(70, 15, 3, 20)).Shape()
+    assert tilted_holes(shape) == 0
+    for cut in (tool(0, -10, 2, 60), tool(18, 8, 4, 30), tool(40, -10, 2.5, 60)):       # a stepped hole and a plain one
+        shape = BRepAlgoAPI_Cut(shape, cut).Shape()
+    assert tilted_holes(shape) == 2
+    doc = DrawingDocument.from_dict({'sheets': [{'id': 's1', 'elements': []}]})
+    partdims.build(doc, {'holes': [], 'tilted': 2}, [])
+    assert [w for w in partdims.warnings(DrawingDocument.from_dict(doc.to_dict())) if '2 tilted holes have no callout' in w]
+    partdims.build(doc, {'holes': [], 'tilted': 0}, [])
+    assert not partdims.warnings(doc)
+
+
+def test_hidden_parts_stay_in_the_bom_and_many_bodies_are_one_part():
+    rows = generate_sheet.component_rows({
+        'bodies': [{'key': 'a', 'name': 'Two Body'}, {'key': 'b', 'name': 'Two Body'}],
+        'parts': [{'occ': 'Two Body:1', 'name': 'Two Body', 'shown': True},
+                  {'occ': 'Pin:1', 'name': 'Pin', 'shown': True}, {'occ': 'Pin:2', 'name': 'Pin', 'shown': False},
+                  {'occ': 'Sub:1+Guard:1', 'name': 'Guard', 'shown': False}],
+        'placements': [{'key': 'a', 'occ': 'Two Body:1'}, {'key': 'b', 'occ': 'Two Body:1'}]})
+    assert [(r['component_name'], r['qty']) for r in rows] == [('Two Body', 1), ('Pin', 2), ('Guard', 1)]
+
+
+def test_the_fusion_read_lists_hidden_parts(stub, tmp_path, monkeypatch):
+    def comp(name):
+        return NS(id=name, name=name, bRepBodies=_Coll([NS(isLightBulbOn=True, isVisible=True)]),
+                  features=_comp().features, attributes=_Coll())
+
+    def occ(name, on):
+        return NS(component=comp(name), fullPathName=name + ':1', isLightBulbOn=on, isVisible=on,
+                  transform2=_moved(0, 0).transform)
+    root = NS(id='r', name='Top', bRepBodies=_Coll(), features=_comp().features, attributes=_Coll(),
+              occurrences=_Coll([1, 2]), allOccurrences=_Coll([occ('Frame', True), occ('Guard', False)]))
+    monkeypatch.setattr(fusion_read, '_design', lambda: (NS(name='Top'), NS(rootComponent=root)))
+    fusion_read.list_step(str(tmp_path))
+    data = json.loads((tmp_path / 'occurrences.json').read_text())
+    assert [(p['occ'], p['shown']) for p in data['parts']] == [('Frame:1', True), ('Guard:1', False)]
+    assert [p['occ'] for p in data['placements']] == ['Frame:1']
+    assert data['tapped'] == {'holes': [], 'missed': 0} and 'tapped_error' not in data
+    assert [r['component_name'] for r in generate_sheet.component_rows(data)] == ['Frame', 'Guard']

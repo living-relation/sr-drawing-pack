@@ -115,6 +115,10 @@
   button.on, #ribbon button.on, #bottom button.on { border-color: var(--blue); background: var(--pick); color: #123f86; }
   button.primary { background: var(--blue); color: #fff; border-color: var(--blue); }
   button.primary:hover:not(:disabled) { background: #17529f; }
+  a.button { display: inline-flex; align-items: center; border: 1px solid var(--blue); border-radius: 4px; padding: 3px 8px; min-height: 26px;
+             background: var(--blue); color: #fff; font-size: 12.5px; text-decoration: none; white-space: nowrap; }
+  a.button:hover { background: #17529f; }
+  a.button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
   .rev-rows { width: 100%; border-collapse: collapse; font-size: 12px; margin: 4px 0; }
   .rev-rows td { border-bottom: 1px solid #ddd; padding: 2px 3px; vertical-align: middle; }
   .rev-rows input { width: 100%; font-size: 12px; }
@@ -695,6 +699,7 @@
     <p id="vault-msg" role="status"></p>
     <div class="actions">
       <button id="vault-go" type="button" class="primary">Save to vault</button>
+      <a id="vault-open" class="button" target="_blank" rel="noopener" hidden>Open in sparkCAD</a>
       <button id="vault-close" value="cancel">Cancel</button>
     </div>
   </form>

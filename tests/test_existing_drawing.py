@@ -151,6 +151,19 @@ def test_the_same_model_exported_again_does_not_ask_for_new_views(tmp_path):
     assert ses.source['step_sha256'] == vault_client.sha256_file(step)     # Save to vault sends this STEP
 
 
+def test_a_hole_tapped_since_asks_for_new_views_although_the_geometry_is_the_same(tmp_path):
+    first, work = _click(tmp_path, 'one')
+    _save(first, work)
+    second, work2 = _click(tmp_path, 'two', stamp='2')
+    path = os.path.join(work2, 'occurrences.json')
+    with open(path, encoding='utf-8') as f:
+        read = json.load(f)
+    read['tapped'] = {'holes': [{'thread': 'M6x1'}]}
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump(read, f)
+    assert _editor(second, work2).model_changed()
+
+
 def test_a_draft_is_found_again_after_it_got_its_number_and_a_new_name(tmp_path):
     first, work = _click(tmp_path, 'one', number='')
     _save(first, work)

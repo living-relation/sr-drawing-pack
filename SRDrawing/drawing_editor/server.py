@@ -278,6 +278,13 @@ def open_editor_page(url):
     return window.open_page(url, window.load_mode())
 
 
+def open_web_page(url):
+    """Open a web page of ours outside the editor (sparkCAD after Save to vault, ADR-170): always a tab of the
+    default browser, where the engineer is signed in."""
+    import webbrowser
+    return webbrowser.open(url)
+
+
 def source_of(step):
     """The STEP name and fingerprint a drawing made from it records (ADR-060), or None without a STEP."""
     if not step:
@@ -341,6 +348,7 @@ def main(argv=None):
         ses._remember(editor={'port': httpd.server_address[1], 'token': token})
     if args.open:
         print('Opened as: %s' % open_editor_page(url))
+        ses.open_web = open_web_page
         threading.Thread(target=end_when_closed, args=(httpd, ses), daemon=True).start()
     try:
         httpd.serve_forever()

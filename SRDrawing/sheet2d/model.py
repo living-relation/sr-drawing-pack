@@ -41,6 +41,8 @@ VIEW_OPTIONS = ('min_line_mm', 'small_feature_mm', 'small_part_pct', 'view_prese
 DRAWING_OPTIONS = ('part_type', 'shop_files', 'from_model', 'model_views', 'bom_removed', 'explode_states',   # explode_states: X4a, ADR-131
                    'sheet_metal',                                        # the model's facts and the answers, ADR-158
                    'weldment',                                           # an assembly marked as welded, ADR-161
+                   'tapped',                                             # the model's tapped holes, from Fusion, ADR-172
+                   'tilted_holes',                                       # holes along no model axis, ADR-172
                    'unseen_holes')                                       # holes no standard view shows, ADR-160
 TITLE_FIELDS = (
     'company', 'project', 'title', 'pn', 'rev', 'material', 'scale', 'units', 'date', 'drawn', 'drawn_date', 'approved',
