@@ -119,10 +119,12 @@ function frameById(id) {
 
 // ---- the sheet ----
 function draw() {
-  var host = $('sheet');
+  var host = $('sheet'), left = host.scrollLeft, top = host.scrollTop;
   host.innerHTML = scene.svg;
   var svg = host.querySelector('svg');
   sizeSheet();
+  host.scrollLeft = left;
+  host.scrollTop = top;
   overlay(svg);
   dimOverlay(svg);
   svg.addEventListener('pointerdown', onDown);
@@ -141,6 +143,8 @@ function draw() {
     else if (bc) { e.preventDefault(); bcFinish(); }
   });
   if (bc) { svg.classList.add('sd-on'); bcDraw(); }
+  notesOverlay(svg);
+  picksOverlay();
   svg.addEventListener('pointermove', onMove);
   svg.addEventListener('pointermove', balHover);
   svg.addEventListener('pointerup', onUp);
@@ -156,6 +160,8 @@ function draw() {
   modelViews();
   explodedViews();
   viewPanel();
+  picksPanel();
+  newViewPanel();
   scales();
   dimPanel();
   notePanel();
@@ -165,6 +171,7 @@ function draw() {
   part();
   list();
   processRows();
+  numberedNotes();
   sheetMetal();
   status();
   editorWindow();
@@ -296,7 +303,7 @@ function followers(id) {
 
 function onDown(e) {
   var svg = e.currentTarget;
-  if (e.button === 2) return;  // right-click opens the BOM row menu (contextmenu)
+  if (e.button) return;  // right-click opens the BOM row menu (contextmenu)
   if (exDraw) { exClick(svg, e); e.preventDefault(); return; }
   if (sec) { secClick(svg, e); e.preventDefault(); return; }
   if (det) { detClick(svg, e); e.preventDefault(); return; }
@@ -306,6 +313,8 @@ function onDown(e) {
   if (balMode && !e.target.closest('[data-balloon]')) { balClick(svg, e); e.preventDefault(); return; }
   if (sd) { sdClick(svg, e); e.preventDefault(); return; }
   if (bc) { bcClick(svg, e); e.preventDefault(); return; }
+  if (!revTool && arrangeDown(svg, e)) { e.preventDefault(); return; }
+  if (!revTool && notesDown(svg, e)) { e.preventDefault(); return; }
   var ordHit = e.target.closest('[data-ord]');
   if (ordHit && !revTool) { drag = {mode: 'ord', i: +ordHit.getAttribute('data-ord'), start: point(svg, e)}; e.preventDefault(); return; }
   var dimHit = e.target.closest('[data-dim]');
@@ -341,21 +350,22 @@ function onDown(e) {
     var f = frameById(view.getAttribute('data-view'));
     drag = {mode: 'view', frame: f, ids: followers(f.id), start: start, last: start, moved: false};
   } else {
-    drag = {mode: 'blank', start: start};
-    return;
+    drag = {mode: 'blank', start: start, last: start, moved: false};
   }
   svg.setPointerCapture(e.pointerId);
   e.preventDefault();
 }
 
-function viewDelta(d) {
+function viewDelta(svg, d, e) {
   var dx = d.last.x - d.start.x;
   var dy = -(d.last.y - d.start.y);
   var link = d.frame.link;
   if (link.linked) {
     if (link.side === 'left' || link.side === 'right') dy = 0; else dx = 0;
   }
-  return {dx: dx, dy: dy};
+  if (e.altKey) { clearGuides(); return {dx: dx, dy: dy}; }   // Alt: no snapping
+  var across = !link.linked || link.side === 'left' || link.side === 'right';
+  return snapDrag(svg, d.frame, dx, dy, d.ids, {x: across, y: !link.linked || !across});
 }
 
 function onMove(e) {
@@ -368,6 +378,8 @@ function onMove(e) {
   var p = point(e.currentTarget, e);
   if (Math.hypot(p.x - drag.start.x, p.y - drag.start.y) > 0.5) drag.moved = true;
   drag.last = p;
+  arrangeMove(e.currentTarget, e);
+  notesMove(e.currentTarget, e);
   if ((drag.mode === 'note' || drag.mode === 'weld') && drag.moved) {
     drag.el.setAttribute('transform', 'translate(' + (p.x - drag.start.x) + ' ' + (p.y - drag.start.y) + ')');
     drag.el.classList.add('sel');
@@ -377,7 +389,8 @@ function onMove(e) {
     drag.el.classList.add('sel');
   }
   if (drag.mode === 'view' && drag.moved) {
-    var d = viewDelta(drag);
+    var d = viewDelta(e.currentTarget, drag, e);
+    overTab(e);
     drag.ids.forEach(function (id) {
       var r = document.querySelector('[data-view="' + id + '"]');
       if (r) {
@@ -393,6 +406,7 @@ function onUp(e) {
   var done = drag;
   drag = null;
   var p = point(e.currentTarget, e);
+  if (arrangeUp(e.currentTarget, e, done) || notesUp(e.currentTarget, e, done)) return;
   if (done.mode === 'ord') {
     ordMenu(scene.ordinates[done.i], e.clientX, e.clientY);
     return;
@@ -402,6 +416,7 @@ function onUp(e) {
     return;
   }
   if (done.mode === 'blank') {
+    if (clearPicks()) return;
     if (selNote || selWeld || selDim || selRev) { selNote = selWeld = selDim = selRev = null; draw(); }
     tabBack();
     if (scene.selected_view) run('select_view', {id: null});
@@ -443,14 +458,17 @@ function onUp(e) {
   }
   if (done.mode === 'view') {
     if (!done.moved) { showTab('props', true); run('select_view', {id: done.frame.id}); return; }
-    var d = viewDelta(done);
+    var d = viewDelta(e.currentTarget, done, e);
+    clearGuides();
     run('drag_view', {id: done.frame.id, dx: d.dx, dy: d.dy});
     return;
   }
   if (!done.moved) {
     if (done.mode === 'balloon') {
+      selNote = selDim = selWeld = selRev = null;
       balSel = done.id;
-      say('Balloon selected. Delete removes it; drag it to move it.');
+      draw();
+      say('Drag the blue dot to put it on another part.');
     }
     return;
   }
@@ -498,7 +516,7 @@ function badge(name, n) {
 }
 
 function sidebar() {
-  var picked = ['view-tools', 'dim-tools', 'note-tools', 'weld-tools', 'rev-mark-tools'].some(function (id) { return !$(id).hidden; });
+  var picked = ['view-tools', 'dim-tools', 'note-tools', 'weld-tools', 'rev-mark-tools', 'many-tools'].some(function (id) { return !$(id).hidden; });
   $('props-none').hidden = picked;
   if (side.picked && !picked && side.tab === 'props') tabBack();
   side.picked = picked;
@@ -533,6 +551,7 @@ function header() {
   f.title = scene.file.path || '';
   f.className = scene.file.dirty ? 'dirty' : '';
   $('undo').disabled = !scene.can_undo;
+  $('redo').disabled = !scene.can_redo;
   document.title = (scene.file.dirty ? '* ' : '') + (scene.file.name || 'Drawing') + ' - SR Drawing Editor';
 }
 
@@ -544,6 +563,7 @@ function tabs() {
     b.type = 'button';
     b.textContent = sh.name || sh.id;
     b.setAttribute('role', 'tab');
+    b.setAttribute('data-sheet', sh.id);
     b.setAttribute('aria-selected', String(sh.id === scene.sheet.id));
     if (sh.id === scene.sheet.id) b.className = 'on';
     b.addEventListener('click', function () { run('set_sheet', {sheet: sh.id}); });
@@ -632,13 +652,13 @@ function modelViews() {
       c.textContent = 'custom';
       card.appendChild(c);
     }
-    card.draggable = !!box.model;
+    card.draggable = !!(box.model && pic);
     card.addEventListener('dragstart', function (e) {
       e.dataTransfer.setData(MV_DRAG, v.view);
       e.dataTransfer.effectAllowed = 'copy';
     });
     card.addEventListener('dblclick', function () {
-      if (!box.model) return;
+      if (!box.model || !pic) return;
       run('place_model_view', {view: v.view, x: scene.sheet.width / 2, y: scene.sheet.height / 2});
     });
     grid.appendChild(card);
@@ -1167,6 +1187,7 @@ function viewPanel() {
     (f.link.side === 'left' || f.link.side === 'right' ? 'left-right' : 'up-down') + ' only' : 'Moves anywhere';
   var opts = scene.display_options || {};
   var detail = f.kind === 'detail';
+  sheetChoices($('view-sheet'));
   ['style', 'quality'].forEach(function (field) {
     var sel = $('view-' + field);
     sel.innerHTML = '';
@@ -1268,15 +1289,6 @@ function scales() {
   $('min-line').value = v.min_line_mm;
   $('small-feature').value = v.small_feature_mm;
   $('small-part').value = v.small_part_pct;
-  var preset = $('preset');
-  preset.innerHTML = '';
-  (v.presets || []).forEach(function (pair) {
-    var o = document.createElement('option');
-    o.value = pair[0];
-    o.textContent = pair[1];
-    preset.appendChild(o);
-  });
-  preset.value = v.preset;
 }
 
 // BOM item panel, BOM list and Suggestions (restored: deleted by mistake in 6f7ef71)
@@ -1775,6 +1787,7 @@ $('pdf').addEventListener('click', function () {
   });
 });
 $('undo').addEventListener('click', function () { run('undo'); });
+$('redo').addEventListener('click', function () { run('redo'); });
 $('vault').addEventListener('click', openVault);
 $('open-vault').addEventListener('click', openFromVaultDialog);
 $('open-vault-go').addEventListener('click', openFromVault);
@@ -1783,7 +1796,7 @@ $('open-vault-number').addEventListener('keydown', function (e) {
 });
 $('vault-go').addEventListener('click', saveToVault);
 $('vault-part-type').addEventListener('change', partTypeChanged);
-$('zoom').addEventListener('change', function () { zoom = $('zoom').value; sizeSheet(); });
+$('zoom').addEventListener('change', function () { zoomTo($('zoom').value); });
 $('editor-window').addEventListener('change', function () {
   run('set_editor_window', {mode: $('editor-window').value});
 });
@@ -1910,7 +1923,6 @@ $('view-real-threads').addEventListener('change', function () {
   run('set_real_threads', {id: scene.selected_view, on: $('view-real-threads').checked});
 });
 $('delete-view').addEventListener('click', function () { run('delete_view', {id: scene.selected_view}); });
-$('preset').addEventListener('change', function () { run('set_view_preset', {preset: $('preset').value}); });
 $('apply-lines').addEventListener('click', function () {
   var opts = {min_line_mm: $('min-line').value, small_feature_mm: $('small-feature').value};
   if (String(scene.views.small_part_pct) !== $('small-part').value) opts.small_part_pct = $('small-part').value;
@@ -2808,7 +2820,7 @@ function noteOverlay(svg) {
 }
 
 function notePanel() {
-  $('note-tool').classList.toggle('on', !!noteTool && !noteTool.weld);
+  $('note-tool').classList.toggle('on', !!noteTool && !noteTool.weld && !noteTool.flag);
   $('weld-tool').classList.toggle('on', !!noteTool && !!noteTool.weld);
   var n = noteById(selNote);
   if (!n) { selNote = null; $('note-tools').hidden = true; return; }
@@ -2889,15 +2901,17 @@ function noteClick(svg, e) {
       var f = (scene.frames || []).filter(function (fr) { return at.x >= fr.x && at.x <= fr.x + fr.w && at.y >= fr.y && at.y <= fr.y + fr.h; })[0];
       if (f) { noteTool.tip = at; }      // on a view, not on a line: the leader ends on a face (a dot)
       else if (noteTool.weld) { say('Weld symbol: click the joint on a view.'); return; }
+      else if (noteTool.flag) { say('Click something on a view.'); return; }
       else { var p = at; noteStop(); rtOpen(null, p.x, p.y, null); return; }
     }
     noteTool.phase = 'text';
-    say(noteTool.weld ? 'Now click where the symbol goes.' : 'Now click where the note text goes.');
+    say(noteTool.weld ? 'Now click where the symbol goes.' : noteTool.flag ? 'Now click where the flag goes.' : 'Now click where the note text goes.');
     noteDraw();
     return;
   }
-  var tip = noteTool.tip, weld = noteTool.weld;
+  var tip = noteTool.tip, weld = noteTool.weld, flag = noteTool.flag;
   noteStop();
+  if (flag) { flagPlace(flag, at, tip); return; }
   if (weld) { weldOpen(null, at, tip); return; }
   rtOpen(null, at.x, at.y + 3, tip);
 }
@@ -3372,6 +3386,9 @@ function sheetMenu(svg, e) {
       add('Show ' + (o.name ? o.name + ' ' : '') + o.text, function () { run('part_dimensions', {id: o.id, axis: o.axis, at: o.at, hidden: false}); });
     });
     add('Break alignment', function () { run('break_link', {id: vid}); }, !(f.link && f.link.linked));
+    scene.sheets.forEach(function (s) {
+      if (s.id !== scene.sheet.id) add('Move to ' + (s.name || s.id), function () { toSheet([vid], s.id); });
+    });
     add('Delete view', function () { run('delete_view', {id: vid}); });
   } else {
     items.push('<div class="ctx-head">Sheet</div>');
@@ -3575,11 +3592,12 @@ $('new-rev').addEventListener('click', function () {
     if (info.blocked) { say(esc(info.reason)); return; }
     $('new-rev-letter').textContent = info.next;
     $('new-rev-by').value = info.by || '';
-    $('new-rev-desc').value = '';
+    $('new-rev-desc').value = info.next === 'A' ? 'Initial' : '';
+    $('new-rev-desc').disabled = info.next === 'A';      // rev A is always "Initial"
     $('new-rev-form').hidden = false;
     showTab('sheet', true);
     $('s-revs').open = true;
-    ($('new-rev-by').value ? $('new-rev-desc') : $('new-rev-by')).focus();
+    (!$('new-rev-by').value ? $('new-rev-by') : info.next === 'A' ? $('new-rev-ok') : $('new-rev-desc')).focus();
   }).catch(showError);
 });
 $('new-rev-cancel').addEventListener('click', function () { $('new-rev-form').hidden = true; tabBack(); });

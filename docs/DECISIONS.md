@@ -1069,8 +1069,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: the vault serves formats (switch the folder for the vault copy), or a customer format needs CHECKED.
 
 ## ADR-098: Corrections from Daniel: New Rev starts the rev-log row and the rev-marker tool; note flags point at things on their own sheet; tangent edges shown (2026-12-07, Daniel)
-- Status: Accepted. New Rev and the rev-marker tool are built (ADR-148, 2026-12-15). Not built yet: notes per sheet
-  (notes are one list for the whole drawing).
+- Status: Accepted. New Rev and the rev-marker tool are built (ADR-148, 2026-12-15). Notes per sheet: ADR-180 (2026-12-22).
 - Context: the SparkCAD system map, ADR-080 and ADR-081 said the rev table is filled from the vault's history, that
   note flags "point to the right note" and name another sheet, and (from ADR-078) that tangent edges are hidden by
   default. Daniel, 2026-12-07: "Rev log in drawing is NEVER filled from the vault history. ... Note flags never POINT
@@ -3175,6 +3174,22 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_background_views.py`.
 - Reopen if: engineers have PCs with under 16 GB memory (the worker holds about 3 GB for the AOI).
 
+## ADR-177: Views are arranged as in SOLIDWORKS: snap, line up, pick several, move to another sheet (2026-12-22, Claude Code, picks made overnight at Daniel's word)
+- Status: Accepted. Built: `drawing_editor/arrange.py`, `static/arrange.js`, `Session.redo`.
+- Context: views could only be moved one at a time and by eye, never to another sheet, and there was no redo or mouse zoom.
+  SOLIDWORKS has all of it (F1a: that makes it a yes).
+- Decision:
+  - A dragged view snaps to the middle or edge of another view, with a pink guide line. Alt turns snapping off.
+  - Ctrl or Shift and a click, a box drawn round things, or Ctrl+A picks several. They move, line up, spread and delete
+    together, in one undo step. The first one picked stays; a linked view moves only along its line.
+  - A view goes to another sheet by dropping it on the sheet's tab or with **Sheet** in Properties. What is tied to it and
+    the views linked to it go along; it lands clear of what is there.
+  - Arrow keys nudge 1 mm (10 with Shift). Ctrl+Y redoes. The wheel zooms at the pointer, the middle button pans, F fits.
+  - **New view** in the Views tab sets the display, quality and scale a view gets when it is placed. The pictures match it.
+- Rejected: a grid to snap to (nothing on a drawing sits on a grid).
+- Tests: `tests/test_arrange.py`.
+- Reopen if: none.
+
 ## ADR-178: New rev asks sparkCAD whether the last rev was approved (2026-12-22, Claude Code, pick made overnight at Daniel's word; completes ADR-148)
 
 - Where: `srdp_lifecycle/vault_client.py` `release_dates`, `drawing_editor/session.py` `_take_approvals`, `static/editor.js`.
@@ -3189,3 +3204,47 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   file); asking at every open (slower, and the drawing would change without a click).
 - Tests: `tests/test_new_rev_after_approval.py`, `tests/test_vault_client.py`.
 - Reopen if: sparkCAD's item list changes shape, or a rev is released without an approval date.
+
+## ADR-179: The first save starts the rev log and signs it with the sparkCAD user's initials (2026-12-22, Claude Code, from the staging test; completes ADR-082 and ADR-148)
+- Context: a new drawing went to the vault with an empty rev table, no DRAWN BY and an empty COMPANY box, and its dates came
+  in two styles.
+- Decision:
+  - **Save to vault** adds rev A, "Initial", today, when the log is empty. Later revs still need **New rev**.
+  - The initials are worked out from the signed-in person's sparkCAD name exactly as sparkCAD's approval stamp does it, so
+    both boxes match. A name that gives fewer than two letters is asked for; nothing is saved until then. This PC's own
+    setting counts only when nobody is signed in.
+  - Title block dates are yyyy-mm-dd, as the stamp prints them. The rev table keeps dd/mm/yy (the HB template's rule).
+  - COMPANY prints SPARK ROBOTIC until a logo or another name is set; a name cleared on purpose stays blank.
+- Tests: `tests/test_first_rev.py`, `tests/test_company_logo.py`.
+- Reopen if: sparkCAD changes how it makes initials.
+
+## ADR-180: Numbered notes belong to a sheet; a flag and its note are on the same one (2026-12-22, Claude Code; builds what ADR-098 left open)
+- Decision:
+  - A note may carry the sheet it is for. One without is a general note and prints on the sheet with the general notes, as
+    before; old drawings print the same. Each sheet numbers its own notes from 1. Automatic notes stay with the general ones.
+  - The **Notes** list in the Sheet tab shows this sheet's notes: type to add, clear to delete. The flag button beside a note
+    puts its number on a view: click the thing, then the place. The notes block finds free paper by itself and can be dragged.
+  - Deleting a note deletes its flags; deleting a sheet deletes its own notes. `check` warns when a flag's note is elsewhere.
+  - A balloon, flag or note that is picked shows a dot on its leader's tip. Dragging it moves the tip: onto another edge, or
+    for a balloon onto another part, whose item number it takes (ADR-100).
+- Rejected: one list per sheet in the file (older versions could not read it).
+- Tests: `tests/test_sheet_notes.py`.
+- Reopen if: none.
+
+## ADR-181: A tangent edge on the outline is drawn as outline (2026-12-22, Claude Code; "do what SOLIDWORKS does", 2026-12-21)
+- Context: seen edge-on, the flat side of a rounded box ends in a tangent edge, so part of the part's outline printed thin and
+  dashed (FH-201's flange), and vanished with tangent edges hidden.
+- Decision: a tangent edge with 80 percent or more of its visible length on the outline (part on one side, nothing on the
+  other) is a visible edge. The depth picture of the view decides. Wireframe is unchanged.
+- Tests: `tests/test_outline_and_layout.py`.
+- Reopen if: a template rule asks for thin outlines.
+
+## ADR-182: The first views share out the free width; every part gets a balloon where it shows (2026-12-22, Claude Code, from the staging test)
+- Decision:
+  - The views of a new drawing no longer sit against the left border: the free width is shared left of them, between them and
+    right of them. Scales and heights do not change, and the old places are kept when the new ones would touch something.
+  - A part the trimetric hides gets its balloon on the front, right or top view, at most eight a view. An assembly that hides
+    more than sixteen (a closed cabinet) is left to section and exploded views.
+  - Leaders keep clear of the view's SCALE text and of other balloons: balloons swap or move the shortest way.
+- Tests: `tests/test_outline_and_layout.py`.
+- Reopen if: none.

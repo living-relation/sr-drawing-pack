@@ -97,6 +97,12 @@ def default_quality(properties):
     preset = (properties or {}).get('view_preset')
     return check_preset(preset) if preset else DEFAULT_DISPLAY['quality']
 
+
+def new_view_display(properties):
+    """(style, quality) a new view starts at (ADR-177)."""
+    return (properties or {}).get('new_view_style') or DEFAULT_DISPLAY['style'], default_quality(properties)
+
+
 # Built on first use. Building it at import time loads vieweng.xq while that
 # module is still importing this package, which crashes a worker process.
 _ENGINES = None

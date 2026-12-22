@@ -25,7 +25,7 @@ from . import links
 AGENT_COMMANDS = ('agent_apply', 'agent_query', 'agent_render', 'agent_check')
 AGENT_READS = ('agent_query', 'agent_render', 'agent_check')
 MAX_BATCH = 200
-NOT_IN_A_BATCH = ('undo', 'save', 'save_as', 'open', 'load', 'save_to_vault', 'open_from_vault', 'sign_in',
+NOT_IN_A_BATCH = ('undo', 'redo', 'save', 'save_as', 'open', 'load', 'save_to_vault', 'open_from_vault', 'sign_in',
                   'export_pdf') + AGENT_COMMANDS
 
 
@@ -34,6 +34,11 @@ NOT_IN_A_BATCH = ('undo', 'save', 'save_as', 'open', 'load', 'save_to_vault', 'o
 SESSION_DOCS = {
     'drag_view': 'Move a view by dx, dy (mm); views linked to it follow their alignment. Args: id, dx, dy.',
     'delete_view': 'Delete a view. Args: id.',
+    'move_items': 'Move views, notes, balloons and marks together. Args: ids, dx, dy (mm).',
+    'delete_items': 'Delete several things in one step. Args: ids.',
+    'line_up': 'Line up with the first id, or spread three or more evenly. Args: ids, how (left, center, right, top, '
+               'middle, bottom, spread_h, spread_v).',
+    'views_to_sheet': 'Move views, with what is tied to them, to another sheet and show it. Args: ids, sheet.',
     'break_link': 'Break a projected view\'s alignment to its parent. Args: id.',
     'project_view': 'Project a new view off a view. Args: id, side (left, right, above, below).',
     'place_model_view': 'Place a standard or named model view (needs the Model views panel ready). Args: name, x, y.',
@@ -202,16 +207,17 @@ def _holes(ses):
     return out
 
 
-def _boxes(ses):
+def _boxes(ses, doc=None, sheet_id=None):
     """Every taken rectangle on the current sheet, (x0, y0, x1, y1, what): the title block, tolerance block and rev
     log (the same keep-outs the PDF check uses), views with their captions, dimensions, hole notes, balloons, rich
-    notes and BOM tables."""
+    notes and BOM tables. `doc`, `sheet_id`: another drawing dict or sheet than the open one."""
     from sheet2d.canvas import BOM_COLS, BOM_COLS_COMPACT
     from sheet2d.layoutcheck import caption_box, element_box, keepouts
     from sheet2d.model import DrawingDocument, _sheet_wh
     from sheet2d.richtext import note_box
-    doc = DrawingDocument.from_dict(copy.deepcopy(ses.doc))
-    index = [s.get('id') for s in doc.sheets].index(ses.sheet_id)
+    doc = DrawingDocument.from_dict(copy.deepcopy(doc if doc is not None else ses.doc))
+    sheet_id = sheet_id or ses.sheet_id
+    index = [s.get('id') for s in doc.sheets].index(sheet_id)
     sheet = doc.sheets[index]
     width, height = _sheet_wh(doc, sheet)
     out = [(r[0], r[1], r[2], r[3], name) for name, r in keepouts(doc, sheet, index, width, height)]
@@ -223,7 +229,7 @@ def _boxes(ses):
             except (KeyError, TypeError, ValueError):
                 box = None
         elif el.get('type') == 'notes':
-            box = _notes_box(doc, el)
+            box = _notes_box(doc, el, sheet)
         else:
             box = element_box(doc, el)
         if box:
@@ -233,14 +239,14 @@ def _boxes(ses):
             if cap:
                 out.append((cap[0], cap[1], cap[2], cap[3], 'caption of view %s' % el.get('id')))
     for seg in layout_bom(doc)['segments']:
-        if seg.get('sheet') != ses.sheet_id or not seg.get('rows'):
+        if seg.get('sheet') != sheet_id or not seg.get('rows'):
             continue
         table_w = sum(BOM_COLS_COMPACT if seg.get('anchor') == 'bottom_left' else BOM_COLS)
         out.append((seg['x1'] - table_w, seg['bottom'], seg['x1'], seg['ytop'], 'the BOM table'))
     return out
 
 
-def _notes_box(doc, el):
+def _notes_box(doc, el, sheet=None):
     """The general notes list's box, measured by drawing it the way the sheet does."""
     from sheet2d.canvas import Sheet, draw_notes
     from sheet2d.font import text_width_mm
@@ -249,7 +255,7 @@ def _notes_box(doc, el):
         x, y, width = float(el['x']), float(el['y']), float(el.get('width') or 136)
         h = float(el.get('text_h') or 2.6)
         sh = Sheet()
-        bottom = draw_notes(sh, x, y, notes_with_auto(doc), h=h, width=width)
+        bottom = draw_notes(sh, x, y, notes_with_auto(doc, sheet), h=h, width=width)
     except (KeyError, TypeError, ValueError):
         return None
     right = x + max([text_width_mm(line, it[4]) for it in sh.items if it[0] == 'tx'
@@ -257,11 +263,11 @@ def _notes_box(doc, el):
     return (x, bottom, max(right, x + 20.0), y)
 
 
-def _sheet_frame(ses):
+def _sheet_frame(ses, sheet_id=None):
     """(width, height), and the inside of the border (x0, y0, x1, y1) in sheet mm."""
     from sheet2d.model import FRAME_MARGIN, DrawingDocument, _sheet_wh
     doc = DrawingDocument.from_dict(ses.doc)
-    sheet = next(s for s in doc.sheets if s.get('id') == ses.sheet_id)
+    sheet = next(s for s in doc.sheets if s.get('id') == (sheet_id or ses.sheet_id))
     w, h = _sheet_wh(doc, sheet)
     m = FRAME_MARGIN
     return (float(w), float(h)), (m, m, float(w) - m, float(h) - m)

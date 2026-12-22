@@ -287,6 +287,16 @@ class HttpVault(object):
         self.user_info = {'id': answer['id'], 'email': answer.get('email') or ''}
         return dict(self.user_info)
 
+    def full_name(self):
+        """The signed-in user's name in the platform's own profile, '' when it has none or cannot be read."""
+        try:
+            rows = self._get_json('/rest/v1/profiles?select=full_name&id=eq.%s'
+                                  % urllib.parse.quote((self.user_info or self.whoami())['id']))
+        except VaultError:
+            return ''
+        row = rows[0] if isinstance(rows, list) and rows and isinstance(rows[0], dict) else {}
+        return str(row.get('full_name') or '')
+
     def access(self):
         """The signed-in user's sparkCAD level, decided by the server (ADR-128): 'engineer' when the platform's own
         Engineer check (is_app_admin for spark_cad, the one the vault's calls make) says yes, 'readonly' with any

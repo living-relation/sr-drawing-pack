@@ -220,10 +220,10 @@ GAP = 3.0
 HANG = 5.0              # a note's wrapped lines hang this far right of its number
 
 
-def _notes_height(doc, width):
+def _notes_height(doc, width, sheet=None):
     from .canvas import Sheet, draw_notes
     from .model import notes_with_auto
-    return -draw_notes(Sheet(), 0.0, 0.0, notes_with_auto(doc), width=width) + 1.0
+    return -draw_notes(Sheet(), 0.0, 0.0, notes_with_auto(doc, sheet), width=width) + 1.0
 
 
 def _taken(doc, index, sheet):
@@ -234,9 +234,9 @@ def _taken(doc, index, sheet):
     out = [rect for _name, rect in keepouts(doc, sheet, index, width, height)]
     for el in sheet.get('elements') or []:
         kind = el.get('type')
-        if kind == 'notes' and notes_with_auto(doc):
+        if kind == 'notes' and notes_with_auto(doc, sheet):
             w = float(el.get('width') or 136) + HANG
-            out.append((float(el['x']), float(el['y']) - _notes_height(doc, w - HANG), float(el['x']) + w, float(el['y'])))
+            out.append((float(el['x']), float(el['y']) - _notes_height(doc, w - HANG, sheet), float(el['x']) + w, float(el['y'])))
         elif kind == 'text_note':
             out.append(note_box(el))
         elif kind == 'balloon' and el.get('ax') is not None:
@@ -264,6 +264,17 @@ def _free(taken, width, height, w, h, top):
                 return x, y + h
             x = max(hit[2] + GAP + 0.01, x + 1.0)
     return None
+
+
+def notes_spot(doc, sheet):
+    """{x, y, width} of a free place for this sheet's notes block, else the part drawing's place, bottom left."""
+    index = next(i for i, s in enumerate(doc.sheets) if s is sheet)
+    taken, width, height = _taken(doc, index, sheet)
+    for w in NOTES_W:
+        spot = _free(taken, width, height, w + HANG, max(25.0, _notes_height(doc, w, sheet)), False)
+        if spot:
+            return {'x': round(spot[0], 3), 'y': round(spot[1], 3), 'width': float(w)}
+    return {'x': 14.0, 'y': 62.0, 'width': 128.0}
 
 
 def place_extras(doc, add_sheet):

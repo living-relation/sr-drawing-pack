@@ -120,7 +120,7 @@ def layout_balloons(view, tips, pattern, reverse, blockers, sheet, magnetic, rad
         placed.append((px, py, ax, ay, side))
         centers.append((px, py))
     if known:
-        placed = untangle(placed)
+        placed = off_bubbles(untangle(placed), clear)
     lines = []
     if magnetic and pattern != 'circular':
         lines = _magnetic_lines(placed)
@@ -276,6 +276,73 @@ def untangle(placed, passes=200):
                     swapped = True
         if not swapped:
             break
+    return placed
+
+
+def _through(p, q, r):
+    """True when the leader of p runs through the circle of radius r round balloon q."""
+    dx, dy = p[2] - p[0], p[3] - p[1]
+    t = max(0.0, min(1.0, ((q[0] - p[0]) * dx + (q[1] - p[1]) * dy) / ((dx * dx + dy * dy) or 1.0)))
+    return math.hypot(p[0] + t * dx - q[0], p[1] + t * dy - q[1]) < r
+
+
+def off_bubbles(placed, r, passes=20):
+    """Swap balloons while that leaves fewer leaders running through another balloon or across another leader."""
+    placed = list(placed)
+
+    def trouble(i, j):
+        bad = 0
+        for a in (i, j):
+            for k, o in enumerate(placed):
+                if k == a or (a == j and k == i):
+                    continue
+                p = placed[a]
+                bad += _through(p, o, r) + _through(o, p, r) + crosses(p[:2], p[2:4], o[:2], o[2:4])
+        return bad
+    for _pass in range(passes):
+        swapped = False
+        for i in range(len(placed)):
+            for j in range(i + 1, len(placed)):
+                before = trouble(i, j)
+                if not before:
+                    continue
+                a, b = placed[i], placed[j]
+                placed[i], placed[j] = (b[0], b[1], a[2], a[3], b[4]), (a[0], a[1], b[2], b[3], a[4])
+                if trouble(i, j) < before:
+                    swapped = True
+                else:
+                    placed[i], placed[j] = a, b
+        if not swapped:
+            break
+    return placed
+
+
+_SETTLE_OFFSETS = sorted(((2.0 * dx, 2.0 * dy) for dx in range(-30, 31) for dy in range(-30, 31) if dx or dy),
+                         key=lambda d: (d[0] * d[0] + d[1] * d[1], d))
+
+
+def settle(placed, text, blockers, sheet, clear):
+    """placed (x, y, ax, ay) with each balloon whose leader runs through the box `text` (the view's caption), another
+    balloon or another leader moved the shortest way to a place where it does none of that; one with no such place
+    stays."""
+    def bad(p, rest):
+        a, b = (p[0], p[1]), (p[2], p[3])
+        if text:
+            c = [(text[0], text[1]), (text[2], text[1]), (text[2], text[3]), (text[0], text[3])]
+            if any(crosses(a, b, c[i], c[(i + 1) % 4]) for i in range(4)):
+                return True
+        return any(_through(p, o, clear) or _through(o, p, clear) or crosses(a, b, o[:2], o[2:]) for o in rest)
+    placed = list(placed)
+    for i, p in enumerate(placed):
+        rest = placed[:i] + placed[i + 1:]
+        if not bad(p, rest):
+            continue
+        centers = [o[:2] for o in rest]
+        for dx, dy in _SETTLE_OFFSETS:
+            q = (p[0] + dx, p[1] + dy, p[2], p[3])
+            if _free(q[0], q[1], blockers, centers, sheet[0], sheet[1], clear) and not bad(q, rest):
+                placed[i] = q
+                break
     return placed
 
 
