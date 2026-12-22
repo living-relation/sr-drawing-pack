@@ -97,6 +97,25 @@ def test_delete_several_is_one_step_and_redo_brings_it_back():
     assert ses.command('redo') == {'redone': False}      # a new edit drops what could be redone
 
 
+def test_undo_and_redo_show_the_sheet_that_changed():
+    ses = Session(drawing())
+    first, second = [s['id'] for s in ses.doc['sheets']]
+    ses.command('delete_items', {'ids': ['iso']})
+    ses.command('set_sheet', {'sheet': second})
+    ses.command('undo')
+    assert ses.sheet_id == first
+    ses.command('set_sheet', {'sheet': second})
+    ses.command('redo')
+    assert ses.sheet_id == first
+    ses.command('add_sheet', {})
+    third = ses.sheet_id
+    ses.command('undo')
+    assert ses.sheet_id == second               # the added sheet went: the one in front of it
+    ses.command('set_sheet', {'sheet': first})
+    ses.command('redo')
+    assert ses.sheet_id == third
+
+
 def test_moving_to_a_sheet_shows_it():
     ses = Session(drawing())
     sid = ses.doc['sheets'][1]['id']
