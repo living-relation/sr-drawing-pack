@@ -80,7 +80,7 @@ def answered(state, answer):
     return {'phase': 'number', 'start': 0, 'numbers': numbers, 'materials': picked}
 
 
-SPLIT_WAIT_S = 180.0        # how long Fusion may take to save one new file
+SPLIT_WAIT_S = 60.0         # how long Fusion may take to save one new file (about 10 s each in work Fusion, 2026-12-22)
 
 
 def split_parts(records):

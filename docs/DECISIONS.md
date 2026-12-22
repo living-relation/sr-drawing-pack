@@ -3776,9 +3776,10 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Replaced and deleted (one path per result): ADR-184's path that saved inside parts as items of their own (the "Parts inside
   this file" list in the Save to vault window, the extra Fusion read per inside part, the "Saved from inside" check-in note).
   Kept: opening an item that was saved that way before still starts its first drawing.
-- Limits: a model made under wrong preferences but built right passes, and that is meant. Tried with stand-ins only, not in
-  Fusion; a Fusion older than November 2026 has no default-design-type preference and would be stopped at every save: checked in
-  the live trial before release. FH-200, the AOI and weldments with pieces inside are refused until split.
+- Limits: a model made under wrong preferences but built right passes, and that is meant. Tried in work Fusion 2707.1.38 on
+  2026-12-22: all three preferences exist there, were put back from wrong values and read back right; a Part design cannot hold
+  a second component at all; an Assembly and a Hybrid design with a part inside were refused with the right lines. A Fusion
+  older than November 2026 has no default-design-type preference and would be stopped at every save. FH-200, the AOI and weldments with pieces inside are refused until split.
 - Not built yet: the one-click split into linked files (K7a; trial on a copy of the AOI first); the same checks inside linked
   files (each is checked at its own save); the vault writing number, description and file name back into Fusion, with a block
   when Fusion refuses (thread "Fix part types in Save to vault").
@@ -3797,7 +3798,18 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - No: nothing changes; the drawing is made and Save to vault stays refused.
 - Never asked on a vault model that is not checked out to the engineer (ADR-203) or on a design never saved in Fusion.
 - The first failure stops the split and is listed with the drawing's number problems; what was split stays split. Fusion gets
-  180 s per new file.
+  60 s per new file.
 - Limits, known before the live trial: joints and references to the inside copy are expected to be lost; the question says so.
   Not known: whether the new file carries the part number and description, what a timeline design records, time on a big import.
-- Tests: `tests/test_split_inside_parts.py` (stand-ins). Live trial on a copy of the AOI before release.
+- Tried in work Fusion 2707.1.38 on 2026-12-22 (the split calls run by a script, not through the SR Drawing click):
+  - A scratch Assembly design with a sub-assembly, a part in it and a part placed twice (once hidden): all three became linked
+    files, about 10 s each; every placement kept its position and its shown or hidden state; the timeline stayed valid; the
+    design saved; Save to vault's check (ADR-213) then found nothing inside.
+  - The new file keeps the description but gets a new date-style Fusion part number: its vault number has to be written in its
+    own design (thread "Fix part types in Save to vault").
+  - NOT passed: on a Save As copy of the fuel hanger test assembly (an imported STEP, vault notes copied with it) no part's save
+    ever finished and nothing was changed. Cause not proven; suspected: the released lock (ADR-203) stops the save because the
+    copy reads as a vault model that is not checked out. Until this is settled the PR stays unmerged.
+  - The AOI test copy could not be used: its links into another project are broken, and Fusion then refuses to list the parts
+    (`allOccurrences` fails), which stops every read of such a file, not only the split.
+- Tests: `tests/test_split_inside_parts.py` (stand-ins).
