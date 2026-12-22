@@ -146,3 +146,19 @@ def test_a_time_stamp_fusion_made_up_is_no_maker_number():
     new = classify({'name': 'Plate', 'part_number': '2026-09-08-17-50-23-663'})     # a component made in Fusion
     assert new['source'] == 'made' and new['needs_number']
     assert not is_blank('2026-09-08_1', 'Plate')
+
+
+def test_a_number_fusion_dropped_comes_back_from_the_name():
+    """Closed without a save after a rename: the name kept PRT-0041, Fusion's Part Number went back to "LONG RAIL"."""
+    from srdp_lifecycle.part_numbers import bom_cells, classify, lost_numbers
+    rail = {'id': 'a', 'name': 'PRT-0041 RAIL, LONG', 'part_number': 'LONG RAIL', 'description': ''}
+    read = with_name_fields([rail])[0]
+    assert classify(read)['source'] == 'made' and not classify(read)['needs_number']
+    assert (bom_cells(read)['pn'], bom_cells(read)['desc'], bom_cells(read)['mfr']) == ('PRT-0041', 'RAIL, LONG', '')
+    assert lost_numbers([rail]) == {'a': 'PRT-0041'}                           # written into Fusion again
+    assert lost_numbers([dict(rail, is_linked=True)]) == {}                    # numbered in its own design
+    assert lost_numbers([dict(rail, part_number='PRT-0041')]) == {}
+    other = dict(rail, part_number='PRT-0050')                                 # two numbers of ours: said, never guessed
+    assert with_name_fields([other])[0]['part_number'] == 'PRT-0050' and lost_numbers([other]) == {}
+    bought = dict(rail, name='Rail', part_number='LONG RAIL')
+    assert classify(with_name_fields([bought])[0])['source'] == 'bought'

@@ -88,13 +88,23 @@ def with_name_fields(records):
         if parsed:
             rec['name_rev'] = parsed['rev']
             number = (rec.get('part_number') or '').strip()
-            if is_blank(number, rec.get('name')) or (number == parsed['pn'] and not is_vault_number(number)):
+            ours = is_vault_number(parsed['pn']) and not is_vault_number(number)       # the name keeps it when Fusion lost it
+            if is_blank(number, rec.get('name')) or ours or (number == parsed['pn'] and not is_vault_number(number)):
                 rec['part_number'] = parsed['pn']
                 rec['number_from_name'] = True
             if not (rec.get('description') or '').strip() and parsed['desc']:
                 rec['description'] = parsed['desc']
         out.append(rec)
     return out
+
+
+def lost_numbers(records):
+    """{component id: our number} for parts whose name still has it while Fusion's Part Number does not: Fusion drops a
+    number when the design is closed before it is saved (seen live 2026-12-22). Not a linked part: that is numbered in its
+    own design."""
+    return {rec['id']: named['part_number'] for rec, named in zip(records, with_name_fields(records))
+            if named.get('number_from_name') and is_vault_number(named['part_number']) and not rec.get('is_linked')
+            and (rec.get('part_number') or '').strip() != named['part_number']}
 
 
 def default_kind(is_root, has_children):

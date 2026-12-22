@@ -125,3 +125,20 @@ def test_the_silhouette_test_does_not_loop_every_screw():
     elapsed = time.perf_counter() - started
     assert keep.shape == (20000,)
     assert elapsed < 0.5
+
+
+def test_a_handle_in_front_of_a_screw_keeps_its_whole_edge(tmp_path):
+    """The AOI's handle lost a third of its lower edge: a screw inside the box lay behind it (ADR-196)."""
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    bar = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)), 4.0, 80.0).Shape()
+    wall = BRepPrimAPI_MakeBox(gp_Pnt(-120, 10, -90), 320.0, 3.0, 180.0).Shape()
+    screws = [(BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(x, 30, -4), gp_Dir(0, 1, 0)), 2.0, 3.0).Shape(), 'SHCS_M2x3')
+              for x in range(4, 80, 4)]
+    step = tmp_path / 'handle.step'
+    _write_named(str(step), [(bar, 'handle bar'), (wall, 'wall')] + screws)
+    for mode in ('exact', 'quick'):
+        views, _timing = get_engine('xq').project_views(('front',), step=str(step), mode=mode)
+        for z in (-4.0, 4.0):
+            seen = sum(abs(b[0] - a[0]) for line in views['front']['lines'] if line['kind'] == 'poly'
+                       for a, b in zip(line['pts'], line['pts'][1:]) if abs(a[1] - z) < 0.2 and abs(b[1] - z) < 0.2)
+            assert seen > 78.0, (mode, z, seen)
