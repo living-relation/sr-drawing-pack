@@ -373,6 +373,10 @@ class HttpVault(object):
                        timeout=self.upload_timeout, length=size)
         self._rpc('scad_file_stored', {'p_file': entry['file_id'], 'p_size': size, 'p_sha256': entry['sha256']})
 
+    def item_url(self, number):
+        """sparkCAD's page on this item, its Actions tab in front (ADR-170); '' without a number."""
+        return '%s/spark_cad/?%s' % (self.base_url, urllib.parse.urlencode({'item': number})) if number else ''
+
     def upload(self, package_folder, handover, _seen=None):
         """Save one package to sparkCAD: the vault checks the hand-over record and opens the item (new item, a new
         change, or a check-out), then each file it asks for is sent and the item is checked in. Then each made child

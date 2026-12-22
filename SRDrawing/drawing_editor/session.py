@@ -58,6 +58,7 @@ class Session(object):
         self.access = access
         self.work = work
         self.vault_client = None
+        self.open_web = None        # opens a web page on this PC; the editor's server sets it, a test never does
         self.step = step
         self.path = path
         self.out_dir = out_dir
@@ -810,8 +811,23 @@ class Session(object):
             raise ValueError('Not saved to the vault: %s' % e)
         except (package.PackageError, vault_client.VaultError) as e:
             raise ValueError('Not saved to the vault: %s' % e)
-        return {'vault': {'folder': res['folder'], 'message': res['message'] + note,
-                          'uploaded': res['upload'] is not None}}
+        out = {'folder': res['folder'], 'message': res['message'] + note, 'uploaded': res['upload'] is not None}
+        if out['uploaded']:
+            out.update(self._open_in_sparkcad(client, (res.get('handover') or {}).get('part_number')))
+        return {'vault': out}
+
+    def _open_in_sparkcad(self, client, number):
+        """ADR-170: after a save the work goes on in sparkCAD (checklist, Submit), so its page opens on the item by
+        itself. Returns the address for the window's own button and whether a browser took it. The save is done
+        either way, so a browser that does not open is never an error."""
+        url = client.item_url(number) if hasattr(client, 'item_url') else ''
+        if not url:
+            return {}
+        try:
+            opened = bool(self.open_web and self.open_web(url))
+        except Exception:  # noqa: BLE001 - the button in the window opens it
+            opened = False
+        return {'sparkcad_url': url, 'opened': opened}
 
     def _explode_pair(self, files):
         """ADR-136: the drawing's named explode states and the 3D copy they were made on go with Save to vault, so
