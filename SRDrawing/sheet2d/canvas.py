@@ -347,9 +347,12 @@ def bom_header_height(h, continued):
     return band
 
 
-def draw_bom(sh, rows, el, continued, cut=None):
+def draw_bom(sh, rows, el, continued, cut=None, up=False):
     """Draw one BOM segment. `rows` are already the rows that fit here. cut: a weldment's cut list columns
-    (`weldment.table`), printed instead of the BOM's."""
+    (`weldment.table`), printed instead of the BOM's. up: a parts list on top of the title block: the header row at
+    the bottom, the first row just above it and later rows stacked upward (ADR-221)."""
+    if up:
+        return _draw_bom_up(sh, rows, el, continued, cut)
     heads = cut[0] if cut else BOM_HEADS
     h = float(BOM_TEXT_MM if el.get('text_h') is None else el.get('text_h'))
     colw = el.get('colw')
@@ -385,6 +388,43 @@ def draw_bom(sh, rows, el, continued, cut=None):
     sh.pl([(x0, top), (x1, top), (x1, y), (x0, y)], 'tb', closed=True)
     sh.tables.append((x0, y, x1, top))
     return y
+
+
+def _draw_bom_up(sh, rows, el, continued, cut=None):
+    heads = cut[0] if cut else BOM_HEADS
+    h = float(BOM_TEXT_MM if el.get('text_h') is None else el.get('text_h'))
+    colw = el.get('colw')
+    colw = tuple(float(c) for c in (colw if colw and len(colw) == len(heads) else BOM_COLS))
+    x1 = float(el['x1'])
+    top = float(el['ytop'])
+    x0 = x1 - sum(colw)
+    rh = h * 2.1
+    cells = [cut[3](row) if cut else bom_row_cells(row) for row in rows]
+    sized = [bom_row_height(c, colw, h) for c in cells]
+    base = top - bom_header_height(h, continued) - sum(hh for hh, _w in sized)
+    xs = _edges(x0, colw)
+    y = base
+    sh.pl([(x0, y), (x1, y), (x1, y + rh * 1.2), (x0, y + rh * 1.2)], 'tb', closed=True)
+    for i, hd in enumerate(heads):
+        sh.txt((xs[i] + xs[i + 1]) / 2, y + rh * 0.6, hd, h=h, bold=True)
+    y += rh * 1.2
+    for hh, wrapped in sized:
+        sh.pl([(x0, y), (x1, y), (x1, y + hh), (x0, y + hh)], 'thin', closed=True)
+        for i, lines in enumerate(wrapped):
+            t = '\n'.join(lines)
+            if i < 2 or (cut and i > 3):
+                sh.txt((xs[i] + xs[i + 1]) / 2, y + hh / 2, t, h=h)
+            else:
+                sh.txt(xs[i] + 1, y + hh / 2, t, h=h, ha='left')
+        y += hh
+    for xx in xs[1:-1]:
+        sh.line((xx, base), (xx, y), 'thin')
+    if continued:
+        sh.pl([(x0, y), (x1, y), (x1, y + rh), (x0, y + rh)], 'tb', closed=True)
+        sh.txt((x0 + x1) / 2, y + rh / 2, 'CUT LIST (CONT.)' if cut else 'BILL OF MATERIALS (CONT.)', h=h, bold=True)
+    sh.pl([(x0, top), (x1, top), (x1, base), (x0, base)], 'tb', closed=True)
+    sh.tables.append((x0, base, x1, top))
+    return base
 
 
 def draw_notes(sh, x, y, notes, h=2.6, width=136):

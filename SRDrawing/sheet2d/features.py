@@ -14,7 +14,7 @@ Plain Python.
 """
 import math
 
-from .units import from_mm, primary_decimals, units_of
+from .units import from_mm, inch_places, primary_decimals, units_of
 
 COUNTERBORE = '⌴'   # ⌴ drawn by sheet2d.symbols
 COUNTERSINK = '⌵'   # ⌵ drawn by sheet2d.symbols
@@ -30,10 +30,11 @@ ISO_FINE = (0.2, 0.25, 0.35, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0)
 
 def num(value_mm, units, decimals=None):
     """A length printed in the drawing's units: in mm at most `decimals` (2) with trailing zeros dropped but never
-    fewer than one (50.0, as handbuilt-cad prints it; ADR-158), three decimals in inches (ASME)."""
+    fewer than one (50.0, as handbuilt-cad prints it; ADR-158); in inches the drawing's places (units.shown_units: 2, or 3 on
+    sheet metal and weldments; 3 when `units` is a plain 'in')."""
     v = round(from_mm(value_mm, units), 9)      # 3/16 in kept as mm comes back a hair under .1875 and would print .187
     if units_of(units) == 'in':
-        d = 3
+        d = inch_places(units)
         text = '%.*f' % (d, v)
         return text[1:] if text.startswith('0.') else text
     d = 2 if decimals is None else int(decimals)

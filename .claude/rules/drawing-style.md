@@ -77,6 +77,11 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
   ISO 13920 rows. Anything tighter goes on that dimension's own
   tolerance. Each dimension shows the default decimals or more or fewer, as the user sets it; hole tables per row or
   per table (ADR-038).
+- Inch drawings print 2 places; a sheet metal part and a weldment print 3; a dimension's own decimals win (ADR-221).
+- An assembly's BOM sits on top of the title block as a parts list (header at the bottom, item 1 above it, growing up) and
+  stops 25 mm under the rev log; the views keep clear of it (ADR-221).
+- One dimensioning method per drawing: a part's overall sizes are the far ordinate lines of its Dimensions sheet, not plain
+  dimensions on sheet 1 (ADR-221).
 - Part drawing's Dimensions sheet (ADR-160): named ordinates from each view's lower left 0,0, one callout per hole size,
   a hole table for 6 or more of a size, slots, OUTSIDE and INSIDE radii. Each distance once; nothing typed, only named.
 - Metric sizes never print as a bare whole number: `50.0`, not `50` (ADR-158).

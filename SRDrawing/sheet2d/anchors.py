@@ -997,7 +997,8 @@ def _overall_again(doc, el, old, new, scale, geom=None):
     ends = pick(out['p1'][cross], out['p2'][cross])
     el['offset'] = round((-1.0 if upright else 1.0) * (line + new_far - old_far - ends) * scale, 4) or el['offset']
     from .features import num
-    units = (doc.properties or {}).get('units') or 'mm'
+    from .units import shown_units
+    units = shown_units(doc.properties)
     decimals = 1 if (el.get('tol') or {}).get('kind') == 'ref' else 2      # as autodims.overall_dims prints them
     if el.get('value') == num(old[lo + 1] - old[lo], units, decimals):
         el['value'] = num(new[lo + 1] - new[lo], units, decimals)
