@@ -220,7 +220,7 @@ class _Created(adsk.core.CommandCreatedEventHandler):
                                               'to make a DRAFT drawing without numbers; the editor then asks you to '
                                               'sign in.' % ('%g' % vault_client.sign_in_hours(cfg)), 3, True)
                 inputs.addStringValueInput('user', 'sparkCAD email', '')
-                inputs.addStringValueInput('password', 'Vault password', '').isPassword = True
+                inputs.addStringValueInput('password', 'sparkCAD password', '').isPassword = True
             h = _Execute()
             cmd.execute.add(h)
             _handlers.append(h)
@@ -231,13 +231,17 @@ class _Created(adsk.core.CommandCreatedEventHandler):
 class _Execute(adsk.core.CommandEventHandler):
     def notify(self, args):
         try:
+            from srdp_lifecycle import vault_client
+            problem = vault_client.setup_problem(settings.settings_dir())
+            if problem:         # before the model is read: without sparkCAD the editor shows nothing (ADR-130, ADR-187)
+                _message(problem)
+                return
             note = info = ''
             inputs = args.command.commandInputs
             user = inputs.itemById('user')
             if user is not None:
                 password = inputs.itemById('password').value
                 if password:
-                    from srdp_lifecycle import vault_client
                     _cfg, client = _vault_config()
                     try:
                         client.login(user.value, password)

@@ -1,31 +1,108 @@
-# Install
+# Install SR Tools on a PC
 
-## Requirements
+This is the one install guide. It takes about 15 minutes, once per engineer and PC. One link in Fusion installs all
+four add-ins: SR Drawing, SR Export, SR BOM and SR Fastener.
 
-- Autodesk Fusion
-- This repository, cloned or downloaded to a folder you can keep on disk
+## What you need first
 
-## Add the add-in in Fusion
+| Need | Where it comes from |
+|---|---|
+| A 64-bit Windows PC with Autodesk Fusion installed and opened once | Autodesk |
+| An internet connection and about 1 GB of free disk space | the first drawing downloads about 200 MB |
+| Your platform login with sparkCAD **Engineer** access | the platform admin |
+| The file `vault.json`, which connects this PC to sparkCAD | the platform admin sends it to you; do not write it yourself |
 
-Fusion loads the add-in straight from the `SRDrawing` folder inside this clone (a Fusion link), not a copy and not a junction. A copied folder will not follow `git pull`.
+No GitHub account is needed. SR Tools itself needs no administrator rights; the Git installer may ask for them.
 
-To add it, in Fusion press **Shift+S**, click the **+** at the top of the Scripts and Add-Ins list, choose **Script or add-in from device**, and pick the `SRDrawing` folder in this clone. Then select **SR Drawing**, tick **Run on Startup**, and click **Run**.
+## 1. Install Git
 
-Do not also put a junction or a copy of `SRDrawing` in Fusion's `API\AddIns` folder. Fusion follows a junction to the clone and lists the add-in a second time, so it loads twice (seen 2026-11-30). To remove it, select it and use **Unlink**; the clone is not deleted. Agents follow [`skills/fusion-addin-install/SKILL.md`](../../skills/fusion-addin-install/SKILL.md) for every install, update or removal. After a later `git pull`, restart the add-in (**Stop**, then **Run**) or restart Fusion. An automatic updater (coming soon, in the workstation repo) will pull updates hourly and notify you to restart Fusion.
+Git is the program that downloads SR Tools and keeps it up to date. Click **Start**, type `cmd`, press Enter, and in the
+black window type:
 
-If Fusion does not list the add-in, confirm you pointed at `SRDrawing`, not the repo root.
+```
+winget install --id Git.Git -e
+```
 
-The first click on **SR Drawing** on a PC sets up SR Drawing's own Python for your Windows user (a few minutes, once;
-no admin rights). See [Usage](usage.md#which-python-builds-the-sheet-one-time-setup-per-pc).
+If it asks to accept its terms, type `Y`. If Windows does not know `winget`, use the installer from [git-scm.com](https://git-scm.com/install/windows) and keep
+every default. Then **close the black window**; a window that was already open does not see Git.
 
+## 2. Download SR Tools
 
-The add-in has one button, **SR Drawing** (ADR-072). It goes in one place only: the **SR Tools** tab in the Design workspace. Each button has its own panel on that tab, named after the button, so the name shows under the icon. Nothing is placed anywhere while the add-in is not running; stopping the add-in removes its buttons, and the SR Tools tab goes away when no SR add-in is running. No other panel, tab or toolbar gets a button. Older versions also put buttons on the Add-Ins, Make and Insert panels and read a `panels.json` setting; both are gone, and an old `panels.json` file is ignored.
+Open a new `cmd` window and type these lines one at a time:
+
+```
+mkdir "%USERPROFILE%\Projects"
+cd /d "%USERPROFILE%\Projects"
+git clone https://github.com/living-relation/sr-tools.git
+```
+
+"A subdirectory or file already exists" after the first line is fine. You now have the folder `Projects\sr-tools` in your
+user folder. Keep it there: Fusion runs SR Tools from it.
+
+Do not use GitHub's **Download ZIP**, do not copy the folder from another PC, and do not put it inside OneDrive. A zip or
+a copy cannot update itself.
+
+## 3. Connect the PC to sparkCAD
+
+```
+mkdir "%APPDATA%\SRDrawing"
+explorer "%APPDATA%\SRDrawing"
+```
+
+The second line opens the folder. Put the `vault.json` you were sent in it. The name must be exactly `vault.json`, not
+`vault.json.txt` (File Explorer: **View > Show > File name extensions** shows the full name).
+
+## 4. Add SR Drawing in Fusion
+
+1. Start Fusion. If it was open while you installed Git, close it and start it again.
+2. Press **Shift+S** (or **Utilities > Add-Ins > Scripts and Add-Ins**).
+3. Click **+** at the top of the list and choose **Script or add-in from device**.
+4. Pick the `SRDrawing` folder inside `Projects\sr-tools`, not `sr-tools` itself.
+5. In the **SRDrawing** row, tick **Run on Startup** and click **Run**.
+
+SR Drawing adds and starts the other three by itself. Never add those yourself, and never copy or link a folder into
+Fusion's `API\AddIns` folder: the add-in would load twice.
+
+## 5. Check that it works
+
+1. In the Design workspace there is an **SR Tools** tab with four buttons: SR BOM, SR Drawing, SR Export, SR Fastener.
+2. Open a design with a body and click **SR Drawing**. Sign in with your sparkCAD email and password.
+3. The first time, Fusion says SR Drawing is setting up its own Python. Click OK. It takes from under a minute to a few
+   minutes; Fusion stays free to use.
+4. The drawing editor opens by itself in your web browser with the drawing in it.
+
+## Updates
+
+Nothing to do. SR Tools downloads new versions while Fusion is open and switches to them after Fusion and the drawing
+editor are closed (ADR-159). To update at once: close Fusion and double-click `pull.cmd` in the `sr-tools` folder.
+
+## When something is wrong
+
+| What you see | What to do |
+|---|---|
+| "This PC is not connected to sparkCAD yet" | Step 3: `vault.json` is missing or has the wrong name. The message shows the folder. |
+| "`vault.json` cannot be read" or "does not hold the sparkCAD connection" | Ask the platform admin for a new copy of the file. |
+| "Git is not installed on this PC" | Step 1, then restart Fusion. |
+| "This copy was downloaded as a zip or copied" | See [Moving from a zip or a copied folder](#moving-from-a-zip-or-a-copied-folder). |
+| "The drawing editor is for sparkCAD Engineers" or "no sparkCAD access" | Your login works but needs Engineer access. Ask the platform admin. |
+| SR Drawing is not in Fusion's list, or Fusion refuses the folder | You picked `sr-tools`. Pick the `SRDrawing` folder inside it. |
+| No SR Tools tab | Switch to the Design workspace. Then Shift+S: **SRDrawing** must be running. |
+| The editor opens with empty views | The first-time setup failed, usually no internet. **Drawing checks** says why; click SR Drawing again to retry. On a company network, IT must allow `github.com`, `*.githubusercontent.com`, `pypi.org` and `files.pythonhosted.org`. The log is `%LOCALAPPDATA%\SRDrawing\python\setup.log`. |
+
+### Moving from a zip or a copied folder
+
+1. In Fusion press **Shift+S**, select **SRDrawing**, click **Stop**, then **Unlink** (the broken paper clip). Do the same
+   for SRExport, SRBom and SRFastener if they are listed.
+2. Do steps 1, 2 and 4 above. If the old folder is already named `Projects\sr-tools`, rename it first.
+3. When the SR Tools tab works again, the old folder can be deleted.
 
 ## Uninstall
 
-In the same Scripts and Add-Ins dialog, select **SR Drawing**, click **Stop**, then then **Unlink** it (the broken paper-clip button). The clone is not deleted. Settings in `%APPDATA%\SRDrawing\` and SR Drawing's own Python in `%LOCALAPPDATA%\SRDrawing\python` are left
-in place unless you delete them yourself.
+In the same Scripts and Add-Ins window, select **SRDrawing**, click **Stop**, then **Unlink** (the broken paper clip). Do
+the same for the other three. The `sr-tools` folder, the settings in `%APPDATA%\SRDrawing` and SR Drawing's own Python in
+`%LOCALAPPDATA%\SRDrawing` stay until you delete them.
 
 ## Next
 
-See [Usage](usage.md) after the add-in is installed.
+[Usage](usage.md). Agents follow
+[`skills/fusion-addin-install/SKILL.md`](../../skills/fusion-addin-install/SKILL.md) for every install, update or removal.

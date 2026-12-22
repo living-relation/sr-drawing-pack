@@ -6,10 +6,11 @@ description: >-
 # Install the SR Drawing add-in (one way, every PC)
 
 One SR Tools package (ADR-138): SR Export, SR BOM and SR Fastener ship in this clone beside SR Drawing. Only
-`SRDrawing` is linked; SR Drawing adds and runs the other three itself (`SRDrawing/bundle.py`). User-facing steps: [README](../../README.md#how-this-add-in-is-installed), full steps: [docs/engine/ADDIN-README.md](../../docs/engine/ADDIN-README.md).
+`SRDrawing` is linked; SR Drawing adds and runs the other three itself (`SRDrawing/bundle.py`). User-facing steps: [docs/engine/install.md](../../docs/engine/install.md).
 
 ## The method
 Fusion loads `SRDrawing` straight from this repo's clone through ONE Fusion link. No junction, no copy.
+- Needs Git, the clone (never a zip or a copy), and the admin's `vault.json` in `%APPDATA%\SRDrawing` (ADR-187).
 - Clone: `<Projects>\active\sr-tools`. The folder Fusion loads: `<Projects>\active\sr-tools\SRDrawing` (the one with
   `SRDrawing.manifest`), never the repo root.
 - Person: Fusion > Shift+S > **+** > **Script or add-in from device** > pick the `SRDrawing` folder > select
@@ -32,14 +33,14 @@ Fusion loads `SRDrawing` straight from this repo's clone through ONE Fusion link
 - `%APPDATA%\Autodesk\Autodesk Fusion 360\<userid>\JSLoadedScriptsinfo` for EVERY `<userid>` folder: entries
   for `SRDrawing` (path, `isRemoved`, `runOnStartup`).
 - `%APPDATA%\Autodesk\ApplicationPlugins` and `%APPDATA%\Autodesk\FusionAddins`.
-- Expected: exactly one entry for `SRDrawing`, pointing at the clone. Anything else: back up, then fix.
+- Expected: exactly one entry for `SRDrawing`, pointing at the clone. Anything else: note what is there in your report, then fix it.
 
 ## 2. Rules for any change
 - Take the machine's `fusion-desktop` lock (workstation `app-lock.ps1` acquire / checkin / release).
 - Edit `JSLoadedScriptsinfo` only with Fusion closed. Close Fusion only if no documents are open; if any are
   open, stop and report.
 - Never open, close or save user documents; never call the add-in's `stop()` / `run()`.
-- Back up first to `<Projects>\_archive\YYYY-MM-DD\<task>\` (the load list plus a list of junctions).
+- No backup copies (Daniel, D-2026-12-08-no-backups): put the entries you change or remove in your report instead.
 - Write the JSON as UTF-8 without BOM (`[IO.File]::WriteAllText`).
 - Remove a junction with `[IO.Directory]::Delete(path, $false)` or `rmdir` without `/s`. Never
   `Remove-Item -Recurse` on a junction: it deletes the clone's files.

@@ -16,7 +16,8 @@ It is part of the Spark Robotic (SR-) tool set for Fusion. Its button sits on th
 
 ## Requirements
 
-- Autodesk Fusion (the add-in was written against Fusion 360 v2703 and later)
+- Autodesk Fusion (the add-in was written against Fusion 360 v2703 and later), Git, a sparkCAD Engineer login and
+  `vault.json`: see [Install](install.md)
 
 ## Sheet editor library
 

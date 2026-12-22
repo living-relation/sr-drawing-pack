@@ -159,6 +159,38 @@ def test_no_online_vault_set_up_means_no_editing():
         gate.check('drag_view')
 
 
+GOOD = b'{"mode": "http", "url": "https://iap.example", "api_key": "k"}'
+
+
+@pytest.mark.parametrize('name, content, says', [
+    (None, b'', 'is missing'),
+    ('vault.json.txt', GOOD, 'Rename it'),
+    ('vault.json', b'{"mode": "http", ', 'cannot be read'),
+    ('vault.json', b'{"mode": "off"}', 'does not hold'),
+    ('vault.json', GOOD, ''),
+    ('vault.json', b'\xef\xbb\xbf' + GOOD, ''),         # as Notepad and PowerShell save it
+])
+def test_a_new_pc_is_told_what_is_wrong_with_vault_json_and_where_it_goes(tmp_path, monkeypatch, name, content, says):
+    monkeypatch.setenv('APPDATA', str(tmp_path))
+    folder = tmp_path / 'SRDrawing'
+    folder.mkdir()
+    if name:
+        (folder / name).write_bytes(content)
+    problem = vc.setup_problem(str(folder))
+    state = acc.from_settings().state()
+    if not says:
+        assert problem == '' and state['level'] == acc.SIGNED_OUT and state['can_sign_in']
+        return
+    assert says in problem and str(folder) in problem
+    assert state['level'] == acc.UNSET and state['message'] == problem
+
+
+def test_the_fusion_click_stops_with_that_message_before_reading_the_model():
+    src = open(os.path.join(os.path.dirname(vc.__file__), '..', 'SRDrawing.py'), encoding='utf-8').read()
+    click = src[src.index('class _Execute'):src.index('class _Step')]
+    assert click.index('setup_problem') < click.index('return') < click.index('begin(note, info)')
+
+
 # ---- the editor window ----
 def _post(url, command, args=None):
     req = urllib.request.Request(url + 'api/command', data=json.dumps({'command': command, 'args': args or {}}).encode(),
