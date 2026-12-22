@@ -158,6 +158,44 @@ def test_auto_part_numbers_without_vault_carries_on_and_flags_it():
     assert lf.components_by_id(design)['b'].partNumber == 'Bracket'
 
 
+def test_an_old_number_in_the_name_is_told_to_the_vault(tmp_path):
+    """ADR-217: "FH-201 Flange" takes PRT-0001 and sparkCAD keeps FH-201 as its old number; a plain name tells nothing."""
+    from srdp_lifecycle import part_numbers
+    recs = part_numbers.with_name_fields([
+        {'id': 'r', 'name': 'Frame', 'part_number': 'Frame', 'is_root': True, 'has_children': True},
+        {'id': 'f', 'name': 'FH-201 Flange', 'part_number': 'FH-201 Flange'},
+        {'id': 'p', 'name': 'Plate', 'part_number': 'Plate'}])
+    vault = FakeVault(str(tmp_path))
+    res = flow.auto_part_numbers(recs, vault, 'dan', lambda n: [])
+    assert res['numbers'] == {'r': 'ASY-0001', 'f': 'PRT-0001', 'p': 'PRT-0002'}
+    assert vault.old_numbers() == {'PRT-0001': ['FH-201']}
+    # A part that takes no new number tells nothing more.
+    flow.note_old_numbers(vault, recs, {})
+    assert vault.old_numbers() == {'PRT-0001': ['FH-201']}
+    assert flow.note_old_numbers(vault, recs, {'f': 'PRT-0001', 'p': 'PRT-0002'}) == ['FH-201']        # told again: one copy
+    assert vault.old_numbers() == {'PRT-0001': ['FH-201']}
+
+
+def test_a_vault_without_old_numbers_does_not_stop_the_numbering(tmp_path):
+    from srdp_lifecycle import part_numbers
+    from srdp_lifecycle.vault_client import HttpVault
+
+    class OldServer(FakeVault):
+        note_old_number = None                                  # an older stand-in: no such call
+    recs = part_numbers.with_name_fields([{'id': 'f', 'name': 'FH-201 Flange', 'part_number': 'FH-201 Flange'}])
+    assert flow.auto_part_numbers(recs, OldServer(str(tmp_path)), 'dan', lambda n: [])['numbers'] == {'f': 'PRT-0001'}
+
+    client = HttpVault('https://vault.invalid')
+    asked = []
+
+    def refuse(name, args):
+        asked.append((name, args))
+        raise VaultRefused('the vault refused (HTTP 404)', 404, 'PGRST202')
+    client._rpc = refuse
+    assert client.note_old_number('PRT-0001', 'FH-201') is False
+    assert asked == [('scad_note_old_number', {'p_vault_id': 'PRT-0001', 'p_number': 'FH-201'})]
+
+
 class RefusesPrt(FakeVault):
     def reserve(self, kind, count, user):
         if kind == 'PRT':

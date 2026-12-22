@@ -37,7 +37,8 @@ def auto_part_numbers(records, client, user, write_numbers=None, design_id=''):
     Never raises for vault trouble: with no vault, a failed login or a short answer nothing is written and the
     reason comes back in 'vault_note', for the editor to show (with any numbers already taken for earlier kinds,
     refusal_note). Linked components use up no number. A part of the Fusion file `design_id` that was given a number
-    before gets the same one again, whether or not the design was saved with it (ADR-207)."""
+    before gets the same one again, whether or not the design was saved with it (ADR-207). An old number in a part's
+    name is told to the vault as that part's old number (ADR-217)."""
     rows = part_numbers.plan(records)
     problems = [(r['name'], LINKED_PROBLEM) for r in rows if r.get('is_linked')]
     rows = [r for r in rows if not r.get('is_linked')]
@@ -47,6 +48,7 @@ def auto_part_numbers(records, client, user, write_numbers=None, design_id=''):
     given = existing.numbers(design_id)
     numbers = {r['id']: given[r['id']] for r in rows
                if part_numbers.kind_of_number(given.get(r['id'])) == r['kind'] and given[r['id']] not in in_use}
+    named = rows
     rows = [r for r in rows if r['id'] not in numbers]
     try:
         taken = part_numbers.request_numbers(rows, client, user) if rows else {}
@@ -55,8 +57,23 @@ def auto_part_numbers(records, client, user, write_numbers=None, design_id=''):
         return {'numbers': {}, 'problems': problems, 'vault_note': refusal_note(e, rows, kept=bool(design_id))}
     existing.keep_numbers(design_id, taken)
     numbers.update(taken)
+    note_old_numbers(client, named, numbers)
     problems += list(write_numbers(numbers) or []) if write_numbers else []
     return {'numbers': numbers, 'problems': problems, 'vault_note': ''}
+
+
+def note_old_numbers(client, rows, numbers):
+    """A part named by an old number of ours ("FH-201") keeps that number in sparkCAD as an old number when it takes its
+    vault number, so a search for it still finds the part (ADR-217). Told again on every click until Fusion holds the
+    new number; the vault keeps one copy. Never stops the drawing: [old numbers noted]."""
+    note = getattr(client, 'note_old_number', None)
+    told = []
+    for r in rows:
+        old = (r.get('part_number') or '').strip()
+        if note and r.get('number_from_name') and old and not part_numbers.is_vault_number(old) and numbers.get(r['id']):
+            if note(numbers[r['id']], old):
+                told.append(old)
+    return told
 
 
 def refusal_note(error, rows, kept=False):
