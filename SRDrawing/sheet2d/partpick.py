@@ -251,16 +251,30 @@ def bubble_spot(step, doc, el, x, y, radius=5.2, taken=(), blocked=(), bounds=No
         return any(_through(mine, o, radius + 1.0) or _through(o, mine, radius + 1.0)
                    or crosses(mine[:2], mine[2:], o[:2], o[2:]) for o in leaders)
 
+    from .detail import boundary_center
+    marks = [boundary_center(e['detail']) for sh in doc.sheets for e in sh.get('elements') or []
+             if e.get('kind') == 'detail' and e.get('detail') and e.get('parent') == el['id']]
+
+    def on_mark(bx, by):
+        """True when the bubble would lie on the circle that marks a detail on this view, or on its letter."""
+        for cx, cy, r in marks:
+            if abs(math.hypot(bx - cx, by - cy) - r) < radius + 1.0:
+                return True
+            out = (r + 8.0) * math.cos(math.pi / 4)
+            if math.hypot(bx - cx - out, by - cy - out) < radius + 3.0:
+                return True
+        return False
+
     # The shortest leader wins, and each degree turned away from straight out counts as 0.2 mm more.
     best = None
-    for turn in (0, 25, -25, 50, -50, 75, -75, 100, -100, 135, -135, 180):
+    for turn in [0] + [sign * a for a in range(10, 180, 10) for sign in (1, -1)] + [180]:
         a = math.radians(turn)
         ex, ey = dx * math.cos(a) - dy * math.sin(a), dx * math.sin(a) + dy * math.cos(a)
         for k in range(8, reach):
             if best and k + abs(turn) * 0.2 >= best[0]:
                 break
             bx, by = x + ex * k, y + ey * k
-            if covers_part(bx, by):
+            if covers_part(bx, by) or on_mark(bx, by):
                 continue
             if any((bx - tx) ** 2 + (by - ty) ** 2 < (radius + tr + 1.0) ** 2 for tx, ty, tr in taken):
                 continue

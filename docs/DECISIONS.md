@@ -3338,7 +3338,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     points inside the detail's boundary count, and the bubble stands outside it.
   - **Automatic balloons:** a leader that would run over another view, a dimension or a table moves to the free place
     nearest its tip. That place may be a white corner of its own view's rectangle, outside the outline of the lines.
-  - **A new balloon by click** keeps its bubble and leader off the balloons and leaders already on the view's sheet.
+  - **A new balloon by click** keeps its bubble and leader off the balloons and leaders already on the view's sheet,
+    and its bubble off the circle that marks a detail. It takes the shortest leader left.
   - **A detail's outline** is drawn where its lines are cut. It was 1 mm smaller, so lines stuck out past it.
 - Rejected: balloons linked by the parent view only (a part may show in the section and not in the parent).
 - Tests: `tests/test_part_balloons.py`, `tests/test_outline_and_layout.py`.

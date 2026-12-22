@@ -240,3 +240,20 @@ def test_the_detail_outline_is_where_its_lines_end():
     d = {'boundary': 'circle', 'cx': 50.0, 'cy': 50.0, 'r': 14.0}
     draw_detail_outline(paper, d, {'x': 100.0, 'y': 100.0, 'w': 56.0, 'h': 56.0}, 2.0)
     assert max(p[0] for p in paper.pts) == pytest.approx(156.0)
+
+
+def test_a_balloon_keeps_off_the_circle_that_marks_a_detail(boxes, tmp_path, monkeypatch):
+    from sheet2d.model import DrawingDocument, find_element
+    from sheet2d.partpick import bubble_spot
+    ses = _session(boxes, tmp_path, monkeypatch)
+    made = _made_section(ses, [(-5, 25), (85, 25)])
+    x, y = _spot(ses, made['id'], (25, 25, 20))
+    doc = DrawingDocument.from_dict(ses.doc)
+    sheet, view = find_element(doc, made['id'])
+    bx, by = bubble_spot(ses.step, doc, view, x, y)
+    r = ((bx - x) ** 2 + (by - y) ** 2) ** 0.5                  # a mark that runs right through that bubble
+    sheet['elements'].append({'id': 'mark1', 'type': 'view', 'kind': 'detail', 'parent': made['id'], 'letter': 'B',
+                              'x': 300.0, 'y': 150.0, 'w': 40.0, 'h': 40.0,
+                              'detail': {'boundary': 'circle', 'cx': x, 'cy': y, 'r': r}})
+    bx, by = bubble_spot(ses.step, doc, view, x, y)
+    assert abs(((bx - x) ** 2 + (by - y) ** 2) ** 0.5 - r) >= 6.2
