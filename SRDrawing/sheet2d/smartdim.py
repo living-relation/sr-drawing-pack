@@ -122,8 +122,9 @@ def _recognise(doc, place, hit, feats=None):
 
 
 def _units(doc):
-    from .units import units_of
-    return units_of(doc.properties.get('units'))
+    from .units import shown_units, units_of
+    units = shown_units(doc.properties)
+    return units if units_of(units) == 'in' else units_of(units)
 
 
 def _offset_through(orient, p1, p2, at):

@@ -7,7 +7,7 @@ from sheet2d.commands import execute
 from . import links
 
 # What can be moved together with views: these stand at x, y; a tied leader tip stays on its edge.
-MOVES = ('balloon', 'text_note', 'note_flag', 'rev_mark', 'weld', 'notes', 'weld_key')
+MOVES = ('balloon', 'text_note', 'note_flag', 'rev_mark', 'weld', 'notes', 'weld_key', 'weld_table')
 DELETES = {'balloon': 'delete_balloon', 'text_note': 'delete_text_note', 'dim': 'delete_dimension',
            'hole': 'delete_hole_callout', 'weld': 'delete_weld', 'rev_mark': 'delete_rev_mark',
            'note_flag': 'delete_note_flag'}

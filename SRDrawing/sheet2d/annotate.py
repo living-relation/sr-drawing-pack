@@ -27,6 +27,7 @@ import math
 import re
 
 from . import processes as P
+from .units import shown_units
 
 VIEW_KINDS = ('standard', 'detail', 'section', 'auxiliary', 'exploded', 'flat')
 
@@ -602,7 +603,7 @@ def hole_callout_lines(el, hole_tol, props=None):
     if el.get('feature'):
         # Recognised from the model by the smart dimension tool (ADR-135): the ISO note of that hole.
         from .features import hole_note
-        lines = hole_note(el['feature'], (props or {}).get('units') or 'mm', count, size_tol, props)
+        lines = hole_note(el['feature'], shown_units(props), count, size_tol, props)
     elif thread:
         tap = el.get('tap_drill')
         if tap not in (None, ''):

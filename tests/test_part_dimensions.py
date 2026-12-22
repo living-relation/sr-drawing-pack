@@ -8,6 +8,8 @@ import pytest
 from sheet2d import partdims as P
 from sheet2d.commands import execute
 from sheet2d.model import DrawingDocument
+from sheet2d.render import render_sheets
+from sheet2d.symbols import line_width
 from sheet2d.viewsheet import register_view_geometry
 
 LINE = {'kind': 'poly', 'style': 'vis'}
@@ -33,7 +35,7 @@ SLOT = {'w': 6.0, 'a': (80.0, 40.0), 'b': (92.0, 40.0)}
 ROUNDS = [_cyl(80.0, 40.0, 3.0, True), _cyl(92.0, 40.0, 3.0, True), _cyl(60.0, 30.0, 9.0, False, True)]
 
 
-def _drawing(tag, holes=HOLES, rounds=ROUNDS, units='mm', step_x=45.0, projection=None):
+def _drawing(tag, holes=HOLES, rounds=ROUNDS, units='mm', step_x=45.0, projection=None, overall=False):
     """A 120 x 60 x 20 plate: a 10 high step from x = step_x on, holes, a slot and an 18 mm boss round one hole."""
     top = _box(0, 0, 120, 60) + [dict(LINE, pts=[(step_x, 0), (step_x, 60)])]
     top += [{'kind': 'circle', 'c': (h['center'][0], h['center'][1]), 'r': h['dia'] / 2, 'style': 'vis'} for h in holes]
@@ -57,7 +59,8 @@ def _drawing(tag, holes=HOLES, rounds=ROUNDS, units='mm', step_x=45.0, projectio
                                                                'lines': lines})
         doc = execute(doc, 'place_view', {'sheet': 's1', 'id': 'v_' + name, 'x': at[0], 'y': at[1], 'w': w, 'h': h,
                                           'geom': key, 'label': name.upper()})['document']
-    return execute(doc, 'part_dimensions', {'features': {'holes': holes, 'threads': []}, 'rounds': rounds})['document']
+    return execute(doc, 'part_dimensions', {'features': {'holes': holes, 'threads': []}, 'rounds': rounds,
+                                            'overall': overall})['document']
 
 
 def _sheet(doc):
@@ -100,8 +103,8 @@ def test_each_distance_is_named_and_given_once():
 def test_callouts_print_the_drawings_units():
     assert sorted(map(tuple, _callouts(_drawing('mm')))) == [('2X ⌀6.6 THRU',), ('⌀10.0 THRU',)]
     doc = _drawing('in', units='in')
-    assert sorted(map(tuple, _callouts(doc))) == [('2X ⌀.260 THRU',), ('⌀.394 THRU',)]
-    assert _ords(doc)['front.v'] == ['EDGE .394', 'EDGE .787', 'TOP (.945)']
+    assert sorted(map(tuple, _callouts(doc))) == [('2X ⌀.26 THRU',), ('⌀.39 THRU',)]         # 2 places (ADR-221)
+    assert _ords(doc)['front.v'] == ['EDGE .39', 'EDGE .79', 'TOP (.94)']
 
 
 def test_slot_boss_and_corner_radii_notes():
@@ -132,8 +135,12 @@ def test_six_of_one_size_go_to_a_hole_table():
     assert 'HOLE 100.0' not in _ords(doc)['top.u'] and 'HOLE 20.0' in _ords(doc)['top.u']
     d = DrawingDocument.from_dict(doc)
     (table,) = P._tables(d, d.sheets[1], P._sheet_parts(d, d.sheets[1]))
-    assert table['title'] == 'HOLE TABLE, TOP VIEW' and table['sizes'] == ['A1 - A6: ⌀4.0 THRU']
-    assert table['cols'][0][0] == ['A1', '100.0', '15.0'] and table['cols'][0][1] == ['A2', '10.0', '50.0']
+    assert table['title'] == 'HOLE TABLE, TOP VIEW' and 'sizes' not in table       # no size lines under the table
+    # every row carries its own SIZE, the hole's full callout (ADR-221, handbuilt-cad DRAWING-RULES 52)
+    assert table['cols'][0][0] == ['A1', '100.0', '15.0', '⌀4.0 THRU']
+    assert table['cols'][0][1] == ['A2', '10.0', '50.0', '⌀4.0 THRU']
+    texts = [i[3] for i in render_sheets(d)[1].items if i[0] == 'tx']
+    assert 'SIZE' in texts and texts.count('⌀4.0 THRU') >= 6
 
 
 def test_long_hole_tables_flow_into_columns_and_tags_stay_apart():
@@ -145,7 +152,9 @@ def test_long_hole_tables_flow_into_columns_and_tags_stay_apart():
     (table,) = P._tables(d, d.sheets[1], parts)
     assert len(table['cols']) == 2 and sum(map(len, table['cols'])) == len(many)
     assert all(P.AREA[1] - 1.0 <= b[1] and b[2] <= P.AREA[2] + 2.0 for b in table['boxes'])
-    assert table['at'][1][0] - table['at'][0][0] == P.TABLE_W
+    assert abs(table['at'][1][0] - table['at'][0][0] - P.TABLE_W - table['size_w']) < 1e-6
+    longest = max(line_width(r[3], 2.2) for rows in table['cols'] for r in rows)
+    assert table['size_w'] >= longest + 3.0 - 1e-6           # the column is as wide as its longest callout
     assert not any('covers a view' in w for w in P.warnings(d))         # the view made room for both columns
     from sheet2d.font import text_width_mm
     boxes = [(x, y, x + text_width_mm(t, h), y + h) for t, x, y, h in P._tag_spots(table)]
@@ -161,12 +170,6 @@ def test_a_vent_pattern_is_one_callout():
     assert P._tables(d, d.sheets[1], P._sheet_parts(d, d.sheets[1])) == []
     assert [t for t in _ords(doc)['top.u'] if t.startswith('HOLE')] == ['HOLE 100.0']
 
-
-def test_a_long_hole_size_wraps_inside_its_table():
-    from sheet2d.font import text_width_mm
-    lines = P._wrap('A1 - A9:', ['⌀6.6 THRU', '⌴ ⌀12.0 ↧ 2.8 FAR SIDE'])
-    assert len(lines) > 1 and all(text_width_mm(t, 2.2) <= P.TABLE_W - 7.0 for t in lines)
-    assert ' '.join(' '.join(lines).split()) == 'A1 - A9: ⌀6.6 THRU ⌴ ⌀12.0 ↧ 2.8 FAR SIDE'
 
 
 def test_edge_breaks_and_tiny_radii_are_left_out():
@@ -297,3 +300,19 @@ def test_slot_ends_in_two_walls_are_no_holes(tmp_path):
     slot = BRepAlgoAPI_Fuse(BRepAlgoAPI_Fuse(cyl(20, 20, 3), cyl(40, 20, 3)).Shape(), box(20, 17, -1, 40, 23, 49)).Shape()
     shape = BRepAlgoAPI_Cut(BRepAlgoAPI_Cut(shape, slot).Shape(), cyl(60, 20, 2)).Shape()
     assert [round(h['dia'], 2) for h in analyze(shape)] == [4.0]
+
+
+def test_overall_sizes_are_the_far_ordinate_lines_on_a_new_drawing():
+    """One dimensioning method per drawing (ADR-221): the far lines print plain, and sheet 1 leaves those sizes out."""
+    old = _drawing('ov0')
+    assert P.overall_given(DrawingDocument.from_dict(old)) == set()            # made before: parentheses stay
+    doc = _drawing('ov1', overall=True)
+    ords = _ords(doc)
+    assert ords['front.v'][-1] == 'TOP 24.0'
+    assert ords['top.u'][-1] == 'END 120.0' and ords['top.v'][-1] == 'END 60.0'
+    assert P.overall_given(DrawingDocument.from_dict(doc)) == {'ad-w', 'ad-h', 'ad-d'}
+    import generate_sheet
+    placed = generate_sheet.place_overall_dims(doc, True)
+    assert not [e for e in placed['sheets'][0]['elements'] if e.get('type') == 'dim']
+    plain = generate_sheet.place_overall_dims(old, True)
+    assert len([e for e in plain['sheets'][0]['elements'] if e.get('type') == 'dim']) == 3

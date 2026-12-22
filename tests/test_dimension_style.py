@@ -94,3 +94,27 @@ def test_the_projection_box_closes_the_tolerance_block():
         assert text[4] == 3.2                                # the title block's value size
         circles = [it for it in sh.items if it[0] == 'pl' and len(it[1]) == 49 and angle['y'] < it[1][0][1] < angle['y'] + angle['h']]
         assert len(circles) == 2 and angle['x'] < circles[0][1][0][0] < text[1]
+
+
+def test_an_overall_size_that_crosses_lines_on_either_side_is_listed():
+    """handbuilt-cad DRAWING-RULES 62 `dim_crossings` (ADR-221): only when neither side is clear."""
+    from sheet2d.commands import execute
+    from sheet2d.model import DrawingDocument
+    from sheet2d.viewsheet import register_view_geometry
+    import generate_sheet
+    line = {'kind': 'poly', 'style': 'vis'}
+    # a plate with a rib across its middle: an end on the rib has the plate's edge under it and over it
+    pts = [((0, 0), (100, 0)), ((100, 0), (100, 60)), ((100, 60), (0, 60)), ((0, 60), (0, 0)), ((0, 30), (100, 30))]
+    key = register_view_geometry('cross:front', {'name': 'front', 'extent': (0.0, 100.0, 0.0, 60.0),
+                                                 'lines': [dict(line, pts=list(p)) for p in pts]})
+    doc = execute(None, 'add_sheet', {'id': 's1'})['document']
+    doc = execute(doc, 'place_view', {'sheet': 's1', 'id': 'v_front', 'x': 100, 'y': 100, 'w': 100, 'h': 60, 'geom': key})['document']
+    doc = generate_sheet.place_overall_dims(doc, True)
+    width = next(e for e in doc['sheets'][0]['elements'] if e.get('id') == 'ad-w')
+    assert width['offset'] < 0                                                # below the view
+    width['anchors'] = {'p1': {'u': 0.0, 'v': 0.0}, 'p2': {'u': 100.0, 'v': 0.0}}
+    assert AD.crossing_overalls(DrawingDocument.from_dict(doc)) == []          # from the bottom corners: clear
+    for k in ('p1', 'p2'):
+        width['anchors'][k]['v'] = 30.0                                       # both ends moved up onto the rib
+    hits = AD.crossing_overalls(DrawingDocument.from_dict(doc))
+    assert [el['id'] for _s, el in hits] == ['ad-w']

@@ -1,9 +1,14 @@
-"""The Fusion side of ADR-203: a vault model is locked until the engineer has it checked out in sparkCAD.
+"""The Fusion side of ADR-219: a vault model can be saved over only by the engineer who has it checked out in sparkCAD.
 
-When a vault model is opened, sparkCAD is asked in the background who has it, and Fusion's status bar says how it
-stands. A command that would change or save a locked model is stopped before it runs, with the reason; sparkCAD is asked
-again first, so a check-out made a moment ago counts at once. Fusion's own "Read-Only For Me" is not used: it opens a box
-each time that says changes are fine, they just cannot be saved.
+Anyone can open and edit any model. When a vault model comes to the front, sparkCAD is asked in the background who has
+it, and Fusion's status bar says how it stands; nothing pops up while editing. A save is stopped, with the reason and a
+way on: Save As (the work becomes a file of the engineer's own), check it out, or keep working. sparkCAD is asked again
+at that moment, so a check-out made just before counts at once.
+Three places watch a save, because Fusion has more than one way to write a file:
+- the save commands, before they run (commandStarting; tried and works);
+- the save itself (documentSaving, isOperationCancelled), for the prompt on close and automatic saves;
+- after a save (documentSaved): one that got through anyway is said plainly, never hidden.
+A save writes every changed file, so saving an assembly is stopped while a changed part in it is someone else's.
 Save As always works: the design carries the file it belongs to (lifecycle_fusion.stamp), so the copy is known as a copy.
 
 No adsk import at the top: tests pass stand-ins. Everything that touches Fusion runs in its main thread; only the
@@ -18,7 +23,8 @@ from srdp_lifecycle import checkout, part_numbers, vault_client
 
 EVENT = 'srDrawingVaultState'
 ASK_TIMEOUT_S = 4       # a command waits for sparkCAD this long at most
-RECHECK_S = {'save': 20, 'edit': 120}       # how old "checked out by you" may be when a command starts
+RECHECK_S = {'save': 20, 'write': 120}      # how old "checked out by you" may be when a save or SR Drawing starts
+SAY_AGAIN_S = 60        # a save Fusion tries by itself is not answered with a box each time
 SHOW_AGAIN_S = 1.5
 LOOK_AGAIN_S = 60       # how old an answer may be when a model comes to the front
 
@@ -33,7 +39,10 @@ class Lock(object):
         self.states = checkout.States()
         self.numbers = {}       # {Fusion file id: its number}: reading one from Fusion takes 0.7 s
         self.asking = set()
-        self.panels = None
+        self.copying = False    # a Save As is running
+        self.told_at = {}       # {number: when a stopped save was last said}
+        self.alone = [], []     # (documents, numbers) of the engineer's own parts changed inside someone else's assembly
+        self.stopped_doc = {}   # {number: the document whose save was stopped at the save itself}
         self.told = ''          # our text in the status bar
         self.said = []          # messages waiting for the command to be over
         self.post = lambda what: self.app.fireCustomEvent(EVENT, json.dumps(what))
@@ -104,8 +113,8 @@ class Lock(object):
             self._say(*self.said.pop(0))
 
     def free(self, design, how=''):
-        """(may this engineer change the design?, its number, why not). how: '' = the last answer; 'edit' or 'save' = ask
-        again when that answer is no, or too old for this."""
+        """(may this engineer save over the design?, its number, why not). how: '' = the last answer; 'save' or 'write' (SR
+        Drawing writes names and numbers) = ask again when that answer is no, or too old for this."""
         number, copy = self.identity(design)
         if not number or copy:
             return True, number, ''
@@ -114,7 +123,7 @@ class Lock(object):
         state, problem = self.states.get(number)
         if self._other_file(design, state):
             return True, number, ''
-        why = checkout.problem(number, state, problem)
+        why = checkout.problem(number, state, problem, 'click SR Drawing again' if how == 'write' else 'save again')
         return not why, number, why
 
     @staticmethod
@@ -127,7 +136,7 @@ class Lock(object):
     # ---- for the SR Drawing click ----
     def locked(self, design):
         """Why SR Drawing may not write numbers or names into this design, or ''. Asks sparkCAD now."""
-        free, _number, why = self.free(design, 'edit')
+        free, _number, why = self.free(design, 'write')
         return '' if free else why
 
     def sort_out_copy(self, design):
@@ -178,40 +187,86 @@ class Lock(object):
         if copy or (free and self._other_file(design, state)):
             self._status('This is a copy of %s: free to edit. Click SR Drawing to give it its own number.' % number)
         elif not free:
-            self._status('LOCKED: ' + why)
+            self._status(checkout.status(why))
         elif state.get('mine'):
             self._status('%s is checked out by you.' % number)
         elif self.told:
             self._status('')
 
     def starting(self, args):
-        """commandStarting: stop a command that would change or save a locked model."""
+        """commandStarting: stop a save that would write a file this engineer does not have checked out."""
         command = args.commandId
-        if command == checkout.SAVE_AS:
+        self.copying = command == checkout.SAVE_AS
+        if self.copying:
             self._mark_before_copy()
             return
-        kind = checkout.kind(command, self._panels().get(command, ()))
-        if not kind:
+        if command not in checkout.SAVES:
             return
-        for design in self._touched(kind):
-            free, number, why = self.free(design, kind)
-            if free:
-                continue
-            args.isCanceled = True
-            self.said.append((kind, number, why))
-            self.post({})
-            return
-        if kind == 'save':
-            self._mark_before_save()
+        written = self._written()
+        answers = [self.free(design, 'save') for design in written]
+        for design, (free, number, why) in zip(written, answers):
+            if not free:
+                args.isCanceled = True
+                parts = written[1:]
+                if design is written[0] and parts and all(a[0] for a in answers[1:]) \
+                        and not _safe(lambda: design.parentDocument.isModified, True):
+                    # only parts changed, all of them this engineer's: they save from their own windows (tried in Fusion)
+                    self.alone = [d.parentDocument for d in parts], [a[1] for a in answers[1:]]
+                    self.said.append(('alone', number, why))
+                    self.post({})
+                else:
+                    self._stopped(number, why)
+                return
+        self._mark_before_save()
 
-    def _touched(self, kind):
+    def saving(self, args):
+        """documentSaving: a save that did not start as a command (the prompt on close, an automatic save)."""
+        design = _safe(lambda: self.design_of(args.document))
+        if design is None or self.copying:
+            return
+        free, number, why = self.free(design, 'save')
+        if not free:
+            args.isOperationCancelled = True
+            _safe(lambda: setattr(args, 'cancelReason', why))
+            self.stopped_doc[number] = args.document
+            self._stopped(number, why, asked=False)
+
+    def saved(self, args):
+        """documentSaved: say so when a protected file was written after all. After Save As the copy is in front."""
+        design = _safe(lambda: self.design_of(args.document))
+        if design is not None and not self.copying:
+            free, number, why = self.free(design)
+            if not free:
+                self.said = [m for m in self.said if m[1] != number] + [('slipped', number, why)]
+                self.post({})
+        self.copying = False
+        self.came_up()
+
+    def _stopped(self, number, why, asked=True):
+        """asked: the engineer pressed Save; a save Fusion starts by itself is answered once a minute at most."""
+        now = self.states.clock()
+        if not asked and now - self.told_at.get(number, float('-inf')) < SAY_AGAIN_S:
+            return
+        self.told_at[number] = now
+        self.said.append(('stopped', number, why))
+        self.post({})
+
+    def _written(self):
+        """The designs a save writes now, the one in front first: it is written when it changed or when a file it uses
+        changed (a part edited in place; Fusion then saves both or neither, tried 2026-12-22). Nothing changed: nothing
+        is written, and Save says nothing."""
         design = self._active()
         if design is None:
             return []
-        inside = _safe(lambda: design.activeComponent.parentDesign) if kind == 'edit' else None      # Edit In Place
-        if inside is not None and _safe(lambda: inside.parentDocument != design.parentDocument):
-            return [inside, design]
-        return [design]
+        doc = design.parentDocument
+        changed = []
+        for ref in _safe(lambda: list(doc.allDocumentReferences), []):
+            used = _safe(lambda: ref.referencedDocument)
+            if used is not None and _safe(lambda: used.isModified):
+                inner = _safe(lambda: self.design_of(used))
+                if inner is not None:
+                    changed.append(inner)
+        return ([design] if changed or _safe(lambda: doc.isModified, True) else []) + changed
 
     def _mark_before_copy(self):
         """Save As: the design in memory gets the file it belongs to, and the copy takes that along."""
@@ -226,25 +281,6 @@ class Lock(object):
     def _active(self):
         return _safe(lambda: self.design_of(self.app.activeDocument))
 
-    def _panels(self):
-        """{command id: [toolbar panel ids]} of the Design workspace, read once from Fusion."""
-        if self.panels is None:
-            found = {}
-
-            def walk(controls, panel):
-                for i in range(controls.count):
-                    control = controls.item(i)
-                    inner = _safe(lambda: control.controls)
-                    if inner is not None:
-                        walk(inner, panel)
-                    else:
-                        found.setdefault(control.id, []).append(panel)
-            for tab in _safe(lambda: list(self.ui.workspaces.itemById('FusionSolidEnvironment').toolbarTabs), []):
-                for panel in tab.toolbarPanels:
-                    _safe(lambda: walk(panel.controls, panel.id))
-            self.panels = found
-        return self.panels
-
     def _status(self, text):
         self.told = text
         _safe(lambda: setattr(self.ui, 'statusMessage', text))
@@ -254,19 +290,46 @@ class Lock(object):
         return self.ui.messageBox(text, 'SR Drawing', core.MessageBoxButtonTypes.YesNoButtonType) == \
             core.DialogResults.DialogYes
 
-    def _say(self, kind, number, why):
-        """The message after a stopped command. Fusion's own message box, never a window of ours."""
-        signed_in = self.client() is None or self.sign_in()
-        url = '' if self.client() is None else self.client().item_url(number)
-        text = checkout.refusal(kind, why)
-        if not signed_in:
-            if self._yes(text + '\n\nSign in now?'):
-                self.ask_sign_in()
+    def _pick(self, text, three):
+        """'yes', 'no' or 'cancel' from Fusion's own message box, never a window of ours."""
+        import adsk.core as core
+        kinds = core.MessageBoxButtonTypes
+        buttons = kinds.YesNoCancelButtonType if three else kinds.YesNoButtonType
+        answer = self.ui.messageBox(text, 'SR Drawing', buttons)
+        return {core.DialogResults.DialogYes: 'yes', core.DialogResults.DialogNo: 'no'}.get(answer, 'cancel')
+
+    def _say(self, what, number, why):
+        """The message after a stopped save, with the ways on."""
+        if what == 'slipped':
+            self.ui.messageBox(checkout.slipped(number, why), 'SR Drawing')
+            return
+        if what == 'alone':
+            docs, numbers = self.alone
+            if self._pick(checkout.alone(why, numbers), False) == 'yes':
+                back = _safe(lambda: self.app.activeDocument)
+                for doc in docs:
+                    _safe(doc.activate)
+                    _safe(lambda: doc.save('Saved on its own from %s' % _safe(lambda: back.name, 'its assembly')))
+                _safe(back.activate)
+            return
+        doc = self.stopped_doc.pop(number, None)
+        if doc is not None:     # stopped on Fusion's own "unsaved changes" prompt: Fusion has asked "close without save?"
+            if not _safe(lambda: doc.isValid, False):
+                return          # the engineer closed it: the changes are gone by their own choice
+            if _safe(lambda: self.app.activeDocument != doc, False):
+                _safe(doc.activate)     # Save As must take this file, not the one in front
+        client = self.client()
+        url = '' if client is None else client.item_url(number)
+        other, act = '', None
+        if client is not None and not self.sign_in():
+            other, act = 'sign in to sparkCAD, then save again.', self.ask_sign_in
         elif url:
-            if self._yes(text + '\n\nOpen %s in sparkCAD now?' % number):
-                webbrowser.open(url)
-        else:
-            self.ui.messageBox(text, 'SR Drawing')
+            other, act = 'open %s in sparkCAD to check it out, then save again.' % number, lambda: webbrowser.open(url)
+        answer = self._pick(checkout.refusal(why, other), bool(other))
+        if answer == 'yes':
+            _safe(lambda: self.ui.commandDefinitions.itemById(checkout.SAVE_AS).execute())
+        elif answer == 'no' and act:
+            act()
 
     def signed_in(self):
         self.states.forget()
