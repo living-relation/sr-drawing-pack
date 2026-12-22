@@ -237,7 +237,8 @@ def test_hidden_vault_inputs_and_the_handover_built_at_save_time(tmp_path):
     assert h['status'] == 'ready' and h['step_protocol'] == 'AP242' and h['render_mode'] == 'Exact Lines'
     assert h['children'] == [
         {'part_number': 'PRT-0001', 'qty': 2, 'source': 'made', 'kind': 'PRT', 'description': 'Bracket'},
-        {'part_number': '91292A111', 'qty': 1, 'source': 'bought', 'kind': None, 'description': 'Screw', 'hardware': True}]
+        {'part_number': '91292A111', 'qty': 1, 'source': 'bought', 'kind': None, 'description': 'Screw',
+         'hardware': True}]
 
 
 def test_a_failed_capture_is_flagged_not_fatal(tmp_path):

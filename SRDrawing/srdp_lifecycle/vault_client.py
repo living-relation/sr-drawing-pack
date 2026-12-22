@@ -11,7 +11,7 @@ engineer's own platform login and uses the calls the sparkCAD page uses, plus th
     numbers          POST <url>/rest/v1/rpc/scad_reserve_numbers
     Save to vault    POST <url>/rest/v1/rpc/scad_addin_save                (takes the hand-over record as is)
                      POST <url>/spark_pdm_files/upload?prefix=cad&path=..  (each file it asks for, as the page does)
-                     POST <url>/rest/v1/rpc/scad_file_stored, then scad_checkin
+                     POST <url>/rest/v1/rpc/scad_file_stored
     approval dates   POST <url>/rest/v1/rpc/scad_bundles                   (the page's own item list)
     who and what     GET  <url>/auth/v1/user                               (the signed-in user, checked by the server)
                      POST <url>/rest/v1/rpc/is_app_admin                   (sparkCAD Engineer: the check the vault's
@@ -51,7 +51,7 @@ LEVELS = ('engineer', 'readonly', 'none')
 SIGN_IN_ENV = 'SRDRAWING_SIGN_IN'
 HAND_OVER_MIN_LEFT_S = 1800             # the add-in renews its session first when less than this is left
 # The sparkCAD migration that adds each add-in call, named when the vault answers 404 for it.
-MIGRATION_OF = {'scad_addin_open': '0215', 'scad_addin_save': '0211', 'scad_file_stored': '0211',
+MIGRATION_OF = {'scad_checkout_state': '0248', 'scad_addin_open': '0215', 'scad_addin_save': '0211', 'scad_file_stored': '0211',
                 'scad_checkin': '0211', 'scad_part_types': '0211', 'scad_reserve_numbers': '0211'}
 RESERVE_MAX = 50                        # scad_reserve_numbers takes 1 to 50 at a time
 CHECKIN_COMMENT = 'Saved from SR Drawing'
@@ -67,12 +67,39 @@ class VaultUnavailable(VaultError):
 
 
 class VaultRefused(VaultError):
-    """The vault answered and said no; `status` is its HTTP code, `reason` its own words."""
+    """The vault answered and said no; `status` is its HTTP code, `reason` its own words, `hint` its machine-readable
+    word ('open_item': the engineer goes on in sparkCAD, on that item, ADR-202)."""
 
-    def __init__(self, message, status, reason=''):
+    def __init__(self, message, status, reason='', hint=''):
         VaultError.__init__(self, message)
         self.status = status
         self.reason = reason
+        self.hint = hint
+
+
+OPEN_ITEM = 'open_item'
+
+
+class NotCheckedOut(VaultRefused):
+    """The item is in sparkCAD and not checked out to the signed-in engineer, so nothing was sent (ADR-202)."""
+
+    def __init__(self, message):
+        VaultRefused.__init__(self, message, 400, message, OPEN_ITEM)
+
+
+def checkout_problem(number, state, again='save again'):
+    """Why the engineer cannot change this item now, and what to do; '' when they can (ADR-202): a number sparkCAD does
+    not have yet, or an open change checked out to them. `state` is HttpVault.checkout_state's answer. sparkCAD says
+    the same in scad_addin_save and scad_addin_open; it has the last word."""
+    if not state.get('known') or state.get('mine'):
+        return ''
+    if state.get('obsolete'):
+        return '%s is obsolete in sparkCAD.' % number
+    if state.get('held_by'):
+        return '%s is checked out to %s.' % (number, state['held_by'])
+    if state.get('change_open'):
+        return '%s is not checked out to you. In sparkCAD, check it out, then %s.' % (number, again)
+    return '%s has no open change. In sparkCAD, start a change (that checks it out to you), then %s.' % (number, again)
 
 
 def _no_answer(error):
@@ -85,7 +112,9 @@ def _odd_answer(what):
                       'sparkCAD admin' % what)
 
 
-def _refused(status, reason):
+def _refused(status, reason, hint=''):
+    if hint == OPEN_ITEM:
+        return NotCheckedOut(reason)
     if reason and status < 500:
         return VaultRefused('sparkCAD said no: %s' % reason, status, reason)
     return VaultRefused('sparkCAD had a problem (%s). Try again in a minute; if it says this twice, tell your sparkCAD '
@@ -133,6 +162,14 @@ def _reason(raw):
             if isinstance(value.get(key), str) and value[key]:
                 return value[key]
     return text
+
+
+def _hint(raw):
+    try:
+        value = json.loads((raw or b'').decode('utf-8', 'replace'))
+    except ValueError:
+        return ''
+    return str(value.get('hint') or '') if isinstance(value, dict) else ''
 
 
 def sha256_file(path):
@@ -245,7 +282,7 @@ class HttpVault(object):
                 raise VaultUnavailable('sparkCAD is older than this SR Drawing and cannot do this yet. Tell your sparkCAD '
                                        'admin: it has no %s call yet (it needs sparkCAD migration %s or later)'
                                        % (call, MIGRATION_OF.get(call, '0211')))
-            raise _refused(status, reason)
+            raise _refused(status, reason, _hint(raw))
         return raw
 
     def _get_json(self, path):
@@ -265,7 +302,7 @@ class HttpVault(object):
             raise VaultUnavailable('the vault wants you to log in first (HTTP 401)')
         if status // 100 != 2:
             reason = _reason(raw)
-            raise _refused(status, reason)
+            raise _refused(status, reason, _hint(raw))
         try:
             return json.loads(raw.decode('utf-8') or 'null')
         except ValueError:
@@ -372,8 +409,8 @@ class HttpVault(object):
         return tag if isinstance(tag, str) and tag else None
 
     def open_item(self, part_number):
-        """Open from vault (ADR-112, IAP scad_addin_open): the item is checked out to the signed-in engineer (a new
-        change on a released item); the answer lists the working files and the newest hand-over record."""
+        """Open from vault (ADR-112, IAP scad_addin_open): the working files and the newest hand-over record of an item
+        that is checked out to the signed-in engineer. It never checks out by itself (ADR-202)."""
         number = (part_number or '').strip().upper()
         return _open_answer(self._rpc('scad_addin_open', {'p_part_number': number}), number)
 
@@ -385,13 +422,33 @@ class HttpVault(object):
             raise _odd_answer('no item list')
         return next((i for i in answer if (i.get('vault_id') or '').upper() == number), None)
 
+    def checkout_state(self, part_number):
+        """Who may change this item now (ADR-202): {'known', 'rev', 'released', 'obsolete', 'change_open', 'mine',
+        'held_by', 'fusion_file'}. known: sparkCAD has the item. mine: a change is open and checked out to the signed-in
+        engineer. held_by: the other person who has it checked out, else ''. fusion_file: the Fusion file its last save
+        came from, '' when not known. Reads only."""
+        try:
+            answer = self._rpc('scad_checkout_state', {'p_part_number': (part_number or '').strip().upper()})
+            if not isinstance(answer, dict) or 'mine' not in answer:
+                raise _odd_answer('no check-out state')
+            return answer
+        except VaultUnavailable as e:
+            if 'has no scad_checkout_state call' not in str(e):
+                raise
+        item = self._item(part_number)          # a sparkCAD from before that call
+        change = bool((item or {}).get('working'))
+        mine = change and bool((item or {}).get('checked_out_by_me'))
+        return {'known': item is not None, 'rev': (item or {}).get('rev') or '', 'released': bool((item or {}).get('released')),
+                'obsolete': bool((item or {}).get('obsolete')), 'change_open': change, 'mine': mine,
+                'held_by': '' if mine else (item or {}).get('checked_out_by_name') or '', 'fusion_file': ''}
+
     def saved_inside(self, part_number):
         """Where sparkCAD's model of this item came from (ADR-184): the number of the assembly whose file holds the part,
         '' when it came from its own design (or was made in sparkCAD), None when there is no such item."""
         item = self._item(part_number)
         if item is None:
             return None
-        said = [str(h.get('comment') or '') for h in item.get('history') or [] if h.get('action') == 'Check in']
+        said = [str(h.get('comment') or '') for h in item.get('history') or [] if h.get('action') in ('Save', 'Check in')]
         said = [c for c in said if c == CHECKIN_COMMENT or c.startswith(INSIDE_COMMENT)]       # newest first
         return said[0][len(INSIDE_COMMENT):] if said and said[0].startswith(INSIDE_COMMENT) else ''
 
@@ -422,7 +479,7 @@ class HttpVault(object):
         return None
 
     def items(self):
-        """The items Open from vault can pick from (ADR-185): [{'number', 'description', 'rev', 'drawing', 'held_by'}],
+        """The items Open from vault can pick from (ADR-185): [{'number', 'description', 'rev', 'drawing', 'mine', 'held_by'}],
         by number. Items with an editable drawing or a model; obsolete ones are left out. drawing: it has an editable
         drawing. held_by as in find_drawing. Reads only: nothing is checked out."""
         answer = self._rpc('scad_bundles', {'p_query': ''})
@@ -437,6 +494,7 @@ class HttpVault(object):
                 continue
             out.append({'number': item['vault_id'], 'rev': item.get('rev') or '', 'drawing': drawing,
                         'description': item.get('description') or '',
+                        'mine': bool(item.get('checked_out_by_me')),
                         'held_by': '' if item.get('checked_out_by_me') else item.get('checked_out_by_name') or ''})
         return sorted(out, key=lambda i: i['number'])
 
@@ -503,9 +561,9 @@ class HttpVault(object):
         return '%s/spark_cad/?%s' % (self.base_url, urllib.parse.urlencode({'item': number})) if number else ''
 
     def upload(self, package_folder, handover):
-        """Save one package to sparkCAD: the vault checks the hand-over record and opens the item (new item, a new
-        change, or a check-out), then each file it asks for is sent and the item is checked in. The check-in comment
-        says when the model came from inside another item's file (ADR-184; saved_inside reads it back)."""
+        """Save one package to sparkCAD: a new item, or one that is checked out to the engineer (ADR-202); then each file
+        it asks for is sent. The item stays checked out: the engineer checks it in in sparkCAD. sparkCAD's History says
+        when the model came from inside another item's file (ADR-184; saved_inside reads it back)."""
         number = handover.get('part_number') or ''
         listed = [f.get('name') or '' for f in handover.get('files') or []]
         for name in listed:
@@ -516,7 +574,9 @@ class HttpVault(object):
             raise _odd_answer('%s is not named in it' % (number or 'a blank number'))
         for entry in answer.get('send') or []:
             self._store(package_folder, entry)
-        self._rpc('scad_checkin', {'p_item': answer.get('itemId'), 'p_comment': INSIDE_COMMENT + handover['made_inside'] if handover.get('made_inside') else CHECKIN_COMMENT})
+        if not answer.get('keepsCheckOut'):     # a sparkCAD from before ADR-202 reads where a model came from here
+            self._rpc('scad_checkin', {'p_item': answer.get('itemId'), 'p_comment': INSIDE_COMMENT + handover['made_inside']
+                                       if handover.get('made_inside') else CHECKIN_COMMENT})
 
         unknown = [u.get('partNumber') for u in answer.get('unknownChildren') or [] if isinstance(u, dict)]
         return {'status': 'in work', 'part_number': number, 'created': bool(answer.get('created')),
@@ -524,7 +584,8 @@ class HttpVault(object):
                 'files': [e.get('name') for e in answer.get('send') or []],
                 'unchanged': list(answer.get('unchanged') or []), 'kept': list(answer.get('kept') or []),
                 'contains': [c.get('partNumber') for c in answer.get('contains') or [] if isinstance(c, dict)],
-                'unknown_children': unknown, 'part_type': _part_type_answer(answer.get('partType'))}
+                'unknown_children': unknown, 'changed_parts': [p for p in answer.get('changedParts') or [] if isinstance(p, str)],
+                'kept_out': bool(answer.get('keepsCheckOut')), 'part_type': _part_type_answer(answer.get('partType'))}
 
 
 HANDOVER_SUFFIX = '.sparkcad.json'
