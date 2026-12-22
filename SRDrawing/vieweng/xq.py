@@ -536,6 +536,45 @@ def _view_style(name, styles):
 # draws faster in one process (a worker needs about 2 s to start), so it is used from PARALLEL_MIN_TRIS triangles.
 # SRDP_VIEW_WORKERS=1 turns it off.
 PARALLEL_MIN_TRIS = 50000
+# Memory one view takes while it is drawn: measured 3.4 to 3.9 GB for the AOI (2.4 million triangles) and 1.9 GB for
+# FH-200 (0.18 million), 2026-12-22. Only as many views as fit in the free memory are drawn at once, with some left for
+# Fusion and the editor (ADR-186).
+VIEW_BASE_MB = 1600
+VIEW_MB_PER_MTRI = 950
+MEMORY_KEPT_MB = 2048
+
+
+def _free_memory_mb():
+    """Memory free for new programs now, in MB; None when the system does not say."""
+    try:
+        if os.name == 'nt':
+            import ctypes
+
+            class Status(ctypes.Structure):
+                _fields_ = [('dwLength', ctypes.c_uint32), ('dwMemoryLoad', ctypes.c_uint32)] + [
+                    (name, ctypes.c_uint64) for name in ('ullTotalPhys', 'ullAvailPhys', 'ullTotalPageFile',
+                                                         'ullAvailPageFile', 'ullTotalVirtual', 'ullAvailVirtual',
+                                                         'ullAvailExtendedVirtual')]
+            status = Status()
+            status.dwLength = ctypes.sizeof(Status)
+            if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+                return None
+            return status.ullAvailPhys // (1 << 20)
+        with open('/proc/meminfo') as handle:
+            for line in handle:
+                if line.startswith('MemAvailable:'):
+                    return int(line.split()[1]) // 1024
+    except (OSError, ValueError, AttributeError):
+        pass
+    return None
+
+
+def _views_that_fit(tris):
+    """How many views of a model with `tris` triangles fit in the free memory at once (at least one)."""
+    free = _free_memory_mb()
+    if free is None:
+        return 2
+    return max(1, int((free - MEMORY_KEPT_MB) // (VIEW_BASE_MB + VIEW_MB_PER_MTRI * tris / 1e6)))
 
 
 def _view_workers(names, workers, tris):
@@ -546,7 +585,7 @@ def _view_workers(names, workers, tris):
     if wanted == 1 or len(names) < 2 or tris < PARALLEL_MIN_TRIS:
         return 1
     # The caller only waits while its views are drawn, so every core can draw one.
-    return _cpu_workers(wanted or workers or (os.cpu_count() or 2), len(names))
+    return min(_cpu_workers(wanted or workers or (os.cpu_count() or 2), len(names)), _views_that_fit(tris))
 
 
 def _view_job(args):
