@@ -341,6 +341,25 @@ class HttpVault(object):
         number = (part_number or '').strip().upper()
         return _open_answer(self._rpc('scad_addin_open', {'p_part_number': number}), number)
 
+    def find_drawing(self, part_number):
+        """The newest editable drawing sparkCAD holds for a part number (its open change, else the released rev), without
+        checking anything out (ADR-173, IAP scad_bundles): {'name', 'path', 'sha256', 'by', 'held_by'}. None when the
+        vault has no such item or no editable drawing. held_by: who has it checked out, '' when free or yours."""
+        number = (part_number or '').strip().upper()
+        answer = self._rpc('scad_bundles', {'p_query': number})
+        if not isinstance(answer, list):
+            raise VaultError('vault answer has no item list')
+        item = next((i for i in answer if (i.get('vault_id') or '').upper() == number), None)
+        for version in ((item or {}).get('working'), (item or {}).get('released')):
+            for f in (version or {}).get('files') or []:
+                if (f.get('file_name') or '').lower().endswith('.srdrawing') and f.get('stored') and f.get('sha256') \
+                        and f.get('path'):
+                    who = f.get('added_by_name') or ''
+                    return {'name': f['file_name'], 'path': f['path'], 'sha256': f['sha256'],
+                            'by': 'saved by %s' % who if who else '',
+                            'held_by': '' if item.get('checked_out_by_me') else item.get('checked_out_by_name') or ''}
+        return None
+
     def download(self, path, dest):
         """One vault file (a path open_item answered) to dest, through the file service. sparkCAD answers its own
         table path (`makers/...`); the file service reads it under the `cad/` prefix, as uploads write it."""

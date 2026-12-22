@@ -46,6 +46,14 @@ def design_length_units(design):
         return None
 
 
+def _design_id(doc):
+    """Fusion's id of the saved design file, the same in every version and after a rename; '' while it is unsaved."""
+    try:
+        return doc.dataFile.id if doc.isSaved else ''
+    except Exception:  # noqa: BLE001 - no id: the drawing is found by its part number only
+        return ''
+
+
 def _visible_bodies(component):
     out = []
     for i in range(component.bRepBodies.count):
@@ -447,6 +455,7 @@ def list_step(out_dir):
         add(occ.component, occ.fullPathName, list(occ.transform2.asArray()))
     data = {
         'document': doc.name,
+        'design_id': _design_id(doc),
         'company': fields['company'],
         'project': fields['project'],
         'units': 'cm',

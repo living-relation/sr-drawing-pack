@@ -73,7 +73,8 @@ def test_round_trip_keeps_everything_and_opens_without_the_step(tmp_path):
     raw = json.loads(path.read_text(encoding='utf-8'))
     assert raw['format'] == 'srdrawing' and raw['version'] == 0
     assert raw['source'] == {'step_name': 'model.step',
-                             'step_sha256': hashlib.sha256(b'ISO-10303-21; model A').hexdigest()}
+                             'step_sha256': hashlib.sha256(b'ISO-10303-21; model A').hexdigest(),
+                             'model_sha256': drawingfile.model_fingerprint(str(step))}
     # Only views with lines are stored; a detail view is drawn from its parent's lines.
     assert sorted(raw['views']) == ['df:front', 'df:top']
     front = raw['views']['df:front']
@@ -97,7 +98,8 @@ def test_round_trip_keeps_everything_and_opens_without_the_step(tmp_path):
 
     again = tmp_path / 'again.srdrawing'
     drawingfile.write_drawing_file(str(again), opened['document'], step_sha256=opened['source']['step_sha256'],
-                                   step_name=opened['source']['step_name'])
+                                   step_name=opened['source']['step_name'],
+                                   model_sha256=opened['source']['model_sha256'])
     assert again.read_text(encoding='utf-8') == path.read_text(encoding='utf-8')
 
 
