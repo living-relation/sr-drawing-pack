@@ -72,6 +72,17 @@ automations:
     enabled: true
     run_cmd: bash .github/state-fresh.sh origin/main HEAD
     owner: workstation-core
+  - id: secret-scan
+    script: .github/workflows/secret-scan.yml
+    helpers: [scripts/fetch-gitleaks.sh, scripts/run-gitleaks.sh]
+    trigger: pr-check
+    reads: [".gitleaks-version", ".gitleaks.toml", "PR commits"]
+    writes: []
+    committed: yes
+    auto_commit: false
+    enabled: true
+    run_cmd: sh scripts/fetch-gitleaks.sh && .tools/gitleaks git --redact --no-banner .
+    owner: workstation-core
   - id: fusion-tests
     script: research/fusion-tests/run.ps1
     helpers: [research/fusion-tests/fx.py, research/fusion-tests/t0.py, research/fusion-tests/t1.py, research/fusion-tests/t2.py,
