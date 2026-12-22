@@ -3375,3 +3375,20 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     After a good Save to vault only the answer and the next step stay.
 - Tests: `tests/test_dimension_text.py`, `tests/test_sheet_checks.py`.
 - Reopen if: engineers want a check to stop Save to vault, or need a typed-over value.
+
+## ADR-192: Lines of round bodies have no breaks, long material names stay readable, a welded name is pointed out (2026-12-22, Claude Code; found on the released bracket PRT-0040, frame ASY-0008 and mount PRT-0047; continues ADR-125 and ADR-161)
+- Context: on the mount one side line of the round boss stopped short of the plate, and the edge around its foot had two small
+  breaks. MATERIAL printed Fusion's whole name in tiny text. A design named "cart frame welded" opened as a plain assembly
+  and nothing said so.
+- Decision:
+  - A side line of a round body lies up to one mesh step inside the outline of its own flat triangles, so they hid it. A
+    hidden sample within that distance of the outline is drawn.
+  - The true-face re-check tests a circular edge on its true circle, not on the mesh's straight steps, which lie a hair
+    inside the round body and were hidden by it. Other curves are still tested on the mesh.
+  - Saved views, details, sections and exploded views from before are drawn again.
+  - A material name that would print under 1.75 mm high and ends in brackets prints on two lines, the brackets on the
+    second. Brackets still too small there are left off the sheet; the record keeps the full name.
+  - An assembly whose description or model file name says weldment, welded, or ends in weld gets a line under Welded assembly
+    and in Checks. Nothing turns on by itself; a weld nut or a welding cart gets no hint.
+- Tests: `tests/test_round_boss_lines.py`, `tests/test_weldment.py`, `tests/test_title_template.py`.
+- Reopen if: a hidden side line shows near an outline, or a break shows in a curve that is no circle.
