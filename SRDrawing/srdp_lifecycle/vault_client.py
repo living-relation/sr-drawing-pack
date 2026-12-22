@@ -452,6 +452,18 @@ class HttpVault(object):
                 'obsolete': bool((item or {}).get('obsolete')), 'change_open': change, 'mine': mine,
                 'held_by': '' if mine else (item or {}).get('checked_out_by_name') or '', 'fusion_file': ''}
 
+    def cards(self, numbers):
+        """sparkCAD's own rows for these part numbers, for the strip in Fusion (ADR-215): {number: row}; a number sparkCAD
+        does not have is left out. One number is looked up by itself; several come from one read of the whole list, never
+        one call each. Reads only: nothing is checked out."""
+        wanted = {(n or '').strip().upper() for n in numbers if n}
+        if not wanted:
+            return {}
+        answer = self._rpc('scad_bundles', {'p_query': next(iter(wanted)) if len(wanted) == 1 else ''})
+        if not isinstance(answer, list):
+            raise _odd_answer('no item list')
+        return {i['vault_id'].upper(): i for i in answer if (i.get('vault_id') or '').upper() in wanted}
+
     def saved_inside(self, part_number):
         """Where sparkCAD's model of this item came from (ADR-184): the number of the assembly whose file holds the part,
         '' when it came from its own design (or was made in sparkCAD), None when there is no such item."""
