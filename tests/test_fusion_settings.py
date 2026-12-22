@@ -72,8 +72,6 @@ def test_an_older_fusion_without_the_setting_is_reported():
     del g.values['defaultDesignType']
     results = fs.enforce(p)
     assert states(results) == {'design_type': 'failed', 'save_on_close': 'put_back', 'edit_in_place': 'put_back'}
-    text = fs.message(results)
-    assert 'could not set a Fusion preference' in text and 'Default design type = Part Design' in text
 
 
 def test_assembly_as_the_default_design_type_is_left_alone_and_hybrid_is_not():
@@ -89,29 +87,24 @@ def test_fusion_without_design_preferences_is_reported():
     assert states(fs.enforce(p))['edit_in_place'] == 'failed'
 
 
-def test_every_connection_checks_again_and_a_lost_setting_comes_back():
+def test_every_connection_checks_again_and_a_lost_setting_comes_back_without_a_word():
     p, g, _d = prefs()
     watch = fs.Watch(lambda: p)
-    first = watch.check()
-    assert 'put them back' in first and 'Your other preferences were not touched' in first
-    assert watch.check() == ''                                  # all right now: nothing to say
+    assert set(states(watch.check()).values()) == {'put_back'} and watch.missing() == []
+    assert set(states(watch.check()).values()) == {'ok'}
     g.values['defaultDesignType'] = 2                           # Fusion lost it after an update
-    assert watch.check() == ''                                  # told once per Fusion session,
-    assert g.defaultDesignType == 0                             # but put back every time
-    assert states(watch.last)['design_type'] == 'put_back'
+    assert states(watch.check())['design_type'] == 'put_back' and g.defaultDesignType == 0
+    assert watch.missing() == []                                # nothing for the engineer: it is in place again
 
 
-def test_a_failure_is_told_once_and_tried_every_time():
+def test_a_preference_fusion_refuses_is_tried_every_time_and_kept_for_the_save():
     p, g, _d = prefs(stuck=['defaultDesignType'])
     watch = fs.Watch(lambda: p)
-    assert 'by hand' in watch.check()
-    assert watch.check() == ''
+    watch.check()
+    line, = watch.missing()
+    assert line.startswith('Preferences > General > Default design type = Part Design')
+    watch.check()
     assert g.written.count('defaultDesignType') == 2
     g.stuck.clear()
-    assert 'put it back' in watch.check() and g.defaultDesignType == 0     # the good news is said once too
-
-
-def test_message_words():
-    one = fs.message([{'key': 'k', 'where': 'Preferences > X', 'value': 'off', 'state': 'put_back'}])
-    assert one.startswith('Fusion had a preference sparkCAD needs set differently. SR Tools put it back:')
-    assert fs.message([{'key': 'k', 'where': 'W', 'value': 'v', 'state': 'ok'}]) == ''
+    watch.check()
+    assert watch.missing() == [] and g.defaultDesignType == 0

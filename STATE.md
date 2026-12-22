@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: b17c90d
-Updated: 2026-12-22 -- Claude Code: the PC remembers the sparkCAD sign-in (ADR-212) and puts back the Fusion preferences sparkCAD needs (ADR-211); neither tried in Fusion yet
+Updated: 2026-12-22 -- Claude Code: Save to vault refuses files not built the vault's way, preferences put back silently (ADR-213); the PC remembers the sign-in (ADR-212); neither tried in Fusion yet
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -11,8 +11,8 @@ Updated: 2026-12-22 -- Claude Code: the PC remembers the sparkCAD sign-in (ADR-2
 - On main: sheet metal, part Dimensions and weldment drawings from the HB template (ADR-158, 160, 161), SR Tools updates itself
   when Fusion closes (ADR-159), Save to vault browses for files (ADR-162), the new editor screen (ADR-163), one template with HB (ADR-164).
 - Also on main: sharp details, one universal Part, engineer approval (ADR-165 to 169); a click opens the existing drawing (ADR-173);
-  arranging to made parts inside a file (ADR-177 to 185); own text, drawing-only revs (ADR-190, 191); a complete first assembly sheet, check out first (ADR-201 to 203); logo lock, balloons, kept numbers, process tolerances (ADR-204 to 208). Work branch: ADR-209 to ADR-212.
-- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-212; SparkCAD system map (Build plan, Phase 1)
+  arranging to made parts inside a file (ADR-177 to 185); own text, drawing-only revs (ADR-190, 191); a complete first assembly sheet, check out first (ADR-201 to 203); logo lock, balloons, kept numbers, process tolerances (ADR-204 to 208). Work branch: ADR-209 to ADR-213.
+- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-213; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
 - Status: NONE
@@ -24,7 +24,7 @@ Updated: 2026-12-22 -- Claude Code: the PC remembers the sparkCAD sign-in (ADR-2
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: generated
-- Latest_ADR: ADR-212 (the PC remembers the sign-in), ADR-211 (required Fusion preferences are put back), ADR-210 (a shared part number is ignored)
+- Latest_ADR: ADR-213 (Save to vault takes only a file built the vault's way), ADR-212 (the PC remembers the sign-in), ADR-211 (required Fusion preferences are put back)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 13546f8b1360
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8

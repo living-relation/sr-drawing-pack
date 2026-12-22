@@ -3267,7 +3267,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_overall_sizes_follow.py`.
 - Reopen if: an overall size prints a number that is not the view's outline.
 
-## ADR-184: Save to vault on an assembly also saves the made parts inside its file (2026-12-22, coordinator's pick at Daniel's word to choose for him overnight)
+## ADR-184: Save to vault on an assembly also saves the made parts inside its file (2026-12-22, coordinator's pick at Daniel's word to choose for him overnight; REPLACED by ADR-213: such a file is refused)
 
 - Where: `srdp_lifecycle/flow.py` (`inside_parts`, `capture_inside`, `inside_rows`, `save_inside`), `vault_client.py`
   (`saved_inside`), `drawing_job.py` step `inside`, `lifecycle_fusion.Inside`, the Save to vault window. Amends ADR-107
@@ -3716,6 +3716,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     Automatic save on close = off; Default Edit-in-Place behavior = Associative (Fusion's default and Daniel's value).
   - A put-back is said once per Fusion session, with the note that nothing else was touched. A preference Fusion does not take, or
     an older Fusion that does not have it, is said once per session with where to set it by hand; it is tried again on every connection.
+    (Changed by ADR-213: nothing is said; a preference that is not in place stops Save to vault instead.)
   - No other preference is ever written, the Preferences window is never locked, and no preferences file is restored.
 - Not yet enforced (Daniel's values, read from his preferences file on the work PC, written 2026-12-22 16:20 ET): "Assembly
   reference type" = `Legacy` (read as Timeline-based context), "In Hybrid designs create new components as" = `1` (External by his
@@ -3756,3 +3757,29 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_kept_sign_in.py`, `tests/test_editor_sign_in.py`.
 - Reopen if: engineers share one Windows login (then a sign-in per person at each start is needed again), or the platform sets a
   session time limit that makes the password come back too often.
+
+## ADR-213: Save to vault takes only a file built the vault's way; the preferences are put back silently (2026-12-22, Daniel in words; card K7a; replaces ADR-184, amends ADR-211)
+- Context: Daniel: "it is not good enough for it to simply 'put back' the settings it needs on every connection. the model being
+  saved to the vault must have been created with those settings in place. assemblies may not contain internal only parts except
+  for sr fasteners. any other fasteners must be external files. all components and parts must be external files. all subassemblies
+  must be external files... there needs to be checks for these... the settings override should happen silently". Earlier the same
+  day: inside-only parts "must be blocked hard because it'll break everything", "unless it's being saved as a multi body part";
+  no "hybrid" files "unless it's a single part"; no file with more than one assembly or configuration.
+- Decision: Fusion does not record which preferences were set when a model was made, so the file itself is checked. Save to vault
+  is refused (`flow.built_blockers`, first in `flow.vault_blockers`, shown when the window opens and checked again at the save) when:
+  - a part, sub-assembly or fastener lives only inside the file. Only SR Fastener hardware (its `srfastener` mark) may. The line
+    names up to five and counts the rest. A part with several bodies is one file and goes through.
+  - the design is Hybrid and holds components (`Design.designIntent`; a Hybrid design that is one part is taken);
+  - the design is a configured design or one of its configurations;
+  - a required preference (ADR-211) is not in place when the model is read.
+- The preferences are put back without a message (replaces ADR-211's once-per-session boxes). Nothing else changed in ADR-211.
+- Replaced and deleted (one path per result): ADR-184's path that saved inside parts as items of their own (the "Parts inside
+  this file" list in the Save to vault window, the extra Fusion read per inside part, the "Saved from inside" check-in note).
+  Kept: opening an item that was saved that way before still starts its first drawing.
+- Limits: a model made under wrong preferences but built right passes, and that is meant. Tried with stand-ins only, not in
+  Fusion; a Fusion older than November 2026 has no default-design-type preference and would be stopped at every save: checked in
+  the live trial before release. FH-200, the AOI and weldments with pieces inside are refused until split.
+- Not built yet: the one-click split into linked files (K7a; trial on a copy of the AOI first); the same checks inside linked
+  files (each is checked at its own save); the vault writing number, description and file name back into Fusion, with a block
+  when Fusion refuses (thread "Fix part types in Save to vault").
+- Tests: `tests/test_built_for_the_vault.py`, `tests/test_fusion_settings.py`.

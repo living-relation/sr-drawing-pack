@@ -132,11 +132,6 @@ class FakeVault(object):
         with open(os.path.join(self.folder, rel, part_number + HANDOVER_SUFFIX), encoding='utf-8') as f:
             return rel, json.load(f)
 
-    def saved_inside(self, part_number):
-        """Answers like HttpVault.saved_inside: the assembly whose file the model came from, '' for an own design."""
-        _rel, record = self._newest(part_number)
-        return None if record is None else record.get('made_inside') or ''
-
     def find_step(self, part_number):
         rel, record = self._newest(part_number)
         f = next((e for e in (record or {}).get('files') or [] if e['role'] == 'step'), None)
