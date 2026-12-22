@@ -150,7 +150,7 @@ def _bodies(comp):
 
 def _record(comp, is_root, default, linked, around=(), known=None, in_file=False):
     """around: the components of an imported part that only hold this one, nearest first (srdp_lifecycle.imported).
-    in_file: the part lives only inside this design, not in a linked one (ADR-184)."""
+    in_file: the part lives only inside this design, not in a linked one (ADR-213 refuses it at Save to vault)."""
     from fusion_read import pieces
     from srdp_lifecycle.imported import best_name
     from srdp_lifecycle.part_numbers import is_blank
@@ -255,8 +255,17 @@ def component_records(design, known=None):
             _by_note(rec, source)
     if is_copy(design):
         found = as_copy(found)
-    found[0].update(fusion_file=file_id(design), fusion_file_confirmed=file_note(design)['ok'])
+    found[0].update(fusion_file=file_id(design), fusion_file_confirmed=file_note(design)['ok'], **built_as(design))
     return found
+
+
+def built_as(design):
+    """How the design file is built, for the Save to vault checks (ADR-213): design_type 0 Part, 1 Assembly, 2 Hybrid
+    (Fusion's DesignIntentTypes), None when this Fusion cannot say; configured: it is a configured design or one
+    configuration of one."""
+    return {'design_type': _safe(lambda: int(design.designIntent)),
+            'configured': bool(_safe(lambda: design.isConfiguredDesign, False) or
+                               _safe(lambda: design.isConfiguration, False))}
 
 
 def _from_other_files(root):
@@ -271,28 +280,6 @@ def _from_other_files(root):
                 break
             at = _safe(lambda: at.assemblyContext)
     return away
-
-
-class Inside(object):
-    """One part that lives only inside an open design, seen as if it were a design of its own (ADR-184): the same
-    read, STEP, archive and bom.json calls then work on it. Everything else is the open design's."""
-
-    def __init__(self, design, comp, name):
-        self._design = design
-        self.rootComponent = comp
-        self.name = name
-
-    def __getattr__(self, what):
-        return getattr(self._design, what)
-
-
-def inside_records(part, record, known=None):
-    """The records of an Inside part: its own first, as the open design has it, then what it holds."""
-    found = component_records(part, known)
-    for key in ('fusion_file', 'fusion_file_confirmed'):        # it has no file of its own
-        found[0].pop(key, None)
-    return [dict(found[0], **{k: record[k] for k in ('name', 'part_number', 'description', 'material_soft') if k in record})
-            ] + found[1:]
 
 
 def has_bodies(design):

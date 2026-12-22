@@ -50,7 +50,6 @@ _lock = None             # vault_lock.Lock: vault models that are not checked ou
 _strip = None            # vault_strip.Strip: the "Work in sparkCAD" strip on the right (ADR-215)
 _sign_in_only = False    # the next sign-in window only signs in, no drawing
 _settings_watch = None   # the required Fusion preferences, checked on every connection (ADR-211)
-_settings_told = set()
 _vault_login = {}        # this Fusion session's vault sign-in: client, checked (the checks after a sign-in ran)
 
 
@@ -131,7 +130,9 @@ class _Side(object):
 
     def records(self):
         from lifecycle_fusion import component_records
-        return component_records(self.design, self.known)
+        found = component_records(self.design, self.known)
+        found[0]['settings_missing'] = _settings()       # the model is read with the preferences in place (ADR-213)
+        return found
 
     def write_numbers(self, numbers):
         from lifecycle_fusion import write_numbers
@@ -193,25 +194,6 @@ class _Side(object):
             raise RuntimeError('SR Export is missing from this SR Tools package (its SRExport folder beside SRDrawing); '
                                'update the clone with pull.cmd')
         return write_sidecar(self.design, step_path, found, self.known)
-
-    def inside(self, record):
-        """The same calls for one part that lives only inside this design (ADR-184)."""
-        return _Inside(self, record)
-
-
-class _Inside(_Side):
-    def __init__(self, side, record):
-        from lifecycle_fusion import Inside, components_by_id
-        self.design = Inside(side.design, components_by_id(side.design)[record['id']], record['name'])
-        self.known, self.reader, self.record = side.known, self, record
-
-    def list_step(self, out_dir):
-        import fusion_read
-        return fusion_read.list_step(out_dir, inside=self.design)
-
-    def records(self):
-        from lifecycle_fusion import inside_records
-        return inside_records(self.design, self.record, self.known)
 
 
 def begin(note='', info=''):
@@ -366,20 +348,17 @@ class _Step(adsk.core.CustomEventHandler):
 
 
 def _settings():
-    """ADR-211: put back the Fusion preferences sparkCAD needs and say so once; run on every connection."""
+    """ADR-211: put back the Fusion preferences sparkCAD needs, without a word; run on every connection. Returns the
+    ones that are not in place, one line each: Save to vault is stopped on them (ADR-213)."""
     global _settings_watch
     try:
         if _settings_watch is None:
             from srdp_lifecycle import fusion_settings
             _settings_watch = fusion_settings.Watch(lambda: adsk.core.Application.get().preferences)
-        text = _settings_watch.check()
-    except Exception:
-        text = 'SR Tools could not check the Fusion preferences sparkCAD needs:\n' + traceback.format_exc()
-        if text in _settings_told:
-            return
-        _settings_told.add(text)
-    if text:
-        _message(text)
+        _settings_watch.check()
+        return _settings_watch.missing()
+    except Exception as e:
+        return ['the Fusion preferences sparkCAD needs could not be checked (%s: %s)' % (type(e).__name__, e)]
 
 
 def _watch(event, base, act):

@@ -60,35 +60,18 @@ def enforce(prefs, required=REQUIRED):
 
 
 class Watch(object):
-    """Enforces on every connection and decides what the engineer is told: each put-back once per Fusion session, a
-    failure once per session per preference, so nobody gets the same box on every model."""
+    """Enforces on every connection, silently (Daniel 2026-12-22): nothing is shown when a preference is put back. A
+    preference Fusion would not take is kept in `missing`; Save to vault is stopped on it (flow.vault_blockers)."""
 
     def __init__(self, prefs, required=REQUIRED):
         self.prefs, self.required = prefs, required
-        self.told = set()
         self.last = []
 
     def check(self):
-        """Run now. Returns the text to show, '' when there is nothing new to say."""
+        """Run now. Returns the results (enforce)."""
         self.last = enforce(self.prefs(), self.required)
-        fresh = [r for r in self.last if r['state'] != 'ok' and (r['key'], r['state']) not in self.told]
-        self.told.update((r['key'], r['state']) for r in fresh)
-        return message(fresh)
+        return self.last
 
-
-def message(results):
-    """What the engineer reads: which settings were put back, and which they have to set by hand."""
-    back = [r for r in results if r['state'] == 'put_back']
-    failed = [r for r in results if r['state'] == 'failed']
-    parts = []
-    if failed:
-        parts.append('SR Tools could not set %s sparkCAD needs. Please set %s by hand, then click SR Drawing again:\n%s'
-                     % ('a Fusion preference' if len(failed) == 1 else 'Fusion preferences',
-                        'it' if len(failed) == 1 else 'them',
-                        '\n'.join('  %s = %s' % (r['where'], r['value']) for r in failed)))
-    if back:
-        parts.append('Fusion had %s sparkCAD needs set differently. SR Tools put %s back:\n%s\n'
-                     'Your other preferences were not touched.'
-                     % ('a preference' if len(back) == 1 else 'preferences', 'it' if len(back) == 1 else 'them',
-                        '\n'.join('  %s = %s' % (r['where'], r['value']) for r in back)))
-    return '\n\n'.join(parts)
+    def missing(self):
+        """One line per required preference that is not in place after the last check: 'where = value'."""
+        return ['%s = %s' % (r['where'], r['value']) for r in self.last if r['state'] == 'failed']
