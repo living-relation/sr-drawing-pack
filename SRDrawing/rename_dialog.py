@@ -46,7 +46,7 @@ def _build(cmd, rows, done):
     else:
         cmd.setDialogInitialSize(640, 420)
         _many(inputs, rows)
-    inputs.addTextBoxCommandInput('state', '', '', 2, True)
+    inputs.addTextBoxCommandInput('state', '', '', 3, True)
     _refresh(inputs, rows)
     _on(cmd.inputChanged, adsk.core.InputChangedEventHandler, lambda args: _refresh(inputs, rows))
     _on(cmd.validateInputs, adsk.core.ValidateInputsEventHandler,
@@ -99,5 +99,6 @@ def _refresh(inputs, rows):
         typed = naming.tidy(inputs.itemById('d0').value)
         inputs.itemById('new').formattedText = '<b>%s</b>' % html.escape(naming.new_name(rows[0]['number'], typed))
     inputs.itemById('state').formattedText = html.escape(
-        _problem(inputs, rows) or 'Assemblies that use this keep working. Not now still makes a draft, but Save to '
+        _problem(inputs, rows) or 'After Rename, save the design in Fusion so it keeps the new part numbers. '
+                                  'Assemblies that use this keep working. Not now still makes a draft, but Save to '
                                   'vault needs the new name.')
