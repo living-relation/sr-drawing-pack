@@ -49,6 +49,8 @@ _event = None
 _pending = None          # (state, work folder, side) for the next step
 _lock = None             # vault_lock.Lock: vault models that are not checked out cannot be changed (ADR-203)
 _sign_in_only = False    # the next sign-in window only signs in, no drawing
+_settings_watch = None   # the required Fusion preferences, checked on every connection (ADR-211)
+_settings_told = set()
 _vault_login = {}        # this Fusion session's vault sign-in, in memory only: client, at (time), email (ADR-128)
 
 
@@ -252,6 +254,7 @@ class _Created(adsk.core.CommandCreatedEventHandler):
     def notify(self, args):
         global _sign_in_only
         only, _sign_in_only = _sign_in_only, False
+        _settings()
         try:
             cmd = args.command
             cfg, client = _vault_config()
@@ -354,6 +357,23 @@ class _Step(adsk.core.CustomEventHandler):
             _message('SR Drawing failed while reading the design:\n' + traceback.format_exc())
 
 
+def _settings():
+    """ADR-211: put back the Fusion preferences sparkCAD needs and say so once; run on every connection."""
+    global _settings_watch
+    try:
+        if _settings_watch is None:
+            from srdp_lifecycle import fusion_settings
+            _settings_watch = fusion_settings.Watch(lambda: adsk.core.Application.get().preferences)
+        text = _settings_watch.check()
+    except Exception:
+        text = 'SR Tools could not check the Fusion preferences sparkCAD needs:\n' + traceback.format_exc()
+        if text in _settings_told:
+            return
+        _settings_told.add(text)
+    if text:
+        _message(text)
+
+
 def _watch(event, base, act):
     """Run act(args) on a Fusion event. A fault in it never stops Fusion's own command."""
     class Handler(base):
@@ -378,7 +398,7 @@ def _start_lock(app, ui):
                             busy=lambda: _pending is not None)
     _watch(app.registerCustomEvent(vault_lock.EVENT), adsk.core.CustomEventHandler,
            lambda args: _lock.answered(json.loads(args.additionalInfo)))
-    _watch(app.documentActivated, adsk.core.DocumentEventHandler, lambda args: _lock.came_up())
+    _watch(app.documentActivated, adsk.core.DocumentEventHandler, lambda args: (_settings(), _lock.came_up()))
     _watch(app.documentSaved, adsk.core.DocumentEventHandler, lambda args: _lock.came_up())      # after Save As the copy is in front
     _watch(ui.commandStarting, adsk.core.ApplicationCommandEventHandler, lambda args: _lock.starting(args))
     vault_lock._safe(_lock.came_up)         # the model that is in front already
@@ -419,6 +439,7 @@ def run(context):
     except Exception:
         _message('SR Drawing failed to start:\n' + traceback.format_exc())
         return
+    _settings()
     try:
         _start_lock(app, ui)
     except Exception:
