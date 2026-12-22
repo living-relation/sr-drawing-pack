@@ -56,7 +56,7 @@ def iso_thread(major, pitch, internal=True):
 
 
 def _fusion_thread_lines(rec, th, units, lead):
-    """A tapped hole as Fusion defines it (ADR-170): its own designation and class, the real thread depth, then the
+    """A tapped hole as Fusion defines it (ADR-171): its own designation and class, the real thread depth, then the
     tap drill with the drilled depth (ADR-034). No drill in Fusion's table: a deeper drilled depth still prints."""
     name, cls = th['designation'], th.get('class') or ''
     text = name + ((' - ' if name.startswith('M') else '-') + cls if cls else '')

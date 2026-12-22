@@ -33,7 +33,7 @@ def editor_script():
 
 def component_rows(occurrences):
     """One record per component name. qty is how many times that part is placed, hidden ones and all: hiding a part in
-    Fusion never changes the BOM (SPEC, ADR-170), and a part of several bodies counts once.
+    Fusion never changes the BOM (SPEC, ADR-171), and a part of several bodies counts once.
 
     The part number stays blank here; with_part_numbers fills it from the
     flow's component records. The description is the component name.
@@ -41,7 +41,7 @@ def component_rows(occurrences):
     """
     counts = {}
     order = []
-    parts = occurrences.get('parts')        # every placed part; a read from before ADR-170 has the visible bodies only
+    parts = occurrences.get('parts')        # every placed part; a read from before ADR-171 has the visible bodies only
     if parts is not None:
         parts = parts + [p for p in occurrences.get('placements') or [] if not p.get('occ')][:1]    # bodies in the design itself
     names = {b.get('key'): (b.get('name') or '') for b in occurrences.get('bodies') or []}
@@ -152,7 +152,7 @@ def build_drawing(out_dir):
     if custom:
         doc.setdefault('properties', {})['model_views'] = custom
     if (occurrences.get('tapped') or {}).get('holes'):
-        doc.setdefault('properties', {})['tapped'] = occurrences['tapped']['holes']     # ADR-170
+        doc.setdefault('properties', {})['tapped'] = occurrences['tapped']['holes']     # ADR-171
     # The whole top row is the company: logo picture or plain text, no project box (Daniel 2026-12-15).
     company = (occurrences.get('company') or '').strip()
     if company:

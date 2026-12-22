@@ -377,7 +377,7 @@ def _span(p, q):
 
 def tapped_holes(design):
     """({'holes': every tapped hole of the design in model mm, 'missed': tapped holes that could not be read}): what the
-    STEP cannot say about a cosmetic thread (ADR-170; the record is in sheet2d.tapped)."""
+    STEP cannot say about a cosmetic thread (ADR-171; the record is in sheet2d.tapped)."""
     root = design.rootComponent
     occs = _items(root.allOccurrences)
     comps = {root.id: root}
@@ -436,7 +436,7 @@ def list_step(out_dir):
         'length_units': design_length_units(design),
         'bodies': list(uniques.values()),
         'placements': placements,
-        'parts': parts,             # hiding a part never takes it out of the BOM (SPEC, ADR-170)
+        'parts': parts,             # hiding a part never takes it out of the BOM (SPEC, ADR-171)
         'named_views': named_view_cameras(design),
     }
     try:

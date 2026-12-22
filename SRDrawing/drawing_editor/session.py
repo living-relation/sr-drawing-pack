@@ -113,7 +113,7 @@ class Session(object):
         return True
 
     def _refresh_tapped(self):
-        """The tapped holes of the Fusion read beside this drawing (ADR-170). The callouts follow with Update views."""
+        """The tapped holes of the Fusion read beside this drawing (ADR-171). The callouts follow with Update views."""
         if not self.model_read or not self._own_read():
             return
         with open(os.path.join(self.model_read, 'occurrences.json'), encoding='utf-8') as handle:
