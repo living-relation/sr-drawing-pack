@@ -27,6 +27,14 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-22 · AOI, FH-200, FH-201 · memory while views are drawn (ADR-186), a section, the flange's side holes
+- Cloud container (4 cores, 15 GB, software GPU). Engine XQ, visible, sheet B. No pictures kept.
+- Memory for one view: AOI 3.4 to 3.9 GB (back, bottom, left), FH-200 back 1.9 GB.
+- AOI previews: before, the page was ended by the system at 12.8 GB; after, all eight in 60 s, 10.1 GB at the most.
+- AOI vertical section: 137 s in the background, BOM rows could be clicked meanwhile.
+- FH-201 front: the two side holes show in bits (seen on PRT-0036). Not an engine fault: in the STEP both M6 holes stop 0.00008 mm
+  short of the block's back face, one closed, one open in a D shape. The model needs a through hole.
+
 ## 2026-12-22 · FH-200, FH-201, AOI, ASY-0007 · design review of the editor screens (ADR-185)
 - Run folder: `renders/2026-12-22-design-review/`. Engine XQ, exact, visible, sheet B. Cloud container (software GPU); ASY-0007
   on the work PC with the read of the Rev B run and sparkCAD staging's own item list (17 items, 0.2 s). Nothing was saved.
