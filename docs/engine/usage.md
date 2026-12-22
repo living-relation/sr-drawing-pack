@@ -47,7 +47,7 @@ checks it out to you) or **Check out** on one that is already under change. Save
 what is missing and opens the part in sparkCAD. The same goes for each part saved along with an assembly. A save keeps the
 part checked out until you check it in.
 
-**Fusion holds you to it (ADR-211).** Open and edit any model you like. For a vault model, Fusion's status bar (bottom of the
+**Fusion holds you to it (ADR-212).** Open and edit any model you like. For a vault model, Fusion's status bar (bottom of the
 window) says how it stands: `PROTECTED` and why, or checked out by you. Only the save is held: saving over a vault model works
 while it is checked out to you. A stopped save says why and offers the ways on: **Save As** (your work becomes a file of your own,
 and the next SR Drawing click gives it its own number), open the part in sparkCAD to check it out and save again, or keep
