@@ -729,6 +729,9 @@ def build(doc, features, rounds):
     from .anchors import view_basis
     from .model import projection_of
     from .viewsheet import projected_link, view_geometry
+    doc.properties.pop('tilted_holes', None)
+    if features and features.get('tilted'):
+        doc.properties['tilted_holes'] = features['tilted']
     sheet = next((s for s in doc.sheets if s.get('id') == SHEET), None)
     if sheet is not None:
         for el in sheet['elements']:
@@ -866,6 +869,10 @@ def warnings(doc):
     if missed > 0:
         out.append('%d %s not dimensioned: the front, top and right views do not show %s from the open side. Add a view'
                    % ((missed, 'hole is', 'it') if missed == 1 else (missed, 'holes are', 'them')))
+    tilted = int(doc.properties.get('tilted_holes') or 0)
+    if tilted:
+        out.append('%d tilted hole%s no callout: no flat view shows %s round. Add a note with the size and angle'
+                   % ((tilted, ' has', 'it') if tilted == 1 else (tilted, 's have', 'them')))
     ords, units = ordinates(parts), doc.properties.get('units') or 'mm'
     for el, _v, _p, _w in parts:
         for e in el.get('edits') or []:

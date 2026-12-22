@@ -132,7 +132,7 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 - Child BOMs are read-only, except rows may be removed, based on the parts visible on the sheet
   where the child was first placed.
 - Quantities always match the model. Part visibility never changes the parts listed or their
-  quantities in the parent BOM.
+  quantities in the parent BOM: a part hidden in Fusion stays in it (ADR-172).
 
 ### Revision table
 

@@ -27,6 +27,16 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-22 · scratch design live in Fusion, FH-201, FH-200, AOI · tapped holes and hidden parts (ADR-172)
+- Folder: `2026-12-22-tapped-and-hidden/` (before and after of the scratch plate and assembly). Work PC, Fusion 2707.1.38,
+  design closed unsaved; the three test STEPs drawn on the work PC with SR Drawing's own Python, base code against this code.
+  XQ exact, third angle, size B.
+- Scratch: 8 of 8 tapped holes print thread and tap drill (`4X M6x1 - 6H ↧ 10.0 / ⌀5.0 ↧ 12.0`; before, `⌀5.04`); BOM 6 rows
+  instead of 3, balloons only on shown parts.
+- FH-201, FH-200, AOI: 2, 1 and 3 sheets, every element the same as before. FH-201 now warns of 2 tilted holes (its two M6
+  holes at 25 degrees, seen in the STEP). AOI: 32 tapped holes no longer read as counterbored. No live Fusion read in this part.
+- Times on the work PC, first sheet from a new STEP: FH-201 11 s, FH-200 18 s, AOI 63 s plus 26 s to read the STEP.
+
 ## 2026-12-21 · two live sheet metal parts from Fusion Desktop · flat pattern read (ADR-158)
 - Folder: `2026-12-21-sheet-metal-live/`. Work PC, Fusion 2707.1.38, unsaved scratch designs made with Fusion's own flange tools: a bracket
   with a 90 degree up and a 45 degree down flange, holes, a slot and rounded corners (inch), and a one-flange plate
