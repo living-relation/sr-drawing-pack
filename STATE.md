@@ -11,8 +11,7 @@ Updated: 2026-12-22 -- Claude Code: a vault model is locked in Fusion until it i
 - On main: sheet metal, part Dimensions and weldment drawings from the HB template (ADR-158, 160, 161), SR Tools updates itself
   when Fusion closes (ADR-159), Save to vault browses for files (ADR-162), the new editor screen (ADR-163), one template with HB (ADR-164).
 - Also on main: sharp details, one universal Part, engineer approval (ADR-165 to 169); a click opens the existing drawing (ADR-173);
-  arranging, notes, first save, New rev, From vault list, made parts inside a file (ADR-177 to 185); own text, drawing-only revs (ADR-190, 191).
-  Work branch: check out first, in Save to vault and in Fusion itself (ADR-202, 203); live checks of 203 passed 2026-12-22.
+  arranging, notes, first save, New rev, From vault list, made parts inside a file (ADR-177 to 185); own text, drawing-only revs (ADR-190, 191). Work branch: check out first, in Save to vault and in Fusion (ADR-202, 203).
 - Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-203; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
