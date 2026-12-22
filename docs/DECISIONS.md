@@ -3112,3 +3112,20 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Not covered: a design whose only content is one imported part still counts as an assembly of one (BACKLOG).
 - Tests: `tests/test_rename_in_fusion.py`, `tests/addins/srexport/test_sidecar.py`, `tests/test_file_names.py`.
 - Reopen if: Fusion changes how it brings in a STEP, or an engineer needs the old number searchable in sparkCAD.
+
+## ADR-175: Faster hole reading and detail views, same lines (2026-12-22)
+
+- Where: `SRDrawing/vieweng/inside.py` (new), `holes.py`, `xq.py` (`_near_rects`, `_clean_start`, `_near_window`), `tidy.py` (`_Hash`).
+- Context: Open CASCADE took up to 0.3 s to say whether one point is inside a part with modeled threads, and a sharp detail
+  view (ADR-165) prepared every edge and line of the parts in its circle, then threw most of them away.
+- Decision:
+  - **Inside or outside:** two slightly leaning rays count the faces they cross. When the two disagree or a ray grazes an
+    edge, Open CASCADE's own answer is used, as before.
+  - **Detail views:** only the edges near the circle, the edges those may end on, and the outermost edges (the clean-up grid
+    starts there) are sampled. Only the lines near the circle are cleaned up.
+- Rule: a speed change is accepted only when every line is compared, old code against new. Differences no bigger than
+  floating point rounding (0.000002 mm) and a line stored in the opposite direction are allowed.
+- Times and comparison: `docs/RENDER-LOG.md`, 2026-12-22.
+- Rejected: a coarser mesh or fewer samples in details (changes lines).
+- Tests: `tests/test_faster_same_lines.py`.
+- Reopen if: a detail misses a line that the full view shows.

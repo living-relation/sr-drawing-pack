@@ -617,9 +617,11 @@ def _render(step, names, workers=None, mode='exact', styles=None, qualities=None
         if shape is None:  # the box was known; the build is not saved (a new size, or trimmed): read the model now
             shape, read_s, from_step, part_names = load_shape(step, sha)
             shape = _solids(shape)
+        # A detail view samples only the edges that come near its window (ADR-175).
+        near = _near_rects(shape, *_basis(names[0])[1:], window, WINDOW_PAD_PX * size / res) if window else None
         # A cut shape (section) has no repeats; moved whole solids (exploded view, ADR-123) still do.
         repeated = None if given and not given.get('repeat') else \
-            _repeated_build(shape, defl, step_len, part_names, workers, cutoff)
+            _repeated_build(shape, defl, step_len, part_names, workers, cutoff, near)
         if repeated is None:
             V, F, CN = _mesh_arrays(shape, defl)
             mesh_s = time.perf_counter() - t_mesh
@@ -631,10 +633,10 @@ def _render(step, names, workers=None, mode='exact', styles=None, qualities=None
                 if plain is None:
                     points, counts, tangent, analytic = _empty_edges()
                 else:
-                    points, counts, tangent, analytic = _edges(plain, defl, step_len, workers)
+                    points, counts, tangent, analytic = _edges(plain, defl, step_len, workers, near)
                 hardware = [(solid, _edges(solid, defl, step_len, 1), _solid_triangles(solid)) for solid in hardware]
             else:
-                points, counts, tangent, analytic = _edges(plain, defl, step_len, workers)
+                points, counts, tangent, analytic = _edges(plain, defl, step_len, workers, near)
             threads = _find_threads(plain) if plain is not None else []
             edge_s = time.perf_counter() - t_edge
             unique_solids = None
@@ -728,9 +730,14 @@ def _render(step, names, workers=None, mode='exact', styles=None, qualities=None
                                                    hidden=style == 'hidden_dashed')
         lines.extend(thread_lines)
         thread_s = time.perf_counter() - t_thr
+        start = None
+        if window:
+            boxes = _line_boxes(lines)
+            start = _clean_start(lines, boxes, px)
+            lines = _near_window(lines, boxes, window, WINDOW_PAD_PX * px)
         if style != 'wireframe':
             # One line per edge, ends that meet, loops that close (ADR-122).
-            lines = _tidy.join_ends(_clean_lines(_tidy.drop_retraces(lines, px), px), px)
+            lines = _tidy.join_ends(_clean_lines(_tidy.drop_retraces(lines, px), px, start), px)
         lines = _thin_polylines(lines, SIMPLIFY_PX * px)
         true_edges = []
         if exact_box and not window:
@@ -881,8 +888,9 @@ def _same_ring(line, rings, tol):
     return any(abs(r - rr) <= tol and math.hypot(cx - x, cy - y) <= tol for x, y, rr in rings)
 
 
-def _clean_lines(lines, px):
-    """The view's lines with repeated stretches and loose specks taken out (see DUP_PX, SPECK_PX)."""
+def _clean_lines(lines, px, start=None):
+    """The view's lines with repeated stretches and loose specks taken out (see DUP_PX, SPECK_PX). start: where the
+    squares begin, when lines are only some of the view's (_clean_start)."""
     import numpy as np
     if not lines or not px:
         return lines
@@ -897,7 +905,7 @@ def _clean_lines(lines, px):
     if not filled:
         return lines
     every = np.concatenate(filled)
-    grid = _Grid(every.min(axis=0), every.max(axis=0), DUP_PX * px)
+    grid = _Grid(every.min(axis=0) if start is None else start, every.max(axis=0), DUP_PX * px)
     kept = []
     rings = []
     for i in order:
@@ -1212,7 +1220,7 @@ def _mesh_arrays(shape, defl):
     return verts, faces, _corner_normals(faces, raw)
 
 
-def _repeated_build(shape, defl, step, part_names=None, workers=None, cutoff=0.0):
+def _repeated_build(shape, defl, step, part_names=None, workers=None, cutoff=0.0, near=None):
     """Mesh and sample each repeated solid once, then place the copies.
 
     Returns None when almost every solid is unique, so that path stays the
@@ -1254,7 +1262,11 @@ def _repeated_build(shape, defl, step, part_names=None, workers=None, cutoff=0.0
     mesh_s = edge_s = 0.0
     protos = [groups[key][0][0] for key in order]
     t_edge = time.perf_counter()
-    built = _build_prototypes(protos, defl, step, workers)
+    nears = None
+    if near:        # a small part keeps every edge: its outline is found from all of them
+        nears = [None if _is_small(groups[key][0][0], cutoff) else
+                 _seen_from(near, [center - groups[key][0][1] for _s, center, _n in groups[key]]) for key in order]
+    built = _build_prototypes(protos, defl, step, workers, nears)
     edge_s += time.perf_counter() - t_edge
     for key, (edges, (verts, faces, cn), facets, proto_threads, worker_mesh_s) in zip(order, built):
         proto, origin, proto_name = groups[key][0]
@@ -1696,17 +1708,20 @@ def _find_threads(shape):
                 break
         else:
             merged.append(((origin, axis, r0, r1, z0, z1, internal, pitch), solid))
-    return [thread + (_thread_ends(solid, *thread),) for thread, solid in merged]
+    from .inside import Inside
+    out, last, inside = [], None, None
+    for thread, solid in merged:
+        if solid is not last:
+            last, inside = solid, Inside(solid, 1e-6)
+        out.append(thread + (_thread_ends(inside, *thread),))
+    return out
 
 
-def _thread_ends(solid, origin, axis, r0, r1, z0, z1, internal, pitch):
+def _thread_ends(within, origin, axis, r0, r1, z0, z1, internal, pitch):
     """(z0 stops in material, z1 stops in material). Probed just past each end: inside a hole at 1.2 x the major
     radius (material past the bottom, air past the mouth), on a screw at half the minor radius (the shank past
     the thread's end, air past the tip)."""
     import numpy as np
-    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
-    from OCP.TopAbs import TopAbs_IN
-    from OCP.gp import gp_Pnt
     a = np.asarray(axis, float)
     o = np.asarray(origin, float)
     side = np.cross(a, [1.0, 0.0, 0.0])
@@ -1721,8 +1736,7 @@ def _thread_ends(solid, origin, axis, r0, r1, z0, z1, internal, pitch):
         for turn in (1.0, -1.0):
             p = o + (end + sign * step) * a + turn * reach * side
             try:
-                classifier = BRepClass3d_SolidClassifier(solid, gp_Pnt(*map(float, p)), 1e-6)
-                inside = inside or classifier.State() == TopAbs_IN
+                inside = inside or within(tuple(map(float, p)))
             except Exception:
                 pass
         out.append(inside)
@@ -2381,13 +2395,70 @@ def _worker_ping(value):
     return value + 1
 
 
+def _near_rects(shape, right, up, window, pad):
+    """(right, up, rects) for a detail view's edges: the window, and the box on paper of every edge that comes near it,
+    each grown by pad. An edge outside all of them is not drawn in the detail, and no line in the detail ends on it. The
+    outermost edges (lowest u, lowest v) stay too: _clean_start measures from them."""
+    import numpy as np
+    from OCP.BRep import BRep_Tool
+    from OCP.TopAbs import TopAbs_EDGE, TopAbs_VERTEX
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+    right, up = np.asarray(right, float), np.asarray(up, float)
+    corners = []
+    explorer = TopExp_Explorer(shape, TopAbs_VERTEX)
+    while explorer.More():
+        p = BRep_Tool.Pnt_s(_cast(TopoDS, 'Vertex')(explorer.Current()))
+        corners.append((p.X(), p.Y(), p.Z()))
+        explorer.Next()
+    corners = np.array(corners, float).reshape(-1, 3)
+    rects = []
+    explorer = TopExp_Explorer(shape, TopAbs_EDGE)
+    while explorer.More():
+        rects.append(_flat_box(_bbox(explorer.Current()), right, up))
+        explorer.Next()
+    mid, half = np.asarray(window['center'], float), np.asarray(window['ext'], float) / 2.0
+    first = np.r_[mid - half, mid + half]
+    rects = np.array(rects, float).reshape(-1, 4)
+    near = rects[_rects_meet(rects, first[None] + (-pad, -pad, pad, pad))]
+    # A curved edge's box is roomy, so the lowest corner point says how low an edge's box must reach to matter.
+    far = np.inf
+    edge = [(-far, -far, float((corners @ right).min()), far), (-far, -far, far, float((corners @ up).min()))] if len(corners) else []
+    return right, up, np.unique(np.vstack([first[None], near] + ([edge] if edge else [])), axis=0) + (-pad, -pad, pad, pad)
+
+
+def _flat_box(box, right, up):
+    """The box on paper (u0, v0, u1, v1) of a model box."""
+    import numpy as np
+    corners = _corners(*box)
+    u, v = corners @ right, corners @ up
+    return np.array([u.min(), v.min(), u.max(), v.max()])
+
+
+def _rects_meet(rects, others):
+    """True per rect that overlaps any of the others."""
+    import numpy as np
+    out = np.zeros(len(rects), dtype=bool)
+    for o in others:
+        out |= (rects[:, 2] >= o[0]) & (rects[:, 0] <= o[2]) & (rects[:, 3] >= o[1]) & (rects[:, 1] <= o[3])
+    return out
+
+
+def _seen_from(near, shifts):
+    """near for the first copy of a repeated part, whose other copies sit `shifts` away: an edge any copy needs."""
+    import numpy as np
+    right, up, rects = near
+    moves = [np.array([np.dot(d, right), np.dot(d, up)] * 2) for d in shifts]
+    return right, up, np.vstack([rects - m for m in moves])
+
+
 def _proto_job(args):
     """Worker: everything one repeated solid needs once: its sampled edges, mesh, faceted edges and threads."""
     import time
     from OCP.BinTools import BinTools
     from OCP.TopoDS import TopoDS_Shape
-    path, defl, step = args
-    edges = _sample_edges((path, 0, 10 ** 12, defl, step))
+    path, defl, step, near = args
+    edges = _sample_edges((path, 0, 10 ** 12, defl, step, near))
     shape = TopoDS_Shape()
     BinTools.Read_s(shape, path)
     t0 = time.perf_counter()
@@ -2398,10 +2469,10 @@ def _proto_job(args):
     return edges, mesh, facets, threads, mesh_s
 
 
-def _build_prototypes(shapes, defl, step, workers):
+def _build_prototypes(shapes, defl, step, workers, nears=None):
     """_proto_job for every prototype, several at once when the machine has more than one core (ADR-118)."""
     paths = [_write_temp_brep(shape, i) for i, shape in enumerate(shapes)]
-    jobs = [(path, defl, step) for path in paths]
+    jobs = [(path, defl, step, near) for path, near in zip(paths, nears or [None] * len(paths))]
     width = _cpu_workers(workers, len(jobs))
     try:
         if width > 1 and len(jobs) > 1:
@@ -2440,13 +2511,14 @@ def _sample_prototypes(shapes, defl, step, workers):
     return parts
 
 
-def _edges(shape, defl, step, workers):
+def _edges(shape, defl, step, workers, near=None):
+    """near: only the edges a detail view needs (_near_rects)."""
     import numpy as np
     count = _edge_count(shape)
     cache = _write_temp_brep(shape)
     workers = _cpu_workers(workers, max(1, count // 400))
     bounds = [int(v) for v in np.linspace(0, count, workers + 1)]
-    jobs = [(cache, bounds[i], bounds[i + 1], defl, step) for i in range(workers)]
+    jobs = [(cache, bounds[i], bounds[i + 1], defl, step, near) for i in range(workers)]
     if workers > 1:
         pool = _process_pool(workers)
         parts = list(pool.map(_sample_edges, jobs))
@@ -2533,7 +2605,8 @@ def _deflect_points(curve, defl, first=None, last=None):
 def _sample_edges(args):
     """Worker: sample edges [i0, i1). Tangent edges are flagged, not dashed."""
     import numpy as np
-    cache, i0, i1, defl, step = args
+    cache, i0, i1, defl, step = args[:5]
+    near = args[5] if len(args) > 5 else None
     from OCP.BRep import BRep_Tool
     from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
     from OCP.BRepLib import BRepLib
@@ -2553,6 +2626,8 @@ def _sample_edges(args):
     for index in range(i0 + 1, min(i1, mapped.Extent()) + 1):
         edge = _cast(TopoDS, 'Edge')(mapped.FindKey(index))
         if BRep_Tool.Degenerated_s(edge):
+            continue
+        if near is not None and not _rects_meet(near[2], _flat_box(_bbox(edge), *near[:2])[None]).any():
             continue
         faces = [_cast(TopoDS, 'Face')(face) for face in mapped.FindFromIndex(index)]
         if len(faces) == 1 and BRep_Tool.IsClosed_s(edge, faces[0]):
@@ -3999,6 +4074,55 @@ def _section_key(sha, origin, toward, up, real_threads, pct, profile=None, windo
         text += '|' + ';'.join(','.join('%.4f' % c for c in p) for p in profile)
     key = hashlib.sha256(text.encode()).hexdigest()
     return _window_key(key, window) if window else key
+
+
+WINDOW_PAD_PX = 64.0    # what lies this far outside a detail's window (depth pixels) cannot change a line in it: the
+# clean-up joins ends up to 30 px apart and looks at pieces up to 15 px long
+
+
+def _line_boxes(lines):
+    """The box (u0, v0, u1, v1) of every line, one row each."""
+    import numpy as np
+    boxes = np.empty((len(lines), 4))
+    for i, line in enumerate(lines):
+        if line.get('kind') in ('circle', 'arc', 'ellipse'):
+            r = max(line['rx'], line['ry']) if line['kind'] == 'ellipse' else line['r']
+            (u, v) = line['c']
+            boxes[i] = u - r, v - r, u + r, v + r
+        else:
+            pts = np.asarray(line.get('pts') or [(np.inf, np.inf)], float).reshape(-1, 2)
+            boxes[i, :2], boxes[i, 2:] = pts.min(axis=0), pts.max(axis=0)
+    return boxes
+
+
+def _clean_start(lines, boxes, px):
+    """The lowest u and v of the samples _clean_lines takes of all these lines, found from the outermost few: its
+    squares then fall where they would with every line there, so not one line end comes out different."""
+    import numpy as np
+    start = np.full(2, np.inf)
+    mine = [i for i, line in enumerate(lines) if line.get('style') in CLEAN_STYLES]
+    for k in (0, 1):
+        for i in sorted(mine, key=lambda i: boxes[i, k]):
+            if boxes[i, k] >= start[k]:
+                break
+            pts = _line_samples(lines[i], 0.5 * px)
+            if len(pts):
+                start[k] = min(start[k], float(pts[:, k].min()))
+    return start if np.isfinite(start).all() else None
+
+
+def _near_window(lines, boxes, window, pad):
+    """The lines of a detail view that come near its window, and those one of them may end on or run along. The rest
+    are cut off by its boundary anyway; tidying a long part's every edge at the detail's fine step took most of
+    the time (ADR-175)."""
+    import numpy as np
+    if not lines:
+        return lines
+    mid, half = np.asarray(window['center'], float), np.asarray(window['ext'], float) / 2.0
+    grow = np.array([-pad, -pad, pad, pad])
+    near = boxes[_rects_meet(boxes, (np.r_[mid - half, mid + half] + grow)[None])]
+    keep = _rects_meet(boxes, near + grow)
+    return [line for line, k in zip(lines, keep) if k]
 
 
 def _window_key(key, window):
