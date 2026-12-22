@@ -65,6 +65,14 @@ def test_a_damaged_company_file_counts_as_none():
     assert not formats.template_for({}, 'B').get('logo')
 
 
+def test_a_file_saved_before_names_had_a_default_still_prints_the_company():
+    path = formats.company_path()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w', encoding='utf-8') as handle:
+        handle.write('{"logo": null}')
+    assert formats.company_identity() == {'name': formats.COMPANY_NAME, 'logo': None}
+
+
 def test_the_editor_command_saves_and_reports_it():
     from drawing_editor.session import Session
     ses = Session(build_sample())
