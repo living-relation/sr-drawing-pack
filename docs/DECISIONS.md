@@ -3384,3 +3384,14 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   known, unless it was dragged meanwhile. Dragging works as before. The badge says Drawing as soon as the drawing starts.
 - Tests: `tests/test_free_place.py`, `tests/test_model_views.py`.
 - Reopen if: engineers want other views moved to make room.
+
+## ADR-193: A round side keeps its whole outline on every graphics card (2026-12-22, Claude Code; found in work Fusion on the test mount)
+- Context: on the work PC the LEFT view of a mount lost the lower 5 mm of its boss's right side; the same model drew right in the
+  cloud. The line the engine draws for a round side runs up to one mesh deflection inside the outline in the depth picture,
+  where the round itself bends in front of it. Whether the check reached past the outline hung on the graphics card's rounding.
+- Decision: a point of such a line that is hidden only by a hair (its own round) is asked again as far out as the mesh can be off, at
+  most 4 pixels. What lies behind something else stays hidden, and a stretch won back counts only when it joins two seen
+  ones or is long enough to be a line.
+- Checked: the mount on the work PC (whole outline); FH-200 and the mount in the cloud draw the same lines as before.
+- Tests: `tests/test_outline_depth.py`.
+- Reopen if: a round side is still cut short on some PC.
