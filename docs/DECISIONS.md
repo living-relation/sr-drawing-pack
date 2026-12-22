@@ -3911,7 +3911,9 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   Dimensions sheet, where the views are larger).
 - Not copied: 3 places chosen per hole by a `tight_holes` list (here the engineer sets the decimals on that callout). The weld table's
   ANGLE and ROOT GAP columns (no such fields on a weld symbol here yet). SIZE in the flat pattern sheet's hole table.
-- Tests: `tests/test_anchored_dims.py`, `tests/test_auto_layout.py`, `tests/test_part_dimensions.py`,
+- Checks (rule 62): an automatic overall size whose extension lines cross or run along drawn lines of its view on the side
+  it is on and on the opposite side too is listed, "give this size in another view". Placement already takes the clear side.
+- Tests: `tests/test_anchored_dims.py`, `tests/test_auto_layout.py`, `tests/test_dimension_style.py`, `tests/test_part_dimensions.py`,
   `tests/test_parts_list_up.py`, `tests/test_part_guess_and_browse.py`, `tests/test_weldment.py`. Pictures: `renders/2026-12-22-hb-0103/`. Checked in a browser on FH-201, FH-200 and the AOI; not
   yet in Fusion.
 - Reopen if: handbuilt-cad changes a value or the layout; it changes there first.

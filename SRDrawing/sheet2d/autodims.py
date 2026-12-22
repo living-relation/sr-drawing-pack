@@ -175,6 +175,33 @@ def _pick_side(box, sides, blocked, bounds, score=None):
     return min(free, key=lambda side: (score(side), free.index(side)))
 
 
+def crossing_overalls(doc):
+    """[(sheet, dimension)]: automatic overall sizes whose extension lines cross (or run along) drawn lines of their view
+    on the side they are on, and would on the opposite side too (handbuilt-cad DRAWING-RULES 62, its `dim_crossings`).
+    Placement takes the side with no crossing, so this is left only when neither side is clear, or after an end was
+    moved. The engineer then gives that size in another view."""
+    out = []
+    for sheet in doc.sheets:
+        for el in sheet.get('elements') or []:
+            a = el.get('anchors') or {}
+            if el.get('type') != 'dim' or not str(el.get('id')).startswith('ad-') or not a.get('p1') or not a.get('p2'):
+                continue
+            view = _view(doc, sheet, el.get('view') or (el.get('bind') or {}).get('view'))
+            orient = el.get('orient')
+            if view is None or orient not in ('h', 'v') or a['p1'].get('lost') or a['p2'].get('lost'):
+                continue
+            _el, _shown, geom, s = view
+            off = float(el.get('offset') or 10.0)
+            sides = ('left', 'right') if orient == 'v' else ('above', 'below')
+            mine = sides[0] if off >= 0 else sides[1]
+            other = sides[1] if mine == sides[0] else sides[0]
+            segs = _segments(geom)
+            ends = [(float(a[k]['u']), float(a[k]['v'])) for k in ('p1', 'p2')]
+            if all(ext_score(geom, orient, side, ends[0], ends[1], 1.0 / s, segs)[0] for side in (mine, other)):
+                out.append((sheet, el))
+    return out
+
+
 def _dim_args(ident, side, box, el, value, dec, tol, units, ends=None):
     """place_dimension args for an overall size on `side` of the drawn box. ends: the two sheet points it measures from
     (edge_point); none: the box's corners."""

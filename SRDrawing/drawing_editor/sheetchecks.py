@@ -107,6 +107,8 @@ def sheet_checks(ses):
     doc = DrawingDocument.from_dict(ses.doc)
     out = _no_balloon(doc) + _typed_fasteners(doc)
     hidden = {el['id'] for _s, el in hidden_dims(doc)}
+    from sheet2d.autodims import crossing_overalls
+    crossing = {el['id'] for _s, el in crossing_overalls(doc)}
     for index, sheet in enumerate(doc.sheets):
         by_id = {el.get('id'): el for el in sheet.get('elements') or []}
         wide, high = _sheet_wh(doc, sheet)
@@ -125,6 +127,8 @@ def sheet_checks(ses):
         for el in by_id.values():
             if el.get('id') in hidden:
                 add(el, '%s is on a hidden line: use a view that shows it' % _name(doc, sheet, el))
+            if el.get('id') in crossing:        # handbuilt-cad DRAWING-RULES 62 (ADR-221)
+                add(el, '%s crosses lines of its view on either side: give this size in another view' % _name(doc, sheet, el))
         views = []
         for ident, boxes in items.items():
             el = by_id[ident]
