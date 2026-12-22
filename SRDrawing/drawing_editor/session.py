@@ -53,6 +53,18 @@ LOOKS = READ_ONLY + ('set_sheet', 'select_view', 'select_bom_row', 'new_rev_info
 AGENT_READS = ('agent_query', 'agent_render', 'agent_check')   # answers only: no new sheet picture (ADR-144)
 
 
+def _sheet_to_show(before, after, shown):
+    """The sheet to show after undo or redo: the one shown when it changed (or nothing on a sheet did), else the first
+    one that changed; when the shown sheet went, the one in front of it."""
+    old = {s['id']: s for s in before.get('sheets') or []}
+    ids = [s['id'] for s in after['sheets']]
+    changed = [s['id'] for s in after['sheets'] if s != old.get(s['id'])]
+    if shown in ids:
+        return shown if shown in changed or not changed else changed[0]
+    at = list(old).index(shown) if shown in old else 0
+    return ids[max(0, min(at - 1, len(ids) - 1))]
+
+
 class Session(object):
     def __init__(self, doc, path=None, step=None, out_dir=None, source=None, work=None, access=None):
         """step: the STEP file the views are drawn from (the model), or None; with it new views and display
@@ -104,7 +116,8 @@ class Session(object):
         self.exports = {}
 
     def _go_to(self, doc, lines):
-        """Undo and redo: the drawing becomes `doc`, with the view lines it had."""
+        """Undo and redo: the drawing becomes `doc`, with the view lines it had, on the sheet that changed."""
+        before, was = self.doc, self.sheet_id
         self.doc = doc
         for key, geom in (lines or {}).items():
             if geom is not None:
@@ -116,9 +129,7 @@ class Session(object):
                 if float(el['w']) == float(el['h']) == 1.0 and view_geometry(el.get('geom')) is not None:
                     self._fit(doc, el)
                     self.doc = doc
-        ids = [s['id'] for s in self.doc['sheets']]
-        if self.sheet_id not in ids:
-            self.sheet_id = ids[0]
+        self.sheet_id = _sheet_to_show(before, self.doc, was)
         try:
             if self.selected_view:
                 links.find_view(self.doc, self.selected_view)

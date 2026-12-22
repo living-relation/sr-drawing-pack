@@ -84,9 +84,25 @@ function esc(text) {
 
 function load(next) {
   if (scene && next.selected_view && next.selected_view !== scene.selected_view) pickOnly('view');
+  var moved = scene && scene.sheet && next.sheet && scene.sheet.id !== next.sheet.id;
   scene = next;
   if (signin()) return;
+  toolsLetGo(moved);
   draw();
+}
+
+// A tool ends when the sheet its clicks were made on is no longer shown, or its view is gone (undo, delete).
+function toolsLetGo(moved) {
+  var was = [sec, det, sd, bc, noteTool, exDraw].some(Boolean);
+  if (sec && (moved || !frameById(sec.parent))) secStop();
+  if (det && (moved || !frameById(det.parent))) detStop();
+  if (moved) {
+    if (sd && sd.picks.length) sdStop();
+    if (bc && bc.picks.length) bcStop();
+    if (noteTool && noteTool.tip) noteStop();
+    if (exDraw) exStopDraw();
+  }
+  if (was && ![sec, det, sd, bc, noteTool, exDraw].some(Boolean)) say('');
 }
 
 // ---- sign-in (ADR-128, ADR-130): only sparkCAD Engineers get past the card; the server decides who is one.
@@ -259,6 +275,7 @@ function drawingBadge(g, f, H) {
   var failed = d.failed[f.id];
   if (!waiting && !failed) return;
   var cx = f.x + f.w / 2, cy = H - (f.y + f.h / 2);
+  if (f.h <= 1) cy -= 8;      // a new view has no size yet: stay clear of its caption
   var box = document.createElementNS(NS, 'g');
   box.setAttribute('class', 'vbadge' + (failed ? ' bad' : ''));
   box.setAttribute('data-view', f.id);
@@ -2536,10 +2553,20 @@ function detStart() {
   if (sec) secStop();
   if (noteTool) noteStop();
   var f = frameById(scene.selected_view);
-  det = {parent: f.id, c: null, r: 0, at: null, phase: 'circle'};
+  det = {parent: f.id, c: null, r: 0, at: null, phase: 'circle', down: null};
   $('sheet').querySelector('svg').classList.add('sec-on');
   $('detail-tool').classList.add('on');
-  say('Click the middle of the detail.');
+  detSay();
+}
+
+function detSay() {
+  say(det.phase === 'place' ? 'Click where the detail goes.' : det.c ? 'Click how far the circle reaches.' : 'Click the middle of the detail, or drag the circle.');
+}
+
+// The circle never reaches past the view it is taken from.
+function detRadius(at) {
+  var f = frameById(det.parent);
+  return Math.min(Math.hypot(at.x - det.c.x, at.y - det.c.y), Math.hypot(f.w, f.h) / 2);
 }
 
 function detStop() {
@@ -2556,7 +2583,7 @@ function detDraw() {
   if (g) g.parentNode.removeChild(g);
   g = secSvg('g', {id: 'det-g'}, svg);
   if (!det.c) return;
-  var r = det.phase === 'place' ? det.r : det.at ? Math.hypot(det.at.x - det.c.x, det.at.y - det.c.y) : 0;
+  var r = det.phase === 'place' ? det.r : det.at ? detRadius(det.at) : 0;
   secSvg('circle', {'class': 'sec-ghost', cx: det.c.x, cy: H - det.c.y, r: r}, g);
   if (det.phase !== 'place' || !det.at) return;
   secSvg('circle', {'class': 'sec-ghost', cx: det.at.x, cy: H - det.at.y, r: 2 * r}, g);
@@ -2571,13 +2598,14 @@ function detClick(svg, e) {
   if (!det.c) {
     if (at.x < f.x || at.x > f.x + f.w || at.y < f.y || at.y > f.y + f.h) { say('Click on ' + esc(f.label) + ', the selected view.'); return; }
     det.c = at;
-    say('Click how far the circle reaches.');
+    det.down = {x: e.clientX, y: e.clientY};
+    detSay();
   } else if (det.phase === 'circle') {
-    var r = Math.hypot(at.x - det.c.x, at.y - det.c.y);
+    var r = detRadius(at);
     if (r < 1) return;   // a double-click's second click
     det.r = r;
     det.phase = 'place';
-    say('Click where the detail goes.');
+    detSay();
   } else {
     var args = {parent: det.parent, cx: round4(det.c.x), cy: round4(det.c.y), r: round4(det.r), x: round4(at.x), y: round4(at.y)};
     detStop();
@@ -2586,6 +2614,14 @@ function detClick(svg, e) {
   }
   detDraw();
 }
+
+// Pressing, dragging and letting go draws the circle in one go, as in a SOLIDWORKS sketch.
+document.addEventListener('pointerup', function (e) {
+  var svg = $('sheet').querySelector('svg'), from = det && det.down;
+  if (!from) return;
+  det.down = null;
+  if (svg && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 6) detClick(svg, e);
+});
 
 function detTools(f) {
   var b = $('detail-tool');
@@ -2598,7 +2634,7 @@ $('detail-tool').addEventListener('click', function () { if (det) { detStop(); s
 document.addEventListener('keydown', function (e) {
   if (!det || e.key !== 'Escape') return;
   e.preventDefault(); e.stopImmediatePropagation();
-  if (det.phase === 'place') { det.phase = 'circle'; detDraw(); } else if (det.c) { det.c = null; detDraw(); } else { detStop(); say(''); }
+  if (det.phase === 'place') { det.phase = 'circle'; detDraw(); detSay(); } else if (det.c) { det.c = null; detDraw(); detSay(); } else { detStop(); say(''); }
 }, true);
 
 var sec = null;   // {mode, parent, pts, hover, snap, phase 'cut' | 'place', at, flip, edit, ctrl}
