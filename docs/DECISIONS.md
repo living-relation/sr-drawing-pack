@@ -3016,3 +3016,15 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: a Rename button in the editor (it runs outside Fusion, and the STEP would already carry the old name).
 - Tests: `tests/test_rename_in_fusion.py`.
 - Reopen if: Fusion links files by name, or the suggested descriptions are mostly retyped.
+
+## ADR-170: Save to vault opens sparkCAD on the item (2026-12-22, Daniel)
+- Status: Accepted. Built: `drawing_editor/session.py` (`_open_in_sparkcad`), `vault_client.item_url`, the Save to vault window.
+- Context: Daniel, 2026-12-22: "Save to vault must open the next interface to continue." Until now a save ended with a line of
+  text, and the engineer had to open sparkCAD and look for the item.
+- Decision: when the upload reached the vault, the default browser opens `<vault>/spark_cad/?item=<part number>`: that item with
+  its checklist and Submit in front (the page is sparkCAD's half). The window keeps an **Open in sparkCAD** button. A draft
+  kept on the PC or a refused save opens nothing. A browser that does not open never fails a save.
+- A sparkCAD older than this link opens its list instead; nothing breaks.
+- Rejected: submit and approve inside the editor (they stay in sparkCAD, ADR-107); an app window (the sign-in is in the browser).
+- Tests: `tests/test_save_opens_sparkcad.py`.
+- Reopen if: engineers save several drawings in a row and the extra tabs get in the way.
