@@ -67,8 +67,8 @@ def with_threads(features, props):
     for i, tap in found.items():
         bore = math.dist(tap['a'], tap['b'])
         length = min(tap.get('length') or bore, bore)
-        old = holes[i].get('thread') or {}
-        holes[i]['thread'] = {'major': tap['major'], 'pitch': old.get('pitch') or 0.0, 'length': length,
+        # one record for a cut and a cosmetic thread of the same size, so both count in one callout; the pitch is in the name
+        holes[i]['thread'] = {'major': tap['major'], 'pitch': 0.0, 'length': length,
                               'through': bool(holes[i].get('through')) and length > bore - 0.05,
                               'designation': tap['designation'], 'class': tap.get('class') or '', 'drill': tap.get('drill')}
     return dict(features, holes=holes)

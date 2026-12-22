@@ -42,6 +42,7 @@ DRAWING_OPTIONS = ('part_type', 'shop_files', 'model_views', 'bom_removed', 'exp
                    'sheet_metal',                                        # the model's facts and the answers, ADR-158
                    'weldment',                                           # an assembly marked as welded, ADR-161
                    'tapped',                                             # the model's tapped holes, from Fusion, ADR-170
+                   'tilted_holes',                                       # holes along no model axis, ADR-170
                    'unseen_holes')                                       # holes no standard view shows, ADR-160
 TITLE_FIELDS = (
     'company', 'project', 'title', 'pn', 'rev', 'material', 'scale', 'units', 'date', 'drawn', 'drawn_date', 'approved',

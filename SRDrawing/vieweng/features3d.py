@@ -97,10 +97,10 @@ def flat_thickness(solids):
 
 
 def model_features(step, sha=None):
-    """{'holes': [...], 'bores': [both ends of each hole's bore], 'threads': [...], 'flat': sheet thickness or None} for a STEP (model mm). Each
-    hole: axis ('X'|'Y'|'Z' or None), dir, center (entry centre), dia, through, depth (None when through), cbore [dia, depth] or None, fcbore, csk
+    """{'holes': [...], 'bores': [both ends of each hole's bore], 'threads': [...], 'flat': sheet thickness or None,
+    'tilted': how many holes run along no X, Y or Z axis} for a STEP (model mm). Each hole: axis ('X'|'Y'|'Z' or None), dir, center (entry centre), dia, through, depth (None when through), cbore [dia, depth] or None, fcbore, csk
     [dia, angle] or None, rmax (outer radius at the entry), thread {major, pitch, length, through} or None."""
-    from .holes import analyze, callout
+    from .holes import analyze, callout, tilted_holes
     from .xq import _hash, _solid_list, _solids, load_shape
     sha = sha or _hash(step)
     if sha in _CACHE:
@@ -127,6 +127,9 @@ def model_features(step, sha=None):
                 if th['internal'] and i not in used and _coaxial(h['base'], h['d'], th):
                     used.add(i)
                     rec['thread'] = _thread_of(th)
+                    for key in ('cbore', 'fcbore'):     # the crest of Fusion's cut thread is a cylinder too
+                        if rec[key] and abs(rec[key][0] - 2 * th['r1']) < 0.1 and abs(rec[key][1] - th['length']) < 0.1 + th['pitch']:
+                            rec[key] = None
                     break
             holes.append(rec)
             ends = h['segs'][min(h['segs'])]
@@ -149,7 +152,8 @@ def model_features(step, sha=None):
         flat = flat_thickness(solids)
     except Exception:  # noqa: BLE001 - only a clue for the process note; never costs the holes
         flat = None
-    out = {'holes': holes, 'bores': bores, 'threads': threads, 'flat': flat}
+    out = {'holes': holes, 'bores': bores, 'threads': threads, 'flat': flat,
+           'tilted': sum(tilted_holes(solid) for solid in solids)}
     _CACHE[sha] = out
     return out
 

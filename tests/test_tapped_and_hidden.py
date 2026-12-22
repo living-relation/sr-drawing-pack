@@ -199,6 +199,33 @@ def test_a_new_part_drawing_calls_out_the_thread_and_keeps_it_when_saved(tmp_pat
     assert len(doc['properties']['tapped']) == 2                # travels with the drawing
 
 
+def test_a_tilted_hole_is_counted_and_the_drawing_check_says_so(tmp_path, monkeypatch):
+    """BACKLOG 2026-12-21 (ADR-160): it had no callout and no warning. A tilted pin or inside corner is no hole."""
+    pytest.importorskip('OCP')
+    monkeypatch.setenv('SRDP_CACHE', str(tmp_path / 'cache'))
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+    from sheet2d import partdims
+    from sheet2d.model import DrawingDocument
+    from vieweng.holes import tilted_holes
+
+    def tool(x, z, r, h):
+        return BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(x, 20, z), gp_Dir(1, 0, 1)), r, h).Shape()
+    shape = BRepPrimAPI_MakeBox(100.0, 60.0, 20.0).Shape()
+    assert tilted_holes(shape) == 0
+    shape = BRepAlgoAPI_Fuse(shape, tool(70, 15, 3, 20)).Shape()
+    assert tilted_holes(shape) == 0
+    for cut in (tool(0, -10, 2, 60), tool(18, 8, 4, 30), tool(40, -10, 2.5, 60)):       # a stepped hole and a plain one
+        shape = BRepAlgoAPI_Cut(shape, cut).Shape()
+    assert tilted_holes(shape) == 2
+    doc = DrawingDocument.from_dict({'sheets': [{'id': 's1', 'elements': []}]})
+    partdims.build(doc, {'holes': [], 'tilted': 2}, [])
+    assert [w for w in partdims.warnings(DrawingDocument.from_dict(doc.to_dict())) if '2 tilted holes have no callout' in w]
+    partdims.build(doc, {'holes': [], 'tilted': 0}, [])
+    assert not partdims.warnings(doc)
+
+
 def test_hidden_parts_stay_in_the_bom_and_many_bodies_are_one_part():
     rows = generate_sheet.component_rows({
         'bodies': [{'key': 'a', 'name': 'Two Body'}, {'key': 'b', 'name': 'Two Body'}],
