@@ -721,6 +721,47 @@ def refresh_views(doc, step, workers=None):
     return done + refresh_linked(doc, step, workers)
 
 
+def linked_due(doc, step):
+    """The section, exploded and detail views refresh_linked would draw now, in its order. A detail whose parent is in
+    the list waits for it, so it is not in the list yet."""
+    if isinstance(doc, dict):
+        doc = DrawingDocument.from_dict(doc)
+    views = [el for sheet in doc.sheets for el in sheet.get('elements') or [] if el.get('type') == 'view']
+    sections = [el for el in views if el.get('kind') == 'section' and _section_due(doc, el)]
+    exploded = [el for el in views if el.get('kind') == 'exploded' and _exploded_due(doc, el, step)]
+    first = {el['id'] for el in sections + exploded}
+    sections = [el for el in sections if el.get('parent') not in first]
+    details = [el for el in views if el.get('kind') == 'detail' and el.get('parent') not in first
+               and _detail_due(doc, el)]
+    first = {el['id'] for el in details}
+    return sections + exploded + [el for el in details if el.get('parent') not in first]
+
+
+def _section_due(doc, el):
+    from .section import section_out_of_date, section_plane
+    return section_plane(doc, el) is not None and \
+        (view_geometry(el.get('geom')) is None or section_out_of_date(doc, el))
+
+
+def _exploded_due(doc, el, step):
+    from .exploded import exploded_out_of_date, planned_for, step_sha
+    if not el.get('explode'):
+        return False
+    if not planned_for(el, step_sha(step)):
+        # Never old lines for a changed model (ADR-114): blank with the warning until it is planned again.
+        mark_view_stale(el.get('geom'), 'model changed: plan the exploded view again')
+        return False
+    return view_geometry(el.get('geom')) is None or exploded_out_of_date(doc, el) or bool(view_stale(el.get('geom')))
+
+
+def _detail_due(doc, el):
+    from .detailview import detail_out_of_date, detail_window
+    _ps, parent = find_element(doc, el.get('parent'))
+    if parent is None or view_stale(parent.get('geom')) or detail_window(doc, el) is None:
+        return False
+    return view_geometry(el.get('geom')) is None or detail_out_of_date(doc, el) or bool(view_stale(el.get('geom')))
+
+
 def refresh_linked(doc, step, workers=None):
     """Section, exploded and then detail views made again where their lines are missing or out of date (a detail
     may look into a section or an exploded view, so it goes last). Returns the ids redone."""
@@ -732,7 +773,7 @@ def refresh_details(doc, step, workers=None):
     """Draw again, at its own scale (ADR-165), every detail view whose parent is drawn but whose lines are missing
     or were made for another window, parent, display or model. A detail of a detail waits for it (a few passes).
     Returns the ids redone."""
-    from .detailview import detail_out_of_date, detail_window, project_detail
+    from .detailview import project_detail
     if isinstance(doc, dict):
         doc = DrawingDocument.from_dict(doc)
     done = []
@@ -742,11 +783,7 @@ def refresh_details(doc, step, workers=None):
             for el in sheet.get('elements') or []:
                 if el.get('type') != 'view' or el.get('kind') != 'detail' or el['id'] in done:
                     continue
-                _ps, parent = find_element(doc, el.get('parent'))
-                if parent is None or view_stale(parent.get('geom')) or detail_window(doc, el) is None:
-                    continue
-                if view_geometry(el.get('geom')) is not None and not detail_out_of_date(doc, el) \
-                        and not view_stale(el.get('geom')):
+                if not _detail_due(doc, el):
                     continue
                 project_detail(step, doc, el, workers)
                 done.append(el['id'])
@@ -760,22 +797,13 @@ def refresh_exploded(doc, step, workers=None):
     """Draw again every exploded view (ADR-123) that has a plan for this STEP but no lines, or lines made for
     another plan, direction or display. A view planned for another version of the model is left out of date (blank
     with the warning) until the editor plans it again. Returns the ids redone."""
-    from .exploded import exploded_out_of_date, planned_for, project_exploded, step_sha
+    from .exploded import project_exploded
     if isinstance(doc, dict):
         doc = DrawingDocument.from_dict(doc)
     done = []
-    sha = None
     for sheet in doc.sheets:
         for el in sheet.get('elements') or []:
-            if el.get('type') != 'view' or el.get('kind') != 'exploded' or not el.get('explode'):
-                continue
-            sha = sha or step_sha(step)
-            if not planned_for(el, sha):
-                # Never old lines for a changed model (ADR-114): blank with the warning until it is planned again.
-                mark_view_stale(el.get('geom'), 'model changed: plan the exploded view again')
-                continue
-            if view_geometry(el.get('geom')) is not None and not exploded_out_of_date(doc, el) \
-                    and not view_stale(el.get('geom')):
+            if el.get('type') != 'view' or el.get('kind') != 'exploded' or not _exploded_due(doc, el, step):
                 continue
             project_exploded(step, doc, el, workers)
             done.append(el['id'])
@@ -786,7 +814,7 @@ def refresh_sections(doc, step, workers=None):
     """Make again every section view (ADR-117) that has a parent and a cut line but no lines, or lines made for
     another cut, parent or switch. A section whose parent is itself a section waits for it (a few passes).
     Returns the ids redone."""
-    from .section import section_out_of_date, section_plane, project_section
+    from .section import project_section
     if isinstance(doc, dict):
         doc = DrawingDocument.from_dict(doc)
     done = []
@@ -796,9 +824,7 @@ def refresh_sections(doc, step, workers=None):
             for el in sheet.get('elements') or []:
                 if el.get('type') != 'view' or el.get('kind') != 'section' or el['id'] in done:
                     continue
-                if section_plane(doc, el) is None:
-                    continue
-                if view_geometry(el.get('geom')) is not None and not section_out_of_date(doc, el):
+                if not _section_due(doc, el):
                     continue
                 project_section(step, doc, el, workers)
                 done.append(el['id'])

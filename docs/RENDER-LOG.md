@@ -27,6 +27,12 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-22: views drawn in the background, Detail tool
+- Folder: `2026-12-22-background-views/`. Real editor in Chromium on the cloud box (4 CPU, 15 GB), exact lines. FH-200 and the AOI enclosure.
+- Result: FH-200 detail: page answers in 0.09 s, lines land after 3.6 s. AOI section: answers in 0.1 s, lands after 149 s; a note
+  and a view move made meanwhile took under 0.1 s and stayed. No page errors.
+- Not run: AOI exploded view in the browser together with the explode window (the cloud box ran out of memory once).
+
 ## 2026-12-22: hole reading and detail views, old code against new (ADR-175)
 - Work PC, engine Python 3.13, every line compared. No sheet looks different, so there are no images.
 - Hole reading (s, old to new, same answers): FH-201 9.0 to 0.03; FH-200 9.3 to 0.07; AOI holes 34.9 to 6.6, threads 9.5 to 2.3.

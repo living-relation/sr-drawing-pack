@@ -342,15 +342,19 @@ class HttpVault(object):
         number = (part_number or '').strip().upper()
         return _open_answer(self._rpc('scad_addin_open', {'p_part_number': number}), number)
 
+    def _item(self, part_number):
+        """One item from the sparkCAD page's own list (IAP scad_bundles), or None. Checks nothing out."""
+        number = (part_number or '').strip().upper()
+        answer = self._rpc('scad_bundles', {'p_query': number})
+        if not isinstance(answer, list):
+            raise VaultError('vault answer has no item list')
+        return next((i for i in answer if (i.get('vault_id') or '').upper() == number), None)
+
     def release_dates(self, part_number):
         """{rev: 'YYYY-MM-DD'}: each rev sparkCAD has released for this item and the day it was approved, in this
         PC's time (ADR-178). {} when sparkCAD does not have the item. Reads only: nothing is checked out."""
-        number = (part_number or '').strip().upper()
-        rows = self._rpc('scad_bundles', {'p_query': number})
-        row = next((r for r in rows or [] if isinstance(r, dict)
-                    and number in (r.get('vault_id'), r.get('part_number'))), None)
         out = {}
-        for rev in (row or {}).get('revisions') or []:
+        for rev in (self._item(part_number) or {}).get('revisions') or []:
             try:
                 at = datetime.datetime.fromisoformat(str(rev.get('released_at')).replace('Z', '+00:00'))
             except ValueError:
@@ -358,6 +362,21 @@ class HttpVault(object):
             if rev.get('rev'):
                 out[str(rev['rev'])] = at.astimezone().date().isoformat()
         return out
+
+    def find_drawing(self, part_number):
+        """The newest editable drawing sparkCAD holds for a part number (its open change, else the released rev), without
+        checking anything out (ADR-173, IAP scad_bundles): {'name', 'path', 'sha256', 'by', 'held_by'}. None when the
+        vault has no such item or no editable drawing. held_by: who has it checked out, '' when free or yours."""
+        item = self._item(part_number)
+        for version in ((item or {}).get('working'), (item or {}).get('released')):
+            for f in (version or {}).get('files') or []:
+                if (f.get('file_name') or '').lower().endswith('.srdrawing') and f.get('stored') and f.get('sha256') \
+                        and f.get('path'):
+                    who = f.get('added_by_name') or ''
+                    return {'name': f['file_name'], 'path': f['path'], 'sha256': f['sha256'],
+                            'by': 'saved by %s' % who if who else '',
+                            'held_by': '' if item.get('checked_out_by_me') else item.get('checked_out_by_name') or ''}
+        return None
 
     def download(self, path, dest):
         """One vault file (a path open_item answered) to dest, through the file service. sparkCAD answers its own

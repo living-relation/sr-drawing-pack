@@ -74,7 +74,10 @@ class ModelViews(object):
         self._thread.start()
 
     def _reuse(self, doc, names, display):
-        """Lines of views already on the drawing with the panel's display: copied, not drawn again."""
+        """Lines of views already on the drawing with the panel's display: copied, not drawn again. None of them once
+        the model changed: they show the old one."""
+        if self.session.model_changed():
+            return {}
         from sheet2d.engines import display_of, small_part_pct
         from sheet2d.viewsheet import geometry_pct
         pct = small_part_pct(self.session._small_pct(doc))
