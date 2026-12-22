@@ -3885,8 +3885,13 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     overwrite the item.
   - Part numbers already come from the vault only (ADR-072, ADR-207); the file name is always `<number> <description>` (ADR-090).
   - No vault, not signed in or no answer: nothing is compared and the click goes on; Save to vault needs the vault anyway.
-- Needs: sparkCAD must let the engineer who has the item checked out edit its description. Today only a save from Fusion sets
-  it, so this is not released before that is live (IAP, own PR); without it a description could never change.
-- Limit: tested with stand-ins, not yet in Fusion. The other properties (material, mass) still go from Fusion to sparkCAD only.
+- Only a sparkCAD that can edit a description drives: the add-in asks the server once per sign-in (a call that names no
+  item). An older sparkCAD took its text from the last save, so there the difference is a note in the editor and Save to
+  vault goes on and sends Fusion's text. The sparkCAD side is IAP 0274 (editable Description on the Data Card).
+- The file-name rule reads the hub file's own name. Seen in work Fusion 2026-12-22: after a rename the open design kept
+  its old name through minutes, a save and a reopen, so the rule failed again and the same rename was asked for again.
+- Limit: tried in work Fusion on scratch parts with a stand-in vault (2026-12-22): sparkCAD's text was offered and written to
+  number, description and file name. Not yet tried against a sparkCAD with 0274. The other properties (material, mass)
+  still go from Fusion to sparkCAD only.
 - Tests: `tests/test_vault_sync.py`.
 - Reopen if: engineers need to change a description from Fusion, or sparkCAD's item list gets too long for one call.

@@ -38,12 +38,17 @@ def check(records):
                 add(rec, 'no part number')
             elif not is_vault_number(number):
                 add(rec, 'legacy part number %s, not a vault number' % number, WARN)
-            _name_checks(rec, '' if c['blank'] else number, add)     # never Fusion's time stamp as the number
+            if rec.get('vault_description'):        # sparkCAD's data card drives Fusion (ADR-216): one line, its name
+                add(rec, 'file name and description must follow sparkCAD: "%s %s"%s' % (
+                    number, rec['vault_description'],
+                    '. Open its own design and click SR Drawing' if rec.get('is_linked') else ''))
+            else:
+                _name_checks(rec, '' if c['blank'] else number, add)     # never Fusion's time stamp as the number
         elif c['blank'] and not said:
             add(rec, 'no maker number' if c['source'] == 'bought' else 'no customer number')
-        if rec.get('vault_description'):        # sparkCAD's data card drives Fusion (ADR-216)
-            add(rec, 'file name and description must follow sparkCAD: "%s %s"%s' % (
-                number, rec['vault_description'], '. Open its own design and click SR Drawing' if rec.get('is_linked') else ''))
+        if rec.get('vault_description_note'):   # an older sparkCAD cannot edit it: the next save sends Fusion's text
+            add(rec, 'description differs from sparkCAD\'s "%s"; Save to vault sends this one'
+                % rec['vault_description_note'], WARN)
         _revision_check(rec, add)
         if not (rec.get('description') or '').strip() and not said:
             add(rec, 'no description')
