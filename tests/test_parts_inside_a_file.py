@@ -29,7 +29,7 @@ class PartReader(object):
 
     def list_step(self, out_dir):
         with open(os.path.join(out_dir, 'occurrences.json'), 'w', encoding='utf-8') as f:
-            json.dump({'document': self.name, 'length_units': 'mm', 'bodies': [{'key': 'a', 'name': self.name}],
+            json.dump({'document': self.name, 'file': 'ASY-0001 FRAME v3', 'length_units': 'mm', 'bodies': [{'key': 'a', 'name': self.name}],
                        'placements': [{'key': 'a', 'occ': ''}]}, f)
         return {'seconds': 0.1}
 
@@ -168,6 +168,7 @@ def test_from_vault_starts_the_parts_first_drawing_and_saves_it_back(tmp_path, v
     assert got['vault']['message'].startswith('Started the first drawing of PRT-0001')
     props = ses.doc['properties']
     assert (props['pn'], props['title'], props['material']) == ('PRT-0001', 'BRACKET', 'Steel') and not ses.doc.get('bom')
+    assert props['source'] == 'ASY-0001 FRAME.f3d'          # the file that holds the part; it has none of its own
     values = {e['value'] for s in ses.doc['sheets'] for e in s['elements'] if e.get('value')}
     assert {'40.0', '20.0', '5.0'} <= values                # drawn from the part's own model
     out = ses.command('save_to_vault', {'wanted': ['drawing_pdf']})['vault']

@@ -54,6 +54,13 @@ def _design_id(doc):
         return ''
 
 
+def _document_name(design):
+    try:
+        return design.parentDocument.name
+    except Exception:  # noqa: BLE001
+        return ''
+
+
 def _visible_bodies(component):
     out = []
     for i in range(component.bRepBodies.count):
@@ -456,6 +463,7 @@ def list_step(out_dir, inside=None):
         add(occ.component, occ.fullPathName, list(occ.transform2.asArray()))
     data = {
         'document': doc.name,
+        'file': _document_name(inside) if inside else doc.name,      # the Fusion file: SOURCE on the sheet
         'design_id': '' if inside else _design_id(doc),
         'company': fields['company'],
         'project': fields['project'],
