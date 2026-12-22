@@ -57,8 +57,9 @@ stays open to you and others stay locked.
 **The sparkCAD strip (ADR-215).** When a vault model comes to the front, a slim panel named sparkCAD opens on Fusion's right. It
 shows the part's number, rev and state, who has it checked out, its data card, its linked documents, who saved it last, and which
 parts of the open model someone else has. Pick a part in the model or its tree, or edit one in place, and the strip shows that
-part. It asks sparkCAD again once a minute, and its round button asks now. **Open in sparkCAD** opens the part's page. It only
-shows: it never stops a command. Close it and it stays closed until another vault model comes to the front.
+part. It asks sparkCAD again once a minute, and its round button asks now. **Open in sparkCAD** opens the part's page. It never
+stops a command. When sparkCAD allows it for you, one button does the next step (ADR-220): **Start change** on a released part
+(click twice; it also checks the part out to you) or **Check out** on an open change nobody has. Close it and it stays closed until another vault model comes to the front.
 
 An assembly always sends its parts list. Parts that count as bought only because of their part number are listed in the
 window: if Spark makes one, clear its Part Number in Fusion, save, and click SR Drawing again. SR Fastener hardware is a

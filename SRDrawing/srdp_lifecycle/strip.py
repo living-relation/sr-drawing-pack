@@ -2,7 +2,7 @@
 
 A slim panel docked on Fusion's right that follows the model in front, the part picked in it or the part edited in place.
 It shows what sparkCAD holds for that part: its data card, state, who has it checked out, who saved it last, its linked
-documents, and which parts of the open assembly someone else has. It only reads. Nothing in it scrolls: every list is cut
+documents, and which parts of the open assembly someone else has. It reads, and offers the one next step sparkCAD allows: Start change or Check out (ADR-220). Nothing in it scrolls: every list is cut
 to a fixed length and says how many more sparkCAD has.
 
 Plain Python: sparkCAD's item (the row of its own item list, IAP scad_bundles) becomes the card the page draws. The Fusion
@@ -89,6 +89,22 @@ def _doc_order(name):
     return (order.index(ext) if ext in order else len(order), name.lower())
 
 
+def action(item, engineer):
+    """The one step this engineer can take on the item from the strip, by sparkCAD's own rules (ADR-220), or None:
+    {'do': 'start'} on a released item with no open change (it starts the change and checks it out), {'do': 'checkout'} on
+    an open change nobody has. Never on an obsolete item, never for someone who is not a sparkCAD Engineer, and nothing
+    when someone has it. sparkCAD still has the last word when the button is clicked."""
+    if not engineer or item.get('obsolete') or item.get('checked_out_by') or item.get('checked_out_by_name'):
+        return None
+    if item.get('working'):
+        waiting = any(f.get('approval') == 'awaiting' for f in item['working'].get('files') or [])
+        return None if waiting else {'do': 'checkout', 'text': 'Check out', 'item': item.get('item_id') or ''}
+    if item.get('released'):
+        return {'do': 'start', 'text': 'Start change', 'item': item.get('item_id') or '',
+                'sure': 'Click again to start the change'}
+    return None
+
+
 def others(items, numbers, subject=''):
     """The parts of the open assembly someone else has checked out: {'rows': [{'number', 'who'}], 'more', 'count'}.
     items: {number: sparkCAD's item}. numbers: the vault numbers found in the assembly."""
@@ -102,7 +118,7 @@ def others(items, numbers, subject=''):
     return {'rows': held[:PARTS_SHOWN], 'more': max(0, len(held) - PARTS_SHOWN), 'count': len(held)}
 
 
-def card(number, item, url='', subject='Open model', parts=None, zone=None, asked=''):
+def card(number, item, url='', subject='Open model', parts=None, zone=None, asked='', engineer=False):
     """What the page draws for one vault part. item: sparkCAD's row for it, None when sparkCAD does not have the number."""
     out = {'mode': 'item', 'number': number, 'subject': subject, 'url': url, 'asked': asked,
            'parts': parts or {'rows': [], 'more': 0, 'count': 0}}
@@ -113,7 +129,7 @@ def card(number, item, url='', subject='Open model', parts=None, zone=None, aske
     names, more, version = _documents(item)
     out.update(rev=str(item.get('rev') or ''), description=str(item.get('description') or ''), state={'text': words, 'tone': tone}, lock=_lock(item, zone),
                fields=[[label, str(item.get(key) or '')] for label, key in FIELDS], last=_last(item, zone),
-               documents={'names': names, 'more': more, 'of': version})
+               documents={'names': names, 'more': more, 'of': version}, action=action(item, engineer))
     return out
 
 

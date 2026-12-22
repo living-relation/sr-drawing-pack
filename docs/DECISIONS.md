@@ -3812,3 +3812,22 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   for "who has what").
 - Tests: `tests/test_vault_strip.py`. Pictures with stand-in data: project files `renders/2026-12-22-sparkcad-strip/`.
 - Reopen if: the live trial shows the panel in the way, or Daniel wants a button to bring it back.
+
+## ADR-220: The sparkCAD strip starts a change or checks out, by sparkCAD's own rules (2026-12-22, Daniel in words; continues ADR-215)
+- Context: Daniel: fewer clicks, automatic; "a Start change and check out button in the strip". His rules stay: a change is
+  started in the vault before a check-out, a save never starts one (ADR-202), an item must be under change to be checked out, and
+  only the engineer who has the file may save it.
+- Decision:
+  - The strip shows one button, only when sparkCAD allows that step for the signed-in person: **Start change** on a released part
+    with no open change (it starts the change and checks it out to them), or **Check out** on an open change nobody has.
+  - No button for someone who is not a sparkCAD Engineer, on an obsolete part, on a part never released, while files wait for
+    approval, or when anyone has it. sparkCAD's own calls are used (`scad_start_change`, `scad_checkout`) and have the last word:
+    a refusal is shown in the strip in sparkCAD's words.
+  - Start change takes a second click within 5 seconds, so a stray click starts nothing. Check out is one click. No window opens.
+  - The change's reason is noted as "Started from Fusion"; the engineer adds more in sparkCAD.
+  - After the step the strip asks sparkCAD again and the lock (ADR-203) does too, so the next save goes through without a restart.
+- Not built: check in, undo and submit from the strip (they stay on sparkCAD's page, one click away through Open in sparkCAD).
+- Limit: built from the sparkCAD calls as they stand on the platform's dev branch (migrations 0204, 0231) and tested with stand-ins;
+  not yet tried against staging or in Fusion.
+- Tests: `tests/test_vault_strip.py`. Pictures: project files `renders/2026-12-22-sparkcad-strip/03-...png`.
+- Reopen if: Daniel wants a typed reason before a change starts, or the second click is one too many.

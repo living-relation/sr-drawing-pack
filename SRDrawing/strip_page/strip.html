@@ -54,8 +54,11 @@
   button { font: inherit; border-radius: 5px; border: 1px solid var(--line); background: var(--panel); color: var(--text);
            padding: 5px 9px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
   button svg { width: 13px; height: 13px; }
+  #act { flex: none; padding: 7px 9px; } #act.sure { background: var(--work); border-color: var(--work); }
+  #act:disabled { opacity: .55; cursor: default; }
+  footer button.main { background: var(--panel); border-color: var(--line); color: var(--text); font-weight: 500; }
   button.main { background: var(--mine); border-color: var(--mine); color: #fff; font-weight: 600; flex: 1; justify-content: center; }
-  @media (prefers-color-scheme: dark) { button.main { color: #10202e; } }
+  @media (prefers-color-scheme: dark) { button.main { color: #10202e; } footer button.main { color: var(--text); } }
   button:hover { filter: brightness(1.06); }
   #asked { font-size: 10px; color: var(--soft); white-space: nowrap; }
   #note { padding: 14px 10px; text-align: center; }
@@ -114,6 +117,7 @@
 
   <div class="grow"></div>
   <div id="stale" hidden></div>
+  <button id="act" class="main" hidden></button>
   <footer>
     <button id="open" class="main" title="Open this part in sparkCAD">
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.700"><path d="M9 2.500h4.500V7M13.500 2.500 7.500 8.500M11.500 9.500v3.500h-9v-9H6"/></svg>
@@ -142,6 +146,23 @@
     var s = document.createElement('span'); s.className = cls; s.textContent = value; s.title = value; return s;
   }
 
+  var sure = null;
+  function step(action, busy) {
+    var b = $('act');
+    clearTimeout(sure);
+    b.hidden = !action; b.className = 'main'; b.disabled = !!busy;
+    if (!action) { return; }
+    b.textContent = busy ? 'Asking sparkCAD...' : action.text;
+    b.onclick = function () {
+      if (action.sure && b.className === 'main') {      // a change on a released part takes a second click
+        b.className = 'main sure'; b.textContent = action.sure;
+        sure = setTimeout(function () { b.className = 'main'; b.textContent = action.text; }, 5000);
+        return;
+      }
+      clearTimeout(sure); b.disabled = true; b.textContent = 'Asking sparkCAD...'; send(action.do);
+    };
+  }
+
   function draw(card) {
     var item = card.mode === 'item';
     text('subject', card.subject || 'Open model');
@@ -151,8 +172,9 @@
     $('note').hidden = item;
     $('open').hidden = !card.url;
     $('refresh').hidden = !card.number || card.mode === 'copy' || card.mode === 'setup';
-    $('stale').hidden = !card.stale;
-    text('stale', card.stale);
+    $('stale').hidden = !(card.stale || card.said);
+    text('stale', card.said || card.stale);
+    step(item ? card.action : null, card.busy);
     text('asked', card.asked ? 'Updated ' + card.asked : '');
     if (!item) {
       text('notetext', card.note);
