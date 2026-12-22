@@ -442,50 +442,33 @@ def test_files_the_vault_keeps_from_before_are_named(server, tmp_path):
     assert v.upload(folder, record)['kept'] == ['PRT-0001 notes.pdf']
 
 
-def test_made_children_with_a_package_beside_it_are_saved_after_the_parent(server, tmp_path):
+def test_children_the_vault_does_not_have_are_listed_and_never_sent_by_themselves(server, tmp_path):
     v = _login(server)
-    S.issued.update({'ASY-0001': 'ASY', 'SUB-0001': 'SUB', 'PRT-0001': 'PRT'})
-    _package(tmp_path / 'PRT-0001', 'PRT-0001')
-    _package(tmp_path / 'SUB-0001', 'SUB-0001', children=['PRT-0001'])
-    folder, record = _package(tmp_path / 'ASY-0001', 'ASY-0001', children=['SUB-0001'])
-    result = v.upload(folder, record)
-    assert [r['part_number'] for r in S.records] == ['ASY-0001', 'SUB-0001', 'PRT-0001']
-    assert result['children_uploaded'] == ['SUB-0001', 'PRT-0001'] and result['unknown_children'] == []
-    assert result['contains'] == ['SUB-0001']
-    assert len(S.checkins) == 3
-
-
-def test_a_child_already_in_the_vault_is_not_sent_again(server, tmp_path):
-    v = _login(server)
-    S.issued.update({'ASY-0001': 'ASY', 'PRT-0001': 'PRT'})
+    S.issued.update({'ASY-0001': 'ASY', 'PRT-0001': 'PRT', 'PRT-0007': 'PRT'})
     S.items['PRT-0001'] = {}
-    _package(tmp_path / 'PRT-0001', 'PRT-0001')
-    folder, record = _package(tmp_path / 'ASY-0001', 'ASY-0001', children=['PRT-0001'])
+    _package(tmp_path / 'PRT-0007', 'PRT-0007')         # a folder beside it is not a reason to send it (ADR-184)
+    folder, record = _package(tmp_path / 'ASY-0001', 'ASY-0001', children=['PRT-0001', 'PRT-0007'])
     result = v.upload(folder, record)
     assert [r['part_number'] for r in S.records] == ['ASY-0001']
-    assert result['children_uploaded'] == [] and result['contains'] == ['PRT-0001']
+    assert result['contains'] == ['PRT-0001'] and result['unknown_children'] == ['PRT-0007']
 
 
-def test_a_child_with_no_package_folder_is_listed_not_invented(server, tmp_path):
+def test_a_part_saved_from_inside_an_assembly_says_so_and_can_be_told_apart(server, tmp_path, monkeypatch):
     v = _login(server)
-    S.issued.update({'ASY-0001': 'ASY', 'PRT-0007': 'PRT'})
-    folder, record = _package(tmp_path / 'ASY-0001', 'ASY-0001', children=['PRT-0007'])
-    result = v.upload(folder, record)
-    assert [r['part_number'] for r in S.records] == ['ASY-0001']
-    assert result['unknown_children'] == ['PRT-0007'] and result['contains'] == []
+    S.issued['PRT-0001'] = 'PRT'
+    folder, record = _package(tmp_path / 'PRT-0001', 'PRT-0001')
+    v.upload(folder, dict(record, made_inside='ASY-0001'))
+    assert S.checkins == [('item-PRT-0001', 'Saved from inside ASY-0001')]
 
-
-def test_a_refused_child_is_named_and_the_parent_stays_saved(server, tmp_path):
-    v = _login(server)
-    S.issued.update({'ASY-0001': 'ASY', 'PRT-0001': 'PRT'})
-    S.refuse['PRT-0001'] = 'A description is required (Fusion component description)'
-    _package(tmp_path / 'PRT-0001', 'PRT-0001')
-    folder, record = _package(tmp_path / 'ASY-0001', 'ASY-0001', children=['PRT-0001'])
-    result = v.upload(folder, record)
-    assert S.checkins == [('item-ASY-0001', 'Saved from SR Drawing')]
-    assert result['children_failed'] == ['PRT-0001 (the vault refused: A description is required (Fusion component '
-                                         'description))']
-    assert result['unknown_children'] == ['PRT-0001']
+    def says(*comments):
+        history = [{'action': 'Check in', 'comment': c} for c in comments] + [{'action': 'Create', 'comment': ''}]
+        monkeypatch.setattr(v, '_item', lambda _n: {'vault_id': 'PRT-0001', 'history': history})
+        return v.saved_inside('PRT-0001')
+    assert says('fixed a file', 'Saved from inside ASY-0001') == 'ASY-0001'          # newest first
+    assert says('Saved from SR Drawing', 'Saved from inside ASY-0001') == ''        # it has its own design now
+    assert says() == ''                                                             # made in sparkCAD
+    monkeypatch.setattr(v, '_item', lambda _n: None)
+    assert v.saved_inside('PRT-0001') is None
 
 
 def test_a_listed_file_missing_from_the_folder_sends_nothing(server, tmp_path):

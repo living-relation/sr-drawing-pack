@@ -55,6 +55,7 @@ MIGRATION_OF = {'scad_addin_open': '0215', 'scad_addin_save': '0211', 'scad_file
                 'scad_checkin': '0211', 'scad_part_types': '0211', 'scad_reserve_numbers': '0211'}
 RESERVE_MAX = 50                        # scad_reserve_numbers takes 1 to 50 at a time
 CHECKIN_COMMENT = 'Saved from SR Drawing'
+INSIDE_COMMENT = 'Saved from inside '           # + the assembly's number: the part has no design file of its own (ADR-184)
 
 
 class VaultError(Exception):
@@ -360,6 +361,25 @@ class HttpVault(object):
             raise VaultError('vault answer has no item list')
         return next((i for i in answer if (i.get('vault_id') or '').upper() == number), None)
 
+    def saved_inside(self, part_number):
+        """Where sparkCAD's model of this item came from (ADR-184): the number of the assembly whose file holds the part,
+        '' when it came from its own design (or was made in sparkCAD), None when there is no such item."""
+        item = self._item(part_number)
+        if item is None:
+            return None
+        said = [str(h.get('comment') or '') for h in item.get('history') or [] if h.get('action') == 'Check in']
+        said = [c for c in said if c == CHECKIN_COMMENT or c.startswith(INSIDE_COMMENT)]       # newest first
+        return said[0][len(INSIDE_COMMENT):] if said and said[0].startswith(INSIDE_COMMENT) else ''
+
+    def find_step(self, part_number):
+        """sparkCAD's newest model of this item: {'path', 'sha256'}, or None. Checks nothing out."""
+        item = self._item(part_number) or {}
+        for version in (item.get('working'), item.get('released')):
+            for f in (version or {}).get('files') or []:
+                if (f.get('file_name') or '').lower() == '%s.step' % part_number.lower() and f.get('stored'):
+                    return {'path': f['path'], 'sha256': f.get('sha256')}
+        return None
+
     def release_dates(self, part_number):
         """{rev: 'YYYY-MM-DD'}: each rev sparkCAD has released for this item and the day it was approved, in this
         PC's time (ADR-178). {} when sparkCAD does not have the item. Reads only: nothing is checked out."""
@@ -424,14 +444,11 @@ class HttpVault(object):
         """sparkCAD's page on this item, its Actions tab in front (ADR-170); '' without a number."""
         return '%s/spark_cad/?%s' % (self.base_url, urllib.parse.urlencode({'item': number})) if number else ''
 
-    def upload(self, package_folder, handover, _seen=None):
+    def upload(self, package_folder, handover):
         """Save one package to sparkCAD: the vault checks the hand-over record and opens the item (new item, a new
-        change, or a check-out), then each file it asks for is sent and the item is checked in. Then each made child
-        the vault has no item for, whose package folder sits beside this one, is saved the same way; a child that
-        fails is named in the answer, the parent stays saved."""
-        seen = _seen if _seen is not None else set()
+        change, or a check-out), then each file it asks for is sent and the item is checked in. The check-in comment
+        says when the model came from inside another item's file (ADR-184; saved_inside reads it back)."""
         number = handover.get('part_number') or ''
-        seen.add(number)
         listed = [f.get('name') or '' for f in handover.get('files') or []]
         for name in listed:
             if not name or os.path.basename(name) != name or not os.path.isfile(os.path.join(package_folder, name)):
@@ -441,35 +458,15 @@ class HttpVault(object):
             raise VaultError('vault answer for the package of %s does not name it' % (number or 'a blank number'))
         for entry in answer.get('send') or []:
             self._store(package_folder, entry)
-        self._rpc('scad_checkin', {'p_item': answer.get('itemId'), 'p_comment': CHECKIN_COMMENT})
+        self._rpc('scad_checkin', {'p_item': answer.get('itemId'), 'p_comment': INSIDE_COMMENT + handover['made_inside'] if handover.get('made_inside') else CHECKIN_COMMENT})
 
         unknown = [u.get('partNumber') for u in answer.get('unknownChildren') or [] if isinstance(u, dict)]
-        children_uploaded, children_failed = [], []
-        for child in list(unknown):
-            if child in seen:
-                continue
-            sibling = os.path.join(os.path.dirname(os.path.abspath(package_folder)), child)
-            record_path = os.path.join(sibling, child + HANDOVER_SUFFIX)
-            if not os.path.isfile(record_path):
-                continue
-            with open(record_path, encoding='utf-8') as f:
-                child_record = json.load(f)
-            try:
-                done = self.upload(sibling, child_record, seen)
-            except VaultError as e:
-                children_failed.append('%s (%s)' % (child, e))
-                continue
-            unknown.remove(child)
-            children_uploaded += [child] + done.get('children_uploaded', [])
-            children_failed += done.get('children_failed', [])
         return {'status': 'in work', 'part_number': number, 'created': bool(answer.get('created')),
                 'item_id': answer.get('itemId'), 'change': answer.get('change'),
                 'files': [e.get('name') for e in answer.get('send') or []],
                 'unchanged': list(answer.get('unchanged') or []), 'kept': list(answer.get('kept') or []),
-                'contains': [c.get('partNumber') for c in answer.get('contains') or [] if isinstance(c, dict)]
-                + [c for c in children_uploaded if c in _made_children(handover)],
-                'unknown_children': unknown, 'children_uploaded': children_uploaded,
-                'children_failed': children_failed, 'part_type': _part_type_answer(answer.get('partType'))}
+                'contains': [c.get('partNumber') for c in answer.get('contains') or [] if isinstance(c, dict)],
+                'unknown_children': unknown, 'part_type': _part_type_answer(answer.get('partType'))}
 
 
 HANDOVER_SUFFIX = '.sparkcad.json'
@@ -507,16 +504,6 @@ def load_part_types_cache(folder, vault=''):
     except (OSError, ValueError, AttributeError):
         return None
     return types if isinstance(types, list) and types else None
-
-
-def _made_children(handover):
-    """Vault numbers of the made children of a hand-over record, once each, in order."""
-    out = []
-    for c in handover.get('children') or []:
-        n = c.get('part_number') or ''
-        if c.get('source') == 'made' and n and n not in out:
-            out.append(n)
-    return out
 
 
 def engine_check(client):

@@ -3261,3 +3261,24 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: letting Save to vault pass with lost sizes (a wrong size could be released).
 - Tests: `tests/test_overall_sizes_follow.py`.
 - Reopen if: an overall size prints a number that is not the view's outline.
+
+## ADR-184: Save to vault on an assembly also saves the made parts inside its file (2026-12-22, coordinator's pick at Daniel's word to choose for him overnight)
+
+- Where: `srdp_lifecycle/flow.py` (`inside_parts`, `capture_inside`, `inside_rows`, `save_inside`), `vault_client.py`
+  (`saved_inside`), `drawing_job.py` step `inside`, `lifecycle_fusion.Inside`, the Save to vault window. Amends ADR-107
+  (children were sent only when a package folder happened to lie beside the parent; that path is removed) and ADR-112.
+- Context: the fuel hanger's four made parts live only inside the assembly's Fusion file. Save to vault said "save each
+  from its own design", and they have none, so they could never get into sparkCAD.
+- Decision:
+  - The window lists each made part and sub-assembly that lives only in this file, with number and description, ticked.
+    Bought and customer parts are never listed. A part from a linked design is saved from that design.
+  - Each ticked part becomes its own item with Fusion's STEP, archive and `bom.json` of that part alone. It has no drawing
+    yet, so sparkCAD does not take its Submit. **From vault** on it makes the first drawing.
+  - **What sparkCAD has from its own design is never touched.** sparkCAD's check-in comment tells the two apart
+    (`Saved from inside ASY-0007`). A part saved from inside a file has no other source, so when its model changes in the
+    assembly it is offered again, marked "model changed"; the save opens a change, and nothing is released by it.
+  - The editor starts first; Fusion then reads the parts one at a time, so a big assembly does not wait for them.
+- Rejected: never updating a part that is already in the vault (the assembly would show a new hole and the part's own model
+  would not); cutting the parts out of the assembly's STEP (no Fusion archive, which sparkCAD requires).
+- Tests: `tests/test_parts_inside_a_file.py`, `tests/test_vault_client.py`.
+- Reopen if: reading the parts slows Fusion on a real large assembly, or engineers want every part in its own file.

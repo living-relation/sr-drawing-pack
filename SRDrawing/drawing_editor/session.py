@@ -946,10 +946,21 @@ class Session(object):
     def _open_vault_window(self):
         """The Save to vault window is about to open: read sparkCAD's list now (ADR-162). A sign-in handed over by
         Fusion had not read it before, so the window showed whatever this PC had kept."""
+        from srdp_lifecycle import flow, vault_client
         client = self.access.client if self.access is not None else self.vault_client
         if client is not None and getattr(client, 'live', lambda: True)():
             self._refresh_part_types(client)
             self._vault_note = self._newer_in_vault(client)
+            self._inside, self._inside_note = [], ''
+            parts = flow.load_inside(self.work['folder']) if self.work else {'of': 0}
+            if parts['of']:
+                if parts['read'] < parts['of']:
+                    self._inside_note = 'Fusion is still reading them (%d of %d). Open this window again in a moment.' \
+                        % (parts['read'], parts['of'])
+                try:
+                    self._inside = flow.inside_rows(self.work, client)
+                except vault_client.VaultError as e:
+                    self._inside_note = 'The parts inside this file could not be checked: %s' % e
         return {}
 
     def _newer_in_vault(self, client):
@@ -1072,7 +1083,8 @@ class Session(object):
             client = self._vault(a)
             res = flow.save_to_vault(self.work, files, wanted, attachments, out_root, client,
                                      part_type=self._part_type(), shop_files=self._shop_files(), stamp_map=stampmap.stamp_map(
-                                         DrawingDocument.from_dict(vault_doc)))
+                                         DrawingDocument.from_dict(vault_doc)),
+                                     inside=[str(n) for n in a.get('inside') or []])
         except vault_client.VaultUnavailable as e:
             self._session_gone(e)
             raise ValueError('Not saved to the vault: %s' % e)
@@ -1135,6 +1147,11 @@ class Session(object):
             raise ValueError('Not opened from the vault: %s' % e)
         except (package.PackageError, vault_client.VaultError) as e:
             raise ValueError('Not opened from the vault: %s' % e)
+        if not res['drawing']:                  # saved from inside an assembly's file: this is its first drawing (ADR-184)
+            from generate_sheet import build_drawing
+            from sheet2d.drawingfile import write_drawing_file
+            res['drawing'] = os.path.join(res['work'], '%s.srdrawing' % flow.load_work(res['work'])['handover']['part_number'])
+            write_drawing_file(res['drawing'], build_drawing(res['work']), step_path=res['step'])
         opened = docio.open_file(res['drawing'])
         self.work = vault_work = flow.load_work(res['work'])
         self.path = res['drawing']
@@ -1227,6 +1244,7 @@ class Session(object):
                 'shop_files': {'answer': self._shop_files() or '', 'choices': [list(c) for c in package.SHOP_FILES]}
                 if self._kind() == 'PRT' else None,
                 'ticked': package.default_outputs(ptype, types),
+                'inside': getattr(self, '_inside', []), 'inside_note': getattr(self, '_inside_note', ''),
                 'part_type': ptype,
                 'part_types': [[t['key'], t['label']] for t in package.part_types_for(self._kind(), types)]}
 

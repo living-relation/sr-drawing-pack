@@ -1554,6 +1554,20 @@ function vaultShop() {
   $('vault-shop-note').textContent = s.answer === 'attached' && attached.length ? '' : SHOP_NOTES[s.answer];
 }
 
+// Made parts that live only inside this file (ADR-184): saved with the assembly unless the engineer unticks them.
+function vaultInside() {
+  var all = scene.vault.inside, rows = all.filter(function (r) { return r.state === 'new' || r.state === 'changed'; });
+  var there = all.length - rows.length, note = scene.vault.inside_note;
+  $('vault-inside').hidden = !all.length && !note;
+  $('vault-inside-list').innerHTML = rows.map(function (r) {
+    return '<label><input type="checkbox" data-inside="' + esc(r.number) + '"' + (r.problem ? '' : ' checked') + '> <b>' +
+      esc(r.number) + '</b> ' + esc(r.description) + (r.state === 'changed' && !r.problem ? ' (model changed)' : '') +
+      (r.problem ? '<span class="bad">' + esc(r.problem) + '</span>' : '') + '</label>';
+  }).join('');
+  $('vault-inside-note').textContent = note || (rows.length ? 'Each ticked part is saved as its own item and still needs ' +
+    'its own drawing. ' : '') + (there ? there + (there === 1 ? ' part is' : ' parts are') + ' already in the vault and up to date.' : '');
+}
+
 function shopAnswer(value) {
   run('set_shop_files', {answer: value}, vaultShop);
 }
@@ -1606,6 +1620,7 @@ function openVault() {
     attached = [];
     vaultAttach();
     vaultShop();
+    vaultInside();
     vaultMessage(v.blocked.length ? 'This cannot be saved to the vault yet. Fix it in Fusion, save the design, then ' +
       'click SR Drawing again.\n' + v.blocked.join('\n') : '', true);
     vaultBusy(false);
@@ -1631,9 +1646,11 @@ function saveToVault() {
   Array.prototype.forEach.call(document.querySelectorAll('[data-role]'), function (b) {
     if (b.checked) wanted.push(b.getAttribute('data-role'));
   });
+  var inside = Array.prototype.filter.call(document.querySelectorAll('[data-inside]'), function (b) { return b.checked; })
+    .map(function (b) { return b.getAttribute('data-inside'); });
   vaultMessage('Saving to the vault\u2026');
   vaultBusy(true);
-  run('save_to_vault', {wanted: wanted, shop_files: attached}, function (r) {
+  run('save_to_vault', {wanted: wanted, shop_files: attached, inside: inside}, function (r) {
     say(esc(r.vault.message) + ' &middot; package folder: ' + esc(r.vault.folder));
     var sent = r.vault.uploaded;
     vaultMessage((sent ? 'Saved to the vault: ' : 'Not saved to the vault: ') +

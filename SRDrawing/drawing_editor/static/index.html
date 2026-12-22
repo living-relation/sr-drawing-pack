@@ -191,8 +191,10 @@
   #vault-dialog p.bad { color: #8a1f1f; font-size: 12px; }
   .attach-row { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; margin: 6px 0; }
   [data-process] { width: 100%; box-sizing: border-box; }
-  #vault-shop { border: 1px solid var(--line); border-radius: 4px; margin: 8px 0; padding: 6px 10px; }
+  #vault-shop, #vault-inside { border: 1px solid var(--line); border-radius: 4px; margin: 8px 0; padding: 6px 10px; }
   #vault-dialog #vault-shop-choices label { display: inline-block; margin-right: 14px; }
+  #vault-inside-list { max-height: 14rem; overflow-y: auto; }
+  #vault-inside-list .bad { display: block; margin-left: 24px; }
   .attach-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   #sm-dialog { max-width: 30rem; }
   #sm-dialog label { display: block; margin: 6px 0; }
@@ -761,6 +763,11 @@
       <button id="vault-add-file" type="button">Add file&hellip;</button>
       <p id="vault-attach-msg" class="bad"></p>
       <p id="vault-shop-note" class="muted"></p>
+    </fieldset>
+    <fieldset id="vault-inside" hidden>
+      <legend title="Made parts with no Fusion file of their own. Each becomes its own item in sparkCAD, with its model">Parts inside this file</legend>
+      <div id="vault-inside-list"></div>
+      <p id="vault-inside-note" class="muted"></p>
     </fieldset>
     <p id="vault-msg" role="status"></p>
     <div class="actions">
