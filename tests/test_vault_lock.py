@@ -67,7 +67,7 @@ def make(design, answers, token=True):
     lock.panels = {'Extrude': ['SolidCreatePanel'], 'MeasureCommand': ['InspectPanel', 'Package3DPanel']}
     lock.vault, lock.ran, lock.clock = client, ran, [0.0]
     lock.states.clock = lambda: lock.clock[0]
-    lock.posted = []
+    lock.posted, lock.show_again = [], lambda: None
     lock.post = lock.posted.append
     return lock
 
@@ -156,6 +156,9 @@ def test_the_state_is_shown_when_a_model_comes_up():
     assert lock.ui.statusMessage == ''
     lock.app.activeDocument = Design()
     lock.came_up()
+    assert lock.ui.statusMessage.startswith('LOCKED')
+    lock.ui.statusMessage = ''          # Fusion empties the bar after a model has come up
+    lock.answered({'show': True})
     assert lock.ui.statusMessage.startswith('LOCKED')
     lock.app.activeDocument = None      # a drawing or no document
     lock.came_up()

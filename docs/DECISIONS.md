@@ -3516,3 +3516,26 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_vault_client.py`, `tests/test_open_from_vault.py`, `tests/test_parts_inside_a_file.py`,
   `tests/test_lifecycle_handover.py`.
 - Reopen if: engineers want a save to check the part in as well.
+
+## ADR-201: Fusion stops edits and saves on a vault model that is not checked out (2026-12-22, Daniel: card B7a and in words; continues ADR-200, ADR-169, ADR-170)
+- Context: ADR-200 refuses the save into the vault, but an engineer could still change and save the Fusion file of a released part
+  and find out at the end. Daniel: "Changes are blocked unless an engineer goes into the vault, starts a change, THEN checks out the
+  vault file", and "don't block save as so they are able to start a new version of a part or modify a part to create a different part".
+- Decision:
+  - When a vault model comes to the front, SR Tools asks sparkCAD who has it and says so in Fusion's status bar: LOCKED and why, or
+    checked out by you. A command that changes or saves a locked model is stopped before it runs, with the reason and a way to open the
+    item in sparkCAD. sparkCAD is asked again at that moment, so a check-out made just before counts at once.
+  - Looking, measuring, sections, export and Save As always work. A design without a vault number, or whose number sparkCAD does not
+    know yet, is never locked. A part edited inside an assembly needs its own check-out as well as the assembly's.
+  - Save As: the design carries the file it belongs to, so the copy knows it is one. It is free to edit, and the next SR Drawing click
+    gives it and the parts inside its file new numbers; linked parts keep theirs. If the engineer has the first model checked out, SR
+    Drawing asks whether this file takes its place.
+  - sparkCAD cannot be reached, or nobody is signed in: the model stays locked, except that an answer already given in this Fusion
+    session still counts, so an outage does not stop the engineer who has the part out.
+  - SR Drawing itself writes no numbers or names into a locked design; it still makes the drawing.
+- Tried and dropped: Fusion's own Read-Only For Me (it opens a box on each model, and still lets the model be changed); a text on the
+  canvas (Fusion then counts the design as changed); stopping the save event (Fusion does not support it).
+- Limits: Fusion only lets an add-in stop commands. A change made by another add-in or a script, or by a command SR Tools does not know,
+  gets through; it can then not be saved to the file or to the vault.
+- Tests: `tests/test_vault_lock.py`; live in work Fusion on test parts (locked part, locked assemblies, checked-out part, Save As copy).
+- Reopen if: Fusion lets an add-in cancel a save, or engineers miss the status bar text.

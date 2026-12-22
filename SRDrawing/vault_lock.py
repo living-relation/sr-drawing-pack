@@ -19,6 +19,7 @@ from srdp_lifecycle import checkout, part_numbers, vault_client
 EVENT = 'srDrawingVaultState'
 ASK_TIMEOUT_S = 4       # a command waits for sparkCAD this long at most
 RECHECK_S = {'save': 20, 'edit': 120}       # how old "checked out by you" may be when a command starts
+SHOW_AGAIN_S = 1.5
 LOOK_AGAIN_S = 60       # how old an answer may be when a model comes to the front
 
 
@@ -97,6 +98,8 @@ class Lock(object):
             self.asking.discard(what['number'])
             self.states.take(what['number'], what.get('state'), what.get('problem') or '')
             self.show()
+        elif what.get('show'):
+            self.show()
         while self.said:
             self._say(*self.said.pop(0))
 
@@ -152,6 +155,13 @@ class Lock(object):
         if number and not copy and self.states.age(number) > LOOK_AGAIN_S:
             self.ask_later(number)
         self.show()
+        self.show_again()
+
+    def show_again(self):
+        """Fusion empties the status bar after a model has come up, so the text is set once more a moment later."""
+        timer = threading.Timer(SHOW_AGAIN_S, lambda: _safe(lambda: self.post({'show': True})))
+        timer.daemon = True
+        timer.start()
 
     def show(self):
         """Say on screen how the model in front stands."""
