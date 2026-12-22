@@ -946,7 +946,7 @@ class Session(object):
             vault_client.save_part_types_cache(settings.settings_dir(), types, getattr(client, 'base_url', ''))
 
     def _vault_items(self, a):
-        """The items Open from vault can pick from (ADR-184). Nothing is checked out until one is opened."""
+        """The items Open from vault can pick from (ADR-185). Nothing is checked out until one is opened."""
         from srdp_lifecycle import vault_client
         try:
             client = self._vault(a)

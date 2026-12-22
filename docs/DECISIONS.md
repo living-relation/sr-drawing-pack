@@ -3262,7 +3262,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_overall_sizes_follow.py`.
 - Reopen if: an overall size prints a number that is not the view's outline.
 
-## ADR-184: Design review of the editor: pick from the vault, short prompts, one look (2026-12-22, Claude Code; Dan asked for a polished editor overnight, review with the ui-design-review plugin)
+## ADR-185: Design review of the editor: pick from the vault, short prompts, one look (2026-12-22, Claude Code; Dan asked for a polished editor overnight, review with the ui-design-review plugin)
 - Decision:
   - **From vault** shows sparkCAD's items to pick from and finds as you type; nobody types a part number from memory. Items with
     a drawing or a model, no obsolete ones. The list only reads (`scad_bundles`); opening checks out as before (ADR-112).

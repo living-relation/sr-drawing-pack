@@ -657,7 +657,7 @@ def test_release_dates_reads_the_page_list_and_takes_only_this_item(monkeypatch)
 
 
 def test_open_from_vault_lists_the_items_to_pick_from(monkeypatch):
-    """ADR-184: items with a drawing or a model, not the obsolete ones; nothing is checked out."""
+    """ADR-185: items with a drawing or a model, not the obsolete ones; nothing is checked out."""
     v = vc.HttpVault('http://vault.test')
     asked = []
     drawing = {'file_name': 'P.srdrawing', 'stored': True, 'sha256': 'a' * 64, 'path': 'makers/x/P.srdrawing'}

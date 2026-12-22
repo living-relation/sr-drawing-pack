@@ -367,7 +367,7 @@ class HttpVault(object):
         return next((i for i in answer if (i.get('vault_id') or '').upper() == number), None)
 
     def items(self):
-        """The items Open from vault can pick from (ADR-184): [{'number', 'description', 'rev', 'drawing', 'held_by'}],
+        """The items Open from vault can pick from (ADR-185): [{'number', 'description', 'rev', 'drawing', 'held_by'}],
         by number. Items with an editable drawing or a model; obsolete ones are left out. drawing: it has an editable
         drawing. held_by as in find_drawing. Reads only: nothing is checked out."""
         answer = self._rpc('scad_bundles', {'p_query': ''})
