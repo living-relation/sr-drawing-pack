@@ -430,7 +430,7 @@ def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=
     elif pt.get('status') == 'refused':
         message += ' Part type not set in sparkCAD (%s); pick it on the item in sparkCAD.' % pt.get('reason')
     if result.get('kept'):
-        message += ' Kept in the vault from before (not in this package): %s.' % ', '.join(result['kept'])
+        message += ' Still in the vault from before: %s.' % ', '.join(result['kept'])
     saved, failed = save_inside(work, set(inside), client, final['part_number']) if inside else ([], [])
     if saved:
         message += ' Parts saved too: %s. Each still needs its own drawing: use From vault to start it.' % ', '.join(saved)

@@ -91,7 +91,7 @@ def _dim_box(el):
     x1, y1, x2, y2 = (float(el[k]) for k in ('x1', 'y1', 'x2', 'y2'))
     off = float(el.get('offset') or 10.0)
     orient = el.get('orient') or 'aligned'
-    text = DIM_TEXT_H * 1.6 + 1.5
+    text = DIM_TEXT_H * 1.6 * (2 if el.get('below') else 1) + 1.5
     if orient == 'h':
         ly = max(y1, y2) + off if off >= 0 else min(y1, y2) + off
         return (min(x1, x2), min(y1, y2, ly) - (0 if off >= 0 else 0.5), max(x1, x2), max(y1, y2, ly + text))
@@ -116,6 +116,38 @@ def _hole_box(doc, el):
 
 def _touches(a, b):
     return a[0] < b[2] - PAD and b[0] < a[2] - PAD and a[1] < b[3] - PAD and b[1] < a[3] - PAD
+
+
+def clear_of_blocks(doc, el):
+    """(dx, dy): the smallest move that takes a view and its caption off the title block, tolerance block, rev log and
+    border (ADR-190). (0, 0) when it is clear, or when no move of up to four steps clears it."""
+    from .model import _sheet_wh
+    index, sheet = next((i, s) for i, s in enumerate(doc.sheets) if any(e.get('id') == el['id'] for e in s.get('elements') or []))
+    width, height = _sheet_wh(doc, sheet)
+    m = FRAME_MARGIN
+    box, cap = element_box(doc, el), caption_box(doc, sheet, el)
+    if cap:
+        box = (min(box[0], cap[0]), min(box[1], cap[1]), max(box[2], cap[2]), max(box[3], cap[3]))
+    room = (m + 1.0, m + 1.0, width - m - 1.0, height - m - 1.0)
+    if box[2] - box[0] > room[2] - room[0] or box[3] - box[1] > room[3] - room[1]:
+        return 0.0, 0.0
+    zones = [r for _n, r in keepouts(doc, sheet, index, width, height)]
+    dx = max(room[0] - box[0], 0.0) + min(room[2] - box[2], 0.0)
+    dy = max(room[1] - box[1], 0.0) + min(room[3] - box[3], 0.0)
+    for _ in range(4):
+        now = (box[0] + dx, box[1] + dy, box[2] + dx, box[3] + dy)
+        hit = next((z for z in zones if _touches(now, z)), None)
+        if hit is None:
+            return round(dx, 4), round(dy, 4)
+        moves = [(hit[0] - now[2] - 1.0, 0.0), (hit[2] - now[0] + 1.0, 0.0),
+                 (0.0, hit[1] - now[3] - 1.0), (0.0, hit[3] - now[1] + 1.0)]
+        inside = [(mx, my) for mx, my in moves if now[0] + mx >= room[0] - PAD and now[2] + mx <= room[2] + PAD
+                  and now[1] + my >= room[1] - PAD and now[3] + my <= room[3] + PAD]
+        if not inside:
+            break
+        mx, my = min(inside, key=lambda q: abs(q[0]) + abs(q[1]))
+        dx, dy = dx + mx, dy + my
+    return 0.0, 0.0
 
 
 def layout_warnings(doc):

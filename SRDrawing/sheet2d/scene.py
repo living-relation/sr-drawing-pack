@@ -15,7 +15,7 @@ from .font import text_width_mm
 from .model import DrawingDocument, _bom_colw, _bom_text_h, bom_regions, layout_bom, size_of
 from .render import dimension_text, render_sheets
 from .suggest import status_bar
-from .annotate import hole_callout_lines
+from .annotate import TEXT_FIELDS, hole_callout_lines, is_threaded
 
 # A highlight drawn over the sheet. It does not replace any line.
 MARK = '#c98400'
@@ -334,15 +334,17 @@ def _readouts(doc, sheet):
             'lost': any(a.get('lost') for a in (el.get('anchors') or {}).values()),
             'tied': bool(el.get('anchors')),
         }
+        common['tol'] = el.get('tol')
+        common.update({k: el.get(k) or '' for k in TEXT_FIELDS})
         if el.get('type') == 'dim':
             ends = {k: (a.get('cond') or 'center') for k, a in (el.get('anchors') or {}).items()
                     if a.get('kind') in ('circle', 'arc', 'ellipse', 'center')}
             dims.append(dict(common, text=dimension_text(doc, sheet, el), measure=el.get('measure') or 'linear',
                              alt_units=el.get('alt_units') or '', decimals=el.get('decimals'),
-                             alt_decimals=el.get('alt_decimals'), tol=el.get('tol'),
+                             alt_decimals=el.get('alt_decimals'),
                              arc_ends=ends if (el.get('measure') or 'linear') == 'linear' else {}))
         else:
-            callouts.append(dict(common, text='\n'.join(hole_callout_lines(el, doc.hole_tol, doc.properties))))
+            callouts.append(dict(common, threaded=is_threaded(el), text='\n'.join(hole_callout_lines(el, doc.hole_tol, doc.properties))))
     return dims, callouts
 
 

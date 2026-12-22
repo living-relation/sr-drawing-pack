@@ -3327,6 +3327,26 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_editor_sign_in.py`, `tests/test_self_update.py`.
 - Reopen if: the package is handed out another way than a clone (a release installer, a private repo).
 
+## ADR-190: One selection, own text on dimensions, and checks that see the sheet (2026-12-22, Claude Code; Dan asked for a polished editor overnight, found by using it as a first-time engineer)
+- Context: picking a view left the last dimension selected, so the panel showed both and the Delete key took the wrong one. A
+  hole callout read from the model silently ignored a size tolerance. A Limit tolerance could round away (6.6 +0.05 printed
+  6.6 / 6.6). The Checks tab said "No problems found" with one view lying on another.
+- Decision:
+  - One thing is selected at a time (several only with Ctrl or a box, ADR-177). Every pick goes through one function,
+    `pickOnly`; Esc lets go of whatever is picked. A tool keeps its prompt until it ends; then the line says Ready.
+  - A dimension or hole callout takes the engineer's own words: before, after, and a line below (`set_dimension_text`). The
+    value stays the model's and cannot be typed over. SolidWorks has it, so F1a covers it.
+  - A plain hole callout and an angle take a tolerance; a tapped hole does not (its class is the fit), nor does a chamfer note.
+    Basic is for lengths, diameters and radii, and its box goes round the value only. A tolerance equal to the title
+    block's is not printed twice, and the editor says so. Limits print with the digits the tolerance needs.
+  - The Checks tab names views on top of each other and items on the title block, tolerance block, revision table, BOM table or
+    border, in plain words; a click selects the item. It tells, it never blocks a save.
+  - A detail dropped where its title would print over the title block moves just clear of it.
+  - A view's scale is with its other settings under Properties; the list of every view's scale on the Sheet tab is gone. A
+    drawing of one part shows no exploded views. After a good Save to vault only the answer and the next step stay.
+- Tests: `tests/test_dimension_text.py`, `tests/test_sheet_checks.py`.
+- Reopen if: engineers want a check to stop Save to vault, or need a typed-over value.
+
 ## ADR-191: A drawing-only change keeps its rev letter, and every refusal says what to do (2026-12-22, Claude Code, pick made overnight at Daniel's word; found releasing a sheet metal part, a welded frame and a printed part)
 - Context: sparkCAD gives a change the next letter only when the model changed (ADR-011, IAP 0229), and it knows a model by its
   STEP file's bytes. Fusion writes the time into every export, so clicking SR Drawing on an unchanged part made sparkCAD ask

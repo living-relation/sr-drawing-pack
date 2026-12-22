@@ -38,6 +38,7 @@ ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'dele
                 'part_dimensions',   # rename or hide one dimension of the Dimensions sheet (ADR-160)
                 'weldment', 'place_weld', 'move_weld', 'delete_weld',   # ADR-161
                 'set_dimension_tol',   # ADR-146
+                'set_dimension_text',   # ADR-190
                 'set_arc_condition',     # ADR-137
                 'place_text_note', 'move_text_note', 'delete_text_note',   # rich-text notes, ADR-141
                 'add_note', 'edit_note', 'delete_note', 'place_note_flag', 'move_note_flag', 'delete_note_flag',   # ADR-180
@@ -382,6 +383,10 @@ class Session(object):
         _s, el = links.find_view(doc, out['result']['id'])
         el['link'] = dict(links.FREE)
         el['label'] = 'Detail %s' % el['letter']
+        # Dropped low, its caption would print over the title block: it moves just clear (ADR-190).
+        from sheet2d.layoutcheck import clear_of_blocks
+        dx, dy = clear_of_blocks(DrawingDocument.from_dict(doc), el)
+        el['x'], el['y'] = round(float(el['x']) + dx, 4), round(float(el['y']) + dy, 4)
         return doc, {'id': el['id'], 'letter': el['letter'], 'scale': scale}
 
     def _set_detail(self, doc, a):
@@ -1518,6 +1523,8 @@ class Session(object):
         scene['model'] = self.step is not None
         scene['model_changed'] = self.model_changed()
         scene['model_checks'] = self.model_checks()
+        from .sheetchecks import sheet_checks
+        scene['sheet_checks'] = sheet_checks(self)
         scene['units'] = self.doc.get('properties', {}).get('units') or 'mm'
         scene['company_logo'] = self._company_logo({})
         scene['units_read'] = bool(self.doc.get('properties', {}).get('units'))

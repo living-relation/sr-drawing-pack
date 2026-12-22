@@ -185,6 +185,8 @@ redrawing a view carries its notes, and a dimension's value is the model's true 
 | `snap_at` | What a click at `x`, `y` would pick and what it is; changes nothing (the editor's hover). |
 | `move_annotation` | Drag a dimension's or hole callout's text to `x`, `y`. |
 | `set_dimension_units` | A dimension's alternate unit (`mm`, `in` or none) and decimals: `25.30 [.996]`. |
+| `set_dimension_tol` | A dimension's, angle's or plain hole callout's own tolerance (ADR-146, ADR-190). |
+| `set_dimension_text` | Own words round a dimension's or hole callout's value: `before`, `after`, `below` (ADR-190). |
 | `set_drawing_units` | The drawing's units from the model's own unit name (Fusion or STEP); unknown is flagged. |
 | `place_center_mark` / `delete_center_mark` | Centre mark on a circle: a small cross inside it (ADR-167). |
 | `update_views` | The model changed: draw every view again from `step` where it stands and find every note again (kept, moved, lost). |

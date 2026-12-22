@@ -167,7 +167,7 @@ def test_save_to_vault_message_names_kept_files_and_parts_still_missing(tmp_path
     ses = Session(build_drawing(work), path=os.path.join(work, 'drawing.json'), work=flow.load_work(work))
     ses.vault_client = Stub()
     message = ses.command('save_to_vault', {'wanted': ['drawing_pdf']})['vault']['message']
-    assert 'Kept in the vault from before (not in this package): ASY-0001 notes.pdf.' in message
+    assert 'Still in the vault from before: ASY-0001 notes.pdf.' in message
     assert 'not in the vault yet: PRT-0002. Save each from its own design.' in message
 
 

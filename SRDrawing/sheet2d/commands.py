@@ -137,10 +137,11 @@ COMMAND_DOCS = {
     'set_arc_condition': 'Where a distance dimension meets a circle or arc (ADR-137, SOLIDWORKS arc condition): id, end p1 or p2, cond center, min (near side) or max (far side).',
     'snap_at': 'What a smart-dimension click at x, y would pick (sheet mm), what it is recognised as and whether one pick is enough (alone). Changes nothing.',
     'place_center_mark': 'Put a center mark (a small cross) on the circle or arc at x, y of a view.',
-    'set_dimension_tol': 'A dimension\'s own tolerance (ADR-146): tol null for the general tolerance, or {kind: pm (value), dev (plus, minus), limits (plus, minus or upper, lower), basic, ref, fit (cls like H7, g6 or H7/g6; show fit, fit_tol or tol_only; upper and lower signed deviations, typed)}; optional decimals.',
+    'set_dimension_tol': 'A dimension\'s or plain hole callout\'s own tolerance (ADR-146, ADR-190): tol null for the general tolerance, or {kind: pm (value), dev (plus, minus), limits (plus, minus or upper, lower), basic, ref, fit (cls like H7, g6 or H7/g6; show fit, fit_tol or tol_only; upper and lower signed deviations, typed)}; optional decimals.',
     'place_bolt_circle': 'Bolt circle centerline (ADR-145): picks, 3 or more sheet points [{x, y}] on holes of one view; a chain circle through their centres, a centre cross and a radial chain line through each hole. Follows the view.',
     'delete_bolt_circle': 'Delete a bolt circle centerline. Args: id.',
     'delete_center_mark': 'Delete a center mark. Missing id is a no-op.',
+    'set_dimension_text': 'Own text round a dimension or hole callout (ADR-190): before, after (on the value\'s line) and below (its own line). Only the fields given change; an empty one is removed. The value itself always comes from the model.',
     'set_dimension_units': 'A dimension\'s alternate unit in brackets (alt_units mm, in or null) and its decimals (decimals, alt_decimals; null for the default).',
     'update_views': 'The model changed (step: the new STEP): draw every view again in place (position, scale and settings kept), find each annotation again on the new lines and flag the ones that lost their geometry. Returns kept, moved and lost per annotation.',
     'check': 'Warnings: rev letter, initials, BOM overflow, dangling balloons, view letters, hole tolerance. Export still works.',
@@ -1993,6 +1994,7 @@ COMMANDS = {
     'place_bolt_circle': _bolt('cmd_place_bolt_circle'),
     'delete_bolt_circle': _bolt('cmd_delete_bolt_circle'),
     'delete_center_mark': _smart('cmd_delete_center_mark'),
+    'set_dimension_text': _smart('cmd_set_dimension_text'),
     'set_dimension_units': _smart('cmd_set_dimension_units'),
     'move_annotation': _smart('cmd_move_annotation'),
     'set_drawing_units': _smart('cmd_set_drawing_units'),
@@ -2099,6 +2101,7 @@ set_dimension_tol = _bind('set_dimension_tol')
 place_bolt_circle = _bind('place_bolt_circle')
 delete_bolt_circle = _bind('delete_bolt_circle')
 delete_center_mark = _bind('delete_center_mark')
+set_dimension_text = _bind('set_dimension_text')
 set_dimension_units = _bind('set_dimension_units')
 update_views = _bind('update_views')
 check = _bind('check')
