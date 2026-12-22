@@ -70,3 +70,16 @@ def test_the_edge_on_flat_of_a_rounded_box_is_outline(tmp_path):
                        and all(min(p[0] - u0, u1 - p[0], p[1] - v0, v1 - p[1]) < 0.1 for p in ln['pts'])]
     assert not thin_on_outline
     assert [ln for ln in geom['lines'] if ln['style'] == 'thin']        # the flat's edges inside stay tangent edges
+
+
+def test_a_leader_never_runs_over_another_view():
+    from sheet2d.callouts import _cuts, _hits_hull, hull
+    frame, other = (100.0, 100.0, 200.0, 200.0), (100.0, 40.0, 200.0, 90.0)
+    outline = hull([(150, 100), (200, 125), (200, 175), (150, 200), (100, 175), (100, 125), (150, 150)])
+    assert len(outline) == 6 and _hits_hull(150, 150, 5, outline) and not _hits_hull(107, 107, 6, outline)
+    # the ring under the view was full, so this balloon went under the other view
+    placed = [(150.0, 30.0, 150.0, 100.0), (90.0, 150.0, 100.0, 150.0)]
+    out = settle(placed, None, [frame, other], (400.0, 280.0), 6.0, frame, outline)
+    assert out[1] == placed[1] and out[0][2:] == placed[0][2:]
+    assert not _cuts(out[0][:2], out[0][2:], other) and not _hits_hull(out[0][0], out[0][1], 6.0, outline)
+    assert abs(out[0][0] - 150.0) + abs(out[0][1] - 100.0) < 45.0
