@@ -144,6 +144,25 @@ class _Side(object):
                                'update the clone with pull.cmd')
         return write_sidecar(self.design, step_path, found, self.known)
 
+    def inside(self, record):
+        """The same calls for one part that lives only inside this design (ADR-184)."""
+        return _Inside(self, record)
+
+
+class _Inside(_Side):
+    def __init__(self, side, record):
+        from lifecycle_fusion import Inside, components_by_id
+        self.design = Inside(side.design, components_by_id(side.design)[record['id']], record['name'])
+        self.known, self.reader, self.record = side.known, self, record
+
+    def list_step(self, out_dir):
+        import fusion_read
+        return fusion_read.list_step(out_dir, inside=self.design)
+
+    def records(self):
+        from lifecycle_fusion import inside_records
+        return inside_records(self.design, self.record, self.known)
+
 
 def begin(note='', info=''):
     """Start the flow on the active design. Returns the work folder, or None when no design is open. `note` says why
@@ -256,15 +275,17 @@ class _Step(adsk.core.CustomEventHandler):
                 rename_dialog.ask(_app_ui()[1], state['rows'],
                                   lambda found: _queue(drawing_job.answered(state, found), work, side))
                 return
-            if state['phase'] == 'done':
+            first = False
+            if drawing_job.sheet_ready(state):
                 first = needs_setup()
                 spawn_background(work, env=_editor_env())
+            if state['phase'] == 'done':
                 _busy()
-                if first:
-                    # ADR-092: the first click on a PC sets up SR Drawing's own Python before the sheet is built.
-                    _message(FIRST_USE)
-                return
-            _queue(state, work, side)
+            else:
+                _queue(state, work, side)
+            if first:
+                # ADR-092: the first click on a PC sets up SR Drawing's own Python before the sheet is built.
+                _message(FIRST_USE)
         except Exception:
             _busy()
             _message('SR Drawing failed while reading the design:\n' + traceback.format_exc())

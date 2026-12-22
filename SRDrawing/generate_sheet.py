@@ -125,7 +125,7 @@ def build_drawing(out_dir):
         occurrences = json.load(handle)
     number = drawing_number(out_dir)
     title = description_of(occurrences.get('document'), number)
-    source = source_file_name(occurrences.get('document'))
+    source = source_file_name(occurrences.get('file') or occurrences.get('document'))
     step = view_step(out_dir)
     doc = None
     if step:
@@ -427,7 +427,7 @@ def model_titles(out_dir):
     from srdp_lifecycle.flow import load_work
     number = drawing_number(out_dir)
     out = {'pn': number, 'title': description_of(occurrences.get('document'), number).upper(),
-           'source': source_file_name(occurrences.get('document'))}
+           'source': source_file_name(occurrences.get('file') or occurrences.get('document'))}
     rows = model_bom_rows(out_dir, occurrences)
     if is_part_drawing(rows, (load_work(out_dir) or {}).get('records')):
         out['material'] = (rows[0].get('material') or '').strip() if rows else ''
