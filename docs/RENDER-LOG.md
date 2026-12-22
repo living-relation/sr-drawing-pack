@@ -27,7 +27,7 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
-## 2026-12-22 · FH-201, FH-200, AOI · handbuilt-cad's new drawing style (ADR-211)
+## 2026-12-22 · FH-201, FH-200, AOI · handbuilt-cad's new drawing style (ADR-218)
 - Folder: `2026-12-22-hb-style/`
 - Input: FH-201 (part, inches, CNC MILLED), FH-200 (9 items, mm), AOI (176 items, inches) STEP files. Machine: cloud container,
   editor in Chromium, PDF from the editor. Before: main at 801e19f. After: this change.

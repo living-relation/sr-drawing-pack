@@ -113,7 +113,7 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 ### Weldments (ADR-161)
 
 - The engineer ticks Welded assembly. The BOM table becomes a cut list (stock, length, two cut angles) read from the
-  model, the tolerance box holds the weldment values (ADR-211), and the weld notes and weld symbol key are added.
+  model, the tolerance box holds the weldment values (ADR-218), and the weld notes and weld symbol key are added.
 - Weld symbols (ISO 2553 system B) are placed with a tool like Note: arrow on the joint, then the symbol, then its fields.
 
 ### Sheet metal parts (ADR-158)

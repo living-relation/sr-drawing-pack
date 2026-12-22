@@ -1,4 +1,4 @@
-"""What a process note says about how a part is made, and the tolerance values that follow from it (ADR-208, ADR-211; the
+"""What a process note says about how a part is made, and the tolerance values that follow from it (ADR-208, ADR-218; the
 table is handbuilt-cad DRAWING-RULES 58, its `dwg.PROCESSES` and `dwg.DEC_TOL`). Values and words change in handbuilt-cad
 first, then here. annotate.py prints the block. Plain Python, no imports from this package."""
 import math
@@ -63,7 +63,7 @@ def is_soft(material):
     return bool(_SOFT.search(str(material or '')))
 
 
-# One simple block for every process (handbuilt-cad DRAWING-RULES 58, `dwg.DEC_TOL`; ADR-211): the inch values of the
+# One simple block for every process (handbuilt-cad DRAWING-RULES 58, `dwg.DEC_TOL`; ADR-218): the inch values of the
 # .X, .XX and .XXX rows. Shop values for general manufacturing, so the block names no standard beside them.
 DEC_TOL = {
     'generic': (.1, .01, .005),         # assemblies and anything that names no process

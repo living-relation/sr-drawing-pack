@@ -381,7 +381,7 @@ def test_page_has_the_panel_and_the_question_box():
 
 
 def test_the_tolerance_block_is_the_simple_one_with_the_cut_and_the_press_brake():
-    # handbuilt-cad DRAWING-RULES 77 (ADR-211): each row the looser of the cut and the brake; no rows by feature.
+    # handbuilt-cad DRAWING-RULES 77 (ADR-218): each row the looser of the cut and the brake; no rows by feature.
     rows = block_text(drawing()['properties']).split('\n')
     assert rows == ['DIMENSIONS ARE IN INCHES', 'TOLERANCES:', '  .X    \u00b1.1', '  .XX   \u00b1.02', '  .XXX  \u00b1.015',
                     '  ANGLES \u00b11\u00b0', 'INTERPRET PER ASME Y14.5-2018']

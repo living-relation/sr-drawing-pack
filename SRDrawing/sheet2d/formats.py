@@ -110,7 +110,7 @@ def default_template(size='B', continuation=False):
         box('date', x0 + 151 * scale, y0 + 8 * scale, block_w - 151 * scale, block_h - 42 * scale, 'date', 'DATE'),
         box('source', x0, y0, block_w, 8 * scale, 'source', 'SOURCE'),
         # The projection symbol and 3RD ANGLE: a box across the bottom of the tolerance block, level with SOURCE
-        # (Daniel 2026-12-22, ADR-211; handbuilt-cad `dwg.projection_box`).
+        # (Daniel 2026-12-22, ADR-218; handbuilt-cad `dwg.projection_box`).
         box('tol', x0 - tol_w, y0 + PROJECTION_H * scale, tol_w, block_h - PROJECTION_H * scale, 'tol', 'BLOCK TOLERANCE'),
         box('angle', x0 - tol_w, y0, tol_w, PROJECTION_H * scale, 'angle', ''),
     ]
@@ -608,7 +608,7 @@ def draw_template(sheet, template, info, sheet_no, n_sheets):
 
 def _angle_mark(sheet, x, y, w, h, projection=None):
     """The projection symbol and 3RD ANGLE (or 1ST ANGLE), together in the middle of the box, the words at the value
-    size (handbuilt-cad `dwg.projection_box`). A narrow box (a format saved before ADR-211, when the box was the
+    size (handbuilt-cad `dwg.projection_box`). A narrow box (a format saved before ADR-218, when the box was the
     title block's bottom right corner) keeps the symbol left and the small words right.
 
     The circles (end view of a truncated cone) sit right of the cone's side

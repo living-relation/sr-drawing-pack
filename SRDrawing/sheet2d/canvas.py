@@ -38,7 +38,7 @@ def default_tol():
 # Block tolerance box: 92 mm wide, full title-block height (52 mm); text starts 9 mm below its top.
 TOL_W = 92.0
 TOL_H = 2.2
-TOL_TOP = 36.0    # the rows start this far above the bottom of their box, which ends at the projection box (ADR-211)
+TOL_TOP = 36.0    # the rows start this far above the bottom of their box, which ends at the projection box (ADR-218)
 TOL_HMIN = 2.0    # a row a little too long prints this small before it is wrapped (ADR-168)
 
 
@@ -526,7 +526,7 @@ def dim_text_size(text):
 
 
 def dimension_layout(el, text):
-    """Where a linear dimension's parts go (ADR-211, handbuilt-cad DRAWING-RULES 62, `dwg.dim_lin`; Daniel
+    """Where a linear dimension's parts go (ADR-218, handbuilt-cad DRAWING-RULES 62, `dwg.dim_lin`; Daniel
     2026-12-22: "center on the dimension line. break the line under and just next to the value").
 
     {'a', 'b': the dimension line's ends, 'u': its direction, 'ext': [(from, to)] extension lines, 'text': the middle

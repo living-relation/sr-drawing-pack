@@ -1,4 +1,4 @@
-"""The dimension style (ADR-211, handbuilt-cad DRAWING-RULES 62; Daniel 2026-12-22): the value in the middle of a broken
+"""The dimension style (ADR-218, handbuilt-cad DRAWING-RULES 62; Daniel 2026-12-22): the value in the middle of a broken
 dimension line, extension lines one small gap off the measured edge and just past the arrows, overall sizes on the side
 where their extension lines cross the fewest drawn lines, and the projection box under the tolerance block."""
 import pytest

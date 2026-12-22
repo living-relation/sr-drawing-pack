@@ -14,7 +14,7 @@ Rules (Daniel, Nov 22 2026):
   (see suggest.py); the engineer decides.
 - The block (title-block) tolerance goes by the number of decimals on a
   dimension (.X / .XX / .XXX; metric X.X / X.XX), with the values of the way
-  the part is made (ADR-211). Tiers set on the drawing (set_tolerance_tiers)
+  the part is made (ADR-218). Tiers set on the drawing (set_tolerance_tiers)
   print as its rows instead. The block prints in its own box beside the title block.
 - A dimension that follows the block tolerance prints no tolerance text.
   A tolerance set on one annotation prints only when it differs from the
@@ -101,7 +101,7 @@ def _made(props):
 
 
 def block_tiers(props):
-    """The rows in force for a drawing: its own, else the ones for how it is made (ADR-211): inches .X, .XX and .XXX;
+    """The rows in force for a drawing: its own, else the ones for how it is made (ADR-218): inches .X, .XX and .XXX;
     millimetres X.X and X.XX, which hold the .XX and .XXX values. [] when the unit is not read yet and for a harness."""
     if props.get('tol_tiers'):
         return normalize_tiers(props['tol_tiers'])
@@ -144,7 +144,7 @@ def fmt_tol_value(v, inch):
 
 
 def block_text(props):
-    """The text of the tolerance box: one simple block for every way of making a part (ADR-211, handbuilt-cad
+    """The text of the tolerance box: one simple block for every way of making a part (ADR-218, handbuilt-cad
     DRAWING-RULES 58): the unit, TOLERANCES, a row per number of decimals with that process's values, the angles and
     the ASME line. A harness has its own length rows; engraved marks add a row; a sheet metal part drawn as modeled
     says no tolerance applies; with no unit read the line UNITS NOT SET and the angles only, never a guess.

@@ -1,4 +1,4 @@
-"""One simple tolerance block for every process (ADR-211, handbuilt-cad DRAWING-RULES 58)."""
+"""One simple tolerance block for every process (ADR-218, handbuilt-cad DRAWING-RULES 58)."""
 import pytest
 
 from sheet2d import annotate as A

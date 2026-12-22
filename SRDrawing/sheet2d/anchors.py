@@ -965,7 +965,7 @@ def find_again(anchor, idx, old_size=None, old_idx=None):
 def _overall_again(doc, el, old, new, scale, geom=None):
     """An automatic overall size (`ad-w`, `ad-h`, `ad-d`, sheet2d.autodims) measures the view's outline: its ends go
     to the same sides of the new outline, each at the drawn edge nearest the dimension line (autodims.edge_point,
-    ADR-211), and the size it prints is measured again (ADR-183). A size the engineer typed stays, and the dimension
+    ADR-218), and the size it prints is measured again (ADR-183). A size the engineer typed stays, and the dimension
     line keeps its distance from the view. None when it is not one, or when the engineer has put an end somewhere
     else."""
     p1, p2 = (el.get('anchors') or {}).get('p1'), (el.get('anchors') or {}).get('p2')

@@ -3700,7 +3700,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_shared_part_numbers.py`.
 - Reopen if: the live test shows Fusion behaves otherwise.
 
-## ADR-211: handbuilt-cad's new drawing style: value in a broken dimension line, the projection box under the tolerances, one simple tolerance block, no balloons on the assembled view (2026-12-22, Daniel in words and by handbuilt-cad 0098 to 0103; amends ADR-121, ADR-150, ADR-155, ADR-158, ADR-161, ADR-168, ADR-182, ADR-201, ADR-208)
+## ADR-218: handbuilt-cad's new drawing style: value in a broken dimension line, the projection box under the tolerances, one simple tolerance block, no balloons on the assembled view (2026-12-22, Daniel in words and by handbuilt-cad 0098 to 0103; amends ADR-121, ADR-150, ADR-155, ADR-158, ADR-161, ADR-168, ADR-182, ADR-201, ADR-208)
 - Context: Daniel's notes on two editor screenshots: "center on the dimension line. break the line under and just next to the value";
   "extension line just past the dim line arrows, and a few pixels away from arrow head"; "extension lines must all be this distance
   from the measured feature line, with a small offset between them so they do not touch. extension lines should avoid crossing

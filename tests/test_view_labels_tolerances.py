@@ -267,7 +267,7 @@ def test_redundant_dimension_tolerance_warns():
 
 
 def test_dimension_arrows_and_level_text():
-    # the value is level and in the middle of its line, also on a vertical dimension (ADR-211; test_dimension_style.py)
+    # the value is level and in the middle of its line, also on a vertical dimension (ADR-218; test_dimension_style.py)
     sh = Sheet()
     draw_dimension(sh, {'x1': 10, 'y1': 10, 'x2': 10, 'y2': 50, 'orient': 'v', 'offset': 8}, '40')
     assert sum(1 for it in sh.items if it[0] == 'tri') == 2

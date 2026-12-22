@@ -29,7 +29,7 @@ def _texts(doc, n=0):
 # --- block tolerance tiers -------------------------------------------------
 
 def test_default_tiers_by_units():
-    # Rows by decimals in both units, with the values of the way the part is made (ADR-211; test_process_blocks.py).
+    # Rows by decimals in both units, with the values of the way the part is made (ADR-218; test_process_blocks.py).
     assert [t['decimals'] for t in A.block_tiers({'units': 'mm'})] == [1, 2]
     assert [t['decimals'] for t in A.block_tiers({'units': 'in'})] == [1, 2, 3]
     assert A.block_tiers({}) == []   # unit unknown: no rows, no guess shown

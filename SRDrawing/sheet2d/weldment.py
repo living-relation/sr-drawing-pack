@@ -1,6 +1,6 @@
 """Weldment drawings (ADR-161; handbuilt-cad DRAWING-RULES 87-97): an assembly the engineer marks as welded.
 
-    tolerance block   the one simple block with the weldment values (92, ADR-211; annotate.block_text)
+    tolerance block   the one simple block with the weldment values (92, ADR-218; annotate.block_text)
     cut list          the BOM table prints ITEM, QTY, DESCRIPTION, MATERIAL / STOCK, LENGTH and both cut angles (93);
                       MATERIAL says SEE CUT LIST; the BOM data itself does not change
     weld symbols      ISO 2553:2019 system B: below the reference line = arrow side, above = other side (87-90)

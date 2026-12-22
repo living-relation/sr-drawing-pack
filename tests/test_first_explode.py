@@ -47,7 +47,7 @@ def test_it_comes_on_its_own_sheet_as_one_undo_step(boxes, tmp_path, monkeypatch
 
 
 def test_the_assembled_view_loses_the_balloons_the_exploded_view_has(boxes, tmp_path, monkeypatch):
-    # Daniel 2026-12-22 (ADR-211): no item balloons on the first 3D view unless there is no other place for them
+    # Daniel 2026-12-22 (ADR-218): no item balloons on the first 3D view unless there is no other place for them
     ses = _new(boxes, tmp_path, monkeypatch)
     keys = [row['key'] for row in ses.doc['bom']]
     first = ses.doc['sheets'][0]['elements']

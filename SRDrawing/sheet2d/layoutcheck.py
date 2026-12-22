@@ -105,7 +105,7 @@ def _dim_box(el, text=None):
     ys = [lay['a'][1], lay['b'][1], ty - tall / 2.0, ty + tall / 2.0]
     for _start, end in lay['ext']:
         # the last stretch of each extension line: an overall size measures from the real edge, which can lie far
-        # inside its view (ADR-211), and the whole line would close the view to everything else
+        # inside its view (ADR-218), and the whole line would close the view to everything else
         back = min(range(2), key=lambda i: math.hypot(end[0] - lay['ab'[i]][0], end[1] - lay['ab'[i]][1]))
         tip = lay['ab'[back]]
         d = math.hypot(_start[0] - tip[0], _start[1] - tip[1])

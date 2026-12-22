@@ -198,7 +198,7 @@ def landed(ses, doc, vid, parts):
 def off_the_assembled_view(doc):
     """The drawing without the balloons of the first sheet's assembled 3D view whose item has a balloon on another view
     (Daniel 2026-12-22: "don't put item balloons on the initial 3d view unless there's no other place to show them";
-    handbuilt-cad DRAWING-RULES 26, ADR-211). An item no other view shows keeps its balloon there, and so does a balloon the engineer placed."""
+    handbuilt-cad DRAWING-RULES 26, ADR-218). An item no other view shows keeps its balloon there, and so does a balloon the engineer placed."""
     elsewhere = {e.get('bom_key') for s in doc['sheets'] for e in s.get('elements') or []
                  if e.get('type') == 'balloon' and e.get('view') != ASSEMBLED}
     for el in list(doc['sheets'][0].get('elements') or []):

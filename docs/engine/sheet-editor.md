@@ -116,7 +116,7 @@ The PDF embeds DejaVu Sans (the same family as the filed drawings), subset to th
   drawing that mixes sizes. A drawing can keep its own continuation format under `formats['B:continuation']`.
 - **Projection.** Third angle (default): top above front, right to the right. First angle (`set_projection`): top
   below front, right view to the left of front. A box across the bottom of the tolerance block names it (`3RD ANGLE` /
-  `1ST ANGLE`, ADR-211) and draws the matching symbol: the cone's narrow end points toward the circles in third angle, away from them in first angle
+  `1ST ANGLE`, ADR-218) and draws the matching symbol: the cone's narrow end points toward the circles in third angle, away from them in first angle
   (ISO 5456-2, ASME Y14.3).
 - **Projected views.** The generated top and right views are linked to the front view (`link`, the drawing
   editor's field): sides `top` / `right` in third angle, `bottom` / `left` in first angle.
@@ -159,7 +159,7 @@ When a drawing item is added, the options offered to the user follow the SOLIDWO
 
 ## Block tolerance
 
-The block tolerance prints in its own box joined to the title block (`BLOCK TOLERANCE`). Every block reads the same (ADR-211,
+The block tolerance prints in its own box joined to the title block (`BLOCK TOLERANCE`). Every block reads the same (ADR-218,
 handbuilt-cad DRAWING-RULES 58): the unit, `TOLERANCES:`, a row per number of decimals, `ANGLES ±1°`, `INTERPRET PER ASME Y14.5-2018`.
 The values follow how the part is made (the process note); a note that names several ways takes the loosest of each row.
 
