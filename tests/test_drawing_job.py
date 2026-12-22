@@ -92,8 +92,8 @@ def test_one_click_runs_every_step_in_order(tmp_path):
     assert data['f3d'] and data['f3d'].endswith('.f3d') and os.path.isfile(data['f3d'])
     assert [r['part_number'] for r in data['records']] == ['ASY-0001', 'PRT-0001']
     assert [(c['component'], c['problem'], c['level']) for c in data['checks']] == [
-        ('Frame', 'file name must start with its part number; rename it in Fusion to "ASY-0001 Frame"', 'block'),
-        ('Bracket', 'file name must start with its part number; rename it in Fusion to "PRT-0001 Bracket"', 'block'),
+        ('Frame', 'file name must be "ASY-0001 Frame"', 'block'),
+        ('Bracket', 'file name must be "PRT-0001 Bracket"', 'block'),
         ('Bracket', 'no material', 'block')]
     assert os.path.isfile(data['step']) and os.path.isfile(data['bom_json'])
     # the sheet's parts list carries the numbers the flow took
@@ -167,7 +167,7 @@ def test_save_to_vault_message_names_kept_files_and_parts_still_missing(tmp_path
     ses = Session(build_drawing(work), path=os.path.join(work, 'drawing.json'), work=flow.load_work(work))
     ses.vault_client = Stub()
     message = ses.command('save_to_vault', {'wanted': ['drawing_pdf']})['vault']['message']
-    assert 'Kept in the vault from before (not in this package): ASY-0001 notes.pdf.' in message
+    assert 'Still in the vault from before: ASY-0001 notes.pdf.' in message
     assert 'not in the vault yet: PRT-0002. Save each from its own design.' in message
 
 

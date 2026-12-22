@@ -12,6 +12,7 @@ from sheet2d import revmarks
 from sheet2d.commands import execute
 from sheet2d.model import DrawingDocument
 from sheet2d.sample import build_sample
+from sheet2d.stampmap import stamp_map
 
 
 def _run(doc, command, **args):
@@ -140,8 +141,15 @@ def test_marker_of_a_letter_not_in_the_log_is_refused():
         execute(build_sample(), 'place_rev_mark', {'sheet': 's1', 'rev': 'F', 'x': 100, 'y': 100})
 
 
+def test_the_vault_copy_leaves_rev_blank_on_every_sheet_for_the_stamp():
+    """sparkCAD stamps only a blank box: a printed A stayed on a drawing it released as A.01 (ADR-191)."""
+    doc = execute(build_sample(), 'new_rev', {'by': 'DG', 'desc': 'x'})['document']
+    pages = stamp_map(DrawingDocument.from_dict(revmarks.vault_copy(doc)))['pages']
+    assert len(pages) > 1 and all(p['fields']['rev']['blank'] for p in pages)
+    assert doc['properties']['rev'] == 'D'
+
+
 def test_vault_copy_prints_a_draft_date_blank_and_the_stamp_map_names_its_box():
-    from sheet2d.stampmap import stamp_map
     doc, _ = _run(build_sample(), 'new_rev', by='DG', desc='x')
     vault = revmarks.vault_copy(doc)
     assert vault['revlog'][-1]['date'] == '' and doc['revlog'][-1]['date']

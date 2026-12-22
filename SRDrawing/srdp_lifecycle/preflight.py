@@ -72,10 +72,10 @@ def _name_checks(rec, number, add):
     parsed = parse_name(rec.get('name'))
     hint = suggested_name(rec, number)
     if not parsed:
-        add(rec, 'file name must start with its part number; rename it in Fusion to "%s"' % hint)
+        add(rec, 'file name must be "%s"' % hint)
         return
     if not parsed['desc']:
-        add(rec, 'file name has no description; rename it in Fusion to "%s"' % hint)
+        add(rec, 'file name has no description, it must be "%s"' % hint)
     elif ',' not in parsed['desc'] and len(parsed['desc'].split()) > 1:
         add(rec, 'file name description reads best generic to specific, like "PLATE, SIDE"', WARN)
     if number and parsed['pn'] != number:

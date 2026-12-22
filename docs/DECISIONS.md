@@ -1641,7 +1641,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     drawn from the STEP by our XQ engine in one background process (spawned like the engine's own workers, so the CAD
     kernel and VTK never share the editor's threads). Views already on the drawing are reused. The page shows a small
     picture of each as it is ready (`/api/model-views`).
-  - Placing: drag a picture onto any sheet, or double-click for the sheet middle: `place_model_view {view, x, y}`,
+  - Placing: drag a picture onto any sheet, or double-click for a free place (ADR-192): `place_model_view {view, x, y}`,
     one undo step, a free view at the sheet scale, labelled with the panel label.
   - Projected views: any view that looks along one direction projects on all four sides (the parent's view turned
     90 degrees about its paper axis; third angle shows the side seen from, first angle the opposite). Isometric,
@@ -3326,3 +3326,124 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: shipping the platform's address in this public repo; asking for it in a Fusion window (a new dialog).
 - Tests: `tests/test_editor_sign_in.py`, `tests/test_self_update.py`.
 - Reopen if: the package is handed out another way than a clone (a release installer, a private repo).
+
+## ADR-188: Balloons on section and detail views; leaders stay off other views (2026-12-22, Claude Code; completes ADR-131 and ADR-182)
+
+- Where: `sheet2d/partpick.py`, `vieweng/owners.py` (`part_picture`), `sheet2d/callouts.py` (`settle`).
+- Decision:
+  - **Section views:** the part picture behind a click is cut on the section's own plane, or on each leg's plane for a
+    stepped cut. A cut face reads as its part. What the cut takes away cannot be picked. Small parts the section
+    draws whole are read whole.
+  - **Detail views:** the picture is the source view's (standard, section or exploded), drawn for the detail's window. Only
+    points inside the detail's boundary count, and the bubble stands outside it.
+  - **Automatic balloons:** a leader that would run over another view, a dimension or a table moves to the free place
+    nearest its tip. That place may be a white corner of its own view's rectangle, outside the outline of the lines.
+  - **A new balloon by click** keeps its bubble and leader off the balloons and leaders already on the view's sheet,
+    and its bubble off the circle that marks a detail. It takes the shortest leader left.
+  - **A detail's outline** is drawn where its lines are cut. It was 1 mm smaller, so lines stuck out past it.
+- Rejected: balloons linked by the parent view only (a part may show in the section and not in the parent).
+- Tests: `tests/test_part_balloons.py`, `tests/test_outline_and_layout.py`.
+- Reopen if: an engineer wants every part of a section ballooned in one click.
+
+## ADR-189: Detail views read a big part's edges in one pass (2026-12-22, Claude Code; continues ADR-175)
+
+- Where: `vieweng/xq.py` (`_edge_faces`, `_sample_edges`, `_rects_meet`, `_edge_lines`).
+- Decision: same lines, less waiting. An edge's two faces are read from the ends of its list, not by a loop through the CAD
+  kernel's Python binding (0.35 ms an edge, now 0.003 ms). All edges are tested against the detail's window together,
+  and only against the boxes that reach them.
+- Checked: every line of the FH-200 and AOI views and details, old code against new (`docs/RENDER-LOG.md`).
+- Left out: a faster way to smooth the mesh corners. Its sums could round differently, and a speed-up never changes a line.
+- Reopen if: the first detail of a big part still takes too long for the engineers.
+
+## ADR-190: One selection, own text on dimensions, and checks that see the sheet (2026-12-22, Claude Code; Dan asked for a polished editor overnight, found by using it as a first-time engineer)
+- Context: picking a view left the last dimension selected, so the panel showed both and the Delete key took the wrong one. A
+  hole callout read from the model silently ignored a size tolerance. A Limit tolerance could round away (6.6 +0.05 printed
+  6.6 / 6.6). The Checks tab said "No problems found" with one view lying on another.
+- Decision:
+  - One thing is selected at a time (several only with Ctrl or a box, ADR-177). Every pick goes through one function,
+    `pickOnly`; Esc lets go of whatever is picked. A tool keeps its prompt until it ends; then the line says Ready.
+  - A dimension or hole callout takes the engineer's own words: before, after, and a line below (`set_dimension_text`). The
+    value stays the model's and cannot be typed over. SolidWorks has it, so F1a covers it.
+  - A plain hole callout and an angle take a tolerance; a tapped hole does not (its class is the fit), nor does a chamfer note.
+    Basic is for lengths, diameters and radii, and its box goes round the value only. A tolerance equal to the title
+    block's is not printed twice, and the editor says so. Limits print with the digits the tolerance needs.
+  - The Checks tab names views on top of each other and items on the title block, tolerance block, revision table, BOM table or
+    border, in plain words; a click selects the item. It tells, it never blocks a save.
+  - A detail dropped where its title would print over the title block moves just clear of it.
+  - A view's scale is with its other settings under Properties; the list of every view's scale on the Sheet tab is gone. A
+    drawing of one part shows no exploded views. Delete on the ribbon is the Delete key: it removes whatever is selected.
+    After a good Save to vault only the answer and the next step stay.
+- Tests: `tests/test_dimension_text.py`, `tests/test_sheet_checks.py`.
+- Reopen if: engineers want a check to stop Save to vault, or need a typed-over value.
+
+## ADR-191: A drawing-only change keeps its rev letter, and every refusal says what to do (2026-12-22, Claude Code, pick made overnight at Daniel's word; found releasing a sheet metal part, a welded frame and a printed part)
+- Context: sparkCAD gives a change the next letter only when the model changed (ADR-011, IAP 0229), and it knows a model by its
+  STEP file's bytes. Fusion writes the time into every export, so clicking SR Drawing on an unchanged part made sparkCAD ask
+  for Rev B. The other way round, the editor let New rev start Rev B with no model change; sparkCAD then refused the
+  Submit and said to remove Rev B, which the editor could not do.
+- Decision:
+  - Save to vault compares the model with the one sparkCAD released last. Same geometry and names: the released STEP file
+    goes with the save again, so sparkCAD sees an unchanged model and releases the next decimal (A.01).
+  - New rev on an unchanged model is refused with that reason. A rev already started stops the save.
+  - **Remove** beside a rev that is not approved yet, on the Sheet tab, takes its row and its rev markers off (one undo step).
+  - A model that changed with no new rev is still saved; the answer says to click New rev before Submit.
+  - Save to vault asks the open sheet metal questions first, then opens its window.
+  - Messages from the vault say what to do next, in plain words.
+  - The PDF for the vault leaves REV blank on every sheet, as ADR-011 and ADR-126 say, and sparkCAD stamps it. Since the
+    first save writes rev A by itself (ADR-179) the letter was printed, so the A.01 release still read REV A.
+- When sparkCAD cannot be asked, nothing is blocked: it checks again at Submit.
+- Rejected: changing the fingerprint in sparkCAD (it would have to read STEP files; every stored one would need it).
+- Tests: `tests/test_same_model_keeps_letter.py`.
+- Reopen if: Fusion's STEP export changes more than its time and version for an unchanged model.
+
+## ADR-192: A double-clicked view goes where there is room (2026-12-22, Claude Code; Dan asked for a polished editor overnight)
+- Context: a double-click on a model view or an exploded view put it in the middle of the sheet, on top of the views already
+  there. While it was drawn it said "Waiting" the whole time, with an "Out of date" warning printed under the badge.
+- Decision: without a point, a view goes in the free place nearest the middle that holds it and its caption. On a full sheet it
+  goes where it covers the least, and the Checks tab says what it covers. An exploded view is placed again once its size is
+  known, unless it was dragged meanwhile. Dragging works as before. The badge says Drawing as soon as the drawing starts.
+- Tests: `tests/test_free_place.py`, `tests/test_model_views.py`.
+- Reopen if: engineers want other views moved to make room.
+
+## ADR-193: A round side keeps its whole outline on every graphics card (2026-12-22, Claude Code; found in work Fusion on the test mount)
+- Context: on the work PC the LEFT view of a mount lost the lower 5 mm of its boss's right side; the same model drew right in the
+  cloud. The line the engine draws for a round side runs up to one mesh deflection inside the outline in the depth picture,
+  where the round itself bends in front of it. Whether the check reached past the outline hung on the graphics card's rounding.
+- Decision: a point of such a line that is hidden only by a hair (its own round) is asked again as far out as the mesh can be off, at
+  most 4 pixels. What lies behind something else stays hidden, and a stretch won back counts only when it joins two seen
+  ones or is long enough to be a line.
+- Checked: the mount on the work PC (whole outline); FH-200 and the mount in the cloud draw the same lines as before.
+- Tests: `tests/test_outline_depth.py`.
+- Reopen if: a round side is still cut short on some PC.
+
+## ADR-194: The edge around a round boss has no breaks, long material names stay readable, a welded name is pointed out (2026-12-22, Claude Code; found on the released bracket PRT-0040, frame ASY-0008 and mount PRT-0047; continues ADR-125, ADR-161 and ADR-193)
+- Context: on the mount one side line of the round boss stopped short of the plate, and the edge around its foot had two small
+  breaks. MATERIAL printed Fusion's whole name in tiny text. A design named "cart frame welded" opened as a plain assembly
+  and nothing said so.
+- Decision:
+  - The side line is fixed by ADR-193; the test here covers it too.
+  - The true-face re-check tests a circular edge on its true circle, not on the mesh's straight steps, which lie a hair
+    inside the round body and were hidden by it. Other curves are still tested on the mesh.
+  - Saved views, details, sections and exploded views from before are drawn again.
+  - A material name that would print under 1.75 mm high and ends in brackets prints on two lines, the brackets on the
+    second. Brackets still too small there are left off the sheet; the record keeps the full name.
+  - An assembly whose description or model file name says weldment, welded, or ends in weld gets a line under Welded assembly
+    and in Checks. Nothing turns on by itself; a weld nut or a welding cart gets no hint.
+- Tests: `tests/test_round_boss_lines.py`, `tests/test_weldment.py`, `tests/test_title_template.py`.
+- Reopen if: a break shows in a curve that is no circle.
+
+## ADR-195: The window opens at once, and one line fixes every file name (2026-12-22, Claude Code; Dan asked for a polished editor overnight, found on the AOI in work Fusion)
+- Context: on the AOI (788 pieces) the sheet came 169 s after the click, with only a line in Fusion's status bar until then, and a
+  drawing that failed said nothing at all. Its parts list showed Fusion's own time stamps (`2026-09-08-17-50-23-663_1`) as maker
+  numbers. After "Not now" in the rename window the Checks tab asked for 80 names to be typed in Fusion by hand.
+- Decision:
+  - A new drawing opens the editor's window as soon as Fusion has handed over the model. It shows three steps and the time,
+    and the same window turns into the editor. Closed early, the editor opens its own. A failure is shown there.
+    A design that already has a drawing opens as before. It is the editor's window, not a new dialog (ADR-072).
+  - A time stamp with `_1`, `_2` on the end prints nowhere. Fusion gives one to the pieces of an imported STEP, so such a piece stays a bought
+    one that lacks its maker's number, and takes no number of ours. Clearing its Part Number in Fusion makes it ours.
+  - A part without a description shows its Fusion name in Save to vault's list.
+  - One line on top of the Checks tab and in Save to vault says how to fix all names SR Drawing can rename itself: click SR Drawing
+    again, then Rename. Save to vault lists five names and counts the rest. A linked part is still named in its own design.
+- Tests: `tests/test_wait_page.py`, `tests/test_file_names.py`.
+- Reopen if: engineers want to keep working in an old window while the new one loads.

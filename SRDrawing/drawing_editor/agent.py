@@ -41,7 +41,7 @@ SESSION_DOCS = {
     'views_to_sheet': 'Move views, with what is tied to them, to another sheet and show it. Args: ids, sheet.',
     'break_link': 'Break a projected view\'s alignment to its parent. Args: id.',
     'project_view': 'Project a new view off a view. Args: id, side (left, right, above, below).',
-    'place_model_view': 'Place a standard or named model view (needs the Model views panel ready). Args: name, x, y.',
+    'place_model_view': 'Place a standard or named model view (needs the Model views panel ready). Args: view, x, y (leave x and y out for a free place).',
     'add_section_view': 'Section view from a cut line drawn on a parent view (ADR-140). Args: parent, cut [[x, y], ...] '
                         '(sheet mm, 2+ points), x, y, flip, letter, mark.',
     'set_section': 'Change a section view: cut, flip, letter, mark. Args: id and the fields.',

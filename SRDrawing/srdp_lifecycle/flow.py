@@ -17,9 +17,10 @@ import datetime
 import json
 import os
 import re
+import shutil
 
 from . import handover as ho
-from . import package, part_numbers, preflight, stepcopy, vault_client
+from . import naming, package, part_numbers, preflight, stepcopy, vault_client
 from .vault_client import VaultError, VaultUnavailable, sha256_file
 
 LINKED_PROBLEM = 'linked component: open its own design to number it'
@@ -176,7 +177,8 @@ def inside_rows(work, client):
                 state = 'same' if mine and model_fingerprint(mine) == model_fingerprint(theirs) else 'changed'
             except (VaultError, OSError, TypeError) as e:
                 state, problem = 'changed', problem or 'could not be compared with sparkCAD (%s)' % _first_line(e)
-        out.append({'number': row['number'], 'description': row['description'], 'state': state, 'problem': problem})
+        out.append({'number': row['number'], 'description': row['description'] or row.get('name') or '',
+                    'state': state, 'problem': problem})
     return out
 
 
@@ -210,6 +212,35 @@ def save_inside(work, numbers, client, parent):
 NOT_DRAWN = 'not_drawn'         # a drawing's property: nobody has made it yet
 
 
+def released_model(work, client):
+    """What sparkCAD released last for this item, against the model in `work`: {'rev', 'same', 'step', 'sha256'}, or
+    None when nothing is released or it could not be asked (sparkCAD checks again at Submit).
+    'step' is the released file. sparkCAD knows a model by its STEP file's bytes, and Fusion writes the time into every
+    export: a save of the same model sends the released file again, so a drawing-only change keeps its letter (ADR-191)."""
+    from sheet2d.drawingfile import same_model
+    step, records = work.get('step'), work.get('records') or [{}]
+    number = ((work.get('handover') or {}).get('part_number') or records[0].get('part_number') or '').strip()
+    if not number or not step or not os.path.isfile(step) or not hasattr(client, 'released_model'):
+        return None
+    try:
+        got = client.released_model(number)
+        if not got or not got.get('sha256'):
+            return None
+        out = {'rev': got['rev'], 'sha256': got['sha256'], 'same': sha256_file(step) == got['sha256'], 'step': step}
+        if not out['same']:
+            path = os.path.join(work['folder'], 'released', got['sha256'][:16], number + '.step')
+            if not os.path.isfile(path) or sha256_file(path) != got['sha256']:
+                client.download(got['path'], path)
+            if sha256_file(path) == got['sha256'] and same_model(step, path):
+                out.update(same=True, step=path)
+                copy = stepcopy.ap242_path(step)
+                if os.path.isfile(copy) and os.path.getmtime(copy) >= os.path.getmtime(step):
+                    shutil.copyfile(copy, stepcopy.ap242_path(path))      # the same model: not made a second time
+        return out
+    except (VaultError, OSError):
+        return None
+
+
 def _drawing_to_start(folder, number, step):
     """An empty drawing file that says it is still to be made. sparkCAD opens only items that have a drawing file; the
     editor makes the first drawing when it opens this one. Drawing all parts now would keep the engineer waiting."""
@@ -236,7 +267,8 @@ def _first_line(e):
 
 def flags(work):
     """What the editor shows the engineer: check problems, numbering problems and vault notes, one line each."""
-    out = ['%s: %s%s' % (p['component'], 'warning: ' if p.get('level') == preflight.WARN else '', p['problem'])
+    out = [t for t in [rename_note(work)] if t]
+    out += ['%s: %s%s' % (p['component'], 'warning: ' if p.get('level') == preflight.WARN else '', p['problem'])
            for p in work.get('checks') or []]
     out += ['%s: %s' % tuple(p) for p in work.get('number_problems') or []]
     out += [n for n in [work.get('vault_note')] if n]
@@ -269,6 +301,15 @@ def name_problems(work):
     return ['%s: %s' % (p['component'], p['problem']) for p in preflight.name_blockers(records)]
 
 
+def rename_note(work):
+    """The one line that fixes every file name SR Drawing can rename itself (ADR-169), or '' when there is none."""
+    n = len(naming.proposals(part_numbers.with_name_fields(work.get('records') or [])))
+    if not n:
+        return ''
+    return 'To fix %s in one go, click SR Drawing in Fusion again and press Rename' % (
+        'this file name' if n == 1 else 'these %d file names' % n)
+
+
 def handover_record(work):
     """The hand-over record for the vault (docs/engine/handover-schema.md), built when Save to vault is pressed.
     A drawing opened from the vault (ADR-112) has no Fusion data: it reuses the record its last save left in
@@ -281,7 +322,7 @@ def handover_record(work):
         return {k: v for k, v in work['handover'].items() if k not in VAULT_SAVE_FIELDS}
     records = work.get('records') or []
     if not records:
-        raise package.PackageError('the drawing has no component data from Fusion')
+        raise package.PackageError('this drawing has no data from Fusion; open its design in Fusion and click SR Drawing')
     blockers = name_problems(work)
     if blockers:
         raise package.PackageError('click SR Drawing again in Fusion and approve the new name (a linked part: in its own '
@@ -395,12 +436,12 @@ def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=
         return {'folder': folder, 'handover': final, 'upload': None, 'message': str(e) + note}
     message = '%s is saved as work in progress.' % final['part_number']
     pt = result.get('part_type') or {}
-    if pt.get('status') == 'set':
+    if pt.get('status') == 'set' and pt.get('key') not in ('part', 'assembly'):     # the everyday types say nothing new
         message += ' Part type set in sparkCAD: %s.' % (pt.get('label') or pt.get('key'))
     elif pt.get('status') == 'refused':
         message += ' Part type not set in sparkCAD (%s); pick it on the item in sparkCAD.' % pt.get('reason')
     if result.get('kept'):
-        message += ' Kept in the vault from before (not in this package): %s.' % ', '.join(result['kept'])
+        message += ' Still in the vault from before: %s.' % ', '.join(result['kept'])
     saved, failed = save_inside(work, set(inside), client, final['part_number']) if inside else ([], [])
     if saved:
         message += ' Parts saved too: %s. Each still needs its own drawing: use From vault to start it.' % ', '.join(saved)

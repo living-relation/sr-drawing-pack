@@ -143,10 +143,8 @@
   .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
   .muted { color: var(--soft); font-size: 12px; margin: 4px 0; white-space: pre-wrap; }
   .muted:empty { display: none; }
-  .scale-row { display: grid; grid-template-columns: 108px minmax(0, 1fr); gap: 6px; align-items: center; margin: 4px 0; }
   .scale-row .custom { display: flex; gap: 4px; grid-column: 2; }
   .scale-row .custom input { width: 80px; }
-  .scale-row.sheet { font-weight: 600; }
   .opt-row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
   .opt-row input { width: 58px; }
   ul { list-style: none; margin: 0; padding: 0; }
@@ -448,18 +446,16 @@
     <button type="button" data-side="left"><svg class="ic"><use href="#i-left"/></svg><span>Left</span></button>
     <button type="button" data-side="right"><svg class="ic"><use href="#i-right"/></svg><span>Right</span></button>
   </div>
-  <div id="sec-new" class="group" data-name="Section view">
+  <div id="sec-new" class="group" data-name="Section and detail">
     <button type="button" data-sec="h" title="Horizontal cut across the whole view: click once"><svg class="ic"><use href="#i-sec-h"/></svg><span>Horizontal</span></button>
     <button type="button" data-sec="v" title="Vertical cut across the whole view: click once"><svg class="ic"><use href="#i-sec-v"/></svg><span>Vertical</span></button>
     <button type="button" data-sec="a" title="Cut at any angle: click two points. Shift: 15 degree steps"><svg class="ic"><use href="#i-sec-a"/></svg><span>Auxiliary</span></button>
     <button type="button" data-sec="s" title="Stepped (offset) cut: click its corners. Double-click or Enter ends it"><svg class="ic"><use href="#i-sec-s"/></svg><span>Stepped</span></button>
-  </div>
-  <div class="group" data-name="Detail view">
     <button id="detail-tool" type="button" disabled><svg class="ic"><use href="#i-detail"/></svg><span>Detail</span></button>
   </div>
-  <div class="group" data-name="Selected view">
+  <div class="group" data-name="Selected">
     <button id="break-link" type="button" title="Break alignment: the view moves freely"><svg class="ic"><use href="#i-unlink"/></svg><span>Break link</span></button>
-    <button id="delete-view" type="button" title="Delete view (Delete key)"><svg class="ic"><use href="#i-trash"/></svg><span>Delete</span></button>
+    <button id="delete-view" type="button" title="Delete what is selected (Delete key)"><svg class="ic"><use href="#i-trash"/></svg><span>Delete</span></button>
   </div>
   <div class="group" data-name="Revisions">
     <button id="new-rev" type="button" title="Start a change: adds the next rev-log row with today's date (a draft date until sparkCAD approves it) and your initials, then turns on the rev marker"><svg class="ic"><use href="#i-new-rev"/></svg><span>New rev</span></button>
@@ -486,12 +482,12 @@
         <label class="row"><span>Scale</span><select id="new-scale"></select></label>
       </details>
       <details class="sec" id="s-model-views" open>
-        <summary title="Drag a view onto the sheet, or double-click it to put it in the middle">Model views</summary>
+        <summary title="Drag a view onto the sheet, or double-click it to put it in a free place">Model views</summary>
         <p id="mv-info" class="muted"></p>
         <div id="mv-grid"></div>
       </details>
       <details class="sec" id="s-exploded" open>
-        <summary title="Drag an exploded view onto the sheet, or double-click it to put it in the middle">Exploded views</summary>
+        <summary title="Drag an exploded view onto the sheet, or double-click it to put it in a free place">Exploded views</summary>
         <p id="ex-info" class="muted"></p>
         <div id="ex-grid"></div>
       </details>
@@ -509,6 +505,7 @@
         <details class="sec" id="s-display" open>
           <summary>Display</summary>
           <label class="row"><span>Sheet</span><select id="view-sheet" title="Pick another sheet to move the view there, or drag the view onto the sheet's tab"></select></label>
+          <div id="view-scale"></div>
           <label class="row"><span>Mode</span><select id="view-style"></select></label>
           <label class="row"><span>Quality</span><select id="view-quality"></select></label>
           <label class="row" title="Detail and section views: draw modeled threads as real threads instead of the thread symbol"><span>Real threads</span><input id="view-real-threads" type="checkbox"></label>
@@ -565,6 +562,12 @@
             <label class="row"><span>First end</span><select id="dim-arc-p1"><option value="center">Centre</option><option value="min">Near side (min)</option><option value="max">Far side (max)</option></select></label>
             <label class="row"><span>Second end</span><select id="dim-arc-p2"><option value="center">Centre</option><option value="min">Near side (min)</option><option value="max">Far side (max)</option></select></label>
           </div>
+        </details>
+        <details class="sec" id="s-dim-text" open>
+          <summary title="Your own words round the value. The value itself comes from the model">Text</summary>
+          <label class="row"><span>Before</span><input id="dim-before" type="text" maxlength="60" placeholder="TYP, 2X"></label>
+          <label class="row"><span>After</span><input id="dim-after" type="text" maxlength="60" placeholder="REAM"></label>
+          <label class="row"><span>Line below</span><input id="dim-below" type="text" maxlength="60"></label>
         </details>
         <details class="sec" id="dim-tol-row" open>
           <summary title="General uses the title block's tolerance">Tolerance</summary>
@@ -644,6 +647,7 @@
       <details class="sec" id="weldment" hidden open>
         <summary>Weldment</summary>
         <label class="row" title="Turns the BOM into a cut list read from the model and adds the weld tolerance box, the weld notes and the weld symbol key"><span>Welded assembly</span><input id="wm-on" type="checkbox"></label>
+        <p id="wm-why" class="muted" hidden></p>
         <div id="wm-set" hidden>
           <label class="row" title="Sets the weld process and weld quality in the notes"><span>Weld material</span><select id="wm-material"></select></label>
           <details id="wm-notes-box">
@@ -764,7 +768,7 @@
       <button id="x3d-showall" type="button" title="Show every hidden part again"><svg class="ic"><use href="#i-eye"/></svg><span>Show all</span></button>
     </div>
     <h2>Explode line</h2>
-    <div class="scale-row" title="The selected parts' own explode line: as the line mode says, always drawn, or never drawn"><span>Line</span><select id="x3d-pick"><option value="auto">As line mode</option><option value="on">Always</option><option value="off">Never</option></select></div>
+    <div class="row scale-row" title="The selected parts' own explode line: as the line mode says, always drawn, or never drawn"><span>Line</span><select id="x3d-pick"><option value="auto">As line mode</option><option value="on">Always</option><option value="off">Never</option></select></div>
     <details class="sec" id="s-x3d-keys">
       <summary>Mouse and keys</summary>
       <table class="keys">
@@ -785,6 +789,7 @@
 <dialog id="vault-dialog">
   <form method="dialog">
     <h2 title="Sends this drawing, its outputs and the model to the vault">Save to vault</h2>
+    <div id="vault-form">
     <label id="vault-type-row">Part type <select id="vault-part-type" title="Kept with the drawing"></select></label>
     <div class="process-row" title="How the part is made, any process. It prints as a note on sheet 1">
       <label>Process note <input data-process type="text" autocomplete="off" placeholder="PROCESS: how it is made"></label>
@@ -806,6 +811,7 @@
       <div id="vault-inside-list"></div>
       <p id="vault-inside-note" class="muted"></p>
     </fieldset>
+    </div>
     <p id="vault-msg" role="status"></p>
     <div class="actions">
       <button id="vault-go" type="button" class="primary">Save to vault</button>
@@ -844,7 +850,7 @@
     <div id="weld-form">
       <label for="weld-kind">Weld</label><select id="weld-kind"></select>
       <label for="weld-side">Side</label><select id="weld-side" title="Arrow side prints below the line, other side above"></select>
-      <label for="weld-size" title="z leg length, a throat, s depth of a butt weld">Size</label><span><select id="weld-letter"></select> <input id="weld-size" type="number" min="0" step="any"></span>
+      <label for="weld-size" title="z leg length, a throat, s depth of a butt weld">Size</label><span><select id="weld-letter" aria-label="Size letter"></select> <input id="weld-size" type="number" min="0" step="any"></span>
       <label for="weld-other" data-weld="both" title="Leave blank when both sides are the same">Other side size</label><input id="weld-other" data-weld="both" type="number" min="0" step="any">
       <label for="weld-length" title="Leave blank to weld the whole joint">Length</label><input id="weld-length" type="number" min="0" step="any">
       <label for="weld-count" title="Intermittent weld: how many">Number of welds</label><input id="weld-count" type="number" min="1" step="1">

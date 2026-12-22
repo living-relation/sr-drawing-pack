@@ -110,7 +110,7 @@ class _Gate(object):
 
 def test_a_name_that_stops_the_save_is_said_when_the_window_opens(monkeypatch):
     blocked = _session(monkeypatch).scene()['vault']['blocked']
-    assert len(blocked) == 1 and 'rename it in Fusion to "PRT-0033 Lid"' in blocked[0]      # no | or / in the name
+    assert len(blocked) == 1 and 'must be "PRT-0033 Lid"' in blocked[0]      # no | or / in the name
     assert _session(monkeypatch, dict(LID, name='PRT-0033 LID, ENCLOSURE')).scene()['vault']['blocked'] == []
 
 

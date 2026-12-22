@@ -27,6 +27,30 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-22 · FH-200, PRT-0047 mount, AOI · first-time engineer walk (ADR-192, ADR-193, ADR-195)
+- Engine: XQ, exact, visible, tangents dashed. Machines: work PC in Fusion (hardware graphics card), cloud (software depth picture).
+- Images: `renders/2026-12-22-first-time-engineer/`.
+- Work Fusion, click to sheet: mount 11 s, fuel hanger 21 s, AOI (788 pieces) 169 s, its model views 56 s more.
+- Found and fixed: a double-clicked view landed on other views; the mount's LEFT view lost 5 mm of its boss side and the AOI's
+  RIGHT view parts of its handle, both on the hardware card only; time stamps as maker numbers in the AOI's parts list.
+- Checked in the cloud after the fix: the handle's four sides are whole; FH-200 and the mount draw the same lines as before.
+
+## 2026-12-22 · FH-200, AOI · balloons on sections and details, detail speed (ADR-188, ADR-189)
+- Work PC, engine XQ, exact, visible (one detail of each set also hidden dashed), fresh caches. Old code `68ba6ea`, new `4ee696e`.
+- Lines: 8 full views and 24 details, old against new: 32 of 32 the same.
+- Detail times, old to new (s): FH-200 1.4 to 10.5, now 1.4 to 8.2 (first trimetric one 9.6 to 5.9); AOI front 17.0 to 11.5,
+  23.3 to 19.8, 23.2 to 20.9; AOI right 5.6 to 5.3, 5.8 to 4.7, 8.3 to 7.2; AOI trimetric 6.9 to 6.3, 26.3 to 21.9.
+- Balloons by click named the right part on every try: FH-200 section (4 parts shown) and detail, AOI section (195) and detail.
+- AOI trimetric: the leaders of 146 and 159 no longer run over the right view. FH-200 and FH-201 sheets: no leader warnings, as before.
+- Left: the biggest AOI details still take about 20 s, spread over meshing, edges and tidying; no single slow step remains.
+
+## 2026-12-22 · FH-201, FH-200, AOI · the editor used as a first-time engineer (ADR-190)
+- Run folder: `renders/2026-12-22-first-time-engineer/` (before-after pairs). Cloud container (4 cores, 15 GB, software GPU). Engine
+  XQ, exact, visible, sheet B. Real editor in Chromium; nothing saved.
+- Fixed: a view and an old dimension selected together; no own text or tolerance on a hole callout; a detail's title over the title
+  block; Checks blind to views on top of each other; a tool's prompt wiped when a view landed.
+- Fresh drawings of all three models show no sheet check. Reading the page with the new checks: AOI 0.27 s, FH-200 0.07 s.
+
 ## 2026-12-22 · AOI, FH-200, FH-201 · memory while views are drawn (ADR-186), a section, the flange's side holes
 - Cloud container (4 cores, 15 GB, software GPU). Engine XQ, visible, sheet B. No pictures kept.
 - Memory for one view: AOI 3.4 to 3.9 GB (back, bottom, left), FH-200 back 1.9 GB.

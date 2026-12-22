@@ -174,14 +174,17 @@ def set_facts(doc, facts):
     return True
 
 
+ASKED = {'material': 'material', 'gauge': 'thickness', 'cut': 'how it is cut'}
+
+
 def release_problems(props):
     """Why this drawing is not a release drawing yet: [] when it may go to the vault (rule 99)."""
     st = state(props)
     if st is None:
         return []
     if st['open'] and st['open'] != 'mode':
-        return ['answer the sheet metal questions first (%s)' % ', '.join(
-            q['key'] for q in st['questions'] if not q['answer'] and q['key'] != 'mode')]
+        return ['answer the sheet metal questions first (%s): on the Sheet tab, click Answer the open question' % ', '.join(
+            ASKED[q['key']] for q in st['questions'] if not q['answer'] and q['key'] != 'mode')]
     if not st['facts'].get('flat'):
         return ['the model has no flat pattern; in Fusion use Create Flat Pattern, save, and click SR Drawing again']
     if st['problems']:

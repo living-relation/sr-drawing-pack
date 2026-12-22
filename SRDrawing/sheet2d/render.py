@@ -166,7 +166,8 @@ def draw_annotation(canvas, doc, sheet, el):
     if kind == 'dim':
         measure = el.get('measure') or 'linear'
         if measure in ('diameter', 'radius'):
-            draw_radial_dimension(canvas, el, dimension_text(doc, sheet, el))
+            draw_radial_dimension(canvas, el, dimension_text(doc, sheet, el),
+                                  basic=value_text(doc, sheet, el) if (el.get('tol') or {}).get('kind') == 'basic' else None)
         elif measure == 'chamfer':
             draw_leader_note(canvas, el, dimension_text(doc, sheet, el))
         elif measure == 'angle':
@@ -174,7 +175,7 @@ def draw_annotation(canvas, doc, sheet, el):
                 draw_angle_dimension(canvas, el, dimension_text(doc, sheet, el))
         else:
             draw_dimension(canvas, el, dimension_text(doc, sheet, el),
-                           basic=(el.get('tol') or {}).get('kind') == 'basic')
+                           basic=value_text(doc, sheet, el) if (el.get('tol') or {}).get('kind') == 'basic' else None)
     elif kind == 'center_mark':
         draw_center_mark(canvas, float(el['x']), float(el['y']), _mark_radius(doc, sheet, el))
     elif kind == 'hole':
@@ -229,7 +230,13 @@ def _detail_marks(doc, sheet, canvas):
 
 
 def dimension_text(doc, sheet, el):
-    """The text a dimension prints: its value plus its own tolerance, and its alternate unit when it has one.
+    """The text a dimension prints: its value (value_text) with the engineer's own text round it (ADR-190)."""
+    from .annotate import with_own_text
+    return '\n'.join(with_own_text(el, value_text(doc, sheet, el).split('\n')))
+
+
+def value_text(doc, sheet, el):
+    """The value part of a dimension: its value plus its own tolerance, and its alternate unit when it has one.
 
     With no tol of its own, a hole position dimension uses the drawing's hole
     position tolerance, and anything else prints the value only (the
@@ -262,7 +269,7 @@ def dimension_text(doc, sheet, el):
         dec = el.get('decimals')
         if dec is None:
             dec = 0 if abs(float(deg) - round(float(deg))) < 0.05 else 1
-        return '%.*f\u00b0' % (int(dec), float(deg))
+        return _with_degrees(dim_text(round(float(deg), int(dec)), tol, decimals=int(dec)))
     value = el.get('value')
     value_mm = None
     if value in (None, ''):
@@ -283,6 +290,12 @@ def dimension_text(doc, sheet, el):
         lines[0] = '%s %s' % (lines[0], alt_text(value_mm, el['alt_units'], el.get('alt_decimals')))
         text = '\n'.join(lines)
     return text
+
+
+def _with_degrees(text):
+    """An angle's text with a degree sign after each number: 45\u00b0 \u00b10.5\u00b0."""
+    import re
+    return re.sub(r'(\d+(?:\.\d+)?)', '\\1\u00b0', text)
 
 
 def normalize_or_none(tol):

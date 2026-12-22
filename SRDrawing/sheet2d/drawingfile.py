@@ -64,6 +64,9 @@ _TEXT = re.compile(rb"'(?:[^']|'')*'")
 _DATES = re.compile(rb'#\d+\s*=\s*(?:CALENDAR_DATE|LOCAL_TIME|DATE_AND_TIME|COORDINATED_UNIVERSAL_TIME_OFFSET)\b[^;]*;')
 
 
+_VERSION = re.compile(rb' v\d+(?=\'$)')
+
+
 def model_fingerprint(step):
     """sha256 of the STEP's geometry: its DATA section without names and dates. Fusion writes the time and the file's
     version into every export, so two exports of one unchanged model never have the same bytes."""
@@ -71,6 +74,17 @@ def model_fingerprint(step):
         data = handle.read()
     data = data[max(0, data.find(b'DATA;')):]
     return hashlib.sha256(_DATES.sub(b'', _TEXT.sub(b"''", data)).translate(None, b' \t\r\n')).hexdigest()
+
+
+def same_model(a, b):
+    """True when two STEP files are one model exported twice: the same geometry and the same names. The times do not
+    count, nor the version Fusion writes behind a file's name."""
+    def names(step):
+        with open(step, 'rb') as handle:
+            data = handle.read()
+        data = _DATES.sub(b'', data[max(0, data.find(b'DATA;')):])
+        return [_VERSION.sub(b'', t) for t in _TEXT.findall(data)]
+    return model_fingerprint(a) == model_fingerprint(b) and names(a) == names(b)
 
 
 def _num(value):

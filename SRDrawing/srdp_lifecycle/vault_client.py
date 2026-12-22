@@ -75,6 +75,23 @@ class VaultRefused(VaultError):
         self.reason = reason
 
 
+def _no_answer(error):
+    return VaultUnavailable('sparkCAD did not answer. Check the internet connection, then try again (%s)'
+                            % getattr(error, 'reason', error))
+
+
+def _odd_answer(what):
+    return VaultError('sparkCAD sent an answer SR Drawing cannot use (%s). Try again; if it says this twice, tell your '
+                      'sparkCAD admin' % what)
+
+
+def _refused(status, reason):
+    if reason and status < 500:
+        return VaultRefused('sparkCAD said no: %s' % reason, status, reason)
+    return VaultRefused('sparkCAD had a problem (%s). Try again in a minute; if it says this twice, tell your sparkCAD '
+                        'admin' % (reason or 'HTTP %d' % status), status, reason)
+
+
 def _now():
     return datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat()
 
@@ -95,9 +112,9 @@ def _check_request(kind, count):
 def _open_answer(answer, number):
     """Check scad_addin_open's answer: it names the item, lists files and carries the hand-over record."""
     if not isinstance(answer, dict) or (answer.get('partNumber') or '').upper() != number:
-        raise VaultError('vault answer for %s does not name it' % number)
+        raise _odd_answer('%s is not named in it' % number)
     if not isinstance(answer.get('files'), list) or not isinstance(answer.get('handover'), dict):
-        raise VaultError('vault answer for %s has no file list or no hand-over record' % number)
+        raise _odd_answer('%s has no file list or no hand-over record' % number)
     return answer
 
 
@@ -149,7 +166,7 @@ class HttpVault(object):
         except urllib.error.HTTPError as e:
             return e.code, e.read()
         except (urllib.error.URLError, OSError) as e:
-            raise VaultUnavailable('vault not reachable at %s (%s)' % (self.base_url, getattr(e, 'reason', e)))
+            raise _no_answer(e)
 
     def _fetch(self, path, dest, timeout):
         """GET path into dest (written beside it first, so a cut download leaves nothing). (status, raw error body);
@@ -168,7 +185,7 @@ class HttpVault(object):
         except (urllib.error.URLError, OSError) as e:
             if os.path.exists(part):
                 os.remove(part)
-            raise VaultUnavailable('vault not reachable at %s (%s)' % (self.base_url, getattr(e, 'reason', e)))
+            raise _no_answer(e)
 
     def _headers(self, extra=None, auth=True):
         if not self.api_key:
@@ -225,9 +242,10 @@ class HttpVault(object):
             reason = _reason(raw)
             if status == 404 and '/rpc/' in path:
                 call = path.rsplit('/', 1)[-1]
-                raise VaultUnavailable('the vault at %s has no %s call yet (it needs sparkCAD migration %s or '
-                                       'later): %s' % (self.base_url, call, MIGRATION_OF.get(call, '0211'), reason))
-            raise VaultRefused('the vault refused: %s' % (reason or 'HTTP %d' % status), status, reason)
+                raise VaultUnavailable('sparkCAD is older than this SR Drawing and cannot do this yet. Tell your sparkCAD '
+                                       'admin: it has no %s call yet (it needs sparkCAD migration %s or later)'
+                                       % (call, MIGRATION_OF.get(call, '0211')))
+            raise _refused(status, reason)
         return raw
 
     def _get_json(self, path):
@@ -240,25 +258,25 @@ class HttpVault(object):
         except urllib.error.HTTPError as e:
             status, raw = e.code, e.read()
         except (urllib.error.URLError, OSError) as e:
-            raise VaultUnavailable('vault not reachable at %s (%s)' % (self.base_url, getattr(e, 'reason', e)))
+            raise _no_answer(e)
         if status in (401, 403) and path.startswith('/auth/'):
             raise VaultUnavailable('the vault wants you to log in first (HTTP %d)' % status)
         if status == 401:
             raise VaultUnavailable('the vault wants you to log in first (HTTP 401)')
         if status // 100 != 2:
             reason = _reason(raw)
-            raise VaultRefused('the vault refused: %s' % (reason or 'HTTP %d' % status), status, reason)
+            raise _refused(status, reason)
         try:
             return json.loads(raw.decode('utf-8') or 'null')
         except ValueError:
-            raise VaultError('vault answer of %s is not JSON' % path)
+            raise _odd_answer('%s is not JSON' % path)
 
     def _rpc(self, name, args):
         raw = self._send('/rest/v1/rpc/' + name, json.dumps(args).encode('utf-8'), 'application/json')
         try:
             return json.loads(raw.decode('utf-8') or 'null')
         except ValueError:
-            raise VaultError('vault answer of %s is not JSON' % name)
+            raise _odd_answer('%s is not JSON' % name)
 
     # ---- the interface ----
     def login(self, user, password):
@@ -322,7 +340,7 @@ class HttpVault(object):
         while len(out) < count:
             answer = self._rpc('scad_reserve_numbers', {'p_kind': kind, 'p_count': min(RESERVE_MAX, count - len(out))})
             if not isinstance(answer, list) or not answer:
-                raise VaultError('vault answer has no number list')
+                raise _odd_answer('no number list')
             for n in answer:
                 if not isinstance(n, str) or not n.startswith(kind + '-'):
                     raise VaultError('asked the vault for %s numbers and it answered with %r' % (kind, n))
@@ -334,7 +352,7 @@ class HttpVault(object):
         answer = self._rpc('scad_part_types', {})
         types = answer.get('types') if isinstance(answer, dict) else None
         if not isinstance(types, list):
-            raise VaultError('vault answer has no part type list')
+            raise _odd_answer('no part type list')
         return types
 
     def engine_release(self):
@@ -364,7 +382,7 @@ class HttpVault(object):
         number = (part_number or '').strip().upper()
         answer = self._rpc('scad_bundles', {'p_query': number})
         if not isinstance(answer, list):
-            raise VaultError('vault answer has no item list')
+            raise _odd_answer('no item list')
         return next((i for i in answer if (i.get('vault_id') or '').upper() == number), None)
 
     def saved_inside(self, part_number):
@@ -386,13 +404,30 @@ class HttpVault(object):
                     return {'path': f['path'], 'sha256': f.get('sha256')}
         return None
 
+    def released_model(self, part_number):
+        """The model of the rev sparkCAD last released for this item: {'rev', 'path', 'sha256'}, or None when nothing is
+        released, its STEP is not kept, or a later letter was rolled back (the next letter is used then, whatever the
+        model; IAP 0229). Checks nothing out."""
+        from sheet2d.revs import base_letter, letter_to_index
+        item = self._item(part_number) or {}
+        try:
+            now = letter_to_index(base_letter(str(item.get('rev') or '')))
+            if any(letter_to_index(base_letter(str(r['rev']))) > now for r in item.get('revisions') or [] if r.get('rev')):
+                return None
+        except ValueError:
+            return None
+        for f in (item.get('released') or {}).get('files') or []:
+            if (f.get('file_name') or '').lower() == '%s.step' % part_number.lower() and f.get('stored'):
+                return {'rev': str(item.get('rev') or ''), 'path': f['path'], 'sha256': f.get('sha256')}
+        return None
+
     def items(self):
         """The items Open from vault can pick from (ADR-185): [{'number', 'description', 'rev', 'drawing', 'held_by'}],
         by number. Items with an editable drawing or a model; obsolete ones are left out. drawing: it has an editable
         drawing. held_by as in find_drawing. Reads only: nothing is checked out."""
         answer = self._rpc('scad_bundles', {'p_query': ''})
         if not isinstance(answer, list):
-            raise VaultError('vault answer has no item list')
+            raise _odd_answer('no item list')
         out = []
         for item in answer:
             files = [f for v in (item.get('working'), item.get('released')) for f in (v or {}).get('files') or []]
@@ -453,9 +488,9 @@ class HttpVault(object):
         """Send one file the vault asked for, after checking its bytes still match the hand-over record."""
         path = os.path.join(folder, entry.get('name') or '')
         if not entry.get('name') or os.path.basename(entry['name']) != entry['name'] or not os.path.isfile(path):
-            raise VaultError('the package folder has no file %r; build the package again' % entry.get('name'))
+            raise VaultError('the package has no file %r. Click Save to vault again' % entry.get('name'))
         if sha256_file(path) != entry.get('sha256'):
-            raise VaultError('%s changed after the package was built; save to the vault again' % entry['name'])
+            raise VaultError('%s changed while it was being sent. Click Save to vault again' % entry['name'])
         size = os.path.getsize(path)
         query = urllib.parse.urlencode({'prefix': CAD_PREFIX, 'path': entry['path']})
         with open(path, 'rb') as f:
@@ -475,10 +510,10 @@ class HttpVault(object):
         listed = [f.get('name') or '' for f in handover.get('files') or []]
         for name in listed:
             if not name or os.path.basename(name) != name or not os.path.isfile(os.path.join(package_folder, name)):
-                raise VaultError('the package folder has no file %r; build the package again' % name)
+                raise VaultError('the package has no file %r. Click Save to vault again' % name)
         answer = self._rpc('scad_addin_save', {'p_handover': handover})
         if not isinstance(answer, dict) or answer.get('partNumber') != number:
-            raise VaultError('vault answer for the package of %s does not name it' % (number or 'a blank number'))
+            raise _odd_answer('%s is not named in it' % (number or 'a blank number'))
         for entry in answer.get('send') or []:
             self._store(package_folder, entry)
         self._rpc('scad_checkin', {'p_item': answer.get('itemId'), 'p_comment': INSIDE_COMMENT + handover['made_inside'] if handover.get('made_inside') else CHECKIN_COMMENT})

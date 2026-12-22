@@ -17,6 +17,7 @@ from sheet2d.scene import build_scene
 from sheet2d.viewsheet import project_display, scale_label, register_view_geometry, view_geometry
 
 from . import agent, arrange, docio, explode_panel, exports, links, palette_panel, view_jobs
+from .freeplace import free_centre
 
 UNDO_DEPTH = 50
 # A view made with no frame yet (a new projected view) is projected for this frame size, sheet mm.
@@ -38,10 +39,11 @@ ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'dele
                 'part_dimensions',   # rename or hide one dimension of the Dimensions sheet (ADR-160)
                 'weldment', 'place_weld', 'move_weld', 'delete_weld',   # ADR-161
                 'set_dimension_tol',   # ADR-146
+                'set_dimension_text',   # ADR-190
                 'set_arc_condition',     # ADR-137
                 'place_text_note', 'move_text_note', 'delete_text_note',   # rich-text notes, ADR-141
                 'add_note', 'edit_note', 'delete_note', 'place_note_flag', 'move_note_flag', 'delete_note_flag',   # ADR-180
-                'new_rev', 'edit_rev_desc', 'place_rev_mark', 'move_rev_mark', 'delete_rev_mark')   # ADR-148
+                'new_rev', 'remove_rev', 'edit_rev_desc', 'place_rev_mark', 'move_rev_mark', 'delete_rev_mark')   # ADR-148
 # Commands that read the drawing and change nothing: no undo step.
 READ_ONLY = ('snap_at', 'smart_preview', 'rev_marks')
 # What still works while Update views draws every view again (ADR-176): looking, not changing.
@@ -70,6 +72,7 @@ class Session(object):
         self.panel = palette_panel.ModelViews(self)
         self.explode = explode_panel.ExplodeViews(self)
         self.old_lines = {}      # lines this edit replaces, for undo
+        self.to_place = {}       # view id -> its centre while it waits for its lines, then it goes where it fits (ADR-192)
         self.in_batch = False
         self.views = view_jobs.ViewJobs(self)
         self._features = {}
@@ -341,6 +344,10 @@ class Session(object):
         """New lines for view `el` of `doc` came in from the background (ADR-176): `doc` becomes the drawing, the view's
         frame fits its lines around the same centre, and what is tied to the view follows."""
         self._fit(doc, el)
+        spot = self.to_place.pop(el['id'], None)
+        if spot and all(abs(p - q) < 0.01 for p, q in zip(spot, links.centre(el))):     # not dragged meanwhile
+            cx, cy = free_centre(self, doc, el)
+            el['x'], el['y'] = round(cx - float(el['w']) / 2.0, 4), round(cy - float(el['h']) / 2.0, 4)
         self.doc = _reanchored(doc)
         self.dirty = True
 
@@ -382,6 +389,10 @@ class Session(object):
         _s, el = links.find_view(doc, out['result']['id'])
         el['link'] = dict(links.FREE)
         el['label'] = 'Detail %s' % el['letter']
+        # Dropped low, its caption would print over the title block: it moves just clear (ADR-190).
+        from sheet2d.layoutcheck import clear_of_blocks
+        dx, dy = clear_of_blocks(DrawingDocument.from_dict(doc), el)
+        el['x'], el['y'] = round(float(el['x']) + dx, 4), round(float(el['y']) + dy, 4)
         return doc, {'id': el['id'], 'letter': el['letter'], 'scale': scale}
 
     def _set_detail(self, doc, a):
@@ -587,6 +598,24 @@ class Session(object):
                 self._engine('approve_rev', {'rev': rev, 'date': dates[rev]})
         return ''
 
+    def _keeps_letter(self, letter=None):
+        """Why New rev is not for this change, or '': a letter rev needs a changed model (ADR-011), and sparkCAD refuses
+        the Submit otherwise. Said here, before the engineer draws the rev (ADR-191)."""
+        from srdp_lifecycle import flow, vault_client
+        if not self.work or not self.doc.get('revlog'):
+            return ''
+        try:
+            client = self.access.vault_client() if self.access is not None else self.vault_client
+        except vault_client.VaultError:
+            return ''
+        was = flow.released_model(self.work, client) if client is not None else None
+        if not was or not was['same']:
+            return ''
+        letter, _dot, tens = was['rev'].partition('.')
+        # One line of the status bar: a longer one is cut off there.
+        return 'No new rev: the model is the same as Rev %s. Click Save to vault; a drawing change releases as %s.%02d.' % (
+            was['rev'], letter, int(tens or 0) + 1)
+
     # ---- balloons on parts (ADR-131, ADR-100) ----
     def _part_at(self, a):
         from sheet2d.model import item_of
@@ -612,7 +641,7 @@ class Session(object):
             raise ValueError('%s has no BOM row, so a balloon on it would have no item number'
                              % (got['name'] or 'this part'))
         _s, el = links.find_view(self.doc, a['view'])
-        link = link_for(el, view_geometry(el.get('geom')), got['solid'], got['u'], got['v'])
+        link = link_for(DrawingDocument.from_dict(self.doc), el, view_geometry(el.get('geom')), got['solid'], got['u'], got['v'])
         x, y = float(a['x']), float(a['y'])
         if a.get('bx') is not None and a.get('by') is not None:
             bx, by = float(a['bx']), float(a['by'])
@@ -789,12 +818,18 @@ class Session(object):
             # New Rev's dialog (ADR-098, ADR-148): the next letter, and the engineer's initials to start the BY box with.
             note = self._take_approvals()
             info = execute(copy.deepcopy(self.doc), name, a)['result']
-            if info.get('blocked'):
+            keeps = '' if info.get('blocked') else self._keeps_letter(info.get('latest'))
+            if keeps:
+                info.update(blocked=True, reason=keeps)
+            elif info.get('blocked'):
                 info['reason'] = note or ('%s. Approve it in sparkCAD, then click New rev again.' % info['reason'])
             info['by'] = self.initials()
             return info
         if name == 'new_rev':
             self._take_approvals()
+            keeps = self._keeps_letter()
+            if keeps:
+                raise ValueError(keeps)
         if name == 'set_view_preset':
             was = self.panel.wanted_display()
             result = self._engine(name, a)
@@ -1068,6 +1103,21 @@ class Session(object):
         if lost:
             # ADR-135: a dimension whose model edge is gone would print a wrong size; fix it before the vault.
             raise ValueError('Not saved to the vault: %s' % '; '.join(lost))
+        client = self._save_client(a)
+        was = flow.released_model(self.work, client) if client is not None else None
+        from sheet2d.revmarks import open_letter
+        letter = open_letter(d)
+        work = self.work
+        if was and was['same']:
+            if letter and letter != 'A':
+                raise ValueError('Not saved to the vault: Rev %s is not needed. The model has not changed since Rev %s, so '
+                                 'the drawing keeps that letter. On the Sheet tab, under Revisions, click Remove beside '
+                                 'Rev %s, then save again.' % (letter, was['rev'], letter))
+            if was['step'] != work['step']:
+                from sheet2d.drawingfile import model_fingerprint
+                work = dict(work, step=was['step'])
+                self.source = {'step_name': os.path.basename(was['step']), 'step_sha256': was['sha256'],
+                               'model_sha256': model_fingerprint(was['step'])}
         wanted = [r for r in (a.get('wanted') or ['drawing_pdf']) if r in package.CHECKLIST_ROLES]
         if 'drawing_source' not in wanted:
             wanted.append('drawing_source')      # ADR-112: always sent, so Open from vault can bring it back
@@ -1093,11 +1143,12 @@ class Session(object):
         self.exports['pdf'] = files['drawing_pdf']
         if 'parts_list' in wanted:
             files['parts_list'] = exports.write_parts_list(vault_doc, self._beside('.parts-list.csv'))['path']
-        note = self._explode_pair(files)
+        note = self._explode_pair(files, was['sha256'] if was and was['same'] else None)
+        if was and not was['same'] and not letter:
+            note += ' The model changed since Rev %s: click New rev before you submit it.' % was['rev']
         out_root = os.path.join(self.work['folder'], 'packages')
         try:
-            client = self._vault(a)
-            res = flow.save_to_vault(self.work, files, wanted, attachments, out_root, client,
+            res = flow.save_to_vault(work, files, wanted, attachments, out_root, client,
                                      part_type=self._part_type(), shop_files=self._shop_files(), stamp_map=stampmap.stamp_map(
                                          DrawingDocument.from_dict(vault_doc)),
                                      inside=[str(n) for n in a.get('inside') or []])
@@ -1113,6 +1164,16 @@ class Session(object):
             out.update(self._open_in_sparkcad(client, (res.get('handover') or {}).get('part_number')))
         return {'vault': out}
 
+    def _save_client(self, a):
+        from srdp_lifecycle import vault_client
+        try:
+            return self._vault(a)
+        except vault_client.VaultUnavailable as e:
+            self._session_gone(e)
+            raise ValueError('Not saved to the vault: %s' % e)
+        except vault_client.VaultError as e:
+            raise ValueError('Not saved to the vault: %s' % e)
+
     def _open_in_sparkcad(self, client, number):
         """ADR-170: after a save the work goes on in sparkCAD (checklist, Submit), so its page opens on the item by
         itself. Returns the address for the window's own button and whether a browser took it. The save is done
@@ -1126,7 +1187,7 @@ class Session(object):
             opened = False
         return {'sparkcad_url': url, 'opened': opened}
 
-    def _explode_pair(self, files):
+    def _explode_pair(self, files, sent_sha=None):
         """ADR-136: the drawing's named explode states and the 3D copy they were made on go with Save to vault, so
         sparkCAD's viewer can play them. Adds them to `files`; returns a note for the message ('' when sent or when
         the drawing has no state)."""
@@ -1142,7 +1203,7 @@ class Session(object):
                 panel.error or panel.state)
         base = os.path.splitext(os.path.basename(files['drawing_pdf']))[0]
         pair = explode_export.write_pair(self.doc, panel.copy, panel.sha,
-                                         os.path.join(os.path.dirname(files['drawing_pdf']), 'explode'), base)
+                                         os.path.join(os.path.dirname(files['drawing_pdf']), 'explode'), base, sent_sha)
         if not pair:
             return ' Explode states not sent to sparkCAD: none was made on this version of the model.'
         files.update(pair)
@@ -1256,6 +1317,7 @@ class Session(object):
         ptype, types, process = self._part_type(), self._part_types(), self._process()
         printed = bool(process and PRINTED_WORDS.search(process['text'] or process['suggested']))
         return {'blocked': flow.name_problems(self.work),     # shown when the window opens, not after pressing
+                'rename': flow.rename_note(self.work),
                 'material_warning': processnote.material_warning(self._model_record(), printed),
                 'flags': flow.flags(self.work) + [n for n in [getattr(self, '_vault_note', '')] if n], 'roles': [[r, package.ROLE_LABELS[r]] for r in package.CHECKLIST_ROLES
                                                           if r not in package.OUTSIDE_ROLES + ('drawing_source',)],
@@ -1468,6 +1530,8 @@ class Session(object):
         scene['model'] = self.step is not None
         scene['model_changed'] = self.model_changed()
         scene['model_checks'] = self.model_checks()
+        from .sheetchecks import sheet_checks
+        scene['sheet_checks'] = sheet_checks(self)
         scene['units'] = self.doc.get('properties', {}).get('units') or 'mm'
         scene['company_logo'] = self._company_logo({})
         scene['units_read'] = bool(self.doc.get('properties', {}).get('units'))

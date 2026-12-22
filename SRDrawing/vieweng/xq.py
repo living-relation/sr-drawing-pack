@@ -291,7 +291,7 @@ def _save_facts(sha, lo, hi):
 # drawing had before, undo, reopening the drawing or the next SR Drawing click on the same model takes the other views
 # from here instead of drawing them again: the same lines, because they are the lines that were drawn. In memory for
 # the editor; on disk (newest VIEW_DISK_KEEP) for the next session. VIEW_TAG: a new layout of the stored view.
-VIEW_TAG = 'v2'  # SRDP_VIEW_REUSE=0 draws every view again (tests that compare two ways of drawing)
+VIEW_TAG = 'v3'  # SRDP_VIEW_REUSE=0 draws every view again (tests that compare two ways of drawing)
 VIEW_MEMO_SIZE = 24
 VIEW_DISK_KEEP = 64
 _VIEW_MEMO = {}
@@ -1521,7 +1521,7 @@ def _is_smooth_body(solid):
         edge = _cast(TopoDS, 'Edge')(mapped.FindKey(index))
         if BRep_Tool.Degenerated_s(edge):
             continue
-        pair = [_cast(TopoDS, 'Face')(face) for face in mapped.FindFromIndex(index)]
+        pair = _edge_faces(mapped, index)
         if len(pair) < 2:
             if len(pair) == 1 and BRep_Tool.IsClosed_s(edge, pair[0]):
                 continue  # a seam
@@ -2049,7 +2049,7 @@ def _facet_edges(solid, step):
         edge = _cast(TopoDS, 'Edge')(mapped.FindKey(index))
         if BRep_Tool.Degenerated_s(edge):
             continue
-        faces = [_cast(TopoDS, 'Face')(face) for face in mapped.FindFromIndex(index)]
+        faces = _edge_faces(mapped, index)
         pair = [_cached_normal(normal_of, face) for face in faces[:2]]
         total += 1
         if len(faces) >= 2 and pair[0] is not None and pair[1] is not None:
@@ -2478,8 +2478,21 @@ def _rects_meet(rects, others):
     """True per rect that overlaps any of the others."""
     import numpy as np
     out = np.zeros(len(rects), dtype=bool)
-    for o in others:
-        out |= (rects[:, 2] >= o[0]) & (rects[:, 0] <= o[2]) & (rects[:, 3] >= o[1]) & (rects[:, 1] <= o[3])
+    if not len(rects) or not len(others):
+        return out
+    # Only the others that reach the rects at all, largest first; a rect that has met one is not asked again (ADR-189).
+    others = others[(others[:, 2] >= rects[:, 0].min()) & (others[:, 0] <= rects[:, 2].max())
+                    & (others[:, 3] >= rects[:, 1].min()) & (others[:, 1] <= rects[:, 3].max())]
+    order = np.argsort(-(others[:, 2] - others[:, 0]) * (others[:, 3] - others[:, 1]), kind='stable')
+    left = np.arange(len(rects))
+    for o in others[order]:
+        r = rects[left]
+        met = (r[:, 2] >= o[0]) & (r[:, 0] <= o[2]) & (r[:, 3] >= o[1]) & (r[:, 1] <= o[3])
+        if met.any():
+            out[left[met]] = True
+            left = left[~met]
+            if not len(left):
+                break
     return out
 
 
@@ -2602,6 +2615,18 @@ def _cast(mod, name):
     return getattr(mod, name + '_s', None) or getattr(mod, name)
 
 
+def _edge_faces(mapped, index):
+    """The faces of edge `index` in an edge-to-faces map. Stepping through OCCT's own list from Python takes 0.35 ms an
+    edge, most of the time on a part with thousands of edges; its two ends give the same faces in 0.003 ms (ADR-189)."""
+    from OCP.TopoDS import TopoDS
+    face = _cast(TopoDS, 'Face')
+    found = mapped.FindFromIndex(index)
+    n = found.Size()
+    if n > 2:
+        return [face(f) for f in found]
+    return [face(found.First()), face(found.Last())][:n] if n else []
+
+
 def _deflect_points(curve, defl, first=None, last=None):
     """Points along a curve, every chord within defl of it. OCCT's quasi-uniform sampler only checks each chord's
     middle, so on an S-bend (a wavy groove, a blend) it can skip the whole bend and leave a straight shortcut. Each
@@ -2662,13 +2687,14 @@ def _sample_edges(args):
     mapped = Map()
     TopExp.MapShapesAndAncestors_s(shape, TopAbs_EDGE, TopAbs_FACE, mapped)
     pts, counts, tangent, analytic = [], [], [], []
-    for index in range(i0 + 1, min(i1, mapped.Extent()) + 1):
-        edge = _cast(TopoDS, 'Edge')(mapped.FindKey(index))
-        if BRep_Tool.Degenerated_s(edge):
-            continue
-        if near is not None and not _rects_meet(near[2], _flat_box(_bbox(edge), *near[:2])[None]).any():
-            continue
-        faces = [_cast(TopoDS, 'Face')(face) for face in mapped.FindFromIndex(index)]
+    wanted = [(index, _cast(TopoDS, 'Edge')(mapped.FindKey(index)))
+              for index in range(i0 + 1, min(i1, mapped.Extent()) + 1)]
+    wanted = [(index, edge) for index, edge in wanted if not BRep_Tool.Degenerated_s(edge)]
+    if near is not None and wanted:
+        boxes = np.array([_flat_box(_bbox(edge), *near[:2]) for _index, edge in wanted])
+        wanted = [pair for pair, meets in zip(wanted, _rects_meet(boxes, near[2])) if meets]
+    for index, edge in wanted:
+        faces = _edge_faces(mapped, index)
         if len(faces) == 1 and BRep_Tool.IsClosed_s(edge, faces[0]):
             continue
         if any(_thread_face(face) is not None for face in faces):
@@ -2984,6 +3010,43 @@ def _visible(points, image, to_win, tol, win=None):
             for col in cols:
                 best = np.maximum(best, image.ravel()[row + col])
     return z <= best + tol
+
+
+OUTLINE_REACH_PX = 4   # a silhouette sample looks at most this many depth pixels past its own block for the part's edge
+OUTLINE_RUN = 20       # a stretch won back that joins nothing is at least this many samples (about a pixel each)
+OUTLINE_LAG = 25.0     # ... and only when what hides it there is within this many depth tolerances: its own facet, bending
+
+
+def _outline_visible(points, image, to_win, tol, off_px, cuts, win=None):
+    """_visible for silhouette samples. They lie on the mesh's facets, up to the mesh deflection (`off_px` depth pixels)
+    inside the outline the picture shows, and there the facet itself bends in front of them within a pixel: whether the
+    3 x 3 block reached past the outline hung on the graphics card's rounding, and a round boss could lose part of its
+    side (ADR-193). A sample hidden only by a hair is asked again that far out, in the eight directions; what lies
+    behind something else stays hidden. A stretch won back counts when it joins two seen ones or is OUTLINE_RUN samples
+    long, so no scraps come with it. cuts: where one chain of samples ends and the next starts."""
+    import numpy as np
+    win = win if win is not None else to_win(points)
+    first = _visible(points, image, to_win, tol, win=win)
+    seen = first.copy()
+    reach = min(OUTLINE_REACH_PX, int(np.ceil(off_px)))
+    left = np.nonzero(~seen & _visible(points, image, to_win, OUTLINE_LAG * tol, win=win))[0]
+    for dx in (-reach, 0, reach):
+        for dy in (-reach, 0, reach):
+            if (dx or dy) and len(left):
+                x, y, z = (w[left] for w in win)
+                ok = _visible(points[left], image, to_win, tol, win=(x + dx, y + dy, z))
+                seen[left[ok]] = True
+                left = left[~ok]
+    back = seen & ~first
+    if back.any():
+        edge = np.diff(np.r_[0, back.astype(np.int8), 0])
+        new_chain = np.zeros(len(points) + 1, dtype=bool)
+        new_chain[np.r_[0, np.asarray(cuts, int), len(points)]] = True
+        for a, b in zip(np.nonzero(edge == 1)[0], np.nonzero(edge == -1)[0]):
+            joins = not new_chain[a:b + 1].any() and first[a - 1] and first[b]
+            if b - a < OUTLINE_RUN and not joins:
+                seen[a:b] = False
+    return seen
 
 
 # Exact re-check (ADR-125). The depth picture is a mesh: a line a hair behind a face (FH-200's screw-head rims, a
@@ -3552,11 +3615,11 @@ def _edge_lines(flat, keep, counts, tangent, analytic, right, up, px, span, name
         if wire:
             # Nothing is hidden, so there are no breaks to close: each edge stays its own line,
             # thinned before it becomes Python points (a wireframe holds every sample of every edge).
-            bridged = [[(float(x), float(y)) for x, y in run]
+            bridged = [list(map(tuple, np.asarray(run, float).tolist()))
                        for run in _simplify_many(runs, SIMPLIFY_PX * px)]
         else:
             # Close breaks of about two pixels. Edges not in `keep` stay out.
-            bridged = bridge_gaps([[(float(x), float(y)) for x, y in run] for run in runs], 2.0 * px)
+            bridged = bridge_gaps([list(map(tuple, np.asarray(run, float).tolist())) for run in runs], 2.0 * px)
         for poly in bridged:
             if len(poly) < 2:
                 continue
@@ -3673,6 +3736,29 @@ def _tangent_on_outline(points, keep, counts, tangent, image, to_win):
     return tangent & ~((total > 2) & (share >= OUTLINE_SHARE))
 
 
+def _on_true_curves(points, counts, analytic):
+    """points with every circular edge's samples moved out onto its true circle, for the true-face test. The samples
+    lie on the mesh's straight steps, a hair inside a round body, whose own true face then hides them near its outline:
+    the edge around a boss's foot broke there (ADR-194)."""
+    import numpy as np
+    known = [i for i, info in enumerate(analytic or ()) if info]
+    if not known:
+        return points
+    counts = np.asarray(counts)
+    starts = np.cumsum(np.r_[0, counts])
+    size = counts[known]
+    at = np.repeat(starts[known], size) + np.arange(int(size.sum())) - np.repeat(np.cumsum(size) - size, size)
+    o, x, y = (np.repeat(np.array([analytic[i][k] for i in known], float), size, axis=0) for k in 'oxy')
+    r = np.repeat(np.array([analytic[i]['r'] for i in known], float), size)
+    off = points[at] - o
+    a, b = (off * x).sum(1), (off * y).sum(1)
+    n = np.hypot(a, b)
+    ok = n > 0.5 * r
+    out = np.array(points, float)
+    out[at[ok]] = (o + (r / np.where(ok, n, 1.0))[:, None] * (a[:, None] * x + b[:, None] * y))[ok]
+    return out
+
+
 def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward, right, up, image, to_win, dz, px, defl, name, fit, masks=None, span=None, wire=False, hidden=False, thread_sides=None, thread_teeth=None, exact=None):
     """A view's lines. wire=True is the wireframe style: every edge and silhouette, nothing hidden.
     hidden=True (hidden lines visible) adds the hidden edges and silhouettes as dashed 'hid' lines.
@@ -3709,7 +3795,8 @@ def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward
         win = to_win(points) if cover is not None else None
         keep = np.ones(len(points), dtype=bool) if wire else _visible(points, image, to_win, tol, win=win)
         if exact is not None and not wire:
-            keep = exact.recheck(points, keep, counts, image, to_win, toward, right, up, dz, px)
+            keep = exact.recheck(_on_true_curves(points, counts, analytic), keep, counts, image, to_win, toward,
+                                 right, up, dz, px)
         flat = np.column_stack((points @ right, points @ up))
         if not wire:
             tangent = _tangent_on_outline(points, keep, counts, np.asarray(tangent, bool), image, to_win)
@@ -3743,7 +3830,7 @@ def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward
             cuts = np.cumsum([len(dense) for dense in chains])[:-1]
             every = np.concatenate(chains)
             win = to_win(every) if cover is not None else None
-            seen_cat = _visible(every, image, to_win, dz * (2.5 * px + defl), win=win)
+            seen_cat = _outline_visible(every, image, to_win, dz * (2.5 * px + defl), defl / px, cuts, win=win)
             seen_all = np.split(seen_cat, cuts)
             if cover is not None:
                 sx, sy = cover.pixels(win)
@@ -4125,8 +4212,8 @@ def _chain(projected, segs, tol):
 
 
 # Section views (ADR-117): the model cut by the section plane, seen square to it, with the cut faces hatched.
-DETAIL_TAG = 'detail-1'  # bump when a detail view's lines change for the same window (ADR-165)
-SECTION_TAG = 'sec1'
+DETAIL_TAG = 'detail-2'  # bump when a detail view's lines change for the same window (ADR-165)
+SECTION_TAG = 'sec2'
 
 
 def section_basis(toward, up_hint):
@@ -4539,7 +4626,7 @@ def _drop_step_lines(lines, profile, toward, right, up, legs, tol=1e-3):
     return [line for line in lines if not on_jog(line)]
 
 
-EXPLODE_TAG = 'exp1'
+EXPLODE_TAG = 'exp2'
 
 
 def _explode_key(sha, moves, shown, pct):

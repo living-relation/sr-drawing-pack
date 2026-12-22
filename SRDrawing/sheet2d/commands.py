@@ -137,10 +137,11 @@ COMMAND_DOCS = {
     'set_arc_condition': 'Where a distance dimension meets a circle or arc (ADR-137, SOLIDWORKS arc condition): id, end p1 or p2, cond center, min (near side) or max (far side).',
     'snap_at': 'What a smart-dimension click at x, y would pick (sheet mm), what it is recognised as and whether one pick is enough (alone). Changes nothing.',
     'place_center_mark': 'Put a center mark (a small cross) on the circle or arc at x, y of a view.',
-    'set_dimension_tol': 'A dimension\'s own tolerance (ADR-146): tol null for the general tolerance, or {kind: pm (value), dev (plus, minus), limits (plus, minus or upper, lower), basic, ref, fit (cls like H7, g6 or H7/g6; show fit, fit_tol or tol_only; upper and lower signed deviations, typed)}; optional decimals.',
+    'set_dimension_tol': 'A dimension\'s or plain hole callout\'s own tolerance (ADR-146, ADR-190): tol null for the general tolerance, or {kind: pm (value), dev (plus, minus), limits (plus, minus or upper, lower), basic, ref, fit (cls like H7, g6 or H7/g6; show fit, fit_tol or tol_only; upper and lower signed deviations, typed)}; optional decimals.',
     'place_bolt_circle': 'Bolt circle centerline (ADR-145): picks, 3 or more sheet points [{x, y}] on holes of one view; a chain circle through their centres, a centre cross and a radial chain line through each hole. Follows the view.',
     'delete_bolt_circle': 'Delete a bolt circle centerline. Args: id.',
     'delete_center_mark': 'Delete a center mark. Missing id is a no-op.',
+    'set_dimension_text': 'Own text round a dimension or hole callout (ADR-190): before, after (on the value\'s line) and below (its own line). Only the fields given change; an empty one is removed. The value itself always comes from the model.',
     'set_dimension_units': 'A dimension\'s alternate unit in brackets (alt_units mm, in or null) and its decimals (decimals, alt_decimals; null for the default).',
     'update_views': 'The model changed (step: the new STEP): draw every view again in place (position, scale and settings kept), find each annotation again on the new lines and flag the ones that lost their geometry. Returns kept, moved and lost per annotation.',
     'check': 'Warnings: rev letter, initials, BOM overflow, dangling balloons, view letters, hole tolerance. Export still works.',
@@ -843,6 +844,29 @@ def _balloon_blockers(doc, sheet, view):
     return rects
 
 
+def _view_outline(doc, sheet, view):
+    """The outline round a view's lines on the sheet (callouts.hull), or None while it has none."""
+    from .annotate import scale_value
+    from .autodraft import view_transform
+    from .callouts import hull
+    from .viewsheet import view_geometry
+    geom = view_geometry(view.get('geom'))
+    if geom is None:
+        return None
+    shown = resolved_view(doc, sheet, view)
+    to_sheet = view_transform(shown, geom, float(scale_value(shown.get('scale') or sheet_scale(doc, sheet)) or 1.0))
+    pts = []
+    for line in geom.get('lines') or []:
+        if line.get('kind') in ('circle', 'arc', 'ellipse'):
+            (u, v), rx = line['c'], line.get('rx') or line.get('r') or 0.0
+            r = max(rx, line.get('ry') or 0.0)
+            pts += [(u + r * math.cos(k * math.pi / 6), v + r * math.sin(k * math.pi / 6)) for k in range(12)]
+        else:
+            pts += line.get('pts') or []
+    outline = hull([to_sheet(float(u), float(v)) for u, v in pts])
+    return outline if len(outline) > 2 else None
+
+
 def _cmd_auto_balloons(doc, args):
     """Leaders on one view. Item numbers are the BOM item numbers."""
     from .callouts import LAYOUTS, layout_balloons, rollup_components
@@ -884,7 +908,8 @@ def _cmd_auto_balloons(doc, args):
     if not magnetic:
         from .callouts import CLEAR, settle
         placements = settle(placements, caption_box(doc, sheet, view), _balloon_blockers(doc, sheet, view),
-                            (float(spec['width']), float(spec['height'])), max(CLEAR, radius + 1.2))
+                            (float(spec['width']), float(spec['height'])), max(CLEAR, radius + 1.2),
+                            (frame[0], frame[1], frame[0] + frame[2], frame[1] + frame[3]), _view_outline(doc, sheet, view))
     kept = []
     for el in sheet.get('elements') or []:
         if el.get('auto') and el.get('view') == view.get('id') and el.get('type') in ('balloon', 'magline'):
@@ -1993,6 +2018,7 @@ COMMANDS = {
     'place_bolt_circle': _bolt('cmd_place_bolt_circle'),
     'delete_bolt_circle': _bolt('cmd_delete_bolt_circle'),
     'delete_center_mark': _smart('cmd_delete_center_mark'),
+    'set_dimension_text': _smart('cmd_set_dimension_text'),
     'set_dimension_units': _smart('cmd_set_dimension_units'),
     'move_annotation': _smart('cmd_move_annotation'),
     'set_drawing_units': _smart('cmd_set_drawing_units'),
@@ -2099,6 +2125,7 @@ set_dimension_tol = _bind('set_dimension_tol')
 place_bolt_circle = _bind('place_bolt_circle')
 delete_bolt_circle = _bind('delete_bolt_circle')
 delete_center_mark = _bind('delete_center_mark')
+set_dimension_text = _bind('set_dimension_text')
 set_dimension_units = _bind('set_dimension_units')
 update_views = _bind('update_views')
 check = _bind('check')
