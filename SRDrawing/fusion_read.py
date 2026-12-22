@@ -323,7 +323,8 @@ def _component_taps(comp, drill):
 
     def add(cid, tap):
         have = taps.setdefault(cid, [])
-        if not any(_span(t['a'], tap['a']) < 1e-4 and _span(t['b'], tap['b']) < 1e-4 for t in have):
+        middle = [p + q for p, q in zip(tap['a'], tap['b'])]        # either end may come first
+        if not any(_span([p + q for p, q in zip(t['a'], t['b'])], middle) < 1e-4 for t in have):
             have.append(tap)
     for thread in _items(fs.threadFeatures):
         info = thread.threadInfo
