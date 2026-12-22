@@ -242,6 +242,8 @@ def test_a_pc_without_the_drawing_gets_it_from_sparkcad_and_nothing_is_checked_o
     ses.vault_client = fake
     assert 'KEEP ME' in _texts(ses.doc) and ses.model_changed()
     ses.command('update_views')
+    assert not ses.command('save_to_vault', {})['vault']['uploaded']      # finding it checked nothing out (ADR-200)
+    fake.check_out('PRT-0001')
     sent = ses.command('save_to_vault', {})['vault']
     record = json.load(open(os.path.join(sent['folder'], 'PRT-0001' + vault_client.HANDOVER_SUFFIX), encoding='utf-8'))
     assert record['step_sha256'] == vault_client.sha256_file(flow.load_work(work2)['step'])
