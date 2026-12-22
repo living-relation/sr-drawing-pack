@@ -3189,3 +3189,16 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   file); asking at every open (slower, and the drawing would change without a click).
 - Tests: `tests/test_new_rev_after_approval.py`, `tests/test_vault_client.py`.
 - Reopen if: sparkCAD's item list changes shape, or a rev is released without an approval date.
+
+## ADR-183: The automatic overall sizes follow a changed model (2026-12-22, Claude Code, found in the Rev B run; completes ADR-121 and ADR-135)
+
+- Where: `sheet2d/anchors.py` `_overall_again`, used by `reattach`.
+- Context: an overall size measures the outline of its view, and the corners of that outline often have no line. After
+  any model change **Update views** called all three sizes lost and Save to vault refused the drawing. Where the corners
+  did have a line, the size moved but kept printing its old number.
+- Decision: the ends of `ad-w`, `ad-h` and `ad-d` go to the same corners of the new outline, and the printed number is
+  measured again. A size the engineer typed stays, and a size the engineer moved to something else is found again like
+  any other dimension.
+- Rejected: letting Save to vault pass with lost sizes (a wrong size could be released).
+- Tests: `tests/test_overall_sizes_follow.py`.
+- Reopen if: an overall size prints a number that is not the view's outline.
