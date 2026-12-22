@@ -81,7 +81,7 @@ def test_default_tiers_by_units():
     assert none[0] == 'UNITS NOT SET: SEE MODEL' and none[-1] == 'INTERPRET PER ASME Y14.5-2018'
     assert 'SURFACE FINISH' not in mm + A.block_text({'units': 'in'})
     text = A.block_text({'units': 'in'})
-    assert '.XXX \u00b1.005' in text and 'INCHES' in text and 'ANGLES \u00b11\u00b0' in text
+    assert '\n  .X    \u00b1.1\n  .XX   \u00b1.01\n  .XXX  \u00b1.005\n' in text and 'INCHES' in text and 'ANGLES \u00b11\u00b0' in text
     assert 'ISO' not in text
 
 
@@ -107,7 +107,7 @@ def test_tiers_are_configurable_and_print_in_the_title_block():
                    angle=1)
     assert res['tiers'] == [{'decimals': 1, 'value': 0.3}, {'decimals': 3, 'value': 0.01}]
     block = execute(doc, 'title_block', {'sheet': 's1'})['result']
-    assert 'X.X \u00b10.3' in block['tol_block'] and 'X.XXX \u00b10.01' in block['tol_block']
+    assert 'X.X   \u00b10.3' in block['tol_block'] and 'X.XXX \u00b10.01' in block['tol_block']
     assert 'ANGLES \u00b11\u00b0' in block['tol_block']
     texts = ' '.join(_texts(doc))
     assert 'X.XXX \u00b10.01' in texts and 'BLOCK TOLERANCE' in texts
