@@ -44,6 +44,20 @@ class FakeVault(object):
         self._save(state)
         return numbers
 
+    def note_old_number(self, number, old):
+        """Like the vault: only for a number it handed out; one copy of each."""
+        state = self._load()
+        if number not in state['issued']:
+            return False
+        olds = state.setdefault('old_numbers', {}).setdefault(number, [])
+        if old not in olds:
+            olds.append(old)
+        self._save(state)
+        return True
+
+    def old_numbers(self):
+        return self._load().get('old_numbers', {})
+
     def issued(self):
         return dict(self._load()['issued'])
 
