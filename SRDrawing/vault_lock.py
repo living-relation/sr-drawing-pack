@@ -1,4 +1,4 @@
-"""The Fusion side of ADR-214: a vault model can be saved over only by the engineer who has it checked out in sparkCAD.
+"""The Fusion side of ADR-215: a vault model can be saved over only by the engineer who has it checked out in sparkCAD.
 
 Anyone can open and edit any model. When a vault model comes to the front, sparkCAD is asked in the background who has
 it, and Fusion's status bar says how it stands; nothing pops up while editing. A save is stopped, with the reason and a

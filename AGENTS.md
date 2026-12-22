@@ -76,7 +76,7 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
 - `SRDrawing/srdp_lifecycle/`: rules of the automatic steps inside SR Drawing (part numbers, drawing checks) and of
   Save to vault in the editor (SPEC steps 2, 3, 6; ADR-072), plain Python and unit-tested. The step order is
   `SRDrawing/drawing_job.py`; Fusion glue in `lifecycle_fusion.py` and `SRDrawing.py`.
-  A vault model that is not checked out can be edited in Fusion but not saved over: `SRDrawing/vault_lock.py`, rules in `srdp_lifecycle/checkout.py` (ADR-214).
+  A vault model that is not checked out can be edited in Fusion but not saved over: `SRDrawing/vault_lock.py`, rules in `srdp_lifecycle/checkout.py` (ADR-215).
   The Fusion preferences sparkCAD needs are put back on every connection: `srdp_lifecycle/fusion_settings.py` (ADR-211).
   The vault is reached only through `srdp_lifecycle/vault_client.py`. Hand-over record: `docs/engine/handover-schema.md`.
 - `.claude/rules/drawing-engine.md`: how the engine must draw (read before changing `SRDrawing/`).
