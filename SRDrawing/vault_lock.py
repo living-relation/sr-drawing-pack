@@ -33,6 +33,7 @@ class Lock(object):
         self.numbers = {}       # {Fusion file id: its number}: reading one from Fusion takes 0.7 s
         self.asking = set()
         self.panels = None
+        self.told = ''          # our text in the status bar
         self.said = []          # messages waiting for the command to be over
         self.post = lambda what: self.app.fireCustomEvent(EVENT, json.dumps(what))
 
@@ -147,9 +148,7 @@ class Lock(object):
     def came_up(self):
         """A model was opened or came to the front."""
         design = self._active()
-        if design is None:
-            return
-        number, copy = self.identity(design)
+        number, copy = self.identity(design) if design is not None else ('', False)
         if number and not copy and self.states.age(number) > LOOK_AGAIN_S:
             self.ask_later(number)
         self.show()
@@ -157,10 +156,12 @@ class Lock(object):
     def show(self):
         """Say on screen how the model in front stands."""
         design = self._active()
-        if design is None or self.busy():
+        if self.busy():
             return
-        number, copy = self.identity(design)
+        number, copy = self.identity(design) if design is not None else ('', False)
         if not number or (self.states.age(number) == float('inf') and not copy):
+            if self.told:       # what stands there is about another model
+                self._status('')
             return
         free, number, why = self.free(design)
         state = self.states.get(number)[0] or {}
@@ -170,6 +171,8 @@ class Lock(object):
             self._status('LOCKED: ' + why)
         elif state.get('mine'):
             self._status('%s is checked out by you.' % number)
+        elif self.told:
+            self._status('')
 
     def starting(self, args):
         """commandStarting: stop a command that would change or save a locked model."""
@@ -233,6 +236,7 @@ class Lock(object):
         return self.panels
 
     def _status(self, text):
+        self.told = text
         _safe(lambda: setattr(self.ui, 'statusMessage', text))
 
     def _yes(self, text):

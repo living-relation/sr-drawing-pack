@@ -150,6 +150,16 @@ def test_the_state_is_shown_when_a_model_comes_up():
     assert lock.ui.statusMessage.startswith('LOCKED: PRT-0034 has no open change')
     lock.answered({'number': 'PRT-0034', 'state': MINE})
     assert lock.ui.statusMessage == 'PRT-0034 is checked out by you.'
+    lock.answered({'number': 'PRT-0034', 'state': RELEASED})
+    lock.app.activeDocument = Design('SRDP_COPY', 'urn:copy', '')
+    lock.came_up()      # Save As under a plain name: the old text would be about the first model
+    assert lock.ui.statusMessage == ''
+    lock.app.activeDocument = Design()
+    lock.came_up()
+    assert lock.ui.statusMessage.startswith('LOCKED')
+    lock.app.activeDocument = None      # a drawing or no document
+    lock.came_up()
+    assert lock.ui.statusMessage == ''
     assert 'checked out to Ana' in checkout.problem('PRT-0034', dict(RELEASED, held_by='Ana'))
 
 
