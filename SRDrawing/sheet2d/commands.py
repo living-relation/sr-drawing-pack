@@ -25,6 +25,7 @@ from .model import (
     find_element,
     item_of,
     layout_bom as bom_layout,
+    home_sheet,
     note_number,
     resolved_title,
     sheet_by_id,
@@ -86,9 +87,9 @@ COMMAND_DOCS = {
     'place_balloon': 'Place or move an item balloon. It stores a BOM key, not a frozen number.',
     'move_balloon': 'Move a balloon. id is required.',
     'delete_balloon': 'Delete a balloon. Missing id is a no-op.',
-    'add_note': 'Add a note, or replace its text when key already exists.',
+    'add_note': 'Add a numbered note, or replace its text when key already exists. sheet: the sheet it is for (default the general notes, ADR-180); a notes block is placed there when it has none.',
     'edit_note': 'Replace a note\'s text.',
-    'delete_note': 'Delete a note. Missing key is a no-op. Later notes get new numbers.',
+    'delete_note': 'Delete a note and its flags. Missing key is a no-op. Later notes get new numbers.',
     'set_process': 'The process note, how the part is made: "MJF, PA12". Added, changed, or removed when text is empty.',
     'place_notes': 'Place or move the notes block on a sheet.',
     'move_notes': 'Move the notes block. id is required.',
@@ -245,6 +246,7 @@ def _cmd_remove_sheet(doc, args):
     for i, sheet in enumerate(doc.sheets):
         if sheet.get('id') == sid:
             del doc.sheets[i]
+            doc.notes[:] = [n for n in doc.notes if n.get('sheet') != sid]      # a sheet's own notes go with it
             return {'removed': True, 'id': sid}
     return {'removed': False, 'id': sid}
 
@@ -925,23 +927,48 @@ def _cmd_add_note(doc, args):
     key = args.get('key')
     text = args.get('text') or ''
     if key:
-        for i, note in enumerate(doc.notes, 1):
+        for note in doc.notes:
             if note.get('key') == key:
                 note['text'] = text
-                return {'key': key, 'number': i}
+                return {'key': key, 'number': note_number(doc, key)}
     else:
         key = alloc_id(doc, 'note')
     _observe(doc, key)
-    doc.notes.append({'key': key, 'text': text})
-    return {'key': key, 'number': len(doc.notes)}
+    note = {'key': key, 'text': text}
+    where = args.get('sheet')
+    if where:
+        sheet = next((s for s in doc.sheets if s.get('id') == where), None)
+        if sheet is None:
+            raise ValueError('no sheet %r' % (where,))
+        if where != home_sheet(doc):
+            note['sheet'] = where
+    doc.notes.append(note)
+    if where and not any(el.get('type') == 'notes' for el in sheet.get('elements') or []):
+        from .weldment import notes_spot
+        _cmd_place_notes(doc, dict(notes_spot(doc, sheet), sheet=where))
+    _raise_notes(doc)
+    return {'key': key, 'number': note_number(doc, key)}
+
+
+def _raise_notes(doc):
+    """A notes block that grew past the bottom border moves up just enough."""
+    from .model import FRAME_MARGIN
+    from .weldment import _notes_height
+    for sheet in doc.sheets:
+        for el in sheet.get('elements') or []:
+            if el.get('type') == 'notes':
+                need = FRAME_MARGIN + 2.0 + _notes_height(doc, float(el.get('width') or 136), sheet)
+                if float(el['y']) < need:
+                    el['y'] = round(need, 3)
 
 
 def _cmd_edit_note(doc, args):
     key = args.get('key')
-    for i, note in enumerate(doc.notes, 1):
+    for note in doc.notes:
         if note.get('key') == key:
             note['text'] = args.get('text') or ''
-            return {'key': key, 'number': i}
+            _raise_notes(doc)
+            return {'key': key, 'number': note_number(doc, key)}
     raise ValueError('no note %r' % key)
 
 
@@ -950,6 +977,12 @@ def _cmd_delete_note(doc, args):
     for i, note in enumerate(doc.notes):
         if note.get('key') == key:
             del doc.notes[i]
+            where = note.get('sheet')
+            for sheet in doc.sheets:        # its flags go with it, and so does the block of a sheet's last own note
+                drop = ('notes',) if where and sheet.get('id') == where and not any(
+                    n.get('sheet') == where for n in doc.notes) else ()
+                sheet['elements'] = [e for e in sheet.get('elements') or [] if e.get('type') not in drop
+                                     and not (e.get('type') == 'note_flag' and e.get('note_key') == key)]
             return {'removed': True, 'key': key}
     return {'removed': False, 'key': key}
 

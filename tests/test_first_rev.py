@@ -1,4 +1,4 @@
-"""The first save to the vault starts the rev log by itself and signs with the sparkCAD user's initials (ADR-178)."""
+"""The first save to the vault starts the rev log by itself and signs with the sparkCAD user's initials (ADR-179)."""
 import os
 import sys
 

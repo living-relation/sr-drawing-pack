@@ -40,6 +40,7 @@ ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'dele
                 'set_dimension_tol',   # ADR-146
                 'set_arc_condition',     # ADR-137
                 'place_text_note', 'move_text_note', 'delete_text_note',   # rich-text notes, ADR-141
+                'add_note', 'edit_note', 'delete_note', 'place_note_flag', 'move_note_flag', 'delete_note_flag',   # ADR-180
                 'new_rev', 'edit_rev_desc', 'place_rev_mark', 'move_rev_mark', 'delete_rev_mark')   # ADR-148
 # Commands that read the drawing and change nothing: no undo step.
 READ_ONLY = ('snap_at', 'smart_preview', 'rev_marks')
@@ -612,8 +613,11 @@ class Session(object):
             radius = balloon_radius(got['item'] or '')
             taken = [(tx, ty, balloon_radius(item_of(d, e.get('bom_key')) or '')) for (tx, ty), e in taken]
             bx, by = bubble_spot(self.step, d, el, x, y, radius=radius, taken=taken, blocked=blocked, bounds=bounds)
-        made = self._engine('place_balloon', {'sheet': got['sheet'], 'bom_key': got['bom_key'], 'view': a['view'],
-                                              'x': bx, 'y': by, 'ax': x, 'ay': y, 'link': link})
+        args = {'sheet': got['sheet'], 'bom_key': got['bom_key'], 'view': a['view'],
+                'x': bx, 'y': by, 'ax': x, 'ay': y, 'link': link}
+        if a.get('id'):             # its leader was put on another part: the number follows, as in SOLIDWORKS
+            args['id'] = a['id']
+        made = self._engine('place_balloon', args)
         return dict(made, name=got['name'])
 
     # ---- commands ----
@@ -1339,7 +1343,7 @@ class Session(object):
                 a['features'] = self.model_features(wait=(name == 'smart_dimension'))
         if name == 'weldment' and a.get('on') and self.step is not None:
             a = dict(a, step=self.step)
-        if name in ('place_text_note', 'place_rev_mark', 'place_weld') and not a.get('sheet'):
+        if name in ('place_text_note', 'place_rev_mark', 'place_weld', 'add_note', 'place_note_flag') and not a.get('sheet'):
             a = dict(a, sheet=self.sheet_id)
         if name == 'move_bom' and not a.get('max_height'):
             layout = layout_bom(DrawingDocument.from_dict(self.doc))

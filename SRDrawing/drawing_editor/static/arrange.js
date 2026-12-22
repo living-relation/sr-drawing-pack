@@ -5,7 +5,7 @@
 var picks = [];        // ids of what is selected together, in the order picked: line up follows the first
 var SNAP_PX = 8;       // a dragged view snaps within this many screen pixels of a line-up
 var PICKED = [['data-dim', 'dim'], ['data-note', 'note'], ['data-weld-id', 'weld'], ['data-balloon', 'balloon'],
-              ['data-revmark', 'rev'], ['data-view', 'view']];
+              ['data-revmark', 'rev'], ['data-flag', 'flag'], ['data-block', 'block'], ['data-view', 'view']];
 
 function pickAt(target) {
   for (var i = 0; i < PICKED.length; i++) {
@@ -23,11 +23,11 @@ function pickEl(id) {
   return null;
 }
 
-function singlePick() { return scene.selected_view || selNote || selDim || selWeld || selRev || balSel; }
+function singlePick() { return scene.selected_view || selNote || selDim || selWeld || selRev || selFlag || balSel; }
 
 function setPicks(ids) {
   picks = ids.filter(function (id, i) { return pickEl(id) && ids.indexOf(id) === i; });
-  selNote = selDim = selWeld = selRev = balSel = null;
+  selNote = selDim = selWeld = selRev = selFlag = balSel = null;
   if (picks.length === 1 && frameById(picks[0])) {
     var one = picks[0];
     picks = [];
@@ -262,7 +262,7 @@ document.addEventListener('keydown', function (e) {
   if (picks.length > 1 && (k === 'Delete' || k === 'Backspace')) { mine(); deletePicks(); return; }
   if (picks.length && k === 'Escape') { mine(); clearPicks(); return; }
   var step = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1]}[k];
-  var ids = picks.length ? picks : [scene.selected_view || selNote || selRev || balSel || selWeld].filter(Boolean);
+  var ids = picks.length ? picks : [scene.selected_view || selNote || selRev || selFlag || balSel || selWeld].filter(Boolean);
   if (step && ids.length && !sd && !sec && !det && !noteTool) {
     mine();
     var by = e.shiftKey ? 10 : 1;

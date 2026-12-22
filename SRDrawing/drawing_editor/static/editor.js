@@ -143,6 +143,7 @@ function draw() {
     else if (bc) { e.preventDefault(); bcFinish(); }
   });
   if (bc) { svg.classList.add('sd-on'); bcDraw(); }
+  notesOverlay(svg);
   picksOverlay();
   svg.addEventListener('pointermove', onMove);
   svg.addEventListener('pointermove', balHover);
@@ -170,6 +171,7 @@ function draw() {
   part();
   list();
   processRows();
+  numberedNotes();
   sheetMetal();
   status();
   editorWindow();
@@ -312,6 +314,7 @@ function onDown(e) {
   if (sd) { sdClick(svg, e); e.preventDefault(); return; }
   if (bc) { bcClick(svg, e); e.preventDefault(); return; }
   if (!revTool && arrangeDown(svg, e)) { e.preventDefault(); return; }
+  if (!revTool && notesDown(svg, e)) { e.preventDefault(); return; }
   var ordHit = e.target.closest('[data-ord]');
   if (ordHit && !revTool) { drag = {mode: 'ord', i: +ordHit.getAttribute('data-ord'), start: point(svg, e)}; e.preventDefault(); return; }
   var dimHit = e.target.closest('[data-dim]');
@@ -376,6 +379,7 @@ function onMove(e) {
   if (Math.hypot(p.x - drag.start.x, p.y - drag.start.y) > 0.5) drag.moved = true;
   drag.last = p;
   arrangeMove(e.currentTarget, e);
+  notesMove(e.currentTarget, e);
   if ((drag.mode === 'note' || drag.mode === 'weld') && drag.moved) {
     drag.el.setAttribute('transform', 'translate(' + (p.x - drag.start.x) + ' ' + (p.y - drag.start.y) + ')');
     drag.el.classList.add('sel');
@@ -402,7 +406,7 @@ function onUp(e) {
   var done = drag;
   drag = null;
   var p = point(e.currentTarget, e);
-  if (arrangeUp(e.currentTarget, e, done)) return;
+  if (arrangeUp(e.currentTarget, e, done) || notesUp(e.currentTarget, e, done)) return;
   if (done.mode === 'ord') {
     ordMenu(scene.ordinates[done.i], e.clientX, e.clientY);
     return;
@@ -461,8 +465,10 @@ function onUp(e) {
   }
   if (!done.moved) {
     if (done.mode === 'balloon') {
+      selNote = selDim = selWeld = selRev = null;
       balSel = done.id;
-      say('Balloon selected. Delete removes it; drag it to move it.');
+      draw();
+      say('Drag the blue dot to put it on another part.');
     }
     return;
   }
@@ -2814,7 +2820,7 @@ function noteOverlay(svg) {
 }
 
 function notePanel() {
-  $('note-tool').classList.toggle('on', !!noteTool && !noteTool.weld);
+  $('note-tool').classList.toggle('on', !!noteTool && !noteTool.weld && !noteTool.flag);
   $('weld-tool').classList.toggle('on', !!noteTool && !!noteTool.weld);
   var n = noteById(selNote);
   if (!n) { selNote = null; $('note-tools').hidden = true; return; }
@@ -2895,15 +2901,17 @@ function noteClick(svg, e) {
       var f = (scene.frames || []).filter(function (fr) { return at.x >= fr.x && at.x <= fr.x + fr.w && at.y >= fr.y && at.y <= fr.y + fr.h; })[0];
       if (f) { noteTool.tip = at; }      // on a view, not on a line: the leader ends on a face (a dot)
       else if (noteTool.weld) { say('Weld symbol: click the joint on a view.'); return; }
+      else if (noteTool.flag) { say('Click something on a view.'); return; }
       else { var p = at; noteStop(); rtOpen(null, p.x, p.y, null); return; }
     }
     noteTool.phase = 'text';
-    say(noteTool.weld ? 'Now click where the symbol goes.' : 'Now click where the note text goes.');
+    say(noteTool.weld ? 'Now click where the symbol goes.' : noteTool.flag ? 'Now click where the flag goes.' : 'Now click where the note text goes.');
     noteDraw();
     return;
   }
-  var tip = noteTool.tip, weld = noteTool.weld;
+  var tip = noteTool.tip, weld = noteTool.weld, flag = noteTool.flag;
   noteStop();
+  if (flag) { flagPlace(flag, at, tip); return; }
   if (weld) { weldOpen(null, at, tip); return; }
   rtOpen(null, at.x, at.y + 3, tip);
 }

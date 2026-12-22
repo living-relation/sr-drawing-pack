@@ -241,6 +241,15 @@
   .notehit.sel { stroke-opacity: 1; stroke-width: 0.6; }
   .notehit.lost { stroke: #c98400; stroke-opacity: 1; stroke-dasharray: 1.2 0.8; }
   svg.note-on { cursor: text; }
+  .note-rows { width: 100%; border-collapse: collapse; }
+  .note-rows td { padding: 2px 0; vertical-align: top; }
+  .note-rows td:first-child { width: 22px; padding-top: 6px; color: var(--soft); }
+  .note-rows td:last-child { width: 58px; white-space: nowrap; text-align: right; }
+  .note-rows textarea { width: 100%; resize: vertical; font: inherit; }
+  .note-rows textarea:disabled { color: var(--soft); background: transparent; border-color: transparent; resize: none; }
+  button.mini { padding: 3px; min-width: 26px; height: 26px; justify-content: center; }
+  .tip { fill: #fff; stroke: #1f66d1; stroke-width: 2px; vector-effect: non-scaling-stroke; cursor: crosshair; }
+  .guide.lead { fill: none; stroke: #1f66d1; stroke-width: 1.5px; }
   #note-tools[hidden], #rt[hidden] { display: none; }
   #rt { position: fixed; z-index: 40; background: #fff; border: 1px solid #2a6fdb; border-radius: 4px;
         box-shadow: 0 3px 12px rgba(0,0,0,.3); min-width: 420px; max-width: 640px; }
@@ -324,6 +333,7 @@
   <symbol id="i-dim" viewBox="0 0 24 24"><path d="M3 4v16M21 4v16M3 12h5M16 12h5M6 9.5 3 12l3 2.500M18 9.500l3 2.5-3 2.500M10.5 10l1.5-1.500V15"/></symbol>
   <symbol id="i-bolt" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5" stroke-dasharray="4 2"/><circle class="solid" cx="12" cy="4.5" r="2.2"/><circle class="solid" cx="5.5" cy="15.8" r="2.2"/><circle class="solid" cx="18.5" cy="15.8" r="2.2"/><path d="M12 10v4M10 12h4"/></symbol>
   <symbol id="i-note" viewBox="0 0 24 24"><path d="M3 21l6-7M3 21l1-4M3 21l4-1.500M9 14h12M12 4h8M16 4v7"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M3 6h12l6 6-6 6H3z"/><path d="M8.5 9.5l1.7-1v7"/></symbol>
   <symbol id="i-weld" viewBox="0 0 24 24"><path d="M3 20l6-8h12M12 12v6l6-6"/></symbol>
   <symbol id="i-balloon" viewBox="0 0 24 24"><circle cx="15" cy="8.5" r="6"/><path d="M10.8 12.8 3 21M13.8 7l1.6-1.300V11.5"/></symbol>
   <symbol id="i-new-rev" viewBox="0 0 24 24"><path d="M10 4 2.5 18h15zM19 3v6M16 6h6"/><path d="M8.5 15h3M8 16l2-6 2 6"/></symbol>
@@ -388,6 +398,7 @@
   <div class="group" data-name="Annotate">
     <button id="smart-dim" type="button" title="Smart dimension. Pick a hole, arc or chamfer for its own size, or two items for a distance or angle. Right-click locks the direction, click places, Shift on a circle takes its near side, Esc undoes a pick"><svg class="ic"><use href="#i-dim"/></svg><span>Smart dimension</span></button>
     <button id="note-tool" type="button" title="Note. Click an edge, corner or hole for the leader (or empty sheet for none), then where the text goes. Double-click a note to edit it"><svg class="ic"><use href="#i-note"/></svg><span>Note</span></button>
+    <button id="num-note" type="button" title="Numbered notes of this sheet. The flag beside a note puts its number on a view"><svg class="ic"><use href="#i-flag"/></svg><span>Numbered</span></button>
     <button id="weld-tool" type="button" disabled title="Weld symbol. Click the joint for the arrow, then where the symbol goes. Double-click a symbol to change it. Turn on Welded assembly in the Sheet tab first"><svg class="ic"><use href="#i-weld"/></svg><span>Weld symbol</span></button>
     <button id="view-balloon" type="button" title="Balloons. Click parts on any view: each click adds a balloon with that part's BOM item number"><svg class="ic"><use href="#i-balloon"/></svg><span>Balloon</span></button>
     <button id="bolt-circle" type="button" title="Bolt circle centerline. Click 3 or more holes of one view, then Enter or double-click. Esc takes the last hole back"><svg class="ic"><use href="#i-bolt"/></svg><span>Bolt circle</span></button>
@@ -585,6 +596,10 @@
         <input data-process type="text" autocomplete="off" placeholder="PROCESS: how it is made">
         <div class="actions"><button data-suggest type="button"></button></div>
         <p class="muted" data-why></p>
+      </details>
+      <details class="sec" id="s-notes" open>
+        <summary title="Numbered notes printed on this sheet">Notes</summary>
+        <table id="note-rows" class="note-rows"></table>
       </details>
       <details class="sec" id="weldment" hidden open>
         <summary>Weldment</summary>
@@ -828,5 +843,6 @@
 </footer>
 <script src="/editor.js"></script>
 <script src="/arrange.js"></script>
+<script src="/notes.js"></script>
 </body>
 </html>

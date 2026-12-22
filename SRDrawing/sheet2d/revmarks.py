@@ -92,7 +92,7 @@ def _note_rows(doc, sheet):
         h = float(el.get('text_h') or 2.6)
         width = float(el.get('width') or 136)
         yy = y - 5
-        for i, note in enumerate(notes_with_auto(doc), 1):
+        for i, note in enumerate(notes_with_auto(doc, sheet), 1):
             body = _wrap(str(note.get('text') or '').replace('\n', ' '), width, h)
             nh = h * 1.6 * max(1, len(body))
             out.append((note.get('key'), x, yy - nh, x + width, yy))

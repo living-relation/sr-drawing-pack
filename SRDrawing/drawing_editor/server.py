@@ -41,7 +41,8 @@ from drawing_editor.session import AGENT_READS, READ_ONLY, Session  # noqa: E402
 
 STATIC = {'/': ('index.html', 'text/html; charset=utf-8'), '/index.html': ('index.html', 'text/html; charset=utf-8'),
           '/editor.js': ('editor.js', 'application/javascript; charset=utf-8'),
-          '/arrange.js': ('arrange.js', 'application/javascript; charset=utf-8')}
+          '/arrange.js': ('arrange.js', 'application/javascript; charset=utf-8'),
+          '/notes.js': ('notes.js', 'application/javascript; charset=utf-8')}
 FONTS = os.path.join(_ADDIN, 'sheet2d', 'fonts')
 FILE_TYPES = {'pdf': 'application/pdf'}
 DEFAULT_PORT = 8770

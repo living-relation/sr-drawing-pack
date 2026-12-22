@@ -229,7 +229,7 @@ def _boxes(ses, doc=None, sheet_id=None):
             except (KeyError, TypeError, ValueError):
                 box = None
         elif el.get('type') == 'notes':
-            box = _notes_box(doc, el)
+            box = _notes_box(doc, el, sheet)
         else:
             box = element_box(doc, el)
         if box:
@@ -246,7 +246,7 @@ def _boxes(ses, doc=None, sheet_id=None):
     return out
 
 
-def _notes_box(doc, el):
+def _notes_box(doc, el, sheet=None):
     """The general notes list's box, measured by drawing it the way the sheet does."""
     from sheet2d.canvas import Sheet, draw_notes
     from sheet2d.font import text_width_mm
@@ -255,7 +255,7 @@ def _notes_box(doc, el):
         x, y, width = float(el['x']), float(el['y']), float(el.get('width') or 136)
         h = float(el.get('text_h') or 2.6)
         sh = Sheet()
-        bottom = draw_notes(sh, x, y, notes_with_auto(doc), h=h, width=width)
+        bottom = draw_notes(sh, x, y, notes_with_auto(doc, sheet), h=h, width=width)
     except (KeyError, TypeError, ValueError):
         return None
     right = x + max([text_width_mm(line, it[4]) for it in sh.items if it[0] == 'tx'

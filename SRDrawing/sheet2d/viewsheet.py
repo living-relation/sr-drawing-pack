@@ -462,20 +462,61 @@ def arrange(extents, scales, sheet_value, rev_rect, region=REGION, gap=GAP, proj
             best = (ax + max(0.0, (aw - tw) / 2.0), ay + tc, tw, th)
         frames['trimetric'] = best
     rev = (rx0, ry0, R - rx0 + 16.0, T - ry0 + 16.0)
-    boxes = {}
-    for n, (x, y, w, h) in frames.items():
-        c = room(n)
-        boxes[n] = (x, y - c, w, h + c)
-        if x < L - 1e-6 or y - c < B - 1e-6 or x + w > R + 1e-6 or y + h > T + 1e-6:
-            problems.append('%s view runs off the drawing area' % n)
-        elif _overlap(boxes[n], rev):
-            problems.append('%s view runs into the rev table' % n)
-    names = list(frames)
-    for i, a in enumerate(names):
-        for b in names[i + 1:]:
-            if _overlap(boxes[a], boxes[b]):
-                problems.append('%s and %s views overlap' % (a, b))
+
+    def check(frames):
+        problems, boxes = [], {}
+        for n, (x, y, w, h) in frames.items():
+            c = room(n)
+            boxes[n] = (x, y - c, w, h + c)
+            if x < L - 1e-6 or y - c < B - 1e-6 or x + w > R + 1e-6 or y + h > T + 1e-6:
+                problems.append('%s view runs off the drawing area' % n)
+            elif _overlap(boxes[n], rev):
+                problems.append('%s view runs into the rev table' % n)
+        names = list(frames)
+        for i, a in enumerate(names):
+            for b in names[i + 1:]:
+                if _overlap(boxes[a], boxes[b]):
+                    problems.append('%s and %s views overlap' % (a, b))
+        return problems
+    problems = check(frames)
+    if not problems:
+        for part in (1.0, 0.5):
+            wide = _spread(frames, region, part)
+            if not check(wide):
+                frames = wide
+                break
     return {'frames': frames, 'problems': problems}
+
+
+WIDER = 24.0         # the most the front and right views move further apart when the sheet has room, mm
+
+
+def _spread(frames, region, part):
+    """The free width shared out over the sheet, so the views do not crowd the left border (ADR-182): first a little more
+    room between the front and side views, then equal space left of the views, between them and the trimetric, and right
+    of it. part: how much of the free width to use. Heights stay, so the views stay in line."""
+    L, _B, R, _T = region
+    out = dict(frames)
+    col = [n for n in ('front', 'top') if n in frames]
+    tri = frames.get('trimetric')
+    ortho = [frames[n] for n in frames if n != 'trimetric']
+    left, right = min(f[0] for f in ortho), max(f[0] + f[2] for f in ortho)
+    beside = tri is not None and tri[0] >= right - 1e-6
+    free = max(0.0, (R - L) - (right - left) - (tri[2] if beside else 0.0)) * part
+    slots = 4 if beside else 3
+    apart = min(WIDER, free / slots)
+    each = (free - apart) / (slots - 1)
+    if not beside and tri is not None:      # the trimetric stands over the side view: it keeps clear of the top view
+        each = min(each, max(0.0, tri[0] - max(frames['top'][0] + frames['top'][2], 0.0)) / 3.0)
+    first = frames['right'][0] < frames['front'][0]
+    for n, f in frames.items():
+        if n == 'trimetric':
+            continue
+        far = (n in col) if first else (n not in col)
+        out[n] = (L + (f[0] - left) + each + (apart if far else 0.0),) + tuple(f[1:])
+    if beside:
+        out['trimetric'] = (L + each + (right - left) + apart + each,) + tuple(tri[1:])
+    return out
 
 
 def auto_scales(extents, rev_rect, region=REGION, gap=GAP, projection='third'):
