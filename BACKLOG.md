@@ -299,3 +299,4 @@
 - 2026-12-22 (Later, ADR-201): SR BOM still calls a material not chosen when it matches the whole design's; use the SR Drawing rule (Fusion's default, unless picked).
 - 2026-12-22 (Later): a template page in sparkCAD for app admins: one approved format per sheet size, served by the vault to every PC. It replaces the format files on each PC and the developer-only title block page.
 - 2026-12-22 (Later): a sheet size picker in the SR Drawing editor. The sizes exist, there is no control for them.
+- 2026-12-22 (Later, ADR-205): on a crowded exploded sheet two balloons can touch (AOI power supply, items 122 and 131; Checks lists it), and the trimetric's own caption on AOI sheet 1 can sit on a balloon.

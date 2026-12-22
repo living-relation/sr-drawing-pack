@@ -3515,8 +3515,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   placed by hand, imported screws printed their whole coded name as the description, and no part had a material in Fusion.
 - Decision:
   - Exploded view: a new assembly drawing gets one by itself on a last sheet, as large as fits, with a balloon on every BOM item
-    it shows; one Undo takes it away. Over 40 BOM items the subassemblies stay whole and the sheet gets 40 balloons, items without
-    one first. A PDF or a save waits for it. A drawing made before keeps what it has. Checks names the BOM items without a balloon.
+    it shows; one Undo takes it away. Over 40 BOM items it gets several (ADR-205). A PDF or a save waits for it. A drawing made before keeps what it has. Checks names the BOM items without a balloon.
   - Hardware rows: a component named type, size, material (`SFHCS_M6x1.0x16_A2-70_SS`) fills PART NUMBER (that name),
     DESCRIPTION ("Hex-Drive Flat Head Screw, M6x1.0x16") and MATERIAL / FINISH ("A2-70 SS"). Only words in the name are used; a name
     that does not start with a known type code stays as it was, and a maker's number is never made up. What an engineer typed as the
@@ -3599,6 +3598,20 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   part number.
 - Tests: `tests/test_company_logo.py`, `tests/test_logo_pdf.py`.
 - Reopen if: Spark changes its logo (change it in sparkCAD), or the vault's own customer field should fill in Customer by itself.
+
+## ADR-205: A big assembly gets as many exploded views as it takes for a balloon on every item (2026-12-22, Daniel's standing rule; amends ADR-201)
+- Context: ADR-201 stopped at 40 balloons on one sheet, so the AOI (176 BOM items) left most items without one. Daniel's rule: progressive
+  exploded views, as few as possible, and every part gets a balloon.
+- Decision, for a new drawing of an assembly with more than 40 BOM items:
+  - First the whole machine with its subassemblies in one piece and the loose parts ballooned; then each subassembly on its own. Two
+    small ones (20 items or fewer) share a sheet. One with more than 40 items is cut into neighboring stretches, "1 of 3".
+  - An item none of these views shows (it sits inside or behind something) gets another view with one piece of each such item, tried
+    twice. A part under 3 % of the size of the largest one beside it gets a view of its own; views of up to 3 items share half a sheet.
+  - An item gets its balloon once, in the first of these views that can show it. All views are one Undo.
+  - A caption that would sit under balloons or their lines moves below them. Its width is now measured, not estimated.
+- Limits: 40 and 20 are our picks for what stays readable on an 11x17 sheet. A subassembly inside a subassembly has no view of its own.
+- Tests: `tests/test_first_explode.py`. Pictures: `renders/2026-12-22-aoi-exploded-sheets/`.
+- Reopen if: engineers want the sheets in build order, or find 40 balloons too many.
 
 ## ADR-206: A dimension goes where its feature can clearly be seen (2026-12-22, Daniel in words; continues ADR-160, ADR-190)
 - Context: Daniel: "Dims must only be placed in views where the feature can clearly be seen. I.e. a view where the feature would have been

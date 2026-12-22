@@ -27,6 +27,14 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-22 · FH-200, AOI · exploded sheets until every item has a balloon (ADR-205)
+- Engine: XQ, exact, visible, tangents dashed. Machine: cloud (software depth picture).
+- Images: `renders/2026-12-22-aoi-exploded-sheets/`.
+- AOI (1087 solids, 176 BOM items): 10 sheets, was 4. The whole, five subassemblies (the largest in three stretches), and one last
+  half-and-half sheet for 9 items nothing else could show. Result: 176 of 176 BOM items ballooned, 10 sheets,
+  280 s in the cloud (before: 4 sheets, 138 s, most items without a balloon).
+- FH-200 (9 items): one exploded view, as before.
+
 ## 2026-12-22 · FH-201, FH-200, AOI · Spark logo locked (ADR-204)
 - Engine: XQ, exact, visible, tangents dashed. Machine: cloud (software depth picture), with the logo as a PC gets it at sign-in.
 - Images: `renders/2026-12-22-spark-logo/`: sheet 1 and the later strip before and after, the editor's Title block panel.
