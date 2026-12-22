@@ -110,14 +110,17 @@ function toolsLetGo(moved) {
 function signin() {
   var a = scene.access;
   $('signin').hidden = !scene.locked;
-  $('who').innerHTML = a && a.email ? icon('user') + '<span>' + esc(a.email) + '</span>' : '';
-  $('who').title = a && a.email ? 'Signed in: ' + a.email + ', ' + a.label + (a.until ? ', until ' + a.until : '') : '';
+  var inside = a && a.email && !scene.locked;
+  $('who').innerHTML = inside ? icon('user') + '<span>' + esc(a.email) + '</span>' : '';
+  $('who').title = inside ? 'Signed in: ' + a.email + ', ' + a.label : '';
+  $('signout').hidden = !inside;
   if (!scene.locked) return false;
   $('signin-msg').textContent = a.message;
   $('signin-msg').className = 'muted';
   sparkcadLink(a);
   $('signin-fields').hidden = !a.can_sign_in;
-  $('signin-hours').textContent = 'You stay signed in until the editor closes or ' + a.hours + ' hours pass.';
+  $('signin-hours').textContent = a.remembers ? 'This PC remembers you, so you type the password once.'
+    : 'This PC cannot remember the sign-in, so it lasts until the editor closes.';
   ($('signin-email').value ? $('signin-password') : $('signin-email')).focus();
   return true;
 }
@@ -127,6 +130,12 @@ function sparkcadLink(a) {
   $('signin-link').hidden = !url;
   if (url) $('signin-sparkcad').href = url;
 }
+
+// Sign out (ADR-212): on this PC only, for Fusion and every editor window; sparkCAD in the browser stays signed in.
+$('signout').addEventListener('click', function () {
+  if (window.confirm('Sign out of sparkCAD on this PC? Fusion and every drawing editor window will ask for the '
+                     + 'password again. Your changes are kept.')) run('sign_out', {});
+});
 
 $('signin-form').addEventListener('submit', function (e) {
   e.preventDefault();
