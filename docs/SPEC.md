@@ -143,7 +143,8 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
   letter, as many as needed). The rev log is never filled from the vault's history (comments only).
 - No missing rev markers (ADR-148): every rev after A has at least one marker on the drawing; old markers stay; Save to
   vault refuses a drawing with a missing one. Markers follow the balloon, BOM row, note or view they mark and sit
-  clear of every line and text. The row's date is a draft until sparkCAD stamps the approval date.
+  clear of every line and text. The row's date is a draft until sparkCAD stamps the approval date; New rev
+  asks sparkCAD for that date and writes it into the drawing (ADR-178).
 - Rev format and rules: ADR-011 in [DECISIONS.md](DECISIONS.md).
 
 ### Project rules that apply (Custom CAD Designs)

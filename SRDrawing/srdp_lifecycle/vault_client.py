@@ -12,6 +12,7 @@ engineer's own platform login and uses the calls the sparkCAD page uses, plus th
     Save to vault    POST <url>/rest/v1/rpc/scad_addin_save                (takes the hand-over record as is)
                      POST <url>/spark_pdm_files/upload?prefix=cad&path=..  (each file it asks for, as the page does)
                      POST <url>/rest/v1/rpc/scad_file_stored, then scad_checkin
+    approval dates   POST <url>/rest/v1/rpc/scad_bundles                   (the page's own item list)
     who and what     GET  <url>/auth/v1/user                               (the signed-in user, checked by the server)
                      POST <url>/rest/v1/rpc/is_app_admin                   (sparkCAD Engineer: the check the vault's
                                                                             own calls make, scad__engineer)
@@ -341,15 +342,32 @@ class HttpVault(object):
         number = (part_number or '').strip().upper()
         return _open_answer(self._rpc('scad_addin_open', {'p_part_number': number}), number)
 
-    def find_drawing(self, part_number):
-        """The newest editable drawing sparkCAD holds for a part number (its open change, else the released rev), without
-        checking anything out (ADR-173, IAP scad_bundles): {'name', 'path', 'sha256', 'by', 'held_by'}. None when the
-        vault has no such item or no editable drawing. held_by: who has it checked out, '' when free or yours."""
+    def _item(self, part_number):
+        """One item from the sparkCAD page's own list (IAP scad_bundles), or None. Checks nothing out."""
         number = (part_number or '').strip().upper()
         answer = self._rpc('scad_bundles', {'p_query': number})
         if not isinstance(answer, list):
             raise VaultError('vault answer has no item list')
-        item = next((i for i in answer if (i.get('vault_id') or '').upper() == number), None)
+        return next((i for i in answer if (i.get('vault_id') or '').upper() == number), None)
+
+    def release_dates(self, part_number):
+        """{rev: 'YYYY-MM-DD'}: each rev sparkCAD has released for this item and the day it was approved, in this
+        PC's time (ADR-178). {} when sparkCAD does not have the item. Reads only: nothing is checked out."""
+        out = {}
+        for rev in (self._item(part_number) or {}).get('revisions') or []:
+            try:
+                at = datetime.datetime.fromisoformat(str(rev.get('released_at')).replace('Z', '+00:00'))
+            except ValueError:
+                continue
+            if rev.get('rev'):
+                out[str(rev['rev'])] = at.astimezone().date().isoformat()
+        return out
+
+    def find_drawing(self, part_number):
+        """The newest editable drawing sparkCAD holds for a part number (its open change, else the released rev), without
+        checking anything out (ADR-173, IAP scad_bundles): {'name', 'path', 'sha256', 'by', 'held_by'}. None when the
+        vault has no such item or no editable drawing. held_by: who has it checked out, '' when free or yours."""
+        item = self._item(part_number)
         for version in ((item or {}).get('working'), (item or {}).get('released')):
             for f in (version or {}).get('files') or []:
                 if (f.get('file_name') or '').lower().endswith('.srdrawing') and f.get('stored') and f.get('sha256') \

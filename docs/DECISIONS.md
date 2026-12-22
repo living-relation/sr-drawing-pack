@@ -3174,3 +3174,18 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   model again).
 - Tests: `tests/test_background_views.py`.
 - Reopen if: engineers have PCs with under 16 GB memory (the worker holds about 3 GB for the AOI).
+
+## ADR-178: New rev asks sparkCAD whether the last rev was approved (2026-12-22, Claude Code, pick made overnight at Daniel's word; completes ADR-148)
+
+- Where: `srdp_lifecycle/vault_client.py` `release_dates`, `drawing_editor/session.py` `_take_approvals`, `static/editor.js`.
+- Context: approval happens in sparkCAD, so the engineer's drawing never heard of it. Its newest rev stayed a draft, New
+  rev was greyed out, and Rev B could never be started from the drawing that made Rev A.
+- Decision: clicking **New rev** asks sparkCAD, with the editor's own sign-in, which revs it has released. Each waiting
+  row takes its approval date and stops being a draft; then the next letter is offered. The button is never greyed out:
+  while the rev still waits, or sparkCAD cannot be reached, the click says so and changes nothing.
+- It uses the item list the sparkCAD page already reads (`scad_bundles`). Reading it checks nothing out, and IAP needs no
+  change.
+- Rejected: writing the date into the vault's stored drawing at release (the server would have to rewrite an approved
+  file); asking at every open (slower, and the drawing would change without a click).
+- Tests: `tests/test_new_rev_after_approval.py`, `tests/test_vault_client.py`.
+- Reopen if: sparkCAD's item list changes shape, or a rev is released without an approval date.
