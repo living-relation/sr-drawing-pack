@@ -5,7 +5,7 @@ import json
 import os
 import shutil
 
-from srdp_lifecycle.vault_client import HANDOVER_SUFFIX, VaultError, VaultRefused, _check_request, _now
+from srdp_lifecycle.vault_client import HANDOVER_SUFFIX, NotCheckedOut, VaultError, VaultRefused, _check_request, _now, checkout_problem
 
 
 class FakeVault(object):
@@ -69,6 +69,7 @@ class FakeVault(object):
         state = self._load()
         if number not in state['issued']:
             raise VaultError('%s was not issued by this vault' % (number or 'a blank number'))
+        self._mine(number, 'save again')
         unknown = [c['part_number'] for c in handover.get('children') or []
                    if c.get('source') == 'made' and c.get('part_number') not in state['issued']]
         n = sum(1 for u in state['uploads'] if u['part_number'] == number) + 1
@@ -76,17 +77,17 @@ class FakeVault(object):
         shutil.copytree(package_folder, stored)
         state['uploads'].append({'part_number': number, 'version': n, 'at': _now(),
                                  'step_sha256': handover.get('step_sha256')})
-        state.setdefault('checked_out', {}).pop(number, None)      # Save to vault checks the item in
+        state.setdefault('checked_out', {})[number] = _now()       # a new item is its author's; a save keeps it (ADR-202)
         self._save(state)
         out = {'status': 'in work', 'part_number': number, 'version': n, 'stored': stored,
-               'unknown_children': unknown}
+               'unknown_children': unknown, 'kept_out': True}
         if handover.get('part_type'):
             out['part_type'] = {'key': handover['part_type'], 'status': 'set'}
         return out
 
 
     def open_item(self, part_number):
-        """Open from vault (ADR-112): the newest package of `part_number`, checked out here; answers like the
+        """Open from vault (ADR-112): the newest package of `part_number`, checked out already; answers like the
         platform's scad_addin_open (partNumber, change, files with their paths in this folder, handover)."""
         number = (part_number or '').strip().upper()
         state = self._load()
@@ -98,11 +99,30 @@ class FakeVault(object):
             handover = json.load(f)
         files = [{'file_name': e['name'], 'role': e['role'], 'sha256': e['sha256'], 'path': rel + '/' + e['name'],
                   'stored': True} for e in handover.get('files') or []]
-        held = state.setdefault('checked_out', {})
-        change = 'already yours' if number in held else 'checked out'
-        held[number] = _now()
+        self._mine(number, 'open it again')
+        return {'partNumber': number, 'itemId': number, 'change': 'already yours', 'files': files, 'handover': handover}
+
+    def checkout_state(self, part_number):
+        """Answers like HttpVault.checkout_state. check_in and check_out are what the engineer does in sparkCAD."""
+        state = self._load()
+        known = any(u['part_number'] == part_number for u in state['uploads'])
+        return {'known': known, 'rev': '', 'released': False, 'obsolete': False, 'change_open': known,
+                'mine': part_number in state.get('checked_out', {}), 'held_by': '', 'fusion_file': ''}
+
+    def _mine(self, number, again):
+        problem = checkout_problem(number, self.checkout_state(number), again)
+        if problem:
+            raise NotCheckedOut(problem)
+
+    def check_in(self, part_number):
+        state = self._load()
+        state['checked_out'].pop(part_number)
         self._save(state)
-        return {'partNumber': number, 'itemId': number, 'change': change, 'files': files, 'handover': handover}
+
+    def check_out(self, part_number):
+        state = self._load()
+        state['checked_out'][part_number] = _now()
+        self._save(state)
 
     def _newest(self, part_number):
         ups = [u for u in self._load()['uploads'] if u['part_number'] == part_number]
