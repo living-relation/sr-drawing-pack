@@ -38,7 +38,7 @@ def default_tol():
 # Block tolerance box: 92 mm wide, full title-block height (52 mm); text starts 9 mm below its top.
 TOL_W = 92.0
 TOL_H = 2.2
-TOL_TOP = 43.0
+TOL_TOP = 36.0    # the rows start this far above the bottom of their box, which ends at the projection box (ADR-218)
 TOL_HMIN = 2.0    # a row a little too long prints this small before it is wrapped (ADR-168)
 
 
@@ -301,7 +301,8 @@ def draw_frame(sh, info, sheet_no, n_sheets, width=None, height=None, zones=(8, 
     if template.get('width') != width or template.get('height') != height:
         template = dict(template, width=width, height=height)
     draw_template(sh, template, info, sheet_no, n_sheets)
-    title_boxes = [b for b in template.get('boxes') or [] if b.get('field') != 'tol']
+    from .formats import _in_tol_block
+    title_boxes = [b for b in template.get('boxes') or [] if not _in_tol_block(template, b)]
     if title_boxes and (info.get('draft') or info.get('stamp')):
         x0 = min(float(b['x']) for b in title_boxes)
         x1 = max(float(b['x']) + float(b['w']) for b in title_boxes)
@@ -504,8 +505,9 @@ def draw_out_of_date(sh, el, caption, text):
 ARROW_L = 3.0
 ARROW_W = 1.0
 DIM_TEXT_H = 2.5
-DIM_GAP = 1.0
-DIM_EXT = 1.5
+DIM_GAP = 1.0       # an extension line starts this far from the edge it measures (handbuilt-cad `dwg.EXT_GAP`) ...
+DIM_EXT = 1.0       # ... and ends this far past the arrow (`dwg.EXT_OVER`)
+DIM_TEXT_GAP = 1.0  # the dimension line stops this far before and after its value (`dwg.TEXT_GAP`)
 
 
 def _arrow(sh, tip, ux, uy):
@@ -515,12 +517,25 @@ def _arrow(sh, tip, ux, uy):
     sh.tri([tip, (bx + px, by + py), (bx - px, by - py)])
 
 
-def draw_dimension(sh, el, text, basic=None):
-    """Linear dimension: extension lines, dimension line with arrows, text.
+def dim_text_size(text):
+    """(width, height) of a dimension's text block on the sheet: a tolerance or the engineer's own line under the
+    value is part of it (handbuilt-cad `dwg.dim_text_box`)."""
+    from .font import text_width_mm
+    lines = str(text).split('\n')
+    return max(text_width_mm(t, DIM_TEXT_H) for t in lines), len(lines) * DIM_TEXT_H * 1.6
+
+
+def dimension_layout(el, text):
+    """Where a linear dimension's parts go (ADR-218, handbuilt-cad DRAWING-RULES 62, `dwg.dim_lin`; Daniel
+    2026-12-22: "center on the dimension line. break the line under and just next to the value").
+
+    {'a', 'b': the dimension line's ends, 'u': its direction, 'ext': [(from, to)] extension lines, 'text': the middle
+    of the text block, 'size': its (width, height), 'inside': the value is between the arrows, 'gap': half the break
+    in the line}. The text is level in every direction and sits in the middle of the line; a value too long for its
+    line goes just past the far end, with the arrows outside.
 
     orient 'h' measures x, 'v' measures y, 'aligned' measures along the points.
     offset moves the dimension line off the points (mm, + is up / left of the line).
-    basic: the value to box, without the engineer's own text round it.
     """
     x1, y1, x2, y2 = (float(el[k]) for k in ('x1', 'y1', 'x2', 'y2'))
     off = float(el.get('offset') or 10.0)
@@ -528,48 +543,79 @@ def draw_dimension(sh, el, text, basic=None):
     if orient == 'h':
         ly = max(y1, y2) + off if off >= 0 else min(y1, y2) + off
         a, b = (x1, ly), (x2, ly)
-        ext = [((x1, y1), a), ((x2, y2), b)]
     elif orient == 'v':
         lx = min(x1, x2) - off if off >= 0 else max(x1, x2) - off
         a, b = (lx, y1), (lx, y2)
-        ext = [((x1, y1), a), ((x2, y2), b)]
     else:
         dx, dy = x2 - x1, y2 - y1
         L = math.hypot(dx, dy) or 1.0
         nx, ny = -dy / L, dx / L
         a = (x1 + nx * off, y1 + ny * off)
         b = (x2 + nx * off, y2 + ny * off)
-        ext = [((x1, y1), a), ((x2, y2), b)]
-    for (p, q) in ext:
+    ext = []
+    for p, q in (((x1, y1), a), ((x2, y2), b)):
         vx, vy = q[0] - p[0], q[1] - p[1]
         d = math.hypot(vx, vy)
         if d > DIM_GAP:
             ux, uy = vx / d, vy / d
-            sh.line((p[0] + ux * DIM_GAP, p[1] + uy * DIM_GAP), (q[0] + ux * DIM_EXT, q[1] + uy * DIM_EXT), 'dim')
-    sh.line(a, b, 'dim')
-    L = math.hypot(b[0] - a[0], b[1] - a[1]) or 1.0
-    ux, uy = (b[0] - a[0]) / L, (b[1] - a[1]) / L
-    _arrow(sh, a, -ux, -uy)
-    _arrow(sh, b, ux, uy)
-    ang = math.degrees(math.atan2(uy, ux))
-    if ang > 90.01 or ang < -89.99:
-        ang += 180.0
-    if ang > 180:
-        ang -= 360
-    mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
-    nlines = text.count('\n') + 1
-    lift = 1.0 + (DIM_TEXT_H * 1.6 * (nlines - 1)) / 2.0 + DIM_TEXT_H / 2.0
-    rad = math.radians(ang)
-    tx, ty = mx - math.sin(rad) * lift, my + math.cos(rad) * lift
-    sh.txt(tx, ty, text, h=DIM_TEXT_H, rot=round(ang, 3) if abs(ang) > 0.01 else 0, bg=False)
+            ext.append(((p[0] + ux * DIM_GAP, p[1] + uy * DIM_GAP), (q[0] + ux * DIM_EXT, q[1] + uy * DIM_EXT)))
+    if b[0] < a[0] - 1e-9 or (abs(b[0] - a[0]) <= 1e-9 and b[1] < a[1]):
+        a, b = b, a             # left to right, or upward: a value that does not fit goes right of or above the line
+    L = math.hypot(b[0] - a[0], b[1] - a[1])
+    ux, uy = ((b[0] - a[0]) / L, (b[1] - a[1]) / L) if L > 1e-9 else (1.0, 0.0)
+    w, tall = dim_text_size(text)
+    # how far the level text block reaches along the line from its middle
+    half = min(w / 2.0 / abs(ux) if abs(ux) > 1e-9 else 1e9, tall / 2.0 / abs(uy) if abs(uy) > 1e-9 else 1e9)
+    inside = L >= 2.0 * half + 2.0 * DIM_TEXT_GAP + 2.0 * ARROW_L + 1.0
+    if inside:
+        at = ((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0)
+    else:
+        reach = 4.0 + 2.0 * DIM_TEXT_GAP + half
+        at = (b[0] + ux * reach, b[1] + uy * reach)
+    return {'a': a, 'b': b, 'u': (ux, uy), 'ext': ext, 'text': at, 'size': (w, tall), 'inside': inside,
+            'gap': half + DIM_TEXT_GAP, 'length': L}
+
+
+def dimension_text_box(el, text, pad=0.0):
+    """(x0, y0, x1, y1) of a linear dimension's text on the sheet."""
+    lay = dimension_layout(el, text)
+    (x, y), (w, tall) = lay['text'], lay['size']
+    return (x - w / 2.0 - pad, y - tall / 2.0 - pad, x + w / 2.0 + pad, y + tall / 2.0 + pad)
+
+
+def draw_dimension(sh, el, text, basic=None):
+    """Linear dimension: extension lines, the dimension line with its arrows, and the value in the middle of the
+    line, which is broken round it (dimension_layout).
+    basic: the value to box, without the engineer's own text round it.
+    """
+    lay = dimension_layout(el, text)
+    a, b, (ux, uy) = lay['a'], lay['b'], lay['u']
+    for p, q in lay['ext']:
+        sh.line(p, q, 'dim')
+    tx, ty = lay['text']
+    if lay['inside']:
+        g = lay['gap']
+        mx, my = (a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0
+        sh.line(a, (mx - ux * g, my - uy * g), 'dim')
+        sh.line((mx + ux * g, my + uy * g), b, 'dim')
+        _arrow(sh, a, -ux, -uy)
+        _arrow(sh, b, ux, uy)
+    else:
+        # too short for its value: the arrows outside, pointing in, and the value just past the far end
+        sh.line((a[0] - ux * 7.0, a[1] - uy * 7.0), a, 'dim')
+        sh.line(b, (b[0] + ux * (4.0 + DIM_TEXT_GAP), b[1] + uy * (4.0 + DIM_TEXT_GAP)), 'dim')
+        if lay['length'] > 2.0 * ARROW_L:
+            sh.line(a, b, 'dim')
+        _arrow(sh, a, ux, uy)
+        _arrow(sh, b, -ux, -uy)
+    sh.txt(tx, ty, text, h=DIM_TEXT_H, bg=False)
     if basic:
+        nlines = text.count('\n') + 1
         x0, x1, w = _boxed_part(text, basic)
         up = DIM_TEXT_H * 1.6 * (nlines - 1) / 2.0      # the value is on the first line
         hh = DIM_TEXT_H / 2 + 0.8
-        c, s_ = math.cos(rad), math.sin(rad)
-        pts = [(tx + c * px - s_ * py, ty + s_ * px + c * py)
-               for px, py in ((x0 - w / 2, up - hh), (x1 - w / 2, up - hh), (x1 - w / 2, up + hh), (x0 - w / 2, up + hh))]
-        sh.pl(pts, 'thin', closed=True)
+        sh.pl([(tx + x0 - w / 2, ty + up - hh), (tx + x1 - w / 2, ty + up - hh), (tx + x1 - w / 2, ty + up + hh),
+               (tx + x0 - w / 2, ty + up + hh)], 'thin', closed=True)
 
 
 def _boxed_part(text, value):

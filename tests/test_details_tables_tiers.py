@@ -29,54 +29,24 @@ def _texts(doc, n=0):
 # --- block tolerance tiers -------------------------------------------------
 
 def test_default_tiers_by_units():
-    # Inch rows have as many decimals as their X type (Daniel 2026-12-14); metric prints ISO 2768-1 instead of mm
-    # rows (ADR-150, handbuilt-cad 2026-12-16): m for machined parts and assemblies, c for printed parts.
-    assert A.block_tiers({'units': 'mm'}) == []
+    # Rows by decimals in both units, with the values of the way the part is made (ADR-218; test_process_blocks.py).
+    assert [t['decimals'] for t in A.block_tiers({'units': 'mm'})] == [1, 2]
     assert [t['decimals'] for t in A.block_tiers({'units': 'in'})] == [1, 2, 3]
     assert A.block_tiers({}) == []   # unit unknown: no rows, no guess shown
     mm = A.block_text({'units': 'mm'})
-    # ISO 2768-1 tables 1 to 3, class m, printed in full (ADR-155)
-    assert mm.splitlines() == ['DIMENSIONS ARE IN MILLIMETERS', 'GENERAL TOLERANCES ISO 2768-m:',
-                               '  0.5-3 ±0.1  >3-6 ±0.1  >6-30 ±0.2', '  >30-120 ±0.3  >120-400 ±0.5  >400-1000 ±0.8',
-                               "ANGLES: ≤10 ±1°  >10-50 ±30'  >50-120 ±20'", "  >120-400 ±10'  >400 ±5'",
-                               'RADII, CHAMFERS: 0.5-3 ±0.2  >3-6 ±0.5  >6 ±1.0', 'INTERPRET PER ASME Y14.5-2018']
-    coarse = A.block_text({'units': 'mm', 'part_type': 'print_mjf'})
-    assert '>400-1000 ±2.0' in coarse and "≤10 ±1°30'" in coarse and '>6 ±2.0' in coarse
-    from sheet2d.canvas import tol_lines, tol_max_lines
-    for text in (mm, coarse):   # every row fits the box as written, no wrapping
+    from sheet2d.canvas import TOL_H, tol_height, tol_lines, tol_max_lines
+    for text in (mm, A.block_text({'units': 'in', 'process': 'WIRE HARNESS'})):   # every row fits the box as written
         assert tol_lines(text) == text.split('\n') and len(text.split('\n')) <= tol_max_lines()
-    assert 'ISO 2768-m' in A.block_text({'units': 'mm', 'part_type': 'assembly'})
-    assert 'ISO 2768-c' in A.block_text({'units': 'mm', 'part_type': 'print_mjf'})
-    assert 'ISO 2768-c' in A.block_text({'units': 'mm', 'part_type': 'print_fff'})
-    assert 'ISO 2768-c' in A.block_text({'units': 'mm', 'part_type': 'printed'})   # pre-ADR-109 pick
-    assert 'ISO 2768-m' in A.block_text({'units': 'mm', 'part_type': 'router'})
-    for note, cls in (('PROCESS: MJF, PA12', 'c'), ('PROCESS: 3D printed', 'c'), ('PROCESS: 5-AXIS MACHINED', 'm')):
-        assert 'ISO 2768-' + cls in A.block_text({'units': 'mm', 'process': note, 'part_type': 'print_mjf'})   # ADR-166
-    # An inch drawing of a printed part prints the same class c rows in inches (ADR-168, handbuilt-cad 0080).
-    printed = {'units': 'in', 'part_type': 'print_mjf'}
-    inch = A.block_text(printed)
-    assert inch.splitlines() == [
-        'DIMENSIONS ARE IN INCHES', 'GENERAL TOLERANCES ISO 2768-c (IN INCHES):',
-        '  .02-.12 \u00b1.008  >.12-.24 \u00b1.012  >.24-1.18 \u00b1.020',
-        '  >1.18-4.72 \u00b1.031  >4.72-15.75 \u00b1.047  >15.75-39.37 \u00b1.079',
-        "ANGLES: \u2264.39 \u00b11\u00b030'  >.39-1.97 \u00b11\u00b0  >1.97-4.72 \u00b130'",
-        "  >4.72-15.75 \u00b115'  >15.75 \u00b110'",
-        'RADII, CHAMFERS: .02-.12 \u00b1.016  >.12-.24 \u00b1.039  >.24 \u00b1.079', 'INTERPRET PER ASME Y14.5-2018']
-    from sheet2d.canvas import TOL_H, TOL_HMIN, TOL_W, tol_height
-    from sheet2d.font import text_width_mm
-    h = tol_height(inch)
-    assert TOL_HMIN <= h < TOL_H and tol_height(mm) == TOL_H
-    assert tol_lines(inch) == inch.split('\n')
-    assert max(text_width_mm(line, h) for line in inch.split('\n')) <= TOL_W - 4.0 + 1e-6
-    assert A.block_text({'units': 'in', 'process': 'PROCESS: MJF, PA12'}) == inch      # the process note decides (ADR-166)
-    assert '.XXX' in A.block_text(dict(printed, process='PROCESS: 5-AXIS MACHINED'))
-    assert A.block_tiers(printed) == [] and A.block_value(printed, 3) is None
-    assert A.tol_units(inch) == {'in'} and not A.tol_units_mismatch(dict(printed, tol=inch))
-    assert A.tol_units(inch + ' MM') == {'in', 'mm'}
-    assert '.XXX' in A.block_text({'units': 'in', 'part_type': 'router'})
-    assert '.XXX' in A.block_text(dict(printed, tol_tiers=[{'decimals': 3, 'value': 0.005}]))   # the engineer's own rows
-    own = A.block_text({'units': 'mm', 'tol_angle': 2})   # an angle the engineer set replaces the ISO angle rows
-    assert 'ANGLES \u00b12\u00b0' in own and 'ANGLES:' not in own
+        assert tol_height(text) == TOL_H
+    printed = {'units': 'in', 'part_type': 'print_mjf'}       # a pick kept in drawings made before the process note
+    assert A.block_text(printed) == A.block_text({'units': 'in', 'process': 'PROCESS: MJF, PA12'})
+    assert A.block_value(dict(printed, process='PROCESS: 5-AXIS MACHINED'), 3) == .005      # the process note decides
+    assert A.block_value(printed, 3) == .01 and A.tol_units(A.block_text(printed)) == {'in'}
+    assert A.tol_units('GENERAL TOLERANCES ISO 2768-c (IN INCHES):') == {'in'}       # an engineer's own text may name it
+    assert A.tol_units(A.block_text(printed) + ' MM') == {'in', 'mm'}
+    assert '\u00b1.005' in A.block_text(dict(printed, tol_tiers=[{'decimals': 3, 'value': 0.005}]))   # the engineer's own rows
+    own = A.block_text({'units': 'mm', 'tol_angle': 2})
+    assert 'ANGLES \u00b12\u00b0' in own
     none = A.block_text({}).split('\n')          # no unit read: handbuilt-cad's lines, never guessed (ADR-164)
     assert none[0] == 'UNITS NOT SET: SEE MODEL' and none[-1] == 'INTERPRET PER ASME Y14.5-2018'
     assert 'SURFACE FINISH' not in mm + A.block_text({'units': 'in'})
@@ -116,7 +86,7 @@ def test_tiers_are_configurable_and_print_in_the_title_block():
     with pytest.raises(ValueError):
         _go(doc, 'set_tolerance_tiers', tiers=[{'decimals': 1, 'value': 0.1}, {'decimals': 1, 'value': 0.2}])
     doc, res = _go(doc, 'set_tolerance_tiers', clear=True)
-    assert res['tiers'] == [] and 'ISO 2768-m' in res['text']   # _base is metric: back to ISO 2768 (ADR-150)
+    assert [t['decimals'] for t in res['tiers']] == [1, 2] and 'X.X   \u00b10.25' in res['text']   # back to the process's rows
 
 
 def test_size_has_its_own_box():

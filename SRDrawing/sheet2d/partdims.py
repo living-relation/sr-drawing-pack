@@ -15,6 +15,7 @@ lines at each render, so nothing here can go stale. Plain Python; `vieweng.holes
 """
 import math
 
+from .canvas import DIM_GAP
 from .features import DIA, hole_note, holes_in_view, num
 from .font import text_width_mm
 
@@ -327,7 +328,7 @@ def _draw_row(sh, axis, box, base, items, scale, units):
     for item, c, pos in zip(items, where, spread(where, ORD_STEP)):
         text = ' '.join(t for t in reversed(_row_text(item, units)) if t)
         wide = text_width_mm(text, ORD_H)
-        pts = [(c, edge - 1.2), (c, at + 5.0), (pos, at + 1.5), (pos, at)]
+        pts = [(c, edge - DIM_GAP), (c, at + 5.0), (pos, at + 1.5), (pos, at)]
         half = ORD_STEP / 2
         if axis == 'v':
             sh.pl([(p[1], p[0]) for p in pts], 'dim')

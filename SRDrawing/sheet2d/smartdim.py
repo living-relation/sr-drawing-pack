@@ -539,23 +539,8 @@ def text_box(doc, sheet, el):
         ax = float(el.get('x1', tx))
         right = (tx >= ax) if m == 'chamfer' else (tx - ax >= 0)
         return (tx, ty, tx + w + 2.0, ty + tall) if right else (tx - w - 2.0, ty, tx, ty + tall)
-    x1, y1, x2, y2 = (float(el[k]) for k in ('x1', 'y1', 'x2', 'y2'))
-    off = float(el.get('offset') or 10.0)
-    orient = el.get('orient') or 'aligned'
-    if orient == 'h':
-        ly = max(y1, y2) + off if off >= 0 else min(y1, y2) + off
-        mx = (x1 + x2) / 2.0
-        return (mx - w / 2.0 - 1.0, ly - 0.5, mx + w / 2.0 + 1.0, ly + tall + 0.5)
-    if orient == 'v':
-        lx = min(x1, x2) - off if off >= 0 else max(x1, x2) - off
-        my = (y1 + y2) / 2.0
-        return (lx - tall - 0.5, my - w / 2.0 - 1.0, lx + 0.5, my + w / 2.0 + 1.0)
-    dx, dy = x2 - x1, y2 - y1
-    L = math.hypot(dx, dy) or 1.0
-    nx, ny = -dy / L, dx / L
-    mx, my = (x1 + x2) / 2.0 + nx * off, (y1 + y2) / 2.0 + ny * off
-    half = max(w / 2.0 + 1.0, tall)
-    return (mx - half, my - half, mx + half, my + half)
+    from .canvas import dimension_text_box
+    return dimension_text_box(el, text, pad=1.0)
 
 
 def cmd_move_annotation(doc, args):

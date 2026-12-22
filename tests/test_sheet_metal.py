@@ -10,6 +10,7 @@ import pytest
 from sheet2d import flatsheet as FS
 from sheet2d import gauges as G
 from sheet2d import sheetmetal as SM
+from sheet2d.annotate import block_text, block_tiers
 from sheet2d.commands import execute
 from sheet2d.model import DrawingDocument
 from sheet_metal_sample import BA, D, IN, LF, R, T, XT, YT, drawing, facts
@@ -189,7 +190,7 @@ def test_a_changed_model_asks_about_new_problems_again():
 # ---------------------------------------------------------------- what prints
 def test_as_modeled_prints_no_tolerances_and_never_reaches_the_vault():
     doc = drawing(reliefs=False, answers={'cut': 'laser', 'mode': 'override'})
-    assert SM.tol_text(doc['properties']) == G.NO_TOL_TEXT
+    assert block_text(doc['properties']) == G.NO_TOL_TEXT and block_tiers(doc['properties']) == []
     assert SM.OVERRIDE_NOTE in SM.part_notes(doc['properties'])
     assert SM.stamp(doc['properties']) is None
     assert 'as-modeled' in SM.release_problems(doc['properties'])[0]
@@ -377,3 +378,13 @@ def test_page_has_the_panel_and_the_question_box():
         html = handle.read()
     for ident in ('sheet-metal', 'sm-answers', 'sm-problems', 'sm-ask', 'sm-notes', 'sm-dialog', 'sm-choices', 'sm-ok'):
         assert 'id="%s"' % ident in html
+
+
+def test_the_tolerance_block_is_the_simple_one_with_the_cut_and_the_press_brake():
+    # handbuilt-cad DRAWING-RULES 77 (ADR-218): each row the looser of the cut and the brake; no rows by feature.
+    rows = block_text(drawing()['properties']).split('\n')
+    assert rows == ['DIMENSIONS ARE IN INCHES', 'TOLERANCES:', '  .X    \u00b1.1', '  .XX   \u00b1.02', '  .XXX  \u00b1.015',
+                    '  ANGLES \u00b11\u00b0', 'INTERPRET PER ASME Y14.5-2018']
+    assert '  .XXX  \u00b1.030' in block_text(drawing(answers={'cut': 'plasma'})['properties'])
+    assert block_text(drawing('mm')['properties']).split('\n')[2:4] == ['  X.X   \u00b10.5', '  X.XX  \u00b10.4']
+    assert 'ANGLES \u00b12\u00b0' in block_text(drawing()['properties'] | {'tol_angle': 2})
