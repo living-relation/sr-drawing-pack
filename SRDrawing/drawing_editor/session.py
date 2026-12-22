@@ -114,7 +114,7 @@ class Session(object):
     def _take_context(self):
         """The model and record that belong to the drawing just opened (self.path, self.doc): the Fusion read when it is
         this design's, else the record kept beside the file (Open from vault), else none. Never another drawing's:
-        Save to vault would send that model with this drawing (ADR-170)."""
+        Save to vault would send that model with this drawing (ADR-173)."""
         from srdp_lifecycle.flow import load_work
         if not self.model_read and not self.work:
             return                                              # started on a plain STEP or sample: nothing to mix up
@@ -125,7 +125,7 @@ class Session(object):
         self._item_kind = None
 
     def new_read(self, folder, path):
-        """SR Drawing was clicked again on this drawing's design (ADR-170): take the new Fusion read, keep the drawing with
+        """SR Drawing was clicked again on this drawing's design (ADR-173): take the new Fusion read, keep the drawing with
         its unsaved work and undo. False when this editor has another drawing open by now."""
         from srdp_lifecycle.flow import load_work
         work = load_work(folder)
@@ -144,7 +144,7 @@ class Session(object):
         self.start_features()
 
     def _remember(self, **changes):
-        """Where this design's drawing is now, for the next click on SR Drawing (ADR-170)."""
+        """Where this design's drawing is now, for the next click on SR Drawing (ADR-173)."""
         from generate_sheet import design_id
         from srdp_lifecycle import existing
         if not self.path or not docio.is_srdrawing(self.path):
@@ -930,7 +930,7 @@ class Session(object):
         self.out_dir = res['work']
         self.source = opened['source']
         self.doc = opened['document']
-        self._take_context()      # the design is open in Fusion: its model now, not the vault's older copy (ADR-170)
+        self._take_context()      # the design is open in Fusion: its model now, not the vault's older copy (ADR-173)
         self._open_doc(opened['document'])
         self._follow_model()
         self._remember(vault_sha256=vault_client.sha256_file(self.path))
@@ -1076,7 +1076,7 @@ class Session(object):
 
     def model_changed(self, bytes_only=False):
         """True when the model the editor has is not the one the views were drawn from. A STEP Fusion wrote again from an
-        unchanged model has other bytes (the time is in it) but the same geometry, so it does not count (ADR-170)."""
+        unchanged model has other bytes (the time is in it) but the same geometry, so it does not count (ADR-173)."""
         recorded = (self.source or {}).get('step_sha256')
         if self.step is None or not recorded or not os.path.isfile(self.step):
             return False

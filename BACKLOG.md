@@ -231,8 +231,8 @@
 - 2026-12-12 (Daniel, IAP side): Read-only users can download every vault file of a released item; check sparkCAD allows it for every file role (the editor side is ADR-130).
 - [closed 2026-12-12] (BOM code check) K1 / N4 cell editing: replaced by ADR-134 (all cells locked except MFR P/N, with * and Reset to linked).
 - [closed 2026-12-12] (BOM code check) SPEC step 8 for the BOM: built in ADR-134 (refresh on open beside a Fusion read of the same design, flags, check_fingerprint now used).
-- [closed 2026-12-22] (ADR-134) SPEC step 8, a click opens the existing drawing: built in ADR-170.
-- [closed 2026-12-22] (ADR-134) Open from vault paired a new BOM with the old STEP: fixed in ADR-170.
+- [closed 2026-12-22] (ADR-134) SPEC step 8, a click opens the existing drawing: built in ADR-173.
+- [closed 2026-12-22] (ADR-134) Open from vault paired a new BOM with the old STEP: fixed in ADR-173.
 - 2026-12-12 (ADR-134): no MFR property exists in Fusion (ADR-088); if Spark adds one (component attribute), read it in `lifecycle_fusion._record` as `mfr_pn` and let it win over the bought-part number in `part_numbers.bom_cells`.
 - [closed 2026-12-12] (Daniel X6a) dimensions tied to the model, smart dimension tool, ISO hole notes, units from the model with alternate units, views updated in place on a model change: built in ADR-135.
 - 2026-12-12 (ADR-135): smart dimension follow-ups: [angles closed 2026-12-13, ADR-137] ordinate and baseline sets, per-dimension tolerance editing in the Dimensions panel, a dimension between two views' features (refused today: picks must be on one view).
@@ -273,7 +273,7 @@
 - 2026-12-21 (F6a, Daniel): the doc control build list starts now, sparkCAD items first (built in the Internal Apps Platform repo). E8a (Daniel): one universal "Part" type, the process goes in the drawing notes, one shop-files question before Submit; being built, needs its own ADR.
 - 2026-12-21 (ADR-165): sharp detail views are slow on big parts (AOI front connectors 31 s on the cloud box: 6 parts meshed at the detail's fine mesh). Mesh only the faces under the window (prototype 3.2 s) once the small-part, hardware and thread rules work on faces; and draw details in the background like the Model views panel so placing one never blocks the editor. Re-time on an engineer PC.
 - 2026-12-21 (ADR-165): a detail of an exploded view does not show the explode lines inside its circle.
-- 2026-12-22 (ADR-170): Later: a way to start a drawing over from the model. A click now opens the existing drawing once somebody worked on it, so a full new layout needs the old file moved away first.
+- 2026-12-22 (ADR-173): Later: a way to start a drawing over from the model. A click now opens the existing drawing once somebody worked on it, so a full new layout needs the old file moved away first.
 - 2026-12-21 (release gate, Daniel): before the move to production, tell Daniel what this repo still needs from handbuilt-cad, so he picks: pull those pieces in here, or move a copy of handbuilt-cad along. Checked 2026-12-21:
   - Nothing an engineer runs needs it. The four add-ins, `tests/` and `tools/` import nothing from it. Already ported: title block, rev letters, log and markers, tolerance blocks, first-draft layout, part dimensions, hole callouts, sheet metal, weldments, printed-part rows.
   - Still needed by agents: `drawing/DRAWING-RULES.md` (the template's source while handbuilt-cad leads; `.claude/rules/drawing-style.md` points to it), `tools/app-lock/app-lock.ps1` (the Fusion lock for live tests, AGENTS.md), and the primary-source-spec-check skill (AGENTS.md).

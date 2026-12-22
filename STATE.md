@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: df5795b
-Updated: 2026-12-22 -- Claude Code: clicking SR Drawing opens the drawing a design already has and keeps unsaved work (ADR-170); live sheet metal read passed (ADR-158)
+Updated: 2026-12-22 -- Claude Code: clicking SR Drawing opens the drawing a design already has and keeps unsaved work (ADR-173); live sheet metal read passed (ADR-158)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -10,8 +10,8 @@ Updated: 2026-12-22 -- Claude Code: clicking SR Drawing opens the drawing a desi
   (ADR-102, ADR-107) and runs a pinned engine release (ADR-103), v0.2.0 on staging.
 - On main: sheet metal, part Dimensions and weldment drawings from the HB template (ADR-158, 160, 161), SR Tools updates itself
   when Fusion closes (ADR-159), Save to vault browses for files (ADR-162), the new editor screen (ADR-163), one template with HB (ADR-164).
-- Work branch: sharp details (ADR-165), smaller centre marks (ADR-167), inch block for printed parts (ADR-168), one universal Part with a process note (ADR-166), SR Drawing renames the Fusion design and the engineer approves (ADR-169), a click opens the design's existing drawing (ADR-170). Next: views drawn in the background.
-- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-170; SparkCAD system map (Build plan, Phase 1)
+- Work branch: sharp details (ADR-165), smaller centre marks (ADR-167), inch block for printed parts (ADR-168), one universal Part with a process note (ADR-166), SR Drawing renames the Fusion design and the engineer approves (ADR-169), a click opens the design's existing drawing (ADR-173). Next: views drawn in the background.
+- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-173; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
 - Status: NONE
@@ -24,7 +24,7 @@ Updated: 2026-12-22 -- Claude Code: clicking SR Drawing opens the drawing a desi
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: generated
-- Latest_ADR: ADR-170 (existing drawing), ADR-169 (rename in Fusion), ADR-168 (inch block for printed parts), ADR-167 (centre marks)
+- Latest_ADR: ADR-173 (existing drawing), ADR-169 (rename in Fusion), ADR-168 (inch block for printed parts), ADR-167 (centre marks)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id da07757c9623
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8

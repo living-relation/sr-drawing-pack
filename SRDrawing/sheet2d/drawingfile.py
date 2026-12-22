@@ -160,7 +160,7 @@ def file_dict(document, step_sha256=None, step_name=None, model_sha256=None):
         'format': FORMAT,
         'version': VERSION,
         'source': dict({'step_name': step_name, 'step_sha256': step_sha256},
-                       **({'model_sha256': model_sha256} if model_sha256 else {})),     # ADR-170
+                       **({'model_sha256': model_sha256} if model_sha256 else {})),     # ADR-173
         'document': doc,
     })
     out['views'] = views

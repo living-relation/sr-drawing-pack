@@ -1,4 +1,4 @@
-"""SPEC step 8 (ADR-170): clicking SR Drawing on a design that already has a drawing opens that drawing with the new
+"""SPEC step 8 (ADR-173): clicking SR Drawing on a design that already has a drawing opens that drawing with the new
 model beside it, instead of making a new one. Unsaved work is kept, and Save to vault never pairs two models."""
 import json
 import os

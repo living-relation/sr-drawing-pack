@@ -75,7 +75,7 @@ class PageWatch(object):
         self._open = 0
         self._closed_at = clock()
         self._seen = False
-        self.moved = 0          # SR Drawing was clicked again: the drawing goes on in a new page (ADR-170)
+        self.moved = 0          # SR Drawing was clicked again: the drawing goes on in a new page (ADR-173)
 
     def opened(self):
         with self._lock:
@@ -209,7 +209,7 @@ def _handler(ses, lock, page, token=None):
                 page.closed()
 
         def _new_read(self, body):
-            """The SR Drawing button hands over a new Fusion read of the drawing open here (ADR-170). Only the add-in on
+            """The SR Drawing button hands over a new Fusion read of the drawing open here (ADR-173). Only the add-in on
             this PC knows the token."""
             if not token or not hmac.compare_digest(str(body.get('token') or ''), token):
                 return self._send(403, {'error': 'not allowed'})

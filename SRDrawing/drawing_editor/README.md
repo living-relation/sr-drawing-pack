@@ -62,7 +62,7 @@ Help text goes in a tooltip, not a paragraph.
 - **Model changed** (ADR-135): opened with a newer model, the editor shows **Update views**: every view is drawn
   again where it stands, notes follow their edges, and any whose edge is gone is outlined orange and listed under
   Drawing checks; Save to vault waits until each is picked again or deleted.
-- **The design's one drawing** (ADR-170): the SR Drawing button opens the drawing a design already has with the new model
+- **The design's one drawing** (ADR-173): the SR Drawing button opens the drawing a design already has with the new model
   beside it. The editor that has it open takes the model itself (`POST /api/new-read`, with the token the editor wrote
   into the drawing folder's `link.json`), keeps unsaved work, and the page opens again; the older page says so.
 - **Exploded views** (ADR-123, under the Model views panel): with the model, the engine writes its copy of the STEP

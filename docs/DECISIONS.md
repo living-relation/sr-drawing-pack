@@ -3017,7 +3017,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_rename_in_fusion.py`.
 - Reopen if: Fusion links files by name, or the suggested descriptions are mostly retyped.
 
-## ADR-170: Clicking SR Drawing opens the drawing a design already has (2026-12-22, SPEC step 8, Daniel)
+## ADR-173: Clicking SR Drawing opens the drawing a design already has (2026-12-22, SPEC step 8, Daniel)
 - Status: Accepted. Built: `srdp_lifecycle/existing.py`, `generate_sheet.open_existing`, `Session._take_context`,
   `Session.new_read`, `HttpVault.find_drawing`, `/api/new-read`.
 - Context: every click made a new drawing, so edits were lost to a second file. After Open from vault the BOM followed Fusion

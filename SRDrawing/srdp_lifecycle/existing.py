@@ -1,4 +1,4 @@
-"""Which drawing a design already has (SPEC step 8, ADR-170): the file on this PC and the newest one in sparkCAD.
+"""Which drawing a design already has (SPEC step 8, ADR-173): the file on this PC and the newest one in sparkCAD.
 
 Each design has one folder, <settings>/drawings/<part number, or the Fusion file's id while it has no number>/. A new
 drawing is made in it, and `link.json` in it says where the drawing was last saved, which sparkCAD copy it matches and

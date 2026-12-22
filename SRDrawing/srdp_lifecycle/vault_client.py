@@ -343,7 +343,7 @@ class HttpVault(object):
 
     def find_drawing(self, part_number):
         """The newest editable drawing sparkCAD holds for a part number (its open change, else the released rev), without
-        checking anything out (ADR-170, IAP scad_bundles): {'name', 'path', 'sha256', 'by', 'held_by'}. None when the
+        checking anything out (ADR-173, IAP scad_bundles): {'name', 'path', 'sha256', 'by', 'held_by'}. None when the
         vault has no such item or no editable drawing. held_by: who has it checked out, '' when free or yours."""
         number = (part_number or '').strip().upper()
         answer = self._rpc('scad_bundles', {'p_query': number})

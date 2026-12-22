@@ -393,7 +393,7 @@ def model_titles(out_dir):
 
 
 def follow_titles(doc, titles):
-    """Title fields that still say what the model said last time follow the model (ADR-170); a field the engineer typed
+    """Title fields that still say what the model said last time follow the model (ADR-173); a field the engineer typed
     over stays. Returns the drawing (the same one when nothing changed)."""
     props = doc.get('properties') or {}
     before = props.get('from_model') or {}
@@ -424,7 +424,7 @@ def write_outputs(out_dir, doc):
     from srdp_lifecycle import existing
     from srdp_lifecycle.vault_client import sha256_file
     homes = existing.folders(props.get('pn'), design_id(out_dir))
-    home = homes[0] if homes else out_dir       # ADR-170: a design's drawing has a lasting place of its own
+    home = homes[0] if homes else out_dir       # ADR-173: a design's drawing has a lasting place of its own
     os.makedirs(home, exist_ok=True)
     path = os.path.join(home, file_name(props.get('pn'), props.get('title') or 'DRAWING'))
     step = ((load_work(out_dir) or {}).get('step')) or None
@@ -490,7 +490,7 @@ def signed_in_client():
 
 
 def open_existing(out_dir, popen=None, client=None, sign_in=None):
-    """SPEC step 8 (ADR-170): the design already has a drawing, so open that one with this Fusion read beside it. An
+    """SPEC step 8 (ADR-173): the design already has a drawing, so open that one with this Fusion read beside it. An
     editor that has it open takes the read itself, unsaved work and all. None when there is no drawing yet."""
     from srdp_lifecycle import existing
     number, design = drawing_number(out_dir), design_id(out_dir)
