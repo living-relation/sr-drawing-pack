@@ -41,7 +41,7 @@ question: attached (add them with **Add file**, any kind), coming later, or not 
 **Save to vault**. After a save sparkCAD opens in the browser on that
 item (ADR-170): check it in there, then submit it. **Open in sparkCAD** in the window opens it again.
 
-**Check it out first (ADR-200).** The first save of a new part works right away, and the part stays checked out to you. After
+**Check it out first (ADR-202).** The first save of a new part works right away, and the part stays checked out to you. After
 that a save goes in only while the part is checked out to you. In sparkCAD, press **Start a change** on a released part (that
 checks it out to you) or **Check out** on one that is already under change. Save to vault never does either by itself: it says
 what is missing and opens the part in sparkCAD. The same goes for each part saved along with an assembly. A save keeps the
@@ -74,7 +74,7 @@ file (`.srdrawing`) is always sent, so the item can be opened again.
 ## Open from vault (in the editor)
 
 To change a drawing already in sparkCAD, press **Open from vault…** beside Open, type its part number (for example
-PRT-0017). Check it out in sparkCAD first (ADR-200); otherwise the editor says so and opens it in sparkCAD. It also
+PRT-0017). Check it out in sparkCAD first (ADR-202); otherwise the editor says so and opens it in sparkCAD. It also
 refuses an obsolete item, or one never saved from SR Drawing (open its design in Fusion and click SR Drawing instead). The editor downloads the drawing file and the STEP it was drawn
 from into `vault-work\<part number>` in the settings folder (an older copy there is kept as `.old-<time>`), checks
 both against sparkCAD's SHA-256, and opens the drawing. Edit, then **Save to vault**: only changed files go up and

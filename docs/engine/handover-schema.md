@@ -23,6 +23,7 @@ design name; such a record is a draft and cannot be saved to the vault (ADR-058)
 | `draft_reasons` | list of strings | Why it is a draft: `item has no vault part number`, `a made child has no vault part number` |
 | `render_mode` | string | `Exact Lines` or `Quick Look` (ADR-052), from the add-in settings (`lifecycle.json`) |
 | `step_sha256` | string | sha256 of the STEP Fusion exported (AP214): the item's fingerprint (ADR-060). The AP242 copy never changes it (ADR-076) |
+| `model_sha256` | string | sha256 of the STEP's geometry alone, without names and dates, so two exports of one unchanged model give the same value (ADR-200). sparkCAD warns when another item already has it. An extra key: older records lack it and stay v2 |
 | `step_protocol` | string or null | `AP242`, `AP214` or `AP203` of that fingerprinted STEP, read from the STEP header's `FILE_SCHEMA`; null if the header does not say. Fusion's own export writes AP214 and has no setting for AP242 (RESEARCH 2026-11-30) |
 | `files` | list | Every file of the item, see below |
 | `children` | list | Direct children of the item, see below |
@@ -30,7 +31,7 @@ design name; such a record is a draft and cannot be saved to the vault (ADR-058)
 | `shop_files` | string, optional | The engineer's answer in Save to vault: `attached`, `later` or `none` (ADR-166); left out = not answered |
 | `made_inside` | string, optional | The assembly whose Fusion file holds this part, for a part with no design file of its own (ADR-184). sparkCAD's History says it too (`Saved from inside ASY-0007`), which is how the add-in finds it back |
 | `model_read` | object, optional | With `made_inside`: Fusion's read of the part and its component records, from which Open from vault makes the first drawing |
-| `model_size` | object, optional | What Fusion measures on the item: `{volume_mm3, area_mm2, center_mm: [x, y, z]}`. sparkCAD compares it with the `model_size` an assembly's row carries for this part (ADR-200) |
+| `model_size` | object, optional | What Fusion measures on the item: `{volume_mm3, area_mm2, center_mm: [x, y, z]}`. sparkCAD compares it with the `model_size` an assembly's row carries for this part (ADR-202) |
 | `drawing_source` | string or null | File name of the editable drawing file; null until the engine writes one (its format: `docs/engine/srdrawing-schema.md`, owned by the engine) |
 | `stamp_map` | object, optional | Where the vault writes REV, APPROVED BY and its date into the PDF at release (ADR-126): `{version: 1, unit: "pt", origin: "bottom-left", pages: [{page, width, height, fields: {rev|approved: {box: [x, y, w, h], center: [x, y], max_width, size, bold, blank}}}]}`, built by `sheet2d/stampmap.py` from the drawing's own format. Every save writes it again; a record without it is stamped with the vault's fallback line |
 | `fusion_file` | string, optional | Fusion's own id of the file the model came from, so sparkCAD can tell a Save As copy that still carries this number (ADR-203) |
@@ -61,7 +62,7 @@ vault message says why.
 One row per direct child component, from sr-export's `bom.json` (ADR-029). sr-export's `quantity` counts every level,
 so the quantity here counts only occurrences one level down (paths without `+`); a sub-assembly lists its own
 children in its own record (ADR-057). A made child also carries `model_size`, the part as this assembly has it. A fastener's
-row has `hardware: true` and is never a part to look for in the vault (ADR-200).
+row has `hardware: true` and is never a part to look for in the vault (ADR-202).
 
 | Field | Meaning |
 |---|---|

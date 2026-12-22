@@ -1659,7 +1659,7 @@ function vaultInside() {
     'its own drawing. ' : '') + (there ? there + (there === 1 ? ' part is' : ' parts are') + ' already in the vault and up to date.' : '');
 }
 
-// Parts that count as bought only because of their number: a part Spark makes can hide among them (ADR-200).
+// Parts that count as bought only because of their number: a part Spark makes can hide among them (ADR-202).
 function vaultBought() {
   var rows = scene.vault.bought;
   $('vault-bought').hidden = !rows.length;

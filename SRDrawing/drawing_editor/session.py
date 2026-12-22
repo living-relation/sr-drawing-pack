@@ -1028,7 +1028,7 @@ class Session(object):
         return {}
 
     def _checkout_note(self, client):
-        """For the Save to vault window: {'text', 'url'} when the item must be checked out in sparkCAD first (ADR-200)."""
+        """For the Save to vault window: {'text', 'url'} when the item must be checked out in sparkCAD first (ADR-202)."""
         from srdp_lifecycle import flow, vault_client
         number = flow.item_number(self.work) if self.work else ''
         try:
@@ -1150,7 +1150,7 @@ class Session(object):
         shop = [p for p in a.get('shop_files') or [] if p] if self._kind() == 'PRT' else []
         wanted = [r for r in wanted if r not in package.OUTSIDE_ROLES]
         if self._kind() in ('ASY', 'SUB') and 'parts_list' not in wanted:
-            wanted.append('parts_list')          # an assembly never goes without its parts list (ADR-200)
+            wanted.append('parts_list')          # an assembly never goes without its parts list (ADR-202)
         attachments = package.by_role(shop)
         wanted += attachments
         files = {}
@@ -1195,7 +1195,7 @@ class Session(object):
         return {'vault': out}
 
     def _not_checked_out(self, client, number):
-        """The answer when this item is not the engineer's to change (ADR-200), None when it is. Asked before anything is
+        """The answer when this item is not the engineer's to change (ADR-202), None when it is. Asked before anything is
         written: a refused save leaves the drawing as it was."""
         from srdp_lifecycle import flow, vault_client
         try:
@@ -1208,7 +1208,7 @@ class Session(object):
         return self._refused_item(client, number, problem) if problem else None
 
     def _refused_item(self, client, number, problem):
-        """sparkCAD wants the item checked out first (ADR-200): say so and open it there, where that is one press."""
+        """sparkCAD wants the item checked out first (ADR-202): say so and open it there, where that is one press."""
         return dict({'message': problem, 'uploaded': False, 'opened': False}, **self._open_in_sparkcad(client, number))
 
     def _save_client(self, a):
@@ -1223,7 +1223,7 @@ class Session(object):
 
     def _open_in_sparkcad(self, client, number):
         """ADR-170: after a save the work goes on in sparkCAD (check in, Submit), so its page opens on the item by
-        itself; also when the item must be checked out first (ADR-200). Returns the address for the window's own button and whether a browser took it. The save is done
+        itself; also when the item must be checked out first (ADR-202). Returns the address for the window's own button and whether a browser took it. The save is done
         either way, so a browser that does not open is never an error."""
         url = client.item_url(number) if hasattr(client, 'item_url') else ''
         if not url:
@@ -1257,7 +1257,7 @@ class Session(object):
         return ''
 
     def _open_from_vault(self, a):
-        """Open from vault (T4a, ADR-112): for an item checked out to the engineer (ADR-200), its .srdrawing and STEP
+        """Open from vault (T4a, ADR-112): for an item checked out to the engineer (ADR-202), its .srdrawing and STEP
         come down into a work folder and open here with the model, so views can be redrawn."""
         from sr_fusion_common import settings
         from srdp_lifecycle import flow, package, vault_client

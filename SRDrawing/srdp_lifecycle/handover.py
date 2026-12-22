@@ -9,6 +9,7 @@ import os
 import re
 
 import engine_version
+from sheet2d.drawingfile import model_fingerprint
 from sheet2d.meshparts import is_hardware
 
 from .part_numbers import classify, is_vault_number, with_name_fields
@@ -80,7 +81,7 @@ def children_from_sidecar(sidecar, overrides=None):
         row = {'part_number': number, 'qty': qty * (o.get('pieces') or 1), 'source': c['source'], 'kind': c['kind'],
                'description': rec.get('description') or ''}
         if c['source'] == 'bought' and (rec['fastener_pn'] or is_hardware(comp.get('name') or '')):
-            row['hardware'] = True               # a parts-list row only: sparkCAD never looks for an item (ADR-200)
+            row['hardware'] = True               # a parts-list row only: sparkCAD never looks for an item (ADR-202)
         size = model_size(comp.get('physical')) if c['source'] == 'made' else None
         out.append(dict(row, model_size=size) if size else row)
     return out
@@ -88,7 +89,7 @@ def children_from_sidecar(sidecar, overrides=None):
 
 def model_size(physical):
     """What Fusion measures on a model, {volume_mm3, area_mm2, center_mm}, or None. The assembly's record carries each made
-    part's and the part's own record carries its own, so sparkCAD sees when the two are not the same model (ADR-200).
+    part's and the part's own record carries its own, so sparkCAD sees when the two are not the same model (ADR-202).
     Fusion's version number cannot tell: it goes up on every save."""
     p = physical or {}
     center = p.get('center_of_mass_mm')
@@ -133,6 +134,7 @@ def build(item, step_path, files=None, children=None, render_mode='', rev='', dr
         'draft_reasons': reasons,
         'render_mode': render_mode or '',
         'step_sha256': fp,
+        'model_sha256': model_fingerprint(step_path),     # ADR-200: extra key, like engine_version
         'step_protocol': step_protocol(step_path),
         'files': entries,
         'children': kids,

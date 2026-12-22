@@ -77,7 +77,7 @@ class FakeVault(object):
         shutil.copytree(package_folder, stored)
         state['uploads'].append({'part_number': number, 'version': n, 'at': _now(),
                                  'step_sha256': handover.get('step_sha256')})
-        state.setdefault('checked_out', {})[number] = _now()       # a new item is its author's; a save keeps it (ADR-200)
+        state.setdefault('checked_out', {})[number] = _now()       # a new item is its author's; a save keeps it (ADR-202)
         self._save(state)
         out = {'status': 'in work', 'part_number': number, 'version': n, 'stored': stored,
                'unknown_children': unknown, 'kept_out': True}

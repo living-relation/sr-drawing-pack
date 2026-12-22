@@ -1,6 +1,6 @@
 """ADR-112 (T4a): Open from vault in the drawing editor. The editable drawing and the
 STEP it was drawn from come down, checked against their SHA-256, into a work folder; the editor opens the drawing
-with its model, and Save to vault saves from that folder with the record the last save left. ADR-200: only an item that is
+with its model, and Save to vault saves from that folder with the record the last save left. ADR-202: only an item that is
 checked out to the engineer opens or takes a save; neither ever starts a change or checks out by itself."""
 import hashlib
 import json
@@ -93,6 +93,7 @@ def test_save_to_vault_from_an_opened_drawing_keeps_it_checked_out(fake, tmp_pat
     assert set(sent) >= {'step', 'drawing_pdf', 'drawing_source'}
     assert sent['drawing_source']['made_from'] == res['handover']['step_sha256']
     assert res['handover']['part_type'] == 'laser'
+    assert res['handover']['model_sha256'] == flow.ho.model_fingerprint(work['step'])     # ADR-200
 
 
 def test_open_twice_keeps_the_first_folder(fake, tmp_path):
@@ -194,7 +195,7 @@ def test_the_editor_opens_from_the_vault_and_saves_back(tmp_path, monkeypatch):
     assert [u['version'] for u in fv._load()['uploads'] if u['part_number'] == 'ASY-0001'] == [1, 2]
     assert 'ASY-0001' in fv._load()['checked_out']
 
-    # Checked in: the next save and the next open are refused, in words, and sparkCAD opens on the item (ADR-200).
+    # Checked in: the next save and the next open are refused, in words, and sparkCAD opens on the item (ADR-202).
     fv.check_in('ASY-0001')
     ses.vault_client = fv
     fv.item_url = lambda n: 'https://vault.example/spark_cad/?item=' + n

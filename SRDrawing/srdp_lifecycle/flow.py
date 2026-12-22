@@ -12,7 +12,7 @@ Save to vault is a button inside the editor that the engineer presses when the d
 None of these steps is a toolbar button, so none can be run alone or out of order.
 Open from vault (ADR-112, T4a) is the editor's other vault button: open_from_vault brings a saved drawing and its
 STEP back from sparkCAD into a work folder that Save to vault saves from.
-Neither starts a change nor checks an item out: the engineer does that in sparkCAD first (ADR-200).
+Neither starts a change nor checks an item out: the engineer does that in sparkCAD first (ADR-202).
 """
 import datetime
 import json
@@ -108,7 +108,7 @@ def item_number(work):
 
 
 def checkout_problem(client, number, again='save again'):
-    """Why sparkCAD will not take a change to this item from this engineer now, '' when it will (ADR-200)."""
+    """Why sparkCAD will not take a change to this item from this engineer now, '' when it will (ADR-202)."""
     if not number or not hasattr(client, 'checkout_state'):
         return ''
     return vault_client.checkout_problem(number, client.checkout_state(number), again)
@@ -314,10 +314,16 @@ def load_work(work):
     return data
 
 
+LINKED_NO_NUMBER = ('a linked part with no vault number yet. Open its own design, click SR Drawing, press Rename and save '
+                    'it to the vault')
+
+
 def name_problems(work):
     """The Fusion file names that stop Save to vault (ADR-090), one line each; [] when it can go."""
     records = part_numbers.with_name_fields(work.get('records') or [])
-    return ['%s: %s' % (p['component'], p['problem']) for p in preflight.name_blockers(records)]
+    linked = {r.get('id') for r in records if r.get('is_linked') and part_numbers.classify(r)['blank']}
+    return ['%s: %s' % (p['component'], LINKED_NO_NUMBER if p['id'] in linked else p['problem'])
+            for p in preflight.name_blockers(records)]
 
 
 def rename_note(work):
@@ -338,7 +344,8 @@ def handover_record(work):
         if not step or not os.path.isfile(step):
             raise package.PackageError('the STEP opened from the vault is missing; open the drawing from the vault '
                                        'again')
-        return {k: v for k, v in work['handover'].items() if k not in VAULT_SAVE_FIELDS}
+        return dict({k: v for k, v in work['handover'].items() if k not in VAULT_SAVE_FIELDS},
+                    model_sha256=ho.model_fingerprint(step))
     records = work.get('records') or []
     if not records:
         raise package.PackageError('this drawing has no data from Fusion; open its design in Fusion and click SR Drawing')
@@ -368,7 +375,7 @@ OPEN_ROOT = 'vault-work'
 
 
 def open_from_vault(client, part_number, root):
-    """Open from vault (ADR-112), for an item checked out to the engineer (ADR-200). sparkCAD answers its files and
+    """Open from vault (ADR-112), for an item checked out to the engineer (ADR-202). sparkCAD answers its files and
     newest hand-over record; the editable drawing (.srdrawing) and the STEP it was drawn from come down
     into <root>/<part number>/, each checked against its SHA-256. A folder already there is kept, renamed with the
     time. Writes the work record Save to vault uses. Returns {work, drawing, step,
