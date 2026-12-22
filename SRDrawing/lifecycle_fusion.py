@@ -25,13 +25,39 @@ def _attr(comp, name, group=ATTR_GROUP):
     return (_safe(lambda: a.value, '') or '') if a else ''
 
 
-def _record(comp, is_root, root_material, linked):
+def _fields(comp, known):
+    """(part number, description) of a component. Fusion fetches each from the cloud, about 0.4 s a field (measured
+    2026-12-22), so a value read or written once in this flow is kept in `known` {component id: [number, text]}."""
+    if comp.id not in known:
+        known[comp.id] = [_safe(lambda: comp.partNumber, '') or '', _safe(lambda: comp.description, '') or '']
+    return known[comp.id]
+
+
+def _record(comp, is_root, root_material, linked, around=(), known=None):
+    """around: the components of an imported part that only hold this one, nearest first (srdp_lifecycle.imported)."""
+    from srdp_lifecycle.imported import best_name
+    from srdp_lifecycle.part_numbers import is_blank
+    known = {} if known is None else known
     material = _safe(lambda: comp.material.name, '') if _safe(lambda: comp.material) else ''
+    number, description = _fields(comp, known)
+    name = comp.name
+    if around:
+        name = best_name([comp.name] + [c.name for c in around])
+        outer = around[-1]                      # the one an engineer sees and may have filled in
+        if is_blank(number, comp.name):
+            if outer.id not in known:
+                typed = _safe(lambda: outer.partNumber, '') or ''
+                known[outer.id] = [typed, '' if is_blank(typed, outer.name) else
+                                   _safe(lambda: outer.description, '') or '']
+            typed, text = known[outer.id]
+            number, description = ('' if is_blank(typed, outer.name) else typed), description or text
     return {
         'id': comp.id,
-        'name': comp.name,
-        'part_number': _safe(lambda: comp.partNumber, '') or '',
-        'description': _safe(lambda: comp.description, '') or '',
+        'name': name,
+        'fusion_name': comp.name,
+        'around': [c.id for c in around],
+        'part_number': number,
+        'description': description,
         'material': material or '',
         # sr-bom's rule: a part showing the design's own default material has no material chosen yet.
         'material_soft': bool(not is_root and material and material == root_material),
@@ -57,21 +83,57 @@ def _inside(comp):
     return [n for n in names if n]
 
 
-def component_records(design):
-    """One record per component used in the design, top first, then in Fusion's occurrence order."""
+def _parts(design):
+    """[(component, is_linked, the components round it)]: the design first, then every part once in Fusion's order. The
+    outer components of an imported part are not parts of their own (ADR-174)."""
+    from srdp_lifecycle.imported import wrappers
     root = design.rootComponent
-    root_material = _safe(lambda: root.material.name, '') if _safe(lambda: root.material) else ''
-    out = [_record(root, True, root_material, False)]
+    found = [(root, False)]
     seen = {root.id}
     occs = root.allOccurrences
     for i in range(occs.count):
         occ = occs.item(i)
         comp = occ.component
-        if comp.id in seen:
+        if comp.id not in seen:
+            seen.add(comp.id)
+            found.append((comp, bool(_safe(lambda: occ.isReferencedComponent, False))))
+
+    def inside(comp):
+        items = _safe(lambda: comp.occurrences)
+        found = [_safe(lambda: items.item(i).component.id) for i in range(_safe(lambda: items.count, 0) or 0)]
+        return found if all(found) else [None, None]        # not readable: never taken for a wrapper
+    around = wrappers([{'id': c.id, 'name': c.name, 'bodies': _safe(lambda: c.bRepBodies.count, 0) or 0,
+                        'children': inside(c), 'is_root': c.id == root.id, 'is_linked': linked} for c, linked in found])
+    skip = {cid for ids in around.values() for cid in ids}
+    by_id = {c.id: c for c, _linked in found}
+    return [(c, linked, [by_id[i] for i in around.get(c.id, [])]) for c, linked in found if c.id not in skip]
+
+
+def read_some(design, known, seconds=1.0, clock=time.monotonic):
+    """Read the slow fields of the next parts for about `seconds`, so Fusion never freezes on a big assembly. Returns
+    (parts read, parts in all); component_records is quick once they are equal."""
+    parts = _parts(design)
+    end = clock() + seconds
+    for n, (comp, linked, around) in enumerate(parts):
+        if comp.id in known:
             continue
-        seen.add(comp.id)
-        out.append(_record(comp, False, root_material, bool(_safe(lambda: occ.isReferencedComponent, False))))
-    return out
+        if clock() >= end:
+            return n, len(parts)
+        _record(comp, n == 0, '', linked, around, known)
+    return len(parts), len(parts)
+
+
+def component_records(design, known=None):
+    """One record per part used in the design, the design itself first, then in Fusion's occurrence order."""
+    root = design.rootComponent
+    root_material = _safe(lambda: root.material.name, '') if _safe(lambda: root.material) else ''
+    return [_record(comp, comp.id == root.id, root_material, linked, around, known)
+            for comp, linked, around in _parts(design)]
+
+
+def has_bodies(design):
+    """False when there is nothing to draw: no solid or surface body anywhere in the design."""
+    return any((_safe(lambda: comp.bRepBodies.count, 1) or 0) > 0 for comp in components_by_id(design).values())
 
 
 def components_by_id(design):
@@ -84,7 +146,7 @@ def components_by_id(design):
     return found
 
 
-def write_numbers(design, numbers):
+def write_numbers(design, numbers, known=None):
     """Write {component id: number} into Fusion's part numbers. Returns [(component name, problem)]."""
     comps = components_by_id(design)
     problems = []
@@ -99,52 +161,63 @@ def write_numbers(design, numbers):
             problems.append((comp.name, 'could not write %s (%s); a linked component is numbered in its own '
                                         'design' % (number, str(e).splitlines()[0] if str(e) else 'error')))
             continue
-        if _safe(lambda: comp.partNumber) != number:
+        kept = _safe(lambda: comp.partNumber)
+        if known is not None and cid in known:
+            known[cid][0] = kept or ''
+        if kept != number:
             problems.append((comp.name, 'Fusion did not keep %s' % number))
     return problems
 
 
-RENAME_WAIT_S = 5.0
+def _why(old, new, e):
+    return old, 'could not be renamed to "%s" (%s)' % (new['name'], str(e).splitlines()[0] if str(e) else 'error')
 
 
-def rename(design, approved, settle=None, clock=time.monotonic):
-    """Give components the approved names (ADR-169). approved: {component id: {'name', 'number', 'description'}}.
-    Returns [(old name, problem)].
+def rename_file(design, new):
+    """Give the design its approved name (ADR-169): {'name', 'number', 'description'}. The top component takes its name
+    from its file, so the saved file is renamed; assemblies that use it follow by themselves (Fusion links by file id, not
+    by name). Fusion shows the new name a moment later (file_renamed). Returns [(old name, problem)]."""
+    old = design.rootComponent.name
+    try:
+        doc = design.parentDocument
+        if doc.isSaved:
+            doc.dataFile.name = new['name']
+        else:
+            doc.name = new['name']
+    except Exception as e:
+        return [_why(old, new, e)]
+    return []
 
-    The top component takes its name from its file, so the saved file is renamed; assemblies that use it follow by
-    themselves (Fusion links by file id, not by name). The number and description are written AFTER the file rename:
-    Fusion reloads those fields from the file when its name changes, and drops anything written just before (seen live
-    2026-12-21). settle: lets Fusion work through its events, since the open design shows the new name a moment later.
-    """
+
+def file_renamed(design, new):
+    return not design.parentDocument.isSaved or design.rootComponent.name == new['name']
+
+
+def rename_part(design, cid, new, known=None):
+    """Write one part's approved name, number and description. For the design itself call this only once file_renamed:
+    Fusion reloads those fields when the file's name changes, and drops anything written just before (seen live
+    2026-12-21). new['around']: the outer components of an imported part; they take the same name, which Fusion shows
+    with " (1)". Returns [(old name, problem)]."""
     comps = components_by_id(design)
-    problems = []
-    for cid, new in approved.items():
-        comp = comps.get(cid)
-        if comp is None:
-            problems.append((cid, 'component not found'))
-            continue
-        old = comp.name
-        try:
-            if comp.id == design.rootComponent.id:
-                doc = design.parentDocument
-                if doc.isSaved:
-                    doc.dataFile.name = new['name']
-                else:
-                    doc.name = new['name']
-                end = clock() + RENAME_WAIT_S
-                while settle and doc.isSaved and comp.name != new['name'] and clock() < end:
-                    settle()
-            else:
-                comp.name = new['name']
-            comp.partNumber = new['number']
-            comp.description = new['description']
-        except Exception as e:
-            problems.append((old, 'could not be renamed to "%s" (%s)' % (new['name'], str(e).splitlines()[0] if str(e)
-                                                                       else 'error')))
-            continue
-        if _safe(lambda: comp.partNumber) != new['number'] or _safe(lambda: comp.description) != new['description']:
-            problems.append((old, 'Fusion did not keep the number and description of "%s"' % new['name']))
-    return problems
+    comp = comps.get(cid)
+    if comp is None:
+        return [(cid, 'component not found')]
+    old = comp.name
+    try:
+        if comp.id != design.rootComponent.id:
+            comp.name = new['name']
+        for outer in new.get('around') or []:
+            comps[outer].name = new['name']
+        comp.partNumber = new['number']
+        comp.description = new['description']
+    except Exception as e:
+        return [_why(old, new, e)]
+    kept = [_safe(lambda: comp.partNumber), _safe(lambda: comp.description)]
+    if known is not None:
+        known[cid] = [k or '' for k in kept]
+    if kept != [new['number'], new['description']]:
+        return [(old, 'Fusion did not keep the number and description of "%s"' % new['name'])]
+    return []
 
 
 def save_choice(comp, source, kind):
@@ -181,9 +254,14 @@ def export_f3d(design, path):
     return path
 
 
-def write_sidecar(design, step_path, srexport_dir):
-    """sr-export's <name>.bom.json next to the STEP (ADR-029), through sr-export's own code."""
+def write_sidecar(design, step_path, srexport_dir, known=None):
+    """sr-export's <name>.bom.json next to the STEP (ADR-029), through sr-export's own code. The numbers and
+    descriptions already read are handed over, and an imported part is one row (ADR-174)."""
     if srexport_dir not in sys.path:
         sys.path.insert(0, srexport_dir)
     import sidecar_ops
-    return sidecar_ops.write_sidecar(design, step_path, thumbnails=False, assembly_thumb=False)
+    known = {} if known is None else known
+    fields = {r['id']: (r['name'], r['part_number'], r['description']) for r in component_records(design, known)}
+    around = [c.id for _comp, _linked, outer in _parts(design) for c in outer]
+    return sidecar_ops.write_sidecar(design, step_path, thumbnails=False, assembly_thumb=False, fields=fields,
+                                     around=around)

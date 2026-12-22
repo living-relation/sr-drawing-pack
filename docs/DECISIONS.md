@@ -3087,6 +3087,30 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_tapped_and_hidden.py`.
 - Reopen if: Daniel wants a part left out of the BOM by hiding it, or Fusion gives pattern copies their own thread.
 
+## ADR-174: Imported parts count once, every made part gets a vault number, Fusion stays awake (2026-12-22, Claude Code, picks made overnight at Daniel's word)
+- Status: Accepted. Built: `srdp_lifecycle/imported.py`, `part_numbers.py`, `lifecycle_fusion.py`, `drawing_job.py`, SR Export
+  `sidecar_ops.py`. Amends ADR-090 (old numbers) and ADR-169 (order of the writes).
+- Context: the FH-200 fuel hanger (a STEP import) run through SR Drawing on the work PC. Fusion brings each part in as two or
+  three nested components with one name, so parts were counted twice, screws printed `Compound` as MFR P/N, the O-ring and hose
+  clamp took SUB numbers, and Save to vault refused names the rename window never offered. `FH-201` was "accepted with a
+  warning", yet sparkCAD takes no made part without a vault number (ADR-058), so that assembly could never be saved. Fusion
+  froze for about 70 s: each Part Number or Description read asks the cloud (0.4 s measured) and all were read three times.
+- Decision:
+  - **One imported part = one part.** An outer component with no body that holds only one component of the same name (or same
+    number, or a shape word such as COMPOUND) is not a part. Its part takes the number, the name and the one BOM row, and
+    `bom.json` lists it where the outer one stood. A sub-assembly whose name says something else stays.
+  - `SOLID`, `COMPOUND` and `<name> (1)` as Part Number count as blank. O-rings and hose clamps are hardware (bought).
+  - **An old number (`FH-201`) is replaced by a vault number**; the rename window shows the old name beside the new one. Without
+    a vault it still prints, as before.
+  - **A design with no body** gets a message and takes no number.
+  - **Part by part:** reading and renaming take one short Fusion event each, with a line in Fusion's status bar. Every field is
+    read once per click, and a renamed part's number is written once, with its name (a write takes 2 to 5 s). No nested event loop (`adsk.doEvents`) in the rename any more.
+- Rejected: keeping FH numbers and letting sparkCAD take them (two number systems in one vault); a modal progress window
+  (an error could leave Fusion locked).
+- Not covered: a design whose only content is one imported part still counts as an assembly of one (BACKLOG).
+- Tests: `tests/test_rename_in_fusion.py`, `tests/addins/srexport/test_sidecar.py`, `tests/test_file_names.py`.
+- Reopen if: Fusion changes how it brings in a STEP, or an engineer needs the old number searchable in sparkCAD.
+
 ## ADR-175: Faster hole reading and detail views, same lines (2026-12-22)
 
 - Where: `SRDrawing/vieweng/inside.py` (new), `holes.py`, `xq.py` (`_near_rects`, `_clean_start`, `_near_window`), `tidy.py` (`_Hash`).

@@ -86,9 +86,11 @@ def is_assembly(comp):
     return comp.occurrences.count > 0
 
 
-def collect_components(scope_comp, warnings):
+def collect_components(scope_comp, warnings, fields=None, around=()):
     """[(component, record)] counted from scope_comp.allOccurrences (ExtractBOM rule). A design with no
-    occurrences (a single part) gets one row for the scope component itself."""
+    occurrences (a single part) gets one row for the scope component itself. fields: {component id: (name, part
+    number, description)} already read by the caller (each read asks the cloud). around: ids of components that only hold one
+    imported part; they get no row, and their part moves up into their place."""
     occs = scope_comp.allOccurrences
     order, comps, recs = [], {}, {}
     for i in range(occs.count):
@@ -106,9 +108,14 @@ def collect_components(scope_comp, warnings):
         recs[scope_comp.id] = {'is_linked': False, 'linked_source': None, 'occurrences': []}
         order = [scope_comp.id]
     out = []
+    core.lift_parts(recs, around)
     for cid, qty in core.count_components(order).items():
+        if cid not in recs:
+            continue
         c = comps[cid]
         r = recs[cid]
+        shown, number, description = (fields or {}).get(cid) or (
+            c.name, _safe(lambda: c.partNumber, ''), _safe(lambda: c.description, ''))
         bodies = _safe(lambda: c.bRepBodies.count, 0)
         body_mats = []
         for bi in range(bodies or 0):
@@ -117,9 +124,9 @@ def collect_components(scope_comp, warnings):
                 body_mats.append(name)
         out.append((c, {
             'id': cid,
-            'name': c.name,
-            'part_number': _safe(lambda: c.partNumber, '') or '',
-            'description': _safe(lambda: c.description, '') or '',
+            'name': shown,
+            'part_number': number or '',
+            'description': description or '',
             'material': _safe(lambda: c.material.name, '') if _safe(lambda: c.material) else '',
             'quantity': qty,
             'is_linked': r['is_linked'],
@@ -303,12 +310,13 @@ def thread_tables():
     return core.load_thread_tables(core.find_thread_data_dir(start))
 
 
-def build(design, step_path, comp=None, occ=None, thumbnails=False, assembly_thumb=True, tables=None):
+def build(design, step_path, comp=None, occ=None, thumbnails=False, assembly_thumb=True, tables=None,
+          fields=None, around=()):
     """Collect everything for one STEP export and return the sidecar dict (not written)."""
     app = adsk.core.Application.get()
     warnings = []
     scope = comp or design.rootComponent
-    pairs = collect_components(scope, warnings)
+    pairs = collect_components(scope, warnings, fields, around)
     if tables is None:
         tables = thread_tables()
         if not tables:
@@ -327,9 +335,10 @@ def build(design, step_path, comp=None, occ=None, thumbnails=False, assembly_thu
                                warnings=warnings, assembly_thumbnail=asm, generator_version=VERSION)
 
 
-def write_sidecar(design, step_path, comp=None, occ=None, thumbnails=False, assembly_thumb=True):
+def write_sidecar(design, step_path, comp=None, occ=None, thumbnails=False, assembly_thumb=True, fields=None,
+                  around=()):
     """Build and write <base>.bom.json next to step_path. Returns the JSON path."""
-    doc = build(design, step_path, comp, occ, thumbnails, assembly_thumb)
+    doc = build(design, step_path, comp, occ, thumbnails, assembly_thumb, fields=fields, around=around)
     probs = core.validate(doc)
     if probs:
         doc['warnings'].extend('schema: ' + p for p in probs)
