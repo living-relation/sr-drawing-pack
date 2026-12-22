@@ -434,7 +434,7 @@ def _start_strip(app, ui):
     _watch(ui.commandTerminated, adsk.core.ApplicationCommandEventHandler,
            lambda args: _strip.selected() if 'Activate' in args.commandId or 'EditInPlace' in args.commandId else None)
     _watch(ui.workspaceActivated, adsk.core.WorkspaceEventHandler, lambda args: _strip.show())
-    vault_strip._safe(_strip.came_up)       # the model that is in front already
+    vault_strip._safe(_strip.start)         # the model that is in front already
 
 
 def _stop_lock(app):

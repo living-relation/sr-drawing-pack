@@ -41,6 +41,7 @@ class Strip(object):
         self.problem = ''           # why sparkCAD could not be asked last time
         self.asking = False
         self.sent = None
+        self.about = None       # the part the strip was last drawn for
         self.url = ''
         self.inside = (None, [])    # (the file they were read from, the vault numbers inside the open assembly)
         self.timer = 0              # the running refresh timer's turn; a new one makes older ones stop
@@ -130,6 +131,7 @@ class Strip(object):
             return
         if not _safe(lambda: palette.isVisible, False):
             palette.isVisible = True
+        self.about = self.subject()[:3]
         text = json.dumps(self.card(), sort_keys=True)
         if force or text != self.sent:
             self.sent = text
@@ -194,8 +196,8 @@ class Strip(object):
         self.refresh()
 
     def selected(self):
-        """Something was picked, or a part was activated."""
-        if self.wanted:
+        """Something was picked, or a part was activated. A pick inside the same part costs nothing more."""
+        if self.wanted and self.subject()[:3] != self.about:
             self.refresh()
 
     def saved(self):
@@ -227,6 +229,11 @@ class Strip(object):
             self.inside = (None, [])
             self.refresh(ask=True)
         return 'OK'
+
+    def start(self):
+        """Take away a panel an earlier run of the add-in left (its clicks would go nowhere), then look at the model in front."""
+        self.stop()
+        self.came_up()
 
     def stop(self):
         self.wanted = False

@@ -262,8 +262,10 @@ def test_fusion_took_the_panel_away_and_a_copy():
     s.ui.palettes.made = None                   # a workspace switch deletes an add-in's panel
     s.show()
     assert s.ui.palettes.count == 2 and shown(s)['number'] == 'PRT-0036'
+    s.start()                                   # the add-in started again: a fresh panel, wired to this run
+    assert s.ui.palettes.count == 3 and s.ran.count('wired') == 3 and s.wanted
     s.stop()
-    assert s.ui.palettes.made is None
+    assert s.ui.palettes.made is None and not s.wanted
     copy = make(design('PRT-0036 FLANGE'), {}, lock=NS(identity=lambda d: ('PRT-0036', True)))
     copy.wanted = True
     copy.show()
