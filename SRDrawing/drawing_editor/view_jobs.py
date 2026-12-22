@@ -17,7 +17,7 @@ from sheet2d.model import DrawingDocument, find_element
 from sheet2d.viewsheet import (geometry_pct, mark_view_stale, project_display, refresh_linked, register_view_geometry,
                                view_geometry, view_stale)
 
-from . import links
+from . import first_explode, links
 
 
 IDLE_S = 600.0      # a worker nobody needs for this long ends: a big model takes 3 GB in it
@@ -127,7 +127,9 @@ class ViewJobs(object):
         """Labels of the views still being drawn."""
         if self.updating:
             return ['every view again']
-        return [el.get('label') or el['id'] for el in self.due()] if self.on() else []
+        if not self.on():
+            return []
+        return [el.get('label') or el['id'] for el in self.due()] + first_explode.waiting(self.session)
 
     def summary(self):
         if not self.on():
@@ -177,7 +179,7 @@ class ViewJobs(object):
                     self.failed[el['id']] = (wish, got['error'])
                 else:
                     self.failed.pop(el['id'], None)
-                    self._land(el['id'], got['key'], got['lines'], wish)
+                    self._land(el['id'], got['key'], got['lines'], wish, got.get('parts'))
                 self.version += 1
 
     def _update(self):
@@ -195,7 +197,7 @@ class ViewJobs(object):
             self.report = got.get('result') or got
             self.version += 1
 
-    def _land(self, vid, key, lines, wish):
+    def _land(self, vid, key, lines, wish, parts=None):
         """Put new lines on the drawing. Not an edit of its own: undo goes back past it."""
         doc = copy.deepcopy(self.session.doc)
         drawing = DrawingDocument.from_dict(doc)
@@ -206,7 +208,7 @@ class ViewJobs(object):
         self._asked.discard(key)
         _s, el = links.find_view(doc, vid)
         el['geom'] = key
-        self.session.lines_landed(doc, el)
+        self.session.lines_landed(doc, el, parts)
 
     # ---- the worker process ----
     def _ask(self, step, job):
@@ -275,7 +277,7 @@ def _worker(step, pipe):
                           'lines': {k: v for k, v in lines_of(doc).items() if not view_stale(k)}}
             else:
                 key, lines = draw(step, job['doc'], job['id'])
-                answer = {'key': key, 'lines': lines}
+                answer = {'key': key, 'lines': lines, 'parts': first_explode.parts_of(step, job['doc'], job['id'], lines)}
         except Exception as exc:  # noqa: BLE001 - shown on the view; the drawing is untouched
             answer = {'error': str(exc) or type(exc).__name__}
         pipe.send_bytes(pickle.dumps(answer))

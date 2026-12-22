@@ -191,7 +191,7 @@ def test_frame_has_zones_title_and_draft_mark():
     }
     D.draw_frame(sh, info, 1, 2)
     texts = [it[3] for it in sh.items if it[0] == 'tx']
-    assert 'ALPHA' in texts and 'BRACKET' in texts and '3RD ANGLE' in texts
+    assert 'SPARK ROBOTIC' in texts and 'BRACKET' in texts and '3RD ANGLE' in texts
     assert '1 OF 2' in texts and 'B' in texts and 'DRAFT 3, NOT RELEASED' in texts
     assert 'B (11x17)' not in texts and 'BLOCK TOLERANCE' in texts
     assert '8' in texts and 'D' in texts and 'REVISIONS' in texts

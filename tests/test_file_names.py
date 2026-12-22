@@ -100,8 +100,8 @@ def test_fusions_time_stamp_is_never_shown_as_the_number():
 def test_a_linked_part_without_a_vault_number_says_where_to_fix_it():
     from srdp_lifecycle import flow
     plate = dict(_rec('BASE PLATE', '2026-12-22-07-48-20-931'), id='p', is_linked=True)
-    assert flow.name_problems({'records': [plate]}) == ['BASE PLATE: ' + flow.LINKED_NO_NUMBER]
-    assert 'must be' in flow.name_problems({'records': [dict(plate, is_linked=False)]})[0]
+    assert flow.vault_blockers({'records': [plate]}) == ['BASE PLATE: ' + flow.LINKED_NO_NUMBER]
+    assert 'must be' in flow.vault_blockers({'records': [dict(plate, is_linked=False)]})[0]
 
 
 def test_name_number_must_match_the_part_number():
@@ -144,9 +144,9 @@ def test_many_bad_names_get_one_line_that_fixes_them_all():
     recs = [{'id': str(i), 'name': 'Lid %d' % i, 'part_number': 'PRT-%04d' % i, 'description': '', 'material': 'PLA',
              'is_root': False, 'has_children': False} for i in (1, 2, 3)]
     work = {'records': recs, 'checks': []}
-    assert flow.flags(work) == ['To fix these 3 file names in one go, click SR Drawing in Fusion again and press Rename']
+    assert flow.flags(work) == ['Click SR Drawing in Fusion again and approve the new names in the window that opens']
     linked = [dict(r, is_linked=True) for r in recs]            # renamed in their own designs
-    assert flow.rename_note({'records': linked}) == ''
+    assert flow.fix_note({'records': linked}) == ''
 
 
 def test_a_time_stamp_fusion_made_up_is_no_maker_number():

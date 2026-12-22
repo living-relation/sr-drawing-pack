@@ -759,8 +759,9 @@ function exPlan(box) {
     worker.terminate();
     URL.revokeObjectURL(url);
     ex.planning = false;
-    if (m.data.error) { ex.error = m.data.error; explodedViews(); return; }
-    run('explode_plan', {plan: m.data.plan}, function () {
+    if (m.data.error) { ex.error = m.data.error; run('explode_plan', {error: m.data.error}); return; }
+    run('explode_plan', {plan: m.data.plan}, function (made) {
+      if (made && made.added) say('Exploded view added on ' + made.added + '.');
       // Views planned for another version of the model, or by another planner version, take the new plan
       // (their hand lines stay).
       if (scene.explode && scene.explode.stale.length && !ex.replanned) {
@@ -1987,27 +1988,26 @@ $('editor-window').addEventListener('change', function () {
 });
 $('add-sheet').addEventListener('click', function () { run('add_sheet'); });
 
-// Company logo (Daniel 2026-12-15): a picture, or the company name as plain text; kept on this PC with the formats.
-function logoInfo(r) {
-  if (!r) return;
-  $('logo-text').value = r.text || '';
-  $('logo-clear').disabled = !r.has_picture;
-  $('logo-info').textContent = r.has_picture ? r.picture_name || 'Picture' : 'Company name';
+// Title block owner (ADR-204): the Spark logo is locked; only a customer's design shows another name or logo.
+function ownerInfo(r) {
+  $('logo-info').textContent = r.spark ? 'Spark Robotic' : r.picture || 'None';
+  $('logo-lock').style.visibility = r.spark ? '' : 'hidden';
+  $('logo-upload').disabled = r.spark;              // greyed, not hidden: controls stay put
+  $('logo-clear').disabled = r.spark || !r.picture;
+  if (document.activeElement !== $('customer')) $('customer').value = r.spark ? '' : r.name;
 }
+$('customer').addEventListener('change', function () { run('set_customer', {name: this.value}); });
+$('customer').addEventListener('keydown', function (e) { if (e.key === 'Enter') this.blur(); });
 $('logo-upload').addEventListener('click', function () { $('logo-file').click(); });
 $('logo-file').addEventListener('change', function () {
   var f = this.files && this.files[0];
   this.value = '';
   if (!f) return;
   var reader = new FileReader();
-  reader.onload = function () { run('company_logo', {data: reader.result, name: f.name}, logoInfo); };
+  reader.onload = function () { run('set_customer', {data: reader.result, picture: f.name}); };
   reader.readAsDataURL(f);
 });
-$('logo-clear').addEventListener('click', function () { run('company_logo', {clear: true}, logoInfo); });
-$('logo-text').addEventListener('keydown', function (e) {
-  if (e.key === 'Enter') run('company_logo', {text: this.value}, logoInfo);
-});
-$('logo-text').addEventListener('change', function () { run('company_logo', {text: this.value}, logoInfo); });
+$('logo-clear').addEventListener('click', function () { run('set_customer', {clear: true}); });
 
 $('remove-sheet').addEventListener('click', function () {
   var name = (scene.sheet.name || scene.sheet.id);
@@ -2223,7 +2223,7 @@ function ordMenu(o, x, y) {
 
 function dimPanel() {
   var u = scene.units || 'mm';
-  if (document.activeElement !== $('logo-text')) logoInfo(scene.company_logo);
+  ownerInfo(scene.owner);
   $('units-info').textContent = scene.units_read === false
     ? 'Not read from the model' : (u === 'in' ? 'Inches' : 'Millimeters');
   $('smart-dim').classList.toggle('on', !!sd);

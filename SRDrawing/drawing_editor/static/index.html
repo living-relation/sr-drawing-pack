@@ -403,6 +403,7 @@
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7z"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-hide" viewBox="0 0 24 24"><path d="M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7zM4 4l16 16"/></symbol>
   <symbol id="i-upload" viewBox="0 0 24 24"><path d="M4 16v4h16v-4M12 16V4M7.5 8.5 12 4l4.5 4.5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
   <symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 2.5 20.5 7v10L12 21.5 3.5 17V7zM3.5 7 12 11.5 20.5 7M12 11.500v10"/></symbol>
@@ -686,12 +687,12 @@
         <div id="scales"></div>
       </details>
       <details class="sec" id="s-title" open>
-        <summary title="The top row of the title block: your logo picture, or the company name. Saved on this PC for every drawing">Title block</summary>
-        <label class="row"><span>Company</span><input id="logo-text" type="text" maxlength="60" title="Shown when there is no logo picture. Enter applies it"></label>
-        <div class="row"><span>Logo</span><span id="logo-info" class="muted"></span></div>
+        <summary>Title block</summary>
+        <div class="row"><span>Logo</span><span title="A Spark design always shows the Spark logo"><span id="logo-info"></span> <span id="logo-lock"><svg class="ic" style="vertical-align:-3px"><use href="#i-lock"/></svg></span></span></div>
+        <label class="row" title="Only for a design a customer owns: their name and logo replace Spark's on this drawing"><span>Customer</span><input id="customer" type="text" maxlength="60" placeholder="Spark design"></label>
         <div class="actions">
-          <button id="logo-upload" type="button" title="Choose a PNG or SVG picture. It replaces the company name"><svg class="ic"><use href="#i-upload"/></svg><span>Upload logo</span></button>
-          <button id="logo-clear" type="button" title="Go back to the company name"><svg class="ic"><use href="#i-close"/></svg><span>Remove logo</span></button>
+          <button id="logo-upload" type="button" title="Choose a PNG or SVG picture of the customer's logo"><svg class="ic"><use href="#i-upload"/></svg><span>Customer logo</span></button>
+          <button id="logo-clear" type="button" title="Show the customer's name"><svg class="ic"><use href="#i-close"/></svg><span>Remove logo</span></button>
           <input id="logo-file" type="file" accept="image/png,image/svg+xml,.png,.svg" hidden>
         </div>
         <div class="row"><span>Units</span><span id="units-info" title="The drawing's units follow the model"></span></div>

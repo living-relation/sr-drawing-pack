@@ -27,6 +27,22 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-22 · FH-201, FH-200, AOI · Spark logo locked (ADR-204)
+- Engine: XQ, exact, visible, tangents dashed. Machine: cloud (software depth picture), with the logo as a PC gets it at sign-in.
+- Images: `renders/2026-12-22-spark-logo/`: sheet 1 and the later strip before and after, the editor's Title block panel.
+- Result: the logo fills the COMPANY row on sheet 1 and the strip on every later sheet of all three; without a copy of it the row reads
+  SPARK ROBOTIC. With a customer typed, that name takes the row; emptied, the Spark logo is back.
+- Views, tables and balloons: unchanged.
+
+## 2026-12-22 · FH-201, FH-200, AOI · complete first assembly sheet (ADR-201)
+- Engine: XQ, exact, visible, tangents dashed. Machine: cloud (software depth picture), the editor in a browser, PDF export.
+- Images: `renders/2026-12-22-assembly-sheet/`.
+- FH-200: sheet 1 has balloons 1 to 9 and hardware rows with number, description and material; sheet 2 the exploded view at 1:2.5 with
+  all 9, the O-ring clear of the rest. FH-201 is one part: one sheet, no exploded view.
+- AOI (176 BOM items): with a balloon on every item the sheet could not be read, so over 40 items subassemblies stay whole and 40 get
+  a balloon; Checks lists how many have none. Click to complete drawing 86 s.
+- Material column of the made parts: empty here, a STEP from disk has no Fusion materials.
+
 ## 2026-12-22 · FH-200, PRT-0047 mount, AOI · first-time engineer walk (ADR-192, ADR-193, ADR-195)
 - Engine: XQ, exact, visible, tangents dashed. Machines: work PC in Fusion (hardware graphics card), cloud (software depth picture).
 - Images: `renders/2026-12-22-first-time-engineer/`.

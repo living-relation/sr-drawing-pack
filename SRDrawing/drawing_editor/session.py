@@ -16,7 +16,7 @@ from sheet2d.model import DrawingDocument, layout_bom
 from sheet2d.scene import build_scene
 from sheet2d.viewsheet import project_display, scale_label, register_view_geometry, view_geometry
 
-from . import agent, arrange, docio, explode_panel, exports, links, palette_panel, view_jobs
+from . import agent, arrange, docio, explode_panel, exports, first_explode, links, palette_panel, view_jobs
 from .freeplace import free_centre
 
 UNDO_DEPTH = 50
@@ -48,7 +48,7 @@ ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'dele
 # Commands that read the drawing and change nothing: no undo step.
 READ_ONLY = ('snap_at', 'smart_preview', 'rev_marks')
 # What still works while Update views draws every view again (ADR-176): looking, not changing.
-LOOKS = READ_ONLY + ('set_sheet', 'select_view', 'select_bom_row', 'new_rev_info', 'company_logo', 'part_at',
+LOOKS = READ_ONLY + ('set_sheet', 'select_view', 'select_bom_row', 'new_rev_info', 'part_at',
                      'open_vault_window', 'vault_items', 'set_editor_window')
 AGENT_READS = ('agent_query', 'agent_render', 'agent_check')   # answers only: no new sheet picture (ADR-144)
 
@@ -86,6 +86,7 @@ class Session(object):
         self.explode = explode_panel.ExplodeViews(self)
         self.old_lines = {}      # lines this edit replaces, for undo
         self.to_place = {}       # view id -> its centre while it waits for its lines, then it goes where it fits (ADR-192)
+        self.first_parts = {}           # what the first exploded view shows, for an undo back to before its lines came
         self.in_batch = False
         self.views = view_jobs.ViewJobs(self)
         self._features = {}
@@ -129,6 +130,9 @@ class Session(object):
                 if float(el['w']) == float(el['h']) == 1.0 and view_geometry(el.get('geom')) is not None:
                     self._fit(doc, el)
                     self.doc = doc
+        for vid in [el['id'] for sheet in doc['sheets'] for el in links.views(sheet) if el.get(first_explode.MARK)]:
+            if vid in self.first_parts:
+                self.doc = doc = first_explode.finish(doc, vid, self.first_parts[vid])
         self.sheet_id = _sheet_to_show(before, self.doc, was)
         try:
             if self.selected_view:
@@ -352,10 +356,13 @@ class Session(object):
             return []
         return self.views.linked(doc)
 
-    def lines_landed(self, doc, el):
+    def lines_landed(self, doc, el, parts=None):
         """New lines for view `el` of `doc` came in from the background (ADR-176): `doc` becomes the drawing, the view's
         frame fits its lines around the same centre, and what is tied to the view follows."""
         self._fit(doc, el)
+        if el.get(first_explode.MARK):
+            self.first_parts[el['id']] = parts
+            doc = first_explode.finish(doc, el['id'], parts)
         spot = self.to_place.pop(el['id'], None)
         if spot and all(abs(p - q) < 0.01 for p, q in zip(spot, links.centre(el))):     # not dragged meanwhile
             cx, cy = free_centre(self, doc, el)
@@ -703,18 +710,32 @@ class Session(object):
         finally:
             self.views.kick()
 
-    def _company_logo(self, a):
-        """The title block's logo box (Daniel 2026-12-15): a picture uploaded here, or the company name as plain
-        text. Saved on this PC with the company formats, so every drawing uses it; not a drawing edit, so no undo.
-        args: data (PNG or SVG data URI) and name to set the picture; text to set the plain-text name; clear true to
-        drop the picture. No args: what is saved."""
-        from sheet2d import formats
-        if any(k in a for k in ('data', 'text', 'clear')):
-            formats.save_company_identity(name=a.get('text'), logo_name=a.get('name'), logo_data=a.get('data'),
-                                          clear_logo=bool(a.get('clear')))
-        saved = formats.company_identity()
-        logo = saved.get('logo') or None
-        return {'text': saved.get('name') or '', 'has_picture': bool(logo), 'picture_name': (logo or {}).get('name') or ''}
+    def _owner(self):
+        """The title block's top row for the page: {'name', 'picture': its name or '', 'spark'}."""
+        from sheet2d.formats import owner_of
+        owner = owner_of(self.doc)
+        return {'name': owner['name'], 'picture': (owner['logo'] or {}).get('name') or '', 'spark': owner['spark']}
+
+    @staticmethod
+    def _set_customer(doc, a):
+        """set_customer: `name` marks the drawing as a customer's design ('' makes it Spark's again, with the locked Spark
+        logo); `data` (PNG or SVG data URI) and `picture` its name set their logo; `clear` drops it (ADR-204)."""
+        from sheet2d.formats import picture_kind
+        now = dict(doc['properties'].get('customer') or {})
+        if 'name' in a:
+            now['name'] = str(a['name'] or '').strip()[:60]
+        if not now.get('name'):
+            if a.get('data'):
+                raise ValueError('A Spark design keeps the Spark logo. Type the customer first')
+            doc['properties'].pop('customer', None)
+            return doc, {}
+        if a.get('data'):
+            picture_kind(a['data'])
+            now['logo'] = {'name': a.get('picture') or 'logo', 'data': a['data']}
+        elif a.get('clear'):
+            now['logo'] = None
+        doc['properties']['customer'] = now
+        return doc, {}
 
     def _command(self, name, a):
         if name in agent.AGENT_COMMANDS:
@@ -753,7 +774,11 @@ class Session(object):
             return made
         if name == 'explode_plan':
             # The explode planner's answer from the page (ADR-123): kept for the panel, not a drawing edit.
-            return self.explode.set_plan(a.get('plan'))
+            if a.get('error'):
+                return self.explode.plan_failed(a['error'])
+            got = self.explode.set_plan(a.get('plan'))
+            added = first_explode.add(self)
+            return dict(got, added=added) if added else got
         if name == 'place_exploded_view':
             made = self._edit(lambda d: self.explode.place(d, a))
             self.selected_view = made['id']
@@ -854,8 +879,8 @@ class Session(object):
             return execute(copy.deepcopy(self.doc), name, self._engine_args(name, a))['result']
         if name == 'update_views':
             return self._update_views()
-        if name == 'company_logo':
-            return self._company_logo(a)
+        if name == 'set_customer':
+            return self._edit(lambda d: self._set_customer(d, a))
         if name == 'set_sheet':
             if a.get('sheet') not in [s['id'] for s in self.doc['sheets']]:
                 raise ValueError('no sheet %r' % a.get('sheet'))
@@ -939,6 +964,7 @@ class Session(object):
         self.vault_client = None
         if self.access.can_edit():
             self.version_note = vault_client.engine_check(self.access.client)['message']   # ADR-115: at sign-in
+            vault_client.keep_logo(self.access.client)
             self.vault_client = self.access.client
             self._refresh_part_types()
         return {'signed_in': state}
@@ -956,6 +982,7 @@ class Session(object):
             if client is not self.vault_client:
                 self.vault_client = client
                 self.version_note = vault_client.engine_check(client)['message']   # ADR-115: at sign-in
+                vault_client.keep_logo(client)
                 self._refresh_part_types()
             return client
         if self.vault_client is not None:
@@ -967,6 +994,7 @@ class Session(object):
                 raise ValueError('log in to the vault first (sparkCAD email and password)')
             client.login(a.get('user') or '', a['password'])
             self.version_note = vault_client.engine_check(client)['message']   # ADR-115: at sign-in
+            vault_client.keep_logo(client)
         self.vault_client = client
         self._refresh_part_types()
         return client
@@ -1365,8 +1393,8 @@ class Session(object):
         from srdp_lifecycle import flow, package, part_numbers, processnote
         ptype, types, process = self._part_type(), self._part_types(), self._process()
         printed = bool(process and PRINTED_WORDS.search(process['text'] or process['suggested']))
-        return {'blocked': flow.name_problems(self.work),     # shown when the window opens, not after pressing
-                'rename': flow.rename_note(self.work),
+        return {'blocked': flow.vault_blockers(self.work),     # shown when the window opens, not after pressing
+                'rename': flow.fix_note(self.work),
                 'material_warning': processnote.material_warning(self._model_record(), printed),
                 'flags': flow.flags(self.work) + [n for n in [getattr(self, '_vault_note', '')] if n], 'roles': [[r, package.ROLE_LABELS[r]] for r in package.CHECKLIST_ROLES
                                                           if r not in package.OUTSIDE_ROLES + ('drawing_source', 'parts_list')],
@@ -1585,7 +1613,7 @@ class Session(object):
         from .sheetchecks import sheet_checks
         scene['sheet_checks'] = sheet_checks(self)
         scene['units'] = self.doc.get('properties', {}).get('units') or 'mm'
-        scene['company_logo'] = self._company_logo({})
+        scene['owner'] = self._owner()
         scene['units_read'] = bool(self.doc.get('properties', {}).get('units'))
         scene['projection'] = projection
         scene['file'] = {'path': self.path or '', 'name': os.path.basename(self.path) if self.path else '',

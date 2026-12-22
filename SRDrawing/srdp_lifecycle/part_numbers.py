@@ -7,12 +7,13 @@ import re
 
 from sheet2d.meshparts import is_hardware
 
+from . import hardware
 from .vault_client import VaultError, VaultUnavailable
 
 KINDS = ('PRT', 'SUB', 'ASY', 'CBL', 'WIR')
 SOURCES = ('made', 'bought', 'customer')
 PN_RE = re.compile(r'^(PRT|SUB|ASY|CBL|WIR)-(\d{4,})$')
-SHAPE_NUMBER_RE = re.compile(r'^(?:solid|compound|compsolid|shell)$', re.I)     # a STEP import's stand-in number
+SHAPE_NUMBER_RE = re.compile(r'^(?:solid|compound|compsolid|shell)(?:_\d+)?$', re.I)     # a STEP import's stand-in number; Fusion adds _1, _2 to a repeat
 FUSION_STAMP_RE = re.compile(r'^\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}-\d{3}(?:_\d+)?$')
 IMPORT_STAMP_RE = re.compile(r'^\d{4}(?:-\d{2}){5}-\d{3}_\d+$')     # one of many pieces a STEP import brought at once
 # A Fusion file / component name that carries its part number and description (ADR-090): "PRT-0012 BRACKET, MOTOR"
@@ -114,6 +115,13 @@ def default_kind(is_root, has_children):
     return 'PRT'
 
 
+def is_shop_hardware(rec):
+    """True for screws, nuts, washers, O-rings and clamps: SR Fastener's own, or named like one. They exist only inside
+    the assembly that uses them, so they are BOM rows and never a sparkCAD item (ADR-201, Daniel 2026-12-22)."""
+    name = rec.get('name') or ''
+    return bool(rec.get('fastener_pn') or is_hardware(name) or hardware.read_name(name))
+
+
 def classify(rec):
     """{'source', 'kind', 'needs_number', 'blank'} for one component record.
 
@@ -126,13 +134,13 @@ def classify(rec):
     name = rec.get('name') or ''
     number = (rec.get('part_number') or '').strip()
     blank = is_blank(number, name) and not rec.get('number_from_name')     # a name that IS the number ("FH-200")
-    source = 'bought' if (rec.get('fastener_pn') or '').strip() else rec.get('source_override') or ''
+    source = 'bought' if rec.get('fastener_pn') else rec.get('source_override') or ''      # never an item of ours
     if source not in SOURCES:
         if not blank and (is_vault_number(number) or rec.get('number_from_name')):
             source = 'made'
         elif not blank or IMPORT_STAMP_RE.match(number):
             source = 'bought'
-        elif is_hardware(name):
+        elif is_shop_hardware(rec):
             source = 'bought'
         else:
             source = 'made'
@@ -167,6 +175,8 @@ def bom_cells(rec):
     SR Fastener parts: the add-in's universal part number, no MFR P/N, and the add-in's finish name, which already
     says the material ('18-8 Stainless Steel', 'Alloy Steel Black Oxide').
     Bought parts: Fusion's part number is the maker's number, so it goes in MFR P/N and PART NUMBER stays blank.
+    Hardware named by type, size and material ("SHCS_M4x0.7x14_A2-70_SS") fills PART NUMBER, DESCRIPTION and
+    MATERIAL / FINISH from that name; what the engineer typed in Fusion still wins for the description (ADR-201).
     Made and customer parts: their own number (blank until numbered), no MFR P/N.
     These are the linked values: on the drawing every cell is locked to them except MFR P/N, which an engineer may
     type over and reset to this value (ADR-134).
@@ -180,6 +190,11 @@ def bom_cells(rec):
     c = classify(rec)
     number = '' if c['blank'] else (rec.get('part_number') or '').strip()
     if c['source'] == 'bought':
+        said = hardware.read_name(name)
+        if said:
+            typed = '' if desc in (name, rec.get('fusion_name')) else desc
+            return {'pn': said['number'], 'desc': typed or said['desc'], 'mfr': '' if number == said['number'] else number,
+                    'mat': said['mat'] or mat}
         return {'pn': '', 'desc': desc, 'mfr': number, 'mat': mat}
     return {'pn': number, 'desc': desc, 'mfr': '', 'mat': mat}
 

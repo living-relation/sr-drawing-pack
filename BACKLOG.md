@@ -294,4 +294,8 @@
 - 2026-12-22 (Later, ADR-188): a detail added after balloons are already on a view can put its dashed circle on one of them. Balloons added after the detail keep clear of it.
 - 2026-12-22 (Later, for handbuilt-cad, which leads the template): a long material name (`HP 3D HR CB PA 12 (with HP Jet Fusion 580 Color 3D Printer)`) prints about 1 mm high in the title block. Let it take two lines.
 - 2026-12-22 (Later, for handbuilt-cad): a balloon with a three-digit item number is larger than the rest.
-- 2026-12-22 (Later): Checks could say which BOM items have no balloon on any sheet (one line, for example "12 items have no balloon: 4, 7, ..."). On a large assembly the first sheet leaves small hidden parts without one.
+- 2026-12-22 (Next, handbuilt-cad 0085): hole tables get a SIZE column with each hole's full callout (rule 52). Here the sizes print under the table; widen the table and its layout.
+- 2026-12-22 (Later, ADR-201): on sheet 1 the BOM fills the space from the border to the tolerance block, so a rev triangle for a BOM row goes above the table, not beside its row.
+- 2026-12-22 (Later, ADR-201): SR BOM still calls a material not chosen when it matches the whole design's; use the SR Drawing rule (Fusion's default, unless picked).
+- 2026-12-22 (Later): a template page in sparkCAD for app admins: one approved format per sheet size, served by the vault to every PC. It replaces the format files on each PC and the developer-only title block page.
+- 2026-12-22 (Later): a sheet size picker in the SR Drawing editor. The sizes exist, there is no control for them.

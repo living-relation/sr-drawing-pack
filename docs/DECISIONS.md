@@ -788,7 +788,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: none.
 
 ## ADR-085: First generation makes the whole assembly package, exploded install steps included (2026-12-02, Daniel, N6)
-- Status: Accepted. Not built yet (Phase 3, test models AOI and RTR V2). Spec below; the engine work is in BACKLOG.
+- Status: Accepted. The first generation adds an exploded view by itself since ADR-201; the numbered install steps are not built.
+  Spec below; the engine work is in BACKLOG.
 - Context: Daniel: the handbuilt-cad drawing engine's output as a whole (its rules and packages such as
   CPDM-ENC-100-F1, ST185-FB-100L, CPDM-JIG-100) is about 95% of the final product he wants. In handbuilt-cad the install steps (which parts move, how far, the step titles) were written by hand, by the
   agent, in each job spec (`asm.exploded_shapes`, `add_stage_sheets`); the engine only draws them. Daniel (N6): use that
@@ -870,6 +871,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: Fusion adds a manufacturer property, or the edited-cell asterisk and relink (K1) lands.
 - Amended by ADR-134 (2026-12-12): "Every cell stays editable" is replaced; only MFR P/N can be typed, with the
   edited mark and Reset to linked; the CSV loader is deleted.
+- Amended by ADR-201 (2026-12-22): hardware named by type, size and material fills PART NUMBER, DESCRIPTION and MATERIAL / FINISH
+  from its name.
 
 ## ADR-089: BOM continues on added sheets; balloons only on parts that show (2026-12-02, Daniel, ADR-085 follow-up)
 - Status: Accepted.
@@ -2542,6 +2545,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_rev_marks.py`.
 
 ## ADR-149: Title block top row is the company: a logo picture or plain text; no PROJECT box (2026-12-15, Daniel)
+- Status: the picture and name kept per PC (`company.json`) and the free logo upload are replaced by ADR-204; the full-width row stays.
 - Context: Daniel pinned the SPARK ROBOTIC text and asked for the company logo: upload a picture of the logo (company
   font in the picture) or use plain text, either. The block had an empty logo box and a COMPANY / PROJECT text box.
   He picked "Logo left, project right" on the coordinator's card, which is also the OK by name for the editor control
@@ -3505,6 +3509,36 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_lifecycle_handover.py`, `tests/test_lifecycle_flow.py`.
 - Reopen if: the warning shows for parts that are meant to share a model.
 
+## ADR-201: A complete first assembly sheet: exploded view, hardware rows, materials (2026-12-22, Daniel; fulfils ADR-085, amends ADR-088)
+- Context: Daniel, 2026-12-22, on the released fuel hanger sheet: "Where's the o ring? Where's the exploded view? Why are fastener
+  part numbers missing? Why are fasteners part numbers in the description? Why is material missing?" The exploded view had to be
+  placed by hand, imported screws printed their whole coded name as the description, and no part had a material in Fusion.
+- Decision:
+  - Exploded view: a new assembly drawing gets one by itself on a last sheet, as large as fits, with a balloon on every BOM item
+    it shows; one Undo takes it away. Over 40 BOM items the subassemblies stay whole and the sheet gets 40 balloons, items without
+    one first. A PDF or a save waits for it. A drawing made before keeps what it has. Checks names the BOM items without a balloon.
+  - Hardware rows: a component named type, size, material (`SFHCS_M6x1.0x16_A2-70_SS`) fills PART NUMBER (that name),
+    DESCRIPTION ("Hex-Drive Flat Head Screw, M6x1.0x16") and MATERIAL / FINISH ("A2-70 SS"). Only words in the name are used; a name
+    that does not start with a known type code stays as it was, and a maker's number is never made up. What an engineer typed as the
+    description wins, and a number typed in Fusion stays in MFR P/N (ADR-088).
+  - Hardware is never a sparkCAD item (Daniel, 2026-12-22: SR Fasteners "don't actually exist outside of the assembly they're used
+    in"): its hand-over row is `bought` with `hardware: true` (`docs/engine/handover-schema.md`), whatever was chosen on it before.
+  - Material: Fusion gives every body its default material, so only another one, or the default picked by an engineer, counts. The
+    rename window (ADR-169, no new window) also opens for a made part without one and offers a list: the design's own, the
+    favorites, common shop materials, then every Fusion material, and one choice for all parts. The pick goes into the Fusion bodies
+    that have none (a body with its own keeps it), so title block, BOM and vault read it from the model (ADR-134). "Not now" still
+    makes the draft; Save to vault waits until every made part has a material. A linked part is set in its own design.
+  - From handbuilt-cad 0084 and 0085: a rev triangle never lands inside a table, empty cells too (rule 33). Its false hidden edge
+    does not happen here (tested), and a cleared company name already stayed blank. The SIZE column of its hole tables: BACKLOG.
+- Replaced: a part counted as having no material when it matched the whole design's; a design all of one chosen material was then
+  asked for it.
+- Same day, handbuilt-cad 0087 (its DRAWING-RULES 104): a fastener put in with SR Fastener prints the number SR Fastener wrote,
+  in both. A screw, nut or washer with any other number and no maker's number is one line in Checks ("insert it with SR
+  Fastener"); handbuilt-cad stops the build there, SR Drawing only says it, because the engineer can fix it in Fusion with the
+  drawing open. The number is never rewritten from an imported name (ADR-088).
+- Tests: `tests/test_first_explode.py`, `tests/test_hardware_rows.py`, `tests/test_missing_material.py`, `tests/test_rename_in_fusion.py`.
+- Reopen if: engineers want another view in the explosion, or hardware arrives with names in another order.
+
 ## ADR-202: Save to vault needs the part checked out first (2026-12-22, Daniel in words; amends ADR-107, ADR-112, ADR-170 and ADR-184)
 - Context: Save to vault and Open from vault started a change on a released part, or checked an open one out, without asking.
   Daniel: "A new save can not start a change. Changes are blocked unless an engineer goes into the vault, starts a change, THEN
@@ -3548,3 +3582,33 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   gets through; it can then not be saved to the file or to the vault.
 - Tests: `tests/test_vault_lock.py`; live in work Fusion on test parts (locked part, locked assemblies, checked-out part, Save As copy).
 - Reopen if: Fusion lets an add-in cancel a save, or engineers miss the status bar text.
+
+## ADR-204: The Spark logo is locked on Spark's own drawings (2026-12-22, Daniel in words; replaces the per-PC logo of ADR-149, amends ADR-097)
+- Context: Daniel: "Title block logo needs to be locked in for spark owned designs". Any engineer could upload a picture, type another
+  company or clear it, and each PC showed what was saved on it, so two PCs could print different title blocks.
+- Decision:
+  - A design is Spark's unless its Customer field names someone else. A Spark design always shows the Spark logo in the COMPANY row,
+    on sheet 1 and on every later sheet. The editor shows it with a lock and offers no way to change, clear or replace it. A picture
+    or name saved earlier, on the PC or in a company format, does not win over it.
+  - A customer's design shows the customer's name, or their logo once one is uploaded. That is kept in the drawing, not on the PC, and can
+    be undone. Emptying the Customer field makes it a Spark design again.
+  - sparkCAD holds the logo and hands it to SR Drawing at sign-in; the PC keeps a copy, so work goes on when sparkCAD is
+    away. A saved drawing carries the logo with it, so the sheet drawn on the server at release is the same. Until a PC has the logo,
+    the row reads SPARK ROBOTIC. The logo is never in this public repo.
+- Rejected: the logo inside this repo (public); a file each engineer puts on the PC (they would differ); guessing the customer from the
+  part number.
+- Tests: `tests/test_company_logo.py`, `tests/test_logo_pdf.py`.
+- Reopen if: Spark changes its logo (change it in sparkCAD), or the vault's own customer field should fill in Customer by itself.
+
+## ADR-206: A dimension goes where its feature can clearly be seen (2026-12-22, Daniel in words; continues ADR-160, ADR-190)
+- Context: Daniel: "Dims must only be placed in views where the feature can clearly be seen. I.e. a view where the feature would have been
+  created or sketched, typically. Some exceptions are section views, and detail views for complex holes or features, and similar".
+- What was true already: the sizes SR Drawing places by itself (overall sizes, the Dimensions sheet, hole callouts) use only lines
+  the view really shows, a hole only from its open side; a hole that no view shows, or a tilted one, is listed in Checks.
+- Decision: the engineer may still dimension anything, but Checks lists a dimension or hole callout that sits on a hidden (dashed) line,
+  and a click goes to it. It is a warning, never a block: a section or detail that shows the feature clears it. A line that also
+  shows as a visible one in the same place is fine.
+- Limit: a wireframe view draws hidden edges solid and does not keep which ones they are, so nothing is listed there.
+- Checked: FH-201 with its Dimensions sheet and FH-200, with and without hidden lines: none of the automatic sizes is on a hidden line.
+- Tests: `tests/test_sheet_checks.py`.
+- Reopen if: engineers want it to stop the release, or two like features behind each other in one view are still mixed up.

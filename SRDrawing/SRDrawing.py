@@ -158,6 +158,14 @@ class _Side(object):
         from lifecycle_fusion import rename_part
         return rename_part(self.design, cid, new, self.known)
 
+    def material_names(self):
+        from lifecycle_fusion import material_names
+        return material_names(self.design)
+
+    def write_material(self, cid, name):
+        from lifecycle_fusion import write_material
+        return write_material(self.design, cid, name)
+
     def export_step(self, path):
         from lifecycle_fusion import export_step
         return export_step(self.design, path)
@@ -290,6 +298,7 @@ class _Execute(adsk.core.CommandEventHandler):
                         if _lock:
                             _lock.signed_in()
                         version = vault_client.engine_check(client)     # ADR-115: at sign-in
+                        vault_client.keep_logo(client)
                         if version['action'] == 'warn':
                             info = version['message']
                         elif version['action'] == 'block':
@@ -322,7 +331,7 @@ class _Step(adsk.core.CustomEventHandler):
             if state['phase'] == 'approve':
                 _busy()
                 import rename_dialog
-                rename_dialog.ask(_app_ui()[1], state['rows'],
+                rename_dialog.ask(_app_ui()[1], state['rows'], side.material_names,
                                   lambda found: _queue(drawing_job.answered(state, found), work, side))
                 return
             first = False

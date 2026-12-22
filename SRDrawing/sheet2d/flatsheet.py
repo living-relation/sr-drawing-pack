@@ -363,6 +363,7 @@ def draw_table(sh, x0, ytop, cols, header, rows, title=None, h=2.2):
     for e in edges[1:-1]:
         sh.line((e, y_head), (e, y), 'thin')
     sh.pl([(x0, ytop), (x0 + W, ytop), (x0 + W, y), (x0, y)], 'tb', closed=True)
+    sh.tables.append((x0, y, x0 + W, ytop))
     return y
 
 

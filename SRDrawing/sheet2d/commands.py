@@ -51,6 +51,7 @@ from .model import BOM_ANCHORS, PROCESS_PREFIX, bom_regions, process_note, props
 
 # names: the model's part names on the row (ADR-131); mat_default: the design's default material, where the part shows it
 ROW_LINKS = ('thumbnail', 'component', 'name', 'names', 'mat_default')
+from .formats import owner_of
 from .render import dimension_text, export_pdf as write_document_pdf
 
 API_ID = 'srDrawingPdfSheetApi'
@@ -329,7 +330,7 @@ def _cmd_title_block(doc, args):
     index, sheet = sheet_by_id(doc, args.get('sheet'))
     info = resolved_title(doc, sheet, index + 1, len(doc.sheets))
     return {
-        'company': info.get('company') or '',
+        'company': owner_of(doc)['name'],
         'project': info.get('project') or '',
         'title': info.get('title') or '',
         'pn': info.get('pn') or '',
@@ -887,6 +888,8 @@ def _cmd_auto_balloons(doc, args):
     rows = [row for row in doc.bom if row.get('shown', True)]
     _rolled, targets = rollup_components(args.get('components') or [])
     del _rolled
+    if args.get('tips'):            # {BOM row key: {'x', 'y'}}: read from the view itself
+        targets = {key: [{'x': float(t['x']), 'y': float(t['y'])}] for key, t in args['tips'].items()}
     jobs = []
     skip = bool(args.get('skip_untargeted'))
     for row in rows:

@@ -184,8 +184,7 @@ def field_text(field, info, sheet_no=1, n_sheets=1, static=''):
     if field == 'tol':
         return info.get('tol') or ''
     if field == 'logo':
-        # Plain-text logo: the company name. An uploaded image replaces it (the drawing code skips the text then).
-        return (info.get('company') or '').strip() or company_identity().get('name') or ''
+        return static or COMPANY_NAME       # the owner's name (with_owner); the drawing code skips it beside a picture
     if field in ('drawn', 'approved'):
         # Initials, then the date they signed.
         who = str(info.get(field) or '').strip()
@@ -324,65 +323,75 @@ def template_for(document, size, continuation=False):
     if found is None and document is not None and not isinstance(document, dict):
         found = (getattr(document, 'formats', None) or {}).get(key)
     template = found or company_template(size, continuation) or default_template(size, continuation)
-    return with_company_logo(template)
+    return with_owner(template, document)
 
 
-COMPANY_FILE = 'company.json'
-COMPANY_NAME = 'SPARK ROBOTIC'      # what the company row says until a name or a logo is saved on this PC
+LOGO_FILE = 'spark-logo.svg'        # the logo as sparkCAD served it at the last sign-in (this repo is public: never in it)
+COMPANY_NAME = 'SPARK ROBOTIC'      # what the company row says until this PC has the logo
 LOGO_MAX_BYTES = 1_500_000
 
 
-def company_path(environ=None):
-    return os.path.join(formats_dir(environ), COMPANY_FILE)
+def picture_kind(data):
+    """'svg' or 'png' of a data URI or SVG text; ValueError for anything else or a file that is too big."""
+    data = str(data or '')
+    if len(data) > LOGO_MAX_BYTES:
+        raise ValueError('the logo picture is too big: keep it under 1 MB')
+    if '<svg' in data[:400].lower() or data.startswith('data:image/svg'):
+        return 'svg'
+    if data.startswith('data:image/png'):
+        return 'png'
+    raise ValueError('the logo must be a PNG or SVG picture')
 
 
-def company_identity(environ=None):
-    """{'name': text, 'logo': {'name', 'data', 'kind'} or None} saved with this PC's company formats (Daniel
-    2026-12-15: the logo is an uploaded picture, or the company name as plain text). The company's own name when
-    nothing is saved or the file is damaged; a name cleared on purpose stays blank."""
-    path = company_path(environ)
+def keep_spark_logo(svg, environ=None):
+    """Keep the logo sparkCAD served, for every drawing made on this PC. One that cannot be drawn is not kept."""
+    from .logodraw import prepare
     try:
-        with open(path, encoding='utf-8') as handle:
-            data = json.load(handle)
+        picture_kind(svg)
+        prepare(svg, 0, 0, 100, 10)
+        folder = formats_dir(environ)
+        os.makedirs(folder, exist_ok=True)
+        tmp = os.path.join(folder, LOGO_FILE + '.tmp')
+        with open(tmp, 'w', encoding='utf-8', newline='\n') as handle:
+            handle.write(svg)
+        os.replace(tmp, os.path.join(folder, LOGO_FILE))
     except (OSError, ValueError):
-        data = None
-    # A file from before the name had a default holds none: that is not a name cleared on purpose.
-    return dict({'name': COMPANY_NAME}, **(data if isinstance(data, dict) else {}))
+        return False
+    return True
 
 
-def save_company_identity(name=None, logo_name=None, logo_data=None, clear_logo=False, environ=None):
-    """Save the company name (plain-text logo) and/or the logo picture (PNG or SVG data URI or SVG text).
-    Returns what is now saved. A picture over LOGO_MAX_BYTES or of another type is refused."""
-    current = dict(company_identity(environ))
-    if name is not None:
-        current['name'] = str(name).strip()[:60]
-    if clear_logo:
-        current['logo'] = None
-    if logo_data:
-        data = str(logo_data)
-        if len(data) > LOGO_MAX_BYTES:
-            raise ValueError('the logo picture is too big: keep it under 1 MB')
-        is_svg = '<svg' in data[:400].lower() or data.startswith('data:image/svg')
-        if not (is_svg or data.startswith('data:image/png')):
-            raise ValueError('the logo must be a PNG or SVG picture')
-        current['logo'] = {'name': logo_name or 'logo', 'data': data, 'kind': 'svg' if is_svg else 'png'}
-    path = company_path(environ)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, 'w', encoding='utf-8', newline='\n') as handle:
-        json.dump(current, handle, indent=1)
-        handle.write('\n')
-    return current
+def spark_logo(properties=None, environ=None):
+    """The Spark logo: this PC's copy, else the one the drawing carries (the server draws it again at release, with no
+    copy of its own), else None."""
+    try:
+        with open(os.path.join(formats_dir(environ), LOGO_FILE), encoding='utf-8') as handle:
+            return handle.read() or None
+    except (OSError, ValueError):
+        return (properties or {}).get('spark_logo') or None
 
 
-def with_company_logo(template):
-    """The template with the company's saved logo picture fitted into its logo box, unless the template has its own
-    picture. Text-only company (no picture): the template is returned as it is and the box shows the name."""
-    if template.get('logo') or not any(b.get('field') == 'logo' for b in template.get('boxes') or []):
+def owner_of(document):
+    """{'name', 'logo', 'spark'}: who the title block's top row says the design belongs to (ADR-204). A Spark design
+    always shows the Spark logo; only a drawing marked as a customer's (its `customer`: name, logo) shows theirs."""
+    props = (document.get('properties') if isinstance(document, dict) else getattr(document, 'properties', None)) or {}
+    customer = props.get('customer') or {}
+    if (customer.get('name') or '').strip():
+        return {'name': customer['name'].strip(), 'logo': customer.get('logo') or None, 'spark': False}
+    svg = spark_logo(props)
+    return {'name': COMPANY_NAME, 'logo': {'name': LOGO_FILE, 'data': svg} if svg else None, 'spark': True}
+
+
+def with_owner(template, document):
+    """The template with its owner's logo fitted into the logo box, or their name in it. A Spark design's wins over a
+    picture saved in the format itself."""
+    owner = owner_of(document)
+    if not owner['spark'] and not owner['logo'] and template.get('logo'):
         return template
-    logo = (company_identity() or {}).get('logo')
-    if not logo or not logo.get('data'):
-        return template
-    return set_logo(template, logo.get('name'), logo['data'])
+    out = dict(template, logo=None, boxes=[dict(b, text=owner['name']) if b.get('field') == 'logo' else b
+                                           for b in template.get('boxes') or []])
+    if not owner['logo'] or not any(b.get('field') == 'logo' for b in out['boxes']):
+        return out
+    return set_logo(out, owner['logo'].get('name'), owner['logo']['data'])
 
 
 def formats_dir(environ=None):

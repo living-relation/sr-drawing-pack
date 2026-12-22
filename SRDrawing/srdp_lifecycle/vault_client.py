@@ -408,6 +408,16 @@ class HttpVault(object):
         tag = answer.get('tag') if isinstance(answer, dict) else None
         return tag if isinstance(tag, str) and tag else None
 
+    def company_logo(self):
+        """The Spark logo for the title block as SVG text (IAP scad_company_logo(), ADR-204), or None when the server has
+        no such call yet or none set."""
+        try:
+            answer = self._rpc('scad_company_logo', {})
+        except VaultError:
+            return None         # the copy this PC has stays
+        svg = answer.get('svg') if isinstance(answer, dict) else None
+        return svg if isinstance(svg, str) and svg else None
+
     def open_item(self, part_number):
         """Open from vault (ADR-112, IAP scad_addin_open): the working files and the newest hand-over record of an item
         that is checked out to the signed-in engineer. It never checks out by itself (ADR-202)."""
@@ -634,6 +644,13 @@ def engine_check(client):
     except VaultError:
         tag = None
     return engine_version.check(tag)
+
+
+def keep_logo(client):
+    """Right after a sign-in: this PC's copy of the Spark logo becomes the one sparkCAD serves (ADR-204)."""
+    from sheet2d.formats import keep_spark_logo
+    svg = client.company_logo() if client is not None and hasattr(client, 'company_logo') else None
+    return bool(svg) and keep_spark_logo(svg)
 
 
 def sign_in_hours(cfg):

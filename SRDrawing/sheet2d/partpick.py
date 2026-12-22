@@ -156,6 +156,53 @@ def picture(step, doc, el, geom):
     return _PICTURES[key]
 
 
+def parts_shown(step, doc, el, geom):
+    """[{'index', 'name', 'px', 'u', 'v', 'edge'}] for every part that shows in the view as it is drawn (an exploded view's
+    parts where they were moved to), the one that shows most first: what leader_tips needs."""
+    from vieweng.owners import MIN_PX, _tips
+    ids, extent, names = picture(step, doc, el, geom)
+    return _tips(ids, extent, names, MIN_PX)
+
+
+def leader_tips(doc, el, geom, parts, only=None, outer=False):
+    """{part name: {'x', 'y', 'solid'}}: a leader tip on each part that shows in view `el`, in sheet millimetres (ADR-085,
+    ADR-121). The tip sits on a drawn line of that part's own outline where it has one (handbuilt-cad DRAWING-RULES 24),
+    spread at least 4 mm from the other tips where the part allows (`autodraft.choose_anchors`); a part with no such line
+    keeps a point well inside its colour. A part placed more than once takes the copy that shows most. only: just these
+    names. outer: the point of each part nearest the view's frame instead, so in an exploded view a leader comes in from
+    outside and does not cross the part next to it (never from below, where the caption is)."""
+    from .annotate import scale_value
+    from .autodraft import BAL_MIN_PTS, PointGrid, choose_anchors, line_points, on_line_candidates, view_transform
+    from .model import find_element, resolved_view, sheet_scale
+    sheet, _el = find_element(doc, el['id'])
+    shown = resolved_view(doc, sheet, el)
+    s = float(scale_value(shown.get('scale') or sheet_scale(doc, sheet)) or 1.0)
+    to_sheet = view_transform(shown, geom, s)
+    grid = None
+    if any(part.get('edge') for part in parts or []):
+        pts = line_points(geom, s)
+        grid = PointGrid([to_sheet(u, v) for u, v in pts], 1.0) if len(pts) else None
+    tips, cands = {}, {}
+    for part in parts or []:
+        name = (part.get('name') or '').strip()
+        if not name or name in tips or (only is not None and name not in only):
+            continue
+        x, y = to_sheet(part['u'], part['v'])
+        tips[name] = {'x': x, 'y': y, 'solid': part['index']}
+        if grid is not None:
+            on_line = on_line_candidates([to_sheet(u, v) for u, v in part.get('edge') or []], grid)
+            if len(on_line) >= BAL_MIN_PTS:
+                cands[name] = on_line
+    if outer:
+        x0, y0 = float(shown['x']), float(shown['y'])
+        x1, y1 = x0 + float(shown['w']), y0 + float(shown['h'])
+        cands = {name: [min(pts, key=lambda p: min(p[0] - x0, x1 - p[0], y1 - p[1]))]
+                 for name, pts in cands.items()}
+    for name, (x, y) in choose_anchors(cands).items():
+        tips[name].update(x=x, y=y)
+    return tips
+
+
 def _frame(doc, el, geom):
     """(sheet mm -> view model (u, v), view model (u, v) -> sheet mm) for the view as it is drawn now."""
     from .annotate import scale_value

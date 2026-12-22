@@ -102,7 +102,9 @@ def test_pdf_draws_svg_logo_as_vectors(tmp_path):
 def test_sheet_pdf_includes_the_template_logo(tmp_path):
     doc = execute(None, 'add_sheet', {'id': 's1', 'size': 'B'})['document']
     tpl = set_logo(default_template('B'), 'mark.svg', SVG)
-    loaded = DrawingDocument.from_dict(attach_template(doc, tpl))
+    doc = attach_template(doc, tpl)
+    doc['properties']['customer'] = {'name': 'ACME'}          # a Spark design always shows the Spark logo (ADR-204)
+    loaded = DrawingDocument.from_dict(doc)
     path = tmp_path / 'sheet.pdf'
     missing = write_pdf(render_sheets(loaded), str(path))
     data = path.read_bytes()

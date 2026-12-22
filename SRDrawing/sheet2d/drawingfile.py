@@ -165,9 +165,12 @@ def _view_record(geom):
 
 def file_dict(document, step_sha256=None, step_name=None, model_sha256=None):
     """The file's JSON content for a drawing dict, with the lines of every view that has them."""
+    from .formats import spark_logo
     from .model import DrawingDocument
     from .viewsheet import view_geometry
     doc = DrawingDocument.from_dict(document).to_dict()
+    if spark_logo(doc['properties']) and not doc['properties'].get('customer'):
+        doc['properties']['spark_logo'] = spark_logo(doc['properties'])     # for the server, which has no copy (ADR-204)
     views = {}
     for sheet in doc['sheets']:
         for el in sheet.get('elements') or []:

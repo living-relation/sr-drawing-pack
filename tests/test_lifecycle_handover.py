@@ -32,7 +32,6 @@ def test_preflight_lists_each_missing_field():
         ('Plate', 'no description'),
         ('Pin', 'no material'),
         ('Arm', 'no material'),
-        ('SHCS M3x8', 'no maker number'),
         ('Odd', 'legacy part number X-12, not a vault number'),
     ])
 

@@ -41,3 +41,34 @@ def test_a_click_on_a_check_finds_the_item():
     with open(os.path.join(here, '..', 'SRDrawing', 'drawing_editor', 'static', 'editor.js'), encoding='utf-8') as f:
         js = f.read()
     assert 'function goTo(c)' in js and 'scene.sheet_checks' in js
+
+
+def test_a_dimension_on_a_hidden_line_is_listed_and_one_on_a_visible_line_is_not():
+    # ADR-206, Daniel 2026-12-22: "Dims must only be placed in views where the feature can clearly be seen"
+    from sheet2d import anchors as A
+    from sheet2d.commands import execute
+    from sheet2d.model import DrawingDocument, find_element
+    from sheet2d.viewsheet import clear_view_geometry, register_view_geometry
+    from drawing_editor.session import Session
+    lines = [{'kind': 'poly', 'pts': [[0, 0], [80, 0], [80, 40], [0, 40]], 'closed': True, 'style': 'vis'},
+             {'kind': 'poly', 'pts': [[30, 0], [30, 40]], 'style': 'hid'},
+             {'kind': 'poly', 'pts': [[50, 0], [50, 40]], 'style': 'hid'}, {'kind': 'poly', 'pts': [[50, 0], [50, 40]], 'style': 'vis'},
+             {'kind': 'circle', 'c': [20, 20], 'r': 5.0, 'style': 'hid'}, {'kind': 'circle', 'c': [65, 20], 'r': 5.0, 'style': 'vis'}]
+    clear_view_geometry('hid:1')
+    register_view_geometry('hid:1', {'name': 'top', 'extent': (0.0, 80.0, 0.0, 40.0), 'lines': lines})
+    doc = execute(None, 'add_sheet', {'id': 's1'})['document']
+    for field, value in (('scale', '1:1'), ('units', 'mm')):
+        doc = execute(doc, 'set_title', {'field': field, 'value': value})['document']
+    doc = execute(doc, 'place_view', {'id': 'v_top', 'sheet': 's1', 'x': 100, 'y': 150, 'w': 80, 'h': 40, 'geom': 'hid:1'})['document']
+    d = DrawingDocument.from_dict(doc)
+    place = A.view_place(d, *find_element(d, 'v_top'))
+
+    def at(u, v):
+        x, y = A.to_sheet(place, u, v)
+        return {'x': x, 'y': y}
+    for ident, picks in (('edge', [at(0, 10), at(30, 10)]), ('both', [at(0, 10), at(50, 10)]),
+                         ('round', [at(25, 20)]), ('seen', [at(70, 20)])):
+        doc = execute(doc, 'smart_dimension', {'id': ident, 'picks': picks, 'at': at(40, 55)})['document']
+    got = [c for c in Session(doc).scene()['sheet_checks'] if 'hidden line' in c['text']]
+    assert [c['id'] for c in got] == ['edge', 'round']
+    assert got[0]['text'] == 'Dimension 30.0 is on a hidden line: use a view that shows it'

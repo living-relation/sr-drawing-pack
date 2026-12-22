@@ -1,6 +1,8 @@
 """What does not fit on the drawing, in the engineer's words, for the Checks tab (ADR-190): views on top of each other,
 and anything on the title block, tolerance block, revision table, BOM table or border. It only tells; nothing here moves
 an item or stops a save. The boxes are the agent helper's (agent._boxes), so both say the same."""
+import math
+
 from sheet2d.layoutcheck import _touches
 from sheet2d.model import FRAME_MARGIN, DrawingDocument, _sheet_wh, item_of, note_number
 
@@ -34,11 +36,77 @@ def _name(doc, sheet, el):
             'notes': 'The notes list'}.get(kind)
 
 
+def _no_balloon(doc):
+    """One line for the BOM items no balloon on any sheet points at (ADR-201)."""
+    has = {el.get('bom_key') for sheet in doc.sheets for el in sheet.get('elements') or [] if el.get('type') == 'balloon'}
+    left = [str(item_of(doc, row.get('key'))) for row in doc.bom if row.get('shown', True) and row.get('key') not in has]
+    if not has or not left:
+        return []
+    return [{'text': 'No balloon for BOM item%s %s' % ('' if len(left) == 1 else 's', _some(left)),
+             'sheet': doc.sheets[0].get('id'), 'id': '', 'kind': ''}]
+
+
+def _typed_fasteners(doc):
+    """One line for the screws, nuts and washers whose number is not SR Fastener's (ADR-201)."""
+    from srdp_lifecycle.hardware import typed_fastener
+    bad = [str(item_of(doc, row.get('key'))) for row in doc.bom
+           if row.get('shown', True) and typed_fastener(row.get('pn'), row.get('desc'), row.get('mfr'))]
+    if not bad:
+        return []
+    return [{'text': 'BOM item%s %s: insert with SR Fastener' % ('' if len(bad) == 1 else 's', _some(bad)),
+             'sheet': doc.sheets[0].get('id'), 'id': '', 'kind': ''}]
+
+
+def _some(items):
+    return ', '.join(items[:8]) + (' and %d more' % (len(items) - 8) if len(items) > 8 else '')
+
+
+def _apart(a, b):
+    d = abs(a - b) % 180.0
+    return min(d, 180.0 - d)
+
+
+def _on_hidden(place, a):
+    """True when an anchor's feature shows in this view only as a hidden (dashed) line. A visible line in the same place,
+    or a point on no line at all, is fine."""
+    from sheet2d.anchors import ROUND_KINDS, _dir_deg, _round_distance, _seg_distance, snap_index
+    idx = snap_index(place['geom'])
+    tol, u, v, kind = idx.size * 1e-4 + 1e-6, float(a['u']), float(a['v']), a.get('kind')
+    if kind == 'center' or kind in ROUND_KINDS:
+        near = [r for r in idx.rounds if math.hypot(r['c'][0] - u, r['c'][1] - v) <= tol
+                and (kind == 'center' or abs(r['r'] - float(a.get('r') or 0.0)) <= tol)]
+    else:
+        near = [e for e in idx.edges if _seg_distance(e['a'], e['b'], u, v)[0] <= tol]
+        if kind == 'edge' and a.get('a'):
+            way = _dir_deg(a['b'][0] - a['a'][0], a['b'][1] - a['a'][1])
+            near = [e for e in near if _apart(way, _dir_deg(e['b'][0] - e['a'][0], e['b'][1] - e['a'][1])) < 1.0]
+        elif kind == 'vertex':
+            near += [r for r in idx.rounds if (_round_distance(r, u, v) or 0.0) <= tol and r['kind'] == 'arc']
+    return bool(near) and all(n['style'] == 'hid' for n in near)
+
+
+def hidden_dims(doc):
+    """[(sheet, element)]: dimensions and hole callouts on something the view shows only as a hidden line. Daniel
+    2026-12-22: a dimension goes where its feature can clearly be seen (ADR-206)."""
+    from sheet2d.anchors import view_place
+    out = []
+    for sheet in doc.sheets:
+        views = {el.get('id'): el for el in sheet.get('elements') or [] if el.get('type') == 'view'}
+        for el in sheet.get('elements') or []:
+            if el.get('type') not in ('dim', 'hole') or el.get('view') not in views:
+                continue
+            place = view_place(doc, sheet, views[el['view']])
+            if place is not None and any(_on_hidden(place, a) for a in (el.get('anchors') or {}).values() if not a.get('lost')):
+                out.append((sheet, el))
+    return out
+
+
 def sheet_checks(ses):
     """[{text, sheet, id, kind}]: one line per problem; id and kind name the item a click selects."""
     from .agent import _boxes
     doc = DrawingDocument.from_dict(ses.doc)
-    out = []
+    out = _no_balloon(doc) + _typed_fasteners(doc)
+    hidden = {el['id'] for _s, el in hidden_dims(doc)}
     for index, sheet in enumerate(doc.sheets):
         by_id = {el.get('id'): el for el in sheet.get('elements') or []}
         wide, high = _sheet_wh(doc, sheet)
@@ -54,6 +122,9 @@ def sheet_checks(ses):
 
         def add(el, text):
             out.append({'text': text + where, 'sheet': sheet.get('id'), 'id': el['id'], 'kind': el['type']})
+        for el in by_id.values():
+            if el.get('id') in hidden:
+                add(el, '%s is on a hidden line: use a view that shows it' % _name(doc, sheet, el))
         views = []
         for ident, boxes in items.items():
             el = by_id[ident]
