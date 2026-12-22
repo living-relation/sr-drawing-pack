@@ -62,19 +62,15 @@ SR Drawing"). It refuses an item someone else holds, an obsolete one, or one nev
 design in Fusion and click SR Drawing instead). The editor downloads the drawing file and the STEP it was drawn
 from into `vault-work\<part number>` in the settings folder (an older copy there is kept as `.old-<time>`), checks
 both against sparkCAD's SHA-256, and opens the drawing. Edit, then **Save to vault**: only changed files go up and
-the item is checked back in. To change the model itself, use Fusion and the SR Drawing button (lifecycle step 8). It needs the SR Export add-in beside
-this one in the AddIns folder for `bom.json`.
+the item is checked back in. To change the model itself, use Fusion and the SR Drawing button (lifecycle step 8).
 
 ### Vault setting
 
-The add-in reads `vault.json` in its settings folder (`%APPDATA%\SRDrawing`). With no file, no vault is set up:
-no numbers can be taken and every drawing stays DRAFT (ADR-058).
+The add-in reads `vault.json` in its settings folder (`%APPDATA%\SRDrawing`). The platform admin sends
+the ready-made file ([Install](install.md), step 3). With no file, or one that cannot be read, SR Drawing says so at the
+click, with the folder, and stops: without sparkCAD the editor cannot show a drawing (ADR-130, ADR-187).
 
-```json
-{"mode": "fake"}
-```
-
-The real vault, sparkCAD on the platform (the address is an example; `api_key` is the platform's public API key, the
+What is in it (the address is an example; `api_key` is the platform's public API key, the
 same one its web pages carry; ask the platform admin for both):
 
 ```json
@@ -83,11 +79,10 @@ same one its web pages carry; ask the platform admin for both):
 
 | Key | Meaning |
 |---|---|
-| `mode` | `off` (default), `fake` (test vault in a folder on this PC; its numbers are **not real**, use it on scratch designs only) or `http` (sparkCAD) |
+| `mode` | `http` (sparkCAD) or `off` (default) |
 | `url` | Platform address for `http` |
 | `api_key` | The platform's public API key (not a password; every platform web page carries it) |
 | `files_path` | The platform's file service; default `/spark_pdm_files` |
-| `fake_folder` | Folder of the test vault; default `fake-vault` in the settings folder |
 | `timeout_s` | Seconds to wait for the vault (default 10); `upload_timeout_s` for each file sent (default 300) |
 | `sign_in_hours` | How long a sign-in lasts in Fusion and in the editor, from the moment you sign in (default 12, one workday; ADR-128) |
 
@@ -104,7 +99,7 @@ the login may do, never the PC:
 | Engineer | everything: edit, save, export, Save to vault, Open from vault |
 | Read-only | nothing: the sign-in card says the editor is for sparkCAD Engineers and links to sparkCAD, where they view, download and print drawings; no sheet, PDF or command (ADR-132) |
 | none | told the login has no sparkCAD access; the drawing is not shown |
-| no `http` vault in `vault.json` | told the PC has no sparkCAD sign-in set up; nothing can be edited |
+| no `http` vault in `vault.json` | told the PC is not connected to sparkCAD yet, and which file goes where; nothing can be edited |
 
 The header shows who is signed in, the level and until when. The sign-in lives only in the editor's memory (never on
 disk) and ends when the editor closes or `sign_in_hours` pass since you signed in; then the card asks again and your
@@ -148,5 +143,5 @@ gets the AP214 STEP only and the message says so; press Save to vault again once
 Optional override: set the user environment variable `SRDRAWING_PYTHON` to a `python.exe` that has `cadquery-ocp`
 and `vtk`; SR Drawing then uses that one and sets nothing up. Without either, it falls back to Fusion's own Python
 (the `Python` folder next to `Fusion360.exe`), then `python` on PATH, only to start the setup. It never starts
-`Fusion360.exe` with the script. The hidden `bom.json` uses SR Export's code, found in the sr-export clone next to
-this repo's clone or in Fusion's AddIns folder.
+`Fusion360.exe` with the script. The hidden `bom.json` uses SR Export's code, found in the `SRExport` folder beside
+`SRDrawing` in the same clone.

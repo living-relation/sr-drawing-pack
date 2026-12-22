@@ -15,8 +15,8 @@ ENGINEER, READONLY, NONE = 'engineer', 'readonly', 'none'
 SIGNED_OUT, UNSET = 'signed_out', 'unset'
 LABELS = {ENGINEER: 'Engineer', READONLY: 'Read-only', NONE: 'No sparkCAD access'}
 MESSAGES = {
-    UNSET: 'This PC has no sparkCAD sign-in set up (vault.json in the SR Drawing settings folder), so the editor '
-           'cannot check who you are. Ask the platform admin to set it up.',
+    UNSET: 'This PC is not connected to sparkCAD yet (the file vault.json is missing from the SR Drawing settings '
+           'folder). Ask the platform admin for it.',
     SIGNED_OUT: 'Sign in with your sparkCAD email and password. Only sparkCAD Engineers can edit drawings.',
     NONE: 'This login has no sparkCAD access, so the drawing cannot be shown. Ask a sparkCAD Engineer for access, '
           'or sign in with another login.',
@@ -29,8 +29,9 @@ class AccessError(ValueError):
 
 
 class Access(object):
-    def __init__(self, make_client, hours, clock=time.time):
-        """make_client() -> a new vault client (HttpVault), or None when this PC has no online vault set up."""
+    def __init__(self, make_client, hours, clock=time.time, problem=''):
+        """make_client() -> a new vault client (HttpVault), or None when this PC has no online vault set up; `problem`
+        then says why and what to do (vault_client.setup_problem)."""
         self.make_client = make_client
         self.hours = float(hours)
         self.clock = clock
@@ -42,6 +43,8 @@ class Access(object):
         self.note = ''
         first = make_client()
         self.unset = first is None
+        if self.unset:
+            self.note = problem
         self.sparkcad_url = (getattr(first, 'base_url', '') or '').rstrip('/') + '/spark_cad/' if first else ''
 
     # ---- signing in ----
@@ -49,7 +52,7 @@ class Access(object):
         """Sign in with the platform login and ask the server for the level. Raises AccessError when refused."""
         from srdp_lifecycle import vault_client
         if self.unset:
-            raise AccessError(MESSAGES[UNSET])
+            raise AccessError(self.note or MESSAGES[UNSET])
         if not (email or '').strip() or not password:
             raise AccessError('Type your sparkCAD email and password.')
         client = self.make_client()
@@ -161,4 +164,5 @@ def from_settings():
         client = vault_client.from_settings(cfg, settings.settings_dir())
         return client if isinstance(client, vault_client.HttpVault) else None
     cfg = settings.load(vault_client.SETTINGS_NAME, vault_client.DEFAULTS)
-    return Access(make_client, vault_client.sign_in_hours(cfg))
+    return Access(make_client, vault_client.sign_in_hours(cfg),
+                  problem=vault_client.setup_problem(settings.settings_dir()))
