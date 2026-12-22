@@ -43,7 +43,7 @@ def _point_on(ses, vid, solid):
     _s, el = links.find_view(ses.doc, vid)
     doc = DrawingDocument.from_dict(ses.doc)
     geom = _geom(el)
-    ids, (u0, u1, v0, v1), _n = picture(ses.step, el, geom)
+    ids, (u0, u1, v0, v1), _n = picture(ses.step, doc, el, geom)
     rows, cols = np.nonzero(ids == solid)
     k = np.argmin((rows - rows.mean()) ** 2 + (cols - cols.mean()) ** 2)
     h, w = ids.shape
@@ -125,3 +125,135 @@ def test_balloon_on_an_exploded_view_follows_its_part_when_the_steps_change(boxe
     _s, el = links.find_view(ses.doc, made['id'])
     on = part_at(ses.step, DrawingDocument.from_dict(ses.doc), el, tx, ty)
     assert on['solid'] == 2 and on['bom_key'] == 'pn:PRT-0102'
+
+
+def _made_section(ses, cut, flip=False):
+    """A section of the top view along `cut`, given in model (x, y)."""
+    from drawing_editor import links
+    from sheet2d.model import DrawingDocument
+    from sheet2d.partpick import _frame, _geom
+    ses.panel.start(wait=True)
+    ses.doc['sheets'][0]['scale'] = '1:1'
+    top = ses.command('place_model_view', {'view': 'top', 'x': 120.0, 'y': 180.0})
+    _s, el = links.find_view(ses.doc, top['id'])
+    to_sheet = _frame(DrawingDocument.from_dict(ses.doc), el, _geom(el))[1]
+    made = ses.command('add_section_view', {'parent': top['id'], 'cut': [list(to_sheet(*p)) for p in cut],
+                                            'x': 300.0, 'y': 150.0, 'flip': flip})
+    return made
+
+
+def _spot(ses, vid, point):
+    """The sheet point where model point (x, y, z) lies on view `vid`."""
+    from drawing_editor import links
+    from sheet2d.model import DrawingDocument
+    from sheet2d.partpick import _frame, _geom, view_basis
+    _s, el = links.find_view(ses.doc, vid)
+    doc, geom = DrawingDocument.from_dict(ses.doc), _geom(el)
+    _t, right, up = view_basis(doc, el, geom)
+    return _frame(doc, el, geom)[1](float(np.dot(point, right)), float(np.dot(point, up)))
+
+
+def _name_at(ses, vid, point):
+    x, y = _spot(ses, vid, point)
+    return ses.command('part_at', {'view': vid, 'x': x, 'y': y})['name']
+
+
+def test_a_section_view_takes_balloons_on_what_the_cut_shows(boxes, tmp_path, monkeypatch):
+    ses = _session(boxes, tmp_path, monkeypatch)
+    made = _made_section(ses, [(-5, 25), (85, 25)])         # through the Plate, the Block and the Pin
+    assert _name_at(ses, made['id'], (25, 25, 20)) == 'Block'        # on the cut faces, hatched on the sheet
+    assert _name_at(ses, made['id'], (60, 25, 25)) == 'Pin'
+    assert _name_at(ses, made['id'], (48, 25, 5)) == 'Plate'
+    assert _name_at(ses, made['id'], (48, 25, 25)) == ''
+    x, y = _spot(ses, made['id'], (60, 25, 25))
+    b = ses.command('balloon_part', {'view': made['id'], 'x': x, 'y': y})
+    assert b['item'] == 3 and b['bom_key'] == 'pn:PRT-0102'
+    tip = _drawn_tip(ses, b['id'])
+    ses.command('drag_view', {'id': made['id'], 'dx': 20.0, 'dy': 5.0})
+    moved = _drawn_tip(ses, b['id'])
+    assert abs(moved[0] - tip[0] - 20.0) < 1e-6 and abs(moved[1] - tip[1] - 5.0) < 1e-6
+
+
+@pytest.mark.parametrize('flip', [False, True])
+def test_a_part_on_the_side_taken_away_takes_no_balloon(boxes, tmp_path, monkeypatch, flip):
+    ses = _session(boxes, tmp_path, monkeypatch)
+    made = _made_section(ses, [(-5, 45), (85, 45)], flip)   # behind the Block and the Pin, through the Plate only
+    seen = _name_at(ses, made['id'], (25, 25, 20)), _name_at(ses, made['id'], (60, 25, 25))
+    assert _name_at(ses, made['id'], (48, 45, 5)) == 'Plate'
+    assert seen in (('', ''), ('Block', 'Pin'))
+    from drawing_editor import links
+    from sheet2d.viewsheet import view_geometry
+    toward = view_geometry(links.find_view(ses.doc, made['id'])[1]['geom'])['section']['toward']
+    assert (seen == ('', '')) == (toward[1] < 0)            # looking along +Y the two are taken away
+
+
+def test_a_stepped_section_reads_each_leg_at_its_own_depth(boxes, tmp_path, monkeypatch):
+    from drawing_editor import links
+    from sheet2d.viewsheet import view_geometry
+    for flip in (False, True):
+        ses = _session(boxes, tmp_path, monkeypatch)
+        made = _made_section(ses, [(-5, 25), (47, 25), (47, 45), (85, 45)], flip)
+        toward = view_geometry(links.find_view(ses.doc, made['id'])[1]['geom'])['section']['toward']
+        assert _name_at(ses, made['id'], (25, 25, 20)) == 'Block'
+        assert _name_at(ses, made['id'], (70, 45, 5)) == 'Plate'
+        assert _name_at(ses, made['id'], (60, 25, 25)) == ('' if toward[1] < 0 else 'Pin')
+
+
+def test_a_detail_view_takes_balloons_inside_its_circle(boxes, tmp_path, monkeypatch):
+    from drawing_editor import links
+    ses = _session(boxes, tmp_path, monkeypatch)
+    made = _made_section(ses, [(-5, 25), (85, 25)])
+    cx, cy = _spot(ses, made['id'], (60, 25, 12))
+    det = ses.command('add_detail_view', {'parent': made['id'], 'cx': cx, 'cy': cy, 'r': 6.0, 'x': 300.0, 'y': 60.0})
+    assert _name_at(ses, det['id'], (60, 25, 14)) == 'Pin' and _name_at(ses, det['id'], (60, 25, 8)) == 'Plate'
+    assert _name_at(ses, det['id'], (25, 25, 20)) == ''     # outside the circle, though the source shows it
+    x, y = _spot(ses, det['id'], (60, 25, 14))
+    b = ses.command('balloon_part', {'view': det['id'], 'x': x, 'y': y})
+    assert b['item'] == 3
+    # The bubble stands outside the detail's circle.
+    _s, el = links.find_view(ses.doc, det['id'])
+    ball = _balloon(ses, b['id'])
+    mid = float(el['x']) + float(el['w']) / 2.0, float(el['y']) + float(el['h']) / 2.0
+    assert np.hypot(ball['x'] - mid[0], ball['y'] - mid[1]) > float(el['w']) / 2.0
+
+
+def test_new_balloons_on_one_view_do_not_tangle(boxes, tmp_path, monkeypatch):
+    from sheet2d.callouts import balloon_counts, _through
+    ses = _session(boxes, tmp_path, monkeypatch)
+    made = _made_section(ses, [(-5, 25), (85, 25)])
+    for point in ((25, 25, 20), (25, 25, 5), (30, 25, 15), (60, 25, 25), (60, 25, 5), (20, 25, 15)):
+        x, y = _spot(ses, made['id'], point)
+        ses.command('balloon_part', {'view': made['id'], 'x': x, 'y': y})
+    placed = [(e['x'], e['y'], e['ax'], e['ay']) for e in ses.doc['sheets'][0]['elements'] if e.get('type') == 'balloon']
+    counts = balloon_counts(placed, 5.2)
+    assert counts['placed'] == 6 and counts['overlaps'] == 0 and counts['crossings'] == 0
+    assert not [1 for a in placed for b in placed if a is not b and _through(a, b, 5.2)]
+
+
+def test_the_detail_outline_is_where_its_lines_end():
+    from sheet2d.detail import draw_detail_outline
+
+    class Paper(object):
+        def pl(self, pts, style, closed=False):
+            self.pts = pts
+    paper = Paper()
+    d = {'boundary': 'circle', 'cx': 50.0, 'cy': 50.0, 'r': 14.0}
+    draw_detail_outline(paper, d, {'x': 100.0, 'y': 100.0, 'w': 56.0, 'h': 56.0}, 2.0)
+    assert max(p[0] for p in paper.pts) == pytest.approx(156.0)
+
+
+def test_a_balloon_keeps_off_the_circle_that_marks_a_detail(boxes, tmp_path, monkeypatch):
+    from sheet2d.model import DrawingDocument, find_element
+    from sheet2d.partpick import bubble_spot
+    ses = _session(boxes, tmp_path, monkeypatch)
+    made = _made_section(ses, [(-5, 25), (85, 25)])
+    x, y = _spot(ses, made['id'], (25, 25, 20))
+    doc = DrawingDocument.from_dict(ses.doc)
+    sheet, view = find_element(doc, made['id'])
+    bx, by = bubble_spot(ses.step, doc, view, x, y)
+    r = ((bx - x) ** 2 + (by - y) ** 2) ** 0.5                  # a mark that runs right through that bubble
+    sheet['elements'].append({'id': 'mark1', 'type': 'view', 'kind': 'detail', 'parent': made['id'], 'letter': 'B',
+                              'x': 300.0, 'y': 150.0, 'w': 40.0, 'h': 40.0,
+                              'detail': {'boundary': 'circle', 'cx': x, 'cy': y, 'r': r}})
+    bx, by = bubble_spot(ses.step, doc, view, x, y)
+    assert abs(((bx - x) ** 2 + (by - y) ** 2) ** 0.5 - r) >= 6.2

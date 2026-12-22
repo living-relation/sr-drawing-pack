@@ -329,7 +329,7 @@ def draw_detail_outline(sh, d, frame, ratio):
     fx = frame['x'] + frame['w'] / 2
     fy = frame['y'] + frame['h'] / 2
     cx, cy, r = boundary_center(d)
-    R = min(r * ratio, frame['w'] / 2 - 1, frame['h'] / 2 - 1)
+    R = r * ratio           # where the lines are cut (detailview.project_detail), so none ends outside the outline
     if d['boundary'] == 'profile':
         k = R / r if r else 1.0
         pts = [(fx + (p[0] - cx) * k, fy + (p[1] - cy) * k) for p in d['points']]

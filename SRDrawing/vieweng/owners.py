@@ -80,9 +80,10 @@ def _owned_mesh(shape, solids, mesh):
     return np.ascontiguousarray(rec['v']).astype(np.float64), owner
 
 
-def part_picture(tris, owner, count, moves, shown, toward, right, up, res):
+def part_picture(tris, owner, count, moves, shown, toward, right, up, res, cut=None, window=None):
     """The flat-colour part picture of a drawing view (ADR-131): `tris` / `owner` from `_owned_mesh`, each solid in
-    `moves` ({index: (x, y, z) mm}) shifted first, only the solids in `shown` (None: all). Returns `_id_picture`'s
+    `moves` ({index: (x, y, z) mm}) shifted first, only the solids in `shown` (None: all). `cut` ({'planes', 'along', 'whole'}, sheet2d.partpick) takes away what a
+    section view cuts off; `window` (u0, u1, v0, v1) draws only that much of the view, at full size. Returns `_id_picture`'s
     (ids, extent), or None when no part is left to draw."""
     if shown is not None:
         keep = np.isin(owner, sorted(shown))
@@ -97,18 +98,42 @@ def part_picture(tris, owner, count, moves, shown, toward, right, up, res):
         return None
     toward, right, up = (np.array(v, float) for v in (toward, right, up))
     pts = tris.reshape(-1, 3)
-    return _id_picture(tris, owner, toward, right, up, float(np.ptp(pts @ right)), float(np.ptp(pts @ up)), res)
+    if not cut:
+        return _id_picture(tris, owner, toward, right, up, float(np.ptp(pts @ right)), float(np.ptp(pts @ up)), res,
+                           window)
+    window = window or tuple(float(c) for c in (*_ends(pts @ right), *_ends(pts @ up)))
+    whole = np.isin(owner, cut['whole'])
+    nearest = max(float(np.dot(p, toward)) for p, _a, _b in cut['planes'])
+    behind = np.full(count, np.inf)
+    np.minimum.at(behind, owner, (tris @ toward).min(1))
+    keep = behind[owner] < nearest          # a part wholly on the side taken away is not in the section
+    tris, owner, whole = tris[keep], owner[keep], whole[keep]
+    if not len(tris):
+        return None
+    out = None
+    for point, low, high in cut['planes']:
+        ids, extent = _id_picture(tris, owner, toward, right, up, 0.0, 0.0, res, window, point, whole)
+        if out is None:
+            out = ids
+        else:                               # each leg of a stepped cut shows its own stretch of the view
+            h, w = ids.shape
+            u = extent[0] + (np.arange(w) + 0.5) / w * (extent[1] - extent[0])
+            v = extent[3] - (np.arange(h) + 0.5) / h * (extent[3] - extent[2])
+            along = np.asarray(cut['along'], float)
+            at = u[None, :] * float(along @ right) + v[:, None] * float(along @ up)
+            out = np.where(at >= low, ids, out)
+    return out, extent
 
 
-def _id_picture(tris, owner, toward, right, up, ext_r, ext_u, res):
-    """(solid index per pixel, top row first, -1 for background; extent (u0, u1, v0, v1) of the picture)."""
+def _ends(values):
+    return values.min(), values.max()
+
+
+def _colour_actor(tris, owner):
+    """The triangles drawn flat, each in the colour that stands for its solid's index."""
     import vtk
     from vtk.util import numpy_support as ns
-    from .xq import _buffer_size
-    from .window import _draw_depth, _offscreen_window
     pts = tris.reshape(-1, 3)
-    center = (pts.min(0) + pts.max(0)) / 2.0
-    radius = float(np.linalg.norm(pts.max(0) - pts.min(0)) / 2.0 + 1e-6)
     points = vtk.vtkPoints()
     points.SetData(ns.numpy_to_vtk(pts.astype(np.float32), deep=True))
     cells = vtk.vtkCellArray()
@@ -131,8 +156,35 @@ def _id_picture(tris, owner, toward, right, up, ext_r, ext_u, res):
     actor.SetMapper(mapper)
     actor.GetProperty().LightingOff()
     actor.GetProperty().SetInterpolationToFlat()
+    return actor
+
+
+def _id_picture(tris, owner, toward, right, up, ext_r, ext_u, res, window=None, plane=None, whole=None):
+    """(solid index per pixel, top row first, -1 for background; extent (u0, u1, v0, v1) of the picture).
+    window (u0, u1, v0, v1): only that much of the view. plane: a point on a cutting plane square to `toward`; what is
+    nearer than it is taken away, except the triangles in `whole`. A cut part's face shows as that part: the ray enters
+    the part at the plane, so the first wall it meets is the part's own."""
+    import vtk
+    from vtk.util import numpy_support as ns
+    from .xq import _buffer_size
+    from .window import _draw_depth, _offscreen_window
+    pts = tris.reshape(-1, 3)
+    center = (pts.min(0) + pts.max(0)) / 2.0
+    radius = float(np.linalg.norm(pts.max(0) - pts.min(0)) / 2.0 + 1e-6)
+    if window:
+        u0, u1, v0, v1 = window
+        ext_r, ext_u = u1 - u0, v1 - v0
+        center = center + ((u0 + u1) / 2.0 - center @ right) * right + ((v0 + v1) / 2.0 - center @ up) * up
+        radius += float(np.linalg.norm(center - (pts.min(0) + pts.max(0)) / 2.0))
     ren = vtk.vtkRenderer()
-    ren.AddActor(actor)
+    for keep in ([None] if plane is None else [whole, ~whole]):
+        actor = _colour_actor(tris if keep is None else tris[keep], owner if keep is None else owner[keep])
+        if plane is not None and keep is not whole:
+            side = vtk.vtkPlane()
+            side.SetOrigin(*(float(c) for c in plane))
+            side.SetNormal(*(-toward))
+            actor.GetMapper().AddClippingPlane(side)
+        ren.AddActor(actor)
     ren.SetBackground(0.0, 0.0, 0.0)
     win = _offscreen_window()
     try:

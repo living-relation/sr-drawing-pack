@@ -70,9 +70,9 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 - Every leader tip snaps to any edge or vertex in the drawing and stays attached to it (ADR-099).
 - Balloon number follows the part its leader is snapped to; a note flag keeps its first note; rev markers have no
   leader (ADR-100).
-- Add balloons (ADR-131): click a part in any standard or exploded view; the balloon takes that part's BOM item and
+- Add balloons (ADR-131): click a part in any standard, exploded, section or detail view; the balloon takes that part's BOM item and
   its leader tip stays on the part when the view moves, rescales or re-explodes. Drag the tip onto another part and the
-  number follows (ADR-180). **GAP** section and detail views.
+  number follows (ADR-180). In a section only what the cut shows can be picked (ADR-188).
 - Arranging (ADR-177): views snap and line up, several can be picked at once, and a view moves to another sheet with what is
   tied to it.
 - Numbered notes belong to a sheet, and a flag's note is on the flag's sheet (ADR-098, ADR-180).

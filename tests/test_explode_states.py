@@ -83,7 +83,7 @@ def test_hiding_a_part_draws_the_view_without_it(boxes, tmp_path, monkeypatch):
     assert 0 < _nlines(ses, made['id']) < before
     # A hidden part takes no balloon: nothing of it is on the view to click.
     from sheet2d.partpick import _frame, _geom, picture
-    ids, _e, _n = picture(boxes, el, _geom(el))
+    ids, _e, _n = picture(boxes, DrawingDocument.from_dict(ses.doc), el, _geom(el))
     assert 2 not in set(ids.ravel().tolist()) and 1 in set(ids.ravel().tolist())
     with pytest.raises(ValueError):
         ses.command('set_explode_steps', {'id': made['id'], 'paths': {}, 'hidden': [7], 'lines': NO_LINES})
