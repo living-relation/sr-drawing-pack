@@ -27,6 +27,17 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-21 · two live sheet metal parts from Fusion Desktop · flat pattern read (ADR-158)
+- Folder: `2026-12-21-sheet-metal-live/`. Work PC, Fusion 2707.1.38, unsaved scratch designs made with Fusion's own flange tools: a bracket
+  with a 90 degree up and a 45 degree down flange, holes, a slot and rounded corners (inch), and a one-flange plate
+  flattened from its bottom face (mm). Read by the add-in's own code at 22cd241, drawn there with SR Drawing's own Python.
+- Result: blank area matches Fusion's to 1 part in 10 million (14077.2706 against 14077.2697 mm2; 11816.3212 against
+  11816.3208). Bend directions, angles, radius and K right in both; seen from below, UP becomes DOWN as it must.
+- Found and fixed: the first read failed outright (a point asked for one rounding step past an edge's end), and every
+  bend was listed twice (Fusion draws the bend line on both faces).
+- Seen: a corner where two of Fusion's default-rule flanges meet fails handbuilt-cad's relief check (rule 86), so it asks.
+- Not run: a part with no flat pattern, and one of Daniel's own parts.
+
 ## 2026-12-21 · sample bracket · inch tolerance block for 3D-printed parts (ADR-168)
 - Folder: `2026-12-21-printed-inch-block/`. Sample bracket (OCP), part type MJF print, inch, XQ exact, third angle, size B, cloud Linux.
 - Result: the class c rows print in inches, each on its own line inside the box. The bracket was placed by hand, so the
