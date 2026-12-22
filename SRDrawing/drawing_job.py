@@ -84,7 +84,8 @@ def step(state, work, side, render_mode='Exact Lines'):
         client, user, note = side.vault()
         # number + description from the file name where Fusion's fields are blank
         numbered = flow.auto_part_numbers(part_numbers.with_name_fields(read), client, user)
-        numbers = numbered['numbers']       # written once, with the new name (a write takes Fusion seconds)
+        # written once, with the new name (a write takes Fusion seconds)
+        numbers = dict(part_numbers.lost_numbers(read), **numbered['numbers'])
         records = part_numbers.with_name_fields([dict(r, part_number=numbers.get(r['id'], r['part_number']))
                                                  for r in read])
         flow.write_work(work, {
