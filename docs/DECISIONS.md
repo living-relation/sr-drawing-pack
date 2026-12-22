@@ -3483,3 +3483,15 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   views, details, sections and exploded views from before are drawn again.
 - Tests: `tests/test_gap_join.py`.
 - Reopen if: an outline still breaks where two parts lie behind each other.
+
+## ADR-199: Tools end cleanly, and Undo shows what it changed (2026-12-22, Claude Code; found on the fuel hanger; continues ADR-176 and ADR-177)
+- Context: a first-time walk with Section, Detail and Undo. Dragging the Detail circle was ignored, and the next click made a circle
+  over the whole sheet. Undo or another sheet left the tool on, with its circle over the wrong sheet. Undo and Redo went to Sheet 1
+  when the sheet shown was gone, and changed things on sheets nobody was looking at.
+- Decision:
+  - The Detail circle is drawn with two clicks or one drag (as in SOLIDWORKS) and never reaches past its view.
+  - A tool with clicks on a sheet ends when another sheet shows, and a section or detail tool when its view is gone.
+  - Undo and Redo show the sheet that changed. When the sheet shown is gone, the one in front of it shows.
+  - The Drawing badge of a new view stands clear of its caption.
+- Tests: `tests/test_arrange.py`; the tools in a browser on FH-200.
+- Reopen if: engineers want Undo to stay on the sheet they are looking at.

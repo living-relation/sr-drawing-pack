@@ -38,6 +38,8 @@ fields from file properties and the signed-in user's initials.
   view gains 46 mm of lines, the handle's lower edge runs whole (114 to 217 mm, before 114 to 115 and 152 to 217).
 - ADR-198: the handle's top edge missed 11 mm (two handles behind each other). Work PC after: whole, with both ends closed; RIGHT gains
   35 mm of lines, FRONT 12 mm. FH-201, the mount and FH-200, 5 views each: total line length the same within 1 mm.
+- ADR-199, FH-200 in the cloud browser: section, dragged detail, undo and redo across sheets, exploded view, 3D explode, PDF (3 pages).
+  No drawing lines changed; only how the tools and Undo behave.
 
 ## 2026-12-22 · FH-200, AOI · balloons on sections and details, detail speed (ADR-188, ADR-189)
 - Work PC, engine XQ, exact, visible (one detail of each set also hidden dashed), fresh caches. Old code `68ba6ea`, new `4ee696e`.
