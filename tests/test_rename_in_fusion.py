@@ -74,6 +74,7 @@ class RenameSide(Side):
         assert self.waits < 0, 'written before Fusion showed the new file name: Fusion would drop it'
         self.calls.append('rename')
         self.names[cid] = {'name': new['name'], 'description': new['description']}
+        self.pn[cid] = new['number']
         return []
 
 
@@ -103,6 +104,7 @@ def test_approved_names_are_in_place_before_the_step_is_written(tmp_path):
         drawing_job.step(state, work, side)
     data = _finish(drawing_job.answered(state, {'r': 'Frame, main', 'b': 'BRACKET, MOTOR'}), work, side)
     assert side.calls.index('file') < side.calls.index('rename') < side.calls.index('export_step')
+    assert 'write_numbers' not in side.calls       # a renamed part gets its number with the name: one slow write, not two
     assert side.calls.count('file') == 1 and 'SR Drawing: renaming part 2 of 2' in side.calls
     assert [r['name'] for r in data['records']] == ['ASY-0001 FRAME, MAIN', 'PRT-0001 BRACKET, MOTOR']
     assert data['records'][0]['description'] == 'FRAME, MAIN' and flow.name_problems(data) == []
@@ -112,6 +114,7 @@ def test_not_now_still_makes_the_draft_and_save_to_vault_says_what_to_do(tmp_pat
     side, work, state = _to_approval(tmp_path)
     data = _finish(drawing_job.answered(state, None), work, side)
     assert 'rename' not in side.calls and len(flow.name_problems(data)) == 2
+    assert side.pn == {'r': 'ASY-0001', 'b': 'PRT-0001'} and side.calls.count('write_numbers') == 2     # still written
 
 
 def test_a_file_that_cannot_be_renamed_is_reported_and_the_parts_still_are(tmp_path):

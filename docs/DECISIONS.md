@@ -3104,7 +3104,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     a vault it still prints, as before.
   - **A design with no body** gets a message and takes no number.
   - **Part by part:** reading and renaming take one short Fusion event each, with a line in Fusion's status bar. Every field is
-    read once per click. No nested event loop (`adsk.doEvents`) in the rename any more.
+    read once per click, and a renamed part's number is written once, with its name (a write takes 2 to 5 s). No nested event loop (`adsk.doEvents`) in the rename any more.
 - Rejected: keeping FH numbers and letting sparkCAD take them (two number systems in one vault); a modal progress window
   (an error could leave Fusion locked).
 - Not covered: a design whose only content is one imported part still counts as an assembly of one (BACKLOG).
