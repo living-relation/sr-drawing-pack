@@ -754,6 +754,8 @@ function explodedViews() {
   var grid = $('ex-grid');
   var info = $('ex-info');
   if (!box) return;
+  // one part cannot be exploded: nothing to offer
+  $('s-exploded').hidden = $('s-states').hidden = !!box.planned && (box.parts || 0) < 2 && !(box.states || []).length;
   clearTimeout(ex.timer);
   if (box.state === 'building') {
     ex.timer = setTimeout(function () {
@@ -1229,10 +1231,11 @@ function setDisplay(field) {
 
 function scaleRow(title, current, own, onPick, withSheet, sheetScale) {
   var row = document.createElement('div');
-  row.className = 'scale-row' + (withSheet ? '' : ' sheet');
+  row.className = 'row scale-row';
   var name = document.createElement('span');
   name.textContent = title;
   var sel = document.createElement('select');
+  sel.setAttribute('aria-label', title);
   var opts = (scene.views.options || []).slice();
   if (withSheet) {
     var o = document.createElement('option');
@@ -1262,6 +1265,7 @@ function scaleRow(title, current, own, onPick, withSheet, sheetScale) {
   set.type = 'button';
   set.textContent = 'Set';
   set.addEventListener('click', function () { if (input.value) onPick(input.value); });
+  input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && input.value) { e.preventDefault(); onPick(input.value); } });
   box.appendChild(input);
   box.appendChild(set);
   sel.addEventListener('change', function () {
@@ -1282,16 +1286,14 @@ function scales() {
   host.appendChild(scaleRow('Sheet', sheetScale, sheetScale, function (value) {
     run('set_sheet_scale', {sheet: scene.sheet.id, scale: value});
   }, false, sheetScale));
-  v.views.forEach(function (view) {
-    if (view.kind === 'detail') {
-      host.appendChild(scaleRow(view.label, view.shown, view.shown, function (value) {
-        run('set_detail', {id: view.id, scale: value});
-      }, false, view.shown));
-      return;
-    }
-    host.appendChild(scaleRow(view.label, view.shown, view.scale, function (value) {
-      run('set_view_scale', {id: view.id, scale: value});
-    }, true, sheetScale));
+  // a view's own scale is with its other settings (ADR-190)
+  var own = $('view-scale');
+  own.innerHTML = '';
+  v.views.filter(function (view) { return view.id === scene.selected_view; }).forEach(function (view) {
+    var detail = view.kind === 'detail';
+    own.appendChild(scaleRow('Scale', view.shown, detail ? view.shown : view.scale, function (value) {
+      run(detail ? 'set_detail' : 'set_view_scale', {id: view.id, scale: value});
+    }, !detail, sheetScale));
   });
   var probs = $('layout-problems');
   probs.innerHTML = '';
@@ -1677,6 +1679,7 @@ function vaultMessage(text, bad) {
 function vaultBusy(busy, done) {
   $('vault-go').disabled = busy;
   $('vault-go').hidden = !!done;
+  $('vault-form').hidden = !!done;       // saved: only the answer and the way on are left
   $('vault-close').textContent = done ? 'Close' : 'Cancel';
   $('vault-open').hidden = true;
 }
@@ -1695,7 +1698,7 @@ function saveToVault() {
     var sent = r.vault.uploaded;
     vaultMessage((sent ? '' : 'Not saved to the vault: ') +
       r.vault.message.replace(/^Not saved to the vault: /, '') +
-      (!r.vault.sparkcad_url ? '' : r.vault.opened ? '\nsparkCAD opened on this item in your browser. Finish the checklist and submit it there.' :
+      (!r.vault.sparkcad_url ? '' : r.vault.opened ? '\nNext: finish the checklist and submit it in sparkCAD, open in your browser.' :
         '\nNext: open it in sparkCAD, finish the checklist and submit it.'), !sent);
     vaultBusy(false, sent);
     if (r.vault.sparkcad_url) {                 // also there when the page opened: a closed tab is one click away
@@ -1859,6 +1862,7 @@ function status() {
   var bar = scene.status_bar || {open: 0, indicator: null};
   $('bang').hidden = !bar.indicator;
   vaultPanel();
+  if (sd || bc || sec || det || noteTool || exDraw || balMode || revTool || rtState) return;   // keep the tool's prompt
   if (scene.result && (scene.result.path || scene.result.paths || scene.result.vault)) return;   // keep the message
   say(bar.indicator ? bar.open + (bar.open === 1 ? ' suggestion open' : ' suggestions open') : 'Ready.');
 }

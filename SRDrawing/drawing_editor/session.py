@@ -383,6 +383,10 @@ class Session(object):
         _s, el = links.find_view(doc, out['result']['id'])
         el['link'] = dict(links.FREE)
         el['label'] = 'Detail %s' % el['letter']
+        # Dropped low, its caption would print over the title block: it moves just clear (ADR-190).
+        from sheet2d.layoutcheck import clear_of_blocks
+        dx, dy = clear_of_blocks(DrawingDocument.from_dict(doc), el)
+        el['x'], el['y'] = round(float(el['x']) + dx, 4), round(float(el['y']) + dy, 4)
         return doc, {'id': el['id'], 'letter': el['letter'], 'scale': scale}
 
     def _set_detail(self, doc, a):

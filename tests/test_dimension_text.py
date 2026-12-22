@@ -83,3 +83,22 @@ def test_every_pick_goes_through_one_place():
         with open(os.path.join(STATIC, name), encoding='utf-8') as f:
             js = f.read()
         assert 'selNote = selDim' not in js and 'selDim = done.id' not in js
+
+
+def test_a_view_dropped_low_moves_clear_of_the_title_block():
+    from sheet2d.layoutcheck import _touches, caption_box, clear_of_blocks, element_box, keepouts
+    from sheet2d.model import DrawingDocument, _sheet_wh
+    ses = _session()
+    doc = DrawingDocument.from_dict(ses.doc)
+    sheet = doc.sheets[0]
+    wide, high = _sheet_wh(doc, sheet)
+    el = {'id': 'dA', 'type': 'view', 'kind': 'detail', 'letter': 'A', 'label': 'Detail A', 'scale': '4:1',
+          'x': wide - 90.0, 'y': 50.0, 'w': 30.0, 'h': 30.0}
+    sheet['elements'].append(el)
+    dx, dy = clear_of_blocks(doc, el)
+    assert (dx, dy) != (0.0, 0.0)
+    el['x'], el['y'] = el['x'] + dx, el['y'] + dy
+    zones = [r for _n, r in keepouts(doc, sheet, 0, wide, high)]
+    for box in (element_box(doc, el), caption_box(doc, sheet, el)):
+        assert not any(_touches(box, z) for z in zones)
+    assert clear_of_blocks(doc, el) == (0.0, 0.0)
