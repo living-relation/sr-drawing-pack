@@ -133,6 +133,9 @@ def step(state, work, side, render_mode='Exact Lines'):
             return dict(state, numbers=left, problems=problems)
         picked = dict(state.get('materials') or {})
         if picked:
+            why = side.locked() if hasattr(side, 'locked') else ''      # checked in again while the window was open
+            if why:
+                return dict(state, materials={}, problems=problems + ['No material was written. ' + why])
             cid = next(iter(picked))
             problems += list(side.write_material(cid, picked.pop(cid)) or [])
             return dict(state, materials=picked, problems=problems)

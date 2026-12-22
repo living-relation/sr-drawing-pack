@@ -2545,6 +2545,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_rev_marks.py`.
 
 ## ADR-149: Title block top row is the company: a logo picture or plain text; no PROJECT box (2026-12-15, Daniel)
+- Status: the picture and name kept per PC (`company.json`) and the free logo upload are replaced by ADR-204; the full-width row stays.
 - Context: Daniel pinned the SPARK ROBOTIC text and asked for the company logo: upload a picture of the logo (company
   font in the picture) or use plain text, either. The block had an empty logo box and a COMPANY / PROJECT text box.
   He picked "Logo left, project right" on the coordinator's card, which is also the OK by name for the editor control
@@ -3581,3 +3582,33 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   gets through; it can then not be saved to the file or to the vault.
 - Tests: `tests/test_vault_lock.py`; live in work Fusion on test parts (locked part, locked assemblies, checked-out part, Save As copy).
 - Reopen if: Fusion lets an add-in cancel a save, or engineers miss the status bar text.
+
+## ADR-204: The Spark logo is locked on Spark's own drawings (2026-12-22, Daniel in words; replaces the per-PC logo of ADR-149, amends ADR-097)
+- Context: Daniel: "Title block logo needs to be locked in for spark owned designs". Any engineer could upload a picture, type another
+  company or clear it, and each PC showed what was saved on it, so two PCs could print different title blocks.
+- Decision:
+  - A design is Spark's unless its Customer field names someone else. A Spark design always shows the Spark logo in the COMPANY row,
+    on sheet 1 and on every later sheet. The editor shows it with a lock and offers no way to change, clear or replace it. A picture
+    or name saved earlier, on the PC or in a company format, does not win over it.
+  - A customer's design shows the customer's name, or their logo once one is uploaded. That is kept in the drawing, not on the PC, and can
+    be undone. Emptying the Customer field makes it a Spark design again.
+  - sparkCAD holds the logo and hands it to SR Drawing at sign-in; the PC keeps a copy, so work goes on when sparkCAD is
+    away. A saved drawing carries the logo with it, so the sheet drawn on the server at release is the same. Until a PC has the logo,
+    the row reads SPARK ROBOTIC. The logo is never in this public repo.
+- Rejected: the logo inside this repo (public); a file each engineer puts on the PC (they would differ); guessing the customer from the
+  part number.
+- Tests: `tests/test_company_logo.py`, `tests/test_logo_pdf.py`.
+- Reopen if: Spark changes its logo (change it in sparkCAD), or the vault's own customer field should fill in Customer by itself.
+
+## ADR-206: A dimension goes where its feature can clearly be seen (2026-12-22, Daniel in words; continues ADR-160, ADR-190)
+- Context: Daniel: "Dims must only be placed in views where the feature can clearly be seen. I.e. a view where the feature would have been
+  created or sketched, typically. Some exceptions are section views, and detail views for complex holes or features, and similar".
+- What was true already: the sizes SR Drawing places by itself (overall sizes, the Dimensions sheet, hole callouts) use only lines
+  the view really shows, a hole only from its open side; a hole that no view shows, or a tilted one, is listed in Checks.
+- Decision: the engineer may still dimension anything, but Checks lists a dimension or hole callout that sits on a hidden (dashed) line,
+  and a click goes to it. It is a warning, never a block: a section or detail that shows the feature clears it. A line that also
+  shows as a visible one in the same place is fine.
+- Limit: a wireframe view draws hidden edges solid and does not keep which ones they are, so nothing is listed there.
+- Checked: FH-201 with its Dimensions sheet and FH-200, with and without hidden lines: none of the automatic sizes is on a hidden line.
+- Tests: `tests/test_sheet_checks.py`.
+- Reopen if: engineers want it to stop the release, or two like features behind each other in one view are still mixed up.

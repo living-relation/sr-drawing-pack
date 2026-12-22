@@ -51,6 +51,7 @@ from .model import BOM_ANCHORS, PROCESS_PREFIX, bom_regions, process_note, props
 
 # names: the model's part names on the row (ADR-131); mat_default: the design's default material, where the part shows it
 ROW_LINKS = ('thumbnail', 'component', 'name', 'names', 'mat_default')
+from .formats import owner_of
 from .render import dimension_text, export_pdf as write_document_pdf
 
 API_ID = 'srDrawingPdfSheetApi'
@@ -329,7 +330,7 @@ def _cmd_title_block(doc, args):
     index, sheet = sheet_by_id(doc, args.get('sheet'))
     info = resolved_title(doc, sheet, index + 1, len(doc.sheets))
     return {
-        'company': info.get('company') or '',
+        'company': owner_of(doc)['name'],
         'project': info.get('project') or '',
         'title': info.get('title') or '',
         'pn': info.get('pn') or '',

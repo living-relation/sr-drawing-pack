@@ -27,6 +27,13 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-22 · FH-201, FH-200, AOI · Spark logo locked (ADR-204)
+- Engine: XQ, exact, visible, tangents dashed. Machine: cloud (software depth picture), with the logo as a PC gets it at sign-in.
+- Images: `renders/2026-12-22-spark-logo/`: sheet 1 and the later strip before and after, the editor's Title block panel.
+- Result: the logo fills the COMPANY row on sheet 1 and the strip on every later sheet of all three; without a copy of it the row reads
+  SPARK ROBOTIC. With a customer typed, that name takes the row; emptied, the Spark logo is back.
+- Views, tables and balloons: unchanged.
+
 ## 2026-12-22 · FH-201, FH-200, AOI · complete first assembly sheet (ADR-201)
 - Engine: XQ, exact, visible, tangents dashed. Machine: cloud (software depth picture), the editor in a browser, PDF export.
 - Images: `renders/2026-12-22-assembly-sheet/`.

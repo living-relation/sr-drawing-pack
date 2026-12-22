@@ -26,7 +26,7 @@ the STEP (`open_drawing_file`). Its schema is [srdrawing-schema.md](srdrawing-sc
 
 Title fields are linked. `set_title` changes the document, and every sheet shows the new value on the next export. `SHEET` is `n OF m` from the sheet order. A sheet can set its own scale (sheet 2 of the sample uses `AS SHOWN`).
 
-The top row of the title block is the COMPANY box, the full block width (ADR-149): the logo picture uploaded in the editor's Title block panel, else the design's company name as plain text. There is no PROJECT box in the built-in format (a saved company format that has one still fills it from the design's project). The picture and a plain-text name are saved on this PC beside the company formats (`company.json`).
+The top row of the title block is the COMPANY box, the full block width (ADR-149). It shows who owns the design (`formats.owner_of`, ADR-204): the Spark logo, locked, unless the drawing's `customer` property has a name; then the customer's logo, else their name. sparkCAD serves the Spark logo at sign-in (`spark-logo.svg` in the formats folder), and a saved drawing carries it in `spark_logo`. Without a copy the row reads SPARK ROBOTIC. There is no PROJECT box in the built-in format (a saved company format that has one still fills it from the design's project).
 
 ## Commands
 

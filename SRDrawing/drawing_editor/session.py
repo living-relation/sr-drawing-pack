@@ -48,7 +48,7 @@ ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'dele
 # Commands that read the drawing and change nothing: no undo step.
 READ_ONLY = ('snap_at', 'smart_preview', 'rev_marks')
 # What still works while Update views draws every view again (ADR-176): looking, not changing.
-LOOKS = READ_ONLY + ('set_sheet', 'select_view', 'select_bom_row', 'new_rev_info', 'company_logo', 'part_at',
+LOOKS = READ_ONLY + ('set_sheet', 'select_view', 'select_bom_row', 'new_rev_info', 'part_at',
                      'open_vault_window', 'vault_items', 'set_editor_window')
 AGENT_READS = ('agent_query', 'agent_render', 'agent_check')   # answers only: no new sheet picture (ADR-144)
 
@@ -710,18 +710,32 @@ class Session(object):
         finally:
             self.views.kick()
 
-    def _company_logo(self, a):
-        """The title block's logo box (Daniel 2026-12-15): a picture uploaded here, or the company name as plain
-        text. Saved on this PC with the company formats, so every drawing uses it; not a drawing edit, so no undo.
-        args: data (PNG or SVG data URI) and name to set the picture; text to set the plain-text name; clear true to
-        drop the picture. No args: what is saved."""
-        from sheet2d import formats
-        if any(k in a for k in ('data', 'text', 'clear')):
-            formats.save_company_identity(name=a.get('text'), logo_name=a.get('name'), logo_data=a.get('data'),
-                                          clear_logo=bool(a.get('clear')))
-        saved = formats.company_identity()
-        logo = saved.get('logo') or None
-        return {'text': saved.get('name') or '', 'has_picture': bool(logo), 'picture_name': (logo or {}).get('name') or ''}
+    def _owner(self):
+        """The title block's top row for the page: {'name', 'picture': its name or '', 'spark'}."""
+        from sheet2d.formats import owner_of
+        owner = owner_of(self.doc)
+        return {'name': owner['name'], 'picture': (owner['logo'] or {}).get('name') or '', 'spark': owner['spark']}
+
+    @staticmethod
+    def _set_customer(doc, a):
+        """set_customer: `name` marks the drawing as a customer's design ('' makes it Spark's again, with the locked Spark
+        logo); `data` (PNG or SVG data URI) and `picture` its name set their logo; `clear` drops it (ADR-204)."""
+        from sheet2d.formats import picture_kind
+        now = dict(doc['properties'].get('customer') or {})
+        if 'name' in a:
+            now['name'] = str(a['name'] or '').strip()[:60]
+        if not now.get('name'):
+            if a.get('data'):
+                raise ValueError('A Spark design keeps the Spark logo. Type the customer first')
+            doc['properties'].pop('customer', None)
+            return doc, {}
+        if a.get('data'):
+            picture_kind(a['data'])
+            now['logo'] = {'name': a.get('picture') or 'logo', 'data': a['data']}
+        elif a.get('clear'):
+            now['logo'] = None
+        doc['properties']['customer'] = now
+        return doc, {}
 
     def _command(self, name, a):
         if name in agent.AGENT_COMMANDS:
@@ -865,8 +879,8 @@ class Session(object):
             return execute(copy.deepcopy(self.doc), name, self._engine_args(name, a))['result']
         if name == 'update_views':
             return self._update_views()
-        if name == 'company_logo':
-            return self._company_logo(a)
+        if name == 'set_customer':
+            return self._edit(lambda d: self._set_customer(d, a))
         if name == 'set_sheet':
             if a.get('sheet') not in [s['id'] for s in self.doc['sheets']]:
                 raise ValueError('no sheet %r' % a.get('sheet'))
@@ -950,6 +964,7 @@ class Session(object):
         self.vault_client = None
         if self.access.can_edit():
             self.version_note = vault_client.engine_check(self.access.client)['message']   # ADR-115: at sign-in
+            vault_client.keep_logo(self.access.client)
             self.vault_client = self.access.client
             self._refresh_part_types()
         return {'signed_in': state}
@@ -967,6 +982,7 @@ class Session(object):
             if client is not self.vault_client:
                 self.vault_client = client
                 self.version_note = vault_client.engine_check(client)['message']   # ADR-115: at sign-in
+                vault_client.keep_logo(client)
                 self._refresh_part_types()
             return client
         if self.vault_client is not None:
@@ -978,6 +994,7 @@ class Session(object):
                 raise ValueError('log in to the vault first (sparkCAD email and password)')
             client.login(a.get('user') or '', a['password'])
             self.version_note = vault_client.engine_check(client)['message']   # ADR-115: at sign-in
+            vault_client.keep_logo(client)
         self.vault_client = client
         self._refresh_part_types()
         return client
@@ -1596,7 +1613,7 @@ class Session(object):
         from .sheetchecks import sheet_checks
         scene['sheet_checks'] = sheet_checks(self)
         scene['units'] = self.doc.get('properties', {}).get('units') or 'mm'
-        scene['company_logo'] = self._company_logo({})
+        scene['owner'] = self._owner()
         scene['units_read'] = bool(self.doc.get('properties', {}).get('units'))
         scene['projection'] = projection
         scene['file'] = {'path': self.path or '', 'name': os.path.basename(self.path) if self.path else '',
