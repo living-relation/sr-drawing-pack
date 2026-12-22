@@ -268,6 +268,18 @@ def arc_points(line, n=24):
     return pts
 
 
+def arc_box(line):
+    """(x0, y0, x1, y1) of an arc, exactly: its ends and every top, bottom, left or right point it runs through. Evenly
+    spaced points miss those, and a size read from them is short (a R8 clip printed 15.86 high, not 16)."""
+    a0, a1 = sorted((line['a0'], line['a1']))
+    quarter = math.pi / 2
+    turns = [k * quarter for k in range(int(math.ceil(a0 / quarter)), int(math.floor(a1 / quarter)) + 1)]
+    (cx, cy), r = line['c'], line['r']
+    xs = [cx + r * math.cos(t) for t in [a0, a1] + turns]
+    ys = [cy + r * math.sin(t) for t in [a0, a1] + turns]
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
 def fit_arc(pts, tol):
     """An open arc, or None. A gentle curve is not a giant circle."""
     ring = list(pts)
