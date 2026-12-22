@@ -2478,8 +2478,21 @@ def _rects_meet(rects, others):
     """True per rect that overlaps any of the others."""
     import numpy as np
     out = np.zeros(len(rects), dtype=bool)
-    for o in others:
-        out |= (rects[:, 2] >= o[0]) & (rects[:, 0] <= o[2]) & (rects[:, 3] >= o[1]) & (rects[:, 1] <= o[3])
+    if not len(rects) or not len(others):
+        return out
+    # Only the others that reach the rects at all, largest first; a rect that has met one is not asked again (ADR-188).
+    others = others[(others[:, 2] >= rects[:, 0].min()) & (others[:, 0] <= rects[:, 2].max())
+                    & (others[:, 3] >= rects[:, 1].min()) & (others[:, 1] <= rects[:, 3].max())]
+    order = np.argsort(-(others[:, 2] - others[:, 0]) * (others[:, 3] - others[:, 1]), kind='stable')
+    left = np.arange(len(rects))
+    for o in others[order]:
+        r = rects[left]
+        met = (r[:, 2] >= o[0]) & (r[:, 0] <= o[2]) & (r[:, 3] >= o[1]) & (r[:, 1] <= o[3])
+        if met.any():
+            out[left[met]] = True
+            left = left[~met]
+            if not len(left):
+                break
     return out
 
 
@@ -2674,12 +2687,13 @@ def _sample_edges(args):
     mapped = Map()
     TopExp.MapShapesAndAncestors_s(shape, TopAbs_EDGE, TopAbs_FACE, mapped)
     pts, counts, tangent, analytic = [], [], [], []
-    for index in range(i0 + 1, min(i1, mapped.Extent()) + 1):
-        edge = _cast(TopoDS, 'Edge')(mapped.FindKey(index))
-        if BRep_Tool.Degenerated_s(edge):
-            continue
-        if near is not None and not _rects_meet(near[2], _flat_box(_bbox(edge), *near[:2])[None]).any():
-            continue
+    wanted = [(index, _cast(TopoDS, 'Edge')(mapped.FindKey(index)))
+              for index in range(i0 + 1, min(i1, mapped.Extent()) + 1)]
+    wanted = [(index, edge) for index, edge in wanted if not BRep_Tool.Degenerated_s(edge)]
+    if near is not None and wanted:
+        boxes = np.array([_flat_box(_bbox(edge), *near[:2]) for _index, edge in wanted])
+        wanted = [pair for pair, meets in zip(wanted, _rects_meet(boxes, near[2])) if meets]
+    for index, edge in wanted:
         faces = _edge_faces(mapped, index)
         if len(faces) == 1 and BRep_Tool.IsClosed_s(edge, faces[0]):
             continue
@@ -3564,11 +3578,11 @@ def _edge_lines(flat, keep, counts, tangent, analytic, right, up, px, span, name
         if wire:
             # Nothing is hidden, so there are no breaks to close: each edge stays its own line,
             # thinned before it becomes Python points (a wireframe holds every sample of every edge).
-            bridged = [[(float(x), float(y)) for x, y in run]
+            bridged = [list(map(tuple, run.tolist()))
                        for run in _simplify_many(runs, SIMPLIFY_PX * px)]
         else:
             # Close breaks of about two pixels. Edges not in `keep` stay out.
-            bridged = bridge_gaps([[(float(x), float(y)) for x, y in run] for run in runs], 2.0 * px)
+            bridged = bridge_gaps([list(map(tuple, run.tolist())) for run in runs], 2.0 * px)
         for poly in bridged:
             if len(poly) < 2:
                 continue
