@@ -256,7 +256,21 @@ def component_records(design, known=None):
     if is_copy(design):
         found = as_copy(found)
     found[0].update(fusion_file=file_id(design), fusion_file_confirmed=file_note(design)['ok'], **built_as(design))
+    named = file_name(design)
+    if named and named != root.name and (found[0].get('part_number') or '').strip() != root.name:
+        found[0]['name'] = named
     return found
+
+
+def file_name(design):
+    """The saved file's own name in the hub, '' for a design not saved yet. The file-name rule (ADR-090) is about this
+    name. The open design can go on showing the name it had before a rename: seen live 2026-12-22, where it had not
+    followed after minutes, a save or a reopen, so the rule read the old name and the rename was asked for again."""
+    try:
+        doc = design.parentDocument
+        return (doc.dataFile.name or '').strip() if doc.isSaved else ''
+    except Exception:
+        return ''
 
 
 def built_as(design):
