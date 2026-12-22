@@ -171,6 +171,7 @@ def test_the_vault_pdf_and_its_stamp_map_have_no_draft_mark_but_the_drawing_keep
     from drawing_editor import exports
     from sheet2d import stampmap
     from sheet2d.model import DrawingDocument
+    from sheet2d.revmarks import vault_copy
     from srdp_lifecycle import flow
     ses = _session(monkeypatch)
     ses.path = str(tmp_path / 'p.srdrawing')
@@ -183,7 +184,7 @@ def test_the_vault_pdf_and_its_stamp_map_have_no_draft_mark_but_the_drawing_keep
     monkeypatch.setattr(type(ses), '_vault', lambda self, a: None)
     ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
     assert seen['pdf'] == [None]
-    clean = DrawingDocument.from_dict(dict(ses.doc, draft=None))
+    clean = DrawingDocument.from_dict(vault_copy(dict(ses.doc, draft=None)))
     assert seen['map'] == stampmap.stamp_map(clean)
     assert ses.doc['draft'] == 1                      # the drawing itself still says draft
     # a plain Export PDF keeps the mark

@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: bb01e3c
-Updated: 2026-12-22 -- Claude Code: the editor arranges views (snap, line up, several at once, other sheets, ADR-177), has numbered notes per sheet with flags (ADR-180); the first save writes rev A and initials (ADR-179); outlines are heavy and first views spread out (ADR-181, 182); New rev asks sparkCAD (ADR-178); design review pass and a From vault list (ADR-185); Save to vault also saves the made parts inside an assembly's file (ADR-184); one selection, own text and tolerances on callouts, checks that see the sheet (ADR-190); side lines and foot edges of round bodies have no breaks (ADR-192)
+Updated: 2026-12-22 -- Claude Code: the editor arranges views (snap, line up, several at once, other sheets, ADR-177), has numbered notes per sheet with flags (ADR-180); the first save writes rev A and initials (ADR-179); outlines are heavy and first views spread out (ADR-181, 182); New rev asks sparkCAD (ADR-178); design review pass and a From vault list (ADR-185); Save to vault also saves the made parts inside an assembly's file (ADR-184); one selection, own text and tolerances on callouts, checks that see the sheet (ADR-190); a drawing-only change keeps its rev and releases as A.01, and a started rev can be removed (ADR-191); side lines and foot edges of round bodies have no breaks (ADR-192)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -15,15 +15,15 @@ Updated: 2026-12-22 -- Claude Code: the editor arranges views (snap, line up, se
 
 ## Active Blocker
 - Status: NONE
-- Detail: Rev A and Rev B of the test fuel hanger (ASY-0007) and Rev A of its flange (PRT-0036) are released on staging.
+- Detail: Released on staging with real saves from Fusion: fuel hanger ASY-0007 (Rev B), its flange PRT-0036 and strut PRT-0037, sheet metal PRT-0040, weldment ASY-0008 (A.01), printed part PRT-0047 (A.02).
 
 ## Next Single Step
-- [NEXT] Test ADR-184 and the reviewed editor inside work Fusion with the released version, and fix what is rough there.
+- [NEXT] Walk the reviewed editor inside work Fusion with the released version, and fix what is rough there.
 
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: generated
-- Latest_ADR: ADR-192 (round body lines, long material names, welded hint), ADR-190 (one selection, own text, sheet checks), ADR-189 (detail speed), ADR-188 (balloons on sections and details), ADR-187 (one install guide, first-run messages), ADR-186 (views drawn within free memory), ADR-185 (design review, From vault list), ADR-184 (parts inside a file), ADR-183 (overall sizes follow the model), ADR-182 (layout, balloons), ADR-181 (outline), ADR-180 (notes per sheet), ADR-179 (first save), ADR-178 (New rev asks sparkCAD), ADR-177 (arranging), ADR-176 (background views, Detail tool), ADR-175 (speed), ADR-174 (imported parts once, Fusion stays awake), ADR-173 (existing drawing), ADR-172 (tapped holes, hidden parts), ADR-170 (a save opens sparkCAD), ADR-169 (rename in Fusion), ADR-168 (inch block for printed parts)
+- Latest_ADR: ADR-192 (round body lines, long material names, welded hint), ADR-191 (drawing-only change keeps its rev), ADR-190 (one selection, own text, sheet checks), ADR-189 (detail speed), ADR-188 (balloons on sections and details), ADR-187 (one install guide, first-run messages), ADR-186 (views drawn within free memory), ADR-185 (design review, From vault list), ADR-184 (parts inside a file), ADR-183 (overall sizes follow the model), ADR-182 (layout, balloons), ADR-181 (outline), ADR-180 (notes per sheet), ADR-179 (first save), ADR-178 (New rev asks sparkCAD), ADR-177 (arranging), ADR-176 (background views, Detail tool), ADR-175 (speed), ADR-174 (imported parts once, Fusion stays awake), ADR-173 (existing drawing), ADR-172 (tapped holes, hidden parts), ADR-170 (a save opens sparkCAD), ADR-169 (rename in Fusion), ADR-168 (inch block for printed parts)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id da07757c9623
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8
