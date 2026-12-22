@@ -27,6 +27,19 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-22 · FH-201, FH-200, AOI · more of handbuilt-cad's template (ADR-221)
+- Folder: `2026-12-22-hb-0103/`
+- Input: FH-201 (part, inches, CNC MILLED), FH-200 (9 items, mm), AOI (176 items, inches) STEP files; a sample welded frame
+  for the weld table. Machine: cloud container, editor in Chromium, PDF from the editor. Before: the shared branch with
+  ADR-218. After: this change.
+- Result: FH-200's BOM sits on top of the title block, item 1 at the bottom, and the views keep clear of it (the trimetric
+  moved left of it). AOI sheet 1 carries 37 of 176 rows, up to 25 mm under the rev log, the rest on BOM sheets; its views
+  went from 1:3 to 1:4 to make the room. FH-201 prints inches to 2 places; sheet 1 has no plain overall sizes, the far
+  ordinate lines of the Dimensions sheet give them (END 4.72, TOP 1.49); its hole table has a SIZE on every row. The editor
+  asks how FH-201 is made when it opens, the model's guess first. The Sheet tab changes the sheet size (B to C shown).
+- Open: after a size change the views stay where they were. AOI Checks still lists two balloons touching on an exploded sheet
+  (BACKLOG, ADR-205). Not tried in Fusion.
+
 ## 2026-12-22 · FH-201, FH-200, AOI · handbuilt-cad's new drawing style (ADR-218)
 - Folder: `2026-12-22-hb-style/`
 - Input: FH-201 (part, inches, CNC MILLED), FH-200 (9 items, mm), AOI (176 items, inches) STEP files. Machine: cloud container,

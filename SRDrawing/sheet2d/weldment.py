@@ -66,7 +66,7 @@ def mark(doc, on, cuts=None):
     if not on:
         ours = (doc.properties.pop(KEY, None) or {}).get('sheets') or []
         from .model import notes_with_auto
-        drop = ('weld', 'weld_key') if notes_with_auto(doc) else ('weld', 'weld_key', 'notes')
+        drop = ('weld', 'weld_key', 'weld_table') + (() if notes_with_auto(doc) else ('notes',))
         for sheet in doc.sheets:
             sheet['elements'] = [e for e in sheet.get('elements') or [] if e.get('type') not in drop]
         doc.sheets[:] = [s for s in doc.sheets if s.get('id') not in ours
@@ -360,7 +360,8 @@ def texts(el, props):
     tail = el.get('process') or _material(data_of(props) or {})[1]
     if (el.get('places') or 0) > 1:
         tail += ' %d PL' % el['places']
-    return a, b, length, tail
+    number = (props.get(NUMBERS) or {}).get(el.get('id'))
+    return a, b, length, number or tail
 
 
 def _frame(el, props):
@@ -423,6 +424,110 @@ def draw_symbol(sh, el, props):
         for s in (2.2, -2.2):
             sh.line((xe, y), (xe + direction * 2.2, y + s), 'vis')
         sh.txt(xe + direction * 3.2, y, tail, h=2.2, ha='left' if direction > 0 else 'right')
+        if (props.get(NUMBERS) or {}).get(el.get('id')):        # the weld's number, boxed, stands for the process
+            x0, x1 = sorted((xe + direction * 2.6, xe + direction * (3.8 + text_width_mm(tail, 2.2))))
+            sh.pl([(x0, y - 1.9), (x1, y - 1.9), (x1, y + 1.9), (x0, y + 1.9)], 'thin', closed=True)
+
+
+# ---------------------------------------------------------------- the weld table (ADR-221, handbuilt-cad DRAWING-RULES 103)
+NUMBERS = 'weld_numbers'        # in the properties `props_of` hands out: {weld symbol id: 'W1'}
+WELD_HEADS = ('WELD', 'TYPE', 'SIDE', 'SIZE', 'LENGTH', 'QTY', 'PROCESS')
+WELD_COLS = (12, 34, 22, 24, 28, 10, 16)
+WELD_ROW_H = 4.6                # `flatsheet.ROW_H`
+
+
+def table_on(props):
+    return bool((data_of(props) or {}).get('weld_table'))
+
+
+def _same_weld(el):
+    """What makes two welds one row: kind, side, sizes, length, process, contour, all-around and field marks."""
+    def r(v):
+        return round(float(v), 3) if v else None
+    return (el.get('kind') or 'fillet', el.get('side') or 'arrow', el.get('letter'), r(el.get('size')),
+            r(el.get('other_size')), r(el.get('length')), el.get('count'), r(el.get('gap')), el.get('process'),
+            bool(el.get('all_around')), bool(el.get('field')), bool(el.get('flat')))
+
+
+def _welds(doc):
+    return [el for sheet in doc.sheets for el in sheet.get('elements') or [] if el.get('type') == 'weld']
+
+
+def weld_numbers(doc):
+    """{weld symbol id: 'W1'}: numbered in sheet order, identical welds share a number. {} without the weld table."""
+    if not table_on(doc.properties):
+        return {}
+    seen, out = {}, {}
+    for el in _welds(doc):
+        out[el.get('id')] = seen.setdefault(_same_weld(el), 'W%d' % (len(seen) + 1))
+    return out
+
+
+def props_of(doc):
+    """The drawing's properties as the weld symbols read them: with each symbol's number when the weld table is on."""
+    numbers = weld_numbers(doc)
+    return dict(doc.properties, **{NUMBERS: numbers}) if numbers else doc.properties
+
+
+def weld_rows(doc):
+    """The weld table's rows, one per number: WELD, TYPE, SIDE, SIZE, LENGTH (FULL for a continuous weld), QTY (the
+    places added up), PROCESS."""
+    numbers, plain = weld_numbers(doc), doc.properties
+    rows, at = [], {}
+    for el in _welds(doc):
+        n = numbers.get(el.get('id'))
+        if n in at:
+            rows[at[n]][5] += max(1, int(el.get('places') or 1))
+            continue
+        a, b, length, _tail = texts(el, plain)
+        side = el.get('side') or 'arrow'
+        size = a if side == 'arrow' else b if side == 'other' else a if a == b else '%s / %s' % (a, b)
+        kind = KINDS[el.get('kind') or 'fillet'].upper()
+        marks = [w for w, on in (('FLAT', el.get('flat')), ('ALL AROUND', el.get('all_around')), ('FIELD', el.get('field')))
+                 if on]
+        at[n] = len(rows)
+        rows.append([n, ', '.join([kind] + marks), SIDES[side].upper(), size or '-', length or 'FULL',
+                     max(1, int(el.get('places') or 1)), el.get('process') or _material(data_of(plain) or {})[1]])
+    return [[str(c) for c in row] for row in rows]
+
+
+def table_size(doc):
+    """(width, height) of the weld table as it prints now; it grows down from its top left corner."""
+    return float(sum(WELD_COLS)), WELD_ROW_H * (2 + max(1, len(weld_rows(doc))))
+
+
+def draw_weld_table(sh, el, doc):
+    from .flatsheet import draw_table
+    rows = weld_rows(doc) or [['-', 'NO WELD SYMBOL YET', '', '', '', '', '']]
+    draw_table(sh, float(el['x']), float(el['y']), WELD_COLS, list(WELD_HEADS), rows, title='WELD TABLE')
+
+
+def set_table(doc, on, add_sheet):
+    """Turn the weld table on or off. On: it goes on free paper (a sheet of its own when no sheet has room) and every
+    symbol's tail shows its number. Off: the table goes and the tails show the process again."""
+    doc.properties[KEY] = dict(_need(doc), weld_table=bool(on))
+    have = any(e.get('type') == 'weld_table' for s in doc.sheets for e in s.get('elements') or [])
+    if not on:
+        for sheet in doc.sheets:
+            sheet['elements'] = [e for e in sheet.get('elements') or [] if e.get('type') != 'weld_table']
+        return
+    if have:
+        return
+    w, h = table_size(doc)
+    h = max(h, WELD_ROW_H * 8)          # room for the welds still to come
+
+    def put():
+        for index, sheet in enumerate(doc.sheets):
+            taken, width, height = _taken(doc, index, sheet)
+            spot = _free(taken, width, height, w, h, True)
+            if spot:
+                sheet['elements'].append({'id': 'weld_table', 'type': 'weld_table', 'x': round(spot[0], 3), 'y': round(spot[1], 3)})
+                return True
+        return False
+    if not put():
+        sid = add_sheet()
+        doc.properties[KEY] = dict(_need(doc), sheets=list(_need(doc).get('sheets') or []) + [sid])
+        put()
 
 
 def draw_key(sh, el, props):
@@ -503,6 +608,7 @@ def summary(doc):
                      'length': shown(c['length']), 'a1': c['a1'], 'a2': c['a2']})
     return {'on': True, 'material': d.get('material') or 'steel', 'materials': [[k, v[0]] for k, v in MATERIALS.items()],
             'rows': rows, 'notes': note_rows(doc.properties), 'units': 'in' if inch else 'mm',
+            'weld_table': bool(d.get('weld_table')),
             'process': _material(d)[1], 'kinds': [list(i) for i in KINDS.items()], 'sides': [list(i) for i in SIDES.items()],
             'letters': ['z', 's'] if inch else list(LETTERS)}
 
@@ -510,14 +616,15 @@ def summary(doc):
 def symbols(doc, sheet):
     """The weld symbols of a sheet as the editor picks and edits them."""
     inch = units_key(doc.properties.get('units') or 'mm') == 'in'
-    out = []
+    out, numbers = [], weld_numbers(doc)
     for el in sheet.get('elements') or []:
         if el.get('type') == 'weld':
             row = {k: el.get(k) for k in ('id', 'kind', 'side', 'letter', 'count', 'places', 'all_around', 'field', 'flat',
                                           'process', 'x', 'y')}
             for k in ('size', 'other_size', 'length', 'gap'):
                 row[k] = None if not el.get(k) else round(el[k] / IN, 4) if inch else round(el[k], 3)
-            row['box'] = [round(v, 3) for v in box(el, doc.properties)]
+            row['box'] = [round(v, 3) for v in box(el, props_of(doc))]
+            row['number'] = numbers.get(el.get('id'))
             row['lost'] = bool(((el.get('anchors') or {}).get('a') or {}).get('lost'))
             out.append(row)
     return out

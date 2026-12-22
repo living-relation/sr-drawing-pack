@@ -3871,6 +3871,53 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_vault_lock.py`.
 - Reopen if: a save path turns up that cannot be stopped, or engineers want the pop-up back while editing.
 
+## ADR-221: More of handbuilt-cad's template: inches to 2 places, the parts list on top of the title block, overall sizes as ordinates, SIZE in hole tables, asking how a part is made, the weld table, a sheet size list (2026-12-22, by handbuilt-cad DRAWING-RULES 50, 50a, 52, 58a, 102a, 103; amends ADR-121, ADR-135, ADR-160, ADR-182)
+- Context: ADR-218 copied the dimension style and left three handbuilt-cad 0103 rules open. handbuilt-cad leads the template
+  (ADR-164). Daniel there: "Decimal places follow the fit, not the machine"; "don't put the bom right under the rev log. both
+  tables need room to expand. always try to keep these on opposite ends or sides of every drawing"; "do not mix dim types".
+- Decision:
+  - An inch part or assembly drawing prints sizes, ordinates and hole callouts to 2 places. A sheet metal part and a weldment
+    keep 3. A dimension's own decimals or tolerance still win, so a tight-fit hole gets 3 places from the engineer. Metric is
+    unchanged. `sheet2d/units.py` `shown_units` is the one place that decides.
+  - An assembly's first drawing puts the BOM on top of the title block as a parts list: header row at the bottom, item 1 just
+    above it, later items upward (`anchor: above_title`, `model.bom_up`). It stops 25 mm under the rev log
+    (`model.BOM_REV_ROOM`); the rest goes to BOM sheets as before. The views are laid out clear of it
+    (`viewsheet.arrange(keep=)`, `parts_list_room`): the trimetric goes left of it or above it, and a later change of scale
+    keeps clear too. The bottom-left anchor stays for drawings made before this and for a table the engineer puts there.
+  - A new part drawing with a Dimensions sheet gives each overall size once, as the far ordinate line of the front view
+    (width, height) and the right view (depth), without parentheses; sheet 1 then leaves that plain overall size out
+    (`partdims.overall_given`). A size no far line gives stays on sheet 1. Drawings made before keep their plain sizes and the
+    parentheses.
+  - A hole table row carries its own SIZE, the hole's full callout (`TAG | X LOC | Y LOC | SIZE`, handbuilt-cad DRAWING-RULES
+    52); the column is as wide as its longest callout and the size lines under the table are gone. The flat pattern sheet's
+    table keeps its size lines for now (its column has no room; BACKLOG).
+  - A part's first drawing asks how the part is made (handbuilt-cad DRAWING-RULES 58a). The drawing is still made at once,
+    with the model's best guess as the note; the editor then asks once, the guess first, and Save to vault asks again until
+    it is answered. The answer is the Process note, kept with the drawing (`process_confirmed`), and Checks lists it while
+    open. Typing the note or pressing its suggestion also answers. Sheet metal parts and weldments have their own
+    questions; assemblies are never asked; drawings made before never ask. It uses the editor's existing question window,
+    no new one (ADR-072).
+  - The editor's Sheet tab has a Sheet size list (the standard ANSI and ISO sizes and the drawing's own): one size for every
+    sheet of the drawing (`set_sheet_size`, which existed without a control). Views stay where they are; Checks lists what
+    sits off the frame afterwards. Daniel asked how sizes are changed (2026-12-22); a list in an existing section, no new
+    button or window.
+  - A weldment can carry a weld table (handbuilt-cad DRAWING-RULES 103), off until the engineer ticks Weld table in the
+    Weldment section: each weld gets a number, W1, W2 ..., boxed in the tail of its symbol in place of the process; welds
+    equal in kind, side, sizes, length, process and marks share a number and a row; columns
+    `WELD | TYPE | SIDE | SIZE | LENGTH | QTY | PROCESS`, QTY the places added up, LENGTH `FULL` for a continuous weld. The
+    table goes on free paper and can be dragged (`weldment.set_table`, `weld_rows`, `props_of`).
+- Alternatives: 3 places everywhere (finer than the tolerance block row the size falls under); the BOM bottom left (under
+  handbuilt-cad's rule both tables end up at one end on a busy sheet); ordinates on sheet 1 itself (ADR-160 keeps them on the
+  Dimensions sheet, where the views are larger).
+- Not copied: 3 places chosen per hole by a `tight_holes` list (here the engineer sets the decimals on that callout). The weld table's
+  ANGLE and ROOT GAP columns (no such fields on a weld symbol here yet). SIZE in the flat pattern sheet's hole table.
+- Checks (rule 62): an automatic overall size whose extension lines cross or run along drawn lines of its view on the side
+  it is on and on the opposite side too is listed, "give this size in another view". Placement already takes the clear side.
+- Tests: `tests/test_anchored_dims.py`, `tests/test_auto_layout.py`, `tests/test_dimension_style.py`, `tests/test_part_dimensions.py`,
+  `tests/test_parts_list_up.py`, `tests/test_part_guess_and_browse.py`, `tests/test_weldment.py`. Pictures: `renders/2026-12-22-hb-0103/`. Checked in a browser on FH-201, FH-200 and the AOI; not
+  yet in Fusion.
+- Reopen if: handbuilt-cad changes a value or the layout; it changes there first.
+
 ## ADR-216: sparkCAD's description drives the Fusion file (2026-12-22, Daniel in words; continues ADR-169, ADR-210)
 - Context: Daniel: "every file must have it's properties, filename, and description and PN updateable by the vault so everything can
   sync. there needs to be checks for these." Before this, a description only went from Fusion to sparkCAD, at Save to vault, and a

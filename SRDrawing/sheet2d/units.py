@@ -14,8 +14,11 @@ import re
 MM_PER = {'mm': 1.0, 'cm': 10.0, 'm': 1000.0, 'in': 25.4, 'ft': 304.8}
 DRAWING_UNITS = ('mm', 'in')
 # Decimals shown when a dimension sets none: a primary mm value keeps the engine's rule (2, or 1 when that
-# says it all: 50.0); inch values 3 (ASME practice); an alternate value 1 in mm, 3 in inches.
+# says it all: 50.0); an alternate value 1 in mm, 3 in inches. Inch part and assembly drawings print 2 places, so a
+# size is held to the .XX row unless the engineer gives it 3 (a tight fit); sheet metal and weldments keep 3 (ADR-221,
+# handbuilt-cad DRAWING-RULES 50a: "decimal places follow the fit, not the machine").
 INCH_DECIMALS = 3
+INCH_PLACES = 2
 ALT_DECIMALS = {'mm': 1, 'in': 3}
 
 _ALIASES = {
@@ -47,6 +50,30 @@ def other(units):
 def units_of(units):
     u = str(units or 'mm').strip().lower()      # unknown: the engine's own mm, only for the math
     return 'in' if u in ('in', 'inch', 'inches') else 'mm'
+
+
+class Shown(str):
+    """A drawing's units as its sizes print them: 'in' that also carries the inch places of that drawing."""
+    places = INCH_DECIMALS
+
+
+def shown_units(props):
+    """The units to print a drawing's sizes in: pass it wherever `num` and `primary_decimals` take units. An inch part
+    or assembly drawing prints INCH_PLACES places; a sheet metal part and a weldment keep three."""
+    props = props or {}
+    units = props.get('units') or 'mm'
+    if units_of(units) != 'in':
+        return units
+    out = Shown('in')
+    weld = props.get('weldment')
+    three = isinstance(props.get('sheet_metal'), dict) or isinstance(weld, dict)
+    out.places = INCH_DECIMALS if three else INCH_PLACES
+    return out
+
+
+def inch_places(units):
+    """The inch places `units` asks for: a drawing's own (shown_units), else three."""
+    return getattr(units, 'places', INCH_DECIMALS)
 
 
 def from_mm(value_mm, units):
@@ -84,7 +111,7 @@ def primary_decimals(value, units, decimals=None, tol=None):
     if tol and tol.get('decimals') is not None:
         return int(tol['decimals'])
     if units_of(units) == 'in':
-        return INCH_DECIMALS
+        return inch_places(units)
     return 2 if abs(value * 10 - round(value * 10)) > 1e-6 else 1      # never a bare whole number (ADR-158)
 
 
