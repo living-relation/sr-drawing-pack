@@ -2727,8 +2727,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 
 ## ADR-158: Sheet metal drawings follow the handbuilt-cad template (2026-12-21, Daniel, E4a)
 - Status: Accepted. Built: `SRDrawing/sheet2d/gauges.py`, `sheetmetal.py`, `flatsheet.py`; `fusion_read.py`
-  (`sheet_metal_facts`), `generate_sheet.py`, editor panel "Sheet metal". The Fusion read is tested on stand-ins only;
-  the live test in Fusion Desktop is BACKLOG 2026-12-21.
+  (`sheet_metal_facts`), `generate_sheet.py`, editor panel "Sheet metal". The Fusion read passed on two live
+  parts in Fusion Desktop on 2026-12-21, after two fixes (RENDER-LOG).
 - Context: Daniel, 2026-12-21: "HB drawing templates updated. Make sure SR drawing gets those changes", then card E4a
   "All of it, sheet metal first", which also OKs the editor's questions; and "that's the basis of all my drawing
   templates". Source: handbuilt-cad DRAWING-RULES 74-86, 99 and 100 at 9eaa315 (read-only, ADR-009).
@@ -2988,6 +2988,10 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   `.X`, `.XX`, `.XXX`.
 - The block's rows are longer in inches, so a table whose rows run a little past the box prints slightly smaller (2.0 mm
   at least, 2.2 mm normally) before any row wraps.
+- Addendum 2026-12-21 (Daniel: "All tolerance blocks need to be standardized and added to templates in HB CAD"):
+  every block here was compared with handbuilt-cad 0080, all units, thicknesses, cut processes and part types. Every
+  value matches. The row layout now matches too: one row per number of decimals, and the sheet metal values in a column.
+  New or changed blocks start in handbuilt-cad.
 - Supersedes: in ADR-150, "inch drawings print rows by decimals" for 3D-printed parts only.
 - Tests: `tests/test_details_tables_tiers.py`. Render: project files `renders/2026-12-21-printed-inch-block/`.
 - Reopen if: handbuilt-cad changes rule 43 or 58.

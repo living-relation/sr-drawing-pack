@@ -196,18 +196,10 @@ def block_text(props):
         ang = DEFAULT_ANGLE_TOL if ang in (None, '') else float(ang)
         return '\n'.join(['UNITS NOT SET: SEE MODEL', 'TOLERANCES:', '  ANGLES \u00b1%s\u00b0' % fmt_tol_value(ang, False),
                           ASME_LINE])
-    parts = ['%s \u00b1%s' % (_tier_pattern(t['decimals'], inch), fmt_tol_value(t['value'], inch)) for t in tiers]
     # The unit line follows the model's unit (ADR-135); with no unit read it is left out, never guessed.
     lines = ['DIMENSIONS ARE IN %s' % ('INCHES' if inch else 'MILLIMETERS')] if props.get('units') else []
     lines.append('TOLERANCES:')
-    row = '  '
-    for p in parts:
-        if len(row) + len(p) > 34 and row.strip():
-            lines.append(row.rstrip())
-            row = '  '
-        row += p + '    '
-    if row.strip():
-        lines.append(row.rstrip())
+    lines += ['  %-6s\u00b1%s' % (_tier_pattern(t['decimals'], inch), fmt_tol_value(t['value'], inch)) for t in tiers]
     ang = props.get('tol_angle')
     ang = DEFAULT_ANGLE_TOL if ang in (None, '') else float(ang)
     lines.append('  ANGLES \u00b1%s\u00b0' % fmt_tol_value(ang, False))

@@ -84,7 +84,7 @@ def test_template_follows_the_model_unit_and_has_standard_sizes_and_no_surface_f
     assert annotate.block_text({}).split('\n') == ['UNITS NOT SET: SEE MODEL', 'TOLERANCES:', '  ANGLES ±1°',
                                                    'INTERPRET PER ASME Y14.5-2018']   # unit unknown: no guess
     assert 'SURFACE FINISH' not in annotate.block_text({}) + canvas.default_tol()
-    assert '.X ±.1' in annotate.block_text({'units': 'in'}) and 'ANGLES ±1°' in annotate.block_text({'units': 'in'})
+    assert '.X    ±.1' in annotate.block_text({'units': 'in'}) and 'ANGLES ±1°' in annotate.block_text({'units': 'in'})
     assert 'ISO 2768-m' in annotate.block_text({'units': 'mm'}) and 'X.X' not in annotate.block_text({'units': 'mm'})
 
 
