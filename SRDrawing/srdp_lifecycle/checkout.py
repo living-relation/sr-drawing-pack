@@ -1,12 +1,11 @@
-"""Who may change a vault model in Fusion (ADR-203, Daniel 2026-12-22): only the engineer who has it checked out in
-sparkCAD, after starting a change there. Everyone else can look, measure, export and use Save As; the copy is free.
+"""Who may save over a vault model in Fusion (ADR-211, Daniel 2026-12-22; replaces the edit block of ADR-203): only the
+engineer who has it checked out in sparkCAD, after starting a change there. Anyone can open and edit any model; the work is
+kept with Save As, as a file of their own, or dropped.
 
-Plain Python: which Fusion commands count as a change or a save, what the vault's answer means, and the words shown. The
-Fusion side is vault_lock.py. Fusion lets an add-in cancel a command before it runs, never the save event itself, so a
-save is stopped as the command it is (tried in work Fusion 2026-12-22: Ctrl+S, the Save button and API saves all start
-PLM360SaveCommand; dragging a part starts FusionDragComponentsCommand).
+Plain Python: which Fusion commands are a save, what the vault's answer means, and the words shown. The Fusion side is
+vault_lock.py. A save is stopped as the command it is (tried in work Fusion 2026-12-22: Ctrl+S, the Save button and API
+saves all start PLM360SaveCommand).
 """
-import re
 import time
 
 from .vault_client import checkout_problem
@@ -16,46 +15,34 @@ SAVES = frozenset((
     'SaveMigratedDocumentsCmd', 'SaveComputedStateCommand', 'SaveBOMDataCmd', 'CreateVersionCommand',
     'CreateVersionCommandFromCtxMenu', 'DashboardCreateMilestoneCommand'))
 SAVE_AS = 'PLM360SaveAsCommand'
-# Toolbar panels whose buttons change the model, by the word in the panel's id. Asked from Fusion, so a new tool counts.
-EDIT_PANEL = re.compile(r'Create|Modify|Assemble|Assembly|Construct|Insert|Configure|Snapshot|Primitive|Symmetry|Refold|'
-                        r'Annotate|Relationship|Motion|Contact|PartsSetup|Prepare|TSplineUtil')
-# Commands that are in no panel: the right-click menus, the timeline, dragging, and the Delete and paste keys.
-EDIT_ID = re.compile(r'Delete|Drag|Rename|[Ss]uppress|Paste|^CutCommand$|Redo|Edit(?!InPlace|orSide)|Redefine|Dissolve|'
-                     r'^Sketch(?!ShowHide)|^Constraint(?!d)|^Configure|DesignConfiguration|Spline|^Draw(?:CV|Rect|Circ|Poly|Arc|Slot)|FusionRoll|FusionTrim|FusionReorder|GroupFeature|'
-                     r'(?:Sketch|Feature|Snapshot)Activate$|ActivateRow|BreakXRef|BreakExternal|BreakLink|'
-                     r'GetLatest|GetAllLatest|UpdateAllLatest|AdvanceToLatest|RefreshDocument|UpdateXRef|^FusionGround|UnGround|^GroundTo|'
-                     r'RigidSub|FlexibleSub|[Ll]ockJoint|RestoreJoint|JointAs|MakeIndependent|ConvertTo|ComponentReplace|ChangeConfig|'
-                     r'AndReplace|ImportAndReplace|FusionImport|ChangeActiveUnits|ChangeParameter|UpdateParameter|'
-                     r'PhysicalMaterial|^MaterialCommand$|^AppearanceCommand$|FusionMove|AlignComponents|AlignGeometry|'
-                     r'NewCompCmd|SoftDelete|^(?:Surf)?(?:Box|Cylinder|Sphere|Torus|Coil)$|Decal|Canvas|^Fasteners(?!Options)|FlatPatternFrom|^srFastener')
-LOOKS = re.compile(r'Export|^SaveSketchAs|Visibility|^RemoveNamedView|HalfSection|Analysis|^SketchInfo|^SketchGrid|'
-                   r'^SketchSnap|SketchFindUnder|^PushDerive|^NewAssemblyFromPart|^MaterializedBomCmd|^FusionProperties|'
-                   r'^Measure|FindIn|Expand|^FusionCollapse|Electron|^TSplineIsolate|^FusionDrawing|^FusionDoc|^Drawing|ShowInLocation|^srDrawing|'
-                   r'^SaveAs|^FusionSaveAs(?!AndReplace)')
 
 
-def kind(command, panels=()):
-    """'save', 'edit' or '' (allowed) for a Fusion command. panels: the ids of the toolbar panels it is on."""
-    if command in SAVES:
-        return 'save'
-    if LOOKS.search(command):
-        return ''
-    if EDIT_ID.search(command) or any(EDIT_PANEL.search(p) for p in panels):
-        return 'edit'
-    return ''
-
-
-def problem(number, state, no_answer=''):
-    """'' when this engineer may change the model, else why not and what to do: the same words as in Save to vault.
+def problem(number, state, no_answer='', again='save again'):
+    """'' when this engineer may save over the model, else why not and what to do: the same words as in Save to vault.
     no_answer: why sparkCAD could not be asked (then state is None)."""
     if state is None:
         return '%s is a vault part, and sparkCAD could not say who has it checked out. %s' % (number, no_answer)
-    return checkout_problem(number, state, 'make your change')
+    return checkout_problem(number, state, again)
 
 
-def refusal(kind_, text):
-    return '%s\n\n%s\n\nYou can still look, measure and export. To make a different part from it, use File > Save As.' % (
-        'This was not saved.' if kind_ == 'save' else 'This model is locked, so nothing was changed.', text)
+def status(why):
+    """The quiet line in Fusion's status bar while a protected model is open."""
+    return 'PROTECTED: %s You can edit it, but not save over it.' % why
+
+
+def refusal(why, other=''):
+    """The words after a stopped save. other: what the No button does, '' when there are only Yes and No."""
+    return ('This was not saved. Your changes are still here.\n\n%s\n\n'
+            'Yes: keep them as a new file of your own (Save As).\n%s'
+            'To drop the changes, close the file without saving.' % (
+                why, 'No: %s\nCancel: keep working.\n' % other if other else 'No: keep working.\n'))
+
+
+def slipped(number, why):
+    """A save SR Tools could not stop."""
+    return ('Fusion saved %s, and SR Tools could not stop it.\n\n%s\n\nThe vault is unchanged, and Save to vault will '
+            'not take this file. Tell your sparkCAD admin, so the Fusion file can be put back to the version before.'
+            % (number, why))
 
 
 class States(object):

@@ -3559,7 +3559,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   `tests/test_lifecycle_handover.py`.
 - Reopen if: engineers want a save to check the part in as well.
 
-## ADR-203: Fusion stops edits and saves on a vault model that is not checked out (2026-12-22, Daniel: card B7a and in words; continues ADR-202, ADR-169, ADR-170)
+## ADR-203: Fusion stops edits and saves on a vault model that is not checked out (2026-12-22, Daniel: card B7a and in words; continues ADR-202, ADR-169, ADR-170; the edit block and the part-in-assembly rule are replaced by ADR-211)
 - Context: ADR-202 refuses the save into the vault, but an engineer could still change and save the Fusion file of a released part
   and find out at the end. Daniel: "Changes are blocked unless an engineer goes into the vault, starts a change, THEN checks out the
   vault file", and "don't block save as so they are able to start a new version of a part or modify a part to create a different part".
@@ -3699,3 +3699,27 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   wrong number in Fusion. Autodesk documents a call that gives one file a number of its own; try it live before using it.
 - Tests: `tests/test_shared_part_numbers.py`.
 - Reopen if: the live test shows Fusion behaves otherwise.
+
+## ADR-211: Fusion stops only the save over a vault model that is not checked out (2026-12-22, Daniel in words and card H4a; replaces the edit block of ADR-203)
+- Context: ADR-203 stopped every command that changes a model the engineer has not checked out. Daniel, the same day: "you can open
+  and edit any file on your own PC, just like a document. but you cannot SAVE over the protected copy ... i can edit it, but i will
+  either have to save it to my PC as a private file, or discard changes. so what fusion should actually do is block SAVES to protected
+  files". And card H4a: each file belongs to whoever checked it out first; a part's position belongs to the assembly's engineer.
+- Decision:
+  - Anyone can open and edit any model. Nothing pops up while editing; the status bar says `PROTECTED` and why, or checked out by you.
+  - A save over a vault model is stopped unless that engineer has it checked out. The message says why and offers the ways on: Save As
+    (the work becomes a file of their own), open the part in sparkCAD to check it out, or keep working. To drop the changes, the file
+    is closed without saving.
+  - A save writes every changed file. Saving an assembly is stopped while a changed part in it is someone else's, and that part is
+    named. A part changed in place saves on its own check-out when the assembly itself did not change; a changed assembly needs the
+    assembly's check-out.
+  - A save is watched in three places: the save commands before they run, the save itself (for the prompt on close and automatic
+    saves), and after a save, where one that got through is reported and never hidden.
+  - Unchanged from ADR-203: Save As and its copies, designs that are not in the vault, what counts when sparkCAD cannot be reached,
+    and that SR Drawing writes no names or numbers into a model that is not checked out.
+- Deleted with it: the lists of commands that count as a change.
+- Limits: stopping the save itself (`isOperationCancelled`) is in Autodesk's API help but not proven in our Fusion; until the live
+  trial, the prompt on close and automatic saves may get through, and are then reported. The vault refuses such a file in any case
+  (ADR-202). Saving only the assembly and leaving a changed part behind is not something Fusion offers.
+- Tests: `tests/test_vault_lock.py`. Live trial in work Fusion: open.
+- Reopen if: the live trial shows a save path that cannot be stopped, or engineers want the pop-up back while editing.

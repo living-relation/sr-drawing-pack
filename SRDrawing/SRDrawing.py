@@ -47,7 +47,7 @@ _handlers = []  # keep references alive so Python does not garbage-collect them
 _watched = []   # (event, handler) of the vault lock, taken off again when the add-in stops
 _event = None
 _pending = None          # (state, work folder, side) for the next step
-_lock = None             # vault_lock.Lock: vault models that are not checked out cannot be changed (ADR-203)
+_lock = None             # vault_lock.Lock: a vault model that is not checked out cannot be saved over (ADR-211)
 _sign_in_only = False    # the next sign-in window only signs in, no drawing
 _vault_login = {}        # this Fusion session's vault sign-in, in memory only: client, at (time), email (ADR-128)
 
@@ -368,7 +368,7 @@ def _watch(event, base, act):
 
 
 def _start_lock(app, ui):
-    """ADR-203: ask sparkCAD about each vault model that is opened, and stop changes to one that is not checked out."""
+    """ADR-211: ask sparkCAD about each vault model that is opened, and stop a save over one that is not checked out."""
     global _lock
     import json
     import vault_lock
@@ -379,7 +379,8 @@ def _start_lock(app, ui):
     _watch(app.registerCustomEvent(vault_lock.EVENT), adsk.core.CustomEventHandler,
            lambda args: _lock.answered(json.loads(args.additionalInfo)))
     _watch(app.documentActivated, adsk.core.DocumentEventHandler, lambda args: _lock.came_up())
-    _watch(app.documentSaved, adsk.core.DocumentEventHandler, lambda args: _lock.came_up())      # after Save As the copy is in front
+    _watch(app.documentSaving, adsk.core.DocumentEventHandler, lambda args: _lock.saving(args))
+    _watch(app.documentSaved, adsk.core.DocumentEventHandler, lambda args: _lock.saved(args))
     _watch(ui.commandStarting, adsk.core.ApplicationCommandEventHandler, lambda args: _lock.starting(args))
     vault_lock._safe(_lock.came_up)         # the model that is in front already
 
@@ -422,7 +423,7 @@ def run(context):
     try:
         _start_lock(app, ui)
     except Exception:
-        _message('SR Drawing could not start its check-out watch, so vault models are not locked in Fusion:\n'
+        _message('SR Drawing could not start its check-out watch, so vault models are not protected in Fusion:\n'
                  + traceback.format_exc())
     try:
         from bundle import ensure_bundled
