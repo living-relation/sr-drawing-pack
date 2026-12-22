@@ -48,7 +48,8 @@ from .detail import next_letter, normalize_detail
 from .suggest import CLUSTER_MM, MIN_CLUSTER, SMALL_MM, find_candidates, status_bar
 from .model import BOM_ANCHORS, PROCESS_PREFIX, bom_regions, process_note, props_with_process, resolved_view
 
-ROW_LINKS = ('thumbnail', 'component', 'name', 'names')   # names: the model's part names on the row (ADR-131)
+# names: the model's part names on the row (ADR-131); mat_default: the design's default material, where the part shows it
+ROW_LINKS = ('thumbnail', 'component', 'name', 'names', 'mat_default')
 from .render import dimension_text, export_pdf as write_document_pdf
 
 API_ID = 'srDrawingPdfSheetApi'
@@ -556,6 +557,7 @@ def _take_rows(doc, rows, replace):
             'component': rec.get('component'),
             'name': rec.get('name'),
             'names': list(rec.get('names') or []) or None,
+            'mat_default': rec.get('mat_default') or None,
         })
         made.append(result)
     return {'count': len(made), 'rows': made}

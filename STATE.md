@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: df5795b
-Updated: 2026-12-21 -- Claude Code: live sheet metal read passed after two fixes (ADR-158), tolerance rows laid out as HB's; one Part and the Fusion rename (ADR-166, 169) next to the inch block for printed parts (ADR-168), smaller centre marks (ADR-167) and sharp details (ADR-165)
+Last_Verified_SHA: 323d092
+Updated: 2026-12-22 -- Claude Code: live tube frame and two printed parts read and drawn; true overall sizes, no false countersink, cut list material (ADR-160, 161); Y7a cut-only flat parts wait for handbuilt-cad (ADR-168)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
