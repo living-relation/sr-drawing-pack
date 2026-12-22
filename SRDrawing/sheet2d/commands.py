@@ -109,7 +109,7 @@ COMMAND_DOCS = {
     'set_view_scale': 'Give one view its own scale (\'1:30\', \'2:1\', any ratio) or \'sheet\' to follow the sheet. Generated views are laid out again.',
     'set_sheet_scale': 'Set the sheet scale (title block). Views without their own scale follow it. Generated views are laid out again.',
     'set_view_options': 'Small-line rules for generated views: min_line_mm (smallest line on paper), small_feature_mm (smaller features keep only their outline) and small_part_pct (a part smaller than this percent of the model\'s longest side draws as its outline, ADR-114; default 2). 0 turns one off. A new small_part_pct says the views need an update.',
-    'set_view_preset': 'The drawing-wide View quality, draft or high (ADR-077): the quality every new view starts at. A view\'s own quality overrides it; views already placed keep theirs.',
+    'set_view_preset': 'What every new view starts at: preset (quality, draft or high, ADR-077), style (display mode) and scale (ADR-177). A view\'s own quality overrides it; views already placed keep theirs.',
     'add_detail_view': 'Engineer-only: add or edit a detail view (SOLIDWORKS Detail View options). Never added automatically.',
     'suggest_details': 'Flag places that may want a detail view (section features, crowded small features). Changes no sheet.',
     'add_suggestion': 'Record one suggestion from an outside AI pass. Changes no sheet.',
@@ -1337,13 +1337,20 @@ def _cmd_set_view_options(doc, args):
 
 
 def _cmd_set_view_preset(doc, args):
-    """The drawing-wide View quality (ADR-077): the quality every new view starts at. Views already on the
-    drawing keep their own quality, so nothing is redrawn."""
-    from .engines import check_preset, engine_for_preset
-    preset = check_preset(args.get('preset'))
+    """What every new view starts at: its quality (ADR-077), and its display mode and scale when set (ADR-177; '' goes
+    back to the standard mode and the sheet scale). Views already on the drawing keep theirs, so nothing is redrawn."""
+    from .engines import check_display, check_preset, default_quality, engine_for_preset
+    preset = check_preset(args.get('preset') or default_quality(doc.properties))
+    for key, check in (('style', lambda v: check_display(v)[0]), ('scale', _scale_text)):
+        if key in args:
+            if args[key]:
+                doc.properties['new_view_' + key] = check(args[key])
+            else:
+                doc.properties.pop('new_view_' + key, None)
     engine, mode, note = engine_for_preset(preset)
     doc.properties['view_preset'] = preset
-    return {'preset': preset, 'engine': engine.name, 'mode': mode, 'note': note}
+    return {'preset': preset, 'style': doc.properties.get('new_view_style') or '',
+            'scale': doc.properties.get('new_view_scale') or '', 'engine': engine.name, 'mode': mode, 'note': note}
 
 
 def _cmd_set_hole_tolerance(doc, args):

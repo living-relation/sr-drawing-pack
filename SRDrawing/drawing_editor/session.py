@@ -16,7 +16,7 @@ from sheet2d.model import DrawingDocument, layout_bom
 from sheet2d.scene import build_scene
 from sheet2d.viewsheet import project_display, scale_label, register_view_geometry, view_geometry
 
-from . import agent, docio, explode_panel, exports, links, palette_panel, view_jobs
+from . import agent, arrange, docio, explode_panel, exports, links, palette_panel, view_jobs
 
 UNDO_DEPTH = 50
 # A view made with no frame yet (a new projected view) is projected for this frame size, sheet mm.
@@ -27,7 +27,7 @@ SPLIT_AT = {'anchor': 'free', 'x1': 412.0, 'ytop': 245.0, 'max_height': 60.0}
 DETAIL_SLOTS = ((312.0, 176.0, 78.0, 32.0), (220.0, 176.0, 78.0, 32.0))
 ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'delete_balloon', 'accept_suggestion',
                 'reset_bom_mfr', 'check_bom_row',
-                'dismiss_suggestion', 'set_view_options', 'set_view_preset',
+                'dismiss_suggestion', 'set_view_options',
                 'add_explode_line', 'delete_explode_line', 'explode_lines_to_hand',
                 # Smart dimensions tied to the model (ADR-135, Daniel X6a 2026-12-12)
                 'smart_dimension', 'move_annotation', 'set_dimension_units', 'delete_dimension',
@@ -91,11 +91,34 @@ class Session(object):
         self.undo_stack = []
         self.in_batch = False
         self.geom_undo = []
+        self.redo_stack = []       # [(drawing, lines)]: what undo took back (ADR-177)
         self.dirty = False
         self.sheet_id = doc['sheets'][0]['id'] if doc.get('sheets') else None
         self.selected_view = None
         self.selected_row = None
         self.exports = {}
+
+    def _go_to(self, doc, lines):
+        """Undo and redo: the drawing becomes `doc`, with the view lines it had."""
+        self.doc = doc
+        for key, geom in (lines or {}).items():
+            if geom is not None:
+                register_view_geometry(key, geom)
+        self.dirty = True
+        doc = copy.deepcopy(doc)
+        for sheet in doc['sheets']:                 # from before its lines came in: they are here now
+            for el in links.views(sheet):
+                if float(el['w']) == float(el['h']) == 1.0 and view_geometry(el.get('geom')) is not None:
+                    self._fit(doc, el)
+                    self.doc = doc
+        ids = [s['id'] for s in self.doc['sheets']]
+        if self.sheet_id not in ids:
+            self.sheet_id = ids[0]
+        try:
+            if self.selected_view:
+                links.find_view(self.doc, self.selected_view)
+        except ValueError:
+            self.selected_view = None
 
     def can_undo(self):
         return bool(self.undo_stack)
@@ -526,6 +549,7 @@ class Session(object):
         doc = _reanchored(doc)
         self.undo_stack.append(before)
         self.geom_undo.append(self.old_lines or None)
+        self.redo_stack = []
         if not self.in_batch:      # an agent batch (ADR-144) trims once, after it becomes one step
             del self.undo_stack[:-UNDO_DEPTH]
             del self.geom_undo[:-UNDO_DEPTH]
@@ -633,6 +657,22 @@ class Session(object):
             result = self._edit(lambda d: links.drag_view(d, a['id'], a['dx'], a['dy']))
             self.selected_view = a['id']
             return result
+        if name == 'move_items':
+            return self._edit(lambda d: arrange.move_items(d, a['ids'], a['dx'], a['dy']))
+        if name == 'delete_items':
+            result = self._edit(lambda d: arrange.delete_items(d, a['ids']))
+            if self.selected_view in result['removed']:
+                self.selected_view = None
+            return result
+        if name == 'line_up':
+            return self._edit(lambda d: arrange.line_up(d, a['ids'], a['how']))
+        if name == 'views_to_sheet':
+            to = a['sheet']
+            result = self._edit(lambda d: arrange.views_to_sheet(d, a['ids'], to, lambda now: (
+                agent._sheet_frame(self, to)[1], [b[:4] for b in agent._boxes(self, now, to)])))
+            self.sheet_id = to
+            self.selected_view = result['ids'][0] if len(result['ids']) == 1 else None
+            return result
         if name == 'break_link':
             return self._edit(lambda d: links.break_link(d, a['id']))
         if name == 'delete_view':
@@ -728,6 +768,12 @@ class Session(object):
             except ValueError:
                 info['by'] = ''
             return info
+        if name == 'set_view_preset':
+            was = self.panel.wanted_display()
+            result = self._engine(name, a)
+            if self.panel.wanted_display() != was and self.views.on():
+                self.panel.start()          # the pictures show what a dragged view will look like
+            return result
         if name in ENGINE_EDITS:
             return self._engine(name, self._engine_args(name, a))
         if name in READ_ONLY:
@@ -765,21 +811,18 @@ class Session(object):
         if name == 'undo':
             if not self.undo_stack:
                 return {'undone': False}
-            self.doc = self.undo_stack.pop()
-            for key, geom in (self.geom_undo.pop() or {}).items():
-                if geom is not None:
-                    register_view_geometry(key, geom)
-            self.dirty = True
-            doc = copy.deepcopy(self.doc)
-            for sheet in doc['sheets']:                 # undone to before its lines came in: they are here now
-                for el in links.views(sheet):
-                    if float(el['w']) == float(el['h']) == 1.0 and view_geometry(el.get('geom')) is not None:
-                        self._fit(doc, el)
-                        self.doc = doc
-            ids = [s['id'] for s in self.doc['sheets']]
-            if self.sheet_id not in ids:
-                self.sheet_id = ids[0]
+            lines = self.geom_undo.pop() or {}
+            self.redo_stack.append((self.doc, {k: view_geometry(k) for k in lines} or None))
+            self._go_to(self.undo_stack.pop(), lines)
             return {'undone': True}
+        if name == 'redo':
+            if not self.redo_stack:
+                return {'redone': False}
+            doc, lines = self.redo_stack.pop()
+            self.undo_stack.append(self.doc)
+            self.geom_undo.append({k: view_geometry(k) for k in lines or {}} or None)
+            self._go_to(doc, lines)
+            return {'redone': True}
         if name == 'save':
             return self._save(a.get('path') or self.path)
         if name == 'open':
@@ -1334,6 +1377,7 @@ class Session(object):
                                  'sizes': [2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0, 8.0]}
         scene['selected_view'] = self.selected_view
         scene['can_undo'] = self.can_undo()
+        scene['can_redo'] = bool(self.redo_stack)
         scene['first_sheet'] = self.doc['sheets'][0]['id']
         scene['model'] = self.step is not None
         scene['model_changed'] = self.model_changed()

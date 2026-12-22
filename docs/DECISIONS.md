@@ -3134,7 +3134,6 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_rename_in_fusion.py`, `tests/addins/srexport/test_sidecar.py`, `tests/test_file_names.py`.
 - Reopen if: Fusion changes how it brings in a STEP, or an engineer needs the old number searchable in sparkCAD.
 
-<<<<<<< HEAD
 ## ADR-175: Faster hole reading and detail views, same lines (2026-12-22)
 
 - Where: `SRDrawing/vieweng/inside.py` (new), `holes.py`, `xq.py` (`_near_rects`, `_clean_start`, `_near_window`), `tidy.py` (`_Hash`).
@@ -3151,7 +3150,6 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: a coarser mesh or fewer samples in details (changes lines).
 - Tests: `tests/test_faster_same_lines.py`.
 - Reopen if: a detail misses a line that the full view shows.
->>>>>>> origin/feat/claude/drawing-pack
 
 ## ADR-176: Slow views are drawn in the background; the editor has a Detail view tool (2026-12-22, Daniel)
 - Status: Accepted. Built: `drawing_editor/view_jobs.py`, `Session.lines_landed`, `/api/drawing`, the page's Detail tool.
@@ -3174,4 +3172,3 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   model again).
 - Tests: `tests/test_background_views.py`.
 - Reopen if: engineers have PCs with under 16 GB memory (the worker holds about 3 GB for the AOI).
-=======

@@ -103,6 +103,8 @@ def _views(doc, sheet):
         'small_feature_mm': small_feature_mm(doc.properties),
         'small_part_pct': small_part_pct(doc.properties.get('small_part_pct')),
         'preset': default_quality(doc.properties),
+        'new_style': doc.properties.get('new_view_style') or '',
+        'new_scale': doc.properties.get('new_view_scale') or '',
         'presets': [[q, mode_label(q)] for q in PRESETS],
     }
 
