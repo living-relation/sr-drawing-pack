@@ -27,6 +27,18 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-22 · FH-201, FH-200, AOI · handbuilt-cad's new drawing style (ADR-218)
+- Folder: `2026-12-22-hb-style/`
+- Input: FH-201 (part, inches, CNC MILLED), FH-200 (9 items, mm), AOI (176 items, inches) STEP files. Machine: cloud container,
+  editor in Chromium, PDF from the editor. Before: main at 801e19f. After: this change.
+- Result: values sit level in the middle of their broken dimension lines on all three; extension lines start 1 mm from the
+  measured edge; the 3RD ANGLE box closes the tolerance block and SOURCE runs the title block's full width; the tolerance block
+  is the simple one (FH-200 mm: X.X ±0.25, X.XX ±0.13); FH-200 and AOI sheet 1 carry no balloon on the assembled view, the
+  exploded sheets carry them all (FH-200: 9 of 9; AOI: 10 sheets as before). FH-200's height moved to the right of the front
+  view, where its extension lines run less beside the view.
+- Found and fixed: a balloon landed on a dimension, because an overall size's room took in its whole extension lines.
+- Open: AOI Checks still lists two balloons touching on an exploded sheet (BACKLOG, ADR-205). Not tried in Fusion.
+
 ## 2026-12-22 · FH-201, FH-200, AOI · a parent view drives its children, a scale per sheet (ADR-209)
 - Machine: cloud, real page (Playwright Chromium). Images: `renders/2026-12-22-parent-views/` (before, after, a child, a sheet scale, AOI, title row).
 - Steps: front view one scale step down, then hidden lines visible; select the top view, Break link; the sheet one more step down.

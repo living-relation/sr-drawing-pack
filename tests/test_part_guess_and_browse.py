@@ -55,22 +55,23 @@ def _session(monkeypatch, record=LID, kind='PRT', **kw):
 
 
 def _tolerance(ses):
-    from sheet2d.annotate import iso2768_class
+    from sheet2d.annotate import block_value
     from sheet2d.model import DrawingDocument, props_with_process
-    return iso2768_class(props_with_process(DrawingDocument.from_dict(ses.doc)))
+    props = props_with_process(DrawingDocument.from_dict(ses.doc))
+    return block_value(dict(props, tol_tiers=None), 2)      # the X.XX row the process gives, without the sample's own rows
 
 
 def test_the_window_suggests_the_note_and_the_tolerance_follows_it(monkeypatch):
     ses = _session(monkeypatch)
     v = ses.scene()['vault']
     assert ses.scene()['process'] == {'text': '', 'own': False, 'suggested': 'PROCESS: MJF, PA12', 'why': 'the description says "MJF"'}
-    assert 'Aluminum 6061' in v['material_warning'] and _tolerance(ses) == 'm' and not ses.can_undo()
+    assert 'Aluminum 6061' in v['material_warning'] and _tolerance(ses) == .13 and not ses.can_undo()
     ses.command('set_process', {'text': ses.scene()['process']['suggested']})
-    assert _tolerance(ses) == 'c' and ses.scene()['process']['text'] == 'PROCESS: MJF, PA12'
+    assert _tolerance(ses) == .25 and ses.scene()['process']['text'] == 'PROCESS: MJF, PA12'
     ses.command('set_process', {'text': '5-axis machined, then anodized'})
     v = ses.scene()['vault']
     assert ses.scene()['process']['text'] == 'PROCESS: 5-axis machined, then anodized'
-    assert v['material_warning'] == '' and _tolerance(ses) == 'm'
+    assert v['material_warning'] == '' and _tolerance(ses) == .13
     assert sum('PROCESS' in n['text'] for n in ses.doc['notes']) == 1
     ses.command('set_process', {'text': ''})
     assert not any('PROCESS' in n['text'] for n in ses.doc['notes'])
@@ -80,7 +81,7 @@ def test_a_process_typed_as_a_note_on_the_sheet_counts_and_is_not_doubled(monkey
     ses = _session(monkeypatch)
     ses.command('place_text_note', {'sheet': 's1', 'x': 20, 'y': 60, 'text': 'Process: SLS nylon'})
     got = ses.scene()['process']
-    assert got['text'].strip() == 'Process: SLS nylon' and got['own'] and not got['suggested'] and _tolerance(ses) == 'c'
+    assert got['text'].strip() == 'Process: SLS nylon' and got['own'] and not got['suggested'] and _tolerance(ses) == .25
 
 
 def test_an_assembly_and_a_sheet_metal_part_have_no_process_note_here(monkeypatch):
