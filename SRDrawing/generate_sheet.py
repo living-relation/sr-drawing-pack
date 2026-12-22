@@ -129,12 +129,17 @@ def build_drawing(out_dir, wait=None):
     title = description_of(occurrences.get('document'), number)
     source = source_file_name(occurrences.get('file') or occurrences.get('document'))
     step = view_step(out_dir)
+    rows = model_bom_rows(out_dir, occurrences)
+    from srdp_lifecycle.flow import load_work
+    part = is_part_drawing(rows, (load_work(out_dir) or {}).get('records'))
     doc = None
     if step:
         try:
-            from sheet2d.viewsheet import build_step_sheet
+            from sheet2d.viewsheet import build_step_sheet, parts_list_room
+            # an assembly's parts list sits on top of the title block: the views are laid out clear of it (ADR-221)
+            keep = None if part else parts_list_room(rows)
             doc, _report = build_step_sheet(step, title.upper(), source=source or None, mode=view_mode(out_dir),
-                                            units=occurrences.get('length_units'))
+                                            units=occurrences.get('length_units'), keep=keep)
         except ImportError as e:
             # This Python has no OCP or VTK: SR Drawing's own Python is not set up (ADR-092). Empty view frames,
             # and the reason under Drawing checks.
@@ -161,9 +166,6 @@ def build_drawing(out_dir, wait=None):
     # The whole top row is the company: logo picture or plain text, no project box (Daniel 2026-12-15).
     if number:
         doc = execute(doc, 'set_title', {'field': 'pn', 'value': number})['document']
-    rows = model_bom_rows(out_dir, occurrences)
-    from srdp_lifecycle.flow import load_work
-    part = is_part_drawing(rows, (load_work(out_dir) or {}).get('records'))
     if part:
         # A part drawing has no BOM and no balloon (handbuilt-cad `part.make_part`, ADR-086); its material goes in
         # the title block instead of SEE BOM.
@@ -176,14 +178,19 @@ def build_drawing(out_dir, wait=None):
             found = processnote.suggest(((load_work(out_dir) or {}).get('records') or [None])[0])
             if found:
                 doc = execute(doc, 'set_process', {'text': found['text']})['document']
+            # the engineer confirms how the part is made before its first drawing counts: the editor asks (ADR-221)
+            doc.setdefault('properties', {})['process_confirmed'] = False
     elif rows:
         doc = execute(doc, 'bom_from_components', {
-            'sheet': 's1', 'components': rows, 'replace': True, 'anchor': 'bottom_left', 'continue_sheets': True,
+            'sheet': 's1', 'components': rows, 'replace': True, 'anchor': 'above_title', 'continue_sheets': True,
         })['document']
     if wait:
         wait.say(waitpage.BALLOONS)
     if step:
-        # dimensions before balloons: a dimension has two places, a balloon many, so balloons move round them
+        # dimensions before balloons: a dimension has two places, a balloon many, so balloons move round them. A part's
+        # Dimensions sheet comes first: an overall size its ordinates give is not repeated on sheet 1 (ADR-221).
+        if part:
+            doc = place_part_dimensions(doc, step)
         doc = place_overall_dims(doc, part)
     if rows and not part:
         tips = balloon_tips(doc, step) if step else {}
@@ -200,8 +207,6 @@ def build_drawing(out_dir, wait=None):
             doc.setdefault('properties', {})[WANTED] = True      # the editor adds it (ADR-201)
     doc = follow_titles(doc, model_titles(out_dir))
     doc = sign_drawn(doc)
-    if step and part:
-        doc = place_part_dimensions(doc, step)
     if part and occurrences.get('sheet_metal'):
         doc = place_sheet_metal(doc, occurrences['sheet_metal'])
     if occurrences.get('tapped_error'):
@@ -285,7 +290,11 @@ def place_overall_dims(doc, part):
     # the two dimensioned views themselves do not block their own dimensions
     own = [element_box(drawing, el) for el in sheet.get('elements') or [] if el.get('id') in ('v_front', 'v_right')]
     blocked = [r for r in occupied if r not in own]
+    from sheet2d.partdims import overall_given
+    given = overall_given(drawing) if part else set()
     for args in overall_dims(drawing, sheet, reference=not part, blocked=blocked, bounds=bounds):
+        if args.get('id') in given:
+            continue        # the Dimensions sheet's far ordinate line is this size: one method per drawing (ADR-221)
         doc = execute(doc, 'place_dimension', dict(args, sheet='s1'))['document']
     return doc
 
@@ -293,7 +302,7 @@ def place_overall_dims(doc, part):
 def place_part_dimensions(doc, step):
     """The DIMENSIONS sheet of a part: named ordinates, hole callouts and tables, slots and radii (ADR-160)."""
     try:
-        return execute(doc, 'part_dimensions', {'step': step})['document']
+        return execute(doc, 'part_dimensions', {'step': step, 'overall': True})['document']
     except ImportError:     # no hole finder without OCP: the drawing keeps its views and overall dimensions
         return doc
 

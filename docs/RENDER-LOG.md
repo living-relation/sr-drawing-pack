@@ -27,6 +27,31 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-22 · FH-201, FH-200, AOI · more of handbuilt-cad's template (ADR-221)
+- Folder: `2026-12-22-hb-0103/`
+- Input: FH-201 (part, inches, CNC MILLED), FH-200 (9 items, mm), AOI (176 items, inches) STEP files; a sample welded frame
+  for the weld table. Machine: cloud container, editor in Chromium, PDF from the editor. Before: the shared branch with
+  ADR-218. After: this change.
+- Result: FH-200's BOM sits on top of the title block, item 1 at the bottom, and the views keep clear of it (the trimetric
+  moved left of it). AOI sheet 1 carries 37 of 176 rows, up to 25 mm under the rev log, the rest on BOM sheets; its views
+  went from 1:3 to 1:4 to make the room. FH-201 prints inches to 2 places; sheet 1 has no plain overall sizes, the far
+  ordinate lines of the Dimensions sheet give them (END 4.72, TOP 1.49); its hole table has a SIZE on every row. The editor
+  asks how FH-201 is made when it opens, the model's guess first. The Sheet tab changes the sheet size (B to C shown).
+- Open: after a size change the views stay where they were. AOI Checks still lists two balloons touching on an exploded sheet
+  (BACKLOG, ADR-205). Not tried in Fusion.
+
+## 2026-12-22 · FH-201, FH-200, AOI · handbuilt-cad's new drawing style (ADR-218)
+- Folder: `2026-12-22-hb-style/`
+- Input: FH-201 (part, inches, CNC MILLED), FH-200 (9 items, mm), AOI (176 items, inches) STEP files. Machine: cloud container,
+  editor in Chromium, PDF from the editor. Before: main at 801e19f. After: this change.
+- Result: values sit level in the middle of their broken dimension lines on all three; extension lines start 1 mm from the
+  measured edge; the 3RD ANGLE box closes the tolerance block and SOURCE runs the title block's full width; the tolerance block
+  is the simple one (FH-200 mm: X.X ±0.25, X.XX ±0.13); FH-200 and AOI sheet 1 carry no balloon on the assembled view, the
+  exploded sheets carry them all (FH-200: 9 of 9; AOI: 10 sheets as before). FH-200's height moved to the right of the front
+  view, where its extension lines run less beside the view.
+- Found and fixed: a balloon landed on a dimension, because an overall size's room took in its whole extension lines.
+- Open: AOI Checks still lists two balloons touching on an exploded sheet (BACKLOG, ADR-205). Not tried in Fusion.
+
 ## 2026-12-22 · FH-201, FH-200, AOI · a parent view drives its children, a scale per sheet (ADR-209)
 - Machine: cloud, real page (Playwright Chromium). Images: `renders/2026-12-22-parent-views/` (before, after, a child, a sheet scale, AOI, title row).
 - Steps: front view one scale step down, then hidden lines visible; select the top view, Break link; the sheet one more step down.

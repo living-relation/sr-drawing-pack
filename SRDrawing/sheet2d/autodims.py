@@ -61,52 +61,207 @@ def _free(rect, blocked, bounds):
     return not any(_hits(rect, b) for b in blocked)
 
 
-def _pick_side(box, sides, blocked, bounds):
-    """The first side (handbuilt's own first) whose strip is clear; the first one when none is."""
-    for side in sides:
-        if _free(_band(side, box, DIM_OFF), blocked, bounds):
-            return side
-    return sides[0]
+def _drawn_points(geom):
+    """[(u, v)] along every line the view draws (hidden lines are left out), model units: polyline corners, and
+    circles, arcs and ellipses stepped finely with their outermost points."""
+    from .engines.curves import arc_points
+    out = []
+    for line in geom.get('lines') or []:
+        if str(line.get('style') or '').startswith('hid') or line.get('style') == 'bend':
+            continue
+        kind = line.get('kind')
+        if kind == 'circle':
+            (cu, cv), r = line['c'], float(line['r'])
+            out += [(cu + r * math.cos(k * math.pi / 12.0), cv + r * math.sin(k * math.pi / 12.0)) for k in range(24)]
+        elif kind == 'arc':
+            (cu, cv), r, a0, a1 = line['c'], float(line['r']), float(line['a0']), float(line['a1'])
+            out += [tuple(p) for p in arc_points(line, 24)]
+            lo, hi = min(a0, a1), max(a0, a1)
+            k = math.ceil(lo / (math.pi / 2.0))
+            while k * math.pi / 2.0 <= hi:          # where the arc reaches furthest left, right, up and down
+                out.append((cu + r * math.cos(k * math.pi / 2.0), cv + r * math.sin(k * math.pi / 2.0)))
+                k += 1
+        elif kind == 'ellipse':
+            from .viewsheet import _ellipse_pts
+            out += [tuple(p) for p in _ellipse_pts(line, 48)]
+        else:
+            out += [(float(p[0]), float(p[1])) for p in line.get('pts') or []]
+    return out
 
 
-def _dim_args(ident, side, box, el, value, dec, tol, units):
+def edge_point(geom, orient, end, side, s=1.0, points=None):
+    """(u, v) of the drawn point an overall dimension measures from (handbuilt-cad `View.edge_point`, DRAWING-RULES 62;
+    Daniel 2026-12-22: extension lines "must all be this distance from the measured feature line"): orient 'h' takes
+    the leftmost (end 'min') or rightmost ('max') drawn points, 'v' the lowest or highest, and of those the one nearest
+    the dimension line's side, so the extension line starts at the real edge and not at the corner of the view's box.
+    The measured way stays the view's true extent. A view with no lines: the corner."""
+    u0, u1, v0, v1 = geom['extent']
+    k = 0 if orient == 'h' else 1
+    ex = (u0, u1, v0, v1)[2 * k + (0 if end == 'min' else 1)]
+    pts = _drawn_points(geom) if points is None else points
+    far = (v0 if side in ('below', 'left') else v1) if k == 0 else (u0 if side in ('below', 'left') else u1)
+    if not pts:
+        return (ex, far) if k == 0 else (far, ex)
+    tol = max(0.05 / float(s or 1.0), 1e-4 * max(u1 - u0, v1 - v0))
+    best = min(abs(p[k] - ex) for p in pts)
+    near = [p[1 - k] for p in pts if abs(p[k] - ex) <= best + tol]
+    cross = min(near, key=lambda c: abs(c - far))
+    return (ex, cross) if k == 0 else (cross, ex)
+
+
+def _segments(geom, points=None):
+    """[((u, v), (u, v))] of the drawn lines, for crossing counts."""
+    from .engines.curves import arc_points
+    out = []
+    for line in geom.get('lines') or []:
+        if str(line.get('style') or '').startswith('hid') or line.get('style') == 'bend':
+            continue
+        kind = line.get('kind')
+        if kind == 'circle':
+            (cu, cv), r = line['c'], float(line['r'])
+            pts = [(cu + r * math.cos(k * math.pi / 12.0), cv + r * math.sin(k * math.pi / 12.0)) for k in range(25)]
+        elif kind == 'arc':
+            pts = arc_points(line, 16)
+        elif kind == 'ellipse':
+            from .viewsheet import _ellipse_pts
+            pts = _ellipse_pts(line, 32)
+        else:
+            pts = line.get('pts') or []
+        out += list(zip(pts, pts[1:]))
+    return out
+
+
+def ext_score(geom, orient, side, p1, p2, gap_model, segs=None):
+    """(crossings, run) of an overall dimension on `side` (handbuilt-cad `dwg.ext_lines_score`): the drawn lines its two
+    extension lines cross on their way out of the view, and how far they run alongside the view before they leave its
+    box (model units). Fewer is better."""
+    u0, u1, v0, v1 = geom['extent']
+    k = 0 if orient == 'h' else 1            # the extension lines run along the other axis, j
+    j = 1 - k
+    out_to = (v0, u0)[k] if side in ('below', 'left') else (v1, u1)[k]
+    sign = -1.0 if side in ('below', 'left') else 1.0
+    n, run = 0, 0.0
+    segs = _segments(geom) if segs is None else segs
+    eps = 1e-6 * max(u1 - u0, v1 - v0, 1.0)
+    for p in (p1, p2):
+        lo, hi = sorted((p[j] + sign * gap_model, out_to + sign * eps))
+        run += abs(out_to - p[j])
+        if hi - lo <= eps:
+            continue
+        x = p[k]
+        for a, b in segs:
+            da, db = a[k] - x, b[k] - x
+            if (da > eps and db > eps) or (da < -eps and db < -eps):
+                continue
+            if abs(da - db) <= eps:           # a line that runs along the extension line
+                if abs(da) <= eps and min(a[j], b[j]) < hi and max(a[j], b[j]) > lo:
+                    n += 1
+                continue
+            at = a[j] + (b[j] - a[j]) * (-da / (db - da))
+            if lo < at < hi:
+                n += 1
+    return n, round(run, 4)
+
+
+def _pick_side(box, sides, blocked, bounds, score=None):
+    """The side an overall dimension goes on. Of the sides whose strip is clear, the one whose extension lines cross
+    the fewest drawn lines, then run the least alongside the view (`score(side)`, handbuilt-cad `dwg.overall_dim`); a tie,
+    or no score, keeps handbuilt's own first side. The first one when none is clear."""
+    free = [side for side in sides if _free(_band(side, box, DIM_OFF), blocked, bounds)]
+    if not free:
+        return sides[0]
+    if score is None or len(free) == 1:
+        return free[0]
+    return min(free, key=lambda side: (score(side), free.index(side)))
+
+
+def crossing_overalls(doc):
+    """[(sheet, dimension)]: automatic overall sizes whose extension lines cross (or run along) drawn lines of their view
+    on the side they are on, and would on the opposite side too (handbuilt-cad DRAWING-RULES 62, its `dim_crossings`).
+    Placement takes the side with no crossing, so this is left only when neither side is clear, or after an end was
+    moved. The engineer then gives that size in another view."""
+    out = []
+    for sheet in doc.sheets:
+        for el in sheet.get('elements') or []:
+            a = el.get('anchors') or {}
+            if el.get('type') != 'dim' or not str(el.get('id')).startswith('ad-') or not a.get('p1') or not a.get('p2'):
+                continue
+            view = _view(doc, sheet, el.get('view') or (el.get('bind') or {}).get('view'))
+            orient = el.get('orient')
+            if view is None or orient not in ('h', 'v') or a['p1'].get('lost') or a['p2'].get('lost'):
+                continue
+            _el, _shown, geom, s = view
+            off = float(el.get('offset') or 10.0)
+            sides = ('left', 'right') if orient == 'v' else ('above', 'below')
+            mine = sides[0] if off >= 0 else sides[1]
+            other = sides[1] if mine == sides[0] else sides[0]
+            segs = _segments(geom)
+            ends = [(float(a[k]['u']), float(a[k]['v'])) for k in ('p1', 'p2')]
+            if all(ext_score(geom, orient, side, ends[0], ends[1], 1.0 / s, segs)[0] for side in (mine, other)):
+                out.append((sheet, el))
+    return out
+
+
+def _dim_args(ident, side, box, el, value, dec, tol, units, ends=None):
+    """place_dimension args for an overall size on `side` of the drawn box. ends: the two sheet points it measures from
+    (edge_point); none: the box's corners."""
     x0, y0, x1, y1 = box
     if side in ('below', 'above'):
         y = y0 if side == 'below' else y1
-        off = -DIM_OFF if side == 'below' else DIM_OFF
-        args = dict(id=ident, x1=x0, y1=y, x2=x1, y2=y, orient='h', offset=off)
+        (ax, ay), (bx, by) = ends or ((x0, y), (x1, y))
+        off = (y0 - DIM_OFF) - min(ay, by) if side == 'below' else (y1 + DIM_OFF) - max(ay, by)
+        args = dict(id=ident, x1=ax, y1=ay, x2=bx, y2=by, orient='h', offset=off)
     else:
         x = x0 if side == 'left' else x1
-        off = DIM_OFF if side == 'left' else -DIM_OFF
-        args = dict(id=ident, x1=x, y1=y0, x2=x, y2=y1, orient='v', offset=off)
-    args.update(view=el['id'], value=num(value, units, dec))
+        (ax, ay), (bx, by) = ends or ((x, y0), (x, y1))
+        off = min(ax, bx) - (x0 - DIM_OFF) if side == 'left' else max(ax, bx) - (x1 + DIM_OFF)
+        args = dict(id=ident, x1=ax, y1=ay, x2=bx, y2=by, orient='v', offset=off)
+    args.update(view=el['id'], value=num(value, units, dec), exact=True)
     if tol:
         args['tol'] = tol
     return args
+
+
+def _overall(ident, view, orient, sides, value, dec, tol, units, blocked, bounds):
+    """One overall size of a view: on the better side, measured from the real edges."""
+    el, shown, geom, s = view
+    box = drawn_box(shown, geom, s)
+    u0, u1, v0, v1 = geom['extent']
+    points, segs = _drawn_points(geom), []
+    ends = {side: (edge_point(geom, orient, 'min', side, s, points), edge_point(geom, orient, 'max', side, s, points))
+            for side in sides}
+
+    def score(side):
+        if not segs:
+            segs.extend(_segments(geom))
+        return ext_score(geom, orient, side, ends[side][0], ends[side][1], 1.0 / s, segs)
+    side = _pick_side(box, sides, blocked, bounds, score)
+    cx, cy = (box[0] + box[2]) / 2.0, (box[1] + box[3]) / 2.0
+    uc, vc = (u0 + u1) / 2.0, (v0 + v1) / 2.0
+    on_sheet = [(cx + (p[0] - uc) * s, cy + (p[1] - vc) * s) for p in ends[side]]
+    return _dim_args(ident, side, box, el, value, dec, tol, units, on_sheet)
 
 
 def overall_dims(doc, sheet, reference, blocked=(), bounds=None):
     """[place_dimension args]: overall width and height on the front view and depth on the right view.
     reference: an assembly (sizes in parentheses, one decimal); else a part (two decimals).
     Sides follow handbuilt `part.make_part` (width below the front view, height left of it, depth below the right
-    view); a side whose strip runs into `blocked` rectangles or out of `bounds` gives way to the opposite side."""
+    view); a side whose strip runs into `blocked` rectangles or out of `bounds` gives way to the opposite side, and so
+    does one whose extension lines would cross more of the part (a wide top over a narrow base: the width goes above)."""
     dec = 1 if reference else 2
-    units = (doc.properties or {}).get('units') or 'mm'      # the view lines are model mm, the text the drawing's units
+    from .units import shown_units
+    units = shown_units(doc.properties)        # the view lines are model mm, the text the drawing's units
     tol = {'kind': 'ref'} if reference else None
     out = []
     front = _view(doc, sheet, 'v_front')
     if front:
-        el, shown, geom, s = front
-        box = drawn_box(shown, geom, s)
-        u0, u1, v0, v1 = geom['extent']
-        out.append(_dim_args('ad-w', _pick_side(box, ('below', 'above'), blocked, bounds), box, el, u1 - u0, dec, tol, units))
-        out.append(_dim_args('ad-h', _pick_side(box, ('left', 'right'), blocked, bounds), box, el, v1 - v0, dec, tol, units))
+        u0, u1, v0, v1 = front[2]['extent']
+        out.append(_overall('ad-w', front, 'h', ('below', 'above'), u1 - u0, dec, tol, units, blocked, bounds))
+        out.append(_overall('ad-h', front, 'v', ('left', 'right'), v1 - v0, dec, tol, units, blocked, bounds))
     right = _view(doc, sheet, 'v_right')
     if right:
-        el, shown, geom, s = right
-        box = drawn_box(shown, geom, s)
-        u0, u1, _v0, _v1 = geom['extent']
-        out.append(_dim_args('ad-d', _pick_side(box, ('below', 'above'), blocked, bounds), box, el, u1 - u0, dec, tol, units))
+        u0, u1, _v0, _v1 = right[2]['extent']
+        out.append(_overall('ad-d', right, 'h', ('below', 'above'), u1 - u0, dec, tol, units, blocked, bounds))
     return out
 
 

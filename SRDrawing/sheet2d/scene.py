@@ -41,7 +41,9 @@ def build_scene(document, sheet_id=None, selected_key=None):
     from .weldment import summary as weldment_summary, symbols as weld_symbols     # ADR-161
     return {
         'ordinates': ordinate_readouts(doc, sheet),
-        'sheet': {'id': sheet.get('id'), 'name': sheet.get('name') or '', 'width': width, 'height': height},
+        'sheet': {'id': sheet.get('id'), 'name': sheet.get('name') or '', 'width': width, 'height': height,
+                  'size': sheet.get('size') or 'B'},
+        'sheet_sizes': sheet_sizes(doc),       # the editor's Sheet size list (ADR-221)
         'sheets': [{'id': s.get('id'), 'name': s.get('name') or ''} for s in doc.sheets],
         'svg': svg,
         'pieces': pieces,
@@ -110,6 +112,13 @@ def _views(doc, sheet):
     }
 
 
+def sheet_sizes(doc):
+    """[[key, label]] of the sheet sizes a drawing can take: the standard ones, then the drawing's own."""
+    from .formats import SIZES
+    out = [[key, spec[2]] for key, spec in SIZES.items()]
+    return out + [[key, key] for key in sorted(doc.sizes) if key not in SIZES]
+
+
 def piece_geometry(doc, sheet_id):
     """BOM pieces on one sheet, with a box for the header and for each row."""
     if isinstance(doc, dict):
@@ -136,10 +145,15 @@ def piece_geometry(doc, sheet_id):
         x0 = x1 - sum(colw)
         header = bom_header_height(h, continued)
         boxes = []
-        y = top - header
+        up = bool(seg.get('up'))       # header at the bottom, rows stacked upward (ADR-221)
+        band = header - (h * 2.1 if continued else 0.0)       # the column heads without the "continued" line
+        head_y0 = float(seg['bottom']) if up else top - header
+        y = float(seg['bottom']) + band if up else top - header
         for key in seg['rows']:
             row = rows.get(key) or {}
             hh, _wrapped = bom_row_height(cut[3](row) if cut else bom_row_cells(row), colw, h)
+            if up:
+                y += hh
             boxes.append({
                 'key': key,
                 'item': row.get('item'),
@@ -151,14 +165,16 @@ def piece_geometry(doc, sheet_id):
                 'mfr_edited': bool(row.get('mfr_edited')),
                 'review': (row.get('review') or {}).get('state'),
             })
-            y -= hh
+            if not up:
+                y -= hh
         out.append({
             'id': seg.get('id'),
             'sheet': seg.get('sheet'),
             'anchor': seg.get('anchor'),
             'x0': x0, 'y0': float(seg['bottom']), 'x1': x1, 'y1': top,
             'x1_edge': x1, 'ytop': top,
-            'header': {'x0': x0, 'y0': top - header, 'x1': x1, 'y1': top},
+            'header': {'x0': x0, 'y0': head_y0, 'x1': x1, 'y1': head_y0 + (band if up else header)},
+            'up': up,
             'rows': boxes,
         })
     return out

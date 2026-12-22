@@ -46,7 +46,8 @@ DRAWING_OPTIONS = ('part_type', 'shop_files', 'from_model', 'not_drawn', 'model_
                    'tapped',                                             # the model's tapped holes, from Fusion, ADR-172
                    'tilted_holes',                                       # holes along no model axis, ADR-172
                    'unseen_holes',                                       # holes no standard view shows, ADR-160
-                   'customer', 'spark_logo')                             # who owns the design, and the logo it carries, ADR-204
+                   'customer', 'spark_logo',                             # who owns the design, and the logo it carries, ADR-204
+                   'process_confirmed')                                  # False until the engineer says how the part is made, ADR-221
 TITLE_FIELDS = (
     'company', 'project', 'title', 'pn', 'rev', 'material', 'scale', 'units', 'date', 'drawn', 'drawn_date', 'approved',
     'approved_date', 'source', 'tol',
@@ -419,6 +420,25 @@ def title_height(doc, sheet):
     return (max(tops) - FRAME_MARGIN) if tops else 0.0
 
 
+BOM_REV_ROOM = 25.0      # an upward parts list stops this far under the rev log, so both tables can grow (ADR-221)
+
+
+def bom_up(el):
+    """True for a parts list that grows upward: header row at the bottom, item 1 just above it (ADR-221,
+    handbuilt-cad DRAWING-RULES 102a). Every table on top of the title block does."""
+    return bom_anchor(el) == 'above_title'
+
+
+def _rev_floor(doc, sheet):
+    """The lowest y an upward table may reach on this sheet: under the rev log on sheet 1, the border elsewhere."""
+    _w, height = _sheet_wh(doc, sheet)
+    if doc.sheets and doc.sheets[0] is sheet:
+        from .canvas import revlog_rect
+        rect = revlog_rect(table_rows(doc.revlog, REVLOG_MAX_ROWS), y1=height - FRAME_MARGIN)
+        return rect[1] - BOM_REV_ROOM
+    return height - FRAME_MARGIN
+
+
 def _capacity(doc, sheet, el):
     """Height a region may use: its max_height, else the room its anchor leaves."""
     max_h = float(el.get('max_height') or 0)
@@ -429,7 +449,7 @@ def _capacity(doc, sheet, el):
     if anchor == 'bottom_left':
         return height - 2 * FRAME_MARGIN
     if anchor == 'above_title':
-        return height - 2 * FRAME_MARGIN - title_height(doc, sheet) - (7.0 if doc.draft else 0.0)
+        return _rev_floor(doc, sheet) - FRAME_MARGIN - title_height(doc, sheet) - (7.0 if doc.draft else 0.0)
     return 0.0
 
 
@@ -509,6 +529,7 @@ def layout_bom(doc):
             'sheet': sheet.get('id'),
             'continued': continued,
             'anchor': bom_anchor(el),
+            'up': bom_up(el),
             'rows': taken,
             'x1': round(x1, 4),
             'ytop': round(top, 4),
@@ -586,8 +607,19 @@ def _bom_warnings(doc, warnings):
                 warnings.append('BOM region %s overlaps the rev table' % el.get('id'))
 
 
+def process_open(properties):
+    """True while a part's first drawing still waits for the engineer to say how the part is made (ADR-221,
+    handbuilt-cad DRAWING-RULES 58a). Only a drawing made with the question carries the mark; older ones never ask."""
+    return (properties or {}).get('process_confirmed') is False
+
+
+PROCESS_OPEN = 'How the part is made is not confirmed: it sets the tolerance block. Answer the question, or type the Process note.'
+
+
 def document_warnings(doc):
     warnings = []
+    if process_open(doc.properties):
+        warnings.append(PROCESS_OPEN)
     rows = table_rows(doc.revlog, REVLOG_MAX_ROWS)
     try:
         check_letter_matches(doc.properties.get('rev') or '', rows)

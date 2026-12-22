@@ -38,6 +38,7 @@ ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'dele
                 'place_bolt_circle', 'delete_bolt_circle',   # ADR-145
                 'sheet_metal',   # one answer: material, gauge, cut or mode (ADR-158)
                 'set_process',   # the process note, how the part is made (ADR-166)
+                'set_sheet_size',   # every sheet of the drawing, from the Sheet tab (ADR-221)
                 'part_dimensions',   # rename or hide one dimension of the Dimensions sheet (ADR-160)
                 'weldment', 'place_weld', 'move_weld', 'delete_weld',   # ADR-161
                 'set_dimension_tol',   # ADR-146
@@ -1404,12 +1405,15 @@ class Session(object):
             return None
         from sheet2d.model import process_text
         from srdp_lifecycle import processnote
+        from sheet2d.model import process_open
         text, own = process_text(DrawingDocument.from_dict(self.doc))
+        # a part's first drawing asks how it is made until the engineer says so (ADR-221)
+        ask = {'ask': process_open(props), 'choices': [list(c) for c in processnote.CHOICES]}
         if text:
-            return {'text': text, 'own': own, 'suggested': '', 'why': ''}
+            return dict({'text': text, 'own': own, 'suggested': '', 'why': ''}, **ask)
         box = self._features.get(self.step)          # read in the background; never waited for here
         found = processnote.suggest(self._model_record(), ((box and box['value']) or {}).get('flat')) or {}
-        return {'text': '', 'own': False, 'suggested': found.get('text', ''), 'why': found.get('why', '')}
+        return dict({'text': '', 'own': False, 'suggested': found.get('text', ''), 'why': found.get('why', '')}, **ask)
 
     def vault_panel(self):
         """What the page needs for the Save to vault button."""

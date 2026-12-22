@@ -36,7 +36,7 @@ editor. Every step in between is automatic and runs in a fixed order; none of th
 
 When the drawing is ready, press **Save to vault** in the editor. Every part is one **Part** (ADR-166):
 the **Process note** says how it is made. SR Drawing suggests it from the model ("PROCESS: MJF, PA12"); accept it or type any
-process. It prints on sheet 1, and a 3D print process there prints the looser ISO 2768-c tolerance. Answer the **Shop files**
+process. It prints on sheet 1, and the tolerance block takes that process's values (a 3D print is looser than a milled part). Answer the **Shop files**
 question: attached (add them with **Add file**, any kind), coming later, or not needed. Tick the outputs and press
 **Save to vault**. After a save sparkCAD opens in the browser on that
 item (ADR-170): check it in there, then submit it. **Open in sparkCAD** in the window opens it again.
@@ -47,12 +47,13 @@ checks it out to you) or **Check out** on one that is already under change. Save
 what is missing and opens the part in sparkCAD. The same goes for each part saved along with an assembly. A save keeps the
 part checked out until you check it in.
 
-**Fusion holds you to it (ADR-203).** Open a vault model and Fusion's status bar (bottom of the window) says how it stands:
-`LOCKED` and why, or checked out by you. In a locked model you can look, measure, section and export; a command that changes or
-saves it is stopped and says what to do. Check the part out in sparkCAD and try again; no restart is needed. **Save As** always
-works: the copy is free to edit, and the next SR Drawing click gives it its own number. If you have the first model checked out,
-SR Drawing asks whether this file takes its place. When sparkCAD cannot be reached, a model you had out in this Fusion session
-stays open to you and others stay locked.
+**Fusion holds you to it (ADR-219).** Open and edit any model you like. For a vault model, Fusion's status bar (bottom of the
+window) says how it stands: `PROTECTED` and why, or checked out by you. Only the save is held: saving over a vault model works
+while it is checked out to you. A stopped save says why and offers the ways on: **Save As** (your work becomes a file of your own,
+and the next SR Drawing click gives it its own number), open the part in sparkCAD to check it out and save again, or keep
+working. To drop your changes, close the file without saving. Fusion saves an assembly together with the parts changed inside it, so that save is
+stopped while one of those files is someone else's. If only your own parts changed, the message offers to save just those. If you have the first model checked out, SR Drawing asks whether a copy takes its
+place. When sparkCAD cannot be reached, a model you had out in this Fusion session can still be saved; others stay protected.
 
 An assembly always sends its parts list. Parts that count as bought only because of their part number are listed in the
 window: if Spark makes one, clear its Part Number in Fusion, save, and click SR Drawing again. SR Fastener hardware is a

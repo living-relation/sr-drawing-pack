@@ -1,4 +1,4 @@
-"""ADR-203: a vault model can be changed in Fusion only by the engineer who has it checked out; Save As stays open."""
+"""ADR-219: anyone edits any vault model in Fusion; only the engineer who has it checked out saves over it."""
 import json
 import types
 
@@ -31,9 +31,12 @@ class Attrs:
 
 class Design:
     def __init__(self, name='PRT-0034 FLANGE, STRUT', file='urn:one', number='PRT-0034', **note):
-        self.parentDocument = NS(isSaved=bool(file), dataFile=NS(id=file), products=None)
+        self.parentDocument = NS(isSaved=bool(file), dataFile=NS(id=file), products=None, isModified=True,
+                                 allDocumentReferences=[])
         self.rootComponent = NS(name=name, partNumber=number, attributes=Attrs(note), id='root', description='')
         self.activeComponent = NS(parentDesign=self)
+
+    isModified = property(lambda self: self.parentDocument.isModified)     # in these tests a design is its document
 
     def save_as(self, file):
         return Design(self.rootComponent.name, file, self.rootComponent.partNumber, **self.rootComponent.attributes.values)
@@ -64,7 +67,8 @@ def make(design, answers, token=True):
             commandDefinitions=NS(itemById=lambda i: NS(execute=lambda: ran.append(i) or True)))
     app = NS(activeDocument=design, fireCustomEvent=lambda *_a: None)
     lock = vault_lock.Lock(app, ui, lambda: {'access_token': 't'} if token else None, lambda: client, None, lambda d: d)
-    lock.panels = {'Extrude': ['SolidCreatePanel'], 'MeasureCommand': ['InspectPanel', 'Package3DPanel']}
+    lock.picked, lock.answer = [], 'cancel'
+    lock._pick = lambda text, three: lock.picked.append((text, three)) or lock.answer
     lock.vault, lock.ran, lock.clock = client, ran, [0.0]
     lock.states.clock = lambda: lock.clock[0]
     lock.posted, lock.show_again = [], lambda: None
@@ -78,76 +82,183 @@ def stopped(lock, command):
     return args.isCanceled
 
 
-@pytest.mark.parametrize('command, panels, said', [
-    ('PLM360SaveCommand', (), 'save'), ('PLM360SaveAsLatestCommand', (), 'save'),
-    ('Extrude', ('SolidCreatePanel',), 'edit'), ('FusionDragComponentsCommand', (), 'edit'), ('DeleteCommand', (), 'edit'),
-    ('FusionDcFilletEditCommand', (), 'edit'), ('SketchActivate', (), 'edit'), ('FusionRollCommand', (), 'edit'),
-    ('UnsuppressJointOccurrenceCmd', (), 'edit'), ('srFastenerInsertCmd', (), 'edit'), ('GetLatestCmd', (), 'edit'),
-    ('PLM360SaveAsCommand', (), ''), ('FusionSaveAsComponentCommand', (), ''), ('FusionSaveAsSTLCommand', (), ''),
-    ('MeasureCommand', ('InspectPanel', 'Package3DPanel'), ''), ('FusionHalfSectionViewCommand', ('InspectPanel',), ''),
-    ('ExportCommand', (), ''), ('SketchExportToDXFCommand', (), ''), ('VisibilityToggleCmd', (), ''),
-    ('PushDeriveCommand', ('SolidCreatePanel',), ''), ('UndoCommand', (), ''), ('SelectCommand', ('SelectPanel',), ''),
-    ('BeginEditInPlaceCmd', (), ''), ('srDrawingCmd', (), ''), ('srExportCmd', (), ''), ('OrbitCommand', (), ''),
-    ('ViewGroundShadowCommand', (), ''), ('SnapshotCmd', ('SnapshotPanel',), 'edit')])
-def test_looking_and_save_as_stay_open_and_changes_are_known(command, panels, said):
-    assert checkout.kind(command, panels) == said
+SAVE = 'PLM360SaveCommand'
 
 
-def test_a_released_model_is_locked_and_a_checked_out_one_is_not():
+@pytest.mark.parametrize('command', ['Extrude', 'FusionDragComponentsCommand', 'DeleteCommand', 'SketchActivate',
+                                     'ChangeParameterCommand', 'MeasureCommand', 'ExportCommand', 'PLM360SaveAsCommand',
+                                     'BeginEditInPlaceCmd', 'srFastenerInsertCmd', 'UndoCommand'])
+def test_anyone_edits_a_protected_model_and_only_the_save_is_stopped(command):
     lock = make(Design(), {'PRT-0034': RELEASED})
-    assert stopped(lock, 'Extrude') and stopped(lock, 'PLM360SaveCommand')
-    assert 'start a change' in lock.said[0][2]
-    assert not stopped(lock, 'MeasureCommand') and not stopped(lock, 'PLM360SaveAsCommand')
-    lock.vault.answers['PRT-0034'] = MINE               # checked out in sparkCAD a moment ago: it counts at once
-    assert not stopped(lock, 'Extrude') and not stopped(lock, 'PLM360SaveCommand')
-    lock.vault.answers['PRT-0034'] = dict(MINE, mine=False)     # checked in again: the next save finds out
+    assert not stopped(lock, command) and lock.said == [] and lock.vault.asked == []
+    assert stopped(lock, SAVE) and stopped(lock, 'PLM360SaveAsLatestCommand') and stopped(lock, 'CreateVersionCommand')
+
+
+def test_a_check_out_made_a_moment_ago_counts_and_a_check_in_is_found_at_the_next_save():
+    lock = make(Design(), {'PRT-0034': RELEASED})
+    assert stopped(lock, SAVE) and 'start a change' in lock.said[0][2] and 'save again' in lock.said[0][2]
+    lock.vault.answers['PRT-0034'] = MINE
+    assert not stopped(lock, SAVE)
+    lock.vault.answers['PRT-0034'] = dict(MINE, mine=False)
     lock.clock[0] = 30
-    assert not stopped(lock, 'Extrude') and stopped(lock, 'PLM360SaveCommand')
+    assert stopped(lock, SAVE)
 
 
-def test_a_design_that_is_not_in_the_vault_is_never_locked():
+def test_a_design_that_is_not_in_the_vault_is_never_protected():
     for design in (Design('gadget', number='gadget'), Design('9452K12', number='9452K12'), Design(number='PRT-0099',
                                                                                                 name='PRT-0099 LID')):
-        assert not stopped(make(design, {}), 'PLM360SaveCommand')
+        assert not stopped(make(design, {}), SAVE)
     assert make(Design('gadget', number='gadget'), {}).vault.asked == []
 
 
-def test_no_answer_keeps_what_was_known_and_never_opens_a_locked_model():
+def test_no_answer_keeps_what_was_known_and_never_opens_a_protected_model():
     down = vault_client.VaultUnavailable('sparkCAD did not answer.')
     lock = make(Design(), {'PRT-0034': down})
-    assert stopped(lock, 'Extrude') and 'did not answer' in lock.said[0][2]
+    assert stopped(lock, SAVE) and 'did not answer' in lock.said[0][2]
     lock = make(Design(), {'PRT-0034': MINE})
-    assert not stopped(lock, 'Extrude')
+    assert not stopped(lock, SAVE)
     lock.vault.answers['PRT-0034'], lock.clock[0] = down, 999
-    assert not stopped(lock, 'PLM360SaveCommand')
-    assert stopped(make(Design(), {'PRT-0034': MINE}, token=False), 'Extrude')      # nobody signed in
+    assert not stopped(lock, SAVE)
+    assert stopped(make(Design(), {'PRT-0034': MINE}, token=False), SAVE)      # nobody signed in
 
 
-def test_a_save_as_copy_is_free_and_the_first_model_stays_locked():
+def test_a_save_as_copy_is_free_and_the_first_model_stays_protected():
     first = Design()
     lock = make(first, {'PRT-0034': RELEASED})
     assert not stopped(lock, 'PLM360SaveAsCommand')
     copy = first.save_as('urn:two')
     lock.app.activeDocument = copy
-    assert not stopped(lock, 'Extrude') and not stopped(lock, 'PLM360SaveCommand')
+    assert not stopped(lock, SAVE)
     lock.app.activeDocument = first
-    assert stopped(lock, 'Extrude')
+    assert stopped(lock, SAVE)
     # made in the web hub, where SR Tools did not see it: sparkCAD's own file id tells
     away = make(Design(file='urn:three'), {'PRT-0034': dict(RELEASED, fusion_file='urn:one')})
-    assert not stopped(away, 'Extrude')
+    assert not stopped(away, SAVE)
 
 
-def test_a_part_edited_in_place_needs_its_own_check_out():
-    asm = Design('ASY-0007 HANGER', 'urn:asm', 'ASY-0007')
-    asm.activeComponent = NS(parentDesign=Design())
-    lock = make(asm, {'ASY-0007': MINE, 'PRT-0034': RELEASED})
-    assert stopped(lock, 'Extrude') and lock.said[0][1] == 'PRT-0034'
+def _uses(asm, part, changed=True):
+    part.parentDocument.isModified = changed
+    asm.parentDocument.allDocumentReferences = [NS(referencedDocument=part)]
+    return asm
 
 
-def test_the_state_is_shown_when_a_model_comes_up():
+def test_each_file_belongs_to_whoever_has_it_checked_out():
+    """H4a: a save writes every changed file, and each one needs its own check-out."""
+    asm, part = Design('ASY-0007 HANGER', 'urn:asm', 'ASY-0007'), Design()
+    # my assembly, a changed part that is someone else's: stopped, and the part is named
+    lock = make(_uses(asm, part), {'ASY-0007': MINE, 'PRT-0034': RELEASED})
+    assert stopped(lock, SAVE) and lock.said[0][1] == 'PRT-0034'
+    part.parentDocument.isModified = False               # the part was only looked at: my assembly saves
+    assert not stopped(lock, SAVE)
+    # my part, changed in place inside someone else's assembly that did not change. Fusion saves both files or neither
+    # (tried 2026-12-22), so the save is stopped and the part is offered on its own, from its own window
+    theirs = make(_uses(asm, part), {'ASY-0007': RELEASED, 'PRT-0034': MINE})
+    asm.parentDocument.isModified = False
+    saved, front = [], []
+    part.parentDocument.activate = lambda: front.append('part')
+    part.parentDocument.save = lambda text: saved.append(text) or True
+    asm.parentDocument.activate = lambda: front.append('assembly')
+    asm.parentDocument.name = 'ASY-0007 HANGER'
+    theirs.app.activeDocument = asm.parentDocument
+    theirs._active = lambda: asm
+    assert stopped(theirs, SAVE) and theirs.said[0][:2] == ('alone', 'ASY-0007')
+    theirs.answer = 'yes'
+    theirs.answered({})
+    text, three = theirs.picked[-1]
+    assert 'PRT-0034' in text and 'Yes: save PRT-0034 now, on its own.' in text and not three
+    assert saved == ['Saved on its own from ASY-0007 HANGER'] and front == ['part', 'assembly']
+    asm.parentDocument.isModified = True                 # I moved it: that belongs to the assembly's engineer
+    assert stopped(theirs, SAVE) and theirs.said[0][:2] == ('stopped', 'ASY-0007')
+
+
+def test_save_on_a_model_with_nothing_to_save_says_nothing():
+    """Tried in Fusion: Save on an unchanged model writes nothing, so there is nothing to stop."""
+    part = Design()
+    part.parentDocument.isModified = False
+    lock = make(part, {'PRT-0034': RELEASED})
+    lock.came_up()
+    assert not stopped(lock, SAVE) and not lock.said
+
+
+def test_a_save_that_is_no_command_is_stopped_at_the_save_itself():
+    lock = make(Design(), {'PRT-0034': RELEASED})
+    args = NS(document=lock.app.activeDocument, isOperationCancelled=False, cancelReason='')
+    lock.saving(args)                                   # the prompt on close, an automatic save
+    assert args.isOperationCancelled and 'no open change' in args.cancelReason and len(lock.said) == 1
+    lock.saving(args)                                   # Fusion trying again by itself is not a second box
+    assert len(lock.said) == 1
+    assert stopped(lock, SAVE) and len(lock.said) == 2   # the engineer pressing Save always gets the answer
+    mine = make(Design(), {'PRT-0034': MINE})
+    args = NS(document=mine.app.activeDocument, isOperationCancelled=False, cancelReason='')
+    mine.saving(args)
+    assert not args.isOperationCancelled
+    # Save As saves too: never stopped, whatever the new file still calls itself
+    assert not stopped(lock, 'PLM360SaveAsCommand')
+    args = NS(document=lock.app.activeDocument, isOperationCancelled=False, cancelReason='')
+    lock.saving(args)
+    assert not args.isOperationCancelled
+
+
+def test_a_file_closed_on_fusions_own_prompt_gets_no_message():
+    """Tried in Fusion: Save on the "unsaved changes" prompt is stopped, Fusion asks "close without save?", and our
+    message comes after that answer. Closed: nothing to say. Kept open: the message, for that file."""
+    part = Design()
+    lock = make(part, {'PRT-0034': RELEASED})
+    lock.came_up()
+    for still_open, boxes in ((False, 0), (True, 1)):
+        lock.told_at.clear()
+        doc = NS(isValid=still_open, activate=lambda: None)
+        lock.design_of = lambda d: part
+        args = NS(document=doc, isOperationCancelled=False, cancelReason='')
+        lock.saving(args)
+        assert args.isOperationCancelled
+        lock.answered({})
+        assert len(lock.picked) == boxes
+
+
+def test_a_save_that_got_through_is_said_plainly():
+    lock = make(Design(), {'PRT-0034': RELEASED})
+    args = NS(document=lock.app.activeDocument, isOperationCancelled=False, cancelReason='')
+    lock.saving(args)
+    lock.saved(args)                                    # Fusion saved all the same
+    assert [m[0] for m in lock.said] == ['slipped']
+    boxes = []
+    lock.ui.messageBox = lambda text, *_a: boxes.append(text)
+    lock.answered({})
+    assert 'could not stop it' in boxes[0] and 'vault is unchanged' in boxes[0] and lock.said == []
+    mine = make(Design(), {'PRT-0034': MINE})
+    mine.states.take('PRT-0034', MINE)
+    mine.saved(NS(document=mine.app.activeDocument))
+    assert mine.said == []
+
+
+def test_a_stopped_save_offers_save_as_the_check_out_or_keep_working():
+    lock = make(Design(), {'PRT-0034': RELEASED})
+    opened = []
+    vault_lock.webbrowser = NS(open=opened.append)
+    for answer, ran, went in (('yes', ['PLM360SaveAsCommand'], []), ('cancel', [], []),
+                              ('no', [], ['https://iap.example/spark_cad/?item=PRT-0034'])):
+        lock.answer = answer
+        del lock.ran[:], opened[:]
+        assert stopped(lock, SAVE)
+        lock.answered({})
+        assert lock.ran == ran and opened == went
+    text, three = lock.picked[-1]
+    assert three and 'Your changes are still here' in text and 'Save As' in text and 'check it out' in text
+    assert 'close the file without saving' in text
+    away = make(Design(), {'PRT-0034': MINE}, token=False)      # nobody signed in: No is the sign-in
+    asked = []
+    away.ask_sign_in, away.answer = lambda: asked.append(1), 'no'
+    assert stopped(away, SAVE)
+    away.answered({})
+    assert asked == [1] and 'sign in' in away.picked[-1][0]
+
+
+def test_the_state_is_shown_quietly_when_a_model_comes_up():
     lock = make(Design(), {'PRT-0034': RELEASED})
     lock.answered({'number': 'PRT-0034', 'state': RELEASED})
-    assert lock.ui.statusMessage.startswith('LOCKED: PRT-0034 has no open change')
+    assert lock.ui.statusMessage.startswith('PROTECTED: PRT-0034 has no open change')
+    assert lock.ui.statusMessage.endswith('You can edit it, but not save over it.') and lock.picked == []
     lock.answered({'number': 'PRT-0034', 'state': MINE})
     assert lock.ui.statusMessage == 'PRT-0034 is checked out by you.'
     lock.answered({'number': 'PRT-0034', 'state': RELEASED})
@@ -156,10 +267,10 @@ def test_the_state_is_shown_when_a_model_comes_up():
     assert lock.ui.statusMessage == ''
     lock.app.activeDocument = Design()
     lock.came_up()
-    assert lock.ui.statusMessage.startswith('LOCKED')
+    assert lock.ui.statusMessage.startswith('PROTECTED')
     lock.ui.statusMessage = ''          # Fusion empties the bar after a model has come up
     lock.answered({'show': True})
-    assert lock.ui.statusMessage.startswith('LOCKED')
+    assert lock.ui.statusMessage.startswith('PROTECTED')
     lock.app.activeDocument = None      # a drawing or no document
     lock.came_up()
     assert lock.ui.statusMessage == ''
