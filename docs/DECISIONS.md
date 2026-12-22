@@ -3122,6 +3122,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - **One imported part = one part.** An outer component with no body that holds only one component of the same name (or same
     number, or a shape word such as COMPOUND) is not a part. Its part takes the number, the name and the one BOM row, and
     `bom.json` lists it where the outer one stood. A sub-assembly whose name says something else stays.
+  - **Equal screws in one component count each** (`fusion_read.pieces`): the import brings "2x screw" in as one component with
+    two equal bodies, and the BOM said 1. Only for hardware names; other parts of several bodies stay one part (ADR-172).
   - `SOLID`, `COMPOUND` and `<name> (1)` as Part Number count as blank. O-rings and hose clamps are hardware (bought).
   - **An old number (`FH-201`) is replaced by a vault number**; the rename window shows the old name beside the new one. Without
     a vault it still prints, as before.

@@ -106,6 +106,8 @@ def test_build_handover_v2(tmp_path):
     bom = tmp_path / 'm.bom.json'
     bom.write_text('{}', encoding='utf-8')
     item = rec('Top', 'ASY-0001', 'Frame', is_root=True, has_children=True)
+    twice = handover.children_from_sidecar(sidecar(), {c['id']: {'pieces': 2} for c in sidecar()['components']})
+    assert [k['qty'] for k in twice] == [2 * k['qty'] for k in handover.children_from_sidecar(sidecar())]
     kids = handover.children_from_sidecar(sidecar())
     h = handover.build(item, step, files={'bom_json': str(bom)}, children=kids, render_mode='Exact Lines')
     fp = hashlib.sha256(open(step, 'rb').read()).hexdigest()

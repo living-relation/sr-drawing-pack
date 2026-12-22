@@ -63,6 +63,22 @@ def _visible_bodies(component):
     return out
 
 
+def pieces(component):
+    """How many of a screw, nut or O-ring one component holds. A STEP import brings "2x screw" in as one component with two
+    equal bodies (FH-200, 2026-12-22): that is two in the BOM. Any other part of several bodies is one part (ADR-172)."""
+    from sheet2d.meshparts import is_hardware
+    bodies = _items(component.bRepBodies)
+    if len(bodies) < 2 or not is_hardware(component.name):
+        return 1
+    try:
+        first = bodies[0]
+        same = all(abs(b.volume - first.volume) <= 1e-3 * first.volume and abs(b.area - first.area) <= 1e-3 * first.area
+                   for b in bodies)
+    except Exception:  # noqa: BLE001 - a body without a volume: counted as one part, as before
+        return 1
+    return len(bodies) if same else 1
+
+
 def design_fields(attrs, hub_project=''):
     """Company and project from names the design actually stores.
 
@@ -432,7 +448,8 @@ def list_step(out_dir):
     for occ in _items(root.allOccurrences):
         shown = bool(occ.isLightBulbOn and occ.isVisible)
         if occ.component.bRepBodies.count:
-            parts.append({'occ': occ.fullPathName, 'name': occ.component.name, 'shown': shown})
+            parts.append({'occ': occ.fullPathName, 'name': occ.component.name, 'shown': shown,
+                          'pieces': pieces(occ.component)})
         if not shown:
             continue
         add(occ.component, occ.fullPathName, list(occ.transform2.asArray()))

@@ -164,7 +164,8 @@ def handover_record(work):
     if bom and os.path.isfile(bom):
         with open(bom, encoding='utf-8') as f:
             sidecar = json.load(f)
-        overrides = {r['id']: {'source': r.get('source_override') or '', 'kind': r.get('kind_override') or ''}
+        overrides = {r['id']: {'source': r.get('source_override') or '', 'kind': r.get('kind_override') or '',
+                               'pieces': r.get('pieces') or 1}
                      for r in records}
         kids = ho.children_from_sidecar(sidecar, overrides)
     return ho.build(records[0], step, files={'bom_json': bom} if bom else {}, children=kids,

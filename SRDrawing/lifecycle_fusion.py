@@ -35,6 +35,7 @@ def _fields(comp, known):
 
 def _record(comp, is_root, root_material, linked, around=(), known=None):
     """around: the components of an imported part that only hold this one, nearest first (srdp_lifecycle.imported)."""
+    from fusion_read import pieces
     from srdp_lifecycle.imported import best_name
     from srdp_lifecycle.part_numbers import is_blank
     known = {} if known is None else known
@@ -69,6 +70,7 @@ def _record(comp, is_root, root_material, linked, around=(), known=None):
         'fastener_pn': _attr(comp, 'part_number', FASTENER_GROUP),
         'finish': _attr(comp, 'finish', FASTENER_GROUP),
         'inside': _inside(comp),
+        'pieces': _safe(lambda: pieces(comp), 1),
     }
 
 

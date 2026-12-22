@@ -253,3 +253,15 @@ def test_the_fusion_read_lists_hidden_parts(stub, tmp_path, monkeypatch):
     assert [p['occ'] for p in data['placements']] == ['Frame:1']
     assert data['tapped'] == {'holes': [], 'missed': 0} and 'tapped_error' not in data
     assert [r['component_name'] for r in generate_sheet.component_rows(data)] == ['Frame', 'Guard']
+
+
+def test_two_equal_screws_in_one_imported_component_are_two_in_the_bom():
+    def comp(name, *volumes):
+        return NS(name=name, bRepBodies=_Coll([NS(volume=v, area=2 * v) for v in volumes]))
+    assert fusion_read.pieces(comp('SHCS_M4x0.7x14', 0.33, 0.33)) == 2
+    assert fusion_read.pieces(comp('SHCS_M4x0.7x14', 0.33)) == 1
+    assert fusion_read.pieces(comp('Screw with washer M4', 0.33, 0.05)) == 1      # one thing made of two
+    assert fusion_read.pieces(comp('Frame', 5.0, 5.0)) == 1
+    rows = generate_sheet.component_rows({'parts': [
+        {'occ': 'S (1):1+S:1', 'name': 'S', 'shown': True, 'pieces': 2}, {'occ': 'S (1):2+S:1', 'name': 'S', 'shown': True, 'pieces': 2}]})
+    assert [(r['component_name'], r['qty']) for r in rows] == [('S', 4)]
