@@ -3030,6 +3030,19 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_save_opens_sparkcad.py`.
 - Reopen if: engineers save several drawings in a row and the extra tabs get in the way.
 
+## ADR-171: GitHub blocks a merge into main until the checks pass (2026-12-22, Daniel, Y8a)
+- Status: Accepted. Set on GitHub as the ruleset `main needs green checks`; the scan is `.github/workflows/secret-scan.yml`.
+- Context: the checks ran on every pull request, but GitHub still allowed a merge with a failed one, and nothing scanned for
+  leaked passwords or keys.
+- Decision:
+  - `main` takes a change only through a pull request with these jobs green: `checks`, `windows-depth-window`, `gate`,
+    `fresh`, `scan`. Nobody is exempt, admins included.
+  - Not on `feat/claude/drawing-pack`: agents push merges of `main` straight to it (ADR-113).
+  - Renaming or removing one of these jobs needs the ruleset changed first, or every pull request into `main` stays blocked.
+  - `check` is not required: two workflows use that job name, so GitHub cannot tell them apart.
+- Rejected: requiring a branch to be up to date with `main` (the agents' merge guard already does that).
+- Reopen if: a required job is renamed, or a needed merge gets stuck.
+
 ## ADR-172: Tapped holes take their thread from Fusion; hidden parts stay in the BOM; tilted holes are flagged (2026-12-22)
 - Status: Accepted. Picked overnight for Daniel from logged decisions ("Use already logged decisions or choose for me",
   2026-12-22); each pick is marked. Built: `fusion_read.py` (`tapped_holes`, `parts`), `sheet2d/tapped.py`,
