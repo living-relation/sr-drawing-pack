@@ -2152,7 +2152,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     `M6x1 - 6H ↧ 12` with the tap drill line, `⌀6.6 THRU`, `⌴ ⌀11 ↧ 6.5` (counterbore, FAR SIDE when it is), `⌵ ⌀12.4
     X 90°` (countersink), `4X` for the matching holes of the view. ⌴ and ⌵ are drawn as lines (`symbols.py`): the
     sheet font has no glyph for them. The first-draft hole callouts (ADR-121) use the same symbols. Cosmetic
-    threads are not in the STEP: a plain hole is never guessed to be tapped (rule 21a).
+    threads are not in the STEP: a plain hole is never guessed to be tapped (rule 21a). [2026-12-22, ADR-172: the
+    add-in now reads them from Fusion.]
   - Units (`sheet2d/units.py`): the drawing's units come from the model, never assumed: Fusion's design unit
     (`FusionUnitsManager.distanceDisplayUnits`, read by the add-in into `occurrences.json`), else the STEP file's
     length unit. mm, cm and m draw in mm; inches and feet in inches (3 decimals, ASME leading zero dropped, as the
@@ -3028,6 +3029,48 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: submit and approve inside the editor (they stay in sparkCAD, ADR-107); an app window (the sign-in is in the browser).
 - Tests: `tests/test_save_opens_sparkcad.py`.
 - Reopen if: engineers save several drawings in a row and the extra tabs get in the way.
+
+## ADR-171: GitHub blocks a merge into main until the checks pass (2026-12-22, Daniel, Y8a)
+- Status: Accepted. Set on GitHub as the ruleset `main needs green checks`; the scan is `.github/workflows/secret-scan.yml`.
+- Context: the checks ran on every pull request, but GitHub still allowed a merge with a failed one, and nothing scanned for
+  leaked passwords or keys.
+- Decision:
+  - `main` takes a change only through a pull request with these jobs green: `checks`, `windows-depth-window`, `gate`,
+    `fresh`, `scan`. Nobody is exempt, admins included.
+  - Not on `feat/claude/drawing-pack`: agents push merges of `main` straight to it (ADR-113).
+  - Renaming or removing one of these jobs needs the ruleset changed first, or every pull request into `main` stays blocked.
+  - `check` is not required: two workflows use that job name, so GitHub cannot tell them apart.
+- Rejected: requiring a branch to be up to date with `main` (the agents' merge guard already does that).
+- Reopen if: a required job is renamed, or a needed merge gets stuck.
+
+## ADR-172: Tapped holes take their thread from Fusion; hidden parts stay in the BOM; tilted holes are flagged (2026-12-22)
+- Status: Accepted. Picked overnight for Daniel from logged decisions ("Use already logged decisions or choose for me",
+  2026-12-22); each pick is marked. Built: `fusion_read.py` (`tapped_holes`, `parts`), `sheet2d/tapped.py`,
+  `sheet2d/features.py`, `vieweng/features3d.py`, `vieweng/holes.py` (`tilted_holes`), `generate_sheet.component_rows`.
+- Context: a hole tapped in Fusion with a cosmetic thread is a plain bore in the STEP, so it printed as `⌀5.04`. Parts hidden
+  in Fusion are not in the STEP either, and the BOM listed the STEP's parts, so they dropped out against the SPEC
+  ("Part visibility never changes the parts listed or their quantities").
+- Decision:
+  - **Tapped holes:** the add-in reads Fusion's Hole and Thread features (size, class, thread length, tap drill, where)
+    into `occurrences.json`. Each record goes on the model hole with the same axis, size and place. The callout is ADR-034's:
+    thread and depth, then tap drill and its depth, THRU when through. Cut and cosmetic threads of one size share a callout.
+  - **Tap drill (pick):** Fusion's own table for the thread, not the bore's size. Fusion bores a cosmetic hole to the
+    thread's minor diameter (5.035 for M6x1), which is not a drill.
+  - **Copies (pick):** a pattern or mirror copy has no thread of its own in Fusion. It takes the thread of the tapped hole it
+    repeats, matched by bore size. If two threads fit, neither is used and Drawing checks says so (never guess, rule 21a).
+  - **A tapped hole that finds no hole in the model** is named in Drawing checks, and so is a failed read.
+  - **BOM:** every placed part that has a body is listed and counted, shown or hidden. The views and balloons stay on what
+    is shown. A part made of several bodies counts once; it counted once per body before (pick: a quantity is parts).
+  - **Tilted holes (pick):** a hole along none of the model's X, Y or Z shows round in no flat view, so it gets no callout.
+    Drawing checks counts them and asks for a note. No callout is made up for them.
+  - A cut thread's crest is a short cylinder; it is no longer read as a counterbore.
+- Read-only: nothing rolls the timeline back. Fusion refuses a feature's inputs without that, so its result faces are used.
+- Rejected: guessing threads from bore sizes; tapped holes as an engineer's typed note only.
+- Checked live 2026-12-22, Fusion 2707.1.38, scratch design: 8 of 8 tapped holes (cosmetic, cut, inch, pattern, mirror) and
+  7 of 7 parts. Renders: project files `renders/2026-12-22-tapped-and-hidden/`.
+- Supersedes: ADR-135's "Cosmetic threads are not in the STEP" limit; the visible-only part list of ADR-083.
+- Tests: `tests/test_tapped_and_hidden.py`.
+- Reopen if: Daniel wants a part left out of the BOM by hiding it, or Fusion gives pattern copies their own thread.
 
 ## ADR-174: Imported parts count once, every made part gets a vault number, Fusion stays awake (2026-12-22, Claude Code, picks made overnight at Daniel's word)
 - Status: Accepted. Built: `srdp_lifecycle/imported.py`, `part_numbers.py`, `lifecycle_fusion.py`, `drawing_job.py`, SR Export
