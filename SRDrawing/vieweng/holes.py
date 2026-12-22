@@ -98,7 +98,7 @@ def analyze(solid):
     holes = []
     inside = None
     for g in groups:
-        inward = [f for f in g if f['kind'] == 'cone' or f['concave']]
+        inward = [f for f in g if f['concave']]     # a cone facing out is a chamfer on the boss round the hole
         cyls = [f for f in inward if f['kind'] == 'cyl']
         if not cyls:
             continue

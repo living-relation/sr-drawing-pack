@@ -46,9 +46,15 @@ def _material(d):
     return MATERIALS.get(d.get('material') or 'steel', MATERIALS['steel'])
 
 
+def row_material(row):
+    """A piece's material. Welded pieces are often the same material as the whole design, which Fusion cannot tell from
+    a material nobody chose, so the BOM leaves it blank; the cut list prints it and `warnings` asks for a look."""
+    return str(row.get('mat') or row.get('mat_default') or '').strip()
+
+
 def guess_material(rows):
     """The weld material the BOM's materials mean, or 'steel'."""
-    text = ' '.join(str(r.get('mat') or '') for r in rows or []).lower()
+    text = ' '.join(row_material(r) for r in rows or []).lower()
     if 'stainless' in text or '304' in text or '316' in text:
         return 'stainless'
     return 'aluminum' if 'alum' in text or '6061' in text or '5052' in text else 'steel'
@@ -106,7 +112,7 @@ def cut_row(props, row):
     cuts = (data_of(props) or {}).get('cuts') or {}
     cut = next((cuts[n] for n in list(row.get('names') or []) + [row.get('name')] if n in cuts), {})
     angles = cut.get('angles') or (None, None)
-    parts = [stock_text(cut, props.get('units') or 'mm'), str(row.get('mat') or '').strip()]
+    parts = [stock_text(cut, props.get('units') or 'mm'), row_material(row)]
     return {'stock': ', '.join(t for t in parts if t), 'length': cut.get('length'), 'a1': angles[0], 'a2': angles[1]}
 
 
@@ -133,7 +139,8 @@ def tol_text(props):
     if data_of(props) is None:
         return None
     if not props.get('units'):
-        return 'WELDED ASSEMBLY: ISO 13920-BF\nINTERPRET PER ASME Y14.5-2018'
+        return '\n'.join(['UNITS NOT SET: SEE MODEL', 'WELDED ASSEMBLY: ISO 13920-BF',
+                          '  ANGLE AND FLATNESS ROWS ARE BY LENGTH: SEE MODEL UNITS', 'INTERPRET PER ASME Y14.5-2018'])
     if units_key(props.get('units')) == 'mm':
         lin = ['%d-%d ±%d' % r for r in TOL_B]
         return '\n'.join(['DIMENSIONS ARE IN MILLIMETERS', 'WELDED ASSEMBLY: ISO 13920-BF', '  ' + '  '.join(lin[:3]),
@@ -436,10 +443,15 @@ def warnings(doc):
     bare = sum(1 for e in welds if (e.get('kind') or 'fillet') == 'fillet' and not e.get('size'))
     if bare:
         out.append('%d fillet weld symbol%s no size' % (bare, ' has' if bare == 1 else 's have'))
-    none = [str(r.get('item')) for r in doc.bom if not str(r.get('mat') or '').strip()]
+    def which(rows):
+        return 'item %s' % ', '.join(str(r.get('item')) for r in rows) if len(rows) <= 6 else '%d items' % len(rows)
+    none = [r for r in doc.bom if not row_material(r)]
     if none:
-        which = 'item %s' % ', '.join(none) if len(none) <= 6 else '%d items' % len(none)
-        out.append('no material in the cut list for %s: set it in Fusion' % which)
+        out.append('no material in the cut list for %s: set it in Fusion' % which(none))
+    same = [r for r in doc.bom if row_material(r) and not str(r.get('mat') or '').strip()]
+    if same:
+        out.append('the cut list prints %s for %s, the same as the whole design in Fusion: check it is right'
+                   % (' / '.join(sorted({row_material(r) for r in same})), which(same)))
     return out
 
 
