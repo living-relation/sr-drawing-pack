@@ -3755,3 +3755,21 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   files (each is checked at its own save); the vault writing number, description and file name back into Fusion, with a block
   when Fusion refuses (thread "Fix part types in Save to vault").
 - Tests: `tests/test_built_for_the_vault.py`, `tests/test_fusion_settings.py`.
+
+## ADR-214: One question turns the parts inside a file into linked files of their own (2026-12-22, Daniel's card K7a; continues ADR-213)
+- Context: K7a, Daniel's pick: "Block, offer one-click split": Save to vault refuses parts that live only inside a file
+  (ADR-213), and the add-in offers to split them. Fusion has no "make external" command (Autodesk forum, staff replies 2023 and
+  2025); its API can save a component as a new file (`Component.saveCopyAs`) and insert a file as a link
+  (`Occurrences.addByInsert`, same project only).
+- Decision: at an SR Drawing click, after the names and numbers are in place and before the model is read, a design with such
+  parts gets one Yes/No question that names them (Fusion's own message box; no new button, command or window). Yes: each part,
+  deepest in the tree first, is saved under its name into the design's own folder, then every placement of it is replaced by the
+  linked file at the same spot (shown or hidden and grounded carried over) and the inside copy is deleted. A sub-assembly is saved
+  after the parts in it are links. SR Fastener hardware stays inside. Then the parts are read again and the drawing goes on.
+- No: nothing changes; the drawing is made and Save to vault stays refused.
+- Never asked on a vault model that is not checked out to the engineer (ADR-203) or on a design never saved in Fusion.
+- The first failure stops the split and is listed with the drawing's number problems; what was split stays split. Fusion gets
+  180 s per new file.
+- Limits, known before the live trial: joints and references to the inside copy are expected to be lost; the question says so.
+  Not known: whether the new file carries the part number and description, what a timeline design records, time on a big import.
+- Tests: `tests/test_split_inside_parts.py` (stand-ins). Live trial on a copy of the AOI before release.

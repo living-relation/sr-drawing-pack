@@ -27,7 +27,7 @@ import time
 import sheet_job
 from srdp_lifecycle import flow, materials, naming, part_numbers, preflight
 
-ORDER = ('prepare', 'approve', 'rename', 'number', 'list', 'capture', 'done')
+ORDER = ('prepare', 'approve', 'rename', 'number', 'split', 'split_ask', 'list', 'capture', 'done')
 
 
 FILE_NAME_WAIT_S = 5.0      # how long Fusion may take to show a renamed file
@@ -44,6 +44,9 @@ def progress(state):
     if phase == 'rename':
         return 'SR Drawing: renaming part %d of %d' % (min(state['start'] + 1, len(state['approved'])),
                                                        len(state['approved']))
+    if phase == 'split' and state.get('go'):
+        return 'SR Drawing: making part %d of %d its own Fusion file' % (min(state['start'] + 1, len(state['parts'])),
+                                                                        len(state['parts']))
     if phase == 'number' and state['numbers']:
         return 'SR Drawing: writing the part numbers, %d to go' % len(state['numbers'])
     return {'number': 'SR Drawing: checking the names', 'list': 'SR Drawing: reading the model',
@@ -75,6 +78,67 @@ def answered(state, answer):
     if approved:
         return {'phase': 'rename', 'start': 0, 'approved': approved, 'numbers': numbers, 'materials': picked}
     return {'phase': 'number', 'start': 0, 'numbers': numbers, 'materials': picked}
+
+
+SPLIT_WAIT_S = 180.0        # how long Fusion may take to save one new file
+
+
+def split_parts(records):
+    """The parts and sub-assemblies that live only inside this file and stop Save to vault (ADR-213), as the split
+    needs them: [{'id', 'name', 'description'}]. SR Fastener hardware stays inside."""
+    return [{'id': r['id'], 'name': r.get('name') or '', 'description': r.get('description') or ''}
+            for r in (records or [])[1:] if r.get('in_file') and not r.get('fastener_pn')]
+
+
+def split_question(state):
+    """What the engineer is asked before anything is split (ADR-214)."""
+    names = [p['name'] for p in state['parts']]
+    return ('%d part%s only inside this Fusion file, and the vault takes only parts that are files of their own:\n\n'
+            '%s%s\n\nMake each one its own Fusion file now, linked in at the same place? The new files go in this '
+            'design\'s folder. Joints to these parts may have to be made again.\n\nNo: the drawing is still made, '
+            'but Save to vault stays blocked.') % (
+        len(names), ' lives' if len(names) == 1 else 's live', '\n'.join('  ' + n for n in names[:10]),
+        '\n  and %d more' % (len(names) - 10) if len(names) > 10 else '')
+
+
+def split_answered(state, yes):
+    """The state after the engineer answered 'split_ask'."""
+    return dict(state, phase='split', start=0, go=True, problems=[]) if yes else {'phase': 'list', 'start': 0}
+
+
+def _split(state, work, side):
+    """One step of the split (ADR-214): ask first; then per part, deepest first: save it as its own file, wait for
+    Fusion, put the linked file where it was. The first failure stops the split; what is done stays done."""
+    if not state.get('go'):
+        data = flow.load_work(work)
+        parts = split_parts(data['records']) if hasattr(side, 'split_save') and side.file() else []
+        if not parts or (hasattr(side, 'locked') and side.locked()):
+            return {'phase': 'list', 'start': 0}
+        by_id = {p['id']: p for p in parts}
+        return {'phase': 'split_ask', 'parts': [by_id[cid] for cid in side.split_order(list(by_id))]}
+    parts, at, problems = state['parts'], state['start'], list(state.get('problems') or [])
+    if at < len(parts) and not problems:
+        part = parts[at]
+        try:
+            if 'asked' not in state:
+                side.split_save(part)
+                return dict(state, asked=time.monotonic())
+            if not side.split_saved():
+                if time.monotonic() - state['asked'] < SPLIT_WAIT_S:
+                    return state
+                raise RuntimeError('Fusion did not finish saving the new file')
+            problems += side.split_swap(part)
+        except Exception as e:  # noqa: BLE001 - said in the editor; the rest of the drawing is still made
+            problems.append('%s: not made its own file (%s)' % (part['name'], flow._first_line(e)))
+        return dict({k: v for k, v in state.items() if k != 'asked'}, start=at + 1, problems=problems)
+    if hasattr(side, 'settle'):
+        side.settle()
+    records = part_numbers.with_name_fields(side.records())
+    data = flow.load_work(work)
+    data.pop('folder', None)
+    flow.write_work(work, dict(data, records=records, checks=preflight.check(records),
+                               number_problems=data['number_problems'] + problems))
+    return {'phase': 'list', 'start': 0}
 
 
 def step(state, work, side, render_mode='Exact Lines'):
@@ -112,7 +176,7 @@ def step(state, work, side, render_mode='Exact Lines'):
         rows = materials.ask_rows(records, naming.proposals(records)) if hasattr(side, 'rename_part') and not locked else []
         if rows:
             return {'phase': 'approve', 'rows': rows, 'numbers': numbers}
-        return {'phase': 'number' if numbers else 'list', 'start': 0, 'numbers': numbers}
+        return {'phase': 'number' if numbers else 'split', 'start': 0, 'numbers': numbers}
     if phase == 'rename':
         approved, at = state['approved'], state['start']
         problems = list(state.get('problems') or [])
@@ -148,7 +212,11 @@ def step(state, work, side, render_mode='Exact Lines'):
         data.pop('folder', None)
         flow.write_work(work, dict(data, records=records, checks=preflight.check(records),
                                    number_problems=data['number_problems'] + problems))
-        return {'phase': 'list', 'start': 0}
+        return {'phase': 'split', 'start': 0}
+    if phase == 'split':
+        return _split(state, work, side)
+    if phase == 'split_ask':
+        raise ValueError('waiting for the engineer: call split_answered() first')
     if phase == 'list':
         nxt, _result = sheet_job.one_step(state, work, side.reader)
         return {'phase': 'capture', 'start': 0} if nxt['phase'] == 'ready' else nxt

@@ -90,7 +90,7 @@ def test_one_click_runs_every_step_in_order(tmp_path):
     vault = FakeVault(str(tmp_path / 'vault'))
     side = Side(tmp_path, client=vault)
     work = str(tmp_path / 'work')
-    assert _run(work, side) == ['prepare', 'number', 'number', 'number', 'list', 'capture']
+    assert _run(work, side) == ['prepare', 'number', 'number', 'number', 'split', 'list', 'capture']
     # numbers come before the checks and the STEP export; the views are drawn from that STEP
     assert side.calls.index('write_numbers') < side.calls.index('export_step') < side.calls.index('export_f3d')
     data = flow.load_work(work)
