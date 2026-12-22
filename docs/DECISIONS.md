@@ -3784,6 +3784,20 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   when Fusion refuses (thread "Fix part types in Save to vault").
 - Tests: `tests/test_built_for_the_vault.py`, `tests/test_fusion_settings.py`.
 
+## ADR-217: A part's old number goes to sparkCAD when it takes its vault number (2026-12-22, Claude Code, built overnight at Daniel's word; continues ADR-174)
+- Context: ADR-174 replaces an old number of ours in a part's name (`FH-201`) with a vault number, and from then on nobody could
+  find the part by the number people still say. sparkCAD now keeps old numbers per part and searches by them (IAP DECISIONS
+  "OLDNUMBERS", database step 0276, `scad_note_old_number`).
+- Decision: when step 2 gives a vault number to a part whose name carried an old number, SR Drawing tells sparkCAD that old
+  number for it (`flow.note_old_numbers`, `HttpVault.note_old_number`). No button, no question (ADR-072). The vault accepts it
+  only for a number that engineer reserved or has checked out, keeps one copy, and refuses a number in the vault's own format.
+- It never stops a drawing: a server without the call, a refusal or no answer is skipped silently and told again on the next
+  click, as long as the name still holds the old number. The engineer can also type old numbers on the part's Data Card.
+- Limits: stand-in tests only; not tried from Fusion against staging (the IAP change waits for Daniel's merge). A number that
+  was reserved and then left unused keeps the old number until it is typed away on the Data Card of the part that has it.
+- Tests: `tests/test_lifecycle_flow.py`.
+- Reopen if: engineers want to confirm old numbers before they are stored.
+
 ## ADR-215: A "Work in sparkCAD" strip in Fusion shows the vault's card for the part in front (2026-12-22, Daniel, card B9a and in words)
 - Context: Daniel: "a slim unobtrusive strip on the right", kept open, that shows the data card, linked documents, state and who has
   the file checked out or edited it last. "No list to scroll." It "must adapt to the file being opened or looked at", with fewer

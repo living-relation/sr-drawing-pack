@@ -497,6 +497,16 @@ class HttpVault(object):
         svg = answer.get('svg') if isinstance(answer, dict) else None
         return svg if isinstance(svg, str) and svg else None
 
+    def note_old_number(self, number, old):
+        """Tell sparkCAD that vault part `number` used to be called `old` (IAP scad_note_old_number, ADR-217), so a
+        search for the old number finds it. True when noted. Never raises: a server without the call, a refusal or
+        no answer only means the old number is not searchable yet."""
+        try:
+            self._rpc('scad_note_old_number', {'p_vault_id': number, 'p_number': old})
+        except VaultError:
+            return False
+        return True
+
     def open_item(self, part_number):
         """Open from vault (ADR-112, IAP scad_addin_open): the working files and the newest hand-over record of an item
         that is checked out to the signed-in engineer. It never checks out by itself (ADR-202)."""
