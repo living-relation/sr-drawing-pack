@@ -1339,9 +1339,17 @@ function scaleRow(title, current, own, onPick, withSheet, sheetScale) {
   return row;
 }
 
+$('sheet-size').addEventListener('change', function (e) {
+  e.target.blur();
+  run('set_sheet_size', {size: e.target.value});
+});
+
 function scales() {
   var host = $('scales');
   host.innerHTML = '';
+  $('sheet-size').innerHTML = (scene.sheet_sizes || []).map(function (s) {
+    return '<option value="' + esc(s[0]) + '"' + (s[0] === scene.sheet.size ? ' selected' : '') + '>' + esc(s[1]) + '</option>';
+  }).join('');
   var v = scene.views || {views: []};
   var sheetScale = v.sheet_scale || '1:1';
   host.appendChild(scaleRow('Sheet', sheetScale, sheetScale, function (value) {
@@ -1712,15 +1720,40 @@ function processRows() {
     row.querySelector('[data-why]').textContent = p.own ? 'This is a note on the sheet. Double-click it there to change it.' :
       p.suggested ? 'Suggested from the model: ' + p.why + '.' : '';
   });
+  if (p && p.ask && !procAsked[scene.file.path] && !document.querySelector('dialog[open]')) {
+    procAsked[scene.file.path] = true;
+    procAsk();
+  }
+}
+
+// A part's first drawing asks once how the part is made: the answer sets the tolerance block (ADR-221).
+var procAsked = {};
+var PROC_KEY = '__process';
+
+function procAsk() {
+  var p = scene.process, now = (p.text || p.suggested || '').replace(/^PROCESS(ES)?\s*:?\s*/i, '');
+  var choices = p.choices.slice();
+  if (now && !choices.some(function (c) { return c[0] === now; })) choices.unshift([now, now + (p.text ? '' : ' (from the model)')]);
+  $('sm-title').textContent = 'How is this part made?';
+  $('sm-text').textContent = 'It sets the tolerance block. For anything else, or more than one step, type the Process note on the Sheet tab.';
+  $('sm-list').innerHTML = '';
+  $('sm-choices').innerHTML = choices.map(function (c) {
+    var pick = c[0] === now;
+    return '<label><input type="radio" name="sm-choice" value="' + esc(c[0]) + '"' + (pick ? ' checked' : '') + '> ' +
+      (pick ? '\u2b50 ' : '') + esc(c[1]) + '</label>';
+  }).join('');
+  $('sm-ok').setAttribute('data-key', PROC_KEY);
+  $('sm-dialog').returnValue = '';
+  if (!$('sm-dialog').open) $('sm-dialog').showModal();
 }
 
 Array.prototype.forEach.call(document.querySelectorAll('.process-row'), function (row) {
   row.querySelector('[data-process]').addEventListener('change', function (e) {
     e.target.blur();
-    run('set_process', {text: e.target.value});
+    run('set_process', {text: e.target.value, confirm: true});
   });
   row.querySelector('[data-suggest]').addEventListener('click', function () {
-    run('set_process', {text: scene.process.suggested});
+    run('set_process', {text: scene.process.suggested, confirm: true});
   });
 });
 
@@ -1854,6 +1887,7 @@ $('sm-notes').addEventListener('click', function (e) {
 function smAsk() {
   var q = smQuestion(scene.sheet_metal.open);
   if (!q) return;
+  $('sm-title').textContent = 'Sheet metal';
   $('sm-text').textContent = q.text;
   $('sm-list').innerHTML = (q.list || []).map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('');
   $('sm-choices').innerHTML = q.choices.map(function (c) {
@@ -1871,12 +1905,17 @@ var vaultNext = false;
 
 function smAskOrSave() {
   var open = scene.sheet_metal && scene.sheet_metal.open;
+  if (scene.process && scene.process.ask) { procAsk(); return; }
   if (open && open !== 'mode') { smAsk(); return; }
   vaultNext = false;
   openVault();
 }
 
 function smAnswer(key, value) {
+  if (key === PROC_KEY) {
+    run('set_process', {text: value, confirm: true}, function () { if (vaultNext) smAskOrSave(); });
+    return;
+  }
   run('sheet_metal', {key: key, value: value || null}, function () {
     if (vaultNext) { smAskOrSave(); return; }
     if (key === 'mode' && value === 'fix') say('Fix the model in Fusion, save, then click SR Drawing again.');
@@ -3355,6 +3394,7 @@ function weldmentPanel() {
   if (!w) return;
   $('wm-on').checked = w.on;
   $('wm-set').hidden = !w.on;
+  $('wm-table').checked = !!w.weld_table;
   $('wm-why').hidden = w.on || !w.suggested;
   $('wm-why').textContent = w.suggested ? 'Looks welded: ' + w.suggested + '. Tick the box if it is.' : '';
   if (!w.on) return;
@@ -3375,6 +3415,7 @@ $('wm-on').addEventListener('change', function (e) {
   run('weldment', {on: on}, function () { say(on ? 'Weldment on. The BOM is now a cut list.' : 'Weldment off. Undo brings its weld symbols back.'); });
 });
 $('wm-material').addEventListener('change', function (e) { run('weldment', {material: e.target.value}); });
+$('wm-table').addEventListener('change', function (e) { run('weldment', {weld_table: e.target.checked}); });
 $('wm-notes').addEventListener('change', function (e) {
   var key = e.target.getAttribute('data-wmn'), text = e.target.value.trim();
   if (!key && !text) return;

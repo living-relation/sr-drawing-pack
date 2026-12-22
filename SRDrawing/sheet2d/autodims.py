@@ -222,7 +222,8 @@ def overall_dims(doc, sheet, reference, blocked=(), bounds=None):
     view); a side whose strip runs into `blocked` rectangles or out of `bounds` gives way to the opposite side, and so
     does one whose extension lines would cross more of the part (a wide top over a narrow base: the width goes above)."""
     dec = 1 if reference else 2
-    units = (doc.properties or {}).get('units') or 'mm'      # the view lines are model mm, the text the drawing's units
+    from .units import shown_units
+    units = shown_units(doc.properties)        # the view lines are model mm, the text the drawing's units
     tol = {'kind': 'ref'} if reference else None
     out = []
     front = _view(doc, sheet, 'v_front')

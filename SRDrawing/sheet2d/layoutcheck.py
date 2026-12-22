@@ -72,8 +72,12 @@ def element_box(doc, el):
             return note_flag_box(float(el['x']), float(el['y']), number if number is not None else 0,
                                  float(el['ax']) if el.get('ax') is not None else None)
         if kind == 'weld':
-            from .weldment import box as weld_box
-            return weld_box(el, doc.properties)
+            from .weldment import box as weld_box, props_of
+            return weld_box(el, props_of(doc))
+        if kind == 'weld_table':
+            from .weldment import table_size
+            w, h = table_size(doc)
+            return (float(el['x']), float(el['y']) - h, float(el['x']) + w, float(el['y']))
         if kind == 'weld_key':
             from .weldment import KEY_H, KEY_W
             return (float(el['x']), float(el['y']) - KEY_H, float(el['x']) + KEY_W, float(el['y']))

@@ -653,6 +653,7 @@
         <p id="wm-why" class="muted" hidden></p>
         <div id="wm-set" hidden>
           <label class="row" title="Sets the weld process and weld quality in the notes"><span>Weld material</span><select id="wm-material"></select></label>
+          <label class="row" title="Numbers each weld (W1, W2) in its symbol and lists the welds in a table; equal welds share a row"><span>Weld table</span><input id="wm-table" type="checkbox"></label>
           <details id="wm-notes-box">
             <summary title="Type over any note. Clear one to drop it">Weld notes</summary>
             <div id="wm-notes"></div>
@@ -683,7 +684,8 @@
         <table id="rev-rows" class="rev-rows"></table>
       </details>
       <details class="sec" id="s-scale" open>
-        <summary>Scale</summary>
+        <summary>Size and scale</summary>
+        <label class="row" title="Every sheet of the drawing has this size. Views stay where they are: look at Checks after a change"><span>Sheet size</span><select id="sheet-size"></select></label>
         <div id="scales"></div>
       </details>
       <details class="sec" id="s-title" open>
@@ -837,7 +839,7 @@
 </dialog>
 <dialog id="sm-dialog">
   <form method="dialog">
-    <h2>Sheet metal</h2>
+    <h2 id="sm-title">Sheet metal</h2>
     <p id="sm-text"></p>
     <ul id="sm-list" class="bad-list"></ul>
     <div id="sm-choices"></div>

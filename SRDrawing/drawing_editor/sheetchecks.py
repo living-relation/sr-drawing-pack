@@ -32,7 +32,7 @@ def _name(doc, sheet, el):
         return 'Note %s' % _short(plain_text(el.get('paras')))
     if kind == 'note_flag':
         return 'Flag %s' % (note_number(doc, el.get('note_key')) or '')
-    return {'rev_mark': 'Rev marker %s' % (el.get('rev') or ''), 'weld': 'Weld symbol', 'weld_key': 'The weld key',
+    return {'rev_mark': 'Rev marker %s' % (el.get('rev') or ''), 'weld': 'Weld symbol', 'weld_key': 'The weld key', 'weld_table': 'The weld table',
             'notes': 'The notes list'}.get(kind)
 
 

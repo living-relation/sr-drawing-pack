@@ -210,3 +210,35 @@ def test_an_assembly_whose_name_says_welded_is_suggested_and_never_turned_on():
     assert hint in document_warnings(DrawingDocument.from_dict(named))
     marked = DrawingDocument.from_dict(execute(named, 'weldment', {'on': True, 'cuts': CUTS})['document'])
     assert marked.properties.get('weldment') and hint not in document_warnings(marked)
+
+
+def test_the_weld_table_numbers_the_welds_and_equal_welds_share_a_row():
+    """ADR-221, handbuilt-cad DRAWING-RULES 103: W1, W2 in the tails, one row per kind of weld, QTY the places."""
+    from sheet2d.render import render_sheets
+    doc = _weldment()
+    ids = []
+    for more in (dict(size=0.125, places=2), dict(size=0.125, x=120.0), dict(size=0.25, side='both', count=3, length=1, gap=2)):
+        out = execute(doc, 'place_weld', dict(SYMBOL, **more))
+        doc = out['document']
+        ids.append(out['result']['id'])
+    d = DrawingDocument.from_dict(doc)
+    assert W.weld_numbers(d) == {} and W.summary(d)['weld_table'] is False          # off until asked for
+    el = next(e for s in doc['sheets'] for e in s['elements'] if e['id'] == ids[0])
+    assert W.texts(el, W.props_of(d))[3] == '135 2 PL'
+    doc = execute(doc, 'weldment', {'weld_table': True})['document']
+    d = DrawingDocument.from_dict(doc)
+    assert W.weld_numbers(d) == {ids[0]: 'W1', ids[1]: 'W1', ids[2]: 'W2'}
+    assert W.weld_rows(d) == [['W1', 'FILLET', 'ARROW SIDE', 'z.125', 'FULL', '3', '135'],
+                              ['W2', 'FILLET', 'BOTH SIDES', 'z.250', '3 x 1.000 (2.000)', '1', '135']]
+    assert W.texts(el, W.props_of(d))[3] == 'W1'                  # the number stands for the process in the tail
+    tables = [(s['id'], e) for s in doc['sheets'] for e in s['elements'] if e['type'] == 'weld_table']
+    assert len(tables) == 1 and W.summary(d)['weld_table'] is True
+    texts = [i[3] for sh in render_sheets(d) for i in sh.items if i[0] == 'tx']
+    assert 'WELD TABLE' in texts and texts.count('W1') == 3 and 'BOTH SIDES' in texts       # two tails and the row
+    assert [s['number'] for s in W.symbols(d, d.sheets[0])] == ['W1', 'W1', 'W2']
+    doc = execute(doc, 'weldment', {'weld_table': False})['document']
+    d = DrawingDocument.from_dict(doc)
+    assert not [e for s in doc['sheets'] for e in s['elements'] if e['type'] == 'weld_table']
+    assert W.texts(el, W.props_of(d))[3] == '135 2 PL'
+    doc = execute(execute(doc, 'weldment', {'weld_table': True})['document'], 'weldment', {'on': False})['document']
+    assert not [e for s in doc['sheets'] for e in s['elements'] if e['type'] in ('weld', 'weld_table')]

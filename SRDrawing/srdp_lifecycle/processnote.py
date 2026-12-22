@@ -66,6 +66,14 @@ def _print_material(record):
     return None
 
 
+# What the first-drawing question offers (ADR-221): the note's words and the label. Any other process is typed.
+CHOICES = (('CNC MILLED', 'Machined: milled'), ('CNC TURNED', 'Machined: turned'),
+           ('3D PRINTED, FDM', '3D printed: FDM'), ('3D PRINTED, MJF', '3D printed: MJF'),
+           ('3D PRINTED, SLS', '3D printed: SLS'), ('3D PRINTED, SLA', '3D printed: SLA'),
+           ('LASER CUT', 'Cut only: laser'), ('WATERJET CUT', 'Cut only: waterjet'), ('PLASMA CUT', 'Cut only: plasma'),
+           ('CNC ROUTED', 'Cut only: router'), ('PUNCHED', 'Cut only: punch'))
+
+
 def suggest(record, flat=None):
     """{'text', 'why'} for one component record, or None. flat: the plate's thickness in mm, or None."""
     record = record or {}
