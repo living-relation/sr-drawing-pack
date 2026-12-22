@@ -88,7 +88,7 @@ def test_a_failure_is_shown_not_swallowed(tmp_path, monkeypatch):
 
 def test_an_existing_drawing_opens_without_the_waiting_window(tmp_path, monkeypatch):
     import generate_sheet
-    monkeypatch.setattr(generate_sheet, 'signed_in_client', lambda: (None, None))
+    monkeypatch.setattr(generate_sheet, 'signed_in_client', lambda: None)
     monkeypatch.setattr(generate_sheet, 'open_existing', lambda *a: {'drawing': 'x', 'existing': True})
     made = waitpage.WaitPage(opener=lambda url: pytest.fail('opened a window'))
     assert generate_sheet.generate(str(tmp_path), open_editor=True, wait=made)['existing']

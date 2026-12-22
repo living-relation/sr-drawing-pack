@@ -128,7 +128,7 @@ class _Vault(BaseHTTPRequestHandler):
                                             'msg': 'Invalid login credentials'})
                 user = body['email']
             elif q.get('grant_type') == 'refresh_token' and body.get('refresh_token') in S.refresh:
-                user = S.refresh[body['refresh_token']]
+                user = S.refresh.pop(body['refresh_token'])     # the platform turns it over: one use only
             else:
                 return self._send(400, {'error': 'invalid_grant', 'error_description': 'Invalid Refresh Token'})
             S.n += 1
@@ -139,6 +139,9 @@ class _Vault(BaseHTTPRequestHandler):
         user = self._user()
         if user is None:
             return
+        if url.path == '/auth/v1/logout':
+            S.tokens.pop((self.headers.get('Authorization') or '')[7:], None)
+            return self._send(204)
         if url.path == '/spark_pdm_files/upload':
             if q.get('prefix') != 'cad' or q.get('path') not in S.pending:
                 return self._send(400, {'error': 'Invalid path'})

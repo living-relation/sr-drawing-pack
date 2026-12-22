@@ -25,7 +25,7 @@ from . import links
 AGENT_COMMANDS = ('agent_apply', 'agent_query', 'agent_render', 'agent_check')
 AGENT_READS = ('agent_query', 'agent_render', 'agent_check')
 MAX_BATCH = 200
-NOT_IN_A_BATCH = ('undo', 'redo', 'save', 'save_as', 'open', 'load', 'save_to_vault', 'open_from_vault', 'sign_in',
+NOT_IN_A_BATCH = ('undo', 'redo', 'save', 'save_as', 'open', 'load', 'save_to_vault', 'open_from_vault', 'sign_in', 'sign_out',
                   'export_pdf') + AGENT_COMMANDS
 
 

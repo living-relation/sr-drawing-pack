@@ -10,7 +10,6 @@ import getpass
 import os
 import sys
 import tempfile
-import time
 import traceback
 
 import adsk
@@ -50,7 +49,7 @@ _pending = None          # (state, work folder, side) for the next step
 _lock = None             # vault_lock.Lock: vault models that are not checked out cannot be changed (ADR-203)
 _sign_in_only = False    # the next sign-in window only signs in, no drawing
 _settings_watch = None   # the required Fusion preferences, checked on every connection (ADR-211)
-_vault_login = {}        # this Fusion session's vault sign-in, in memory only: client, at (time), email (ADR-128)
+_vault_login = {}        # this Fusion session's vault sign-in: client, checked (the checks after a sign-in ran)
 
 
 def _app_ui():
@@ -68,32 +67,38 @@ def _vault_config():
     return cfg, vault_client.from_settings(cfg, settings.settings_dir())
 
 
-def _needs_login(client, cfg=None):
-    """True when the vault is online and this Fusion session has no sign-in, or its sign-in is past the time limit
-    (vault.json sign_in_hours, default 12; ADR-128). An old sign-in is dropped."""
+def _needs_login(client):
+    """True when the vault is online and nobody is signed in. The sign-in this PC remembers for its Windows user is
+    taken up without a password (ADR-212); one that was signed out in the editor is dropped here too."""
     from srdp_lifecycle import vault_client
     if not isinstance(client, vault_client.HttpVault):
         return False
-    if 'client' in _vault_login and time.time() >= _vault_login['at'] + vault_client.sign_in_hours(cfg) * 3600:
+    if 'client' in _vault_login and not _vault_login['client'].live():
         _vault_login.clear()
+    if 'client' not in _vault_login and client.resume():
+        _vault_login.update(client=client, checked=False)
     return 'client' not in _vault_login
 
 
-def _editor_env():
-    """The environment for the sheet process: this session's sign-in handed on to the editor it opens (ADR-128),
-    so the engineer signs in once. Never written to a file."""
+def _after_sign_in(client):
+    """Once per Fusion session, right after a sign-in or the first use of a remembered one: the engine version check
+    (ADR-115) and the Spark logo (ADR-204). (note that blocks Save to vault, info)."""
     from srdp_lifecycle import vault_client
-    cfg, client = _vault_config()
-    if _needs_login(client, cfg):
-        return vault_client.hand_over_env(None, 0, '')
-    return vault_client.hand_over_env(_vault_login['client'], _vault_login['at'], _vault_login.get('email'))
+    _vault_login['checked'] = True
+    version = vault_client.engine_check(client)
+    vault_client.keep_logo(client)
+    if version['action'] == 'warn':
+        return '', version['message']
+    if version['action'] == 'block':
+        return version['message'] + ' Save to vault stays blocked until then.', ''
+    return '', ''
 
 
 def _token():
     """An access token for a question to sparkCAD, or None when nobody is signed in."""
     from srdp_lifecycle import vault_client
-    cfg, client = _vault_config()
-    if client is None or _needs_login(client, cfg):
+    _cfg, client = _vault_config()
+    if client is None or _needs_login(client):
         return None
     try:
         return _vault_login['client'].hand_over(min_left=120)
@@ -135,8 +140,8 @@ class _Side(object):
     def vault(self):
         if self.note:
             return None, getpass.getuser(), self.note
-        cfg, client = _vault_config()
-        if _needs_login(client, cfg):
+        _cfg, client = _vault_config()
+        if _needs_login(client):
             return None, getpass.getuser(), 'Not logged in to the vault, so no part numbers were taken.'
         return _vault_login.get('client', client), getpass.getuser(), self.info
 
@@ -239,20 +244,19 @@ class _Created(adsk.core.CommandCreatedEventHandler):
         _settings()
         try:
             cmd = args.command
-            cfg, client = _vault_config()
-            if _needs_login(client, cfg):
-                # The sparkCAD sign-in (http vault, once per Fusion session, ADR-128). No inputs = no dialog. The only
-                # other one opens by itself when a name has to change (rename_dialog, ADR-169).
-                from srdp_lifecycle import vault_client
+            _cfg, client = _vault_config()
+            if _needs_login(client):
+                # The sparkCAD sign-in (http vault, once per PC and Windows user, ADR-212). No inputs = no dialog. The
+                # only other one opens by itself when a name has to change (rename_dialog, ADR-169).
                 inputs = cmd.commandInputs
                 inputs.addTextBoxCommandInput('note', '', 'sparkCAD sign-in (your platform email): shows which vault '
-                                              'models you have checked out, so you can change them in Fusion. It lasts '
-                                              'until Fusion closes or %s hours pass.' % (
-                                                  '%g' % vault_client.sign_in_hours(cfg)) if only else 'sparkCAD sign-in (your platform email): takes part numbers for '
+                                              'models you have checked out, so you can change them in Fusion. This PC '
+                                              'remembers it, so you type it once.' if only else
+                                              'sparkCAD sign-in (your platform email): takes part numbers for '
                                               'new parts and opens the drawing editor, where only sparkCAD Engineers '
-                                              'can edit. It lasts until Fusion closes or %s hours pass. Leave it blank '
+                                              'can edit. This PC remembers it, so you type it once. Leave it blank '
                                               'to make a DRAFT drawing without numbers; the editor then asks you to '
-                                              'sign in.' % ('%g' % vault_client.sign_in_hours(cfg)), 3, True)
+                                              'sign in.', 3, True)
                 inputs.addStringValueInput('user', 'sparkCAD email', '')
                 inputs.addStringValueInput('password', 'sparkCAD password', '').isPassword = True
             h = _Execute()
@@ -282,20 +286,21 @@ class _Execute(adsk.core.CommandEventHandler):
                     _cfg, client = _vault_config()
                     try:
                         client.login(user.value, password)
-                        _vault_login.update(client=client, at=time.time(),
-                                            email=(client.user_info or {}).get('email') or user.value.strip())
+                        _vault_login.update(client=client, checked=False)
+                        try:
+                            if client.access() == 'engineer':   # only an Engineer's sign-in is remembered (ADR-212)
+                                client.remember()
+                        except vault_client.VaultError:
+                            pass                                # signed in for this Fusion session, not remembered
                         if _lock:
                             _lock.signed_in()
-                        version = vault_client.engine_check(client)     # ADR-115: at sign-in
-                        vault_client.keep_logo(client)
-                        if version['action'] == 'warn':
-                            info = version['message']
-                        elif version['action'] == 'block':
-                            note = version['message'] + ' Save to vault stays blocked until then.'
+                        note, info = _after_sign_in(client)
                     except vault_client.VaultError as e:
                         note = 'Vault login failed (%s), so no part numbers were taken.' % e
                 else:
                     note = 'No vault login, so no part numbers were taken.'
+            elif _vault_login.get('client') is not None and not _vault_login.get('checked'):
+                note, info = _after_sign_in(_vault_login['client'])
             if self.only:
                 if note:
                     _message(note)
@@ -326,7 +331,7 @@ class _Step(adsk.core.CustomEventHandler):
             first = False
             if drawing_job.sheet_ready(state):
                 first = needs_setup()
-                spawn_background(work, env=_editor_env())
+                spawn_background(work)
             if state['phase'] == 'done':
                 _busy()
             else:

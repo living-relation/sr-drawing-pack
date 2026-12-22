@@ -1,6 +1,6 @@
 """The editor's sign-in gate (ADR-128, Daniel's X1a): only sparkCAD Engineers edit, save or send to the vault; Read-only
-users only look; anyone else is told they have no access. The server decides the level; the sign-in lives in memory
-and lasts until the editor closes or sign_in_hours pass. The fake platform is the one in test_vault_client.py."""
+users get nothing; anyone else is told they have no access. The server decides the level. The password is typed once
+(ADR-212): tests/test_kept_sign_in.py. The fake platform is the one in test_vault_client.py."""
 import json
 import os
 import time
@@ -24,8 +24,8 @@ class Clock(object):
         return self.now
 
 
-def _gate(server, clock=None, hours=12):
-    return acc.Access(lambda: vc.HttpVault(server, KEY), hours, clock=clock or time.time)
+def _gate(server, clock=None):
+    return acc.Access(lambda: vc.HttpVault(server, KEY), clock=clock or time.time)
 
 
 # ---- the vault client asks the server ----
@@ -38,36 +38,6 @@ def test_the_server_says_who_is_an_engineer_a_reader_or_neither(server):
         assert v.user_info == {'id': 'uid-' + email, 'email': email}
     names = [c for c in S.rpcs if c[0] == 'is_app_admin']
     assert names[0][1] == {'uid': 'uid-dan@spark.test', 'app_key': 'spark_cad'}
-
-
-def test_a_hand_over_is_the_access_token_only_and_renewed_when_short(server):
-    v = vc.HttpVault(server, KEY)
-    v.login('dan@spark.test', 'pw')
-    first = v.hand_over()
-    assert set(first) == {'access_token', 'expires_at'}
-    v.session['expires_at'] = time.time() + 600           # less than half an hour left: renewed first
-    second = v.hand_over()
-    assert second['access_token'] != first['access_token'] and second['expires_at'] > time.time() + 3000
-    env = vc.hand_over_env(v, 123.0, 'dan@spark.test', environ={'PATH': 'x'})
-    handed = json.loads(env[vc.SIGN_IN_ENV])
-    assert handed['signed_in_at'] == 123.0 and handed['email'] == 'dan@spark.test' and 'refresh_token' not in handed
-    assert env['PATH'] == 'x'
-    assert vc.SIGN_IN_ENV not in vc.hand_over_env(None, 0, '', environ={vc.SIGN_IN_ENV: 'old'})
-
-
-def test_reading_the_hand_over_takes_it_out_of_the_environment():
-    env = {vc.SIGN_IN_ENV: json.dumps({'access_token': 't', 'expires_at': 5, 'signed_in_at': 1, 'email': 'e'})}
-    assert vc.read_hand_over(env)['access_token'] == 't'
-    assert vc.SIGN_IN_ENV not in env                      # the editor's own child processes never get it
-    assert vc.read_hand_over({vc.SIGN_IN_ENV: 'not json'}) is None
-    assert vc.read_hand_over({}) is None
-
-
-def test_sign_in_hours_default_and_bad_values():
-    assert vc.sign_in_hours({}) == 12
-    assert vc.sign_in_hours({'sign_in_hours': 8}) == 8
-    assert vc.sign_in_hours({'sign_in_hours': 'x'}) == 12
-    assert vc.sign_in_hours({'sign_in_hours': 0}) == 12
 
 
 # ---- the gate ----
@@ -114,45 +84,8 @@ def test_a_wrong_password_is_refused(server):
     assert gate.state()['level'] == acc.SIGNED_OUT
 
 
-def test_the_sign_in_runs_out_after_the_time_limit(server):
-    clock = Clock()
-    gate = _gate(server, clock, hours=12)
-    gate.sign_in('dan@spark.test', 'pw')
-    clock.now += 12 * 3600 - 1
-    assert gate.can_edit()
-    clock.now += 2
-    assert not gate.can_edit()
-    state = gate.state()
-    assert state['level'] == acc.SIGNED_OUT and 'ran out after 12 hours' in state['message']
-
-
-def test_the_fusion_sign_in_is_taken_without_a_password(server):
-    v = vc.HttpVault(server, KEY)
-    v.login('dan@spark.test', 'pw')
-    handed = json.loads(vc.hand_over_env(v, time.time(), 'dan@spark.test')[vc.SIGN_IN_ENV])
-    gate = _gate(server)
-    assert gate.adopt(handed)['level'] == 'engineer'
-    old = dict(handed, signed_in_at=time.time() - 13 * 3600)        # signed in in Fusion 13 hours ago: too old
-    assert _gate(server).adopt(old)['level'] == acc.SIGNED_OUT
-    bad = dict(handed, access_token='forged')                        # the server does not accept it
-    late = _gate(server)
-    assert late.adopt(bad)['level'] == acc.SIGNED_OUT and 'could not be checked' in late.state()['message']
-
-
-def test_a_handed_token_that_ran_out_asks_for_the_password_at_the_vault(server):
-    v = vc.HttpVault(server, KEY)
-    v.login('dan@spark.test', 'pw')
-    handed = json.loads(vc.hand_over_env(v, time.time(), 'dan@spark.test')[vc.SIGN_IN_ENV])
-    gate = _gate(server)
-    gate.adopt(handed)
-    gate.client.session['expires_at'] = time.time() - 1             # an hour later: the access token is over
-    with pytest.raises(acc.AccessError, match='Sign in again'):
-        gate.vault_client()
-    assert gate.state()['level'] == acc.SIGNED_OUT
-
-
 def test_no_online_vault_set_up_means_no_editing():
-    gate = acc.Access(lambda: None, 12)
+    gate = acc.Access(lambda: None)
     state = gate.state()
     assert state['level'] == acc.UNSET and not state['can_sign_in'] and 'vault.json' in state['message']
     with pytest.raises(acc.AccessError, match='vault.json'):
@@ -273,18 +206,6 @@ def test_the_page_has_one_sign_in_and_no_password_boxes_in_the_vault_dialogs():
     js = open(os.path.join(here, 'editor.js'), encoding='utf-8').read()
     assert html.count('type="password"') == 1 and 'id="signin-password"' in html
     assert 'vault-password' not in html + js and 'vault-user' not in html + js
-
-
-def test_the_add_in_hands_its_sign_in_to_the_sheet_process(tmp_path, monkeypatch):
-    import sheet_job
-    monkeypatch.setattr(sheet_job, 'own_python', lambda *a, **k: 'own-python')
-    seen = {}
-
-    def popen(argv, env=None):
-        seen['env'] = env
-        return 'proc'
-    sheet_job.spawn_background(str(tmp_path), popen=popen, env={vc.SIGN_IN_ENV: 'x'})
-    assert seen['env'] == {vc.SIGN_IN_ENV: 'x'}
 
 
 def test_every_panel_the_page_draws_is_defined():
