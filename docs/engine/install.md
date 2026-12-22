@@ -23,7 +23,7 @@ black window type:
 winget install --id Git.Git -e
 ```
 
-If Windows does not know `winget`, use the installer from [git-scm.com](https://git-scm.com/install/windows) and keep
+If it asks to accept its terms, type `Y`. If Windows does not know `winget`, use the installer from [git-scm.com](https://git-scm.com/install/windows) and keep
 every default. Then **close the black window**; a window that was already open does not see Git.
 
 ## 2. Download SR Tools
@@ -87,7 +87,7 @@ editor are closed (ADR-159). To update at once: close Fusion and double-click `p
 | "The drawing editor is for sparkCAD Engineers" or "no sparkCAD access" | Your login works but needs Engineer access. Ask the platform admin. |
 | SR Drawing is not in Fusion's list, or Fusion refuses the folder | You picked `sr-tools`. Pick the `SRDrawing` folder inside it. |
 | No SR Tools tab | Switch to the Design workspace. Then Shift+S: **SRDrawing** must be running. |
-| The editor opens with empty views | The first-time setup failed, usually no internet. **Drawing checks** says why; click SR Drawing again to retry. The log is `%LOCALAPPDATA%\SRDrawing\python\setup.log`. |
+| The editor opens with empty views | The first-time setup failed, usually no internet. **Drawing checks** says why; click SR Drawing again to retry. On a company network, IT must allow `github.com`, `*.githubusercontent.com`, `pypi.org` and `files.pythonhosted.org`. The log is `%LOCALAPPDATA%\SRDrawing\python\setup.log`. |
 
 ### Moving from a zip or a copied folder
 
