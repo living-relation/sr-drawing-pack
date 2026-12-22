@@ -344,7 +344,7 @@ class HttpVault(object):
 
     def release_dates(self, part_number):
         """{rev: 'YYYY-MM-DD'}: each rev sparkCAD has released for this item and the day it was approved, in this
-        PC's time (ADR-176). {} when sparkCAD does not have the item. Reads only: nothing is checked out."""
+        PC's time (ADR-178). {} when sparkCAD does not have the item. Reads only: nothing is checked out."""
         number = (part_number or '').strip().upper()
         rows = self._rpc('scad_bundles', {'p_query': number})
         row = next((r for r in rows or [] if isinstance(r, dict)

@@ -640,7 +640,7 @@ def test_open_from_vault_and_save_back_over_http(server, tmp_path):
 
 
 def test_release_dates_reads_the_page_list_and_takes_only_this_item(monkeypatch):
-    """ADR-176: the newest rev's approval day comes from the sparkCAD page's own item list; nothing is checked out."""
+    """ADR-178: the newest rev's approval day comes from the sparkCAD page's own item list; nothing is checked out."""
     v = vc.HttpVault('http://vault.test')
     asked = []
 

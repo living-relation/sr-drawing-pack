@@ -3130,7 +3130,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_faster_same_lines.py`.
 - Reopen if: a detail misses a line that the full view shows.
 
-## ADR-176: New rev asks sparkCAD whether the last rev was approved (2026-12-22, Claude Code, pick made overnight at Daniel's word; completes ADR-148)
+## ADR-178: New rev asks sparkCAD whether the last rev was approved (2026-12-22, Claude Code, pick made overnight at Daniel's word; completes ADR-148)
 
 - Where: `srdp_lifecycle/vault_client.py` `release_dates`, `drawing_editor/session.py` `_take_approvals`, `static/editor.js`.
 - Context: approval happens in sparkCAD, so the engineer's drawing never heard of it. Its newest rev stayed a draft, New

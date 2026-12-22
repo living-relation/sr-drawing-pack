@@ -1,4 +1,4 @@
-"""New Rev after sparkCAD approved the last rev (ADR-176): the editor asks sparkCAD and writes the approval date."""
+"""New Rev after sparkCAD approved the last rev (ADR-178): the editor asks sparkCAD and writes the approval date."""
 import pytest
 from fake_vault import FakeVault
 

@@ -414,7 +414,7 @@ class Session(object):
 
     def _take_approvals(self):
         """New Rev waits for the newest rev's approval, which happens in sparkCAD: ask sparkCAD now and write each
-        approval date into its rev-log row (ADR-148, ADR-176). Answers why it could not ask, or ''."""
+        approval date into its rev-log row (ADR-148, ADR-178). Answers why it could not ask, or ''."""
         waiting = [str(r.get('rev')) for r in self.doc.get('revlog') or [] if r.get('draft')]
         pn = str((self.doc.get('properties') or {}).get('pn') or '').strip()
         if not waiting or not pn:
