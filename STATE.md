@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: df5795b
+Last_Verified_SHA: ae447a4
 Updated: 2026-12-21 -- Claude Code: one Part and the Fusion rename (ADR-166, 169) next to the inch block for printed parts (ADR-168), smaller centre marks (ADR-167) and sharp details (ADR-165)
 
 ## Current Goal
@@ -10,7 +10,7 @@ Updated: 2026-12-21 -- Claude Code: one Part and the Fusion rename (ADR-166, 169
   (ADR-102, ADR-107) and runs a pinned engine release (ADR-103), v0.2.0 on staging.
 - On main: sheet metal, part Dimensions and weldment drawings from the HB template (ADR-158, 160, 161), SR Tools updates itself
   when Fusion closes (ADR-159), Save to vault browses for files (ADR-162), the new editor screen (ADR-163), one template with HB (ADR-164).
-- Work branch: sharp details (ADR-165), smaller centre marks (ADR-167), inch block for printed parts (ADR-168), one universal Part with a process note (ADR-166), SR Drawing renames the Fusion design and the engineer approves (ADR-169).
+- Also on main (PR 210): sharp details (ADR-165), smaller centre marks (ADR-167), inch block for printed parts (ADR-168), one universal Part with a process note (ADR-166), SR Drawing renames the Fusion design and the engineer approves (ADR-169), a last version check as Fusion closes (ADR-159).
 - Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-169; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
