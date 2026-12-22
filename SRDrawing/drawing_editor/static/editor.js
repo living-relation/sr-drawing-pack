@@ -1694,8 +1694,9 @@ function openVault() {
     vaultAttach();
     vaultShop();
     vaultInside();
-    vaultMessage(v.blocked.length ? 'This cannot be saved to the vault yet. Fix it in Fusion, save the design, then ' +
-      'click SR Drawing again.\n' + v.blocked.join('\n') : '', true);
+    vaultMessage(v.blocked.length ? 'This cannot be saved to the vault yet. ' + (v.rename ? v.rename + '.' :
+      'Fix it in Fusion, save the design, then click SR Drawing again.') + '\n' + v.blocked.slice(0, 5).join('\n') +
+      (v.blocked.length > 5 ? '\nand ' + (v.blocked.length - 5) + ' more, in the Checks tab' : '') : '', true);
     vaultBusy(false);
     if (!$('vault-dialog').open) $('vault-dialog').showModal();
   });

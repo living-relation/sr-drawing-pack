@@ -13,7 +13,7 @@ KINDS = ('PRT', 'SUB', 'ASY', 'CBL', 'WIR')
 SOURCES = ('made', 'bought', 'customer')
 PN_RE = re.compile(r'^(PRT|SUB|ASY|CBL|WIR)-(\d{4,})$')
 SHAPE_NUMBER_RE = re.compile(r'^(?:solid|compound|compsolid|shell)$', re.I)     # a STEP import's stand-in number
-FUSION_STAMP_RE = re.compile(r'^\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}-\d{3}$')
+FUSION_STAMP_RE = re.compile(r'^\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}-\d{3}(?:_\d+)?$')
 # A Fusion file / component name that carries its part number and description (ADR-090): "PRT-0012 BRACKET, MOTOR"
 # (space, Daniel's 2026-11-19 rule), also read with "_" or ";" ("FH-201_Flange"). A rev on the end ("_revA") is split
 # off here and flagged by the drawing checks: the vault owns the rev.
@@ -41,7 +41,7 @@ def kind_of_number(part_number):
 
 def is_blank(part_number, name):
     """No part number typed. Fusion fills one in by itself: the component name, or (new components, seen live on
-    2026-11-30) a creation time stamp like 2026-11-30-08-01-52-630. An imported STEP brings the shape word SOLID or
+    2026-11-30) a creation time stamp like 2026-11-30-08-01-52-630, with _1, _2 after it when several come at once (a STEP import). An imported STEP brings the shape word SOLID or
     COMPOUND, or its own name with " (1)" (ADR-174). All count as blank."""
     value = (part_number or '').strip()
     return (not value or value == (name or '').strip() or bool(FUSION_STAMP_RE.match(value))

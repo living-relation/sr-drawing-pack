@@ -1317,6 +1317,7 @@ class Session(object):
         ptype, types, process = self._part_type(), self._part_types(), self._process()
         printed = bool(process and PRINTED_WORDS.search(process['text'] or process['suggested']))
         return {'blocked': flow.name_problems(self.work),     # shown when the window opens, not after pressing
+                'rename': flow.rename_note(self.work),
                 'material_warning': processnote.material_warning(self._model_record(), printed),
                 'flags': flow.flags(self.work) + [n for n in [getattr(self, '_vault_note', '')] if n], 'roles': [[r, package.ROLE_LABELS[r]] for r in package.CHECKLIST_ROLES
                                                           if r not in package.OUTSIDE_ROLES + ('drawing_source',)],

@@ -3415,3 +3415,18 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Checked: the mount on the work PC (whole outline); FH-200 and the mount in the cloud draw the same lines as before.
 - Tests: `tests/test_outline_depth.py`.
 - Reopen if: a round side is still cut short on some PC.
+
+## ADR-195: The window opens at once, and one line fixes every file name (2026-12-22, Claude Code; Dan asked for a polished editor overnight, found on the AOI in work Fusion)
+- Context: on the AOI (788 pieces) the sheet came 169 s after the click, with only a line in Fusion's status bar until then, and a
+  drawing that failed said nothing at all. Its parts list showed Fusion's own time stamps (`2026-09-08-17-50-23-663_1`) as maker
+  numbers. After "Not now" in the rename window the Checks tab asked for 80 names to be typed in Fusion by hand.
+- Decision:
+  - A new drawing opens the editor's window as soon as Fusion has handed over the model. It shows three steps and the time,
+    and the same window turns into the editor. Closed early, the editor opens its own. A failure is shown there.
+    A design that already has a drawing opens as before. It is the editor's window, not a new dialog (ADR-072).
+  - A time stamp with `_1`, `_2` on the end counts as no part number, like one without. Such a part is ours until its maker's
+    number is typed.
+  - One line on top of the Checks tab and in Save to vault says how to fix all names SR Drawing can rename itself: click SR Drawing
+    again, then Rename. Save to vault lists five names and counts the rest. A linked part is still named in its own design.
+- Tests: `tests/test_wait_page.py`, `tests/test_file_names.py`.
+- Reopen if: engineers want to keep working in an old window while the new one loads.

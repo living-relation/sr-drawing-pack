@@ -88,8 +88,8 @@ def test_legacy_number_is_a_warning_only():
 
 def test_name_without_number_or_description_is_blocked():
     got = _problems([_rec('COMPOUND'), _rec('FH-200', is_root=True, has_children=True)])
-    assert ('file name must start with its part number; rename it in Fusion to "PRT-#### DESCRIPTION"', 'block') in got
-    assert ('file name has no description; rename it in Fusion to "FH-200 DESCRIPTION"', 'block') in got
+    assert ('file name must be "PRT-#### DESCRIPTION"', 'block') in got
+    assert ('file name has no description, it must be "FH-200 DESCRIPTION"', 'block') in got
 
 
 def test_name_number_must_match_the_part_number():
@@ -126,3 +126,21 @@ def test_a_name_that_is_only_the_number_still_counts_as_numbered():
     rec = with_name_fields([_rec('FH-200', is_root=True, has_children=True)])[0]
     assert rec['part_number'] == 'FH-200' and not classify(rec)['blank']
     assert ('no part number', 'block') not in _problems([_rec('FH-200', is_root=True, has_children=True)])
+
+
+def test_many_bad_names_get_one_line_that_fixes_them_all():
+    from srdp_lifecycle import flow
+    recs = [{'id': str(i), 'name': 'Lid %d' % i, 'part_number': 'PRT-%04d' % i, 'description': '', 'material': 'PLA',
+             'is_root': False, 'has_children': False} for i in (1, 2, 3)]
+    work = {'records': recs, 'checks': []}
+    assert flow.flags(work) == ['To fix these 3 file names in one go, click SR Drawing in Fusion again and press Rename']
+    linked = [dict(r, is_linked=True) for r in recs]            # renamed in their own designs
+    assert flow.rename_note({'records': linked}) == ''
+
+
+def test_a_time_stamp_fusion_made_up_is_no_maker_number():
+    from srdp_lifecycle.part_numbers import classify, is_blank
+    for stamp in ('2026-09-08-17-50-23-663', '2026-09-08-17-50-23-663_1', '2026-09-08-17-50-23-663_12'):
+        assert is_blank(stamp, 'Plate')
+        assert classify({'name': 'Plate', 'part_number': stamp})['source'] == 'made'
+    assert not is_blank('2026-09-08_1', 'Plate')
