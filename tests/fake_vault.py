@@ -47,6 +47,10 @@ class FakeVault(object):
     def issued(self):
         return dict(self._load()['issued'])
 
+    def release_dates(self, part_number):
+        """The revs this vault has released: {rev: 'YYYY-MM-DD'} (tests fill `released`)."""
+        return dict(getattr(self, 'released', {}).get(part_number) or {})
+
     def engine_release(self):
         """A local vault runs no server engine: never a tag, so the version check skips."""
         return None

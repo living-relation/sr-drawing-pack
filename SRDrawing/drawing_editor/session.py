@@ -540,6 +540,26 @@ class Session(object):
             return out['document'], out['result']
         return self._edit(change)
 
+    def _take_approvals(self):
+        """New Rev waits for the newest rev's approval, which happens in sparkCAD: ask sparkCAD now and write each
+        approval date into its rev-log row (ADR-148, ADR-178). Answers why it could not ask, or ''."""
+        waiting = [str(r.get('rev')) for r in self.doc.get('revlog') or [] if r.get('draft')]
+        pn = str((self.doc.get('properties') or {}).get('pn') or '').strip()
+        if not waiting or not pn:
+            return ''
+        from srdp_lifecycle import vault_client
+        try:
+            client = self.access.vault_client() if self.access is not None else self.vault_client
+            if client is None:
+                return ''
+            dates = client.release_dates(pn)
+        except vault_client.VaultError as e:
+            return 'Rev %s: sparkCAD could not be asked whether it is approved (%s)' % (waiting[-1], e)
+        for rev in waiting:
+            if rev in dates:
+                self._engine('approve_rev', {'rev': rev, 'date': dates[rev]})
+        return ''
+
     # ---- balloons on parts (ADR-131, ADR-100) ----
     def _part_at(self, a):
         from sheet2d.model import item_of
@@ -722,12 +742,17 @@ class Session(object):
         if name == 'new_rev_info':
             # New Rev's dialog (ADR-098, ADR-148): the next letter, and this PC's initials to start the BY box with.
             from sheet2d.settings import read_initials
+            note = self._take_approvals()
             info = execute(copy.deepcopy(self.doc), name, a)['result']
+            if info.get('blocked'):
+                info['reason'] = note or ('%s. Approve it in sparkCAD, then click New rev again.' % info['reason'])
             try:
                 info['by'] = read_initials() or ''
             except ValueError:
                 info['by'] = ''
             return info
+        if name == 'new_rev':
+            self._take_approvals()
         if name in ENGINE_EDITS:
             return self._engine(name, self._engine_args(name, a))
         if name in READ_ONLY:
