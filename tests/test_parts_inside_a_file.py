@@ -121,8 +121,9 @@ def test_ticked_parts_are_saved_with_their_model_and_the_rest_is_named(tmp_path,
     assert _sent(vault) == ['ASY-0001', 'PRT-0001']
     assert 'Parts saved too: PRT-0001. Each still needs its own drawing' in out['message']
     _rel, record = vault._newest('PRT-0001')
-    assert record['made_inside'] == 'ASY-0001' and record['kind'] == 'PRT' and record['drawing_source'] is None
-    assert [f['role'] for f in record['files']] == ['step', 'bom_json', 'f3d']      # no PDF: sparkCAD refuses a Submit
+    assert record['made_inside'] == 'ASY-0001' and record['kind'] == 'PRT'
+    # sparkCAD opens only items with a drawing file, so an empty one goes along; no PDF: sparkCAD refuses a Submit
+    assert [f['role'] for f in record['files']] == ['step', 'bom_json', 'f3d', 'drawing_source']
 
 
 def test_nothing_ticked_saves_the_assembly_alone(tmp_path, vault):
@@ -173,6 +174,14 @@ def test_from_vault_starts_the_parts_first_drawing_and_saves_it_back(tmp_path, v
     assert out['uploaded'] and _sent(vault) == ['ASY-0001', 'PRT-0001', 'PRT-0001']
     _rel, record = vault._newest('PRT-0001')
     assert record['drawing_source'] == 'PRT-0001.srdrawing' and vault.saved_inside('PRT-0001') == 'ASY-0001'
+
+    # The part's model changes in the assembly: its drawing stays in sparkCAD, never replaced by an empty one.
+    side = AsmSide(tmp_path, client=vault)
+    side.sizes = {'b': (40.0, 25.0, 5.0), 'l': (30.0, 30.0, 3.0)}
+    ses, _side = _editor(tmp_path, vault, 'again', side)
+    ses.command('save_to_vault', {'wanted': ['drawing_pdf'], 'inside': ['PRT-0001']})
+    _rel, record = vault._newest('PRT-0001')
+    assert 'drawing_source' not in [f['role'] for f in record['files']]
 
 
 def test_the_editor_starts_before_the_parts_are_read_and_says_so(tmp_path, vault):

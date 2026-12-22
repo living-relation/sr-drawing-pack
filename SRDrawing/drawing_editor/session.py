@@ -1149,11 +1149,13 @@ class Session(object):
             raise ValueError('Not opened from the vault: %s' % e)
         except (package.PackageError, vault_client.VaultError) as e:
             raise ValueError('Not opened from the vault: %s' % e)
-        if not res['drawing']:                  # saved from inside an assembly's file: this is its first drawing (ADR-184)
+        opened = docio.open_file(res['drawing'])
+        if (opened['document'].get('properties') or {}).get(flow.NOT_DRAWN):
+            # Saved from inside an assembly's file (ADR-184): this is its first drawing.
             from generate_sheet import build_drawing
             from sheet2d.drawingfile import write_drawing_file
-            res['drawing'] = os.path.join(res['work'], '%s.srdrawing' % flow.load_work(res['work'])['handover']['part_number'])
             write_drawing_file(res['drawing'], build_drawing(res['work']), step_path=res['step'])
+            res['message'] = res['message'].replace('Opened', 'Started the first drawing of', 1)
         opened = docio.open_file(res['drawing'])
         self.work = vault_work = flow.load_work(res['work'])
         self.path = res['drawing']

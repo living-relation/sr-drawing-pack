@@ -181,7 +181,7 @@ def inside_rows(work, client):
 
 
 def save_inside(work, numbers, client, parent):
-    """Save the ticked parts that live only inside this file, each as its own item with its model and no drawing yet.
+    """Save the ticked parts that live only inside this file, each as its own item with its model and an empty drawing.
     Returns (saved numbers, ['PRT-0001 (why not)', ...]). sparkCAD asks for the drawing before it takes a Submit."""
     saved, failed = [], []
     for row in load_inside(work.get('folder') or '')['rows']:
@@ -196,12 +196,31 @@ def save_inside(work, numbers, client, parent):
             part = load_work(row['folder'])
             record = dict(handover_record(part), made_inside=parent, model_read=_model_read(part))
             files = {k: part[k] for k in ('step', 'bom_json', 'f3d') if part.get(k)}
-            folder, final = package.build_package(os.path.join(row['folder'], 'packages'), record, files, [])
+            if not client.find_drawing(number):
+                files['drawing_source'] = _drawing_to_start(row['folder'], number, part['step'])
+            folder, final = package.build_package(os.path.join(row['folder'], 'packages'), record, files,
+                                                  [r for r in files if r == 'drawing_source'])
             client.upload(folder, final)
             saved.append(number)
         except (package.PackageError, VaultError) as e:
             failed.append('%s (%s)' % (number, e))
     return saved, failed
+
+
+NOT_DRAWN = 'not_drawn'         # a drawing's property: nobody has made it yet
+
+
+def _drawing_to_start(folder, number, step):
+    """An empty drawing file that says it is still to be made. sparkCAD opens only items that have a drawing file; the
+    editor makes the first drawing when it opens this one. Drawing all parts now would keep the engineer waiting."""
+    from sheet2d.commands import execute
+    from sheet2d.drawingfile import write_drawing_file
+    doc = execute(None, 'add_sheet', {'id': 's1', 'name': 'Sheet 1'})['document']
+    doc = execute(doc, 'set_title', {'field': 'pn', 'value': number})['document']
+    doc['properties'][NOT_DRAWN] = True
+    path = os.path.join(folder, number + '.srdrawing')
+    write_drawing_file(path, doc, step_path=step)
+    return path
 
 
 def _model_read(work):
@@ -303,8 +322,8 @@ def open_from_vault(client, part_number, root):
     stored = {f.get('file_name'): f for f in answer['files'] if f.get('stored', True)}
     source = handover.get('drawing_source') or next((n for n in stored if n.lower().endswith('.srdrawing')), '')
     step = next((e.get('name') for e in handover.get('files') or [] if e.get('role') == 'step'), '')
-    read = handover.get('model_read')       # saved from inside an assembly's file: its first drawing starts here
-    missing = [what for n, what in ((source or bool(read) * step, 'its editable drawing (.srdrawing)'), (step, 'its STEP'))
+    read = handover.get('model_read')       # saved from inside an assembly's file (ADR-184)
+    missing = [what for n, what in ((source, 'its editable drawing (.srdrawing)'), (step, 'its STEP'))
                if not n or n not in stored]
     if missing:
         raise VaultError('%s in sparkCAD is missing %s; open its design in Fusion and click SR Drawing'
@@ -312,9 +331,7 @@ def open_from_vault(client, part_number, root):
     folder = os.path.join(root, number)
     if os.path.isdir(folder):
         os.replace(folder, '%s.old-%s' % (folder, datetime.datetime.now().strftime('%Y%m%d-%H%M%S')))
-    paths = {step: os.path.join(folder, 'vault-inputs', step)}
-    if source:
-        paths[source] = os.path.join(folder, source)
+    paths = {source: os.path.join(folder, source), step: os.path.join(folder, 'vault-inputs', step)}
     for name, dest in paths.items():
         client.download(stored[name]['path'], dest)
         want = stored[name].get('sha256')
@@ -334,10 +351,7 @@ def open_from_vault(client, part_number, root):
            'checked out': 'checked out to you', 'already yours': 'already checked out to you'}
     message = 'Opened %s from sparkCAD: %s. Save to vault checks it back in.' % (
         number, how.get(answer.get('change'), 'checked out to you'))
-    if not source:
-        message = 'Started the first drawing of %s: %s. Save to vault checks it back in.' % (
-            number, how.get(answer.get('change'), 'checked out to you'))
-    return {'work': folder, 'drawing': paths.get(source), 'step': paths[step], 'message': message}
+    return {'work': folder, 'drawing': paths[source], 'step': paths[step], 'message': message}
 
 
 def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=None, stamp_map=None,

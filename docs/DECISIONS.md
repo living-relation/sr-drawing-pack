@@ -3272,8 +3272,9 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Decision:
   - The window lists each made part and sub-assembly that lives only in this file, with number and description, ticked.
     Bought and customer parts are never listed. A part from a linked design is saved from that design.
-  - Each ticked part becomes its own item with Fusion's STEP, archive and `bom.json` of that part alone. It has no drawing
-    yet, so sparkCAD does not take its Submit. **From vault** on it makes the first drawing.
+  - Each ticked part becomes its own item with Fusion's STEP, archive and `bom.json` of that part alone, and an empty
+    drawing file marked `not_drawn` (sparkCAD opens only items that have one). It has no PDF, so sparkCAD does not take
+    its Submit. **From vault** on it makes the first drawing. A drawing sparkCAD already has is never replaced by an empty one.
   - **What sparkCAD has from its own design is never touched.** sparkCAD's check-in comment tells the two apart
     (`Saved from inside ASY-0007`). A part saved from inside a file has no other source, so when its model changes in the
     assembly it is offered again, marked "model changed"; the save opens a change, and nothing is released by it.
