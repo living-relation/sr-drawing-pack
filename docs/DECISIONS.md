@@ -3299,3 +3299,18 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - A long part name in a table breaks after a `_`, `-`, `/` or `,` when that takes no extra line.
 - Tests: `tests/test_vault_client.py`, `tests/test_sheet_notes.py`, `tests/test_engine_release.py`.
 - Reopen if: the vault list gets slow (sparkCAD sends each item's full history with it).
+
+## ADR-187: Balloons on section and detail views; leaders stay off other views (2026-12-22, Claude Code; completes ADR-131 and ADR-182)
+
+- Where: `sheet2d/partpick.py`, `vieweng/owners.py` (`part_picture`), `sheet2d/callouts.py` (`settle`).
+- Decision:
+  - **Section views:** the part picture behind a click is cut on the section's own plane, or on each leg's plane for a
+    stepped cut. A cut face reads as its part. What the cut takes away cannot be picked. Small parts the section
+    draws whole are read whole.
+  - **Detail views:** the picture is the source view's (standard, section or exploded), drawn for the detail's window. Only
+    points inside the detail's boundary count, and the bubble stands outside it.
+  - **Automatic balloons:** a leader that would run over another view, a dimension or a table moves to the free place
+    nearest its tip. That place may be a white corner of its own view's rectangle, outside the outline of the lines.
+- Rejected: balloons linked by the parent view only (a part may show in the section and not in the parent).
+- Tests: `tests/test_part_balloons.py`, `tests/test_outline_and_layout.py`.
+- Reopen if: an engineer wants every part of a section ballooned in one click.

@@ -208,6 +208,7 @@ def bubble_spot(step, doc, el, x, y, radius=5.2, taken=(), blocked=(), bounds=No
     balloon (`taken`: their (x, y, radius)), nothing inside a detail's circle and no `blocked` rectangle (title block, BOM, rev table), inside `bounds`
     (x0, y0, x1, y1). Turned up to half a circle when straight out is blocked; 14 mm straight out when nothing
     is free within 60 mm."""
+    from .callouts import _cuts
     geom = _geom(el)
     to_view, _to_sheet = _frame(doc, el, geom)
     ids, (u0, u1, v0, v1), _n = picture(step, doc, el, geom)
@@ -250,6 +251,8 @@ def bubble_spot(step, doc, el, x, y, radius=5.2, taken=(), blocked=(), bounds=No
                 continue
             gap = radius + 1.5
             if any(x0 - gap < bx < x1 + gap and y0 - gap < by < y1 + gap for x0, y0, x1, y1 in blocked):
+                continue
+            if any(_cuts((bx, by), (x, y), box) for box in blocked):    # nor its leader over a caption or a table
                 continue
             if bounds and not (bounds[0] + radius < bx < bounds[2] - radius
                                and bounds[1] + radius < by < bounds[3] - radius):
