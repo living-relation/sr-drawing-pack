@@ -6,6 +6,7 @@
   `asm.BalloonLog`).
 Each problem is one warning line; export still works, as for every other check.
 """
+import math
 from .canvas import DIM_TEXT_H, TOL_W, balloon_radius, note_flag_box, revlog_rect
 from .callouts import balloon_counts
 from .model import FRAME_MARGIN, TITLE_H, TITLE_W, item_of, note_number, table_rows, title_height
@@ -77,11 +78,12 @@ def element_box(doc, el):
             from .weldment import KEY_H, KEY_W
             return (float(el['x']), float(el['y']) - KEY_H, float(el['x']) + KEY_W, float(el['y']))
         if kind == 'dim':
+            sheet = next((s for s in doc.sheets if any(e is el for e in s.get('elements') or [])), None)
             if el.get('measure') in ('diameter', 'radius', 'chamfer', 'angle'):
                 from .smartdim import text_box
-                sheet = next((s for s in doc.sheets if any(e is el for e in s.get('elements') or [])), None)
                 return text_box(doc, sheet, el) if sheet is not None else None
-            return _dim_box(el)
+            from .render import dimension_text
+            return _dim_box(el, dimension_text(doc, sheet, el) if sheet is not None else None)
         if kind == 'hole':
             return _hole_box(doc, el)
     except (KeyError, TypeError, ValueError):
@@ -89,18 +91,28 @@ def element_box(doc, el):
     return None
 
 
-def _dim_box(el):
-    x1, y1, x2, y2 = (float(el[k]) for k in ('x1', 'y1', 'x2', 'y2'))
-    off = float(el.get('offset') or 10.0)
-    orient = el.get('orient') or 'aligned'
-    text = DIM_TEXT_H * 1.6 * (2 if el.get('below') else 1) + 1.5
-    if orient == 'h':
-        ly = max(y1, y2) + off if off >= 0 else min(y1, y2) + off
-        return (min(x1, x2), min(y1, y2, ly) - (0 if off >= 0 else 0.5), max(x1, x2), max(y1, y2, ly + text))
-    if orient == 'v':
-        lx = min(x1, x2) - off if off >= 0 else max(x1, x2) - off
-        return (min(x1, x2, lx - text), min(y1, y2), max(x1, x2, lx), max(y1, y2))
-    return (min(x1, x2) - text, min(y1, y2) - text, max(x1, x2) + text, max(y1, y2) + text)
+EXT_ROOM = 9.0      # how much of an extension line counts as the dimension's own room (autodims.DIM_OFF)
+
+
+def _dim_box(el, text=None):
+    """The room a linear dimension takes: its points, its line and its text (canvas.dimension_layout)."""
+    from .canvas import dimension_layout
+    if text is None:
+        text = '0000.00' + ('\n0' if el.get('below') else '')
+    lay = dimension_layout(el, text)
+    (tx, ty), (w, tall) = lay['text'], lay['size']
+    xs = [lay['a'][0], lay['b'][0], tx - w / 2.0, tx + w / 2.0]
+    ys = [lay['a'][1], lay['b'][1], ty - tall / 2.0, ty + tall / 2.0]
+    for _start, end in lay['ext']:
+        # the last stretch of each extension line: an overall size measures from the real edge, which can lie far
+        # inside its view (ADR-218), and the whole line would close the view to everything else
+        back = min(range(2), key=lambda i: math.hypot(end[0] - lay['ab'[i]][0], end[1] - lay['ab'[i]][1]))
+        tip = lay['ab'[back]]
+        d = math.hypot(_start[0] - tip[0], _start[1] - tip[1])
+        k = min(1.0, EXT_ROOM / d) if d > 1e-9 else 0.0
+        xs.append(tip[0] + (_start[0] - tip[0]) * k)
+        ys.append(tip[1] + (_start[1] - tip[1]) * k)
+    return (min(xs), min(ys), max(xs), max(ys))
 
 
 def _hole_box(doc, el):

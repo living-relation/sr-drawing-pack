@@ -28,6 +28,7 @@ LABEL = 'Exploded view'
 EDGE = 12.0                     # sheet edge to the inside of the border
 STRIP = 12.0                    # the title strip of a later sheet, with its gap
 BALLOONS = 26.0                 # round the view, for its balloons
+ASSEMBLED = 'v_trimetric'       # the first sheet's assembled 3D view (generate_sheet): no balloon an exploded view has
 MOST = 40                       # balloons one sheet can hold and still be read
 HALF = 20                       # and half a sheet
 FEW = 3                         # and a quarter
@@ -178,8 +179,10 @@ def landed(ses, doc, vid, parts):
     Returns the drawing."""
     last = links.find_view(doc, vid)[1][MARK].get('rest') or 0
     doc = finish(doc, vid, parts)
-    if last >= ROUNDS or ses.explode.plan is None or any(el.get(MARK) for s in doc['sheets'] for el in links.views(s)):
+    if any(el.get(MARK) for s in doc['sheets'] for el in links.views(s)):
         return doc
+    if last >= ROUNDS or ses.explode.plan is None:
+        return off_the_assembled_view(doc)
     drawing = DrawingDocument.from_dict(doc)
     has = {e.get('bom_key') for s in doc['sheets'] for e in s.get('elements') or [] if e.get('type') == 'balloon'}
     names = ses.explode.copy['names']
@@ -189,7 +192,19 @@ def landed(ses, doc, vid, parts):
         if key and key not in has:
             left.setdefault(key, i)             # one piece of each, so the view stays close
     views = _rest(ses.explode.plan, left, solid_boxes(ses.explode.copy['glb']), last + 1)
-    return _put(ses, doc, views)[0] if views else doc
+    return _put(ses, doc, views)[0] if views else off_the_assembled_view(doc)
+
+
+def off_the_assembled_view(doc):
+    """The drawing without the balloons of the first sheet's assembled 3D view whose item has a balloon on another view
+    (Daniel 2026-12-22: "don't put item balloons on the initial 3d view unless there's no other place to show them";
+    handbuilt-cad DRAWING-RULES 26, ADR-218). An item no other view shows keeps its balloon there, and so does a balloon the engineer placed."""
+    elsewhere = {e.get('bom_key') for s in doc['sheets'] for e in s.get('elements') or []
+                 if e.get('type') == 'balloon' and e.get('view') != ASSEMBLED}
+    for el in list(doc['sheets'][0].get('elements') or []):
+        if el.get('type') == 'balloon' and el.get('view') == ASSEMBLED and el.get('auto') and el.get('bom_key') in elsewhere:
+            doc = execute(doc, 'delete_balloon', {'id': el['id']})['document']
+    return doc
 
 
 def _rest(plan, left, boxes, turn=1):

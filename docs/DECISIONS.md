@@ -3797,3 +3797,39 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   was reserved and then left unused keeps the old number until it is typed away on the Data Card of the part that has it.
 - Tests: `tests/test_lifecycle_flow.py`.
 - Reopen if: engineers want to confirm old numbers before they are stored.
+
+## ADR-218: handbuilt-cad's new drawing style: value in a broken dimension line, the projection box under the tolerances, one simple tolerance block, no balloons on the assembled view (2026-12-22, Daniel in words and by handbuilt-cad 0098 to 0103; amends ADR-121, ADR-150, ADR-155, ADR-158, ADR-161, ADR-168, ADR-182, ADR-201, ADR-208)
+- Context: Daniel's notes on two editor screenshots: "center on the dimension line. break the line under and just next to the value";
+  "extension line just past the dim line arrows, and a few pixels away from arrow head"; "extension lines must all be this distance
+  from the measured feature line, with a small offset between them so they do not touch. extension lines should avoid crossing
+  drawing edges or boundaries if possible"; "don't put item balloons on the initial 3d view unless there's no other place to show
+  them"; and a 3RD ANGLE box drawn at the bottom of the tolerance block. On the tolerance block, in handbuilt-cad: "I liked it
+  better when we just used this" (the .X / .XX / .XXX rows). handbuilt-cad leads the template (ADR-164) and built all of it first
+  (DRAWING-RULES 26, 43, 58, 62, 77, 92).
+- Decision:
+  - A linear dimension's value is level and sits in the middle of its line, which is broken 1 mm each side of it, on vertical
+    dimensions too. A value too long for its line goes just past the far end and the arrows turn inward from outside.
+  - An extension line starts 1 mm from the measured edge and ends 1 mm past the arrow. Ordinate lines use the same gap.
+  - An overall size measures from the drawn edge nearest its side, not from the corner of the view's box, and takes the side where
+    its extension lines cross the fewest drawn lines, then run the least alongside the view. A tie keeps below and left.
+  - The projection symbol and `3RD ANGLE` or `1ST ANGLE` are one box across the bottom of the tolerance block, level with SOURCE,
+    the words at the title block's value size. SOURCE takes the title block's full width.
+  - Every tolerance block reads the same: the unit, `TOLERANCES:`, a row per number of decimals (`.X`, `.XX`, `.XXX`; metric
+    `X.X`, `X.XX`), `ANGLES ±1°`, the ASME line. The values follow how the part is made; a note naming several ways takes the
+    loosest of each row. Sheet metal names its cut and the press brake, a weldment names welding. Metal cut over .13 thick holds
+    `.XXX` to ±.015 at best; a bend longer than 24 in makes the angles ±2°. A harness keeps length rows of its own; engraved
+    marks add one row. The table is `sheet2d/processes.py` `DEC_TOL`, copied from handbuilt-cad `dwg.DEC_TOL`.
+  - So a dimension that follows its row prints no tolerance of its own on any drawing, metric ones included.
+  - When the exploded views are on the drawing, the first sheet's assembled 3D view loses every automatic balloon whose item has a
+    balloon on another view. An item no other view shows, and a balloon the engineer placed, stay.
+- Removed in the same change: the ISO 2768 rows in mm and in inches, the ISO 13920 rows, the sheet metal rows by feature, the
+  cut-only block, and the FDM and circuit board blocks (ADR-150, ADR-155, ADR-161, ADR-168 and ADR-208 printed them).
+- Rejected: keeping a second block style for any process ("pick and choose, or combine them" is one table).
+- Limit: a drawing made before this keeps its balloons and its dimensions' places; its tolerance block and dimension style change
+  the next time it is opened. A format an engineer saved before this keeps the small projection box in the title block.
+- Not copied yet (BACKLOG, Next): inch drawings at 2 places, the BOM on top of the title block, overall sizes as ordinates on sheet
+  1, a listing in Checks when an overall size crosses a line on every side, leftover balloons moved to the front, top or right view
+  before the assembled view.
+- Tests: `tests/test_dimension_style.py`, `tests/test_process_blocks.py`, `tests/test_first_explode.py`. Pictures:
+  `renders/2026-12-22-hb-style/`. Checked in a browser on FH-201, FH-200 and the AOI; not yet in Fusion.
+- Reopen if: handbuilt-cad changes a value or the layout; it changes there first.

@@ -47,8 +47,8 @@ def test_the_cut_list_comes_from_the_model_and_replaces_the_bom_columns():
 
 def test_the_tolerance_block_follows_the_drawing_units():
     inch, mm = block_text(_weldment()['properties']), block_text(_weldment('mm')['properties'])
-    assert 'ISO 13920-BF' in inch and '1.18-4.72 ±.08' in inch and 'INCHES' in inch
-    assert 'ISO 13920-BF' in mm and '30-120 ±2' in mm and 'MILLIMETERS' in mm
+    assert inch.split('\n')[2:6] == ['  .X    ±.1', '  .XX   ±.06', '  .XXX  ±.030', '  ANGLES ±1°'] and 'INCHES' in inch
+    assert mm.split('\n')[2:4] == ['  X.X   ±1.5', '  X.XX  ±0.8'] and 'MILLIMETERS' in mm and '13920' not in inch + mm
 
 
 def test_marking_places_notes_and_key_on_free_paper_and_unmarking_takes_them_back():
