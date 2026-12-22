@@ -80,6 +80,8 @@ def with_part_numbers(rows, out_dir):
             cells = bom_cells(rec)
             row = dict(row, part_number=cells['pn'], description=cells['desc'] or row['description'],
                        mfr_pn=cells['mfr'], material=cells['mat'])
+            if rec.get('material_soft') and not cells['mat']:
+                row['mat_default'] = (rec.get('material') or '').strip()     # a weldment's cut list may use it (ADR-161)
         out.append(row)
     return out
 

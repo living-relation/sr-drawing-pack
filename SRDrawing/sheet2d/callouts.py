@@ -49,6 +49,7 @@ def rollup_components(components):
                 'component': rec.get('component') or ident,
                 'name': _text(rec, 'component_name', 'name'),
                 'thumbnail': rec.get('thumbnail'),
+                'mat_default': _text(rec, 'mat_default'),
                 'names': [],
                 'tips': [],
             })

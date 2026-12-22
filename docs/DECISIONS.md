@@ -2813,6 +2813,10 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - **Editor:** click a dimension to rename it, go back to our name, or hide it; right-click its view to show it again.
     A name whose edge is gone is flagged.
   - **Drawing check:** a hole that the front, top and right views do not show from its open side is flagged.
+- Addendum 2026-12-22 (two printed parts from live Fusion): overall sizes and ordinates start from the model's true outer
+  edges. They were read from sampled lines, so a clip printed 15.86 high instead of 16.0 with its heights off by the same
+  amount, and a 302.6 disc printed 302.59. A chamfer on the outside of a boss is no countersink of the hole in it. An inch
+  size kept as mm no longer loses its last digit (3/16 is .188, not .187). Tests: `tests/test_true_sizes.py`.
 - Supersedes: ADR-121's hole callouts on sheet 1 (its text placement and overall dimensions stay).
 - Not ported: automatic details of small features and snap features (rules 47, 48, 68-73); the engineer adds a detail view.
 - Rejected: storing the ordinates as ordinary dimensions (they would go stale and could not renumber or respace).
@@ -2836,6 +2840,9 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     drawings only) or s; intermittent, all around, field, flat, places, process number. The arrow is tied to the model
     (ADR-135). They go only on a weldment drawing.
   - **Drawing check:** no weld symbol, a fillet without a size, a piece without a material.
+- Addendum 2026-12-22 (a tube frame from live Fusion: every length, angle and profile right): pieces of the same material as
+  the whole design had no material in the cut list and were flagged with no way out, since Fusion cannot tell a chosen
+  material from the default. The cut list prints it and the drawing check asks for a look; the BOM keeps its rule.
 - Rejected: guessing that an assembly is welded from its materials; typing lengths into the cut list.
 - Tests: `tests/test_weldment.py`. Render: project files `renders/2026-12-21-weldment/`.
 - Reopen if: handbuilt-cad changes these rules, or cut lengths can be read from Fusion itself.
@@ -2993,6 +3000,14 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   every block here was compared with handbuilt-cad 0080, all units, thicknesses, cut processes and part types. Every
   value matches. The row layout now matches too: one row per number of decimals, and the sheet metal values in a column.
   New or changed blocks start in handbuilt-cad.
+- Addendum 2026-12-22 (Daniel, card Y7a): a flat part that is only cut by laser, plasma or waterjet prints the sheet metal
+  block's cut row for its process, without the bend rows. handbuilt-cad builds it first; it is copied here after that.
+- Addendum 2026-12-22 (handbuilt-cad 0081, its rule 58 table): built. The process note's laser, plasma, waterjet or punch
+  picks the cut row; the thickness is the thinnest size in the part's straight-on views, and with none known the machined
+  rows stay. A note that also names machining, or says tube, keeps the machined block; handbuilt-cad does not make those
+  two exceptions yet (handoff sent). `printed` counts as a printing word. Sheet metal and weldment blocks with no unit read
+  say UNITS NOT SET: SEE MODEL and print no length rows. All 115 block cases compared with 0081 are the same.
+  Tests: `tests/test_cut_only_block.py`.
 - Supersedes: in ADR-150, "inch drawings print rows by decimals" for 3D-printed parts only.
 - Tests: `tests/test_details_tables_tiers.py`. Render: project files `renders/2026-12-21-printed-inch-block/`.
 - Reopen if: handbuilt-cad changes rule 43 or 58.

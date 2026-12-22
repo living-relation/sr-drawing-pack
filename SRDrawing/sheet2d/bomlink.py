@@ -128,6 +128,10 @@ def refresh(doc, model_rows):
         for link in ('name', 'thumbnail', 'component'):
             if new.get(link) and row.get(link) != new.get(link):
                 row[link] = new[link]
+        if new.get('mat_default'):
+            row['mat_default'] = new['mat_default']
+        else:
+            row.pop('mat_default', None)
         if fields:
             review = row.get('review') or {}
             had = list(review.get('fields') or []) if review.get('state') == 'changed' else []

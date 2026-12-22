@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: ae447a4
+Last_Verified_SHA: 323d092
 Updated: 2026-12-22 -- Claude Code: clicking SR Drawing opens the drawing a design already has and keeps unsaved work (ADR-173); live sheet metal read passed (ADR-158)
 
 ## Current Goal
