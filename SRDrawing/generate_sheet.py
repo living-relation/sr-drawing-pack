@@ -192,6 +192,8 @@ def build_drawing(out_dir):
         doc = execute(doc, 'auto_balloons', {
             'sheet': 's1', 'components': rows, 'layout': 'square', 'skip_untargeted': bool(tips),
         })['document']
+        if tips:
+            doc = balloon_the_hidden(doc, step, rows, tips)
     doc = follow_titles(doc, model_titles(out_dir))
     doc = sign_drawn(doc)
     if step and part:
@@ -290,12 +292,36 @@ def place_part_dimensions(doc, step):
         return doc
 
 
-def balloon_tips(doc, step, view_id='v_trimetric'):
+HIDDEN_BALLOONS = 8      # the most balloons one straight-on view takes for parts the trimetric hides
+
+
+def balloon_the_hidden(doc, step, rows, tips):
+    """A part that no pixel of the trimetric shows gets its balloon on the front, right or top view, the first that shows
+    it (ADR-182). What none of them shows is left to a section or exploded view, and so is an assembly that hides more
+    parts than these views have room for (a closed cabinet)."""
+    left = [r for r in rows if r.get('component_name') and r['component_name'] not in tips]
+    if len(left) > 2 * HIDDEN_BALLOONS:
+        return doc
+    for view_id in ('v_front', 'v_right', 'v_top'):
+        if not left:
+            break
+        found = balloon_tips(doc, step, view_id, {r['component_name'] for r in left})
+        mine = [dict(r, at=found[r['component_name']]) for r in left if r['component_name'] in found][:HIDDEN_BALLOONS]
+        if not mine:
+            continue
+        doc = execute(doc, 'auto_balloons', {'sheet': 's1', 'view': view_id, 'components': mine, 'layout': 'square',
+                                             'skip_untargeted': True})['document']
+        done = {r['component_name'] for r in mine}
+        left = [r for r in left if r['component_name'] not in done]
+    return doc
+
+
+def balloon_tips(doc, step, view_id='v_trimetric', only=None):
     """{component name: {'x', 'y'}}: a leader tip on each part that shows in the trimetric view, in sheet millimetres
     (ADR-085, ADR-121). The tip sits on a drawn line of that part's own outline where it has one (handbuilt-cad
     DRAWING-RULES 24), spread at least 4 mm from the other tips where the part allows (`autodraft.choose_anchors`);
     a part with no such line keeps a point well inside its colour. A part placed more than once takes the copy that
-    shows most. {} when the view or the part picture is missing."""
+    shows most. only: just the parts with these names. {} when the view or the part picture is missing."""
     from sheet2d.annotate import scale_value
     from sheet2d.autodraft import BAL_MIN_PTS, PointGrid, choose_anchors, line_points, on_line_candidates
     from sheet2d.autodraft import view_transform
@@ -309,7 +335,7 @@ def balloon_tips(doc, step, view_id='v_trimetric'):
     if geom is None:
         return {}
     try:
-        parts = visible_parts(step, 'trimetric')
+        parts = visible_parts(step, view_id[2:])
     except Exception:  # noqa: BLE001 - no picture means the balloons are laid out as before
         return {}
     shown = resolved_view(drawing, sheet, el)
@@ -323,7 +349,7 @@ def balloon_tips(doc, step, view_id='v_trimetric'):
     cands = {}
     for part in parts or []:
         name = (part.get('name') or '').strip()
-        if not name or name in inner:
+        if not name or name in inner or (only is not None and name not in only):
             continue
         inner[name] = to_sheet(part['u'], part['v'])
         if grid is not None:

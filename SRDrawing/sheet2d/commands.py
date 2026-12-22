@@ -880,6 +880,11 @@ def _cmd_auto_balloons(doc, args):
     placements, lines = layout_balloons(
         frame, [tip for _row, tip, _i in jobs], pattern, reverse,
         _balloon_blockers(doc, sheet, view), (float(spec['width']), float(spec['height'])), magnetic, radius)
+    from .layoutcheck import caption_box
+    if not magnetic:
+        from .callouts import CLEAR, settle
+        placements = settle(placements, caption_box(doc, sheet, view), _balloon_blockers(doc, sheet, view),
+                            (float(spec['width']), float(spec['height'])), max(CLEAR, radius + 1.2))
     kept = []
     for el in sheet.get('elements') or []:
         if el.get('auto') and el.get('view') == view.get('id') and el.get('type') in ('balloon', 'magline'):
