@@ -70,10 +70,10 @@ class Session(object):
         # source. Kept when another drawing is opened, so a saved drawing of the same design refreshes (ADR-134).
         folder = (work or {}).get('folder')
         self.model_read = folder if folder and os.path.isfile(os.path.join(folder, 'occurrences.json')) else None
+        self.read_work = work if self.model_read else None
         self.bom_note = None
         self._open_doc(doc)
-        self._refresh_bom()
-        self._refresh_sheet_metal()
+        self._follow_model()
 
     # ---- state ----
     def _open_doc(self, doc):
@@ -94,6 +94,64 @@ class Session(object):
         return bool(self.undo_stack)
 
     # ---- BOM tied to the part files (ADR-134) ----
+    def _follow_model(self):
+        """What follows the Fusion read by itself when a drawing opens beside it: the title fields the model gives, the
+        BOM and the sheet metal facts. The views wait for Update views."""
+        from sheet2d.drawingfile import model_fingerprint
+        recorded = (self.source or {}).get('model_sha256')
+        if recorded and self.model_changed(bytes_only=True) and not self.model_changed():
+            # The same model exported again: the views are right as they are, and they now belong to this STEP.
+            self.source = {'step_name': os.path.basename(self.step), 'step_sha256': self._fingerprint['sha'],
+                           'model_sha256': model_fingerprint(self.step)}
+        if self.model_read and self._own_read():
+            from generate_sheet import follow_titles, model_titles
+            doc = follow_titles(self.doc, model_titles(self.model_read))
+            shown = [{k: v for k, v in d['properties'].items() if k != 'from_model'} for d in (self.doc, doc)]
+            self.doc, self.dirty = doc, self.dirty or shown[0] != shown[1]
+        self._refresh_bom()
+        self._refresh_sheet_metal()
+
+    def _take_context(self):
+        """The model and record that belong to the drawing just opened (self.path, self.doc): the Fusion read when it is
+        this design's, else the record kept beside the file (Open from vault), else none. Never another drawing's:
+        Save to vault would send that model with this drawing (ADR-170)."""
+        from srdp_lifecycle.flow import load_work
+        if not self.model_read and not self.work:
+            return                                              # started on a plain STEP or sample: nothing to mix up
+        work = self.read_work if self.model_read and self._own_read() else load_work(os.path.dirname(self.path or ''))
+        step = (work or {}).get('step')
+        self.work = work
+        self.step = step if step and os.path.isfile(step) else None
+        self._item_kind = None
+
+    def new_read(self, folder, path):
+        """SR Drawing was clicked again on this drawing's design (ADR-170): take the new Fusion read, keep the drawing with
+        its unsaved work and undo. False when this editor has another drawing open by now."""
+        from srdp_lifecycle.flow import load_work
+        work = load_work(folder)
+        same = self.path and os.path.normcase(os.path.abspath(self.path)) == os.path.normcase(os.path.abspath(path or ''))
+        if not same or not work or not os.path.isfile(os.path.join(folder, 'occurrences.json')):
+            return False
+        self.model_read, self.read_work = folder, work
+        self._take_context()
+        self._follow_model()
+        self._start_model()
+        return True
+
+    def _start_model(self):
+        self.panel.start()
+        self.explode.start()
+        self.start_features()
+
+    def _remember(self, **changes):
+        """Where this design's drawing is now, for the next click on SR Drawing (ADR-170)."""
+        from generate_sheet import design_id
+        from srdp_lifecycle import existing
+        if not self.path or not docio.is_srdrawing(self.path):
+            return
+        design = design_id(self.model_read) if self.model_read and self._own_read() else ''
+        existing.remember((self.doc.get('properties') or {}).get('pn'), design, path=os.path.abspath(self.path), **changes)
+
     def _refresh_sheet_metal(self):
         """The sheet metal facts of the Fusion read beside this drawing, when they are this part's (ADR-158): a changed
         model redraws the flat pattern sheet and asks again what to do about a model that fails the checks."""
@@ -116,8 +174,9 @@ class Session(object):
         from generate_sheet import drawing_number
         read = self.model_read
         pn = ((self.doc.get('properties') or {}).get('pn') or '').strip()
-        made_here = bool(self.path) and os.path.normcase(os.path.dirname(os.path.abspath(self.path))) == \
-            os.path.normcase(os.path.abspath(read))
+        here = os.path.normcase(os.path.abspath(self.path)) if self.path else ''
+        made_here = bool(here) and (os.path.dirname(here) == os.path.normcase(os.path.abspath(read)) or here ==
+                                    os.path.normcase(os.path.abspath((self.read_work or {}).get('drawing') or read)))
         return made_here or bool(pn and pn == drawing_number(read))
 
     def _refresh_bom(self):
@@ -128,7 +187,7 @@ class Session(object):
         read = self.model_read
         if not read or not self.doc.get('bom'):
             return None      # no model beside it, or a part drawing (no BOM, ADR-121)
-        from generate_sheet import model_bom_rows, view_step
+        from generate_sheet import model_bom_rows
         if not self._own_read():
             return None      # another design's drawing: its BOM is not this model's
         rows = model_bom_rows(read)
@@ -137,10 +196,8 @@ class Session(object):
         out = execute(self.doc, 'refresh_bom', {'components': rows})
         report = out['result']
         model = 'unknown'
-        step = view_step(read)
-        if step and (self.source or {}).get('step_sha256'):
-            from sheet2d.drawingfile import check_fingerprint
-            model = check_fingerprint({'source': self.source}, step)
+        if self.step and (self.source or {}).get('step_sha256'):
+            model = 'changed' if self.model_changed() else 'match'
         self.bom_note = {'model': model, 'added': len(report['added']), 'changed': len(report['changed']),
                          'removed': len(report['removed']), 'balloons_removed': report['balloons_removed']}
         if not report['unchanged']:
@@ -628,12 +685,11 @@ class Session(object):
             opened = docio.open_file(path)
             self.path = path
             self.source = opened['source']
+            self.doc = opened['document']
+            self._take_context()
             self._open_doc(opened['document'])
-            self._refresh_bom()
-            self._refresh_sheet_metal()
-            self.panel.start()
-            self.explode.start()
-            self.start_features()
+            self._follow_model()
+            self._start_model()
             return {'path': path}
         if name == 'export_pdf':
             # A check print from the editor always says DRAFT (Dan Z1b, ADR-139); only the vault copy is clean.
@@ -721,7 +777,22 @@ class Session(object):
         client = self.access.client if self.access is not None else self.vault_client
         if client is not None and getattr(client, 'live', lambda: True)():
             self._refresh_part_types(client)
+            self._vault_note = self._newer_in_vault(client)
         return {}
+
+    def _newer_in_vault(self, client):
+        """The line for the Save to vault window when sparkCAD's drawing is not the one this drawing came from."""
+        from srdp_lifecycle import existing, vault_client
+        pn = (self.doc.get('properties') or {}).get('pn') or ''
+        if not pn or not hasattr(client, 'find_drawing'):
+            return ''
+        try:
+            vault = client.find_drawing(pn)
+        except vault_client.VaultError:
+            return ''
+        link, _gone = existing.local(pn, '')
+        mine = vault_client.sha256_file(self.path) if self.path and os.path.isfile(self.path) else None
+        return existing.newer(link, vault, mine)
 
     def _part_types(self):
         """sparkCAD's Part type list: read this session, else the cache from the last sign-in, else the seed copy."""
@@ -810,6 +881,9 @@ class Session(object):
             raise ValueError('Not saved to the vault: %s' % e)
         except (package.PackageError, vault_client.VaultError) as e:
             raise ValueError('Not saved to the vault: %s' % e)
+        if res['upload'] is not None:
+            self._remember(vault_sha256=vault_client.sha256_file(files['drawing_source']))
+            self._vault_note = ''
         return {'vault': {'folder': res['folder'], 'message': res['message'] + note,
                           'uploaded': res['upload'] is not None}}
 
@@ -851,20 +925,19 @@ class Session(object):
         except (package.PackageError, vault_client.VaultError) as e:
             raise ValueError('Not opened from the vault: %s' % e)
         opened = docio.open_file(res['drawing'])
-        self.work = flow.load_work(res['work'])
-        self.step = res['step']
+        self.work = vault_work = flow.load_work(res['work'])
         self.path = res['drawing']
         self.out_dir = res['work']
         self.source = opened['source']
-        self._item_kind = None
+        self.doc = opened['document']
+        self._take_context()      # the design is open in Fusion: its model now, not the vault's older copy (ADR-170)
         self._open_doc(opened['document'])
-        self._refresh_bom()
-        self._refresh_sheet_metal()
-        self.panel.start()
-        self.explode.start()
-        self.start_features()
+        self._follow_model()
+        self._remember(vault_sha256=vault_client.sha256_file(self.path))
+        self._start_model()
         message = res['message']
-        if self.source.get('step_sha256') and self.source['step_sha256'] != self.work['handover'].get('step_sha256'):
+        if opened['source'].get('step_sha256') and \
+                opened['source']['step_sha256'] != vault_work['handover'].get('step_sha256'):
             message += ' Note: this drawing file records another STEP than the one saved with it.'
         if getattr(self, 'version_note', ''):
             message += ' Note: %s' % self.version_note
@@ -938,7 +1011,7 @@ class Session(object):
         printed = bool(process and PRINTED_WORDS.search(process['text'] or process['suggested']))
         return {'blocked': flow.name_problems(self.work),     # shown when the window opens, not after pressing
                 'material_warning': processnote.material_warning(self._model_record(), printed),
-                'flags': flow.flags(self.work), 'roles': [[r, package.ROLE_LABELS[r]] for r in package.CHECKLIST_ROLES
+                'flags': flow.flags(self.work) + [n for n in [getattr(self, '_vault_note', '')] if n], 'roles': [[r, package.ROLE_LABELS[r]] for r in package.CHECKLIST_ROLES
                                                           if r not in package.OUTSIDE_ROLES + ('drawing_source',)],
                 'shop_files': {'answer': self._shop_files() or '', 'choices': [list(c) for c in package.SHOP_FILES]}
                 if self._kind() == 'PRT' else None,
@@ -963,6 +1036,7 @@ class Session(object):
             out['renamed_from'] = path
         self.path = target
         self.dirty = False
+        self._remember()
         return out
 
     def _beside(self, ext):
@@ -1000,8 +1074,9 @@ class Session(object):
             box['done'].wait(120)
         return box['value'] if box['done'].is_set() else None
 
-    def model_changed(self):
-        """True when the model the editor has is not the one the views were drawn from."""
+    def model_changed(self, bytes_only=False):
+        """True when the model the editor has is not the one the views were drawn from. A STEP Fusion wrote again from an
+        unchanged model has other bytes (the time is in it) but the same geometry, so it does not count (ADR-170)."""
         recorded = (self.source or {}).get('step_sha256')
         if self.step is None or not recorded or not os.path.isfile(self.step):
             return False
@@ -1010,7 +1085,14 @@ class Session(object):
         if self._fingerprint.get('stamp') != stamp:
             from sheet2d.drawingfile import step_fingerprint
             self._fingerprint = {'stamp': stamp, 'sha': step_fingerprint(self.step)}
-        return self._fingerprint['sha'] != recorded
+        if self._fingerprint['sha'] == recorded or bytes_only:
+            return self._fingerprint['sha'] != recorded
+        if not self.source.get('model_sha256'):
+            return True
+        if 'model' not in self._fingerprint:
+            from sheet2d.drawingfile import model_fingerprint
+            self._fingerprint['model'] = model_fingerprint(self.step)
+        return self._fingerprint['model'] != self.source['model_sha256']
 
     def model_checks(self):
         """Drawing checks about the model link (ADR-135): annotations that lost their model edge, a model unit
@@ -1041,7 +1123,9 @@ class Session(object):
             return out['document'], out['result']
         result = self._edit(change)
         self.geom_undo[-1] = old
-        self.source = {'step_name': os.path.basename(self.step), 'step_sha256': result['step_sha256']}
+        from sheet2d.drawingfile import model_fingerprint
+        self.source = {'step_name': os.path.basename(self.step), 'step_sha256': result['step_sha256'],
+                       'model_sha256': model_fingerprint(self.step)}
         return result
 
     def _engine_args(self, name, a):

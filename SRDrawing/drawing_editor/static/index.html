@@ -70,6 +70,8 @@
   #dim-arc[hidden], #dim-arc label[hidden], #dim-tol-row[hidden], #dim-tol-row label[hidden] { display: none; }
   svg.sd-on { cursor: crosshair; }
   #model-changed { background: #fff3cd; border: 1px solid #c98400; border-radius: 4px; padding: 6px 8px; margin-bottom: 8px; }
+  #moved { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: rgba(250, 249, 246, .94); }
+  #moved p { margin: 0; }
   #model-changed[hidden], #dim-tools[hidden] { display: none; }
   aside { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-left: 1px solid var(--line); }
   #side-tabs { display: grid; grid-template-columns: repeat(5, 1fr); flex: none; border-bottom: 1px solid var(--line); background: #e9ebef; }
@@ -743,6 +745,7 @@
     </div>
   </form>
 </dialog>
+<div id="moved" hidden><p><strong>This drawing is open in a newer window</strong></p><p class="muted">You can close this one.</p></div>
 <div id="signin" hidden>
   <form id="signin-form">
     <h2>Sign in to sparkCAD</h2>

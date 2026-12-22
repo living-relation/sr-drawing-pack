@@ -1,0 +1,144 @@
+"""Which drawing a design already has (SPEC step 8, ADR-170): the file on this PC and the newest one in sparkCAD.
+
+Each design has one folder, <settings>/drawings/<part number, or the Fusion file's id while it has no number>/. A new
+drawing is made in it, and `link.json` in it says where the drawing was last saved, which sparkCAD copy it matches and
+which editor has it open. Looking never changes sparkCAD: nothing is checked out until Save to vault.
+"""
+import hashlib
+import json
+import os
+import urllib.request
+
+from .part_numbers import is_vault_number
+from .vault_client import VaultError, sha256_file
+
+LINK = 'link.json'
+EXTENSION = '.srdrawing'
+
+
+def root():
+    from sr_fusion_common import settings
+    return os.path.join(settings.settings_dir(), 'drawings')
+
+
+def folders(number, design_id):
+    """The design's folders, best first: by part number, then by the Fusion file. [] when it has neither."""
+    out = []
+    if is_vault_number(number or ''):
+        out.append(os.path.join(root(), number))
+    if design_id:
+        out.append(os.path.join(root(), 'design-' + hashlib.sha256(design_id.encode('utf-8')).hexdigest()[:16]))
+    return out
+
+
+def read_link(folder):
+    try:
+        with open(os.path.join(folder, LINK), encoding='utf-8') as handle:
+            data = json.load(handle)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def remember(number, design_id, **changes):
+    """Keep `changes` (path, vault_sha256, editor) in every folder of the design. A drawing that got its number after it
+    was made is then found by either."""
+    for folder in folders(number, design_id):
+        data = dict(read_link(folder), **changes)
+        os.makedirs(folder, exist_ok=True)
+        tmp = os.path.join(folder, '%s.%d.tmp' % (LINK, os.getpid()))
+        with open(tmp, 'w', encoding='utf-8', newline='\n') as handle:
+            json.dump(data, handle, indent=1)
+        os.replace(tmp, os.path.join(folder, LINK))
+
+
+def local(number, design_id):
+    """(link with a 'path' that is there, or None; the path of a drawing that is gone, or '')."""
+    gone = ''
+    for folder in folders(number, design_id):
+        link = read_link(folder)
+        path = link.get('path') or ''
+        if not path and is_vault_number(number or ''):
+            path = os.path.join(folder, number + EXTENSION)
+            if not os.path.isfile(path):
+                continue
+        if path and os.path.isfile(path):
+            return dict(link, path=path), ''
+        gone = gone or path
+    return None, gone
+
+
+def choose(number, design_id, client):
+    """{'path', 'notes'}: the drawing to open, or path None when a new one is to be made. `client` is the signed-in
+    vault client, or None. A drawing nobody worked on yet is made new. A copy from sparkCAD is used when this PC has none, or has only an unchanged older one."""
+    link, gone = local(number, design_id)
+    if link and not link.get('vault_sha256') and link.get('made_sha256') == sha256_file(link['path']):
+        link = None     # made by an earlier click and never touched: a fresh one loses nothing and is up to date
+    notes = []
+    vault = None
+    if client is not None and is_vault_number(number or '') and hasattr(client, 'find_drawing'):
+        try:
+            vault = client.find_drawing(number)
+        except VaultError as e:
+            notes.append('sparkCAD could not be asked for an existing drawing of %s (%s).' % (number, e))
+    if vault and vault.get('held_by'):
+        notes.append('%s is checked out to %s in sparkCAD: Save to vault works once it is checked in.'
+                     % (number, vault['held_by']))
+    if vault:
+        mine = sha256_file(link['path']) if link else None
+        if link is None or (mine != vault['sha256'] and mine == link.get('vault_sha256')):
+            try:
+                return {'path': _download(client, number, design_id, vault), 'notes': notes}
+            except (VaultError, OSError) as e:
+                if link is None:
+                    raise VaultError('sparkCAD has a drawing of %s, but it did not come down (%s). Click SR Drawing '
+                                     'again.' % (number, e))
+                notes.append('sparkCAD has a newer drawing of %s, but it did not come down (%s).' % (number, e))
+        elif newer(link, vault, mine):
+            notes.append(newer(link, vault, mine))
+    if link is None and gone and not vault:
+        notes.append('The drawing saved at %s is not there any more, so a new one was made.' % gone)
+    return {'path': link['path'] if link else None, 'notes': notes}
+
+
+def newer(link, vault, mine):
+    """The line shown when sparkCAD's drawing changed since this one was last the same, or ''."""
+    if not vault or vault['sha256'] in (mine, (link or {}).get('vault_sha256')):
+        return ''
+    return ('sparkCAD holds another version of this drawing (%s): Save to vault would replace it. Use Open from vault '
+            'to see it.' % (vault.get('by') or 'saved by someone else'))
+
+
+def _download(client, number, design_id, vault):
+    folder = folders(number, design_id)[0]
+    path = os.path.join(folder, os.path.basename(vault['name']))
+    os.makedirs(folder, exist_ok=True)
+    tmp = path + '.coming'
+    try:
+        client.download(vault['path'], tmp)
+        if sha256_file(tmp) != vault['sha256']:
+            raise VaultError('its SHA-256 differs')
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    remember(number, design_id, path=path, vault_sha256=vault['sha256'])
+    return path
+
+
+# ---- the editor that already has the drawing open ----
+def hand_over(link, path, folder, sign_in=None, opener=None):
+    """Give a new Fusion read to the editor that has this drawing open, so work not saved yet is kept. Returns the
+    editor's address, or None when no editor has it open."""
+    editor = (link or {}).get('editor') or {}
+    if not editor.get('port') or not editor.get('token'):
+        return None
+    url = 'http://127.0.0.1:%d/' % int(editor['port'])
+    body = json.dumps({'token': editor['token'], 'drawing': path, 'folder': folder, 'sign_in': sign_in}).encode('utf-8')
+    req = urllib.request.Request(url + 'api/new-read', body, {'Content-Type': 'application/json'})
+    opener = opener or urllib.request.build_opener(urllib.request.ProxyHandler({})).open    # never through a proxy
+    try:
+        with opener(req, timeout=300) as answer:
+            return url if json.loads(answer.read().decode('utf-8')).get('taken') else None
+    except (OSError, ValueError):
+        return None

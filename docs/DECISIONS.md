@@ -3012,3 +3012,26 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: a Rename button in the editor (it runs outside Fusion, and the STEP would already carry the old name).
 - Tests: `tests/test_rename_in_fusion.py`.
 - Reopen if: Fusion links files by name, or the suggested descriptions are mostly retyped.
+
+## ADR-170: Clicking SR Drawing opens the drawing a design already has (2026-12-22, SPEC step 8, Daniel)
+- Status: Accepted. Built: `srdp_lifecycle/existing.py`, `generate_sheet.open_existing`, `Session._take_context`,
+  `Session.new_read`, `HttpVault.find_drawing`, `/api/new-read`.
+- Context: every click made a new drawing, so edits were lost to a second file. After Open from vault the BOM followed Fusion
+  while the STEP was the vault's old copy, and Save to vault sent that pair (ADR-134 notes of 2026-12-12).
+- Decision:
+  - Each design has one drawing folder under the SR Drawing settings folder, found by part number and by the Fusion file's
+    id, so a draft is still found after it gets its number and new name. `link.json` there holds where the drawing was last
+    saved and which sparkCAD copy it matches.
+  - A click opens, in this order: the drawing already open in an editor (that editor takes the new model; unsaved work and
+    undo stay, and the older page says so), this PC's file, sparkCAD's newest one. sparkCAD's is also taken when it is newer
+    and this PC's file has no changes. When both changed, this PC's opens with a warning; nothing is thrown away.
+  - A drawing made by an earlier click that nobody saved, edited or sent is made new: it loses nothing and is up to date.
+  - The lookup (`scad_bundles`) only reads. Nothing is checked out before Save to vault.
+  - Title, material, source file and part number follow the model until the engineer types over them. The BOM follows as
+    before (ADR-134). Views wait for **Update views**, and Save to vault is refused until then.
+  - A drawing only ever goes with its own design's model: open another design's drawing and Save to vault is refused.
+  - `source.model_sha256` tells a changed model from the same model exported again (Fusion writes the time into the STEP).
+- Rejected: redrawing the views without asking (annotations can lose their geometry, so the engineer looks first); a "New or
+  existing?" question at each click (the answer is known).
+- Tests: `tests/test_existing_drawing.py`.
+- Reopen if: engineers move drawing files by hand often, or want more than one drawing per design.

@@ -348,7 +348,9 @@ def test_editor_redraws_the_flat_sheet_when_the_model_changed(tmp_path):
     ses = _beside(tmp_path, drawing(), facts(reliefs=False))
     assert ses.dirty and ses.scene()['sheet_metal']['open'] == 'mode'
     (tmp_path / 'same').mkdir()
-    assert not _beside(tmp_path / 'same', drawing(), facts()).dirty
+    followed = _beside(tmp_path / 'same', drawing(), facts()).doc       # the title block follows the file name (ADR-170)
+    (tmp_path / 'again').mkdir()
+    assert not _beside(tmp_path / 'again', followed, facts()).dirty
 
 
 @pytest.mark.parametrize('mode', ['draft', 'override', None])

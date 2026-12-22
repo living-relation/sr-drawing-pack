@@ -3459,4 +3459,12 @@ document.addEventListener('keydown', function (e) {
 });
 
 // The editor's server ends once this connection closes with the page (ADR-159).
-if (window.EventSource) window.srAlive = new EventSource('/api/alive');
+if (window.EventSource) {
+  window.srAlive = new EventSource('/api/alive');
+  // SR Drawing was clicked again in Fusion: the drawing goes on in the page that just opened (ADR-170).
+  window.srAlive.onmessage = function (e) {
+    if (e.data !== 'moved') return;
+    window.srAlive.close();
+    $('moved').hidden = false;
+  };
+}

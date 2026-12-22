@@ -183,6 +183,7 @@ def build_drawing(out_dir):
         doc = execute(doc, 'auto_balloons', {
             'sheet': 's1', 'components': rows, 'layout': 'square', 'skip_untargeted': bool(tips),
         })['document']
+    doc = follow_titles(doc, model_titles(out_dir))
     doc = sign_drawn(doc)
     if step and part:
         doc = place_part_dimensions(doc, step)
@@ -377,18 +378,72 @@ def drawing_number(out_dir):
     return number if is_vault_number(number) else ''
 
 
+def model_titles(out_dir):
+    """The title fields the model gives: {'pn', 'title', 'source', 'material' (a part drawing's)}."""
+    with open(os.path.join(out_dir, 'occurrences.json'), encoding='utf-8') as handle:
+        occurrences = json.load(handle)
+    from srdp_lifecycle.flow import load_work
+    number = drawing_number(out_dir)
+    out = {'pn': number, 'title': description_of(occurrences.get('document'), number).upper(),
+           'source': source_file_name(occurrences.get('document'))}
+    rows = model_bom_rows(out_dir, occurrences)
+    if is_part_drawing(rows, (load_work(out_dir) or {}).get('records')):
+        out['material'] = (rows[0].get('material') or '').strip() if rows else ''
+    return out
+
+
+def follow_titles(doc, titles):
+    """Title fields that still say what the model said last time follow the model (ADR-170); a field the engineer typed
+    over stays. Returns the drawing (the same one when nothing changed)."""
+    props = doc.get('properties') or {}
+    before = props.get('from_model') or {}
+    out = doc
+    for field, value in titles.items():
+        now = props.get(field) or ''
+        if value and value != now and (not now or now == before.get(field) or field in ('pn', 'source')):
+            out = execute(out, 'set_title', {'field': field, 'value': value})['document']
+    if before != titles:
+        out = dict(out, properties=dict(out['properties'], from_model=dict(titles)))
+    return out
+
+
+def design_id(out_dir):
+    path = os.path.join(out_dir, 'occurrences.json')
+    if not os.path.isfile(path):
+        return ''
+    with open(path, encoding='utf-8') as handle:
+        return json.load(handle).get('design_id') or ''
+
+
 def write_outputs(out_dir, doc):
     """(drawing file path, pdf path). The drawing is saved as its editable file, <part number>.srdrawing or
     DRAFT-<title>.srdrawing (ADR-059, ADR-075), with the fingerprint of the STEP the flow kept for the vault."""
     from sheet2d.drawingfile import file_name, write_drawing_file
     from srdp_lifecycle.flow import load_work
     props = doc.get('properties') or {}
-    path = os.path.join(out_dir, file_name(props.get('pn'), props.get('title') or 'DRAWING'))
+    from srdp_lifecycle import existing
+    from srdp_lifecycle.vault_client import sha256_file
+    homes = existing.folders(props.get('pn'), design_id(out_dir))
+    home = homes[0] if homes else out_dir       # ADR-170: a design's drawing has a lasting place of its own
+    os.makedirs(home, exist_ok=True)
+    path = os.path.join(home, file_name(props.get('pn'), props.get('title') or 'DRAWING'))
     step = ((load_work(out_dir) or {}).get('step')) or None
     write_drawing_file(path, doc, step_path=step if step and os.path.isfile(step) else None)
+    existing.remember(props.get('pn'), design_id(out_dir), path=path, vault_sha256=None, editor=None,
+                      made_sha256=sha256_file(path))
+    _belongs(out_dir, path)
     pdf_path = os.path.join(out_dir, 'sheet.pdf')
     export_pdf(DrawingDocument.from_dict(doc), pdf_path)
     return path, pdf_path
+
+
+def _belongs(out_dir, path):
+    """Note in the read's record which drawing it is for, so the editor takes the read as that drawing's own."""
+    from srdp_lifecycle.flow import load_work, write_work
+    work = load_work(out_dir)
+    if work is not None:
+        work.pop('folder', None)
+        write_work(out_dir, dict(work, drawing=path))
 
 
 def launch_editor(drawing_path, popen=None, read_folder=None):
@@ -420,8 +475,59 @@ def start_step_copy(out_dir, popen=None):
     return popen_quiet([python, script, step], popen)
 
 
+def signed_in_client():
+    """(vault client, sign-in) from what the add-in handed over; the hand-over stays for the editor. (None, None) when
+    the engineer is not signed in."""
+    from sr_fusion_common import settings
+    from srdp_lifecycle import vault_client
+    handed = vault_client.read_hand_over(dict(os.environ))
+    client = vault_client.from_settings(settings.load(vault_client.SETTINGS_NAME, vault_client.DEFAULTS),
+                                        settings.settings_dir()) if handed else None
+    if client is None:
+        return None, None
+    client.adopt(handed)
+    return client, handed
+
+
+def open_existing(out_dir, popen=None, client=None, sign_in=None):
+    """SPEC step 8 (ADR-170): the design already has a drawing, so open that one with this Fusion read beside it. An
+    editor that has it open takes the read itself, unsaved work and all. None when there is no drawing yet."""
+    from srdp_lifecycle import existing
+    number, design = drawing_number(out_dir), design_id(out_dir)
+    link, _gone = existing.local(number, design)
+    path, url = (link or {}).get('path'), None
+    if path:                                    # first: a newer copy must not land under an open editor's unsaved work
+        _belongs(out_dir, path)
+        url = existing.hand_over(link, path, out_dir, sign_in)
+    if not url:
+        found = existing.choose(number, design, client)
+        for text in found['notes']:
+            note_problem(out_dir, text)
+        path = found['path']
+        if not path:
+            return None
+        _belongs(out_dir, path)
+    if url:
+        from drawing_editor import window
+        window.open_page(url, window.load_mode())
+    editor = None if url else launch_editor(path, popen, read_folder=out_dir)
+    start_step_copy(out_dir, popen)
+    return {'drawing': path, 'pdf': None, 'editor': editor, 'existing': True, 'project': ''}
+
+
 def generate(out_dir, open_editor=False, popen=None):
-    """Write the drawing file and sheet.pdf. Open the editor when asked, and start the AP242 copy. Do not wait."""
+    """Open the design's drawing when it has one, else make it: write the drawing file and sheet.pdf, open the editor
+    when asked, and start the AP242 copy. Do not wait."""
+    if open_editor:
+        from srdp_lifecycle.vault_client import VaultError
+        client, sign_in = signed_in_client()
+        try:
+            opened = open_existing(out_dir, popen, client, sign_in)
+        except VaultError as e:
+            note_problem(out_dir, str(e))       # shown in the editor; the new drawing is not the one in sparkCAD
+            opened = None
+        if opened:
+            return opened
     doc = build_drawing(out_dir)
     path, pdf_path = write_outputs(out_dir, doc)
     editor = launch_editor(path, popen, read_folder=out_dir) if open_editor else None

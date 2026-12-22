@@ -1,0 +1,334 @@
+"""SPEC step 8 (ADR-170): clicking SR Drawing on a design that already has a drawing opens that drawing with the new
+model beside it, instead of making a new one. Unsaved work is kept, and Save to vault never pairs two models."""
+import json
+import os
+import threading
+import urllib.request
+
+import pytest
+
+import test_drawing_job as tdj
+from fake_vault import FakeVault
+from srdp_lifecycle import existing, flow, vault_client
+
+
+def _plate(path, hole_x, stamp='1', length=100):
+    """A plate with one hole at hole_x, as Fusion would export it: `stamp` changes only the header and a name."""
+    pytest.importorskip('OCP')
+    pytest.importorskip('vtk')
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
+    from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+    box = BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), gp_Pnt(length, 40, 10)).Shape()
+    pin = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(hole_x, 20, -1), gp_Dir(0, 0, 1)), 5.0, 12.0).Shape()
+    writer = STEPControl_Writer()
+    writer.Transfer(BRepAlgoAPI_Cut(box, pin).Shape(), STEPControl_AsIs)
+    assert writer.Write(path) == 1
+    with open(path, encoding='utf-8') as f:
+        text = f.read()
+    head, data = text.split('DATA;', 1)
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(head.replace("ENDSEC;", '/* %s */ENDSEC;' % stamp) + 'DATA;'
+                + data.replace("Open CASCADE", 'Plate v%s' % stamp))
+    return path
+
+
+class Side(tdj.Side):
+    """One saved Fusion design, a single part."""
+
+    def __init__(self, tmp, hole_x=30, stamp='1', number='PRT-0001', name='Plate', client=None, design='urn:plate'):
+        tdj.Side.__init__(self, tmp, client=client)
+        self.hole_x, self.stamp, self.number, self.name, self.design = hole_x, stamp, number, name, design
+        self.reader = self
+
+    def list_step(self, out_dir):
+        with open(os.path.join(out_dir, 'occurrences.json'), 'w', encoding='utf-8') as f:
+            json.dump({'document': ('%s %s' % (self.number, self.name)).strip(), 'design_id': self.design,
+                       'length_units': 'mm', 'bodies': [{'key': 'a', 'name': self.name}],
+                       'placements': [{'key': 'a', 'occ': ''}]}, f)
+        return {'seconds': 0.1}
+
+    def records(self):
+        return [dict(id='r', name=('%s %s' % (self.number, self.name.upper())).strip(), part_number=self.number,
+                     description=self.name.upper(), material='Steel', material_soft=False, is_root=True,
+                     has_children=False, source_override='', kind_override='')]
+
+    def export_step(self, path):
+        return _plate(path, self.hole_x, self.stamp)
+
+    def write_sidecar(self, step_path):
+        bom = os.path.splitext(step_path)[0] + '.bom.json'
+        with open(bom, 'w', encoding='utf-8') as f:
+            json.dump({'components': []}, f)
+        return bom
+
+
+class Started(object):
+    """Popen stand-in: keeps the command lines."""
+
+    def __init__(self):
+        self.argv = []
+
+    def __call__(self, argv, **_kw):
+        self.argv.append(argv)
+        return self
+
+
+def _click(tmp_path, folder, client=None, monkeypatch=None, **side):
+    """One click on SR Drawing. Returns (the result, the read folder)."""
+    import generate_sheet
+    work = str(tmp_path / folder)
+    tdj._run(work, Side(tmp_path, **side))
+    if monkeypatch is not None:
+        monkeypatch.setattr(generate_sheet, 'signed_in_client', lambda: (client, None))
+    return generate_sheet.generate(work, open_editor=True, popen=Started()), work
+
+
+def _editor(result, work):
+    from drawing_editor import docio
+    from drawing_editor.session import Session
+    opened = docio.open_file(result['drawing'])
+    data = flow.load_work(work)
+    return Session(opened['document'], path=result['drawing'], step=data['step'], source=opened['source'], work=data)
+
+
+def _note(ses, text='KEEP ME'):
+    ses.command('place_text_note', {'text': text, 'x': 300, 'y': 200})
+
+
+def _save(result, work):
+    ses = _editor(result, work)
+    _note(ses)
+    ses.command('save')
+
+
+def _texts(doc):
+    return json.dumps(doc)
+
+
+def _hole_x(ses):
+    from sheet2d.viewsheet import view_geometry
+    top = next(e for e in ses.doc['sheets'][0]['elements'] if e.get('label') == 'TOP')
+    geom = view_geometry(top['geom'])
+    ring = next(ln for ln in geom['lines'] if ln['kind'] == 'circle')
+    return round(ring['c'][0] - geom['extent'][0], 1)
+
+
+def test_the_second_click_opens_the_same_drawing_and_update_views_brings_the_new_model_in(tmp_path):
+    first, work = _click(tmp_path, 'one')
+    ses = _editor(first, work)
+    assert not ses.model_changed() and _hole_x(ses) == 30.0
+    _note(ses)
+    ses.command('save')
+
+    second, work2 = _click(tmp_path, 'two', hole_x=60, stamp='2')
+    assert second.get('existing') and second['drawing'] == first['drawing']
+    ses = _editor(second, work2)
+    assert 'KEEP ME' in _texts(ses.doc)
+    assert ses.model_changed() and _hole_x(ses) == 30.0           # asked, not done behind the engineer's back
+    with pytest.raises(ValueError, match='Update views'):
+        ses.command('save_to_vault', {})
+    ses.command('update_views')
+    assert not ses.model_changed() and _hole_x(ses) == 60.0 and 'KEEP ME' in _texts(ses.doc)
+
+
+def test_a_drawing_nobody_touched_is_made_new_from_the_model(tmp_path):
+    first, _work = _click(tmp_path, 'one')
+    second, work2 = _click(tmp_path, 'two', hole_x=60, stamp='2')
+    assert not second.get('existing') and second['drawing'] == first['drawing']
+    ses = _editor(second, work2)
+    assert not ses.model_changed() and _hole_x(ses) == 60.0
+
+
+def test_the_same_model_exported_again_does_not_ask_for_new_views(tmp_path):
+    first, work = _click(tmp_path, 'one')
+    _save(first, work)
+    second, work2 = _click(tmp_path, 'two', stamp='2')
+    ses = _editor(second, work2)
+    step = flow.load_work(work2)['step']
+    assert not ses.model_changed()
+    assert ses.source['step_sha256'] == vault_client.sha256_file(step)     # Save to vault sends this STEP
+
+
+def test_a_draft_is_found_again_after_it_got_its_number_and_a_new_name(tmp_path):
+    first, work = _click(tmp_path, 'one', number='')
+    _save(first, work)
+    assert os.path.basename(first['drawing']) == 'DRAFT-PLATE.srdrawing'
+    second, work2 = _click(tmp_path, 'two', number='PRT-0001', name='Base Plate')
+    assert second['drawing'] == first['drawing']
+    ses = _editor(second, work2)
+    props = ses.doc['properties']
+    assert (props['pn'], props['title'], props['source']) == ('PRT-0001', 'BASE PLATE', 'PRT-0001 Base Plate.f3d')
+    saved = ses.command('save')
+    assert os.path.basename(saved['path']) == 'PRT-0001.srdrawing'
+    assert _click(tmp_path, 'three', number='PRT-0001')[0]['drawing'] == saved['path']
+
+
+def test_a_title_the_engineer_typed_stays(tmp_path):
+    first, work = _click(tmp_path, 'one')
+    ses = _editor(first, work)
+    ses.doc['properties']['title'] = 'MY OWN WORDS'
+    ses.command('save')
+    second, work2 = _click(tmp_path, 'two', name='Other')
+    assert _editor(second, work2).doc['properties']['title'] == 'MY OWN WORDS'
+
+
+def test_another_design_and_an_unsaved_one_get_their_own_drawing(tmp_path):
+    first, _w = _click(tmp_path, 'one')
+    other, _w = _click(tmp_path, 'two', number='PRT-0002', design='urn:other')
+    assert not other.get('existing') and other['drawing'] != first['drawing']
+    a, _w = _click(tmp_path, 'three', number='', design='')
+    b, _w = _click(tmp_path, 'four', number='', design='')
+    assert not b.get('existing') and a['drawing'] != b['drawing']
+
+
+def test_a_drawing_that_was_moved_away_is_said_plainly(tmp_path):
+    first, work = _click(tmp_path, 'one')
+    ses = _editor(first, work)
+    away = str(tmp_path / 'away.srdrawing')
+    ses.command('save', {'path': away})
+    os.remove(away)
+    again, work2 = _click(tmp_path, 'two')
+    assert not again.get('existing')
+    assert any('is not there any more' in f for f in flow.flags(flow.load_work(work2)))
+
+
+# ---- the vault ----
+def _vault(tmp_path):
+    fake = FakeVault(str(tmp_path / 'fv'))
+    state = fake._load()
+    state['issued']['PRT-0001'] = {'kind': 'PRT', 'by': 'dan', 'at': ''}
+    fake._save(state)
+    return fake
+
+
+def _forget():
+    import shutil
+    shutil.rmtree(existing.root())
+
+
+def test_a_pc_without_the_drawing_gets_it_from_sparkcad_and_nothing_is_checked_out(tmp_path, monkeypatch):
+    fake = _vault(tmp_path)
+    first, work = _click(tmp_path, 'one', fake, monkeypatch)
+    ses = _editor(first, work)
+    ses.vault_client = fake
+    _note(ses)
+    assert ses.command('save_to_vault', {})['vault']['uploaded']
+    _forget()                                                         # another PC
+    second, work2 = _click(tmp_path, 'two', fake, monkeypatch, hole_x=45, stamp='2')
+    assert second.get('existing') and not fake._load().get('checked_out')
+    ses = _editor(second, work2)
+    ses.vault_client = fake
+    assert 'KEEP ME' in _texts(ses.doc) and ses.model_changed()
+    ses.command('update_views')
+    sent = ses.command('save_to_vault', {})['vault']
+    record = json.load(open(os.path.join(sent['folder'], 'PRT-0001' + vault_client.HANDOVER_SUFFIX), encoding='utf-8'))
+    assert record['step_sha256'] == vault_client.sha256_file(flow.load_work(work2)['step'])
+
+
+def test_a_newer_drawing_in_sparkcad_wins_only_over_an_unchanged_one_here(tmp_path, monkeypatch):
+    fake = _vault(tmp_path)
+    first, work = _click(tmp_path, 'one', fake, monkeypatch)
+    ses = _editor(first, work)
+    ses.vault_client = fake
+    ses.command('save_to_vault', {})
+    link = existing.read_link(existing.folders('PRT-0001', '')[0])
+
+    _forget()                                                         # a colleague saves a newer one from their PC
+    other, work2 = _click(tmp_path, 'two', fake, monkeypatch)
+    ann = _editor(other, work2)
+    ann.vault_client = fake
+    _note(ann, 'FROM ANN')
+    ann.command('save_to_vault', {})
+    newer = open(other['drawing'], 'rb').read()
+
+    _forget()                                                         # back here, nothing changed since
+    ses._save(first['drawing'])
+    existing.remember('PRT-0001', 'urn:plate', **dict(link, path=first['drawing'],
+                                                      vault_sha256=vault_client.sha256_file(first['drawing'])))
+    got, _w = _click(tmp_path, 'three', fake, monkeypatch)
+    assert open(got['drawing'], 'rb').read() == newer
+
+    existing.remember('PRT-0001', 'urn:plate', vault_sha256='an older one')     # both changed: never thrown away
+    mine = _editor(got, _w)
+    _note(mine, 'MINE')
+    mine.command('save')
+    kept, work4 = _click(tmp_path, 'four', fake, monkeypatch)
+    ses = _editor(kept, work4)
+    assert 'MINE' in _texts(ses.doc)
+    assert any('another version of this drawing (saved by Ann)' in f for f in flow.flags(flow.load_work(work4)))
+
+
+def test_open_from_vault_beside_the_open_design_uses_that_model(tmp_path, monkeypatch):
+    """BACKLOG 2026-12-12: the BOM followed Fusion while the STEP was the vault's older copy, and Save sent both."""
+    fake = _vault(tmp_path)
+    first, work = _click(tmp_path, 'one', fake, monkeypatch)
+    ses = _editor(first, work)
+    ses.vault_client = fake
+    ses.command('save_to_vault', {})
+    second, work2 = _click(tmp_path, 'two', fake, monkeypatch, hole_x=60, stamp='2')
+    ses = _editor(second, work2)
+    ses.vault_client = fake
+    monkeypatch.setattr(ses, '_start_model', lambda: None)
+    ses.command('open_from_vault', {'part_number': 'PRT-0001'})
+    assert ses.step == flow.load_work(work2)['step'] and ses.model_changed()
+    with pytest.raises(ValueError, match='Update views'):
+        ses.command('save_to_vault', {})
+
+
+def test_a_drawing_of_another_design_never_goes_out_with_this_model(tmp_path, monkeypatch):
+    other, _w = _click(tmp_path, 'other', number='PRT-0002', design='urn:other')
+    first, work = _click(tmp_path, 'one')
+    ses = _editor(first, work)
+    monkeypatch.setattr(ses, '_start_model', lambda: None)
+    ses.command('open', {'path': other['drawing']})
+    assert ses.step is None and ses.vault_panel() is None
+    with pytest.raises(ValueError, match='click SR Drawing'):
+        ses.command('save_to_vault', {})
+    ses.command('open', {'path': first['drawing']})
+    assert ses.step == flow.load_work(work)['step']
+
+
+# ---- the drawing is still open in an editor ----
+def test_the_open_editor_takes_the_new_read_and_keeps_unsaved_work(tmp_path, monkeypatch):
+    from drawing_editor import server, window
+    first, work = _click(tmp_path, 'one')
+    ses = _editor(first, work)
+    monkeypatch.setattr(ses, '_start_model', lambda: None)
+    httpd = server.make_server(ses, 0, token='secret')
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    pages = []
+    monkeypatch.setattr(window, 'open_page', lambda url, mode: pages.append(url))
+    try:
+        port = httpd.server_address[1]
+        ses._remember(editor={'port': port, 'token': 'secret'})
+        _note(ses, 'NOT SAVED YET')
+        second, work2 = _click(tmp_path, 'two', hole_x=60, stamp='2')
+        assert second['editor'] is None and pages == ['http://127.0.0.1:%d/' % port]
+        assert 'NOT SAVED YET' in _texts(ses.doc) and ses.dirty and ses.can_undo()
+        assert ses.model_changed() and ses.step == flow.load_work(work2)['step'] and httpd.page.moved == 1
+
+        body = json.dumps({'token': 'guess', 'drawing': first['drawing'], 'folder': work}).encode()
+        with pytest.raises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:%d/api/new-read' % port, body))
+        assert e.value.code == 403 and ses.step == flow.load_work(work2)['step']
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+    ses.command('save')
+    third, _w = _click(tmp_path, 'three')                             # that editor is closed: a new one opens the file
+    assert third['editor'] is not None and third['drawing'] == first['drawing']
+
+
+def test_the_model_panel_never_reuses_lines_of_the_old_model(tmp_path):
+    first, work = _click(tmp_path, 'one')
+    ses = _editor(first, work)
+    names = ['front', 'top']
+    ses.command('save')
+    _note(ses)
+    ses.command('save')
+    assert set(ses.panel._reuse(ses.doc, names, ses.panel.wanted_display(ses.doc))) == set(names)
+    second, work2 = _click(tmp_path, 'two', hole_x=60, stamp='2')
+    ses = _editor(second, work2)
+    assert ses.panel._reuse(ses.doc, names, ses.panel.wanted_display(ses.doc)) == {}
