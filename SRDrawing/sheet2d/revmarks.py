@@ -331,8 +331,9 @@ def draft_letters(doc):
 
 
 def vault_copy(doc_dict):
-    """The drawing as the vault's PDF prints it: a draft rev-log date is blank, for the approval date stamp."""
-    out = dict(doc_dict)
+    """The drawing as the vault's PDF prints it: a draft rev-log date is blank, for the approval date stamp, and so is
+    REV: only the vault knows whether it releases as A or A.01 (ADR-011, ADR-126), and it stamps a blank box only."""
+    out = dict(doc_dict, properties=dict(doc_dict.get('properties') or {}, rev=''))
     out['revlog'] = [dict(r, date='') if r.get('draft') else dict(r) for r in doc_dict.get('revlog') or []]
     return out
 

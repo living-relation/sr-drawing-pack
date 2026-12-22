@@ -3340,6 +3340,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - A model that changed with no new rev is still saved; the answer says to click New rev before Submit.
   - Save to vault asks the open sheet metal questions first, then opens its window.
   - Messages from the vault say what to do next, in plain words.
+  - The PDF for the vault leaves REV blank on every sheet, as ADR-011 and ADR-126 say, and sparkCAD stamps it. Since the
+    first save writes rev A by itself (ADR-179) the letter was printed, so the A.01 release still read REV A.
 - When sparkCAD cannot be asked, nothing is blocked: it checks again at Submit.
 - Rejected: changing the fingerprint in sparkCAD (it would have to read STEP files; every stored one would need it).
 - Tests: `tests/test_same_model_keeps_letter.py`.
