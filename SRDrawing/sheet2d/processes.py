@@ -25,6 +25,7 @@ PROCESSES = {
     'printed': ('printed', r'3D[\s-]?PRINT(?:ED|ING)?|PA[\s-]?12|PRINTED'),
     'turn': ('machined', r'TURN(?:ED|ING)?|LATHE'),
     'mill': ('machined', r'(?:CNC[\s-]?)?MILL(?:ED|ING)?|MULTI[\s-]?AXIS|[345][\s-]?AXIS|MACHIN(?:ED|ING)|CNC'),
+    'saw': ('machined', r'SAW(?:N|ED|ING)?(?:[\s-]?CUT)?'),
     'generic': ('generic', r'GENERIC|ASSEMBL(?:Y|IES)'),
 }
 _WORDS = re.compile(r'(?<![A-Za-z0-9])(?:%s)(?![A-Za-z0-9])' % '|'.join(
@@ -77,7 +78,7 @@ TOL_STD = {     # mm: (X, X.X, X.XX)
 # goes beside its own dimension, never in the block.
 TOL_CLASS = {
     'generic': 'ISO 2768-m',            # assemblies and anything that names no process
-    'mill': 'ISO 2768-m', 'turn': 'ISO 2768-m',
+    'mill': 'ISO 2768-m', 'turn': 'ISO 2768-m', 'saw': 'ISO 2768-m',
     'router': 'ISO 2768-m', 'laser': 'ISO 2768-m', 'co2_laser': 'ISO 2768-m', 'punch': 'ISO 2768-m', 'pcb': 'ISO 2768-m',
     'waterjet': 'ISO 2768-c', 'press_brake': 'ISO 2768-c',
     'mjf': 'ISO 2768-c', 'sls': 'ISO 2768-c', 'sla': 'ISO 2768-c', 'printed': 'ISO 2768-c',

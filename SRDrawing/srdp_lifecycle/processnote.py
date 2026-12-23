@@ -29,6 +29,7 @@ PROCESS_WORDS = (
     ('5-AXIS MACHINED', re.compile(r'\b5[ -]?axis\b(?:[ -](?:CNC|machined|milled))*', _I)),
     ('CNC MACHINED', re.compile(r'\b(?:CNC[ -])?(?:machined|milled)\b', _I)),
     ('CNC TURNED', re.compile(r'\b(?:CNC[ -])?turned\b', _I)),
+    ('SAW CUT', re.compile(r'\bsaw[ -]?cut\b|\bsawn\b', _I)),
     ('INJECTION MOLDED', re.compile(r'\binjection[ -]mou?lded\b', _I)),
 )
 PRINT_MATERIALS = (
@@ -68,6 +69,7 @@ def _print_material(record):
 
 # What the first-drawing question offers (ADR-221): the note's words and the label. Any other process is typed.
 CHOICES = (('CNC MILLED', 'Machined: milled'), ('CNC TURNED', 'Machined: turned'),
+           ('SAW CUT', 'Machined: sawn and drilled'),
            ('3D PRINTED, FDM', '3D printed: FDM'), ('3D PRINTED, MJF', '3D printed: MJF'),
            ('3D PRINTED, SLS', '3D printed: SLS'), ('3D PRINTED, SLA', '3D printed: SLA'),
            ('LASER CUT', 'Cut only: laser'), ('WATERJET CUT', 'Cut only: waterjet'), ('PLASMA CUT', 'Cut only: plasma'),

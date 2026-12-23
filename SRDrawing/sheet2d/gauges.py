@@ -14,6 +14,10 @@ owner's template of 2026-12-21). Every number here is handbuilt-cad's; where eac
   look up that radius; minimum flange 4t. No limit tied to one shop's tooling (the owner, 2026-12-21).
 - Bend allowance = pi/180 A (R + K t); bend deduction = 2 tan(A/2)(R + t) - allowance.
 
+- Copper C110: UNS C11000 is listed by ASTM B187/B187M (bar) and ASTM B152/B152M (sheet). handbuilt-cad read no size,
+  thickness tolerance, inside radius or K for it, so all of them come from the model and none is printed as stock.
+- Flat bar (ADR-239, rule 75): thickness x width from the model, no gauge, no die, no stock tolerance.
+
 Plain Python; lengths are model millimetres unless a name ends in _in.
 """
 import math
@@ -52,11 +56,15 @@ MATERIALS = {
                    label='Aluminum 6061-T6 (flat parts; bends may crack)',
                    bend_warning='6061-T6 cracks on tight bends: confirm the inside radius with the supplier, or use '
                                 '5052-H32'),
+    'copper': dict(name='COPPER C110', spec='UNS C11000, ASTM B152', bar_spec='UNS C11000, ASTM B187', k=None, ri_v=None,
+                   table=[], label='Copper C110, bar or sheet'),
 }
-CUT_PROCESSES = {'laser': .005, 'punch': .005, 'waterjet': .010, 'plasma': .030,    # cut-feature tolerance, inches
-                 'co2_laser': .005, 'router': .005}
+# How the blank is cut (rule 77); the tolerance rows each takes are processes.TOL_CLASS. A sawn blank is bar unless the
+# engineer says sheet.
+CUT_PROCESSES = ('laser', 'punch', 'waterjet', 'plasma', 'co2_laser', 'router', 'saw', 'machined')
 CUT_LABELS = {'laser': 'Laser', 'punch': 'Punch', 'waterjet': 'Waterjet', 'plasma': 'Plasma',
-              'co2_laser': 'CO2 laser', 'router': 'CNC router'}
+              'co2_laser': 'CO2 laser', 'router': 'CNC router', 'saw': 'Sawn to length and drilled',
+              'machined': 'Machined'}
 STOCK_IN = ((48, 96), (48, 120), (60, 120))
 STOCK_MM = ((1000, 2000), (1250, 2500), (1500, 3000))
 MODEL_SLOP_IN = .0005           # rounding allowed on a thickness read from a model
@@ -77,6 +85,9 @@ def _material_of(raw):
     if 'alum' in t or 'al' in words:
         grades = [w[:4] for w in words if w[:4].isdigit()]
         return 'al6061' if '6061' in grades else 'aluminum' if not grades or '5052' in grades else '?'
+    if 'copper' in words or 'cu' in words or 'c110' in words or 'c11000' in words:
+        grades = [w for w in words if len(w) in (4, 6) and w[0] == 'c' and w[1:].isdigit()]
+        return 'copper' if 'alloy' not in words and all(g in ('c110', 'c11000') for g in grades) else '?'
     if 'cold rolled' in t or 'crs' in words or 'cr' in words or 'a1008' in words:
         return 'steel_cr'
     if 'hot rolled' in t or 'hrpo' in words or 'hr' in words or 'hrs' in words or 'a1011' in words:
@@ -104,10 +115,10 @@ def _row(mk, name, t, tol):
     m = MATERIALS[mk]
     v_mm = min(V_DIES_MM, key=lambda v: abs(v - 8 * t * IN))
     v = v_mm / IN
-    ri = round(m['ri_v'] * v, 3)
+    ri = None if m['ri_v'] is None else round(m['ri_v'] * v, 3)      # None: only the model says (copper)
     flange = round(4 * t, 3)
     return dict(material=mk, name=name, t=t, tol=tol, t_mm=t * IN, v_die=round(v, 3), v_die_mm=v_mm,
-                ri=ri, ri_mm=ri * IN, min_flange=flange, min_flange_mm=flange * IN, k=m['k'])
+                ri=ri, ri_mm=None if ri is None else ri * IN, min_flange=flange, min_flange_mm=flange * IN, k=m['k'])
 
 
 def gauges(material):
@@ -138,6 +149,22 @@ def nonstandard_row(material, t_mm):
     return r
 
 
+def bar_row(material, t_mm, width_mm, along='x'):
+    """A row for flat bar: its size from the model, no gauge, no die and no stock tolerance. along: the axis of the
+    placed blank the bar's length runs. spec: the metal's bar spec, or '' when none is known, never its sheet spec."""
+    r = _row(material, 'BAR', t_mm / IN, None)
+    r.update(bar=True, width_mm=float(width_mm), along=along, v_die=None, v_die_mm=None, ri=None, ri_mm=None,
+             spec=MATERIALS[material].get('bar_spec') or '')
+    return r
+
+
+def bar_size(t_mm, width_mm, units):
+    """'3.00 x 15.00' (mm) or '.125 x 1.500' (inch): thickness x width."""
+    def v(x):
+        return '%.2f' % x if units_of(units) == 'mm' else tol_text(round(x / IN, 3), 'in')
+    return '%s x %s' % (v(t_mm), v(width_mm))
+
+
 def tol_text(v_in, units):
     """A tolerance or thickness given in inches, printed in the drawing's units."""
     if units_of(units) == 'mm':
@@ -155,14 +182,18 @@ def _thickness(r, units):
 
 
 def material_line(r, units, override=False):
-    """The MATERIAL box, two lines: gauge, thickness with its tolerance as stock, metal; then the spec. override: drawn
-    as modeled, so no tolerance and no standard."""
+    """The MATERIAL box, two lines: gauge, thickness with its tolerance as stock, metal; then the spec. Flat bar: its
+    size and metal, then FLAT BAR and the bar's own spec (rule 76). override: drawn as modeled, so no tolerance and no
+    standard."""
     m = MATERIALS[r['material']]
+    if r.get('bar'):
+        head = '%s %s' % (bar_size(r['t_mm'], r['width_mm'], units), m['name'])
+        return head + ' FLAT BAR' if override else head + '\nFLAT BAR' + (', ' + r['spec'] if r['spec'] else '')
     if r.get('nonstandard'):
         t = '%.2f' % r['t_mm'] if units_of(units) == 'mm' else tol_text(round(r['t'], 4), 'in')
         if override:
             return '(%s) %s, AS MODELED' % (t, m['name'])
-        return '(%s) %s, NONSTANDARD\n%s' % (t, m['name'], m['spec'])
+        return '(%s) %s%s\n%s' % (t, m['name'], ', NONSTANDARD' if m['table'] else '', m['spec'])
     if m['table'] is ALUMINUM:
         t = '%.2f' % r['t_mm'] if units_of(units) == 'mm' else r['name']
         return '%s %s' % (m['name'], t) if override else \

@@ -123,9 +123,9 @@ def default_template(size='B', continuation=False):
 # Sheets 2 and on: (id, field, label, width in mm). 270 mm in all, the width of the tolerance and title blocks together.
 CONTINUATION_H = 10.0
 CONTINUATION_COLS = (
-    ('sheet1', 'sheet1', 'UNLESS OTHERWISE SPECIFIED', 92.0), ('logo', 'logo', 'COMPANY', 46.0),
+    ('sheet1', 'sheet1', 'UNLESS OTHERWISE SPECIFIED', 86.0), ('logo', 'logo', 'COMPANY', 46.0),
     ('pn', 'pn', 'PART / DWG NO.', 50.0), ('rev', 'rev', 'REV', 14.0), ('size', 'size_letter', 'SIZE', 12.0),
-    ('scale', 'scale', 'SCALE', 18.0), ('units', 'units', 'UNITS', 16.0), ('sheet', 'sheet', 'SHEET', 22.0),
+    ('scale', 'scale', 'SCALE', 24.0), ('units', 'units', 'UNITS', 16.0), ('sheet', 'sheet', 'SHEET', 22.0),
 )
 
 
@@ -452,6 +452,9 @@ TITLE_H = 4.6    # ... except the drawing title, which is larger (3.6 when it is
 SOURCE_H = 2.2   # ... and the source file name, which is smaller.
 
 
+CELL_PAD = 2.0   # a value keeps 1 mm clear of each side of its box (ADR-241, handbuilt-cad `dwg.CELL_PAD`)
+
+
 def value_size(field, value=''):
     """The size a title-block value is drawn at before it is shrunk to fit its box."""
     if field == 'title':
@@ -476,11 +479,7 @@ def value_place(w, h, value, preferred, bold=False):
     if ceiling - floor < 1.5:
         return None
     size = min(float(preferred), (ceiling - floor) * 0.85)
-    limit = max(4.0, float(w) - 2.0)
-    for _ in range(8):
-        if text_width_mm(text, size, bold) <= limit or size <= 1.5:
-            break
-        size *= 0.85
+    size = min(size, size * (float(w) - CELL_PAD) / max(text_width_mm(text, size, bold), 1e-6))
     half = size / 2.0
     cy = (floor + ceiling) / 2.0
     if cy + half > ceiling:
@@ -491,6 +490,38 @@ def value_place(w, h, value, preferred, bold=False):
 
 
 MATERIAL_2_H = 2.2      # mm: two lines of MATERIAL (handbuilt-cad `dwg.MAT2_H`, DRAWING-RULES 43, 76)
+
+
+def two_line_place(w, h, lines):
+    """{'size', 'y'}: two lines of MATERIAL in their box: inside its width and height, and clear of the MATERIAL label
+    when the top line is long enough to reach it (handbuilt-cad `dwg._on_label`)."""
+    from .font import text_width_mm
+    y = 1.0 if lines[1].startswith('(') else 0.6      # brackets hang below the line of text
+    size, block = _two_line_size(lines, w), 2.6 + 0.15     # two lines 1.6 x the height apart, and room for marks
+    size = min(size, (float(h) - 0.6 - y) / block)
+    left, bottom, label_w, _lh = label_rect(w, h, 'MATERIAL')
+    if (float(w) - text_width_mm(lines[0], size)) / 2.0 < left + label_w + 0.5:
+        size = min(size, (bottom - 0.3 - y) / block)
+    return {'size': size, 'y': y}
+
+
+def box_problems(template, info, sheet_no=1, n_sheets=1):
+    """What does not fit its own title block or strip box: a label wider than it, or a value with no room under its
+    label. Every other value is shrunk to fit, so only a changed format can do this (handbuilt-cad
+    `dwg.cell_problems`, DRAWING-RULES 13a)."""
+    from .font import text_width_mm
+    info, out = _with_date_box(template, info), []
+    for box in template.get('boxes') or []:
+        field, label = box.get('field'), box.get('label') or ''
+        w, h = float(box['w']), float(box['h'])
+        if field in ('angle', 'tol') or (field == 'logo' and template.get('logo')):
+            continue
+        if text_width_mm(label, LABEL_H) > w - 1.0 + 0.05:
+            out.append('the label %s is wider than its box' % label)
+        value = field_text(field, info, sheet_no, n_sheets, box.get('text') or '')
+        if value.strip() and value_place(w, h, value, VALUE_H) is None:
+            out.append('%s does not fit under its label' % (label or value))
+    return out
 
 
 def _two_line_size(lines, w):
@@ -606,9 +637,8 @@ def draw_template(sheet, template, info, sheet_no, n_sheets):
             two = material_lines(value, w, h, preferred)
             value = two[0]
         if field == 'material' and len(two) > 1:    # sheet metal: gauge line, then the spec (ADR-158)
-            size = _two_line_size(two, w)
-            lift = 1.0 if two[1].startswith('(') else 0.6      # brackets hang below the line of text
-            sheet.txt(x + w / 2, y + lift, '\n'.join(two[:2]), h=size, va='bottom')
+            put = two_line_place(w, h, two)
+            sheet.txt(x + w / 2, y + put['y'], '\n'.join(two[:2]), h=put['size'], va='bottom')
             continue
         place = value_place(w, h, value, preferred, bold)
         if place:

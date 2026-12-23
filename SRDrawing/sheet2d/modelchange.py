@@ -131,6 +131,8 @@ def refresh_hole_notes(doc, step, features=None):
         from vieweng.features3d import model_features
         features = model_features(step)
     from .tapped import with_threads
+    from .tapsymbol import mark_open
+    mark_open(doc.properties, features)
     features = with_threads(features, doc.properties)
     changed = []
     views = A.views_of(doc)

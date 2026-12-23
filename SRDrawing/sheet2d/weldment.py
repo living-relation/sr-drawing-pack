@@ -12,7 +12,7 @@ Ported from handbuilt-cad `drawing/sheetmetal.py` at 9eaa315 (credit: handbuilt-
 import math
 import re
 
-from .canvas import _arrow
+from .canvas import leader
 from .features import num
 from .font import text_width_mm
 from .annotate import units_key
@@ -397,10 +397,8 @@ def draw_symbol(sh, el, props):
     direction, xm, xe, (a, b, length, tail) = _frame(el, props)
     if el.get('ax') is not None:
         ax, ay = float(el['ax']), float(el['ay'])
-        d = math.hypot(ax - x, ay - y)
-        if d > 0.5:
-            sh.line((x, y), (ax, ay), 'dim')
-            _arrow(sh, (ax, ay), (ax - x) / d, (ay - y) / d)
+        if math.hypot(ax - x, ay - y) > 0.5:
+            leader(sh, [(ax, ay), (x, y)])
     sh.line((x, y), (xe, y), 'vis')
     kind = el.get('kind') or 'fillet'
     for sg in {'arrow': (-1,), 'other': (1,)}.get(el.get('side') or 'arrow', (-1, 1)):

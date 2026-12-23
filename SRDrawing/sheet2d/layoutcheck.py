@@ -170,7 +170,8 @@ def clear_of_blocks(doc, el):
 
 def layout_warnings(doc):
     """Warnings for every item that touches the title block, tolerance block, rev log or border."""
-    from .model import _sheet_wh
+    from .formats import box_problems, template_for
+    from .model import _sheet_wh, resolved_title
     out = []
     if any(el.get('type') == 'flat_item' for sheet in doc.sheets for el in sheet.get('elements') or []):
         from .flatsheet import column_bottom
@@ -181,6 +182,9 @@ def layout_warnings(doc):
     for index, sheet in enumerate(doc.sheets):
         width, height = _sheet_wh(doc, sheet)
         zones = keepouts(doc, sheet, index, width, height)
+        template = template_for(doc, sheet.get('size') or 'B', continuation=index > 0)
+        out += ['title block on sheet %d: %s' % (index + 1, p) for p in box_problems(
+            template, resolved_title(doc, sheet, index + 1, len(doc.sheets)), index + 1, len(doc.sheets))]
         m = FRAME_MARGIN
         for el in sheet.get('elements') or []:
             box = element_box(doc, el)

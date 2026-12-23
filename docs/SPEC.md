@@ -120,7 +120,7 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 
 - One sheet metal body in the design: MATERIAL prints the gauge line, the tolerance box holds the sheet metal rows, and
   a FLAT PATTERN sheet is added (ordinates, bend lines, callouts or hole table, bend table, rolling direction).
-- The editor asks what the model leaves open: material, thickness, cut process.
+- The editor asks what the model leaves open: material, thickness, cut process, and bar or sheet when it can be either (ADR-239).
 - A model that fails the checks (reliefs, hole distances, flange, stock size) is flagged: fix it, print a marked
   draft, or draw it as modeled with no tolerances. Only a passing part goes to the vault.
 

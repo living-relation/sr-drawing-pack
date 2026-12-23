@@ -415,6 +415,24 @@ def trail_lines(el, geom):
     return out
 
 
+def view_trails(doc, el, geom):
+    """The explode lines to draw on a view: an exploded view's own, or for a detail of one (or a detail of that), the
+    part of them inside its boundary. They are the source view's, so they follow its line mode and hand lines at once."""
+    if el.get('kind') == 'exploded':
+        return trail_lines(el, geom)
+    if el.get('kind') != 'detail' or not geom.get('clip'):
+        return []
+    from .detail import clip_lines
+    from .detailview import source_of
+    from .viewsheet import view_geometry
+    _sheet, src = source_of(doc, el)
+    sgeom = view_geometry(src.get('geom')) if src and src.get('kind') == 'exploded' else None
+    if not sgeom:
+        return []
+    lines = [{'kind': 'poly', 'style': 'thin', 'pts': pts} for pts in trail_lines(src, sgeom)]
+    return [line['pts'] for line in clip_lines(lines, geom['clip'])]
+
+
 def snap_orthogonal(basis, a, b):
     """Hand line from a to b ((u, v) on the view) bent to run along the nearest projected model axis, so every
     explode line is orthogonal in the model (ADR-111). Returns the new end point."""
