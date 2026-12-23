@@ -4270,7 +4270,10 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - The change's reason is noted as "Started from Fusion"; the engineer adds more in sparkCAD.
   - After the step the strip asks sparkCAD again and the lock (ADR-203) does too, so the next save goes through without a restart.
 - Not built: check in, undo and submit from the strip (they stay on sparkCAD's page, one click away through Open in sparkCAD).
-- Limit: built from the sparkCAD calls as they stand on the platform's dev branch (migrations 0204, 0231) and tested with stand-ins;
-  not yet tried against staging or in Fusion.
-- Tests: `tests/test_vault_strip.py`. Pictures: project files `renders/2026-12-22-sparkcad-strip/03-...png`.
+  - Low screens (2026-12-22; work Fusion gave the panel 433 of the 640 asked): nothing is cut off. Below 640 high, or when a part has
+    more to show than fits, the sections close up and the documents become small tags (the name on hover). If that is still too tall,
+    only the middle scrolls; the part, who has it, the messages and the buttons always stay. It replaces ADR-215's "nothing scrolls".
+- Tried in work Fusion on 2026-12-22 by script, against staging: Start change and Check out went through and the lock followed. Not
+  tried: hand clicks, and the low-screen layout inside Fusion (checked in a browser at 280 and 240 wide, 640 to 320 high).
+- Tests: `tests/test_vault_strip.py`. Pictures: project files `renders/2026-12-22-sparkcad-strip/` 03, 04 (low screens).
 - Reopen if: Daniel wants a typed reason before a change starts, or the second click is one too many.

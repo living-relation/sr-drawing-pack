@@ -346,6 +346,15 @@ def test_check_out_refused_by_sparkcad_is_said_in_the_strip_and_a_reader_gets_no
     assert not hasattr(reader.vault, 'did')
 
 
+def test_on_a_low_screen_only_the_middle_of_the_page_scrolls():
+    here = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'SRDrawing', 'strip_page', 'strip.html')
+    page = open(here, encoding='utf-8').read()
+    middle = page[page.index('<div id="item">'):page.index('<div id="grow"')]
+    assert 'overflow-y: auto' in page and "addEventListener('resize', fit)" in page
+    for always_seen in ('head', 'lock', 'note', 'stale', 'act', 'open', 'refresh'):
+        assert page.count('id="%s"' % always_seen) == 1 and 'id="%s"' % always_seen not in middle, always_seen
+
+
 def test_the_client_uses_sparkcads_own_calls(monkeypatch):
     v = vault_client.HttpVault('http://vault.test')
     asked = []
