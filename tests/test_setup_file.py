@@ -94,7 +94,7 @@ class Pc:
                 except OSError:
                     return False
             keep = [p for p in env[path].split(os.pathsep) if p and not has_git(p)]
-            env[path] = os.pathsep.join(keep + [os.path.dirname(SHELL)])
+            env[path] = os.pathsep.join(keep)     # the shell is started by its full path, so its folder may go too
         body = text().decode().split(MARK, 2)[-1].split('\n', 1)[1]
         script = self.home / 'body.ps1'
         script.write_text(body)
