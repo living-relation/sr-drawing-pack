@@ -1527,10 +1527,12 @@ function list() {
     var b = document.createElement('button');
     b.type = 'button';
     b.className = 'rowbtn' + (scene.selection && scene.selection.key === row.key ? ' on' : '') +
-      (row.review ? ' ' + row.review : '');
+      (row.review ? ' ' + row.review : '') + (row.no_number ? ' nonumber' : '');
     var desc = [row.desc === row.pn ? '' : row.desc, row.mfr].filter(Boolean).join('  ');
-    b.innerHTML = '<b>' + esc(row.item) + '</b>' + (row.pn ? '<span class="pn">' + esc(row.pn) + '</span>' : '') + '<span class="desc">' + esc(desc) + '</span>';
-    b.title = [row.pn, desc].filter(Boolean).join('  ');
+    b.innerHTML = '<b>' + esc(row.item) + '</b>' + (row.pn ? '<span class="pn">' + esc(row.pn) + '</span>' : '') +
+      (row.no_number ? '<span class="nonum">NO PART NUMBER</span>' : '') + '<span class="desc">' + esc(desc) + '</span>';
+    b.title = row.no_number ? "No part number. Give the part its number in Fusion, or right-click and type the maker's number in MFR P/N."
+      : [row.pn, desc].filter(Boolean).join('  ');
     if (row.mfr_edited) {
       var star = document.createElement('span');
       star.className = 'star';
@@ -1606,7 +1608,7 @@ function vaultPanel() {
     li.className = 'find';
     li.title = 'Show it on the sheet';
     li.innerHTML = '<span>' + esc(c.text) + '</span>';
-    li.addEventListener('click', function () { goTo(c); });
+    li.addEventListener('click', function () { if (c.bom_key) { showTab('bom', true); run('select_bom_row', {key: c.bom_key}); } else goTo(c); });
     ul.appendChild(li);
   });
 }

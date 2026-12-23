@@ -105,3 +105,38 @@ def test_a_new_sheet_size_lays_the_views_out_again():
     assert all(f[2] <= 279.4 - 16 and f[3] <= 215.9 - 16 for f in _frames(small['document']).values())
     same = execute(doc, 'set_sheet_size', {'size': 'B'})['document']        # no change of size: nothing moves
     assert _frames(same) == _frames(doc)
+
+
+def test_a_new_sheet_size_carries_what_the_layout_does_not_place():
+    """ADR-228: added views, notes and free tables keep their distance from the nearest corner of the sheet; a view
+    linked to a view that moved goes with it; nothing is left outside the border."""
+    from sheet2d.commands import execute
+    from sheet2d.viewsheet import register_view_geometry
+    doc = _three_views('c', 150, 60, 80)
+    key = register_view_geometry('fit-c:left', {'name': 'left', 'extent': (0.0, 80.0, 0.0, 60.0), 'lines': []})
+    doc = execute(doc, 'place_view', {'sheet': 's1', 'id': 'v_added', 'x': 330, 'y': 200, 'w': 80, 'h': 60, 'geom': key})['document']
+    doc = execute(doc, 'place_view', {'sheet': 's1', 'id': 'v_child', 'x': 200, 'y': 80, 'w': 80, 'h': 60, 'geom': key,
+                                      'link': {'parent': 'v_front', 'side': 'right', 'linked': True}})['document']
+    doc = execute(doc, 'place_text_note', {'sheet': 's1', 'id': 'n_top', 'x': 380, 'y': 262, 'text': 'TOP RIGHT'})['document']
+    doc = execute(doc, 'place_text_note', {'sheet': 's1', 'id': 'n_low', 'x': 20, 'y': 75, 'text': 'LOW LEFT'})['document']
+    doc = execute(doc, 'place_notes', {'sheet': 's1', 'id': 'notes', 'x': 16, 'y': 60})['document']
+
+    def spots(d):
+        return {e['id']: (e['x'], e['y']) for e in d['sheets'][0]['elements'] if 'x' in e}
+    was = spots(doc)
+    out = execute(doc, 'set_sheet_size', {'size': 'C'})
+    now = spots(out['document'])
+    dw, dh = 558.8 - 431.8, 431.8 - 279.4
+    assert now['v_added'] == (round(330 + dw, 4), round(200 + dh, 4))                      # top right corner
+    assert now['n_top'] == (round(380 + dw, 4), round(262 + dh, 4))
+    assert now['n_low'] == was['n_low'] and now['notes'] == was['notes']                   # bottom left corner
+    front = (now['v_front'][0] - was['v_front'][0], now['v_front'][1] - was['v_front'][1])
+    assert (round(now['v_child'][0] - was['v_child'][0], 3), round(now['v_child'][1] - was['v_child'][1], 3)) == (
+        round(front[0], 3), round(front[1], 3))                                           # goes with its parent
+    assert {'v_added', 'n_top'} <= set(out['result']['moved'])
+    small = execute(out['document'], 'set_sheet_size', {'size': 'A'})['document']
+    frames = _frames(small)
+    assert frames['v_added'][2] <= 279.4 - 10 + 1e-6 and frames['v_added'][3] <= 215.9 - 10 + 1e-6
+    assert all(x >= 10 - 1e-6 and y >= 10 - 1e-6 for x, y in spots(small).values())
+    same = execute(doc, 'set_sheet_size', {'size': 'B'})
+    assert spots(same['document']) == was and same['result']['moved'] == []
