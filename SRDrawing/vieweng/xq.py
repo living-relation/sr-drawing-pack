@@ -3873,7 +3873,7 @@ RIM_LOOK = 0.55         # radians: the stretch that shows on which side of that 
 
 
 def _mend_rims(keep, points, counts, analytic, image, to_win, toward, dz, px, defl):
-    """Turn back on the rim samples a round body's own side swallowed (ADR-261). Where the body turns away from the
+    """Turn back on the rim samples a round body's own side swallowed (ADR-265). Where the body turns away from the
     viewer its side is nearly in line with the view, so one pixel aside the picture is far nearer, and the rim broke just
     where it meets the outline. Only samples hidden by less than that count; another part in front lies further ahead.
     A hole's far rim stays hidden: its plate really is in front. keep is changed."""

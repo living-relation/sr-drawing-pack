@@ -1,4 +1,4 @@
-"""A tilted round edge is drawn smooth and right up to the outline (ADR-261)."""
+"""A tilted round edge is drawn smooth and right up to the outline (ADR-265)."""
 import math
 
 import numpy as np

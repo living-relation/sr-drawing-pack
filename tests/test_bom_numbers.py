@@ -15,6 +15,7 @@ def test_one_rule_says_what_a_blank_number_is():
     # what Fusion or a STEP import writes by itself is not one
     assert numberless('2026-11-30-08-01-52-630', '') and numberless('', '2026-11-30-08-01-52-630_2')
     assert numberless('SOLID', '') and numberless('', 'COMPOUND_3')
+    assert numberless('', 'Open CASCADE STEP translator 8.0 1')
 
 
 def _doc():

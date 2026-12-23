@@ -390,7 +390,7 @@ def _rho(x, y, cx, cy, rx, ry, c, s):
     return math.hypot(u / rx, v / ry)
 
 
-# A real circle turned a little is an oval with its true size, not a round of the mean size (ADR-261).
+# A real circle turned a little is an oval with its true size, not a round of the mean size (ADR-265).
 FACING = 0.9995         # short over long axis: rounder than this (2 degrees of turn) is a circle
 EDGE_ON = 0.003         # flatter than this is a line
 

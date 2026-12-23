@@ -1,4 +1,4 @@
-"""ADR-260: a drawing made by an older version says so and offers Update views. Its overall sizes can be wrong (ADR-256),
+"""ADR-264: a drawing made by an older version says so and offers Update views. Its overall sizes can be wrong (ADR-256),
 and the model did not change, so nothing said it before."""
 import json
 

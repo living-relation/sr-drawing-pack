@@ -4682,7 +4682,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - handbuilt-cad template 4400b5550496 (sheet 1 SIZE prints just `B`, rule 43) came the same day: ours already printed it so; a test keeps it.
 - The format editor's preview and the approval stamp map use the same rule, so all three agree.
 - Existing drawings: the new text shows up when the drawing is opened again. A saved format keeps its own box widths.
-- Tests: `tests/test_title_template.py`. Picture: `renders/2026-12-23-title-block-text/before-after.png`. Not tried in Fusion.
+- Tests: `tests/test_title_template.py`. Picture: `renders/2026-12-23-title-block-text/before-after.png`. Tried in work Fusion 2026-12-23.
 - Reopen if: handbuilt-cad changes the text sizes or the boxes again.
 
 ## ADR-259: The editor opens in Chrome only, and one drawing has one window (2026-12-23, Daniel; changes ADR-076, ADR-170 and ADR-173)
@@ -4698,10 +4698,53 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Our tests never open a browser window or move one: `tests/conftest.py` puts stand-ins there.
 - Rejected: refusing to open without Chrome; closing the older page every time (it loses the zoom and the place on the sheet).
 - Tests: `tests/test_editor_window_ap242.py`, `tests/test_existing_drawing.py`, `tests/test_window_forward.py` (GitHub's Windows run). The page
-  side was tried in a real Chromium, as a tab and as an app window. Not tried with Fusion.
+  side was tried in a real Chromium, as a tab and as an app window, and all of it in work Fusion on 2026-12-23. Not tried: joining an engineer's own Chrome window.
 - Reopen if: an engineer wants the same drawing open twice.
 
-## ADR-260: A drawing made by an older version says so and offers Update views (2026-12-23, Claude Code; follows ADR-197 and ADR-256)
+## ADR-260: The file's own description and material win, and the F3D always goes with the STEP (2026-12-23, Daniel on marked-up pictures; changes ADR-110, ADR-216, ADR-224)
+- Status: accepted.
+- Context: Daniel, on sparkCAD's side panel: "all data card values must be saved when checked out to write to file"; "most data card
+  values must be overwritten by file properties, regardless of what was input manually before. this requires engineers to keep the
+  actual models and files data correct"; "if material is in the model, it must overwrite manual entry"; "the F3d should be required".
+  ADR-216 and ADR-224 let sparkCAD's text win and stopped Save to vault until the file followed it.
+- Decision, one rule per field (agreed with the sparkCAD side, IAP step 0293):
+  - Description, material: a change typed on the Data Card while checked out is marked there. The next SR Drawing click offers it
+    and one approval writes it into the Fusion file. Save to vault never waits for it: the save sends the file's description and
+    material, they replace the card's and clear the mark. sparkCAD's history keeps the old and the new value.
+  - A blank in the file wipes nothing. A made part still needs a file name, a description and a chosen material (ADR-090, ADR-201).
+  - Part number: from the vault only. Customer, their number and rev, notes, part type: Data Card only, no such Fusion property.
+  - Only marked changes come down, read in one call. A sparkCAD without step 0293 does not mark descriptions: there every
+    description that differs is offered, as before, and it does not stop the save either.
+- F3D: Save to vault stops when Fusion did not write the F3D of a design with no linked parts; the click is repeated. With linked parts
+  a failed archive is only noted, because Fusion may refuse such an archive (ADR-110, its limit) and sparkCAD asks for it at Submit.
+  A drawing opened from the vault carries no new model; the item's F3D stays.
+- Tests: `tests/test_vault_sync.py`, `tests/test_vault_material.py`, `tests/test_lifecycle_flow.py`. Not tried in Fusion.
+- Reopen if: engineers lose card text they meant to keep, or a linked assembly's F3D turns out to be written every time (then require it).
+
+## ADR-261: One shop file of a kind per item (2026-12-23, Daniel on a marked-up picture; changes ADR-166)
+- Status: accepted.
+- Context: Daniel: "a single vault listing must have one and ONLY one: model, drawing, BOM, or anything else." sparkCAD refuses a save
+  that carries two files of one kind (IAP step 0294). ADR-166 let an engineer add any number of shop files.
+- Decision: in Save to vault each kind holds one file: cut file (DXF, DWG), CNC
+  program, print G-code, print file, laser file, table, picture, and one per ending of anything else, the same kinds as sparkCAD's. A second one takes
+  the first one's place while picking and a line says so. A drawing or model
+  file (PDF, STEP, STL, F3D and the like) is not taken as a shop file: the save already
+  sends the drawing and the model, so a PDF setup sheet would be a second drawing. The save checks the same before it writes anything.
+- Limit: a part milled in two setups with one program each needs one combined program file.
+- Tests: `tests/test_lifecycle_package.py`, `tests/test_part_type_and_own_python.py`.
+- Reopen if: Daniel wants several programs for one part.
+
+## ADR-262: The program that wrote a STEP file is not a maker's number (2026-12-23, Claude Code, found in work Fusion)
+- Status: accepted.
+- Context: a STEP file written by Open CASCADE opens in Fusion with the part number "Open CASCADE STEP translator 8.0 1" and the
+  description "Open CASCADE Model". SR Drawing read that number as a maker's, so the part counted as bought (ADR-232): no Spark
+  number, no name to approve. Daniel's rule is a Spark number or a real maker's number (ADR-226).
+- Decision: that number counts as blank and that description as empty, like SOLID and Fusion's date stamp (ADR-174). The part is made
+  here, takes a Spark number and is offered a name.
+- Tests: `tests/test_no_blank_numbers.py`, `tests/test_bom_numbers.py`.
+- Reopen if: another program's STEP files bring a stand-in number of their own.
+
+## ADR-264: A drawing made by an older version says so and offers Update views (2026-12-23, Claude Code; follows ADR-197 and ADR-256)
 - Context: ADR-256 fixed overall sizes that came out too large on parts with tilted holes. A drawing keeps its own lines, so one made before the
   fix kept the wrong size, and nothing said it: Update views showed up only when the model had changed.
 - Decision:
@@ -4715,7 +4758,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_old_views.py`. Picture: `renders/2026-12-23-older-drawings/update-views-before-after.png`. Not tried in Fusion.
 - Reopen if: engineers see the bar on drawings where it never matters.
 
-## ADR-261: Round edges at a slant are smooth, closed and at their true size (2026-12-23, Claude Code; follows ADR-083 and ADR-194)
+## ADR-265: Round edges at a slant are smooth, closed and at their true size (2026-12-23, Claude Code; follows ADR-083 and ADR-194)
 - Context: on the fuel hanger's screws the rear head rim showed corners and stopped short of the head's side lines. Measuring it turned up more: a
   circle turned less than 23 degrees was drawn as a circle of the mean size, and one seen nearly edge-on (from 85.5 degrees) as a flat line. On a
   20 mm round that was up to 0.7 mm off.
@@ -4726,6 +4769,6 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     is in front.
 - Checked on the 85 parts of the fuel hanger and the AOI: overall sizes the same within 0.01 mm. A made-up round at 13 tilts: rims within 0.08 mm of
   the model, the worst where a thin sliver of the rear rim shows.
-- Existing drawings: they get it with Update views (ADR-260).
+- Existing drawings: they get it with Update views (ADR-264).
 - Tests: `tests/test_round_rims.py`. Picture: `renders/2026-12-23-older-drawings/screw-head-before-after.png`. Not tried in Fusion.
 - Reopen if: a drawing needs a slightly turned hole called out as a circle.

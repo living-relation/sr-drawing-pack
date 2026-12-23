@@ -3,7 +3,7 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
-## 2026-12-23 · ADR-260, 261 · older drawings and round edges
+## 2026-12-23 · ADR-264, 265 · older drawings and round edges
 - Folder: `2026-12-23-older-drawings/`: `update-views-before-after.png` (a made-up plate saved as an older version did, before and after Update
   views), `screw-head-before-after.png` (FH-200-007, right view, Exact Lines).
 - Result: the bar offers Update views and goes away after it; the head's rims are smooth and closed. Drawn here (cloud), not tried in Fusion.

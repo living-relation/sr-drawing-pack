@@ -39,12 +39,9 @@ def check(records):
                 add(rec, NO_NUMBER[0])
             elif not is_vault_number(number):
                 add(rec, 'legacy part number %s, not a vault number' % number, WARN)
-            if rec.get('vault_description'):        # sparkCAD's data card drives Fusion (ADR-216): one line, its name
-                add(rec, 'file name and description must follow sparkCAD: "%s %s"%s' % (
-                    number, rec['vault_description'],
-                    '. Open its own design and click SR Drawing' if rec.get('is_linked') else ''))
-            else:
-                _name_checks(rec, '' if c['blank'] else number, add)     # never Fusion's time stamp as the number
+            _name_checks(rec, '' if c['blank'] else number, add)     # never Fusion's time stamp as the number
+            if rec.get('vault_description'):        # changed on sparkCAD's Data Card (ADR-260)
+                add(rec, _card_line('description', rec['vault_description'], rec), WARN)
         elif c['blank'] and not said:
             add(rec, NO_NUMBER[1] if c['source'] == 'bought' else NO_NUMBER[2])
         if rec.get('vault_description_note'):   # an older sparkCAD cannot edit it: the next save sends Fusion's text
@@ -55,18 +52,20 @@ def check(records):
             add(rec, 'no description')
         if id(rec) in bare:
             add(rec, 'no material')
-        if rec.get('vault_material'):           # changed on sparkCAD's Data Card (ADR-224)
-            add(rec, 'material must follow sparkCAD: "%s"%s' % (
-                rec['vault_material'], '. Open its own design and click SR Drawing' if rec.get('is_linked') else ''))
+        if rec.get('vault_material'):           # changed on sparkCAD's Data Card (ADR-224, ADR-260)
+            add(rec, _card_line('material', rec['vault_material'], rec), WARN)
         if rec.get('vault_material_note'):      # a name Fusion's libraries do not have cannot be set
             add(rec, 'sparkCAD\'s material "%s" is not in Fusion\'s libraries; Save to vault sends this one'
                 % rec['vault_material_note'], WARN)
     return out
 
 
-def material_blockers(records):
-    """The parts whose material must first follow sparkCAD's Data Card (ADR-224)."""
-    return [p for p in check(records) if p['level'] == BLOCK and p['problem'].startswith('material must follow')]
+def _card_line(what, text, rec):
+    """A value changed on sparkCAD's Data Card that the file does not have. It never stops the save: the file's own value
+    replaces it then (ADR-260). A linked part is saved from its own design, so there is nothing to replace here."""
+    return 'sparkCAD\'s Data Card has the %s "%s". %s' % (what, text, 'To use it, open its own design and click SR Drawing'
+        if rec.get('is_linked') else 'To use it, click SR Drawing again and approve it; Save to vault replaces it with the '
+        'model\'s')
 
 
 def name_blockers(records):
