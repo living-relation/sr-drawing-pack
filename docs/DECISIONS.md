@@ -3824,7 +3824,15 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     design saved.
   - Seen: an imported STEP wraps each part "NAME" in a one-part sub-assembly "NAME (1)"; both become files (19 files for about
     10 real parts), and bought hardware from the STEP becomes files too (ADR-213 wants that).
+    That trial listed raw components. In the click itself the wrapper was never asked about (ADR-174), but the file went into
+    it, so the next read took the leftover wrapper for a new sub-assembly inside the file and Save to vault stayed shut.
   - Not tried yet: the question box at a real SR Drawing click (needs this code in the installed add-in).
+- **One imported part = one file** (2026-12-23, continues ADR-174): the linked file takes the place of the outermost component
+  that only holds the part, at the combined position; hidden when any of them was hidden. The file has the part's own name, also
+  when the innermost component is called COMPOUND. A sub-assembly whose name says something else stays. A wrapper that also
+  holds a sketch, a joint, a mesh or construction geometry is kept, because removing it would lose that.
+- **Same place or not at all** (2026-12-23): when Fusion gives the box of the old and of the new placement and they differ by
+  more than 0.01 mm, the new one is taken out, the old one stays and the split stops. Neither is tried in Fusion yet.
 - Tests: `tests/test_split_inside_parts.py` (stand-ins).
 
 ## ADR-217: A part's old number goes to sparkCAD when it takes its vault number (2026-12-22, Claude Code, built overnight at Daniel's word; continues ADR-174)

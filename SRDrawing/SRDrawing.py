@@ -180,7 +180,7 @@ class _Side(object):
 
     def split_swap(self, part):
         from lifecycle_fusion import split_swap
-        return split_swap(self.design, part['id'], self._new_file)
+        return split_swap(self.design, part['id'], self._new_file, part['around'])
 
     def settle(self):
         from lifecycle_fusion import settle

@@ -151,7 +151,7 @@ def test_nothing_is_asked_on_a_model_that_is_not_checked_out_or_never_saved(tmp_
 def test_sr_fastener_hardware_stays_inside():
     recs = [dict(id='r', is_root=True), dict(id='s', name='Screw', in_file=True, fastener_pn='SSH-M4-12-SS'),
             dict(id='b', name='PRT-0001 BRACKET', in_file=True), dict(id='x', name='PRT-0009 HINGE', in_file=False)]
-    assert drawing_job.split_parts(recs) == [{'id': 'b', 'name': 'PRT-0001 BRACKET', 'description': ''}]
+    assert drawing_job.split_parts(recs) == [{'id': 'b', 'name': 'PRT-0001 BRACKET', 'description': '', 'around': []}]
 
 
 # --- the Fusion calls, on stand-ins ---
@@ -272,3 +272,102 @@ def test_a_placement_fusion_will_not_replace_is_left_as_it_was_and_named():
     problems = lf.split_swap(design, 'b', 'other project')
     assert problems == ['PRT-0001 BRACKET:1: not turned into a linked file (Fusion did not insert the new file)'] * 2
     assert [o.component.id for o in root.occurrences] == ['u', 'b', 'b']
+
+
+# --- an imported STEP: each part sits in a component of its own (ADR-174) ---
+
+class At(object):
+    """A 4x4 position. transformBy(o) makes this = o * this, as in Fusion."""
+
+    def __init__(self, rows):
+        self.r = [list(x) for x in rows]
+
+    def copy(self):
+        return At(self.r)
+
+    def transformBy(self, o):
+        self.r = [[sum(o.r[i][k] * self.r[k][j] for k in range(4)) for j in range(4)] for i in range(4)]
+
+
+def _move(x, y, z):
+    return At([[1, 0, 0, x], [0, 1, 0, y], [0, 0, 1, z], [0, 0, 0, 1]])
+
+
+def _turn_z(x, y, z):       # 90 degrees about Z, then moved
+    return At([[0, -1, 0, x], [1, 0, 0, y], [0, 0, 1, z], [0, 0, 0, 1]])
+
+
+def _imported():
+    """Fuel hanger style: FLANGE (1) twice, each holding FLANGE; a clamp three deep, COMPOUND inside; a true
+    sub-assembly ARM with one part of another name in it."""
+    design = Design()
+    root = design.rootComponent
+    type(root).allOccurrences = property(lambda self: design._all)
+    flange, flange1 = Comp('f', 'PRT-0036 FLANGE'), Comp('F', 'PRT-0036 FLANGE (1)')
+    shape, clamp, clamp1 = Comp('c', 'COMPOUND'), Comp('C', 'HCLAMP SAE24'), Comp('CC', 'HCLAMP SAE24 (1)')
+    arm, pin = Comp('u', 'SUB-0001 ARM'), Comp('p', 'PRT-0002 PIN')
+    for comp in (flange, shape, pin):
+        comp.bRepBodies = Items(['body'])
+    flange1.place(flange, _move(1, 0, 0))
+    clamp.place(shape, _move(0, 2, 0))
+    clamp1.place(clamp, _turn_z(0, 0, 3))
+    root.place(flange1, _turn_z(10, 0, 0))
+    root.place(flange1, _move(20, 0, 0)).isLightBulbOn = False
+    root.place(clamp1, _move(5, 0, 0))
+    root.place(arm, _move(0, 0, 7))
+    arm.place(pin, _move(0, 0, 1))
+    return design, root, arm
+
+
+def _asked(design):
+    recs = [dict(id=c.id, name=c.name, in_file=not linked, around=[a.id for a in around])
+            for c, linked, around in lf._parts(design)]
+    return drawing_job.split_parts(recs)
+
+
+def test_an_imported_part_is_asked_about_once_and_a_true_sub_assembly_stays():
+    design, _root, _arm = _imported()
+    assert {p['id']: p['around'] for p in _asked(design)} == {'f': ['F'], 'c': ['C', 'CC'], 'u': [], 'p': []}
+
+
+def test_one_file_per_imported_part_at_the_same_place_and_nothing_left_inside():
+    design, root, arm = _imported()
+    parts = {p['id']: p for p in _asked(design)}
+    for cid in lf.split_order(design, list(parts)):
+        assert lf.split_swap(design, cid, 'file-' + cid, parts[cid]['around']) == []
+    assert [(o.component.id, o.isReferencedComponent, o.isLightBulbOn) for o in root.occurrences] == [
+        ('new-file-c', True, True), ('new-file-f', True, True), ('new-file-f', True, False), ('new-file-u', True, True)]
+    spots = [[row[3] for row in o.transform2.r[:3]] for o in root.occurrences]
+    assert spots == [[3, 0, 3], [10, 1, 0], [21, 0, 0], [0, 0, 7]]
+    assert root.occurrences[1].transform2.r[0][:3] == [0, -1, 0]        # still turned
+    assert [o.component.id for o in arm.occurrences] == ['new-file-p']  # swapped in the arm before the arm was saved
+    assert _asked(design) == []
+
+
+def test_a_component_with_something_else_in_it_is_not_folded_away():
+    design, root, _arm = _imported()
+    holder = root.occurrences[0].component
+    holder.sketches = Items(['a sketch'])
+    assert lf.split_swap(design, 'f', 'file-f', ['F']) == []
+    assert root.occurrences[0].component is holder
+    assert [o.component.id for o in holder.occurrences] == ['new-file-f']
+
+
+def test_a_file_that_lands_somewhere_else_is_taken_out_and_the_part_stays():
+    design, root, _arm = _imported()
+
+    def box(x):
+        point = lambda v: type('P', (), {'x': v, 'y': 0.0, 'z': 0.0})()
+        return type('Box', (), {'minPoint': point(x), 'maxPoint': point(x + 1)})()
+    add = root.occurrences.addByInsert
+    root.occurrences[0].boundingBox = box(0.0)
+
+    def elsewhere(*a):
+        new = add(*a)
+        new.boundingBox = box(4.0)
+        return new
+    root.occurrences.addByInsert = elsewhere
+    problems = lf.split_swap(design, 'f', 'file-f', ['F'])
+    assert len(problems) == 1 and 'did not land in the same place' in problems[0]
+    assert [o.component.id for o in root.occurrences].count('F') == 1       # the one with no box was swapped
+    assert root.occurrences[0].component.id == 'F'

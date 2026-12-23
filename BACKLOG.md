@@ -321,7 +321,7 @@
 - 2026-12-22 (Later, ADR-222): the naming word list is fixed in code; handbuilt-cad lets a project add or allow words.
 - 2026-12-23 (ADR-214, Later): a split tried again after a save that only finished late makes a second Fusion file of the same name in the folder; look for the first one and link that instead.
 - 2026-12-23 (ADR-214, Next): try the split's question box at a real SR Drawing click in work Fusion once this code is installed there.
-- 2026-12-23 (ADR-214, Later): an imported STEP's one-part wrapper "NAME (1)" becomes a file of its own beside the part; fold the wrapper away instead of saving it.
+- 2026-12-23 (ADR-214, Next): one file per imported part is built, tests only. Try it in work Fusion (`k10_fold.py`: a fresh import of the fuel hanger, about 10 files, positions compared), then the question box at a real click.
 - 2026-12-23 (Later, ADR-227): the slanted-radius check reads cylinders only; a blend that is not a cylinder (a variable fillet, a rolled edge) is not counted. An assembly with no exploded view keeps its balloons on the assembled 3D view.
 - 2026-12-23 (Later, ADR-228): an exploded view larger than a newly chosen smaller sheet keeps its scale and runs over the border; step its scale down and centre it, as the generated views do.
 - 2026-12-23 (ADR-232, Later): flag a part counted as purchased whose hub file sits outside the hub's purchased-parts folder; and, after a look in Fusion, one that was modelled feature by feature there.

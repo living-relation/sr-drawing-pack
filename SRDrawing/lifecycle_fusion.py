@@ -296,6 +296,7 @@ def _from_other_files(root):
 
 
 UPLOAD_DONE, UPLOAD_FAILED = 1, 2       # adsk.core.UploadStates
+SAME_PLACE_CM = 0.001                   # how far a linked file may sit from the part it replaces
 
 
 def split_order(design, ids):
@@ -328,25 +329,57 @@ def split_saved(upload):
     return _safe(lambda: upload.dataFile) if state == UPLOAD_DONE else None
 
 
-def split_swap(design, cid, data_file):
-    """Put the new file, linked, where each placement of the inside component is, then delete that placement. Returns
-    what went wrong, one line each; a placement Fusion would not replace is left as it was."""
+def _only_holds(comp):
+    """True when nothing but the next component lives in this one, so nothing is lost when it goes."""
+    return not any(_safe(lambda n=name: getattr(comp, n).count, 0) for name in (
+        'sketches', 'meshBodies', 'constructionPlanes', 'constructionAxes', 'constructionPoints', 'joints',
+        'asBuiltJoints'))
+
+
+def _box(occ):
+    """The occurrence's box as six numbers (cm), or None when Fusion gives none (a hidden part, for example)."""
+    box = _safe(lambda: occ.boundingBox)
+    ends = _safe(lambda: [box.minPoint.x, box.minPoint.y, box.minPoint.z, box.maxPoint.x, box.maxPoint.y, box.maxPoint.z])
+    return ends if ends and all(ends[k] <= ends[k + 3] for k in range(3)) else None
+
+
+def split_swap(design, cid, data_file, around=()):
+    """Put the new file, linked, where each placement of the inside component is, then delete that placement. around:
+    the components of an imported part that only hold this one, nearest first (srdp_lifecycle.imported): the file takes
+    the place of the outermost, so one part stays one file. Returns what went wrong, one line each; a placement Fusion
+    would not replace, or would put somewhere else, is left as it was."""
+    comps = components_by_id(design)
+    chain = [comps.get(c) for c in around]
+    if not all(c is not None and _only_holds(c) for c in chain):
+        chain = []
+    outer = chain[-1].id if chain else cid
+    held = [c.occurrences.item(0) for c in chain]       # from the part outwards, each in the component round it
     spots = []
-    for parent in components_by_id(design).values():
+    for parent in comps.values():
         items = _safe(lambda: parent.occurrences)
         for i in range(_safe(lambda: items.count, 0) or 0):
             occ = items.item(i)
-            if _safe(lambda: occ.component.id) == cid and not _safe(lambda: occ.isReferencedComponent, False):
+            if _safe(lambda: occ.component.id) == outer and not _safe(lambda: occ.isReferencedComponent, False):
                 spots.append((parent, occ))
     problems = []
     for parent, occ in spots:
         name = _safe(lambda: occ.name, '') or cid
         try:
-            new = parent.occurrences.addByInsert(data_file, occ.transform2, True)
+            at = occ.transform2
+            if held:
+                at = held[0].transform2.copy()
+                for around_it in held[1:] + [occ]:
+                    at.transformBy(around_it.transform2)
+            was = _box(occ)
+            new = parent.occurrences.addByInsert(data_file, at, True)
             if new is None:
                 raise RuntimeError('Fusion did not insert the new file')
-            for field in ('isLightBulbOn', 'isGrounded'):
-                value = _safe(lambda: getattr(occ, field))
+            now = _box(new)
+            if was and now and max(abs(a - b) for a, b in zip(was, now)) > SAME_PLACE_CM:
+                new.deleteMe()
+                raise RuntimeError('the new file did not land in the same place, so it was taken out again')
+            shown = all(_safe(lambda o=o: o.isLightBulbOn, True) for o in held + [occ])
+            for field, value in (('isLightBulbOn', shown), ('isGrounded', _safe(lambda: occ.isGrounded))):
                 if value is not None and _safe(lambda: getattr(new, field)) != value:
                     _safe(lambda: setattr(new, field, value))
             if not occ.deleteMe():
