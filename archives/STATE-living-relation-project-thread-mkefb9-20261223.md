@@ -14,7 +14,6 @@ Updated: 2026-12-23 -- Claude Code: the split makes one file per imported part (
 
 ## Next Single Step
 - [NEXT] Run the k10_fold trial in work Fusion (one file per imported part)
-- [NEXT] Try the split's question box at a real SR Drawing click in work Fusion once the next release is installed there
 
 ## Pointers
 - Branch_States: none

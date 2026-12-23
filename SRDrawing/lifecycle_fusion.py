@@ -148,26 +148,30 @@ def _bodies(comp):
     return [bodies.item(i) for i in range(_safe(lambda: bodies.count, 0) or 0)]
 
 
+def _part_fields(comp, around, known):
+    """(part number, description) of a part; an imported part without a number takes what was typed on the outermost of
+    the components that only hold it."""
+    from srdp_lifecycle.part_numbers import is_blank
+    number, description = _fields(comp, known)
+    if not around or not is_blank(number, comp.name):
+        return number, description
+    outer = around[-1]                          # the one an engineer sees and may have filled in
+    if outer.id not in known:
+        typed = _safe(lambda: outer.partNumber, '') or ''
+        known[outer.id] = [typed, '' if is_blank(typed, outer.name) else _safe(lambda: outer.description, '') or '']
+    typed, text = known[outer.id]
+    return ('' if is_blank(typed, outer.name) else typed), description or text
+
+
 def _record(comp, is_root, default, linked, around=(), known=None, in_file=False):
     """around: the components of an imported part that only hold this one, nearest first (srdp_lifecycle.imported).
     in_file: the part lives only inside this design, not in a linked one (ADR-213 refuses it at Save to vault)."""
     from fusion_read import pieces
     from srdp_lifecycle.imported import best_name
-    from srdp_lifecycle.part_numbers import is_blank
     known = {} if known is None else known
     material, unchosen = _material(comp, default)
-    number, description = _fields(comp, known)
-    name = comp.name
-    if around:
-        name = best_name([comp.name] + [c.name for c in around])
-        outer = around[-1]                      # the one an engineer sees and may have filled in
-        if is_blank(number, comp.name):
-            if outer.id not in known:
-                typed = _safe(lambda: outer.partNumber, '') or ''
-                known[outer.id] = [typed, '' if is_blank(typed, outer.name) else
-                                   _safe(lambda: outer.description, '') or '']
-            typed, text = known[outer.id]
-            number, description = ('' if is_blank(typed, outer.name) else typed), description or text
+    number, description = _part_fields(comp, around, known)
+    name = best_name([comp.name] + [c.name for c in around]) if around else comp.name
     return {
         'id': comp.id,
         'name': name,
@@ -343,18 +347,22 @@ def _box(occ):
     return ends if ends and all(ends[k] <= ends[k + 3] for k in range(3)) else None
 
 
-def split_swap(design, cid, data_file, around=()):
+def split_swap(design, cid, data_file, known=None, around=()):
     """Put the new file, linked, where each placement of the inside component is, then delete that placement. around:
     the components of an imported part that only hold this one, nearest first (srdp_lifecycle.imported): the file takes
     the place of the outermost, so one part stays one file. Returns what went wrong, one line each; a placement Fusion
-    would not replace, or would put somewhere else, is left as it was."""
+    would not replace, or would put somewhere else, is left as it was. known then holds the
+    part's number and description under the linked component's id."""
+    known = {} if known is None else known
     comps = components_by_id(design)
-    chain = [comps.get(c) for c in around]
-    if not all(c is not None and _only_holds(c) for c in chain):
+    inside = comps.get(cid)
+    chain = [comps[c] for c in around if c in comps]
+    fields = list(_part_fields(inside, chain, known)) if inside is not None else ['', '']
+    if len(chain) != len(around) or not all(_only_holds(c) for c in chain):
         chain = []
     outer = chain[-1].id if chain else cid
     held = [c.occurrences.item(0) for c in chain]       # from the part outwards, each in the component round it
-    spots = []
+    linked, spots = None, []
     for parent in comps.values():
         items = _safe(lambda: parent.occurrences)
         for i in range(_safe(lambda: items.count, 0) or 0):
@@ -378,6 +386,7 @@ def split_swap(design, cid, data_file, around=()):
             if was and now and max(abs(a - b) for a, b in zip(was, now)) > SAME_PLACE_CM:
                 new.deleteMe()
                 raise RuntimeError('the new file did not land in the same place, so it was taken out again')
+            linked = _safe(lambda: new.component) or linked
             shown = all(_safe(lambda o=o: o.isLightBulbOn, True) for o in held + [occ])
             for field, value in (('isLightBulbOn', shown), ('isGrounded', _safe(lambda: occ.isGrounded))):
                 if value is not None and _safe(lambda: getattr(new, field)) != value:
@@ -386,7 +395,38 @@ def split_swap(design, cid, data_file, around=()):
                 raise RuntimeError('the linked file is in place, but Fusion kept the inside copy too')
         except Exception as e:  # noqa: BLE001 - one placement never stops the rest
             problems.append('%s: not turned into a linked file (%s)' % (name, _first(e)))
+    if linked is not None:
+        known[linked.id] = fields               # what the next read takes; split_keep puts it into the file
     return problems
+
+
+def part_fields(design, part, known):
+    """{'name', 'part_number', 'description'} of an inside part, for split_keep: read before the split takes it away. A
+    number Fusion made up itself is left out."""
+    from srdp_lifecycle.part_numbers import is_blank
+    comps = components_by_id(design)
+    comp = comps.get(part['id'])
+    around = [comps[c] for c in part.get('around') or () if c in comps]
+    number, description = _part_fields(comp, around, known) if comp is not None else ('', '')
+    return {'name': part['name'], 'part_number': '' if is_blank(number, part['name']) else number,
+            'description': description}
+
+
+def split_keep(design, cid, part):
+    """True when the linked file made from an inside part still has the part's number and description ({'name',
+    'part_number', 'description'}); else they are written again. Fusion's cloud gives a new file a date-style number of
+    its own a few seconds after it is made, over anything written before that; what is written later stays, without a
+    save (seen live 2026-12-22). The linked part has the inside part's id (seen live too), else it is found by name. Without this a bought part would lose its maker's number and count as made (ADR-232)."""
+    comps = components_by_id(design)
+    comp = comps.get(cid) or next((c for c in comps.values() if c.name == part['name']), None)
+    if comp is None:
+        raise RuntimeError('the linked part was not found')
+    kept = True
+    for field, value in (('partNumber', part['part_number']), ('description', part['description'])):
+        if value and getattr(comp, field) != value:
+            setattr(comp, field, value)
+            kept = False
+    return kept
 
 
 def _first(e):
