@@ -447,9 +447,15 @@ def _find_material(design, name):
     return None
 
 
-def write_material(design, cid, name):
+def has_material(design, name):
+    """True when this design or one of Fusion's material libraries has a material of that name."""
+    return _find_material(design, name) is not None
+
+
+def write_material(design, cid, name, replace=False):
     """Give a part the material the engineer picked (ADR-201): every body that has none or Fusion's default takes it; a
-    body with its own material keeps it. Returns [(component name, problem)]."""
+    body with its own material keeps it. replace: sparkCAD's Data Card names the material (ADR-224), so every body
+    takes it. Returns [(component name, problem)]."""
     comp = components_by_id(design).get(cid)
     if comp is None:
         return [(cid, 'component not found')]
@@ -458,7 +464,7 @@ def write_material(design, cid, name):
         return [(comp.name, 'Fusion has no material called %s' % name)]
     try:
         for body in _bodies(comp):
-            if (_safe(lambda: body.material.name, '') or '') in ('', default):
+            if replace or (_safe(lambda: body.material.name, '') or '') in ('', default):
                 body.material = material
         comp.attributes.add(ATTR_GROUP, MATERIAL_CHOSEN, name)
     except Exception as e:

@@ -25,6 +25,7 @@ design name; such a record is a draft and cannot be saved to the vault (ADR-058)
 | `step_sha256` | string | sha256 of the STEP Fusion exported (AP214): the item's fingerprint (ADR-060). The AP242 copy never changes it (ADR-076) |
 | `model_sha256` | string | sha256 of the STEP's geometry alone, without names and dates, so two exports of one unchanged model give the same value (ADR-200). sparkCAD warns when another item already has it. An extra key: older records lack it and stay v2 |
 | `step_protocol` | string or null | `AP242`, `AP214` or `AP203` of that fingerprinted STEP, read from the STEP header's `FILE_SCHEMA`; null if the header does not say. Fusion's own export writes AP214 and has no setting for AP242 (RESEARCH 2026-11-30) |
+| `material` | string | A made part's material as Fusion names it, once an engineer chose it (ADR-224); left out for an assembly and for Fusion's default material. sparkCAD's Data Card shows it and may change it. An extra key: older records lack it and stay v2 |
 | `files` | list | Every file of the item, see below |
 | `children` | list | Direct children of the item, see below |
 | `part_type` | string, optional | sparkCAD Part type key: `part`, `assembly` or `cable`, or one sparkCAD adds (ADR-166; sparkCAD's list, ADR-109). sparkCAD sets it on the item when it is in its list for the item's kind; left out = keep the item's type (or the kind's default) |

@@ -144,6 +144,9 @@ def build(item, step_path, files=None, children=None, render_mode='', rev='', dr
     }
     if size:
         out['model_size'] = size
+    material = '' if item.get('material_soft') else (item.get('material') or '').strip()
+    if material and c['kind'] == 'PRT' and c['source'] == 'made':
+        out['material'] = material      # ADR-224: extra key; sparkCAD's Data Card shows it and may change it
     return out
 
 
