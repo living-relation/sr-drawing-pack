@@ -4646,7 +4646,10 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Checked on the 85 parts of the fuel hanger and the AOI: every flat view's width and height match the model within 0.006 mm. Before, six
   parts had a view with an oval past its box, by 0.2 to 2.6 mm.
 - A drawing made before this keeps its old sizes until its views are drawn again.
-- Tests: `tests/test_analytic_curves.py`. Picture: `renders/2026-12-23-fusion-check/tilted-hole-width-before-after.png`. Not tried in Fusion.
+- In since v0.2.0 (2026-12-12), the first version with automatic overall sizes. In v0.2.2 the front view width printed 51.29 for 51.10 on FH-202,
+  45.99 for 45.71 on FH-203 and 63.79 for 62.93 on FH-204. The other three parts are screws. The fuel hanger and AOI assembly views were right.
+- Tests: `tests/test_analytic_curves.py`, and `tests/test_overall_sizes_match_the_model.py` compares every overall size with the model.
+  Picture: `renders/2026-12-23-fusion-check/tilted-hole-width-before-after.png`. Not tried in Fusion.
 - Reopen if: a view's overall size and the model differ again.
 
 ## ADR-257: A bore that a face cuts far open gets its center too (2026-12-23, Claude Code; changes ADR-253)

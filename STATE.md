@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: 6c9e24d
+Last_Verified_SHA: a57b07d
 Updated: 2026-12-23 -- Claude Code: thread symbols, flat bar (ADR-239), views from behind (ADR-247), Add detail, Add sizes (ADR-248, 249), a sheet for views from behind, a bigger 3D view, open bores, hole counts (ADR-251 to 254, 257), limits accepted by name (ADR-255), true overall sizes (ADR-256).
 
 ## Current Goal
