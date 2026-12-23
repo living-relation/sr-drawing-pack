@@ -214,3 +214,15 @@ def test_a_balloon_no_exploded_view_has_moves_to_the_front_view_before_the_assem
     doc = first_explode.off_the_assembled_view(ses.doc, ses.step)
     assert sorted((el['view'], el['bom_key']) for el in doc['sheets'][0]['elements']
                   if el['type'] == 'balloon' and el.get('auto')) == [('v_trimetric', pin)]
+
+
+def test_the_wish_for_the_first_exploded_view_survives_the_next_command():
+    # Found in work Fusion, 2026-12-22: the DATE box is filled after the wish is set, and a command dropped the wish,
+    # so a new assembly drawing made from Fusion never got its exploded view.
+    import generate_sheet
+    from drawing_editor.first_explode import WANTED
+    from sheet2d.commands import execute
+    doc = execute(None, 'add_sheet', {'id': 's1'})['document']
+    doc['properties'][WANTED] = True
+    assert generate_sheet.sign_drawn(doc, today='2026-12-22', initials='DG')['properties'].get(WANTED) is True
+    assert execute(doc, 'set_title', {'field': 'title', 'value': 'FRAME'})['document']['properties'].get(WANTED) is True
