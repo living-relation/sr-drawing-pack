@@ -272,3 +272,84 @@ def test_a_placement_fusion_will_not_replace_is_left_as_it_was_and_named():
     problems = lf.split_swap(design, 'b', 'other project')
     assert problems == ['PRT-0001 BRACKET:1: not turned into a linked file (Fusion did not insert the new file)'] * 2
     assert [o.component.id for o in root.occurrences] == ['u', 'b', 'b']
+
+
+
+def test_the_part_number_and_description_of_an_inside_part_are_known_for_its_new_file():
+    """Fusion gives a split-off file a new date number, so a bought part would lose its maker's number (seen live)."""
+    design, root, _arm, _pin, bracket = _design()
+    bracket.partNumber, bracket.description = 'PLE60-10', 'GEARBOX, PLANETARY'
+    known, inside = {}, {'id': 'b', 'name': 'PRT-0001 BRACKET'}
+    part = lf.part_fields(design, inside, known)
+    assert part == {'name': 'PRT-0001 BRACKET', 'part_number': 'PLE60-10', 'description': 'GEARBOX, PLANETARY'}
+    bracket.partNumber = '2026-12-22-23-44-01-270'
+    assert lf.part_fields(design, inside, {})['part_number'] == ''
+    bracket.partNumber = 'PLE60-10'
+    assert lf.split_swap(design, 'b', 'file-b', known) == []
+    assert known['new-file-b'] == ['PLE60-10', 'GEARBOX, PLANETARY']        # the next read does not take the date number
+    new = [o.component for o in root.occurrences if o.component.id == 'new-file-b'][0]
+    new.partNumber, new.description = '2026-12-22-23-44-01-270', ''
+    assert not lf.split_keep(design, 'new-file-b', part) and new.partNumber == 'PLE60-10'
+    assert new.description == 'GEARBOX, PLANETARY' and lf.split_keep(design, 'new-file-b', part)
+    new.name, new.partNumber = 'PRT-0001 BRACKET', ''
+    assert not lf.split_keep(design, 'gone', part) and new.partNumber == 'PLE60-10'         # found by its name
+
+
+def test_the_fusion_side_remembers_every_split_part_even_when_the_linked_one_has_the_same_id(monkeypatch):
+    """Fusion gives the linked part the inside part's id (seen live), so nothing may depend on a new id showing up."""
+    import re
+    from pathlib import Path
+    source = Path(lf.__file__).with_name('SRDrawing.py').read_text(encoding='utf-8')
+    body = re.search(r'    def split_swap\(self, part\):.*?(?=\n    def settle)', source, re.S).group(0)
+    space = {}
+    exec('class Side(object):\n' + body, space)            # SRDrawing.py itself needs Fusion to be imported
+    side = space['Side']()
+    side.design, side.known, side._new_file, side._to_keep = 'design', {}, 'file', []
+    fields = {'name': 'GEARBOX', 'part_number': 'PLE60-10', 'description': ''}
+    monkeypatch.setattr(lf, 'part_fields', lambda d, part, known: fields)
+    monkeypatch.setattr(lf, 'split_swap', lambda *a: [])
+    monkeypatch.setattr(lf, 'split_keep', lambda design, cid, part: (design, cid, part))
+    assert side.split_swap({'id': 'g', 'name': 'GEARBOX'}) == [] and side.split_to_keep() == ['GEARBOX']
+    assert side.split_keep(0) == ('design', 'g', fields)
+
+
+class KeepSide(SplitSide):
+    """Fusion's cloud puts its own number over the first `again` writes."""
+    again, broken = 1, ()
+
+    def split_to_keep(self):
+        return ['PRT-0002 PIN', 'PRT-0001 BRACKET']
+
+    def split_keep(self, at):
+        name = self.split_to_keep()[at]
+        if name in self.broken:
+            raise RuntimeError('read only')
+        self.calls.append('keep ' + name)
+        return self.calls.count('keep ' + name) > self.again
+
+
+def _kept(tmp_path, monkeypatch, **k):
+    side, work, state = _to_question(tmp_path, KeepSide(tmp_path, client=FakeVault(str(tmp_path / 'vault'))))
+    vars(side).update(k)
+    now = [0.0]
+
+    def clock():
+        now[0] += 1.0
+        return now[0]
+    monkeypatch.setattr(drawing_job.time, 'monotonic', clock)
+    data, said = _finish(drawing_job.split_answered(state, True), work, side)
+    return side, data, said
+
+
+def test_the_numbers_are_written_again_until_fusion_leaves_them(tmp_path, monkeypatch):
+    side, data, said = _kept(tmp_path, monkeypatch, again=2)
+    assert side.calls.count('keep PRT-0002 PIN') == 3 and side.calls.count('keep PRT-0001 BRACKET') == 3
+    assert side.calls.index('keep PRT-0002 PIN') > side.calls.index('swap SUB-0001 ARM')
+    assert data['number_problems'] == [] and 'SR Drawing: putting the part numbers into the new files' in said
+
+
+def test_a_number_fusion_never_keeps_or_refuses_is_said_and_the_drawing_is_still_made(tmp_path, monkeypatch):
+    _side, data, _said = _kept(tmp_path, monkeypatch, again=99, broken=('PRT-0001 BRACKET',))
+    refused, lost = data['number_problems']
+    assert refused.startswith('PRT-0001 BRACKET: its new file did not take') and '(read only)' in refused
+    assert lost.startswith('Fusion kept its own part number in the new file of: PRT-0002 PIN.')

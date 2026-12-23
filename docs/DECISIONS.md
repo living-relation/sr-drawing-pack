@@ -3825,7 +3825,16 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Seen: an imported STEP wraps each part "NAME" in a one-part sub-assembly "NAME (1)"; both become files (19 files for about
     10 real parts), and bought hardware from the STEP becomes files too (ADR-213 wants that).
   - Not tried yet: the question box at a real SR Drawing click (needs this code in the installed add-in).
-- Tests: `tests/test_split_inside_parts.py` (stand-ins).
+- Tried at a real SR Drawing start in work Fusion on 2026-12-22 23:30 to 23:50 ET (integration build, test login): the question
+  comes up after the names window; No makes the draft and keeps the save blocked. Yes showed two faults, both fixed here:
+  - The save lock let the split's save through but afterwards said "Fusion saved PRT-0322, and SR Tools could not stop it";
+    the box held Fusion past the 60 s limit, so nothing was split. The check after a save now skips the split's own files.
+  - Fusion's cloud gives every new file a date-style number, so a bought gearbox lost its maker's number (PLE60-10) and the
+    next click would have counted it as made (ADR-232). A number written right after the split is overwritten a few seconds
+    later; one written later stays in the cloud, without saving the file. SR Drawing now waits 15 s after the last part,
+    writes each part's number and description into its new file, and looks again until nothing had to be written (six looks
+    at most, then it says which file to fix). This replaces "its vault number has to be written in its own design" above.
+- Tests: `tests/test_split_inside_parts.py`, `tests/test_vault_lock.py` (stand-ins).
 
 ## ADR-217: A part's old number goes to sparkCAD when it takes its vault number (2026-12-22, Claude Code, built overnight at Daniel's word; continues ADR-174)
 - Context: ADR-174 replaces an old number of ours in a part's name (`FH-201`) with a vault number, and from then on nobody could

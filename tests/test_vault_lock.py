@@ -344,5 +344,7 @@ def test_sr_drawing_saving_a_part_as_its_own_file_is_let_through_and_only_then()
     args = NS(document=lock.app.activeDocument, isOperationCancelled=False, cancelReason='')
     lock.saving(args)
     assert not stopped(lock, SAVE) and not args.isOperationCancelled and lock.said == []
+    lock.saved(args)                                    # Fusion says so afterwards too: no "could not stop it" box
+    assert lock.said == []
     own[0] = False
     assert stopped(lock, SAVE)

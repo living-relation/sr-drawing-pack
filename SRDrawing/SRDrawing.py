@@ -125,6 +125,7 @@ class _Side(object):
         self.reader = fusion_read
         self.note = note        # why the vault is not used (no sign-in, sign-in failed, engine blocked)
         self.known = {}         # part numbers and descriptions read so far (each read asks the cloud)
+        self._to_keep = []      # [(component id, part)]: new files of a split that must take the part's own number
         self.info = info        # shown in the editor, vault still used (engine version warning)
 
     def read_some(self):
@@ -179,8 +180,20 @@ class _Side(object):
         return self._new_file is not None
 
     def split_swap(self, part):
-        from lifecycle_fusion import split_swap
-        return split_swap(self.design, part['id'], self._new_file)
+        from lifecycle_fusion import part_fields, split_swap
+        fields = part_fields(self.design, part, self.known)
+        wrong = split_swap(self.design, part['id'], self._new_file, self.known)
+        if not wrong and (fields['part_number'] or fields['description']):
+            self._to_keep.append((part['id'], fields))
+        return wrong
+
+    def split_to_keep(self):
+        """The names of the new files that must still take their part's number and description."""
+        return [part['name'] for _cid, part in self._to_keep]
+
+    def split_keep(self, at):
+        from lifecycle_fusion import split_keep
+        return split_keep(self.design, *self._to_keep[at])
 
     def settle(self):
         from lifecycle_fusion import settle
