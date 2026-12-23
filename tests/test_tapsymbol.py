@@ -189,3 +189,33 @@ def test_a_hole_cut_right_through_keeps_its_whole_rim_and_its_place(tmp_path):
     rim, thread = ([p for line in tri['lines'] if line.get('thread_part') == part for p in line['pts']] for part in ('rim', 'arc'))
     wide = [max(p[0] for p in pts) - min(p[0] for p in pts) for pts in (rim, thread)]
     assert wide[0] / wide[1] == pytest.approx(2.4587 / 3.0, abs=0.01)
+
+
+@needs_screen
+@pytest.mark.parametrize('projection', ['third', 'first'])
+def test_a_hole_that_opens_only_at_the_bottom_gets_a_bottom_view(tmp_path, projection):
+    """It was on no sheet, only in Checks (work Fusion, 2026-12-23; ADR-244)."""
+    pytest.importorskip('OCP')
+    pytest.importorskip('vtk')
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+    import thread_parts as tp
+    from sheet2d import partdims
+    from sheet2d.viewsheet import build_step_sheet, clear_view_geometry
+    clear_view_geometry()
+    block = BRepPrimAPI_MakeBox(80.0, 40.0, 20.0).Shape()
+    for x, z, depth, r in ((10, -1, 22, 3.0), (30, -1, 11, 2.0), (60, 10, 11, 4.0)):       # through, from below, from above
+        block = BRepAlgoAPI_Cut(block, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(x, 15, z), gp_Dir(0, 0, 1)), r, depth).Shape()).Shape()
+    step = str(tmp_path / 'block.step')
+    tp.write_step(step, [(block, 'block')])
+    doc, _r = build_step_sheet(step, 'BLOCK', key='below', mode='exact', small_pct=0, projection=projection)
+    for _again in range(2):         # made, then brought up to date
+        doc = execute(doc, 'part_dimensions', {'step': step, 'overall': True})['document']
+        sheet = next(s for s in doc['sheets'] if s['id'] == 'dims')
+        at = {e['id']: e['y'] for e in sheet['elements'] if e['type'] == 'view'}
+        assert sorted(at) == ['d_bottom', 'd_front', 'd_top']
+        assert (at['d_top'] > at['d_front'] > at['d_bottom']) == (projection == 'third')
+        notes = {(e['view'], round(e['dia'], 1)) for e in sheet['elements'] if e['type'] == 'hole'}
+        assert notes == {('d_top', 6.0), ('d_top', 8.0), ('d_bottom', 4.0)}
+        assert not [w for w in partdims.warnings(DrawingDocument.from_dict(doc)) if 'not dimensioned' in w]
