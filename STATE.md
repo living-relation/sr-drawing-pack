@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: b17c90d
-Updated: 2026-12-22 -- Claude Code: handbuilt-cad 0104 and editor items (ADR-222, browser only): no exploded caption, Checks lists a face with no size and wire names, MATERIAL on two lines, views laid out again after a size change
+Updated: 2026-12-22 -- Claude Code: handbuilt-cad 0104 and editor items (ADR-222, browser only): no exploded caption, Checks lists a face with no size and wire names, MATERIAL on two lines, views laid out again after a size change; ADR-216 tried on scratch parts
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
