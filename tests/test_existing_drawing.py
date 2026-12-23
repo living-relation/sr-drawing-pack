@@ -329,7 +329,7 @@ def test_the_open_editor_takes_the_new_read_and_keeps_unsaved_work(tmp_path, mon
         second, work2 = _click(tmp_path, 'two', hole_x=60, stamp='2')
         assert second['editor'] is None and pages == ['http://127.0.0.1:%d/' % port]
         assert 'NOT SAVED YET' in _texts(ses.doc) and ses.dirty and ses.can_undo()
-        assert ses.model_changed() and ses.step == flow.load_work(work2)['step'] and httpd.page.moved == 1
+        assert ses.model_changed() and ses.step == flow.load_work(work2)['step']
 
         body = json.dumps({'token': 'guess', 'drawing': first['drawing'], 'folder': work}).encode()
         with pytest.raises(urllib.error.HTTPError) as e:
@@ -341,6 +341,57 @@ def test_the_open_editor_takes_the_new_read_and_keeps_unsaved_work(tmp_path, mon
     ses.command('save')
     third, _w = _click(tmp_path, 'three')                             # that editor is closed: a new one opens the file
     assert third['editor'] is not None and third['drawing'] == first['drawing']
+
+
+def _alive(port):
+    page = urllib.request.urlopen('http://127.0.0.1:%d/api/alive' % port, timeout=5)
+    assert page.readline() == b': open\n' and page.readline() == b'\n'
+    return page
+
+
+def _next(page):
+    """The next thing the server tells this page."""
+    for line in page:
+        if line.startswith(b'data: '):
+            return line[6:].strip().decode()
+
+
+@pytest.mark.parametrize('in_front', [True, False])
+def test_a_second_click_never_leaves_two_windows_of_one_drawing(tmp_path, monkeypatch, in_front):
+    """ADR-259: the open window comes forward. When it can't, a new page opens and the older one is told to close."""
+    from drawing_editor import server, window
+    first, work = _click(tmp_path, 'one')
+    ses = _editor(first, work)
+    monkeypatch.setattr(ses, '_start_model', lambda: None)
+    httpd = server.make_server(ses, 0, token='secret')
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    port, pages, marks = httpd.server_address[1], [], []
+    monkeypatch.setattr(window, 'open_page', lambda url, mode: pages.append(url))
+    monkeypatch.setattr(window, 'bring_forward', lambda mark: marks.append(mark) or in_front)
+    try:
+        ses._remember(editor={'port': port, 'token': 'secret'})
+        _note(ses, 'NOT SAVED YET')
+        old = _alive(port)
+        _click(tmp_path, 'two', hole_x=60, stamp='2')
+        assert marks[0].startswith('SRD-') and _next(old) == 'front ' + marks[0]
+        assert 'NOT SAVED YET' in _texts(ses.doc) and ses.dirty
+        if in_front:
+            assert pages == [] and httpd.page.moved == 0
+            return
+        assert pages == ['http://127.0.0.1:%d/' % port]
+        new = _alive(port)
+        assert _next(old) == 'moved'
+        third = _alive(port)            # a page opened by hand takes nothing over
+        assert httpd.page.moved == 1
+        for page in (new, third):
+            page.close()
+        body = json.dumps({'token': 'guess'}).encode()
+        with pytest.raises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:%d/api/show' % port, body))
+        assert e.value.code == 403
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
 
 
 def test_the_model_panel_never_reuses_lines_of_the_old_model(tmp_path):

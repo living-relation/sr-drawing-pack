@@ -18,3 +18,13 @@ def _own_settings_folder(monkeypatch, tmp_path_factory):
     """No test reads or writes this PC's own SR Drawing settings (ADR-162): a fake vault's part type list once landed in
     the engineer's settings folder and showed up in the real Save to vault window."""
     monkeypatch.setenv('APPDATA', str(tmp_path_factory.mktemp('appdata')))
+
+
+@pytest.fixture(autouse=True)
+def _no_browser_windows(monkeypatch):
+    """No test opens a page in this PC's own browser or moves its windows (ADR-259)."""
+    from drawing_editor import window
+    monkeypatch.setattr(window, '_popen', lambda argv: None)
+    monkeypatch.setattr(window, '_webopen', lambda url: True)
+    monkeypatch.setattr(window, 'find_chrome', lambda *a, **k: 'chrome.exe')
+    monkeypatch.setattr(window, '_Windows', lambda: None)

@@ -124,8 +124,8 @@ def default_template(size='B', continuation=False):
 CONTINUATION_H = 10.0
 CONTINUATION_COLS = (
     ('sheet1', 'sheet1', 'UNLESS OTHERWISE SPECIFIED', 86.0), ('logo', 'logo', 'COMPANY', 46.0),
-    ('pn', 'pn', 'PART / DWG NO.', 50.0), ('rev', 'rev', 'REV', 14.0), ('size', 'size_letter', 'SIZE', 12.0),
-    ('scale', 'scale', 'SCALE', 24.0), ('units', 'units', 'UNITS', 16.0), ('sheet', 'sheet', 'SHEET', 22.0),
+    ('pn', 'pn', 'PART / DWG NO.', 45.0), ('rev', 'rev', 'REV', 14.0), ('size', 'size_letter', 'SIZE', 12.0),
+    ('scale', 'scale', 'SCALE', 27.0), ('units', 'units', 'UNITS', 18.0), ('sheet', 'sheet', 'SHEET', 22.0),
 )
 
 
@@ -448,17 +448,19 @@ def label_rect(w, h, label):
 
 
 VALUE_H = 3.2    # every title-block value is this size (Daniel 2026-12-14: one standard size) ...
-TITLE_H = 4.6    # ... except the drawing title, which is larger (3.6 when it is long) ...
+TITLE_H = 4.6    # ... except the drawing title, which is larger ...
 SOURCE_H = 2.2   # ... and the source file name, which is smaller.
 
 
-CELL_PAD = 2.0   # a value keeps 1 mm clear of each side of its box (ADR-241, handbuilt-cad `dwg.CELL_PAD`)
+CELL_PAD = 1.0   # a value keeps 0.5 mm clear of each side of its box (ADR-258, handbuilt-cad `dwg.CELL_PAD`)
+LINE_PITCH = 1.6  # two lines of a value: this many text heights apart, as the PDF and the screen draw them
+BOLD_FIELDS = ('logo', 'project', 'title', 'pn', 'rev', 'size', 'size_letter')
 
 
-def value_size(field, value=''):
-    """The size a title-block value is drawn at before it is shrunk to fit its box."""
+def value_size(field):
+    """The one standard size of a title-block value, on every format. Only a value too long for its box prints smaller."""
     if field == 'title':
-        return TITLE_H if len(value) < 38 else 3.6
+        return TITLE_H
     if field == 'source':
         return SOURCE_H
     return VALUE_H
@@ -468,25 +470,65 @@ def value_place(w, h, value, preferred, bold=False):
     """Center of the value, below the label. None when the box is only a label row.
 
     The returned rect is (left, bottom, width, height) in the same box space.
-    Its top edge stays VALUE_GAP below the label.
+    Its top edge stays VALUE_GAP below the label. A value of several lines is placed as one block.
     """
-    text = (value or '').split('\n')[0]
-    if not text:
+    text = value or ''
+    if not text.strip():
         return None
     from .font import text_width_mm
     ceiling = float(h) - LABEL_TOP_GAP - LABEL_H - VALUE_GAP
     floor = 0.6
     if ceiling - floor < 1.5:
         return None
-    size = min(float(preferred), (ceiling - floor) * 0.85)
-    size = min(size, size * (float(w) - CELL_PAD) / max(text_width_mm(text, size, bold), 1e-6))
-    half = size / 2.0
+    lines = text.split('\n')
+    block = LINE_PITCH * (len(lines) - 1) + 1.0         # in text heights
+    size = min(float(preferred), (ceiling - floor) * 0.85 if len(lines) == 1 else (ceiling - floor) / (block + 0.15))
+    wide = max(text_width_mm(line, size, bold) for line in lines)
+    size = min(size, size * (float(w) - CELL_PAD) / max(wide, 1e-6))
+    half = size * block / 2.0
     cy = (floor + ceiling) / 2.0
     if cy + half > ceiling:
         cy = ceiling - half
-    tw = text_width_mm(text, size, bold)
-    rect = (float(w) / 2.0 - tw / 2.0, cy - half, tw, size)
+    tw = max(text_width_mm(line, size, bold) for line in lines)
+    rect = (float(w) / 2.0 - tw / 2.0, cy - half, tw, 2.0 * half)
     return {'size': size, 'x': float(w) / 2.0, 'y': cy, 'rect': rect}
+
+
+def _broken(value, size_of_lines):
+    """[(size, lines)] of every way to break a value at a space into two lines."""
+    words = value.split(' ')
+    ways = [[' '.join(words[:i]).strip(), ' '.join(words[i:]).strip()] for i in range(1, len(words))]
+    return [(size_of_lines(lines), lines) for lines in ways if all(lines)]
+
+
+def cell_text(field, w, h, value):
+    """How a value prints in its box, or None: {'text', 'size', 'x', 'y', 'va', 'bold'} (ADR-258, handbuilt-cad
+    `dwg.cell_text`, DRAWING-RULES 43). It changes if and only if it is too long for its box: then it is broken at a
+    space into two lines or shrunk on one line, whichever prints larger (of equal ones a break before a bracket, else
+    the shorter longest line). Lines the engineer broke stay as they are."""
+    from .font import text_width_mm
+    value, bold, standard = value or '', field in BOLD_FIELDS, value_size(field)
+    if field == 'material':
+        lines = value.split('\n')
+        if len(lines) == 1:
+            lines = material_lines(value, w, h, standard)
+        if len(lines) > 1:      # sheet metal: gauge line, then the spec (ADR-158)
+            put = two_line_place(w, h, lines)
+            return {'text': '\n'.join(lines[:2]), 'size': put['size'], 'x': w / 2.0, 'y': put['y'], 'va': 'bottom', 'bold': bold}
+        value = lines[0]
+    place = value_place(w, h, value, standard, bold)
+    if place is None:
+        return None
+    one = float(h) - LABEL_TOP_GAP - LABEL_H - VALUE_GAP - 0.6      # a box too low for the standard size is no reason to break
+    if '\n' not in value and place['size'] < min(standard, one * 0.85) - 1e-9:
+        ways = _broken(value, lambda two: value_place(w, h, '\n'.join(two), standard, bold)['size'])
+        if ways:
+            size, two = max(ways, key=lambda way: (round(way[0], 6), way[1][1][0] in '([',
+                                                   -max(text_width_mm(line, 1.0, bold) for line in way[1])))
+            if size > place['size'] + 1e-9:
+                value = '\n'.join(two)
+                place = value_place(w, h, value, standard, bold)
+    return {'text': value, 'size': place['size'], 'x': place['x'], 'y': place['y'], 'va': 'center', 'bold': bold}
 
 
 MATERIAL_2_H = 2.2      # mm: two lines of MATERIAL (handbuilt-cad `dwg.MAT2_H`, DRAWING-RULES 43, 76)
@@ -527,7 +569,7 @@ def box_problems(template, info, sheet_no=1, n_sheets=1):
 def _two_line_size(lines, w):
     """The text height at which two lines of MATERIAL fit a box w wide."""
     from .font import text_width_mm
-    return min([MATERIAL_2_H] + [2.2 * (w - 2.0) / max(text_width_mm(t, 2.2), 1e-6) for t in lines[:2]])
+    return min([MATERIAL_2_H] + [2.2 * (w - CELL_PAD) / max(text_width_mm(t, 2.2), 1e-6) for t in lines[:2]])
 
 
 READABLE = 1.75     # mm: a material name that would print smaller than this is broken up (ADR-194)
@@ -543,11 +585,9 @@ def material_lines(value, w, h, preferred):
     if place is None or place['size'] >= preferred - 1e-9:
         return [value]
     best, size = [value], place['size']
-    words = value.split(' ')
-    for i in range(1, len(words)):
-        lines = [' '.join(words[:i]).strip(), ' '.join(words[i:]).strip()]
-        if all(lines) and _two_line_size(lines, w) > size + 1e-9:
-            best, size = lines, _two_line_size(lines, w)
+    for two, lines in _broken(value, lambda lines: _two_line_size(lines, w)):
+        if two > size + 1e-9:
+            best, size = lines, two
     found = re.match(r'^(.*\S)\s*(\(.*\))$', value)
     if found and _two_line_size(list(found.groups()), w) >= size - 1e-9:
         best = list(found.groups())             # as large with the brackets whole on the second line: reads better
@@ -581,14 +621,15 @@ def template_svg(template, info=None, sheet_no=1, n_sheets=1):
         value = field_text(box.get('field'), info, sheet_no, n_sheets, box.get('text') or '')
         if box.get('field') == 'logo' and logo:
             value = ''          # the picture is the logo
-        bold = box.get('field') in ('logo', 'project', 'title', 'pn', 'rev', 'size', 'size_letter')
-        preferred = value_size(box.get('field'), value)
-        place = None if box.get('field') in ('angle', 'tol') else value_place(w, h, value, preferred, bold)
-        if place:
+        put = None if box.get('field') in ('angle', 'tol') else cell_text(box.get('field'), w, h, value)
+        lines = put['text'].split('\n') if put else []
+        for i, line in enumerate(lines):
+            up = put['y'] + LINE_PITCH * put['size'] * (len(lines) - 1 - i - (0 if put['va'] == 'bottom' else (len(lines) - 1) / 2.0))
+            up += put['size'] / 2.0 if put['va'] == 'bottom' else 0.0
             parts.append(
                 '<text x="%.3f" y="%.3f" font-size="%.2f" font-family="sans-serif" fill="#111" '
                 'text-anchor="middle" dominant-baseline="central">%s</text>'
-                % (x + place['x'], top + (h - place['y']), place['size'], _esc(value.split('\n')[0][:120])))
+                % (x + put['x'], top + (h - up), put['size'], _esc(line[:120])))
     parts.append('</svg>')
     return ''.join(parts)
 
@@ -630,19 +671,9 @@ def draw_template(sheet, template, info, sheet_no, n_sheets):
         value = field_text(field, info, sheet_no, n_sheets, box.get('text') or '')
         if field == 'logo' and template.get('logo'):
             value = ''
-        bold = field in ('logo', 'project', 'title', 'pn', 'rev', 'size', 'size_letter')
-        preferred = value_size(field, value)
-        two = value.split('\n')
-        if field == 'material' and len(two) == 1:
-            two = material_lines(value, w, h, preferred)
-            value = two[0]
-        if field == 'material' and len(two) > 1:    # sheet metal: gauge line, then the spec (ADR-158)
-            put = two_line_place(w, h, two)
-            sheet.txt(x + w / 2, y + put['y'], '\n'.join(two[:2]), h=put['size'], va='bottom')
-            continue
-        place = value_place(w, h, value, preferred, bold)
-        if place:
-            sheet.txt(x + place['x'], y + place['y'], value.split('\n')[0], h=place['size'], bold=bold)
+        put = cell_text(field, w, h, value)
+        if put:
+            sheet.txt(x + put['x'], y + put['y'], put['text'], h=put['size'], va=put['va'], bold=put['bold'])
     logo = template.get('logo')
     if logo:
         sheet.items.append(('im', float(logo['x']), float(logo['y']), float(logo['w']), float(logo['h']),
