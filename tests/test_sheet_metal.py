@@ -53,6 +53,11 @@ def test_thickness_finds_the_gauge_and_never_guesses_between_two():
     assert G.match_gauge('steel_hr', 1.70) == []
     assert G.material_from_name('Steel, Galvanized', '') == 'galv'
     assert G.material_from_name('Mystery metal', '') is None
+    # Fusion's default rule is named for steel whatever the part is (seen in work Fusion, 2026-12-23; ADR-243)
+    assert G.material_from_name('Copper', 'Steel (mm) (Convert)') == 'copper'
+    assert G.material_from_name('Aluminum 5052-H32', 'Steel (in)') == 'aluminum'
+    assert G.material_from_name('Steel', 'Aluminum (mm)') is None
+    assert SM._nearest_material({'material': 'Copper, Alloy', 'rule': 'Steel (mm)'}) == 'copper'
 
 
 # ---------------------------------------------------------------- the model checks

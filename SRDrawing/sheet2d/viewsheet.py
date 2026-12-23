@@ -37,8 +37,9 @@ STD_SCALES = (
 VIEW_NAMES = ('front', 'top', 'right', 'trimetric')
 MIN_LINE_MM = 0.3       # a line smaller than this across on paper is not drawn
 SMALL_FEATURE_MM = 3.0  # a feature smaller than this on paper keeps only its outline
-# Space for the views on size B: inside the border, above the title and tolerance blocks.
-REGION = (16.0, 67.0, PW - 16.0, PH - 16.0)
+# Space for the views on size B: inside the border, above the title and tolerance blocks and
+# the DRAFT line on top of them (69 mm).
+REGION = (16.0, 71.0, PW - 16.0, PH - 16.0)
 GAP = 16.0           # between views, room for dimensions
 CAPTION_ROOM = 9.0   # under a view that prints a caption
 # 'thin' (and 'tand' in older drawing files) is a tangent edge: always dashed (ADR-164)
