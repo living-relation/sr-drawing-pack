@@ -15,7 +15,7 @@ from sheet2d.meshparts import is_hardware
 
 from . import hardware
 from .materials import missing
-from .part_numbers import classify, is_vault_number, parse_name, revision_words
+from .part_numbers import classify, default_kind, is_vault_number, parse_name, revision_words
 
 BLOCK = 'block'
 WARN = 'warn'
@@ -80,7 +80,8 @@ def suggested_name(rec, number=''):
     desc = rec.get('description') or parsed.get('desc') or ''
     # Only the leading words: a long description carries notes, and Windows file names cannot hold | / : and the like.
     desc = re.split(r'[|;:/\\<>"?*\n]', desc)[0].strip(' ,.-') or 'DESCRIPTION'
-    return '%s %s' % (number or parsed.get('pn') or 'PRT-####', desc)
+    kind = rec.get('kind_override') or default_kind(rec.get('is_root'), rec.get('has_children'))
+    return '%s %s' % (number or parsed.get('pn') or kind + '-####', desc)
 
 
 def _skip(rec):

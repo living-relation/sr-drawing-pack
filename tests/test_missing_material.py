@@ -28,6 +28,11 @@ def test_only_made_parts_are_asked_and_a_linked_one_is_set_in_its_own_design():
     assert flow.fix_note({'records': [recs[4]]}) == ''
 
 
+def test_the_material_window_never_shows_fusions_time_stamp_as_a_number():
+    rows = materials.ask_rows([_rec(name='UPRIGHT', part_number='2026-12-23-02-44-10-512'), _rec(id='k')], [])
+    assert [row['number'] for row in rows] == ['', 'PRT-0001']
+
+
 def test_the_list_starts_with_what_this_design_uses():
     assert materials.choices(['Nylon 6'], ['Brass'], ['Brass', 'Aluminum 6061', 'Nylon 6', 'Oak']) == \
         ['Nylon 6', 'Brass', 'Aluminum 6061']

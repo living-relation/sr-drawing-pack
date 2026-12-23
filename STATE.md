@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: 4643e21
-Updated: 2026-12-23 -- Claude Code: thread symbols (ADR-235), leader arrowheads and flat bar (ADR-239), title block text (ADR-241), Checks: missing sizes, numbers said once, small steps (ADR-234, 238, 240, 246); threads and flat bar read in work Fusion (ADR-243).
+Last_Verified_SHA: e6b3c70
+Updated: 2026-12-23 -- Claude Code: thread symbols (ADR-235, 243, 245), leader arrowheads and flat bar (ADR-239), title block text (ADR-241), Checks (ADR-234, 238, 240, 246). Names window wider; a small tapped hole keeps its circle when printed. Engine v0.2.2 is on main.
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -19,7 +19,7 @@ Updated: 2026-12-23 -- Claude Code: thread symbols (ADR-235), leader arrowheads 
 - Detail: Released on staging with real saves from Fusion: fuel hanger ASY-0007 (Rev B), its flange PRT-0036 and strut PRT-0037, sheet metal PRT-0040, weldment ASY-0008 (A.01), printed part PRT-0047 (A.02).
 
 ## Next Single Step
-- [NEXT] The thread test plate gets a second look in work Fusion, then v0.2.2 goes to main (the go-live thread). Then the owner tries the released editor in work Fusion (ADR-197 and ADR-198 checked there on 2026-12-22); then the BACKLOG items marked Next.
+- [NEXT] v0.2.2 is on main. The owner tries the released editor in work Fusion (ADR-197 and ADR-198 checked there on 2026-12-22); then the BACKLOG items marked Next.
 
 ## Pointers
 - Backlog: BACKLOG.md (the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)

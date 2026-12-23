@@ -349,6 +349,9 @@ class _Window(object):
         self.inputChanged, self.validateInputs, self.execute_, self.destroy = _Event(), _Event(), _Event(), _Event()
         self.command = self
 
+    def setDialogMinimumSize(self, *_a):
+        return True
+
     def setDialogInitialSize(self, *_a):
         pass
 
