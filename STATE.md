@@ -24,7 +24,7 @@ Updated: 2026-12-23 -- Claude Code: thread symbols (ADR-235), leader arrowheads 
 ## Pointers
 - Backlog: BACKLOG.md (the split makes one file per imported part, passed in work Fusion, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-243 (tapped block and bent bar tried in work Fusion), ADR-242 (planner check before a release), ADR-241 (title block text)
+- Latest_ADR: ADR-243 (tapped block and bent bar tried in work Fusion), ADR-244 (a view for holes from below), ADR-242 (planner check before a release)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 9ea6abc3763f
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8
