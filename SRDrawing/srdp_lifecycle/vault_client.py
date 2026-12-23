@@ -51,10 +51,11 @@ LEVELS = ('engineer', 'readonly', 'none')
 RENEW_LEFT_S = 60                       # a session is renewed when less than this is left (they last an hour)
 LOGIN_REFUSED = (400, 401, 403, 422)    # the platform's "no" to a login or a renewal
 # The sparkCAD migration that adds each add-in call, named when the vault answers 404 for it.
-MIGRATION_OF = {'scad_checkout_state': '0248', 'scad_addin_open': '0215', 'scad_addin_save': '0211', 'scad_file_stored': '0211',
+MIGRATION_OF = {'scad_checkout_state': '0248', 'scad_start_change': '0204', 'scad_checkout': '0204', 'scad_addin_open': '0215', 'scad_addin_save': '0211', 'scad_file_stored': '0211',
                 'scad_checkin': '0211', 'scad_part_types': '0211', 'scad_reserve_numbers': '0211'}
 RESERVE_MAX = 50                        # scad_reserve_numbers takes 1 to 50 at a time
 CHECKIN_COMMENT = 'Saved from SR Drawing'
+STRIP_COMMENT = 'Started from Fusion'              # the reason noted for a change started in the strip (ADR-220)
 
 
 class VaultError(Exception):
@@ -582,6 +583,17 @@ class HttpVault(object):
         if not isinstance(answer, list):
             raise _odd_answer('no item list')
         return {i['vault_id'].upper(): i for i in answer if (i.get('vault_id') or '').upper() in wanted}
+
+    def start_change(self, item_id, comment=STRIP_COMMENT):
+        """Start a change on a released item and check it out to the signed-in engineer, as the Start change button on
+        sparkCAD's page does (IAP scad_start_change). sparkCAD refuses an obsolete item, one with a change already open,
+        one never released, and anyone who is not a sparkCAD Engineer; its words are raised as they are (ADR-220)."""
+        self._rpc('scad_start_change', {'p_item': item_id, 'p_comment': comment})
+
+    def check_out(self, item_id):
+        """Check out an item whose change is open (IAP scad_checkout). sparkCAD refuses when no change is open, someone
+        else has it, or its files wait for approval (ADR-220)."""
+        self._rpc('scad_checkout', {'p_item': item_id})
 
     def find_step(self, part_number):
         """sparkCAD's newest model of this item: {'path', 'sha256'}, or None. Checks nothing out."""
