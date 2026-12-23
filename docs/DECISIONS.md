@@ -4802,3 +4802,48 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Existing drawings: they get it with Update views (ADR-264).
 - Tests: `tests/test_round_rims.py`. Picture: `renders/2026-12-23-older-drawings/screw-head-before-after.png`. Not tried in Fusion.
 - Reopen if: a drawing needs a slightly turned hole called out as a circle.
+
+## ADR-266: Press-in parts and slanted bend lines on sheet metal (2026-12-23, Claude Code; follows handbuilt-cad template d3399987f003, rules 81, 83, 86a, 86b and 99; continues ADR-158, ADR-255)
+- Context: handbuilt-cad changed its template (its PR 197) and this copy follows it without asking (owner, 2026-12-22). ADR-263 took its PR 198.
+- Decision:
+  - Press-in parts (PEM clinch nuts, studs, standoffs): on the Sheet tab, each hole size that a part on file is made for gets a list, with only the
+    parts this sheet is thick enough for. The holes then print the maker's size, tolerance and a tag (`4X ⌀5.41 +0.08/-0.00 THRU, H1`) on every
+    sheet, and the flat pattern sheet gets the CLINCH HARDWARE table. None is picked by itself.
+  - Every number is SR Fastener's, with the PEM data sheet page it came from; the catalog script writes SR Drawing's own copy. The drawing keeps
+    the numbers it was made with. No number is typed in.
+  - The hole, the sheet's thickness and the distance to the edge are held to the maker's limits. A miss is a model problem that cannot be accepted
+    by name: the limit is not ours. Stainless sheet gets a line to check its hardness, which the drawing cannot measure.
+  - A slanted bend line is placed by both of its ends. Before, the engineer was told to do it by hand. An older drawing keeps the look it was
+    issued with until a sheet metal answer or the model changes.
+- The unfolded blank of rule 86a followed the same day: ADR-268.
+- Limits: metric PEM parts only; one part number per hole size; made-up sheet metal only, not tried in Fusion.
+- Tests: `tests/test_press_in_parts.py`. Picture: `renders/2026-12-23-press-in-parts/`.
+- Reopen if: a sheet needs two part numbers in holes of one size, or inch press-in parts are wanted.
+
+## ADR-267: Checks lists text over text and lines through a text (2026-12-23, Claude Code; follows handbuilt-cad template feccabf6836b, rules 13a, 19 and 109; continues ADR-263)
+- Context: handbuilt-cad's PR 199. Two things printed on top of each other can only be read by guessing.
+- Decision:
+  - The Checks tab of a part drawing lists text printed over other text, and text with more than 1 mm of a line through it (a leader, an extension
+    line, the part). It looks at the finished sheet as it prints, so it covers what SR Drawing places and what the engineer placed. One line per item.
+  - Left out, as in handbuilt-cad: one-letter marks, text round an angle (rule 72) and text with its own white ground. Text on the part is rule 49's line.
+  - On the flat pattern sheet a note's leader keeps off the title and off the notes placed before it. Older drawings keep the look they were issued with.
+  - Rule 19 (a short flat of a faceted curve is no chamfer) was already so here: a chamfer note is only made where the engineer clicks one, and only
+    for a line between two edges that are square to each other. A test now holds it.
+- Tests: `tests/test_drafting_practice.py`, `tests/test_unfold.py`. 12 real parts of the fuel hanger and the AOI: no line in Checks, none wrong. The
+  check takes about 0.1 s on the biggest one.
+- Reopen if: Checks lists a text that reads well.
+
+## ADR-268: The blank is worked out from the bent model when Fusion has no flat pattern, and compared with it when there is one (2026-12-23, Claude Code; follows handbuilt-cad rules 81, 83, 86 and 86a; changes ADR-158, ADR-266)
+- Context: ADR-266 kept Fusion as the only way to a blank. The owner (2026-12-23): "The latest and only drawing template should be here, which pulls
+  only from HB until everything goes live", so handbuilt-cad's rule 86a counts here too. The code is the old SR Drawing project's port, tried again here.
+- Decision:
+  - No flat pattern in the design: SR Drawing lays the bent model flat itself (outline, holes, bend lines, angles, directions, each bend's own inside
+    radius) and prints the flat pattern sheet. It says why and asks for Fusion's when it cannot be sure: a sharp corner where a bend should be, an
+    emboss, a tube, a cut not square through a bend. It never guesses.
+  - A flat pattern in Fusion is always the one drawn. The bent model is laid flat too, and each difference in size, cutouts or bends is a warning.
+  - No DXF comes from this: the cut file is still only Fusion's own export.
+  - A bend table with more than one radius prints each bend's own when it is known. A flange is measured where its bend line has metal, so a notch
+    across the bend is no short flange.
+- Limits: tried on made-up bent parts with known sizes, not on a real one or in Fusion.
+- Tests: `tests/test_unfold.py`. Picture: `renders/2026-12-23-unfolded-blank/`.
+- Reopen if: the two blanks differ on a part whose flat pattern in Fusion is right.

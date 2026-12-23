@@ -14,6 +14,8 @@ LINE = {'kind': 'poly', 'style': 'vis'}
 W, H = 120.0, 60.0
 # the front view's 0,0 on the sheet
 X0, Y0 = 60.0, 100.0
+# an extension line runs down through the words under the view (rule 13a)
+CAPTION = '"SCALE 1:1" has a line through it: put that size or leader on another side of the view'
 
 
 def _poly(*pts):
@@ -68,7 +70,8 @@ def test_a_size_on_the_far_side_or_across_the_part_names_the_better_side():
     line, = _lines(_dim(_doc('far'), (90, H), (W, 40), (105, -12)))         # the step at the top, given below
     assert line == 'Dimension 30.0 has an extension line along the edge it measures: start it at the end of that edge nearest the dimension'
     lines = _poly((10, 10), (110, 10)) + [{'kind': 'circle', 'c': (60.0, 45.0), 'r': 3.0, 'style': 'vis'}]
-    line, = _lines(_dim(_doc('cross', lines), (30, 30), (60, 45), (45, -12)))
+    line, caption = _lines(_dim(_doc('cross', lines), (30, 30), (60, 45), (45, -12)))
+    assert caption == CAPTION
     assert line == 'Dimension 30.0 crosses more of its view than it has to: put it above the view'
     assert _lines(_dim(_doc('cross', lines), (30, 30), (60, 45), (45, 72))) == []
 
@@ -78,7 +81,8 @@ def test_a_far_side_size_with_nothing_to_cross_is_listed_too():
     view = doc['sheets'][0]['elements'][0]
     pins = [{'kind': 'circle', 'c': (x, 50.0), 'r': 1.0, 'style': 'vis'} for x in (20.0, 60.0)]
     view['geom'] = register_view_geometry('dp-run2:front', {'name': 'front', 'extent': (0.0, W, 0.0, H), 'lines': _front(pins)})
-    line, = _lines(_dim(doc, (20, 50), (60, 50), (40, -12)))
+    line, caption = _lines(_dim(doc, (20, 50), (60, 50), (40, -12)))
+    assert caption == CAPTION
     assert line == 'Dimension 40.0 is on the far side from what it measures: put it above the view'
     assert _lines(_dim(doc, (20, 50), (60, 50), (40, 72))) == []
 
@@ -306,3 +310,42 @@ def test_new_views_from_a_changed_model_take_the_current_placement():
     from test_part_dimensions import ROUNDS
     doc = execute(ses.doc, 'part_dimensions', {'features': {'holes': [], 'threads': []}, 'rounds': ROUNDS})['document']
     assert partdims.beside(DrawingDocument.from_dict(doc)) and not _on_view(doc)
+
+
+# ---- rule 13a: text over text, a line through a text (template feccabf6836b, ADR-267)
+def _two_notes(tag, at, tip=None):
+    doc = _note(_doc(tag), 'POLISH THIS FACE', at=(150.0, 30.0))
+    args = {'sheet': 's1', 'id': 'n2', 'x': X0 + at[0], 'y': Y0 + at[1], 'paras': [{'runs': [{'t': 'MASK BEFORE PAINT'}]}]}
+    if tip:
+        args.update(ax=X0 + tip[0], ay=Y0 + tip[1], view='v')
+    return execute(doc, 'place_text_note', args)['document']
+
+
+def test_text_over_text_is_listed_once():
+    line, = _lines(_two_notes('over', (155.0, 31.0)))
+    assert line == 'Note MASK BEFORE PAINT is printed over note POLISH THIS FACE: move one of them, or draw the view larger'
+    assert _lines(_two_notes('beside', (150.0, 45.0))) == []
+
+
+def test_a_leader_through_a_text_is_listed():
+    line, = _lines(_two_notes('through', (215.0, 28.0), tip=(W, 29.0)))
+    assert line == 'Note POLISH THIS FACE has a line through it: move the text or the leader clear, or draw the view larger'
+
+
+def test_a_boxed_or_broken_line_value_is_no_overlap():
+    doc = _dim(_doc('basic'), (0, H), (90, H), (45, 72))
+    doc = execute(doc, 'set_dimension_tol', {'id': 'd1', 'tol': {'kind': 'basic'}})['document']
+    assert _lines(doc) == []
+
+
+def test_a_flat_of_a_faceted_curve_is_no_chamfer():
+    """Rule 19: a rounded corner drawn as short flats (a scan or an import) gets no chamfer note; one real corner cut does."""
+    from sheet2d.anchors import snap_index
+    from sheet2d.features import chamfer
+
+    def notes(n, r=6.0):
+        arc = [(W - r + r * math.sin(math.pi / 2 * i / n), r - r * math.cos(math.pi / 2 * i / n)) for i in range(n + 1)]
+        pts = [(0, 0)] + arc + [(W, H), (0, H), (0, 0)]
+        idx = snap_index({'name': 'front', 'extent': (0.0, W, 0.0, H), 'lines': _poly(*pts)})
+        return [c['text'] for c in (chamfer(idx, e) for e in idx.edges) if c]
+    assert notes(1) == ['C6.0'] and not any(notes(n) for n in (2, 3, 4, 8, 16))

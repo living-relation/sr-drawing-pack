@@ -3,6 +3,7 @@
 handbuilt-cad lists what a drawing reviewer would mark. SR Drawing places its own sizes by most of these rules already, so
 this looks at what the engineer added or moved, for the editor's Checks tab. It only tells; nothing moves and no save stops.
 
+    13a text printed over other text, or with a leader, an extension line or the part drawn through it (ADR-267)
     47  a label names a snap feature and the drawing has no detail and no section; a size given over the bumps
     48  two sizes whose ends print closer than NEAR_MM: nobody can tell them apart (steps without a size: smallsteps)
     49  text on a view of the part; a longer dimension inside a shorter one; one size given twice
@@ -28,6 +29,8 @@ FAR_MM = 5.0         # sheet mm: extension lines this much longer over the view 
 ON_EDGE_MM = 3.0     # sheet mm of an extension line on top of a visible line
 OFF_MM = 0.4         # sheet mm: a leader tip this far off the part's outline points at nothing
 EDGE_MM = 0.4        # sheet mm: text this little over an outline does not count
+THROUGH_MM = 1.0     # sheet mm of a line inside a text before it counts as drawn through it
+CELL_MM = 12.0       # sheet mm: the squares the texts of a sheet are looked up by
 SAME = 0.03          # model mm: the same position
 SNAP = re.compile(r'(?<![A-Z])(SNAPS?|CATCH(?:ES)?|LATCH(?:ES)?|BARBS?|BUMPS?)(?![A-Z])')
 OVER_BUMPS = re.compile(r'\bOVER\s+(?:THE\s+)?(?:\w+\s+)?BUMPS?\b')
@@ -331,6 +334,89 @@ def _angles(doc, sheet, name):
     return out
 
 
+def _printed(it):
+    """(x0, y0, x1, y1) of the letters of one text item: its lines without the space above and below them."""
+    from .font import text_width_mm
+    _k, x, y, text, h, ha, va, rot, bold = it[:9]
+    rows = text.split('\n')
+    w, tall = max(text_width_mm(t, h, bold) for t in rows), 1.6 * h * len(rows)
+    left = {'center': -w / 2, 'right': -w}.get(ha, 0.0)
+    low = {'center': -tall / 2, 'top': -tall}.get(va, 0.0)
+    a, b, c, d = left + 0.2, low + 0.3 * h, left + w - 0.2, low + tall - 0.3 * h
+    return (x - d, y + a, x - b, y + c) if rot == 90 else (x + a, y + b, x + c, y + d)
+
+
+def _run_in(p, q, box):
+    """Sheet mm of the line p - q inside a rectangle."""
+    lo, hi = 0.0, 1.0
+    for k in (0, 1):
+        d = q[k] - p[k]
+        if abs(d) < 1e-9:
+            if not box[k] < p[k] < box[k + 2]:
+                return 0.0
+            continue
+        a, b = sorted(((box[k] - p[k]) / d, (box[k + 2] - p[k]) / d))
+        lo, hi = max(lo, a), min(hi, b)
+    return max(0.0, hi - lo) * math.dist(p, q)
+
+
+def _cells(x0, y0, x1, y1):
+    return [(i, j) for i in range(int(x0 // CELL_MM), int(x1 // CELL_MM) + 1) for j in range(int(y0 // CELL_MM), int(y1 // CELL_MM) + 1)]
+
+
+def _overprint(doc, name, listed):
+    """Rule 13a: text over other text and lines through a text, on the sheets as they print. One line for each item and kind.
+    One-letter marks sit on lines on purpose, a text with its own white ground hides what is under it, and text round an angle
+    is rule 72's. listed: ids of items on the part already (rule 49), whose text the part's own lines are bound to run through."""
+    from .render import render_sheets
+    out = []
+    for sheet, canvas in zip(doc.sheets, render_sheets(doc)):
+        views = {e.get('id'): e for e in sheet.get('elements') or [] if e.get('type') == 'view'}
+        texts, lines, grid = [], [], {}
+        for (first, el), (end, _next) in zip(canvas.drawn, canvas.drawn[1:]):
+            for it in canvas.items[first:end]:
+                if it[0] == 'pl' and len(it[1]) > 1:
+                    lines.append((el, it[1] + it[1][:1] if it[3] else it[1]))
+                elif it[0] == 'tx' and it[3].strip() and not it[9] and it[7] in (0, 90) and el.get('measure') != 'angle':
+                    texts.append((el, ' '.join(it[3].split()), _printed(it)))
+        for n, (_el, _text_, box) in enumerate(texts):
+            for c in _cells(*box):
+                grid.setdefault(c, []).append(n)
+
+        def say(el, text):
+            shown = el if el.get('type') in ('dim', 'hole', 'text_note') else views.get(el.get('view'), el)
+            return (name(sheet, el) if shown is el and el.get('type') != 'view' else '"%s"' % text), shown
+        over, through = {}, {}
+        for n, (el, text, a) in enumerate(texts):
+            for m in {m for c in _cells(*a) for m in grid[c] if m > n}:
+                b = texts[m][2]
+                if min(a[2], b[2]) - max(a[0], b[0]) > 0 and min(a[3], b[3]) - max(a[1], b[1]) > 0:
+                    over.setdefault(id(texts[m][0]), []).append((texts[m], texts[n]))
+        for el, pts in lines:
+            for p, q in zip(pts, pts[1:]):
+                hits = {n for c in _cells(min(p[0], q[0]), min(p[1], q[1]), max(p[0], q[0]), max(p[1], q[1])) for n in grid.get(c, ())}
+                for n in hits:
+                    own = texts[n][0]
+                    if len(texts[n][1]) > 1 and not (el.get('type') == 'view' and own.get('id') in listed) and _run_in(p, q, texts[n][2]) > THROUGH_MM:
+                        through.setdefault(id(own), {})[n] = texts[n]
+        for pairs in over.values():
+            (el, text, _b), (el2, text2, _b2) = pairs[0]
+            (what, shown), (other, _s) = say(el, text), say(el2, text2)
+            out.append(('%s is printed over %s%s: move one of them, or draw the view larger'
+                        % (what, _lower(other), _more(len(pairs))), sheet, shown))
+        for rows in through.values():
+            rows = [rows[n] for n in sorted(rows)]
+            what, shown = say(*rows[0][:2])
+            fix = 'put that size or leader on another side of the view' if rows[0][0].get('type') == 'view' else (
+                'move the text or the leader clear, or draw the view larger')
+            out.append(('%s has a line through it%s: %s' % (what, _more(len(rows)), fix), sheet, shown))
+    return out
+
+
+def _more(n):
+    return ', and %d more here' % (n - 1) if n > 1 else ''
+
+
 def _words(doc, name):
     """Rule 47: labels that name a snap feature with nothing that shows its shape, and sizes over the bumps."""
     out = []
@@ -372,15 +458,17 @@ def problems(doc, name, skip=()):
     calls an item. skip: ids of overall sizes the caller already lists for their extension lines."""
     if doc.bom:
         return []
-    out, rows = [], []
+    out, rows, listed = [], [], set()
     for sheet in doc.sheets:
         def say(el, sheet=sheet):
             return name(sheet, el)
         views = _places(doc, sheet)
         lengths = _lengths(sheet, views)
         rows += [(sheet, el, place) for el, place in lengths]
-        out += _on_part(doc, sheet, views, say) + _sides(sheet, lengths, say, skip) + _pairs(doc, sheet, lengths, say)
+        on = _on_part(doc, sheet, views, say)
+        listed |= {el['id'] for _line, _sheet, el in on}
+        out += on + _sides(sheet, lengths, say, skip) + _pairs(doc, sheet, lengths, say)
         out += _mixed(sheet, lengths, say) + _leaders(doc, sheet, views, say) + _angles(doc, sheet, say)
     by_id = {id(el): sheet for sheet, el, _p in rows}
     out += _twice(doc, rows, lambda el: name(by_id[id(el)], el))
-    return out + _slots(doc) + _words(doc, name) + _model_note(doc)
+    return out + _overprint(doc, name, listed) + _slots(doc) + _words(doc, name) + _model_note(doc)

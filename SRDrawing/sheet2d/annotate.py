@@ -617,6 +617,10 @@ def hole_callout_lines(el, hole_tol, props=None):
         body = dim_text(_fmt_mm(dia), size_tol, prefix='\u2300', props=props) if dia not in (None, '') else ''
         body = body.replace('\n', ' / ')
         lines.append('%s%s%s' % (lead, body, _depth(el.get('depth'))))
+    if el.get('feature') and not own:       # a hole a press-in part goes in prints the maker's size and its tag (ADR-266)
+        from .pressin import callout
+        fixed = callout(props, el['feature'])
+        lines = [lead + fixed] if fixed else lines
     for extra in el.get('extra') or []:
         lines.append(str(extra))
     pos = hole_differs(hole_tol, props, 'position') if show_in_callout else None

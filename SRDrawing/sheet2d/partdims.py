@@ -656,12 +656,13 @@ def _callouts(doc, sheet, parts):
 
 
 # ---------------------------------------------------------------- hole tables
-def _table_specs(views, units, letter=0):
+def _table_specs(views, units, letter=0, props=None):
     """([table], columns, column pitch) for views [(view id, its facts, what it shows, geometry)]: every table with
     its rows cut up into pieces that fit, 'spots' [(column, top)] of the pieces, 'low' its bottom. A row is TAG, X LOC,
     Y LOC and SIZE, the full callout of that hole (ADR-221, handbuilt-cad DRAWING-RULES 52); 'size_w' is the width of
     that column, the same in every table so they line up. letter: how many tag letters the sheet before used."""
     from .flatsheet import ROW_H, _letter
+    from .pressin import callout
     names = {ident: n.upper() for n, ident in IDENTS.items()}
     out = []
     top, bottom = AREA[3] - 4.0, AREA[1]
@@ -679,7 +680,7 @@ def _table_specs(views, units, letter=0):
             for i, h in enumerate(hs, 1):
                 tag = '%s%d' % (t, i)
                 rows.append([tag, num(abs(h['c'][0] - x0), units), num(abs(h['c'][1] - y0), units),
-                             ' '.join(hole_note(facts['groups'][g], units))])
+                             callout(props, facts['groups'][g]) or ' '.join(hole_note(facts['groups'][g], units))])
                 tags.append((tag, h['c'], h['r']))
         t = {'view': ident, 'title': 'HOLE TABLE, %s VIEW' % names.get(ident, ''), 'cols': [], 'spots': [],
              'tags': tags, 'low': 0.0}
@@ -719,7 +720,7 @@ def _tables(doc, sheet, parts):
     """The hole tables of a sheet as `_table_specs` gives them, placed: 'at' [(x, y)] of the pieces, 'boxes'."""
     from .flatsheet import ROW_H
     out, n_cols, pitch = _table_specs([(el['view'], el, what, place['geom']) for el, _v, place, what in parts],
-                                      shown_units(doc.properties), _letters_before(doc, sheet))
+                                      shown_units(doc.properties), _letters_before(doc, sheet), doc.properties)
     x0 = AREA[2] - n_cols * pitch + 5.0
     places = {el['view']: place for el, _v, place, _w in parts}
     for t in out:
@@ -1010,7 +1011,7 @@ def build(doc, features, rounds, overall=False, steps=None, behind=None):
     def lay(names, bare):
         """(scale, label, {name: frame}, biggest view on paper in mm) of these views on one sheet."""
         views = [chosen[n] for n in names]
-        _specs, n_cols, pitch = _table_specs([(c[0], c[3], c[4], c[2]) for c in views], units)
+        _specs, n_cols, pitch = _table_specs([(c[0], c[3], c[4], c[2]) for c in views], units, props=doc.properties)
         sizes = {n: (chosen[n][2]['extent'][1] - chosen[n][2]['extent'][0], chosen[n][2]['extent'][3] - chosen[n][2]['extent'][2])
                  for n in names}
         s, label, frames = _frames(sizes, projection, pitch * n_cols, bare)

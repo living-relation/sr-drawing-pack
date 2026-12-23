@@ -60,6 +60,7 @@ def render_sheets(doc):
             kind = el.get('type')
             if kind == 'magline':
                 continue
+            canvas.drawn.append((len(canvas.items), el))
             if kind == 'view':
                 shown = resolved_view(doc, sheet, el)
                 caption = view_caption(shown, sheet_scale(doc, sheet))
@@ -142,6 +143,7 @@ def render_sheets(doc):
                 number = note_number(doc, el.get('note_key'))
                 if number is not None:
                     draw_note_flag(canvas, float(el['x']), float(el['y']), float(el['ax']), float(el['ay']), number)
+        canvas.drawn.append((len(canvas.items), None))
         _detail_marks(doc, sheet, canvas)
         out.append(canvas)
     return out
