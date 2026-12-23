@@ -222,9 +222,12 @@ def sheet_checks(ses):
     out = no_number(doc) + _no_balloon(doc) + _typed_fasteners(doc)
     from sheet2d.partdims import SHEET, face_checks
     from sheet2d.smallsteps import step_checks
-    for text, sheet, view in face_checks(doc) + step_checks(doc):
+    for text, sheet, view in face_checks(doc):
         out.append({'text': text[:1].upper() + text[1:], 'sheet': sheet['id'] if sheet else SHEET,
                     'id': view['id'] if view else None, 'kind': 'view'})
+    for text, sheet, view in step_checks(doc):      # with the model, one click adds the detail (ADR-248)
+        out.append({'text': text[:1].upper() + text[1:], 'sheet': sheet['id'], 'id': view['id'], 'kind': 'view',
+                    'detail': ses.step is not None})
     hidden = {el['id'] for _s, el in hidden_dims(doc)}
     from sheet2d.autodims import crossing_overalls
     crossing = {el['id'] for _s, el in crossing_overalls(doc)}

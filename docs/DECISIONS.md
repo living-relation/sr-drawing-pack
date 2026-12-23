@@ -4530,3 +4530,13 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_tapsymbol.py`. Pictures: `renders/2026-12-23-fusion-check/bottom-view-same-edge-before-after.png`,
   `slanted-thread-run-out-before-after.png`.
 - Reopen if: Daniel wants every view measured from its own lower left corner.
+
+## ADR-248: One click adds the detail a small step needs (2026-12-23, Claude Code; continues ADR-240)
+- Context: Checks named a step too small to read and the scale a detail needs, but the engineer had to go to the view, pick the Detail
+  tool, draw the circle, place it and set the scale.
+- Decision: the line has an **Add detail** button. It draws the detail at that scale round the step, with the small steps close beside it, in
+  the empty place nearest the middle of the view's sheet, as one undo step. Nothing is added without the click (details stay the
+  engineer's choice). Without the model there is no button.
+- Limits: as ADR-240. The size itself is not added to the detail. On a full sheet the detail goes where it covers the least, and Checks says so.
+- Code: `sheet2d/smallsteps.py` (`detail_for`), `drawing_editor/session.py` (`add_step_detail`). Tests: `tests/test_small_steps.py`.
+  Pictures: `renders/2026-12-23-fusion-check/add-detail-*.png`. Browser only, not tried in Fusion.

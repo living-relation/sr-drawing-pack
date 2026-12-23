@@ -3,6 +3,10 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-23 · ADR-248 · Add detail in Checks
+- Folder: `2026-12-23-fusion-check/`: `add-detail-1-checks.png`, `add-detail-2-after-click.png` (made-up 900 x 180 x 120 block, 1.5 mm lip, 1:3).
+- Result: one click draws Detail A at 2:1 in an empty place and the line goes away. Browser here (cloud), not tried in Fusion.
+
 ## 2026-12-23 · ADR-245 · a plain hole in front of a tapped one, in an assembly
 - Folder: `2026-12-23-fusion-check/`: `plain-hole-in-front-before-after.png` (made-up stack of two plates, M10, top view of a new drawing).
 - Result: no thread circle on the cover's plain hole; the thread seen through a clearance hole stays. Drawn here (cloud), exact lines.
