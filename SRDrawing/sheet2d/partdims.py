@@ -206,7 +206,7 @@ def _edge_positions(geom, segs, slots, sides=((), ()), faces=((), ())):
                 a[k] = b[k] = face
             if abs(a[k] - b[k]) > 1e-3 or L < 1e-3 or min(a[k] - lo, hi - a[k]) < 0.05:
                 continue
-            if any(abs(a[k] - p) < SAME for p in sides[k]):
+            if a[k] != face and any(abs(a[k] - p) < SAME for p in sides[k]):      # a flat face that meets a round is still a face
                 continue
             if any(abs(s['ends'][0][k] - s['ends'][1][k]) < 1e-3 and abs(abs(a[k] - s['c'][k]) - s['r']) < SAME
                    and abs((a[1 - k] + b[1 - k]) / 2 - s['c'][1 - k]) < s['l'] / 2 for s in slots):
@@ -996,15 +996,18 @@ def size_for(doc, axis, at, parts=None):
 
 
 def edit(doc, args):
-    """Rename, hide or show one ordinate: id (part_dims), axis, at (distance), name (None restores ours), hidden; added: give an
+    """Rename, hide or show one ordinate: id (part_dims), axis, at (distance, or a list of them), name (None restores ours), hidden; added: give an
     edge that has no ordinate one."""
     from .model import find_element
     _sheet, el = find_element(doc, args.get('id'))
     if el is None or el.get('type') != 'part_dims':
         raise ValueError('no dimensions %r' % args.get('id'))
-    axis, at = args.get('axis'), float(args['at'])
+    at, *more = args['at'] if isinstance(args['at'], (list, tuple)) else [args['at']]
+    axis, at = args.get('axis'), float(at)
     if axis not in ('u', 'v'):
         raise ValueError("axis must be 'u' or 'v'")
+    if more:
+        edit(doc, dict(args, at=more))
     old = edit_of(el, axis, at)
     new = dict(old or {'axis': axis, 'at': at})
     if 'name' in args:
@@ -1039,13 +1042,15 @@ def missing_sizes(doc, parts=None):
     parts = _sheet_parts(doc, sheet) if parts is None else parts
     cover, low = {0: [], 1: [], 2: []}, {}
     lines = ordinates(parts)
-    for el, _view, place, _what in parts:
+    for el, _view, place, what in parts:
         ext = place['geom']['extent']
         for k in (0, 1):
             ax = _model_axis(place, k)
             if ax is not None:
                 low[ax[0]] = float(ext[2 * k] if ax[1] else -ext[2 * k + 1])
                 cover[ax[0]] += [r['at'] if ax[1] else -r['at'] for r in lines.get((el['id'], 'uv'[k]), []) if not r['hidden']]
+                cover[ax[0]] += [(s['c'][k] + side * s['r']) * (1 if ax[1] else -1) for s in what['slots'] for side in (-1, 1)
+                                 if abs(s['ends'][0][k] - s['ends'][1][k]) < 1e-3]      # a slot's note gives both its walls
     for sh in doc.sheets:
         views = {e.get('id'): e for e in sh.get('elements') or [] if e.get('type') == 'view'}
         for el in sh.get('elements') or []:
@@ -1102,15 +1107,21 @@ def shows_face(doc, axis, at):
 
 
 def face_checks(doc, parts=None):
-    """[(text, sheet or None, view or None, `size_for` it or None)]: one line per flat face with no size (ADR-222), the view
-    that shows it best (ADR-234), and the ordinate that would give it (ADR-248)."""
-    units, out = shown_units(doc.properties), []
+    """[(text, sheet or None, view or None, `edit` arguments or None)]: flat faces with no size (ADR-222), a line for each side of
+    the part and view that shows them best (ADR-234), with the ordinates that would give them (ADR-249)."""
+    units, rows, out = shown_units(doc.properties), {}, []
     for axis, at, off in missing_sizes(doc, parts):
-        where = shows_face(doc, axis, at)
-        how = 'dimension it in the %s view on sheet %d' % (_view_name(where[1]), doc.sheets.index(where[0]) + 1) if where else (
-            'no view shows it with a solid line, so add a section or a detail')
-        out.append(('a face %s from the low %s side has no size: %s, or write its depth in a note, like %s DEEP'
-                    % (num(off, units), 'XYZ'[axis], how, num(5.0, units)),) + (where or (None, None)) + (size_for(doc, axis, at, parts),))
+        where, size = shows_face(doc, axis, at), size_for(doc, axis, at, parts)
+        key = (axis, where[1]['id'] if where else None, (size['id'], size['axis']) if size else None)
+        rows.setdefault(key, (where, []))[1].append((num(off, units), size))
+    for (axis, _view, size), (where, faces) in rows.items():
+        one, said = len(faces) == 1, [f[0] for f in faces]
+        listed = ', '.join(said if len(said) <= 6 else said[:5] + ['and %d more' % (len(said) - 5)])
+        how = 'dimension %s in the %s view on sheet %d' % ('it' if one else 'them', _view_name(where[1]), doc.sheets.index(where[0]) + 1) if where else (
+            'no view shows %s with a solid line, so add a section or a detail' % ('it' if one else 'them'))
+        out.append(('%s %s from the low %s side %s no size: %s, or write %s depth in a note, like %s DEEP'
+                    % ('a face' if one else '%d faces' % len(faces), listed, 'XYZ'[axis], 'has' if one else 'have', how, 'its' if one else 'the',
+                       num(5.0, units)),) + (where or (None, None)) + ({'id': size[0], 'axis': size[1], 'at': [f[1]['at'] for f in faces]} if size else None,))
     return out
 
 

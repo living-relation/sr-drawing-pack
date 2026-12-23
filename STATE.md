@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: 2fb5e64
-Updated: 2026-12-23 -- Claude Code: thread symbols, not on a plain hole in front (ADR-235, 243, 245), flat bar (ADR-239), Checks (ADR-234, 238, 240, 246), small tapped holes keep their circle, more part words, views from behind share edges (ADR-247), Add detail and Add size (ADR-248, 249).
+Last_Verified_SHA: d78a625
+Updated: 2026-12-23 -- Claude Code: thread symbols, not on a plain hole in front (ADR-235, 243, 245), flat bar (ADR-239), Checks (ADR-234, 238, 240, 246), small tapped holes keep their circle, more part words, views from behind share edges (ADR-247), Add detail, Add sizes, fewer false lines (ADR-248, 249).
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),

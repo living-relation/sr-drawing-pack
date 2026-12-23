@@ -1613,8 +1613,8 @@ function vaultPanel() {
     if (c.detail) checkButton(li, 'detail', 'Add detail', 'Draw this step enlarged in an empty place on the sheet', function () {
       run('add_step_detail', {id: c.id}, function (r) { say('Detail ' + esc(r.letter) + ' placed at ' + esc(r.scale) + '. Drag it where you want it.'); });
     });
-    if (c.size) checkButton(li, 'dim', 'Add size', 'Add this size to the view\u2019s dimensions', function () {
-      run('part_dimensions', {id: c.size.id, axis: c.size.axis, at: c.size.at, added: true}, function () { goTo(c); say('Size added.'); });
+    if (c.size) checkButton(li, 'dim', c.size.at.length > 1 ? 'Add sizes' : 'Add size', 'Add to the view\u2019s dimensions', function () {
+      run('part_dimensions', {id: c.size.id, axis: c.size.axis, at: c.size.at, added: true}, function () { goTo(c); say(c.size.at.length > 1 ? 'Sizes added.' : 'Size added.'); });
     });
     ul.appendChild(li);
   });

@@ -343,7 +343,7 @@ def test_a_face_with_no_size_names_the_view_that_shows_it():
     doc = execute(doc, 'part_dimensions', {'id': 'pd_front', 'axis': 'v', 'at': 10.0, 'hidden': True})['document']
     # the right view's edge is longer, but the Dimensions sheet holds the sizes and its front view shows the step
     (text, sheet, view, size), = P.face_checks(DrawingDocument.from_dict(doc))
-    assert size == {'id': 'pd_front', 'axis': 'v', 'at': 10.0}
+    assert size == {'id': 'pd_front', 'axis': 'v', 'at': [10.0]}
     assert (sheet['id'], view['id']) == ('dims', 'd_front') and 'dimension it in the front view on sheet 2' in text
     line, = [c for c in Session(doc).scene()['sheet_checks'] if 'has no size' in c['text']]
     assert (line['id'], line['kind']) == ('d_front', 'view')
@@ -400,22 +400,23 @@ def test_one_click_adds_the_size_a_face_is_missing():
     ses = Session(doc)
 
     def lines():
-        return [c for c in ses.scene()['sheet_checks'] if 'has no size' in c['text']]
-    first = lines()
-    assert len(first) == 4 and all(c['size']['id'] == 'pd_top' and c['size']['axis'] == 'u' for c in first)
-    at = first[0]['size']['at']
-    ses.command('part_dimensions', dict(first[0]['size'], added=True))
-    assert len(lines()) == len(first) - 1 and 'EDGE %.1f' % at in _ords(ses.doc)['top.u']
-    assert _ords(ses.doc)['top.u'].count('EDGE 10.0') == 1
+        return [c for c in ses.scene()['sheet_checks'] if 'no size' in c['text']]
+    line, = lines()
+    size = line['size']
+    assert line['text'].startswith('4 faces 10.2, 21.2, 32.2, 43.2 from the low X side have no size: dimension them in the top view')
+    assert (size['id'], size['axis'], len(size['at'])) == ('pd_top', 'u', 4)
+    ses.command('part_dimensions', dict(size, added=True))
+    assert lines() == [] and {'EDGE 10.0', 'EDGE 10.2', 'EDGE 43.2'} <= set(_ords(ses.doc)['top.u'])
     again = execute(ses.doc, 'part_dimensions', args)['document']
-    assert 'EDGE %.1f' % at in _ords(again)['top.u'] and _warnings(again) == _warnings(ses.doc)
-    ses.command('part_dimensions', dict(first[0]['size'], hidden=True))         # still the engineer's to hide, and to show again
-    assert len(lines()) == len(first)
-    ses.command('part_dimensions', dict(first[0]['size'], added=True))
-    assert len(lines()) == len(first) - 1
+    assert 'EDGE 10.2' in _ords(again)['top.u'] and _warnings(again) == _warnings(ses.doc)
+    ses.command('part_dimensions', dict(size, at=size['at'][0], hidden=True))         # still the engineer's to hide, and to show again
+    line, = lines()
+    assert line['size']['at'] == size['at'][:1]
+    ses.command('part_dimensions', dict(line['size'], added=True))
+    assert lines() == []
     for _ in range(3):
         ses.command('undo')
-    assert len(lines()) == len(first)
+    assert len(lines()[0]['size']['at']) == 4
 
 
 def test_a_face_no_view_draws_has_no_size_to_add():
@@ -423,6 +424,8 @@ def test_a_face_no_view_draws_has_no_size_to_add():
     deep = execute(doc, 'part_dimensions', dict(args, steps=args['steps'] + [[2, 5.0]]))['document']
     rows = P.face_checks(DrawingDocument.from_dict(deep))
     assert [r[3] is None for r in rows] == [r[2] is None for r in rows] and rows[-1][3] is None
+    two = execute(doc, 'part_dimensions', dict(args, steps=args['steps'] + [[2, 5.0], [2, 7.5]]))['document']
+    assert P.face_checks(DrawingDocument.from_dict(two))[-1][0].startswith('2 faces 0.0, 2.5 from the low Z side have no size: no view shows them')
 
 
 def test_a_line_a_hair_off_its_face_still_gives_the_faces_size():
@@ -442,3 +445,18 @@ def test_a_line_a_hair_off_its_face_still_gives_the_faces_size():
     rows = P.ordinates(P._sheet_parts(d, next(s for s in d.sheets if s['id'] == 'dims')))[('pd_front', 'u')]
     assert [m['at'] for m in rows] == [0.0, 45.0, 120.0]        # the model's own place; no scrap at 80, no slope at 60
     assert P.missing_sizes(d) == []
+
+
+def test_a_slots_note_gives_its_walls_and_a_flat_that_meets_a_round_has_a_size():
+    """ADR-249: the walls of a slot were listed as faces with no size; a wall that ends in a rounded corner of a boss got none."""
+    args = {'features': {'holes': HOLES, 'threads': []}, 'rounds': ROUNDS}
+    doc = _drawing('walls')
+    slot = P.ordinates(P._sheet_parts(DrawingDocument.from_dict(doc), DrawingDocument.from_dict(doc).sheets[1]))
+    assert slot
+    walls = [[1, SLOT['a'][1] - 3.0], [1, SLOT['a'][1] + 3.0]]
+    doc = execute(doc, 'part_dimensions', dict(args, steps=[[1, 0.0], [1, 60.0]] + walls))['document']
+    assert P.missing_sizes(DrawingDocument.from_dict(doc)) == []
+    # the boss's side at x = 51 is no edge until the model has a flat face there
+    geom = {'extent': (0.0, 120.0, 0.0, 24.0)}
+    seg, sides = [((51.0, 0.0), (51.0, 24.0))], ([51.0], [])
+    assert P._edge_positions(geom, seg, [], sides) == ([], []) and P._edge_positions(geom, seg, [], sides, ([51.0], [])) == ([(51.0, 24.0)], [])

@@ -47,6 +47,14 @@ def test_what_can_be_read_or_is_no_step_is_not_listed():
     assert _steps(_doc('asm', bom=True)) == []                  # an assembly drawing gives no part sizes
 
 
+def test_the_thickness_of_a_sheet_is_no_step():
+    from sheet2d.sheetmetal import KEY
+    doc = _doc('sheet')
+    assert _steps(doc) == [1.5]
+    doc['properties'][KEY] = {'facts': {'thickness': 1.5}, 'answers': {}}
+    assert _steps(doc) == []
+
+
 def test_a_detail_that_shows_the_step_clears_the_line():
     doc = _doc('cleared')
     assert _steps(doc) == [1.5]

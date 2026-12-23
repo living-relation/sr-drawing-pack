@@ -4558,3 +4558,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_part_dimensions.py`. Pictures: `renders/2026-12-23-fusion-check/true-face-sizes-*.png`, `add-size-checks.png`.
   Browser only, not tried in Fusion.
 - Reopen if: a very busy part prints too many sizes to read.
+- Added the same day, from drawing the 85 different parts of FH-200 and AOI one by one (no crash):
+  - Faces with no size share one Checks line per side of the part and view, with one button for all of them.
+  - The walls of a slot are not listed: its note gives them. A flat face that meets a rounded corner gets its size.
+  - The thickness of a sheet metal part is not a step too small to read.
+  - Lines in Checks over all 85 parts: 363 before, 238 after, 85 of them the "how is it made" question of a new drawing.
