@@ -4045,3 +4045,21 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_bom_numbers.py`, `tests/test_first_explode.py`, `tests/test_tapped_and_hidden.py`. Pictures:
   `renders/2026-12-23-bom-numbers/`.
 - Reopen if: Daniel wants a blank row to stop the plain Save too, or a customer's number to count separately.
+
+## ADR-228: After a sheet size change, what the layout does not place keeps its corner (2026-12-23; amends ADR-222)
+- Status: accepted. A BACKLOG item marked Later under ADR-222; the clear pick, taken without a question.
+- Context: ADR-222 lays the generated views out again when the sheet size changes. Notes, the notes list, free tables and
+  views the engineer added stayed at their old millimetres, so on a larger sheet a note from the top right corner sat in
+  the middle, and on a smaller one it was off the paper. A view projected from the front view stayed behind when the front
+  view moved.
+- Decision: `viewsheet.carry_free` runs after `fit_sheet` in `set_sheet_size`. Each item the layout does not place keeps
+  its distance from the nearest corner of the sheet (by the centre of its box) and is pushed inside the border when it
+  fits there: views that are not the laid-out front, top, right and trimetric, free BOM regions, the notes list, weld
+  table and key, and notes, balloons, flags, weld symbols and rev marks tied to no view. A view linked to a view that
+  moved takes its parent's move. Annotations tied to a view follow it as before (ADR-135).
+- Alternatives: scale every position with the sheet (things near a corner drift away from it, the title block and rev log
+  do not behave so); leave them and only list them in Checks (ADR-222, what the engineer noticed).
+- Limits: items from opposite corners can meet on a smaller sheet, and Checks lists that. An exploded view larger than the
+  new sheet keeps its scale and runs over the border (BACKLOG). Not tried in Fusion.
+- Tests: `tests/test_parts_list_up.py`. Pictures: `renders/2026-12-23-sheet-size/`.
+- Reopen if: Daniel wants added views laid out with the generated ones.
