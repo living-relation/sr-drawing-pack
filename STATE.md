@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: a57b07d
-Updated: 2026-12-23 -- Claude Code: thread symbols, flat bar (ADR-239), views from behind (ADR-247), Add detail, Add sizes (ADR-248, 249), a sheet for views from behind, a bigger 3D view, open bores, hole counts (ADR-251 to 254, 257), limits accepted by name (ADR-255), true overall sizes (ADR-256).
+Last_Verified_SHA: b050ce8
+Updated: 2026-12-23 -- Claude Code: views from behind (ADR-247, 251), Add detail, Add sizes (ADR-248, 249), open bores, hole counts (ADR-252 to 254, 257), limits accepted by name (ADR-255), true overall sizes (ADR-256), one title block text size (ADR-258), Chrome only (ADR-259).
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -11,7 +11,7 @@ Updated: 2026-12-23 -- Claude Code: thread symbols, flat bar (ADR-239), views fr
 - On main: sheet metal, part Dimensions and weldment drawings from the HB template (ADR-158, 160, 161), SR Tools updates itself
   when Fusion closes (ADR-159), Save to vault browses for files (ADR-162), the new editor screen (ADR-163), one template with HB (ADR-164).
 - Also on main: sharp details, one universal Part, approval (ADR-165 to 169); a click opens the existing drawing (ADR-173);
-  arranging to made parts inside a file (ADR-177 to 185); own text, drawing-only revs (ADR-190, 191); a full first assembly sheet, check-out first (ADR-201 to 203); logo lock, balloons, numbers, tolerances (ADR-204 to 208); all to ADR-257.
+  arranging to made parts inside a file (ADR-177 to 185); own text, drawing-only revs (ADR-190, 191); a full first assembly sheet, check-out first (ADR-201 to 203); logo lock, balloons, numbers, tolerances (ADR-204 to 208); all to ADR-259.
 - Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-246; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker

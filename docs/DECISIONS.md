@@ -656,6 +656,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: none.
 
 ## ADR-076: Editor window and STEP type (2026-11-30, Daniel, E7, E9)
+- Status: the browser is Chrome only since ADR-259.
 - Status: Accepted
 - Context: The editor opens in a browser tab; Fusion exports AP214 STEP only, and handbuilt-cad rule 23 asks for AP242.
 - Decision: Build both editor windows, a browser tab and a browser app-mode window with no address bar, and let Daniel pick after using them (E7). Keep Fusion's AP214 export as the fingerprinted STEP and also write an AP242 copy beside it with the engine's STEP tools; the hand-over records both (E9).
@@ -4667,6 +4668,38 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Existing drawings: the lines show up when the drawing is opened again.
 - Tests: `tests/test_part_dimensions.py`. Picture: `renders/2026-12-23-fusion-check/cut-open-bore-center.png`. Not tried in Fusion.
 - Reopen if: shallow scoops under 88 degrees need a place as well.
+
+## ADR-258: Title block text has one size and changes only when it is too long (2026-12-23, Claude Code; follows handbuilt-cad template 8f641a52149f, rules 43 and 98; changes ADR-241)
+- Context: the owner asked for one text size and font on every drawing. Our DESCRIPTION shrank from 38 letters on, also when it fit, and a long
+  one stayed on one line at a small size.
+- Decision:
+  - One standard size per box on every format: 3.2 mm, DESCRIPTION 4.6, SOURCE 2.2. A value that fits its box always prints at that size.
+  - A value too long for its box is broken at a space into two lines or shrunk on one line, whichever prints larger. Of equal breaks the one before
+    a bracket wins, then the one with the shorter longest line. Lines the engineer broke stay as they are. Boxes never move or resize.
+  - A value keeps 0.5 mm clear of each side of its box, not 1 mm.
+  - The strip on sheet 2 and later: SCALE 27 mm, UNITS 18, PART / DWG NO. 45, so AS SHOWN and inches print at the standard size.
+- Kept: MATERIAL leaves off its brackets when two lines would still be too small to read (ADR-194).
+- handbuilt-cad template 4400b5550496 (sheet 1 SIZE prints just `B`, rule 43) came the same day: ours already printed it so; a test keeps it.
+- The format editor's preview and the approval stamp map use the same rule, so all three agree.
+- Existing drawings: the new text shows up when the drawing is opened again. A saved format keeps its own box widths.
+- Tests: `tests/test_title_template.py`. Picture: `renders/2026-12-23-title-block-text/before-after.png`. Tried in work Fusion 2026-12-23.
+- Reopen if: handbuilt-cad changes the text sizes or the boxes again.
+
+## ADR-259: The editor opens in Chrome only, and one drawing has one window (2026-12-23, Daniel; changes ADR-076, ADR-170 and ADR-173)
+- Context: Daniel: "Never use Edge. Use chrome. That's what everyone else uses too." The app window tried Edge first and a tab went to the
+  default browser. A click on SR Drawing for a drawing that was open opened it once more; the older page stayed behind.
+- Decision:
+  - The editor, its waiting page and every sparkCAD link SR Drawing opens go to Google Chrome. A tab joins the Chrome window that is open.
+  - A second click brings the open window forward, restored when it is minimized, and it reads the drawing anew. Unsaved work and undo stay.
+  - When that can't be done (the drawing is a tab behind another one, or Windows refuses) a new page opens and the older one closes itself.
+    The drawing lives in the editor's server, so nothing is lost with the page.
+  - A PC without Chrome opens the default browser, and the editor says to install Chrome (Claude Code's pick: the engineer can still work).
+- How the window is found: the open page shows a one-time mark in its title for three seconds, and Windows' window list is searched for it.
+- Our tests never open a browser window or move one: `tests/conftest.py` puts stand-ins there.
+- Rejected: refusing to open without Chrome; closing the older page every time (it loses the zoom and the place on the sheet).
+- Tests: `tests/test_editor_window_ap242.py`, `tests/test_existing_drawing.py`, `tests/test_window_forward.py` (GitHub's Windows run). The page
+  side was tried in a real Chromium, as a tab and as an app window, and all of it in work Fusion on 2026-12-23. Not tried: joining an engineer's own Chrome window.
+- Reopen if: an engineer wants the same drawing open twice.
 
 ## ADR-260: The file's own description and material win, and the F3D always goes with the STEP (2026-12-23, Daniel on marked-up pictures; changes ADR-110, ADR-216, ADR-224)
 - Status: accepted.

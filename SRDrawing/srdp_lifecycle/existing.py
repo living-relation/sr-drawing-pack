@@ -155,15 +155,32 @@ def _download(client, number, design_id, vault):
 def hand_over(link, path, folder, opener=None):
     """Give a new Fusion read to the editor that has this drawing open, so work not saved yet is kept. Returns the
     editor's address, or None when no editor has it open."""
+    url, answer = _ask_editor(link, 'api/new-read', {'drawing': path, 'folder': folder}, 300, opener)
+    return url if answer.get('taken') else None
+
+
+def _ask_editor(link, route, body, timeout, opener=None):
+    """(the address of the editor that has this drawing open, its answer). (None, {}) when there is none or it is gone."""
     editor = (link or {}).get('editor') or {}
     if not editor.get('port') or not editor.get('token'):
-        return None
+        return None, {}
     url = 'http://127.0.0.1:%d/' % int(editor['port'])
-    body = json.dumps({'token': editor['token'], 'drawing': path, 'folder': folder}).encode('utf-8')
-    req = urllib.request.Request(url + 'api/new-read', body, {'Content-Type': 'application/json'})
+    req = urllib.request.Request(url + route, json.dumps(dict(body, token=editor['token'])).encode('utf-8'),
+                                 {'Content-Type': 'application/json'})
     opener = opener or urllib.request.build_opener(urllib.request.ProxyHandler({})).open    # never through a proxy
     try:
-        with opener(req, timeout=300) as answer:
-            return url if json.loads(answer.read().decode('utf-8')).get('taken') else None
+        with opener(req, timeout=timeout) as answer:
+            return url, json.loads(answer.read().decode('utf-8'))
     except (OSError, ValueError):
-        return None
+        return None, {}
+
+
+def show(link, url):
+    """Put the page of a drawing that is open already in front of the engineer (ADR-259): the window it is in, or, when
+    that cannot be done (it is a tab behind another one, or closed), a new page; the older one then closes itself."""
+    from drawing_editor import window
+    mark = _ask_editor(link, 'api/show', {}, 5)[1].get('mark')
+    if window.bring_forward(mark):
+        return
+    _ask_editor(link, 'api/show', {'replace': True}, 5)
+    window.open_page(url, window.load_mode())
