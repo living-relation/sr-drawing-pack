@@ -3,7 +3,7 @@
 # research/_local/ (git-ignored), never to tracked files.
 generated_patterns: ["**/*.pdf", "**/*.dxf", "**/*.png", "**/*.step", "**/*.stp"]
 ignore: ["research/_local/**"]
-handmade: ["docs/**", "SRDrawing/resources/**"]
+handmade: ["docs/**", "SRDrawing/resources/**", "SRExport/resources/**", "SRBom/resources/**", "SRFastener/resources/**"]
 automations:
   - id: engine-checks
     script: .github/workflows/checks.yml
@@ -93,6 +93,17 @@ automations:
     auto_commit: false
     enabled: true
     run_cmd: sh scripts/fetch-gitleaks.sh && .tools/gitleaks git --redact --no-banner .
+    owner: workstation-core
+  - id: no-claude-md
+    script: .github/workflows/no-claude-md.yml
+    helpers: [scripts/check_no_claude_md.py, scripts/test_check_no_claude_md.py]
+    trigger: pr-check
+    reads: ["CLAUDE.md", "CLAUDE.local.md", ".claude/CLAUDE.md"]
+    writes: []
+    committed: yes
+    auto_commit: false
+    enabled: true
+    run_cmd: python3 scripts/check_no_claude_md.py
     owner: workstation-core
   - id: fusion-tests
     script: research/fusion-tests/run.ps1
