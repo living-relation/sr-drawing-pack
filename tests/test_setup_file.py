@@ -80,17 +80,21 @@ class Pc:
         (self.down / name).write_text(cfg if isinstance(cfg, str) else json.dumps(cfg))
 
     def run(self, *words, git=True):
-        env = dict(os.environ, USERPROFILE=str(self.home), APPDATA=str(self.roaming), LOCALAPPDATA=str(self.local),
-                   SRT_SETUP_FILE=str(self.down / 'SR-Tools-Setup.cmd'), SRT_SETUP_ARGS=' '.join(words),
-                   SRT_SETUP_SOURCE=str(self.source), ProgramFiles=str(self.home / 'none'))
+        mine = dict(USERPROFILE=str(self.home), APPDATA=str(self.roaming), LOCALAPPDATA=str(self.local),
+                    SRT_SETUP_FILE=str(self.down / 'SR-Tools-Setup.cmd'), SRT_SETUP_ARGS=' '.join(words),
+                    SRT_SETUP_SOURCE=str(self.source), ProgramFiles=str(self.home / 'none'))
+        # Windows names are not case sensitive (PROGRAMFILES): the made-up value must replace the real one.
+        env = {k: v for k, v in os.environ.items() if k.upper() not in {m.upper() for m in mine}}
+        env.update(mine)
+        path = next(k for k in env if k.upper() == 'PATH')
         if not git:
             def has_git(folder):        # git.exe, git.cmd, a shim: any program PowerShell would find as git
                 try:
                     return any(n.lower().split('.')[0] in ('git', 'winget') for n in os.listdir(folder))
                 except OSError:
                     return False
-            keep = [p for p in env['PATH'].split(os.pathsep) if p and not has_git(p)]
-            env['PATH'] = os.pathsep.join(keep + [os.path.dirname(SHELL)])
+            keep = [p for p in env[path].split(os.pathsep) if p and not has_git(p)]
+            env[path] = os.pathsep.join(keep + [os.path.dirname(SHELL)])
         body = text().decode().split(MARK, 2)[-1].split('\n', 1)[1]
         script = self.home / 'body.ps1'
         script.write_text(body)
