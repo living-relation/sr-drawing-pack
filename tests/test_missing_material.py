@@ -115,6 +115,13 @@ def test_fusions_default_counts_only_once_it_was_picked(fusion):
     assert 'no material called Gone' in lf.write_material(design, 'o', 'Gone')[0][1]
 
 
+def test_sparkcads_material_replaces_every_bodys_own(fusion):
+    """ADR-224: the Data Card names the material, so a body's own one does not stay."""
+    design = _Design(inside=[_part('o', 'Nylon 6', 'Brass')])
+    assert lf.write_material(design, 'o', 'Aluminum 6061', True) == [] and _read(design)['o'] == ('Aluminum 6061', False)
+    assert lf.has_material(design, 'Brass') and not lf.has_material(design, 'Gone')
+
+
 def test_a_whole_assembly_of_one_chosen_material_is_not_asked_again(fusion):
     design = _Design(inside=[_part('a', 'Aluminum 6061'), _part('b', 'Aluminum 6061')])
     assert [_read(design)[i] for i in 'ab'] == [('Aluminum 6061', False)] * 2

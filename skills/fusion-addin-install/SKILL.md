@@ -13,6 +13,9 @@ Fusion loads `SRDrawing` straight from this repo's clone through ONE Fusion link
 - Needs Git, the clone (never a zip or a copy), and the admin's `vault.json` in `%APPDATA%\SRDrawing` (ADR-187).
 - Clone: `<Projects>\active\sr-tools`. The folder Fusion loads: `<Projects>\active\sr-tools\SRDrawing` (the one with
   `SRDrawing.manifest`), never the repo root.
+- Engineer's PC: `SR-Tools-Setup.cmd` (ADR-225) does all of it (Git, clone to `%USERPROFILE%\Projects\sr-tools`,
+  `vault.json`, the Fusion link with Fusion closed, SR Drawing's Python); `check` only looks. The lines below are what
+  it does and the by-hand fallback.
 - Person: Fusion > Shift+S > **+** > **Script or add-in from device** > pick the `SRDrawing` folder > select
   **SR Drawing** > tick **Run on Startup** > **Run**.
 - Agent (no GUI): add one entry to `JSLoadedScriptsinfo` (below) with path

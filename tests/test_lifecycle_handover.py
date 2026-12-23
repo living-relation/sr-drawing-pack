@@ -24,7 +24,7 @@ def test_preflight_lists_each_missing_field():
         rec('Arm', 'PRT-0004', 'Arm', 'Steel', material_soft=True),         # Fusion's default material only
         rec('Collar', '6435K13', 'Shaft collar'),                           # bought: fine without material
         rec('SHCS M3x8', '', 'Screw'),                                      # bought, no maker number
-        rec('Odd', 'X-12', 'Odd', 'Steel', source_override='made'),         # made but not a vault number
+        rec('Odd', 'X-12', 'Odd', 'Steel'),         # not a vault number: bought, nothing can mark it made (ADR-232)
     ])
     got = sorted((p['component'], p['problem']) for p in probs if not p['problem'].startswith('file name'))
     assert got == sorted([
@@ -32,7 +32,6 @@ def test_preflight_lists_each_missing_field():
         ('Plate', 'no description'),
         ('Pin', 'no material'),
         ('Arm', 'no material'),
-        ('Odd', 'legacy part number X-12, not a vault number'),
     ])
 
 
@@ -83,13 +82,13 @@ def sidecar():
 
 
 def test_children_are_direct_children_with_their_own_qty():
-    kids = handover.children_from_sidecar(sidecar(), overrides={'c4': {'source': 'customer'}})
+    kids = handover.children_from_sidecar(sidecar(), overrides={'c4': {'source': 'customer'}})     # a mark is ignored (ADR-232)
     assert kids == [
         {'part_number': 'PRT-0001', 'qty': 2, 'source': 'made', 'kind': 'PRT', 'description': 'Bracket'},
         {'part_number': 'SUB-0001', 'qty': 1, 'source': 'made', 'kind': 'SUB', 'description': 'Arm'},
         {'part_number': '91292A111', 'qty': 4, 'source': 'bought', 'kind': None, 'description': 'Screw',
          'hardware': True},
-        {'part_number': 'ACME-77', 'qty': 1, 'source': 'customer', 'kind': None, 'description': 'Housing'},
+        {'part_number': 'ACME-77', 'qty': 1, 'source': 'bought', 'kind': None, 'description': 'Housing'},
     ]
 
 
@@ -130,9 +129,9 @@ def test_parts_that_count_as_bought_only_by_their_number_are_named():
     records = [dict(id='r', name='Top', part_number='ASY-0001', is_root=True),
                dict(id='1', name='Flange', part_number='FH-201'), dict(id='2', name='Flange', part_number='FH-201'),
                dict(id='3', name='SHCS M3x8', part_number='91292A111'), dict(id='4', name='Plate', part_number='PRT-0001'),
-               dict(id='5', name='Motor', part_number='ACME-7', source_override='bought'),
+               dict(id='5', name='Motor', part_number='ACME-7'),
                dict(id='6', name='Odd', part_number='SBH-M3', fastener_pn='SBH-M3')]
-    assert counted_as_bought(records) == [{'name': 'Flange', 'number': 'FH-201'}]
+    assert counted_as_bought(records) == [{'name': 'Flange', 'number': 'FH-201'}, {'name': 'Motor', 'number': 'ACME-7'}]
 
 
 def test_single_part_has_no_children():

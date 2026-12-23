@@ -72,7 +72,7 @@ def children_from_sidecar(sidecar, overrides=None):
         o = overrides.get(comp.get('id')) or {}
         rec = {'name': comp.get('name'), 'part_number': comp.get('part_number'), 'is_root': False,
                'description': comp.get('description') or '',
-               'has_children': bool(comp.get('is_assembly')), 'source_override': o.get('source') or '',
+               'has_children': bool(comp.get('is_assembly')),
                'kind_override': o.get('kind') or '', 'fastener_pn': o.get('fastener_pn') or '',
                'finish': o.get('finish') or '', 'material': comp.get('material') or ''}
         rec = with_name_fields([rec])[0]
@@ -106,7 +106,8 @@ def _file_entry(role, path, made_from):
     return entry
 
 
-def build(item, step_path, files=None, children=None, render_mode='', rev='', drawing_source=None, size=None):
+def build(item, step_path, files=None, children=None, render_mode='', rev='', drawing_source=None, size=None,
+          purchased=None):
     """The hand-over record for one item. `item` is a component record (part_numbers module docstring); `files`
     maps role -> path for the files beside the STEP. A missing vault number makes the record a draft, which Save
     to vault refuses (ADR-058)."""
@@ -144,6 +145,12 @@ def build(item, step_path, files=None, children=None, render_mode='', rev='', dr
     }
     if size:
         out['model_size'] = size
+    if purchased is not None:
+        # ADR-232: the parts counted as purchased only because of their number, for the approver to see. An extra key.
+        out['purchased'] = [{'name': p.get('name') or '', 'number': p.get('number') or ''} for p in purchased]
+    material = '' if item.get('material_soft') else (item.get('material') or '').strip()
+    if material and c['kind'] == 'PRT' and c['source'] == 'made':
+        out['material'] = material      # ADR-224: extra key; sparkCAD's Data Card shows it and may change it
     return out
 
 
