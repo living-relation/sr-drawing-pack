@@ -3776,13 +3776,56 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Replaced and deleted (one path per result): ADR-184's path that saved inside parts as items of their own (the "Parts inside
   this file" list in the Save to vault window, the extra Fusion read per inside part, the "Saved from inside" check-in note).
   Kept: opening an item that was saved that way before still starts its first drawing.
-- Limits: a model made under wrong preferences but built right passes, and that is meant. Tried with stand-ins only, not in
-  Fusion; a Fusion older than November 2026 has no default-design-type preference and would be stopped at every save: checked in
-  the live trial before release. FH-200, the AOI and weldments with pieces inside are refused until split.
+- Limits: a model made under wrong preferences but built right passes, and that is meant. Tried in work Fusion 2707.1.38 on
+  2026-12-22: all three preferences exist there, were put back from wrong values and read back right; a Part design cannot hold
+  a second component at all; an Assembly and a Hybrid design with a part inside were refused with the right lines. A Fusion
+  older than November 2026 has no default-design-type preference and would be stopped at every save. FH-200, the AOI and weldments with pieces inside are refused until split.
 - Not built yet: the one-click split into linked files (K7a; trial on a copy of the AOI first); the same checks inside linked
   files (each is checked at its own save); the vault writing number, description and file name back into Fusion, with a block
   when Fusion refuses (thread "Fix part types in Save to vault").
 - Tests: `tests/test_built_for_the_vault.py`, `tests/test_fusion_settings.py`.
+
+## ADR-214: One question turns the parts inside a file into linked files of their own (2026-12-22, Daniel's card K7a; continues ADR-213)
+- Context: K7a, Daniel's pick: "Block, offer one-click split": Save to vault refuses parts that live only inside a file
+  (ADR-213), and the add-in offers to split them. Fusion has no "make external" command (Autodesk forum, staff replies 2023 and
+  2025); its API can save a component as a new file (`Component.saveCopyAs`) and insert a file as a link
+  (`Occurrences.addByInsert`, same project only).
+- Decision: at an SR Drawing click, after the names and numbers are in place and before the model is read, a design with such
+  parts gets one Yes/No question that names them (Fusion's own message box; no new button, command or window). Yes: each part,
+  deepest in the tree first, is saved under its name into the design's own folder, then every placement of it is replaced by the
+  linked file at the same spot (shown or hidden and grounded carried over) and the inside copy is deleted. A sub-assembly is saved
+  after the parts in it are links. SR Fastener hardware stays inside. Then the parts are read again and the drawing goes on.
+- No: nothing changes; the drawing is made and Save to vault stays refused.
+- Never asked on a vault model that is not checked out to the engineer (ADR-203) or on a design never saved in Fusion.
+- A part is changed only once its new file is in Fusion's folder: a save that fails, or does not finish in 60 s, leaves that
+  part and every part after it as they were. The first failure stops the split, and the editor's note says which case it is:
+  nothing changed (the first file never arrived), or how many parts are linked now, where it stopped and which are still
+  inside. Clicking SR Drawing again goes on with the rest; closing the design without saving takes the split back (the new
+  files stay in the folder, unused). Added 2026-12-23; before that a stopped split broke the editor's list of notes.
+- While SR Drawing waits for one new file (90 s at most), the save lock (ADR-219) lets that save through: it writes a new
+  file, never the protected model. Added 2026-12-23 as the likely fix for the trial below; not yet tried in Fusion.
+- Limits, known before the live trial: joints and references to the inside copy are expected to be lost; the question says so.
+  Not known: whether the new file carries the part number and description, what a timeline design records, time on a big import.
+- Tried in work Fusion 2707.1.38 on 2026-12-22 (the split calls run by a script, not through the SR Drawing click):
+  - A scratch Assembly design with a sub-assembly, a part in it and a part placed twice (once hidden): all three became linked
+    files, about 10 s each; every placement kept its position and its shown or hidden state; the timeline stayed valid; the
+    design saved; Save to vault's check (ADR-213) then found nothing inside.
+  - The new file keeps the description but gets a new date-style Fusion part number: its vault number has to be written in its
+    own design (thread "Fix part types in Save to vault").
+  - NOT passed: on a Save As copy of the fuel hanger test assembly (an imported STEP, vault notes copied with it) no part's save
+    ever finished and nothing was changed. Settled by the second trial below.
+  - The AOI test copy could not be used: its links into another project are broken, and Fusion then refuses to list the parts
+    (`allOccurrences` fails), which stops every read of such a file, not only the split.
+- Tried again in work Fusion 2707.1.38 on 2026-12-22 21:34 ET, under the save-only lock (ADR-219), split calls run by a script:
+  - On the same fuel hanger copy one part's save now finished in 9.5 s; no command was cancelled. The earlier failure happened
+    under the old lock (ADR-203, edits blocked too) and did not come back, so that lock is taken as the cause.
+  - A fresh import of the same STEP, saved under a plain name (imported as Hybrid, set to Assembly): all 19 inside components
+    became linked files, 6 to 22 s each, under 4 minutes in all; nothing was left inside, the timeline stayed healthy, the
+    design saved.
+  - Seen: an imported STEP wraps each part "NAME" in a one-part sub-assembly "NAME (1)"; both become files (19 files for about
+    10 real parts), and bought hardware from the STEP becomes files too (ADR-213 wants that).
+  - Not tried yet: the question box at a real SR Drawing click (needs this code in the installed add-in).
+- Tests: `tests/test_split_inside_parts.py` (stand-ins).
 
 ## ADR-217: A part's old number goes to sparkCAD when it takes its vault number (2026-12-22, Claude Code, built overnight at Daniel's word; continues ADR-174)
 - Context: ADR-174 replaces an old number of ours in a part's name (`FH-201`) with a vault number, and from then on nobody could
@@ -3985,8 +4028,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - The file-name rule reads the hub file's own name. Seen in work Fusion 2026-12-22: after a rename the open design kept
   its old name through minutes, a save and a reopen, so the rule failed again and the same rename was asked for again.
 - Limit: tried in work Fusion on scratch parts with a stand-in vault (2026-12-22): sparkCAD's text was offered and written to
-  number, description and file name. Not yet tried against a sparkCAD with 0274. The other properties (material, mass)
-  still go from Fusion to sparkCAD only.
+  number, description and file name. Not yet tried against a sparkCAD with 0274. The material follows by ADR-224; mass is
+  worked out by Fusion and is never sent down.
 - Tests: `tests/test_vault_sync.py`.
 - Reopen if: engineers need to change a description from Fusion, or sparkCAD's item list gets too long for one call.
 
@@ -4009,6 +4052,29 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: updating the files under a running editor (old program, new page files); ending an editor whose page is open.
 - Tests: `tests/test_self_update.py`, `tests/test_editor_ends.py`. Not tried on a PC yet.
 - Reopen if: engineers lose track of kept changes, or updates still lag by days.
+
+## ADR-225: One setup file for an engineer's PC instead of 14 typed steps (2026-12-22, Claude Code at the coordinator's word; amends ADR-138, ADR-187)
+- Why: the second-PC install was 14 steps, most of them lines typed into a black window. Each one is a place to go wrong
+  (a window that does not see Git yet, `vault.json.txt`, the wrong folder picked in Fusion).
+- Decision: `SR-Tools-Setup.cmd` at the repo root, handed out together with `vault.json`. Double-clicked, it
+  - installs Git with winget when it is missing, downloads SR Tools to `Projects\sr-tools` in the user folder (a clone,
+    so it updates itself), or uses the clone it lies in;
+  - puts the `vault.json` (or `vault.json.txt`) that lies beside it into the SR Drawing settings folder. It never writes
+    or holds a connection itself and never shows the key. A connection already in place is kept unless the engineer
+    answers Y (or runs it with `replace`): that is how a PC moves from the test server to the live one;
+  - adds the one Fusion link to `SRDrawing` (run on startup) in Fusion's add-in list, the method of
+    `skills/fusion-addin-install`, only with Fusion closed, keeping every other entry byte for byte. A link to another
+    folder, an old copy in `API\AddIns`, a zip copy and a OneDrive folder are reported, never changed or deleted;
+  - sets up SR Drawing's own Python (ADR-092) with Fusion's Python, so the first click does not wait for it;
+  - ends with what is done and what is left, in plain words. `check` only looks. A second run only does what is missing.
+- What stays by hand: starting Fusion, the one sign-in (ADR-212), and Engineer access from a platform admin. The link by
+  hand in Fusion stays in the install guide as the fallback the setup file prints.
+- One path: the typed steps are gone from `docs/engine/install.md`. `pull.cmd` stays the by-hand update.
+- Rejected: an installer program (needs signing and a build); a junction in `API\AddIns` (loads twice, ADR-138).
+- Tests: `tests/test_setup_file.py` runs it in a clean made-up Windows user folder; CI double-clicks it for real on
+  Windows. Not tried yet: the Fusion link on a PC with Fusion (no Fusion on the CI machine), the Git install through
+  winget, and the Python set-up; the first second-PC install must watch those three.
+- Reopen if: Fusion changes its add-in list file, or the setup file needs more than one run on a normal PC.
 
 
 ## ADR-227: No BOM row without a number; one automatic balloon per item; Checks lists a rounded corner no view draws (2026-12-23, Daniel in words; handbuilt-cad DRAWING-RULES 26, 54; amends ADR-134, ADR-182, ADR-218)
@@ -4122,6 +4188,73 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   for "who has what").
 - Tests: `tests/test_vault_strip.py`. Pictures with stand-in data: project files `renders/2026-12-22-sparkcad-strip/`.
 - Reopen if: the live trial shows the panel in the way, or Daniel wants a button to bring it back.
+## ADR-226: No part goes to the vault without a part number (2026-12-23, Daniel in words; continues ADR-064, ADR-195, ADR-202)
+- Context: Daniel: "Every part must have a part number and must be listed on bom. No exceptions. So a part number must never be
+  blank. It must have spark part number, or mfr part number at least." Before this a Spark-made part with no number stopped
+  Save to vault, but a bought or customer part with none (a piece of an imported STEP, a part marked bought) only got a line
+  in the editor's checks and the save went through with a blank parts-list row.
+- Decision:
+  - One test of "has a number", `part_numbers.has_number`: the part's parts-list row has PART NUMBER (a vault number, an SR
+    Fastener code, a hardware code read from its name) or MFR P/N (the maker's or customer's number in Fusion's Part Number).
+    What Fusion fills in by itself is no number (`is_blank`: the component name, the date stamp, SOLID or COMPOUND, the name
+    with " (1)"). The drawing's parts list, Save to vault and sparkCAD's check at Submit use this one meaning; in the
+    hand-over record it is a child row whose `part_number` is empty.
+  - Save to vault stops while any part has no number: every component at every level, hidden ones too, the design itself
+    included. One line names all of them, however many, and says what to do for a part Spark makes and for a bought one.
+  - A Spark-made part still gets its number from the vault at the click (ADR-072); SR Fastener hardware stays a parts-list
+    row with its own code and no vault item (ADR-202).
+  - No "bought part" tick box: a maker's number in Fusion's Part Number is what marks a part bought (ADR-202).
+- Limit: stand-in tests only; not yet tried in Fusion.
+- Tests: `tests/test_no_blank_numbers.py`.
+- Reopen if: a kind of part turns up that honestly has no number of any sort.
+
+## ADR-232: Made or bought is read from the part number alone, and every save lists the parts counted as purchased (2026-12-23, Daniel in words; continues ADR-202, ADR-213, ADR-226)
+- Daniel: bought or made "should not be a manual step for anyone to do because that leaves room for lying or mistakes"; "I really
+  need this to be automatic and not fungible"; no fabricated part saved inside an assembly.
+- Decision:
+  - Only the part number decides. A vault number, or none (it then gets one), is a part Spark makes; any other real number
+    is the maker's, so the part is purchased; SR Fastener hardware carries its own code (ADR-202). No tick box, now or later.
+  - The hidden per-part made / bought / customer mark from the first version (a Fusion attribute `SRDrawingPack/source`) is
+    no longer read or written, and `source_override` is gone from the records. No screen set it any more; a mark left in an
+    old file is ignored.
+  - No "purchased" tag on bought files: Fusion gives an add-in no file property of its own, only attributes inside a file,
+    and one on a linked part is saved only with that part's own file open, which would be a step by hand. Made parts already
+    carry the stamp nobody types (vault number and file id, ADR-203).
+  - Every Save to vault sends `purchased`: name and number of each part counted as purchased only because of its number
+    (the list the save window already shows, ADR-202). sparkCAD shows it at Submit and to the approver as "Counted as
+    purchased, no vault item" and keeps it in the item's history, so a maker's-style number typed on a part Spark makes is
+    seen by a second engineer. An empty list is sent too.
+  - What already closes the other ways round: a part living only inside the file stops the save (ADR-213), a blank number
+    stops it (ADR-226), and sparkCAD refuses a made part it does not know.
+- Limit: a flag for a purchased part that was modelled feature by feature in Fusion waits for a look in Fusion; a flag for a
+  purchased file outside the hub's purchased-parts folder is in BACKLOG. Stand-in tests only.
+- Tests: `tests/test_purchased_list.py`.
+- Reopen if: engineers need to say "customer supplied" for a part; that would be read from data, never ticked.
+## ADR-224: A material changed on sparkCAD's Data Card is set in the Fusion part (2026-12-22, Claude Code, built overnight at Daniel's word; continues ADR-201, ADR-216)
+- Context: Daniel: "every file must have it's properties, filename, and description and PN updateable by the vault so everything can
+  sync." After ADR-216 the number, the file name and the description follow sparkCAD. sparkCAD kept no material at all: Fusion's
+  went only onto the drawing and into the parts list. Which Data Card fields go which way now:
+  - Vault ID (part number): sparkCAD gives it, Fusion takes it (ADR-072, ADR-207). Description and file name: both ways (ADR-216).
+  - Material: both ways, this decision. Part type and shop files: from the drawing at Save to vault, changed in sparkCAD too; Fusion
+    has no such property. Old numbers: Fusion to sparkCAD once (ADR-217), edited in sparkCAD; Fusion has no such property.
+  - Revision, customer, their part number, notes, source file, who and when: sparkCAD only; nothing in a Fusion file holds them.
+  - Mass, volume, size: Fusion works them out from the model and the material. Never typed, never sent down.
+- Decision:
+  - Save to vault tells sparkCAD a made part's chosen material (hand-over key `material`, an extra key). sparkCAD shows it on the
+    Data Card, where the engineer holding the check-out may change it (IAP 0278).
+  - Only a material changed on the Data Card after the last save from Fusion comes down. On the next SR Drawing click the window
+    of ADR-169 and ADR-201 shows it beside the part ("from sparkCAD; now <Fusion's>"), and one approval sets it on every body of
+    the part. Until then Save to vault waits, so the older material cannot overwrite the card.
+  - A material changed in Fusion goes up with the next save, as before: sparkCAD's side says which one changed last, so neither
+    overwrites the other without an engineer seeing it.
+  - Fusion's material drives the mass, so only a name that Fusion's material libraries hold is set. Another name is a note in
+    the editor's checks; Save to vault goes on and sends Fusion's material.
+  - A linked part is set in its own design; the assembly's check names it. Assemblies and hardware have no material of their own.
+  - No vault, no answer, or a sparkCAD without 0278: nothing is compared and nothing changes.
+- Limit: stand-in tests only. Not yet tried in Fusion, and IAP 0278 is not merged, so nothing changes for an engineer until it is.
+- Tests: `tests/test_vault_material.py`, `tests/test_missing_material.py`.
+- Reopen if: engineers want to pick another material in that window, or Fusion's material names differ between PCs.
+
 
 ## ADR-220: The sparkCAD strip starts a change or checks out, by sparkCAD's own rules (2026-12-22, Daniel in words; continues ADR-215)
 - Context: Daniel: fewer clicks, automatic; "a Start change and check out button in the strip". His rules stay: a change is

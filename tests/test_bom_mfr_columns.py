@@ -34,7 +34,7 @@ def test_bought_part_number_goes_to_mfr_column():
 
 
 def test_bought_part_with_no_number_leaves_mfr_blank_for_the_engineer():
-    cells = bom_cells(_rec(name='Gearbox', part_number='Gearbox', source_override='bought'))
+    cells = bom_cells(_rec(name='Gearbox', part_number='Gearbox'))
     assert cells['mfr'] == '' and cells['pn'] == ''
 
 

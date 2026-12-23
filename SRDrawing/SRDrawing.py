@@ -10,6 +10,7 @@ import getpass
 import os
 import sys
 import tempfile
+import time
 import traceback
 
 import adsk
@@ -46,6 +47,8 @@ _handlers = []  # keep references alive so Python does not garbage-collect them
 _watched = []   # (event, handler) of the vault lock, taken off again when the add-in stops
 _event = None
 _pending = None          # (state, work folder, side) for the next step
+_own_save_until = 0.0    # while SR Drawing saves a part as its own file, the lock lets that save through (ADR-214)
+OWN_SAVE_S = 90.0
 _lock = None             # vault_lock.Lock: a vault model that is not checked out cannot be saved over (ADR-219)
 _strip = None            # vault_strip.Strip: the "Work in sparkCAD" strip on the right (ADR-215)
 _sign_in_only = False    # the next sign-in window only signs in, no drawing
@@ -153,6 +156,32 @@ class _Side(object):
     def locked(self):
         return _lock.locked(self.design) if _lock else ''
 
+    def split_order(self, ids):
+        from lifecycle_fusion import split_order
+        return split_order(self.design, ids)
+
+    def split_save(self, part):
+        from lifecycle_fusion import split_save
+        global _own_save_until      # the lock lets this one save through; the design itself is not written
+        _own_save_until = time.monotonic() + OWN_SAVE_S
+        self._upload = split_save(self.design, part['id'], part['name'], part['description'])
+
+    def split_saved(self):
+        from lifecycle_fusion import split_saved
+        global _own_save_until
+        try:
+            self._new_file = split_saved(self._upload)
+        except Exception:
+            _own_save_until = 0.0
+            raise
+        if self._new_file is not None:
+            _own_save_until = 0.0
+        return self._new_file is not None
+
+    def split_swap(self, part):
+        from lifecycle_fusion import split_swap
+        return split_swap(self.design, part['id'], self._new_file)
+
     def settle(self):
         from lifecycle_fusion import settle
         settle(self.design, self.known)
@@ -175,9 +204,13 @@ class _Side(object):
         from lifecycle_fusion import material_names
         return material_names(self.design)
 
-    def write_material(self, cid, name):
+    def has_material(self, name):
+        from lifecycle_fusion import has_material
+        return has_material(self.design, name)
+
+    def write_material(self, cid, name, replace=False):
         from lifecycle_fusion import write_material
-        return write_material(self.design, cid, name)
+        return write_material(self.design, cid, name, replace)
 
     def export_step(self, path):
         from lifecycle_fusion import export_step
@@ -331,6 +364,12 @@ class _Step(adsk.core.CustomEventHandler):
                 rename_dialog.ask(_app_ui()[1], state['rows'], side.material_names,
                                   lambda found: _queue(drawing_job.answered(state, found), work, side))
                 return
+            if state['phase'] == 'split_ask':       # ADR-214: one question, then the parts become linked files
+                yes = _app_ui()[1].messageBox(drawing_job.split_question(state), CMD_NAME,
+                                              adsk.core.MessageBoxButtonTypes.YesNoButtonType,
+                                              adsk.core.MessageBoxIconTypes.QuestionIconType) == adsk.core.DialogResults.DialogYes
+                _queue(drawing_job.split_answered(state, yes), work, side)
+                return
             first = False
             if drawing_job.sheet_ready(state):
                 first = needs_setup()
@@ -382,7 +421,8 @@ def _start_lock(app, ui):
     _stop_lock(app)
     _lock = vault_lock.Lock(app, ui, _token, lambda: _vault_config()[1], _ask_sign_in,
                             lambda doc: adsk.fusion.Design.cast(doc.products.itemByProductType('DesignProductType')),
-                            busy=lambda: _pending is not None)
+                            busy=lambda: _pending is not None,
+                            own_save=lambda: time.monotonic() < _own_save_until)
     _watch(app.registerCustomEvent(vault_lock.EVENT), adsk.core.CustomEventHandler,
            lambda args: _lock.answered(json.loads(args.additionalInfo)))
     _watch(app.documentActivated, adsk.core.DocumentEventHandler, lambda args: (_settings(), _lock.came_up()))

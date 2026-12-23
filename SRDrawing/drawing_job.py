@@ -27,7 +27,7 @@ import time
 import sheet_job
 from srdp_lifecycle import flow, materials, naming, part_numbers, preflight, vault_sync
 
-ORDER = ('prepare', 'approve', 'rename', 'number', 'list', 'capture', 'done')
+ORDER = ('prepare', 'approve', 'rename', 'number', 'split', 'split_ask', 'list', 'capture', 'done')
 
 
 FILE_NAME_WAIT_S = 5.0      # how long Fusion may take to show a renamed file
@@ -44,6 +44,9 @@ def progress(state):
     if phase == 'rename':
         return 'SR Drawing: renaming part %d of %d' % (min(state['start'] + 1, len(state['approved'])),
                                                        len(state['approved']))
+    if phase == 'split' and state.get('go'):
+        return 'SR Drawing: making part %d of %d its own Fusion file' % (min(state['start'] + 1, len(state['parts'])),
+                                                                        len(state['parts']))
     if phase == 'number' and state['numbers']:
         return 'SR Drawing: writing the part numbers, %d to go' % len(state['numbers'])
     return {'number': 'SR Drawing: checking the names', 'list': 'SR Drawing: reading the model',
@@ -72,9 +75,95 @@ def answered(state, answer):
                                'is_root': bool(row.get('is_root'))}
     numbers = {cid: n for cid, n in (state.get('numbers') or {}).items() if cid not in approved}
     picked = {cid: a['material'] for cid, a in (answer or {}).items() if a.get('material')}
+    told = {row['id']: row['vault_material'] for row in state['rows'] if answer and row.get('vault_material')}
+    picked.update(told)         # sparkCAD's material replaces the one in Fusion (ADR-224)
+    after = {'numbers': numbers, 'materials': picked, 'replace': sorted(told)}
     if approved:
-        return {'phase': 'rename', 'start': 0, 'approved': approved, 'numbers': numbers, 'materials': picked}
-    return {'phase': 'number', 'start': 0, 'numbers': numbers, 'materials': picked}
+        return dict(after, phase='rename', start=0, approved=approved)
+    return dict(after, phase='number', start=0)
+
+
+SPLIT_WAIT_S = 60.0     # how long Fusion may take to save one new file (about 10 s each in work Fusion, 2026-12-22)
+NAMED_LEFT = 5          # parts named in the note after a stopped split
+
+
+def split_parts(records):
+    """The parts and sub-assemblies that live only inside this file and stop Save to vault (ADR-213), as the split
+    needs them: [{'id', 'name', 'description'}]. SR Fastener hardware stays inside."""
+    return [{'id': r['id'], 'name': r.get('name') or '', 'description': r.get('description') or ''}
+            for r in (records or [])[1:] if r.get('in_file') and not r.get('fastener_pn')]
+
+
+def split_question(state):
+    """What the engineer is asked before anything is split (ADR-214)."""
+    names = [p['name'] for p in state['parts']]
+    return ('%d part%s only inside this Fusion file, and the vault takes only parts that are files of their own:\n\n'
+            '%s%s\n\nMake each one its own Fusion file now, linked in at the same place? The new files go in this '
+            'design\'s folder. Joints to these parts may have to be made again.\n\nNo: the drawing is still made, '
+            'but Save to vault stays blocked.') % (
+        len(names), ' lives' if len(names) == 1 else 's live', '\n'.join('  ' + n for n in names[:10]),
+        '\n  and %d more' % (len(names) - 10) if len(names) > 10 else '')
+
+
+def split_answered(state, yes):
+    """The state after the engineer answered 'split_ask'."""
+    return dict(state, phase='split', start=0, go=True, problems=[]) if yes else {'phase': 'list', 'start': 0}
+
+
+def split_stopped(parts, at, why):
+    """What the engineer reads when the split stops at parts[at] (ADR-214): what is unchanged, what is done, what to do."""
+    name, left = parts[at]['name'], [p['name'] for p in parts[at:]]
+    if at == 0:
+        return ('No part was made its own file, and the design is unchanged: %s (%s). Save to vault stays blocked. '
+                'Click SR Drawing to try again. A file named %s may still show up in the design\'s folder; nothing '
+                'uses it.' % (why, name, name))
+    return ('%d of %d parts are now linked files of their own. Stopped at %s: %s. Still inside this file: %s. Click SR '
+            'Drawing again to go on with these; to take the split back, close the design without saving.'
+            % (at, len(parts), name, why, ', '.join(left[:NAMED_LEFT]) +
+               (' and %d more' % (len(left) - NAMED_LEFT) if len(left) > NAMED_LEFT else '')))
+
+
+def _split(state, work, side):
+    """One step of the split (ADR-214): ask first; then per part, deepest first: save it as its own file, wait for
+    Fusion, put the linked file where it was. A part is changed only once its new file is in Fusion's folder, so a save
+    that fails or never finishes leaves the design as it was. The first failure stops the split; what is done stays."""
+    if not state.get('go'):
+        data = flow.load_work(work)
+        parts = split_parts(data['records']) if hasattr(side, 'split_save') and side.file() else []
+        if not parts or (hasattr(side, 'locked') and side.locked()):
+            return {'phase': 'list', 'start': 0}
+        by_id = {p['id']: p for p in parts}
+        return {'phase': 'split_ask', 'parts': [by_id[cid] for cid in side.split_order(list(by_id))]}
+    parts, at, problems = state['parts'], state['start'], list(state.get('problems') or [])
+    if at < len(parts) and not problems:
+        part = parts[at]
+        try:
+            if 'asked' not in state:
+                side.split_save(part)
+                return dict(state, asked=time.monotonic())
+            if not side.split_saved():
+                if time.monotonic() - state['asked'] < SPLIT_WAIT_S:
+                    return state
+                raise RuntimeError('Fusion did not finish saving the new file in %d s' % SPLIT_WAIT_S)
+        except Exception as e:  # noqa: BLE001 - said in the editor; the rest of the drawing is still made
+            problems.append(split_stopped(parts, at, flow._first_line(e)))
+        else:
+            try:
+                wrong = list(side.split_swap(part))
+            except Exception as e:  # noqa: BLE001
+                wrong = ['%s: not turned into a linked file (%s)' % (part['name'], flow._first_line(e))]
+            if wrong:
+                problems += wrong + ['The split stopped at %s; the parts after it were not touched. Click SR Drawing again '
+                                     'to go on; to take the split back, close the design without saving.' % part['name']]
+        return dict({k: v for k, v in state.items() if k != 'asked'}, start=at + 1, problems=problems)
+    if hasattr(side, 'settle'):
+        side.settle()
+    records = part_numbers.with_name_fields(side.records())
+    data = flow.load_work(work)
+    data.pop('folder', None)
+    flow.write_work(work, dict(data, records=records, checks=preflight.check(records),
+                               number_problems=data['number_problems'] + problems))
+    return {'phase': 'list', 'start': 0}
 
 
 def step(state, work, side, render_mode='Exact Lines'):
@@ -102,20 +191,23 @@ def step(state, work, side, render_mode='Exact Lines'):
                                                  for r in read])
         said, drives = vault_sync.told(client)
         records = vault_sync.mark(records, said, drives)
+        changes = vault_sync.material_changes(records, vault_sync.told_materials(client),
+                                              getattr(side, 'has_material', lambda name: False))
+        records = vault_sync.mark_materials(records, changes)
         flow.write_work(work, {
             'records': records,
             'checks': preflight.check(records),
             'numbers': numbers,
             'number_problems': numbered['problems'] + part_numbers.shared_notes(read),
             'vault_note': note or numbered['vault_note'],
-            'vault_descriptions': vault_sync.kept(records, said), 'vault_drives': drives,
+            'vault_descriptions': vault_sync.kept(records, said), 'vault_drives': drives, 'vault_materials': changes,
             'render_mode': render_mode,
             'step': None, 'bom_json': None, 'f3d': None, 'capture_problems': [],
         })
         rows = materials.ask_rows(records, naming.proposals(records)) if hasattr(side, 'rename_part') and not locked else []
         if rows:
             return {'phase': 'approve', 'rows': rows, 'numbers': numbers}
-        return {'phase': 'number' if numbers else 'list', 'start': 0, 'numbers': numbers}
+        return {'phase': 'number' if numbers else 'split', 'start': 0, 'numbers': numbers}
     if phase == 'rename':
         approved, at = state['approved'], state['start']
         problems = list(state.get('problems') or [])
@@ -129,7 +221,7 @@ def step(state, work, side, render_mode='Exact Lines'):
                 return state
             return dict(state, start=at + 1, problems=problems + side.rename_part(ids[at], new))
         return {'phase': 'number', 'start': 0, 'numbers': state.get('numbers') or {}, 'problems': problems,
-                'materials': state.get('materials') or {}}
+                'materials': state.get('materials') or {}, 'replace': state.get('replace') or []}
     if phase == 'number':
         left, problems = dict(state['numbers']), list(state.get('problems') or [])
         if left:
@@ -142,17 +234,24 @@ def step(state, work, side, render_mode='Exact Lines'):
             if why:
                 return dict(state, materials={}, problems=problems + ['No material was written. ' + why])
             cid = next(iter(picked))
-            problems += list(side.write_material(cid, picked.pop(cid)) or [])
+            name = picked.pop(cid)
+            problems += list((side.write_material(cid, name, True) if cid in (state.get('replace') or []) else
+                              side.write_material(cid, name)) or [])
             return dict(state, materials=picked, problems=problems)
         if hasattr(side, 'settle'):
             side.settle()
         data = flow.load_work(work)
         records = vault_sync.mark(part_numbers.with_name_fields(side.records()), data.get('vault_descriptions'),
                                   data.get('vault_drives', False))
+        records = vault_sync.mark_materials(records, data.get('vault_materials'))
         data.pop('folder', None)
         flow.write_work(work, dict(data, records=records, checks=preflight.check(records),
                                    number_problems=data['number_problems'] + problems))
-        return {'phase': 'list', 'start': 0}
+        return {'phase': 'split', 'start': 0}
+    if phase == 'split':
+        return _split(state, work, side)
+    if phase == 'split_ask':
+        raise ValueError('waiting for the engineer: call split_answered() first')
     if phase == 'list':
         nxt, _result = sheet_job.one_step(state, work, side.reader)
         return {'phase': 'capture', 'start': 0} if nxt['phase'] == 'ready' else nxt

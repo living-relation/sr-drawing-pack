@@ -181,7 +181,6 @@ def _record(comp, is_root, default, linked, around=(), known=None, in_file=False
         'has_children': (_safe(lambda: comp.occurrences.count, 0) or 0) > 0,
         'is_linked': linked,
         'in_file': in_file,
-        'source_override': _attr(comp, 'source'),
         'kind_override': _attr(comp, 'kind'),
         'fastener_pn': _attr(comp, 'part_number', FASTENER_GROUP),
         'finish': _attr(comp, 'finish', FASTENER_GROUP),
@@ -294,6 +293,72 @@ def _from_other_files(root):
                 break
             at = _safe(lambda: at.assemblyContext)
     return away
+
+
+UPLOAD_DONE, UPLOAD_FAILED = 1, 2       # adsk.core.UploadStates
+
+
+def split_order(design, ids):
+    """The given components, deepest in the tree first: a sub-assembly is saved as its own file only after the parts
+    in it are linked files (ADR-214)."""
+    depth = {}
+    occs = design.rootComponent.allOccurrences
+    for i in range(occs.count):
+        occ = occs.item(i)
+        cid = occ.component.id
+        if cid in ids:
+            path = _safe(lambda: occ.fullPathName, '') or ''
+            depth[cid] = max(depth.get(cid, 0), path.count('+') + 1)
+    return sorted(depth, key=lambda cid: -depth[cid])
+
+
+def split_save(design, cid, name, description=''):
+    """Start saving one component that lives only inside the design as a Fusion file of its own, in the design's
+    folder. Returns Fusion's upload (DataFileFuture); split_saved asks it."""
+    comp = components_by_id(design)[cid]
+    folder = design.parentDocument.dataFile.parentFolder
+    return comp.saveCopyAs(name, folder, description or '', '')
+
+
+def split_saved(upload):
+    """The new file once Fusion has it, None while it is still going up. Raises when Fusion says it failed."""
+    state = _safe(lambda: int(upload.uploadState))
+    if state == UPLOAD_FAILED:
+        raise RuntimeError('Fusion could not save the new file')
+    return _safe(lambda: upload.dataFile) if state == UPLOAD_DONE else None
+
+
+def split_swap(design, cid, data_file):
+    """Put the new file, linked, where each placement of the inside component is, then delete that placement. Returns
+    what went wrong, one line each; a placement Fusion would not replace is left as it was."""
+    spots = []
+    for parent in components_by_id(design).values():
+        items = _safe(lambda: parent.occurrences)
+        for i in range(_safe(lambda: items.count, 0) or 0):
+            occ = items.item(i)
+            if _safe(lambda: occ.component.id) == cid and not _safe(lambda: occ.isReferencedComponent, False):
+                spots.append((parent, occ))
+    problems = []
+    for parent, occ in spots:
+        name = _safe(lambda: occ.name, '') or cid
+        try:
+            new = parent.occurrences.addByInsert(data_file, occ.transform2, True)
+            if new is None:
+                raise RuntimeError('Fusion did not insert the new file')
+            for field in ('isLightBulbOn', 'isGrounded'):
+                value = _safe(lambda: getattr(occ, field))
+                if value is not None and _safe(lambda: getattr(new, field)) != value:
+                    _safe(lambda: setattr(new, field, value))
+            if not occ.deleteMe():
+                raise RuntimeError('the linked file is in place, but Fusion kept the inside copy too')
+        except Exception as e:  # noqa: BLE001 - one placement never stops the rest
+            problems.append('%s: not turned into a linked file (%s)' % (name, _first(e)))
+    return problems
+
+
+def _first(e):
+    text = str(e).strip()
+    return text.splitlines()[0] if text else type(e).__name__
 
 
 def has_bodies(design):
@@ -447,9 +512,15 @@ def _find_material(design, name):
     return None
 
 
-def write_material(design, cid, name):
+def has_material(design, name):
+    """True when this design or one of Fusion's material libraries has a material of that name."""
+    return _find_material(design, name) is not None
+
+
+def write_material(design, cid, name, replace=False):
     """Give a part the material the engineer picked (ADR-201): every body that has none or Fusion's default takes it; a
-    body with its own material keeps it. Returns [(component name, problem)]."""
+    body with its own material keeps it. replace: sparkCAD's Data Card names the material (ADR-224), so every body
+    takes it. Returns [(component name, problem)]."""
     comp = components_by_id(design).get(cid)
     if comp is None:
         return [(cid, 'component not found')]
@@ -458,7 +529,7 @@ def write_material(design, cid, name):
         return [(comp.name, 'Fusion has no material called %s' % name)]
     try:
         for body in _bodies(comp):
-            if (_safe(lambda: body.material.name, '') or '') in ('', default):
+            if replace or (_safe(lambda: body.material.name, '') or '') in ('', default):
                 body.material = material
         comp.attributes.add(ATTR_GROUP, MATERIAL_CHOSEN, name)
     except Exception as e:
@@ -469,10 +540,6 @@ def write_material(design, cid, name):
     return []
 
 
-def save_choice(comp, source, kind):
-    """Remember the user's made / bought / customer and kind choice on the component (Fusion attributes)."""
-    comp.attributes.add(ATTR_GROUP, 'source', source or '')
-    comp.attributes.add(ATTR_GROUP, 'kind', kind or '')
 
 
 def bundled_srexport(addin_dir):

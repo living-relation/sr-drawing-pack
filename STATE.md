@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: b17c90d
-Updated: 2026-12-23 -- Claude Code: the add-in asks for sparkCAD's own file service first (ADR-230); no BOM row without a number (ADR-227); notes and added views keep their corner after a sheet size change (ADR-228); flat pattern hole table SIZE (ADR-229)
+Updated: 2026-12-23 -- Claude Code: one question splits parts inside a file into linked files (ADR-214, tried in Fusion by script, the question box at a real click not yet); material set in the Fusion part (ADR-224), no part without a number (ADR-226), made or bought from the number (ADR-232)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -12,7 +12,7 @@ Updated: 2026-12-23 -- Claude Code: the add-in asks for sparkCAD's own file serv
   when Fusion closes (ADR-159), Save to vault browses for files (ADR-162), the new editor screen (ADR-163), one template with HB (ADR-164).
 - Also on main: sharp details, one universal Part, engineer approval (ADR-165 to 169); a click opens the existing drawing (ADR-173);
   arranging to made parts inside a file (ADR-177 to 185); own text, drawing-only revs (ADR-190, 191); a complete first assembly sheet, check out first (ADR-201 to 203); logo lock, balloons, kept numbers, process tolerances (ADR-204 to 208). Work branch: ADR-209 to 213, 216 to 219, 221 to 223, 227 to 229.
-- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-230; SparkCAD system map (Build plan, Phase 1)
+- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-232; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
 - Status: NONE
@@ -24,7 +24,7 @@ Updated: 2026-12-23 -- Claude Code: the add-in asks for sparkCAD's own file serv
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: generated
-- Latest_ADR: ADR-230 (sparkCAD's own file service first), ADR-229 (flat pattern SIZE column), ADR-228 (sheet size change keeps corners)
+- Latest_ADR: ADR-232 (made or bought from the number alone, purchased list), ADR-226 (no part without a part number), ADR-224 (material follows sparkCAD)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 13546f8b1360
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8
