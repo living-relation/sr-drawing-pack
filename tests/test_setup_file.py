@@ -129,9 +129,12 @@ def test_a_clean_pc_gets_everything_but_the_sign_in(tmp_path):
 @pytestmark_shell
 def test_check_only_changes_nothing_and_lists_what_is_missing(tmp_path):
     pc = Pc(tmp_path, fusion=False, opened=False)
+    # Windows hands every new program the real Program Files folder, so Git cannot be hidden there: on Windows this
+    # run only shows the other two lines.
     code, out = pc.run('check', git=False)
     assert code == 1
-    assert 'Git is missing' in out and 'not connected to sparkCAD yet' in out and 'Fusion is not installed' in out
+    assert 'not connected to sparkCAD yet' in out and 'Fusion is not installed' in out
+    assert os.name == 'nt' or 'Git is missing' in out
     assert 'LEFT TO DO' in out
     assert not pc.clone.exists() and not pc.placed.exists()
     pc.beside(GOOD)
