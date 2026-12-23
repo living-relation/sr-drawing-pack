@@ -71,9 +71,10 @@ def render_sheets(doc):
                     # Never stale lines (ADR-114): blank with the warning until the parent's lines are redrawn.
                     draw_out_of_date(canvas, shown, caption, OUT_OF_DATE)
                     continue
-                geom = view_geometry(el.get('geom'))
+                geom, trails = view_geometry(el.get('geom')), ()
                 if geom is not None and el.get('kind') == 'detail':
-                    from .detailview import lines_to_draw   # drawn sharp at its own scale (ADR-165)
+                    from .detailview import explode_lines_in, lines_to_draw   # drawn sharp at its own scale (ADR-165)
+                    trails = explode_lines_in(doc, el, geom)
                     lines = lines_to_draw(el, geom)
                     if lines is not geom['lines']:
                         geom = dict(geom, lines=lines)
@@ -83,7 +84,7 @@ def render_sheets(doc):
                         from .picture import frame_box
                         canvas.shade(*frame_box(geom['shade'], shown, geom['extent'], vscale), geom['shade'])
                     draw_view_lines(canvas, shown, geom, vscale, caption,
-                                    min_line_mm(doc.properties), small_feature_mm(doc.properties))
+                                    min_line_mm(doc.properties), small_feature_mm(doc.properties), trails)
                 else:
                     draw_view_box(canvas, shown, caption)
                 if el.get('kind') == 'detail' and el.get('detail'):

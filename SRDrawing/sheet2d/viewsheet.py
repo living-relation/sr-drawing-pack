@@ -241,11 +241,11 @@ def merge_tangent_lines(lines, scale):
     return out
 
 
-def draw_view_lines(sh, el, geom, scale, caption=None, min_mm=MIN_LINE_MM, small_mm=SMALL_FEATURE_MM):
+def draw_view_lines(sh, el, geom, scale, caption=None, min_mm=MIN_LINE_MM, small_mm=SMALL_FEATURE_MM, trails=()):
     """The view's visible lines, centred in its frame at `scale`, then its caption.
 
-    Small features are thinned first (thin_small_features). Returns the number
-    of lines left out."""
+    Small features are thinned first (thin_small_features). trails: explode lines from elsewhere, for a detail of an
+    exploded view. Returns the number of lines left out."""
     x, y, w, h = float(el['x']), float(el['y']), float(el['w']), float(el['h'])
     u0, u1, v0, v1 = geom['extent']
     s = float(scale or 1.0)
@@ -294,8 +294,9 @@ def draw_view_lines(sh, el, geom, scale, caption=None, min_mm=MIN_LINE_MM, small
     if el.get('kind') == 'exploded':
         # Explode lines (ADR-123): the smart lines of the view's line mode and the hand-drawn ones, thin chain.
         from .exploded import trail_lines
-        for pts in trail_lines(el, geom):
-            sh.pl([(cx + (p[0] - uc) * s, cy + (p[1] - vc) * s) for p in pts], 'expl')
+        trails = trail_lines(el, geom)
+    for pts in trails:
+        sh.pl([(cx + (p[0] - uc) * s, cy + (p[1] - vc) * s) for p in pts], 'expl')
     yy = y - 2.0 - float(el.get('caption_drop') or 0.0)      # below its balloons, on a first exploded view (ADR-205)
     for i, text in enumerate(caption or []):
         hh = VIEW_CAPTION_H if i == 0 and not text.startswith('SCALE ') else VIEW_SUB_H

@@ -160,6 +160,31 @@ def test_line_modes_and_hand_lines_need_no_redraw_and_survive_one(boxes):
     assert view_geometry(_el(doc)['geom']) is not None
 
 
+def test_a_detail_of_an_exploded_view_shows_its_explode_lines(boxes):
+    """BACKLOG 2026-12-21 (ADR-236): the lines inside the circle, cut at it, and never outside."""
+    from sheet2d.viewsheet import refresh_details, refresh_exploded, view_geometry
+    doc = _placed(boxes)
+    refresh_exploded(doc, boxes)
+    el = _el(doc)
+    before = len(_expl(doc))
+    geom = view_geometry(el['geom'])
+    (u0, v0), (u1, v1) = geom['explode_lines']['simple'][0][0], geom['explode_lines']['simple'][0][-1]
+    e = geom['extent']
+    cx = el['x'] + el['w'] / 2 + ((u0 + u1) / 2 - (e[0] + e[1]) / 2) * 0.5             # the view is at 1:2
+    cy = el['y'] + el['h'] / 2 + ((v0 + v1) / 2 - (e[2] + e[3]) / 2) * 0.5
+    doc, _ = _go(doc, 'add_detail_view', id='det', sheet=doc['sheets'][0]['id'], parent='vx', cx=cx, cy=cy, r=4.0, scale='2:1',
+                 x=300, y=100, w=32, h=32)
+    next(x for x in doc['sheets'][0]['elements'] if x['id'] == 'det')['geom'] = 'detail:det'      # the editor keeps it so
+    assert refresh_details(doc, boxes) == ['det']
+    lines = _expl(doc)
+    assert len(lines) == before + 1
+    inside = lines[-1][1]
+    assert all(((x - 316) ** 2 + (y - 116) ** 2) ** 0.5 <= 16.01 for x, y in inside)
+    assert abs(((inside[0][0] - inside[-1][0]) ** 2 + (inside[0][1] - inside[-1][1]) ** 2) ** 0.5 - 32) < 0.1    # right across
+    doc, _ = _go(doc, 'place_view', id='vx', explode_lines='off')
+    assert _expl(doc) == []                                                           # off in the view, off in the detail
+
+
 def test_a_new_plan_or_a_new_model_shows_out_of_date_never_old_lines(boxes, tmp_path):
     from sheet2d.render import EXPLODE_OUT_OF_DATE as OUT_OF_DATE
     from sheet2d.viewsheet import refresh_exploded

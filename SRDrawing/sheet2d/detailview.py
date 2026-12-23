@@ -156,3 +156,16 @@ def lines_to_draw(el, geom):
         return clip_lines(with_real_threads(geom['lines'], geom['threads']), geom['clip']) \
             if geom.get('clip') else with_real_threads(geom['lines'], geom['threads'])
     return geom['lines']
+
+
+def explode_lines_in(doc, el, geom):
+    """The explode lines of the exploded view a detail looks into, cut at the detail's boundary, as (u, v) polylines
+    (ADR-236). Read from the source each time, so a new line mode or hand line shows in the detail at once."""
+    from .exploded import trail_lines
+    from .viewsheet import view_geometry
+    _s, src = source_of(doc, el)
+    sgeom = view_geometry(src.get('geom')) if src is not None and src.get('kind') == 'exploded' else None
+    if sgeom is None or not geom.get('clip'):
+        return []
+    lines = [{'kind': 'poly', 'pts': pts, 'style': 'vis'} for pts in trail_lines(src, sgeom)]
+    return [line['pts'] for line in clip_lines(lines, geom['clip'])]
