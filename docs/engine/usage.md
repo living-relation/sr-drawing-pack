@@ -55,6 +55,12 @@ working. To drop your changes, close the file without saving. Fusion saves an as
 stopped while one of those files is someone else's. If only your own parts changed, the message offers to save just those. If you have the first model checked out, SR Drawing asks whether a copy takes its
 place. When sparkCAD cannot be reached, a model you had out in this Fusion session can still be saved; others stay protected.
 
+**The sparkCAD strip (ADR-215).** When a vault model comes to the front, a slim panel named sparkCAD opens on Fusion's right. It
+shows the part's number, rev and state, who has it checked out, its data card, its linked documents, who saved it last, and which
+parts of the open model someone else has. Pick a part in the model or its tree, or edit one in place, and the strip shows that
+part. It asks sparkCAD again once a minute, and its round button asks now. **Open in sparkCAD** opens the part's page. It only
+shows: it never stops a command. Close it and it stays closed until another vault model comes to the front.
+
 An assembly always sends its parts list. Parts that count as bought only because of their part number are listed in the
 window: if Spark makes one, clear its Part Number in Fusion, save, and click SR Drawing again. SR Fastener hardware is a
 parts-list row and never becomes an item. If a part's model is not the one last saved to the vault, the message names it.
