@@ -1,9 +1,11 @@
 """ADR-214 (Daniel's K7a): one question, then each part that lives only inside the file becomes its own linked Fusion
 file, deepest first. Stand-ins for Fusion; the live trial is on a copy of a real assembly."""
+import pytest
+
 import drawing_job
 import lifecycle_fusion as lf
 from fake_vault import FakeVault
-from srdp_lifecycle import flow
+from srdp_lifecycle import flow, imported
 from test_drawing_job import Side
 
 
@@ -378,6 +380,11 @@ def _turn_z(x, y, z):       # 90 degrees about Z, then moved
     return At([[0, -1, 0, x], [1, 0, 0, y], [0, 0, 1, z], [0, 0, 0, 1]])
 
 
+@pytest.fixture
+def one_file(monkeypatch):
+    monkeypatch.setattr(imported, 'ONE_FILE', True)
+
+
 def _imported():
     """Fuel hanger style: FLANGE (1) twice, each holding FLANGE; a clamp three deep, COMPOUND inside; a true
     sub-assembly ARM with one part of another name in it."""
@@ -406,12 +413,12 @@ def _asked(design):
     return drawing_job.split_parts(recs)
 
 
-def test_an_imported_part_is_asked_about_once_and_a_true_sub_assembly_stays():
+def test_an_imported_part_is_asked_about_once_and_a_true_sub_assembly_stays(one_file):
     design, _root, _arm = _imported()
     assert {p['id']: p['around'] for p in _asked(design)} == {'f': ['F'], 'c': ['C', 'CC'], 'u': [], 'p': []}
 
 
-def test_one_file_per_imported_part_at_the_same_place_and_nothing_left_inside():
+def test_one_file_per_imported_part_at_the_same_place_and_nothing_left_inside(one_file):
     design, root, arm = _imported()
     parts = {p['id']: p for p in _asked(design)}
     for cid in lf.split_order(design, list(parts)):
@@ -425,7 +432,7 @@ def test_one_file_per_imported_part_at_the_same_place_and_nothing_left_inside():
     assert _asked(design) == []
 
 
-def test_a_component_with_something_else_in_it_is_not_folded_away():
+def test_a_component_with_something_else_in_it_is_not_folded_away(one_file):
     design, root, _arm = _imported()
     holder = root.occurrences[0].component
     holder.sketches = Items(['a sketch'])
@@ -434,7 +441,7 @@ def test_a_component_with_something_else_in_it_is_not_folded_away():
     assert [o.component.id for o in holder.occurrences] == ['new-file-f']
 
 
-def test_a_file_that_lands_somewhere_else_is_taken_out_and_the_part_stays():
+def test_a_file_that_lands_somewhere_else_is_taken_out_and_the_part_stays(one_file):
     design, root, _arm = _imported()
 
     def box(x):
@@ -454,7 +461,7 @@ def test_a_file_that_lands_somewhere_else_is_taken_out_and_the_part_stays():
     assert root.occurrences[0].component.id == 'F'
 
 
-def test_a_makers_number_typed_only_on_the_outer_component_goes_into_the_new_file():
+def test_a_makers_number_typed_only_on_the_outer_component_goes_into_the_new_file(one_file):
     design, root, _arm = _imported()
     outer = root.occurrences[0].component
     outer.partNumber, outer.description = 'PLE60-10', 'GEARBOX, PLANETARY'
@@ -464,3 +471,11 @@ def test_a_makers_number_typed_only_on_the_outer_component_goes_into_the_new_fil
         'name': 'PRT-0036 FLANGE', 'part_number': 'PLE60-10', 'description': 'GEARBOX, PLANETARY'}
     assert lf.split_swap(design, 'f', 'file-f', known, ['F']) == []
     assert known['new-file-f'] == ['PLE60-10', 'GEARBOX, PLANETARY']
+
+
+def test_until_it_is_switched_on_an_imported_part_is_split_as_released():
+    design, root, _arm = _imported()
+    assert not imported.ONE_FILE and all(p['around'] == [] for p in _asked(design))
+    assert lf.split_swap(design, 'f', 'file-f') == []
+    assert root.occurrences[0].component.id == 'F'
+    assert [o.component.id for o in root.occurrences[0].component.occurrences] == ['new-file-f']

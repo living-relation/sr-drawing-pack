@@ -3841,7 +3841,9 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   sub-assembly whose name says something else stays. A wrapper that also holds a sketch, a joint, a mesh or construction
   geometry is kept, because removing it would lose that.
 - **Same place or not at all** (2026-12-23): when Fusion gives the box of the old and of the new placement and they differ by
-  more than 0.01 mm, the new one is taken out, the old one stays and the split stops. Both not tried in Fusion yet.
+  more than 0.01 mm, the new one is taken out, the old one stays and the split stops.
+- Both are switched off (`imported.ONE_FILE`, 2026-12-23) until a trial in work Fusion has passed, so a release does not have
+  to wait for it; off, an imported part is split as released in v0.2.1. The PR that turns it on removes the switch.
 - Tests: `tests/test_split_inside_parts.py`, `tests/test_vault_lock.py` (stand-ins).
 
 ## ADR-217: A part's old number goes to sparkCAD when it takes its vault number (2026-12-22, Claude Code, built overnight at Daniel's word; continues ADR-174)

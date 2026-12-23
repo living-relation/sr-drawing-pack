@@ -320,7 +320,7 @@
 - 2026-12-22 (Later, ADR-222): the missing-size check reads flat faces from the model file; say which view to add the size in, and let the engineer mark a face as given by a note (handbuilt-cad `sizes_ok`).
 - 2026-12-22 (Later, ADR-222): the naming word list is fixed in code; handbuilt-cad lets a project add or allow words.
 - 2026-12-23 (ADR-214, Later): a split tried again after a save that only finished late makes a second Fusion file of the same name in the folder; look for the first one and link that instead.
-- 2026-12-23 (ADR-214, Next): one file per imported part is built, tests only. Try it in work Fusion (`k10_fold.py`: a fresh import of the fuel hanger, about 10 files, positions compared).
+- 2026-12-23 (ADR-214, Next): one file per imported part is built but switched off (`imported.ONE_FILE`), tests only; when the trial passes, turn it on and remove the switch. Try it in work Fusion (`k10_fold.py`: a fresh import of the fuel hanger, about 10 files, positions compared).
 - 2026-12-23 (Later, ADR-227): the slanted-radius check reads cylinders only; a blend that is not a cylinder (a variable fillet, a rolled edge) is not counted. An assembly with no exploded view keeps its balloons on the assembled 3D view.
 - 2026-12-23 (Later, ADR-228): an exploded view larger than a newly chosen smaller sheet keeps its scale and runs over the border; step its scale down and centre it, as the generated views do.
 - 2026-12-23 (ADR-232, Later): flag a part counted as purchased whose hub file sits outside the hub's purchased-parts folder; and, after a look in Fusion, one that was modelled feature by feature there.
