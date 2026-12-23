@@ -47,6 +47,28 @@ def _no_balloon(doc):
              'sheet': doc.sheets[0].get('id'), 'id': '', 'kind': ''}]
 
 
+def no_number(doc):
+    """One line for each BOM row that shows no Spark part number and no maker's number (Daniel 2026-12-23, ADR-227);
+    a click finds the row. Save to vault waits for them (`vault_stops`)."""
+    from sheet2d.bomlink import rows_without_number
+    return [{'text': "BOM item %s (%s) has no part number; give it its number in Fusion, or type the maker's number in MFR P/N"
+                     % (row.get('item'), _short(row.get('desc') or row.get('name') or 'no description', 40)),
+             'sheet': doc.sheets[0].get('id'), 'id': '', 'kind': '', 'bom_key': row.get('key')}
+            for row in rows_without_number(doc)]
+
+
+def vault_stops(doc):
+    """What on the drawing's BOM stops Save to vault, one line each: a row with no part number (ADR-227)."""
+    from sheet2d.bomlink import rows_without_number
+    rows = rows_without_number(doc)
+    if not rows:
+        return []
+    items = [str(row.get('item')) for row in rows]
+    return ["BOM item%s %s: no part number. Every part needs a Spark part number or a maker's number: set it in Fusion "
+            'and click SR Drawing again, or type the maker\'s number in MFR P/N on the drawing'
+            % ('' if len(items) == 1 else 's', _some(items))]
+
+
 def _typed_fasteners(doc):
     """One line for the screws, nuts and washers whose number is not SR Fastener's (ADR-201)."""
     from srdp_lifecycle.hardware import typed_fastener
@@ -159,7 +181,7 @@ def sheet_checks(ses):
     """[{text, sheet, id, kind}]: one line per problem; id and kind name the item a click selects."""
     from .agent import _boxes
     doc = DrawingDocument.from_dict(ses.doc)
-    out = _no_balloon(doc) + _typed_fasteners(doc)
+    out = no_number(doc) + _no_balloon(doc) + _typed_fasteners(doc)
     hidden = {el['id'] for _s, el in hidden_dims(doc)}
     from sheet2d.autodims import crossing_overalls
     crossing = {el['id'] for _s, el in crossing_overalls(doc)}

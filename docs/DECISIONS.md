@@ -4010,6 +4010,73 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_self_update.py`, `tests/test_editor_ends.py`. Not tried on a PC yet.
 - Reopen if: engineers lose track of kept changes, or updates still lag by days.
 
+
+## ADR-227: No BOM row without a number; one automatic balloon per item; Checks lists a rounded corner no view draws (2026-12-23, Daniel in words; handbuilt-cad DRAWING-RULES 26, 54; amends ADR-134, ADR-182, ADR-218)
+- Status: accepted. The first is Daniel's rule of 2026-12-23; the other two were the BACKLOG items marked Next under ADR-218.
+- Context: Daniel, 2026-12-23: "Every part must have a part number and must be listed on bom. No exceptions. So a part number
+  must never be blank. It must have spark part number, or mfr part number at least." Every placed part already has a BOM row,
+  hidden parts and SR Fastener hardware included (ADR-172), and no row can be deleted in the editor. But a row could show
+  neither number (a bought part with nothing typed in Fusion, a piece of an imported STEP, a part no Fusion record matches)
+  and the drawing still went to the vault. Separately, FH-200 printed item 6 twice (front view and exploded view), and a
+  fillet running along no model axis had no callout and no warning.
+- Decision:
+  - **Blank number, one rule** (`sheet2d.bomlink.numberless(pn, mfr)`): a row has a number when PART NUMBER or MFR P/N is
+    filled. A vault number, an SR Fastener or hardware code and a maker's number typed on the drawing (ADR-134) all count;
+    what Fusion fills in by itself (a date stamp, SOLID, COMPOUND) does not. It reads the row as the drawing shows it, so it
+    agrees with the Fusion-side test (`part_numbers.has_number`, another change), which reads the component record.
+  - A row without a number is red on the sheet in the editor, with NO PART NUMBER where the number belongs, and red in the
+    BOM tab. Checks lists each one; a click opens its row. The printed sheet is not marked.
+  - Save to vault in the editor stops while any row has no number, and says which items. The Save to vault window says so
+    when it opens. The fix is the part's number in Fusion (then SR Drawing again), or the maker's number typed in MFR P/N.
+  - **Balloons**: once the exploded views have their balloons, sheet 1's assembled 3D view and its front, top and right
+    views lose every automatic balloon whose item has a balloon on another view (ADR-218 took them off the 3D view only,
+    so an item ADR-182 had put on the front view printed twice). An item no other view shows moves from the 3D view to the
+    front, top or right view, the first that shows the part and has room (8 a view, as ADR-182), tied to its part; it
+    stays on the 3D view only when none does. A balloon the engineer placed is never moved or removed.
+  - **Rounded corners on a slant**: a fillet or bend whose axis runs along no X, Y or Z is drawn as an arc by no front, top
+    or right view. The model read counts them by radius (`vieweng.holes.tilted_radii`, kept as `properties.tilted_radii`);
+    Checks says "2X R2.5 OUTSIDE runs on a slant, so no view draws its arc" until a radius dimension of that size or any
+    note, callout or dimension text naming it (R2.5) is on the drawing. It only tells, on part drawings, like ADR-222's check.
+- Alternatives: mark the printed sheet too (a draft PDF would carry editor words; the vault stop already keeps it from
+  release); stop the plain Save as well (the engineer must be able to keep work in progress); put leftovers on the assembled
+  view first (Daniel: not "unless there's no other place").
+- Limits: a drawing made before keeps its balloons. The Fusion-side stop and sparkCAD's check at Submit are separate changes.
+  Not tried in Fusion.
+- Tests: `tests/test_bom_numbers.py`, `tests/test_first_explode.py`, `tests/test_tapped_and_hidden.py`. Pictures:
+  `renders/2026-12-23-bom-numbers/`.
+- Reopen if: Daniel wants a blank row to stop the plain Save too, or a customer's number to count separately.
+
+## ADR-228: After a sheet size change, what the layout does not place keeps its corner (2026-12-23; amends ADR-222)
+- Status: accepted. A BACKLOG item marked Later under ADR-222; the clear pick, taken without a question.
+- Context: ADR-222 lays the generated views out again when the sheet size changes. Notes, the notes list, free tables and
+  views the engineer added stayed at their old millimetres, so on a larger sheet a note from the top right corner sat in
+  the middle, and on a smaller one it was off the paper. A view projected from the front view stayed behind when the front
+  view moved.
+- Decision: `viewsheet.carry_free` runs after `fit_sheet` in `set_sheet_size`. Each item the layout does not place keeps
+  its distance from the nearest corner of the sheet (by the centre of its box) and is pushed inside the border when it
+  fits there: views that are not the laid-out front, top, right and trimetric, free BOM regions, the notes list, weld
+  table and key, and notes, balloons, flags, weld symbols and rev marks tied to no view. A view linked to a view that
+  moved takes its parent's move. Annotations tied to a view follow it as before (ADR-135).
+- Alternatives: scale every position with the sheet (things near a corner drift away from it, the title block and rev log
+  do not behave so); leave them and only list them in Checks (ADR-222, what the engineer noticed).
+- Limits: items from opposite corners can meet on a smaller sheet, and Checks lists that. An exploded view larger than the
+  new sheet keeps its scale and runs over the border (BACKLOG). Not tried in Fusion.
+- Tests: `tests/test_parts_list_up.py`. Pictures: `renders/2026-12-23-sheet-size/`.
+- Reopen if: Daniel wants added views laid out with the generated ones.
+
+## ADR-229: The flat pattern's hole table carries SIZE when it fits in one piece (2026-12-23; handbuilt-cad DRAWING-RULES 52; amends ADR-221)
+- Status: accepted. A BACKLOG item marked Later under ADR-221.
+- Context: the part Dimensions sheet's hole table has a SIZE column (ADR-221). The flat pattern sheet's table printed TAG,
+  X LOC and Y LOC in two halves side by side and listed the sizes under them by tag range; its column is 115 mm wide, so
+  the halves leave no room for SIZE.
+- Decision: `flatsheet._holes` prints one table, TAG, X LOC, Y LOC and SIZE (60 mm), when it ends above 80 mm from the
+  sheet's bottom, which keeps the grain mark and notes their room. A longer table stays in two halves with the sizes
+  listed under them, as before.
+- Alternatives: shrink the columns so two halves with SIZE fit (the callout text drops under 1.5 mm); let a long table run
+  down the sheet (it meets the notes strip).
+- Tests: `tests/test_sheet_metal.py`. Pictures: `renders/2026-12-23-sheet-size/flat-*.png` (the made-up sample part).
+- Reopen if: handbuilt-cad's flat sheet gets a wider table column.
+
 ## ADR-215: A "Work in sparkCAD" strip in Fusion shows the vault's card for the part in front (2026-12-22, Daniel, card B9a and in words)
 - Context: Daniel: "a slim unobtrusive strip on the right", kept open, that shows the data card, linked documents, state and who has
   the file checked out or edited it last. "No list to scroll." It "must adapt to the file being opened or looked at", with fewer
