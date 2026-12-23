@@ -182,3 +182,28 @@ def test_start_never_waits_and_says_at_once_when_a_pc_can_never_update(pc, tmp_p
     assert calls == []
     assert su.start(str(clone / 'SRDrawing'), popen=lambda *a, **k: calls.append(a)) == ''
     assert len(calls) == 1 and calls[0][0][-2:] == [str(clone), str(os.getpid())]
+
+
+def test_an_update_that_waits_for_the_editor_tells_it_and_says_so_after_three_days(pc):
+    """ADR-223: tried on the work PC 2026-12-22: an editor closed with changes not saved held the update up all day."""
+    _hub, clone, state = pc
+    seen = []
+
+    def busy(_clone):
+        seen.append(su.waiting(state))
+        return len(seen) < 3
+
+    assert su.helper(str(clone), 1, state, busy=busy, wait=closed, sleep=lambda s: None) == 'up to date'
+    assert seen == [False, True, True, True]        # told from the first wait on, once the version was downloaded
+    assert not su.waiting(state) and 'waiting_since' not in su.load_state(state) and version(clone) == 'two'
+    su.set_waiting(True, state, now=1000.0)
+    assert su.notice(str(clone), state, now=1000.0 + 2 * 86400) == ''
+    text = su.notice(str(clone), state, now=1000.0 + 3 * 86400)
+    assert 'has been waiting since' in text and 'close every SR Drawing editor window' in text
+    assert su.notice(str(clone), state, now=1000.0 + 3 * 86400 + 60) == ''      # once a day
+
+
+def test_a_waiting_note_left_by_a_dead_helper_is_not_believed_for_ever(tmp_path):
+    state = str(tmp_path)
+    su.set_waiting(True, state)
+    assert su.waiting(state) and not su.waiting(state, now=__import__('time').time() + 3 * 86400)

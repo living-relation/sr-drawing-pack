@@ -68,6 +68,32 @@ def _write_srdrawing(doc, path, source):
                                           step_name=source.get('step_name'), model_sha256=source.get('model_sha256'))
 
 
+UNSAVED = '.unsaved'       # beside the drawing: changes the editor kept when it ended for an SR Tools update (ADR-223)
+
+
+def keep_unsaved(doc, path, source=None):
+    """Keep changes that were not saved, beside the drawing at `path` (.srdrawing only). The drawing is untouched."""
+    if not path or not is_srdrawing(path):
+        return None
+    _write_srdrawing(doc, path + UNSAVED, source)
+    return path + UNSAVED
+
+
+def take_unsaved(path):
+    """{'document', 'source'} of the changes kept for the drawing at `path`, once; None when there are none, or when
+    the drawing was saved after they were kept."""
+    kept = (path or '') + UNSAVED
+    if not path or not os.path.isfile(kept):
+        return None
+    try:
+        fresh = not os.path.isfile(path) or os.path.getmtime(kept) >= os.path.getmtime(path)
+        info = _read_srdrawing(kept) if fresh else None
+    except Exception:
+        info = None
+    os.remove(kept)
+    return {'document': ensure_links(info['document']), 'source': dict(info['source'])} if info else None
+
+
 def restore_geometry(doc, make_geometry):
     """Make the lines again for views whose lines are not loaded. Their `geom` key ends in the view name
     (`asm:front`), as the generator writes it. make_geometry(name, key) registers the lines under key.

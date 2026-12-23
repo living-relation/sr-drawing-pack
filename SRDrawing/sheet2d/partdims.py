@@ -740,7 +740,7 @@ def _frames(sizes, projection, table_w):
         return s, label, {n: (cx[side[n]] - w / 2, cy[int(n == 'top')] - h / 2, w, h) for n, (w, h) in wh.items()}
 
 
-def build(doc, features, rounds, overall=False):
+def build(doc, features, rounds, overall=False, steps=None):
     """Make the dimensions sheet, or bring its facts up to date after a model change. Returns True when the drawing
     has one. The views keep their place, scale and names once they are there; a new hole size gets its callout.
     overall: on a new sheet the far ordinate lines of the front and right views are the part's overall sizes, printed
@@ -748,6 +748,8 @@ def build(doc, features, rounds, overall=False):
     from .anchors import view_basis
     from .model import projection_of
     from .viewsheet import projected_link, view_geometry
+    if steps is not None:                       # where the model has a flat face along X, Y, Z (`missing_sizes`)
+        doc.properties['model_steps'] = [[int(a), float(c)] for a, c in steps]
     doc.properties.pop('tilted_holes', None)
     if features and features.get('tilted'):
         doc.properties['tilted_holes'] = features['tilted']
@@ -879,6 +881,45 @@ def edit(doc, args):
     return {'id': el['id'], 'edits': el['edits']}
 
 
+STEP_TOL = 0.03      # mm: a face this close to a dimensioned position has its size
+
+
+def missing_sizes(doc, parts=None):
+    """[(axis 0 | 1 | 2, position mm, mm from the low side)]: flat faces of the model along X, Y or Z whose position no
+    ordinate line and no dimension tied to the model gives (handbuilt-cad `part.sizes_missing`, DRAWING-RULES 50b).
+    Nothing without the Dimensions sheet's ordinates: the check is for an ordinate drawing."""
+    from .anchors import view_place
+    steps = doc.properties.get('model_steps') or []
+    sheet = next((s for s in doc.sheets if s.get('id') == SHEET), None)
+    if not steps or sheet is None:
+        return []
+    parts = _sheet_parts(doc, sheet) if parts is None else parts
+    cover, low = {0: [], 1: [], 2: []}, {}
+    lines = ordinates(parts)
+    for el, _view, place, _what in parts:
+        ext = place['geom']['extent']
+        for k in (0, 1):
+            ax = _model_axis(place, k)
+            if ax is not None:
+                low[ax[0]] = float(ext[2 * k] if ax[1] else -ext[2 * k + 1])
+                cover[ax[0]] += [r['at'] if ax[1] else -r['at'] for r in lines.get((el['id'], 'uv'[k]), []) if not r['hidden']]
+    for sh in doc.sheets:
+        views = {e.get('id'): e for e in sh.get('elements') or [] if e.get('type') == 'view'}
+        for el in sh.get('elements') or []:
+            view, pts = views.get(el.get('view')), el.get('anchors') or {}
+            place = view_place(doc, sh, view) if el.get('type') == 'dim' and view is not None and pts else None
+            for k in (0, 1) if place is not None else ():
+                ax = _model_axis(place, k)
+                if ax is not None:
+                    cover[ax[0]] += [float(p['uv'[k]]) * (1 if ax[1] else -1) for p in pts.values()
+                                     if isinstance(p, dict) and 'u' in p and 'v' in p]
+    if not any(cover.values()):
+        return []
+    for a in {s[0] for s in steps} - set(low):
+        low[a] = min(c for b, c in steps if b == a)
+    return [(a, c, c - low[a]) for a, c in steps if not any(abs(c - q) <= STEP_TOL for q in cover[a])]
+
+
 def warnings(doc):
     """Drawing checks: holes no view shows, names whose distance is gone, tables over a view."""
     out, missed = [], int(doc.properties.get('unseen_holes') or 0)
@@ -896,6 +937,9 @@ def warnings(doc):
         out.append('%d tilted hole%s no callout: no flat view shows %s round. Add a note with the size and angle'
                    % ((tilted, ' has', 'it') if tilted == 1 else (tilted, 's have', 'them')))
     ords, units = ordinates(parts), shown_units(doc.properties)
+    for axis, _at, off in missing_sizes(doc, parts):
+        out.append('a face %s from the low %s side has no size: add a dimension, or show its line on the Dimensions sheet'
+                   % (num(off, units), 'XYZ'[axis]))
     for el, _v, _p, _w in parts:
         for e in el.get('edits') or []:
             if not any(abs(i['value'] - e['at']) < 0.05 for i in ords[(el['id'], e['axis'])]):

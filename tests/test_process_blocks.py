@@ -22,29 +22,36 @@ def test_the_note_names_its_processes(note, keys, kind, cut):
     assert (P.keys(note), P.kind(note), P.cut_process(note)) == (keys, kind, cut)
 
 
+M, C, V, W = (.1, .01, .008), (.2, .03, .020), (.3, .06, .039), (.2, .08, .039)    # ISO 2768-m, -c, -v, ISO 13920-B in inches
+
+
 @pytest.mark.parametrize('note, material, t_mm, rows', [
-    (None, None, None, (.1, .01, .005)), ('ASSEMBLY', None, None, (.1, .01, .005)),
-    ('CNC MILLED', '6061-T6', None, (.1, .01, .005)), ('CNC MILLED', 'DELRIN', None, (.1, .02, .010)),
-    (None, 'BIRCH PLYWOOD', None, (.1, .02, .010)), ('PCB', None, None, (.1, .01, .008)),
-    ('WATERJET', None, 2.0, (.1, .02, .010)), ('LASER CUT', None, 2.0, (.1, .01, .005)),
-    ('LASER CUT', None, 6.0, (.1, .02, .015)), ('CNC ROUTED', None, 12.0, (.1, .01, .005)),
-    ('LASER CUT, PRESS BRAKE', None, 2.0, (.1, .02, .015)), ('MJF, PA12', None, None, (.1, .02, .010)),
-    ('FDM', None, None, (.1, .02, .020)), ('PLASMA CUT', None, 6.0, (.1, .03, .030)),
-    ('WELDED', None, None, (.1, .06, .030)), ('PLASMA CUT, BENT, WELDED', None, None, (.1, .06, .030))])
+    (None, None, None, M), ('ASSEMBLY', None, None, M), ('CNC MILLED', '6061-T6', None, M), ('CNC MILLED', 'DELRIN', None, C),
+    (None, 'BIRCH PLYWOOD', None, C), ('PCB', None, None, M), ('WATERJET', None, 2.0, C), ('LASER CUT', None, 2.0, M),
+    ('LASER CUT', None, 6.0, C), ('CNC ROUTED', None, 12.0, M), ('LASER CUT, PRESS BRAKE', None, 2.0, C),
+    ('MJF, PA12', None, None, C), ('FDM', None, None, V), ('PLASMA CUT', None, 6.0, V), ('WELDED', None, None, W),
+    ('PLASMA CUT, BENT, WELDED', None, None, (.3, .08, .039))])
 def test_each_process_has_its_row_values_and_several_take_the_loosest(note, material, t_mm, rows):
     assert P.dec_rows(note, material, t_mm) == pytest.approx(rows)
 
 
 def test_every_block_reads_the_same():
     assert A.block_text({'units': 'in'}).split('\n') == [
-        'DIMENSIONS ARE IN INCHES', 'TOLERANCES:', '  .X    \u00b1.1', '  .XX   \u00b1.01', '  .XXX  \u00b1.005',
+        'DIMENSIONS ARE IN INCHES', 'TOLERANCES:', '  .X    \u00b1.1', '  .XX   \u00b1.01', '  .XXX  \u00b1.008',
         '  ANGLES \u00b11\u00b0', A.ASME_LINE]
     assert A.block_text({'units': 'mm'}).split('\n') == [
-        'DIMENSIONS ARE IN MILLIMETERS', 'TOLERANCES:', '  X.X   \u00b10.25', '  X.XX  \u00b10.13', '  ANGLES \u00b11\u00b0',
-        A.ASME_LINE]
+        'DIMENSIONS ARE IN MILLIMETERS', 'TOLERANCES:', '  X     \u00b12', '  X.X   \u00b10.3', '  X.XX  \u00b10.20',
+        '  ANGLES \u00b11\u00b0', A.ASME_LINE]
     assert A.block_text({'units': 'in', 'process': 'FDM'}).split('\n')[2:5] == [
-        '  .X    \u00b1.1', '  .XX   \u00b1.02', '  .XXX  \u00b1.020']
-    assert A.block_text({'units': 'mm', 'process': 'WELDED'}).split('\n')[2:4] == ['  X.X   \u00b11.5', '  X.XX  \u00b10.8']
+        '  .X    \u00b1.3', '  .XX   \u00b1.06', '  .XXX  \u00b1.039']
+    # handbuilt-cad 0108: the mm block prints the standard's own values, each with its row's decimals
+    assert A.block_text({'units': 'mm', 'process': 'WELDED'}).split('\n')[2:5] == [
+        '  X     \u00b16', '  X.X   \u00b12.0', '  X.XX  \u00b11.00']
+    assert A.block_text({'units': 'mm', 'process': 'PCB'}).split('\n')[3:5] == ['  X.X   \u00b10.3', '  X.XX  \u00b10.20']
+    for note in (None, 'FDM', 'PCB', 'MJF', 'WELDED', 'PLASMA CUT', 'LASER CUT, PRESS BRAKE', 'WATERJET'):
+        for units in ('in', 'mm'):
+            values = [t['value'] for t in A.block_tiers({'units': units, 'process': note})]
+            assert values == sorted(set(values), reverse=True)          # no two rows share a value; finer is tighter
     for units in ('in', 'mm'):
         for note in (None, 'FDM', 'PCB', 'WIRE HARNESS', 'MJF', 'PLASMA CUT, BENT, WELDED', 'CNC MILLED, LASER ENGRAVED'):
             props = {'units': units, 'process': note}
@@ -57,11 +64,12 @@ def test_every_block_reads_the_same():
 
 def test_the_rows_in_force_follow_the_process():
     assert A.block_tiers({'units': 'in', 'process': 'FDM'}) == [
-        {'decimals': 1, 'value': .1}, {'decimals': 2, 'value': .02}, {'decimals': 3, 'value': .02}]
-    assert A.block_tiers({'units': 'mm', 'process': 'PLASMA CUT'}) == [{'decimals': 1, 'value': .8}, {'decimals': 2, 'value': .8}]
-    assert A.block_value({'units': 'mm'}, 1) == .25 and A.block_value({'units': 'mm'}, 0) is None
+        {'decimals': 1, 'value': .3}, {'decimals': 2, 'value': .06}, {'decimals': 3, 'value': .039}]
+    assert A.block_tiers({'units': 'mm', 'process': 'PLASMA CUT'}) == [
+        {'decimals': 0, 'value': 8.0}, {'decimals': 1, 'value': 1.5}, {'decimals': 2, 'value': 1.0}]
+    assert A.block_value({'units': 'mm'}, 1) == .3 and A.block_value({'units': 'mm'}, 0) == 2.0
     assert A.block_tiers({'process': 'FDM'}) == []          # no unit read: no rows, no guess
-    assert A.block_tiers({'units': 'in', 'part_type': 'print_mjf'})[2]['value'] == .01     # an older drawing's part type
+    assert A.block_tiers({'units': 'in', 'part_type': 'print_mjf'})[2]['value'] == .02     # an older drawing's part type
 
 
 @pytest.mark.parametrize('units, first, last', [('in', 'TO 12 +1  TO 60 +2', 'OVER 300 +5%'),
@@ -90,6 +98,6 @@ def test_an_assembly_keeps_the_general_block():
         return A.block_text(props_with_process(DrawingDocument.from_dict(doc)))
     one = {'item': 1, 'pn': 'A', 'qty': 1}
     rows = [one, dict(one, item=2, pn='B')]
-    assert '\u00b1.010' in block('MJF, PA12', [one]) and '\u00b1.005' in block('MJF, PA12', [dict(one, qty=2)])
-    assert '\u00b1.010' in block('MJF, PA12', []) and '\u00b1.005' in block('MJF, PA12', rows)
+    assert '\u00b1.020' in block('MJF, PA12', [one]) and '\u00b1.008' in block('MJF, PA12', [dict(one, qty=2)])
+    assert '\u00b1.020' in block('MJF, PA12', []) and '\u00b1.008' in block('MJF, PA12', rows)
     assert 'HARNESS TOLERANCES' in block('WIRE HARNESS', rows)
