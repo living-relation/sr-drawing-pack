@@ -96,6 +96,7 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - Sheet metal part (ADR-158): gauge MATERIAL line, the simple tolerance block with its cut and the press brake (ADR-218), and a FLAT PATTERN sheet with ordinates,
   bend table and numbered problems. Material, thickness and cut process are asked, never assumed; a failing model is
   a marked draft or an as-modeled print, never a vault drawing.
+- Title block and strip text stays inside its own box, 1 mm clear each side, never over its label (ADR-241).
 - Flat bar (ADR-239): MATERIAL is thickness x width and metal, then `FLAT BAR` and the bar's own standard, never its sheet one;
   no gauge or stock tolerance. Copper takes its radius and K from the model.
 - Weldment (ADR-161, ticked by the engineer): the BOM prints as a cut list with stock, length and cut angles read from the

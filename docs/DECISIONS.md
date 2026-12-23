@@ -4312,3 +4312,14 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Limits: tried on made-up parts in the cloud, not on a bar from Fusion.
 - Tests: `tests/test_leader_arrows.py`, `tests/test_sheet_metal.py`.
 - Reopen if: engineers cut parts from bar wider than the blank and want that width printed.
+
+## ADR-241: Title block text stays inside its own box (2026-12-23, Claude Code; continues ADR-155, ADR-239)
+- Context: handbuilt-cad's template 0a5920504194 (DRAWING-RULES 13a, 43, 98). Our values were already measured with the drawing's own font and
+  sat under their labels, but shrinking stopped at 1.5 mm, so a very long value still left its box, and two lines of MATERIAL had no height limit.
+- Decision:
+  - A value shrinks exactly as much as it needs to keep 1 mm clear of each side; there is no smallest size.
+  - Two lines of MATERIAL also fit the box's height, and move clear of the label when the top line is long enough to reach it.
+  - The strip on sheet 2 and on: SCALE is 24 mm wide (was 18), taken from the first box, so `AS SHOWN` prints near the standard size.
+  - Checks lists a label wider than its box and a value with no room under its label. Only a format someone changed can do this.
+- Tests: `tests/test_title_template.py` (every sheet size, first and later sheets).
+- Reopen if: a value prints too small to read; the text itself should then be shorter.
