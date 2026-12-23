@@ -4427,8 +4427,11 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - **Views and the DRAFT line:** the room for views began 2 mm below the top of the DRAFT line, so a view could touch it. It begins above it.
   - **FAR SIDE:** two equal through holes, one tapped 8 mm deep from the top and one from the bottom, shared one note. They are now two
     sizes, and in a view from the other side the note says FAR SIDE after the thread depth.
-- Tried on real parts in work Fusion on 2026-12-23: symbols, sides, the copper material and the views were right. FAR SIDE came out of
-  that look and is tried on a rebuilt copy only.
+  - **A thread cut right through:** where it runs out through a face it leaves about a quarter of the bore's rim, so the hole got no note, no
+    place and no center mark, and Checks gave the wrong reason. The end view now draws the whole circle at the bore's size with the 3/4 thread
+    circle (ISO 6410), in place of the rim's pieces.
+- Tried on real parts in work Fusion on 2026-12-23: symbols, sides, the copper material and the views were right. FAR SIDE and the whole
+  circle came out of that look and are tried on rebuilt copies only.
 - Limits: a hole repeated by a pattern or a mirror keeps its thread but not its side, and so does a Thread feature on a plain bore.
 - Tests: `tests/test_tapped_and_hidden.py`, `tests/test_tapsymbol.py`, `tests/test_sheet_metal.py`.
 - Reopen if: Fusion renames its default rule.

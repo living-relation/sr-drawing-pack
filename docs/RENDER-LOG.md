@@ -11,6 +11,8 @@ Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`
   as Fusion's flat pattern; both views clear of the DRAFT line.
 - The real files were then drawn in the work PC's copy of this code: the same result. `far-side-note-after.png`: the hole tapped from the
   bottom has its own note with FAR SIDE; before, it shared `2X M6x1 - 6H` with the one tapped from the top.
+- `cut-through-thread-before.png`, `cut-through-thread-after.png`: a thread cut right through a block (rebuilt; the same 100° of rim as
+  Fusion's). Before: a piece of the rim and no Dimensions sheet. After: the whole circle, its note and its place.
 
 ## Test matrix (Dan, 2026-12-02)
 Every engine change is tested on all three, from the Sparkle Bots hub:
