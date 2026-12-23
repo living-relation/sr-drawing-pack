@@ -4211,3 +4211,16 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Limit: stand-in tests only. Not yet tried in Fusion, and IAP 0278 is not merged, so nothing changes for an engineer until it is.
 - Tests: `tests/test_vault_material.py`, `tests/test_missing_material.py`.
 - Reopen if: engineers want to pick another material in that window, or Fusion's material names differ between PCs.
+
+## ADR-233: Notes and the company row already follow handbuilt-cad's newest template (2026-12-23, Claude Code; continues ADR-204, ADR-222)
+- Context: handbuilt-cad's template c4785668d075 changed two rules. Rule 19: when an agent's note holds edge work (break, deburr, chamfer
+  all edges), only that sentence is left off, and the rest of the note stays. Rule 43: a project marked as the owner's personal one
+  prints no company logo.
+- Decision: no change to a sheet; both results are already so here, and a test holds each one.
+  - Notes: SR Drawing writes no edge note by itself, and what an engineer types prints word for word. It never takes a note or a part
+    of one off, so there is nothing to trim or list. handbuilt-cad needs the filter because an agent writes its notes.
+  - Personal project: put a name in the Customer field. The Spark logo goes off every sheet, and the name or their own picture prints
+    (ADR-204). There is no separate "personal" switch and no blank box: a second way to take the logo off would weaken the lock
+    Daniel asked for.
+- Tests: `tests/test_hb_notes_and_owner.py`.
+- Reopen if: an agent starts writing notes on SR Drawing sheets by itself, or Daniel wants a personal mark here.
