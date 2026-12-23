@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: e9ec91e
+Last_Verified_SHA: b050ce8
 Updated: 2026-12-23 -- Claude Code: views from behind (ADR-247, 251), Add detail, Add sizes (ADR-248, 249), open bores, hole counts (ADR-252 to 254, 257), limits accepted by name (ADR-255), true overall sizes (ADR-256), one title block text size (ADR-258), Chrome only (ADR-259).
 
 ## Current Goal
