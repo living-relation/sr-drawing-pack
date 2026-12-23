@@ -219,6 +219,12 @@ def test_more_than_twelve_holes_go_to_a_hole_table():
     assert FS.uses_hole_table(st)
     texts = _texts(doc)
     assert any(t.startswith('HOLE TABLE') for t in texts) and 'A1' in texts
+    assert 'SIZE' in texts and not any(t.startswith('A1 - ') for t in texts)   # sizes are in the table (ADR-229)
+    f['flat']['loops'] += [{'outer': False, 'edges': [{'kind': 'circle', 'c': [20 + 2 * i, 40], 'r': 0.5}]}
+                           for i in range(40)]
+    long = _texts(execute(drawing(), 'sheet_metal', {'facts': f})['document'])
+    assert 'HOLE TABLE (CONTINUED)' in long and 'SIZE' not in long               # too long for one piece: two halves,
+    assert any(t.startswith('A1 - ') for t in long)                              # sizes listed under them
     assert len(FS.ordinate_values(st, with_holes=False)[0]) < len(FS.ordinate_values(st)[0])
 
 

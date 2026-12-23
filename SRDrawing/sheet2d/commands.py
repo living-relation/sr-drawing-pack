@@ -268,14 +268,19 @@ def _cmd_set_sheet_size(doc, args):
     if not size:
         raise ValueError('size is required')
     size_of(doc, size)
-    from .viewsheet import fit_sheet
-    problems = []
+    from .model import _sheet_wh
+    from .viewsheet import carry_free, fit_sheet
+    problems, moved = [], []
     for sheet in doc.sheets:
         changed = (sheet.get('size') or 'B') != size
+        was = _sheet_wh(doc, sheet)
+        before = {el.get('id'): (float(el['x']), float(el['y'])) for el in sheet.get('elements') or []
+                  if el.get('type') == 'view' and el.get('x') is not None and el.get('y') is not None}
         sheet['size'] = size
         if changed:                             # the generated views take the new room (ADR-221)
             problems += fit_sheet(doc, sheet.get('id'))
-    return {'size': size, 'sheets': [s['id'] for s in doc.sheets], 'problems': problems}
+            moved += carry_free(doc, sheet, was, before)    # and the rest keeps its corner (ADR-228)
+    return {'size': size, 'sheets': [s['id'] for s in doc.sheets], 'problems': problems, 'moved': moved}
 
 
 def _cmd_set_projection(doc, args):

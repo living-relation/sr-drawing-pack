@@ -14,6 +14,7 @@ round faces) is stored per view and refreshed when the model changes; every dist
 lines at each render, so nothing here can go stale. Plain Python; `vieweng.holes.round_faces_of` reads the model.
 """
 import math
+import re
 
 from .canvas import DIM_GAP
 from .units import shown_units
@@ -753,6 +754,9 @@ def build(doc, features, rounds, overall=False, steps=None):
     doc.properties.pop('tilted_holes', None)
     if features and features.get('tilted'):
         doc.properties['tilted_holes'] = features['tilted']
+    doc.properties.pop('tilted_radii', None)
+    if features and features.get('tilted_radii'):
+        doc.properties['tilted_radii'] = [[float(r), bool(inside), int(n)] for r, inside, n in features['tilted_radii']]
     sheet = next((s for s in doc.sheets if s.get('id') == SHEET), None)
     if sheet is not None:
         for el in sheet['elements']:
@@ -920,6 +924,34 @@ def missing_sizes(doc, parts=None):
     return [(a, c, c - low[a]) for a, c in steps if not any(abs(c - q) <= STEP_TOL for q in cover[a])]
 
 
+def undrawn_radii(doc):
+    """[(radius mm, True for an inside corner, how many)]: rounded corners along no X, Y or Z axis, so no front, top or
+    right view draws their arc (handbuilt-cad DRAWING-RULES 54), that nothing on the drawing gives: no radius dimension
+    of that size (on a view the engineer added along the corner) and no note, callout or dimension text that names it."""
+    rows = doc.properties.get('tilted_radii') or []
+    if not rows:
+        return []
+    from .annotate import TEXT_FIELDS
+    from .richtext import plain_text
+    units = shown_units(doc.properties)
+    given, said = [], [str(n.get('text') or '') for n in doc.notes]
+    for sheet in doc.sheets:
+        for el in sheet.get('elements') or []:
+            if el.get('type') == 'dim' and el.get('measure') == 'radius':
+                given += [float(a['r']) for a in (el.get('anchors') or {}).values() if isinstance(a, dict) and a.get('r')]
+            if el.get('type') == 'text_note':
+                said.append(plain_text(el.get('paras')))
+            elif el.get('type') in ('dim', 'hole'):
+                said += [str(el.get(k) or '') for k in TEXT_FIELDS]
+    named = [float(t) for t in re.findall(r'(?<![A-Z0-9.])R ?(\d*\.?\d+)', ' '.join(said).upper())]
+    out = []
+    for r, inside, n in rows:
+        text = float(num(r, units))
+        if not any(abs(t - text) < 1e-6 for t in named) and not any(abs(g - r) <= STEP_TOL for g in given):
+            out.append((float(r), bool(inside), int(n)))
+    return out
+
+
 def warnings(doc):
     """Drawing checks: holes no view shows, names whose distance is gone, tables over a view."""
     out, missed = [], int(doc.properties.get('unseen_holes') or 0)
@@ -940,6 +972,9 @@ def warnings(doc):
     for axis, _at, off in missing_sizes(doc, parts):
         out.append('a face %s from the low %s side has no size: add a dimension, or show its line on the Dimensions sheet'
                    % (num(off, units), 'XYZ'[axis]))
+    for r, inside, n in undrawn_radii(doc):
+        out.append('%sR%s %s runs on a slant, so no view draws its arc: add a view square to it, or a note with the radius'
+                   % ('%dX ' % n if n > 1 else '', num(r, units), 'INSIDE' if inside else 'OUTSIDE'))
     for el, _v, _p, _w in parts:
         for e in el.get('edits') or []:
             if not any(abs(i['value'] - e['at']) < 0.05 for i in ords[(el['id'], e['axis'])]):
