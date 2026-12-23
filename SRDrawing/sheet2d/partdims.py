@@ -44,6 +44,7 @@ CALLOUT = 44.0          # callout text right of a view
 ABOVE = 14.0
 BARE = 8.0              # round a view with no size on it
 AREA = (12.0, 30.0, 418.0, 266.0)
+OPEN_R = 1.5            # model mm: a bore open on a side, or a round-ended notch, from this radius on has its center given (ADR-253)
 SMALL_MM = 60.0         # a sheet whose biggest view is smaller than this on paper is hard to read
 TABLE_COLS = (13, 21, 21)
 TABLE_W = 60.0         # a table without its SIZE column, with the gap to the next one
@@ -136,7 +137,7 @@ def shown(geom, facts, faces=((), ())):
     straight edges along the view's axes, in the view's own model units. faces: `face_places`."""
     from .anchors import snap_index
     from .autodims import _drawn_circle
-    out = {'holes': [], 'slots': [], 'bosses': [], 'radii': [], 'edges': ([], []), 'missed': 0, 'missed_at': []}
+    out = {'holes': [], 'slots': [], 'bosses': [], 'centers': [], 'radii': [], 'edges': ([], []), 'missed': 0, 'missed_at': []}
     for n, (u, v, r, rmax, g) in enumerate(facts['holes']):
         radii = [r, rmax]
         rec = facts['groups'][g]
@@ -172,22 +173,29 @@ def shown(geom, facts, faces=((), ())):
                 out['bosses'].append({'c': tuple(ln['c']), 'r': ln['r']})
             else:
                 old['r'] = max(old['r'], ln['r'])
-    groups = {}
+    groups, opened = {}, []
     for i, a in enumerate(arcs):
-        sweep = abs(a['a1'] - a['a0'])
-        if i in used or sweep > math.radians(200):
+        if i in used:
             continue
         f = face(a['c'], a['r'])
         if f is None or f[4]:
             continue
         m = (a['a0'] + a['a1']) / 2
         p = (a['c'][0] + a['r'] * math.cos(m), a['c'][1] + a['r'] * math.sin(m))
+        if f[3] and a['r'] >= OPEN_R:
+            bore = next((b for b in opened if math.dist(b[0], f[:2]) < 0.05), None)
+            if bore is None:
+                bore = (tuple(f[:2]), set())
+                opened.append(bore)
+            lo, hi = sorted((math.degrees(a['a0']), math.degrees(a['a1'])))
+            bore[1].update(int(d) % 360 for d in range(round(lo), round(hi)))
         key = next((k for k in groups if k[0] == f[3] and abs(k[1] - a['r']) < 0.015), (f[3], round(a['r'], 2)))
         rows = groups.setdefault(key, [])
         if not any(math.dist(p, q) < 0.05 for q in rows):
             rows.append(p)
     out['radii'] = [{'inside': k[0], 'r': k[1], 'at': pts} for k, pts in
                     sorted(groups.items(), key=lambda kv: (-len(kv[1]), -kv[0][1]))]
+    out['centers'] = [c for c, turn in opened if len(turn) >= 170]
     out['edges'] = _edge_positions(geom, segs, out['slots'], facts['sides'], faces)
     return out
 
@@ -322,6 +330,7 @@ def ordinates(parts):
             wide = min(ext[1] - ext[0], ext[3] - ext[2])
             rows += [(b['c'][k], 'BOSS' if 2 * b['r'] < 0.98 * wide else 'CENTER') for b in what['bosses']]
             rows += [(c[k], 'SLOT') for s in what['slots'] for c in s['ends']]
+            rows += [(c[k], 'CENTER') for c in what['centers'] if all(abs(c[k] - at) >= SAME * 2 for at, _n in rows)]
             edges = []
             for at, L in what['edges'][k]:
                 if ax is not None:

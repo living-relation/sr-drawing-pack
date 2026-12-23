@@ -447,6 +447,20 @@ def test_a_line_a_hair_off_its_face_still_gives_the_faces_size():
     assert P.missing_sizes(d) == []
 
 
+def test_a_bore_open_on_one_side_gets_its_center_and_radius():
+    """A clamp's R15 bore had no center to measure to, and one open less than 160 degrees not even a radius (ADR-253)."""
+    def look(a0, a1, r=15.0, **face):
+        lines = _box(0, 0, 60, 50) + [{'kind': 'arc', 'c': (32.0, 24.0), 'r': r, 'a0': math.radians(a), 'a1': math.radians(b), 'style': 'vis'}
+                                      for a, b in ((a0, 100), (100, a1))]
+        geom = {'name': 'top', 'extent': (0.0, 60.0, 0.0, 50.0), 'lines': lines}
+        facts = {'holes': [], 'groups': [], 'sides': ([], []), 'rounds': [[32.0, 24.0, r, face.get('inside', True), False]]}
+        got = P.shown(geom, facts)
+        return got['centers'], [(g['inside'], g['r']) for g in got['radii']]
+    assert look(-30, 290) == ([(32.0, 24.0)], [(True, 15.0)])
+    assert look(20, 160) == ([], [(True, 15.0)])                    # a corner or a shallow scoop: the radius alone
+    assert look(-30, 290, r=1.0)[0] == [] == look(-30, 290, inside=False)[0]
+
+
 def test_a_long_line_may_be_off_its_face_by_more_than_a_short_one():
     """ADR-249: a straight wall of a real plate, 22.8 mm long, was drawn 0.03 mm off at one end and lost its size."""
     assert P.on_face(68.3, 68.27, 22.8, 68.27) and P.on_face(10.05, 10.0, 22.8, 10.0)
