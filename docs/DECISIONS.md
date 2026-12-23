@@ -4063,3 +4063,16 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   new sheet keeps its scale and runs over the border (BACKLOG). Not tried in Fusion.
 - Tests: `tests/test_parts_list_up.py`. Pictures: `renders/2026-12-23-sheet-size/`.
 - Reopen if: Daniel wants added views laid out with the generated ones.
+
+## ADR-229: The flat pattern's hole table carries SIZE when it fits in one piece (2026-12-23; handbuilt-cad DRAWING-RULES 52; amends ADR-221)
+- Status: accepted. A BACKLOG item marked Later under ADR-221.
+- Context: the part Dimensions sheet's hole table has a SIZE column (ADR-221). The flat pattern sheet's table printed TAG,
+  X LOC and Y LOC in two halves side by side and listed the sizes under them by tag range; its column is 115 mm wide, so
+  the halves leave no room for SIZE.
+- Decision: `flatsheet._holes` prints one table, TAG, X LOC, Y LOC and SIZE (60 mm), when it ends above 80 mm from the
+  sheet's bottom, which keeps the grain mark and notes their room. A longer table stays in two halves with the sizes
+  listed under them, as before.
+- Alternatives: shrink the columns so two halves with SIZE fit (the callout text drops under 1.5 mm); let a long table run
+  down the sheet (it meets the notes strip).
+- Tests: `tests/test_sheet_metal.py`. Pictures: `renders/2026-12-23-sheet-size/flat-*.png` (the made-up sample part).
+- Reopen if: handbuilt-cad's flat sheet gets a wider table column.

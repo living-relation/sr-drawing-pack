@@ -27,6 +27,19 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-23 · FH-201, FH-200, AOI, sheet metal sample · sheet size change, flat pattern SIZE column (ADR-228, ADR-229)
+- Folder: `2026-12-23-sheet-size/`
+- Input: FH-201, FH-200 and the AOI enclosure STEP files, each with two notes added near the top corners, then size B to
+  C to A in the editor. The flat pattern is the made-up sample part of the tests with 14 holes. Machine: cloud
+  container, editor in Chromium. Before: the shared branch at ADR-223. After: this change.
+- Result: on size C the two notes sit at the same distance from their top corners (before: they stayed at their old
+  spot, now mid-sheet); on size A they are inside the border (before: over it). The flat pattern's hole table has a SIZE
+  column and no size lines under it.
+- Defects left: on size A, FH-200's exploded view is larger than the sheet and runs over the border (BACKLOG); FH-201's
+  notes list meets the tolerance block, as before.
+- Not tried in Fusion.
+- Pictures: `before-*.png`, `after-*.png`, `flat-before.png`, `flat-after.png`
+
 ## 2026-12-23 · FH-201, FH-200, AOI, a wedge · no BOM row without a number, balloons, slanted corners (ADR-227)
 - Folder: `2026-12-23-bom-numbers/`
 - Input: FH-201 (part), FH-200 (9 items), the AOI enclosure (176 items, 10 sheets) STEP files, and a made-up wedge
