@@ -26,7 +26,6 @@ SUB_DROP = 0.18          # subscript baseline drop
 BULLET = '•'
 BULLET_INDENT = 1.4      # text after a bullet starts this many text heights in
 SHOULDER = 2.5           # the leader's short horizontal shoulder at the text, sheet mm
-DOT_R = 0.45             # a leader that ends on a face gets a dot, not an arrow
 FLAGS = ('b', 'i', 'u', 'sup', 'sub')
 # The editor's symbol buttons: (label, character). Counterbore and countersink print as drawn lines.
 SYMBOLS = (
@@ -230,19 +229,6 @@ def draw_text_note(sh, el):
     if el.get('ax') is not None and el.get('ay') is not None:
         (sx, sy), (ex, ey) = leader_start(el, box)
         ax, ay = float(el['ax']), float(el['ay'])
-        sh.pl([(sx, sy), (ex, ey), (ax, ay)], 'dim')
-        dx, dy = ax - ex, ay - ey
-        d = math.hypot(dx, dy)
-        kind = ((el.get('anchors') or {}).get('a') or {}).get('kind')
-        if kind == 'point':
-            _dot(sh, ax, ay)          # on a face (SOLIDWORKS: a dot when the leader is not on an edge)
-        elif d > 0.5:
-            from .canvas import _arrow
-            _arrow(sh, (ax, ay), dx / d, dy / d)
+        from .canvas import leader
+        leader(sh, [(ax, ay), (ex, ey), (sx, sy)])
     return box
-
-
-def _dot(sh, x, y, r=DOT_R, n=10):
-    pts = [(x + r * math.cos(2 * math.pi * k / n), y + r * math.sin(2 * math.pi * k / n)) for k in range(n)]
-    for k in range(n):
-        sh.tri([(x, y), pts[k], pts[(k + 1) % n]])
