@@ -24,7 +24,7 @@ Updated: 2026-12-23 -- Claude Code: views from behind (ADR-247, 251), Add detail
 ## Pointers
 - Backlog: BACKLOG.md (the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-259 (editor in Chrome only, one window per drawing), ADR-258 (one title block text size), ADR-257 (center of a bore cut far open)
+- Latest_ADR: ADR-262 (a STEP writer's name is no part number), ADR-261 (one shop file of a kind), ADR-260 (the file's own values win over the Data Card)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 9ea6abc3763f
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8

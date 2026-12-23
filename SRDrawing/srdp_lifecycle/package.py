@@ -123,6 +123,37 @@ def by_role(paths):
     return out
 
 
+# What the vault counts as one kind of shop file (sparkCAD step 0294): one of each per item, anything else one per ending.
+SHOP_KINDS = (('Cut file (DXF)', ('.dxf', '.dwg')), ('CNC program', ROLE_EXT['nc']), ('3D print G-code', ROLE_EXT['gcode']),
+              ('3D print file', ROLE_EXT['print_3mf']), ('Laser file', ('.lbrn', '.lbrn2')),
+              ('Table', ('.csv', '.tsv', '.xls', '.xlsx', '.xlsm')),
+              ('Picture', ('.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp', '.tif', '.tiff', '.heic')))
+# The drawing and the model: every save sends its own, so none of these is a shop file.
+SENT_BY_ITSELF = ('.pdf', '.srdrawing', '.slddrw', '.step', '.stp', '.stl', '.iges', '.igs', '.x_t', '.x_b', '.sat', '.obj',
+                  '.f3d', '.f3z', '.sldprt', '.sldasm', '.ipt', '.iam')
+
+
+def shop_kinds():
+    """What the editor needs to keep shop files to one of a kind while they are picked (ADR-261)."""
+    return {'kinds': {ext: label for label, exts in SHOP_KINDS for ext in exts}, 'sent': list(SENT_BY_ITSELF)}
+
+
+def check_attached(paths):
+    """One file of a kind per item (Daniel, 2026-12-23, ADR-261): PackageError naming both when two are of one kind, or
+    when one is a drawing or model beside the ones the save sends."""
+    kinds, seen = shop_kinds()['kinds'], {}
+    for path in paths or []:
+        name, ext = os.path.basename(path), os.path.splitext(path)[1].lower()
+        if ext in SENT_BY_ITSELF:
+            raise PackageError('%s cannot be a shop file: Save to vault sends the drawing and the model by itself, one of '
+                               'each. Remove it from the list' % name)
+        kind = kinds.get(ext, ext or 'no ending')
+        if kind in seen:
+            raise PackageError('the vault keeps one file of a kind, and these are both "%s": %s, %s. Remove one'
+                               % (kind, seen[kind], name))
+        seen[kind] = name
+
+
 def check_shop_files(value):
     if value not in [k for k, _label in SHOP_FILES]:
         raise ValueError('shop files are one of: %s' % ', '.join(label for _k, label in SHOP_FILES))

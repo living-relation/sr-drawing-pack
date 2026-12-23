@@ -641,6 +641,24 @@ class HttpVault(object):
                         'held_by': '' if item.get('checked_out_by_me') else item.get('checked_out_by_name') or ''})
         return sorted(out, key=lambda i: i['number'])
 
+    def card_edits(self):
+        """{part number: {'description', 'material'}}: only what was changed on sparkCAD's Data Card after the item's last
+        save from Fusion (ADR-260). None from a sparkCAD that does not say so yet. Reads only."""
+        try:
+            answer = self._rpc('scad_card_edits', {})
+        except VaultUnavailable as e:
+            if 'has no scad_card_edits call' not in str(e):
+                raise
+            return None
+        except VaultRefused as e:
+            if e.status == 404 or 'PGRST202' in (e.reason or ''):
+                return None
+            raise
+        if not isinstance(answer, list):
+            raise _odd_answer('no list of card changes')
+        return {i['vault_id']: {k: i[k] for k in ('description', 'material') if (i.get(k) or '').strip()}
+                for i in answer if isinstance(i, dict) and i.get('vault_id')}
+
     def can_edit_descriptions(self):
         """True when this sparkCAD has the Data Card's editable Description (IAP 0274). Asked once per sign-in with a
         call that names no item, so nothing can change: an older server answers that it has no such call."""

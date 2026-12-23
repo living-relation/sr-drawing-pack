@@ -1269,6 +1269,10 @@ class Session(object):
         if 'drawing_source' not in wanted:
             wanted.append('drawing_source')      # ADR-112: always sent, so Open from vault can bring it back
         shop = [p for p in a.get('shop_files') or [] if p] if self._kind() == 'PRT' else []
+        try:
+            package.check_attached(shop)         # one file of a kind (ADR-261), before anything is written
+        except package.PackageError as e:
+            raise ValueError('Not saved to the vault: %s.' % e)
         wanted = [r for r in wanted if r not in package.OUTSIDE_ROLES]
         if self._kind() in ('ASY', 'SUB') and 'parts_list' not in wanted:
             wanted.append('parts_list')          # an assembly never goes without its parts list (ADR-202)
@@ -1497,7 +1501,8 @@ class Session(object):
                                                           if r not in package.OUTSIDE_ROLES + ('drawing_source', 'parts_list')],
                 'checkout': getattr(self, '_checkout', {'text': '', 'url': ''}),
                 'bought': part_numbers.counted_as_bought(self.work.get('records') or []),
-                'shop_files': {'answer': self._shop_files() or '', 'choices': [list(c) for c in package.SHOP_FILES]}
+                'shop_files': {'answer': self._shop_files() or '', 'choices': [list(c) for c in package.SHOP_FILES],
+                               'one_each': package.shop_kinds()}
                 if self._kind() == 'PRT' else None,
                 'ticked': package.default_outputs(ptype, types),
 
