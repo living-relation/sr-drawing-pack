@@ -342,7 +342,8 @@ def test_a_face_with_no_size_names_the_view_that_shows_it():
                                                          'steps': steps})['document']
     doc = execute(doc, 'part_dimensions', {'id': 'pd_front', 'axis': 'v', 'at': 10.0, 'hidden': True})['document']
     # the right view's edge is longer, but the Dimensions sheet holds the sizes and its front view shows the step
-    (text, sheet, view), = P.face_checks(DrawingDocument.from_dict(doc))
+    (text, sheet, view, size), = P.face_checks(DrawingDocument.from_dict(doc))
+    assert size == {'id': 'pd_front', 'axis': 'v', 'at': 10.0}
     assert (sheet['id'], view['id']) == ('dims', 'd_front') and 'dimension it in the front view on sheet 2' in text
     line, = [c for c in Session(doc).scene()['sheet_checks'] if 'has no size' in c['text']]
     assert (line['id'], line['kind']) == ('d_front', 'view')
@@ -373,3 +374,71 @@ def test_the_editors_checks_tab_lists_what_the_part_sheets_leave_open():
     line = [c for c in ses.scene()['sheet_checks'] if 'has no size' in c['text']]
     assert [(c['sheet'], c['id']) for c in line] == [('dims', None)] and line[0]['text'].startswith('A face 5.0 from the low Z')
     assert ses.model_checks() == []                  # it only tells: Save to vault is not stopped by it
+
+
+def _comb(tag, teeth=12):
+    """A 200 x 60 x 24 plate with steps along X; the last four are 0.2 mm past another one, so they get no size by themselves."""
+    xs = [10.0 + 11 * i for i in range(teeth)]
+    xs += [x + 0.2 for x in xs[:4]]
+    doc = execute(None, 'add_sheet', {'id': 's1', 'name': 'Sheet 1'})['document']
+    doc = execute(doc, 'set_drawing_units', {'units': 'mm', 'source': 'fusion'})['document']
+    top = _box(0, 0, 200, 60) + [dict(LINE, pts=[(x, 0), (x, 50 if i < teeth else 40)]) for i, x in enumerate(xs)]
+    for name, lines, w, h, at in (('front', _box(0, 0, 200, 24), 200, 24, (30, 90)), ('top', top, 200, 60, (30, 130)),
+                                  ('right', _box(0, 0, 60, 24), 60, 24, (250, 90))):
+        key = register_view_geometry('comb-%s:%s' % (tag, name), {'name': name, 'extent': (0.0, float(w), 0.0, float(h)), 'lines': lines})
+        doc = execute(doc, 'place_view', {'sheet': 's1', 'id': 'v_' + name, 'x': at[0], 'y': at[1], 'w': w, 'h': h,
+                                          'geom': key, 'label': name.upper()})['document']
+    args = {'features': {'holes': [], 'threads': []}, 'rounds': [], 'steps': [[0, 0.0], [0, 200.0]] + [[0, x] for x in xs]}
+    return execute(doc, 'part_dimensions', args)['document'], args
+
+
+def test_one_click_adds_the_size_a_face_is_missing():
+    """ADR-248: Add size in Checks gives the face its ordinate, one undo step; it stays when the model is read again and goes
+    when the face does."""
+    from drawing_editor.session import Session
+    doc, args = _comb('click')
+    ses = Session(doc)
+
+    def lines():
+        return [c for c in ses.scene()['sheet_checks'] if 'has no size' in c['text']]
+    first = lines()
+    assert len(first) == 4 and all(c['size']['id'] == 'pd_top' and c['size']['axis'] == 'u' for c in first)
+    at = first[0]['size']['at']
+    ses.command('part_dimensions', dict(first[0]['size'], added=True))
+    assert len(lines()) == len(first) - 1 and 'EDGE %.1f' % at in _ords(ses.doc)['top.u']
+    assert _ords(ses.doc)['top.u'].count('EDGE 10.0') == 1
+    again = execute(ses.doc, 'part_dimensions', args)['document']
+    assert 'EDGE %.1f' % at in _ords(again)['top.u'] and _warnings(again) == _warnings(ses.doc)
+    ses.command('part_dimensions', dict(first[0]['size'], hidden=True))         # still the engineer's to hide, and to show again
+    assert len(lines()) == len(first)
+    ses.command('part_dimensions', dict(first[0]['size'], added=True))
+    assert len(lines()) == len(first) - 1
+    for _ in range(3):
+        ses.command('undo')
+    assert len(lines()) == len(first)
+
+
+def test_a_face_no_view_draws_has_no_size_to_add():
+    doc, args = _comb('none')
+    deep = execute(doc, 'part_dimensions', dict(args, steps=args['steps'] + [[2, 5.0]]))['document']
+    rows = P.face_checks(DrawingDocument.from_dict(deep))
+    assert [r[3] is None for r in rows] == [r[2] is None for r in rows] and rows[-1][3] is None
+
+
+def test_a_line_a_hair_off_its_face_still_gives_the_faces_size():
+    """ADR-249: the view engine can draw a face's edge aslant by hundredths of a mm; it lost its size, or printed one that was off."""
+    front = [dict(LINE, pts=[a, b]) for a, b in (((0, 0), (120, 0)), ((120, 0), (120, 24)), ((120, 24), (45, 24)), ((44.98, 24), (45.0, 10)),
+                                                ((45, 10), (0, 10)), ((0, 10), (0, 0)), ((80.0, 0), (80.0, 0.05)), ((60.0, 0), (60.4, 24)))]
+    doc = execute(None, 'add_sheet', {'id': 's1', 'name': 'Sheet 1'})['document']
+    doc = execute(doc, 'set_drawing_units', {'units': 'mm', 'source': 'fusion'})['document']
+    for name, lines, w, h, at in (('front', front, 120, 24, (30, 90)), ('top', _box(0, 0, 120, 60), 120, 60, (30, 130)),
+                                  ('right', _box(0, 0, 60, 24), 60, 24, (250, 90))):
+        key = register_view_geometry('hair:' + name, {'name': name, 'extent': (0.0, float(w), 0.0, float(h)), 'lines': lines})
+        doc = execute(doc, 'place_view', {'sheet': 's1', 'id': 'v_' + name, 'x': at[0], 'y': at[1], 'w': w, 'h': h,
+                                          'geom': key, 'label': name.upper()})['document']
+    steps = [[0, 0.0], [0, 45.0], [0, 120.0], [2, 0.0], [2, 10.0], [2, 24.0]]
+    doc = execute(doc, 'part_dimensions', {'features': {'holes': [], 'threads': []}, 'rounds': [], 'steps': steps})['document']
+    d = DrawingDocument.from_dict(doc)
+    rows = P.ordinates(P._sheet_parts(d, next(s for s in d.sheets if s['id'] == 'dims')))[('pd_front', 'u')]
+    assert [m['at'] for m in rows] == [0.0, 45.0, 120.0]        # the model's own place; no scrap at 80, no slope at 60
+    assert P.missing_sizes(d) == []

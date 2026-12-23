@@ -1609,19 +1609,24 @@ function vaultPanel() {
     li.title = 'Show it on the sheet';
     li.innerHTML = '<span>' + esc(c.text) + '</span>';
     li.addEventListener('click', function () { if (c.bom_key) { showTab('bom', true); run('select_bom_row', {key: c.bom_key}); } else goTo(c); });
-    if (c.detail) {
-      var add = document.createElement('button');
-      add.type = 'button';
-      add.title = 'Draw this step enlarged in an empty place on the sheet';
-      add.innerHTML = '<svg class="ic"><use href="#i-detail"/></svg><span>Add detail</span>';
-      add.addEventListener('click', function (e) {
-        e.stopPropagation();
-        run('add_step_detail', {id: c.id}, function (r) { say('Detail ' + esc(r.letter) + ' placed at ' + esc(r.scale) + '. Drag it where you want it.'); });
-      });
-      li.appendChild(add);
-    }
+    // What one click can put right (ADR-248).
+    if (c.detail) checkButton(li, 'detail', 'Add detail', 'Draw this step enlarged in an empty place on the sheet', function () {
+      run('add_step_detail', {id: c.id}, function (r) { say('Detail ' + esc(r.letter) + ' placed at ' + esc(r.scale) + '. Drag it where you want it.'); });
+    });
+    if (c.size) checkButton(li, 'dim', 'Add size', 'Add this size to the view\u2019s dimensions', function () {
+      run('part_dimensions', {id: c.size.id, axis: c.size.axis, at: c.size.at, added: true}, function () { goTo(c); say('Size added.'); });
+    });
     ul.appendChild(li);
   });
+}
+
+function checkButton(li, icon, text, title, act) {
+  var b = document.createElement('button');
+  b.type = 'button';
+  b.title = title;
+  b.innerHTML = '<svg class="ic"><use href="#i-' + icon + '"/></svg><span>' + text + '</span>';
+  b.addEventListener('click', function (e) { e.stopPropagation(); act(); });
+  li.appendChild(b);
 }
 
 // Select the thing a check is about, on its sheet. The Checks tab stays open, so the next one is a click away.

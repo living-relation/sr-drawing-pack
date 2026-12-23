@@ -32,7 +32,6 @@ GRID = {'front': (1, 1), 'top': (1, 2), 'right': (2, 1), 'bottom': (1, 0), 'left
 TABLE_FROM = 6
 PATTERN_FROM = 40       # this many of one size is a vent or perforation: one callout, no places
 PATTERN = 'PLACES PER 3D MODEL'
-MAX_EDGES = 12          # straight-edge ordinates per axis of a view; the 3D model defines the rest (rule 64)
 MAX_ROUNDS = 6          # corner radius callouts per view
 TRY = 6                 # members of a group tried for its callout
 MIN_ROUND = 1.0         # sheet mm: a corner radius drawn smaller than this gets no callout
@@ -119,9 +118,19 @@ def _near(e, p, q, tol=0.05):
         math.dist(e[0], q) < tol and math.dist(e[1], p) < tol)
 
 
-def shown(geom, facts):
+def face_places(doc, geom):
+    """([u], [v]): where the model's flat faces along X, Y, Z stand edge-on in a view (`model_steps`)."""
+    out = ([], [])
+    for k in (0, 1):
+        ax = _model_axis({'geom': geom}, k)
+        if ax is not None:
+            out[k].extend(float(at) if ax[1] else -float(at) for i, at in doc.properties.get('model_steps') or [] if int(i) == ax[0])
+    return out
+
+
+def shown(geom, facts, faces=((), ())):
     """What of the part this view shows in true shape: holes (seen as a circle), slots, bosses, corner radii and the
-    straight edges along the view's axes, in the view's own model units."""
+    straight edges along the view's axes, in the view's own model units. faces: `face_places`."""
     from .anchors import snap_index
     from .autodims import _drawn_circle
     out = {'holes': [], 'slots': [], 'bosses': [], 'radii': [], 'edges': ([], []), 'missed': 0, 'missed_at': []}
@@ -176,13 +185,14 @@ def shown(geom, facts):
             rows.append(p)
     out['radii'] = [{'inside': k[0], 'r': k[1], 'at': pts} for k, pts in
                     sorted(groups.items(), key=lambda kv: (-len(kv[1]), -kv[0][1]))]
-    out['edges'] = _edge_positions(geom, segs, out['slots'], facts['sides'])
+    out['edges'] = _edge_positions(geom, segs, out['slots'], facts['sides'], faces)
     return out
 
 
-def _edge_positions(geom, segs, slots, sides=((), ())):
+def _edge_positions(geom, segs, slots, sides=((), ()), faces=((), ())):
     """([(u, total length)], [(v, total length)]) of the straight edges along each axis, both ends of the view left
-    out (the origin and the overall size), and the sides of slots and of round bosses."""
+    out (the origin and the overall size), and the sides of slots and of round bosses. A line drawn on a flat face of the
+    model counts where that face is: the view's own lines can be off, or aslant, by a few hundredths of a mm (ADR-249)."""
     ext = geom['extent']
     out = []
     for k in (0, 1):
@@ -190,6 +200,10 @@ def _edge_positions(geom, segs, slots, sides=((), ())):
         found = {}
         for a, b in segs:
             L = abs(b[1 - k] - a[1 - k])
+            face = min(faces[k], key=lambda f: abs(f - a[k]), default=None) if abs(a[k] - b[k]) <= STEP_TOL else None
+            if face is not None and max(abs(face - a[k]), abs(face - b[k])) <= STEP_TOL:
+                a, b = [list(p) for p in (a, b)]
+                a[k] = b[k] = face
             if abs(a[k] - b[k]) > 1e-3 or L < 1e-3 or min(a[k] - lo, hi - a[k]) < 0.05:
                 continue
             if any(abs(a[k] - p) < SAME for p in sides[k]):
@@ -199,7 +213,8 @@ def _edge_positions(geom, segs, slots, sides=((), ())):
                 continue
             at = next((p for p in found if abs(p - a[k]) < SAME), a[k])
             found[at] = found.get(at, 0.0) + L
-        out.append(sorted(found.items()))
+        # a scrap of line shorter than an edge break is where two shapes meet, not an edge to measure
+        out.append(sorted((at, L) for at, L in found.items() if L >= NEAR or at in faces[k]))
     return tuple(out)
 
 
@@ -215,7 +230,7 @@ def _sheet_parts(doc, sheet):
         view = by_id.get(el.get('view'))
         place = view_place(doc, sheet, view) if view is not None else None
         if place is not None:
-            out.append((el, view, place, shown(place['geom'], el)))
+            out.append((el, view, place, shown(place['geom'], el, face_places(doc, place['geom']))))
     return out
 
 
@@ -298,9 +313,15 @@ def ordinates(parts):
             named = [at for _L, at in edges if any(abs(at - at0) < SAME * 2 for at0, _n in rows)]
             rows += [(at, 'EDGE') for at in named]
             for _L, at in edges:
-                if len(kept) < MAX_EDGES + 2 + len(rows) and all(abs(at - o) >= NEAR for o in kept):
+                if all(abs(at - o) >= NEAR for o in kept):
                     kept.append(at)
                     rows.append((at, 'EDGE'))
+            axis = 'uv'[k]
+            zero, far = zero_end(el['view'], axis, ext)
+            for e in el.get('edits') or []:         # sizes the engineer added from Checks, while their edge is there (ADR-248)
+                if e.get('added') and e['axis'] == axis:
+                    rows += [(at, 'EDGE') for at, _L in what['edges'][k] if abs(abs(at - zero) - e['at']) < SAME * 2
+                             and all(abs(at - o) >= SAME * 2 for o, _n in rows)]
             merged = []
             for at, name in sorted(rows, key=lambda r: r[0]):
                 if merged and at - merged[-1]['at'] < SAME * 2:
@@ -309,8 +330,6 @@ def ordinates(parts):
                         merged[-1]['auto'] = '/'.join(both)
                 else:
                     merged.append({'at': at, 'auto': name})
-            axis = 'uv'[k]
-            zero, far = zero_end(el['view'], axis, ext)
             if merged or what['holes']:
                 last = ext[2 * k] if far else ext[2 * k + 1]
                 merged = [m for m in merged if abs(m['at'] - zero) > SAME]
@@ -873,7 +892,7 @@ def build(doc, features, rounds, overall=False, steps=None, behind=None):
         src = next(e for e in first['elements'] if e.get('id') == 'v_' + partner.get(name, name))
         if name in partner:
             src = dict(src, geom=behind[name])
-        what = shown(geoms[name], facts)
+        what = shown(geoms[name], facts, face_places(doc, geoms[name]))
         if _dimensioned(what) or (name == 'front' and behind):
             chosen[name] = (IDENTS[name], src, geoms[name], facts, what)
     # a view with no hole or round of its own, whose edges the other views show too, is not shown again
@@ -959,8 +978,26 @@ def _on_hole(el, holes):
     return any(math.dist((a.get('u', 1e9), a.get('v', 1e9)), h['c']) < 0.05 for h in holes)
 
 
+def size_for(doc, axis, at, parts=None):
+    """{'id', 'axis', 'at'} for `edit` with added: the ordinate that gives the flat face at `at` mm along the model's X, Y or Z
+    (axis 0 | 1 | 2), in the Dimensions sheet view with the longest edge of it. None when no such view draws one."""
+    sheet = next((s for s in doc.sheets if s.get('id') == SHEET), None)
+    best = None
+    for el, view, place, what in (_sheet_parts(doc, sheet) if parts is None else parts) if sheet else ():
+        for k in (0, 1):
+            ax = _model_axis(place, k)
+            if ax is None or ax[0] != axis:
+                continue
+            for pos, long in what['edges'][k]:
+                if abs(pos - (at if ax[1] else -at)) <= STEP_TOL and (best is None or long > best[0]):
+                    zero, _far = zero_end(view['id'], 'uv'[k], place['geom']['extent'])
+                    best = (long, {'id': el['id'], 'axis': 'uv'[k], 'at': round(abs(pos - zero), 4)})
+    return best[1] if best else None
+
+
 def edit(doc, args):
-    """Rename, hide or show one ordinate: id (part_dims), axis, at (distance), name (None restores ours), hidden."""
+    """Rename, hide or show one ordinate: id (part_dims), axis, at (distance), name (None restores ours), hidden; added: give an
+    edge that has no ordinate one."""
     from .model import find_element
     _sheet, el = find_element(doc, args.get('id'))
     if el is None or el.get('type') != 'part_dims':
@@ -978,6 +1015,9 @@ def edit(doc, args):
         new.pop('hidden', None)
         if args['hidden']:
             new['hidden'] = True
+    if args.get('added'):
+        new['added'] = True
+        new.pop('hidden', None)
     el['edits'] = [e for e in el.get('edits') or [] if e is not old]
     if len(new) > 2:
         el['edits'].append(new)
@@ -1062,15 +1102,15 @@ def shows_face(doc, axis, at):
 
 
 def face_checks(doc, parts=None):
-    """[(text, sheet or None, view or None)]: one line per flat face with no size (ADR-222), and the view that shows it
-    best (ADR-234)."""
+    """[(text, sheet or None, view or None, `size_for` it or None)]: one line per flat face with no size (ADR-222), the view
+    that shows it best (ADR-234), and the ordinate that would give it (ADR-248)."""
     units, out = shown_units(doc.properties), []
     for axis, at, off in missing_sizes(doc, parts):
         where = shows_face(doc, axis, at)
         how = 'dimension it in the %s view on sheet %d' % (_view_name(where[1]), doc.sheets.index(where[0]) + 1) if where else (
             'no view shows it with a solid line, so add a section or a detail')
         out.append(('a face %s from the low %s side has no size: %s, or write its depth in a note, like %s DEEP'
-                    % (num(off, units), 'XYZ'[axis], how, num(5.0, units)),) + (where or (None, None)))
+                    % (num(off, units), 'XYZ'[axis], how, num(5.0, units)),) + (where or (None, None)) + (size_for(doc, axis, at, parts),))
     return out
 
 
@@ -1132,7 +1172,7 @@ def warnings(doc, faces=True):
         out.append('%d tilted hole%s no callout: no flat view shows %s round. Add a note with the size and angle'
                    % ((tilted, ' has', 'it') if tilted == 1 else (tilted, 's have', 'them')))
     ords, units = ordinates(parts), shown_units(doc.properties)
-    out += [text for text, _sheet, _view in face_checks(doc, parts)] if faces else []
+    out += [text for text, _sheet, _view, _size in face_checks(doc, parts)] if faces else []
     for r, inside, n in undrawn_radii(doc):
         out.append('%sR%s %s runs on a slant, so no view draws its arc: add a view square to it, or a note with the radius'
                    % ('%dX ' % n if n > 1 else '', num(r, units), 'INSIDE' if inside else 'OUTSIDE'))
@@ -1140,7 +1180,7 @@ def warnings(doc, faces=True):
         for e in el.get('edits') or []:
             if not any(abs(i['value'] - e['at']) < 0.05 for i in ords[(el['id'], e['axis'])]):
                 out.append('the dimension you %s at %s is gone from the model'
-                           % ('named %s' % e['name'] if e.get('name') else 'hid', num(e['at'], units)))
+                           % ('named %s' % e['name'] if e.get('name') else 'hid' if e.get('hidden') else 'added', num(e['at'], units)))
     for t in _tables(doc, sheet, parts) if parts else []:
         if any(b[0] < v[2] and v[0] < b[2] and b[1] < v[3] and v[1] < b[3] for b in t['boxes'] for v in
                [_view_box(place) for _e, _v, place, _w in parts]):

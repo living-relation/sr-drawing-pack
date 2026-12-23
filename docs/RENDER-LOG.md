@@ -3,6 +3,11 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-23 · ADR-249 · sizes from the model's own faces
+- Folder: `2026-12-23-fusion-check/`: `true-face-sizes-before.png`, `true-face-sizes-after.png` (MOUNT, inches), `add-size-checks.png`.
+- Result: the rib's lower face now has its .92; the front view no longer repeats 2.50 and 3.00. ALIGN and ENC-SAMPLE each got the one size a
+  view shows; PRT-0047 needs one view less. Browser and bench here (cloud), not tried in Fusion.
+
 ## 2026-12-23 · ADR-248 · Add detail in Checks
 - Folder: `2026-12-23-fusion-check/`: `add-detail-1-checks.png`, `add-detail-2-after-click.png` (made-up 900 x 180 x 120 block, 1.5 mm lip, 1:3).
 - Result: one click draws Detail A at 2:1 in an empty place and the line goes away. Browser here (cloud), not tried in Fusion.

@@ -222,9 +222,9 @@ def sheet_checks(ses):
     out = no_number(doc) + _no_balloon(doc) + _typed_fasteners(doc)
     from sheet2d.partdims import SHEET, face_checks
     from sheet2d.smallsteps import step_checks
-    for text, sheet, view in face_checks(doc):
+    for text, sheet, view, size in face_checks(doc):    # one click adds the size where the sheet can hold it (ADR-248)
         out.append({'text': text[:1].upper() + text[1:], 'sheet': sheet['id'] if sheet else SHEET,
-                    'id': view['id'] if view else None, 'kind': 'view'})
+                    'id': view['id'] if view else None, 'kind': 'view', 'size': size})
     for text, sheet, view in step_checks(doc):      # with the model, one click adds the detail (ADR-248)
         out.append({'text': text[:1].upper() + text[1:], 'sheet': sheet['id'], 'id': view['id'], 'kind': 'view',
                     'detail': ses.step is not None})

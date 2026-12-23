@@ -1,7 +1,7 @@
 # Engine release (ADR-115, IAP "Engine release contract")
 
 The IAP server runs a pinned release of this engine for unattended jobs (ADR-103). This page is how a release is
-made and what the server installs. Every tag waits for Daniel's yes to that version (ADR-249).
+made and what the server installs. Every tag waits for Daniel's yes to that version (ADR-250).
 
 ## Version
 - `SRDrawing/VERSION` holds the version: `0.1.0` in a release commit, `0.2.0-dev` on main between releases.
