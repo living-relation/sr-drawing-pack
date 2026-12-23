@@ -3,6 +3,10 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-23 · ADR-251 · views from behind on their own sheet
+- Folder: `2026-12-23-fusion-check/`: `other-side-sheet-before-after.png` (AOI-063, a 353 x 330 x 91 mm enclosure from the AOI STEP file).
+- Result: one sheet at 1:20 became two at 1:5 and 1:4; AOI-009 went from 1:10 to 1:2.5 and 1:2. Drawn here (cloud), not tried in Fusion.
+
 ## 2026-12-23 · ADR-249 · sizes from the model's own faces
 - Folder: `2026-12-23-fusion-check/`: `true-face-sizes-before.png`, `true-face-sizes-after.png` (MOUNT, inches), `add-size-checks.png`.
 - Result: the rib's lower face now has its .92; the front view no longer repeats 2.50 and 3.00. ALIGN and ENC-SAMPLE each got the one size a

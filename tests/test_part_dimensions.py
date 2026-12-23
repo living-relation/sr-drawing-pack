@@ -447,6 +447,12 @@ def test_a_line_a_hair_off_its_face_still_gives_the_faces_size():
     assert P.missing_sizes(d) == []
 
 
+def test_a_long_line_may_be_off_its_face_by_more_than_a_short_one():
+    """ADR-249: a straight wall of a real plate, 22.8 mm long, was drawn 0.03 mm off at one end and lost its size."""
+    assert P.on_face(68.3, 68.27, 22.8, 68.27) and P.on_face(10.05, 10.0, 22.8, 10.0)
+    assert not P.on_face(10.05, 10.0, 2.0, 10.0) and not P.on_face(10.1, 10.0, 100.0, 10.0)
+
+
 def test_a_slots_note_gives_its_walls_and_a_flat_that_meets_a_round_has_a_size():
     """ADR-249: the walls of a slot were listed as faces with no size; a wall that ends in a rounded corner of a boss got none."""
     args = {'features': {'holes': HOLES, 'threads': []}, 'rounds': ROUNDS}
