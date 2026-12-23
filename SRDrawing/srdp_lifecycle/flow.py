@@ -178,11 +178,24 @@ def _first_line(e):
     return text.splitlines()[0] if text else type(e).__name__
 
 
+SAME_LINES = 6      # more parts than this with the same problem share one line
+
+
 def flags(work):
     """What the editor shows the engineer: check problems, numbering problems and vault notes, one line each."""
     out = [t for t in [fix_note(work)] if t]
-    out += ['%s: %s%s' % (p['component'], 'warning: ' if p.get('level') == preflight.WARN else '', p['problem'])
-           for p in work.get('checks') or []]
+    said = [(p['component'], '%s%s' % ('warning: ' if p.get('level') == preflight.WARN else '', p['problem']))
+            for p in work.get('checks') or []]
+    same, many = {}, set()
+    for part, text in said:
+        same.setdefault(text, []).append(part)
+    for part, text in said:
+        parts = same[text]
+        if len(parts) <= SAME_LINES:
+            out.append('%s: %s' % (part, text))
+        elif text not in many:
+            many.add(text)
+            out.append('%d parts: %s (%s and %d more)' % (len(parts), text, ', '.join(parts[:NAMED]), len(parts) - NAMED))
     out += [p if isinstance(p, str) else '%s: %s' % tuple(p) for p in work.get('number_problems') or []]
     out += [n for n in [work.get('vault_note')] if n]
     out += list(work.get('capture_problems') or [])
