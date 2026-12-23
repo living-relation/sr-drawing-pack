@@ -140,6 +140,10 @@ class Lock(object):
         free, _number, why = self.free(design, 'write')
         return '' if free else why
 
+    def save_problem(self, design):
+        """Why SR Drawing may not save this design now, or '': the rule of the Save button, for every file it would write."""
+        return next((why for free, _number, why in [self.free(d, 'save') for d in self._written(design)] if not free), '')
+
     def sort_out_copy(self, design):
         """Before the parts are read. A copy sparkCAD told us about gets the same note a Save As copy has. When the engineer
         has the first model checked out, this file may be meant to take its place, so they are asked."""
@@ -253,11 +257,11 @@ class Lock(object):
         self.said.append(('stopped', number, why))
         self.post({})
 
-    def _written(self):
-        """The designs a save writes now, the one in front first: it is written when it changed or when a file it uses
+    def _written(self, design=None):
+        """The designs a save of this design (none given: the one in front) writes now, itself first: it is written when it changed or when a file it uses
         changed (a part edited in place; Fusion then saves both or neither, tried 2026-12-22). Nothing changed: nothing
         is written, and Save says nothing."""
-        design = self._active()
+        design = design or self._active()
         if design is None:
             return []
         doc = design.parentDocument

@@ -44,6 +44,8 @@ def progress(state):
     if phase == 'rename':
         return 'SR Drawing: renaming part %d of %d' % (min(state['start'] + 1, len(state['approved'])),
                                                        len(state['approved']))
+    if phase == 'split' and state.get('saving'):
+        return 'SR Drawing: saving the design in Fusion'
     if phase == 'split' and state.get('go') and state['start'] >= len(state['parts']):
         return 'SR Drawing: putting the part numbers into the new files'
     if phase == 'split' and state.get('go'):
@@ -86,6 +88,7 @@ def answered(state, answer):
 
 
 SPLIT_WAIT_S = 60.0     # how long Fusion may take to save one new file (about 10 s each in work Fusion, 2026-12-22)
+SAVE_WAIT_S = 120.0     # how long the design's own save after a split may take to reach Fusion's cloud
 KEEP_WAIT_S = 15.0      # Fusion's cloud numbers a new file by itself in the first seconds and overwrites ours
 KEEP_AGAIN_S = 5.0      # between two looks at the numbers in the new files
 KEEP_LOOKS = 6
@@ -106,7 +109,8 @@ def split_question(state):
     names = [p['name'] for p in state['parts']]
     return ('%d part%s only inside this Fusion file, and the vault takes only parts that are files of their own:\n\n'
             '%s%s\n\nMake each one its own Fusion file now, linked in at the same place? The new files go in this '
-            'design\'s folder. Joints to these parts may have to be made again.\n\nNo: the drawing is still made, '
+            'design\'s folder. Joints to these parts may have to be made again. When all are done, the design is saved in '
+            'Fusion, with your other changes in it.\n\nNo: the drawing is still made, '
             'but Save to vault stays blocked.') % (
         len(names), ' lives' if len(names) == 1 else 's live', '\n'.join('  ' + n for n in names[:10]),
         '\n  and %d more' % (len(names) - 10) if len(names) > 10 else '')
@@ -125,7 +129,8 @@ def split_stopped(parts, at, why):
                 'Click SR Drawing to try again. A file named %s may still show up in the design\'s folder; nothing '
                 'uses it.' % (why, name, name))
     return ('%d of %d parts are now linked files of their own. Stopped at %s: %s. Still inside this file: %s. Click SR '
-            'Drawing again to go on with these; to take the split back, close the design without saving.'
+            'Drawing again to go on with these. The design is not saved yet: save it in Fusion to keep the linked files, or '
+            'close the design without saving to take the split back.'
             % (at, len(parts), name, why, ', '.join(left[:NAMED_LEFT]) +
                (' and %d more' % (len(left) - NAMED_LEFT) if len(left) > NAMED_LEFT else '')))
 
@@ -159,10 +164,31 @@ def _keep_numbers(state, side):
     return dict(state, keep=keep, problems=problems)
 
 
+def _save_split(state, side):
+    """One step of saving the design once after a finished split: (the next state or None when it is over, problems).
+    Until then Fusion's file still holds the parts inside, and nothing uses the new files. The save lock's rule holds."""
+    if not state.get('saving'):
+        try:
+            why = side.save_design()
+        except Exception as e:  # noqa: BLE001 - said in the editor; the drawing is still made
+            why = flow._first_line(e)
+        if why:
+            return None, ['The parts are linked files now, but the design is not saved in Fusion: %s Save the design in '
+                          'Fusion too, or its file keeps the old version with the parts inside.' % (why.rstrip('. ') + '.')]
+        return dict(state, saving=time.monotonic()), []
+    if side.design_saved():
+        return None, []
+    if time.monotonic() - state['saving'] < SAVE_WAIT_S:
+        return state, []
+    return None, ['The parts are linked files now, but Fusion did not finish saving the design in %d s. Look whether it is '
+                  'saved, and save it in Fusion if not.' % SAVE_WAIT_S]
+
+
 def _split(state, work, side):
     """One step of the split (ADR-214): ask first; then per part, deepest first: save it as its own file, wait for
     Fusion, put the linked file where it was. A part is changed only once its new file is in Fusion's folder, so a save
-    that fails or never finishes leaves the design as it was. The first failure stops the split; what is done stays."""
+    that fails or never finishes leaves the design as it was. The first failure stops the split; what is done stays,
+    unsaved. A finished split is saved in Fusion once, after its numbers are in."""
     if not state.get('go'):
         data = flow.load_work(work)
         parts = split_parts(data['records']) if hasattr(side, 'split_save') and side.file() else []
@@ -183,20 +209,28 @@ def _split(state, work, side):
                 raise RuntimeError('Fusion did not finish saving the new file in %d s' % SPLIT_WAIT_S)
         except Exception as e:  # noqa: BLE001 - said in the editor; the rest of the drawing is still made
             problems.append(split_stopped(parts, at, flow._first_line(e)))
+            state = dict(state, stopped=True)
         else:
             try:
                 wrong = list(side.split_swap(part))
             except Exception as e:  # noqa: BLE001
                 wrong = ['%s: not turned into a linked file (%s)' % (part['name'], flow._first_line(e))]
             if wrong:
+                state = dict(state, stopped=True)
                 problems += wrong + ['The split stopped at %s; the parts after it were not touched. Click SR Drawing again '
-                                     'to go on; to take the split back, close the design without saving.' % part['name']]
+                                     'to go on. The design is not saved yet: save it in Fusion to keep what is done, or '
+                                     'close the design without saving to take the split back.' % part['name']]
         return dict({k: v for k, v in state.items() if k != 'asked'}, start=at + 1, problems=problems)
     keeping = _keep_numbers(state, side)
     if keeping is not None:
         return keeping
-    if hasattr(side, 'settle'):
+    if not state.get('saving') and hasattr(side, 'settle'):
         side.settle()
+    if not state.get('stopped') and hasattr(side, 'save_design'):
+        waiting, not_saved = _save_split(state, side)
+        if waiting is not None:
+            return waiting
+        problems += not_saved
     records = part_numbers.with_name_fields(side.records())
     data = flow.load_work(work)
     data.pop('folder', None)

@@ -348,3 +348,14 @@ def test_sr_drawing_saving_a_part_as_its_own_file_is_let_through_and_only_then()
     assert lock.said == []
     own[0] = False
     assert stopped(lock, SAVE)
+
+
+def test_the_save_after_a_split_follows_the_rule_of_the_save_button_for_every_file_it_writes():
+    """ADR-214: also when another model is in front, and for a changed part of someone else's."""
+    frame, part = Design('ASY-0001 FRAME', 'urn:asm', 'ASY-0001'), Design()
+    frame.parentDocument.allDocumentReferences = [NS(referencedDocument=part)]
+    lock = make(Design('gadget', 'urn:other', 'gadget'), {'ASY-0001': MINE, 'PRT-0034': RELEASED})
+    assert 'PRT-0034' in lock.save_problem(frame)
+    lock.vault.answers['PRT-0034'] = MINE
+    assert lock.save_problem(frame) == ''
+    assert lock.save_problem(Design('gadget', 'urn:three', 'gadget')) == ''
