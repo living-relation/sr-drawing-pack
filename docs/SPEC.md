@@ -123,7 +123,8 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
   a FLAT PATTERN sheet is added (ordinates, bend lines, callouts or hole table, bend table, rolling direction).
 - The editor asks what the model leaves open: material, thickness, cut process, and bar or sheet when it can be either (ADR-239).
 - A model that fails the checks (reliefs, hole distances, flange, stock size) is flagged: fix it, print a marked
-  draft, or draw it as modeled with no tolerances. Only a passing part goes to the vault.
+  draft, or draw it as modeled with no tolerances. A hole, flange or relief limit can also be accepted as designed, one
+  at a time, with initials and a reason (ADR-255). Only a part with no open problem goes to the vault.
 
 ### BOM
 

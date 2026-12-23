@@ -313,8 +313,8 @@ def _marks(sh, doc, sheet, st, place):
         sh.txt(t[0], t[1], b['id'], h=2.8, bold=True)
         tags.append((t[0] - 3, t[1] - 2.5, t[0] + 3, t[1] + 2.5))
     flags = []
-    for i, p in enumerate(st['problems'], 1):
-        if st['mode'] == 'draft' and p.get('where'):
+    for i, p in enumerate(_flagged(st), 1):
+        if p.get('where'):
             tip = to_sheet(place, *p['where'])
             c = (tip[0] + 7.0, tip[1] + 7.0)
             while any(abs(c[0] - f[0]) < 6 and abs(c[1] - f[1]) < 6 for f in flags):
@@ -431,11 +431,17 @@ def _holes(sh, st, x, y):
     return y - 5.0
 
 
-def _numbered(sh, x, y, title, lines, width, boxes=False):
+def _flagged(st):
+    """The problems numbered on the flat pattern: a draft's open ones, then the accepted ones. An as-modeled drawing
+    claims no standard, so it numbers none (rule 99)."""
+    return (st['problems'] if st['mode'] == 'draft' else []) + (st['accepted'] if st['mode'] != 'override' else [])
+
+
+def _numbered(sh, x, y, title, lines, width, boxes=False, start=1):
     from .canvas import _wrap
     sh.txt(x, y, title, h=2.8, ha='left', va='top', bold=True)
     y -= 5.5
-    for i, t in enumerate(lines, 1):
+    for i, t in enumerate(lines, start):
         body = _wrap(t, width - 7.0, TEXT)
         if boxes:
             _problem_box(sh, (x + 2.8, y - 2.0), i)
@@ -488,6 +494,10 @@ def _column(sh, st):
     if st['mode'] == 'draft':
         y = _numbered(sh, TABLE_X, y, 'MODEL PROBLEMS TO FIX BEFORE RELEASE:',
                       [SM.problem_text(p, st['units']) for p in st['problems']], 114.0, boxes=True)
+    if st['accepted'] and st['mode'] != 'override':
+        y = _numbered(sh, TABLE_X, y - (3.0 if st['mode'] == 'draft' else 0.0), 'ACCEPTED AS DESIGNED:',
+                      [SM.accepted_text(p, st['units']) for p in st['accepted']], 114.0, boxes=True,
+                      start=len(st['problems']) + 1)
     return y
 
 

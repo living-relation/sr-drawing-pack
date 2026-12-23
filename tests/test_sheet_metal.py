@@ -1,5 +1,6 @@
 """Sheet metal drawings (ADR-158): stock and bend math, the model checks, the questions, the FLAT PATTERN sheet, the
 Fusion read and the editor. The numbers are handbuilt-cad's SM-101 sample."""
+import datetime
 import json
 import math
 import os
@@ -512,6 +513,89 @@ def test_a_narrow_slit_is_named_with_its_width_and_a_hole_beside_it_says_inside_
             'bends': [{'p0': [40.0, 0.0], 'p1': [40.0, 19.5], 'up': True, 'angle': 90.0}]}
     doc = bar_drawing(answers={'cut': 'saw'}, flat=flat)
     said = SM.summary(doc['properties'])['problems']
-    assert any(p.startswith('SLIT AT B1 TOP END IS TOO NARROW FOR A BEND RELIEF (1.0 WIDE): MAKE IT AT LEAST 6.0') for p in said), said
+    assert any(p.startswith('SLIT AT B1 TOP END IS TOO NARROW FOR A BEND RELIEF (1.0 WIDE, 0.51 PAST THE BEND ZONE): MAKE IT AT LEAST 6.0') for p in said), said
     assert any(p.startswith('HOLE TOO CLOSE TO THE INSIDE CORNER OF A SLIT OR NOTCH: 2.59') for p in said), said
     assert any('NO BEND RELIEF AT B3 LEFT END: ADD ONE' in p for p in SM.summary(drawing(reliefs=False)['properties'])['problems'])
+
+
+# ---- accepted as designed (ADR-255, handbuilt-cad DRAWING-RULES 86 and 99 at f26f2d65da02) ----
+def _accept(doc, i=0, **over):
+    can = SM.summary(doc['properties'])['can_accept'][i]
+    return execute(doc, 'accept_limit', dict({'check': can['check'], 'where': can['where'], 'by': 'dg', 'reason': 'Fits the jig.'}, **over))['document']
+
+
+def test_limits_accepted_one_by_one_make_a_release_drawing():
+    doc = drawing(reliefs=False)
+    n = len(SM.summary(doc['properties'])['problems'])
+    assert n == 2
+    doc = _accept(doc)
+    st = SM.state(doc['properties'])
+    assert len(st['problems']) == 1 and st['mode'] == 'draft' and SM.release_problems(doc['properties'])      # one yes is for one problem
+    text = _texts(doc)
+    today = datetime.date.today().isoformat()
+    joined = ' '.join(' '.join(text).split())
+    assert 'MODEL PROBLEMS TO FIX BEFORE RELEASE:' in joined and 'ACCEPTED AS DESIGNED:' in joined and 'ACCEPTED DG ' + today in joined
+    assert '1' in text and '2' in text                       # one run of numbers, open ones first
+    doc = _accept(doc)
+    st = SM.state(doc['properties'])
+    assert st['problems'] == [] and st['mode'] is None and st['open'] is None and SM.release_problems(doc['properties']) == []
+    joined = ' '.join(' '.join(_texts(doc)).split())
+    assert 'MODEL PROBLEMS' not in joined and SM.stamp(doc['properties']) is None
+    assert 'ADD ONE' not in joined and '(MIN .131 WIDE, .020 PAST THE BEND ZONE). ACCEPTED DG' in joined     # never tells the shop to change it
+    back = SM.summary(doc['properties'])['accepted'][0]
+    doc = execute(doc, 'accept_limit', {'check': back['check'], 'where': back['where'], 'on': False})['document']
+    assert len(SM.summary(doc['properties'])['problems']) == 1
+
+
+def test_an_acceptance_covers_only_the_problem_as_it_was_measured():
+    f = facts()
+    f['flat']['loops'][1]['edges'][0]['r'] = .5              # a hole smaller than the metal is thick
+    doc = _accept(drawing(flat=f['flat']))
+    assert SM.summary(doc['properties'])['problems'] == []
+    doc = execute(doc, 'set_drawing_units', {'units': 'mm', 'source': 'user'})['document']
+    assert SM.summary(doc['properties'])['problems'] == []   # units change the print, not the hole
+    f['flat']['loops'][1]['edges'][0]['r'] = .4
+    doc = execute(doc, 'sheet_metal', {'facts': f})['document']
+    s = SM.summary(doc['properties'])
+    assert len(s['problems']) == 1 and s['open'] == 'mode' and s['accepted'][0]['lost']
+    assert any('no longer counts' in w for w in SM.warnings(doc['properties']))
+
+
+def test_what_cannot_be_accepted_and_what_an_acceptance_needs():
+    doc = drawing(reliefs=False)
+    for over, says in (({'by': ''}, 'nitials'), ({'by': 'Claude'}, 'nitials'), ({'reason': ' '}, 'why'), ({'where': [0, 0]}, 'open list')):
+        with pytest.raises(ValueError, match=says):
+            _accept(doc, **over)
+    big = facts()
+    big['flat'] = {'loops': [{'outer': True, 'edges': bar_facts(length=4000.0, width=2000.0)['flat']['loops'][0]['edges']}], 'bends': []}
+    s = SM.summary(drawing(flat=big['flat'])['properties'])
+    assert s['problems'] == ['FLAT BLANK FITS NO STANDARD SHEET'] and s['can_accept'] == [None]
+
+
+def test_an_as_modeled_drawing_lists_nothing_as_accepted():
+    doc = execute(_accept(drawing(reliefs=False)), 'sheet_metal', {'key': 'mode', 'value': 'override'})['document']
+    assert 'ACCEPTED' not in ' '.join(_texts(doc))
+
+
+def test_an_agent_batch_never_accepts_a_limit():
+    ses = _session(drawing(reliefs=False))
+    can = SM.summary(ses.doc['properties'])['can_accept'][0]
+    with pytest.raises(ValueError, match='cannot run inside a batch'):
+        ses.command('agent_apply', {'commands': [{'name': 'accept_limit', 'args': dict(can, by='DG', reason='x')}]})
+    ses.command('accept_limit', dict(can, by='DG', reason='x'))
+    assert len(ses.scene()['sheet_metal']['accepted']) == 1
+
+
+@pytest.mark.parametrize('up,wide,says', [(3.0, 2.0, '(2.0 WIDE, 0.51 PAST'), (-1.0, 4.0, '(3.32 WIDE, ENDS '), (0.2, 4.0, ' WIDE, 0.2 PAST')])
+def test_a_relief_says_how_wide_it_is_and_how_far_it_runs(up, wide, says):
+    """A tab bent up between two reliefs: too narrow, ending inside the bend zone, or not far enough past it."""
+    t, r = T, R
+    ba = G.bend_allowance(90.0, r, t, .40)
+    y = 40.0
+    low = y - ba / 2 - up
+    outer = [(0, 0), (100, 0), (100, 70), (60, 70), (60, low), (60 - wide, low), (60 - wide, 80), (0, 80)]
+    flat = {'loops': [{'outer': True, 'edges': [{'kind': 'line', 'a': list(a), 'b': list(b)} for a, b in zip(outer, outer[1:] + outer[:1])]}],
+            'bends': [{'p0': [0.0, y], 'p1': [60.0 - wide, y], 'up': True, 'angle': 90.0}]}
+    said = SM.summary(drawing('mm', flat=flat)['properties'])['problems']
+    assert len(said) == 1 and says in said[0], said
+

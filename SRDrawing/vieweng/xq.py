@@ -26,6 +26,7 @@ from vieweng.window import _draw_depth, _offscreen_window
 from vieweng import tidy as _tidy
 
 PAPER_PX = 0.02
+OVER_PX = 6.0  # a line drawn on to meet its neighbour may pass the model by up to this many pixels; it is cut back
 REACH_MAX = 200  # faces measured exactly, at most, to find how far a model goes to one side
 PAPER_DEFL = 0.02
 SMOOTH_DEG = 30.0
@@ -802,17 +803,20 @@ def _render(step, names, workers=None, mode='exact', styles=None, qualities=None
             # One line per edge, ends that meet, loops that close (ADR-122).
             lines = _tidy.join_ends(_clean_lines(_tidy.drop_retraces(lines, px), px, start), px)
         lines = _thin_polylines(lines, SIMPLIFY_PX * px)
-        true_edges = []
+        true_edges = {}
         if exact_box and not window:
-            lines, true_edges = _to_true_edge(lines, exact_box[0], r, u, 2.0 * defl)
-        us = [p[0] for line in lines for p in _pts_of(line)] + [v for k, v in true_edges if k == 0]
-        vs = [p[1] for line in lines for p in _pts_of(line)] + [v for k, v in true_edges if k == 1]
+            lines, true_edges = _to_true_edge(lines, exact_box[0], r, u, max(2.0 * defl, 2.0 * px), OVER_PX * px)
+        us = [p[0] for line in lines for p in _pts_of(line)]
+        vs = [p[1] for line in lines for p in _pts_of(line)]
         if window:
             cu, cv = (float(x) for x in window['center'])
             us, vs = [cu - ext_r / 2.0, cu + ext_r / 2.0], [cv - ext_u / 2.0, cv + ext_u / 2.0]
         elif not us:
             us = list(corners @ r)
             vs = list(corners @ u)
+        extent = [min(us), max(us), min(vs), max(vs)]
+        for side, true in true_edges.items():
+            extent[side] = true
         views[name] = {
             'name': name,
             'style': style,
@@ -824,7 +828,7 @@ def _render(step, names, workers=None, mode='exact', styles=None, qualities=None
             'thread_s': round(thread_s, 4),
             'small_pct': small_pct,
             'lines': lines,
-            'extent': (min(us), max(us), min(vs), max(vs)),
+            'extent': tuple(extent),
             'seconds': time.perf_counter() - tv,
         }
         if exact_box:
@@ -1150,8 +1154,11 @@ def _pts_of(line):
         c, r = line['c'], line['r']
         return [(c[0] - r, c[1] - r), (c[0] + r, c[1] + r)]
     if line['kind'] == 'ellipse':
-        c, rx, ry = line['c'], line['rx'], line['ry']
-        return [(c[0] - rx, c[1] - ry), (c[0] + rx, c[1] + ry)]
+        # A turned ellipse's box is not its rx and ry: a tilted hole's oval stuck out past the part (ADR-256).
+        c, rot = line['c'], line.get('rot') or 0.0
+        half_u = math.hypot(line['rx'] * math.cos(rot), line['ry'] * math.sin(rot))
+        half_v = math.hypot(line['rx'] * math.sin(rot), line['ry'] * math.cos(rot))
+        return [(c[0] - half_u, c[1] - half_v), (c[0] + half_u, c[1] + half_v)]
     if line['kind'] == 'arc':
         from sheet2d.engines.curves import arc_box
         x0, y0, x1, y1 = arc_box(line)
@@ -3295,30 +3302,35 @@ class _TriGrid(object):
         return self.tri[self.start[c]:self.start[c + 1]]
 
 
-def _to_true_edge(lines, exact, right, up, tol):
-    """(lines, [(0 or 1, true position)]): the view's four outer edges moved onto the model's true size, where the drawn
-    ones fall short. A round part's outline comes from the mesh, a hair inside the true surface, and the overall size
-    is read from it (a 302.6 disc printed 302.59). A fitted arc stays as drawn; the true position still counts."""
-    edges = []
+def _to_true_edge(lines, exact, right, up, tol, over):
+    """(lines, {side: true position}), side 0 left, 1 right, 2 bottom, 3 top: the view's four outer edges moved onto
+    the model's true size, which the overall size is read from. Short by up to `tol`: a round part's outline comes from
+    the mesh, a hair inside the true surface (a 302.6 disc printed 302.59), and a rounded rim traced from the depth
+    picture is up to a pixel or two inside (a 91.5 box with a rounded bottom edge printed 91.45). Past the model by up
+    to `over`: two ends drawn on until they meet (a 16.0 part printed 16.06). A fitted arc stays as drawn; the true
+    position still counts."""
+    sides = {}
     for k, d in enumerate((right, up)):
         for sign in (-1.0, 1.0):
             reach = [sign * p[k] for line in lines for p in _pts_of(line)]
             if not reach:
-                return lines, edges
+                return lines, sides
             drawn = max(reach)
-            gap = exact.reach(sign * d, drawn) - drawn
-            if not 1e-7 < gap <= tol:
+            far = exact.reach(sign * d, drawn, over)
+            gap = far - drawn
+            if abs(gap) <= 1e-7 or gap > tol:
                 continue            # nothing to correct, or not the mesh's error: a part left out of the view
-            true = sign * (drawn + gap)
-            edges.append((k, true))
+            true = sign * far
+            sides[2 * k + (sign > 0)] = true
+            beyond = drawn - gap if gap > 0 else far
             moved = []
             for line in lines:
-                if line['kind'] == 'poly' and any(sign * p[k] > drawn - gap for p in line['pts']):
-                    line = dict(line, pts=[p if sign * p[k] <= drawn - gap else (true, p[1]) if k == 0 else (p[0], true)
+                if line['kind'] == 'poly' and any(sign * p[k] > beyond for p in line['pts']):
+                    line = dict(line, pts=[p if sign * p[k] <= beyond else (true, p[1]) if k == 0 else (p[0], true)
                                            for p in line['pts']])
                 moved.append(line)
             lines = moved
-    return lines, edges
+    return lines, sides
 
 
 def _exact_for(box, shape, defl):
@@ -3368,9 +3380,10 @@ class _Exact(object):
         self.hidden = 0
         self.true_boxes = {}
 
-    def reach(self, d, drawn):
+    def reach(self, d, drawn, over=0.0):
         """How far the model truly goes along d, for d along X, Y or Z; else `drawn`. A face's quick box is never too
-        small, so the furthest are measured exactly until no other can go further (REACH_MAX faces at most)."""
+        small, so the furthest are measured exactly until no other can go further (REACH_MAX faces at most).
+        Less than `drawn` only when the model is known to stop up to `over` short of it."""
         np = self.np
         axis = int(np.argmax(np.abs(d)))
         if not len(self.faces) or abs(abs(float(d[axis])) - 1.0) > 1e-9:
@@ -3378,10 +3391,13 @@ class _Exact(object):
         from OCP.Bnd import Bnd_Box
         from OCP.BRepBndLib import BRepBndLib
         quick = (self.corners @ d).max(1)
-        best = drawn
-        for i in np.argsort(-quick, kind='stable')[:REACH_MAX]:
+        best = low = drawn - over
+        for n, i in enumerate(np.argsort(-quick, kind='stable')):
             i = int(i)
             if quick[i] <= best:
+                break
+            if n == REACH_MAX:
+                best = max(best, drawn)
                 break
             if i not in self.true_boxes:
                 box = Bnd_Box()
@@ -3390,7 +3406,7 @@ class _Exact(object):
                 self.true_boxes[i] = ((a.X(), a.Y(), a.Z()), (b.X(), b.Y(), b.Z()))
             lo, hi = self.true_boxes[i]
             best = max(best, hi[axis] if d[axis] > 0 else -lo[axis])
-        return float(best)
+        return float(best if best > low else drawn)
 
     def _kind(self, i):
         """('plane', normal), ('axis', direction) for a cylinder or extrusion, or ('other', None)."""
