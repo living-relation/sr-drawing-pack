@@ -13,7 +13,7 @@ Updated: 2026-12-23 -- Claude Code: workstation-core copies refreshed to templat
 - Detail: none
 
 ## Next Single Step
-- [NEXT] None after this merge; the leftovers are the last BACKLOG line
+- [NEXT] None after this merge; the leftovers are in BACKLOG (workstation-core refresh)
 
 ## Pointers
 - Branch_States: none
