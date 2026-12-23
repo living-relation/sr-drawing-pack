@@ -58,6 +58,9 @@ def test_a_short_thread_shows_only_from_its_own_side_and_is_never_guessed():
     assert len(tapsymbol.symbols(geom, TOP, _props(tap, [10, 10, 20]))) == 1
     assert tapsymbol.symbols(below, BOTTOM, _props(tap, [10, 10, 20])) == []
     assert len(tapsymbol.symbols(below, BOTTOM, _props(tap, [10, 10, 0]))) == 1
+    down = dict(_tap(8.0, a=(10, 10, 20), b=(10, 10, 0)), starts='a')       # Fusion's hole says it starts at the top
+    assert len(tapsymbol.symbols(geom, TOP, _props(down))) == 1
+    assert tapsymbol.symbols(below, BOTTOM, _props(down)) == []
 
 
 def test_a_section_gets_thin_lines_and_a_thick_end_where_the_thread_stops():
@@ -157,3 +160,27 @@ def test_a_cut_thread_that_runs_out_at_the_mouth_gets_the_symbol_and_leaves_no_s
     arc = [line for line in lines if line.get('thread_part') == 'arc']
     turned = sum(math.dist(a, b) for line in arc for a, b in zip(line['pts'], line['pts'][1:])) / 3.0
     assert turned == pytest.approx(1.5 * math.pi, abs=0.1)
+
+
+@needs_screen
+def test_a_hole_cut_right_through_keeps_its_whole_rim_and_its_place(tmp_path):
+    """Fusion's cut thread leaves about a quarter of the rim on each face; the drawing skipped such a hole (ADR-243)."""
+    pytest.importorskip('OCP')
+    pytest.importorskip('vtk')
+    import thread_parts as tp
+    from sheet2d import partdims
+    from sheet2d.viewsheet import build_step_sheet, clear_view_geometry, view_geometry
+    from vieweng.features3d import model_features
+    from vieweng.holes import round_faces_of
+    clear_view_geometry()
+    step = str(tmp_path / 'block.step')
+    tp.write_step(step, [(tp.through_tapped_block(), 'tapped block')])
+    doc, _r = build_step_sheet(step, 'BLOCK', key='through', mode='exact', small_pct=0)
+    top = next(e for e in doc['sheets'][0]['elements'] if e.get('type') == 'view' and 'top' in e['geom'])
+    geom = view_geometry(top['geom'])
+    rounds = [line for line in geom['lines'] if line['kind'] in ('circle', 'arc')]
+    assert [(line['kind'], line['style'], round(line['r'], 2)) for line in rounds] == [('circle', 'vis', 2.46)]
+    assert [line['thread_part'] for line in geom['lines'] if line['style'] == 'thr'] == ['arc']
+    facts = partdims.view_facts(model_features(step), round_faces_of(step), ((0, 0, 1), (1, 0, 0), (0, 1, 0)))
+    seen = partdims.shown(geom, facts)
+    assert len(seen['holes']) == 1 and not seen['missed']

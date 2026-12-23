@@ -106,6 +106,8 @@ def material_from_name(material, rule=None):
         return None
     if body is None:
         return by_rule
+    if body != 'steel_hr' and str(rule or '').lower().startswith('steel ('):
+        return body         # Fusion's own default rule ("Steel (mm)") is on every part until somebody changes it (ADR-243)
     if by_rule in (None, '?') or MATERIALS[by_rule]['name'].split()[0] == MATERIALS[body]['name'].split()[0]:
         return body
     return None

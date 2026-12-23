@@ -4437,3 +4437,23 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   tried: hand clicks, and the low-screen layout inside Fusion (checked in a browser at 280 and 240 wide, 640 to 320 high).
 - Tests: `tests/test_vault_strip.py`. Pictures: project files `renders/2026-12-22-sparkcad-strip/` 03, 04 (low screens).
 - Reopen if: Daniel wants a typed reason before a change starts, or the second click is one too many.
+
+## ADR-243: What a real tapped block and a real bent bar from Fusion changed (2026-12-23, Claude Code; continues ADR-158, ADR-235, ADR-239)
+- Context: two unsaved test parts were made in work Fusion with its own tools and read by the add-in's reader: a block with five M6 tapped
+  holes, one of them cut, and a copper bar bent once. All holes, the bend and the flat pattern were read. Three things were wrong on the sheets.
+- Decision:
+  - **Copper asked about as steel:** Fusion's default sheet metal rule is named "Steel (mm)" whatever the part is. When the part's own
+    material names another metal, that name no longer counts. A rule somebody chose ("Aluminum (mm)" on a steel part) is still asked about.
+  - **Which side a thread starts:** Fusion's Hole feature gives its drilling direction, so the reader puts the start end first and marks it
+    (`starts`). A part-length thread in a through hole now gets its symbol, on that side only. This lifts a limit of ADR-235.
+  - **Views and the DRAFT line:** the room for views began 2 mm below the top of the DRAFT line, so a view could touch it. It begins above it.
+  - **FAR SIDE:** two equal through holes, one tapped 8 mm deep from the top and one from the bottom, shared one note. They are now two
+    sizes, and in a view from the other side the note says FAR SIDE after the thread depth.
+  - **A thread cut right through:** where it runs out through a face it leaves about a quarter of the bore's rim, so the hole got no note, no
+    place and no center mark, and Checks gave the wrong reason. The end view now draws the whole circle at the bore's size with the 3/4 thread
+    circle (ISO 6410), in place of the rim's pieces.
+- Tried on real parts in work Fusion on 2026-12-23: symbols, sides, the copper material and the views were right. FAR SIDE and the whole
+  circle came out of that look and are tried on rebuilt copies only.
+- Limits: a hole repeated by a pattern or a mirror keeps its thread but not its side, and so does a Thread feature on a plain bore.
+- Tests: `tests/test_tapped_and_hidden.py`, `tests/test_tapsymbol.py`, `tests/test_sheet_metal.py`.
+- Reopen if: Fusion renames its default rule.

@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: 13c5652
-Updated: 2026-12-23 -- Claude Code: thread symbols (ADR-235), leader arrowheads and flat bar (ADR-239), title block text (ADR-241), Checks: missing sizes, numbers, small steps (ADR-234, 238, 240); browser only. Before: engine v0.2.1 released, split keeps part numbers (ADR-214)
+Updated: 2026-12-23 -- Claude Code: thread symbols (ADR-235), leader arrowheads and flat bar (ADR-239), title block text (ADR-241), Checks: missing sizes, numbers, small steps (ADR-234, 238, 240); threads and flat bar read in work Fusion (ADR-243). Before: engine v0.2.1 released, split keeps part numbers (ADR-214)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -11,8 +11,8 @@ Updated: 2026-12-23 -- Claude Code: thread symbols (ADR-235), leader arrowheads 
 - On main: sheet metal, part Dimensions and weldment drawings from the HB template (ADR-158, 160, 161), SR Tools updates itself
   when Fusion closes (ADR-159), Save to vault browses for files (ADR-162), the new editor screen (ADR-163), one template with HB (ADR-164).
 - Also on main: sharp details, one universal Part, approval (ADR-165 to 169); a click opens the existing drawing (ADR-173);
-  arranging to made parts inside a file (ADR-177 to 185); own text, drawing-only revs (ADR-190, 191); a full first assembly sheet, check-out first (ADR-201 to 203); logo lock, balloons, numbers, tolerances (ADR-204 to 208); all to ADR-232. Work branch: 231, 233 to 241.
-- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-241; SparkCAD system map (Build plan, Phase 1)
+  arranging to made parts inside a file (ADR-177 to 185); own text, drawing-only revs (ADR-190, 191); a full first assembly sheet, check-out first (ADR-201 to 203); logo lock, balloons, numbers, tolerances (ADR-204 to 208); all to ADR-232. Work branch: 231, 233 to 243.
+- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-243; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
 - Status: NONE
@@ -24,7 +24,7 @@ Updated: 2026-12-23 -- Claude Code: thread symbols (ADR-235), leader arrowheads 
 ## Pointers
 - Backlog: BACKLOG.md (the split makes one file per imported part, passed in work Fusion, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-241 (title block text inside its box; handbuilt-cad c6427574d3c5), ADR-240 (steps too small to read), ADR-239 (leader arrowheads, flat bar)
+- Latest_ADR: ADR-243 (tapped block and bent bar tried in work Fusion), ADR-241 (title block text), ADR-240 (steps too small to read)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 9ea6abc3763f
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8
