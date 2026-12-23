@@ -4600,3 +4600,13 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_dimension_style.py`, `tests/test_tapsymbol.py`. Picture: `renders/2026-12-23-fusion-check/bigger-3d-view-before-after.png`.
   Not tried in Fusion.
 - Reopen if: a flat view gets too small to read for the sake of the 3D view.
+
+## ADR-253: A bore open on one side gets its center (2026-12-23, Claude Code; continues ADR-160, ADR-221)
+- Context: the clamp FH-200-004 has an R15 bore open on one side. It is no hole to the hole finder, so the Dimensions sheet gave its radius but
+  not where its center is. The two connector holes with flats of AOI-066 had the same gap. One open less than 160 degrees had no radius either.
+- Decision: an inside round of R1.5 or more that goes round at least 170 degrees in a view, in one piece or more, gets its center as an ordinate
+  in both directions, named CENTER, and its radius note. Where a hole or slot already has that distance, the line keeps its name.
+- Not changed: corners, shallow scoops and outside rounds give their radius only.
+- Existing drawings: the lines show up when the drawing is opened again.
+- Tests: `tests/test_part_dimensions.py`. Picture: `renders/2026-12-23-fusion-check/open-bore-center-before-after.png`. Not tried in Fusion.
+- Reopen if: a part with many small notches gets too many CENTER lines; raise the smallest radius.

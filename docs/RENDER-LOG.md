@@ -3,6 +3,10 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-23 · ADR-253 · the center of an open bore
+- Folder: `2026-12-23-fusion-check/`: `open-bore-center-before-after.png` (FH-200-004, the clamp of the fuel hanger).
+- Result: the R15 bore is located at 34.79 and 29.0. Drawn here (cloud), not tried in Fusion.
+
 ## 2026-12-23 · ADR-252 · room for the 3D view
 - Folder: `2026-12-23-fusion-check/`: `bigger-3d-view-before-after.png` (AOI-065 and AOI-066, the two end panels of the AOI enclosure).
 - Result: flat views 1:1 to 1:1.5, 3D view 1:10 to 1:2. Drawn here (cloud), not tried in Fusion.
