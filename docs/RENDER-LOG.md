@@ -27,6 +27,19 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-23 · FH-201, FH-200, AOI, a wedge · no BOM row without a number, balloons, slanted corners (ADR-227)
+- Folder: `2026-12-23-bom-numbers/`
+- Input: FH-201 (part), FH-200 (9 items), the AOI enclosure (176 items, 10 sheets) STEP files, and a made-up wedge
+  (80 x 40 x 48 mm, two R2.5 corners along its slanted face). Machine: cloud container, editor in Chromium. Before: the
+  shared branch at ADR-223. After: this change. One FH-200 row (the O-ring) had its number blanked for the test.
+- Result: FH-200's O-ring row is red with `NO PART NUMBER` on the sheet and in the BOM tab, Checks lists it, and Save
+  to vault names it and stops. The PDF prints the row without the red. FH-200's front view no longer repeats balloon 6,
+  which its exploded view already has. The wedge's Checks lists `2X R2.5 OUTSIDE runs on a slant`. FH-201 draws the
+  same as before, no Checks lines. AOI: a STEP alone carries no numbers, so 165 of its rows are red and Checks has a
+  line for each; rows whose name starts with a maker's number stay plain.
+- Not tried in Fusion. With Fusion's records the numbers fill in; the AOI count above is the STEP-only case.
+- Pictures: `before-*.png`, `after-*.png`, `after-fh200-blank.pdf`
+
 ## 2026-12-23 · FH-201 · handbuilt-cad 0108 tolerance block (ADR-222)
 - Folder: `2026-12-23-hb-0105/`
 - Input: FH-201 (part, CNC MILLED) STEP file, once in mm and once in inches. Machine: cloud container, PDF from the
