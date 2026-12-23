@@ -357,6 +357,79 @@ def test_a_number_fusion_never_keeps_or_refuses_is_said_and_the_drawing_is_still
     assert lost.startswith('Fusion kept its own part number in the new file of: PRT-0002 PIN.')
 
 
+# --- the design is saved once after a finished split ---
+
+class SavedSide(KeepSide):
+    refuses, uploads = '', 2
+
+    def settle(self):
+        self.calls.append('settle')
+
+    def save_design(self):
+        self.calls.append('design')
+        if self.refuses == 'boom':
+            raise RuntimeError('no connection')
+        return self.refuses
+
+    def design_saved(self):
+        self.uploads -= 1
+        return self.uploads < 0
+
+
+def _saved(tmp_path, monkeypatch, **k):
+    monkeypatch.setattr('test_split_inside_parts.KeepSide', SavedSide)
+    return _kept(tmp_path, monkeypatch, **k)
+
+
+def test_a_finished_split_is_saved_once_after_the_numbers_and_before_the_model_is_read(tmp_path, monkeypatch):
+    side, data, said = _saved(tmp_path, monkeypatch)
+    last_number = max(i for i, c in enumerate(side.calls) if c.startswith('keep '))
+    at = side.calls.index('design')
+    assert side.calls.count('design') == 1 and side.calls[at - 1] == 'settle'
+    assert last_number < at < side.calls.index('export_step')
+    assert 'settle' not in side.calls[at:] and 'SR Drawing: saving the design in Fusion' in said
+    assert data['number_problems'] == []
+
+
+@pytest.mark.parametrize('refuses, why', [('PRT-0001 is checked out by Ann.', 'PRT-0001 is checked out by Ann. Save'),
+                                          ('boom', 'no connection. Save')])
+def test_a_save_that_is_refused_or_fails_is_said_and_the_drawing_is_still_made(tmp_path, monkeypatch, refuses, why):
+    _side, data, _said = _saved(tmp_path, monkeypatch, refuses=refuses)
+    note, = data['number_problems']
+    assert why + ' the design in Fusion too' in note and note in flow.flags(data)
+
+
+def test_a_save_fusion_never_finishes_is_said(tmp_path, monkeypatch):
+    _side, data, _said = _saved(tmp_path, monkeypatch, uploads=10 ** 9)
+    note, = data['number_problems']
+    assert 'did not finish saving the design in 120 s' in note
+
+
+def test_a_stopped_split_is_not_saved_so_it_can_be_taken_back(tmp_path, monkeypatch):
+    side, data, _said = _saved(tmp_path, monkeypatch, fails=('b',))
+    assert 'design' not in side.calls
+    assert 'The design is not saved yet' in data['number_problems'][1]
+
+
+def test_a_number_fusion_would_not_take_does_not_stop_the_save(tmp_path, monkeypatch):
+    side, data, _said = _saved(tmp_path, monkeypatch, broken=('PRT-0001 BRACKET',))
+    assert side.calls.count('design') == 1 and len(data['number_problems']) == 1
+
+
+def test_the_design_counts_as_saved_only_when_fusion_has_the_whole_file():
+    from types import SimpleNamespace as NS
+    asked = []
+    doc = NS(isModified=True, dataFile=NS(isComplete=False), save=lambda text: asked.append(text) or True)
+    design = NS(parentDocument=doc)
+    assert lf.save_design(design) == '' and len(asked) == 1 and not lf.design_saved(design)
+    doc.isModified = False
+    assert not lf.design_saved(design)
+    doc.dataFile.isComplete = True
+    assert lf.design_saved(design)
+    doc.save = lambda text: False
+    assert lf.save_design(design) == 'Fusion did not save it'
+
+
 # --- an imported STEP: each part sits in a component of its own (ADR-174) ---
 
 class At(object):

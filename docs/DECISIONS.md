@@ -3852,6 +3852,12 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   clamp with two components round it included; 7 to 11 s each, 2.5 minutes in all. No body moved, nothing was left inside, the
   save check found nothing, and a maker's number typed only on the outer component was in the new file. Not tried live: a part
   that is turned or placed more than once (tests only; the place check refuses a miss), and reading the number after a reopen.
+- **A finished split is saved** (2026-12-23): until the design itself is saved, its file in the hub still holds the parts inside
+  and nothing uses the new files, while sparkCAD may already hold the split version. So once every part and its number is in,
+  SR Drawing saves the design once, with the engineer's other changes in it (the question says so), and waits for Fusion to have
+  it. The rule of the Save button applies to every file that save writes (ADR-219); a refused or failed save is said in the
+  editor, with "Save the design in Fusion too". A stopped split is not saved, so it can still be taken back, and its note says
+  that. Not yet tried in Fusion.
 - Tests: `tests/test_split_inside_parts.py`, `tests/test_vault_lock.py` (stand-ins).
 
 ## ADR-217: A part's old number goes to sparkCAD when it takes its vault number (2026-12-22, Claude Code, built overnight at Daniel's word; continues ADR-174)
