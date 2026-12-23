@@ -1,0 +1,12 @@
+### handbuilt-cad (Fairsolid) drawings: can we copy it?
+
+**Yes, and we already copied most of it.** The one real difference is how views are made.
+
+- **What it uses.** Open-source Python: build123d and OCCT for exact hidden-line removal from the STEP's true surfaces (never a mesh), matplotlib for the PDF, ezdxf for DXF, shapely and numpy for layout checks. Sheets are 11x17 (ANSI B).
+- **Why it looks flawless.** Views come from exact edges. Seam and tangent edges are dropped. The build fails if anything touches the title block, a balloon overlaps, or the rev letters disagree. Every drawing writes a `checks.json`.
+- **The template and rules are already set:** 178 by 52 mm title block bottom right, tolerance block, zone grid, third-angle symbol. The rev log is top right of sheet 1 (Rev, Description, By, Date; newest 6 rows; Rev A is "Initial"; clerical revs like C.01 are not in the table). The BOM sits above the title block and continues on BOM sheets right after sheet 1. There are rules for balloons, revision triangles and initials (never an agent name). The skill it follows each time is `cad-drawing`: storyboard the build, run `make_assembly`, open every PNG and check it, fix the spec, regenerate.
+- **What sr-drawing-pack already took from it.** Its sheet rules say the border, zones, title block, rev rules and BOM columns follow the same filed packages. It uses the same OCCT library.
+- **Where they differ.** On a real 147-part assembly the exact method did not finish one view in 7 minutes, so sr-drawing-pack switched to a faster depth-buffer method (ADR-030, ADR-052). Its bent arcs were fixed on Dec 10 (ADR-116). handbuilt-cad is also script-driven and has no editor, and it only makes assembly drawings.
+- **My pick.** Use handbuilt's exact method for each view on parts and small assemblies, with the faster method only as a fallback when a view takes too long. Keep sr-drawing-pack's editor and Vault save. I have not run this. It needs a side-by-side test on the 10 Soft Goods models, FH-200 and AOI, with timings. That is sr-drawing-pack work, so it goes to your sr-drawing-pack agent as a handoff.
+- **Result (Dec 11 to 12).** The side-by-side test ran: the exact method took 162 s on one part and 744 s on FH-200, against 5 s and 9 s for ours, with nearly the same lines. So sr-drawing-pack keeps its own views and took handbuilt-cad's first-draft layout instead: overall dims, hole callouts, centre marks and balloons that don't cross (ADR-121).
+
