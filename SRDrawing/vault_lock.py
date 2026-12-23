@@ -33,9 +33,10 @@ class Lock(object):
     """app, ui: Fusion's. sign_in() -> {'access_token', 'expires_at'} or None when nobody is signed in. client() -> a vault
     client without a session, or None when this PC has no sparkCAD set up. ask_sign_in() opens the sign-in window."""
 
-    def __init__(self, app, ui, sign_in, client, ask_sign_in, design_of, busy=lambda: False):
+    def __init__(self, app, ui, sign_in, client, ask_sign_in, design_of, busy=lambda: False, own_save=lambda: False):
         self.app, self.ui, self.sign_in, self.client = app, ui, sign_in, client
         self.ask_sign_in, self.design_of, self.busy = ask_sign_in, design_of, busy
+        self.own_save = own_save        # SR Drawing is saving a part as a new file of its own (ADR-214)
         self.states = checkout.States()
         self.numbers = {}       # {Fusion file id: its number}: reading one from Fusion takes 0.7 s
         self.asking = set()
@@ -200,7 +201,7 @@ class Lock(object):
         if self.copying:
             self._mark_before_copy()
             return
-        if command not in checkout.SAVES:
+        if command not in checkout.SAVES or self.own_save():
             return
         written = self._written()
         answers = [self.free(design, 'save') for design in written]
@@ -222,7 +223,7 @@ class Lock(object):
     def saving(self, args):
         """documentSaving: a save that did not start as a command (the prompt on close, an automatic save)."""
         design = _safe(lambda: self.design_of(args.document))
-        if design is None or self.copying:
+        if design is None or self.copying or self.own_save():
             return
         free, number, why = self.free(design, 'save')
         if not free:

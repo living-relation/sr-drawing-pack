@@ -319,3 +319,4 @@
 
 - 2026-12-22 (Later, ADR-222): the missing-size check reads flat faces from the model file; say which view to add the size in, and let the engineer mark a face as given by a note (handbuilt-cad `sizes_ok`).
 - 2026-12-22 (Later, ADR-222): the naming word list is fixed in code; handbuilt-cad lets a project add or allow words.
+- 2026-12-23 (ADR-214, Later): a split tried again after a save that only finished late makes a second Fusion file of the same name in the folder; look for the first one and link that instead.

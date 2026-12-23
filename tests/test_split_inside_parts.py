@@ -93,16 +93,50 @@ def test_the_first_failure_stops_the_split_and_is_said(tmp_path):
     side.fails = ('b',)
     data, _said = _finish(drawing_job.split_answered(state, True), work, side)
     assert 'save SUB-0001 ARM' not in side.calls and 'swap PRT-0002 PIN' in side.calls
-    assert data['number_problems'] == ['PRT-0001 BRACKET:1: not turned into a linked file (no)']
+    assert data['number_problems'][0] == 'PRT-0001 BRACKET:1: not turned into a linked file (no)'
+    assert data['number_problems'][1].startswith('The split stopped at PRT-0001 BRACKET; the parts after it were not')
     assert flow.built_blockers(data['records'])[0].startswith('2 parts live only inside this file')
+    assert data['number_problems'][1] in flow.flags(data)       # the editor shows it
 
 
-def test_a_file_fusion_never_finishes_saving_is_given_up_on(tmp_path, monkeypatch):
+def test_a_first_file_fusion_never_finishes_saving_changes_nothing_and_says_so(tmp_path, monkeypatch):
     side, work, state = _to_question(tmp_path)
     side.slow = 10 ** 9
     monkeypatch.setattr(drawing_job, 'SPLIT_WAIT_S', 0.0)
     data, _said = _finish(drawing_job.split_answered(state, True), work, side)
-    assert data['number_problems'] == ['PRT-0002 PIN: not made its own file (Fusion did not finish saving the new file)']
+    assert not [c for c in side.calls if c.startswith('swap ')]
+    assert [c for c in side.calls if c.startswith('save ')] == ['save PRT-0002 PIN']
+    note, = data['number_problems']
+    assert note.startswith('No part was made its own file, and the design is unchanged: Fusion did not finish saving')
+    assert 'Click SR Drawing to try again' in note and '(PRT-0002 PIN)' in note
+    assert flow.built_blockers(data['records'])[0].startswith('3 parts live only inside this file')
+
+
+def test_a_later_file_that_fails_leaves_that_part_alone_and_says_what_is_done_and_what_is_left(tmp_path):
+    side, work, state = _to_question(tmp_path)
+    first = side.split_save
+
+    def save(part):
+        if part['id'] == 'b':
+            raise RuntimeError('Fusion could not save the new file')
+        first(part)
+    side.split_save = save
+    data, _said = _finish(drawing_job.split_answered(state, True), work, side)
+    assert [c for c in side.calls if c.startswith('swap ')] == ['swap PRT-0002 PIN']
+    note, = data['number_problems']
+    assert note.startswith('1 of 3 parts are now linked files of their own. Stopped at PRT-0001 BRACKET: Fusion could')
+    assert 'Still inside this file: PRT-0001 BRACKET, SUB-0001 ARM.' in note and 'close the design without saving' in note
+
+
+def test_a_swap_that_breaks_is_said_and_stops_the_split(tmp_path):
+    side, work, state = _to_question(tmp_path)
+
+    def swap(part):
+        raise RuntimeError('boom')
+    side.split_swap = swap
+    data, _said = _finish(drawing_job.split_answered(state, True), work, side)
+    assert data['number_problems'][0] == 'PRT-0002 PIN: not turned into a linked file (boom)'
+    assert [c for c in side.calls if c.startswith('save ')] == ['save PRT-0002 PIN']
 
 
 def test_nothing_is_asked_on_a_model_that_is_not_checked_out_or_never_saved(tmp_path):

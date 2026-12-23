@@ -3797,8 +3797,13 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   after the parts in it are links. SR Fastener hardware stays inside. Then the parts are read again and the drawing goes on.
 - No: nothing changes; the drawing is made and Save to vault stays refused.
 - Never asked on a vault model that is not checked out to the engineer (ADR-203) or on a design never saved in Fusion.
-- The first failure stops the split and is listed with the drawing's number problems; what was split stays split. Fusion gets
-  60 s per new file.
+- A part is changed only once its new file is in Fusion's folder: a save that fails, or does not finish in 60 s, leaves that
+  part and every part after it as they were. The first failure stops the split, and the editor's note says which case it is:
+  nothing changed (the first file never arrived), or how many parts are linked now, where it stopped and which are still
+  inside. Clicking SR Drawing again goes on with the rest; closing the design without saving takes the split back (the new
+  files stay in the folder, unused). Added 2026-12-23; before that a stopped split broke the editor's list of notes.
+- While SR Drawing waits for one new file (90 s at most), the save lock (ADR-219) lets that save through: it writes a new
+  file, never the protected model. Added 2026-12-23 as the likely fix for the trial below; not yet tried in Fusion.
 - Limits, known before the live trial: joints and references to the inside copy are expected to be lost; the question says so.
   Not known: whether the new file carries the part number and description, what a timeline design records, time on a big import.
 - Tried in work Fusion 2707.1.38 on 2026-12-22 (the split calls run by a script, not through the SR Drawing click):

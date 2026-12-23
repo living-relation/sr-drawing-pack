@@ -334,3 +334,15 @@ def test_the_hand_over_names_the_fusion_file(tmp_path):
     item = _rec(part_number='PRT-0034', source_override='made', fusion_file='urn:one', fusion_file_confirmed=False)
     record = handover.build(item, str(step))
     assert record['fusion_file'] == 'urn:one' and 'fusion_file_confirmed' not in record
+
+
+def test_sr_drawing_saving_a_part_as_its_own_file_is_let_through_and_only_then():
+    """ADR-214: the split saves each inside part as a new file; that save writes nothing over the protected model."""
+    lock = make(Design(), {'PRT-0034': RELEASED})
+    own = [True]
+    lock.own_save = lambda: own[0]
+    args = NS(document=lock.app.activeDocument, isOperationCancelled=False, cancelReason='')
+    lock.saving(args)
+    assert not stopped(lock, SAVE) and not args.isOperationCancelled and lock.said == []
+    own[0] = False
+    assert stopped(lock, SAVE)

@@ -10,6 +10,7 @@ import getpass
 import os
 import sys
 import tempfile
+import time
 import traceback
 
 import adsk
@@ -46,6 +47,8 @@ _handlers = []  # keep references alive so Python does not garbage-collect them
 _watched = []   # (event, handler) of the vault lock, taken off again when the add-in stops
 _event = None
 _pending = None          # (state, work folder, side) for the next step
+_own_save_until = 0.0    # while SR Drawing saves a part as its own file, the lock lets that save through (ADR-214)
+OWN_SAVE_S = 90.0
 _lock = None             # vault_lock.Lock: a vault model that is not checked out cannot be saved over (ADR-219)
 _sign_in_only = False    # the next sign-in window only signs in, no drawing
 _settings_watch = None   # the required Fusion preferences, checked on every connection (ADR-211)
@@ -158,11 +161,20 @@ class _Side(object):
 
     def split_save(self, part):
         from lifecycle_fusion import split_save
+        global _own_save_until      # the lock lets this one save through; the design itself is not written
+        _own_save_until = time.monotonic() + OWN_SAVE_S
         self._upload = split_save(self.design, part['id'], part['name'], part['description'])
 
     def split_saved(self):
         from lifecycle_fusion import split_saved
-        self._new_file = split_saved(self._upload)
+        global _own_save_until
+        try:
+            self._new_file = split_saved(self._upload)
+        except Exception:
+            _own_save_until = 0.0
+            raise
+        if self._new_file is not None:
+            _own_save_until = 0.0
         return self._new_file is not None
 
     def split_swap(self, part):
@@ -402,7 +414,8 @@ def _start_lock(app, ui):
     _stop_lock(app)
     _lock = vault_lock.Lock(app, ui, _token, lambda: _vault_config()[1], _ask_sign_in,
                             lambda doc: adsk.fusion.Design.cast(doc.products.itemByProductType('DesignProductType')),
-                            busy=lambda: _pending is not None)
+                            busy=lambda: _pending is not None,
+                            own_save=lambda: time.monotonic() < _own_save_until)
     _watch(app.registerCustomEvent(vault_lock.EVENT), adsk.core.CustomEventHandler,
            lambda args: _lock.answered(json.loads(args.additionalInfo)))
     _watch(app.documentActivated, adsk.core.DocumentEventHandler, lambda args: (_settings(), _lock.came_up()))
