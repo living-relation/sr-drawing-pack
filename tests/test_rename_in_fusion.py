@@ -474,3 +474,11 @@ def test_the_file_name_rule_reads_the_hub_file_not_the_name_the_open_design_stil
     assert rec['name'] == 'PRT-0034 BRACKET, MOTOR' and rec['fusion_name'] == 'poop'
     design.parentDocument.isSaved = False
     assert lf.file_name(design) == '' and lf.component_records(design)[0]['name'] == 'poop'
+
+
+def test_common_shop_words_are_part_words():
+    """The upright of the trial assembly in work Fusion got no suggested description: the word was not known."""
+    from srdp_lifecycle.naming import describe
+    assert describe('Upright') == 'UPRIGHT' and describe('left upright') == 'UPRIGHT, LEFT'
+    assert describe('fan grille') == 'GRILLE, FAN' and describe('valve cover') == 'COVER, VALVE'
+    assert describe('Component1') == '' and describe('poop') == ''

@@ -227,6 +227,7 @@ def test_a_hole_that_opens_only_at_the_bottom_gets_a_bottom_view(tmp_path, proje
         assert got[('pd_bottom', 'v')] == [15.0] == got[('pd_top', 'v')]
         ends = [(round(m['value'], 2), round(m['along'], 2)) for m in rows[('pd_bottom', 'v')] if m.get('end')]
         assert ends == [(40.0, 0.0), (0.0, 40.0)]
+        assert partdims.overall_given(d) == {'ad-w', 'ad-d'}         # no right view here: the top view gives the depth
 
 
 def test_a_view_from_behind_measures_from_its_partners_edges():
