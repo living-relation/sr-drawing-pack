@@ -1617,7 +1617,7 @@ function vaultPanel() {
 var GO_KIND = {dim: 'dim', hole: 'dim', text_note: 'note', weld: 'weld', rev_mark: 'rev', note_flag: 'flag', balloon: 'balloon'};
 function goTo(c) {
   function pick() {
-    if (c.kind === 'view') { run('select_view', {id: c.id}); return; }
+    if (c.kind === 'view') { if (c.id) run('select_view', {id: c.id}); return; }
     pickOnly(GO_KIND[c.kind], c.id);
     draw();
   }
