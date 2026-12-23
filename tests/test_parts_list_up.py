@@ -69,3 +69,39 @@ def test_the_views_are_laid_out_clear_of_it():
     # without the parts list the trimetric may use that corner
     free = arrange(extents, scales, s, rev)
     assert free['problems'] == []
+
+
+def _three_views(tag, wide, high, deep):
+    from sheet2d.commands import execute
+    from sheet2d.viewsheet import register_view_geometry
+    doc = execute(None, 'add_sheet', {'id': 's1'})['document']
+    for name, w, h in (('front', wide, high), ('top', wide, deep), ('right', deep, high)):
+        key = register_view_geometry('fit-%s:%s' % (tag, name), {'name': name, 'extent': (0.0, float(w), 0.0, float(h)), 'lines': []})
+        doc = execute(doc, 'place_view', {'sheet': 's1', 'id': 'v_' + name, 'x': 30, 'y': 80, 'w': w, 'h': h, 'geom': key})['document']
+    return execute(doc, 'set_sheet_scale', {'sheet': 's1', 'scale': '1:1'})['document']
+
+
+def _frames(doc):
+    return {e['id']: (e['x'], e['y'], e['x'] + e['w'], e['y'] + e['h']) for e in doc['sheets'][0]['elements'] if e['type'] == 'view'}
+
+
+def _scale(doc):
+    from sheet2d.model import DrawingDocument, sheet_scale
+    drawing = DrawingDocument.from_dict(doc)
+    return sheet_scale(drawing, drawing.sheets[0])
+
+
+def test_a_new_sheet_size_lays_the_views_out_again():
+    """ADR-222: the views take the new room; a smaller sheet steps the scale down only when they no longer fit."""
+    from sheet2d.commands import execute
+    doc = _three_views('a', 150, 60, 80)
+    out = execute(doc, 'set_sheet_size', {'size': 'C'})
+    assert out['result']['problems'] == [] and _scale(out['document']) == '1:1'
+    top = _frames(out['document'])['v_top']
+    assert top[3] > 279.4 - 16                      # uses the height a size B sheet does not have
+    assert all(f[2] <= 558.8 - 16 and f[3] <= 431.8 - 16 for f in _frames(out['document']).values())
+    small = execute(doc, 'set_sheet_size', {'size': 'A'})
+    assert small['result']['problems'] == [] and _scale(small['document']) == '1:1.5'
+    assert all(f[2] <= 279.4 - 16 and f[3] <= 215.9 - 16 for f in _frames(small['document']).values())
+    same = execute(doc, 'set_sheet_size', {'size': 'B'})['document']        # no change of size: nothing moves
+    assert _frames(same) == _frames(doc)

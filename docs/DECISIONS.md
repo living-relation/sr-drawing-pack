@@ -3947,3 +3947,96 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   `tests/test_parts_list_up.py`, `tests/test_part_guess_and_browse.py`, `tests/test_weldment.py`. Pictures: `renders/2026-12-22-hb-0103/`. Checked in a browser on FH-201, FH-200 and the AOI; not
   yet in Fusion.
 - Reopen if: handbuilt-cad changes a value or the layout; it changes there first.
+
+## ADR-222: handbuilt-cad 0104 to 0108 and the next editor items: tolerance block values from ISO tables, no caption under an exploded view, a check for a face with no size, labels that name a wire, a long MATERIAL on two lines, views laid out again after a sheet size change (2026-12-22, by handbuilt-cad DRAWING-RULES 43, 44, 50b, 105, 106; amends ADR-123, ADR-194, ADR-221)
+- Status: accepted (handbuilt-cad leads the template, Daniel 2026-12-21; the coordinator passed on 0104 on 2026-12-22).
+- Context: handbuilt-cad 0104 dropped the captions under an assembly's standard views and added a check for missing sizes.
+  Three BACKLOG items marked Next were still open: labels by shape, long material names, views after a size change.
+- Decision:
+  - An exploded view prints no `EXPLODED VIEW` line (rule 44); only a name the engineer typed is printed, and a scale that
+    differs from the sheet's. Front, top, right and the trimetric already had none.
+  - Checks lists a flat face of the part along X, Y or Z whose position no shown ordinate line and no dimension tied to the
+    model gives (rule 50b): "a face 5.85 from the low Z side has no size". The faces are read from the model file with the
+    holes (`vieweng.holes.step_faces_of`, kept as `properties.model_steps`); faces bounded only by circles are left to the
+    hole callout. It only tells, and only on a drawing with a Dimensions sheet; a drawing made before stays silent until
+    its model is read again.
+  - Checks lists text on a part drawing that names what goes in a feature or another part (rules 105, 106; the word list of
+    `dwg.NAMING_WORDS`): notes, a dimension's or hole callout's own text, view names, names given to ordinates. Assemblies
+    are not read, nor the title block or rev log.
+  - A MATERIAL too long for one line at the standard size breaks at a space onto two lines before it shrinks
+    (`dwg.material_value`): the break that leaves the larger text; of equal ones the break before closing brackets, else the
+    shortest first line. Brackets still too small to read are left off the sheet as before (ADR-194).
+  - After the sheet size changes, the generated views of each sheet are laid out again for the new room
+    (`viewsheet.fit_sheet`, `sheet_room`). They keep their scales when they fit; when they do not, the sheet takes the
+    largest standard scale at which they do and the trimetric the largest that still has a place. Balloons and model
+    dimensions follow their views.
+  - Tolerance block (handbuilt-cad 0108, rule 58 as of 2026-12-22; amends ADR-218 and ADR-208): every row is a value
+    read from a general-tolerance standard's own table, and the values are locked (the owner in handbuilt-cad: "Every
+    tolerance block needs to come from a standard"; the block is the looser, general tolerance, a tighter one goes
+    beside its dimension). ISO 2768-m (nothing named, assemblies, machining, router, laser, punch, circuit board):
+    mm 2 / 0.3 / 0.20, inch .1 / .01 / .008. ISO 2768-c (waterjet, press brake, MJF, SLS, SLA, machined plastic or wood,
+    a metal cut over .13 thick): 4 / 0.8 / 0.50, .2 / .03 / .020. ISO 2768-v (FDM, plasma): 8 / 1.5 / 1.00,
+    .3 / .06 / .039. ISO 13920-B (weldments): 6 / 2.0 / 1.00, .2 / .08 / .039. The mm block has three rows, `X` / `X.X` /
+    `X.XX`, with the table's values; the inch block prints them converted (`processes.TOL_STD`, `TOL_CLASS`, replacing
+    the per-process inch table). A value prints with its row's decimals. The block still names no standard. A drawing
+    shows the new values the next time it is opened. `docs/engine/hb-drawing-template.json` records the handbuilt-cad
+    template id this copy matches.
+  - Three places where this copy differed from handbuilt-cad are brought in line (coordinator, 2026-12-22): the question
+    how a part is made covers the sheet until it is answered or closed, so it is asked before the engineer sees the first
+    drawing (rule 58a; the drawing behind it is made with the model's guess); the weld table has ANGLE and ROOT GAP
+    columns, typed on the weld symbol's own window, printed in the table only, and the first angle or gap turns the table
+    on (rule 103); two lines of MATERIAL print 2.2 mm high.
+- Alternatives: keep the exploded caption (handbuilt-cad's owner: "the view labeling isn't needed"); refuse a save on a
+  missing size or a banned word (a note or a standard may give the size, and a word can be right: Checks only tells);
+  scale the views up on a larger sheet (the engineer picks the sheet scale; only a misfit changes it).
+- Not copied: handbuilt-cad's `sizes_ok` list and per-project word lists (BACKLOG).
+- Tests: `tests/test_exploded_views.py`, `tests/test_part_dimensions.py`, `tests/test_sheet_checks.py`,
+  `tests/test_title_template.py`, `tests/test_parts_list_up.py`, `tests/test_process_blocks.py`, `tests/test_weldment.py`. Pictures: `renders/2026-12-22-hb-0104/`. Checked in a
+  browser on FH-201 and FH-200; not yet in Fusion.
+- Reopen if: handbuilt-cad changes a rule; it changes there first.
+
+## ADR-216: sparkCAD's description drives the Fusion file (2026-12-22, Daniel in words; continues ADR-169, ADR-210)
+- Context: Daniel: "every file must have it's properties, filename, and description and PN updateable by the vault so everything can
+  sync. there needs to be checks for these." Before this, a description only went from Fusion to sparkCAD, at Save to vault, and a
+  part number or description Fusion refused to take (a shared part number, ADR-210) was a note, not a stop.
+- Decision:
+  - sparkCAD wins. On every SR Drawing click the add-in reads each item's description from sparkCAD in one call. Where a made
+    part with a vault number has another description in Fusion, the Rename window (ADR-169) offers sparkCAD's text, marked
+    "sparkCAD", and one approval writes the file name, part number and description: the same path as every rename.
+  - A linked part is written in its own design; the assembly's check names it and says so.
+  - Save to vault waits while a name or description differs from sparkCAD's, and while Fusion shows another number for a part
+    than the vault's (the message names the click that takes it out of the shared group). The older text can so never
+    overwrite the item.
+  - Part numbers already come from the vault only (ADR-072, ADR-207); the file name is always `<number> <description>` (ADR-090).
+  - No vault, not signed in or no answer: nothing is compared and the click goes on; Save to vault needs the vault anyway.
+- Only a sparkCAD that can edit a description drives: the add-in asks the server once per sign-in (a call that names no
+  item). An older sparkCAD took its text from the last save, so there the difference is a note in the editor and Save to
+  vault goes on and sends Fusion's text. The sparkCAD side is IAP 0274 (editable Description on the Data Card).
+- The file-name rule reads the hub file's own name. Seen in work Fusion 2026-12-22: after a rename the open design kept
+  its old name through minutes, a save and a reopen, so the rule failed again and the same rename was asked for again.
+- Limit: tried in work Fusion on scratch parts with a stand-in vault (2026-12-22): sparkCAD's text was offered and written to
+  number, description and file name. Not yet tried against a sparkCAD with 0274. The other properties (material, mass)
+  still go from Fusion to sparkCAD only.
+- Tests: `tests/test_vault_sync.py`.
+- Reopen if: engineers need to change a description from Fusion, or sparkCAD's item list gets too long for one call.
+
+## ADR-223: An SR Tools update no longer waits half a day for a drawing editor nobody is looking at (2026-12-22, Claude Code at the coordinator's word; amends ADR-159)
+- Context: the work PC's copy stood 39 changes behind `main` through two Fusion restarts. Read on that PC: the updater was
+  running and had downloaded the new version. It waited, as ADR-159 says, for every Python from the clone to end, and a
+  drawing editor opened at 10:48 was still running at 19:11 with no page open: it had changes that were not saved, which it
+  keeps for 12 hours. Nothing told anyone. An engineer who leaves an editor window open holds updates up for ever.
+- Decision:
+  - While a downloaded version waits only for the editor, the updater leaves a note the editor reads. An editor with no page
+    open then ends after ten minutes, not 12 hours. Changes that were not saved are first kept in a file beside the drawing
+    (`<drawing>.unsaved`); the drawing itself is untouched. The next time that drawing opens, they are back, shown as not saved.
+    Kept changes older than the saved drawing are dropped.
+  - An editor with its page open is never ended. When an update has waited three days, Fusion says so at start, once a day:
+    save, close the editor windows and Fusion, wait a minute, start again.
+  - Without a waiting update nothing changes: unsaved work is kept in memory for 12 hours as before.
+- Reaching a PC that is stuck now: the fix arrives like any update, the next time Fusion and the editor are all closed (or
+  `pull.cmd`). An editor of the old version that still runs keeps blocking until it ends by itself (12 hours after its page
+  closed) or its window is closed after saving.
+- Rejected: updating the files under a running editor (old program, new page files); ending an editor whose page is open.
+- Tests: `tests/test_self_update.py`, `tests/test_editor_ends.py`. Not tried on a PC yet.
+- Reopen if: engineers lose track of kept changes, or updates still lag by days.
+

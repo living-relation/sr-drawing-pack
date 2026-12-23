@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: b17c90d
-Updated: 2026-12-22 -- Claude Code: one question splits parts inside a file into linked files (ADR-214, works on a scratch assembly in Fusion, not yet on an imported one); more of handbuilt-cad's template (ADR-221); save-only lock (ADR-219)
+Updated: 2026-12-23 -- Claude Code: one question splits parts inside a file into linked files (ADR-214, works on a scratch assembly in Fusion, not yet on an imported one); handbuilt-cad 0104 to 0108 (ADR-222); updates do not wait for an idle editor (ADR-223)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -11,8 +11,8 @@ Updated: 2026-12-22 -- Claude Code: one question splits parts inside a file into
 - On main: sheet metal, part Dimensions and weldment drawings from the HB template (ADR-158, 160, 161), SR Tools updates itself
   when Fusion closes (ADR-159), Save to vault browses for files (ADR-162), the new editor screen (ADR-163), one template with HB (ADR-164).
 - Also on main: sharp details, one universal Part, engineer approval (ADR-165 to 169); a click opens the existing drawing (ADR-173);
-  arranging to made parts inside a file (ADR-177 to 185); own text, drawing-only revs (ADR-190, 191); a complete first assembly sheet, check out first (ADR-201 to 203); logo lock, balloons, kept numbers, process tolerances (ADR-204 to 208). Work branch: ADR-209 to 213, 217 to 219, 221.
-- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-221; SparkCAD system map (Build plan, Phase 1)
+  arranging to made parts inside a file (ADR-177 to 185); own text, drawing-only revs (ADR-190, 191); a complete first assembly sheet, check out first (ADR-201 to 203); logo lock, balloons, kept numbers, process tolerances (ADR-204 to 208). Work branch: ADR-209 to 213, 216 to 219, 221 to 223.
+- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-223; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
 - Status: NONE
@@ -24,7 +24,7 @@ Updated: 2026-12-22 -- Claude Code: one question splits parts inside a file into
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: generated
-- Latest_ADR: ADR-221 (more of handbuilt-cad's template), ADR-219 (only the save over a protected model is stopped), ADR-218 (handbuilt-cad's new drawing style)
+- Latest_ADR: ADR-223 (updates do not wait for an idle editor), ADR-222 (handbuilt-cad 0104, Checks and sheet size items), ADR-221 (more of handbuilt-cad's template)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 13546f8b1360
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8

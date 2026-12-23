@@ -1,5 +1,5 @@
 """What a process note says about how a part is made, and the tolerance values that follow from it (ADR-208, ADR-218; the
-table is handbuilt-cad DRAWING-RULES 58, its `dwg.PROCESSES` and `dwg.DEC_TOL`). Values and words change in handbuilt-cad
+table is handbuilt-cad DRAWING-RULES 58, its `dwg.PROCESSES` and `dwg.TOL_STD`). Values and words change in handbuilt-cad
 first, then here. annotate.py prints the block. Plain Python, no imports from this package."""
 import math
 import re
@@ -63,25 +63,31 @@ def is_soft(material):
     return bool(_SOFT.search(str(material or '')))
 
 
-# One simple block for every process (handbuilt-cad DRAWING-RULES 58, `dwg.DEC_TOL`; ADR-218): the inch values of the
-# .X, .XX and .XXX rows. Shop values for general manufacturing, so the block names no standard beside them.
-DEC_TOL = {
-    'generic': (.1, .01, .005),         # assemblies and anything that names no process
-    'mill': (.1, .01, .005), 'turn': (.1, .01, .005),
-    'router': (.1, .01, .005), 'laser': (.1, .01, .005), 'co2_laser': (.1, .01, .005), 'punch': (.1, .01, .005),
-    'pcb': (.1, .01, .008),             # routed board outline
-    'waterjet': (.1, .02, .010),
-    'press_brake': (.1, .02, .015),     # bend to edge, hole or bend
-    'mjf': (.1, .02, .010), 'sls': (.1, .02, .010), 'sla': (.1, .02, .010), 'printed': (.1, .02, .010),
-    'fdm': (.1, .02, .020),
-    'plasma': (.1, .03, .030),
-    'weldment': (.1, .06, .030),
+# One simple block for every process (handbuilt-cad DRAWING-RULES 58, `dwg.TOL_STD` and `dwg.TOL_CLASS`, 0108; ADR-222):
+# every row is a value read from a general-tolerance standard's own table, in mm, at three sizes of that table: X.XX /
+# .XXX = over 6 up to 30 mm (ISO 13920: 2 up to 30), X.X / .XX = over 30 up to 120 mm, X / .X = over 2000 up to 4000 mm.
+# The mm block prints the standard's values; the inch block prints them converted. The block names no standard.
+TOL_STD = {     # mm: (X, X.X, X.XX)
+    'ISO 2768-m': (2.0, 0.3, 0.2),      # ISO 2768-1 table 1, class m (medium)
+    'ISO 2768-c': (4.0, 0.8, 0.5),      # class c (coarse)
+    'ISO 2768-v': (8.0, 1.5, 1.0),      # class v (very coarse)
+    'ISO 13920-B': (6.0, 2.0, 1.0),     # ISO 13920 table 1, class B (welded constructions)
 }
-SOFT_MACHINED = (.1, .02, .010)         # machined plastic and wood hold looser than metal
-THICK_CUT = .015                        # a metal cut over .13 thick holds .XXX to this at best
+# The standard each process takes: the general, looser class with room for process variation. A tighter tolerance
+# goes beside its own dimension, never in the block.
+TOL_CLASS = {
+    'generic': 'ISO 2768-m',            # assemblies and anything that names no process
+    'mill': 'ISO 2768-m', 'turn': 'ISO 2768-m',
+    'router': 'ISO 2768-m', 'laser': 'ISO 2768-m', 'co2_laser': 'ISO 2768-m', 'punch': 'ISO 2768-m', 'pcb': 'ISO 2768-m',
+    'waterjet': 'ISO 2768-c', 'press_brake': 'ISO 2768-c',
+    'mjf': 'ISO 2768-c', 'sls': 'ISO 2768-c', 'sla': 'ISO 2768-c', 'printed': 'ISO 2768-c',
+    'fdm': 'ISO 2768-v', 'plasma': 'ISO 2768-v',
+    'weldment': 'ISO 13920-B',
+}
+SOFT_CLASS = 'ISO 2768-c'               # machined plastic and wood
+THICK_CUT_CLASS = 'ISO 2768-c'          # a metal cut over .13 thick (a router keeps its class at any thickness)
 THICK_CUT_KEYS = ('laser', 'co2_laser', 'punch', 'waterjet', 'plasma')      # a router keeps its own at any thickness
 THICK_LIMIT_MM = 0.13 * 25.4
-MM_ROW = {.005: 0.13, .008: 0.2, .01: 0.25, .015: 0.4, .02: 0.5, .03: 0.8, .06: 1.5}     # inch value: its mm value
 ANGLE_TOL_LONG = 2.0                    # sheet metal bends longer than 24 in
 # A wire is never short: plus only, by length; the last band is a percentage. (up to (in, mm), plus (in, mm)).
 HARNESS_LEN = (((12, 300), (1.0, 25)), ((60, 1500), (2.0, 50)), ((120, 3000), (4.0, 100)), ((300, 7500), (6.0, 150)),
@@ -89,24 +95,30 @@ HARNESS_LEN = (((12, 300), (1.0, 25)), ((60, 1500), (2.0, 50)), ((120, 3000), (4
 ENGRAVED = ('.020', '0.5')
 
 
-def dec_rows(note=None, material=None, t_mm=None):
-    """The (.X, .XX, .XXX) inch values for a process note: each named process's values, the loosest of each row when
-    it names several; none named: the generic ones. Machined plastic or wood is looser; a metal cut over .13 thick
-    holds .XXX to .015 at best; the .XX row is never tighter than the .XXX row."""
-    named = [k for k in keys(note) if k in DEC_TOL]
-    rows = [DEC_TOL[k] for k in named] or [DEC_TOL['generic']]
+def tol_classes(note=None, material=None, t_mm=None):
+    """The standards a process note's block is read from, in TOL_STD order: one per named process (none named: the
+    generic one), ISO 2768-c added for machined plastic or wood and for a metal cut over .13 thick."""
+    named = [k for k in keys(note) if k in TOL_CLASS]
+    cls = {TOL_CLASS[k] for k in named} or {TOL_CLASS['generic']}
     if is_soft(material) and kind(note) in ('machined', 'generic', ''):
-        rows.append(SOFT_MACHINED)
-    out = [max(r[i] for r in rows) for i in range(3)]
+        cls.add(SOFT_CLASS)
     if t_mm is not None and t_mm > THICK_LIMIT_MM + 1e-9 and any(k in THICK_CUT_KEYS for k in named):
-        out[2] = max(out[2], THICK_CUT)
-    out[1] = max(out[1], math.ceil(round(out[2] * 100, 6)) / 100.0)
-    return tuple(out)
+        cls.add(THICK_CUT_CLASS)
+    return tuple(c for c in TOL_STD if c in cls)
 
 
-def mm_value(inch_value):
-    """The mm value a metric block prints for an inch row's value."""
-    return MM_ROW.get(round(inch_value, 3), round(inch_value * 25.4, 2))
+def mm_rows(note=None, material=None, t_mm=None):
+    """The mm block's (X, X.X, X.XX) values: the standard's own; several standards: the loosest of each row, so no
+    step is held tighter than it can make."""
+    rows = [TOL_STD[c] for c in tol_classes(note, material, t_mm)]
+    return tuple(max(r[i] for r in rows) for i in range(3))
+
+
+def dec_rows(note=None, material=None, t_mm=None):
+    """The inch block's (.X, .XX, .XXX) values: the mm rows converted and rounded (half up) to 1, 2 and 3 decimals,
+    so both blocks allow the same amount per row."""
+    return tuple(math.floor(v / 25.4 * 10 ** d + 0.5 + 1e-9) / 10 ** d
+                 for v, d in zip(mm_rows(note, material, t_mm), (1, 2, 3)))
 
 
 def harness_rows(inch):

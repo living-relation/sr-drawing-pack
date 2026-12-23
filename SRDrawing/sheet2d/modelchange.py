@@ -111,9 +111,9 @@ def update_views(doc, step, workers=None, features=None):
         if features is None:
             from vieweng.features3d import model_features
             features = model_features(step)
-        from vieweng.holes import round_faces_of
+        from vieweng.holes import round_faces_of, step_faces_of
         from .tapped import with_threads
-        partdims.build(doc, with_threads(features, doc.properties), round_faces_of(step))
+        partdims.build(doc, with_threads(features, doc.properties), round_faces_of(step), steps=step_faces_of(step))
     from . import weldment
     if weldment.data_of(doc.properties) is not None:      # ADR-161: new lengths and cut angles
         from vieweng.cutlist import cuts_of

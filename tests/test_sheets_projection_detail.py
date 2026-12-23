@@ -102,7 +102,7 @@ def test_all_sheets_share_one_size():
     with pytest.raises(ValueError):
         _go(doc, 'add_sheet', id='s3', size='D')
     doc, out = _go(doc, 'set_sheet_size', size='D')
-    assert out == {'size': 'D', 'sheets': ['s1', 's2']}
+    assert out == {'size': 'D', 'sheets': ['s1', 's2'], 'problems': []}
     assert [s['size'] for s in doc['sheets']] == ['D', 'D']
     doc, info = _go(doc, 'add_sheet', id='s3')
     assert info['size'] == 'D'

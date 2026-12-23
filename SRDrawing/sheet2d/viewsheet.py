@@ -593,6 +593,45 @@ def parts_list_room(components, draft=1, revlog=None):
     return parts_list_rect(drawing, drawing.sheets[0])
 
 
+def sheet_room(doc, sheet):
+    """(region, rev table rectangle) of a sheet at its own size: the room for views inside the border and above the
+    title and tolerance blocks, as REGION is for size B (ADR-221)."""
+    from .model import _sheet_wh
+    wide, high = _sheet_wh(doc, sheet)
+    return (REGION[0], REGION[1], wide - 16.0, high - 16.0), revlog_rect(doc.revlog, wide - 10.0, high - 10.0)
+
+
+def fit_sheet(doc, sheet_id=None):
+    """Lay out a sheet's generated views again after its size changed. When they no longer fit at their scales, the
+    sheet takes the largest standard scale at which they do, every view moving the same number of steps (ADR-209).
+    Returns the problems left."""
+    from . import family
+    from .annotate import scale_value
+    from .model import projection_of, sheet_scale
+    problems = relayout(doc, sheet_id)
+    sheet = next(sh for sh in doc.sheets if sheet_id in (None, sh.get('id')))
+    if not problems:
+        return problems
+    views = {}
+    for el in sheet.get('elements') or []:
+        geom = view_geometry(el.get('geom')) if el.get('type') == 'view' else None
+        if geom and geom.get('name') in VIEW_NAMES:
+            views[geom['name']] = (el, geom['extent'])
+    if not all(n in views for n in ('front', 'top', 'right')):
+        return problems
+    region, rev = sheet_room(doc, sheet)
+    try:
+        (value, label), tri = auto_scales({n: v[1] for n, v in views.items()}, rev, region,
+                                          projection=projection_of(doc), keep=parts_list_rect(doc, sheet))
+    except ValueError:
+        return problems
+    if value < (scale_value(sheet_scale(doc, sheet)) or 1.0) - 1e-12:
+        family.set_sheet_scale(doc, sheet, label)
+    if tri and 'trimetric' in views:            # the pictorial view takes the largest scale that still has a place
+        views['trimetric'][0]['scale'] = None if abs(tri[0] - value) < 1e-12 else tri[1]
+    return relayout(doc, sheet.get('id'))
+
+
 def relayout(doc, sheet_id=None):
     """Lay out the generated views of one sheet again at their current scales.
 
@@ -619,7 +658,8 @@ def relayout(doc, sheet_id=None):
     if not all(n in els for n in ('front', 'top', 'right')):
         return []
     from .model import projection_of
-    plan = arrange(extents, scales, sheet_value, revlog_rect(doc.revlog), projection=projection_of(doc),
+    region, rev = sheet_room(doc, sheet)
+    plan = arrange(extents, scales, sheet_value, rev, region, projection=projection_of(doc),
                    keep=parts_list_rect(doc, sheet))
     for name, (x, y, w, h) in plan['frames'].items():
         el = els[name]
