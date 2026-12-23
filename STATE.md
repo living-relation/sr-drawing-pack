@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: b17c90d
-Updated: 2026-12-22 -- Claude Code: a material changed on sparkCAD's Data Card is set in the Fusion part on one approval (ADR-224, stand-in tests only; needs IAP 0278); before: updates do not wait for an idle editor (ADR-223)
+Updated: 2026-12-22 -- Claude Code: a material changed on sparkCAD's Data Card is set in the Fusion part on one approval (ADR-224, stand-in tests only; needs IAP 0278); before: handbuilt-cad 0104 to 0108 (ADR-222), updates do not wait for an idle editor (ADR-223)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),

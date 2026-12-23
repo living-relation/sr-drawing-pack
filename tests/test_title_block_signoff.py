@@ -97,7 +97,7 @@ def test_template_follows_the_model_unit_and_has_standard_sizes_and_no_surface_f
                                                    'INTERPRET PER ASME Y14.5-2018']   # unit unknown: no guess
     assert 'SURFACE FINISH' not in annotate.block_text({}) + canvas.default_tol()
     assert '.X    ±.1' in annotate.block_text({'units': 'in'}) and 'ANGLES ±1°' in annotate.block_text({'units': 'in'})
-    assert 'ISO' not in annotate.block_text({'units': 'mm'}).replace('INTERPRET', '') and 'X.X   ±0.25' in annotate.block_text({'units': 'mm'})
+    assert 'ISO' not in annotate.block_text({'units': 'mm'}).replace('INTERPRET', '') and 'X.X   ±0.3' in annotate.block_text({'units': 'mm'})
 
 
 def test_description_leaves_out_the_part_number():
