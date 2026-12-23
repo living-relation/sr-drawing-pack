@@ -2,7 +2,7 @@
 Repo: sr-tools
 Branch: claude/project-thread-suylj3
 Last_Verified_SHA: 1c8b2ce
-Updated: 2026-12-23 -- Claude Code: small faults from the second look in work Fusion: names window, number kind, time stamp
+Updated: 2026-12-23 -- Claude Code: small faults from the second look in work Fusion: names window, number kind, time stamp, a small tapped hole keeps its circle on paper
 
 ## Current Goal
 - Objective: the drawing engine's new thread symbols and flat bar sheets are right on parts Fusion itself made, in sections too.
@@ -13,7 +13,7 @@ Updated: 2026-12-23 -- Claude Code: small faults from the second look in work Fu
 - Detail: none
 
 ## Next Single Step
-- [NEXT] Merge once the v0.2.2 batch is in main; then look at the names window in work Fusion.
+- [NEXT] Merge when green (v0.2.2 is in main); then look at the names window and a small cut thread at 1:4 in work Fusion.
 
 ## Pointers
 - Branch_States: none
