@@ -262,6 +262,32 @@ def test_a_slanted_through_thread_shows_two_clean_ovals(tmp_path):
     assert near and max(math.hypot((p[0] - cu) / a, (p[1] - cv) / b) for p in near) < 1.05
 
 
+def test_a_plain_hole_in_front_of_a_tapped_one_gets_no_thread_circle(tmp_path):
+    """A channel with its lower plate tapped and a plain hole of the bore's size in line above it: the rim seen from above is
+    the plain one's, from below the tapped one's."""
+    pytest.importorskip('OCP')
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+    import thread_parts as tp
+    from vieweng.features3d import model_features
+    shape = BRepAlgoAPI_Cut(BRepPrimAPI_MakeBox(40.0, 30.0, 40.0).Shape(),
+                            BRepPrimAPI_MakeBox(gp_Pnt(-1, -1, 10), gp_Pnt(35, 31, 30)).Shape()).Shape()
+    for x, z, depth, r in ((10, -1, 42, 2.5), (25, -1, 12, 2.5), (25, 29, 12, 3.3)):    # in line; tapped under a clearance hole
+        shape = BRepAlgoAPI_Cut(shape, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(x, 10, z), gp_Dir(0, 0, 1)), r, depth).Shape()).Shape()
+    step = str(tmp_path / 'channel.step')
+    tp.write_step(step, [(shape, 'channel')])
+    features = model_features(step)
+    props = {'tapped': [_tap(None, (10, 10, 0), (10, 10, 10)), _tap(None, (25, 10, 0), (25, 10, 10))]}
+    tapsymbol.mark_open(props, features)
+    assert props['tapped_behind'] == [[10, 10, 10]]
+
+    def seen(basis):
+        rims = [{'kind': 'circle', 'c': (x * basis[1][0], 10.0), 'r': 2.5, 'style': 'vis'} for x in (10, 25)]
+        return sorted(abs(line['c'][0]) for line in tapsymbol.symbols({'lines': rims}, basis, props))
+    assert seen(TOP) == [25.0] and seen(BOTTOM) == [10.0, 25.0]
+
+
 def _section_at(y):
     return {'planes': [((0.0, float(y), 0.0), None, None)], 'along': None, 'pct': 0}
 
