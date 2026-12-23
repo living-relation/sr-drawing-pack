@@ -129,13 +129,24 @@ def hidden_dims(doc):
 NAMING_WORDS = ('COIL', 'WIRE', 'WIRES', 'LUG', 'LUGS', 'CABLE', 'CABLES', 'STRAP', 'STRAPS', 'RELAY', 'RELAYS', 'FUSE',
                 'FUSES', 'BLADE', 'BLADES', 'GND', 'GROUND', 'POS', 'NEG', 'BUSBAR', 'BUS BAR', 'HARNESS', 'TERMINAL',
                 'TERMINALS', 'CONTACT FACE', 'CONTACT FACES', 'MATING PART', 'MATING PARTS', 'BY FITTING')
-_NAMING = re.compile(r'(?<![A-Za-z0-9])(%s)(?![A-Za-z0-9])' % '|'.join(sorted(NAMING_WORDS, key=len, reverse=True)), re.I)
 
 
-def naming_words(text):
-    """The words of NAMING_WORDS in a text, whole words, each once, as written in the list."""
+def naming_list(local=None):
+    """NAMING_WORDS with the words this PC's local.toml adds and without the ones it allows, under handbuilt-cad's own names:
+    [drawing] naming_words_add and naming_words_ok, each a list (ADR-234)."""
+    from sheet2d.settings import read_local
+    own = (read_local() if local is None else local).get('drawing') or {}
+    add, ok = ([' '.join(str(w).upper().split()) for w in own.get('naming_words_' + k) or []] for k in ('add', 'ok'))
+    return [w for w in dict.fromkeys(NAMING_WORDS + tuple(add)) if w and w not in ok]
+
+
+def naming_words(text, words=NAMING_WORDS):
+    """The `words` in a text, whole words, each once, as written in the list."""
+    if not words:
+        return []
     out = []
-    for hit in _NAMING.findall(' '.join(str(text or '').split())):
+    find = r'(?<![A-Za-z0-9])(%s)(?![A-Za-z0-9])' % '|'.join(re.escape(w) for w in sorted(words, key=len, reverse=True))
+    for hit in re.findall(find, ' '.join(str(text or '').split()), re.I):
         if hit.upper() not in out:
             out.append(hit.upper())
     return out
@@ -153,7 +164,7 @@ def _own_words(doc, sheet, el):
         return ' '.join(str(el.get(k) or '') for k in TEXT_FIELDS)
     if kind == 'view':
         return el.get('label') or ''
-    if kind == 'part_dimensions':
+    if kind == 'part_dims':
         return ' '.join(str(e.get('name') or '') for e in el.get('edits') or [])
     return ''
 
@@ -164,14 +175,14 @@ def naming_checks(doc):
     if doc.bom:
         return []
     tail = ': name a feature by its shape (SLOT, NOTCH, TAB), not by what goes in it'
-    out = []
+    out, listed = [], naming_list()
     for note in doc.notes:
-        words = naming_words(note.get('text'))
+        words = naming_words(note.get('text'), listed)
         if words:
             out.append((None, None, 'Note "%s" says %s%s' % (_short(note.get('text')), ', '.join(words), tail)))
     for sheet in doc.sheets:
         for el in sheet.get('elements') or []:
-            words = naming_words(_own_words(doc, sheet, el))
+            words = naming_words(_own_words(doc, sheet, el), listed)
             if words:
                 out.append((sheet, el, '%s says %s%s' % (_name(doc, sheet, el) or 'A label', ', '.join(words), tail)))
     return out
@@ -182,6 +193,10 @@ def sheet_checks(ses):
     from .agent import _boxes
     doc = DrawingDocument.from_dict(ses.doc)
     out = no_number(doc) + _no_balloon(doc) + _typed_fasteners(doc)
+    from sheet2d.partdims import SHEET, face_checks
+    for text, sheet, view in face_checks(doc):
+        out.append({'text': text[:1].upper() + text[1:], 'sheet': sheet['id'] if sheet else SHEET,
+                    'id': view['id'] if view else None, 'kind': 'view'})
     hidden = {el['id'] for _s, el in hidden_dims(doc)}
     from sheet2d.autodims import crossing_overalls
     crossing = {el['id'] for _s, el in crossing_overalls(doc)}

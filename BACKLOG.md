@@ -282,7 +282,7 @@
   - Pick: pull in the first three (rules text, lock script, skill), leave the rest.
 - [closed 2026-12-22, ADR-182] 2026-12-22 (Later): a balloon's leader can cross its view's SCALE text (live tube frame, item 5). The balloon keeps clear of the text, its leader does not.
 - 2026-12-22 (Later): tolerance blocks for routed sheet, molded parts, soft goods and cables. They print the machined block today; they need a cited standard or Daniel's numbers, and start in handbuilt-cad.
-- 2026-12-22 (Later): the text of a short vertical dimension (.250 on a thin plate, sheet 1) sits on its own dimension line.
+- [closed 2026-12-23, already so since ADR-218: the text sits 1 mm clear of its line at every length tried] 2026-12-22 (Later): the text of a short vertical dimension (.250 on a thin plate, sheet 1) sits on its own dimension line.
 - 2026-12-22 (ADR-172, Later): a cosmetic tapped hole has its callout but no thread symbol (the thin 3/4 circle) in the views; a cut one has it.
 - 2026-12-22 (ADR-172, Later): the end view of a hole with a cut (modeled) thread shows a stray piece of arc below the hole.
 - 2026-12-22 (Later): handbuilt-cad 0082 (rule 13c) can put an assembly's front, top and right size views on the first BOM sheet, larger, leaving sheet 1 to the trimetric. Optional there, off by default; copy the option here.
@@ -291,7 +291,7 @@
 - 2026-12-22 (release gate, ADR-187): on the first real second PC, watch what a scratch profile cannot show: the platform admin hands out `vault.json` and an Engineer login; the Git installer without administrator rights; antivirus or the company network stopping the first-time download; the add-in dialog's wording in that Fusion and the three other add-ins appearing by themselves; one full drawing saved to the vault; an update applied after Fusion closes.
 - 2026-12-22 (ADR-191, Later): saved explode states are planned on one STEP export; after SR Drawing reads the same model again they count as made on an older model until they are planned again.
 - [closed 2026-12-22, ADR-221] 2026-12-22 (Later): handbuilt-cad 0083 (rule 103) can put a weld table on a weldment drawing: W1, W2 in each symbol's tail, equal welds in one row, groove angle and root gap in the table only. Optional there, off by default; copy the option here.
-- 2026-12-22 (Later, ADR-188): a detail added after balloons are already on a view can put its dashed circle on one of them. Balloons added after the detail keep clear of it.
+- [built 2026-12-23, ADR-234: the balloon moves] 2026-12-22 (Later, ADR-188): a detail added after balloons are already on a view can put its dashed circle on one of them. Balloons added after the detail keep clear of it.
 - [closed 2026-12-22, ADR-222: handbuilt-cad's rule copied, a long MATERIAL breaks at a space onto two lines] 2026-12-22 (Later, for handbuilt-cad, which leads the template): a long material name (`HP 3D HR CB PA 12 (with HP Jet Fusion 580 Color 3D Printer)`) prints about 1 mm high in the title block. Let it take two lines.
 - 2026-12-22 (Later, for handbuilt-cad): a balloon with a three-digit item number is larger than the rest.
 - [closed 2026-12-22, ADR-221] 2026-12-22 (Next, handbuilt-cad 0085): hole tables get a SIZE column with each hole's full callout (rule 52). Here the sizes print under the table; widen the table and its layout.
@@ -317,8 +317,8 @@
 - [built 2026-12-23, ADR-228: they keep their corner] 2026-12-22 (Later, ADR-222): after a sheet size change the generated views are laid out again, but free tables, notes and views the engineer added stay where they were; Checks lists what sits off the frame. On size A a parts list leaves little room: balloons crowd.
 - [closed 2026-12-22, ADR-222: both columns built] 2026-12-22 (Later, ADR-221): the weld table has no ANGLE and ROOT GAP columns: weld symbols here carry no groove angle or root gap yet (handbuilt-cad rule 103 has both, in the table only).
 
-- 2026-12-22 (Later, ADR-222): the missing-size check reads flat faces from the model file; say which view to add the size in, and let the engineer mark a face as given by a note (handbuilt-cad `sizes_ok`).
-- 2026-12-22 (Later, ADR-222): the naming word list is fixed in code; handbuilt-cad lets a project add or allow words.
+- [built 2026-12-23, ADR-234: a depth written in a note counts, no mark to tick] 2026-12-22 (Later, ADR-222): the missing-size check reads flat faces from the model file; say which view to add the size in, and let the engineer mark a face as given by a note (handbuilt-cad `sizes_ok`).
+- [built 2026-12-23, ADR-234: `local.toml`, per PC] 2026-12-22 (Later, ADR-222): the naming word list is fixed in code; handbuilt-cad lets a project add or allow words.
 - 2026-12-23 (ADR-214, Later): a split tried again after a save that only finished late makes a second Fusion file of the same name in the folder; look for the first one and link that instead.
 - 2026-12-23 (ADR-214, Next): try the split's question box at a real SR Drawing click in work Fusion once this code is installed there.
 - 2026-12-23 (ADR-214, Later): an imported STEP's one-part wrapper "NAME (1)" becomes a file of its own beside the part; fold the wrapper away instead of saving it.

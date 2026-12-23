@@ -4270,3 +4270,34 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   tried in Fusion.
 - Tests: `tests/test_parts_list_up.py`. Pictures: `renders/2026-12-23-sheet-size/*-A-sheet2.png`.
 - Reopen if: Daniel wants the view to grow on a larger sheet.
+
+## ADR-234: Checks says where a missing size goes, a new detail moves balloons out of its way, and a project's own naming words (2026-12-23; continues ADR-222, ADR-188)
+- Status: accepted. Three BACKLOG items; handbuilt-cad's rules 50b and 105 are copied, none is new.
+- Decision:
+  - **Missing size:** the line names the view that shows the face with a solid line (the Dimensions sheet's own views
+    first, then the longest line), and a click selects it. When no view does, it asks for a section or a detail.
+  - **A size in a note counts:** a distance with DEEP, THICK, THK, DP, HIGH or TALL behind it, in a note or in a
+    dimension's or callout's own text, clears the face that lies that far from a face with a size. A distance that fits
+    two open faces clears neither.
+  - **New detail:** a balloon bubble that the new circle or its letter lands on goes to the nearest free place; its leader
+    tip and part stay. Same undo step as the detail. With no free place it stays.
+  - **Naming words:** `local.toml` `[drawing]` takes `naming_words_add` and `naming_words_ok`, handbuilt-cad's names. The
+    names given to distances on the Dimensions sheet are now read too; a wrong type name skipped them.
+- Alternatives: a "given by a note" mark on each line (handbuilt-cad's `sizes_ok`): a new control, and a tick can be wrong
+  while the note is missing. Moving the detail's circle: the engineer drew it there.
+- Limits: `local.toml` is per PC, and there is no screen for it. Not tried in Fusion.
+- Tests: `tests/test_part_dimensions.py`, `tests/test_part_balloons.py`, `tests/test_sheet_checks.py`. Pictures:
+  `renders/2026-12-23-missing-size/`.
+- Reopen if: engineers write depths in words the check does not know.
+
+## ADR-235: A graphics window that does not open is an error, never a wrong view (2026-12-23)
+- Status: accepted. Found when one engine test failed only beside other jobs.
+- Context: when VTK cannot open its window it writes a log line and hands back an empty depth picture. The engine took
+  that as real: a block's solid outline came out dashed, with no message (40 of 180 windows in a stress run, all of
+  them the fallback window with no graphics).
+- Decision: after each depth picture the engine asks whether the window opened. If not, the view is not drawn and the
+  message says so.
+- Cause in the cloud: `xvfb` restarts its screen when the last window closes, and the next window can miss it. With
+  `-noreset`: 180 of 180 good. `AGENTS.md` has the command.
+- Limits: not seen on Windows, where it would take a graphics driver that refuses a window.
+- Tests: `tests/test_offscreen_window.py`.

@@ -92,3 +92,27 @@ def test_a_part_drawing_lists_text_that_names_what_goes_in_a_feature():
     assert len(hit) == 1 and hit[0]['id'] == 'd1' and hit[0]['text'].endswith('not by what goes in it')
     ses.doc['bom'] = [{'key': 'k1', 'item': 1, 'qty': 1, 'pn': 'P-1', 'desc': 'CABLE CLAMP'}]      # an assembly may name them
     assert not [c for c in ses.scene()['sheet_checks'] if 'says' in c['text']]
+
+
+def test_the_naming_list_takes_a_projects_own_words(monkeypatch):
+    """handbuilt-cad rule 105's local.toml names: naming_words_add adds, naming_words_ok allows (ADR-234)."""
+    from drawing_editor.sheetchecks import NAMING_WORDS, naming_list, naming_words
+    from sheet2d import settings
+    from sheet2d.commands import execute
+    assert naming_list({}) == list(NAMING_WORDS)
+    own = {'drawing': {'naming_words_add': ['spool pin'], 'naming_words_ok': ['Strap']}}
+    words = naming_list(own)
+    assert naming_words('STRAP SLOT, SPOOL  PIN HOLE, CABLE', words) == ['SPOOL PIN', 'CABLE']
+    ses = _session([('v_front', 40, 120, 60, 40)])
+    ses.doc = execute(ses.doc, 'add_note', {'text': 'STRAP SLOT'})['document']
+    assert [c for c in ses.scene()['sheet_checks'] if 'says STRAP' in c['text']]
+    monkeypatch.setattr(settings, 'read_local', lambda *a: own)
+    assert not [c for c in ses.scene()['sheet_checks'] if 'says' in c['text']]
+
+
+def test_the_names_given_to_distances_are_read_too():
+    from sheet2d.model import DrawingDocument
+    from drawing_editor.sheetchecks import naming_checks
+    doc = DrawingDocument.from_dict({'sheets': [{'id': 'dims', 'elements': [
+        {'id': 'pd_front', 'type': 'part_dims', 'view': 'v', 'edits': [{'axis': 'u', 'at': 5.0, 'name': 'WIRE SLOT'}]}]}]})
+    assert [t for _s, _e, t in naming_checks(doc) if 'says WIRE:' in t]

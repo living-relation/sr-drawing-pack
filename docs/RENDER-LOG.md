@@ -27,6 +27,16 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-23 · FH-201, FH-200, AOI · missing size names its view, a new detail moves a balloon (ADR-234)
+- Folder: `2026-12-23-missing-size/`
+- Input: FH-201 (part) and FH-200 (9 items) STEP files in the editor, Chromium; the AOI enclosure by script, front view with
+  five balloons. A detail circle was drawn through a balloon on purpose. Machine: cloud container. Before: this branch at ADR-231.
+- Result: FH-201's two open faces: one is sent to the front view on sheet 2 and a click selects it, the other says no view shows
+  it with a solid line. FH-200: balloon 3 moves clear of circle A, its leader still on the same part. AOI: two balloons
+  of five move clear in 1.8 s.
+- Not tried in Fusion.
+- Pictures: `FH-201-checks-before.png`, `FH-201-checks-after.png`, `FH-200-detail-before.png`, `FH-200-detail-after.png`
+
 ## 2026-12-23 · FH-201, FH-200, AOI, sheet metal sample · sheet size change, flat pattern SIZE column (ADR-228, ADR-229)
 - Folder: `2026-12-23-sheet-size/`
 - Input: FH-201, FH-200 and the AOI enclosure STEP files, each with two notes added near the top corners, then size B to

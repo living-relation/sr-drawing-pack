@@ -421,7 +421,31 @@ class Session(object):
         from sheet2d.layoutcheck import clear_of_blocks
         dx, dy = clear_of_blocks(DrawingDocument.from_dict(doc), el)
         el['x'], el['y'] = round(float(el['x']) + dx, 4), round(float(el['y']) + dy, 4)
-        return doc, {'id': el['id'], 'letter': el['letter'], 'scale': scale}
+        moved = self._balloons_off_mark(doc, psheet['id'], el)
+        return doc, {'id': el['id'], 'letter': el['letter'], 'scale': scale, 'balloons_moved': moved}
+
+    def _balloons_off_mark(self, doc, sheet_id, detail):
+        """Balloons already on the sheet that the new detail's circle or letter lands on go to the nearest free place, their
+        leader tips stay (ADR-234). One with no free place stays. Returns the ids moved."""
+        from sheet2d.canvas import balloon_radius
+        from sheet2d.model import item_of
+        from sheet2d.partpick import balloon_tip, on_detail_mark
+        sheet = next(s for s in doc['sheets'] if s['id'] == sheet_id)
+        moved = []
+        for b in [e for e in sheet['elements'] if e.get('type') == 'balloon']:
+            d = DrawingDocument.from_dict(doc)
+            radius = balloon_radius(item_of(d, b.get('bom_key')) or '')
+            if not on_detail_mark([detail], float(b['x']), float(b['y']), radius):
+                continue
+            view = next((e for e in sheet['elements'] if e.get('id') == (b.get('view') or detail['parent'])), None)
+            if view is None:
+                continue
+            x, y = balloon_tip(d, b)
+            bx, by = self._bubble_spot(doc, sheet_id, view, x, y, radius, skip=b['id'])
+            if not on_detail_mark([detail], bx, by, radius):
+                b['x'], b['y'] = round(bx, 4), round(by, 4)
+                moved.append(b['id'])
+        return moved
 
     def _set_detail(self, doc, a):
         """set_detail: a detail view's scale; its frame keeps its centre and its circle on the parent."""
@@ -707,30 +731,33 @@ class Session(object):
         if a.get('bx') is not None and a.get('by') is not None:
             bx, by = float(a['bx']), float(a['by'])
         else:
-            # The bubble goes out past the drawing, clear of the parts and the other balloons.
-            from sheet2d.partpick import bubble_spot
-            from sheet2d.model import item_of
-            taken = [((float(e['x']), float(e['y'])), e) for s in self.doc['sheets'] for e in s.get('elements') or []
-                     if e.get('type') == 'balloon' and s.get('id') == got['sheet']]
-            from sheet2d.commands import _balloon_blockers
-            from sheet2d.model import size_of
-            d = DrawingDocument.from_dict(self.doc)
-            sheet = next(s for s in d.sheets if s.get('id') == got['sheet'])
-            frames = [(float(e['x']), float(e['y']), float(e['x']) + float(e['w']), float(e['y']) + float(e['h']))
-                      for e in sheet.get('elements') or [] if e.get('type') == 'view']
-            blocked = [r for r in _balloon_blockers(d, sheet, None) if r not in frames]   # views are not blockers
-            spec = size_of(d, sheet.get('size') or 'B')
-            bounds = (10.0, 10.0, float(spec['width']) - 10.0, float(spec['height']) - 10.0)
             from sheet2d.canvas import balloon_radius
-            radius = balloon_radius(got['item'] or '')
-            taken = [(tx, ty, balloon_radius(item_of(d, e.get('bom_key')) or '')) for (tx, ty), e in taken]
-            bx, by = bubble_spot(self.step, d, el, x, y, radius=radius, taken=taken, blocked=blocked, bounds=bounds)
+            bx, by = self._bubble_spot(self.doc, got['sheet'], el, x, y, balloon_radius(got['item'] or ''))
         args = {'sheet': got['sheet'], 'bom_key': got['bom_key'], 'view': a['view'],
                 'x': bx, 'y': by, 'ax': x, 'ay': y, 'link': link}
         if a.get('id'):             # its leader was put on another part: the number follows, as in SOLIDWORKS
             args['id'] = a['id']
         made = self._engine('place_balloon', args)
         return dict(made, name=got['name'])
+
+    def _bubble_spot(self, doc, sheet_id, el, x, y, radius, skip=None):
+        """Where a bubble goes for a leader tip at (x, y) on view `el`: out past the drawing, clear of the parts and the
+        other balloons. skip: the balloon being moved, which is not in its own way."""
+        from sheet2d.canvas import balloon_radius
+        from sheet2d.commands import _balloon_blockers
+        from sheet2d.model import item_of, size_of
+        from sheet2d.partpick import bubble_spot
+        d = DrawingDocument.from_dict(doc)
+        sheet = next(s for s in d.sheets if s.get('id') == sheet_id)
+        sheet['elements'] = [e for e in sheet.get('elements') or [] if skip is None or e.get('id') != skip]
+        taken = [(float(e['x']), float(e['y']), balloon_radius(item_of(d, e.get('bom_key')) or ''))
+                 for e in sheet['elements'] if e.get('type') == 'balloon']
+        frames = [(float(e['x']), float(e['y']), float(e['x']) + float(e['w']), float(e['y']) + float(e['h']))
+                  for e in sheet['elements'] if e.get('type') == 'view']
+        blocked = [r for r in _balloon_blockers(d, sheet, None) if r not in frames]   # views are not blockers
+        spec = size_of(d, sheet.get('size') or 'B')
+        bounds = (10.0, 10.0, float(spec['width']) - 10.0, float(spec['height']) - 10.0)
+        return bubble_spot(self.step, d, el, x, y, radius=radius, taken=taken, blocked=blocked, bounds=bounds)
 
     # ---- commands ----
     def command(self, name, args=None):
@@ -1551,13 +1578,13 @@ class Session(object):
         return out
 
     def part_checks(self):
-        """What a part's own sheets leave open, for the Checks tab (ADR-160, ADR-221, ADR-222): holes with no callout, a
-        face with no size, the process question. They only tell: no save is stopped by them. A colon would read as a
-        part's name in the Checks list."""
+        """What a part's own sheets leave open, for the Checks tab (ADR-160, ADR-221): holes with no callout, the process
+        question. They only tell: no save is stopped by them. A colon would read as a part's name in the Checks list. A
+        face with no size is in sheet_checks, with the view a click selects (ADR-234)."""
         from sheet2d.model import PROCESS_OPEN, process_open
         from sheet2d.partdims import warnings as part_warnings
         drawing = DrawingDocument.from_dict(self.doc)
-        said = ([PROCESS_OPEN] if process_open(drawing.properties) else []) + part_warnings(drawing)
+        said = ([PROCESS_OPEN] if process_open(drawing.properties) else []) + part_warnings(drawing, faces=False)
         return [t[:1].upper() + t[1:].replace(': ', '; ') for t in said]
 
     def _update_views(self):
