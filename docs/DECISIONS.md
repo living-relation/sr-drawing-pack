@@ -4743,3 +4743,32 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   here, takes a Spark number and is offered a name.
 - Tests: `tests/test_no_blank_numbers.py`, `tests/test_bom_numbers.py`.
 - Reopen if: another program's STEP files bring a stand-in number of their own.
+
+## ADR-264: A drawing made by an older version says so and offers Update views (2026-12-23, Claude Code; follows ADR-197 and ADR-256)
+- Context: ADR-256 fixed overall sizes that came out too large on parts with tilted holes. A drawing keeps its own lines, so one made before the
+  fix kept the wrong size, and nothing said it: Update views showed up only when the model had changed.
+- Decision:
+  - Every view in a drawing file carries a number for the rules that drew it. A file from before this has none and counts as older.
+  - The editor's yellow bar then says "Drawn by an older version: an overall size can be wrong" with Update views, and Checks opens by itself.
+    Without the model at hand Checks says to click SR Drawing in Fusion first.
+  - Update views draws the views again and keeps notes and sizes on their edges, as for a changed model. Undo brings the old lines back.
+  - The number goes up only when views come out with other sizes or lines, not with every release.
+- Shown on every older drawing, not only on parts with tilted holes: the drawing file does not say which holes are tilted.
+- Rejected: updating without asking (it changes a sheet someone may have approved).
+- Tests: `tests/test_old_views.py`. Picture: `renders/2026-12-23-older-drawings/update-views-before-after.png`. Not tried in Fusion.
+- Reopen if: engineers see the bar on drawings where it never matters.
+
+## ADR-265: Round edges at a slant are smooth, closed and at their true size (2026-12-23, Claude Code; follows ADR-083 and ADR-194)
+- Context: on the fuel hanger's screws the rear head rim showed corners and stopped short of the head's side lines. Measuring it turned up more: a
+  circle turned less than 23 degrees was drawn as a circle of the mean size, and one seen nearly edge-on (from 85.5 degrees) as a flat line. On a
+  20 mm round that was up to 0.7 mm off.
+- Decision:
+  - A turned circle is drawn as its true oval from 2 degrees on, down to a line only when it is truly edge-on.
+  - A partly seen oval gets a point every 2 degrees, not every 5.
+  - Where a round body turns away from the viewer, its own side no longer hides the rim. A hole's far rim stays hidden there, since its plate really
+    is in front.
+- Checked on the 85 parts of the fuel hanger and the AOI: overall sizes the same within 0.01 mm. A made-up round at 13 tilts: rims within 0.08 mm of
+  the model, the worst where a thin sliver of the rear rim shows.
+- Existing drawings: they get it with Update views (ADR-264).
+- Tests: `tests/test_round_rims.py`. Picture: `renders/2026-12-23-older-drawings/screw-head-before-after.png`. Not tried in Fusion.
+- Reopen if: a drawing needs a slightly turned hole called out as a circle.

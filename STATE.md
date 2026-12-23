@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: b050ce8
-Updated: 2026-12-23 -- Claude Code: views from behind (ADR-247, 251), Add detail, Add sizes (ADR-248, 249), open bores, hole counts (ADR-252 to 254, 257), limits accepted by name (ADR-255), true overall sizes (ADR-256), one title block text size (ADR-258), Chrome only (ADR-259).
+Last_Verified_SHA: 4e95f52
+Updated: 2026-12-23 -- Claude Code: true overall sizes (ADR-256), one title block text size (ADR-258), Chrome only (ADR-259), the file's own values win (ADR-260 to 262), older drawings offer Update views (ADR-264), true round edges (ADR-265).
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -12,7 +12,7 @@ Updated: 2026-12-23 -- Claude Code: views from behind (ADR-247, 251), Add detail
   when Fusion closes (ADR-159), Save to vault browses for files (ADR-162), the new editor screen (ADR-163), one template with HB (ADR-164).
 - Also on main: sharp details, one universal Part, approval (ADR-165 to 169); a click opens the existing drawing (ADR-173);
   arranging to made parts inside a file (ADR-177 to 185); own text, drawing-only revs (ADR-190, 191); a full first assembly sheet, check-out first (ADR-201 to 203); logo lock, balloons, numbers, tolerances (ADR-204 to 208); all to ADR-259.
-- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-246; SparkCAD system map (Build plan, Phase 1)
+- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-265; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
 - Status: NONE
@@ -24,7 +24,7 @@ Updated: 2026-12-23 -- Claude Code: views from behind (ADR-247, 251), Add detail
 ## Pointers
 - Backlog: BACKLOG.md (the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-262 (a STEP writer's name is no part number), ADR-261 (one shop file of a kind), ADR-260 (the file's own values win over the Data Card)
-- Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 9ea6abc3763f
+- Latest_ADR: ADR-265 (round edges smooth and at true size), ADR-264 (older drawings offer Update views), ADR-262 (a STEP writer's name is no part number)
+- Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 1dc4dd28c050
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8

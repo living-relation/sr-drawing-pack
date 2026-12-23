@@ -587,6 +587,9 @@ function badge(name, n) {
   b.textContent = n > 99 ? '99+' : n;
 }
 
+// Update views is offered: the model changed, or an older version drew the views (ADR-264).
+function toUpdate() { return !!(scene.model_changed || scene.views_old); }
+
 function sidebar() {
   $('delete-view').disabled = !(picks.length || singlePick());
   var picked = ['view-tools', 'dim-tools', 'note-tools', 'weld-tools', 'rev-mark-tools', 'many-tools'].some(function (id) { return !$(id).hidden; });
@@ -596,12 +599,12 @@ function sidebar() {
   var sugs = (scene.suggestions || []).length;
   $('sugs-box').hidden = !sugs;
   var n = ['checks', 'rev-missing', 'layout-problems'].reduce(function (sum, id) { return sum + $(id).children.length; }, sugs) +
-    (scene.model_changed ? 1 : 0);
+    (toUpdate() ? 1 : 0);
   $('checks-none').hidden = n > 0;
   badge('checks', n);
   badge('bom', (scene.bom_review || []).length);
-  if (scene.model_changed && !side.model) showTab('checks', true);
-  side.model = !!scene.model_changed;
+  if (toUpdate() && !side.model) showTab('checks', true);
+  side.model = toUpdate();
 }
 
 Array.prototype.forEach.call(document.querySelectorAll('[data-tab]'), function (b) {
@@ -2373,7 +2376,9 @@ function dimPanel() {
     ? 'Not read from the model' : (u === 'in' ? 'Inches' : 'Millimeters');
   $('smart-dim').classList.toggle('on', !!sd);
   var mc = $('model-changed');
-  mc.hidden = !scene.model_changed;
+  mc.hidden = !toUpdate();
+  $('update-why').textContent = scene.model_changed ? 'The model changed'
+    : 'Drawn by an older version: an overall size can be wrong';
   var dim = (scene.dimensions || []).filter(function (d) { return d.id === selDim; })[0];
   var hole = (scene.callouts || []).filter(function (d) { return d.id === selDim; })[0];
   if (!dim && !hole) { selDim = null; $('dim-tools').hidden = true; return; }
@@ -2665,7 +2670,7 @@ function dimArcEnds(dim) {
 
 $('smart-dim').addEventListener('click', function () { if (sd) { sdStop(); say(''); } else sdStart(); });
 $('update-views').addEventListener('click', function () {
-  say('Drawing the views again from the changed model…');
+  say('Drawing the views again from the model…');
   run('update_views', {}, function (r) {
     if (r && r.started) { say('Drawing every view again from the model. You can look around meanwhile.'); return; }
     viewsUpdated(r);

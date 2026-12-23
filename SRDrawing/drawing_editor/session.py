@@ -28,6 +28,9 @@ SPLIT_AT = {'anchor': 'free', 'x1': 412.0, 'ytop': 245.0, 'max_height': 60.0}
 # Accepted detail views: just above the section view, then to its left.
 DETAIL_SLOTS = ((312.0, 176.0, 78.0, 32.0), (220.0, 176.0, 78.0, 32.0))
 MODEL_CHANGED = 'the model changed since these views were drawn: click Update views'
+OLD_VIEWS = 'an older version of SR Drawing drew these views, so an overall size can be wrong: %s'
+UPDATE_THEM = 'click Update views'
+FROM_FUSION = 'click SR Drawing in Fusion, then Update views'
 ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'delete_balloon', 'accept_suggestion',
                 'reset_bom_mfr', 'check_bom_row',
                 'dismiss_suggestion', 'set_view_options',
@@ -1601,7 +1604,14 @@ class Session(object):
                            % ((lost, '', 'es') if lost == 1 else (lost, 's', '')))
         if self.model_changed():
             out.append(MODEL_CHANGED)
+        elif self.views_old():
+            out.append(OLD_VIEWS % (UPDATE_THEM if self.step else FROM_FUSION))
         return out
+
+    def views_old(self):
+        """The views were drawn by a version whose sizes can be wrong (ADR-264)."""
+        from sheet2d.viewsheet import outdated_views
+        return bool(outdated_views(self.doc))
 
     def part_checks(self):
         """What a part's own sheets leave open, for the Checks tab (ADR-160, ADR-221): holes with no callout, the process
@@ -1720,8 +1730,10 @@ class Session(object):
         scene['first_sheet'] = self.doc['sheets'][0]['id']
         scene['model'] = self.step is not None
         scene['model_changed'] = self.model_changed()
-        # the editor says a changed model in its own bar, with the button (ADR-197)
-        scene['model_checks'] = [c for c in self.model_checks() if c != MODEL_CHANGED] + self.part_checks()
+        scene['views_old'] = self.step is not None and not scene['model_changed'] and self.views_old()
+        # the editor says a changed model and old views in its own bar, with the button (ADR-197, ADR-264)
+        in_bar = (MODEL_CHANGED, OLD_VIEWS % UPDATE_THEM)
+        scene['model_checks'] = [c for c in self.model_checks() if c not in in_bar] + self.part_checks()
         from .sheetchecks import sheet_checks
         scene['sheet_checks'] = sheet_checks(self)
         scene['units'] = self.doc.get('properties', {}).get('units') or 'mm'
