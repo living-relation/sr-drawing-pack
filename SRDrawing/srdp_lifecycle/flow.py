@@ -208,8 +208,18 @@ def load_work(work):
     return data
 
 
-LINKED_NO_NUMBER = ('a linked part with no vault number yet. Open its own design, click SR Drawing, press Rename and save '
-                    "it to the vault. A bought part: type its maker's number in Fusion's Part Number instead")
+NO_NUMBER = ('Every part needs a Spark part number or its maker\'s part number. A part Spark makes: open its own design, '
+             'click SR Drawing and save it to the vault. A bought part: type its maker\'s number in Fusion\'s Part Number')
+
+
+def no_number_blockers(bare):
+    """One line that names every part with no part number, all of them (Daniel 2026-12-23, ADR-226): no part goes to the
+    vault, or onto a parts list, without one."""
+    if not bare:
+        return []
+    names = list(dict.fromkeys(r.get('name') or r.get('fusion_name') or 'a part with no name' for r in bare))
+    return ['%d part%s no part number: %s. %s' % (len(names), ' has' if len(names) == 1 else 's have', ', '.join(names),
+                                                 NO_NUMBER)]
 
 
 HYBRID = 2                      # Fusion's DesignIntentTypes: 0 Part, 1 Assembly, 2 Hybrid
@@ -246,10 +256,10 @@ def vault_blockers(work):
     (built_blockers, ADR-213), file names (ADR-090), made parts with no material (ADR-201), a name or description that
     differs from sparkCAD's and a part number Fusion would not take (ADR-216)."""
     records = part_numbers.with_name_fields(work.get('records') or [])
-    linked = {r.get('id') for r in records if r.get('is_linked') and part_numbers.classify(r)['blank']}
-    return built_blockers(records) + \
-        ['%s: %s' % (p['component'], LINKED_NO_NUMBER if p['id'] in linked else p['problem'])
-         for p in preflight.name_blockers(records)] + \
+    bare = part_numbers.unnumbered(records)
+    listed = {r.get('id') for r in bare}        # named once, in the one line about numbers
+    return built_blockers(records) + no_number_blockers(bare) + \
+        ['%s: %s' % (p['component'], p['problem']) for p in preflight.name_blockers(records) if p['id'] not in listed] + \
         ['%s: no material%s' % (r.get('name') or '', '; set it in its own design' if r.get('is_linked') else '')
          for r in materials.missing(records)] + \
         ['%s: %s' % note for note in part_numbers.shared_notes(records)]

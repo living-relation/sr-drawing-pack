@@ -4010,3 +4010,23 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_self_update.py`, `tests/test_editor_ends.py`. Not tried on a PC yet.
 - Reopen if: engineers lose track of kept changes, or updates still lag by days.
 
+
+## ADR-226: No part goes to the vault without a part number (2026-12-23, Daniel in words; continues ADR-064, ADR-195, ADR-202)
+- Context: Daniel: "Every part must have a part number and must be listed on bom. No exceptions. So a part number must never be
+  blank. It must have spark part number, or mfr part number at least." Before this a Spark-made part with no number stopped
+  Save to vault, but a bought or customer part with none (a piece of an imported STEP, a part marked bought) only got a line
+  in the editor's checks and the save went through with a blank parts-list row.
+- Decision:
+  - One test of "has a number", `part_numbers.has_number`: the part's parts-list row has PART NUMBER (a vault number, an SR
+    Fastener code, a hardware code read from its name) or MFR P/N (the maker's or customer's number in Fusion's Part Number).
+    What Fusion fills in by itself is no number (`is_blank`: the component name, the date stamp, SOLID or COMPOUND, the name
+    with " (1)"). The drawing's parts list, Save to vault and sparkCAD's check at Submit use this one meaning; in the
+    hand-over record it is a child row whose `part_number` is empty.
+  - Save to vault stops while any part has no number: every component at every level, hidden ones too, the design itself
+    included. One line names all of them, however many, and says what to do for a part Spark makes and for a bought one.
+  - A Spark-made part still gets its number from the vault at the click (ADR-072); SR Fastener hardware stays a parts-list
+    row with its own code and no vault item (ADR-202).
+  - No "bought part" tick box: a maker's number in Fusion's Part Number is what marks a part bought (ADR-202).
+- Limit: stand-in tests only; not yet tried in Fusion.
+- Tests: `tests/test_no_blank_numbers.py`.
+- Reopen if: a kind of part turns up that honestly has no number of any sort.

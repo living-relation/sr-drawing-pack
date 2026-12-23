@@ -51,7 +51,8 @@ def test_a_linked_part_says_where_it_is_done_and_nothing_else_is_marked():
     marked = vault_sync.mark(recs, {'ASY-0001': 'frame', 'PRT-0001': 'BRACKET, MOTOR', '91290A': 'X', '': 'Y'})
     assert [r.get(vault_sync.FIELD) for r in marked] == [None, 'BRACKET, MOTOR', None, None]
     assert naming.proposals(marked) == []                       # a linked part is renamed in its own design
-    (line,) = flow.vault_blockers({'records': marked})
+    bare, line = flow.vault_blockers({'records': marked})      # the bought Lid has no maker's number (ADR-226)
+    assert bare.startswith('1 part has no part number: Lid. ')
     assert line.endswith('"PRT-0001 BRACKET, MOTOR". Open its own design and click SR Drawing')
 
 

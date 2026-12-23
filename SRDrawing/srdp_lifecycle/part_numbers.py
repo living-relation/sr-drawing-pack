@@ -170,6 +170,20 @@ def classify(rec):
     return {'source': source, 'kind': kind, 'needs_number': source == 'made' and (blank or old), 'blank': blank}
 
 
+def has_number(rec):
+    """True when the part's parts-list row has a number: Spark's own in PART NUMBER (a vault number, an SR Fastener or
+    hardware code) or the maker's or customer's in MFR P/N (Daniel 2026-12-23, ADR-226). What Fusion fills in by itself
+    (is_blank) is no number. This is the one test of "blank" for the drawing's parts list, Save to vault and sparkCAD's
+    check at Submit."""
+    cells = bom_cells(rec)
+    return bool(cells['pn'] or cells['mfr'])
+
+
+def unnumbered(records):
+    """The parts with no number at all, the design itself included, in tree order (ADR-226)."""
+    return [rec for rec in with_name_fields(records) if not has_number(rec)]
+
+
 def counted_as_bought(records):
     """The parts that count as bought only because their Part Number is not one of ours (ADR-202): [{'name', 'number'}].
     An old or customer number on a part Spark makes looks the same, so the engineer sees the list before saving.
