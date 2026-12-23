@@ -322,7 +322,8 @@ def test_sr_drawing_draws_a_locked_model_but_writes_nothing_into_it(tmp_path):
     side = LockedSide(tmp_path, client=FakeVault(str(tmp_path / 'vault')))
     work = str(tmp_path / 'work')
     state = drawing_job.step(drawing_job.fresh_state(), work, side)
-    assert state['phase'] == 'list' and side.client.issued() == {}
+    assert state['phase'] == 'split' and side.client.issued() == {}
+    assert drawing_job.step(state, work, side)['phase'] == 'list'       # a locked model is never asked to be split (ADR-214)
     data = json.load(open(work + '/' + [f for f in __import__('os').listdir(work) if f.endswith('.json')][0]))
     assert 'Nothing was changed in Fusion' in json.dumps(data)
 
@@ -333,3 +334,15 @@ def test_the_hand_over_names_the_fusion_file(tmp_path):
     item = _rec(part_number='PRT-0034', fusion_file='urn:one', fusion_file_confirmed=False)
     record = handover.build(item, str(step))
     assert record['fusion_file'] == 'urn:one' and 'fusion_file_confirmed' not in record
+
+
+def test_sr_drawing_saving_a_part_as_its_own_file_is_let_through_and_only_then():
+    """ADR-214: the split saves each inside part as a new file; that save writes nothing over the protected model."""
+    lock = make(Design(), {'PRT-0034': RELEASED})
+    own = [True]
+    lock.own_save = lambda: own[0]
+    args = NS(document=lock.app.activeDocument, isOperationCancelled=False, cancelReason='')
+    lock.saving(args)
+    assert not stopped(lock, SAVE) and not args.isOperationCancelled and lock.said == []
+    own[0] = False
+    assert stopped(lock, SAVE)

@@ -3776,13 +3776,56 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Replaced and deleted (one path per result): ADR-184's path that saved inside parts as items of their own (the "Parts inside
   this file" list in the Save to vault window, the extra Fusion read per inside part, the "Saved from inside" check-in note).
   Kept: opening an item that was saved that way before still starts its first drawing.
-- Limits: a model made under wrong preferences but built right passes, and that is meant. Tried with stand-ins only, not in
-  Fusion; a Fusion older than November 2026 has no default-design-type preference and would be stopped at every save: checked in
-  the live trial before release. FH-200, the AOI and weldments with pieces inside are refused until split.
+- Limits: a model made under wrong preferences but built right passes, and that is meant. Tried in work Fusion 2707.1.38 on
+  2026-12-22: all three preferences exist there, were put back from wrong values and read back right; a Part design cannot hold
+  a second component at all; an Assembly and a Hybrid design with a part inside were refused with the right lines. A Fusion
+  older than November 2026 has no default-design-type preference and would be stopped at every save. FH-200, the AOI and weldments with pieces inside are refused until split.
 - Not built yet: the one-click split into linked files (K7a; trial on a copy of the AOI first); the same checks inside linked
   files (each is checked at its own save); the vault writing number, description and file name back into Fusion, with a block
   when Fusion refuses (thread "Fix part types in Save to vault").
 - Tests: `tests/test_built_for_the_vault.py`, `tests/test_fusion_settings.py`.
+
+## ADR-214: One question turns the parts inside a file into linked files of their own (2026-12-22, Daniel's card K7a; continues ADR-213)
+- Context: K7a, Daniel's pick: "Block, offer one-click split": Save to vault refuses parts that live only inside a file
+  (ADR-213), and the add-in offers to split them. Fusion has no "make external" command (Autodesk forum, staff replies 2023 and
+  2025); its API can save a component as a new file (`Component.saveCopyAs`) and insert a file as a link
+  (`Occurrences.addByInsert`, same project only).
+- Decision: at an SR Drawing click, after the names and numbers are in place and before the model is read, a design with such
+  parts gets one Yes/No question that names them (Fusion's own message box; no new button, command or window). Yes: each part,
+  deepest in the tree first, is saved under its name into the design's own folder, then every placement of it is replaced by the
+  linked file at the same spot (shown or hidden and grounded carried over) and the inside copy is deleted. A sub-assembly is saved
+  after the parts in it are links. SR Fastener hardware stays inside. Then the parts are read again and the drawing goes on.
+- No: nothing changes; the drawing is made and Save to vault stays refused.
+- Never asked on a vault model that is not checked out to the engineer (ADR-203) or on a design never saved in Fusion.
+- A part is changed only once its new file is in Fusion's folder: a save that fails, or does not finish in 60 s, leaves that
+  part and every part after it as they were. The first failure stops the split, and the editor's note says which case it is:
+  nothing changed (the first file never arrived), or how many parts are linked now, where it stopped and which are still
+  inside. Clicking SR Drawing again goes on with the rest; closing the design without saving takes the split back (the new
+  files stay in the folder, unused). Added 2026-12-23; before that a stopped split broke the editor's list of notes.
+- While SR Drawing waits for one new file (90 s at most), the save lock (ADR-219) lets that save through: it writes a new
+  file, never the protected model. Added 2026-12-23 as the likely fix for the trial below; not yet tried in Fusion.
+- Limits, known before the live trial: joints and references to the inside copy are expected to be lost; the question says so.
+  Not known: whether the new file carries the part number and description, what a timeline design records, time on a big import.
+- Tried in work Fusion 2707.1.38 on 2026-12-22 (the split calls run by a script, not through the SR Drawing click):
+  - A scratch Assembly design with a sub-assembly, a part in it and a part placed twice (once hidden): all three became linked
+    files, about 10 s each; every placement kept its position and its shown or hidden state; the timeline stayed valid; the
+    design saved; Save to vault's check (ADR-213) then found nothing inside.
+  - The new file keeps the description but gets a new date-style Fusion part number: its vault number has to be written in its
+    own design (thread "Fix part types in Save to vault").
+  - NOT passed: on a Save As copy of the fuel hanger test assembly (an imported STEP, vault notes copied with it) no part's save
+    ever finished and nothing was changed. Settled by the second trial below.
+  - The AOI test copy could not be used: its links into another project are broken, and Fusion then refuses to list the parts
+    (`allOccurrences` fails), which stops every read of such a file, not only the split.
+- Tried again in work Fusion 2707.1.38 on 2026-12-22 21:34 ET, under the save-only lock (ADR-219), split calls run by a script:
+  - On the same fuel hanger copy one part's save now finished in 9.5 s; no command was cancelled. The earlier failure happened
+    under the old lock (ADR-203, edits blocked too) and did not come back, so that lock is taken as the cause.
+  - A fresh import of the same STEP, saved under a plain name (imported as Hybrid, set to Assembly): all 19 inside components
+    became linked files, 6 to 22 s each, under 4 minutes in all; nothing was left inside, the timeline stayed healthy, the
+    design saved.
+  - Seen: an imported STEP wraps each part "NAME" in a one-part sub-assembly "NAME (1)"; both become files (19 files for about
+    10 real parts), and bought hardware from the STEP becomes files too (ADR-213 wants that).
+  - Not tried yet: the question box at a real SR Drawing click (needs this code in the installed add-in).
+- Tests: `tests/test_split_inside_parts.py` (stand-ins).
 
 ## ADR-217: A part's old number goes to sparkCAD when it takes its vault number (2026-12-22, Claude Code, built overnight at Daniel's word; continues ADR-174)
 - Context: ADR-174 replaces an old number of ours in a part's name (`FH-201`) with a vault number, and from then on nobody could
