@@ -4682,3 +4682,14 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   A drawing opened from the vault carries no new model; the item's F3D stays.
 - Tests: `tests/test_vault_sync.py`, `tests/test_vault_material.py`, `tests/test_lifecycle_flow.py`. Not tried in Fusion.
 - Reopen if: engineers lose card text they meant to keep, or a linked assembly's F3D turns out to be written every time (then require it).
+
+## ADR-261: One shop file of a kind per item (2026-12-23, Daniel on a marked-up picture; changes ADR-166)
+- Status: accepted.
+- Context: Daniel: "a single vault listing must have one and ONLY one: model, drawing, BOM, or anything else." sparkCAD refuses a save
+  that carries two files of one kind (IAP step 0294). ADR-166 let an engineer add any number of shop files.
+- Decision: in Save to vault each kind (DXF, CNC program, print G-code, print file, other shop file) holds one file. A second one takes
+  the first one's place while picking and a line says so. A PDF, STEP, F3D or .srdrawing is not taken as a shop file: the save already
+  sends the drawing and the model, so a PDF setup sheet would be a second drawing. The save checks the same before it writes anything.
+- Limit: a part milled in two setups with one program each needs one combined program file.
+- Tests: `tests/test_lifecycle_package.py`, `tests/test_part_type_and_own_python.py`.
+- Reopen if: Daniel wants several programs for one part.

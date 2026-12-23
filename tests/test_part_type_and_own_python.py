@@ -114,7 +114,7 @@ def test_the_list_comes_from_sparkcad_once_signed_in_and_is_kept_offline(monkeyp
     assert later.scene()['vault']['part_type'] == 'waterjet'
 
 
-def test_save_to_vault_sends_the_answer_and_every_shop_file_and_never_makes_a_dxf(monkeypatch, tmp_path):
+def test_save_to_vault_sends_the_answer_and_one_shop_file_of_a_kind_and_never_makes_a_dxf(monkeypatch, tmp_path):
     from drawing_editor import exports
     from srdp_lifecycle import flow
     ses = _session(monkeypatch)
@@ -129,9 +129,13 @@ def test_save_to_vault_sends_the_answer_and_every_shop_file_and_never_makes_a_dx
     made = ['drawing_pdf', 'drawing_source']
     assert sent[-1] == ('part', None, made, made, {})
     ses.command('set_shop_files', {'answer': 'attached'})
-    ses.command('save_to_vault', {'wanted': ['drawing_pdf'], 'shop_files': ['a.dxf', 'op1.nc', 'op2.nc', 'op3.mpf']})
+    ses.command('save_to_vault', {'wanted': ['drawing_pdf'], 'shop_files': ['a.dxf', 'op1.nc', 'op3.mpf']})
     assert sent[-1] == ('part', 'attached', made, ['drawing_pdf', 'drawing_source', 'dxf', 'nc', 'shop_file'],
-                        {'dxf': ['a.dxf'], 'nc': ['op1.nc', 'op2.nc'], 'shop_file': ['op3.mpf']})
+                        {'dxf': ['a.dxf'], 'nc': ['op1.nc'], 'shop_file': ['op3.mpf']})
+    for two, names in ((['op1.nc', 'op2.tap'], 'op1.nc, op2.tap'), (['setup.pdf'], 'setup.pdf cannot be a shop file')):
+        with pytest.raises(ValueError, match=names):         # one file of a kind (ADR-261)
+            ses.command('save_to_vault', {'wanted': ['drawing_pdf'], 'shop_files': two})
+    assert len(sent) == 2 and ses.scene()['vault']['shop_files']['one_each']['kinds']['.tap'] == 'CNC program (.nc)'
 
 
 def test_an_assembly_sends_its_parts_list_made_from_the_drawing_bom(monkeypatch, tmp_path):

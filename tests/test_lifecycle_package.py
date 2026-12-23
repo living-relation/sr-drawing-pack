@@ -40,6 +40,7 @@ def test_default_outputs_and_shop_file_roles():
         'dxf': ['p.DXF'], 'nc': ['a.tap'], 'gcode': ['b.gcode'], 'print_3mf': ['c.gcode.3mf'],
         'shop_file': ['d.mpf', 'setup.pdf', 'noext']}
     assert package.by_role(None) == {}
+    package.check_attached(['p.dxf', 'a.tap', 'b.gcode', 'c.gcode.3mf', 'd.mpf'])            # one of each kind (ADR-261)
     assert set(package.OUTSIDE_ROLES) == {'dxf', 'nc', 'gcode', 'print_3mf', 'shop_file'}   # Fusion's DXF is attached, never made
 
 

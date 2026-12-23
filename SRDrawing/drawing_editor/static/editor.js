@@ -1673,10 +1673,25 @@ function vaultAttach() {
   $('vault-attach-msg').textContent = '';
 }
 
+// The vault keeps one file of a kind (ADR-261): a second one takes the first one's place, and the line under the list says so.
+function attachOne(path) {
+  var one = scene.vault.shop_files.one_each, name = path.split(/[\\/]/).pop();
+  function ext(p) { return (/\.[^.\\/]*$/.exec(p) || [''])[0].toLowerCase(); }
+  function kind(p) { return one.kinds[ext(p)] || one.other; }
+  if (one.sent.indexOf(ext(path)) >= 0) {
+    return {added: false, text: name + ' was not added: Save to vault sends the drawing and the model by itself.'};
+  }
+  var old = attached.filter(function (p) { return p !== path && kind(p) === kind(path); })[0];
+  attached = attached.filter(function (p) { return p !== path && p !== old; }).concat([path]);
+  return {added: true, text: old ? name + ' replaces ' + old.split(/[\\/]/).pop() + '. The vault keeps one file of a kind.' : ''};
+}
+
 $('vault-add-file').addEventListener('click', function () {
   browse('shop_file', function (path) {
-    if (attached.indexOf(path) < 0) attached.push(path);
+    var said = attachOne(path);
     vaultAttach();
+    $('vault-attach-msg').textContent = said.text;
+    if (!said.added) return;
     if (scene.vault.shop_files.answer === 'attached') vaultShop(); else shopAnswer('attached');
   });
 });

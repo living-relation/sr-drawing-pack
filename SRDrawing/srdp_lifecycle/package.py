@@ -123,6 +123,28 @@ def by_role(paths):
     return out
 
 
+SENT_BY_ITSELF = ('.pdf', '.step', '.stp', '.f3d', '.srdrawing')     # the drawing and the model: every save sends its own
+
+
+def shop_kinds():
+    """What the editor needs to keep shop files to one of a kind while they are picked (ADR-261)."""
+    return {'kinds': {ext: ROLE_LABELS[r] for r in OUTSIDE_ROLES for ext in ROLE_EXT[r] or ()},
+            'other': ROLE_LABELS['shop_file'], 'sent': list(SENT_BY_ITSELF)}
+
+
+def check_attached(paths):
+    """One file of a kind per item (Daniel, 2026-12-23, ADR-261): PackageError naming both when two are of one kind, or
+    when one is a drawing or model beside the ones the save sends."""
+    for path in paths or []:
+        if os.path.splitext(path)[1].lower() in SENT_BY_ITSELF:
+            raise PackageError('%s cannot be a shop file: Save to vault sends the drawing and the model by itself, one of '
+                               'each. Remove it from the list' % os.path.basename(path))
+    for role, same in by_role(paths).items():
+        if len(same) > 1:
+            raise PackageError('the vault keeps one file of a kind, and these are both "%s": %s. Remove all but one'
+                               % (ROLE_LABELS[role], ', '.join(os.path.basename(p) for p in same)))
+
+
 def check_shop_files(value):
     if value not in [k for k, _label in SHOP_FILES]:
         raise ValueError('shop files are one of: %s' % ', '.join(label for _k, label in SHOP_FILES))

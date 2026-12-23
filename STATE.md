@@ -24,7 +24,7 @@ Updated: 2026-12-23 -- Claude Code: thread symbols, flat bar (ADR-239), views fr
 ## Pointers
 - Backlog: BACKLOG.md (the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-260 (the file's own values win over the Data Card), ADR-257 (center of a bore cut far open), ADR-256 (a tilted hole does not stretch the overall size)
+- Latest_ADR: ADR-261 (one shop file of a kind), ADR-260 (the file's own values win over the Data Card), ADR-257 (center of a bore cut far open), ADR-256 (a tilted hole does not stretch the overall size)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 9ea6abc3763f
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8
