@@ -5,8 +5,8 @@ Last_Verified_SHA: e8dfc19
 Updated: 2026-12-23 -- Claude Code: a missing part number is said once in Checks
 
 ## Current Goal
-- Objective: SR Drawing backlog, second agent: Checks a missing number once (ADR-245), after ADR-227 to 231, 234, 237, 238, 240 (PR 300)
-- Spec_Ref: docs/DECISIONS.md ADR-245
+- Objective: SR Drawing backlog, second agent: Checks a missing number once (ADR-246), after ADR-227 to 231, 234, 237, 238, 240 (PR 300)
+- Spec_Ref: docs/DECISIONS.md ADR-246
 
 ## Active Blocker
 - Status: NONE
@@ -18,4 +18,4 @@ Updated: 2026-12-23 -- Claude Code: a missing part number is said once in Checks
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: ADR-245
+- Latest_ADR: ADR-246

@@ -73,7 +73,7 @@ def test_many_rows_without_a_number_share_one_line():
 
 @pytest.mark.parametrize('n', [3, 9])
 def test_a_missing_number_is_said_once_with_fusions_records(tmp_path, n):
-    """ADR-245, seen in work Fusion 2026-12-23: the shared line showed, and each part kept its own entry beside it."""
+    """ADR-246, seen in work Fusion 2026-12-23: the shared line showed, and each part kept its own entry beside it."""
     from drawing_editor.session import Session
     from srdp_lifecycle import preflight
     from srdp_lifecycle.part_numbers import bom_cells

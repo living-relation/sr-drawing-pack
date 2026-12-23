@@ -76,7 +76,7 @@ def no_number(doc):
 
 
 def listed_parts(doc, records):
-    """The ids of the Fusion parts whose BOM row `no_number` names, so that Checks says it once (ADR-245). A part whose
+    """The ids of the Fusion parts whose BOM row `no_number` names, so that Checks says it once (ADR-246). A part whose
     row got its number on the drawing only is not among them: Fusion still lacks it."""
     from sheet2d.bomlink import rows_without_number
     from srdp_lifecycle.part_numbers import bom_cells, with_name_fields

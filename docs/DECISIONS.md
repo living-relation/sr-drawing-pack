@@ -4485,7 +4485,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_tapsymbol.py`. Pictures: `renders/2026-12-23-fusion-check/bottom-view-before.png`, `bottom-view-after.png`.
 - Reopen if: Daniel wants names under these views, or the same 0 edge on both sides.
 
-## ADR-245: Checks says a missing part number once (2026-12-23; completes ADR-238)
+## ADR-246: Checks says a missing part number once (2026-12-23; completes ADR-238)
 - Status: accepted. Found in work Fusion: the shared line showed ("9 BOM items have no part number") and each part still had
   its own "no part number" entry. Those come from the read of Fusion's records, which the STEP-only tests did not have.
 - Decision: a part's own entry leaves out its missing number when the BOM line already covers it; its other problems stay.
