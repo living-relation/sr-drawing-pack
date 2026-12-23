@@ -4010,6 +4010,29 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_self_update.py`, `tests/test_editor_ends.py`. Not tried on a PC yet.
 - Reopen if: engineers lose track of kept changes, or updates still lag by days.
 
+## ADR-225: One setup file for an engineer's PC instead of 14 typed steps (2026-12-22, Claude Code at the coordinator's word; amends ADR-138, ADR-187)
+- Why: the second-PC install was 14 steps, most of them lines typed into a black window. Each one is a place to go wrong
+  (a window that does not see Git yet, `vault.json.txt`, the wrong folder picked in Fusion).
+- Decision: `SR-Tools-Setup.cmd` at the repo root, handed out together with `vault.json`. Double-clicked, it
+  - installs Git with winget when it is missing, downloads SR Tools to `Projects\sr-tools` in the user folder (a clone,
+    so it updates itself), or uses the clone it lies in;
+  - puts the `vault.json` (or `vault.json.txt`) that lies beside it into the SR Drawing settings folder. It never writes
+    or holds a connection itself and never shows the key. A connection already in place is kept unless the engineer
+    answers Y (or runs it with `replace`): that is how a PC moves from the test server to the live one;
+  - adds the one Fusion link to `SRDrawing` (run on startup) in Fusion's add-in list, the method of
+    `skills/fusion-addin-install`, only with Fusion closed, keeping every other entry byte for byte. A link to another
+    folder, an old copy in `API\AddIns`, a zip copy and a OneDrive folder are reported, never changed or deleted;
+  - sets up SR Drawing's own Python (ADR-092) with Fusion's Python, so the first click does not wait for it;
+  - ends with what is done and what is left, in plain words. `check` only looks. A second run only does what is missing.
+- What stays by hand: starting Fusion, the one sign-in (ADR-212), and Engineer access from a platform admin. The link by
+  hand in Fusion stays in the install guide as the fallback the setup file prints.
+- One path: the typed steps are gone from `docs/engine/install.md`. `pull.cmd` stays the by-hand update.
+- Rejected: an installer program (needs signing and a build); a junction in `API\AddIns` (loads twice, ADR-138).
+- Tests: `tests/test_setup_file.py` runs it in a clean made-up Windows user folder; CI double-clicks it for real on
+  Windows. Not tried yet: the Fusion link on a PC with Fusion (no Fusion on the CI machine), the Git install through
+  winget, and the Python set-up; the first second-PC install must watch those three.
+- Reopen if: Fusion changes its add-in list file, or the setup file needs more than one run on a normal PC.
+
 
 ## ADR-227: No BOM row without a number; one automatic balloon per item; Checks lists a rounded corner no view draws (2026-12-23, Daniel in words; handbuilt-cad DRAWING-RULES 26, 54; amends ADR-134, ADR-182, ADR-218)
 - Status: accepted. The first is Daniel's rule of 2026-12-23; the other two were the BACKLOG items marked Next under ADR-218.

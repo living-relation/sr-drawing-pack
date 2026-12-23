@@ -7,7 +7,7 @@ this repo's engine and opens it in the drawing editor (ADR-072). It does not use
 
 ## How this add-in is installed
 
-Follow [Install](install.md), the one install guide: Git, a clone of this repo, `vault.json`, then one link in Fusion to the
+Follow [Install](install.md), the one install guide: `SR-Tools-Setup.cmd` does it (ADR-225): Git, a clone of this repo, `vault.json`, then one link in Fusion to the
 `SRDrawing` folder of that clone (never the repo root, a zip, a copy or a junction). That one link installs the whole
 SR Tools package (ADR-138): on its first start SR Drawing adds **SR Export**, **SR BOM** and **SR Fastener** from the same
 clone. The clone updates itself after Fusion closes (ADR-159). Agents follow

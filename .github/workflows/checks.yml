@@ -23,3 +23,5 @@ jobs:
           python-version: '3.12'
       - run: pip install pytest vtk
       - run: python -m pytest tests/test_offscreen_window.py -q
+      # The one setup file, double-clicked for real in a clean made-up Windows user folder (ADR-225).
+      - run: python -m pytest tests/test_setup_file.py -q
