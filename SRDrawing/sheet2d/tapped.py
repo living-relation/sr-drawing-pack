@@ -72,6 +72,9 @@ def with_threads(features, props):
         holes[i]['thread'] = {'major': tap['major'], 'pitch': 0.0, 'length': length,
                               'through': bool(holes[i].get('through')) and length > bore - 0.05,
                               'designation': tap['designation'], 'class': tap.get('class') or '', 'drill': tap.get('drill')}
+        if tap.get('starts') == 'a' and holes[i].get('through') and not holes[i]['thread']['through']:
+            # which face the tap goes in from: the note says FAR SIDE in a view from the other one (ADR-243)
+            holes[i]['thread']['out'] = tuple(round(c / bore, 6) for c in _sub(tap['a'], tap['b']))
     return dict(features, holes=holes)
 
 

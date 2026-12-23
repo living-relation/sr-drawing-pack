@@ -163,6 +163,24 @@ def test_the_callout_is_fusions_thread_then_the_tap_drill(hole, tap, units, want
     assert hole_note(rec, units, 4)[0] == '4X ' + want[0]
 
 
+def test_a_part_length_thread_from_the_other_side_says_far_side():
+    """Two equal through holes, one tapped from the top and one from the bottom, never share a note (ADR-243)."""
+    from sheet2d.features import holes_in_view
+    top, bottom = ((0, 0, 1), (1, 0, 0), (0, 1, 0)), ((0, 0, -1), (1, 0, 0), (0, -1, 0))
+    feats = _features(_hole(0, 0, 0, 20), _hole(30, 0, 0, 20), _hole(60, 0, 0, 20))
+    taps = [_tap(0, 0, 20, 0, length=8.0, starts='a'), _tap(30, 0, 0, 20, length=8.0, starts='a')]
+
+    def notes(basis, *more):
+        got = holes_in_view(with_threads(feats, {'tapped': taps + list(more)}), basis)
+        return [hole_note(h['rec'])[0] for h in got], len({h['key'] for h in got})
+    near, far = 'M6x1 - 6H ↧ 8.0', 'M6x1 - 6H ↧ 8.0 FAR SIDE'
+    assert notes(top) == ([near, far, '⌀5.0 THRU'], 3)
+    assert notes(bottom) == ([far, near, '⌀5.0 THRU'], 3)
+    # a side Fusion does not say is not guessed, and a full-length thread has no side
+    assert notes(top, _tap(60, 0, 0, 20, length=8.0))[0][2] == near
+    assert notes(top, _tap(60, 0, 0, 20, starts='a'))[0][2] == 'M6x1 - 6H THRU'
+
+
 def _plate_step(tmp_path):
     pytest.importorskip('OCP')
     pytest.importorskip('vtk')

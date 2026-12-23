@@ -62,6 +62,8 @@ def _fusion_thread_lines(rec, th, units, lead):
     name, cls = th['designation'], th.get('class') or ''
     text = name + ((' - ' if name.startswith('M') else '-') + cls if cls else '')
     lines = ['%s%s %s' % (lead, text, 'THRU' if th.get('through') else '%s %s' % (DEPTH, num(th['length'], units, 1)))]
+    if th.get('far'):
+        lines[0] += ' FAR SIDE'
     deeper = not th.get('through') if rec.get('through') else (rec.get('depth') or 0.0) > th['length'] + 0.05
     if th.get('drill') or deeper:
         depth = 'THRU' if rec.get('through') else '%s %s' % (DEPTH, num(rec.get('depth') or 0.0, units, 1))
@@ -104,6 +106,17 @@ def _dot(a, b):
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
 
+def _seen_from(rec, toward):
+    """The hole with its thread marked 'far' when a part-length thread starts on the face away from the viewer."""
+    th = rec.get('thread') or {}
+    if 'out' not in th:
+        return rec
+    seen = {k: v for k, v in th.items() if k != 'out'}
+    if _dot(th['out'], toward) < 0:
+        seen['far'] = True
+    return dict(rec, thread=seen)
+
+
 def holes_in_view(features, basis):
     """[{'u', 'v', 'r', 'rmax', 'rec', 'key'}]: the model's holes that look at the viewer in a view with this
     basis (toward, right, up), at their entry centre in the view's model units. key groups holes that print the
@@ -116,6 +129,7 @@ def holes_in_view(features, basis):
         d = rec.get('dir') or (0, 0, 1)
         if abs(abs(_dot(d, toward)) - 1.0) > 1e-3:
             continue
+        rec = _seen_from(rec, toward)
         c = rec['center']
         key = (round(rec['dia'], 3), rec.get('through'), round(rec.get('depth') or 0, 2),
                tuple(round(x, 2) for x in rec.get('cbore') or ()), tuple(round(x, 2) for x in rec.get('fcbore') or ()),
