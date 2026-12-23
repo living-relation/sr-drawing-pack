@@ -30,6 +30,8 @@
   #file.dirty::after { content: " (not saved)"; color: var(--bad); font-weight: 400; }
   #who { flex: 0 1 auto; min-width: 0; max-width: 240px; display: flex; align-items: center; gap: 4px; color: var(--soft); font-size: 12px; }
   #who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #signout { flex: none; border: 0; background: none; padding: 0 2px; color: var(--soft); font-size: 12px; text-decoration: underline; cursor: pointer; }
+  #signout[hidden] { display: none; }
   #vault[hidden] { display: inline-flex !important; visibility: hidden; }
   .menu { position: relative; flex: none; }
   .menu summary { list-style: none; padding: 5px; border-radius: 4px; cursor: pointer; display: flex; }
@@ -215,14 +217,12 @@
   #vault-dialog p.bad { color: var(--bad); font-size: 12px; }
   .attach-row { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; margin: 6px 0; }
   [data-process] { width: 100%; box-sizing: border-box; }
-  #vault-shop, #vault-inside { border: 1px solid var(--line); border-radius: 4px; margin: 8px 0; padding: 6px 10px; }
+  #vault-shop { border: 1px solid var(--line); border-radius: 4px; margin: 8px 0; padding: 6px 10px; }
   #vault-dialog #vault-shop-choices label { display: inline-block; margin-right: 14px; }
-  #vault-inside-list { max-height: 14rem; overflow-y: auto; }
-  #vault-inside-list .bad { display: block; margin-left: 24px; }
-  #vault-inside-list .inside-open { margin-left: 24px; }
   #vault-bought-list { max-height: 9rem; overflow-y: auto; margin: 4px 0; padding-left: 20px; }
   .attach-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   #sm-dialog { max-width: 30rem; }
+  body.proc-first #sheet { visibility: hidden; }
   #sm-dialog label { display: block; margin: 6px 0; }
   #sheet-metal label { display: block; margin: 4px 0; }
   #sheet-metal select { max-width: 100%; }
@@ -426,6 +426,7 @@
   </div>
   <span id="file"></span>
   <span id="who"></span>
+  <button id="signout" type="button" class="link" title="Sign out of sparkCAD on this PC" hidden>Sign out</button>
   <button id="vault" type="button" class="primary edit" title="Send this drawing to the vault when it is ready" hidden><svg class="ic"><use href="#i-to-vault"/></svg><span>Save to vault</span></button>
   <details id="settings" class="menu">
     <summary title="Editor settings" aria-label="Editor settings"><svg class="ic"><use href="#i-gear"/></svg></summary>
@@ -653,6 +654,7 @@
         <p id="wm-why" class="muted" hidden></p>
         <div id="wm-set" hidden>
           <label class="row" title="Sets the weld process and weld quality in the notes"><span>Weld material</span><select id="wm-material"></select></label>
+          <label class="row" title="Numbers each weld (W1, W2) in its symbol and lists the welds in a table; equal welds share a row"><span>Weld table</span><input id="wm-table" type="checkbox"></label>
           <details id="wm-notes-box">
             <summary title="Type over any note. Clear one to drop it">Weld notes</summary>
             <div id="wm-notes"></div>
@@ -683,7 +685,8 @@
         <table id="rev-rows" class="rev-rows"></table>
       </details>
       <details class="sec" id="s-scale" open>
-        <summary>Scale</summary>
+        <summary>Size and scale</summary>
+        <label class="row" title="Every sheet of the drawing has this size. Views stay where they are: look at Checks after a change"><span>Sheet size</span><select id="sheet-size"></select></label>
         <div id="scales"></div>
       </details>
       <details class="sec" id="s-title" open>
@@ -809,11 +812,6 @@
       <p id="vault-attach-msg" class="bad"></p>
       <p id="vault-shop-note" class="muted"></p>
     </fieldset>
-    <fieldset id="vault-inside" hidden>
-      <legend title="Made parts with no Fusion file of their own. Each becomes its own item in sparkCAD, with its model">Parts inside this file</legend>
-      <div id="vault-inside-list"></div>
-      <p id="vault-inside-note" class="muted"></p>
-    </fieldset>
     <details id="vault-bought" hidden>
       <summary id="vault-bought-head"></summary>
       <ul id="vault-bought-list"></ul>
@@ -842,7 +840,7 @@
 </dialog>
 <dialog id="sm-dialog">
   <form method="dialog">
-    <h2>Sheet metal</h2>
+    <h2 id="sm-title">Sheet metal</h2>
     <p id="sm-text"></p>
     <ul id="sm-list" class="bad-list"></ul>
     <div id="sm-choices"></div>
@@ -863,6 +861,8 @@
       <label for="weld-length" title="Leave blank to weld the whole joint">Length</label><input id="weld-length" type="number" min="0" step="any">
       <label for="weld-count" title="Intermittent weld: how many">Number of welds</label><input id="weld-count" type="number" min="1" step="1">
       <label for="weld-gap" title="Intermittent weld: the gap between two welds">Gap</label><input id="weld-gap" type="number" min="0" step="any">
+      <label for="weld-angle" title="Groove angle in degrees. It prints in the weld table only">Groove angle</label><input id="weld-angle" type="number" min="0" max="179" step="any">
+      <label for="weld-root" title="Root gap of a groove weld. It prints in the weld table only">Root gap</label><input id="weld-root" type="number" min="0" step="any">
       <label for="weld-places" title="The same weld in this many places">Places</label><input id="weld-places" type="number" min="1" step="1">
       <label for="weld-process" title="ISO 4063 process number: 135 MAG, 141 TIG">Process</label><input id="weld-process" type="text" maxlength="3">
     </div>

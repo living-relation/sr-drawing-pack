@@ -38,6 +38,7 @@ ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'dele
                 'place_bolt_circle', 'delete_bolt_circle',   # ADR-145
                 'sheet_metal',   # one answer: material, gauge, cut or mode (ADR-158)
                 'set_process',   # the process note, how the part is made (ADR-166)
+                'set_sheet_size',   # every sheet of the drawing, from the Sheet tab (ADR-221)
                 'part_dimensions',   # rename or hide one dimension of the Dimensions sheet (ADR-160)
                 'weldment', 'place_weld', 'move_weld', 'delete_weld',   # ADR-161
                 'set_dimension_tol',   # ADR-146
@@ -100,6 +101,13 @@ class Session(object):
         self.bom_note = None
         self._open_doc(doc)
         self._follow_model()
+
+    def keep_unsaved(self):
+        """The editor ends for an SR Tools update with changes not saved: keep them beside the drawing (ADR-223)."""
+        try:
+            return docio.keep_unsaved(self.doc, self.path, self.source)
+        except Exception:
+            return None
 
     # ---- state ----
     def _open_doc(self, doc):
@@ -732,6 +740,9 @@ class Session(object):
             self.access.check(name)      # ADR-128: only sparkCAD Engineers change anything
             if name == 'sign_in':
                 return self._sign_in(args)
+            if name == 'sign_out':          # on this PC, for Fusion and every editor window (ADR-212)
+                self.vault_client = None
+                return {'signed_out': self.access.sign_out()}
         if self.views.updating and name not in LOOKS + AGENT_READS:
             raise ValueError('The views are being drawn again from the model. Try again when they are done.')
         drawing = self.views.busy() if name in ('save_to_vault', 'export_pdf') else []
@@ -1077,16 +1088,6 @@ class Session(object):
             self._refresh_part_types(client)
             self._vault_note = self._newer_in_vault(client)
             self._checkout = self._checkout_note(client)
-            self._inside, self._inside_note = [], ''
-            parts = flow.load_inside(self.work['folder']) if self.work else {'of': 0}
-            if parts['of']:
-                if parts['read'] < parts['of']:
-                    self._inside_note = 'Fusion is still reading them (%d of %d). Open this window again in a moment.' \
-                        % (parts['read'], parts['of'])
-                try:
-                    self._inside = flow.inside_rows(self.work, client)
-                except vault_client.VaultError as e:
-                    self._inside_note = 'The parts inside this file could not be checked: %s' % e
         return {}
 
     def _checkout_note(self, client):
@@ -1240,8 +1241,7 @@ class Session(object):
         try:
             res = flow.save_to_vault(work, files, wanted, attachments, out_root, client,
                                      part_type=self._part_type(), shop_files=self._shop_files(), stamp_map=stampmap.stamp_map(
-                                         DrawingDocument.from_dict(vault_doc)),
-                                     inside=[str(n) for n in a.get('inside') or []])
+                                         DrawingDocument.from_dict(vault_doc)))
         except vault_client.VaultUnavailable as e:
             self._session_gone(e)
             raise ValueError('Not saved to the vault: %s' % e)
@@ -1412,12 +1412,15 @@ class Session(object):
             return None
         from sheet2d.model import process_text
         from srdp_lifecycle import processnote
+        from sheet2d.model import process_open
         text, own = process_text(DrawingDocument.from_dict(self.doc))
+        # a part's first drawing asks how it is made until the engineer says so (ADR-221)
+        ask = {'ask': process_open(props), 'choices': [list(c) for c in processnote.CHOICES]}
         if text:
-            return {'text': text, 'own': own, 'suggested': '', 'why': ''}
+            return dict({'text': text, 'own': own, 'suggested': '', 'why': ''}, **ask)
         box = self._features.get(self.step)          # read in the background; never waited for here
         found = processnote.suggest(self._model_record(), ((box and box['value']) or {}).get('flat')) or {}
-        return {'text': '', 'own': False, 'suggested': found.get('text', ''), 'why': found.get('why', '')}
+        return dict({'text': '', 'own': False, 'suggested': found.get('text', ''), 'why': found.get('why', '')}, **ask)
 
     def vault_panel(self):
         """What the page needs for the Save to vault button."""
@@ -1437,7 +1440,7 @@ class Session(object):
                 'shop_files': {'answer': self._shop_files() or '', 'choices': [list(c) for c in package.SHOP_FILES]}
                 if self._kind() == 'PRT' else None,
                 'ticked': package.default_outputs(ptype, types),
-                'inside': getattr(self, '_inside', []), 'inside_note': getattr(self, '_inside_note', ''),
+
                 'part_type': ptype,
                 'part_types': [[t['key'], t['label']] for t in package.part_types_for(self._kind(), types)]}
 
@@ -1534,6 +1537,16 @@ class Session(object):
         if self.model_changed():
             out.append(MODEL_CHANGED)
         return out
+
+    def part_checks(self):
+        """What a part's own sheets leave open, for the Checks tab (ADR-160, ADR-221, ADR-222): holes with no callout, a
+        face with no size, the process question. They only tell: no save is stopped by them. A colon would read as a
+        part's name in the Checks list."""
+        from sheet2d.model import PROCESS_OPEN, process_open
+        from sheet2d.partdims import warnings as part_warnings
+        drawing = DrawingDocument.from_dict(self.doc)
+        said = ([PROCESS_OPEN] if process_open(drawing.properties) else []) + part_warnings(drawing)
+        return [t[:1].upper() + t[1:].replace(': ', '; ') for t in said]
 
     def _update_views(self):
         """Model changed: draw every view again from the model where it stands and find its notes again.
@@ -1643,7 +1656,7 @@ class Session(object):
         scene['model'] = self.step is not None
         scene['model_changed'] = self.model_changed()
         # the editor says a changed model in its own bar, with the button (ADR-197)
-        scene['model_checks'] = [c for c in self.model_checks() if c != MODEL_CHANGED]
+        scene['model_checks'] = [c for c in self.model_checks() if c != MODEL_CHANGED] + self.part_checks()
         from .sheetchecks import sheet_checks
         scene['sheet_checks'] = sheet_checks(self)
         scene['units'] = self.doc.get('properties', {}).get('units') or 'mm'

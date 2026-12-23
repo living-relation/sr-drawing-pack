@@ -17,6 +17,7 @@ import math
 
 from . import gauges as G
 from . import sheetmetal as SM
+from .canvas import DIM_GAP
 from .features import DIA, num
 from .font import text_width_mm
 
@@ -166,7 +167,7 @@ def _ordinate_row(sh, side, box, base, values, scale, units):
     for v, c, pos in zip(values, where, spread(where, ORD_STEP)):
         t = num(v, units)
         longest = max(longest, text_width_mm(t, ORD_H))
-        pts = [(c, edge + sg * 1.2), (c, at - sg * 5.0), (pos, at - sg * 1.5), (pos, at)]
+        pts = [(c, edge + sg * DIM_GAP), (c, at - sg * 5.0), (pos, at - sg * 1.5), (pos, at)]
         if side in ('left', 'right'):
             pts = [(p[1], p[0]) for p in pts]
             sh.pl(pts, 'dim')
@@ -343,6 +344,7 @@ def _problem_box(sh, c, number, tip=None):
 # ---------------------------------------------------------------- tables
 def draw_table(sh, x0, ytop, cols, header, rows, title=None, h=2.2):
     """A ruled table with an optional title row; text shrinks to its column. Returns the bottom y."""
+    from .symbols import draw_line, has_symbols, line_width
     W, y = sum(cols), ytop
     if title:
         sh.txt(x0 + W / 2, y - ROW_H / 2, title, h=2.6, bold=True)
@@ -355,6 +357,10 @@ def draw_table(sh, x0, ytop, cols, header, rows, title=None, h=2.2):
     for i, row in enumerate([header] + list(rows)):
         for k, cell in enumerate(row):
             size = 1.9 if i == 0 else h
+            if i and has_symbols(str(cell)):       # a callout with drawn symbols (counterbore, depth), left in its cell
+                size = min(size, size * (cols[k] - 2.0) / max(line_width(str(cell), size), 1e-6))
+                draw_line(sh, edges[k] + 1.0, y - ROW_H / 2 - size * 0.36, str(cell), size)
+                continue
             wide = text_width_mm(str(cell), size, i == 0)
             size = min(size, size * (cols[k] - 1.5) / max(wide, 1e-6))
             sh.txt((edges[k] + edges[k + 1]) / 2, y - ROW_H / 2, cell, h=size, bold=(i == 0 or k == 0))

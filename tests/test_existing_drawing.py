@@ -81,7 +81,7 @@ def _click(tmp_path, folder, client=None, monkeypatch=None, **side):
     work = str(tmp_path / folder)
     tdj._run(work, Side(tmp_path, **side))
     if monkeypatch is not None:
-        monkeypatch.setattr(generate_sheet, 'signed_in_client', lambda: (client, None))
+        monkeypatch.setattr(generate_sheet, 'signed_in_client', lambda: client)
     return generate_sheet.generate(work, open_editor=True, popen=Started()), work
 
 

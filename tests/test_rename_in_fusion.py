@@ -455,3 +455,19 @@ def test_one_pick_sets_every_part_and_one_can_still_differ(dialog):
     window.execute.fire()
     window.destroy.fire()
     assert [answers[0][i]['material'] for i in ('r', 'b', 'c')] == ['', 'Aluminum 6061', 'Nylon 6']
+
+
+def test_the_file_name_rule_reads_the_hub_file_not_the_name_the_open_design_still_shows():
+    """Seen in work Fusion 2026-12-22: after a rename the hub file had the new name, the open design kept the old one."""
+    design = _Design()
+    root = design.rootComponent
+    root.partNumber, root.description = 'PRT-0034', 'BRACKET, MOTOR'
+
+    class File(object):
+        name = 'PRT-0034 BRACKET, MOTOR'
+    design.parentDocument.dataFile = File()
+    assert lf.file_name(design) == 'PRT-0034 BRACKET, MOTOR' and root.name == 'poop'
+    rec = lf.component_records(design)[0]
+    assert rec['name'] == 'PRT-0034 BRACKET, MOTOR' and rec['fusion_name'] == 'poop'
+    design.parentDocument.isSaved = False
+    assert lf.file_name(design) == '' and lf.component_records(design)[0]['name'] == 'poop'

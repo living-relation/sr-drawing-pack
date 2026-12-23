@@ -1932,6 +1932,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 
 ## ADR-128: Only sparkCAD Engineers use the drawing editor; sign in once, kept in memory for 12 hours (2026-12-12, Daniel, X1a)
 - Status: Accepted; its Read-only "view only" mode is replaced by ADR-132 (Read-only users get nothing in the editor).
+  Its "memory only, 12 hours" sign-in and the hand-over to the editor are replaced by ADR-212 (the PC remembers it).
 - Daniel (X1a, 2026-12-12): "Only engineers will install and have the editor, but just in case anyone does get it, it
   should have sign in once and remember you until you close the app or after a time frame."
 - Decision:
@@ -3266,7 +3267,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_overall_sizes_follow.py`.
 - Reopen if: an overall size prints a number that is not the view's outline.
 
-## ADR-184: Save to vault on an assembly also saves the made parts inside its file (2026-12-22, coordinator's pick at Daniel's word to choose for him overnight)
+## ADR-184: Save to vault on an assembly also saves the made parts inside its file (2026-12-22, coordinator's pick at Daniel's word to choose for him overnight; REPLACED by ADR-213: such a file is refused)
 
 - Where: `srdp_lifecycle/flow.py` (`inside_parts`, `capture_inside`, `inside_rows`, `save_inside`), `vault_client.py`
   (`saved_inside`), `drawing_job.py` step `inside`, `lifecycle_fusion.Inside`, the Save to vault window. Amends ADR-107
@@ -3559,7 +3560,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   `tests/test_lifecycle_handover.py`.
 - Reopen if: engineers want a save to check the part in as well.
 
-## ADR-203: Fusion stops edits and saves on a vault model that is not checked out (2026-12-22, Daniel: card B7a and in words; continues ADR-202, ADR-169, ADR-170)
+## ADR-203: Fusion stops edits and saves on a vault model that is not checked out (2026-12-22, Daniel: card B7a and in words; continues ADR-202, ADR-169, ADR-170; the edit block and the part-in-assembly rule are replaced by ADR-219)
 - Context: ADR-202 refuses the save into the vault, but an engineer could still change and save the Fusion file of a released part
   and find out at the end. Daniel: "Changes are blocked unless an engineer goes into the vault, starts a change, THEN checks out the
   vault file", and "don't block save as so they are able to start a new version of a part or modify a part to create a different part".
@@ -3699,3 +3700,313 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   wrong number in Fusion. Autodesk documents a call that gives one file a number of its own; try it live before using it.
 - Tests: `tests/test_shared_part_numbers.py`.
 - Reopen if: the live test shows Fusion behaves otherwise.
+
+## ADR-211: SR Tools keeps the Fusion preferences sparkCAD needs, on every connection (2026-12-22, Daniel in words; cards K7a, K8a)
+- Context: Daniel: the add-in must apply the required settings "no matter what", for a new user or another PC, "only overwrite
+  those settings", and "double check every time it connects to SR tools", because "fusion randomly loses settings all the time,
+  like after an update". "You have to allow modification of fusion settings for everything else unrelated." The required values are
+  his own: "auto save on close" disabled, "default type is set to part or assembly, and i do not use hybrid by default", "all
+  internal parts are saved as external files", and his reference and timeline settings. Fusion already carries a user's preferences
+  to every PC they sign in to (Autodesk help, "Work with Fusion preferences"), so no copy of anyone's file is kept (no backups).
+- Decision:
+  - One required set lives in the add-in (`srdp_lifecycle/fusion_settings.py`). At Fusion start, at every SR Drawing click and each
+    time a model comes to the front, SR Tools sets each one that is wrong, reads it back from Fusion, and counts it as done only when
+    Fusion returns an accepted value.
+  - The set: Default design type is never Hybrid (Hybrid becomes Part; Part, Assembly and the electronics types are left alone);
+    Automatic save on close = off; Default Edit-in-Place behavior = Associative (Fusion's default and Daniel's value).
+  - A put-back is said once per Fusion session, with the note that nothing else was touched. A preference Fusion does not take, or
+    an older Fusion that does not have it, is said once per session with where to set it by hand; it is tried again on every connection.
+    (Changed by ADR-213: nothing is said; a preference that is not in place stops Save to vault instead.)
+  - No other preference is ever written, the Preferences window is never locked, and no preferences file is restored.
+- Not yet enforced (Daniel's values, read from his preferences file on the work PC, written 2026-12-22 16:20 ET): "Assembly
+  reference type" = `Legacy` (read as Timeline-based context), "In Hybrid designs create new components as" = `1` (External by his
+  words), "New in-place component relationship behavior" = `CreateAutomatically`. Autodesk's API lists none of them. Fusion keeps
+  that file in memory, rewrites it and syncs it to the Autodesk account with a checksum; a write under a running Fusion is lost and
+  a bad write can reset every preference, so writing it was not built. Default Modeling Mode (the timeline) has an API property, but
+  his file does not record it (Fusion's default), so its value waits for a read in Fusion.
+- Open conflict, told to Daniel, not changed: with Associative edits and the Timeline-based context, an in-place edit that
+  references a neighbor adds a feature to the assembly and reserves it, so a part's own check-out is not enough for it (H4a).
+- Limit: built from Autodesk's API help and tested with stand-ins, not yet in Fusion. That `isAllowReferencesDuringEditInPlace` is the
+  "Default Edit-in-Place behavior" preference is read from its description, not tried.
+- Tests: `tests/test_fusion_settings.py`.
+- Reopen if: the live test shows a preference does not hold, or Autodesk opens the missing preferences to add-ins.
+
+## ADR-212: The PC remembers the sparkCAD sign-in, so the password is typed once (2026-12-22, Daniel in words; replaces part of ADR-128)
+- Context: Daniel: "i need the SR addin to remember my login so i only have to enter my password once. our PCs are all locked with
+  credentials, so unattended computers are secured. the app doesn't require sign in every time SR drawing is used. so make it remember."
+  ADR-128 kept the sign-in in memory only: gone when Fusion closed or after 12 hours, and the editor asked again after an hour.
+- Decision:
+  - The password is never stored. What is kept is the platform's session (its renewable sign-in), in one file in the SR Drawing
+    settings folder (`sparkcad-sign-in.bin`), locked with Windows' own per-user protection (DPAPI): only the same Windows login on the
+    same PC can read it (`srdp_lifecycle/kept_sign_in.py`). It is tied to the vault address in `vault.json`.
+  - Fusion, the sheet process and every editor window use that one file, so one sign-in covers them all, also after Fusion or the
+    PC restarts. The platform turns the renewal token over at each use and ends a session whose old token is used again, so
+    only one program renews at a time (a lock file beside it) and the others take what it kept.
+  - No time limit: `sign_in_hours` is gone from `vault.json` (an old file's key is ignored). It ends on Sign out, or when the
+    platform refuses the renewal (access removed, password changed, a session limit set on the platform); then the password is asked again.
+  - Only an Engineer's sign-in is kept: the server is asked first, in Fusion's sign-in window and in the editor (ADR-132 stays). Each
+    time the editor opens, the server is asked again; a login that is no longer an Engineer's is forgotten on the PC.
+  - Sign out: a small link beside the name in the editor's header (picked by the project coordinator for Daniel, who can still say
+    no). It forgets the sign-in on this PC for Fusion and every editor window and ends that one session on the platform; sparkCAD in
+    a browser and other PCs stay signed in.
+  - The hand-over of an access token from Fusion to the editor (the `SRDRAWING_SIGN_IN` environment variable, and in the new-read
+    call) is deleted: one path per result.
+- Limits: a PC that cannot protect the file (not Windows) keeps nothing; the sign-in then lasts until the program closes. Another
+  program running under the same Windows login could read the file, as it could a browser's saved sign-in. When sparkCAD does not
+  answer, nothing is forgotten and the editor stays closed until it does.
+- Tests: `tests/test_kept_sign_in.py`, `tests/test_editor_sign_in.py`.
+- Reopen if: engineers share one Windows login (then a sign-in per person at each start is needed again), or the platform sets a
+  session time limit that makes the password come back too often.
+
+## ADR-213: Save to vault takes only a file built the vault's way; the preferences are put back silently (2026-12-22, Daniel in words; card K7a; replaces ADR-184, amends ADR-211)
+- Context: Daniel: "it is not good enough for it to simply 'put back' the settings it needs on every connection. the model being
+  saved to the vault must have been created with those settings in place. assemblies may not contain internal only parts except
+  for sr fasteners. any other fasteners must be external files. all components and parts must be external files. all subassemblies
+  must be external files... there needs to be checks for these... the settings override should happen silently". Earlier the same
+  day: inside-only parts "must be blocked hard because it'll break everything", "unless it's being saved as a multi body part";
+  no "hybrid" files "unless it's a single part"; no file with more than one assembly or configuration.
+- Decision: Fusion does not record which preferences were set when a model was made, so the file itself is checked. Save to vault
+  is refused (`flow.built_blockers`, first in `flow.vault_blockers`, shown when the window opens and checked again at the save) when:
+  - a part, sub-assembly or fastener lives only inside the file. Only SR Fastener hardware (its `srfastener` mark) may. The line
+    names up to five and counts the rest. A part with several bodies is one file and goes through.
+  - the design is Hybrid and holds components (`Design.designIntent`; a Hybrid design that is one part is taken);
+  - the design is a configured design or one of its configurations;
+  - a required preference (ADR-211) is not in place when the model is read.
+- The preferences are put back without a message (replaces ADR-211's once-per-session boxes). Nothing else changed in ADR-211.
+- Replaced and deleted (one path per result): ADR-184's path that saved inside parts as items of their own (the "Parts inside
+  this file" list in the Save to vault window, the extra Fusion read per inside part, the "Saved from inside" check-in note).
+  Kept: opening an item that was saved that way before still starts its first drawing.
+- Limits: a model made under wrong preferences but built right passes, and that is meant. Tried with stand-ins only, not in
+  Fusion; a Fusion older than November 2026 has no default-design-type preference and would be stopped at every save: checked in
+  the live trial before release. FH-200, the AOI and weldments with pieces inside are refused until split.
+- Not built yet: the one-click split into linked files (K7a; trial on a copy of the AOI first); the same checks inside linked
+  files (each is checked at its own save); the vault writing number, description and file name back into Fusion, with a block
+  when Fusion refuses (thread "Fix part types in Save to vault").
+- Tests: `tests/test_built_for_the_vault.py`, `tests/test_fusion_settings.py`.
+
+## ADR-217: A part's old number goes to sparkCAD when it takes its vault number (2026-12-22, Claude Code, built overnight at Daniel's word; continues ADR-174)
+- Context: ADR-174 replaces an old number of ours in a part's name (`FH-201`) with a vault number, and from then on nobody could
+  find the part by the number people still say. sparkCAD now keeps old numbers per part and searches by them (IAP DECISIONS
+  "OLDNUMBERS", database step 0276, `scad_note_old_number`).
+- Decision: when step 2 gives a vault number to a part whose name carried an old number, SR Drawing tells sparkCAD that old
+  number for it (`flow.note_old_numbers`, `HttpVault.note_old_number`). No button, no question (ADR-072). The vault accepts it
+  only for a number that engineer reserved or has checked out, keeps one copy, and refuses a number in the vault's own format.
+- It never stops a drawing: a server without the call, a refusal or no answer is skipped silently and told again on the next
+  click, as long as the name still holds the old number. The engineer can also type old numbers on the part's Data Card.
+- Limits: stand-in tests only; not tried from Fusion against staging (the IAP change waits for Daniel's merge). A number that
+  was reserved and then left unused keeps the old number until it is typed away on the Data Card of the part that has it.
+- Tests: `tests/test_lifecycle_flow.py`.
+- Reopen if: engineers want to confirm old numbers before they are stored.
+
+## ADR-218: handbuilt-cad's new drawing style: value in a broken dimension line, the projection box under the tolerances, one simple tolerance block, no balloons on the assembled view (2026-12-22, Daniel in words and by handbuilt-cad 0098 to 0103; amends ADR-121, ADR-150, ADR-155, ADR-158, ADR-161, ADR-168, ADR-182, ADR-201, ADR-208)
+- Context: Daniel's notes on two editor screenshots: "center on the dimension line. break the line under and just next to the value";
+  "extension line just past the dim line arrows, and a few pixels away from arrow head"; "extension lines must all be this distance
+  from the measured feature line, with a small offset between them so they do not touch. extension lines should avoid crossing
+  drawing edges or boundaries if possible"; "don't put item balloons on the initial 3d view unless there's no other place to show
+  them"; and a 3RD ANGLE box drawn at the bottom of the tolerance block. On the tolerance block, in handbuilt-cad: "I liked it
+  better when we just used this" (the .X / .XX / .XXX rows). handbuilt-cad leads the template (ADR-164) and built all of it first
+  (DRAWING-RULES 26, 43, 58, 62, 77, 92).
+- Decision:
+  - A linear dimension's value is level and sits in the middle of its line, which is broken 1 mm each side of it, on vertical
+    dimensions too. A value too long for its line goes just past the far end and the arrows turn inward from outside.
+  - An extension line starts 1 mm from the measured edge and ends 1 mm past the arrow. Ordinate lines use the same gap.
+  - An overall size measures from the drawn edge nearest its side, not from the corner of the view's box, and takes the side where
+    its extension lines cross the fewest drawn lines, then run the least alongside the view. A tie keeps below and left.
+  - The projection symbol and `3RD ANGLE` or `1ST ANGLE` are one box across the bottom of the tolerance block, level with SOURCE,
+    the words at the title block's value size. SOURCE takes the title block's full width.
+  - Every tolerance block reads the same: the unit, `TOLERANCES:`, a row per number of decimals (`.X`, `.XX`, `.XXX`; metric
+    `X.X`, `X.XX`), `ANGLES ±1°`, the ASME line. The values follow how the part is made; a note naming several ways takes the
+    loosest of each row. Sheet metal names its cut and the press brake, a weldment names welding. Metal cut over .13 thick holds
+    `.XXX` to ±.015 at best; a bend longer than 24 in makes the angles ±2°. A harness keeps length rows of its own; engraved
+    marks add one row. The table is `sheet2d/processes.py` `DEC_TOL`, copied from handbuilt-cad `dwg.DEC_TOL`.
+  - So a dimension that follows its row prints no tolerance of its own on any drawing, metric ones included.
+  - When the exploded views are on the drawing, the first sheet's assembled 3D view loses every automatic balloon whose item has a
+    balloon on another view. An item no other view shows, and a balloon the engineer placed, stay.
+- Removed in the same change: the ISO 2768 rows in mm and in inches, the ISO 13920 rows, the sheet metal rows by feature, the
+  cut-only block, and the FDM and circuit board blocks (ADR-150, ADR-155, ADR-161, ADR-168 and ADR-208 printed them).
+- Rejected: keeping a second block style for any process ("pick and choose, or combine them" is one table).
+- Limit: a drawing made before this keeps its balloons and its dimensions' places; its tolerance block and dimension style change
+  the next time it is opened. A format an engineer saved before this keeps the small projection box in the title block.
+- Not copied yet (BACKLOG, Next): inch drawings at 2 places, the BOM on top of the title block, overall sizes as ordinates on sheet
+  1, a listing in Checks when an overall size crosses a line on every side, leftover balloons moved to the front, top or right view
+  before the assembled view.
+- Tests: `tests/test_dimension_style.py`, `tests/test_process_blocks.py`, `tests/test_first_explode.py`. Pictures:
+  `renders/2026-12-22-hb-style/`. Checked in a browser on FH-201, FH-200 and the AOI; not yet in Fusion.
+- Reopen if: handbuilt-cad changes a value or the layout; it changes there first.
+
+## ADR-219: Fusion stops only the save over a vault model that is not checked out (2026-12-22, Daniel in words and card H4a; replaces the edit block of ADR-203)
+- Context: ADR-203 stopped every command that changes a model the engineer has not checked out. Daniel, the same day: "you can open
+  and edit any file on your own PC, just like a document. but you cannot SAVE over the protected copy ... i can edit it, but i will
+  either have to save it to my PC as a private file, or discard changes. so what fusion should actually do is block SAVES to protected
+  files". And card H4a: each file belongs to whoever checked it out first; a part's position belongs to the assembly's engineer.
+- Decision:
+  - Anyone can open and edit any model. Nothing pops up while editing; the status bar says `PROTECTED` and why, or checked out by you.
+  - A save over a vault model is stopped unless that engineer has it checked out. The message says why and offers the ways on: Save As
+    (the work becomes a file of their own), open the part in sparkCAD to check it out, or keep working. To drop the changes, the file
+    is closed without saving. Save on a model with nothing to save says nothing.
+  - A save is watched in three places: the save commands before they run (so the message comes before Fusion's description
+    window), the save itself (Save on Fusion's "unsaved changes" prompt, automatic saves), and after a save, where one that got
+    through is reported and never hidden.
+  - A part changed inside an assembly: Fusion saves the assembly together with the parts changed in it, or none of them. So every
+    file of that save needs the engineer's check-out, and the message names the one that stops it. When only their own parts
+    changed and the assembly is someone else's, the message offers to save those parts on their own; the assembly is not written.
+  - Unchanged from ADR-203: Save As and its copies, designs that are not in the vault, what counts when sparkCAD cannot be reached,
+    and that SR Drawing writes no names or numbers into a model that is not checked out.
+- Deleted with it: the lists of commands that count as a change.
+- Tried in work Fusion v2707.1.38 on scratch files, 2026-12-22 (answers made up, sparkCAD not changed):
+  - Save button and saves by script on a protected part: stopped, version unchanged, changes kept.
+  - The save itself, with the command watch off: `isOperationCancelled` stops it, version unchanged. (ADR-203 called this
+    unsupported; that was wrong.)
+  - Save on the "unsaved changes" prompt at close: stopped; Fusion then asks "Failed to save document. Close document without
+    save?", and our message follows only if the file stays open.
+  - A part changed in place, both files the engineer's: one save writes a new version of both, although Fusion does not mark the
+    assembly as changed. The part someone else's: nothing is written. Stopping only the part at the save itself stops the whole
+    save, so a save cannot leave one file out. The assembly someone else's: nothing is written either; the same part saved from its
+    own window writes only the part.
+  - A checked-out part saves as usual.
+- Limits: tried with Daniel's preferences only (Associative edit in place, timeline-based assembly reference); the "Timeless"
+  reference type has no API and was not tried. Automatic versioning and save on close are off on Daniel's PC and required off
+  (ADR-211); they go through the same save and were not tried on their own. A save through a path SR Tools does not see is
+  reported afterwards, and the vault refuses such a file in any case (ADR-202).
+- Tests: `tests/test_vault_lock.py`.
+- Reopen if: a save path turns up that cannot be stopped, or engineers want the pop-up back while editing.
+
+## ADR-221: More of handbuilt-cad's template: inches to 2 places, the parts list on top of the title block, overall sizes as ordinates, SIZE in hole tables, asking how a part is made, the weld table, a sheet size list (2026-12-22, by handbuilt-cad DRAWING-RULES 50, 50a, 52, 58a, 102a, 103; amends ADR-121, ADR-135, ADR-160, ADR-182)
+- Context: ADR-218 copied the dimension style and left three handbuilt-cad 0103 rules open. handbuilt-cad leads the template
+  (ADR-164). Daniel there: "Decimal places follow the fit, not the machine"; "don't put the bom right under the rev log. both
+  tables need room to expand. always try to keep these on opposite ends or sides of every drawing"; "do not mix dim types".
+- Decision:
+  - An inch part or assembly drawing prints sizes, ordinates and hole callouts to 2 places. A sheet metal part and a weldment
+    keep 3. A dimension's own decimals or tolerance still win, so a tight-fit hole gets 3 places from the engineer. Metric is
+    unchanged. `sheet2d/units.py` `shown_units` is the one place that decides.
+  - An assembly's first drawing puts the BOM on top of the title block as a parts list: header row at the bottom, item 1 just
+    above it, later items upward (`anchor: above_title`, `model.bom_up`). It stops 25 mm under the rev log
+    (`model.BOM_REV_ROOM`); the rest goes to BOM sheets as before. The views are laid out clear of it
+    (`viewsheet.arrange(keep=)`, `parts_list_room`): the trimetric goes left of it or above it, and a later change of scale
+    keeps clear too. The bottom-left anchor stays for drawings made before this and for a table the engineer puts there.
+  - A new part drawing with a Dimensions sheet gives each overall size once, as the far ordinate line of the front view
+    (width, height) and the right view (depth), without parentheses; sheet 1 then leaves that plain overall size out
+    (`partdims.overall_given`). A size no far line gives stays on sheet 1. Drawings made before keep their plain sizes and the
+    parentheses.
+  - A hole table row carries its own SIZE, the hole's full callout (`TAG | X LOC | Y LOC | SIZE`, handbuilt-cad DRAWING-RULES
+    52); the column is as wide as its longest callout and the size lines under the table are gone. The flat pattern sheet's
+    table keeps its size lines for now (its column has no room; BACKLOG).
+  - A part's first drawing asks how the part is made (handbuilt-cad DRAWING-RULES 58a). The drawing is still made at once,
+    with the model's best guess as the note; the editor then asks once, the guess first, and Save to vault asks again until
+    it is answered. The answer is the Process note, kept with the drawing (`process_confirmed`), and Checks lists it while
+    open. Typing the note or pressing its suggestion also answers. Sheet metal parts and weldments have their own
+    questions; assemblies are never asked; drawings made before never ask. It uses the editor's existing question window,
+    no new one (ADR-072).
+  - The editor's Sheet tab has a Sheet size list (the standard ANSI and ISO sizes and the drawing's own): one size for every
+    sheet of the drawing (`set_sheet_size`, which existed without a control). Views stay where they are; Checks lists what
+    sits off the frame afterwards. Daniel asked how sizes are changed (2026-12-22); a list in an existing section, no new
+    button or window.
+  - A weldment can carry a weld table (handbuilt-cad DRAWING-RULES 103), off until the engineer ticks Weld table in the
+    Weldment section: each weld gets a number, W1, W2 ..., boxed in the tail of its symbol in place of the process; welds
+    equal in kind, side, sizes, length, process and marks share a number and a row; columns
+    `WELD | TYPE | SIDE | SIZE | LENGTH | QTY | PROCESS`, QTY the places added up, LENGTH `FULL` for a continuous weld. The
+    table goes on free paper and can be dragged (`weldment.set_table`, `weld_rows`, `props_of`).
+- Alternatives: 3 places everywhere (finer than the tolerance block row the size falls under); the BOM bottom left (under
+  handbuilt-cad's rule both tables end up at one end on a busy sheet); ordinates on sheet 1 itself (ADR-160 keeps them on the
+  Dimensions sheet, where the views are larger).
+- Not copied: 3 places chosen per hole by a `tight_holes` list (here the engineer sets the decimals on that callout). The weld table's
+  ANGLE and ROOT GAP columns (no such fields on a weld symbol here yet). SIZE in the flat pattern sheet's hole table.
+- Checks (rule 62): an automatic overall size whose extension lines cross or run along drawn lines of its view on the side
+  it is on and on the opposite side too is listed, "give this size in another view". Placement already takes the clear side.
+- Tests: `tests/test_anchored_dims.py`, `tests/test_auto_layout.py`, `tests/test_dimension_style.py`, `tests/test_part_dimensions.py`,
+  `tests/test_parts_list_up.py`, `tests/test_part_guess_and_browse.py`, `tests/test_weldment.py`. Pictures: `renders/2026-12-22-hb-0103/`. Checked in a browser on FH-201, FH-200 and the AOI; not
+  yet in Fusion.
+- Reopen if: handbuilt-cad changes a value or the layout; it changes there first.
+
+## ADR-222: handbuilt-cad 0104 to 0108 and the next editor items: tolerance block values from ISO tables, no caption under an exploded view, a check for a face with no size, labels that name a wire, a long MATERIAL on two lines, views laid out again after a sheet size change (2026-12-22, by handbuilt-cad DRAWING-RULES 43, 44, 50b, 105, 106; amends ADR-123, ADR-194, ADR-221)
+- Status: accepted (handbuilt-cad leads the template, Daniel 2026-12-21; the coordinator passed on 0104 on 2026-12-22).
+- Context: handbuilt-cad 0104 dropped the captions under an assembly's standard views and added a check for missing sizes.
+  Three BACKLOG items marked Next were still open: labels by shape, long material names, views after a size change.
+- Decision:
+  - An exploded view prints no `EXPLODED VIEW` line (rule 44); only a name the engineer typed is printed, and a scale that
+    differs from the sheet's. Front, top, right and the trimetric already had none.
+  - Checks lists a flat face of the part along X, Y or Z whose position no shown ordinate line and no dimension tied to the
+    model gives (rule 50b): "a face 5.85 from the low Z side has no size". The faces are read from the model file with the
+    holes (`vieweng.holes.step_faces_of`, kept as `properties.model_steps`); faces bounded only by circles are left to the
+    hole callout. It only tells, and only on a drawing with a Dimensions sheet; a drawing made before stays silent until
+    its model is read again.
+  - Checks lists text on a part drawing that names what goes in a feature or another part (rules 105, 106; the word list of
+    `dwg.NAMING_WORDS`): notes, a dimension's or hole callout's own text, view names, names given to ordinates. Assemblies
+    are not read, nor the title block or rev log.
+  - A MATERIAL too long for one line at the standard size breaks at a space onto two lines before it shrinks
+    (`dwg.material_value`): the break that leaves the larger text; of equal ones the break before closing brackets, else the
+    shortest first line. Brackets still too small to read are left off the sheet as before (ADR-194).
+  - After the sheet size changes, the generated views of each sheet are laid out again for the new room
+    (`viewsheet.fit_sheet`, `sheet_room`). They keep their scales when they fit; when they do not, the sheet takes the
+    largest standard scale at which they do and the trimetric the largest that still has a place. Balloons and model
+    dimensions follow their views.
+  - Tolerance block (handbuilt-cad 0108, rule 58 as of 2026-12-22; amends ADR-218 and ADR-208): every row is a value
+    read from a general-tolerance standard's own table, and the values are locked (the owner in handbuilt-cad: "Every
+    tolerance block needs to come from a standard"; the block is the looser, general tolerance, a tighter one goes
+    beside its dimension). ISO 2768-m (nothing named, assemblies, machining, router, laser, punch, circuit board):
+    mm 2 / 0.3 / 0.20, inch .1 / .01 / .008. ISO 2768-c (waterjet, press brake, MJF, SLS, SLA, machined plastic or wood,
+    a metal cut over .13 thick): 4 / 0.8 / 0.50, .2 / .03 / .020. ISO 2768-v (FDM, plasma): 8 / 1.5 / 1.00,
+    .3 / .06 / .039. ISO 13920-B (weldments): 6 / 2.0 / 1.00, .2 / .08 / .039. The mm block has three rows, `X` / `X.X` /
+    `X.XX`, with the table's values; the inch block prints them converted (`processes.TOL_STD`, `TOL_CLASS`, replacing
+    the per-process inch table). A value prints with its row's decimals. The block still names no standard. A drawing
+    shows the new values the next time it is opened. `docs/engine/hb-drawing-template.json` records the handbuilt-cad
+    template id this copy matches.
+  - Three places where this copy differed from handbuilt-cad are brought in line (coordinator, 2026-12-22): the question
+    how a part is made covers the sheet until it is answered or closed, so it is asked before the engineer sees the first
+    drawing (rule 58a; the drawing behind it is made with the model's guess); the weld table has ANGLE and ROOT GAP
+    columns, typed on the weld symbol's own window, printed in the table only, and the first angle or gap turns the table
+    on (rule 103); two lines of MATERIAL print 2.2 mm high.
+- Alternatives: keep the exploded caption (handbuilt-cad's owner: "the view labeling isn't needed"); refuse a save on a
+  missing size or a banned word (a note or a standard may give the size, and a word can be right: Checks only tells);
+  scale the views up on a larger sheet (the engineer picks the sheet scale; only a misfit changes it).
+- Not copied: handbuilt-cad's `sizes_ok` list and per-project word lists (BACKLOG).
+- Tests: `tests/test_exploded_views.py`, `tests/test_part_dimensions.py`, `tests/test_sheet_checks.py`,
+  `tests/test_title_template.py`, `tests/test_parts_list_up.py`, `tests/test_process_blocks.py`, `tests/test_weldment.py`. Pictures: `renders/2026-12-22-hb-0104/`. Checked in a
+  browser on FH-201 and FH-200; not yet in Fusion.
+- Reopen if: handbuilt-cad changes a rule; it changes there first.
+
+## ADR-216: sparkCAD's description drives the Fusion file (2026-12-22, Daniel in words; continues ADR-169, ADR-210)
+- Context: Daniel: "every file must have it's properties, filename, and description and PN updateable by the vault so everything can
+  sync. there needs to be checks for these." Before this, a description only went from Fusion to sparkCAD, at Save to vault, and a
+  part number or description Fusion refused to take (a shared part number, ADR-210) was a note, not a stop.
+- Decision:
+  - sparkCAD wins. On every SR Drawing click the add-in reads each item's description from sparkCAD in one call. Where a made
+    part with a vault number has another description in Fusion, the Rename window (ADR-169) offers sparkCAD's text, marked
+    "sparkCAD", and one approval writes the file name, part number and description: the same path as every rename.
+  - A linked part is written in its own design; the assembly's check names it and says so.
+  - Save to vault waits while a name or description differs from sparkCAD's, and while Fusion shows another number for a part
+    than the vault's (the message names the click that takes it out of the shared group). The older text can so never
+    overwrite the item.
+  - Part numbers already come from the vault only (ADR-072, ADR-207); the file name is always `<number> <description>` (ADR-090).
+  - No vault, not signed in or no answer: nothing is compared and the click goes on; Save to vault needs the vault anyway.
+- Only a sparkCAD that can edit a description drives: the add-in asks the server once per sign-in (a call that names no
+  item). An older sparkCAD took its text from the last save, so there the difference is a note in the editor and Save to
+  vault goes on and sends Fusion's text. The sparkCAD side is IAP 0274 (editable Description on the Data Card).
+- The file-name rule reads the hub file's own name. Seen in work Fusion 2026-12-22: after a rename the open design kept
+  its old name through minutes, a save and a reopen, so the rule failed again and the same rename was asked for again.
+- Limit: tried in work Fusion on scratch parts with a stand-in vault (2026-12-22): sparkCAD's text was offered and written to
+  number, description and file name. Not yet tried against a sparkCAD with 0274. The other properties (material, mass)
+  still go from Fusion to sparkCAD only.
+- Tests: `tests/test_vault_sync.py`.
+- Reopen if: engineers need to change a description from Fusion, or sparkCAD's item list gets too long for one call.
+
+## ADR-223: An SR Tools update no longer waits half a day for a drawing editor nobody is looking at (2026-12-22, Claude Code at the coordinator's word; amends ADR-159)
+- Context: the work PC's copy stood 39 changes behind `main` through two Fusion restarts. Read on that PC: the updater was
+  running and had downloaded the new version. It waited, as ADR-159 says, for every Python from the clone to end, and a
+  drawing editor opened at 10:48 was still running at 19:11 with no page open: it had changes that were not saved, which it
+  keeps for 12 hours. Nothing told anyone. An engineer who leaves an editor window open holds updates up for ever.
+- Decision:
+  - While a downloaded version waits only for the editor, the updater leaves a note the editor reads. An editor with no page
+    open then ends after ten minutes, not 12 hours. Changes that were not saved are first kept in a file beside the drawing
+    (`<drawing>.unsaved`); the drawing itself is untouched. The next time that drawing opens, they are back, shown as not saved.
+    Kept changes older than the saved drawing are dropped.
+  - An editor with its page open is never ended. When an update has waited three days, Fusion says so at start, once a day:
+    save, close the editor windows and Fusion, wait a minute, start again.
+  - Without a waiting update nothing changes: unsaved work is kept in memory for 12 hours as before.
+- Reaching a PC that is stuck now: the fix arrives like any update, the next time Fusion and the editor are all closed (or
+  `pull.cmd`). An editor of the old version that still runs keeps blocking until it ends by itself (12 hours after its page
+  closed) or its window is closed after saving.
+- Rejected: updating the files under a running editor (old program, new page files); ending an editor whose page is open.
+- Tests: `tests/test_self_update.py`, `tests/test_editor_ends.py`. Not tried on a PC yet.
+- Reopen if: engineers lose track of kept changes, or updates still lag by days.
+

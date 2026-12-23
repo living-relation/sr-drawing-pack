@@ -1,9 +1,7 @@
-"""What a process note says about how a part is made, and the tolerance blocks that follow from it (ADR-208; the table is
-handbuilt-cad DRAWING-RULES 58, its `dwg.PROCESSES`). Values and words change in handbuilt-cad first, then here.
-
-Cut, bent and welded parts have their blocks in gauges.py and weldment.py; the machined and ISO 2768 rows are in
-annotate.py. Here: the words, and the shop rows (FDM, PCB, harness, engraved marks). No standard publishes those, so the
-block names none. Plain Python, no imports from this package."""
+"""What a process note says about how a part is made, and the tolerance values that follow from it (ADR-208, ADR-218; the
+table is handbuilt-cad DRAWING-RULES 58, its `dwg.PROCESSES` and `dwg.TOL_STD`). Values and words change in handbuilt-cad
+first, then here. annotate.py prints the block. Plain Python, no imports from this package."""
+import math
 import re
 
 # key: (kind, whole-word pattern). Order matters where words overlap: the first pattern that fits at a spot wins ("printed
@@ -34,7 +32,7 @@ _WORDS = re.compile(r'(?<![A-Za-z0-9])(?:%s)(?![A-Za-z0-9])' % '|'.join(
 STRONGEST = ('welded', 'bent', 'pcb', 'harness', 'printed', 'cut', 'machined', 'generic')    # when a note names several
 _TUBE = re.compile(r'(?<![A-Za-z0-9])TUB(?:E|ES|ING)(?![A-Za-z0-9])', re.I)
 
-# Machined plastic and wood hold one ISO 2768 class less than metal.
+# Machined plastic and wood hold looser than metal.
 _SOFT = re.compile(
     r'(?<![A-Za-z0-9])(PLASTIC|ABS|PLA|PETG|ASA|NYLON|PA[\s-]?\d{1,2}|POM|ACETAL|DELRIN|UHMW(?:PE)?|HDPE|LDPE|POLY\w*|PTFE|'
     r'TEFLON|PEEK|PEI|ULTEM|PC|ACRYLIC|PMMA|PVC|G[\s-]?10|FR[\s-]?4|GAROLITE|PHENOLIC|TPU|NORYL|'
@@ -65,40 +63,72 @@ def is_soft(material):
     return bool(_SOFT.search(str(material or '')))
 
 
-# Shop rows: (inch, mm).
-FDM_PERCENT, FDM_LEAST = 0.5, ('.020', '0.5')
-PCB_ROWS = (('  BOARD OUTLINE, ROUTED    \u00b1%s', ('.008', '0.2')), ('  BOARD OUTLINE, V-SCORED  \u00b1%s', ('.020', '0.5')),
-            ('  FINISHED HOLE SIZE       \u00b1%s', ('.003', '0.08')),
-            ('  BOARD THICKNESS \u00b110%% (UNDER %s)', ('.039: \u00b1.004', '1.0: \u00b10.1')))
-# A wire is never short: plus only, by length; the last row is a percentage. Places along it: about half of that each way.
-HARNESS_LENGTH = (('TO 12 +1.00/-0', '12-60 +2.00/-0', '60-120 +4.00/-0', '120-300 +6.00/-0', 'OVER 300 +5%/-0'),
-                  ('TO 300 +25/-0', '300-1500 +50/-0', '1500-3000 +100/-0', '3000-7500 +150/-0', 'OVER 7500 +5%/-0'))
-HARNESS_PLACES = (('TO 12 \u00b1.50', '12-60 \u00b11.00', 'OVER 60 \u00b12.00'),
-                  ('TO 300 \u00b113', '300-1500 \u00b125', 'OVER 1500 \u00b150'))
+# One simple block for every process (handbuilt-cad DRAWING-RULES 58, `dwg.TOL_STD` and `dwg.TOL_CLASS`, 0108; ADR-222):
+# every row is a value read from a general-tolerance standard's own table, in mm, at three sizes of that table: X.XX /
+# .XXX = over 6 up to 30 mm (ISO 13920: 2 up to 30), X.X / .XX = over 30 up to 120 mm, X / .X = over 2000 up to 4000 mm.
+# The mm block prints the standard's values; the inch block prints them converted. The block names no standard.
+TOL_STD = {     # mm: (X, X.X, X.XX)
+    'ISO 2768-m': (2.0, 0.3, 0.2),      # ISO 2768-1 table 1, class m (medium)
+    'ISO 2768-c': (4.0, 0.8, 0.5),      # class c (coarse)
+    'ISO 2768-v': (8.0, 1.5, 1.0),      # class v (very coarse)
+    'ISO 13920-B': (6.0, 2.0, 1.0),     # ISO 13920 table 1, class B (welded constructions)
+}
+# The standard each process takes: the general, looser class with room for process variation. A tighter tolerance
+# goes beside its own dimension, never in the block.
+TOL_CLASS = {
+    'generic': 'ISO 2768-m',            # assemblies and anything that names no process
+    'mill': 'ISO 2768-m', 'turn': 'ISO 2768-m',
+    'router': 'ISO 2768-m', 'laser': 'ISO 2768-m', 'co2_laser': 'ISO 2768-m', 'punch': 'ISO 2768-m', 'pcb': 'ISO 2768-m',
+    'waterjet': 'ISO 2768-c', 'press_brake': 'ISO 2768-c',
+    'mjf': 'ISO 2768-c', 'sls': 'ISO 2768-c', 'sla': 'ISO 2768-c', 'printed': 'ISO 2768-c',
+    'fdm': 'ISO 2768-v', 'plasma': 'ISO 2768-v',
+    'weldment': 'ISO 13920-B',
+}
+SOFT_CLASS = 'ISO 2768-c'               # machined plastic and wood
+THICK_CUT_CLASS = 'ISO 2768-c'          # a metal cut over .13 thick (a router keeps its class at any thickness)
+THICK_CUT_KEYS = ('laser', 'co2_laser', 'punch', 'waterjet', 'plasma')      # a router keeps its own at any thickness
+THICK_LIMIT_MM = 0.13 * 25.4
+ANGLE_TOL_LONG = 2.0                    # sheet metal bends longer than 24 in
+# A wire is never short: plus only, by length; the last band is a percentage. (up to (in, mm), plus (in, mm)).
+HARNESS_LEN = (((12, 300), (1.0, 25)), ((60, 1500), (2.0, 50)), ((120, 3000), (4.0, 100)), ((300, 7500), (6.0, 150)),
+               (None, (5, 5)))
 ENGRAVED = ('.020', '0.5')
 
 
-def shop_kind(note):
-    """'fdm', 'pcb' or 'harness' when the note's block is a shop one, else None."""
-    k = kind(note)
-    if k == 'printed':
-        named = next((p for p in keys(note) if PROCESSES[p][0] == 'printed' and p != 'printed'), None)
-        return 'fdm' if named == 'fdm' else None
-    return k if k in ('pcb', 'harness') else None
+def tol_classes(note=None, material=None, t_mm=None):
+    """The standards a process note's block is read from, in TOL_STD order: one per named process (none named: the
+    generic one), ISO 2768-c added for machined plastic or wood and for a metal cut over .13 thick."""
+    named = [k for k in keys(note) if k in TOL_CLASS]
+    cls = {TOL_CLASS[k] for k in named} or {TOL_CLASS['generic']}
+    if is_soft(material) and kind(note) in ('machined', 'generic', ''):
+        cls.add(SOFT_CLASS)
+    if t_mm is not None and t_mm > THICK_LIMIT_MM + 1e-9 and any(k in THICK_CUT_KEYS for k in named):
+        cls.add(THICK_CUT_CLASS)
+    return tuple(c for c in TOL_STD if c in cls)
 
 
-def shop_rows(which, inch, angle):
-    """The rows of a shop block, title first. angle: the text of its angle row; only FDM has one of its own."""
+def mm_rows(note=None, material=None, t_mm=None):
+    """The mm block's (X, X.X, X.XX) values: the standard's own; several standards: the loosest of each row, so no
+    step is held tighter than it can make."""
+    rows = [TOL_STD[c] for c in tol_classes(note, material, t_mm)]
+    return tuple(max(r[i] for r in rows) for i in range(3))
+
+
+def dec_rows(note=None, material=None, t_mm=None):
+    """The inch block's (.X, .XX, .XXX) values: the mm rows converted and rounded (half up) to 1, 2 and 3 decimals,
+    so both blocks allow the same amount per row."""
+    return tuple(math.floor(v / 25.4 * 10 ** d + 0.5 + 1e-9) / 10 ** d
+                 for v, d in zip(mm_rows(note, material, t_mm), (1, 2, 3)))
+
+
+def harness_rows(inch):
+    """The rows of a harness block, title first: wire length plus only by length, places along a run half of it each
+    way."""
     i = 0 if inch else 1
-    if which == 'fdm':
-        return ['FDM PRINT TOLERANCES:', '  \u00b1%g%% OF SIZE, NOT LESS THAN \u00b1%s' % (FDM_PERCENT, FDM_LEAST[i]), angle]
-    if which == 'pcb':
-        return ['PCB TOLERANCES:'] + [text % values[i] for text, values in PCB_ROWS] + [
-            '  COPPER, MASK, SILK: PER FABRICATION DATA']
-    length = HARNESS_LENGTH[i]
-    return ['HARNESS TOLERANCES (LENGTH AND POSITION ONLY):', '  WIRE / CABLE LENGTH (NEVER SHORT):',
-            '    ' + '  '.join(length[:3]), '    ' + '  '.join(length[3:]), '  BREAKOUT, LABEL AND TIE POSITIONS:',
-            '    ' + '  '.join(HARNESS_PLACES[i])]
+    bands = ['TO %g +%g' % (up[i], tol[i]) if up else 'OVER %g +%g%%' % (lo[i], tol[i])
+             for (up, tol), lo in zip(HARNESS_LEN, [None] + [u for u, _ in HARNESS_LEN[:-1]])]
+    return ['HARNESS TOLERANCES:', '  LENGTH (NEVER SHORT): ' + '  '.join(bands[:2]), '    ' + '  '.join(bands[2:]),
+            '  POSITIONS: \u00b1 HALF THE LENGTH TOLERANCE']
 
 
 def engraved_row(inch):

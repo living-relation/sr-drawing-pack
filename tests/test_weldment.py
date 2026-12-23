@@ -47,8 +47,8 @@ def test_the_cut_list_comes_from_the_model_and_replaces_the_bom_columns():
 
 def test_the_tolerance_block_follows_the_drawing_units():
     inch, mm = block_text(_weldment()['properties']), block_text(_weldment('mm')['properties'])
-    assert 'ISO 13920-BF' in inch and '1.18-4.72 ±.08' in inch and 'INCHES' in inch
-    assert 'ISO 13920-BF' in mm and '30-120 ±2' in mm and 'MILLIMETERS' in mm
+    assert inch.split('\n')[2:6] == ['  .X    ±.2', '  .XX   ±.08', '  .XXX  ±.039', '  ANGLES ±1°'] and 'INCHES' in inch
+    assert mm.split('\n')[2:5] == ['  X     ±6', '  X.X   ±2.0', '  X.XX  ±1.00'] and 'MILLIMETERS' in mm and '13920' not in inch + mm
 
 
 def test_marking_places_notes_and_key_on_free_paper_and_unmarking_takes_them_back():
@@ -210,3 +210,52 @@ def test_an_assembly_whose_name_says_welded_is_suggested_and_never_turned_on():
     assert hint in document_warnings(DrawingDocument.from_dict(named))
     marked = DrawingDocument.from_dict(execute(named, 'weldment', {'on': True, 'cuts': CUTS})['document'])
     assert marked.properties.get('weldment') and hint not in document_warnings(marked)
+
+
+def test_the_weld_table_numbers_the_welds_and_equal_welds_share_a_row():
+    """ADR-221, handbuilt-cad DRAWING-RULES 103: W1, W2 in the tails, one row per kind of weld, QTY the places."""
+    from sheet2d.render import render_sheets
+    doc = _weldment()
+    ids = []
+    for more in (dict(size=0.125, places=2), dict(size=0.125, x=120.0), dict(size=0.25, side='both', count=3, length=1, gap=2)):
+        out = execute(doc, 'place_weld', dict(SYMBOL, **more))
+        doc = out['document']
+        ids.append(out['result']['id'])
+    d = DrawingDocument.from_dict(doc)
+    assert W.weld_numbers(d) == {} and W.summary(d)['weld_table'] is False          # off until asked for
+    el = next(e for s in doc['sheets'] for e in s['elements'] if e['id'] == ids[0])
+    assert W.texts(el, W.props_of(d))[3] == '135 2 PL'
+    doc = execute(doc, 'weldment', {'weld_table': True})['document']
+    d = DrawingDocument.from_dict(doc)
+    assert W.weld_numbers(d) == {ids[0]: 'W1', ids[1]: 'W1', ids[2]: 'W2'}
+    assert W.weld_rows(d) == [['W1', 'FILLET', 'ARROW SIDE', 'z.125', 'FULL', '3', '135', '-', '-'],
+                              ['W2', 'FILLET', 'BOTH SIDES', 'z.250', '3 x 1.000 (2.000)', '1', '135', '-', '-']]
+    assert W.texts(el, W.props_of(d))[3] == 'W1'                  # the number stands for the process in the tail
+    tables = [(s['id'], e) for s in doc['sheets'] for e in s['elements'] if e['type'] == 'weld_table']
+    assert len(tables) == 1 and W.summary(d)['weld_table'] is True
+    texts = [i[3] for sh in render_sheets(d) for i in sh.items if i[0] == 'tx']
+    assert 'WELD TABLE' in texts and texts.count('W1') == 3 and 'BOTH SIDES' in texts       # two tails and the row
+    assert [s['number'] for s in W.symbols(d, d.sheets[0])] == ['W1', 'W1', 'W2']
+    doc = execute(doc, 'weldment', {'weld_table': False})['document']
+    d = DrawingDocument.from_dict(doc)
+    assert not [e for s in doc['sheets'] for e in s['elements'] if e['type'] == 'weld_table']
+    assert W.texts(el, W.props_of(d))[3] == '135 2 PL'
+    doc = execute(execute(doc, 'weldment', {'weld_table': True})['document'], 'weldment', {'on': False})['document']
+    assert not [e for s in doc['sheets'] for e in s['elements'] if e['type'] in ('weld', 'weld_table')]
+
+
+def test_a_groove_angle_or_root_gap_prints_in_the_weld_table_and_brings_it():
+    """handbuilt-cad DRAWING-RULES 103 (ADR-223): ANGLE and ROOT GAP are table columns, never on the symbol."""
+    doc = _weldment()
+    kind = next(k for k in W.KINDS if k != 'fillet')
+    doc = execute(doc, 'place_weld', dict(SYMBOL, size=0.125))['document']
+    assert W.summary(DrawingDocument.from_dict(doc))['weld_table'] is False
+    out = execute(doc, 'place_weld', dict(SYMBOL, kind=kind, size=0.25, x=140.0, angle=60, root_gap=0.06))
+    d = DrawingDocument.from_dict(out['document'])
+    assert W.summary(d)['weld_table'] is True                     # the table comes with the first angle or gap
+    rows = W.weld_rows(d)
+    assert rows[0][-2:] == ['-', '-'] and rows[1][-2:] == ['60\u00b0', '.060'] and len(W.WELD_HEADS) == len(W.WELD_COLS) == 9
+    same = execute(out['document'], 'place_weld', dict(SYMBOL, kind=kind, size=0.25, x=160.0, angle=45, root_gap=0.06))
+    assert len(W.weld_rows(DrawingDocument.from_dict(same['document']))) == 3       # another angle: another row
+    with pytest.raises(ValueError):
+        execute(doc, 'place_weld', dict(SYMBOL, angle=200))

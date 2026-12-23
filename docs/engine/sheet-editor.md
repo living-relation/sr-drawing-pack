@@ -47,7 +47,7 @@ Pass an `id` or `key` when you create something. Sending the same command again 
 | `remove_sheet` | Remove a sheet and the items placed on it |
 | `reorder_sheets` | `order` lists every sheet id once |
 | `add_sheet_size` | Register another size on this drawing (`name`, `width`, `height`, `label`) |
-| `set_sheet_size` | Change the size of every sheet (`size`). All sheets share one size |
+| `set_sheet_size` | Change the size of every sheet (`size`). All sheets share one size. The generated views are laid out again for the new room; the sheet scale steps down only when they no longer fit (ADR-222) |
 | `set_projection` | `projection`: `third` (default) or `first`, for the whole drawing. Generated views are laid out again |
 | `set_title` | Set one linked field (`field`, `value`) |
 | `title_block` | The values one sheet will draw, including `n OF m` |
@@ -115,8 +115,8 @@ The PDF embeds DejaVu Sans (the same family as the filed drawings), subset to th
   the full block. All sheets share one size; `set_sheet_size` changes every sheet, and `check` warns about an old
   drawing that mixes sizes. A drawing can keep its own continuation format under `formats['B:continuation']`.
 - **Projection.** Third angle (default): top above front, right to the right. First angle (`set_projection`): top
-  below front, right view to the left of front. The title block names it (`3RD ANGLE` / `1ST ANGLE`) and draws the
-  matching symbol: the cone's narrow end points toward the circles in third angle, away from them in first angle
+  below front, right view to the left of front. A box across the bottom of the tolerance block names it (`3RD ANGLE` /
+  `1ST ANGLE`, ADR-218) and draws the matching symbol: the cone's narrow end points toward the circles in third angle, away from them in first angle
   (ISO 5456-2, ASME Y14.3).
 - **Projected views.** The generated top and right views are linked to the front view (`link`, the drawing
   editor's field): sides `top` / `right` in third angle, `bottom` / `left` in first angle.
@@ -159,22 +159,29 @@ When a drawing item is added, the options offered to the user follow the SOLIDWO
 
 ## Block tolerance
 
-The block tolerance prints in its own box joined to the title block (`BLOCK TOLERANCE`), from the drawing's units (ADR-150):
+The block tolerance prints in its own box joined to the title block (`BLOCK TOLERANCE`). Every block reads the same (ADR-218,
+handbuilt-cad DRAWING-RULES 58): the unit, `TOLERANCES:`, a row per number of decimals, `ANGLES ±1°`, `INTERPRET PER ASME Y14.5-2018`.
+The values follow how the part is made (the process note); a note that names several ways takes the loosest of each row.
 
-| Units | Block | Angles |
-| --- | --- | --- |
-| mm | `GENERAL TOLERANCES ISO 2768-m` (`ISO 2768-c` for a printed part and for machined plastic or wood, ADR-166, ADR-208), then that class's rows: linear sizes, radii and chamfers (ADR-155) | the class's rows |
-| in, printed part, machined plastic or wood | `GENERAL TOLERANCES ISO 2768-c (IN INCHES)`, then the class c rows with sizes and tolerances turned into inches; no rows by decimals (ADR-168, ADR-208) | the class's rows |
-| FDM / FFF print | `FDM PRINT TOLERANCES`: ±0.5% of size, not less than ±.020 in / ±0.5 mm (ADR-208) | `±1°` |
-| circuit board | `PCB TOLERANCES`: outline, finished holes, thickness (ADR-208) | none |
-| harness | `HARNESS TOLERANCES`: wire length (never short) and positions (ADR-208) | none |
-| in | `.X ±.1`, `.XX ±.01`, `.XXX ±.005` | `±1°` |
-| not read | none (the drawing check says the unit is missing) | none |
+| Made by | Read from | `X` (inch `.X`) | `X.X` (inch `.XX`) | `X.XX` (inch `.XXX`) |
+| --- | --- | --- | --- | --- |
+| nothing named, assembly, milled, turned, routed, laser, CO2 laser, punched, circuit board | ISO 2768-m | ±2 (.1) | ±0.3 (.01) | ±0.20 (.008) |
+| waterjet; press brake; MJF, SLS, SLA or other print; machined plastic or wood | ISO 2768-c | ±4 (.2) | ±0.8 (.03) | ±0.50 (.020) |
+| FDM / FFF print; plasma | ISO 2768-v | ±8 (.3) | ±1.5 (.06) | ±1.00 (.039) |
+| welded | ISO 13920-B | ±6 (.2) | ±2.0 (.08) | ±1.00 (.039) |
 
-Engraved marks in the process note add one row for their position. An assembly always gets the plain mm or inch block. The words and
-values are in `sheet2d/processes.py`; cut and bent parts: `gauges.py`; welded: `weldment.py`.
+As of handbuilt-cad 0108 (ADR-222): every row is a value from the standard's own table, in mm (`X.XX`: over 6 up to 30 mm,
+`X.X`: over 30 up to 120 mm, `X`: over 2000 up to 4000 mm); the inch block prints them converted. The values are locked: they
+change only in handbuilt-cad, and only to follow a different standard. The block is the loose, general tolerance; a tighter
+one is written beside the dimension that needs it (own tolerance on a dimension, ADR-190), never in the block. The block
+names no standard. The handbuilt-cad template id this copy matches is in `hb-drawing-template.json` in this folder.
 
-A dimension that needs a tighter tolerance gets its own (ADR-146). `set_tolerance_tiers` with `tiers: [{'decimals': 1, 'value': 0.3}, ...]` and `angle` sets rows by decimals instead (an override; `clear` goes back to the defaults above). The inch rows are common title-block values, not taken from a standard. A `tol` text set with `set_title` replaces the generated box text (`check` warns when both are set, and when it names other units than the drawing's; Save to vault refuses the second). Inch values print without a leading zero (`.500`).
+Metal cut over .13 thick takes the ISO 2768-c row at least; a bend longer than 24 in makes the angles ±2°. A harness has length rows
+of its own and no angle row. Engraved marks in the process note add one row for their position. An assembly gets the first row
+unless it is a harness or a circuit board. With no unit read the block has no length rows and the drawing check says so. The
+table is `sheet2d/processes.py` (`TOL_STD`, `TOL_CLASS`), copied from handbuilt-cad, which changes first.
+
+A dimension that needs a tighter tolerance gets its own (ADR-146). `set_tolerance_tiers` with `tiers: [{'decimals': 1, 'value': 0.3}, ...]` and `angle` sets rows by decimals instead (an override; `clear` goes back to the rows above). The values are shop values for general manufacturing, not taken from a standard. A `tol` text set with `set_title` replaces the generated box text (`check` warns when both are set, and when it names other units than the drawing's; Save to vault refuses the second). Inch values print without a leading zero (`.500`).
 
 The sheet size has its own box in the title block and shows the size letter only (`B`). `title_block` returns `size` (`B`) and `size_label` (`B (11x17)`).
 
@@ -268,7 +275,7 @@ Suggestions never print on the PDF.
 A BOM piece's `anchor` sets where it sits. Both anchors follow SOLIDWORKS table anchors ([working with annotation tables](https://my.solidworks.com/reader/onlinehelp/2021%252Fenglish%252Fsolidworks%252Fsldworks%252Fc_working_annotation_tables.htm/working-with-annotation-tables)):
 
 - `bottom_left` (default): the bottom-left corner of the sheet frame; the table grows up. With no `colw` it uses narrower columns (140 mm) so it clears the block tolerance box on size B.
-- `above_title`: the right corner directly above the title block; the table grows up.
+- `above_title`: the right corner directly above the title block, as a parts list: the header row at the bottom, item 1 just above it, later items upward (ADR-221). On sheet 1 it stops 25 mm under the rev log. An assembly's first drawing uses it, and the views are laid out clear of it.
 - `free`: dragged. `x1` is the right edge, `ytop` the top, `max_height` the height limit. `move_bom` with `x1`/`ytop` makes a piece free.
 
 Anchored pieces need no `max_height`; they may use the height of the sheet.

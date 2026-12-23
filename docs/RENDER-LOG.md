@@ -27,6 +27,73 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-22 · scratch part and frame · release check of the integration branch in work Fusion
+- Folder: `2026-12-23-hb-0105/`
+- Input: a scratch printed mount (one body, inches) and a scratch frame (6 different pieces, 14 solids, inches), built
+  and saved in the hub's Personal folder by script. Machine: work PC, Fusion, the whole integration branch (with
+  ADR-221 to ADR-223) run in place of the released add-in, test server. The click was started by script (the add-in's
+  own start step); the names window was answered by its buttons; the editor was read through its own page calls.
+- Result, part: sign-in, part number taken, names window, editor up in 30 s; two sheets (views, Dimensions); block
+  tolerance .2 / .03 / .020 (MJF); Checks says how it is made is not confirmed; saved; a second click and a click
+  after a model change reopen the same drawing.
+- Result, frame: the names window waits for a material per piece, so `Not now` made a draft: three views with overall
+  sizes, six balloons, the parts list on the title block, block tolerance .1 / .01 / .008. Save to vault lists what
+  stops it (pieces inside the file, file names, no material). **Found:** no exploded view sheet came. Cause: the DATE
+  box is filled after the wish for the first exploded view is set, and that command dropped the wish (since ADR-209).
+  Fixed here: the wish is a kept drawing option.
+- Not tried: Save to vault, the weldment switch, a material picked in the names window.
+- Pictures: `fusion-release-check-assembly.jpg`
+
+## 2026-12-23 · FH-201 · handbuilt-cad 0108 tolerance block (ADR-222)
+- Folder: `2026-12-23-hb-0105/`
+- Input: FH-201 (part, CNC MILLED) STEP file, once in mm and once in inches. Machine: cloud container, PDF from the
+  editor. Before: the shared branch with the first half of ADR-222. After: this change. FH-200 and the AOI were not
+  drawn again: an assembly prints the same general block as this part.
+- Result: the mm block has three rows from ISO 2768-m (X ±2, X.X ±0.3, X.XX ±0.20) where it had two (X.X ±0.25,
+  X.XX ±0.13). The inch block is those converted: .XXX goes from ±.005 to ±.008. The values of the other processes are
+  checked by the tests against handbuilt-cad's table, not drawn here. The weld table's ANGLE and ROOT GAP columns and
+  the process question before the drawing were tried in a browser, no picture kept.
+- Not tried in Fusion.
+- Pictures: `FH-201-tolerance-block-before-after.png`
+
+## 2026-12-22 · FH-201, FH-200 · handbuilt-cad 0104 and the next editor items (ADR-222)
+- Folder: `2026-12-22-hb-0104/`
+- Input: FH-201 (part, mm, CNC MILLED, a long material name), FH-200 (9 items, mm) STEP files. Machine: cloud container,
+  editor in Chromium, PDF from the editor. Before: the shared branch with ADR-221. After: this change. The AOI was not
+  drawn again: nothing here changes its sheets but the missing caption.
+- Result: FH-200's exploded sheet has no `EXPLODED VIEW` line, only `SCALE 1:2.5`. Size B to C: the views are laid out
+  again in the larger room at 1:3. Size A: the sheet steps to 1:10 and every view is inside the border (before: the
+  trimetric ran over the border and the rev table). FH-201's Checks tab lists two faces with no size (5.85 and 7.8 from the
+  low Z side: two inside steps the views show only as hidden lines) and its two tilted holes; these part warnings were not
+  shown in the editor before. Its material prints on two lines at 2.0 mm.
+- Open: on size A the parts list leaves little room and balloons crowd. Free tables and notes do not move with a size
+  change. Not tried in Fusion.
+
+## 2026-12-22 · FH-201, FH-200, AOI · more of handbuilt-cad's template (ADR-221)
+- Folder: `2026-12-22-hb-0103/`
+- Input: FH-201 (part, inches, CNC MILLED), FH-200 (9 items, mm), AOI (176 items, inches) STEP files; a sample welded frame
+  for the weld table. Machine: cloud container, editor in Chromium, PDF from the editor. Before: the shared branch with
+  ADR-218. After: this change.
+- Result: FH-200's BOM sits on top of the title block, item 1 at the bottom, and the views keep clear of it (the trimetric
+  moved left of it). AOI sheet 1 carries 37 of 176 rows, up to 25 mm under the rev log, the rest on BOM sheets; its views
+  went from 1:3 to 1:4 to make the room. FH-201 prints inches to 2 places; sheet 1 has no plain overall sizes, the far
+  ordinate lines of the Dimensions sheet give them (END 4.72, TOP 1.49); its hole table has a SIZE on every row. The editor
+  asks how FH-201 is made when it opens, the model's guess first. The Sheet tab changes the sheet size (B to C shown).
+- Open: after a size change the views stay where they were. AOI Checks still lists two balloons touching on an exploded sheet
+  (BACKLOG, ADR-205). Not tried in Fusion.
+
+## 2026-12-22 · FH-201, FH-200, AOI · handbuilt-cad's new drawing style (ADR-218)
+- Folder: `2026-12-22-hb-style/`
+- Input: FH-201 (part, inches, CNC MILLED), FH-200 (9 items, mm), AOI (176 items, inches) STEP files. Machine: cloud container,
+  editor in Chromium, PDF from the editor. Before: main at 801e19f. After: this change.
+- Result: values sit level in the middle of their broken dimension lines on all three; extension lines start 1 mm from the
+  measured edge; the 3RD ANGLE box closes the tolerance block and SOURCE runs the title block's full width; the tolerance block
+  is the simple one (FH-200 mm: X.X ±0.25, X.XX ±0.13); FH-200 and AOI sheet 1 carry no balloon on the assembled view, the
+  exploded sheets carry them all (FH-200: 9 of 9; AOI: 10 sheets as before). FH-200's height moved to the right of the front
+  view, where its extension lines run less beside the view.
+- Found and fixed: a balloon landed on a dimension, because an overall size's room took in its whole extension lines.
+- Open: AOI Checks still lists two balloons touching on an exploded sheet (BACKLOG, ADR-205). Not tried in Fusion.
+
 ## 2026-12-22 · FH-201, FH-200, AOI · a parent view drives its children, a scale per sheet (ADR-209)
 - Machine: cloud, real page (Playwright Chromium). Images: `renders/2026-12-22-parent-views/` (before, after, a child, a sheet scale, AOI, title row).
 - Steps: front view one scale step down, then hidden lines visible; select the top view, Break link; the sheet one more step down.

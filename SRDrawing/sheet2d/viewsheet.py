@@ -382,7 +382,7 @@ def check_projection(projection):
     return value
 
 
-def arrange(extents, scales, sheet_value, rev_rect, region=REGION, gap=GAP, projection='third'):
+def arrange(extents, scales, sheet_value, rev_rect, region=REGION, gap=GAP, projection='third', keep=None):
     """Frames for the views at the given scales (name -> number).
 
     Third angle (default): front sits low left, top above it, right beside it,
@@ -391,7 +391,8 @@ def arrange(extents, scales, sheet_value, rev_rect, region=REGION, gap=GAP, proj
     First angle: the right view sits left of the front and the top view below
     it; the trimetric goes right of the front and top column, or under the
     right view. Views whose scale is not the sheet scale get room under them
-    for the SCALE caption. Never refuses: what does not fit is listed in
+    for the SCALE caption. keep: a rectangle the views stay out of, the parts list on top of the title block
+    (ADR-221); the trimetric goes left of it or above it. Never refuses: what does not fit is listed in
     'problems'."""
     projection = check_projection(projection)
     L, B, R, T = region
@@ -452,6 +453,15 @@ def arrange(extents, scales, sheet_value, rev_rect, region=REGION, gap=GAP, proj
             areas.append((ax0, ay0, R - ax0, (ry0 if R > rx0 else T) - ay0))
             bx0 = xr + wr + gap
             areas.append((bx0, B, R - bx0, (ry0 if R > rx0 else T) - B))
+        if keep:        # the part of each area left of the parts list, then the part above it
+            cut = []
+            for ax, ay, aw, ah in areas:
+                if ax + aw <= keep[0] or ax >= keep[2] or ay >= keep[3] or ay + ah <= keep[1]:
+                    cut.append((ax, ay, aw, ah))
+                    continue
+                cut.append((ax, ay, keep[0] - gap / 2.0 - ax, ah))
+                cut.append((ax, keep[3] + gap / 2.0, aw, ay + ah - keep[3] - gap / 2.0))
+            areas = [a for a in cut if a[2] > 0 and a[3] > 0] or areas
         best = None
         for ax, ay, aw, ah in areas:
             if tw <= aw and th + tc <= ah:
@@ -472,6 +482,8 @@ def arrange(extents, scales, sheet_value, rev_rect, region=REGION, gap=GAP, proj
                 problems.append('%s view runs off the drawing area' % n)
             elif _overlap(boxes[n], rev):
                 problems.append('%s view runs into the rev table' % n)
+            elif keep and _overlap(boxes[n], (keep[0], keep[1], keep[2] - keep[0], keep[3] - keep[1])):
+                problems.append('%s view runs into the parts list' % n)
         names = list(frames)
         for i, a in enumerate(names):
             for b in names[i + 1:]:
@@ -480,8 +492,11 @@ def arrange(extents, scales, sheet_value, rev_rect, region=REGION, gap=GAP, proj
         return problems
     problems = check(frames)
     if not problems:
-        for part in (1.0, 0.5):
-            wide = _spread(frames, region, part)
+        regions = [region]
+        if keep:        # then only the width left of the parts list
+            regions.append((L, B, keep[0] - gap / 2.0, T))
+        for reg, part in [(reg, part) for reg in regions for part in (1.0, 0.5)]:
+            wide = _spread(frames, reg, part)
             if not check(wide):
                 frames = wide
                 break
@@ -520,11 +535,11 @@ def _spread(frames, region, part):
     return out
 
 
-def auto_scales(extents, rev_rect, region=REGION, gap=GAP, projection='third'):
+def auto_scales(extents, rev_rect, region=REGION, gap=GAP, projection='third', keep=None):
     """(sheet scale, trimetric scale) as (value, label): the default before anyone picks."""
     std = [n for n in ('front', 'top', 'right')]
     for s, label in STD_SCALES:
-        plan = arrange({n: extents[n] for n in std}, {n: s for n in std}, s, rev_rect, region, gap, projection)
+        plan = arrange({n: extents[n] for n in std}, {n: s for n in std}, s, rev_rect, region, gap, projection, keep)
         if not plan['problems']:
             break
     else:
@@ -534,7 +549,7 @@ def auto_scales(extents, rev_rect, region=REGION, gap=GAP, projection='third'):
         for s2, label2 in STD_SCALES:
             scales = {n: s for n in std}
             scales['trimetric'] = s2
-            plan = arrange(extents, scales, s, rev_rect, region, gap, projection)
+            plan = arrange(extents, scales, s, rev_rect, region, gap, projection, keep)
             if not plan['problems']:
                 tri = (s2, label2)
                 break
@@ -552,6 +567,69 @@ def layout(extents, rev_rect, region=REGION, gap=GAP, projection='third'):
     if tri:
         out['trimetric'] = {'scale': tri[0], 'label': tri[1], 'frame': plan['frames']['trimetric']}
     return out
+
+
+def parts_list_rect(doc, sheet):
+    """(x0, y0, x1, y1) of the parts list on top of this sheet's title block, or None (ADR-221)."""
+    from .canvas import BOM_COLS
+    from .model import layout_bom
+    for seg in layout_bom(doc)['segments']:
+        if seg.get('sheet') == sheet.get('id') and seg.get('up') and seg.get('rows'):
+            return (seg['x1'] - sum(BOM_COLS), seg['bottom'], seg['x1'], seg['ytop'])
+    return None
+
+
+def parts_list_room(components, draft=1, revlog=None):
+    """The rectangle a parts list of these components will take on top of the title block of a size B first sheet,
+    before the drawing exists, so the views can be laid out clear of it (ADR-221). None without components."""
+    from .commands import execute
+    if not components:
+        return None
+    doc = execute(None, 'add_sheet', {'id': 's1'})['document']
+    if draft:
+        doc = execute(doc, 'set_draft', {'n': draft})['document']
+    doc = execute(doc, 'bom_from_components', {'sheet': 's1', 'components': components, 'anchor': 'above_title'})['document']
+    drawing = DrawingDocument.from_dict(doc)
+    return parts_list_rect(drawing, drawing.sheets[0])
+
+
+def sheet_room(doc, sheet):
+    """(region, rev table rectangle) of a sheet at its own size: the room for views inside the border and above the
+    title and tolerance blocks, as REGION is for size B (ADR-221)."""
+    from .model import _sheet_wh
+    wide, high = _sheet_wh(doc, sheet)
+    return (REGION[0], REGION[1], wide - 16.0, high - 16.0), revlog_rect(doc.revlog, wide - 10.0, high - 10.0)
+
+
+def fit_sheet(doc, sheet_id=None):
+    """Lay out a sheet's generated views again after its size changed. When they no longer fit at their scales, the
+    sheet takes the largest standard scale at which they do, every view moving the same number of steps (ADR-209).
+    Returns the problems left."""
+    from . import family
+    from .annotate import scale_value
+    from .model import projection_of, sheet_scale
+    problems = relayout(doc, sheet_id)
+    sheet = next(sh for sh in doc.sheets if sheet_id in (None, sh.get('id')))
+    if not problems:
+        return problems
+    views = {}
+    for el in sheet.get('elements') or []:
+        geom = view_geometry(el.get('geom')) if el.get('type') == 'view' else None
+        if geom and geom.get('name') in VIEW_NAMES:
+            views[geom['name']] = (el, geom['extent'])
+    if not all(n in views for n in ('front', 'top', 'right')):
+        return problems
+    region, rev = sheet_room(doc, sheet)
+    try:
+        (value, label), tri = auto_scales({n: v[1] for n, v in views.items()}, rev, region,
+                                          projection=projection_of(doc), keep=parts_list_rect(doc, sheet))
+    except ValueError:
+        return problems
+    if value < (scale_value(sheet_scale(doc, sheet)) or 1.0) - 1e-12:
+        family.set_sheet_scale(doc, sheet, label)
+    if tri and 'trimetric' in views:            # the pictorial view takes the largest scale that still has a place
+        views['trimetric'][0]['scale'] = None if abs(tri[0] - value) < 1e-12 else tri[1]
+    return relayout(doc, sheet.get('id'))
 
 
 def relayout(doc, sheet_id=None):
@@ -580,7 +658,9 @@ def relayout(doc, sheet_id=None):
     if not all(n in els for n in ('front', 'top', 'right')):
         return []
     from .model import projection_of
-    plan = arrange(extents, scales, sheet_value, revlog_rect(doc.revlog), projection=projection_of(doc))
+    region, rev = sheet_room(doc, sheet)
+    plan = arrange(extents, scales, sheet_value, rev, region, projection=projection_of(doc),
+                   keep=parts_list_rect(doc, sheet))
     for name, (x, y, w, h) in plan['frames'].items():
         el = els[name]
         el['x'], el['y'], el['w'], el['h'] = round(x, 4), round(y, 4), round(w, 4), round(h, 4)
@@ -625,11 +705,11 @@ def _new_sheet(title, source, date, draft, preset, projection):
     return state, run
 
 
-def _plan(extents, names, rev, sheet_scale, view_scales, projection):
+def _plan(extents, names, rev, sheet_scale, view_scales, projection, keep=None):
     """(sheet scale value, scales by view, arrange plan)."""
     from .annotate import scale_value
     try:
-        (sv, _label), tri = auto_scales(extents, rev, projection=projection)
+        (sv, _label), tri = auto_scales(extents, rev, projection=projection, keep=keep)
     except ValueError:
         if not sheet_scale:
             raise
@@ -647,7 +727,7 @@ def _plan(extents, names, rev, sheet_scale, view_scales, projection):
         scales[n] = sv if text in (None, '', 'sheet') else scale_value(text)
         if scales[n] is None:
             raise ValueError('scale for %s must be a ratio like 1:20' % n)
-    return sv, scales, arrange(extents, scales, sv, rev, projection=projection)
+    return sv, scales, arrange(extents, scales, sv, rev, projection=projection, keep=keep)
 
 
 def _view_args(n, frame, gkey, scales, sv, projection, display=None):
@@ -671,11 +751,13 @@ def _view_args(n, frame, gkey, scales, sv, projection, display=None):
 
 def build_step_sheet(step, title, key='step', source=None, date='', draft=1, mode='exact',
                      sheet_scale=None, view_scales=None, projection='third', styles=None,
-                     qualities=None, workers=None, small_pct=None, units=None):
+                     qualities=None, workers=None, small_pct=None, units=None, keep=None):
     """(drawing dict, report). Front, top, right and trimetric views of a STEP file on one size B sheet.
 
     units: the model's length unit as Fusion names it (the add-in reads it); without it the STEP file's own unit
     sets the drawing's units (ADR-135).
+
+    keep: a rectangle the views stay out of (`parts_list_room`, ADR-221).
 
     Lines come from the XQ engine (exact edges, ADR-052): mode 'exact' (Exact
     Lines, high quality) or 'quick' (Quick Look, draft quality) for every view
@@ -702,7 +784,7 @@ def build_step_sheet(step, title, key='step', source=None, date='', draft=1, mod
     else:
         run('set_drawing_units', units=step_length_unit(step), source='step')
     rev = revlog_rect(DrawingDocument.from_dict(state['doc']).revlog)
-    sv, scales, plan = _plan(extents, names, rev, sheet_scale, view_scales, projection)
+    sv, scales, plan = _plan(extents, names, rev, sheet_scale, view_scales, projection, keep)
     label = scale_label(sv)
     run('set_title', field='scale', value=label)
     report = {'scale': label, 'views': [], 'problems': plan['problems'], 'engine': timing}

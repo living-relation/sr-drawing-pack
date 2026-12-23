@@ -2,6 +2,7 @@
 and anything on the title block, tolerance block, revision table, BOM table or border. It only tells; nothing here moves
 an item or stops a save. The boxes are the agent helper's (agent._boxes), so both say the same."""
 import math
+import re
 
 from sheet2d.layoutcheck import _touches
 from sheet2d.model import FRAME_MARGIN, DrawingDocument, _sheet_wh, item_of, note_number
@@ -32,7 +33,7 @@ def _name(doc, sheet, el):
         return 'Note %s' % _short(plain_text(el.get('paras')))
     if kind == 'note_flag':
         return 'Flag %s' % (note_number(doc, el.get('note_key')) or '')
-    return {'rev_mark': 'Rev marker %s' % (el.get('rev') or ''), 'weld': 'Weld symbol', 'weld_key': 'The weld key',
+    return {'rev_mark': 'Rev marker %s' % (el.get('rev') or ''), 'weld': 'Weld symbol', 'weld_key': 'The weld key', 'weld_table': 'The weld table',
             'notes': 'The notes list'}.get(kind)
 
 
@@ -101,12 +102,71 @@ def hidden_dims(doc):
     return out
 
 
+# words that name what passes through or sits in a feature, or another part (handbuilt-cad `dwg.NAMING_WORDS`,
+# DRAWING-RULES 105, 106): a part drawing names a feature by its own shape
+NAMING_WORDS = ('COIL', 'WIRE', 'WIRES', 'LUG', 'LUGS', 'CABLE', 'CABLES', 'STRAP', 'STRAPS', 'RELAY', 'RELAYS', 'FUSE',
+                'FUSES', 'BLADE', 'BLADES', 'GND', 'GROUND', 'POS', 'NEG', 'BUSBAR', 'BUS BAR', 'HARNESS', 'TERMINAL',
+                'TERMINALS', 'CONTACT FACE', 'CONTACT FACES', 'MATING PART', 'MATING PARTS', 'BY FITTING')
+_NAMING = re.compile(r'(?<![A-Za-z0-9])(%s)(?![A-Za-z0-9])' % '|'.join(sorted(NAMING_WORDS, key=len, reverse=True)), re.I)
+
+
+def naming_words(text):
+    """The words of NAMING_WORDS in a text, whole words, each once, as written in the list."""
+    out = []
+    for hit in _NAMING.findall(' '.join(str(text or '').split())):
+        if hit.upper() not in out:
+            out.append(hit.upper())
+    return out
+
+
+def _own_words(doc, sheet, el):
+    """The text the engineer typed on an item of a part drawing: a note, a dimension's or hole callout's own text, a
+    view's label, the names given to distances on the Dimensions sheet."""
+    kind = el.get('type')
+    if kind == 'text_note':
+        from sheet2d.richtext import plain_text
+        return plain_text(el.get('paras'))
+    if kind in ('dim', 'hole'):
+        from sheet2d.annotate import TEXT_FIELDS
+        return ' '.join(str(el.get(k) or '') for k in TEXT_FIELDS)
+    if kind == 'view':
+        return el.get('label') or ''
+    if kind == 'part_dimensions':
+        return ' '.join(str(e.get('name') or '') for e in el.get('edits') or [])
+    return ''
+
+
+def naming_checks(doc):
+    """[(sheet or None, item or None, line)] for a part drawing: text that names a wire, a mating part or a use where
+    the feature's own shape belongs (handbuilt-cad DRAWING-RULES 105, 106). The title block and the rev log are not read."""
+    if doc.bom:
+        return []
+    tail = ': name a feature by its shape (SLOT, NOTCH, TAB), not by what goes in it'
+    out = []
+    for note in doc.notes:
+        words = naming_words(note.get('text'))
+        if words:
+            out.append((None, None, 'Note "%s" says %s%s' % (_short(note.get('text')), ', '.join(words), tail)))
+    for sheet in doc.sheets:
+        for el in sheet.get('elements') or []:
+            words = naming_words(_own_words(doc, sheet, el))
+            if words:
+                out.append((sheet, el, '%s says %s%s' % (_name(doc, sheet, el) or 'A label', ', '.join(words), tail)))
+    return out
+
+
 def sheet_checks(ses):
     """[{text, sheet, id, kind}]: one line per problem; id and kind name the item a click selects."""
     from .agent import _boxes
     doc = DrawingDocument.from_dict(ses.doc)
     out = _no_balloon(doc) + _typed_fasteners(doc)
     hidden = {el['id'] for _s, el in hidden_dims(doc)}
+    from sheet2d.autodims import crossing_overalls
+    crossing = {el['id'] for _s, el in crossing_overalls(doc)}
+    naming = naming_checks(doc)
+    block = next(((sh, el) for sh in doc.sheets for el in sh.get('elements') or [] if el.get('type') == 'notes'), None)
+    out += [{'text': line, 'sheet': (block[0] if block else doc.sheets[0]).get('id'), 'id': block[1]['id'] if block else None,
+             'kind': 'notes'} for sh, _el, line in naming if sh is None]
     for index, sheet in enumerate(doc.sheets):
         by_id = {el.get('id'): el for el in sheet.get('elements') or []}
         wide, high = _sheet_wh(doc, sheet)
@@ -125,6 +185,11 @@ def sheet_checks(ses):
         for el in by_id.values():
             if el.get('id') in hidden:
                 add(el, '%s is on a hidden line: use a view that shows it' % _name(doc, sheet, el))
+            for sh, item, line in naming:
+                if item is el:
+                    add(el, line)
+            if el.get('id') in crossing:        # handbuilt-cad DRAWING-RULES 62 (ADR-221)
+                add(el, '%s crosses lines of its view on either side: give this size in another view' % _name(doc, sheet, el))
         views = []
         for ident, boxes in items.items():
             el = by_id[ident]

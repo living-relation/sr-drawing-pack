@@ -1,6 +1,6 @@
 """Weldment drawings (ADR-161; handbuilt-cad DRAWING-RULES 87-97): an assembly the engineer marks as welded.
 
-    tolerance block   ISO 13920-BF with its rows (92)
+    tolerance block   the one simple block with the weldment values (92, ADR-218; annotate.block_text)
     cut list          the BOM table prints ITEM, QTY, DESCRIPTION, MATERIAL / STOCK, LENGTH and both cut angles (93);
                       MATERIAL says SEE CUT LIST; the BOM data itself does not change
     weld symbols      ISO 2553:2019 system B: below the reference line = arrow side, above = other side (87-90)
@@ -28,7 +28,6 @@ PROCESSES = {'135': 'MAG', '141': 'TIG'}
 KINDS = {'fillet': 'Fillet', 'square': 'Square butt', 'V': 'V butt', 'bevel': 'Bevel butt'}
 SIDES = {'arrow': 'Arrow side', 'other': 'Other side', 'both': 'Both sides'}
 LETTERS = ('z', 'a', 's')
-TOL_B = ((2, 30, 1), (30, 120, 2), (120, 400, 2), (400, 1000, 3), (1000, 2000, 4))
 HEADS = ('ITEM', 'QTY', 'DESCRIPTION', 'MATERIAL / STOCK', 'LENGTH', 'ANGLE 1', 'ANGLE 2')
 COLS = (10, 9, 50, 60, 21, 16, 16)              # as wide as the BOM it stands in for
 COLS_COMPACT = (9, 8, 39, 40, 16, 14, 14)
@@ -67,7 +66,7 @@ def mark(doc, on, cuts=None):
     if not on:
         ours = (doc.properties.pop(KEY, None) or {}).get('sheets') or []
         from .model import notes_with_auto
-        drop = ('weld', 'weld_key') if notes_with_auto(doc) else ('weld', 'weld_key', 'notes')
+        drop = ('weld', 'weld_key', 'weld_table') + (() if notes_with_auto(doc) else ('notes',))
         for sheet in doc.sheets:
             sheet['elements'] = [e for e in sheet.get('elements') or [] if e.get('type') not in drop]
         doc.sheets[:] = [s for s in doc.sheets if s.get('id') not in ours
@@ -136,26 +135,6 @@ def table(props):
 
 
 # ---------------------------------------------------------------- tolerance block, material, notes
-def tol_text(props):
-    if data_of(props) is None:
-        return None
-    if not props.get('units'):
-        return '\n'.join(['UNITS NOT SET: SEE MODEL', 'WELDED ASSEMBLY: ISO 13920-BF',
-                          '  ANGLE AND FLATNESS ROWS ARE BY LENGTH: SEE MODEL UNITS', 'INTERPRET PER ASME Y14.5-2018'])
-    if units_key(props.get('units')) == 'mm':
-        lin = ['%d-%d ±%d' % r for r in TOL_B]
-        return '\n'.join(['DIMENSIONS ARE IN MILLIMETERS', 'WELDED ASSEMBLY: ISO 13920-BF', '  ' + '  '.join(lin[:3]),
-                          '  ' + '  '.join(lin[3:]), "  ANGLES: TO 400 ±45'  TO 1000 ±30'",
-                          '  FLATNESS (F): TO 120 1.0  TO 400 1.5', 'INTERPRET PER ASME Y14.5-2018'])
-
-    def i(v):
-        return ('%.2f' % (v / IN)).lstrip('0')
-    lin = ['%s-%s ±%s' % (i(a), i(b), i(v)) for a, b, v in TOL_B]
-    return '\n'.join(['DIMENSIONS ARE IN INCHES', 'WELDED ASSEMBLY: ISO 13920-BF', '  ' + '  '.join(lin[:2]),
-                      '  ' + '  '.join(lin[2:4]), '  ' + lin[4], "  ANGLES: TO %s ±45'  TO %s ±30'" % (i(400), i(1000)),
-                      '  FLATNESS (F): TO %s %s  TO %s %s' % (i(120), i(1.0), i(400), i(1.5)), 'INTERPRET PER ASME Y14.5-2018'])
-
-
 def _generated(props):
     _label, process, quality = _material(data_of(props))
     return [
@@ -163,8 +142,7 @@ def _generated(props):
                    'SIDE.'),
         ('sizes', 'FILLET SIZES z ARE LEG LENGTH%s. PROCESS NUMBERS PER ISO 4063 (%s = %s). WELD QUALITY %s.' % (
             '' if units_key(props.get('units') or 'mm') == 'in' else ', a THROAT', process, PROCESSES[process], quality)),
-        ('tol', 'GENERAL TOLERANCES FOR THE WELDED ASSEMBLY ISO 13920-BF (TOLERANCE BLOCK). EACH ITEM HAS ITS OWN PIECE '
-                'DRAWING.'),
+        ('tol', 'GENERAL TOLERANCES FOR THE WELDED ASSEMBLY: SEE TOLERANCE BLOCK. EACH ITEM HAS ITS OWN PIECE DRAWING.'),
         ('cut', 'CUT LIST: LENGTH = LONG POINT TO LONG POINT. ANGLE = CUT ANGLE FROM SQUARE (0° = SQUARE).'),
         ('bolted', 'PARTS BOLTED ON AFTER WELDING ARE SHOWN ON THE PARENT ASSEMBLY DRAWING, NOT HERE.'),
     ]
@@ -353,6 +331,12 @@ def clean_symbol(args, props):
                     ('gap', 'the gap between welds')):
         if f in args:
             out[f] = None if args[f] in (None, '') else _positive(args[f], what) * k
+    if 'root_gap' in args:                      # groove welds: in the weld table only (handbuilt-cad DRAWING-RULES 103)
+        out['root_gap'] = None if args['root_gap'] in (None, '') else _positive(args['root_gap'], 'the root gap') * k
+    if 'angle' in args:
+        out['angle'] = None if args['angle'] in (None, '') else _positive(args['angle'], 'the groove angle')
+        if out['angle'] and out['angle'] >= 180:
+            raise ValueError('the groove angle is under 180 degrees')
     for f in ('count', 'places'):
         if f in args:
             out[f] = None if args[f] in (None, '') else int(_positive(args[f], f))
@@ -382,7 +366,8 @@ def texts(el, props):
     tail = el.get('process') or _material(data_of(props) or {})[1]
     if (el.get('places') or 0) > 1:
         tail += ' %d PL' % el['places']
-    return a, b, length, tail
+    number = (props.get(NUMBERS) or {}).get(el.get('id'))
+    return a, b, length, number or tail
 
 
 def _frame(el, props):
@@ -445,6 +430,113 @@ def draw_symbol(sh, el, props):
         for s in (2.2, -2.2):
             sh.line((xe, y), (xe + direction * 2.2, y + s), 'vis')
         sh.txt(xe + direction * 3.2, y, tail, h=2.2, ha='left' if direction > 0 else 'right')
+        if (props.get(NUMBERS) or {}).get(el.get('id')):        # the weld's number, boxed, stands for the process
+            x0, x1 = sorted((xe + direction * 2.6, xe + direction * (3.8 + text_width_mm(tail, 2.2))))
+            sh.pl([(x0, y - 1.9), (x1, y - 1.9), (x1, y + 1.9), (x0, y + 1.9)], 'thin', closed=True)
+
+
+# ---------------------------------------------------------------- the weld table (ADR-221, handbuilt-cad DRAWING-RULES 103)
+NUMBERS = 'weld_numbers'        # in the properties `props_of` hands out: {weld symbol id: 'W1'}
+WELD_HEADS = ('WELD', 'TYPE', 'SIDE', 'SIZE', 'LENGTH', 'QTY', 'PROCESS', 'ANGLE', 'ROOT GAP')
+WELD_COLS = (12, 34, 22, 24, 28, 10, 16, 13, 17)
+WELD_ROW_H = 4.6                # `flatsheet.ROW_H`
+
+
+def table_on(props):
+    return bool((data_of(props) or {}).get('weld_table'))
+
+
+def _same_weld(el):
+    """What makes two welds one row: kind, side, sizes, length, process, contour, groove angle, root gap, all-around and
+    field marks."""
+    def r(v):
+        return round(float(v), 3) if v else None
+    return (el.get('kind') or 'fillet', el.get('side') or 'arrow', el.get('letter'), r(el.get('size')),
+            r(el.get('other_size')), r(el.get('length')), el.get('count'), r(el.get('gap')), el.get('process'),
+            bool(el.get('all_around')), bool(el.get('field')), bool(el.get('flat')), r(el.get('angle')), r(el.get('root_gap')))
+
+
+def _welds(doc):
+    return [el for sheet in doc.sheets for el in sheet.get('elements') or [] if el.get('type') == 'weld']
+
+
+def weld_numbers(doc):
+    """{weld symbol id: 'W1'}: numbered in sheet order, identical welds share a number. {} without the weld table."""
+    if not table_on(doc.properties):
+        return {}
+    seen, out = {}, {}
+    for el in _welds(doc):
+        out[el.get('id')] = seen.setdefault(_same_weld(el), 'W%d' % (len(seen) + 1))
+    return out
+
+
+def props_of(doc):
+    """The drawing's properties as the weld symbols read them: with each symbol's number when the weld table is on."""
+    numbers = weld_numbers(doc)
+    return dict(doc.properties, **{NUMBERS: numbers}) if numbers else doc.properties
+
+
+def weld_rows(doc):
+    """The weld table's rows, one per number: WELD, TYPE, SIDE, SIZE, LENGTH (FULL for a continuous weld), QTY (the
+    places added up), PROCESS."""
+    numbers, plain = weld_numbers(doc), doc.properties
+    rows, at = [], {}
+    for el in _welds(doc):
+        n = numbers.get(el.get('id'))
+        if n in at:
+            rows[at[n]][5] += max(1, int(el.get('places') or 1))
+            continue
+        a, b, length, _tail = texts(el, plain)
+        side = el.get('side') or 'arrow'
+        size = a if side == 'arrow' else b if side == 'other' else a if a == b else '%s / %s' % (a, b)
+        kind = KINDS[el.get('kind') or 'fillet'].upper()
+        marks = [w for w, on in (('FLAT', el.get('flat')), ('ALL AROUND', el.get('all_around')), ('FIELD', el.get('field')))
+                 if on]
+        at[n] = len(rows)
+        rows.append([n, ', '.join([kind] + marks), SIDES[side].upper(), size or '-', length or 'FULL',
+                     max(1, int(el.get('places') or 1)), el.get('process') or _material(data_of(plain) or {})[1],
+                     '%g\u00b0' % round(el['angle'], 1) if el.get('angle') else '-',
+                     num(el['root_gap'], plain.get('units') or 'mm') if el.get('root_gap') else '-'])
+    return [[str(c) for c in row] for row in rows]
+
+
+def table_size(doc):
+    """(width, height) of the weld table as it prints now; it grows down from its top left corner."""
+    return float(sum(WELD_COLS)), WELD_ROW_H * (2 + max(1, len(weld_rows(doc))))
+
+
+def draw_weld_table(sh, el, doc):
+    from .flatsheet import draw_table
+    rows = weld_rows(doc) or [['-', 'NO WELD SYMBOL YET', '', '', '', '', '', '', '']]
+    draw_table(sh, float(el['x']), float(el['y']), WELD_COLS, list(WELD_HEADS), rows, title='WELD TABLE')
+
+
+def set_table(doc, on, add_sheet):
+    """Turn the weld table on or off. On: it goes on free paper (a sheet of its own when no sheet has room) and every
+    symbol's tail shows its number. Off: the table goes and the tails show the process again."""
+    doc.properties[KEY] = dict(_need(doc), weld_table=bool(on))
+    have = any(e.get('type') == 'weld_table' for s in doc.sheets for e in s.get('elements') or [])
+    if not on:
+        for sheet in doc.sheets:
+            sheet['elements'] = [e for e in sheet.get('elements') or [] if e.get('type') != 'weld_table']
+        return
+    if have:
+        return
+    w, h = table_size(doc)
+    h = max(h, WELD_ROW_H * 8)          # room for the welds still to come
+
+    def put():
+        for index, sheet in enumerate(doc.sheets):
+            taken, width, height = _taken(doc, index, sheet)
+            spot = _free(taken, width, height, w, h, True)
+            if spot:
+                sheet['elements'].append({'id': 'weld_table', 'type': 'weld_table', 'x': round(spot[0], 3), 'y': round(spot[1], 3)})
+                return True
+        return False
+    if not put():
+        sid = add_sheet()
+        doc.properties[KEY] = dict(_need(doc), sheets=list(_need(doc).get('sheets') or []) + [sid])
+        put()
 
 
 def draw_key(sh, el, props):
@@ -525,6 +617,7 @@ def summary(doc):
                      'length': shown(c['length']), 'a1': c['a1'], 'a2': c['a2']})
     return {'on': True, 'material': d.get('material') or 'steel', 'materials': [[k, v[0]] for k, v in MATERIALS.items()],
             'rows': rows, 'notes': note_rows(doc.properties), 'units': 'in' if inch else 'mm',
+            'weld_table': bool(d.get('weld_table')),
             'process': _material(d)[1], 'kinds': [list(i) for i in KINDS.items()], 'sides': [list(i) for i in SIDES.items()],
             'letters': ['z', 's'] if inch else list(LETTERS)}
 
@@ -532,14 +625,16 @@ def summary(doc):
 def symbols(doc, sheet):
     """The weld symbols of a sheet as the editor picks and edits them."""
     inch = units_key(doc.properties.get('units') or 'mm') == 'in'
-    out = []
+    out, numbers = [], weld_numbers(doc)
     for el in sheet.get('elements') or []:
         if el.get('type') == 'weld':
             row = {k: el.get(k) for k in ('id', 'kind', 'side', 'letter', 'count', 'places', 'all_around', 'field', 'flat',
                                           'process', 'x', 'y')}
-            for k in ('size', 'other_size', 'length', 'gap'):
+            row['angle'] = el.get('angle')
+            for k in ('size', 'other_size', 'length', 'gap', 'root_gap'):
                 row[k] = None if not el.get(k) else round(el[k] / IN, 4) if inch else round(el[k], 3)
-            row['box'] = [round(v, 3) for v in box(el, doc.properties)]
+            row['box'] = [round(v, 3) for v in box(el, props_of(doc))]
+            row['number'] = numbers.get(el.get('id'))
             row['lost'] = bool(((el.get('anchors') or {}).get('a') or {}).get('lost'))
             out.append(row)
     return out

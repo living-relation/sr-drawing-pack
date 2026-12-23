@@ -268,9 +268,14 @@ def _cmd_set_sheet_size(doc, args):
     if not size:
         raise ValueError('size is required')
     size_of(doc, size)
+    from .viewsheet import fit_sheet
+    problems = []
     for sheet in doc.sheets:
+        changed = (sheet.get('size') or 'B') != size
         sheet['size'] = size
-    return {'size': size, 'sheets': [s['id'] for s in doc.sheets]}
+        if changed:                             # the generated views take the new room (ADR-221)
+            problems += fit_sheet(doc, sheet.get('id'))
+    return {'size': size, 'sheets': [s['id'] for s in doc.sheets], 'problems': problems}
 
 
 def _cmd_set_projection(doc, args):
@@ -1021,8 +1026,11 @@ def _cmd_delete_note(doc, args):
 
 
 def _cmd_set_process(doc, args):
-    """The process note (ADR-166). A drawing with no notes block gets one on its first sheet, where part notes go."""
+    """The process note (ADR-166). A drawing with no notes block gets one on its first sheet, where part notes go.
+    confirm: the engineer said so; the first drawing of a part asks until then (ADR-221, `model.process_open`)."""
     text = ' '.join(str(args.get('text') or '').split())
+    if args.get('confirm') and text:
+        doc.properties['process_confirmed'] = True
     if re.fullmatch(r'PROCESS(ES)?\s*:?', text, re.I):
         text = ''
     if text and not re.match(r'PROCESS(ES)?\b', text, re.I):
@@ -1476,7 +1484,7 @@ def _bind_points(doc, sheet, el, args, *points):
         el.pop('anchors', None)
         return
     if given or el.get('bind') or 'view' in args:
-        bind(doc, sheet, el, given=given, view_id=args.get('view'))
+        bind(doc, sheet, el, given=given, view_id=args.get('view'), plain=bool(args.get('exact')))
     else:
         from .anchors import _snapshot, view_place, views_of
         # Text moved only: the sheet fields are new spots on the same view placement.
@@ -1882,6 +1890,8 @@ def _cmd_weldment(doc, args):
             weldment.place_extras(doc, lambda: _cmd_add_sheet(doc, {'name': 'Weld notes'})['id'])
     if args.get('material'):
         weldment.set_material(doc, args['material'])
+    if 'weld_table' in args:        # W1, W2 in the symbols' tails and one row per weld (ADR-221)
+        weldment.set_table(doc, bool(args['weld_table']), lambda: _cmd_add_sheet(doc, {'name': 'Weld table'})['id'])
     if args.get('notes'):
         weldment.set_note(doc, args.get('note'), args.get('text'))
     return weldment.summary(doc)
@@ -1905,6 +1915,9 @@ def _cmd_place_weld(doc, args):
     el = _upsert(doc, sheet_id, 'weld', args.get('id'), fields, ('x', 'y', 'ax', 'ay'))
     owner, _el = find_element(doc, el['id'])
     _bind_points(doc, owner, el, args, ('a', 'ax', 'ay'))
+    if (el.get('angle') or el.get('root_gap')) and not weldment.table_on(doc.properties):
+        # a groove angle or root gap prints in the weld table only, so the table comes with it (handbuilt-cad rule 103)
+        weldment.set_table(doc, True, lambda: _cmd_add_sheet(doc, {'name': 'Weld table'})['id'])
     return {'id': el['id'], 'tied': bool(el.get('anchors'))}
 
 
@@ -1924,15 +1937,17 @@ def _cmd_part_dimensions(doc, args):
     from .tapped import with_threads
     if args.get('id'):
         return partdims.edit(doc, args)
-    features, rounds = args.get('features'), args.get('rounds')
+    features, rounds, steps = args.get('features'), args.get('rounds'), args.get('steps')
     if args.get('step'):
         from vieweng.features3d import model_features
-        from vieweng.holes import round_faces_of
+        from vieweng.holes import round_faces_of, step_faces_of
         features = features or model_features(args['step'])
         rounds = rounds if rounds is not None else round_faces_of(args['step'])
+        steps = steps if steps is not None else step_faces_of(args['step'])
     if features is None:
         raise ValueError('step (the model) is required')
-    return {'sheet': partdims.SHEET if partdims.build(doc, with_threads(features, doc.properties), rounds) else None}
+    made = partdims.build(doc, with_threads(features, doc.properties), rounds, overall=bool(args.get('overall')), steps=steps)
+    return {'sheet': partdims.SHEET if made else None}
 
 
 COMMANDS = {

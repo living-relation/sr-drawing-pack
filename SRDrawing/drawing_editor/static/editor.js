@@ -110,14 +110,17 @@ function toolsLetGo(moved) {
 function signin() {
   var a = scene.access;
   $('signin').hidden = !scene.locked;
-  $('who').innerHTML = a && a.email ? icon('user') + '<span>' + esc(a.email) + '</span>' : '';
-  $('who').title = a && a.email ? 'Signed in: ' + a.email + ', ' + a.label + (a.until ? ', until ' + a.until : '') : '';
+  var inside = a && a.email && !scene.locked;
+  $('who').innerHTML = inside ? icon('user') + '<span>' + esc(a.email) + '</span>' : '';
+  $('who').title = inside ? 'Signed in: ' + a.email + ', ' + a.label : '';
+  $('signout').hidden = !inside;
   if (!scene.locked) return false;
   $('signin-msg').textContent = a.message;
   $('signin-msg').className = 'muted';
   sparkcadLink(a);
   $('signin-fields').hidden = !a.can_sign_in;
-  $('signin-hours').textContent = 'You stay signed in until the editor closes or ' + a.hours + ' hours pass.';
+  $('signin-hours').textContent = a.remembers ? 'This PC remembers you, so you type the password once.'
+    : 'This PC cannot remember the sign-in, so it lasts until the editor closes.';
   ($('signin-email').value ? $('signin-password') : $('signin-email')).focus();
   return true;
 }
@@ -127,6 +130,12 @@ function sparkcadLink(a) {
   $('signin-link').hidden = !url;
   if (url) $('signin-sparkcad').href = url;
 }
+
+// Sign out (ADR-212): on this PC only, for Fusion and every editor window; sparkCAD in the browser stays signed in.
+$('signout').addEventListener('click', function () {
+  if (window.confirm('Sign out of sparkCAD on this PC? Fusion and every drawing editor window will ask for the '
+                     + 'password again. Your changes are kept.')) run('sign_out', {});
+});
 
 $('signin-form').addEventListener('submit', function (e) {
   e.preventDefault();
@@ -1330,9 +1339,17 @@ function scaleRow(title, current, own, onPick, withSheet, sheetScale) {
   return row;
 }
 
+$('sheet-size').addEventListener('change', function (e) {
+  e.target.blur();
+  run('set_sheet_size', {size: e.target.value});
+});
+
 function scales() {
   var host = $('scales');
   host.innerHTML = '';
+  $('sheet-size').innerHTML = (scene.sheet_sizes || []).map(function (s) {
+    return '<option value="' + esc(s[0]) + '"' + (s[0] === scene.sheet.size ? ' selected' : '') + '>' + esc(s[1]) + '</option>';
+  }).join('');
   var v = scene.views || {views: []};
   var sheetScale = v.sheet_scale || '1:1';
   host.appendChild(scaleRow('Sheet', sheetScale, sheetScale, function (value) {
@@ -1672,21 +1689,6 @@ function vaultShop() {
   $('vault-shop-note').textContent = s.answer === 'attached' && attached.length ? '' : SHOP_NOTES[s.answer];
 }
 
-// Made parts that live only inside this file (ADR-184): saved with the assembly unless the engineer unticks them.
-function vaultInside() {
-  var all = scene.vault.inside, rows = all.filter(function (r) { return r.state === 'new' || r.state === 'changed'; });
-  var there = all.length - rows.length, note = scene.vault.inside_note;
-  $('vault-inside').hidden = !all.length && !note;
-  $('vault-inside-list').innerHTML = rows.map(function (r) {
-    return '<label><input type="checkbox" data-inside="' + esc(r.number) + '"' + (r.problem ? '' : ' checked') + '> <b>' +
-      esc(r.number) + '</b> ' + esc(r.description) + (r.state === 'changed' && !r.problem ? ' (model changed)' : '') +
-      (r.problem ? '<span class="bad">' + esc(r.problem) + '</span>' : '') + '</label>' +
-      (r.url ? '<a class="inside-open" href="' + esc(r.url) + '" target="_blank" rel="noopener">Open ' + esc(r.number) + ' in sparkCAD</a>' : '');
-  }).join('');
-  $('vault-inside-note').textContent = note || (rows.length ? 'Each ticked part is saved as its own item and still needs ' +
-    'its own drawing. ' : '') + (there ? there + (there === 1 ? ' part is' : ' parts are') + ' already in the vault and up to date.' : '');
-}
-
 // Parts that count as bought only because of their number: a part Spark makes can hide among them (ADR-202).
 function vaultBought() {
   var rows = scene.vault.bought;
@@ -1718,15 +1720,42 @@ function processRows() {
     row.querySelector('[data-why]').textContent = p.own ? 'This is a note on the sheet. Double-click it there to change it.' :
       p.suggested ? 'Suggested from the model: ' + p.why + '.' : '';
   });
+  if (p && p.ask && !procAsked[scene.file.path] && !document.querySelector('dialog[open]')) {
+    procAsked[scene.file.path] = true;
+    // asked before the engineer sees the first drawing (handbuilt-cad DRAWING-RULES 58a): the sheet shows once answered
+    document.body.classList.add('proc-first');
+    procAsk();
+  }
+}
+
+// A part's first drawing asks once how the part is made: the answer sets the tolerance block (ADR-221).
+var procAsked = {};
+var PROC_KEY = '__process';
+
+function procAsk() {
+  var p = scene.process, now = (p.text || p.suggested || '').replace(/^PROCESS(ES)?\s*:?\s*/i, '');
+  var choices = p.choices.slice();
+  if (now && !choices.some(function (c) { return c[0] === now; })) choices.unshift([now, now + (p.text ? '' : ' (from the model)')]);
+  $('sm-title').textContent = 'How is this part made?';
+  $('sm-text').textContent = 'It sets the tolerance block. For anything else, or more than one step, type the Process note on the Sheet tab.';
+  $('sm-list').innerHTML = '';
+  $('sm-choices').innerHTML = choices.map(function (c) {
+    var pick = c[0] === now;
+    return '<label><input type="radio" name="sm-choice" value="' + esc(c[0]) + '"' + (pick ? ' checked' : '') + '> ' +
+      (pick ? '\u2b50 ' : '') + esc(c[1]) + '</label>';
+  }).join('');
+  $('sm-ok').setAttribute('data-key', PROC_KEY);
+  $('sm-dialog').returnValue = '';
+  if (!$('sm-dialog').open) $('sm-dialog').showModal();
 }
 
 Array.prototype.forEach.call(document.querySelectorAll('.process-row'), function (row) {
   row.querySelector('[data-process]').addEventListener('change', function (e) {
     e.target.blur();
-    run('set_process', {text: e.target.value});
+    run('set_process', {text: e.target.value, confirm: true});
   });
   row.querySelector('[data-suggest]').addEventListener('click', function () {
-    run('set_process', {text: scene.process.suggested});
+    run('set_process', {text: scene.process.suggested, confirm: true});
   });
 });
 
@@ -1749,7 +1778,6 @@ function openVault() {
     attached = [];
     vaultAttach();
     vaultShop();
-    vaultInside();
     vaultBought();
     vaultMessage(v.checkout.text ? v.checkout.text : v.blocked.length ? 'This cannot be saved to the vault yet. ' + (v.rename ? v.rename + '.' :
       'Fix it in Fusion, save the design, then click SR Drawing again.') + '\n' + v.blocked.slice(0, 5).join('\n') +
@@ -1784,11 +1812,9 @@ function saveToVault() {
   Array.prototype.forEach.call(document.querySelectorAll('[data-role]'), function (b) {
     if (b.checked) wanted.push(b.getAttribute('data-role'));
   });
-  var inside = Array.prototype.filter.call(document.querySelectorAll('[data-inside]'), function (b) { return b.checked; })
-    .map(function (b) { return b.getAttribute('data-inside'); });
   vaultMessage('Saving to the vault\u2026');
   vaultBusy(true);
-  run('save_to_vault', {wanted: wanted, shop_files: attached, inside: inside}, function (r) {
+  run('save_to_vault', {wanted: wanted, shop_files: attached}, function (r) {
     say(esc(r.vault.message));
     var sent = r.vault.uploaded;
     vaultMessage((sent ? '' : 'Not saved to the vault: ') +
@@ -1863,6 +1889,7 @@ $('sm-notes').addEventListener('click', function (e) {
 function smAsk() {
   var q = smQuestion(scene.sheet_metal.open);
   if (!q) return;
+  $('sm-title').textContent = 'Sheet metal';
   $('sm-text').textContent = q.text;
   $('sm-list').innerHTML = (q.list || []).map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('');
   $('sm-choices').innerHTML = q.choices.map(function (c) {
@@ -1880,12 +1907,17 @@ var vaultNext = false;
 
 function smAskOrSave() {
   var open = scene.sheet_metal && scene.sheet_metal.open;
+  if (scene.process && scene.process.ask) { procAsk(); return; }
   if (open && open !== 'mode') { smAsk(); return; }
   vaultNext = false;
   openVault();
 }
 
 function smAnswer(key, value) {
+  if (key === PROC_KEY) {
+    run('set_process', {text: value, confirm: true}, function () { if (vaultNext) smAskOrSave(); });
+    return;
+  }
   run('sheet_metal', {key: key, value: value || null}, function () {
     if (vaultNext) { smAskOrSave(); return; }
     if (key === 'mode' && value === 'fix') say('Fix the model in Fusion, save, then click SR Drawing again.');
@@ -2001,7 +2033,10 @@ $('pdf').addEventListener('click', function () {
 $('undo').addEventListener('click', function () { run('undo'); });
 $('redo').addEventListener('click', function () { run('redo'); });
 $('vault').addEventListener('click', function () { vaultNext = true; smAskOrSave(); });
-$('sm-dialog').addEventListener('close', function () { if ($('sm-dialog').returnValue !== 'ok') vaultNext = false; });
+$('sm-dialog').addEventListener('close', function () {
+  document.body.classList.remove('proc-first');
+  if ($('sm-dialog').returnValue !== 'ok') vaultNext = false;
+});
 $('open-vault').addEventListener('click', openFromVaultDialog);
 $('open-vault-go').addEventListener('click', openFromVault);
 $('open-vault-number').addEventListener('keydown', function (e) {
@@ -3364,6 +3399,7 @@ function weldmentPanel() {
   if (!w) return;
   $('wm-on').checked = w.on;
   $('wm-set').hidden = !w.on;
+  $('wm-table').checked = !!w.weld_table;
   $('wm-why').hidden = w.on || !w.suggested;
   $('wm-why').textContent = w.suggested ? 'Looks welded: ' + w.suggested + '. Tick the box if it is.' : '';
   if (!w.on) return;
@@ -3384,6 +3420,7 @@ $('wm-on').addEventListener('change', function (e) {
   run('weldment', {on: on}, function () { say(on ? 'Weldment on. The BOM is now a cut list.' : 'Weldment off. Undo brings its weld symbols back.'); });
 });
 $('wm-material').addEventListener('change', function (e) { run('weldment', {material: e.target.value}); });
+$('wm-table').addEventListener('change', function (e) { run('weldment', {weld_table: e.target.checked}); });
 $('wm-notes').addEventListener('change', function (e) {
   var key = e.target.getAttribute('data-wmn'), text = e.target.value.trim();
   if (!key && !text) return;
@@ -3437,7 +3474,7 @@ function weldDelete() {
 }
 
 var WELD_NUMBERS = {'weld-size': 'size', 'weld-other': 'other_size', 'weld-length': 'length', 'weld-count': 'count',
-                    'weld-gap': 'gap', 'weld-places': 'places'};
+                    'weld-gap': 'gap', 'weld-places': 'places', 'weld-angle': 'angle', 'weld-root': 'root_gap'};
 var WELD_CHECKS = {'weld-around': 'all_around', 'weld-field': 'field', 'weld-flat': 'flat'};
 
 function weldOpen(id, at, tip) {

@@ -51,6 +51,7 @@ def standard_size(name):
 
 
 PROJECTIONS = ('third', 'first')
+PROJECTION_H = 8.0      # the projection box under the tolerance block (handbuilt-cad `dwg.PROJ_H`)
 CONTINUATION = 'continuation'
 
 
@@ -107,9 +108,11 @@ def default_template(size='B', continuation=False):
         box('drawn', x0 + 92 * scale, y0 + 8 * scale, 25 * scale, block_h - 42 * scale, 'drawn', 'DRAWN BY'),
         box('approved', x0 + 117 * scale, y0 + 8 * scale, 34 * scale, block_h - 42 * scale, 'approved', 'APPROVED BY'),
         box('date', x0 + 151 * scale, y0 + 8 * scale, block_w - 151 * scale, block_h - 42 * scale, 'date', 'DATE'),
-        box('source', x0, y0, 140 * scale, 8 * scale, 'source', 'SOURCE'),
-        box('angle', x0 + 140 * scale, y0, block_w - 140 * scale, 8 * scale, 'angle', ''),
-        box('tol', x0 - tol_w, y0, tol_w, block_h, 'tol', 'BLOCK TOLERANCE'),
+        box('source', x0, y0, block_w, 8 * scale, 'source', 'SOURCE'),
+        # The projection symbol and 3RD ANGLE: a box across the bottom of the tolerance block, level with SOURCE
+        # (Daniel 2026-12-22, ADR-218; handbuilt-cad `dwg.projection_box`).
+        box('tol', x0 - tol_w, y0 + PROJECTION_H * scale, tol_w, block_h - PROJECTION_H * scale, 'tol', 'BLOCK TOLERANCE'),
+        box('angle', x0 - tol_w, y0, tol_w, PROJECTION_H * scale, 'angle', ''),
     ]
     return {
         'size': size, 'width': width, 'height': height,
@@ -133,10 +136,11 @@ def _continuation_template(size):
     first = default_template(size)
     tol = next(b for b in first['boxes'] if b['id'] == 'tol')
     x = float(tol['x'])
+    bottom = min(float(b['y']) for b in first['boxes'])
     k = (float(first['width']) - 10.0 - x) / sum(col[3] for col in CONTINUATION_COLS)
     boxes = []
     for bid, field, label, w in CONTINUATION_COLS:
-        boxes.append({'id': bid, 'x': round(x, 3), 'y': float(tol['y']), 'w': round(w * k, 3),
+        boxes.append({'id': bid, 'x': round(x, 3), 'y': bottom, 'w': round(w * k, 3),
                       'h': CONTINUATION_H, 'field': field, 'label': label})
         x += w * k
     return {
@@ -145,12 +149,23 @@ def _continuation_template(size):
     }
 
 
+def _in_tol_block(template, box):
+    """True for the tolerance box and for a box under or over it (the projection box), which make one block."""
+    if box.get('field') == 'tol':
+        return True
+    tol = next((b for b in template.get('boxes') or [] if b.get('field') == 'tol'), None)
+    if tol is None:
+        return False
+    mid = float(box['x']) + float(box['w']) / 2.0
+    return float(tol['x']) < mid < float(tol['x']) + float(tol['w'])
+
+
 def block_rects(template):
     """[(name, (x0, y0, x1, y1))] of the blocks a format draws: the title block (or strip) and, when the format has
     one, the tolerance block."""
     groups = {}
     for box in template.get('boxes') or []:
-        name = 'the tolerance block' if box.get('field') == 'tol' else 'the title block'
+        name = 'the tolerance block' if _in_tol_block(template, box) else 'the title block'
         groups.setdefault(name, []).append(tuple(float(box[key]) for key in ('x', 'y', 'w', 'h')))
     return [(name, (min(b[0] for b in g), min(b[1] for b in g), max(b[0] + b[2] for b in g), max(b[1] + b[3] for b in g)))
             for name, g in groups.items()]
@@ -475,26 +490,39 @@ def value_place(w, h, value, preferred, bold=False):
     return {'size': size, 'x': float(w) / 2.0, 'y': cy, 'rect': rect}
 
 
+MATERIAL_2_H = 2.2      # mm: two lines of MATERIAL (handbuilt-cad `dwg.MAT2_H`, DRAWING-RULES 43, 76)
+
+
 def _two_line_size(lines, w):
     """The text height at which two lines of MATERIAL fit a box w wide."""
     from .font import text_width_mm
-    return min([2.0] + [2.2 * (w - 2.0) / max(text_width_mm(t, 2.2), 1e-6) for t in lines[:2]])
+    return min([MATERIAL_2_H] + [2.2 * (w - 2.0) / max(text_width_mm(t, 2.2), 1e-6) for t in lines[:2]])
 
 
 READABLE = 1.75     # mm: a material name that would print smaller than this is broken up (ADR-194)
 
 
 def material_lines(value, w, h, preferred):
-    """MATERIAL as it prints: one line, or when that line would shrink too small to read, a name ending in brackets
-    ("HP 3D HR CB PA 12 (with HP Jet Fusion 580 Color 3D Printer)") on two lines, the brackets on the second. Brackets
-    still too small to read there are left off the sheet; the record keeps the full name."""
+    """MATERIAL as it prints (handbuilt-cad `dwg.material_value`, DRAWING-RULES 43): one line when it fits at the
+    standard size. A longer one is broken at a space into two lines before it is shrunk: the break that leaves the
+    larger text; of equal ones the break before closing brackets, else the shortest first line. A name ending in brackets that is still too small to read
+    on two lines loses its brackets on the sheet; the record keeps the full name (ADR-194)."""
     value = value or ''
     place = value_place(w, h, value, preferred)
-    found = re.match(r'^(.*\S)\s*(\(.*\))$', value)
-    if place is None or place['size'] >= READABLE or not found:
+    if place is None or place['size'] >= preferred - 1e-9:
         return [value]
-    lines = list(found.groups())
-    return lines if _two_line_size(lines, w) >= READABLE else lines[:1]
+    best, size = [value], place['size']
+    words = value.split(' ')
+    for i in range(1, len(words)):
+        lines = [' '.join(words[:i]).strip(), ' '.join(words[i:]).strip()]
+        if all(lines) and _two_line_size(lines, w) > size + 1e-9:
+            best, size = lines, _two_line_size(lines, w)
+    found = re.match(r'^(.*\S)\s*(\(.*\))$', value)
+    if found and _two_line_size(list(found.groups()), w) >= size - 1e-9:
+        best = list(found.groups())             # as large with the brackets whole on the second line: reads better
+    if size < READABLE and found:
+        return [found.group(1)]
+    return best
 
 
 def template_svg(template, info=None, sheet_no=1, n_sheets=1):
@@ -539,7 +567,7 @@ def draw_template(sheet, template, info, sheet_no, n_sheets):
     info = _with_date_box(template, info)
     groups = {}
     for box in template.get('boxes') or []:
-        groups.setdefault('tol' if box.get('field') == 'tol' else 'title', []).append(box)
+        groups.setdefault('tol' if _in_tol_block(template, box) else 'title', []).append(box)
     for group in groups.values():
         x0 = min(float(b['x']) for b in group)
         y0 = min(float(b['y']) for b in group)
@@ -592,22 +620,32 @@ def draw_template(sheet, template, info, sheet_no, n_sheets):
 
 
 def _angle_mark(sheet, x, y, w, h, projection=None):
-    """The projection symbol sits under the label, in the value area.
+    """The projection symbol and 3RD ANGLE (or 1ST ANGLE), together in the middle of the box, the words at the value
+    size (handbuilt-cad `dwg.projection_box`). A narrow box (a format saved before ADR-218, when the box was the
+    title block's bottom right corner) keeps the symbol left and the small words right.
 
     The circles (end view of a truncated cone) sit right of the cone's side
     view. Third angle: the cone's narrow end points toward the circles. First
     angle: it points away (ISO 5456-2 / ASME Y14.3 symbols).
     """
-    ceiling = h - LABEL_TOP_GAP - LABEL_H - 0.4
-    cy = y + max(1.6, ceiling / 2.0)
+    from .font import text_width_mm
+    text = projection_text({'projection': projection})
+    wide_box = w >= 60.0
+    ceiling = h - (0.8 if wide_box else LABEL_TOP_GAP + LABEL_H + 0.4)
+    cy = y + (h / 2.0 if wide_box else max(1.6, ceiling / 2.0))
     reach = max(1.0, ceiling / 2.0 - 0.2)
+    size = min(VALUE_H, 2.0 * reach) if wide_box else min(1.8, reach)
+    left = x + (w - (16.5 + text_width_mm(text, size, True))) / 2.0 - 4.0 if wide_box else x
     wide, narrow = (0.4, 0.7) if projection == 'first' else (0.7, 0.4)
-    sheet.pl([(x + 5, cy - reach * wide), (x + 9.5, cy - reach * narrow),
-              (x + 9.5, cy + reach * narrow), (x + 5, cy + reach * wide)], 'thin', closed=True)
-    sheet.line((x + 4, cy), (x + 10.5, cy), 'ctr')
-    sheet.circle((x + 15, cy), min(2.2, reach), 'thin')
-    sheet.circle((x + 15, cy), min(1.0, reach / 2.0), 'thin')
-    sheet.txt(x + w - 1.5, cy, projection_text({'projection': projection}), h=min(1.8, reach), ha='right')
+    sheet.pl([(left + 5, cy - reach * wide), (left + 9.5, cy - reach * narrow),
+              (left + 9.5, cy + reach * narrow), (left + 5, cy + reach * wide)], 'thin', closed=True)
+    sheet.line((left + 4, cy), (left + 10.5, cy), 'ctr')
+    sheet.circle((left + 15, cy), min(2.2, reach), 'thin')
+    sheet.circle((left + 15, cy), min(1.0, reach / 2.0), 'thin')
+    if wide_box:
+        sheet.txt(left + 20.5, cy, text, h=size, ha='left', bold=True)
+    else:
+        sheet.txt(x + w - 1.5, cy, text, h=size, ha='right')
 
 
 def logo_href(logo):

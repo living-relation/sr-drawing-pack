@@ -100,7 +100,7 @@ def test_an_sr_fastener_is_a_parts_list_row_and_never_an_item():
     for number in ('', 'Odd name', 'PRT-0012'):
         one = dict(screw, part_number=number)
         assert part_numbers.classify(one)['needs_number'] is False and part_numbers.classify(one)['source'] == 'bought'
-        assert flow.inside_parts([dict(id='r', name='Top', is_root=True), one]) == []
+        assert flow.built_blockers([dict(id='r', name='Top', is_root=True), one]) == []
     comp = {'id': 'f', 'name': 'Odd name', 'part_number': 'SBH-M3-8-SS', 'occurrences': ['Odd name:1'], 'description': 'Screw',
             'physical': {'volume_mm3': 1.0, 'area_mm2': 1.0, 'center_of_mass_mm': [0, 0, 0]}}
     row, = handover.children_from_sidecar({'components': [comp]}, {'f': {'fastener_pn': 'SBH-M3-8-SS'}})

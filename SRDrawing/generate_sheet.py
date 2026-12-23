@@ -129,12 +129,17 @@ def build_drawing(out_dir, wait=None):
     title = description_of(occurrences.get('document'), number)
     source = source_file_name(occurrences.get('file') or occurrences.get('document'))
     step = view_step(out_dir)
+    rows = model_bom_rows(out_dir, occurrences)
+    from srdp_lifecycle.flow import load_work
+    part = is_part_drawing(rows, (load_work(out_dir) or {}).get('records'))
     doc = None
     if step:
         try:
-            from sheet2d.viewsheet import build_step_sheet
+            from sheet2d.viewsheet import build_step_sheet, parts_list_room
+            # an assembly's parts list sits on top of the title block: the views are laid out clear of it (ADR-221)
+            keep = None if part else parts_list_room(rows)
             doc, _report = build_step_sheet(step, title.upper(), source=source or None, mode=view_mode(out_dir),
-                                            units=occurrences.get('length_units'))
+                                            units=occurrences.get('length_units'), keep=keep)
         except ImportError as e:
             # This Python has no OCP or VTK: SR Drawing's own Python is not set up (ADR-092). Empty view frames,
             # and the reason under Drawing checks.
@@ -161,9 +166,6 @@ def build_drawing(out_dir, wait=None):
     # The whole top row is the company: logo picture or plain text, no project box (Daniel 2026-12-15).
     if number:
         doc = execute(doc, 'set_title', {'field': 'pn', 'value': number})['document']
-    rows = model_bom_rows(out_dir, occurrences)
-    from srdp_lifecycle.flow import load_work
-    part = is_part_drawing(rows, (load_work(out_dir) or {}).get('records'))
     if part:
         # A part drawing has no BOM and no balloon (handbuilt-cad `part.make_part`, ADR-086); its material goes in
         # the title block instead of SEE BOM.
@@ -176,14 +178,19 @@ def build_drawing(out_dir, wait=None):
             found = processnote.suggest(((load_work(out_dir) or {}).get('records') or [None])[0])
             if found:
                 doc = execute(doc, 'set_process', {'text': found['text']})['document']
+            # the engineer confirms how the part is made before its first drawing counts: the editor asks (ADR-221)
+            doc.setdefault('properties', {})['process_confirmed'] = False
     elif rows:
         doc = execute(doc, 'bom_from_components', {
-            'sheet': 's1', 'components': rows, 'replace': True, 'anchor': 'bottom_left', 'continue_sheets': True,
+            'sheet': 's1', 'components': rows, 'replace': True, 'anchor': 'above_title', 'continue_sheets': True,
         })['document']
     if wait:
         wait.say(waitpage.BALLOONS)
     if step:
-        # dimensions before balloons: a dimension has two places, a balloon many, so balloons move round them
+        # dimensions before balloons: a dimension has two places, a balloon many, so balloons move round them. A part's
+        # Dimensions sheet comes first: an overall size its ordinates give is not repeated on sheet 1 (ADR-221).
+        if part:
+            doc = place_part_dimensions(doc, step)
         doc = place_overall_dims(doc, part)
     if rows and not part:
         tips = balloon_tips(doc, step) if step else {}
@@ -200,8 +207,6 @@ def build_drawing(out_dir, wait=None):
             doc.setdefault('properties', {})[WANTED] = True      # the editor adds it (ADR-201)
     doc = follow_titles(doc, model_titles(out_dir))
     doc = sign_drawn(doc)
-    if step and part:
-        doc = place_part_dimensions(doc, step)
     if part and occurrences.get('sheet_metal'):
         doc = place_sheet_metal(doc, occurrences['sheet_metal'])
     if occurrences.get('tapped_error'):
@@ -285,7 +290,11 @@ def place_overall_dims(doc, part):
     # the two dimensioned views themselves do not block their own dimensions
     own = [element_box(drawing, el) for el in sheet.get('elements') or [] if el.get('id') in ('v_front', 'v_right')]
     blocked = [r for r in occupied if r not in own]
+    from sheet2d.partdims import overall_given
+    given = overall_given(drawing) if part else set()
     for args in overall_dims(drawing, sheet, reference=not part, blocked=blocked, bounds=bounds):
+        if args.get('id') in given:
+            continue        # the Dimensions sheet's far ordinate line is this size: one method per drawing (ADR-221)
         doc = execute(doc, 'place_dimension', dict(args, sheet='s1'))['document']
     return doc
 
@@ -293,7 +302,7 @@ def place_overall_dims(doc, part):
 def place_part_dimensions(doc, step):
     """The DIMENSIONS sheet of a part: named ordinates, hole callouts and tables, slots and radii (ADR-160)."""
     try:
-        return execute(doc, 'part_dimensions', {'step': step})['document']
+        return execute(doc, 'part_dimensions', {'step': step, 'overall': True})['document']
     except ImportError:     # no hole finder without OCP: the drawing keeps its views and overall dimensions
         return doc
 
@@ -498,20 +507,15 @@ def start_step_copy(out_dir, popen=None):
 
 
 def signed_in_client():
-    """(vault client, sign-in) from what the add-in handed over; the hand-over stays for the editor. (None, None) when
-    the engineer is not signed in."""
+    """The vault client with the sign-in this PC remembers (ADR-212), or None when nobody is signed in."""
     from sr_fusion_common import settings
     from srdp_lifecycle import vault_client
-    handed = vault_client.read_hand_over(dict(os.environ))
     client = vault_client.from_settings(settings.load(vault_client.SETTINGS_NAME, vault_client.DEFAULTS),
-                                        settings.settings_dir()) if handed else None
-    if client is None:
-        return None, None
-    client.adopt(handed)
-    return client, handed
+                                        settings.settings_dir())
+    return client if isinstance(client, vault_client.HttpVault) and client.resume() else None
 
 
-def open_existing(out_dir, popen=None, client=None, sign_in=None):
+def open_existing(out_dir, popen=None, client=None):
     """SPEC step 8 (ADR-173): the design already has a drawing, so open that one with this Fusion read beside it. An
     editor that has it open takes the read itself, unsaved work and all. None when there is no drawing yet."""
     from srdp_lifecycle import existing
@@ -520,7 +524,7 @@ def open_existing(out_dir, popen=None, client=None, sign_in=None):
     path, url = (link or {}).get('path'), None
     if path:                                    # first: a newer copy must not land under an open editor's unsaved work
         _belongs(out_dir, path)
-        url = existing.hand_over(link, path, out_dir, sign_in)
+        url = existing.hand_over(link, path, out_dir)
     if not url:
         found = existing.choose(number, design, client)
         for text in found['notes']:
@@ -550,16 +554,16 @@ def generate(out_dir, open_editor=False, popen=None, wait=None):
     when asked, and start the AP242 copy. Do not wait. wait: the page that shows a new drawing being made (ADR-195)."""
     if open_editor:
         from srdp_lifecycle.vault_client import VaultError
-        client, sign_in = signed_in_client()
+        client = signed_in_client()
         try:
-            opened = open_existing(out_dir, popen, client, sign_in)
+            opened = open_existing(out_dir, popen, client)
         except VaultError as e:
             note_problem(out_dir, str(e))       # shown in the editor; the new drawing is not the one in sparkCAD
             opened = None
         if opened:
             return opened
         if wait:
-            wait.start(*(waiting_titles(out_dir) if sign_in else ('', '')))    # no names without a sign-in (ADR-128)
+            wait.start(*(waiting_titles(out_dir) if client else ('', '')))    # no names without a sign-in (ADR-128)
     doc = build_drawing(out_dir, wait)
     path, pdf_path = write_outputs(out_dir, doc)
     if wait:

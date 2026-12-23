@@ -153,11 +153,13 @@ def test_units_come_from_the_model_and_a_dimension_can_show_an_alternate_unit(tm
     assert res == {'units': 'in', 'from': 'step'}
     x, y = _sheet_pt(doc, 40, 0)
     doc, _ = _go(doc, 'smart_dimension', id='d1', picks=[{'x': x, 'y': y}] * 2, at={'x': x, 'y': y - 10})
-    assert _text(doc, 'd1') == '3.150'                      # 80 mm in inches
+    assert _text(doc, 'd1') == '3.15'                       # 80 mm in inches, 2 places (ADR-221)
     doc, _ = _go(doc, 'set_dimension_units', id='d1', alt_units='mm')
-    assert _text(doc, 'd1') == '3.150 [80.0]'
+    assert _text(doc, 'd1') == '3.15 [80.0]'
     doc, _ = _go(doc, 'set_dimension_units', id='d1', alt_units=None)
-    assert _text(doc, 'd1') == '3.150'
+    assert _text(doc, 'd1') == '3.15'
+    for kind in ('sheet_metal', 'weldment'):                # these keep 3 places
+        assert _text(dict(doc, properties=dict(doc['properties'], **{kind: {}})), 'd1') == '3.150'
     doc, _ = _go(doc, 'set_drawing_units', units='furlongs', source='step')
     assert any('length unit could not be read' in w for w in document_warnings(DrawingDocument.from_dict(doc)))
 

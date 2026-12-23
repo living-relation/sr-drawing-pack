@@ -9,16 +9,14 @@
            read back and checked
   list     visible bodies, placements and title fields (fusion_read.list_step, via sheet_job)
   capture  the STEP (the views are drawn from it) + bom.json + the F3D archive (P10a) for Save to vault
-  inside   the same for each made part that lives only inside this file, one per event, so Save to vault can save it
-           too (ADR-184); a part sparkCAD has from its own design is left alone
   done     nothing left to read
 
 The caller starts generate_sheet, which draws the views from the STEP, builds the sheet and opens the editor, as soon
-as the capture is done (sheet_ready); the parts inside are read while the editor starts.
+as the capture is done (sheet_ready).
 
 Plain Python: Fusion comes in as `side`, an object with records(), write_numbers(numbers), vault() ->
 (client, user, note), file() -> the saved design's file id or '', export_step(path), export_f3d(path), write_sidecar(step_path), `reader` (fusion_read),
-locked() -> why the design may not be changed, settle() after the numbers are in (ADR-203),
+locked() -> why SR Drawing may not write into the design, settle() after the numbers are in (ADR-203, ADR-219),
 read_some() -> (read, in all) for the slow fields, rename_file(new), file_renamed(new), rename_part(id, new) and
 write_material(id, name).
 Reading and renaming go part by part, so Fusion stays awake; progress(state) says where it is. Never sleeps.
@@ -27,9 +25,9 @@ import os
 import time
 
 import sheet_job
-from srdp_lifecycle import flow, materials, naming, part_numbers, preflight
+from srdp_lifecycle import flow, materials, naming, part_numbers, preflight, vault_sync
 
-ORDER = ('prepare', 'approve', 'rename', 'number', 'list', 'capture', 'inside', 'done')
+ORDER = ('prepare', 'approve', 'rename', 'number', 'list', 'capture', 'done')
 
 
 FILE_NAME_WAIT_S = 5.0      # how long Fusion may take to show a renamed file
@@ -46,8 +44,6 @@ def progress(state):
     if phase == 'rename':
         return 'SR Drawing: renaming part %d of %d' % (min(state['start'] + 1, len(state['approved'])),
                                                        len(state['approved']))
-    if phase == 'inside':
-        return 'SR Drawing: saving part %d of %d for the vault' % (state['start'] + 1, of)
     if phase == 'number' and state['numbers']:
         return 'SR Drawing: writing the part numbers, %d to go' % len(state['numbers'])
     return {'number': 'SR Drawing: checking the names', 'list': 'SR Drawing: reading the model',
@@ -56,7 +52,7 @@ def progress(state):
 
 def sheet_ready(state):
     """True once: the step that just ran was the last one the sheet needs."""
-    return state['phase'] == 'done' and not state.get('of') or state['phase'] == 'inside' and state['start'] == 0
+    return state['phase'] == 'done'
 
 
 def fresh_state():
@@ -104,12 +100,15 @@ def step(state, work, side, render_mode='Exact Lines'):
         numbers = {} if locked else dict(part_numbers.lost_numbers(read), **numbered['numbers'])
         records = part_numbers.with_name_fields([dict(r, part_number=numbers.get(r['id'], r['part_number']))
                                                  for r in read])
+        said, drives = vault_sync.told(client)
+        records = vault_sync.mark(records, said, drives)
         flow.write_work(work, {
             'records': records,
             'checks': preflight.check(records),
             'numbers': numbers,
             'number_problems': numbered['problems'] + part_numbers.shared_notes(read),
             'vault_note': note or numbered['vault_note'],
+            'vault_descriptions': vault_sync.kept(records, said), 'vault_drives': drives,
             'render_mode': render_mode,
             'step': None, 'bom_json': None, 'f3d': None, 'capture_problems': [],
         })
@@ -147,8 +146,9 @@ def step(state, work, side, render_mode='Exact Lines'):
             return dict(state, materials=picked, problems=problems)
         if hasattr(side, 'settle'):
             side.settle()
-        records = part_numbers.with_name_fields(side.records())
         data = flow.load_work(work)
+        records = vault_sync.mark(part_numbers.with_name_fields(side.records()), data.get('vault_descriptions'),
+                                  data.get('vault_drives', False))
         data.pop('folder', None)
         flow.write_work(work, dict(data, records=records, checks=preflight.check(records),
                                    number_problems=data['number_problems'] + problems))
@@ -163,18 +163,7 @@ def step(state, work, side, render_mode='Exact Lines'):
         data.pop('folder', None)
         data.update(step=cap['step'], bom_json=cap['bom_json'], f3d=cap.get('f3d'), capture_problems=cap['problems'])
         flow.write_work(work, data)
-        parts = flow.inside_parts(data['records']) if hasattr(side, 'inside') and cap['step'] else []
-        if not parts:
-            return {'phase': 'done', 'start': 0}
-        flow.write_inside(work, len(parts), 0, [])
-        return {'phase': 'inside', 'start': 0, 'of': len(parts)}
-    if phase == 'inside':
-        data = flow.load_work(work)
-        record = flow.inside_parts(data['records'])[state['start']]
-        row = flow.capture_inside(work, record, side.inside, side.vault()[0], data.get('render_mode') or '')
-        at = state['start'] + 1
-        flow.write_inside(work, state['of'], at, flow.load_inside(work)['rows'] + ([row] if row else []))
-        return dict(state, start=at) if at < state['of'] else {'phase': 'done', 'start': 0, 'of': state['of']}
+        return {'phase': 'done', 'start': 0}
     if phase == 'approve':
         raise ValueError('waiting for the engineer: call answered() first')
     raise ValueError('the drawing read is already finished')

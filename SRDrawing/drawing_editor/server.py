@@ -70,6 +70,7 @@ class PageWatch(object):
     GRACE_S = 60.0
     FIRST_S = 600.0
     UNSAVED_S = 12 * 3600.0
+    UPDATE_S = 600.0
     BEAT_S = 5.0
 
     def __init__(self, clock=time.monotonic):
@@ -90,19 +91,35 @@ class PageWatch(object):
             self._open -= 1
             self._closed_at = self._clock()
 
-    def over(self, unsaved):
+    def over(self, unsaved, update_waiting=False):
+        """update_waiting: SR Tools has a new version that only waits for this server (ADR-223). Then ten minutes
+        without a page are enough; the caller keeps the unsaved changes in a file first."""
         with self._lock:
             wait = self.UNSAVED_S if unsaved else self.GRACE_S if self._seen else self.FIRST_S
+            if update_waiting:
+                wait = min(wait, self.UPDATE_S)
             return not self._open and self._clock() - self._closed_at >= wait
 
 
-def end_when_closed(httpd, session, poll=5.0, sleep=time.sleep):
-    """Stop `httpd` once its page is closed. Never in the middle of a command (a save to the vault, for example)."""
+def _update_waiting():
+    try:
+        import self_update
+        return self_update.waiting()
+    except Exception:       # never a reason for the editor to stop working
+        return False
+
+
+def end_when_closed(httpd, session, poll=5.0, sleep=time.sleep, update_waiting=_update_waiting):
+    """Stop `httpd` once its page is closed. Never in the middle of a command (a save to the vault, for example).
+    When only an SR Tools update makes it end with changes left unsaved, they are kept in a file beside the drawing
+    and come back the next time it is opened (ADR-223)."""
     while True:
         sleep(poll)
         if httpd.busy.acquire(blocking=False):
             try:
-                if httpd.page.over(session.dirty):
+                if httpd.page.over(session.dirty, update_waiting()):
+                    if session.dirty:
+                        session.keep_unsaved()
                     httpd.shutdown()
                     return
             finally:
@@ -221,7 +238,7 @@ def _handler(ses, lock, page, token=None):
                 return self._send(403, {'error': 'not allowed'})
             with lock:
                 if ses.access is not None:
-                    ses.access.adopt(body.get('sign_in'))
+                    ses.access.resume()     # signed in in Fusion since this editor opened (ADR-212)
                 try:
                     taken = ses.new_read(body.get('folder') or '', body.get('drawing') or '')
                 except ValueError as exc:
@@ -299,12 +316,11 @@ def source_of(step):
     return {'step_name': os.path.basename(step), 'step_sha256': step_fingerprint(step)}
 
 
-def sign_in_gate(environ=None):
-    """The editor's sign-in gate (ADR-128), with the sign-in the Fusion add-in handed over, when it did."""
+def sign_in_gate():
+    """The editor's sign-in gate (ADR-128), with the sign-in this PC remembers, when it does (ADR-212)."""
     from drawing_editor import access
-    from srdp_lifecycle import vault_client
     gate = access.from_settings()
-    gate.adopt(vault_client.read_hand_over(environ))
+    gate.resume()
     return gate
 
 
@@ -314,9 +330,12 @@ def session_from_args(args, gate=None):
     work = load_work(args.fusion) if args.fusion else None
     if args.drawing:
         from drawing_editor import docio
-        opened = docio.open_file(args.drawing)
-        return Session(opened['document'], path=args.drawing, step=step, source=opened['source'], work=work,
-                       access=gate)
+        kept = docio.take_unsaved(args.drawing)     # changes kept when the editor ended for an update (ADR-223)
+        opened = kept or docio.open_file(args.drawing)
+        ses = Session(opened['document'], path=args.drawing, step=step, source=opened['source'], work=work,
+                      access=gate)
+        ses.dirty = ses.dirty or bool(kept)
+        return ses
     if args.sample or not step:
         from sheet2d.sample import build_sample
         return Session(build_sample(), step=step, out_dir=args.out, access=gate)

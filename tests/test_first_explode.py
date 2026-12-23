@@ -46,6 +46,21 @@ def test_it_comes_on_its_own_sheet_as_one_undo_step(boxes, tmp_path, monkeypatch
     assert _balloons(ses) == [1, 2, 3] and _plan(ses, _variant()).get('added') is None         # never a second one
 
 
+def test_the_assembled_view_loses_the_balloons_the_exploded_view_has(boxes, tmp_path, monkeypatch):
+    # Daniel 2026-12-22 (ADR-218): no item balloons on the first 3D view unless there is no other place for them
+    ses = _new(boxes, tmp_path, monkeypatch)
+    keys = [row['key'] for row in ses.doc['bom']]
+    first = ses.doc['sheets'][0]['elements']
+    first += [{'id': 'b%d' % i, 'type': 'balloon', 'bom_key': key, 'view': 'v_trimetric', 'auto': True,
+               'x': 60 + 20 * i, 'y': 200, 'ax': 60 + 20 * i, 'ay': 180} for i, key in enumerate(keys)]
+    first.append({'id': 'own', 'type': 'balloon', 'bom_key': keys[0], 'view': 'v_trimetric', 'x': 40, 'y': 150, 'ax': 45, 'ay': 140})
+    _plan(ses, _variant(), dict(_variant(), id='parts'))
+    assert _balloons(ses) == [1, 2, 3]                  # on the exploded view
+    assert [el['id'] for el in ses.doc['sheets'][0]['elements'] if el['type'] == 'balloon'] == ['own']
+    ses.command('undo')                                 # one step with the exploded view
+    assert len([el for el in ses.doc['sheets'][0]['elements'] if el['type'] == 'balloon']) == len(keys) + 1
+
+
 def test_one_part_or_an_older_drawing_gets_none(boxes, tmp_path, monkeypatch):
     ses = _new(boxes, tmp_path, monkeypatch)
     assert 'added' not in _plan(ses, dict(_variant(), paths=[['p0', []]])) and len(ses.doc['sheets']) == 1
@@ -168,3 +183,15 @@ def test_an_edge_right_below_a_nearer_edge_is_not_drawn_across_the_face(tmp_path
     lines = get_engine('xq').project_views(('top',), step=path, mode='exact')[0]['top']['lines']
     inside = [p for line in lines for p in line.get('pts') or [] if 1 < p[0] < 99 and 1 < p[1] < 99]
     assert inside and all(29.9 < p[0] < 70.1 and 44.9 < p[1] < 55.1 for p in inside)
+
+
+def test_the_wish_for_the_first_exploded_view_survives_the_next_command():
+    # Found in work Fusion, 2026-12-22: the DATE box is filled after the wish is set, and a command dropped the wish,
+    # so a new assembly drawing made from Fusion never got its exploded view.
+    import generate_sheet
+    from drawing_editor.first_explode import WANTED
+    from sheet2d.commands import execute
+    doc = execute(None, 'add_sheet', {'id': 's1'})['document']
+    doc['properties'][WANTED] = True
+    assert generate_sheet.sign_drawn(doc, today='2026-12-22', initials='DG')['properties'].get(WANTED) is True
+    assert execute(doc, 'set_title', {'field': 'title', 'value': 'FRAME'})['document']['properties'].get(WANTED) is True
