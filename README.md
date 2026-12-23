@@ -20,8 +20,8 @@ a STEP plus sr-export's `bom.json`, in four render modes (ADR-028, ADR-029, ADR-
 This repo is the one **SR Tools package** engineers install (ADR-138): SR Drawing ([`SRDrawing/`](SRDrawing), the
 engine and editor, joined from sr-drawing-pdf, ADR-065) plus SR Export ([`SRExport/`](SRExport)), SR BOM
 ([`SRBom/`](SRBom)) and SR Fastener ([`SRFastener/`](SRFastener)), joined from their own repos with full history.
-Install guide for engineers: [docs/engine/install.md](docs/engine/install.md). In short: clone this repo, then in Fusion link only the `SRDrawing` folder (Scripts and Add-Ins, **+** > Script or
-add-in from device; no junction); SR Drawing switches on the other three from the same clone. It updates itself each time
+Install guide for engineers: [docs/engine/install.md](docs/engine/install.md). In short: double-click `SR-Tools-Setup.cmd` (ADR-225): it clones this repo, puts `vault.json` in place and links only the
+`SRDrawing` folder in Fusion (no junction); SR Drawing switches on the other three from the same clone. It updates itself each time
 Fusion closes (ADR-159); `pull.cmd` with Fusion closed updates by hand. Old docs of the joined
 add-ins: [docs/addins/](docs/addins).
 Tests: `python -m pytest`; repo check: `python tools/check.py`.
