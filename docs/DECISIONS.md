@@ -4285,3 +4285,10 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   holes are read again (blind, partly threaded holes only). Tried on made-up solids in the cloud, not on a part cut by Fusion itself.
 - Tests: `tests/test_tapsymbol.py`.
 - Reopen if: Fusion's thread start is read for through holes, or Daniel wants the symbol in 3D-look views.
+
+## ADR-236: A detail of an exploded view shows its explode lines (2026-12-23, Claude Code; continues ADR-123, ADR-165)
+- Context: a detail view on an exploded view drew the parts and left out the thin lines that show where each part goes.
+- Decision: the detail draws the part of the exploded view's own explode lines that falls inside its boundary, smart and hand-drawn. They
+  are read from the exploded view when the sheet is drawn, so a change of its line mode shows in the detail at once, with no redraw.
+- Tests: `tests/test_exploded_views.py`.
+- Reopen if: an engineer wants the lines off in a detail and on in its parent.

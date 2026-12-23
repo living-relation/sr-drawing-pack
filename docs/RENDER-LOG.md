@@ -35,6 +35,7 @@ fields from file properties and the signed-in user's initials.
 - FH-201, FH-200, AOI, four views each, line by line against the code before: only the AOI front differs. 5 lines became 3: run-out
   scraps of a cut thread behind a vent slot are gone.
 - Not run: a part cut or marked in Fusion itself.
+- Same folder, `exploded-detail-before-after.png`: a three-box assembly exploded, with a detail of it. The detail now shows the explode line (ADR-236).
 
 ## 2026-12-23 · FH-201, FH-200, AOI, sheet metal sample · sheet size change, flat pattern SIZE column (ADR-228, ADR-229)
 - Folder: `2026-12-23-sheet-size/`
