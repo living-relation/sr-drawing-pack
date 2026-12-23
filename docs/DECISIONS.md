@@ -4463,9 +4463,24 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     sizes, and in a view from the other side the note says FAR SIDE after the thread depth.
   - **A thread cut right through:** where it runs out through a face it leaves about a quarter of the bore's rim, so the hole got no note, no
     place and no center mark, and Checks gave the wrong reason. The end view now draws the whole circle at the bore's size with the 3/4 thread
-    circle (ISO 6410), in place of the rim's pieces.
+    circle (ISO 6410), in place of the rim's pieces. A slanted 3D view draws the whole rim too (added in the next PR).
+  - **Hole note on a narrow flat pattern:** its leader ran down through the row of sizes. The hole's own rim and an edge listed twice counted
+    as things in its way; they no longer do, and a leader through a corner counts both edges. It now leaves through the near end.
 - Tried on real parts in work Fusion on 2026-12-23: symbols, sides, the copper material and the views were right. FAR SIDE and the whole
   circle came out of that look and are tried on rebuilt copies only.
 - Limits: a hole repeated by a pattern or a mirror keeps its thread but not its side, and so does a Thread feature on a plain bore.
 - Tests: `tests/test_tapped_and_hidden.py`, `tests/test_tapsymbol.py`, `tests/test_sheet_metal.py`.
 - Reopen if: Fusion renames its default rule.
+
+## ADR-244: A hole that opens only at the bottom, back or left gets that view (2026-12-23, Claude Code; continues ADR-160, ADR-221)
+- Context: a real block from work Fusion had a hole tapped from below. It was on no sheet; only Checks said so, and a shop with the PDF
+  alone would miss it. Daniel, 2026-12-22: sizes go only in views where the feature can clearly be seen.
+- Decision: when the front, top or right view of a new part drawing misses a hole that the view from the other side shows, the Dimensions
+  sheet gets that view (back, bottom or left), in its projected place, in third and first angle.
+  - It carries only the holes its partner cannot show; a through hole keeps its one note where it was.
+  - Views carry no names (Daniel, 2026-12-22), so the front view is then always there, with less room round it when it has no size of its own.
+  - A callout's shelf no longer lies on an edge of the part.
+- Limits: a drawing that already has its Dimensions sheet is not given a new view after a model change; Checks still asks for one. Such a
+  view measures from its own lower left corner, which can be another edge than its partner's 0 line.
+- Tests: `tests/test_tapsymbol.py`. Pictures: `renders/2026-12-23-fusion-check/bottom-view-before.png`, `bottom-view-after.png`.
+- Reopen if: Daniel wants names under these views, or the same 0 edge on both sides.

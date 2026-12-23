@@ -3,6 +3,16 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-23 · ADR-244 · a view for holes that open at the bottom
+- Folder: `2026-12-23-fusion-check/`: `bottom-view-before.png`, `bottom-view-after.png`
+- Input: the tapped block rebuilt from Fusion's data; MOUNT, PRT-0047 and FH-201 drawn again as a check.
+- Result: the block gets a bottom view with the hole's note and place, Checks is empty. The other three keep the same views.
+
+## 2026-12-23 · ADR-243 · flat pattern hole note and slanted thread rim
+- Folder: `2026-12-23-fusion-check/`: `flat-leader-before.png`, `flat-leader-after.png`, `slanted-rim-after.png`
+- Input: the bent copper bar and the block tapped right through, rebuilt in the cloud from Fusion's data.
+- Result: the hole note leaves the bar through its near end, clear of the sizes below; the 3D view shows the hole's whole rim.
+
 ## 2026-12-23 · ADR-243 · tapped block and bent copper bar as read from work Fusion
 - Folder: `2026-12-23-fusion-check/`
 - Input: what the add-in's reader wrote in work Fusion for two unsaved test parts; the solids rebuilt in the cloud to the same sizes, the cut

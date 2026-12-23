@@ -1965,10 +1965,13 @@ def _thread_lines(threads, toward, right, up, image, to_win, dz, px, defl, wire=
             vis = _close_gaps(vis, 0.03)     # a run-out at the mouth nicks the arc
             before = len(lines)
             emit(best[1], 'thr', index, 'arc', vis=vis, min_len=0.5 * r)
-            if internal and cos >= THREAD_END_COS and vis.mean() > 0.9 and broken_rim(o, a, r0):
-                # The run-out cut most of the bore's rim away: the end view shows the whole circle (ISO 6410, ADR-243).
-                lines.append({'kind': 'circle', 'style': 'vis', 'c': (float(o @ rt), float(o @ ut)), 'r': float(r0),
-                              'thread_part': 'rim'})
+            if internal and vis.mean() > 0.9 and broken_rim(o, a, r0):
+                # The run-out cut most of the bore's rim away: the view shows the whole circle (ISO 6410, ADR-243).
+                if cos >= THREAD_END_COS:
+                    lines.append({'kind': 'circle', 'style': 'vis', 'c': (float(o @ rt), float(o @ ut)), 'r': float(r0),
+                                  'thread_part': 'rim'})
+                else:       # slanted: the same circle round the thread's own, at the mouth the viewer sees
+                    emit(best[1] + (r0 / r - 1.0) * ring, 'vis', index, 'rim', min_len=0.5 * r)
             if not hidden:
                 continue
             # An end arc is never dashed: it is the end view's own mark.
@@ -1978,7 +1981,7 @@ def _thread_lines(threads, toward, right, up, image, to_win, dz, px, defl, wire=
 
 def _without_rim_pieces(lines, thread_lines):
     """The view's lines without the pieces of a tapped bore's rim that its thread symbol draws as a whole circle."""
-    rims = [(rim['c'], rim['r']) for rim in thread_lines if rim['thread_part'] == 'rim']
+    rims = [(rim['c'], rim['r']) for rim in thread_lines if rim['thread_part'] == 'rim' and rim['kind'] == 'circle']
     if not rims:
         return lines
     return [line for line in lines if line['kind'] != 'arc' or not any(

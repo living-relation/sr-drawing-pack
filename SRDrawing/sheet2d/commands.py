@@ -1953,7 +1953,9 @@ def _cmd_part_dimensions(doc, args):
     if features is None:
         raise ValueError('step (the model) is required')
     mark_open(doc.properties, features)
-    made = partdims.build(doc, with_threads(features, doc.properties), rounds, overall=bool(args.get('overall')), steps=steps)
+    features = with_threads(features, doc.properties)
+    behind = partdims.views_behind(doc, args['step'], features, rounds) if args.get('step') else None
+    made = partdims.build(doc, features, rounds, overall=bool(args.get('overall')), steps=steps, behind=behind)
     return {'sheet': partdims.SHEET if made else None}
 
 

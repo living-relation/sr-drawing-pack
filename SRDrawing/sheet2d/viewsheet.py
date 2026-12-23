@@ -769,11 +769,12 @@ def relayout(doc, sheet_id=None):
 LINK_SIDES = ('left', 'right', 'top', 'bottom')
 FREE_LINK = {'parent': None, 'side': None, 'linked': False}
 # The generated top and right views are projected from the front view; where they sit depends on the projection.
-PROJECTED_SIDE = {'third': {'top': 'top', 'right': 'right'}, 'first': {'top': 'bottom', 'right': 'left'}}
+PROJECTED_SIDE = {'third': {'top': 'top', 'right': 'right', 'bottom': 'bottom', 'left': 'left'},
+                  'first': {'top': 'bottom', 'right': 'left', 'bottom': 'top', 'left': 'right'}}
 
 
 def projected_link(name, projection, parent_id):
-    """The link of a generated view (top or right of the front view), or None for any other view."""
+    """The link of a generated view (projected from the front view), or None for any other view."""
     side = PROJECTED_SIDE[check_projection(projection)].get(name)
     return {'parent': parent_id, 'side': side, 'linked': True} if side else None
 

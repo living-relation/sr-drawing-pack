@@ -23,6 +23,10 @@ from .font import text_width_mm
 
 SHEET = 'dims'
 VIEWS = (('front', 'd_front'), ('top', 'd_top'), ('right', 'd_right'))
+# The view from the other side, on the sheet only when it shows a hole its partner cannot (ADR-244).
+BEHIND = {'front': 'back', 'top': 'bottom', 'right': 'left'}
+IDENTS = {n: 'd_' + n for n in tuple(BEHIND) + tuple(BEHIND.values())}
+GRID = {'front': (1, 1), 'top': (1, 2), 'right': (2, 1), 'bottom': (1, 0), 'left': (0, 1), 'back': (3, 1)}     # column, row (third angle)
 TABLE_FROM = 6
 PATTERN_FROM = 40       # this many of one size is a vent or perforation: one callout, no places
 PATTERN = 'PLACES PER 3D MODEL'
@@ -35,6 +39,7 @@ ORD_H, ORD_STEP, ORD_OFF = 2.3, 3.5, 12.0
 MARGIN = 38.0           # ordinates below and left of a view
 CALLOUT = 44.0          # callout text right of a view
 ABOVE = 14.0
+BARE = 8.0              # round a view with no size on it
 AREA = (12.0, 30.0, 418.0, 266.0)
 TABLE_COLS = (13, 21, 21)
 TABLE_W = 60.0         # a table without its SIZE column, with the gap to the next one
@@ -117,8 +122,8 @@ def shown(geom, facts):
     straight edges along the view's axes, in the view's own model units."""
     from .anchors import snap_index
     from .autodims import _drawn_circle
-    out = {'holes': [], 'slots': [], 'bosses': [], 'radii': [], 'edges': ([], []), 'missed': 0}
-    for u, v, r, rmax, g in facts['holes']:
+    out = {'holes': [], 'slots': [], 'bosses': [], 'radii': [], 'edges': ([], []), 'missed': 0, 'missed_at': []}
+    for n, (u, v, r, rmax, g) in enumerate(facts['holes']):
         radii = [r, rmax]
         rec = facts['groups'][g]
         radii += [rec['cbore'][0] / 2.0] if rec.get('cbore') else []
@@ -127,6 +132,7 @@ def shown(geom, facts):
         rim = _drawn_circle(geom, (u, v), radii, 0.05)
         if rim is None:
             out['missed'] += 1
+            out['missed_at'].append(n)
         else:
             out['holes'].append({'c': (u, v), 'r': rim, 'g': g})
     segs = []
@@ -537,7 +543,7 @@ def _table_specs(views, units):
     Y LOC and SIZE, the full callout of that hole (ADR-221, handbuilt-cad DRAWING-RULES 52); 'size_w' is the width of
     that column, the same in every table so they line up."""
     from .flatsheet import ROW_H, _letter
-    names = {'d_' + n: n.upper() for n, _i in VIEWS}
+    names = {ident: n.upper() for n, ident in IDENTS.items()}
     out, letter = [], 0
     top, bottom = AREA[3] - 4.0, AREA[1]
     col, y = 0, top
@@ -691,9 +697,64 @@ def readouts(doc, sheet):
 
 
 # ---------------------------------------------------------------- build
+def _split_sides(facts, geoms):
+    """Each hole belongs to one of two opposite views: the one from behind keeps only the holes its partner does not show,
+    and the partner no longer counts those as missed. facts, geoms: {view name: ...}; facts change. The two views list the
+    model's holes in the same order."""
+    for name, other in BEHIND.items():
+        if other not in facts:
+            continue
+        front, back = facts.get(name), facts[other]
+        gone = set(shown(geoms[name], front)['missed_at']) if front else set(range(len(back['holes'])))
+        gives = gone - set(shown(geoms[other], back)['missed_at'])
+        back['holes'] = [h for n, h in enumerate(back['holes']) if n in gives]
+        back['rounds'] = []         # its corners and bosses are the partner's
+        if front:
+            front['holes'] = [h for n, h in enumerate(front['holes']) if n not in gives]
+
+
+def _sheet_facts(doc, features, rounds):
+    """({view name: facts}, {view name: geometry}) of the first sheet's front, top and right views."""
+    from .anchors import view_basis
+    from .viewsheet import view_geometry
+    facts, geoms = {}, {}
+    for name, _ident in VIEWS:
+        src = next((e for e in doc.sheets[0].get('elements') or [] if e.get('id') == 'v_' + name), None)
+        geom = view_geometry(src.get('geom')) if src else None
+        basis = view_basis({'geom': geom}) if geom else None
+        if basis:
+            facts[name], geoms[name] = view_facts(features, rounds, basis), geom
+    return facts, geoms
+
+
+def views_behind(doc, step, features, rounds):
+    """{'bottom' | 'back' | 'left': geometry key}: the views from behind that show a hole the first sheet's views cannot
+    (ADR-244). They are drawn here, from the model; only for a drawing with no dimensions sheet yet."""
+    from .anchors import view_basis
+    from .engines import small_part_pct
+    from .viewsheet import project_display, register_view_geometry, view_geometry
+    if any(s.get('id') == SHEET for s in doc.sheets):
+        return {}
+    facts, geoms = _sheet_facts(doc, features, rounds)
+    out = {}
+    for name in facts:
+        missed = shown(geoms[name], facts[name])['missed_at']
+        if not missed:
+            continue
+        other = BEHIND[name]
+        src = next(e for e in doc.sheets[0]['elements'] if e.get('id') == 'v_' + name)
+        view = project_display(step, other, src, small_part_pct(doc.properties.get('small_part_pct')))
+        key = register_view_geometry('%s:%s' % (str(src['geom']).rsplit(':', 1)[0], other), view)
+        geom = view_geometry(key)
+        still = shown(geom, view_facts(features, rounds, view_basis({'geom': geom})))['missed_at']
+        if set(missed) - set(still):
+            out[other] = key
+    return out
+
+
 def _count_unseen(doc, features, rounds, have):
     """Keep, for the drawing check, how many holes the directions left off the sheet do not show from their open side
-    (`have`: the sheet's view ids)."""
+    (`have`: {the sheet's view ids: how many holes each gives})."""
     from .anchors import view_basis
     from .viewsheet import view_geometry
     n = 0
@@ -702,7 +763,7 @@ def _count_unseen(doc, features, rounds, have):
         geom = view_geometry(src.get('geom')) if src and ident not in have else None
         basis = view_basis({'geom': geom}) if geom else None
         if basis:
-            n += shown(geom, view_facts(features, rounds, basis))['missed']
+            n += max(0, shown(geom, view_facts(features, rounds, basis))['missed'] - have.get(IDENTS[BEHIND[name]], 0))
     doc.properties.pop('unseen_holes', None)
     if n:
         doc.properties['unseen_holes'] = n
@@ -712,40 +773,45 @@ def _dimensioned(what):
     return bool(what['holes'] or what['slots'] or what['bosses'] or what['radii'] or what['edges'][0] or what['edges'][1])
 
 
-def _frames(sizes, projection, table_w):
+def _frames(sizes, projection, table_w, bare=()):
     """(scale, label, {name: (x, y, w, h)}): the chosen views in projection, each with its own margins, at the
-    largest standard scale that fits beside the hole tables."""
+    largest standard scale that fits beside the hole tables. bare: views with no size on them, which need less room."""
     from .viewsheet import STD_SCALES
     x0, y0, x1, y1 = AREA
     x1 -= table_w
+    full = {GRID[n] for n in sizes if n not in bare}
+    left, under, side, over = {}, {}, {}, {}
+    for c, r in (GRID[n] for n in sizes):
+        left[c], side[c] = (MARGIN, CALLOUT) if any(g[0] == c for g in full) else (BARE, BARE)
+        under[r], over[r] = (MARGIN, ABOVE) if any(g[1] == r for g in full) else (BARE, 0.0)
     for s, label in STD_SCALES:
         last = (s, label) == STD_SCALES[-1]     # nothing smaller to try: draw it anyway, the drawing check says so
         wh = {n: (w * s, h * s) for n, (w, h) in sizes.items()}
-        side = {'front': 0, 'top': 0, 'right': 1}
-        col = [max([wh[n][0] for n in wh if side[n] == c] or [0.0]) for c in (0, 1)]
-        row = [max([wh[n][1] for n in wh if (n == 'top') == bool(r)] or [0.0]) for r in (0, 1)]
-        wide = sum(c + MARGIN + CALLOUT for c in col if c)
-        tall = sum(r + MARGIN + ABOVE for r in row if r)
+        col, row = {}, {}
+        for n, (w, h) in wh.items():
+            col[GRID[n][0]] = max(col.get(GRID[n][0], 0.0), w)
+            row[GRID[n][1]] = max(row.get(GRID[n][1], 0.0), h)
+        wide = sum(size + left[c] + side[c] for c, size in col.items())
+        tall = sum(size + under[r] + over[r] for r, size in row.items())
         if not last and (wide > x1 - x0 or tall > y1 - y0):
             continue
         cx, x = {}, x0 + max(0.0, (x1 - x0 - wide) / 2)
-        for c in ((0, 1) if projection != 'first' else (1, 0)):
-            if col[c]:
-                cx[c] = x + MARGIN + col[c] / 2
-                x += col[c] + MARGIN + CALLOUT
+        for c in sorted(col, reverse=projection == 'first'):
+            cx[c] = x + left[c] + col[c] / 2
+            x += col[c] + left[c] + side[c]
         cy, y = {}, y0 + max(0.0, (y1 - y0 - tall) / 2)
-        for r in ((0, 1) if projection != 'first' else (1, 0)):
-            if row[r]:
-                cy[r] = y + MARGIN + row[r] / 2
-                y += row[r] + MARGIN + ABOVE
-        return s, label, {n: (cx[side[n]] - w / 2, cy[int(n == 'top')] - h / 2, w, h) for n, (w, h) in wh.items()}
+        for r in sorted(row, reverse=projection == 'first'):
+            cy[r] = y + under[r] + row[r] / 2
+            y += row[r] + under[r] + over[r]
+        return s, label, {n: (cx[GRID[n][0]] - w / 2, cy[GRID[n][1]] - h / 2, w, h) for n, (w, h) in wh.items()}
 
 
-def build(doc, features, rounds, overall=False, steps=None):
+def build(doc, features, rounds, overall=False, steps=None, behind=None):
     """Make the dimensions sheet, or bring its facts up to date after a model change. Returns True when the drawing
     has one. The views keep their place, scale and names once they are there; a new hole size gets its callout.
     overall: on a new sheet the far ordinate lines of the front and right views are the part's overall sizes, printed
-    without parentheses (ADR-221); sheet 1 then leaves those sizes out (`overall_given`)."""
+    without parentheses (ADR-221); sheet 1 then leaves those sizes out (`overall_given`).
+    behind: `views_behind`, the views from the other side a new sheet needs."""
     from .anchors import view_basis
     from .model import projection_of
     from .viewsheet import projected_link, view_geometry
@@ -759,42 +825,61 @@ def build(doc, features, rounds, overall=False, steps=None):
         doc.properties['tilted_radii'] = [[float(r), bool(inside), int(n)] for r, inside, n in features['tilted_radii']]
     sheet = next((s for s in doc.sheets if s.get('id') == SHEET), None)
     if sheet is not None:
+        names = {ident: n for n, ident in IDENTS.items()}
+        facts, geoms = {}, {}
         for el in sheet['elements']:
             if el.get('type') == 'part_dims':
                 view = next((v for v in sheet['elements'] if v.get('id') == el.get('view')), None)
                 basis = view_basis({'geom': view_geometry(view.get('geom'))}) if view and view_geometry(view.get('geom')) else None
                 if basis:
-                    el.update(view_facts(features, rounds, basis))
+                    name = names.get(el['view'], el['id'])
+                    facts[name], geoms[name] = view_facts(features, rounds, basis), view_geometry(view.get('geom'))
+        first, first_geoms = _sheet_facts(doc, features, rounds)
+        for name, other in BEHIND.items():          # a view from behind keeps to its own holes when its partner is only on sheet 1
+            if other in facts and name not in facts and name in first:
+                facts[name], geoms[name] = first[name], first_geoms[name]
+        _split_sides(facts, geoms)
+        for el in sheet['elements']:
+            name = names.get(el.get('view'), el.get('id')) if el.get('type') == 'part_dims' else None
+            if name in facts:
+                el.update(facts[name])
         place_hole_callouts(doc, sheet)
-        _count_unseen(doc, features, rounds, {v.get('id') for v in sheet['elements']})
+        _count_unseen(doc, features, rounds, dict(
+            {v.get('id'): 0 for v in sheet['elements']}, **{IDENTS[n]: len(f['holes']) for n, f in facts.items() if n in BEHIND.values()}))
         return True
     first = doc.sheets[0]
-    chosen = {}
-    for name, ident in VIEWS:
-        src = next((e for e in first.get('elements') or [] if e.get('id') == 'v_' + name), None)
-        geom = view_geometry(src.get('geom')) if src else None
-        basis = view_basis({'geom': geom}) if geom else None
-        if basis is None:
-            continue
-        facts = view_facts(features, rounds, basis)
-        what = shown(geom, facts)
-        if _dimensioned(what):
-            chosen[name] = (ident, src, geom, facts, what)
+    chosen, bare = {}, set()
+    all_facts, geoms = _sheet_facts(doc, features, rounds)
+    for name, key in (behind or {}).items():
+        geoms[name] = view_geometry(key)
+        all_facts[name] = view_facts(features, rounds, view_basis({'geom': geoms[name]}))
+    _split_sides(all_facts, geoms)
+    partner = {other: name for name, other in BEHIND.items()}
+    for name, facts in all_facts.items():
+        src = next(e for e in first['elements'] if e.get('id') == 'v_' + partner.get(name, name))
+        if name in partner:
+            src = dict(src, geom=behind[name])
+        what = shown(geoms[name], facts)
+        if _dimensioned(what) or (name == 'front' and behind):
+            chosen[name] = (IDENTS[name], src, geoms[name], facts, what)
     # a view with no hole or round of its own, whose edges the other views show too, is not shown again
     for n in ('right', 'top', 'front'):
         what = chosen[n][4] if n in chosen else None
         if what and not (what['holes'] or what['slots'] or what['bosses'] or what['radii']):
             other = set().union(*[_edge_keys(c[2], c[4]) for m, c in chosen.items() if m != n])
             if all(any((i, k + d) in other for d in (-1, 0, 1)) for i, k in _edge_keys(chosen[n][2], what)):
-                del chosen[n]
-    _count_unseen(doc, features, rounds, {c[0] for c in chosen.values()})
+                if n == 'front' and behind:     # views carry no names: the front view tells the side a view from behind shows
+                    bare.add(n)
+                else:
+                    del chosen[n]
+    _count_unseen(doc, features, rounds, {c[0]: len(c[3]['holes']) for c in chosen.values()})
     if not chosen:
         return False
     _specs, n_cols, pitch = _table_specs([(c[0], c[3], c[4], c[2]) for c in chosen.values()], shown_units(doc.properties))
     table_w = pitch * n_cols
     projection = projection_of(doc)
     sizes = {n: (c[2]['extent'][1] - c[2]['extent'][0], c[2]['extent'][3] - c[2]['extent'][2]) for n, c in chosen.items()}
-    _s, label, frames = _frames(sizes, projection, table_w)
+    _s, label, frames = _frames(sizes, projection, table_w, bare)
     sheet = {'id': SHEET, 'name': 'Dimensions', 'size': first.get('size') or 'B', 'scale': label, 'elements': []}
     for name, (ident, src, _geom, facts, _what) in chosen.items():
         x, y, w, h = (round(v, 4) for v in frames[name])
@@ -1024,7 +1109,7 @@ def warnings(doc, faces=True):
     missed += sum(what['missed'] for _e, _v, _p, what in parts)
     # a callout the engineer placed on a view they added takes care of its holes
     missed -= sum(int(e.get('count') or 1) for s in doc.sheets for e in s.get('elements') or []
-                  if e.get('type') == 'hole' and e.get('view') not in [ident for _n, ident in VIEWS])
+                  if e.get('type') == 'hole' and e.get('view') not in IDENTS.values())
     if missed > 0:
         out.append('%d %s not dimensioned: the front, top and right views do not show %s from the open side. Add a view'
                    % ((missed, 'hole is', 'it') if missed == 1 else (missed, 'holes are', 'them')))
