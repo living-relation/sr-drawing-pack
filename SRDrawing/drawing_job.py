@@ -44,6 +44,8 @@ def progress(state):
     if phase == 'rename':
         return 'SR Drawing: renaming part %d of %d' % (min(state['start'] + 1, len(state['approved'])),
                                                        len(state['approved']))
+    if phase == 'split' and state.get('go') and state['start'] >= len(state['parts']):
+        return 'SR Drawing: putting the part numbers into the new files'
     if phase == 'split' and state.get('go'):
         return 'SR Drawing: making part %d of %d its own Fusion file' % (min(state['start'] + 1, len(state['parts'])),
                                                                         len(state['parts']))
@@ -84,6 +86,9 @@ def answered(state, answer):
 
 
 SPLIT_WAIT_S = 60.0     # how long Fusion may take to save one new file (about 10 s each in work Fusion, 2026-12-22)
+KEEP_WAIT_S = 15.0      # Fusion's cloud numbers a new file by itself in the first seconds and overwrites ours
+KEEP_AGAIN_S = 5.0      # between two looks at the numbers in the new files
+KEEP_LOOKS = 6
 NAMED_LEFT = 5          # parts named in the note after a stopped split
 
 
@@ -123,6 +128,35 @@ def split_stopped(parts, at, why):
                (' and %d more' % (len(left) - NAMED_LEFT) if len(left) > NAMED_LEFT else '')))
 
 
+def _keep_numbers(state, side):
+    """One step of putting each part's number and description into its new file: the next state, or None when all are
+    in. A look goes through every new file and writes what is not there; done after a look that wrote nothing."""
+    names = side.split_to_keep() if hasattr(side, 'split_to_keep') else []
+    keep = dict(state.get('keep') or {'at': 0, 'looks': 0, 'wrote': [], 'from': time.monotonic() + KEEP_WAIT_S})
+    problems = list(state.get('problems') or [])
+    if not names or keep.get('done'):
+        return None
+    if time.monotonic() < keep['from']:
+        return dict(state, keep=keep)
+    name = names[keep['at']]
+    try:
+        if not side.split_keep(keep['at']):
+            keep['wrote'] = keep['wrote'] + [name]
+    except Exception as e:  # noqa: BLE001 - said in the editor; the other files still get theirs
+        text = ('%s: its new file did not take its part number and description (%s). Type them in that file\'s '
+                'properties in Fusion.' % (name, flow._first_line(e)))
+        problems += [] if text in problems else [text]
+    keep['at'] += 1
+    if keep['at'] == len(names):
+        looks = keep['looks'] + 1
+        if keep['wrote'] and looks >= KEEP_LOOKS:
+            problems.append('Fusion kept its own part number in the new file of: %s. Type the right one in that file\'s '
+                            'properties in Fusion.' % ', '.join(keep['wrote']))
+        keep = {'at': 0, 'looks': looks, 'wrote': [], 'from': time.monotonic() + KEEP_AGAIN_S,
+                'done': not keep['wrote'] or looks >= KEEP_LOOKS}
+    return dict(state, keep=keep, problems=problems)
+
+
 def _split(state, work, side):
     """One step of the split (ADR-214): ask first; then per part, deepest first: save it as its own file, wait for
     Fusion, put the linked file where it was. A part is changed only once its new file is in Fusion's folder, so a save
@@ -156,6 +190,9 @@ def _split(state, work, side):
                 problems += wrong + ['The split stopped at %s; the parts after it were not touched. Click SR Drawing again '
                                      'to go on; to take the split back, close the design without saving.' % part['name']]
         return dict({k: v for k, v in state.items() if k != 'asked'}, start=at + 1, problems=problems)
+    keeping = _keep_numbers(state, side)
+    if keeping is not None:
+        return keeping
     if hasattr(side, 'settle'):
         side.settle()
     records = part_numbers.with_name_fields(side.records())

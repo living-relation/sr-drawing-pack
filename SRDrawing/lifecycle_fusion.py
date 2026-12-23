@@ -328,10 +328,14 @@ def split_saved(upload):
     return _safe(lambda: upload.dataFile) if state == UPLOAD_DONE else None
 
 
-def split_swap(design, cid, data_file):
+def split_swap(design, cid, data_file, known=None):
     """Put the new file, linked, where each placement of the inside component is, then delete that placement. Returns
-    what went wrong, one line each; a placement Fusion would not replace is left as it was."""
-    spots = []
+    what went wrong, one line each; a placement Fusion would not replace is left as it was. known then holds the part's
+    number and description under the linked component's id."""
+    known = {} if known is None else known
+    inside = components_by_id(design).get(cid)
+    fields = list(_fields(inside, known)) if inside is not None else ['', '']
+    linked, spots = None, []
     for parent in components_by_id(design).values():
         items = _safe(lambda: parent.occurrences)
         for i in range(_safe(lambda: items.count, 0) or 0):
@@ -345,6 +349,7 @@ def split_swap(design, cid, data_file):
             new = parent.occurrences.addByInsert(data_file, occ.transform2, True)
             if new is None:
                 raise RuntimeError('Fusion did not insert the new file')
+            linked = _safe(lambda: new.component) or linked
             for field in ('isLightBulbOn', 'isGrounded'):
                 value = _safe(lambda: getattr(occ, field))
                 if value is not None and _safe(lambda: getattr(new, field)) != value:
@@ -353,7 +358,36 @@ def split_swap(design, cid, data_file):
                 raise RuntimeError('the linked file is in place, but Fusion kept the inside copy too')
         except Exception as e:  # noqa: BLE001 - one placement never stops the rest
             problems.append('%s: not turned into a linked file (%s)' % (name, _first(e)))
+    if linked is not None:
+        known[linked.id] = fields               # what the next read takes; split_keep puts it into the file
     return problems
+
+
+def part_fields(design, part, known):
+    """{'name', 'part_number', 'description'} of an inside part, for split_keep: read before the split takes it away. A
+    number Fusion made up itself is left out."""
+    from srdp_lifecycle.part_numbers import is_blank
+    comp = components_by_id(design).get(part['id'])
+    number, description = _fields(comp, known) if comp is not None else ('', '')
+    return {'name': part['name'], 'part_number': '' if is_blank(number, part['name']) else number,
+            'description': description}
+
+
+def split_keep(design, cid, part):
+    """True when the linked file made from an inside part still has the part's number and description ({'name',
+    'part_number', 'description'}); else they are written again. Fusion's cloud gives a new file a date-style number of
+    its own a few seconds after it is made, over anything written before that; what is written later stays, without a
+    save (seen live 2026-12-22). The linked part has the inside part's id (seen live too), else it is found by name. Without this a bought part would lose its maker's number and count as made (ADR-232)."""
+    comps = components_by_id(design)
+    comp = comps.get(cid) or next((c for c in comps.values() if c.name == part['name']), None)
+    if comp is None:
+        raise RuntimeError('the linked part was not found')
+    kept = True
+    for field, value in (('partNumber', part['part_number']), ('description', part['description'])):
+        if value and getattr(comp, field) != value:
+            setattr(comp, field, value)
+            kept = False
+    return kept
 
 
 def _first(e):
