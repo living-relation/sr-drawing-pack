@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: 0964465
-Updated: 2026-12-23 -- Claude Code: engine v0.2.1 released, checked in work Fusion with real saves; the split keeps part numbers and descriptions, no false save warning (ADR-214); material (ADR-224), no part without a number (ADR-226), made or bought from the number (ADR-232)
+Updated: 2026-12-23 -- Claude Code: engine v0.2.1 released, checked in work Fusion with real saves; the split keeps part numbers and descriptions (ADR-214; one file per imported part not tried in Fusion); material (ADR-224), no part without a number (ADR-226), made or bought from the number (ADR-232)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
