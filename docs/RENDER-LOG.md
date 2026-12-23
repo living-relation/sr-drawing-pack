@@ -3,6 +3,10 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-23 · ADR-256 · a tilted hole and the overall size
+- Folder: `2026-12-23-fusion-check/`: `tilted-hole-width-before-after.png` (FH-200-004, the clamp of the fuel hanger).
+- Result: the front view says 62.93, as the top view and the model do; it said 63.74. Drawn here (cloud), not tried in Fusion.
+
 ## 2026-12-23 · ADR-255 · sheet metal limits accepted as designed
 - Folder: `2026-12-23-accepted-as-designed/`: `accept-box.png`, `accepted-before-after.png` (the SM-101 sample with no bend reliefs).
 - Result: two missing reliefs accepted by name; the draft mark is gone and both print with initials and date. Browser here (cloud), not tried in Fusion.

@@ -4634,3 +4634,17 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Checked against handbuilt-cad's own relief code on 600 random shapes: no difference.
 - Tests: `tests/test_sheet_metal.py`. Picture: `renders/2026-12-23-accepted-as-designed/`. Not tried in Fusion.
 - Reopen if: handbuilt-cad changes what may be accepted.
+
+## ADR-256: A tilted hole does not stretch the overall size (2026-12-23, Claude Code; found on FH-204 in work Fusion)
+- Context: the front view of a foot 62.93 wide printed 63.79. The oval of a tilted hole stands upright in that view, and its box was taken as if it
+  lay on its side, so it stuck out past the part. The view's box gives the overall size and the zero of every size in it.
+- Decision:
+  - The box of an oval follows the way the oval is turned.
+  - An outer edge moves onto the model's true size when it is short by up to two pixels of the depth picture, not only by the mesh's own error: a box
+    91.5 high with a rounded bottom edge printed 91.45.
+  - Two line ends drawn on until they meet may pass the model by a few pixels. They are cut back to it: a part 16.0 deep printed 16.06.
+- Checked on the 85 parts of the fuel hanger and the AOI: every flat view's width and height match the model within 0.006 mm. Before, six
+  parts had a view with an oval past its box, by 0.2 to 2.6 mm.
+- A drawing made before this keeps its old sizes until its views are drawn again.
+- Tests: `tests/test_analytic_curves.py`. Picture: `renders/2026-12-23-fusion-check/tilted-hole-width-before-after.png`. Not tried in Fusion.
+- Reopen if: a view's overall size and the model differ again.
