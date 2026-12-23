@@ -145,6 +145,7 @@ def _view_record(geom):
         'quality': quality,
         'extent': list(geom['extent']),
         'px_per_model_mm': geom.get('px_per_model_mm'),
+        'rules': geom.get('rules', 0),
     })
     if geom.get('faceted'):
         record['faceted'] = list(geom['faceted'])
@@ -237,6 +238,7 @@ def read_drawing_file(path, register=True):
                                          'faceted': view.get('faceted') or [],
                                          'threads': view.get('threads') or [],
                                          'small_pct': view.get('small_pct'),
+                                         'rules': int(view.get('rules') or 0),
                                          'hatch': view.get('hatch') or [],
                                          'section': view.get('section'),
                                          'cut_sig': view.get('cut_sig'),
