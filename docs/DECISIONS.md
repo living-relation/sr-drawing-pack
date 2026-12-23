@@ -3918,7 +3918,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   yet in Fusion.
 - Reopen if: handbuilt-cad changes a value or the layout; it changes there first.
 
-## ADR-222: handbuilt-cad 0104 and 0105 and the next editor items: new tolerance block values, no caption under an exploded view, a check for a face with no size, labels that name a wire, a long MATERIAL on two lines, views laid out again after a sheet size change (2026-12-22, by handbuilt-cad DRAWING-RULES 43, 44, 50b, 105, 106; amends ADR-123, ADR-194, ADR-221)
+## ADR-222: handbuilt-cad 0104 to 0108 and the next editor items: tolerance block values from ISO tables, no caption under an exploded view, a check for a face with no size, labels that name a wire, a long MATERIAL on two lines, views laid out again after a sheet size change (2026-12-22, by handbuilt-cad DRAWING-RULES 43, 44, 50b, 105, 106; amends ADR-123, ADR-194, ADR-221)
 - Status: accepted (handbuilt-cad leads the template, Daniel 2026-12-21; the coordinator passed on 0104 on 2026-12-22).
 - Context: handbuilt-cad 0104 dropped the captions under an assembly's standard views and added a check for missing sizes.
   Three BACKLOG items marked Next were still open: labels by shape, long material names, views after a size change.
@@ -3940,10 +3940,17 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     (`viewsheet.fit_sheet`, `sheet_room`). They keep their scales when they fit; when they do not, the sheet takes the
     largest standard scale at which they do and the trimetric the largest that still has a place. Balloons and model
     dimensions follow their views.
-  - Tolerance block (handbuilt-cad 0105, rule 58 as of 2026-12-22; amends ADR-218): new values, FDM `.XX` ±.03, press brake
-    `.XX` ±.03, plasma `.XX` ±.04, welded ±.08 / ±.040; the `.XX` row is always looser than the `.XXX` row; a value prints
-    with its row's decimals; the mm block has three rows, `X` / `X.X` / `X.XX`, each the inch row converted
-    (`processes.mm_rows`, replacing the fixed mm table). A drawing shows the new values the next time it is opened.
+  - Tolerance block (handbuilt-cad 0108, rule 58 as of 2026-12-22; amends ADR-218 and ADR-208): every row is a value
+    read from a general-tolerance standard's own table, and the values are locked (the owner in handbuilt-cad: "Every
+    tolerance block needs to come from a standard"; the block is the looser, general tolerance, a tighter one goes
+    beside its dimension). ISO 2768-m (nothing named, assemblies, machining, router, laser, punch, circuit board):
+    mm 2 / 0.3 / 0.20, inch .1 / .01 / .008. ISO 2768-c (waterjet, press brake, MJF, SLS, SLA, machined plastic or wood,
+    a metal cut over .13 thick): 4 / 0.8 / 0.50, .2 / .03 / .020. ISO 2768-v (FDM, plasma): 8 / 1.5 / 1.00,
+    .3 / .06 / .039. ISO 13920-B (weldments): 6 / 2.0 / 1.00, .2 / .08 / .039. The mm block has three rows, `X` / `X.X` /
+    `X.XX`, with the table's values; the inch block prints them converted (`processes.TOL_STD`, `TOL_CLASS`, replacing
+    the per-process inch table). A value prints with its row's decimals. The block still names no standard. A drawing
+    shows the new values the next time it is opened. `docs/engine/hb-drawing-template.json` records the handbuilt-cad
+    template id this copy matches.
   - Three places where this copy differed from handbuilt-cad are brought in line (coordinator, 2026-12-22): the question
     how a part is made covers the sheet until it is answered or closed, so it is asked before the engineer sees the first
     drawing (rule 58a; the drawing behind it is made with the model's guess); the weld table has ANGLE and ROOT GAP

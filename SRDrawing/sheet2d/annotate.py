@@ -109,10 +109,9 @@ def block_tiers(props):
     made = _made(props)
     if made is None:
         return []
-    rows = P.dec_rows(*made[:3])
     if units_key(props.get('units')) == 'in':
-        return [{'decimals': d + 1, 'value': v} for d, v in enumerate(rows)]
-    return [{'decimals': d, 'value': v} for d, v in enumerate(P.mm_rows(*rows))]
+        return [{'decimals': d + 1, 'value': v} for d, v in enumerate(P.dec_rows(*made[:3]))]
+    return [{'decimals': d, 'value': v} for d, v in enumerate(P.mm_rows(*made[:3]))]
 
 
 def block_angle(props):
