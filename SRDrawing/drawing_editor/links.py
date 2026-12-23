@@ -299,7 +299,7 @@ CAPTION_ROOM = 8.0      # mm kept under a view for its scale line
 def fit_lone_views(doc):
     """After a sheet size change: on a sheet without the laid-out front, top and right views (an exploded view's
     sheet), a view larger than the room above the title block steps down to the largest standard scale that fits, and
-    a sheet's only view is centred in that room (ADR-230). Returns (drawing, ids changed)."""
+    a sheet's only view is centred in that room (ADR-231). Returns (drawing, ids changed)."""
     from sheet2d.model import _sheet_wh
     from sheet2d.viewsheet import STD_SCALES
     changed = []

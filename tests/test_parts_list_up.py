@@ -143,7 +143,7 @@ def test_a_new_sheet_size_carries_what_the_layout_does_not_place():
 
 
 def test_a_lone_view_too_large_for_the_new_sheet_steps_down_and_is_centred():
-    """ADR-230: an exploded view's sheet has no front, top and right views to lay out; its view takes the largest
+    """ADR-231: an exploded view's sheet has no front, top and right views to lay out; its view takes the largest
     standard scale that fits above the title block and sits in the middle of that room."""
     from drawing_editor import links
     from sheet2d.commands import execute

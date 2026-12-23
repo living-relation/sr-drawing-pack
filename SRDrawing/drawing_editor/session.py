@@ -918,7 +918,7 @@ class Session(object):
             if self.panel.wanted_display() != was and self.views.on():
                 self.panel.start()          # the pictures show what a dragged view will look like
             return result
-        if name == 'set_sheet_size':            # an exploded view too large for the new sheet steps down (ADR-230)
+        if name == 'set_sheet_size':            # an exploded view too large for the new sheet steps down (ADR-231)
             def change(doc):
                 out = execute(doc, name, a)
                 fitted, _ids = links.fit_lone_views(out['document'])
