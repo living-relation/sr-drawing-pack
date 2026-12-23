@@ -131,10 +131,7 @@ def holes_in_view(features, basis):
             continue
         rec = _seen_from(rec, toward)
         c = rec['center']
-        key = (round(rec['dia'], 3), rec.get('through'), round(rec.get('depth') or 0, 2),
-               tuple(round(x, 2) for x in rec.get('cbore') or ()), tuple(round(x, 2) for x in rec.get('fcbore') or ()),
-               tuple(round(x, 1) for x in rec.get('csk') or ()),
-               tuple(sorted((rec.get('thread') or {}).items())))
+        key = tuple(hole_note(rec))     # the printed words: the same cut thread measures a hair different in each hole
         out.append({'u': _dot(c, right), 'v': _dot(c, up), 'r': rec['dia'] / 2.0, 'rmax': rec.get('rmax'),
                     'rec': rec, 'key': key})
     return out

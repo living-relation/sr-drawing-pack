@@ -4610,3 +4610,11 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Existing drawings: the lines show up when the drawing is opened again.
 - Tests: `tests/test_part_dimensions.py`. Picture: `renders/2026-12-23-fusion-check/open-bore-center-before-after.png`. Not tried in Fusion.
 - Reopen if: a part with many small notches gets too many CENTER lines; raise the smallest radius.
+
+## ADR-254: Holes that print the same note share it (2026-12-23, Claude Code; continues ADR-160, ADR-172)
+- Context: the main shell of the AOI has five M4 holes with cut threads. Each thread measures a few ten-thousandths of a mm different, so each hole
+  counted as its own kind and the print said `M4x0.7 - 6H THRU` with no 5X. A shop could read that as one tapped hole.
+- Decision: holes in a view belong together when their note reads the same, not when their measured numbers are the same.
+- Existing drawings: the count comes right when the drawing is opened again.
+- Tests: `tests/test_tapped_and_hidden.py`. Picture: `renders/2026-12-23-fusion-check/thread-count-before-after.png`. Not tried in Fusion.
+- Reopen if: two holes that need different treatment read the same in a note.

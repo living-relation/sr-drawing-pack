@@ -387,3 +387,18 @@ def test_a_new_assembly_drawing_knows_its_blind_threads_and_plain_holes_in_front
     near = [[round(v, 3) for v in p] for p in props['tapped_behind']]
     assert near == [[20, 20, 20]]
     assert sorted([round(v, 3) for v in p] for p in props['tapped_open']) == [[20, 20, 20], [50, 20, 20], [80, 20, 0]]
+
+
+def test_cut_threads_that_measure_a_hair_apart_share_one_note():
+    """The five M4 holes of a real shell measured 4.1096 to 4.1101 across, so each printed its own note with no 5X."""
+    from sheet2d.features import holes_in_view, hole_note, match_hole
+    def hole(x, major, pitch, through=True):
+        return {'dia': 3.332, 'through': through, 'depth': None if through else 9.0, 'rmax': 2.055, 'cbore': None, 'fcbore': None,
+                'csk': None, 'dir': (0, 0, 1), 'center': (x, 0.0, 0.0),
+                'thread': {'major': major, 'pitch': pitch, 'length': 1.77, 'through': through}}
+    feats = {'holes': [hole(0, 4.11006, 0.700055), hole(10, 4.10963, 0.700033), hole(20, 4.10995, 0.699972),
+                       hole(30, 4.11, 0.7, through=False)]}
+    seen = holes_in_view(feats, ((0, 0, 1), (1, 0, 0), (0, 1, 0)))
+    found, count = match_hole(seen, 10, 0, 3.332 / 2)
+    assert count == 3 and hole_note(found['rec'], 'mm', count) == ['3X M4x0.7 - 6H THRU']
+    assert match_hole(seen, 30, 0, 3.332 / 2)[1] == 1
