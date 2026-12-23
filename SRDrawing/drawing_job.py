@@ -262,9 +262,9 @@ def step(state, work, side, render_mode='Exact Lines'):
         numbers = {} if locked else dict(part_numbers.lost_numbers(read), **numbered['numbers'])
         records = part_numbers.with_name_fields([dict(r, part_number=numbers.get(r['id'], r['part_number']))
                                                  for r in read])
-        said, drives = vault_sync.told(client)
+        said, drives, card_materials = vault_sync.card(client)
         records = vault_sync.mark(records, said, drives)
-        changes = vault_sync.material_changes(records, vault_sync.told_materials(client),
+        changes = vault_sync.material_changes(records, card_materials,
                                               getattr(side, 'has_material', lambda name: False))
         records = vault_sync.mark_materials(records, changes)
         flow.write_work(work, {
@@ -333,7 +333,8 @@ def step(state, work, side, render_mode='Exact Lines'):
         cap = flow.capture_vault_inputs(work, data['records'], side.export_step, side.write_sidecar,
                                         getattr(side, 'export_f3d', None))
         data.pop('folder', None)
-        data.update(step=cap['step'], bom_json=cap['bom_json'], f3d=cap.get('f3d'), capture_problems=cap['problems'])
+        data.update(step=cap['step'], bom_json=cap['bom_json'], f3d=cap.get('f3d'), f3d_problem=cap.get('f3d_problem') or '',
+                    capture_problems=cap['problems'])
         flow.write_work(work, data)
         return {'phase': 'done', 'start': 0}
     if phase == 'approve':

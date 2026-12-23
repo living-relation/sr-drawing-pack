@@ -105,12 +105,12 @@ def capture_vault_inputs(work, records, export_step, write_sidecar, export_f3d=N
     """Step 5, hidden. The vault package needs the model as STEP (its fingerprint, ADR-060), sr-export's
     bom.json (the item's children) and Fusion's own archive (.f3d, the read-only copy kept with each version,
     P10a, ADR-110). The editor runs outside Fusion, so all three are written here, after the read, into the work
-    folder, from the same design at the same moment. The views never use them. A failure is flagged, never fatal;
-    without the F3D the package still goes, and sparkCAD's checklist asks for the archive."""
+    folder, from the same design at the same moment. The views never use them. A failure is flagged and the drawing is
+    still made; Save to vault waits (f3d_blockers)."""
     name = base_name(records[0])
     folder = os.path.join(work, 'vault-inputs')
     os.makedirs(folder, exist_ok=True)
-    out = {'step': None, 'bom_json': None, 'f3d': None, 'problems': []}
+    out = {'step': None, 'bom_json': None, 'f3d': None, 'f3d_problem': '', 'problems': []}
     try:
         out['step'] = export_step(os.path.join(folder, name + '.step'))
     except Exception as e:  # noqa: BLE001 - reported to the engineer in the editor
@@ -124,8 +124,9 @@ def capture_vault_inputs(work, records, export_step, write_sidecar, export_f3d=N
         try:
             out['f3d'] = export_f3d(os.path.join(folder, name + '.f3d'))
         except Exception as e:  # noqa: BLE001
-            out['problems'].append('The F3D archive was not written (%s); Save to vault sends the rest, add the '
-                                   '.f3d in sparkCAD' % _first_line(e))
+            out['f3d_problem'] = _first_line(e)
+            out['problems'].append('The F3D of the model was not written (%s). sparkCAD needs it: click SR Drawing in '
+                                   'Fusion again' % out['f3d_problem'])
     return out
 
 
@@ -254,9 +255,9 @@ def built_blockers(records):
 
 def vault_blockers(work):
     """What in the Fusion model stops Save to vault, one line each; [] when it can go: how the file is built
-    (built_blockers, ADR-213), file names (ADR-090), made parts with no material (ADR-201), a name or description that
-    differs from sparkCAD's and a part number Fusion would not take (ADR-216), and a material changed on sparkCAD's Data
-    Card that Fusion does not have yet (ADR-224)."""
+    (built_blockers, ADR-213), file names (ADR-090), made parts with no material (ADR-201), a part number Fusion would
+    not take (ADR-216) and a model without its F3D (ADR-260). What was typed on sparkCAD's Data Card never stops it: the
+    file's own values win."""
     records = part_numbers.with_name_fields(work.get('records') or [])
     bare = part_numbers.unnumbered(records)
     listed = {r.get('id') for r in bare}        # named once, in the one line about numbers
@@ -264,15 +265,24 @@ def vault_blockers(work):
         ['%s: %s' % (p['component'], p['problem']) for p in preflight.name_blockers(records) if p['id'] not in listed] + \
         ['%s: no material%s' % (r.get('name') or '', '; set it in its own design' if r.get('is_linked') else '')
          for r in materials.missing(records)] + \
-        ['%s: %s' % (p['component'], p['problem']) for p in preflight.material_blockers(records)] + \
-        ['%s: %s' % note for note in part_numbers.shared_notes(records)]
+        ['%s: %s' % note for note in part_numbers.shared_notes(records)] + f3d_blockers(work)
+
+
+def f3d_blockers(work):
+    """The model goes to the vault as STEP and F3D, always both (ADR-260). A drawing opened from the vault carries no new
+    model. An assembly with linked parts is only noted: Fusion may refuse its archive, and sparkCAD asks for it at Submit."""
+    if work.get('handover') or any(r.get('is_linked') for r in work.get('records') or []):
+        return []
+    lost = work.get('f3d') and not os.path.isfile(work['f3d'])
+    why = work.get('f3d_problem') or ('the file is gone' if lost else '')
+    return ['The F3D of the model was not written (%s). Click SR Drawing in Fusion again' % why] if why else []
 
 
 def fix_note(work):
     """The one line that fixes every file name and missing material SR Drawing can write itself (ADR-169, ADR-201), or
     '' when there is none."""
     records = part_numbers.with_name_fields(work.get('records') or [])
-    rows = materials.ask_rows(records, naming.proposals(records))
+    rows = [r for r in materials.ask_rows(records, naming.proposals(records)) if r['stops']]
     if not rows:
         return ''
     names, bare = any(r['rename'] for r in rows), any(r['needs_material'] for r in rows)

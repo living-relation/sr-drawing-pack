@@ -1,10 +1,10 @@
-"""sparkCAD's data card drives Fusion (ADR-216): where an item's description in sparkCAD differs from the one in Fusion, the
-Fusion file follows. Only a sparkCAD that can edit a description drives it (the server is asked); an older one took its
-text from the last save, so there the difference is a note and the save sends Fusion's. Plain Python; the writing is the
-Rename step's (lifecycle_fusion.rename_part).
+"""What was changed on sparkCAD's Data Card reaches the Fusion file, and otherwise the file's own values win (ADR-260,
+Daniel 2026-12-23; before that ADR-216, ADR-224).
 
-The material follows the same way (ADR-224), but only after it was changed on the Data Card: a material changed in
-Fusion goes up with the next save, as before. Mass is never sent down; Fusion works it out from the model."""
+A description or material changed on the card after the item's last save is offered at the next SR Drawing click and
+written into Fusion on approval. It never stops Save to vault: the save sends the file's description and material, and
+those replace the card's. A blank in the file is never sent, so it wipes nothing. Mass is never sent down; Fusion works
+it out from the model. Plain Python; the writing is the Rename step's (lifecycle_fusion.rename_part)."""
 from . import naming, part_numbers
 from .vault_client import VaultError
 
@@ -13,6 +13,20 @@ NOTE = 'vault_description_note'     # sparkCAD's text where it cannot be edited 
 LINKED_HINT = 'Open its own design and click SR Drawing'
 MATERIAL = 'vault_material'             # sparkCAD's material, to be set in Fusion (ADR-224)
 MATERIAL_NOTE = 'vault_material_note'   # sparkCAD's material where Fusion has none of that name: shown, never written
+
+
+def card(client):
+    """(descriptions, whether they are offered, materials): each {part number: text}, changed on the Data Card after the
+    last save. A sparkCAD that does not mark a changed description yet offers every one that differs (told)."""
+    try:
+        edits = client.card_edits() if hasattr(client, 'card_edits') else None
+    except VaultError:
+        return {}, False, {}
+    if edits is None:
+        return told(client) + (told_materials(client),)
+    said, materials = ({n: e[key].strip() for n, e in edits.items() if (e.get(key) or '').strip()}
+                       for key in ('description', 'material'))
+    return said, bool(said), materials
 
 
 def told(client):

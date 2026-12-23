@@ -1,5 +1,5 @@
-"""ADR-224: a material changed on sparkCAD's Data Card reaches the Fusion part on one approval, when Fusion has a material
-of that name; otherwise it is a note. A material changed in Fusion still goes up with the save."""
+"""ADR-224, ADR-260: a material changed on sparkCAD's Data Card reaches the Fusion part on one approval, when Fusion has a
+material of that name. Left out, or unknown to Fusion, it is a note and the save sends the model's own."""
 import json
 import os
 
@@ -49,13 +49,14 @@ def test_a_material_changed_in_sparkcad_is_set_in_fusion_after_one_approval(tmp_
     assert flow.vault_blockers(data) == [] and flow.fix_note(data) == ''
 
 
-def test_not_now_keeps_save_to_vault_closed_and_says_what_to_do(tmp_path):
+def test_not_now_lets_the_save_go_on_with_the_models_own_material(tmp_path):
     side, work = _side(tmp_path, {'PRT-0001': 'Brass'})
     state = drawing_job.step(drawing_job.fresh_state(), work, side)
     data = _finish(drawing_job.answered(state, None), work, side)
     assert side.material == 'Aluminum 6061'
-    assert flow.vault_blockers(data) == ['PRT-0001 BRACKET: material must follow sparkCAD: "Brass"']
-    assert flow.fix_note(data).endswith('approve sparkCAD\'s material in the window that opens')
+    assert flow.vault_blockers(data) == [] and flow.fix_note(data) == ''
+    (note,) = [p for p in data['checks'] if 'Data Card' in p['problem']]
+    assert note['level'] == preflight.WARN and note['problem'].startswith('sparkCAD\'s Data Card has the material "Brass". ')
 
 
 def test_a_material_fusion_does_not_have_is_a_note_and_the_save_goes_on(tmp_path):
@@ -90,16 +91,18 @@ def test_only_made_parts_with_a_vault_number_follow_and_a_linked_one_says_where(
     marked = vault_sync.mark_materials(recs, changes)
     assert [r.get(vault_sync.MATERIAL) for r in marked] == [None, 'Brass', None, None]
     assert materials.ask_rows(marked, []) == []                 # a linked part is set in its own design
-    (line,) = flow.vault_blockers({'records': marked})
-    assert line == 'PRT-0001 BRACKET: material must follow sparkCAD: "Brass". Open its own design and click SR Drawing'
+    assert flow.vault_blockers({'records': marked}) == []
+    (line,) = [c['problem'] for c in preflight.check(marked) if 'Data Card' in c['problem']]
+    assert line.endswith('"Brass". To use it, open its own design and click SR Drawing')
 
 
-def test_a_part_with_fusions_default_material_gets_one_line_not_two():
+def test_a_part_with_no_material_chosen_still_stops_and_takes_sparkcads():
     marked = vault_sync.mark_materials(_recs(material_soft=True), {'PRT-0001': {'name': 'Steel', 'in_fusion': True}})
     assert marked[1][vault_sync.MATERIAL] == 'Steel'            # nobody chose Steel in Fusion: sparkCAD's is still to set
-    assert flow.vault_blockers({'records': marked}) == ['PRT-0001 BRACKET: material must follow sparkCAD: "Steel"']
+    assert flow.vault_blockers({'records': marked}) == ['PRT-0001 BRACKET: no material']
+    assert flow.fix_note({'records': marked}).endswith('approve sparkCAD\'s material in the window that opens')
     (row,) = materials.ask_rows(marked, [])
-    assert (row['needs_material'], row['vault_material'], row['material_now']) == (False, 'Steel', '')
+    assert (row['needs_material'], row['vault_material'], row['material_now'], row['stops']) == (False, 'Steel', '', True)
 
 
 def test_no_vault_no_answer_or_an_older_sparkcad_changes_nothing():
@@ -122,6 +125,30 @@ def test_no_vault_no_answer_or_an_older_sparkcad_changes_nothing():
     # only a material changed on the Data Card since the last save from Fusion drives; one from Fusion is left alone
     assert Client([{'vault_id': 'PRT-0001', 'material': 'Brass', 'edited': True},
                    {'vault_id': 'PRT-0002', 'material': 'Steel', 'edited': False}]).materials() == {'PRT-0001': 'Brass'}
+
+
+def test_one_call_says_what_was_changed_on_the_card_and_an_older_sparkcad_is_asked_the_old_way():
+    class Client(vault_client.HttpVault):
+        def __init__(self, answers):
+            self.answers = answers
+
+        def _rpc(self, name, args):
+            answer = self.answers[name]
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+    new = Client({'scad_card_edits': [{'vault_id': 'PRT-0001', 'description': 'LID', 'material': 'Brass'},
+                                      {'vault_id': 'PRT-0002', 'material': ' ', 'description': None}]})
+    assert new.card_edits() == {'PRT-0001': {'description': 'LID', 'material': 'Brass'}, 'PRT-0002': {}}
+    assert vault_sync.card(new) == ({'PRT-0001': 'LID'}, True, {'PRT-0001': 'Brass'})
+    old = Client({'scad_card_edits': vault_client.VaultRefused('no', 404, 'PGRST202'),
+                  'scad_bundles': [{'vault_id': 'PRT-0001', 'description': 'LID'}],
+                  'scad_set_description': vault_client.VaultRefused('no', 403, 'Item not found'),
+                  'scad_materials': [{'vault_id': 'PRT-0001', 'material': 'Brass', 'edited': True}]})
+    assert old.card_edits() is None
+    assert vault_sync.card(old) == ({'PRT-0001': 'LID'}, True, {'PRT-0001': 'Brass'})
+    down = Client({'scad_card_edits': vault_client.VaultUnavailable('no answer')})
+    assert vault_sync.card(down) == ({}, False, {}) == vault_sync.card(None)
 
 
 def test_the_save_tells_sparkcad_the_parts_chosen_material(tmp_path):

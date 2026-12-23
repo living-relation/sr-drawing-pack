@@ -1,11 +1,12 @@
-"""ADR-216: sparkCAD's data card drives Fusion. A description changed in sparkCAD reaches the Fusion file through the Rename
-step, a linked part says where to do it, and a file Fusion would not update stops Save to vault."""
+"""ADR-260 (was ADR-216): a description changed on sparkCAD's Data Card is offered and written into the Fusion file on
+approval; left out, the save goes on and the file's own text wins. A linked part says where to do it, and a file Fusion
+would not update stops Save to vault."""
 import json
 import os
 
 import drawing_job
 from fake_vault import FakeVault
-from srdp_lifecycle import flow, naming, part_numbers, vault_sync
+from srdp_lifecycle import flow, naming, part_numbers, preflight, vault_sync
 from test_rename_in_fusion import RenameSide, _finish
 
 
@@ -36,11 +37,45 @@ def test_a_description_changed_in_sparkcad_reaches_fusion_after_one_approval(tmp
     assert flow.vault_blockers(data) == []
 
 
-def test_not_now_keeps_save_to_vault_closed_so_the_old_text_cannot_overwrite_sparkcad(tmp_path):
+def _card_notes(data):
+    return [(c['problem'], c['level']) for c in data['checks'] if 'Data Card' in c['problem']]
+
+
+def test_not_now_lets_the_save_go_on_and_the_files_own_text_wins(tmp_path):
     side, work = _named(tmp_path, {'PRT-0001': 'BRACKET, MOTOR'})
     state = drawing_job.step(drawing_job.fresh_state(), work, side)
+    assert [r['stops'] for r in state['rows']] == [False]
     data = _finish(drawing_job.answered(state, None), work, side)
-    assert flow.vault_blockers(data) == ['PRT-0001 BRACKET: file name and description must follow sparkCAD: "PRT-0001 BRACKET, MOTOR"']
+    assert flow.vault_blockers(data) == [] and flow.fix_note(data) == ''
+    assert data['records'][1]['description'] == 'BRACKET'
+    assert _card_notes(data) == [('sparkCAD\'s Data Card has the description "BRACKET, MOTOR". To use it, click SR Drawing '
+                                  'again and approve it; Save to vault replaces it with the model\'s', 'warn')]
+
+
+def _edits(side, edits):
+    with open(side.client._state_path(), encoding='utf-8') as f:
+        state = json.load(f)
+    with open(side.client._state_path(), 'w', encoding='utf-8') as f:
+        json.dump(dict(state, card_edits=edits), f)
+
+
+def test_only_what_was_changed_on_the_card_comes_down(tmp_path):
+    """A description changed in Fusion after the last save is newer than the card's: it goes up, nothing is asked."""
+    side, work = _named(tmp_path, {'ASY-0001': 'OLD FRAME', 'PRT-0001': 'OLD BRACKET'})
+    _edits(side, {'PRT-0099': {'description': 'OTHER'}})
+    state = drawing_job.step(drawing_job.fresh_state(), work, side)
+    assert state['phase'] != 'approve'
+    data = _finish(state, work, side)
+    assert _card_notes(data) == [] and flow.vault_blockers(data) == []
+
+
+def test_a_marked_card_change_is_offered_and_written(tmp_path):
+    side, work = _named(tmp_path, {'ASY-0001': 'OLD FRAME'})
+    _edits(side, {'PRT-0001': {'description': 'BRACKET, MOTOR'}})
+    state = drawing_job.step(drawing_job.fresh_state(), work, side)
+    assert [(r['id'], r['description'], r['source']) for r in state['rows']] == [('b', 'BRACKET, MOTOR', 'sparkCAD')]
+    _finish(drawing_job.answered(state, {'b': {'description': 'BRACKET, MOTOR'}}), work, side)
+    assert side.names['b']['description'] == 'BRACKET, MOTOR'
 
 
 def test_a_linked_part_says_where_it_is_done_and_nothing_else_is_marked():
@@ -51,10 +86,9 @@ def test_a_linked_part_says_where_it_is_done_and_nothing_else_is_marked():
     marked = vault_sync.mark(recs, {'ASY-0001': 'frame', 'PRT-0001': 'BRACKET, MOTOR', '91290A': 'X', '': 'Y'})
     assert [r.get(vault_sync.FIELD) for r in marked] == [None, 'BRACKET, MOTOR', None, None]
     assert naming.proposals(marked) == []                       # a linked part is renamed in its own design
-    lines = flow.vault_blockers({'records': marked})      # the Lid has no number at all (ADR-226)
-    bare, line = lines[0], [l for l in lines if 'BRACKET, MOTOR' in l][0]
-    assert bare.startswith('1 part has no part number: Lid. ')
-    assert line.endswith('"PRT-0001 BRACKET, MOTOR". Open its own design and click SR Drawing')
+    assert not [l for l in flow.vault_blockers({'records': marked}) if 'BRACKET, MOTOR' in l]
+    (line,) = [c['problem'] for c in preflight.check(marked) if 'Data Card' in c['problem']]
+    assert line == 'sparkCAD\'s Data Card has the description "BRACKET, MOTOR". To use it, open its own design and click SR Drawing'
 
 
 def test_no_vault_or_no_answer_changes_nothing():
@@ -84,13 +118,13 @@ def test_a_linked_bought_part_with_its_makers_number_never_stops_the_save():
     assert "A bought part: type its maker's number in Fusion's Part Number" in line
 
 
-def test_one_line_not_two_when_the_name_is_wrong_and_sparkcad_has_the_description():
+def test_a_wrong_file_name_still_stops_the_save_and_is_fixed_with_sparkcads_text():
     rec = dict(id='r', name='poop', part_number='PRT-0034', description='', material='Steel', is_root=True)
     marked = vault_sync.mark([rec], {'PRT-0034': 'BRACKET, MOTOR'})
-    assert flow.vault_blockers({'records': marked}) == [
-        'poop: file name and description must follow sparkCAD: "PRT-0034 BRACKET, MOTOR"']
+    (line,) = flow.vault_blockers({'records': marked})
+    assert line.startswith('poop: file name')
     (row,) = naming.proposals(part_numbers.with_name_fields(marked))
-    assert (row['description'], row['source']) == ('BRACKET, MOTOR', 'sparkCAD')
+    assert (row['description'], row['source'], row['stops']) == ('BRACKET, MOTOR', 'sparkCAD', True)
 
 
 def test_a_sparkcad_that_cannot_edit_a_description_only_gets_a_note_and_the_save_goes_on(tmp_path):

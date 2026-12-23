@@ -4682,7 +4682,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - handbuilt-cad template 4400b5550496 (sheet 1 SIZE prints just `B`, rule 43) came the same day: ours already printed it so; a test keeps it.
 - The format editor's preview and the approval stamp map use the same rule, so all three agree.
 - Existing drawings: the new text shows up when the drawing is opened again. A saved format keeps its own box widths.
-- Tests: `tests/test_title_template.py`. Picture: `renders/2026-12-23-title-block-text/before-after.png`. Not tried in Fusion.
+- Tests: `tests/test_title_template.py`. Picture: `renders/2026-12-23-title-block-text/before-after.png`. Tried in work Fusion 2026-12-23.
 - Reopen if: handbuilt-cad changes the text sizes or the boxes again.
 
 ## ADR-259: The editor opens in Chrome only, and one drawing has one window (2026-12-23, Daniel; changes ADR-076, ADR-170 and ADR-173)
@@ -4698,11 +4698,54 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Our tests never open a browser window or move one: `tests/conftest.py` puts stand-ins there.
 - Rejected: refusing to open without Chrome; closing the older page every time (it loses the zoom and the place on the sheet).
 - Tests: `tests/test_editor_window_ap242.py`, `tests/test_existing_drawing.py`, `tests/test_window_forward.py` (GitHub's Windows run). The page
-  side was tried in a real Chromium, as a tab and as an app window. Not tried with Fusion.
+  side was tried in a real Chromium, as a tab and as an app window, and all of it in work Fusion on 2026-12-23. Not tried: joining an engineer's own Chrome window.
 - Reopen if: an engineer wants the same drawing open twice.
 
+## ADR-260: The file's own description and material win, and the F3D always goes with the STEP (2026-12-23, Daniel on marked-up pictures; changes ADR-110, ADR-216, ADR-224)
+- Status: accepted.
+- Context: Daniel, on sparkCAD's side panel: "all data card values must be saved when checked out to write to file"; "most data card
+  values must be overwritten by file properties, regardless of what was input manually before. this requires engineers to keep the
+  actual models and files data correct"; "if material is in the model, it must overwrite manual entry"; "the F3d should be required".
+  ADR-216 and ADR-224 let sparkCAD's text win and stopped Save to vault until the file followed it.
+- Decision, one rule per field (agreed with the sparkCAD side, IAP step 0293):
+  - Description, material: a change typed on the Data Card while checked out is marked there. The next SR Drawing click offers it
+    and one approval writes it into the Fusion file. Save to vault never waits for it: the save sends the file's description and
+    material, they replace the card's and clear the mark. sparkCAD's history keeps the old and the new value.
+  - A blank in the file wipes nothing. A made part still needs a file name, a description and a chosen material (ADR-090, ADR-201).
+  - Part number: from the vault only. Customer, their number and rev, notes, part type: Data Card only, no such Fusion property.
+  - Only marked changes come down, read in one call. A sparkCAD without step 0293 does not mark descriptions: there every
+    description that differs is offered, as before, and it does not stop the save either.
+- F3D: Save to vault stops when Fusion did not write the F3D of a design with no linked parts; the click is repeated. With linked parts
+  a failed archive is only noted, because Fusion may refuse such an archive (ADR-110, its limit) and sparkCAD asks for it at Submit.
+  A drawing opened from the vault carries no new model; the item's F3D stays.
+- Tests: `tests/test_vault_sync.py`, `tests/test_vault_material.py`, `tests/test_lifecycle_flow.py`. Not tried in Fusion.
+- Reopen if: engineers lose card text they meant to keep, or a linked assembly's F3D turns out to be written every time (then require it).
+
+## ADR-261: One shop file of a kind per item (2026-12-23, Daniel on a marked-up picture; changes ADR-166)
+- Status: accepted.
+- Context: Daniel: "a single vault listing must have one and ONLY one: model, drawing, BOM, or anything else." sparkCAD refuses a save
+  that carries two files of one kind (IAP step 0294). ADR-166 let an engineer add any number of shop files.
+- Decision: in Save to vault each kind holds one file: cut file (DXF, DWG), CNC
+  program, print G-code, print file, laser file, table, picture, and one per ending of anything else, the same kinds as sparkCAD's. A second one takes
+  the first one's place while picking and a line says so. A drawing or model
+  file (PDF, STEP, STL, F3D and the like) is not taken as a shop file: the save already
+  sends the drawing and the model, so a PDF setup sheet would be a second drawing. The save checks the same before it writes anything.
+- Limit: a part milled in two setups with one program each needs one combined program file.
+- Tests: `tests/test_lifecycle_package.py`, `tests/test_part_type_and_own_python.py`.
+- Reopen if: Daniel wants several programs for one part.
+
+## ADR-262: The program that wrote a STEP file is not a maker's number (2026-12-23, Claude Code, found in work Fusion)
+- Status: accepted.
+- Context: a STEP file written by Open CASCADE opens in Fusion with the part number "Open CASCADE STEP translator 8.0 1" and the
+  description "Open CASCADE Model". SR Drawing read that number as a maker's, so the part counted as bought (ADR-232): no Spark
+  number, no name to approve. Daniel's rule is a Spark number or a real maker's number (ADR-226).
+- Decision: that number counts as blank and that description as empty, like SOLID and Fusion's date stamp (ADR-174). The part is made
+  here, takes a Spark number and is offered a name.
+- Tests: `tests/test_no_blank_numbers.py`, `tests/test_bom_numbers.py`.
+- Reopen if: another program's STEP files bring a stand-in number of their own.
+
 ## ADR-263: Checks looks at drafting practice, callouts stand beside the part, stainless by default (2026-12-23, Claude Code; follows handbuilt-cad template aeb2727eedfa, rules 19, 47 to 50, 53 to 55, 62 to 64, 72, 104, 107 and 109; continues ADR-206, ADR-222, ADR-240)
-- Context: handbuilt-cad changed its template (its PR 198) and this copy follows it without asking (owner, 2026-12-22). ADR-260 to 262 are PR 336's.
+- Context: handbuilt-cad changed its template (its PR 198) and this copy follows it without asking (owner, 2026-12-22).
 - What was so already: INSIDE and OUTSIDE radii of one size are two callouts (ADR-160), a step too small to read (ADR-240), words that name a mating
   part (ADR-222), the note that the 3D model defines the rest, ordinates named beside their feature and given once.
 - Decision:
