@@ -26,7 +26,7 @@ AGENT_COMMANDS = ('agent_apply', 'agent_query', 'agent_render', 'agent_check')
 AGENT_READS = ('agent_query', 'agent_render', 'agent_check')
 MAX_BATCH = 200
 NOT_IN_A_BATCH = ('undo', 'redo', 'save', 'save_as', 'open', 'load', 'save_to_vault', 'open_from_vault', 'sign_in', 'sign_out',
-                  'export_pdf') + AGENT_COMMANDS
+                  'export_pdf', 'accept_limit') + AGENT_COMMANDS
 
 
 # The session's own commands an agent may batch, with what they take (the engine's command docs cover the rest of
@@ -449,7 +449,7 @@ def command_docs():
     """{name: what it does} for every command a batch may hold."""
     from sheet2d.commands import COMMAND_DOCS
     from .session import ENGINE_EDITS
-    out = {k: COMMAND_DOCS.get(k, '') for k in ENGINE_EDITS}
+    out = {k: COMMAND_DOCS.get(k, '') for k in ENGINE_EDITS if k not in NOT_IN_A_BATCH}
     out.update(SESSION_DOCS)
     return dict(sorted(out.items()))
 

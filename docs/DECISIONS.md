@@ -4618,3 +4618,19 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Existing drawings: the count comes right when the drawing is opened again.
 - Tests: `tests/test_tapped_and_hidden.py`. Picture: `renders/2026-12-23-fusion-check/thread-count-before-after.png`. Not tried in Fusion.
 - Reopen if: two holes that need different treatment read the same in a note.
+
+## ADR-255: A sheet metal limit can be accepted as designed, by name (2026-12-23, Claude Code; follows handbuilt-cad template f26f2d65da02, rules 86 and 99)
+- Context: handbuilt-cad changed its template (its PR 188) and this copy follows it without asking (owner, 2026-12-22). Before, a part with one bend
+  relief that is right as it is could only print as a marked draft or as modeled with no tolerances.
+- Decision:
+  - The engineer may accept a hole, flange or bend relief limit, one problem at a time, with initials and a reason. When none is left open the
+    drawing is a normal one and may go to the vault. A bad bend angle or a blank that fits no sheet cannot be accepted.
+  - Each prints on the flat pattern, numbered after the open ones, under ACCEPTED AS DESIGNED: the limit, the initials and the date. The reason is
+    kept in the drawing and not printed. An as-modeled drawing lists none.
+  - It covers the problem as measured. When the size or the place changes the problem is open again, and Checks says the acceptance no longer counts.
+  - Only the person at the editor accepts: an agent's batch of commands may not hold it.
+  - A relief or slit that is too small says how wide it is and how far it runs past the bend zone.
+- In the editor: a button beside each problem, in the question box and on the Sheet tab; it uses the box that was there. "Take back" undoes one.
+- Checked against handbuilt-cad's own relief code on 600 random shapes: no difference.
+- Tests: `tests/test_sheet_metal.py`. Picture: `renders/2026-12-23-accepted-as-designed/`. Not tried in Fusion.
+- Reopen if: handbuilt-cad changes what may be accepted.
