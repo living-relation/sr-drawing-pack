@@ -4093,3 +4093,32 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   switched server (none exists yet); the fake vault in the tests stands in.
 - Tests: `tests/test_vault_client.py`.
 - Reopen if: the platform drops the shared address for sparkCAD on every server; then the fallback can go.
+
+## ADR-215: A "Work in sparkCAD" strip in Fusion shows the vault's card for the part in front (2026-12-22, Daniel, card B9a and in words)
+- Context: Daniel: "a slim unobtrusive strip on the right", kept open, that shows the data card, linked documents, state and who has
+  the file checked out or edited it last. "No list to scroll." It "must adapt to the file being opened or looked at", with fewer
+  clicks, and nobody is ever stopped from opening. SolidWorks PDM's task pane shows the same for the open model's files. ADR-211 to
+  ADR-214 are held by open PRs 276 to 279.
+- Decision:
+  - One panel named sparkCAD, docked on Fusion's right beside the model (`SRDrawing/vault_strip.py`, page `strip_page/strip.html`,
+    words in `srdp_lifecycle/strip.py`). It only reads sparkCAD and never stops a command; the save rule stays in the lock (ADR-203).
+  - It follows, in this order: the part picked in the model or its tree, the part being edited in place, the open model.
+  - Fixed places, never moving: number, rev, description and state; who has it checked out and since when; the data card (type,
+    customer, customer part number, department); linked documents of the open change, else of the released rev; who saved last;
+    the parts of the open model that someone else has. Lists are cut (6 documents, 4 parts) with "+ n more"; nothing scrolls.
+  - No toolbar button (ADR-072): it opens by itself when a vault model comes to the front. Closed by the engineer, it stays closed
+    until another vault model comes to the front. It is not opened for a model without a vault number or on a PC without sparkCAD.
+  - sparkCAD is asked in the background when the part changes and once a minute while the strip is open, with one read of the
+    page's own item list (`scad_bundles`) for the model and its parts. No answer: the last one stays up, marked with its time.
+  - A click on a document or on "Open in sparkCAD" opens that part's page in the browser. Not signed in: one Sign in button.
+  - Parts inside the open model are found by the vault number their name starts with; Fusion is not asked for each part number
+    (each such read asks its cloud).
+- Not built: following a file clicked in Fusion's own data panel (Autodesk's API help gives an add-in no event or property for it;
+  not tried in Fusion). Start change, check out and check in from the strip (Daniel's words; needs writes to sparkCAD). Approval
+  state ("submitted") is not in the list the strip reads.
+- Limit: built from Autodesk's API help (Palette, Palettes.add, ActiveSelectionEvent) and tested with stand-ins, not yet in Fusion.
+  To try there: docking beside the model (`isDockedInCanvas`, a newer property), that the panel comes back after a workspace switch,
+  the pick event's cost on a large assembly, and the read of the whole item list as the vault grows (then a small sparkCAD call
+  for "who has what").
+- Tests: `tests/test_vault_strip.py`. Pictures with stand-in data: project files `renders/2026-12-22-sparkcad-strip/`.
+- Reopen if: the live trial shows the panel in the way, or Daniel wants a button to bring it back.
