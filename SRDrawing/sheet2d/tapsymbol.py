@@ -9,8 +9,8 @@ saved drawing shows it without its model. The same look as a cut thread's (ADR-1
   line across where the thread stops short of the bore's end.
 - Hidden lines visible: the same two lines, dashed, beside the bore's dashed walls.
 
-A thread shorter than its bore is drawn only where the drawing knows the hole's mouth (properties['tapped_open']); it is
-never guessed. An exploded view gets none: its parts are moved. Plain Python.
+A thread shorter than its bore is drawn only where the drawing knows where the hole starts: Fusion's hole says so
+(tapped 'starts', ADR-243), or the hole is blind (properties['tapped_open']). It is never guessed. An exploded view gets none: its parts are moved. Plain Python.
 """
 import math
 
@@ -49,6 +49,8 @@ def _reach(tap, mouths):
     length = min(tap.get('length') or bore, bore)
     if length > bore - TOL:
         return 0.0, bore
+    if tap.get('starts') == 'a':        # Fusion's own hole says where it starts (ADR-243)
+        return 0.0, length
     for m in mouths:
         if _near(m, tap['a']):
             return 0.0, length

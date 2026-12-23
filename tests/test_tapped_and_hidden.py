@@ -306,3 +306,15 @@ def test_a_rounded_corner_on_a_slant_is_listed_until_something_gives_its_radius(
     assert partdims.warnings(DrawingDocument.from_dict(other))
     partdims.build(doc, {'holes': []}, [])
     assert not partdims.warnings(doc)
+
+
+def test_fusions_hole_says_which_end_it_starts_from(drill):
+    """ADR-243: a repeat keeps its thread but not its side, and a thread put on a plain bore has none."""
+    comp = _comp()
+    _tapped(comp, 'Down', [_bore(comp, 1, 1, 0, 2, 0.25)], length=0.8).direction = _pt(0, 0, -1)
+    _tapped(comp, 'Up', [_bore(comp, 2, 1, 0, 2, 0.26)], length=0.8).direction = _pt(0, 0, 1)
+    comp.features.mirrorFeatures.append(NS(isSuppressed=False, faces=_Coll([_bore(comp, 1, 5, 0, 2, 0.25)])))
+    comp.features.threadFeatures.append(NS(name='T', threadInfo=_info(), hole=None, isFullLength=False, isSuppressed=False,
+                                           isModeled=False, threadLength=NS(value=0.8), faces=_Coll([_bore(comp, 4, 1, 0, 2, 0.27)])))
+    got = {tuple(h['a'][:2]): (h['a'][2], h.get('starts')) for h in fusion_read.tapped_holes(_design(comp))['holes']}
+    assert got == {(10, 10): (20, 'a'), (20, 10): (0, 'a'), (10, 50): (0, None), (40, 10): (0, None)}

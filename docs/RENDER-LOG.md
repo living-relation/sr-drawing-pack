@@ -3,6 +3,13 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-23 · ADR-243 · tapped block and bent copper bar as read from work Fusion
+- Folder: `2026-12-23-fusion-check/`
+- Input: what the add-in's reader wrote in work Fusion for two unsaved test parts; the solids rebuilt in the cloud to the same sizes, the cut
+  thread as a plain bore.
+- Result: symbols on all four holes seen from above, the 8 mm one included; `3.00 x 15.00 COPPER C110, FLAT BAR` with no question; blank 104.79
+  as Fusion's flat pattern; both views clear of the DRAFT line.
+
 ## Test matrix (Dan, 2026-12-02)
 Every engine change is tested on all three, from the Sparkle Bots hub:
 

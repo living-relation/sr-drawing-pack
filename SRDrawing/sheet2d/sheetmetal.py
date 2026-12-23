@@ -152,8 +152,11 @@ def _material_question(facts, answers, guess):
 
 
 def _nearest_material(facts):
-    text = ' '.join(str(facts.get(k) or '') for k in ('material', 'rule')).lower()
-    return 'ss304' if 'stainless' in text else 'aluminum' if 'alum' in text else 'steel_hr'
+    for text in (str(facts.get(k) or '').lower() for k in ('material', 'rule')):    # what the part is made of comes first
+        for word, key in (('stainless', 'ss304'), ('alum', 'aluminum'), ('copper', 'copper'), ('steel', 'steel_hr')):
+            if word in text:
+                return key
+    return 'steel_hr'
 
 
 def _gauge_question(material, t_mm, hits, row, units, bar=None):

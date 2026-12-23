@@ -58,6 +58,9 @@ def test_a_short_thread_shows_only_from_its_own_side_and_is_never_guessed():
     assert len(tapsymbol.symbols(geom, TOP, _props(tap, [10, 10, 20]))) == 1
     assert tapsymbol.symbols(below, BOTTOM, _props(tap, [10, 10, 20])) == []
     assert len(tapsymbol.symbols(below, BOTTOM, _props(tap, [10, 10, 0]))) == 1
+    down = dict(_tap(8.0, a=(10, 10, 20), b=(10, 10, 0)), starts='a')       # Fusion's hole says it starts at the top
+    assert len(tapsymbol.symbols(geom, TOP, _props(down))) == 1
+    assert tapsymbol.symbols(below, BOTTOM, _props(down)) == []
 
 
 def test_a_section_gets_thin_lines_and_a_thick_end_where_the_thread_stops():

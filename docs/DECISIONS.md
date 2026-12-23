@@ -4408,3 +4408,16 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   hole near the end of a slit or notch says inside corner, not edge. No limit changed.
 - Tests: `tests/test_title_template.py` (every sheet size, first and later sheets), `tests/test_sheet_metal.py`.
 - Reopen if: a value prints too small to read; the text itself should then be shorter.
+
+## ADR-243: What a real tapped block and a real bent bar from Fusion changed (2026-12-23, Claude Code; continues ADR-158, ADR-235, ADR-239)
+- Context: two unsaved test parts were made in work Fusion with its own tools and read by the add-in's reader: a block with five M6 tapped
+  holes, one of them cut, and a copper bar bent once. All holes, the bend and the flat pattern were read. Three things were wrong on the sheets.
+- Decision:
+  - **Copper asked about as steel:** Fusion's default sheet metal rule is named "Steel (mm)" whatever the part is. When the part's own
+    material names another metal, that name no longer counts. A rule somebody chose ("Aluminum (mm)" on a steel part) is still asked about.
+  - **Which side a thread starts:** Fusion's Hole feature gives its drilling direction, so the reader puts the start end first and marks it
+    (`starts`). A part-length thread in a through hole now gets its symbol, on that side only. This lifts a limit of ADR-235.
+  - **Views and the DRAFT line:** the room for views began 2 mm below the top of the DRAFT line, so a view could touch it. It begins above it.
+- Limits: a hole repeated by a pattern or a mirror keeps its thread but not its side, and so does a Thread feature on a plain bore.
+- Tests: `tests/test_tapped_and_hidden.py`, `tests/test_tapsymbol.py`, `tests/test_sheet_metal.py`.
+- Reopen if: Fusion renames its default rule.
