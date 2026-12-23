@@ -72,9 +72,12 @@ def answered(state, answer):
                                'is_root': bool(row.get('is_root'))}
     numbers = {cid: n for cid, n in (state.get('numbers') or {}).items() if cid not in approved}
     picked = {cid: a['material'] for cid, a in (answer or {}).items() if a.get('material')}
+    told = {row['id']: row['vault_material'] for row in state['rows'] if answer and row.get('vault_material')}
+    picked.update(told)         # sparkCAD's material replaces the one in Fusion (ADR-224)
+    after = {'numbers': numbers, 'materials': picked, 'replace': sorted(told)}
     if approved:
-        return {'phase': 'rename', 'start': 0, 'approved': approved, 'numbers': numbers, 'materials': picked}
-    return {'phase': 'number', 'start': 0, 'numbers': numbers, 'materials': picked}
+        return dict(after, phase='rename', start=0, approved=approved)
+    return dict(after, phase='number', start=0)
 
 
 def step(state, work, side, render_mode='Exact Lines'):
@@ -102,13 +105,16 @@ def step(state, work, side, render_mode='Exact Lines'):
                                                  for r in read])
         said, drives = vault_sync.told(client)
         records = vault_sync.mark(records, said, drives)
+        changes = vault_sync.material_changes(records, vault_sync.told_materials(client),
+                                              getattr(side, 'has_material', lambda name: False))
+        records = vault_sync.mark_materials(records, changes)
         flow.write_work(work, {
             'records': records,
             'checks': preflight.check(records),
             'numbers': numbers,
             'number_problems': numbered['problems'] + part_numbers.shared_notes(read),
             'vault_note': note or numbered['vault_note'],
-            'vault_descriptions': vault_sync.kept(records, said), 'vault_drives': drives,
+            'vault_descriptions': vault_sync.kept(records, said), 'vault_drives': drives, 'vault_materials': changes,
             'render_mode': render_mode,
             'step': None, 'bom_json': None, 'f3d': None, 'capture_problems': [],
         })
@@ -129,7 +135,7 @@ def step(state, work, side, render_mode='Exact Lines'):
                 return state
             return dict(state, start=at + 1, problems=problems + side.rename_part(ids[at], new))
         return {'phase': 'number', 'start': 0, 'numbers': state.get('numbers') or {}, 'problems': problems,
-                'materials': state.get('materials') or {}}
+                'materials': state.get('materials') or {}, 'replace': state.get('replace') or []}
     if phase == 'number':
         left, problems = dict(state['numbers']), list(state.get('problems') or [])
         if left:
@@ -142,13 +148,16 @@ def step(state, work, side, render_mode='Exact Lines'):
             if why:
                 return dict(state, materials={}, problems=problems + ['No material was written. ' + why])
             cid = next(iter(picked))
-            problems += list(side.write_material(cid, picked.pop(cid)) or [])
+            name = picked.pop(cid)
+            problems += list((side.write_material(cid, name, True) if cid in (state.get('replace') or []) else
+                              side.write_material(cid, name)) or [])
             return dict(state, materials=picked, problems=problems)
         if hasattr(side, 'settle'):
             side.settle()
         data = flow.load_work(work)
         records = vault_sync.mark(part_numbers.with_name_fields(side.records()), data.get('vault_descriptions'),
                                   data.get('vault_drives', False))
+        records = vault_sync.mark_materials(records, data.get('vault_materials'))
         data.pop('folder', None)
         flow.write_work(work, dict(data, records=records, checks=preflight.check(records),
                                    number_problems=data['number_problems'] + problems))

@@ -3985,8 +3985,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - The file-name rule reads the hub file's own name. Seen in work Fusion 2026-12-22: after a rename the open design kept
   its old name through minutes, a save and a reopen, so the rule failed again and the same rename was asked for again.
 - Limit: tried in work Fusion on scratch parts with a stand-in vault (2026-12-22): sparkCAD's text was offered and written to
-  number, description and file name. Not yet tried against a sparkCAD with 0274. The other properties (material, mass)
-  still go from Fusion to sparkCAD only.
+  number, description and file name. Not yet tried against a sparkCAD with 0274. The material follows by ADR-224; mass is
+  worked out by Fusion and is never sent down.
 - Tests: `tests/test_vault_sync.py`.
 - Reopen if: engineers need to change a description from Fusion, or sparkCAD's item list gets too long for one call.
 
@@ -4145,6 +4145,73 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   for "who has what").
 - Tests: `tests/test_vault_strip.py`. Pictures with stand-in data: project files `renders/2026-12-22-sparkcad-strip/`.
 - Reopen if: the live trial shows the panel in the way, or Daniel wants a button to bring it back.
+## ADR-226: No part goes to the vault without a part number (2026-12-23, Daniel in words; continues ADR-064, ADR-195, ADR-202)
+- Context: Daniel: "Every part must have a part number and must be listed on bom. No exceptions. So a part number must never be
+  blank. It must have spark part number, or mfr part number at least." Before this a Spark-made part with no number stopped
+  Save to vault, but a bought or customer part with none (a piece of an imported STEP, a part marked bought) only got a line
+  in the editor's checks and the save went through with a blank parts-list row.
+- Decision:
+  - One test of "has a number", `part_numbers.has_number`: the part's parts-list row has PART NUMBER (a vault number, an SR
+    Fastener code, a hardware code read from its name) or MFR P/N (the maker's or customer's number in Fusion's Part Number).
+    What Fusion fills in by itself is no number (`is_blank`: the component name, the date stamp, SOLID or COMPOUND, the name
+    with " (1)"). The drawing's parts list, Save to vault and sparkCAD's check at Submit use this one meaning; in the
+    hand-over record it is a child row whose `part_number` is empty.
+  - Save to vault stops while any part has no number: every component at every level, hidden ones too, the design itself
+    included. One line names all of them, however many, and says what to do for a part Spark makes and for a bought one.
+  - A Spark-made part still gets its number from the vault at the click (ADR-072); SR Fastener hardware stays a parts-list
+    row with its own code and no vault item (ADR-202).
+  - No "bought part" tick box: a maker's number in Fusion's Part Number is what marks a part bought (ADR-202).
+- Limit: stand-in tests only; not yet tried in Fusion.
+- Tests: `tests/test_no_blank_numbers.py`.
+- Reopen if: a kind of part turns up that honestly has no number of any sort.
+
+## ADR-232: Made or bought is read from the part number alone, and every save lists the parts counted as purchased (2026-12-23, Daniel in words; continues ADR-202, ADR-213, ADR-226)
+- Daniel: bought or made "should not be a manual step for anyone to do because that leaves room for lying or mistakes"; "I really
+  need this to be automatic and not fungible"; no fabricated part saved inside an assembly.
+- Decision:
+  - Only the part number decides. A vault number, or none (it then gets one), is a part Spark makes; any other real number
+    is the maker's, so the part is purchased; SR Fastener hardware carries its own code (ADR-202). No tick box, now or later.
+  - The hidden per-part made / bought / customer mark from the first version (a Fusion attribute `SRDrawingPack/source`) is
+    no longer read or written, and `source_override` is gone from the records. No screen set it any more; a mark left in an
+    old file is ignored.
+  - No "purchased" tag on bought files: Fusion gives an add-in no file property of its own, only attributes inside a file,
+    and one on a linked part is saved only with that part's own file open, which would be a step by hand. Made parts already
+    carry the stamp nobody types (vault number and file id, ADR-203).
+  - Every Save to vault sends `purchased`: name and number of each part counted as purchased only because of its number
+    (the list the save window already shows, ADR-202). sparkCAD shows it at Submit and to the approver as "Counted as
+    purchased, no vault item" and keeps it in the item's history, so a maker's-style number typed on a part Spark makes is
+    seen by a second engineer. An empty list is sent too.
+  - What already closes the other ways round: a part living only inside the file stops the save (ADR-213), a blank number
+    stops it (ADR-226), and sparkCAD refuses a made part it does not know.
+- Limit: a flag for a purchased part that was modelled feature by feature in Fusion waits for a look in Fusion; a flag for a
+  purchased file outside the hub's purchased-parts folder is in BACKLOG. Stand-in tests only.
+- Tests: `tests/test_purchased_list.py`.
+- Reopen if: engineers need to say "customer supplied" for a part; that would be read from data, never ticked.
+## ADR-224: A material changed on sparkCAD's Data Card is set in the Fusion part (2026-12-22, Claude Code, built overnight at Daniel's word; continues ADR-201, ADR-216)
+- Context: Daniel: "every file must have it's properties, filename, and description and PN updateable by the vault so everything can
+  sync." After ADR-216 the number, the file name and the description follow sparkCAD. sparkCAD kept no material at all: Fusion's
+  went only onto the drawing and into the parts list. Which Data Card fields go which way now:
+  - Vault ID (part number): sparkCAD gives it, Fusion takes it (ADR-072, ADR-207). Description and file name: both ways (ADR-216).
+  - Material: both ways, this decision. Part type and shop files: from the drawing at Save to vault, changed in sparkCAD too; Fusion
+    has no such property. Old numbers: Fusion to sparkCAD once (ADR-217), edited in sparkCAD; Fusion has no such property.
+  - Revision, customer, their part number, notes, source file, who and when: sparkCAD only; nothing in a Fusion file holds them.
+  - Mass, volume, size: Fusion works them out from the model and the material. Never typed, never sent down.
+- Decision:
+  - Save to vault tells sparkCAD a made part's chosen material (hand-over key `material`, an extra key). sparkCAD shows it on the
+    Data Card, where the engineer holding the check-out may change it (IAP 0278).
+  - Only a material changed on the Data Card after the last save from Fusion comes down. On the next SR Drawing click the window
+    of ADR-169 and ADR-201 shows it beside the part ("from sparkCAD; now <Fusion's>"), and one approval sets it on every body of
+    the part. Until then Save to vault waits, so the older material cannot overwrite the card.
+  - A material changed in Fusion goes up with the next save, as before: sparkCAD's side says which one changed last, so neither
+    overwrites the other without an engineer seeing it.
+  - Fusion's material drives the mass, so only a name that Fusion's material libraries hold is set. Another name is a note in
+    the editor's checks; Save to vault goes on and sends Fusion's material.
+  - A linked part is set in its own design; the assembly's check names it. Assemblies and hardware have no material of their own.
+  - No vault, no answer, or a sparkCAD without 0278: nothing is compared and nothing changes.
+- Limit: stand-in tests only. Not yet tried in Fusion, and IAP 0278 is not merged, so nothing changes for an engineer until it is.
+- Tests: `tests/test_vault_material.py`, `tests/test_missing_material.py`.
+- Reopen if: engineers want to pick another material in that window, or Fusion's material names differ between PCs.
+
 
 ## ADR-231: After a sheet size change, a lone view too large for the sheet steps its scale down and is centred (2026-12-23; amends ADR-228)
 - Status: accepted. The BACKLOG item left by ADR-228.
