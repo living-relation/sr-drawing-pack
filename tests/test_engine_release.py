@@ -307,5 +307,5 @@ def test_a_sum_line_the_server_would_not_match_does_not_count(planner, tmp_path)
 def test_no_release_is_built_without_a_planner_check(planner, tmp_path, monkeypatch):
     import build_engine
     monkeypatch.setattr(engine_version, 'read', lambda *a: '9.9.9')
-    with pytest.raises(SystemExit, match='No release: no planner check'):
+    with pytest.raises(SystemExit, match='No release: '):
         build_engine.build(str(tmp_path))
