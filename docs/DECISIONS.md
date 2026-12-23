@@ -4506,9 +4506,10 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - A cut thread that lies whole in the half taken away is not drawn: nothing stands in front of it, so it looked visible.
   - A part-length thread put on a plain bore starts at the end Fusion measures it from (`ThreadFeature.threadLocation`: high = far end of the
     cylinder's axis). Not used for a thread of a Hole feature: Autodesk's help says it always answers "low" there; the Hole's own direction stays.
-- Limits: a thread that starts a distance below its face (an offset), and a patterned or mirrored bore, have no known side: never guessed. In an
-  assembly drawing a plain hole of the tap's own bore size, in line in front of it, can still get its circle in the end view (a part
-  drawing knows its holes and leaves it out, 2026-12-23).
+- Limits: a thread that starts a distance below its face (an offset), and a patterned or mirrored bore, have no known side: never guessed. An
+  assembly drawing made before 2026-12-23 learns which plain holes lie in front of a tapped one at its next Update views.
+- Added 2026-12-23: a plain hole of the tap's own bore size, in line in front of it, gets no thread circle. A new assembly drawing reads its
+  model's holes for this in a second process while the views are drawn (no longer wait on the AOI, 1186 holes).
 - Tests: `tests/test_tapsymbol.py`, `tests/test_tapped_and_hidden.py`, on the same plate (`thread_parts.fusion_test_plate`).
   Pictures: `renders/2026-12-23-fusion-check/plate-sections-*.png`, `plate-notes-*.png`.
 - Reopen if: Fusion's high and low ends turn out swapped on a real part.
@@ -4532,3 +4533,13 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_tapsymbol.py`. Pictures: `renders/2026-12-23-fusion-check/bottom-view-same-edge-before-after.png`,
   `slanted-thread-run-out-before-after.png`.
 - Reopen if: Daniel wants every view measured from its own lower left corner.
+
+## ADR-248: One click adds the detail a small step needs (2026-12-23, Claude Code; continues ADR-240)
+- Context: Checks named a step too small to read and the scale a detail needs, but the engineer had to go to the view, pick the Detail
+  tool, draw the circle, place it and set the scale.
+- Decision: the line has an **Add detail** button. It draws the detail at that scale round the step, with the small steps close beside it, in
+  the empty place nearest the middle of the view's sheet, as one undo step. Nothing is added without the click (details stay the
+  engineer's choice). Without the model there is no button.
+- Limits: as ADR-240. The size itself is not added to the detail. On a full sheet the detail goes where it covers the least, and Checks says so.
+- Code: `sheet2d/smallsteps.py` (`detail_for`), `drawing_editor/session.py` (`add_step_detail`). Tests: `tests/test_small_steps.py`.
+  Pictures: `renders/2026-12-23-fusion-check/add-detail-*.png`. Browser only, not tried in Fusion.

@@ -1609,6 +1609,17 @@ function vaultPanel() {
     li.title = 'Show it on the sheet';
     li.innerHTML = '<span>' + esc(c.text) + '</span>';
     li.addEventListener('click', function () { if (c.bom_key) { showTab('bom', true); run('select_bom_row', {key: c.bom_key}); } else goTo(c); });
+    if (c.detail) {
+      var add = document.createElement('button');
+      add.type = 'button';
+      add.title = 'Draw this step enlarged in an empty place on the sheet';
+      add.innerHTML = '<svg class="ic"><use href="#i-detail"/></svg><span>Add detail</span>';
+      add.addEventListener('click', function (e) {
+        e.stopPropagation();
+        run('add_step_detail', {id: c.id}, function (r) { say('Detail ' + esc(r.letter) + ' placed at ' + esc(r.scale) + '. Drag it where you want it.'); });
+      });
+      li.appendChild(add);
+    }
     ul.appendChild(li);
   });
 }

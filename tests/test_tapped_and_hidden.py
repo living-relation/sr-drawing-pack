@@ -353,3 +353,37 @@ def test_fusions_hole_says_which_end_it_starts_from(drill):
                                            isModeled=False, threadLength=NS(value=0.8), faces=_Coll([_bore(comp, 4, 1, 0, 2, 0.27)])))
     got = {tuple(h['a'][:2]): (h['a'][2], h.get('starts')) for h in fusion_read.tapped_holes(_design(comp))['holes']}
     assert got == {(10, 10): (20, 'a'), (20, 10): (0, 'a'), (10, 50): (0, None), (40, 10): (0, None)}
+
+
+def test_a_new_assembly_drawing_knows_its_blind_threads_and_plain_holes_in_front(tmp_path, monkeypatch):
+    """A tapped plate under a second plate whose plain hole is the tap's own bore size (ADR-245): no thread circle there from
+    above. The clearance hole beside it shows the thread, and a blind part-length thread starts at its open end."""
+    pytest.importorskip('OCP')
+    monkeypatch.setenv('SRDP_CACHE', str(tmp_path / 'cache'))
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+
+    import thread_parts as tp
+    from sheet2d.model import DrawingDocument
+    from srdp_lifecycle.flow import write_work
+
+    def plate(z, *bores):
+        shape = BRepPrimAPI_MakeBox(gp_Pnt(0, 0, z), gp_Pnt(100, 60, z + 20)).Shape()
+        for x, at, r in bores:
+            tool = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(x, 20, at), gp_Dir(0, 0, 1)), r, 30).Shape()
+            shape = BRepAlgoAPI_Cut(shape, tool).Shape()
+        return shape
+    step = str(tmp_path / 'stack.step')
+    tp.write_step(step, [(plate(0, (20, 5, 2.5), (50, 5, 2.5), (80, -20, 2.5)), 'Base'),
+                         (plate(20, (20, 15, 2.5), (50, 15, 3.3), (80, 15, 3.3)), 'Cover')])
+    taps = [_tap(20, 20, 5, 20), _tap(50, 20, 5, 20, length=10.0), _tap(80, 20, 0, 10)]
+    names = ('Base', 'Cover')
+    (tmp_path / 'occurrences.json').write_text(json.dumps({
+        'document': 'Stack', 'length_units': 'mm', 'bodies': [{'key': n, 'name': n} for n in names], 'parts': [],
+        'placements': [{'key': n, 'occ': n + ':1'} for n in names], 'tapped': {'missed': 0, 'holes': taps}}))
+    write_work(str(tmp_path), {'step': step, 'records': [{'name': 'Stack', 'has_children': True}], 'render_mode': 'Quick Look'})
+    props = DrawingDocument.from_dict(generate_sheet.build_drawing(str(tmp_path))).to_dict()['properties']
+    near = [[round(v, 3) for v in p] for p in props['tapped_behind']]
+    assert near == [[20, 20, 20]]
+    assert sorted([round(v, 3) for v in p] for p in props['tapped_open']) == [[20, 20, 20], [50, 20, 20], [80, 20, 0]]
