@@ -3,6 +3,11 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-23 · ADR-245 · a plain hole in front of a tapped one, in an assembly
+- Folder: `2026-12-23-fusion-check/`: `plain-hole-in-front-before-after.png` (made-up stack of two plates, M10, top view of a new drawing).
+- Result: no thread circle on the cover's plain hole; the thread seen through a clearance hole stays. Drawn here (cloud), exact lines.
+- AOI (1186 holes), new drawing, empty cache: 181 s with the hole reading, 185 s without. Not yet looked at in Fusion.
+
 ## 2026-12-23 · ADR-247 · bottom view from the same edge, clean slanted thread
 - Folder: `2026-12-23-fusion-check/`: `bottom-view-same-edge-before-after.png` (block 80 x 40 x 20, holes 12 mm from the front),
   `slanted-thread-run-out-before-after.png` (M6x1 cut right through, with the run-out arc Fusion leaves). Drawn here (cloud), exact lines.
