@@ -9,6 +9,8 @@ Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`
   thread as a plain bore.
 - Result: symbols on all four holes seen from above, the 8 mm one included; `3.00 x 15.00 COPPER C110, FLAT BAR` with no question; blank 104.79
   as Fusion's flat pattern; both views clear of the DRAFT line.
+- The real files were then drawn in the work PC's copy of this code: the same result. `far-side-note-after.png`: the hole tapped from the
+  bottom has its own note with FAR SIDE; before, it shared `2X M6x1 - 6H` with the one tapped from the top.
 
 ## Test matrix (Dan, 2026-12-02)
 Every engine change is tested on all three, from the Sparkle Bots hub:
