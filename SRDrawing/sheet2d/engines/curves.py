@@ -390,6 +390,11 @@ def _rho(x, y, cx, cy, rx, ry, c, s):
     return math.hypot(u / rx, v / ry)
 
 
+# A real circle turned a little is an oval with its true size, not a round of the mean size (ADR-265).
+FACING = 0.9995         # short over long axis: rounder than this (2 degrees of turn) is a circle
+EDGE_ON = 0.003         # flatter than this is a line
+
+
 def analytic_curve(origin, xdir, ydir, radius, u0, u1, right, up, style, partial=False):
     """A circle, ellipse, or arc from the real edge, projected into the view.
 
@@ -415,7 +420,7 @@ def analytic_curve(origin, xdir, ydir, radius, u0, u1, right, up, style, partial
         return None
     span = abs(u1 - u0)
     full = span >= 2.0 * math.pi - 0.25 and not partial
-    if ry < 0.08 * rx:
+    if ry < max(EDGE_ON * rx, 0.005):
         # The circle is edge-on, so it draws as a line. A full circle spans the
         # diameter. A partial arc spans only where its own points land, so a short
         # piece of a big arc stays short.
@@ -438,7 +443,7 @@ def analytic_curve(origin, xdir, ydir, radius, u0, u1, right, up, style, partial
             t0, t1 = min(ts), max(ts)
             p0, p1 = (cx + t0 * ux, cy + t0 * uy), (cx + t1 * ux, cy + t1 * uy)
         return {'kind': 'poly', 'pts': [p0, p1], 'style': style, 'closed': False, 'analytic': True}
-    if full and ry > 0.92 * rx:
+    if full and ry > FACING * rx:
         return {'kind': 'circle', 'c': (cx, cy), 'r': (rx + ry) / 2.0, 'style': style, 'analytic': True}
     if full:
         return {
@@ -446,7 +451,7 @@ def analytic_curve(origin, xdir, ydir, radius, u0, u1, right, up, style, partial
             'rot': _major_angle(ax, ay, bx, by),
             'style': style, 'analytic': True,
         }
-    if ry > 0.92 * rx:
+    if ry > FACING * rx:
         def _ang(t):
             return math.atan2(
                 math.cos(t) * ay + math.sin(t) * by,
@@ -456,7 +461,7 @@ def analytic_curve(origin, xdir, ydir, radius, u0, u1, right, up, style, partial
             'kind': 'arc', 'c': (cx, cy), 'r': (rx + ry) / 2.0, 'a0': a0, 'a1': a1,
             'style': style, 'analytic': True,
         }
-    steps = max(8, int(span / (math.pi / 36.0)))
+    steps = max(8, int(span / (math.pi / 90.0)))      # every 2 degrees: at 5 the corners showed on a big view
     pts = []
     for i in range(steps + 1):
         t = u0 + (u1 - u0) * i / steps
