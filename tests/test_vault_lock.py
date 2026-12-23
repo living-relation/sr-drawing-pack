@@ -331,7 +331,7 @@ def test_sr_drawing_draws_a_locked_model_but_writes_nothing_into_it(tmp_path):
 def test_the_hand_over_names_the_fusion_file(tmp_path):
     step = tmp_path / 'a.step'
     step.write_text('ISO-10303-21;')
-    item = _rec(part_number='PRT-0034', source_override='made', fusion_file='urn:one', fusion_file_confirmed=False)
+    item = _rec(part_number='PRT-0034', fusion_file='urn:one', fusion_file_confirmed=False)
     record = handover.build(item, str(step))
     assert record['fusion_file'] == 'urn:one' and 'fusion_file_confirmed' not in record
 
