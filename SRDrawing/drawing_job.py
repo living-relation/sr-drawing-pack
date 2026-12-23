@@ -94,8 +94,10 @@ NAMED_LEFT = 5          # parts named in the note after a stopped split
 
 def split_parts(records):
     """The parts and sub-assemblies that live only inside this file and stop Save to vault (ADR-213), as the split
-    needs them: [{'id', 'name', 'description'}]. SR Fastener hardware stays inside."""
-    return [{'id': r['id'], 'name': r.get('name') or '', 'description': r.get('description') or ''}
+    needs them: [{'id', 'name', 'description', 'around'}]. An imported part is one part, with the components that only
+    hold it in 'around' (ADR-174). SR Fastener hardware stays inside."""
+    return [{'id': r['id'], 'name': r.get('name') or '', 'description': r.get('description') or '',
+             'around': r.get('around') or []}
             for r in (records or [])[1:] if r.get('in_file') and not r.get('fastener_pn')]
 
 

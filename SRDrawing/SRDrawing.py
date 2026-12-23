@@ -182,7 +182,7 @@ class _Side(object):
     def split_swap(self, part):
         from lifecycle_fusion import part_fields, split_swap
         fields = part_fields(self.design, part, self.known)
-        wrong = split_swap(self.design, part['id'], self._new_file, self.known)
+        wrong = split_swap(self.design, part['id'], self._new_file, self.known, part.get('around') or ())
         if not wrong and (fields['part_number'] or fields['description']):
             self._to_keep.append((part['id'], fields))
         return wrong
