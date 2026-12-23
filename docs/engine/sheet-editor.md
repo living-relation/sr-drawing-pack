@@ -163,15 +163,19 @@ The block tolerance prints in its own box joined to the title block (`BLOCK TOLE
 handbuilt-cad DRAWING-RULES 58): the unit, `TOLERANCES:`, a row per number of decimals, `ANGLES ±1°`, `INTERPRET PER ASME Y14.5-2018`.
 The values follow how the part is made (the process note); a note that names several ways takes the loosest of each row.
 
-| Made by | `.X` | `.XX` (mm `X.X`) | `.XXX` (mm `X.XX`) |
+| Made by | `.X` (mm `X`) | `.XX` (mm `X.X`) | `.XXX` (mm `X.XX`) |
 | --- | --- | --- | --- |
-| nothing named, assembly, milled, turned, routed, laser, CO2 laser, punched | ±.1 | ±.01 (0.25) | ±.005 (0.13) |
-| circuit board | ±.1 | ±.01 (0.25) | ±.008 (0.2) |
-| waterjet; MJF, SLS, SLA or other print; machined plastic or wood | ±.1 | ±.02 (0.5) | ±.010 (0.25) |
-| press brake (sheet metal: with its cut) | ±.1 | ±.02 (0.5) | ±.015 (0.4) |
-| FDM / FFF print | ±.1 | ±.02 (0.5) | ±.020 (0.5) |
-| plasma | ±.1 | ±.03 (0.8) | ±.030 (0.8) |
-| welded | ±.1 | ±.06 (1.5) | ±.030 (0.8) |
+| nothing named, assembly, milled, turned, routed, laser, CO2 laser, punched | ±.1 (3) | ±.01 (0.3) | ±.005 (0.13) |
+| circuit board | ±.1 (3) | ±.01 (0.3) | ±.008 (0.20) |
+| waterjet; MJF, SLS, SLA or other print; machined plastic or wood | ±.1 (3) | ±.02 (0.5) | ±.010 (0.25) |
+| FDM / FFF print | ±.1 (3) | ±.03 (0.8) | ±.020 (0.51) |
+| press brake (sheet metal: with its cut) | ±.1 (3) | ±.03 (0.8) | ±.015 (0.38) |
+| plasma | ±.1 (3) | ±.04 (1.0) | ±.030 (0.76) |
+| welded | ±.1 (3) | ±.08 (2.0) | ±.040 (1.02) |
+
+As of handbuilt-cad 0105 (ADR-222): a row's value prints with the row's number of decimals, no two rows share a value, and
+the mm block is the inch block converted row by row (`processes.mm_rows`). What each value rounds to is in handbuilt-cad's
+DRAWING-RULES 58 table.
 
 Metal cut over .13 thick holds `.XXX` to ±.015 at best; a bend longer than 24 in makes the angles ±2°. A harness has length rows
 of its own and no angle row. Engraved marks in the process note add one row for their position. An assembly gets the first row

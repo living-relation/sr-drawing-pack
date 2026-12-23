@@ -222,6 +222,7 @@
   #vault-bought-list { max-height: 9rem; overflow-y: auto; margin: 4px 0; padding-left: 20px; }
   .attach-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   #sm-dialog { max-width: 30rem; }
+  body.proc-first #sheet { visibility: hidden; }
   #sm-dialog label { display: block; margin: 6px 0; }
   #sheet-metal label { display: block; margin: 4px 0; }
   #sheet-metal select { max-width: 100%; }
@@ -860,6 +861,8 @@
       <label for="weld-length" title="Leave blank to weld the whole joint">Length</label><input id="weld-length" type="number" min="0" step="any">
       <label for="weld-count" title="Intermittent weld: how many">Number of welds</label><input id="weld-count" type="number" min="1" step="1">
       <label for="weld-gap" title="Intermittent weld: the gap between two welds">Gap</label><input id="weld-gap" type="number" min="0" step="any">
+      <label for="weld-angle" title="Groove angle in degrees. It prints in the weld table only">Groove angle</label><input id="weld-angle" type="number" min="0" max="179" step="any">
+      <label for="weld-root" title="Root gap of a groove weld. It prints in the weld table only">Root gap</label><input id="weld-root" type="number" min="0" step="any">
       <label for="weld-places" title="The same weld in this many places">Places</label><input id="weld-places" type="number" min="1" step="1">
       <label for="weld-process" title="ISO 4063 process number: 135 MAG, 141 TIG">Process</label><input id="weld-process" type="text" maxlength="3">
     </div>

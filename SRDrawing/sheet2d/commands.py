@@ -1915,6 +1915,9 @@ def _cmd_place_weld(doc, args):
     el = _upsert(doc, sheet_id, 'weld', args.get('id'), fields, ('x', 'y', 'ax', 'ay'))
     owner, _el = find_element(doc, el['id'])
     _bind_points(doc, owner, el, args, ('a', 'ax', 'ay'))
+    if (el.get('angle') or el.get('root_gap')) and not weldment.table_on(doc.properties):
+        # a groove angle or root gap prints in the weld table only, so the table comes with it (handbuilt-cad rule 103)
+        weldment.set_table(doc, True, lambda: _cmd_add_sheet(doc, {'name': 'Weld table'})['id'])
     return {'id': el['id'], 'tied': bool(el.get('anchors'))}
 
 

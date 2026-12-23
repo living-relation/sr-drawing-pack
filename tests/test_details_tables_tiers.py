@@ -30,7 +30,7 @@ def _texts(doc, n=0):
 
 def test_default_tiers_by_units():
     # Rows by decimals in both units, with the values of the way the part is made (ADR-218; test_process_blocks.py).
-    assert [t['decimals'] for t in A.block_tiers({'units': 'mm'})] == [1, 2]
+    assert [t['decimals'] for t in A.block_tiers({'units': 'mm'})] == [0, 1, 2]
     assert [t['decimals'] for t in A.block_tiers({'units': 'in'})] == [1, 2, 3]
     assert A.block_tiers({}) == []   # unit unknown: no rows, no guess shown
     mm = A.block_text({'units': 'mm'})
@@ -86,7 +86,7 @@ def test_tiers_are_configurable_and_print_in_the_title_block():
     with pytest.raises(ValueError):
         _go(doc, 'set_tolerance_tiers', tiers=[{'decimals': 1, 'value': 0.1}, {'decimals': 1, 'value': 0.2}])
     doc, res = _go(doc, 'set_tolerance_tiers', clear=True)
-    assert [t['decimals'] for t in res['tiers']] == [1, 2] and 'X.X   \u00b10.25' in res['text']   # back to the process's rows
+    assert [t['decimals'] for t in res['tiers']] == [0, 1, 2] and 'X.X   \u00b10.3' in res['text']   # back to the process's rows
 
 
 def test_size_has_its_own_box():

@@ -103,7 +103,7 @@ def _made(props):
 
 def block_tiers(props):
     """The rows in force for a drawing: its own, else the ones for how it is made (ADR-218): inches .X, .XX and .XXX;
-    millimetres X.X and X.XX, which hold the .XX and .XXX values. [] when the unit is not read yet and for a harness."""
+    millimetres X, X.X and X.XX, the inch rows converted (handbuilt-cad 0105). [] when the unit is not read yet and for a harness."""
     if props.get('tol_tiers'):
         return normalize_tiers(props['tol_tiers'])
     made = _made(props)
@@ -112,7 +112,7 @@ def block_tiers(props):
     rows = P.dec_rows(*made[:3])
     if units_key(props.get('units')) == 'in':
         return [{'decimals': d + 1, 'value': v} for d, v in enumerate(rows)]
-    return [{'decimals': 1, 'value': P.mm_value(rows[1])}, {'decimals': 2, 'value': P.mm_value(rows[2])}]
+    return [{'decimals': d, 'value': v} for d, v in enumerate(P.mm_rows(*rows))]
 
 
 def block_angle(props):
@@ -176,8 +176,9 @@ def _row_value(tier, inch):
     """A row's value with as many decimals as the row: .XX \u00b1.01, .XXX \u00b1.010; an engineer's finer value keeps its
     own digits."""
     text = fmt_tol_value(tier['value'], inch)
-    if inch and '.' in text and len(text.split('.')[1]) < tier['decimals']:
-        text = text + '0' * (tier['decimals'] - len(text.split('.')[1]))
+    have = len(text.split('.')[1]) if '.' in text else 0
+    if have < tier['decimals']:                 # decimals match the row, in inches and millimetres alike
+        text = (text if have else text + '.') + '0' * (tier['decimals'] - have)
     return text
 
 

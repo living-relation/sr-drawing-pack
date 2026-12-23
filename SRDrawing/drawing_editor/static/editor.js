@@ -1722,6 +1722,8 @@ function processRows() {
   });
   if (p && p.ask && !procAsked[scene.file.path] && !document.querySelector('dialog[open]')) {
     procAsked[scene.file.path] = true;
+    // asked before the engineer sees the first drawing (handbuilt-cad DRAWING-RULES 58a): the sheet shows once answered
+    document.body.classList.add('proc-first');
     procAsk();
   }
 }
@@ -2031,7 +2033,10 @@ $('pdf').addEventListener('click', function () {
 $('undo').addEventListener('click', function () { run('undo'); });
 $('redo').addEventListener('click', function () { run('redo'); });
 $('vault').addEventListener('click', function () { vaultNext = true; smAskOrSave(); });
-$('sm-dialog').addEventListener('close', function () { if ($('sm-dialog').returnValue !== 'ok') vaultNext = false; });
+$('sm-dialog').addEventListener('close', function () {
+  document.body.classList.remove('proc-first');
+  if ($('sm-dialog').returnValue !== 'ok') vaultNext = false;
+});
 $('open-vault').addEventListener('click', openFromVaultDialog);
 $('open-vault-go').addEventListener('click', openFromVault);
 $('open-vault-number').addEventListener('keydown', function (e) {
@@ -3469,7 +3474,7 @@ function weldDelete() {
 }
 
 var WELD_NUMBERS = {'weld-size': 'size', 'weld-other': 'other_size', 'weld-length': 'length', 'weld-count': 'count',
-                    'weld-gap': 'gap', 'weld-places': 'places'};
+                    'weld-gap': 'gap', 'weld-places': 'places', 'weld-angle': 'angle', 'weld-root': 'root_gap'};
 var WELD_CHECKS = {'weld-around': 'all_around', 'weld-field': 'field', 'weld-flat': 'flat'};
 
 function weldOpen(id, at, tip) {

@@ -45,8 +45,8 @@ def test_a_plasma_cut_plate_prints_the_plasma_values(plate):
     doc = _drawing('in', 'PROCESS: PLASMA CUT, A36')
     assert thinnest_mm(doc) == pytest.approx(6.35)
     assert A.block_text(props_with_process(doc)).split('\n') == [
-        'DIMENSIONS ARE IN INCHES', 'TOLERANCES:', '  .X    ±.1', '  .XX   ±.03', '  .XXX  ±.030', '  ANGLES ±1°', A.ASME_LINE]
-    assert '±0.8' in A.block_text(props_with_process(_drawing('mm', 'PROCESS: PLASMA CUT')))
+        'DIMENSIONS ARE IN INCHES', 'TOLERANCES:', '  .X    ±.1', '  .XX   ±.04', '  .XXX  ±.030', '  ANGLES ±1°', A.ASME_LINE]
+    assert '±0.76' in A.block_text(props_with_process(_drawing('mm', 'PROCESS: PLASMA CUT')))
     assert '±.015' in A.block_text(props_with_process(_drawing('in', 'PROCESS: LASER CUT')))     # thick: never tighter
     assert '±.005' in A.block_text(props_with_process(_drawing('in', 'PROCESS: LASER CUT, CNC MACHINED')))
 

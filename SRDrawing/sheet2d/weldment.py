@@ -331,6 +331,12 @@ def clean_symbol(args, props):
                     ('gap', 'the gap between welds')):
         if f in args:
             out[f] = None if args[f] in (None, '') else _positive(args[f], what) * k
+    if 'root_gap' in args:                      # groove welds: in the weld table only (handbuilt-cad DRAWING-RULES 103)
+        out['root_gap'] = None if args['root_gap'] in (None, '') else _positive(args['root_gap'], 'the root gap') * k
+    if 'angle' in args:
+        out['angle'] = None if args['angle'] in (None, '') else _positive(args['angle'], 'the groove angle')
+        if out['angle'] and out['angle'] >= 180:
+            raise ValueError('the groove angle is under 180 degrees')
     for f in ('count', 'places'):
         if f in args:
             out[f] = None if args[f] in (None, '') else int(_positive(args[f], f))
@@ -431,8 +437,8 @@ def draw_symbol(sh, el, props):
 
 # ---------------------------------------------------------------- the weld table (ADR-221, handbuilt-cad DRAWING-RULES 103)
 NUMBERS = 'weld_numbers'        # in the properties `props_of` hands out: {weld symbol id: 'W1'}
-WELD_HEADS = ('WELD', 'TYPE', 'SIDE', 'SIZE', 'LENGTH', 'QTY', 'PROCESS')
-WELD_COLS = (12, 34, 22, 24, 28, 10, 16)
+WELD_HEADS = ('WELD', 'TYPE', 'SIDE', 'SIZE', 'LENGTH', 'QTY', 'PROCESS', 'ANGLE', 'ROOT GAP')
+WELD_COLS = (12, 34, 22, 24, 28, 10, 16, 13, 17)
 WELD_ROW_H = 4.6                # `flatsheet.ROW_H`
 
 
@@ -441,12 +447,13 @@ def table_on(props):
 
 
 def _same_weld(el):
-    """What makes two welds one row: kind, side, sizes, length, process, contour, all-around and field marks."""
+    """What makes two welds one row: kind, side, sizes, length, process, contour, groove angle, root gap, all-around and
+    field marks."""
     def r(v):
         return round(float(v), 3) if v else None
     return (el.get('kind') or 'fillet', el.get('side') or 'arrow', el.get('letter'), r(el.get('size')),
             r(el.get('other_size')), r(el.get('length')), el.get('count'), r(el.get('gap')), el.get('process'),
-            bool(el.get('all_around')), bool(el.get('field')), bool(el.get('flat')))
+            bool(el.get('all_around')), bool(el.get('field')), bool(el.get('flat')), r(el.get('angle')), r(el.get('root_gap')))
 
 
 def _welds(doc):
@@ -487,7 +494,9 @@ def weld_rows(doc):
                  if on]
         at[n] = len(rows)
         rows.append([n, ', '.join([kind] + marks), SIDES[side].upper(), size or '-', length or 'FULL',
-                     max(1, int(el.get('places') or 1)), el.get('process') or _material(data_of(plain) or {})[1]])
+                     max(1, int(el.get('places') or 1)), el.get('process') or _material(data_of(plain) or {})[1],
+                     '%g\u00b0' % round(el['angle'], 1) if el.get('angle') else '-',
+                     num(el['root_gap'], plain.get('units') or 'mm') if el.get('root_gap') else '-'])
     return [[str(c) for c in row] for row in rows]
 
 
@@ -498,7 +507,7 @@ def table_size(doc):
 
 def draw_weld_table(sh, el, doc):
     from .flatsheet import draw_table
-    rows = weld_rows(doc) or [['-', 'NO WELD SYMBOL YET', '', '', '', '', '']]
+    rows = weld_rows(doc) or [['-', 'NO WELD SYMBOL YET', '', '', '', '', '', '', '']]
     draw_table(sh, float(el['x']), float(el['y']), WELD_COLS, list(WELD_HEADS), rows, title='WELD TABLE')
 
 
@@ -621,7 +630,8 @@ def symbols(doc, sheet):
         if el.get('type') == 'weld':
             row = {k: el.get(k) for k in ('id', 'kind', 'side', 'letter', 'count', 'places', 'all_around', 'field', 'flat',
                                           'process', 'x', 'y')}
-            for k in ('size', 'other_size', 'length', 'gap'):
+            row['angle'] = el.get('angle')
+            for k in ('size', 'other_size', 'length', 'gap', 'root_gap'):
                 row[k] = None if not el.get(k) else round(el[k] / IN, 4) if inch else round(el[k], 3)
             row['box'] = [round(v, 3) for v in box(el, props_of(doc))]
             row['number'] = numbers.get(el.get('id'))

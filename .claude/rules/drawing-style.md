@@ -73,7 +73,7 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - Assemblies: overall sizes as reference dimensions in parentheses (ADR-006). Hole positions and fabrication-critical
   sizes go in dimensioned assembly sections and details, never separate part sheets (ADR-034).
 - Block tolerance (ADR-218, handbuilt-cad DRAWING-RULES 58): one simple block on every drawing: `.X`, `.XX`, `.XXX` rows (metric
-  `X.X`, `X.XX`), angles ±1°, the ASME line, with the values of the way the part is made (`sheet2d/processes.py`); no ISO 2768 or
+  `X`, `X.X`, `X.XX`: the inch rows converted, each value with its row's decimals, no two rows alike; ADR-222), angles ±1°, the ASME line, with the values of the way the part is made (`sheet2d/processes.py`); no ISO 2768 or
   ISO 13920 rows. Anything tighter goes on that dimension's own
   tolerance. Each dimension shows the default decimals or more or fewer, as the user sets it; hole tables per row or
   per table (ADR-038).

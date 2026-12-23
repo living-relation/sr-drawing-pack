@@ -383,8 +383,8 @@ def test_page_has_the_panel_and_the_question_box():
 def test_the_tolerance_block_is_the_simple_one_with_the_cut_and_the_press_brake():
     # handbuilt-cad DRAWING-RULES 77 (ADR-218): each row the looser of the cut and the brake; no rows by feature.
     rows = block_text(drawing()['properties']).split('\n')
-    assert rows == ['DIMENSIONS ARE IN INCHES', 'TOLERANCES:', '  .X    \u00b1.1', '  .XX   \u00b1.02', '  .XXX  \u00b1.015',
+    assert rows == ['DIMENSIONS ARE IN INCHES', 'TOLERANCES:', '  .X    \u00b1.1', '  .XX   \u00b1.03', '  .XXX  \u00b1.015',
                     '  ANGLES \u00b11\u00b0', 'INTERPRET PER ASME Y14.5-2018']
     assert '  .XXX  \u00b1.030' in block_text(drawing(answers={'cut': 'plasma'})['properties'])
-    assert block_text(drawing('mm')['properties']).split('\n')[2:4] == ['  X.X   \u00b10.5', '  X.XX  \u00b10.4']
+    assert block_text(drawing('mm')['properties']).split('\n')[2:5] == ['  X     \u00b13', '  X.X   \u00b10.8', '  X.XX  \u00b10.38']
     assert 'ANGLES \u00b12\u00b0' in block_text(drawing()['properties'] | {'tol_angle': 2})

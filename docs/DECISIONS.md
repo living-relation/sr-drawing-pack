@@ -3918,7 +3918,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   yet in Fusion.
 - Reopen if: handbuilt-cad changes a value or the layout; it changes there first.
 
-## ADR-222: handbuilt-cad 0104 and the next editor items: no caption under an exploded view, a check for a face with no size, labels that name a wire, a long MATERIAL on two lines, views laid out again after a sheet size change (2026-12-22, by handbuilt-cad DRAWING-RULES 43, 44, 50b, 105, 106; amends ADR-123, ADR-194, ADR-221)
+## ADR-222: handbuilt-cad 0104 and 0105 and the next editor items: new tolerance block values, no caption under an exploded view, a check for a face with no size, labels that name a wire, a long MATERIAL on two lines, views laid out again after a sheet size change (2026-12-22, by handbuilt-cad DRAWING-RULES 43, 44, 50b, 105, 106; amends ADR-123, ADR-194, ADR-221)
 - Status: accepted (handbuilt-cad leads the template, Daniel 2026-12-21; the coordinator passed on 0104 on 2026-12-22).
 - Context: handbuilt-cad 0104 dropped the captions under an assembly's standard views and added a check for missing sizes.
   Three BACKLOG items marked Next were still open: labels by shape, long material names, views after a size change.
@@ -3940,12 +3940,20 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     (`viewsheet.fit_sheet`, `sheet_room`). They keep their scales when they fit; when they do not, the sheet takes the
     largest standard scale at which they do and the trimetric the largest that still has a place. Balloons and model
     dimensions follow their views.
+  - Tolerance block (handbuilt-cad 0105, rule 58 as of 2026-12-22; amends ADR-218): new values, FDM `.XX` ±.03, press brake
+    `.XX` ±.03, plasma `.XX` ±.04, welded ±.08 / ±.040; the `.XX` row is always looser than the `.XXX` row; a value prints
+    with its row's decimals; the mm block has three rows, `X` / `X.X` / `X.XX`, each the inch row converted
+    (`processes.mm_rows`, replacing the fixed mm table). A drawing shows the new values the next time it is opened.
+  - Three places where this copy differed from handbuilt-cad are brought in line (coordinator, 2026-12-22): the question
+    how a part is made covers the sheet until it is answered or closed, so it is asked before the engineer sees the first
+    drawing (rule 58a; the drawing behind it is made with the model's guess); the weld table has ANGLE and ROOT GAP
+    columns, typed on the weld symbol's own window, printed in the table only, and the first angle or gap turns the table
+    on (rule 103); two lines of MATERIAL print 2.2 mm high.
 - Alternatives: keep the exploded caption (handbuilt-cad's owner: "the view labeling isn't needed"); refuse a save on a
   missing size or a banned word (a note or a standard may give the size, and a word can be right: Checks only tells);
   scale the views up on a larger sheet (the engineer picks the sheet scale; only a misfit changes it).
-- Not copied: handbuilt-cad's `sizes_ok` list and per-project word lists (BACKLOG). The two-line MATERIAL prints 2.0 mm
-  high here, 2.2 mm there (the box is lower).
+- Not copied: handbuilt-cad's `sizes_ok` list and per-project word lists (BACKLOG).
 - Tests: `tests/test_exploded_views.py`, `tests/test_part_dimensions.py`, `tests/test_sheet_checks.py`,
-  `tests/test_title_template.py`, `tests/test_parts_list_up.py`. Pictures: `renders/2026-12-22-hb-0104/`. Checked in a
+  `tests/test_title_template.py`, `tests/test_parts_list_up.py`, `tests/test_process_blocks.py`, `tests/test_weldment.py`. Pictures: `renders/2026-12-22-hb-0104/`. Checked in a
   browser on FH-201 and FH-200; not yet in Fusion.
 - Reopen if: handbuilt-cad changes a rule; it changes there first.

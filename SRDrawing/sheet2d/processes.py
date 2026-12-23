@@ -71,17 +71,16 @@ DEC_TOL = {
     'router': (.1, .01, .005), 'laser': (.1, .01, .005), 'co2_laser': (.1, .01, .005), 'punch': (.1, .01, .005),
     'pcb': (.1, .01, .008),             # routed board outline
     'waterjet': (.1, .02, .010),
-    'press_brake': (.1, .02, .015),     # bend to edge, hole or bend
     'mjf': (.1, .02, .010), 'sls': (.1, .02, .010), 'sla': (.1, .02, .010), 'printed': (.1, .02, .010),
-    'fdm': (.1, .02, .020),
-    'plasma': (.1, .03, .030),
-    'weldment': (.1, .06, .030),
+    'fdm': (.1, .03, .020),
+    'press_brake': (.1, .03, .015),     # across several bends .030, bend to edge or hole .015
+    'plasma': (.1, .04, .030),
+    'weldment': (.1, .08, .040),        # rounds to ISO 13920-B
 }
 SOFT_MACHINED = (.1, .02, .010)         # machined plastic and wood hold looser than metal
 THICK_CUT = .015                        # a metal cut over .13 thick holds .XXX to this at best
 THICK_CUT_KEYS = ('laser', 'co2_laser', 'punch', 'waterjet', 'plasma')      # a router keeps its own at any thickness
 THICK_LIMIT_MM = 0.13 * 25.4
-MM_ROW = {.005: 0.13, .008: 0.2, .01: 0.25, .015: 0.4, .02: 0.5, .03: 0.8, .06: 1.5}     # inch value: its mm value
 ANGLE_TOL_LONG = 2.0                    # sheet metal bends longer than 24 in
 # A wire is never short: plus only, by length; the last band is a percentage. (up to (in, mm), plus (in, mm)).
 HARNESS_LEN = (((12, 300), (1.0, 25)), ((60, 1500), (2.0, 50)), ((120, 3000), (4.0, 100)), ((300, 7500), (6.0, 150)),
@@ -92,7 +91,7 @@ ENGRAVED = ('.020', '0.5')
 def dec_rows(note=None, material=None, t_mm=None):
     """The (.X, .XX, .XXX) inch values for a process note: each named process's values, the loosest of each row when
     it names several; none named: the generic ones. Machined plastic or wood is looser; a metal cut over .13 thick
-    holds .XXX to .015 at best; the .XX row is never tighter than the .XXX row."""
+    holds .XXX to .015 at best; the .XX row is always looser than the .XXX row (no two rows share a value)."""
     named = [k for k in keys(note) if k in DEC_TOL]
     rows = [DEC_TOL[k] for k in named] or [DEC_TOL['generic']]
     if is_soft(material) and kind(note) in ('machined', 'generic', ''):
@@ -100,13 +99,23 @@ def dec_rows(note=None, material=None, t_mm=None):
     out = [max(r[i] for r in rows) for i in range(3)]
     if t_mm is not None and t_mm > THICK_LIMIT_MM + 1e-9 and any(k in THICK_CUT_KEYS for k in named):
         out[2] = max(out[2], THICK_CUT)
-    out[1] = max(out[1], math.ceil(round(out[2] * 100, 6)) / 100.0)
+    if out[1] <= out[2] + 1e-9:
+        out[1] = round(math.floor(round(out[2] * 100, 6)) / 100 + .01, 2)
     return tuple(out)
 
 
-def mm_value(inch_value):
-    """The mm value a metric block prints for an inch row's value."""
-    return MM_ROW.get(round(inch_value, 3), round(inch_value * 25.4, 2))
+def mm_rows(x, xx, xxx):
+    """The mm block's (X, X.X, X.XX) values: the inch (.X, .XX, .XXX) values converted and rounded to 0, 1 and 2
+    decimals (half up), so both blocks allow the same amount per row; each finer row stays tighter (handbuilt-cad
+    `dwg._mm_rows`, DRAWING-RULES 58 as of 2026-12-22)."""
+    def r(v, d):
+        return math.floor(v * 25.4 * 10 ** d + 0.5 + 1e-9) / 10 ** d
+    a, b, c = r(x, 0), r(xx, 1), r(xxx, 2)
+    if b <= c + 1e-9:
+        b = round(math.floor(c * 10) / 10 + 0.1, 1)
+    if a <= b + 1e-9:
+        a = math.floor(b) + 1.0
+    return a, b, c
 
 
 def harness_rows(inch):
