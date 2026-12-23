@@ -3985,8 +3985,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - The file-name rule reads the hub file's own name. Seen in work Fusion 2026-12-22: after a rename the open design kept
   its old name through minutes, a save and a reopen, so the rule failed again and the same rename was asked for again.
 - Limit: tried in work Fusion on scratch parts with a stand-in vault (2026-12-22): sparkCAD's text was offered and written to
-  number, description and file name. Not yet tried against a sparkCAD with 0274. The other properties (material, mass)
-  still go from Fusion to sparkCAD only.
+  number, description and file name. Not yet tried against a sparkCAD with 0274. The material follows by ADR-224; mass is
+  worked out by Fusion and is never sent down.
 - Tests: `tests/test_vault_sync.py`.
 - Reopen if: engineers need to change a description from Fusion, or sparkCAD's item list gets too long for one call.
 
@@ -4187,3 +4187,27 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   purchased file outside the hub's purchased-parts folder is in BACKLOG. Stand-in tests only.
 - Tests: `tests/test_purchased_list.py`.
 - Reopen if: engineers need to say "customer supplied" for a part; that would be read from data, never ticked.
+## ADR-224: A material changed on sparkCAD's Data Card is set in the Fusion part (2026-12-22, Claude Code, built overnight at Daniel's word; continues ADR-201, ADR-216)
+- Context: Daniel: "every file must have it's properties, filename, and description and PN updateable by the vault so everything can
+  sync." After ADR-216 the number, the file name and the description follow sparkCAD. sparkCAD kept no material at all: Fusion's
+  went only onto the drawing and into the parts list. Which Data Card fields go which way now:
+  - Vault ID (part number): sparkCAD gives it, Fusion takes it (ADR-072, ADR-207). Description and file name: both ways (ADR-216).
+  - Material: both ways, this decision. Part type and shop files: from the drawing at Save to vault, changed in sparkCAD too; Fusion
+    has no such property. Old numbers: Fusion to sparkCAD once (ADR-217), edited in sparkCAD; Fusion has no such property.
+  - Revision, customer, their part number, notes, source file, who and when: sparkCAD only; nothing in a Fusion file holds them.
+  - Mass, volume, size: Fusion works them out from the model and the material. Never typed, never sent down.
+- Decision:
+  - Save to vault tells sparkCAD a made part's chosen material (hand-over key `material`, an extra key). sparkCAD shows it on the
+    Data Card, where the engineer holding the check-out may change it (IAP 0278).
+  - Only a material changed on the Data Card after the last save from Fusion comes down. On the next SR Drawing click the window
+    of ADR-169 and ADR-201 shows it beside the part ("from sparkCAD; now <Fusion's>"), and one approval sets it on every body of
+    the part. Until then Save to vault waits, so the older material cannot overwrite the card.
+  - A material changed in Fusion goes up with the next save, as before: sparkCAD's side says which one changed last, so neither
+    overwrites the other without an engineer seeing it.
+  - Fusion's material drives the mass, so only a name that Fusion's material libraries hold is set. Another name is a note in
+    the editor's checks; Save to vault goes on and sends Fusion's material.
+  - A linked part is set in its own design; the assembly's check names it. Assemblies and hardware have no material of their own.
+  - No vault, no answer, or a sparkCAD without 0278: nothing is compared and nothing changes.
+- Limit: stand-in tests only. Not yet tried in Fusion, and IAP 0278 is not merged, so nothing changes for an engineer until it is.
+- Tests: `tests/test_vault_material.py`, `tests/test_missing_material.py`.
+- Reopen if: engineers want to pick another material in that window, or Fusion's material names differ between PCs.

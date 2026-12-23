@@ -122,6 +122,9 @@ class FakeVault(object):
     def descriptions(self):
         return dict(self._load().get('descriptions') or {})
 
+    def materials(self):
+        return dict(self._load().get('materials') or {})
+
     def checkout_state(self, part_number):
         """Answers like HttpVault.checkout_state. check_in and check_out are what the engineer does in sparkCAD."""
         state = self._load()

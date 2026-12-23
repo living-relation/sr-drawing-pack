@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: b17c90d
-Updated: 2026-12-23 -- Claude Code: made or bought is read from the part number alone, saves list the parts counted as purchased (ADR-232); no part without a number (ADR-226); before: Save to vault stops while any part has no Spark or maker's part number (ADR-226)
+Updated: 2026-12-23 -- Claude Code, tried in work Fusion on scratch designs: sparkCAD's material is set in the Fusion part (ADR-224), no part without a number (ADR-226), made or bought from the part number alone and saves list the parts counted as purchased (ADR-232)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -24,7 +24,7 @@ Updated: 2026-12-23 -- Claude Code: made or bought is read from the part number 
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: generated
-- Latest_ADR: ADR-232 (made or bought from the number alone, purchased list), ADR-226 (no part without a part number), ADR-230 (sparkCAD's own file service first)
+- Latest_ADR: ADR-232 (made or bought from the number alone, purchased list), ADR-226 (no part without a part number), ADR-224 (material follows sparkCAD)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 13546f8b1360
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8

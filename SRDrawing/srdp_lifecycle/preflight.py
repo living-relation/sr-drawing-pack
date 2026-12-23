@@ -54,7 +54,18 @@ def check(records):
             add(rec, 'no description')
         if id(rec) in bare:
             add(rec, 'no material')
+        if rec.get('vault_material'):           # changed on sparkCAD's Data Card (ADR-224)
+            add(rec, 'material must follow sparkCAD: "%s"%s' % (
+                rec['vault_material'], '. Open its own design and click SR Drawing' if rec.get('is_linked') else ''))
+        if rec.get('vault_material_note'):      # a name Fusion's libraries do not have cannot be set
+            add(rec, 'sparkCAD\'s material "%s" is not in Fusion\'s libraries; Save to vault sends this one'
+                % rec['vault_material_note'], WARN)
     return out
+
+
+def material_blockers(records):
+    """The parts whose material must first follow sparkCAD's Data Card (ADR-224)."""
+    return [p for p in check(records) if p['level'] == BLOCK and p['problem'].startswith('material must follow')]
 
 
 def name_blockers(records):

@@ -148,6 +148,9 @@ def build(item, step_path, files=None, children=None, render_mode='', rev='', dr
     if purchased is not None:
         # ADR-232: the parts counted as purchased only because of their number, for the approver to see. An extra key.
         out['purchased'] = [{'name': p.get('name') or '', 'number': p.get('number') or ''} for p in purchased]
+    material = '' if item.get('material_soft') else (item.get('material') or '').strip()
+    if material and c['kind'] == 'PRT' and c['source'] == 'made':
+        out['material'] = material      # ADR-224: extra key; sparkCAD's Data Card shows it and may change it
     return out
 
 

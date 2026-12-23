@@ -254,7 +254,8 @@ def built_blockers(records):
 def vault_blockers(work):
     """What in the Fusion model stops Save to vault, one line each; [] when it can go: how the file is built
     (built_blockers, ADR-213), file names (ADR-090), made parts with no material (ADR-201), a name or description that
-    differs from sparkCAD's and a part number Fusion would not take (ADR-216)."""
+    differs from sparkCAD's and a part number Fusion would not take (ADR-216), and a material changed on sparkCAD's Data
+    Card that Fusion does not have yet (ADR-224)."""
     records = part_numbers.with_name_fields(work.get('records') or [])
     bare = part_numbers.unnumbered(records)
     listed = {r.get('id') for r in bare}        # named once, in the one line about numbers
@@ -262,6 +263,7 @@ def vault_blockers(work):
         ['%s: %s' % (p['component'], p['problem']) for p in preflight.name_blockers(records) if p['id'] not in listed] + \
         ['%s: no material%s' % (r.get('name') or '', '; set it in its own design' if r.get('is_linked') else '')
          for r in materials.missing(records)] + \
+        ['%s: %s' % (p['component'], p['problem']) for p in preflight.material_blockers(records)] + \
         ['%s: %s' % note for note in part_numbers.shared_notes(records)]
 
 
@@ -275,7 +277,7 @@ def fix_note(work):
     names, bare = any(r['rename'] for r in rows), any(r['needs_material'] for r in rows)
     return 'Click SR Drawing in Fusion again and %s in the window that opens' % (
         'approve the names and pick the materials' if names and bare else
-        'approve the new names' if names else 'pick the material')
+        'approve the new names' if names else 'pick the material' if bare else 'approve sparkCAD\'s material')
 
 
 def handover_record(work):
