@@ -541,25 +541,33 @@ def _spread(frames, region, part):
     return out
 
 
+STAMP_MM = 60.0         # a 3D view smaller than this on paper shows nothing
+
+
 def auto_scales(extents, rev_rect, region=REGION, gap=GAP, projection='third', keep=None):
-    """(sheet scale, trimetric scale) as (value, label): the default before anyone picks."""
+    """(sheet scale, trimetric scale) as (value, label): the default before anyone picks. The largest the flat views fit
+    at; one or two steps less when the 3D view is a stamp beside them and that at least doubles it (ADR-252)."""
     std = [n for n in ('front', 'top', 'right')]
-    for s, label in STD_SCALES:
-        plan = arrange({n: extents[n] for n in std}, {n: s for n in std}, s, rev_rect, region, gap, projection, keep)
-        if not plan['problems']:
-            break
-    else:
+
+    def pictorial(s):
+        """The largest scale the 3D view has a place at, beside flat views at s."""
+        for s2, label2 in STD_SCALES if 'trimetric' in extents else ():
+            scales = dict({n: s for n in std}, trimetric=s2)
+            if not arrange(extents, scales, s, rev_rect, region, gap, projection, keep)['problems']:
+                return s2, label2
+        return None
+    fits = [(s, label) for s, label in STD_SCALES if not arrange(
+        {n: extents[n] for n in std}, {n: s for n in std}, s, rev_rect, region, gap, projection, keep)['problems']]
+    if not fits:
         raise ValueError('the views do not fit on one size B sheet at any standard scale')
-    tri = None
-    if 'trimetric' in extents:
-        for s2, label2 in STD_SCALES:
-            scales = {n: s for n in std}
-            scales['trimetric'] = s2
-            plan = arrange(extents, scales, s, rev_rect, region, gap, projection, keep)
-            if not plan['problems']:
-                tri = (s2, label2)
+    best, tri = fits[0], pictorial(fits[0][0])
+    if tri and max(_size(extents['trimetric'])) * tri[0] < STAMP_MM and tri[0] < best[0]:
+        for less in fits[1:3]:
+            bigger = pictorial(less[0])
+            if bigger and bigger[0] >= 2 * tri[0]:
+                best, tri = less, bigger
                 break
-    return (s, label), tri
+    return best, tri
 
 
 def layout(extents, rev_rect, region=REGION, gap=GAP, projection='third'):
