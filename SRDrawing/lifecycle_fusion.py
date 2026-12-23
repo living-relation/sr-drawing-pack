@@ -354,7 +354,6 @@ def split_swap(design, cid, data_file, known=None, around=()):
     the place of the outermost, so one part stays one file. Returns what went wrong, one line each; a placement Fusion
     would not replace, or would put somewhere else, is left as it was. known then holds the
     part's number and description under the linked component's id."""
-    from srdp_lifecycle import imported
     known = {} if known is None else known
     comps = components_by_id(design)
     inside = comps.get(cid)
@@ -385,7 +384,7 @@ def split_swap(design, cid, data_file, known=None, around=()):
             if new is None:
                 raise RuntimeError('Fusion did not insert the new file')
             now = _box(new)
-            if imported.ONE_FILE and was and now and max(abs(a - b) for a, b in zip(was, now)) > SAME_PLACE_CM:
+            if was and now and max(abs(a - b) for a, b in zip(was, now)) > SAME_PLACE_CM:
                 new.deleteMe()
                 raise RuntimeError('the new file did not land in the same place, so it was taken out again')
             linked = _safe(lambda: new.component) or linked

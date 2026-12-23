@@ -2,7 +2,7 @@
 Repo: sr-tools
 Branch: living-relation/project-thread-mkefb9
 Last_Verified_SHA: 4c0e43b
-Updated: 2026-12-23 -- Claude Code: one file per imported part is switched off until its Fusion trial (ADR-214)
+Updated: 2026-12-23 -- Claude Code: one file per imported part passed in work Fusion (ADR-214)
 
 ## Current Goal
 - Objective: One linked Fusion file per imported part (ADR-214)
@@ -10,10 +10,10 @@ Updated: 2026-12-23 -- Claude Code: one file per imported part is switched off u
 
 ## Active Blocker
 - Status: NONE
-- Detail: the trial waits for the coordinator's turn on work Fusion
+- Detail: the fuel hanger import became 9 linked files, nothing moved
 
 ## Next Single Step
-- [NEXT] Run the k10_fold trial in work Fusion; when it passes, turn the feature on and remove the switch
+- [NEXT] Try the split on an import with a turned part and one placed more than once
 
 ## Pointers
 - Branch_States: none

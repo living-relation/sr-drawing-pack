@@ -3842,11 +3842,13 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   geometry is kept, because removing it would lose that.
 - **Same place or not at all** (2026-12-23): when Fusion gives the box of the old and of the new placement and they differ by
   more than 0.01 mm, the new one is taken out, the old one stays and the split stops.
-- Both are switched off (`imported.ONE_FILE`, 2026-12-23) until a trial in work Fusion has passed, so a release does not have
-  to wait for it; off, an imported part is split as released in v0.2.1. The PR that turns it on removes the switch.
 - Tried in work Fusion 2707.1.38 on 2026-12-23 00:49 ET (script, fresh import of the fuel hanger): stopped at the first part, "did
   not land in the same place", and nothing moved. Measured at 00:52: the part was in the right place; `boundingBox` of a file
   just linked in is all zeros for about a second, while `preciseBoundingBox` is right at once. The check reads that one now.
+- Passed in work Fusion on 2026-12-23 00:57 ET with that check: the fuel hanger import became 9 linked files (19 before), the
+  clamp with two components round it included; 7 to 11 s each, 2.5 minutes in all. No body moved, nothing was left inside, the
+  save check found nothing, and a maker's number typed only on the outer component was in the new file. Not tried live: a part
+  that is turned or placed more than once (tests only; the place check refuses a miss), and reading the number after a reopen.
 - Tests: `tests/test_split_inside_parts.py`, `tests/test_vault_lock.py` (stand-ins).
 
 ## ADR-217: A part's old number goes to sparkCAD when it takes its vault number (2026-12-22, Claude Code, built overnight at Daniel's word; continues ADR-174)

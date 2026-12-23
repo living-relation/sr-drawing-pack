@@ -22,7 +22,7 @@ Updated: 2026-12-23 -- Claude Code: Checks names the view for a missing size (AD
 - [NEXT] The owner tries the released editor in work Fusion (ADR-197 and ADR-198 checked there on 2026-12-22); then the BACKLOG items marked Next.
 
 ## Pointers
-- Backlog: BACKLOG.md (one file per imported part is off until its Fusion trial passes, ADR-214)
+- Backlog: BACKLOG.md (the split makes one file per imported part, passed in work Fusion, ADR-214)
 - Branch_States: generated
 - Latest_ADR: ADR-240 (steps too small to read), ADR-238 (one line for many missing numbers), ADR-237 (a failed graphics window is an error)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 13546f8b1360

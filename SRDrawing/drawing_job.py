@@ -25,7 +25,7 @@ import os
 import time
 
 import sheet_job
-from srdp_lifecycle import flow, imported, materials, naming, part_numbers, preflight, vault_sync
+from srdp_lifecycle import flow, materials, naming, part_numbers, preflight, vault_sync
 
 ORDER = ('prepare', 'approve', 'rename', 'number', 'split', 'split_ask', 'list', 'capture', 'done')
 
@@ -97,7 +97,7 @@ def split_parts(records):
     needs them: [{'id', 'name', 'description', 'around'}]. An imported part is one part, with the components that only
     hold it in 'around' (ADR-174). SR Fastener hardware stays inside."""
     return [{'id': r['id'], 'name': r.get('name') or '', 'description': r.get('description') or '',
-             'around': (r.get('around') or []) if imported.ONE_FILE else []}
+             'around': r.get('around') or []}
             for r in (records or [])[1:] if r.get('in_file') and not r.get('fastener_pn')]
 
 

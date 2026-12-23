@@ -6,9 +6,6 @@ import re
 
 from . import part_numbers
 
-# Off until its trial in work Fusion has passed (ADR-214): the split then puts ONE linked file where an imported part and
-# the components round it are. Off, the file goes into the innermost of them, as released in v0.2.1.
-ONE_FILE = False
 COPY_RE = re.compile(r'\s*\(\d+\)$')        # Fusion's " (1)" on a second component with the same name
 # What CAD kernels write as the name or number of a shape nobody named.
 SHAPE_RE = re.compile(r'^(?:solid|compound|compsolid|shell)(?:\s*\(\d+\))?$', re.I)
