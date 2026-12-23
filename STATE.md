@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: b17c90d
-Updated: 2026-12-22 -- Claude Code: one setup file for an engineer's PC, SR-Tools-Setup.cmd (ADR-225; tested in a clean Windows user folder, not on a PC with Fusion yet); before it ADR-222 (handbuilt-cad 0104 to 0108) and ADR-223 (updates do not wait for an idle editor)
+Updated: 2026-12-22 -- Claude Code: one setup file for an engineer's PC, SR-Tools-Setup.cmd (ADR-225; tested in a clean Windows user folder, not on a PC with Fusion yet); before it the release check in work Fusion and the fix for a new assembly drawing's lost first exploded view
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
