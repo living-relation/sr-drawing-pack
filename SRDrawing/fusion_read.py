@@ -325,11 +325,21 @@ def _bore(face):
     return tuple([origin[k] + t * axis[k] for k in range(3)] for t in (min(along), max(along))) + (float(g.radius),)
 
 
-def _started(bore, hole):
-    """(end, end, whether the first one is where the hole starts): Fusion's Hole feature says which way it drills. A
-    thread put on a plain bore has no hole, and a feature that does not say leaves it open."""
-    a, b = bore[0], bore[1]
-    way = getattr(hole, 'direction', None) if hole else None
+HIGH_END, LOW_END = 0, 1        # adsk.fusion.ThreadLocations: the far and the near end along the cylinder's own axis
+
+
+def _started(bore, thread):
+    """(end, end, whether the first one is where the thread starts). Fusion's Hole feature says which way it drills. A
+    thread put on a plain bore has no hole: a part-length one says from which end of the cylinder it is measured. One that
+    keeps a distance from that end, or a feature that does not say, leaves it open."""
+    a, b, hole = bore[0], bore[1], thread.hole      # a: the low end, b: the high end of the face's axis
+    if not hole:
+        end = None if thread.isFullLength else getattr(thread, 'threadLocation', None)
+        offset = getattr(thread, 'threadOffset', None)
+        if end is None or int(end) not in (HIGH_END, LOW_END) or (offset and abs(float(offset.value)) > 1e-6):
+            return a, b, False
+        return (b, a, True) if int(end) == HIGH_END else (a, b, True)
+    way = getattr(hole, 'direction', None)
     along = _dot([q - p for p, q in zip(a, b)], _xyz(way)) if way else 0.0
     return (b, a, True) if along < -1e-6 else (a, b, along > 1e-6)
 
@@ -370,7 +380,7 @@ def _component_taps(comp, drill):
         for face, bore in bores:
             if hole and bore[2] > least + 1e-5:
                 continue        # a counterbored hole: the thread is in its smallest bore
-            start, end, known = _started(bore, hole)
+            start, end, known = _started(bore, thread)
             add(face.body.parentComponent.id, {
                 'a': start, 'b': end, 'starts': known, 'r': bore[2], 'major': float(info.majorDiameter),
                 'designation': str(info.threadDesignation), 'class': str(info.threadClass or ''), 'drill': drill(info),

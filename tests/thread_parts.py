@@ -109,3 +109,28 @@ def through_tapped_block(major=6.0, pitch=1.0, size=30.0, height=20.0):
     bore = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, -3), gp_Dir(0, 0, 1)), r0, height + 6).Shape()
     cutter = BRepAlgoAPI_Fuse(bore, _thread_solid(r0, r1, pitch, height + 5, -2.5, half=0.36)).Shape()
     return BRepAlgoAPI_Cut(block, cutter).Shape()
+
+
+TAP = {'dia': 5.035, 'major': 6.0, 'designation': 'M6x1', 'class': '6H', 'drill': 5.0}
+
+
+def fusion_test_plate():
+    """(shape, Fusion's tapped holes): the 100 x 50 x 20 plate tried in work Fusion on 2026-12-23 (ADR-245). Four M6x1 bores
+    right through: in front (y 12) one marked over its whole length and one with a cut thread; behind (y 38) two marked
+    8 mm deep, one from the top and one from the bottom, each in line with a front one."""
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+    r = TAP['dia'] / 2.0
+
+    def bore(x, y):
+        return BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(x, y, -3), gp_Dir(0, 0, 1)), r, 26.0).Shape()
+    shape = BRepPrimAPI_MakeBox(100.0, 50.0, 20.0).Shape()
+    for x, y in ((25, 12), (25, 38), (75, 38)):
+        shape = BRepAlgoAPI_Cut(shape, bore(x, y)).Shape()
+    thread = moved(_thread_solid(r, TAP['major'] / 2.0, 1.0, 25.0, -2.5, half=0.36), 75, 12)
+    shape = BRepAlgoAPI_Cut(shape, BRepAlgoAPI_Fuse(bore(75, 12), thread).Shape()).Shape()
+    taps = [dict(TAP, a=[25, 12, 0], b=[25, 12, 20], length=None), dict(TAP, a=[75, 12, 0], b=[75, 12, 20], length=None),
+            dict(TAP, a=[25, 38, 20], b=[25, 38, 0], length=8.0, starts='a'),
+            dict(TAP, a=[75, 38, 0], b=[75, 38, 20], length=8.0, starts='a')]
+    return shape, taps

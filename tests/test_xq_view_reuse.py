@@ -154,3 +154,48 @@ def test_cover_with_pixels_given_matches_projecting_again(xq):
     fast.add(None, px=(xi[seen], yi[seen]))
     assert np.array_equal(plain.grid, fast.grid)
     assert np.array_equal(plain.hidden(pts, seen), fast.hidden(pts, seen, px=(xi, yi)))
+
+
+def test_edges_on_a_thread_match_a_plain_test_of_every_sample(xq):
+    rng = np.random.default_rng(11)
+    threads = [(rng.uniform(-40, 40, 3), axis / np.linalg.norm(axis), 2.0, 3.0, 0.0, 12.0)
+               for axis in [np.array(a, float) for a in ((0, 0, 1), (1, 0, 0), (1, 2, 0.5))]]
+    edges = []
+    for k in range(400):    # short edges: on a thread, across its end, and anywhere
+        o, a, r0, r1, z0, z1 = threads[k % 3]
+        side = np.cross(a, rng.normal(size=3))
+        start = o + rng.uniform(z0 - 2, z1 + 2) * a + side / np.linalg.norm(side) * rng.uniform(1.5, 3.5)
+        start = rng.uniform(-60, 60, 3) if k % 4 == 0 else start
+        edges.append(start + np.linspace(0, rng.uniform(0.1, 4), int(rng.integers(2, 9)))[:, None] * a)
+    counts = np.array([len(e) for e in edges])
+    points = np.concatenate(edges)
+
+    def on_a_thread(p):
+        for o, a, r0, r1, z0, z1 in threads:
+            pad, z = 0.04 * r1, (p - o) @ a
+            r = np.linalg.norm(p - o - z * a)
+            if z0 - pad <= z <= z1 + pad and r0 - pad <= r <= r1 + pad:
+                return True
+        return False
+    want = np.array([all(on_a_thread(p) for p in e) for e in edges])
+    assert 20 < want.sum() < 380
+    assert np.array_equal(xq._edges_in_zone(points, counts, threads, [0, 1, 2]), want)
+    assert not xq._edges_in_zone(points, counts, threads, []).any()
+
+
+def test_outline_test_of_the_tangent_edges_alone_matches_all_edges(xq):
+    rng = np.random.default_rng(13)
+    image = np.ones((80, 80), np.float32)
+    image[20:60, 20:60] = 0.5
+    edges = [np.column_stack((np.linspace(22, 58, 30), np.full(30, y), np.full(30, 0.5)))
+             for y in rng.choice([19.5, 20.0, 40.0, 59.4], 60)]
+    counts, points = np.full(60, 30), np.concatenate(edges)
+    keep = rng.random(len(points)) < 0.9
+
+    def to_win(p):
+        return p[:, 0], p[:, 1], p[:, 2]
+    tangent = rng.random(60) < 0.5
+    every = xq._tangent_on_outline(points, keep, counts, np.ones(60, bool), image, to_win)
+    some = xq._tangent_on_outline(points, keep, counts, tangent, image, to_win)
+    assert 0 < every.sum() < 60
+    assert np.array_equal(some, every & tangent)
