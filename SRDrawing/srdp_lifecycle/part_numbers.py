@@ -1,7 +1,8 @@
 """Which components get a vault part number, and of which kind (ADR-058, ADR-064).
 
 A component record is a dict: id, name, part_number, description, material, material_soft, is_root, has_children,
-source_override ('' | made | bought | customer), kind_override ('' | PRT | SUB | ASY | CBL | WIR).
+kind_override ('' | PRT | SUB | ASY | CBL | WIR).
+Made or bought is never a choice by hand: the part number alone decides (ADR-232).
 """
 import re
 
@@ -140,7 +141,7 @@ def is_shop_hardware(rec):
 def classify(rec):
     """{'source', 'kind', 'needs_number', 'blank'} for one component record.
 
-    Order: the user's choice saved on the component, then the part number itself (a vault number, or one read from
+    Order: the part number itself (a vault number, or one read from
     our own file name, means made; any other number is a maker's number, so bought), then the hardware name rule the engine uses, then made.
     An SR Fastener part is always bought hardware: a parts-list row, never an item (ADR-202).
     A piece of an imported STEP (Fusion's time stamp with _1, _2 on it) is a bought one without its maker's number
@@ -149,8 +150,8 @@ def classify(rec):
     name = rec.get('name') or ''
     number = (rec.get('part_number') or '').strip()
     blank = is_blank(number, name) and not rec.get('number_from_name')     # a name that IS the number ("FH-200")
-    source = 'bought' if rec.get('fastener_pn') else rec.get('source_override') or ''      # never an item of ours
-    if source not in SOURCES:
+    source = 'bought' if rec.get('fastener_pn') else ''      # never an item of ours
+    if not source:       # no choice by hand: the number decides, so nobody can tick a part bought (ADR-232)
         if not blank and (is_vault_number(number) or rec.get('number_from_name')):
             source = 'made'
         elif not blank or IMPORT_STAMP_RE.match(number):
@@ -170,15 +171,29 @@ def classify(rec):
     return {'source': source, 'kind': kind, 'needs_number': source == 'made' and (blank or old), 'blank': blank}
 
 
+def has_number(rec):
+    """True when the part's parts-list row has a number: Spark's own in PART NUMBER (a vault number, an SR Fastener or
+    hardware code) or the maker's or customer's in MFR P/N (Daniel 2026-12-23, ADR-226). What Fusion fills in by itself
+    (is_blank) is no number. This is the one test of "blank" for the drawing's parts list, Save to vault and sparkCAD's
+    check at Submit."""
+    cells = bom_cells(rec)
+    return bool(cells['pn'] or cells['mfr'])
+
+
+def unnumbered(records):
+    """The parts with no number at all, the design itself included, in tree order (ADR-226)."""
+    return [rec for rec in with_name_fields(records) if not has_number(rec)]
+
+
 def counted_as_bought(records):
     """The parts that count as bought only because their Part Number is not one of ours (ADR-202): [{'name', 'number'}].
     An old or customer number on a part Spark makes looks the same, so the engineer sees the list before saving.
-    Hardware and the engineer's own choice are left out."""
+    Hardware is left out. The save sends the list to sparkCAD for the approver (ADR-232)."""
     out = []
     for rec in with_name_fields(records)[1:]:
         c = classify(rec)
         row = {'name': rec.get('name') or '', 'number': (rec.get('part_number') or '').strip()}
-        if c['source'] == 'bought' and not (rec.get('fastener_pn') or rec.get('source_override') or is_hardware(row['name'])) \
+        if c['source'] == 'bought' and not (rec.get('fastener_pn') or is_hardware(row['name'])) \
                 and row not in out:
             out.append(row)
     return out

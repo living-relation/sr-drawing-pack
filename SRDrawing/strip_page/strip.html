@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>sparkCAD</title>
+<!-- The "Work in sparkCAD" strip in Fusion (ADR-215). It draws the card vault_strip.py sends and nothing else:
+     every section keeps its place whatever the part, and nothing scrolls. -->
+<style>
+  :root {
+    --bg: #f4f5f6; --panel: #ffffff; --line: #dfe2e5; --text: #1f2429; --soft: #68717a;
+    --ok: #1c7c44; --ok-bg: #e2f3e8; --work: #94600a; --work-bg: #fbefd4; --off: #5d6670; --off-bg: #e6e8ea;
+    --mine: #0b63b5; --mine-bg: #dfeefb; --other: #b3261e; --other-bg: #fbe4e2; --link: #0b63b5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #2b2e31; --panel: #34383c; --line: #474c51; --text: #e9ecee; --soft: #a3abb3;
+      --ok: #7dd3a0; --ok-bg: #1f3d2c; --work: #f1c268; --work-bg: #47381a; --off: #b7bec5; --off-bg: #43484d;
+      --mine: #8ec5f7; --mine-bg: #1c3a55; --other: #f4a39c; --other-bg: #522622; --link: #8ec5f7;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body { background: var(--bg); color: var(--text); font: 12px/1.35 "Segoe UI", system-ui, sans-serif;
+         display: flex; flex-direction: column; padding: 8px; gap: 6px; user-select: none; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; min-height: 0; }
+  h2 { margin: 0 0 3px; font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--soft); }
+  .one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .soft { color: var(--soft); }
+  #head .row { display: flex; align-items: baseline; gap: 6px; }
+  #number { font-size: 18px; font-weight: 650; letter-spacing: .01em; }
+  #rev { font-size: 11px; font-weight: 600; padding: 0 6px; border-radius: 9px; border: 1px solid var(--line); }
+  .pill { display: inline-block; margin-top: 4px; padding: 1px 8px; border-radius: 10px; font-weight: 600; font-size: 11px; }
+  .ok { color: var(--ok); background: var(--ok-bg); } .work { color: var(--work); background: var(--work-bg); }
+  .off, .new { color: var(--off); background: var(--off-bg); }
+  #lock { display: flex; gap: 8px; align-items: flex-start; border-left-width: 4px; }
+  #lock.mine { border-left-color: var(--mine); background: var(--mine-bg); }
+  #lock.other { border-left-color: var(--other); background: var(--other-bg); }
+  #lock.free { border-left-color: var(--line); }
+  #lock svg { flex: none; width: 18px; height: 18px; margin-top: 1px; }
+  #lock.mine svg { color: var(--mine); } #lock.other svg { color: var(--other); } #lock.free svg { color: var(--soft); }
+  #who { font-weight: 650; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  td { padding: 1px 0; vertical-align: top; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  td:first-child { width: 84px; color: var(--soft); }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; gap: 6px; align-items: center; padding: 1px 0; }
+  li .ext { flex: none; width: 34px; text-align: center; font-size: 9px; font-weight: 700; letter-spacing: .03em;
+            border: 1px solid var(--line); border-radius: 3px; color: var(--soft); text-transform: uppercase; }
+  li .name { flex: 1; min-width: 0; }
+  li .by { flex: none; max-width: 45%; color: var(--other); }
+  #docs li { cursor: pointer; } #docs li:hover .name { color: var(--link); text-decoration: underline; }
+  .grow { flex: 1 1 auto; }
+  footer { display: flex; gap: 6px; align-items: center; }
+  button { font: inherit; border-radius: 5px; border: 1px solid var(--line); background: var(--panel); color: var(--text);
+           padding: 5px 9px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+  button svg { width: 13px; height: 13px; }
+  button.main { background: var(--mine); border-color: var(--mine); color: #fff; font-weight: 600; flex: 1; justify-content: center; }
+  @media (prefers-color-scheme: dark) { button.main { color: #10202e; } }
+  button:hover { filter: brightness(1.06); }
+  #asked { font-size: 10px; color: var(--soft); white-space: nowrap; }
+  #note { padding: 14px 10px; text-align: center; }
+  #note p { margin: 0 0 10px; }
+  #stale { color: var(--other); font-size: 11px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+  <section id="head">
+    <h2 id="subject">Open model</h2>
+    <div class="row"><span id="number" class="one">&nbsp;</span><span id="rev" hidden></span></div>
+    <div id="desc" class="one soft">&nbsp;</div>
+    <span id="state" class="pill" hidden></span>
+  </section>
+
+  <section id="note" hidden>
+    <p id="notetext"></p>
+    <button id="signin" class="main" hidden>
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="5.5" r="2.7"/><path d="M2.5 14c.6-3 2.8-4.3 5.5-4.3s4.9 1.300 5.500 4.300"/></svg>
+      Sign in to sparkCAD</button>
+  </section>
+
+  <div id="item" style="display:contents">
+    <section id="lock" class="free">
+      <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.700"><rect x="3.500" y="8" width="11" height="7.500" rx="1.500"/><path id="shackle" d="M6 8V5.500a3 3 0 0 1 6 0V8"/></svg>
+      <div style="min-width:0">
+        <div id="who" class="one">Not checked out</div>
+        <div id="since" class="one soft"></div>
+        <div id="save" class="soft one"></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Data card</h2>
+      <table id="fields"></table>
+    </section>
+
+    <section>
+      <h2 id="docshead">Linked documents</h2>
+      <ul id="docs"></ul>
+      <div id="docsmore" class="soft"></div>
+    </section>
+
+    <section>
+      <h2>Last saved to the vault</h2>
+      <div id="last" class="one">&mdash;</div>
+    </section>
+
+    <section>
+      <h2>Checked out by others in this model</h2>
+      <ul id="parts"></ul>
+      <div id="partsmore" class="soft"></div>
+    </section>
+  </div>
+
+  <div class="grow"></div>
+  <div id="stale" hidden></div>
+  <footer>
+    <button id="open" class="main" title="Open this part in sparkCAD">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.700"><path d="M9 2.500h4.500V7M13.500 2.500 7.500 8.500M11.500 9.500v3.500h-9v-9H6"/></svg>
+      Open in sparkCAD</button>
+    <button id="refresh" title="Ask sparkCAD again">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.700"><path d="M13 8a5 5 0 1 1-1.500-3.600M13 2.500v2.600h-2.600"/></svg>
+    </button>
+    <span id="asked"></span>
+  </footer>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  function send(action) {
+    if (window.adsk && adsk.fusionSendData) { adsk.fusionSendData(action, ''); }
+  }
+  function text(id, value) { $(id).textContent = value || ''; }
+  function rows(list, items, make) {
+    list.textContent = '';
+    items.forEach(function (it) { list.appendChild(make(it)); });
+    if (!items.length) {
+      var li = document.createElement('li'); li.className = 'soft'; li.textContent = 'None'; list.appendChild(li);
+    }
+  }
+  function span(cls, value) {
+    var s = document.createElement('span'); s.className = cls; s.textContent = value; s.title = value; return s;
+  }
+
+  function draw(card) {
+    var item = card.mode === 'item';
+    text('subject', card.subject || 'Open model');
+    text('number', card.number || 'No vault part');
+    $('item').hidden = !item;
+    $('item').style.display = item ? 'contents' : 'none';
+    $('note').hidden = item;
+    $('open').hidden = !card.url;
+    $('refresh').hidden = !card.number || card.mode === 'copy' || card.mode === 'setup';
+    $('stale').hidden = !card.stale;
+    text('stale', card.stale);
+    text('asked', card.asked ? 'Updated ' + card.asked : '');
+    if (!item) {
+      text('notetext', card.note);
+      $('signin').hidden = card.mode !== 'signin';
+      $('rev').hidden = true; $('state').hidden = true; text('desc', '');
+      return;
+    }
+    $('rev').hidden = !card.rev; text('rev', 'Rev ' + card.rev);
+    var fields = card.fields || [];
+    text('desc', card.description);
+    $('state').hidden = false; $('state').className = 'pill ' + card.state.tone; text('state', card.state.text);
+    $('lock').className = card.lock.tone;
+    $('shackle').setAttribute('d', card.lock.tone === 'free' ? 'M6 8V5.500a3 3 0 0 1 5.800-1' : 'M6 8V5.500a3 3 0 0 1 6 0V8');
+    text('who', card.lock.text); text('since', card.lock.since ? 'since ' + card.lock.since : ''); text('save', card.lock.save);
+    var table = $('fields'); table.textContent = '';
+    fields.forEach(function (f) {
+      var tr = table.insertRow(), a = tr.insertCell(), b = tr.insertCell();
+      a.textContent = f[0]; b.textContent = f[1] || '\u2014'; b.title = f[1] || '';
+    });
+    var docs = card.documents || {names: [], more: 0, of: ''};
+    text('docshead', 'Linked documents' + (docs.of ? ' (' + docs.of + ')' : ''));
+    rows($('docs'), docs.names, function (name) {
+      var li = document.createElement('li'), dot = name.lastIndexOf('.');
+      li.appendChild(span('ext', dot > 0 ? name.slice(dot + 1).slice(0, 5) : 'file'));
+      li.appendChild(span('name one', name));
+      li.onclick = function () { send('open'); };
+      return li;
+    });
+    text('docsmore', docs.more ? '+ ' + docs.more + ' more in sparkCAD' : '');
+    text('last', card.last ? card.last.who + (card.last.when ? ' \u00b7 ' + card.last.when : '') : '\u2014');
+    $('last').title = card.last ? card.last.what : '';
+    var parts = card.parts || {rows: [], more: 0};
+    rows($('parts'), parts.rows, function (p) {
+      var li = document.createElement('li');
+      li.appendChild(span('name one', p.number)); li.appendChild(span('by one', p.who));
+      return li;
+    });
+    text('partsmore', parts.more ? '+ ' + parts.more + ' more' : '');
+  }
+
+  $('open').onclick = function () { send('open'); };
+  $('refresh').onclick = function () { send('refresh'); };
+  $('signin').onclick = function () { send('signin'); };
+  window.fusionJavaScriptHandler = { handle: function (action, data) {
+    try { if (action === 'card') { draw(JSON.parse(data)); } } catch (e) { console.log(e); return 'FAILED'; }
+    return 'OK';
+  } };
+  draw({mode: 'wait', note: 'Asking sparkCAD...', subject: 'Open model'});
+  // Fusion puts its own calls into the page a moment after it loads.
+  var tries = 0, ready = setInterval(function () {
+    if ((window.adsk && adsk.fusionSendData) || ++tries > 40) { clearInterval(ready); send('ready'); }
+  }, 150);
+})();
+</script>
+</body>
+</html>

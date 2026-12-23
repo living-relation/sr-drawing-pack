@@ -1,6 +1,7 @@
 """The window that opens by itself inside an SR Drawing click when a part's Fusion name breaks ADR-090 (ADR-169) or a made
 part has no material (ADR-201); it has no toolbar button. The engineer approves the new names and picks the materials.
-The vault number is shown and cannot be changed; only the description can."""
+The vault number is shown and cannot be changed; only the description can. A material changed on sparkCAD's Data Card is
+shown and set on approval (ADR-224); it is not picked here."""
 import html
 
 import adsk.core
@@ -25,7 +26,8 @@ def ask(ui, rows, materials, done):
     if old:
         old.deleteMe()
     names = any(row.get('rename', True) for row in rows)
-    title = 'Rename to match the vault' if names else 'Choose the material'
+    title = 'Rename to match the vault' if names else \
+        'Choose the material' if any(row.get('needs_material') for row in rows) else 'Material from sparkCAD'
     cd = ui.commandDefinitions.addButtonDefinition(CMD_ID, title, '')
     lists = materials() if any(row.get('needs_material') for row in rows) else {'short': [], 'all': []}
     _on(cd.commandCreated, adsk.core.CommandCreatedEventHandler, lambda args: _build(args.command, rows, lists, done))
@@ -43,7 +45,8 @@ def _on(event, base, run):
 
 
 def _build(cmd, rows, lists, done):
-    cmd.okButtonText = 'Rename' if any(row.get('rename', True) for row in rows) else 'Save'
+    cmd.okButtonText = 'Rename' if any(row.get('rename', True) for row in rows) else \
+        'Save' if any(row.get('needs_material') for row in rows) else 'Set material'
     cmd.cancelButtonText = 'Not now'
     cmd.isExecutedWhenPreEmpted = False
     inputs = cmd.commandInputs
@@ -97,14 +100,23 @@ def _one(inputs, row, lists):
         inputs.addTextBoxCommandInput('new', 'New name', '', 2, True)
     if row.get('needs_material'):
         _drop_down(inputs, 'm0', 'Material', lists)
+    if row.get('vault_material'):
+        inputs.addTextBoxCommandInput('v0', 'Material', _told(row), 2, True)
+
+
+def _told(row):
+    """sparkCAD's material and the one it replaces."""
+    return '<b>%s</b> (from sparkCAD; now %s)' % (html.escape(row['vault_material']),
+                                                html.escape(row.get('material_now') or 'none'))
 
 
 def _many(inputs, rows, lists):
     bare = [row for row in rows if row.get('needs_material')]
     if len(bare) > 1:
         _drop_down(inputs, 'all', 'Material for all', lists)
-    titles = ('Name now', 'Part number', 'Description') + (('Material',) if bare else ())
-    table = inputs.addTableCommandInput('names', 'Names', len(titles), '3:2:4:4' if bare else '3:2:4')
+    column = bool(bare) or any(row.get('vault_material') for row in rows)
+    titles = ('Name now', 'Part number', 'Description') + (('Material',) if column else ())
+    table = inputs.addTableCommandInput('names', 'Names', len(titles), '3:2:4:4' if column else '3:2:4')
     table.minimumVisibleRows = min(len(rows) + 1, 4)
     table.maximumVisibleRows = 12
     for col, title in enumerate(titles):
@@ -118,6 +130,8 @@ def _many(inputs, rows, lists):
                               i + 1, 2)
         if row.get('needs_material'):
             table.addCommandInput(_drop_down(inputs, 'm%d' % i, '', lists), i + 1, 3)
+        elif row.get('vault_material'):
+            table.addCommandInput(inputs.addTextBoxCommandInput('v%d' % i, '', _told(row), 2, True), i + 1, 3)
 
 
 def _typed(inputs, i, row):
