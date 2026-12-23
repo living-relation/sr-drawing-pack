@@ -4585,3 +4585,18 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Not chosen: a bigger sheet size by itself (B is what every other part gets), and views under a short hole table (does not help a long one).
 - Tests: `tests/test_tapsymbol.py`. Picture: `renders/2026-12-23-fusion-check/other-side-sheet-before-after.png`. Not tried in Fusion.
 - Reopen if: a part with holes on all sides still prints too small.
+
+## ADR-252: Room for the 3D view, no false crossing, no counterbore 0.0 deep (2026-12-23, Claude Code; continues ADR-221, ADR-222)
+- Context: found by looking at the drawings of the 85 parts of FH-200 and AOI. Two panels had a 3D view 25 mm wide at 1:10 beside flat views at 1:1.
+  Three plain boxes were told an overall size "crosses lines of its view on either side". A hole in thin sheet with a cut thread printed a
+  counterbore 0.0 deep.
+- Decision:
+  - Sheet 1 takes the largest scale the flat views fit at, but one or two standard steps less when the 3D view would be under 60 mm and that at
+    least doubles its scale (handbuilt-cad rule 45 wants all of them at one scale). New drawings only, and a sheet laid out again for a new size.
+  - A size that starts at the edge of the view crosses nothing on its way out.
+  - A step in a hole less than 0.05 mm deep is no counterbore.
+- Result: AOI-065 and AOI-066 1:1 with 1:10 became 1:1.5 with 1:2.
+- Known and left: a hole with a cut thread in sheet as thin as one turn (AOI-008) draws with a gap, as the model's own edge has one.
+- Tests: `tests/test_dimension_style.py`, `tests/test_tapsymbol.py`. Picture: `renders/2026-12-23-fusion-check/bigger-3d-view-before-after.png`.
+  Not tried in Fusion.
+- Reopen if: a flat view gets too small to read for the sake of the 3D view.

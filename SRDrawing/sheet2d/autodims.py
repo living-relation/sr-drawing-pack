@@ -144,10 +144,11 @@ def ext_score(geom, orient, side, p1, p2, gap_model, segs=None):
     segs = _segments(geom) if segs is None else segs
     eps = 1e-6 * max(u1 - u0, v1 - v0, 1.0)
     for p in (p1, p2):
-        lo, hi = sorted((p[j] + sign * gap_model, out_to + sign * eps))
+        start, end = p[j] + sign * gap_model, out_to + sign * eps
         run += abs(out_to - p[j])
-        if hi - lo <= eps:
+        if sign * (end - start) <= eps:       # it starts outside the view: nothing to cross
             continue
+        lo, hi = sorted((start, end))
         x = p[k]
         for a, b in segs:
             da, db = a[k] - x, b[k] - x

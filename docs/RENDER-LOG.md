@@ -3,6 +3,10 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-23 · ADR-252 · room for the 3D view
+- Folder: `2026-12-23-fusion-check/`: `bigger-3d-view-before-after.png` (AOI-065 and AOI-066, the two end panels of the AOI enclosure).
+- Result: flat views 1:1 to 1:1.5, 3D view 1:10 to 1:2. Drawn here (cloud), not tried in Fusion.
+
 ## 2026-12-23 · ADR-251 · views from behind on their own sheet
 - Folder: `2026-12-23-fusion-check/`: `other-side-sheet-before-after.png` (AOI-063, a 353 x 330 x 91 mm enclosure from the AOI STEP file).
 - Result: one sheet at 1:20 became two at 1:5 and 1:4; AOI-009 went from 1:10 to 1:2.5 and 1:2. Drawn here (cloud), not tried in Fusion.
