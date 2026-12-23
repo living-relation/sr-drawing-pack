@@ -39,14 +39,25 @@ ESBUILD_VERSION=0.24.2
 esb="npx --yes esbuild@$ESBUILD_VERSION"
 command -v esbuild >/dev/null && [ "$(esbuild --version)" = "$ESBUILD_VERSION" ] && esb=esbuild
 
+# The shell adds the banner: it has line breaks, and npx on Windows (cmd.exe) cuts a command at the first one, so
+# esbuild lost --outfile and nothing was written. The old files go first, so a build that wrote nothing is an error.
+top() {
+  [ -s "$1" ] || { echo "not built: $1" >&2; exit 1; }
+  { printf '%s\n' "$banner"; cat "$1"; } > "$1.tmp"
+  mv "$1.tmp" "$1"
+  echo "built $1"
+}
+mkdir -p "$out"
+rm -f "$out/explode-planner.js" "$out/explode-editor.js"
+
 data_sums=$(sums $(for f in $DATA; do echo "data/$f.ts"; done))
 banner="// SR Drawing explode planner (ADR-123): sparkCAD's explode planner, groups and smart lines (IAP commit $commit,
 // apps/spark_cad/src/features/viewer3d/data) and tools/explode_bundle/drawing.ts. Built by tools/explode_bundle/build.sh.
 // sha256 of the sparkCAD files:
 $data_sums"
 $esb "$here/drawing.ts" --bundle --format=iife --global-name=SRExplode --target=es2020 \
-  --banner:js="$banner" --outfile="$out/explode-planner.js" --log-level=warning
-echo "built $out/explode-planner.js"
+  --outfile="$out/explode-planner.js" --log-level=warning
+top "$out/explode-planner.js"
 
 scene_sums=$(sums $SCENE data/cad-model.ts data/explode-steps.ts data/view-copy.ts data/explode-groups.ts)
 banner="// SR Drawing 3D explode window (ADR-129): sparkCAD's 3D viewer scene (IAP commit $commit,
@@ -54,5 +65,5 @@ banner="// SR Drawing 3D explode window (ADR-129): sparkCAD's 3D viewer scene (I
 // Built by tools/explode_bundle/build.sh. sha256 of the sparkCAD files:
 $scene_sums"
 $esb "$here/explode3d.ts" --bundle --format=iife --global-name=SRExplode3D --target=es2020 --minify \
-  --legal-comments=inline --banner:js="$banner" --outfile="$out/explode-editor.js" --log-level=warning
-echo "built $out/explode-editor.js"
+  --legal-comments=inline --outfile="$out/explode-editor.js" --log-level=warning
+top "$out/explode-editor.js"
