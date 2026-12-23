@@ -80,7 +80,6 @@
 - [closed 2026-11-23] 2026-11-22 F3D fork / test copy keep-or-remove: kept (H23a line below it).
 - 2026-11-23 (drift watch): the 2026-11-22 AP214/AP242 line and the 2026-11-23 AP242 line are the same open item; track it as one.
 - 2026-11-23 (drift watch 3): worker PRs #30 and #31 merged past state-check WARNs. Briefs must say: sync-only PRs use the `no-state-change` label or `State: no change`; run state-closeout (fill the branch STATE) before `archive-branch`; Latest_ADR and Spec_Ref must be real values.
-- 2026-12-23: the plugin's new close-out check for PRs into main (`pr-closeout.yml`, `pr-closeout-check.py`) is not added: in integration mode it fails every batch PR (tried on PRs 296 and 303: it wants a state file named after the integration branch, but the feeder branches archive theirs). Add it once the plugin handles integration mode.
 - 2026-11-23 (drift watch 3, repeated mistake, coordinator): branch STATE files for #26-#29 were archived as unfilled init stubs. Fill the branch STATE before archiving.
 - 2026-11-23 (drift watch 3): PR #31 body has an unexplained line "checked, nothing re-added" (source unknown; not acted on).
 - 2026-11-23 (Daniel, 21:23): watcher scope is sr-drawing-pack only; do not watch or report on the workstation repo (H45 asks whether to still read the latest workstation-core rules).

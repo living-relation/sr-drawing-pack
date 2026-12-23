@@ -25,6 +25,6 @@ Updated: 2026-12-23 -- Claude Code: Checks names the view for a missing size (AD
 - Backlog: BACKLOG.md
 - Branch_States: generated
 - Latest_ADR: ADR-240 (steps too small to read), ADR-238 (one line for many missing numbers), ADR-237 (a failed graphics window is an error)
-- Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 6b8691d359cb
+- Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 9ea6abc3763f
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8
