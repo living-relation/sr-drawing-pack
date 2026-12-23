@@ -75,6 +75,15 @@ def no_number(doc):
             for row in rows]
 
 
+def listed_parts(doc, records):
+    """The ids of the Fusion parts whose BOM row `no_number` names, so that Checks says it once (ADR-245). A part whose
+    row got its number on the drawing only is not among them: Fusion still lacks it."""
+    from sheet2d.bomlink import rows_without_number
+    from srdp_lifecycle.part_numbers import bom_cells, with_name_fields
+    rows = {(row.get('desc') or '').strip() for row in rows_without_number(doc)}
+    return {rec.get('id') for rec in with_name_fields(records) if bom_cells(rec)['desc'] in rows}
+
+
 def vault_stops(doc):
     """What on the drawing's BOM stops Save to vault, one line each: a row with no part number (ADR-227)."""
     from sheet2d.bomlink import rows_without_number

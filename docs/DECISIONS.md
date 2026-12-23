@@ -4484,3 +4484,11 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   view measures from its own lower left corner, which can be another edge than its partner's 0 line.
 - Tests: `tests/test_tapsymbol.py`. Pictures: `renders/2026-12-23-fusion-check/bottom-view-before.png`, `bottom-view-after.png`.
 - Reopen if: Daniel wants names under these views, or the same 0 edge on both sides.
+
+## ADR-245: Checks says a missing part number once (2026-12-23; completes ADR-238)
+- Status: accepted. Found in work Fusion: the shared line showed ("9 BOM items have no part number") and each part still had
+  its own "no part number" entry. Those come from the read of Fusion's records, which the STEP-only tests did not have.
+- Decision: a part's own entry leaves out its missing number when the BOM line already covers it; its other problems stay.
+  A maker's number typed on the drawing only clears the BOM row, and then the part's entry says Fusion still lacks it.
+  What stops Save to vault is unchanged.
+- Tests: `tests/test_bom_numbers.py`, with records like Fusion's. The fix itself is not yet looked at in Fusion.
