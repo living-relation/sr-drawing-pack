@@ -2,12 +2,15 @@
 import os
 import sys
 
+import pytest
+
 from sheet2d.commands import execute
 from sheet2d.formats import (
-    SIZES, add_box, attach_template, default_template, field_text, label_rect, load_template,
+    SIZES, add_box, attach_template, box_problems, default_template, field_text, label_rect, load_template,
     move_box, remove_box, resize_box, save_template, set_logo, template_for, template_svg,
-    value_place,
+    two_line_place, value_place,
 )
+from sheet2d.font import text_width_mm
 from sheet2d.model import DrawingDocument, size_of
 from sheet2d.render import render_sheets
 
@@ -124,3 +127,38 @@ def test_a_long_material_name_breaks_at_its_brackets_instead_of_shrinking():
     assert material_lines('Aluminum 6061-T6 Anodized Black Type II Class 2', 68, 10, VALUE_H) == [
         'Aluminum', '6061-T6 Anodized Black Type II Class 2']
     assert material_lines('Polyoxymethylenecopolymerblacknaturalgradeextruded', 68, 10, VALUE_H)[1:] == []
+
+
+@pytest.mark.parametrize('size', sorted(SIZES))
+@pytest.mark.parametrize('later', [False, True])
+def test_every_value_stays_inside_its_own_box(size, later):
+    """handbuilt-cad DRAWING-RULES 13a, 43 and 98 (ADR-241): 1 mm clear each side, and never over the label."""
+    long = 'A VERY LONG VALUE THAT NO TITLE BLOCK BOX HOLDS AT ITS STANDARD SIZE, 2026-12-23'
+    template = default_template(size, continuation=later)
+    for box in template['boxes']:
+        if box['field'] in ('angle', 'tol'):
+            continue
+        for value in ('AS SHOWN', long):
+            left, bottom, w, h = value_place(box['w'], box['h'], value, 3.2, True)['rect']
+            assert left >= 1.0 - 1e-6 and left + w <= box['w'] - 1.0 + 1e-6 and bottom >= 0, (box['id'], value)
+            assert bottom + h <= label_rect(box['w'], box['h'], box['label'])[1]
+        if box['field'] == 'material':
+            for lines in (['3.00 x 15.00 COPPER C110', 'FLAT BAR, UNS C11000, ASTM B187'], [long, '(SPEC)']):
+                put = two_line_place(box['w'], box['h'], lines)
+                wide = [text_width_mm(t, put['size']) for t in lines]
+                top = put['y'] + 2.6 * put['size']
+                assert max(wide) <= box['w'] - 2.0 + 1e-6 and top < box['h']
+                label = label_rect(box['w'], box['h'], 'MATERIAL')
+                assert (box['w'] - wide[0]) / 2 > label[0] + label[2] or top <= label[1]
+    assert box_problems(template, {'title': long, 'pn': long, 'scale': 'AS SHOWN'}, 2, 2) == []
+
+
+def test_as_shown_prints_at_the_standard_size_on_the_strip():
+    scale = next(b for b in default_template('B', continuation=True)['boxes'] if b['id'] == 'scale')
+    assert scale['w'] == 24.0 and value_place(24.0, scale['h'], 'AS SHOWN', 3.2)['size'] > 2.7
+
+
+def test_a_changed_format_whose_box_is_too_small_is_listed():
+    template = resize_box(resize_box(default_template('B'), 'rev', 3, 10), 'units', 20, 4)
+    found = box_problems(template, {'units': 'mm', 'rev': 'A'})
+    assert found == ['the label REV is wider than its box', 'UNITS does not fit under its label']

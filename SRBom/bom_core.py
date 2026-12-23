@@ -22,6 +22,8 @@ REQUIRED = ['part_number', 'description', 'material']
 DEFAULT_COLUMNS = ['item', 'qty', 'part_number', 'description', 'material']
 STYLES = [('top', 'Top level'), ('indented', 'Indented (layered)'), ('parts', 'Parts only')]
 DEFAULTS = {'folder': '', 'style': 'top', 'columns': DEFAULT_COLUMNS}
+# Where SR Drawing keeps the material an engineer picked in its window (SRDrawing/lifecycle_fusion.py, ADR-201).
+CHOSEN_GROUP, CHOSEN_NAME = 'SRDrawingPack', 'material_chosen'
 NODE_FIELDS = ['id', 'name', 'part_number', 'description', 'material', '_soft']
 
 
@@ -183,3 +185,9 @@ def report(rows, blocked):
     emp = empty_cells(rows)
     lines += ['', 'Still empty (%d):' % len(emp)] + ['  %s: %s' % e for e in emp]
     return '\n'.join(lines) + '\n'
+
+
+def material_unchosen(name, default, chosen=''):
+    """True when a component only carries the material Fusion gives every new body: nobody chose it. Fusion's
+    default counts as chosen once it was picked in SR Drawing's window (the same rule as SR Drawing, ADR-201)."""
+    return bool(name and default and name == default and chosen != default)

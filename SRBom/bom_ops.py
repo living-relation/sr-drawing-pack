@@ -23,11 +23,29 @@ def components_in_order(design):
     return [(comps[cid], n) for cid, n in counts.items()]
 
 
-def _fields(comp, root_mat):
+def default_material(design):
+    """The material Fusion gives every new body by itself: the preference, or the design's own when that cannot be
+    read (the same rule as SR Drawing, ADR-201)."""
+    try:
+        return adsk.core.Application.get().preferences.materialPreferences.defaultMaterial.name or ''
+    except Exception:
+        return design.rootComponent.material.name if design.rootComponent.material else ''
+
+
+def _chosen(comp):
+    """The material an engineer picked in SR Drawing's window, kept on the component."""
+    try:
+        a = comp.attributes.itemByName(core.CHOSEN_GROUP, core.CHOSEN_NAME)
+        return a.value if a else ''
+    except Exception:
+        return ''
+
+
+def _fields(comp, default_mat):
     soft = []
     if (comp.partNumber or '') == comp.name:
         soft.append('part_number')
-    if comp.material and comp.material.name == root_mat:
+    if comp.material and core.material_unchosen(comp.material.name, default_mat, _chosen(comp)):
         soft.append('material')
     return {
         '_soft': soft,
@@ -41,7 +59,7 @@ def _fields(comp, root_mat):
 
 def collect_tree(design):
     """Root's occurrences as nested dicts for bom_core.build_rows (read-only)."""
-    root_mat = design.rootComponent.material.name if design.rootComponent.material else ''
+    root_mat = default_material(design)
     cache = {}
 
     def walk(occs):

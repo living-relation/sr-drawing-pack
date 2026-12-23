@@ -211,3 +211,17 @@ def test_column_toggle_uses_the_command_inputs():
     # the grid is rebuilt in place: a table deleted and re-added while the dialog is open stays hidden
     build = src[src.index('def _build_table('):src.index('def _read_table(')]
     assert 'deleteMe' not in build and 'table.deleteRow(0)' in build and 'table.columnRatio = ratio' in build
+
+
+def test_a_material_counts_as_not_chosen_only_when_it_is_fusions_default():
+    """The same rule as SR Drawing (ADR-201): a part that shares the whole design's material has a chosen one."""
+    assert bom_core.material_unchosen('Steel', 'Steel')
+    assert not bom_core.material_unchosen('Aluminum 6061', 'Steel')
+    assert not bom_core.material_unchosen('Steel', 'Steel', chosen='Steel')     # picked in SR Drawing's window
+    assert not bom_core.material_unchosen('', 'Steel') and not bom_core.material_unchosen('Steel', '')
+    ops_src = open(os.path.join(ADDIN, 'bom_ops.py'), encoding='utf-8').read()
+    assert 'material_unchosen' in ops_src and 'rootComponent.material.name == ' not in ops_src
+    drawing = open(os.path.join(ADDIN, '..', 'SRDrawing', 'lifecycle_fusion.py'), encoding='utf-8').read()
+    assert "ATTR_GROUP = '%s'" % bom_core.CHOSEN_GROUP in drawing
+    assert "MATERIAL_CHOSEN = '%s'" % bom_core.CHOSEN_NAME in drawing
+
