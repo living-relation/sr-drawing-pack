@@ -6,6 +6,7 @@ on Add detail draws the one `detail_for` proposes (ADR-248)."""
 from .anchors import snap_index, to_sheet, view_place
 from .features import num
 from .partdims import SHEET, STEP_TOL, _model_axis, _view_name
+from .sheetmetal import data_of
 from .suggest import STANDARD_SCALES
 from .units import shown_units
 
@@ -36,7 +37,10 @@ def small_steps(doc):
     faces = {}
     for axis, at in doc.properties.get('model_steps') or []:
         faces.setdefault(int(axis), set()).add(float(at))
-    pairs = [(axis, a, b) for axis, ats in sorted(faces.items()) for a, b in zip(sorted(ats), sorted(ats)[1:]) if b - a > STEP_TOL]
+    sheet_metal = data_of(doc.properties)
+    wall = float((sheet_metal or {'facts': {}})['facts'].get('thickness') or 0.0)       # the sheet's two sides are no step
+    pairs = [(axis, a, b) for axis, ats in sorted(faces.items()) for a, b in zip(sorted(ats), sorted(ats)[1:])
+             if b - a > STEP_TOL and abs(b - a - wall) > STEP_TOL]
     if doc.bom or not pairs:
         return []
     skip = OVERVIEW if any(s.get('id') == SHEET for s in doc.sheets) else ()

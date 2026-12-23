@@ -230,6 +230,44 @@ def test_a_hole_that_opens_only_at_the_bottom_gets_a_bottom_view(tmp_path, proje
         assert partdims.overall_given(d) == {'ad-w', 'ad-d'}         # no right view here: the top view gives the depth
 
 
+@needs_screen
+def test_views_from_behind_get_their_own_sheet_when_they_crowd_the_first(tmp_path):
+    """A 353 x 330 x 91 mm enclosure with holes on five sides was drawn at 1:20, too small to read (ADR-251)."""
+    pytest.importorskip('OCP')
+    pytest.importorskip('vtk')
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+    import thread_parts as tp
+    from sheet2d import partdims
+    from sheet2d.viewsheet import build_step_sheet, clear_view_geometry
+    clear_view_geometry()
+    block = BRepPrimAPI_MakeBox(350.0, 330.0, 90.0).Shape()
+    for at, way, r in (((60, 50, 80), (0, 0, 1), 5.0), ((90, 70, -1), (0, 0, 1), 4.0), ((-1, 100, 30), (1, 0, 0), 3.0),
+                       ((340, 200, 40), (1, 0, 0), 6.0)):
+        block = BRepAlgoAPI_Cut(block, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(*at), gp_Dir(*way)), r, 11.0).Shape()).Shape()
+    step = str(tmp_path / 'block.step')
+    tp.write_step(step, [(block, 'block')])
+    doc, _r = build_step_sheet(step, 'BLOCK', key='five', mode='exact', small_pct=0)
+    for again in range(3):         # made, brought up to date, then every view drawn again from the model
+        if again < 2:
+            doc = execute(doc, 'part_dimensions', {'step': step, 'overall': True})['document']
+        else:
+            doc = execute(doc, 'update_views', {'step': step})['document']
+        assert [s['id'] for s in doc['sheets'][:3]] == ['s1', 'dims', 'dims2']
+        near, rear = doc['sheets'][1:3]
+        assert {e['id'] for e in near['elements'] if e['type'] == 'view'} == {'d_top', 'd_right'} | (
+            {e['id'] for e in near['elements'] if e['type'] == 'view'} & {'d_front'})
+        assert {e['id'] for e in rear['elements'] if e['type'] == 'view'} == {'d2_front', 'd_bottom', 'd_left'}
+        big = [max(max(e['w'], e['h']) for e in s['elements'] if e['type'] == 'view') for s in (near, rear)]
+        assert min(big) > partdims.SMALL_MM
+        notes = {(e['view'], round(e['dia'], 1)) for s in (near, rear) for e in s['elements'] if e['type'] == 'hole'}
+        assert notes == {('d_top', 10.0), ('d_right', 12.0), ('d_bottom', 8.0), ('d_left', 6.0)}
+        ids = [e['id'] for s in doc['sheets'] for e in s['elements']]
+        assert len(ids) == len(set(ids))
+        assert partdims.warnings(DrawingDocument.from_dict(doc)) == []
+
+
 def test_a_view_from_behind_measures_from_its_partners_edges():
     """One axis of it runs the other way: its 0 line is at the far end, in the ordinates and in a hole table (ADR-247)."""
     from sheet2d import partdims

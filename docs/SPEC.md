@@ -109,7 +109,7 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 - A part drawing gets a Dimensions sheet after sheet 1: the views that need it, larger, with named ordinates, hole
   callouts, hole tables, slots, bosses and corner radii, all from the model.
 - In the editor a dimension there can be renamed or hidden. A hole that opens only at the bottom, back or left brings that view
-  onto the sheet (ADR-244); a hole no view shows is flagged.
+  onto the sheet (ADR-244), or onto a second one when the first gets too small to read (ADR-251); a hole no view shows is flagged.
 
 ### Weldments (ADR-161)
 

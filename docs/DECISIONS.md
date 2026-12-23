@@ -4558,6 +4558,12 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_part_dimensions.py`. Pictures: `renders/2026-12-23-fusion-check/true-face-sizes-*.png`, `add-size-checks.png`.
   Browser only, not tried in Fusion.
 - Reopen if: a very busy part prints too many sizes to read.
+- Added the same day, from drawing the 85 different parts of FH-200 and AOI one by one (no crash):
+  - Faces with no size share one Checks line per side of the part and view, with one button for all of them.
+  - The walls of a slot are not listed: its note gives them. A flat face that meets a rounded corner gets its size.
+  - The thickness of a sheet metal part is not a step too small to read.
+  - A long line may be drawn up to 0.06 mm off its face (a short one 0.03 mm): a straight wall of a plate had no size.
+  - Lines in Checks over all 85 parts: 363 before, 238 after, 85 of them the "how is it made" question of a new drawing.
 
 ## ADR-250: Publish engine v0.2.2 (2026-12-23, Daniel; answers O9, continues ADR-242)
 - Context: a server's install check refused v0.2.1, so it can't draw sheets like the editor yet. A tag makes a public GitHub release, which
@@ -4566,3 +4572,16 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Limits: on an assembly drawing a small hole with a cut thread (M6 at 1:2.5 or smaller) prints without its solid circle and center
   mark; v0.2.1 is worse there. The fix is in the next version. It still ships the old 3D explode window.
 - Rule: every later engine release asks Daniel again, by its version.
+
+## ADR-251: Views from behind get their own sheet when they crowd the first (2026-12-23, Claude Code; continues ADR-244, ADR-247)
+- Context: two of the 85 real parts of FH-200 and AOI, both with holes on four or five sides, got a Dimensions sheet at 1:10 and 1:20 with
+  views 18 to 23 mm wide. Nobody can read that. The margins for sizes round each view, not the views, used up the sheet.
+- Decision:
+  - When a part is drawn smaller than full size, its biggest view would be under 60 mm on paper and the scale can at least double without the bottom, back
+    and left views, those go on a second sheet, "Dimensions, other side", after the first. A front view with no sizes stands beside them to tell the side.
+  - Each of the two sheets has its own scale. A size given on one is not repeated on the other, and hole tag letters carry on.
+- Result: AOI-009 1:10 to 1:2.5 and 1:2; AOI-063 1:20 to 1:5 and 1:4. The other 83 parts keep one sheet.
+- Existing drawings keep the sheet they have; only a new Dimensions sheet is laid out this way.
+- Not chosen: a bigger sheet size by itself (B is what every other part gets), and views under a short hole table (does not help a long one).
+- Tests: `tests/test_tapsymbol.py`. Picture: `renders/2026-12-23-fusion-check/other-side-sheet-before-after.png`. Not tried in Fusion.
+- Reopen if: a part with holes on all sides still prints too small.
