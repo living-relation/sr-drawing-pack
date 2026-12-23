@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: b17c90d
-Updated: 2026-12-23 -- Claude Code: the add-in asks for sparkCAD's own file service first (ADR-230); no BOM row without a number: red row, Checks line, Save to vault stops (ADR-227); notes and added views keep their corner after a sheet size change (ADR-228); flat pattern hole table SIZE column (ADR-229); browser only
+Updated: 2026-12-23 -- Claude Code: the add-in asks for sparkCAD's own file service first (ADR-230); no BOM row without a number (ADR-227); notes and added views keep their corner after a sheet size change (ADR-228); flat pattern hole table SIZE (ADR-229)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
