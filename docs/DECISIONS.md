@@ -4076,3 +4076,18 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   down the sheet (it meets the notes strip).
 - Tests: `tests/test_sheet_metal.py`. Pictures: `renders/2026-12-23-sheet-size/flat-*.png` (the made-up sample part).
 - Reopen if: handbuilt-cad's flat sheet gets a wider table column.
+
+## ADR-230: After a sheet size change, a lone view too large for the sheet steps its scale down and is centred (2026-12-23; amends ADR-228)
+- Status: accepted. The BACKLOG item left by ADR-228.
+- Context: an exploded view sits on a sheet of its own, with no front, top and right views for `fit_sheet` to lay out. On
+  a smaller sheet it kept its scale: FH-200's exploded view ran over the border and eight balloons with it.
+- Decision: in the editor, `set_sheet_size` is followed by `links.fit_lone_views`. On a sheet without the laid-out front,
+  top and right views, a free view (not a detail, not linked) larger than the room above the title block takes the
+  largest standard scale that fits; a sheet's only view is then centred in that room, others are pushed inside it.
+  Its balloons and notes follow it as they do any view move (ADR-135). A view that fits keeps its scale.
+- Alternatives: only list it in Checks (ten lines for one cause on FH-200); scale up as well on a larger sheet (the
+  generated views do not either, ADR-222).
+- Limits: the engine command alone (an agent calling `set_sheet_size` without the editor) does not do this step. Not
+  tried in Fusion.
+- Tests: `tests/test_parts_list_up.py`. Pictures: `renders/2026-12-23-sheet-size/*-A-sheet2.png`.
+- Reopen if: Daniel wants the view to grow on a larger sheet.

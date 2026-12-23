@@ -918,6 +918,13 @@ class Session(object):
             if self.panel.wanted_display() != was and self.views.on():
                 self.panel.start()          # the pictures show what a dragged view will look like
             return result
+        if name == 'set_sheet_size':            # an exploded view too large for the new sheet steps down (ADR-230)
+            def change(doc):
+                out = execute(doc, name, a)
+                fitted, _ids = links.fit_lone_views(out['document'])
+                self._sync_sections(fitted)
+                return self._rescaled(fitted, out['result'])
+            return self._edit(change)
         if name in ENGINE_EDITS:
             return self._engine(name, self._engine_args(name, a))
         if name in READ_ONLY:

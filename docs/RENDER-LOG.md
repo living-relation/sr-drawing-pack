@@ -35,8 +35,9 @@ fields from file properties and the signed-in user's initials.
 - Result: on size C the two notes sit at the same distance from their top corners (before: they stayed at their old
   spot, now mid-sheet); on size A they are inside the border (before: over it). The flat pattern's hole table has a SIZE
   column and no size lines under it.
-- Defects left: on size A, FH-200's exploded view is larger than the sheet and runs over the border (BACKLOG); FH-201's
-  notes list meets the tolerance block, as before.
+- ADR-230, same day: on size A, FH-200's exploded view steps from 1:2.5 to 1:4 and sits in the middle of its sheet with
+  its balloons (before: over the border, ten Checks lines). Pictures `before2-fh200-A-sheet2.png`, `after2-fh200-A-sheet2.png`.
+- Defects left: FH-201's notes list meets the tolerance block on size A, as before.
 - Not tried in Fusion.
 - Pictures: `before-*.png`, `after-*.png`, `flat-before.png`, `flat-after.png`
 
