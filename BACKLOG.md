@@ -1,5 +1,10 @@
 # BACKLOG (append-only queue; newest at the bottom)
 
+## Open questions
+- **V1 Delete the old branch `living-relation/project-thread-1ouldm`? (2026-12-23):** three merged PRs came from it (293, 300, 312) and nothing on it is missing from main. a) ⭐ delete it · b) keep it and add it to `keep_branches` in `repo-profile.json` · c) other.
+
+## Queue
+
 - 2026-11-19 (state-init): Plan step 0.4, fold docs/REQUIREMENTS.md into docs/SPEC.md. needs owner yes (SPEC is Daniel's).
 - 2026-11-19 (state-init): docs/PLAN.md still holds an open-questions table (Q1 to Q4). Move live questions to STATE / DECISIONS and drop the table.
 - 2026-11-19 (state-init): .claude/sot.json has no entries. Gap: no data file is registered yet; add title block and sheet values when they exist.
@@ -328,6 +333,7 @@
 - 2026-12-23 (ADR-232, Later): flag a part counted as purchased whose hub file sits outside the hub's purchased-parts folder; and, after a look in Fusion, one that was modelled feature by feature there.
 - [closed 2026-12-23, ADR-243, except holes repeated by a pattern or a mirror] 2026-12-23 (ADR-235, Later): a through hole with a part-length marked thread gets no thread symbol, because Fusion's list does not say which side the thread starts from. Read the start side in the add-in.
 - 2026-12-23 (ADR-238): Later: on the AOI's fullest exploded sheet (35 balloons) one or two leaders still run through another balloon or cross. No two balloons touch on its 10 sheets.
+- 2026-12-23 (workstation-core refresh, template_id 1dc4dd28c050): two leftovers. (1) `.claude/rules/00-state-protocol.md` (and its Cursor copy) still says the `no-state-change` label skips `state-fresh`; no label skips it any more. The file is edited by hand here, so the refresh kept it: fix that line, keep the `docs/DECISIONS.md` path, then run `rules_sync.py`. (2) `STATE.md` Last_Cleanup still names template_id 9ea6abc3763f; correct it in the next STATE rewrite.
 - 2026-12-23 (ADR-243, Later): two MATERIAL lines are tight in their box; the box is handbuilt-cad's template, so it changes there first.
 - 2026-12-23 (Later, ADR-245): a thread with an offset from its face, and a patterned or mirrored bore, have no known start side (no symbol on a part-length thread, no FAR SIDE). [closed 2026-12-23: a plain hole in line in front of a tapped one no longer gets its thread circle, in part and assembly drawings.]
 - 2026-12-23 (Next, second look in work Fusion): the names window opens too narrow (names and numbers cut off: "PRT-0", "Materi..."), the material window too. Made wider; look at it there on the next visit.
