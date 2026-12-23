@@ -1531,6 +1531,16 @@ class Session(object):
             out.append(MODEL_CHANGED)
         return out
 
+    def part_checks(self):
+        """What a part's own sheets leave open, for the Checks tab (ADR-160, ADR-221, ADR-222): holes with no callout, a
+        face with no size, the process question. They only tell: no save is stopped by them. A colon would read as a
+        part's name in the Checks list."""
+        from sheet2d.model import PROCESS_OPEN, process_open
+        from sheet2d.partdims import warnings as part_warnings
+        drawing = DrawingDocument.from_dict(self.doc)
+        said = ([PROCESS_OPEN] if process_open(drawing.properties) else []) + part_warnings(drawing)
+        return [t[:1].upper() + t[1:].replace(': ', '; ') for t in said]
+
     def _update_views(self):
         """Model changed: draw every view again from the model where it stands and find its notes again.
         One undo step, the old lines included."""
@@ -1639,7 +1649,7 @@ class Session(object):
         scene['model'] = self.step is not None
         scene['model_changed'] = self.model_changed()
         # the editor says a changed model in its own bar, with the button (ADR-197)
-        scene['model_checks'] = [c for c in self.model_checks() if c != MODEL_CHANGED]
+        scene['model_checks'] = [c for c in self.model_checks() if c != MODEL_CHANGED] + self.part_checks()
         from .sheetchecks import sheet_checks
         scene['sheet_checks'] = sheet_checks(self)
         scene['units'] = self.doc.get('properties', {}).get('units') or 'mm'

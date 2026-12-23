@@ -72,3 +72,23 @@ def test_a_dimension_on_a_hidden_line_is_listed_and_one_on_a_visible_line_is_not
     got = [c for c in Session(doc).scene()['sheet_checks'] if 'hidden line' in c['text']]
     assert [c['id'] for c in got] == ['edge', 'round']
     assert got[0]['text'] == 'Dimension 30.0 is on a hidden line: use a view that shows it'
+
+
+def test_a_part_drawing_lists_text_that_names_what_goes_in_a_feature():
+    """handbuilt-cad DRAWING-RULES 105, 106: a feature is named by its shape, never by the wire or part in it."""
+    from drawing_editor.sheetchecks import naming_words
+    from sheet2d.commands import execute
+    assert naming_words('Slot for the relay coil wires, ground lug') == ['RELAY', 'COIL', 'WIRES', 'GROUND', 'LUG']
+    assert naming_words('LONG SLOT, END A, positive stop, wireframe, neglect') == []
+    ses = _session([('v_front', 40, 120, 60, 40)])
+    sheet = ses.doc['sheets'][0]['id']
+    ses.doc = execute(ses.doc, 'add_note', {'text': 'CHECK BY FITTING THE MATING PART'})['document']
+    ses.doc = execute(ses.doc, 'place_dimension', {'sheet': sheet, 'id': 'd1', 'x1': 40, 'y1': 120, 'x2': 100, 'y2': 120,
+                                                 'offset': -8, 'orient': 'h', 'value': '60'})['document']
+    ses.doc = execute(ses.doc, 'set_dimension_text', {'sheet': sheet, 'id': 'd1', 'after': 'CABLE SLOT'})['document']
+    texts = [c['text'] for c in ses.scene()['sheet_checks']]
+    assert any(t.startswith('Note "CHECK BY FITTING') and 'says BY FITTING, MATING PART:' in t for t in texts)
+    hit = [c for c in ses.scene()['sheet_checks'] if 'CABLE' in c['text']]
+    assert len(hit) == 1 and hit[0]['id'] == 'd1' and hit[0]['text'].endswith('not by what goes in it')
+    ses.doc['bom'] = [{'key': 'k1', 'item': 1, 'qty': 1, 'pn': 'P-1', 'desc': 'CABLE CLAMP'}]      # an assembly may name them
+    assert not [c for c in ses.scene()['sheet_checks'] if 'says' in c['text']]

@@ -268,9 +268,14 @@ def _cmd_set_sheet_size(doc, args):
     if not size:
         raise ValueError('size is required')
     size_of(doc, size)
+    from .viewsheet import fit_sheet
+    problems = []
     for sheet in doc.sheets:
+        changed = (sheet.get('size') or 'B') != size
         sheet['size'] = size
-    return {'size': size, 'sheets': [s['id'] for s in doc.sheets]}
+        if changed:                             # the generated views take the new room (ADR-221)
+            problems += fit_sheet(doc, sheet.get('id'))
+    return {'size': size, 'sheets': [s['id'] for s in doc.sheets], 'problems': problems}
 
 
 def _cmd_set_projection(doc, args):
@@ -1929,15 +1934,16 @@ def _cmd_part_dimensions(doc, args):
     from .tapped import with_threads
     if args.get('id'):
         return partdims.edit(doc, args)
-    features, rounds = args.get('features'), args.get('rounds')
+    features, rounds, steps = args.get('features'), args.get('rounds'), args.get('steps')
     if args.get('step'):
         from vieweng.features3d import model_features
-        from vieweng.holes import round_faces_of
+        from vieweng.holes import round_faces_of, step_faces_of
         features = features or model_features(args['step'])
         rounds = rounds if rounds is not None else round_faces_of(args['step'])
+        steps = steps if steps is not None else step_faces_of(args['step'])
     if features is None:
         raise ValueError('step (the model) is required')
-    made = partdims.build(doc, with_threads(features, doc.properties), rounds, overall=bool(args.get('overall')))
+    made = partdims.build(doc, with_threads(features, doc.properties), rounds, overall=bool(args.get('overall')), steps=steps)
     return {'sheet': partdims.SHEET if made else None}
 
 
