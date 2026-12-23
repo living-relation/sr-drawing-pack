@@ -272,7 +272,7 @@
 - 2026-12-21 (cleanup): this repo's drawing work needs checks in Fusion on the work PC that wait for Fusion to be free there: the automatic update (ADR-159), the sheet metal read (ADR-158), SR Export's BOM rule (ADR-156), then STATE's Fusion-button test.
 - 2026-12-21 (F6a, Daniel): the doc control build list starts now, sparkCAD items first (built in the Internal Apps Platform repo). E8a (Daniel): one universal "Part" type, the process goes in the drawing notes, one shop-files question before Submit; being built, needs its own ADR.
 - 2026-12-21 (ADR-165): sharp detail views are still slow on big parts (part done 2026-12-22, ADR-175: FH-200 takes half the time; and ADR-189: the AOI's slowest still take about 20 s on the work PC, with no single slow step left). Mesh only the faces under the window (prototype 3.2 s) once the small-part, hardware and thread rules work on faces; [drawn in the background since 2026-12-22, ADR-176]. Re-time on an engineer PC.
-- 2026-12-21 (ADR-165): a detail of an exploded view does not show the explode lines inside its circle.
+- [closed 2026-12-23, ADR-236] 2026-12-21 (ADR-165): a detail of an exploded view does not show the explode lines inside its circle.
 - 2026-12-22 (ADR-173): Later: a way to start a drawing over from the model. A click now opens the existing drawing once somebody worked on it, so a full new layout needs the old file moved away first.
 - 2026-12-21 (release gate, Daniel): before the move to production, tell Daniel what this repo still needs from handbuilt-cad, so he picks: pull those pieces in here, or move a copy of handbuilt-cad along. Checked 2026-12-21:
   - Nothing an engineer runs needs it. The four add-ins, `tests/` and `tools/` import nothing from it. Already ported: title block, rev letters, log and markers, tolerance blocks, first-draft layout, part dimensions, hole callouts, sheet metal, weldments, printed-part rows.
@@ -282,9 +282,9 @@
   - Pick: pull in the first three (rules text, lock script, skill), leave the rest.
 - [closed 2026-12-22, ADR-182] 2026-12-22 (Later): a balloon's leader can cross its view's SCALE text (live tube frame, item 5). The balloon keeps clear of the text, its leader does not.
 - 2026-12-22 (Later): tolerance blocks for routed sheet, molded parts, soft goods and cables. They print the machined block today; they need a cited standard or Daniel's numbers, and start in handbuilt-cad.
-- [closed 2026-12-23, already so since ADR-218: the text sits 1 mm clear of its line at every length tried] 2026-12-22 (Later): the text of a short vertical dimension (.250 on a thin plate, sheet 1) sits on its own dimension line.
-- 2026-12-22 (ADR-172, Later): a cosmetic tapped hole has its callout but no thread symbol (the thin 3/4 circle) in the views; a cut one has it.
-- 2026-12-22 (ADR-172, Later): the end view of a hole with a cut (modeled) thread shows a stray piece of arc below the hole.
+- [closed 2026-12-23: gone since ADR-218; a value too long for its line sits 1 mm past the line end, checked on a 5 mm vertical size] 2026-12-22 (Later): the text of a short vertical dimension (.250 on a thin plate, sheet 1) sits on its own dimension line.
+- [closed 2026-12-23, ADR-235] 2026-12-22 (ADR-172, Later): a cosmetic tapped hole has its callout but no thread symbol (the thin 3/4 circle) in the views; a cut one has it.
+- [closed 2026-12-23, ADR-235] 2026-12-22 (ADR-172, Later): the end view of a hole with a cut (modeled) thread shows a stray piece of arc below the hole.
 - 2026-12-22 (Later): handbuilt-cad 0082 (rule 13c) can put an assembly's front, top and right size views on the first BOM sheet, larger, leaving sheet 1 to the trimetric. Optional there, off by default; copy the option here.
 - 2026-12-22 (Later, ADR-174): a design whose only content is one imported STEP part is an assembly holding one part (ASY + PRT number, assembly drawing). Treat it as the one part it is; the design's own file is then the part.
 - 2026-12-22 (Next, ADR-217): after the IAP old-numbers change is on staging, click SR Drawing on a made-up part named by an old number and check sparkCAD finds it by that number.
@@ -296,7 +296,7 @@
 - 2026-12-22 (Later, for handbuilt-cad): a balloon with a three-digit item number is larger than the rest.
 - [closed 2026-12-22, ADR-221] 2026-12-22 (Next, handbuilt-cad 0085): hole tables get a SIZE column with each hole's full callout (rule 52). Here the sizes print under the table; widen the table and its layout.
 - 2026-12-22 (Later, ADR-201): on sheet 1 the BOM fills the space from the border to the tolerance block, so a rev triangle for a BOM row goes above the table, not beside its row.
-- 2026-12-22 (Later, ADR-201): SR BOM still calls a material not chosen when it matches the whole design's; use the SR Drawing rule (Fusion's default, unless picked).
+- [closed 2026-12-23: SR BOM uses the SR Drawing rule] 2026-12-22 (Later, ADR-201): SR BOM still calls a material not chosen when it matches the whole design's; use the SR Drawing rule (Fusion's default, unless picked).
 - 2026-12-22 (Later): a template page in sparkCAD for app admins: one approved format per sheet size, served by the vault to every PC. It replaces the format files on each PC and the developer-only title block page.
 - [closed 2026-12-22, ADR-221] 2026-12-22 (Later): a sheet size picker in the SR Drawing editor. The sizes exist, there is no control for them.
 - [closed 2026-12-23, ADR-238: no two touch, and AOI sheet 1 has no balloons now] 2026-12-22 (Later, ADR-205): on a crowded exploded sheet two balloons can touch (AOI power supply, items 122 and 131; Checks lists it), and the trimetric's own caption on AOI sheet 1 can sit on a balloon.
@@ -325,4 +325,5 @@
 - 2026-12-23 (Later, ADR-227): the slanted-radius check reads cylinders only; a blend that is not a cylinder (a variable fillet, a rolled edge) is not counted. An assembly with no exploded view keeps its balloons on the assembled 3D view.
 - [built 2026-12-23, ADR-231] 2026-12-23 (Later, ADR-228): an exploded view larger than a newly chosen smaller sheet keeps its scale and runs over the border; step its scale down and centre it, as the generated views do.
 - 2026-12-23 (ADR-232, Later): flag a part counted as purchased whose hub file sits outside the hub's purchased-parts folder; and, after a look in Fusion, one that was modelled feature by feature there.
+- 2026-12-23 (ADR-235, Later): a through hole with a part-length marked thread gets no thread symbol, because Fusion's list does not say which side the thread starts from. Read the start side in the add-in.
 - 2026-12-23 (ADR-238): Later: on the AOI's fullest exploded sheet (35 balloons) one or two leaders still run through another balloon or cross. No two balloons touch on its 10 sheets.

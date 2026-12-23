@@ -1,0 +1,159 @@
+"""ADR-235: a tapped hole that is only marked in Fusion gets the thread symbol, and a cut thread that runs out through its
+hole's mouth gets it too, without the scrap of arc it left there."""
+import math
+import os
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from sheet2d import tapsymbol  # noqa: E402
+from sheet2d.commands import execute  # noqa: E402
+from sheet2d.model import DrawingDocument  # noqa: E402
+from sheet2d.render import render_sheets  # noqa: E402
+
+needs_screen = pytest.mark.skipif(not os.environ.get('DISPLAY') and os.name != 'nt', reason='needs a screen (xvfb-run)')
+
+TOP = ((0, 0, 1), (1, 0, 0), (0, 1, 0))
+BOTTOM = ((0, 0, -1), (-1, 0, 0), (0, 1, 0))
+FRONT = ((0, -1, 0), (1, 0, 0), (0, 0, 1))
+M6 = {'dia': 5.0, 'major': 6.0, 'designation': 'M6x1', 'class': '6H', 'drill': 5.0}
+
+
+def _tap(length=None, a=(10, 10, 5), b=(10, 10, 20)):
+    return dict(M6, a=list(a), b=list(b), length=length)
+
+
+def _props(tap, mouth=None):
+    return {'tapped': [tap], 'tapped_open': [mouth] if mouth else []}
+
+
+def _rim(x=10.0, r=2.5, **more):
+    return dict({'kind': 'circle', 'style': 'vis', 'c': (x, 10.0), 'r': r}, **more)
+
+
+def _walls(style, z0=5.0, z1=20.0):
+    return [{'kind': 'poly', 'style': style, 'pts': [(x, z0), (x, z1)]} for x in (7.5, 12.5)]
+
+
+def test_the_end_view_gets_a_thin_three_quarter_circle_open_at_the_upper_right():
+    line, = tapsymbol.symbols({'lines': [_rim()]}, TOP, _props(_tap()))
+    assert (line['kind'], line['style'], line['r'], line['c']) == ('arc', 'thr', 3.0, (10, 10))
+    assert line['a1'] - line['a0'] == pytest.approx(1.5 * math.pi) and line['a0'] == pytest.approx(math.pi / 2)
+
+
+def test_no_symbol_where_the_rim_is_hidden_or_partly_hidden():
+    assert tapsymbol.symbols({'lines': [_rim(style='hid')]}, TOP, _props(_tap())) == []
+    half = {'kind': 'arc', 'style': 'vis', 'c': (10.0, 10.0), 'r': 2.5, 'a0': 0.0, 'a1': math.pi}
+    line, = tapsymbol.symbols({'lines': [half]}, TOP, _props(_tap()))
+    assert (line['a0'], line['a1']) == (pytest.approx(math.pi / 2), pytest.approx(math.pi))
+
+
+def test_a_short_thread_shows_only_from_its_own_side_and_is_never_guessed():
+    tap = _tap(8.0, a=(10, 10, 0))      # a through bore with 8 of 20 mm threaded
+    geom = {'lines': [_rim()]}
+    below = {'lines': [_rim(x=-10.0)]}
+    assert tapsymbol.symbols(geom, TOP, _props(tap)) == []
+    assert len(tapsymbol.symbols(geom, TOP, _props(tap, [10, 10, 20]))) == 1
+    assert tapsymbol.symbols(below, BOTTOM, _props(tap, [10, 10, 20])) == []
+    assert len(tapsymbol.symbols(below, BOTTOM, _props(tap, [10, 10, 0]))) == 1
+
+
+def test_a_section_gets_thin_lines_and_a_thick_end_where_the_thread_stops():
+    geom = {'lines': _walls('vis'), 'hatch': [{'part': 0, 'loops': []}]}
+    lines = tapsymbol.symbols(geom, FRONT, _props(_tap(10.0), [10, 10, 20]))
+    thin = sorted(line['pts'] for line in lines if line['style'] == 'thr')
+    assert [sorted(p) for p in thin] == [[(7.0, 10.0), (7.0, 20.0)], [(13.0, 10.0), (13.0, 20.0)]]
+    end, = [line['pts'] for line in lines if line['style'] == 'vis']
+    assert sorted(end) == [(7.0, 10.0), (13.0, 10.0)]
+    whole = tapsymbol.symbols(geom, FRONT, _props(_tap()))
+    assert [line['style'] for line in whole] == ['thr', 'thr']      # threaded to the bore's end: no end line
+
+
+def test_walls_that_are_part_of_a_longer_outline_count():
+    outline = {'kind': 'poly', 'style': 'vis', 'closed': True,
+               'pts': [(7.5, 20.0), (0.0, 20.0), (0.0, 0.0), (20.0, 0.0), (20.0, 20.0), (12.5, 20.0), (12.5, 5.0), (7.5, 5.0)]}
+    lines = tapsymbol.symbols({'lines': [outline], 'hatch': [1]}, FRONT, _props(_tap()))
+    assert len(lines) == 2
+
+
+def test_hidden_walls_get_dashed_lines_and_a_view_without_them_gets_none():
+    lines = tapsymbol.symbols({'lines': _walls('hid')}, FRONT, _props(_tap()))
+    assert [line['style'] for line in lines] == ['hid', 'hid']
+    assert tapsymbol.symbols({'lines': []}, FRONT, _props(_tap())) == []
+
+
+def test_no_second_symbol_beside_a_cut_thread_a_chamfer_or_at_a_tiny_scale():
+    cut = {'kind': 'poly', 'style': 'thr', 'thread': 0, 'pts': [(10.0, 13.0), (7.0, 10.0)]}
+    assert tapsymbol.symbols({'lines': [_rim(), cut]}, TOP, _props(_tap())) == []
+    assert tapsymbol.symbols({'lines': [_rim(), _rim(r=3.1)]}, TOP, _props(_tap())) == []
+    assert tapsymbol.symbols({'lines': [_rim()]}, TOP, _props(_tap()), scale=0.2) == []
+    assert tapsymbol.symbols({'lines': [_rim()]}, TOP, {}) == []
+
+
+def test_the_mouth_of_a_blind_hole_comes_from_the_model_and_a_through_hole_has_none():
+    hole = {'dia': 5.0, 'center': (10, 10, 20), 'dir': (0, 0, -1), 'depth': 15.0, 'through': False}
+    features = {'holes': [hole], 'bores': [((10, 10, 20), (10, 10, 5))]}
+    props = {'tapped': [_tap(10.0)]}
+    tapsymbol.mark_open(props, features)
+    assert props['tapped_open'] == [[10, 10, 20]]
+    tapsymbol.mark_open(props, dict(features, holes=[dict(hole, through=True)]))
+    assert props['tapped_open'] == []
+
+
+def _plate(path):
+    """An 80 x 50 x 20 plate: a through bore, and one blind from the top, 15 deep."""
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+
+    import thread_parts as tp
+    shape = BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), gp_Pnt(80, 50, 20)).Shape()
+    for x, z in ((15, -1), (55, 5)):
+        bore = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(x, 25, z), gp_Dir(0, 0, 1)), 2.5, 30.0).Shape()
+        shape = BRepAlgoAPI_Cut(shape, bore).Shape()
+    tp.write_step(path, [(shape, 'plate')])
+
+
+@needs_screen
+def test_a_drawing_prints_the_symbol_and_keeps_it_after_a_command(tmp_path):
+    pytest.importorskip('OCP')
+    pytest.importorskip('vtk')
+    from sheet2d.viewsheet import build_step_sheet, clear_view_geometry, view_geometry
+    from vieweng.features3d import model_features
+    clear_view_geometry()
+    step = str(tmp_path / 'plate.step')
+    _plate(step)
+    doc, _r = build_step_sheet(step, 'PLATE', key='tapsym', mode='exact', small_pct=0)
+    plain = render_sheets(DrawingDocument.from_dict(doc))[0]
+    doc['properties']['tapped'] = [_tap(None, (15, 25, 0), (15, 25, 20)), _tap(10.0, (55, 25, 5), (55, 25, 20))]
+    tapsymbol.mark_open(doc['properties'], model_features(step))
+    assert doc['properties']['tapped_open'] == [[55, 25, 20]]
+    doc = execute(doc, 'set_view_preset', {'preset': 'high'})['document']
+    assert doc['properties']['tapped_open'] == [[55, 25, 20]]
+    marked = render_sheets(DrawingDocument.from_dict(doc))[0]
+    top = next(e for e in doc['sheets'][0]['elements'] if e.get('type') == 'view' and 'top' in e['geom'])
+    drawn = view_geometry(top['geom'])['_tapsymbols'][1]
+    assert [(line['kind'], line['r']) for line in drawn] == [('arc', 3.0)] * 2
+    assert len(marked.items) > len(plain.items)
+    others = [e for e in doc['sheets'][0]['elements'] if e.get('type') == 'view' and e is not top]
+    assert others and all(not (view_geometry(e['geom']).get('_tapsymbols') or [0, []])[1] for e in others)
+
+
+@needs_screen
+def test_a_cut_thread_that_runs_out_at_the_mouth_gets_the_symbol_and_leaves_no_scrap(tmp_path):
+    pytest.importorskip('OCP')
+    pytest.importorskip('vtk')
+    import thread_parts as tp
+    from sheet2d.viewsheet import build_step_sheet, clear_view_geometry, view_geometry
+    clear_view_geometry()
+    step = str(tmp_path / 'block.step')
+    tp.write_step(step, [(tp.mouth_tapped_block(), 'tapped block')])
+    doc, _r = build_step_sheet(step, 'BLOCK', key='mouth', mode='exact', small_pct=0)
+    top = next(e for e in doc['sheets'][0]['elements'] if e.get('type') == 'view' and 'top' in e['geom'])
+    lines = view_geometry(top['geom'])['lines']
+    assert [line['kind'] for line in lines if line['style'] == 'vis'] == ['circle', 'poly']     # the bore and the block
+    arc = [line for line in lines if line.get('thread_part') == 'arc']
+    turned = sum(math.dist(a, b) for line in arc for a, b in zip(line['pts'], line['pts'][1:])) / 3.0
+    assert turned == pytest.approx(1.5 * math.pi, abs=0.1)

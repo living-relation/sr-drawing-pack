@@ -157,7 +157,7 @@ COMMAND_DOCS = {
 }
 COMMAND_DOCS.update(_REV_DOCS)
 COMMAND_DOCS['sheet_metal'] = (
-    'Sheet metal part (ADR-158). Answer a question: key material, gauge, cut or mode, and value (null clears it). '
+    'Sheet metal part (ADR-158). Answer a question: key material, stock (sheet or bar), gauge, cut or mode, and value (null clears it). '
     'notes (part or flat), note and text reword a generated note (empty drops it, null restores it); no note adds one. '
     'facts: what the Fusion model says (fusion_read). Adds or refreshes the FLAT PATTERN sheet. Returns the questions, '
     'the answers and the model problems.')
@@ -1940,6 +1940,7 @@ def _cmd_part_dimensions(doc, args):
     """Make or refresh a part drawing's dimensions sheet from its model, or edit one ordinate (ADR-160)."""
     from . import partdims
     from .tapped import with_threads
+    from .tapsymbol import mark_open
     if args.get('id'):
         return partdims.edit(doc, args)
     features, rounds, steps = args.get('features'), args.get('rounds'), args.get('steps')
@@ -1951,6 +1952,7 @@ def _cmd_part_dimensions(doc, args):
         steps = steps if steps is not None else step_faces_of(args['step'])
     if features is None:
         raise ValueError('step (the model) is required')
+    mark_open(doc.properties, features)
     made = partdims.build(doc, with_threads(features, doc.properties), rounds, overall=bool(args.get('overall')), steps=steps)
     return {'sheet': partdims.SHEET if made else None}
 

@@ -389,10 +389,10 @@ def test_tolerance_that_does_not_fit_warns():
     assert any('tolerance text' in w for w in warnings)
 
 
-def test_balloon_leader_has_no_arrow_and_number_is_bold():
+def test_balloon_leader_ends_in_one_arrowhead_and_number_is_bold():        # ADR-239
     sh = D.Sheet()
     D.draw_balloon(sh, 20, 20, 50, 20, 12)
-    assert not any(it[0] == 'tri' for it in sh.items)
+    assert [it[1][0] for it in sh.items if it[0] == 'tri'] == [(50.0, 20.0)]
     circles = [it for it in sh.items if it[0] == 'pl' and len(it[1]) > 8]
     assert len(circles) == 1
     text = [it for it in sh.items if it[0] == 'tx'][0]

@@ -1834,7 +1834,7 @@ function saveToVault() {
 }
 
 // ---- Sheet metal (ADR-158): what the model does not say is asked once, one question at a time ----
-var SM_NAMES = {material: 'Material', gauge: 'Thickness', cut: 'Cut by', mode: 'Model problems'};
+var SM_NAMES = {material: 'Material', stock: 'Cut from', gauge: 'Thickness', cut: 'Cut by', mode: 'Model problems'};
 var smAsked = {};   // questions already shown for this drawing: "Later" is not asked again until the button
 
 function smQuestion(key) {

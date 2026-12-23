@@ -4284,7 +4284,6 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_vault_material.py`, `tests/test_missing_material.py`.
 - Reopen if: engineers want to pick another material in that window, or Fusion's material names differ between PCs.
 
-
 ## ADR-231: After a sheet size change, a lone view too large for the sheet steps its scale down and is centred (2026-12-23; amends ADR-228)
 - Status: accepted. The BACKLOG item left by ADR-228.
 - Context: an exploded view sits on a sheet of its own, with no front, top and right views for `fit_sheet` to lay out. On
@@ -4299,6 +4298,19 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   tried in Fusion.
 - Tests: `tests/test_parts_list_up.py`. Pictures: `renders/2026-12-23-sheet-size/*-A-sheet2.png`.
 - Reopen if: Daniel wants the view to grow on a larger sheet.
+
+## ADR-233: Notes and the company row already follow handbuilt-cad's newest template (2026-12-23, Claude Code; continues ADR-204, ADR-222)
+- Context: handbuilt-cad's template c4785668d075 changed two rules. Rule 19: when an agent's note holds edge work (break, deburr, chamfer
+  all edges), only that sentence is left off, and the rest of the note stays. Rule 43: a project marked as the owner's personal one
+  prints no company logo.
+- Decision: no change to a sheet; both results are already so here, and a test holds each one.
+  - Notes: SR Drawing writes no edge note by itself, and what an engineer types prints word for word. It never takes a note or a part
+    of one off, so there is nothing to trim or list. handbuilt-cad needs the filter because an agent writes its notes.
+  - Personal project: put a name in the Customer field. The Spark logo goes off every sheet, and the name or their own picture prints
+    (ADR-204). There is no separate "personal" switch and no blank box: a second way to take the logo off would weaken the lock
+    Daniel asked for.
+- Tests: `tests/test_hb_notes_and_owner.py`.
+- Reopen if: an agent starts writing notes on SR Drawing sheets by itself, or Daniel wants a personal mark here.
 
 ## ADR-234: Checks says where a missing size goes, a new detail moves balloons out of its way, and a project's own naming words (2026-12-23; continues ADR-222, ADR-188)
 - Status: accepted. Three BACKLOG items; handbuilt-cad's rules 50b and 105 are copied, none is new.
@@ -4318,6 +4330,31 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_part_dimensions.py`, `tests/test_part_balloons.py`, `tests/test_sheet_checks.py`. Pictures:
   `renders/2026-12-23-missing-size/`.
 - Reopen if: engineers write depths in words the check does not know.
+
+## ADR-235: A tapped hole always shows the thread symbol (2026-12-23, Claude Code; continues ADR-114, ADR-172)
+- Context: a thread that is only marked in Fusion (cosmetic) is not in the STEP. Its hole had the right callout and no thread symbol. A cut
+  thread that runs out through its hole's mouth leaves a short arc there at the major diameter. The engine took that arc for a chamfer's
+  rim, so it left the symbol off and drew the arc as a stray line below the hole.
+- Decision:
+  - Marked threads: the symbol is added when the sheet is drawn (`sheet2d/tapsymbol.py`), from the drawing's own list of tapped holes and the
+    bore lines already in the view, in the cut thread's look (ADR-114). End view: a thin 3/4 circle at the major diameter, only where the rim
+    shows. Section: a thin line beside each wall over the thread's length, and a thick line across where the thread stops short of the bore.
+    Hidden lines visible: the same lines, dashed. Details show it too. A saved drawing gets it without its model.
+  - A thread shorter than its bore starts at the hole's mouth. The mouths of blind holes are kept in the drawing (`tapped_open`), read from the
+    model with the holes. For a through hole Fusion's list does not say which side the thread starts from, so no symbol is drawn: never guessed.
+  - Cut threads: a round edge counts as a rim only when its pieces go half way round or more, and in the end view the run-out's scraps at
+    the mouth are dropped.
+- Limits: no symbol for a marked thread in a slanted or exploded view, in wireframe side views, or in a drawing saved before this until its
+  holes are read again (blind, partly threaded holes only). Tried on made-up solids in the cloud, not on a part cut by Fusion itself.
+- Tests: `tests/test_tapsymbol.py`.
+- Reopen if: Fusion's thread start is read for through holes, or Daniel wants the symbol in 3D-look views.
+
+## ADR-236: A detail of an exploded view shows its explode lines (2026-12-23, Claude Code; continues ADR-123, ADR-165)
+- Context: a detail view on an exploded view drew the parts and left out the thin lines that show where each part goes.
+- Decision: the detail draws the part of the exploded view's own explode lines that falls inside its boundary, smart and hand-drawn. They
+  are read from the exploded view when the sheet is drawn, so a change of its line mode shows in the detail at once, with no redraw.
+- Tests: `tests/test_exploded_views.py`.
+- Reopen if: an engineer wants the lines off in a detail and on in its parent.
 
 ## ADR-237: A graphics window that does not open is an error, never a wrong view (2026-12-23)
 - Status: accepted. Found when one engine test failed only beside other jobs.
@@ -4340,6 +4377,26 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: a second pass over the balloon layout. It cleared one of the AOI's leaders and none in 60 made-up layouts.
 - Tests: `tests/test_bom_numbers.py`, `tests/test_sheet_checks.py`. Not tried in Fusion.
 
+## ADR-239: One arrowhead on every leader, and parts bent from flat bar (2026-12-23, Claude Code; continues ADR-158, ADR-218, ADR-233)
+- Context: handbuilt-cad's template 6843275e4e5d. Rule 108: every annotation leader ends in one small filled arrowhead (the owner,
+  2026-12-22: "Mostly it's the item number balloons missing it"). Rules 58, 75 to 78, 81, 83, 85: a part bent from flat bar, copper
+  C110 included, gets the sheet metal drawing.
+- Decision:
+  - Leaders: item balloons, note flags, text notes, hole, chamfer and radius callouts, problem flags and weld symbols are all drawn by
+    `canvas.leader`, whose tip is a filled arrowhead 3.0 mm long and 1.0 mm wide. The dot for a note on a face is gone. The arrowhead was
+    2.0 mm wide here by mistake; dimension lines and the grain arrow follow the corrected size. Not leaders, unchanged: section arrows,
+    explode lines, a detail's circle, the hole table's origin.
+  - Flat bar: MATERIAL prints thickness x width and metal, then `FLAT BAR` and the bar's own standard. No gauge, stock tolerance or
+    sheet-size check. The width is the blank's size along its bend lines. The grain runs along the bar.
+  - Copper C110: thickness, inside radius and K come from the model. Another copper grade is asked about, never taken for C110.
+  - Bar or sheet: a sawn blank is bar; copper, and any machined blank, shows the choice; a thickness that is no standard sheet size offers
+    "It is flat bar". Steel cut from sheet is asked nothing new. A metal with no bar standard on file prints none, and Checks says so.
+  - Cut by: sawn or machined are added and take the machined rows. The choices no longer print a tolerance beside each process: those
+    were old shop values that the block stopped using with ADR-218. "How is this part made?" also offers sawn and drilled.
+- Limits: tried on made-up parts in the cloud, not on a bar from Fusion.
+- Tests: `tests/test_leader_arrows.py`, `tests/test_sheet_metal.py`.
+- Reopen if: engineers cut parts from bar wider than the blank and want that width printed.
+
 ## ADR-240: Checks names a step too small to read, and the detail it needs (2026-12-23; from handbuilt-cad DRAWING-RULES 48)
 - Status: accepted. A BACKLOG item (ADR-160). ADR-239 is PR 299's.
 - Context: a 1.5 mm lip at 1:2 is two lines 0.75 mm apart. handbuilt-cad's rule gives such a feature a detail. Here the
@@ -4350,3 +4407,16 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   beside a Dimensions sheet, because the sizes are not there.
 - Limits: flat faces along X, Y or Z only; snap features (rule 47), small holes and small radii are not looked at.
 - Code: `SRDrawing/sheet2d/smallsteps.py`. Tests: `tests/test_small_steps.py`. Browser only, not tried in Fusion.
+
+## ADR-241: Title block text stays inside its own box (2026-12-23, Claude Code; continues ADR-155, ADR-239)
+- Context: handbuilt-cad's template 0a5920504194 (DRAWING-RULES 13a, 43, 98). Our values were already measured with the drawing's own font and
+  sat under their labels, but shrinking stopped at 1.5 mm, so a very long value still left its box, and two lines of MATERIAL had no height limit.
+- Decision:
+  - A value shrinks exactly as much as it needs to keep 1 mm clear of each side; there is no smallest size.
+  - Two lines of MATERIAL also fit the box's height, and move clear of the label when the top line is long enough to reach it.
+  - The strip on sheet 2 and on: SCALE is 24 mm wide (was 18), taken from the first box, so `AS SHOWN` prints near the standard size.
+  - Checks lists a label wider than its box and a value with no room under its label. Only a format someone changed can do this.
+- Also handbuilt-cad c6427574d3c5 (rule 86, wording only): a slit too narrow for a bend relief is named as a slit with its width, and a
+  hole near the end of a slit or notch says inside corner, not edge. No limit changed.
+- Tests: `tests/test_title_template.py` (every sheet size, first and later sheets), `tests/test_sheet_metal.py`.
+- Reopen if: a value prints too small to read; the text itself should then be shorter.

@@ -336,7 +336,8 @@ def _problem_box(sh, c, number, tip=None):
     """A problem's number in a square: the one shape no other annotation uses (ADR-154)."""
     r = 2.6
     if tip is not None:
-        sh.line(tip, (c[0] - r, c[1] - r), 'dim')
+        from .canvas import leader
+        leader(sh, [tip, (c[0] - r, c[1] - r)])
     sh.pl([(c[0] - r, c[1] - r), (c[0] + r, c[1] - r), (c[0] + r, c[1] + r), (c[0] - r, c[1] + r)], 'vis', closed=True)
     sh.txt(c[0], c[1], str(number), h=2.6, bold=True)
 
@@ -487,7 +488,9 @@ def _column(sh, st):
 
 def grain_axis(st):
     """'x' or 'y': the rolling direction that runs across most of the bend length (rule 85). None with no bends, or
-    as much bend length one way as the other: then none is shown rather than a guess."""
+    as much bend length one way as the other: then none is shown rather than a guess. A bar's is known: its length."""
+    if st['row'] and st['row'].get('bar'):
+        return st['row']['along']
     up = sum(b['length'] for b in st['bends'] if b['upright'])
     flat = sum(b['length'] for b in st['bends'] if not b['upright'])
     return None if abs(up - flat) < 0.01 * max(up, flat, 1.0) else 'x' if up > flat else 'y'

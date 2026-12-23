@@ -27,6 +27,22 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-23 · ADR-239, ADR-241 · leader arrowheads, flat bar, title strip
+- Folder: `2026-12-23-leaders-flat-bar/`
+- Input: FH-200; the SM-101 sample without its bend reliefs; a made-up copper bus bar 3 x 15 x 120 mm. Cloud, before = the code before ADR-239.
+- Result: balloons and problem flags end in the small arrowhead; the bus bar prints its size and bar standard, and its flat pattern reads
+  120.0 at the round end's real edge. `AS SHOWN` prints near the standard size in the strip's wider SCALE box.
+
+## 2026-12-23 · made-up tapped plate and tapped block · thread symbol (ADR-235)
+- Folder: `2026-12-23-tapped-symbol/` (before and after). Cloud, XQ exact, `visible` and `hidden_dashed`, third angle, size B, 2:1 and 3:1.
+- Plate with four M6 bores marked as Fusion lists them: through; blind from the top, thread 10 of 15; blind from below; through with an 8 mm
+  thread of unknown side. Top view: symbol on the first two only. Section: on the first three, thick end line at 10 mm. Details match.
+- Block with a cut thread that runs out at the mouth: stray arc gone, 3/4 circle drawn.
+- FH-201, FH-200, AOI, four views each, line by line against the code before: only the AOI front differs. 5 lines became 3: run-out
+  scraps of a cut thread behind a vent slot are gone.
+- Not run: a part cut or marked in Fusion itself.
+- Same folder, `exploded-detail-before-after.png`: a three-box assembly exploded, with a detail of it. The detail now shows the explode line (ADR-236).
+
 ## 2026-12-23: steps too small to read (ADR-240), AOI balloons (ADR-238)
 - 2026-12-23, ADR-240 and 238, Claude Code in the cloud (browser only). LIP-101 (made-up 300 x 180 x 40 base with a 1.5 mm
   lip), exact lines, mm, Dimensions sheet at 1:2: Checks names the step; a 4:1 detail clears the line. WEDGE-101 and FH-201:
