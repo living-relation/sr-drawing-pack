@@ -452,7 +452,7 @@ def balloon_radius(number):
 
 
 def draw_balloon(sh, x, y, ax, ay, number, r=None):
-    """Circled item number. The leader ends on the part: no arrowhead and no dot."""
+    """Circled item number; its leader ends in the one arrowhead on the part."""
     label = str(number)
     h = BALLOON_TEXT_H
     if r is None:
@@ -462,7 +462,7 @@ def draw_balloon(sh, x, y, ax, ay, number, r=None):
     dx, dy = ax - x, ay - y
     dist = math.hypot(dx, dy)
     if dist > r:
-        sh.line((x + dx / dist * r, y + dy / dist * r), (ax, ay), 'dim')
+        leader(sh, [(ax, ay), (x + dx / dist * r, y + dy / dist * r)])
 
 
 NOTE_FLAG_H = 6.0          # flag height, mm on paper
@@ -497,7 +497,7 @@ def draw_note_flag(sh, x, y, ax, ay, number):
     sh.txt(centre[0], centre[1] - 0.2, str(number), h=NOTE_FLAG_TEXT_H, bold=True)
     if math.hypot(ax - tip[0], ay - tip[1]) > 0.5 and not (min(p[0] for p in pts) <= ax <= max(p[0] for p in pts)
                                                              and min(p[1] for p in pts) <= ay <= max(p[1] for p in pts)):
-        sh.line(tip, (ax, ay), 'dim')
+        leader(sh, [(ax, ay), tip])
 
 
 VIEW_CAPTION_H = 3.4
@@ -542,8 +542,8 @@ def draw_out_of_date(sh, el, caption, text):
         yy -= hh * 1.6
 
 
-ARROW_L = 3.0
-ARROW_W = 1.0
+ARROW_L = 3.0       # the one arrowhead, length x width: dimension lines and every annotation leader (ADR-239,
+ARROW_W = 1.0       # handbuilt-cad DRAWING-RULES 108, `dwg.ARROW_L`, `dwg.ARROW_W`)
 DIM_TEXT_H = 2.5
 DIM_GAP = 1.0       # an extension line starts this far from the edge it measures (handbuilt-cad `dwg.EXT_GAP`) ...
 DIM_EXT = 1.0       # ... and ends this far past the arrow (`dwg.EXT_OVER`)
@@ -553,8 +553,24 @@ DIM_TEXT_GAP = 1.0  # the dimension line stops this far before and after its val
 def _arrow(sh, tip, ux, uy):
     """Filled arrowhead with its tip at `tip`, pointing along (ux, uy)."""
     bx, by = tip[0] - ux * ARROW_L, tip[1] - uy * ARROW_L
-    px, py = -uy * ARROW_W, ux * ARROW_W
+    px, py = -uy * ARROW_W / 2.0, ux * ARROW_W / 2.0
     sh.tri([tip, (bx + px, by + py), (bx - px, by - py)])
+
+
+def leader(sh, pts):
+    """An annotation leader from its tip pts[0], on what it names, back to the annotation. The tip always gets the
+    one filled arrowhead along the first leg, inside a face too: never a dot, a ring or a bare end (ADR-239,
+    handbuilt-cad `Sheet.leader`). Every kind of leader is drawn here, so a new one gets the arrowhead as well."""
+    tip = pts[0]
+    back = next((p for p in pts[1:] if math.hypot(p[0] - tip[0], p[1] - tip[1]) > 1e-6), None)
+    if back is None:
+        return
+    if len(pts) == 2:
+        sh.line(pts[1], tip, 'dim')
+    else:
+        sh.pl(list(reversed(pts)), 'dim')
+    d = math.hypot(tip[0] - back[0], tip[1] - back[1])
+    _arrow(sh, tip, (tip[0] - back[0]) / d, (tip[1] - back[1]) / d)
 
 
 def dim_text_size(text):
@@ -689,8 +705,7 @@ def draw_hole_callout(sh, el, lines):
     dx, dy = ax - x, ay - y
     d = math.hypot(dx, dy)
     if d > 0.5:
-        sh.line((x, y), (ax, ay), 'dim')
-        _arrow(sh, (ax, ay), dx / d, dy / d)
+        leader(sh, [(ax, ay), (x, y)])
 
 
 def draw_radial_dimension(sh, el, text, basic=None):
@@ -708,8 +723,7 @@ def draw_radial_dimension(sh, el, text, basic=None):
         _arrow(sh, rim, ux, uy)
     else:
         # A diameter on a leader: the arrow on the rim, pointing at the centre.
-        sh.line(rim, (tx, ty), 'dim')
-        _arrow(sh, rim, -ux, -uy)
+        leader(sh, [rim, (tx, ty)])
     _shelf_text(sh, tx, ty, text, ux >= 0)
     if basic:
         x0, x1, w = _boxed_part(text, basic)
@@ -793,8 +807,7 @@ def draw_leader_note(sh, el, text):
     dx, dy = ax - tx, ay - ty
     d = math.hypot(dx, dy)
     if d > 0.5:
-        sh.line((tx, ty), (ax, ay), 'dim')
-        _arrow(sh, (ax, ay), dx / d, dy / d)
+        leader(sh, [(ax, ay), (tx, ty)])
     _shelf_text(sh, tx, ty, text, tx >= ax)
 
 

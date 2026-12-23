@@ -241,8 +241,10 @@ def merge_tangent_lines(lines, scale):
     return out
 
 
-def draw_view_lines(sh, el, geom, scale, caption=None, min_mm=MIN_LINE_MM, small_mm=SMALL_FEATURE_MM):
-    """The view's visible lines, centred in its frame at `scale`, then its caption.
+def draw_view_lines(sh, el, geom, scale, caption=None, min_mm=MIN_LINE_MM, small_mm=SMALL_FEATURE_MM, extra=(),
+                    trails=()):
+    """The view's visible lines, centred in its frame at `scale`, then its caption. extra: lines added as they are
+    (sheet2d.tapsymbol). trails: explode lines (sheet2d.exploded.view_trails).
 
     Small features are thinned first (thin_small_features). Returns the number
     of lines left out."""
@@ -271,6 +273,8 @@ def draw_view_lines(sh, el, geom, scale, caption=None, min_mm=MIN_LINE_MM, small
                 from .detail import clip_lines
                 cache[hkey] = [dict(line, hatch=True) for line in clip_lines(cache[hkey], geom['clip'])]
         lines = list(cache[hkey]) + list(lines)
+    if extra and not plain:
+        lines = list(lines) + list(extra)
     from sheet2d.engines.curves import arc_points, segments_for
     for line in lines:
         if line['style'] == 'bend':
@@ -291,11 +295,8 @@ def draw_view_lines(sh, el, geom, scale, caption=None, min_mm=MIN_LINE_MM, small
     if el.get('center_marks', True) and geom.get('name') in ORTHO_VIEWS + ('flat',) and not geom.get('hatch'):
         for (mu, mv), r, _arc in center_marks(lines, s):
             draw_center_mark(sh, cx + (mu - uc) * s, cy + (mv - vc) * s, r * s)
-    if el.get('kind') == 'exploded':
-        # Explode lines (ADR-123): the smart lines of the view's line mode and the hand-drawn ones, thin chain.
-        from .exploded import trail_lines
-        for pts in trail_lines(el, geom):
-            sh.pl([(cx + (p[0] - uc) * s, cy + (p[1] - vc) * s) for p in pts], 'expl')
+    for pts in trails:      # explode lines (ADR-123): thin chain
+        sh.pl([(cx + (p[0] - uc) * s, cy + (p[1] - vc) * s) for p in pts], 'expl')
     yy = y - 2.0 - float(el.get('caption_drop') or 0.0)      # below its balloons, on a first exploded view (ADR-205)
     for i, text in enumerate(caption or []):
         hh = VIEW_CAPTION_H if i == 0 and not text.startswith('SCALE ') else VIEW_SUB_H

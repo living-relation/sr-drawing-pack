@@ -35,6 +35,7 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - Note flags: a numbered flag whose leader tip sits on a thing in a view; its number is a note on the same sheet
   (ADR-098).
 - No edge-break, torque or threadlocker note unless Daniel asks for one (edge breaks: DRAWING-RULES 19).
+  A note the engineer typed prints word for word (ADR-233).
 - DejaVu Sans fonts embedded as subsets. Text 3.0 mm; view and section labels 3.5 mm bold.
 
 ## Views
@@ -92,9 +93,13 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - Sheet metal part (ADR-158): gauge MATERIAL line, the simple tolerance block with its cut and the press brake (ADR-218), and a FLAT PATTERN sheet with ordinates,
   bend table and numbered problems. Material, thickness and cut process are asked, never assumed; a failing model is
   a marked draft or an as-modeled print, never a vault drawing.
+- Title block and strip text stays inside its own box, 1 mm clear each side, never over its label (ADR-241).
+- Flat bar (ADR-239): MATERIAL is thickness x width and metal, then `FLAT BAR` and the bar's own standard, never its sheet one;
+  no gauge or stock tolerance. Copper takes its radius and K from the model.
 - Weldment (ADR-161, ticked by the engineer): the BOM prints as a cut list with stock, length and cut angles read from the
   model, never typed; the simple tolerance block with the weldment values (ADR-218); ISO 2553 system B weld symbols with a size letter (`z`, `a` on mm
   drawings, `s`), on a weldment drawing only; weld notes and symbol key.
+- A tapped hole shows the thread symbol, cut or only marked in Fusion; a thread whose start side is unknown gets none (ADR-235).
 - Hole callouts in ISO syntax: through holes `THRU`, no depth; tapped holes thread plus tap drill; blind holes the real
   thread depth and the drill depth when deeper. Never invent a depth (ADR-034, DRAWING-RULES 21a). Thread and tap drill
   come from Fusion's own features, never from a bore's size; a tilted hole is flagged, not drawn (ADR-172).
@@ -105,6 +110,8 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - Every part has a BOM row with a Spark part number or at least a maker's number (Daniel 2026-12-23, ADR-227;
   `sheet2d.bomlink.numberless`). A row with neither is red in the editor, listed in Checks, and stops Save to vault.
 - A finished sub-assembly is one item and one balloon in its parent (ADR-034).
+- Every annotation leader ends in the one filled arrowhead, 3.0 x 1.0 mm, never a dot or a bare end; draw it with
+  `canvas.leader` (ADR-239, handbuilt-cad DRAWING-RULES 108).
 - Leaders end on a visible line of their own part, never cross linework where avoidable, never overlap.
 - Every leader (balloon, note flag, hole callout, text callout) snaps to an edge or vertex and stays attached to it.
   Plain text callouts may have a leader or none (ADR-099).
