@@ -334,6 +334,3 @@
 - [closed 2026-12-23: 38 more part words, UPRIGHT among them; a leader to an inner part of an assembled view has to cross its neighbours] 2026-12-23 (Later, second look in work Fusion): balloon 4's leader ran across part 2 on the made-up test assembly; one made part (the upright) got no suggested description while the others did.
 - [built 2026-12-23, ADR-247] 2026-12-23 (Later, second look in work Fusion): in a part's angled view the hole with a cut thread has a slightly doubled outline.
 - [built 2026-12-23, ADR-247] 2026-12-23 (Next, ADR-244): the bottom view on the Dimensions sheet measures from the back edge (38.0) while the top view measures the same hole from the front edge (12.0); a machinist can misread it. Measure both from the same edge.
-
-## Open questions
-- **O9 Publish drawing engine v0.2.2** (2026-12-23, go-live thread): the test server's install check refused v0.2.1, so it needs v0.2.2 to draw sheets like the editor. Publishing (tag `v0.2.2` on `e310b72`) makes a public GitHub release, hard to take back. Known fault in it: in assembly drawings a small hole with a cut thread (M6 at 1:2.5 or smaller) prints without its solid circle and center mark; v0.2.1 is worse there. a) ⭐ publish it, and delete the merged branch claude/engine-v022-release-1798013848 · b) wait for the next version, with that fault fixed · c) other (type your answer)
