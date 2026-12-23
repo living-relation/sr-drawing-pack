@@ -38,3 +38,22 @@ def test_the_depth_window_can_draw_a_tiny_picture():
     values = vtk.vtkFloatArray()
     win.GetZbufferData(0, 0, 31, 31, values)
     assert values.GetNumberOfTuples() == 32 * 32
+
+
+def test_a_graphics_window_that_did_not_open_is_an_error_not_a_wrong_view():
+    """ADR-237: VTK only logs it and hands back an empty depth picture."""
+    import pytest
+    from vieweng.window import _draw_depth
+
+    class Win(object):
+        def __init__(self, opened):
+            self.opened = opened
+
+        def Render(self):
+            pass
+
+        def GetInitialized(self):
+            return self.opened
+    _draw_depth(Win(True))
+    with pytest.raises(RuntimeError, match='did not open'):
+        _draw_depth(Win(False))

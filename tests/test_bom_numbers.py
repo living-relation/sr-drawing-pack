@@ -57,3 +57,15 @@ def test_the_printed_sheet_is_not_marked():
     from sheet2d.render import render_sheets
     text = repr(render_sheets(DrawingDocument.from_dict(_doc()))[0].items)
     assert 'NO PART NUMBER' not in text
+
+
+def test_many_rows_without_a_number_share_one_line():
+    """ADR-238: on the AOI enclosure, 160 such lines hid every other problem."""
+    from drawing_editor.sheetchecks import NUMBER_LINES, no_number
+    def lines(n):
+        doc = execute(None, 'add_sheet', {'id': 's1'})['document']
+        parts = [{'component_name': 'P%d' % i, 'description': 'P%d' % i, 'qty': 1} for i in range(n)]
+        return no_number(DrawingDocument.from_dict(execute(doc, 'load_bom_components', {'components': parts})['document']))
+    assert len(lines(NUMBER_LINES)) == NUMBER_LINES
+    one, = lines(20)
+    assert one['text'].startswith('20 BOM items have no part number (1, 2, 3, 4, 5, 6, 7, 8 and 12 more)') and one['bom_key']

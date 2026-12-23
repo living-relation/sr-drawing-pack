@@ -4205,6 +4205,18 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   for "who has what").
 - Tests: `tests/test_vault_strip.py`. Pictures with stand-in data: project files `renders/2026-12-22-sparkcad-strip/`.
 - Reopen if: the live trial shows the panel in the way, or Daniel wants a button to bring it back.
+## ADR-242: No engine release that a server would refuse (2026-12-23, Claude Code; continues ADR-115, ADR-123)
+- Found: today the IAP's install refuses v0.2.1, and v0.2.0 too. It compares the engine's explode planner copy with sparkCAD's own
+  planner files, and sparkCAD's `cad-model.ts` changed on 2026-12-21 (76 lines of old measuring helpers removed; the
+  planner never used them). Our container proof has no sparkCAD files, so it passed.
+- sparkCAD's files are the right ones (ADR-123: the copy is never edited here). The copy is rebuilt from IAP 871a774d:
+  same planner code, new file sums.
+- `tools/release/check_planner.py <IAP checkout>` does the server's comparison before a release and writes
+  `release/planner-check.json`. `build_engine.py` builds no release (a VERSION without `-dev`) unless that record is for
+  the same version and the same copy, so the tag's workflow stops before anything is published.
+- `build.sh` copies the files sparkCAD's 3D scene uses now, and writes the sums the same way on Windows. The 3D explode
+  window's own copy is not rebuilt here: it brings the viewer's new look, which needs a look first (BACKLOG).
+
 ## ADR-226: No part goes to the vault without a part number (2026-12-23, Daniel in words; continues ADR-064, ADR-195, ADR-202)
 - Context: Daniel: "Every part must have a part number and must be listed on bom. No exceptions. So a part number must never be
   blank. It must have spark part number, or mfr part number at least." Before this a Spark-made part with no number stopped
@@ -4272,14 +4284,69 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_vault_material.py`, `tests/test_missing_material.py`.
 - Reopen if: engineers want to pick another material in that window, or Fusion's material names differ between PCs.
 
-## ADR-242: No engine release that a server would refuse (2026-12-23, Claude Code; continues ADR-115, ADR-123)
-- Found: today the IAP's install refuses v0.2.1, and v0.2.0 too. It compares the engine's explode planner copy with sparkCAD's own
-  planner files, and sparkCAD's `cad-model.ts` changed on 2026-12-21 (76 lines of old measuring helpers removed; the
-  planner never used them). Our container proof has no sparkCAD files, so it passed.
-- sparkCAD's files are the right ones (ADR-123: the copy is never edited here). The copy is rebuilt from IAP 871a774d:
-  same planner code, new file sums.
-- `tools/release/check_planner.py <IAP checkout>` does the server's comparison before a release and writes
-  `release/planner-check.json`. `build_engine.py` builds no release (a VERSION without `-dev`) unless that record is for
-  the same version and the same copy, so the tag's workflow stops before anything is published.
-- `build.sh` copies the files sparkCAD's 3D scene uses now, and writes the sums the same way on Windows. The 3D explode
-  window's own copy is not rebuilt here: it brings the viewer's new look, which needs a look first (BACKLOG).
+
+## ADR-231: After a sheet size change, a lone view too large for the sheet steps its scale down and is centred (2026-12-23; amends ADR-228)
+- Status: accepted. The BACKLOG item left by ADR-228.
+- Context: an exploded view sits on a sheet of its own, with no front, top and right views for `fit_sheet` to lay out. On
+  a smaller sheet it kept its scale: FH-200's exploded view ran over the border and eight balloons with it.
+- Decision: in the editor, `set_sheet_size` is followed by `links.fit_lone_views`. On a sheet without the laid-out front,
+  top and right views, a free view (not a detail, not linked) larger than the room above the title block takes the
+  largest standard scale that fits; a sheet's only view is then centred in that room, others are pushed inside it.
+  Its balloons and notes follow it as they do any view move (ADR-135). A view that fits keeps its scale.
+- Alternatives: only list it in Checks (ten lines for one cause on FH-200); scale up as well on a larger sheet (the
+  generated views do not either, ADR-222).
+- Limits: the engine command alone (an agent calling `set_sheet_size` without the editor) does not do this step. Not
+  tried in Fusion.
+- Tests: `tests/test_parts_list_up.py`. Pictures: `renders/2026-12-23-sheet-size/*-A-sheet2.png`.
+- Reopen if: Daniel wants the view to grow on a larger sheet.
+
+## ADR-234: Checks says where a missing size goes, a new detail moves balloons out of its way, and a project's own naming words (2026-12-23; continues ADR-222, ADR-188)
+- Status: accepted. Three BACKLOG items; handbuilt-cad's rules 50b and 105 are copied, none is new.
+- Decision:
+  - **Missing size:** the line names the view that shows the face with a solid line (the Dimensions sheet's own views
+    first, then the longest line), and a click selects it. When no view does, it asks for a section or a detail.
+  - **A size in a note counts:** a distance with DEEP, THICK, THK, DP, HIGH or TALL behind it, in a note or in a
+    dimension's or callout's own text, clears the face that lies that far from a face with a size. A distance that fits
+    two open faces clears neither.
+  - **New detail:** a balloon bubble that the new circle or its letter lands on goes to the nearest free place; its leader
+    tip and part stay. Same undo step as the detail. With no free place it stays.
+  - **Naming words:** `local.toml` `[drawing]` takes `naming_words_add` and `naming_words_ok`, handbuilt-cad's names. The
+    names given to distances on the Dimensions sheet are now read too; a wrong type name skipped them.
+- Alternatives: a "given by a note" mark on each line (handbuilt-cad's `sizes_ok`): a new control, and a tick can be wrong
+  while the note is missing. Moving the detail's circle: the engineer drew it there.
+- Limits: `local.toml` is per PC, and there is no screen for it. Not tried in Fusion.
+- Tests: `tests/test_part_dimensions.py`, `tests/test_part_balloons.py`, `tests/test_sheet_checks.py`. Pictures:
+  `renders/2026-12-23-missing-size/`.
+- Reopen if: engineers write depths in words the check does not know.
+
+## ADR-237: A graphics window that does not open is an error, never a wrong view (2026-12-23)
+- Status: accepted. Found when one engine test failed only beside other jobs.
+- Context: when VTK cannot open its window it writes a log line and hands back an empty depth picture. The engine took
+  that as real: a block's solid outline came out dashed, with no message (40 of 180 windows in a stress run, all of
+  them the fallback window with no graphics).
+- Decision: after each depth picture the engine asks whether the window opened. If not, the view is not drawn and the
+  message says so.
+- Cause in the cloud: `xvfb` restarts its screen when the last window closes, and the next window can miss it. With
+  `-noreset`: 180 of 180 good. `AGENTS.md` has the command.
+- Limits: not seen on Windows, where it would take a graphics driver that refuses a window.
+- Tests: `tests/test_offscreen_window.py`.
+
+## ADR-238: Checks keeps many missing part numbers on one line and names balloons that touch (2026-12-23; continues ADR-227)
+- Status: accepted.
+- Context: on the AOI enclosure from a STEP file, about 160 "no part number" lines hid every other problem. One more line
+  said a balloon was on another one and printed an internal id; those circles did not touch, only the squares round them.
+- Decision: more than 6 BOM rows with no number share one line; a click finds the first. Each row stays red, and Save to
+  vault still stops (ADR-227). Two balloons are listed only when their circles overlap, by item number.
+- Rejected: a second pass over the balloon layout. It cleared one of the AOI's leaders and none in 60 made-up layouts.
+- Tests: `tests/test_bom_numbers.py`, `tests/test_sheet_checks.py`. Not tried in Fusion.
+
+## ADR-240: Checks names a step too small to read, and the detail it needs (2026-12-23; from handbuilt-cad DRAWING-RULES 48)
+- Status: accepted. A BACKLOG item (ADR-160). ADR-239 is PR 299's.
+- Context: a 1.5 mm lip at 1:2 is two lines 0.75 mm apart. handbuilt-cad's rule gives such a feature a detail. Here the
+  engine never adds a detail by itself, and nothing told the engineer that one was needed.
+- Decision: on a part drawing, Checks lists two neighbouring flat faces drawn under 1.0 mm apart in every view that can hold
+  their sizes, one line per view, with the step sizes and a scale that opens them to 3 mm. A click selects the view. The
+  line goes away once a detail, a section or a larger view shows the step. The overview views of sheet 1 do not count
+  beside a Dimensions sheet, because the sizes are not there.
+- Limits: flat faces along X, Y or Z only; snap features (rule 47), small holes and small radii are not looked at.
+- Code: `SRDrawing/sheet2d/smallsteps.py`. Tests: `tests/test_small_steps.py`. Browser only, not tried in Fusion.

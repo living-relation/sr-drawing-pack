@@ -257,3 +257,25 @@ def test_a_balloon_keeps_off_the_circle_that_marks_a_detail(boxes, tmp_path, mon
                               'detail': {'boundary': 'circle', 'cx': x, 'cy': y, 'r': r}})
     bx, by = bubble_spot(ses.step, doc, view, x, y)
     assert abs(((bx - x) ** 2 + (by - y) ** 2) ** 0.5 - r) >= 6.2
+
+
+def test_a_new_detail_moves_the_balloons_its_circle_lands_on(boxes, tmp_path, monkeypatch):
+    """BACKLOG 2026-12-22 (ADR-234): the circle goes where the engineer drew it, so the balloon makes room."""
+    from sheet2d.partpick import on_detail_mark
+    ses = _session(boxes, tmp_path, monkeypatch)
+    made = _made_section(ses, [(-5, 25), (85, 25)])
+    ids = []
+    for point in ((25, 25, 5), (60, 25, 5)):
+        x, y = _spot(ses, made['id'], point)
+        ids.append(ses.command('balloon_part', {'view': made['id'], 'x': x, 'y': y})['id'])
+    hit, far = dict(_balloon(ses, ids[0])), dict(_balloon(ses, ids[1]))
+    r = 5.0
+    det = ses.command('add_detail_view', {'parent': made['id'], 'cx': hit['x'] - r, 'cy': hit['y'], 'r': r, 'x': 300.0, 'y': 60.0})
+    assert det['balloons_moved'] == [ids[0]]
+    now = _balloon(ses, ids[0])
+    mark = [e for s in ses.doc['sheets'] for e in s['elements'] if e['id'] == det['id']]
+    assert on_detail_mark(mark, hit['x'], hit['y'], 5.2) and not on_detail_mark(mark, now['x'], now['y'], 5.2)
+    assert (now['ax'], now['ay'], now.get('link')) == (hit['ax'], hit['ay'], hit.get('link'))      # the same part
+    assert _balloon(ses, ids[1]) == far
+    ses.command('undo')                                                 # one step, with the detail
+    assert _balloon(ses, ids[0]) == hit

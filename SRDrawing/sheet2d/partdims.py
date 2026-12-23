@@ -921,7 +921,76 @@ def missing_sizes(doc, parts=None):
         return []
     for a in {s[0] for s in steps} - set(low):
         low[a] = min(c for b, c in steps if b == a)
-    return [(a, c, c - low[a]) for a, c in steps if not any(abs(c - q) <= STEP_TOL for q in cover[a])]
+    missing = [(a, c, c - low[a]) for a, c in steps if not any(abs(c - q) <= STEP_TOL for q in cover[a])]
+    return _not_noted(doc, missing, cover) if missing else []
+
+
+# a distance written in words: 5.0 DEEP, 2.00 IN THICK
+_NOTED = re.compile(r'(?<![A-Z0-9.])(\d*\.?\d+) ?(?:MM|IN\.?|")? (?:DEEP|DP|THICK|THK|HIGH|TALL)(?![A-Z])')
+
+
+def _not_noted(doc, missing, cover):
+    """`missing` without the faces a note gives: words such as POCKET 5.0 DEEP, where 5.0 is the distance from that face
+    to one that has its size (handbuilt-cad DRAWING-RULES 50b: a note may give a size). A distance that fits more than one
+    of the faces says which one of them to nobody, so those stay listed."""
+    noted = [float(t) for t in _NOTED.findall(_said(doc))]
+    units = shown_units(doc.properties)
+    fits = [[m for m in missing if any(abs(float(num(abs(m[1] - q), units)) - t) < 1e-6 for q in cover[m[0]])] for t in noted]
+    given = [f[0] for f in fits if len(f) == 1]
+    return [m for m in missing if m not in given]
+
+
+def shows_face(doc, axis, at):
+    """(sheet, view) with the longest solid straight line of the flat face at `at` mm along the model's X, Y or Z
+    (axis 0 | 1 | 2): the view to put its size in. The Dimensions sheet's own views come first. None: every view shows it
+    dashed or not at all."""
+    from .anchors import snap_index, view_place
+    best = None
+    for sheet in doc.sheets:
+        for el in sheet.get('elements') or []:
+            place = view_place(doc, sheet, el) if el.get('type') == 'view' else None
+            for k in (0, 1) if place is not None else ():
+                ax = _model_axis(place, k)
+                if ax is None or ax[0] != axis:
+                    continue
+                pos = at if ax[1] else -at
+                long = max([abs(e['b'][1 - k] - e['a'][1 - k]) for e in snap_index(place['geom']).edges if e['style'] == 'vis'
+                            and abs(e['a'][k] - pos) <= STEP_TOL and abs(e['b'][k] - pos) <= STEP_TOL] or [0.0])
+                rank = (sheet.get('id') == SHEET, long)
+                if long > STEP_TOL and (best is None or rank > best[0]):
+                    best = (rank, sheet, el)
+    return best[1:] if best else None
+
+
+def face_checks(doc, parts=None):
+    """[(text, sheet or None, view or None)]: one line per flat face with no size (ADR-222), and the view that shows it
+    best (ADR-234)."""
+    units, out = shown_units(doc.properties), []
+    for axis, at, off in missing_sizes(doc, parts):
+        where = shows_face(doc, axis, at)
+        how = 'dimension it in the %s view on sheet %d' % (_view_name(where[1]), doc.sheets.index(where[0]) + 1) if where else (
+            'no view shows it with a solid line, so add a section or a detail')
+        out.append(('a face %s from the low %s side has no size: %s, or write its depth in a note, like %s DEEP'
+                    % (num(off, units), 'XYZ'[axis], how, num(5.0, units)),) + (where or (None, None)))
+    return out
+
+
+def _view_name(el):
+    return ' '.join(str(el.get('label') or el.get('id')).split()).lower()
+
+
+def _said(doc):
+    """Every text an engineer can write a size in: notes, and the own text of dimensions and hole callouts, in capitals."""
+    from .annotate import TEXT_FIELDS
+    from .richtext import plain_text
+    said = [str(n.get('text') or '') for n in doc.notes]
+    for sheet in doc.sheets:
+        for el in sheet.get('elements') or []:
+            if el.get('type') == 'text_note':
+                said.append(plain_text(el.get('paras')))
+            elif el.get('type') in ('dim', 'hole'):
+                said += [str(el.get(k) or '') for k in TEXT_FIELDS]
+    return ' ; '.join(said).upper()
 
 
 def undrawn_radii(doc):
@@ -931,19 +1000,13 @@ def undrawn_radii(doc):
     rows = doc.properties.get('tilted_radii') or []
     if not rows:
         return []
-    from .annotate import TEXT_FIELDS
-    from .richtext import plain_text
     units = shown_units(doc.properties)
-    given, said = [], [str(n.get('text') or '') for n in doc.notes]
+    given = []
     for sheet in doc.sheets:
         for el in sheet.get('elements') or []:
             if el.get('type') == 'dim' and el.get('measure') == 'radius':
                 given += [float(a['r']) for a in (el.get('anchors') or {}).values() if isinstance(a, dict) and a.get('r')]
-            if el.get('type') == 'text_note':
-                said.append(plain_text(el.get('paras')))
-            elif el.get('type') in ('dim', 'hole'):
-                said += [str(el.get(k) or '') for k in TEXT_FIELDS]
-    named = [float(t) for t in re.findall(r'(?<![A-Z0-9.])R ?(\d*\.?\d+)', ' '.join(said).upper())]
+    named = [float(t) for t in re.findall(r'(?<![A-Z0-9.])R ?(\d*\.?\d+)', _said(doc))]
     out = []
     for r, inside, n in rows:
         text = float(num(r, units))
@@ -952,8 +1015,9 @@ def undrawn_radii(doc):
     return out
 
 
-def warnings(doc):
-    """Drawing checks: holes no view shows, names whose distance is gone, tables over a view."""
+def warnings(doc, faces=True):
+    """Drawing checks: holes no view shows, names whose distance is gone, tables over a view. faces=False leaves out the
+    faces with no size (face_checks), for a caller that lists them with their view."""
     out, missed = [], int(doc.properties.get('unseen_holes') or 0)
     sheet = next((s for s in doc.sheets if s.get('id') == SHEET), None)
     parts = _sheet_parts(doc, sheet) if sheet is not None else []
@@ -969,9 +1033,7 @@ def warnings(doc):
         out.append('%d tilted hole%s no callout: no flat view shows %s round. Add a note with the size and angle'
                    % ((tilted, ' has', 'it') if tilted == 1 else (tilted, 's have', 'them')))
     ords, units = ordinates(parts), shown_units(doc.properties)
-    for axis, _at, off in missing_sizes(doc, parts):
-        out.append('a face %s from the low %s side has no size: add a dimension, or show its line on the Dimensions sheet'
-                   % (num(off, units), 'XYZ'[axis]))
+    out += [text for text, _sheet, _view in face_checks(doc, parts)] if faces else []
     for r, inside, n in undrawn_radii(doc):
         out.append('%sR%s %s runs on a slant, so no view draws its arc: add a view square to it, or a note with the radius'
                    % ('%dX ' % n if n > 1 else '', num(r, units), 'INSIDE' if inside else 'OUTSIDE'))
