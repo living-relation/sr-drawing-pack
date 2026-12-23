@@ -106,7 +106,7 @@ same one its web pages carry; ask the platform admin for both):
 | `mode` | `http` (sparkCAD) or `off` (default) |
 | `url` | Platform address for `http` |
 | `api_key` | The platform's public API key (not a password; every platform web page carries it) |
-| `files_path` | The platform's file service; default `/spark_pdm_files` |
+| `files_path` | The platform's file service. Left at the default `/spark_pdm_files`, the add-in asks the server for sparkCAD's own copy (`/spark_cad_files`) first and uses it when the server has one (ADR-230); any other value is used as written |
 | `timeout_s` | Seconds to wait for the vault (default 10); `upload_timeout_s` for each file sent (default 300) |
 
 With `http`, clicking SR Drawing asks once for your sparkCAD email and password (your platform

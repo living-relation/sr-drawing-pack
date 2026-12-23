@@ -4077,6 +4077,23 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_sheet_metal.py`. Pictures: `renders/2026-12-23-sheet-size/flat-*.png` (the made-up sample part).
 - Reopen if: handbuilt-cad's flat sheet gets a wider table column.
 
+## ADR-230: The add-in asks for sparkCAD's own file service first (2026-12-23, Daniel in words: sparkCAD and Spark PDM share no storage)
+- Status: accepted. Daniel, 2026-12-23: "Spark PDM doesn't touch anything in spark CAD. They're isolated from each
+  other's files. No data crosses over. They must have separate storage." The platform side is IAP DECISIONS OWNSTORAGE.
+- Context: the add-in sent and fetched vault files through `/spark_pdm_files`, the file service sparkCAD shared with
+  Spark PDM. A server that has been switched serves sparkCAD's files only from its own copy, `/spark_cad_files`, on its
+  own share, and the shared copy refuses them. Servers are switched one at a time by a platform admin.
+- Decision: `HttpVault._files` asks `<server>/spark_cad_files/healthz` before the first file call. An answer of
+  `{"ok": true, "scope": "cad"}` makes `/spark_cad_files` the address for the life of the client; any other answer, or
+  none, keeps `/spark_pdm_files` and the question is asked again after 60 seconds, so a server switched while Fusion is
+  open is picked up. A `files_path` in vault.json other than the default is used as written, without asking.
+- Alternatives: a new default address only (every PC breaks against a server not yet switched); a setting per PC (an
+  engineer would have to edit vault.json on the day of the switch).
+- Limits: within a minute of a switch one save can be refused; saving again works. Not tried in Fusion or against a
+  switched server (none exists yet); the fake vault in the tests stands in.
+- Tests: `tests/test_vault_client.py`.
+- Reopen if: the platform drops the shared address for sparkCAD on every server; then the fallback can go.
+
 ## ADR-215: A "Work in sparkCAD" strip in Fusion shows the vault's card for the part in front (2026-12-22, Daniel, card B9a and in words)
 - Context: Daniel: "a slim unobtrusive strip on the right", kept open, that shows the data card, linked documents, state and who has
   the file checked out or edited it last. "No list to scroll." It "must adapt to the file being opened or looked at", with fewer
