@@ -24,7 +24,7 @@ Updated: 2026-12-23 -- Claude Code: template matches handbuilt-cad aeb2727eedfa:
 ## Pointers
 - Backlog: BACKLOG.md (the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-263 (drafting checks, callouts beside the part), ADR-259 (editor in Chrome only), ADR-258 (one title block text size)
+- Latest_ADR: ADR-263 (drafting checks and callouts beside the part), ADR-259 (editor in Chrome only), ADR-258 (one title block text size)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 9ea6abc3763f
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8
