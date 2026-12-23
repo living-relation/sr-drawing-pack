@@ -1,5 +1,7 @@
 """ADR-214 (Daniel's K7a): one question, then each part that lives only inside the file becomes its own linked Fusion
 file, deepest first. Stand-ins for Fusion; the live trial is on a copy of a real assembly."""
+import pytest
+
 import drawing_job
 import lifecycle_fusion as lf
 from fake_vault import FakeVault
@@ -441,17 +443,35 @@ def test_a_file_that_lands_somewhere_else_is_taken_out_and_the_part_stays():
         point = lambda v: type('P', (), {'x': v, 'y': 0.0, 'z': 0.0})()
         return type('Box', (), {'minPoint': point(x), 'maxPoint': point(x + 1)})()
     add = root.occurrences.addByInsert
-    root.occurrences[0].boundingBox = box(0.0)
+    root.occurrences[0].preciseBoundingBox = box(0.0)
 
     def elsewhere(*a):
         new = add(*a)
-        new.boundingBox = box(4.0)
+        new.preciseBoundingBox = box(4.0)
         return new
     root.occurrences.addByInsert = elsewhere
     problems = lf.split_swap(design, 'f', 'file-f', around=['F'])
     assert len(problems) == 1 and 'did not land in the same place' in problems[0]
     assert [o.component.id for o in root.occurrences].count('F') == 1       # the one with no box was swapped
     assert root.occurrences[0].component.id == 'F'
+
+
+def test_a_box_fusion_has_not_worked_out_yet_is_no_reading():
+    """Seen live 2026-12-23: right after the insert boundingBox is all zeros, and a part in the right place was refused."""
+    design, root, _arm = _imported()
+
+    def box(a, b):
+        return type('Box', (), {k: type('P', (), {'x': v, 'y': v, 'z': v})() for k, v in (('minPoint', a), ('maxPoint', b))})()
+    root.occurrences[0].preciseBoundingBox = box(1.0, 2.0)
+    add = root.occurrences.addByInsert
+
+    def early(*a):
+        new = add(*a)
+        new.boundingBox = new.preciseBoundingBox = box(0.0, 0.0)
+        return new
+    root.occurrences.addByInsert = early
+    assert lf.split_swap(design, 'f', 'file-f', around=['F']) == []
+    assert 'F' not in [o.component.id for o in root.occurrences]
 
 
 def test_a_makers_number_typed_only_on_the_outer_component_goes_into_the_new_file():
