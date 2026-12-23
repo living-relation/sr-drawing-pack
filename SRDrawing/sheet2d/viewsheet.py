@@ -241,8 +241,9 @@ def merge_tangent_lines(lines, scale):
     return out
 
 
-def draw_view_lines(sh, el, geom, scale, caption=None, min_mm=MIN_LINE_MM, small_mm=SMALL_FEATURE_MM):
-    """The view's visible lines, centred in its frame at `scale`, then its caption.
+def draw_view_lines(sh, el, geom, scale, caption=None, min_mm=MIN_LINE_MM, small_mm=SMALL_FEATURE_MM, extra=()):
+    """The view's visible lines, centred in its frame at `scale`, then its caption. extra: lines added as they are
+    (sheet2d.tapsymbol).
 
     Small features are thinned first (thin_small_features). Returns the number
     of lines left out."""
@@ -271,6 +272,8 @@ def draw_view_lines(sh, el, geom, scale, caption=None, min_mm=MIN_LINE_MM, small
                 from .detail import clip_lines
                 cache[hkey] = [dict(line, hatch=True) for line in clip_lines(cache[hkey], geom['clip'])]
         lines = list(cache[hkey]) + list(lines)
+    if extra and not plain:
+        lines = list(lines) + list(extra)
     from sheet2d.engines.curves import arc_points, segments_for
     for line in lines:
         if line['style'] == 'bend':

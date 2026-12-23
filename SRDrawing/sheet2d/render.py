@@ -82,8 +82,10 @@ def render_sheets(doc):
                     if geom.get('shade') and el.get('style') in SHADED:
                         from .picture import frame_box
                         canvas.shade(*frame_box(geom['shade'], shown, geom['extent'], vscale), geom['shade'])
+                    from .tapsymbol import for_view     # threads only marked in Fusion (ADR-235)
                     draw_view_lines(canvas, shown, geom, vscale, caption,
-                                    min_line_mm(doc.properties), small_feature_mm(doc.properties))
+                                    min_line_mm(doc.properties), small_feature_mm(doc.properties),
+                                    extra=for_view(doc, el, geom, vscale or 1.0))
                 else:
                     draw_view_box(canvas, shown, caption)
                 if el.get('kind') == 'detail' and el.get('detail'):

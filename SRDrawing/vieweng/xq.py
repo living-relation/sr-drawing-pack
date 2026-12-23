@@ -1816,11 +1816,17 @@ def _thread_lines(threads, toward, right, up, image, to_win, dz, px, defl, wire=
     import numpy as np
     lines = []
     infos = []
-    rims = [(np.asarray(i['o'], float), float(i['r'])) for i in analytic if i and i.get('r')]
+    rims = [(np.asarray(i['o'], float), float(i['r']), abs(i.get('u1', 2.0 * np.pi) - i.get('u0', 0.0))) for i in analytic if i and i.get('r')]
     t = np.asarray(toward, float)
     rt = np.asarray(right, float)
     ut = np.asarray(up, float)
     tol = dz * (2.5 * px + defl)
+
+    def rim_at(o, a, r, near):
+        """The model has a round edge of this size on the axis. Together its pieces go at least half way round: a
+        thread that runs out through a hole's mouth leaves a short arc there, which is no rim (ADR-235)."""
+        return sum(turn for c, rr, turn in rims
+                   if abs(rr - r) < near * r and np.linalg.norm((c - o) - ((c - o) @ a) * a) < 0.08 * r) >= np.pi
 
     def emit(run, style, index, part, vis=None, min_len=0.0):
         dense = _densify(run, max(px, 1e-6))
@@ -1900,8 +1906,7 @@ def _thread_lines(threads, toward, right, up, image, to_win, dz, px, defl, wire=
                 ring = r1 * (np.cos(th)[:, None] * e1 + np.sin(th)[:, None] * e2)
                 for end in (z0, z1):
                     emit(o + end * a + ring, 'vis', index, 'end', min_len=0.25 * r1)
-            elif not any(abs(rr - r1) < 0.04 * r1 and np.linalg.norm((c - o) - ((c - o) @ a) * a) < 0.08 * r1
-                         for c, rr in rims):
+            elif not rim_at(o, a, r1, 0.04):
                 e1 = rt - (rt @ a) * a
                 e1 /= np.linalg.norm(e1)
                 e2 = np.cross(a, e1)
@@ -1915,8 +1920,7 @@ def _thread_lines(threads, toward, right, up, image, to_win, dz, px, defl, wire=
                         best = (float(seen.mean()), run)
                 emit(best[1], 'vis', index, 'major', min_len=0.5 * r0)
         r = r1 if internal else r0
-        if any(abs(rr - r) < 0.08 * r and np.linalg.norm((c - o) - ((c - o) @ a) * a) < 0.08 * r
-               for c, rr in rims):
+        if rim_at(o, a, r, 0.08):
             continue
         e1 = rt - (rt @ a) * a
         e1 /= np.linalg.norm(e1)
@@ -1948,6 +1952,7 @@ def _thread_lines(threads, toward, right, up, image, to_win, dz, px, defl, wire=
         if best[0] > 0:
             dense = _densify(best[1], max(px, 1e-6))
             vis = np.ones(len(dense), bool) if wire else _visible(dense, image, to_win, tol)
+            vis = _close_gaps(vis, 0.03)     # a run-out at the mouth nicks the arc
             before = len(lines)
             emit(best[1], 'thr', index, 'arc', vis=vis, min_len=0.5 * r)
             if not hidden:
@@ -1986,6 +1991,22 @@ def _end_circle(pts, threads, sides):
         if np.ptp(z) < 0.02 * r1 and np.ptp(rad) < 0.05 * r1 and rad.mean() > 0.5 * r0:
             return True
     return False
+
+
+def _mouth_scrap(pts, threads, index):
+    """True when an edge is a scrap of a cut thread at its hole's mouth: where the last turn runs out through
+    the face it leaves a short arc at the major diameter, with a short line at each end of it. The bore's own
+    rim, and any round edge that goes a quarter turn or more, is no scrap (ADR-235)."""
+    import numpy as np
+    origin, axis, r0, r1 = threads[index][:4]
+    a = np.asarray(axis, float)
+    rel = pts - np.asarray(origin, float)
+    flat = rel - (rel @ a)[:, None] * a
+    if np.linalg.norm(flat, axis=1).max() < r0 + 0.3 * (r1 - r0):
+        return False
+    u = flat / np.maximum(np.linalg.norm(flat, axis=1), 1e-9)[:, None]
+    step = np.arccos(np.clip((u[1:] * u[:-1]).sum(axis=1), -1.0, 1.0))
+    return float(step.sum()) < 0.5 * np.pi
 
 
 def _thread_zone(segments, threads, sides):
@@ -3816,6 +3837,26 @@ def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward
             counts = counts[keep_edge]
             tangent = tangent[keep_edge]
             analytic = [analytic[i] for i in kept]
+    if thread_teeth and len(counts):
+        # Seen from the end, what the last turn of a cut thread leaves at a hole's mouth goes with the teeth. At a slant
+        # it stays: it is part of the mouth's outline there.
+        spans = np.cumsum(np.r_[0, counts])
+        scrap = np.zeros(len(counts), bool)
+        for i, th in enumerate(thread_teeth[0]):
+            if not th[6] or abs(float(np.asarray(th[1], float) @ np.asarray(toward, float))) < THREAD_END_COS:
+                continue
+            # The helix ends within a turn of the mouth.
+            z0, z1 = (z + (0.0 if stops else way * (th[7] or 0.0)) for z, stops, way in zip(th[4:6], th[8], (-1.0, 1.0)))
+            inside = _thread_zone(points[:, None, :], [th[:4] + (z0, z1)], [0])
+            whole = np.add.reduceat(inside.astype(int), spans[:-1]) == counts
+            for e in np.nonzero(whole)[0]:
+                scrap[e] |= _mouth_scrap(points[spans[e]:spans[e + 1]], thread_teeth[0], i)
+        if scrap.any():
+            keep_edge = ~scrap
+            points = _take_edges(points, counts, keep_edge) if keep_edge.any() else np.zeros((0, 3))
+            counts = counts[keep_edge]
+            tangent = tangent[keep_edge]
+            analytic = [a for a, k in zip(analytic, keep_edge) if k]
     edge_px = None
     if len(counts):
         tol = dz * (2.5 * px + defl)

@@ -96,6 +96,7 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - Weldment (ADR-161, ticked by the engineer): the BOM prints as a cut list with stock, length and cut angles read from the
   model, never typed; the simple tolerance block with the weldment values (ADR-218); ISO 2553 system B weld symbols with a size letter (`z`, `a` on mm
   drawings, `s`), on a weldment drawing only; weld notes and symbol key.
+- A tapped hole shows the thread symbol, cut or only marked in Fusion; a thread whose start side is unknown gets none (ADR-235).
 - Hole callouts in ISO syntax: through holes `THRU`, no depth; tapped holes thread plus tap drill; blind holes the real
   thread depth and the drill depth when deeper. Never invent a depth (ADR-034, DRAWING-RULES 21a). Thread and tap drill
   come from Fusion's own features, never from a bore's size; a tilted hole is flagged, not drawn (ADR-172).

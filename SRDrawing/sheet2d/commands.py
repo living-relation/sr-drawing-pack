@@ -1940,6 +1940,7 @@ def _cmd_part_dimensions(doc, args):
     """Make or refresh a part drawing's dimensions sheet from its model, or edit one ordinate (ADR-160)."""
     from . import partdims
     from .tapped import with_threads
+    from .tapsymbol import mark_open
     if args.get('id'):
         return partdims.edit(doc, args)
     features, rounds, steps = args.get('features'), args.get('rounds'), args.get('steps')
@@ -1951,6 +1952,7 @@ def _cmd_part_dimensions(doc, args):
         steps = steps if steps is not None else step_faces_of(args['step'])
     if features is None:
         raise ValueError('step (the model) is required')
+    mark_open(doc.properties, features)
     made = partdims.build(doc, with_threads(features, doc.properties), rounds, overall=bool(args.get('overall')), steps=steps)
     return {'sheet': partdims.SHEET if made else None}
 

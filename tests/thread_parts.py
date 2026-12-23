@@ -42,8 +42,8 @@ def screw(major=6.0, pitch=1.0, length=16.0, head_d=10.0, head_h=6.0):
     return BRepAlgoAPI_Fuse(body, _thread_solid(r0, r1, pitch, length - 1.0, 1.0)).Shape()
 
 
-def tapped_block(major=6.0, pitch=1.0, depth=12.0, size=30.0, height=20.0):
-    """A block with one blind tapped hole from its top face (z=height) down `depth`."""
+def tapped_block(major=6.0, pitch=1.0, depth=12.0, size=30.0, height=20.0, short=2.0):
+    """A block with one blind tapped hole from its top face (z=height) down `depth`; its thread is `short` mm shorter."""
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
     from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
     from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
@@ -51,7 +51,7 @@ def tapped_block(major=6.0, pitch=1.0, depth=12.0, size=30.0, height=20.0):
     r0 = r1 - 0.5413 * pitch
     block = BRepPrimAPI_MakeBox(gp_Pnt(-size / 2, -size / 2, 0), gp_Pnt(size / 2, size / 2, height)).Shape()
     bore = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, height - depth), gp_Dir(0, 0, 1)), r0, depth + 1).Shape()
-    cutter = BRepAlgoAPI_Fuse(bore, _thread_solid(r0, r1, pitch, depth - 2.0, height - depth + 1.0)).Shape()
+    cutter = BRepAlgoAPI_Fuse(bore, _thread_solid(r0, r1, pitch, depth - short, height - depth + 1.0)).Shape()
     return BRepAlgoAPI_Cut(block, cutter).Shape()
 
 
@@ -82,3 +82,15 @@ def moved(shape, dx=0.0, dy=0.0, dz=0.0):
     trsf = gp_Trsf()
     trsf.SetTranslation(gp_Vec(dx, dy, dz))
     return BRepBuilderAPI_Transform(shape, trsf, True).Shape()
+
+
+def mouth_tapped_block(major=6.0, height=20.0, turn=30.0, **size):
+    """tapped_block with what a thread leaves when it runs out through the top face, as Fusion cuts it: a short arc at the
+    major diameter on the mouth (ADR-235)."""
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+    a = math.radians(-90.0 - turn / 2.0)
+    axes = gp_Ax2(gp_Pnt(0, 0, height - 0.4), gp_Dir(0, 0, 1), gp_Dir(math.cos(a), math.sin(a), 0))
+    crest = BRepPrimAPI_MakeCylinder(axes, major / 2.0, 1.0, math.radians(turn)).Shape()
+    return BRepAlgoAPI_Cut(tapped_block(major=major, height=height, short=1.0, **size), crest).Shape()

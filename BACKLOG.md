@@ -283,8 +283,8 @@
 - [closed 2026-12-22, ADR-182] 2026-12-22 (Later): a balloon's leader can cross its view's SCALE text (live tube frame, item 5). The balloon keeps clear of the text, its leader does not.
 - 2026-12-22 (Later): tolerance blocks for routed sheet, molded parts, soft goods and cables. They print the machined block today; they need a cited standard or Daniel's numbers, and start in handbuilt-cad.
 - [closed 2026-12-23: gone since ADR-218; a value too long for its line sits 1 mm past the line end, checked on a 5 mm vertical size] 2026-12-22 (Later): the text of a short vertical dimension (.250 on a thin plate, sheet 1) sits on its own dimension line.
-- 2026-12-22 (ADR-172, Later): a cosmetic tapped hole has its callout but no thread symbol (the thin 3/4 circle) in the views; a cut one has it.
-- 2026-12-22 (ADR-172, Later): the end view of a hole with a cut (modeled) thread shows a stray piece of arc below the hole.
+- [closed 2026-12-23, ADR-235] 2026-12-22 (ADR-172, Later): a cosmetic tapped hole has its callout but no thread symbol (the thin 3/4 circle) in the views; a cut one has it.
+- [closed 2026-12-23, ADR-235] 2026-12-22 (ADR-172, Later): the end view of a hole with a cut (modeled) thread shows a stray piece of arc below the hole.
 - 2026-12-22 (Later): handbuilt-cad 0082 (rule 13c) can put an assembly's front, top and right size views on the first BOM sheet, larger, leaving sheet 1 to the trimetric. Optional there, off by default; copy the option here.
 - 2026-12-22 (Later, ADR-174): a design whose only content is one imported STEP part is an assembly holding one part (ASY + PRT number, assembly drawing). Treat it as the one part it is; the design's own file is then the part.
 - 2026-12-22 (Next, ADR-217): after the IAP old-numbers change is on staging, click SR Drawing on a made-up part named by an old number and check sparkCAD finds it by that number.
@@ -325,3 +325,4 @@
 - 2026-12-23 (Later, ADR-227): the slanted-radius check reads cylinders only; a blend that is not a cylinder (a variable fillet, a rolled edge) is not counted. An assembly with no exploded view keeps its balloons on the assembled 3D view.
 - 2026-12-23 (Later, ADR-228): an exploded view larger than a newly chosen smaller sheet keeps its scale and runs over the border; step its scale down and centre it, as the generated views do.
 - 2026-12-23 (ADR-232, Later): flag a part counted as purchased whose hub file sits outside the hub's purchased-parts folder; and, after a look in Fusion, one that was modelled feature by feature there.
+- 2026-12-23 (ADR-235, Later): a through hole with a part-length marked thread gets no thread symbol, because Fusion's list does not say which side the thread starts from. Read the start side in the add-in.

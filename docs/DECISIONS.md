@@ -4267,3 +4267,21 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     Daniel asked for.
 - Tests: `tests/test_hb_notes_and_owner.py`.
 - Reopen if: an agent starts writing notes on SR Drawing sheets by itself, or Daniel wants a personal mark here.
+
+## ADR-235: A tapped hole always shows the thread symbol (2026-12-23, Claude Code; continues ADR-114, ADR-172)
+- Context: a thread that is only marked in Fusion (cosmetic) is not in the STEP. Its hole had the right callout and no thread symbol. A cut
+  thread that runs out through its hole's mouth leaves a short arc there at the major diameter. The engine took that arc for a chamfer's
+  rim, so it left the symbol off and drew the arc as a stray line below the hole.
+- Decision:
+  - Marked threads: the symbol is added when the sheet is drawn (`sheet2d/tapsymbol.py`), from the drawing's own list of tapped holes and the
+    bore lines already in the view, in the cut thread's look (ADR-114). End view: a thin 3/4 circle at the major diameter, only where the rim
+    shows. Section: a thin line beside each wall over the thread's length, and a thick line across where the thread stops short of the bore.
+    Hidden lines visible: the same lines, dashed. Details show it too. A saved drawing gets it without its model.
+  - A thread shorter than its bore starts at the hole's mouth. The mouths of blind holes are kept in the drawing (`tapped_open`), read from the
+    model with the holes. For a through hole Fusion's list does not say which side the thread starts from, so no symbol is drawn: never guessed.
+  - Cut threads: a round edge counts as a rim only when its pieces go half way round or more, and in the end view the run-out's scraps at
+    the mouth are dropped.
+- Limits: no symbol for a marked thread in a slanted or exploded view, in wireframe side views, or in a drawing saved before this until its
+  holes are read again (blind, partly threaded holes only). Tried on made-up solids in the cloud, not on a part cut by Fusion itself.
+- Tests: `tests/test_tapsymbol.py`.
+- Reopen if: Fusion's thread start is read for through holes, or Daniel wants the symbol in 3D-look views.

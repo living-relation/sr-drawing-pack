@@ -27,6 +27,15 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-23 · made-up tapped plate and tapped block · thread symbol (ADR-235)
+- Folder: `2026-12-23-tapped-symbol/` (before and after). Cloud, XQ exact, `visible` and `hidden_dashed`, third angle, size B, 2:1 and 3:1.
+- Plate with four M6 bores marked as Fusion lists them: through; blind from the top, thread 10 of 15; blind from below; through with an 8 mm
+  thread of unknown side. Top view: symbol on the first two only. Section: on the first three, thick end line at 10 mm. Details match.
+- Block with a cut thread that runs out at the mouth: stray arc gone, 3/4 circle drawn.
+- FH-201, FH-200, AOI, four views each, line by line against the code before: only the AOI front differs. 5 lines became 3: run-out
+  scraps of a cut thread behind a vent slot are gone.
+- Not run: a part cut or marked in Fusion itself.
+
 ## 2026-12-23 · FH-201, FH-200, AOI, sheet metal sample · sheet size change, flat pattern SIZE column (ADR-228, ADR-229)
 - Folder: `2026-12-23-sheet-size/`
 - Input: FH-201, FH-200 and the AOI enclosure STEP files, each with two notes added near the top corners, then size B to
