@@ -233,9 +233,10 @@ class Lock(object):
             self._stopped(number, why, asked=False)
 
     def saved(self, args):
-        """documentSaved: say so when a protected file was written after all. After Save As the copy is in front."""
+        """documentSaved: say so when a protected file was written after all. After Save As the copy is in front. The
+        split's own new file is no such save (ADR-214)."""
         design = _safe(lambda: self.design_of(args.document))
-        if design is not None and not self.copying:
+        if design is not None and not self.copying and not self.own_save():
             free, number, why = self.free(design)
             if not free:
                 self.said = [m for m in self.said if m[1] != number] + [('slipped', number, why)]
