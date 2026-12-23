@@ -177,6 +177,10 @@ As of handbuilt-cad 0105 (ADR-222): a row's value prints with the row's number o
 the mm block is the inch block converted row by row (`processes.mm_rows`). What each value rounds to is in handbuilt-cad's
 DRAWING-RULES 58 table.
 
+As of handbuilt-cad 0106: the block is the loose, general tolerance. A tighter one is written beside the dimension that needs
+it (own tolerance on a dimension, ADR-190), never in the block. The `.X ±.1` row rounds to ISO 2768-v, 120-400 mm (±2.5 mm);
+no value changed. The handbuilt-cad template id this copy matches is in `hb-drawing-template.json` in this folder.
+
 Metal cut over .13 thick holds `.XXX` to ±.015 at best; a bend longer than 24 in makes the angles ±2°. A harness has length rows
 of its own and no angle row. Engraved marks in the process note add one row for their position. An assembly gets the first row
 unless it is a harness or a circuit board. With no unit read the block has no length rows and the drawing check says so. The
