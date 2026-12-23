@@ -151,6 +151,31 @@ def tilted_holes(solid):
     return sum(1 for g in found if max(g['span'].values()) > 2 * math.pi - 0.05)
 
 
+def tilted_radii(solid):
+    """[[radius mm, True for an inside corner, how many]]: the rounded corners and bends of a part that run along no X, Y
+    or Z axis, so no front, top or right view draws their arc (handbuilt-cad DRAWING-RULES 54). A full cylinder is a
+    hole or a pin, not a corner; pieces of one round count once."""
+    found = []
+    for f in _round_faces(solid, tilted=True):
+        if f['kind'] != 'cyl':
+            continue
+        for g in found:
+            off = [f['base'][i] - g['base'][i] for i in range(3)]
+            along = _dot(off, g['d'])
+            if (g['concave'] == f['concave'] and abs(g['r'] - f['r']) < 1e-3 and abs(_dot(f['d'], g['d'])) > 1 - 1e-6
+                    and math.sqrt(max(_dot(off, off) - along * along, 0.0)) < COAXIAL_MM):
+                g['span'] += f['span']
+                break
+        else:
+            found.append({'d': f['d'], 'base': f['base'], 'r': f['r'], 'concave': f['concave'], 'span': f['span']})
+    count = {}
+    for g in found:
+        if g['span'] < 2 * math.pi - 0.05:
+            key = (round(g['r'], 2), bool(g['concave']))
+            count[key] = count.get(key, 0) + 1
+    return [[r, inside, n] for (r, inside), n in sorted(count.items())]
+
+
 def round_faces_of(step):
     """[{'d', 'base', 'r', 'concave', 'full'}]: every cylinder of a part on an X, Y or Z axis (faces of one cylinder
     joined): concave for a hole, slot end or inside corner, full when it goes all the way round."""
