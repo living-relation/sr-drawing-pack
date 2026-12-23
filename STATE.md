@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: b050ce8
-Updated: 2026-12-23 -- Claude Code: views from behind (ADR-247, 251), Add detail, Add sizes (ADR-248, 249), open bores, hole counts (ADR-252 to 254, 257), limits accepted by name (ADR-255), true overall sizes (ADR-256), one title block text size (ADR-258), Chrome only (ADR-259).
+Last_Verified_SHA: c22e3b7
+Updated: 2026-12-23 -- Claude Code: open bores, hole counts (ADR-252 to 254, 257), limits accepted by name (ADR-255), true overall sizes (ADR-256), one title block text size (ADR-258), Chrome only (ADR-259), older drawings offer Update views (ADR-260), true round edges (ADR-261).
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -24,7 +24,7 @@ Updated: 2026-12-23 -- Claude Code: views from behind (ADR-247, 251), Add detail
 ## Pointers
 - Backlog: BACKLOG.md (the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-259 (editor in Chrome only, one window per drawing), ADR-258 (one title block text size), ADR-257 (center of a bore cut far open)
+- Latest_ADR: ADR-261 (round edges smooth and at true size), ADR-260 (older drawings offer Update views), ADR-259 (editor in Chrome only)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 9ea6abc3763f
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8

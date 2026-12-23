@@ -3868,6 +3868,59 @@ def _tangent_on_outline(points, keep, counts, tangent, image, to_win):
     return tangent & ~((total > 2) & (share >= OUTLINE_SHARE))
 
 
+RIM_NEAR = 0.28         # radians: how far from the place where a round body turns away its own side can swallow the rim
+RIM_LOOK = 0.55         # radians: the stretch that shows on which side of that place the rim is in view
+
+
+def _mend_rims(keep, points, counts, analytic, image, to_win, toward, dz, px, defl):
+    """Turn back on the rim samples a round body's own side swallowed (ADR-261). Where the body turns away from the
+    viewer its side is nearly in line with the view, so one pixel aside the picture is far nearer, and the rim broke just
+    where it meets the outline. Only samples hidden by less than that count; another part in front lies further ahead.
+    A hole's far rim stays hidden: its plate really is in front. keep is changed."""
+    import numpy as np
+    if not analytic:
+        return
+    spans = np.cumsum(np.r_[0, counts])
+    height, width = image.shape
+    toward = np.asarray(toward, float)
+
+    def ahead(at, most):
+        """True where what the picture shows at these points is at most this much nearer."""
+        x, y, z = to_win(at)
+        xi, yi = np.rint(x).astype(int), np.rint(y).astype(int)
+        ok = (xi >= 0) & (yi >= 0) & (xi < width) & (yi < height)
+        ok[ok] = z[ok] - image[yi[ok], xi[ok]] <= most
+        return ok
+
+    for i, info in enumerate(analytic):
+        if not info:
+            continue
+        a, b = int(spans[i]), int(spans[i + 1])
+        seen = keep[a:b]
+        if b - a < 8 or seen.all() or not seen.any():
+            continue
+        across, along = float(np.dot(info['x'], toward)), float(np.dot(info['y'], toward))
+        if np.hypot(across, along) < 0.1:
+            continue        # seen from its end: the rim does not turn away
+        turn = np.arctan2(-across, along)           # the radius there is square to the view
+        u = np.linspace(info['u0'], info['u1'], b - a)
+        slack = dz * (2.0 * np.sqrt(2.0 * info['r'] * (2.0 * px + defl)) + 3.0 * px)
+        for limb in (turn, turn + np.pi):
+            off = (u - limb + np.pi) % (2.0 * np.pi) - np.pi
+            for side in (off, -off):
+                look = (side >= 0) & (side <= RIM_LOOK)
+                back = (side < 0) & (side >= -RIM_LOOK)
+                if look.sum() < 4 or seen[look].mean() < 0.5 or (back.any() and seen[back].mean() > 0.25):
+                    continue
+                gap = np.nonzero((side >= 0) & (side <= RIM_NEAR) & ~seen)[0]
+                if not len(gap):
+                    continue
+                # Just past the outline a round body shows what is behind it; a hole shows its own plate, nearer.
+                out = np.cos(limb) * np.asarray(info['x'], float) + np.sin(limb) * np.asarray(info['y'], float)
+                past = points[a + gap] + (info['r'] * (1.0 - np.cos(side[gap])) + 3.0 * px)[:, None] * out
+                keep[a + gap[ahead(points[a + gap], slack) & ahead(past, dz * 3.0 * px)]] = True
+
+
 def _on_true_curves(points, counts, analytic):
     """points with every circular edge's samples moved out onto its true circle, for the true-face test. The samples
     lie on the mesh's straight steps, a hair inside a round body, whose own true face then hides them near its outline:
@@ -3948,6 +4001,8 @@ def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward
         if exact is not None and not wire:
             keep = exact.recheck(_on_true_curves(points, counts, analytic), keep, counts, image, to_win, toward,
                                  right, up, dz, px)
+        if not wire:
+            _mend_rims(keep, points, counts, analytic, image, to_win, toward, dz, px, defl)
         flat = np.column_stack((points @ right, points @ up))
         if not wire:
             tangent = _tangent_on_outline(points, keep, counts, np.asarray(tangent, bool), image, to_win)

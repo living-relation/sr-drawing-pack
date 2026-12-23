@@ -49,6 +49,24 @@ _GEOM = {}
 _STALE = {}
 
 
+# Raise this by one when views come out with other sizes or lines that matter to a shop. A drawing whose views were made
+# under a lower number offers Update views (ADR-260). 1: true overall sizes (ADR-256). A drawing from before has none.
+VIEW_RULES = 1
+
+
+def outdated_views(doc):
+    """Labels of the views of `doc` (a drawing dict) that an older version drew and that Update views draws again."""
+    from .project import is_view_name
+    out = []
+    for sheet in doc.get('sheets') or []:
+        for el in sheet.get('elements') or []:
+            geom = _GEOM.get(el.get('geom')) if el.get('type') == 'view' else None
+            if geom and el.get('kind') not in ('detail', 'section', 'exploded') and is_view_name(
+                    geom.get('name') or str(el['geom']).rsplit(':', 1)[-1]) and geom['rules'] < VIEW_RULES:
+                out.append(el.get('label') or el['id'])
+    return out
+
+
 def register_view_geometry(key, view):
     """Keep a view's lines (model units) for render.py. Returns key.
 
@@ -64,6 +82,7 @@ def register_view_geometry(key, view):
                   'shade': view.get('shade'),
                   'threads': list(view.get('threads') or []),
                   'small_pct': view.get('small_pct'),
+                  'rules': view.get('rules', VIEW_RULES),      # a file from an older version says 0
                   'hatch': list(view.get('hatch') or []),
                   'section': view.get('section'),
                   'cut_sig': view.get('cut_sig'),
