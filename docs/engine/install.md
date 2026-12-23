@@ -74,7 +74,8 @@ Fusion's `API\AddIns` folder: the add-in would load twice.
 ## Updates
 
 Nothing to do. SR Tools downloads new versions while Fusion is open and switches to them after Fusion and the drawing
-editor are closed (ADR-159). To update at once: close Fusion and double-click `pull.cmd` in the `sr-tools` folder.
+editor are closed (ADR-159). An editor window you closed without saving no longer holds an update up: after ten minutes
+its changes are kept beside the drawing and come back when you open it again (ADR-223). To update at once: close Fusion and double-click `pull.cmd` in the `sr-tools` folder.
 
 ## When something is wrong
 

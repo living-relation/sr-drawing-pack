@@ -102,6 +102,13 @@ class Session(object):
         self._open_doc(doc)
         self._follow_model()
 
+    def keep_unsaved(self):
+        """The editor ends for an SR Tools update with changes not saved: keep them beside the drawing (ADR-223)."""
+        try:
+            return docio.keep_unsaved(self.doc, self.path, self.source)
+        except Exception:
+            return None
+
     # ---- state ----
     def _open_doc(self, doc):
         doc = links.ensure_links(doc)
