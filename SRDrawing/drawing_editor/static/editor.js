@@ -1763,6 +1763,8 @@ function procAsk() {
       (pick ? '\u2b50 ' : '') + esc(c[1]) + '</label>';
   }).join('');
   $('sm-ok').setAttribute('data-key', PROC_KEY);
+  $('sm-accept').hidden = true;
+  $('sm-ok').textContent = 'Use this';
   $('sm-dialog').returnValue = '';
   if (!$('sm-dialog').open) $('sm-dialog').showModal();
 }
@@ -1868,7 +1870,11 @@ function sheetMetal() {
         return '<option value="' + esc(c[0]) + '"' + (c[0] === q.answer ? ' selected' : '') + '>' + esc(c[1]) + '</option>';
       }).join('') + '</select></label>';
   }).join('');
-  $('sm-problems').innerHTML = s.problems.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') +
+  $('sm-accepted').innerHTML = s.accepted.map(function (a, i) {
+    return '<li' + (a.lost ? ' class="lost"' : '') + ' title="' + esc(a.reason) + '">' + (a.lost ? 'No longer matches the model: ' : '') +
+      esc(a.text) + ' <button type="button" data-sm-back="' + i + '">Take back</button></li>';
+  }).join('');
+  $('sm-problems').innerHTML = smProblems(s.problems) +
     (s.flat ? '' : '<li>No flat pattern in the model. In Fusion choose Create Flat Pattern, save, and click SR Drawing again.</li>');
   $('sm-ask').hidden = !s.open;
   if (!$('sm-notes').contains(document.activeElement)) smNotes(s.notes);
@@ -1878,6 +1884,38 @@ function sheetMetal() {
     smAsk();
   }
 }
+
+// A hole, flange or relief limit can be accepted as designed, one at a time, with initials (ADR-255).
+function smProblems(list) {
+  var can = scene.sheet_metal.can_accept;
+  return list.map(function (p, i) {
+    return '<li>' + esc(p) + (can[i] ? '<button type="button" data-sm-accept="' + i + '">Accept as designed</button>' : '') + '</li>';
+  }).join('');
+}
+
+function smAccept(e) {
+  var i = e.target.getAttribute('data-sm-accept');
+  if (i === null) return;
+  $('sm-title').textContent = 'Accept as designed';
+  $('sm-text').textContent = scene.sheet_metal.problems[i];
+  $('sm-list').innerHTML = $('sm-choices').innerHTML = '';
+  $('sm-accept').hidden = false;
+  $('sm-why').value = '';
+  $('sm-ok').textContent = 'Accept';
+  $('sm-ok').setAttribute('data-key', 'accept');
+  $('sm-ok').smWhat = scene.sheet_metal.can_accept[i];
+  if (!$('sm-dialog').open) $('sm-dialog').showModal();
+  $('sm-by').focus();
+}
+$('sm-accept').addEventListener('keydown', function (e) {        // Enter accepts; the form's own Enter would close it
+  if (e.key === 'Enter') { e.preventDefault(); $('sm-ok').click(); }
+});
+$('sm-problems').addEventListener('click', smAccept);
+$('sm-list').addEventListener('click', smAccept);
+$('sm-accepted').addEventListener('click', function (e) {
+  var i = e.target.getAttribute('data-sm-back'), a = i !== null && scene.sheet_metal.accepted[i];
+  if (a) run('accept_limit', {check: a.check, where: a.where, on: false});
+});
 
 // Generated notes are a starting point: typing over one keeps the engineer's words, "Use the drawing's text" undoes that.
 function smNotes(notes) {
@@ -1909,7 +1947,9 @@ function smAsk() {
   if (!q) return;
   $('sm-title').textContent = 'Sheet metal';
   $('sm-text').textContent = q.text;
-  $('sm-list').innerHTML = (q.list || []).map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('');
+  $('sm-list').innerHTML = q.list ? smProblems(q.list) : '';
+  $('sm-accept').hidden = true;
+  $('sm-ok').textContent = 'Use this';
   $('sm-choices').innerHTML = q.choices.map(function (c) {
     var pick = c[0] === q.suggest;
     return '<label><input type="radio" name="sm-choice" value="' + esc(c[0]) + '"' + (pick ? ' checked' : '') + '> ' +
@@ -1918,6 +1958,7 @@ function smAsk() {
   $('sm-ok').setAttribute('data-key', q.key);
   $('sm-dialog').returnValue = '';
   if (!$('sm-dialog').open) $('sm-dialog').showModal();
+  $('sm-ok').focus();
 }
 
 // Save to vault asks what is still open first, then opens its window by itself (ADR-191).
@@ -1948,6 +1989,13 @@ $('sm-answers').addEventListener('change', function (e) {
   if (key) smAnswer(key, e.target.value);
 });
 $('sm-ok').addEventListener('click', function () {
+  if ($('sm-ok').getAttribute('data-key') === 'accept') {
+    var by = $('sm-by').value.trim(), why = $('sm-why').value.trim(), what = $('sm-ok').smWhat;
+    if (!by || !why) { $(by ? 'sm-why' : 'sm-by').focus(); return; }
+    $('sm-dialog').close('ok');
+    run('accept_limit', {check: what.check, where: what.where, by: by, reason: why});
+    return;
+  }
   var picked = document.querySelector('input[name="sm-choice"]:checked');
   if (!picked) return;
   $('sm-dialog').close('ok');

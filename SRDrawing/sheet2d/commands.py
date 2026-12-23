@@ -161,6 +161,9 @@ COMMAND_DOCS['sheet_metal'] = (
     'notes (part or flat), note and text reword a generated note (empty drops it, null restores it); no note adds one. '
     'facts: what the Fusion model says (fusion_read). Adds or refreshes the FLAT PATTERN sheet. Returns the questions, '
     'the answers and the model problems.')
+COMMAND_DOCS['accept_limit'] = (
+    'Accept one sheet metal shape limit (hole, flange or bend relief) as designed (ADR-255): check and where as sheet_metal '
+    'reports them, by (initials), reason; on false takes it back. The engineer\'s own answer: no agent batch may hold it.')
 
 COMMAND_DOCS['weldment'] = (
     'Weldment (ADR-161). on true marks the assembly as welded (step: the model, read for the cut list), false takes it '
@@ -1876,6 +1879,14 @@ def _cmd_sheet_metal(doc, args):
     return sheetmetal.summary(doc.properties)
 
 
+def _cmd_accept_limit(doc, args):
+    from . import flatsheet, sheetmetal
+    sheetmetal.accept(doc, args)
+    if doc.sheets:
+        flatsheet.build(doc)
+    return sheetmetal.summary(doc.properties)
+
+
 def _cmd_weldment(doc, args):
     """Mark an assembly as welded and set it up, or just report the state (ADR-161)."""
     from . import weldment
@@ -1962,6 +1973,7 @@ def _cmd_part_dimensions(doc, args):
 COMMANDS = {
     'list_commands': _cmd_list,
     'sheet_metal': _cmd_sheet_metal,
+    'accept_limit': _cmd_accept_limit,
     'part_dimensions': _cmd_part_dimensions,
     'weldment': _cmd_weldment,
     'place_weld': _cmd_place_weld,

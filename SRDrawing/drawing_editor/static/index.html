@@ -229,6 +229,10 @@
   #sm-dialog label { display: block; margin: 6px 0; }
   #sheet-metal label { display: block; margin: 4px 0; }
   #sheet-metal select { max-width: 100%; }
+  #sm-why { width: 100%; box-sizing: border-box; }
+  #sm-problems button, #sm-list button { display: block; margin: 3px 0 6px; color: var(--ink); }
+  #sm-accepted { list-style: none; padding: 0; }
+  #sm-accepted li.lost { border-left: 3px solid #c98400; padding-left: 6px; }
   #weld-form { display: grid; grid-template-columns: auto auto; gap: 6px 12px; align-items: center; }
   #weld-form input[type=number], #weld-form input[type=text] { width: 80px; }
   #wm-notes textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 12px; margin: 3px 0; }
@@ -668,6 +672,7 @@
         <summary>Sheet metal</summary>
         <div id="sm-answers"></div>
         <ul id="sm-problems" class="bad-list"></ul>
+        <ul id="sm-accepted"></ul>
         <div class="actions"><button id="sm-ask" type="button" class="primary" hidden>Answer the open question</button></div>
         <details id="sm-notes-box">
           <summary title="Type over any note. Clear one to drop it">Notes</summary>
@@ -847,6 +852,10 @@
     <p id="sm-text"></p>
     <ul id="sm-list" class="bad-list"></ul>
     <div id="sm-choices"></div>
+    <div id="sm-accept" hidden>
+      <label>By <input id="sm-by" class="short" type="text" maxlength="4" title="Your own initials. They print on the flat pattern with today's date"></label>
+      <label>Why <input id="sm-why" type="text" title="Kept with the drawing, not printed"></label>
+    </div>
     <div class="actions">
       <button id="sm-ok" type="button" class="primary">Use this</button>
       <button value="cancel">Later</button>
