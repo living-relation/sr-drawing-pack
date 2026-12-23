@@ -3813,10 +3813,18 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - The new file keeps the description but gets a new date-style Fusion part number: its vault number has to be written in its
     own design (thread "Fix part types in Save to vault").
   - NOT passed: on a Save As copy of the fuel hanger test assembly (an imported STEP, vault notes copied with it) no part's save
-    ever finished and nothing was changed. Cause not proven; suspected: the released lock (ADR-203) stops the save because the
-    copy reads as a vault model that is not checked out. Until this is settled the PR stays unmerged.
+    ever finished and nothing was changed. Settled by the second trial below.
   - The AOI test copy could not be used: its links into another project are broken, and Fusion then refuses to list the parts
     (`allOccurrences` fails), which stops every read of such a file, not only the split.
+- Tried again in work Fusion 2707.1.38 on 2026-12-22 21:34 ET, under the save-only lock (ADR-219), split calls run by a script:
+  - On the same fuel hanger copy one part's save now finished in 9.5 s; no command was cancelled. The earlier failure happened
+    under the old lock (ADR-203, edits blocked too) and did not come back, so that lock is taken as the cause.
+  - A fresh import of the same STEP, saved under a plain name (imported as Hybrid, set to Assembly): all 19 inside components
+    became linked files, 6 to 22 s each, under 4 minutes in all; nothing was left inside, the timeline stayed healthy, the
+    design saved.
+  - Seen: an imported STEP wraps each part "NAME" in a one-part sub-assembly "NAME (1)"; both become files (19 files for about
+    10 real parts), and bought hardware from the STEP becomes files too (ADR-213 wants that).
+  - Not tried yet: the question box at a real SR Drawing click (needs this code in the installed add-in).
 - Tests: `tests/test_split_inside_parts.py` (stand-ins).
 
 ## ADR-217: A part's old number goes to sparkCAD when it takes its vault number (2026-12-22, Claude Code, built overnight at Daniel's word; continues ADR-174)

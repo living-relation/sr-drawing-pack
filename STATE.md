@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: b17c90d
-Updated: 2026-12-23 -- Claude Code: one question splits parts inside a file into linked files (ADR-214, works on a scratch assembly in Fusion, not yet on an imported one); handbuilt-cad 0104 to 0108 (ADR-222); updates do not wait for an idle editor (ADR-223)
+Updated: 2026-12-23 -- Claude Code: one question splits parts inside a file into linked files (ADR-214, works in Fusion on a scratch assembly and on an imported one by script; the question box at a real click is not tried); handbuilt-cad 0104 to 0108 (ADR-222); updates do not wait for an idle editor (ADR-223)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
