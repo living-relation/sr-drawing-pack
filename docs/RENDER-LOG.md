@@ -43,6 +43,21 @@ fields from file properties and the signed-in user's initials.
 - Not run: a part cut or marked in Fusion itself.
 - Same folder, `exploded-detail-before-after.png`: a three-box assembly exploded, with a detail of it. The detail now shows the explode line (ADR-236).
 
+## 2026-12-23: steps too small to read (ADR-240), AOI balloons (ADR-238)
+- 2026-12-23, ADR-240 and 238, Claude Code in the cloud (browser only). LIP-101 (made-up 300 x 180 x 40 base with a 1.5 mm
+  lip), exact lines, mm, Dimensions sheet at 1:2: Checks names the step; a 4:1 detail clears the line. WEDGE-101 and FH-201:
+  no such line, as expected. AOI (10 sheets, 176 items): no two balloons touch. Pictures: `renders/2026-12-23-small-steps/`.
+
+## 2026-12-23 · FH-201, FH-200, AOI · missing size names its view, a new detail moves a balloon (ADR-234)
+- Folder: `2026-12-23-missing-size/`
+- Input: FH-201 (part) and FH-200 (9 items) STEP files in the editor, Chromium; the AOI enclosure by script, front view with
+  five balloons. A detail circle was drawn through a balloon on purpose. Machine: cloud container. Before: this branch at ADR-231.
+- Result: FH-201's two open faces: one is sent to the front view on sheet 2 and a click selects it, the other says no view shows
+  it with a solid line. FH-200: balloon 3 moves clear of circle A, its leader still on the same part. AOI: two balloons
+  of five move clear in 1.8 s.
+- Not tried in Fusion.
+- Pictures: `FH-201-checks-before.png`, `FH-201-checks-after.png`, `FH-200-detail-before.png`, `FH-200-detail-after.png`
+
 ## 2026-12-23 · FH-201, FH-200, AOI, sheet metal sample · sheet size change, flat pattern SIZE column (ADR-228, ADR-229)
 - Folder: `2026-12-23-sheet-size/`
 - Input: FH-201, FH-200 and the AOI enclosure STEP files, each with two notes added near the top corners, then size B to
@@ -51,8 +66,9 @@ fields from file properties and the signed-in user's initials.
 - Result: on size C the two notes sit at the same distance from their top corners (before: they stayed at their old
   spot, now mid-sheet); on size A they are inside the border (before: over it). The flat pattern's hole table has a SIZE
   column and no size lines under it.
-- Defects left: on size A, FH-200's exploded view is larger than the sheet and runs over the border (BACKLOG); FH-201's
-  notes list meets the tolerance block, as before.
+- ADR-231, same day: on size A, FH-200's exploded view steps from 1:2.5 to 1:4 and sits in the middle of its sheet with
+  its balloons (before: over the border, ten Checks lines). Pictures `before2-fh200-A-sheet2.png`, `after2-fh200-A-sheet2.png`.
+- Defects left: FH-201's notes list meets the tolerance block on size A, as before.
 - Not tried in Fusion.
 - Pictures: `before-*.png`, `after-*.png`, `flat-before.png`, `flat-after.png`
 

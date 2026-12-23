@@ -327,10 +327,40 @@ def test_a_flat_face_with_no_size_is_listed():
     floor = execute(doc, 'part_dimensions', dict(args, steps=steps + [[2, 5.0]]))['document']       # a pocket floor
     assert P.missing_sizes(DrawingDocument.from_dict(floor)) == [(2, 5.0, 5.0)]
     said = [w for w in execute(floor, 'check', {})['result']['warnings'] if 'has no size' in w]
-    assert said == ['a face 5.0 from the low Z side has no size: add a dimension, or show its line on the Dimensions sheet']
+    assert said == ['a face 5.0 from the low Z side has no size: no view shows it with a solid line, so add a section or a '
+                    'detail, or write its depth in a note, like 5.0 DEEP']
     hidden = execute(doc, 'part_dimensions', {'id': 'pd_front', 'axis': 'v', 'at': 10.0, 'hidden': True})['document']
     assert [m[:2] for m in P.missing_sizes(DrawingDocument.from_dict(hidden))] == [(2, 10.0)]        # its line was hidden
     assert P.missing_sizes(DrawingDocument.from_dict(_drawing('steps0'))) == []                       # model not read: silent
+
+
+def test_a_face_with_no_size_names_the_view_that_shows_it():
+    """ADR-234: the line says where the size goes, and a click selects that view."""
+    from drawing_editor.session import Session
+    steps = [[2, 0.0], [2, 10.0], [2, 20.0]]
+    doc = execute(_drawing('where'), 'part_dimensions', {'features': {'holes': HOLES, 'threads': []}, 'rounds': ROUNDS,
+                                                         'steps': steps})['document']
+    doc = execute(doc, 'part_dimensions', {'id': 'pd_front', 'axis': 'v', 'at': 10.0, 'hidden': True})['document']
+    # the right view's edge is longer, but the Dimensions sheet holds the sizes and its front view shows the step
+    (text, sheet, view), = P.face_checks(DrawingDocument.from_dict(doc))
+    assert (sheet['id'], view['id']) == ('dims', 'd_front') and 'dimension it in the front view on sheet 2' in text
+    line, = [c for c in Session(doc).scene()['sheet_checks'] if 'has no size' in c['text']]
+    assert (line['id'], line['kind']) == ('d_front', 'view')
+
+
+def test_a_size_written_in_a_note_counts():
+    """ADR-234 (handbuilt-cad DRAWING-RULES 50b: a note may give a size): the depth from a face that has its size."""
+    def left(tag, steps, note):
+        doc = execute(_drawing(tag), 'part_dimensions', {'features': {'holes': HOLES, 'threads': []}, 'rounds': ROUNDS,
+                                                         'steps': steps})['document']
+        doc = execute(doc, 'add_note', {'text': note})['document']
+        return [m[1] for m in P.missing_sizes(DrawingDocument.from_dict(doc))]
+    one = [[2, 0.0], [2, 10.0], [2, 13.0], [2, 20.0]]
+    assert left('n1', one, 'POCKET 7.0 DEEP') == []                    # 20 - 13
+    assert left('n2', one, 'pocket floor 3 mm thick') == []            # 13 - 10
+    assert left('n3', one, 'POCKET 6.0 DEEP') == [13.0]                # another depth
+    assert left('n4', one, 'BREAK EDGES 7.0 MAX') == [13.0]            # no depth
+    assert left('n5', [[2, 0.0], [2, 10.0], [2, 17.0], [2, 20.0], [2, 7.0]], 'POCKET 3.0 DEEP') == [17.0, 7.0]   # which one?
 
 
 def test_the_editors_checks_tab_lists_what_the_part_sheets_leave_open():
@@ -339,5 +369,7 @@ def test_the_editors_checks_tab_lists_what_the_part_sheets_leave_open():
     doc = execute(_drawing('tab'), 'part_dimensions', {'features': {'holes': HOLES, 'threads': []}, 'rounds': ROUNDS,
                                                        'steps': steps})['document']
     ses = Session(doc)
-    assert ses.scene()['model_checks'] == ['A face 5.0 from the low Z side has no size; add a dimension, or show its line on the Dimensions sheet']
+    assert ses.scene()['model_checks'] == []
+    line = [c for c in ses.scene()['sheet_checks'] if 'has no size' in c['text']]
+    assert [(c['sheet'], c['id']) for c in line] == [('dims', None)] and line[0]['text'].startswith('A face 5.0 from the low Z')
     assert ses.model_checks() == []                  # it only tells: Save to vault is not stopped by it
