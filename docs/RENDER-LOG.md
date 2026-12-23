@@ -27,6 +27,49 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-23 · FH-201, FH-200, AOI, sheet metal sample · sheet size change, flat pattern SIZE column (ADR-228, ADR-229)
+- Folder: `2026-12-23-sheet-size/`
+- Input: FH-201, FH-200 and the AOI enclosure STEP files, each with two notes added near the top corners, then size B to
+  C to A in the editor. The flat pattern is the made-up sample part of the tests with 14 holes. Machine: cloud
+  container, editor in Chromium. Before: the shared branch at ADR-223. After: this change.
+- Result: on size C the two notes sit at the same distance from their top corners (before: they stayed at their old
+  spot, now mid-sheet); on size A they are inside the border (before: over it). The flat pattern's hole table has a SIZE
+  column and no size lines under it.
+- Defects left: on size A, FH-200's exploded view is larger than the sheet and runs over the border (BACKLOG); FH-201's
+  notes list meets the tolerance block, as before.
+- Not tried in Fusion.
+- Pictures: `before-*.png`, `after-*.png`, `flat-before.png`, `flat-after.png`
+
+## 2026-12-23 · FH-201, FH-200, AOI, a wedge · no BOM row without a number, balloons, slanted corners (ADR-227)
+- Folder: `2026-12-23-bom-numbers/`
+- Input: FH-201 (part), FH-200 (9 items), the AOI enclosure (176 items, 10 sheets) STEP files, and a made-up wedge
+  (80 x 40 x 48 mm, two R2.5 corners along its slanted face). Machine: cloud container, editor in Chromium. Before: the
+  shared branch at ADR-223. After: this change. One FH-200 row (the O-ring) had its number blanked for the test.
+- Result: FH-200's O-ring row is red with `NO PART NUMBER` on the sheet and in the BOM tab, Checks lists it, and Save
+  to vault names it and stops. The PDF prints the row without the red. FH-200's front view no longer repeats balloon 6,
+  which its exploded view already has. The wedge's Checks lists `2X R2.5 OUTSIDE runs on a slant`. FH-201 draws the
+  same as before, no Checks lines. AOI: a STEP alone carries no numbers, so 165 of its rows are red and Checks has a
+  line for each; rows whose name starts with a maker's number stay plain.
+- Not tried in Fusion. With Fusion's records the numbers fill in; the AOI count above is the STEP-only case.
+- Pictures: `before-*.png`, `after-*.png`, `after-fh200-blank.pdf`
+
+## 2026-12-22 · scratch part and frame · release check of the integration branch in work Fusion
+- Folder: `2026-12-23-hb-0105/`
+- Input: a scratch printed mount (one body, inches) and a scratch frame (6 different pieces, 14 solids, inches), built
+  and saved in the hub's Personal folder by script. Machine: work PC, Fusion, the whole integration branch (with
+  ADR-221 to ADR-223) run in place of the released add-in, test server. The click was started by script (the add-in's
+  own start step); the names window was answered by its buttons; the editor was read through its own page calls.
+- Result, part: sign-in, part number taken, names window, editor up in 30 s; two sheets (views, Dimensions); block
+  tolerance .2 / .03 / .020 (MJF); Checks says how it is made is not confirmed; saved; a second click and a click
+  after a model change reopen the same drawing.
+- Result, frame: the names window waits for a material per piece, so `Not now` made a draft: three views with overall
+  sizes, six balloons, the parts list on the title block, block tolerance .1 / .01 / .008. Save to vault lists what
+  stops it (pieces inside the file, file names, no material). **Found:** no exploded view sheet came. Cause: the DATE
+  box is filled after the wish for the first exploded view is set, and that command dropped the wish (since ADR-209).
+  Fixed here: the wish is a kept drawing option.
+- Not tried: Save to vault, the weldment switch, a material picked in the names window.
+- Pictures: `fusion-release-check-assembly.jpg`
+
 ## 2026-12-23 · FH-201 · handbuilt-cad 0108 tolerance block (ADR-222)
 - Folder: `2026-12-23-hb-0105/`
 - Input: FH-201 (part, CNC MILLED) STEP file, once in mm and once in inches. Machine: cloud container, PDF from the
