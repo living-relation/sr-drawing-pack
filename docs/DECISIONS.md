@@ -4721,8 +4721,12 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - **Edge wording:** no change. SR Drawing writes none on a part, assembly or weldment, and an engineer's own words stay (ADR-233).
 - Not copied: a switch that accepts one line as it is (ADR-234 turned the same down: a tick can be wrong while the drawing is); the test that a FLOOR
   note ends on a floor (the drawing file keeps a view's lines, not the depth of its faces).
-- Existing drawings: slot and radius callouts move beside the view when the drawing is opened again; hole callouts and dimensions stay where they are.
-  A PDF already in the vault does not change.
+- Existing drawings keep the look they were issued with until their next issue (handbuilt-cad DRAWING-RULES 7a). Slot and radius callouts are placed
+  each time a drawing is drawn, so without this an approved drawing would have moved them just by being opened. Now a drawing saved before this keeps
+  the old placement (and a cut slot end its old callout) when it is opened, saved, exported or gets its approval date. It takes the new placement when
+  the engineer changes the drawing, starts a New rev or updates the views, in the same undo step. The file cannot tell offline whether sparkCAD approved it
+  (it learns that at the next New rev), so this holds for every older drawing, approved or not. Checks may list the old text on the part; it stops nothing.
 - Tests: `tests/test_drafting_practice.py`. Six made-up parts were drawn: before, three had callout text on the part; after, none, and no drafting line on
-  any. Picture: `renders/2026-12-23-drafting-practice/callouts-before-after.png`. Not tried on FH-200, AOI or in Fusion.
+  any. The same six, saved by the version before this and opened in both, print the same picture pixel for pixel. Picture:
+  `renders/2026-12-23-drafting-practice/callouts-before-after.png`. Not tried on FH-200, AOI or in Fusion.
 - Reopen if: a line is wrong often enough that engineers stop reading Checks.

@@ -90,7 +90,8 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - Part drawing's Dimensions sheet (ADR-160): named ordinates from each view's lower left 0,0, one callout per hole size,
   a hole table for 6 or more of a size, slots, OUTSIDE and INSIDE radii (always two callouts). Each distance once; nothing typed, only named.
 - Callout text SR Drawing places stands beside the views, not on the part; a length between two edges starts at their ends nearest
-  the dimension (ADR-263, DRAWING-RULES 49, 62).
+  the dimension (ADR-263, DRAWING-RULES 49, 62). A drawing saved before a placement change keeps its look until its next issue
+  (DRAWING-RULES 7a): anything placed at draw time needs a mark in the drawing, like `callouts_beside`.
 - Drafting practice (ADR-263, DRAWING-RULES 109; `sheet2d/draftcheck.py`): Checks lists text on the part, a longer size inside a
   shorter one, a size given twice, a size on the far side or across the part, plain sizes beside ordinates, a slot with no place,
   a leader that ends on nothing or on another size, text on an angle's text, a snap feature with no detail. It only tells.

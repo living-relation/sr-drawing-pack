@@ -167,7 +167,7 @@ def face_places(doc, geom):
     return out
 
 
-def shown(geom, facts, faces=((), ())):
+def shown(geom, facts, faces=((), ()), join=True):
     """What of the part this view shows in true shape: holes (seen as a circle), slots, bosses, corner radii and the
     straight edges along the view's axes, in the view's own model units. faces: `face_places`."""
     from .anchors import snap_index
@@ -189,7 +189,8 @@ def shown(geom, facts, faces=((), ())):
     for e in snap_index(geom).edges:
         if e['style'] == 'vis' and not e.get('curved'):
             segs.append((tuple(e['a']), tuple(e['b'])))
-    arcs = _joined([ln for ln in geom.get('lines') or [] if ln.get('kind') == 'arc' and _visible(ln)])
+    arcs = [ln for ln in geom.get('lines') or [] if ln.get('kind') == 'arc' and _visible(ln)]
+    arcs = _joined(arcs) if join else arcs
 
     def face(c, r):
         return next((f for f in facts['rounds'] if abs(f[2] - r) < 0.03 and math.dist(f[:2], c) < 0.05), None)
@@ -286,8 +287,19 @@ def _sheet_parts(doc, sheet):
         view = by_id.get(el.get('view'))
         place = view_place(doc, sheet, view) if view is not None else None
         if place is not None:
-            out.append((el, view, place, shown(place['geom'], el, face_places(doc, place['geom']))))
+            out.append((el, view, place, shown(place['geom'], el, face_places(doc, place['geom']), beside(doc))))
     return out
+
+
+def beside(doc):
+    """True when this drawing's own callouts stand beside its views (ADR-263). A drawing saved before that keeps them where it
+    was issued with them until its next issue (handbuilt-cad DRAWING-RULES 7a): `next_issue`."""
+    return bool(doc.properties.get('callouts_beside'))
+
+
+def next_issue(props):
+    """The drawing is being changed, so its next issue takes the current placement. props: the drawing's properties."""
+    props['callouts_beside'] = True
 
 
 def dims_sheets(doc):
@@ -608,7 +620,7 @@ def blocked(doc, sheet, parts=None):
             if el['type'] == 'hole':
                 out += _leader_boxes((float(el['ax']), float(el['ay'])), (float(el['x']), float(el['y'])))
     m = FRAME_MARGIN + 1.0
-    return out, Grid(light, _view_boxes(doc, sheet)), (m, m, width - m, height - m)
+    return out, Grid(light, _view_boxes(doc, sheet) if beside(doc) else ()), (m, m, width - m, height - m)
 
 
 _PLACED = {}
@@ -623,7 +635,7 @@ def _callouts(doc, sheet, parts):
         return {}
     holes = [(e.get('id'), e.get('x'), e.get('y'), len(e.get('extra') or ()), e.get('count')) for e in sheet['elements']
              if e.get('type') not in ('part_dims', 'part_tables', 'view')]
-    key = repr((doc.properties.get('units'), doc.draft, holes, [(el, place['cx'], place['cy'], place['s'], id(place['geom']))
+    key = repr((doc.properties.get('units'), beside(doc), doc.draft, holes, [(el, place['cx'], place['cy'], place['s'], id(place['geom']))
                                                                 for el, _v, place, _w in parts]))
     if key in _PLACED:
         return _PLACED[key]
@@ -930,6 +942,7 @@ def build(doc, features, rounds, overall=False, steps=None, behind=None):
     from .anchors import view_basis
     from .model import projection_of
     from .viewsheet import projected_link, view_geometry
+    next_issue(doc.properties)
     if steps is not None:                       # where the model has a flat face along X, Y, Z (`missing_sizes`)
         doc.properties['model_steps'] = [[int(a), float(c)] for a, c in steps]
     doc.properties.pop('tilted_holes', None)

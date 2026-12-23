@@ -245,3 +245,64 @@ def test_sr_drawing_writes_no_edge_note_itself():
         if name.endswith('.py'):
             with open(os.path.join(folder, name), encoding='utf-8') as f:
                 assert not words.search(f.read()), name
+
+
+# ---- an issued drawing keeps its callouts until its next issue (handbuilt-cad DRAWING-RULES 7a)
+
+
+def _issued(tag):
+    """A drawing saved before ADR-263: its slot callout stands on the plate."""
+    from drawing_editor.session import Session
+    doc = _drawing(tag, holes=[])
+    doc['properties'].pop('callouts_beside')
+    doc = execute(doc, 'new_rev', {'by': 'DG'})['document']
+    return Session(doc)
+
+
+def _own(doc):
+    """Where the drawing's own slot and radius callouts stand."""
+    d = DrawingDocument.from_dict(doc)
+    return [partdims._callouts(d, s, partdims._sheet_parts(d, s)) for s in partdims.dims_sheets(d)]
+
+
+def _on_view(doc):
+    d, out = DrawingDocument.from_dict(doc), []
+    for sheet in partdims.dims_sheets(d):
+        views = partdims._view_boxes(d, sheet)
+        for rows in partdims._callouts(d, sheet, partdims._sheet_parts(d, sheet)).values():
+            out += [t for t, tip, (x, y) in rows if any(autodims._hits(autodims._text_box([t], x, y, tip[0] <= x), v) for v in views)]
+    return out
+
+
+def test_an_issued_drawing_opens_as_it_was_and_changes_with_its_next_issue(tmp_path):
+    from drawing_editor import docio
+    ses = _issued('issued')
+    was = _own(ses.doc)
+    assert _on_view(ses.doc)                                                # the old placement, text on the part
+    ses.command('set_sheet', {'sheet': 'dims'})
+    ses._engine('approve_rev', {'rev': 'A', 'date': '2026-12-20'}, drawn=False)     # what sparkCAD's answer runs
+    path = str(tmp_path / 'a.srdrawing')
+    docio.save(ses.doc, path)
+    again = docio.load(path)
+    again = again[0] if isinstance(again, tuple) else again
+    assert _own(ses.doc) == was == _own(again)                              # opened, approved, saved, opened: nothing moved
+    ses.command('new_rev', {'by': 'DG', 'desc': 'LONGER'})
+    assert not _on_view(ses.doc) and _own(ses.doc) != was
+    ses.command('undo')
+    assert _own(ses.doc) == was
+
+
+def test_the_save_that_starts_rev_a_moves_no_callout():
+    ses = _issued('first')
+    ses.doc['revlog'], ses.doc['properties']['rev'], ses.doc['properties']['drawn'] = [], '', 'DG'
+    was = _own(ses.doc)
+    ses.initials = lambda: 'DG'
+    ses._first_rev()
+    assert ses.doc['revlog'] and _own(ses.doc) == was
+
+
+def test_new_views_from_a_changed_model_take_the_current_placement():
+    ses = _issued('newmodel')
+    from test_part_dimensions import ROUNDS
+    doc = execute(ses.doc, 'part_dimensions', {'features': {'holes': [], 'threads': []}, 'rounds': ROUNDS})['document']
+    assert partdims.beside(DrawingDocument.from_dict(doc)) and not _on_view(doc)
