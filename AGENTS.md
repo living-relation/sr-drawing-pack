@@ -148,7 +148,9 @@ fails a PR that leaves a top-level `STATE-*.md`. The store path comes from
 - handbuilt-cad: primary-source-spec-check. Verify claims against official docs and label anything unverified.
 
 ## Engine checks
-- Run `python tools/check.py` before every push (on Linux with no screen: `xvfb-run -a python tools/check.py`).
+- Run `python tools/check.py` before every push (on Linux with no screen:
+  `xvfb-run -a -s "-noreset -screen 0 1280x1024x24" python tools/check.py`; without `-noreset` the screen restarts
+  between views and one can fail, ADR-237).
   CI (`checks.yml`) runs the same check. It scans for secrets, machine paths, vendor CAD files and banned words.
 - Engine timing runs use a scratch clone, never the clone Fusion loads the add-in from.
 

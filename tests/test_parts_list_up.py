@@ -140,3 +140,24 @@ def test_a_new_sheet_size_carries_what_the_layout_does_not_place():
     assert all(x >= 10 - 1e-6 and y >= 10 - 1e-6 for x, y in spots(small).values())
     same = execute(doc, 'set_sheet_size', {'size': 'B'})
     assert spots(same['document']) == was and same['result']['moved'] == []
+
+
+def test_a_lone_view_too_large_for_the_new_sheet_steps_down_and_is_centred():
+    """ADR-231: an exploded view's sheet has no front, top and right views to lay out; its view takes the largest
+    standard scale that fits above the title block and sits in the middle of that room."""
+    from drawing_editor import links
+    from sheet2d.commands import execute
+    from sheet2d.viewsheet import register_view_geometry
+    doc = execute(None, 'add_sheet', {'id': 's1'})['document']
+    key = register_view_geometry('fit-lone:x', {'name': 'exploded', 'extent': (0.0, 300.0, 0.0, 150.0), 'lines': []})
+    doc = execute(doc, 'place_view', {'sheet': 's1', 'id': 'v_x', 'x': 60, 'y': 90, 'w': 300, 'h': 150, 'geom': key})['document']
+    doc = execute(doc, 'set_sheet_scale', {'sheet': 's1', 'scale': '1:1'})['document']
+    same, ids = links.fit_lone_views(links.ensure_links(doc))
+    assert _scale(same) == '1:1' and _frames(same)['v_x'][2] - _frames(same)['v_x'][0] == 300    # fits size B: scale kept
+    small = execute(links.ensure_links(doc), 'set_sheet_size', {'size': 'A'})['document']
+    small, ids = links.fit_lone_views(small)
+    x0, y0, x1, y1 = _frames(small)['v_x']
+    assert ids == ['v_x'] and _scale(small) == '1:1.5'
+    assert (round(x1 - x0, 3), round(y1 - y0, 3)) == (200.0, 100.0)
+    assert x0 >= 16 and x1 <= 279.4 - 16 and y0 >= 75 and y1 <= 215.9 - 16
+    assert abs((x0 + x1) / 2 - 279.4 / 2) < 0.01

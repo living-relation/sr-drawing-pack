@@ -291,3 +291,50 @@ def remove_sheet(doc, sheet_id):
         raise ValueError('sheet 1 carries the full title block and cannot be removed')
     out = execute(doc, 'remove_sheet', {'id': sheet_id})
     return out['document'], out['result']
+
+
+CAPTION_ROOM = 8.0      # mm kept under a view for its scale line
+
+
+def fit_lone_views(doc):
+    """After a sheet size change: on a sheet without the laid-out front, top and right views (an exploded view's
+    sheet), a view larger than the room above the title block steps down to the largest standard scale that fits, and
+    a sheet's only view is centred in that room (ADR-231). Returns (drawing, ids changed)."""
+    from sheet2d.model import _sheet_wh
+    from sheet2d.viewsheet import STD_SCALES
+    changed = []
+    for index in range(len(doc.get('sheets') or [])):
+        sheet = doc['sheets'][index]
+        named = {view_name(el) for el in views(sheet)}
+        if {'front', 'top', 'right'} <= named:
+            continue
+        model = DrawingDocument.from_dict(doc)
+        wide, high = _sheet_wh(model, model.sheets[index])
+        x0, y0, x1, y1 = 16.0, 67.0 + CAPTION_ROOM, wide - 16.0, high - 16.0
+        free = [el for el in views(sheet) if el.get('kind') != 'detail' and not link_of(el)['linked']
+                and view_geometry(el.get('geom'))]
+        for el in free:
+            vid = el['id']
+            u0, u1, v0, v1 = view_geometry(el.get('geom'))['extent']
+            now = _shown_scale(doc, sheet, el)
+            if (u1 - u0) * now > x1 - x0 + 1e-6 or (v1 - v0) * now > y1 - y0 + 1e-6:
+                fits = [label for s, label in STD_SCALES
+                        if s < now - 1e-9 and (u1 - u0) * s <= x1 - x0 and (v1 - v0) * s <= y1 - y0]
+                if fits:
+                    doc, _out = set_view_scale(doc, vid, fits[0])
+                    changed.append(vid)
+            sheet = doc['sheets'][index]
+            el = next(e for e in views(sheet) if e['id'] == vid)
+            w, h = float(el['w']), float(el['h'])
+            if len(views(sheet)) == 1:
+                x, y = (x0 + x1 - w) / 2.0, (y0 + y1 - h) / 2.0
+            else:
+                x = min(max(float(el['x']), x0), max(x0, x1 - w))
+                y = min(max(float(el['y']), y0), max(y0, y1 - h))
+            if abs(x - float(el['x'])) > 1e-6 or abs(y - float(el['y'])) > 1e-6:
+                doc = copy.deepcopy(doc)
+                el = next(e for e in views(doc['sheets'][index]) if e['id'] == vid)
+                _shift(doc['sheets'][index], el, x - float(el['x']), y - float(el['y']))
+                if vid not in changed:
+                    changed.append(vid)
+    return doc, changed
