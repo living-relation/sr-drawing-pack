@@ -500,16 +500,26 @@ READABLE = 1.75     # mm: a material name that would print smaller than this is 
 
 
 def material_lines(value, w, h, preferred):
-    """MATERIAL as it prints: one line, or when that line would shrink too small to read, a name ending in brackets
-    ("HP 3D HR CB PA 12 (with HP Jet Fusion 580 Color 3D Printer)") on two lines, the brackets on the second. Brackets
-    still too small to read there are left off the sheet; the record keeps the full name."""
+    """MATERIAL as it prints (handbuilt-cad `dwg.material_value`, DRAWING-RULES 43): one line when it fits at the
+    standard size. A longer one is broken at a space into two lines before it is shrunk: the break that leaves the
+    larger text; of equal ones the break before closing brackets, else the shortest first line. A name ending in brackets that is still too small to read
+    on two lines loses its brackets on the sheet; the record keeps the full name (ADR-194)."""
     value = value or ''
     place = value_place(w, h, value, preferred)
-    found = re.match(r'^(.*\S)\s*(\(.*\))$', value)
-    if place is None or place['size'] >= READABLE or not found:
+    if place is None or place['size'] >= preferred - 1e-9:
         return [value]
-    lines = list(found.groups())
-    return lines if _two_line_size(lines, w) >= READABLE else lines[:1]
+    best, size = [value], place['size']
+    words = value.split(' ')
+    for i in range(1, len(words)):
+        lines = [' '.join(words[:i]).strip(), ' '.join(words[i:]).strip()]
+        if all(lines) and _two_line_size(lines, w) > size + 1e-9:
+            best, size = lines, _two_line_size(lines, w)
+    found = re.match(r'^(.*\S)\s*(\(.*\))$', value)
+    if found and _two_line_size(list(found.groups()), w) >= size - 1e-9:
+        best = list(found.groups())             # as large with the brackets whole on the second line: reads better
+    if size < READABLE and found:
+        return [found.group(1)]
+    return best
 
 
 def template_svg(template, info=None, sheet_no=1, n_sheets=1):

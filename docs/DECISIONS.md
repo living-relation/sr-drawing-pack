@@ -3918,6 +3918,38 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   yet in Fusion.
 - Reopen if: handbuilt-cad changes a value or the layout; it changes there first.
 
+## ADR-222: handbuilt-cad 0104 and the next editor items: no caption under an exploded view, a check for a face with no size, labels that name a wire, a long MATERIAL on two lines, views laid out again after a sheet size change (2026-12-22, by handbuilt-cad DRAWING-RULES 43, 44, 50b, 105, 106; amends ADR-123, ADR-194, ADR-221)
+- Status: accepted (handbuilt-cad leads the template, Daniel 2026-12-21; the coordinator passed on 0104 on 2026-12-22).
+- Context: handbuilt-cad 0104 dropped the captions under an assembly's standard views and added a check for missing sizes.
+  Three BACKLOG items marked Next were still open: labels by shape, long material names, views after a size change.
+- Decision:
+  - An exploded view prints no `EXPLODED VIEW` line (rule 44); only a name the engineer typed is printed, and a scale that
+    differs from the sheet's. Front, top, right and the trimetric already had none.
+  - Checks lists a flat face of the part along X, Y or Z whose position no shown ordinate line and no dimension tied to the
+    model gives (rule 50b): "a face 5.85 from the low Z side has no size". The faces are read from the model file with the
+    holes (`vieweng.holes.step_faces_of`, kept as `properties.model_steps`); faces bounded only by circles are left to the
+    hole callout. It only tells, and only on a drawing with a Dimensions sheet; a drawing made before stays silent until
+    its model is read again.
+  - Checks lists text on a part drawing that names what goes in a feature or another part (rules 105, 106; the word list of
+    `dwg.NAMING_WORDS`): notes, a dimension's or hole callout's own text, view names, names given to ordinates. Assemblies
+    are not read, nor the title block or rev log.
+  - A MATERIAL too long for one line at the standard size breaks at a space onto two lines before it shrinks
+    (`dwg.material_value`): the break that leaves the larger text; of equal ones the break before closing brackets, else the
+    shortest first line. Brackets still too small to read are left off the sheet as before (ADR-194).
+  - After the sheet size changes, the generated views of each sheet are laid out again for the new room
+    (`viewsheet.fit_sheet`, `sheet_room`). They keep their scales when they fit; when they do not, the sheet takes the
+    largest standard scale at which they do and the trimetric the largest that still has a place. Balloons and model
+    dimensions follow their views.
+- Alternatives: keep the exploded caption (handbuilt-cad's owner: "the view labeling isn't needed"); refuse a save on a
+  missing size or a banned word (a note or a standard may give the size, and a word can be right: Checks only tells);
+  scale the views up on a larger sheet (the engineer picks the sheet scale; only a misfit changes it).
+- Not copied: handbuilt-cad's `sizes_ok` list and per-project word lists (BACKLOG). The two-line MATERIAL prints 2.0 mm
+  high here, 2.2 mm there (the box is lower).
+- Tests: `tests/test_exploded_views.py`, `tests/test_part_dimensions.py`, `tests/test_sheet_checks.py`,
+  `tests/test_title_template.py`, `tests/test_parts_list_up.py`. Pictures: `renders/2026-12-22-hb-0104/`. Checked in a
+  browser on FH-201 and FH-200; not yet in Fusion.
+- Reopen if: handbuilt-cad changes a rule; it changes there first.
+
 ## ADR-216: sparkCAD's description drives the Fusion file (2026-12-22, Daniel in words; continues ADR-169, ADR-210)
 - Context: Daniel: "every file must have it's properties, filename, and description and PN updateable by the vault so everything can
   sync. there needs to be checks for these." Before this, a description only went from Fusion to sparkCAD, at Save to vault, and a

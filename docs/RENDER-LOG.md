@@ -27,6 +27,19 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-22 · FH-201, FH-200 · handbuilt-cad 0104 and the next editor items (ADR-222)
+- Folder: `2026-12-22-hb-0104/`
+- Input: FH-201 (part, mm, CNC MILLED, a long material name), FH-200 (9 items, mm) STEP files. Machine: cloud container,
+  editor in Chromium, PDF from the editor. Before: the shared branch with ADR-221. After: this change. The AOI was not
+  drawn again: nothing here changes its sheets but the missing caption.
+- Result: FH-200's exploded sheet has no `EXPLODED VIEW` line, only `SCALE 1:2.5`. Size B to C: the views are laid out
+  again in the larger room at 1:3. Size A: the sheet steps to 1:10 and every view is inside the border (before: the
+  trimetric ran over the border and the rev table). FH-201's Checks tab lists two faces with no size (5.85 and 7.8 from the
+  low Z side: two inside steps the views show only as hidden lines) and its two tilted holes; these part warnings were not
+  shown in the editor before. Its material prints on two lines at 2.0 mm.
+- Open: on size A the parts list leaves little room and balloons crowd. Free tables and notes do not move with a size
+  change. Not tried in Fusion.
+
 ## 2026-12-22 · FH-201, FH-200, AOI · more of handbuilt-cad's template (ADR-221)
 - Folder: `2026-12-22-hb-0103/`
 - Input: FH-201 (part, inches, CNC MILLED), FH-200 (9 items, mm), AOI (176 items, inches) STEP files; a sample welded frame
