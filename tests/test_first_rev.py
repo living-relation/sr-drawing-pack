@@ -60,3 +60,15 @@ def test_unknown_initials_are_asked_for_and_nothing_is_saved():
     with pytest.raises(ValueError, match='initials'):
         ses._first_rev()
     assert not ses.doc.get('revlog')
+
+
+def test_rev_a_takes_the_approval_date_at_its_first_release():
+    """ADR-148, picked 2026-12-19: the vault's PDF leaves the cell blank for sparkCAD's stamp, and the drawing keeps it."""
+    from sheet2d.stampmap import stamp_map
+    ses = _ses(Gate('Intake Test', 'it@spark.test'))
+    ses._first_rev()
+    assert vault_copy(ses.doc)['revlog'][0]['date'] == ''
+    cell = stamp_map(DrawingDocument.from_dict(ses.doc))['pages'][0]['fields']['revdate']
+    assert cell['blank'] and cell['rev'] == 'A'
+    doc = execute(ses.doc, 'approve_rev', {'rev': 'A', 'date': '2027-01-15'})['document']
+    assert doc['revlog'][0]['date'] == '15/01/27' and 'draft' not in doc['revlog'][0]

@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: 0964465
-Updated: 2026-12-23 -- Claude Code: engine v0.2.1 released, checked in work Fusion with real saves; the split keeps part numbers and descriptions (ADR-214; one file per imported part is off until tried); material (ADR-224), no part without a number (ADR-226), made or bought from the number (ADR-232)
+Last_Verified_SHA: 13c5652
+Updated: 2026-12-23 -- Claude Code: Checks names the view for a missing size (ADR-234), shares one line for many missing numbers (ADR-238), names steps too small to read (ADR-240); graphics failure is an error (ADR-237); browser only. Before: engine v0.2.1 released, split keeps part numbers (ADR-214)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -10,9 +10,9 @@ Updated: 2026-12-23 -- Claude Code: engine v0.2.1 released, checked in work Fusi
   (ADR-102, ADR-107) and runs a pinned engine release (ADR-103), v0.2.0 on staging; v0.2.1 is released and is the next pin.
 - On main: sheet metal, part Dimensions and weldment drawings from the HB template (ADR-158, 160, 161), SR Tools updates itself
   when Fusion closes (ADR-159), Save to vault browses for files (ADR-162), the new editor screen (ADR-163), one template with HB (ADR-164).
-- Also on main: sharp details, one universal Part, engineer approval (ADR-165 to 169); a click opens the existing drawing (ADR-173);
-  arranging to made parts inside a file (ADR-177 to 185); own text, drawing-only revs (ADR-190, 191); a complete first assembly sheet, check out first (ADR-201 to 203); logo lock, balloons, kept numbers, process tolerances (ADR-204 to 208); all to ADR-232.
-- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-232; SparkCAD system map (Build plan, Phase 1)
+- Also on main: sharp details, one universal Part, approval (ADR-165 to 169); a click opens the existing drawing (ADR-173);
+  arranging to made parts inside a file (ADR-177 to 185); own text, drawing-only revs (ADR-190, 191); a full first assembly sheet, check-out first (ADR-201 to 203); logo lock, balloons, numbers, tolerances (ADR-204 to 208); all to ADR-232. Work branch: 234, 237, 238, 240.
+- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-240; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
 - Status: NONE
@@ -22,9 +22,9 @@ Updated: 2026-12-23 -- Claude Code: engine v0.2.1 released, checked in work Fusi
 - [NEXT] The owner tries the released editor in work Fusion (ADR-197 and ADR-198 checked there on 2026-12-22); then the BACKLOG items marked Next.
 
 ## Pointers
-- Backlog: BACKLOG.md
+- Backlog: BACKLOG.md (one file per imported part is off until its Fusion trial passes, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-232 (made or bought from the number alone, purchased list), ADR-226 (no part without a part number), ADR-224 (material follows sparkCAD)
+- Latest_ADR: ADR-240 (steps too small to read), ADR-238 (one line for many missing numbers), ADR-237 (a failed graphics window is an error)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 13546f8b1360
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8

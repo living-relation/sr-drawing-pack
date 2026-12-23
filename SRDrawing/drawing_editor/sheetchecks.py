@@ -11,6 +11,15 @@ SLACK = 1.5          # mm: frames this close to each other share only empty pape
 BLOCKS = {'the rev log': 'the revision table'}
 
 
+def _touching(doc, sheet):
+    """[(balloon, balloon)] whose circles overlap on the sheet: a dragged one, or no room (ADR-238)."""
+    from sheet2d.canvas import balloon_radius
+    found = [(el, float(el['x']), float(el['y']), balloon_radius(item_of(doc, el.get('bom_key')) or ''))
+             for el in sheet.get('elements') or [] if el.get('type') == 'balloon']
+    return [(a, b) for i, (a, x, y, r) in enumerate(found) for b, x2, y2, r2 in found[:i]
+            if math.hypot(x - x2, y - y2) < r + r2 - SLACK]
+
+
 def _short(text, n=28):
     text = ' '.join(str(text).split())
     return text if len(text) <= n else text[:n - 1].rstrip() + '\u2026'
@@ -47,14 +56,23 @@ def _no_balloon(doc):
              'sheet': doc.sheets[0].get('id'), 'id': '', 'kind': ''}]
 
 
+NUMBER_LINES = 6       # more BOM rows with no number than this share one line, so the other problems stay in sight
+
+
 def no_number(doc):
-    """One line for each BOM row that shows no Spark part number and no maker's number (Daniel 2026-12-23, ADR-227);
-    a click finds the row. Save to vault waits for them (`vault_stops`)."""
+    """One line for each BOM row that shows no Spark part number and no maker's number (Daniel 2026-12-23, ADR-227), one for
+    all of them when they are many (ADR-238); a click finds the row, or the first. Save to vault waits for them
+    (`vault_stops`)."""
     from sheet2d.bomlink import rows_without_number
+    rows = rows_without_number(doc)
+    if len(rows) > NUMBER_LINES:
+        return [{'text': "%d BOM items have no part number (%s); they are red in the BOM tab. Give each its number in Fusion, or "
+                         "type the maker's number in MFR P/N" % (len(rows), _some([str(r.get('item')) for r in rows])),
+                 'sheet': doc.sheets[0].get('id'), 'id': '', 'kind': '', 'bom_key': rows[0].get('key')}]
     return [{'text': "BOM item %s (%s) has no part number; give it its number in Fusion, or type the maker's number in MFR P/N"
                      % (row.get('item'), _short(row.get('desc') or row.get('name') or 'no description', 40)),
              'sheet': doc.sheets[0].get('id'), 'id': '', 'kind': '', 'bom_key': row.get('key')}
-            for row in rows_without_number(doc)]
+            for row in rows]
 
 
 def vault_stops(doc):
@@ -129,13 +147,24 @@ def hidden_dims(doc):
 NAMING_WORDS = ('COIL', 'WIRE', 'WIRES', 'LUG', 'LUGS', 'CABLE', 'CABLES', 'STRAP', 'STRAPS', 'RELAY', 'RELAYS', 'FUSE',
                 'FUSES', 'BLADE', 'BLADES', 'GND', 'GROUND', 'POS', 'NEG', 'BUSBAR', 'BUS BAR', 'HARNESS', 'TERMINAL',
                 'TERMINALS', 'CONTACT FACE', 'CONTACT FACES', 'MATING PART', 'MATING PARTS', 'BY FITTING')
-_NAMING = re.compile(r'(?<![A-Za-z0-9])(%s)(?![A-Za-z0-9])' % '|'.join(sorted(NAMING_WORDS, key=len, reverse=True)), re.I)
 
 
-def naming_words(text):
-    """The words of NAMING_WORDS in a text, whole words, each once, as written in the list."""
+def naming_list(local=None):
+    """NAMING_WORDS with the words this PC's local.toml adds and without the ones it allows, under handbuilt-cad's own names:
+    [drawing] naming_words_add and naming_words_ok, each a list (ADR-234)."""
+    from sheet2d.settings import read_local
+    own = (read_local() if local is None else local).get('drawing') or {}
+    add, ok = ([' '.join(str(w).upper().split()) for w in own.get('naming_words_' + k) or []] for k in ('add', 'ok'))
+    return [w for w in dict.fromkeys(NAMING_WORDS + tuple(add)) if w and w not in ok]
+
+
+def naming_words(text, words=NAMING_WORDS):
+    """The `words` in a text, whole words, each once, as written in the list."""
+    if not words:
+        return []
     out = []
-    for hit in _NAMING.findall(' '.join(str(text or '').split())):
+    find = r'(?<![A-Za-z0-9])(%s)(?![A-Za-z0-9])' % '|'.join(re.escape(w) for w in sorted(words, key=len, reverse=True))
+    for hit in re.findall(find, ' '.join(str(text or '').split()), re.I):
         if hit.upper() not in out:
             out.append(hit.upper())
     return out
@@ -153,7 +182,7 @@ def _own_words(doc, sheet, el):
         return ' '.join(str(el.get(k) or '') for k in TEXT_FIELDS)
     if kind == 'view':
         return el.get('label') or ''
-    if kind == 'part_dimensions':
+    if kind == 'part_dims':
         return ' '.join(str(e.get('name') or '') for e in el.get('edits') or [])
     return ''
 
@@ -164,14 +193,14 @@ def naming_checks(doc):
     if doc.bom:
         return []
     tail = ': name a feature by its shape (SLOT, NOTCH, TAB), not by what goes in it'
-    out = []
+    out, listed = [], naming_list()
     for note in doc.notes:
-        words = naming_words(note.get('text'))
+        words = naming_words(note.get('text'), listed)
         if words:
             out.append((None, None, 'Note "%s" says %s%s' % (_short(note.get('text')), ', '.join(words), tail)))
     for sheet in doc.sheets:
         for el in sheet.get('elements') or []:
-            words = naming_words(_own_words(doc, sheet, el))
+            words = naming_words(_own_words(doc, sheet, el), listed)
             if words:
                 out.append((sheet, el, '%s says %s%s' % (_name(doc, sheet, el) or 'A label', ', '.join(words), tail)))
     return out
@@ -182,6 +211,11 @@ def sheet_checks(ses):
     from .agent import _boxes
     doc = DrawingDocument.from_dict(ses.doc)
     out = no_number(doc) + _no_balloon(doc) + _typed_fasteners(doc)
+    from sheet2d.partdims import SHEET, face_checks
+    from sheet2d.smallsteps import step_checks
+    for text, sheet, view in face_checks(doc) + step_checks(doc):
+        out.append({'text': text[:1].upper() + text[1:], 'sheet': sheet['id'] if sheet else SHEET,
+                    'id': view['id'] if view else None, 'kind': 'view'})
     hidden = {el['id'] for _s, el in hidden_dims(doc)}
     from sheet2d.autodims import crossing_overalls
     crossing = {el['id'] for _s, el in crossing_overalls(doc)}
@@ -195,8 +229,9 @@ def sheet_checks(ses):
         room = (FRAME_MARGIN, FRAME_MARGIN, wide - FRAME_MARGIN, high - FRAME_MARGIN)
         zones, items = [], {}
         for x0, y0, x1, y1, what in _boxes(ses, sheet_id=sheet.get('id')):
-            ident = what.split(' ')[-1]
-            if ident in by_id and not what.startswith('the '):
+            # '<type> <id>' or 'caption of view <id>'; an id made from a part's name has spaces in it
+            ident = what.split('caption of view ', 1)[1] if what.startswith('caption of view ') else what.split(' ', 1)[-1]
+            if ident in by_id:
                 items.setdefault(ident, []).append((x0, y0, x1, y1))
             else:
                 zones.append((BLOCKS.get(what, what), (x0, y0, x1, y1)))
@@ -212,6 +247,8 @@ def sheet_checks(ses):
                     add(el, line)
             if el.get('id') in crossing:        # handbuilt-cad DRAWING-RULES 62 (ADR-221)
                 add(el, '%s crosses lines of its view on either side: give this size in another view' % _name(doc, sheet, el))
+        for a, b in _touching(doc, sheet):
+            add(a, '%s touches %s' % (_name(doc, sheet, a), _name(doc, sheet, b).lower()))
         views = []
         for ident, boxes in items.items():
             el = by_id[ident]
