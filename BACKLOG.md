@@ -1,5 +1,10 @@
 # BACKLOG (append-only queue; newest at the bottom)
 
+## Open questions
+- **V1 Delete the old branch `living-relation/project-thread-1ouldm`? (2026-12-23):** three merged PRs came from it (293, 300, 312) and nothing on it is missing from main. a) ⭐ delete it · b) keep it and add it to `keep_branches` in `repo-profile.json` · c) other.
+
+## Queue
+
 - 2026-11-19 (state-init): Plan step 0.4, fold docs/REQUIREMENTS.md into docs/SPEC.md. needs owner yes (SPEC is Daniel's).
 - 2026-11-19 (state-init): docs/PLAN.md still holds an open-questions table (Q1 to Q4). Move live questions to STATE / DECISIONS and drop the table.
 - 2026-11-19 (state-init): .claude/sot.json has no entries. Gap: no data file is registered yet; add title block and sheet values when they exist.
