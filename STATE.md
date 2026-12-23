@@ -22,7 +22,7 @@ Updated: 2026-12-23 -- Claude Code: thread symbols (ADR-235), leader arrowheads 
 - [NEXT] The owner tries the released editor in work Fusion (ADR-197 and ADR-198 checked there on 2026-12-22); then the BACKLOG items marked Next.
 
 ## Pointers
-- Backlog: BACKLOG.md
+- Backlog: BACKLOG.md (the split makes one file per imported part, passed in work Fusion, ADR-214)
 - Branch_States: generated
 - Latest_ADR: ADR-243 (tapped block and bent bar tried in work Fusion), ADR-241 (title block text), ADR-240 (steps too small to read)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 13546f8b1360
