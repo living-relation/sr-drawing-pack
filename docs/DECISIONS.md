@@ -3950,6 +3950,31 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   browser on FH-201 and FH-200; not yet in Fusion.
 - Reopen if: handbuilt-cad changes a rule; it changes there first.
 
+## ADR-216: sparkCAD's description drives the Fusion file (2026-12-22, Daniel in words; continues ADR-169, ADR-210)
+- Context: Daniel: "every file must have it's properties, filename, and description and PN updateable by the vault so everything can
+  sync. there needs to be checks for these." Before this, a description only went from Fusion to sparkCAD, at Save to vault, and a
+  part number or description Fusion refused to take (a shared part number, ADR-210) was a note, not a stop.
+- Decision:
+  - sparkCAD wins. On every SR Drawing click the add-in reads each item's description from sparkCAD in one call. Where a made
+    part with a vault number has another description in Fusion, the Rename window (ADR-169) offers sparkCAD's text, marked
+    "sparkCAD", and one approval writes the file name, part number and description: the same path as every rename.
+  - A linked part is written in its own design; the assembly's check names it and says so.
+  - Save to vault waits while a name or description differs from sparkCAD's, and while Fusion shows another number for a part
+    than the vault's (the message names the click that takes it out of the shared group). The older text can so never
+    overwrite the item.
+  - Part numbers already come from the vault only (ADR-072, ADR-207); the file name is always `<number> <description>` (ADR-090).
+  - No vault, not signed in or no answer: nothing is compared and the click goes on; Save to vault needs the vault anyway.
+- Only a sparkCAD that can edit a description drives: the add-in asks the server once per sign-in (a call that names no
+  item). An older sparkCAD took its text from the last save, so there the difference is a note in the editor and Save to
+  vault goes on and sends Fusion's text. The sparkCAD side is IAP 0274 (editable Description on the Data Card).
+- The file-name rule reads the hub file's own name. Seen in work Fusion 2026-12-22: after a rename the open design kept
+  its old name through minutes, a save and a reopen, so the rule failed again and the same rename was asked for again.
+- Limit: tried in work Fusion on scratch parts with a stand-in vault (2026-12-22): sparkCAD's text was offered and written to
+  number, description and file name. Not yet tried against a sparkCAD with 0274. The other properties (material, mass)
+  still go from Fusion to sparkCAD only.
+- Tests: `tests/test_vault_sync.py`.
+- Reopen if: engineers need to change a description from Fusion, or sparkCAD's item list gets too long for one call.
+
 ## ADR-223: An SR Tools update no longer waits half a day for a drawing editor nobody is looking at (2026-12-22, Claude Code at the coordinator's word; amends ADR-159)
 - Context: the work PC's copy stood 39 changes behind `main` through two Fusion restarts. Read on that PC: the updater was
   running and had downloaded the new version. It waited, as ADR-159 says, for every Python from the clone to end, and a
