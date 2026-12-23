@@ -332,5 +332,5 @@
 - 2026-12-23 (Later, ADR-245): a thread with an offset from its face, and a patterned or mirrored bore, have no known start side (no symbol on a part-length thread, no FAR SIDE). A plain hole of the tap's bore size in line in front of a tapped one can get its thread circle in the end view.
 - 2026-12-23 (Next, second look in work Fusion): the names window opens too narrow (names and numbers cut off: "PRT-0", "Materi..."), the material window too. Made wider; look at it there on the next visit.
 - 2026-12-23 (Later, second look in work Fusion): balloon 4's leader ran across part 2 on the made-up test assembly; one made part (the upright) got no suggested description while the others did.
-- 2026-12-23 (Later, second look in work Fusion): in a part's angled view the hole with a cut thread has a slightly doubled outline.
-- 2026-12-23 (Next, ADR-244): the bottom view on the Dimensions sheet measures from the back edge (38.0) while the top view measures the same hole from the front edge (12.0); a machinist can misread it. Measure both from the same edge.
+- [built 2026-12-23, ADR-247] 2026-12-23 (Later, second look in work Fusion): in a part's angled view the hole with a cut thread has a slightly doubled outline.
+- [built 2026-12-23, ADR-247] 2026-12-23 (Next, ADR-244): the bottom view on the Dimensions sheet measures from the back edge (38.0) while the top view measures the same hole from the front edge (12.0); a machinist can misread it. Measure both from the same edge.

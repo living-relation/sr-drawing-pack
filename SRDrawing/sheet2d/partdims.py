@@ -3,8 +3,8 @@
 Sheet 1 introduces the part (standard views, trimetric, overall sizes). This sheet carries the sizes that make it:
 the same front, top and right views again, at the largest standard scale that fits, each with
 
-    ordinates    distances from the view's bottom-left 0,0 to its straight edges, holes, slots and bosses, each named
-                 (EDGE, HOLE, SLOT, BOSS; the engineer can rename or hide one), a distance given in one view only
+    ordinates    distances from the view's bottom-left 0,0 (a view from behind: its partner's 0 edges) to its straight
+                 edges, holes, slots and bosses, each named (EDGE, HOLE, SLOT, BOSS; the engineer can rename or hide one), a distance given in one view only
     callouts     slots, bosses and corner radii (OUTSIDE and INSIDE apart); hole sizes are ordinary hole callouts
     hole tables  a hole size used TABLE_FROM times or more leaves the ordinates for a table with X and Y; one used
                  PATTERN_FROM times or more is a vent pattern: its callout says the places are in the 3D model
@@ -25,6 +25,8 @@ SHEET = 'dims'
 VIEWS = (('front', 'd_front'), ('top', 'd_top'), ('right', 'd_right'))
 # The view from the other side, on the sheet only when it shows a hole its partner cannot (ADR-244).
 BEHIND = {'front': 'back', 'top': 'bottom', 'right': 'left'}
+# It is its partner turned half round, so this axis of it runs the other way: its 0 is at the far end, on the partner's 0 edge.
+TURNED = {'d_back': 'u', 'd_left': 'u', 'd_bottom': 'v'}
 IDENTS = {n: 'd_' + n for n in tuple(BEHIND) + tuple(BEHIND.values())}
 GRID = {'front': (1, 1), 'top': (1, 2), 'right': (2, 1), 'bottom': (1, 0), 'left': (0, 1), 'back': (3, 1)}     # column, row (third angle)
 TABLE_FROM = 6
@@ -253,6 +255,14 @@ def _model_axis(place, k):
     return (i, vec[i] > 0) if abs(vec[i]) > 0.9999 else None
 
 
+def zero_end(view, axis, ext):
+    """(place of the 0 line along a view's axis, True when it is the axis's far end). Every view measures from its lower
+    left corner; a view from behind from the same edges of the part as its partner (ADR-247)."""
+    k = 'uv'.index(axis)
+    far = TURNED.get(view) == axis
+    return ext[2 * k + (1 if far else 0)], far
+
+
 def ordinates(parts):
     """{(part_dims id, axis 'u' | 'v'): [{'at', 'name', 'end', 'auto'}]}, `at` in the view's model units, sorted.
     A straight edge seen in two views is given in the one that shows most of it."""
@@ -299,14 +309,18 @@ def ordinates(parts):
                         merged[-1]['auto'] = '/'.join(both)
                 else:
                     merged.append({'at': at, 'auto': name})
-            if merged or what['holes']:
-                merged = [{'at': ext[2 * k], 'auto': '', 'end': True}] + [m for m in merged if m['at'] > ext[2 * k] + SAME] + (
-                    [] if any(abs(m['at'] - ext[2 * k + 1]) < SAME for m in merged) else
-                    [{'at': ext[2 * k + 1], 'auto': 'TOP' if ax == (2, True) else 'END', 'end': True}])
             axis = 'uv'[k]
+            zero, far = zero_end(el['view'], axis, ext)
+            if merged or what['holes']:
+                last = ext[2 * k] if far else ext[2 * k + 1]
+                merged = [m for m in merged if abs(m['at'] - zero) > SAME]
+                if not any(abs(m['at'] - last) < SAME for m in merged):
+                    merged.append({'at': last, 'auto': 'TOP' if ax == (2, True) else 'END', 'end': True})
+                merged = sorted(merged + [{'at': zero, 'auto': '', 'end': True}], key=lambda m: m['at'])
             for m in merged:
-                edit = edit_of(el, axis, m['at'] - ext[2 * k])
-                m['value'] = m['at'] - ext[2 * k]
+                m['value'] = abs(m['at'] - zero)
+                m['along'] = m['at'] - ext[2 * k]       # from the view's low end, where it is drawn
+                edit = edit_of(el, axis, m['value'])
                 m['name'] = m['auto'] if edit is None or edit.get('name') is None else edit['name']
                 m['hidden'] = bool(edit and edit.get('hidden'))
                 m['plain'] = False
@@ -356,7 +370,7 @@ def _draw_row(sh, axis, box, base, items, scale, units):
     edge = y0 if axis == 'u' else x0
     at = edge - ORD_OFF
     items = [i for i in items if not i['hidden']]
-    where = [base + i['value'] * scale for i in items]
+    where = [base + i['along'] * scale for i in items]
     hits = []
     for item, c, pos in zip(items, where, spread(where, ORD_STEP)):
         text = ' '.join(t for t in reversed(_row_text(item, units)) if t)
@@ -551,7 +565,7 @@ def _table_specs(views, units):
         groups = sorted(tabled(what))
         if not groups:
             continue
-        ext = geom['extent']
+        x0, y0 = (zero_end(ident, axis, geom['extent'])[0] for axis in 'uv')
         rows, tags = [], []
         for g in groups:
             t = _letter(letter)
@@ -559,7 +573,7 @@ def _table_specs(views, units):
             hs = sorted((h for h in what['holes'] if h['g'] == g), key=lambda h: (round(h['c'][1], 2), h['c'][0]))
             for i, h in enumerate(hs, 1):
                 tag = '%s%d' % (t, i)
-                rows.append([tag, num(h['c'][0] - ext[0], units), num(h['c'][1] - ext[2], units),
+                rows.append([tag, num(abs(h['c'][0] - x0), units), num(abs(h['c'][1] - y0), units),
                              ' '.join(hole_note(facts['groups'][g], units))])
                 tags.append((tag, h['c'], h['r']))
         t = {'view': ident, 'title': 'HOLE TABLE, %s VIEW' % names.get(ident, ''), 'cols': [], 'spots': [],
