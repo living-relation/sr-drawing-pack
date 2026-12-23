@@ -84,8 +84,12 @@ class Pc:
                    SRT_SETUP_FILE=str(self.down / 'SR-Tools-Setup.cmd'), SRT_SETUP_ARGS=' '.join(words),
                    SRT_SETUP_SOURCE=str(self.source), ProgramFiles=str(self.home / 'none'))
         if not git:
-            keep = [p for p in env['PATH'].split(os.pathsep) if not any(
-                os.path.isfile(os.path.join(p, n)) for n in ('git', 'git.exe', 'winget', 'winget.exe'))]
+            def has_git(folder):        # git.exe, git.cmd, a shim: any program PowerShell would find as git
+                try:
+                    return any(n.lower().split('.')[0] in ('git', 'winget') for n in os.listdir(folder))
+                except OSError:
+                    return False
+            keep = [p for p in env['PATH'].split(os.pathsep) if p and not has_git(p)]
             env['PATH'] = os.pathsep.join(keep + [os.path.dirname(SHELL)])
         body = text().decode().split(MARK, 2)[-1].split('\n', 1)[1]
         script = self.home / 'body.ps1'
