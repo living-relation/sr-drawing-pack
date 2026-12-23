@@ -3,6 +3,10 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-23 · ADR-263 · callouts beside the part
+- Folder: `2026-12-23-drafting-practice/`: `callouts-before-after.png` (a made-up 150 x 90 plate with a pocket and five holes).
+- Result: three callouts stood on the part, now all four stand beside the view. Drawn here (cloud), not tried on FH-200, AOI or in Fusion.
+
 ## 2026-12-23 · ADR-258 · title block text
 - Folder: `2026-12-23-title-block-text/`: `before-after.png` (a made-up drawing with a long name, sheet 1 block and sheet 2 strip).
 - Result: the long name prints on two lines at a larger size; AS SHOWN prints at the standard size. Drawn here (cloud), not tried in Fusion.

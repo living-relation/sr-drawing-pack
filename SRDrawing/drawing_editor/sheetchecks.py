@@ -107,6 +107,34 @@ def _typed_fasteners(doc):
              'sheet': doc.sheets[0].get('id'), 'id': '', 'kind': ''}]
 
 
+def _not_stainless(doc):
+    """One line for the SR Fastener screws, nuts and washers in another finish than stainless (ADR-263)."""
+    from srdp_lifecycle.hardware import other_finish
+    found = [(row, other_finish(row.get('pn'), row.get('desc'), row.get('mfr'))) for row in doc.bom if row.get('shown', True)]
+    bad = ['%s (%s)' % (item_of(doc, row.get('key')), finish) for row, finish in found if finish]
+    if not bad:
+        return []
+    first = next(row for row, finish in found if finish)
+    return [{'text': 'BOM item%s %s: not stainless. Stainless is the default for fasteners; keep another finish only when the job asks for it'
+                     % ('' if len(bad) == 1 else 's', _some(bad)),
+             'sheet': doc.sheets[0].get('id'), 'id': '', 'kind': '', 'bom_key': first.get('key')}]
+
+
+def drafting(doc, skip=()):
+    """Drafting practice on a part drawing (`sheet2d.draftcheck`), one line each. A check that breaks says so, so no line always means
+    looked at and fine."""
+    from sheet2d.draftcheck import problems
+    try:
+        found = problems(doc, lambda sheet, el: _name(doc, sheet, el) or 'A label', skip)
+    except Exception as exc:        # a line that says so, never an editor that does not open
+        return [{'text': 'The drafting check did not run on this drawing (%s); report it' % (exc or type(exc).__name__),
+                 'sheet': doc.sheets[0].get('id'), 'id': None, 'kind': 'view'}]
+    many = len(doc.sheets) > 1
+    return [{'text': text[:1].upper() + text[1:] + (' (sheet %d)' % (doc.sheets.index(sheet) + 1) if many and sheet else ''),
+             'sheet': (sheet or doc.sheets[0]).get('id'), 'id': el['id'] if el else None, 'kind': el['type'] if el else 'view'}
+            for text, sheet, el in found]
+
+
 def _some(items):
     return ', '.join(items[:8]) + (' and %d more' % (len(items) - 8) if len(items) > 8 else '')
 
@@ -219,7 +247,7 @@ def sheet_checks(ses):
     """[{text, sheet, id, kind}]: one line per problem; id and kind name the item a click selects."""
     from .agent import _boxes
     doc = DrawingDocument.from_dict(ses.doc)
-    out = no_number(doc) + _no_balloon(doc) + _typed_fasteners(doc)
+    out = no_number(doc) + _no_balloon(doc) + _typed_fasteners(doc) + _not_stainless(doc)
     from sheet2d.partdims import SHEET, face_checks
     from sheet2d.smallsteps import step_checks
     for text, sheet, view, size in face_checks(doc):    # one click adds the size where the sheet can hold it (ADR-248)
@@ -231,6 +259,7 @@ def sheet_checks(ses):
     hidden = {el['id'] for _s, el in hidden_dims(doc)}
     from sheet2d.autodims import crossing_overalls
     crossing = {el['id'] for _s, el in crossing_overalls(doc)}
+    out += drafting(doc, crossing)
     naming = naming_checks(doc)
     block = next(((sh, el) for sh in doc.sheets for el in sh.get('elements') or [] if el.get('type') == 'notes'), None)
     out += [{'text': line, 'sheet': (block[0] if block else doc.sheets[0]).get('id'), 'id': block[1]['id'] if block else None,

@@ -4700,3 +4700,29 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_editor_window_ap242.py`, `tests/test_existing_drawing.py`, `tests/test_window_forward.py` (GitHub's Windows run). The page
   side was tried in a real Chromium, as a tab and as an app window. Not tried with Fusion.
 - Reopen if: an engineer wants the same drawing open twice.
+
+## ADR-263: Checks looks at drafting practice, callouts stand beside the part, stainless by default (2026-12-23, Claude Code; follows handbuilt-cad template aeb2727eedfa, rules 19, 47 to 50, 53 to 55, 62 to 64, 72, 104, 107 and 109; continues ADR-206, ADR-222, ADR-240)
+- Context: handbuilt-cad changed its template (its PR 198) and this copy follows it without asking (owner, 2026-12-22). ADR-260 to 262 are PR 336's.
+- What was so already: INSIDE and OUTSIDE radii of one size are two callouts (ADR-160), a step too small to read (ADR-240), words that name a mating
+  part (ADR-222), the note that the 3D model defines the rest, ordinates named beside their feature and given once.
+- Decision:
+  - **Checks, part drawings only**, one line each, a click goes to it: text on a view of the part; a longer size inside a shorter one; one size given
+    twice (a reference size in parentheses may repeat); two sizes whose ends print under 1 mm apart with no detail; plain length sizes on a sheet of
+    ordinates; a slot whose center ordinates were hidden; an extension line along the edge it measures, or a side of the view where it crosses more
+    or runs 5 mm further than on the other; a note's leader that ends off the part or on another size than its text says; text under 1 mm from an
+    angle's text; a snap feature with no detail or section, a size over the bumps; sizes left to the model with no note. It never stops a save.
+  - **Our own callouts keep to it:** hole, slot and radius callouts on the Dimensions sheet stand beside the views where there is room. Before, they
+    could sit in an open face of the part.
+  - **A length between two edges** starts at the ends nearest the dimension, also after it is dragged to the other side. It started where the edge
+    was clicked, so its extension lines ran along the edges.
+  - **A slot end that a model cuts into two faces** is still one end: the slot gets its SLOT callout, not `3X R5.0 INSIDE`.
+  - **Stainless by default:** Checks lists the SR Fastener screws, nuts and washers in another finish. SR Fastener offers stainless first already. A
+    maker's part and a PEM part keep their own. Nothing is refused: the engineer picks another finish when the job asks for it.
+  - **Edge wording:** no change. SR Drawing writes none on a part, assembly or weldment, and an engineer's own words stay (ADR-233).
+- Not copied: a switch that accepts one line as it is (ADR-234 turned the same down: a tick can be wrong while the drawing is); the test that a FLOOR
+  note ends on a floor (the drawing file keeps a view's lines, not the depth of its faces).
+- Existing drawings: slot and radius callouts move beside the view when the drawing is opened again; hole callouts and dimensions stay where they are.
+  A PDF already in the vault does not change.
+- Tests: `tests/test_drafting_practice.py`. Six made-up parts were drawn: before, three had callout text on the part; after, none, and no drafting line on
+  any. Picture: `renders/2026-12-23-drafting-practice/callouts-before-after.png`. Not tried on FH-200, AOI or in Fusion.
+- Reopen if: a line is wrong often enough that engineers stop reading Checks.

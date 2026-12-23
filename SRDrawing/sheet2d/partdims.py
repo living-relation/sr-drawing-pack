@@ -89,6 +89,32 @@ def _visible(line):
     return (line.get('style') or 'vis') == 'vis'
 
 
+def _joined(arcs):
+    """The arcs of a view with the pieces of one arc made one: a model can cut the round end of a slot into several faces,
+    and it is still one end (handbuilt-cad `draftcheck.slots`, ADR-263). Pieces that close a circle stay as they are."""
+    out = []
+    for a in arcs:
+        a = dict(a, a0=min(a['a0'], a['a1']), a1=max(a['a0'], a['a1']))
+        met = True
+        while met:
+            met = False
+            for b in out:
+                if math.dist(a['c'], b['c']) > SAME or abs(a['r'] - b['r']) > SAME:
+                    continue
+                for turn in (-2 * math.pi, 0.0, 2 * math.pi):
+                    lo, hi = b['a0'] + turn, b['a1'] + turn
+                    tol = 0.05 / max(a['r'], 0.05)
+                    if (abs(hi - a['a0']) < tol or abs(lo - a['a1']) < tol) and a['a1'] - a['a0'] + hi - lo < 2 * math.pi - 0.05:
+                        out = [q for q in out if q is not b]
+                        a = dict(a, a0=min(lo, a['a0']), a1=max(hi, a['a1']))
+                        met = True
+                        break
+                if met:
+                    break
+        out.append(a)
+    return out
+
+
 def _slots(arcs, segs):
     """[(slot, arcs used)]: two half circles of one radius joined by two straight lines."""
     out, used = [], set()
@@ -163,7 +189,7 @@ def shown(geom, facts, faces=((), ())):
     for e in snap_index(geom).edges:
         if e['style'] == 'vis' and not e.get('curved'):
             segs.append((tuple(e['a']), tuple(e['b'])))
-    arcs = [ln for ln in geom.get('lines') or [] if ln.get('kind') == 'arc' and _visible(ln)]
+    arcs = _joined([ln for ln in geom.get('lines') or [] if ln.get('kind') == 'arc' and _visible(ln)])
 
     def face(c, r):
         return next((f for f in facts['rounds'] if abs(f[2] - r) < 0.03 and math.dist(f[:2], c) < 0.05), None)
@@ -479,6 +505,13 @@ def _times(rows):
     return '%dX ' % len(rows) if len(rows) > 1 else ''
 
 
+def _view_boxes(doc, sheet):
+    """The box of every drawn view of a sheet, one with no size on it included."""
+    from .anchors import view_place
+    places = [view_place(doc, sheet, e) for e in sheet.get('elements') or [] if e.get('type') == 'view']
+    return [_view_box(p) for p in places if p is not None]
+
+
 def _line_boxes(place, circles=True):
     """Thin rectangles over a view's drawn lines (long slanted ones cut up), so callout text stays off them."""
     from .anchors import snap_index, to_sheet
@@ -575,7 +608,7 @@ def blocked(doc, sheet, parts=None):
             if el['type'] == 'hole':
                 out += _leader_boxes((float(el['ax']), float(el['ay'])), (float(el['x']), float(el['y'])))
     m = FRAME_MARGIN + 1.0
-    return out, Grid(light), (m, m, width - m, height - m)
+    return out, Grid(light, _view_boxes(doc, sheet)), (m, m, width - m, height - m)
 
 
 _PLACED = {}
