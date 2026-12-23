@@ -183,3 +183,15 @@ def test_an_edge_right_below_a_nearer_edge_is_not_drawn_across_the_face(tmp_path
     lines = get_engine('xq').project_views(('top',), step=path, mode='exact')[0]['top']['lines']
     inside = [p for line in lines for p in line.get('pts') or [] if 1 < p[0] < 99 and 1 < p[1] < 99]
     assert inside and all(29.9 < p[0] < 70.1 and 44.9 < p[1] < 55.1 for p in inside)
+
+
+def test_the_wish_for_the_first_exploded_view_survives_the_next_command():
+    # Found in work Fusion, 2026-12-22: the DATE box is filled after the wish is set, and a command dropped the wish,
+    # so a new assembly drawing made from Fusion never got its exploded view.
+    import generate_sheet
+    from drawing_editor.first_explode import WANTED
+    from sheet2d.commands import execute
+    doc = execute(None, 'add_sheet', {'id': 's1'})['document']
+    doc['properties'][WANTED] = True
+    assert generate_sheet.sign_drawn(doc, today='2026-12-22', initials='DG')['properties'].get(WANTED) is True
+    assert execute(doc, 'set_title', {'field': 'title', 'value': 'FRAME'})['document']['properties'].get(WANTED) is True
