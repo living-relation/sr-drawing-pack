@@ -461,6 +461,22 @@ def test_a_bore_open_on_one_side_gets_its_center_and_radius():
     assert look(-30, 290, r=1.0)[0] == [] == look(-30, 290, inside=False)[0]
 
 
+def test_a_bore_that_a_face_cuts_far_open_gets_its_center_and_a_rounded_corner_does_not():
+    """An R15 bore through the side of a block, its center outside the part and 141 degrees left, had a radius and no place (ADR-257)."""
+    def look(c, a0, a1, *segs, cut=None):
+        turns = ((a0, cut), (cut, a1)) if cut else ((a0, a1),)
+        lines = [{'kind': 'arc', 'c': c, 'r': 15.0, 'a0': math.radians(a), 'a1': math.radians(b), 'style': 'vis'} for a, b in turns]
+        lines += [dict(LINE, pts=list(s)) for s in segs]
+        geom = {'name': 'top', 'extent': (0.0, 90.0, 0.0, 50.0), 'lines': lines}
+        return P.shown(geom, {'holes': [], 'groups': [], 'sides': ([], []), 'rounds': [[c[0], c[1], 15.0, True, False]]})['centers']
+    h = math.sqrt(15.0 ** 2 - 5.0 ** 2)
+    side = [((90, 0), (90, 25 - h)), ((90, 25 + h), (90, 50))]
+    a = math.degrees(math.atan2(h, -5.0))
+    assert look((95.0, 25.0), a, 360 - a, *side) == [(95.0, 25.0)] == look((95.0, 25.0), a, 360 - a, *side, cut=200)
+    # a corner of 90 degrees runs smoothly into its two walls: they give its place
+    assert look((20.0, 20.0), 180, 270, ((5, 40), (5, 20)), ((20, 5), (60, 5))) == []
+
+
 def test_a_long_line_may_be_off_its_face_by_more_than_a_short_one():
     """ADR-249: a straight wall of a real plate, 22.8 mm long, was drawn 0.03 mm off at one end and lost its size."""
     assert P.on_face(68.3, 68.27, 22.8, 68.27) and P.on_face(10.05, 10.0, 22.8, 10.0)

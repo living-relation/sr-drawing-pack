@@ -4648,3 +4648,14 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - A drawing made before this keeps its old sizes until its views are drawn again.
 - Tests: `tests/test_analytic_curves.py`. Picture: `renders/2026-12-23-fusion-check/tilted-hole-width-before-after.png`. Not tried in Fusion.
 - Reopen if: a view's overall size and the model differ again.
+
+## ADR-257: A bore that a face cuts far open gets its center too (2026-12-23, Claude Code; changes ADR-253)
+- Context: an R15 bore through the side of a block, with its center outside the part and 141 degrees left, printed its radius and no place, and
+  Checks said nothing. ADR-253 asked for 170 degrees.
+- Decision: an inside round of R1.5 or more that goes round 88 to 170 degrees gets its center when both its ends stop at a corner on a straight
+  edge. A rounded corner runs smoothly into its two walls, which give its place, so it gets none. From 170 degrees on nothing changes.
+- The center may lie past the part: its line then stands beyond END.
+- Checked on the 85 parts of the fuel hanger and the AOI: two get new CENTER lines, both on rounds cut open like this.
+- Existing drawings: the lines show up when the drawing is opened again.
+- Tests: `tests/test_part_dimensions.py`. Picture: `renders/2026-12-23-fusion-check/cut-open-bore-center.png`. Not tried in Fusion.
+- Reopen if: shallow scoops under 88 degrees need a place as well.
