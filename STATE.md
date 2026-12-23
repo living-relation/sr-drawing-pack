@@ -22,9 +22,9 @@ Updated: 2026-12-23 -- Claude Code: thread symbols (ADR-235), leader arrowheads 
 - [NEXT] The owner tries the released editor in work Fusion (ADR-197 and ADR-198 checked there on 2026-12-22); then the BACKLOG items marked Next.
 
 ## Pointers
-- Backlog: BACKLOG.md
+- Backlog: BACKLOG.md (the split makes one file per imported part, passed in work Fusion, ADR-214)
 - Branch_States: generated
 - Latest_ADR: ADR-241 (title block text inside its box; handbuilt-cad c6427574d3c5), ADR-240 (steps too small to read), ADR-239 (leader arrowheads, flat bar)
-- Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 13546f8b1360
+- Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 9ea6abc3763f
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8
