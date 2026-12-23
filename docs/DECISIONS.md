@@ -3731,6 +3731,11 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   references a neighbor adds a feature to the assembly and reserves it, so a part's own check-out is not enough for it (H4a).
 - Limit: built from Autodesk's API help and tested with stand-ins, not yet in Fusion. That `isAllowReferencesDuringEditInPlace` is the
   "Default Edit-in-Place behavior" preference is read from its description, not tried.
+- Why the preferences get lost (found 2026-12-23 in Fusion's logs on the work PC): a Fusion session in the cloud, started for an
+  agent, puts a nearly empty preferences file (1,956 bytes) in the engineer's Autodesk account. The next Fusion start on a PC takes
+  the account's file when it is newer than the last one that PC recorded, and the full one (155 KB) is gone. Proven for one file, the other
+  losses fit. No Fusion update and nothing in SR Tools did it. So: no cloud Fusion session under an engineer's account. The
+  full file, written back with Fusion closed, held over two starts and was uploaded; SR Tools' three preferences were right after it.
 - Tests: `tests/test_fusion_settings.py`.
 - Reopen if: the live test shows a preference does not hold, or Autodesk opens the missing preferences to add-ins.
 
