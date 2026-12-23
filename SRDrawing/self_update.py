@@ -27,6 +27,8 @@ TELL_AFTER_S = 3 * 24 * 3600.0      # a short network or GitHub outage is never 
 TELL_EVERY_S = 24 * 3600.0
 STATE_FILE = 'update.json'
 LOCK_FILE = 'update.lock'
+WAIT_FILE = 'update.waiting'    # there while a downloaded version waits for the drawing editor to close (ADR-223)
+WAIT_STALE_S = 2 * 24 * 3600.0      # a helper that died left it: not believed for ever
 _NO_WINDOW = 0x08000000
 
 
@@ -100,6 +102,40 @@ def apply(clone, folder=None, now=None):
         return False
     code, out = _git(clone, 'merge', '--ff-only', '--quiet', 'origin/' + BRANCH)
     return _note(code == 0, out, folder, time.time() if now is None else now)
+
+
+def behind(clone):
+    """True when a downloaded version is newer than the files in use."""
+    code, out = _git(clone, 'rev-list', '--count', 'HEAD..origin/' + BRANCH)
+    return code == 0 and out.strip() not in ('', '0')
+
+
+def set_waiting(on, folder=None, now=None):
+    """Tell the drawing editor that an update waits for it (it reads `waiting`). Also keeps since when, for `notice`."""
+    folder = folder or state_dir()
+    path = os.path.join(folder, WAIT_FILE)
+    data = load_state(folder)
+    if on:
+        os.makedirs(folder, exist_ok=True)
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write('an SR Tools update is waiting for the drawing editor to close\n')
+        data.setdefault('waiting_since', time.time() if now is None else now)
+    else:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+        data.pop('waiting_since', None)
+    save_state(data, folder)
+
+
+def waiting(folder=None, now=None):
+    """True while an update waits for the drawing editor to close. The editor asks this (drawing_editor/server.py)."""
+    try:
+        age = (time.time() if now is None else now) - os.path.getmtime(os.path.join(folder or state_dir(), WAIT_FILE))
+    except OSError:
+        return False
+    return age < WAIT_STALE_S
 
 
 def in_use(clone, run=_quiet, me=None):
@@ -182,15 +218,22 @@ def helper(clone, pid, folder=None, busy=in_use, wait=wait_for_exit, sleep=time.
         got = download(clone, folder)
         while not wait(pid, CHECK_EVERY_S):
             got = download(clone, folder) or got
+        flagged = False
         while True:
             while busy(clone):
+                if not flagged and behind(clone):   # the editor ends itself sooner when it knows (ADR-223)
+                    set_waiting(True, folder)
+                    flagged = True
                 sleep(POLL_S)
             got = download(clone, folder) or got
             if not busy(clone):     # Fusion may have been started again during the download
                 break
         if not got:
             return 'no download'
-        return 'up to date' if apply(clone, folder) else 'refused'
+        done = apply(clone, folder)
+        if done:
+            set_waiting(False, folder)
+        return 'up to date' if done else 'refused'
     finally:
         lock.close()
 
@@ -199,8 +242,15 @@ def notice(clone, folder=None, now=None):
     """The message for Fusion's start when updates have failed for days, at most once a day; else ''."""
     now = time.time() if now is None else now
     data = load_state(folder)
-    if not data.get('problem') or now - data.get('since', now) < TELL_AFTER_S \
-            or now - data.get('told', 0) < TELL_EVERY_S:
+    if now - data.get('told', 0) < TELL_EVERY_S:
+        return ''
+    if not data.get('problem') and now - data.get('waiting_since', now) >= TELL_AFTER_S:
+        data['told'] = now
+        save_state(data, folder)
+        return ('An SR Tools update has been waiting since %s for the drawing editor to close, so this PC is on an older '
+                'version.\n\nTo get it: save your drawings, close every SR Drawing editor window and Fusion, wait a '
+                'minute, then start Fusion again.' % time.strftime('%Y-%m-%d', time.localtime(data['waiting_since'])))
+    if not data.get('problem') or now - data.get('since', now) < TELL_AFTER_S:
         return ''
     data['told'] = now
     save_state(data, folder)

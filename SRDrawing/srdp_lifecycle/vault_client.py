@@ -598,6 +598,28 @@ class HttpVault(object):
                         'held_by': '' if item.get('checked_out_by_me') else item.get('checked_out_by_name') or ''})
         return sorted(out, key=lambda i: i['number'])
 
+    def can_edit_descriptions(self):
+        """True when this sparkCAD has the Data Card's editable Description (IAP 0274). Asked once per sign-in with a
+        call that names no item, so nothing can change: an older server answers that it has no such call."""
+        if getattr(self, '_edits_descriptions', None) is None:
+            try:
+                self._rpc('scad_set_description', {'p_item_id': '00000000-0000-0000-0000-000000000000', 'p_description': ''})
+                self._edits_descriptions = True
+            except VaultUnavailable as e:
+                if 'has no scad_set_description call' not in str(e):
+                    raise
+                self._edits_descriptions = False
+            except VaultRefused as e:
+                self._edits_descriptions = not (e.status == 404 or 'PGRST202' in (e.reason or ''))
+        return self._edits_descriptions
+
+    def descriptions(self):
+        """{part number: description} of every item, as sparkCAD's data cards have them (ADR-216). Reads only."""
+        answer = self._rpc('scad_bundles', {'p_query': ''})
+        if not isinstance(answer, list):
+            raise _odd_answer('no item list')
+        return {i['vault_id']: i.get('description') or '' for i in answer if isinstance(i, dict) and i.get('vault_id')}
+
     def release_dates(self, part_number):
         """{rev: 'YYYY-MM-DD'}: each rev sparkCAD has released for this item and the day it was approved, in this
         PC's time (ADR-178). {} when sparkCAD does not have the item. Reads only: nothing is checked out."""

@@ -1,0 +1,9 @@
+{
+  "template_id": "2560d88038fb",
+  "matched": "2026-12-22",
+  "copy": "SRDrawing",
+  "kept_differences": [
+    "Not copied yet (BACKLOG.md): Checks for a radius whose arc no view draws, a per-project naming word list and sizes_ok list, the SIZE column on a flat pattern's hole table",
+    "handbuilt-cad options that are off by default there are not copied: assembly size views on the parts-list sheet"
+  ]
+}

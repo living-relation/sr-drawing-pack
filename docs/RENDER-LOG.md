@@ -27,6 +27,31 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-23 · FH-201 · handbuilt-cad 0108 tolerance block (ADR-222)
+- Folder: `2026-12-23-hb-0105/`
+- Input: FH-201 (part, CNC MILLED) STEP file, once in mm and once in inches. Machine: cloud container, PDF from the
+  editor. Before: the shared branch with the first half of ADR-222. After: this change. FH-200 and the AOI were not
+  drawn again: an assembly prints the same general block as this part.
+- Result: the mm block has three rows from ISO 2768-m (X ±2, X.X ±0.3, X.XX ±0.20) where it had two (X.X ±0.25,
+  X.XX ±0.13). The inch block is those converted: .XXX goes from ±.005 to ±.008. The values of the other processes are
+  checked by the tests against handbuilt-cad's table, not drawn here. The weld table's ANGLE and ROOT GAP columns and
+  the process question before the drawing were tried in a browser, no picture kept.
+- Not tried in Fusion.
+- Pictures: `FH-201-tolerance-block-before-after.png`
+
+## 2026-12-22 · FH-201, FH-200 · handbuilt-cad 0104 and the next editor items (ADR-222)
+- Folder: `2026-12-22-hb-0104/`
+- Input: FH-201 (part, mm, CNC MILLED, a long material name), FH-200 (9 items, mm) STEP files. Machine: cloud container,
+  editor in Chromium, PDF from the editor. Before: the shared branch with ADR-221. After: this change. The AOI was not
+  drawn again: nothing here changes its sheets but the missing caption.
+- Result: FH-200's exploded sheet has no `EXPLODED VIEW` line, only `SCALE 1:2.5`. Size B to C: the views are laid out
+  again in the larger room at 1:3. Size A: the sheet steps to 1:10 and every view is inside the border (before: the
+  trimetric ran over the border and the rev table). FH-201's Checks tab lists two faces with no size (5.85 and 7.8 from the
+  low Z side: two inside steps the views show only as hidden lines) and its two tilted holes; these part warnings were not
+  shown in the editor before. Its material prints on two lines at 2.0 mm.
+- Open: on size A the parts list leaves little room and balloons crowd. Free tables and notes do not move with a size
+  change. Not tried in Fusion.
+
 ## 2026-12-22 · FH-201, FH-200, AOI · more of handbuilt-cad's template (ADR-221)
 - Folder: `2026-12-22-hb-0103/`
 - Input: FH-201 (part, inches, CNC MILLED), FH-200 (9 items, mm), AOI (176 items, inches) STEP files; a sample welded frame

@@ -68,3 +68,48 @@ def test_a_real_connection_keeps_the_server_and_closing_it_ends_the_server_but_n
     serving.join(5)
     assert not serving.is_alive()
     httpd.server_close()
+
+
+def test_an_update_that_waits_ends_the_editor_after_ten_minutes_and_keeps_the_unsaved_changes():
+    """ADR-223: without it an editor closed with changes not saved held SR Tools' update up for 12 hours."""
+    now = [0.0]
+    w = srv.PageWatch(clock=lambda: now[0])
+    w.opened()
+    assert not w.over(True, update_waiting=True)                # a page is open: never
+    w.closed()
+    now[0] = 599
+    assert not w.over(True, update_waiting=True)
+    now[0] = 600
+    assert w.over(True, update_waiting=True) and not w.over(True)
+
+    class Kept(Ses):
+        dirty, kept = True, 0
+
+        def keep_unsaved(self):
+            Kept.kept += 1
+
+    class Httpd:
+        busy, page, down = threading.Lock(), w, 0
+
+        def shutdown(self):
+            Httpd.down += 1
+
+    srv.end_when_closed(Httpd(), Kept(), 0, sleep=lambda s: None, update_waiting=lambda: True)
+    assert (Kept.kept, Httpd.down) == (1, 1)
+
+
+def test_kept_changes_come_back_once_and_never_over_a_newer_save(tmp_path):
+    import os
+    from drawing_editor import docio
+    from sheet2d.sample import build_sample
+    path = str(tmp_path / 'PRT-0001 PLATE.srdrawing')
+    doc = build_sample()
+    docio.save(doc, path)
+    changed = dict(doc, properties=dict(doc['properties'], title='CHANGED'))
+    assert docio.keep_unsaved(changed, path) == path + '.unsaved'
+    assert docio.open_file(path)['document']['properties'].get('title') != 'CHANGED'      # the drawing is untouched
+    assert docio.take_unsaved(path)['document']['properties']['title'] == 'CHANGED'
+    assert docio.take_unsaved(path) is None and not os.path.exists(path + '.unsaved')
+    docio.keep_unsaved(changed, path)
+    os.utime(path, (os.path.getmtime(path) + 60,) * 2)           # saved again after the changes were kept
+    assert docio.take_unsaved(path) is None
