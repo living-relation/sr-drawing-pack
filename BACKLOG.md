@@ -328,3 +328,4 @@
 - [closed 2026-12-23, ADR-243, except holes repeated by a pattern or a mirror] 2026-12-23 (ADR-235, Later): a through hole with a part-length marked thread gets no thread symbol, because Fusion's list does not say which side the thread starts from. Read the start side in the add-in.
 - 2026-12-23 (ADR-238): Later: on the AOI's fullest exploded sheet (35 balloons) one or two leaders still run through another balloon or cross. No two balloons touch on its 10 sheets.
 - 2026-12-23 (ADR-243, Later): two MATERIAL lines are tight in their box; the box is handbuilt-cad's template, so it changes there first.
+- 2026-12-23 (Later, ADR-245): a thread with an offset from its face, and a patterned or mirrored bore, have no known start side (no symbol on a part-length thread, no FAR SIDE). A plain hole of the tap's bore size in line in front of a tapped one can get its thread circle in the end view.

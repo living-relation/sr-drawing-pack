@@ -4487,3 +4487,18 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   view measures from its own lower left corner, which can be another edge than its partner's 0 line.
 - Tests: `tests/test_tapsymbol.py`. Pictures: `renders/2026-12-23-fusion-check/bottom-view-before.png`, `bottom-view-after.png`.
 - Reopen if: Daniel wants names under these views, or the same 0 edge on both sides.
+
+## ADR-245: Thread symbols know the cut plane, and a thread on a plain bore knows its side (2026-12-23, Claude Code; continues ADR-235, ADR-243)
+- Context: a test plate in work Fusion (four M6x1 bores made as plain cuts with a Thread) showed three faults. A section through two 8 mm
+  threads drew them over the full 20 mm: a front hole of the same size, in line and out of sight, lent its thread. A section that missed every
+  hole still drew the cut thread over the hatching. The two 8 mm threads, from opposite faces, shared one note and had no circle or FAR SIDE.
+- Decision:
+  - In a section, only a tapped hole the cut plane goes through gets the symbol (each leg of a stepped cut for its own stretch).
+  - A cut thread that lies whole in the half taken away is not drawn: nothing stands in front of it, so it looked visible.
+  - A part-length thread put on a plain bore starts at the end Fusion measures it from (`ThreadFeature.threadLocation`: high = far end of the
+    cylinder's axis). Not used for a thread of a Hole feature: Autodesk's help says it always answers "low" there; the Hole's own direction stays.
+- Limits: a thread that starts a distance below its face (an offset), and a patterned or mirrored bore, have no known side: never guessed. A plain
+  hole of the tap's own bore size, in line in front of it, can still get its circle in the end view.
+- Tests: `tests/test_tapsymbol.py`, `tests/test_tapped_and_hidden.py`, on the same plate (`thread_parts.fusion_test_plate`).
+  Pictures: `renders/2026-12-23-fusion-check/plate-sections-*.png`, `plate-notes-*.png`.
+- Reopen if: Fusion's high and low ends turn out swapped on a real part.

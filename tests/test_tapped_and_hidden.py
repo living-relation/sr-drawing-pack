@@ -114,6 +114,23 @@ def test_a_repeat_that_fits_two_threads_is_not_guessed(drill):
     assert [(h['a'][:2], h['length']) for h in got['holes']][2:] == [([10, 50], 10.0)]
 
 
+def test_a_thread_put_on_a_plain_bore_says_which_end_it_starts_at(drill):
+    """Work Fusion, 2026-12-23: two 8 mm threads from opposite faces shared one note (ADR-245). High end: 0, low end: 1."""
+    comp = _comp()
+
+    def thread(x, end, length=0.8, offset=0.0):
+        comp.features.threadFeatures.append(NS(
+            name='Thread', threadInfo=_info(), hole=None, isFullLength=length is None, isSuppressed=False, isModeled=False,
+            threadLength=NS(value=length), threadLocation=end, threadOffset=NS(value=offset),
+            faces=_Coll([_bore(comp, x, 1, 0, 2, 0.25)])))
+    thread(1, 0)
+    thread(2, 1)
+    thread(3, 0, length=None)
+    thread(4, 0, offset=0.3)        # it starts below the face: its start is left open
+    got = fusion_read.tapped_holes(_design(comp))['holes']
+    assert [(h['a'][2], h['b'][2], h.get('starts')) for h in got] == [(20, 0, 'a'), (0, 20, 'a'), (0, 20, None), (0, 20, None)]
+
+
 def test_a_placed_part_gives_its_holes_in_the_assembly_and_a_lost_bore_is_counted(drill):
     part, top = _comp('part'), _comp('top')
     _tapped(part, 'Hole1', [_bore(part, 1, 1, 0, 2, 0.25)])

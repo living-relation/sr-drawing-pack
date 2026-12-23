@@ -4636,7 +4636,7 @@ def render_section(step, origin, toward, up_hint, real_threads=False, small_pct=
             continue  # the stepped cut took it all
         kept.append(piece)
         if not real_threads:
-            threads.extend(own)
+            threads.extend(_threads_left(own, cutter, tv))
         loops = [loop for plane in planes for loop in _cut_faces(piece, plane, t, r, u, defl)]
         if loops and own and not real_threads:
             loops = _hatch_to_outline(loops, own, o, t, r, u)
@@ -4662,6 +4662,30 @@ def render_section(step, origin, toward, up_hint, real_threads=False, small_pct=
         view['extent'] = (min(e[0], min(us)), max(e[1], max(us)), min(e[2], min(vs)), max(e[3], max(vs)))
     timing['section_s'] = round(time.perf_counter() - t0, 3)
     return view, timing
+
+
+def _threads_left(threads, cutter, toward):
+    """The threads the cut leaves something of. One wholly in the half that is taken away has nothing in front of it, so
+    its symbol was drawn over the hatching (ADR-245)."""
+    import numpy as np
+    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
+    from OCP.gp import gp_Pnt
+    from OCP.TopAbs import TopAbs_IN
+    if not threads:
+        return []
+    side = BRepClass3d_SolidClassifier(cutter)
+    left = []
+    for thread in threads:
+        o, a = np.asarray(thread[0], float), np.asarray(thread[1], float)
+        back = (toward @ a) * a - toward        # from the axis to the thread's side farthest from the viewer
+        size = float(np.linalg.norm(back))
+        back = back / size * float(thread[3]) if size > 1e-6 else np.zeros(3)
+        for z in np.linspace(float(thread[4]), float(thread[5]), 9):
+            side.Perform(gp_Pnt(*(float(c) for c in o + z * a + back)), 1e-6)
+            if side.State() != TopAbs_IN:
+                left.append(thread)
+                break
+    return left
 
 
 def _stepped_legs(profile, toward):
