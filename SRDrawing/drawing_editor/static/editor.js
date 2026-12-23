@@ -1887,6 +1887,7 @@ function sheetMetal() {
         return '<option value="' + esc(c[0]) + '"' + (c[0] === q.answer ? ' selected' : '') + '>' + esc(c[1]) + '</option>';
       }).join('') + '</select></label>';
   }).join('');
+  $('sm-hardware').innerHTML = s.hardware.map(smHardware).join('');
   $('sm-accepted').innerHTML = s.accepted.map(function (a, i) {
     return '<li' + (a.lost ? ' class="lost"' : '') + ' title="' + esc(a.reason) + '">' + (a.lost ? 'No longer matches the model: ' : '') +
       esc(a.text) + ' <button type="button" data-sm-back="' + i + '">Take back</button></li>';
@@ -1901,6 +1902,23 @@ function sheetMetal() {
     smAsk();
   }
 }
+
+// A press-in part (clinch nut, stud, standoff) for a hole size it is made for: its number prints on the drawing (ADR-266).
+function smHardware(h, i) {
+  var name = h.d === null ? h.pn + ': no hole of its size in the model' :
+    'Press-in part, ' + h.size + ' holes (' + h.count + ')';
+  return '<label>' + esc(name) + ' <select data-smh="' + i + '"><option value="">None</option>' + h.options.map(function (o) {
+    return '<option value="' + esc(o[0]) + '"' + (o[0] === h.pn ? ' selected' : '') + '>' + esc(o[0] + '  ' + o[1]) + '</option>';
+  }).join('') + '</select></label>' + (h.pn && h.d !== null ? '<label title="As the flat pattern shows it">Pressed into <select data-smhs="' + i +
+    '">' + [['NEAR', 'Near face'], ['FAR', 'Far face']].map(function (c) {
+      return '<option value="' + c[0] + '"' + (c[0] === h.side ? ' selected' : '') + '>' + c[1] + '</option>';
+    }).join('') + '</select></label>' : '');
+}
+$('sm-hardware').addEventListener('change', function (e) {
+  var side = e.target.getAttribute('data-smhs'), h = scene.sheet_metal.hardware[side || e.target.getAttribute('data-smh')];
+  e.target.blur();
+  run('sheet_metal', {hardware: {d: h.d, was: h.pn, pn: side ? h.pn : e.target.value, side: side ? e.target.value : h.side || 'NEAR'}});
+});
 
 // A hole, flange or relief limit can be accepted as designed, one at a time, with initials (ADR-255).
 function smProblems(list) {

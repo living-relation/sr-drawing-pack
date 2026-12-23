@@ -16,6 +16,7 @@ import json
 import math
 
 from . import gauges as G
+from . import pressin as P
 from . import sheetmetal as SM
 from .canvas import DIM_GAP
 from .features import DIA, num
@@ -85,6 +86,7 @@ def build(doc):
         if old is not None and len(doc.sheets) > 1:
             doc.sheets.remove(old)
         return False
+    doc.properties[SM.KEY]['bend_ends'] = True
     w, h = st['blank']['w'], st['blank']['h']
     if old is None:
         old = {'id': SHEET, 'name': 'Flat pattern', 'size': doc.sheets[0].get('size') or 'B', 'elements': []}
@@ -189,7 +191,8 @@ def _groups(items, key):
 def hole_groups(st):
     """[(letter, note without the count, [centres])]: every hole and slot size, holes first, small to large."""
     u = st['units']
-    out = [('%s%s THRU' % (DIA, num(g[0]['d'], u)), [h['c'] for h in g])
+    out = [(next(('%s THRU, %s' % (P.hole_size(r, u), r['tag']) for r in st['hardware'] if P.takes(r, g[0]['d'])),
+                 '%s%s THRU' % (DIA, num(g[0]['d'], u))), [h['c'] for h in g])
            for g in _groups(st['blank']['holes'], lambda h: round(h['d'], 2))]
     out += [('SLOT %s X %s THRU' % (num(g[0]['w'], u), num(g[0]['l'], u)), [s['c'] for s in g])
             for g in _groups(st['blank']['slots'], lambda s: (round(s['w'], 2), round(s['l'], 2)))]
@@ -229,7 +232,7 @@ def _callouts(st, place, occupied, bounds):
     mid = (st['blank']['w'] / 2, st['blank']['h'] / 2)
     if not uses_hole_table(st):
         sizes = {h['c']: h['d'] / 2 for h in st['blank']['holes']}
-        for _letter_, note, cs in hole_groups(st):
+        for _letter_, note, cs in sorted(hole_groups(st), key=lambda g: ', H' in g[1]):       # the long press-in ones find room last
             c = max(cs, key=lambda c: (c[0] - mid[0]) + 0.6 * (c[1] - mid[1]))
             jobs.append((('%dX ' % len(cs) if len(cs) > 1 else '') + note, c, sizes.get(c)))
         jobs = [(t, c, r if r is not None else min(s['w'] / 2 for s in st['blank']['slots'] if s['c'] == c))
@@ -293,8 +296,9 @@ def _marks(sh, doc, sheet, st, place):
     xs, ys = ordinate_values(st, with_holes=not table)
     below = _ordinate_row(sh, 'below', box, x0, xs, s, u)
     left = _ordinate_row(sh, 'left', box, y0, ys, s, u)
-    bx = _distinct(b['p0'][0] for b in st['bends'] if b['upright'] and not b['skew'])
-    by = _distinct(b['p0'][1] for b in st['bends'] if not b['upright'] and not b['skew'])
+    ends = st['bend_ends']      # an older drawing keeps the look it was issued with until it is changed
+    bx = _distinct(p[0] for b in st['bends'] if (ends if b['skew'] else b['upright']) for p in (b['p0'], b['p1']))     # a slanted one by
+    by = _distinct(p[1] for b in st['bends'] if (ends if b['skew'] else not b['upright']) for p in (b['p0'], b['p1']))  # both ends (81)
     above = _ordinate_row(sh, 'above', box, x0, bx, s, u) if bx else 0.0
     right = _ordinate_row(sh, 'right', box, y0, by, s, u) if by else 0.0
     sh.txt(x0 - 1.5, y0 - 1.5, '0,0', h=2.2, ha='right', va='top')
@@ -401,6 +405,19 @@ def _bends(sh, st, x, y):
     return y - 9.0
 
 
+HARDWARE_COLS = (8.5, 8.5, 21.0, 41.0, 25.5, 10.5)
+
+
+def _hardware(sh, st, x, y):
+    """The CLINCH HARDWARE table under the bend table (handbuilt-cad DRAWING-RULES 86b, ADR-266)."""
+    if not st['hardware']:
+        return y
+    y = draw_table(sh, x, y, HARDWARE_COLS, ['TAG', 'QTY', 'PART NUMBER', 'DESCRIPTION', 'HOLE', 'SIDE'], P.table_rows(st),
+                   title='CLINCH HARDWARE')
+    sh.txt(x, y - 1.5, 'SIDE = FACE IT IS PRESSED INTO. NEAR = TOWARD VIEWER.', h=2.2, ha='left', va='top')
+    return y - 9.0
+
+
 HOLE_SIZE_W = 60.0      # the SIZE column: the table then fills the column's 115 mm
 HOLE_FLOOR = 80.0       # a one-piece table must end above this, so the grain mark and notes keep their room
 
@@ -487,7 +504,7 @@ def draw_item(sh, doc, sheet, el):
 
 
 def _column(sh, st):
-    y = _holes(sh, st, TABLE_X, _bends(sh, st, TABLE_X, TABLE_TOP))
+    y = _holes(sh, st, TABLE_X, _hardware(sh, st, TABLE_X, _bends(sh, st, TABLE_X, TABLE_TOP)))
     axis = grain_axis(st)
     if axis:
         y = _grain(sh, TABLE_X, y, axis)

@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: 794ecd0
-Updated: 2026-12-23 -- Claude Code: template matches handbuilt-cad aeb2727eedfa: drafting checks on part drawings, callouts beside the part, stainless by default (ADR-263), on the integration branch; ADR-247 to 259 are on main.
+Updated: 2026-12-23 -- Claude Code: template matches handbuilt-cad d3399987f003: drafting checks, callouts beside the part (ADR-263), press-in parts and slanted bend lines (ADR-266), on the integration branch; ADR-247 to 259 are on main.
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -24,7 +24,7 @@ Updated: 2026-12-23 -- Claude Code: template matches handbuilt-cad aeb2727eedfa:
 ## Pointers
 - Backlog: BACKLOG.md (the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-263 (drafting checks and callouts beside the part), ADR-262 (a STEP writer's name is no part number), ADR-261 (one shop file of a kind)
+- Latest_ADR: ADR-266 (press-in parts on sheet metal), ADR-263 (drafting checks and callouts beside the part), ADR-262 (a STEP writer's name is no part number)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 9ea6abc3763f
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8

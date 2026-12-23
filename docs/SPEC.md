@@ -125,6 +125,7 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 - A model that fails the checks (reliefs, hole distances, flange, stock size) is flagged: fix it, print a marked
   draft, or draw it as modeled with no tolerances. A hole, flange or relief limit can also be accepted as designed, one
   at a time, with initials and a reason (ADR-255). Only a part with no open problem goes to the vault.
+  Press-in parts are picked per hole size from SR Fastener's PEM numbers; their maker's limits cannot be accepted by name (ADR-266).
 
 ### BOM
 

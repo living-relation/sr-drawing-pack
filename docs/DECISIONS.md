@@ -4773,3 +4773,21 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   any. The same six, saved by the version before this and opened in both, print the same picture pixel for pixel. Picture:
   `renders/2026-12-23-drafting-practice/callouts-before-after.png`. Not tried on FH-200, AOI or in Fusion.
 - Reopen if: a line is wrong often enough that engineers stop reading Checks.
+
+## ADR-266: Press-in parts and slanted bend lines on sheet metal (2026-12-23, Claude Code; follows handbuilt-cad template d3399987f003, rules 81, 83, 86a, 86b and 99; continues ADR-158, ADR-255)
+- Context: handbuilt-cad changed its template (its PR 197) and this copy follows it without asking (owner, 2026-12-22). ADR-263 took its PR 198.
+- Decision:
+  - Press-in parts (PEM clinch nuts, studs, standoffs): on the Sheet tab, each hole size that a part on file is made for gets a list, with only the
+    parts this sheet is thick enough for. The holes then print the maker's size, tolerance and a tag (`4X ⌀5.41 +0.08/-0.00 THRU, H1`) on every
+    sheet, and the flat pattern sheet gets the CLINCH HARDWARE table. None is picked by itself.
+  - Every number is SR Fastener's, with the PEM data sheet page it came from; the catalog script writes SR Drawing's own copy. The drawing keeps
+    the numbers it was made with. No number is typed in.
+  - The hole, the sheet's thickness and the distance to the edge are held to the maker's limits. A miss is a model problem that cannot be accepted
+    by name: the limit is not ours. Stainless sheet gets a line to check its hardness, which the drawing cannot measure.
+  - A slanted bend line is placed by both of its ends. Before, the engineer was told to do it by hand. An older drawing keeps the look it was
+    issued with until a sheet metal answer or the model changes.
+- Kept as it was, on purpose: handbuilt-cad now unfolds a formed model itself when it is given no flat pattern. Here Fusion makes the flat pattern and
+  stays the only way to one: a second unfolder could disagree with what is cut from Fusion's DXF.
+- Limits: metric PEM parts only; one part number per hole size; made-up sheet metal only, not tried in Fusion.
+- Tests: `tests/test_press_in_parts.py`. Picture: `renders/2026-12-23-press-in-parts/`.
+- Reopen if: a sheet needs two part numbers in holes of one size, or inch press-in parts are wanted.

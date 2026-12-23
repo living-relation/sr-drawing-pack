@@ -8,6 +8,8 @@ The drawing keeps this in properties['sheet_metal']:
     answers  the engineer's: material, stock ('sheet' or 'bar'), gauge ('16 GA' or 'nonstandard'), cut (laser, punch,
              waterjet, plasma, saw, machined ...), mode ('draft' or 'override', for a model that fails the checks)
     notes    what the engineer typed over or added to the generated notes
+    bend_ends a slanted bend line has both its ends placed; absent: a drawing from before ADR-266, as it was issued
+    hardware the press-in parts the engineer picked, with the maker's numbers (sheet2d.pressin, rule 86b)
     accepted the shape limits the engineer accepted by name (rule 99): [{'check', 'where', 'by', 'date', 'reason'}]
 
 Everything printed (MATERIAL, the tolerance block, notes, the bend table, the numbered problems) is worked out from
@@ -23,6 +25,7 @@ import json
 import math
 
 from . import gauges as G
+from . import pressin as P
 from .features import num
 from .units import units_of
 
@@ -60,11 +63,12 @@ def state(props):
     if key not in _CACHE:
         if len(_CACHE) > 16:
             _CACHE.clear()
-        _CACHE[key] = dict(_resolve(d['facts'], d.get('answers') or {}, units, d.get('accepted') or []), key=key)
+        _CACHE[key] = dict(_resolve(d['facts'], d.get('answers') or {}, units, d.get('accepted') or [],
+                                    d.get('hardware') or []), key=key, bend_ends=bool(d.get('bend_ends')))
     return _CACHE[key]
 
 
-def _resolve(facts, answers, units, accepted=()):
+def _resolve(facts, answers, units, accepted=(), hardware=()):
     t_mm = float(facts['thickness'])
     guess = G.material_from_name(facts.get('material'), facts.get('rule'))
     material = answers.get('material') if answers.get('material') in G.MATERIALS else guess
@@ -101,8 +105,9 @@ def _resolve(facts, answers, units, accepted=()):
     k = float(facts['k']) if facts.get('k') else (row and row['k'] or 0.4)
     st = {'facts': facts, 'answers': answers, 'material': material, 'row': row, 't_mm': t_mm, 'cut': cut, 'k': k,
           'radius': radius if radius is not None else (row and row['ri_mm'] or 0.0), 'bends': bends, 'blank': blank,
-          'questions': questions, 'mode': None, 'units': units}
-    st['problems'], st['accepted'], st['lost'] = _split_accepted(model_problems(st, units) if row else [], accepted)
+          'questions': questions, 'mode': None, 'units': units, 'hardware': P.rows(hardware, blank)}
+    st['problems'], st['accepted'], st['lost'] = _split_accepted(
+        model_problems(st, units) + P.problems(st, _edge_dist) if row and blank else model_problems(st, units) if row else [], accepted)
     if st['problems']:
         mode = answers.get('mode') if answers.get('mode') in MODES else None
         questions.append({
@@ -217,6 +222,14 @@ def set_facts(doc, facts):
     return True
 
 
+def set_hardware(doc, args):
+    """The engineer's press-in part for one hole size (rule 86b): see `pressin.pick`."""
+    d = data_of(doc.properties)
+    if d is None:
+        raise ValueError('this drawing is not a sheet metal part')
+    doc.properties[KEY] = dict(d, hardware=P.pick(state(doc.properties), d.get('hardware'), args))
+
+
 def accept(doc, args):
     """Accept one shape limit by name: check and where (as `summary` gives them), by (initials) and reason. on false
     takes an acceptance back. A bad angle or a blank that fits no sheet cannot be accepted (rule 99)."""
@@ -228,7 +241,7 @@ def accept(doc, args):
     kept = [a for a in d.get('accepted') or [] if not (a['check'] == check and _near(a['where'], where))]
     if args.get('on', True):
         st = state(doc.properties)
-        if not any(p.get('where') and _check(p) == check and _near(p['where'], where) for p in st['problems']):
+        if not any(_acceptable(p) and _check(p) == check and _near(p['where'], where) for p in st['problems']):
             raise ValueError('this problem is not on the open list, or it cannot be accepted')
         reason = ' '.join(str(args.get('reason') or '').split())
         by = check_initials(args.get('by') or '')
@@ -248,6 +261,11 @@ def _check(p):
     return problem_text(p, 'mm')
 
 
+def _acceptable(p):
+    """Only a shape limit at a place: never a bad angle, the sheet size, or a press-in part maker's own limit (rule 99)."""
+    return bool(p.get('where')) and not p.get('maker')
+
+
 def _near(a, b):
     return bool(a and b) and len(a) == len(b) == 2 and max(abs(float(x) - float(y)) for x, y in zip(a, b)) <= .05
 
@@ -256,7 +274,7 @@ def _split_accepted(problems, accepted):
     """(still open, accepted, acceptances that match no problem as it is measured now)."""
     left, taken, used = [], [], []
     for p in problems:
-        a = next((a for a in accepted if p.get('where') and a['check'] == _check(p) and _near(a['where'], p['where'])), None)
+        a = next((a for a in accepted if _acceptable(p) and a['check'] == _check(p) and _near(a['where'], p['where'])), None)
         if a is None:
             left.append(p)
         else:
@@ -295,11 +313,11 @@ def summary(props):
         return None
     return {'questions': st['questions'], 'open': st['open'], 'mode': st['mode'],
             'problems': [problem_text(p, st['units']) for p in st['problems']],
-            'can_accept': [{'check': _check(p), 'where': list(p['where'])} if p.get('where') else None for p in st['problems']],
+            'can_accept': [{'check': _check(p), 'where': list(p['where'])} if _acceptable(p) else None for p in st['problems']],
             'accepted': [{'text': accepted_text(p, st['units']), 'reason': p['reason'], 'check': _check(p),
                           'where': list(p['where']), 'lost': False} for p in st['accepted']] +
                         [dict(a, text='%s. ACCEPTED %s %s' % (a['check'], a['by'], a['date']), lost=True) for a in st['lost']],
-            'flat': bool(st['blank']),
+            'flat': bool(st['blank']), 'hardware': P.choices(st),
             'release': release_problems(props), 'notes': {w: note_rows(props, w) for w in ('part', 'flat')}}
 
 
@@ -320,8 +338,10 @@ def warnings(props):
         out.append('sheet metal: the bends use more than one inside radius; the bend table says SEE MODEL')
     out += ['sheet metal: the model changed under a note you reworded: "%s"' % r['text'] for w in ('part', 'flat')
             for r in note_rows(props, w) if r['stale'] and r['text']]
-    if any(b['skew'] for b in st['bends']):
+    if any(b['skew'] for b in st['bends']) and not st['bend_ends']:
         out.append('sheet metal: a bend line is not square to the blank; dimension it by hand')
+    out += ['sheet metal: %s is made for sheet no harder than HRB %g, and stainless 304 may be harder: check the sheet' % (r['pn'], r['max_hrb'])
+            for r in P.too_hard(st)]
     return out
 
 
@@ -370,7 +390,7 @@ def bend_note(st):
 
 def _generated(st, where):
     """[(key, text)]: the notes the drawing starts with, on sheet 1 ('part') or the flat pattern sheet ('flat')."""
-    out = []
+    out, tags = [], ', '.join(r['tag'] for r in st['hardware'])
     if where == 'flat':
         out.append(('cutting', 'FLAT PATTERN FOR CUTTING ONLY; FORMED DIMENSIONS ON SHEET 1 GOVERN.'))
         if st['bends']:
@@ -378,8 +398,11 @@ def _generated(st, where):
                 'THIN CONTINUOUS, ISO 128' if st['units'] == 'mm' else 'THIN PHANTOM')))
     elif st['bends']:
         out.append(('bends', bend_note(st) + ' FORMED DIMENSIONS ARE TO OUTSIDE (MOLD LINE) SURFACES AND GOVERN.'))
-        out.append(('k', 'FLAT PATTERN AND BEND TABLE ON THE FLAT PATTERN SHEET. K = %s; SHOP MAY USE ITS OWN BEND '
-                         'DEDUCTION.' % ('%.2f' % st['k']).lstrip('0')))
+        out.append(('k', '%s ON THE FLAT PATTERN SHEET. K = %s; SHOP MAY USE ITS OWN BEND DEDUCTION.' % (
+            'FLAT PATTERN, BEND TABLE AND CLINCH HARDWARE (%s)' % tags if tags else 'FLAT PATTERN AND BEND TABLE',
+            ('%.2f' % st['k']).lstrip('0'))))
+    elif tags:
+        out.append(('hardware', 'CLINCH HARDWARE (%s) PER THE FLAT PATTERN SHEET.' % tags))
     return out
 
 
