@@ -14,8 +14,8 @@ renewal (ADR-128), as in vault_lock.py.
 import json
 import threading
 import time
-import webbrowser
 
+from drawing_editor import window
 from srdp_lifecycle import strip, vault_client
 
 EVENT = 'srDrawingVaultStrip'
@@ -33,7 +33,7 @@ class Strip(object):
     sparkCAD again."""
 
     def __init__(self, app, ui, lock, sign_in, client, ask_sign_in, design_of, page, wire, dock, changed=lambda: None,
-                 open_url=webbrowser.open, clock=time.monotonic, now=lambda: time.strftime('%H:%M')):
+                 open_url=window.open_web, clock=time.monotonic, now=lambda: time.strftime('%H:%M')):
         self.app, self.ui, self.lock, self.sign_in, self.client = app, ui, lock, sign_in, client
         self.ask_sign_in, self.design_of, self.page, self.wire, self.dock = ask_sign_in, design_of, page, wire, dock
         self.open_url, self.clock, self.now, self.changed = open_url, clock, now, changed

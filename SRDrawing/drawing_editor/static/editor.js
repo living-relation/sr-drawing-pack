@@ -55,6 +55,8 @@ function showError(err) {
   el.className = 'bad';
 }
 
+var titleMark = '', movedOn = false;     // SR Drawing was clicked again while this page is open (ADR-259)
+
 function say(html) {
   var el = $('status');
   el.className = '';
@@ -623,7 +625,7 @@ function header() {
   f.className = scene.file.dirty && scene.file.name ? 'dirty' : '';
   $('undo').disabled = !scene.can_undo;
   $('redo').disabled = !scene.can_redo;
-  document.title = (scene.file.dirty ? '* ' : '') + (scene.file.name || 'Drawing') + ' - SR Drawing Editor';
+  document.title = titleMark + (scene.file.dirty ? '* ' : '') + (scene.file.name || 'Drawing') + ' - SR Drawing Editor';
 }
 
 function tabs() {
@@ -2276,7 +2278,7 @@ document.addEventListener('keydown', function (e) {
   }
 });
 window.addEventListener('beforeunload', function (e) {
-  if (scene && scene.file && scene.file.dirty) { e.preventDefault(); e.returnValue = ''; }
+  if (!movedOn && scene && scene.file && scene.file.dirty) { e.preventDefault(); e.returnValue = ''; }
 });
 
 // ---- Smart dimensions (ADR-135, Daniel X6a 2026-12-12) ----
@@ -2679,7 +2681,10 @@ $('dim-delete').addEventListener('click', dimDelete);
   });
 });
 
-fetch('/api/scene').then(function (r) { return r.json(); }).then(load).catch(showError);
+fetch('/api/scene').then(function (r) { return r.json(); }).then(function (first) {
+  load(first);
+  if (first.editor_window && first.editor_window.note) say(esc(first.editor_window.note));
+}).catch(showError);
 
 // ---- Section view tool (ADR-140, builds ADR-117) ----
 // Like SOLIDWORKS' Section View: pick Horizontal, Vertical, Auxiliary (any angle) or Stepped, click the cut on
@@ -4008,10 +4013,18 @@ document.addEventListener('keydown', function (e) {
 // The editor's server ends once this connection closes with the page (ADR-159).
 if (window.EventSource) {
   window.srAlive = new EventSource('/api/alive');
-  // SR Drawing was clicked again in Fusion: the drawing goes on in the page that just opened (ADR-173).
   window.srAlive.onmessage = function (e) {
-    if (e.data !== 'moved') return;
-    window.srAlive.close();
-    $('moved').hidden = false;
+    if (e.data === 'moved') {       // the drawing goes on in the page that just opened (ADR-173); nothing is lost here
+      movedOn = true;
+      window.srAlive.close();
+      $('moved').hidden = false;
+      window.close();
+    } else if (e.data.indexOf('front ') === 0) {
+      // SR Drawing was clicked again: the mark in the title lets it find this window and bring it forward (ADR-259).
+      titleMark = e.data.slice(6) + ' ';
+      document.title = titleMark + document.title;
+      setTimeout(function () { document.title = document.title.replace(titleMark, ''); titleMark = ''; }, 3000);
+      fetch('/api/scene').then(function (r) { return r.json(); }).then(load).catch(showError);
+    }
   };
 }
