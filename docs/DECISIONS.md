@@ -4330,5 +4330,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Two lines of MATERIAL also fit the box's height, and move clear of the label when the top line is long enough to reach it.
   - The strip on sheet 2 and on: SCALE is 24 mm wide (was 18), taken from the first box, so `AS SHOWN` prints near the standard size.
   - Checks lists a label wider than its box and a value with no room under its label. Only a format someone changed can do this.
-- Tests: `tests/test_title_template.py` (every sheet size, first and later sheets).
+- Also handbuilt-cad c6427574d3c5 (rule 86, wording only): a slit too narrow for a bend relief is named as a slit with its width, and a
+  hole near the end of a slit or notch says inside corner, not edge. No limit changed.
+- Tests: `tests/test_title_template.py` (every sheet size, first and later sheets), `tests/test_sheet_metal.py`.
 - Reopen if: a value prints too small to read; the text itself should then be shorter.

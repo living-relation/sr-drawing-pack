@@ -556,7 +556,8 @@ def model_problems(st, units):
             out.append(dict(what='hole diameter under the thickness', where=h['c'], value=h['d'], min=t))
         e = _edge_dist(poly, h['c']) - h['d'] / 2
         if e < edge_min - 1e-6:
-            out.append(dict(what='hole too close to the edge', where=h['c'], value=e, min=edge_min))
+            out.append(dict(what='hole too close to the %s' % (
+                'inside corner of a slit or notch' if _inside_corner(poly, h['c']) else 'edge'), where=h['c'], value=e, min=edge_min))
     for b in bends:
         ba = G.bend_allowance(b['angle'], r, t, st['k'])
         p0, p1 = b['p0'], b['p1']
@@ -581,6 +582,30 @@ def model_problems(st, units):
     return out
 
 
+def _inside_corner(poly, p):
+    """True when the blank's outline is nearest p at an inside corner (the end of a slit or notch): metal lies most of
+    the way round it, where a straight edge has half."""
+    best = None
+    for a, b in zip(poly, poly[1:] + poly[:1]):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        L2 = dx * dx + dy * dy
+        k = 0.0 if L2 < 1e-18 else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2))
+        q = (a[0] + k * dx, a[1] + k * dy)
+        if best is None or math.dist(p, q) < math.dist(p, best):
+            best = q
+    ring = [(best[0] + .2 * math.cos((i + .5) * math.pi / 16), best[1] + .2 * math.sin((i + .5) * math.pi / 16))
+            for i in range(32)]
+    return sum(_inside(poly, q) for q in ring) > .6 * len(ring)
+
+
+def _slit(poly, E, u, t):
+    """The width of a slit that parts the metal just past a bend's end, or None where the metal is solid."""
+    p = (E[0] - u[0] * .01, E[1] - u[1] * .01)
+    a = _reach(poly, p, u)
+    gap = _reach(poly, (p[0] + u[0] * (a + 1e-4), p[1] + u[1] * (a + 1e-4)), u)
+    return gap if a < t / 2 and .05 < gap < t / 2 else None
+
+
 def _relief_problems(poly, b, d, n, ba, t, r):
     """Where a bend line ends with flat metal beside it, the blank needs a relief at least t + R wide that clears the
     bend zone by .020 on both sides; else the metal tears or bulges."""
@@ -592,7 +617,9 @@ def _relief_problems(poly, b, d, n, ba, t, r):
         else:
             end = 'top end' if u[1] > 0 else 'bottom end'
         if _inside(poly, (E[0] + u[0] * t / 2, E[1] + u[1] * t / 2)):
-            out.append(dict(what='no bend relief at %s %s' % (b['id'], end), where=E, min=w_min, past=True))
+            slit = _slit(poly, E, u, t)     # named with its width: it parts the metal, but is no relief (rule 86)
+            out.append(dict(what=('slit at %s %s is too narrow for a bend relief' if slit else 'no bend relief at %s %s')
+                            % (b['id'], end), where=E, value=slit, min=w_min, past=True))
             continue
         pts = [(E[0] + u[0] * a + n[0] * half * s / 4, E[1] + u[1] * a + n[1] * half * s / 4)
                for a in (t / 2, 0.98 * w_min) for s in range(-4, 5)]
@@ -605,6 +632,8 @@ def _relief_problems(poly, b, d, n, ba, t, r):
 def problem_text(p, units):
     text = p['what'].upper()
     if p.get('past'):
+        if p.get('value') is not None:
+            text += ' (%s WIDE)' % num(p['value'], units)
         return '%s: %s AT LEAST %s WIDE, RUNNING %s PAST THE BEND ZONE' % (
             text, 'ADD ONE' if text.startswith('NO ') else 'MAKE IT', num(p['min'], units),
             num(RELIEF_PAST_IN * G.IN, units))

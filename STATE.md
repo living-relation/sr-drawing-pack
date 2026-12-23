@@ -24,7 +24,7 @@ Updated: 2026-12-23 -- Claude Code: one question splits parts inside a file into
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: generated
-- Latest_ADR: ADR-241 (title block text inside its box; handbuilt-cad 0a5920504194), ADR-239 (leader arrowheads, flat bar), ADR-236 (explode lines in details)
+- Latest_ADR: ADR-241 (title block text inside its box; handbuilt-cad c6427574d3c5), ADR-239 (leader arrowheads, flat bar), ADR-236 (explode lines in details)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 13546f8b1360
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8

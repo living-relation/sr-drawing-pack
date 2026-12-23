@@ -479,3 +479,18 @@ def test_an_odd_thickness_can_be_a_bars_and_no_sheet_spec_is_borrowed():
 
 def test_steel_cut_from_sheet_is_not_asked_about_bar():
     assert _asked(drawing()) == (None, {'cut': 'laser'})
+
+
+def test_a_narrow_slit_is_named_with_its_width_and_a_hole_beside_it_says_inside_corner():
+    """handbuilt-cad DRAWING-RULES 86 (c6427574d3c5): the limits stay, the words say what is there."""
+    # A 3 mm bar bent across half its width; a 1 mm saw slit parts that half from the rest.
+    outer = [(0, 0), (120, 0), (120, 40), (0, 40), (0, 20.5), (70, 20.5), (70, 19.5), (0, 19.5)]
+    flat = {'loops': [{'outer': True, 'edges': [{'kind': 'line', 'a': list(a), 'b': list(b)}
+                                                for a, b in zip(outer, outer[1:] + outer[:1])]},
+                      {'outer': False, 'edges': [{'kind': 'circle', 'c': [75.0, 23.0], 'r': 3.0}]}],
+            'bends': [{'p0': [40.0, 0.0], 'p1': [40.0, 19.5], 'up': True, 'angle': 90.0}]}
+    doc = bar_drawing(answers={'cut': 'saw'}, flat=flat)
+    said = SM.summary(doc['properties'])['problems']
+    assert any(p.startswith('SLIT AT B1 TOP END IS TOO NARROW FOR A BEND RELIEF (1.0 WIDE): MAKE IT AT LEAST 6.0') for p in said), said
+    assert any(p.startswith('HOLE TOO CLOSE TO THE INSIDE CORNER OF A SLIT OR NOTCH: 2.6') for p in said), said
+    assert any('NO BEND RELIEF AT B3 LEFT END: ADD ONE' in p for p in SM.summary(drawing(reliefs=False)['properties'])['problems'])
