@@ -3,6 +3,10 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-23 · ADR-257 · the center of a bore cut far open
+- Folder: `2026-12-23-fusion-check/`: `cut-open-bore-center.png` (a 90 x 50 x 20 block, R15 centered at 95, 25).
+- Result: CENTER 95.0 and 25.0 are printed; before, only the radius. Drawn here (cloud), not tried in Fusion.
+
 ## 2026-12-23 · ADR-256 · a tilted hole and the overall size
 - Folder: `2026-12-23-fusion-check/`: `tilted-hole-width-before-after.png` (FH-200-004, the clamp of the fuel hanger).
 - Result: the front view says 62.93, as the top view and the model do; it said 63.74. Drawn here (cloud), not tried in Fusion.
