@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: b17c90d
-Updated: 2026-12-23 -- Claude Code: an exploded view too large for a smaller sheet steps down and is centred (ADR-231, browser only); made or bought from the part number, purchased list (ADR-232); no part without a number (ADR-226); material from sparkCAD (ADR-224)
+Updated: 2026-12-23 -- Claude Code: an exploded view too large for a smaller sheet steps down and is centred (ADR-231, browser only); one question splits parts inside a file into linked files (ADR-214, tried in Fusion by script); no part without a number (ADR-226, 232); material from sparkCAD (ADR-224)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
