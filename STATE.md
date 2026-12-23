@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: b17c90d
-Updated: 2026-12-22 -- Claude Code: release check in work Fusion on scratch models (part and frame drawings come out right); fix: a new assembly drawing from Fusion lost its first exploded view (ADR-201 wish dropped by the DATE fill)
+Updated: 2026-12-23 -- Claude Code: released to main after the Fusion release check (PR 296); SR BOM now calls a material not chosen by the SR Drawing rule (Fusion's default, unless picked), not by matching the whole design's
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),

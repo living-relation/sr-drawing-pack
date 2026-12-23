@@ -282,7 +282,7 @@
   - Pick: pull in the first three (rules text, lock script, skill), leave the rest.
 - [closed 2026-12-22, ADR-182] 2026-12-22 (Later): a balloon's leader can cross its view's SCALE text (live tube frame, item 5). The balloon keeps clear of the text, its leader does not.
 - 2026-12-22 (Later): tolerance blocks for routed sheet, molded parts, soft goods and cables. They print the machined block today; they need a cited standard or Daniel's numbers, and start in handbuilt-cad.
-- 2026-12-22 (Later): the text of a short vertical dimension (.250 on a thin plate, sheet 1) sits on its own dimension line.
+- [closed 2026-12-23: gone since ADR-218; a value too long for its line sits 1 mm past the line end, checked on a 5 mm vertical size] 2026-12-22 (Later): the text of a short vertical dimension (.250 on a thin plate, sheet 1) sits on its own dimension line.
 - 2026-12-22 (ADR-172, Later): a cosmetic tapped hole has its callout but no thread symbol (the thin 3/4 circle) in the views; a cut one has it.
 - 2026-12-22 (ADR-172, Later): the end view of a hole with a cut (modeled) thread shows a stray piece of arc below the hole.
 - 2026-12-22 (Later): handbuilt-cad 0082 (rule 13c) can put an assembly's front, top and right size views on the first BOM sheet, larger, leaving sheet 1 to the trimetric. Optional there, off by default; copy the option here.
@@ -296,7 +296,7 @@
 - 2026-12-22 (Later, for handbuilt-cad): a balloon with a three-digit item number is larger than the rest.
 - [closed 2026-12-22, ADR-221] 2026-12-22 (Next, handbuilt-cad 0085): hole tables get a SIZE column with each hole's full callout (rule 52). Here the sizes print under the table; widen the table and its layout.
 - 2026-12-22 (Later, ADR-201): on sheet 1 the BOM fills the space from the border to the tolerance block, so a rev triangle for a BOM row goes above the table, not beside its row.
-- 2026-12-22 (Later, ADR-201): SR BOM still calls a material not chosen when it matches the whole design's; use the SR Drawing rule (Fusion's default, unless picked).
+- [closed 2026-12-23: SR BOM uses the SR Drawing rule] 2026-12-22 (Later, ADR-201): SR BOM still calls a material not chosen when it matches the whole design's; use the SR Drawing rule (Fusion's default, unless picked).
 - 2026-12-22 (Later): a template page in sparkCAD for app admins: one approved format per sheet size, served by the vault to every PC. It replaces the format files on each PC and the developer-only title block page.
 - [closed 2026-12-22, ADR-221] 2026-12-22 (Later): a sheet size picker in the SR Drawing editor. The sizes exist, there is no control for them.
 - 2026-12-22 (Later, ADR-205): on a crowded exploded sheet two balloons can touch (AOI power supply, items 122 and 131; Checks lists it), and the trimetric's own caption on AOI sheet 1 can sit on a balloon.
