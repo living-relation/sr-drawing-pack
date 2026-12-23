@@ -4484,7 +4484,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Views carry no names (Daniel, 2026-12-22), so the front view is then always there, with less room round it when it has no size of its own.
   - A callout's shelf no longer lies on an edge of the part.
 - Limits: a drawing that already has its Dimensions sheet is not given a new view after a model change; Checks still asks for one. Such a
-  view measures from its own lower left corner, which can be another edge than its partner's 0 line.
+  view measured from its own lower left corner, which can be another edge than its partner's 0 line: changed in ADR-247.
 - Tests: `tests/test_tapsymbol.py`. Pictures: `renders/2026-12-23-fusion-check/bottom-view-before.png`, `bottom-view-after.png`.
 - Reopen if: Daniel wants names under these views, or the same 0 edge on both sides.
 
@@ -4510,3 +4510,15 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   A maker's number typed on the drawing only clears the BOM row, and then the part's entry says Fusion still lacks it.
   What stops Save to vault is unchanged.
 - Tests: `tests/test_bom_numbers.py`, with records like Fusion's. The fix itself is not yet looked at in Fusion.
+
+## ADR-247: A view from behind measures from its partner's edges (2026-12-23, Claude Code; replaces the last limit of ADR-244, continues ADR-245)
+- Context: on the test plate from work Fusion the bottom view gave a hole as 38.0 from the back edge while the top view gave 12.0 from the
+  front edge for the one in line with it. A machinist who flips the part can misread that.
+- Decision: a bottom, back or left view on the Dimensions sheet has its 0 lines on the same edges of the part as the top, front or right
+  view it belongs to, in the ordinates and in hole tables. The view is its partner turned half round, so one axis has its 0 at the top or right.
+- Also: in a slanted view a cut thread's last turn left a solid bump and a doubled line outside the hole. Once the thread's symbol draws the
+  whole rim there (ADR-244), that leftover goes, as it already did in the end view.
+- Limits: an ordinate the engineer renamed or hid on such a view before this change is matched by its old distance, so it may need doing again.
+- Tests: `tests/test_tapsymbol.py`. Pictures: `renders/2026-12-23-fusion-check/bottom-view-same-edge-before-after.png`,
+  `slanted-thread-run-out-before-after.png`.
+- Reopen if: Daniel wants every view measured from its own lower left corner.

@@ -219,6 +219,46 @@ def test_a_hole_that_opens_only_at_the_bottom_gets_a_bottom_view(tmp_path, proje
         notes = {(e['view'], round(e['dia'], 1)) for e in sheet['elements'] if e['type'] == 'hole'}
         assert notes == {('d_top', 6.0), ('d_top', 8.0), ('d_bottom', 4.0)}
         assert not [w for w in partdims.warnings(DrawingDocument.from_dict(doc)) if 'not dimensioned' in w]
+        # every hole from the same edges of the block, whichever side it is drawn from (ADR-247)
+        d = DrawingDocument.from_dict(doc)
+        rows = partdims.ordinates(partdims._sheet_parts(d, next(q for q in d.sheets if q['id'] == 'dims')))
+        got = {key: [round(m['value'], 2) for m in rows[key] if 'HOLE' in m['auto']] for key in rows}
+        assert got[('pd_bottom', 'u')] == [30.0] and got[('pd_top', 'u')] == [10.0, 60.0]
+        assert got[('pd_bottom', 'v')] == [15.0] == got[('pd_top', 'v')]
+        ends = [(round(m['value'], 2), round(m['along'], 2)) for m in rows[('pd_bottom', 'v')] if m.get('end')]
+        assert ends == [(40.0, 0.0), (0.0, 40.0)]
+
+
+def test_a_view_from_behind_measures_from_its_partners_edges():
+    """One axis of it runs the other way: its 0 line is at the far end, in the ordinates and in a hole table (ADR-247)."""
+    from sheet2d import partdims
+    ext = (-80.0, 5.0, 2.0, 42.0)
+    assert [partdims.zero_end(v, a, ext) for v in ('d_front', 'd_bottom', 'd_back', 'd_left') for a in 'uv'] == [
+        (-80.0, False), (2.0, False), (-80.0, False), (42.0, True), (5.0, True), (2.0, False), (5.0, True), (2.0, False)]
+    holes = [{'c': (-75.0 + 10 * i, 12.0), 'r': 2.0, 'g': 0} for i in range(6)]
+    facts = {'groups': [{'dia': 4.0, 'through': True}]}
+    specs, _n, _w = partdims._table_specs([('d_bottom', facts, {'holes': holes}, {'extent': ext})], 'mm')
+    assert [row[1:3] for rows in specs[0]['cols'] for row in rows][:2] == [['5.0', '30.0'], ['15.0', '30.0']]
+
+
+@needs_screen
+def test_a_slanted_through_thread_shows_two_clean_ovals(tmp_path):
+    """The last turn's leftover at the mouth goes once the whole rim is drawn (ADR-247; the plate in work Fusion)."""
+    pytest.importorskip('OCP')
+    pytest.importorskip('vtk')
+    import thread_parts as tp
+    from sheet2d.viewsheet import build_step_sheet, clear_view_geometry, view_geometry
+    clear_view_geometry()
+    step = str(tmp_path / 'block.step')
+    tp.write_step(step, [(tp.with_run_out(tp.through_tapped_block()), 'tapped block')])
+    doc, _r = build_step_sheet(step, 'BLOCK', key='runout', mode='exact', small_pct=0)
+    tri = view_geometry(next(e for e in doc['sheets'][0]['elements'] if e.get('type') == 'view' and 'trimetric' in e['geom'])['geom'])
+    rim = [p for line in tri['lines'] if line.get('thread_part') == 'rim' for p in line['pts']]
+    cu, cv = ((min(p[k] for p in rim) + max(p[k] for p in rim)) / 2 for k in (0, 1))
+    a, b = ((max(p[k] for p in rim) - min(p[k] for p in rim)) / 2 for k in (0, 1))
+    near = [p for line in tri['lines'] if line['style'] == 'vis' for p in line.get('pts') or []
+            if abs(p[0] - cu) < 3.5 and abs(p[1] - cv) < 2.0]
+    assert near and max(math.hypot((p[0] - cu) / a, (p[1] - cv) / b) for p in near) < 1.05
 
 
 def _section_at(y):

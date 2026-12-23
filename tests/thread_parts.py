@@ -88,13 +88,18 @@ def moved(shape, dx=0.0, dy=0.0, dz=0.0):
 def mouth_tapped_block(major=6.0, height=20.0, turn=30.0, **size):
     """tapped_block with what a thread leaves when it runs out through the top face, as Fusion cuts it: a short arc at the
     major diameter on the mouth (ADR-235)."""
+    return with_run_out(tapped_block(major=major, height=height, short=1.0, **size), major, height, turn)
+
+
+def with_run_out(shape, major=6.0, height=20.0, turn=30.0, middle=-90.0):
+    """The short arc at the major diameter that a thread's last turn leaves on the mouth of a bore on the Z axis."""
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
     from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder
     from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
-    a = math.radians(-90.0 - turn / 2.0)
+    a = math.radians(middle - turn / 2.0)
     axes = gp_Ax2(gp_Pnt(0, 0, height - 0.4), gp_Dir(0, 0, 1), gp_Dir(math.cos(a), math.sin(a), 0))
     crest = BRepPrimAPI_MakeCylinder(axes, major / 2.0, 1.0, math.radians(turn)).Shape()
-    return BRepAlgoAPI_Cut(tapped_block(major=major, height=height, short=1.0, **size), crest).Shape()
+    return BRepAlgoAPI_Cut(shape, crest).Shape()
 
 
 def through_tapped_block(major=6.0, pitch=1.0, size=30.0, height=20.0):

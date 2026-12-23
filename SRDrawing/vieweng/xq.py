@@ -777,21 +777,22 @@ def _render(step, names, workers=None, mode='exact', styles=None, qualities=None
             # a saved build (ADR-124) skips reading the model; the exact re-check (ADR-125) needs it: read it once now
             shape, read_s, from_step, part_names = load_shape(step, sha)
             shape = _solids(shape)
+        t_thr = time.perf_counter()
+        thread_lines, thread_infos = _thread_lines(threads, c, r, u, zb, to_win, dz, px, defl,
+                                                   wire=style == 'wireframe', analytic=analytic,
+                                                   hidden=style == 'hidden_dashed')
+        thread_s = time.perf_counter() - t_thr
         lines = _view_lines(
             V, F, CN, use_points, use_counts, use_tangent, use_analytic,
             c, r, u, zb, to_win, dz, px, defl, name, view_qualities[name] == 'high',
             masks=masks, span=max(ext_r, ext_u), wire=style == 'wireframe', hidden=style == 'hidden_dashed',
             thread_sides=(threads, sides), thread_teeth=(threads, everyone),
+            whole_rims={line.get('thread') for line in thread_lines if line['thread_part'] == 'rim'},
             # A detail's depth pixels are already sized for its paper, so the exact re-check (ADR-125), costly on
             # curved faces at that fine a mesh, is left out there (ADR-165).
             exact=_exact_for(exact_box, shape, defl) if view_qualities[name] == 'high' and not window else None)
-        t_thr = time.perf_counter()
-        thread_lines, thread_infos = _thread_lines(threads, c, r, u, zb, to_win, dz, px, defl,
-                                                   wire=style == 'wireframe', analytic=analytic,
-                                                   hidden=style == 'hidden_dashed')
         lines = _without_rim_pieces(lines, thread_lines)
         lines.extend(thread_lines)
-        thread_s = time.perf_counter() - t_thr
         start = None
         if window:
             boxes = _line_boxes(lines)
@@ -3874,7 +3875,7 @@ def _on_true_curves(points, counts, analytic):
     return out
 
 
-def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward, right, up, image, to_win, dz, px, defl, name, fit, masks=None, span=None, wire=False, hidden=False, thread_sides=None, thread_teeth=None, exact=None):
+def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward, right, up, image, to_win, dz, px, defl, name, fit, masks=None, span=None, wire=False, hidden=False, thread_sides=None, thread_teeth=None, whole_rims=(), exact=None):
     """A view's lines. wire=True is the wireframe style: every edge and silhouette, nothing hidden.
     hidden=True (hidden lines visible) adds the hidden edges and silhouettes as dashed 'hid' lines.
     thread_sides=(threads, indexes): edges left from those threads' modeling (seen from the side) are dropped;
@@ -3904,11 +3905,12 @@ def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward
             analytic = [analytic[i] for i in kept]
     if thread_teeth and len(counts):
         # Seen from the end, what the last turn of a cut thread leaves at a hole's mouth goes with the teeth. At a slant
-        # it stays: it is part of the mouth's outline there.
+        # it stays as part of the mouth's outline, unless the thread's symbol draws the whole rim there (whole_rims).
         spans = np.cumsum(np.r_[0, counts])
         scrap = np.zeros(len(counts), bool)
         for i, th in enumerate(thread_teeth[0]):
-            if not th[6] or abs(float(np.asarray(th[1], float) @ np.asarray(toward, float))) < THREAD_END_COS:
+            if not th[6] or (i not in whole_rims
+                             and abs(float(np.asarray(th[1], float) @ np.asarray(toward, float))) < THREAD_END_COS):
                 continue
             # The helix ends within a turn of the mouth.
             z0, z1 = (z + (0.0 if stops else way * (th[7] or 0.0)) for z, stops, way in zip(th[4:6], th[8], (-1.0, 1.0)))
