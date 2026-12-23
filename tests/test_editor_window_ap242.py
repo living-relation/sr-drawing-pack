@@ -24,28 +24,62 @@ def test_the_window_setting_is_kept(tmp_path):
     assert window.load_mode(str(tmp_path)) == 'tab'  # a bad value falls back to the default
 
 
-def test_an_app_window_uses_edge_or_chrome_with_no_address_bar(tmp_path):
-    edge = os.path.join(str(tmp_path), 'Microsoft', 'Edge', 'Application', 'msedge.exe')
-    env = {'ProgramFiles(x86)': str(tmp_path)}
-    found = window.find_app_browser(env=env, isfile=lambda p: p == edge, which=lambda n: None)
-    assert found == edge
-    argv = window.app_command('http://127.0.0.1:8770/', found)
-    assert argv[0] == edge and '--app=http://127.0.0.1:8770/' in argv
+def test_only_chrome_is_used_never_edge(tmp_path, monkeypatch):
+    """The owner, 2026-12-23: "Never use Edge. Use chrome." (ADR-259)"""
+    monkeypatch.undo()      # the real find_chrome
+    edge = os.path.join('x86', 'Microsoft', 'Edge', 'Application', 'msedge.exe')
+    chrome = os.path.join('mine', 'Google', 'Chrome', 'Application', 'chrome.exe')
+    env = {'ProgramFiles(x86)': 'x86', 'ProgramFiles': 'pf', 'LOCALAPPDATA': 'mine'}
+    asked = []
+    assert window.find_chrome(env, lambda p: p in (edge, chrome), lambda n: None) == chrome
+    assert window.find_chrome(env, lambda p: p == edge, lambda n: asked.append(n)) is None
+    assert asked and not [name for name in asked if 'edge' in name]
 
 
-def test_open_page_tab_or_app(tmp_path):
+def test_open_page_is_a_tab_in_the_open_chrome_window_or_an_app_window():
     opened, started = [], []
     url = 'http://127.0.0.1:8770/'
-    got = window.open_page(url, 'tab', webopen=opened.append, popen=started.append, find=lambda: 'edge.exe')
-    assert got == 'tab' and opened == [url] and started == []
-    got = window.open_page(url, 'app', webopen=opened.append, popen=started.append, find=lambda: 'edge.exe')
-    assert got == 'app' and started[0][0] == 'edge.exe' and opened == [url]
+    for mode in ('tab', 'app'):
+        assert window.open_page(url, mode, webopen=opened.append, popen=started.append, find=lambda: 'chrome.exe') == mode
+    assert started == [['chrome.exe', url], ['chrome.exe', '--app=' + url]] and opened == []
 
 
-def test_with_no_browser_for_an_app_window_it_opens_a_tab_and_says_so():
+def test_without_chrome_the_default_browser_opens_it_and_the_editor_says_so(monkeypatch):
+    from drawing_editor.session import Session
+    from sheet2d.sample import build_sample
     opened = []
-    got = window.open_page('http://x/', 'app', webopen=opened.append, popen=lambda a: None, find=lambda: None)
-    assert got == 'tab (no Edge or Chrome found for an app window)' and opened == ['http://x/']
+    for mode in ('tab', 'app'):
+        got = window.open_page('http://x/', mode, webopen=opened.append, popen=lambda a: 1 / 0, find=lambda: None)
+        assert got == window.NO_CHROME
+    assert opened == ['http://x/'] * 2
+    ses = Session(build_sample())
+    assert ses.scene()['editor_window']['note'] == ''
+    monkeypatch.setattr(window, 'find_chrome', lambda: None)
+    assert 'Install Google Chrome' in ses.scene()['editor_window']['note']
+
+
+class Desk(object):
+    """Windows' list of windows: the mark shows up in a title after a moment."""
+
+    def __init__(self, titles, after=0, allowed=True):
+        self.list, self.after, self.allowed, self.fronted = titles, after, allowed, []
+
+    def titles(self):
+        self.after -= 1
+        return [] if self.after >= 0 else self.list
+
+    def front(self, handle):
+        self.fronted.append(handle)
+        return self.allowed
+
+
+def test_the_open_window_is_found_by_its_mark_and_brought_forward():
+    desk = Desk([(1, 'Mail'), (7, 'SRD-ab PRT-0001 - SR Drawing Editor - Google Chrome')], after=3)
+    assert window.bring_forward('SRD-ab', windows=desk, sleep=lambda s: None) and desk.fronted == [7]
+    behind = Desk([(1, 'Mail - Google Chrome')])         # the drawing is a tab behind another one
+    assert not window.bring_forward('SRD-ab', windows=behind, sleep=lambda s: None) and behind.fronted == []
+    assert not window.bring_forward('SRD-ab', windows=Desk([(7, 'SRD-ab')], allowed=False), sleep=lambda s: None)
+    assert not window.bring_forward('', windows=Desk([(7, 'any')]), sleep=lambda s: None)       # no page is open
 
 
 def test_the_editor_page_changes_the_setting(tmp_path, monkeypatch):
@@ -54,7 +88,8 @@ def test_the_editor_page_changes_the_setting(tmp_path, monkeypatch):
     monkeypatch.setenv('APPDATA', str(tmp_path))
     ses = Session(build_sample())
     assert ses.scene()['editor_window'] == {'mode': 'tab', 'modes': [['tab', 'Browser tab'],
-                                                                     ['app', 'App window (no address bar)']]}
+                                                                     ['app', 'App window (no address bar)']],
+                                            'note': ''}
     ses.command('set_editor_window', {'mode': 'app'})
     assert window.load_mode(os.path.join(str(tmp_path), 'SRDrawing')) == 'app'
     assert ses.scene()['editor_window']['mode'] == 'app' and not ses.can_undo()  # a setting, not a drawing edit

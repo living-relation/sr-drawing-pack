@@ -232,10 +232,10 @@ def test_a_save_that_got_through_is_said_plainly():
     assert mine.said == []
 
 
-def test_a_stopped_save_offers_save_as_the_check_out_or_keep_working():
+def test_a_stopped_save_offers_save_as_the_check_out_or_keep_working(monkeypatch):
     lock = make(Design(), {'PRT-0034': RELEASED})
     opened = []
-    vault_lock.webbrowser = NS(open=opened.append)
+    monkeypatch.setattr(vault_lock.window, 'open_web', opened.append)
     for answer, ran, went in (('yes', ['PLM360SaveAsCommand'], []), ('cancel', [], []),
                               ('no', [], ['https://iap.example/spark_cad/?item=PRT-0034'])):
         lock.answer = answer

@@ -16,9 +16,9 @@ question to sparkCAD runs in a thread of its own, with an access token and never
 """
 import json
 import threading
-import webbrowser
 
 import lifecycle_fusion
+from drawing_editor import window
 from srdp_lifecycle import checkout, part_numbers, vault_client
 
 EVENT = 'srDrawingVaultState'
@@ -330,7 +330,7 @@ class Lock(object):
         if client is not None and not self.sign_in():
             other, act = 'sign in to sparkCAD, then save again.', self.ask_sign_in
         elif url:
-            other, act = 'open %s in sparkCAD to check it out, then save again.' % number, lambda: webbrowser.open(url)
+            other, act = 'open %s in sparkCAD to check it out, then save again.' % number, lambda: window.open_web(url)
         answer = self._pick(checkout.refusal(why, other), bool(other))
         if answer == 'yes':
             _safe(lambda: self.ui.commandDefinitions.itemById(checkout.SAVE_AS).execute())

@@ -656,6 +656,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: none.
 
 ## ADR-076: Editor window and STEP type (2026-11-30, Daniel, E7, E9)
+- Status: the browser is Chrome only since ADR-259.
 - Status: Accepted
 - Context: The editor opens in a browser tab; Fusion exports AP214 STEP only, and handbuilt-cad rule 23 asks for AP242.
 - Decision: Build both editor windows, a browser tab and a browser app-mode window with no address bar, and let Daniel pick after using them (E7). Keep Fusion's AP214 export as the fingerprinted STEP and also write an AP242 copy beside it with the engine's STEP tools; the hand-over records both (E9).
@@ -4678,3 +4679,19 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Existing drawings: the new text shows up when the drawing is opened again. A saved format keeps its own box widths.
 - Tests: `tests/test_title_template.py`. Picture: `renders/2026-12-23-title-block-text/before-after.png`. Not tried in Fusion.
 - Reopen if: handbuilt-cad changes the text sizes or the boxes again.
+
+## ADR-259: The editor opens in Chrome only, and one drawing has one window (2026-12-23, Daniel; changes ADR-076, ADR-170 and ADR-173)
+- Context: Daniel: "Never use Edge. Use chrome. That's what everyone else uses too." The app window tried Edge first and a tab went to the
+  default browser. A click on SR Drawing for a drawing that was open opened it once more; the older page stayed behind.
+- Decision:
+  - The editor, its waiting page and every sparkCAD link SR Drawing opens go to Google Chrome. A tab joins the Chrome window that is open.
+  - A second click brings the open window forward, restored when it is minimized, and it reads the drawing anew. Unsaved work and undo stay.
+  - When that can't be done (the drawing is a tab behind another one, or Windows refuses) a new page opens and the older one closes itself.
+    The drawing lives in the editor's server, so nothing is lost with the page.
+  - A PC without Chrome opens the default browser, and the editor says to install Chrome (Claude Code's pick: the engineer can still work).
+- How the window is found: the open page shows a one-time mark in its title for three seconds, and Windows' window list is searched for it.
+- Our tests never open a browser window or move one: `tests/conftest.py` puts stand-ins there.
+- Rejected: refusing to open without Chrome; closing the older page every time (it loses the zoom and the place on the sheet).
+- Tests: `tests/test_editor_window_ap242.py`, `tests/test_existing_drawing.py`, `tests/test_window_forward.py` (GitHub's Windows run). The page
+  side was tried in a real Chromium, as a tab and as an app window. Not tried with Fusion.
+- Reopen if: an engineer wants the same drawing open twice.

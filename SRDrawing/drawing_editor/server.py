@@ -79,12 +79,42 @@ class PageWatch(object):
         self._open = 0
         self._closed_at = clock()
         self._seen = False
-        self.moved = 0          # SR Drawing was clicked again: the drawing goes on in a new page (ADR-173)
+        self._turn = threading.Condition(self._lock)
+        self._replace = False   # the next page that opens takes over from the one that is open
+        self.moved = 0          # how often a page took over (ADR-173); the older ones close themselves (ADR-259)
+        self.mark = ''          # what the open page shows in its title for a moment, so its window can be found
 
     def opened(self):
+        """A page is there. Returns the (moved, mark) it starts from."""
         with self._lock:
             self._open += 1
             self._seen = True
+            if self._replace:
+                self._replace = False
+                self.moved += 1
+                self._turn.notify_all()
+            return self.moved, self.mark
+
+    def ask_front(self):
+        """SR Drawing was clicked again (ADR-259): the open page reads the drawing anew and shows this mark in its title.
+        '' when no page is open."""
+        with self._lock:
+            if not self._open:
+                return ''
+            self.mark = 'SRD-' + secrets.token_hex(6)
+            self._turn.notify_all()
+            return self.mark
+
+    def replace(self):
+        """The open page could not be brought to the front: the next one takes over from it."""
+        with self._lock:
+            self._replace = self._open > 0
+
+    def wait(self, known):
+        """Until there is something new for a page that knows `known`, or a beat has passed. Returns (moved, mark)."""
+        with self._lock:
+            self._turn.wait_for(lambda: (self.moved, self.mark) != known, self.BEAT_S)
+            return self.moved, self.mark
 
     def closed(self):
         with self._lock:
@@ -215,17 +245,19 @@ def _handler(ses, lock, page, token=None):
 
         def _stay(self):
             """Hold the page's connection open; it breaks when the page closes (ADR-159)."""
-            page.opened()
-            moved = page.moved
+            known = page.opened()
             try:
                 self.send_response(200)
                 self.send_header('Content-Type', 'text/event-stream')
                 self.send_header('Cache-Control', 'no-store')
                 self.end_headers()
+                line = ': open'
                 while True:
-                    self.wfile.write(b': open\n\n' if page.moved == moved else b'data: moved\n\n')
+                    self.wfile.write((line + '\n\n').encode('ascii'))
                     self.wfile.flush()
-                    time.sleep(page.BEAT_S)
+                    now = page.wait(known)
+                    line = 'data: moved' if now[0] != known[0] else 'data: front ' + now[1] if now != known else ': open'
+                    known = now
             except OSError:
                 pass
             finally:
@@ -243,13 +275,20 @@ def _handler(ses, lock, page, token=None):
                     taken = ses.new_read(body.get('folder') or '', body.get('drawing') or '')
                 except ValueError as exc:
                     return self._send(400, {'error': str(exc)})
-                if taken:
-                    page.moved += 1
             self._send(200, {'taken': taken})
+
+        def _show(self, body):
+            """The SR Drawing button wants the page of this drawing in front (ADR-259)."""
+            if not token or not hmac.compare_digest(str(body.get('token') or ''), token):
+                return self._send(403, {'error': 'not allowed'})
+            if body.get('replace'):
+                page.replace()
+                return self._send(200, {})
+            self._send(200, {'mark': page.ask_front()})
 
         def do_POST(self):
             route = urlparse(self.path).path
-            if route not in ('/api/command', '/api/browse', '/api/new-read'):
+            if route not in ('/api/command', '/api/browse', '/api/new-read', '/api/show'):
                 return self._send(404, {'error': 'not found'})
             n = int(self.headers.get('Content-Length') or 0)
             try:
@@ -258,6 +297,8 @@ def _handler(ses, lock, page, token=None):
                 return self._send(400, {'error': 'bad json'})
             if route == '/api/new-read':
                 return self._new_read(body)
+            if route == '/api/show':
+                return self._show(body)
             if route == '/api/browse':
                 # Windows' own file window (ADR-162). No lock: it stays open as long as the engineer likes.
                 if not ses.can_view():
@@ -296,16 +337,16 @@ def _model(fusion=None, step=None):
 
 
 def open_editor_page(url):
-    """Open the page the way the editor-window setting says: a browser tab (default) or an app window (ADR-076)."""
+    """Open the page the way the editor-window setting says: a Chrome tab (default) or an app window (ADR-076)."""
     from drawing_editor import window
     return window.open_page(url, window.load_mode())
 
 
 def open_web_page(url):
-    """Open a web page of ours outside the editor (sparkCAD after Save to vault, ADR-170): always a tab of the
-    default browser, where the engineer is signed in."""
-    import webbrowser
-    return webbrowser.open(url)
+    """Open a web page of ours outside the editor (sparkCAD after Save to vault, ADR-170): always a tab in Chrome,
+    where the engineer is signed in."""
+    from drawing_editor import window
+    return window.open_web(url)
 
 
 def source_of(step):

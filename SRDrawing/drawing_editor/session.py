@@ -1739,7 +1739,8 @@ class Session(object):
         scene['explode'] = self.explode.summary(self.doc)
         scene['drawing'] = self.views.summary()
         from . import window
-        scene['editor_window'] = {'mode': window.load_mode(), 'modes': [[m, window.LABELS[m]] for m in window.MODES]}
+        scene['editor_window'] = {'mode': window.load_mode(), 'modes': [[m, window.LABELS[m]] for m in window.MODES],
+                                  'note': '' if window.find_chrome() else window.NO_CHROME}
         scene['access'] = self.access.state() if self.access is not None else None
         scene['result'] = result
         return scene
