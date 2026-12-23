@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: 1785d9b
+Last_Verified_SHA: af713be
 Updated: 2026-12-23 -- Claude Code: the file's own values win (ADR-260 to 262), template matches handbuilt-cad aeb2727eedfa: drafting checks, callouts beside the part, stainless by default (ADR-263), older drawings offer Update views (ADR-264), true round edges (ADR-265).
 
 ## Current Goal
