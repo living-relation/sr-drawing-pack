@@ -146,7 +146,7 @@ def build(item, step_path, files=None, children=None, render_mode='', rev='', dr
     if size:
         out['model_size'] = size
     if purchased is not None:
-        # ADR-228: the parts counted as purchased only because of their number, for the approver to see. An extra key.
+        # ADR-232: the parts counted as purchased only because of their number, for the approver to see. An extra key.
         out['purchased'] = [{'name': p.get('name') or '', 'number': p.get('number') or ''} for p in purchased]
     return out
 

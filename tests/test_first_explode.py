@@ -185,6 +185,37 @@ def test_an_edge_right_below_a_nearer_edge_is_not_drawn_across_the_face(tmp_path
     assert inside and all(29.9 < p[0] < 70.1 and 44.9 < p[1] < 55.1 for p in inside)
 
 
+def test_a_balloon_no_exploded_view_has_moves_to_the_front_view_before_the_assembled_one(boxes, tmp_path, monkeypatch):
+    # ADR-227 (handbuilt-cad rule 26): one automatic balloon per item; a leftover goes to front, top or right first
+    from drawing_editor import first_explode, links
+    ses = _session(boxes, tmp_path, monkeypatch)
+    for name in ('trimetric', 'front'):
+        made = ses.command('place_model_view', {'view': name, 'x': 120.0 if name == 'front' else 280.0, 'y': 150.0})
+        links.find_view(ses.doc, made['id'])[1]['id'] = 'v_' + name
+    plate, block, pin = [row['key'] for row in ses.doc['bom']]
+    first = ses.doc['sheets'][0]['elements']
+    first += [{'id': 'b%d' % i, 'type': 'balloon', 'bom_key': key, 'view': 'v_trimetric', 'auto': True,
+               'x': 250 + 20 * i, 'y': 230, 'ax': 280 + 5 * i, 'ay': 170} for i, key in enumerate((plate, block, pin))]
+    first += [{'id': 'f0', 'type': 'balloon', 'bom_key': plate, 'view': 'v_front', 'auto': True, 'x': 90, 'y': 200, 'ax': 110, 'ay': 150},
+              {'id': 'own', 'type': 'balloon', 'bom_key': block, 'view': 'v_trimetric', 'x': 330, 'y': 200, 'ax': 290, 'ay': 170},
+              {'id': 'x0', 'type': 'balloon', 'bom_key': plate, 'view': 'v_exploded', 'x': 40, 'y': 40, 'ax': 45, 'ay': 45},
+              {'id': 'x1', 'type': 'balloon', 'bom_key': block, 'view': 'v_exploded', 'x': 60, 'y': 40, 'ax': 65, 'ay': 45}]
+    doc = first_explode.off_the_assembled_view(ses.doc, ses.step)
+    got = {el['id']: el for el in doc['sheets'][0]['elements'] if el['type'] == 'balloon'}
+    on = sorted((el['view'], el['bom_key']) for el in got.values() if el.get('auto'))
+    assert on == [('v_front', pin)]                     # the pin's only balloon, off the 3D view; no second one of the others
+    assert {'own', 'x0', 'x1'} <= set(got)              # the engineer's own and the exploded view's stay
+    moved = next(el for el in got.values() if el.get('auto'))
+    assert moved['link']['view'] == 'v_front' and ses.step and moved['link']['solid'] == 2
+    view = links.find_view(doc, 'v_front')[1]
+    assert view['x'] <= moved['ax'] <= view['x'] + view['w'] and view['y'] <= moved['ay'] <= view['y'] + view['h']
+    # nothing shows it straight on (no flat view): it stays on the assembled view
+    ses.doc['sheets'][0]['elements'] = [el for el in first if el.get('id') != 'v_front' and el.get('view') != 'v_front']
+    doc = first_explode.off_the_assembled_view(ses.doc, ses.step)
+    assert sorted((el['view'], el['bom_key']) for el in doc['sheets'][0]['elements']
+                  if el['type'] == 'balloon' and el.get('auto')) == [('v_trimetric', pin)]
+
+
 def test_the_wish_for_the_first_exploded_view_survives_the_next_command():
     # Found in work Fusion, 2026-12-22: the DATE box is filled after the wish is set, and a command dropped the wish,
     # so a new assembly drawing made from Fusion never got its exploded view.

@@ -55,6 +55,12 @@ working. To drop your changes, close the file without saving. Fusion saves an as
 stopped while one of those files is someone else's. If only your own parts changed, the message offers to save just those. If you have the first model checked out, SR Drawing asks whether a copy takes its
 place. When sparkCAD cannot be reached, a model you had out in this Fusion session can still be saved; others stay protected.
 
+**The sparkCAD strip (ADR-215).** When a vault model comes to the front, a slim panel named sparkCAD opens on Fusion's right. It
+shows the part's number, rev and state, who has it checked out, its data card, its linked documents, who saved it last, and which
+parts of the open model someone else has. Pick a part in the model or its tree, or edit one in place, and the strip shows that
+part. It asks sparkCAD again once a minute, and its round button asks now. **Open in sparkCAD** opens the part's page. It only
+shows: it never stops a command. Close it and it stays closed until another vault model comes to the front.
+
 An assembly always sends its parts list. Parts that count as bought only because of their part number are listed in the
 window: if Spark makes one, clear its Part Number in Fusion, save, and click SR Drawing again. SR Fastener hardware is a
 parts-list row and never becomes an item. If a part's model is not the one last saved to the vault, the message names it.
@@ -99,7 +105,7 @@ same one its web pages carry; ask the platform admin for both):
 | `mode` | `http` (sparkCAD) or `off` (default) |
 | `url` | Platform address for `http` |
 | `api_key` | The platform's public API key (not a password; every platform web page carries it) |
-| `files_path` | The platform's file service; default `/spark_pdm_files` |
+| `files_path` | The platform's file service. Left at the default `/spark_pdm_files`, the add-in asks the server for sparkCAD's own copy (`/spark_cad_files`) first and uses it when the server has one (ADR-230); any other value is used as written |
 | `timeout_s` | Seconds to wait for the vault (default 10); `upload_timeout_s` for each file sent (default 300) |
 
 With `http`, clicking SR Drawing asks once for your sparkCAD email and password (your platform

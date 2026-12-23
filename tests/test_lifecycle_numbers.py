@@ -55,7 +55,7 @@ def test_classify_made_bought_customer():
     assert (screw['source'], screw['needs_number']) == ('bought', False)
     cable = pn.classify(rec('Loom', kind_override='CBL'))
     assert (cable['source'], cable['kind'], cable['needs_number']) == ('made', 'CBL', True)
-    # no mark on a part can say made or bought: only its number does (ADR-228)
+    # no mark on a part can say made or bought: only its number does (ADR-232)
     assert pn.classify(rec('Bracket', '', source_override='bought'))['source'] == 'made'
     assert pn.classify(rec('Shaft collar', '6435K13', source_override='made'))['source'] == 'bought'
 

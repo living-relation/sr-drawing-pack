@@ -2,7 +2,7 @@
 
 A component record is a dict: id, name, part_number, description, material, material_soft, is_root, has_children,
 kind_override ('' | PRT | SUB | ASY | CBL | WIR).
-Made or bought is never a choice by hand: the part number alone decides (ADR-228).
+Made or bought is never a choice by hand: the part number alone decides (ADR-232).
 """
 import re
 
@@ -151,7 +151,7 @@ def classify(rec):
     number = (rec.get('part_number') or '').strip()
     blank = is_blank(number, name) and not rec.get('number_from_name')     # a name that IS the number ("FH-200")
     source = 'bought' if rec.get('fastener_pn') else ''      # never an item of ours
-    if not source:       # no choice by hand: the number decides, so nobody can tick a part bought (ADR-228)
+    if not source:       # no choice by hand: the number decides, so nobody can tick a part bought (ADR-232)
         if not blank and (is_vault_number(number) or rec.get('number_from_name')):
             source = 'made'
         elif not blank or IMPORT_STAMP_RE.match(number):
@@ -188,7 +188,7 @@ def unnumbered(records):
 def counted_as_bought(records):
     """The parts that count as bought only because their Part Number is not one of ours (ADR-202): [{'name', 'number'}].
     An old or customer number on a part Spark makes looks the same, so the engineer sees the list before saving.
-    Hardware is left out. The save sends the list to sparkCAD for the approver (ADR-228)."""
+    Hardware is left out. The save sends the list to sparkCAD for the approver (ADR-232)."""
     out = []
     for rec in with_name_fields(records)[1:]:
         c = classify(rec)

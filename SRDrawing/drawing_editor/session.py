@@ -1167,6 +1167,10 @@ class Session(object):
         if not self.work:
             raise ValueError('this drawing was not made by SR Drawing from a Fusion design, so it has no model '
                              'to send to the vault; open the design in Fusion and click SR Drawing')
+        from .sheetchecks import vault_stops
+        stops = vault_stops(DrawingDocument.from_dict(self.doc))
+        if stops:       # Daniel 2026-12-23: no part goes to the vault without a number (ADR-227)
+            raise ValueError('Not saved to the vault: %s.' % '; '.join(stops))
         client = self._save_client(a)
         refused = self._not_checked_out(client, flow.item_number(self.work))
         if refused:
@@ -1430,7 +1434,8 @@ class Session(object):
         from srdp_lifecycle import flow, package, part_numbers, processnote
         ptype, types, process = self._part_type(), self._part_types(), self._process()
         printed = bool(process and kind(process['text'] or process['suggested']) == 'printed')
-        return {'blocked': flow.vault_blockers(self.work),     # shown when the window opens, not after pressing
+        from .sheetchecks import vault_stops
+        return {'blocked': flow.vault_blockers(self.work) + vault_stops(DrawingDocument.from_dict(self.doc)),     # shown when the window opens, not after pressing
                 'rename': flow.fix_note(self.work),
                 'material_warning': processnote.material_warning(self._model_record(), printed),
                 'flags': flow.flags(self.work) + [n for n in [getattr(self, '_vault_note', '')] if n], 'roles': [[r, package.ROLE_LABELS[r]] for r in package.CHECKLIST_ROLES

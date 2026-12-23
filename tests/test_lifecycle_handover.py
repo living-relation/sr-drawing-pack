@@ -24,7 +24,7 @@ def test_preflight_lists_each_missing_field():
         rec('Arm', 'PRT-0004', 'Arm', 'Steel', material_soft=True),         # Fusion's default material only
         rec('Collar', '6435K13', 'Shaft collar'),                           # bought: fine without material
         rec('SHCS M3x8', '', 'Screw'),                                      # bought, no maker number
-        rec('Odd', 'X-12', 'Odd', 'Steel'),         # not a vault number: bought, nothing can mark it made (ADR-228)
+        rec('Odd', 'X-12', 'Odd', 'Steel'),         # not a vault number: bought, nothing can mark it made (ADR-232)
     ])
     got = sorted((p['component'], p['problem']) for p in probs if not p['problem'].startswith('file name'))
     assert got == sorted([
@@ -82,7 +82,7 @@ def sidecar():
 
 
 def test_children_are_direct_children_with_their_own_qty():
-    kids = handover.children_from_sidecar(sidecar(), overrides={'c4': {'source': 'customer'}})     # a mark is ignored (ADR-228)
+    kids = handover.children_from_sidecar(sidecar(), overrides={'c4': {'source': 'customer'}})     # a mark is ignored (ADR-232)
     assert kids == [
         {'part_number': 'PRT-0001', 'qty': 2, 'source': 'made', 'kind': 'PRT', 'description': 'Bracket'},
         {'part_number': 'SUB-0001', 'qty': 1, 'source': 'made', 'kind': 'SUB', 'description': 'Arm'},

@@ -29,6 +29,8 @@ EDGE = 12.0                     # sheet edge to the inside of the border
 STRIP = 12.0                    # the title strip of a later sheet, with its gap
 BALLOONS = 26.0                 # round the view, for its balloons
 ASSEMBLED = 'v_trimetric'       # the first sheet's assembled 3D view (generate_sheet): no balloon an exploded view has
+FLAT = ('v_front', 'v_top', 'v_right')  # its straight-on views, in the order a leftover balloon tries them (ADR-227)
+FLAT_MOST = 8                   # balloons one of them takes (generate_sheet.HIDDEN_BALLOONS)
 MOST = 40                       # balloons one sheet can hold and still be read
 HALF = 20                       # and half a sheet
 FEW = 3                         # and a quarter
@@ -182,7 +184,7 @@ def landed(ses, doc, vid, parts):
     if any(el.get(MARK) for s in doc['sheets'] for el in links.views(s)):
         return doc
     if last >= ROUNDS or ses.explode.plan is None:
-        return off_the_assembled_view(doc)
+        return off_the_assembled_view(doc, ses.step)
     drawing = DrawingDocument.from_dict(doc)
     has = {e.get('bom_key') for s in doc['sheets'] for e in s.get('elements') or [] if e.get('type') == 'balloon'}
     names = ses.explode.copy['names']
@@ -192,18 +194,68 @@ def landed(ses, doc, vid, parts):
         if key and key not in has:
             left.setdefault(key, i)             # one piece of each, so the view stays close
     views = _rest(ses.explode.plan, left, solid_boxes(ses.explode.copy['glb']), last + 1)
-    return _put(ses, doc, views)[0] if views else off_the_assembled_view(doc)
+    return _put(ses, doc, views)[0] if views else off_the_assembled_view(doc, ses.step)
 
 
-def off_the_assembled_view(doc):
-    """The drawing without the balloons of the first sheet's assembled 3D view whose item has a balloon on another view
-    (Daniel 2026-12-22: "don't put item balloons on the initial 3d view unless there's no other place to show them";
-    handbuilt-cad DRAWING-RULES 26, ADR-218). An item no other view shows keeps its balloon there, and so does a balloon the engineer placed."""
+def off_the_assembled_view(doc, step=None):
+    """The drawing with one automatic balloon per item once the exploded views have theirs (Daniel 2026-12-22: "don't
+    put item balloons on the initial 3d view unless there's no other place to show them"; handbuilt-cad DRAWING-RULES
+    26, ADR-218, ADR-227). The first sheet's assembled 3D view and its front, top and right views lose every automatic
+    balloon whose item has a balloon on another view. An item no other view shows moves from the assembled view to the
+    front, top or right view, the first that shows it and has room, and stays on the assembled view only when none
+    does (`step`: the model, to see what shows). A balloon the engineer placed stays where it is."""
+    own = (ASSEMBLED,) + FLAT
     elsewhere = {e.get('bom_key') for s in doc['sheets'] for e in s.get('elements') or []
-                 if e.get('type') == 'balloon' and e.get('view') != ASSEMBLED}
+                 if e.get('type') == 'balloon' and e.get('view') not in own}
     for el in list(doc['sheets'][0].get('elements') or []):
-        if el.get('type') == 'balloon' and el.get('view') == ASSEMBLED and el.get('auto') and el.get('bom_key') in elsewhere:
+        if el.get('type') == 'balloon' and el.get('view') in own and el.get('auto') and el.get('bom_key') in elsewhere:
             doc = execute(doc, 'delete_balloon', {'id': el['id']})['document']
+    return _to_the_flat_views(doc, step) if step else doc
+
+
+def _to_the_flat_views(doc, step):
+    """The drawing with the assembled view's leftover automatic balloons on the front, top or right view where the part
+    shows. A view that cannot be read (no lines yet, no part picture) is passed over."""
+    from sheet2d.partpick import _frame, leader_tips, link_for, parts_shown
+    sid = doc['sheets'][0]['id']
+
+    def autos(view):
+        return [e for e in doc['sheets'][0].get('elements') or []
+                if e.get('type') == 'balloon' and e.get('view') == view and e.get('auto')]
+    for vid in FLAT:
+        left = {e['bom_key']: e['id'] for e in autos(ASSEMBLED)}
+        has = {e['bom_key']: {'x': e['ax'], 'y': e['ay']} for e in autos(vid)}
+        try:
+            _sheet, el = links.find_view(doc, vid)
+        except Exception:  # noqa: BLE001 - the engineer deleted this view
+            continue
+        geom = view_geometry(el.get('geom')) if left and len(has) < FLAT_MOST else None
+        if geom is None:
+            continue
+        drawing = DrawingDocument.from_dict(doc)
+        try:
+            parts = parts_shown(step, drawing, el, geom)
+        except Exception:  # noqa: BLE001 - no picture of the parts: the balloons stay where they are
+            continue
+        new = {}
+        for name, tip in leader_tips(drawing, el, geom, parts).items():
+            key = bom_key_of(drawing, name)
+            if key in left and key not in has and key not in new and len(has) + len(new) < FLAT_MOST:
+                new[key] = tip
+        if not new:
+            continue
+        for key in new:
+            doc = execute(doc, 'delete_balloon', {'id': left[key]})['document']
+        tips = dict(has, **{key: {'x': tip['x'], 'y': tip['y']} for key, tip in new.items()})
+        doc = execute(doc, 'auto_balloons', {'sheet': sid, 'view': vid, 'tips': tips, 'layout': 'square',
+                                             'skip_untargeted': True})['document']
+        drawing = DrawingDocument.from_dict(doc)
+        _sheet, el = links.find_view(doc, vid)
+        to_view, _to_sheet = _frame(drawing, el, geom)
+        for item in autos(vid):
+            if item['bom_key'] in new:
+                u, v = to_view(float(item['ax']), float(item['ay']))
+                item['link'] = link_for(drawing, el, geom, new[item['bom_key']]['solid'], u, v)
     return doc
 
 

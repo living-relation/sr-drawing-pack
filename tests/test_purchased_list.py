@@ -1,5 +1,5 @@
 """Made or bought is read from the part number alone, and every save tells sparkCAD which parts count as purchased
-(Daniel 2026-12-23, ADR-228): no tick box, no mark an engineer can set."""
+(Daniel 2026-12-23, ADR-232): no tick box, no mark an engineer can set."""
 import json
 
 from srdp_lifecycle import flow, handover, part_numbers

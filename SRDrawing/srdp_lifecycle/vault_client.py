@@ -38,10 +38,14 @@ DEFAULTS = {
     'mode': 'off',                      # off | http (U1: the tests' fake vault is not a mode)
     'url': '',                          # platform address, for example https://iap.example
     'api_key': '',                      # the platform's public (anon) API key, as its web pages carry it
-    'files_path': '/spark_pdm_files',   # the platform's file service
+    'files_path': '/spark_pdm_files',   # the shared file service; sparkCAD's own is asked for first (ADR-230)
     'timeout_s': 10,
     'upload_timeout_s': 300,            # a package carries STEP, PDF and the engineer's Fusion DXF files
 }
+# ADR-230: sparkCAD's files have their own copy of the file service on a server that was given one. The add-in asks
+# it who it is and uses it only when it answers as the sparkCAD copy; otherwise the shared address serves the files.
+OWN_FILES_PATH = '/spark_cad_files'
+FILES_ASK_AGAIN_S = 60                  # a "no own copy" answer is trusted this long; a yes for the life of the client
 APP_KEY = 'spark_cad'                   # sparkCAD's key in the platform's app_memberships
 LEVELS = ('engineer', 'readonly', 'none')
 RENEW_LEFT_S = 60                       # a session is renewed when less than this is left (they last an hour)
@@ -184,6 +188,10 @@ class HttpVault(object):
         self.base_url = (base_url or '').rstrip('/')
         self.api_key = (api_key or '').strip()
         self.files_path = '/' + (files_path or DEFAULTS['files_path']).strip('/')
+        # Only the default address is looked up; any other one in vault.json is used as written.
+        self._files_fixed = self.files_path != DEFAULTS['files_path']
+        self._files_own = False
+        self._files_asked = None            # time.monotonic() of the last "no own copy" answer
         self.timeout = timeout
         self.upload_timeout = upload_timeout
         self.session = None                 # {'access_token', 'refresh_token', 'expires_at'}
@@ -204,6 +212,29 @@ class HttpVault(object):
             return e.code, e.read()
         except (urllib.error.URLError, OSError) as e:
             raise _no_answer(e)
+
+    def _own_files_copy(self):
+        """True when this server has sparkCAD's own file service: its health answer names the scope `cad`."""
+        req = urllib.request.Request(self.base_url + OWN_FILES_PATH + '/healthz', headers={'Accept': 'application/json'},
+                                     method='GET')
+        try:
+            with urllib.request.urlopen(req, timeout=min(self.timeout, 5)) as resp:
+                answer = json.loads(resp.read().decode('utf-8') or 'null')
+        except (urllib.error.URLError, OSError, ValueError):
+            return False
+        return isinstance(answer, dict) and answer.get('ok') is True and answer.get('scope') == 'cad'
+
+    def _files(self):
+        """The file service address for sparkCAD files on this server (ADR-230)."""
+        if self._files_fixed or self._files_own:
+            return self.files_path
+        now = time.monotonic()
+        if self._files_asked is None or now - self._files_asked >= FILES_ASK_AGAIN_S:
+            self._files_own = self._own_files_copy()
+            self._files_asked = now
+            if self._files_own:
+                self.files_path = OWN_FILES_PATH
+        return self.files_path
 
     def _fetch(self, path, dest, timeout):
         """GET path into dest (written beside it first, so a cut download leaves nothing). (status, raw error body);
@@ -540,6 +571,18 @@ class HttpVault(object):
                 'obsolete': bool((item or {}).get('obsolete')), 'change_open': change, 'mine': mine,
                 'held_by': '' if mine else (item or {}).get('checked_out_by_name') or '', 'fusion_file': ''}
 
+    def cards(self, numbers):
+        """sparkCAD's own rows for these part numbers, for the strip in Fusion (ADR-215): {number: row}; a number sparkCAD
+        does not have is left out. One number is looked up by itself; several come from one read of the whole list, never
+        one call each. Reads only: nothing is checked out."""
+        wanted = {(n or '').strip().upper() for n in numbers if n}
+        if not wanted:
+            return {}
+        answer = self._rpc('scad_bundles', {'p_query': next(iter(wanted)) if len(wanted) == 1 else ''})
+        if not isinstance(answer, list):
+            raise _odd_answer('no item list')
+        return {i['vault_id'].upper(): i for i in answer if (i.get('vault_id') or '').upper() in wanted}
+
     def find_step(self, part_number):
         """sparkCAD's newest model of this item: {'path', 'sha256'}, or None. Checks nothing out."""
         item = self._item(part_number) or {}
@@ -638,7 +681,7 @@ class HttpVault(object):
         """One vault file (a path open_item answered) to dest, through the file service. sparkCAD answers its own
         table path (`makers/...`); the file service reads it under the `cad/` prefix, as uploads write it."""
         rel = path if path.startswith(CAD_PREFIX + '/') else '%s/%s' % (CAD_PREFIX, path.lstrip('/'))
-        url = '%s/download?%s' % (self.files_path, urllib.parse.urlencode({'path': rel}))
+        url = '%s/download?%s' % (self._files(), urllib.parse.urlencode({'path': rel}))
         self._fresh()
         status, raw = self._fetch(url, dest, self.upload_timeout)
         if status == 401 and self.session and self.session.get('refresh_token'):
@@ -661,8 +704,9 @@ class HttpVault(object):
             raise VaultError('%s changed while it was being sent. Click Save to vault again' % entry['name'])
         size = os.path.getsize(path)
         query = urllib.parse.urlencode({'prefix': CAD_PREFIX, 'path': entry['path']})
+        files = self._files()
         with open(path, 'rb') as f:
-            self._send('%s/upload?%s' % (self.files_path, query), f, 'application/octet-stream',
+            self._send('%s/upload?%s' % (files, query), f, 'application/octet-stream',
                        timeout=self.upload_timeout, length=size)
         self._rpc('scad_file_stored', {'p_file': entry['file_id'], 'p_size': size, 'p_sha256': entry['sha256']})
 

@@ -232,7 +232,7 @@ def test_the_first_kind_refused_lists_no_taken_numbers(tmp_path):
 def test_a_made_or_bought_mark_left_in_an_old_file_is_not_read():
     design = fake_design()
     comp = lf.components_by_id(design)['b']
-    comp.attributes.add(lf.ATTR_GROUP, 'source', 'bought')      # what the first version wrote (ADR-228)
+    comp.attributes.add(lf.ATTR_GROUP, 'source', 'bought')      # what the first version wrote (ADR-232)
     rec = [r for r in lf.component_records(design) if r['id'] == 'b'][0]
     assert 'source_override' not in rec
     from srdp_lifecycle import part_numbers
