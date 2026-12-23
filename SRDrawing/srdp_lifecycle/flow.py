@@ -209,7 +209,7 @@ def load_work(work):
 
 
 LINKED_NO_NUMBER = ('a linked part with no vault number yet. Open its own design, click SR Drawing, press Rename and save '
-                    'it to the vault')
+                    "it to the vault. A bought part: type its maker's number in Fusion's Part Number instead")
 
 
 HYBRID = 2                      # Fusion's DesignIntentTypes: 0 Part, 1 Assembly, 2 Hybrid
@@ -243,14 +243,16 @@ def built_blockers(records):
 
 def vault_blockers(work):
     """What in the Fusion model stops Save to vault, one line each; [] when it can go: how the file is built
-    (built_blockers, ADR-213), file names (ADR-090) and made parts with no material (ADR-201)."""
+    (built_blockers, ADR-213), file names (ADR-090), made parts with no material (ADR-201), a name or description that
+    differs from sparkCAD's and a part number Fusion would not take (ADR-216)."""
     records = part_numbers.with_name_fields(work.get('records') or [])
     linked = {r.get('id') for r in records if r.get('is_linked') and part_numbers.classify(r)['blank']}
     return built_blockers(records) + \
         ['%s: %s' % (p['component'], LINKED_NO_NUMBER if p['id'] in linked else p['problem'])
          for p in preflight.name_blockers(records)] + \
         ['%s: no material%s' % (r.get('name') or '', '; set it in its own design' if r.get('is_linked') else '')
-         for r in materials.missing(records)]
+         for r in materials.missing(records)] + \
+        ['%s: %s' % note for note in part_numbers.shared_notes(records)]
 
 
 def fix_note(work):
