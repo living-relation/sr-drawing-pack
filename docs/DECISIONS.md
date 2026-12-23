@@ -1809,6 +1809,9 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   AOI 4 views 59.9 to 34.7 s, hidden lines visible 89.9 to 40.1 s, wireframe 60.5 to 32.4 s, one new view 26.8 to
   18.3 s, a view drawn before 26.8 to 0.2 s. RTR V2 hidden lines visible 49.0 to 41.1 s, one new view 30.5 to 26.8 s,
   a view drawn before 0.03 s. FH-200 and FH-201 about the same (a few seconds; small models).
+- Added 2026-12-23, same rule (same lines): an edge is tested for lying on a modeled thread only when it starts there, and
+  only tangent edges are tested for lying on the outline. AOI, one new view, cloud: top 34.5 to 20.4 s, right 19.4 to 14.2 s,
+  front 17.2 to 13.8 s, trimetric 21.4 to 20.7 s; every line identical.
 - Not done here: a brand-new exact view on a big assembly still takes 13 to 27 s on this machine (draft quality only
   halves it), so "live" add-a-view needs one view split across cores (BACKLOG 2026-12-12). Re-time on Daniel's PC.
 - Rejected: reusing each part's sampled edges across model versions (the sampling size follows the whole model's size,
@@ -4484,6 +4487,21 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   view measures from its own lower left corner, which can be another edge than its partner's 0 line.
 - Tests: `tests/test_tapsymbol.py`. Pictures: `renders/2026-12-23-fusion-check/bottom-view-before.png`, `bottom-view-after.png`.
 - Reopen if: Daniel wants names under these views, or the same 0 edge on both sides.
+
+## ADR-245: Thread symbols know the cut plane, and a thread on a plain bore knows its side (2026-12-23, Claude Code; continues ADR-235, ADR-243)
+- Context: a test plate in work Fusion (four M6x1 bores made as plain cuts with a Thread) showed three faults. A section through two 8 mm
+  threads drew them over the full 20 mm: a front hole of the same size, in line and out of sight, lent its thread. A section that missed every
+  hole still drew the cut thread over the hatching. The two 8 mm threads, from opposite faces, shared one note and had no circle or FAR SIDE.
+- Decision:
+  - In a section, only a tapped hole the cut plane goes through gets the symbol (each leg of a stepped cut for its own stretch).
+  - A cut thread that lies whole in the half taken away is not drawn: nothing stands in front of it, so it looked visible.
+  - A part-length thread put on a plain bore starts at the end Fusion measures it from (`ThreadFeature.threadLocation`: high = far end of the
+    cylinder's axis). Not used for a thread of a Hole feature: Autodesk's help says it always answers "low" there; the Hole's own direction stays.
+- Limits: a thread that starts a distance below its face (an offset), and a patterned or mirrored bore, have no known side: never guessed. A plain
+  hole of the tap's own bore size, in line in front of it, can still get its circle in the end view.
+- Tests: `tests/test_tapsymbol.py`, `tests/test_tapped_and_hidden.py`, on the same plate (`thread_parts.fusion_test_plate`).
+  Pictures: `renders/2026-12-23-fusion-check/plate-sections-*.png`, `plate-notes-*.png`.
+- Reopen if: Fusion's high and low ends turn out swapped on a real part.
 
 ## ADR-246: Checks says a missing part number once (2026-12-23; completes ADR-238)
 - Status: accepted. Found in work Fusion: the shared line showed ("9 BOM items have no part number") and each part still had

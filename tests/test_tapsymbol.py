@@ -219,3 +219,62 @@ def test_a_hole_that_opens_only_at_the_bottom_gets_a_bottom_view(tmp_path, proje
         notes = {(e['view'], round(e['dia'], 1)) for e in sheet['elements'] if e['type'] == 'hole'}
         assert notes == {('d_top', 6.0), ('d_top', 8.0), ('d_bottom', 4.0)}
         assert not [w for w in partdims.warnings(DrawingDocument.from_dict(doc)) if 'not dimensioned' in w]
+
+
+def _section_at(y):
+    return {'planes': [((0.0, float(y), 0.0), None, None)], 'along': None, 'pct': 0}
+
+
+def test_in_a_section_only_a_hole_the_cut_goes_through_counts():
+    """Two bores of the same size in line: the walls that show belong to the one the plane cuts (ADR-245)."""
+    front = _tap(None, (10, 30, 0), (10, 30, 20))
+    back = dict(_tap(8.0, (10, 10, 20), (10, 10, 0)), starts='a')
+    geom = {'lines': _walls('vis', 0.0, 20.0), 'hatch': [1]}
+
+    def runs(y):
+        lines = tapsymbol.symbols(geom, FRONT, {'tapped': [front, back]}, section=_section_at(y))
+        return sorted({tuple(sorted(p[1] for p in line['pts'])) for line in lines if line['style'] == 'thr'})
+    assert runs(10) == [(12.0, 20.0)] and runs(30) == [(0.0, 20.0)] and runs(20) == []
+    # a stepped cut: each leg cuts only its own stretch
+    legs = {'planes': [((0.0, 30.0, 0.0), None, 5.0), ((0.0, 10.0, 0.0), 5.0, None)], 'along': (1.0, 0.0, 0.0), 'pct': 0}
+    lines = tapsymbol.symbols(geom, FRONT, {'tapped': [front, back]}, section=legs)
+    assert {tuple(sorted(p[1] for p in line['pts'])) for line in lines if line['style'] == 'thr'} == {(12.0, 20.0)}
+    # looking along the bores: one the cut took away whole is not there
+    rim = {'lines': [_rim()], 'hatch': [1]}
+    for z, count in ((10.0, 1), (4.0, 0)):
+        cut = {'planes': [((0.0, 0.0, z), None, None)], 'along': None, 'pct': 0}
+        assert len(tapsymbol.symbols(rim, TOP, _props(_tap()), section=cut)) == count
+
+
+@needs_screen
+@pytest.mark.parametrize('flip', [True, False])
+def test_sections_of_the_fusion_test_plate_show_only_the_threads_they_cut(tmp_path, flip):
+    pytest.importorskip('OCP')
+    pytest.importorskip('vtk')
+    import thread_parts as tp
+    from drawing_editor.session import Session
+    from sheet2d.viewsheet import build_step_sheet, clear_view_geometry, view_geometry
+    clear_view_geometry()
+    step = str(tmp_path / 'plate.step')
+    shape, taps = tp.fusion_test_plate()
+    tp.write_step(step, [(shape, 'plate')])
+    doc, _r = build_step_sheet(step, 'PLATE', key='threads', mode='exact', small_pct=0)
+    doc['properties']['tapped'] = taps
+    ses = Session(doc, step=step)
+    top = next(f for f in ses.scene()['frames'] if f['name'] == 'top')
+    scale = top['w'] / 100.0
+    runs = {}
+    for y in (12, 25, 38):
+        at = top['y'] + top['h'] / 2 + (y - 25) * scale
+        made = ses.command('add_section_view', {'parent': top['id'], 'cut': [[top['x'] - 4, at], [top['x'] + top['w'] + 4, at]],
+                                                'x': 300, 'y': 60, 'flip': flip})
+        el = next(e for e in ses.doc['sheets'][0]['elements'] if e['id'] == made['id'])
+        geom = view_geometry(el['geom'])
+        assert geom['hatch'] and geom['section']['origin'][1] == pytest.approx(y, abs=0.01)
+        render_sheets(DrawingDocument.from_dict(ses.doc))
+        thin = [line for line in geom['lines'] + geom['_tapsymbols'][1] if line['style'] == 'thr' or 'thread' in line]
+        runs[y] = sorted((round(abs(line['pts'][0][0])), round(min(p[1] for p in line['pts'])), round(max(p[1] for p in line['pts'])))
+                         for line in thin if line['style'] == 'thr')
+    assert runs[12] == [(22, 0, 20), (28, 0, 20), (72, 0, 20), (78, 0, 20)]
+    assert runs[25] == []
+    assert runs[38] == [(22, 12, 20), (28, 12, 20), (72, 0, 8), (78, 0, 8)]

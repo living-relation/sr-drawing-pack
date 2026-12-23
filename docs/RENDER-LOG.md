@@ -3,6 +3,16 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-23 · ADR-245 · the thread test plate from work Fusion
+- Folder: `2026-12-23-fusion-check/`: `plate-sections-before.png`, `plate-sections-after.png` (A-A through the 8 mm threads, B-B misses every
+  hole), `plate-notes-before.png`, `plate-notes-after.png`. Same plate built here (cloud, exact lines), the thread sides given as Fusion
+  should give them. Not yet looked at in Fusion with this fix.
+
+## 2026-12-23 · ADR-124 · AOI · a new view of a big assembly draws faster
+- No picture: every line of the four views is identical before and after (front 1,227, top 840, right 340, trimetric 1,215 lines).
+- Cloud box (4 CPU, software graphics), saved build, one view at a time: front 17.2 to 13.8 s, top 34.5 to 20.4 s, right 19.4 to
+  14.2 s, trimetric 21.4 to 20.7 s. FH-200 and FH-201: the changed steps give the same answers. Not timed on a PC.
+
 ## 2026-12-23 · ADR-244 · a view for holes that open at the bottom
 - Folder: `2026-12-23-fusion-check/`: `bottom-view-before.png`, `bottom-view-after.png`
 - Input: the tapped block rebuilt from Fusion's data; MOUNT, PRT-0047 and FH-201 drawn again as a check.
