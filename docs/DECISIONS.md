@@ -4011,7 +4011,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: engineers lose track of kept changes, or updates still lag by days.
 
 
-## ADR-225: No BOM row without a number; one automatic balloon per item; Checks lists a rounded corner no view draws (2026-12-23, Daniel in words; handbuilt-cad DRAWING-RULES 26, 54; amends ADR-134, ADR-182, ADR-218)
+## ADR-227: No BOM row without a number; one automatic balloon per item; Checks lists a rounded corner no view draws (2026-12-23, Daniel in words; handbuilt-cad DRAWING-RULES 26, 54; amends ADR-134, ADR-182, ADR-218)
 - Status: accepted. The first is Daniel's rule of 2026-12-23; the other two were the BACKLOG items marked Next under ADR-218.
 - Context: Daniel, 2026-12-23: "Every part must have a part number and must be listed on bom. No exceptions. So a part number
   must never be blank. It must have spark part number, or mfr part number at least." Every placed part already has a BOM row,

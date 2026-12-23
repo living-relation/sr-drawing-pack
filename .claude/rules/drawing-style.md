@@ -71,7 +71,7 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
   start 1 mm from the measured edge and end 1 mm past the arrow; an overall size takes the side where they cross the fewest lines.
 - One automatic balloon per item once the exploded views have theirs: sheet 1's assembled 3D view and its front, top
   and right views lose the balloons an exploded view has; an item no other view shows goes on the front, top or right
-  view, and on the assembled 3D view only when none of them shows it (ADR-218, ADR-225).
+  view, and on the assembled 3D view only when none of them shows it (ADR-218, ADR-227).
 - Assemblies: overall sizes as reference dimensions in parentheses (ADR-006). Hole positions and fabrication-critical
   sizes go in dimensioned assembly sections and details, never separate part sheets (ADR-034).
 - Block tolerance (ADR-218, handbuilt-cad DRAWING-RULES 58): one simple block on every drawing: `.X`, `.XX`, `.XXX` rows (metric
@@ -102,7 +102,7 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 
 ## Balloons and BOM
 - The drawing carries its own BOM; every row links to its part in every view (ADR-029). Balloon number = BOM item.
-- Every part has a BOM row with a Spark part number or at least a maker's number (Daniel 2026-12-23, ADR-225;
+- Every part has a BOM row with a Spark part number or at least a maker's number (Daniel 2026-12-23, ADR-227;
   `sheet2d.bomlink.numberless`). A row with neither is red in the editor, listed in Checks, and stops Save to vault.
 - A finished sub-assembly is one item and one balloon in its parent (ADR-034).
 - Leaders end on a visible line of their own part, never cross linework where avoidable, never overlap.

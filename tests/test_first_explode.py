@@ -186,7 +186,7 @@ def test_an_edge_right_below_a_nearer_edge_is_not_drawn_across_the_face(tmp_path
 
 
 def test_a_balloon_no_exploded_view_has_moves_to_the_front_view_before_the_assembled_one(boxes, tmp_path, monkeypatch):
-    # ADR-225 (handbuilt-cad rule 26): one automatic balloon per item; a leftover goes to front, top or right first
+    # ADR-227 (handbuilt-cad rule 26): one automatic balloon per item; a leftover goes to front, top or right first
     from drawing_editor import first_explode, links
     ses = _session(boxes, tmp_path, monkeypatch)
     for name in ('trimetric', 'front'):

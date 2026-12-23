@@ -48,7 +48,7 @@ def _no_balloon(doc):
 
 
 def no_number(doc):
-    """One line for each BOM row that shows no Spark part number and no maker's number (Daniel 2026-12-23, ADR-225);
+    """One line for each BOM row that shows no Spark part number and no maker's number (Daniel 2026-12-23, ADR-227);
     a click finds the row. Save to vault waits for them (`vault_stops`)."""
     from sheet2d.bomlink import rows_without_number
     return [{'text': "BOM item %s (%s) has no part number; give it its number in Fusion, or type the maker's number in MFR P/N"
@@ -58,7 +58,7 @@ def no_number(doc):
 
 
 def vault_stops(doc):
-    """What on the drawing's BOM stops Save to vault, one line each: a row with no part number (ADR-225)."""
+    """What on the drawing's BOM stops Save to vault, one line each: a row with no part number (ADR-227)."""
     from sheet2d.bomlink import rows_without_number
     rows = rows_without_number(doc)
     if not rows:

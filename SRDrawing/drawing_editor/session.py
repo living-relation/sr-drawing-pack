@@ -1169,7 +1169,7 @@ class Session(object):
                              'to send to the vault; open the design in Fusion and click SR Drawing')
         from .sheetchecks import vault_stops
         stops = vault_stops(DrawingDocument.from_dict(self.doc))
-        if stops:       # Daniel 2026-12-23: no part goes to the vault without a number (ADR-225)
+        if stops:       # Daniel 2026-12-23: no part goes to the vault without a number (ADR-227)
             raise ValueError('Not saved to the vault: %s.' % '; '.join(stops))
         client = self._save_client(a)
         refused = self._not_checked_out(client, flow.item_number(self.work))

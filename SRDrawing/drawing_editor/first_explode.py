@@ -29,7 +29,7 @@ EDGE = 12.0                     # sheet edge to the inside of the border
 STRIP = 12.0                    # the title strip of a later sheet, with its gap
 BALLOONS = 26.0                 # round the view, for its balloons
 ASSEMBLED = 'v_trimetric'       # the first sheet's assembled 3D view (generate_sheet): no balloon an exploded view has
-FLAT = ('v_front', 'v_top', 'v_right')  # its straight-on views, in the order a leftover balloon tries them (ADR-225)
+FLAT = ('v_front', 'v_top', 'v_right')  # its straight-on views, in the order a leftover balloon tries them (ADR-227)
 FLAT_MOST = 8                   # balloons one of them takes (generate_sheet.HIDDEN_BALLOONS)
 MOST = 40                       # balloons one sheet can hold and still be read
 HALF = 20                       # and half a sheet
@@ -200,7 +200,7 @@ def landed(ses, doc, vid, parts):
 def off_the_assembled_view(doc, step=None):
     """The drawing with one automatic balloon per item once the exploded views have theirs (Daniel 2026-12-22: "don't
     put item balloons on the initial 3d view unless there's no other place to show them"; handbuilt-cad DRAWING-RULES
-    26, ADR-218, ADR-225). The first sheet's assembled 3D view and its front, top and right views lose every automatic
+    26, ADR-218, ADR-227). The first sheet's assembled 3D view and its front, top and right views lose every automatic
     balloon whose item has a balloon on another view. An item no other view shows moves from the assembled view to the
     front, top or right view, the first that shows it and has room, and stays on the assembled view only when none
     does (`step`: the model, to see what shows). A balloon the engineer placed stays where it is."""

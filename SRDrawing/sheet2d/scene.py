@@ -576,7 +576,7 @@ def _row_marks(row, height):
     if tint:
         out.append(_box(row, height, 'fill="%s" fill-opacity="0.16" stroke="%s" stroke-width="0.35" '
                                      'data-review="%s"' % (tint, tint, _esc(row.get('review')))))
-    if row.get('no_number'):            # on screen only: red, with the words where the number belongs (ADR-225)
+    if row.get('no_number'):            # on screen only: red, with the words where the number belongs (ADR-227)
         out.append(_box(row, height, 'fill="%s" fill-opacity="0.18" stroke="%s" stroke-width="0.5" data-no-number="%s"'
                         % (NO_NUMBER_RED, NO_NUMBER_RED, _esc(row.get('key')))))
         if row.get('pn_x0') is not None:

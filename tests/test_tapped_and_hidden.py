@@ -268,7 +268,7 @@ def test_two_equal_screws_in_one_imported_component_are_two_in_the_bom():
 
 
 def test_a_rounded_corner_on_a_slant_is_listed_until_something_gives_its_radius(tmp_path, monkeypatch):
-    """BACKLOG 2026-12-22 (handbuilt-cad rule 54, ADR-225): no front, top or right view draws the arc of a corner that
+    """BACKLOG 2026-12-22 (handbuilt-cad rule 54, ADR-227): no front, top or right view draws the arc of a corner that
     runs along no model axis. A full cylinder there is a hole or a pin, and a corner along an axis is drawn."""
     pytest.importorskip('OCP')
     monkeypatch.setenv('SRDP_CACHE', str(tmp_path / 'cache'))

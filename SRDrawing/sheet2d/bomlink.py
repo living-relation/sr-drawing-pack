@@ -34,7 +34,7 @@ NO_NUMBER = 'NO PART NUMBER'
 
 
 def numberless(pn, mfr):
-    """THE rule for a blank number (Daniel 2026-12-23, ADR-225): "Every part must have a part number and must be listed
+    """THE rule for a blank number (Daniel 2026-12-23, ADR-227): "Every part must have a part number and must be listed
     on bom. No exceptions ... It must have spark part number, or mfr part number at least." True when a part shows
     neither: both empty, or holding only what Fusion fills in by itself. An SR Fastener's hardware number and a
     maker's number an engineer typed on the drawing both count as a number. Every check of a blank number uses this

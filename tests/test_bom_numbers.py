@@ -1,4 +1,4 @@
-"""ADR-225 (Daniel 2026-12-23): "Every part must have a part number and must be listed on bom. No exceptions ... It must
+"""ADR-227 (Daniel 2026-12-23): "Every part must have a part number and must be listed on bom. No exceptions ... It must
 have spark part number, or mfr part number at least." A BOM row with neither is marked in the editor, listed in Checks
 and stops Save to vault; one rule says what blank is."""
 import pytest
