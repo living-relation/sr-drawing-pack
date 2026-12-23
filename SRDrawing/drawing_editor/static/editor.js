@@ -1677,7 +1677,7 @@ function vaultAttach() {
 function attachOne(path) {
   var one = scene.vault.shop_files.one_each, name = path.split(/[\\/]/).pop();
   function ext(p) { return (/\.[^.\\/]*$/.exec(p) || [''])[0].toLowerCase(); }
-  function kind(p) { return one.kinds[ext(p)] || one.other; }
+  function kind(p) { return one.kinds[ext(p)] || ext(p); }
   if (one.sent.indexOf(ext(path)) >= 0) {
     return {added: false, text: name + ' was not added: Save to vault sends the drawing and the model by itself.'};
   }

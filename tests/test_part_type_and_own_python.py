@@ -135,7 +135,7 @@ def test_save_to_vault_sends_the_answer_and_one_shop_file_of_a_kind_and_never_ma
     for two, names in ((['op1.nc', 'op2.tap'], 'op1.nc, op2.tap'), (['setup.pdf'], 'setup.pdf cannot be a shop file')):
         with pytest.raises(ValueError, match=names):         # one file of a kind (ADR-261)
             ses.command('save_to_vault', {'wanted': ['drawing_pdf'], 'shop_files': two})
-    assert len(sent) == 2 and ses.scene()['vault']['shop_files']['one_each']['kinds']['.tap'] == 'CNC program (.nc)'
+    assert len(sent) == 2 and ses.scene()['vault']['shop_files']['one_each']['kinds']['.tap'] == 'CNC program'
 
 
 def test_an_assembly_sends_its_parts_list_made_from_the_drawing_bom(monkeypatch, tmp_path):

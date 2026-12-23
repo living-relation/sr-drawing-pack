@@ -4692,8 +4692,10 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Status: accepted.
 - Context: Daniel: "a single vault listing must have one and ONLY one: model, drawing, BOM, or anything else." sparkCAD refuses a save
   that carries two files of one kind (IAP step 0294). ADR-166 let an engineer add any number of shop files.
-- Decision: in Save to vault each kind (DXF, CNC program, print G-code, print file, other shop file) holds one file. A second one takes
-  the first one's place while picking and a line says so. A PDF, STEP, F3D or .srdrawing is not taken as a shop file: the save already
+- Decision: in Save to vault each kind holds one file: cut file (DXF, DWG), CNC
+  program, print G-code, print file, laser file, table, picture, and one per ending of anything else, the same kinds as sparkCAD's. A second one takes
+  the first one's place while picking and a line says so. A drawing or model
+  file (PDF, STEP, STL, F3D and the like) is not taken as a shop file: the save already
   sends the drawing and the model, so a PDF setup sheet would be a second drawing. The save checks the same before it writes anything.
 - Limit: a part milled in two setups with one program each needs one combined program file.
 - Tests: `tests/test_lifecycle_package.py`, `tests/test_part_type_and_own_python.py`.

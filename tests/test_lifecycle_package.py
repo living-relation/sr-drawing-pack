@@ -40,7 +40,11 @@ def test_default_outputs_and_shop_file_roles():
         'dxf': ['p.DXF'], 'nc': ['a.tap'], 'gcode': ['b.gcode'], 'print_3mf': ['c.gcode.3mf'],
         'shop_file': ['d.mpf', 'setup.pdf', 'noext']}
     assert package.by_role(None) == {}
-    package.check_attached(['p.dxf', 'a.tap', 'b.gcode', 'c.gcode.3mf', 'd.mpf'])            # one of each kind (ADR-261)
+    package.check_attached(['p.dxf', 'a.tap', 'b.gcode', 'c.gcode.3mf', 'd.mpf', 'e.txt', 'f.lbrn2'])     # one of each (ADR-261)
+    for two in (['a.dxf', 'b.dwg'], ['a.mpf', 'b.MPF'], ['a.xlsx', 'b.csv'], ['noext', 'other']):
+        with pytest.raises(package.PackageError, match='one file of a kind'):
+            package.check_attached(two)
+    assert set(package.ROLE_EXT['step'] + package.ROLE_EXT['f3d'] + package.ROLE_EXT['drawing_source']) < set(package.SENT_BY_ITSELF)
     assert set(package.OUTSIDE_ROLES) == {'dxf', 'nc', 'gcode', 'print_3mf', 'shop_file'}   # Fusion's DXF is attached, never made
 
 
