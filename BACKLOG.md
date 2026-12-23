@@ -315,7 +315,7 @@
 - 2026-12-22 (Later, ADR-221): the flat pattern sheet's hole table has no SIZE column yet (its column is 115 mm wide; two table halves side by side do not fit with it). The part Dimensions sheet has it.
 - 2026-12-22 (Later, ADR-221): a part whose top view gives the depth while the right view is not on the Dimensions sheet keeps that one plain overall size on sheet 1; handbuilt-cad would make it an ordinate too.
 - 2026-12-22 (Later, ADR-222): after a sheet size change the generated views are laid out again, but free tables, notes and views the engineer added stay where they were; Checks lists what sits off the frame. On size A a parts list leaves little room: balloons crowd.
-- 2026-12-22 (Later, ADR-221): the weld table has no ANGLE and ROOT GAP columns: weld symbols here carry no groove angle or root gap yet (handbuilt-cad rule 103 has both, in the table only).
+- [closed 2026-12-22, ADR-222: both columns built] 2026-12-22 (Later, ADR-221): the weld table has no ANGLE and ROOT GAP columns: weld symbols here carry no groove angle or root gap yet (handbuilt-cad rule 103 has both, in the table only).
 
 - 2026-12-22 (Later, ADR-222): the missing-size check reads flat faces from the model file; say which view to add the size in, and let the engineer mark a face as given by a note (handbuilt-cad `sizes_ok`).
 - 2026-12-22 (Later, ADR-222): the naming word list is fixed in code; handbuilt-cad lets a project add or allow words.

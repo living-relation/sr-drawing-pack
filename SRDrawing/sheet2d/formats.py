@@ -490,10 +490,13 @@ def value_place(w, h, value, preferred, bold=False):
     return {'size': size, 'x': float(w) / 2.0, 'y': cy, 'rect': rect}
 
 
+MATERIAL_2_H = 2.2      # mm: two lines of MATERIAL (handbuilt-cad `dwg.MAT2_H`, DRAWING-RULES 43, 76)
+
+
 def _two_line_size(lines, w):
     """The text height at which two lines of MATERIAL fit a box w wide."""
     from .font import text_width_mm
-    return min([2.0] + [2.2 * (w - 2.0) / max(text_width_mm(t, 2.2), 1e-6) for t in lines[:2]])
+    return min([MATERIAL_2_H] + [2.2 * (w - 2.0) / max(text_width_mm(t, 2.2), 1e-6) for t in lines[:2]])
 
 
 READABLE = 1.75     # mm: a material name that would print smaller than this is broken up (ADR-194)

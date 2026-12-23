@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: b17c90d
-Updated: 2026-12-22 -- Claude Code: an SR Tools update no longer waits 12 hours for an editor closed without saving (ADR-223; cause read on the work PC, fix not tried on a PC yet)
+Updated: 2026-12-22 -- Claude Code: handbuilt-cad 0104 to 0108 (ADR-222, browser only): tolerance block values from ISO tables; an SR Tools update no longer waits 12 hours for an editor closed without saving (ADR-223, not tried on a PC yet)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
