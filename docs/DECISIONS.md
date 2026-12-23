@@ -4673,6 +4673,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - A value keeps 0.5 mm clear of each side of its box, not 1 mm.
   - The strip on sheet 2 and later: SCALE 27 mm, UNITS 18, PART / DWG NO. 45, so AS SHOWN and inches print at the standard size.
 - Kept: MATERIAL leaves off its brackets when two lines would still be too small to read (ADR-194).
+- handbuilt-cad template 4400b5550496 (sheet 1 SIZE prints just `B`, rule 43) came the same day: ours already printed it so; a test keeps it.
 - The format editor's preview and the approval stamp map use the same rule, so all three agree.
 - Existing drawings: the new text shows up when the drawing is opened again. A saved format keeps its own box widths.
 - Tests: `tests/test_title_template.py`. Picture: `renders/2026-12-23-title-block-text/before-after.png`. Not tried in Fusion.

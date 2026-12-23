@@ -203,6 +203,12 @@ def test_lines_the_engineer_broke_stay_and_a_break_before_a_bracket_wins():
     assert cell_text('scale', 26.0, 10.0, '') is None
 
 
+def test_the_size_box_prints_just_the_letter():
+    """handbuilt-cad template 4400b5550496, rule 43: `B`, not `B (11x17)`, on sheet 1 as on the strip."""
+    for later in (False, True):
+        assert [put['text'] for field, _b, _v, put in _printed(USUAL, later) if field.startswith('size')] == ['B']
+
+
 def test_the_strips_box_widths():
     strip = {b['id']: b['w'] for b in default_template('B', continuation=True)['boxes']}
     assert (strip['scale'], strip['units'], strip['pn'], sum(strip.values())) == (27.0, 18.0, 45.0, 270.0)

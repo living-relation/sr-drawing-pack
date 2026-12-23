@@ -2,7 +2,7 @@
 Repo: sr-tools
 Branch: claude/project-thread-suylj3
 Last_Verified_SHA: e9ec91e
-Updated: 2026-12-23 -- Claude Code: title block text follows handbuilt-cad template 8f641a52149f
+Updated: 2026-12-23 -- Claude Code: title block text follows handbuilt-cad template 4400b5550496
 
 ## Current Goal
 - Objective: the drawing engine's new thread symbols and flat bar sheets are right on parts Fusion itself made, in sections too.
