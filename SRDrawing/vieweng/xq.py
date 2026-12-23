@@ -1829,14 +1829,14 @@ def _thread_lines(threads, toward, right, up, image, to_win, dz, px, defl, wire=
         return sum(turn for c, rr, turn in rims
                    if abs(rr - r) < near * r and np.linalg.norm((c - o) - ((c - o) @ a) * a) < 0.08 * r) >= np.pi
 
-    def whole_rim(o, a, r):
-        """One round edge of this size on the axis goes all the way round (its pieces at one height, never two faces')."""
+    def broken_rim(o, a, r):
+        """The model has pieces of a round edge of this size on the axis, and at no height do they go all the way round."""
         turns = {}
         for c, rr, turn in rims:
             along = float((c - o) @ a)
             if abs(rr - r) < 0.04 * r and np.linalg.norm((c - o) - along * a) < 0.04 * r:
                 turns[round(along, 2)] = turns.get(round(along, 2), 0.0) + turn
-        return any(turn > 1.95 * np.pi for turn in turns.values())
+        return bool(turns) and max(turns.values()) < 1.95 * np.pi
 
     def emit(run, style, index, part, vis=None, min_len=0.0):
         dense = _densify(run, max(px, 1e-6))
@@ -1965,7 +1965,7 @@ def _thread_lines(threads, toward, right, up, image, to_win, dz, px, defl, wire=
             vis = _close_gaps(vis, 0.03)     # a run-out at the mouth nicks the arc
             before = len(lines)
             emit(best[1], 'thr', index, 'arc', vis=vis, min_len=0.5 * r)
-            if internal and cos >= THREAD_END_COS and vis.mean() > 0.9 and not whole_rim(o, a, r0):
+            if internal and cos >= THREAD_END_COS and vis.mean() > 0.9 and broken_rim(o, a, r0):
                 # The run-out cut most of the bore's rim away: the end view shows the whole circle (ISO 6410, ADR-243).
                 lines.append({'kind': 'circle', 'style': 'vis', 'c': (float(o @ rt), float(o @ ut)), 'r': float(r0),
                               'thread_part': 'rim'})
