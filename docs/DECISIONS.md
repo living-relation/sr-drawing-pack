@@ -4503,8 +4503,9 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - A cut thread that lies whole in the half taken away is not drawn: nothing stands in front of it, so it looked visible.
   - A part-length thread put on a plain bore starts at the end Fusion measures it from (`ThreadFeature.threadLocation`: high = far end of the
     cylinder's axis). Not used for a thread of a Hole feature: Autodesk's help says it always answers "low" there; the Hole's own direction stays.
-- Limits: a thread that starts a distance below its face (an offset), and a patterned or mirrored bore, have no known side: never guessed. A plain
-  hole of the tap's own bore size, in line in front of it, can still get its circle in the end view.
+- Limits: a thread that starts a distance below its face (an offset), and a patterned or mirrored bore, have no known side: never guessed. In an
+  assembly drawing a plain hole of the tap's own bore size, in line in front of it, can still get its circle in the end view (a part
+  drawing knows its holes and leaves it out, 2026-12-23).
 - Tests: `tests/test_tapsymbol.py`, `tests/test_tapped_and_hidden.py`, on the same plate (`thread_parts.fusion_test_plate`).
   Pictures: `renders/2026-12-23-fusion-check/plate-sections-*.png`, `plate-notes-*.png`.
 - Reopen if: Fusion's high and low ends turn out swapped on a real part.
