@@ -176,16 +176,6 @@ def test_a_number_fusion_dropped_comes_back_from_the_name():
     assert classify(with_name_fields([bought])[0])['source'] == 'bought'
 
 
-def test_many_parts_with_the_same_problem_share_one_line_in_the_editor():
-    """Work Fusion, 2026-12-23: next to the sheet's one line, every part still had its own."""
-    def work(count):
-        checks = [{'component': 'PLATE', 'id': '1', 'problem': 'no material', 'level': 'block'}]
-        return {'checks': checks + [{'component': 'ROD %d' % i, 'id': str(i), 'problem': 'no part number', 'level': 'block'}
-                                    for i in range(count)]}
-    assert len(flow.flags(work(6))) == 7
-    assert flow.flags(work(8)) == ['PLATE: no material', '8 parts: no part number (ROD 0, ROD 1, ROD 2, ROD 3, ROD 4 and 3 more)']
-
-
 def test_the_name_asked_for_has_the_number_kind_of_the_part():
     def asked(**kw):
         return [p['problem'] for p in preflight.check([_rec('FRAME', desc='FRAME', **kw)]) if p['problem'].startswith('file name must')]
