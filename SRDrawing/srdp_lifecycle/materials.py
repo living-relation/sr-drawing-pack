@@ -43,8 +43,10 @@ def ask_rows(records, renames):
         if row:
             rows.append(dict(row, rename=True, needs_material=needs, **extra))
         elif needs or told:
+            number = (rec.get('part_number') or '').strip()
+            blank = part_numbers.is_blank(number, rec.get('fusion_name') or rec.get('name'))    # never Fusion's time stamp
             rows.append(dict({'id': rec.get('id'), 'old': part_numbers.VERSION_RE.sub('', (rec.get('name') or '').strip()),
-                              'number': (rec.get('part_number') or '').strip(), 'description': rec.get('description') or '',
+                              'number': '' if blank else number, 'description': rec.get('description') or '',
                               'is_root': bool(rec.get('is_root')), 'rename': False, 'needs_material': needs}, **extra))
     return rows
 

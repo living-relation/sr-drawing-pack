@@ -342,7 +342,8 @@ def test_a_face_with_no_size_names_the_view_that_shows_it():
                                                          'steps': steps})['document']
     doc = execute(doc, 'part_dimensions', {'id': 'pd_front', 'axis': 'v', 'at': 10.0, 'hidden': True})['document']
     # the right view's edge is longer, but the Dimensions sheet holds the sizes and its front view shows the step
-    (text, sheet, view), = P.face_checks(DrawingDocument.from_dict(doc))
+    (text, sheet, view, size), = P.face_checks(DrawingDocument.from_dict(doc))
+    assert size == {'id': 'pd_front', 'axis': 'v', 'at': [10.0]}
     assert (sheet['id'], view['id']) == ('dims', 'd_front') and 'dimension it in the front view on sheet 2' in text
     line, = [c for c in Session(doc).scene()['sheet_checks'] if 'has no size' in c['text']]
     assert (line['id'], line['kind']) == ('d_front', 'view')
@@ -373,3 +374,109 @@ def test_the_editors_checks_tab_lists_what_the_part_sheets_leave_open():
     line = [c for c in ses.scene()['sheet_checks'] if 'has no size' in c['text']]
     assert [(c['sheet'], c['id']) for c in line] == [('dims', None)] and line[0]['text'].startswith('A face 5.0 from the low Z')
     assert ses.model_checks() == []                  # it only tells: Save to vault is not stopped by it
+
+
+def _comb(tag, teeth=12):
+    """A 200 x 60 x 24 plate with steps along X; the last four are 0.2 mm past another one, so they get no size by themselves."""
+    xs = [10.0 + 11 * i for i in range(teeth)]
+    xs += [x + 0.2 for x in xs[:4]]
+    doc = execute(None, 'add_sheet', {'id': 's1', 'name': 'Sheet 1'})['document']
+    doc = execute(doc, 'set_drawing_units', {'units': 'mm', 'source': 'fusion'})['document']
+    top = _box(0, 0, 200, 60) + [dict(LINE, pts=[(x, 0), (x, 50 if i < teeth else 40)]) for i, x in enumerate(xs)]
+    for name, lines, w, h, at in (('front', _box(0, 0, 200, 24), 200, 24, (30, 90)), ('top', top, 200, 60, (30, 130)),
+                                  ('right', _box(0, 0, 60, 24), 60, 24, (250, 90))):
+        key = register_view_geometry('comb-%s:%s' % (tag, name), {'name': name, 'extent': (0.0, float(w), 0.0, float(h)), 'lines': lines})
+        doc = execute(doc, 'place_view', {'sheet': 's1', 'id': 'v_' + name, 'x': at[0], 'y': at[1], 'w': w, 'h': h,
+                                          'geom': key, 'label': name.upper()})['document']
+    args = {'features': {'holes': [], 'threads': []}, 'rounds': [], 'steps': [[0, 0.0], [0, 200.0]] + [[0, x] for x in xs]}
+    return execute(doc, 'part_dimensions', args)['document'], args
+
+
+def test_one_click_adds_the_size_a_face_is_missing():
+    """ADR-248: Add size in Checks gives the face its ordinate, one undo step; it stays when the model is read again and goes
+    when the face does."""
+    from drawing_editor.session import Session
+    doc, args = _comb('click')
+    ses = Session(doc)
+
+    def lines():
+        return [c for c in ses.scene()['sheet_checks'] if 'no size' in c['text']]
+    line, = lines()
+    size = line['size']
+    assert line['text'].startswith('4 faces 10.2, 21.2, 32.2, 43.2 from the low X side have no size: dimension them in the top view')
+    assert (size['id'], size['axis'], len(size['at'])) == ('pd_top', 'u', 4)
+    ses.command('part_dimensions', dict(size, added=True))
+    assert lines() == [] and {'EDGE 10.0', 'EDGE 10.2', 'EDGE 43.2'} <= set(_ords(ses.doc)['top.u'])
+    again = execute(ses.doc, 'part_dimensions', args)['document']
+    assert 'EDGE 10.2' in _ords(again)['top.u'] and _warnings(again) == _warnings(ses.doc)
+    ses.command('part_dimensions', dict(size, at=size['at'][0], hidden=True))         # still the engineer's to hide, and to show again
+    line, = lines()
+    assert line['size']['at'] == size['at'][:1]
+    ses.command('part_dimensions', dict(line['size'], added=True))
+    assert lines() == []
+    for _ in range(3):
+        ses.command('undo')
+    assert len(lines()[0]['size']['at']) == 4
+
+
+def test_a_face_no_view_draws_has_no_size_to_add():
+    doc, args = _comb('none')
+    deep = execute(doc, 'part_dimensions', dict(args, steps=args['steps'] + [[2, 5.0]]))['document']
+    rows = P.face_checks(DrawingDocument.from_dict(deep))
+    assert [r[3] is None for r in rows] == [r[2] is None for r in rows] and rows[-1][3] is None
+    two = execute(doc, 'part_dimensions', dict(args, steps=args['steps'] + [[2, 5.0], [2, 7.5]]))['document']
+    assert P.face_checks(DrawingDocument.from_dict(two))[-1][0].startswith('2 faces 0.0, 2.5 from the low Z side have no size: no view shows them')
+
+
+def test_a_line_a_hair_off_its_face_still_gives_the_faces_size():
+    """ADR-249: the view engine can draw a face's edge aslant by hundredths of a mm; it lost its size, or printed one that was off."""
+    front = [dict(LINE, pts=[a, b]) for a, b in (((0, 0), (120, 0)), ((120, 0), (120, 24)), ((120, 24), (45, 24)), ((44.98, 24), (45.0, 10)),
+                                                ((45, 10), (0, 10)), ((0, 10), (0, 0)), ((80.0, 0), (80.0, 0.05)), ((60.0, 0), (60.4, 24)))]
+    doc = execute(None, 'add_sheet', {'id': 's1', 'name': 'Sheet 1'})['document']
+    doc = execute(doc, 'set_drawing_units', {'units': 'mm', 'source': 'fusion'})['document']
+    for name, lines, w, h, at in (('front', front, 120, 24, (30, 90)), ('top', _box(0, 0, 120, 60), 120, 60, (30, 130)),
+                                  ('right', _box(0, 0, 60, 24), 60, 24, (250, 90))):
+        key = register_view_geometry('hair:' + name, {'name': name, 'extent': (0.0, float(w), 0.0, float(h)), 'lines': lines})
+        doc = execute(doc, 'place_view', {'sheet': 's1', 'id': 'v_' + name, 'x': at[0], 'y': at[1], 'w': w, 'h': h,
+                                          'geom': key, 'label': name.upper()})['document']
+    steps = [[0, 0.0], [0, 45.0], [0, 120.0], [2, 0.0], [2, 10.0], [2, 24.0]]
+    doc = execute(doc, 'part_dimensions', {'features': {'holes': [], 'threads': []}, 'rounds': [], 'steps': steps})['document']
+    d = DrawingDocument.from_dict(doc)
+    rows = P.ordinates(P._sheet_parts(d, next(s for s in d.sheets if s['id'] == 'dims')))[('pd_front', 'u')]
+    assert [m['at'] for m in rows] == [0.0, 45.0, 120.0]        # the model's own place; no scrap at 80, no slope at 60
+    assert P.missing_sizes(d) == []
+
+
+def test_a_bore_open_on_one_side_gets_its_center_and_radius():
+    """A clamp's R15 bore had no center to measure to, and one open less than 160 degrees not even a radius (ADR-253)."""
+    def look(a0, a1, r=15.0, **face):
+        lines = _box(0, 0, 60, 50) + [{'kind': 'arc', 'c': (32.0, 24.0), 'r': r, 'a0': math.radians(a), 'a1': math.radians(b), 'style': 'vis'}
+                                      for a, b in ((a0, 100), (100, a1))]
+        geom = {'name': 'top', 'extent': (0.0, 60.0, 0.0, 50.0), 'lines': lines}
+        facts = {'holes': [], 'groups': [], 'sides': ([], []), 'rounds': [[32.0, 24.0, r, face.get('inside', True), False]]}
+        got = P.shown(geom, facts)
+        return got['centers'], [(g['inside'], g['r']) for g in got['radii']]
+    assert look(-30, 290) == ([(32.0, 24.0)], [(True, 15.0)])
+    assert look(20, 160) == ([], [(True, 15.0)])                    # a corner or a shallow scoop: the radius alone
+    assert look(-30, 290, r=1.0)[0] == [] == look(-30, 290, inside=False)[0]
+
+
+def test_a_long_line_may_be_off_its_face_by_more_than_a_short_one():
+    """ADR-249: a straight wall of a real plate, 22.8 mm long, was drawn 0.03 mm off at one end and lost its size."""
+    assert P.on_face(68.3, 68.27, 22.8, 68.27) and P.on_face(10.05, 10.0, 22.8, 10.0)
+    assert not P.on_face(10.05, 10.0, 2.0, 10.0) and not P.on_face(10.1, 10.0, 100.0, 10.0)
+
+
+def test_a_slots_note_gives_its_walls_and_a_flat_that_meets_a_round_has_a_size():
+    """ADR-249: the walls of a slot were listed as faces with no size; a wall that ends in a rounded corner of a boss got none."""
+    args = {'features': {'holes': HOLES, 'threads': []}, 'rounds': ROUNDS}
+    doc = _drawing('walls')
+    slot = P.ordinates(P._sheet_parts(DrawingDocument.from_dict(doc), DrawingDocument.from_dict(doc).sheets[1]))
+    assert slot
+    walls = [[1, SLOT['a'][1] - 3.0], [1, SLOT['a'][1] + 3.0]]
+    doc = execute(doc, 'part_dimensions', dict(args, steps=[[1, 0.0], [1, 60.0]] + walls))['document']
+    assert P.missing_sizes(DrawingDocument.from_dict(doc)) == []
+    # the boss's side at x = 51 is no edge until the model has a flat face there
+    geom = {'extent': (0.0, 120.0, 0.0, 24.0)}
+    seg, sides = [((51.0, 0.0), (51.0, 24.0))], ([51.0], [])
+    assert P._edge_positions(geom, seg, [], sides) == ([], []) and P._edge_positions(geom, seg, [], sides, ([51.0], [])) == ([(51.0, 24.0)], [])

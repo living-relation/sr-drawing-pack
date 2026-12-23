@@ -3,6 +3,48 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-23 · ADR-254 · how many tapped holes
+- Folder: `2026-12-23-fusion-check/`: `thread-count-before-after.png` (AOI-009, the main shell of the AOI).
+- Result: five M4 holes say 5X, four on the side say 4X; both said nothing before. Drawn here (cloud), not tried in Fusion.
+
+## 2026-12-23 · ADR-253 · the center of an open bore
+- Folder: `2026-12-23-fusion-check/`: `open-bore-center-before-after.png` (FH-200-004, the clamp of the fuel hanger).
+- Result: the R15 bore is located at 34.79 and 29.0. Drawn here (cloud), not tried in Fusion.
+
+## 2026-12-23 · ADR-252 · room for the 3D view
+- Folder: `2026-12-23-fusion-check/`: `bigger-3d-view-before-after.png` (AOI-065 and AOI-066, the two end panels of the AOI enclosure).
+- Result: flat views 1:1 to 1:1.5, 3D view 1:10 to 1:2. Drawn here (cloud), not tried in Fusion.
+
+## 2026-12-23 · ADR-251 · views from behind on their own sheet
+- Folder: `2026-12-23-fusion-check/`: `other-side-sheet-before-after.png` (AOI-063, a 353 x 330 x 91 mm enclosure from the AOI STEP file).
+- Result: one sheet at 1:20 became two at 1:5 and 1:4; AOI-009 went from 1:10 to 1:2.5 and 1:2. Drawn here (cloud), not tried in Fusion.
+
+## 2026-12-23 · ADR-249 · sizes from the model's own faces
+- Folder: `2026-12-23-fusion-check/`: `true-face-sizes-before.png`, `true-face-sizes-after.png` (MOUNT, inches), `add-size-checks.png`.
+- Result: the rib's lower face now has its .92; the front view no longer repeats 2.50 and 3.00. ALIGN and ENC-SAMPLE each got the one size a
+  view shows; PRT-0047 needs one view less. Browser and bench here (cloud), not tried in Fusion.
+
+## 2026-12-23 · ADR-248 · Add detail in Checks
+- Folder: `2026-12-23-fusion-check/`: `add-detail-1-checks.png`, `add-detail-2-after-click.png` (made-up 900 x 180 x 120 block, 1.5 mm lip, 1:3).
+- Result: one click draws Detail A at 2:1 in an empty place and the line goes away. Browser here (cloud), not tried in Fusion.
+
+## 2026-12-23 · ADR-245 · a plain hole in front of a tapped one, in an assembly
+- Folder: `2026-12-23-fusion-check/`: `plain-hole-in-front-before-after.png` (made-up stack of two plates, M10, top view of a new drawing).
+- Result: no thread circle on the cover's plain hole; the thread seen through a clearance hole stays. Drawn here (cloud), exact lines.
+- AOI (1186 holes), new drawing, empty cache: 181 s with the hole reading, 185 s without. Not yet looked at in Fusion.
+
+## 2026-12-23 · ADR-247 · bottom view from the same edge, clean slanted thread
+- Folder: `2026-12-23-fusion-check/`: `bottom-view-same-edge-before-after.png` (block 80 x 40 x 20, holes 12 mm from the front),
+  `slanted-thread-run-out-before-after.png` (M6x1 cut right through, with the run-out arc Fusion leaves). Drawn here (cloud), exact lines.
+- Result: 12.0 in both views (was 12.0 and 28.0); two clean ovals. Not yet looked at in Fusion.
+- The small tapped hole below was printed again from the real trial drawing at 1:4 on the work PC: circle and center mark are there.
+
+## 2026-12-23 · a small tapped hole keeps its circle on paper
+- Folder: `2026-12-23-fusion-check/`: `small-tapped-hole-before-after.png` (test plate in an assembly, sheet at 1:3, 3D view at 1:2.5).
+- Fault seen on the trial assembly from work Fusion at 1:4. Its saved view had the whole circle; the print step that keeps only the
+  outline of features under 3 mm took the thin thread arc as the outline and dropped the bore, and the center mark with it.
+- Result: the bore and its center mark print at every scale tried (1:1 to 1:4). Drawn here (cloud), not yet looked at in Fusion.
+
 ## 2026-12-23 · ADR-245 · the thread test plate from work Fusion
 - Folder: `2026-12-23-fusion-check/`: `plate-sections-before.png`, `plate-sections-after.png` (A-A through the 8 mm threads, B-B misses every
   hole), `plate-notes-before.png`, `plate-notes-after.png`. Same plate built here (cloud, exact lines), the thread sides given as Fusion

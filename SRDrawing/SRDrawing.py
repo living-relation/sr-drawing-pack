@@ -201,6 +201,15 @@ class _Side(object):
         if _lock:
             _lock.renumbered()
 
+    def save_design(self):
+        """Start saving the design after a split; '' or why it was not saved."""
+        from lifecycle_fusion import save_design
+        return (_lock.save_problem(self.design) if _lock else '') or save_design(self.design)
+
+    def design_saved(self):
+        from lifecycle_fusion import design_saved
+        return design_saved(self.design)
+
     def rename_file(self, new):
         from lifecycle_fusion import rename_file
         return rename_file(self.design, new)

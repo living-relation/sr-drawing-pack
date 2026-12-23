@@ -16,6 +16,7 @@ A thread shorter than its bore is drawn only where the drawing knows where the h
 import math
 
 OPEN = 'tapped_open'        # the mouths (model mm) of the blind tapped holes, from the model
+BEHIND = 'tapped_behind'    # the ends (model mm) of tapped holes that a hole of the same size, in line, stands in front of
 MIN_GAP_MM = 0.12           # a symbol closer to the bore than this on paper would only thicken its line
 TOL = 0.05                  # mm in the model
 SWEEP = (0.5 * math.pi, 2.0 * math.pi)      # the open quarter is the upper right one, as on a cut thread
@@ -30,18 +31,40 @@ def _near(p, q, tol=TOL):
 
 
 def mark_open(props, features):
-    """Keep where the blind tapped holes open. Called wherever the drawing reads the model's holes."""
+    """Keep where the blind tapped holes open, and which of their ends another hole in line hides. Called wherever the
+    drawing reads the model's holes."""
     from .tapped import KEY, _join
     taps = (props or {}).get(KEY)
     if not taps or not features:
         return
     found, _missing = _join(features, taps)
-    mouths = []
+    mouths, behind = [], []
     for i, tap in found.items():
+        behind += [list(end) for end, other in ((tap['a'], tap['b']), (tap['b'], tap['a'])) if _hidden_end(features, i, end, other)]
         hole = features['holes'][i]
         if not hole.get('through'):
             mouths.append(list(min((tap['a'], tap['b']), key=lambda end: math.dist(end, hole['center']))))
     props[OPEN] = mouths
+    props.pop(BEHIND, None)
+    if behind:
+        props[BEHIND] = behind
+
+
+def _hidden_end(features, i, end, other):
+    """True when a bore as wide as hole i, on its axis, goes on past this end of the tapped one: seen from there, the rim
+    that shows is not the tapped one's. The model's reader joins two holes in line into one long bore."""
+    bore = math.dist(end, other)
+    if bore < 1e-6:
+        return False
+    out = [(a - b) / bore for a, b in zip(end, other)]
+    for j, ends in enumerate(features.get('bores') or []):
+        if abs(features['holes'][j]['dia'] - features['holes'][i]['dia']) > 2 * TOL:
+            continue
+        rel = [[q - p for q, p in zip(e, end)] for e in ends]
+        past = [_dot(v, out) for v in rel]
+        if max(past) > TOL and all(math.dist(v, [t * c for c in out]) <= TOL for v, t in zip(rel, past)):
+            return True
+    return False
 
 
 def _reach(tap, mouths):
@@ -193,6 +216,8 @@ def symbols(geom, basis, props, scale=1.0, section=None):
             # the rim that shows belongs to the end nearest the viewer; in a section any depth may show
             near = reach[1] > bore - TOL if facing > 0 else reach[0] < TOL
             whole = reach[1] - reach[0] > bore - TOL
+            if not cut and any(_near(q, tap['b' if facing > 0 else 'a']) for q in props.get(BEHIND) or []):
+                continue
             if (whole if cut else near) and not _has_symbol(marks, a, None, major):
                 out += _end_symbol(rounds, a, r, major)
         elif abs(facing) < 1e-6:
@@ -212,7 +237,7 @@ def for_view(doc, el, geom, scale):
         source = source_of(doc, el)[1] or el
     if not props.get(KEY) or source.get('kind') == 'exploded':
         return []
-    key = (repr(props[KEY]), repr(props.get(OPEN)), id(geom.get('lines')), round(float(scale), 6))
+    key = (repr(props[KEY]), repr(props.get(OPEN)), repr(props.get(BEHIND)), id(geom.get('lines')), round(float(scale), 6))
     kept = geom.get('_tapsymbols')
     if kept and kept[0] == key:
         return kept[1]

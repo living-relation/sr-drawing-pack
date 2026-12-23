@@ -424,6 +424,21 @@ class Session(object):
         moved = self._balloons_off_mark(doc, psheet['id'], el)
         return doc, {'id': el['id'], 'letter': el['letter'], 'scale': scale, 'balloons_moved': moved}
 
+    def _detail_of_step(self, doc, view_id):
+        """add_step_detail: the detail Checks asks for on a step too small to read, in the empty place nearest the middle of
+        the view's sheet (ADR-248)."""
+        from sheet2d.smallsteps import detail_for
+        spot = detail_for(DrawingDocument.from_dict(doc), view_id)
+        if spot is None:
+            raise ValueError('every step in this view can be read now')
+        sheet, _parent = links.find_view(doc, view_id)
+        self.sheet_id = sheet['id']
+        doc, made = self._add_detail(doc, dict(spot, parent=view_id, sheet=sheet['id'], x=0.0, y=0.0))
+        _s, el = links.find_view(doc, made['id'])
+        cx, cy = free_centre(self, doc, el)
+        el['x'], el['y'] = round(cx - float(el['w']) / 2.0, 4), round(cy - float(el['h']) / 2.0, 4)
+        return doc, made
+
     def _balloons_off_mark(self, doc, sheet_id, detail):
         """Balloons already on the sheet that the new detail's circle or letter lands on go to the nearest free place, their
         leader tips stay (ADR-234). One with no free place stays. Returns the ids moved."""
@@ -889,6 +904,10 @@ class Session(object):
             return made
         if name == 'add_detail_view':
             made = self._edit(lambda d: self._add_detail(d, a))
+            self.selected_view = made['id']
+            return made
+        if name == 'add_step_detail':
+            made = self._edit(lambda d: self._detail_of_step(d, a.get('id')))
             self.selected_view = made['id']
             return made
         if name == 'set_detail':
@@ -1468,11 +1487,12 @@ class Session(object):
         from srdp_lifecycle import flow, package, part_numbers, processnote
         ptype, types, process = self._part_type(), self._part_types(), self._process()
         printed = bool(process and kind(process['text'] or process['suggested']) == 'printed')
-        from .sheetchecks import vault_stops
-        return {'blocked': flow.vault_blockers(self.work) + vault_stops(DrawingDocument.from_dict(self.doc)),     # shown when the window opens, not after pressing
+        from .sheetchecks import listed_parts, vault_stops
+        doc = DrawingDocument.from_dict(self.doc)
+        return {'blocked': flow.vault_blockers(self.work) + vault_stops(doc),     # shown when the window opens, not after pressing
                 'rename': flow.fix_note(self.work),
                 'material_warning': processnote.material_warning(self._model_record(), printed),
-                'flags': flow.flags(self.work) + [n for n in [getattr(self, '_vault_note', '')] if n], 'roles': [[r, package.ROLE_LABELS[r]] for r in package.CHECKLIST_ROLES
+                'flags': flow.flags(self.work, listed_parts(doc, self.work.get('records') or [])) + [n for n in [getattr(self, '_vault_note', '')] if n], 'roles': [[r, package.ROLE_LABELS[r]] for r in package.CHECKLIST_ROLES
                                                           if r not in package.OUTSIDE_ROLES + ('drawing_source', 'parts_list')],
                 'checkout': getattr(self, '_checkout', {'text': '', 'url': ''}),
                 'bought': part_numbers.counted_as_bought(self.work.get('records') or []),

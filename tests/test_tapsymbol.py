@@ -219,6 +219,120 @@ def test_a_hole_that_opens_only_at_the_bottom_gets_a_bottom_view(tmp_path, proje
         notes = {(e['view'], round(e['dia'], 1)) for e in sheet['elements'] if e['type'] == 'hole'}
         assert notes == {('d_top', 6.0), ('d_top', 8.0), ('d_bottom', 4.0)}
         assert not [w for w in partdims.warnings(DrawingDocument.from_dict(doc)) if 'not dimensioned' in w]
+        # every hole from the same edges of the block, whichever side it is drawn from (ADR-247)
+        d = DrawingDocument.from_dict(doc)
+        rows = partdims.ordinates(partdims._sheet_parts(d, next(q for q in d.sheets if q['id'] == 'dims')))
+        got = {key: [round(m['value'], 2) for m in rows[key] if 'HOLE' in m['auto']] for key in rows}
+        assert got[('pd_bottom', 'u')] == [30.0] and got[('pd_top', 'u')] == [10.0, 60.0]
+        assert got[('pd_bottom', 'v')] == [15.0] == got[('pd_top', 'v')]
+        ends = [(round(m['value'], 2), round(m['along'], 2)) for m in rows[('pd_bottom', 'v')] if m.get('end')]
+        assert ends == [(40.0, 0.0), (0.0, 40.0)]
+        assert partdims.overall_given(d) == {'ad-w', 'ad-d'}         # no right view here: the top view gives the depth
+
+
+@needs_screen
+def test_views_from_behind_get_their_own_sheet_when_they_crowd_the_first(tmp_path):
+    """A 353 x 330 x 91 mm enclosure with holes on five sides was drawn at 1:20, too small to read (ADR-251)."""
+    pytest.importorskip('OCP')
+    pytest.importorskip('vtk')
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+    import thread_parts as tp
+    from sheet2d import partdims
+    from sheet2d.viewsheet import build_step_sheet, clear_view_geometry
+    clear_view_geometry()
+    block = BRepPrimAPI_MakeBox(350.0, 330.0, 90.0).Shape()
+    for at, way, r in (((60, 50, 80), (0, 0, 1), 5.0), ((90, 70, -1), (0, 0, 1), 4.0), ((-1, 100, 30), (1, 0, 0), 3.0),
+                       ((340, 200, 40), (1, 0, 0), 6.0)):
+        block = BRepAlgoAPI_Cut(block, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(*at), gp_Dir(*way)), r, 11.0).Shape()).Shape()
+    step = str(tmp_path / 'block.step')
+    tp.write_step(step, [(block, 'block')])
+    doc, _r = build_step_sheet(step, 'BLOCK', key='five', mode='exact', small_pct=0)
+    for again in range(3):         # made, brought up to date, then every view drawn again from the model
+        if again < 2:
+            doc = execute(doc, 'part_dimensions', {'step': step, 'overall': True})['document']
+        else:
+            doc = execute(doc, 'update_views', {'step': step})['document']
+        assert [s['id'] for s in doc['sheets'][:3]] == ['s1', 'dims', 'dims2']
+        near, rear = doc['sheets'][1:3]
+        assert {e['id'] for e in near['elements'] if e['type'] == 'view'} == {'d_top', 'd_right'} | (
+            {e['id'] for e in near['elements'] if e['type'] == 'view'} & {'d_front'})
+        assert {e['id'] for e in rear['elements'] if e['type'] == 'view'} == {'d2_front', 'd_bottom', 'd_left'}
+        big = [max(max(e['w'], e['h']) for e in s['elements'] if e['type'] == 'view') for s in (near, rear)]
+        assert min(big) > partdims.SMALL_MM
+        notes = {(e['view'], round(e['dia'], 1)) for s in (near, rear) for e in s['elements'] if e['type'] == 'hole'}
+        assert notes == {('d_top', 10.0), ('d_right', 12.0), ('d_bottom', 8.0), ('d_left', 6.0)}
+        ids = [e['id'] for s in doc['sheets'] for e in s['elements']]
+        assert len(ids) == len(set(ids))
+        assert partdims.warnings(DrawingDocument.from_dict(doc)) == []
+
+
+def test_a_rim_with_no_depth_is_no_counterbore():
+    """The skin of a sheet round a cut thread printed as a counterbore 0.0 deep (AOI-057; ADR-252)."""
+    from vieweng.holes import callout
+    hole = {'d': (0.0, 0.0, 1.0), 'base': (0.0, 0.0, 0.0), 'axis': 'Z', 'lo': 0.0, 'hi': 2.0, 'through': True, 'open_lo': True,
+            'open_hi': True, 'cones': [], 'segs': {1.264: (0.0, 1.97), 1.6: (1.97, 2.0)}}
+    assert callout(hole)['extra'] == []
+    assert callout(dict(hole, segs={1.264: (0.0, 1.5), 1.6: (1.5, 2.0)}))['extra'] == ['\u2334 \u23003.2 \u21a7 0.5']
+
+
+def test_a_view_from_behind_measures_from_its_partners_edges():
+    """One axis of it runs the other way: its 0 line is at the far end, in the ordinates and in a hole table (ADR-247)."""
+    from sheet2d import partdims
+    ext = (-80.0, 5.0, 2.0, 42.0)
+    assert [partdims.zero_end(v, a, ext) for v in ('d_front', 'd_bottom', 'd_back', 'd_left') for a in 'uv'] == [
+        (-80.0, False), (2.0, False), (-80.0, False), (42.0, True), (5.0, True), (2.0, False), (5.0, True), (2.0, False)]
+    holes = [{'c': (-75.0 + 10 * i, 12.0), 'r': 2.0, 'g': 0} for i in range(6)]
+    facts = {'groups': [{'dia': 4.0, 'through': True}]}
+    specs, _n, _w = partdims._table_specs([('d_bottom', facts, {'holes': holes}, {'extent': ext})], 'mm')
+    assert [row[1:3] for rows in specs[0]['cols'] for row in rows][:2] == [['5.0', '30.0'], ['15.0', '30.0']]
+
+
+@needs_screen
+def test_a_slanted_through_thread_shows_two_clean_ovals(tmp_path):
+    """The last turn's leftover at the mouth goes once the whole rim is drawn (ADR-247; the plate in work Fusion)."""
+    pytest.importorskip('OCP')
+    pytest.importorskip('vtk')
+    import thread_parts as tp
+    from sheet2d.viewsheet import build_step_sheet, clear_view_geometry, view_geometry
+    clear_view_geometry()
+    step = str(tmp_path / 'block.step')
+    tp.write_step(step, [(tp.with_run_out(tp.through_tapped_block()), 'tapped block')])
+    doc, _r = build_step_sheet(step, 'BLOCK', key='runout', mode='exact', small_pct=0)
+    tri = view_geometry(next(e for e in doc['sheets'][0]['elements'] if e.get('type') == 'view' and 'trimetric' in e['geom'])['geom'])
+    rim = [p for line in tri['lines'] if line.get('thread_part') == 'rim' for p in line['pts']]
+    cu, cv = ((min(p[k] for p in rim) + max(p[k] for p in rim)) / 2 for k in (0, 1))
+    a, b = ((max(p[k] for p in rim) - min(p[k] for p in rim)) / 2 for k in (0, 1))
+    near = [p for line in tri['lines'] if line['style'] == 'vis' for p in line.get('pts') or []
+            if abs(p[0] - cu) < 3.5 and abs(p[1] - cv) < 2.0]
+    assert near and max(math.hypot((p[0] - cu) / a, (p[1] - cv) / b) for p in near) < 1.05
+
+
+def test_a_plain_hole_in_front_of_a_tapped_one_gets_no_thread_circle(tmp_path):
+    """A channel with its lower plate tapped and a plain hole of the bore's size in line above it: the rim seen from above is
+    the plain one's, from below the tapped one's."""
+    pytest.importorskip('OCP')
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+    import thread_parts as tp
+    from vieweng.features3d import model_features
+    shape = BRepAlgoAPI_Cut(BRepPrimAPI_MakeBox(40.0, 30.0, 40.0).Shape(),
+                            BRepPrimAPI_MakeBox(gp_Pnt(-1, -1, 10), gp_Pnt(35, 31, 30)).Shape()).Shape()
+    for x, z, depth, r in ((10, -1, 42, 2.5), (25, -1, 12, 2.5), (25, 29, 12, 3.3)):    # in line; tapped under a clearance hole
+        shape = BRepAlgoAPI_Cut(shape, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(x, 10, z), gp_Dir(0, 0, 1)), r, depth).Shape()).Shape()
+    step = str(tmp_path / 'channel.step')
+    tp.write_step(step, [(shape, 'channel')])
+    features = model_features(step)
+    props = {'tapped': [_tap(None, (10, 10, 0), (10, 10, 10)), _tap(None, (25, 10, 0), (25, 10, 10))]}
+    tapsymbol.mark_open(props, features)
+    assert props['tapped_behind'] == [[10, 10, 10]]
+
+    def seen(basis):
+        rims = [{'kind': 'circle', 'c': (x * basis[1][0], 10.0), 'r': 2.5, 'style': 'vis'} for x in (10, 25)]
+        return sorted(abs(line['c'][0]) for line in tapsymbol.symbols({'lines': rims}, basis, props))
+    assert seen(TOP) == [25.0] and seen(BOTTOM) == [10.0, 25.0]
 
 
 def _section_at(y):

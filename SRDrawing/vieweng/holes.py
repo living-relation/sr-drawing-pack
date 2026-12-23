@@ -265,6 +265,8 @@ def callout(h):
     cb = fcb = csk = None
     for k in ks[1:]:
         a, b = h['segs'][k]
+        if b - a < 0.05:        # it would print as 0.0 deep: the rim of a cut thread or a sheet's skin, no counterbore
+            continue
         at_entry = abs((b if entry_hi else a) - entry) < 0.05
         if at_entry and cb is None:
             cb = (2 * k, b - a)

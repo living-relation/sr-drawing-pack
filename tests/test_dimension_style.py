@@ -73,6 +73,29 @@ def test_an_overall_size_goes_where_its_extension_lines_cross_the_fewest_lines()
     assert below < above
 
 
+def test_a_plain_box_with_a_side_drawn_a_hair_aslant_has_no_crossing():
+    """Three small boxes of the AOI were listed: the test looked back into the view from its own bottom corner (ADR-252)."""
+    box = (313.488, 326.488, 23.784, 36.484)
+    pts = [(326.486, 36.484), (326.488, 23.784), (313.488, 23.784), (313.488, 36.484), (326.486, 36.484)]
+    segs = list(zip(pts, pts[1:]))
+    low = [(313.488, 23.784), (326.488, 23.784)]
+    assert AD.ext_score({'extent': box}, 'h', 'below', *low, 0.2, segs)[0] == 0
+    assert AD.ext_score({'extent': box}, 'h', 'above', *low, 0.2, segs)[0] > 0
+
+
+def test_flat_views_give_a_stamp_size_3d_view_room():
+    """A 353 x 91.5 mm panel filled sheet 1 at 1:1 and its 3D view got 1:10, 25 mm wide (AOI-065; ADR-252)."""
+    from sheet2d.viewsheet import STAMP_MM, auto_scales
+    rev = (308.0, 256.0, 420.0, 268.0)
+    panel = {'front': (0, 353, 0, 91.5), 'top': (0, 353, 0, 1.5), 'right': (0, 1.5, 0, 91.5), 'trimetric': (0, 250, 0, 206)}
+    sheet, tri = auto_scales(panel, rev)
+    assert sheet[1] == '1:1.5' and 250 * tri[0] > STAMP_MM
+    # a part whose 3D view is big enough keeps the largest scale
+    block = {'front': (0, 60, 0, 40), 'top': (0, 60, 0, 50), 'right': (0, 50, 0, 40), 'trimetric': (0, 80, 0, 70)}
+    flat = {n: block[n] for n in ('front', 'top', 'right')}
+    assert auto_scales(block, rev)[0] == auto_scales(flat, rev)[0]
+
+
 def test_the_projection_box_closes_the_tolerance_block():
     for size in ('B', 'D', 'A3', 'A'):
         tpl = default_template(size)

@@ -75,6 +75,15 @@ def no_number(doc):
             for row in rows]
 
 
+def listed_parts(doc, records):
+    """The ids of the Fusion parts whose BOM row `no_number` names, so that Checks says it once (ADR-246). A part whose
+    row got its number on the drawing only is not among them: Fusion still lacks it."""
+    from sheet2d.bomlink import rows_without_number
+    from srdp_lifecycle.part_numbers import bom_cells, with_name_fields
+    rows = {(row.get('desc') or '').strip() for row in rows_without_number(doc)}
+    return {rec.get('id') for rec in with_name_fields(records) if bom_cells(rec)['desc'] in rows}
+
+
 def vault_stops(doc):
     """What on the drawing's BOM stops Save to vault, one line each: a row with no part number (ADR-227)."""
     from sheet2d.bomlink import rows_without_number
@@ -213,9 +222,12 @@ def sheet_checks(ses):
     out = no_number(doc) + _no_balloon(doc) + _typed_fasteners(doc)
     from sheet2d.partdims import SHEET, face_checks
     from sheet2d.smallsteps import step_checks
-    for text, sheet, view in face_checks(doc) + step_checks(doc):
+    for text, sheet, view, size in face_checks(doc):    # one click adds the size where the sheet can hold it (ADR-248)
         out.append({'text': text[:1].upper() + text[1:], 'sheet': sheet['id'] if sheet else SHEET,
-                    'id': view['id'] if view else None, 'kind': 'view'})
+                    'id': view['id'] if view else None, 'kind': 'view', 'size': size})
+    for text, sheet, view in step_checks(doc):      # with the model, one click adds the detail (ADR-248)
+        out.append({'text': text[:1].upper() + text[1:], 'sheet': sheet['id'], 'id': view['id'], 'kind': 'view',
+                    'detail': ses.step is not None})
     hidden = {el['id'] for _s, el in hidden_dims(doc)}
     from sheet2d.autodims import crossing_overalls
     crossing = {el['id'] for _s, el in crossing_overalls(doc)}

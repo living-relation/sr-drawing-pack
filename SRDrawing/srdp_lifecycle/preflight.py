@@ -15,10 +15,11 @@ from sheet2d.meshparts import is_hardware
 
 from . import hardware
 from .materials import missing
-from .part_numbers import classify, is_vault_number, parse_name, revision_words
+from .part_numbers import classify, default_kind, is_vault_number, parse_name, revision_words
 
 BLOCK = 'block'
 WARN = 'warn'
+NO_NUMBER = ('no part number', 'no maker number', 'no customer number')
 
 
 def check(records):
@@ -35,7 +36,7 @@ def check(records):
         number = (rec.get('part_number') or '').strip()
         if c['source'] == 'made':
             if c['blank']:
-                add(rec, 'no part number')
+                add(rec, NO_NUMBER[0])
             elif not is_vault_number(number):
                 add(rec, 'legacy part number %s, not a vault number' % number, WARN)
             if rec.get('vault_description'):        # sparkCAD's data card drives Fusion (ADR-216): one line, its name
@@ -45,7 +46,7 @@ def check(records):
             else:
                 _name_checks(rec, '' if c['blank'] else number, add)     # never Fusion's time stamp as the number
         elif c['blank'] and not said:
-            add(rec, 'no maker number' if c['source'] == 'bought' else 'no customer number')
+            add(rec, NO_NUMBER[1] if c['source'] == 'bought' else NO_NUMBER[2])
         if rec.get('vault_description_note'):   # an older sparkCAD cannot edit it: the next save sends Fusion's text
             add(rec, 'description differs from sparkCAD\'s "%s"; Save to vault sends this one'
                 % rec['vault_description_note'], WARN)
@@ -79,7 +80,8 @@ def suggested_name(rec, number=''):
     desc = rec.get('description') or parsed.get('desc') or ''
     # Only the leading words: a long description carries notes, and Windows file names cannot hold | / : and the like.
     desc = re.split(r'[|;:/\\<>"?*\n]', desc)[0].strip(' ,.-') or 'DESCRIPTION'
-    return '%s %s' % (number or parsed.get('pn') or 'PRT-####', desc)
+    kind = rec.get('kind_override') or default_kind(rec.get('is_root'), rec.get('has_children'))
+    return '%s %s' % (number or parsed.get('pn') or kind + '-####', desc)
 
 
 def _skip(rec):

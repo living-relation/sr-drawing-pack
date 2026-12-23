@@ -430,6 +430,18 @@ def split_keep(design, cid, part):
     return kept
 
 
+def save_design(design):
+    """Save the design, with the changed parts it uses, as a new version of its own file: '' or why not."""
+    saved = design.parentDocument.save('SR Drawing: the parts inside are linked files now')
+    return '' if saved else 'Fusion did not save it'
+
+
+def design_saved(design):
+    """True once nothing is left to save and Fusion's cloud has the whole file."""
+    doc = design.parentDocument
+    return not _safe(lambda: doc.isModified, False) and bool(_safe(lambda: doc.dataFile.isComplete, True))
+
+
 def _first(e):
     text = str(e).strip()
     return text.splitlines()[0] if text else type(e).__name__

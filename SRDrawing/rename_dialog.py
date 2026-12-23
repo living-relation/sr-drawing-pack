@@ -54,7 +54,8 @@ def _build(cmd, rows, lists, done):
         cmd.setDialogInitialSize(430, 330)
         _one(inputs, rows[0], lists)
     else:
-        cmd.setDialogInitialSize(820, 460)
+        cmd.setDialogMinimumSize(760, 360)      # in screen pixels: on a scaled screen 820 cut the names off (work Fusion)
+        cmd.setDialogInitialSize(1150, 520)
         _many(inputs, rows, lists)
     inputs.addTextBoxCommandInput('state', '', '', 3, True)
     _refresh(inputs, rows)

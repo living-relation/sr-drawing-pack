@@ -178,11 +178,12 @@ def _first_line(e):
     return text.splitlines()[0] if text else type(e).__name__
 
 
-def flags(work):
-    """What the editor shows the engineer: check problems, numbering problems and vault notes, one line each."""
+def flags(work, listed=()):
+    """What the editor shows the engineer: check problems, numbering problems and vault notes, one line each. listed: ids of
+    the parts whose missing number the drawing's own BOM check already says (ADR-246)."""
     out = [t for t in [fix_note(work)] if t]
     out += ['%s: %s%s' % (p['component'], 'warning: ' if p.get('level') == preflight.WARN else '', p['problem'])
-           for p in work.get('checks') or []]
+           for p in work.get('checks') or [] if not (p['problem'] in preflight.NO_NUMBER and p.get('id') in listed)]
     out += [p if isinstance(p, str) else '%s: %s' % tuple(p) for p in work.get('number_problems') or []]
     out += [n for n in [work.get('vault_note')] if n]
     out += list(work.get('capture_problems') or [])

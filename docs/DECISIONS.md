@@ -3852,6 +3852,15 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   clamp with two components round it included; 7 to 11 s each, 2.5 minutes in all. No body moved, nothing was left inside, the
   save check found nothing, and a maker's number typed only on the outer component was in the new file. Not tried live: a part
   that is turned or placed more than once (tests only; the place check refuses a miss), and reading the number after a reopen.
+- **A finished split is saved** (2026-12-23): until the design itself is saved, its file in the hub still holds the parts inside
+  and nothing uses the new files, while sparkCAD may already hold the split version. So once every part and its number is in,
+  SR Drawing saves the design once, with the engineer's other changes in it (the question says so), and waits for Fusion to have
+  it. The rule of the Save button applies to every file that save writes (ADR-219); a refused or failed save is said in the
+  editor, with "Save the design in Fusion too". A stopped split is not saved, so it can still be taken back, and its note says
+  that.
+  Passed in work Fusion on 2026-12-23 05:11 ET (this build run as an add-in, signed out; a new Assembly design with a block and
+  a pin placed twice, once turned 90 degrees): one new version, an earlier unsaved change saved along, no box but the question,
+  49 s in all. Reopened from the hub: both are linked files with their numbers, and no placement moved. Not seen: a close by hand.
 - Tests: `tests/test_split_inside_parts.py`, `tests/test_vault_lock.py` (stand-ins).
 
 ## ADR-217: A part's old number goes to sparkCAD when it takes its vault number (2026-12-22, Claude Code, built overnight at Daniel's word; continues ADR-174)
@@ -4484,7 +4493,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Views carry no names (Daniel, 2026-12-22), so the front view is then always there, with less room round it when it has no size of its own.
   - A callout's shelf no longer lies on an edge of the part.
 - Limits: a drawing that already has its Dimensions sheet is not given a new view after a model change; Checks still asks for one. Such a
-  view measures from its own lower left corner, which can be another edge than its partner's 0 line.
+  view measured from its own lower left corner, which can be another edge than its partner's 0 line: changed in ADR-247.
 - Tests: `tests/test_tapsymbol.py`. Pictures: `renders/2026-12-23-fusion-check/bottom-view-before.png`, `bottom-view-after.png`.
 - Reopen if: Daniel wants names under these views, or the same 0 edge on both sides.
 
@@ -4497,8 +4506,115 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - A cut thread that lies whole in the half taken away is not drawn: nothing stands in front of it, so it looked visible.
   - A part-length thread put on a plain bore starts at the end Fusion measures it from (`ThreadFeature.threadLocation`: high = far end of the
     cylinder's axis). Not used for a thread of a Hole feature: Autodesk's help says it always answers "low" there; the Hole's own direction stays.
-- Limits: a thread that starts a distance below its face (an offset), and a patterned or mirrored bore, have no known side: never guessed. A plain
-  hole of the tap's own bore size, in line in front of it, can still get its circle in the end view.
+- Limits: a thread that starts a distance below its face (an offset), and a patterned or mirrored bore, have no known side: never guessed. An
+  assembly drawing made before 2026-12-23 learns which plain holes lie in front of a tapped one at its next Update views.
+- Added 2026-12-23: a plain hole of the tap's own bore size, in line in front of it, gets no thread circle. A new assembly drawing reads its
+  model's holes for this in a second process while the views are drawn (no longer wait on the AOI, 1186 holes).
 - Tests: `tests/test_tapsymbol.py`, `tests/test_tapped_and_hidden.py`, on the same plate (`thread_parts.fusion_test_plate`).
   Pictures: `renders/2026-12-23-fusion-check/plate-sections-*.png`, `plate-notes-*.png`.
 - Reopen if: Fusion's high and low ends turn out swapped on a real part.
+
+## ADR-246: Checks says a missing part number once (2026-12-23; completes ADR-238)
+- Status: accepted. Found in work Fusion: the shared line showed ("9 BOM items have no part number") and each part still had
+  its own "no part number" entry. Those come from the read of Fusion's records, which the STEP-only tests did not have.
+- Decision: a part's own entry leaves out its missing number when the BOM line already covers it; its other problems stay.
+  A maker's number typed on the drawing only clears the BOM row, and then the part's entry says Fusion still lacks it.
+  What stops Save to vault is unchanged.
+- Tests: `tests/test_bom_numbers.py`, with records like Fusion's. The fix itself is not yet looked at in Fusion.
+
+## ADR-247: A view from behind measures from its partner's edges (2026-12-23, Claude Code; replaces the last limit of ADR-244, continues ADR-245)
+- Context: on the test plate from work Fusion the bottom view gave a hole as 38.0 from the back edge while the top view gave 12.0 from the
+  front edge for the one in line with it. A machinist who flips the part can misread that.
+- Decision: a bottom, back or left view on the Dimensions sheet has its 0 lines on the same edges of the part as the top, front or right
+  view it belongs to, in the ordinates and in hole tables. The view is its partner turned half round, so one axis has its 0 at the top or right.
+- Also: in a slanted view a cut thread's last turn left a solid bump and a doubled line outside the hole. Once the thread's symbol draws the
+  whole rim there (ADR-244), that leftover goes, as it already did in the end view.
+- Limits: an ordinate the engineer renamed or hid on such a view before this change is matched by its old distance, so it may need doing again.
+- Tests: `tests/test_tapsymbol.py`. Pictures: `renders/2026-12-23-fusion-check/bottom-view-same-edge-before-after.png`,
+  `slanted-thread-run-out-before-after.png`.
+- Reopen if: Daniel wants every view measured from its own lower left corner.
+
+## ADR-248: One click adds the detail a small step needs (2026-12-23, Claude Code; continues ADR-240)
+- Context: Checks named a step too small to read and the scale a detail needs, but the engineer had to go to the view, pick the Detail
+  tool, draw the circle, place it and set the scale.
+- Decision: the line has an **Add detail** button. It draws the detail at that scale round the step, with the small steps close beside it, in
+  the empty place nearest the middle of the view's sheet, as one undo step. Nothing is added without the click (details stay the
+  engineer's choice). Without the model there is no button.
+- Limits: as ADR-240. The size itself is not added to the detail. On a full sheet the detail goes where it covers the least, and Checks says so.
+- Code: `sheet2d/smallsteps.py` (`detail_for`), `drawing_editor/session.py` (`add_step_detail`). Tests: `tests/test_small_steps.py`.
+  Pictures: `renders/2026-12-23-fusion-check/add-detail-*.png`. Browser only, not tried in Fusion.
+
+## ADR-249: Sizes come from the model's own faces, and Add size in Checks (2026-12-23, Claude Code; continues ADR-222, ADR-248)
+- Context: on real parts Checks said "a face has no size: dimension it in the top view" although the view shows that face. The view engine draws
+  some straight edges aslant or off by up to 0.02 mm, and an edge that was not perfectly straight got no ordinate. Another part had a size
+  63.4 beside the true 63.5, from a scrap of line shorter than 0.1 mm.
+- Decision:
+  - A line on the Dimensions sheet that lies on a flat face of the model (within 0.03 mm at both ends) counts as that face, at the model's
+    own position. A line under 0.3 mm long that is on no face gets no size.
+  - A face Checks still lists (too close to another size, or one the engineer hid) has an **Add size** button when a view on the Dimensions
+    sheet draws it: its ordinate is added, one undo step, kept when the model is read again. No button where no view draws the face.
+  - The limit of 12 edge sizes per direction never worked (it grew with the list) and is taken out: every face gets its size (rule 50b).
+- Existing drawings: the added sizes show up when the drawing is opened again; names and hidden sizes stay.
+- Tests: `tests/test_part_dimensions.py`. Pictures: `renders/2026-12-23-fusion-check/true-face-sizes-*.png`, `add-size-checks.png`.
+  Browser only, not tried in Fusion.
+- Reopen if: a very busy part prints too many sizes to read.
+- Added the same day, from drawing the 85 different parts of FH-200 and AOI one by one (no crash):
+  - Faces with no size share one Checks line per side of the part and view, with one button for all of them.
+  - The walls of a slot are not listed: its note gives them. A flat face that meets a rounded corner gets its size.
+  - The thickness of a sheet metal part is not a step too small to read.
+  - A long line may be drawn up to 0.06 mm off its face (a short one 0.03 mm): a straight wall of a plate had no size.
+  - Lines in Checks over all 85 parts: 363 before, 238 after, 85 of them the "how is it made" question of a new drawing.
+
+## ADR-250: Publish engine v0.2.2 (2026-12-23, Daniel; answers O9, continues ADR-242)
+- Context: a server's install check refused v0.2.1, so it can't draw sheets like the editor yet. A tag makes a public GitHub release, which
+  is hard to take back, and each one needs Daniel's yes. The yes for v0.2.1 did not cover v0.2.2.
+- Decision: Daniel chose "a) Yes, publish it" on card O9. The annotated tag `v0.2.2` goes on `e310b72`, the release commit in main.
+- Limits: on an assembly drawing a small hole with a cut thread (M6 at 1:2.5 or smaller) prints without its solid circle and center
+  mark; v0.2.1 is worse there. The fix is in the next version. It still ships the old 3D explode window.
+- Rule: every later engine release asks Daniel again, by its version.
+
+## ADR-251: Views from behind get their own sheet when they crowd the first (2026-12-23, Claude Code; continues ADR-244, ADR-247)
+- Context: two of the 85 real parts of FH-200 and AOI, both with holes on four or five sides, got a Dimensions sheet at 1:10 and 1:20 with
+  views 18 to 23 mm wide. Nobody can read that. The margins for sizes round each view, not the views, used up the sheet.
+- Decision:
+  - When a part is drawn smaller than full size, its biggest view would be under 60 mm on paper and the scale can at least double without the bottom, back
+    and left views, those go on a second sheet, "Dimensions, other side", after the first. A front view with no sizes stands beside them to tell the side.
+  - Each of the two sheets has its own scale. A size given on one is not repeated on the other, and hole tag letters carry on.
+- Result: AOI-009 1:10 to 1:2.5 and 1:2; AOI-063 1:20 to 1:5 and 1:4. The other 83 parts keep one sheet.
+- Existing drawings keep the sheet they have; only a new Dimensions sheet is laid out this way.
+- Not chosen: a bigger sheet size by itself (B is what every other part gets), and views under a short hole table (does not help a long one).
+- Tests: `tests/test_tapsymbol.py`. Picture: `renders/2026-12-23-fusion-check/other-side-sheet-before-after.png`. Not tried in Fusion.
+- Reopen if: a part with holes on all sides still prints too small.
+
+## ADR-252: Room for the 3D view, no false crossing, no counterbore 0.0 deep (2026-12-23, Claude Code; continues ADR-221, ADR-222)
+- Context: found by looking at the drawings of the 85 parts of FH-200 and AOI. Two panels had a 3D view 25 mm wide at 1:10 beside flat views at 1:1.
+  Three plain boxes were told an overall size "crosses lines of its view on either side". A hole in thin sheet with a cut thread printed a
+  counterbore 0.0 deep.
+- Decision:
+  - Sheet 1 takes the largest scale the flat views fit at, but one or two standard steps less when the 3D view would be under 60 mm and that at
+    least doubles its scale (handbuilt-cad rule 45 wants all of them at one scale). New drawings only, and a sheet laid out again for a new size.
+  - A size that starts at the edge of the view crosses nothing on its way out.
+  - A step in a hole less than 0.05 mm deep is no counterbore.
+- Result: AOI-065 and AOI-066 1:1 with 1:10 became 1:1.5 with 1:2.
+- Known and left: a hole with a cut thread in sheet as thin as one turn (AOI-008) draws with a gap, as the model's own edge has one.
+- Tests: `tests/test_dimension_style.py`, `tests/test_tapsymbol.py`. Picture: `renders/2026-12-23-fusion-check/bigger-3d-view-before-after.png`.
+  Not tried in Fusion.
+- Reopen if: a flat view gets too small to read for the sake of the 3D view.
+
+## ADR-253: A bore open on one side gets its center (2026-12-23, Claude Code; continues ADR-160, ADR-221)
+- Context: the clamp FH-200-004 has an R15 bore open on one side. It is no hole to the hole finder, so the Dimensions sheet gave its radius but
+  not where its center is. The two connector holes with flats of AOI-066 had the same gap. One open less than 160 degrees had no radius either.
+- Decision: an inside round of R1.5 or more that goes round at least 170 degrees in a view, in one piece or more, gets its center as an ordinate
+  in both directions, named CENTER, and its radius note. Where a hole or slot already has that distance, the line keeps its name.
+- Not changed: corners, shallow scoops and outside rounds give their radius only.
+- Existing drawings: the lines show up when the drawing is opened again.
+- Tests: `tests/test_part_dimensions.py`. Picture: `renders/2026-12-23-fusion-check/open-bore-center-before-after.png`. Not tried in Fusion.
+- Reopen if: a part with many small notches gets too many CENTER lines; raise the smallest radius.
+
+## ADR-254: Holes that print the same note share it (2026-12-23, Claude Code; continues ADR-160, ADR-172)
+- Context: the main shell of the AOI has five M4 holes with cut threads. Each thread measures a few ten-thousandths of a mm different, so each hole
+  counted as its own kind and the print said `M4x0.7 - 6H THRU` with no 5X. A shop could read that as one tapped hole.
+- Decision: holes in a view belong together when their note reads the same, not when their measured numbers are the same.
+- Existing drawings: the count comes right when the drawing is opened again.
+- Tests: `tests/test_tapped_and_hidden.py`. Picture: `renders/2026-12-23-fusion-check/thread-count-before-after.png`. Not tried in Fusion.
+- Reopen if: two holes that need different treatment read the same in a note.
