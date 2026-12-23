@@ -184,3 +184,8 @@ def test_a_hole_cut_right_through_keeps_its_whole_rim_and_its_place(tmp_path):
     facts = partdims.view_facts(model_features(step), round_faces_of(step), ((0, 0, 1), (1, 0, 0), (0, 1, 0)))
     seen = partdims.shown(geom, facts)
     assert len(seen['holes']) == 1 and not seen['missed']
+    # the slanted view: the whole rim inside the thread's own circle
+    tri = view_geometry(next(e for e in doc['sheets'][0]['elements'] if e.get('type') == 'view' and 'trimetric' in e['geom'])['geom'])
+    rim, thread = ([p for line in tri['lines'] if line.get('thread_part') == part for p in line['pts']] for part in ('rim', 'arc'))
+    wide = [max(p[0] for p in pts) - min(p[0] for p in pts) for pts in (rim, thread)]
+    assert wide[0] / wide[1] == pytest.approx(2.4587 / 3.0, abs=0.01)

@@ -4463,7 +4463,9 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     sizes, and in a view from the other side the note says FAR SIDE after the thread depth.
   - **A thread cut right through:** where it runs out through a face it leaves about a quarter of the bore's rim, so the hole got no note, no
     place and no center mark, and Checks gave the wrong reason. The end view now draws the whole circle at the bore's size with the 3/4 thread
-    circle (ISO 6410), in place of the rim's pieces.
+    circle (ISO 6410), in place of the rim's pieces. A slanted 3D view draws the whole rim too (added in the next PR).
+  - **Hole note on a narrow flat pattern:** its leader ran down through the row of sizes. The hole's own rim and an edge listed twice counted
+    as things in its way; they no longer do, and a leader through a corner counts both edges. It now leaves through the near end.
 - Tried on real parts in work Fusion on 2026-12-23: symbols, sides, the copper material and the views were right. FAR SIDE and the whole
   circle came out of that look and are tried on rebuilt copies only.
 - Limits: a hole repeated by a pattern or a mirror keeps its thread but not its side, and so does a Thread feature on a plain bore.

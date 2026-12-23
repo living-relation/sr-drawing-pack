@@ -242,12 +242,17 @@ def _callouts(st, place, occupied, bounds):
         out.append((text, to_sheet(place, *p), p[0] >= mid[0], 0.0))
     placed = []
     for text, tip, right, r in out:
-        x, y = place_text([text], tip, right, occupied, bounds, min_dy=r + 4.0)
+        # the hole's own rim is no obstacle to its leader (it made a leader leave through the row of sizes below)
+        others = [b for b in occupied if max(abs(b[0] - tip[0]), abs(b[2] - tip[0]), abs(b[1] - tip[1]), abs(b[3] - tip[1])) > r + 2 * EDGE]
+        x, y = place_text([text], tip, right, others, bounds, min_dy=r + 4.0)
         occupied.append(_text_box([text], x, y, tip[0] <= x))
         L = max(math.hypot(x - tip[0], y - tip[1]), 1e-9)       # the arrow meets the rim, pointing at the centre
         tip = (tip[0] + (x - tip[0]) / L * r, tip[1] + (y - tip[1]) / L * r)
         placed.append((text, tip, (x, y)))
     return placed
+
+
+EDGE = 0.5      # mm on paper each side of a drawn edge, so a leader through a corner crosses both its edges
 
 
 def _line_boxes(st, place):
@@ -262,7 +267,7 @@ def _line_boxes(st, place):
             for i in range(n):
                 p = (a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n)
                 q = (a[0] + (b[0] - a[0]) * (i + 1) / n, a[1] + (b[1] - a[1]) * (i + 1) / n)
-                out.append((min(p[0], q[0]), min(p[1], q[1]), max(p[0], q[0]), max(p[1], q[1])))
+                out.append((min(p[0], q[0]) - EDGE, min(p[1], q[1]) - EDGE, max(p[0], q[0]) + EDGE, max(p[1], q[1]) + EDGE))
     for b in st['bends']:
         p, q = to_sheet(place, *b['p0']), to_sheet(place, *b['p1'])
         L = max(math.hypot(q[0] - p[0], q[1] - p[1]), 1e-9)
@@ -271,7 +276,7 @@ def _line_boxes(st, place):
     for c in [h['c'] for h in st['blank']['holes']]:        # centre marks
         p = to_sheet(place, *c)
         out.append((p[0] - 2.5, p[1] - 2.5, p[0] + 2.5, p[1] + 2.5))
-    return out
+    return list({tuple(round(v, 3) for v in b): b for b in out}.values())      # an edge counts once
 
 
 _PLACED = {}
