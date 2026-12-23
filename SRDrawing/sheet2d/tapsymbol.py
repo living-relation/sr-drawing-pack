@@ -7,6 +7,7 @@ saved drawing shows it without its model. The same look as a cut thread's (ADR-1
 - End view: a thin 3/4 circle at the major diameter round the visible rim of the bore, only where the rim itself shows.
 - Section: a thin line at the major diameter beside each visible wall of the bore, over the thread's length, and a thick
   line across where the thread stops short of the bore's end.
+  Only a hole the cut goes through counts: one of the same size in line behind it is not in the picture.
 - Hidden lines visible: the same two lines, dashed, beside the bore's dashed walls.
 
 A thread shorter than its bore is drawn only where the drawing knows where the hole starts: Fusion's hole says so
@@ -141,8 +142,26 @@ def _has_symbol(marks, c, d, major):
     return False
 
 
-def symbols(geom, basis, props, scale=1.0):
-    """The extra lines (view coordinates) for one view: its lines `geom`, drawn along basis (toward, right, up)."""
+def _in_cut(tap, r, toward, section):
+    """True when the section cuts this bore open, or, for a bore along the line of sight, leaves some of it. section:
+    partpick.section_cut's planes; a stepped cut has one for each stretch."""
+    along = section['along']
+    for point, lo, hi in section['planes']:
+        depth = [_dot([e - p for e, p in zip(end, point)], toward) for end in (tap['a'], tap['b'])]
+        if abs(depth[0] - depth[1]) > TOL:
+            if min(depth) > -TOL:
+                continue
+        elif abs(depth[0]) >= r:
+            continue
+        run = sorted(_dot(end, along) for end in (tap['a'], tap['b'])) if along else (0.0, 0.0)
+        if (lo is None or run[1] + r > lo) and (hi is None or run[0] - r < hi):
+            return True
+    return False
+
+
+def symbols(geom, basis, props, scale=1.0, section=None):
+    """The extra lines (view coordinates) for one view: its lines `geom`, drawn along basis (toward, right, up). section:
+    where a section view cuts (partpick.section_cut)."""
     from .tapped import KEY
     taps = (props or {}).get(KEY) or []
     if not taps:
@@ -161,6 +180,8 @@ def symbols(geom, basis, props, scale=1.0):
         bore = math.hypot(*run)
         r, major = tap['dia'] / 2.0, tap['major'] / 2.0
         if bore < 1e-6 or (major - r) * scale < MIN_GAP_MM:
+            continue
+        if section and not _in_cut(tap, r, toward, section):
             continue
         d = [v / bore for v in run]
         reach = _reach(tap, mouths)
@@ -195,12 +216,12 @@ def for_view(doc, el, geom, scale):
     kept = geom.get('_tapsymbols')
     if kept and kept[0] == key:
         return kept[1]
-    from .partpick import view_basis
+    from .partpick import section_cut, view_basis
     try:
         basis = view_basis(doc, el, geom)
     except ValueError:
         return []           # no model behind it (a flat pattern)
-    out = symbols(geom, basis, props, scale)
+    out = symbols(geom, basis, props, scale, section_cut(doc, el, geom))
     if out and geom.get('clip'):
         from .detail import clip_lines
         out = clip_lines(out, geom['clip'])

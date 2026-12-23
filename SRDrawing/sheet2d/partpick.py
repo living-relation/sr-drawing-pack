@@ -114,6 +114,11 @@ def _cut(doc, src, sgeom):
     return {'planes': planes, 'along': along, 'pct': pct}
 
 
+def section_cut(doc, el, geom):
+    """_cut of the view itself, or of the section a detail view looks into."""
+    return _cut(doc, *_source(doc, el, geom))
+
+
 def _inside_boundary(clip, u, v):
     """True when view point (u, v) is inside a detail's boundary; True for a view that has none."""
     if not clip:

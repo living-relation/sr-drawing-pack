@@ -4,7 +4,7 @@ A cosmetic thread is not in the STEP: the hole there is a plain bore. SR Drawing
 (`fusion_read.tapped_holes`) and the drawing keeps them in properties['tapped'], so a drawing opened later from the vault
 still knows them. Each one: {'a', 'b': the bore's two ends (model mm, the STEP's coordinates), 'dia': the bore,
 'major', 'designation', 'class', 'length': thread length or None for the whole bore, 'drill': Fusion's tap drill or None,
-'starts': 'a' when Fusion's hole starts at that end; not there when Fusion does not say}.
+'starts': 'a' when Fusion's hole, or a thread put on a plain bore, starts at that end; not there when Fusion does not say}.
 
 A STEP hole gets its thread only where Fusion has a tapped bore on the same axis, of the same size and at the same depth;
 a thread is never guessed (DRAWING-RULES 21a). Plain Python.
