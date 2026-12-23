@@ -69,3 +69,29 @@ def test_many_rows_without_a_number_share_one_line():
     assert len(lines(NUMBER_LINES)) == NUMBER_LINES
     one, = lines(20)
     assert one['text'].startswith('20 BOM items have no part number (1, 2, 3, 4, 5, 6, 7, 8 and 12 more)') and one['bom_key']
+
+
+@pytest.mark.parametrize('n', [3, 9])
+def test_a_missing_number_is_said_once_with_fusions_records(tmp_path, n):
+    """ADR-246, seen in work Fusion 2026-12-23: the shared line showed, and each part kept its own entry beside it."""
+    from drawing_editor.session import Session
+    from srdp_lifecycle import preflight
+    from srdp_lifecycle.part_numbers import bom_cells
+    recs = [{'id': 'p%d' % i, 'name': 'BLOCK %d' % i, 'part_number': '', 'description': 'Block, size %d' % i, 'material': '',
+             'material_soft': False, 'is_root': False, 'has_children': False} for i in range(n)]
+    cells = [bom_cells(r) for r in recs]
+    doc = execute(None, 'add_sheet', {'id': 's1'})['document']
+    doc = execute(doc, 'load_bom_components', {'components': [
+        {'component_name': r['name'], 'description': c['desc'], 'part_number': c['pn'], 'mfr_pn': c['mfr'], 'qty': 1}
+        for r, c in zip(recs, cells)]})['document']
+    ses = Session(doc, path=str(tmp_path / 'd.json'),
+                  work={'folder': str(tmp_path), 'records': recs, 'checks': preflight.check(recs)})
+    scene = ses.scene()
+    flags = scene['vault']['flags']
+    assert not [f for f in flags if 'no part number' in f]
+    assert len([f for f in flags if f.endswith(': no material')]) == n         # its other problems stay
+    assert len([c for c in scene['sheet_checks'] if 'no part number' in c['text']]) == (n if n < 7 else 1)
+    assert [b for b in scene['vault']['blocked'] if 'no part number' in b]     # Save to vault still stops
+    # a maker's number typed on the drawing only: the row is right, Fusion's part still has none, and that is said
+    ses.command('edit_bom_mfr', {'key': ses.doc['bom'][0]['key'], 'mfr': 'LC-042'})
+    assert [f for f in ses.scene()['vault']['flags'] if 'no part number' in f] == ['BLOCK 0: no part number']

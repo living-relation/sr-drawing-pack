@@ -1468,11 +1468,12 @@ class Session(object):
         from srdp_lifecycle import flow, package, part_numbers, processnote
         ptype, types, process = self._part_type(), self._part_types(), self._process()
         printed = bool(process and kind(process['text'] or process['suggested']) == 'printed')
-        from .sheetchecks import vault_stops
-        return {'blocked': flow.vault_blockers(self.work) + vault_stops(DrawingDocument.from_dict(self.doc)),     # shown when the window opens, not after pressing
+        from .sheetchecks import listed_parts, vault_stops
+        doc = DrawingDocument.from_dict(self.doc)
+        return {'blocked': flow.vault_blockers(self.work) + vault_stops(doc),     # shown when the window opens, not after pressing
                 'rename': flow.fix_note(self.work),
                 'material_warning': processnote.material_warning(self._model_record(), printed),
-                'flags': flow.flags(self.work) + [n for n in [getattr(self, '_vault_note', '')] if n], 'roles': [[r, package.ROLE_LABELS[r]] for r in package.CHECKLIST_ROLES
+                'flags': flow.flags(self.work, listed_parts(doc, self.work.get('records') or [])) + [n for n in [getattr(self, '_vault_note', '')] if n], 'roles': [[r, package.ROLE_LABELS[r]] for r in package.CHECKLIST_ROLES
                                                           if r not in package.OUTSIDE_ROLES + ('drawing_source', 'parts_list')],
                 'checkout': getattr(self, '_checkout', {'text': '', 'url': ''}),
                 'bought': part_numbers.counted_as_bought(self.work.get('records') or []),
