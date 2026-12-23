@@ -16,6 +16,9 @@ from .model import DrawingDocument, _bom_colw, _bom_text_h, bom_regions, layout_
 from .render import dimension_text, render_sheets
 from .suggest import status_bar
 from .annotate import TEXT_FIELDS, hole_callout_lines, is_threaded
+from .bomlink import NO_NUMBER, numberless
+
+NO_NUMBER_RED = '#c62828'
 
 # A highlight drawn over the sheet. It does not replace any line.
 MARK = '#c98400'
@@ -164,6 +167,8 @@ def piece_geometry(doc, sheet_id):
                 'mfr_x0': None if cut else x0 + sum(colw[:4]), 'mfr_x1': None if cut else x0 + sum(colw[:5]), 'text_h': h,
                 'mfr_edited': bool(row.get('mfr_edited')),
                 'review': (row.get('review') or {}).get('state'),
+                'no_number': numberless(row.get('pn'), row.get('mfr')),
+                'pn_x0': None if cut else x0 + sum(colw[:2]), 'pn_x1': None if cut else x0 + sum(colw[:3]),
             })
             if not up:
                 y -= hh
@@ -279,6 +284,7 @@ def _bom_row(row, pieces):
         'on_sheet': on_sheet,
         'mfr_edited': bool(row.get('mfr_edited')),
         'review': (row.get('review') or {}).get('state'),
+        'no_number': numberless(row.get('pn'), row.get('mfr')),
     }
 
 
@@ -570,6 +576,15 @@ def _row_marks(row, height):
     if tint:
         out.append(_box(row, height, 'fill="%s" fill-opacity="0.16" stroke="%s" stroke-width="0.35" '
                                      'data-review="%s"' % (tint, tint, _esc(row.get('review')))))
+    if row.get('no_number'):            # on screen only: red, with the words where the number belongs (ADR-225)
+        out.append(_box(row, height, 'fill="%s" fill-opacity="0.18" stroke="%s" stroke-width="0.5" data-no-number="%s"'
+                        % (NO_NUMBER_RED, NO_NUMBER_RED, _esc(row.get('key')))))
+        if row.get('pn_x0') is not None:
+            wide = float(row['pn_x1']) - float(row['pn_x0'])
+            size = min(float(row.get('text_h') or 2.5) * 1.15, wide / 9.5)
+            out.append('<text x="%.3f" y="%.3f" font-size="%.3f" font-weight="700" fill="%s" text-anchor="middle">%s</text>'
+                       % ((float(row['pn_x0']) + float(row['pn_x1'])) / 2.0,
+                          height - (float(row['y0']) + float(row['y1'])) / 2.0 + size * 0.36, size, NO_NUMBER_RED, NO_NUMBER))
     if row.get('mfr_edited') and row.get('mfr_x1') is not None:
         size = float(row.get('text_h') or 2.5) * 1.5
         x = float(row['mfr_x1']) - 0.6
@@ -581,6 +596,8 @@ def _row_marks(row, height):
 
 def _row_tip(row):
     tip = 'Locked to the part file. Right-click: MFR P/N.'
+    if row.get('no_number'):
+        tip = "No part number. Give the part its number in Fusion, or right-click and type the maker's number in MFR P/N."
     if row.get('mfr_edited'):
         tip = 'MFR P/N typed by an engineer (*). Right-click: Reset to linked.'
     if row.get('review') == 'added':

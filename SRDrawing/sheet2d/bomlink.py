@@ -15,6 +15,7 @@ Removed rows are listed in the drawing property bom_removed until checked.
 
 Pure Python: the sheet engine must load without OCP (bundle test).
 """
+import re
 
 # Cells an engineer may type into. Everything else is locked to the part file.
 EDITABLE = ('mfr',)
@@ -25,6 +26,29 @@ CELL_WORDS = {'qty': 'QTY', 'pn': 'PART NUMBER', 'desc': 'DESCRIPTION', 'mfr': '
               'shown': 'SHOWN', 'item': 'ITEM'}
 LOCK_MESSAGE = ('%s is locked to the part file: change it in the model, then click SR Drawing. '
                 'Only MFR P/N can be typed on the drawing.')
+
+
+# What Fusion or a STEP import writes into Part Number by itself: a creation time stamp, a shape word (ADR-174, ADR-195).
+_NOT_A_NUMBER = re.compile(r'^(?:\d{4}(?:-\d{2}){5}-\d{3}|solid|compound|compsolid|shell)(?:_\d+)?$', re.I)
+NO_NUMBER = 'NO PART NUMBER'
+
+
+def numberless(pn, mfr):
+    """THE rule for a blank number (Daniel 2026-12-23, ADR-225): "Every part must have a part number and must be listed
+    on bom. No exceptions ... It must have spark part number, or mfr part number at least." True when a part shows
+    neither: both empty, or holding only what Fusion fills in by itself. An SR Fastener's hardware number and a
+    maker's number an engineer typed on the drawing both count as a number. Every check of a blank number uses this
+    It reads the row's two cells as the drawing shows them, so it agrees with `srdp_lifecycle.part_numbers.has_number`
+    on the Fusion side (that one reads a component record; `bom_cells` already leaves out what Fusion fills in)."""
+    def real(value):
+        value = ' '.join(str(value or '').split())
+        return bool(value) and not _NOT_A_NUMBER.match(value)
+    return not real(pn) and not real(mfr)
+
+
+def rows_without_number(doc):
+    """The BOM rows that show no Spark part number and no maker's number, in item order; hidden parts count too."""
+    return [row for row in doc.bom if numberless(row.get('pn'), row.get('mfr'))]
 
 
 def locked_fields(args):

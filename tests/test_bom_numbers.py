@@ -1,0 +1,59 @@
+"""ADR-225 (Daniel 2026-12-23): "Every part must have a part number and must be listed on bom. No exceptions ... It must
+have spark part number, or mfr part number at least." A BOM row with neither is marked in the editor, listed in Checks
+and stops Save to vault; one rule says what blank is."""
+import pytest
+
+from sheet2d.bomlink import numberless, rows_without_number
+from sheet2d.commands import execute
+from sheet2d.model import DrawingDocument
+
+
+def test_one_rule_says_what_a_blank_number_is():
+    assert numberless('', '') and numberless(None, '  ')
+    assert not numberless('PRT-0101', '') and not numberless('', '91290A115')
+    assert not numberless('SHCS_M4x0.7x14_A2-70_SS', '')            # an SR Fastener's hardware number is a number
+    # what Fusion or a STEP import writes by itself is not one
+    assert numberless('2026-11-30-08-01-52-630', '') and numberless('', '2026-11-30-08-01-52-630_2')
+    assert numberless('SOLID', '') and numberless('', 'COMPOUND_3')
+
+
+def _doc():
+    doc = execute(None, 'add_sheet', {})['document']
+    return execute(doc, 'bom_from_components', {'sheet': doc['sheets'][0]['id'], 'components': [
+        {'component_name': 'Plate', 'description': 'Plate', 'part_number': 'PRT-0101', 'qty': 1},
+        {'component_name': 'Bearing', 'description': 'Ball bearing', 'mfr_pn': '6204-2RS', 'qty': 2},
+        {'component_name': 'Spring', 'description': 'Spring', 'qty': 1},
+        {'component_name': 'Cover', 'description': 'Cover', 'qty': 1, 'shown': False}]})['document']
+
+
+def test_every_part_has_a_row_and_the_ones_without_a_number_are_found_hidden_ones_too():
+    doc = DrawingDocument.from_dict(_doc())
+    assert len(doc.bom) == 4
+    assert [row['desc'] for row in rows_without_number(doc)] == ['Spring', 'Cover']
+
+
+def test_the_editor_marks_the_row_lists_it_and_stops_save_to_vault_until_it_has_a_number(tmp_path):
+    from drawing_editor.session import Session
+    ses = Session(_doc(), path=str(tmp_path / 'd.json'), work={'folder': str(tmp_path)})
+    scene = ses.scene()
+    assert [row['no_number'] for row in scene['bom']] == [False, False, True, True]
+    assert scene['svg'].count('data-no-number=') == 2 and 'NO PART NUMBER' in scene['svg']
+    lines = [c for c in scene['sheet_checks'] if 'has no part number' in c['text']]
+    assert [c['bom_key'] for c in lines] == [row['key'] for row in scene['bom'][2:]]
+    assert 'BOM item 3 (Spring)' in lines[0]['text']
+    assert [b for b in scene['vault']['blocked'] if b.startswith('BOM items 3, 4: no part number')]
+    with pytest.raises(ValueError, match='Not saved to the vault: BOM items 3, 4: no part number'):
+        ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
+    # the maker's number typed on the drawing counts (ADR-134)
+    for row in scene['bom'][2:]:
+        ses.command('edit_bom_mfr', {'key': row['key'], 'mfr': 'LC-042'})
+    scene = ses.scene()
+    assert not any(row['no_number'] for row in scene['bom']) and 'data-no-number=' not in scene['svg']
+    assert not [c for c in scene['sheet_checks'] if 'no part number' in c['text']]
+    assert not [b for b in scene['vault']['blocked'] if 'no part number' in b]
+
+
+def test_the_printed_sheet_is_not_marked():
+    from sheet2d.render import render_sheets
+    text = repr(render_sheets(DrawingDocument.from_dict(_doc()))[0].items)
+    assert 'NO PART NUMBER' not in text

@@ -29,7 +29,7 @@ def _session(step, tmp_path, monkeypatch):
     doc, sheet = _go(None, 'add_sheet')
     # The BOM as the SR Drawing flow makes it: one row per component name; Block and Pin have part numbers.
     doc, _ = _go(doc, 'bom_from_components', components=[
-        {'component_name': 'Plate', 'description': 'Plate', 'qty': 1},
+        {'component_name': 'Plate', 'description': 'Plate', 'mfr_pn': 'PL-80x50', 'qty': 1},    # bought: its maker's number
         {'component_name': 'Block', 'description': 'Machined block', 'part_number': 'PRT-0101', 'qty': 1},
         {'component_name': 'Pin', 'description': 'Pin', 'part_number': 'PRT-0102', 'qty': 1}])
     return Session(doc, step=step)
