@@ -56,8 +56,10 @@ def _build(cmd, rows, lists, done):
     else:
         cmd.setDialogMinimumSize(760, 360)      # in screen pixels: on a scaled screen 820 cut the names off (work Fusion)
         cmd.setDialogInitialSize(1150, 520)
-        _many(inputs, rows, lists)
-    inputs.addTextBoxCommandInput('state', '', '', 3, True)
+        inputs.addTextBoxCommandInput('state', '', '', 2, True)     # above the table: Fusion opens the window too short
+        _many(inputs, rows, lists)                                  # for a line under it (work Fusion 2026-12-23)
+    if len(rows) == 1:
+        inputs.addTextBoxCommandInput('state', '', '', 3, True)
     _refresh(inputs, rows)
     _on(cmd.inputChanged, adsk.core.InputChangedEventHandler, lambda args: _changed(args.input, inputs, rows, lists))
     _on(cmd.validateInputs, adsk.core.ValidateInputsEventHandler,

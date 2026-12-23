@@ -482,3 +482,10 @@ def test_common_shop_words_are_part_words():
     assert describe('Upright') == 'UPRIGHT' and describe('left upright') == 'UPRIGHT, LEFT'
     assert describe('fan grille') == 'GRILLE, FAN' and describe('valve cover') == 'COVER, VALVE'
     assert describe('Component1') == '' and describe('poop') == ''
+
+
+def test_the_message_stands_above_the_table_so_a_short_window_never_hides_it(dialog):
+    keys = list(_open(dialog, [ROW, dict(ROW, id='s', number='PRT-0035')])[0].commandInputs)
+    assert keys.index('state') < keys.index('h0')
+    keys = list(_open(dialog, [ROW])[0].commandInputs)
+    assert keys[-1] == 'state'
