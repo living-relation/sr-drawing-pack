@@ -24,7 +24,7 @@ Updated: 2026-12-23 -- Claude Code: thread symbols, not on a plain hole in front
 ## Pointers
 - Backlog: BACKLOG.md (the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-249 (sizes from the model faces, Add size), ADR-248 (one click adds the detail a small step needs), ADR-247 (views from behind share the 0 edge)
+- Latest_ADR: ADR-250 (publish engine v0.2.2), ADR-249 (sizes from the model faces, Add size), ADR-248 (one click adds the detail a small step needs)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 9ea6abc3763f
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8

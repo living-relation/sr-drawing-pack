@@ -4558,3 +4558,11 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_part_dimensions.py`. Pictures: `renders/2026-12-23-fusion-check/true-face-sizes-*.png`, `add-size-checks.png`.
   Browser only, not tried in Fusion.
 - Reopen if: a very busy part prints too many sizes to read.
+
+## ADR-250: Publish engine v0.2.2 (2026-12-23, Daniel; answers O9, continues ADR-242)
+- Context: a server's install check refused v0.2.1, so it can't draw sheets like the editor yet. A tag makes a public GitHub release, which
+  is hard to take back, and each one needs Daniel's yes. The yes for v0.2.1 did not cover v0.2.2.
+- Decision: Daniel chose "a) Yes, publish it" on card O9. The annotated tag `v0.2.2` goes on `e310b72`, the release commit in main.
+- Limits: on an assembly drawing a small hole with a cut thread (M6 at 1:2.5 or smaller) prints without its solid circle and center
+  mark; v0.2.1 is worse there. The fix is in the next version. It still ships the old 3D explode window.
+- Rule: every later engine release asks Daniel again, by its version.
