@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: e8dfc19
+Last_Verified_SHA: 4643e21
 Updated: 2026-12-23 -- Claude Code: thread symbols (ADR-235), leader arrowheads and flat bar (ADR-239), title block text (ADR-241), Checks: missing sizes, numbers said once, small steps (ADR-234, 238, 240, 246); threads and flat bar read in work Fusion (ADR-243).
 
 ## Current Goal
