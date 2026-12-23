@@ -117,6 +117,15 @@ def _slots(arcs, segs):
     return out, used
 
 
+def _cut_ends(ends, segs):
+    """True when both ends of a round stop at a corner on a straight edge: a bore that a face cuts open. A rounded corner
+    runs into its edges with no corner, so they give its place and its center needs no size (ADR-257)."""
+    def corner(p, a):
+        met = [math.atan2(e[1][1] - e[0][1], e[1][0] - e[0][0]) for e in segs if min(math.dist(e[0], p), math.dist(e[1], p)) < 0.05]
+        return bool(met) and all(abs(math.cos(t - a)) > math.sin(math.radians(10)) for t in met)
+    return len(ends) == 2 and all(corner(p, a) for p, a in ends)
+
+
 def _near(e, p, q, tol=0.05):
     return (math.dist(e[0], p) < tol and math.dist(e[1], q) < tol) or (
         math.dist(e[0], q) < tol and math.dist(e[1], p) < tol)
@@ -185,9 +194,13 @@ def shown(geom, facts, faces=((), ())):
         if f[3] and a['r'] >= OPEN_R:
             bore = next((b for b in opened if math.dist(b[0], f[:2]) < 0.05), None)
             if bore is None:
-                bore = (tuple(f[:2]), set())
+                bore = (tuple(f[:2]), set(), [])
                 opened.append(bore)
             lo, hi = sorted((math.degrees(a['a0']), math.degrees(a['a1'])))
+            for t in (a['a0'], a['a1']):    # two pieces of one bore meet at a point that is no end
+                q = (a['c'][0] + a['r'] * math.cos(t), a['c'][1] + a['r'] * math.sin(t))
+                same = next((e for e in bore[2] if math.dist(e[0], q) < 0.05), None)
+                bore[2].remove(same) if same else bore[2].append((q, t))
             bore[1].update(int(d) % 360 for d in range(round(lo), round(hi)))
         key = next((k for k in groups if k[0] == f[3] and abs(k[1] - a['r']) < 0.015), (f[3], round(a['r'], 2)))
         rows = groups.setdefault(key, [])
@@ -195,7 +208,7 @@ def shown(geom, facts, faces=((), ())):
             rows.append(p)
     out['radii'] = [{'inside': k[0], 'r': k[1], 'at': pts} for k, pts in
                     sorted(groups.items(), key=lambda kv: (-len(kv[1]), -kv[0][1]))]
-    out['centers'] = [c for c, turn in opened if len(turn) >= 170]
+    out['centers'] = [c for c, turn, ends in opened if len(turn) >= 170 or len(turn) >= 88 and _cut_ends(ends, segs)]
     out['edges'] = _edge_positions(geom, segs, out['slots'], facts['sides'], faces)
     return out
 

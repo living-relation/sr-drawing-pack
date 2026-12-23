@@ -3731,6 +3731,11 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   references a neighbor adds a feature to the assembly and reserves it, so a part's own check-out is not enough for it (H4a).
 - Limit: built from Autodesk's API help and tested with stand-ins, not yet in Fusion. That `isAllowReferencesDuringEditInPlace` is the
   "Default Edit-in-Place behavior" preference is read from its description, not tried.
+- Why the preferences get lost (found 2026-12-23 in Fusion's logs on the work PC): a Fusion session in the cloud, started for an
+  agent, puts a nearly empty preferences file (1,956 bytes) in the engineer's Autodesk account. The next Fusion start on a PC takes
+  the account's file when it is newer than the last one that PC recorded, and the full one (155 KB) is gone. Proven for one file, the other
+  losses fit. No Fusion update and nothing in SR Tools did it. So: no cloud Fusion session under an engineer's account. The
+  full file, written back with Fusion closed, held over two starts and was uploaded; SR Tools' three preferences were right after it.
 - Tests: `tests/test_fusion_settings.py`.
 - Reopen if: the live test shows a preference does not hold, or Autodesk opens the missing preferences to add-ins.
 
@@ -4618,3 +4623,47 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Existing drawings: the count comes right when the drawing is opened again.
 - Tests: `tests/test_tapped_and_hidden.py`. Picture: `renders/2026-12-23-fusion-check/thread-count-before-after.png`. Not tried in Fusion.
 - Reopen if: two holes that need different treatment read the same in a note.
+
+## ADR-255: A sheet metal limit can be accepted as designed, by name (2026-12-23, Claude Code; follows handbuilt-cad template f26f2d65da02, rules 86 and 99)
+- Context: handbuilt-cad changed its template (its PR 188) and this copy follows it without asking (owner, 2026-12-22). Before, a part with one bend
+  relief that is right as it is could only print as a marked draft or as modeled with no tolerances.
+- Decision:
+  - The engineer may accept a hole, flange or bend relief limit, one problem at a time, with initials and a reason. When none is left open the
+    drawing is a normal one and may go to the vault. A bad bend angle or a blank that fits no sheet cannot be accepted.
+  - Each prints on the flat pattern, numbered after the open ones, under ACCEPTED AS DESIGNED: the limit, the initials and the date. The reason is
+    kept in the drawing and not printed. An as-modeled drawing lists none.
+  - It covers the problem as measured. When the size or the place changes the problem is open again, and Checks says the acceptance no longer counts.
+  - Only the person at the editor accepts: an agent's batch of commands may not hold it.
+  - A relief or slit that is too small says how wide it is and how far it runs past the bend zone.
+- In the editor: a button beside each problem, in the question box and on the Sheet tab; it uses the box that was there. "Take back" undoes one.
+- Checked against handbuilt-cad's own relief code on 600 random shapes: no difference.
+- Tests: `tests/test_sheet_metal.py`. Picture: `renders/2026-12-23-accepted-as-designed/`. Not tried in Fusion.
+- Reopen if: handbuilt-cad changes what may be accepted.
+
+## ADR-256: A tilted hole does not stretch the overall size (2026-12-23, Claude Code; found on FH-204 in work Fusion)
+- Context: the front view of a foot 62.93 wide printed 63.79. The oval of a tilted hole stands upright in that view, and its box was taken as if it
+  lay on its side, so it stuck out past the part. The view's box gives the overall size and the zero of every size in it.
+- Decision:
+  - The box of an oval follows the way the oval is turned.
+  - An outer edge moves onto the model's true size when it is short by up to two pixels of the depth picture, not only by the mesh's own error: a box
+    91.5 high with a rounded bottom edge printed 91.45.
+  - Two line ends drawn on until they meet may pass the model by a few pixels. They are cut back to it: a part 16.0 deep printed 16.06.
+- Checked on the 85 parts of the fuel hanger and the AOI: every flat view's width and height match the model within 0.006 mm. Before, six
+  parts had a view with an oval past its box, by 0.2 to 2.6 mm.
+- A drawing made before this keeps its old sizes until its views are drawn again.
+- In since v0.2.0 (2026-12-12), the first version with automatic overall sizes. In v0.2.2 the front view width printed 51.29 for 51.10 on FH-202,
+  45.99 for 45.71 on FH-203 and 63.79 for 62.93 on FH-204. The other three parts are screws. The fuel hanger and AOI assembly views were right.
+- Tests: `tests/test_analytic_curves.py`, and `tests/test_overall_sizes_match_the_model.py` compares every overall size with the model.
+  Picture: `renders/2026-12-23-fusion-check/tilted-hole-width-before-after.png`. Not tried in Fusion.
+- Reopen if: a view's overall size and the model differ again.
+
+## ADR-257: A bore that a face cuts far open gets its center too (2026-12-23, Claude Code; changes ADR-253)
+- Context: an R15 bore through the side of a block, with its center outside the part and 141 degrees left, printed its radius and no place, and
+  Checks said nothing. ADR-253 asked for 170 degrees.
+- Decision: an inside round of R1.5 or more that goes round 88 to 170 degrees gets its center when both its ends stop at a corner on a straight
+  edge. A rounded corner runs smoothly into its two walls, which give its place, so it gets none. From 170 degrees on nothing changes.
+- The center may lie past the part: its line then stands beyond END.
+- Checked on the 85 parts of the fuel hanger and the AOI: two get new CENTER lines, both on rounds cut open like this.
+- Existing drawings: the lines show up when the drawing is opened again.
+- Tests: `tests/test_part_dimensions.py`. Picture: `renders/2026-12-23-fusion-check/cut-open-bore-center.png`. Not tried in Fusion.
+- Reopen if: shallow scoops under 88 degrees need a place as well.

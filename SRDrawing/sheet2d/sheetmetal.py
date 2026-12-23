@@ -8,14 +8,16 @@ The drawing keeps this in properties['sheet_metal']:
     answers  the engineer's: material, stock ('sheet' or 'bar'), gauge ('16 GA' or 'nonstandard'), cut (laser, punch,
              waterjet, plasma, saw, machined ...), mode ('draft' or 'override', for a model that fails the checks)
     notes    what the engineer typed over or added to the generated notes
+    accepted the shape limits the engineer accepted by name (rule 99): [{'check', 'where', 'by', 'date', 'reason'}]
 
 Everything printed (MATERIAL, the tolerance block, notes, the bend table, the numbered problems) is worked out from
-those two every time, so a changed answer or a changed model never leaves an old line behind. The drawing never
+those every time, so a changed answer or a changed model never leaves an old line behind. The drawing never
 changes the model: a model that fails a check is flagged, and the engineer fixes it, prints a marked draft, or draws
-it as modeled with no tolerances (rule 99).
+it as modeled with no tolerances, or accepts a hole, flange or relief limit by name, one at a time (rule 99).
 
 Plain Python: no Fusion, no OCP.
 """
+import datetime
 import hashlib
 import json
 import math
@@ -49,7 +51,7 @@ _CACHE = {}
 
 def state(props):
     """Everything the drawing needs, or None when the part is not sheet metal. Keys: facts, answers, material, row,
-    k, radius, bends, blank, problems, mode (None, 'draft', 'override'), questions, open (the first unanswered)."""
+    k, radius, bends, blank, problems (still open), accepted, lost (acceptances that match no problem now), mode (None, 'draft', 'override'), questions, open (the first unanswered)."""
     d = data_of(props)
     if d is None:
         return None
@@ -58,11 +60,11 @@ def state(props):
     if key not in _CACHE:
         if len(_CACHE) > 16:
             _CACHE.clear()
-        _CACHE[key] = dict(_resolve(d['facts'], d.get('answers') or {}, units), key=key)
+        _CACHE[key] = dict(_resolve(d['facts'], d.get('answers') or {}, units, d.get('accepted') or []), key=key)
     return _CACHE[key]
 
 
-def _resolve(facts, answers, units):
+def _resolve(facts, answers, units, accepted=()):
     t_mm = float(facts['thickness'])
     guess = G.material_from_name(facts.get('material'), facts.get('rule'))
     material = answers.get('material') if answers.get('material') in G.MATERIALS else guess
@@ -100,7 +102,7 @@ def _resolve(facts, answers, units):
     st = {'facts': facts, 'answers': answers, 'material': material, 'row': row, 't_mm': t_mm, 'cut': cut, 'k': k,
           'radius': radius if radius is not None else (row and row['ri_mm'] or 0.0), 'bends': bends, 'blank': blank,
           'questions': questions, 'mode': None, 'units': units}
-    st['problems'] = model_problems(st, units) if row else []
+    st['problems'], st['accepted'], st['lost'] = _split_accepted(model_problems(st, units) if row else [], accepted)
     if st['problems']:
         mode = answers.get('mode') if answers.get('mode') in MODES else None
         questions.append({
@@ -215,6 +217,58 @@ def set_facts(doc, facts):
     return True
 
 
+def accept(doc, args):
+    """Accept one shape limit by name: check and where (as `summary` gives them), by (initials) and reason. on false
+    takes an acceptance back. A bad angle or a blank that fits no sheet cannot be accepted (rule 99)."""
+    from .settings import check_initials
+    d = data_of(doc.properties)
+    if d is None:
+        raise ValueError('this drawing is not a sheet metal part')
+    check, where = str(args.get('check') or ''), args.get('where')
+    kept = [a for a in d.get('accepted') or [] if not (a['check'] == check and _near(a['where'], where))]
+    if args.get('on', True):
+        st = state(doc.properties)
+        if not any(p.get('where') and _check(p) == check and _near(p['where'], where) for p in st['problems']):
+            raise ValueError('this problem is not on the open list, or it cannot be accepted')
+        reason = ' '.join(str(args.get('reason') or '').split())
+        by = check_initials(args.get('by') or '')
+        if not reason:
+            raise ValueError('Type why it is right as designed.')
+        kept.append({'check': check, 'where': [round(float(v), 3) for v in where], 'by': by,
+                     'date': datetime.date.today().isoformat(), 'reason': reason})
+    elif len(kept) == len(d.get('accepted') or []):
+        raise ValueError('no such acceptance')
+    doc.properties[KEY] = dict(d, accepted=kept)
+    return state(doc.properties)
+
+
+def _check(p):
+    """What an acceptance names: the problem's whole line with its measured values, always in mm so that a change of
+    units keeps it. A changed size reads differently and is asked about again."""
+    return problem_text(p, 'mm')
+
+
+def _near(a, b):
+    return bool(a and b) and len(a) == len(b) == 2 and max(abs(float(x) - float(y)) for x, y in zip(a, b)) <= .05
+
+
+def _split_accepted(problems, accepted):
+    """(still open, accepted, acceptances that match no problem as it is measured now)."""
+    left, taken, used = [], [], []
+    for p in problems:
+        a = next((a for a in accepted if p.get('where') and a['check'] == _check(p) and _near(a['where'], p['where'])), None)
+        if a is None:
+            left.append(p)
+        else:
+            used.append(a)
+            taken.append(dict(p, by=a['by'], date=a['date'], reason=a['reason']))
+    return left, taken, [a for a in accepted if a not in used]
+
+
+def accepted_text(p, units):
+    return '%s. ACCEPTED %s %s' % (problem_text(p, units, accepted=True), p['by'], p['date'])
+
+
 ASKED = {'material': 'material', 'stock': 'sheet or bar', 'gauge': 'thickness', 'cut': 'how it is cut'}
 
 
@@ -229,7 +283,7 @@ def release_problems(props):
     if not st['facts'].get('flat'):
         return ['the model has no flat pattern; in Fusion use Create Flat Pattern, save, and click SR Drawing again']
     if st['problems']:
-        return ['the model fails %d sheet metal check(s) and this is %s; fix the model and click SR Drawing again' % (
+        return ['the model fails %d sheet metal check(s) and this is %s; fix the model and click SR Drawing again, or accept each one as designed' % (
             len(st['problems']), 'an as-modeled drawing' if st['mode'] == 'override' else 'a draft')]
     return []
 
@@ -240,7 +294,12 @@ def summary(props):
     if st is None:
         return None
     return {'questions': st['questions'], 'open': st['open'], 'mode': st['mode'],
-            'problems': [problem_text(p, st['units']) for p in st['problems']], 'flat': bool(st['blank']),
+            'problems': [problem_text(p, st['units']) for p in st['problems']],
+            'can_accept': [{'check': _check(p), 'where': list(p['where'])} if p.get('where') else None for p in st['problems']],
+            'accepted': [{'text': accepted_text(p, st['units']), 'reason': p['reason'], 'check': _check(p),
+                          'where': list(p['where']), 'lost': False} for p in st['accepted']] +
+                        [dict(a, text='%s. ACCEPTED %s %s' % (a['check'], a['by'], a['date']), lost=True) for a in st['lost']],
+            'flat': bool(st['blank']),
             'release': release_problems(props), 'notes': {w: note_rows(props, w) for w in ('part', 'flat')}}
 
 
@@ -250,6 +309,7 @@ def warnings(props):
         return []
     out = ['sheet metal: ' + p for p in release_problems(props)]
     out += ['sheet metal: ' + problem_text(p, st['units']).lower() for p in st['problems']]
+    out += ['sheet metal: the model changed, so this acceptance no longer counts: %s' % a['check'].lower() for a in st['lost']]
     row = st['row']
     if row and st['bends'] and G.MATERIALS[row['material']].get('bend_warning'):
         out.append('sheet metal: ' + G.MATERIALS[row['material']]['bend_warning'])
@@ -601,12 +661,46 @@ def _inside_corner(poly, p):
     return sum(_inside(poly, q) for q in ring) > .6 * len(ring)
 
 
+def _runs(poly, p, d, far):
+    """[(from, to, metal)]: the stretches of a line from p along unit d, up to far, in and out of the blank."""
+    cuts = {0.0, far}
+    for a, b in zip(poly, poly[1:] + poly[:1]):
+        ex, ey = b[0] - a[0], b[1] - a[1]
+        den = d[0] * ey - d[1] * ex
+        if abs(den) > 1e-12:
+            s = ((a[0] - p[0]) * ey - (a[1] - p[1]) * ex) / den
+            if 0 < s < far and -1e-9 <= ((a[0] - p[0]) * d[1] - (a[1] - p[1]) * d[0]) / den <= 1 + 1e-9:
+                cuts.add(s)
+    cuts = sorted(cuts)
+    return [(a, b, _inside(poly, (p[0] + d[0] * (a + b) / 2, p[1] + d[1] * (a + b) / 2)))
+            for a, b in zip(cuts, cuts[1:]) if b - a > 1e-6]
+
+
+def _relief_size(poly, E, u, n, far, half, ba):
+    """{'value', 'reach'}: how wide the opening beside a bend's end is (looking no further than far), and how far it runs
+    past the bend zone on its shorter side (minus: it ends inside the zone). An accepted relief that later gets worse
+    then reads differently (rule 99)."""
+    free = []
+    for a, b, metal in _runs(poly, E, u, far):
+        if metal and free:
+            break
+        if not metal:
+            free = [free[0] if free else a, b]
+    a0, w = (free[0], free[1] - free[0]) if free else (0.0, 0.0)
+    reach = half
+    for a in (a0 + w / 2, a0 + .98 * w):
+        for s in (1, -1):
+            q = (E[0] + u[0] * a, E[1] + u[1] * a)
+            reach = min([reach] + [r[0] for r in _runs(poly, q, (n[0] * s, n[1] * s), half) if r[2]])
+    return {'value': w, 'reach': reach - ba / 2}
+
+
 def _slit(poly, E, u, t):
-    """The width of a slit that parts the metal just past a bend's end, or None where the metal is solid."""
+    """True when a slit parts the metal just past a bend's end, False where the metal is solid."""
     p = (E[0] - u[0] * .01, E[1] - u[1] * .01)
     a = _reach(poly, p, u)
     gap = _reach(poly, (p[0] + u[0] * (a + 1e-4), p[1] + u[1] * (a + 1e-4)), u)
-    return gap if a < t / 2 and .05 < gap < t / 2 else None
+    return a < t / 2 and .05 < gap < t / 2
 
 
 def _relief_problems(poly, b, d, n, ba, t, r):
@@ -620,23 +714,29 @@ def _relief_problems(poly, b, d, n, ba, t, r):
         else:
             end = 'top end' if u[1] > 0 else 'bottom end'
         if _inside(poly, (E[0] + u[0] * t / 2, E[1] + u[1] * t / 2)):
-            slit = _slit(poly, E, u, t)     # named with its width: it parts the metal, but is no relief (rule 86)
+            slit = _slit(poly, E, u, t)     # named as a slit: it parts the metal, but is no relief (rule 86)
             out.append(dict(what=('slit at %s %s is too narrow for a bend relief' if slit else 'no bend relief at %s %s')
-                            % (b['id'], end), where=E, value=slit, min=w_min, past=True))
+                            % (b['id'], end), where=E, min=w_min, past=True,
+                            **(_relief_size(poly, E, u, n, t / 2, half, ba) if slit else {'value': None})))
             continue
         pts = [(E[0] + u[0] * a + n[0] * half * s / 4, E[1] + u[1] * a + n[1] * half * s / 4)
                for a in (t / 2, 0.98 * w_min) for s in range(-4, 5)]
         if any(_inside(poly, q) for q in pts):
             out.append(dict(what='bend relief at %s %s too narrow or too short' % (b['id'], end), where=E, min=w_min,
-                            past=True))
+                            past=True, **_relief_size(poly, E, u, n, w_min, half, ba)))
     return out
 
 
-def problem_text(p, units):
+def problem_text(p, units, accepted=False):
+    """One printed line: what, the model's value and the limit. An accepted one never tells the shop to change the part."""
     text = p['what'].upper()
     if p.get('past'):
         if p.get('value') is not None:
-            text += ' (%s WIDE)' % num(p['value'], units)
+            r = p['reach']
+            zone = '%s PAST' % num(max(r, 0.0), units) if r > -.0127 else 'ENDS %s INSIDE' % num(-r, units)
+            text += ' (%s WIDE, %s THE BEND ZONE)' % (num(p['value'], units), zone)
+        if accepted:
+            return '%s (MIN %s WIDE, %s PAST THE BEND ZONE)' % (text, num(p['min'], units), num(RELIEF_PAST_IN * G.IN, units))
         return '%s: %s AT LEAST %s WIDE, RUNNING %s PAST THE BEND ZONE' % (
             text, 'ADD ONE' if text.startswith('NO ') else 'MAKE IT', num(p['min'], units),
             num(RELIEF_PAST_IN * G.IN, units))

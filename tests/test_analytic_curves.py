@@ -85,3 +85,59 @@ def test_a_chain_that_folds_back_along_an_arc_is_not_a_near_full_circle():
     assert fit_arc(out + back + forth, 0.05) is None
     one = fit_arc(back, 0.05)
     assert one and abs(abs(one['a1'] - one['a0']) - math.radians(89)) < 0.02
+
+
+def test_a_tilted_holes_oval_does_not_stretch_the_view(tmp_path):
+    """The oval is tall in the front view and was measured as if it lay on its side: a 62.93 wide foot with a slanted
+    end printed 63.79 (FH-204, 2026-12-23)."""
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakePrism
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
+    from OCP.gp import gp_Vec
+    # A bar 40 wide with a 60 degree face at its left end (seen from above), and a 4.7 hole square to that face.
+    outline = BRepBuilderAPI_MakePolygon()
+    for x, y in ((0, 0), (40, 0), (40, 20), (20 * math.tan(math.radians(20)), 20)):
+        outline.Add(gp_Pnt(x, y, 0))
+    outline.Close()
+    bar = BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(outline.Wire()).Face(), gp_Vec(0, 0, 12)).Shape()
+    lean = math.radians(20)
+    into = gp_Dir(math.cos(lean), -math.sin(lean), 0)
+    start = gp_Pnt(3.0 * math.tan(lean) - 5 * math.cos(lean), 3.0 + 5 * math.sin(lean), 6)
+    shape = BRepAlgoAPI_Cut(bar, BRepPrimAPI_MakeCylinder(gp_Ax2(start, into), 2.35, 15.0).Shape()).Shape()
+    step = tmp_path / 'foot.step'
+    writer = STEPControl_Writer()
+    writer.Transfer(shape, STEPControl_AsIs)
+    assert writer.Write(str(step)) == 1
+    views, _timing = get_engine('xq').project_views(('back', 'front', 'left'), step=str(step), mode='exact')
+    # The slanted face shows its hole as an oval from the back and from the left.
+    for name, wide in (('front', 40.0), ('back', 40.0), ('left', 20.0)):
+        u0, u1, v0, v1 = views[name]['extent']
+        assert (round(u1 - u0, 3), round(v1 - v0, 3)) == (wide, 12.0), name
+
+
+def test_a_turned_ellipse_is_boxed_as_it_lies():
+    from vieweng.xq import _pts_of
+    line = {'kind': 'ellipse', 'c': (10.0, 20.0), 'rx': 5.0, 'ry': 1.0, 'rot': math.pi / 2}
+    assert [tuple(round(v, 9) for v in p) for p in _pts_of(line)] == [(9.0, 15.0), (11.0, 25.0)]
+    line['rot'] = math.pi / 4
+    (u0, v0), (u1, v1) = _pts_of(line)
+    assert round(u1 - u0, 6) == round(v1 - v0, 6) == round(2 * math.sqrt(13.0), 6)
+
+
+def test_an_outer_edge_is_moved_onto_the_model_from_either_side(tmp_path):
+    """A line drawn on to meet its neighbour can pass the model, and a rounded rim can stop short of it."""
+    import numpy as np
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from vieweng.xq import _Exact, _to_true_edge
+    exact = _Exact(BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), gp_Pnt(40, 10, 16)).Shape())
+    right, up = np.array([1.0, 0.0, 0.0]), np.array([0.0, 0.0, 1.0])
+
+    def drawn(high, wide):
+        return [{'kind': 'poly', 'style': 'vis', 'pts': [(0.0, 0.0), (wide, 0.0), (wide, 8.0), (20.0, high), (0.0, 16.0)]}]
+    lines, sides = _to_true_edge(drawn(16.06, 39.97), exact, right, up, 0.05, 0.1)
+    assert {k: round(v, 6) for k, v in sides.items()} == {1: 40.0, 3: 16.0}
+    assert [tuple(round(v, 5) for v in p) for p in lines[0]['pts']] == [(0, 0), (40, 0), (40, 8), (20, 16), (0, 16)]
+    # Far past or far short is not a drawing error: something else is there, or a part was left out of the view.
+    before = drawn(17.0, 39.0)
+    lines, sides = _to_true_edge(before, exact, right, up, 0.05, 0.1)
+    assert lines == before and not sides
