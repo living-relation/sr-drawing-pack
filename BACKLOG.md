@@ -324,3 +324,4 @@
 - 2026-12-23 (Later, ADR-227): the slanted-radius check reads cylinders only; a blend that is not a cylinder (a variable fillet, a rolled edge) is not counted. An assembly with no exploded view keeps its balloons on the assembled 3D view.
 - 2026-12-23 (Later, ADR-228): an exploded view larger than a newly chosen smaller sheet keeps its scale and runs over the border; step its scale down and centre it, as the generated views do.
 - 2026-12-23 (ADR-232, Later): flag a part counted as purchased whose hub file sits outside the hub's purchased-parts folder; and, after a look in Fusion, one that was modelled feature by feature there.
+- 2026-12-23 (ADR-242, Later): rebuild the 3D explode window (`explode-editor.js`) from sparkCAD's current scene; `build.sh` now copies the files it needs. It brings the viewer's new look, so compare the window before and after. The server install does not check it.

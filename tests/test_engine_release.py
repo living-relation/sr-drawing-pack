@@ -247,3 +247,65 @@ def test_cli_reexport_refuses_a_dxf_request(tmp_path):
     assert code == 1 and 'DXF' in got['error'] and not (tmp_path / 'o').exists()
     code, got = _cli({'command': 'reexport', 'drawing': src, 'out_folder': str(tmp_path / 'o'), 'dxf': None})
     assert code == 0 and got['ok']
+
+
+# ---- the explode planner copy a server compares with sparkCAD's files (ADR-242) ----
+
+@pytest.fixture
+def planner(monkeypatch, tmp_path):
+    monkeypatch.syspath_prepend(os.path.join(ROOT, 'tools', 'release'))
+    import check_planner
+    monkeypatch.setattr(check_planner, 'RECORD', str(tmp_path / 'planner-check.json'))
+    return check_planner
+
+
+def _platform(planner, folder, monkeypatch, line_end=b'\n'):
+    """A stand-in IAP checkout and a planner copy built from it."""
+    data = folder / 'iap' / planner.DATA
+    data.mkdir(parents=True)
+    for name in planner.FILES:
+        (data / name).write_bytes(b'// ' + name.encode() + line_end)
+    copy = folder / 'explode-planner.js'
+    copy.write_text('// one\n// two\n// three\n' + ''.join(
+        '//   %s  %s\n' % (s, n) for n, s in planner.platform_sums(str(folder / 'iap')).items()))
+    monkeypatch.setattr(planner, 'COPY', str(copy))
+    monkeypatch.setattr(planner, 'copy_sums', lambda path=str(copy), real=planner.copy_sums: real(path))
+    for args in (['init', '-q'], ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.hooksPath=/dev/null',
+                                  'commit', '-q', '--allow-empty', '-m', 'x']):
+        subprocess.run(['git', '-C', str(folder / 'iap')] + args, check=True)
+    return folder / 'iap', copy
+
+
+def test_the_shipped_planner_copy_names_every_file_the_server_checks(planner):
+    assert set(planner.copy_sums()) == set(planner.FILES)
+
+
+def test_a_matching_planner_writes_the_record_for_this_version(planner, tmp_path, monkeypatch):
+    iap, copy = _platform(planner, tmp_path, monkeypatch)
+    planner.main(str(iap))
+    version = engine_version.read()
+    assert planner.record_problem(version, planner.RECORD, str(copy)) is None
+    assert 'not 9.9.9' in planner.record_problem('9.9.9', planner.RECORD, str(copy))
+    copy.write_text(copy.read_text().replace('explode-plan.ts', 'other.ts'))
+    assert 'explode-plan.ts' in planner.record_problem(version, planner.RECORD, str(copy))
+
+
+def test_a_changed_sparkcad_file_is_named_and_writes_no_record(planner, tmp_path, monkeypatch):
+    iap, _copy = _platform(planner, tmp_path, monkeypatch)
+    (iap / planner.DATA / 'cad-model.ts').write_text('changed')
+    with pytest.raises(SystemExit, match='cad-model.ts'):
+        planner.main(str(iap))
+    assert not os.path.exists(planner.RECORD)
+
+
+def test_a_sum_line_the_server_would_not_match_does_not_count(planner, tmp_path):
+    copy = tmp_path / 'c.js'
+    copy.write_text('//   %s *cad-model.ts\n' % ('a' * 64))      # Git Bash's sha256sum without -t
+    assert planner.copy_sums(str(copy)) == {}
+
+
+def test_no_release_is_built_without_a_planner_check(planner, tmp_path, monkeypatch):
+    import build_engine
+    monkeypatch.setattr(engine_version, 'read', lambda *a: '9.9.9')
+    with pytest.raises(SystemExit, match='No release: no planner check'):
+        build_engine.build(str(tmp_path))

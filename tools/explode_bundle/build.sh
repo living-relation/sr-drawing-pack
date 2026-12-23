@@ -9,7 +9,7 @@
 # the sha256 of every sparkCAD file it holds; the IAP's scripts/deploy_scad_drawing_worker.sh refuses a pinned release
 # whose planner copy differs from sparkCAD's planner, so rebuild and commit both whenever those files change on IAP dev.
 #
-#   tools/explode_bundle/build.sh <IAP apps/spark_cad/src/features/viewer3d folder> <IAP commit> [out folder]
+#   tools/explode_bundle/build.sh <IAP apps/spark_cad/src/features/viewer3d folder> <full IAP commit> [out folder]
 #
 # Needs Node; esbuild 0.24.2 is used (on PATH when that version, else npx esbuild@0.24.2). three.js is installed into tools/explode_bundle/node_modules
 # (git-ignored) at THREE_VERSION, which must match "three" in IAP apps/spark_cad/package.json. The sparkCAD files are
@@ -21,14 +21,18 @@ src=$1
 commit=$2
 out=${3:-$here/../../SRDrawing/drawing_editor/static}
 DATA="cad-model explode-plan explode-groups explode-file explode-steps view-copy"
+# What the 3D scene brings beside those (the viewer's horizon, edges, camera, dashed lines and view cube).
+SCENE="data/horizon.ts data/topo.js data/topo.d.ts presentation/cad-scene.ts presentation/camera-rig.ts
+  presentation/dashed-lines.ts presentation/view-cube.ts"
 rm -rf "$here/iap"
 mkdir -p "$here/iap/data" "$here/iap/presentation"
 for f in $DATA; do cp "$src/data/$f.ts" "$here/iap/data/$f.ts"; done
-cp "$src/presentation/cad-scene.ts" "$here/iap/presentation/cad-scene.ts"
+for f in $SCENE; do cp "$src/$f" "$here/iap/$f"; done
 if [ "$(node -p "try{require('$here/node_modules/three/package.json').version}catch(e){''}")" != "$THREE_VERSION" ]; then
   npm install --prefix "$here" --no-save --no-audit --no-fund "three@$THREE_VERSION" >/dev/null
 fi
-sums() { (cd "$here/iap" && for f in "$@"; do sha256sum "$f" | sed 's#^\([0-9a-f]*\)  .*/\(.*\)$#//   \1  \2#'; done); }
+# -t: Git Bash marks a file with "*" otherwise, and the server matches the whole line.
+sums() { (cd "$here/iap" && for f in "$@"; do sha256sum -t "$f" | sed 's#^\([0-9a-f]*\)  .*/\(.*\)$#//   \1  \2#'; done); }
 # One esbuild version, so the same sources always build the same bytes (a newer esbuild writes class fields
 # differently, and the planner copy's bytes would change with nothing changed in sparkCAD).
 ESBUILD_VERSION=0.24.2
@@ -44,7 +48,7 @@ $esb "$here/drawing.ts" --bundle --format=iife --global-name=SRExplode --target=
   --banner:js="$banner" --outfile="$out/explode-planner.js" --log-level=warning
 echo "built $out/explode-planner.js"
 
-scene_sums=$(sums presentation/cad-scene.ts data/cad-model.ts data/explode-steps.ts data/view-copy.ts data/explode-groups.ts)
+scene_sums=$(sums $SCENE data/cad-model.ts data/explode-steps.ts data/view-copy.ts data/explode-groups.ts)
 banner="// SR Drawing 3D explode window (ADR-129): sparkCAD's 3D viewer scene (IAP commit $commit,
 // apps/spark_cad/src/features/viewer3d) with three.js $THREE_VERSION (MIT) and tools/explode_bundle/explode3d.ts.
 // Built by tools/explode_bundle/build.sh. sha256 of the sparkCAD files:
