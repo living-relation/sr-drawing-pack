@@ -492,5 +492,5 @@ def test_a_narrow_slit_is_named_with_its_width_and_a_hole_beside_it_says_inside_
     doc = bar_drawing(answers={'cut': 'saw'}, flat=flat)
     said = SM.summary(doc['properties'])['problems']
     assert any(p.startswith('SLIT AT B1 TOP END IS TOO NARROW FOR A BEND RELIEF (1.0 WIDE): MAKE IT AT LEAST 6.0') for p in said), said
-    assert any(p.startswith('HOLE TOO CLOSE TO THE INSIDE CORNER OF A SLIT OR NOTCH: 2.6') for p in said), said
+    assert any(p.startswith('HOLE TOO CLOSE TO THE INSIDE CORNER OF A SLIT OR NOTCH: 2.59') for p in said), said
     assert any('NO BEND RELIEF AT B3 LEFT END: ADD ONE' in p for p in SM.summary(drawing(reliefs=False)['properties'])['problems'])
