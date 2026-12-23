@@ -949,7 +949,8 @@ def build(doc, features, rounds, overall=False, steps=None, behind=None):
         return s, label, frames, max(max(f[2:]) for f in frames.values())
     plan = [(SHEET, 'Dimensions', list(chosen), bare, lay(list(chosen), bare))]
     near, rear = [n for n in chosen if n not in partner and n not in bare], [n for n in chosen if n in partner]
-    if near and rear and plan[0][4][3] < SMALL_MM and lay(near, ())[0] >= 2 * plan[0][4][0]:
+    s, _label, _frames_of, big = plan[0][4]
+    if near and rear and s < 1 and big < SMALL_MM and lay(near, ())[0] >= 2 * s:
         if 'front' not in chosen:       # nothing of its own to size, but it tells the side the others show
             src = next(e for e in first['elements'] if e.get('id') == 'v_front')
             chosen['front'] = (IDENTS['front'], src, geoms['front'], all_facts['front'], None)

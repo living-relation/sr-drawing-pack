@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools
 Branch: claude/project-thread-suylj3
-Last_Verified_SHA: d78a625
-Updated: 2026-12-23 -- Claude Code: fewer false lines in Checks, one button for several missing sizes
+Last_Verified_SHA: 1b05d4b
+Updated: 2026-12-23 -- Claude Code: fewer false lines in Checks, one button for several missing sizes, a sheet for views from behind
 
 ## Current Goal
 - Objective: the drawing engine's new thread symbols and flat bar sheets are right on parts Fusion itself made, in sections too.
@@ -18,4 +18,4 @@ Updated: 2026-12-23 -- Claude Code: fewer false lines in Checks, one button for 
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: ADR-249
+- Latest_ADR: ADR-251

@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: d78a625
-Updated: 2026-12-23 -- Claude Code: thread symbols, not on a plain hole in front (ADR-235, 243, 245), flat bar (ADR-239), Checks (ADR-234, 238, 240, 246), small tapped holes keep their circle, views from behind share edges (ADR-247), Add detail, Add sizes, fewer false lines (ADR-248, 249).
+Last_Verified_SHA: 1b05d4b
+Updated: 2026-12-23 -- Claude Code: thread symbols, not on a plain hole in front, flat bar (ADR-239), Checks, small tapped holes keep their circle, views from behind share edges (ADR-247), Add detail, Add sizes, fewer false lines (ADR-248, 249), a sheet for views from behind (ADR-251).
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -11,7 +11,7 @@ Updated: 2026-12-23 -- Claude Code: thread symbols, not on a plain hole in front
 - On main: sheet metal, part Dimensions and weldment drawings from the HB template (ADR-158, 160, 161), SR Tools updates itself
   when Fusion closes (ADR-159), Save to vault browses for files (ADR-162), the new editor screen (ADR-163), one template with HB (ADR-164).
 - Also on main: sharp details, one universal Part, approval (ADR-165 to 169); a click opens the existing drawing (ADR-173);
-  arranging to made parts inside a file (ADR-177 to 185); own text, drawing-only revs (ADR-190, 191); a full first assembly sheet, check-out first (ADR-201 to 203); logo lock, balloons, numbers, tolerances (ADR-204 to 208); all to ADR-246.
+  arranging to made parts inside a file (ADR-177 to 185); own text, drawing-only revs (ADR-190, 191); a full first assembly sheet, check-out first (ADR-201 to 203); logo lock, balloons, numbers, tolerances (ADR-204 to 208); all to ADR-251.
 - Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-246; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
@@ -24,7 +24,7 @@ Updated: 2026-12-23 -- Claude Code: thread symbols, not on a plain hole in front
 ## Pointers
 - Backlog: BACKLOG.md (the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-249 (sizes from the model faces, Add size), ADR-248 (one click adds the detail a small step needs), ADR-247 (views from behind share the 0 edge)
+- Latest_ADR: ADR-251 (views from behind on their own sheet), ADR-250 (publish engine v0.2.2), ADR-249 (sizes from the model faces, Add sizes)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 9ea6abc3763f
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8
