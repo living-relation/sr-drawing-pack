@@ -4310,3 +4310,14 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   vault still stops (ADR-227). Two balloons are listed only when their circles overlap, by item number.
 - Rejected: a second pass over the balloon layout. It cleared one of the AOI's leaders and none in 60 made-up layouts.
 - Tests: `tests/test_bom_numbers.py`, `tests/test_sheet_checks.py`. Not tried in Fusion.
+
+## ADR-240: Checks names a step too small to read, and the detail it needs (2026-12-23; from handbuilt-cad DRAWING-RULES 48)
+- Status: accepted. A BACKLOG item (ADR-160). ADR-239 is PR 299's.
+- Context: a 1.5 mm lip at 1:2 is two lines 0.75 mm apart. handbuilt-cad's rule gives such a feature a detail. Here the
+  engine never adds a detail by itself, and nothing told the engineer that one was needed.
+- Decision: on a part drawing, Checks lists two neighbouring flat faces drawn under 1.0 mm apart in every view that can hold
+  their sizes, one line per view, with the step sizes and a scale that opens them to 3 mm. A click selects the view. The
+  line goes away once a detail, a section or a larger view shows the step. The overview views of sheet 1 do not count
+  beside a Dimensions sheet, because the sizes are not there.
+- Limits: flat faces along X, Y or Z only; snap features (rule 47), small holes and small radii are not looked at.
+- Code: `SRDrawing/sheet2d/smallsteps.py`. Tests: `tests/test_small_steps.py`. Browser only, not tried in Fusion.

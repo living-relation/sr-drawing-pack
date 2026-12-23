@@ -212,7 +212,8 @@ def sheet_checks(ses):
     doc = DrawingDocument.from_dict(ses.doc)
     out = no_number(doc) + _no_balloon(doc) + _typed_fasteners(doc)
     from sheet2d.partdims import SHEET, face_checks
-    for text, sheet, view in face_checks(doc):
+    from sheet2d.smallsteps import step_checks
+    for text, sheet, view in face_checks(doc) + step_checks(doc):
         out.append({'text': text[:1].upper() + text[1:], 'sheet': sheet['id'] if sheet else SHEET,
                     'id': view['id'] if view else None, 'kind': 'view'})
     hidden = {el['id'] for _s, el in hidden_dims(doc)}

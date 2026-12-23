@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: 30171ac
-Updated: 2026-12-23 -- Claude Code: Checks names the view for a missing size, a new detail moves balloons (ADR-234); a failed graphics window is an error (ADR-237); one line for many missing numbers (ADR-238); browser only. Before: ADR-231 lone view fits, ADR-214 split, ADR-226/232 numbers
+Updated: 2026-12-23 -- Claude Code: Checks names the view for a missing size, a new detail moves balloons (ADR-234); a failed graphics window is an error (ADR-237); one line for many missing numbers (ADR-238); Checks names steps too small to read (ADR-240); browser only.
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -11,8 +11,8 @@ Updated: 2026-12-23 -- Claude Code: Checks names the view for a missing size, a 
 - On main: sheet metal, part Dimensions and weldment drawings from the HB template (ADR-158, 160, 161), SR Tools updates itself
   when Fusion closes (ADR-159), Save to vault browses for files (ADR-162), the new editor screen (ADR-163), one template with HB (ADR-164).
 - Also on main: sharp details, one universal Part, approval (ADR-165 to 169); a click opens the existing drawing (ADR-173);
-  arranging to made parts inside a file (ADR-177 to 185); own text, drawing-only revs (ADR-190, 191); a full first assembly sheet, check-out first (ADR-201 to 203); logo lock, balloons, numbers, tolerances (ADR-204 to 208). Work branch: ADR-209 to 213, 216 to 219, 221 to 223, 227 to 238.
-- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-238; SparkCAD system map (Build plan, Phase 1)
+  arranging to made parts inside a file (ADR-177 to 185); own text, drawing-only revs (ADR-190, 191); a full first assembly sheet, check-out first (ADR-201 to 203); logo lock, balloons, numbers, tolerances (ADR-204 to 208). Work branch: ADR-209 to 213, 216 to 219, 221 to 223, 227 to 238, 240.
+- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-240; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
 - Status: NONE
@@ -24,7 +24,7 @@ Updated: 2026-12-23 -- Claude Code: Checks names the view for a missing size, a 
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: generated
-- Latest_ADR: ADR-238 (Checks: one line for many missing numbers), ADR-237 (a failed graphics window is an error), ADR-234 (missing size names its view)
+- Latest_ADR: ADR-240 (steps too small to read), ADR-238 (one line for many missing numbers), ADR-237 (a failed graphics window is an error)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 13546f8b1360
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8

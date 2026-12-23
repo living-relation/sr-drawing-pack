@@ -27,6 +27,11 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-23: steps too small to read (ADR-240), AOI balloons (ADR-238)
+- 2026-12-23, ADR-240 and 238, Claude Code in the cloud (browser only). LIP-101 (made-up 300 x 180 x 40 base with a 1.5 mm
+  lip), exact lines, mm, Dimensions sheet at 1:2: Checks names the step; a 4:1 detail clears the line. WEDGE-101 and FH-201:
+  no such line, as expected. AOI (10 sheets, 176 items): no two balloons touch. Pictures: `renders/2026-12-23-small-steps/`.
+
 ## 2026-12-23 · FH-201, FH-200, AOI · missing size names its view, a new detail moves a balloon (ADR-234)
 - Folder: `2026-12-23-missing-size/`
 - Input: FH-201 (part) and FH-200 (9 items) STEP files in the editor, Chromium; the AOI enclosure by script, front view with
