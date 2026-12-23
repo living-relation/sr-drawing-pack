@@ -151,7 +151,7 @@ def test_nothing_is_asked_on_a_model_that_is_not_checked_out_or_never_saved(tmp_
 def test_sr_fastener_hardware_stays_inside():
     recs = [dict(id='r', is_root=True), dict(id='s', name='Screw', in_file=True, fastener_pn='SSH-M4-12-SS'),
             dict(id='b', name='PRT-0001 BRACKET', in_file=True), dict(id='x', name='PRT-0009 HINGE', in_file=False)]
-    assert drawing_job.split_parts(recs) == [{'id': 'b', 'name': 'PRT-0001 BRACKET', 'description': ''}]
+    assert drawing_job.split_parts(recs) == [{'id': 'b', 'name': 'PRT-0001 BRACKET', 'description': '', 'around': []}]
 
 
 # --- the Fusion calls, on stand-ins ---
@@ -272,3 +272,195 @@ def test_a_placement_fusion_will_not_replace_is_left_as_it_was_and_named():
     problems = lf.split_swap(design, 'b', 'other project')
     assert problems == ['PRT-0001 BRACKET:1: not turned into a linked file (Fusion did not insert the new file)'] * 2
     assert [o.component.id for o in root.occurrences] == ['u', 'b', 'b']
+
+
+
+def test_the_part_number_and_description_of_an_inside_part_are_known_for_its_new_file():
+    """Fusion gives a split-off file a new date number, so a bought part would lose its maker's number (seen live)."""
+    design, root, _arm, _pin, bracket = _design()
+    bracket.partNumber, bracket.description = 'PLE60-10', 'GEARBOX, PLANETARY'
+    known, inside = {}, {'id': 'b', 'name': 'PRT-0001 BRACKET'}
+    part = lf.part_fields(design, inside, known)
+    assert part == {'name': 'PRT-0001 BRACKET', 'part_number': 'PLE60-10', 'description': 'GEARBOX, PLANETARY'}
+    bracket.partNumber = '2026-12-22-23-44-01-270'
+    assert lf.part_fields(design, inside, {})['part_number'] == ''
+    bracket.partNumber = 'PLE60-10'
+    assert lf.split_swap(design, 'b', 'file-b', known) == []
+    assert known['new-file-b'] == ['PLE60-10', 'GEARBOX, PLANETARY']        # the next read does not take the date number
+    new = [o.component for o in root.occurrences if o.component.id == 'new-file-b'][0]
+    new.partNumber, new.description = '2026-12-22-23-44-01-270', ''
+    assert not lf.split_keep(design, 'new-file-b', part) and new.partNumber == 'PLE60-10'
+    assert new.description == 'GEARBOX, PLANETARY' and lf.split_keep(design, 'new-file-b', part)
+    new.name, new.partNumber = 'PRT-0001 BRACKET', ''
+    assert not lf.split_keep(design, 'gone', part) and new.partNumber == 'PLE60-10'         # found by its name
+
+
+def test_the_fusion_side_remembers_every_split_part_even_when_the_linked_one_has_the_same_id(monkeypatch):
+    """Fusion gives the linked part the inside part's id (seen live), so nothing may depend on a new id showing up."""
+    import re
+    from pathlib import Path
+    source = Path(lf.__file__).with_name('SRDrawing.py').read_text(encoding='utf-8')
+    body = re.search(r'    def split_swap\(self, part\):.*?(?=\n    def settle)', source, re.S).group(0)
+    space = {}
+    exec('class Side(object):\n' + body, space)            # SRDrawing.py itself needs Fusion to be imported
+    side = space['Side']()
+    side.design, side.known, side._new_file, side._to_keep = 'design', {}, 'file', []
+    fields = {'name': 'GEARBOX', 'part_number': 'PLE60-10', 'description': ''}
+    monkeypatch.setattr(lf, 'part_fields', lambda d, part, known: fields)
+    monkeypatch.setattr(lf, 'split_swap', lambda *a: [])
+    monkeypatch.setattr(lf, 'split_keep', lambda design, cid, part: (design, cid, part))
+    assert side.split_swap({'id': 'g', 'name': 'GEARBOX'}) == [] and side.split_to_keep() == ['GEARBOX']
+    assert side.split_keep(0) == ('design', 'g', fields)
+
+
+class KeepSide(SplitSide):
+    """Fusion's cloud puts its own number over the first `again` writes."""
+    again, broken = 1, ()
+
+    def split_to_keep(self):
+        return ['PRT-0002 PIN', 'PRT-0001 BRACKET']
+
+    def split_keep(self, at):
+        name = self.split_to_keep()[at]
+        if name in self.broken:
+            raise RuntimeError('read only')
+        self.calls.append('keep ' + name)
+        return self.calls.count('keep ' + name) > self.again
+
+
+def _kept(tmp_path, monkeypatch, **k):
+    side, work, state = _to_question(tmp_path, KeepSide(tmp_path, client=FakeVault(str(tmp_path / 'vault'))))
+    vars(side).update(k)
+    now = [0.0]
+
+    def clock():
+        now[0] += 1.0
+        return now[0]
+    monkeypatch.setattr(drawing_job.time, 'monotonic', clock)
+    data, said = _finish(drawing_job.split_answered(state, True), work, side)
+    return side, data, said
+
+
+def test_the_numbers_are_written_again_until_fusion_leaves_them(tmp_path, monkeypatch):
+    side, data, said = _kept(tmp_path, monkeypatch, again=2)
+    assert side.calls.count('keep PRT-0002 PIN') == 3 and side.calls.count('keep PRT-0001 BRACKET') == 3
+    assert side.calls.index('keep PRT-0002 PIN') > side.calls.index('swap SUB-0001 ARM')
+    assert data['number_problems'] == [] and 'SR Drawing: putting the part numbers into the new files' in said
+
+
+def test_a_number_fusion_never_keeps_or_refuses_is_said_and_the_drawing_is_still_made(tmp_path, monkeypatch):
+    _side, data, _said = _kept(tmp_path, monkeypatch, again=99, broken=('PRT-0001 BRACKET',))
+    refused, lost = data['number_problems']
+    assert refused.startswith('PRT-0001 BRACKET: its new file did not take') and '(read only)' in refused
+    assert lost.startswith('Fusion kept its own part number in the new file of: PRT-0002 PIN.')
+
+
+# --- an imported STEP: each part sits in a component of its own (ADR-174) ---
+
+class At(object):
+    """A 4x4 position. transformBy(o) makes this = o * this, as in Fusion."""
+
+    def __init__(self, rows):
+        self.r = [list(x) for x in rows]
+
+    def copy(self):
+        return At(self.r)
+
+    def transformBy(self, o):
+        self.r = [[sum(o.r[i][k] * self.r[k][j] for k in range(4)) for j in range(4)] for i in range(4)]
+
+
+def _move(x, y, z):
+    return At([[1, 0, 0, x], [0, 1, 0, y], [0, 0, 1, z], [0, 0, 0, 1]])
+
+
+def _turn_z(x, y, z):       # 90 degrees about Z, then moved
+    return At([[0, -1, 0, x], [1, 0, 0, y], [0, 0, 1, z], [0, 0, 0, 1]])
+
+
+def _imported():
+    """Fuel hanger style: FLANGE (1) twice, each holding FLANGE; a clamp three deep, COMPOUND inside; a true
+    sub-assembly ARM with one part of another name in it."""
+    design = Design()
+    root = design.rootComponent
+    type(root).allOccurrences = property(lambda self: design._all)
+    flange, flange1 = Comp('f', 'PRT-0036 FLANGE'), Comp('F', 'PRT-0036 FLANGE (1)')
+    shape, clamp, clamp1 = Comp('c', 'COMPOUND'), Comp('C', 'HCLAMP SAE24'), Comp('CC', 'HCLAMP SAE24 (1)')
+    arm, pin = Comp('u', 'SUB-0001 ARM'), Comp('p', 'PRT-0002 PIN')
+    for comp in (flange, shape, pin):
+        comp.bRepBodies = Items(['body'])
+    flange1.place(flange, _move(1, 0, 0))
+    clamp.place(shape, _move(0, 2, 0))
+    clamp1.place(clamp, _turn_z(0, 0, 3))
+    root.place(flange1, _turn_z(10, 0, 0))
+    root.place(flange1, _move(20, 0, 0)).isLightBulbOn = False
+    root.place(clamp1, _move(5, 0, 0))
+    root.place(arm, _move(0, 0, 7))
+    arm.place(pin, _move(0, 0, 1))
+    return design, root, arm
+
+
+def _asked(design):
+    recs = [dict(id=c.id, name=c.name, in_file=not linked, around=[a.id for a in around])
+            for c, linked, around in lf._parts(design)]
+    return drawing_job.split_parts(recs)
+
+
+def test_an_imported_part_is_asked_about_once_and_a_true_sub_assembly_stays():
+    design, _root, _arm = _imported()
+    assert {p['id']: p['around'] for p in _asked(design)} == {'f': ['F'], 'c': ['C', 'CC'], 'u': [], 'p': []}
+
+
+def test_one_file_per_imported_part_at_the_same_place_and_nothing_left_inside():
+    design, root, arm = _imported()
+    parts = {p['id']: p for p in _asked(design)}
+    for cid in lf.split_order(design, list(parts)):
+        assert lf.split_swap(design, cid, 'file-' + cid, around=parts[cid]['around']) == []
+    assert [(o.component.id, o.isReferencedComponent, o.isLightBulbOn) for o in root.occurrences] == [
+        ('new-file-c', True, True), ('new-file-f', True, True), ('new-file-f', True, False), ('new-file-u', True, True)]
+    spots = [[row[3] for row in o.transform2.r[:3]] for o in root.occurrences]
+    assert spots == [[3, 0, 3], [10, 1, 0], [21, 0, 0], [0, 0, 7]]
+    assert root.occurrences[1].transform2.r[0][:3] == [0, -1, 0]        # still turned
+    assert [o.component.id for o in arm.occurrences] == ['new-file-p']  # swapped in the arm before the arm was saved
+    assert _asked(design) == []
+
+
+def test_a_component_with_something_else_in_it_is_not_folded_away():
+    design, root, _arm = _imported()
+    holder = root.occurrences[0].component
+    holder.sketches = Items(['a sketch'])
+    assert lf.split_swap(design, 'f', 'file-f', around=['F']) == []
+    assert root.occurrences[0].component is holder
+    assert [o.component.id for o in holder.occurrences] == ['new-file-f']
+
+
+def test_a_file_that_lands_somewhere_else_is_taken_out_and_the_part_stays():
+    design, root, _arm = _imported()
+
+    def box(x):
+        point = lambda v: type('P', (), {'x': v, 'y': 0.0, 'z': 0.0})()
+        return type('Box', (), {'minPoint': point(x), 'maxPoint': point(x + 1)})()
+    add = root.occurrences.addByInsert
+    root.occurrences[0].boundingBox = box(0.0)
+
+    def elsewhere(*a):
+        new = add(*a)
+        new.boundingBox = box(4.0)
+        return new
+    root.occurrences.addByInsert = elsewhere
+    problems = lf.split_swap(design, 'f', 'file-f', around=['F'])
+    assert len(problems) == 1 and 'did not land in the same place' in problems[0]
+    assert [o.component.id for o in root.occurrences].count('F') == 1       # the one with no box was swapped
+    assert root.occurrences[0].component.id == 'F'
+
+
+def test_a_makers_number_typed_only_on_the_outer_component_goes_into_the_new_file():
+    design, root, _arm = _imported()
+    outer = root.occurrences[0].component
+    outer.partNumber, outer.description = 'PLE60-10', 'GEARBOX, PLANETARY'
+    root.occurrences[0].component.occurrences[0].component.partNumber = '2026-12-22-23-44-01-270'
+    known, part = {}, {'id': 'f', 'name': 'PRT-0036 FLANGE', 'around': ['F']}
+    assert lf.part_fields(design, part, known) == {
+        'name': 'PRT-0036 FLANGE', 'part_number': 'PLE60-10', 'description': 'GEARBOX, PLANETARY'}
+    assert lf.split_swap(design, 'f', 'file-f', known, ['F']) == []
+    assert known['new-file-f'] == ['PLE60-10', 'GEARBOX, PLANETARY']
