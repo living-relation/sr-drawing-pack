@@ -1,17 +1,17 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: 4c0e43b
-Updated: 2026-12-23 -- Claude Code: Checks names the view for a missing size (ADR-234), shares one line for many missing numbers (ADR-238), names steps too small to read (ADR-240); graphics failure is an error (ADR-237); browser only. Before: split into linked files (ADR-214)
+Last_Verified_SHA: 13c5652
+Updated: 2026-12-23 -- Claude Code: Checks names the view for a missing size (ADR-234), shares one line for many missing numbers (ADR-238), names steps too small to read (ADR-240); graphics failure is an error (ADR-237); browser only. Before: engine v0.2.1 released, split keeps part numbers (ADR-214)
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
   BOM per ADR-088, proven on the ADR-080 set. One engine, add-in and editor here (ADR-104); the IAP vault is the only vault
-  (ADR-102, ADR-107) and runs a pinned engine release (ADR-103), v0.2.0 on staging; v0.2.1 is tagged and is the next pin.
+  (ADR-102, ADR-107) and runs a pinned engine release (ADR-103), v0.2.0 on staging; v0.2.1 is released and is the next pin.
 - On main: sheet metal, part Dimensions and weldment drawings from the HB template (ADR-158, 160, 161), SR Tools updates itself
   when Fusion closes (ADR-159), Save to vault browses for files (ADR-162), the new editor screen (ADR-163), one template with HB (ADR-164).
 - Also on main: sharp details, one universal Part, approval (ADR-165 to 169); a click opens the existing drawing (ADR-173);
-  arranging to made parts inside a file (ADR-177 to 185); own text, drawing-only revs (ADR-190, 191); a full first assembly sheet, check-out first (ADR-201 to 203); logo lock, balloons, numbers, tolerances (ADR-204 to 208). Work branch: ADR-209 to 213, 216 to 219, 221 to 223, 227 to 238, 240.
+  arranging to made parts inside a file (ADR-177 to 185); own text, drawing-only revs (ADR-190, 191); a full first assembly sheet, check-out first (ADR-201 to 203); logo lock, balloons, numbers, tolerances (ADR-204 to 208); all to ADR-232. Work branch: 234, 237, 238, 240.
 - Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-240; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
