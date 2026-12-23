@@ -183,7 +183,7 @@ def flags(work):
     out = [t for t in [fix_note(work)] if t]
     out += ['%s: %s%s' % (p['component'], 'warning: ' if p.get('level') == preflight.WARN else '', p['problem'])
            for p in work.get('checks') or []]
-    out += ['%s: %s' % tuple(p) for p in work.get('number_problems') or []]
+    out += [p if isinstance(p, str) else '%s: %s' % tuple(p) for p in work.get('number_problems') or []]
     out += [n for n in [work.get('vault_note')] if n]
     out += list(work.get('capture_problems') or [])
     out += list(work.get('sheet_problems') or [])
@@ -208,8 +208,18 @@ def load_work(work):
     return data
 
 
-LINKED_NO_NUMBER = ('a linked part with no vault number yet. Open its own design, click SR Drawing, press Rename and save '
-                    "it to the vault. A bought part: type its maker's number in Fusion's Part Number instead")
+NO_NUMBER = ('Every part needs a Spark part number or its maker\'s part number. A part Spark makes: open its own design, '
+             'click SR Drawing and save it to the vault. A bought part: type its maker\'s number in Fusion\'s Part Number')
+
+
+def no_number_blockers(bare):
+    """One line that names every part with no part number, all of them (Daniel 2026-12-23, ADR-226): no part goes to the
+    vault, or onto a parts list, without one."""
+    if not bare:
+        return []
+    names = list(dict.fromkeys(r.get('name') or r.get('fusion_name') or 'a part with no name' for r in bare))
+    return ['%d part%s no part number: %s. %s' % (len(names), ' has' if len(names) == 1 else 's have', ', '.join(names),
+                                                 NO_NUMBER)]
 
 
 HYBRID = 2                      # Fusion's DesignIntentTypes: 0 Part, 1 Assembly, 2 Hybrid
@@ -244,14 +254,16 @@ def built_blockers(records):
 def vault_blockers(work):
     """What in the Fusion model stops Save to vault, one line each; [] when it can go: how the file is built
     (built_blockers, ADR-213), file names (ADR-090), made parts with no material (ADR-201), a name or description that
-    differs from sparkCAD's and a part number Fusion would not take (ADR-216)."""
+    differs from sparkCAD's and a part number Fusion would not take (ADR-216), and a material changed on sparkCAD's Data
+    Card that Fusion does not have yet (ADR-224)."""
     records = part_numbers.with_name_fields(work.get('records') or [])
-    linked = {r.get('id') for r in records if r.get('is_linked') and part_numbers.classify(r)['blank']}
-    return built_blockers(records) + \
-        ['%s: %s' % (p['component'], LINKED_NO_NUMBER if p['id'] in linked else p['problem'])
-         for p in preflight.name_blockers(records)] + \
+    bare = part_numbers.unnumbered(records)
+    listed = {r.get('id') for r in bare}        # named once, in the one line about numbers
+    return built_blockers(records) + no_number_blockers(bare) + \
+        ['%s: %s' % (p['component'], p['problem']) for p in preflight.name_blockers(records) if p['id'] not in listed] + \
         ['%s: no material%s' % (r.get('name') or '', '; set it in its own design' if r.get('is_linked') else '')
          for r in materials.missing(records)] + \
+        ['%s: %s' % (p['component'], p['problem']) for p in preflight.material_blockers(records)] + \
         ['%s: %s' % note for note in part_numbers.shared_notes(records)]
 
 
@@ -265,7 +277,7 @@ def fix_note(work):
     names, bare = any(r['rename'] for r in rows), any(r['needs_material'] for r in rows)
     return 'Click SR Drawing in Fusion again and %s in the window that opens' % (
         'approve the names and pick the materials' if names and bare else
-        'approve the new names' if names else 'pick the material')
+        'approve the new names' if names else 'pick the material' if bare else 'approve sparkCAD\'s material')
 
 
 def handover_record(work):
@@ -294,14 +306,14 @@ def handover_record(work):
     if bom and os.path.isfile(bom):
         with open(bom, encoding='utf-8') as f:
             sidecar = json.load(f)
-        overrides = {r['id']: {'source': r.get('source_override') or '', 'kind': r.get('kind_override') or '',
+        overrides = {r['id']: {'kind': r.get('kind_override') or '',
                                'pieces': r.get('pieces') or 1, 'fastener_pn': r.get('fastener_pn') or '',
                                'finish': r.get('finish') or ''}
                      for r in records}
         kids = ho.children_from_sidecar(sidecar, overrides)
         size = ho.model_size(sidecar.get('totals'))
     return ho.build(records[0], step, files={'bom_json': bom} if bom else {}, children=kids, size=size,
-                    render_mode=work.get('render_mode') or '')
+                    render_mode=work.get('render_mode') or '', purchased=part_numbers.counted_as_bought(records))
 
 
 VAULT_SAVE_FIELDS = ('files', 'drawing_source', 'part_type', 'shop_files', 'stamp_map')   # what each save writes again

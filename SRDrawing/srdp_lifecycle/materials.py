@@ -2,7 +2,8 @@
 
 Fusion gives every new body its default material, so a part always shows one; it counts only when an engineer chose it
 (another material than the default, or the default picked in SR Drawing's window). The choice goes into the Fusion
-model, so the title block, the BOM and the vault all read it from there (ADR-134). Plain Python.
+model, so the title block, the BOM and the vault all read it from there (ADR-134). A material changed on sparkCAD's
+Data Card is set the same way, on one approval (ADR-224). Plain Python.
 """
 from . import part_numbers
 
@@ -22,7 +23,8 @@ def missing(records):
     for rec in records:
         c = part_numbers.classify(rec)
         if c['source'] == 'made' and c['kind'] in NEEDED_BY and (
-                not (rec.get('material') or '').strip() or rec.get('material_soft')):
+                not (rec.get('material') or '').strip() or rec.get('material_soft')) and \
+                not rec.get('vault_material'):          # sparkCAD names its material: its own line (ADR-224)
             found.append(rec)
     return found
 
@@ -35,12 +37,15 @@ def ask_rows(records, renames):
     rows = []
     for rec in records:
         row, needs = by_id.get(rec.get('id')), rec.get('id') in here
+        told = '' if rec.get('is_linked') else rec.get('vault_material') or ''     # sparkCAD's, set on approval (ADR-224)
+        extra = {'vault_material': told, 'material_now': '' if rec.get('material_soft') else rec.get('material') or ''} \
+            if told else {}
         if row:
-            rows.append(dict(row, rename=True, needs_material=needs))
-        elif needs:
-            rows.append({'id': rec.get('id'), 'old': part_numbers.VERSION_RE.sub('', (rec.get('name') or '').strip()),
-                         'number': (rec.get('part_number') or '').strip(), 'description': rec.get('description') or '',
-                         'is_root': bool(rec.get('is_root')), 'rename': False, 'needs_material': True})
+            rows.append(dict(row, rename=True, needs_material=needs, **extra))
+        elif needs or told:
+            rows.append(dict({'id': rec.get('id'), 'old': part_numbers.VERSION_RE.sub('', (rec.get('name') or '').strip()),
+                              'number': (rec.get('part_number') or '').strip(), 'description': rec.get('description') or '',
+                              'is_root': bool(rec.get('is_root')), 'rename': False, 'needs_material': needs}, **extra))
     return rows
 
 

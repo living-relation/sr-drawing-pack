@@ -632,6 +632,101 @@ def fit_sheet(doc, sheet_id=None):
     return relayout(doc, sheet.get('id'))
 
 
+CARRIED = ('text_note', 'notes', 'weld_table', 'weld_key', 'balloon', 'note_flag', 'rev_mark', 'weld')
+
+
+def _free_box(doc, el):
+    """(x0, y0, x1, y1) of an item carry_free moves, as near as this layer can tell."""
+    from .layoutcheck import element_box
+    kind = el.get('type')
+    try:
+        if kind == 'text_note':
+            from .richtext import note_box
+            return tuple(note_box(el))[:4]
+        if kind == 'notes':
+            x, y = float(el['x']), float(el['y'])
+            return (x, y, x + float(el.get('width') or 136), y)
+        if kind == 'bom':
+            from .canvas import BOM_COLS
+            x1, ytop = float(el['x1']), float(el['ytop'])
+            return (x1 - sum(BOM_COLS), ytop, x1, ytop)
+        return element_box(doc, el)
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def carry_free(doc, sheet, old_wh, before):
+    """After a sheet changed size: what the layout does not place keeps its distance from the nearest corner of the
+    sheet, and stays inside the border where it fits (ADR-228). That is views the engineer added, free tables, the
+    notes list, notes and any symbol tied to no view. A view linked to a view that moved goes with it. `old_wh`: the
+    sheet's size before; `before`: {view id: (x, y)} before the layout. Returns the ids moved."""
+    from .model import FRAME_MARGIN, _sheet_wh, bom_anchor
+    wide, high = _sheet_wh(doc, sheet)
+    dw, dh = wide - float(old_wh[0]), high - float(old_wh[1])
+    if abs(dw) < 1e-9 and abs(dh) < 1e-9:
+        return []
+    elements = sheet.get('elements') or []
+    views = {el.get('id'): el for el in elements if el.get('type') == 'view'}
+    delta = {vid: (float(el['x']) - before[vid][0], float(el['y']) - before[vid][1])
+             for vid, el in views.items() if vid in before}
+    laid = {}                                      # the views relayout places: the last of each standard name
+    for vid, el in views.items():
+        geom = view_geometry(el.get('geom'))
+        if geom and geom.get('name') in VIEW_NAMES:
+            laid[geom['name']] = vid
+    placed = set(laid.values()) & set(delta) if all(n in laid for n in ('front', 'top', 'right')) else set()
+    moved = []
+
+    def corner(box):
+        """The move that keeps a box as far from its nearest corner as it was, inside the border where it fits."""
+        dx = dw if (box[0] + box[2]) / 2.0 > float(old_wh[0]) / 2.0 else 0.0
+        dy = dh if (box[1] + box[3]) / 2.0 > float(old_wh[1]) / 2.0 else 0.0
+        for lo, hi, room, axis in ((box[0], box[2], wide, 0), (box[1], box[3], high, 1)):
+            d = dx if axis == 0 else dy
+            if hi - lo <= room - 2 * FRAME_MARGIN:
+                d += max(0.0, FRAME_MARGIN - (lo + d)) - max(0.0, (hi + d) - (room - FRAME_MARGIN))
+            if axis == 0:
+                dx = d
+            else:
+                dy = d
+        return dx, dy
+
+    def shift(el, dx, dy, keys):
+        if abs(dx) < 1e-9 and abs(dy) < 1e-9:
+            return
+        for kx, ky in keys:
+            if el.get(kx) is not None and el.get(ky) is not None:
+                el[kx], el[ky] = round(float(el[kx]) + dx, 4), round(float(el[ky]) + dy, 4)
+        moved.append(el.get('id'))
+
+    def of_view(vid, seen=()):
+        """The move of a view the layout did not place: its linked parent's, else its own corner's."""
+        if vid in placed:
+            return delta[vid]
+        el = views[vid]
+        link = el.get('link') or {}
+        parent = link.get('parent') if link.get('linked') else None
+        if parent in views and parent not in seen and parent != vid:
+            return of_view(parent, seen + (vid,))
+        x, y, w, h = (float(el[k]) for k in ('x', 'y', 'w', 'h'))
+        return corner((x, y, x + w, y + h))
+
+    moves = {vid: of_view(vid) for vid in views if vid not in placed and vid in before}
+    for vid, (dx, dy) in moves.items():
+        shift(views[vid], dx, dy, (('x', 'y'),))
+    for el in elements:
+        kind = el.get('type')
+        if kind == 'bom' and bom_anchor(el) == 'free' and el.get('x1') is not None and el.get('ytop') is not None:
+            box = _free_box(doc, el)
+            if box:
+                shift(el, *corner(box), keys=(('x1', 'ytop'),))
+        elif kind in CARRIED and not el.get('bind'):
+            box = _free_box(doc, el)
+            if box:
+                shift(el, *corner(box), keys=(('x', 'y'), ('ax', 'ay')))
+    return moved
+
+
 def relayout(doc, sheet_id=None):
     """Lay out the generated views of one sheet again at their current scales.
 

@@ -100,8 +100,8 @@ def test_fusions_time_stamp_is_never_shown_as_the_number():
 def test_a_linked_part_without_a_vault_number_says_where_to_fix_it():
     from srdp_lifecycle import flow
     plate = dict(_rec('BASE PLATE', '2026-12-22-07-48-20-931'), id='p', is_linked=True)
-    assert flow.vault_blockers({'records': [plate]}) == ['BASE PLATE: ' + flow.LINKED_NO_NUMBER]
-    assert 'must be' in flow.vault_blockers({'records': [dict(plate, is_linked=False)]})[0]
+    assert flow.vault_blockers({'records': [plate]}) == ['1 part has no part number: BASE PLATE. ' + flow.NO_NUMBER]
+    assert 'open its own design' in flow.NO_NUMBER and "maker's number" in flow.NO_NUMBER
 
 
 def test_name_number_must_match_the_part_number():

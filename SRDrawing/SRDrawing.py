@@ -10,6 +10,7 @@ import getpass
 import os
 import sys
 import tempfile
+import time
 import traceback
 
 import adsk
@@ -46,7 +47,10 @@ _handlers = []  # keep references alive so Python does not garbage-collect them
 _watched = []   # (event, handler) of the vault lock, taken off again when the add-in stops
 _event = None
 _pending = None          # (state, work folder, side) for the next step
+_own_save_until = 0.0    # while SR Drawing saves a part as its own file, the lock lets that save through (ADR-214)
+OWN_SAVE_S = 90.0
 _lock = None             # vault_lock.Lock: a vault model that is not checked out cannot be saved over (ADR-219)
+_strip = None            # vault_strip.Strip: the "Work in sparkCAD" strip on the right (ADR-215)
 _sign_in_only = False    # the next sign-in window only signs in, no drawing
 _settings_watch = None   # the required Fusion preferences, checked on every connection (ADR-211)
 _vault_login = {}        # this Fusion session's vault sign-in: client, checked (the checks after a sign-in ran)
@@ -121,6 +125,7 @@ class _Side(object):
         self.reader = fusion_read
         self.note = note        # why the vault is not used (no sign-in, sign-in failed, engine blocked)
         self.known = {}         # part numbers and descriptions read so far (each read asks the cloud)
+        self._to_keep = []      # [(component id, part)]: new files of a split that must take the part's own number
         self.info = info        # shown in the editor, vault still used (engine version warning)
 
     def read_some(self):
@@ -152,6 +157,44 @@ class _Side(object):
     def locked(self):
         return _lock.locked(self.design) if _lock else ''
 
+    def split_order(self, ids):
+        from lifecycle_fusion import split_order
+        return split_order(self.design, ids)
+
+    def split_save(self, part):
+        from lifecycle_fusion import split_save
+        global _own_save_until      # the lock lets this one save through; the design itself is not written
+        _own_save_until = time.monotonic() + OWN_SAVE_S
+        self._upload = split_save(self.design, part['id'], part['name'], part['description'])
+
+    def split_saved(self):
+        from lifecycle_fusion import split_saved
+        global _own_save_until
+        try:
+            self._new_file = split_saved(self._upload)
+        except Exception:
+            _own_save_until = 0.0
+            raise
+        if self._new_file is not None:
+            _own_save_until = 0.0
+        return self._new_file is not None
+
+    def split_swap(self, part):
+        from lifecycle_fusion import part_fields, split_swap
+        fields = part_fields(self.design, part, self.known)
+        wrong = split_swap(self.design, part['id'], self._new_file, self.known)
+        if not wrong and (fields['part_number'] or fields['description']):
+            self._to_keep.append((part['id'], fields))
+        return wrong
+
+    def split_to_keep(self):
+        """The names of the new files that must still take their part's number and description."""
+        return [part['name'] for _cid, part in self._to_keep]
+
+    def split_keep(self, at):
+        from lifecycle_fusion import split_keep
+        return split_keep(self.design, *self._to_keep[at])
+
     def settle(self):
         from lifecycle_fusion import settle
         settle(self.design, self.known)
@@ -174,9 +217,13 @@ class _Side(object):
         from lifecycle_fusion import material_names
         return material_names(self.design)
 
-    def write_material(self, cid, name):
+    def has_material(self, name):
+        from lifecycle_fusion import has_material
+        return has_material(self.design, name)
+
+    def write_material(self, cid, name, replace=False):
         from lifecycle_fusion import write_material
-        return write_material(self.design, cid, name)
+        return write_material(self.design, cid, name, replace)
 
     def export_step(self, path):
         from lifecycle_fusion import export_step
@@ -294,6 +341,8 @@ class _Execute(adsk.core.CommandEventHandler):
                             pass                                # signed in for this Fusion session, not remembered
                         if _lock:
                             _lock.signed_in()
+                        if _strip:
+                            _strip.signed_in()
                         note, info = _after_sign_in(client)
                     except vault_client.VaultError as e:
                         note = 'Vault login failed (%s), so no part numbers were taken.' % e
@@ -327,6 +376,12 @@ class _Step(adsk.core.CustomEventHandler):
                 import rename_dialog
                 rename_dialog.ask(_app_ui()[1], state['rows'], side.material_names,
                                   lambda found: _queue(drawing_job.answered(state, found), work, side))
+                return
+            if state['phase'] == 'split_ask':       # ADR-214: one question, then the parts become linked files
+                yes = _app_ui()[1].messageBox(drawing_job.split_question(state), CMD_NAME,
+                                              adsk.core.MessageBoxButtonTypes.YesNoButtonType,
+                                              adsk.core.MessageBoxIconTypes.QuestionIconType) == adsk.core.DialogResults.DialogYes
+                _queue(drawing_job.split_answered(state, yes), work, side)
                 return
             first = False
             if drawing_job.sheet_ready(state):
@@ -379,7 +434,8 @@ def _start_lock(app, ui):
     _stop_lock(app)
     _lock = vault_lock.Lock(app, ui, _token, lambda: _vault_config()[1], _ask_sign_in,
                             lambda doc: adsk.fusion.Design.cast(doc.products.itemByProductType('DesignProductType')),
-                            busy=lambda: _pending is not None)
+                            busy=lambda: _pending is not None,
+                            own_save=lambda: time.monotonic() < _own_save_until)
     _watch(app.registerCustomEvent(vault_lock.EVENT), adsk.core.CustomEventHandler,
            lambda args: _lock.answered(json.loads(args.additionalInfo)))
     _watch(app.documentActivated, adsk.core.DocumentEventHandler, lambda args: (_settings(), _lock.came_up()))
@@ -389,8 +445,48 @@ def _start_lock(app, ui):
     vault_lock._safe(_lock.came_up)         # the model that is in front already
 
 
+def _start_strip(app, ui):
+    """ADR-215: the "Work in sparkCAD" strip. It opens by itself for a vault model, so it has no toolbar button."""
+    global _strip
+    import json
+    import pathlib
+    import vault_strip
+
+    def wire(palette):
+        _watch(palette.incomingFromHTML, adsk.core.HTMLEventHandler,
+               lambda args: setattr(args, 'returnData', _strip.from_page(args.action, args.data)))
+        _watch(palette.closed, adsk.core.UserInterfaceGeneralEventHandler, lambda args: _strip.closed())
+
+    def dock(palette):
+        palette.dockingState = adsk.core.PaletteDockingStates.PaletteDockStateRight
+        palette.isDockedInCanvas = False        # beside the model, never over it (a newer Fusion; else it lies over the edge)
+
+    _strip = vault_strip.Strip(app, ui, _lock, _token, lambda: _vault_config()[1], _ask_sign_in,
+                               lambda doc: adsk.fusion.Design.cast(doc.products.itemByProductType('DesignProductType')),
+                               pathlib.Path(os.path.join(_HERE, 'strip_page', 'strip.html')).as_uri(), wire, dock)
+    _watch(app.registerCustomEvent(vault_strip.EVENT), adsk.core.CustomEventHandler,
+           lambda args: _strip.answered(json.loads(args.additionalInfo)))
+    _watch(app.documentActivated, adsk.core.DocumentEventHandler, lambda args: _strip.came_up())
+    _watch(app.documentSaved, adsk.core.DocumentEventHandler, lambda args: _strip.saved())
+    _watch(ui.activeSelectionChanged, adsk.core.ActiveSelectionEventHandler, lambda args: _strip.selected())
+    _watch(ui.commandTerminated, adsk.core.ApplicationCommandEventHandler,
+           lambda args: _strip.selected() if 'Activate' in args.commandId or 'EditInPlace' in args.commandId else None)
+    _watch(ui.workspaceActivated, adsk.core.WorkspaceEventHandler, lambda args: _strip.show())
+    vault_strip._safe(_strip.start)         # the model that is in front already
+
+
 def _stop_lock(app):
-    global _lock
+    global _lock, _strip
+    if _strip is not None:
+        try:
+            _strip.stop()
+        except Exception:
+            pass
+    _strip = None
+    try:
+        app.unregisterCustomEvent('srDrawingVaultStrip')
+    except Exception:
+        pass
     _lock = None
     for event, handler in _watched:
         try:
@@ -430,6 +526,10 @@ def run(context):
     except Exception:
         _message('SR Drawing could not start its check-out watch, so vault models are not protected in Fusion:\n'
                  + traceback.format_exc())
+    try:
+        _start_strip(app, ui)
+    except Exception:
+        app.log('SR Drawing could not start the sparkCAD strip:\n' + traceback.format_exc())
     try:
         from bundle import ensure_bundled
         notes = ensure_bundled(app.scripts, _HERE)

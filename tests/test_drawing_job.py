@@ -15,10 +15,15 @@ STEP_TEXT = "ISO-10303-21;\nHEADER;\nFILE_SCHEMA (('AP242_MANAGED_MODEL_BASED_3D
 class Reader(object):
     """fusion_read stand-in: writes the read folder files generate_sheet uses."""
 
+    def __init__(self, side=None):
+        self.side = side
+
     def list_step(self, out_dir):
+        # the body carries its component's name as Fusion shows it, so its BOM row finds its record (and its number)
+        name = self.side._name('b', 'Bracket') if self.side else 'Bracket'
         with open(os.path.join(out_dir, 'occurrences.json'), 'w', encoding='utf-8') as f:
-            json.dump({'document': 'Frame', 'length_units': 'mm', 'bodies': [{'key': 'a', 'name': 'Bracket'}],
-                       'placements': [{'key': 'a', 'occ': 'Frame:1+Bracket:1'}]}, f)
+            json.dump({'document': 'Frame', 'length_units': 'mm', 'bodies': [{'key': 'a', 'name': name}],
+                       'placements': [{'key': 'a', 'occ': 'Frame:1+%s:1' % name}]}, f)
         return {'seconds': 0.1}
 
 
@@ -27,7 +32,7 @@ class Side(object):
     saved_as = 'urn:adsk.wipprod:dm.lineage:frame'      # '' before the first save
 
     def __init__(self, tmp, client=None, note='', step_fails=False):
-        self.reader = Reader()
+        self.reader = Reader(self)
         self.client, self.note, self.step_fails = client, note, step_fails
         self.calls = []
         self.pn = {'r': '', 'b': ''}
@@ -90,7 +95,7 @@ def test_one_click_runs_every_step_in_order(tmp_path):
     vault = FakeVault(str(tmp_path / 'vault'))
     side = Side(tmp_path, client=vault)
     work = str(tmp_path / 'work')
-    assert _run(work, side) == ['prepare', 'number', 'number', 'number', 'list', 'capture']
+    assert _run(work, side) == ['prepare', 'number', 'number', 'number', 'split', 'list', 'capture']
     # numbers come before the checks and the STEP export; the views are drawn from that STEP
     assert side.calls.index('write_numbers') < side.calls.index('export_step') < side.calls.index('export_f3d')
     data = flow.load_work(work)
