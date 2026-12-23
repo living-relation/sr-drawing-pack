@@ -395,13 +395,25 @@ def _bends(sh, st, x, y):
     return y - 9.0
 
 
+HOLE_SIZE_W = 60.0      # the SIZE column: the table then fills the column's 115 mm
+HOLE_FLOOR = 80.0       # a one-piece table must end above this, so the grain mark and notes keep their room
+
+
 def _holes(sh, st, x, y):
+    """The hole table. With SIZE in the table when it fits the column in one piece (handbuilt-cad DRAWING-RULES 52,
+    ADR-229); a longer one is split in two halves side by side, which leaves no room for SIZE, so the sizes are
+    listed under it by tag range."""
     if not uses_hole_table(st):
         return y
     rows, sizes = [], []
     for letter, note, cs in hole_groups(st):
-        rows += [['%s%d' % (letter, i), num(c[0], st['units']), num(c[1], st['units'])] for i, c in enumerate(cs, 1)]
+        rows += [['%s%d' % (letter, i), num(c[0], st['units']), num(c[1], st['units']), note]
+                 for i, c in enumerate(cs, 1)]
         sizes.append('%s%s: %s' % (letter + '1', ' - %s%d' % (letter, len(cs)) if len(cs) > 1 else '', note))
+    if y - (len(rows) + 2) * ROW_H >= HOLE_FLOOR:
+        return draw_table(sh, x, y, HOLE_COLS + (HOLE_SIZE_W,), ['TAG', 'X LOC', 'Y LOC', 'SIZE'], rows,
+                          title='HOLE TABLE') - 5.0
+    rows = [r[:3] for r in rows]
     half = (len(rows) + 1) // 2
     bottoms = [draw_table(sh, x + i * (sum(HOLE_COLS) + 5), y, HOLE_COLS, ['TAG', 'X LOC', 'Y LOC'], part,
                           title='HOLE TABLE' if i == 0 else 'HOLE TABLE (CONTINUED)')
