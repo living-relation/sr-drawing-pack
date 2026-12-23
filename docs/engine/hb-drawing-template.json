@@ -1,11 +1,12 @@
 {
-  "template_id": "c4785668d075",
+  "template_id": "6843275e4e5d",
   "matched": "2026-12-23",
   "copy": "SRDrawing",
   "kept_differences": [
     "Not copied yet (BACKLOG.md): a per-project naming word list and sizes_ok list",
     "handbuilt-cad options that are off by default there are not copied: assembly size views on the parts-list sheet",
     "Rule 19 (ADR-233): SR Drawing writes no edge note itself and prints an engineer's note word for word, so no note is trimmed or listed",
-    "Rule 43 (ADR-233): no separate personal-project mark; a name in the Customer field takes the Spark logo off every sheet"
+    "Rule 43 (ADR-233): no separate personal-project mark; a name in the Customer field takes the Spark logo off every sheet",
+    "Rule 75 (ADR-239): a bar's width is always read from the flat pattern; SR Drawing does not ask for a bar wider than its blank"
   ]
 }

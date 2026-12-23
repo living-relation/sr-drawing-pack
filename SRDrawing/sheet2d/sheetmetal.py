@@ -5,8 +5,8 @@ The drawing keeps this in properties['sheet_metal']:
 
     facts    read from the Fusion model (fusion_read.sheet_metal_facts), model mm: material and rule names, thickness,
              K, inside radii, and the flat pattern's outline, cutouts and bend lines
-    answers  the engineer's: material, gauge ('16 GA' or 'nonstandard'), cut (laser, punch, waterjet, plasma),
-             mode ('draft' or 'override', for a model that fails the checks)
+    answers  the engineer's: material, stock ('sheet' or 'bar'), gauge ('16 GA' or 'nonstandard'), cut (laser, punch,
+             waterjet, plasma, saw, machined ...), mode ('draft' or 'override', for a model that fails the checks)
     notes    what the engineer typed over or added to the generated notes
 
 Everything printed (MATERIAL, the tolerance block, notes, the bend table, the numbered problems) is worked out from
@@ -26,6 +26,7 @@ from .units import units_of
 
 KEY = 'sheet_metal'
 NONSTANDARD = 'nonstandard'
+STOCK = (('sheet', 'Sheet'), ('bar', 'Flat bar'))
 MODES = ('draft', 'override')
 DRAFT_STAMP = 'DRAFT - NOT FOR FABRICATION'
 DRAFT_NOTE = ('DRAFT: THE MODEL FAILS SHEET METAL CHECKS. FIX THE NUMBERED PROBLEMS ON THE FLAT PATTERN SHEET, '
@@ -66,8 +67,19 @@ def _resolve(facts, answers, units):
     guess = G.material_from_name(facts.get('material'), facts.get('rule'))
     material = answers.get('material') if answers.get('material') in G.MATERIALS else guess
     questions = [_material_question(facts, answers, guess)] if guess is None or answers.get('material') else []
+    cut = answers.get('cut') if answers.get('cut') in G.CUT_PROCESSES else None
+    flat = facts.get('flat')
+    bends, blank = placed_flat(flat) if flat else ([], None)
     row, hits = None, []
-    if material:
+    stock = _stock(answers, material, cut)
+    if answers.get('stock') or cut in ('saw', 'machined') or (material and not G.MATERIALS[material]['table']):
+        questions.append({'key': 'stock', 'text': 'What is the blank cut from? Flat bar prints its thickness x width.',
+                          'answer': stock, 'suggest': 'bar', 'choices': [list(c) for c in STOCK]})
+    if material and stock == 'bar':
+        row = _bar_row(material, t_mm, bends, blank)
+    elif material and not G.MATERIALS[material]['table']:       # no size list to match: the model's own thickness
+        row = G.nonstandard_row(material, t_mm) if stock else None
+    elif material:
         hits = G.match_gauge(material, t_mm)
         pick = answers.get('gauge')
         if pick == NONSTANDARD and not hits:
@@ -77,19 +89,16 @@ def _resolve(facts, answers, units):
         elif len(hits) == 1:
             row = hits[0]
         if len(hits) != 1:
-            questions.append(_gauge_question(material, t_mm, hits, row, units))
-    cut = answers.get('cut') if answers.get('cut') in G.CUT_PROCESSES else None
+            questions.append(_gauge_question(material, t_mm, hits, row, units, _bar_width(bends, blank)))
     questions.append({
         'key': 'cut', 'text': 'How is the flat blank cut? It sets the tolerance on cut edges and holes.',
         'answer': cut, 'suggest': 'laser',
-        'choices': [[k, '%s (\u00b1%s)' % (G.CUT_LABELS[k], G.tol_text(v, units))] for k, v in G.CUT_PROCESSES.items()]})
+        'choices': [[k, G.CUT_LABELS[k]] for k in G.CUT_PROCESSES]})
     radii = [float(r) for r in facts.get('radii') or [] if r]
     radius = float(facts['radius']) if facts.get('radius') else (radii[0] if radii else None)
-    k = float(facts['k']) if facts.get('k') else (row['k'] if row else 0.4)
-    flat = facts.get('flat')
-    bends, blank = placed_flat(flat) if flat else ([], None)
+    k = float(facts['k']) if facts.get('k') else (row and row['k'] or 0.4)
     st = {'facts': facts, 'answers': answers, 'material': material, 'row': row, 't_mm': t_mm, 'cut': cut, 'k': k,
-          'radius': radius if radius is not None else (row['ri_mm'] if row else 0.0), 'bends': bends, 'blank': blank,
+          'radius': radius if radius is not None else (row and row['ri_mm'] or 0.0), 'bends': bends, 'blank': blank,
           'questions': questions, 'mode': None, 'units': units}
     st['problems'] = model_problems(st, units) if row else []
     if st['problems']:
@@ -107,6 +116,31 @@ def _resolve(facts, answers, units):
     return st
 
 
+def _stock(answers, material, cut):
+    """'sheet', 'bar' or None (unanswered). A sawn blank is bar and any other is sheet unless the engineer says; copper
+    comes as both, so it is asked (rule 75)."""
+    if answers.get('stock') in dict(STOCK):
+        return answers['stock']
+    if cut == 'saw':
+        return 'bar'
+    return 'sheet' if material and G.MATERIALS[material]['table'] else None
+
+
+def _bar_width(bends, blank):
+    """(width, axis its length runs) of the bar the blank is cut from: bends run across a bar, so its width is the
+    blank's size along the bend lines; else the short side. None with no flat pattern."""
+    if blank is None:
+        return None
+    across = {b['upright'] for b in bends if not b['skew']}
+    upright = across.pop() if len(across) == 1 else blank['w'] >= blank['h']
+    return (blank['h'], 'x') if upright else (blank['w'], 'y')
+
+
+def _bar_row(material, t_mm, bends, blank):
+    size = _bar_width(bends, blank)
+    return G.bar_row(material, t_mm, *size) if size else None
+
+
 def _material_question(facts, answers, guess):
     named = ' / '.join(x for x in (facts.get('material'), facts.get('rule')) if x)
     return {'key': 'material', 'answer': answers.get('material') if answers.get('material') in G.MATERIALS else guess,
@@ -122,7 +156,7 @@ def _nearest_material(facts):
     return 'ss304' if 'stainless' in text else 'aluminum' if 'alum' in text else 'steel_hr'
 
 
-def _gauge_question(material, t_mm, hits, row, units):
+def _gauge_question(material, t_mm, hits, row, units, bar=None):
     t = num(t_mm, units)
     if hits:
         return {'key': 'gauge', 'answer': row['name'] if row else None, 'suggest': hits[0]['name'],
@@ -133,7 +167,8 @@ def _gauge_question(material, t_mm, hits, row, units):
             'text': 'The model is %s thick, which is not a standard %s size. The nearest is %s (%s). Change the '
                     'thickness in Fusion, or confirm this one is right.' % (
                         t, G.MATERIALS[material]['name'], near['name'], num(near['t_mm'], units)),
-            'choices': [[NONSTANDARD, 'Keep %s: it is a nonstandard thickness' % t]]}
+            'choices': [[NONSTANDARD, 'Keep %s: it is a nonstandard thickness' % t]] + (
+                [['bar', 'It is flat bar, %s' % G.bar_size(t_mm, bar[0], units)]] if bar else [])}
 
 
 def answer(doc, key, value):
@@ -141,13 +176,16 @@ def answer(doc, key, value):
     d = data_of(doc.properties)
     if d is None:
         raise ValueError('this drawing is not a sheet metal part')
-    allowed = {'material': set(G.MATERIALS), 'cut': set(G.CUT_PROCESSES), 'mode': set(MODES) | {'fix'}}
+    if (key, value) == ('gauge', 'bar'):        # the odd thickness is a bar's, not a sheet's
+        key = 'stock'
+    allowed = {'material': set(G.MATERIALS), 'stock': set(dict(STOCK)), 'cut': set(G.CUT_PROCESSES),
+               'mode': set(MODES) | {'fix'}}
     if key == 'gauge':
         ok = value in (None, '', NONSTANDARD) or any(value == r['name'] for m in G.MATERIALS for r in G.gauges(m))
     elif key in allowed:
         ok = value in (None, '') or value in allowed[key]
     else:
-        raise ValueError('answer one of: material, gauge, cut, mode')
+        raise ValueError('answer one of: material, stock, gauge, cut, mode')
     if not ok:
         raise ValueError('%r is not a choice for %s' % (value, key))
     answers = dict(d.get('answers') or {})
@@ -155,7 +193,7 @@ def answer(doc, key, value):
         answers.pop(key, None)
     else:
         answers[key] = value
-    if key == 'material':
+    if key in ('material', 'stock'):
         answers.pop('gauge', None)          # the sizes differ per metal
     doc.properties[KEY] = dict(d, answers=answers)
     return state(doc.properties)
@@ -174,7 +212,7 @@ def set_facts(doc, facts):
     return True
 
 
-ASKED = {'material': 'material', 'gauge': 'thickness', 'cut': 'how it is cut'}
+ASKED = {'material': 'material', 'stock': 'sheet or bar', 'gauge': 'thickness', 'cut': 'how it is cut'}
 
 
 def release_problems(props):
@@ -212,6 +250,9 @@ def warnings(props):
     row = st['row']
     if row and st['bends'] and G.MATERIALS[row['material']].get('bend_warning'):
         out.append('sheet metal: ' + G.MATERIALS[row['material']]['bend_warning'])
+    if row and row.get('bar') and not row['spec']:
+        out.append('sheet metal: no standard is on file for %s flat bar, so MATERIAL names none' %
+                   G.MATERIALS[row['material']]['name'])
     if mixed_radii(st):
         out.append('sheet metal: the bends use more than one inside radius; the bend table says SEE MODEL')
     out += ['sheet metal: the model changed under a note you reworded: "%s"' % r['text'] for w in ('part', 'flat')
@@ -346,8 +387,11 @@ def flat_notes(props):
 def _arc_pts(e):
     a0, a1 = float(e['a0']), float(e['a1'])
     n = max(2, int(math.ceil(abs(a1 - a0) / ARC_STEP)))
-    return [(e['c'][0] + e['r'] * math.cos(a0 + (a1 - a0) * i / n), e['c'][1] + e['r'] * math.sin(a0 + (a1 - a0) * i / n))
-            for i in range(n + 1)]
+    lo, hi = sorted((a0, a1))
+    quarters = [q * math.pi / 2 for q in range(math.ceil(lo / (math.pi / 2)), math.floor(hi / (math.pi / 2)) + 1)
+                if lo + 1e-6 < q * math.pi / 2 < hi - 1e-6]
+    angles = sorted({a0 + (a1 - a0) * i / n for i in range(n + 1)} | set(quarters), reverse=a1 < a0)
+    return [(e['c'][0] + e['r'] * math.cos(a), e['c'][1] + e['r'] * math.sin(a)) for a in angles]     # to the real edge
 
 
 def _edge_pts(e):
@@ -503,7 +547,7 @@ def model_problems(st, units):
     out += [dict(what='bend %s angle %g\u00b0 is not 0 to 180\u00b0' % (b['id'], b['angle']), where=None) for b in bad]
     if blank is None or bad:
         return out
-    if G.stock_fit(blank['w'], blank['h'], units) is None:
+    if not row.get('bar') and G.stock_fit(blank['w'], blank['h'], units) is None:
         out.append(dict(what='flat blank fits no standard sheet', where=None))
     poly = blank['poly']
     edge_min = (.062 if row['t'] <= .036 else .125) * G.IN

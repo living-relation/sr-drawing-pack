@@ -4292,3 +4292,23 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   are read from the exploded view when the sheet is drawn, so a change of its line mode shows in the detail at once, with no redraw.
 - Tests: `tests/test_exploded_views.py`.
 - Reopen if: an engineer wants the lines off in a detail and on in its parent.
+
+## ADR-239: One arrowhead on every leader, and parts bent from flat bar (2026-12-23, Claude Code; continues ADR-158, ADR-218, ADR-233)
+- Context: handbuilt-cad's template 6843275e4e5d. Rule 108: every annotation leader ends in one small filled arrowhead (the owner,
+  2026-12-22: "Mostly it's the item number balloons missing it"). Rules 58, 75 to 78, 81, 83, 85: a part bent from flat bar, copper
+  C110 included, gets the sheet metal drawing.
+- Decision:
+  - Leaders: item balloons, note flags, text notes, hole, chamfer and radius callouts, problem flags and weld symbols are all drawn by
+    `canvas.leader`, whose tip is a filled arrowhead 3.0 mm long and 1.0 mm wide. The dot for a note on a face is gone. The arrowhead was
+    2.0 mm wide here by mistake; dimension lines and the grain arrow follow the corrected size. Not leaders, unchanged: section arrows,
+    explode lines, a detail's circle, the hole table's origin.
+  - Flat bar: MATERIAL prints thickness x width and metal, then `FLAT BAR` and the bar's own standard. No gauge, stock tolerance or
+    sheet-size check. The width is the blank's size along its bend lines. The grain runs along the bar.
+  - Copper C110: thickness, inside radius and K come from the model. Another copper grade is asked about, never taken for C110.
+  - Bar or sheet: a sawn blank is bar; copper, and any machined blank, shows the choice; a thickness that is no standard sheet size offers
+    "It is flat bar". Steel cut from sheet is asked nothing new. A metal with no bar standard on file prints none, and Checks says so.
+  - Cut by: sawn or machined are added and take the machined rows. The choices no longer print a tolerance beside each process: those
+    were old shop values that the block stopped using with ADR-218. "How is this part made?" also offers sawn and drilled.
+- Limits: tried on made-up parts in the cloud, not on a bar from Fusion.
+- Tests: `tests/test_leader_arrows.py`, `tests/test_sheet_metal.py`.
+- Reopen if: engineers cut parts from bar wider than the blank and want that width printed.

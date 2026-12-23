@@ -96,6 +96,8 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - Sheet metal part (ADR-158): gauge MATERIAL line, the simple tolerance block with its cut and the press brake (ADR-218), and a FLAT PATTERN sheet with ordinates,
   bend table and numbered problems. Material, thickness and cut process are asked, never assumed; a failing model is
   a marked draft or an as-modeled print, never a vault drawing.
+- Flat bar (ADR-239): MATERIAL is thickness x width and metal, then `FLAT BAR` and the bar's own standard, never its sheet one;
+  no gauge or stock tolerance. Copper takes its radius and K from the model.
 - Weldment (ADR-161, ticked by the engineer): the BOM prints as a cut list with stock, length and cut angles read from the
   model, never typed; the simple tolerance block with the weldment values (ADR-218); ISO 2553 system B weld symbols with a size letter (`z`, `a` on mm
   drawings, `s`), on a weldment drawing only; weld notes and symbol key.
@@ -110,6 +112,8 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - Every part has a BOM row with a Spark part number or at least a maker's number (Daniel 2026-12-23, ADR-227;
   `sheet2d.bomlink.numberless`). A row with neither is red in the editor, listed in Checks, and stops Save to vault.
 - A finished sub-assembly is one item and one balloon in its parent (ADR-034).
+- Every annotation leader ends in the one filled arrowhead, 3.0 x 1.0 mm, never a dot or a bare end; draw it with
+  `canvas.leader` (ADR-239, handbuilt-cad DRAWING-RULES 108).
 - Leaders end on a visible line of their own part, never cross linework where avoidable, never overlap.
 - Every leader (balloon, note flag, hole callout, text callout) snaps to an edge or vertex and stays attached to it.
   Plain text callouts may have a leader or none (ADR-099).

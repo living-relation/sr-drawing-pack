@@ -157,7 +157,7 @@ COMMAND_DOCS = {
 }
 COMMAND_DOCS.update(_REV_DOCS)
 COMMAND_DOCS['sheet_metal'] = (
-    'Sheet metal part (ADR-158). Answer a question: key material, gauge, cut or mode, and value (null clears it). '
+    'Sheet metal part (ADR-158). Answer a question: key material, stock (sheet or bar), gauge, cut or mode, and value (null clears it). '
     'notes (part or flat), note and text reword a generated note (empty drops it, null restores it); no note adds one. '
     'facts: what the Fusion model says (fusion_read). Adds or refreshes the FLAT PATTERN sheet. Returns the questions, '
     'the answers and the model problems.')

@@ -27,6 +27,12 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-23 · ADR-239 · leader arrowheads, flat bar
+- Folder: `2026-12-23-leaders-flat-bar/`
+- Input: FH-200; the SM-101 sample without its bend reliefs; a made-up copper bus bar 3 x 15 x 120 mm. Cloud, before = the code before ADR-239.
+- Result: balloons and problem flags end in the small arrowhead; the bus bar prints its size and bar standard, and its flat pattern reads
+  120.0 at the round end's real edge.
+
 ## 2026-12-23 · made-up tapped plate and tapped block · thread symbol (ADR-235)
 - Folder: `2026-12-23-tapped-symbol/` (before and after). Cloud, XQ exact, `visible` and `hidden_dashed`, third angle, size B, 2:1 and 3:1.
 - Plate with four M6 bores marked as Fusion lists them: through; blind from the top, thread 10 of 15; blind from below; through with an 8 mm
