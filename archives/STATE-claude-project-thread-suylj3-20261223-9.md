@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools
 Branch: claude/project-thread-suylj3
-Last_Verified_SHA: d9415cc
+Last_Verified_SHA: 2fb5e64
 Updated: 2026-12-23 -- Claude Code: sizes come from the model's own faces; Add size in Checks
 
 ## Current Goal
