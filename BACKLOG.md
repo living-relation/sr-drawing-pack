@@ -344,3 +344,4 @@
 - 2026-12-23 (Next, ADR-263): draw the FH-200 and AOI parts with the new drafting checks and read every line in Checks; only made-up parts were drawn so far.
 - 2026-12-23 (Later, ADR-266): press-in parts are metric only (inch PEM sizes are not in SR Fastener's catalog), and one part number per hole size.
 - 2026-12-23 (Later, sweep of the AOI parts): the network jack (RJ45, a bought part with a broken face in its file) stops the drawing with an error when it is drawn alone; 139 other parts of the AOI and the fuel hanger draw. Found before ADR-266, in the view engine's hidden-line step.
+- 2026-12-23 (Next, ADR-268): in work Fusion, a bent part with no flat pattern gets its flat pattern sheet, and one with a flat pattern gets no "is not what the bent model gives" warning.

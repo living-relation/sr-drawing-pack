@@ -1896,7 +1896,8 @@ function sheetMetal() {
       esc(a.text) + ' <button type="button" data-sm-back="' + i + '">Take back</button></li>';
   }).join('');
   $('sm-problems').innerHTML = smProblems(s.problems) +
-    (s.flat ? '' : '<li>No flat pattern in the model. In Fusion choose Create Flat Pattern, save, and click SR Drawing again.</li>');
+    (s.flat ? '' : '<li>' + (s.no_flat ? 'The bent model cannot be laid flat: ' + esc(s.no_flat) + '.' : 'No flat pattern in the model.') +
+      ' In Fusion choose Create Flat Pattern, save, and click SR Drawing again.</li>');
   $('sm-ask').hidden = !s.open;
   if (!$('sm-notes').contains(document.activeElement)) smNotes(s.notes);
   var mark = scene.file.path + '|' + s.open + '|' + s.problems.join('|');

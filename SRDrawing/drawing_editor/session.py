@@ -222,15 +222,21 @@ class Session(object):
         """The sheet metal facts of the Fusion read beside this drawing, when they are this part's (ADR-158): a changed
         model redraws the flat pattern sheet and asks again what to do about a model that fails the checks."""
         from sheet2d.drawingfile import as_saved
-        from sheet2d.sheetmetal import data_of
+        from sheet2d.sheetmetal import data_of, needs_unfolding
         if not self.model_read or not self._own_read():
             return False
         with open(os.path.join(self.model_read, 'occurrences.json'), encoding='utf-8') as handle:
             facts = json.load(handle).get('sheet_metal')
         old = data_of(self.doc.get('properties'))
-        if not facts or old is None or as_saved(old['facts']) == as_saved(facts):
+        same = not facts or old is None or as_saved(old['facts']) == as_saved(facts)
+        if same and not (facts and self.step and needs_unfolding(self.doc.get('properties'))):
             return False
-        self.doc = execute(self.doc, 'sheet_metal', {'facts': facts})['document']
+        try:
+            self.doc = execute(self.doc, 'sheet_metal', {'facts': facts, 'step': self.step})['document']
+        except ImportError:     # no OCP to unfold the model with
+            if same:
+                return False
+            self.doc = execute(self.doc, 'sheet_metal', {'facts': facts})['document']
         self.dirty = True
         if self.sheet_id not in [sh['id'] for sh in self.doc['sheets']]:
             self.sheet_id = self.doc['sheets'][0]['id']      # the model lost its flat pattern: its sheet went

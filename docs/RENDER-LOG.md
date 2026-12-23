@@ -3,6 +3,11 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-23 · ADR-268 · the blank worked out from the bent model
+- Folder: `2026-12-23-unfolded-blank/`: `flat-from-model.png` (a made-up tray: a flange down, a notched one up, a slanted one at 60 degrees).
+- Result: outline, three holes, three bend lines and the bend table are right against sizes worked out by hand; the too short relief is flagged. Cloud,
+  not tried in Fusion.
+
 ## 2026-12-23 · ADR-266 · press-in parts and a slanted bend line
 - Folder: `2026-12-23-press-in-parts/`: `before-after.png`, `editor.png` (the SM-101 sample with 5.41 holes and a made-up slanted bend).
 - Result: the M4 clinch nut's holes carry the maker's tolerance and H1, the table lists it, both ends of the slanted bend line are placed. Browser

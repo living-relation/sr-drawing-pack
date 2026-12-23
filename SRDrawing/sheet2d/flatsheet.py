@@ -3,8 +3,8 @@
 One view of the blank as the model's flat pattern gives it, plus `flat_item` elements that are worked out from the
 model and the engineer's answers at every render (nothing here is stored text):
 
-    marks    title, ordinates from the blank's bottom-left 0,0, bend tags, callouts, numbered problem boxes
-    tables   bend table, hole table (more than MAX_CALLED_OUT holes; they then leave the ordinates), rolling
+    marks    title, ordinates from the blank's bottom-left 0,0 (a slanted bend line by both ends), bend tags, callouts, numbered problem boxes
+    tables   bend table, clinch hardware table (rule 86b), hole table (more than MAX_CALLED_OUT holes; they then leave the ordinates), rolling
              direction arrow, and a draft's numbered problems (rule 99), stacked down the right side
     notes    flat pattern notes
 
@@ -66,7 +66,7 @@ def ensure_geometry(doc):
     st = SM.state(doc.properties)
     if st['blank'] is None:
         return
-    key = 'flat:' + hashlib.sha1(json.dumps(st['facts']['flat'], sort_keys=True).encode('utf-8')).hexdigest()[:16]
+    key = 'flat:' + hashlib.sha1(json.dumps(st['flat'], sort_keys=True).encode('utf-8')).hexdigest()[:16]
     if view_geometry(key) is None:
         register_view_geometry(key, {'lines': _lines(st), 'name': 'flat',
                                      'extent': (0.0, st['blank']['w'], 0.0, st['blank']['h'])})
@@ -224,8 +224,9 @@ def _radius_notes(st):
                            'INSIDE' if inside else 'OUTSIDE'), ps) for (inside, r), ps in sorted(found.items())]
 
 
-def _callouts(st, place, occupied, bounds):
-    """[(line, tip, (x, y))]: one leader note per hole size, slot size and corner radius, on free paper."""
+def _callouts(st, place, occupied, bounds, apart=True):
+    """[(line, tip, (x, y))]: one leader note per hole size, slot size and corner radius, on free paper. apart: a note also stays
+    off the leaders placed before it (rule 13a); a drawing from before ADR-266 keeps its look till its next issue."""
     from .anchors import to_sheet
     from .autodims import _text_box, place_text
     jobs = []
@@ -252,6 +253,13 @@ def _callouts(st, place, occupied, bounds):
         L = max(math.hypot(x - tip[0], y - tip[1]), 1e-9)       # the arrow meets the rim, pointing at the centre
         tip = (tip[0] + (x - tip[0]) / L * r, tip[1] + (y - tip[1]) / L * r)
         placed.append((text, tip, (x, y)))
+        if apart:
+            a, b, c, d = occupied[-1]       # in level strips: a leader through the words costs several lines, not one
+            occupied += [(a, b + (d - b) * i / 5, c, b + (d - b) * (i + 1) / 5) for i in range(5)]
+            n = max(1, int(L / 3.0))
+            spots = [(tip[0] + (x - tip[0]) * i / n, tip[1] + (y - tip[1]) * i / n) for i in range(n + 1)]
+            occupied += [(min(p[0], q[0]) - EDGE, min(p[1], q[1]) - EDGE, max(p[0], q[0]) + EDGE, max(p[1], q[1]) + EDGE)
+                         for p, q in zip(spots, spots[1:])]
     return placed
 
 
@@ -331,12 +339,15 @@ def _marks(sh, doc, sheet, st, place):
             for n, c in enumerate(cs, 1):
                 p = to_sheet(place, *c)
                 sh.txt(p[0] + 1.6, p[1] + 1.6, '%s%d' % (letter, n), h=2.0, ha='left', va='bottom')
-    key = (st['key'], round(place['cx'], 3), round(place['cy'], 3), round(s, 6))
+    key = (st['key'], st['bend_ends'], round(place['cx'], 3), round(place['cy'], 3), round(s, 6))
     if key not in _PLACED:
         _PLACED.clear()
         occupied = [(x0, y0 - below, x1, y0), (x0 - left, y0, x0, y1), (x0, y1, x1, top + 10.0),
                     (x1, y0, x1 + right, y1)] + tags + _line_boxes(st, place)
-        _PLACED[key] = _callouts(st, place, occupied, (12.0, 64.0, TABLE_X - 3.0, 266.0))
+        if st['bend_ends']:         # the title's own strips: a leader through it costs more than one box (rule 13a, ADR-267)
+            half = text_width_mm('FLAT PATTERN', 3.8, True) / 2 + 1.0
+            occupied += [((x0 + x1) / 2 - half, top + 5.0 + i, (x0 + x1) / 2 + half, top + 6.0 + i) for i in range(5)]
+        _PLACED[key] = _callouts(st, place, occupied, (12.0, 64.0, TABLE_X - 3.0, 266.0), st['bend_ends'])
     for text, tip, (x, y) in _PLACED[key]:
         draw_hole_callout(sh, {'x': x, 'y': y, 'ax': tip[0], 'ay': tip[1]}, [text])
 
@@ -384,12 +395,13 @@ def draw_table(sh, x0, ytop, cols, header, rows, title=None, h=2.2):
 
 
 def bend_rows(st):
-    u, r, k, t = st['units'], st['radius'], st['k'], st['t_mm']
+    u, k, t = st['units'], st['k'], st['t_mm']
     out = []
     if SM.mixed_radii(st):
         return [[b['id'], b['dir'], '%g\u00b0' % round(b['angle'], 1), 'SEE MODEL', ('%.2f' % k).lstrip('0'), '-', '-']
                 for b in st['bends']]
     for b in st['bends']:
+        r = SM.bend_radius(st, b)
         ded = G.bend_deduction(b['angle'], r, t, k)
         out.append([b['id'], b['dir'], '%g\u00b0' % round(b['angle'], 1), 'R' + num(r, u), ('%.2f' % k).lstrip('0'),
                     num(G.bend_allowance(b['angle'], r, t, k), u), '-' if ded is None else num(ded, u)])

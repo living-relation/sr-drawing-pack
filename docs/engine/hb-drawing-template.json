@@ -1,5 +1,5 @@
 {
-  "template_id": "d3399987f003",
+  "template_id": "feccabf6836b",
   "matched": "2026-12-23",
   "copy": "SRDrawing",
   "kept_differences": [
@@ -11,8 +11,8 @@
     "Rule 43 (ADR-233): no separate personal-project mark; a name in the Customer field takes the Spark logo off every sheet",
     "Rule 75 (ADR-239): a bar's width is always read from the flat pattern; SR Drawing does not ask for a bar wider than its blank",
     "Rule 43 (ADR-194): a MATERIAL that would print under 1.75 mm on two lines leaves off its bracketed part",
-    "Rule 86a (ADR-266): the blank is Fusion's own flat pattern, never unfolded by our engine; a model with none is asked for it and cannot be released",
-    "Rule 86b (ADR-266): press-in parts are picked from SR Fastener's PEM numbers instead of typed in, one part number per hole size; the table's DESCRIPTION leaves off the metal, which the part number gives",
-    "Rule 54 (ADR-160): the count goes first, '2X R5.0 INSIDE', as on every other callout here"
+    "Rule 86b (ADR-266): press-in parts are picked from SR Fastener's PEM numbers instead of typed in, so metric only, and one part number per hole size; the table's DESCRIPTION leaves off the metal, which the part number gives",
+    "Rule 54 (ADR-160): the count goes first, '2X R5.0 INSIDE', as on every other callout here",
+    "Rule 86a (ADR-268): no DXF is made from the unfolded blank; the cut file is only Fusion's own export"
   ]
 }

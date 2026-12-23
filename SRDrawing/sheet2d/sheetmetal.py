@@ -10,6 +10,8 @@ The drawing keeps this in properties['sheet_metal']:
     notes    what the engineer typed over or added to the generated notes
     bend_ends a slanted bend line has both its ends placed; absent: a drawing from before ADR-266, as it was issued
     hardware the press-in parts the engineer picked, with the maker's numbers (sheet2d.pressin, rule 86b)
+    unfolded the blank worked out from the bent model itself (vieweng.unfold, ADR-268): {'flat', 'radii', 'warnings'} or
+             {'error'}; it is drawn when Fusion has no flat pattern, and compared with Fusion's when it has one
     accepted the shape limits the engineer accepted by name (rule 99): [{'check', 'where', 'by', 'date', 'reason'}]
 
 Everything printed (MATERIAL, the tolerance block, notes, the bend table, the numbered problems) is worked out from
@@ -63,18 +65,19 @@ def state(props):
     if key not in _CACHE:
         if len(_CACHE) > 16:
             _CACHE.clear()
-        _CACHE[key] = dict(_resolve(d['facts'], d.get('answers') or {}, units, d.get('accepted') or [],
-                                    d.get('hardware') or []), key=key, bend_ends=bool(d.get('bend_ends')))
+        _CACHE[key] = dict(_resolve(d, units), key=key, bend_ends=bool(d.get('bend_ends')))
     return _CACHE[key]
 
 
-def _resolve(facts, answers, units, accepted=(), hardware=()):
+def _resolve(d, units):
+    facts, answers, own = d['facts'], d.get('answers') or {}, d.get('unfolded') or {}
+    accepted, hardware = d.get('accepted') or [], d.get('hardware') or []
     t_mm = float(facts['thickness'])
     guess = G.material_from_name(facts.get('material'), facts.get('rule'))
     material = answers.get('material') if answers.get('material') in G.MATERIALS else guess
     questions = [_material_question(facts, answers, guess)] if guess is None or answers.get('material') else []
     cut = answers.get('cut') if answers.get('cut') in G.CUT_PROCESSES else None
-    flat = facts.get('flat')
+    flat = facts.get('flat') or own.get('flat')
     bends, blank = placed_flat(flat) if flat else ([], None)
     row, hits = None, []
     stock = _stock(answers, material, cut)
@@ -105,7 +108,8 @@ def _resolve(facts, answers, units, accepted=(), hardware=()):
     k = float(facts['k']) if facts.get('k') else (row and row['k'] or 0.4)
     st = {'facts': facts, 'answers': answers, 'material': material, 'row': row, 't_mm': t_mm, 'cut': cut, 'k': k,
           'radius': radius if radius is not None else (row and row['ri_mm'] or 0.0), 'bends': bends, 'blank': blank,
-          'questions': questions, 'mode': None, 'units': units, 'hardware': P.rows(hardware, blank)}
+          'questions': questions, 'mode': None, 'units': units, 'flat': flat, 'unfolded': own,
+          'from_model': bool(own.get('flat')) and not facts.get('flat'), 'hardware': P.rows(hardware, blank)}
     st['problems'], st['accepted'], st['lost'] = _split_accepted(
         model_problems(st, units) + P.problems(st, _edge_dist) if row and blank else model_problems(st, units) if row else [], accepted)
     if st['problems']:
@@ -218,7 +222,7 @@ def set_facts(doc, facts):
     if d is not None and d['facts'] == facts:
         return False
     answers = {k: v for k, v in ((d or {}).get('answers') or {}).items() if k != 'mode'}
-    doc.properties[KEY] = dict(d or {}, facts=facts, answers=answers)
+    doc.properties[KEY] = dict({k: v for k, v in (d or {}).items() if k != 'unfolded'}, facts=facts, answers=answers)
     return True
 
 
@@ -228,6 +232,20 @@ def set_hardware(doc, args):
     if d is None:
         raise ValueError('this drawing is not a sheet metal part')
     doc.properties[KEY] = dict(d, hardware=P.pick(state(doc.properties), d.get('hardware'), args))
+
+
+def set_unfolded(doc, got):
+    """Keep what `vieweng.unfold.unfold_step` made of the bent model."""
+    d = data_of(doc.properties)
+    if d is not None and got:
+        doc.properties[KEY] = dict(d, unfolded=got)
+
+
+def needs_unfolding(props):
+    """True for a sheet metal part whose bent model was not unfolded yet (a drawing from before ADR-268, or a new model) and
+    that has no flat pattern to draw."""
+    d = data_of(props)
+    return d is not None and not d['facts'].get('flat') and not d.get('unfolded')
 
 
 def accept(doc, args):
@@ -298,8 +316,10 @@ def release_problems(props):
     if st['open'] and st['open'] != 'mode':
         return ['answer the sheet metal questions first (%s): on the Sheet tab, click Answer the open question' % ', '.join(
             ASKED[q['key']] for q in st['questions'] if not q['answer'] and q['key'] != 'mode')]
-    if not st['facts'].get('flat'):
-        return ['the model has no flat pattern; in Fusion use Create Flat Pattern, save, and click SR Drawing again']
+    if not st['flat']:
+        why = st['unfolded'].get('error')
+        return ['%s; in Fusion use Create Flat Pattern, save, and click SR Drawing again' % (
+            'the bent model cannot be laid flat (%s)' % why if why else 'the model has no flat pattern')]
     if st['problems']:
         return ['the model fails %d sheet metal check(s) and this is %s; fix the model and click SR Drawing again, or accept each one as designed' % (
             len(st['problems']), 'an as-modeled drawing' if st['mode'] == 'override' else 'a draft')]
@@ -317,7 +337,7 @@ def summary(props):
             'accepted': [{'text': accepted_text(p, st['units']), 'reason': p['reason'], 'check': _check(p),
                           'where': list(p['where']), 'lost': False} for p in st['accepted']] +
                         [dict(a, text='%s. ACCEPTED %s %s' % (a['check'], a['by'], a['date']), lost=True) for a in st['lost']],
-            'flat': bool(st['blank']), 'hardware': P.choices(st),
+            'flat': bool(st['blank']), 'no_flat': st['unfolded'].get('error') or '', 'hardware': P.choices(st),
             'release': release_problems(props), 'notes': {w: note_rows(props, w) for w in ('part', 'flat')}}
 
 
@@ -342,6 +362,10 @@ def warnings(props):
         out.append('sheet metal: a bend line is not square to the blank; dimension it by hand')
     out += ['sheet metal: %s is made for sheet no harder than HRB %g, and stainless 304 may be harder: check the sheet' % (r['pn'], r['max_hrb'])
             for r in P.too_hard(st)]
+    if st['from_model']:
+        out += ['sheet metal: ' + w for w in st['unfolded'].get('warnings') or []]
+    out += ['sheet metal: the flat pattern in Fusion is not what the bent model gives: %s; update or delete the flat pattern' % w
+            for w in differences(st)]
     return out
 
 
@@ -373,16 +397,24 @@ def stamp(props):
 
 def mixed_radii(st):
     """The inside radii when the bends use more than one: the flat pattern does not say which bend has which."""
+    if st['bends'] and all(b.get('r') is not None for b in st['bends']):
+        return []           # unfolded from the model: each bend has its own
     radii = st['facts'].get('radii') or []
     return radii if len(radii) > 1 else []
+
+
+def bend_radius(st, b):
+    return st['radius'] if b.get('r') is None else b['r']
 
 
 def bend_note(st):
     angs = sorted({round(b['angle'], 1) for b in st['bends']})
     if mixed_radii(st):
         r = 'INSIDE RADII %s PER MODEL.' % ', '.join('R' + num(x, st['units']) for x in mixed_radii(st))
+    elif len({num(bend_radius(st, b), st['units']) for b in st['bends']}) > 1:
+        r = 'INSIDE RADII PER BEND TABLE.'
     else:
-        r = 'R%s INSIDE UNLESS NOTED.' % num(st['radius'], st['units'])
+        r = 'R%s INSIDE UNLESS NOTED.' % num(bend_radius(st, st['bends'][0]) if st['bends'] else st['radius'], st['units'])
     if len(angs) == 1:
         return 'ALL BENDS %g\u00b0, %s' % (angs[0], r)
     return 'BEND ANGLES PER BEND TABLE. ALL BENDS %s' % r
@@ -553,7 +585,7 @@ def placed_flat(flat):
         p, q = sorted((b['p0'], b['p1']))
         bends.append({'id': 'B%d' % i, 'p0': p, 'p1': q, 'dir': 'UP' if b.get('up') else 'DOWN',
                       'angle': float(b['angle']), 'length': math.hypot(q[0] - p[0], q[1] - p[1]), 'skew': _skew(b),
-                      'upright': _upright(b)})
+                      'upright': _upright(b), 'r': b.get('r')})
     return bends, {'w': w, 'h': h, 'outer': outer, 'cutouts': loops, 'poly': loop_points(outer), 'holes': holes,
                    'slots': slots, 'openings': openings}
 
@@ -627,7 +659,7 @@ def _reach(poly, p, d):
 
 def model_problems(st, units):
     """[{'what', 'where' (flat x, y mm, or None), 'value', 'min', ...}] with lengths in model mm."""
-    row, blank, bends, r, t = st['row'], st['blank'], st['bends'], st['radius'], st['t_mm']
+    row, blank, bends, t = st['row'], st['blank'], st['bends'], st['t_mm']
     out = []
     bad = [b for b in bends if not 0 < b['angle'] <= 180]
     out += [dict(what='bend %s angle %g\u00b0 is not 0 to 180\u00b0' % (b['id'], b['angle']), where=None) for b in bad]
@@ -645,6 +677,7 @@ def model_problems(st, units):
             out.append(dict(what='hole too close to the %s' % (
                 'inside corner of a slit or notch' if _inside_corner(poly, h['c']) else 'edge'), where=h['c'], value=e, min=edge_min))
     for b in bends:
+        r = bend_radius(st, b)
         ba = G.bend_allowance(b['angle'], r, t, st['k'])
         p0, p1 = b['p0'], b['p1']
         L = max(b['length'], 1e-9)
@@ -657,8 +690,9 @@ def model_problems(st, units):
         # the shortest flat length beside the bend, sampled along it, is the flange (handbuilt samples the middle)
         lens = []
         for s in (1, -1):
-            lens.append(min(_reach(poly, (p0[0] + d[0] * L * q, p0[1] + d[1] * L * q), (n[0] * s, n[1] * s))
-                            for q in (.25, .5, .75)))
+            on = [(p0[0] + d[0] * L * q, p0[1] + d[1] * L * q) for q in (.25, .5, .75)]
+            on = [p for p in on if _inside(poly, p)] or on          # a notch can cut the bend line itself
+            lens.append(min(_reach(poly, p, (n[0] * s, n[1] * s)) for p in on))
         flange = min(lens) - ba / 2 + r + t
         mid = ((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2)
         if flange < row['min_flange_mm'] - 1e-6:
@@ -766,3 +800,32 @@ def problem_text(p, units, accepted=False):
     if p.get('min') is None:
         return text
     return '%s: %s (MIN %s)' % (text, num(p['value'], units), num(p['min'], units))
+
+
+# ---------------------------------------------------------------- the bent model against Fusion's flat pattern (rule 86a)
+def differences(st):
+    """What Fusion's flat pattern and the unfolded model do not have in common: [] when they agree or one is missing."""
+    own = st['unfolded'].get('flat')
+    if not own or st['from_model'] or not st['blank']:
+        return []
+    u, mine, (bends, blank) = st['units'], st['blank'], placed_flat(own)
+    out = []
+    if max(abs(mine['w'] - blank['w']), abs(mine['h'] - blank['h'])) > .1:
+        out.append('its blank is %s x %s, the model gives %s x %s' % tuple(num(v, u) for v in (mine['w'], mine['h'], blank['w'], blank['h'])))
+    if len(mine['cutouts']) != len(blank['cutouts']):
+        out.append('it has %d cutouts, the model has %d' % (len(mine['cutouts']), len(blank['cutouts'])))
+    elif not out and abs(_cut_area(mine) - _cut_area(blank)) > .002 * _cut_area(blank):
+        out.append('the outline or a hole size is not the same')
+
+    def count(rows, turned=False):
+        return sorted((round(b['angle'], 1), (b['dir'] == 'UP') != turned) for b in rows)
+    if count(st['bends']) not in (count(bends), count(bends, True)):        # Fusion may look at the other face of the sheet
+        out.append('its bends are %s, the model has %s' % tuple(
+            ', '.join('%g\u00b0' % a for a, _up in count(rows)) or 'none' for rows in (st['bends'], bends)))
+    return out
+
+
+def _cut_area(blank):
+    def area(p):
+        return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(p, p[1:] + p[:1]))) / 2
+    return area(blank['poly']) - sum(area(loop_points(lp)) for lp in blank['cutouts'])
