@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: b17c90d
-Updated: 2026-12-23 -- Claude Code: made or bought is read from the part number alone, the hidden per-part mark is gone and every save lists the parts counted as purchased (ADR-228, stand-in tests only); before: no part without a number (ADR-226)
+Updated: 2026-12-23 -- Claude Code: made or bought is read from the part number alone and every save lists the parts counted as purchased (ADR-228); no part without a number (ADR-226); before: release check in work Fusion, first exploded view kept on a new assembly drawing
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),

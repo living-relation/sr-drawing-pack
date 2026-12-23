@@ -27,6 +27,23 @@ fields from file properties and the signed-in user's initials.
 
 ---
 
+## 2026-12-22 · scratch part and frame · release check of the integration branch in work Fusion
+- Folder: `2026-12-23-hb-0105/`
+- Input: a scratch printed mount (one body, inches) and a scratch frame (6 different pieces, 14 solids, inches), built
+  and saved in the hub's Personal folder by script. Machine: work PC, Fusion, the whole integration branch (with
+  ADR-221 to ADR-223) run in place of the released add-in, test server. The click was started by script (the add-in's
+  own start step); the names window was answered by its buttons; the editor was read through its own page calls.
+- Result, part: sign-in, part number taken, names window, editor up in 30 s; two sheets (views, Dimensions); block
+  tolerance .2 / .03 / .020 (MJF); Checks says how it is made is not confirmed; saved; a second click and a click
+  after a model change reopen the same drawing.
+- Result, frame: the names window waits for a material per piece, so `Not now` made a draft: three views with overall
+  sizes, six balloons, the parts list on the title block, block tolerance .1 / .01 / .008. Save to vault lists what
+  stops it (pieces inside the file, file names, no material). **Found:** no exploded view sheet came. Cause: the DATE
+  box is filled after the wish for the first exploded view is set, and that command dropped the wish (since ADR-209).
+  Fixed here: the wish is a kept drawing option.
+- Not tried: Save to vault, the weldment switch, a material picked in the names window.
+- Pictures: `fusion-release-check-assembly.jpg`
+
 ## 2026-12-23 · FH-201 · handbuilt-cad 0108 tolerance block (ADR-222)
 - Folder: `2026-12-23-hb-0105/`
 - Input: FH-201 (part, CNC MILLED) STEP file, once in mm and once in inches. Machine: cloud container, PDF from the
