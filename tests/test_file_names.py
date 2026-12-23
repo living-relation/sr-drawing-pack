@@ -174,3 +174,11 @@ def test_a_number_fusion_dropped_comes_back_from_the_name():
     assert with_name_fields([other])[0]['part_number'] == 'PRT-0050' and lost_numbers([other]) == {}
     bought = dict(rail, name='Rail', part_number='LONG RAIL')
     assert classify(with_name_fields([bought])[0])['source'] == 'bought'
+
+
+def test_the_name_asked_for_has_the_number_kind_of_the_part():
+    def asked(**kw):
+        return [p['problem'] for p in preflight.check([_rec('FRAME', desc='FRAME', **kw)]) if p['problem'].startswith('file name must')]
+    assert asked(is_root=True, has_children=True) == ['file name must be "ASY-#### FRAME"']
+    assert asked(has_children=True) == ['file name must be "SUB-#### FRAME"']
+    assert asked() == ['file name must be "PRT-#### FRAME"']

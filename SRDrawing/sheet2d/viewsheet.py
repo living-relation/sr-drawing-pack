@@ -197,6 +197,10 @@ def thin_small_features(lines, scale, min_mm=MIN_LINE_MM, small_mm=SMALL_FEATURE
             size = max(g[2] - g[0], g[3] - g[1])
             if size > small:
                 continue
+            solid = [boxes[i] for i in members if lines[i].get('style') != 'thr']
+            if solid:       # a tapped hole's thin arc lies outside its bore: the bore is the outline, not the arc
+                g = (min(b[0] for b in solid), min(b[1] for b in solid),
+                     max(b[2] for b in solid), max(b[3] for b in solid))
             edge = 0.03 * size
             for i in members:
                 b = boxes[i]

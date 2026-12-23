@@ -158,6 +158,48 @@ def test_small_feature_keeps_only_its_outline():
     assert stub not in kept and dropped == 1
 
 
+def test_a_small_tapped_hole_prints_its_bore_and_center_mark():
+    """At 1:4 an M6 hole is under 3 mm on paper: its thin thread arc lies outside the bore and took the bore's place."""
+    from sheet2d.viewsheet import center_marks
+    plate = {'kind': 'poly', 'pts': [(-50, -50), (50, -50)], 'style': 'vis'}
+    bore = {'kind': 'circle', 'c': [0.0, 0.0], 'r': 2.517, 'style': 'vis', 'thread': 0, 'thread_part': 'rim'}
+    arc = {'kind': 'poly', 'pts': _ring(0, 0, 3.07)['pts'][:19], 'style': 'thr', 'thread': 0, 'thread_part': 'arc'}
+    socket = _ring(0, 0, 1.0)
+    for scale in (1.0, 0.5, 0.4, 1.0 / 3.0, 0.25):
+        kept, _dropped = thin_small_features([bore, arc, plate], scale)
+        assert bore in kept and arc in kept, scale
+        assert [m[0] for m in center_marks(kept, scale)] == [(0.0, 0.0)], scale
+    # a screw's end keeps its outline only: the thread's thin arc lies inside it
+    crest = dict(bore, r=3.07, thread_part=None)
+    root = dict(arc, pts=_ring(0, 0, 2.517)['pts'][:19])
+    kept, dropped = thin_small_features([crest, root, socket, plate], 0.25)
+    assert kept == [crest, plate] and dropped == 2
+
+
+def test_the_drawn_sheet_has_the_small_tapped_hole_whole():
+    """The same hole on the drawn sheet at 1:4, not only in the view's lines (the trial drawing from work Fusion)."""
+    from sheet2d.viewsheet import draw_view_lines
+    circles, polys = [], []
+
+    class Recorder:
+        def __getattr__(self, _name):
+            return lambda *a, **k: None
+
+        def circle(self, c, r, style, n=None):
+            circles.append((round(c[0], 3), round(c[1], 3), round(r, 3), style))
+
+        def pl(self, pts, style=None):
+            polys.append(style)
+
+    lines = [{'kind': 'poly', 'pts': [(0, 0), (100, 0), (100, 50), (0, 50), (0, 0)], 'style': 'vis'},
+             {'kind': 'circle', 'c': [75.0, 12.0], 'r': 2.517, 'style': 'vis', 'thread_part': 'rim'},
+             {'kind': 'poly', 'pts': _ring(75, 12, 3.07)['pts'][:19], 'style': 'thr', 'thread_part': 'arc'}]
+    geom = {'lines': lines, 'extent': (0.0, 100.0, 0.0, 50.0), 'name': 'top', 'px_per_model_mm': 10.0}
+    draw_view_lines(Recorder(), {'type': 'view', 'x': 0, 'y': 0, 'w': 50, 'h': 30}, geom, 0.25)
+    assert (31.25, 11.75, 0.629, 'vis') in circles, circles
+    assert 'thr' in polys
+
+
 def test_hardware_names():
     for name in ('SBH-M3-0.5 x 8', 'NHX-M3-0.5 18-8 SS', 'WSL-M2 x 4.4 18-8 SS',
                  'SO-M3-6ZI, Self-Clinching Thru-Thread Standoff M3x0.5 x 6mm, Steel Zinc, PEM',

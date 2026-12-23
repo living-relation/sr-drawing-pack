@@ -3,6 +3,12 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-23 · a small tapped hole keeps its circle on paper
+- Folder: `2026-12-23-fusion-check/`: `small-tapped-hole-before-after.png` (test plate in an assembly, sheet at 1:3, 3D view at 1:2.5).
+- Fault seen on the trial assembly from work Fusion at 1:4. Its saved view had the whole circle; the print step that keeps only the
+  outline of features under 3 mm took the thin thread arc as the outline and dropped the bore, and the center mark with it.
+- Result: the bore and its center mark print at every scale tried (1:1 to 1:4). Drawn here (cloud), not yet looked at in Fusion.
+
 ## 2026-12-23 · ADR-245 · the thread test plate from work Fusion
 - Folder: `2026-12-23-fusion-check/`: `plate-sections-before.png`, `plate-sections-after.png` (A-A through the 8 mm threads, B-B misses every
   hole), `plate-notes-before.png`, `plate-notes-after.png`. Same plate built here (cloud, exact lines), the thread sides given as Fusion
