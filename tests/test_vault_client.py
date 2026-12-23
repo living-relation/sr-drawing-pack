@@ -92,6 +92,8 @@ class _Vault(BaseHTTPRequestHandler):
         url = urllib.parse.urlsplit(self.path)
         q = dict(urllib.parse.parse_qsl(url.query))
         S.calls.append((url.path, q))
+        if url.path == '/spark_cad_files/healthz' and S.own_files:       # ADR-230: asked without a sign-in
+            return self._send(200, S.own_files)
         user = self._user()
         if user is None:
             return
@@ -104,7 +106,7 @@ class _Vault(BaseHTTPRequestHandler):
             role = LEVELS.get(user)
             return self._send(200, [{'role': role}] if role else [])
         path = q.get('path') or ''
-        raw = S.stored_bytes.get(path[4:]) if url.path == '/spark_pdm_files/download' and path.startswith('cad/') else None
+        raw = S.stored_bytes.get(path[4:]) if url.path == S.files + '/download' and path.startswith('cad/') else None
         if raw is None:
             return self._send(404, {'error': 'File not found'})
         self.send_response(200)
@@ -142,7 +144,9 @@ class _Vault(BaseHTTPRequestHandler):
         if url.path == '/auth/v1/logout':
             S.tokens.pop((self.headers.get('Authorization') or '')[7:], None)
             return self._send(204)
-        if url.path == '/spark_pdm_files/upload':
+        if url.path in ('/spark_pdm_files/upload', '/spark_cad_files/upload') and url.path != S.files + '/upload':
+            return self._send(400, {'error': 'Invalid path'})            # the other copy refuses sparkCAD's paths
+        if url.path == S.files + '/upload':
             if q.get('prefix') != 'cad' or q.get('path') not in S.pending:
                 return self._send(400, {'error': 'Invalid path'})
             S.stored_bytes[q['path']] = raw
@@ -261,6 +265,7 @@ def server():
     S.opened, S.keeps = set(), True
     S.missing = set()
     S.engine = None                                   # None: the server has no scad_engine_release() yet
+    S.files, S.own_files = '/spark_pdm_files', None    # ADR-230: where sparkCAD's files live; the own copy's health answer
     srv = HTTPServer(('127.0.0.1', 0), _Vault)
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()
@@ -630,6 +635,67 @@ def test_download_writes_the_stored_bytes(server, tmp_path):
     assert ('/spark_pdm_files/download', {'path': 'cad/makers/a/PRT-0001.step'}) in S.calls
     v.download('cad/makers/a/PRT-0001.step', dest)                         # an already prefixed path is kept
     assert S.calls[-1] == ('/spark_pdm_files/download', {'path': 'cad/makers/a/PRT-0001.step'})
+
+
+def _own_copy():
+    S.files, S.own_files = '/spark_cad_files', {'ok': True, 'scope': 'cad'}
+
+
+def test_sparkcads_own_file_service_is_used_when_the_server_has_one(server, tmp_path):
+    """ADR-230: uploads and downloads go to sparkCAD's own copy, asked once; the shared copy refuses them there."""
+    _own_copy()
+    v = _login(server)
+    S.issued['PRT-0001'] = 'PRT'
+    v.upload(*_package(tmp_path / 'PRT-0001', 'PRT-0001'))
+    stored = sorted(S.stored_bytes)
+    assert stored and v.files_path == '/spark_cad_files'
+    dest = str(tmp_path / 'back.bin')
+    v.download(stored[0], dest)
+    paths = [c[0] for c in S.calls]
+    assert paths.count('/spark_cad_files/healthz') == 1
+    assert '/spark_cad_files/upload' in paths and paths[-1] == '/spark_cad_files/download'
+    assert not [x for x in paths if x.startswith('/spark_pdm_files')]
+
+
+@pytest.mark.parametrize('answer', [None, {'ok': True}, {'ok': True, 'scope': 'all'}, {'ok': True, 'scope': 'pdm'},
+                                    {'ok': False, 'scope': 'cad'}, ['cad']])
+def test_without_an_own_copy_the_shared_file_service_is_used(server, tmp_path, answer):
+    """ADR-230: only an answer that names the sparkCAD copy switches the address."""
+    S.own_files = answer
+    v = _login(server)
+    S.stored_bytes['makers/a/PRT-0001.step'] = b'STEP bytes'
+    v.download('makers/a/PRT-0001.step', str(tmp_path / 'a.step'))
+    v.download('makers/a/PRT-0001.step', str(tmp_path / 'b.step'))
+    paths = [c[0] for c in S.calls]
+    assert paths.count('/spark_cad_files/healthz') == 1 and paths[-1] == '/spark_pdm_files/download'
+    assert v.files_path == '/spark_pdm_files'
+
+
+def test_the_own_copy_is_asked_for_again_after_a_minute(server, tmp_path, monkeypatch):
+    """ADR-230: a server switched while Fusion is open is picked up without a restart."""
+    clock = [1000.0]
+    monkeypatch.setattr(vc.time, 'monotonic', lambda: clock[0])
+    v = _login(server)
+    S.stored_bytes['makers/a/PRT-0001.step'] = b'STEP bytes'
+    v.download('makers/a/PRT-0001.step', str(tmp_path / 'a.step'))
+    _own_copy()
+    clock[0] += 30
+    with pytest.raises(vc.VaultRefused):                                 # the old address no longer serves it
+        v.download('makers/a/PRT-0001.step', str(tmp_path / 'b.step'))
+    clock[0] += 31
+    v.download('makers/a/PRT-0001.step', str(tmp_path / 'c.step'))
+    assert S.calls[-1][0] == '/spark_cad_files/download'
+
+
+def test_an_address_written_in_the_settings_is_used_without_asking(server, tmp_path):
+    _own_copy()
+    S.files = '/my_files'
+    v = vc.from_settings({'mode': 'http', 'url': server, 'api_key': KEY, 'files_path': 'my_files/'})
+    v.login('dan@spark.test', 'pw')
+    S.stored_bytes['makers/a/PRT-0001.step'] = b'STEP bytes'
+    v.download('makers/a/PRT-0001.step', str(tmp_path / 'a.step'))
+    paths = [c[0] for c in S.calls]
+    assert '/spark_cad_files/healthz' not in paths and paths[-1] == '/my_files/download'
 
 
 def test_a_file_the_vault_does_not_send_is_named_and_nothing_is_left(server, tmp_path):
