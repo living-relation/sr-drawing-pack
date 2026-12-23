@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <title>sparkCAD</title>
 <!-- The "Work in sparkCAD" strip in Fusion (ADR-215). It draws the card vault_strip.py sends and nothing else:
-     every section keeps its place whatever the part, and nothing scrolls. -->
+     every section keeps its place whatever the part. On a low screen the sections close up and the documents become small
+     tags; only when even that is too tall do the middle sections scroll. The part, who has it and the buttons always stay. -->
 <style>
   :root {
     --bg: #f4f5f6; --panel: #ffffff; --line: #dfe2e5; --text: #1f2429; --soft: #68717a;
@@ -50,17 +51,38 @@
   li .by { flex: none; max-width: 45%; color: var(--other); }
   #docs li { cursor: pointer; } #docs li:hover .name { color: var(--link); text-decoration: underline; }
   .grow { flex: 1 1 auto; }
+  body > * { flex-shrink: 0; }
+  #item { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; scrollbar-width: thin; }
+  #item > section { flex: none; }
   footer { display: flex; gap: 6px; align-items: center; }
   button { font: inherit; border-radius: 5px; border: 1px solid var(--line); background: var(--panel); color: var(--text);
            padding: 5px 9px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
   button svg { width: 13px; height: 13px; }
+  #act { flex: none; padding: 7px 9px; } #act.sure { background: var(--work); border-color: var(--work); }
+  #act:disabled { opacity: .55; cursor: default; }
+  footer button.main { background: var(--panel); border-color: var(--line); color: var(--text); font-weight: 500; }
   button.main { background: var(--mine); border-color: var(--mine); color: #fff; font-weight: 600; flex: 1; justify-content: center; }
-  @media (prefers-color-scheme: dark) { button.main { color: #10202e; } }
+  @media (prefers-color-scheme: dark) { button.main { color: #10202e; } footer button.main { color: var(--text); } }
   button:hover { filter: brightness(1.06); }
   #asked { font-size: 10px; color: var(--soft); white-space: nowrap; }
   #note { padding: 14px 10px; text-align: center; }
   #note p { margin: 0 0 10px; }
   #stale { color: var(--other); font-size: 11px; }
+  body.tight { padding: 5px 6px; gap: 4px; line-height: 1.25; }
+  .tight #item { gap: 4px; }
+  .tight section { padding: 4px 8px; }
+  .tight h2 { margin-bottom: 1px; }
+  .tight #head { position: relative; }
+  .tight #number { font-size: 16px; line-height: 1.2; }
+  .tight #state { position: absolute; top: 4px; right: 7px; margin: 0; }
+  .tight td, .tight li { padding: 0; }
+  .tight #docsbox { display: flex; flex-wrap: wrap; gap: 2px 3px; align-items: center; }
+  .tight #docsbox h2 { width: 100%; margin: 0; }
+  .tight #docs { display: contents; }
+  .tight #docs .name { display: none; }
+  .tight #docs li .ext { width: auto; padding: 0 3px; letter-spacing: 0; }
+  .tight #docs li:hover .ext { color: var(--link); border-color: var(--link); }
+  .tight #act { padding: 4px 9px; } .tight footer button { padding: 3px 9px; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -79,22 +101,22 @@
       Sign in to sparkCAD</button>
   </section>
 
-  <div id="item" style="display:contents">
-    <section id="lock" class="free">
-      <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.700"><rect x="3.500" y="8" width="11" height="7.500" rx="1.500"/><path id="shackle" d="M6 8V5.500a3 3 0 0 1 6 0V8"/></svg>
-      <div style="min-width:0">
-        <div id="who" class="one">Not checked out</div>
-        <div id="since" class="one soft"></div>
-        <div id="save" class="soft one"></div>
-      </div>
-    </section>
+  <section id="lock" class="free">
+    <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.700"><rect x="3.500" y="8" width="11" height="7.500" rx="1.500"/><path id="shackle" d="M6 8V5.500a3 3 0 0 1 6 0V8"/></svg>
+    <div style="min-width:0">
+      <div id="who" class="one">Not checked out</div>
+      <div id="since" class="one soft"></div>
+      <div id="save" class="soft one"></div>
+    </div>
+  </section>
 
+  <div id="item">
     <section>
       <h2>Data card</h2>
       <table id="fields"></table>
     </section>
 
-    <section>
+    <section id="docsbox">
       <h2 id="docshead">Linked documents</h2>
       <ul id="docs"></ul>
       <div id="docsmore" class="soft"></div>
@@ -112,8 +134,9 @@
     </section>
   </div>
 
-  <div class="grow"></div>
+  <div id="grow" class="grow"></div>
   <div id="stale" hidden></div>
+  <button id="act" class="main" hidden></button>
   <footer>
     <button id="open" class="main" title="Open this part in sparkCAD">
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.700"><path d="M9 2.500h4.500V7M13.500 2.500 7.500 8.500M11.500 9.500v3.500h-9v-9H6"/></svg>
@@ -142,17 +165,47 @@
     var s = document.createElement('span'); s.className = cls; s.textContent = value; s.title = value; return s;
   }
 
+  var sure = null;
+  function step(action, busy) {
+    var b = $('act');
+    clearTimeout(sure);
+    b.hidden = !action; b.className = 'main'; b.disabled = !!busy;
+    if (!action) { return; }
+    b.textContent = busy ? 'Asking sparkCAD...' : action.text;
+    b.onclick = function () {
+      if (action.sure && b.className === 'main') {      // a change on a released part takes a second click
+        b.className = 'main sure'; b.textContent = action.sure;
+        sure = setTimeout(function () { b.className = 'main'; b.textContent = action.text; }, 5000);
+        return;
+      }
+      clearTimeout(sure); b.disabled = true; b.textContent = 'Asking sparkCAD...'; send(action.do);
+    };
+  }
+
+  // Low screen, or a part with more to show than fits: close up. If that is still too tall, the middle scrolls.
+  function fit() {
+    var item = $('item');
+    document.body.className = window.innerHeight < 640 ? 'tight' : '';
+    if (item.scrollHeight > item.clientHeight) { document.body.className = 'tight'; }
+  }
+
   function draw(card) {
+    show(card);
+    fit();
+  }
+
+  function show(card) {
     var item = card.mode === 'item';
     text('subject', card.subject || 'Open model');
     text('number', card.number || 'No vault part');
-    $('item').hidden = !item;
-    $('item').style.display = item ? 'contents' : 'none';
+    $('item').hidden = $('lock').hidden = !item;
+    $('grow').hidden = item;
     $('note').hidden = item;
     $('open').hidden = !card.url;
     $('refresh').hidden = !card.number || card.mode === 'copy' || card.mode === 'setup';
-    $('stale').hidden = !card.stale;
-    text('stale', card.stale);
+    $('stale').hidden = !(card.stale || card.said);
+    text('stale', card.said || card.stale);
+    step(item ? card.action : null, card.busy);
     text('asked', card.asked ? 'Updated ' + card.asked : '');
     if (!item) {
       text('notetext', card.note);
@@ -176,12 +229,14 @@
     text('docshead', 'Linked documents' + (docs.of ? ' (' + docs.of + ')' : ''));
     rows($('docs'), docs.names, function (name) {
       var li = document.createElement('li'), dot = name.lastIndexOf('.');
-      li.appendChild(span('ext', dot > 0 ? name.slice(dot + 1).slice(0, 5) : 'file'));
+      var ext = dot > 0 ? name.slice(dot + 1) : 'file';
+      li.appendChild(span('ext', ext === 'srdrawing' ? 'DRW' : ext.slice(0, 5)));
       li.appendChild(span('name one', name));
+      li.title = name;
       li.onclick = function () { send('open'); };
       return li;
     });
-    text('docsmore', docs.more ? '+ ' + docs.more + ' more in sparkCAD' : '');
+    text('docsmore', docs.more ? '+ ' + docs.more + ' more' : '');
     text('last', card.last ? card.last.who + (card.last.when ? ' \u00b7 ' + card.last.when : '') : '\u2014');
     $('last').title = card.last ? card.last.what : '';
     var parts = card.parts || {rows: [], more: 0};
@@ -193,6 +248,7 @@
     text('partsmore', parts.more ? '+ ' + parts.more + ' more' : '');
   }
 
+  window.addEventListener('resize', fit);
   $('open').onclick = function () { send('open'); };
   $('refresh').onclick = function () { send('refresh'); };
   $('signin').onclick = function () { send('signin'); };

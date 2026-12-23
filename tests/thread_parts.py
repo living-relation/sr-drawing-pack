@@ -3,8 +3,9 @@ the research/render-tests/thread_proof.py renders). Needs OCP."""
 import math
 
 
-def _thread_solid(r0, r1, pitch, length, z0=0.0):
-    """A V-thread ring swept along a helix on a cylinder of radius r0, from z0 up `length`."""
+def _thread_solid(r0, r1, pitch, length, z0=0.0, half=0.45):
+    """A V-thread ring swept along a helix on a cylinder of radius r0, from z0 up `length`; half: its half width there, in
+    pitches."""
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakePolygon, BRepBuilderAPI_MakeWire
     from OCP.BRepLib import BRepLib
     from OCP.BRepOffsetAPI import BRepOffsetAPI_MakePipeShell
@@ -19,8 +20,8 @@ def _thread_solid(r0, r1, pitch, length, z0=0.0):
     spine = BRepBuilderAPI_MakeWire(edge).Wire()
     z = z0 + 0.5 * pitch
     profile = BRepBuilderAPI_MakePolygon(
-        gp_Pnt(r0 - 0.05, 0, z - 0.45 * pitch), gp_Pnt(r1, 0, z - 0.02 * pitch),
-        gp_Pnt(r1, 0, z + 0.02 * pitch), gp_Pnt(r0 - 0.05, 0, z + 0.45 * pitch), True).Wire()
+        gp_Pnt(r0 - 0.05, 0, z - half * pitch), gp_Pnt(r1, 0, z - 0.02 * pitch),
+        gp_Pnt(r1, 0, z + 0.02 * pitch), gp_Pnt(r0 - 0.05, 0, z + half * pitch), True).Wire()
     pipe = BRepOffsetAPI_MakePipeShell(spine)
     pipe.SetMode(gp_Dir(0, 0, 1))
     pipe.Add(profile)
@@ -42,8 +43,8 @@ def screw(major=6.0, pitch=1.0, length=16.0, head_d=10.0, head_h=6.0):
     return BRepAlgoAPI_Fuse(body, _thread_solid(r0, r1, pitch, length - 1.0, 1.0)).Shape()
 
 
-def tapped_block(major=6.0, pitch=1.0, depth=12.0, size=30.0, height=20.0):
-    """A block with one blind tapped hole from its top face (z=height) down `depth`."""
+def tapped_block(major=6.0, pitch=1.0, depth=12.0, size=30.0, height=20.0, short=2.0):
+    """A block with one blind tapped hole from its top face (z=height) down `depth`; its thread is `short` mm shorter."""
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
     from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
     from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
@@ -51,7 +52,7 @@ def tapped_block(major=6.0, pitch=1.0, depth=12.0, size=30.0, height=20.0):
     r0 = r1 - 0.5413 * pitch
     block = BRepPrimAPI_MakeBox(gp_Pnt(-size / 2, -size / 2, 0), gp_Pnt(size / 2, size / 2, height)).Shape()
     bore = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, height - depth), gp_Dir(0, 0, 1)), r0, depth + 1).Shape()
-    cutter = BRepAlgoAPI_Fuse(bore, _thread_solid(r0, r1, pitch, depth - 2.0, height - depth + 1.0)).Shape()
+    cutter = BRepAlgoAPI_Fuse(bore, _thread_solid(r0, r1, pitch, depth - short, height - depth + 1.0)).Shape()
     return BRepAlgoAPI_Cut(block, cutter).Shape()
 
 
@@ -82,3 +83,54 @@ def moved(shape, dx=0.0, dy=0.0, dz=0.0):
     trsf = gp_Trsf()
     trsf.SetTranslation(gp_Vec(dx, dy, dz))
     return BRepBuilderAPI_Transform(shape, trsf, True).Shape()
+
+
+def mouth_tapped_block(major=6.0, height=20.0, turn=30.0, **size):
+    """tapped_block with what a thread leaves when it runs out through the top face, as Fusion cuts it: a short arc at the
+    major diameter on the mouth (ADR-235)."""
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+    a = math.radians(-90.0 - turn / 2.0)
+    axes = gp_Ax2(gp_Pnt(0, 0, height - 0.4), gp_Dir(0, 0, 1), gp_Dir(math.cos(a), math.sin(a), 0))
+    crest = BRepPrimAPI_MakeCylinder(axes, major / 2.0, 1.0, math.radians(turn)).Shape()
+    return BRepAlgoAPI_Cut(tapped_block(major=major, height=height, short=1.0, **size), crest).Shape()
+
+
+def through_tapped_block(major=6.0, pitch=1.0, size=30.0, height=20.0):
+    """A block tapped right through, as Fusion cuts it: the thread runs out through both faces and leaves only a part of
+    the bore's rim on each (ADR-243)."""
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+    r1 = major / 2.0
+    r0 = r1 - 0.5413 * pitch
+    block = BRepPrimAPI_MakeBox(gp_Pnt(-size / 2, -size / 2, 0), gp_Pnt(size / 2, size / 2, height)).Shape()
+    bore = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, -3), gp_Dir(0, 0, 1)), r0, height + 6).Shape()
+    cutter = BRepAlgoAPI_Fuse(bore, _thread_solid(r0, r1, pitch, height + 5, -2.5, half=0.36)).Shape()
+    return BRepAlgoAPI_Cut(block, cutter).Shape()
+
+
+TAP = {'dia': 5.035, 'major': 6.0, 'designation': 'M6x1', 'class': '6H', 'drill': 5.0}
+
+
+def fusion_test_plate():
+    """(shape, Fusion's tapped holes): the 100 x 50 x 20 plate tried in work Fusion on 2026-12-23 (ADR-245). Four M6x1 bores
+    right through: in front (y 12) one marked over its whole length and one with a cut thread; behind (y 38) two marked
+    8 mm deep, one from the top and one from the bottom, each in line with a front one."""
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+    r = TAP['dia'] / 2.0
+
+    def bore(x, y):
+        return BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(x, y, -3), gp_Dir(0, 0, 1)), r, 26.0).Shape()
+    shape = BRepPrimAPI_MakeBox(100.0, 50.0, 20.0).Shape()
+    for x, y in ((25, 12), (25, 38), (75, 38)):
+        shape = BRepAlgoAPI_Cut(shape, bore(x, y)).Shape()
+    thread = moved(_thread_solid(r, TAP['major'] / 2.0, 1.0, 25.0, -2.5, half=0.36), 75, 12)
+    shape = BRepAlgoAPI_Cut(shape, BRepAlgoAPI_Fuse(bore(75, 12), thread).Shape()).Shape()
+    taps = [dict(TAP, a=[25, 12, 0], b=[25, 12, 20], length=None), dict(TAP, a=[75, 12, 0], b=[75, 12, 20], length=None),
+            dict(TAP, a=[25, 38, 20], b=[25, 38, 0], length=8.0, starts='a'),
+            dict(TAP, a=[75, 38, 0], b=[75, 38, 20], length=8.0, starts='a')]
+    return shape, taps

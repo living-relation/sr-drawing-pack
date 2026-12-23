@@ -72,6 +72,17 @@ automations:
     enabled: true
     run_cmd: bash .github/state-fresh.sh origin/main HEAD
     owner: workstation-core
+  - id: pr-closeout
+    script: .github/workflows/pr-closeout.yml
+    helpers: [.github/pr-closeout-check.py]
+    trigger: pr-check
+    reads: ["STATE.md", "archives/STATE-*.md", "PR body and diff"]
+    writes: []
+    committed: yes
+    auto_commit: false
+    enabled: true
+    run_cmd: python3 .github/pr-closeout-check.py --repo living-relation/sr-tools --pr N
+    owner: workstation-core
   - id: secret-scan
     script: .github/workflows/secret-scan.yml
     helpers: [scripts/fetch-gitleaks.sh, scripts/run-gitleaks.sh]

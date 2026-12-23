@@ -182,7 +182,7 @@ class _Side(object):
     def split_swap(self, part):
         from lifecycle_fusion import part_fields, split_swap
         fields = part_fields(self.design, part, self.known)
-        wrong = split_swap(self.design, part['id'], self._new_file, self.known)
+        wrong = split_swap(self.design, part['id'], self._new_file, self.known, part.get('around') or ())
         if not wrong and (fields['part_number'] or fields['description']):
             self._to_keep.append((part['id'], fields))
         return wrong
@@ -463,7 +463,8 @@ def _start_strip(app, ui):
 
     _strip = vault_strip.Strip(app, ui, _lock, _token, lambda: _vault_config()[1], _ask_sign_in,
                                lambda doc: adsk.fusion.Design.cast(doc.products.itemByProductType('DesignProductType')),
-                               pathlib.Path(os.path.join(_HERE, 'strip_page', 'strip.html')).as_uri(), wire, dock)
+                               pathlib.Path(os.path.join(_HERE, 'strip_page', 'strip.html')).as_uri(), wire, dock,
+                               changed=lambda: _lock.signed_in() if _lock else None)
     _watch(app.registerCustomEvent(vault_strip.EVENT), adsk.core.CustomEventHandler,
            lambda args: _strip.answered(json.loads(args.additionalInfo)))
     _watch(app.documentActivated, adsk.core.DocumentEventHandler, lambda args: _strip.came_up())

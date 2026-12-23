@@ -53,6 +53,11 @@ def test_thickness_finds_the_gauge_and_never_guesses_between_two():
     assert G.match_gauge('steel_hr', 1.70) == []
     assert G.material_from_name('Steel, Galvanized', '') == 'galv'
     assert G.material_from_name('Mystery metal', '') is None
+    # Fusion's default rule is named for steel whatever the part is (seen in work Fusion, 2026-12-23; ADR-243)
+    assert G.material_from_name('Copper', 'Steel (mm) (Convert)') == 'copper'
+    assert G.material_from_name('Aluminum 5052-H32', 'Steel (in)') == 'aluminum'
+    assert G.material_from_name('Steel', 'Aluminum (mm)') is None
+    assert SM._nearest_material({'material': 'Copper, Alloy', 'rule': 'Steel (mm)'}) == 'copper'
 
 
 # ---------------------------------------------------------------- the model checks
@@ -255,6 +260,22 @@ def test_saved_and_reopened_drawing_draws_the_same_without_the_model():
     assert _texts(doc) == before
 
 
+def test_a_hole_note_near_the_end_leaves_through_that_end_and_not_through_the_sizes():
+    """On a narrow bent bar the leader ran down through the row of sizes under the blank (work Fusion, 2026-12-23)."""
+    def line(a, b):
+        return {'kind': 'line', 'a': a, 'b': b}
+    corners = [[0, 0], [104.8, 0], [104.8, 15], [0, 15]]
+    st = {'blank': {'w': 104.8, 'h': 15.0, 'outer': [line(a, b) for a, b in zip(corners, corners[1:] + corners[:1])],
+                    'openings': [], 'cutouts': [[{'kind': 'circle', 'c': c, 'r': 3.25}] for c in ([10, 7.5], [94.8, 7.5])], 'slots': [],
+                    'holes': [{'c': (10, 7.5), 'd': 6.5}, {'c': (94.8, 7.5), 'd': 6.5}]}, 'bends': [], 'units': 'mm'}
+    place = {'s': 1.5, 'cx': 140.0, 'cy': 155.5, 'uc': 52.4, 'vc': 7.5}
+    x0, x1, y0, y1 = 61.4, 218.6, 144.25, 166.75
+    rows = [(x0, y0 - 25.0, x1, y0), (x0, y1, x1, y1 + 30.0)]       # the sizes below, the title and the bend's size above
+    (_text, tip, at), = FS._callouts(st, place, rows + FS._line_boxes(st, place), (12.0, 64.0, 290.0, 266.0))
+    out = tip[1] + (at[1] - tip[1]) * (x1 - tip[0]) / (at[0] - tip[0])          # where it passes the blank's end
+    assert at[0] > x1 and y0 < out < y1
+
+
 def test_no_flat_pattern_no_sheet_and_not_releasable():
     doc = drawing(flat=None)
     assert [s['id'] for s in doc['sheets']] == ['s1']
@@ -394,3 +415,103 @@ def test_the_tolerance_block_is_the_simple_one_with_the_cut_and_the_press_brake(
     assert '  .XXX  \u00b1.039' in block_text(drawing(answers={'cut': 'plasma'})['properties'])
     assert block_text(drawing('mm')['properties']).split('\n')[2:5] == ['  X     \u00b14', '  X.X   \u00b10.8', '  X.XX  \u00b10.50']
     assert 'ANGLES \u00b12\u00b0' in block_text(drawing()['properties'] | {'tol_angle': 2})
+
+
+# ---------------------------------------------------------------- flat bar and copper (ADR-239, HB rules 75-78, 81, 85)
+def bar_facts(material='Copper', thickness=3.0, length=120.0, width=15.0, **over):
+    """A drilled bus bar bent once across its width, with a full round far end."""
+    r = width / 2
+    outer = [{'kind': 'line', 'a': [0, 0], 'b': [length - r, 0]},
+             {'kind': 'arc', 'c': [length - r, r], 'r': r, 'a0': -math.pi / 2, 'a1': math.pi / 2 - 0.013},
+             {'kind': 'line', 'a': [length - r, width], 'b': [0, width]},
+             {'kind': 'line', 'a': [0, width], 'b': [0, 0]}]
+    holes = [{'outer': False, 'edges': [{'kind': 'circle', 'c': [x, r], 'r': 3.25}]} for x in (10.0, length - 10.0)]
+    out = {'component': 'BUS BAR', 'material': material, 'rule': '', 'k': .44, 'radius': 3.0, 'radii': [3.0],
+           'thickness': thickness,
+           'flat': {'loops': [{'outer': True, 'edges': outer}] + holes,
+                    'bends': [{'p0': [50.0, 0.0], 'p1': [50.0, width], 'up': True, 'angle': 90.0}]}}
+    out.update(over)
+    return out
+
+
+def bar_drawing(units='mm', answers=None, **kw):
+    doc = execute(drawing(units, answers={'cut': None}), 'sheet_metal', {'facts': bar_facts(**kw)})['document']
+    for key, value in (answers or {}).items():
+        doc = execute(doc, 'sheet_metal', {'key': key, 'value': value})['document']
+    return doc
+
+
+def _asked(doc):
+    s = SM.summary(doc['properties'])
+    return s['open'], {q['key']: q['answer'] for q in s['questions']}
+
+
+def test_copper_is_known_by_name_and_only_c110():
+    for name in ('Copper', 'COPPER C110', 'Copper, C11000', 'CU'):
+        assert G.material_from_name(name) == 'copper', name
+    for name in ('Copper C145', 'Copper, Alloy', 'Brass'):
+        assert G.material_from_name(name) is None, name
+
+
+def test_a_sawn_copper_blank_is_flat_bar_and_prints_its_size_and_bar_spec():
+    doc = bar_drawing(answers={'cut': 'saw'})
+    assert _asked(doc) == (None, {'stock': 'bar', 'cut': 'saw'})
+    props = doc['properties']
+    assert SM.material_text(props) == '3.00 x 15.00 COPPER C110\nFLAT BAR, UNS C11000, ASTM B187'
+    st = SM.state(props)
+    assert st['problems'] == [] and st['k'] == .44 and st['radius'] == 3.0
+    from sheet2d.flatsheet import grain_axis, ordinate_values
+    assert grain_axis(st) == 'x'
+    assert ordinate_values(st)[0][-1] == 120.0                      # the round end's real edge, not a point on its arc
+    # sawn and bent: the machined rows and the brake's, the looser of each (ISO 2768-c here), nothing by thickness
+    assert block_text(props).split('\n')[2:5] == ['  X     \u00b14', '  X.X   \u00b10.8', '  X.XX  \u00b10.50']
+
+
+def test_copper_asks_bar_or_sheet_and_sheet_takes_the_models_thickness():
+    doc = bar_drawing(answers={'cut': 'laser'})
+    assert _asked(doc) == ('stock', {'stock': None, 'cut': 'laser'})
+    assert any('sheet or bar' in p for p in SM.release_problems(doc['properties']))
+    doc = execute(doc, 'sheet_metal', {'key': 'stock', 'value': 'sheet'})['document']
+    assert _asked(doc)[0] is None
+    assert SM.material_text(doc['properties']) == '(3.00) COPPER C110\nUNS C11000, ASTM B152'
+
+
+def test_bar_takes_no_gauge_or_sheet_size_and_its_width_runs_along_the_bends():
+    doc = bar_drawing('in', answers={'cut': 'machined', 'stock': 'bar'}, length=4000.0, width=38.1, thickness=3.175)
+    props = doc['properties']
+    assert SM.state(props)['problems'] == []                        # longer than any sheet
+    assert SM.material_text(props).startswith('.125 x 1.500 COPPER C110\n')
+    short = bar_drawing(answers={'cut': 'saw'}, length=30.0, width=50.0)         # wider than it is long
+    assert SM.material_text(short['properties']).startswith('3.00 x 50.00 ')
+
+
+def test_an_odd_thickness_can_be_a_bars_and_no_sheet_spec_is_borrowed():
+    doc = bar_drawing(answers={'cut': 'laser'}, material='Steel', thickness=5.0)
+    s = SM.summary(doc['properties'])
+    gauge = next(q for q in s['questions'] if q['key'] == 'gauge')
+    assert s['open'] == 'gauge' and gauge['choices'][-1] == ['bar', 'It is flat bar, 5.00 x 15.00']
+    doc = execute(doc, 'sheet_metal', {'key': 'gauge', 'value': 'bar'})['document']
+    assert _asked(doc) == (None, {'stock': 'bar', 'cut': 'laser'})
+    assert SM.material_text(doc['properties']) == '5.00 x 15.00 STEEL\nFLAT BAR'
+    assert any('no standard is on file' in w for w in SM.warnings(doc['properties']))
+    doc = execute(doc, 'sheet_metal', {'key': 'stock', 'value': 'sheet'})['document']       # and back
+    assert _asked(doc)[0] == 'gauge'
+
+
+def test_steel_cut_from_sheet_is_not_asked_about_bar():
+    assert _asked(drawing()) == (None, {'cut': 'laser'})
+
+
+def test_a_narrow_slit_is_named_with_its_width_and_a_hole_beside_it_says_inside_corner():
+    """handbuilt-cad DRAWING-RULES 86 (c6427574d3c5): the limits stay, the words say what is there."""
+    # A 3 mm bar bent across half its width; a 1 mm saw slit parts that half from the rest.
+    outer = [(0, 0), (120, 0), (120, 40), (0, 40), (0, 20.5), (70, 20.5), (70, 19.5), (0, 19.5)]
+    flat = {'loops': [{'outer': True, 'edges': [{'kind': 'line', 'a': list(a), 'b': list(b)}
+                                                for a, b in zip(outer, outer[1:] + outer[:1])]},
+                      {'outer': False, 'edges': [{'kind': 'circle', 'c': [75.0, 23.0], 'r': 3.0}]}],
+            'bends': [{'p0': [40.0, 0.0], 'p1': [40.0, 19.5], 'up': True, 'angle': 90.0}]}
+    doc = bar_drawing(answers={'cut': 'saw'}, flat=flat)
+    said = SM.summary(doc['properties'])['problems']
+    assert any(p.startswith('SLIT AT B1 TOP END IS TOO NARROW FOR A BEND RELIEF (1.0 WIDE): MAKE IT AT LEAST 6.0') for p in said), said
+    assert any(p.startswith('HOLE TOO CLOSE TO THE INSIDE CORNER OF A SLIT OR NOTCH: 2.59') for p in said), said
+    assert any('NO BEND RELIEF AT B3 LEFT END: ADD ONE' in p for p in SM.summary(drawing(reliefs=False)['properties'])['problems'])

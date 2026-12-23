@@ -43,6 +43,11 @@ def build(out_dir, allow_dev=False):
     version = engine_version.read()
     if engine_version.is_dev(version) and not allow_dev:
         raise SystemExit('VERSION is %s: a release needs MAJOR.MINOR.PATCH (set it in the release commit)' % version)
+    if not engine_version.is_dev(version):
+        import check_planner
+        problem = check_planner.record_problem(version)
+        if problem:
+            raise SystemExit('No release: ' + problem)
     stem = 'sr-drawing-engine-v' + version
     raw = io.BytesIO()
     with tarfile.open(fileobj=raw, mode='w', format=tarfile.PAX_FORMAT) as tar:

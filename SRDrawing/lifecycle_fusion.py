@@ -148,26 +148,30 @@ def _bodies(comp):
     return [bodies.item(i) for i in range(_safe(lambda: bodies.count, 0) or 0)]
 
 
+def _part_fields(comp, around, known):
+    """(part number, description) of a part; an imported part without a number takes what was typed on the outermost of
+    the components that only hold it."""
+    from srdp_lifecycle.part_numbers import is_blank
+    number, description = _fields(comp, known)
+    if not around or not is_blank(number, comp.name):
+        return number, description
+    outer = around[-1]                          # the one an engineer sees and may have filled in
+    if outer.id not in known:
+        typed = _safe(lambda: outer.partNumber, '') or ''
+        known[outer.id] = [typed, '' if is_blank(typed, outer.name) else _safe(lambda: outer.description, '') or '']
+    typed, text = known[outer.id]
+    return ('' if is_blank(typed, outer.name) else typed), description or text
+
+
 def _record(comp, is_root, default, linked, around=(), known=None, in_file=False):
     """around: the components of an imported part that only hold this one, nearest first (srdp_lifecycle.imported).
     in_file: the part lives only inside this design, not in a linked one (ADR-213 refuses it at Save to vault)."""
     from fusion_read import pieces
     from srdp_lifecycle.imported import best_name
-    from srdp_lifecycle.part_numbers import is_blank
     known = {} if known is None else known
     material, unchosen = _material(comp, default)
-    number, description = _fields(comp, known)
-    name = comp.name
-    if around:
-        name = best_name([comp.name] + [c.name for c in around])
-        outer = around[-1]                      # the one an engineer sees and may have filled in
-        if is_blank(number, comp.name):
-            if outer.id not in known:
-                typed = _safe(lambda: outer.partNumber, '') or ''
-                known[outer.id] = [typed, '' if is_blank(typed, outer.name) else
-                                   _safe(lambda: outer.description, '') or '']
-            typed, text = known[outer.id]
-            number, description = ('' if is_blank(typed, outer.name) else typed), description or text
+    number, description = _part_fields(comp, around, known)
+    name = best_name([comp.name] + [c.name for c in around]) if around else comp.name
     return {
         'id': comp.id,
         'name': name,
@@ -296,6 +300,7 @@ def _from_other_files(root):
 
 
 UPLOAD_DONE, UPLOAD_FAILED = 1, 2       # adsk.core.UploadStates
+SAME_PLACE_CM = 0.001                   # how far a linked file may sit from the part it replaces
 
 
 def split_order(design, ids):
@@ -328,30 +333,63 @@ def split_saved(upload):
     return _safe(lambda: upload.dataFile) if state == UPLOAD_DONE else None
 
 
-def split_swap(design, cid, data_file, known=None):
-    """Put the new file, linked, where each placement of the inside component is, then delete that placement. Returns
-    what went wrong, one line each; a placement Fusion would not replace is left as it was. known then holds the part's
-    number and description under the linked component's id."""
+def _only_holds(comp):
+    """True when nothing but the next component lives in this one, so nothing is lost when it goes."""
+    return not any(_safe(lambda n=name: getattr(comp, n).count, 0) for name in (
+        'sketches', 'meshBodies', 'constructionPlanes', 'constructionAxes', 'constructionPoints', 'joints',
+        'asBuiltJoints'))
+
+
+def _box(occ):
+    """The occurrence's box as six numbers (cm), or None when Fusion gives none (a hidden part, for example). The
+    precise box: boundingBox is all zeros for a moment after a file is linked in (measured 2026-12-23)."""
+    box = _safe(lambda: occ.preciseBoundingBox)
+    ends = _safe(lambda: [box.minPoint.x, box.minPoint.y, box.minPoint.z, box.maxPoint.x, box.maxPoint.y, box.maxPoint.z])
+    return ends if ends and any(ends) and all(ends[k] <= ends[k + 3] for k in range(3)) else None
+
+
+def split_swap(design, cid, data_file, known=None, around=()):
+    """Put the new file, linked, where each placement of the inside component is, then delete that placement. around:
+    the components of an imported part that only hold this one, nearest first (srdp_lifecycle.imported): the file takes
+    the place of the outermost, so one part stays one file. Returns what went wrong, one line each; a placement Fusion
+    would not replace, or would put somewhere else, is left as it was. known then holds the
+    part's number and description under the linked component's id."""
     known = {} if known is None else known
-    inside = components_by_id(design).get(cid)
-    fields = list(_fields(inside, known)) if inside is not None else ['', '']
+    comps = components_by_id(design)
+    inside = comps.get(cid)
+    chain = [comps[c] for c in around if c in comps]
+    fields = list(_part_fields(inside, chain, known)) if inside is not None else ['', '']
+    if len(chain) != len(around) or not all(_only_holds(c) for c in chain):
+        chain = []
+    outer = chain[-1].id if chain else cid
+    held = [c.occurrences.item(0) for c in chain]       # from the part outwards, each in the component round it
     linked, spots = None, []
-    for parent in components_by_id(design).values():
+    for parent in comps.values():
         items = _safe(lambda: parent.occurrences)
         for i in range(_safe(lambda: items.count, 0) or 0):
             occ = items.item(i)
-            if _safe(lambda: occ.component.id) == cid and not _safe(lambda: occ.isReferencedComponent, False):
+            if _safe(lambda: occ.component.id) == outer and not _safe(lambda: occ.isReferencedComponent, False):
                 spots.append((parent, occ))
     problems = []
     for parent, occ in spots:
         name = _safe(lambda: occ.name, '') or cid
         try:
-            new = parent.occurrences.addByInsert(data_file, occ.transform2, True)
+            at = occ.transform2
+            if held:
+                at = held[0].transform2.copy()
+                for around_it in held[1:] + [occ]:
+                    at.transformBy(around_it.transform2)
+            was = _box(occ)
+            new = parent.occurrences.addByInsert(data_file, at, True)
             if new is None:
                 raise RuntimeError('Fusion did not insert the new file')
+            now = _box(new)
+            if was and now and max(abs(a - b) for a, b in zip(was, now)) > SAME_PLACE_CM:
+                new.deleteMe()
+                raise RuntimeError('the new file did not land in the same place, so it was taken out again')
             linked = _safe(lambda: new.component) or linked
-            for field in ('isLightBulbOn', 'isGrounded'):
-                value = _safe(lambda: getattr(occ, field))
+            shown = all(_safe(lambda o=o: o.isLightBulbOn, True) for o in held + [occ])
+            for field, value in (('isLightBulbOn', shown), ('isGrounded', _safe(lambda: occ.isGrounded))):
                 if value is not None and _safe(lambda: getattr(new, field)) != value:
                     _safe(lambda: setattr(new, field, value))
             if not occ.deleteMe():
@@ -367,8 +405,10 @@ def part_fields(design, part, known):
     """{'name', 'part_number', 'description'} of an inside part, for split_keep: read before the split takes it away. A
     number Fusion made up itself is left out."""
     from srdp_lifecycle.part_numbers import is_blank
-    comp = components_by_id(design).get(part['id'])
-    number, description = _fields(comp, known) if comp is not None else ('', '')
+    comps = components_by_id(design)
+    comp = comps.get(part['id'])
+    around = [comps[c] for c in part.get('around') or () if c in comps]
+    number, description = _part_fields(comp, around, known) if comp is not None else ('', '')
     return {'name': part['name'], 'part_number': '' if is_blank(number, part['name']) else number,
             'description': description}
 

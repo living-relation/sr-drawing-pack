@@ -1,4 +1,5 @@
-"""ADR-215: the "Work in sparkCAD" strip in Fusion shows what sparkCAD holds for the part in front, and only reads."""
+"""ADR-215: the "Work in sparkCAD" strip in Fusion shows what sparkCAD holds for the part in front.
+ADR-220: its one button starts a change or checks out, by sparkCAD's own rules."""
 import datetime
 import json
 import os
@@ -129,6 +130,25 @@ class Client:
     def item_url(self, number):
         return 'https://iap.example/spark_cad/?item=' + number
 
+    engineer, refuse = True, None
+
+    def access(self):
+        return 'engineer' if self.engineer else 'readonly'
+
+    def _step(self, what, item_id):
+        self.did = getattr(self, 'did', []) + [(what, item_id)]
+        if self.refuse:
+            raise vault_client.VaultRefused(self.refuse, 400, self.refuse)
+        for number, item in self.items.items():
+            if item.get('item_id') == item_id:
+                self.items[number] = dict(held(item, 'Me', mine=True), item_id=item_id)
+
+    def start_change(self, item_id):
+        self._step('start', item_id)
+
+    def check_out(self, item_id):
+        self._step('checkout', item_id)
+
 
 def component(name):
     return NS(name=name)
@@ -151,7 +171,7 @@ def make(doc, items, token=True, lock=None):
                           dock=lambda palette: setattr(palette, 'docked', True),
                           open_url=lambda url: s.ran.append(url), clock=lambda: s.time[0], now=lambda: '09:15')
     s.ran, s.time, s.vault, s.posted = [], [0.0], client, []
-    s.post = s.posted.append
+    s.post = lambda what: (s.posted.append(what), s.answered(what))
     s._again = lambda: s.ran.append('timer')
     s.ask_later_real = s.ask_later
 
@@ -162,10 +182,13 @@ def make(doc, items, token=True, lock=None):
         client.adopt(s.sign_in())
         s.asking = True
         try:
-            s.answered({'numbers': numbers, 'items': client.cards(numbers)})
+            s.answered({'numbers': numbers, 'items': client.cards(numbers), 'engineer': client.engineer})
         except vault_client.VaultError as e:
             s.answered({'numbers': numbers, 'problem': str(e)})
     s.ask_later = ask
+    s.run = lambda work: work()
+    s.changes = []
+    s.changed = lambda: s.changes.append(1)
     return s
 
 
@@ -279,3 +302,64 @@ def test_the_page_is_in_the_add_in_and_has_no_button_of_its_own_on_the_toolbar()
     assert 'overflow: hidden' in page                                                               # nothing scrolls
     src = open(os.path.join(here, 'vault_strip.py'), encoding='utf-8').read()
     assert 'addButtonDefinition' not in src and 'add_command' not in src and 'commandStarting' not in src
+
+
+# ---- ADR-220: Start change and Check out from the strip ----
+def test_the_one_step_follows_sparkcads_rules():
+    released = dict(FLANGE, item_id='i1')
+    assert strip.action(released, True)['do'] == 'start' and strip.action(released, True)['sure']       # a second click
+    assert strip.action(released, False) is None                                    # not a sparkCAD Engineer
+    assert strip.action(dict(released, obsolete=True), True) is None
+    assert strip.action(dict(released, released=None), True) is None                # never released: nothing to change
+    open_change = dict(released, working={'files': [PDF]})
+    assert strip.action(open_change, True) == {'do': 'checkout', 'text': 'Check out', 'item': 'i1'}
+    waiting = dict(released, working={'files': [dict(PDF, approval='awaiting')]})
+    assert strip.action(waiting, True) is None                                      # files wait for approval
+    assert strip.action(held(released), True) is None and strip.action(held(released, 'Me', True), True) is None
+    assert strip.card('PRT-0036', released, engineer=True)['action']['text'] == 'Start change'
+    assert strip.card('PRT-0036', released)['action'] is None
+
+
+def test_start_change_from_the_strip_checks_out_and_tells_the_lock():
+    s = make(design('PRT-0036 FLANGE'), {'PRT-0036': dict(FLANGE, item_id='i1')})
+    s.came_up()
+    assert shown(s)['action']['do'] == 'start'
+    s.from_page('checkout')                     # not the step on offer: nothing happens
+    assert not hasattr(s.vault, 'did')
+    s.from_page('start')
+    assert s.vault.did == [('start', 'i1')] and s.changes == [1]
+    assert shown(s)['lock']['tone'] == 'mine' and shown(s)['action'] is None and not shown(s)['busy']
+
+
+def test_check_out_refused_by_sparkcad_is_said_in_the_strip_and_a_reader_gets_no_button():
+    s = make(design('PRT-0036 FLANGE'), {'PRT-0036': dict(FLANGE, item_id='i1', working={'files': [PDF]})})
+    s.came_up()
+    s.vault.refuse = 'Checked out to B. Other'
+    s.from_page('checkout')
+    assert s.vault.did == [('checkout', 'i1')] and s.changes == []
+    assert shown(s)['said'] == 'Checked out to B. Other' and shown(s)['lock']['tone'] == 'free'
+    reader = make(design('PRT-0036 FLANGE'), {'PRT-0036': dict(FLANGE, item_id='i1')})
+    reader.vault.engineer = False
+    reader.came_up()
+    assert shown(reader)['action'] is None
+    reader.from_page('start')
+    assert not hasattr(reader.vault, 'did')
+
+
+def test_on_a_low_screen_only_the_middle_of_the_page_scrolls():
+    here = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'SRDrawing', 'strip_page', 'strip.html')
+    page = open(here, encoding='utf-8').read()
+    middle = page[page.index('<div id="item">'):page.index('<div id="grow"')]
+    assert 'overflow-y: auto' in page and "addEventListener('resize', fit)" in page
+    for always_seen in ('head', 'lock', 'note', 'stale', 'act', 'open', 'refresh'):
+        assert page.count('id="%s"' % always_seen) == 1 and 'id="%s"' % always_seen not in middle, always_seen
+
+
+def test_the_client_uses_sparkcads_own_calls(monkeypatch):
+    v = vault_client.HttpVault('http://vault.test')
+    asked = []
+    monkeypatch.setattr(v, '_rpc', lambda name, args: asked.append((name, args)))
+    v.start_change('i1')
+    v.check_out('i1')
+    assert asked == [('scad_start_change', {'p_item': 'i1', 'p_comment': 'Started from Fusion'}),
+                     ('scad_checkout', {'p_item': 'i1'})]

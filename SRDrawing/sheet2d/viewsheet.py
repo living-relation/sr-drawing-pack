@@ -37,8 +37,9 @@ STD_SCALES = (
 VIEW_NAMES = ('front', 'top', 'right', 'trimetric')
 MIN_LINE_MM = 0.3       # a line smaller than this across on paper is not drawn
 SMALL_FEATURE_MM = 3.0  # a feature smaller than this on paper keeps only its outline
-# Space for the views on size B: inside the border, above the title and tolerance blocks.
-REGION = (16.0, 67.0, PW - 16.0, PH - 16.0)
+# Space for the views on size B: inside the border, above the title and tolerance blocks and
+# the DRAFT line on top of them (69 mm).
+REGION = (16.0, 71.0, PW - 16.0, PH - 16.0)
 GAP = 16.0           # between views, room for dimensions
 CAPTION_ROOM = 9.0   # under a view that prints a caption
 # 'thin' (and 'tand' in older drawing files) is a tangent edge: always dashed (ADR-164)
@@ -241,8 +242,10 @@ def merge_tangent_lines(lines, scale):
     return out
 
 
-def draw_view_lines(sh, el, geom, scale, caption=None, min_mm=MIN_LINE_MM, small_mm=SMALL_FEATURE_MM):
-    """The view's visible lines, centred in its frame at `scale`, then its caption.
+def draw_view_lines(sh, el, geom, scale, caption=None, min_mm=MIN_LINE_MM, small_mm=SMALL_FEATURE_MM, extra=(),
+                    trails=()):
+    """The view's visible lines, centred in its frame at `scale`, then its caption. extra: lines added as they are
+    (sheet2d.tapsymbol). trails: explode lines (sheet2d.exploded.view_trails).
 
     Small features are thinned first (thin_small_features). Returns the number
     of lines left out."""
@@ -271,6 +274,8 @@ def draw_view_lines(sh, el, geom, scale, caption=None, min_mm=MIN_LINE_MM, small
                 from .detail import clip_lines
                 cache[hkey] = [dict(line, hatch=True) for line in clip_lines(cache[hkey], geom['clip'])]
         lines = list(cache[hkey]) + list(lines)
+    if extra and not plain:
+        lines = list(lines) + list(extra)
     from sheet2d.engines.curves import arc_points, segments_for
     for line in lines:
         if line['style'] == 'bend':
@@ -291,11 +296,8 @@ def draw_view_lines(sh, el, geom, scale, caption=None, min_mm=MIN_LINE_MM, small
     if el.get('center_marks', True) and geom.get('name') in ORTHO_VIEWS + ('flat',) and not geom.get('hatch'):
         for (mu, mv), r, _arc in center_marks(lines, s):
             draw_center_mark(sh, cx + (mu - uc) * s, cy + (mv - vc) * s, r * s)
-    if el.get('kind') == 'exploded':
-        # Explode lines (ADR-123): the smart lines of the view's line mode and the hand-drawn ones, thin chain.
-        from .exploded import trail_lines
-        for pts in trail_lines(el, geom):
-            sh.pl([(cx + (p[0] - uc) * s, cy + (p[1] - vc) * s) for p in pts], 'expl')
+    for pts in trails:      # explode lines (ADR-123): thin chain
+        sh.pl([(cx + (p[0] - uc) * s, cy + (p[1] - vc) * s) for p in pts], 'expl')
     yy = y - 2.0 - float(el.get('caption_drop') or 0.0)      # below its balloons, on a first exploded view (ADR-205)
     for i, text in enumerate(caption or []):
         hh = VIEW_CAPTION_H if i == 0 and not text.startswith('SCALE ') else VIEW_SUB_H
@@ -767,11 +769,12 @@ def relayout(doc, sheet_id=None):
 LINK_SIDES = ('left', 'right', 'top', 'bottom')
 FREE_LINK = {'parent': None, 'side': None, 'linked': False}
 # The generated top and right views are projected from the front view; where they sit depends on the projection.
-PROJECTED_SIDE = {'third': {'top': 'top', 'right': 'right'}, 'first': {'top': 'bottom', 'right': 'left'}}
+PROJECTED_SIDE = {'third': {'top': 'top', 'right': 'right', 'bottom': 'bottom', 'left': 'left'},
+                  'first': {'top': 'bottom', 'right': 'left', 'bottom': 'top', 'left': 'right'}}
 
 
 def projected_link(name, projection, parent_id):
-    """The link of a generated view (top or right of the front view), or None for any other view."""
+    """The link of a generated view (projected from the front view), or None for any other view."""
     side = PROJECTED_SIDE[check_projection(projection)].get(name)
     return {'parent': parent_id, 'side': side, 'linked': True} if side else None
 

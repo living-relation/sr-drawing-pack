@@ -325,6 +325,25 @@ def _bore(face):
     return tuple([origin[k] + t * axis[k] for k in range(3)] for t in (min(along), max(along))) + (float(g.radius),)
 
 
+HIGH_END, LOW_END = 0, 1        # adsk.fusion.ThreadLocations: the far and the near end along the cylinder's own axis
+
+
+def _started(bore, thread):
+    """(end, end, whether the first one is where the thread starts). Fusion's Hole feature says which way it drills. A
+    thread put on a plain bore has no hole: a part-length one says from which end of the cylinder it is measured. One that
+    keeps a distance from that end, or a feature that does not say, leaves it open."""
+    a, b, hole = bore[0], bore[1], thread.hole      # a: the low end, b: the high end of the face's axis
+    if not hole:
+        end = None if thread.isFullLength else getattr(thread, 'threadLocation', None)
+        offset = getattr(thread, 'threadOffset', None)
+        if end is None or int(end) not in (HIGH_END, LOW_END) or (offset and abs(float(offset.value)) > 1e-6):
+            return a, b, False
+        return (b, a, True) if int(end) == HIGH_END else (a, b, True)
+    way = getattr(hole, 'direction', None)
+    along = _dot([q - p for p, q in zip(a, b)], _xyz(way)) if way else 0.0
+    return (b, a, True) if along < -1e-6 else (a, b, along > 1e-6)
+
+
 def _moved(tap, m):
     """A tapped hole put through a 4 x 4 row-major matrix (cm)."""
     return dict(tap, **{k: [sum(m[4 * r + c] * tap[k][c] for c in range(3)) + m[4 * r + 3] for r in range(3)]
@@ -361,8 +380,9 @@ def _component_taps(comp, drill):
         for face, bore in bores:
             if hole and bore[2] > least + 1e-5:
                 continue        # a counterbored hole: the thread is in its smallest bore
+            start, end, known = _started(bore, thread)
             add(face.body.parentComponent.id, {
-                'a': bore[0], 'b': bore[1], 'r': bore[2], 'major': float(info.majorDiameter),
+                'a': start, 'b': end, 'starts': known, 'r': bore[2], 'major': float(info.majorDiameter),
                 'designation': str(info.threadDesignation), 'class': str(info.threadClass or ''), 'drill': drill(info),
                 'length': None if thread.isFullLength else float(thread.threadLength.value)})
         missed += not bores and not thread.isModeled      # a cut thread is in the STEP itself
@@ -385,7 +405,7 @@ def _repeated(fs, taps, add):
                 deep = [t for t in same if abs(_span(t['a'], t['b']) - _span(bore[0], bore[1])) < 1e-4]
                 kinds = []
                 for t in deep or same:
-                    kind = {k: v for k, v in t.items() if k not in ('a', 'b')}
+                    kind = {k: v for k, v in t.items() if k not in ('a', 'b', 'starts')}
                     if not any(all(kind[k] == other[k] for k in ('designation', 'class', 'length')) for other in kinds):
                         kinds.append(kind)
                 if len(kinds) == 1:
@@ -421,8 +441,8 @@ def tapped_holes(design):
             placed += [_moved(t, matrix) for t in rows]
     out = [{'a': [round(v * 10.0, 5) for v in t['a']], 'b': [round(v * 10.0, 5) for v in t['b']],
             'dia': round(t['r'] * 20.0, 5), 'major': round(t['major'] * 10.0, 5), 'designation': t['designation'],
-            'class': t['class'], 'length': None if t['length'] is None else round(t['length'] * 10.0, 5), 'drill': t['drill']}
-           for t in placed]
+            'class': t['class'], 'length': None if t['length'] is None else round(t['length'] * 10.0, 5), 'drill': t['drill'],
+            **({'starts': 'a'} if t.get('starts') else {})} for t in placed]
     return {'holes': out, 'missed': missed}
 
 

@@ -789,6 +789,7 @@ def _render(step, names, workers=None, mode='exact', styles=None, qualities=None
         thread_lines, thread_infos = _thread_lines(threads, c, r, u, zb, to_win, dz, px, defl,
                                                    wire=style == 'wireframe', analytic=analytic,
                                                    hidden=style == 'hidden_dashed')
+        lines = _without_rim_pieces(lines, thread_lines)
         lines.extend(thread_lines)
         thread_s = time.perf_counter() - t_thr
         start = None
@@ -1816,11 +1817,26 @@ def _thread_lines(threads, toward, right, up, image, to_win, dz, px, defl, wire=
     import numpy as np
     lines = []
     infos = []
-    rims = [(np.asarray(i['o'], float), float(i['r'])) for i in analytic if i and i.get('r')]
+    rims = [(np.asarray(i['o'], float), float(i['r']), abs(i.get('u1', 2.0 * np.pi) - i.get('u0', 0.0))) for i in analytic if i and i.get('r')]
     t = np.asarray(toward, float)
     rt = np.asarray(right, float)
     ut = np.asarray(up, float)
     tol = dz * (2.5 * px + defl)
+
+    def rim_at(o, a, r, near):
+        """The model has a round edge of this size on the axis. Together its pieces go at least half way round: a
+        thread that runs out through a hole's mouth leaves a short arc there, which is no rim (ADR-235)."""
+        return sum(turn for c, rr, turn in rims
+                   if abs(rr - r) < near * r and np.linalg.norm((c - o) - ((c - o) @ a) * a) < 0.08 * r) >= np.pi
+
+    def broken_rim(o, a, r):
+        """The model has pieces of a round edge of this size on the axis, and at no height do they go all the way round."""
+        turns = {}
+        for c, rr, turn in rims:
+            along = float((c - o) @ a)
+            if abs(rr - r) < 0.04 * r and np.linalg.norm((c - o) - along * a) < 0.04 * r:
+                turns[round(along, 2)] = turns.get(round(along, 2), 0.0) + turn
+        return bool(turns) and max(turns.values()) < 1.95 * np.pi
 
     def emit(run, style, index, part, vis=None, min_len=0.0):
         dense = _densify(run, max(px, 1e-6))
@@ -1900,8 +1916,7 @@ def _thread_lines(threads, toward, right, up, image, to_win, dz, px, defl, wire=
                 ring = r1 * (np.cos(th)[:, None] * e1 + np.sin(th)[:, None] * e2)
                 for end in (z0, z1):
                     emit(o + end * a + ring, 'vis', index, 'end', min_len=0.25 * r1)
-            elif not any(abs(rr - r1) < 0.04 * r1 and np.linalg.norm((c - o) - ((c - o) @ a) * a) < 0.08 * r1
-                         for c, rr in rims):
+            elif not rim_at(o, a, r1, 0.04):
                 e1 = rt - (rt @ a) * a
                 e1 /= np.linalg.norm(e1)
                 e2 = np.cross(a, e1)
@@ -1915,8 +1930,7 @@ def _thread_lines(threads, toward, right, up, image, to_win, dz, px, defl, wire=
                         best = (float(seen.mean()), run)
                 emit(best[1], 'vis', index, 'major', min_len=0.5 * r0)
         r = r1 if internal else r0
-        if any(abs(rr - r) < 0.08 * r and np.linalg.norm((c - o) - ((c - o) @ a) * a) < 0.08 * r
-               for c, rr in rims):
+        if rim_at(o, a, r, 0.08):
             continue
         e1 = rt - (rt @ a) * a
         e1 /= np.linalg.norm(e1)
@@ -1948,13 +1962,30 @@ def _thread_lines(threads, toward, right, up, image, to_win, dz, px, defl, wire=
         if best[0] > 0:
             dense = _densify(best[1], max(px, 1e-6))
             vis = np.ones(len(dense), bool) if wire else _visible(dense, image, to_win, tol)
+            vis = _close_gaps(vis, 0.03)     # a run-out at the mouth nicks the arc
             before = len(lines)
             emit(best[1], 'thr', index, 'arc', vis=vis, min_len=0.5 * r)
+            if internal and vis.mean() > 0.9 and broken_rim(o, a, r0):
+                # The run-out cut most of the bore's rim away: the view shows the whole circle (ISO 6410, ADR-243).
+                if cos >= THREAD_END_COS:
+                    lines.append({'kind': 'circle', 'style': 'vis', 'c': (float(o @ rt), float(o @ ut)), 'r': float(r0),
+                                  'thread_part': 'rim'})
+                else:       # slanted: the same circle round the thread's own, at the mouth the viewer sees
+                    emit(best[1] + (r0 / r - 1.0) * ring, 'vis', index, 'rim', min_len=0.5 * r)
             if not hidden:
                 continue
             # An end arc is never dashed: it is the end view's own mark.
             lines[before:] = [line for line in lines[before:] if line['style'] != 'hid']
     return lines, infos
+
+
+def _without_rim_pieces(lines, thread_lines):
+    """The view's lines without the pieces of a tapped bore's rim that its thread symbol draws as a whole circle."""
+    rims = [(rim['c'], rim['r']) for rim in thread_lines if rim['thread_part'] == 'rim' and rim['kind'] == 'circle']
+    if not rims:
+        return lines
+    return [line for line in lines if line['kind'] != 'arc' or not any(
+        abs(line['r'] - r) < 0.04 * r and math.dist(line['c'], c) < 0.04 * r for c, r in rims)]
 
 
 def _close_gaps(vis, share):
@@ -1988,17 +2019,48 @@ def _end_circle(pts, threads, sides):
     return False
 
 
+def _mouth_scrap(pts, threads, index):
+    """True when an edge is a scrap of a cut thread at its hole's mouth: where the last turn runs out through
+    the face it leaves a short arc at the major diameter, with a short line at each end of it. The bore's own
+    rim, and any round edge that goes a quarter turn or more, is no scrap (ADR-235)."""
+    import numpy as np
+    origin, axis, r0, r1 = threads[index][:4]
+    a = np.asarray(axis, float)
+    rel = pts - np.asarray(origin, float)
+    flat = rel - (rel @ a)[:, None] * a
+    if np.linalg.norm(flat, axis=1).max() < r0 + 0.3 * (r1 - r0):
+        return False
+    u = flat / np.maximum(np.linalg.norm(flat, axis=1), 1e-9)[:, None]
+    step = np.arccos(np.clip((u[1:] * u[:-1]).sum(axis=1), -1.0, 1.0))
+    return float(step.sum()) < 0.5 * np.pi
+
+
+def _near_boxes(pts, los, his, cells=48):
+    """The indexes of the points that may lie in one of the boxes: a coarse grid over all the boxes marks the cells
+    a box touches, so most of a big assembly's points are left out with one lookup. Never leaves out a point in a box."""
+    import numpy as np
+    lo, hi = los.min(0), his.max(0)
+    size = np.maximum(hi - lo, 1e-9) / cells
+    marked = np.zeros((cells, cells, cells), bool)
+    first = np.clip(np.floor((los - lo) / size).astype(int) - 1, 0, cells - 1)     # one cell spare for rounding
+    last = np.clip(np.floor((his - lo) / size).astype(int) + 1, 0, cells - 1)
+    for (x0, y0, z0), (x1, y1, z1) in zip(first, last):
+        marked[x0:x1 + 1, y0:y1 + 1, z0:z1 + 1] = True
+    inside = np.nonzero(np.all((pts >= lo) & (pts <= hi), axis=1))[0]
+    at = np.minimum(((pts[inside] - lo) / size).astype(int), cells - 1)
+    return inside[marked[at[:, 0], at[:, 1], at[:, 2]]]
+
+
 def _thread_zone(segments, threads, sides):
     """True for each 3D segment that lies on a modeled thread: its silhouette or leftover edge is the thread's
-    teeth, which the symbol replaces (ADR-114). Points are sorted along x once, so each thread tests only the few
-    inside its own box (a big assembly has millions of points and dozens of threads)."""
+    teeth, which the symbol replaces (ADR-114). Only points near a thread are looked at, sorted along x once, so each
+    thread tests the few inside its own box (a big assembly has millions of points and dozens of threads)."""
     import numpy as np
     drop = np.zeros(len(segments), bool)
     if not len(segments) or not len(sides):
         return drop
     mids = segments.mean(axis=1)
-    order = np.argsort(mids[:, 0], kind='stable')
-    xs = mids[order, 0]
+    zones = []
     for index in sides:
         origin, axis, r0, r1, z0, z1 = threads[index][:6]
         o = np.asarray(origin, float)
@@ -2008,6 +2070,11 @@ def _thread_zone(segments, threads, sides):
         reach = (r1 + pad) * np.sqrt(np.maximum(1.0 - a * a, 0.0)) + 1e-9
         lo = ends.min(axis=0) - reach
         hi = ends.max(axis=0) + reach
+        zones.append((o, a, r0, r1, z0, z1, pad, lo, hi))
+    around = _near_boxes(mids, np.array([z[7] for z in zones]), np.array([z[8] for z in zones]))
+    order = around[np.argsort(mids[around, 0], kind='stable')]
+    xs = mids[order, 0]
+    for o, a, r0, r1, z0, z1, pad, lo, hi in zones:
         i0, i1 = np.searchsorted(xs, [lo[0], hi[0]])
         if i0 >= i1:
             continue
@@ -2023,6 +2090,20 @@ def _thread_zone(segments, threads, sides):
         hit = (z >= z0 - pad) & (z <= z1 + pad) & (rad >= r0 - pad) & (rad <= r1 + pad)
         drop[cand[hit]] = True
     return drop
+
+
+def _edges_in_zone(points, counts, threads, sides):
+    """True for each edge whose every sample lies on a modeled thread. Only an edge that starts there is looked at whole:
+    the AOI's top view has 33 threads and millions of samples."""
+    import numpy as np
+    counts = np.asarray(counts)
+    starts = np.cumsum(np.r_[0, counts[:-1]])
+    whole = _thread_zone(points[starts][:, None, :], threads, sides)
+    if whole.any():
+        inside = _thread_zone(points[np.repeat(whole, counts)][:, None, :], threads, sides)
+        size = counts[whole]
+        whole[whole] = np.add.reduceat(inside.astype(int), np.cumsum(np.r_[0, size[:-1]])) == size
+    return whole
 
 
 # A body made of many small flat faces (a mesh turned into a solid, often a bought part) draws as its outline:
@@ -3738,6 +3819,12 @@ def _tangent_on_outline(points, keep, counts, tangent, image, to_win):
     empty = 1.0         # the depth picture where no part is drawn
     if not tangent.any():
         return tangent
+    if not tangent.all():       # only the tangent edges can change, so only their points are looked at
+        counts = np.asarray(counts)
+        own = np.repeat(tangent, counts)
+        out = tangent.copy()
+        out[tangent] = _tangent_on_outline(points[own], keep[own], counts[tangent], tangent[tangent], image, to_win)
+        return out
     height, width = image.shape
     x, y, _z = to_win(points)
     starts = np.r_[0, np.cumsum(counts)[:-1]]
@@ -3801,8 +3888,7 @@ def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward
     if thread_sides and thread_sides[1] and len(counts):
         # Edges left over from the thread's modeling (the core's seam under the teeth) go with the teeth.
         spans = np.cumsum(np.r_[0, counts])
-        inside = _thread_zone(points[:, None, :], *thread_sides)
-        whole = np.add.reduceat(inside.astype(int), spans[:-1]) == counts
+        whole = _edges_in_zone(points, counts, *thread_sides)
         if whole.any():
             # A round edge square to a thread's axis is a real end (the screw's tip, the shank under the head):
             # it stays. Only the modeling's leftovers along the thread go.
@@ -3816,6 +3902,25 @@ def _view_lines(verts, faces, corners, points, counts, tangent, analytic, toward
             counts = counts[keep_edge]
             tangent = tangent[keep_edge]
             analytic = [analytic[i] for i in kept]
+    if thread_teeth and len(counts):
+        # Seen from the end, what the last turn of a cut thread leaves at a hole's mouth goes with the teeth. At a slant
+        # it stays: it is part of the mouth's outline there.
+        spans = np.cumsum(np.r_[0, counts])
+        scrap = np.zeros(len(counts), bool)
+        for i, th in enumerate(thread_teeth[0]):
+            if not th[6] or abs(float(np.asarray(th[1], float) @ np.asarray(toward, float))) < THREAD_END_COS:
+                continue
+            # The helix ends within a turn of the mouth.
+            z0, z1 = (z + (0.0 if stops else way * (th[7] or 0.0)) for z, stops, way in zip(th[4:6], th[8], (-1.0, 1.0)))
+            whole = _edges_in_zone(points, counts, [th[:4] + (z0, z1)], [0])
+            for e in np.nonzero(whole)[0]:
+                scrap[e] |= _mouth_scrap(points[spans[e]:spans[e + 1]], thread_teeth[0], i)
+        if scrap.any():
+            keep_edge = ~scrap
+            points = _take_edges(points, counts, keep_edge) if keep_edge.any() else np.zeros((0, 3))
+            counts = counts[keep_edge]
+            tangent = tangent[keep_edge]
+            analytic = [a for a, k in zip(analytic, keep_edge) if k]
     edge_px = None
     if len(counts):
         tol = dz * (2.5 * px + defl)
@@ -4531,7 +4636,7 @@ def render_section(step, origin, toward, up_hint, real_threads=False, small_pct=
             continue  # the stepped cut took it all
         kept.append(piece)
         if not real_threads:
-            threads.extend(own)
+            threads.extend(_threads_left(own, cutter, tv))
         loops = [loop for plane in planes for loop in _cut_faces(piece, plane, t, r, u, defl)]
         if loops and own and not real_threads:
             loops = _hatch_to_outline(loops, own, o, t, r, u)
@@ -4557,6 +4662,30 @@ def render_section(step, origin, toward, up_hint, real_threads=False, small_pct=
         view['extent'] = (min(e[0], min(us)), max(e[1], max(us)), min(e[2], min(vs)), max(e[3], max(vs)))
     timing['section_s'] = round(time.perf_counter() - t0, 3)
     return view, timing
+
+
+def _threads_left(threads, cutter, toward):
+    """The threads the cut leaves something of. One wholly in the half that is taken away has nothing in front of it, so
+    its symbol was drawn over the hatching (ADR-245)."""
+    import numpy as np
+    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
+    from OCP.gp import gp_Pnt
+    from OCP.TopAbs import TopAbs_IN
+    if not threads:
+        return []
+    side = BRepClass3d_SolidClassifier(cutter)
+    left = []
+    for thread in threads:
+        o, a = np.asarray(thread[0], float), np.asarray(thread[1], float)
+        back = (toward @ a) * a - toward        # from the axis to the thread's side farthest from the viewer
+        size = float(np.linalg.norm(back))
+        back = back / size * float(thread[3]) if size > 1e-6 else np.zeros(3)
+        for z in np.linspace(float(thread[4]), float(thread[5]), 9):
+            side.Perform(gp_Pnt(*(float(c) for c in o + z * a + back)), 1e-6)
+            if side.State() != TopAbs_IN:
+                left.append(thread)
+                break
+    return left
 
 
 def _stepped_legs(profile, toward):

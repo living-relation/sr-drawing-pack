@@ -1,0 +1,12 @@
+{
+  "version": "0.2.2",
+  "iap_commit": "871a774dbb200307cfdc99e091938dc2344a9bde",
+  "files": {
+    "cad-model.ts": "17f30571e24cd7f17779b775ea76dd319de283d723e6801c494085a0c45ae711",
+    "explode-plan.ts": "6b95dbf1dd82e145a0799f6cb987ce2dd3a79c2dd965f226c4dac321da0b2e5a",
+    "explode-groups.ts": "efb26c150d7c5460b2af7cea014144d9f9efc9f32d8aa7b1bc1f931aa459b6c3",
+    "explode-file.ts": "c111cbedb59009df05845ca10173bde4ed0fd1d5353ed643b67ac56e6f0b601c",
+    "explode-steps.ts": "17a7306d872de0255be3936c781073b80cb158f1db19699edd00931d97e80041",
+    "view-copy.ts": "3afb6ae9e0a2f069fc1aba15551239ed203e86817842535138843d4f0698db05"
+  }
+}

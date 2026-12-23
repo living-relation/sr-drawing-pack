@@ -1809,6 +1809,9 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   AOI 4 views 59.9 to 34.7 s, hidden lines visible 89.9 to 40.1 s, wireframe 60.5 to 32.4 s, one new view 26.8 to
   18.3 s, a view drawn before 26.8 to 0.2 s. RTR V2 hidden lines visible 49.0 to 41.1 s, one new view 30.5 to 26.8 s,
   a view drawn before 0.03 s. FH-200 and FH-201 about the same (a few seconds; small models).
+- Added 2026-12-23, same rule (same lines): an edge is tested for lying on a modeled thread only when it starts there, and
+  only tangent edges are tested for lying on the outline. AOI, one new view, cloud: top 34.5 to 20.4 s, right 19.4 to 14.2 s,
+  front 17.2 to 13.8 s, trimetric 21.4 to 20.7 s; every line identical.
 - Not done here: a brand-new exact view on a big assembly still takes 13 to 27 s on this machine (draft quality only
   halves it), so "live" add-a-view needs one view split across cores (BACKLOG 2026-12-12). Re-time on Daniel's PC.
 - Rejected: reusing each part's sampled edges across model versions (the sampling size follows the whole model's size,
@@ -3824,7 +3827,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     design saved.
   - Seen: an imported STEP wraps each part "NAME" in a one-part sub-assembly "NAME (1)"; both become files (19 files for about
     10 real parts), and bought hardware from the STEP becomes files too (ADR-213 wants that).
-  - Not tried yet: the question box at a real SR Drawing click (needs this code in the installed add-in).
+    That trial listed raw components. In the click itself the wrapper was never asked about (ADR-174), but the file went into
+    it, so the next read took the leftover wrapper for a new sub-assembly inside the file and Save to vault stayed shut.
 - Tried at a real SR Drawing start in work Fusion on 2026-12-22 23:30 to 23:50 ET (integration build, test login): the question
   comes up after the names window; No makes the draft and keeps the save blocked. Yes showed two faults, both fixed here:
   - The save lock let the split's save through but afterwards said "Fusion saved PRT-0322, and SR Tools could not stop it";
@@ -3834,6 +3838,20 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     later; one written later stays in the cloud, without saving the file. SR Drawing now waits 15 s after the last part,
     writes each part's number and description into its new file, and looks again until nothing had to be written (six looks
     at most, then it says which file to fix). This replaces "its vault number has to be written in its own design" above.
+- **One imported part = one file** (2026-12-23, continues ADR-174): the linked file takes the place of the outermost component
+  that only holds the part, at the combined position; hidden when any of them was hidden. The file has the part's own name, also
+  when the innermost component is called COMPOUND, and takes a number or description typed only on the outermost one. A
+  sub-assembly whose name says something else stays. A wrapper that also holds a sketch, a joint, a mesh or construction
+  geometry is kept, because removing it would lose that.
+- **Same place or not at all** (2026-12-23): when Fusion gives the box of the old and of the new placement and they differ by
+  more than 0.01 mm, the new one is taken out, the old one stays and the split stops.
+- Tried in work Fusion 2707.1.38 on 2026-12-23 00:49 ET (script, fresh import of the fuel hanger): stopped at the first part, "did
+  not land in the same place", and nothing moved. Measured at 00:52: the part was in the right place; `boundingBox` of a file
+  just linked in is all zeros for about a second, while `preciseBoundingBox` is right at once. The check reads that one now.
+- Passed in work Fusion on 2026-12-23 00:57 ET with that check: the fuel hanger import became 9 linked files (19 before), the
+  clamp with two components round it included; 7 to 11 s each, 2.5 minutes in all. No body moved, nothing was left inside, the
+  save check found nothing, and a maker's number typed only on the outer component was in the new file. Not tried live: a part
+  that is turned or placed more than once (tests only; the place check refuses a miss), and reading the number after a reopen.
 - Tests: `tests/test_split_inside_parts.py`, `tests/test_vault_lock.py` (stand-ins).
 
 ## ADR-217: A part's old number goes to sparkCAD when it takes its vault number (2026-12-22, Claude Code, built overnight at Daniel's word; continues ADR-174)
@@ -4197,6 +4215,18 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   for "who has what").
 - Tests: `tests/test_vault_strip.py`. Pictures with stand-in data: project files `renders/2026-12-22-sparkcad-strip/`.
 - Reopen if: the live trial shows the panel in the way, or Daniel wants a button to bring it back.
+## ADR-242: No engine release that a server would refuse (2026-12-23, Claude Code; continues ADR-115, ADR-123)
+- Found: today the IAP's install refuses v0.2.1, and v0.2.0 too. It compares the engine's explode planner copy with sparkCAD's own
+  planner files, and sparkCAD's `cad-model.ts` changed on 2026-12-21 (76 lines of old measuring helpers removed; the
+  planner never used them). Our container proof has no sparkCAD files, so it passed.
+- sparkCAD's files are the right ones (ADR-123: the copy is never edited here). The copy is rebuilt from IAP 871a774d:
+  same planner code, new file sums.
+- `tools/release/check_planner.py <IAP checkout>` does the server's comparison before a release and writes
+  `release/planner-check.json`. `build_engine.py` builds no release (a VERSION without `-dev`) unless that record is for
+  the same version and the same copy, so the tag's workflow stops before anything is published.
+- `build.sh` copies the files sparkCAD's 3D scene uses now, and writes the sums the same way on Windows. The 3D explode
+  window's own copy is not rebuilt here: it brings the viewer's new look, which needs a look first (BACKLOG).
+
 ## ADR-226: No part goes to the vault without a part number (2026-12-23, Daniel in words; continues ADR-064, ADR-195, ADR-202)
 - Context: Daniel: "Every part must have a part number and must be listed on bom. No exceptions. So a part number must never be
   blank. It must have spark part number, or mfr part number at least." Before this a Spark-made part with no number stopped
@@ -4263,3 +4293,212 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Limit: stand-in tests only. Not yet tried in Fusion, and IAP 0278 is not merged, so nothing changes for an engineer until it is.
 - Tests: `tests/test_vault_material.py`, `tests/test_missing_material.py`.
 - Reopen if: engineers want to pick another material in that window, or Fusion's material names differ between PCs.
+
+## ADR-231: After a sheet size change, a lone view too large for the sheet steps its scale down and is centred (2026-12-23; amends ADR-228)
+- Status: accepted. The BACKLOG item left by ADR-228.
+- Context: an exploded view sits on a sheet of its own, with no front, top and right views for `fit_sheet` to lay out. On
+  a smaller sheet it kept its scale: FH-200's exploded view ran over the border and eight balloons with it.
+- Decision: in the editor, `set_sheet_size` is followed by `links.fit_lone_views`. On a sheet without the laid-out front,
+  top and right views, a free view (not a detail, not linked) larger than the room above the title block takes the
+  largest standard scale that fits; a sheet's only view is then centred in that room, others are pushed inside it.
+  Its balloons and notes follow it as they do any view move (ADR-135). A view that fits keeps its scale.
+- Alternatives: only list it in Checks (ten lines for one cause on FH-200); scale up as well on a larger sheet (the
+  generated views do not either, ADR-222).
+- Limits: the engine command alone (an agent calling `set_sheet_size` without the editor) does not do this step. Not
+  tried in Fusion.
+- Tests: `tests/test_parts_list_up.py`. Pictures: `renders/2026-12-23-sheet-size/*-A-sheet2.png`.
+- Reopen if: Daniel wants the view to grow on a larger sheet.
+
+## ADR-233: Notes and the company row already follow handbuilt-cad's newest template (2026-12-23, Claude Code; continues ADR-204, ADR-222)
+- Context: handbuilt-cad's template c4785668d075 changed two rules. Rule 19: when an agent's note holds edge work (break, deburr, chamfer
+  all edges), only that sentence is left off, and the rest of the note stays. Rule 43: a project marked as the owner's personal one
+  prints no company logo.
+- Decision: no change to a sheet; both results are already so here, and a test holds each one.
+  - Notes: SR Drawing writes no edge note by itself, and what an engineer types prints word for word. It never takes a note or a part
+    of one off, so there is nothing to trim or list. handbuilt-cad needs the filter because an agent writes its notes.
+  - Personal project: put a name in the Customer field. The Spark logo goes off every sheet, and the name or their own picture prints
+    (ADR-204). There is no separate "personal" switch and no blank box: a second way to take the logo off would weaken the lock
+    Daniel asked for.
+- Tests: `tests/test_hb_notes_and_owner.py`.
+- Reopen if: an agent starts writing notes on SR Drawing sheets by itself, or Daniel wants a personal mark here.
+
+## ADR-234: Checks says where a missing size goes, a new detail moves balloons out of its way, and a project's own naming words (2026-12-23; continues ADR-222, ADR-188)
+- Status: accepted. Three BACKLOG items; handbuilt-cad's rules 50b and 105 are copied, none is new.
+- Decision:
+  - **Missing size:** the line names the view that shows the face with a solid line (the Dimensions sheet's own views
+    first, then the longest line), and a click selects it. When no view does, it asks for a section or a detail.
+  - **A size in a note counts:** a distance with DEEP, THICK, THK, DP, HIGH or TALL behind it, in a note or in a
+    dimension's or callout's own text, clears the face that lies that far from a face with a size. A distance that fits
+    two open faces clears neither.
+  - **New detail:** a balloon bubble that the new circle or its letter lands on goes to the nearest free place; its leader
+    tip and part stay. Same undo step as the detail. With no free place it stays.
+  - **Naming words:** `local.toml` `[drawing]` takes `naming_words_add` and `naming_words_ok`, handbuilt-cad's names. The
+    names given to distances on the Dimensions sheet are now read too; a wrong type name skipped them.
+- Alternatives: a "given by a note" mark on each line (handbuilt-cad's `sizes_ok`): a new control, and a tick can be wrong
+  while the note is missing. Moving the detail's circle: the engineer drew it there.
+- Limits: `local.toml` is per PC, and there is no screen for it. Not tried in Fusion.
+- Tests: `tests/test_part_dimensions.py`, `tests/test_part_balloons.py`, `tests/test_sheet_checks.py`. Pictures:
+  `renders/2026-12-23-missing-size/`.
+- Reopen if: engineers write depths in words the check does not know.
+
+## ADR-235: A tapped hole always shows the thread symbol (2026-12-23, Claude Code; continues ADR-114, ADR-172)
+- Context: a thread that is only marked in Fusion (cosmetic) is not in the STEP. Its hole had the right callout and no thread symbol. A cut
+  thread that runs out through its hole's mouth leaves a short arc there at the major diameter. The engine took that arc for a chamfer's
+  rim, so it left the symbol off and drew the arc as a stray line below the hole.
+- Decision:
+  - Marked threads: the symbol is added when the sheet is drawn (`sheet2d/tapsymbol.py`), from the drawing's own list of tapped holes and the
+    bore lines already in the view, in the cut thread's look (ADR-114). End view: a thin 3/4 circle at the major diameter, only where the rim
+    shows. Section: a thin line beside each wall over the thread's length, and a thick line across where the thread stops short of the bore.
+    Hidden lines visible: the same lines, dashed. Details show it too. A saved drawing gets it without its model.
+  - A thread shorter than its bore starts at the hole's mouth. The mouths of blind holes are kept in the drawing (`tapped_open`), read from the
+    model with the holes. For a through hole Fusion's list does not say which side the thread starts from, so no symbol is drawn: never guessed.
+  - Cut threads: a round edge counts as a rim only when its pieces go half way round or more, and in the end view the run-out's scraps at
+    the mouth are dropped.
+- Limits: no symbol for a marked thread in a slanted or exploded view, in wireframe side views, or in a drawing saved before this until its
+  holes are read again (blind, partly threaded holes only). Tried on made-up solids in the cloud, not on a part cut by Fusion itself.
+- Tests: `tests/test_tapsymbol.py`.
+- Reopen if: Fusion's thread start is read for through holes, or Daniel wants the symbol in 3D-look views.
+
+## ADR-236: A detail of an exploded view shows its explode lines (2026-12-23, Claude Code; continues ADR-123, ADR-165)
+- Context: a detail view on an exploded view drew the parts and left out the thin lines that show where each part goes.
+- Decision: the detail draws the part of the exploded view's own explode lines that falls inside its boundary, smart and hand-drawn. They
+  are read from the exploded view when the sheet is drawn, so a change of its line mode shows in the detail at once, with no redraw.
+- Tests: `tests/test_exploded_views.py`.
+- Reopen if: an engineer wants the lines off in a detail and on in its parent.
+
+## ADR-237: A graphics window that does not open is an error, never a wrong view (2026-12-23)
+- Status: accepted. Found when one engine test failed only beside other jobs.
+- Context: when VTK cannot open its window it writes a log line and hands back an empty depth picture. The engine took
+  that as real: a block's solid outline came out dashed, with no message (40 of 180 windows in a stress run, all of
+  them the fallback window with no graphics).
+- Decision: after each depth picture the engine asks whether the window opened. If not, the view is not drawn and the
+  message says so.
+- Cause in the cloud: `xvfb` restarts its screen when the last window closes, and the next window can miss it. With
+  `-noreset`: 180 of 180 good. `AGENTS.md` has the command.
+- Limits: not seen on Windows, where it would take a graphics driver that refuses a window.
+- Tests: `tests/test_offscreen_window.py`.
+
+## ADR-238: Checks keeps many missing part numbers on one line and names balloons that touch (2026-12-23; continues ADR-227)
+- Status: accepted.
+- Context: on the AOI enclosure from a STEP file, about 160 "no part number" lines hid every other problem. One more line
+  said a balloon was on another one and printed an internal id; those circles did not touch, only the squares round them.
+- Decision: more than 6 BOM rows with no number share one line; a click finds the first. Each row stays red, and Save to
+  vault still stops (ADR-227). Two balloons are listed only when their circles overlap, by item number.
+- Rejected: a second pass over the balloon layout. It cleared one of the AOI's leaders and none in 60 made-up layouts.
+- Tests: `tests/test_bom_numbers.py`, `tests/test_sheet_checks.py`. Not tried in Fusion.
+
+## ADR-239: One arrowhead on every leader, and parts bent from flat bar (2026-12-23, Claude Code; continues ADR-158, ADR-218, ADR-233)
+- Context: handbuilt-cad's template 6843275e4e5d. Rule 108: every annotation leader ends in one small filled arrowhead (the owner,
+  2026-12-22: "Mostly it's the item number balloons missing it"). Rules 58, 75 to 78, 81, 83, 85: a part bent from flat bar, copper
+  C110 included, gets the sheet metal drawing.
+- Decision:
+  - Leaders: item balloons, note flags, text notes, hole, chamfer and radius callouts, problem flags and weld symbols are all drawn by
+    `canvas.leader`, whose tip is a filled arrowhead 3.0 mm long and 1.0 mm wide. The dot for a note on a face is gone. The arrowhead was
+    2.0 mm wide here by mistake; dimension lines and the grain arrow follow the corrected size. Not leaders, unchanged: section arrows,
+    explode lines, a detail's circle, the hole table's origin.
+  - Flat bar: MATERIAL prints thickness x width and metal, then `FLAT BAR` and the bar's own standard. No gauge, stock tolerance or
+    sheet-size check. The width is the blank's size along its bend lines. The grain runs along the bar.
+  - Copper C110: thickness, inside radius and K come from the model. Another copper grade is asked about, never taken for C110.
+  - Bar or sheet: a sawn blank is bar; copper, and any machined blank, shows the choice; a thickness that is no standard sheet size offers
+    "It is flat bar". Steel cut from sheet is asked nothing new. A metal with no bar standard on file prints none, and Checks says so.
+  - Cut by: sawn or machined are added and take the machined rows. The choices no longer print a tolerance beside each process: those
+    were old shop values that the block stopped using with ADR-218. "How is this part made?" also offers sawn and drilled.
+- Limits: tried on made-up parts in the cloud, not on a bar from Fusion.
+- Tests: `tests/test_leader_arrows.py`, `tests/test_sheet_metal.py`.
+- Reopen if: engineers cut parts from bar wider than the blank and want that width printed.
+
+## ADR-240: Checks names a step too small to read, and the detail it needs (2026-12-23; from handbuilt-cad DRAWING-RULES 48)
+- Status: accepted. A BACKLOG item (ADR-160). ADR-239 is PR 299's.
+- Context: a 1.5 mm lip at 1:2 is two lines 0.75 mm apart. handbuilt-cad's rule gives such a feature a detail. Here the
+  engine never adds a detail by itself, and nothing told the engineer that one was needed.
+- Decision: on a part drawing, Checks lists two neighbouring flat faces drawn under 1.0 mm apart in every view that can hold
+  their sizes, one line per view, with the step sizes and a scale that opens them to 3 mm. A click selects the view. The
+  line goes away once a detail, a section or a larger view shows the step. The overview views of sheet 1 do not count
+  beside a Dimensions sheet, because the sizes are not there.
+- Limits: flat faces along X, Y or Z only; snap features (rule 47), small holes and small radii are not looked at.
+- Code: `SRDrawing/sheet2d/smallsteps.py`. Tests: `tests/test_small_steps.py`. Browser only, not tried in Fusion.
+
+## ADR-241: Title block text stays inside its own box (2026-12-23, Claude Code; continues ADR-155, ADR-239)
+- Context: handbuilt-cad's template 0a5920504194 (DRAWING-RULES 13a, 43, 98). Our values were already measured with the drawing's own font and
+  sat under their labels, but shrinking stopped at 1.5 mm, so a very long value still left its box, and two lines of MATERIAL had no height limit.
+- Decision:
+  - A value shrinks exactly as much as it needs to keep 1 mm clear of each side; there is no smallest size.
+  - Two lines of MATERIAL also fit the box's height, and move clear of the label when the top line is long enough to reach it.
+  - The strip on sheet 2 and on: SCALE is 24 mm wide (was 18), taken from the first box, so `AS SHOWN` prints near the standard size.
+  - Checks lists a label wider than its box and a value with no room under its label. Only a format someone changed can do this.
+- Also handbuilt-cad c6427574d3c5 (rule 86, wording only): a slit too narrow for a bend relief is named as a slit with its width, and a
+  hole near the end of a slit or notch says inside corner, not edge. No limit changed.
+- Tests: `tests/test_title_template.py` (every sheet size, first and later sheets), `tests/test_sheet_metal.py`.
+- Reopen if: a value prints too small to read; the text itself should then be shorter.
+
+## ADR-220: The sparkCAD strip starts a change or checks out, by sparkCAD's own rules (2026-12-22, Daniel in words; continues ADR-215)
+- Context: Daniel: fewer clicks, automatic; "a Start change and check out button in the strip". His rules stay: a change is
+  started in the vault before a check-out, a save never starts one (ADR-202), an item must be under change to be checked out, and
+  only the engineer who has the file may save it.
+- Decision:
+  - The strip shows one button, only when sparkCAD allows that step for the signed-in person: **Start change** on a released part
+    with no open change (it starts the change and checks it out to them), or **Check out** on an open change nobody has.
+  - No button for someone who is not a sparkCAD Engineer, on an obsolete part, on a part never released, while files wait for
+    approval, or when anyone has it. sparkCAD's own calls are used (`scad_start_change`, `scad_checkout`) and have the last word:
+    a refusal is shown in the strip in sparkCAD's words.
+  - Start change takes a second click within 5 seconds, so a stray click starts nothing. Check out is one click. No window opens.
+  - The change's reason is noted as "Started from Fusion"; the engineer adds more in sparkCAD.
+  - After the step the strip asks sparkCAD again and the lock (ADR-203) does too, so the next save goes through without a restart.
+- Not built: check in, undo and submit from the strip (they stay on sparkCAD's page, one click away through Open in sparkCAD).
+  - Low screens (2026-12-22; work Fusion gave the panel 433 of the 640 asked): nothing is cut off. Below 640 high, or when a part has
+    more to show than fits, the sections close up and the documents become small tags (the name on hover). If that is still too tall,
+    only the middle scrolls; the part, who has it, the messages and the buttons always stay. It replaces ADR-215's "nothing scrolls".
+- Tried in work Fusion on 2026-12-22 by script, against staging: Start change and Check out went through and the lock followed. Not
+  tried: hand clicks, and the low-screen layout inside Fusion (checked in a browser at 280 and 240 wide, 640 to 320 high).
+- Tests: `tests/test_vault_strip.py`. Pictures: project files `renders/2026-12-22-sparkcad-strip/` 03, 04 (low screens).
+- Reopen if: Daniel wants a typed reason before a change starts, or the second click is one too many.
+
+## ADR-243: What a real tapped block and a real bent bar from Fusion changed (2026-12-23, Claude Code; continues ADR-158, ADR-235, ADR-239)
+- Context: two unsaved test parts were made in work Fusion with its own tools and read by the add-in's reader: a block with five M6 tapped
+  holes, one of them cut, and a copper bar bent once. All holes, the bend and the flat pattern were read. Three things were wrong on the sheets.
+- Decision:
+  - **Copper asked about as steel:** Fusion's default sheet metal rule is named "Steel (mm)" whatever the part is. When the part's own
+    material names another metal, that name no longer counts. A rule somebody chose ("Aluminum (mm)" on a steel part) is still asked about.
+  - **Which side a thread starts:** Fusion's Hole feature gives its drilling direction, so the reader puts the start end first and marks it
+    (`starts`). A part-length thread in a through hole now gets its symbol, on that side only. This lifts a limit of ADR-235.
+  - **Views and the DRAFT line:** the room for views began 2 mm below the top of the DRAFT line, so a view could touch it. It begins above it.
+  - **FAR SIDE:** two equal through holes, one tapped 8 mm deep from the top and one from the bottom, shared one note. They are now two
+    sizes, and in a view from the other side the note says FAR SIDE after the thread depth.
+  - **A thread cut right through:** where it runs out through a face it leaves about a quarter of the bore's rim, so the hole got no note, no
+    place and no center mark, and Checks gave the wrong reason. The end view now draws the whole circle at the bore's size with the 3/4 thread
+    circle (ISO 6410), in place of the rim's pieces. A slanted 3D view draws the whole rim too (added in the next PR).
+  - **Hole note on a narrow flat pattern:** its leader ran down through the row of sizes. The hole's own rim and an edge listed twice counted
+    as things in its way; they no longer do, and a leader through a corner counts both edges. It now leaves through the near end.
+- Tried on real parts in work Fusion on 2026-12-23: symbols, sides, the copper material and the views were right. FAR SIDE and the whole
+  circle came out of that look and are tried on rebuilt copies only.
+- Limits: a hole repeated by a pattern or a mirror keeps its thread but not its side, and so does a Thread feature on a plain bore.
+- Tests: `tests/test_tapped_and_hidden.py`, `tests/test_tapsymbol.py`, `tests/test_sheet_metal.py`.
+- Reopen if: Fusion renames its default rule.
+
+## ADR-244: A hole that opens only at the bottom, back or left gets that view (2026-12-23, Claude Code; continues ADR-160, ADR-221)
+- Context: a real block from work Fusion had a hole tapped from below. It was on no sheet; only Checks said so, and a shop with the PDF
+  alone would miss it. Daniel, 2026-12-22: sizes go only in views where the feature can clearly be seen.
+- Decision: when the front, top or right view of a new part drawing misses a hole that the view from the other side shows, the Dimensions
+  sheet gets that view (back, bottom or left), in its projected place, in third and first angle.
+  - It carries only the holes its partner cannot show; a through hole keeps its one note where it was.
+  - Views carry no names (Daniel, 2026-12-22), so the front view is then always there, with less room round it when it has no size of its own.
+  - A callout's shelf no longer lies on an edge of the part.
+- Limits: a drawing that already has its Dimensions sheet is not given a new view after a model change; Checks still asks for one. Such a
+  view measures from its own lower left corner, which can be another edge than its partner's 0 line.
+- Tests: `tests/test_tapsymbol.py`. Pictures: `renders/2026-12-23-fusion-check/bottom-view-before.png`, `bottom-view-after.png`.
+- Reopen if: Daniel wants names under these views, or the same 0 edge on both sides.
+
+## ADR-245: Thread symbols know the cut plane, and a thread on a plain bore knows its side (2026-12-23, Claude Code; continues ADR-235, ADR-243)
+- Context: a test plate in work Fusion (four M6x1 bores made as plain cuts with a Thread) showed three faults. A section through two 8 mm
+  threads drew them over the full 20 mm: a front hole of the same size, in line and out of sight, lent its thread. A section that missed every
+  hole still drew the cut thread over the hatching. The two 8 mm threads, from opposite faces, shared one note and had no circle or FAR SIDE.
+- Decision:
+  - In a section, only a tapped hole the cut plane goes through gets the symbol (each leg of a stepped cut for its own stretch).
+  - A cut thread that lies whole in the half taken away is not drawn: nothing stands in front of it, so it looked visible.
+  - A part-length thread put on a plain bore starts at the end Fusion measures it from (`ThreadFeature.threadLocation`: high = far end of the
+    cylinder's axis). Not used for a thread of a Hole feature: Autodesk's help says it always answers "low" there; the Hole's own direction stays.
+- Limits: a thread that starts a distance below its face (an offset), and a patterned or mirrored bore, have no known side: never guessed. A plain
+  hole of the tap's own bore size, in line in front of it, can still get its circle in the end view.
+- Tests: `tests/test_tapsymbol.py`, `tests/test_tapped_and_hidden.py`, on the same plate (`thread_parts.fusion_test_plate`).
+  Pictures: `renders/2026-12-23-fusion-check/plate-sections-*.png`, `plate-notes-*.png`.
+- Reopen if: Fusion's high and low ends turn out swapped on a real part.

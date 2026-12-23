@@ -413,3 +413,26 @@ def test_window_result_redraws_the_view_and_undo_puts_the_old_steps_back(boxes, 
     assert el['explode']['moves']['1'] == [0.0, 0.0, 40.0] and el['explode']['edited'] == {}
     with pytest.raises(ValueError):
         ses.command('set_explode_steps', {'id': made['id'], 'paths': {'1': [[0, 0, 1]]}})   # no lines
+
+
+def test_a_detail_of_an_exploded_view_shows_the_explode_lines_inside_its_circle(boxes):
+    """They come from the exploded view itself, so a change of its line mode shows in the detail at once (ADR-236)."""
+    import math
+
+    from sheet2d.model import DrawingDocument
+    from sheet2d.viewsheet import refresh_details, refresh_exploded
+    doc = _placed(boxes)
+    refresh_exploded(doc, boxes)
+    (x0, y0), (x1, y1) = _expl(doc)[0][1]
+    doc, _ = _go(doc, 'add_detail_view', id='vd', sheet=doc['sheets'][0]['id'], parent='vx', cx=(x0 + x1) / 2, cy=(y0 + y1) / 2,
+                 r=5, x=300, y=80, w=60, h=60, scale_mode='custom', scale='2:1')
+    assert len(_expl(doc)) == 1                         # not drawn yet: only the exploded view's own
+    drawn = DrawingDocument.from_dict(doc)
+    assert refresh_details(drawn, boxes) == ['vd']
+    doc = drawn.to_dict()
+    items = _expl(doc)
+    assert len(items) == 2
+    a, b = items[1][1][0], items[1][1][-1]
+    assert math.dist(a, b) == pytest.approx(40.0, abs=0.5)      # a line through the middle: the circle's width at 4 x
+    doc, _ = _go(doc, 'place_view', id='vx', explode_lines='off')
+    assert _expl(doc) == []

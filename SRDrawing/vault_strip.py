@@ -6,7 +6,8 @@ Fusion tells an add-in nothing about a file clicked in its own data panel, so th
 help; ADR-215). It opens by itself when a vault model comes to the front, so it needs no toolbar button (ADR-072). Closed
 by the engineer, it stays closed until another vault model comes to the front.
 
-It only reads, and never stops a command. No adsk import at the top: tests pass stand-ins. Everything that touches Fusion
+It never stops a command. Its one button does the next step sparkCAD allows, Start change or Check out, with sparkCAD's
+own calls and rules (ADR-220); everything else only reads. No adsk import at the top: tests pass stand-ins. Everything that touches Fusion
 runs in its main thread; only the question to sparkCAD runs in a thread of its own, with an access token and never a
 renewal (ADR-128), as in vault_lock.py.
 """
@@ -28,13 +29,17 @@ ASK_TIMEOUT_S = 8
 class Strip(object):
     """app, ui: Fusion's. lock: the vault lock (it knows which vault part a design is), or None. sign_in, client,
     ask_sign_in, design_of: as in vault_lock.Lock. page: the page's address. wire(palette): hooks the palette's events to
-    from_page and closed. dock(palette): docks it on the right."""
+    from_page and closed. dock(palette): docks it on the right. changed(): a check-out was made here, so the lock must ask
+    sparkCAD again."""
 
-    def __init__(self, app, ui, lock, sign_in, client, ask_sign_in, design_of, page, wire, dock,
+    def __init__(self, app, ui, lock, sign_in, client, ask_sign_in, design_of, page, wire, dock, changed=lambda: None,
                  open_url=webbrowser.open, clock=time.monotonic, now=lambda: time.strftime('%H:%M')):
         self.app, self.ui, self.lock, self.sign_in, self.client = app, ui, lock, sign_in, client
         self.ask_sign_in, self.design_of, self.page, self.wire, self.dock = ask_sign_in, design_of, page, wire, dock
-        self.open_url, self.clock, self.now = open_url, clock, now
+        self.open_url, self.clock, self.now, self.changed = open_url, clock, now, changed
+        self.engineer = None        # the signed-in user is a sparkCAD Engineer; None until sparkCAD has said
+        self.doing = False          # a Start change or Check out is on its way
+        self.said = ''              # why sparkCAD refused the last one
         self.wanted = False         # the strip should be on screen
         self.closed_for = None      # the vault part in front when the engineer closed it
         self.items = {}             # number: {'item': sparkCAD's row or None, 'at': when asked, 'asked': 'HH:MM'}
@@ -116,7 +121,8 @@ class Strip(object):
         design = self._active()
         rows = {n: e['item'] for n, e in self.items.items() if e['item'] is not None}
         parts = strip.others(rows, self._inside(design), number) if design is not None else None
-        out = strip.card(number, known['item'], self.url, what, parts, asked=known['asked'])
+        out = strip.card(number, known['item'], self.url, what, parts, asked=known['asked'], engineer=bool(self.engineer))
+        out['busy'], out['said'] = self.doing, self.said
         if self.problem:
             out['stale'] = 'sparkCAD did not answer. Shown as of %s.' % known['asked']
         return out
@@ -157,14 +163,18 @@ class Strip(object):
         client.timeout = ASK_TIMEOUT_S
         self.asking = True
 
+        know = self.engineer is not None
+
         def run():
             try:
-                self.post({'numbers': numbers, 'items': client.cards(numbers)})
+                items = client.cards(numbers)
+                self.post({'numbers': numbers, 'items': items,
+                           'engineer': self.engineer if know else client.access() == 'engineer'})
             except vault_client.VaultError as e:
                 self.post({'numbers': numbers, 'problem': str(e)})
             except Exception as e:      # never leave the strip waiting for an answer that will not come
                 self.post({'numbers': numbers, 'problem': 'sparkCAD gave no usable answer (%s).' % e})
-        threading.Thread(target=run, daemon=True).start()
+        self.run(run)
 
     def answered(self, what):
         """The custom event: sparkCAD's answer, or the refresh timer."""
@@ -174,9 +184,17 @@ class Strip(object):
                 self.refresh(ask=True)
                 self._again()
             return
+        if 'did' in what:
+            self.doing, self.said = False, what.get('problem') or ''
+            if not self.said:
+                _safe(self.changed)
+            self.refresh(ask=True)
+            self.show()
+            return
         self.asking = False
         self.problem = what.get('problem') or ''
         if not self.problem:
+            self.engineer = what.get('engineer', self.engineer)
             at, asked = self.clock(), self.now()
             for number in what.get('numbers') or []:
                 self.items[number] = {'item': (what.get('items') or {}).get(number), 'at': at, 'asked': asked}
@@ -205,7 +223,35 @@ class Strip(object):
         if self.wanted:
             self.refresh(ask=True)
 
+    def act(self, do):
+        """The strip's button: Start change or Check out on the part shown, when sparkCAD's rules allow it for this
+        engineer. sparkCAD is asked in a thread of its own and has the last word; its refusal is shown in the strip."""
+        number = self.subject()[0]
+        known = self.items.get(number) or {}
+        step = strip.action(known.get('item') or {}, bool(self.engineer))
+        client, token = self.client(), self.sign_in()
+        if self.doing or not step or step['do'] != do or not step['item'] or client is None or not token:
+            return
+        client.adopt(token)
+        client.timeout = ASK_TIMEOUT_S
+        self.doing, self.said = True, ''
+
+        def run():
+            try:
+                if do == 'start':
+                    client.start_change(step['item'])
+                else:
+                    client.check_out(step['item'])
+                self.post({'did': do, 'number': number})
+            except vault_client.VaultError as e:
+                self.post({'did': do, 'number': number, 'problem': str(e)})
+            except Exception as e:
+                self.post({'did': do, 'number': number, 'problem': 'sparkCAD gave no usable answer (%s).' % e})
+        self.run(run)
+        self.show()
+
     def signed_in(self):
+        self.engineer, self.said = None, ''
         self.items.clear()
         self.problem = ''
         self.came_up()
@@ -225,6 +271,8 @@ class Strip(object):
             self.open_url(self.url)
         elif action == 'signin':
             self.ask_sign_in()
+        elif action in ('start', 'checkout'):
+            self.act(action)
         elif action == 'refresh':
             self.inside = (None, [])
             self.refresh(ask=True)
@@ -243,6 +291,10 @@ class Strip(object):
             _safe(palette.deleteMe)
 
     # ---- helpers ----
+    @staticmethod
+    def run(work):
+        threading.Thread(target=work, daemon=True).start()
+
     def _again(self):
         """Ask sparkCAD again in a minute, for as long as the strip is open."""
         self.timer += 1

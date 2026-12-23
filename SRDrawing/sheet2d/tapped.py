@@ -3,7 +3,8 @@
 A cosmetic thread is not in the STEP: the hole there is a plain bore. SR Drawing reads the tapped holes from Fusion
 (`fusion_read.tapped_holes`) and the drawing keeps them in properties['tapped'], so a drawing opened later from the vault
 still knows them. Each one: {'a', 'b': the bore's two ends (model mm, the STEP's coordinates), 'dia': the bore,
-'major', 'designation', 'class', 'length': thread length or None for the whole bore, 'drill': Fusion's tap drill or None}.
+'major', 'designation', 'class', 'length': thread length or None for the whole bore, 'drill': Fusion's tap drill or None,
+'starts': 'a' when Fusion's hole, or a thread put on a plain bore, starts at that end; not there when Fusion does not say}.
 
 A STEP hole gets its thread only where Fusion has a tapped bore on the same axis, of the same size and at the same depth;
 a thread is never guessed (DRAWING-RULES 21a). Plain Python.
@@ -71,6 +72,9 @@ def with_threads(features, props):
         holes[i]['thread'] = {'major': tap['major'], 'pitch': 0.0, 'length': length,
                               'through': bool(holes[i].get('through')) and length > bore - 0.05,
                               'designation': tap['designation'], 'class': tap.get('class') or '', 'drill': tap.get('drill')}
+        if tap.get('starts') == 'a' and holes[i].get('through') and not holes[i]['thread']['through']:
+            # which face the tap goes in from: the note says FAR SIDE in a view from the other one (ADR-243)
+            holes[i]['thread']['out'] = tuple(round(c / bore, 6) for c in _sub(tap['a'], tap['b']))
     return dict(features, holes=holes)
 
 

@@ -1617,7 +1617,7 @@ function vaultPanel() {
 var GO_KIND = {dim: 'dim', hole: 'dim', text_note: 'note', weld: 'weld', rev_mark: 'rev', note_flag: 'flag', balloon: 'balloon'};
 function goTo(c) {
   function pick() {
-    if (c.kind === 'view') { run('select_view', {id: c.id}); return; }
+    if (c.kind === 'view') { if (c.id) run('select_view', {id: c.id}); return; }
     pickOnly(GO_KIND[c.kind], c.id);
     draw();
   }
@@ -1834,7 +1834,7 @@ function saveToVault() {
 }
 
 // ---- Sheet metal (ADR-158): what the model does not say is asked once, one question at a time ----
-var SM_NAMES = {material: 'Material', gauge: 'Thickness', cut: 'Cut by', mode: 'Model problems'};
+var SM_NAMES = {material: 'Material', stock: 'Cut from', gauge: 'Thickness', cut: 'Cut by', mode: 'Model problems'};
 var smAsked = {};   // questions already shown for this drawing: "Later" is not asked again until the button
 
 function smQuestion(key) {

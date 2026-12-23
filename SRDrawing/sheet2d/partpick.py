@@ -114,6 +114,11 @@ def _cut(doc, src, sgeom):
     return {'planes': planes, 'along': along, 'pct': pct}
 
 
+def section_cut(doc, el, geom):
+    """_cut of the view itself, or of the section a detail view looks into."""
+    return _cut(doc, *_source(doc, el, geom))
+
+
 def _inside_boundary(clip, u, v):
     """True when view point (u, v) is inside a detail's boundary; True for a view that has none."""
     if not clip:
@@ -249,6 +254,20 @@ def solid_at(step, doc, el, x, y, reach_px=6):
     return best, (u, v)
 
 
+def on_detail_mark(details, bx, by, radius):
+    """True when a bubble at (bx, by) lies on the circle that marks one of these detail views on its parent, or on its
+    letter."""
+    from .detail import boundary_center
+    for e in details:
+        cx, cy, r = boundary_center(e['detail'])
+        if abs(math.hypot(bx - cx, by - cy) - r) < radius + 1.0:
+            return True
+        out = (r + 8.0) * math.cos(math.pi / 4)
+        if math.hypot(bx - cx - out, by - cy - out) < radius + 3.0:
+            return True
+    return False
+
+
 def bubble_spot(step, doc, el, x, y, radius=5.2, taken=(), blocked=(), bounds=None):
     """Where a balloon's bubble goes for a leader tip at sheet (x, y) on view `el`: straight out from the view's
     middle through the tip, the first spot at least 8 mm out whose bubble covers no part of the view, no other
@@ -298,19 +317,8 @@ def bubble_spot(step, doc, el, x, y, radius=5.2, taken=(), blocked=(), bounds=No
         return any(_through(mine, o, radius + 1.0) or _through(o, mine, radius + 1.0)
                    or crosses(mine[:2], mine[2:], o[:2], o[2:]) for o in leaders)
 
-    from .detail import boundary_center
-    marks = [boundary_center(e['detail']) for sh in doc.sheets for e in sh.get('elements') or []
+    marks = [e for sh in doc.sheets for e in sh.get('elements') or []
              if e.get('kind') == 'detail' and e.get('detail') and e.get('parent') == el['id']]
-
-    def on_mark(bx, by):
-        """True when the bubble would lie on the circle that marks a detail on this view, or on its letter."""
-        for cx, cy, r in marks:
-            if abs(math.hypot(bx - cx, by - cy) - r) < radius + 1.0:
-                return True
-            out = (r + 8.0) * math.cos(math.pi / 4)
-            if math.hypot(bx - cx - out, by - cy - out) < radius + 3.0:
-                return True
-        return False
 
     # The shortest leader wins, and each degree turned away from straight out counts as 0.2 mm more.
     best = None
@@ -321,7 +329,7 @@ def bubble_spot(step, doc, el, x, y, radius=5.2, taken=(), blocked=(), bounds=No
             if best and k + abs(turn) * 0.2 >= best[0]:
                 break
             bx, by = x + ex * k, y + ey * k
-            if covers_part(bx, by) or on_mark(bx, by):
+            if covers_part(bx, by) or on_detail_mark(marks, bx, by, radius):
                 continue
             if any((bx - tx) ** 2 + (by - ty) ** 2 < (radius + tr + 1.0) ** 2 for tx, ty, tr in taken):
                 continue

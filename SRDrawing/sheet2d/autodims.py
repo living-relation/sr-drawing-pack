@@ -356,7 +356,7 @@ def best_text(lines, tip, right, occupied, bounds, min_dy=0.0, light=None):
         if box[0] < bounds[0] or box[1] < bounds[1] or box[2] > bounds[2] or box[3] > bounds[3]:
             continue
         grown = (box[0] - 1.5, box[1] - 1.5, box[2] + 1.5, box[3] + 1.5)
-        cost += 1000 * sum(1 for r in occupied if _hits(grown, r)) + (1000 if light and light.covers(box) else 0)
+        cost += 1000 * sum(1 for r in occupied if _hits(grown, r)) + (1000 if light and light.covers((box[0], box[1] - 1.0) + box[2:]) else 0)      # nor its shelf on an edge
         if best is not None and cost >= best[0]:
             continue
         leader = (min(tip[0], tx), min(tip[1], ty), max(tip[0], tx), max(tip[1], ty))
