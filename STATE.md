@@ -25,6 +25,6 @@ Updated: 2026-12-23 -- Claude Code: one question splits inside parts into linked
 - Backlog: BACKLOG.md
 - Branch_States: generated
 - Latest_ADR: ADR-232 (made or bought from the number alone, purchased list), ADR-226 (no part without a part number), ADR-224 (material follows sparkCAD)
-- Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 13546f8b1360
+- Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 6b8691d359cb
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8
