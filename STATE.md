@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: b4de6ea
-Updated: 2026-12-23 -- Claude Code: thread symbols, none on a plain hole in front (ADR-235, 243, 245), flat bar (ADR-239), Checks (ADR-234, 238, 240, 246), a small tapped hole keeps its circle in print, more part words for descriptions, views from behind measure from the same edges (ADR-247).
+Last_Verified_SHA: 2d081eb
+Updated: 2026-12-23 -- Claude Code: thread symbols, not on a plain hole in front (ADR-235, 243, 245), flat bar (ADR-239), Checks (ADR-234, 238, 240, 246), small tapped holes keep their circle, more part words, views from behind share edges (ADR-247), Add detail in Checks (ADR-248).
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -24,7 +24,7 @@ Updated: 2026-12-23 -- Claude Code: thread symbols, none on a plain hole in fron
 ## Pointers
 - Backlog: BACKLOG.md (the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-247 (views from behind share the 0 edge), ADR-246 (a missing number is said once), ADR-245 (thread symbols know the cut plane and the start side)
+- Latest_ADR: ADR-248 (one click adds the detail a small step needs), ADR-247 (views from behind share the 0 edge), ADR-246 (a missing number is said once)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 9ea6abc3763f
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8

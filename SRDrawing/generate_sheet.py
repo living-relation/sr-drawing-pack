@@ -121,6 +121,23 @@ def source_file_name(name):
     return base + '.f3d' if base else ''
 
 
+def _holes_beside(step):
+    """Read the model's holes in a second process while the views are drawn; call the answer for them (None: not read)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from drawing_editor.session import _features_elsewhere
+    pool = ThreadPoolExecutor(1)
+    job = pool.submit(_features_elsewhere, step)
+    pool.shutdown(wait=False)
+
+    def holes():
+        try:
+            return job.result()
+        except Exception:  # noqa: BLE001 - the thread symbols then go by Fusion's list alone
+            return None
+    return holes
+
+
 def build_drawing(out_dir, wait=None):
     """A drawing dict from the read folder. Does not need Fusion."""
     with open(os.path.join(out_dir, 'occurrences.json'), encoding='utf-8') as handle:
@@ -133,6 +150,8 @@ def build_drawing(out_dir, wait=None):
     from srdp_lifecycle.flow import load_work
     part = is_part_drawing(rows, (load_work(out_dir) or {}).get('records'))
     doc = None
+    tapped = (occurrences.get('tapped') or {}).get('holes')
+    holes = _holes_beside(step) if step and tapped and not part else None      # a part's Dimensions sheet reads its own
     if step:
         try:
             from sheet2d.viewsheet import build_step_sheet, parts_list_room
@@ -161,8 +180,11 @@ def build_drawing(out_dir, wait=None):
     custom = custom_from_cameras(occurrences.get('named_views'))
     if custom:
         doc.setdefault('properties', {})['model_views'] = custom
-    if (occurrences.get('tapped') or {}).get('holes'):
-        doc.setdefault('properties', {})['tapped'] = occurrences['tapped']['holes']     # ADR-172
+    if tapped:
+        doc.setdefault('properties', {})['tapped'] = tapped     # ADR-172
+        if holes:
+            from sheet2d.tapsymbol import mark_open
+            mark_open(doc['properties'], holes())       # which end a thread starts from, and what stands in front (ADR-245)
     # The whole top row is the company: logo picture or plain text, no project box (Daniel 2026-12-15).
     if number:
         doc = execute(doc, 'set_title', {'field': 'pn', 'value': number})['document']
