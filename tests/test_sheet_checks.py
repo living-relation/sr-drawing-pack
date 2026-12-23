@@ -116,3 +116,21 @@ def test_the_names_given_to_distances_are_read_too():
     doc = DrawingDocument.from_dict({'sheets': [{'id': 'dims', 'elements': [
         {'id': 'pd_front', 'type': 'part_dims', 'view': 'v', 'edits': [{'axis': 'u', 'at': 5.0, 'name': 'WIRE SLOT'}]}]}]})
     assert [t for _s, _e, t in naming_checks(doc) if 'says WIRE:' in t]
+
+
+def test_balloons_that_touch_are_named_by_item_and_corners_that_meet_are_not():
+    """ADR-238: their circles count, not the squares round them, and an id with spaces in it is no name for anything."""
+    from sheet2d.commands import execute
+    ses = _session([('v_front', 40, 120, 60, 40)])
+    sheet = ses.doc['sheets'][0]['id']
+    ses.doc = execute(ses.doc, 'load_bom_components', {'components': [
+        {'component_name': n, 'description': n, 'part_number': n, 'qty': 1} for n in ('A 1', 'B 2')]})['document']
+    keys = [row['key'] for row in ses.doc['bom']]
+
+    def texts(dx, dy):
+        for key, x, y in ((keys[0], 150, 200), (keys[1], 150 + dx, 200 + dy)):
+            ses.doc = execute(ses.doc, 'place_balloon', {'sheet': sheet, 'id': 'ab-' + key + ' v1', 'bom_key': key, 'x': x, 'y': y,
+                                                       'ax': 70, 'ay': 140, 'view': 'v_front'})['document']
+        return [c['text'] for c in ses.scene()['sheet_checks'] if 'alloon' in c['text']]
+    assert texts(8, 8) == []            # their squares meet, the circles are 11.3 apart
+    assert texts(6, 6) == ['Balloon 2 touches balloon 1']

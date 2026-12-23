@@ -41,7 +41,7 @@ def test_the_depth_window_can_draw_a_tiny_picture():
 
 
 def test_a_graphics_window_that_did_not_open_is_an_error_not_a_wrong_view():
-    """ADR-235: VTK only logs it and hands back an empty depth picture."""
+    """ADR-237: VTK only logs it and hands back an empty depth picture."""
     import pytest
     from vieweng.window import _draw_depth
 

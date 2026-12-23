@@ -62,7 +62,7 @@ def _draw_depth(win):
             'On Windows the graphics card window is used; set SRDP_GL=osmesa only when OSMesa is installed.'
             % exc)
     # VTK only logs a window it could not open and hands back an empty depth picture, which would print solid outlines
-    # dashed or drop them (ADR-235). Never a wrong drawing: say so.
+    # dashed or drop them (ADR-237). Never a wrong drawing: say so.
     if hasattr(win, 'GetInitialized') and not win.GetInitialized():
         raise RuntimeError('the graphics card did not open a window for the depth picture, so the view was not drawn. '
                            'Update the view to try again.')

@@ -4290,7 +4290,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   `renders/2026-12-23-missing-size/`.
 - Reopen if: engineers write depths in words the check does not know.
 
-## ADR-235: A graphics window that does not open is an error, never a wrong view (2026-12-23)
+## ADR-237: A graphics window that does not open is an error, never a wrong view (2026-12-23)
 - Status: accepted. Found when one engine test failed only beside other jobs.
 - Context: when VTK cannot open its window it writes a log line and hands back an empty depth picture. The engine took
   that as real: a block's solid outline came out dashed, with no message (40 of 180 windows in a stress run, all of
@@ -4301,3 +4301,12 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   `-noreset`: 180 of 180 good. `AGENTS.md` has the command.
 - Limits: not seen on Windows, where it would take a graphics driver that refuses a window.
 - Tests: `tests/test_offscreen_window.py`.
+
+## ADR-238: Checks keeps many missing part numbers on one line and names balloons that touch (2026-12-23; continues ADR-227)
+- Status: accepted.
+- Context: on the AOI enclosure from a STEP file, about 160 "no part number" lines hid every other problem. One more line
+  said a balloon was on another one and printed an internal id; those circles did not touch, only the squares round them.
+- Decision: more than 6 BOM rows with no number share one line; a click finds the first. Each row stays red, and Save to
+  vault still stops (ADR-227). Two balloons are listed only when their circles overlap, by item number.
+- Rejected: a second pass over the balloon layout. It cleared one of the AOI's leaders and none in 60 made-up layouts.
+- Tests: `tests/test_bom_numbers.py`, `tests/test_sheet_checks.py`. Not tried in Fusion.
