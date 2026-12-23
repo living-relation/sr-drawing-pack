@@ -116,7 +116,7 @@ def problem(number, description, old=''):
     if part_numbers.parse_name(text):
         return 'leave the part number out of the description'
     left = preflight.name_blockers([{'id': 'x', 'name': new_name(number, text), 'part_number': number,
-                                     'description': text, 'material': '-', 'source_override': 'made'}])
+                                     'description': text, 'material': '-'}])
     return 'leave out the revision, version or date' if left else ''
 
 

@@ -53,12 +53,11 @@ def test_classify_made_bought_customer():
     assert (maker['source'], maker['needs_number']) == ('bought', False)
     screw = pn.classify(rec('SHCS M3x8'))                      # hardware name rule, shared with the engine
     assert (screw['source'], screw['needs_number']) == ('bought', False)
-    cust = pn.classify(rec('Their housing', source_override='customer'))
-    assert (cust['source'], cust['needs_number']) == ('customer', False)
     cable = pn.classify(rec('Loom', kind_override='CBL'))
     assert (cable['source'], cable['kind'], cable['needs_number']) == ('made', 'CBL', True)
-    forced = pn.classify(rec('SHCS M3x8', source_override='made'))
-    assert forced['source'] == 'made' and forced['needs_number']
+    # no mark on a part can say made or bought: only its number does (ADR-228)
+    assert pn.classify(rec('Bracket', '', source_override='bought'))['source'] == 'made'
+    assert pn.classify(rec('Shaft collar', '6435K13', source_override='made'))['source'] == 'bought'
 
 
 def test_plan_lists_only_made_blank_components():

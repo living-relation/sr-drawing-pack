@@ -181,7 +181,6 @@ def _record(comp, is_root, default, linked, around=(), known=None, in_file=False
         'has_children': (_safe(lambda: comp.occurrences.count, 0) or 0) > 0,
         'is_linked': linked,
         'in_file': in_file,
-        'source_override': _attr(comp, 'source'),
         'kind_override': _attr(comp, 'kind'),
         'fastener_pn': _attr(comp, 'part_number', FASTENER_GROUP),
         'finish': _attr(comp, 'finish', FASTENER_GROUP),
@@ -469,10 +468,6 @@ def write_material(design, cid, name):
     return []
 
 
-def save_choice(comp, source, kind):
-    """Remember the user's made / bought / customer and kind choice on the component (Fusion attributes)."""
-    comp.attributes.add(ATTR_GROUP, 'source', source or '')
-    comp.attributes.add(ATTR_GROUP, 'kind', kind or '')
 
 
 def bundled_srexport(addin_dir):

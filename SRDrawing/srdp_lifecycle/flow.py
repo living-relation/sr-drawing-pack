@@ -304,14 +304,14 @@ def handover_record(work):
     if bom and os.path.isfile(bom):
         with open(bom, encoding='utf-8') as f:
             sidecar = json.load(f)
-        overrides = {r['id']: {'source': r.get('source_override') or '', 'kind': r.get('kind_override') or '',
+        overrides = {r['id']: {'kind': r.get('kind_override') or '',
                                'pieces': r.get('pieces') or 1, 'fastener_pn': r.get('fastener_pn') or '',
                                'finish': r.get('finish') or ''}
                      for r in records}
         kids = ho.children_from_sidecar(sidecar, overrides)
         size = ho.model_size(sidecar.get('totals'))
     return ho.build(records[0], step, files={'bom_json': bom} if bom else {}, children=kids, size=size,
-                    render_mode=work.get('render_mode') or '')
+                    render_mode=work.get('render_mode') or '', purchased=part_numbers.counted_as_bought(records))
 
 
 VAULT_SAVE_FIELDS = ('files', 'drawing_source', 'part_type', 'shop_files', 'stamp_map')   # what each save writes again

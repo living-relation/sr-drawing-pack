@@ -4030,3 +4030,26 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Limit: stand-in tests only; not yet tried in Fusion.
 - Tests: `tests/test_no_blank_numbers.py`.
 - Reopen if: a kind of part turns up that honestly has no number of any sort.
+
+## ADR-228: Made or bought is read from the part number alone, and every save lists the parts counted as purchased (2026-12-23, Daniel in words; continues ADR-202, ADR-213, ADR-226)
+- Daniel: bought or made "should not be a manual step for anyone to do because that leaves room for lying or mistakes"; "I really
+  need this to be automatic and not fungible"; no fabricated part saved inside an assembly.
+- Decision:
+  - Only the part number decides. A vault number, or none (it then gets one), is a part Spark makes; any other real number
+    is the maker's, so the part is purchased; SR Fastener hardware carries its own code (ADR-202). No tick box, now or later.
+  - The hidden per-part made / bought / customer mark from the first version (a Fusion attribute `SRDrawingPack/source`) is
+    no longer read or written, and `source_override` is gone from the records. No screen set it any more; a mark left in an
+    old file is ignored.
+  - No "purchased" tag on bought files: Fusion gives an add-in no file property of its own, only attributes inside a file,
+    and one on a linked part is saved only with that part's own file open, which would be a step by hand. Made parts already
+    carry the stamp nobody types (vault number and file id, ADR-203).
+  - Every Save to vault sends `purchased`: name and number of each part counted as purchased only because of its number
+    (the list the save window already shows, ADR-202). sparkCAD shows it at Submit and to the approver as "Counted as
+    purchased, no vault item" and keeps it in the item's history, so a maker's-style number typed on a part Spark makes is
+    seen by a second engineer. An empty list is sent too.
+  - What already closes the other ways round: a part living only inside the file stops the save (ADR-213), a blank number
+    stops it (ADR-226), and sparkCAD refuses a made part it does not know.
+- Limit: a flag for a purchased part that was modelled feature by feature in Fusion waits for a look in Fusion; a flag for a
+  purchased file outside the hub's purchased-parts folder is in BACKLOG. Stand-in tests only.
+- Tests: `tests/test_purchased_list.py`.
+- Reopen if: engineers need to say "customer supplied" for a part; that would be read from data, never ticked.
