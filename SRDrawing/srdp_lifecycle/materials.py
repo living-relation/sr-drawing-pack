@@ -23,31 +23,33 @@ def missing(records):
     for rec in records:
         c = part_numbers.classify(rec)
         if c['source'] == 'made' and c['kind'] in NEEDED_BY and (
-                not (rec.get('material') or '').strip() or rec.get('material_soft')) and \
-                not rec.get('vault_material'):          # sparkCAD names its material: its own line (ADR-224)
+                not (rec.get('material') or '').strip() or rec.get('material_soft')):
             found.append(rec)
     return found
 
 
 def ask_rows(records, renames):
     """The approval window's rows: the names to change (naming.proposals) plus every part whose material can be set
-    here, in tree order. A linked part is left out: its material is set in its own design."""
+    here, in tree order. stops: Save to vault waits for it; the rest are changes from sparkCAD's Data Card the engineer may
+    leave out (ADR-260). A linked part is left out: its material is set in its own design."""
     here = {r.get('id'): r for r in missing(records) if not r.get('is_linked')}
     by_id = {r['id']: r for r in renames}
     rows = []
     for rec in records:
-        row, needs = by_id.get(rec.get('id')), rec.get('id') in here
+        row = by_id.get(rec.get('id'))
         told = '' if rec.get('is_linked') else rec.get('vault_material') or ''     # sparkCAD's, set on approval (ADR-224)
         extra = {'vault_material': told, 'material_now': '' if rec.get('material_soft') else rec.get('material') or ''} \
             if told else {}
+        needs = rec.get('id') in here and not told      # sparkCAD names it: nothing to pick
         if row:
-            rows.append(dict(row, rename=True, needs_material=needs, **extra))
+            rows.append(dict(row, rename=True, needs_material=needs, stops=row['stops'] or rec.get('id') in here, **extra))
         elif needs or told:
             number = (rec.get('part_number') or '').strip()
             blank = part_numbers.is_blank(number, rec.get('fusion_name') or rec.get('name'))    # never Fusion's time stamp
             rows.append(dict({'id': rec.get('id'), 'old': part_numbers.VERSION_RE.sub('', (rec.get('name') or '').strip()),
                               'number': '' if blank else number, 'description': rec.get('description') or '',
-                              'is_root': bool(rec.get('is_root')), 'rename': False, 'needs_material': needs}, **extra))
+                              'is_root': bool(rec.get('is_root')), 'rename': False, 'needs_material': needs,
+                              'stops': rec.get('id') in here}, **extra))
     return rows
 
 

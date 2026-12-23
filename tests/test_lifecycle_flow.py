@@ -383,15 +383,21 @@ def test_the_f3d_archive_is_written_beside_the_step_and_sent_with_the_package(tm
     assert entry['name'] == number + '.f3d' and entry['made_from'] == res['handover']['step_sha256']
 
 
-def test_a_failed_f3d_export_is_flagged_and_the_rest_still_goes(tmp_path):
+def test_a_failed_f3d_export_is_flagged_and_save_to_vault_waits(tmp_path):
     def broken(path):
         raise RuntimeError('archive export failed')
     recs = [dict(id='r', name='PRT-0001 BRACKET', part_number='PRT-0001', description='Bracket', is_root=True)]
     export_step, write_sidecar = _fake_exports(tmp_path)
     cap = flow.capture_vault_inputs(str(tmp_path), recs, export_step, write_sidecar, broken)
     assert cap['step'] and cap['bom_json'] and cap['f3d'] is None
-    assert cap['problems'] == ['The F3D archive was not written (archive export failed); Save to vault sends the '
-                               'rest, add the .f3d in sparkCAD']
+    assert cap['problems'] == ['The F3D of the model was not written (archive export failed). sparkCAD needs it: click '
+                               'SR Drawing in Fusion again']
+    stop = ['The F3D of the model was not written (archive export failed). Click SR Drawing in Fusion again']
+    assert flow.f3d_blockers(dict(cap, records=recs)) == stop == flow.vault_blockers(dict(cap, records=recs))[-1:]
+    assert flow.f3d_blockers({'records': recs, 'f3d': str(tmp_path / 'gone.f3d')})[0].count('the file is gone') == 1
+    linked = recs + [dict(id='b', name='PRT-0002 LID', part_number='PRT-0002', is_linked=True)]
+    assert flow.f3d_blockers(dict(cap, records=linked)) == []           # noted only: sparkCAD asks for it at Submit
+    assert flow.f3d_blockers(dict(cap, records=recs, handover={'part_number': 'PRT-0001'})) == []
 
 
 def test_fusion_archive_export_uses_fusions_own_archive_of_the_whole_design(tmp_path):

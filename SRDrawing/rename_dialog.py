@@ -172,5 +172,6 @@ def _refresh(inputs, rows):
         inputs.itemById('new').formattedText = '<b>%s</b>' % html.escape(
             naming.new_name(rows[0]['number'], naming.tidy(inputs.itemById('d0').value)))
     inputs.itemById('state').formattedText = html.escape(
-        _problem(inputs, rows) or 'Save the design in Fusion afterwards so it keeps this. '
-                                  'Not now still makes a draft, but it cannot go to the vault.')
+        _problem(inputs, rows) or 'Save the design in Fusion afterwards so it keeps this. ' + (
+            'Not now still makes a draft, but it cannot go to the vault.' if any(row.get('stops', True) for row in rows) else
+            'Not now keeps the model as it is; Save to vault then replaces what was typed in sparkCAD.'))

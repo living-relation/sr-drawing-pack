@@ -4662,3 +4662,23 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Existing drawings: the lines show up when the drawing is opened again.
 - Tests: `tests/test_part_dimensions.py`. Picture: `renders/2026-12-23-fusion-check/cut-open-bore-center.png`. Not tried in Fusion.
 - Reopen if: shallow scoops under 88 degrees need a place as well.
+
+## ADR-260: The file's own description and material win, and the F3D always goes with the STEP (2026-12-23, Daniel on marked-up pictures; changes ADR-110, ADR-216, ADR-224)
+- Status: accepted.
+- Context: Daniel, on sparkCAD's side panel: "all data card values must be saved when checked out to write to file"; "most data card
+  values must be overwritten by file properties, regardless of what was input manually before. this requires engineers to keep the
+  actual models and files data correct"; "if material is in the model, it must overwrite manual entry"; "the F3d should be required".
+  ADR-216 and ADR-224 let sparkCAD's text win and stopped Save to vault until the file followed it.
+- Decision, one rule per field (agreed with the sparkCAD side, IAP step 0293):
+  - Description, material: a change typed on the Data Card while checked out is marked there. The next SR Drawing click offers it
+    and one approval writes it into the Fusion file. Save to vault never waits for it: the save sends the file's description and
+    material, they replace the card's and clear the mark. sparkCAD's history keeps the old and the new value.
+  - A blank in the file wipes nothing. A made part still needs a file name, a description and a chosen material (ADR-090, ADR-201).
+  - Part number: from the vault only. Customer, their number and rev, notes, part type: Data Card only, no such Fusion property.
+  - Only marked changes come down, read in one call. A sparkCAD without step 0293 does not mark descriptions: there every
+    description that differs is offered, as before, and it does not stop the save either.
+- F3D: Save to vault stops when Fusion did not write the F3D of a design with no linked parts; the click is repeated. With linked parts
+  a failed archive is only noted, because Fusion may refuse such an archive (ADR-110, its limit) and sparkCAD asks for it at Submit.
+  A drawing opened from the vault carries no new model; the item's F3D stays.
+- Tests: `tests/test_vault_sync.py`, `tests/test_vault_material.py`, `tests/test_lifecycle_flow.py`. Not tried in Fusion.
+- Reopen if: engineers lose card text they meant to keep, or a linked assembly's F3D turns out to be written every time (then require it).

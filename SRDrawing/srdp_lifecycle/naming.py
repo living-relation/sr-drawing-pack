@@ -123,9 +123,11 @@ def problem(number, description, old=''):
 
 
 def proposals(records):
-    """[{'id', 'old', 'number', 'description', 'source', 'is_root'}]: the names SR Drawing can fix here, in tree order.
+    """[{'id', 'old', 'number', 'description', 'source', 'is_root', 'stops'}]: the names SR Drawing can fix here and the
+    descriptions changed on sparkCAD's Data Card (ADR-260), in tree order.
     Not one without a part number yet, a bought part, or a linked one (that is renamed in its own design)."""
-    bad = {p['id'] for p in preflight.name_blockers(records)}
+    stops = {p['id'] for p in preflight.name_blockers(records)}
+    bad = stops | {r.get('id') for r in records if r.get('vault_description')}
     rows = []
     for rec in records:
         c = part_numbers.classify(rec)
@@ -134,5 +136,6 @@ def proposals(records):
         description, source = suggest_description(rec)
         rows.append({'id': rec.get('id'), 'old': part_numbers.VERSION_RE.sub('', (rec.get('name') or '').strip()),
                      'number': rec['part_number'].strip(), 'description': description, 'source': source,
-                     'is_root': bool(rec.get('is_root')), 'around': rec.get('around') or []})
+                     'is_root': bool(rec.get('is_root')), 'around': rec.get('around') or [],
+                     'stops': rec.get('id') in stops})
     return rows
