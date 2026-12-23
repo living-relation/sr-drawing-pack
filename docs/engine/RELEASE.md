@@ -16,11 +16,14 @@ made and what the server installs. The first tag waits for Daniel's yes.
    .debs before pip is installed, or it would leave out what pip brings (python3, libssl):
    `docker run --rm -v "$PWD:/w" -w /w ubuntu:24.04 sh -c "apt-get update && apt-get install --print-uris -qq --no-install-recommends -y $(grep -v '^#' release/server-debs.txt) > /tmp/uris && apt-get install -y python3-pip && SERVER_LOCK_URIS=/tmp/uris python3 tools/release/server_lock.py"`
    It writes `release/server-wheels.txt`.
-3. Merge the batched PR into main (CI's `engine-release / server-container-proof` must be green).
-4. With Daniel's yes: an annotated tag on that main commit, `git tag -a vX.Y.Z -m "SR Drawing engine vX.Y.Z"`, then
-   push the tag. The `engine-release` workflow proves the install again, checks the tag matches `VERSION`, and
-   publishes the release with `sr-drawing-engine-vX.Y.Z.tar.gz`, `server-wheels.txt` and `SHA256SUMS`.
-5. On the integration branch, set `VERSION` to the next `X.Y.(Z+1)-dev`.
+3. Commit that as its own commit (the release commit), then in the next commit set `VERSION` to `X.Y.(Z+1)-dev`. Both go
+   into main in the same batched PR (merge commit, never squash), so main's tip is never a release build. A release
+   build on main's tip would block Save to vault on every updated PC until the server runs the same tag.
+4. Merge the batched PR into main (CI's `engine-release / server-container-proof` must be green).
+5. With Daniel's yes: an annotated tag on the release commit (not on the merge commit),
+   `git tag -a vX.Y.Z -m "SR Drawing engine vX.Y.Z" <release commit>`, then push the tag. The `engine-release` workflow
+   proves the install again, checks the tag matches `VERSION` and is on main, and publishes the release with
+   `sr-drawing-engine-vX.Y.Z.tar.gz`, `server-wheels.txt` and `SHA256SUMS`.
 6. Hand the tag to the IAP thread (their pin file `infra/server-setup/scad-drawing-engine.txt`).
 
 ## What the server installs (IAP's worker does this)

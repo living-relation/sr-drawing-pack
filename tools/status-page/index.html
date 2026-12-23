@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project status</title>
+<meta name="claude:search" content="A status board for one engineering software project. The top part lists what is waiting on the owner: pull requests to merge, branches to delete, threads with open questions and approval prompts. Below it is a board of project phases with items marked done, now, next and later, and a table of each app with what is done, what is left and who is working on it. Each part shows when it was last read.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a shop traveler. One strip of four "needs you" bins on top, the phase board as ruled rows below. */
+:root{
+  --paper:#f3f4f1; --card:#ffffff; --ink:#1b2126; --muted:#5d676f; --line:#d3d8d6;
+  --accent:#1f5f8b; --accent-ink:#ffffff;
+  --bad:#b3261e; --bad-bg:#fbe9e7; --warn:#8a5a00; --warn-bg:#fdf1d6; --good:#1e6b3a; --good-bg:#e3f3e8; --idle:#69737a; --idle-bg:#e9ecea;
+  --display:"Archivo","Arial Narrow",Arial,sans-serif; --body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif; --mono:"IBM Plex Mono",Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --paper:#14181b; --card:#1d2327; --ink:#e7ebe9; --muted:#9aa5ab; --line:#333c42;
+    --accent:#6fb3e0; --accent-ink:#0d1720;
+    --bad:#ff8a80; --bad-bg:#3b1c1a; --warn:#f2c25b; --warn-bg:#3a2e10; --good:#7fd19b; --good-bg:#16311f; --idle:#9aa5ab; --idle-bg:#262d31;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --paper:#14181b; --card:#1d2327; --ink:#e7ebe9; --muted:#9aa5ab; --line:#333c42;
+  --accent:#6fb3e0; --accent-ink:#0d1720;
+  --bad:#ff8a80; --bad-bg:#3b1c1a; --warn:#f2c25b; --warn-bg:#3a2e10; --good:#7fd19b; --good-bg:#16311f; --idle:#9aa5ab; --idle-bg:#262d31;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font:400 15px/1.45 var(--body);padding:20px 16px 48px}
+main{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:22px}
+a{color:var(--accent);text-underline-offset:2px}
+a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance}
+h1{font-size:26px;font-weight:700;letter-spacing:-.01em}
+h2{font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+h3{font-size:16px;font-weight:600}
+.top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}
+.sources{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.src{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:4px 10px;font-size:13px;color:var(--muted)}
+.src b{color:var(--ink);font-weight:600}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--idle);flex:none}
+.dot.live{background:var(--good)} .dot.old{background:var(--warn)} .dot.err{background:var(--bad)}
+.dot.busy{background:var(--accent);animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.3}}
+@media (prefers-reduced-motion:reduce){.dot.busy{animation:none}}
+button{font:600 13px var(--body);border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);border-radius:6px;padding:6px 12px;cursor:pointer}
+button[disabled]{opacity:.55;cursor:default}
+.bins{display:grid;align-items:start;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+.bin{background:var(--card);border:1px solid var(--line);border-top:4px solid var(--idle);border-radius:6px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.bin.hot{border-top-color:var(--bad)} .bin.clear{border-top-color:var(--good)}
+.binhead{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.count{font:700 28px/1 var(--display);font-variant-numeric:tabular-nums}
+.bin.hot .count{color:var(--bad)} .bin.clear .count{color:var(--good)}
+.badge{display:inline-block;background:var(--bad);color:#fff;border-radius:999px;padding:1px 8px;font:600 12px var(--body);vertical-align:middle;margin-left:6px}
+:root[data-theme="dark"] .badge{color:#1a0b0a}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .badge{color:#1a0b0a}}
+.stamp{font-size:12px;color:var(--muted)}
+.stamp.old{color:var(--warn)} .stamp.err{color:var(--bad)}
+ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px}
+.bin li{border-top:1px solid var(--line);padding-top:9px;overflow-wrap:anywhere}
+.row1{font-weight:500}
+.sub{font-size:13px;color:var(--muted)}
+.chip{display:inline-block;border-radius:4px;padding:0 6px;font:500 12px/1.6 var(--mono);background:var(--idle-bg);color:var(--ink);margin-right:4px;white-space:nowrap}
+.chip.bad{background:var(--bad-bg);color:var(--bad)} .chip.good{background:var(--good-bg);color:var(--good)} .chip.warn{background:var(--warn-bg);color:var(--warn)}
+.empty{color:var(--muted);font-size:14px}
+.note{font-size:13px;color:var(--muted);max-width:75ch}
+.note.err{color:var(--bad)}
+.phases{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:6px;background:var(--card);overflow:hidden}
+.phase{display:grid;grid-template-columns:190px 1fr;gap:6px 16px;padding:12px 14px;border-top:1px solid var(--line)}
+.phase:first-child{border-top:0}
+.pnum{font:700 12px var(--mono);color:var(--muted)}
+.items{display:flex;flex-wrap:wrap;gap:6px;min-width:0;align-items:flex-start;align-content:flex-start}
+.it{border-radius:4px;padding:2px 8px;font-size:13px;border-left:3px solid;overflow-wrap:anywhere}
+.it.done{background:var(--good-bg);border-color:var(--good)}
+.it.now{background:var(--bad-bg);border-color:var(--bad);font-weight:600}
+.it.next{background:var(--warn-bg);border-color:var(--warn)}
+.it.later{background:var(--idle-bg);border-color:var(--idle);color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.sechead{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;justify-content:space-between}
+.apps{width:100%;table-layout:fixed;border-collapse:collapse;background:var(--card);border:1px solid var(--line);font-size:14px}
+.apps th:nth-child(1){width:16%} .apps th:nth-child(2){width:13%} .apps th:nth-child(3){width:26%} .apps th:nth-child(4){width:24%}
+.apps[hidden]{display:none}
+.apps th{text-align:left;font:600 12px var(--body);color:var(--muted);padding:8px 12px;border-bottom:1px solid var(--line)}
+.apps td{vertical-align:top;padding:10px 12px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.apps td:first-child{font-weight:600}
+.apps td ul{gap:4px}
+@media (max-width:640px){.phase{grid-template-columns:1fr}
+  .apps thead{display:none} .apps:not([hidden]),.apps tbody,.apps tr,.apps td{display:block}
+  .apps tr{border-top:1px solid var(--line);padding:10px 12px} .apps tr:first-child{border-top:0}
+  .apps td{border:0;padding:3px 0} .apps td[data-label]::before{content:attr(data-label);display:block;font-size:12px;color:var(--muted)}
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <h1>Project status</h1>
+    <div class="sources">
+      <span class="src"><span class="dot" id="ghDot"></span>GitHub <b id="ghStamp">not read yet</b></span>
+      <span class="src"><span class="dot" id="pjDot"></span>Project <b id="pjStamp">not read yet</b></span>
+      <button id="refresh" type="button">Read again</button>
+    </div>
+  </div>
+
+  <section aria-labelledby="apH">
+    <h2 id="apH">By app and phase</h2>
+    <div class="stamp" id="asStamp" style="margin:6px 0 8px">Reading the project…</div>
+    <table class="apps" id="appTable">
+      <thead><tr><th scope="col">App</th><th scope="col">Phase</th><th scope="col">✅ Done</th><th scope="col">⬜ Left</th><th scope="col">🧵 Working on it</th></tr></thead>
+      <tbody id="appRows"></tbody>
+    </table>
+  </section>
+
+  <section aria-labelledby="needsH">
+    <div class="sechead"><h2 id="needsH">Needs you</h2></div>
+    <div class="bins" style="margin-top:8px">
+      <div class="bin" id="binPr">
+        <div class="binhead"><h3>PRs to merge</h3><span class="count" id="prCount">–</span></div>
+        <div class="stamp" id="prStamp">Reading GitHub…</div>
+        <ul id="prList"></ul>
+      </div>
+      <div class="bin" id="binBr">
+        <div class="binhead"><h3>Branches to delete</h3><span class="count" id="brCount">–</span></div>
+        <div class="stamp" id="brStamp">Reading GitHub…</div>
+        <ul id="brList"></ul>
+      </div>
+      <div class="bin" id="binTh">
+        <div class="binhead"><h3>Threads waiting for you<span class="badge" id="qBadge" hidden></span></h3><span class="count" id="thCount">–</span></div>
+        <div class="stamp" id="thStamp">Reading the project…</div>
+        <ul id="thList"></ul>
+      </div>
+      <div class="bin" id="binAp">
+        <div class="binhead"><h3>Approval prompts</h3><span class="count" id="apCount">–</span></div>
+        <div class="stamp" id="apStamp">Reading the project…</div>
+        <ul id="apList"></ul>
+      </div>
+    </div>
+    <p class="note" id="ghNote" style="margin:10px 0 0"></p>
+    <p class="note" id="pjNote" style="margin:6px 0 0"></p>
+  </section>
+
+  <section aria-labelledby="oursH">
+    <h2 id="oursH">Claude handles these</h2>
+    <p class="note" id="oursLine" style="margin:6px 0 0">Reading GitHub…</p>
+  </section>
+
+  <section aria-labelledby="phH">
+    <div class="sechead">
+      <h2 id="phH">Phases</h2>
+      <div class="legend"><span class="it done">done</span><span class="it now">now</span><span class="it next">next</span><span class="it later">later</span></div>
+    </div>
+    <div class="stamp" id="phStamp" style="margin:6px 0 8px">Reading the project…</div>
+    <div class="phases" id="phases"></div>
+    <p class="note" id="phNote" style="margin:8px 0 0"></p>
+  </section>
+</main>
+
+<script>
+"use strict";
+// ---- settings ----
+const DC_SERVER = "Remote Desktop Commander";
+const DEVICE_ID = "WORK_PC_DEVICE_ID"; // the work PC's Desktop Commander device id (README.md)
+const PC_DIR = "PR_WATCH_FOLDER\\"; // folder on the work PC that holds status-json.sh (README.md)
+const PC_CMD = '& "C:\\Program Files\\Git\\bin\\bash.exe" "' + PC_DIR + 'status-json.sh"';
+const USER_REPO = "Spark-Robotic/internal-apps-platform";   // only the owner merges here
+const KEEP = ["feat/claude/sparkcad", "feat/claude/drawing-pack", "main", "dev", "staging"];
+const PROJECT_FILE = ["status-board/status.json", "/status-board/status.json"];
+const OLD_AFTER_MS = 3 * 3600 * 1000;   // project notes older than this get an amber flag
+const LS_KEY = "status-page-github-v1";
+
+// ---- small helpers ----
+const $ = id => document.getElementById(id);
+function el(tag, cls, text){ const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function link(text, url){ if (typeof url === "string" && url.startsWith("https://")) { const a = el("a", null, text); a.href = url; a.target = "_blank"; a.rel = "noopener"; return a; } return el("span", null, text); }
+function clear(n){ while (n.firstChild) n.removeChild(n.firstChild); }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function fmt(iso){ const d = new Date(iso); if (isNaN(d)) return "time unknown"; const today = new Date().toDateString() === d.toDateString();
+  return d.toLocaleString([], today ? {hour:"numeric", minute:"2-digit"} : {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"}); }
+function ago(iso){ const m = Math.round((Date.now() - new Date(iso)) / 60000); if (!isFinite(m)) return ""; if (m < 1) return "just now"; if (m < 60) return m + " min ago"; const h = Math.round(m / 60); return h < 48 ? h + " h ago" : Math.round(h / 24) + " days ago"; }
+function setBin(bin, n){ bin.classList.toggle("hot", n > 0); bin.classList.toggle("clear", n === 0); }
+function firstJson(text){ const a = text.indexOf("{"), b = text.lastIndexOf("}"); if (a < 0 || b <= a) return null; try { return JSON.parse(text.slice(a, b + 1)); } catch (e) { return null; } }
+function jsonFromResult(res){
+  if (res && res.payload && typeof res.payload === "object" && res.payload.repos) return res.payload;
+  const texts = [];
+  if (res && typeof res.payload === "string") texts.push(res.payload);
+  for (const c of (res && res.content) || []) if (c && typeof c.text === "string") texts.push(c.text);
+  for (const t of texts) { const j = firstJson(t); if (j && j.repos) return j; }
+  return null;
+}
+
+// ---- pure logic (also run in the test) ----
+function mergeOrder(prs){
+  const byHead = new Map(prs.map(p => [p.head, p]));
+  const depth = p => { let d = 0, cur = p, seen = new Set(); while (byHead.has(cur.base) && !seen.has(cur.base)) { seen.add(cur.base); cur = byHead.get(cur.base); d++; } return d; };
+  return prs.map(p => ({p, d: depth(p)})).sort((a, b) => b.d - a.d || String(a.p.createdAt).localeCompare(String(b.p.createdAt))).map(x => x.p);
+}
+function keepBranch(pr, prs){ return KEEP.includes(pr.head) || prs.some(o => o !== pr && o.base === pr.head); }
+function checkState(pr){
+  if (pr.isDraft) return ["draft", "warn"];
+  if (pr.mergeable === "CONFLICTING") return ["has conflicts", "bad"];
+  const c = pr.checks || {};
+  if (c.fail > 0) return [c.fail + (c.fail === 1 ? " check failed" : " checks failed"), "bad"];
+  if (c.pending > 0) return ["checks running", "warn"];
+  if (!c.total) return ["no checks ran", "warn"];
+  return ["checks passed", "good"];
+}
+function leftoverBranches(repo){
+  const names = new Set([].concat(...(repo.branches || []).map(b => b || [])));
+  const open = repo.open || [];
+  const busy = new Set(KEEP); for (const p of open) { busy.add(p.head); busy.add(p.base); }
+  const out = [], seen = new Set();
+  for (const m of repo.merged || []) {
+    if (!names.has(m.head) || busy.has(m.head) || seen.has(m.head)) continue;
+    seen.add(m.head); out.push({name: m.head, pr: m.number, url: m.url, mergedAt: m.mergedAt});
+  }
+  return out;
+}
+
+// ---- GitHub part ----
+function renderGitHub(data, fresh, why){
+  const stampText = (fresh ? "Read live " : "Not live. Last read ") + fmt(data.generatedAt) + " (" + ago(data.generatedAt) + ")";
+  for (const id of ["prStamp", "brStamp"]) { $(id).textContent = stampText; $(id).className = "stamp" + (fresh ? "" : " old"); }
+  $("ghStamp").textContent = fmt(data.generatedAt); $("ghDot").className = "dot " + (fresh ? "live" : "old");
+  const repos = data.repos || [];
+  const mine = repos.find(r => r.repo === USER_REPO);
+  const prList = $("prList"), brList = $("brList"); clear(prList); clear(brList);
+  if (!mine || mine.open === null) {
+    $("prCount").textContent = "?"; $("brCount").textContent = "?";
+    prList.append(el("li", "empty", "GitHub did not answer for the IAP repo on this read."));
+  } else {
+    // Only PRs the owner should merge now get a link; the rest are a plain count, so none is merged by habit.
+    const prs = mergeOrder(mine.open).filter(p => checkState(p)[1] === "good"), waiting = mine.open.length - prs.length;
+    $("prCount").textContent = prs.length; setBin($("binPr"), prs.length);
+    if (!prs.length) prList.append(el("li", "empty", "Nothing to merge."));
+    if (waiting) $("prStamp").textContent += ". " + waiting + " more not ready, so not listed.";
+    prs.forEach((pr, i) => {
+      const li = el("li"), r1 = el("div", "row1");
+      r1.append(el("span", "chip", "Merge " + (i + 1)), link("IAP #" + pr.number, pr.url), document.createTextNode(" " + (pr.title || "")));
+      const r2 = el("div", "sub"), cs = checkState(pr);
+      r2.append(el("span", "chip " + cs[1], cs[0]), document.createTextNode(keepBranch(pr, mine.open) ? "🟩 keep branch " : "🟥 delete branch after "), el("span", "chip", pr.head + " → " + pr.base));
+      li.append(r1, r2); prList.append(li);
+    });
+    const left = leftoverBranches(mine);
+    $("brCount").textContent = left.length; setBin($("binBr"), left.length);
+    if (!left.length) brList.append(el("li", "empty", "No merged branch is left over."));
+    for (const b of left) {
+      const li = el("li"), r1 = el("div", "row1");
+      r1.append(document.createTextNode("🟥 "), link(b.name, "https://github.com/" + USER_REPO + "/branches/all?query=" + encodeURIComponent(b.name)));
+      const r2 = el("div", "sub"); r2.append(document.createTextNode("merged in "), link("IAP #" + b.pr, b.url), document.createTextNode(" " + ago(b.mergedAt)));
+      li.append(r1, r2); brList.append(li);
+    }
+  }
+  // repos Claude merges and cleans itself
+  const line = $("oursLine"); clear(line);
+  const others = repos.filter(r => r.repo !== USER_REPO);
+  if (!others.length) line.textContent = "No other repo was read.";
+  others.forEach((r, i) => {
+    if (i) line.append(document.createTextNode(" · "));
+    const name = r.repo.split("/")[1];
+    if (r.open === null) { line.append(document.createTextNode(name + ": GitHub did not answer")); return; }
+    line.append(document.createTextNode(name + ": " + r.open.length + " open PR" + (r.open.length === 1 ? "" : "s") + ", " + leftoverBranches(r).length + " merged branches still there"));
+  });
+  line.append(document.createTextNode(". Claude merges and cleans these; nothing for you to do."));
+  $("ghNote").textContent = why || ""; $("ghNote").className = "note" + (why && !fresh ? " err" : "");
+}
+function ghProblem(msg){
+  let saved = null; try { saved = JSON.parse(localStorage.getItem(LS_KEY) || "null"); } catch (e) {}
+  if (saved && saved.repos) { renderGitHub(saved, false, msg + " Showing what this browser read last time."); return; }
+  for (const id of ["prStamp", "brStamp"]) { $(id).textContent = "Could not read GitHub."; $(id).className = "stamp err"; }
+  $("prCount").textContent = "?"; $("brCount").textContent = "?"; $("ghStamp").textContent = "not read"; $("ghDot").className = "dot err";
+  $("oursLine").textContent = "Not read."; $("ghNote").textContent = msg; $("ghNote").className = "note err";
+}
+function explain(err){
+  const code = err && err.code, m = (err && err.message) || "";
+  if (code === "selection_required") return "Two connectors are named Remote Desktop Commander. Pick the Research (work) account in the prompt, then press Read again.";
+  if (code === "server_not_connected" || code === "needs_reauth") return "The Remote Desktop Commander connector is not signed in. Reconnect it in Claude's connector settings, then press Read again.";
+  if (code === "not_in_manifest" || code === "not_granted") return "This page was not allowed to use Remote Desktop Commander. Allow it for this page, then press Read again.";
+  if (code === "approval_required" || code === "blocked_by_policy") return "Claude's settings block this connector for pages (" + code + ").";
+  if (code === "rate_limited") return "The connector is out of calls for now. Try again later.";
+  if (code === "tool_error") return "The work PC refused or is offline (" + m.slice(0, 140) + "). Check that RESEARCH-SPARK-ENGR is on and that the Research account was picked.";
+  return "Could not reach the work PC (" + (code || "error") + (m ? ": " + m.slice(0, 120) : "") + ").";
+}
+async function loadGitHub(){
+  $("ghDot").className = "dot busy"; $("ghStamp").textContent = "reading…";
+  let mcp = null;
+  try { mcp = await window.claude.use("mcp"); } catch (e) {}
+  if (!mcp) return ghProblem("This view cannot use connectors, so GitHub was not read. Open the page on claude.ai while signed in.");
+  const t0 = Date.now();
+  try {
+    await mcp.callTool(DC_SERVER, "start_process", {command: PC_CMD, deviceId: DEVICE_ID, timeout_ms: 3000}, {cache: false});
+  } catch (err) { return ghProblem(explain(err)); }
+  let data = null, lastErr = null;
+  for (let i = 0; i < 4; i++) {
+    await sleep(i === 0 ? 3500 : 6000);
+    try {
+      const res = await mcp.callTool(DC_SERVER, "read_file", {path: PC_DIR + "status.json", deviceId: DEVICE_ID}, {cache: false});
+      const j = jsonFromResult(res);
+      if (j) { data = j; if (new Date(j.generatedAt).getTime() > t0 - 120000) break; }
+    } catch (err) { lastErr = err; if (!(err && err.retryable)) break; }
+  }
+  if (!data) return ghProblem(lastErr ? explain(lastErr) : "The work PC did not hand back a list.");
+  const fresh = new Date(data.generatedAt).getTime() > t0 - 120000;
+  try { localStorage.setItem(LS_KEY, JSON.stringify(data)); } catch (e) {}
+  renderGitHub(data, fresh, fresh ? "PRs and branches come straight from GitHub through the work PC, as research655, each time this page opens. Only PRs opened by living-relation or research655 are listed." : "The work PC answered with an older list. Press Read again in a minute.");
+}
+
+// ---- project part ----
+function stampProject(id, iso){
+  const old = Date.now() - new Date(iso).getTime() > OLD_AFTER_MS;
+  $(id).textContent = "Written by Claude " + fmt(iso) + " (" + ago(iso) + ")" + (old ? ". May be out of date." : "");
+  $(id).className = "stamp" + (old ? " old" : ""); return old;
+}
+function renderApps(a){
+  const body = $("appRows"); clear(body);
+  $("appTable").hidden = !(a && Array.isArray(a.rows) && a.rows.length);
+  if ($("appTable").hidden) { $("asStamp").textContent = "This table is not in the project file yet."; $("asStamp").className = "stamp old"; return; }
+  stampProject("asStamp", a.updatedAt);
+  for (const r of a.rows) {
+    const tr = el("tr");
+    const cell = (label, v) => { const td = el("td"); if (label) td.dataset.label = label;
+      if (Array.isArray(v)) { const ul = el("ul"); for (const x of v) ul.append(el("li", null, String(x))); if (v.length) td.append(ul); else td.append(el("span", "empty", "–")); }
+      else if (v === undefined) {} else if (v == null || v === "") td.append(el("span", "empty", "–")); else td.textContent = String(v);
+      tr.append(td); return td; };
+    cell("", r.app); cell("Phase", r.phase); cell("✅ Done", r.done); cell("⬜ Left", r.left);
+    const td = cell("🧵 Working on it"), ul = el("ul");
+    for (const t of r.threads || []) { const li = el("li"); li.append(link(t.title, t.url)); if (t.note) li.append(el("div", "sub", t.note)); ul.append(li); }
+    if (!(r.threads || []).length) ul.append(el("li", "empty", r.idle || "No thread now"));
+    td.append(ul); body.append(tr);
+  }
+}
+function renderProject(s){
+  renderApps(s.apps);
+  const w = s.waiting || {}, th = w.threads || [], mc = (w.mainChat && w.mainChat.questions) || [];
+  const qn = list => list.reduce((n, q) => n + (q.count || 1), 0);
+  const totalQ = th.reduce((n, t) => n + qn(t.questions || []), 0) + qn(mc);
+  const rows = th.length + (mc.length ? 1 : 0);
+  $("thCount").textContent = rows; setBin($("binTh"), rows);
+  const badge = $("qBadge"); badge.hidden = false; badge.textContent = totalQ + (totalQ === 1 ? " open question" : " open questions");
+  const oldW = stampProject("thStamp", w.updatedAt);
+  const tl = $("thList"); clear(tl);
+  if (!rows) tl.append(el("li", "empty", "No thread is waiting for you."));
+  const kinds = {answer: ["answer", "bad"], "do": ["your step", "warn"], review: ["to review", "good"]};
+  const addRow = (title, url, kind, need, qs) => {
+    const li = el("li"), r1 = el("div", "row1"); const k = kinds[kind] || kinds.answer;
+    r1.append(el("span", "chip " + k[1], k[0]), link(title, url)); li.append(r1);
+    if (need) li.append(el("div", "sub", need));
+    for (const q of qs || []) { const d = el("div", "sub"); d.append(el("span", "chip bad", q.id), document.createTextNode(q.text || "")); li.append(d); }
+    tl.append(li);
+  };
+  if (mc.length) addRow("Main chat", w.mainChat.url, "answer", "", mc);
+  for (const t of th) addRow(t.title, t.url, t.kind, t.need, t.questions);
+
+  const ap = s.approvals || {}, items = ap.items || [];
+  $("apCount").textContent = items.length; setBin($("binAp"), items.length);
+  stampProject("apStamp", ap.updatedAt);
+  const al = $("apList"); clear(al);
+  if (!items.length) al.append(el("li", "empty", "None that Claude knows of."));
+  for (const a of items) { const li = el("li"), r1 = el("div", "row1"); r1.append(link(a.title || "Open thread", a.url)); li.append(r1); if (a.text) li.append(el("div", "sub", a.text)); al.append(li); }
+
+  const ph = s.phases || {}, box = $("phases"); clear(box);
+  const oldP = stampProject("phStamp", ph.updatedAt);
+  for (const p of ph.list || []) {
+    const row = el("div", "phase"), left = el("div");
+    left.append(el("div", "pnum", "PHASE " + p.n), el("h3", null, p.title), el("div", "sub", p.sub || ""));
+    const items2 = el("div", "items");
+    for (const k of ["now", "next", "done", "later"]) for (const t of p[k] || []) items2.append(el("span", "it " + k, t));
+    row.append(left, items2); box.append(row);
+  }
+  $("phNote").textContent = ph.note || "";
+  $("pjStamp").textContent = fmt(w.updatedAt); $("pjDot").className = "dot " + (oldW || oldP ? "old" : "live");
+  $("pjNote").textContent = "Threads, questions, approval prompts and phases are not read live. A page cannot see project threads, so Claude writes them to a project file when something changes, and the page reads that file each time it opens.";
+  $("pjNote").className = "note";
+}
+function pjProblem(msg){
+  for (const id of ["asStamp", "thStamp", "apStamp", "phStamp"]) { $(id).textContent = "Could not read the project file."; $(id).className = "stamp err"; }
+  $("thCount").textContent = "?"; $("apCount").textContent = "?"; $("pjStamp").textContent = "not read"; $("pjDot").className = "dot err";
+  $("pjNote").textContent = msg; $("pjNote").className = "note err";
+}
+async function loadProject(){
+  $("pjDot").className = "dot busy"; $("pjStamp").textContent = "reading…";
+  let files = null;
+  try { files = await window.claude.use("files"); } catch (e) {}
+  if (!files) return pjProblem("This view cannot read the project's files. Open the page on claude.ai while signed in as a project member.");
+  let lastErr = null;
+  for (const path of PROJECT_FILE) {
+    try {
+      const r = await files.read(path);
+      return renderProject(JSON.parse(new TextDecoder().decode(r.bytes)));
+    } catch (err) { lastErr = err; if (err && err.code === "not_granted") break; }
+  }
+  const code = lastErr && lastErr.code;
+  pjProblem(code === "not_granted" ? "You chose not to let this page read project files, so threads and phases stay hidden."
+    : code === "not_found" ? "The status file was not found in the project files (status-board/status.json)."
+    : "The project file could not be read (" + (code || "error") + "). Press Read again.");
+}
+
+// ---- run on open, on the button, and when the tab comes back after a while ----
+let lastRun = 0, running = false;
+async function run(){
+  if (running) return; running = true; lastRun = Date.now(); $("refresh").disabled = true;
+  await Promise.allSettled([loadProject(), loadGitHub()]);
+  running = false; $("refresh").disabled = false;
+}
+if (typeof module === "undefined" || !module.exports) {
+  $("refresh").addEventListener("click", run);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - lastRun > 15 * 60000) run(); });
+  if (window.claude && window.claude.use) run();
+  else { ghProblem("This view cannot use connectors, so GitHub was not read."); pjProblem("This view cannot read the project's files."); }
+}
+</script>
+</body>
+</html>
