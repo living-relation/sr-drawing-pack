@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: 4e95f52
-Updated: 2026-12-23 -- Claude Code: true overall sizes (ADR-256), one title block text size (ADR-258), Chrome only (ADR-259), the file's own values win (ADR-260 to 262), older drawings offer Update views (ADR-264), true round edges (ADR-265).
+Last_Verified_SHA: 1785d9b
+Updated: 2026-12-23 -- Claude Code: the file's own values win (ADR-260 to 262), template matches handbuilt-cad aeb2727eedfa: drafting checks, callouts beside the part, stainless by default (ADR-263), older drawings offer Update views (ADR-264), true round edges (ADR-265).
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -24,7 +24,7 @@ Updated: 2026-12-23 -- Claude Code: true overall sizes (ADR-256), one title bloc
 ## Pointers
 - Backlog: BACKLOG.md (the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-265 (round edges smooth and at true size), ADR-264 (older drawings offer Update views), ADR-262 (a STEP writer's name is no part number)
+- Latest_ADR: ADR-265 (round edges smooth and at true size), ADR-264 (older drawings offer Update views), ADR-263 (drafting checks and callouts beside the part)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 1dc4dd28c050
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8

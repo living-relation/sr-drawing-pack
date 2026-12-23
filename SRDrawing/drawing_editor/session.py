@@ -13,6 +13,7 @@ from sheet2d.commands import execute
 from sheet2d.drawingfile import numbered_path
 from sheet2d import family, stampmap
 from sheet2d.model import DrawingDocument, layout_bom
+from sheet2d.partdims import next_issue
 from sheet2d.formats import template_for
 from sheet2d.scene import build_scene
 from sheet2d.viewsheet import project_display, scale_label, register_view_geometry, view_geometry
@@ -660,10 +661,14 @@ class Session(object):
         self.geom_undo[-1] = dict(self.old_lines, **kept) or None
         return result
 
-    def _edit(self, change):
+    def _edit(self, change, drawn=True):
+        """drawn: the engineer changes the drawing, so it is on its way to its next issue and takes the current callout
+        placement (ADR-263); False for a step that only records an answer or an approval."""
         before = self.doc
         self.old_lines = {}
         doc, result = change(copy.deepcopy(before))
+        if drawn and any(el.get('type') == 'part_dims' for sheet in doc.get('sheets') or [] for el in sheet.get('elements') or []):
+            next_issue(doc['properties'])
         doc = _reanchored(doc)
         self.undo_stack.append(before)
         self.geom_undo.append(self.old_lines or None)
@@ -675,12 +680,12 @@ class Session(object):
         self.dirty = True
         return result
 
-    def _engine(self, name, args):
+    def _engine(self, name, args, drawn=True):
         def change(doc):
             out = execute(doc, name, args)
             self._sync_sections(out['document'])
             return out['document'], out['result']
-        return self._edit(change)
+        return self._edit(change, drawn)
 
     def _take_approvals(self):
         """New Rev waits for the newest rev's approval, which happens in sparkCAD: ask sparkCAD now and write each
@@ -699,7 +704,7 @@ class Session(object):
             return 'Rev %s: sparkCAD could not be asked whether it is approved (%s)' % (waiting[-1], e)
         for rev in waiting:
             if rev in dates:
-                self._engine('approve_rev', {'rev': rev, 'date': dates[rev]})
+                self._engine('approve_rev', {'rev': rev, 'date': dates[rev]}, drawn=False)
         return ''
 
     def _keeps_letter(self, letter=None):
@@ -1217,7 +1222,7 @@ class Session(object):
             return              # used as a library: nobody is signed in and nobody can be asked
         if not by:
             raise ValueError('Not saved to the vault: the drawing needs your initials. Click New rev and type them in By.')
-        self._engine('new_rev', {'by': by})
+        self._engine('new_rev', {'by': by}, drawn=False)      # a save never moves a callout unseen
 
     def _save_to_vault(self, a):
         from srdp_lifecycle import flow, package, vault_client
@@ -1435,7 +1440,7 @@ class Session(object):
         def change(doc):
             doc.setdefault('properties', {})['part_type'] = value
             return doc, {'part_type': value}
-        return self._edit(change)
+        return self._edit(change, drawn=False)
 
     def _set_shop_files(self, a):
         """The one question before Submit (E8a, ADR-166): the part's shop files are attached, coming later or not
@@ -1446,7 +1451,7 @@ class Session(object):
         def change(doc):
             doc.setdefault('properties', {})['shop_files'] = value
             return doc, {'shop_files': value}
-        return self._edit(change)
+        return self._edit(change, drawn=False)
 
     def _shop_files(self):
         return (self.doc.get('properties') or {}).get('shop_files') if self._kind() == 'PRT' else None

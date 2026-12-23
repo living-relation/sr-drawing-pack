@@ -90,7 +90,13 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - One dimensioning method per drawing: a part's overall sizes are the far ordinate lines of its Dimensions sheet, not plain
   dimensions on sheet 1 (ADR-221).
 - Part drawing's Dimensions sheet (ADR-160): named ordinates from each view's lower left 0,0, one callout per hole size,
-  a hole table for 6 or more of a size, slots, OUTSIDE and INSIDE radii. Each distance once; nothing typed, only named.
+  a hole table for 6 or more of a size, slots, OUTSIDE and INSIDE radii (always two callouts). Each distance once; nothing typed, only named.
+- Callout text SR Drawing places stands beside the views, not on the part; a length between two edges starts at their ends nearest
+  the dimension (ADR-263, DRAWING-RULES 49, 62). A drawing saved before a placement change keeps its look until its next issue
+  (DRAWING-RULES 7a): anything placed at draw time needs a mark in the drawing, like `callouts_beside`.
+- Drafting practice (ADR-263, DRAWING-RULES 109; `sheet2d/draftcheck.py`): Checks lists text on the part, a longer size inside a
+  shorter one, a size given twice, a size on the far side or across the part, plain sizes beside ordinates, a slot with no place,
+  a leader that ends on nothing or on another size, text on an angle's text, a snap feature with no detail. It only tells.
 - Metric sizes never print as a bare whole number: `50.0`, not `50` (ADR-158).
 - Sheet metal part (ADR-158): gauge MATERIAL line, the simple tolerance block with its cut and the press brake (ADR-218), and a FLAT PATTERN sheet with ordinates,
   bend table and numbered problems. Material, thickness and cut process are asked, never assumed; a failing model is
@@ -111,6 +117,7 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - The drawing carries its own BOM; every row links to its part in every view (ADR-029). Balloon number = BOM item.
 - Every part has a BOM row with a Spark part number or at least a maker's number (Daniel 2026-12-23, ADR-227;
   `sheet2d.bomlink.numberless`). A row with neither is red in the editor, listed in Checks, and stops Save to vault.
+- Stainless is the default for every screw, nut and washer; Checks lists another finish (ADR-263, DRAWING-RULES 104).
 - A finished sub-assembly is one item and one balloon in its parent (ADR-034).
 - Every annotation leader ends in the one filled arrowhead, 3.0 x 1.0 mm, never a dot or a bare end; draw it with
   `canvas.leader` (ADR-239, handbuilt-cad DRAWING-RULES 108).

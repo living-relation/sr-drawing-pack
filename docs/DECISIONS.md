@@ -4744,6 +4744,36 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_no_blank_numbers.py`, `tests/test_bom_numbers.py`.
 - Reopen if: another program's STEP files bring a stand-in number of their own.
 
+## ADR-263: Checks looks at drafting practice, callouts stand beside the part, stainless by default (2026-12-23, Claude Code; follows handbuilt-cad template aeb2727eedfa, rules 19, 47 to 50, 53 to 55, 62 to 64, 72, 104, 107 and 109; continues ADR-206, ADR-222, ADR-240)
+- Context: handbuilt-cad changed its template (its PR 198) and this copy follows it without asking (owner, 2026-12-22).
+- What was so already: INSIDE and OUTSIDE radii of one size are two callouts (ADR-160), a step too small to read (ADR-240), words that name a mating
+  part (ADR-222), the note that the 3D model defines the rest, ordinates named beside their feature and given once.
+- Decision:
+  - **Checks, part drawings only**, one line each, a click goes to it: text on a view of the part; a longer size inside a shorter one; one size given
+    twice (a reference size in parentheses may repeat); two sizes whose ends print under 1 mm apart with no detail; plain length sizes on a sheet of
+    ordinates; a slot whose center ordinates were hidden; an extension line along the edge it measures, or a side of the view where it crosses more
+    or runs 5 mm further than on the other; a note's leader that ends off the part or on another size than its text says; text under 1 mm from an
+    angle's text; a snap feature with no detail or section, a size over the bumps; sizes left to the model with no note. It never stops a save.
+  - **Our own callouts keep to it:** hole, slot and radius callouts on the Dimensions sheet stand beside the views where there is room. Before, they
+    could sit in an open face of the part.
+  - **A length between two edges** starts at the ends nearest the dimension, also after it is dragged to the other side. It started where the edge
+    was clicked, so its extension lines ran along the edges.
+  - **A slot end that a model cuts into two faces** is still one end: the slot gets its SLOT callout, not `3X R5.0 INSIDE`.
+  - **Stainless by default:** Checks lists the SR Fastener screws, nuts and washers in another finish. SR Fastener offers stainless first already. A
+    maker's part and a PEM part keep their own. Nothing is refused: the engineer picks another finish when the job asks for it.
+  - **Edge wording:** no change. SR Drawing writes none on a part, assembly or weldment, and an engineer's own words stay (ADR-233).
+- Not copied: a switch that accepts one line as it is (ADR-234 turned the same down: a tick can be wrong while the drawing is); the test that a FLOOR
+  note ends on a floor (the drawing file keeps a view's lines, not the depth of its faces).
+- Existing drawings keep the look they were issued with until their next issue (handbuilt-cad DRAWING-RULES 7a). Slot and radius callouts are placed
+  each time a drawing is drawn, so without this an approved drawing would have moved them just by being opened. Now a drawing saved before this keeps
+  the old placement (and a cut slot end its old callout) when it is opened, saved, exported or gets its approval date. It takes the new placement when
+  the engineer changes the drawing, starts a New rev or updates the views, in the same undo step. The file cannot tell offline whether sparkCAD approved it
+  (it learns that at the next New rev), so this holds for every older drawing, approved or not. Checks may list the old text on the part; it stops nothing.
+- Tests: `tests/test_drafting_practice.py`. Six made-up parts were drawn: before, three had callout text on the part; after, none, and no drafting line on
+  any. The same six, saved by the version before this and opened in both, print the same picture pixel for pixel. Picture:
+  `renders/2026-12-23-drafting-practice/callouts-before-after.png`. Not tried on FH-200, AOI or in Fusion.
+- Reopen if: a line is wrong often enough that engineers stop reading Checks.
+
 ## ADR-264: A drawing made by an older version says so and offers Update views (2026-12-23, Claude Code; follows ADR-197 and ADR-256)
 - Context: ADR-256 fixed overall sizes that came out too large on parts with tilted holes. A drawing keeps its own lines, so one made before the
   fix kept the wrong size, and nothing said it: Update views showed up only when the model had changed.

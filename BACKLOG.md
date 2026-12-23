@@ -341,3 +341,4 @@
 - [built 2026-12-23, ADR-247] 2026-12-23 (Later, second look in work Fusion): in a part's angled view the hole with a cut thread has a slightly doubled outline.
 - [built 2026-12-23, ADR-247] 2026-12-23 (Next, ADR-244): the bottom view on the Dimensions sheet measures from the back edge (38.0) while the top view measures the same hole from the front edge (12.0); a machinist can misread it. Measure both from the same edge.
 - 2026-12-23 (ADR-260, Next): try in work Fusion with sparkCAD step 0293 live: a card change offered and written, Not now then a save that replaces the card, a blank that wipes nothing, and whether the F3D of an assembly with linked parts is written (if always, require it too).
+- 2026-12-23 (Next, ADR-263): draw the FH-200 and AOI parts with the new drafting checks and read every line in Checks; only made-up parts were drawn so far.
