@@ -4212,6 +4212,18 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   for "who has what").
 - Tests: `tests/test_vault_strip.py`. Pictures with stand-in data: project files `renders/2026-12-22-sparkcad-strip/`.
 - Reopen if: the live trial shows the panel in the way, or Daniel wants a button to bring it back.
+## ADR-242: No engine release that a server would refuse (2026-12-23, Claude Code; continues ADR-115, ADR-123)
+- Found: today the IAP's install refuses v0.2.1, and v0.2.0 too. It compares the engine's explode planner copy with sparkCAD's own
+  planner files, and sparkCAD's `cad-model.ts` changed on 2026-12-21 (76 lines of old measuring helpers removed; the
+  planner never used them). Our container proof has no sparkCAD files, so it passed.
+- sparkCAD's files are the right ones (ADR-123: the copy is never edited here). The copy is rebuilt from IAP 871a774d:
+  same planner code, new file sums.
+- `tools/release/check_planner.py <IAP checkout>` does the server's comparison before a release and writes
+  `release/planner-check.json`. `build_engine.py` builds no release (a VERSION without `-dev`) unless that record is for
+  the same version and the same copy, so the tag's workflow stops before anything is published.
+- `build.sh` copies the files sparkCAD's 3D scene uses now, and writes the sums the same way on Windows. The 3D explode
+  window's own copy is not rebuilt here: it brings the viewer's new look, which needs a look first (BACKLOG).
+
 ## ADR-226: No part goes to the vault without a part number (2026-12-23, Daniel in words; continues ADR-064, ADR-195, ADR-202)
 - Context: Daniel: "Every part must have a part number and must be listed on bom. No exceptions. So a part number must never be
   blank. It must have spark part number, or mfr part number at least." Before this a Spark-made part with no number stopped

@@ -1,7 +1,7 @@
-// SR Drawing explode planner (ADR-123): sparkCAD's explode planner, groups and smart lines (IAP commit 850c31bb29802846d18aa68195df142d64ca0464,
+// SR Drawing explode planner (ADR-123): sparkCAD's explode planner, groups and smart lines (IAP commit 871a774dbb200307cfdc99e091938dc2344a9bde,
 // apps/spark_cad/src/features/viewer3d/data) and tools/explode_bundle/drawing.ts. Built by tools/explode_bundle/build.sh.
 // sha256 of the sparkCAD files:
-//   bf2b643a7680e06914ecd79c29643d82fe1b47828a4f5accbe7176901eb5b3ac  cad-model.ts
+//   17f30571e24cd7f17779b775ea76dd319de283d723e6801c494085a0c45ae711  cad-model.ts
 //   6b95dbf1dd82e145a0799f6cb987ce2dd3a79c2dd965f226c4dac321da0b2e5a  explode-plan.ts
 //   efb26c150d7c5460b2af7cea014144d9f9efc9f32d8aa7b1bc1f931aa459b6c3  explode-groups.ts
 //   c111cbedb59009df05845ca10173bde4ed0fd1d5353ed643b67ac56e6f0b601c  explode-file.ts
