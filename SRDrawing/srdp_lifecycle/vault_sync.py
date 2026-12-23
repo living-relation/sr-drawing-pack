@@ -1,13 +1,18 @@
 """sparkCAD's data card drives Fusion (ADR-216): where an item's description in sparkCAD differs from the one in Fusion, the
 Fusion file follows. Only a sparkCAD that can edit a description drives it (the server is asked); an older one took its
 text from the last save, so there the difference is a note and the save sends Fusion's. Plain Python; the writing is the
-Rename step's (lifecycle_fusion.rename_part)."""
+Rename step's (lifecycle_fusion.rename_part).
+
+The material follows the same way (ADR-224), but only after it was changed on the Data Card: a material changed in
+Fusion goes up with the next save, as before. Mass is never sent down; Fusion works it out from the model."""
 from . import naming, part_numbers
 from .vault_client import VaultError
 
 FIELD = 'vault_description'         # sparkCAD's text, to be written into Fusion
 NOTE = 'vault_description_note'     # sparkCAD's text where it cannot be edited there: shown, never written
 LINKED_HINT = 'Open its own design and click SR Drawing'
+MATERIAL = 'vault_material'             # sparkCAD's material, to be set in Fusion (ADR-224)
+MATERIAL_NOTE = 'vault_material_note'   # sparkCAD's material where Fusion has none of that name: shown, never written
 
 
 def told(client):
@@ -39,3 +44,48 @@ def kept(records, descriptions):
     """The part of sparkCAD's answer these records need, for the work file."""
     numbers = {(r.get('part_number') or '').strip() for r in records or []}
     return {n: d for n, d in (descriptions or {}).items() if n in numbers}
+
+
+def told_materials(client):
+    """{part number: material} of the items whose material was changed on sparkCAD's Data Card after the last save from
+    Fusion (ADR-224). {} with no vault, when it does not answer, or from a sparkCAD that keeps no material."""
+    if client is None or not hasattr(client, 'materials'):
+        return {}
+    try:
+        return {n: m.strip() for n, m in (client.materials() or {}).items() if (m or '').strip()}
+    except VaultError:
+        return {}
+
+
+def _fusion_material(rec):
+    return '' if rec.get('material_soft') else (rec.get('material') or '').strip()
+
+
+def _has_material(rec):
+    """Only a made part carries a material of its own (ADR-201); hardware and assemblies do not."""
+    c = part_numbers.classify(rec)
+    return c['source'] == 'made' and c['kind'] == 'PRT' and not rec.get('fastener_pn')
+
+
+def material_changes(records, materials, has):
+    """{part number: {'name', 'in_fusion'}} for the parts whose material in Fusion is not sparkCAD's. has(name) says
+    whether Fusion's material libraries hold that name; it is asked only for these."""
+    out = {}
+    for rec in records or []:
+        number = (rec.get('part_number') or '').strip()
+        name = (materials or {}).get(number) if part_numbers.is_vault_number(number) else ''
+        if name and number not in out and _has_material(rec) and name != _fusion_material(rec):
+            out[number] = {'name': name, 'in_fusion': bool(has(name))}
+    return out
+
+
+def mark_materials(records, changes):
+    """The records, each with sparkCAD's material under MATERIAL where Fusion's differs and Fusion has that material,
+    under MATERIAL_NOTE where it has not."""
+    out = []
+    for rec in records or []:
+        change = (changes or {}).get((rec.get('part_number') or '').strip())
+        if change and _has_material(rec) and change['name'] != _fusion_material(rec):
+            rec = dict(rec, **{MATERIAL if change.get('in_fusion') else MATERIAL_NOTE: change['name']})
+        out.append(rec)
+    return out

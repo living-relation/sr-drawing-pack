@@ -651,6 +651,24 @@ class HttpVault(object):
             raise _odd_answer('no item list')
         return {i['vault_id']: i.get('description') or '' for i in answer if isinstance(i, dict) and i.get('vault_id')}
 
+    def materials(self):
+        """{part number: material} of the items whose material was changed on sparkCAD's Data Card after the last save
+        from Fusion (ADR-224, IAP 0278). {} from a sparkCAD that keeps no material. Reads only."""
+        try:
+            answer = self._rpc('scad_materials', {})
+        except VaultUnavailable as e:
+            if 'has no scad_materials call' not in str(e):
+                raise
+            return {}
+        except VaultRefused as e:
+            if e.status == 404 or 'PGRST202' in (e.reason or ''):
+                return {}
+            raise
+        if not isinstance(answer, list):
+            raise _odd_answer('no material list')
+        return {i['vault_id']: i.get('material') or '' for i in answer
+                if isinstance(i, dict) and i.get('vault_id') and i.get('edited')}
+
     def release_dates(self, part_number):
         """{rev: 'YYYY-MM-DD'}: each rev sparkCAD has released for this item and the day it was approved, in this
         PC's time (ADR-178). {} when sparkCAD does not have the item. Reads only: nothing is checked out."""

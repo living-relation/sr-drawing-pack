@@ -229,12 +229,14 @@ def test_the_first_kind_refused_lists_no_taken_numbers(tmp_path):
     assert 'unused' not in res['vault_note'] and 'DRAFT' in res['vault_note']
 
 
-def test_choices_are_remembered_on_the_component():
+def test_a_made_or_bought_mark_left_in_an_old_file_is_not_read():
     design = fake_design()
     comp = lf.components_by_id(design)['b']
-    lf.save_choice(comp, 'customer', '')
+    comp.attributes.add(lf.ATTR_GROUP, 'source', 'bought')      # what the first version wrote (ADR-232)
     rec = [r for r in lf.component_records(design) if r['id'] == 'b'][0]
-    assert rec['source_override'] == 'customer'
+    assert 'source_override' not in rec
+    from srdp_lifecycle import part_numbers
+    assert part_numbers.classify(rec)['source'] == 'made'
 
 
 def _fake_exports(tmp_path):
