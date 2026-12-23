@@ -341,10 +341,11 @@ def _only_holds(comp):
 
 
 def _box(occ):
-    """The occurrence's box as six numbers (cm), or None when Fusion gives none (a hidden part, for example)."""
-    box = _safe(lambda: occ.boundingBox)
+    """The occurrence's box as six numbers (cm), or None when Fusion gives none (a hidden part, for example). The
+    precise box: boundingBox is all zeros for a moment after a file is linked in (measured 2026-12-23)."""
+    box = _safe(lambda: occ.preciseBoundingBox)
     ends = _safe(lambda: [box.minPoint.x, box.minPoint.y, box.minPoint.z, box.maxPoint.x, box.maxPoint.y, box.maxPoint.z])
-    return ends if ends and all(ends[k] <= ends[k + 3] for k in range(3)) else None
+    return ends if ends and any(ends) and all(ends[k] <= ends[k + 3] for k in range(3)) else None
 
 
 def split_swap(design, cid, data_file, known=None, around=()):

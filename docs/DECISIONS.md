@@ -3844,6 +3844,9 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   more than 0.01 mm, the new one is taken out, the old one stays and the split stops.
 - Both are switched off (`imported.ONE_FILE`, 2026-12-23) until a trial in work Fusion has passed, so a release does not have
   to wait for it; off, an imported part is split as released in v0.2.1. The PR that turns it on removes the switch.
+- Tried in work Fusion 2707.1.38 on 2026-12-23 00:49 ET (script, fresh import of the fuel hanger): stopped at the first part, "did
+  not land in the same place", and nothing moved. Measured at 00:52: the part was in the right place; `boundingBox` of a file
+  just linked in is all zeros for about a second, while `preciseBoundingBox` is right at once. The check reads that one now.
 - Tests: `tests/test_split_inside_parts.py`, `tests/test_vault_lock.py` (stand-ins).
 
 ## ADR-217: A part's old number goes to sparkCAD when it takes its vault number (2026-12-22, Claude Code, built overnight at Daniel's word; continues ADR-174)
