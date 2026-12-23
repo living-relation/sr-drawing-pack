@@ -3975,6 +3975,26 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_vault_sync.py`.
 - Reopen if: engineers need to change a description from Fusion, or sparkCAD's item list gets too long for one call.
 
+## ADR-223: An SR Tools update no longer waits half a day for a drawing editor nobody is looking at (2026-12-22, Claude Code at the coordinator's word; amends ADR-159)
+- Context: the work PC's copy stood 39 changes behind `main` through two Fusion restarts. Read on that PC: the updater was
+  running and had downloaded the new version. It waited, as ADR-159 says, for every Python from the clone to end, and a
+  drawing editor opened at 10:48 was still running at 19:11 with no page open: it had changes that were not saved, which it
+  keeps for 12 hours. Nothing told anyone. An engineer who leaves an editor window open holds updates up for ever.
+- Decision:
+  - While a downloaded version waits only for the editor, the updater leaves a note the editor reads. An editor with no page
+    open then ends after ten minutes, not 12 hours. Changes that were not saved are first kept in a file beside the drawing
+    (`<drawing>.unsaved`); the drawing itself is untouched. The next time that drawing opens, they are back, shown as not saved.
+    Kept changes older than the saved drawing are dropped.
+  - An editor with its page open is never ended. When an update has waited three days, Fusion says so at start, once a day:
+    save, close the editor windows and Fusion, wait a minute, start again.
+  - Without a waiting update nothing changes: unsaved work is kept in memory for 12 hours as before.
+- Reaching a PC that is stuck now: the fix arrives like any update, the next time Fusion and the editor are all closed (or
+  `pull.cmd`). An editor of the old version that still runs keeps blocking until it ends by itself (12 hours after its page
+  closed) or its window is closed after saving.
+- Rejected: updating the files under a running editor (old program, new page files); ending an editor whose page is open.
+- Tests: `tests/test_self_update.py`, `tests/test_editor_ends.py`. Not tried on a PC yet.
+- Reopen if: engineers lose track of kept changes, or updates still lag by days.
+
 ## ADR-224: A material changed on sparkCAD's Data Card is set in the Fusion part (2026-12-22, Claude Code, built overnight at Daniel's word; continues ADR-201, ADR-216)
 - Context: Daniel: "every file must have it's properties, filename, and description and PN updateable by the vault so everything can
   sync." After ADR-216 the number, the file name and the description follow sparkCAD. sparkCAD kept no material at all: Fusion's
