@@ -1,5 +1,5 @@
 {
-  "template_id": "f26f2d65da02",
+  "template_id": "8f641a52149f",
   "matched": "2026-12-23",
   "copy": "SRDrawing",
   "kept_differences": [
@@ -7,6 +7,7 @@
     "handbuilt-cad options that are off by default there are not copied: assembly size views on the parts-list sheet",
     "Rule 19 (ADR-233): SR Drawing writes no edge note itself and prints an engineer's note word for word, so no note is trimmed or listed",
     "Rule 43 (ADR-233): no separate personal-project mark; a name in the Customer field takes the Spark logo off every sheet",
-    "Rule 75 (ADR-239): a bar's width is always read from the flat pattern; SR Drawing does not ask for a bar wider than its blank"
+    "Rule 75 (ADR-239): a bar's width is always read from the flat pattern; SR Drawing does not ask for a bar wider than its blank",
+    "Rule 43 (ADR-194): a MATERIAL that would print under 1.75 mm on two lines leaves off its bracketed part"
   ]
 }

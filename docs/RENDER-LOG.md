@@ -3,6 +3,10 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-23 · ADR-258 · title block text
+- Folder: `2026-12-23-title-block-text/`: `before-after.png` (a made-up drawing with a long name, sheet 1 block and sheet 2 strip).
+- Result: the long name prints on two lines at a larger size; AS SHOWN prints at the standard size. Drawn here (cloud), not tried in Fusion.
+
 ## 2026-12-23 · ADR-257 · the center of a bore cut far open
 - Folder: `2026-12-23-fusion-check/`: `cut-open-bore-center.png` (a 90 x 50 x 20 block, R15 centered at 95, 25).
 - Result: CENTER 95.0 and 25.0 are printed; before, only the radius. Drawn here (cloud), not tried in Fusion.

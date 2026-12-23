@@ -87,8 +87,8 @@ def test_template_follows_the_model_unit_and_has_standard_sizes_and_no_surface_f
     from sheet2d import annotate, canvas, formats
     assert field_text('units', {'units': 'in'}) == 'inches' and field_text('units', {'units': 'mm'}) == 'mm'
     assert field_text('units', {}) == '' and field_text('units', {'units': ''}) == ''   # blank until read
-    assert formats.value_size('pn', 'ASY-0004') == formats.value_size('units') == formats.VALUE_H
-    assert formats.value_size('source', 'x.step') == formats.SOURCE_H < formats.VALUE_H < formats.TITLE_H
+    assert formats.value_size('pn') == formats.value_size('units') == formats.VALUE_H
+    assert formats.value_size('source') == formats.SOURCE_H < formats.VALUE_H < formats.TITLE_H
     labels = {b['field']: b['label'] for b in default_template('B')['boxes']}
     assert labels['drawn'] == 'DRAWN BY' and labels['angle'] == '' and labels['title'] == 'DESCRIPTION'
     assert annotate.block_text({'units': 'in'}).startswith('DIMENSIONS ARE IN INCHES')

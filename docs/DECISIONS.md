@@ -4662,3 +4662,18 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Existing drawings: the lines show up when the drawing is opened again.
 - Tests: `tests/test_part_dimensions.py`. Picture: `renders/2026-12-23-fusion-check/cut-open-bore-center.png`. Not tried in Fusion.
 - Reopen if: shallow scoops under 88 degrees need a place as well.
+
+## ADR-258: Title block text has one size and changes only when it is too long (2026-12-23, Claude Code; follows handbuilt-cad template 8f641a52149f, rules 43 and 98; changes ADR-241)
+- Context: the owner asked for one text size and font on every drawing. Our DESCRIPTION shrank from 38 letters on, also when it fit, and a long
+  one stayed on one line at a small size.
+- Decision:
+  - One standard size per box on every format: 3.2 mm, DESCRIPTION 4.6, SOURCE 2.2. A value that fits its box always prints at that size.
+  - A value too long for its box is broken at a space into two lines or shrunk on one line, whichever prints larger. Of equal breaks the one before
+    a bracket wins, then the one with the shorter longest line. Lines the engineer broke stay as they are. Boxes never move or resize.
+  - A value keeps 0.5 mm clear of each side of its box, not 1 mm.
+  - The strip on sheet 2 and later: SCALE 27 mm, UNITS 18, PART / DWG NO. 45, so AS SHOWN and inches print at the standard size.
+- Kept: MATERIAL leaves off its brackets when two lines would still be too small to read (ADR-194).
+- The format editor's preview and the approval stamp map use the same rule, so all three agree.
+- Existing drawings: the new text shows up when the drawing is opened again. A saved format keeps its own box widths.
+- Tests: `tests/test_title_template.py`. Picture: `renders/2026-12-23-title-block-text/before-after.png`. Not tried in Fusion.
+- Reopen if: handbuilt-cad changes the text sizes or the boxes again.
