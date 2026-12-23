@@ -265,3 +265,44 @@ def test_two_equal_screws_in_one_imported_component_are_two_in_the_bom():
     rows = generate_sheet.component_rows({'parts': [
         {'occ': 'S (1):1+S:1', 'name': 'S', 'shown': True, 'pieces': 2}, {'occ': 'S (1):2+S:1', 'name': 'S', 'shown': True, 'pieces': 2}]})
     assert [(r['component_name'], r['qty']) for r in rows] == [('S', 4)]
+
+
+def test_a_rounded_corner_on_a_slant_is_listed_until_something_gives_its_radius(tmp_path, monkeypatch):
+    """BACKLOG 2026-12-22 (handbuilt-cad rule 54, ADR-225): no front, top or right view draws the arc of a corner that
+    runs along no model axis. A full cylinder there is a hole or a pin, and a corner along an axis is drawn."""
+    pytest.importorskip('OCP')
+    monkeypatch.setenv('SRDP_CACHE', str(tmp_path / 'cache'))
+    from OCP.BRepFilletAPI import BRepFilletAPI_MakeFillet
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakePrism
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
+    from OCP.TopAbs import TopAbs_EDGE
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+    from OCP.gp import gp_Pnt, gp_Vec
+    from sheet2d import partdims
+    from sheet2d.commands import execute
+    from sheet2d.model import DrawingDocument
+    from vieweng.holes import tilted_radii
+    from vieweng.xq import _cast
+
+    def rounded(shape, r):
+        fillet, edges = BRepFilletAPI_MakeFillet(shape), TopExp_Explorer(shape, TopAbs_EDGE)
+        while edges.More():
+            fillet.Add(r, _cast(TopoDS, 'Edge')(edges.Current()))
+            edges.Next()
+        return fillet.Shape()
+    assert tilted_radii(rounded(BRepPrimAPI_MakeBox(100.0, 60.0, 20.0).Shape(), 3.0)) == []
+    poly = BRepBuilderAPI_MakePolygon(gp_Pnt(0, 0, 0), gp_Pnt(80, 0, 0), gp_Pnt(80, 0, 10), gp_Pnt(0, 0, 50), True)
+    wedge = BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(poly.Wire()).Face(), gp_Vec(0, 40, 0)).Shape()
+    found = tilted_radii(rounded(wedge, 2.5))
+    assert found == [[2.5, False, 2]]                   # the two edges that run down the slope; the rest run along X, Y, Z
+    doc = DrawingDocument.from_dict({'sheets': [{'id': 's1', 'elements': []}]})
+    partdims.build(doc, {'holes': [], 'tilted_radii': found}, [])
+    doc = DrawingDocument.from_dict(doc.to_dict())      # it travels with the drawing
+    assert [w for w in partdims.warnings(doc) if w.startswith('2X R2.5 OUTSIDE runs on a slant')]
+    noted = execute(doc.to_dict(), 'add_note', {'text': 'ALL SLOPED CORNERS R2.5'})['document']
+    assert not partdims.warnings(DrawingDocument.from_dict(noted))
+    other = execute(doc.to_dict(), 'add_note', {'text': 'BREAK EDGES R0.5'})['document']
+    assert partdims.warnings(DrawingDocument.from_dict(other))
+    partdims.build(doc, {'holes': []}, [])
+    assert not partdims.warnings(doc)
