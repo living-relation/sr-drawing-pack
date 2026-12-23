@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools
 Branch: claude/project-thread-suylj3
-Last_Verified_SHA: c22e3b7
+Last_Verified_SHA: e503a66
 Updated: 2026-12-23 -- Claude Code: older drawings offer Update views; round edges smooth and at true size
 
 ## Current Goal
@@ -13,7 +13,7 @@ Updated: 2026-12-23 -- Claude Code: older drawings offer Update views; round edg
 - Detail: none
 
 ## Next Single Step
-- [NEXT] Merge when green; then the newest HB drawing template (after 4400b5550496), then the workstation-core repo files.
+- [NEXT] Merge when green; then see the older-drawings bar and the round edges in work Fusion.
 
 ## Pointers
 - Branch_States: none
