@@ -29,7 +29,8 @@ LOCK_MESSAGE = ('%s is locked to the part file: change it in the model, then cli
 
 
 # What Fusion or a STEP import writes into Part Number by itself: a creation time stamp, a shape word (ADR-174, ADR-195).
-_NOT_A_NUMBER = re.compile(r'^(?:\d{4}(?:-\d{2}){5}-\d{3}|solid|compound|compsolid|shell)(?:_\d+)?$', re.I)
+_NOT_A_NUMBER = re.compile(r'^(?:\d{4}(?:-\d{2}){5}-\d{3}|solid|compound|compsolid|shell)(?:_\d+)?$'
+                           r'|^open cascade step translator\b', re.I)
 NO_NUMBER = 'NO PART NUMBER'
 
 

@@ -1,6 +1,6 @@
 """ADR-226 (Daniel 2026-12-23): "Every part must have a part number and must be listed on bom. No exceptions." Save to vault
 stops while any part, at any level, has neither a Spark number nor its maker's, and one line names them all."""
-from srdp_lifecycle import flow, handover, part_numbers
+from srdp_lifecycle import flow, handover, naming, part_numbers
 
 
 def _rec(cid, name, number='', **kw):
@@ -22,6 +22,15 @@ def test_what_counts_as_a_number():
     assert not has(_rec('h', 'Motor', '2026-12-22-07-48-20-931')) and not has(_rec('i', 'Motor', '2026-12-22-07-48-20-931_2'))
     assert not has(_rec('j', 'Motor', 'SOLID')) and not has(_rec('k', 'Motor', 'Motor (1)'))
     assert not has(_rec('l', 'Motor', '')) and not has(_rec('m', 'Lid', ''))
+
+
+def test_the_program_that_wrote_a_step_file_is_no_maker():
+    # ADR-262, seen live 2026-12-23: the part counted as bought, got no Spark number and no name to approve
+    (rec,) = part_numbers.with_name_fields([_rec('a', 'Foot', 'Open CASCADE STEP translator 8.0 1', is_root=True,
+                                                 description='Open CASCADE Model')])
+    assert part_numbers.classify(rec) == {'source': 'made', 'kind': 'PRT', 'needs_number': True, 'blank': True}
+    assert not part_numbers.has_number(rec) and rec['description'] == ''
+    assert naming.suggest_description(rec) == ('FOOT', 'its name in Fusion')
 
 
 def test_one_line_names_every_part_with_no_number_at_any_level():

@@ -4700,3 +4700,13 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Limit: a part milled in two setups with one program each needs one combined program file.
 - Tests: `tests/test_lifecycle_package.py`, `tests/test_part_type_and_own_python.py`.
 - Reopen if: Daniel wants several programs for one part.
+
+## ADR-262: The program that wrote a STEP file is not a maker's number (2026-12-23, Claude Code, found in work Fusion)
+- Status: accepted.
+- Context: a STEP file written by Open CASCADE opens in Fusion with the part number "Open CASCADE STEP translator 8.0 1" and the
+  description "Open CASCADE Model". SR Drawing read that number as a maker's, so the part counted as bought (ADR-232): no Spark
+  number, no name to approve. Daniel's rule is a Spark number or a real maker's number (ADR-226).
+- Decision: that number counts as blank and that description as empty, like SOLID and Fusion's date stamp (ADR-174). The part is made
+  here, takes a Spark number and is offered a name.
+- Tests: `tests/test_no_blank_numbers.py`, `tests/test_bom_numbers.py`.
+- Reopen if: another program's STEP files bring a stand-in number of their own.
