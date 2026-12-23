@@ -4543,3 +4543,18 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Limits: as ADR-240. The size itself is not added to the detail. On a full sheet the detail goes where it covers the least, and Checks says so.
 - Code: `sheet2d/smallsteps.py` (`detail_for`), `drawing_editor/session.py` (`add_step_detail`). Tests: `tests/test_small_steps.py`.
   Pictures: `renders/2026-12-23-fusion-check/add-detail-*.png`. Browser only, not tried in Fusion.
+
+## ADR-249: Sizes come from the model's own faces, and Add size in Checks (2026-12-23, Claude Code; continues ADR-222, ADR-248)
+- Context: on real parts Checks said "a face has no size: dimension it in the top view" although the view shows that face. The view engine draws
+  some straight edges aslant or off by up to 0.02 mm, and an edge that was not perfectly straight got no ordinate. Another part had a size
+  63.4 beside the true 63.5, from a scrap of line shorter than 0.1 mm.
+- Decision:
+  - A line on the Dimensions sheet that lies on a flat face of the model (within 0.03 mm at both ends) counts as that face, at the model's
+    own position. A line under 0.3 mm long that is on no face gets no size.
+  - A face Checks still lists (too close to another size, or one the engineer hid) has an **Add size** button when a view on the Dimensions
+    sheet draws it: its ordinate is added, one undo step, kept when the model is read again. No button where no view draws the face.
+  - The limit of 12 edge sizes per direction never worked (it grew with the list) and is taken out: every face gets its size (rule 50b).
+- Existing drawings: the added sizes show up when the drawing is opened again; names and hidden sizes stay.
+- Tests: `tests/test_part_dimensions.py`. Pictures: `renders/2026-12-23-fusion-check/true-face-sizes-*.png`, `add-size-checks.png`.
+  Browser only, not tried in Fusion.
+- Reopen if: a very busy part prints too many sizes to read.
