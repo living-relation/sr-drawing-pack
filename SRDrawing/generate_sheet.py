@@ -556,8 +556,7 @@ def open_existing(out_dir, popen=None, client=None):
             return None
         _belongs(out_dir, path)
     if url:
-        from drawing_editor import window
-        window.open_page(url, window.load_mode())
+        existing.show(link, url)
     editor = None if url else launch_editor(path, popen, read_folder=out_dir)
     start_step_copy(out_dir, popen)
     return {'drawing': path, 'pdf': None, 'editor': editor, 'existing': True, 'project': ''}

@@ -22,7 +22,7 @@ Units are PDF points, origin at the bottom left of the page, the same space the 
 A field the format does not have is left out; a format with no REV and no APPROVED BY gives an empty `pages`
 entry, and the vault falls back to its corner line.
 """
-from .formats import LABEL_H, LABEL_TOP_GAP, VALUE_GAP, field_text, template_for
+from .formats import CELL_PAD, LABEL_H, LABEL_TOP_GAP, VALUE_GAP, field_text, template_for
 from .model import resolved_title, size_of
 from .pdf import MM, font_pt
 
@@ -48,7 +48,7 @@ def _place(box, bold):
     if cy + size / 2.0 > ceiling:
         cy = ceiling - size / 2.0
     return {'box': [_pt(x), _pt(y), _pt(w), _pt(h)], 'center': [_pt(x + w / 2.0), _pt(y + cy)],
-            'max_width': _pt(max(4.0, w - 2.0)), 'size': round(font_pt(size, bold), 2), 'bold': bold}
+            'max_width': _pt(max(4.0, w - CELL_PAD)), 'size': round(font_pt(size, bold), 2), 'bold': bold}
 
 
 def stamp_map(doc):
