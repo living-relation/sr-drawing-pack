@@ -3857,7 +3857,10 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   SR Drawing saves the design once, with the engineer's other changes in it (the question says so), and waits for Fusion to have
   it. The rule of the Save button applies to every file that save writes (ADR-219); a refused or failed save is said in the
   editor, with "Save the design in Fusion too". A stopped split is not saved, so it can still be taken back, and its note says
-  that. Not yet tried in Fusion.
+  that.
+  Passed in work Fusion on 2026-12-23 05:11 ET (this build run as an add-in, signed out; a new Assembly design with a block and
+  a pin placed twice, once turned 90 degrees): one new version, an earlier unsaved change saved along, no box but the question,
+  49 s in all. Reopened from the hub: both are linked files with their numbers, and no placement moved. Not seen: a close by hand.
 - Tests: `tests/test_split_inside_parts.py`, `tests/test_vault_lock.py` (stand-ins).
 
 ## ADR-217: A part's old number goes to sparkCAD when it takes its vault number (2026-12-22, Claude Code, built overnight at Daniel's word; continues ADR-174)
