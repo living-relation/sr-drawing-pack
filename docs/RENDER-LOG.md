@@ -3,15 +3,11 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
-<<<<<<< HEAD
 ## 2026-12-24 · ADR-315 · nothing about what goes into a hole
 - Folder: `2026-12-24-hole-use/`: `before-after.png` (the SM-101 sample with 5.41 holes and an M4 clinch nut picked).
 - Result: the CLINCH HARDWARE table, H1 and the maker's tolerance are gone; the hole prints as modeled. Drawn in the cloud, not tried in Fusion.
 
 ## 2026-12-24 · ADR-314 · several steps for one part
-=======
-## 2026-12-24 · ADR-314 · several steps for one part
->>>>>>> local/processes
 - Folder: `2026-12-24-several-processes/`: `pick-steps.png` (tick boxes), `sheet-metal-extra-step.png` (a made-up tray that is also milled).
 - Result: the note prints both steps, the block takes the looser values. Browser here (cloud), not tried in Fusion.
 
