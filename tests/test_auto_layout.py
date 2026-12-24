@@ -135,9 +135,9 @@ def test_center_marks_on_holes_and_big_arcs_only():
 def test_drawn_is_filled_at_generation_and_approval_stays_blank():
     import generate_sheet
     doc = execute(None, 'add_sheet', {'id': 's1', 'name': 'Sheet 1'})['document']
-    doc = generate_sheet.sign_drawn(doc, today='2026-12-12', initials='dg')
+    doc = generate_sheet.sign_drawn(doc, initials='dg')
     props = doc['properties']
-    assert props['drawn'] == 'DG' and props['drawn_date'] == '2026-12-12'
+    assert props['drawn'] == 'DG' and not props.get('drawn_date')
     assert not props.get('approved') and not props.get('approved_date') and not props.get('rev')
     same = generate_sheet.sign_drawn(doc, initials='claude')                # agent names never sign
     assert same['properties']['drawn'] == 'DG'

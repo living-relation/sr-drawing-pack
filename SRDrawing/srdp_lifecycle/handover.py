@@ -88,6 +88,19 @@ def children_from_sidecar(sidecar, overrides=None):
     return out
 
 
+def use_typed_numbers(record, typed):
+    """The maker's number an engineer typed over Fusion's on the drawing goes in the record too, so sparkCAD's purchased
+    list says what the BOM says (ADR-307). `typed` is {Fusion's number: the typed one}. Fusion's stays beside it in
+    `fusion_number`, so a later save, also of a drawing opened from the vault, can put it back."""
+    rows = [(k, 'part_number') for k in record.get('children') or [] if k.get('source') == 'bought']
+    rows += [(p, 'number') for p in record.get('purchased') or []]
+    for row, key in rows:
+        own = row.pop('fusion_number', None) or row.get(key) or ''
+        row[key] = typed.get(own, own)
+        if row[key] != own:
+            row['fusion_number'] = own
+
+
 def model_size(physical):
     """What Fusion measures on a model, {volume_mm3, area_mm2, center_mm}, or None. The assembly's record carries each made
     part's and the part's own record carries its own, so sparkCAD sees when the two are not the same model (ADR-202).

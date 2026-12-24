@@ -28,7 +28,7 @@ def test_values_sit_clear_of_labels():
     info = {
         'project': 'Spark Robotic / Rig 4', 'title': 'BRACKET', 'pn': 'SR-14',
         'rev': 'A', 'material': 'AL 6061', 'scale': '1:2', 'units': 'mm',
-        'size': 'B', 'date': '2026-11-26', 'drawn': 'DL', 'drawn_date': '2026-11-26', 'approved': 'RB',
+        'size': 'B', 'drawn': 'DL', 'approved': 'RB',
         'approved_date': '2026-11-27', 'source': 'FUSION',
     }
     for size in SIZES:
@@ -154,7 +154,7 @@ def test_every_value_stays_inside_its_own_box(size, later):
 
 
 USUAL = {'title': 'BRACKET', 'pn': 'ST185-FB-119', 'material': 'Aluminum 6061-T6', 'scale': 'AS SHOWN', 'units': 'in', 'rev': 'A',
-         'size': 'B', 'date': '2026-12-23', 'drawn': 'DG', 'approved': 'DG', 'source': 'fb-119.step'}
+         'size': 'B', 'drawn': 'DG', 'approved': 'DG', 'approved_date': '2026-12-23', 'source': 'fb-119.step'}
 LONG = dict(USUAL, title='FUSE BOX LOWER HOUSING ASSEMBLY, LEFT HAND, WITH COVER AND THREE GASKETS', pn='ST185-FB-100P-LONGER-NUMBER-FOR-ALL-SHEETS',
             material='HP 3D HR CB PA 12 (with HP Jet Fusion 580 Color 3D Printer)',
             source='a-very-long-model-file-name-for-the-fuse-box-lower-housing-assembly-left-hand-rev-c-with-cover-and-gaskets-2026.step')
