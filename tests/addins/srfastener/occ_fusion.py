@@ -48,6 +48,8 @@ class V:
     def translateBy(self, o):
         return self._set([a + b for a, b in zip(self.xyz(), o.xyz())])
 
+    add = translateBy
+
     def dotProduct(self, o):
         return sum(a * b for a, b in zip(self.xyz(), o.xyz()))
 
@@ -132,7 +134,9 @@ class Face:
             g.origin, g.axis = _p(axis.Location()), _d(axis.Direction())
             if kind == 'cylinder':
                 g.radius = a.Cylinder().Radius()
-        self.evaluator = types.SimpleNamespace(getNormalAtPoint=self._normal_at)
+        self.evaluator = types.SimpleNamespace(
+            getNormalAtPoint=self._normal_at, getParameterAtPoint=lambda p: (True, self._uv(p)),
+            getPointAtParameter=lambda uv: (True, _p(a.Value(*uv))))
         self.edges = None       # filled in by Body
 
     def __eq__(self, other):
@@ -181,8 +185,15 @@ class Edge:
                                                   normal=_d(k.Axis().Direction()), radius=k.Radius())
         self.evaluator = types.SimpleNamespace(
             getParameterExtents=lambda: (True, c.FirstParameter(), c.LastParameter()),
-            getPointAtParameter=lambda t: (True, _p(c.Value(t))))
+            getPointAtParameter=lambda t: (True, _p(c.Value(t))), getParameterAtPoint=self._nearest)
         self.faces = None       # filled in by Body
+
+
+    def _nearest(self, p):
+        from OCP.GeomAPI import GeomAPI_ProjectPointOnCurve
+        c = self.curve
+        near = GeomAPI_ProjectPointOnCurve(gp_Pnt(*p.xyz()), BRep_Tool.Curve_s(self.shape, 0.0, 1.0), c.FirstParameter(), c.LastParameter())
+        return near.NbPoints() > 0, near.LowerDistanceParameter() if near.NbPoints() else 0.0
 
 
 class Body:
@@ -269,3 +280,32 @@ def tilt(shape, degrees=30.0, move=(3.0, -2.0, 5.0)):
     turn.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(1, 2, 0.5)), math.radians(degrees))
     shift.SetTranslation(gp_Vec(*move))
     return BRepBuilderAPI_Transform(shape, shift.Multiplied(turn), True).Shape()
+
+
+def helix_groove(minor, major, pitch, z0, z1):
+    """The V cut of a modeled inside thread: a triangle swept along a helix from z0 up to z1."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakePolygon, BRepBuilderAPI_MakeWire
+    from OCP.BRepLib import BRepLib
+    from OCP.BRepOffsetAPI import BRepOffsetAPI_MakePipeShell
+    from OCP.Geom import Geom_CylindricalSurface
+    from OCP.Geom2d import Geom2d_Line
+    from OCP.gp import gp_Ax3, gp_Dir2d
+    r, turns = minor / 20, (z1 - z0) / pitch
+    wall = Geom_CylindricalSurface(gp_Ax3(gp_Pnt(0, 0, z0 / 10), gp_Dir(0, 0, 1)), r)
+    slope = math.hypot(2 * math.pi, pitch / 10)
+    line = Geom2d_Line(gp_Pnt2d(0, 0), gp_Dir2d(2 * math.pi, pitch / 10))
+    spine = BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(line, wall, 0.0, turns * slope).Edge()).Wire()
+    BRepLib.BuildCurves3d_s(spine)
+    half, inside = 0.42 * pitch / 10, 0.05 * minor / 20
+    tooth = BRepBuilderAPI_MakePolygon()
+    for x, dz in ((r - inside, -half), (major / 20, -0.06 * pitch / 10), (major / 20, 0.06 * pitch / 10), (r - inside, half)):
+        tooth.Add(gp_Pnt(x, 0, z0 / 10 + dz))
+    tooth.Close()
+    pipe = BRepOffsetAPI_MakePipeShell(spine)
+    pipe.SetMode(gp_Dir(0, 0, 1))
+    pipe.Add(tooth.Wire())
+    pipe.Build()
+    pipe.MakeSolid()
+    solid = TopoDS.Solid(pipe.Shape())
+    BRepLib.OrientClosedSolid_s(solid)
+    return solid
