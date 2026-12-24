@@ -83,17 +83,21 @@ def own_sketch(root):
 
 def plate_face(body):
     """A face whose outline is the whole part, or None: a flat face with an equal one opposite, and all the metal straight
-    between the two. A countersink, a pocket or a chamfer takes metal away, so such a part has none."""
+    between the two. A countersink, a pocket or a chamfer takes metal away, so such a part has none. Of the two it is always
+    the one seen from the top, the front or the right: from the other side the outline is mirrored, which is the same part
+    turned over but puts the other side of the sheet up."""
     flats = sorted(((float(f.area), f, _xyz(f.geometry.origin), _xyz(f.geometry.normal)) for f in _items(body.faces)
                     if str(f.geometry.objectType).endswith('::Plane')), key=lambda f: -f[0])
     volume = float(body.volume)
     for at, (area, face, origin, normal) in enumerate(flats):
-        for other_area, _other, there, facing in flats[at + 1:]:
+        for other_area, other, there, facing in flats[at + 1:]:
             if other_area < area * (1.0 - CLOSE):
                 break
             between = abs(_dot([b - a for a, b in zip(origin, there)], normal))
             if abs(abs(_dot(normal, facing)) - 1.0) < CLOSE and abs(area * between - volume) <= CLOSE * volume:
-                return face
+                axis = max((2, 1, 0), key=lambda k: abs(normal[k]))
+                ahead = origin[axis] > there[axis]
+                return face if ahead != (axis == 1) else other      # the front is the side with the smaller Y
     return None
 
 

@@ -152,6 +152,15 @@ def _plate(volume=10.0, bottom=100.0, sheet=False):
     return NS(faces=Items(*faces), volume=volume, isSolid=True, isLightBulbOn=True, isVisible=True, isSheetMetal=sheet), top
 
 
+@pytest.mark.parametrize('high, low, normal, picks_high', [
+    ((0, 0, 0.3), (5, 5, 0), (0, 0, 1), True), ((0, 0.3, 0), (5, 0, 5), (0, 1, 0), False),
+    ((0.3, 0, 0), (0, 5, 5), (1, 0, 0), True)])
+def test_a_plate_is_always_seen_from_the_same_side(high, low, normal, picks_high):
+    a, b = _flat(100.0, high, normal), _flat(100.0, low, tuple(-n for n in normal))
+    for faces in ((a, b), (b, a)):
+        assert shop_export.plate_face(NS(faces=Items(*faces), volume=30.0)) is (a if picks_high else b)
+
+
 def test_only_a_plate_cut_square_through_has_an_outline():
     body, top = _plate()
     assert shop_export.plate_face(body) is top

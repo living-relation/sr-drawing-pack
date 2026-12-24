@@ -34,6 +34,7 @@ def _facts(design, stamp):
     root = design.rootComponent
     return {'stamp': stamp(design), 'sketches': root.sketches.count, 'timeline': design.timeline.count,
             'marker': design.timeline.markerPosition, 'bodies': root.bRepBodies.count,
+            'words': sum(root.sketches.item(i).sketchTexts.count for i in range(root.sketches.count)),
             'modified': design.parentDocument.isModified}
 
 
@@ -118,7 +119,7 @@ def main():
         design = adsk.fusion.Design.cast(doc.products.itemByProductType('DesignProductType'))
         design.designType = adsk.fusion.DesignTypes.ParametricDesignType
         root = design.rootComponent
-        # a plate of 100 x 60 x 3 mm with two holes of 10 mm: the DXF must show 4 lines and 2 circles, 100 x 60 mm
+        # a plate of 100 x 60 x 3 mm with two holes of 10 mm: the DXF must show one closed outline and 2 circles, 100 x 60 mm
         sketch = root.sketches.add(root.xYConstructionPlane)
         sketch.sketchCurves.sketchLines.addTwoPointRectangle(point(0, 0, 0), point(10, 6, 0))
         for x in (2, 8):
@@ -139,6 +140,8 @@ def main():
         _try(res, 'plate_twice_1', lambda: looked('plate1', lambda p: export.cut_file(design, p)))
         _try(res, 'plate_twice_2', lambda: looked('plate2', lambda p: export.cut_file(design, p)))
         _try(res, 'print_file', lambda: _print(export, design, os.path.join(folder, 'one.3mf')))
+        _try(res, 'undo_after_plate', lambda: _undo_and_back(app, design, stamp))
+        body = root.bRepBodies.item(0)
 
         # a countersink: the reason, then the engineer's own sketch with an engraved word
         rim = next(e for f in (export.plate_face(body),) for e in export._items(f.edges)
@@ -188,6 +191,17 @@ def main():
 def _write(res, folder):
     with open(os.path.join(folder, 'shop-trial.json'), 'w', encoding='utf-8') as f:
         json.dump(res, f, indent=1, default=str)
+
+
+def _undo_and_back(app, design, stamp):
+    """The first Undo must take back the plate's own extrusion: the export left nothing of its own in that list."""
+    out = [_facts(design, stamp)]
+    for name in ('UndoCommand', 'RedoCommand'):
+        app.userInterface.commandDefinitions.itemById(name).execute()
+        for _ in range(30):
+            adsk.doEvents()
+        out.append(_facts(design, stamp))
+    return out
 
 
 def _engrave(sketch):
