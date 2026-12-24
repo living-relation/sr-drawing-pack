@@ -48,7 +48,6 @@ DRAWING_OPTIONS = ('part_type', 'shop_files', 'from_model', 'not_drawn', 'model_
                    'tapped_behind',                                      # their ends hidden by a hole in line, ADR-245
                    'tilted_holes',                                       # holes along no model axis, ADR-172
                    'hole_unread',                                        # steps found in holes that no callout gives, ADR-280
-                   'slant_told',                                         # directions and callouts that got a view straight in, ADR-286
                    'tilted_radii',                                       # rounded corners along no model axis, ADR-227
                    'model_steps',                                        # flat faces along X, Y, Z, ADR-222
                    'unseen_holes',                                       # holes no standard view shows, ADR-160

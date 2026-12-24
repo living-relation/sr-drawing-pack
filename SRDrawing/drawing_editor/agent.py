@@ -18,6 +18,7 @@ import io
 import math
 
 from sheet2d.model import layout_bom
+from sheet2d.viewsheet import register_view_geometry
 
 from . import links
 
@@ -104,7 +105,8 @@ def _back_to(ses, mark, start):
     while len(ses.undo_stack) > mark:
         ses.doc = ses.undo_stack.pop()
         for key, geom in (ses.geom_undo.pop() or {}).items():
-            ses.put_back(key, geom)
+            if geom is not None:
+                register_view_geometry(key, geom)
     ses.doc, ses.sheet_id, ses.selected_view, ses.dirty = start
 
 
