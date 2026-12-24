@@ -415,7 +415,7 @@ def _overprint(doc, name, listed):
 
 
 def _decimals(doc, sizes):
-    """ADR-295: a size prints the decimals the model gives it. sizes: the texts printed with no tolerance of their own. One with more
+    """ADR-310: a size prints the decimals the model gives it. sizes: the texts printed with no tolerance of their own. One with more
     decimals than the tolerance block has rows has no tolerance; one typed two ways in Fusion prints the fewer."""
     from .annotate import block_tiers
     from .features import num

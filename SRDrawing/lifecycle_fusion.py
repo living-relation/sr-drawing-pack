@@ -6,6 +6,7 @@ read back and every failure is reported per component, never skipped silently.
 import os
 import sys
 import time
+from collections import Counter
 
 ATTR_GROUP = 'SRDrawingPack'
 MATERIAL_CHOSEN = 'material_chosen'      # the material an engineer picked in SR Drawing's window (ADR-201)
@@ -257,6 +258,7 @@ def component_records(design, known=None):
         source = design if rec['is_root'] else linked.get(rec['id'])
         if source is not None:
             _by_note(rec, source)
+    _name_files(found, linked)
     if is_copy(design):
         found = as_copy(found)
     found[0].update(fusion_file=file_id(design), fusion_file_confirmed=file_note(design)['ok'], **built_as(design))
@@ -264,6 +266,15 @@ def component_records(design, known=None):
     if named and named != root.name and (found[0].get('part_number') or '').strip() != root.name:
         found[0]['name'] = named
     return found
+
+
+def _name_files(records, linked):
+    """Which Fusion file a linked part is, where several parts show one number: one file, or two that carry the same
+    number (preflight.clashes, ADR-310). Only there, because Fusion is slow to say it."""
+    times = Counter(r['part_number'] for r in records if r['part_number'])
+    for rec in records:
+        if times[rec['part_number']] > 1 and linked.get(rec['id']) is not None:
+            rec['from_file'] = raw_file_id(linked[rec['id']])
 
 
 def _whole_units(root, records):

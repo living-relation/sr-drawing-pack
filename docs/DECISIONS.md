@@ -5169,3 +5169,16 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Not yet: an automatic callout on a rim that no view looks straight into (ADR-285) goes with the auxiliary view (rule 21c), the next pieces from the same handbuilt-cad change.
 - Tests: `tests/test_no_sizes_on_3d_views.py`.
 - Reopen if: handbuilt-cad's rule 49 says something else about notes an engineer places by hand.
+
+## ADR-310: One of our numbers on two parts stops Save to vault (2026-12-24, Claude Code; found by the BOM test of the Rebuild button; continues ADR-210, ADR-292)
+- Context: Fusion copies the Part Number along with Save As. A cover made from a bracket kept PRT-0002, and because one number is one BOM row (ADR-292), the BOM
+  said "BRACKET, SIDE, 3" and the cover was gone. Nobody was told.
+- Decision:
+  - One number stays one row. When one of our numbers is on two Fusion files, Save to vault stops and Checks says the same: the number, how many parts, the
+    description of each and what to do (open the copy and click SR Drawing there: it gets its own number, ADR-203).
+  - The same bought part or screw may sit in two files with one maker's number, and that is fine. Checks has a line only when their descriptions differ; it never stops.
+  - Two components from one file are one part (an older version of it deeper in the tree, two configurations). The file is asked for only where two parts
+    show one number, because Fusion is slow to answer.
+- Limits: a part that lives inside the design has no file, so it counts as its own part; Save to vault stops for such parts anyway (ADR-213).
+- Tests: `tests/test_one_number_two_parts.py`.
+- Reopen if: a good assembly is stopped.
