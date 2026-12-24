@@ -185,9 +185,13 @@ def refresh(doc, model_rows):
                 fields.append(cell)
                 was[cell] = have
                 row[cell] = want
-        for link in ('name', 'thumbnail', 'component'):
+        for link in ('name', 'names', 'thumbnail', 'component'):
             if new.get(link) and row.get(link) != new.get(link):
                 row[link] = new[link]
+        if new.get('boxes'):
+            row['boxes'] = new['boxes']         # where its parts sit: only while several rows share a description
+        else:
+            row.pop('boxes', None)
         if new.get('mat_default'):
             row['mat_default'] = new['mat_default']
         else:

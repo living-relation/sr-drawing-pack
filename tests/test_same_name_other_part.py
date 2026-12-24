@@ -75,6 +75,14 @@ def test_a_part_with_no_number_never_takes_the_row_of_a_twin_that_has_one():
     assert {r['pn']: r['mfr'] for r in doc.bom} == {'': '', 'PRT-0007': 'TYPED-1'}
 
 
+def test_where_the_parts_sit_follows_the_model():
+    doc = _drawing(_row('PRT-0007', boxes=[[0, 0, 0, 1, 1, 1]]))
+    refresh(doc, [_row('PRT-0007', names=['Motor', 'Motor (1)'], boxes=[[2, 0, 0, 3, 1, 1]])])
+    assert doc.bom[0]['boxes'] == [[2, 0, 0, 3, 1, 1]] and doc.bom[0]['names'] == ['Motor', 'Motor (1)']
+    refresh(doc, [_row('PRT-0007')])
+    assert 'boxes' not in doc.bom[0]
+
+
 def test_a_moved_part_with_a_twin_name_keeps_its_own_typed_number():
     doc = _drawing(_row('PRT-0007'), _row('PRT-0008', key='k2', item=2))
     refresh(doc, [_row('PRT-0008', key='k2'), _row('PRT-0007')])
