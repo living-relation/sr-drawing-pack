@@ -38,7 +38,7 @@ def is_hardware(name):
 
 def path_steps(occ_path):
     """'Assy:1+Screw M3:4' -> ['Assy:1', 'Screw M3:4']. A step ends in ':' and its count, so a '+' inside a name
-    ("Motor + Gearbox:1") is part of the name (ADR-290)."""
+    ("Motor + Gearbox:1") is part of the name (ADR-292)."""
     return re.sub(r'(:\d+)\+', '\\1\n', occ_path or '').split('\n')
 
 

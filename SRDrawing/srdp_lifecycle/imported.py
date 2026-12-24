@@ -54,7 +54,7 @@ def wrappers(tree):
 
 def units(records, chains):
     """{id of a bought part made of several components: [the ids in it]}: a maker's motor or gearbox, linked in as a file of
-    its own, whose STEP came in as many pieces. It is one part: the maker's number is on the whole (ADR-289). chains: the
+    its own, whose STEP came in as many pieces. It is one part: the maker's number is on the whole (ADR-291). chains: the
     component ids from the top of the design down to each placement. A file with another linked file in it, or with a
     number typed on anything inside, is an assembly of parts, and each of those stays a part."""
     by_id = {r['id']: r for r in records}

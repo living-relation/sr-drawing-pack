@@ -5081,7 +5081,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_facing_holes.py`.
 - Reopen if: handbuilt-cad changes rule 21a, or a real part has a cone narrower than a drill point at the bottom of a hole.
 
-## ADR-289: Bought parts are read as they come: a file named by its maker's number, stand-ins, and parts of many pieces (2026-12-24, Claude Code; found on a machine of about 90 linked files with many off-the-shelf parts; continues ADR-174, ADR-226, ADR-232)
+## ADR-291: Bought parts are read as they come: a file named by its maker's number, stand-ins, and parts of many pieces (2026-12-24, Claude Code; found on a machine of about 90 linked files with many off-the-shelf parts; continues ADR-174, ADR-226, ADR-232)
 - Context: Daniel asked for a test with a large real machine, "The RTR also includes lots of OTs parts". Its bought parts showed five ways the number was read wrong.
 - Decision:
   - A Part Number that only repeats the file's name stays blank (ADR-174, ADR-226), except when it can only be a catalogue number: capitals and digits with no space, three digits or more (five when
@@ -5099,7 +5099,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_bought_parts.py`.
 - Reopen if: an engineer finds a part Spark makes in the purchased list because of its name.
 
-## ADR-290: A big assembly's first sheet stays readable, and a part's name is read whole (2026-12-24, Claude Code; found drawing assemblies of 1,007, 432 and 47 solids; continues ADR-205, ADR-221, ADR-252)
+## ADR-292: A big assembly's first sheet stays readable, and a part's name is read whole (2026-12-24, Claude Code; found drawing assemblies of 1,007, 432 and 47 solids; continues ADR-205, ADR-221, ADR-252)
 - Context: all three were drawn without a stop, in 33 to 131 seconds. The first sheet of the largest was not usable: the 3D view stood on the parts list and the revision table.
 - Decision:
   - When a long parts list leaves the 3D view no place at any scale, the flat views take the next smaller scale at which it has one.

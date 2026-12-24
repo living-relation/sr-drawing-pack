@@ -23,11 +23,11 @@ IMPORT_STAMP_RE = re.compile(r'^\d{4}(?:-\d{2}){5}-\d{3}_\d+$')     # one of man
 # A Fusion file / component name that carries its part number and description (ADR-090): "PRT-0012 BRACKET, MOTOR"
 # (space, Daniel's 2026-11-19 rule), also read with "_" or ";" ("FH-201_Flange"). A rev on the end ("_revA") is split
 # off here and flagged by the drawing checks: the vault owns the rev.
-LEGACY_PN = r'[A-Z]{1,5}-\d{2,}[A-Z]?(?!-\d)'          # not the first half of a maker's number, "SDR-120-24" (ADR-289)
+LEGACY_PN = r'[A-Z]{1,5}-\d{2,}[A-Z]?(?!-\d)'          # not the first half of a maker's number, "SDR-120-24" (ADR-291)
 NAME_RE = re.compile(r'^(?P<pn>(?:PRT|SUB|ASY|CBL|WIR)-\d{4,}|' + LEGACY_PN + r')'
                      r'(?:[ _;-]+(?P<desc>.*?))??(?:[ _;-]+(?i:rev)[ _-]?(?P<rev>[A-Z0-9]{1,3}))?$')
 VERSION_RE = re.compile(r'\s+v\d+$')
-# Words an engineer types while a number is still to come: "TBD", "PRT-TBD (vault)", "N/A". They are no number (ADR-289).
+# Words an engineer types while a number is still to come: "TBD", "PRT-TBD (vault)", "N/A". They are no number (ADR-291).
 PLACEHOLDER_RE = re.compile(r'(?:^|[^A-Z0-9])TB[DA](?:$|[^A-Z0-9])|^(?:n/?a|none|unknown|x{2,}|[?.\-]+)$', re.I)
 # The shape of a catalogue number: capitals, digits and - . , / + _ with no space, "SGMXJ-08AWA6CA4", "2966171".
 CATALOGUE_RE = re.compile(r'^[A-Z0-9][A-Z0-9.,/+_-]*$')
@@ -51,7 +51,7 @@ def kind_of_number(part_number):
 
 
 def reads_as_catalogue(value):
-    """True for text that can only be a maker's number, not a word for a part (ADR-289): a catalogue number's shape with
+    """True for text that can only be a maker's number, not a word for a part (ADR-291): a catalogue number's shape with
     three digits or more, five when it holds what could be a word ("BRACKET-120"), and not a size ("2X4X120"),
     a date or an old number of ours ("FH-201")."""
     digits = sum(c.isdigit() for c in value)
@@ -70,7 +70,7 @@ def is_blank(part_number, name):
     """No part number typed. Fusion fills one in by itself: the component name, or (new components, seen live on
     2026-11-30) a creation time stamp like 2026-11-30-08-01-52-630, with _1, _2 after it when several come at once (a STEP import). An imported STEP brings the shape word SOLID or
     COMPOUND, the name of the program that wrote it, or its own name with " (1)" (ADR-174). All count as blank, and so does a placeholder such as TBD. A name
-    that is a maker's number ("SGMXJ-08AWA6CA4", the way bought parts are filed) is a number (ADR-289)."""
+    that is a maker's number ("SGMXJ-08AWA6CA4", the way bought parts are filed) is a number (ADR-291)."""
     value = (part_number or '').strip()
     return filled_in(value, name) and not (same_as_name(value, name) and reads_as_catalogue(VERSION_RE.sub('', value)))
 
@@ -112,7 +112,7 @@ def revision_words(name):
 
 def is_hardware_name(name):
     """True for a screw, nut or the like by its name (is_hardware), but not for a part that starts with a number of ours and
-    only mentions one: "CC-804 Clamp cross-bolt block" (ADR-290). A standard's number is not ours."""
+    only mentions one: "CC-804 Clamp cross-bolt block" (ADR-292). A standard's number is not ours."""
     parsed = parse_name(name)
     return is_hardware(name or '') and not (parsed and not STANDARD_RE.match(parsed['pn']) and not hardware.read_name(name))
 

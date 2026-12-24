@@ -1,4 +1,4 @@
-"""ADR-290, from drawings of a 1,007-solid, a 432-solid and a 47-solid assembly: the 3D view never lands on the parts list,
+"""ADR-292, from drawings of a 1,007-solid, a 432-solid and a 47-solid assembly: the 3D view never lands on the parts list,
 balloons stay inside the border, and a part's name is read whole."""
 import math
 

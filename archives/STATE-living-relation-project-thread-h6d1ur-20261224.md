@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: living-relation/project-thread-h6d1ur (into feat/claude/drawing-pack)
 Last_Verified_SHA: 2dba755
-Updated: 2026-12-24 -- Claude Code: on main: all to ADR-285, and ADR-288. Next batch: bought parts and big assemblies (ADR-289, ADR-290). Held for handbuilt-cad's final rules 21c and 81: views into slanted holes (ADR-286), flat pattern hole words (ADR-287). Open questions: none.
+Updated: 2026-12-24 -- Claude Code: on main: all to ADR-285, and ADR-288. Next batch: bought parts and big assemblies (ADR-291, ADR-292). Held for handbuilt-cad's final rules 21c and 81: views into slanted holes (ADR-286), flat pattern hole words (ADR-287). Open questions: none.
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -19,12 +19,12 @@ Updated: 2026-12-24 -- Claude Code: on main: all to ADR-285, and ADR-288. Next b
 - Detail: Released on staging with real saves from Fusion: fuel hanger ASY-0007 (Rev B), its flange PRT-0036 and strut PRT-0037, sheet metal PRT-0040, weldment ASY-0008 (A.01), printed part PRT-0047 (A.02).
 
 ## Next Single Step
-- [NEXT] Try ADR-289 and ADR-290 in work Fusion on copies of the RTR V2 designs, then merge once the THRU release is on main.
+- [NEXT] Try ADR-291 and ADR-292 in work Fusion on copies of the RTR V2 designs, then merge once the THRU release is on main.
 
 ## Pointers
 - Backlog: BACKLOG.md (the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-290 (big assemblies), ADR-289 (bought parts), ADR-288 (THRU only when open at both ends)
+- Latest_ADR: ADR-292 (big assemblies), ADR-291 (bought parts), ADR-288 (THRU only when open at both ends)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 7b63200b7814
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113); living-relation/slant-views-1224 and living-relation/flat-hole-words-1224 (held, BACKLOG). Left over: merged branch living-relation/project-thread-eiw1nu (PR 354, all of it is in the integration branch); its delete was blocked, harmless.
 - Question_Counter: Y8

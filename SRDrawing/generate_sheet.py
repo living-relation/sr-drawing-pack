@@ -40,7 +40,7 @@ def component_rows(occurrences, records=()):
     The part number stays blank here; with_part_numbers fills it from the
     flow's component records. The description is the component name.
     A placement with no name is skipped. A bought part made of several components is one row, counted once for each time
-    the whole is placed; 'names' says which components it is (ADR-289).
+    the whole is placed; 'names' says which components it is (ADR-291).
     """
     counts = {}
     order = []

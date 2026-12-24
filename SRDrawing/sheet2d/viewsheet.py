@@ -588,7 +588,7 @@ def auto_scales(extents, rev_rect, region=REGION, gap=GAP, projection='third', k
     if not fits:
         raise ValueError('the views do not fit on one size B sheet at any standard scale')
     best, tri = fits[0], pictorial(fits[0][0])
-    if 'trimetric' in extents and not tri:      # no place at all beside the flat views (a long parts list): they give way (ADR-290)
+    if 'trimetric' in extents and not tri:      # no place at all beside the flat views (a long parts list): they give way (ADR-292)
         best, tri = next(((f, p) for f, p in ((f, pictorial(f[0])) for f in fits[1:]) if p), (best, tri))
     if tri and max(_size(extents['trimetric'])) * tri[0] < STAMP_MM and tri[0] < best[0]:
         for less in [f for f in fits if f[0] < best[0]][:2]:

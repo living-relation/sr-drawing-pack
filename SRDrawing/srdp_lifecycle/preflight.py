@@ -107,7 +107,7 @@ def _revision_check(rec, add):
     if _skip(rec):
         return
     number = (rec.get('part_number') or '').strip().lower() if classify(rec)['source'] == 'bought' else ''
-    words = [w for w in revision_words(rec.get('name')) if w.lower() not in number]     # part of the maker's number (ADR-289)
+    words = [w for w in revision_words(rec.get('name')) if w.lower() not in number]     # part of the maker's number (ADR-291)
     if words:
         add(rec, 'file name has a revision or version (%s); remove it in Fusion, the vault keeps the rev'
             % ', '.join(words))
