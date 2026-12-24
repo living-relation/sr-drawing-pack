@@ -295,8 +295,17 @@ def _size_key(rec):
 
 def tight_holes(doc):
     """The hole sizes with a tolerance of their own on a callout: their places print one more decimal too (ADR-281)."""
-    return {_size_key(e['feature']) for s in doc.sheets for e in s.get('elements') or [] if e.get('type') == 'hole' and e.get('feature')
-            and (e.get('tol') or {}).get('kind') in ('pm', 'dev', 'limits', 'fit') and not e['feature'].get('thread')}
+    return {_size_key(rec) for rec in _tight_records(doc)}
+
+
+def tight_sizes(doc):
+    """The diameters (mm) of those holes: the flat pattern gives them their extra decimal too (ADR-282)."""
+    return tuple(sorted({rec['dia'] for rec in _tight_records(doc)}))
+
+
+def _tight_records(doc):
+    return [e['feature'] for s in doc.sheets for e in s.get('elements') or [] if e.get('type') == 'hole' and e.get('feature')
+            and (e.get('tol') or {}).get('kind') in ('pm', 'dev', 'limits', 'fit') and not e['feature'].get('thread')]
 
 
 def beside(doc):

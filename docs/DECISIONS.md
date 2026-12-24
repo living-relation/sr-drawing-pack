@@ -5014,3 +5014,15 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: a separate list of tight holes to keep (the tolerance on the callout already says it).
 - Tests: `tests/test_part_dimensions.py`, `tests/test_dimension_text.py`, `tests/test_dimension_fits.py`.
 - Reopen if: a tight hole needs its decimals without a tolerance on its callout.
+
+## ADR-282: Sheet metal prints 2 decimals in inches and 1 in mm (2026-12-24, Claude Code; the owner's pick in handbuilt-cad's project, its rules 50a and 81, template e43f2790d8b6, PR 218; changes ADR-221, ADR-273, ADR-281)
+- Context: sheet metal still printed 3 places in inches and 2 in mm, so a laser cut and bent part took a tighter tolerance row than it needs.
+- Decision:
+  - Formed views and flat pattern print 2 places in inches and 1 in mm. The rows of the block do not change; the sizes now take the `.XX` and `X.X` rows.
+  - A hole whose callout has a tolerance of its own prints one more, size and location, on the flat pattern too.
+  - The bend radius, allowance and deduction keep one more place, in the table and the note: a shop works out the blank from them. So do stock thickness questions
+    and model problems, which are compared with a limit. K stays at 2, a press-in part's hole keeps its maker's size.
+  - Two flat pattern locations that print alike are one line.
+  - A drawing last issued before ADR-273 keeps its look until it is changed. Every other one prints this the next time it is drawn.
+- Tests: `tests/test_unfold.py`, `tests/test_part_dimensions.py`, `tests/test_sheet_metal.py`.
+- Reopen if: a formed size needs more places without a tolerance of its own.

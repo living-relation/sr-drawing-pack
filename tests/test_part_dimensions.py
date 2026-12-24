@@ -127,12 +127,13 @@ def test_metric_sizes_print_one_place_and_a_hole_with_its_own_tolerance_two():
 def test_the_places_of_every_kind_of_drawing():
     from sheet2d.features import num
     from sheet2d.units import shown_units, tight
-    kinds = ({}, '31.4', '31.39'), ({'weldment': {}}, '31.4', '31.39'), ({'sheet_metal': {'bend_names': True}}, '31.39', '31.39')
+    kinds = ({}, '31.4', '31.39'), ({'weldment': {}}, '31.4', '31.39'), ({'sheet_metal': {'bend_names': True}}, '31.4', '31.39')
     for more, plain, fit in kinds:
         u = shown_units(dict(more, units='mm'))
         assert (num(31.39, u), num(31.39, tight(u))) == (plain, fit)
     assert num(17.0, shown_units({'units': 'mm'})) == '17.0' and num(31.39, 'mm') == '31.39'
     assert num(25.4, shown_units({'units': 'in', 'weldment': {}})) == '1.00'          # inch weldments as other inch drawings (ADR-279)
+    assert num(25.4, shown_units({'units': 'in', 'sheet_metal': {'bend_names': True}})) == '1.00'       # sheet metal too (ADR-282)
 
 
 def test_slot_boss_and_corner_radii_notes():

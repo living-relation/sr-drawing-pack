@@ -21,6 +21,7 @@ from . import sheetmetal as SM
 from .canvas import DIM_GAP
 from .features import DIA, num
 from .font import text_width_mm
+from .units import tight
 
 SHEET = 'flat'
 VIEW = 'v_flat'
@@ -201,17 +202,33 @@ def slant_lines(st):
         ', '.join(ids), 'LINES RUN' if len(ids) > 1 else 'LINE RUNS', a, 'THEIR' if len(ids) > 1 else 'ITS') for a, ids in by.items()]
 
 
-def _ordinate_row(sh, side, box, base, values, scale, units, names=None):
-    """One row of ordinates beside the view box. base: sheet coordinate of the 0 line along the row's axis. names: what each one
-    locates, printed after its value."""
+def _tight(st, dia):
+    """True for a hole with a tolerance of its own on the formed views: its size and place print one more decimal (rule 50a)."""
+    return any(abs(dia - d) < .08 for d in st.get('tight', ()))
+
+
+def _printed(st, values, axis):
+    """(values, their texts) of the cut features along one axis. Two that print alike are one line (rule 81): a number printed twice only
+    makes the shop look for the difference."""
+    fits = [h['c'][axis] for h in st['blank']['holes'] if _tight(st, h['d'])]
+    out = []
+    for v in values:
+        t = num(v, tight(st['units']) if any(abs(v - f) <= .05 for f in fits) else st['units'])
+        if not out or t != out[-1][1] or not st['named']:
+            out.append((v, t))
+    return [v for v, _t in out], [t for _v, t in out]
+
+
+def _ordinate_row(sh, side, box, base, values, scale, texts):
+    """One row of ordinates beside the view box. base: sheet coordinate of the 0 line along the row's axis. texts: what each one
+    prints."""
     x0, y0, x1, y1 = box
     at = {'below': y0 - ORD_OFF, 'above': y1 + ORD_OFF, 'left': x0 - ORD_OFF, 'right': x1 + ORD_OFF}[side]
     edge = {'below': y0, 'above': y1, 'left': x0, 'right': x1}[side]
     sg = 1.0 if at > edge else -1.0
     where = [base + v * scale for v in values]
     longest = 0.0
-    for v, c, pos, name in zip(values, where, spread(where, ORD_STEP), names or [''] * len(values)):
-        t = (num(v, units) + ' ' + name).strip()
+    for c, pos, t in zip(where, spread(where, ORD_STEP), texts):
         longest = max(longest, text_width_mm(t, ORD_H))
         pts = [(c, edge + sg * DIM_GAP), (c, at - sg * 5.0), (pos, at - sg * 1.5), (pos, at)]
         if side in ('left', 'right'):
@@ -236,7 +253,7 @@ def hole_groups(st):
     """[(letter, note without the count, [centres])]: every hole and slot size, holes first, small to large."""
     u = st['units']
     out = [(next(('%s THRU, %s' % (P.hole_size(r, u), r['tag']) for r in st['hardware'] if P.takes(r, g[0]['d'])),
-                 '%s%s THRU' % (DIA, num(g[0]['d'], u))), [h['c'] for h in g])
+                 '%s%s THRU' % (DIA, num(g[0]['d'], tight(u) if _tight(st, g[0]['d']) else u))), [h['c'] for h in g])
            for g in _groups(st['blank']['holes'], lambda h: round(h['d'], 2))]
     out += [('SLOT %s X %s THRU' % (num(g[0]['w'], u), num(g[0]['l'], u)), [s['c'] for s in g])
             for g in _groups(st['blank']['slots'], lambda s: (round(s['w'], 2), round(s['l'], 2)))]
@@ -346,17 +363,18 @@ def _marks(sh, doc, sheet, st, place):
     box = (x0, y0, x1, y1)
     table = uses_hole_table(st)
     xs, ys = ordinate_values(st, with_holes=not table)
-    below = _ordinate_row(sh, 'below', box, x0, xs, s, u)
-    left = _ordinate_row(sh, 'left', box, y0, ys, s, u)
+    xs, x_texts = _printed(st, xs, 0)
+    ys, y_texts = _printed(st, ys, 1)
+    below = _ordinate_row(sh, 'below', box, x0, xs, s, x_texts)
+    left = _ordinate_row(sh, 'left', box, y0, ys, s, y_texts)
     ends = st['bend_ends']      # an older drawing keeps the look it was issued with until it is changed
     bx = _distinct(p[0] for b in st['bends'] if (ends if b['skew'] else b['upright']) for p in (b['p0'], b['p1']))     # a slanted one by
     by = _distinct(p[1] for b in st['bends'] if (ends if b['skew'] else not b['upright']) for p in (b['p0'], b['p1']))  # both ends (81)
-    names = (None, None)
+    nx, ny = [''] * len(bx), [''] * len(by)
     if st['named']:
         (bx, nx), (by, ny) = ([[r[0] for r in rows], [r[1] for r in rows]] for rows in bend_ordinates(st))
-        names = (nx, ny)
-    above = _ordinate_row(sh, 'above', box, x0, bx, s, u, names[0]) if bx else 0.0
-    right = _ordinate_row(sh, 'right', box, y0, by, s, u, names[1]) if by else 0.0
+    above = _ordinate_row(sh, 'above', box, x0, bx, s, [('%s %s' % (num(v, u), n)).strip() for v, n in zip(bx, nx)]) if bx else 0.0
+    right = _ordinate_row(sh, 'right', box, y0, by, s, [('%s %s' % (num(v, u), n)).strip() for v, n in zip(by, ny)]) if by else 0.0
     off = SM.origin_off(st) if st['named'] else None
     sh.txt(x0 - 1.5, y0 - (2.5 if off else 1.5), '0,0 (OFF PART)' if off else '0,0', h=2.2, ha='right', va='top')     # under the 0.00 beside it
     if off:                                 # the two edges, carried to the corner where they would meet
@@ -392,7 +410,7 @@ def _marks(sh, doc, sheet, st, place):
             for n, c in enumerate(cs, 1):
                 p = to_sheet(place, *c)
                 sh.txt(p[0] + 1.6, p[1] + 1.6, '%s%d' % (letter, n), h=2.0, ha='left', va='bottom')
-    key = (st['key'], st['bend_ends'], st['named'], round(place['cx'], 3), round(place['cy'], 3), round(s, 6))
+    key = (st['key'], st['tight'], st['bend_ends'], st['named'], round(place['cx'], 3), round(place['cy'], 3), round(s, 6))
     if key not in _PLACED:
         _PLACED.clear()
         occupied = [(x0, y0 - below, x1, y0), (x0 - left, y0, x0, y1), (x0, y1, x1, top + 10.0),
@@ -459,7 +477,7 @@ def direction_lines(st, doc=None):
 
 
 def bend_rows(st):
-    u, k, t = st['units'], st['k'], st['t_mm']
+    u, k, t = tight(st['units']), st['k'], st['t_mm']      # one place more than a size (rules 50a, 83)
     out, unknown = [], SM.side_unknown(st)
     if SM.mixed_radii(st):
         return [[b['id'], '-' if unknown else b['dir'] or '-', '%g\u00b0' % round(b['angle'], 1), 'SEE MODEL', ('%.2f' % k).lstrip('0'), '-', '-']
@@ -509,7 +527,8 @@ def _holes(sh, st, x, y):
         return y
     rows, sizes = [], []
     for letter, note, cs in hole_groups(st):
-        rows += [['%s%d' % (letter, i), num(c[0], st['units']), num(c[1], st['units']), note]
+        u = tight(st['units']) if any(_tight(st, h['d']) and h['c'] in cs for h in st['blank']['holes']) else st['units']
+        rows += [['%s%d' % (letter, i), num(c[0], u), num(c[1], u), note]
                  for i, c in enumerate(cs, 1)]
         sizes.append('%s%s: %s' % (letter + '1', ' - %s%d' % (letter, len(cs)) if len(cs) > 1 else '', note))
     if y - (len(rows) + 2) * ROW_H >= HOLE_FLOOR:
@@ -564,9 +583,11 @@ def _grain(sh, x, y, axis):
 def draw_item(sh, doc, sheet, el):
     """One flat_item. The column on the right stacks in order: bend table, hole table, grain arrow, problems."""
     from .anchors import view_place
+    from .partdims import tight_sizes
     st = SM.state(doc.properties)
     if st is None or st['blank'] is None:
         return
+    st = dict(st, tight=tight_sizes(doc))
     part = el.get('part')
     if part == 'marks':
         view = next((e for e in sheet.get('elements') or [] if e.get('id') == el.get('view')), None)

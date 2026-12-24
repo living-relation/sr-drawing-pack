@@ -14,13 +14,12 @@ import re
 MM_PER = {'mm': 1.0, 'cm': 10.0, 'm': 1000.0, 'in': 25.4, 'ft': 304.8}
 DRAWING_UNITS = ('mm', 'in')
 # Decimals shown when a dimension sets none (handbuilt-cad DRAWING-RULES 50a: "decimal places follow the fit, not the
-# machine"). In mm 1 (17.0, 31.4), sheet metal 2 (ADR-281); in inches 2, sheet metal 3 (ADR-221, ADR-279). A hole with
-# a tolerance of its own gets one more (`tight`). Plain 'mm' or 'in' text, with no drawing: at most 2 with zeros dropped, or 3.
+# machine"). In mm 1 (17.0, 31.4), in inches 2, sheet metal too (ADR-279, ADR-281, ADR-282). A hole with a
+# tolerance of its own and a bend's radius, allowance and deduction get one more (`tight`). Plain 'mm' or 'in' text, with no drawing: at most 2 with zeros dropped, or 3.
 # An alternate value: 1 in mm, 3 in inches.
 INCH_DECIMALS = 3
 INCH_PLACES = 2
 MM_PLACES = 1
-METAL_MM_PLACES = 2
 ALT_DECIMALS = {'mm': 1, 'in': 3}
 
 _ALIASES = {
@@ -62,17 +61,16 @@ class Shown(str):
 
 
 def shown_units(props):
-    """The units to print a drawing's sizes in: pass it wherever `num` and `primary_decimals` take units. An inch part,
-    assembly or weldment drawing prints INCH_PLACES places; a sheet metal part keeps three. A metric drawing always prints
-    MM_PLACES, sheet metal METAL_MM_PLACES, so sizes alike take one row of the block (handbuilt-cad DRAWING-RULES 50a, ADR-281)."""
+    """The units to print a drawing's sizes in: pass it wherever `num` and `primary_decimals` take units. An inch drawing
+    prints INCH_PLACES, a metric one MM_PLACES, so sizes alike take one row of the block (handbuilt-cad DRAWING-RULES 50a,
+    ADR-281, ADR-282). A sheet metal drawing issued before ADR-273 keeps its look until it is changed."""
     props = props or {}
     units = props.get('units') or 'mm'
+    metal = props.get('sheet_metal')
+    old = isinstance(metal, dict) and not metal.get('bend_names')
     if units_of(units) != 'in':
-        metal = props.get('sheet_metal')
-        if isinstance(metal, dict) and not metal.get('bend_names'):         # issued before ADR-273
-            return 'mm'
-        return _shown('mm', mm_places=METAL_MM_PLACES if isinstance(metal, dict) else MM_PLACES)
-    return _shown('in', places=INCH_DECIMALS if isinstance(props.get('sheet_metal'), dict) else INCH_PLACES)
+        return 'mm' if old else _shown('mm', mm_places=MM_PLACES)
+    return _shown('in', places=INCH_DECIMALS if old else INCH_PLACES)
 
 
 def _shown(units, **places):
@@ -82,7 +80,7 @@ def _shown(units, **places):
 
 
 def tight(units):
-    """`units` for the size and the place of a hole with a tolerance of its own: one more decimal (3 in inches, 2 in mm)."""
+    """`units` for the size and the place of a hole with a tolerance of its own, and for a bend's numbers: one more decimal (3 in inches, 2 in mm)."""
     if units_of(units) == 'in':
         return _shown('in', places=INCH_DECIMALS)
     return units if mm_places(units) is None else _shown('mm', mm_places=max(2, mm_places(units)))
