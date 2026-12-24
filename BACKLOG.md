@@ -7,6 +7,12 @@
     PC and we must bring in its security updates, about every 8 weeks; that goes out with the normal SR Tools update.
   - b) Its own window, with the engine built into Windows (WebView2): almost nothing to download and Microsoft updates it, but it is Edge's engine.
   - c) Keep Chrome.
+- **A4 Old press-in form (2026-12-24):** an unfinished form where the engineer types a press-in part's sizes by hand, parked on the branch
+  `living-relation/project-thread-l9zfnd` (its only copy). On main the engineer picks from the PEM list instead (ADR-266). Deleting it can't be undone, and it
+  loses typing in parts that aren't on the list and two part numbers in holes of one size.
+  - a) ⭐ Delete it; missing sizes get added to the list.
+  - b) Keep it parked.
+  - c) Other.
 
 ## Queue
 
