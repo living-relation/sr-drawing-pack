@@ -140,6 +140,9 @@ def model_features(step, sha=None):
                     rec['steps'] = [s for s in rec['steps'] if s['kind'] != 'cbore' or abs(s['dia'] - 2 * th['r1']) >= 0.1
                                     or abs(s['value'] - th['length']) >= 0.1 + th['pitch']]
                     missed = [m for m in missed if float(_numbers(m[0])[0]) > 2 * th['r1'] + 0.2]
+                    deep = _thread_start(h, th, rec['steps'])
+                    if deep > 1.5 * th['pitch']:
+                        missed = missed + [('start of the thread', 'it is %s mm below the face: check the model' % _fmt(deep, 1))]
                     break
             unread += [(h['axis'], '%s in the \u2300%s hole' % (what, _fmt(2 * c['r0'], 2)), why) for what, why in missed]
             holes.append(rec)
@@ -170,6 +173,19 @@ def model_features(step, sha=None):
            'unread': [list(row) + [unread.count(row)] for row in dict.fromkeys(unread)]}
     _CACHE[sha] = out
     return out
+
+
+def _thread_start(h, th, steps):
+    """How far below the face, or the counterbore or countersink there, a cut thread starts (mm): from the nearer end of a
+    through hole, the open one of a blind hole."""
+    along = [sum((th['origin'][k] + t * th['axis'][k] - h['base'][k]) * h['d'][k] for k in range(3)) for t in (0.0, th['length'])]
+    gaps = []
+    for hi, gap in ((True, h['hi'] - max(along)), (False, min(along) - h['lo'])):
+        if h['open_hi' if hi else 'open_lo']:
+            sizes = [s['value'] if s['kind'] == 'cbore' else (s['dia'] / 2 - min(h['segs'])) / math.tan(math.radians(s['value'] / 2))
+                     for s in steps if s['hi'] == hi]
+            gaps.append(gap - max(sizes, default=0.0))
+    return min(gaps, default=0.0)
 
 
 def _thread_of(th):

@@ -5047,7 +5047,9 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - A step or a blind hole cut into a face that is not square to it gets no number: its depth and width differ round the rim. Checks asks for a note. A plain through hole there gets its callout.
   - A tapped one takes its thread from Fusion as the others do. A click on the oval with the dimension tool makes the same callout.
   - Where the hole sits and its angle stay with the 3D model, which the sheet says.
+  - A thread cut in the model that starts more than one and a half turns below the face, or below the counterbore or countersink there, is listed in Checks, on straight and slanted holes: its
+    callout reads as if it starts at the face. A real saddle's threads ran from 3 to 9 mm deep.
   - Older drawings offer Update views.
 - Rejected: an extra view square to each slanted face (a big step for the layout, and the oval says which hole is meant). handbuilt-cad has no rule for slanted holes; told to its project.
-- Tests: `tests/test_slanted_holes.py`, `tests/test_tapped_and_hidden.py`.
+- Tests: `tests/test_slanted_holes.py`, `tests/test_hole_steps.py`, `tests/test_tapped_and_hidden.py`.
 - Reopen if: handbuilt-cad picks another way, or a shop asks for the angle in the callout.

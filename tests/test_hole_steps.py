@@ -140,3 +140,23 @@ def test_a_depth_is_rounded_only_when_it_prints(tmp_path):
     got = model_features(_step(tmp_path, B.cut(plate(20), bore(6.35, 20 - 9.525, 21), bore(12.7, 20 - 3.175, 21))))
     seen, = holes_in_view(got, VIEWS['top'])
     assert hole_note(seen['rec'], shown_units({'units': 'in'})) == ['⌀.25 ↧ .38', '⌴ ⌀.50 ↧ .13']
+
+
+def test_checks_says_when_a_cut_thread_starts_below_the_face(tmp_path):
+    """The thread of a real saddle ran from 3 to 9 mm deep and its callout read as 6 mm from the face (2026-12-24)."""
+    import thread_parts as tp
+    from test_unfold import _step
+    from vieweng.features3d import model_features
+
+    def unread(shape, name):
+        got = model_features(_step(tmp_path, shape, name))
+        assert [h['thread'] is not None for h in got['holes']] == [True]
+        return [(what, why) for _a, what, why, _n in got['unread']]
+    low = tp.tapped_block(short=5.0)            # the bore is 12 deep; the thread stops well below the face
+    (what, why), = unread(low, 'low.step')
+    assert what == 'start of the thread in the ⌀4.92 hole' and why.endswith('mm below the face: check the model')
+    assert float(why.split()[2]) == pytest.approx(4.0, abs=0.8)
+    assert unread(turned(low, (0, 1, 0), 30), 'low30.step') == [(what, why)]
+    assert unread(tp.tapped_block(short=1.0), 'high.step') == []
+    sunk = B.BRepAlgoAPI_Cut(low, tp.moved(bore(9.0, 17.0, 25.0))).Shape()      # a 3 mm counterbore: about 1 mm is left
+    assert unread(sunk, 'sunk.step') == []
