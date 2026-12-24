@@ -159,6 +159,12 @@ def holes_in_view(features, basis):
         key = tuple(hole_note(rec))     # the printed words: the same cut thread measures a hair different in each hole
         out.append({'u': _dot(c, right), 'v': _dot(c, up), 'r': rec['dia'] / 2.0, 'rmax': rec.get('rmax'),
                     'rec': rec, 'key': key})
+    # of two blind holes cut toward each other the viewer sees the one on this side: the other one is 'far'
+    faces = lambda h: (h['rec'].get('open') or 0) * _dot(h['rec'].get('dir') or (0, 0, 1), toward)
+    near = [(h['u'], h['v']) for h in out if faces(h) > 0]
+    for h in out:
+        if faces(h) < 0 and any(math.dist((h['u'], h['v']), p) < 0.05 for p in near):
+            h['far'] = True
     return out
 
 
@@ -231,7 +237,7 @@ def flat_sized(rec):
 
 def view_holes(features, basis, geom):
     """Every hole a callout can point at in a view: the ones it looks straight into and the slanted ones."""
-    return holes_in_view(features, basis) + slanted_in_view(features, basis, geom)
+    return [h for h in holes_in_view(features, basis) if not h.get('far')] + slanted_in_view(features, basis, geom)
 
 
 def match_hole(view_holes, u, v, r):
