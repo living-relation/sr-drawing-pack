@@ -22,7 +22,11 @@ import math
 import re
 
 from .anchors import ROUND_KINDS, is_pictorial, snap_index, to_model, to_sheet, view_basis, view_place
+<<<<<<< HEAD
 from .units import shown_units, watch_sizes
+=======
+from .units import shown_units
+>>>>>>> living-relation/project-thread-cy61da
 
 NEAR_MM = 1.0        # sheet mm: two sizes whose ends are both this close cannot be told apart
 ANGLE_MM = 1.0       # sheet mm of clear space round an angle's text
