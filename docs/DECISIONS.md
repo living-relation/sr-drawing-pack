@@ -4903,3 +4903,17 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   picked is kept.
 - Tests: `tests/test_press_in_parts.py`.
 - Reopen if: Fusion gives the side of a modeled press-in part.
+
+## ADR-273: The flat pattern sheet as in handbuilt-cad 2213469b104b (2026-12-24, Claude Code; follows its PR 212, rules 50a, 80, 81 and 83; changes ADR-271, extends ADR-268)
+- Context: the looks in work Fusion showed six things a shop could misread on a part with a slanted flange. handbuilt-cad fixed them in the template, and this copy follows.
+- Decision:
+  - 0,0 stays at the blank's bottom-left corner, so no location is negative. With no metal there it reads `0,0 (OFF PART)`, two thin lines run to it, and a note gives
+    a corner on the metal to zero on.
+  - Every bend location carries its bend's name; a slanted one LEFT and RIGHT, the same in both directions. Its angle is a reference line under the bend table.
+  - Metric sheet metal prints 2 places on every size, on every sheet, so two sides of one slot get one tolerance. Other metric drawings stay as they are: the owner
+    is asked about those in handbuilt-cad's own project.
+  - Note 1 names the sheets that carry the formed sizes, and the title the sheet with the top view. When the side cannot be told, Checks says so.
+  - The title moves up with the longer locations, and the blank down, so that both stay inside the frame.
+  - A drawing issued before keeps its look until a sheet metal answer or the model changes.
+- Tests: `tests/test_unfold.py`, with handbuilt-cad's own part and numbers. Picture: `renders/2026-12-24-flat-pattern-words/`.
+- Reopen if: the owner decides on the decimals of other metric drawings.

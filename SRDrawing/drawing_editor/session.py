@@ -1645,7 +1645,7 @@ class Session(object):
         from sheet2d.partdims import warnings as part_warnings
         from sheet2d.sheetmetal import warnings as metal_warnings
         drawing = DrawingDocument.from_dict(self.doc)
-        said = (([PROCESS_OPEN] if process_open(drawing.properties) else []) + metal_warnings(drawing.properties) +
+        said = (([PROCESS_OPEN] if process_open(drawing.properties) else []) + metal_warnings(drawing.properties, drawing) +
                 part_warnings(drawing, faces=False))
         return [t[:1].upper() + t[1:].replace(': ', '; ') for t in said]
 
@@ -1777,7 +1777,7 @@ class Session(object):
         scene['bom_review'] = review_list(DrawingDocument.from_dict(self.doc))
         scene['bom_note'] = self.bom_note
         from sheet2d.sheetmetal import summary
-        scene['sheet_metal'] = summary(self.doc.get('properties'))
+        scene['sheet_metal'] = summary(self.doc.get('properties'), DrawingDocument.from_dict(self.doc))
         scene['model_views'] = self.panel.summary(self.doc)
         scene['explode'] = self.explode.summary(self.doc)
         scene['drawing'] = self.views.summary()

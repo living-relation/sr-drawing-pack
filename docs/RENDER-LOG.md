@@ -3,6 +3,10 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-24 · ADR-273 · the flat pattern sheet's words
+- Folder: `2026-12-24-flat-pattern-words/`: `same-side.png`, `opposite-side.png` (the made-up tray of ADR-268, and the same blank seen from its other face).
+- Result: 0,0 off the part is said with a corner to zero on, bend locations are named, every size has 2 places. Cloud, not tried in Fusion.
+
 ## 2026-12-23 · ADR-268 · the blank worked out from the bent model
 - Folder: `2026-12-23-unfolded-blank/`: `flat-from-model.png` (a made-up tray: a flange down, a notched one up, a slanted one at 60 degrees).
 - Result: outline, three holes, three bend lines and the bend table are right against sizes worked out by hand; the too short relief is flagged. Cloud,
