@@ -12,7 +12,7 @@ owner's template of 2026-12-21). Every number here is handbuilt-cad's; where eac
   SendCutSend, Protocase, Xometry); the inside radius as a share of the die (The Fabricator; the 6061-T6 share is a
   placeholder, so every bent 6061 part is flagged); die V about 8t, only to
   look up that radius; minimum flange 4t. No limit tied to one shop's tooling (the owner, 2026-12-21).
-- What MATERIAL says (ADR-312, handbuilt-cad rules 75, 76, 78 and 83 of 2026-12-24): the model's own words. A standard only
+- What MATERIAL says (ADR-313, handbuilt-cad rules 75, 76, 78 and 83 of 2026-12-24): the model's own words. A standard only
   when the words or the engineer's pick name its grade; a stock tolerance only when every table of that metal agrees; the
   usual radius serves the checks and is never printed; the usual K prints as assumed.
 - Bend allowance = pi/180 A (R + K t); bend deduction = 2 tan(A/2)(R + t) - allowance.
@@ -69,7 +69,7 @@ PICKS = {
     'al6061': ('al6061', 'AL 6061-T6', 'Aluminum 6061-T6 (flat parts; bends may crack)'),
     'c110': ('copper', 'COPPER C110', 'Copper C110, bar or sheet'),
 }
-OLD_PICKS = {'aluminum': 'al5052', 'copper': 'c110'}        # answers kept by drawings made before ADR-312
+OLD_PICKS = {'aluminum': 'al5052', 'copper': 'c110'}        # answers kept by drawings made before ADR-313
 # The standard of a grade: what names it, the metal, the sheet standard, the bar standard. A grade not here prints alone.
 GRADES = ((r'\bA1011\b', 'steel_hr', 'ASTM A1011', ''), (r'\bA1008\b', 'steel_cr', 'ASTM A1008', ''),
           (r'\bA653M?\b', 'galv', 'ASTM A653', ''), (r'\b(SS|AISI|TYPE)?304L?\b', 'stainless', 'ASTM A240', ''),

@@ -509,7 +509,7 @@ def test_checks_shows_what_the_sheet_metal_checks_say(tmp_path):
     assert any('relief' in c.lower() and c.startswith('Sheet metal; ') for c in bad)
     (tmp_path / 'good').mkdir()
     said = [c for c in _beside(tmp_path / 'good', drawing(), facts()).part_checks() if c.startswith('Sheet metal')]
-    assert len(said) == 1 and 'says only STEEL' in said[0]          # no stock tolerance without a grade (ADR-312)
+    assert len(said) == 1 and 'says only STEEL' in said[0]          # no stock tolerance without a grade (ADR-313)
 
 
 def test_a_bends_radius_is_not_asked_for_again():
@@ -590,14 +590,14 @@ def test_copper_is_known_by_name_and_only_c110_brings_a_standard():
     ('steel_hr', .0598, '16 GA (.060 \u00b1.0045) HOT ROLLED STEEL\nASTM A1011'),
     ('ss304', .0625, '16 GA (.063 \u00b1.004) SS 304\nASTM A240')])
 def test_material_prints_the_models_own_words_and_nothing_it_does_not_say(words, t_in, inch):
-    """handbuilt-cad rules 75 and 76 (2026-12-24), ADR-312."""
+    """handbuilt-cad rules 75 and 76 (2026-12-24), ADR-313."""
     hit = G.match_gauge(words, t_in * IN)[0]
     assert G.material_line(G.as_modeled(hit, t_in * IN), 'in') == inch
     assert '\u00b1' not in G.material_line(G.as_modeled(hit, t_in * IN), 'in', override=True)
 
 
 def test_a_radius_or_k_nobody_read_is_never_made_up():
-    """handbuilt-cad rules 78 and 83, ADR-312."""
+    """handbuilt-cad rules 78 and 83, ADR-313."""
     doc = drawing()
     f = dict(facts(), radius=None, radii=[], k=None)
     doc = execute(doc, 'sheet_metal', {'facts': f})['document']

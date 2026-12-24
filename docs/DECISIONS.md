@@ -5145,6 +5145,85 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_typed_sizes.py`, `tests/test_part_dimensions.py`, `tests/test_dimension_text.py`, `tests/addins/srexport/test_sidecar.py`.
 - Reopen if: Fusion's typed text turns out to follow a setting of the person who opens the file.
 
+## ADR-297: The part number tells the BOM's parts apart, not the name (2026-12-24, Daniel; adds to ADR-134)
+- Context: when a model changes, the drawing's rows were matched by name first. Another part that took over a name also took over the maker's number an engineer had typed for the old one.
+- Decision (Daniel): "that different part that shares the name should have a different part number anyway", and "you cannot just look at names because every fastener has the same name you have to look at
+  just part numbers mainly". So the number is compared first: the same number is the same row, also after a rename; another number is another part: the old row goes with its typed number and balloon,
+  the new one is added, and both are in the list to check. A bought part's number is its maker's number in Fusion. A number typed on the drawing is never compared. The name counts only where a part has no number.
+- Still the same part: a row that had no number (blank, a Fusion time stamp, TBD), one whose number Fusion lost, and an old number of ours that the vault replaces with its own.
+- Dropped by Daniel as no issue: a renamed part with no number, and a part taken out and put back.
+- Daniel, the same day: a model's file name, part number and description are "all separate properties". Text on screen says part number and description; "name" only for a file name. "We shouldn't allow parts to have
+  no description so those things should get flagged so that the file name is fixed in the hub": DESCRIPTION takes only the Description property and a blank one shows as missing. Not built yet: BACKLOG, with the one BOM maker.
+- Tests: `tests/test_same_name_other_part.py`; `tests/test_bom_locked.py` had one motor change its maker's number and keep the typed one, which was this fault.
+- Reopen if: engineers often correct a part's number in Fusion and miss its balloon.
+
+## ADR-301: SR Drawing shows what is in the model and assumes nothing (2026-12-24, Daniel in words; changes ADR-166, ADR-221; the wording rule is his of the same day)
+- Context, the owner's words: "Everything should come from the model if it's not in the model don't draw it don't annotate it don't guess." and "Always keep an eye out for these assumptions." On words:
+  "let's not call it name we should refer to it as description. The only time name should be mentioned [...] is when talking about a file name".
+- Decision:
+  - The standing rule: SR Drawing shows what is in the model. It never assumes a tolerance, a size, a hole's use or anything else the engineer decides. What isn't in the model isn't drawn, or the engineer types it.
+  - The process stays a suggestion in the picker, marked as one (E8a), but nothing prints until the engineer presses Use these. Until then the tolerance block has no rows: it prints
+    TOLERANCES: NOT SET, PROCESS NOT PICKED, on a PDF too. Checks says so, and Save to vault stops. The general rows would be a tolerance nobody chose. A process written in the part's description counts as chosen: the engineer wrote it.
+  - SR Export's hole callout for a tapped hole gives the size the hole is modeled at, not the thread table's drill. The table's drill stays in the data file under its own field, with its source.
+  - Words on screen: a part has a part number and a description; "name" only for a file name. Code names and saved data keep theirs.
+- Rejected: dropping the suggestion (the owner chose it, E8a); treating a process in the file name or the material as chosen.
+- Tests: `tests/test_part_guess_and_browse.py`, `tests/addins/srexport/test_sidecar.py`.
+- Reopen if: the owner asks for it. handbuilt-cad's own rules of the same day are copied by ADR-313.
+
+## ADR-302: Sizes go only where the feature is parallel to the screen, and drawing practice is looked up first (2026-12-24, Daniel; follows handbuilt-cad e80420183fc2, rules 49 and 110; changes ADR-135, adds to ADR-206, ADR-263)
+- Context: Daniel: "Dimensions are only ever placed on normal to screen views. Never 3D or angled views." Smart dimension still put a length along a model axis, a diameter or a hole callout on an
+  isometric, trimetric or exploded view.
+- Decision:
+  - No size, hole callout or hole table goes on a view that looks along no model axis, or on a detail of one, by the program or by hand. The editor says which kind of view to use. A section
+    is no such view, whichever way it is cut: it looks straight at its own cut.
+  - An older drawing keeps such a size, with a line in Checks. Its text can still be moved.
+  - handbuilt-cad also refuses notes, note leaders and note flags there on a part or weldment. The program puts none there. One the engineer puts there by hand stays, with a line in Checks:
+    handbuilt-cad has nobody placing notes by hand. Balloons on assembly 3D views stay.
+  - Checks lists an angle whose sides run into its view, because the view then shows another angle than the model has. It asks the model's own edges and faces; a face seen on its edge shows
+    its own slope and is fine.
+  - How a drawing shows, sizes or notes something is looked up online before it is built, with the links in the PR.
+- Read for this: https://web.mae.ufl.edu/designlab/Lab%20Assignments/EML2322L%20Dimensioning%20Rules.pdf (rule 6: a size goes where the feature shows its true shape).
+- Not yet: an automatic callout on a rim that no view looks straight into (ADR-285) goes with the auxiliary view (rule 21c), the next pieces from the same handbuilt-cad change.
+- Tests: `tests/test_no_sizes_on_3d_views.py`.
+- Reopen if: handbuilt-cad's rule 49 says something else about notes an engineer places by hand.
+
+## ADR-306: DATE in the title block is the approval date, and nothing goes out blank (2026-12-24, Daniel; replaces the drawn date of ADR-121, ADR-209 and ADR-289; adds to ADR-126)
+- Context: DATE printed the day the drawing was made, so sparkCAD had no place for the approval date. A drawing whose REV was filled but whose rev log was empty could be released with no Rev A row.
+- Decision (Daniel): "We can't have any blank title block cells for initials or dates. The person that approves it there's initials have to appear in that block and that's the date that gets stamped. There
+  is no date for drawn by we don't need it. Also the revlog should already have that date anyway every time a new revision or an initial is done."
+  - DATE prints the approval date only. The vault's PDF goes out with REV, APPROVED BY and DATE blank, and sparkCAD stamps them at approval. New rev blanks the last approval. An older file's drawn date is
+    kept in the file and never printed.
+  - The stamp map also gives the DATE box, and the DRAWN BY box so sparkCAD can see that it is filled. An older map has neither; sparkCAD asks for a new save then.
+  - Save to vault always starts the Rev A row when the rev log has none, signs DRAWN BY with who saves when it is blank, and stops when it does not know the initials.
+  - Save to vault first asks sparkCAD for approvals, so a drawing-only release (A.01) keeps Rev A's own date in its row.
+- Rejected: a second box for the drawn date (Daniel: not needed).
+- Order: sparkCAD must stamp DATE before drawings from this version are approved for real; its change goes in the vault's own repo.
+- Tests: `tests/test_first_rev.py`, `tests/test_title_block_signoff.py`, `tests/test_stamp_map.py`, `tests/test_drawing_job.py`.
+- Reopen if: an approved PDF shows an empty box.
+
+## ADR-307: A maker's number typed on the drawing goes in the hand-over record too (2026-12-24, Claude Code; adds to ADR-134, ADR-232)
+- Context: an engineer may type a maker's number over Fusion's in the BOM. The drawing and the BOM file had the typed one, the record had Fusion's, so sparkCAD's purchased list could show the approver another
+  number than the BOM.
+- Decision: the bought child and the purchased list carry the typed number, with Fusion's beside it, so Reset to linked puts it back, also on a drawing opened from the vault. The BOM file stays what
+  sparkCAD's BOM table reads. A Spark part number is refused in MFR P/N, since sparkCAD would take the bought part for that vault part.
+- A part with no number in Fusion still stops the save (ADR-226).
+- Tests: `tests/test_typed_maker_number.py`.
+- Reopen if: the list and the BOM show different numbers.
+
+## ADR-313: Sheet metal and weldment lines say only what the model or the engineer says (2026-12-24; follows handbuilt-cad's template rules 75, 76, 78, 79, 83, 85, 89, 91, 94, 96, 103 of that day; changes ADR-158, ADR-161, ADR-239)
+- Context: the rule of ADR-301. MATERIAL named a standard, a finish and a stock tolerance the model never gave; a radius Fusion did not give came from a table; every weldment named a weld process and a quality.
+- Decision:
+  - MATERIAL prints the model's own words with the gauge and the stock thickness. A standard only when the words, or the engineer's pick, name the grade. A stock tolerance only when every table of that metal agrees:
+    plain Steel prints its gauge and the model's own thickness with no tolerance, and Checks says why; 2xxx and 7xxx aluminum print none. No finish, temper, type or coating weight is added.
+  - An inside radius nobody read prints INSIDE RADIUS NOT READ FROM THE MODEL in the note, NOT READ in the bend table, and a dash for the allowance and deduction. The radius of the design's sheet metal rule is not a bend's radius, so it no longer stands in.
+  - K is the one of the design's sheet metal rule in Fusion and prints alone. With none, the usual one of the metal prints as ASSUMED, NOT FROM THE MODEL; copper has no usual one, so a dash prints.
+  - The grain arrow is drawn only when the engineer picks a direction (Sheet tab, Sheet metal). Before, the program picked one from the bends.
+  - The weld process and weld quality are two boxes on the Sheet tab, empty at first; each prints only when filled. The weld symbol key names no process, and the weld table prints a dash.
+  - Gone: SHOP MAY USE ITS OWN BEND DEDUCTION, EACH ITEM HAS ITS OWN PIECE DRAWING, and the note about parts bolted on after welding.
+- Rejected: keeping the old values as suggestions; asking a new question for each. The engineer can type over any note and size.
+- Tests: `tests/test_sheet_metal.py`, `tests/test_weldment.py`.
+- Reopen if: handbuilt-cad changes these rules.
+
 ## ADR-314: A part can be made in several steps, each saved on its own (2026-12-24, Daniel in words; changes ADR-166, ADR-221)
 - Context, the owner's words: "The how is this part made selector doesn't allow for parts that are more than one type." And: separate tolerances would mean separate drawings, but "I would only fall back to this
   if there's no way to fit both tolerance blocks into one."
@@ -5169,82 +5248,3 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: keeping the list as something the engineer may pick. The part is not in the model.
 - Tests: `tests/test_hole_use.py`.
 - Reopen if: the owner asks for it.
-
-## ADR-301: SR Drawing shows what is in the model and assumes nothing (2026-12-24, Daniel in words; changes ADR-166, ADR-221; the wording rule is his of the same day)
-- Context, the owner's words: "Everything should come from the model if it's not in the model don't draw it don't annotate it don't guess." and "Always keep an eye out for these assumptions." On words:
-  "let's not call it name we should refer to it as description. The only time name should be mentioned [...] is when talking about a file name".
-- Decision:
-  - The standing rule: SR Drawing shows what is in the model. It never assumes a tolerance, a size, a hole's use or anything else the engineer decides. What isn't in the model isn't drawn, or the engineer types it.
-  - The process stays a suggestion in the picker, marked as one (E8a), but nothing prints until the engineer presses Use these. Until then the tolerance block has no rows: it prints
-    TOLERANCES: NOT SET, PROCESS NOT PICKED, on a PDF too. Checks says so, and Save to vault stops. The general rows would be a tolerance nobody chose. A process written in the part's description counts as chosen: the engineer wrote it.
-  - SR Export's hole callout for a tapped hole gives the size the hole is modeled at, not the thread table's drill. The table's drill stays in the data file under its own field, with its source.
-  - Words on screen: a part has a part number and a description; "name" only for a file name. Code names and saved data keep theirs.
-- Rejected: dropping the suggestion (the owner chose it, E8a); treating a process in the file name or the material as chosen.
-- Tests: `tests/test_part_guess_and_browse.py`, `tests/addins/srexport/test_sidecar.py`.
-- Reopen if: the owner asks for it. handbuilt-cad's own rules of the same day are copied by ADR-312.
-
-## ADR-297: The part number tells the BOM's parts apart, not the name (2026-12-24, Daniel; adds to ADR-134)
-- Context: when a model changes, the drawing's rows were matched by name first. Another part that took over a name also took over the maker's number an engineer had typed for the old one.
-- Decision (Daniel): "that different part that shares the name should have a different part number anyway", and "you cannot just look at names because every fastener has the same name you have to look at
-  just part numbers mainly". So the number is compared first: the same number is the same row, also after a rename; another number is another part: the old row goes with its typed number and balloon,
-  the new one is added, and both are in the list to check. A bought part's number is its maker's number in Fusion. A number typed on the drawing is never compared. The name counts only where a part has no number.
-- Still the same part: a row that had no number (blank, a Fusion time stamp, TBD), one whose number Fusion lost, and an old number of ours that the vault replaces with its own.
-- Dropped by Daniel as no issue: a renamed part with no number, and a part taken out and put back.
-- Daniel, the same day: a model's file name, part number and description are "all separate properties". Text on screen says part number and description; "name" only for a file name. "We shouldn't allow parts to have
-  no description so those things should get flagged so that the file name is fixed in the hub": DESCRIPTION takes only the Description property and a blank one shows as missing. Not built yet: BACKLOG, with the one BOM maker.
-- Tests: `tests/test_same_name_other_part.py`; `tests/test_bom_locked.py` had one motor change its maker's number and keep the typed one, which was this fault.
-- Reopen if: engineers often correct a part's number in Fusion and miss its balloon.
-
-## ADR-302: Sizes go only where the feature is parallel to the screen, and drawing practice is looked up first (2026-12-24, Daniel; follows handbuilt-cad e80420183fc2, rules 49 and 110; changes ADR-135, adds to ADR-206, ADR-263)
-- Context: Daniel: "Dimensions are only ever placed on normal to screen views. Never 3D or angled views." Smart dimension still put a length along a model axis, a diameter or a hole callout on an
-  isometric, trimetric or exploded view.
-- Decision:
-  - No size, hole callout or hole table goes on a view that looks along no model axis, or on a detail of one, by the program or by hand. The editor says which kind of view to use. A section
-    is no such view, whichever way it is cut: it looks straight at its own cut.
-  - An older drawing keeps such a size, with a line in Checks. Its text can still be moved.
-  - handbuilt-cad also refuses notes, note leaders and note flags there on a part or weldment. The program puts none there. One the engineer puts there by hand stays, with a line in Checks:
-    handbuilt-cad has nobody placing notes by hand. Balloons on assembly 3D views stay.
-  - Checks lists an angle whose sides run into its view, because the view then shows another angle than the model has. It asks the model's own edges and faces; a face seen on its edge shows
-    its own slope and is fine.
-  - How a drawing shows, sizes or notes something is looked up online before it is built, with the links in the PR.
-- Read for this: https://web.mae.ufl.edu/designlab/Lab%20Assignments/EML2322L%20Dimensioning%20Rules.pdf (rule 6: a size goes where the feature shows its true shape).
-- Not yet: an automatic callout on a rim that no view looks straight into (ADR-285) goes with the auxiliary view (rule 21c), the next pieces from the same handbuilt-cad change.
-- Tests: `tests/test_no_sizes_on_3d_views.py`.
-- Reopen if: handbuilt-cad's rule 49 says something else about notes an engineer places by hand.
-
-## ADR-312: Sheet metal and weldment lines say only what the model or the engineer says (2026-12-24; follows handbuilt-cad's template rules 75, 76, 78, 79, 83, 85, 89, 91, 94, 96, 103 of that day; changes ADR-158, ADR-161, ADR-239)
-- Context: the rule of ADR-301. MATERIAL named a standard, a finish and a stock tolerance the model never gave; a radius Fusion did not give came from a table; every weldment named a weld process and a quality.
-- Decision:
-  - MATERIAL prints the model's own words with the gauge and the stock thickness. A standard only when the words, or the engineer's pick, name the grade. A stock tolerance only when every table of that metal agrees:
-    plain Steel prints its gauge and the model's own thickness with no tolerance, and Checks says why; 2xxx and 7xxx aluminum print none. No finish, temper, type or coating weight is added.
-  - An inside radius nobody read prints INSIDE RADIUS NOT READ FROM THE MODEL in the note, NOT READ in the bend table, and a dash for the allowance and deduction. The radius of the design's sheet metal rule is not a bend's radius, so it no longer stands in.
-  - K is the one of the design's sheet metal rule in Fusion and prints alone. With none, the usual one of the metal prints as ASSUMED, NOT FROM THE MODEL; copper has no usual one, so a dash prints.
-  - The grain arrow is drawn only when the engineer picks a direction (Sheet tab, Sheet metal). Before, the program picked one from the bends.
-  - The weld process and weld quality are two boxes on the Sheet tab, empty at first; each prints only when filled. The weld symbol key names no process, and the weld table prints a dash.
-  - Gone: SHOP MAY USE ITS OWN BEND DEDUCTION, EACH ITEM HAS ITS OWN PIECE DRAWING, and the note about parts bolted on after welding.
-- Rejected: keeping the old values as suggestions; asking a new question for each. The engineer can type over any note and size.
-- Tests: `tests/test_sheet_metal.py`, `tests/test_weldment.py`.
-- Reopen if: handbuilt-cad changes these rules.
-
-## ADR-306: DATE in the title block is the approval date, and nothing goes out blank (2026-12-24, Daniel; replaces the drawn date of ADR-121, ADR-209 and ADR-289; adds to ADR-126)
-- Context: DATE printed the day the drawing was made, so sparkCAD had no place for the approval date. A drawing whose REV was filled but whose rev log was empty could be released with no Rev A row.
-- Decision (Daniel): "We can't have any blank title block cells for initials or dates. The person that approves it there's initials have to appear in that block and that's the date that gets stamped. There
-  is no date for drawn by we don't need it. Also the revlog should already have that date anyway every time a new revision or an initial is done."
-  - DATE prints the approval date only. The vault's PDF goes out with REV, APPROVED BY and DATE blank, and sparkCAD stamps them at approval. New rev blanks the last approval. An older file's drawn date is
-    kept in the file and never printed.
-  - The stamp map also gives the DATE box, and the DRAWN BY box so sparkCAD can see that it is filled. An older map has neither; sparkCAD asks for a new save then.
-  - Save to vault always starts the Rev A row when the rev log has none, signs DRAWN BY with who saves when it is blank, and stops when it does not know the initials.
-  - Save to vault first asks sparkCAD for approvals, so a drawing-only release (A.01) keeps Rev A's own date in its row.
-- Rejected: a second box for the drawn date (Daniel: not needed).
-- Order: sparkCAD must stamp DATE before drawings from this version are approved for real; its change goes in the vault's own repo.
-- Tests: `tests/test_first_rev.py`, `tests/test_title_block_signoff.py`, `tests/test_stamp_map.py`, `tests/test_drawing_job.py`.
-- Reopen if: an approved PDF shows an empty box.
-
-## ADR-307: A maker's number typed on the drawing goes in the hand-over record too (2026-12-24, Claude Code; adds to ADR-134, ADR-232)
-- Context: an engineer may type a maker's number over Fusion's in the BOM. The drawing and the BOM file had the typed one, the record had Fusion's, so sparkCAD's purchased list could show the approver another
-  number than the BOM.
-- Decision: the bought child and the purchased list carry the typed number, with Fusion's beside it, so Reset to linked puts it back, also on a drawing opened from the vault. The BOM file stays what
-  sparkCAD's BOM table reads. A Spark part number is refused in MFR P/N, since sparkCAD would take the bought part for that vault part.
-- A part with no number in Fusion still stops the save (ADR-226).
-- Tests: `tests/test_typed_maker_number.py`.
-- Reopen if: the list and the BOM show different numbers.
