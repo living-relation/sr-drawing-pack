@@ -15,6 +15,7 @@ from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt  # noqa: E402
 import bent_parts as B  # noqa: E402
 import thread_parts as tp  # noqa: E402
 from sheet2d import partdims, slantview  # noqa: E402
+from sheet2d.canvas import Sheet  # noqa: E402
 from sheet2d.annotate import hole_callout_lines  # noqa: E402
 from sheet2d.commands import execute  # noqa: E402
 from sheet2d.model import DrawingDocument  # noqa: E402
@@ -219,6 +220,14 @@ def test_a_view_straight_into_the_slanted_holes(tmp_path):
     model = DrawingDocument.from_dict(doc)
     _v, tip, tail, _at = slantview.arrow(model, model.sheets[1]['elements'][[e['id'] for e in model.sheets[1]['elements']].index(view['id'])])
     assert math.degrees(math.atan2(tip[1] - tail[1], tip[0] - tail[0])) == pytest.approx(DEG - 90 + 2 * -DEG, abs=0.1)
+    assert view['look']['gap'] < 6      # close to a hole, where the nearest one's letter would sit on a size line
+    # farther off, a centerline joins it to its hole
+    far = DrawingDocument.from_dict(doc)
+    for gap, joined in ((1.5, 0), (18.0, 1)):
+        next(e for s in far.sheets for e in s['elements'] if e.get('id') == view['id'])['look']['gap'] = gap
+        sheet = Sheet()
+        slantview.draw_marks(far, far.sheets[1], sheet)
+        assert [i[2] for i in sheet.items if i[0] == 'pl'].count('ctr') == joined
     kept = str(tmp_path / 'strut.srdrawing')
     write_drawing_file(kept, doc)
     clear_view_geometry()

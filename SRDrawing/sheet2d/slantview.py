@@ -22,6 +22,7 @@ ALIKE = 3               # more directions than this with the very same callouts 
 VIEW_R = 30.0           # on paper: the view's circle at most
 CAPTION = (12.0, 11.0)  # under the circle: half the width and the height of the name and scale
 TEXT_OFF = 8.0          # from the circle to the callouts
+NEAR = 3.0              # an arrow tip farther than this from its hole gets a centerline to it
 STEP = 4.0              # how finely free paper is searched
 PREFIX = 'slant:'
 
@@ -192,7 +193,7 @@ def follow_model(doc, step, features, workers=None):
                 continue
             s = _scale(doc, el)
             center, r = _circle(near, s)
-            spec.update(toward=list(basis[0]), up=list(basis[2]), center=center, r=r, at=near[0]['mouth'],
+            spec.update(toward=list(basis[0]), up=list(basis[2]), center=center, r=r, at=min((h['mouth'] for h in near), key=lambda m: math.dist(m, spec['at'])),
                         keys=[list(k) for k in dict.fromkeys(h['key'] for h in near)])
             mid = (float(el['x']) + float(el['w']) / 2, float(el['y']) + float(el['h']) / 2)
             el['w'] = el['h'] = round(2 * r * s, 4)
@@ -279,14 +280,17 @@ def _arrow_at(place, basis, slant, gap, shaft):
 
 
 def arrow_boxes(doc, el):
-    """The room a viewing arrow and its letter take on the sheet."""
+    """The room a viewing arrow takes on the sheet: its letter, four pieces of its shaft, then its centerline to a hole farther off."""
     got = arrow(doc, el)
     if got is None:
         return []
     _v, tip, tail, at = got
     out = [(at[0] - 2.5, at[1] - 3.0, at[0] + 2.5, at[1] + 3.0)]
-    for k in range(4):
-        a, b = [(tip[0] + (tail[0] - tip[0]) * q / 4.0, tip[1] + (tail[1] - tip[1]) * q / 4.0) for q in (k, k + 1)]
+    gap, shaft = float(el['look']['gap']), float(el['look']['shaft'])
+    n = math.ceil(gap / 3.0) if gap > NEAR else 0
+    steps = [(shaft * k / 4, shaft * (k + 1) / 4) for k in range(4)] + [(-gap * k / n, -gap * (k + 1) / n) for k in range(n)]
+    for ends in steps:
+        a, b = [(tip[0] + (tail[0] - tip[0]) * q / shaft, tip[1] + (tail[1] - tip[1]) * q / shaft) for q in ends]
         out.append((min(a[0], b[0]) - 0.5, min(a[1], b[1]) - 0.5, max(a[0], b[0]) + 0.5, max(a[1], b[1]) + 0.5))
     return out
 
@@ -307,12 +311,17 @@ def draw_marks(doc, sheet, canvas):
             if got and got[0] in ids:
                 _v, tip, tail, at = got
                 leader(canvas, [tip, tail])
+                gap = float(el['look']['gap'])
+                if gap > NEAR:      # too far off to say which hole: a centerline from the hole to the tip does
+                    k = gap / float(el['look']['shaft'])
+                    canvas.line((tip[0] - (tail[0] - tip[0]) * k, tip[1] - (tail[1] - tip[1]) * k), tip, 'ctr')
                 canvas.txt(at[0], at[1], el.get('letter') or '?', h=4.5, bold=True, ha='center', va='center')
 
 
-def _aim(doc, sheet, el, taken, bounds):
-    """Put the viewing arrow of `el`, not on the sheet yet, on the standard view that shows the lean in its true direction, clear of
-    what is drawn."""
+def _aim(doc, sheet, el, taken, bounds, holes):
+    """Put the viewing arrow of `el`, not on the sheet yet, on the standard view that shows the lean in its true direction, at the one of
+    its `holes` where it reads best: its letter off everything drawn, its shaft off holes and the part's lines, its tip near the hole.
+    What cannot be had everywhere costs, and the cheapest place wins: a letter over a line is the last resort."""
     from . import anchors as A
     from .partdims import _line_boxes, _view_box
     places = [A.view_place(doc, sheet, e) for e in sheet['elements'] if e.get('type') == 'view' and not e.get('slant')]
@@ -321,21 +330,25 @@ def _aim(doc, sheet, el, taken, bounds):
     rows = [r for r in rows if r[0] < rows[0][0] + 0.1]
     lines = [b for p in places if p for b in _line_boxes(p)]
     boxes = [_view_box(p) for p in places if p]
-    first = None
-    hit = lambda b, rects: any(b[0] < r[2] and r[0] < b[2] and b[1] < r[3] and r[1] < b[3] for r in rects)
+    hits = lambda b, rects: sum(b[0] < r[2] and r[0] < b[2] and b[1] < r[3] and r[1] < b[3] for r in rects)
+    best = None
     for _lean, place, basis in rows:
-        for k in range(1, 30):
-            for shaft in (10.0, 7.0):
-                look = {'view': place['view'], 'gap': 1.5 * k, 'shaft': shaft}
-                _tip, _tail, at = _arrow_at(place, basis, el['slant'], look['gap'], shaft)
-                if not (bounds[0] + 3 < at[0] < bounds[2] - 3 and bounds[1] + 3 < at[1] < bounds[3] - 3):
-                    continue
-                first = first or look
-                el['look'] = look
-                letter, *line = arrow_boxes(doc, el)
-                if not hit(letter, taken + boxes) and not any(hit(b, taken + lines) for b in line):
-                    return
-    el['look'] = first
+        for at in dict.fromkeys(tuple(h['mouth']) for h in holes):
+            el['slant']['at'] = list(at)
+            for k in range(1, 30):
+                for shaft in (10.0, 7.0):
+                    look = {'view': place['view'], 'gap': 1.5 * k, 'shaft': shaft}
+                    _tip, _tail, spot = _arrow_at(place, basis, el['slant'], look['gap'], shaft)
+                    if best and look['gap'] >= best[0] or not (bounds[0] + 3 < spot[0] < bounds[2] - 3 and bounds[1] + 3 < spot[1] < bounds[3] - 3):
+                        continue
+                    el['look'] = look
+                    letter, *line = arrow_boxes(doc, el)
+                    cost = look['gap'] + (0 if shaft == 10.0 else 1) + 60 * (hits(letter, taken + lines) > 0) + 3 * (hits(letter, boxes) > 0) \
+                        + 8 * sum(hits(b, taken + lines) > 0 for b in line[:4]) + sum(hits(b, taken) > 0 for b in line[4:])
+                    if best is None or cost < best[0]:
+                        best = (cost, look, list(at))
+    el['look'] = best[1] if best else None
+    el['slant']['at'] = best[2] if best else list(holes[0]['mouth'])
 
 
 def _told_key(toward, key):
@@ -392,7 +405,7 @@ def _place_one(doc, sheet, step, basis, shown, shared, flat, workers):
     slant = {'toward': list(basis[0]), 'up': list(basis[2]), 'at': list(at), 'keys': [list(g[0]['key']) for g, _n in shown], 'shared': shared,
              'flat': flat}
     marked = {'slant': slant}
-    _aim(doc, sheet, marked, taken, bounds)         # its arrow first: the view then keeps clear of it
+    _aim(doc, sheet, marked, taken, bounds, holes)         # its arrow first: the view then keeps clear of it
     room += arrow_boxes(doc, marked)
     for s, label in STD_SCALES:
         if s > want + 1e-9 or s * small < SMALLEST_MM:

@@ -15,7 +15,7 @@
     "Rule 21b (ADR-280): any note by the engineer on breaking or chamfering edges covers the broken edges in holes; there is no hole_text or drafting_ok to clear a line in Checks",
     "Rule 54 (ADR-160): the count goes first, '2X R5.0 INSIDE', as on every other callout here",
     "Rule 86a (ADR-268): no DXF is made from the unfolded blank; the cut file is only Fusion's own export",
-    "Rule 21c (ADR-286): the view's place, scale and wording are changed in the editor, not by slant_at, slant_scale or hole_text; no extra sheet for these views; the 3D model note is on every Dimensions sheet, so a hole's place and angle are not listed",
+    "Rule 21c (ADR-286): the view's place, scale and wording are changed in the editor, not by slant_at, slant_scale or hole_text; no extra sheet for these views; the 3D model note is on every Dimensions sheet, so a hole's place and angle are not listed; the viewing arrow may go to any hole of its view, and one more than 3 mm off gets a centerline to its hole",
     "Rule 50a (ADR-281): no list of tight holes; a hole whose callout has a tolerance of its own is one. A metric weld size and root gap print as the engineer typed them",
     "Rule 80 (ADR-274): when nobody can tell which side Fusion's flat pattern shows, the editor asks the engineer and a save waits for the answer, which may be that it is not confirmed; handbuilt-cad warns and takes flat_side"
   ]
