@@ -4931,13 +4931,13 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_unfold.py`. Picture: `renders/2026-12-24-side-not-confirmed/`.
 - Reopen if: engineers are asked for a side the drawing could have told by itself.
 
-## ADR-275: Fixes from the sixth look in work Fusion, and the old press-in form is dropped (2026-12-24, Claude Code; extends ADR-273; changes ADR-179; closes question A4)
+## ADR-275: Fixes from the sixth look in work Fusion, and the old press-in form is to be deleted (2026-12-24, Claude Code; extends ADR-273; changes ADR-179; closes question A4)
 - Context: a size added with Smart dimension on a metric sheet metal drawing printed 75.0 and R3.0 beside the drawing's own 75.00. A save that was refused, because the
   press-in side was not answered, still put rev A, REV and DRAWN BY on the drawing.
 - Decision:
   - A size added by hand prints 2 places there too, on screen and in the PDF.
   - Rev A starts only when nothing about the sheet, the model or its sizes stops the save.
-  - The owner answered A4 (2026-12-24): the old form for typing a press-in part's sizes, kept only on a parked branch, is deleted. Sizes that are missing get added to
+  - The owner answered A4 (2026-12-24): the old form for typing a press-in part's sizes, kept only on a parked branch, is to be deleted (a). That was not done yet when this was written. Sizes that are missing get added to
     the PEM list when needed, with their source.
 - Tests: `tests/test_unfold.py`, `tests/test_sheet_metal.py`.
 - Reopen if: a shop needs press-in parts of another maker often.
