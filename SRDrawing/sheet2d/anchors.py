@@ -757,11 +757,16 @@ def view_basis(place):
     return None
 
 
+NO_SIZE = ('no sizes on a 3D view: give the size in a view that looks straight at its feature (front, top or side view, '
+           'a section, or a detail of one)')
+
+
 def is_pictorial(place):
-    """True for a view that does not look along a model axis (isometric, trimetric, most exploded views): a
-    length on it is not the model length unless it runs along a model axis."""
+    """True for a view that does not look along a model axis (isometric, trimetric, most exploded views, and a detail of
+    one). It takes no size, by the program or by hand (handbuilt-cad DRAWING-RULES 49, ADR-302). A section looks straight
+    at its own cut, whichever way it is cut, so it is never one."""
     basis = view_basis(place)
-    if basis is None:
+    if basis is None or place['geom'].get('section'):
         return False
     toward = basis[0]
     return max(abs(c) for c in toward) < 0.9999
@@ -912,7 +917,7 @@ def find_again(anchor, idx, old_size=None, old_idx=None):
         same_r, same_c = [], []
         for i in idx.near(u, v, reach, 'r'):
             rr = idx.rounds[i]
-            if kind in ('circle', 'center') and rr['kind'] not in ('circle', 'arc'):
+            if kind == 'circle' and rr['kind'] not in ('circle', 'arc'):       # a 'center' may be any round's (ADR-290)
                 continue
             if kind in ('arc', 'ellipse') and rr['kind'] != kind:
                 continue

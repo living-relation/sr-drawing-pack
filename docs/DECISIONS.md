@@ -5081,6 +5081,34 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_facing_holes.py`.
 - Reopen if: handbuilt-cad changes rule 21a, or a real part has a cone narrower than a drill point at the bottom of a hole.
 
+## ADR-289: Nothing on the title block goes to the vault; the sign-off boxes hold initials only (2026-12-24, Daniel; follows handbuilt-cad 6edc688066f7, rules 13a, 43, 57; changes ADR-190, ADR-209)
+- Context: asked whether any rule here fights with handbuilt-cad's, two did. There, anything on the title block, tolerance block, rev log or border fails the build; here Checks
+  only listed it. And APPROVED BY printed the approval date after the initials. Daniel: "They're supposed to be only initials in the approved by and drawn by boxes. Then there is
+  supposed to be one date box on the right of approved by."
+- Decision:
+  - Save to vault stops and names each item that prints on one of the three blocks or over the border. Checks lists the same lines, and the save window shows them when it opens.
+    Opening, editing, Save and a draft PDF stay allowed.
+  - It goes by the printed lines and letters, leaders included, not by the frame round an item: an empty corner of a view over a block is no hit. The band of the draft number does
+    not count, because the vault's PDF has none.
+  - DRAWN BY and APPROVED BY print initials only, whatever format the sheet has. The row's one date is the DATE box. The date sparkCAD stamps in the rev log at approval stays.
+  - A line in Checks about a hole with no callout says that no view looks straight into it. Daniel: "There's no such thing as slanted holes. Typically all holes are perpendicular
+    to the surface they are drilled into." ADR-285's callouts on such holes stay until handbuilt-cad's final rules 21c and 81 are copied.
+  - A hole's air is also looked for at 0.999 of its radius, so a very thin groove round a core keeps its callout (handbuilt-cad PR 234; adds to ADR-288).
+- sparkCAD's own stamp must print the initials alone too: a change in its repo, told to the coordinator.
+- Rejected: stopping on the frames Checks uses (a view's empty corner would block a good save).
+- Tests: `tests/test_sheet_checks.py`, `tests/test_title_block_signoff.py`, `tests/test_facing_holes.py`.
+- Reopen if: a good drawing is stopped.
+
+## ADR-290: Update views leaves no second callout and no lost centre mark (2026-12-24, Claude Code; found in work Fusion; adds to ADR-160, ADR-285, ADR-288)
+- Context: a blind hole called out from below was made to go through. After Update views its callout stayed there with the new words, beside the one on top for the same holes. And the
+  centre mark of a hole a view does not look straight into was reported as lost although the model had not changed.
+- Decision:
+  - The callout from behind goes when the front view calls out the same hole, as on a new drawing. One with the engineer's own text or tolerance stays, and so does the only one
+    there is. Made blind again, the hole gets its callout from below back.
+  - A centre mark finds its hole again however the view draws the rim.
+- Tests: `tests/test_facing_holes.py`, `tests/test_slanted_holes.py`.
+- Reopen if: a callout an engineer wants disappears.
+
 ## ADR-298: Rebuild in the editor brings the drawing up to date with the open model (2026-12-24, Daniel; amends ADR-072 step 8, ADR-135's Update views, ADR-173, ADR-176, ADR-264)
 - Context: after a change in Fusion the engineer had to click SR Drawing there again, with the drawing already open, then Update views. Daniel: "why would someone click Sr drawing
   if they already have the drawing open", "Would need a rebuild or regenerate button", "This gives us a way to both edit a model and it's drawing at the same time".
@@ -5101,3 +5129,20 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Limits: a hole that moved farther than a quarter of its view loses its callout and is listed in Checks (ADR-135, kept). A change made and saved in a later Fusion session is not known while that design stays closed. Views exploded from the model are planned again after the Rebuild, as a step of their own to undo.
 - Tests: `tests/test_rebuild.py`, `tests/test_rebuild_fusion.py`.
 - Reopen if: engineers want it to rebuild after each save, or the stamp misses a change in real use.
+
+## ADR-302: Sizes go only where the feature is parallel to the screen, and drawing practice is looked up first (2026-12-24, Daniel; follows handbuilt-cad e80420183fc2, rules 49 and 110; changes ADR-135, adds to ADR-206, ADR-263)
+- Context: Daniel: "Dimensions are only ever placed on normal to screen views. Never 3D or angled views." Smart dimension still put a length along a model axis, a diameter or a hole callout on an
+  isometric, trimetric or exploded view.
+- Decision:
+  - No size, hole callout or hole table goes on a view that looks along no model axis, or on a detail of one, by the program or by hand. The editor says which kind of view to use. A section
+    is no such view, whichever way it is cut: it looks straight at its own cut.
+  - An older drawing keeps such a size, with a line in Checks. Its text can still be moved.
+  - handbuilt-cad also refuses notes, note leaders and note flags there on a part or weldment. The program puts none there. One the engineer puts there by hand stays, with a line in Checks:
+    handbuilt-cad has nobody placing notes by hand. Balloons on assembly 3D views stay.
+  - Checks lists an angle whose sides run into its view, because the view then shows another angle than the model has. It asks the model's own edges and faces; a face seen on its edge shows
+    its own slope and is fine.
+  - How a drawing shows, sizes or notes something is looked up online before it is built, with the links in the PR.
+- Read for this: https://web.mae.ufl.edu/designlab/Lab%20Assignments/EML2322L%20Dimensioning%20Rules.pdf (rule 6: a size goes where the feature shows its true shape).
+- Not yet: an automatic callout on a rim that no view looks straight into (ADR-285) goes with the auxiliary view (rule 21c), the next pieces from the same handbuilt-cad change.
+- Tests: `tests/test_no_sizes_on_3d_views.py`.
+- Reopen if: handbuilt-cad's rule 49 says something else about notes an engineer places by hand.

@@ -259,7 +259,7 @@ def test_a_tilted_hole_is_counted_and_the_drawing_check_says_so(tmp_path, monkey
     assert tilted_holes(shape) == 2
     doc = DrawingDocument.from_dict({'sheets': [{'id': 's1', 'elements': []}]})
     partdims.build(doc, {'holes': [], 'tilted': 2}, [])
-    assert [w for w in partdims.warnings(DrawingDocument.from_dict(doc.to_dict())) if '2 slanted holes have no callout' in w]
+    assert [w for w in partdims.warnings(DrawingDocument.from_dict(doc.to_dict())) if '2 holes have no callout, because no view' in w]
     partdims.build(doc, {'holes': [], 'tilted': 0}, [])
     assert not partdims.warnings(doc)
 
@@ -337,7 +337,7 @@ def test_a_rounded_corner_on_a_slant_is_listed_until_something_gives_its_radius(
     doc = DrawingDocument.from_dict({'sheets': [{'id': 's1', 'elements': []}]})
     partdims.build(doc, {'holes': [], 'tilted_radii': found}, [])
     doc = DrawingDocument.from_dict(doc.to_dict())      # it travels with the drawing
-    assert [w for w in partdims.warnings(doc) if w.startswith('2X R2.5 OUTSIDE runs on a slant')]
+    assert [w for w in partdims.warnings(doc) if w.startswith('2X R2.5 OUTSIDE has no view that looks straight at it')]
     noted = execute(doc.to_dict(), 'add_note', {'text': 'ALL SLOPED CORNERS R2.5'})['document']
     assert not partdims.warnings(DrawingDocument.from_dict(noted))
     other = execute(doc.to_dict(), 'add_note', {'text': 'BREAK EDGES R0.5'})['document']

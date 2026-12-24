@@ -164,7 +164,7 @@ def _printed(info, later, size='B'):
     """[(field, box, value asked for, how it prints)] of a format's boxes, the logo row with the owner's name."""
     out = []
     for box in default_template(size, continuation=later)['boxes']:
-        value = '' if box['field'] in ('angle', 'tol') else field_text(box['field'], dict(info, has_date_box=True), 2 if later else 1, 14)
+        value = '' if box['field'] in ('angle', 'tol') else field_text(box['field'], info, 2 if later else 1, 14)
         if value:
             out.append((box['field'], box, value, cell_text(box['field'], box['w'], box['h'], value)))
     return out

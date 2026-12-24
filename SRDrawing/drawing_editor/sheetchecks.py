@@ -1,6 +1,6 @@
 """What does not fit on the drawing, in the engineer's words, for the Checks tab (ADR-190): views on top of each other,
-and anything on the title block, tolerance block, revision table, BOM table or border. It only tells; nothing here moves
-an item or stops a save. The boxes are the agent helper's (agent._boxes), so both say the same."""
+and anything on the title block, tolerance block, revision table, BOM table or border. Nothing here moves
+an item; what prints on a block or the border stops Save to vault (ADR-289). The boxes are the agent helper's (agent._boxes), so both say the same."""
 import math
 import re
 
@@ -84,6 +84,25 @@ def listed_parts(doc, records):
     return {rec.get('id') for rec in with_name_fields(records) if bom_cells(rec)['desc'] in rows}
 
 
+def on_blocks(doc, rendered=None):
+    """[(sheet, element or None, line)]: what prints on the title block, tolerance block, revision table or border, in
+    the engineer's words (ADR-289)."""
+    from sheet2d.layoutcheck import printed_on_blocks
+    out = []
+    for sheet, el, words, names in printed_on_blocks(doc, rendered):
+        name = _name(doc, sheet, el) if el else ''
+        if not name:
+            name = 'The BOM table' if el and el['type'] == 'bom' else '"%s"' % _short(words) if words else 'A line'
+        where = ' (sheet %d)' % (doc.sheets.index(sheet) + 1) if len(doc.sheets) > 1 else ''
+        out += [(sheet, el, '%s %s %s%s' % (name, 'runs over' if n == 'the border' else 'is on', BLOCKS.get(n, n), where)) for n in names]
+    return out
+
+
+def overlap_stops(found):
+    """The line that stops Save to vault for what `on_blocks` found, or none (handbuilt-cad DRAWING-RULES 13a, ADR-289)."""
+    return ['%s. Move %s clear' % (_some([line for _s, _e, line in found]), 'it' if len({id(el) for _s, el, _l in found}) == 1 else 'them')] if found else []
+
+
 def vault_stops(doc):
     """What on the drawing's BOM stops Save to vault, one line each: a row with no part number (ADR-227)."""
     from sheet2d.bomlink import rows_without_number
@@ -120,12 +139,15 @@ def _not_stainless(doc):
              'sheet': doc.sheets[0].get('id'), 'id': '', 'kind': '', 'bom_key': first.get('key')}]
 
 
-def drafting(doc, skip=()):
-    """Drafting practice on a part drawing (`sheet2d.draftcheck`), one line each. A check that breaks says so, so no line always means
-    looked at and fine."""
-    from sheet2d.draftcheck import problems
+def drafting(doc, skip=(), slopes=None):
+    """Drafting practice (`sheet2d.draftcheck`), one line each: sizes on a 3D view on every drawing, the rest on a part's. A check that
+    breaks says so, so no line always means looked at and fine. slopes: the model's, once they are read."""
+    from sheet2d.draftcheck import angles_not_true, on_3d_views, problems
+
+    def name(sheet, el):
+        return _name(doc, sheet, el) or 'A label'
     try:
-        found = problems(doc, lambda sheet, el: _name(doc, sheet, el) or 'A label', skip)
+        found = on_3d_views(doc, name) + angles_not_true(doc, name, slopes) + problems(doc, name, skip)
     except Exception as exc:        # a line that says so, never an editor that does not open
         return [{'text': 'The drafting check did not run on this drawing (%s); report it' % (exc or type(exc).__name__),
                  'sheet': doc.sheets[0].get('id'), 'id': None, 'kind': 'view'}]
@@ -243,8 +265,9 @@ def naming_checks(doc):
     return out
 
 
-def sheet_checks(ses):
-    """[{text, sheet, id, kind}]: one line per problem; id and kind name the item a click selects."""
+def sheet_checks(ses, printed=()):
+    """[{text, sheet, id, kind}]: one line per problem; id and kind name the item a click selects. printed: `on_blocks` of the
+    drawing; each is listed, once."""
     from .agent import _boxes
     doc = DrawingDocument.from_dict(ses.doc)
     out = no_number(doc) + _no_balloon(doc) + _typed_fasteners(doc) + _not_stainless(doc)
@@ -259,7 +282,7 @@ def sheet_checks(ses):
     hidden = {el['id'] for _s, el in hidden_dims(doc)}
     from sheet2d.autodims import crossing_overalls
     crossing = {el['id'] for _s, el in crossing_overalls(doc)}
-    out += drafting(doc, crossing)
+    out += drafting(doc, crossing, (ses.model_features() or {}).get('slopes'))
     naming = naming_checks(doc)
     block = next(((sh, el) for sh in doc.sheets for el in sh.get('elements') or [] if el.get('type') == 'notes'), None)
     out += [{'text': line, 'sheet': (block[0] if block else doc.sheets[0]).get('id'), 'id': block[1]['id'] if block else None,
@@ -307,4 +330,9 @@ def sheet_checks(ses):
                     if min(b[2], c[2]) - max(b[0], c[0]) > SLACK and min(b[3], c[3]) - max(b[1], c[1]) > SLACK:
                         add(el, '%s is on top of %s' % (name, name2))
                 views.append((el, name, b))
+    said = {(line['text'], line['id']) for line in out}
+    for sheet, el, text in printed:     # what stops Save to vault is always listed, also a leader no frame shows
+        ident = el['id'] if el else None
+        if (text, ident) not in said:
+            out.append({'text': text, 'sheet': sheet.get('id'), 'id': ident, 'kind': el['type'] if el else 'view'})
     return out
