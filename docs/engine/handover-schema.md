@@ -37,6 +37,8 @@ design name; such a record is a draft and cannot be saved to the vault (ADR-058)
 | `drawing_source` | string or null | File name of the editable drawing file; null until the engine writes one (its format: `docs/engine/srdrawing-schema.md`, owned by the engine) |
 | `stamp_map` | object, optional | Where the vault writes REV, APPROVED BY and its date into the PDF at release (ADR-126): `{version: 1, unit: "pt", origin: "bottom-left", pages: [{page, width, height, fields: {rev|approved: {box: [x, y, w, h], center: [x, y], max_width, size, bold, blank}}}]}`, built by `sheet2d/stampmap.py` from the drawing's own format. Every save writes it again; a record without it is stamped with the vault's fallback line |
 | `fusion_file` | string, optional | Fusion's own id of the file the model came from, so sparkCAD can tell a Save As copy that still carries this number (ADR-203) |
+| `fusion_version` | int, optional | The version number of that Fusion file the model was read from, so Open from vault can open the model at the version the vault holds (ADR-303). An extra key: older records lack it and stay v2 |
+| `fusion_unsaved` | true, optional | The model had changes not saved in Fusion when it was read: the next version holds them (ADR-303) |
 | `fusion_file_confirmed` | true, optional | The engineer said this file takes the place of the one saved before (ADR-203) |
 
 ### `files[]`

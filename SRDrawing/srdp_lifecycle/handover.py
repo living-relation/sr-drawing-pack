@@ -141,7 +141,8 @@ def build(item, step_path, files=None, children=None, render_mode='', rev='', dr
         'files': entries,
         'children': kids,
         'drawing_source': drawing_source,
-        **{k: item[k] for k in ('fusion_file', 'fusion_file_confirmed') if item.get(k)},      # ADR-203: which Fusion file
+        **{k: item[k] for k in ('fusion_file', 'fusion_file_confirmed',      # ADR-203: which Fusion file
+                                 'fusion_version', 'fusion_unsaved') if item.get(k)},     # ADR-303: which version of it
     }
     if size:
         out['model_size'] = size

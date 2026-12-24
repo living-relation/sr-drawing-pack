@@ -5108,3 +5108,25 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - A centre mark finds its hole again however the view draws the rim.
 - Tests: `tests/test_facing_holes.py`, `tests/test_slanted_holes.py`.
 - Reopen if: a callout an engineer wants disappears.
+
+## ADR-303: Open from vault opens the drawing, the Fusion model, or both; view only unless it is checked out first (2026-12-24, Daniel; changes ADR-112, ADR-202; adds to ADR-219, ADR-220, ADR-298)
+- Context: Open from vault refused every item that was not checked out to the engineer, so nobody could just look, and it opened the drawing only. Daniel: "Open from Vault should
+  allow you to open the fusion model, the drawing, or both. However unless the file is under change and then checked out it should not allow you to save any changes to that Vault
+  item it should just be open as a read-only item. If you do make any changes while viewing the model or drawing it should just block it from being saved to the vault. Engineers
+  should have to start change and then check out before opening from the vault in order to actually save any changes to it".
+- Decision (the how is ours):
+  - The same window asks what to open: drawing, Fusion model, or both. No new button. SR Drawing clicked with no model open, or on one that is view only, opens that window.
+  - Change open and checked out to the engineer: the saved work opens to be changed, as before. Anything else opens view only: the released rev, or the saved work not released yet
+    when both exist and the engineer picks it. A yellow bar says which rev, who has it, and what to do.
+  - View only means changes stay on screen. The drawing: Save to vault and Rebuild are refused, Save as keeps a copy. The mark is part of the drawing, so its copies are refused too.
+    The model: every save over the file is stopped, the prompt on closing too; Save As makes a file of the engineer's own. The status bar and the strip say it.
+  - A check-out made afterwards does not lift it: it is opened from the vault again. A model opened from Fusion's own panel keeps ADR-219 (check out, then save).
+  - The model is the engineers' own Fusion file, at the version the vault's copy was read from. Each save now notes that version. An item saved before opens at the newest version,
+    and the window says so. It also says when Fusion's newest version is newer than the vault's.
+  - An older version of a vault model is never saved over the newer one, whoever has it checked out, and a drawing read from an older version does not go to the vault.
+  - The vault hands the files and the record over in a call that checks nothing out (IAP step 0297). A sparkCAD without it: refused as before.
+  - Read-only users still get nothing in the editor (ADR-132).
+- Rejected: opening the vault's own F3D (one of an assembly with linked parts cannot be opened again); lifting view only when the item is checked out later (what is on screen may be
+  an older rev); closing the engineer's other windows of the same file.
+- Tests: `tests/test_view_only.py`.
+- Reopen if: engineers need to compare two revs side by side, or Fusion will not open an older version by script.
