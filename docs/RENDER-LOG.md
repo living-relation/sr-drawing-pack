@@ -3,6 +3,12 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-24 · ADR-305 · a view square to each angled face with holes
+- Folder: `2026-12-24-angled-faces/`: before and after of a made-up machined block (`block-dimensions.png`), a bent part with its flat pattern (`bent-dimensions.png`, `bent-flat-pattern.png`)
+  and a plain plate (`plate-dimensions.png`); `strut.png` (holes from both sides, one view) and `face-turned-two-ways.png`.
+- Result: the block's three holes are called out and placed in VIEW A, lined up with the front view, which gives the 35 degrees and the ends of the face. The bent part gets no such view and the plate
+  prints as before. Cloud, not tried in Fusion.
+
 ## 2026-12-24 · ADR-304 · a bent part's holes on the flat pattern sheet only
 - Folder: `2026-12-24-bent-holes-on-flat/`: `dimensions-sheet.png`, `flat-pattern-sheet.png` (before and after, a made-up bent plate with one flange at 45 degrees and one at 90).
 - Result: the Dimensions sheet gives the two flanges and the bend radii, the flat pattern sheet all seven holes. Cloud, not tried in Fusion.
