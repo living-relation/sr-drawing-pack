@@ -105,10 +105,10 @@ def _round_faces(solid, tilted=False):
 
 def _rims_of(face, d):
     """[{'t', 'c', 'x', 'y', 'square'}]: the round edges of a face of a slanted hole: where along d the middle is, the middle
-    and the two half axes in model space, and whether the edge is a circle square to d. None for an edge of any other shape."""
+    and the two half axes in model space, and whether the edge is a circle square to d. An edge of any other shape is left out."""
     from OCP.BRep import BRep_Tool
     from OCP.BRepAdaptor import BRepAdaptor_Curve
-    from OCP.GeomAbs import GeomAbs_Circle, GeomAbs_Ellipse, GeomAbs_Line
+    from OCP.GeomAbs import GeomAbs_Circle, GeomAbs_Ellipse
     from OCP.TopAbs import TopAbs_EDGE
     from OCP.TopExp import TopExp_Explorer
     from OCP.TopoDS import TopoDS
@@ -122,10 +122,7 @@ def _rims_of(face, d):
             continue
         curve = BRepAdaptor_Curve(edge)
         kind = curve.GetType()
-        if kind == GeomAbs_Line:
-            continue
         if kind not in (GeomAbs_Circle, GeomAbs_Ellipse):
-            out.append(None)
             continue
         g = curve.Circle() if kind == GeomAbs_Circle else curve.Ellipse()
         a, b = (g.Radius(), g.Radius()) if kind == GeomAbs_Circle else (g.MajorRadius(), g.MinorRadius())
@@ -219,17 +216,19 @@ def analyze(solid, tilted=False):
 
 
 def _mouths(h, faces):
-    """Add 'rims' and 'skew' to a slanted hole (`analyze`)."""
+    """Add 'rims' and 'skew' to a slanted hole (`analyze`). A mouth is square when a circle square to the hole lies at its very
+    end; one in a slanted or curved face reaches past its rim's middle. What a cut thread or another hole leaves inside is no mouth."""
     edges = [e for f in faces for e in f['rims']]
-    known = [e for e in edges if e]
     size = lambda e: math.sqrt(_dot(e['x'], e['x']))
-    h['rims'] = []
+    h['rims'], square = [], []
     for end, sign in (('lo', -1.0), ('hi', 1.0)):
-        far = max((sign * e['t'] for e in known), default=None)
-        last = [e for e in known if sign * e['t'] > far - 0.01]
-        h['rims'].append(max(last, key=size) if last and h['open_' + end] else None)
-    plain = h['through'] and len(h['segs']) == 1 and not h['sinks']
-    h['skew'] = not plain and not (len(known) == len(edges) and all(e['square'] for e in known))
+        far = max((sign * e['t'] for e in edges), default=None)
+        last = [e for e in edges if sign * e['t'] > far - 0.01]
+        rim = max(last, key=size) if last and h['open_' + end] else None
+        h['rims'].append(rim)
+        square.append(bool(rim) and rim['square'] and abs(rim['t'] - h[end]) < 0.01)
+    needed = {s['hi'] for s in steps(h)[0]} | (set() if h['through'] else {h['open_hi']})
+    h['skew'] = not all(square[1 if hi else 0] for hi in needed)
 
 
 def tilted_radii(solid):

@@ -133,3 +133,22 @@ def test_a_slanted_tapped_hole_prints_its_thread(tmp_path):
     assert unplaced(got, doc['properties']) == 0
     doc = execute(doc, 'part_dimensions', {'step': step, 'overall': True})['document']
     assert ('d_top', 'M3x0.5 - 6H ↧ 5.0 / ⌀2.5 ↧ 7.0') in _callouts(doc) and not _slanted(doc)
+
+
+def test_a_cut_thread_does_not_hide_a_slanted_hole(tmp_path):
+    """The edges of a thread cut in the model were taken for a mouth that is not square (a real flange and saddle, 2026-12-24)."""
+    block = BRepAlgoAPI_Cut(tp.tapped_block(), _moved(sink(7.0, 4.0, 90, 20.0), 0, 0)).Shape()
+    step = str(tmp_path / 'tapped.step')
+    tp.write_step(step, [(turned(block, (0, 1, 0), 30), 'tapped')])
+    hole, = [h for h in model_features(step)['holes'] if h.get('rims')]
+    assert hole['thread'] and not hole['skew'] and not hole['through']
+    assert [(s['kind'], s['dia'], s['value']) for s in hole['steps']] == [('csk', 7.0, 90)]
+
+
+def test_a_countersink_in_a_curved_face_is_not_square(tmp_path):
+    bar = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, -30, 0), gp_Dir(0, 1, 0)), 10.0, 60.0).Shape()
+    for cut in (_bore(0, 0, 4.0, -20, 20), sink(12.0, 4.0, 90, 12.0)):
+        bar = BRepAlgoAPI_Cut(bar, cut).Shape()
+    step = str(tmp_path / 'bar.step')
+    tp.write_step(step, [(turned(bar, (0, 1, 0), 30), 'bar')])
+    assert [h['skew'] for h in model_features(step)['holes'] if h['axis'] is None] == [True]
