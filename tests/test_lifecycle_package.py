@@ -42,7 +42,7 @@ def test_default_outputs_and_file_types():
 
 
 def test_no_role_takes_a_file_that_changes_every_run():
-    """Daniel 2026-12-24 (ADR-306): sliced files, nests and machine programs stay at the machine."""
+    """Daniel 2026-12-24 (ADR-307): sliced files, nests and machine programs stay at the machine."""
     for name in ('a.gcode', 'a.bgcode', 'a.gco', 'a.g', 'a.gcode.3mf', 'a.GCODE.3MF', 'a.nc', 'a.tap', 'a.lbrn2', 'noext'):
         assert not [r for r in package.ROLE_EXT if package.role_fits(r, name)], name
 

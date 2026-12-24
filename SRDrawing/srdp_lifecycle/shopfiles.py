@@ -1,5 +1,5 @@
 """Shop files: the one file a machine reads beside the STEP. Fusion writes it from the open model in the same read as the
-STEP and the F3D, so it is always of this model (Daniel 2026-12-24, ADR-306). Nobody attaches one.
+STEP and the F3D, so it is always of this model (Daniel 2026-12-24, ADR-307). Nobody attaches one.
 
   dxf        a sheet metal or cut-only part: Fusion's flat pattern, or the outline of a plate cut square through
   print_3mf  a 3D printed part: Fusion's own 3MF, never a sliced one

@@ -194,7 +194,7 @@ def test_only_a_drawing_is_browsed_for(monkeypatch):
     assert asked == [('Open a drawing', ['*.srdrawing', '*.json'], False, None)]
     assert filedialog.filter_text(()) == 'All files (*.*)\0*.*\0\0'
     with pytest.raises(ValueError):
-        filedialog.browse('shop_file')          # Fusion makes them (ADR-306)
+        filedialog.browse('shop_file')          # Fusion makes them (ADR-307)
 
 
 def test_save_as_adds_the_extension_and_never_replaces_unasked():

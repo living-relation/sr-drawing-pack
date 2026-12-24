@@ -1,7 +1,7 @@
 """Save to vault (a button inside the drawing editor): outputs checklist and the package folder.
 
 The package folder holds every file of one item plus its hand-over record, ready for the vault client's upload. Every file
-in it is made from the one model in the same read; nothing is attached by hand (shopfiles, ADR-306).
+in it is made from the one model in the same read; nothing is attached by hand (shopfiles, ADR-307).
 """
 import os
 import shutil
@@ -34,7 +34,7 @@ ROLE_EXT = {
     'f3d': ('.f3d',),
     'drawing_pdf': ('.pdf',),
     'dxf': ('.dxf',),               # Fusion's own DXF export, never made by our engine (ADR-127)
-    'print_3mf': ('.3mf',),         # Fusion's own 3MF, never a sliced .gcode.3mf (ADR-306)
+    'print_3mf': ('.3mf',),         # Fusion's own 3MF, never a sliced .gcode.3mf (ADR-307)
     'parts_list': ('.csv', '.xlsx', '.pdf'),
     'drawing_source': ('.srdrawing',),
     'explode_copy': ('.glb',),      # the engine's 3D copy the explode states were made on (ADR-136)

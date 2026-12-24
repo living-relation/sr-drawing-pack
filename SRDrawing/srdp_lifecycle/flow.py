@@ -104,7 +104,7 @@ def base_name(item):
 def capture_vault_inputs(work, records, export_step, write_sidecar, export_f3d=None, export_shop=None):
     """Step 5, hidden. The vault package needs the model as STEP (its fingerprint, ADR-060), sr-export's
     bom.json (the item's children) and Fusion's own archive (.f3d, the read-only copy kept with each version,
-    P10a, ADR-110); a part also takes its shop files (shopfiles, ADR-306). The editor runs outside Fusion, so all are written here, after the read, into the work
+    P10a, ADR-110); a part also takes its shop files (shopfiles, ADR-307). The editor runs outside Fusion, so all are written here, after the read, into the work
     folder, from the same design at the same moment. The views never use them. A failure is flagged and the drawing is
     still made; Save to vault waits (f3d_blockers)."""
     name = base_name(records[0])
@@ -384,7 +384,7 @@ def open_from_vault(client, part_number, root):
 def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=None, stamp_map=None,
                   shop_files=None):
     """Editor's Save to vault. `files` are the editor's outputs by role (drawing_pdf, drawing_source);
-    `attachments` the part's shop file by role, as Fusion wrote it (shopfiles, ADR-306); `part_type` the item's Part type key
+    `attachments` the part's shop file by role, as Fusion wrote it (shopfiles, ADR-307); `part_type` the item's Part type key
     (sparkCAD's list, ADR-109) and `shop_files` whether one goes along, both sent in the hand-over record. Builds the package folder, then uploads it through the
     vault client. With no vault, or no upload call yet, the package folder is kept and the reason returned."""
     record = handover_record(work)
