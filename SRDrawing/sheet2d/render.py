@@ -250,11 +250,11 @@ def value_text(doc, sheet, el):
     between its anchors; others measure their sheet points at their view's scale. Values print in the drawing's
     units (sheet2d.units): model millimetres are converted for an inch drawing.
     """
-    from .anchors import measure as true_size
+    from .anchors import feature_test, measure as true_size
     from .features import num
     from .units import alt_text, from_mm, primary_decimals, printed, units_of
     tol = el.get('tol')
-    from .units import shown_units
+    from .units import degree_places, shown_units
     units = shown_units(doc.properties)
     kind = el.get('measure') or 'linear'
     if kind == 'chamfer':
@@ -263,7 +263,7 @@ def value_text(doc, sheet, el):
         angle = float(el.get('angle') or 45.0)
         if abs(angle - 45.0) <= 0.5:
             return sized(el, 'size', leg, units, doc.properties, 'C', el.get('decimals'))
-        return '%s X %s' % (sized(el, 'size', leg, units, doc.properties, '', el.get('decimals')), angled(el, 'angle', round(angle, 1)))
+        return '%s X %s' % (sized(el, 'size', leg, units, doc.properties, '', el.get('decimals')), angled(el, 'angle', angle))
     if kind == 'angle':
         deg = el.get('value')
         if deg in (None, ''):
@@ -272,7 +272,7 @@ def value_text(doc, sheet, el):
             return '?\u00b0'
         dec = el.get('decimals')
         if dec is None:
-            dec = next((n for n in (0, 1, 2) if abs(float(deg) - round(float(deg), n)) < 0.002), 1)       # as modeled: 22.25 prints 22.25
+            dec = degree_places(deg, .005)       # as modeled: 22.25 prints 22.25
         return _with_degrees(dim_text(round(float(deg), int(dec)), tol, decimals=int(dec)))
     value = el.get('value')
     value_mm = None
@@ -281,7 +281,8 @@ def value_text(doc, sheet, el):
         if value_mm is None:
             value_mm = round(dim_measure(el) / _paper_scale(doc, sheet, el), 6)
         value = from_mm(value_mm, units)
-        decimals = primary_decimals(value_mm, units, el.get('decimals'), 'dia' if kind == 'diameter' else None)
+        asked = 'dia' if kind == 'diameter' else None, feature_test(doc, el) if getattr(units, 'typed', None) else None
+        decimals = primary_decimals(value_mm, units, el.get('decimals'), *asked)
     else:
         decimals = el.get('decimals')
     prefix = el.get('prefix')
@@ -289,7 +290,7 @@ def value_text(doc, sheet, el):
         prefix = {'diameter': '\u2300', 'radius': 'R'}.get(kind, '')
     text = dim_text(value, tol, prefix=prefix, decimals=decimals, props=doc.properties, exact=value if value_mm is not None else None)
     if value_mm is not None and not tol:
-        printed(num(value_mm, units, decimals, 'dia' if kind == 'diameter' else None), units)
+        printed(num(value_mm, units, decimals, *asked), units)
     if el.get('alt_units') and value_mm is not None and units_of(el['alt_units']) != units:
         # ISO 129-1: the alternate value in brackets after the value.
         lines = text.split('\n')

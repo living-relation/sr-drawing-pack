@@ -6,6 +6,9 @@ description: House drawing style for every sheet this repo makes or tests (templ
 
 Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled with DECISIONS. Where this file and
 `docs/DECISIONS.md` disagree, DECISIONS wins. The engine's own rule list is handbuilt-cad `drawing/DRAWING-RULES.md`.
+Before building or answering how a drawing shows, sizes or notes something, look the practice up online (Machinery's Handbook,
+the Fusion, SOLIDWORKS and Inventor help, engineering sites, free parts of standards) and put the links in the PR or the
+answer. Name a standard only for text you read. Where a source differs, these rules win: say so in one line (DRAWING-RULES 110, ADR-302).
 
 ## Sheet and template
 - Size B, 11x17 in landscape (431.8 x 279.4 mm). Double border, 8 x 4 zone grid (8..1 across, D..A down).
@@ -68,6 +71,9 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 
 ## Dimensions and holes
 - Each key dimension once, in the view where the feature is true size; repeats as `4X` / `(xN)`. No unit suffix.
+- Sizes, hole callouts and hole tables only where the feature is parallel to the screen: never on a 3D view (isometric, trimetric, most
+  exploded views) or a detail of one, by hand either. The program puts no note or note flag on a 3D view of a part or weldment; one the
+  engineer puts there stays, with a line in Checks. Checks lists an angle whose sides run into its view (DRAWING-RULES 49, ADR-302).
 - First draft (ADR-121, handbuilt-cad `part.make_part`): a part drawing gets overall width and height on the front
   view and depth on the right view (real sizes), no BOM and no balloon; an assembly gets only overall reference sizes. A dimension whose side is taken moves to the other.
 - Dimension style (ADR-218): the value level, in the middle of its line, the line broken 1 mm each side of it; extension lines
@@ -82,7 +88,8 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
   table of the way the part is made and is locked (`sheet2d/processes.py`, ADR-222); the block names no standard and has no rows by feature. Anything tighter goes on that dimension's own
   tolerance. Each dimension shows the default decimals or more or fewer, as the user sets it; hole tables per row or
   per table (ADR-038).
-- A size prints the decimals the engineer typed in Fusion, else those of the model's exact number, else 1 in mm and 2 in inches, never fewer, zeros kept, sheet metal too (ADR-295). SR Drawing adds
+- A size prints the decimals the engineer typed in Fusion, else those of the model's exact number, else 1 in mm and 2 in inches, never fewer, zeros kept, sheet metal too (ADR-295). Two features of
+  one size typed two ways each print their own. An angle prints up to 2 decimals when that is exact, else the nearest whole degree; a bend radius that is not exact 3 places in inches, 2 in mm. SR Drawing adds
   no decimals and no tolerance of its own; only a bend's allowance and deduction, worked out here, get one more. On an inch weldment a weld size, a root gap and a stock size keep 3.
 - An assembly's BOM sits on top of the title block as a parts list (header at the bottom, item 1 above it, growing up) and
   stops 25 mm under the rev log; the views keep clear of it (ADR-221).
@@ -111,7 +118,8 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - A tapped hole shows the thread symbol, cut or only marked in Fusion; a thread whose start side is unknown gets none (ADR-235).
 - Hole callouts in ISO syntax: through holes `THRU`, no depth; tapped holes the thread as Fusion names it; blind holes the real
   thread depth, and the bore's own diameter and depth when it is deeper. Never invent a depth (ADR-034, DRAWING-RULES 21a). A thread
-  comes from Fusion's own features, never from a bore's size, and no tap drill is printed (ADR-295); a tilted hole is flagged, not drawn (ADR-172).
+  comes from Fusion's own features, never from a bore's size, and no tap drill is printed (ADR-172, ADR-295). Never
+  call a hole slanted, tilted or oval on a drawing, in the editor or in a reply: a hole is called out in the view that looks straight at it (Daniel 2026-12-24, ADR-289).
 - The model drives the drawing: change the model or spec and regenerate; never hand-edit a PDF or DXF.
 
 ## Balloons and BOM
@@ -140,7 +148,7 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - Words on screen, in messages and in replies: a part has a part number and a description; "name" only for a file name (ADR-301).
 - A process is only suggested, and prints nothing, until the engineer picks it or the description says it (ADR-301).
 - Every part is one Part; how it is made is a PROCESS note (ADR-166): the engineer ticks every step or types it, each step is saved on its own (ADR-299).
-- The sheet-1 BOM stops below the views; rows that do not fit continue on added sheets, every row once (ADR-089).
+- The sheet-1 BOM stops 25 mm under the rev log (ADR-221); rows that do not fit continue on added sheets, every row once (ADR-089).
 - Balloons go only on parts that show in the view (12 px or more in the ID picture), leader tip on the part's own
   drawn outline, tips 4 mm apart, balloons in the order of their tips so no two leaders cross, clear of captions,
   dimensions and every sheet item (ADR-089, ADR-121, DRAWING-RULES 24 and 27); a balloon is big enough for its number.

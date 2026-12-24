@@ -11,6 +11,8 @@ a thread is never guessed (DRAWING-RULES 21a). Plain Python.
 """
 import math
 
+from .units import typed_at
+
 KEY = 'tapped'
 AXIS_TOL = 0.05     # mm off the axis
 DIA_TOL = 0.05      # mm between Fusion's bore and the STEP's
@@ -59,7 +61,24 @@ def _join(features, taps):
 
 
 def with_threads(features, props):
-    """The model's holes (vieweng.features3d) with Fusion's threads on them. The input is not changed."""
+    """The model's holes (vieweng.features3d) as Fusion defines them: its threads, and which of them have their size typed with
+    other decimals (ADR-295), so they do not share a callout. The input is not changed."""
+    return _typed(_threads(features, props), props)
+
+
+def _typed(features, props):
+    typed = [r for r in (props or {}).get('typed_sizes') or () if r[3] == 'dia' and r[4:] and r[4]]
+    if not typed or not features:
+        return features
+    holes = []
+    for rec in features.get('holes') or []:
+        sizes = [rec['dia']] * (not rec.get('thread')) + [s['dia'] for s in rec.get('steps') or ()]
+        said = [typed_at(typed, dia, rec.get('center')) for dia in sizes]
+        holes.append(dict(rec, typed=said) if any(said) else rec)
+    return dict(features, holes=holes)
+
+
+def _threads(features, props):
     taps = (props or {}).get(KEY)
     if not taps or not features:
         return features

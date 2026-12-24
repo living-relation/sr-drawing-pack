@@ -17,6 +17,7 @@ import thread_parts as tp  # noqa: E402
 from sheet2d import partdims  # noqa: E402
 from sheet2d.annotate import hole_callout_lines  # noqa: E402
 from sheet2d.commands import execute  # noqa: E402
+from sheet2d.anchors import anchor_warnings  # noqa: E402
 from sheet2d.model import DrawingDocument  # noqa: E402
 from sheet2d.viewsheet import build_step_sheet, clear_view_geometry  # noqa: E402
 from test_hole_steps import sink, turned  # noqa: E402
@@ -56,7 +57,7 @@ def _callouts(doc, sheet='dims'):
 
 
 def _slanted(doc):
-    return [w for w in partdims.warnings(DrawingDocument.from_dict(doc)) if 'slanted' in w]
+    return [w for w in partdims.warnings(DrawingDocument.from_dict(doc)) if 'no callout, because' in w]
 
 
 def test_the_model_gives_each_slanted_hole_whole(tmp_path):
@@ -83,6 +84,8 @@ def test_slanted_holes_get_their_callouts(tmp_path):
         doc = execute(doc, 'part_dimensions' if again < 2 else 'update_views', {'step': step, 'overall': True} if again < 2 else {'step': step})['document']
         assert sorted(t for _v, t in _callouts(doc)) == want
         assert not _slanted(doc)
+        # a centre mark on such a hole is found again too (lost on a real flange, ADR-290)
+        assert not [w for w in anchor_warnings(DrawingDocument.from_dict(doc)) if 'lost' in w]
     # the arrow ends on the oval that is drawn, not on the circle the hole would be from straight above
     sheet = next(s for s in doc['sheets'] if s['id'] == 'dims')
     slanted = [e for e in sheet['elements'] if e['type'] == 'hole' and e['feature'].get('slanted')]
@@ -94,7 +97,7 @@ def test_slanted_holes_get_their_callouts(tmp_path):
     less = execute(doc, 'delete_hole_callout', {'id': slanted[0]['id']})['document']
     less = execute(less, 'part_dimensions', {'step': step})['document']
     assert len(_callouts(less)) == 3
-    assert _slanted(less) == ['2 slanted holes have no callout: add a note with the size']
+    assert _slanted(less) == ['2 holes have no callout, because no view looks straight into them: add a note with the size']
 
 
 @needs_screen
@@ -116,7 +119,7 @@ def test_a_step_in_a_face_that_is_not_square_gets_no_wrong_number(tmp_path):
         assert _callouts(doc) == [('d_top', '⌀5.0 THRU')]
         assert not [e for s in doc['sheets'] for e in s['elements'] if ((e.get('anchors') or {}).get('a') or {}).get('lost')]
         doc = execute(doc, 'update_views', {'step': step})['document']
-    assert len(_slanted(doc)) == 1 and _slanted(doc)[0].startswith('1 slanted hole has no callout')
+    assert len(_slanted(doc)) == 1 and _slanted(doc)[0].startswith('1 hole has no callout, because no view')
 
 
 @needs_screen
@@ -177,4 +180,4 @@ def test_plain_holes_in_a_slanted_flange_stay_on_the_flat_pattern(tmp_path):
     assert [t for _v, t in _callouts(again)] == [sunk] and not _slanted(again)
     for s in doc['sheets']:
         s['elements'] = [e for e in s['elements'] if e['type'] != 'hole']
-    assert _slanted(doc) == ['1 slanted hole has no callout: add a note with the size']
+    assert _slanted(doc) == ['1 hole has no callout, because no view looks straight into it: add a note with the size']

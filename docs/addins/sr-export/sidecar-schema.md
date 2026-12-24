@@ -40,7 +40,7 @@ A full example is in [sample.bom.json](sample.bom.json).
 | `components` | array | BOM rows (below) |
 | `holes` | array | One record per hole feature (below) |
 | `hole_groups` | array | Identical holes merged for a hole table |
-| `typed_sizes` | array | One row per size the engineer typed in Fusion, with the decimals typed (ADR-295): `{"component_id": "...", "kind": "diameter", "size_mm": 2.15, "decimals": 3, "unit": "mm", "text": "2.150 mm"}`. `kind` is `diameter`, `radius`, `distance`, `depth` or `angle` (an angle has `size_deg`). A formula or a fraction is not listed. No position yet. Only the exported part's own (an assembly's parts have their own files) |
+| `typed_sizes` | array | One row per size the engineer typed in Fusion, with the decimals typed (ADR-295): `{"component_id": "...", "kind": "diameter", "size_mm": 2.15, "decimals": 3, "unit": "mm", "text": "2.150 mm"}`. `kind` is `diameter`, `radius`, `distance`, `depth` or `angle` (an angle has `size_deg`). A formula or a fraction is not listed. A diameter or radius also has `at` and `axis` (a point on the feature's axis and its direction, model mm), one row per hole of a hole feature; a sketch distance or a one-sided extrude has `from` and `to`. They are left out where Fusion does not say. Only the exported part's own (an assembly's parts have their own files) |
 | `warnings` | array of strings | Anything that could not be read, plus `unsaved changes` if the open design differs from its saved version |
 
 ### `source`
