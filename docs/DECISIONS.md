@@ -5109,6 +5109,44 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_facing_holes.py`, `tests/test_slanted_holes.py`.
 - Reopen if: a callout an engineer wants disappears.
 
+## ADR-298: Rebuild in the editor brings the drawing up to date with the open model (2026-12-24, Daniel; amends ADR-072 step 8, ADR-135's Update views, ADR-173, ADR-176, ADR-264)
+- Context: after a change in Fusion the engineer had to click SR Drawing there again, with the drawing already open, then Update views. Daniel: "why would someone click Sr drawing
+  if they already have the drawing open", "Would need a rebuild or regenerate button", "This gives us a way to both edit a model and it's drawing at the same time".
+- Decision:
+  - One button at the top of the editor, **Rebuild** (Ctrl+B). It replaces Update views. The SR Drawing button in Fusion stays as it is.
+  - It asks the SR Tools add-in in the open Fusion to read the design as it stands, saved or not, with the same steps as a click. Properties, BOM and views follow in one undo step.
+    The layout never starts over: places, scales, notes, balloons, typed tolerances and typed maker's numbers stay.
+  - Only the drawing's own design is read, known by its Fusion file, else by its open document, else by its part number in sparkCAD. A Save As copy is another design. Not open, not in
+    front, a command open, or no Fusion: the editor says what to do. What the last read still had to bring in is done anyway.
+  - "The drawing is always generated from the model never the other way around" (Daniel): Rebuild sends the add-in only which design it is about. The add-in writes part numbers, descriptions and
+    materials into the model only as a click does, from sparkCAD or from what the engineer answers in Fusion. "Not now" is not asked again by Rebuild in that Fusion session.
+  - A save in Fusion, or a newer read, makes the editor say "The model changed"; it never rebuilds by itself.
+  - Save to vault stops, not warns, when the design changed since the read, when it was changed during the read, when an undo went back before the last Rebuild, when nobody can say which model the
+    views came from, while a Rebuild runs, and while Fusion is open but busy. With Fusion closed, or the design closed and not known to have changed, the drawing and the model of its read go as the pair they are.
+- How the change is seen: Fusion gives every component a revision id that is new after each change; all of them and what is hidden make one stamp, kept with the read. No export is needed.
+- Rejected: rebuilding by itself after a save (the drawing would change under the engineer's hands); reading the saved file from the hub (unsaved changes would be missing, and it is slow); a
+  second reader for the editor (two paths for one result).
+- Limits: a hole that moved farther than a quarter of its view loses its callout and is listed in Checks (ADR-135, kept). A change made and saved in a later Fusion session is not known while that design stays closed. Views exploded from the model are planned again after the Rebuild, as a step of their own to undo.
+- Tests: `tests/test_rebuild.py`, `tests/test_rebuild_fusion.py`.
+- Reopen if: engineers want it to rebuild after each save, or the stamp misses a change in real use.
+
+## ADR-302: Sizes go only where the feature is parallel to the screen, and drawing practice is looked up first (2026-12-24, Daniel; follows handbuilt-cad e80420183fc2, rules 49 and 110; changes ADR-135, adds to ADR-206, ADR-263)
+- Context: Daniel: "Dimensions are only ever placed on normal to screen views. Never 3D or angled views." Smart dimension still put a length along a model axis, a diameter or a hole callout on an
+  isometric, trimetric or exploded view.
+- Decision:
+  - No size, hole callout or hole table goes on a view that looks along no model axis, or on a detail of one, by the program or by hand. The editor says which kind of view to use. A section
+    is no such view, whichever way it is cut: it looks straight at its own cut.
+  - An older drawing keeps such a size, with a line in Checks. Its text can still be moved.
+  - handbuilt-cad also refuses notes, note leaders and note flags there on a part or weldment. The program puts none there. One the engineer puts there by hand stays, with a line in Checks:
+    handbuilt-cad has nobody placing notes by hand. Balloons on assembly 3D views stay.
+  - Checks lists an angle whose sides run into its view, because the view then shows another angle than the model has. It asks the model's own edges and faces; a face seen on its edge shows
+    its own slope and is fine.
+  - How a drawing shows, sizes or notes something is looked up online before it is built, with the links in the PR.
+- Read for this: https://web.mae.ufl.edu/designlab/Lab%20Assignments/EML2322L%20Dimensioning%20Rules.pdf (rule 6: a size goes where the feature shows its true shape).
+- Not yet: an automatic callout on a rim that no view looks straight into (ADR-285) goes with the auxiliary view (rule 21c), the next pieces from the same handbuilt-cad change.
+- Tests: `tests/test_no_sizes_on_3d_views.py`.
+- Reopen if: handbuilt-cad's rule 49 says something else about notes an engineer places by hand.
+
 ## ADR-303: Open from vault opens the drawing, the Fusion model, or both; view only unless it is checked out first (2026-12-24, Daniel; changes ADR-112, ADR-202; adds to ADR-219, ADR-220, ADR-298)
 - Context: Open from vault refused every item that was not checked out to the engineer, so nobody could just look, and it opened the drawing only. Daniel: "Open from Vault should
   allow you to open the fusion model, the drawing, or both. However unless the file is under change and then checked out it should not allow you to save any changes to that Vault

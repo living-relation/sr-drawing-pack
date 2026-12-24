@@ -41,7 +41,7 @@ class Door(object):
         self.asks = []
         self.rebuild = ''       # the id of the Rebuild that runs, or ran last
         self.stands = {}        # {its id: {'state': reading | asking | done | failed, 'text', 'folder'}}, the last few
-        self.saves = {}         # what a design looked like when it was last saved: {file id or read folder: its stamp}
+        self.saves = {}         # what a design looked like when it was last saved or read: {file id or read folder: its stamp}
         self.httpd = None
 
     # ---- in any thread ----
@@ -71,7 +71,7 @@ class Door(object):
         self.tell('reading', text)
 
     def saved(self, keys, stamp):
-        """A design was saved in Fusion; keys: what an editor may know it by."""
+        """A design was saved in Fusion, or read by SR Drawing (that can be newer); keys: what an editor may know it by."""
         saves = dict(self.saves)
         for key in keys:
             if key:

@@ -10,7 +10,7 @@ Updated: 2026-12-24 -- Claude Code: PR 375 is open; the vault's call is built (I
 
 ## Active Blocker
 - Status: BLOCKED
-- Detail: goes in after the Rebuild pull request; the work Fusion try needs step 0297 on the test server and the Fusion lock.
+- Detail: goes in after the Rebuild pull request (377, already merged into this branch) and the release freeze; the work Fusion try needs step 0297 on the test server and the Fusion lock.
 
 ## Next Single Step
 - [NEXT] Try it in work Fusion with a new design: an older version opened by script, a save right after a save (does Fusion's newest-version number lag?), the close prompt, Save As. Then merge.

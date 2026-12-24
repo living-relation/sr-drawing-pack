@@ -19,6 +19,7 @@
     "Rule 54 (ADR-160): the count goes first, '2X R5.0 INSIDE', as on every other callout here",
     "Rule 86a (ADR-268): no DXF is made from the unfolded blank; the cut file is only Fusion's own export",
     "Rule 50a (ADR-281): no list of tight holes; a hole whose callout has a tolerance of its own is one. A metric weld size and root gap print as the engineer typed them",
+    "Rule 49 (ADR-302): a note or note flag the engineer puts on a 3D view of a part or weldment by hand stays, with a line in Checks; handbuilt-cad refuses it",
     "Rule 80 (ADR-274): when nobody can tell which side Fusion's flat pattern shows, the editor asks the engineer and a save waits for the answer, which may be that it is not confirmed; handbuilt-cad warns and takes flat_side"
   ]
 }
