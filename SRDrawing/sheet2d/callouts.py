@@ -10,6 +10,7 @@ Square, Circular, Top, Bottom, Left, Right, Reverse direction, Ignore
 multiple instances, and Insert magnetic line(s) (not offered for Circular).
 """
 import math
+from collections import Counter
 
 from .canvas import BALLOON_R
 
@@ -20,7 +21,7 @@ PAD = BALLOON_R + 2.5
 
 
 def rollup_components(components):
-    """(rows, targets). One BOM row per part. qty is how many times it appears.
+    """(rows, targets). One BOM row per part number (`identity`). qty is how many times it appears.
 
     Part number and description are copied from the records. A missing part
     number stays blank. A missing description uses the component name when
@@ -33,7 +34,7 @@ def rollup_components(components):
     groups = []
     index = {}
     for rec in components or []:
-        ident = _identity(rec)
+        ident = identity(rec)
         if ident is None:
             ident = 'row:%d' % len(groups)
         if ident not in index:
@@ -51,6 +52,7 @@ def rollup_components(components):
                 'thumbnail': rec.get('thumbnail'),
                 'mat_default': _text(rec, 'mat_default'),
                 'names': [],
+                'boxes': [],
                 'tips': [],
             })
         group = groups[index[ident]]
@@ -58,6 +60,7 @@ def rollup_components(components):
         for own in rec.get('names') or [_text(rec, 'component_name', 'name')]:
             if own and own not in group['names']:
                 group['names'].append(own)
+        group['boxes'] += rec.get('boxes') or []
         group['qty'] += _qty(rec)
         if rec.get('shown', True):
             group['shown'] = True
@@ -72,8 +75,11 @@ def rollup_components(components):
         group['tips'].extend(_tips(rec))
     rows = []
     targets = {}
+    times = Counter(n for group in groups for n in group['names'])
     for i, group in enumerate(groups, 1):
         tips = group.pop('tips')
+        if not group['boxes'] or max(times[n] for n in group['names'] or ['']) < 2:
+            del group['boxes']      # only for a description on more than one row: where each of its parts sits
         group['item'] = i
         if group['qty'] == int(group['qty']):
             group['qty'] = int(group['qty'])
@@ -413,10 +419,14 @@ def balloon_counts(placed, radius):
     return out
 
 
-def _identity(rec):
-    pn = _text(rec, 'part_number', 'pn')
-    if pn:
-        return 'pn:' + pn
+def identity(rec):
+    """What makes two components one part (Daniel 2026-12-24: "every fastener has the same name you have to look at just
+    part numbers mainly", ADR-292): the part number, else the maker's number. What Fusion calls the component counts only
+    for a part with neither, and what Fusion fills in by itself is no number."""
+    from .bomlink import numberless
+    for kind, value in (('pn:', _text(rec, 'part_number', 'pn')), ('mfr:', _text(rec, 'mfr_pn', 'mfr'))):
+        if not numberless(value, ''):
+            return kind + value
     name = _text(rec, 'name', 'component_name')
     if name:
         return 'name:' + name
