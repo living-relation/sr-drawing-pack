@@ -5126,3 +5126,20 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Not known yet: whether Fusion keeps an end zero in the typed text, and whether its precision preference changes that text. To be looked at in work Fusion before the release.
 - Tests: `tests/test_typed_sizes.py`, `tests/test_part_dimensions.py`, `tests/test_dimension_text.py`, `tests/addins/srexport/test_sidecar.py`.
 - Reopen if: Fusion's typed text turns out to follow a setting of the person who opens the file.
+
+## ADR-302: Sizes go only where the feature is parallel to the screen, and drawing practice is looked up first (2026-12-24, Daniel; follows handbuilt-cad e80420183fc2, rules 49 and 110; changes ADR-135, adds to ADR-206, ADR-263)
+- Context: Daniel: "Dimensions are only ever placed on normal to screen views. Never 3D or angled views." Smart dimension still put a length along a model axis, a diameter or a hole callout on an
+  isometric, trimetric or exploded view.
+- Decision:
+  - No size, hole callout or hole table goes on a view that looks along no model axis, or on a detail of one, by the program or by hand. The editor says which kind of view to use. A section
+    is no such view, whichever way it is cut: it looks straight at its own cut.
+  - An older drawing keeps such a size, with a line in Checks. Its text can still be moved.
+  - handbuilt-cad also refuses notes, note leaders and note flags there on a part or weldment. The program puts none there. One the engineer puts there by hand stays, with a line in Checks:
+    handbuilt-cad has nobody placing notes by hand. Balloons on assembly 3D views stay.
+  - Checks lists an angle whose sides run into its view, because the view then shows another angle than the model has. It asks the model's own edges and faces; a face seen on its edge shows
+    its own slope and is fine.
+  - How a drawing shows, sizes or notes something is looked up online before it is built, with the links in the PR.
+- Read for this: https://web.mae.ufl.edu/designlab/Lab%20Assignments/EML2322L%20Dimensioning%20Rules.pdf (rule 6: a size goes where the feature shows its true shape).
+- Not yet: an automatic callout on a rim that no view looks straight into (ADR-285) goes with the auxiliary view (rule 21c), the next pieces from the same handbuilt-cad change.
+- Tests: `tests/test_no_sizes_on_3d_views.py`.
+- Reopen if: handbuilt-cad's rule 49 says something else about notes an engineer places by hand.
