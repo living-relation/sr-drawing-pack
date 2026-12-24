@@ -29,6 +29,19 @@ def test_the_same_list_has_no_difference():
 
 
 def test_it_lists_parts_with_no_description():
-    records = [{'name': 'BRACKET', 'description': ' '}, {'name': 'PLATE', 'description': 'Base plate'}]
+    records = [{'id': 'a', 'name': 'BRACKET'}, {'id': 'b', 'name': 'PLATE'}]
     rows = [_row('BRACKET', pn='PRT-0102', desc='BRACKET'), _row('PLATE', pn='PRT-0101', desc='Base plate')]
-    assert _script().no_description(records, rows) == [('PRT-0102', 'BRACKET')]
+    assert _script().no_description(records, rows, {'a': '', 'b': 'Base plate'}) == [('PRT-0102', 'BRACKET')]
+
+
+def test_it_counts_blank_descriptions_made_and_bought_apart():
+    script = _script()
+    raw = script.raw_descriptions([{'id': 'p', 'description': 'Base plate', 'children': [{'id': 'm', 'description': ' '}]}])
+    assert raw == {'p': 'Base plate', 'm': ''}
+    records = [{'id': 'f', 'name': 'FRAME', 'is_root': True, 'has_children': True},
+               {'id': 'b', 'name': 'PRT-0102 BRACKET', 'part_number': 'PRT-0102'},       # the file name does not count
+               {'id': 'p', 'name': 'PLATE', 'part_number': 'PRT-0101'},
+               {'id': 'm', 'name': 'Motor', 'part_number': 'SGMXJ-08AWA6CA4', 'description': 'borrowed'},
+               {'id': 's', 'name': 'Screw', 'fastener_pn': 'SHCS-M4x12-SS'},
+               {'id': 'h', 'name': 'SHCS_M4x0.7x14_A2-70_SS'}]
+    assert script.blank_counts(records, raw) == {'made': [2, 1], 'bought': [1, 1]}

@@ -47,11 +47,36 @@ def rows_of_sr_drawing(rows):
              'desc': r.get('description') or '', 'mat': r.get('material') or ''} for r in rows]
 
 
-def no_description(records, drawing):
+def raw_descriptions(tree):
+    """{component id: Fusion's Description property as it stands}. SR BOM's read has it; SR Drawing's records may borrow
+    the text of a component that only holds the part."""
+    out = {}
+    for node in tree:
+        out[node['id']] = (node.get('description') or '').strip()
+        out.update(raw_descriptions(node.get('children') or []))
+    return out
+
+
+def no_description(records, drawing, raw):
     """The rows whose part has no description in Fusion, with what DESCRIPTION shows instead: [(part number, shown)]. The
     file name, the part number and the description are three separate properties (Daniel 2026-12-24)."""
-    blank = {(r.get('fusion_name') or r.get('name') or '').strip() for r in records if not (r.get('description') or '').strip()}
+    blank = {(r.get('fusion_name') or r.get('name') or '').strip() for r in records if not raw.get(r['id'], '')}
     return [(r['pn'] or r['mfr'] or 'no part number', r['desc']) for r in drawing if r['name'] in blank]
+
+
+def blank_counts(records, raw):
+    """{'made': [parts, blank], 'bought': [parts, blank]} by Fusion's own Description property alone, also when the file
+    name holds a description. The design itself, SR Fasteners and hardware named by type, size and material are left out."""
+    from srdp_lifecycle import hardware
+    from srdp_lifecycle.part_numbers import classify, with_name_fields
+    out = {'made': [0, 0], 'bought': [0, 0]}
+    for rec in with_name_fields(records):
+        if rec.get('is_root') or rec.get('fastener_pn') or hardware.read_name(rec.get('name') or ''):
+            continue
+        count = out['bought' if classify(rec)['source'] == 'bought' else 'made']
+        count[0] += 1
+        count[1] += not raw.get(rec['id'], '')
+    return out
 
 
 def run(_context):
@@ -79,13 +104,15 @@ def run(_context):
     flow.write_work(work, {'records': records, 'checks': [], 'step': None, 'bom_json': None, 'f3d': None})
     drawing = rows_of_sr_drawing(generate_sheet.model_bom_rows(work))
     lines = compare(rows_of_sr_bom(styles['parts']), drawing)
-    blank = no_description(records, drawing)
+    raw = raw_descriptions(tree)
+    blank = no_description([r for r in records if not r.get('is_root')], drawing, raw)
     lines += ['no description in Fusion: %s shows "%s"' % row for row in blank]
     counts = {style: len(rows) for style, rows in styles.items()}
-    head = ('%s: SR BOM rows %s; SR Drawing rows %d; differences %d; no description %d'
-            % (name, counts, len(drawing), len(lines) - len(blank), len(blank)))
+    head = ('%s: SR BOM rows %s; SR Drawing rows %d; differences %d; no description %d; parts and blanks %s'
+            % (name, counts, len(drawing), len(lines) - len(blank), len(blank), blank_counts(records, raw)))
     with open(os.path.join(out, name + '.compare.json'), 'w', encoding='utf-8') as f:
-        json.dump({'sr_bom': styles, 'sr_drawing': drawing, 'tree': tree, 'records': records, 'differences': lines}, f,
+        json.dump({'sr_bom': styles, 'sr_drawing': drawing, 'tree': tree, 'records': records, 'differences': lines,
+                   'blank_descriptions': blank_counts(records, raw)}, f,
                   indent=1, default=str)
     with open(os.path.join(out, name + '.compare.txt'), 'w', encoding='utf-8') as f:
         f.write('\n'.join([head] + lines) + '\n')
