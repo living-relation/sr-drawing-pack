@@ -11,6 +11,7 @@ Never sleeps or polls. Fusion units are centimetres; the file keeps them.
 """
 import json
 import os
+import sys
 import time
 
 
@@ -382,28 +383,6 @@ def sheet_metal_facts(design):
             'flat': _flat_facts(flat, t) if flat else None}
 
 
-def _tap_drills():
-    """A function (type, designation, class) -> tap drill mm or None, from Fusion's own thread tables, read by the bundled
-    SR Export (ADR-138). They are opened once, at the first tapped hole."""
-    found = {}
-
-    def drill(info):
-        if 'tables' not in found:
-            import sys
-            from lifecycle_fusion import bundled_srexport
-            folder = bundled_srexport(os.path.dirname(os.path.abspath(__file__)))
-            if folder and folder not in sys.path:
-                sys.path.insert(0, folder)
-            import sidecar_core
-            import sidecar_ops
-            found.update(tables=sidecar_ops.thread_tables(), look=sidecar_core.lookup_tap_drill)
-        if info.isTapered:
-            size = info.taperTapDrillDiameter
-            return round(float(size) * 10.0, 4) if size else None
-        return found['look'](found['tables'], info.threadType, info.threadDesignation, info.threadClass)['diameter_mm']
-    return drill
-
-
 def _bore(face):
     """(end, end, radius) of a cylindrical face, cm in its component, or None for any other face."""
     g = face.geometry
@@ -455,7 +434,7 @@ def _suppressed(feature):
     return bool(getattr(feature, 'isSuppressed', False))
 
 
-def _component_taps(comp, drill):
+def _component_taps(comp):
     """({component id: [tapped hole]}, how many tapped holes could not be read) for the features of one component. A hole
     can cut a body of another component, so each goes to the component its face is on."""
     taps, missed = {}, 0
@@ -480,7 +459,7 @@ def _component_taps(comp, drill):
             start, end, known = _started(bore, thread)
             add(face.body.parentComponent.id, {
                 'a': start, 'b': end, 'starts': known, 'r': bore[2], 'major': float(info.majorDiameter),
-                'designation': str(info.threadDesignation), 'class': str(info.threadClass or ''), 'drill': drill(info),
+                'designation': str(info.threadDesignation), 'class': str(info.threadClass or ''),
                 'length': None if thread.isFullLength else float(thread.threadLength.value)})
         missed += not bores and not thread.isModeled      # a cut thread is in the STEP itself
     return taps, missed + _repeated(fs, taps, add)
@@ -524,9 +503,9 @@ def tapped_holes(design):
     comps = {root.id: root}
     for occ in occs:
         comps.setdefault(occ.component.id, occ.component)
-    drill, taps, missed = _tap_drills(), {}, 0
+    taps, missed = {}, 0
     for comp in comps.values():
-        got, lost = _component_taps(comp, drill)
+        got, lost = _component_taps(comp)
         missed += lost
         for cid, rows in got.items():
             taps.setdefault(cid, []).extend(rows)
@@ -538,9 +517,25 @@ def tapped_holes(design):
             placed += [_moved(t, matrix) for t in rows]
     out = [{'a': [round(v * 10.0, 5) for v in t['a']], 'b': [round(v * 10.0, 5) for v in t['b']],
             'dia': round(t['r'] * 20.0, 5), 'major': round(t['major'] * 10.0, 5), 'designation': t['designation'],
-            'class': t['class'], 'length': None if t['length'] is None else round(t['length'] * 10.0, 5), 'drill': t['drill'],
+            'class': t['class'], 'length': None if t['length'] is None else round(t['length'] * 10.0, 5),
             **({'starts': 'a'} if t.get('starts') else {})} for t in placed]
     return {'holes': out, 'missed': missed}
+
+
+def typed_sizes(design):
+    """The sizes typed in a part's model with their decimals (ADR-295), read by SR Export's own code. An assembly has none."""
+    root = design.rootComponent
+    comps = {c.id: c for c in [root] + [occ.component for occ in _items(root.allOccurrences)]}
+    if sum(1 for c in comps.values() if c.bRepBodies.count) > 1:
+        return []
+    from lifecycle_fusion import bundled_srexport
+    folder = bundled_srexport(os.path.dirname(os.path.abspath(__file__)))
+    if not folder:
+        raise RuntimeError('SR Export is missing from this SR Tools package')
+    if folder not in sys.path:
+        sys.path.insert(0, folder)
+    import sidecar_ops
+    return sidecar_ops.typed_sizes(design, list(comps.values()))
 
 
 def list_step(out_dir):
@@ -591,6 +586,10 @@ def list_step(out_dir):
         data['tapped'] = tapped_holes(design)
     except Exception as error:  # noqa: BLE001 - the holes then print as drilled, and the checks say so
         data['tapped_error'] = '%s: %s' % (type(error).__name__, error)
+    try:
+        data['typed_sizes'] = typed_sizes(design)
+    except Exception as error:  # noqa: BLE001 - sizes then print the model's own decimals, and the checks say so
+        data['typed_error'] = '%s: %s' % (type(error).__name__, error)
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, 'occurrences.json'), 'w', encoding='utf-8') as handle:
         json.dump(data, handle)

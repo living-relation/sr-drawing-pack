@@ -255,13 +255,23 @@ class Session(object):
         return True
 
     def _refresh_tapped(self):
-        """The tapped holes of the Fusion read beside this drawing (ADR-172). The callouts follow with Update views."""
+        """The tapped holes and the typed decimals of the Fusion read beside this drawing (ADR-172, ADR-295). The callouts' threads
+        follow with Update views."""
         from sheet2d.drawingfile import as_saved
         if not self.model_read or not self._own_read():
             return
         with open(os.path.join(self.model_read, 'occurrences.json'), encoding='utf-8') as handle:
-            found = json.load(handle).get('tapped')
-        props = self.doc.setdefault('properties', {})
+            read = json.load(handle)
+        found, props = read.get('tapped'), self.doc.setdefault('properties', {})
+        if read.get('typed_sizes') is not None:         # the decimals typed in Fusion (ADR-295)
+            from sheet2d.units import typed_rows
+            typed = typed_rows(read['typed_sizes'])
+            if as_saved(typed) != as_saved(props.get('typed_sizes') or []):
+                props['typed_sizes'] = typed
+                ways = {(r[0], r[1], r[2]) for r in typed if r[3] == 'dia'}
+                if len({size for size, _unit, _n in ways}) < len(ways):     # holes of one size typed two ways: their own callouts
+                    self.source.pop('model_sha256', None)
+                self.dirty = True
         if found is None or as_saved(props.get('tapped') or []) == as_saved(found['holes']):
             return
         props['tapped'] = found['holes']

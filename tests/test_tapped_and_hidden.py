@@ -77,20 +77,15 @@ def _design(comp, occs=()):
     return NS(rootComponent=NS(id=comp.id, features=comp.features, allOccurrences=_Coll(occs)))
 
 
-@pytest.fixture
-def drill(monkeypatch):
-    monkeypatch.setattr(fusion_read, '_tap_drills', lambda: lambda info: 5.0)
-
-
-def test_a_counterbored_tapped_hole_is_read_once_from_its_smallest_bore(drill):
+def test_a_counterbored_tapped_hole_is_read_once_from_its_smallest_bore():
     comp = _comp()
     _tapped(comp, 'Hole1', [_bore(comp, 1, 1, 1.5, 2, 0.5), _bore(comp, 1, 1, 0, 1.5, 0.25)], length=1.0)
     got = fusion_read.tapped_holes(_design(comp))
     assert got == {'missed': 0, 'holes': [{'a': [10, 10, 0], 'b': [10, 10, 15], 'dia': 5.0, 'major': 6.0, 'length': 10.0,
-                                          'designation': 'M6x1', 'class': '6H', 'drill': 5.0}]}
+                                          'designation': 'M6x1', 'class': '6H'}]}
 
 
-def test_patterns_and_mirrors_repeat_the_thread_and_outside_threads_are_left_out(drill):
+def test_patterns_and_mirrors_repeat_the_thread_and_outside_threads_are_left_out():
     """Seen live in Fusion 2707.1.38: a repeat keeps the bore's size but no thread, and cannot name its source."""
     comp = _comp()
     r = 0.251775
@@ -103,7 +98,7 @@ def test_patterns_and_mirrors_repeat_the_thread_and_outside_threads_are_left_out
     assert sorted((h['a'][0], h['a'][1]) for h in got['holes']) == [(10, 10), (10, 50), (30, 10)] and not got['missed']
 
 
-def test_a_repeat_that_fits_two_threads_is_not_guessed(drill):
+def test_a_repeat_that_fits_two_threads_is_not_guessed():
     comp = _comp()
     _tapped(comp, 'Hole1', [_bore(comp, 1, 1, 0, 2, 0.25)], length=1.0)
     _tapped(comp, 'Hole2', [_bore(comp, 2, 1, 0, 3, 0.25)], length=1.5)
@@ -114,7 +109,7 @@ def test_a_repeat_that_fits_two_threads_is_not_guessed(drill):
     assert [(h['a'][:2], h['length']) for h in got['holes']][2:] == [([10, 50], 10.0)]
 
 
-def test_a_thread_put_on_a_plain_bore_says_which_end_it_starts_at(drill):
+def test_a_thread_put_on_a_plain_bore_says_which_end_it_starts_at():
     """Work Fusion, 2026-12-23: two 8 mm threads from opposite faces shared one note (ADR-245). High end: 0, low end: 1."""
     comp = _comp()
 
@@ -131,7 +126,7 @@ def test_a_thread_put_on_a_plain_bore_says_which_end_it_starts_at(drill):
     assert [(h['a'][2], h['b'][2], h.get('starts')) for h in got] == [(20, 0, 'a'), (0, 20, 'a'), (0, 20, None), (0, 20, None)]
 
 
-def test_a_placed_part_gives_its_holes_in_the_assembly_and_a_lost_bore_is_counted(drill):
+def test_a_placed_part_gives_its_holes_in_the_assembly_and_a_lost_bore_is_counted():
     part, top = _comp('part'), _comp('top')
     _tapped(part, 'Hole1', [_bore(part, 1, 1, 0, 2, 0.25)])
     _tapped(part, 'Gone', [])
@@ -142,7 +137,7 @@ def test_a_placed_part_gives_its_holes_in_the_assembly_and_a_lost_bore_is_counte
 
 def _tap(x, y, z0, z1, **kw):
     return dict({'a': [x, y, z0], 'b': [x, y, z1], 'dia': 5.0, 'major': 6.0, 'length': None, 'designation': 'M6x1',
-                 'class': '6H', 'drill': 5.0}, **kw)
+                 'class': '6H'}, **kw)
 
 
 def _hole(x, y, z0, z1, through=True, dia=5.0):
@@ -167,14 +162,13 @@ def test_only_the_hole_fusion_taps_gets_the_thread():
 
 
 @pytest.mark.parametrize('hole, tap, units, want', [
-    (_hole(0, 0, 0, 20), {}, 'mm', ['M6x1 - 6H THRU', '⌀5.0 THRU']),
     (_hole(0, 0, 0, 20), {'length': 12.0}, 'mm', ['M6x1 - 6H ↧ 12.0', '⌀5.0 THRU']),
-    (_hole(0, 0, 0, 20), {'drill': None}, 'mm', ['M6x1 - 6H THRU']),
-    (_hole(0, 0, 0, 20, through=False), {'length': 12.0, 'drill': None}, 'mm', ['M6x1 - 6H ↧ 12.0', '⌀5.0 ↧ 20.0']),
-    (_hole(0, 0, 0, 20), {'designation': '1/4-20 UNC', 'class': '2B', 'drill': 5.1054}, 'in',
-     ['1/4-20 UNC-2B THRU', '⌀.201 THRU']),
-    (_hole(0, 0, 0, 20), {'designation': '1/8-27 NPT', 'class': '', 'drill': None}, 'in', ['1/8-27 NPT THRU'])])
-def test_the_callout_is_fusions_thread_then_the_tap_drill(hole, tap, units, want):
+    (_hole(0, 0, 0, 20), {}, 'mm', ['M6x1 - 6H THRU']),
+    (_hole(0, 0, 0, 20, through=False), {'length': 12.0}, 'mm', ['M6x1 - 6H ↧ 12.0', '⌀5.0 ↧ 20.0']),
+    (_hole(0, 0, 0, 20), {'designation': '1/4-20 UNC', 'class': '2B'}, 'in',
+     ['1/4-20 UNC-2B THRU']),
+    (_hole(0, 0, 0, 20), {'designation': '1/8-27 NPT', 'class': ''}, 'in', ['1/8-27 NPT THRU'])])
+def test_the_callout_is_fusions_thread_and_the_bore_only_when_it_is_deeper(hole, tap, units, want):
     rec = with_threads(_features(hole), {'tapped': [_tap(0, 0, 0, 20, **tap)]})['holes'][0]
     assert hole_note(rec, units) == want
     assert hole_note(rec, units, 4)[0] == '4X ' + want[0]
@@ -228,7 +222,7 @@ def test_a_new_part_drawing_calls_out_the_thread_and_keeps_it_when_saved(tmp_pat
         'tapped': {'missed': 0, 'holes': [_tap(10, 20, 8, 20, length=10.0), _tap(30, 20, 8, 20, length=10.0)]}}))
     write_work(str(tmp_path), {'step': step, 'records': [{'name': 'Plate', 'has_children': False}], 'render_mode': 'Quick Look'})
     doc = DrawingDocument.from_dict(generate_sheet.build_drawing(str(tmp_path))).to_dict()
-    notes = sorted(' / '.join(hole_callout_lines(e, None, doc['properties'])) for sh in doc['sheets']
+    notes = sorted(' / '.join(hole_callout_lines(e, doc['properties'])) for sh in doc['sheets']
                    for e in sh['elements'] if e.get('type') == 'hole')
     assert notes == ['2X M6x1 - 6H ↧ 10.0 / ⌀5.0 ↧ 12.0', '⌀5.0 THRU']
     assert len(doc['properties']['tapped']) == 2                # travels with the drawing
@@ -346,7 +340,7 @@ def test_a_rounded_corner_on_a_slant_is_listed_until_something_gives_its_radius(
     assert not partdims.warnings(doc)
 
 
-def test_fusions_hole_says_which_end_it_starts_from(drill):
+def test_fusions_hole_says_which_end_it_starts_from():
     """ADR-243: a repeat keeps its thread but not its side, and a thread put on a plain bore has none."""
     comp = _comp()
     _tapped(comp, 'Down', [_bore(comp, 1, 1, 0, 2, 0.25)], length=0.8).direction = _pt(0, 0, -1)
@@ -403,5 +397,5 @@ def test_cut_threads_that_measure_a_hair_apart_share_one_note():
                        hole(30, 4.11, 0.7, through=False)]}
     seen = holes_in_view(feats, ((0, 0, 1), (1, 0, 0), (0, 1, 0)))
     found, count = match_hole(seen, 10, 0, 3.332 / 2)
-    assert count == 3 and hole_note(found['rec'], 'mm', count) == ['3X M4x0.7 - 6H THRU']
+    assert count == 3 and hole_note(found['rec'], 'mm', count) == ['3X THREAD ⌀4.1 X 0.7 PITCH THRU']
     assert match_hole(seen, 30, 0, 3.332 / 2)[1] == 1
