@@ -323,11 +323,11 @@ def _coll(items):
     return NS(count=len(items), item=lambda i: items[i])
 
 
-def _flat(outer, cutouts, bends):
-    face = NS(evaluator=NS(getNormalAtPoint=lambda _p0: (True, _p(0, 0, 1))), pointOnFace=None,
+def _flat(outer, cutouts, bends, area=1.0, body=None):
+    face = NS(area=area, evaluator=NS(getNormalAtPoint=lambda _p0: (True, _p(0, 0, 1))), pointOnFace=None,
               geometry=NS(uDirection=_p(1, 0, 0), origin=_p(0, 0, 0)),
               loops=_coll([NS(isOuter=i == 0, edges=_coll(es)) for i, es in enumerate([outer] + cutouts)]))
-    return NS(topFace=face, bendLinesBody=NS(edges=_coll(bends)),
+    return NS(topFace=face, flatBody=body or NS(volume=.15 * area), bendLinesBody=NS(edges=_coll(bends)),
               getBendInfo=lambda _e: (True, True, math.pi / 2))
 
 
@@ -340,10 +340,63 @@ def test_flat_pattern_read_is_millimetres_in_the_sheets_plane():
     square = [_line((0, 0, 0), (10, 0, 0)), _line((10, 0, 0), (10, 5, 0)), _line((10, 5, 0), (0, 5, 0)),
               _line((0, 5, 0), (0, 0, 0))]
     flat = F._flat_facts(_flat(square, [[_arc((3, 2, 0), .5, 0, 2 * math.pi, 'Circle3D')]], [
-        _line((5, 0, 0), (5, 5, 0)), _line((5, 5, -.15), (5, 0, -.15))]))      # Fusion has the line on both faces
+        _line((5, 0, 0), (5, 5, 0)), _line((5, 5, -.15), (5, 0, -.15))]), .15)      # Fusion has the line on both faces
     assert flat['loops'][0]['outer'] and flat['loops'][0]['edges'][0] == {'kind': 'line', 'a': [0, 0], 'b': [100, 0]}
     assert flat['loops'][1]['edges'] == [{'kind': 'circle', 'c': [30, 20], 'r': 5.0}]
     assert flat['bends'] == [{'p0': [50, 0], 'p1': [50, 50], 'up': True, 'angle': 90.0}]
+
+
+class _Solid:
+    """A flat body cut by a sheet-parallel plane: at(depth cm) gives the outlines there, one list of edges each."""
+    def __init__(self, at, levels, volume):
+        self.at, self.volume = at, volume
+        self.edges = _coll([_line((0, 0, -d), (1, 0, -d)) for d in levels])
+
+
+def _box(x0, y0, x1, y1):
+    p = [(x0, y0, 0), (x1, y0, 0), (x1, y1, 0), (x0, y1, 0)]
+    return [_line(a, b) for a, b in zip(p, p[1:] + p[:1])]
+
+
+def _ring(x, y, r):
+    return [_arc((x, y, 0), r, 0, 2 * math.pi, 'Circle3D')]
+
+
+def _read_flat(monkeypatch, at, levels, t=.2):
+    """_flat_facts on a body whose top face is what at(0) gives."""
+    import sys
+    import fusion_read as F
+    core = NS(Point3D=NS(create=_p), Vector3D=NS(create=_p), Plane=NS(create=lambda o, n: o))
+    solid = _Solid(at, levels, 0.123)
+    manager = NS(planeIntersection=lambda body, o: NS(edges=_coll([e for lp in reversed(body.at(-o.z)) for e in lp])))
+    fusion = NS(TemporaryBRepManager=NS(get=lambda: manager))
+    for name, mod in (('adsk', NS(core=core, fusion=fusion)), ('adsk.core', core), ('adsk.fusion', fusion)):
+        monkeypatch.setitem(sys.modules, name, mod)
+    top = at(0.0)
+    return F._flat_facts(_flat(top[0], top[1:], [], body=solid), t)
+
+
+def test_a_chamfered_edge_does_not_make_the_blank_smaller(monkeypatch):
+    """The blank printed 106.02 for 106.52: the top face lies inside a chamfer on both faces (work Fusion, 2026-12-24; ADR-278)."""
+    def at(d):
+        cut = max(0.0, .05 - d, d - .15)
+        return [_box(cut, 0, 10.652, 5), _ring(3, 2, .25)]
+    flat = _read_flat(monkeypatch, at, (.05, .15))
+    _bends, blank = SM.placed_flat(flat)
+    assert (blank['w'], blank['h']) == (pytest.approx(106.52), pytest.approx(50.0)) and [h['d'] for h in blank['holes']] == [5.0]
+
+
+def test_a_countersink_is_cut_at_its_small_end_and_a_pocket_is_no_cutout(monkeypatch):
+    def at(d):
+        return ([_box(0, 0, 10, 5), _ring(3, 2, .25 + max(0.0, .1 - d)), _ring(7, 2, .25 + max(0.0, d - .1))]
+                + ([_box(4, 3, 6, 4)] if d < .1 else []))
+    blank = SM.placed_flat(_read_flat(monkeypatch, at, (.1,)))[1]
+    assert [h['d'] for h in blank['holes']] == [5.0, 5.0] and not blank['openings'] and not blank['slots']
+
+
+def test_edges_cut_back_past_each_other_are_not_guessed(monkeypatch):
+    with pytest.raises(ValueError, match='cannot be read'):
+        _read_flat(monkeypatch, lambda d: [_box(.05 if d < .1 else 0, 0, 10 if d < .1 else 9.95, 5)], (.1,))
 
 
 @pytest.mark.parametrize('a0, a1', [(0.2, 1.5), (3.0, 4.0), (1.5, 0.2), (-2.0, 1.0)])
