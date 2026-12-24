@@ -1,8 +1,7 @@
 # BACKLOG (append-only queue; newest at the bottom)
 
 ## Open questions
-- **N8 Where a made part's finish is written:** a finish change (anodize, powder coat, plating) needs a new rev letter (ADR-153), but a part Spark makes has no place for its finish: Fusion has no finish property SR Tools reads, the title block has only MATERIAL, and the BOM's MATERIAL / FINISH shows only the material. Today it is a loose note on the drawing, so nobody is told when it changes. (A fastener's finish is in its part number.)
-  a) ⭐ A Finish box beside Material in SR Drawing's part number, description and material window in Fusion, kept in the model, printed after the material on the title block (HB's template first) and in the BOM. b) Leave it as a note; the engineer remembers the new letter. c) In the name of the Fusion material, for example "6061-T6, anodized".
+None open.
 
 ## Queue
 
@@ -359,7 +358,7 @@
 - 2026-12-24 (Next, tenth look in work Fusion and a check of the older drawings): slanted holes (ADR-285) and rounding (ADR-282) are built. Left: a slanted hole's place and angle have no size, and a step in a face that is not square to the hole asks for a note. The strut PRT-0352 needs Update views and a new save. Not tried yet in SR Drawing's own window: the first download, typing right after a click, the taskbar icon.
 - 2026-12-24 (go-live thread): Slanted hole views (VIEW A, ADR-286, and the "model changed" line after Undo of Update views) are built and were checked in work Fusion, then taken out of the integration branch by a revert until handbuilt-cad's final rule 21c (sizes only in a view square to the hole, never on an oval). To bring them back: revert that revert ("Take the slanted hole views back out"). Kept branch: living-relation/slant-views-1224.
 - 2026-12-24 (go-live thread): Flat pattern hole callouts (ADR-287, rule 81) are built on living-relation/flat-hole-words-1224, held for handbuilt-cad's final rule 81 (a bent part's holes are sized on the flat pattern only).
-- 2026-12-24 (Next, ADR-298): material, finish, a BOM part number or a quantity that differs from the last released version needs a new full letter: New rev allowed though the shape is the same, a decimal refused, Checks says what changed, the finish goes into the hand-over record, and New rev offers the vault's next letter. The vault side is built and switched off.
+- 2026-12-24 (Next, ADR-298): material, finish, a BOM part number or a quantity that differs from the last released version needs a new full letter: New rev allowed though the shape is the same, a decimal refused, Checks says what changed (a made part's finish stays a note on the drawing, so New rev asks the engineer about it), and New rev offers the vault's next letter. The vault side is built and switched off.
 - 2026-12-24 (ADR-298): the views exploded from the model are planned again after a Rebuild as a step of their own to undo. One step would be better.
 - 2026-12-24 (ADR-298): a part added in the middle of the assembly gets the next free item number and stands in the middle of the BOM table (1, 6, 2, 3). Look whether it should stand last.
 - 2026-12-24 (Next, BOM thread, Daniel): one BOM maker: SR BOM's reader and writer become the shared one and SR Drawing uses them by itself, after a compare on real assemblies (`dev/srbom/compare_bom_makers.py`).

@@ -2663,6 +2663,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     That check lives in the vault (IAP sparkCAD), not in this repo.
 - Rejected: the marker tool always on (Daniel: letter revs only); a one-shot tool that closes after the first
   marker (Daniel: on and off as many times as needed).
+- Added 2026-12-24 (Daniel's answer to N8): "Finish as a note in the drawing". A made part's finish has no box in the title block and no field in the vault's record. A finish change still takes a full letter, and the engineer says so.
 - Supersedes: none. Narrows ADR-148's "Markers can be dragged and deleted" to drag any time, delete during a letter rev.
 - Tests: `tests/test_rev_marks.py` (`test_markers_change_only_while_a_letter_rev_is_open`).
 
