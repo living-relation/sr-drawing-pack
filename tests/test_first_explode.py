@@ -224,5 +224,5 @@ def test_the_wish_for_the_first_exploded_view_survives_the_next_command():
     from sheet2d.commands import execute
     doc = execute(None, 'add_sheet', {'id': 's1'})['document']
     doc['properties'][WANTED] = True
-    assert generate_sheet.sign_drawn(doc, today='2026-12-22', initials='DG')['properties'].get(WANTED) is True
+    assert generate_sheet.sign_drawn(doc, initials='DG')['properties'].get(WANTED) is True
     assert execute(doc, 'set_title', {'field': 'title', 'value': 'FRAME'})['document']['properties'].get(WANTED) is True

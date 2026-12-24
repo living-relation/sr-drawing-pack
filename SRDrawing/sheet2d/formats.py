@@ -104,7 +104,7 @@ def default_template(size='B', continuation=False):
         box('units', x0 + 26 * scale, y0 + 8 * scale, 20 * scale, block_h - 42 * scale, 'units', 'UNITS'),
         box('size', x0 + 46 * scale, y0 + 8 * scale, 20 * scale, block_h - 42 * scale, 'size', 'SIZE'),
         box('sheet', x0 + 66 * scale, y0 + 8 * scale, 26 * scale, block_h - 42 * scale, 'sheet', 'SHEET'),
-        # Initials, initials (stamped at release), the day it was drawn (Daniel 2026-12-22, 2026-12-24, ADR-209, ADR-289).
+        # Initials; then, stamped at approval, the approver's initials and the approval date (Daniel 2026-12-24, ADR-289, ADR-306).
         box('drawn', x0 + 92 * scale, y0 + 8 * scale, 25 * scale, block_h - 42 * scale, 'drawn', 'DRAWN BY'),
         box('approved', x0 + 117 * scale, y0 + 8 * scale, 34 * scale, block_h - 42 * scale, 'approved', 'APPROVED BY'),
         box('date', x0 + 151 * scale, y0 + 8 * scale, block_w - 151 * scale, block_h - 42 * scale, 'date', 'DATE'),
@@ -202,7 +202,7 @@ def field_text(field, info, sheet_no=1, n_sheets=1, static=''):
     if field == 'logo':
         return static or COMPANY_NAME       # the owner's name (with_owner); the drawing code skips it beside a picture
     if field == 'date':
-        return str(info.get('date') or info.get('drawn_date') or '')
+        return str(info.get('approved_date') or '')      # blank until approval; no drawn date anywhere (ADR-306)
     if field in ('drawn', 'approved'):
         return str(info.get(field) or '').strip()       # initials only; the row's one date is the DATE box (ADR-289)
     return str(info.get(field) or '')

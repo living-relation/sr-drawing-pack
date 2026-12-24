@@ -160,7 +160,7 @@ def test_an_assembly_sends_its_parts_list_made_from_the_drawing_bom(monkeypatch,
     rows = list(csv.reader(open(path, encoding='utf-8-sig')))
     assert rows[0] == ['ITEM', 'QTY', 'PART NUMBER', 'DESCRIPTION', 'MFR P/N', 'MATERIAL / FINISH']
     assert len(rows) == 1 + len(ses.doc['bom'])
-    assert rows[1][2] == (ses.doc['bom'][0].get('pn') or '')
+    assert rows[1][2] == exports.as_text(ses.doc['bom'][0].get('pn') or '')
 
 
 def test_no_bom_no_parts_list(tmp_path):
