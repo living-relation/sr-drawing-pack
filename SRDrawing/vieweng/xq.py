@@ -1766,7 +1766,18 @@ def _find_threads(shape):
             if thread is not None:
                 found.append((thread, solid))
             explorer.Next()
-    merged = []
+    from .inside import Inside
+    merged, asked = [], {}
+
+    def walled(o, a, spans, solids):
+        """Solid metal across the axis between two pieces of thread: two holes tapped toward each other, not one (ADR-288)."""
+        lo, hi = min(s[1] for s in spans), max(s[0] for s in spans)
+        for solid in solids if hi > lo else ():
+            if id(solid) not in asked:
+                asked[id(solid)] = Inside(solid, 1e-6)
+            if asked[id(solid)].metal(tuple(map(float, o)), tuple(map(float, a)), float(lo), float(hi)):
+                return True
+        return False
     for (origin, axis, r0, r1, z0, z1, internal, pitch), solid in found:
         for i, ((o, a, mr0, mr1, mz0, mz1, inside, mpitch), msolid) in enumerate(merged):
             rel = origin - o
@@ -1775,12 +1786,13 @@ def _find_threads(shape):
                 sign = 1.0 if float(axis @ a) > 0 else -1.0
                 shift = float(rel @ a)
                 zs = [shift + sign * z0, shift + sign * z1]
+                if internal and inside and walled(o, a, [(mz0, mz1), (min(zs), max(zs))], [solid] if solid is msolid else [solid, msolid]):
+                    continue
                 merged[i] = ((o, a, min(mr0, r0), max(mr1, r1), min(mz0, *zs), max(mz1, *zs), inside, mpitch),
                              msolid)
                 break
         else:
             merged.append(((origin, axis, r0, r1, z0, z1, internal, pitch), solid))
-    from .inside import Inside
     out, last, inside = [], None, None
     for thread, solid in merged:
         if solid is not last:
@@ -1811,6 +1823,9 @@ def _thread_ends(within, origin, axis, r0, r1, z0, z1, internal, pitch):
                 inside = inside or within(tuple(map(float, p)))
             except Exception:
                 pass
+        if internal and not inside:         # a thin floor right past its end
+            middle = (z0 + z1) / 2.0
+            inside = within.metal(tuple(map(float, o + 0.5 * r0 * side)), tuple(map(float, sign * a)), sign * middle, sign * end + step, air=True)
         out.append(inside)
     return tuple(out)
 
