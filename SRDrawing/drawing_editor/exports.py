@@ -7,6 +7,7 @@ The engine writes no DXF at all (ADR-127, Daniel 2026-12-12): the machines run o
 any error in a second DXF path could break a cut. The shop DXF is Fusion's, attached at Save to vault or uploaded in
 sparkCAD.
 """
+from drawing_editor.csv_text import as_text
 from sheet2d.model import DrawingDocument
 from sheet2d.render import export_pdf as _engine_pdf
 
@@ -30,5 +31,6 @@ def write_parts_list(doc, path):
         w = csv.writer(f)
         w.writerow(BOM_HEADS)
         for row in rows:
-            w.writerow(bom_row_cells(row))
+            item, qty, *words = bom_row_cells(row)
+            w.writerow([item, qty] + [as_text(c) for c in words])
     return {'path': path, 'rows': len(rows)}

@@ -24,7 +24,7 @@ Updated: 2026-12-24 -- Claude Code: on main: all to ADR-285 (PR 363). Next batch
 ## Pointers
 - Backlog: BACKLOG.md (the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-286 (views straight into slanted holes), ADR-285 (slanted holes called out), ADR-284 (automatic tool updates on)
+- Latest_ADR: ADR-290 (the BOM file opens right in every spreadsheet program), ADR-286 (views straight into slanted holes), ADR-285 (slanted holes called out)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 7b63200b7814
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113). Left over: merged branch living-relation/project-thread-eiw1nu (PR 354, all of it is in the integration branch); its delete was blocked, harmless.
 - Question_Counter: Y8

@@ -5084,3 +5084,15 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: an extra sheet for these views when the Dimensions sheet is full (handbuilt-cad has it as an option; the oval with a line in Checks is enough until a real part needs it).
 - Tests: `tests/test_slanted_holes.py`, `tests/test_existing_drawing.py`.
 - Reopen if: handbuilt-cad changes rule 21c, or a real part has no room for its views.
+
+## ADR-290: The BOM's CSV holds text in every column but ITEM and QTY (2026-12-24, Daniel; adds to ADR-134, ADR-202)
+- Context: Daniel: the CSV "has to also open in Google sheets and anything else", since most people at Spark Robotic have no Microsoft Office. It opens anywhere, but spreadsheet programs
+  guess at cells: in LibreOffice a maker's number 0402 opened as 402 and 12E5 as 1200000, so someone could order the wrong part.
+- Decision (Daniel): "everything needs to be just formatted as text except for the quantity and the item number", and every cell the same way, since a program makes the BOM. So PART NUMBER,
+  DESCRIPTION, MFR P/N and MATERIAL / FINISH are always written as `="0402"`, which the programs show as the text 0402. ITEM and QTY are plain numbers. A blank cell stays blank; over
+  255 letters stays plain, since Excel takes no longer quoted text. SR BOM's CSV does the same.
+- sparkCAD's BOM table has to show such a cell without the marks; that change goes with its "BOM might be out of date" batch and must be on the server before a release that has this.
+- Rejected: marking only the cells that look like numbers (Daniel: all the same); an Excel file instead (fewer programs open it).
+- Consequence: SR BOM's layered list numbers its items 1.1 to 1.10, and a spreadsheet shows 1.10 as 1.1.
+- Tests: `tests/test_csv_opens_everywhere.py`; a file of tricky values opened in LibreOffice 24.2 came back as typed. Not tried yet in Google Sheets.
+- Reopen if: a program shows the marks.
