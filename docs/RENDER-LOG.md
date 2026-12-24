@@ -3,6 +3,10 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-24 · ADR-301 · a process prints once it is picked
+- Folder: `2026-12-24-process-once-picked/`: `before-after.png` (a made-up plate whose file name says FDM), `picker.png` (the question with the suggestion marked).
+- Result: no PROCESS note and the general tolerance block until Use these is pressed. Drawn in the cloud and in a test browser, not tried in Fusion.
+
 ## 2026-12-24 · ADR-300 · nothing about what goes into a hole
 - Folder: `2026-12-24-hole-use/`: `before-after.png` (the SM-101 sample with 5.41 holes and an M4 clinch nut picked).
 - Result: the CLINCH HARDWARE table, H1 and the maker's tolerance are gone; the hole prints as modeled. Drawn in the cloud, not tried in Fusion.
