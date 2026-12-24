@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: 5023f19
-Updated: 2026-12-23 -- Claude Code: on the integration branch: the file's own values win (ADR-260 to 262), template matches handbuilt-cad feccabf6836b (ADR-263, 266 to 268), older drawings offer Update views (ADR-264), true round edges (ADR-265); ADR-247 to 259 are on main.
+Last_Verified_SHA: 27b8833
+Updated: 2026-12-23 -- Claude Code: on the integration branch: the file's own values win (ADR-260 to 262), template matches handbuilt-cad feccabf6836b (ADR-263, 266 to 268), older drawings offer Update views (ADR-264), true round edges (ADR-265); ADR-247 to 259 are on main. Trial of the editor in its own window, no browser: question B1.
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),

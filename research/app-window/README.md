@@ -32,7 +32,9 @@ qt.io/blog/qt-webengine-will-release-separate, learn.microsoft.com/microsoft-edg
 - Two drawings in two windows; a second click on an open one adds no window; PDF in its own window; the print window lists the
   PC's printers; editing works; closing the last window ends the program.
 - Found and fixed: X did nothing on a drawing with unsaved changes; the second window stayed blank on the locked PC; the
-  program still called itself Electron.
+  program still called itself Electron. While the unsaved question was up, another drawing opened empty: fixed last, tried
+  on Linux only.
+- Not tried yet: the taskbar icon, coming to the front and a real mouse (they need the PC unlocked).
 - For the real build: one server program for each drawing, as today (`viewsheet` keeps its shapes per program). The program is
   not signed, so a PC with Smart App Control switched on may block it. The self-updater must fetch a new engine before the
   first click needs it.

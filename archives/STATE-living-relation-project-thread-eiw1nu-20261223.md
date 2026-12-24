@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: living-relation/project-thread-eiw1nu (into feat/claude/drawing-pack)
-Last_Verified_SHA: 04198f6
+Last_Verified_SHA: 27b8833
 Updated: 2026-12-23 -- Claude Code
 
 ## Current Goal
@@ -13,7 +13,7 @@ Updated: 2026-12-23 -- Claude Code
 - Detail: none
 
 ## Next Single Step
-- [NEXT] Check the fixed trial on the work PC, then ask question B1 (BACKLOG.md) with pictures.
+- [NEXT] Daniel answers B1 (BACKLOG.md); on a yes, build it into SR Drawing after telling the thread that owns the editor window.
 
 ## Pointers
 - Branch_States: generated

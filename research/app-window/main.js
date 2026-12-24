@@ -57,13 +57,20 @@ function guard(contents) {
     openWeb(url);
     return { action: 'deny' };
   });
-  contents.on('will-prevent-unload', (event) => {      // the page has changes that are not saved; the engine asks nothing itself
+  // The page has changes that are not saved; the engine asks nothing itself. The question must not hold up the program:
+  // another drawing can be opened while it is on screen.
+  let asking = false;
+  contents.on('will-prevent-unload', async () => {
     const win = BrowserWindow.fromWebContents(contents);
-    const answer = dialog.showMessageBoxSync(win, {
+    if (asking || !win) return;
+    asking = true;
+    const { response } = await dialog.showMessageBox(win, {
       type: 'warning', title: 'SR Drawing', message: 'This drawing has changes that are not saved.',
+      detail: 'They are kept on this PC for 12 hours and come back when you open the drawing again.',
       buttons: ['Keep editing', 'Close without saving'], defaultId: 0, cancelId: 0, noLink: true,
     });
-    if (answer === 1) event.preventDefault();
+    asking = false;
+    if (response === 1 && !win.isDestroyed()) win.destroy();
   });
   contents.on('will-navigate', (event) => {
     if (!ours(event.url)) { event.preventDefault(); openWeb(event.url); }
