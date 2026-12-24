@@ -1461,8 +1461,27 @@ def _owner_sheet(doc, args):
     return sheet_id, existing
 
 
+def _no_size_on_3d(doc, sheet_id, args, existing, *points):
+    """A new size, or one given new points, is refused on a view that looks along no model axis (ADR-302). The text of a
+    size an older drawing has there can still be moved."""
+    from .anchors import NO_SIZE, is_pictorial, view_at, view_place, views_of
+    if args.get('free') or (existing is not None and 'view' not in args and not any(f in args for p in points for f in p)):
+        return
+    views = views_of(doc)
+    hits = [views[args['view']]] if args.get('view') in views else []
+    if not hits:
+        _i, sheet = sheet_by_id(doc, sheet_id)
+        at = [[float(args[f] if args.get(f) is not None else (existing or {}).get(f, 1e9)) for f in p] for p in points]
+        hits = [(sheet, el) for el in (view_at(doc, sheet, x, y, margin=0.5) for x, y in at) if el is not None]
+    for sheet, el in hits:
+        place = view_place(doc, sheet, el)
+        if place is not None and is_pictorial(place):
+            raise ValueError(NO_SIZE)
+
+
 def _cmd_place_dimension(doc, args):
     sheet_id, existing = _owner_sheet(doc, args)
+    _no_size_on_3d(doc, sheet_id, args, existing, ('x1', 'y1'), ('x2', 'y2'))
     fields = _num_fields(args, ('x1', 'y1', 'x2', 'y2', 'offset', 'tx', 'ty'))
     if 'orient' in args and args['orient'] is not None:
         if args['orient'] not in ('h', 'v', 'aligned'):
@@ -1522,6 +1541,7 @@ def _cmd_delete_dimension(doc, args):
 
 def _cmd_place_hole(doc, args):
     sheet_id, existing = _owner_sheet(doc, args)
+    _no_size_on_3d(doc, sheet_id, args, existing, ('ax', 'ay'))
     fields = _num_fields(args, ('x', 'y', 'ax', 'ay'))
     for key in ('dia', 'thread', 'tap_drill', 'depth', 'thread_depth', 'drill_depth', 'extra', 'view'):
         if key in args:

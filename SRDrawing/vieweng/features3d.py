@@ -45,6 +45,7 @@ def _beside(h, th):
     return min(max(a, b), h['hi']) - max(min(a, b), h['lo']) > -th['pitch']
 
 
+SLOPE_SOLIDS = 50           # a part or a weldment; the edges of a big assembly are not looked at one by one
 FLAT_MAX_MM = 13.0          # 1/2 in and thinner: past that a flat part is more likely machined or sawn
 
 
@@ -117,8 +118,8 @@ def model_features(step, sha=None):
     'tilted': how many holes run along no X, Y or Z axis, 'tilted_radii': [[radius, inside, count]] of the rounded corners
     that do (`holes.tilted_radii`)} for a STEP (model mm). Each hole: axis ('X'|'Y'|'Z' or None), dir, center (entry centre), dia, through, depth (None when through), steps (`holes.steps`: each
     counterbore and countersink with the end of dir it is cut from), rmax (outer radius at the entry), thread {major, pitch,
-    length, through} or None. A hole along no axis also has rims, skew and square (`holes.analyze`). 'unread': [[axis, what, why, count]], what was found in a hole and no callout gives (ADR-280)."""
-    from .holes import _fmt, analyze, callout, lone_cones, tilted_radii
+    length, through} or None. A hole along no axis also has rims, skew and square (`holes.analyze`). 'unread': [[axis, what, why, count]], what was found in a hole and no callout gives (ADR-280). 'slopes': `holes.slopes` of a part or weldment, None for a big assembly."""
+    from .holes import _fmt, analyze, callout, lone_cones, slopes, tilted_radii
     from .xq import _hash, _solid_list, _solids, load_shape
     sha = sha or _hash(step)
     if sha in _CACHE:
@@ -180,6 +181,7 @@ def model_features(step, sha=None):
     except Exception:  # noqa: BLE001 - only a clue for the process note; never costs the holes
         flat = None
     out = {'holes': holes, 'bores': bores, 'threads': threads, 'flat': flat,
+           'slopes': [sum(rows, []) for rows in zip(*(slopes(s) for s in solids))] if len(solids) <= SLOPE_SOLIDS else None,
            'tilted': sum(1 for h in holes if h['axis'] is None), 'tilted_radii': _joined(tilted_radii(s) for s in solids),
            'unread': [list(row) + [unread.count(row)] for row in dict.fromkeys(unread)]}
     _CACHE[sha] = out
