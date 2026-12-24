@@ -98,6 +98,10 @@ def update_views(doc, step, workers=None, features=None):
     for vid in refresh_details(doc, step, workers):
         redrawn.append(vid)
     waiting.extend(vid for vid, (sheet, el) in frames.items() if el.get('kind') == 'detail' and vid not in redrawn)
+    from . import slantview
+    if any(slantview.is_slant(el) for _s, el in frames.values()):       # round their holes where they are now (ADR-286)
+        redrawn += slantview.follow_model(doc, step, _read(doc, step, features), workers)
+        frames = _frames(doc)
     report = {'redrawn': redrawn, 'waiting': waiting, 'kept': [], 'moved': [], 'lost': []}
     for vid, (sheet, el) in frames.items():
         if vid in waiting:
@@ -111,12 +115,8 @@ def update_views(doc, step, workers=None, features=None):
     report['lost'] = [i for i in report['lost'] if i in lost]       # a slanted hole's callout found its oval again
     from . import partdims
     if any(sheet.get('id') == partdims.SHEET for sheet in doc.sheets):      # ADR-160: new holes and distances
-        if features is None:
-            from vieweng.features3d import model_features
-            features = model_features(step)
         from vieweng.holes import round_faces_of, step_faces_of
-        from .tapped import with_threads
-        partdims.build(doc, with_threads(features, doc.properties), round_faces_of(step), steps=step_faces_of(step))
+        partdims.build(doc, _read(doc, step, features), round_faces_of(step), steps=step_faces_of(step), step=step)
     from . import weldment
     if weldment.data_of(doc.properties) is not None:      # ADR-161: new lengths and cut angles
         from vieweng.cutlist import cuts_of
@@ -125,18 +125,24 @@ def update_views(doc, step, workers=None, features=None):
     return report
 
 
-def refresh_hole_notes(doc, step, features=None):
-    """Smart hole callouts read the changed model again: size, depth, counterbore, thread and the count of
-    matching holes come from the new holes. A callout whose hole is no longer a hole there is flagged lost.
-    Returns the ids whose note changed."""
-    from .features import match_hole, view_holes
+def _read(doc, step, features=None):
+    """The model's holes with the threads Fusion gives them."""
     if features is None:
         from vieweng.features3d import model_features
         features = model_features(step)
     from .tapped import with_threads
     from .tapsymbol import mark_open
     mark_open(doc.properties, features)
-    features = with_threads(features, doc.properties)
+    return with_threads(features, doc.properties)
+
+
+def refresh_hole_notes(doc, step, features=None):
+    """Smart hole callouts read the changed model again: size, depth, counterbore, thread and the count of
+    matching holes come from the new holes. A callout whose hole is no longer a hole there is flagged lost.
+    Returns the ids whose note changed."""
+    from .features import match_hole, view_holes
+    from .slantview import shared_count
+    features = _read(doc, step, features)
     changed = []
     views = A.views_of(doc)
     for sheet in doc.sheets:
@@ -157,6 +163,7 @@ def refresh_hole_notes(doc, step, features=None):
                 changed.append(el.get('id'))
                 continue
             el['anchors']['a'].pop('lost', None)
+            count = shared_count(hit[1], features, hole['key'], count)
             rec = json.loads(json.dumps({k: hole['rec'][k] for k in hole['rec'] if k != 'dir'}))
             old = json.loads(json.dumps(el['feature']))
             same = all(rec.get(k) == old.get(k) for k in set(rec) | set(old) if k != 'center')
@@ -170,8 +177,10 @@ def _slanted_again(seen, el, place):
     """(hole, count) of a slanted hole whose oval moved or is drawn as short lines, which the anchors cannot follow: the nearest one
     that prints the same words, within a quarter of the view. Its anchor goes there."""
     from .features import hole_note
+    from .slantview import rim
     a, key = el['anchors']['a'], tuple(hole_note(el['feature']))
-    same = [h for h in seen if h.get('hit') and h['key'] == key]
+    same = [dict(h, hit=h.get('hit') or rim(place, h)) for h in seen if h['rec'].get('slanted') and h['key'] == key]
+    same = [h for h in same if h['hit']]
     hole = min(same, key=lambda h: math.dist((h['u'], h['v']), (a['u'], a['v'])), default=None)
     if hole is None or math.dist((hole['u'], hole['v']), (a['u'], a['v'])) > A.SEARCH_FRAC * A.snap_index(place['geom']).size:
         return None, 0

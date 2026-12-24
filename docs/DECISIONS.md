@@ -5063,3 +5063,20 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: an extra view square to each slanted face (a big step for the layout, and the oval says which hole is meant). handbuilt-cad has no rule for slanted holes; told to its project.
 - Tests: `tests/test_slanted_holes.py`, `tests/test_hole_steps.py`, `tests/test_tapped_and_hidden.py`.
 - Reopen if: handbuilt-cad picks another way, or a shop asks for the angle in the callout.
+
+## ADR-286: A slanted hole gets a small view straight into it (2026-12-24, Claude Code; follows handbuilt-cad template 7613b1f04301, rule 21c; changes ADR-285, adds to ADR-160, ADR-264)
+- Context: handbuilt-cad decided what ADR-285 left open: no front, top or right view shows a slanted hole round, so none should size it (rule 49).
+- Decision:
+  - On a new Dimensions sheet each slanted direction gets a round view straight down its holes, `VIEW A` with its scale, and a viewing arrow A at the hole on the view that shows the
+    lean best. The callouts beside it read as a straight hole's. It looks from a blind hole's open side; for through holes from the side with the most counterbores and
+    countersinks, else from above. Letters skip I, O, Q and those of details and sections.
+  - It shows all holes of the direction; else one of each size; else each size gets a view. More than three directions with the same callouts share one view that counts them all.
+  - No clear spot, or a mouth the view does not show whole: the callout goes on the oval as in ADR-285, and Checks says how many.
+  - A hole whose mouth is not square to it is called out without a depth and without the counterbore or countersink there, since those differ round the rim. Checks lists each.
+  - Plain holes square through a sheet metal flange stay on the flat pattern sheet (rule 81).
+  - Update views moves the view to where the holes are now, counts them again, and drops a view whose holes are gone. A view the engineer deletes takes its callouts along, stays
+    deleted, and Checks says how many holes are left without one. A callout an older drawing has on an oval stays there.
+  - Undo of Update views says again that the model changed, and a save to the vault waits for Update views (found in work Fusion: the old size printed with no warning).
+- Rejected: an extra sheet for these views when the Dimensions sheet is full (handbuilt-cad has it as an option; the oval with a line in Checks is enough until a real part needs it).
+- Tests: `tests/test_slanted_holes.py`, `tests/test_existing_drawing.py`.
+- Reopen if: handbuilt-cad changes rule 21c, or a real part has no room for its views.

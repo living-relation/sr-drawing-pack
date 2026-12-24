@@ -14,7 +14,7 @@ from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt  # noqa: E402
 
 import bent_parts as B  # noqa: E402
 import thread_parts as tp  # noqa: E402
-from sheet2d import partdims  # noqa: E402
+from sheet2d import partdims, slantview  # noqa: E402
 from sheet2d.annotate import hole_callout_lines  # noqa: E402
 from sheet2d.commands import execute  # noqa: E402
 from sheet2d.model import DrawingDocument  # noqa: E402
@@ -69,11 +69,12 @@ def test_the_model_gives_each_slanted_hole_whole(tmp_path):
         (4.5, True, []), (4.5, True, []), (4.5, True, [('csk', 9.5, 90)]), (4.5, True, [('csk', 9.5, 90)]), (5.0, False, []),
         (6.6, True, [('csk', 12.6, 90)]), (6.6, True, [('csk', 12.6, 90)])]
     assert next(h['depth'] for h in holes if not h['through']) == pytest.approx(5.0, abs=1e-4)
-    assert not any(h['skew'] for h in holes) and not got['unread']
+    assert all(h['square'] for h in holes) and not got['unread']
 
 
 @needs_screen
-def test_slanted_holes_get_their_callouts(tmp_path):
+def test_with_no_room_the_callouts_go_on_the_ovals(tmp_path, monkeypatch):
+    monkeypatch.setattr(slantview, '_spot', lambda *_a: None)
     clear_view_geometry()
     step = str(tmp_path / 'strut.step')
     tp.write_step(step, [(strut(), 'strut')])
@@ -82,7 +83,7 @@ def test_slanted_holes_get_their_callouts(tmp_path):
     for again in range(3):         # made, brought up to date, then every view drawn again from the model
         doc = execute(doc, 'part_dimensions' if again < 2 else 'update_views', {'step': step, 'overall': True} if again < 2 else {'step': step})['document']
         assert sorted(t for _v, t in _callouts(doc)) == want
-        assert not _slanted(doc)
+        assert [w.split(',')[0] for w in _slanted(doc)] == ['6 slanted holes are called out on the oval']
     # the arrow ends on the oval that is drawn, not on the circle the hole would be from straight above
     sheet = next(s for s in doc['sheets'] if s['id'] == 'dims')
     slanted = [e for e in sheet['elements'] if e['type'] == 'hole' and e['feature'].get('slanted')]
@@ -94,13 +95,13 @@ def test_slanted_holes_get_their_callouts(tmp_path):
     less = execute(doc, 'delete_hole_callout', {'id': slanted[0]['id']})['document']
     less = execute(less, 'part_dimensions', {'step': step})['document']
     assert len(_callouts(less)) == 3
-    assert _slanted(less) == ['2 slanted holes have no callout: add a note with the size']
+    assert _slanted(less)[0] == '2 slanted holes have no callout: add a note with the size'
 
 
 @needs_screen
 def test_a_step_in_a_face_that_is_not_square_gets_no_wrong_number(tmp_path):
-    """A counterbore drilled at an angle into a flat face is deeper on one side: Checks asks for a note. A plain hole there is
-    called out."""
+    """A counterbore drilled at an angle into a flat face is deeper on one side: Checks asks for a note, and its
+    bore is called out as a plain hole."""
     clear_view_geometry()
     block = B.box(0, 0, 0, 80, 40, 20)
     way = gp_Dir(math.sin(math.radians(25)), 0, math.cos(math.radians(25)))
@@ -109,14 +110,15 @@ def test_a_step_in_a_face_that_is_not_square_gets_no_wrong_number(tmp_path):
         block = BRepAlgoAPI_Cut(block, BRepPrimAPI_MakeCylinder(gp_Ax2(at, way), r, 60).Shape()).Shape()
     step = str(tmp_path / 'block.step')
     tp.write_step(step, [(block, 'block')])
-    assert sorted(h['skew'] for h in model_features(step)['holes']) == [False, True]
+    got = model_features(step)
+    assert not any(h['square'] or h['steps'] for h in got['holes']) and [u[1] for u in got['unread']] == ['⌀10 counterbore in the ⌀5 hole']
     doc, _r = build_step_sheet(step, 'BLOCK', key='skew', mode='exact', small_pct=0)
     doc = execute(doc, 'part_dimensions', {'step': step, 'overall': True})['document']
     for _again in range(2):         # its rim is drawn as short lines: the callout stays on it when the views are drawn again
-        assert _callouts(doc) == [('d_top', '⌀5.0 THRU')]
+        assert _callouts(doc) == [('sl_a', '2X ⌀5.0 THRU')]
         assert not [e for s in doc['sheets'] for e in s['elements'] if ((e.get('anchors') or {}).get('a') or {}).get('lost')]
         doc = execute(doc, 'update_views', {'step': step})['document']
-    assert len(_slanted(doc)) == 1 and _slanted(doc)[0].startswith('1 slanted hole has no callout')
+    assert not _slanted(doc) and any('counterbore' in w for w in partdims.warnings(DrawingDocument.from_dict(doc)))
 
 
 @needs_screen
@@ -132,7 +134,7 @@ def test_a_slanted_tapped_hole_prints_its_thread(tmp_path):
                                     'drill': 2.5, 'starts': 'a'}]
     assert unplaced(got, doc['properties']) == 0
     doc = execute(doc, 'part_dimensions', {'step': step, 'overall': True})['document']
-    assert ('d_top', 'M3x0.5 - 6H ↧ 5.0 / ⌀2.5 ↧ 7.0') in _callouts(doc) and not _slanted(doc)
+    assert 'M3x0.5 - 6H ↧ 5.0 / ⌀2.5 ↧ 7.0' in [t for v, t in _callouts(doc) if v.startswith('sl_')] and not _slanted(doc)
 
 
 def test_a_cut_thread_does_not_hide_a_slanted_hole(tmp_path):
@@ -141,7 +143,7 @@ def test_a_cut_thread_does_not_hide_a_slanted_hole(tmp_path):
     step = str(tmp_path / 'tapped.step')
     tp.write_step(step, [(turned(block, (0, 1, 0), 30), 'tapped')])
     hole, = [h for h in model_features(step)['holes'] if h.get('rims')]
-    assert hole['thread'] and not hole['skew'] and not hole['through']
+    assert hole['thread'] and hole['square'] and not hole['through']
     assert [(s['kind'], s['dia'], s['value']) for s in hole['steps']] == [('csk', 7.0, 90)]
 
 
@@ -151,7 +153,8 @@ def test_a_countersink_in_a_curved_face_is_not_square(tmp_path):
         bar = BRepAlgoAPI_Cut(bar, cut).Shape()
     step = str(tmp_path / 'bar.step')
     tp.write_step(step, [(turned(bar, (0, 1, 0), 30), 'bar')])
-    assert [h['skew'] for h in model_features(step)['holes'] if h['axis'] is None] == [True]
+    hole, = [h for h in model_features(step)['holes'] if h['axis'] is None]
+    assert not hole['square'] and not hole['steps']
 
 
 def test_plain_holes_in_a_slanted_flange_stay_on_the_flat_pattern(tmp_path):
@@ -178,3 +181,92 @@ def test_plain_holes_in_a_slanted_flange_stay_on_the_flat_pattern(tmp_path):
     for s in doc['sheets']:
         s['elements'] = [e for e in s['elements'] if e['type'] != 'hole']
     assert _slanted(doc) == ['1 slanted hole has no callout: add a note with the size']
+
+
+def _ring(n):
+    """A round boss with n plain holes drilled in at 30 degrees all round."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
+    from OCP.gp import gp_Ax1, gp_Trsf
+    ring = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), 40.0, 30.0).Shape()
+    for k in range(n):
+        tool = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(60, 0, 15 + 60 * math.tan(math.pi / 6)), gp_Dir(-math.cos(math.pi / 6), 0, -.5)), 2.5, 50.0).Shape()
+        t = gp_Trsf()
+        t.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), math.radians(20 + 360 * k / n))
+        ring = BRepAlgoAPI_Cut(ring, BRepBuilderAPI_Transform(tool, t, True).Shape()).Shape()
+    return ring
+
+
+def _views(doc):
+    return [e for s in doc['sheets'] for e in s['elements'] if e.get('slant')]
+
+
+@needs_screen
+def test_a_view_straight_into_the_slanted_holes(tmp_path):
+    """VIEW A looks straight down them, so they are round, with a straight hole's callouts beside it and the arrow A at the hole
+    on the view that shows the lean (ADR-286, handbuilt-cad rule 21c). It follows the model, and a saved drawing keeps it."""
+    from sheet2d.drawingfile import read_drawing_file, write_drawing_file
+    clear_view_geometry()
+    step, other = str(tmp_path / 'strut.step'), str(tmp_path / 'moved.step')
+    tp.write_step(step, [(strut(), 'strut')])
+    tp.write_step(other, [(BRepAlgoAPI_Cut(strut(), turned(_bore(90, 20, 4.5), (0, 1, 0), DEG)).Shape(), 'strut')])
+    doc, _r = build_step_sheet(step, 'STRUT', key='strut', mode='exact', small_pct=0)
+    want = ['2X ⌀4.5 THRU', '2X ⌀4.5 THRU / ⌵ ⌀9.5 X 90°', '2X ⌀6.6 THRU / ⌵ ⌀12.6 X 90° FAR SIDE']
+    for again in range(3):
+        doc = execute(doc, 'part_dimensions' if again < 2 else 'update_views', {'step': step, 'overall': True} if again < 2 else {'step': step})['document']
+        view, = _views(doc)
+        assert sorted(t for v, t in _callouts(doc) if v == view['id']) == want and len(_callouts(doc)) == 4 and not _slanted(doc)
+    assert view['letter'] == 'A' and view['look']['view'] == 'd_front'
+    model = DrawingDocument.from_dict(doc)
+    _v, tip, tail, _at = slantview.arrow(model, model.sheets[1]['elements'][[e['id'] for e in model.sheets[1]['elements']].index(view['id'])])
+    assert math.degrees(math.atan2(tip[1] - tail[1], tip[0] - tail[0])) == pytest.approx(DEG - 90 + 2 * -DEG, abs=0.1)
+    kept = str(tmp_path / 'strut.srdrawing')
+    write_drawing_file(kept, doc)
+    clear_view_geometry()
+    back = read_drawing_file(kept)['document']
+    assert _callouts(back) == _callouts(doc)
+    assert not slantview.due(DrawingDocument.from_dict(back), _views(back)[0])
+    # one the engineer deletes takes its callouts along and stays deleted, and Checks says what is missing
+    less = execute(execute(doc, 'delete_view', {'id': view['id']})['document'], 'update_views', {'step': step})['document']
+    assert not _views(less) and [t for _v, t in _callouts(less)] == ['⌀5.0 THRU']
+    assert _slanted(less) == ['6 slanted holes have no callout: add a note with the size']
+    new = execute(doc, 'update_views', {'step': other})['document']
+    assert '3X ⌀4.5 THRU' in [t for _v, t in _callouts(new)] and not _slanted(new)
+    gone = str(tmp_path / 'plain.step')
+    tp.write_step(gone, [(B.box(-60, 0, 0, 142, 40, 64), 'strut')])
+    flat = execute(doc, 'update_views', {'step': gone})['document']
+    assert not _views(flat) and not any(v == view['id'] for v, _t in _callouts(flat))
+
+
+@needs_screen
+def test_holes_all_round_a_ring_share_one_view(tmp_path):
+    clear_view_geometry()
+    step, more = str(tmp_path / 'ring.step'), str(tmp_path / 'more.step')
+    tp.write_step(step, [(_ring(6), 'ring')])
+    tp.write_step(more, [(_ring(9), 'ring')])
+    doc, _r = build_step_sheet(step, 'RING', key='ring', mode='exact', small_pct=0)
+    doc = execute(doc, 'part_dimensions', {'step': step, 'overall': True})['document']
+    assert len(_views(doc)) == 1 and [t[:2] for _v, t in _callouts(doc)] == ['6X'] and not _slanted(doc)
+    doc = execute(doc, 'update_views', {'step': step})['document']
+    assert [t[:2] for _v, t in _callouts(doc)] == ['6X'] and not _slanted(doc)
+    doc = execute(doc, 'update_views', {'step': more})['document']
+    assert [t[:2] for _v, t in _callouts(doc)] == ['9X'] and not _slanted(doc)
+
+
+@needs_screen
+def test_the_editor_changes_and_undoes_a_view_straight_in(tmp_path):
+    from drawing_editor import links
+    from drawing_editor.session import Session
+    clear_view_geometry()
+    step = str(tmp_path / 'strut.step')
+    tp.write_step(step, [(strut(), 'strut')])
+    doc, _r = build_step_sheet(step, 'STRUT', key='strut', mode='exact', small_pct=0)
+    ses = Session(links.ensure_links(execute(doc, 'part_dimensions', {'step': step, 'overall': True})['document']),
+                  path=str(tmp_path / 'strut.srdrawing'), step=step)
+    words = _callouts(ses.doc)
+    for name, args in (('set_view_scale', {'id': 'sl_a', 'scale': '1:2'}), ('set_view_display', {'id': 'sl_a', 'style': 'hidden_dashed'}),
+                       ('drag_view', {'id': 'sl_a', 'dx': 5, 'dy': -5}), ('undo', {}), ('undo', {}), ('undo', {})):
+        ses.command(name, args)
+        view, = _views(ses.doc)
+        assert _callouts(ses.doc) == words and not slantview.due(DrawingDocument.from_dict(ses.doc), view), name
+    ses.command('delete_view', {'id': 'sl_a'})
+    assert [t for _v, t in _callouts(ses.doc)] == ['\u23005.0 THRU'] and not links.projectable_sides(view)

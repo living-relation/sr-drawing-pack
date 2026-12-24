@@ -616,6 +616,7 @@ def blocked(doc, sheet, parts=None):
     from .canvas import Sheet
     from .layoutcheck import element_box, keepouts
     from .model import FRAME_MARGIN, _sheet_wh
+    from .slantview import CAPTION, arrow_boxes
     parts = _sheet_parts(doc, sheet) if parts is None else parts
     width, height = _sheet_wh(doc, sheet)
     units = shown_units(doc.properties)
@@ -640,6 +641,10 @@ def blocked(doc, sheet, parts=None):
                 out.append(b)
             if el['type'] == 'hole':
                 out += _leader_boxes((float(el['ax']), float(el['ay'])), (float(el['x']), float(el['y'])))
+        if el.get('slant'):         # its caption, and its arrow at the hole
+            x, y, r = float(el['x']), float(el['y']), float(el['w']) / 2
+            wide = max(r, CAPTION[0])
+            out += [(x + r - wide, y - CAPTION[1], x + r + wide, y + 2 * r)] + arrow_boxes(doc, el)
     m = FRAME_MARGIN + 1.0
     return out, Grid(light, _view_boxes(doc, sheet) if beside(doc) else ()), (m, m, width - m, height - m)
 
@@ -956,12 +961,13 @@ def _frames(sizes, projection, table_w, bare=()):
         return s, label, {n: (cx[GRID[n][0]] - w / 2, cy[GRID[n][1]] - h / 2, w, h) for n, (w, h) in wh.items()}
 
 
-def build(doc, features, rounds, overall=False, steps=None, behind=None, flat=False):
+def build(doc, features, rounds, overall=False, steps=None, behind=None, flat=False, step=None):
     """Make the dimensions sheet, or bring its facts up to date after a model change. Returns True when the drawing
     has one. The views keep their place, scale and names once they are there; a new hole size gets its callout.
     overall: on a new sheet the far ordinate lines of the front and right views are the part's overall sizes, printed
     without parentheses (ADR-221); sheet 1 then leaves those sizes out (`overall_given`).
-    behind: `views_behind`, the views from the other side a new sheet needs. flat: a flat pattern sheet is still to come."""
+    behind: `views_behind`, the views from the other side a new sheet needs. flat: a flat pattern sheet is still to come.
+    step: the model file, to draw the views straight into slanted holes from (sheet2d.slantview, ADR-286)."""
     from .anchors import view_basis
     from .model import projection_of
     from .viewsheet import projected_link, view_geometry
@@ -1001,7 +1007,7 @@ def build(doc, features, rounds, overall=False, steps=None, behind=None, flat=Fa
                 el.update(facts[name])
         for sheet in sheets:
             place_hole_callouts(doc, sheet)
-        place_slanted_callouts(doc, features)
+        place_slanted_callouts(doc, features, flat, step)
         _count_unseen(doc, features, rounds, dict(
             {v.get('id'): 0 for v in items}, **{IDENTS[n]: len(f['holes']) for n, f in facts.items() if n in BEHIND.values()}))
         return True
@@ -1016,6 +1022,10 @@ def build(doc, features, rounds, overall=False, steps=None, behind=None, flat=Fa
     slanted = {name for name, _holes in _best_looks([        # the views that size the slanted holes (ADR-285)
         (name, holes) for name, geom in geoms.items()
         for holes in _by_words(_to_call(features, view_basis({'geom': geom}), geom, flat)).values()])}
+    if step:        # and the view that shows the lean of each direction, for the arrow of the view straight into it (ADR-286)
+        from .slantview import directions, on_flat
+        for (toward, _r, _u), _holes in directions(features, on_flat(features) if flat else ()):
+            slanted.add(min(all_facts, key=lambda n: round(abs(sum(a * b for a, b in zip(toward, view_basis({'geom': geoms[n]})[0]))), 3)))
     for name, facts in all_facts.items():
         src = next(e for e in first['elements'] if e.get('id') == 'v_' + partner.get(name, name))
         if name in partner:
@@ -1085,7 +1095,7 @@ def build(doc, features, rounds, overall=False, steps=None, behind=None, flat=Fa
     doc.sheets[1:1] = made
     for sheet in made:
         place_hole_callouts(doc, sheet)
-    place_slanted_callouts(doc, features, flat)
+    place_slanted_callouts(doc, features, flat, step)
     return True
 
 
@@ -1159,12 +1169,14 @@ def _to_call(features, basis, geom, flat):
     return [h for h in slanted_in_view(features, basis, geom) if not (flat and flat_sized(h['rec']))]
 
 
-def place_slanted_callouts(doc, features, flat=False):
-    """One callout per size of slanted hole, in the view of the dimensions sheets that draws the most of them as whole ellipses,
+def place_slanted_callouts(doc, features, flat=False, step=None):
+    """With the model (step) each slanted hole gets a small view straight into it, with its callout (sheet2d.slantview, ADR-286).
+    What finds no room there gets one callout per size on its oval, in the view of the dimensions sheets that draws the most of them as whole ellipses,
     the squarest one first (ADR-285). A size that already has, or once had, one in a view is left alone, as for the others."""
     from . import anchors as A
     from .annotate import hole_callout_lines
     from .smartdim import _hole_callout
+    from . import slantview
     if not any(h.get('rims') for h in (features or {}).get('holes') or []):
         return
     looks, flat = [], flat or _has_flat(doc)
@@ -1177,6 +1189,16 @@ def place_slanted_callouts(doc, features, flat=False):
         have = [e for e in sheet['elements'] if e.get('type') == 'hole' and (e.get('bind') or {}).get('view') == view['id']]
         if key in (el.get('called_slanted') or []) or any(_on_hole(e, [{'c': (h['u'], h['v'])}]) for e in have for h in holes):
             given |= {h['index'] for h in holes}
+    for sheet in dims_sheets(doc):
+        for view in sheet['elements']:
+            place = A.view_place(doc, sheet, view) if view.get('slant') else None
+            if place:
+                keys = {tuple(k) for k in view['slant']['keys']}
+                given |= {i for ways in slantview.told(features, view) for i in ways} | {
+                    h['index'] for h in holes_in_view(features, A.view_basis(place)) if h['rec'].get('slanted') and h['key'] in keys}
+    if step:
+        for sheet in dims_sheets(doc):
+            given |= slantview.place(doc, sheet, step, features, given, flat)
     for sheet, el, view, place, key, holes in _best_looks(looks, given):
         el.setdefault('called_slanted', []).append(key)
         taken, light, bounds = blocked(doc, sheet)
@@ -1185,19 +1207,30 @@ def place_slanted_callouts(doc, features, flat=False):
         (tip, _right, _rad), at = _place(lines, _tips([(h['u'], h['v']) for h in holes], holes[0]['r'], place), taken, light, bounds)
         spot = A.to_model(place, *tip)
         h = min(holes, key=lambda q: math.dist((q['u'], q['v']), spot))
-        _hole_callout(doc, sheet, place, view, A.round_anchor(h['hit']), (h, len(holes)), at, {})
+        made = _hole_callout(doc, sheet, place, view, A.round_anchor(h['hit']), (h, len(holes)), at, {})
+        if step:
+            next(e for e in sheet['elements'] if e.get('id') == made['id'])['on_oval'] = True
 
 
 def _slanted_given(doc):
     """How many slanted holes have a callout: on the dimensions sheets together, or on one other sheet that gives more."""
     given, flat = {}, _has_flat(doc)
+    straight = {e['id'] for s in doc.sheets for e in s.get('elements') or [] if e.get('slant')}
     for sheet in doc.sheets:
         where = SHEET if sheet.get('id') in (SHEET, SHEET2) else sheet.get('id')
         for el in sheet.get('elements') or []:
             rec = el.get('feature') or {}
-            if rec.get('slanted') and not (flat and flat_sized(rec)) and not ((el.get('anchors') or {}).get('a') or {}).get('lost'):
-                given[where] = given.get(where, 0) + int(el.get('count') or 1)
-    return max(given.values(), default=0)
+            if rec.get('slanted') and el.get('anchors') and not (flat and flat_sized(rec)) and not ((el.get('anchors') or {}).get('a') or {}).get('lost'):
+                # the same words on an oval and in a view straight in are the same holes
+                way = 'in' if (el.get('bind') or {}).get('view') in straight else 'oval'
+                rows = given.setdefault(where, {}).setdefault('|'.join(sorted(t.replace(' FAR SIDE', '') for t in hole_note(rec))), {})
+                rows[way] = rows.get(way, 0) + int(el.get('count') or 1)
+    return max((sum(max(ways.values()) for ways in words.values()) for words in given.values()), default=0)
+
+
+def _on_ovals(doc):
+    """How many slanted holes our own callouts give on the oval, for lack of room for a view straight into them."""
+    return sum(int(e.get('count') or 1) for s in dims_sheets(doc) for e in s['elements'] if e.get('on_oval'))
 
 
 def _on_hole(el, holes):
@@ -1418,6 +1451,10 @@ def warnings(doc, faces=True):
     if tilted > 0:
         out.append('%d slanted hole%s no callout: add a note with the size'
                    % (tilted, ' has' if tilted == 1 else 's have'))
+    ovals = _on_ovals(doc)
+    if ovals:
+        out.append('%d slanted hole%s called out on the oval, with no room or no whole mouth for a view straight into %s: check that it is clear'
+                   % (ovals, ' is' if ovals == 1 else 's are', 'it' if ovals == 1 else 'them'))
     out += unread_steps(doc)
     ords, units = ordinates(parts), shown_units(doc.properties)
     out += [text for text, _sheet, _view, _size in face_checks(doc, parts)] if faces else []

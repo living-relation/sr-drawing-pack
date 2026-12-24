@@ -78,7 +78,9 @@ class ViewJobs(object):
         from sheet2d.engines import display_of
         from sheet2d.exploded import explode_signature
         from sheet2d.section import cut_signature
+        from sheet2d.slantview import is_slant, signature
         sign = {'section': cut_signature, 'exploded': explode_signature, 'detail': detail_signature}.get(el.get('kind'))
+        sign = signature if is_slant(el) else sign
         return json.dumps([el.get('kind'), sign(doc, el) if sign else None, list(display_of(el)),
                            doc.properties.get('small_part_pct')], default=str)
 
@@ -250,9 +252,11 @@ def draw(step, doc, vid):
     from sheet2d.engines import small_part_pct
     from sheet2d.exploded import project_exploded
     from sheet2d.section import project_section
+    from sheet2d.slantview import is_slant, project
     doc = DrawingDocument.from_dict(doc)
     _s, el = find_element(doc, vid)
     make = {'section': project_section, 'exploded': project_exploded, 'detail': project_detail}.get(el.get('kind'))
+    make = project if is_slant(el) else make
     if make is not None:
         key = make(step, doc, el)
         return key, view_geometry(key)

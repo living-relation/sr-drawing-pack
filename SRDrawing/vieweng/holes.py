@@ -23,6 +23,7 @@ AXES = {'X': (1.0, 0.0, 0.0), 'Y': (0.0, 1.0, 0.0), 'Z': (0.0, 0.0, 1.0)}
 SINK_DEG = (59.0, 121.0)        # full angle: countersinks are 60, 82, 90, 100, 110 or 120 degrees; a narrower cone is a taper
 DRILL_DEG = (116.0, 142.0)      # drill points, also where a drill steps to a wider bore: never called out
 BROKEN_EDGE = 'a broken edge'
+NOT_SQUARE = 'its mouth is not square to the hole, so it differs round the rim'
 SINK_MIN = 0.3                  # mm deep or wide: a cone smaller than this both ways is a broken edge
 
 
@@ -73,8 +74,8 @@ def _round_faces(solid, tilted=False):
         if (name is None) != tilted:
             continue
         d = AXES[name] if name else (ax.Direction().X(), ax.Direction().Y(), ax.Direction().Z())
-        if name is None and next(c for c in d if abs(c) > 1e-3) < 0:
-            d = tuple(-c for c in d)            # both ends of one hole along the same way
+        if name is None and next(c for c in reversed(d) if abs(c) > 1e-3) < 0:
+            d = tuple(-c for c in d)            # both ends of one hole along the same way, the high end up
         base = tuple(loc[i] - _dot(loc, d) * d[i] for i in range(3))
         u0, u1, v0, v1 = BRepTools.UVBounds_s(face)
         if half is not None:        # its place along the axis and its radius, at the low and the high end
@@ -164,8 +165,8 @@ def lone_cones(solid, tilted=False):
 def analyze(solid, tilted=False):
     """[hole dict] for one solid (handbuilt-cad `feat.analyze`): axis, d, base, segs {radius: (t0, t1)},
     sinks (`_sinks`), lo, hi, open_lo, open_hi, through, dia. tilted: the holes along no X, Y or Z axis instead (axis None),
-    each with rims [the outermost round edge at lo, at hi] (`_rims_of`, None when it is no circle or ellipse) and skew, True
-    when a step or a blind hole is cut into a face that is not square to it: its depth and width differ round the rim."""
+    each with rims [the outermost round edge at lo, at hi] (`_rims_of`, None when it is no circle or ellipse) and square [at lo,
+    at hi]: False where it is cut into a face that is not square to it, so a depth or a step's width differs round the rim."""
     groups = []
     for face in _round_faces(solid, tilted):
         for g in groups:
@@ -216,7 +217,7 @@ def analyze(solid, tilted=False):
 
 
 def _mouths(h, faces):
-    """Add 'rims', 'skew' and 'square' (both ends are) to a slanted hole (`analyze`). A mouth is square when a circle square to the hole lies at its very
+    """Add 'rims' and 'square' [at lo, at hi] to a slanted hole (`analyze`). A mouth is square when a circle square to the hole lies at its very
     end; one in a slanted or curved face reaches past its rim's middle. What a cut thread or another hole leaves inside is no mouth."""
     edges = [e for f in faces for e in f['rims']]
     size = lambda e: math.sqrt(_dot(e['x'], e['x']))
@@ -227,9 +228,7 @@ def _mouths(h, faces):
         rim = max(last, key=size) if last and h['open_' + end] else None
         h['rims'].append(rim)
         square.append(bool(rim) and rim['square'] and abs(rim['t'] - h[end]) < 0.01)
-    needed = {s['hi'] for s in steps(h)[0]} | (set() if h['through'] else {h['open_hi']})
-    h['square'] = all(square)
-    h['skew'] = not all(square[1 if hi else 0] for hi in needed)
+    h['square'] = square
 
 
 def tilted_radii(solid):
