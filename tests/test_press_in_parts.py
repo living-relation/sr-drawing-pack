@@ -77,6 +77,7 @@ def test_a_model_that_misses_the_makers_limit_is_a_problem_nobody_can_accept():
     s = _summary(doc)
     i = next(i for i, p in enumerate(s['problems']) if NUT in p)
     assert s['can_accept'][i] is None and s['problems'][i].startswith('HOLE CENTER FOR %s TOO CLOSE TO THE EDGE' % NUT)
+    assert any(NUT in w and 'too close to the edge' in w for w in SM.warnings(doc['properties']))
     st = SM.state(doc['properties'])
     where = next(p for p in st['problems'] if p.get('maker'))
     with pytest.raises(ValueError):
@@ -136,3 +137,71 @@ def test_the_editor_lists_the_choice_and_takes_it():
     assert ses.scene()['sheet_metal']['hardware'][0]['pn'] == NUT
     with open(os.path.join(HERE, '..', 'SRDrawing', 'drawing_editor', 'static', 'editor.js'), encoding='utf-8') as f:
         assert 'function smHardware(' in f.read()
+
+
+# ---------------------------------------------------------------- the face the flat pattern shows (ADR-270)
+def _over(flat):
+    """The same blank seen from its other face, as Fusion may show it: mirrored, with each bend the other way."""
+    def p(q):
+        return [-q[0], q[1]]
+    edges = [[dict(e, **{k: p(e[k]) for k in ('a', 'b', 'c') if k in e}) for e in lp['edges']] for lp in flat['loops']]
+    return {'loops': [dict(lp, edges=e) for lp, e in zip(flat['loops'], edges)],
+            'bends': [dict(b, p0=p(b['p0']), p1=p(b['p1']), up=not b['up']) for b in flat['bends']]}
+
+
+def _turned(flat):
+    def p(q):
+        return [-q[1], q[0]]
+    edges = [[dict(e, **{k: p(e[k]) for k in ('a', 'b', 'c') if k in e}) for e in lp['edges']] for lp in flat['loops']]
+    return {'loops': [dict(lp, edges=e) for lp, e in zip(flat['loops'], edges)],
+            'bends': [dict(b, p0=p(b['p0']), p1=p(b['p1'])) for b in flat['bends']]}
+
+
+def _side(doc):
+    row, = _summary(doc)['hardware']
+    return row['side']
+
+
+def _again(doc, flat):
+    return execute(doc, 'sheet_metal', {'facts': dict(_facts(), flat=flat)})['document']
+
+
+def test_the_side_turns_over_with_the_flat_pattern():
+    flat = _facts()['flat']
+    assert _side(_again(_drawing(), _turned(flat))) == 'NEAR'
+    doc = _again(_drawing(), _over(flat))
+    assert _side(doc) == 'FAR' and 'FAR' in _texts(doc) and _side(_again(doc, _turned(flat))) == 'NEAR'
+    assert _side(_again(_drawing(side='far'), _over(flat))) == 'NEAR'
+    doc = execute(doc, 'sheet_metal', {'hardware': {'d': 5.41, 'pn': NUT, 'side': 'near'}})['document']     # the engineer says it
+    assert _side(doc) == 'NEAR' and _side(_again(doc, _over(flat))) == 'NEAR'
+
+
+def test_a_side_nobody_can_tell_is_asked_again():
+    other = _over(_facts()['flat'])
+    other['loops'][1]['edges'][0]['c'][1] += 3.0                 # the model changed too, and no bent model to go by
+    doc = _again(_drawing(), other)
+    assert _side(doc) is None and '?' in _texts(doc)
+    assert any('which face' in p for p in SM.release_problems(doc['properties']))
+    doc = execute(doc, 'sheet_metal', {'hardware': {'d': 5.41, 'pn': NUT, 'side': 'far'}})['document']
+    assert _side(doc) == 'FAR' and not SM.release_problems(doc['properties'])
+
+
+def test_a_flat_pattern_made_in_fusion_later_turns_the_side_over(tmp_path):
+    """As seen in work Fusion, 2026-12-24: picked on the blank from the bent model, then Fusion's own showed the other face."""
+    import bent_parts as B
+    from test_unfold import _drawing as bent, _facts as bent_facts, _step
+    from vieweng.unfold import unfold
+
+    def part(x):
+        return B.cut(B.strip([60, 90, 20]), *[B.drill(px, 20, 5.41 / 2, -1, 5) for px in (x, 40)])
+    doc = execute(bent(tmp_path, part(15)), 'sheet_metal', {'hardware': {'d': 5.41, 'pn': NUT, 'side': 'near'}})['document']
+    flats = {x: {k: unfold(part(x), B.K)[k] for k in ('loops', 'bends')} for x in (15, 22)}
+
+    def fusion(doc, x, flat):
+        return execute(doc, 'sheet_metal', {'facts': bent_facts(flat), 'step': _step(tmp_path, part(x), '%d.step' % x), 'unfold_again': True})['document']
+    assert _side(fusion(doc, 15, flats[15])) == 'NEAR'
+    made = fusion(doc, 15, _over(flats[15]))
+    assert _side(made) == 'FAR'
+    assert _side(fusion(made, 15, None)) == 'NEAR'               # the flat pattern deleted again
+    assert _side(fusion(doc, 22, _over(flats[22]))) == 'FAR'     # a hole moved in the same step: each against its own bent model
+    assert _side(fusion(made, 22, flats[22])) == 'NEAR'

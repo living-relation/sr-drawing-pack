@@ -12,6 +12,7 @@ The drawing keeps this in properties['sheet_metal']:
     hardware the press-in parts the engineer picked, with the maker's numbers (sheet2d.pressin, rule 86b)
     unfolded the blank worked out from the bent model itself (vieweng.unfold, ADR-268): {'flat', 'radii', 'warnings'} or
              {'error'}; it is drawn when Fusion has no flat pattern, and compared with Fusion's when it has one
+    shown    with a press-in part: the flat pattern as the sheet last showed it and which face that is (sheet2d.flatface)
     accepted the shape limits the engineer accepted by name (rule 99): [{'check', 'where', 'by', 'date', 'reason'}]
 
 Everything printed (MATERIAL, the tolerance block, notes, the bend table, the numbered problems) is worked out from
@@ -232,6 +233,26 @@ def set_hardware(doc, args):
     if d is None:
         raise ValueError('this drawing is not a sheet metal part')
     doc.properties[KEY] = dict(d, hardware=P.pick(state(doc.properties), d.get('hardware'), args))
+    follow_face(doc)
+
+
+def follow_face(doc):
+    """NEAR and FAR turn over when the flat pattern sheet now shows the other face of the part (ADR-270): Fusion's flat pattern
+    may look at the other face than the blank worked out from the model. A side nobody can tell is asked for again."""
+    from . import flatface
+    d = data_of(doc.properties)
+    if d is None or not (d.get('hardware') or d.get('shown')):
+        return
+    d = dict(d)
+    now, was = flatface.shown(d['facts'], d.get('unfolded')), d.pop('shown', None)
+    if not d.get('hardware'):
+        doc.properties[KEY] = d
+        return
+    if now and was and now != was:
+        over = flatface.turned(was, now)
+        if over is not False:
+            d['hardware'] = [dict(p, side=P.OTHER.get(p['side']) if over else None) for p in d['hardware']]
+    doc.properties[KEY] = dict(d, shown=now or was)
 
 
 def set_unfolded(doc, got):
@@ -324,6 +345,10 @@ def release_problems(props):
         why = st['unfolded'].get('error')
         return ['%s; in Fusion use Create Flat Pattern, save, and click SR Drawing again' % (
             'the bent model cannot be laid flat (%s)' % why if why else 'the model has no flat pattern')]
+    unsaid = [r for r in st['hardware'] if r['pts'] and not r['side']]
+    if unsaid:
+        return ['say again which face %s is pressed into: the flat pattern changed and may show the other face; on the Sheet tab, pick Pressed into' %
+                ', '.join(r['pn'] for r in unsaid)]
     if st['problems']:
         return ['the model fails %d sheet metal check(s) and this is %s; fix the model and click SR Drawing again, or accept each one as designed' % (
             len(st['problems']), 'an as-modeled drawing' if st['mode'] == 'override' else 'a draft')]
@@ -350,7 +375,10 @@ def warnings(props):
     if st is None:
         return []
     out = ['sheet metal: ' + p for p in release_problems(props)]
-    out += ['sheet metal: ' + problem_text(p, st['units']).lower() for p in st['problems']]
+    lines = [problem_text(p, st['units']).lower() for p in st['problems']]
+    for r in st['hardware']:
+        lines = [t.replace(r['pn'].lower(), r['pn']) for t in lines]        # a part number is read as it is written
+    out += ['sheet metal: ' + t for t in lines]
     out += ['sheet metal: the model changed, so this acceptance no longer counts: %s' % a['check'].lower() for a in st['lost']]
     row = st['row']
     if row and st['bends'] and G.MATERIALS[row['material']].get('bend_warning'):
@@ -415,7 +443,7 @@ def bend_radii(props):
     """Every bend's inside radius and the outside one that follows from the thickness, as the FLAT PATTERN sheet gives them;
     [] with no bend on that sheet or no radius known."""
     st = state(props)
-    if st is None or not st['row'] or not st['bends']:
+    if st is None or not st['bends']:
         return []
     inside = mixed_radii(st) or [bend_radius(st, b) for b in st['bends']]
     return [v for r in inside if r for v in (float(r), float(r) + st['t_mm'])]

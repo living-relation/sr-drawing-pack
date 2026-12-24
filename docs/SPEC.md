@@ -127,6 +127,7 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
   draft, or draw it as modeled with no tolerances. A hole, flange or relief limit can also be accepted as designed, one
   at a time, with initials and a reason (ADR-255). Only a part with no open problem goes to the vault.
   Press-in parts are picked per hole size from SR Fastener's PEM numbers; their maker's limits cannot be accepted by name (ADR-266).
+  Their NEAR or FAR follows when the flat pattern shows the other face, or is asked again (ADR-270).
 - No flat pattern in Fusion: the blank is worked out from the bent model, or the drawing says why it cannot be. With one, the two are compared (ADR-268).
 
 ### BOM
