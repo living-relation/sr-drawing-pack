@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: edeabcf
-Updated: 2026-12-24 -- Claude Code: on main: all to ADR-271. On the integration branch: a press-in side is asked (ADR-272), the flat pattern sheet as in handbuilt-cad 8fd1bf9a4fb3 (ADR-273, 274); a look in work Fusion comes before main. Open question: B1 (own window).
+Updated: 2026-12-24 -- Claude Code: on main: all to ADR-271. On the integration branch: a press-in side is asked (ADR-272), the flat pattern sheet as in handbuilt-cad 8fd1bf9a4fb3 (ADR-273, 274), the editor's own window (ADR-276); a look in work Fusion comes before main. Open questions: none.
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -24,7 +24,7 @@ Updated: 2026-12-24 -- Claude Code: on main: all to ADR-271. On the integration 
 ## Pointers
 - Backlog: BACKLOG.md (the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-278 (the blank keeps the most metal), ADR-277 (corners drawn sharp), ADR-275 (rev A only on a save nothing stops)
+- Latest_ADR: ADR-278 (the blank keeps the most metal), ADR-277 (corners drawn sharp), ADR-276 (the editor's own window, no browser)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 7b63200b7814
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8

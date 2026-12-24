@@ -172,7 +172,7 @@ else {
     }
 }
 
-# 6. SR Drawing's own Python (about 200 MB, once per Windows user), so the first drawing does not wait for it
+# 6. SR Drawing's own Python and window (about 360 MB, once per Windows user), so the first drawing does not wait for it
 $python = $null
 if ($fusion) { $python = Join-Path $fusion.FullName 'Python/python.exe' }
 $runtime = Join-Path $addin 'runtime_python.py'

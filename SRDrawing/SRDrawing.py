@@ -381,7 +381,7 @@ class _Step(adsk.core.CustomEventHandler):
         _pending = None
         try:
             import drawing_job
-            from sheet_job import FIRST_USE, needs_setup, spawn_background
+            from sheet_job import first_use, spawn_background
             mode = settings.load(LIFECYCLE, LIFECYCLE_DEFAULTS).get('render_mode') or 'Exact Lines'
             state = drawing_job.step(state, work, side, render_mode=mode)
             if state['phase'] == 'approve':
@@ -396,17 +396,17 @@ class _Step(adsk.core.CustomEventHandler):
                                               adsk.core.MessageBoxIconTypes.QuestionIconType) == adsk.core.DialogResults.DialogYes
                 _queue(drawing_job.split_answered(state, yes), work, side)
                 return
-            first = False
+            first = ''
             if drawing_job.sheet_ready(state):
-                first = needs_setup()
+                first = first_use()
                 spawn_background(work)
             if state['phase'] == 'done':
                 _busy()
             else:
                 _queue(state, work, side)
             if first:
-                # ADR-092: the first click on a PC sets up SR Drawing's own Python before the sheet is built.
-                _message(FIRST_USE)
+                # The first click on a PC sets up SR Drawing's own Python (ADR-092) or window (ADR-276) first.
+                _message(first)
         except Exception:
             _busy()
             _message('SR Drawing failed while reading the design:\n' + traceback.format_exc())
@@ -558,6 +558,12 @@ def run(context):
             _message(problem)
     except Exception:
         _message('SR Tools could not start its update check; update with pull.cmd:\n' + traceback.format_exc())
+    try:
+        import window_engine
+        from sheet_job import base_python
+        window_engine.start_setup(base_python())    # ADR-276: ahead of the first drawing, also after an update
+    except Exception:
+        app.log('SR Drawing could not start setting up its window:\n' + traceback.format_exc())
 
 
 def _remove_ui(ui):
