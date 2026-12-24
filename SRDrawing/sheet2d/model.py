@@ -283,7 +283,7 @@ def process_text(doc):
 
 
 def process_steps(doc):
-    """Every step the part is made in, one text each (ADR-299): as ticked, else read from the note's words."""
+    """Every step the part is made in, one text each (ADR-314): as ticked, else read from the note's words."""
     from .processes import split
     note = process_note(doc)
     return list((note or {}).get('processes') or split(process_text(doc)[0]))

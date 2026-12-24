@@ -1504,7 +1504,7 @@ class Session(object):
     def _process(self):
         """How the part is made, a drawing note (ADR-166): its text now, and what the model suggests while there is none.
         None for an assembly and a weldment. A sheet metal part answers how it is cut on its own, so here it only adds
-        what else is done to it, such as milling after the bends (ADR-299)."""
+        what else is done to it, such as milling after the bends (ADR-314)."""
         props = self.doc.get('properties') or {}
         part = self._kind() == 'PRT' if self.work else not self.doc.get('bom')
         if not part or props.get('weldment'):

@@ -49,7 +49,7 @@ _STEP = re.compile(r'\s*(?:[,;+&]|(?<!\w)(?:AND|THEN)(?!\w))\s*', re.I)
 
 
 def split(note):
-    """The steps a process note names, one text each, in the order written (ADR-299): "WATERJET CUT, CNC MILLED" is two.
+    """The steps a process note names, one text each, in the order written (ADR-314): "WATERJET CUT, CNC MILLED" is two.
     Words that name no step stay with the one before ("MJF, PA12"), "3D PRINTED, FDM" is one. No step named: the whole note."""
     text = re.sub(r'^\s*PROCESS(?:ES)?\b\s*:?\s*', '', str(note or ''), flags=re.I).strip()
     out, start, end, before = [], 0, 0, None
