@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: 7f3a7d4
-Updated: 2026-12-24 -- Claude Code: on main: all to ADR-281, and ADR-283 (PR 357). Next batch on the integration branch: sheet metal decimals and one rounding rule (ADR-282); a look in work Fusion comes before main. Open questions: none.
+Updated: 2026-12-24 -- Claude Code: on main: all to ADR-281, and ADR-283 (PR 357). Next batch on the integration branch: sheet metal decimals and one rounding rule (ADR-282), callouts for slanted holes (ADR-284); a look in work Fusion comes before main. Open questions: none.
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -24,7 +24,7 @@ Updated: 2026-12-24 -- Claude Code: on main: all to ADR-281, and ADR-283 (PR 357
 ## Pointers
 - Backlog: BACKLOG.md (the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-283 (views clear a taller cut list), ADR-282 (sheet metal 2 and 1 decimals), ADR-281 (metric sizes 1 decimal)
+- Latest_ADR: ADR-284 (slanted holes called out), ADR-283 (views clear a taller cut list), ADR-282 (sheet metal 2 and 1 decimals)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 7b63200b7814
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113). Left over: merged branch living-relation/project-thread-eiw1nu (PR 354, all of it is in the integration branch); its delete was blocked, harmless.
 - Question_Counter: Y8

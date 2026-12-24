@@ -162,13 +162,79 @@ def holes_in_view(features, basis):
     return out
 
 
+def _flat_ellipse(rim, right, up):
+    """(u, v, larger half axis, smaller half axis, angle of the larger one) of a round edge of the model as a view draws it."""
+    a, b = (_dot(rim['x'], right), _dot(rim['x'], up)), (_dot(rim['y'], right), _dot(rim['y'], up))
+    p, q, m = a[0] ** 2 + b[0] ** 2, a[1] ** 2 + b[1] ** 2, a[0] * a[1] + b[0] * b[1]
+    mid, off = (p + q) / 2.0, math.hypot((p - q) / 2.0, m)
+    return _dot(rim['c'], right), _dot(rim['c'], up), math.sqrt(mid + off), math.sqrt(max(mid - off, 0.0)), \
+        math.atan2(2 * m, p - q) / 2.0
+
+
+def _drawn_oval(polys, u, v, big, small, rot, tol):
+    """The oval as a round of the view (anchors.SnapIndex) when visible curves run all the way round it, else None: a rim in a
+    face that is not square to its hole is drawn as short lines."""
+    if small < tol:
+        return None
+    cs, sn, seen = math.cos(rot), math.sin(rot), set()
+    for pts in polys:
+        at = [((x - u) * cs + (y - v) * sn, (y - v) * cs - (x - u) * sn) for x, y in pts]
+        if any(abs(math.hypot(a / big, b / small) - 1.0) * small > tol for a, b in at):
+            continue
+        turn = [math.atan2(b / small, a / big) for a, b in at]
+        for a, b in zip(turn, turn[1:]):
+            step = (b - a + math.pi) % (2 * math.pi) - math.pi
+            if abs(step) < math.pi / 4:
+                seen.update(int((a + step * k / 8.0) % (2 * math.pi) / (math.pi / 18)) % 36 for k in range(9))
+    if len(seen) < 36:
+        return None
+    return {'kind': 'ellipse', 'c': (u, v), 'r': big, 'rx': big, 'ry': small, 'rot': rot, 'style': 'vis'}
+
+
+def slanted_in_view(features, basis, geom):
+    """The model's holes along no X, Y or Z axis whose mouth this view draws whole, as an ellipse in visible lines (geom: the view's
+    lines), in the shape of `holes_in_view`; 'hit' is the drawn ellipse, 'face' how squarely the view looks at
+    the hole (1: straight down it), 'index' its place in the model's list. A hole cut into a slanted face whose depth or
+    width is not one number is left out (ADR-284)."""
+    if not features or not basis:
+        return []
+    toward, right, up = basis
+    from .anchors import snap_index
+    polys = [line['pts'] for line in geom.get('lines') or [] if line.get('pts') and len(line['pts']) > 2 and (line.get('style') or 'vis') == 'vis']
+    drawn = [r for r in snap_index(geom).rounds if r['kind'] in ('ellipse', 'circle') and (r.get('style') or 'vis') == 'vis']
+    out = []
+    for i, rec in enumerate(features.get('holes') or []):
+        if not rec.get('rims') or rec.get('skew'):
+            continue
+        face = _dot(rec['dir'], toward)
+        rim = rec['rims'][1 if face > 0 else 0]
+        if rim is None or not 0.05 < abs(face) < 1 - 1e-3:
+            continue
+        u, v, big, small, rot = _flat_ellipse(rim, right, up)
+        tol = max(0.02, 0.01 * big)
+        hit = next((r for r in drawn if math.hypot(r['c'][0] - u, r['c'][1] - v) < tol and abs(r['r'] - big) < tol
+                    and abs(min(r.get('rx', r['r']), r.get('ry', r['r'])) - small) < tol), None) or _drawn_oval(polys, u, v, big, small, rot, tol)
+        if hit is None:
+            continue
+        seen = _seen_from(rec, toward)
+        seen = {k: val for k, val in seen.items() if k not in ('rims', 'skew')}
+        out.append({'u': hit['c'][0], 'v': hit['c'][1], 'r': hit['r'], 'rmax': hit['r'], 'rec': dict(seen, slanted=True),
+                    'key': tuple(hole_note(seen)), 'hit': hit, 'face': abs(face), 'index': i})
+    return out
+
+
+def view_holes(features, basis, geom):
+    """Every hole a callout can point at in a view: the ones it looks straight into and the slanted ones."""
+    return holes_in_view(features, basis) + slanted_in_view(features, basis, geom)
+
+
 def match_hole(view_holes, u, v, r):
     """The hole whose centre is at (u, v) and whose bore, counterbore, countersink or thread has radius r, with
     how many holes of the view share its note: (hole, count) or (None, 0)."""
     best = None
     for h in view_holes:
         d = math.hypot(h['u'] - u, h['v'] - v)
-        radii = rims(h['rec'])
+        radii = [h['r']] if h.get('hit') else rims(h['rec'])
         if d <= max(0.05, 0.02 * h['r']) and any(abs(x - r) <= max(0.05, 0.03 * r) for x in radii):
             if best is None or d < best[0]:
                 best = (d, h)

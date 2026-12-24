@@ -243,7 +243,10 @@ def test_a_tilted_hole_is_counted_and_the_drawing_check_says_so(tmp_path, monkey
     from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
     from sheet2d import partdims
     from sheet2d.model import DrawingDocument
-    from vieweng.holes import tilted_holes
+    from vieweng.holes import analyze
+
+    def tilted_holes(solid):
+        return len(analyze(solid, tilted=True))
 
     def tool(x, z, r, h):
         return BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(x, 20, z), gp_Dir(1, 0, 1)), r, h).Shape()
@@ -256,7 +259,7 @@ def test_a_tilted_hole_is_counted_and_the_drawing_check_says_so(tmp_path, monkey
     assert tilted_holes(shape) == 2
     doc = DrawingDocument.from_dict({'sheets': [{'id': 's1', 'elements': []}]})
     partdims.build(doc, {'holes': [], 'tilted': 2}, [])
-    assert [w for w in partdims.warnings(DrawingDocument.from_dict(doc.to_dict())) if '2 tilted holes have no callout' in w]
+    assert [w for w in partdims.warnings(DrawingDocument.from_dict(doc.to_dict())) if '2 slanted holes have no callout' in w]
     partdims.build(doc, {'holes': [], 'tilted': 0}, [])
     assert not partdims.warnings(doc)
 
