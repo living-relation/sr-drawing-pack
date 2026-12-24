@@ -88,18 +88,10 @@ def test_the_files_own_name_in_the_hub_counts_not_the_name_the_assembly_still_sh
     assert 'file name must be "PRT-0002 PLATE"' in line
 
 
-def test_a_linked_parts_hub_name_is_read_once():
+def test_a_linked_part_brings_its_files_own_name_from_the_hub():
     motor = _Comp('m', 'Motor', bodies=1, number='2966171')
-    asked = []
-
-    class File(object):
-        name = property(lambda self: asked.append(1) or '2966171 Relay')
     design = _Design(inside=[motor])
     design.rootComponent.allOccurrences[0].isReferencedComponent = True
-    motor.parentDesign = NS(rootComponent=motor, parentDocument=NS(isSaved=True, dataFile=File()), attributes=None)
-    known = {}
-    assert lf.read_some(design, known) == (2, 2)
-    for _ in range(2):
-        rec = [r for r in lf.component_records(design, known) if r['id'] == 'm'][0]
-        assert (rec['name'], rec['file_name']) == ('Motor', '2966171 Relay')
-    assert len(asked) == 1
+    motor.parentDesign = NS(rootComponent=motor, parentDocument=NS(isSaved=True, dataFile=NS(name='2966171 Relay')), attributes=None)
+    rec = [r for r in lf.component_records(design) if r['id'] == 'm'][0]
+    assert (rec['name'], rec['file_name']) == ('Motor', '2966171 Relay')
