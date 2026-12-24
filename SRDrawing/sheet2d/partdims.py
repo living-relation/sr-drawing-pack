@@ -17,9 +17,10 @@ import math
 import re
 
 from .canvas import DIM_GAP
-from .units import shown_units
+from .units import along, shown_units
 from . import formedpart, ownsize
-from .features import DIA, hole_note, holes_in_view, num, rims, slanted_in_view
+from .anchors import view_basis
+from .features import DIA, hole_key, hole_note, holes_in_view, num, rims, slanted_in_view
 from .font import text_width_mm
 
 SHEET = 'dims'
@@ -70,7 +71,7 @@ def view_facts(features, rounds, basis):
     for h in holes_in_view(features, basis):
         i = keys.setdefault(h['key'], len(keys))
         if i == len(groups):
-            groups.append({k: v for k, v in h['rec'].items() if k not in ('dir', 'center', 'open')})
+            groups.append({k: v for k, v in h['rec'].items() if k not in ('dir', 'open')})
         holes.append([round(h['u'], 5), round(h['v'], 5), round(h['r'], 5), round(h.get('rmax') or h['r'], 5), i] + ([1] if h.get('far') else []))
     out = []
     for f in rounds or []:
@@ -302,7 +303,7 @@ def _sheet_parts(doc, sheet):
 
 
 def _size_key(rec):
-    return '|'.join(hole_note(rec, 'mm'))
+    return '|'.join(hole_key(rec))
 
 
 def beside(doc):
@@ -356,7 +357,6 @@ def _edge_keys(geom, what):
 
 
 def _model_axis(place, k):
-    from .anchors import view_basis
     basis = view_basis(place)
     if basis is None:
         return None
@@ -387,7 +387,7 @@ def ordinates(parts):
                         best[key] = (L, (el['id'], k))
     out = {}
     for el, _view, place, what in parts:
-        ext = place['geom']['extent']
+        ext, basis = place['geom']['extent'], view_basis(place)
         skip = tabled(what) | patterned(what)
         for k in (0, 1):
             ax = _model_axis(place, k)
@@ -433,7 +433,7 @@ def ordinates(parts):
                     merged.append({'at': last, 'auto': 'TOP' if ax == (2, True) else 'END', 'end': True})
                 merged = sorted(merged + [{'at': zero, 'auto': '', 'end': True}], key=lambda m: m['at'])
             for m in merged:
-                m['value'] = abs(m['at'] - zero)
+                m['value'], m['where'] = abs(m['at'] - zero), along(basis and basis[1 + k], zero, m['at'])
                 m['along'] = m['at'] - ext[2 * k]       # from the view's low end, where it is drawn
                 edit = edit_of(el, axis, m['value'])
                 m['own'] = ownsize.find(el, axis, (m['value'],))
@@ -470,7 +470,7 @@ def overall_given(doc):
 
 
 def _row_text(item, units, props=None):
-    t = ownsize.worded(item['own'], ownsize.sized(item['own'], 'size', item['value'], units, props))
+    t = ownsize.worded(item['own'], ownsize.sized(item['own'], 'size', item['value'], units, props, where=item.get('where')))
     if item.get('end') and item['value'] > 0 and not item.get('plain'):
         t = '(%s)' % t          # the overall size is on sheet 1 (or another view's far line): here it is for reference
     return t, item['name']
@@ -709,6 +709,7 @@ def _table_specs(views, units, letter=0, props=None, el=None):
         if not groups:
             continue
         x0, y0 = (zero_end(ident, axis, geom['extent'])[0] for axis in 'uv')
+        basis = view_basis({'geom': geom})
         rows, tags = [], []
         for g in groups:
             t = _letter(letter)
@@ -724,7 +725,8 @@ def _table_specs(views, units, letter=0, props=None, el=None):
                 for k, zero in ((0, x0), (1, y0)):
                     at.append(('xy'[k] + ':' + ident, h['c']))
                     mine = ownsize.find(el, *at[-1])
-                    cells.append(ownsize.worded(mine, ownsize.sized(mine, 'size', abs(h['c'][k] - zero), units, props)))
+                    cells.append(ownsize.worded(mine, ownsize.sized(mine, 'size', abs(h['c'][k] - zero), units, props, 
+                                                 where=along(basis and basis[1 + k], zero, h['c'][k]))))
                 rows.append(([tag] + cells + [note], at + [key + (parts,)]))
                 tags.append((tag, h['c'], h['r']))
         t = {'view': ident, 'title': 'HOLE TABLE, %s VIEW' % names.get(ident, ''), 'cols': [], 'keys': [], 'spots': [],
@@ -928,13 +930,11 @@ def _here(facts):
 
 
 def _bent_sizes(doc, facts, geoms):
-    from .anchors import view_basis
     formedpart.place_sizes(doc, {n: (f, view_basis({'geom': geoms[n]}), geoms[n]) for n, f in facts.items()})
 
 
 def _sheet_facts(doc, features, rounds):
     """({view name: facts}, {view name: geometry}) of the first sheet's front, top and right views."""
-    from .anchors import view_basis
     from .viewsheet import view_geometry
     facts, geoms = {}, {}
     for name, _ident in VIEWS:
@@ -949,7 +949,6 @@ def _sheet_facts(doc, features, rounds):
 def views_behind(doc, step, features, rounds):
     """{'bottom' | 'back' | 'left': geometry key}: the views from behind that show a hole the first sheet's views cannot
     (ADR-244). They are drawn here, from the model; only for a drawing with no dimensions sheet yet."""
-    from .anchors import view_basis
     from .engines import small_part_pct
     from .viewsheet import project_display, register_view_geometry, view_geometry
     if any(s.get('id') == SHEET for s in doc.sheets):
@@ -974,7 +973,6 @@ def views_behind(doc, step, features, rounds):
 def _count_unseen(doc, features, rounds, have):
     """Keep, for the drawing check, how many holes no view of the sheet gives: those only a direction left off it shows (a changed model),
     and those that direction does not show from their open side. have: {the sheet's view ids: how many holes each gives}."""
-    from .anchors import view_basis
     from .viewsheet import view_geometry
     n = 0
     for name, ident in VIEWS:
@@ -1033,7 +1031,6 @@ def build(doc, features, rounds, overall=False, steps=None, behind=None):
     without parentheses (ADR-221); sheet 1 then leaves those sizes out (`overall_given`).
     behind: `views_behind`, the views from the other side a new sheet needs. A sheet metal part has its flat pattern sheet first: it gives the holes
     (`formedpart`)."""
-    from .anchors import view_basis
     from .model import projection_of
     from .viewsheet import projected_link, view_geometry
     next_issue(doc.properties)

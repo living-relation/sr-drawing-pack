@@ -268,6 +268,9 @@ class Session(object):
             typed = typed_rows(read['typed_sizes'])
             if as_saved(typed) != as_saved(props.get('typed_sizes') or []):
                 props['typed_sizes'] = typed
+                ways = {(r[0], r[1], r[2]) for r in typed if r[3] == 'dia'}
+                if len({size for size, _unit, _n in ways}) < len(ways):     # holes of one size typed two ways: their own callouts
+                    self.source.pop('model_sha256', None)
                 self.dirty = True
         if found is None or as_saved(props.get('tapped') or []) == as_saved(found['holes']):
             return

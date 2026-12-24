@@ -32,7 +32,7 @@ import math
 from . import gauges as G
 from . import pressin as P
 from .features import num
-from .units import shown_units, tight
+from .units import bent, degrees_text, shown_units, tight
 
 KEY = 'sheet_metal'
 NONSTANDARD = 'nonstandard'
@@ -498,8 +498,8 @@ def bend_radii(props):
 
 
 def bend_note(st):
-    u = st['units']     # the radius as modeled (rule 83, ADR-295)
-    angs = sorted({round(b['angle'], 1) for b in st['bends']})
+    u = bent(st['units'])     # the radius as modeled (rule 83, ADR-295)
+    angs = sorted({degrees_text(b['angle']) for b in st['bends']})
     if mixed_radii(st):
         r = 'INSIDE RADII %s PER MODEL.' % ', '.join('R' + num(x, u) for x in mixed_radii(st))
     elif len({num(bend_radius(st, b), u) for b in st['bends']}) > 1:
@@ -507,7 +507,7 @@ def bend_note(st):
     else:
         r = 'R%s INSIDE UNLESS NOTED.' % num(bend_radius(st, st['bends'][0]) if st['bends'] else st['radius'], u)
     if len(angs) == 1:
-        return 'ALL BENDS %g\u00b0, %s' % (angs[0], r)
+        return 'ALL BENDS %s\u00b0, %s' % (angs[0], r)
     return 'BEND ANGLES PER BEND TABLE. ALL BENDS %s' % r
 
 

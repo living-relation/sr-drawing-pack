@@ -226,7 +226,7 @@ A hole callout prints what the model has: diameter, depth or THRU, counterbore, 
 
 ## Decimals of a size
 
-The model gives them (ADR-295, `sheet2d/units.py`): the decimals the engineer typed in Fusion (`properties.typed_sizes`), else those of the model's exact number (up to 3 in mm, 4 in inches; a 64th prints 4), else 1 in mm and 2 in inches. Never fewer than those two. A tolerance never changes them. Checks lists a size with more decimals than the tolerance block has rows, and one typed two ways in Fusion.
+The model gives them (ADR-295, `sheet2d/units.py`): the decimals the engineer typed in Fusion (`properties.typed_sizes`), else those of the model's exact number (up to 3 in mm, 4 in inches; a 64th prints 4), else 1 in mm and 2 in inches. Never fewer than those two. A tolerance never changes them. Checks lists a size with more decimals than the tolerance block has rows, and one typed two ways in Fusion where nothing tells which feature it is.
 
 ## Detail views
 

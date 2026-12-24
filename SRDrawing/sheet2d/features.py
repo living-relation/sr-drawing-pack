@@ -14,7 +14,7 @@ Plain Python.
 """
 import math
 
-from .units import from_mm, inch_places, mm_places, model_decimals, places_text, units_of
+from .units import at_hole, degrees_text, from_mm, inch_places, mm_places, model_decimals, places_text, units_of
 
 COUNTERBORE = '⌴'   # ⌴ drawn by sheet2d.symbols
 COUNTERSINK = '⌵'   # ⌵ drawn by sheet2d.symbols
@@ -24,11 +24,11 @@ DIA = '⌀'           # ⌀
 # ISO 261 coarse pitches (mm), and the nominal sizes a measured major diameter is rounded to.
 
 
-def num(value_mm, units, decimals=None, kind=None):
+def num(value_mm, units, decimals=None, kind=None, where=None):
     """A length printed in the drawing's units with the decimals the model gives it (ADR-295), else the drawing's places, zeros kept
-    (units.shown_units, ADR-281). kind 'dia': a diameter. A plain 'in' prints 3; a plain 'mm' at most `decimals` (2) with
+    (units.shown_units, ADR-281). kind 'dia': a diameter. where: which feature it is (`units.at_hole`). A plain 'in' prints 3; a plain 'mm' at most `decimals` (2) with
     trailing zeros dropped but never fewer than one (50.0; ADR-158)."""
-    v, own = from_mm(value_mm, units), model_decimals(value_mm, units, kind, decimals)
+    v, own = from_mm(value_mm, units), model_decimals(value_mm, units, kind, decimals, where)
     if units_of(units) == 'in':
         text = places_text(v, inch_places(units) if own is None else own)
         return text[1:] if text.startswith('0.') else text
@@ -64,7 +64,7 @@ def hole_note(rec, units='mm', count=1, own=None, props=None, parts=None):
 
     def size(part, name, value, prefix='', decimals=None, kind=None):
         seen.append((part, name, False))
-        return sized(own, part, value, units, props, prefix, decimals, kind)
+        return sized(own, part, value, units, props, prefix, decimals, kind, at_hole(rec.get('center')) if kind == 'dia' else None)
 
     def deep(part, name, value, through):
         return 'THRU' if through else '%s %s' % (DEPTH, size(part, name, value or 0.0, decimals=one))
@@ -138,6 +138,12 @@ def rims(rec):
     return out + ([rec['thread']['major'] / 2.0] if rec.get('thread') else [])
 
 
+def hole_key(rec):
+    """What holes of one callout share: the printed words (the same cut thread measures a hair different in each hole) and the
+    decimals typed in Fusion for that very hole."""
+    return tuple(hole_note(rec)) + tuple(rec.get('typed') or ())
+
+
 def holes_in_view(features, basis):
     """[{'u', 'v', 'r', 'rmax', 'rec', 'key'}]: the model's holes that look at the viewer in a view with this
     basis (toward, right, up), at their entry centre in the view's model units. key groups holes that print the
@@ -152,7 +158,7 @@ def holes_in_view(features, basis):
             continue
         rec = _seen_from(rec, toward)
         c = rec['center']
-        key = tuple(hole_note(rec))     # the printed words: the same cut thread measures a hair different in each hole
+        key = hole_key(rec)
         out.append({'u': _dot(c, right), 'v': _dot(c, up), 'r': rec['dia'] / 2.0, 'rmax': rec.get('rmax'),
                     'rec': rec, 'key': key})
     # of two blind holes cut toward each other the viewer sees the one on this side: the other one is 'far'
@@ -221,7 +227,7 @@ def slanted_in_view(features, basis, geom):
         seen = _seen_from(rec, toward)
         seen = {k: val for k, val in seen.items() if k not in ('rims', 'skew')}
         out.append({'u': hit['c'][0], 'v': hit['c'][1], 'r': hit['r'], 'rmax': hit['r'], 'rec': dict(seen, slanted=True),
-                    'key': tuple(hole_note(seen)), 'hit': hit, 'face': abs(face), 'index': i})
+                    'key': hole_key(seen), 'hit': hit, 'face': abs(face), 'index': i})
     return out
 
 
@@ -299,7 +305,7 @@ def chamfer(idx, edge, units='mm'):
     angle = math.degrees(math.atan2(leg2, leg1))
     if abs(angle - 45.0) <= 0.5:
         return {'leg': leg1, 'angle': 45.0, 'text': 'C%s' % num(leg1, units)}
-    return {'leg': leg1, 'angle': angle, 'text': '%s X %g°' % (num(leg1, units), round(angle, 1))}
+    return {'leg': leg1, 'angle': angle, 'text': '%s X %s°' % (num(leg1, units), degrees_text(angle))}
 
 
 def is_fillet(idx, arc):
