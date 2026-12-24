@@ -311,6 +311,41 @@ def tilted_radii(solid):
     return [[r, inside, n] for (r, inside), n in sorted(count.items())]
 
 
+def slopes(solid):
+    """([[start, end]], [[normal, distance from the origin]]): the straight edges along no X, Y or Z axis and the flat faces
+    square to none, so that an angle on a view can be told from the model's own (handbuilt-cad DRAWING-RULES 49)."""
+    from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_Line, GeomAbs_Plane
+    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+    from .xq import _cast
+    edges, planes = {}, {}
+    walk = TopExp_Explorer(solid, TopAbs_EDGE)
+    while walk.More():
+        curve = BRepAdaptor_Curve(_cast(TopoDS, 'Edge')(walk.Current()))
+        walk.Next()
+        if curve.GetType() != GeomAbs_Line:
+            continue
+        d = curve.Line().Direction()
+        if _axname((d.X(), d.Y(), d.Z())) is None:
+            ends = [curve.Value(t) for t in (curve.FirstParameter(), curve.LastParameter())]
+            pts = sorted([round(p.X(), 5), round(p.Y(), 5), round(p.Z(), 5)] for p in ends)     # an edge belongs to two faces
+            edges[tuple(map(tuple, pts))] = pts
+    walk = TopExp_Explorer(solid, TopAbs_FACE)
+    while walk.More():
+        surf = BRepAdaptor_Surface(_cast(TopoDS, 'Face')(walk.Current()))
+        walk.Next()
+        if surf.GetType() != GeomAbs_Plane:
+            continue
+        n, o = surf.Plane().Axis().Direction(), surf.Plane().Location()
+        n, o = (n.X(), n.Y(), n.Z()), (o.X(), o.Y(), o.Z())
+        if _axname(n) is None:
+            row = [[round(c, 7) for c in n], round(_dot(n, o), 5)]
+            planes[str(row)] = row
+    return list(edges.values()), list(planes.values())
+
+
 def round_faces_of(step):
     """[{'d', 'base', 'r', 'concave', 'full'}]: every cylinder of a part on an X, Y or Z axis (faces of one cylinder
     joined): concave for a hole, slot end or inside corner, full when it goes all the way round."""

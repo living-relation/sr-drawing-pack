@@ -5141,9 +5141,54 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     component counts only for a part with neither. Before, two screws with one description and two lengths became one row with one of the numbers.
   - Parts are counted by Fusion's id for each. Where several BOM rows share a description, the drawing keeps where their parts sit, and a
     balloon or a click finds the row by place. When the place does not tell, there is no balloon and Checks lists the item: never the wrong part.
-- Limits: the parts list still takes the right side of the first sheet up to the revision table, so a big assembly's views there are small; the exploded sheets carry the detail (ADR-205).
-- Tests: `tests/test_big_assemblies.py`, `tests/test_same_description.py`, `tests/addins/srexport/test_sidecar.py`.
+  - A parts list that goes on on BOM sheets anyway is cut shorter on the first sheet (never under 50 mm) when that makes the smallest view at least
+    1.5 times larger; its other rows go to the BOM sheets. The 1,007-solid machine went from 1:50 to 1:30. A list that fits on the first sheet stays whole.
+  - An overall size goes on the side where its text stays inside the border, and a balloon keeps clear of the other views' balloons.
+  - A note in square brackets at the end of a hardware description ("[desk]") is not part of the number: one screw stood on two rows.
+  - A part whose Fusion file was deleted (34 screws in a real enclosure) stops SR Drawing before anything is read, with each such part, how many and in which
+    assembly. Fusion refuses the list of all placements of such a design, and a BOM without them would be wrong. SR Export still writes the model files, but
+    no BOM, and says so. The test: walk `occurrences` level by level; a placement whose `component` raises is one (`lost_parts.py`, a copy in each add-in).
+  - Checks says when a balloon's line runs over the parts list (with the balloon's number) or through another balloon. On the 1,007-solid machine two lines did and nothing said so.
+- Limits: a machine with 40 balloons or more on the first sheet is still crowded; the exploded sheets carry the detail (ADR-205). SR Fastener does not check for deleted parts yet (BACKLOG).
+- Rejected: the size views on the first BOM sheet (handbuilt-cad rule 13c, off by default there): the shorter list gives most of the room and keeps the views together.
+- Tests: `tests/test_assembly_balloons.py`, `tests/test_big_assemblies.py`, `tests/test_same_description.py`, `tests/test_lost_parts.py`, `tests/addins/srexport/test_sidecar.py`.
 - Reopen if: engineers want the whole parts list on sheets of its own for a long list.
+
+## ADR-293: The BOM's CSV holds text in every column but ITEM and QTY (2026-12-24, Daniel; adds to ADR-134, ADR-202)
+- Context: Daniel: the CSV "has to also open in Google sheets and anything else", since most people at Spark Robotic have no Microsoft Office. It opens anywhere, but spreadsheet programs
+  guess at cells: in LibreOffice a maker's number 0402 opened as 402 and 12E5 as 1200000, so someone could order the wrong part.
+- Decision (Daniel): "everything needs to be just formatted as text except for the quantity and the item number", and every cell the same way, since a program makes the BOM. So PART NUMBER,
+  DESCRIPTION, MFR P/N and MATERIAL / FINISH are always written as `="0402"`, which the programs show as the text 0402. ITEM and QTY are plain numbers (ITEM not in a
+  layered list, below). A blank cell stays blank; over 255 letters stays plain, since Excel takes no longer quoted text. SR BOM's CSV does the same.
+- sparkCAD's BOM table has to show such a cell without the marks; that change goes with its "BOM might be out of date" batch and must be on the server before a release that has this.
+- Rejected: marking only the cells that look like numbers (Daniel: all the same); an Excel file instead (fewer programs open it).
+- SR BOM's layered list numbers its items 1.1 to 1.10, and as a number 1.10 opens as 1.1. Daniel: all of the decimals must show. So in a layered list the whole ITEM column is text too.
+- Tests: `tests/test_csv_opens_everywhere.py`; a file of tricky values opened in LibreOffice 24.2 came back as typed. Daniel opened a sample in the Google Sheets phone app: part
+  numbers right, but the hidden UTF-8 mark at the start of the file printed as three odd letters before ITEM. The mark is gone from both files (it only helped Excel with letters like Ø).
+- Reopen if: a program shows the marks.
+
+## ADR-295: A size prints as it was modeled, with the decimals typed in Fusion (2026-12-24, Daniel in words; changes ADR-034, ADR-135, ADR-146, ADR-158, ADR-172, ADR-190, ADR-221, ADR-273, ADR-281, ADR-282)
+- Context, the owner's words: "Everything should come from the model if it's not in the model don't draw it don't annotate it don't guess." Tolerances are on the title block; only the engineer gives a
+  feature its own. The engineer types the decimals in Fusion, so the drawing has to show those.
+- Decision:
+  - Fusion keeps no tolerance on a sketch or hole dimension, only the text typed. The text's decimals are read with the model ("2.150 mm" has three), by SR Export's code. They are also in its `<name>.bom.json`
+    as `typed_sizes`, with the fingerprint of the STEP they belong to. The decimals pick the row of the tolerance block.
+  - No typed number (a STEP file, a formula, a sum): the model's exact number, up to 3 places in mm and 4 in inches; a 64th prints 4 places, a half going up (9/32 is .2813). A size exact in the other unit keeps
+    its row of the block (5.41 mm is .213, 3/16 in is 4.76).
+  - Neither: 1 place in mm, 2 in inches. These are also the fewest: a plain 10 prints 10.0 mm (waits for the owner's answer in handbuilt-cad's project).
+  - More decimals than the block has rows: printed as typed, with no tolerance, and Checks says so. One size typed two ways: next item.
+  - Two features of one size typed with different decimals each print their own. Fusion says where each typed size belongs: the axis of a circle, bore or counterbore, and the two ends
+    of a distance. Hole callouts, tables, ordinates and dimensions match on that, and such holes do not share a callout. A feature Fusion gives no place for (a pattern's copies, a depth, a formula)
+    goes by its size; if that size was typed two ways, the fewer decimals print and Checks says so.
+  - Angles (handbuilt-cad rule 50a): the model's exact angle up to 2 decimals (22.5, 22.25), else the nearest whole degree. A bend radius with no exact number: 3 places in inches, 2 in mm.
+  - Gone: the extra decimal on a hole with its own tolerance, on its locations and on a bend's radius; the one tolerance for all holes; the tap drill from Fusion's thread table (its 5.0 is not the 5.035 modeled); the
+    standard thread guessed from a cut helix. A bore deeper than its thread prints its own diameter and depth.
+  - A bend's allowance and deduction are worked out here, not modeled: they keep one more place.
+- Rejected: reading tolerances from Fusion's Model-Based Definition notes (BACKLOG).
+- Seen in work Fusion on 2026-12-24, a made-up plate: end zeros stay ("2.150 mm", "100.00 mm", "5.0 mm") in an inch design with General Precision 3, so neither changes the text. All 17 typed sizes came with the
+  right hole or distance. The sizes were set through the API; one typed by hand in the dimension box is still to be looked at.
+- Tests: `tests/test_typed_sizes.py`, `tests/test_part_dimensions.py`, `tests/test_dimension_text.py`, `tests/addins/srexport/test_sidecar.py`.
+- Reopen if: Fusion's typed text turns out to follow a setting of the person who opens the file.
 
 ## ADR-296: File name, part number and description are three separate properties; a blank Description stops Save to vault (2026-12-24, Daniel; adds to ADR-090, ADR-226)
 - Context: Daniel: "The file name, the part number, the description, all separate properties"; "We shouldn't allow parts to have no description so those things should get flagged so that the file name is fixed in the hub", "Or the property gets fixed". A description that was only in the file name filled the parts list, so nobody saw that Fusion's Description was blank.
@@ -5158,3 +5203,71 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: filling the property from the file name without asking (a wrong file name would become the description).
 - Tests: `tests/test_descriptions.py`.
 - Reopen if: a real assembly cannot be saved because of parts Spark cannot edit.
+
+## ADR-297: The part number tells the BOM's parts apart, not the name (2026-12-24, Daniel; adds to ADR-134)
+- Context: when a model changes, the drawing's rows were matched by name first. Another part that took over a name also took over the maker's number an engineer had typed for the old one.
+- Decision (Daniel): "that different part that shares the name should have a different part number anyway", and "you cannot just look at names because every fastener has the same name you have to look at
+  just part numbers mainly". So the number is compared first: the same number is the same row, also after a rename; another number is another part: the old row goes with its typed number and balloon,
+  the new one is added, and both are in the list to check. A bought part's number is its maker's number in Fusion. A number typed on the drawing is never compared. The name counts only where a part has no number.
+- Still the same part: a row that had no number (blank, a Fusion time stamp, TBD), one whose number Fusion lost, and an old number of ours that the vault replaces with its own.
+- Dropped by Daniel as no issue: a renamed part with no number, and a part taken out and put back.
+- Daniel, the same day: a model's file name, part number and description are "all separate properties". Text on screen says part number and description; "name" only for a file name. "We shouldn't allow parts to have
+  no description so those things should get flagged so that the file name is fixed in the hub": DESCRIPTION takes only the Description property and a blank one shows as missing. Not built yet: BACKLOG, with the one BOM maker.
+- Tests: `tests/test_same_name_other_part.py`; `tests/test_bom_locked.py` had one motor change its maker's number and keep the typed one, which was this fault.
+- Reopen if: engineers often correct a part's number in Fusion and miss its balloon.
+
+## ADR-302: Sizes go only where the feature is parallel to the screen, and drawing practice is looked up first (2026-12-24, Daniel; follows handbuilt-cad e80420183fc2, rules 49 and 110; changes ADR-135, adds to ADR-206, ADR-263)
+- Context: Daniel: "Dimensions are only ever placed on normal to screen views. Never 3D or angled views." Smart dimension still put a length along a model axis, a diameter or a hole callout on an
+  isometric, trimetric or exploded view.
+- Decision:
+  - No size, hole callout or hole table goes on a view that looks along no model axis, or on a detail of one, by the program or by hand. The editor says which kind of view to use. A section
+    is no such view, whichever way it is cut: it looks straight at its own cut.
+  - An older drawing keeps such a size, with a line in Checks. Its text can still be moved.
+  - handbuilt-cad also refuses notes, note leaders and note flags there on a part or weldment. The program puts none there. One the engineer puts there by hand stays, with a line in Checks:
+    handbuilt-cad has nobody placing notes by hand. Balloons on assembly 3D views stay.
+  - Checks lists an angle whose sides run into its view, because the view then shows another angle than the model has. It asks the model's own edges and faces; a face seen on its edge shows
+    its own slope and is fine.
+  - How a drawing shows, sizes or notes something is looked up online before it is built, with the links in the PR.
+- Read for this: https://web.mae.ufl.edu/designlab/Lab%20Assignments/EML2322L%20Dimensioning%20Rules.pdf (rule 6: a size goes where the feature shows its true shape).
+- Not yet: an automatic callout on a rim that no view looks straight into (ADR-285) goes with the auxiliary view (rule 21c), the next pieces from the same handbuilt-cad change.
+- Tests: `tests/test_no_sizes_on_3d_views.py`.
+- Reopen if: handbuilt-cad's rule 49 says something else about notes an engineer places by hand.
+
+## ADR-306: DATE in the title block is the approval date, and nothing goes out blank (2026-12-24, Daniel; replaces the drawn date of ADR-121, ADR-209 and ADR-289; adds to ADR-126)
+- Context: DATE printed the day the drawing was made, so sparkCAD had no place for the approval date. A drawing whose REV was filled but whose rev log was empty could be released with no Rev A row.
+- Decision (Daniel): "We can't have any blank title block cells for initials or dates. The person that approves it there's initials have to appear in that block and that's the date that gets stamped. There
+  is no date for drawn by we don't need it. Also the revlog should already have that date anyway every time a new revision or an initial is done."
+  - DATE prints the approval date only. The vault's PDF goes out with REV, APPROVED BY and DATE blank, and sparkCAD stamps them at approval. New rev blanks the last approval. An older file's drawn date is
+    kept in the file and never printed.
+  - The stamp map also gives the DATE box, and the DRAWN BY box so sparkCAD can see that it is filled. An older map has neither; sparkCAD asks for a new save then.
+  - Save to vault always starts the Rev A row when the rev log has none, signs DRAWN BY with who saves when it is blank, and stops when it does not know the initials.
+  - Save to vault first asks sparkCAD for approvals, so a drawing-only release (A.01) keeps Rev A's own date in its row.
+- Rejected: a second box for the drawn date (Daniel: not needed).
+- Order: sparkCAD must stamp DATE before drawings from this version are approved for real; its change goes in the vault's own repo.
+- Tests: `tests/test_first_rev.py`, `tests/test_title_block_signoff.py`, `tests/test_stamp_map.py`, `tests/test_drawing_job.py`.
+- Reopen if: an approved PDF shows an empty box.
+
+## ADR-307: A maker's number typed on the drawing goes in the hand-over record too (2026-12-24, Claude Code; adds to ADR-134, ADR-232)
+- Context: an engineer may type a maker's number over Fusion's in the BOM. The drawing and the BOM file had the typed one, the record had Fusion's, so sparkCAD's purchased list could show the approver another
+  number than the BOM.
+- Decision: the bought child and the purchased list carry the typed number, with Fusion's beside it, so Reset to linked puts it back, also on a drawing opened from the vault. The BOM file stays what
+  sparkCAD's BOM table reads. A Spark part number is refused in MFR P/N, since sparkCAD would take the bought part for that vault part.
+- A part with no number in Fusion still stops the save (ADR-226).
+- Tests: `tests/test_typed_maker_number.py`.
+- Reopen if: the list and the BOM show different numbers.
+
+## ADR-310: One of our numbers on two parts stops Save to vault (2026-12-24, Claude Code; found by the BOM test of the Rebuild button; continues ADR-210, ADR-292)
+- Context: Fusion copies the Part Number along with Save As. A cover made from a bracket kept PRT-0002, and because one number is one BOM row (ADR-292), the BOM
+  said "BRACKET, SIDE, 3" and the cover was gone. Nobody was told.
+- Decision:
+  - One number stays one row. When one of our numbers is on two Fusion files, Save to vault stops and Checks says the same: the number, how many parts, the
+    description of each and what to do (open the copy and click SR Drawing there: it gets its own number, ADR-203).
+  - The same bought part or screw may sit in two files with one maker's number, and that is fine. Checks has a line only when their descriptions differ; it never stops.
+  - Two components from one file are one part (an older version of it deeper in the tree, two configurations).
+  - A part is Fusion's component id plus the file it comes from, in SR Drawing and in SR Export. A Save As copy keeps every
+    component id of the file it came from, so the id alone made two files one part: on a real machine three uprights showed one
+    id, and two of them were missing from the drawing's list. What lives in the design's own file keeps the plain id, so a first
+    save changes nothing. Asking Fusion for the file takes about 0.01 s for 57 linked parts.
+- Limits: a part that lives inside the design has no file, so it counts as its own part; Save to vault stops for such parts anyway (ADR-213).
+- Tests: `tests/test_one_number_two_parts.py`, `tests/test_same_id_two_files.py`.
+- Reopen if: a good assembly is stopped.

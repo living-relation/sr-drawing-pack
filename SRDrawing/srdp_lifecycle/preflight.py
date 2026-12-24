@@ -16,8 +16,8 @@ import re
 
 from . import hardware
 from .materials import missing
-from .part_numbers import (REV_WORD_RE, VERSION_RE, classify, default_kind, is_hardware_name, is_shop_hardware, is_vault_number,
-                           parse_name, reads_as_catalogue, revision_words)
+from .part_numbers import (REV_WORD_RE, VERSION_RE, bom_cells, classify, default_kind, is_hardware_name, is_shop_hardware,
+                           is_vault_number, parse_name, reads_as_catalogue, revision_words)
 
 BLOCK = 'block'
 WARN = 'warn'
@@ -98,7 +98,7 @@ def check(records):
         if rec.get('vault_material_note'):      # a name Fusion's libraries do not have cannot be set
             add(rec, 'sparkCAD\'s material "%s" is not in Fusion\'s libraries; Save to vault sends this one'
                 % rec['vault_material_note'], WARN)
-    return out
+    return out + [{'component': number, 'id': None, 'problem': text, 'level': level} for number, text, level in clashes(records)]
 
 
 def _card_line(what, text, rec):
@@ -107,6 +107,40 @@ def _card_line(what, text, rec):
     return 'sparkCAD\'s Data Card has the %s "%s". %s' % (what, text, 'To use it, open its own design and click SR Drawing'
         if rec.get('is_linked') else 'To use it, click SR Drawing again and approve it; Save to vault replaces it with the '
         'model\'s')
+
+
+def clashes(records):
+    """[(number, text, level)]: one number on different parts (ADR-310). One number is one BOM row, so all but the first of
+    them are missing there, and nobody sees it. Fusion copies the Part Number along with Save As and a hub copy.
+
+    One of our numbers on two Fusion files stops the save: a number of ours is one item. The same bought part or screw may
+    well be in two files, so for those it is a warning, and only when the descriptions differ. Two components from one
+    file (an older version of it deeper in the tree) are one part."""
+    groups = {}
+    for rec in records:
+        cells = bom_cells(rec)
+        number = cells['pn'] or cells['mfr']
+        if number:
+            groups.setdefault((bool(cells['pn']), number), []).append((rec, cells['desc']))
+    out = []
+    for (_own, number), found in groups.items():
+        files = {}
+        for rec, desc in found:
+            files.setdefault(rec.get('from_file') or rec.get('fusion_file') or 'component ' + str(rec.get('id')), (rec, desc))
+        parts = list(files.values())
+        if len(parts) < 2:
+            continue
+        descriptions = list(dict.fromkeys(' '.join(desc.split()) for _rec, desc in parts))
+        differ = len({d.upper() for d in descriptions}) > 1
+        ours = is_vault_number(number)
+        if not ours and not differ:
+            continue
+        said = descriptions if differ else [rec.get('name') or rec.get('fusion_name') or '' for rec, _desc in parts]
+        text = 'on %d different parts, and the parts list shows them as one row: %s. ' % (len(parts), ' | '.join(said))
+        out.append((number, text + ('Open the one that was copied and click SR Drawing there: it gets its own number. Then click '
+                                    'SR Drawing here again' if ours else 'Check the maker\'s number, or give them one description'),
+                    BLOCK if ours else WARN))
+    return out
 
 
 def name_blockers(records):

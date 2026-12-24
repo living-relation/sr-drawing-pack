@@ -18,7 +18,7 @@ needs_screen = pytest.mark.skipif(not os.environ.get('DISPLAY') and os.name != '
 TOP = ((0, 0, 1), (1, 0, 0), (0, 1, 0))
 BOTTOM = ((0, 0, -1), (-1, 0, 0), (0, 1, 0))
 FRONT = ((0, -1, 0), (1, 0, 0), (0, 0, 1))
-M6 = {'dia': 5.0, 'major': 6.0, 'designation': 'M6x1', 'class': '6H', 'drill': 5.0}
+M6 = {'dia': 5.0, 'major': 6.0, 'designation': 'M6x1', 'class': '6H'}
 
 
 def _tap(length=None, a=(10, 10, 5), b=(10, 10, 20)):

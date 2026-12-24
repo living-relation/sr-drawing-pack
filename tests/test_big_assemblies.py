@@ -4,14 +4,15 @@ import math
 
 import generate_sheet
 import lifecycle_fusion as lf
+from sheet2d.autodims import _pick_side
 from sheet2d.callouts import CLEAR, layout_balloons
 from sheet2d.canvas import BALLOON_R
 from sheet2d.commands import execute
 from sheet2d.meshparts import component_name, path_steps
 from sheet2d.model import FRAME_MARGIN, DrawingDocument
-from sheet2d.viewsheet import STAMP_MM, VIEW_NAMES, _plan, parts_list_room, revlog_rect
+from sheet2d.viewsheet import STAMP_MM, VIEW_NAMES, _plan, list_goes_on, parts_list_room, revlog_rect, shorter_list
 from srdp_lifecycle import handover, part_numbers
-from srdp_lifecycle.hardware import typed_fastener
+from srdp_lifecycle.hardware import read_name, typed_fastener
 from test_rename_in_fusion import _Comp, _Design
 
 ROWS = [{'component_name': 'P%d' % i, 'description': 'PLATE %d' % i, 'part_number': 'PRT-%04d' % i, 'qty': 1} for i in range(86)]
@@ -89,3 +90,51 @@ def test_our_number_counts_when_the_name_also_says_a_hardware_word():
 def test_a_ball_nut_is_not_asked_to_come_from_sr_fastener():
     assert not typed_fastener('', 'Ball Nut SFU1610', '') and not typed_fastener('', 'Ball-Nut, SFU1610', '')
     assert typed_fastener('', 'Hex Nut, M6', '')
+
+
+def test_a_list_that_goes_on_anyway_gives_up_rows_when_the_views_gain_much():
+    rev = revlog_rect(DrawingDocument.from_dict(execute(None, 'add_sheet', {'id': 's1'})['document']).revlog)
+    full = parts_list_room(ROWS)
+    less = shorter_list(_extents(5000, 900, 1645), rev, full)
+    before = _plan(_extents(5000, 900, 1645), VIEW_NAMES, rev, None, None, 'third', full)
+    after = _plan(_extents(5000, 900, 1645), VIEW_NAMES, rev, None, None, 'third', less)
+    assert less[:3] == full[:3] and 50.0 <= less[3] - less[1] < full[3] - full[1]
+    assert min(after[1].values()) >= 1.5 * min(before[1].values()) and after[2]['problems'] == []
+    tall = _extents(700, 500, 2200)
+    assert shorter_list(tall, rev, full) == full            # nothing to gain: the list stays whole
+    assert list_goes_on(ROWS) and not list_goes_on(ROWS[:20]) and not list_goes_on([])
+
+
+def test_the_rows_a_short_list_gives_up_go_on_the_next_sheet():
+    doc = execute(None, 'add_sheet', {'id': 's1'})['document']
+    doc = execute(doc, 'bom_from_components', {'sheet': 's1', 'components': ROWS, 'anchor': 'above_title', 'continue_sheets': True,
+                                               'max_height': 60.0})['document']
+    layout = execute(doc, 'layout_bom', {})['result']
+    first, *rest = layout['segments']
+    assert first['sheet'] == 's1' and 8 <= len(first['rows']) < 20 and layout['overflow'] == []
+    assert sum(len(seg['rows']) for seg in layout['segments']) == len(ROWS) and rest[0]['sheet'] != 's1'
+
+
+def test_the_text_of_an_overall_size_stays_inside_the_border():
+    bounds, view = (11.0, 11.0, 420.0, 268.0), (26.0, 120.0, 125.0, 153.0)
+    assert _pick_side(view, ('left', 'right'), (), bounds) == 'left'                 # the line alone has room there
+    assert _pick_side(view, ('left', 'right'), (), bounds, half=7.0) == 'right'      # its text would cross the border
+    assert _pick_side(view, ('left', 'right'), [(130.0, 0.0, 180.0, 260.0)], bounds, half=7.0) == 'right'   # never over it
+
+
+def test_balloons_of_two_views_never_touch():
+    doc = execute(None, 'add_sheet', {'id': 's1'})['document']
+    for vid, x in (('v_front', 100.0), ('v_right', 190.0)):
+        doc = execute(doc, 'place_view', {'id': vid, 'sheet': 's1', 'x': x, 'y': 120.0, 'w': 60.0, 'h': 60.0, 'label': vid})['document']
+    for vid, x, rows in (('v_front', 100.0, ROWS[:9]), ('v_right', 190.0, ROWS[9:18])):
+        parts = [dict(r, at={'x': x + 6.0 * i, 'y': 150.0}) for i, r in enumerate(rows, 1)]
+        doc = execute(doc, 'bom_from_components', {'components': parts, 'replace': vid == 'v_front'})['document']
+        doc = execute(doc, 'auto_balloons', {'sheet': 's1', 'view': vid, 'components': parts, 'skip_untargeted': True})['document']
+    at = [(e['x'], e['y']) for e in doc['sheets'][0]['elements'] if e['type'] == 'balloon']
+    assert len(at) == 18
+    assert min(math.hypot(a[0] - b[0], a[1] - b[1]) for i, a in enumerate(at) for b in at[:i]) >= 2.0 * BALLOON_R
+
+
+def test_where_a_screw_goes_is_not_part_of_its_number():
+    plain, desk = read_name('SSH-M6-1 x 25 18-8 SS'), read_name('SSH-M6-1 x 25 18-8 SS [CC-910 desk] (2)')
+    assert plain == desk and plain['number'] == 'SSH-M6-1 x 25 18-8 SS'
