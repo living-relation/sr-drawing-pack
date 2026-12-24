@@ -306,21 +306,135 @@ def component_thumbnails(app, scope_comp, comp_pairs, step_path, warnings, size=
 
 # ---- entry point ------------------------------------------------------------------------------------
 
+def _mm(p):
+    return [round(v * 10.0, 6) for v in (p.x, p.y, p.z)]
+
+
+def _unit(v):
+    n = math.sqrt(sum(c * c for c in v))
+    return [round(c / n, 9) for c in v] if n > 1e-9 else None
+
+
+def _point_of(sketch, entity):
+    """A point of what a sketch dimension measures from, in the component's space: a point itself, a curve's start or centre."""
+    g = entity.geometry
+    for name in ('startPoint', 'center'):
+        at = _safe(lambda: getattr(g, name))
+        if at is not None:
+            return sketch.sketchToModelSpace(at)
+    return sketch.sketchToModelSpace(g)
+
+
+def _dimension_place(d, size):
+    """Where a sketch dimension's size is in the component: [{'at', 'axis'}] of a circle or arc, [{'from', 'to'}] of a distance."""
+    sketch = d.parentSketch
+    x, y = ([getattr(v, c) for c in 'xyz'] for v in (sketch.xDirection, sketch.yDirection))
+    axis = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]]
+    kind = d.objectType.split('::')[-1]
+    if kind in ('SketchDiameterDimension', 'SketchRadialDimension'):
+        return [{'at': _mm(sketch.sketchToModelSpace(d.entity.geometry.center)), 'axis': _unit(axis)}]
+    if kind == 'SketchLinearDimension':
+        ends = d.entityOne, d.entityTwo
+    elif kind == 'SketchOffsetDimension':
+        ends = d.line, d.entityTwo
+    else:
+        return []
+    p, q = (_mm(_point_of(sketch, e)) for e in ends)
+    run = [b - a for a, b in zip(p, q)]
+    ways = [w for w in (x, y, _unit(run)) if w]
+    line = _safe(lambda: ends[0].geometry)
+    if _safe(lambda: line.startPoint) is not None:                  # square to the line it is measured from
+        a, b = (_mm(sketch.sketchToModelSpace(v)) for v in (line.startPoint, line.endPoint))
+        t = _unit([w - v for v, w in zip(a, b)])
+        ways.insert(0, [axis[1] * t[2] - axis[2] * t[1], axis[2] * t[0] - axis[0] * t[2], axis[0] * t[1] - axis[1] * t[0]])
+    for way in ways:
+        far = sum(a * b for a, b in zip(run, way))
+        if abs(abs(far) - size) < 1e-3:
+            return [{'from': p, 'to': [round(a + far * b, 6) for a, b in zip(p, way)]}]
+    return []
+
+
+def _hole_place(h):
+    """Every hole a Fusion hole feature made: [{'at', 'axis'}]."""
+    out = []
+    for i in range(h.sideFaces.count):
+        g = _safe(lambda: h.sideFaces.item(i).geometry)
+        if g is not None and g.objectType.endswith('::Cylinder'):
+            axis = _unit([g.axis.x, g.axis.y, g.axis.z])
+            at = _mm(g.origin)
+            if not any(abs(sum(a * b for a, b in zip(axis, r['axis']))) > 0.9999 and
+                       math.dist(*([v - sum(a * b for a, b in zip(q, axis)) * c for v, c in zip(q, axis)] for q in (at, r['at']))) < 0.01 for r in out):
+                out.append({'at': at, 'axis': axis})
+    return out
+
+
+def _extrude_place(f, size):
+    """How far a one-sided extrude goes: [{'from', 'to'}], from its start face."""
+    start, end = f.startFaces.item(0).geometry, f.endFaces.item(0).geometry
+    way, p = _unit([start.normal.x, start.normal.y, start.normal.z]), _mm(start.origin)
+    far = sum((b - a) * c for a, b, c in zip(p, _mm(end.origin), way))
+    return [{'from': p, 'to': [round(a + far * b, 6) for a, b in zip(p, way)]}] if abs(abs(far) - size) < 1e-3 else []
+
+
+def _places(p, size, dims):
+    """Where a typed size is, for telling two features of one size apart (ADR-295); [{}] where Fusion does not say. dims: the
+    component's sketch dimensions by parameter name (a sketch's parameter says only which sketch made it)."""
+    by, kind = p.createdBy, _safe(lambda: p.createdBy.objectType.split('::')[-1], '')
+    if p.name in dims:
+        return _safe(lambda: _dimension_place(dims[p.name], size)) or [{}]
+    if kind == 'HoleFeature':
+        return (_safe(lambda: _hole_place(by)) if 'iameter' in p.role else None) or [{}]
+    if kind == 'ExtrudeFeature':
+        return _safe(lambda: _extrude_place(by, size)) or [{}]
+    return [{}]
+
+
+def _sketch_dimensions(comp):
+    out = {}
+    for i in range(_safe(lambda: comp.sketches.count, 0)):
+        dims = _safe(lambda: comp.sketches.item(i).sketchDimensions)
+        for k in range(_safe(lambda: dims.count, 0) if dims else 0):
+            d = dims.item(k)
+            name = _safe(lambda: d.parameter.name)      # a driven dimension has a value, not a typed size
+            if name:
+                out[name] = d
+    return out
+
+
+def _placed(places, comp, scope, root):
+    """The places of a component in the exported file's space: its own for the exported component, moved with each occurrence of
+    one inside the design; none where that is not known."""
+    if comp.id == scope.id:
+        return places
+    if scope.id != root.id:
+        return [{}]
+    occs, out = root.allOccurrences, []
+    for i in range(occs.count):
+        if occs.item(i).component.id == comp.id:
+            m = occs.item(i).transform2.asArray()
+            for place in places:
+                out.append({k: [round(sum(m[4 * r + c] * v[c] for c in range(3)) + (0.0 if k == 'axis' else m[4 * r + 3] * 10.0), 6)
+                                for r in range(3)] for k, v in place.items()})
+    return out or [{}]
+
+
 def typed_sizes(design, comps):
-    """One row per size the engineer typed in these components (sketch dimensions, holes, extrudes, fillets, the sheet metal rule),
-    with the decimals typed. Fusion keeps no tolerance on them; the decimals say which row of the drawing's tolerance block counts."""
+    """The sizes the engineer typed in these components, the exported one first (sketch dimensions, holes, extrudes, fillets, the
+    sheet metal rule), with the decimals typed and the place of the feature: a row for each hole of one feature. Fusion keeps no tolerance on them; the decimals say which row of the drawing's tolerance block counts."""
     length = _safe(lambda: design.unitsManager.defaultLengthUnits, '')
-    named, found = {}, []
+    named, found, dims = {}, [], {}
 
     def unit_of(p):
         return _safe(lambda: p.unit) or length
 
-    def take(comp, p, kind, name=None):
+    def take(comp, p, kind, name=None, placed=False):
         size = _val(p)
         named[name or p.name] = (p.expression, unit_of(p))
         if size is not None:
             size = math.degrees(size) if unit_of(p) == 'deg' else size * 10.0
-        found.append((comp.id, kind, p.expression, size, unit_of(p)))
+        row = comp.id, kind, p.expression, size, unit_of(p)
+        spots = _safe(lambda: _placed(_places(p, size, dims), comp, comps[0], design.rootComponent)) if placed and size else None
+        found.extend((row, spot) for spot in spots or [{}])
     users = _safe(lambda: design.userParameters)
     for i in range(users.count if users else 0):
         p = users.item(i)
@@ -329,12 +443,12 @@ def typed_sizes(design, comps):
         rule = _safe(lambda: comp.activeSheetMetalRule)
         for attr, name, kind in (('thickness', 'Thickness', 'distance'), ('bendRadius', 'BendRadius', 'radius')) if rule else ():
             _safe(lambda: take(comp, getattr(rule, attr), kind, name))
-        params = _safe(lambda: comp.modelParameters)
+        params, dims = _safe(lambda: comp.modelParameters), _safe(lambda: _sketch_dimensions(comp), {})
         for i in range(params.count if params else 0):
             p = _safe(lambda: params.item(i))
             made_by = _safe(lambda: p.createdBy.objectType, '')
-            _safe(lambda: take(comp, p, core.typed_kind(made_by.split('::')[-1], _safe(lambda: p.role, ''))))
-    return [r for r in (core.typed_size(*row, named) for row in found) if r]
+            _safe(lambda: take(comp, p, core.typed_kind(made_by.split('::')[-1], _safe(lambda: p.role, '')), placed=True))
+    return [dict(r, **spot) for r, spot in ((core.typed_size(*row, named), spot) for row, spot in found) if r]
 
 
 def thread_tables():

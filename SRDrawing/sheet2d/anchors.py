@@ -826,6 +826,28 @@ def measure(doc, sheet, el):
     return round(math.hypot(du, dv), 6)
 
 
+def feature_test(doc, el):
+    """Which feature of the model a bound dimension measures: the test of a typed size's place (units, ADR-295), or None."""
+    from .units import along, in_view
+    anchors, hit = el.get('anchors') or {}, views_of(doc).get((el.get('bind') or {}).get('view'))
+    p1, p2 = anchors.get('p1'), anchors.get('p2')
+    place = view_place(doc, hit[0], hit[1]) if hit and p1 else None
+    basis = view_basis(place) if place else None
+    if basis is None or is_pictorial(place):
+        return None
+    if (el.get('measure') or 'linear') in ('diameter', 'radius'):
+        return in_view(basis, float(p1['u']), float(p1['v']))
+    if not p2 or _has_cond(anchors) or (el.get('measure') or 'linear') != 'linear':
+        return None
+    (u1, v1), (u2, v2) = ((float(p['u']), float(p['v'])) for p in (p1, p2))
+    du, dv = {'h': (1.0, 0.0), 'v': (0.0, 1.0)}.get(el.get('orient'), (u2 - u1, v2 - v1))
+    run = math.hypot(du, dv)
+    if run < 1e-9:
+        return None
+    du, dv = du / run, dv / run
+    return along([du * r + dv * u for r, u in zip(basis[1], basis[2])], u1 * du + v1 * dv, u2 * du + v2 * dv)
+
+
 # ---------------------------------------------------------------- model change
 def _corner_match(old_dirs, new_dirs, tol=2.0):
     if not old_dirs:

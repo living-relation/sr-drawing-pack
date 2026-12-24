@@ -356,3 +356,35 @@ def test_the_file_lists_each_size_typed_in_a_part_and_the_step_it_belongs_to(mon
         ('distance', 40.0, 2, '40.00 mm'), ('angle', 22.5, 1, '22.5 deg')]
     import hashlib
     assert doc['step_sha256'] == hashlib.sha256(b'STEP').hexdigest()
+
+
+def test_a_typed_size_says_which_hole_or_distance_it_is(monkeypatch, tmp_path):
+    """As work Fusion answered on 2026-12-24: a sketch parameter names only its sketch, so its dimension is found by the parameter."""
+    ops = _install_fake_adsk(monkeypatch)
+    pt = lambda x, y, z: Obj(x=x, y=y, z=z)  # noqa: E731
+    part, sketch = _fake_design().rootComponent, Obj(objectType='adsk::fusion::Sketch', xDirection=pt(1, 0, 0), yDirection=pt(0, 1, 0),
+                                                     sketchToModelSpace=lambda p: p)
+
+    def param(name, text, value, role, made_by):
+        return Obj(name=name, expression=text, value=value, unit='in', role=role, createdBy=made_by)
+
+    def cylinder(x):
+        return Obj(geometry=Obj(objectType='adsk::core::Cylinder', origin=pt(x, 3, .8), axis=pt(0, 0, -1)))
+    dia = param('d1', '2.150 mm', .215, 'Diameter Dimension-2', sketch)
+    far = param('d2', '20.10 mm', 2.01, 'Linear Dimension-4', sketch)
+    hole = Obj(objectType='adsk::fusion::HoleFeature', sideFaces=Coll([cylinder(8), cylinder(9), cylinder(9)]))
+    plate = Obj(objectType='adsk::fusion::ExtrudeFeature', startFaces=Coll([Obj(geometry=Obj(origin=pt(5, 3, 0), normal=pt(0, 0, 1)))]),
+                endFaces=Coll([Obj(geometry=Obj(origin=pt(5, 3, 1.2), normal=pt(0, 0, 1)))]))
+    sketch.sketchDimensions = Coll([
+        Obj(objectType='adsk::fusion::SketchDiameterDimension', parameter=dia, parentSketch=sketch, entity=Obj(geometry=Obj(center=pt(2.01, 2, 0)))),
+        Obj(objectType='adsk::fusion::SketchLinearDimension', parameter=far, parentSketch=sketch,
+            entityOne=Obj(geometry=pt(0, 0, 0)), entityTwo=Obj(geometry=pt(2.01, 2, 0)))])
+    part.sketches, part.allOccurrences = Coll([sketch]), Coll([])
+    part.modelParameters = Coll([dia, far, param('d3', '5.00 mm', .5, 'HoleDiameter', hole), param('d4', '8.0 mm', .8, 'HoleDepth', hole),
+                                 param('d5', '12.000 mm', 1.2, 'AlongDistance', plate)])
+    design = Obj(rootComponent=part, userParameters=Coll([]), unitsManager=Obj(defaultLengthUnits='in'))
+    places = [(r['size_mm'], r['decimals'], {k: r[k] for k in ('at', 'axis', 'from', 'to') if k in r}) for r in ops.typed_sizes(design, [part])]
+    assert places == [
+        (2.15, 3, {'at': [20.1, 20, 0], 'axis': [0, 0, 1]}), (20.1, 2, {'from': [0, 0, 0], 'to': [20.1, 0, 0]}),
+        (5.0, 2, {'at': [80, 30, 8], 'axis': [0, 0, -1]}), (5.0, 2, {'at': [90, 30, 8], 'axis': [0, 0, -1]}), (8.0, 1, {}),
+        (12.0, 3, {'from': [50, 30, 0], 'to': [50, 30, 12]})]

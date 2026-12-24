@@ -19,7 +19,7 @@ Updated: 2026-12-24 -- Claude Code: on the integration branch: sizes print the d
 - Detail: Released on staging with real saves from Fusion: fuel hanger ASY-0007 (Rev B), its flange PRT-0036 and strut PRT-0037, sheet metal PRT-0040, weldment ASY-0008 (A.01), printed part PRT-0047 (A.02).
 
 ## Next Single Step
-- [NEXT] The editor's tolerance box for every kind of size (ADR-295); then a look in work Fusion at typed decimals, and the BACKLOG items marked Next.
+- [NEXT] The editor's tolerance box for every kind of size (ADR-295); then a second look in work Fusion at typed decimals (end zeros stay, seen 2026-12-24), and the BACKLOG items marked Next.
 
 ## Pointers
 - Backlog: BACKLOG.md (the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)

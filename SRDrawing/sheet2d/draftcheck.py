@@ -414,21 +414,19 @@ def _overprint(doc, name, listed, canvases):
 
 def _decimals(doc, sizes):
     """ADR-295: a size prints the decimals the model gives it. sizes: the texts printed with no tolerance of their own. One with more
-    decimals than the tolerance block has rows has no tolerance; one typed two ways in Fusion prints the fewer."""
+    decimals than the tolerance block has rows has no tolerance; one typed two ways in Fusion where nothing
+    tells which feature it is prints the fewer."""
     from .annotate import block_tiers
-    from .features import num
-    out, tiers, units = [], block_tiers(doc.properties), shown_units(doc.properties)
+    out, tiers = [], block_tiers(doc.properties)
     most = max((t['decimals'] for t in tiers), default=None)
     fine = sorted((t for t in sizes if most is not None and len(t.partition('.')[2]) > most), key=float)
     if fine:
         out.append(('%s %s more decimals than the tolerance block has rows, so no tolerance applies: give %s one, or change it in Fusion'
                     % (_some(fine), 'has' if len(fine) == 1 else 'have', 'it' if len(fine) == 1 else 'each'), None, None))
-    for size, kind in sorted({(r[0], r[3]) for r in doc.properties.get('typed_sizes') or []}):
-        low, high = units.typed_places(size, kind)
-        text = num(size, units, kind=kind or None)
-        if low != high and text in sizes:
-            out.append(('%s is typed in Fusion with %d and with %d decimals; the drawing prints %d'
-                        % (text, low, high, len(text.partition('.')[2])), None, None))
+    for text, low, high in sorted(sizes.mixed):
+        if text in sizes:
+            out.append(('%s is typed in Fusion with %d and with %d decimals, and nothing tells which feature this is; the drawing '
+                        'prints %d' % (text, low, high, low), None, None))
     return out
 
 
