@@ -2,7 +2,7 @@
 //     "SR Drawing.exe" <this folder> --url=http://127.0.0.1:<port>/
 // A second start hands its address to the program that is running and ends. An address that is open already has its
 // window brought to the front; any other gets a new window. It shows only pages of this PC's own editor.
-const { app, BrowserWindow, Menu, session, shell } = require('electron');
+const { app, BrowserWindow, dialog, Menu, session, shell } = require('electron');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -13,6 +13,8 @@ const base = process.env.LOCALAPPDATA || app.getPath('appData');
 
 app.setPath('userData', path.join(base, 'SRDrawing', 'window'));
 app.setAppUserModelId(APP_ID);
+// Chromium stops drawing a window it thinks is covered, and it was wrong about a second window on a locked PC (blank).
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 
 function ours(address) {
   try {
@@ -54,6 +56,14 @@ function guard(contents) {
     if (ours(url)) return { action: 'allow', outlivesOpener: true, overrideBrowserWindowOptions: options() };  // the PDF
     openWeb(url);
     return { action: 'deny' };
+  });
+  contents.on('will-prevent-unload', (event) => {      // the page has changes that are not saved; the engine asks nothing itself
+    const win = BrowserWindow.fromWebContents(contents);
+    const answer = dialog.showMessageBoxSync(win, {
+      type: 'warning', title: 'SR Drawing', message: 'This drawing has changes that are not saved.',
+      buttons: ['Keep editing', 'Close without saving'], defaultId: 0, cancelId: 0, noLink: true,
+    });
+    if (answer === 1) event.preventDefault();
   });
   contents.on('will-navigate', (event) => {
     if (!ours(event.url)) { event.preventDefault(); openWeb(event.url); }

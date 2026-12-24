@@ -1,7 +1,12 @@
 # BACKLOG (append-only queue; newest at the bottom)
 
 ## Open questions
-- None open.
+- **B1 SR Drawing's own window (2026-12-23):** the editor opens in Chrome today (ADR-259); Daniel wants it to be its own app that needs no browser. A trial
+  with its own window works on the work PC (`research/app-window/`). What should every engineer get?
+  - a) ⭐ Its own window, with an engine we ship (Electron): looks the same on every PC, no Chrome needed. Costs a one-time 159 MB download (358 MB on disk) per
+    PC and we must bring in its security updates, about every 8 weeks; that goes out with the normal SR Tools update.
+  - b) Its own window, with the engine built into Windows (WebView2): almost nothing to download and Microsoft updates it, but it is Edge's engine.
+  - c) Keep Chrome.
 
 ## Queue
 

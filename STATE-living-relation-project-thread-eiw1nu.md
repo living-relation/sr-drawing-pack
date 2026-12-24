@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: living-relation/project-thread-eiw1nu (into feat/claude/drawing-pack)
-Last_Verified_SHA: 561fbb8
+Last_Verified_SHA: 04198f6
 Updated: 2026-12-23 -- Claude Code
 
 ## Current Goal
@@ -13,7 +13,7 @@ Updated: 2026-12-23 -- Claude Code
 - Detail: none
 
 ## Next Single Step
-- [NEXT] Run research/app-window/trial.py on the work PC, take pictures, then ask question B1.
+- [NEXT] Check the fixed trial on the work PC, then ask question B1 (BACKLOG.md) with pictures.
 
 ## Pointers
 - Branch_States: generated
