@@ -5228,8 +5228,11 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - A plate with a countersink, a pocket or an engraving has no single outline. The engineer draws a sketch named "Cut file" in the model and Fusion writes that one. It goes before
     every other source, also a flat pattern. A sketch that lost its link to the model is refused.
   - G-code, sliced 3MF, nests, laser jobs and NC programs stay at the machine (ADR-151).
+  - The vault keeps a shop file as long as the shape stays the same, but goes by the exact STEP file for the rev letter: a part swapped for another number of the same shape changes what is
+    built, not what is cut. SR Drawing sends the released STEP again when shape and names are the same (ADR-191), so a drawing-only change keeps its letter.
+  - An apostrophe in a comment of a STEP file no longer hides the geometry behind it from the fingerprint. sparkCAD reads it the same way.
   - The hand-over record keeps its words (`attached`, `none`), so today's sparkCAD reads it.
 - Rejected: attaching by hand with a check (a DXF does not say which model it came from); guessing an outline for a plate with a pocket (it would leave something out); a window to
   pick a sketch (a name does it without a new button, ADR-072).
-- Tests: `tests/test_shop_files.py`.
+- Tests: `tests/test_shop_files.py`, `tests/test_same_model_keeps_letter.py`.
 - Reopen if: a machine needs another file Fusion can write from the model.
