@@ -51,6 +51,7 @@ def other_finish(number, desc, maker_number):
 def read_name(name):
     """{'number', 'desc', 'mat'} from a hardware name, or None when it does not start with a type code."""
     number = re.sub(r'\s*\(\d+\)$', '', (name or '').strip())       # Fusion's own " (1)" on a second one of the name
+    number = re.sub(r'\s*\[[^\[\]]*\]$', '', number)       # where it goes ("[desk]") is not part of the number (ADR-292)
     code = CODE.match(number)
     if not code:
         return None

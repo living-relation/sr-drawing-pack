@@ -754,6 +754,8 @@ def _cmd_bom_from_components(doc, args):
         room = _room_below_views(doc, sheet_id, anchor)
         if room is not None:
             place['max_height'] = room
+        if args.get('max_height') is not None:
+            place['max_height'] = float(args['max_height'])
     placed = _cmd_place_bom(doc, place)
     loaded['id'] = placed['id']
     loaded['anchor'] = anchor
@@ -851,13 +853,16 @@ def _balloon_blockers(doc, sheet, view):
             cap = caption_box(doc, sheet, el)
             if cap:
                 rects.append(cap)
+        elif el.get('type') == 'balloon' and not (el.get('auto') and el.get('view') == view.get('id')):
+            # the ones on other views, and the engineer's own (ADR-292)
+            from .layoutcheck import element_box
+            rects.append(element_box(doc, el))
         elif el.get('type') in ('dim', 'hole'):
             # dimensions and hole callouts placed first keep their place (ADR-121)
             from .layoutcheck import element_box
             box = element_box(doc, el)
             if box:
                 rects.append(box)
-    del view
     return rects
 
 

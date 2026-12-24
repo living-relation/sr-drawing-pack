@@ -264,6 +264,11 @@ def begin(note='', info=''):
         _message('Open a design first.')
         return None
     from lifecycle_fusion import has_bodies
+    from srdp_lifecycle.lost_parts import lost_message, lost_parts
+    lost = lost_message(lost_parts(design.rootComponent), 'SR Drawing')
+    if lost:                            # Fusion lists none of the design's parts then, so nothing after this could run (ADR-292)
+        _message(lost)
+        return None
     if not has_bodies(design):          # before the vault is asked: an empty design must not use up a part number
         _message('There is nothing to draw yet: this design has no bodies. Open or model a part, then click SR Drawing '
                  'again.')

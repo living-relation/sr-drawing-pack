@@ -622,18 +622,50 @@ def parts_list_rect(doc, sheet):
     return None
 
 
-def parts_list_room(components, draft=1, revlog=None):
-    """The rectangle a parts list of these components will take on top of the title block of a size B first sheet,
-    before the drawing exists, so the views can be laid out clear of it (ADR-221). None without components."""
+def _first_list(components, draft=1):
+    """A size B first sheet that holds nothing but the parts list of these components."""
     from .commands import execute
-    if not components:
-        return None
     doc = execute(None, 'add_sheet', {'id': 's1'})['document']
     if draft:
         doc = execute(doc, 'set_draft', {'n': draft})['document']
     doc = execute(doc, 'bom_from_components', {'sheet': 's1', 'components': components, 'anchor': 'above_title'})['document']
-    drawing = DrawingDocument.from_dict(doc)
+    return DrawingDocument.from_dict(doc)
+
+
+def parts_list_room(components, draft=1):
+    """The rectangle a parts list of these components will take on top of the title block of a size B first sheet,
+    before the drawing exists, so the views can be laid out clear of it (ADR-221). None without components."""
+    if not components:
+        return None
+    drawing = _first_list(components, draft)
     return parts_list_rect(drawing, drawing.sheets[0])
+
+
+def list_goes_on(components, draft=1):
+    """True when these components do not all fit on the first sheet, so the parts list goes on on BOM sheets."""
+    from .model import layout_bom
+    return bool(components) and bool(layout_bom(_first_list(components, draft))['overflow'])
+
+
+LIST_LEAST = 50.0       # mm: a parts list on the first sheet is not cut shorter than this
+LIST_STEP = 10.0
+LIST_GAIN = 1.5         # a shorter list has to make the smallest view this much larger
+
+
+def shorter_list(extents, rev_rect, keep, projection='third'):
+    """keep, or a lower one when that makes the views much larger (ADR-292). For a parts list that goes on on BOM sheets
+    anyway: the rows it gives up on the first sheet go there. The tallest list that gives the largest views wins."""
+    def smallest(rect):
+        try:
+            (flat, _label), tri = auto_scales(extents, rev_rect, projection=projection, keep=rect)
+        except ValueError:
+            return 0.0
+        return min(flat, tri[0]) if tri else 0.0
+    steps = int(max(0.0, keep[3] - keep[1] - LIST_LEAST) / LIST_STEP)
+    tries = [(keep[0], keep[1], keep[2], keep[3] - LIST_STEP * n) for n in range(steps + 1)]
+    sizes = [smallest(rect) for rect in tries]
+    best = max(sizes)
+    return tries[sizes.index(best)] if best >= LIST_GAIN * sizes[0] and best > 0.0 else keep
 
 
 def sheet_room(doc, sheet):
@@ -900,13 +932,14 @@ def _view_args(n, frame, gkey, scales, sv, projection, display=None):
 
 def build_step_sheet(step, title, key='step', source=None, date='', draft=1, mode='exact',
                      sheet_scale=None, view_scales=None, projection='third', styles=None,
-                     qualities=None, workers=None, small_pct=None, units=None, keep=None):
+                     qualities=None, workers=None, small_pct=None, units=None, keep=None, keep_less=False):
     """(drawing dict, report). Front, top, right and trimetric views of a STEP file on one size B sheet.
 
     units: the model's length unit as Fusion names it (the add-in reads it); without it the STEP file's own unit
     sets the drawing's units (ADR-135).
 
-    keep: a rectangle the views stay out of (`parts_list_room`, ADR-221).
+    keep: a rectangle the views stay out of (`parts_list_room`, ADR-221). keep_less: it may be made lower for larger
+    views (`shorter_list`); report['keep'] is the one used.
 
     Lines come from the XQ engine (exact edges, ADR-052): mode 'exact' (Exact
     Lines, high quality) or 'quick' (Quick Look, draft quality) for every view
@@ -933,10 +966,12 @@ def build_step_sheet(step, title, key='step', source=None, date='', draft=1, mod
     else:
         run('set_drawing_units', units=step_length_unit(step), source='step')
     rev = revlog_rect(DrawingDocument.from_dict(state['doc']).revlog)
+    if keep and keep_less:
+        keep = shorter_list(extents, rev, keep, projection)
     sv, scales, plan = _plan(extents, names, rev, sheet_scale, view_scales, projection, keep)
     label = scale_label(sv)
     run('set_title', field='scale', value=label)
-    report = {'scale': label, 'views': [], 'problems': plan['problems'], 'engine': timing}
+    report = {'scale': label, 'views': [], 'problems': plan['problems'], 'engine': timing, 'keep': keep}
     for n in names:
         view = dict(views[n])
         view['name'] = n

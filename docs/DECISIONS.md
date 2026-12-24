@@ -5141,6 +5141,14 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     component counts only for a part with neither. Before, two screws with one description and two lengths became one row with one of the numbers.
   - Parts are counted by Fusion's id for each. Where several BOM rows share a description, the drawing keeps where their parts sit, and a
     balloon or a click finds the row by place. When the place does not tell, there is no balloon and Checks lists the item: never the wrong part.
-- Limits: the parts list still takes the right side of the first sheet up to the revision table, so a big assembly's views there are small; the exploded sheets carry the detail (ADR-205).
-- Tests: `tests/test_big_assemblies.py`, `tests/test_same_description.py`, `tests/addins/srexport/test_sidecar.py`.
+  - A parts list that goes on on BOM sheets anyway is cut shorter on the first sheet (never under 50 mm) when that makes the smallest view at least
+    1.5 times larger; its other rows go to the BOM sheets. The 1,007-solid machine went from 1:50 to 1:30. A list that fits on the first sheet stays whole.
+  - An overall size goes on the side where its text stays inside the border, and a balloon keeps clear of the other views' balloons.
+  - A note in square brackets at the end of a hardware description ("[desk]") is not part of the number: one screw stood on two rows.
+  - A part whose Fusion file was deleted (34 screws in a real enclosure) stops SR Drawing before anything is read, with each such part, how many and in which
+    assembly. Fusion refuses the list of all placements of such a design, and a BOM without them would be wrong. SR Export still writes the model files, but
+    no BOM, and says so. The test: walk `occurrences` level by level; a placement whose `component` raises is one (`lost_parts.py`, a copy in each add-in).
+- Limits: a machine with 40 balloons or more on the first sheet is still crowded; the exploded sheets carry the detail (ADR-205). SR Fastener does not check for deleted parts yet (BACKLOG).
+- Rejected: the size views on the first BOM sheet (handbuilt-cad rule 13c, off by default there): the shorter list gives most of the room and keeps the views together.
+- Tests: `tests/test_big_assemblies.py`, `tests/test_same_description.py`, `tests/test_lost_parts.py`, `tests/addins/srexport/test_sidecar.py`.
 - Reopen if: engineers want the whole parts list on sheets of its own for a long list.

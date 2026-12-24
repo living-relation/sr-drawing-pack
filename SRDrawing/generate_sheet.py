@@ -190,16 +190,20 @@ def build_drawing(out_dir, wait=None):
     rows = model_bom_rows(out_dir, occurrences)
     from srdp_lifecycle.flow import load_work
     part = is_part_drawing(rows, (load_work(out_dir) or {}).get('records'))
-    doc = None
+    doc, list_height = None, None
     tapped = (occurrences.get('tapped') or {}).get('holes')
     holes = _holes_beside(step) if step and tapped and not part else None      # a part's Dimensions sheet reads its own
     if step:
         try:
-            from sheet2d.viewsheet import build_step_sheet, parts_list_room
+            from sheet2d.viewsheet import build_step_sheet, list_goes_on, parts_list_room
             # an assembly's parts list sits on top of the title block: the views are laid out clear of it (ADR-221)
             keep = None if part else parts_list_room(rows)
-            doc, _report = build_step_sheet(step, title.upper(), source=source or None, mode=view_mode(out_dir),
-                                            units=occurrences.get('length_units'), keep=keep)
+            # one that goes on on BOM sheets anyway gives up rows here when that makes the views much larger (ADR-292)
+            doc, report = build_step_sheet(step, title.upper(), source=source or None, mode=view_mode(out_dir),
+                                           units=occurrences.get('length_units'), keep=keep,
+                                           keep_less=bool(keep) and list_goes_on(rows))
+            if keep and report['keep'] != keep:
+                list_height = report['keep'][3] - report['keep'][1]
         except ImportError as e:
             # This Python has no OCP or VTK: SR Drawing's own Python is not set up (ADR-092). Empty view frames,
             # and the reason under Drawing checks.
@@ -246,6 +250,7 @@ def build_drawing(out_dir, wait=None):
     elif rows:
         doc = execute(doc, 'bom_from_components', {
             'sheet': 's1', 'components': rows, 'replace': True, 'anchor': 'above_title', 'continue_sheets': True,
+            'max_height': list_height,
         })['document']
     if wait:
         wait.say(waitpage.BALLOONS)
