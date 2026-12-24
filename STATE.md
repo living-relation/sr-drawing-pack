@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: 3ae028d
-Updated: 2026-12-24 -- Claude Code: on the integration branch: no sizes on 3D views (ADR-302), sizes print the decimals typed in Fusion (ADR-295), a bent part's holes on the flat pattern only (ADR-304). On main: all to ADR-285, ADR-288 to 290. Coming: handbuilt-cad's rules 21c, 21d.
+Updated: 2026-12-24 -- Claude Code: on main: all to ADR-285, ADR-288. On the integration branch: ADR-289, 290, BOM and approval date (293, 297, 306, 307), typed decimals (295), no sizes on 3D views (302), bent parts: holes on the flat pattern only (304). Coming: handbuilt-cad 81a, 21c, 21d.
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -12,7 +12,7 @@ Updated: 2026-12-24 -- Claude Code: on the integration branch: no sizes on 3D vi
   when Fusion closes (ADR-159), Save to vault browses for files (ADR-162), the new editor screen (ADR-163), one template with HB (ADR-164).
 - Also on main: sharp details, one universal Part, approval (ADR-165 to 169); a click opens the existing drawing (ADR-173);
   arranging to made parts inside a file (ADR-177 to 185); own text, drawing-only revs (ADR-190, 191); a full first assembly sheet, check-out first (ADR-201 to 203); logo lock, balloons, numbers, tolerances (ADR-204 to 208); all to ADR-285, 288 to 290.
-- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-304; SparkCAD system map (Build plan, Phase 1)
+- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-307; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
 - Status: NONE
@@ -24,7 +24,7 @@ Updated: 2026-12-24 -- Claude Code: on the integration branch: no sizes on 3D vi
 ## Pointers
 - Backlog: BACKLOG.md (the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-304 (a bent part's holes on the flat pattern only), ADR-302 (no sizes on 3D views), ADR-295 (sizes print as modeled)
+- Latest_ADR: ADR-304 (a bent part's holes on the flat pattern only), ADR-307 (typed maker's number in the record), ADR-306 (DATE is the approval date)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 7b63200b7814
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113); living-relation/slant-views-1224 and living-relation/flat-hole-words-1224 (held, BACKLOG).
 - Question_Counter: Y8

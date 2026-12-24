@@ -2075,6 +2075,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   released drawings and files in sparkCAD, which they already can (checked on staging 2026-12-12).
 - Supersedes: ADR-130; ADR-128's "Read-only: view only" line. ADR-128's sign-in, 12 h limit and Fusion hand-over stand.
 - Reopen if: someone other than an Engineer needs the editor for a job sparkCAD cannot do.
+
 ## ADR-133: The Fusion Desktop app lock now lives in handbuilt-cad (2026-12-12, Daniel; first written 2026-12-10 in an unpushed workstation-core 7759ae2 refresh)
 - Status: Accepted
 - Context: ADR-054 points at the workstation `fusion-desktop` lock and AGENTS.md at workstation
@@ -2256,7 +2257,6 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   diameter by placement, dragging an end handle to another min/max spot.
 - Supersedes: ADR-135's "one pick ... on an edge its length" and "Shift+click puts the text on a line"; BACKLOG
   2026-12-12 "angle dimensions".
-
 
 ## ADR-138: One SR Tools package: SR Export, SR BOM and SR Fastener join this repo; one install switches on all four (2026-12-14, Daniel)
 - Status: Accepted
@@ -2569,7 +2569,6 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     (Engineers only, like every command; not a drawing edit, so no undo).
 - Not built: the vault serving the logo to every PC (with the formats); a logo scanner for the font.
 - Tests: `tests/test_company_logo.py`.
-
 
 ## ADR-150: Block tolerance is one industry standard: ISO 2768-1 on metric drawings, the common inch rows on inch drawings (2026-12-17, Daniel)
 - Context: handbuilt-cad changed its drawing template on 2026-12-16 (its DECISIONS 2026-12-16, `drawing/dwg.py`
@@ -4118,7 +4117,6 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   winget, and the Python set-up; the first second-PC install must watch those three.
 - Reopen if: Fusion changes its add-in list file, or the setup file needs more than one run on a normal PC.
 
-
 ## ADR-227: No BOM row without a number; one automatic balloon per item; Checks lists a rounded corner no view draws (2026-12-23, Daniel in words; handbuilt-cad DRAWING-RULES 26, 54; amends ADR-134, ADR-182, ADR-218)
 - Status: accepted. The first is Daniel's rule of 2026-12-23; the other two were the BACKLOG items marked Next under ADR-218.
 - Context: Daniel, 2026-12-23: "Every part must have a part number and must be listed on bom. No exceptions. So a part number
@@ -4230,6 +4228,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   for "who has what").
 - Tests: `tests/test_vault_strip.py`. Pictures with stand-in data: project files `renders/2026-12-22-sparkcad-strip/`.
 - Reopen if: the live trial shows the panel in the way, or Daniel wants a button to bring it back.
+
 ## ADR-242: No engine release that a server would refuse (2026-12-23, Claude Code; continues ADR-115, ADR-123)
 - Found: today the IAP's install refuses v0.2.1, and v0.2.0 too. It compares the engine's explode planner copy with sparkCAD's own
   planner files, and sparkCAD's `cad-model.ts` changed on 2026-12-21 (76 lines of old measuring helpers removed; the
@@ -4284,6 +4283,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   purchased file outside the hub's purchased-parts folder is in BACKLOG. Stand-in tests only.
 - Tests: `tests/test_purchased_list.py`.
 - Reopen if: engineers need to say "customer supplied" for a part; that would be read from data, never ticked.
+
 ## ADR-224: A material changed on sparkCAD's Data Card is set in the Fusion part (2026-12-22, Claude Code, built overnight at Daniel's word; continues ADR-201, ADR-216)
 - Context: Daniel: "every file must have it's properties, filename, and description and PN updateable by the vault so everything can
   sync." After ADR-216 the number, the file name and the description follow sparkCAD. sparkCAD kept no material at all: Fusion's
@@ -5109,6 +5109,19 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_facing_holes.py`, `tests/test_slanted_holes.py`.
 - Reopen if: a callout an engineer wants disappears.
 
+## ADR-293: The BOM's CSV holds text in every column but ITEM and QTY (2026-12-24, Daniel; adds to ADR-134, ADR-202)
+- Context: Daniel: the CSV "has to also open in Google sheets and anything else", since most people at Spark Robotic have no Microsoft Office. It opens anywhere, but spreadsheet programs
+  guess at cells: in LibreOffice a maker's number 0402 opened as 402 and 12E5 as 1200000, so someone could order the wrong part.
+- Decision (Daniel): "everything needs to be just formatted as text except for the quantity and the item number", and every cell the same way, since a program makes the BOM. So PART NUMBER,
+  DESCRIPTION, MFR P/N and MATERIAL / FINISH are always written as `="0402"`, which the programs show as the text 0402. ITEM and QTY are plain numbers (ITEM not in a
+  layered list, below). A blank cell stays blank; over 255 letters stays plain, since Excel takes no longer quoted text. SR BOM's CSV does the same.
+- sparkCAD's BOM table has to show such a cell without the marks; that change goes with its "BOM might be out of date" batch and must be on the server before a release that has this.
+- Rejected: marking only the cells that look like numbers (Daniel: all the same); an Excel file instead (fewer programs open it).
+- SR BOM's layered list numbers its items 1.1 to 1.10, and as a number 1.10 opens as 1.1. Daniel: all of the decimals must show. So in a layered list the whole ITEM column is text too.
+- Tests: `tests/test_csv_opens_everywhere.py`; a file of tricky values opened in LibreOffice 24.2 came back as typed. Daniel opened a sample in the Google Sheets phone app: part
+  numbers right, but the hidden UTF-8 mark at the start of the file printed as three odd letters before ITEM. The mark is gone from both files (it only helped Excel with letters like Ø).
+- Reopen if: a program shows the marks.
+
 ## ADR-295: A size prints as it was modeled, with the decimals typed in Fusion (2026-12-24, Daniel in words; changes ADR-034, ADR-135, ADR-146, ADR-158, ADR-172, ADR-190, ADR-221, ADR-273, ADR-281, ADR-282)
 - Context, the owner's words: "Everything should come from the model if it's not in the model don't draw it don't annotate it don't guess." Tolerances are on the title block; only the engineer gives a
   feature its own. The engineer types the decimals in Fusion, so the drawing has to show those.
@@ -5131,6 +5144,18 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   right hole or distance. The sizes were set through the API; one typed by hand in the dimension box is still to be looked at.
 - Tests: `tests/test_typed_sizes.py`, `tests/test_part_dimensions.py`, `tests/test_dimension_text.py`, `tests/addins/srexport/test_sidecar.py`.
 - Reopen if: Fusion's typed text turns out to follow a setting of the person who opens the file.
+
+## ADR-297: The part number tells the BOM's parts apart, not the name (2026-12-24, Daniel; adds to ADR-134)
+- Context: when a model changes, the drawing's rows were matched by name first. Another part that took over a name also took over the maker's number an engineer had typed for the old one.
+- Decision (Daniel): "that different part that shares the name should have a different part number anyway", and "you cannot just look at names because every fastener has the same name you have to look at
+  just part numbers mainly". So the number is compared first: the same number is the same row, also after a rename; another number is another part: the old row goes with its typed number and balloon,
+  the new one is added, and both are in the list to check. A bought part's number is its maker's number in Fusion. A number typed on the drawing is never compared. The name counts only where a part has no number.
+- Still the same part: a row that had no number (blank, a Fusion time stamp, TBD), one whose number Fusion lost, and an old number of ours that the vault replaces with its own.
+- Dropped by Daniel as no issue: a renamed part with no number, and a part taken out and put back.
+- Daniel, the same day: a model's file name, part number and description are "all separate properties". Text on screen says part number and description; "name" only for a file name. "We shouldn't allow parts to have
+  no description so those things should get flagged so that the file name is fixed in the hub": DESCRIPTION takes only the Description property and a blank one shows as missing. Not built yet: BACKLOG, with the one BOM maker.
+- Tests: `tests/test_same_name_other_part.py`; `tests/test_bom_locked.py` had one motor change its maker's number and keep the typed one, which was this fault.
+- Reopen if: engineers often correct a part's number in Fusion and miss its balloon.
 
 ## ADR-302: Sizes go only where the feature is parallel to the screen, and drawing practice is looked up first (2026-12-24, Daniel; follows handbuilt-cad e80420183fc2, rules 49 and 110; changes ADR-135, adds to ADR-206, ADR-263)
 - Context: Daniel: "Dimensions are only ever placed on normal to screen views. Never 3D or angled views." Smart dimension still put a length along a model axis, a diameter or a hole callout on an
@@ -5167,6 +5192,29 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: holes on both sheets (two places to change, and two that can differ).
 - Tests: `tests/test_formed_views.py`, `tests/test_flat_hole_callouts.py`, `tests/test_unfold.py`.
 - Reopen if: a hole has to be drilled after bending, so its place must be held on the formed part.
+
+## ADR-306: DATE in the title block is the approval date, and nothing goes out blank (2026-12-24, Daniel; replaces the drawn date of ADR-121, ADR-209 and ADR-289; adds to ADR-126)
+- Context: DATE printed the day the drawing was made, so sparkCAD had no place for the approval date. A drawing whose REV was filled but whose rev log was empty could be released with no Rev A row.
+- Decision (Daniel): "We can't have any blank title block cells for initials or dates. The person that approves it there's initials have to appear in that block and that's the date that gets stamped. There
+  is no date for drawn by we don't need it. Also the revlog should already have that date anyway every time a new revision or an initial is done."
+  - DATE prints the approval date only. The vault's PDF goes out with REV, APPROVED BY and DATE blank, and sparkCAD stamps them at approval. New rev blanks the last approval. An older file's drawn date is
+    kept in the file and never printed.
+  - The stamp map also gives the DATE box, and the DRAWN BY box so sparkCAD can see that it is filled. An older map has neither; sparkCAD asks for a new save then.
+  - Save to vault always starts the Rev A row when the rev log has none, signs DRAWN BY with who saves when it is blank, and stops when it does not know the initials.
+  - Save to vault first asks sparkCAD for approvals, so a drawing-only release (A.01) keeps Rev A's own date in its row.
+- Rejected: a second box for the drawn date (Daniel: not needed).
+- Order: sparkCAD must stamp DATE before drawings from this version are approved for real; its change goes in the vault's own repo.
+- Tests: `tests/test_first_rev.py`, `tests/test_title_block_signoff.py`, `tests/test_stamp_map.py`, `tests/test_drawing_job.py`.
+- Reopen if: an approved PDF shows an empty box.
+
+## ADR-307: A maker's number typed on the drawing goes in the hand-over record too (2026-12-24, Claude Code; adds to ADR-134, ADR-232)
+- Context: an engineer may type a maker's number over Fusion's in the BOM. The drawing and the BOM file had the typed one, the record had Fusion's, so sparkCAD's purchased list could show the approver another
+  number than the BOM.
+- Decision: the bought child and the purchased list carry the typed number, with Fusion's beside it, so Reset to linked puts it back, also on a drawing opened from the vault. The BOM file stays what
+  sparkCAD's BOM table reads. A Spark part number is refused in MFR P/N, since sparkCAD would take the bought part for that vault part.
+- A part with no number in Fusion still stops the save (ADR-226).
+- Tests: `tests/test_typed_maker_number.py`.
+- Reopen if: the list and the BOM show different numbers.
 
 ## ADR-308: Slots and cut-outs of a sheet metal part are called out and placed on the flat pattern as one thing each (2026-12-24, handbuilt-cad rule 81a, its PR 238; adds to ADR-304, changes ADR-158)
 - Context: on the flat pattern sheet a slot was placed by the middles of both round ends beside its overall length, which says its length twice. A rectangle had four edge locations and no callout.
