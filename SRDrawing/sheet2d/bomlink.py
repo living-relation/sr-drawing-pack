@@ -92,7 +92,7 @@ def typed_mfr(doc):
 
 def typed_beside(doc):
     """{the part's own number: the maker's number an engineer typed beside it}, for a part whose model has no maker's
-    number, a screw for example (ADR-311)."""
+    number, a screw for example (ADR-318)."""
     return {row['pn'].strip(): row['mfr'].strip() for row in doc.bom
             if row.get('mfr_edited') and not (row.get('mfr_linked') or '').strip()
             and (row.get('pn') or '').strip() and (row.get('mfr') or '').strip()}

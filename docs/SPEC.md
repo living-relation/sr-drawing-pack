@@ -166,7 +166,7 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
   clear of every line and text. The row's date is a draft until sparkCAD stamps the approval date; New rev
   asks sparkCAD for that date and writes it into the drawing (ADR-178).
 - A letter rev needs a changed model, material, BOM part number or quantity. sparkCAD says which letter it is, and Checks says what
-  changed (ADR-311). A made part's finish is a note on the drawing: when nothing else changed, New rev asks "Did the finish change?", and a yes needs a changed note and gives the letter. Without one, New rev is refused and the change is released as the next decimal (A.01). A started rev can be removed until it is approved (ADR-191).
+  changed (ADR-318). A made part's finish is a note on the drawing: when nothing else changed, New rev asks "Did the finish change?", and a yes needs a changed note and gives the letter. Without one, New rev is refused and the change is released as the next decimal (A.01). A started rev can be removed until it is approved (ADR-191).
 - Rev format and rules: ADR-011 in [DECISIONS.md](DECISIONS.md).
 
 ### Project rules that apply (Custom CAD Designs)

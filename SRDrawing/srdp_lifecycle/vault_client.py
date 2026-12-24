@@ -627,7 +627,7 @@ class HttpVault(object):
         return {'path': found[0]['path'], 'sha256': found[0]['sha256']} if found else None
 
     def next_rev(self, record):
-        """Which rev a save with this hand-over record is (ADR-311, IAP scad_addin_next_rev): sparkCAD compares it with the
+        """Which rev a save with this hand-over record is (ADR-318, IAP scad_addin_next_rev): sparkCAD compares it with the
         rev it released last and answers {'status', 'releasedRev', 'nextLetter', 'nextDecimal', 'needsLetter',
         'drawingLetter', 'changes', 'why', ...}. None from a sparkCAD that does not say so yet. Reads only."""
         try:

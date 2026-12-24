@@ -365,7 +365,7 @@ def cmd_new_rev(doc, args):
     """New Rev (ADR-098): the next letter's row with today's date (a draft date until sparkCAD approves it), the
     engineer's initials and a free-text description. Refused while the newest letter is still a draft. `rev`: the letter
     sparkCAD wants, when it skips one that was used before and rolled back; `finish`: the engineer says the finish changed,
-    which only a note on the drawing shows (ADR-311)."""
+    which only a note on the drawing shows (ADR-318)."""
     from .settings import check_initials
     by = check_initials(args.get('by') or '')
     letters = logged_letters(doc)
@@ -386,7 +386,7 @@ def cmd_new_rev(doc, args):
             'needs_marker': letter != 'A'}
 
 
-FINISH = 'finish'           # the one reason for a letter that only the engineer can give (ADR-311)
+FINISH = 'finish'           # the one reason for a letter that only the engineer can give (ADR-318)
 
 
 def _set_reason(doc, why):

@@ -4052,7 +4052,7 @@ $('new-rev').addEventListener('click', function () {
     newRev.finish = false;
     $('new-rev-form').hidden = $('new-rev-finish').hidden = true;
     say('');
-    if (newRev.ask_finish) {            // nothing else changed: only the engineer knows about the finish (ADR-311)
+    if (newRev.ask_finish) {            // nothing else changed: only the engineer knows about the finish (ADR-318)
       $('new-rev-finish').hidden = false;
       showTab('sheet', true);
       $('s-revs').open = true;

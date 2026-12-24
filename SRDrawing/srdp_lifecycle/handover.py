@@ -94,7 +94,7 @@ def use_typed_numbers(record, typed, beside=None):
     `fusion_number`, so a later save, also of a drawing opened from the vault, can put it back.
 
     `beside` is {part number: the maker's number typed for a part that has a number of its own}, a screw for example. Every
-    child says it in `mfr`, '' when nothing is typed, so sparkCAD sees one that was added, changed or taken off (ADR-311)."""
+    child says it in `mfr`, '' when nothing is typed, so sparkCAD sees one that was added, changed or taken off (ADR-318)."""
     for child in record.get('children') or [] if beside is not None else []:
         child['mfr'] = beside.get(child.get('part_number') or '', '')
     rows = [(k, 'part_number') for k in record.get('children') or [] if k.get('source') == 'bought']
@@ -169,7 +169,7 @@ def build(item, step_path, files=None, children=None, render_mode='', rev='', dr
     material = '' if item.get('material_soft') else (item.get('material') or '').strip()
     if c['kind'] == 'PRT' and c['source'] == 'made':
         # ADR-224: extra key; sparkCAD's Data Card shows it and may change it. '' when nobody chose one: it wipes nothing
-        # there, and says that the material is known to be blank (ADR-311).
+        # there, and says that the material is known to be blank (ADR-318).
         out['material'] = material
     return out
 

@@ -193,7 +193,7 @@ def released_notes(work, client):
 
 
 def next_rev(work, client, was, typed_numbers=None, typed_beside=None, letter_reason=''):
-    """sparkCAD's word on the rev of this change (ADR-311; vault_client.next_rev), or None when it cannot be asked or does
+    """sparkCAD's word on the rev of this change (ADR-318; vault_client.next_rev), or None when it cannot be asked or does
     not know the question yet. It compares the record a save would send now: model, material, the BOM's part numbers
     and quantities, and `letter_reason`, what only the engineer can say (a changed finish). `was` is released_model's
     answer: an unchanged model goes with the released file, as in a save."""

@@ -37,7 +37,7 @@ answer. Name a standard only for text you read. Where a source differs, these ru
   part number, quantity, material or finish change): no rev-log row and no rev markers. A letter rev (New Rev) adds
   the row and opens the rev-marker tool, which the engineer turns on and off as often as needed until sparkCAD
   approves it. sparkCAD refuses Submit when the drawing's and the model's rev letters differ. sparkCAD says which letter a
-  change is (ADR-311). A made part's finish is a note on the drawing, never a box or a field; New rev asks "Did the finish change?" when nothing else did. New rev is refused while nothing that takes a letter changed, and a started rev has a Remove button until it is approved (ADR-191).
+  change is (ADR-318). A made part's finish is a note on the drawing, never a box or a field; New rev asks "Did the finish change?" when nothing else did. New rev is refused while nothing that takes a letter changed, and a started rev has a Remove button until it is approved (ADR-191).
 - Tolerance block bottom centre-left. Notes block bottom left, numbered, upper case.
 - Note flags: a numbered flag whose leader tip sits on a thing in a view; its number is a note on the same sheet
   (ADR-098).

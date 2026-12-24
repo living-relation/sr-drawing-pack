@@ -5218,7 +5218,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - A part with no number in Fusion still stops the save (ADR-226).
 - Tests: `tests/test_typed_maker_number.py`.
 - Reopen if: the list and the BOM show different numbers.
-## ADR-311: A changed material, BOM part number or quantity takes a new rev letter, and sparkCAD says which (2026-12-24, Daniel's rule in ADR-153; changes ADR-191)
+## ADR-318: A changed material, BOM part number or quantity takes a new rev letter, and sparkCAD says which (2026-12-24, Daniel's rule in ADR-153; changes ADR-191)
 - Context: ADR-153 lists what is never a clerical rev: "bom part number, qty, material, or finish changes". SR Drawing looked only at the shape (ADR-191), so New rev was refused for another material on the
   same shape, and the change went out as a decimal. After a roll back from B to A, New rev offered B again, while sparkCAD wants C.
 - Decision:

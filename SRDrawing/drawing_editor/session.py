@@ -127,7 +127,7 @@ class Session(object):
         self.in_batch = False
         self.geom_undo = []
         self.from_undo = []        # what each kept drawing was made from (`_made_from`): undo goes back to that too
-        self.rev_said = None       # what sparkCAD answered last about this change's rev (ADR-311)
+        self.rev_said = None       # what sparkCAD answered last about this change's rev (ADR-318)
         self.follows = None        # the Fusion read whose properties and BOM the drawing has
         self.redo_stack = []       # [(drawing, lines, made from)]: what undo took back (ADR-177)
         self.dirty = False
@@ -834,7 +834,7 @@ class Session(object):
     def _next_letter(self, finish=False):
         """(the letter New rev gives, '' for the next one in the table; why New rev is not for this change, or ''). A letter
         needs a changed model, material, BOM part number or quantity (ADR-153), and sparkCAD refuses the Submit
-        otherwise. Said here, before the engineer draws the rev (ADR-191). sparkCAD decides (ADR-311). A made part's finish
+        otherwise. Said here, before the engineer draws the rev (ADR-191). sparkCAD decides (ADR-318). A made part's finish
         is a note on the drawing, so that one the engineer says: `finish`."""
         from srdp_lifecycle import flow
         client = self._client_now()
@@ -859,7 +859,7 @@ class Session(object):
         return '', keeps % (was['rev'], '%s.%02d' % (letter, int(tens or 0) + 1))
 
     def _finish_note_same(self, client, rev):
-        """Why "the finish changed" does not stand, or '': no note differs from the released drawing's (ADR-311). A
+        """Why "the finish changed" does not stand, or '': no note differs from the released drawing's (ADR-318). A
         released drawing nobody can edit has nothing to compare, and then the engineer's word counts."""
         from sheet2d.revmarks import note_texts
         from srdp_lifecycle import flow, vault_client
@@ -880,7 +880,7 @@ class Session(object):
             return None
 
     def _ask_rev(self, client, was, reason=None):
-        """sparkCAD's word on which rev this change is, kept for the Checks tab; None when it cannot say (ADR-311)."""
+        """sparkCAD's word on which rev this change is, kept for the Checks tab; None when it cannot say (ADR-318)."""
         from sheet2d.bomlink import typed_beside, typed_mfr
         from sheet2d.revmarks import letter_reason, open_letter
         from sheet2d.revs import base_letter
@@ -904,7 +904,7 @@ class Session(object):
         return (logged_letters(DrawingDocument.from_dict(self.doc)) or [''])[-1]
 
     def rev_problem(self):
-        """One line when the revision table does not end with the letter sparkCAD said this change is, or '' (ADR-311)."""
+        """One line when the revision table does not end with the letter sparkCAD said this change is, or '' (ADR-318)."""
         from sheet2d.revmarks import open_letter
         from srdp_lifecycle import flow
         rev, newest = self.rev_said, self._newest_letter()

@@ -1,4 +1,4 @@
-"""ADR-311: a changed material, BOM part number or quantity takes a new rev letter, as ADR-153 has it, and sparkCAD says which."""
+"""ADR-318: a changed material, BOM part number or quantity takes a new rev letter, as ADR-153 has it, and sparkCAD says which."""
 import hashlib
 import json
 import os

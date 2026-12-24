@@ -26,10 +26,10 @@ design name; such a record is a draft and cannot be saved to the vault (ADR-058)
 | `model_sha256` | string | sha256 of the STEP's geometry alone, without names and dates, so two exports of one unchanged model give the same value (ADR-200). sparkCAD warns when another item already has it. An extra key: older records lack it and stay v2 |
 | `step_protocol` | string or null | `AP242`, `AP214` or `AP203` of that fingerprinted STEP, read from the STEP header's `FILE_SCHEMA`; null if the header does not say. Fusion's own export writes AP214 and has no setting for AP242 (RESEARCH 2026-11-30) |
 | `purchased` | list | `[{name, number}]`: the parts of this item counted as purchased only because Fusion's Part Number holds a number that is not a vault number (ADR-232); SR Fastener and named hardware are left out. sparkCAD shows the list at Submit and to the approver. A maker's number typed over Fusion's on the drawing's BOM is the `number` here and the `part_number` of the bought child; Fusion's own is then in the extra key `fusion_number` (ADR-307). An extra key: older records lack it and stay v2 |
-| `material` | string | A made part's material as Fusion names it, once an engineer chose it (ADR-224); `""` for Fusion's default material, which wipes nothing on the Data Card (ADR-311); left out for an assembly. It replaces the one on sparkCAD's Data Card (ADR-260). An extra key: older records lack it and stay v2 |
+| `material` | string | A made part's material as Fusion names it, once an engineer chose it (ADR-224); `""` for Fusion's default material, which wipes nothing on the Data Card (ADR-318); left out for an assembly. It replaces the one on sparkCAD's Data Card (ADR-260). An extra key: older records lack it and stay v2 |
 | `files` | list | Every file of the item, see below |
 | `children` | list | Direct children of the item, see below |
-| `letter_reason` | string, optional | `finish`: the engineer said that the finish, a note on the drawing, is why this change takes a new rev letter (ADR-311). Only in the record of the change whose letter is open; no other value counts |
+| `letter_reason` | string, optional | `finish`: the engineer said that the finish, a note on the drawing, is why this change takes a new rev letter (ADR-318). Only in the record of the change whose letter is open; no other value counts |
 | `part_type` | string, optional | sparkCAD Part type key: `part`, `assembly` or `cable`, or one sparkCAD adds (ADR-166; sparkCAD's list, ADR-109). sparkCAD sets it on the item when it is in its list for the item's kind; left out = keep the item's type (or the kind's default) |
 | `shop_files` | string, optional | The engineer's answer in Save to vault: `attached`, `later` or `none` (ADR-166); left out = not answered |
 | `made_inside` | string, optional | The assembly whose Fusion file holds this part, for a part with no design file of its own (ADR-184). sparkCAD's History says it too (`Saved from inside ASY-0007`), which is how the add-in finds it back |
@@ -74,7 +74,7 @@ row has `hardware: true` and is never a part to look for in the vault (ADR-202).
 | `source` | `made`, `bought` or `customer` |
 | `kind` | Kind of a made child; null for bought and customer parts |
 | `description` | Fusion component description |
-| `mfr` | The maker's number an engineer typed beside the part's own number, a screw's for example; `""` when none is typed (ADR-311). Older records lack it: unknown, never a difference |
+| `mfr` | The maker's number an engineer typed beside the part's own number, a screw's for example; `""` when none is typed (ADR-318). Older records lack it: unknown, never a difference |
 | `hardware` | `true` on a screw, nut, washer, O-ring or clamp (SR Fastener's, or named like one, ADR-201); left out on every other row. It exists only inside this assembly: never a vault item, never a missing part. With no maker number in Fusion, `part_number` is the hardware's own number from the drawing's BOM; `description` is the BOM's too |
 
 Bought and customer parts get no vault item; the vault keeps them as BOM rows of the assembly.
