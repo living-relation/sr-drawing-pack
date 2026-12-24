@@ -50,14 +50,14 @@ _STALE = {}
 
 
 # Raise this by one when views come out with other sizes or lines that matter to a shop. A drawing whose views were made
-# under a lower number offers Update views (ADR-264). 1: true overall sizes (ADR-256). A drawing from before has none.
+# under a lower number asks for a Rebuild (ADR-264). 1: true overall sizes (ADR-256). A drawing from before has none.
 # 2: countersink angles and the face of each hole step (ADR-280). 3: callouts of slanted holes (ADR-285).
 # 4: blind holes that read as THRU (ADR-288).
 VIEW_RULES = 4
 
 
 def outdated_views(doc):
-    """Labels of the views of `doc` (a drawing dict) that an older version drew and that Update views draws again."""
+    """Labels of the views of `doc` (a drawing dict) that an older version drew and that Rebuild draws again."""
     from .project import is_view_name
     out = []
     for sheet in doc.get('sheets') or []:
