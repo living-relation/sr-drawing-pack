@@ -23,6 +23,7 @@ AXES = {'X': (1.0, 0.0, 0.0), 'Y': (0.0, 1.0, 0.0), 'Z': (0.0, 0.0, 1.0)}
 SINK_DEG = (59.0, 121.0)        # full angle: countersinks are 60, 82, 90, 100, 110 or 120 degrees; a narrower cone is a taper
 DRILL_DEG = (116.0, 142.0)      # drill points, also where a drill steps to a wider bore: never called out
 BROKEN_EDGE = 'a broken edge'
+NOT_SQUARE = 'its mouth is not square to the hole, so it differs round the rim'
 SINK_MIN = 0.3                  # mm deep or wide: a cone smaller than this both ways is a broken edge
 
 
@@ -73,8 +74,8 @@ def _round_faces(solid, tilted=False):
         if (name is None) != tilted:
             continue
         d = AXES[name] if name else (ax.Direction().X(), ax.Direction().Y(), ax.Direction().Z())
-        if name is None and next(c for c in d if abs(c) > 1e-3) < 0:
-            d = tuple(-c for c in d)            # both ends of one hole along the same way
+        if name is None and next(c for c in reversed(d) if abs(c) > 1e-3) < 0:
+            d = tuple(-c for c in d)            # both ends of one hole along the same way, the high end up
         base = tuple(loc[i] - _dot(loc, d) * d[i] for i in range(3))
         u0, u1, v0, v1 = BRepTools.UVBounds_s(face)
         if half is not None:        # its place along the axis and its radius, at the low and the high end
@@ -105,10 +106,11 @@ def _round_faces(solid, tilted=False):
 
 def _rims_of(face, d):
     """[{'t', 'c', 'x', 'y', 'square'}]: the round edges of a face of a slanted hole: where along d the middle is, the middle
-    and the two half axes in model space, and whether the edge is a circle square to d. An edge of any other shape is left out."""
+    and the two half axes in model space, and whether the edge is a circle square to d. A bent edge of any other shape, as in a
+    curved face, is only {'span': [least, most] along d}."""
     from OCP.BRep import BRep_Tool
     from OCP.BRepAdaptor import BRepAdaptor_Curve
-    from OCP.GeomAbs import GeomAbs_Circle, GeomAbs_Ellipse
+    from OCP.GeomAbs import GeomAbs_Circle, GeomAbs_Ellipse, GeomAbs_Line
     from OCP.TopAbs import TopAbs_EDGE
     from OCP.TopExp import TopExp_Explorer
     from OCP.TopoDS import TopoDS
@@ -123,6 +125,11 @@ def _rims_of(face, d):
         curve = BRepAdaptor_Curve(edge)
         kind = curve.GetType()
         if kind not in (GeomAbs_Circle, GeomAbs_Ellipse):
+            if kind != GeomAbs_Line:
+                a, b = curve.FirstParameter(), curve.LastParameter()
+                at = [curve.Value(a + (b - a) * k / 24.0) for k in range(25)]
+                at = [_dot((p.X(), p.Y(), p.Z()), d) for p in at]
+                out.append({'span': [min(at), max(at)]})
             continue
         g = curve.Circle() if kind == GeomAbs_Circle else curve.Ellipse()
         a, b = (g.Radius(), g.Radius()) if kind == GeomAbs_Circle else (g.MajorRadius(), g.MinorRadius())
@@ -164,8 +171,8 @@ def lone_cones(solid, tilted=False):
 def analyze(solid, tilted=False):
     """[hole dict] for one solid (handbuilt-cad `feat.analyze`): axis, d, base, segs {radius: (t0, t1)},
     sinks (`_sinks`), lo, hi, open_lo, open_hi, through, dia. tilted: the holes along no X, Y or Z axis instead (axis None),
-    each with rims [the outermost round edge at lo, at hi] (`_rims_of`, None when it is no circle or ellipse) and skew, True
-    when a step or a blind hole is cut into a face that is not square to it: its depth and width differ round the rim."""
+    each with rims [the outermost round edge at lo, at hi] (`_rims_of`, None when it is no circle or ellipse) and square [at lo,
+    at hi]: False where it is cut into a face that is not square to it, so a depth or a step's width differs round the rim."""
     groups = []
     for face in _round_faces(solid, tilted):
         for g in groups:
@@ -215,21 +222,37 @@ def analyze(solid, tilted=False):
     return holes
 
 
+def _circle_at(h, t):
+    """A rim as `_rims_of` gives it: the hole's own circle at t along it."""
+    d, r = h['d'], min(h['segs'])
+    k = min(range(3), key=lambda i: abs(d[i]))
+    x = [(1.0 if i == k else 0.0) - d[k] * d[i] for i in range(3)]
+    n = math.sqrt(_dot(x, x))
+    x = [r * c / n for c in x]
+    y = (d[1] * x[2] - d[2] * x[1], d[2] * x[0] - d[0] * x[2], d[0] * x[1] - d[1] * x[0])
+    return {'t': t, 'c': tuple(h['base'][i] + t * d[i] for i in range(3)), 'x': tuple(x), 'y': y, 'square': False}
+
+
 def _mouths(h, faces):
-    """Add 'rims', 'skew' and 'square' (both ends are) to a slanted hole (`analyze`). A mouth is square when a circle square to the hole lies at its very
-    end; one in a slanted or curved face reaches past its rim's middle. What a cut thread or another hole leaves inside is no mouth."""
-    edges = [e for f in faces for e in f['rims']]
+    """Add 'rims' and 'square' [at lo, at hi] to a slanted hole (`analyze`). A mouth is square when a circle square to the hole lies at its very
+    end; one in a slanted or curved face reaches past its rim's middle. What a cut thread or another hole leaves inside is no mouth. When the only
+    round edges are at the hole's other end (its floor), the mouth is in a curved face: a circle square to the hole at its middle stands for it."""
+    edges = [e for f in faces for e in f['rims'] if 'span' not in e]
+    spans = [e['span'] for f in faces for e in f['rims'] if 'span' in e]
     size = lambda e: math.sqrt(_dot(e['x'], e['x']))
     h['rims'], square = [], []
     for end, sign in (('lo', -1.0), ('hi', 1.0)):
         far = max((sign * e['t'] for e in edges), default=None)
         last = [e for e in edges if sign * e['t'] > far - 0.01]
         rim = max(last, key=size) if last and h['open_' + end] else None
+        half = (h['lo'] + h['hi']) / 2.0
+        if h['open_' + end] and (rim is None or sign * (rim['t'] - half) < 0):
+            here = [p for p in spans if sign * (sum(p) / 2.0 - half) > 0]
+            t = (min(p[0] for p in here) + max(p[1] for p in here)) / 2.0 if here else h[end]
+            rim = _circle_at(h, t)
         h['rims'].append(rim)
         square.append(bool(rim) and rim['square'] and abs(rim['t'] - h[end]) < 0.01)
-    needed = {s['hi'] for s in steps(h)[0]} | (set() if h['through'] else {h['open_hi']})
-    h['square'] = all(square)
-    h['skew'] = not all(square[1 if hi else 0] for hi in needed)
+    h['square'] = square
 
 
 def tilted_radii(solid):

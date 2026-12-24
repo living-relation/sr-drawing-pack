@@ -1321,6 +1321,11 @@ def _cmd_set_view_style(doc, args):
 def _cmd_delete_view(doc, args):
     """Delete a view. Its projected children stay, as free views (ADR-037)."""
     from .viewsheet import FREE_LINK
+    _owner, old = find_element(doc, args.get('id'))
+    if old is not None and old.get('slant'):        # its callouts and centre marks go with it (ADR-286)
+        for sheet in doc.sheets:
+            sheet['elements'] = [e for e in sheet['elements'] if e.get('type') not in ('hole', 'center_mark')
+                                 or (e.get('bind') or {}).get('view') != old['id']]
     out = _delete_element(doc, args.get('id'), 'view')
     freed = []
     if out['removed']:
@@ -1980,7 +1985,8 @@ def _cmd_part_dimensions(doc, args):
     mark_open(doc.properties, features)
     features = with_threads(features, doc.properties)
     behind = partdims.views_behind(doc, args['step'], features, rounds) if args.get('step') else None
-    made = partdims.build(doc, features, rounds, overall=bool(args.get('overall')), steps=steps, behind=behind, flat=bool(args.get('flat')))
+    made = partdims.build(doc, features, rounds, overall=bool(args.get('overall')), steps=steps, behind=behind, flat=bool(args.get('flat')),
+                          step=args.get('step'))
     return {'sheet': partdims.SHEET if made else None}
 
 

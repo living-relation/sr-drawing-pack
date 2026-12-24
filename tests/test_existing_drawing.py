@@ -131,6 +131,13 @@ def test_the_second_click_opens_the_same_drawing_and_update_views_brings_the_new
         ses.command('save_to_vault', {})
     ses.command('update_views')
     assert not ses.model_changed() and _hole_x(ses) == 60.0 and 'KEEP ME' in _texts(ses.doc)
+    # undone, the old size is on the sheet again: the drawing says so and stays out of the vault (work Fusion, 2026-12-24)
+    ses.command('undo')
+    assert ses.model_changed() and _hole_x(ses) == 30.0
+    with pytest.raises(ValueError, match='Update views'):
+        ses.command('save_to_vault', {})
+    ses.command('redo')
+    assert not ses.model_changed() and _hole_x(ses) == 60.0
 
 
 def test_a_drawing_nobody_touched_is_made_new_from_the_model(tmp_path):

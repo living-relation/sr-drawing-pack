@@ -65,6 +65,9 @@ def _fusion_thread_lines(rec, th, units, lead):
     lines = ['%s%s %s' % (lead, text, 'THRU' if th.get('through') else '%s %s' % (DEPTH, num(th['length'], units, 1)))]
     if th.get('far'):
         lines[0] += ' FAR SIDE'
+    if rec.get('nodepth'):      # its depth differs round the rim: no number (ADR-286)
+        lines = ['%s%s%s' % (lead, text, ' FAR SIDE' if th.get('far') else '')]
+        return lines + (['%s%s' % (DIA, num(th['drill'], units))] if th.get('drill') else [])
     deeper = not th.get('through') if rec.get('through') else (rec.get('depth') or 0.0) > th['length'] + 0.05
     if th.get('drill') or deeper:
         depth = 'THRU' if rec.get('through') else '%s %s' % (DEPTH, num(rec.get('depth') or 0.0, units, 1))
@@ -84,8 +87,8 @@ def hole_note(rec, units='mm', count=1, tol=None, props=None):
         lines.extend(_fusion_thread_lines(rec, th, units, lead))
     elif th:
         depth = 'THRU' if th.get('through') or rec.get('through') else '%s %s' % (DEPTH, num(th['length'], units, one))
-        lines.append('%s%s %s' % (lead, iso_thread(th['major'], th.get('pitch')), depth))
-        if not rec.get('through') and rec.get('depth') and rec['depth'] > th['length'] + 0.05:
+        lines.append(('%s%s %s' % (lead, iso_thread(th['major'], th.get('pitch')), '' if rec.get('nodepth') else depth)).rstrip())
+        if not rec.get('through') and not rec.get('nodepth') and rec.get('depth') and rec['depth'] > th['length'] + 0.05:
             lines.append('%s%s %s %s' % (DIA, num(rec['dia'], units), DEPTH, num(rec['depth'], units, one)))
     else:
         depth = 'THRU' if rec.get('through') else '%s %s' % (DEPTH, num(rec.get('depth') or 0.0, units, one))
@@ -93,7 +96,7 @@ def hole_note(rec, units='mm', count=1, tol=None, props=None):
         if tol:
             from .annotate import dim_text
             size = dim_text(num(rec['dia'], fit), tol, prefix=DIA, props=props).replace('\n', ' / ')
-        lines.append('%s%s %s' % (lead, size, depth))
+        lines.append(('%s%s %s' % (lead, size, '' if rec.get('nodepth') else depth)).rstrip())
     for step in rec.get('steps') or []:         # the near side's, then the far side's, each named (DRAWING-RULES 21b)
         if step['kind'] == 'cbore':
             text = '%s %s%s %s %s' % (COUNTERBORE, DIA, num(step['dia'], units), DEPTH, num(step['value'], units, one))
@@ -145,20 +148,24 @@ def rims(rec):
 def holes_in_view(features, basis):
     """[{'u', 'v', 'r', 'rmax', 'rec', 'key'}]: the model's holes that look at the viewer in a view with this
     basis (toward, right, up), at their entry centre in the view's model units. key groups holes that print the
-    same note."""
+    same note. A hole along no axis is also rec 'slanted', with 'mouth', the middle of its near end in model mm."""
     if not features or not basis:
         return []
     toward, right, up = basis
     out = []
-    for rec in features.get('holes') or []:
+    for i, rec in enumerate(features.get('holes') or []):
         d = rec.get('dir') or (0, 0, 1)
         if abs(abs(_dot(d, toward)) - 1.0) > 1e-3:
             continue
         rec = _seen_from(rec, toward)
         c = rec['center']
+        if rec.get('rims'):
+            rim = rec['rims'][1 if _dot(d, toward) > 0 else 0]
+            c = rim['c'] if rim else c
+            rec = dict({k: v for k, v in rec.items() if k != 'rims'}, slanted=True)
         key = tuple(hole_note(rec))     # the printed words: the same cut thread measures a hair different in each hole
         out.append({'u': _dot(c, right), 'v': _dot(c, up), 'r': rec['dia'] / 2.0, 'rmax': rec.get('rmax'),
-                    'rec': rec, 'key': key})
+                    'rec': rec, 'key': key, 'index': i, 'mouth': list(c)})
     return out
 
 
@@ -194,8 +201,7 @@ def _drawn_oval(polys, u, v, big, small, rot, tol):
 def slanted_in_view(features, basis, geom):
     """The model's holes along no X, Y or Z axis whose mouth this view draws whole, as an ellipse in visible lines (geom: the view's
     lines), in the shape of `holes_in_view`; 'hit' is the drawn ellipse, 'face' how squarely the view looks at
-    the hole (1: straight down it), 'index' its place in the model's list. A hole cut into a slanted face whose depth or
-    width is not one number is left out (ADR-285)."""
+    the hole (1: straight down it), 'index' its place in the model's list (ADR-285)."""
     if not features or not basis:
         return []
     toward, right, up = basis
@@ -204,7 +210,7 @@ def slanted_in_view(features, basis, geom):
     drawn = [r for r in snap_index(geom).rounds if r['kind'] in ('ellipse', 'circle') and (r.get('style') or 'vis') == 'vis']
     out = []
     for i, rec in enumerate(features.get('holes') or []):
-        if not rec.get('rims') or rec.get('skew'):
+        if not rec.get('rims'):
             continue
         face = _dot(rec['dir'], toward)
         rim = rec['rims'][1 if face > 0 else 0]
@@ -217,7 +223,7 @@ def slanted_in_view(features, basis, geom):
         if hit is None:
             continue
         seen = _seen_from(rec, toward)
-        seen = {k: val for k, val in seen.items() if k not in ('rims', 'skew')}
+        seen = {k: val for k, val in seen.items() if k != 'rims'}
         out.append({'u': hit['c'][0], 'v': hit['c'][1], 'r': hit['r'], 'rmax': hit['r'], 'rec': dict(seen, slanted=True),
                     'key': tuple(hole_note(seen)), 'hit': hit, 'face': abs(face), 'index': i})
     return out

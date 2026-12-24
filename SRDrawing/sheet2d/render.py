@@ -13,6 +13,7 @@ from .engines import SHADED
 from .pdf import write_pdf
 from .section import draw_section_mark, section_out_of_date
 from .exploded import exploded_out_of_date, view_trails
+from . import slantview
 from .detailview import detail_out_of_date
 from .viewsheet import draw_view_lines, geometry_pct, min_line_mm, small_feature_mm, view_geometry, view_stale
 
@@ -68,7 +69,8 @@ def render_sheets(doc):
                     # Never old lines (ADR-114): blank with the warning until it is drawn from the new plan.
                     draw_out_of_date(canvas, shown, caption, EXPLODE_OUT_OF_DATE)
                     continue
-                if linked_out_of_date(doc, el) or section_out_of_date(doc, el) or detail_out_of_date(doc, el):
+                if linked_out_of_date(doc, el) or section_out_of_date(doc, el) or detail_out_of_date(doc, el) \
+                        or slantview.out_of_date(doc, el):
                     # Never stale lines (ADR-114): blank with the warning until the parent's lines are redrawn.
                     draw_out_of_date(canvas, shown, caption, OUT_OF_DATE)
                     continue
@@ -91,6 +93,8 @@ def render_sheets(doc):
                     draw_view_box(canvas, shown, caption)
                 if el.get('kind') == 'detail' and el.get('detail'):
                     draw_detail_outline(canvas, el['detail'], el, _detail_ratio(doc, sheet, el, shown))
+                if slantview.is_slant(el):
+                    slantview.draw_outline(canvas, el)
             elif kind in ('dim', 'center_mark', 'hole'):
                 draw_annotation(canvas, doc, sheet, el)
             elif kind == 'flat_item':
@@ -224,6 +228,7 @@ def _detail_ratio(doc, sheet, el, shown):
 
 def _detail_marks(doc, sheet, canvas):
     """Detail circles and section cut lines drawn on parent views that sit on this sheet."""
+    slantview.draw_marks(doc, sheet, canvas)
     ids = {el.get('id') for el in sheet.get('elements') or []}
     for other in doc.sheets:
         for el in other.get('elements') or []:
