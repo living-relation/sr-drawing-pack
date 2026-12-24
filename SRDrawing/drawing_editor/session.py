@@ -12,7 +12,7 @@ import tempfile
 from sheet2d.commands import execute
 from sheet2d.drawingfile import numbered_path
 from sheet2d import family, stampmap
-from sheet2d.model import DrawingDocument, layout_bom
+from sheet2d.model import DrawingDocument, layout_bom, resolved_title
 from sheet2d.partdims import next_issue
 from sheet2d.formats import template_for
 from sheet2d.scene import build_scene
@@ -1322,10 +1322,11 @@ class Session(object):
 
     def _first_rev(self):
         """A drawing's first save to the vault starts its rev log by itself: rev A, "Initial", signed by the engineer. A
-        drawing released with an empty rev log says nothing about who drew it or when."""
+        drawing released with an empty rev log says nothing about who drew it or when, and has no row for the approval date
+        (ADR-306)."""
         from sheet2d.revmarks import logged_letters
         d = DrawingDocument.from_dict(self.doc)
-        if logged_letters(d) or (d.properties.get('rev') or '').strip():
+        if logged_letters(d):
             return
         by = self.initials() or (d.properties.get('drawn') or '')
         if not by and self.access is None:
@@ -1333,6 +1334,17 @@ class Session(object):
         if not by:
             raise ValueError('Not saved to the vault: the drawing needs your initials. Click New rev and type them in By.')
         self._engine('new_rev', {'by': by}, drawn=False)      # a save never moves a callout unseen
+
+    def _drawn_by(self):
+        """DRAWN BY is never blank on what goes to the vault (Daniel 2026-12-24, ADR-306): who saves it signs it."""
+        d = DrawingDocument.from_dict(self.doc)
+        if resolved_title(d, d.sheets[0], 1, len(d.sheets)).get('drawn'):
+            return
+        by = self.initials()
+        if by:
+            self._engine('set_title', {'field': 'drawn', 'value': by}, drawn=False)
+        elif self.access is not None:
+            raise ValueError('Not saved to the vault: DRAWN BY is blank. Put your first and last name in your sparkCAD account, then save again.')
 
     def _save_to_vault(self, a):
         from srdp_lifecycle import flow, package, vault_client
@@ -1371,7 +1383,9 @@ class Session(object):
         over = overlap_stops(on_blocks(d))      # rev A fills the rev table's empty row, so the table stays as tall
         if over:
             raise ValueError('Not saved to the vault: %s.' % over[0])    # handbuilt-cad DRAWING-RULES 13a (ADR-289)
+        self._take_approvals()      # an approved rev's row goes with its own date, never the next approval's (ADR-306)
         self._first_rev()
+        self._drawn_by()
         from sheet2d.revmarks import missing
         gaps = missing(DrawingDocument.from_dict(self.doc))
         if gaps:
@@ -1418,6 +1432,7 @@ class Session(object):
         # sparkCAD shows Draft or Approved and the release stamp fills REV and APPROVED BY, so a released PDF must
         # not say draft. The .srdrawing keeps its draft number; the PDF and its stamp map are made without it.
         # ADR-148: a rev-log date still New Rev's draft date prints blank; sparkCAD stamps the approval date there.
+        from sheet2d.bomlink import typed_mfr
         from sheet2d.revmarks import vault_copy
         vault_doc = vault_copy(dict(self.doc, draft=None))
         files['drawing_pdf'] = exports.export_pdf(vault_doc, self._beside('.pdf'))['path']
@@ -1431,7 +1446,7 @@ class Session(object):
         try:
             res = flow.save_to_vault(work, files, wanted, attachments, out_root, client,
                                      part_type=self._part_type(), shop_files=self._shop_files(), stamp_map=stampmap.stamp_map(
-                                         DrawingDocument.from_dict(vault_doc)))
+                                         DrawingDocument.from_dict(vault_doc)), typed_numbers=typed_mfr(d))
         except vault_client.VaultUnavailable as e:
             self._session_gone(e)
             raise ValueError('Not saved to the vault: %s' % e)

@@ -14,6 +14,7 @@ Open from vault (ADR-112, T4a) is the editor's other vault button: open_from_vau
 STEP back from sparkCAD into a work folder that Save to vault saves from.
 Neither starts a change nor checks an item out: the engineer does that in sparkCAD first (ADR-202).
 """
+import copy
 import datetime
 import json
 import os
@@ -380,12 +381,13 @@ def open_from_vault(client, part_number, root):
 
 
 def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=None, stamp_map=None,
-                  shop_files=None):
+                  shop_files=None, typed_numbers=None):
     """Editor's Save to vault. `files` are the editor's outputs by role (drawing_pdf, drawing_source);
     `attachments` the engineer's shop files by role (package.by_role); `part_type` the item's Part type key (sparkCAD's
     list, ADR-109) and `shop_files` the engineer's answer about them (ADR-166), both sent in the hand-over record. Builds the package folder, then uploads it through the
     vault client. With no vault, or no upload call yet, the package folder is kept and the reason returned."""
-    record = handover_record(work)
+    record = copy.deepcopy(handover_record(work))
+    ho.use_typed_numbers(record, typed_numbers or {})
     if part_type:
         record['part_type'] = part_type
     record.pop('shop_files', None)
