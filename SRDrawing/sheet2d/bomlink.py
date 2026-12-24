@@ -77,9 +77,17 @@ def set_mfr(row, value):
     if value == linked:
         reset_mfr(row)
         return
+    if _VAULT_NUMBER.match(value.upper()):
+        raise ValueError('%s is a Spark part number. MFR P/N takes the maker\'s own number.' % value)
     row['mfr_linked'] = linked
     row['mfr_edited'] = True
     row['mfr'] = value
+
+
+def typed_mfr(doc):
+    """{the part's own maker's number: the one an engineer typed over it}, for the hand-over record (ADR-307)."""
+    return {row['mfr_linked'].strip(): row['mfr'].strip() for row in doc.bom
+            if row.get('mfr_edited') and (row.get('mfr_linked') or '').strip() and (row.get('mfr') or '').strip()}
 
 
 def reset_mfr(row):
