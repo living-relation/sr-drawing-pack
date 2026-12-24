@@ -5064,26 +5064,22 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_slanted_holes.py`, `tests/test_hole_steps.py`, `tests/test_tapped_and_hidden.py`.
 - Reopen if: handbuilt-cad picks another way, or a shop asks for the angle in the callout.
 
-## ADR-286: A slanted hole gets a small view straight into it (2026-12-24, Claude Code; follows handbuilt-cad template 7613b1f04301, rule 21c; changes ADR-285, adds to ADR-160, ADR-264)
-- Context: handbuilt-cad decided what ADR-285 left open: no front, top or right view shows a slanted hole round, so none should size it (rule 49).
+## ADR-288: THRU only on a hole that goes through (2026-12-24, Claude Code; follows handbuilt-cad template 7cfe00f7a162, rule 21a; changes ADR-121, ADR-135)
+- Context: two blind holes drilled toward each other printed as one THRU hole (unequal ones as THRU with a counterbore), and so did a hole with a floor thinner than about a third of
+  its radius, one whose drill point ends that close to the far face, and one with a ball end. A shop would drill through the part.
 - Decision:
-  - On a new Dimensions sheet each slanted direction gets a round view straight down its holes, `VIEW A` with its scale, and a viewing arrow A at the hole on the view that shows the
-    lean best. The callouts beside it read as a straight hole's. It looks from a blind hole's open side; for through holes from the side with the most counterbores and
-    countersinks, else from above. Letters skip I, O, Q and those of details and sections.
-  - The arrow goes to whichever hole of its view it reads best at: its letter never on a line while another place exists, its tip as near the hole as it can be. More than 3 mm off, a
-    centerline joins it to its hole (found on two real parts: a letter on a hole's circle, and an arrow 18 mm out that named no hole).
-    A blind hole in a round side has no round edge at its opening, only its floor, so the opening's middle is worked out (the arrow went to the floor). A view shared by holes all
-    round takes a hole a standard view shows on its near side.
-  - It shows all holes of the direction; else one of each size; else each size gets a view. More than three directions with the same callouts share one view that counts them all.
-  - No clear spot, or a mouth the view does not show whole: the callout goes on the oval as in ADR-285, and Checks says how many.
-  - A hole whose mouth is not square to it is called out without a depth and without the counterbore or countersink there, since those differ round the rim. Checks lists each.
-  - Plain holes square through a sheet metal flange stay on the flat pattern sheet (rule 81).
-  - Update views moves the view to where the holes are now, counts them again, and drops a view whose holes are gone. A view the engineer deletes takes its callouts along, stays
-    deleted, and Checks says how many holes are left without one. A callout an older drawing has on an oval stays there.
-  - Undo of Update views says again that the model changed, and a save to the vault waits for Update views (found in work Fusion: the old size printed with no warning).
-- Rejected: an extra sheet for these views when the Dimensions sheet is full (handbuilt-cad has it as an option; the oval with a line in Checks is enough until a real part needs it).
-- Tests: `tests/test_slanted_holes.py`, `tests/test_existing_drawing.py`.
-- Reopen if: handbuilt-cad changes rule 21c, or a real part has no room for its views.
+  - Holes on one line are one hole only when air lies between them (a clevis, a slot, a cross bore). Solid metal between them parts them. Two threads on one line part the same way.
+  - A hole is open at an end when an exact line inside its smallest bore, off its middle, meets no metal from half way down it to a little past that end. A ball end is a floor too.
+    A tapped hole with a floor past its thread is blind.
+  - That line starts in the hole's air. A core in the middle (the rings on the ends of a real capacitor) moves it out to the wall; with metal all through, the face is buried in the
+    solid (found in a bought electronics model) and is no hole.
+  - Metal thinner than 0.001 mm (also handbuilt-cad 9ab77a31891e) is a slip of the model, not a floor: across a real flange's tapped hole two faces lie 0.00015 mm apart.
+  - Each of two facing holes is called out in the view from its own side; the other one counts as not shown there, so the view from behind comes onto the sheet, or Checks lists it.
+  - A thread goes to the hole it lies along, not to another one on the same line (a clearance hole in the next part of a model printed the thread).
+  - Drawings made before this offer Update views (ADR-264).
+- Rejected: testing points every 0.1 mm past the end (a thinner floor slips through).
+- Tests: `tests/test_facing_holes.py`.
+- Reopen if: handbuilt-cad changes rule 21a, or a real part has a cone narrower than a drill point at the bottom of a hole.
 
 ## ADR-289: Bought parts are read as they come: a file named by its maker's number, stand-ins, and parts of many pieces (2026-12-24, Claude Code; found on a machine of about 90 linked files with many off-the-shelf parts; continues ADR-174, ADR-226, ADR-232)
 - Context: Daniel asked for a test with a large real machine, "The RTR also includes lots of OTs parts". Its bought parts showed five ways the number was read wrong.

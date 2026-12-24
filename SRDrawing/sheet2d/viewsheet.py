@@ -52,7 +52,8 @@ _STALE = {}
 # Raise this by one when views come out with other sizes or lines that matter to a shop. A drawing whose views were made
 # under a lower number offers Update views (ADR-264). 1: true overall sizes (ADR-256). A drawing from before has none.
 # 2: countersink angles and the face of each hole step (ADR-280). 3: callouts of slanted holes (ADR-285).
-VIEW_RULES = 3
+# 4: blind holes that read as THRU (ADR-288).
+VIEW_RULES = 4
 
 
 def outdated_views(doc):
@@ -1005,10 +1006,8 @@ def linked_due(doc, step):
     sections = [el for el in sections if el.get('parent') not in first]
     details = [el for el in views if el.get('kind') == 'detail' and el.get('parent') not in first
                and _detail_due(doc, el)]
-    from . import slantview
-    slants = [el for el in views if slantview.due(doc, el)]
     first = {el['id'] for el in details}
-    return sections + exploded + slants + [el for el in details if el.get('parent') not in first]
+    return sections + exploded + [el for el in details if el.get('parent') not in first]
 
 
 def _section_due(doc, el):
@@ -1039,9 +1038,8 @@ def _detail_due(doc, el):
 def refresh_linked(doc, step, workers=None):
     """Section, exploded and then detail views made again where their lines are missing or out of date (a detail
     may look into a section or an exploded view, so it goes last). Returns the ids redone."""
-    from . import slantview
     return refresh_sections(doc, step, workers) + refresh_exploded(doc, step, workers) + \
-        slantview.refresh(doc, step, workers) + refresh_details(doc, step, workers)
+        refresh_details(doc, step, workers)
 
 
 def refresh_details(doc, step, workers=None):
