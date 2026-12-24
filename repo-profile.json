@@ -12,6 +12,7 @@
     "living-relation",
     "research655"
   ],
+  "auto_update": "on",
   "autopilot": {
     "tracker": "github",
     "spec_home": "github-issues",
