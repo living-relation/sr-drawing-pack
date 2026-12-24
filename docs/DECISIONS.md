@@ -5218,3 +5218,20 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - A part with no number in Fusion still stops the save (ADR-226).
 - Tests: `tests/test_typed_maker_number.py`.
 - Reopen if: the list and the BOM show different numbers.
+## ADR-311: A changed material, BOM part number or quantity takes a new rev letter, and sparkCAD says which (2026-12-24, Daniel's rule in ADR-153; changes ADR-191)
+- Context: ADR-153 lists what is never a clerical rev: "bom part number, qty, material, or finish changes". SR Drawing looked only at the shape (ADR-191), so New rev was refused for another material on the
+  same shape, and the change went out as a decimal. After a roll back from B to A, New rev offered B again, while sparkCAD wants C.
+- Decision:
+  - sparkCAD decides, in one read-only question (`scad_addin_next_rev`), so the two sides cannot drift apart. SR Drawing sends the record a save would send now and takes the answer: the letter this change is, and what changed.
+  - It asks when New rev is opened, after a Rebuild, when the Save to vault window opens and in the save itself. New rev gives sparkCAD's letter, also when that skips one.
+  - Checks says "The material changed since Rev A, so this is Rev B; click New rev". A save without the letter still goes in as work in progress and says the same; sparkCAD refuses the Submit.
+    A letter that is not needed, or not the one sparkCAD wants, stops the save and says to remove it.
+  - The record says more: every child has `mfr` (a maker's number typed beside the part's own number), and a made part always has `material`, blank when nobody chose one.
+- A sparkCAD that does not know the question, or does not answer, changes nothing: ADR-191 as it was.
+- The finish of a made part is a note on the drawing, not a box and not in the vault's record (Daniel 2026-12-24, answer to N8: "Finish as a note in the drawing"). No program can tell a finish note from another note, so the engineer says it.
+  When nothing else changed, New rev asks "Did the finish change?". On yes the change takes the full letter and the record says `letter_reason: "finish"`, for the approver to see. The letter is refused while every note
+  reads the same as on the released drawing. The reason goes when the letter is removed or approved. SR Drawing asks only when sparkCAD answers the question above, since an older sparkCAD would refuse the letter.
+- Rejected: a Finish box in the title block or a finish field in the record (Daniel, N8); a second compare in SR Drawing (two rules for one letter); a stop on every save without the letter (work in progress would not get into the vault).
+- Tests: `tests/test_rev_letter_rule.py`, `tests/test_same_model_keeps_letter.py`.
+- Reopen if: engineers get a letter for a change they call clerical.
+

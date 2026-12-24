@@ -673,6 +673,13 @@
       </details>
       <details class="sec" id="s-revs" open>
         <summary>Revisions</summary>
+        <div id="new-rev-finish" hidden>
+          <p>Did the finish change? A new finish needs a new rev letter.</p>
+          <div class="actions">
+            <button id="new-rev-finish-yes" type="button">Yes, the finish changed</button>
+            <button id="new-rev-finish-no" type="button" class="primary">No</button>
+          </div>
+        </div>
         <div id="new-rev-form" hidden>
           <div class="row"><span>Rev</span><b id="new-rev-letter"></b></div>
           <label class="row" title="Your initials: BY in the rev log"><span>By</span><input id="new-rev-by" class="short" type="text" maxlength="4"></label>

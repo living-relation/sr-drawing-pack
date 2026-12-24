@@ -174,6 +174,44 @@ def released_model(work, client):
         return None
 
 
+def released_notes(work, client):
+    """The words of every note on the drawing sparkCAD released last (revmarks.note_texts), or None when it holds no
+    editable drawing of it. Raises VaultError when it cannot be read."""
+    from sheet2d.drawingfile import read_drawing_file
+    from sheet2d.model import DrawingDocument
+    from sheet2d.revmarks import note_texts
+    got = client.released_drawing(item_number(work)) if hasattr(client, 'released_drawing') else None
+    if not got:
+        return None
+    path = os.path.join(work['folder'], 'released', got['sha256'][:16], item_number(work) + '.srdrawing')
+    try:
+        if not os.path.isfile(path) or sha256_file(path) != got['sha256']:
+            client.download(got['path'], path)
+        return note_texts(DrawingDocument.from_dict(read_drawing_file(path, register=False)['document']))
+    except (OSError, ValueError) as e:
+        raise VaultError('the released drawing could not be read (%s)' % _first_line(e))
+
+
+def next_rev(work, client, was, typed_numbers=None, typed_beside=None, letter_reason=''):
+    """sparkCAD's word on the rev of this change (ADR-311; vault_client.next_rev), or None when it cannot be asked or does
+    not know the question yet. It compares the record a save would send now: model, material, the BOM's part numbers
+    and quantities, and `letter_reason`, what only the engineer can say (a changed finish). `was` is released_model's
+    answer: an unchanged model goes with the released file, as in a save."""
+    if not item_number(work) or not hasattr(client, 'next_rev'):
+        return None
+    if was and was['same']:
+        work = dict(work, step=was['step'])
+    try:
+        record = copy.deepcopy(handover_record(work, finished=False))
+        ho.use_typed_numbers(record, typed_numbers or {}, typed_beside)
+        if letter_reason:
+            record['letter_reason'] = letter_reason
+        answer = client.next_rev(record)
+    except (VaultError, package.PackageError, OSError):
+        return None
+    return answer if (answer or {}).get('drawingLetter') else None
+
+
 def _first_line(e):
     text = str(e).strip()
     return text.splitlines()[0] if text else type(e).__name__
@@ -291,10 +329,11 @@ def fix_note(work):
         'approve the new names' if names else 'pick the material' if bare else 'approve sparkCAD\'s material')
 
 
-def handover_record(work):
+def handover_record(work, finished=True):
     """The hand-over record for the vault (docs/engine/handover-schema.md), built when Save to vault is pressed.
     A drawing opened from the vault (ADR-112) has no Fusion data: it reuses the record its last save left in
-    sparkCAD, for the same STEP, without that save's file list."""
+    sparkCAD, for the same STEP, without that save's file list. finished=False: a question about the rev, not a save, so
+    what still stops a save does not matter."""
     if work.get('handover'):
         step = work.get('step')
         if not step or not os.path.isfile(step):
@@ -305,7 +344,7 @@ def handover_record(work):
     records = work.get('records') or []
     if not records:
         raise package.PackageError('this drawing has no data from Fusion; open its design in Fusion, then click Rebuild')
-    blockers = vault_blockers(work)
+    blockers = vault_blockers(work) if finished else []
     if blockers:
         raise package.PackageError('fix this in Fusion, then click SR Drawing again and approve the names and '
                                    'materials if it asks (a linked part: in its own design). %s' % '; '.join(blockers))
@@ -327,7 +366,7 @@ def handover_record(work):
                     render_mode=work.get('render_mode') or '', purchased=part_numbers.counted_as_bought(records))
 
 
-VAULT_SAVE_FIELDS = ('files', 'drawing_source', 'part_type', 'shop_files', 'stamp_map')   # what each save writes again
+VAULT_SAVE_FIELDS = ('files', 'drawing_source', 'part_type', 'shop_files', 'stamp_map', 'letter_reason')   # what each save writes again
 OPEN_ROOT = 'vault-work'
 
 
@@ -381,13 +420,15 @@ def open_from_vault(client, part_number, root):
 
 
 def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=None, stamp_map=None,
-                  shop_files=None, typed_numbers=None):
+                  shop_files=None, typed_numbers=None, typed_beside=None, letter_reason=''):
     """Editor's Save to vault. `files` are the editor's outputs by role (drawing_pdf, drawing_source);
     `attachments` the engineer's shop files by role (package.by_role); `part_type` the item's Part type key (sparkCAD's
     list, ADR-109) and `shop_files` the engineer's answer about them (ADR-166), both sent in the hand-over record. Builds the package folder, then uploads it through the
     vault client. With no vault, or no upload call yet, the package folder is kept and the reason returned."""
     record = copy.deepcopy(handover_record(work))
-    ho.use_typed_numbers(record, typed_numbers or {})
+    ho.use_typed_numbers(record, typed_numbers or {}, typed_beside)
+    if letter_reason:
+        record['letter_reason'] = letter_reason
     if part_type:
         record['part_type'] = part_type
     record.pop('shop_files', None)

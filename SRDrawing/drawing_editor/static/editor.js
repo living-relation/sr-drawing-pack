@@ -4045,20 +4045,42 @@ function revClick(svg, e) {
 
 $('rev-mark-tool').addEventListener('click', function () { if (revTool) { revStop(); say(''); } else revStart(); });
 $('rev-mark-delete').addEventListener('click', function () { if (selRev) { var id = selRev; selRev = null; run('delete_rev_mark', {id: id}); } });
+var newRev = {};                      // what sparkCAD said about the rev New rev would start
 $('new-rev').addEventListener('click', function () {
   post('new_rev_info', {}).then(function (answer) {
-    var info = answer.result || answer;
-    if (info.blocked) { say(esc(info.reason)); return; }
-    $('new-rev-letter').textContent = info.next;
-    $('new-rev-by').value = info.by || '';
-    $('new-rev-desc').value = info.next === 'A' ? 'Initial' : '';
-    $('new-rev-desc').disabled = info.next === 'A';      // rev A is always "Initial"
-    $('new-rev-form').hidden = false;
-    showTab('sheet', true);
-    $('s-revs').open = true;
-    (!$('new-rev-by').value ? $('new-rev-by') : info.next === 'A' ? $('new-rev-ok') : $('new-rev-desc')).focus();
+    newRev = answer.result || answer;
+    newRev.finish = false;
+    $('new-rev-form').hidden = $('new-rev-finish').hidden = true;
+    say('');
+    if (newRev.ask_finish) {            // nothing else changed: only the engineer knows about the finish (ADR-311)
+      $('new-rev-finish').hidden = false;
+      showTab('sheet', true);
+      $('s-revs').open = true;
+      $('new-rev-finish-no').focus();
+      return;
+    }
+    if (newRev.blocked) { say(esc(newRev.reason)); return; }
+    newRevForm();
   }).catch(showError);
 });
+$('new-rev-finish-yes').addEventListener('click', function () {
+  $('new-rev-finish').hidden = true;
+  if (newRev.finish_note) { tabBack(); say(esc(newRev.finish_note)); return; }      // no note says so yet
+  newRev.finish = true;
+  newRevForm();
+});
+$('new-rev-finish-no').addEventListener('click', function () { $('new-rev-finish').hidden = true; tabBack(); say(esc(newRev.reason)); });
+function newRevForm() {
+  var info = newRev;
+  $('new-rev-letter').textContent = info.next;
+  $('new-rev-by').value = info.by || '';
+  $('new-rev-desc').value = info.next === 'A' ? 'Initial' : info.finish ? 'Finish changed' : '';
+  $('new-rev-desc').disabled = info.next === 'A';      // rev A is always "Initial"
+  $('new-rev-form').hidden = false;
+  showTab('sheet', true);
+  $('s-revs').open = true;
+  (!$('new-rev-by').value ? $('new-rev-by') : info.next === 'A' ? $('new-rev-ok') : $('new-rev-desc')).focus();
+}
 $('new-rev-cancel').addEventListener('click', function () { $('new-rev-form').hidden = true; tabBack(); });
 $('new-rev-ok').addEventListener('click', function () {
   if (!$('new-rev-by').value.trim()) {
@@ -4066,7 +4088,7 @@ $('new-rev-ok').addEventListener('click', function () {
     $('new-rev-by').focus();
     return;
   }
-  run('new_rev', {by: $('new-rev-by').value.trim(), desc: $('new-rev-desc').value}, function (r) {
+  run('new_rev', {by: $('new-rev-by').value.trim(), desc: $('new-rev-desc').value, finish: newRev.finish}, function (r) {
     $('new-rev-form').hidden = true;
     tabBack();
     if (r.needs_marker) {

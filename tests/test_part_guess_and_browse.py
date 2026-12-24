@@ -130,6 +130,9 @@ class _Gate(object):
     def __init__(self, client):
         self.client = client
 
+    def vault_client(self):
+        return self.client
+
     def check(self, name):
         pass
 

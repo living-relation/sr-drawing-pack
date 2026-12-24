@@ -90,6 +90,14 @@ def typed_mfr(doc):
             if row.get('mfr_edited') and (row.get('mfr_linked') or '').strip() and (row.get('mfr') or '').strip()}
 
 
+def typed_beside(doc):
+    """{the part's own number: the maker's number an engineer typed beside it}, for a part whose model has no maker's
+    number, a screw for example (ADR-311)."""
+    return {row['pn'].strip(): row['mfr'].strip() for row in doc.bom
+            if row.get('mfr_edited') and not (row.get('mfr_linked') or '').strip()
+            and (row.get('pn') or '').strip() and (row.get('mfr') or '').strip()}
+
+
 def reset_mfr(row):
     """Reset to linked: the part's own MFR P/N comes back."""
     row['mfr'] = linked_mfr(row)

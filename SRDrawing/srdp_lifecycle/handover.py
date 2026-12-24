@@ -88,10 +88,15 @@ def children_from_sidecar(sidecar, overrides=None):
     return out
 
 
-def use_typed_numbers(record, typed):
+def use_typed_numbers(record, typed, beside=None):
     """The maker's number an engineer typed over Fusion's on the drawing goes in the record too, so sparkCAD's purchased
     list says what the BOM says (ADR-307). `typed` is {Fusion's number: the typed one}. Fusion's stays beside it in
-    `fusion_number`, so a later save, also of a drawing opened from the vault, can put it back."""
+    `fusion_number`, so a later save, also of a drawing opened from the vault, can put it back.
+
+    `beside` is {part number: the maker's number typed for a part that has a number of its own}, a screw for example. Every
+    child says it in `mfr`, '' when nothing is typed, so sparkCAD sees one that was added, changed or taken off (ADR-311)."""
+    for child in record.get('children') or [] if beside is not None else []:
+        child['mfr'] = beside.get(child.get('part_number') or '', '')
     rows = [(k, 'part_number') for k in record.get('children') or [] if k.get('source') == 'bought']
     rows += [(p, 'number') for p in record.get('purchased') or []]
     for row, key in rows:
@@ -162,8 +167,10 @@ def build(item, step_path, files=None, children=None, render_mode='', rev='', dr
         # ADR-232: the parts counted as purchased only because of their number, for the approver to see. An extra key.
         out['purchased'] = [{'name': p.get('name') or '', 'number': p.get('number') or ''} for p in purchased]
     material = '' if item.get('material_soft') else (item.get('material') or '').strip()
-    if material and c['kind'] == 'PRT' and c['source'] == 'made':
-        out['material'] = material      # ADR-224: extra key; sparkCAD's Data Card shows it and may change it
+    if c['kind'] == 'PRT' and c['source'] == 'made':
+        # ADR-224: extra key; sparkCAD's Data Card shows it and may change it. '' when nobody chose one: it wipes nothing
+        # there, and says that the material is known to be blank (ADR-311).
+        out['material'] = material
     return out
 
 
