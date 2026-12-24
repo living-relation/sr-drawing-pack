@@ -198,7 +198,7 @@ redrawing a view carries its notes, and a dimension's value is the model's true 
 | `snap_at` | What a click at `x`, `y` would pick and what it is; changes nothing (the editor's hover). |
 | `move_annotation` | Drag a dimension's or hole callout's text to `x`, `y`. |
 | `set_dimension_units` | A dimension's alternate unit (`mm`, `in` or none) and decimals: `25.30 [.996]`. |
-| `set_dimension_tol` | A dimension's, angle's or plain hole callout's own tolerance (ADR-146, ADR-190). |
+| `set_dimension_tol` | The engineer's own tolerance on a dimension or on one number of a hole callout (`part`: `size`, `depth`, `cbore0`...; ADR-146, ADR-293). |
 | `set_dimension_text` | Own words round a dimension's or hole callout's value: `before`, `after`, `below` (ADR-190). |
 | `set_drawing_units` | The drawing's units from the model's own unit name (Fusion or STEP); unknown is flagged. |
 | `place_center_mark` / `delete_center_mark` | Centre mark on a circle: a small cross inside it (ADR-167). |
@@ -220,17 +220,13 @@ Add `decimals` to set the digits; they also pick the block tier. Plus and minus 
 
 `place_dimension` takes two points (`x1`, `y1`, `x2`, `y2`, sheet mm), `orient` (`h`, `v`, `aligned`) and `offset`. `value` is the printed number or text. Without `value`, the length is measured on the sheet and divided by the scale of the linked `view`, or the sheet scale.
 
-## Hole tolerance
+## Hole callouts
 
-`set_hole_tolerance` sets one tolerance for every hole in the file, chosen by the engineer. `size` is the hole size tolerance and `position` the hole position tolerance. Both use the same `tol` dicts as dimensions. Each prints only where it differs from the block tolerance. Size is compared with the tier for the hole diameter's decimals (`⌀6.6` uses `X.X`); position with the tier for the tolerance's own decimals (`±0.05` uses `X.XX`, so with the defaults it does not print).
+A hole callout prints what the model has: diameter, depth or THRU, counterbore, countersink, and the thread Fusion names. There is no tolerance for all holes at once: a hole follows the title block unless the engineer types a tolerance on it (ADR-293). A thread cut in the model that Fusion gives no name for prints what it measures (`THREAD ⌀6.0 X 1 PITCH`), never a guessed size, pitch or class. The bore under a thread has its own line only when it is deeper than the thread, with its modeled diameter.
 
-- `show: 'note'` (default) adds a last note with only the parts that differ: `ALL HOLES UNLESS OTHERWISE SPECIFIED: HOLE SIZE +0.1/-0.` It goes after the user notes so no note number or flag moves. Pass `note` to word it yourself.
-- `show: 'callout'` prints a differing size tolerance in each plain hole callout and a differing position as a `POSITION ±0.02` line.
-- `show: 'both'` does both.
+## Decimals of a size
 
-A dimension with `role: 'hole_position'` and no `tol` of its own uses the hole position tolerance, under the same rule. A hole callout or dimension with its own `tol` overrides the file value. The hole callout is where thread specs go: a tapped hole prints the tap drill and thread (`2X ⌀3.3 TAP DRILL ↧ 12`, `M4x0.7 - 6H ↧ 10`); the thread class sets its size, so no hole size tolerance is added there.
-
-`check` warns when the hole note has no notes block to print in.
+The model gives them (ADR-293, `sheet2d/units.py`): the decimals the engineer typed in Fusion (`properties.typed_sizes`), else those of the model's exact number (up to 3 in mm, 4 in inches; a 64th prints 4), else 1 in mm and 2 in inches. Never fewer than those two. A tolerance never changes them. Checks lists a size with more decimals than the tolerance block has rows, and one typed two ways in Fusion.
 
 ## Detail views
 

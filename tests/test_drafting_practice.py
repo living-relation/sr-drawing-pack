@@ -139,7 +139,7 @@ def test_automatic_callouts_keep_off_the_views():
     from sheet2d.layoutcheck import element_box
     text = [element_box(d, e) for e in sheet['elements'] if e['type'] == 'hole']
     for rows in partdims._callouts(d, sheet, partdims._sheet_parts(d, sheet)).values():
-        text += [autodims._text_box([t], x, y, tip[0] <= x) for t, tip, (x, y) in rows]
+        text += [autodims._text_box([t], x, y, tip[0] <= x) for t, tip, (x, y), *_ in rows]
     assert len(text) == 4 and not [t for t in text for b in boxes if autodims._hits(t, b)]
     assert _lines(doc) == []
 
@@ -274,7 +274,7 @@ def _on_view(doc):
     for sheet in partdims.dims_sheets(d):
         views = partdims._view_boxes(d, sheet)
         for rows in partdims._callouts(d, sheet, partdims._sheet_parts(d, sheet)).values():
-            out += [t for t, tip, (x, y) in rows if any(autodims._hits(autodims._text_box([t], x, y, tip[0] <= x), v) for v in views)]
+            out += [t for t, tip, (x, y), *_ in rows if any(autodims._hits(autodims._text_box([t], x, y, tip[0] <= x), v) for v in views)]
     return out
 
 

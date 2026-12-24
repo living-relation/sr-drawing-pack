@@ -104,6 +104,7 @@ class Sheet:
     def __init__(self):
         self.items = []
         self.rects = []
+        self.sizes = []         # the sizes an item wrote by itself, for the editor to pick (ownsize.hit, ADR-293)
         self.tables = []        # (x0, y0, x1, y1) of each ruled table: solid for a rev triangle, empty cells too
         self.drawn = []         # (index of its first item, sheet element) in drawing order; None: what comes after them
         self.page_size = (PW, PH)

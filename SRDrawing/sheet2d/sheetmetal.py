@@ -489,7 +489,7 @@ def bend_radii(props):
 
 
 def bend_note(st):
-    u = tight(st['units'])      # one place more than a size: the shop works the blank out from it (rules 50a, 83)
+    u = st['units']     # the radius as modeled (rule 83, ADR-293)
     angs = sorted({round(b['angle'], 1) for b in st['bends']})
     if mixed_radii(st):
         r = 'INSIDE RADII %s PER MODEL.' % ', '.join('R' + num(x, u) for x in mixed_radii(st))
@@ -548,8 +548,8 @@ def origin_off(st):
         if e['kind'] == 'line':
             for p in (e['a'], e['b']):
                 k = (round(p[0], 2), round(p[1], 2))
-                ends[k] = ends.get(k, 0) + 1
-    corners = [p for p, n in ends.items() if n == 2]
+                ends.setdefault(k, []).append(p)
+    corners = [tuple(ps[0]) for ps in ends.values() if len(ps) == 2]
     return {'x': min(p[0] for p in pts if p[1] <= .02), 'y': min(p[1] for p in pts if p[0] <= .02),
             'corner': min(corners, key=lambda p: (round(math.hypot(*p), 2), p)) if corners else None}
 

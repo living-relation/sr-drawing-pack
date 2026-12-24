@@ -21,7 +21,7 @@ import math
 import re
 
 from .anchors import ROUND_KINDS, is_pictorial, snap_index, to_model, to_sheet, view_place
-from .units import shown_units
+from .units import shown_units, watch_sizes
 
 NEAR_MM = 1.0        # sheet mm: two sizes whose ends are both this close cannot be told apart
 ANGLE_MM = 1.0       # sheet mm of clear space round an angle's text
@@ -80,7 +80,7 @@ def _text(doc, sheet, el):
         return plain_text(el.get('paras'))
     if el.get('type') == 'hole':
         from .annotate import hole_callout_lines
-        return ' '.join(hole_callout_lines(el, doc.hole_tol, doc.properties))
+        return ' '.join(hole_callout_lines(el, doc.properties))
     from .render import dimension_text
     return dimension_text(doc, sheet, el)
 
@@ -364,13 +364,12 @@ def _cells(x0, y0, x1, y1):
     return [(i, j) for i in range(int(x0 // CELL_MM), int(x1 // CELL_MM) + 1) for j in range(int(y0 // CELL_MM), int(y1 // CELL_MM) + 1)]
 
 
-def _overprint(doc, name, listed):
+def _overprint(doc, name, listed, canvases):
     """Rule 13a: text over other text and lines through a text, on the sheets as they print. One line for each item and kind.
     One-letter marks sit on lines on purpose, a text with its own white ground hides what is under it, and text round an angle
     is rule 72's. listed: ids of items on the part already (rule 49), whose text the part's own lines are bound to run through."""
-    from .render import render_sheets
     out = []
-    for sheet, canvas in zip(doc.sheets, render_sheets(doc)):
+    for sheet, canvas in zip(doc.sheets, canvases):
         views = {e.get('id'): e for e in sheet.get('elements') or [] if e.get('type') == 'view'}
         texts, lines, grid = [], [], {}
         for (first, el), (end, _next) in zip(canvas.drawn, canvas.drawn[1:]):
@@ -411,6 +410,31 @@ def _overprint(doc, name, listed):
                 'move the text or the leader clear, or draw the view larger')
             out.append(('%s has a line through it%s: %s' % (what, _more(len(rows)), fix), sheet, shown))
     return out
+
+
+def _decimals(doc, sizes):
+    """ADR-293: a size prints the decimals the model gives it. sizes: the texts printed with no tolerance of their own. One with more
+    decimals than the tolerance block has rows has no tolerance; one typed two ways in Fusion prints the fewer."""
+    from .annotate import block_tiers
+    from .features import num
+    out, tiers, units = [], block_tiers(doc.properties), shown_units(doc.properties)
+    most = max((t['decimals'] for t in tiers), default=None)
+    fine = sorted((t for t in sizes if most is not None and len(t.partition('.')[2]) > most), key=float)
+    if fine:
+        out.append(('%s %s more decimals than the tolerance block has rows, so no tolerance applies: give %s one, or change it in Fusion'
+                    % (_some(fine), 'has' if len(fine) == 1 else 'have', 'it' if len(fine) == 1 else 'each'), None, None))
+    for size, kind in sorted({(r[0], r[3]) for r in doc.properties.get('typed_sizes') or []}):
+        low, high = units.typed_places(size, kind)
+        text = num(size, units, kind=kind or None)
+        if low != high and text in sizes:
+            out.append(('%s is typed in Fusion with %d and with %d decimals; the drawing prints %d'
+                        % (text, low, high, len(text.partition('.')[2])), None, None))
+    return out
+
+
+def _some(texts, most=6):
+    more = len(texts) - most
+    return ', '.join(texts[:most]) + (' and %d more' % more if more > 0 else '')
 
 
 def _more(n):
@@ -458,6 +482,7 @@ def problems(doc, name, skip=()):
     calls an item. skip: ids of overall sizes the caller already lists for their extension lines."""
     if doc.bom:
         return []
+    from .render import render_sheets
     out, rows, listed = [], [], set()
     for sheet in doc.sheets:
         def say(el, sheet=sheet):
@@ -471,4 +496,6 @@ def problems(doc, name, skip=()):
         out += _mixed(sheet, lengths, say) + _leaders(doc, sheet, views, say) + _angles(doc, sheet, say)
     by_id = {id(el): sheet for sheet, el, _p in rows}
     out += _twice(doc, rows, lambda el: name(by_id[id(el)], el))
-    return out + _overprint(doc, name, listed) + _slots(doc) + _words(doc, name) + _model_note(doc)
+    with watch_sizes() as sizes:
+        canvases = render_sheets(doc)
+    return out + _overprint(doc, name, listed, canvases) + _decimals(doc, sizes) + _slots(doc) + _words(doc, name) + _model_note(doc)

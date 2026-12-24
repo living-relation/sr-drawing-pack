@@ -5080,3 +5080,21 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: testing points every 0.1 mm past the end (a thinner floor slips through).
 - Tests: `tests/test_facing_holes.py`.
 - Reopen if: handbuilt-cad changes rule 21a, or a real part has a cone narrower than a drill point at the bottom of a hole.
+
+## ADR-293: A size prints as it was modeled, with the decimals typed in Fusion (2026-12-24, Daniel in words; changes ADR-034, ADR-135, ADR-146, ADR-158, ADR-172, ADR-190, ADR-221, ADR-273, ADR-281, ADR-282)
+- Context, the owner's words: "Everything should come from the model if it's not in the model don't draw it don't annotate it don't guess." Tolerances are on the title block; only the engineer gives a
+  feature its own. The engineer types the decimals in Fusion, so the drawing has to show those.
+- Decision:
+  - Fusion keeps no tolerance on a sketch or hole dimension, only the text typed. The text's decimals are read with the model ("2.150 mm" has three), by SR Export's code. They are also in its `<name>.bom.json`
+    as `typed_sizes`, with the fingerprint of the STEP they belong to. The decimals pick the row of the tolerance block.
+  - No typed number (a STEP file, a formula, a sum): the model's exact number, up to 3 places in mm and 4 in inches; a 64th prints 4 places, a half going up (9/32 is .2813). A size exact in the other unit keeps
+    its row of the block (5.41 mm is .213, 3/16 in is 4.76).
+  - Neither: 1 place in mm, 2 in inches. These are also the fewest: a plain 10 prints 10.0 mm (waits for the owner's answer in handbuilt-cad's project).
+  - More decimals than the block has rows: printed as typed, with no tolerance, and Checks says so. One size typed two ways: the fewer decimals, and Checks says so.
+  - Gone: the extra decimal on a hole with its own tolerance, on its locations and on a bend's radius; the one tolerance for all holes; the tap drill from Fusion's thread table (its 5.0 is not the 5.035 modeled); the
+    standard thread guessed from a cut helix. A bore deeper than its thread prints its own diameter and depth.
+  - A bend's allowance and deduction are worked out here, not modeled: they keep one more place.
+- Rejected: reading tolerances from Fusion's Model-Based Definition notes (BACKLOG).
+- Not known yet: whether Fusion keeps an end zero in the typed text, and whether its precision preference changes that text. To be looked at in work Fusion before the release.
+- Tests: `tests/test_typed_sizes.py`, `tests/test_part_dimensions.py`, `tests/test_dimension_text.py`, `tests/addins/srexport/test_sidecar.py`.
+- Reopen if: Fusion's typed text turns out to follow a setting of the person who opens the file.

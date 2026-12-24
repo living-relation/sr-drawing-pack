@@ -79,7 +79,7 @@ def _ords(doc):
 
 def _callouts(doc):
     from sheet2d.annotate import hole_callout_lines
-    return [hole_callout_lines(e, None, doc['properties']) for e in _sheet(doc)['elements'] if e['type'] == 'hole']
+    return [hole_callout_lines(e, doc['properties']) for e in _sheet(doc)['elements'] if e['type'] == 'hole']
 
 
 def _warnings(doc):
@@ -107,30 +107,29 @@ def test_callouts_print_the_drawings_units():
     assert _ords(doc)['front.v'] == ['EDGE .39', 'EDGE .79', 'TOP (.94)']
 
 
-def test_metric_sizes_print_one_place_and_a_hole_with_its_own_tolerance_two():
-    """handbuilt-cad DRAWING-RULES 50a (template e94285de6306, ADR-281)."""
-    holes = [dict(h, center=[h['center'][0] + .04, h['center'][1] + .06, h['center'][2]]) for h in HOLES]
-    doc = _drawing('places', holes=holes, step_x=31.39)
+def test_a_tolerance_never_lengthens_the_size_it_stands_beside():
+    """Until ADR-293 a hole with its own tolerance printed one more place, and so did its locations."""
+    holes = [dict(h, center=[h['center'][0] + .04004, h['center'][1] + .06004, h['center'][2]]) for h in HOLES]
+    doc = _drawing('places', holes=holes, step_x=31.39157)
     got = _ords(doc)
     assert {'EDGE 31.4', 'HOLE 20.0', 'HOLE 100.0'} <= set(got['top.u']) and 'HOLE 15.1' in got['top.v']
     small = next(e for e in _sheet(doc)['elements'] if e['type'] == 'hole' and abs(e['feature']['dia'] - 6.6) < .01)
     doc = execute(doc, 'set_dimension_tol', {'id': small['id'], 'tol': {'kind': 'pm', 'value': .05}})['document']
     got = _ords(doc)
-    assert {'EDGE 31.4', 'HOLE 20.04', 'HOLE 100.04'} <= set(got['top.u']) and 'HOLE 15.06' in got['top.v']
-    assert sorted(map(tuple, _callouts(doc))) == [('2X \u23006.60 \u00b10.05 THRU',), ('\u230010.0 THRU',)]
+    assert {'EDGE 31.4', 'HOLE 20.0', 'HOLE 100.0'} <= set(got['top.u']) and 'HOLE 15.1' in got['top.v']
+    assert sorted(map(tuple, _callouts(doc))) == [('2X \u23006.6 \u00b10.05 THRU',), ('\u230010.0 THRU',)]
     inch = _drawing('places-in', holes=holes, units='in')
     small = next(e for e in _sheet(inch)['elements'] if e['type'] == 'hole' and abs(e['feature']['dia'] - 6.6) < .01)
     inch = execute(inch, 'set_dimension_tol', {'id': small['id'], 'tol': {'kind': 'pm', 'value': .002}})['document']
-    assert 'HOLE .789' in _ords(inch)['top.u'] and '2X \u2300.260 \u00b1.002 THRU' in [c[0] for c in _callouts(inch)]
+    assert 'HOLE .79' in _ords(inch)['top.u'] and '2X \u2300.26 \u00b1.002 THRU' in [c[0] for c in _callouts(inch)]
 
 
 def test_the_places_of_every_kind_of_drawing():
     from sheet2d.features import num
     from sheet2d.units import shown_units, tight
-    kinds = ({}, '31.4', '31.39'), ({'weldment': {}}, '31.4', '31.39'), ({'sheet_metal': {'bend_names': True}}, '31.4', '31.39')
-    for more, plain, fit in kinds:
+    for more, plain, fit in (({}, '31.4', '31.39'), ({'weldment': {}}, '31.4', '31.39'), ({'sheet_metal': {'bend_names': True}}, '31.4', '31.39')):
         u = shown_units(dict(more, units='mm'))
-        assert (num(31.39, u), num(31.39, tight(u))) == (plain, fit)
+        assert (num(31.39157, u), num(31.39157, tight(u))) == (plain, fit)
     assert num(17.0, shown_units({'units': 'mm'})) == '17.0' and num(31.39, 'mm') == '31.39'
     assert num(25.4, shown_units({'units': 'in', 'weldment': {}})) == '1.00'          # inch weldments as other inch drawings (ADR-279)
     assert num(25.4, shown_units({'units': 'in', 'sheet_metal': {'bend_names': True}})) == '1.00'       # sheet metal too (ADR-282)
@@ -533,7 +532,25 @@ def test_a_size_is_rounded_once_and_a_half_goes_up():
     from sheet2d.features import num
     from sheet2d.units import from_mm, shown_units
     mm, inch = shown_units({'units': 'mm'}), shown_units({'units': 'in'})
-    assert [num(v, mm) for v in (50.15, 15.05, 12.25, 54.95, 57.75, 143.047)] == ['50.2', '15.1', '12.3', '55.0', '57.8', '143.0']
-    assert [num(v * 25.4, inch) for v in (6.775, .125, .375, 1.005)] == ['6.78', '.13', '.38', '1.01']
-    assert num(6.77499997 * 25.4, inch) == '6.78' and num(6.774 * 25.4, inch) == '6.77'         # a CAD kernel's 6.775
-    assert dim_text(from_mm(50.15, 'mm'), None, decimals=1) == '50.2'           # a dimension added by hand prints as the drawing's own
+    # no exact number in the model: the normal places
+    assert [num(v, mm) for v in (50.15004, 15.05004, 12.25004, 143.04712)] == ['50.2', '15.1', '12.3', '143.0']
+    assert [num(v * 25.4, inch) for v in (6.77504, 1.00503, 6.77404)] == ['6.78', '1.01', '6.77']
+    # an exact one prints whole, a 64th with 4 places and its half going up (ADR-293)
+    assert [num(v, mm) for v in (50.15, 143.047, 10, 22.5)] == ['50.15', '143.047', '10.0', '22.5']
+    assert [num(v * 25.4, inch) for v in (6.775, .125, 9 / 32, 1 / 64, 3 / 32, 1)] == ['6.775', '.125', '.2813', '.0156', '.0938', '1.00']
+    assert num(6.77499997 * 25.4, inch) == '6.775'                  # a CAD kernel's 6.775
+    assert num(3 / 16 * 25.4, mm) == '4.76' and num(5.41, inch) == '.213'       # exact in the other unit: that row of the block
+    assert dim_text(from_mm(50.15, 'mm'), None, decimals=1) == '50.2'
+
+
+def test_a_size_prints_the_decimals_typed_in_fusion():
+    from sheet2d.features import num
+    from sheet2d.units import primary_decimals, shown_units
+    typed = [[2.15, 'mm', 3, 'dia'], [31.39157, 'mm', 2, ''], [25.4, 'in', 3, ''], [10.0, 'mm', 0, ''], [7.14375, 'in', 5, ''], [40.0, 'mm', 2, ''],
+             [40.0, 'mm', 3, '']]
+    mm, inch = shown_units({'units': 'mm', 'typed_sizes': typed}), shown_units({'units': 'in', 'typed_sizes': typed})
+    assert [num(v, mm) for v in (2.15, 31.39157, 10.0, 40.0)] == ['2.150', '31.39', '10.0', '40.00']       # typed two ways: the fewest
+    assert [num(v * 25.4, inch) for v in (1.0, .28125)] == ['1.000', '.28125']
+    assert num(25.4, mm) == '25.40'                                 # typed 1.000 in: the same row of the metric block
+    assert [primary_decimals(40.0, mm, n) for n in (0, 2, 3, 6)] == [2, 2, 3, 3]     # the engineer picks between the two, never past them
+    assert primary_decimals(2.15, mm, 1) == 3

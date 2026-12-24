@@ -51,7 +51,7 @@ def strut(extra=()):
 
 def _callouts(doc, sheet='dims'):
     d = DrawingDocument.from_dict(doc)
-    return sorted((e['view'], ' / '.join(hole_callout_lines(e, d.hole_tol, d.properties))) for s in doc['sheets'] if s['id'] == sheet
+    return sorted((e['view'], ' / '.join(hole_callout_lines(e, d.properties))) for s in doc['sheets'] if s['id'] == sheet
                   for e in s['elements'] if e['type'] == 'hole')
 
 

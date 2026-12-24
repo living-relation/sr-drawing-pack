@@ -44,6 +44,7 @@ DRAWING_OPTIONS = ('part_type', 'shop_files', 'from_model', 'not_drawn', 'model_
                    'sheet_metal',                                        # the model's facts and the answers, ADR-158
                    'weldment',                                           # an assembly marked as welded, ADR-161
                    'tapped',                                             # the model's tapped holes, from Fusion, ADR-172
+                   'typed_sizes',                                        # sizes typed in Fusion, with their decimals, ADR-293
                    'tapped_open',                                        # where the blind ones open, ADR-235
                    'tapped_behind',                                      # their ends hidden by a hole in line, ADR-245
                    'tilted_holes',                                       # holes along no model axis, ADR-172
@@ -106,7 +107,6 @@ class DrawingDocument(object):
         self.notes = []
         self.sheets = []
         self.sizes = {}
-        self.hole_tol = None
         self.suggestions = []
         self.formats = {}
         self.rev_drafts = set()   # letters whose rev-log date is New Rev's draft date until sparkCAD approves (ADR-148)
@@ -122,7 +122,6 @@ class DrawingDocument(object):
             'notes': [dict(n) for n in self.notes],
             'sheets': copy.deepcopy(self.sheets),
             'sizes': copy.deepcopy(self.sizes),
-            'hole_tol': copy.deepcopy(self.hole_tol),
             'suggestions': copy.deepcopy(self.suggestions),
             'formats': copy.deepcopy(self.formats),
         }
@@ -151,7 +150,6 @@ class DrawingDocument(object):
         doc.notes = list(data.get('notes') or [])
         doc.sheets = list(data.get('sheets') or [])
         doc.sizes = dict(data.get('sizes') or {})
-        doc.hole_tol = data.get('hole_tol') or None
         doc.suggestions = list(data.get('suggestions') or [])
         doc.formats = dict(data.get('formats') or {})
         for sug in doc.suggestions:
@@ -342,11 +340,7 @@ def notes_with_auto(doc, sheet=None):
     where = sheet.get('id') if sheet else home
     if where != home and any(n.get('sheet') == where for n in doc.notes):
         return sheet_notes(doc, where)
-    from .annotate import hole_note_text
     notes = sheet_notes(doc, home) if doc.sheets else list(doc.notes)
-    text = hole_note_text(doc.hole_tol, doc.properties)
-    if text:
-        notes.append({'key': '_hole_tol', 'text': text})
     from .sheetmetal import part_notes
     for i, line in enumerate(part_notes(doc.properties)):
         notes.append({'key': '_sheet_metal%d' % i, 'text': line})
@@ -703,16 +697,13 @@ def _faceted_warnings(doc, warnings):
 
 
 def _annotation_warnings(doc, warnings):
-    from .annotate import hole_note_text, is_default_name, same_scale, scale_value
+    from .annotate import is_default_name, same_scale, scale_value
     letters = {}
-    has_notes_block = False
     for sheet in doc.sheets:
         sc = sheet_scale(doc, sheet)
         for el in sheet.get('elements') or []:
             kind = el.get('type')
-            if kind == 'notes':
-                has_notes_block = True
-            elif kind == 'view':
+            if kind == 'view':
                 vk = el.get('kind') or 'standard'
                 if vk in ('detail', 'section'):
                     if not el.get('letter'):
@@ -747,5 +738,3 @@ def _annotation_warnings(doc, warnings):
             warnings.append('view letter %s is used more than once (%s)' % (letter, ', '.join(ids)))
     if doc.properties.get('tol') and doc.properties.get('tol_tiers'):
         warnings.append('the custom tol text replaces the tolerance tiers in the title block')
-    if hole_note_text(doc.hole_tol, doc.properties) and not has_notes_block:
-        warnings.append('the hole tolerance note has no notes block to print in')

@@ -10,14 +10,16 @@ A dimension can also show an alternate unit, ISO style: the primary value then t
 `25.4 [1.000]`. Plain Python.
 """
 import re
+import threading
+from contextlib import contextmanager
 from decimal import ROUND_HALF_UP, Decimal
 
 MM_PER = {'mm': 1.0, 'cm': 10.0, 'm': 1000.0, 'in': 25.4, 'ft': 304.8}
 DRAWING_UNITS = ('mm', 'in')
-# Decimals shown when a dimension sets none (handbuilt-cad DRAWING-RULES 50a: "decimal places follow the fit, not the
-# machine"). In mm 1 (17.0, 31.4), in inches 2, sheet metal too (ADR-279, ADR-281, ADR-282). A hole with a
-# tolerance of its own and a bend's radius, allowance and deduction get one more (`tight`). Plain 'mm' or 'in' text, with no drawing: at most 2 with zeros dropped, or 3.
-# An alternate value: 1 in mm, 3 in inches.
+# Decimals of a printed size (handbuilt-cad DRAWING-RULES 50a, ADR-293): the ones the engineer typed in Fusion; with no typed number the
+# model's own when it is an exact one (`exact_places`); else the normal 1 in mm and 2 in inches (ADR-281, ADR-282), never fewer. The
+# drawing adds none of its own; a bend's allowance and deduction, worked out here, print one more (`tight`). Plain 'mm' or 'in' text,
+# with no drawing: at most 2 with zeros dropped, or 3. An alternate value: 1 in mm, 3 in inches.
 INCH_DECIMALS = 3
 INCH_PLACES = 2
 MM_PLACES = 1
@@ -59,19 +61,68 @@ class Shown(str):
     dropped, as sheet metal was issued before ADR-273)."""
     places = INCH_DECIMALS
     mm_places = None
+    least = None            # the fewest places a typed or exact number prints with; None: neither is looked up
+    typed = ()              # [[size mm, unit, decimals, kind]] the engineer typed in Fusion (ADR-293)
+    _index = None
+
+    def typed_places(self, value_mm, kind=None):
+        """(fewest, most) decimals the engineer typed this size with in Fusion, or None. kind 'dia': a diameter asks the typed
+        diameters first, any other size the lengths. A size typed in the other unit keeps its row of the block."""
+        if not self.typed:
+            return None
+        if self._index is None:
+            self._index = {}
+            for size, unit, places, what in self.typed:
+                n = places if unit == str(self) else _across(places, self)
+                self._index.setdefault(round(size, 3), []).append((what == 'dia', n))
+        key = round(abs(float(value_mm)), 3)
+        rows = [r for k in (key, round(key - .001, 3), round(key + .001, 3)) for r in self._index.get(k, ())]
+        found = [n for dia, n in rows if dia == (kind == 'dia')] or [n for _dia, n in rows]
+        return (min(found), max(found)) if found else None
+
+
+def typed_rows(found):
+    """A drawing's `typed_sizes` from the rows of the Fusion read (SR Export's sidecar_core.typed_size), each once."""
+    return [list(r) for r in sorted({(r['size_mm'], 'in' if r['unit'] in ('in', 'ft') else 'mm', r['decimals'],
+                                      'dia' if r['kind'] == 'diameter' else '') for r in found or () if r.get('size_mm')})]
+
+
+def _across(places, units):
+    """The places that keep a size of the other unit in its row of the block: X.XX mm is .XXX in."""
+    return min(places + 1, INCH_DECIMALS) if units_of(units) == 'in' else min(max(places - 1, MM_PLACES), 2)
+
+
+EXACT = {'mm': 3, 'in': 4}      # the most places a number counts as exact with
+
+
+def exact_places(value_mm, units):
+    """The places of a size nobody typed as one number, when the model has it exactly (up to 3 in mm, 4 in inches, or a 64th), or
+    exactly in the other unit. None for a size with no exact number: it prints with the normal places."""
+    def own(unit):
+        v = from_mm(value_mm, unit)
+        close = 1.1e-5 / MM_PER[unit]
+        n = next((n for n in range(EXACT[unit] + 1) if abs(v - round(v, n)) <= close), None)
+        return EXACT[unit] if n is None and unit == 'in' and abs(v * 64 - round(v * 64)) <= 64 * close else n
+    n = own(units_of(units))
+    if n is not None:
+        return n
+    n = own(other(units))
+    return None if n is None else _across(n, units)
 
 
 def shown_units(props):
     """The units to print a drawing's sizes in: pass it wherever `num` and `primary_decimals` take units. An inch drawing
-    prints INCH_PLACES, a metric one MM_PLACES, so sizes alike take one row of the block (handbuilt-cad DRAWING-RULES 50a,
-    ADR-281, ADR-282). A sheet metal drawing issued before ADR-273 keeps its look until it is changed."""
+    prints INCH_PLACES, a metric one MM_PLACES, and a size typed or exact in the model its own (ADR-293). A sheet metal drawing issued
+    before ADR-273 keeps its look until it is changed."""
     props = props or {}
     units = props.get('units') or 'mm'
     metal = props.get('sheet_metal')
     old = isinstance(metal, dict) and not metal.get('bend_names')
     if units_of(units) != 'in':
-        return 'mm' if old else _shown('mm', mm_places=MM_PLACES)
-    return _shown('in', places=INCH_DECIMALS if old else INCH_PLACES)
+        return 'mm' if old else _shown('mm', mm_places=MM_PLACES, least=MM_PLACES, typed=props.get('typed_sizes') or ())
+    if old:
+        return _shown('in')
+    return _shown('in', places=INCH_PLACES, least=INCH_PLACES, typed=props.get('typed_sizes') or ())
 
 
 def _shown(units, **places):
@@ -80,11 +131,45 @@ def _shown(units, **places):
     return out
 
 
+_WATCH = threading.local()
+
+
+@contextmanager
+def watch_sizes():
+    """The sizes printed with no tolerance of their own while a sheet is drawn: a set of their texts, for Checks (ADR-293)."""
+    before, _WATCH.seen = getattr(_WATCH, 'seen', None), set()
+    try:
+        yield _WATCH.seen
+    finally:
+        _WATCH.seen = before
+
+
+def printed(text, units):
+    seen = getattr(_WATCH, 'seen', None)
+    if seen is not None and getattr(units, 'least', None) is not None:
+        seen.add(str(text))
+
+
 def tight(units):
-    """`units` for the size and the place of a hole with a tolerance of its own, and for a bend's numbers: one more decimal (3 in inches, 2 in mm)."""
+    """`units` for a bend's allowance and deduction and for a size compared with a limit: one more decimal (3 in inches, 2 in mm)."""
     if units_of(units) == 'in':
         return _shown('in', places=INCH_DECIMALS)
     return units if mm_places(units) is None else _shown('mm', mm_places=max(2, mm_places(units)))
+
+
+def model_decimals(value_mm, units, kind=None, decimals=None):
+    """The decimals the model gives a size (ADR-293): the ones typed in Fusion, else those of its exact number, else None. Never fewer
+    than the drawing's normal ones: a plain 10 would take the whole-number row of the tolerance block. Two features typed the one size
+    with different decimals: the fewest, or the engineer's own `decimals` between them."""
+    least = getattr(units, 'least', None)
+    if least is None or kind == 'tapped':       # a bore Fusion worked out from its thread
+        return None
+    span = units.typed_places(value_mm, kind)
+    if span is None:
+        n = exact_places(value_mm, units) if decimals is None else None
+        return None if n is None else max(n, least)
+    low, high = (max(n, least) for n in span)
+    return low if decimals is None else min(max(int(decimals), low), high)
 
 
 def inch_places(units):
@@ -132,27 +217,20 @@ def step_length_unit(path):
     return found_si
 
 
-def primary_decimals(value, units, decimals=None, tol=None):
-    """Decimals a primary value prints with: the dimension's own, its tolerance's, else the unit's default."""
+def primary_decimals(value_mm, units, decimals=None, kind=None):
+    """Decimals a primary value prints with: the model's own (`model_decimals`), the dimension's, else the unit's normal ones. A
+    tolerance never lengthens the size it stands beside."""
+    own = model_decimals(value_mm, units, kind, decimals)
+    if own is not None:
+        return own
     if decimals is not None:
         return int(decimals)
-    if tol and tol.get('decimals') is not None:
-        return int(tol['decimals'])
     if units_of(units) == 'in':
         return inch_places(units)
     if mm_places(units) is not None:
-        return max(mm_places(units), _tol_places(tol))
+        return mm_places(units)
+    value = from_mm(value_mm, units)
     return 2 if abs(value * 10 - round(value * 10)) > 1e-6 else 1      # never a bare whole number (ADR-158)
-
-
-def _tol_places(tol):
-    """The decimals a metric tolerance needs: its value never says more than the size it belongs to (31.39 \u00b10.05)."""
-    if not tol or tol['kind'] not in ('pm', 'dev', 'limits', 'fit'):
-        return 0
-    if tol['kind'] == 'fit':
-        return 2
-    said = [('%.3f' % abs(tol[k])).rstrip('0').split('.')[1] for k in ('value', 'plus', 'minus', 'upper', 'lower') if tol.get(k) is not None]
-    return max(len(t) for t in said)
 
 
 def alt_text(value_mm, alt_units, decimals=None):

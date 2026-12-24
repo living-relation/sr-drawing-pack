@@ -44,7 +44,6 @@ FIT_SHOWS = ('fit', 'fit_tol', 'tol_only')     # SOLIDWORKS: Fit, Fit with toler
 _FIT_GRADE = r'(01|0|1[0-8]|[1-9])'
 _FIT_HOLE = r'(A|B|C|CD|D|E|EF|F|FG|G|H|JS|J|K|M|N|P|R|S|T|U|V|X|Y|Z|ZA|ZB|ZC)' + _FIT_GRADE
 _FIT_SHAFT = r'(a|b|c|cd|d|e|ef|f|fg|g|h|js|j|k|m|n|p|r|s|t|u|v|x|y|z|za|zb|zc)' + _FIT_GRADE
-HOLE_TOL_SHOW = ('note', 'callout', 'both')
 
 
 DEFAULT_ANGLE_TOL = 1.0
@@ -366,12 +365,12 @@ def _t(v, d):
     return _f(v, 4)
 
 
-def dim_text(value, tol, prefix='', decimals=None, props=None):
+def dim_text(value, tol, prefix='', decimals=None, props=None, exact=None):
     """Dimension text as one or two lines. value may be a number or text.
 
     With props (the drawing properties), a tolerance equal to the block
     tolerance for the shown decimals is dropped, and inch values lose the
-    leading zero.
+    leading zero. exact: the size itself when value is its printed text; limits are worked out from it.
     """
     tol = normalize_tol(tol)
     inch = props is not None and units_key(props.get('units')) == 'in'
@@ -379,7 +378,7 @@ def dim_text(value, tol, prefix='', decimals=None, props=None):
         shown = _shown_decimals(value, tol, decimals)
         if tol_matches_block(tol, props, shown):
             tol = None
-    text = _dim_text(value, tol, prefix, decimals)
+    text = _dim_text(value, tol, prefix, decimals, exact)
     if inch:
         text = '\n'.join(_strip_lead(line, prefix) for line in text.split('\n'))
     return text
@@ -409,7 +408,7 @@ def _strip_lead(line, prefix):
     return line.replace('/-0.', '/-.').replace('/+0.', '/+.')
 
 
-def _dim_text(value, tol, prefix='', decimals=None):
+def _dim_text(value, tol, prefix='', decimals=None, exact=None):
     tol = normalize_tol(tol)
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         d = decimals if decimals is not None else (tol or {}).get('decimals', 2 if value != int(value) else 0)
@@ -438,9 +437,10 @@ def _dim_text(value, tol, prefix='', decimals=None):
         else:
             if nominal is None:
                 raise ValueError('limits from plus/minus need a numeric value')
-            # from the value as printed, with the digits the tolerance needs: 6.6 +0.05 reads 6.65, never 6.6 / 6.6
-            nominal = round(nominal, d)
-            up, lo = nominal + tol['plus'], nominal - tol['minus']
+            # from the size itself, with the digits the limits need: 6.6 +0.05 reads 6.65, never 6.6 / 6.6
+            nominal = float(ntext) if exact is None else float(exact)
+            d = max([d] + [len(t.split('.')[1]) for t in (_t(tol['plus'], d), _t(tol['minus'], d)) if '.' in t])
+            up, lo = round(nominal + tol['plus'], d), round(nominal - tol['minus'], d)
         d = max([d] + [len(t.split('.')[1]) for t in (_t(up, d), _t(lo, d)) if '.' in t])
         return '%s%s\n%s%s' % (prefix, _f(up, d), prefix, _f(lo, d))
     if kind == 'ref':
@@ -489,25 +489,6 @@ def fit_text(base, tol, d):
     return '%s %s (%s)' % (base, tol['cls'], dev)
 
 
-def normalize_hole_tol(args, current=None):
-    """The drawing-wide hole tolerance. size and position are tolerance dicts or null."""
-    out = dict(current or {})
-    if 'size' in args:
-        out['size'] = normalize_tol(args.get('size'))
-    if 'position' in args:
-        out['position'] = normalize_tol(args.get('position'))
-    if 'show' in args and args['show'] is not None:
-        if args['show'] not in HOLE_TOL_SHOW:
-            raise ValueError('show must be one of %s' % ', '.join(HOLE_TOL_SHOW))
-        out['show'] = args['show']
-    out.setdefault('show', 'note')
-    if 'note' in args:
-        out['note'] = args.get('note') or ''
-    if not out.get('size') and not out.get('position'):
-        return None
-    return out
-
-
 def tol_phrase(tol):
     """Short tolerance text with no nominal: '±0.05', '+0.05/-0'."""
     tol = normalize_tol(tol)
@@ -528,50 +509,6 @@ def tol_phrase(tol):
     return tol['kind'].upper()
 
 
-def _own_decimals(tol):
-    """Digits a tolerance is written with (0.05 -> 2), used to pick its block tier."""
-    tol = normalize_tol(tol)
-    if tol is None:
-        return 0
-    if tol.get('decimals') is not None:
-        return tol['decimals']
-    vals = [tol.get(k) for k in ('value', 'plus', 'minus', 'upper', 'lower') if tol.get(k)]
-    best = 0
-    for v in vals:
-        s = ('%.6f' % v).rstrip('0').rstrip('.')
-        best = max(best, len(s.split('.', 1)[1]) if '.' in s else 0)
-    return best
-
-
-def hole_differs(hole_tol, props, which, decimals=None):
-    """The hole size or position tolerance when it differs from the block, else None."""
-    if not hole_tol or not hole_tol.get(which):
-        return None
-    tol = hole_tol[which]
-    if props is None:
-        return tol
-    d = _own_decimals(tol) if decimals is None else decimals
-    return None if tol_matches_block(tol, props, d) else tol
-
-
-def hole_note_text(hole_tol, props=None):
-    """The hole note, or '' when nothing differs from the block or it shows in callouts only."""
-    if not hole_tol or hole_tol.get('show', 'note') == 'callout':
-        return ''
-    if hole_tol.get('note'):
-        return str(hole_tol['note'])
-    parts = []
-    size = hole_differs(hole_tol, props, 'size')
-    pos = hole_differs(hole_tol, props, 'position')
-    if size:
-        parts.append('HOLE SIZE %s' % tol_phrase(size))
-    if pos:
-        parts.append('HOLE POSITION %s' % tol_phrase(pos))
-    if not parts:
-        return ''
-    return 'ALL HOLES UNLESS OTHERWISE SPECIFIED: %s.' % ', '.join(parts)
-
-
 TEXT_FIELDS = ('before', 'after', 'below')     # the engineer's own words round a dimension or hole callout (ADR-190)
 TEXT_MAX = 60
 
@@ -585,48 +522,36 @@ def with_own_text(el, lines):
     return [first] + list(lines[1:]) + ([el['below']] if el.get('below') else [])
 
 
-def is_threaded(el):
-    """True for a tapped hole's callout: its fit is the thread's class, so it takes no size tolerance."""
-    return bool((el.get('feature') or {}).get('thread') or (el.get('thread') or '').strip())
-
-
-def hole_callout_lines(el, hole_tol, props=None):
-    """Lines of a hole callout. Thread specs always print. The hole size
-    tolerance is added when the drawing shows it in callouts (or both) and it
-    differs from the block tolerance, unless the callout has its own."""
-    lines = []
+def hole_callout_lines(el, props=None, parts=None):
+    """Lines of a hole callout, with the tolerances and words the engineer typed on it. parts: see features.hole_note."""
     count = int(el.get('count') or 1)
     lead = ('%dX ' % count) if count > 1 else ''
-    own = el.get('tol')
-    show_in_callout = bool(hole_tol) and hole_tol.get('show') in ('callout', 'both')
-    size_tol = own if own else (hole_tol.get('size') if show_in_callout else None)
     thread = (el.get('thread') or '').strip()
+    seen = [] if parts is None else parts
     if el.get('feature'):
         # Recognised from the model by the smart dimension tool (ADR-135): the ISO note of that hole.
         from .features import hole_note
-        lines = hole_note(el['feature'], shown_units(props), count, size_tol, props)
-    elif thread:
-        tap = el.get('tap_drill')
-        if tap not in (None, ''):
-            lines.append('%s\u2300%s TAP DRILL%s' % (lead, _fmt_mm(tap), _depth(el.get('drill_depth'))))
-            lines.append('%s%s' % (thread, _depth(el.get('thread_depth') or el.get('depth'))))
-        else:
-            lines.append('%s%s%s' % (lead, thread, _depth(el.get('thread_depth') or el.get('depth'))))
-    else:
-        dia = el.get('dia')
-        body = dim_text(_fmt_mm(dia), size_tol, prefix='\u2300', props=props) if dia not in (None, '') else ''
-        body = body.replace('\n', ' / ')
-        lines.append('%s%s%s' % (lead, body, _depth(el.get('depth'))))
-    if el.get('feature') and not own:       # a hole a press-in part goes in prints the maker's size and its tag (ADR-266)
         from .pressin import callout
-        fixed = callout(props, el['feature'])
+        lines = hole_note(el['feature'], shown_units(props), count, el, props, seen)
+        # a hole a press-in part goes in prints the maker's size and its tag (ADR-266), until the engineer types a tolerance
+        fixed = None if el.get('tol') or el.get('tols') else callout(props, el['feature'])
         lines = [lead + fixed] if fixed else lines
-    for extra in el.get('extra') or []:
-        lines.append(str(extra))
-    pos = hole_differs(hole_tol, props, 'position') if show_in_callout else None
-    if pos and not el.get('position_tol_off'):
-        lines.append('POSITION %s' % tol_phrase(pos))
-    return with_own_text(el, lines)
+    elif thread:
+        from .ownsize import phrased, tol_of
+        seen.append(('thread', 'Thread', False))
+        name, tap = phrased(el, 'thread', thread), el.get('tap_drill')
+        depth = _depth(el.get('thread_depth') or el.get('depth'))
+        lines = [lead + name + depth]
+        if tap not in (None, ''):
+            seen.append(('drill', 'Drill', False))
+            drill = dim_text(_fmt_mm(tap), tol_of(el, 'drill'), prefix='\u2300', props=props).replace('\n', ' / ')
+            lines = ['%s%s TAP DRILL%s' % (lead, drill, _depth(el.get('drill_depth'))), name + depth]
+    else:
+        seen.append(('size', 'Hole', False))
+        dia = el.get('dia')
+        body = dim_text(_fmt_mm(dia), el.get('tol'), prefix='\u2300', props=props) if dia not in (None, '') else ''
+        lines = ['%s%s%s' % (lead, body.replace('\n', ' / '), _depth(el.get('depth')))]
+    return with_own_text(el, lines + [str(extra) for extra in el.get('extra') or []])
 
 
 def _fmt_mm(v):

@@ -5,6 +5,7 @@ isolate one occurrence at a time and then put isolation and the camera back. Tha
 default because it touches view state; it also fails cleanly (a warning, no thumbnails) in a
 read-only script context.
 """
+import math
 import os
 import sys
 
@@ -305,6 +306,37 @@ def component_thumbnails(app, scope_comp, comp_pairs, step_path, warnings, size=
 
 # ---- entry point ------------------------------------------------------------------------------------
 
+def typed_sizes(design, comps):
+    """One row per size the engineer typed in these components (sketch dimensions, holes, extrudes, fillets, the sheet metal rule),
+    with the decimals typed. Fusion keeps no tolerance on them; the decimals say which row of the drawing's tolerance block counts."""
+    length = _safe(lambda: design.unitsManager.defaultLengthUnits, '')
+    named, found = {}, []
+
+    def unit_of(p):
+        return _safe(lambda: p.unit) or length
+
+    def take(comp, p, kind, name=None):
+        size = _val(p)
+        named[name or p.name] = (p.expression, unit_of(p))
+        if size is not None:
+            size = math.degrees(size) if unit_of(p) == 'deg' else size * 10.0
+        found.append((comp.id, kind, p.expression, size, unit_of(p)))
+    users = _safe(lambda: design.userParameters)
+    for i in range(users.count if users else 0):
+        p = users.item(i)
+        named[p.name] = (p.expression, unit_of(p))
+    for comp in comps:
+        rule = _safe(lambda: comp.activeSheetMetalRule)
+        for attr, name, kind in (('thickness', 'Thickness', 'distance'), ('bendRadius', 'BendRadius', 'radius')) if rule else ():
+            _safe(lambda: take(comp, getattr(rule, attr), kind, name))
+        params = _safe(lambda: comp.modelParameters)
+        for i in range(params.count if params else 0):
+            p = _safe(lambda: params.item(i))
+            made_by = _safe(lambda: p.createdBy.objectType, '')
+            _safe(lambda: take(comp, p, core.typed_kind(made_by.split('::')[-1], _safe(lambda: p.role, ''))))
+    return [r for r in (core.typed_size(*row, named) for row in found) if r]
+
+
 def thread_tables():
     start = [os.path.dirname(sys.executable)]
     return core.load_thread_tables(core.find_thread_data_dir(start))
@@ -331,8 +363,9 @@ def build(design, step_path, comp=None, occ=None, thumbnails=False, assembly_thu
     scope_rec = {'component': scope.name, 'is_root': scope.id == design.rootComponent.id,
                  'selected_occurrence': _safe(lambda: occ.fullPathName) if occ else None}
     totals = physical_of(scope, warnings)
+    own = [scope] + ([c for c, _r in pairs if c.id != scope.id] if len(pairs) == 1 else [])      # an assembly's parts have their own files
     return core.build_document(src, step_path, [r for _, r in pairs], holes, totals=totals, scope=scope_rec,
-                               warnings=warnings, assembly_thumbnail=asm, generator_version=VERSION)
+                               warnings=warnings, assembly_thumbnail=asm, generator_version=VERSION, typed=typed_sizes(design, own))
 
 
 def write_sidecar(design, step_path, comp=None, occ=None, thumbnails=False, assembly_thumb=True, fields=None,

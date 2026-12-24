@@ -82,8 +82,8 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
   table of the way the part is made and is locked (`sheet2d/processes.py`, ADR-222); the block names no standard and has no rows by feature. Anything tighter goes on that dimension's own
   tolerance. Each dimension shows the default decimals or more or fewer, as the user sets it; hole tables per row or
   per table (ADR-038).
-- Metric drawings print 1 place on every size (`17.0`, `31.4`), inch drawings 2, zeros kept, sheet metal too; a bend's radius, allowance and deduction get one more. On an inch weldment a weld size, a root gap and a stock size keep 3. A hole with a
-  tolerance of its own prints 2 in mm and 3 in inches, size and location. A dimension's own decimals win (ADR-221, ADR-281, ADR-282).
+- A size prints the decimals the engineer typed in Fusion, else those of the model's exact number, else 1 in mm and 2 in inches, never fewer, zeros kept, sheet metal too (ADR-293). SR Drawing adds
+  no decimals and no tolerance of its own; only a bend's allowance and deduction, worked out here, get one more. On an inch weldment a weld size, a root gap and a stock size keep 3.
 - An assembly's BOM sits on top of the title block as a parts list (header at the bottom, item 1 above it, growing up) and
   stops 25 mm under the rev log; the views keep clear of it (ADR-221).
 - An exploded view has no `EXPLODED VIEW` caption; only a name the engineer typed prints. A long MATERIAL breaks onto two
@@ -109,9 +109,9 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
   model, never typed; the simple tolerance block with the weldment values (ADR-218); ISO 2553 system B weld symbols with a size letter (`z`, `a` on mm
   drawings, `s`), on a weldment drawing only; weld notes and symbol key.
 - A tapped hole shows the thread symbol, cut or only marked in Fusion; a thread whose start side is unknown gets none (ADR-235).
-- Hole callouts in ISO syntax: through holes `THRU`, no depth; tapped holes thread plus tap drill; blind holes the real
-  thread depth and the drill depth when deeper. Never invent a depth (ADR-034, DRAWING-RULES 21a). Thread and tap drill
-  come from Fusion's own features, never from a bore's size; a tilted hole is flagged, not drawn (ADR-172).
+- Hole callouts in ISO syntax: through holes `THRU`, no depth; tapped holes the thread as Fusion names it; blind holes the real
+  thread depth, and the bore's own diameter and depth when it is deeper. Never invent a depth (ADR-034, DRAWING-RULES 21a). A thread
+  comes from Fusion's own features, never from a bore's size, and no tap drill is printed (ADR-293); a tilted hole is flagged, not drawn (ADR-172).
 - The model drives the drawing: change the model or spec and regenerate; never hand-edit a PDF or DXF.
 
 ## Balloons and BOM

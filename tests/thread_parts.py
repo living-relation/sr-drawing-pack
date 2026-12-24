@@ -116,7 +116,7 @@ def through_tapped_block(major=6.0, pitch=1.0, size=30.0, height=20.0):
     return BRepAlgoAPI_Cut(block, cutter).Shape()
 
 
-TAP = {'dia': 5.035, 'major': 6.0, 'designation': 'M6x1', 'class': '6H', 'drill': 5.0}
+TAP = {'dia': 5.035, 'major': 6.0, 'designation': 'M6x1', 'class': '6H'}
 
 
 def fusion_test_plate():

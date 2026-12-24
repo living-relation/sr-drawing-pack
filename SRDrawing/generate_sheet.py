@@ -185,6 +185,9 @@ def build_drawing(out_dir, wait=None):
         if holes:
             from sheet2d.tapsymbol import mark_open
             mark_open(doc['properties'], holes())       # which end a thread starts from, and what stands in front (ADR-245)
+    if part and occurrences.get('typed_sizes'):
+        from sheet2d.units import typed_rows
+        doc.setdefault('properties', {})['typed_sizes'] = typed_rows(occurrences['typed_sizes'])     # ADR-293
     # The whole top row is the company: logo picture or plain text, no project box (Daniel 2026-12-15).
     if number:
         doc = execute(doc, 'set_title', {'field': 'pn', 'value': number})['document']
@@ -236,6 +239,9 @@ def build_drawing(out_dir, wait=None):
     if occurrences.get('tapped_error'):
         note_problem(out_dir, 'The threads of tapped holes could not be read from Fusion (%s): check every hole callout.'
                      % occurrences['tapped_error'])
+    if part and occurrences.get('typed_error'):
+        note_problem(out_dir, 'The decimals typed in Fusion could not be read (%s): check the decimals of every size.'
+                     % occurrences['typed_error'])
     lost = (occurrences.get('tapped') or {}).get('missed')
     if part and lost:
         note_problem(out_dir, '%d tapped hole feature%s in Fusion could not be found on the part: check the hole callouts.'

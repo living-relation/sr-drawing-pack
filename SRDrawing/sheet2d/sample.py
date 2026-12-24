@@ -113,15 +113,9 @@ def build_sample():
     for vid, sheet, x, y, w, h, extra in views:
         doc, _result = _run(doc, 'place_view', id=vid, sheet=sheet, x=x, y=y, w=w, h=h, **extra)
 
-    # One hole tolerance for the file. Only the part that differs from the block
-    # tolerance prints: the size (+0.1/-0) does, the position (±0.05, the same
-    # as X.XX) does not.
-    doc, _result = _run(
-        doc, 'set_hole_tolerance', size={'kind': 'dev', 'plus': 0.1, 'minus': 0},
-        position={'kind': 'pm', 'value': 0.05}, show='both')
     dims = (
         ('d1', dict(x1=28, y1=183, x2=98, y2=183, orient='h', offset=-6)),
-        ('d2', dict(x1=38, y1=205, x2=88, y2=205, orient='h', offset=14, role='hole_position', decimals=2)),
+        ('d2', dict(x1=38, y1=205, x2=88, y2=205, orient='h', offset=14, decimals=2)),
         ('d3', dict(x1=98, y1=183, x2=98, y2=215, orient='v', offset=-8, decimals=1,
                     tol={'kind': 'pm', 'value': 0.1})),
         ('d4', dict(x1=126, y1=185, x2=196, y2=185, orient='h', offset=-6, decimals=2)),
@@ -129,7 +123,7 @@ def build_sample():
     for did, extra in dims:
         doc, _result = _run(doc, 'place_dimension', id=did, sheet='s1', **extra)
     doc, _result = _run(
-        doc, 'place_hole_callout', id='h1', sheet='s1', count=4, dia=6.6, depth='THRU',
+        doc, 'place_hole_callout', id='h1', sheet='s1', count=4, dia=6.6, depth='THRU', tol={'kind': 'dev', 'plus': 0.1, 'minus': 0},
         x=44, y=234, ax=38, ay=205)
     doc, _result = _run(
         doc, 'place_hole_callout', id='h2', sheet='s1', count=2, thread='M4x0.7 - 6H', tap_drill=3.3,

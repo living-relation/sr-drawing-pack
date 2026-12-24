@@ -320,3 +320,39 @@ def test_an_imported_part_counts_where_its_outer_component_stood():
     core.lift_parts(recs, ['F', 'H', 'h'])
     assert {k: v['occurrences'] for k, v in recs.items()} == {
         'f': ['Arm:1+Lid:1', 'Lid:1'], 'c': ['COMPOUND:1'], 'a': ['Arm:1']}
+
+
+# ---- the decimals the engineer typed (SR Drawing's ADR-293) ----
+def test_a_typed_number_keeps_its_end_zeros_and_a_formula_is_not_one():
+    assert core.typed_number('2.150 mm', 'mm') == (2.15, 'mm', 3)
+    assert core.typed_number('.250', 'in') == (6.35, 'in', 3) and core.typed_number('1/4 in', 'in') is None
+    assert core.typed_number('10', 'mm') == (10.0, 'mm', 0) and core.typed_number('22.5 deg', 'deg') == (22.5, 'deg', 1)
+    assert [core.typed_number(t, 'mm') for t in ('', None, 'width / 2', '2 * 5 mm', '.')] == [None] * 5
+    assert [core.typed_kind(*a) for a in (('SketchDiameterDimension', ''), ('SketchRadialDimension', ''), ('HoleFeature', 'HoleDepth'),
+                                          ('SketchAngularDimension', ''), ('ExtrudeFeature', 'AlongDistance'))] == [
+        'diameter', 'radius', 'depth', 'angle', 'distance']
+
+
+def test_the_file_lists_each_size_typed_in_a_part_and_the_step_it_belongs_to(monkeypatch, tmp_path):
+    ops = _install_fake_adsk(monkeypatch)
+    d = _fake_design()
+    part = d.rootComponent
+
+    def param(name, text, value, made_by, unit='mm'):
+        return Obj(name=name, expression=text, value=value, unit=unit, role='', createdBy=Obj(objectType='adsk::fusion::' + made_by))
+    part.allOccurrences, part.occurrences, part.bRepBodies = Coll([]), Coll([]), Coll([1])
+    part.partNumber, part.description, part.material, part.features = 'P', 'd', None, Obj(holeFeatures=Coll([]))
+    d.userParameters = Coll([Obj(name='width', expression='40.00 mm', value=4.0, unit='mm')])
+    part.modelParameters = Coll([
+        param('d1', '2.150 mm', .215, 'SketchDiameterDimension'), param('d2', 'width', 4.0, 'SketchLinearDimension'),
+        param('d3', 'width / 2', 2.0, 'SketchLinearDimension'), param('d4', '22.5 deg', 0.39269908, 'SketchAngularDimension', 'deg'),
+        param('d5', '7 mm', .9, 'SketchLinearDimension')])          # its number is not its size: not trusted
+    step = tmp_path / 'P.step'
+    step.write_bytes(b'STEP')
+    doc = json.load(open(ops.write_sidecar(d, str(step), assembly_thumb=False), encoding='utf-8'))
+    row = {'component_id': 'root-id', 'kind': 'diameter', 'size_mm': 2.15, 'decimals': 3, 'unit': 'mm', 'text': '2.150 mm'}
+    assert doc['typed_sizes'][0] == row
+    assert [(r['kind'], r.get('size_mm', r.get('size_deg')), r['decimals'], r['text']) for r in doc['typed_sizes'][1:]] == [
+        ('distance', 40.0, 2, '40.00 mm'), ('angle', 22.5, 1, '22.5 deg')]
+    import hashlib
+    assert doc['step_sha256'] == hashlib.sha256(b'STEP').hexdigest()
