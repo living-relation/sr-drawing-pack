@@ -4948,8 +4948,33 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - A metric part, assembly or weldment drawing prints 1 place on every size, zeros kept: 17.0 and 31.4. Metric sheet metal stays at 2.
   - A tight hole prints 2 in mm and 3 in inches: its size, and its place in the ordinates and hole tables. A hole is tight when its callout has a tolerance of its own.
   - A size with a tolerance of its own gets at least the decimals that tolerance needs (31.39 ±0.05). A dimension's own decimals still win.
-  - Weld sizes and root gaps print as the engineer typed them. Inch weldments stay at 3 until the owner decides in handbuilt-cad's project.
+  - Weld sizes and root gaps print as the engineer typed them. Inch weldments: ADR-279.
   - It counts for every drawing the next time it is drawn, as ADR-221 did for inches. What is in the vault does not change.
 - Rejected: a separate list of tight holes to keep (the tolerance on the callout already says it).
 - Tests: `tests/test_part_dimensions.py`, `tests/test_dimension_text.py`, `tests/test_dimension_fits.py`.
-- Reopen if: the owner decides on inch weldments.
+- Reopen if: a tight hole needs its decimals without a tolerance on its callout.
+
+## ADR-277: A corner the line tracing cut off by a pixel is drawn sharp (2026-12-24, Claude Code; extends ADR-122)
+- Context: in work Fusion a 125.00 edge dimensioned by hand printed 124.99. The tracing had joined two edges with a 0.017 mm slanted piece, so the long edge began
+  0.014 mm late. Every bent part tried here had such corners.
+- Decision: a piece no longer than 1.5 depth pixels, between two straight pieces at least ten times as long, is replaced by the corner where those two meet. A true chamfer
+  that small cannot be told from the tracing at that scale, and is seen in a detail view, whose pixels are finer.
+- Rejected: rounding the printed size (the drawing would still hold the wrong points).
+- Tests: `tests/test_line_tidy.py`.
+- Reopen if: a real edge break disappears from a view.
+
+## ADR-278: The blank from Fusion's flat pattern keeps the most metal (2026-12-24, Claude Code; extends ADR-158; as ADR-268 does for the bent model)
+- Context: a part with a 0.5 mm chamfer on both faces of one edge printed its blank 0.50 mm short. The outline was read from the top face, which lies inside the chamfer. A
+  countersink on that face made its hole too large to cut, and a pocket looked like a cutout.
+- Decision: when the flat body's volume is not its top face times the thickness, the outline and cutouts are read from sections through the sheet: the largest outline, each
+  hole at its smallest, and only cutouts that go right through. When no one depth shows the whole outline, the read stops and says why; a blank is never guessed.
+  An ordinary part is read as before.
+- Tests: `tests/test_sheet_metal.py`, on stand-ins for Fusion; the real read is checked in work Fusion before release.
+- Reopen if: a shop wants the chamfered face's outline instead.
+
+## ADR-279: Inch weldments print two decimals (2026-12-24, Claude Code; the owner's pick in handbuilt-cad's project, its rules 50a and 88, template 3b0a8a47d6aa, PR 216; changes ADR-221)
+- Context: an inch weldment printed 6.000, which takes a tolerance row half as wide as the metric drawing of the same part.
+- Decision: every size, cut length, weld length and gap between welds on an inch weldment prints 2 places. A weld size and a root gap keep 3 (z.125: no fillet gauge has .13).
+  A stock size keeps 3 too (.083 wall): it names what to buy. Metric weldments stay at 1.
+- Tests: `tests/test_weldment.py`, `tests/test_part_dimensions.py`.
+- Reopen if: a weld shop asks for tighter sizes.

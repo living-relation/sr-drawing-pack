@@ -132,7 +132,7 @@ def test_the_places_of_every_kind_of_drawing():
         u = shown_units(dict(more, units='mm'))
         assert (num(31.39, u), num(31.39, tight(u))) == (plain, fit)
     assert num(17.0, shown_units({'units': 'mm'})) == '17.0' and num(31.39, 'mm') == '31.39'
-    assert num(25.4, shown_units({'units': 'in', 'weldment': {}})) == '1.000'          # inch weldments: unchanged
+    assert num(25.4, shown_units({'units': 'in', 'weldment': {}})) == '1.00'          # inch weldments as other inch drawings (ADR-279)
 
 
 def test_slot_boss_and_corner_radii_notes():

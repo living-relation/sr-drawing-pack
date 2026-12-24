@@ -113,7 +113,8 @@ def cut_row(props, row):
     cuts = (data_of(props) or {}).get('cuts') or {}
     cut = next((cuts[n] for n in list(row.get('names') or []) + [row.get('name')] if n in cuts), {})
     angles = cut.get('angles') or (None, None)
-    parts = [stock_text(cut, shown_units(props)), row_material(row)]
+    units = shown_units(props)          # a stock size is a name, not a size to hold: .083 wall, never .08 (ADR-279)
+    parts = [stock_text(cut, units if units_key(units) == 'mm' else 'in'), row_material(row)]
     return {'stock': ', '.join(t for t in parts if t), 'length': cut.get('length'), 'a1': angles[0], 'a2': angles[1]}
 
 
@@ -351,7 +352,8 @@ def clean_symbol(args, props):
 
 
 def texts(el, props):
-    """(arrow side size, other side size, length, tail) as printed."""
+    """(arrow side size, other side size, length, tail) as printed. A weld size keeps three places in inches (z.125: no gauge
+    has .13); its length and gap print as the drawing's sizes (ADR-279)."""
     units = props.get('units') or 'mm'
     letter = el.get('letter') or ('z' if (el.get('kind') or 'fillet') == 'fillet' else 's')     # s: butt weld depth
 
@@ -359,11 +361,12 @@ def texts(el, props):
         return letter + num(v, units) if v else ''
     a = size(el.get('size'))
     b = size(el.get('other_size') or el.get('size'))
-    length = num(el['length'], units) if el.get('length') else ''
+    long = shown_units(props)
+    length = num(el['length'], long) if el.get('length') else ''
     if length and el.get('count'):
         length = '%d x %s' % (el['count'], length)
         if el.get('gap'):
-            length += ' (%s)' % num(el['gap'], units)
+            length += ' (%s)' % num(el['gap'], long)
     tail = el.get('process') or _material(data_of(props) or {})[1]
     if (el.get('places') or 0) > 1:
         tail += ' %d PL' % el['places']
