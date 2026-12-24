@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: 2dba755
-Updated: 2026-12-24 -- Claude Code: on main: all to ADR-285, and ADR-288 (THRU only on holes that go through). On the integration branch, held for handbuilt-cad's final rules 21c and 81: views straight into slanted holes (ADR-286). Open questions: none.
+Updated: 2026-12-24 -- Claude Code: on main: all to ADR-285, and ADR-288 (THRU only on holes that go through). Held for handbuilt-cad's final rules 21c and 81, not on the integration branch: views straight into slanted holes (ADR-286), flat pattern hole words (ADR-287). Open questions: none.
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -26,5 +26,5 @@ Updated: 2026-12-24 -- Claude Code: on main: all to ADR-285, and ADR-288 (THRU o
 - Branch_States: generated
 - Latest_ADR: ADR-288 (THRU only when open at both ends), ADR-285 (slanted holes called out), ADR-284 (automatic tool updates on)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 7b63200b7814
-- Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113). Left over: merged branch living-relation/project-thread-eiw1nu (PR 354, all of it is in the integration branch); its delete was blocked, harmless.
+- Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113); living-relation/slant-views-1224 and living-relation/flat-hole-words-1224 (held, BACKLOG). Left over: merged branch living-relation/project-thread-eiw1nu (PR 354, all of it is in the integration branch); its delete was blocked, harmless.
 - Question_Counter: Y8
