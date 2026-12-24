@@ -343,3 +343,71 @@ def test_two_files_that_show_one_id_are_two_rows(monkeypatch, tmp_path):
     doc = ops.build(design, str(tmp_path / 'Box.step'), tables={})
     rows = {c['id']: (c['part_number'], c['quantity']) for c in doc['components']}
     assert rows == {'plate-id': ('CPDM-1', 1), 'screw-id@S': ('91290A140', 1), 'screw-id@C': ('91290A144', 1)}
+
+
+# ---- the decimals the engineer typed (SR Drawing's ADR-295) ----
+def test_a_typed_number_keeps_its_end_zeros_and_a_formula_is_not_one():
+    assert core.typed_number('2.150 mm', 'mm') == (2.15, 'mm', 3)
+    assert core.typed_number('.250', 'in') == (6.35, 'in', 3) and core.typed_number('1/4 in', 'in') is None
+    assert core.typed_number('10', 'mm') == (10.0, 'mm', 0) and core.typed_number('22.5 deg', 'deg') == (22.5, 'deg', 1)
+    assert [core.typed_number(t, 'mm') for t in ('', None, 'width / 2', '2 * 5 mm', '.')] == [None] * 5
+    assert [core.typed_kind(*a) for a in (('SketchDiameterDimension', ''), ('SketchRadialDimension', ''), ('HoleFeature', 'HoleDepth'),
+                                          ('SketchAngularDimension', ''), ('ExtrudeFeature', 'AlongDistance'))] == [
+        'diameter', 'radius', 'depth', 'angle', 'distance']
+
+
+def test_the_file_lists_each_size_typed_in_a_part_and_the_step_it_belongs_to(monkeypatch, tmp_path):
+    ops = _install_fake_adsk(monkeypatch)
+    d = _fake_design()
+    part = d.rootComponent
+
+    def param(name, text, value, made_by, unit='mm'):
+        return Obj(name=name, expression=text, value=value, unit=unit, role='', createdBy=Obj(objectType='adsk::fusion::' + made_by))
+    part.allOccurrences, part.occurrences, part.bRepBodies = Coll([]), Coll([]), Coll([1])
+    part.partNumber, part.description, part.material, part.features = 'P', 'd', None, Obj(holeFeatures=Coll([]))
+    d.userParameters = Coll([Obj(name='width', expression='40.00 mm', value=4.0, unit='mm')])
+    part.modelParameters = Coll([
+        param('d1', '2.150 mm', .215, 'SketchDiameterDimension'), param('d2', 'width', 4.0, 'SketchLinearDimension'),
+        param('d3', 'width / 2', 2.0, 'SketchLinearDimension'), param('d4', '22.5 deg', 0.39269908, 'SketchAngularDimension', 'deg'),
+        param('d5', '7 mm', .9, 'SketchLinearDimension')])          # its number is not its size: not trusted
+    step = tmp_path / 'P.step'
+    step.write_bytes(b'STEP')
+    doc = json.load(open(ops.write_sidecar(d, str(step), assembly_thumb=False), encoding='utf-8'))
+    row = {'component_id': 'root-id', 'kind': 'diameter', 'size_mm': 2.15, 'decimals': 3, 'unit': 'mm', 'text': '2.150 mm'}
+    assert doc['typed_sizes'][0] == row
+    assert [(r['kind'], r.get('size_mm', r.get('size_deg')), r['decimals'], r['text']) for r in doc['typed_sizes'][1:]] == [
+        ('distance', 40.0, 2, '40.00 mm'), ('angle', 22.5, 1, '22.5 deg')]
+    import hashlib
+    assert doc['step_sha256'] == hashlib.sha256(b'STEP').hexdigest()
+
+
+def test_a_typed_size_says_which_hole_or_distance_it_is(monkeypatch, tmp_path):
+    """As work Fusion answered on 2026-12-24: a sketch parameter names only its sketch, so its dimension is found by the parameter."""
+    ops = _install_fake_adsk(monkeypatch)
+    pt = lambda x, y, z: Obj(x=x, y=y, z=z)  # noqa: E731
+    part, sketch = _fake_design().rootComponent, Obj(objectType='adsk::fusion::Sketch', xDirection=pt(1, 0, 0), yDirection=pt(0, 1, 0),
+                                                     sketchToModelSpace=lambda p: p)
+
+    def param(name, text, value, role, made_by):
+        return Obj(name=name, expression=text, value=value, unit='in', role=role, createdBy=made_by)
+
+    def cylinder(x):
+        return Obj(geometry=Obj(objectType='adsk::core::Cylinder', origin=pt(x, 3, .8), axis=pt(0, 0, -1)))
+    dia = param('d1', '2.150 mm', .215, 'Diameter Dimension-2', sketch)
+    far = param('d2', '20.10 mm', 2.01, 'Linear Dimension-4', sketch)
+    hole = Obj(objectType='adsk::fusion::HoleFeature', sideFaces=Coll([cylinder(8), cylinder(9), cylinder(9)]))
+    plate = Obj(objectType='adsk::fusion::ExtrudeFeature', startFaces=Coll([Obj(geometry=Obj(origin=pt(5, 3, 0), normal=pt(0, 0, 1)))]),
+                endFaces=Coll([Obj(geometry=Obj(origin=pt(5, 3, 1.2), normal=pt(0, 0, 1)))]))
+    sketch.sketchDimensions = Coll([
+        Obj(objectType='adsk::fusion::SketchDiameterDimension', parameter=dia, parentSketch=sketch, entity=Obj(geometry=Obj(center=pt(2.01, 2, 0)))),
+        Obj(objectType='adsk::fusion::SketchLinearDimension', parameter=far, parentSketch=sketch,
+            entityOne=Obj(geometry=pt(0, 0, 0)), entityTwo=Obj(geometry=pt(2.01, 2, 0)))])
+    part.sketches, part.allOccurrences = Coll([sketch]), Coll([])
+    part.modelParameters = Coll([dia, far, param('d3', '5.00 mm', .5, 'HoleDiameter', hole), param('d4', '8.0 mm', .8, 'HoleDepth', hole),
+                                 param('d5', '12.000 mm', 1.2, 'AlongDistance', plate)])
+    design = Obj(rootComponent=part, userParameters=Coll([]), unitsManager=Obj(defaultLengthUnits='in'))
+    places = [(r['size_mm'], r['decimals'], {k: r[k] for k in ('at', 'axis', 'from', 'to') if k in r}) for r in ops.typed_sizes(design, [part])]
+    assert places == [
+        (2.15, 3, {'at': [20.1, 20, 0], 'axis': [0, 0, 1]}), (20.1, 2, {'from': [0, 0, 0], 'to': [20.1, 0, 0]}),
+        (5.0, 2, {'at': [80, 30, 8], 'axis': [0, 0, -1]}), (5.0, 2, {'at': [90, 30, 8], 'axis': [0, 0, -1]}), (8.0, 1, {}),
+        (12.0, 3, {'from': [50, 30, 0], 'to': [50, 30, 12]})]
