@@ -1,7 +1,8 @@
 # BACKLOG (append-only queue; newest at the bottom)
 
 ## Open questions
-None.
+- **N8 Where a made part's finish is written:** a finish change (anodize, powder coat, plating) needs a new rev letter (ADR-153), but a part Spark makes has no place for its finish: Fusion has no finish property SR Tools reads, the title block has only MATERIAL, and the BOM's MATERIAL / FINISH shows only the material. Today it is a loose note on the drawing, so nobody is told when it changes. (A fastener's finish is in its part number.)
+  a) ⭐ A Finish box beside Material in SR Drawing's part number, description and material window in Fusion, kept in the model, printed after the material on the title block (HB's template first) and in the BOM. b) Leave it as a note; the engineer remembers the new letter. c) In the name of the Fusion material, for example "6061-T6, anodized".
 
 ## Queue
 

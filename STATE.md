@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: 2dba755
-Updated: 2026-12-24 -- Claude Code: on main: all to ADR-285, ADR-288. On the integration branch: ADR-289, 290, Rebuild (ADR-298), no sizes on 3D views (ADR-302). Coming: handbuilt-cad's rules 21c, 21d, 80, 81 (they replace the held ADR-286, ADR-287). Open questions: none.
+Updated: 2026-12-24 -- Claude Code: on main: all to ADR-285, ADR-288. On the integration branch: ADR-289, 290, Rebuild (ADR-298), no sizes on 3D views (ADR-302). Coming: handbuilt-cad's rules 21c, 21d, 80, 81 (they replace the held ADR-286, ADR-287). Open questions: N8 (BACKLOG).
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
