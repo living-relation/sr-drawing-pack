@@ -104,6 +104,7 @@ class Session(object):
         self.model_read = folder if folder and os.path.isfile(os.path.join(folder, 'occurrences.json')) else None
         self.read_work = work if self.model_read else None
         self.bom_note = None
+        self.metal_unread = None        # why the sheet metal facts of this drawing are not the model's now (ADR-270)
         self._open_doc(doc)
         self._follow_model()
 
@@ -224,11 +225,16 @@ class Session(object):
         every fact the same, so a changed model is always laid flat again (ADR-269)."""
         from sheet2d.drawingfile import as_saved
         from sheet2d.sheetmetal import data_of, needs_unfolding
+        self.metal_unread = None
         if not self.model_read or not self._own_read():
             return False
         with open(os.path.join(self.model_read, 'occurrences.json'), encoding='utf-8') as handle:
-            facts = json.load(handle).get('sheet_metal')
-        old = data_of(self.doc.get('properties'))
+            read = json.load(handle)
+        facts, old = read.get('sheet_metal'), data_of(self.doc.get('properties'))
+        if old is not None and not facts:
+            why = read.get('sheet_metal_error')
+            self.metal_unread = ('the sheet metal data in Fusion could not be read (%s)' % why if why else
+                                 'the model in Fusion is no longer one sheet metal body') + ', so the flat pattern sheet and its checks may be old'
         same = not facts or old is None or as_saved(old['facts']) == as_saved(facts)
         moved = bool(facts and old and self.step and self.model_changed())
         if same and not moved and not (facts and self.step and needs_unfolding(self.doc.get('properties'))):
@@ -1618,6 +1624,8 @@ class Session(object):
             if lost:
                 out.append('%d tapped hole%s in Fusion match%s no hole read from the model: check the hole callouts'
                            % ((lost, '', 'es') if lost == 1 else (lost, 's', '')))
+        if self.metal_unread:
+            out.append(self.metal_unread)
         if self.model_changed():
             out.append(MODEL_CHANGED)
         elif self.views_old():

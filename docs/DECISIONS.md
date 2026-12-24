@@ -4877,7 +4877,10 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Neither works (no bent model that lies flat, and a changed part): the side is asked again. The table prints `?`, and the drawing does not go to the vault
     until it is answered on the Sheet tab. It is never guessed.
   - The sheet still shows Fusion's flat pattern the way Fusion does.
+  - A flat pattern deleted in Fusion counts as none at once. Fusion answers with an internal error until the design is opened again, and the whole sheet metal
+    read was dropped without a word: the sheet kept an old cut shape. A sheet metal read that fails, or a model that is no longer one sheet metal body, is now a
+    line in Checks and stops the save to the vault.
 - Rejected: always drawing the flat pattern from one face (it would turn over drawings already issued).
 - Also: Checks writes a part number as it is, not in lower case, and does not ask for a bend's radius while the thickness question is open.
-- Tests: `tests/test_press_in_parts.py`.
+- Tests: `tests/test_press_in_parts.py`, `tests/test_sheet_metal.py`. Seen in work Fusion: the side turned over right, back again, and held through a moved hole.
 - Reopen if: engineers are asked again for a side when nothing about the part changed.

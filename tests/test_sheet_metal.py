@@ -356,6 +356,32 @@ def test_an_arc_keeps_its_way_round(a0, a1):
                                                   pytest.approx(math.sin(want), abs=1e-6))
 
 
+def test_a_deleted_flat_pattern_reads_as_none():
+    """Fusion raises instead of answering None after a delete (seen in work Fusion, 2026-12-24)."""
+    import fusion_read as F
+
+    class Root:
+        @property
+        def flatPattern(self):
+            raise RuntimeError('2 : InternalValidationError : res')
+    assert F._flat_pattern(Root()) is None and F._flat_pattern(NS(flatPattern='x')) == 'x'
+
+
+def test_a_failed_sheet_metal_read_is_said_and_stops_the_save(tmp_path):
+    ses = _beside(tmp_path, drawing(), facts())
+    assert ses.metal_unread is None
+    path = os.path.join(ses.model_read, 'occurrences.json')
+    with open(path, encoding='utf-8') as handle:
+        read = json.load(handle)
+    for error, says in (('RuntimeError: x', 'could not be read (RuntimeError: x)'), (None, 'no longer one sheet metal body')):
+        with open(path, 'w', encoding='utf-8') as handle:
+            json.dump(dict(read, sheet_metal=None, sheet_metal_error=error), handle)
+        again = _session(ses.doc, path=ses.path, work=ses.work)
+        assert any(says in c for c in again.scene()['model_checks'])
+        with pytest.raises(ValueError, match='flat pattern sheet and its checks may be old'):
+            again.command('save_to_vault', {'wanted': ['drawing_pdf']})
+
+
 def test_bend_radius_comes_from_the_folded_body_not_holes():
     import fusion_read as F
     # two bends of R 0.1 at 0.15 thick, one hole on another axis
