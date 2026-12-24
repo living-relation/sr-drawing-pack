@@ -255,7 +255,11 @@ def begin(note='', info=''):
     """Start the flow on the active design. Returns the work folder, or None when no design is open. `note` says why
     the vault is not used (no part numbers); `info` is only shown (an engine version warning still takes numbers)."""
     app, _ui = _app_ui()
-    design = adsk.fusion.Design.cast(app.activeProduct)
+    try:                    # the document's design, also while Fusion shows its flat pattern: that is another product (ADR-271)
+        from fusion_read import _design
+        design = _design()[1]
+    except RuntimeError:
+        design = None
     if design is None:
         _message('Open a design first.')
         return None

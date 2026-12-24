@@ -466,7 +466,9 @@ def _generated(st, where):
     """[(key, text)]: the notes the drawing starts with, on sheet 1 ('part') or the flat pattern sheet ('flat')."""
     out, tags = [], ', '.join(r['tag'] for r in st['hardware'])
     if where == 'flat':
-        out.append(('cutting', 'FLAT PATTERN FOR CUTTING ONLY; FORMED DIMENSIONS ON SHEET 1 GOVERN.'))
+        # a drawing issued before ADR-271 keeps its words; there sheet 1 may have no size on it
+        out.append(('cutting', 'FLAT PATTERN FOR CUTTING ONLY; FORMED DIMENSIONS ON %s GOVERN.' % (
+            'THE OTHER SHEETS' if 'top' in st['unfolded'] or 'error' in st['unfolded'] else 'SHEET 1')))
         if st['bends']:
             out.append(('lines', 'BEND LINES ARE BEND CENTER LINES (%s).' % (
                 'THIN CONTINUOUS, ISO 128' if st['units'] == 'mm' else 'THIN PHANTOM')))
