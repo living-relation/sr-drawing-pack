@@ -83,6 +83,7 @@ def register_view_geometry(key, view):
                   'quality': view.get('quality') or 'high',
                   'shade': view.get('shade'),
                   'threads': list(view.get('threads') or []),
+                  'marks': list(view.get('marks') or []),      # centre marks no circle or arc asks for: [(centre, radius)] (ADR-308)
                   'small_pct': view.get('small_pct'),
                   'rules': view.get('rules', VIEW_RULES),      # a file from an older version says 0
                   'hatch': list(view.get('hatch') or []),
@@ -319,7 +320,7 @@ def draw_view_lines(sh, el, geom, scale, caption=None, min_mm=MIN_LINE_MM, small
             pts = line['pts']
         sh.pl([(cx + (p[0] - uc) * s, cy + (p[1] - vc) * s) for p in pts], sty)
     if el.get('center_marks', True) and geom.get('name') in ORTHO_VIEWS + ('flat',) and not geom.get('hatch'):
-        for (mu, mv), r, _arc in center_marks(lines, s):
+        for (mu, mv), r, _arc in center_marks(lines, s) + [(tuple(c), r, True) for c, r in geom.get('marks') or []]:
             draw_center_mark(sh, cx + (mu - uc) * s, cy + (mv - vc) * s, r * s)
     for pts in trails:      # explode lines (ADR-123): thin chain
         sh.pl([(cx + (p[0] - uc) * s, cy + (p[1] - vc) * s) for p in pts], 'expl')
@@ -347,7 +348,7 @@ def center_marks(lines, scale):
             continue
         if line['kind'] == 'circle':
             arc = False
-        elif line['kind'] == 'arc' and abs(line['a1'] - line['a0']) >= math.radians(MARK_ARC_SWEEP) - 1e-6:
+        elif line['kind'] == 'arc' and line.get('mark', True) and abs(line['a1'] - line['a0']) >= math.radians(MARK_ARC_SWEEP) - 1e-6:
             arc = True
         else:
             continue

@@ -5167,3 +5167,18 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: holes on both sheets (two places to change, and two that can differ).
 - Tests: `tests/test_formed_views.py`, `tests/test_flat_hole_callouts.py`, `tests/test_unfold.py`.
 - Reopen if: a hole has to be drilled after bending, so its place must be held on the formed part.
+
+## ADR-308: Slots and cut-outs of a sheet metal part are called out and placed on the flat pattern as one thing each (2026-12-24, handbuilt-cad rule 81a, its PR 238; adds to ADR-304, changes ADR-158)
+- Context: on the flat pattern sheet a slot was placed by the middles of both round ends beside its overall length, which says its length twice. A rectangle had four edge locations and no callout.
+- Decision:
+  - Slot: `2X SLOT 6.0 X 20.0 OVERALL THRU`. Rectangle: `CUTOUT 12.0 WIDE X 30.0 HIGH THRU`, wide across the sheet, with `R2.0 CORNERS` for four equal rounded corners. Both are placed by their
+    centre, with a centre mark there. A turned one gets a second line with its angle to horizontal.
+  - Any other shape: ordinates to its corners (a rounded one as if sharp) and arc centres, and one radius callout for each size, counted over the sheet. No word says what a cut-out is for.
+  - A side that is no arc and no straight line cannot be sized: `CUTOUT THRU, CURVED SIDE PER 3D MODEL`, how far it reaches, and a line in Checks.
+  - A leader ends on the edge of the slot or cut-out. Note 1 says that cut-outs are sized here and how they are placed.
+  - A tolerance or words the engineer typed on a slot of a formed view move to the flat pattern.
+  - A bent part gets no Dimensions sheet for its bend radii alone: its notes and bend table give them.
+- An older drawing keeps its look until its next change.
+- Read for this: handbuilt-cad's own sources in its PR 238; its code was read and written again for this engine (ADR-009).
+- Tests: `tests/test_flat_cutouts.py`, `tests/test_formed_views.py`.
+- Reopen if: a shop asks for a slot by its centre-to-centre length.

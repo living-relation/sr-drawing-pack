@@ -21,7 +21,8 @@ from . import sheetmetal as SM
 from .canvas import DIM_GAP
 from .features import DIA, num
 from .font import text_width_mm
-from . import ownsize
+from . import cutouts, ownsize
+from .annotate import with_own_text
 from .units import at_hole, bent, degrees_text, tight
 
 SHEET = 'flat'
@@ -49,10 +50,20 @@ def _lines(st):
                 out.append({'kind': 'circle', 'c': e['c'], 'r': e['r'], 'style': 'vis'})
             elif e['kind'] == 'arc':
                 out.append({'kind': 'arc', 'c': e['c'], 'r': e['r'], 'a0': e['a0'], 'a1': e['a1'], 'style': 'vis'})
+                if st.get('cuts') and edges is not st['blank']['outer'] and not SM._circle_of(edges):
+                    out[-1]['mark'] = False         # an opening is marked where it is placed (`_marks_of`)
             else:
                 out.append({'kind': 'poly', 'pts': e['pts'], 'style': 'vis'})
     for b in st['bends']:       # snapped to like any line; drawn with their overrun by _marks
         out.append({'kind': 'poly', 'pts': [b['p0'], b['p1']], 'style': 'bend'})
+    return out
+
+
+def _marks_of(st):
+    """[(centre, radius)] of the centre marks of slots and cut-outs: the middle of a slot or rectangle, the arcs of another shape."""
+    out = []
+    for q in st['blank']['cuts'] if st.get('cuts') else []:
+        out += [(q['c'], min(q['w'], q['h']) / 2)] if q['c'] else [(c, r) for c, r in q['centers']]
     return out
 
 
@@ -68,9 +79,9 @@ def ensure_geometry(doc):
     st = SM.state(doc.properties)
     if st['blank'] is None:
         return
-    key = 'flat:' + hashlib.sha1(json.dumps(st['flat'], sort_keys=True).encode('utf-8')).hexdigest()[:16]
+    key = 'flat:' + hashlib.sha1(json.dumps([st['flat'], 1] if st['cuts'] else st['flat'], sort_keys=True).encode('utf-8')).hexdigest()[:16]
     if view_geometry(key) is None:
-        register_view_geometry(key, {'lines': _lines(st), 'name': 'flat',
+        register_view_geometry(key, {'lines': _lines(st), 'name': 'flat', 'marks': _marks_of(st),
                                      'extent': (0.0, st['blank']['w'], 0.0, st['blank']['h'])})
     for el in els:
         el['geom'] = key
@@ -88,7 +99,7 @@ def build(doc):
         if old is not None and len(doc.sheets) > 1:
             doc.sheets.remove(old)
         return False
-    doc.properties[SM.KEY].update(bend_ends=True, bend_names=True)
+    doc.properties[SM.KEY].update(bend_ends=True, bend_names=True, cut_words=True)
     st = SM.state(doc.properties)
     w, h = st['blank']['w'], st['blank']['h']
     if old is None:
@@ -149,7 +160,8 @@ def ordinate_values(st, with_holes=True):
     """(xs, ys): the distances from 0,0 that locate every cut feature: straight edges along the axes (so a corner
     radius adds none), ends of slanted edges, and the centres of holes and slots."""
     xs, ys = [0.0, st['blank']['w']], [0.0, st['blank']['h']]
-    for e in [e for lp in [st['blank']['outer']] + st['blank']['openings'] for e in lp]:
+    cuts = st['blank']['cuts'] if st.get('cuts') else []
+    for e in [e for lp in [st['blank']['outer']] + ([] if cuts else st['blank']['openings']) for e in lp]:
         if e['kind'] == 'curve':
             continue
         if e['kind'] == 'line':
@@ -165,9 +177,13 @@ def ordinate_values(st, with_holes=True):
             xs.append(e['c'][0])
             ys.append(e['c'][1])
     if with_holes:
-        for c in [h['c'] for h in st['blank']['holes']] + [c for s in st['blank']['slots'] for c in s['ends']]:
+        for c in [h['c'] for h in st['blank']['holes']] + ([] if cuts else [c for s in st['blank']['slots'] for c in s['ends']]):
             xs.append(c[0])
             ys.append(c[1])
+    for q in cuts:
+        if with_holes or q['c'] is None:            # a hole table places the rest
+            xs += [p[0] for p in q['at'] if p[0] is not None]
+            ys += [p[1] for p in q['at'] if p[1] is not None]
     return _distinct(xs), _distinct(ys)
 
 
@@ -263,7 +279,6 @@ def hole_key(d, rec=None):
 def _hole_words(st, d, call, own, props, parts):
     """The callout of one hole, its lines parted by a line break: all the hole needs (handbuilt-cad DRAWING-RULES 81). parts: a list that
     gets its numbers, as in `features.hole_note`. call: see `flatface.hole_calls`, None for a hole of which only the size is known."""
-    from .annotate import with_own_text
     from .features import hole_note
     u = st['units']
     fixed = None if own.get('tol') or own.get('tols') else next(('%s THRU, %s' % (P.hole_size(r, u), r['tag']) for r in st['hardware'] if P.takes(r, d)), None)
@@ -299,12 +314,48 @@ def hole_groups(st, el=None, props=None, keys=None):
     for (_d, note), (key, parts, cs) in sorted(rows.items(), key=lambda r: r[0]):
         ids.append(('hole', key, parts))
         out.append((note, cs))
-    for g in _groups(st['blank']['slots'], lambda s: (round(s['w'], 2), round(s['l'], 2))):
+    for (key, parts, note), cs in _cut_groups(st, el, props) if st.get('cuts') else []:
+        ids.append(('cutout', key, parts))
+        out.append((note, cs))
+    for g in [] if st.get('cuts') else _groups(st['blank']['slots'], lambda s: (round(s['w'], 2), round(s['l'], 2))):
         w, l = g[0]['w'], g[0]['l']
         ids.append(('slot', (w, l), SLOT_PARTS))
         own = ownsize.find(el, 'slot', (w, l))
         out.append((ownsize.worded(own, slot_text(own, w, l, u, props) + ' THRU'), [s['c'] for s in g]))
     return [(_letter(i), note, sorted(cs, key=lambda c: (c[1], c[0]))) for i, (note, cs) in enumerate(out)]
+
+
+CUT_PARTS = {'slot': (('size', 'Width', False), ('length', 'Overall length', False)),
+             'rect': (('size', 'Width', False), ('length', 'Height', False))}
+
+
+def _cut_groups(st, el, props):
+    """[((numbers, parts, note), [middles])] of the slots and cut-outs, slots first (handbuilt-cad DRAWING-RULES 81a). A shape is said by its
+    ordinates and radii, one with a side no size can give also by a note."""
+    u, rows = st['units'], {}
+    for q in sorted(st['blank']['cuts'], key=lambda q: (('slot', 'rect', 'shape').index(q['kind']), q['w'] or 0, q['h'] or 0)):
+        if q['kind'] == 'shape':
+            if q['odd']:
+                rows.setdefault(((), (), 'CUTOUT THRU, CURVED SIDE PER 3D MODEL'), []).append(cutouts.inside(q['poly']))
+            continue
+        key, parts = (float('slot rect'.split().index(q['kind'])), q['w'], q['h'], q['corner'], q['lean'] or 0.0), CUT_PARTS[q['kind']]
+        own = ownsize.find(el, 'cutout', key)
+        size = lambda part, v: ownsize.sized(own, part, v, u, props)
+        w, h, turned = size('size', q['w']), size('length', q['h']), None if q['lean'] is None else degrees_text(q['lean']) + '\u00b0'
+        if q['kind'] == 'slot':
+            lines = ['SLOT %s X %s OVERALL THRU' % (w, h)] + (['%s TO HORIZONTAL' % turned] if turned else [])
+        elif turned is None:
+            lines = ['CUTOUT %s WIDE X %s HIGH THRU' % (w, h)]
+        elif abs(q['w'] - q['h']) < cutouts.TOL:
+            parts = parts[:1]
+            lines = ['CUTOUT %s SQUARE THRU' % w, 'SIDE %s TO HORIZONTAL' % turned]
+        else:
+            lines = ['CUTOUT %s X %s THRU' % (w, h), 'LONG SIDE %s TO HORIZONTAL' % turned]
+        if q['corner']:
+            parts += (('corner', 'Corner radius', False),)
+            lines.append('%s CORNERS' % ownsize.sized(own, 'corner', q['corner'], u, props, 'R'))
+        rows.setdefault((key, parts, '\n'.join(with_own_text(own, lines))), []).append(q['c'])
+    return list(rows.items())
 
 
 def _letter(i):
@@ -319,7 +370,7 @@ def uses_hole_table(st):
 def _radius_notes(st, el=None, props=None):
     """[(text, model points on the arcs, (kind, numbers, parts))]: corner radii, outside and inside apart (rule 54)."""
     found = {}
-    for edges, cutout in [(st['blank']['outer'], False)] + [(o, True) for o in st['blank']['openings']]:
+    for edges, cutout in [(st['blank']['outer'], False)] + ([] if st.get('cuts') else [(o, True) for o in st['blank']['openings']]):
         for e in edges:
             if e['kind'] != 'arc' or abs(e['a1'] - e['a0']) > math.radians(200):
                 continue
@@ -335,6 +386,14 @@ def _radius_notes(st, el=None, props=None):
         own = ownsize.find(el, *key[:2])
         text = '%s%s %s' % ('%dX ' % len(ps) if len(ps) > 1 else '', ownsize.sized(own, 'size', r, st['units'], props, 'R'), 'INSIDE' if inside else 'OUTSIDE')
         out.append((ownsize.worded(own, text), [p for p, _r in ps], key))
+    found = {}
+    for r, p in [a for q in st['blank']['cuts'] for a in q['radii']] if st.get('cuts') else []:
+        found.setdefault(round(r, 2), []).append((p, r))
+    for _key, ps in sorted(found.items()):      # an odd shape's arcs, counted over the sheet (rule 81a)
+        r = ps[0][1]
+        key = ('cut_radius', (r,), (('size', 'Radius', False),))
+        own = ownsize.find(el, *key[:2])
+        out.append((ownsize.worded(own, ('%dX ' % len(ps) if len(ps) > 1 else '') + ownsize.sized(own, 'size', r, st['units'], props, 'R')), [p for p, _r in ps], key))
     return out
 
 
@@ -347,28 +406,34 @@ def _callouts(st, place, occupied, bounds, apart=True, el=None, props=None):
     mid = (st['blank']['w'] / 2, st['blank']['h'] / 2)
     if not uses_hole_table(st):
         sizes = {h['c']: h['d'] / 2 for h in st['blank']['holes']}
+        shapes = {q['c'] or cutouts.inside(q['poly']): q['poly'] for q in st['blank']['cuts']} if st.get('cuts') else {}
         keys = []
         groups = hole_groups(st, el, props, keys)
         for (_letter_, note, cs), key in sorted(zip(groups, keys), key=lambda g: ', H' in g[0][1]):       # the long press-in ones find room last
             c = max(cs, key=lambda c: (c[0] - mid[0]) + 0.6 * (c[1] - mid[1]))
             jobs.append((('%dX ' % len(cs) if len(cs) > 1 else '') + note, c, sizes.get(c), key))
-        jobs = [(t, c, r if r is not None else min(s['w'] / 2 for s in st['blank']['slots'] if s['c'] == c), key)
+        jobs = [(t, c, r if r is not None else shapes[c] if c in shapes else min(s['w'] / 2 for s in st['blank']['slots'] if s['c'] == c), key)
                 for t, c, r, key in jobs]
     out = []
     for text, c, r, key in jobs:
-        out.append((text, to_sheet(place, *c), c[0] >= mid[0], r * place['s'], key))
+        if isinstance(r, list):                 # a slot or cut-out: the leader ends on its edge
+            r = [to_sheet(place, *p) for p in r]
+        out.append((text, to_sheet(place, *c), c[0] >= mid[0], r if isinstance(r, list) else r * place['s'], key))
     for text, ps, key in _radius_notes(st, el, props):
         p = max(ps, key=lambda p: (p[0] - mid[0]) + 0.6 * (p[1] - mid[1]))
         out.append((text, to_sheet(place, *p), p[0] >= mid[0], 0.0, key))
     placed = []
     for text, tip, right, r, key in out:
+        poly = r if isinstance(r, list) else None
+        if poly:
+            r = max(math.dist(p, tip) for p in poly)
         # the hole's own rim is no obstacle to its leader (it made a leader leave through the row of sizes below)
         others = [b for b in occupied if max(abs(b[0] - tip[0]), abs(b[2] - tip[0]), abs(b[1] - tip[1]), abs(b[3] - tip[1])) > r + 2 * EDGE]
         words = text.split('\n')
-        x, y = place_text(words, tip, right, others, bounds, min_dy=r + 4.0)
+        x, y = place_text(words, tip, right, others, bounds, min_dy=(max(abs(p[1] - tip[1]) for p in poly) if poly else r) + 4.0)
         occupied.append(_text_box(words, x, y, tip[0] <= x))
         L = max(math.hypot(x - tip[0], y - tip[1]), 1e-9)       # the arrow meets the rim, pointing at the centre
-        tip = (tip[0] + (x - tip[0]) / L * r, tip[1] + (y - tip[1]) / L * r)
+        tip = cutouts.edge_toward(poly, tip, (x, y)) if poly else (tip[0] + (x - tip[0]) / L * r, tip[1] + (y - tip[1]) / L * r)
         placed.append((text, tip, (x, y), key))
         if apart:
             a, b, c, d = occupied[-1]       # in level strips: a leader through the words costs several lines, not one
@@ -401,7 +466,7 @@ def _line_boxes(st, place):
         L = max(math.hypot(q[0] - p[0], q[1] - p[1]), 1e-9)
         ex, ey = abs(q[0] - p[0]) / L * 4.0 + 0.2, abs(q[1] - p[1]) / L * 4.0 + 0.2      # with its overrun
         out.append((min(p[0], q[0]) - ex, min(p[1], q[1]) - ey, max(p[0], q[0]) + ex, max(p[1], q[1]) + ey))
-    for c in [h['c'] for h in st['blank']['holes']]:        # centre marks
+    for c in [h['c'] for h in st['blank']['holes']] + [c for c, _r in _marks_of(st)]:        # centre marks
         p = to_sheet(place, *c)
         out.append((p[0] - 2.5, p[1] - 2.5, p[0] + 2.5, p[1] + 2.5))
     return list({tuple(round(v, 3) for v in b): b for b in out}.values())      # an edge counts once

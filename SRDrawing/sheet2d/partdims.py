@@ -177,7 +177,7 @@ def shown(geom, facts, faces=((), ()), join=True):
     ordinate, all of them unless a flat pattern sheet gives the blank's (`formedpart`, which also takes out its holes and slots)."""
     from .anchors import snap_index
     from .autodims import _drawn_circle
-    out = {'holes': [], 'slots': [], 'bosses': [], 'centers': [], 'radii': [], 'edges': ([], []), 'missed': 0, 'missed_at': []}
+    out = {'holes': [], 'slots': [], 'bosses': [], 'centers': [], 'radii': [], 'edges': ([], []), 'missed': 0, 'missed_at': [], 'bent': bool(facts.get('flat'))}
     flat = facts.get('flat')
     for n, (u, v, r, rmax, g, *far) in enumerate(facts['holes']):
         if flat and formedpart.on_flat(facts, (u, v)):
@@ -988,7 +988,8 @@ def _count_unseen(doc, features, rounds, have):
 
 
 def _dimensioned(what):
-    return bool(what['holes'] or what['slots'] or what['bosses'] or what['radii'] or what['sized'][0] or what['sized'][1])
+    """True when a view has something to size. A bent part's bend radii alone are no reason: its notes and bend table give them."""
+    return bool(what['holes'] or what['slots'] or what['bosses'] or what['radii'] and not what.get('bent') or what['sized'][0] or what['sized'][1])
 
 
 def _frames(sizes, projection, table_w, bare=()):
