@@ -497,5 +497,5 @@ def test_start_step_copy_waits_for_an_ocp_python(tmp_path, monkeypatch):
 
 def test_the_add_in_tells_the_engineer_on_first_use():
     src = open(os.path.join(os.path.dirname(rt.__file__), 'SRDrawing.py'), encoding='utf-8').read()
-    assert 'needs_setup()' in src and '_message(FIRST_USE)' in src
+    assert 'first_use()' in src and '_message(first)' in src
 

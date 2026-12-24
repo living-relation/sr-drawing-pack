@@ -8,8 +8,7 @@
 --fusion   the SR Drawing work folder: its exported STEP is the model, used to draw view lines and make new views
 --step     a STEP file as the model (XQ exact lines: needs OCP, VTK and numpy)
 --sample   the engine's two-sheet sample drawing, to try the editor
---open     open the page (the add-in passes this): a browser tab, or an app window with no address bar, as the
-           editor-window setting says (ADR-076; set on the page, kept in %APPDATA%\\SRDrawing\\editor.json)
+--open     open the page in SR Drawing's own window (the add-in passes this; ADR-274, window.py)
 --wait-page  the page SR Drawing opened while the drawing was made (ADR-195): it turns into the editor.
 --port     default 8770. A busy port is refused; with --open a free port is picked instead.
 
@@ -82,10 +81,10 @@ class PageWatch(object):
         self._turn = threading.Condition(self._lock)
         self._replace = False   # the next page that opens takes over from the one that is open
         self.moved = 0          # how often a page took over (ADR-173); the older ones close themselves (ADR-259)
-        self.mark = ''          # what the open page shows in its title for a moment, so its window can be found
+        self.read = 0           # how often the open page was asked to read the drawing anew
 
     def opened(self):
-        """A page is there. Returns the (moved, mark) it starts from."""
+        """A page is there. Returns the (moved, read) it starts from."""
         with self._lock:
             self._open += 1
             self._seen = True
@@ -93,28 +92,24 @@ class PageWatch(object):
                 self._replace = False
                 self.moved += 1
                 self._turn.notify_all()
-            return self.moved, self.mark
+            return self.moved, self.read
 
-    def ask_front(self):
-        """SR Drawing was clicked again (ADR-259): the open page reads the drawing anew and shows this mark in its title.
-        '' when no page is open."""
+    def read_again(self):
+        """SR Drawing was clicked again: the open page reads the drawing anew."""
         with self._lock:
-            if not self._open:
-                return ''
-            self.mark = 'SRD-' + secrets.token_hex(6)
+            self.read += 1
             self._turn.notify_all()
-            return self.mark
 
     def replace(self):
-        """The open page could not be brought to the front: the next one takes over from it."""
+        """The open page is in a browser, where it can't be brought to the front: the next one takes over from it."""
         with self._lock:
             self._replace = self._open > 0
 
     def wait(self, known):
-        """Until there is something new for a page that knows `known`, or a beat has passed. Returns (moved, mark)."""
+        """Until there is something new for a page that knows `known`, or a beat has passed. Returns (moved, read)."""
         with self._lock:
-            self._turn.wait_for(lambda: (self.moved, self.mark) != known, self.BEAT_S)
-            return self.moved, self.mark
+            self._turn.wait_for(lambda: (self.moved, self.read) != known, self.BEAT_S)
+            return self.moved, self.read
 
     def closed(self):
         with self._lock:
@@ -256,7 +251,7 @@ def _handler(ses, lock, page, token=None):
                     self.wfile.write((line + '\n\n').encode('ascii'))
                     self.wfile.flush()
                     now = page.wait(known)
-                    line = 'data: moved' if now[0] != known[0] else 'data: front ' + now[1] if now != known else ': open'
+                    line = 'data: moved' if now[0] != known[0] else 'data: read' if now != known else ': open'
                     known = now
             except OSError:
                 pass
@@ -278,13 +273,13 @@ def _handler(ses, lock, page, token=None):
             self._send(200, {'taken': taken})
 
         def _show(self, body):
-            """The SR Drawing button wants the page of this drawing in front (ADR-259)."""
+            """The SR Drawing button is about to show the page of this drawing (ADR-274)."""
             if not token or not hmac.compare_digest(str(body.get('token') or ''), token):
                 return self._send(403, {'error': 'not allowed'})
             if body.get('replace'):
                 page.replace()
-                return self._send(200, {})
-            self._send(200, {'mark': page.ask_front()})
+            page.read_again()
+            self._send(200, {})
 
         def do_POST(self):
             route = urlparse(self.path).path
@@ -337,9 +332,9 @@ def _model(fusion=None, step=None):
 
 
 def open_editor_page(url):
-    """Open the page the way the editor-window setting says: a Chrome tab (default) or an app window (ADR-076)."""
+    """Open the page in SR Drawing's own window (ADR-274)."""
     from drawing_editor import window
-    return window.open_page(url, window.load_mode())
+    return window.open_page(url)
 
 
 def open_web_page(url):

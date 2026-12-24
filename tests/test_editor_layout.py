@@ -50,8 +50,9 @@ def test_no_link_lines_over_the_sheet():
     assert 'vlink' not in read('index.html') and 'vlink' not in read('editor.js')
 
 
-def test_open_as_is_in_the_settings_menu():
-    assert 'id="editor-window"' in block(read('index.html'), '<details id="settings"', '</details>')
+def test_there_is_no_choice_of_window():
+    """ADR-274: a drawing always opens in SR Drawing's own window."""
+    assert 'Open as' not in read('index.html') and 'editor-window' not in read('index.html') + read('editor.js')
 
 
 def test_a_failed_command_shows_over_the_sheet():

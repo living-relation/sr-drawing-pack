@@ -1332,12 +1332,15 @@ def pressin_json():
     return json.dumps(head, indent=1)[:-2] + ',\n "rows": [\n' + ',\n'.join('  ' + json.dumps(r) for r in rows) + '\n ]\n}\n'
 
 
+def written():
+    """{file: its text} of everything this script writes; tools/check.py compares each one."""
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    return {path(): render(), os.path.join(root, 'docs', 'addins', 'sr-fastener', 'SOURCES.md'): sources_md(),
+            os.path.join(root, PRESSIN): pressin_json()}
+
+
 if __name__ == '__main__':
-    with open(path(), 'w', encoding='utf-8', newline='\n') as f:
-        f.write(render())
-    doc = os.path.join(os.path.dirname(os.path.dirname(path())), '..', 'docs', 'addins', 'sr-fastener', 'SOURCES.md')
-    with open(os.path.normpath(doc), 'w', encoding='utf-8', newline='\n') as f:
-        f.write(sources_md())
-    with open(os.path.join(os.path.dirname(path()), '..', '..', PRESSIN), 'w', encoding='utf-8', newline='\n') as f:
-        f.write(pressin_json())
-    print('wrote', path(), PRESSIN, 'and docs/addins/sr-fastener/SOURCES.md')
+    for name, text in written().items():
+        with open(name, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(text)
+        print('wrote', name)

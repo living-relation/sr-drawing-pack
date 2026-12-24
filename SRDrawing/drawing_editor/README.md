@@ -11,12 +11,19 @@ the engine's one sheet item list (`sheet2d.render.render_sheets`), so they canno
 ## Run it
 
 From Fusion: the **SR Drawing** button reads the design, `generate_sheet.py` builds the drawing, then starts this
-editor with the drawing and the read folder (`--drawing ... --fusion ... --open`). The page opens in Google Chrome
-(ADR-259), as a tab or as an app window with no address bar (`--app`), whichever **Open as** in
-the editor's settings (the gear, top right) says (ADR-076; default: browser tab; kept in `%APPDATA%\SRDrawing\editor.json`, used the next
-time the editor opens). A drawing that is open
-already comes to the front instead of opening again. With no Chrome on the PC the default browser opens it, and the
-editor says so.
+editor with the drawing and the read folder (`--drawing ... --fusion ... --open`). It opens in
+SR Drawing's own window, one for each drawing, with no browser (ADR-274). A drawing that is open already comes to the
+front instead of opening again.
+
+### Its own window
+
+`window_engine.py` sets up the window program once per Windows user, in `%LOCALAPPDATA%\SRDrawing\window-engine`;
+`own_window/main.js` is what it runs, from this clone. When it can't be used, the page opens in the browser and the
+editor says why (`failed.txt` and `setup.log` in that folder).
+
+A newer engine: set `VERSION` and `SHA256` in `window_engine.py` (the sum of `electron-v<VERSION>-win32-x64.zip` in the
+release's `SHASUMS256.txt` on github.com/electron/electron). GitHub's Windows run opens a real window with it. Every PC
+fetches it by itself at the next start of Fusion after the SR Tools update.
 
 By hand, from the repo folder:
 

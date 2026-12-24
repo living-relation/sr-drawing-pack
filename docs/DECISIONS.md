@@ -656,7 +656,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: none.
 
 ## ADR-076: Editor window and STEP type (2026-11-30, Daniel, E7, E9)
-- Status: the browser is Chrome only since ADR-259.
+- Status: the editor window part is superseded by ADR-274 (its own window, no browser). The STEP part stands.
 - Status: Accepted
 - Context: The editor opens in a browser tab; Fusion exports AP214 STEP only, and handbuilt-cad rule 23 asks for AP242.
 - Decision: Build both editor windows, a browser tab and a browser app-mode window with no address bar, and let Daniel pick after using them (E7). Keep Fusion's AP214 export as the fingerprinted STEP and also write an AP242 copy beside it with the engine's STEP tools; the hand-over records both (E9).
@@ -4686,6 +4686,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: handbuilt-cad changes the text sizes or the boxes again.
 
 ## ADR-259: The editor opens in Chrome only, and one drawing has one window (2026-12-23, Daniel; changes ADR-076, ADR-170 and ADR-173)
+- Status: the editor itself has its own window since ADR-274. Chrome stays for sparkCAD links and when that window can't be used.
 - Context: Daniel: "Never use Edge. Use chrome. That's what everyone else uses too." The app window tried Edge first and a tab went to the
   default browser. A click on SR Drawing for a drawing that was open opened it once more; the older page stayed behind.
 - Decision:
@@ -4917,3 +4918,22 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - A drawing issued before keeps its look until a sheet metal answer or the model changes.
 - Tests: `tests/test_unfold.py`, with handbuilt-cad's own part and numbers. Picture: `renders/2026-12-24-flat-pattern-words/`.
 - Reopen if: the owner decides on the decimals of other metric drawings.
+
+## ADR-274: The editor has its own window, with no browser (2026-12-24, Daniel, B1a; supersedes the window part of ADR-076, changes ADR-259)
+- Context: Daniel: "Is there a way to make sr drawing it's own app instead of a chrome app? I'd rather it not rely on any specific browser directly. Can more than one
+  drawing be open at a time in editor?" A trial ran on the work PC on 2026-12-23; he picked "Own window, our own engine".
+- Decision:
+  - Every drawing opens in a window of the program "SR Drawing", with its own name and icon. The engine is Electron's published build, pinned by version and sha256.
+  - One program, one window for each drawing, any number at once. A click on a drawing that is open brings its window forward and it reads the drawing anew; unsaved
+    work and undo stay. A new window takes the size and place of the last one.
+  - The engine is set up once per Windows user (159 MB download, 358 MB on disk), no admin rights: by the setup file, and in the background at every start of Fusion when it is
+    missing or its pin moved. A click that finds none waits up to two minutes for it. The version before it is removed.
+  - When it can't be set up or Windows refuses to start it, the drawing opens in the browser this once, the editor says why, and the next click tries again (Claude Code's pick: the
+    engineer can still work).
+  - Closing a drawing with changes not saved asks first. PDFs open in a window of the same program. sparkCAD still opens in Chrome, where the engineer is signed in.
+  - "Open as" and the settings menu that held only it are gone.
+- The program shows only pages of this PC's own editor, gives them no rights on the PC, and runs its few lines from the SR Tools folder, so an SR Tools update changes it without a download.
+- Rejected: WebView2, almost nothing to download but Edge's engine ("Never use Edge"); Qt WebEngine, about 256 MB and an older Chromium; Tauri, WebView2 on Windows; keeping Chrome.
+- What it costs: we bring in the engine's security updates, about every 8 weeks (BACKLOG). The program is not signed.
+- Tests: `tests/test_own_window.py` (its last one opens the real window in GitHub's Windows run), `tests/test_existing_drawing.py`.
+- Reopen if: Smart App Control or a virus scanner blocks the program on an engineer's PC.
