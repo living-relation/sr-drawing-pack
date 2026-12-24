@@ -13,6 +13,7 @@ from sheet2d.commands import execute
 from sheet2d.drawingfile import numbered_path
 from sheet2d import family, stampmap
 from sheet2d.model import DrawingDocument, layout_bom
+from sheet2d.partdims import next_issue
 from sheet2d.formats import template_for
 from sheet2d.scene import build_scene
 from sheet2d.viewsheet import project_display, scale_label, register_view_geometry, view_geometry
@@ -28,6 +29,9 @@ SPLIT_AT = {'anchor': 'free', 'x1': 412.0, 'ytop': 245.0, 'max_height': 60.0}
 # Accepted detail views: just above the section view, then to its left.
 DETAIL_SLOTS = ((312.0, 176.0, 78.0, 32.0), (220.0, 176.0, 78.0, 32.0))
 MODEL_CHANGED = 'the model changed since these views were drawn: click Update views'
+OLD_VIEWS = 'an older version of SR Drawing drew these views, so an overall size can be wrong: %s'
+UPDATE_THEM = 'click Update views'
+FROM_FUSION = 'click SR Drawing in Fusion, then Update views'
 ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'delete_balloon', 'accept_suggestion',
                 'reset_bom_mfr', 'check_bom_row',
                 'dismiss_suggestion', 'set_view_options',
@@ -100,6 +104,7 @@ class Session(object):
         self.model_read = folder if folder and os.path.isfile(os.path.join(folder, 'occurrences.json')) else None
         self.read_work = work if self.model_read else None
         self.bom_note = None
+        self.metal_unread = None        # why the sheet metal facts of this drawing are not the model's now (ADR-270)
         self._open_doc(doc)
         self._follow_model()
 
@@ -216,17 +221,33 @@ class Session(object):
 
     def _refresh_sheet_metal(self):
         """The sheet metal facts of the Fusion read beside this drawing, when they are this part's (ADR-158): a changed
-        model redraws the flat pattern sheet and asks again what to do about a model that fails the checks."""
+        model redraws the flat pattern sheet and asks again what to do about a model that fails the checks. A hole can move with
+        every fact the same, so a changed model is always laid flat again (ADR-269)."""
         from sheet2d.drawingfile import as_saved
-        from sheet2d.sheetmetal import data_of
+        from sheet2d.sheetmetal import data_of, needs_unfolding
+        self.metal_unread = None
         if not self.model_read or not self._own_read():
             return False
         with open(os.path.join(self.model_read, 'occurrences.json'), encoding='utf-8') as handle:
-            facts = json.load(handle).get('sheet_metal')
-        old = data_of(self.doc.get('properties'))
-        if not facts or old is None or as_saved(old['facts']) == as_saved(facts):
+            read = json.load(handle)
+        facts, old = read.get('sheet_metal'), data_of(self.doc.get('properties'))
+        if old is not None and not facts:
+            why = read.get('sheet_metal_error')
+            self.metal_unread = ('the sheet metal data in Fusion could not be read (%s)' % why if why else
+                                 'the model in Fusion is no longer one sheet metal body') + ', so the flat pattern sheet and its checks may be old'
+        same = not facts or old is None or as_saved(old['facts']) == as_saved(facts)
+        moved = bool(facts and old and self.step and self.model_changed())
+        if same and not moved and not (facts and self.step and needs_unfolding(self.doc.get('properties'))):
             return False
-        self.doc = execute(self.doc, 'sheet_metal', {'facts': facts})['document']
+        try:
+            doc = execute(self.doc, 'sheet_metal', {'facts': facts, 'step': self.step, 'unfold_again': moved})['document']
+            if same and as_saved(data_of(doc['properties']).get('unfolded')) == as_saved(old.get('unfolded')):
+                return False        # changed elsewhere, or laid flat when it was last opened
+            self.doc = doc
+        except ImportError:     # no OCP to unfold the model with
+            if same:
+                return False
+            self.doc = execute(self.doc, 'sheet_metal', {'facts': facts})['document']
         self.dirty = True
         if self.sheet_id not in [sh['id'] for sh in self.doc['sheets']]:
             self.sheet_id = self.doc['sheets'][0]['id']      # the model lost its flat pattern: its sheet went
@@ -657,10 +678,14 @@ class Session(object):
         self.geom_undo[-1] = dict(self.old_lines, **kept) or None
         return result
 
-    def _edit(self, change):
+    def _edit(self, change, drawn=True):
+        """drawn: the engineer changes the drawing, so it is on its way to its next issue and takes the current callout
+        placement (ADR-263); False for a step that only records an answer or an approval."""
         before = self.doc
         self.old_lines = {}
         doc, result = change(copy.deepcopy(before))
+        if drawn and any(el.get('type') == 'part_dims' for sheet in doc.get('sheets') or [] for el in sheet.get('elements') or []):
+            next_issue(doc['properties'])
         doc = _reanchored(doc)
         self.undo_stack.append(before)
         self.geom_undo.append(self.old_lines or None)
@@ -672,12 +697,12 @@ class Session(object):
         self.dirty = True
         return result
 
-    def _engine(self, name, args):
+    def _engine(self, name, args, drawn=True):
         def change(doc):
             out = execute(doc, name, args)
             self._sync_sections(out['document'])
             return out['document'], out['result']
-        return self._edit(change)
+        return self._edit(change, drawn)
 
     def _take_approvals(self):
         """New Rev waits for the newest rev's approval, which happens in sparkCAD: ask sparkCAD now and write each
@@ -696,7 +721,7 @@ class Session(object):
             return 'Rev %s: sparkCAD could not be asked whether it is approved (%s)' % (waiting[-1], e)
         for rev in waiting:
             if rev in dates:
-                self._engine('approve_rev', {'rev': rev, 'date': dates[rev]})
+                self._engine('approve_rev', {'rev': rev, 'date': dates[rev]}, drawn=False)
         return ''
 
     def _keeps_letter(self, letter=None):
@@ -1214,7 +1239,7 @@ class Session(object):
             return              # used as a library: nobody is signed in and nobody can be asked
         if not by:
             raise ValueError('Not saved to the vault: the drawing needs your initials. Click New rev and type them in By.')
-        self._engine('new_rev', {'by': by})
+        self._engine('new_rev', {'by': by}, drawn=False)      # a save never moves a callout unseen
 
     def _save_to_vault(self, a):
         from srdp_lifecycle import flow, package, vault_client
@@ -1269,6 +1294,10 @@ class Session(object):
         if 'drawing_source' not in wanted:
             wanted.append('drawing_source')      # ADR-112: always sent, so Open from vault can bring it back
         shop = [p for p in a.get('shop_files') or [] if p] if self._kind() == 'PRT' else []
+        try:
+            package.check_attached(shop)         # one file of a kind (ADR-261), before anything is written
+        except package.PackageError as e:
+            raise ValueError('Not saved to the vault: %s.' % e)
         wanted = [r for r in wanted if r not in package.OUTSIDE_ROLES]
         if self._kind() in ('ASY', 'SUB') and 'parts_list' not in wanted:
             wanted.append('parts_list')          # an assembly never goes without its parts list (ADR-202)
@@ -1428,7 +1457,7 @@ class Session(object):
         def change(doc):
             doc.setdefault('properties', {})['part_type'] = value
             return doc, {'part_type': value}
-        return self._edit(change)
+        return self._edit(change, drawn=False)
 
     def _set_shop_files(self, a):
         """The one question before Submit (E8a, ADR-166): the part's shop files are attached, coming later or not
@@ -1439,7 +1468,7 @@ class Session(object):
         def change(doc):
             doc.setdefault('properties', {})['shop_files'] = value
             return doc, {'shop_files': value}
-        return self._edit(change)
+        return self._edit(change, drawn=False)
 
     def _shop_files(self):
         return (self.doc.get('properties') or {}).get('shop_files') if self._kind() == 'PRT' else None
@@ -1497,7 +1526,8 @@ class Session(object):
                                                           if r not in package.OUTSIDE_ROLES + ('drawing_source', 'parts_list')],
                 'checkout': getattr(self, '_checkout', {'text': '', 'url': ''}),
                 'bought': part_numbers.counted_as_bought(self.work.get('records') or []),
-                'shop_files': {'answer': self._shop_files() or '', 'choices': [list(c) for c in package.SHOP_FILES]}
+                'shop_files': {'answer': self._shop_files() or '', 'choices': [list(c) for c in package.SHOP_FILES],
+                               'one_each': package.shop_kinds()}
                 if self._kind() == 'PRT' else None,
                 'ticked': package.default_outputs(ptype, types),
 
@@ -1594,18 +1624,29 @@ class Session(object):
             if lost:
                 out.append('%d tapped hole%s in Fusion match%s no hole read from the model: check the hole callouts'
                            % ((lost, '', 'es') if lost == 1 else (lost, 's', '')))
+        if self.metal_unread:
+            out.append(self.metal_unread)
         if self.model_changed():
             out.append(MODEL_CHANGED)
+        elif self.views_old():
+            out.append(OLD_VIEWS % (UPDATE_THEM if self.step else FROM_FUSION))
         return out
+
+    def views_old(self):
+        """The views were drawn by a version whose sizes can be wrong (ADR-264)."""
+        from sheet2d.viewsheet import outdated_views
+        return bool(outdated_views(self.doc))
 
     def part_checks(self):
         """What a part's own sheets leave open, for the Checks tab (ADR-160, ADR-221): holes with no callout, the process
-        question. They only tell: no save is stopped by them. A colon would read as a part's name in the Checks list. A
-        face with no size is in sheet_checks, with the view a click selects (ADR-234)."""
+        question, everything the sheet metal checks say (ADR-269). They only tell: a save is stopped elsewhere. A colon would
+        read as a part's name in the Checks list. A face with no size is in sheet_checks, with the view a click selects (ADR-234)."""
         from sheet2d.model import PROCESS_OPEN, process_open
         from sheet2d.partdims import warnings as part_warnings
+        from sheet2d.sheetmetal import warnings as metal_warnings
         drawing = DrawingDocument.from_dict(self.doc)
-        said = ([PROCESS_OPEN] if process_open(drawing.properties) else []) + part_warnings(drawing, faces=False)
+        said = (([PROCESS_OPEN] if process_open(drawing.properties) else []) + metal_warnings(drawing.properties) +
+                part_warnings(drawing, faces=False))
         return [t[:1].upper() + t[1:].replace(': ', '; ') for t in said]
 
     def _update_views(self):
@@ -1715,8 +1756,10 @@ class Session(object):
         scene['first_sheet'] = self.doc['sheets'][0]['id']
         scene['model'] = self.step is not None
         scene['model_changed'] = self.model_changed()
-        # the editor says a changed model in its own bar, with the button (ADR-197)
-        scene['model_checks'] = [c for c in self.model_checks() if c != MODEL_CHANGED] + self.part_checks()
+        scene['views_old'] = self.step is not None and not scene['model_changed'] and self.views_old()
+        # the editor says a changed model and old views in its own bar, with the button (ADR-197, ADR-264)
+        in_bar = (MODEL_CHANGED, OLD_VIEWS % UPDATE_THEM)
+        scene['model_checks'] = [c for c in self.model_checks() if c not in in_bar] + self.part_checks()
         from .sheetchecks import sheet_checks
         scene['sheet_checks'] = sheet_checks(self)
         scene['units'] = self.doc.get('properties', {}).get('units') or 'mm'

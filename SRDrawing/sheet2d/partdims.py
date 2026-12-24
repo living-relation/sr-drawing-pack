@@ -89,6 +89,32 @@ def _visible(line):
     return (line.get('style') or 'vis') == 'vis'
 
 
+def _joined(arcs):
+    """The arcs of a view with the pieces of one arc made one: a model can cut the round end of a slot into several faces,
+    and it is still one end (handbuilt-cad `draftcheck.slots`, ADR-263). Pieces that close a circle stay as they are."""
+    out = []
+    for a in arcs:
+        a = dict(a, a0=min(a['a0'], a['a1']), a1=max(a['a0'], a['a1']))
+        met = True
+        while met:
+            met = False
+            for b in out:
+                if math.dist(a['c'], b['c']) > SAME or abs(a['r'] - b['r']) > SAME:
+                    continue
+                for turn in (-2 * math.pi, 0.0, 2 * math.pi):
+                    lo, hi = b['a0'] + turn, b['a1'] + turn
+                    tol = 0.05 / max(a['r'], 0.05)
+                    if (abs(hi - a['a0']) < tol or abs(lo - a['a1']) < tol) and a['a1'] - a['a0'] + hi - lo < 2 * math.pi - 0.05:
+                        out = [q for q in out if q is not b]
+                        a = dict(a, a0=min(lo, a['a0']), a1=max(hi, a['a1']))
+                        met = True
+                        break
+                if met:
+                    break
+        out.append(a)
+    return out
+
+
 def _slots(arcs, segs):
     """[(slot, arcs used)]: two half circles of one radius joined by two straight lines."""
     out, used = [], set()
@@ -141,7 +167,7 @@ def face_places(doc, geom):
     return out
 
 
-def shown(geom, facts, faces=((), ())):
+def shown(geom, facts, faces=((), ()), join=True):
     """What of the part this view shows in true shape: holes (seen as a circle), slots, bosses, corner radii and the
     straight edges along the view's axes, in the view's own model units. faces: `face_places`."""
     from .anchors import snap_index
@@ -164,6 +190,7 @@ def shown(geom, facts, faces=((), ())):
         if e['style'] == 'vis' and not e.get('curved'):
             segs.append((tuple(e['a']), tuple(e['b'])))
     arcs = [ln for ln in geom.get('lines') or [] if ln.get('kind') == 'arc' and _visible(ln)]
+    arcs = _joined(arcs) if join else arcs
 
     def face(c, r):
         return next((f for f in facts['rounds'] if abs(f[2] - r) < 0.03 and math.dist(f[:2], c) < 0.05), None)
@@ -260,8 +287,19 @@ def _sheet_parts(doc, sheet):
         view = by_id.get(el.get('view'))
         place = view_place(doc, sheet, view) if view is not None else None
         if place is not None:
-            out.append((el, view, place, shown(place['geom'], el, face_places(doc, place['geom']))))
+            out.append((el, view, place, shown(place['geom'], el, face_places(doc, place['geom']), beside(doc))))
     return out
+
+
+def beside(doc):
+    """True when this drawing's own callouts stand beside its views (ADR-263). A drawing saved before that keeps them where it
+    was issued with them until its next issue (handbuilt-cad DRAWING-RULES 7a): `next_issue`."""
+    return bool(doc.properties.get('callouts_beside'))
+
+
+def next_issue(props):
+    """The drawing is being changed, so its next issue takes the current placement. props: the drawing's properties."""
+    props['callouts_beside'] = True
 
 
 def dims_sheets(doc):
@@ -479,6 +517,13 @@ def _times(rows):
     return '%dX ' % len(rows) if len(rows) > 1 else ''
 
 
+def _view_boxes(doc, sheet):
+    """The box of every drawn view of a sheet, one with no size on it included."""
+    from .anchors import view_place
+    places = [view_place(doc, sheet, e) for e in sheet.get('elements') or [] if e.get('type') == 'view']
+    return [_view_box(p) for p in places if p is not None]
+
+
 def _line_boxes(place, circles=True):
     """Thin rectangles over a view's drawn lines (long slanted ones cut up), so callout text stays off them."""
     from .anchors import snap_index, to_sheet
@@ -575,7 +620,7 @@ def blocked(doc, sheet, parts=None):
             if el['type'] == 'hole':
                 out += _leader_boxes((float(el['ax']), float(el['ay'])), (float(el['x']), float(el['y'])))
     m = FRAME_MARGIN + 1.0
-    return out, Grid(light), (m, m, width - m, height - m)
+    return out, Grid(light, _view_boxes(doc, sheet) if beside(doc) else ()), (m, m, width - m, height - m)
 
 
 _PLACED = {}
@@ -590,7 +635,7 @@ def _callouts(doc, sheet, parts):
         return {}
     holes = [(e.get('id'), e.get('x'), e.get('y'), len(e.get('extra') or ()), e.get('count')) for e in sheet['elements']
              if e.get('type') not in ('part_dims', 'part_tables', 'view')]
-    key = repr((doc.properties.get('units'), doc.draft, holes, [(el, place['cx'], place['cy'], place['s'], id(place['geom']))
+    key = repr((doc.properties.get('units'), beside(doc), doc.draft, holes, [(el, place['cx'], place['cy'], place['s'], id(place['geom']))
                                                                 for el, _v, place, _w in parts]))
     if key in _PLACED:
         return _PLACED[key]
@@ -611,12 +656,13 @@ def _callouts(doc, sheet, parts):
 
 
 # ---------------------------------------------------------------- hole tables
-def _table_specs(views, units, letter=0):
+def _table_specs(views, units, letter=0, props=None):
     """([table], columns, column pitch) for views [(view id, its facts, what it shows, geometry)]: every table with
     its rows cut up into pieces that fit, 'spots' [(column, top)] of the pieces, 'low' its bottom. A row is TAG, X LOC,
     Y LOC and SIZE, the full callout of that hole (ADR-221, handbuilt-cad DRAWING-RULES 52); 'size_w' is the width of
     that column, the same in every table so they line up. letter: how many tag letters the sheet before used."""
     from .flatsheet import ROW_H, _letter
+    from .pressin import callout
     names = {ident: n.upper() for n, ident in IDENTS.items()}
     out = []
     top, bottom = AREA[3] - 4.0, AREA[1]
@@ -634,7 +680,7 @@ def _table_specs(views, units, letter=0):
             for i, h in enumerate(hs, 1):
                 tag = '%s%d' % (t, i)
                 rows.append([tag, num(abs(h['c'][0] - x0), units), num(abs(h['c'][1] - y0), units),
-                             ' '.join(hole_note(facts['groups'][g], units))])
+                             callout(props, facts['groups'][g]) or ' '.join(hole_note(facts['groups'][g], units))])
                 tags.append((tag, h['c'], h['r']))
         t = {'view': ident, 'title': 'HOLE TABLE, %s VIEW' % names.get(ident, ''), 'cols': [], 'spots': [],
              'tags': tags, 'low': 0.0}
@@ -674,7 +720,7 @@ def _tables(doc, sheet, parts):
     """The hole tables of a sheet as `_table_specs` gives them, placed: 'at' [(x, y)] of the pieces, 'boxes'."""
     from .flatsheet import ROW_H
     out, n_cols, pitch = _table_specs([(el['view'], el, what, place['geom']) for el, _v, place, what in parts],
-                                      shown_units(doc.properties), _letters_before(doc, sheet))
+                                      shown_units(doc.properties), _letters_before(doc, sheet), doc.properties)
     x0 = AREA[2] - n_cols * pitch + 5.0
     places = {el['view']: place for el, _v, place, _w in parts}
     for t in out:
@@ -897,6 +943,7 @@ def build(doc, features, rounds, overall=False, steps=None, behind=None):
     from .anchors import view_basis
     from .model import projection_of
     from .viewsheet import projected_link, view_geometry
+    next_issue(doc.properties)
     if steps is not None:                       # where the model has a flat face along X, Y, Z (`missing_sizes`)
         doc.properties['model_steps'] = [[int(a), float(c)] for a, c in steps]
     doc.properties.pop('tilted_holes', None)
@@ -964,7 +1011,7 @@ def build(doc, features, rounds, overall=False, steps=None, behind=None):
     def lay(names, bare):
         """(scale, label, {name: frame}, biggest view on paper in mm) of these views on one sheet."""
         views = [chosen[n] for n in names]
-        _specs, n_cols, pitch = _table_specs([(c[0], c[3], c[4], c[2]) for c in views], units)
+        _specs, n_cols, pitch = _table_specs([(c[0], c[3], c[4], c[2]) for c in views], units, props=doc.properties)
         sizes = {n: (chosen[n][2]['extent'][1] - chosen[n][2]['extent'][0], chosen[n][2]['extent'][3] - chosen[n][2]['extent'][2])
                  for n in names}
         s, label, frames = _frames(sizes, projection, pitch * n_cols, bare)
@@ -1227,8 +1274,9 @@ def undrawn_radii(doc):
     rows = doc.properties.get('tilted_radii') or []
     if not rows:
         return []
+    from .sheetmetal import bend_radii
     units = shown_units(doc.properties)
-    given = []
+    given = bend_radii(doc.properties)      # the bend note and table give a bend's inside radius, the sheet the rest (ADR-269)
     for sheet in doc.sheets:
         for el in sheet.get('elements') or []:
             if el.get('type') == 'dim' and el.get('measure') == 'radius':

@@ -1,7 +1,12 @@
 # BACKLOG (append-only queue; newest at the bottom)
 
 ## Open questions
-- **V1 Delete the old branch `living-relation/project-thread-1ouldm`? (2026-12-23):** three merged PRs came from it (293, 300, 312) and nothing on it is missing from main. a) ⭐ delete it · b) keep it and add it to `keep_branches` in `repo-profile.json` · c) other.
+- **B1 SR Drawing's own window (2026-12-23):** the editor opens in Chrome today (ADR-259); Daniel wants it to be its own app that needs no browser. A trial
+  with its own window works on the work PC (`research/app-window/`). What should every engineer get?
+  - a) ⭐ Its own window, with an engine we ship (Electron): looks the same on every PC, no Chrome needed. Costs a one-time 159 MB download (358 MB on disk) per
+    PC and we must bring in its security updates, about every 8 weeks; that goes out with the normal SR Tools update.
+  - b) Its own window, with the engine built into Windows (WebView2): almost nothing to download and Microsoft updates it, but it is Edge's engine.
+  - c) Keep Chrome.
 
 ## Queue
 
@@ -333,10 +338,18 @@
 - 2026-12-23 (ADR-232, Later): flag a part counted as purchased whose hub file sits outside the hub's purchased-parts folder; and, after a look in Fusion, one that was modelled feature by feature there.
 - [closed 2026-12-23, ADR-243, except holes repeated by a pattern or a mirror] 2026-12-23 (ADR-235, Later): a through hole with a part-length marked thread gets no thread symbol, because Fusion's list does not say which side the thread starts from. Read the start side in the add-in.
 - 2026-12-23 (ADR-238): Later: on the AOI's fullest exploded sheet (35 balloons) one or two leaders still run through another balloon or cross. No two balloons touch on its 10 sheets.
-- 2026-12-23 (workstation-core refresh, template_id 1dc4dd28c050): two leftovers. (1) `.claude/rules/00-state-protocol.md` (and its Cursor copy) still says the `no-state-change` label skips `state-fresh`; no label skips it any more. The file is edited by hand here, so the refresh kept it: fix that line, keep the `docs/DECISIONS.md` path, then run `rules_sync.py`. (2) `STATE.md` Last_Cleanup still names template_id 9ea6abc3763f; correct it in the next STATE rewrite.
+- [closed 2026-12-23: the line says no label skips it; Last_Cleanup names 1dc4dd28c050] 2026-12-23 (workstation-core refresh, template_id 1dc4dd28c050): two leftovers. (1) `.claude/rules/00-state-protocol.md` (and its Cursor copy) still says the `no-state-change` label skips `state-fresh`; no label skips it any more. The file is edited by hand here, so the refresh kept it: fix that line, keep the `docs/DECISIONS.md` path, then run `rules_sync.py`. (2) `STATE.md` Last_Cleanup still names template_id 9ea6abc3763f; correct it in the next STATE rewrite.
 - 2026-12-23 (ADR-243, Later): two MATERIAL lines are tight in their box; the box is handbuilt-cad's template, so it changes there first.
 - 2026-12-23 (Later, ADR-245): a thread with an offset from its face, and a patterned or mirrored bore, have no known start side (no symbol on a part-length thread, no FAR SIDE). [closed 2026-12-23: a plain hole in line in front of a tapped one no longer gets its thread circle, in part and assembly drawings.]
 - 2026-12-23 (Next, second look in work Fusion): the names window opens too narrow (names and numbers cut off: "PRT-0", "Materi..."), the material window too. Made wider; look at it there on the next visit.
 - [closed 2026-12-23: 38 more part words, UPRIGHT among them; a leader to an inner part of an assembled view has to cross its neighbours] 2026-12-23 (Later, second look in work Fusion): balloon 4's leader ran across part 2 on the made-up test assembly; one made part (the upright) got no suggested description while the others did.
 - [built 2026-12-23, ADR-247] 2026-12-23 (Later, second look in work Fusion): in a part's angled view the hole with a cut thread has a slightly doubled outline.
 - [built 2026-12-23, ADR-247] 2026-12-23 (Next, ADR-244): the bottom view on the Dimensions sheet measures from the back edge (38.0) while the top view measures the same hole from the front edge (12.0); a machinist can misread it. Measure both from the same edge.
+- 2026-12-23 (ADR-260, Next): try in work Fusion with sparkCAD step 0293 live: a card change offered and written, Not now then a save that replaces the card, a blank that wipes nothing, and whether the F3D of an assembly with linked parts is written (if always, require it too).
+- 2026-12-23 (Next, ADR-263): draw the FH-200 and AOI parts with the new drafting checks and read every line in Checks; only made-up parts were drawn so far.
+- 2026-12-23 (Later, ADR-266): press-in parts are metric only (inch PEM sizes are not in SR Fastener's catalog), and one part number per hole size.
+- 2026-12-23 (Later, sweep of the AOI parts): the network jack (RJ45, a bought part with a broken face in its file) stops the drawing with an error when it is drawn alone; 139 other parts of the AOI and the fuel hanger draw. Found before ADR-266, in the view engine's hidden-line step.
+- 2026-12-23 (Next, ADR-268): in work Fusion, a bent part with no flat pattern gets its flat pattern sheet, and one with a flat pattern gets no "is not what the bent model gives" warning.
+- 2026-12-24 (ADR-269, seen in work Fusion on a made-up bent part and block): a bend line cut by a notch is drawn straight across the notch opening; end it at the metal. "ASTM B209" sits almost on the bottom line of the MATERIAL box. A tilted hole has no position sizes, Checks asks only for its size and angle.
+- 2026-12-24 (ADR-269): metric sheet sizes (1.0, 1.5, 2.0, 3.0 mm) are not in the size lists, so metric sheet the lists do not hold is asked about and prints as nonstandard. handbuilt-cad found no metric thickness table it could read in a standard's own text, so none is added (its rule 75); reopen with a source.
+- 2026-12-24 (ADR-271, fourth look in work Fusion, for handbuilt-cad to decide since the template is theirs): on a flat pattern with a slanted flange the 0,0 corner can lie off the metal, so a shop that zeros on the corner cuts off; a slanted flange has no angle given; bend line ends among the ordinates have no label; two ordinates of one slot get different tolerances because one is a round number (17.0 and 31.39).

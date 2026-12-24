@@ -116,6 +116,9 @@ class FakeVault(object):
         self._mine(number, 'open it again')
         return {'partNumber': number, 'itemId': number, 'change': 'already yours', 'files': files, 'handover': handover}
 
+    def card_edits(self):
+        return self._load().get('card_edits')
+
     def can_edit_descriptions(self):
         return self._load().get('edits_descriptions', True)
 

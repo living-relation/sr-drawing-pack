@@ -230,7 +230,7 @@ def build_drawing(out_dir, wait=None):
     doc = follow_titles(doc, model_titles(out_dir))
     doc = sign_drawn(doc)
     if part and occurrences.get('sheet_metal'):
-        doc = place_sheet_metal(doc, occurrences['sheet_metal'])
+        doc = place_sheet_metal(doc, occurrences['sheet_metal'], step)
     if occurrences.get('tapped_error'):
         note_problem(out_dir, 'The threads of tapped holes could not be read from Fusion (%s): check every hole callout.'
                      % occurrences['tapped_error'])
@@ -244,12 +244,15 @@ def build_drawing(out_dir, wait=None):
     return doc
 
 
-def place_sheet_metal(doc, facts):
+def place_sheet_metal(doc, facts, step=None):
     """A sheet metal part's facts: its tolerance block, MATERIAL and notes on sheet 1 and the FLAT PATTERN sheet
-    (ADR-158). The questions the model leaves open are asked in the editor."""
+    (ADR-158); step: the bent model, for a blank Fusion has no flat pattern of (ADR-268). The questions the model leaves open are asked in the editor."""
     if not any(e.get('type') == 'notes' for sh in doc['sheets'] for e in sh.get('elements') or []):
         doc = execute(doc, 'place_notes', {'sheet': doc['sheets'][0]['id'], 'x': 14.0, 'y': 62.0, 'width': 128.0})['document']
-    return execute(doc, 'sheet_metal', {'facts': facts})['document']
+    try:
+        return execute(doc, 'sheet_metal', {'facts': facts, 'step': step})['document']
+    except ImportError:     # no OCP to unfold with: Fusion's flat pattern only
+        return execute(doc, 'sheet_metal', {'facts': facts})['document']
 
 
 def is_part_drawing(rows, records=None):

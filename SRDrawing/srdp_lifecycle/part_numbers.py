@@ -14,7 +14,10 @@ from .vault_client import VaultError, VaultUnavailable
 KINDS = ('PRT', 'SUB', 'ASY', 'CBL', 'WIR')
 SOURCES = ('made', 'bought', 'customer')
 PN_RE = re.compile(r'^(PRT|SUB|ASY|CBL|WIR)-(\d{4,})$')
-SHAPE_NUMBER_RE = re.compile(r'^(?:solid|compound|compsolid|shell)(?:_\d+)?$', re.I)     # a STEP import's stand-in number; Fusion adds _1, _2 to a repeat
+# A STEP import's stand-in number: a shape word (Fusion adds _1, _2 to a repeat), or the program that wrote the file,
+# "Open CASCADE STEP translator 8.0 1" (seen live 2026-12-23, ADR-262). Its description says nothing about the part either.
+SHAPE_NUMBER_RE = re.compile(r'^(?:(?:solid|compound|compsolid|shell)(?:_\d+)?|open cascade step translator\b.*)$', re.I)
+WRITER_TEXT_RE = re.compile(r'^open cascade model$', re.I)
 FUSION_STAMP_RE = re.compile(r'^\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}-\d{3}(?:_\d+)?$')
 IMPORT_STAMP_RE = re.compile(r'^\d{4}(?:-\d{2}){5}-\d{3}_\d+$')     # one of many pieces a STEP import brought at once
 # A Fusion file / component name that carries its part number and description (ADR-090): "PRT-0012 BRACKET, MOTOR"
@@ -45,7 +48,7 @@ def kind_of_number(part_number):
 def is_blank(part_number, name):
     """No part number typed. Fusion fills one in by itself: the component name, or (new components, seen live on
     2026-11-30) a creation time stamp like 2026-11-30-08-01-52-630, with _1, _2 after it when several come at once (a STEP import). An imported STEP brings the shape word SOLID or
-    COMPOUND, or its own name with " (1)" (ADR-174). All count as blank."""
+    COMPOUND, the name of the program that wrote it, or its own name with " (1)" (ADR-174). All count as blank."""
     value = (part_number or '').strip()
     return (not value or value == (name or '').strip() or bool(FUSION_STAMP_RE.match(value))
             or bool(SHAPE_NUMBER_RE.match(value)) or re.sub(r'\s*\(\d+\)$', '', value) == (name or '').strip())
@@ -86,6 +89,8 @@ def with_name_fields(records):
     out = []
     for rec in records or []:
         rec = dict(rec)
+        if WRITER_TEXT_RE.match((rec.get('description') or '').strip()):
+            rec['description'] = ''
         parsed = None if rec.get('fastener_pn') or is_hardware(rec.get('name') or '') else parse_name(rec.get('name'))
         if parsed:
             rec['name_rev'] = parsed['rev']

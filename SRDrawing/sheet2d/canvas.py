@@ -105,6 +105,7 @@ class Sheet:
         self.items = []
         self.rects = []
         self.tables = []        # (x0, y0, x1, y1) of each ruled table: solid for a rev triangle, empty cells too
+        self.drawn = []         # (index of its first item, sheet element) in drawing order; None: what comes after them
         self.page_size = (PW, PH)
 
     def pl(self, pts, sty='thin', closed=False):

@@ -1,0 +1,179 @@
+"""The blank and bend list worked out from the bent model (ADR-268, handbuilt-cad DRAWING-RULES 81, 83, 86a)."""
+import pytest
+
+from sheet2d import sheetmetal as SM
+from sheet2d.commands import execute
+from sheet2d.model import DrawingDocument
+from vieweng.unfold import UnfoldError, unfold, unfold_step
+
+import bent_parts as B
+
+
+def _size(got):
+    pts = [p for lp in got['loops'] if lp['outer'] for e in lp['edges'] for p in (e['a'], e['b'])]
+    return sorted(max(p[k] for p in pts) - min(p[k] for p in pts) for k in (0, 1))
+
+
+def _step(tmp_path, shape, name='part.step'):
+    from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
+    out = STEPControl_Writer()
+    out.Transfer(shape, STEPControl_AsIs)
+    path = str(tmp_path / name)
+    out.Write(path)
+    return path
+
+
+def _facts(flat=None, **more):
+    return dict({'component': 'P', 'material': 'Steel', 'rule': 'Steel', 'k': B.K, 'radius': B.R, 'radii': [B.R], 'thickness': B.T, 'flat': flat}, **more)
+
+
+def _drawing(tmp_path, shape, flat=None, answers=(('cut', 'laser'),)):
+    doc = execute(None, 'add_sheet', {'id': 's1'})['document']
+    doc = execute(doc, 'set_drawing_units', {'units': 'mm', 'source': 'fusion'})['document']
+    doc = execute(doc, 'sheet_metal', {'facts': _facts(flat), 'step': _step(tmp_path, shape)})['document']
+    for key, value in answers:
+        doc = execute(doc, 'sheet_metal', {'key': key, 'value': value})['document']
+    return doc
+
+
+def test_an_l_unfolds_to_its_legs_and_one_bend_allowance():
+    got = unfold(B.strip([30, 90, 20]), B.K)
+    assert _size(got) == pytest.approx([40.0, 50.0 + B.ba(90)], abs=.01)
+    bend, = got['bends']
+    assert bend['angle'] == pytest.approx(90) and bend['r'] == pytest.approx(B.R) and got['radii'] == pytest.approx([B.R])
+
+
+def test_a_z_has_one_bend_each_way_and_a_hem_folds_flat():
+    z = unfold(B.strip([30, 90, 20, -90, 25]), B.K)
+    assert _size(z) == pytest.approx([40.0, 75.0 + 2 * B.ba(90)], abs=.01)
+    assert sorted(b['up'] for b in z['bends']) == [False, True]
+    hem = unfold(B.strip([30, 180, 12]), B.K)
+    assert _size(hem) == pytest.approx([40.0, 42.0 + B.ba(180)], abs=.01)
+
+
+def test_a_tray_keeps_its_holes_a_notched_bend_and_a_slanted_flange():
+    got = unfold(B.tray(), B.K)
+    assert sum(not lp['outer'] for lp in got['loops']) == 3
+    slanted = [b for b in got['bends'] if abs((b['p1'][0] - b['p0'][0]) * (b['p1'][1] - b['p0'][1])) > 1.0]
+    assert len(slanted) == 1 and slanted[0]['angle'] == pytest.approx(60.0)
+    assert sorted(b['up'] for b in got['bends']) == [False, True, True]
+
+
+def test_a_sharp_corner_says_why_it_cannot_be_laid_flat(tmp_path):
+    sharp = B.join(B.box(0, 0, 0, 40, 40, B.T), B.box(0, 0, 0, B.T, 40, 30))
+    with pytest.raises(UnfoldError):
+        unfold(sharp, B.K)
+    why = unfold_step(_step(tmp_path, sharp), B.K)['error']
+    doc = _drawing(tmp_path, sharp)
+    stop, = SM.release_problems(doc['properties'])
+    assert why in stop and 'Create Flat Pattern' in stop and SM.summary(doc['properties'])['no_flat'] == why
+
+
+def test_a_part_with_no_flat_pattern_gets_its_sheet_from_the_bent_model(tmp_path):
+    doc = _drawing(tmp_path, B.tray())
+    assert len(doc['sheets']) == 2 and SM.summary(doc['properties'])['flat']
+    st = SM.state(doc['properties'])
+    assert st['from_model'] and not SM.differences(st) and not any('no flat pattern' in p for p in SM.release_problems(doc['properties']))
+    assert not SM.needs_unfolding(doc['properties'])
+    assert not any('by hand' in w for w in SM.warnings(doc['properties']))
+
+
+def test_a_slanted_bend_line_is_placed_by_both_ends_but_not_on_an_older_drawing(tmp_path):
+    from sheet2d.render import render_sheets
+    from sheet2d.features import num
+    doc = DrawingDocument.from_dict(_drawing(tmp_path, B.tray()))
+    b, = [b for b in SM.state(doc.properties)['bends'] if b['skew']]
+    ends = {num(v, 'mm') for p in (b['p0'], b['p1']) for v in p}
+
+    def printed():
+        return {it[3] for it in render_sheets(doc)[1].items if it[0] == 'tx'}
+    assert ends <= printed()
+    del doc.properties[SM.KEY]['bend_ends']           # last issued before ADR-266
+    assert not ends <= printed()
+
+
+def test_each_bend_prints_its_own_radius():
+    facts = _facts({'loops': unfold(B.strip([30, 90, 20, 90, 30]), B.K)['loops'],
+                    'bends': [dict(b, r=r) for b, r in zip(unfold(B.strip([30, 90, 20, 90, 30]), B.K)['bends'], (2.0, 5.0))]}, radii=[2.0, 5.0])
+    doc = execute(None, 'add_sheet', {'id': 's1'})['document']
+    doc = execute(doc, 'set_drawing_units', {'units': 'mm', 'source': 'fusion'})['document']
+    doc = execute(doc, 'sheet_metal', {'facts': facts})['document']
+    st = SM.state(doc['properties'])
+    assert [SM.bend_radius(st, b) for b in st['bends']] == [2.0, 5.0] and not SM.mixed_radii(st)
+    assert 'INSIDE RADII PER BEND TABLE.' in str(SM.part_notes(doc['properties'])) + str(SM.flat_notes(doc['properties']))
+
+
+def test_fusions_flat_pattern_is_held_against_the_bent_model(tmp_path):
+    part = B.cut(B.strip([30, 90, 20]), B.drill(10, 20, 3, -1, 5))
+    good = unfold(part, B.K)
+    same = _drawing(tmp_path, part, {'loops': good['loops'], 'bends': good['bends']})
+    assert SM.differences(SM.state(same['properties'])) == []
+    turned = [dict(b, up=not b['up']) for b in good['bends']]           # Fusion shows the other face
+    assert SM.differences(SM.state(_drawing(tmp_path, part, {'loops': good['loops'], 'bends': turned})['properties'])) == []
+    stale = unfold(B.strip([30, 60, 25]), B.K)
+    doc = _drawing(tmp_path, part, {'loops': stale['loops'], 'bends': stale['bends']})
+    said = ' '.join(SM.warnings(doc['properties']))
+    assert 'its blank is' in said and 'cutouts' in said and '60' in said
+
+
+def test_the_sheet_says_which_side_it_shows(tmp_path):
+    from test_press_in_parts import _over
+    from sheet2d.render import render_sheets
+    part = B.cut(B.strip([30, 90, 20]), B.drill(10, 20, 3, -1, 5))
+    good = {k: unfold(part, B.K)[k] for k in ('loops', 'bends')}
+
+    def printed(flat):
+        doc = DrawingDocument.from_dict(_drawing(tmp_path, part, flat))
+        return ' '.join(' '.join(str(it[3]) for it in render_sheets(doc)[1].items if it[0] == 'tx').split())
+    for flat, says in ((None, 'SAME SIDE AS'), (good, 'SAME SIDE AS'), (_over(good), 'OPPOSITE SIDE TO')):
+        text = printed(flat)
+        assert '(%s TOP VIEW)' % says in text and 'ON THE OTHER SHEETS GOVERN' in text and 'ON SHEET 1' not in text
+
+
+def test_a_notch_in_a_bend_line_does_not_make_the_flange_short():
+    """The flange is measured where the bend line has metal: a notch across its middle is not a short flange (rule 86)."""
+    part = B.cut(B.strip([30, 90, 20]), B.box(24, 15, -5, 20, 10, 30))
+    got = unfold(part, B.K)
+    doc = execute(None, 'add_sheet', {'id': 's1'})['document']
+    doc = execute(doc, 'set_drawing_units', {'units': 'mm', 'source': 'fusion'})['document']
+    doc = execute(doc, 'sheet_metal', {'facts': _facts({'loops': got['loops'], 'bends': got['bends']})})['document']
+    assert not any('flange' in p['what'] for p in SM.state(doc['properties'])['problems'])
+
+
+def test_no_leader_runs_through_the_flat_patterns_title(tmp_path):
+    from drawing_editor.sheetchecks import drafting
+    for shape in (B.tray(), B.strip([120, 90, 20]), B.cut(B.strip([30, 90, 20]), B.drill(10, 20, 3, -1, 5))):
+        doc = DrawingDocument.from_dict(_drawing(tmp_path, shape))
+        assert not [c['text'] for c in drafting(doc) if 'printed over' in c['text'] or 'through it' in c['text']]
+
+
+def test_a_moved_hole_is_laid_flat_again_when_the_drawing_is_opened(tmp_path):
+    """Seen in work Fusion, 2026-12-24: a moved hole changes no fact, so the flat pattern sheet kept the old place (ADR-269)."""
+    import json
+    from drawing_editor.session import Session
+    from sheet2d.drawingfile import model_fingerprint, step_fingerprint
+    from srdp_lifecycle import flow
+
+    def part(x):
+        return B.cut(B.strip([60, 90, 20]), B.drill(x, 20, 3, -1, 5))
+    doc = _drawing(tmp_path, part(20), answers=(('cut', 'laser'), ('mode', 'override')))
+    old = _step(tmp_path, part(20), 'old.step')
+    folder = tmp_path / 'read'
+    folder.mkdir()
+    (folder / 'occurrences.json').write_text(json.dumps({'document': 'P', 'bodies': [], 'placements': [], 'sheet_metal': _facts()}))
+    flow.write_work(str(folder), {'records': [{'is_root': True, 'has_children': False}]})
+
+    def opened(doc, step):
+        return Session(doc, step=step, path=str(folder / 'P.json'), work=flow.load_work(str(folder)), source={
+            'step_name': 'old.step', 'step_sha256': step_fingerprint(old), 'model_sha256': model_fingerprint(old)})
+
+    def hole(doc):
+        c, = [e['c'] for lp in SM.state(doc['properties'])['flat']['loops'] if not lp['outer'] for e in lp['edges']]
+        return c
+    same = opened(doc, old)
+    assert hole(same.doc) == pytest.approx(hole(doc))
+    ses = opened(same.doc, _step(tmp_path, part(35), 'new.step'))
+    assert ses.dirty and max(abs(a - b) for a, b in zip(hole(ses.doc), hole(doc))) == pytest.approx(15, abs=.01)
+    assert 'mode' not in SM.data_of(ses.doc['properties'])['answers']         # a new model is asked about anew
+    again = opened(ses.doc, str(tmp_path / 'new.step'))
+    assert not again.dirty and hole(again.doc) == pytest.approx(hole(ses.doc))

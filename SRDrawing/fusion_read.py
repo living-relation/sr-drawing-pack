@@ -262,6 +262,15 @@ def _flat_facts(flat):
     return {'loops': loops, 'bends': bends}
 
 
+def _flat_pattern(root):
+    """The design's flat pattern or None. Once one is deleted, Fusion answers with an internal error instead of None until the
+    design is opened again (seen in work Fusion, 2026-12-24; ADR-270)."""
+    try:
+        return root.flatPattern
+    except RuntimeError:
+        return None
+
+
 def sheet_metal_facts(design):
     """What the drawing needs from a sheet metal part (ADR-158), or None when the open design is not one: a root
     component with no children and one visible body, that body sheet metal. Lengths in mm. 'flat' is None when the
@@ -278,7 +287,7 @@ def sheet_metal_facts(design):
     rule = root.activeSheetMetalRule
     t = float(rule.thickness.value)
     radii = _bend_radii(body, t)
-    flat = root.flatPattern
+    flat = _flat_pattern(root)
     return {'component': str(root.name or ''), 'material': str(body.material.name if body.material else ''),
             'rule': str(rule.name or ''), 'k': round(float(rule.kFactor), 5), 'thickness': round(t * 10.0, 5),
             'radii': radii, 'radius': radii[0] if radii else round(float(rule.bendRadius.value) * 10.0, 5),

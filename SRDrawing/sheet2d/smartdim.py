@@ -319,10 +319,29 @@ def cmd_smart_dimension(doc, args):
         orient = args.get('orient') or 'auto'
         if orient == 'auto':
             orient = forced or _auto_orient(p1, p2, at)
+    a1, a2 = (_near_end(place, a, orient, at) for a in (a1, a2))
+    p1, p2 = (A.to_sheet(place, a['u'], a['v']) for a in (a1, a2))
     el = dict(base, type='dim', measure='linear', orient=orient, anchors={'p1': a1, 'p2': a2},
               x1=round(p1[0], 4), y1=round(p1[1], 4), x2=round(p2[0], 4), y2=round(p2[1], 4),
               offset=_offset_through(orient, p1, p2, at), tol=tol, decimals=decimals)
     return _finish(doc, sheet, el, place)
+
+
+def _near_end(place, a, orient, at):
+    """An end on an edge that runs the way the extension line does starts at that edge's end nearest the dimension line, so the
+    extension line is never drawn along the edge it measures (handbuilt-cad DRAWING-RULES 62, 107; ADR-263). at: a sheet point on
+    the dimension line. A dimension line that stands beside the edge itself leaves the end where it is."""
+    if a.get('kind') != 'edge' or orient not in ('h', 'v') or not a.get('a') or a.get('lost'):
+        return a
+    k = 0 if orient == 'h' else 1
+    if abs(a['a'][k] - a['b'][k]) > 1e-3 or abs(a['a'][1 - k] - a['b'][1 - k]) < 1e-6:
+        return a
+    line = A.to_model(place, *at)[1 - k]
+    lo, hi = sorted((a['a'], a['b']), key=lambda p: p[1 - k])
+    if lo[1 - k] < line < hi[1 - k]:
+        return a
+    end = lo if line <= lo[1 - k] else hi
+    return dict(a, **_vertex(end[0], end[1], a))
 
 
 def _edge_length(idx, h):
@@ -562,6 +581,13 @@ def cmd_move_annotation(doc, args):
     elif el.get('measure') in ('diameter', 'radius', 'chamfer'):
         el['tx'], el['ty'] = round(x, 4), round(y, 4)
     else:
+        place, ends = _place_of(doc, el), el.get('anchors') or {}
+        if place is not None and A._same(el.get('bind'), place):
+            for key in ('p1', 'p2'):
+                a = _near_end(place, ends[key], el.get('orient'), (x, y)) if ends.get(key) else None
+                if a is not None and a is not ends[key]:
+                    ends[key] = a
+                    el['x' + key[1]], el['y' + key[1]] = (round(c, 4) for c in A.to_sheet(place, a['u'], a['v']))
         p1 = (float(el['x1']), float(el['y1']))
         p2 = (float(el['x2']), float(el['y2']))
         el['offset'] = _offset_through(el.get('orient') or 'aligned', p1, p2, (x, y))

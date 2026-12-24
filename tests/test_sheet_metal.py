@@ -52,6 +52,15 @@ def test_bend_allowance_and_deduction():
 def test_thickness_finds_the_gauge_and_never_guesses_between_two():
     assert [r['name'] for r in G.match_gauge('steel_hr', .0598 * IN)] == ['16 GA']
     assert G.match_gauge('steel_hr', 1.70) == []
+    assert G.match_gauge('aluminum', 1.5) == []             # .063 +-.0035 is 1.51 to 1.69: it would not hold the model (ADR-269)
+    assert [r['name'] for r in G.match_gauge('aluminum', 1.6)] == ['.063']
+    assert not G.match_gauge('steel_hr', 2.5) and not G.match_gauge('steel_hr', 3.2)      # as handbuilt-cad (template 623401b2a381)
+    assert not G.match_gauge('steel_cr', .8) and not G.match_gauge('galv', .8)
+    assert [G.match_gauge('aluminum', t)[0]['name'] for t in (1.0, 2.0)] == ['.040', '.080']
+    for m in G.MATERIALS:
+        for r in G.gauges(m):
+            for t in (r['t_mm'] - r['tol'] * IN, r['t_mm'] + r['tol'] * IN):
+                assert r['name'] in [x['name'] for x in G.match_gauge(m, t)]
     assert G.material_from_name('Steel, Galvanized', '') == 'galv'
     assert G.material_from_name('Mystery metal', '') is None
     # Fusion's default rule is named for steel whatever the part is (seen in work Fusion, 2026-12-23; ADR-243)
@@ -268,7 +277,7 @@ def test_a_hole_note_near_the_end_leaves_through_that_end_and_not_through_the_si
     corners = [[0, 0], [104.8, 0], [104.8, 15], [0, 15]]
     st = {'blank': {'w': 104.8, 'h': 15.0, 'outer': [line(a, b) for a, b in zip(corners, corners[1:] + corners[:1])],
                     'openings': [], 'cutouts': [[{'kind': 'circle', 'c': c, 'r': 3.25}] for c in ([10, 7.5], [94.8, 7.5])], 'slots': [],
-                    'holes': [{'c': (10, 7.5), 'd': 6.5}, {'c': (94.8, 7.5), 'd': 6.5}]}, 'bends': [], 'units': 'mm'}
+                    'holes': [{'c': (10, 7.5), 'd': 6.5}, {'c': (94.8, 7.5), 'd': 6.5}]}, 'bends': [], 'hardware': [], 'units': 'mm'}
     place = {'s': 1.5, 'cx': 140.0, 'cy': 155.5, 'uc': 52.4, 'vc': 7.5}
     x0, x1, y0, y1 = 61.4, 218.6, 144.25, 166.75
     rows = [(x0, y0 - 25.0, x1, y0), (x0, y1, x1, y1 + 30.0)]       # the sizes below, the title and the bend's size above
@@ -347,6 +356,32 @@ def test_an_arc_keeps_its_way_round(a0, a1):
                                                   pytest.approx(math.sin(want), abs=1e-6))
 
 
+def test_a_deleted_flat_pattern_reads_as_none():
+    """Fusion raises instead of answering None after a delete (seen in work Fusion, 2026-12-24)."""
+    import fusion_read as F
+
+    class Root:
+        @property
+        def flatPattern(self):
+            raise RuntimeError('2 : InternalValidationError : res')
+    assert F._flat_pattern(Root()) is None and F._flat_pattern(NS(flatPattern='x')) == 'x'
+
+
+def test_a_failed_sheet_metal_read_is_said_and_stops_the_save(tmp_path):
+    ses = _beside(tmp_path, drawing(), facts())
+    assert ses.metal_unread is None
+    path = os.path.join(ses.model_read, 'occurrences.json')
+    with open(path, encoding='utf-8') as handle:
+        read = json.load(handle)
+    for error, says in (('RuntimeError: x', 'could not be read (RuntimeError: x)'), (None, 'no longer one sheet metal body')):
+        with open(path, 'w', encoding='utf-8') as handle:
+            json.dump(dict(read, sheet_metal=None, sheet_metal_error=error), handle)
+        again = _session(ses.doc, path=ses.path, work=ses.work)
+        assert any(says in c for c in again.scene()['model_checks'])
+        with pytest.raises(ValueError, match='flat pattern sheet and its checks may be old'):
+            again.command('save_to_vault', {'wanted': ['drawing_pdf']})
+
+
 def test_bend_radius_comes_from_the_folded_body_not_holes():
     import fusion_read as F
     # two bends of R 0.1 at 0.15 thick, one hole on another axis
@@ -394,6 +429,30 @@ def test_a_failing_model_never_goes_to_the_vault(tmp_path, mode):
     ses = _beside(tmp_path, drawing(reliefs=False, answers={'cut': 'laser', 'mode': mode}), facts(reliefs=False))
     with pytest.raises(ValueError, match='Not saved to the vault: the model fails'):
         ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
+
+
+def test_a_thickness_beside_a_stock_size_is_asked_never_printed_as_that_size():
+    st = _state('mm', material='Aluminum 5052-H32', thickness=1.5)
+    assert st['open'] == 'gauge' and st['row'] is None
+    assert '.063 (1.6' in next(q for q in st['questions'] if q['key'] == 'gauge')['text'] and '.050 (1.27' in str(st['questions'])
+    st = _state('mm', {'cut': 'laser', 'gauge': SM.NONSTANDARD}, material='Aluminum 5052-H32', thickness=1.5)
+    assert G.material_line(st['row'], 'mm').startswith('(1.50) AL 5052-H32')
+
+
+def test_checks_shows_what_the_sheet_metal_checks_say(tmp_path):
+    bad = _beside(tmp_path, drawing(reliefs=False), facts(reliefs=False)).part_checks()
+    assert any('relief' in c.lower() and c.startswith('Sheet metal; ') for c in bad)
+    (tmp_path / 'good').mkdir()
+    assert not any(c.startswith('Sheet metal') for c in _beside(tmp_path / 'good', drawing(), facts()).part_checks())
+
+
+def test_a_bends_radius_is_not_asked_for_again():
+    from sheet2d.partdims import undrawn_radii
+    doc = drawing()
+    doc['properties']['tilted_radii'] = [[R, True, 1], [R + T, False, 1], [9.0, False, 2]]
+    assert undrawn_radii(DrawingDocument.from_dict(doc)) == [(9.0, False, 2)]       # a corner that is no bend stays
+    doc['properties'].pop(SM.KEY)
+    assert len(undrawn_radii(DrawingDocument.from_dict(doc))) == 3
 
 
 def test_editor_leaves_other_drawings_alone():

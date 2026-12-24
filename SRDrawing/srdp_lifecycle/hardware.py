@@ -36,6 +36,16 @@ def typed_fastener(number, desc, maker_number):
     return bool(FASTENER.search(kind)) and not (maker_number or '').strip() and not SMART.match((number or '').strip())
 
 
+def other_finish(number, desc, maker_number):
+    """The finish code of an SR Fastener screw, nut or washer that is not stainless, else ''. Stainless is the default for every
+    fastener (handbuilt-cad DRAWING-RULES 104, Daniel 2026-12-23). A maker's part and a PEM part keep their own."""
+    number = (number or '').strip()
+    finish = re.search(' (%s)$' % _FINISH, number)
+    if not finish or not SMART.match(number) or not FASTENER.search((desc or '').split(',')[0]) or (maker_number or '').strip():
+        return ''
+    return '' if finish.group(1).startswith('18-8 SS') else finish.group(1)
+
+
 def read_name(name):
     """{'number', 'desc', 'mat'} from a hardware name, or None when it does not start with a type code."""
     number = re.sub(r'\s*\(\d+\)$', '', (name or '').strip())       # Fusion's own " (1)" on a second one of the name

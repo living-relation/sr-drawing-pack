@@ -587,6 +587,9 @@ function badge(name, n) {
   b.textContent = n > 99 ? '99+' : n;
 }
 
+// Update views is offered: the model changed, or an older version drew the views (ADR-264).
+function toUpdate() { return !!(scene.model_changed || scene.views_old); }
+
 function sidebar() {
   $('delete-view').disabled = !(picks.length || singlePick());
   var picked = ['view-tools', 'dim-tools', 'note-tools', 'weld-tools', 'rev-mark-tools', 'many-tools'].some(function (id) { return !$(id).hidden; });
@@ -596,12 +599,12 @@ function sidebar() {
   var sugs = (scene.suggestions || []).length;
   $('sugs-box').hidden = !sugs;
   var n = ['checks', 'rev-missing', 'layout-problems'].reduce(function (sum, id) { return sum + $(id).children.length; }, sugs) +
-    (scene.model_changed ? 1 : 0);
+    (toUpdate() ? 1 : 0);
   $('checks-none').hidden = n > 0;
   badge('checks', n);
   badge('bom', (scene.bom_review || []).length);
-  if (scene.model_changed && !side.model) showTab('checks', true);
-  side.model = !!scene.model_changed;
+  if (toUpdate() && !side.model) showTab('checks', true);
+  side.model = toUpdate();
 }
 
 Array.prototype.forEach.call(document.querySelectorAll('[data-tab]'), function (b) {
@@ -1675,10 +1678,25 @@ function vaultAttach() {
   $('vault-attach-msg').textContent = '';
 }
 
+// The vault keeps one file of a kind (ADR-261): a second one takes the first one's place, and the line under the list says so.
+function attachOne(path) {
+  var one = scene.vault.shop_files.one_each, name = path.split(/[\\/]/).pop();
+  function ext(p) { return (/\.[^.\\/]*$/.exec(p) || [''])[0].toLowerCase(); }
+  function kind(p) { return one.kinds[ext(p)] || ext(p); }
+  if (one.sent.indexOf(ext(path)) >= 0) {
+    return {added: false, text: name + ' was not added: Save to vault sends the drawing and the model by itself.'};
+  }
+  var old = attached.filter(function (p) { return p !== path && kind(p) === kind(path); })[0];
+  attached = attached.filter(function (p) { return p !== path && p !== old; }).concat([path]);
+  return {added: true, text: old ? name + ' replaces ' + old.split(/[\\/]/).pop() + '. The vault keeps one file of a kind.' : ''};
+}
+
 $('vault-add-file').addEventListener('click', function () {
   browse('shop_file', function (path) {
-    if (attached.indexOf(path) < 0) attached.push(path);
+    var said = attachOne(path);
     vaultAttach();
+    $('vault-attach-msg').textContent = said.text;
+    if (!said.added) return;
     if (scene.vault.shop_files.answer === 'attached') vaultShop(); else shopAnswer('attached');
   });
 });
@@ -1872,12 +1890,14 @@ function sheetMetal() {
         return '<option value="' + esc(c[0]) + '"' + (c[0] === q.answer ? ' selected' : '') + '>' + esc(c[1]) + '</option>';
       }).join('') + '</select></label>';
   }).join('');
+  $('sm-hardware').innerHTML = s.hardware.map(smHardware).join('');
   $('sm-accepted').innerHTML = s.accepted.map(function (a, i) {
     return '<li' + (a.lost ? ' class="lost"' : '') + ' title="' + esc(a.reason) + '">' + (a.lost ? 'No longer matches the model: ' : '') +
       esc(a.text) + ' <button type="button" data-sm-back="' + i + '">Take back</button></li>';
   }).join('');
   $('sm-problems').innerHTML = smProblems(s.problems) +
-    (s.flat ? '' : '<li>No flat pattern in the model. In Fusion choose Create Flat Pattern, save, and click SR Drawing again.</li>');
+    (s.flat ? '' : '<li>' + (s.no_flat ? 'The bent model cannot be laid flat: ' + esc(s.no_flat) + '.' : 'No flat pattern in the model.') +
+      ' In Fusion choose Create Flat Pattern, save, and click SR Drawing again.</li>');
   $('sm-ask').hidden = !s.open;
   if (!$('sm-notes').contains(document.activeElement)) smNotes(s.notes);
   var mark = scene.file.path + '|' + s.open + '|' + s.problems.join('|');
@@ -1886,6 +1906,23 @@ function sheetMetal() {
     smAsk();
   }
 }
+
+// A press-in part (clinch nut, stud, standoff) for a hole size it is made for: its number prints on the drawing (ADR-266).
+function smHardware(h, i) {
+  var name = h.d === null ? h.pn + ': no hole of its size in the model' :
+    'Press-in part, ' + h.size + ' holes (' + h.count + ')';
+  return '<label>' + esc(name) + ' <select data-smh="' + i + '"><option value="">None</option>' + h.options.map(function (o) {
+    return '<option value="' + esc(o[0]) + '"' + (o[0] === h.pn ? ' selected' : '') + '>' + esc(o[0] + '  ' + o[1]) + '</option>';
+  }).join('') + '</select></label>' + (h.pn && h.d !== null ? '<label title="As the flat pattern shows it">Pressed into <select data-smhs="' + i +
+    '">' + (h.side ? '' : '<option value="" selected>Not answered</option>') + [['NEAR', 'Near face'], ['FAR', 'Far face']].map(function (c) {
+      return '<option value="' + c[0] + '"' + (c[0] === h.side ? ' selected' : '') + '>' + c[1] + '</option>';
+    }).join('') + '</select></label>' : '');
+}
+$('sm-hardware').addEventListener('change', function (e) {
+  var side = e.target.getAttribute('data-smhs'), h = scene.sheet_metal.hardware[side || e.target.getAttribute('data-smh')];
+  e.target.blur();
+  run('sheet_metal', {hardware: {d: h.d, was: h.pn, pn: side ? h.pn : e.target.value, side: side ? e.target.value : h.side || (h.pn ? '' : 'NEAR')}});
+});
 
 // A hole, flange or relief limit can be accepted as designed, one at a time, with initials (ADR-255).
 function smProblems(list) {
@@ -2358,7 +2395,9 @@ function dimPanel() {
     ? 'Not read from the model' : (u === 'in' ? 'Inches' : 'Millimeters');
   $('smart-dim').classList.toggle('on', !!sd);
   var mc = $('model-changed');
-  mc.hidden = !scene.model_changed;
+  mc.hidden = !toUpdate();
+  $('update-why').textContent = scene.model_changed ? 'The model changed'
+    : 'Drawn by an older version: an overall size can be wrong';
   var dim = (scene.dimensions || []).filter(function (d) { return d.id === selDim; })[0];
   var hole = (scene.callouts || []).filter(function (d) { return d.id === selDim; })[0];
   if (!dim && !hole) { selDim = null; $('dim-tools').hidden = true; return; }
@@ -2650,7 +2689,7 @@ function dimArcEnds(dim) {
 
 $('smart-dim').addEventListener('click', function () { if (sd) { sdStop(); say(''); } else sdStart(); });
 $('update-views').addEventListener('click', function () {
-  say('Drawing the views again from the changed model…');
+  say('Drawing the views again from the model…');
   run('update_views', {}, function (r) {
     if (r && r.started) { say('Drawing every view again from the model. You can look around meanwhile.'); return; }
     viewsUpdated(r);

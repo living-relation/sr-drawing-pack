@@ -1,13 +1,19 @@
 {
-  "template_id": "4400b5550496",
-  "matched": "2026-12-23",
+  "template_id": "623401b2a381",
+  "matched": "2026-12-24",
   "copy": "SRDrawing",
   "kept_differences": [
+    "Rule 109 (ADR-263, ADR-234): Checks has no switch to accept one drafting line or one other fastener finish as it is; the lines never stop a save",
+    "Rule 63 (ADR-263): a note about a floor is not tested, because a drawing file keeps the lines of a view and not the depth of its faces",
     "Not copied yet (BACKLOG.md): a per-project naming word list and sizes_ok list",
     "handbuilt-cad options that are off by default there are not copied: assembly size views on the parts-list sheet",
-    "Rule 19 (ADR-233): SR Drawing writes no edge note itself and prints an engineer's note word for word, so no note is trimmed or listed",
+    "Rule 19 (ADR-233): SR Drawing writes no edge note itself and prints an engineer's note word for word, on parts, assemblies and weldments, so no note is trimmed or listed",
     "Rule 43 (ADR-233): no separate personal-project mark; a name in the Customer field takes the Spark logo off every sheet",
     "Rule 75 (ADR-239): a bar's width is always read from the flat pattern; SR Drawing does not ask for a bar wider than its blank",
-    "Rule 43 (ADR-194): a MATERIAL that would print under 1.75 mm on two lines leaves off its bracketed part"
+    "Rule 43 (ADR-194): a MATERIAL that would print under 1.75 mm on two lines leaves off its bracketed part",
+    "Rule 86b (ADR-266): press-in parts are picked from SR Fastener's PEM numbers instead of typed in, so metric only, and one part number per hole size; the table's DESCRIPTION leaves off the metal, which the part number gives",
+    "Rule 54 (ADR-160): the count goes first, '2X R5.0 INSIDE', as on every other callout here",
+    "Rule 86a (ADR-268): no DXF is made from the unfolded blank; the cut file is only Fusion's own export",
+  "Rule 80 (ADR-271): the flat sheet also says when it shows the opposite side to the top view, because Fusion's own flat pattern can; its note sends the shop to the other sheets, because the formed sizes are on the Dimensions sheet"
   ]
 }
