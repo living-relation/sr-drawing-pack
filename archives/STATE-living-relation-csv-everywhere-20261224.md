@@ -5,8 +5,8 @@ Last_Verified_SHA: 4426eb4
 Updated: 2026-12-24 -- Claude Code
 
 ## Current Goal
-- Objective: the BOM's CSV shows part numbers exactly as typed in Google Sheets, LibreOffice and Excel (ADR-290).
-- Spec_Ref: docs/DECISIONS.md ADR-290
+- Objective: the BOM's CSV shows part numbers exactly as typed in Google Sheets, LibreOffice and Excel (ADR-291).
+- Spec_Ref: docs/DECISIONS.md ADR-291
 
 ## Active Blocker
 - Status: NONE
@@ -17,4 +17,4 @@ Updated: 2026-12-24 -- Claude Code
 
 ## Pointers
 - Backlog: BACKLOG.md
-- Latest_ADR: ADR-290
+- Latest_ADR: ADR-291
