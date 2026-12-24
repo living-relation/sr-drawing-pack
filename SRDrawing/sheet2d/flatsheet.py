@@ -280,9 +280,9 @@ def _radius_notes(st):
             p = (e['c'][0] + e['r'] * math.cos(mid), e['c'][1] + e['r'] * math.sin(mid))
             outside = not cutout and SM._inside(st['blank']['poly'], (e['c'][0], e['c'][1])) and SM._inside(
                 st['blank']['poly'], (e['c'][0] + 0.9 * (p[0] - e['c'][0]), e['c'][1] + 0.9 * (p[1] - e['c'][1])))
-            found.setdefault((not outside, round(e['r'], 2)), []).append(p)
-    return [('%sR%s %s' % ('%dX ' % len(ps) if len(ps) > 1 else '', num(r, st['units']),
-                           'INSIDE' if inside else 'OUTSIDE'), ps) for (inside, r), ps in sorted(found.items())]
+            found.setdefault((not outside, round(e['r'], 2)), []).append((p, e['r']))
+    return [('%sR%s %s' % ('%dX ' % len(ps) if len(ps) > 1 else '', num(ps[0][1], st['units']),
+                           'INSIDE' if inside else 'OUTSIDE'), [p for p, _r in ps]) for (inside, _key), ps in sorted(found.items())]
 
 
 def _callouts(st, place, occupied, bounds, apart=True):

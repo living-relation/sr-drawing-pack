@@ -525,3 +525,15 @@ def test_a_slots_note_gives_its_walls_and_a_flat_that_meets_a_round_has_a_size()
     geom = {'extent': (0.0, 120.0, 0.0, 24.0)}
     seg, sides = [((51.0, 0.0), (51.0, 24.0))], ([51.0], [])
     assert P._edge_positions(geom, seg, [], sides) == ([], []) and P._edge_positions(geom, seg, [], sides, ([51.0], [])) == ([(51.0, 24.0)], [])
+
+
+def test_a_size_is_rounded_once_and_a_half_goes_up():
+    """handbuilt-cad DRAWING-RULES 50a (template a090e62fb127, ADR-282): the same half never went the same way twice."""
+    from sheet2d.annotate import dim_text
+    from sheet2d.features import num
+    from sheet2d.units import from_mm, shown_units
+    mm, inch = shown_units({'units': 'mm'}), shown_units({'units': 'in'})
+    assert [num(v, mm) for v in (50.15, 15.05, 12.25, 54.95, 57.75, 143.047)] == ['50.2', '15.1', '12.3', '55.0', '57.8', '143.0']
+    assert [num(v * 25.4, inch) for v in (6.775, .125, .375, 1.005)] == ['6.78', '.13', '.38', '1.01']
+    assert num(6.77499997 * 25.4, inch) == '6.78' and num(6.774 * 25.4, inch) == '6.77'         # a CAD kernel's 6.775
+    assert dim_text(from_mm(50.15, 'mm'), None, decimals=1) == '50.2'           # a dimension added by hand prints as the drawing's own

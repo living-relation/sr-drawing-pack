@@ -10,6 +10,7 @@ A dimension can also show an alternate unit, ISO style: the primary value then t
 `25.4 [1.000]`. Plain Python.
 """
 import re
+from decimal import ROUND_HALF_UP, Decimal
 
 MM_PER = {'mm': 1.0, 'cm': 10.0, 'm': 1000.0, 'in': 25.4, 'ft': 304.8}
 DRAWING_UNITS = ('mm', 'in')
@@ -97,7 +98,14 @@ def mm_places(units):
 
 
 def from_mm(value_mm, units):
-    return float(value_mm) / MM_PER[units_of(units)]
+    """A model length in the drawing's units, the CAD kernel's noise under 0.00001 mm cleaned off (handbuilt-cad DRAWING-RULES 50a)."""
+    return round(float(value_mm), 5) / MM_PER[units_of(units)]
+
+
+def places_text(value, places):
+    """`value` with that many decimals, rounded once, a half going up: 6.775 is 6.78 and 12.25 is 12.3. Give it the model's own value,
+    never one rounded before: 143.047 is 143.0, but by way of 143.05 it would print 143.1 (rule 50a, ADR-282)."""
+    return str(Decimal(repr(round(float(value), 7))).quantize(Decimal(1).scaleb(-int(places)), ROUND_HALF_UP))
 
 
 _SI = re.compile(r"SI_UNIT\s*\(\s*(?:\.(\w+)\.|\$)\s*,\s*\.METRE\.\s*\)", re.I)
@@ -151,7 +159,7 @@ def alt_text(value_mm, alt_units, decimals=None):
     """'[1.000]': the alternate value in brackets (ISO 129-1)."""
     u = units_of(alt_units)
     d = ALT_DECIMALS[u] if decimals is None else int(decimals)
-    text = '%.*f' % (d, from_mm(value_mm, u))
+    text = places_text(from_mm(value_mm, u), d)
     if u == 'in' and text.startswith('0.'):
         text = text[1:]   # inch values drop the leading zero (ASME), as primary inch values do
     return '[%s]' % text

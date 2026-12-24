@@ -21,9 +21,8 @@ owner's template of 2026-12-21). Every number here is handbuilt-cad's; where eac
 Plain Python; lengths are model millimetres unless a name ends in _in.
 """
 import math
-from decimal import ROUND_HALF_UP, Decimal
 
-from .units import units_of
+from .units import places_text, units_of
 
 IN = 25.4
 HR = [('16 GA', .0598, .0045), ('14 GA', .0747, .005), ('12 GA', .1046, .006), ('11 GA', .1196, .006),
@@ -163,14 +162,14 @@ def bar_row(material, t_mm, width_mm, along='x'):
 def bar_size(t_mm, width_mm, units):
     """'3.00 x 15.00' (mm) or '.125 x 1.500' (inch): thickness x width."""
     def v(x):
-        return '%.2f' % x if units_of(units) == 'mm' else tol_text(round(x / IN, 3), 'in')
+        return places_text(x, 2) if units_of(units) == 'mm' else tol_text(float(places_text(x / IN, 3)), 'in')
     return '%s x %s' % (v(t_mm), v(width_mm))
 
 
 def tol_text(v_in, units):
     """A tolerance or thickness given in inches, printed in the drawing's units."""
     if units_of(units) == 'mm':
-        return '%.2f' % (v_in * IN)
+        return places_text(v_in * IN, 2)
     s = ('%.4f' % v_in).rstrip('0')
     if len(s.split('.')[1]) < 3:
         s = '%.3f' % v_in
@@ -179,8 +178,8 @@ def tol_text(v_in, units):
 
 def _thickness(r, units):
     if units_of(units) == 'mm':
-        return '%.2f' % r['t_mm']
-    return tol_text(float(Decimal(str(r['t'])).quantize(Decimal('.001'), ROUND_HALF_UP)), 'in')
+        return places_text(r['t_mm'], 2)
+    return tol_text(float(places_text(r['t'], 3)), 'in')
 
 
 def material_line(r, units, override=False):
@@ -192,12 +191,12 @@ def material_line(r, units, override=False):
         head = '%s %s' % (bar_size(r['t_mm'], r['width_mm'], units), m['name'])
         return head + ' FLAT BAR' if override else head + '\nFLAT BAR' + (', ' + r['spec'] if r['spec'] else '')
     if r.get('nonstandard'):
-        t = '%.2f' % r['t_mm'] if units_of(units) == 'mm' else tol_text(round(r['t'], 4), 'in')
+        t = places_text(r['t_mm'], 2) if units_of(units) == 'mm' else tol_text(float(places_text(r['t'], 4)), 'in')
         if override:
             return '(%s) %s, AS MODELED' % (t, m['name'])
         return '(%s) %s%s\n%s' % (t, m['name'], ', NONSTANDARD' if m['table'] else '', m['spec'])
     if m['table'] is ALUMINUM:
-        t = '%.2f' % r['t_mm'] if units_of(units) == 'mm' else r['name']
+        t = places_text(r['t_mm'], 2) if units_of(units) == 'mm' else r['name']
         return '%s %s' % (m['name'], t) if override else \
             '%s %s \u00b1%s\n%s' % (m['name'], t, tol_text(r['tol'], units), m['spec'])
     if override:

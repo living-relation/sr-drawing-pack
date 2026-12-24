@@ -52,6 +52,21 @@ def test_an_older_drawing_offers_update_views_and_gets_its_true_size(tmp_path):
     assert not ted._editor(first, work).scene()['views_old']
 
 
+def test_a_drawing_with_the_old_hole_callouts_offers_it_too(tmp_path):
+    """Tenth look in work Fusion, 2026-12-24: a 90 degree sink kept its X 9 and nothing offered the update (ADR-280)."""
+    first, work = ted._click(tmp_path, 'one')
+    with open(first['drawing'], encoding='utf-8') as f:
+        data = json.load(f)
+    for view in data['views'].values():
+        view['rules'] = 1
+    with open(first['drawing'], 'w', encoding='utf-8') as f:
+        json.dump(data, f)
+    ses = ted._editor(first, work)
+    assert ses.scene()['views_old']
+    ses.command('update_views')
+    assert not ses.scene()['views_old']
+
+
 def test_without_its_model_the_checks_say_where_to_get_it(tmp_path):
     from drawing_editor import docio
     from drawing_editor.session import Session

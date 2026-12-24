@@ -2377,7 +2377,7 @@ function dimPanel() {
   var mc = $('model-changed');
   mc.hidden = !toUpdate();
   $('update-why').textContent = scene.model_changed ? 'The model changed'
-    : 'Drawn by an older version: an overall size can be wrong';
+    : 'Drawn by an older version: an overall size or a hole callout can be wrong';
   var dim = (scene.dimensions || []).filter(function (d) { return d.id === selDim; })[0];
   var hole = (scene.callouts || []).filter(function (d) { return d.id === selDim; })[0];
   if (!dim && !hole) { selDim = null; $('dim-tools').hidden = true; return; }

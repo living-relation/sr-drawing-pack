@@ -29,7 +29,7 @@ SPLIT_AT = {'anchor': 'free', 'x1': 412.0, 'ytop': 245.0, 'max_height': 60.0}
 # Accepted detail views: just above the section view, then to its left.
 DETAIL_SLOTS = ((312.0, 176.0, 78.0, 32.0), (220.0, 176.0, 78.0, 32.0))
 MODEL_CHANGED = 'the model changed since these views were drawn: click Update views'
-OLD_VIEWS = 'an older version of SR Drawing drew these views, so an overall size can be wrong: %s'
+OLD_VIEWS = 'an older version of SR Drawing drew these views, so an overall size or a hole callout can be wrong: %s'
 UPDATE_THEM = 'click Update views'
 FROM_FUSION = 'click SR Drawing in Fusion, then Update views'
 ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'delete_balloon', 'accept_suggestion',

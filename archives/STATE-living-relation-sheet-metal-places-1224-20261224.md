@@ -5,7 +5,7 @@ Last_Verified_SHA: 45aadc3
 Updated: 2026-12-24 -- Claude Code
 
 ## Current Goal
-- Objective: sheet metal prints 2 decimals in inches and 1 in mm, one more on tight holes and in the bend table, as handbuilt-cad e43f2790d8b6 (ADR-282).
+- Objective: sheet metal prints 2 decimals in inches and 1 in mm, one more on tight holes and in the bend table, as handbuilt-cad a090e62fb127 (ADR-282).
 - Spec_Ref: docs/DECISIONS.md ADR-282
 
 ## Active Blocker
