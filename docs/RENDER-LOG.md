@@ -11,6 +11,7 @@ Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`
 - Folder: `2026-12-24-typed-decimals/`: `before-after.png` (a made-up 100 x 60 plate, typed decimals given by hand).
 - `tolerance-box-dimensions.png`: a tolerance and words typed on a slot, a hole table size, a location and a boss, in the editor.
 - Result: 2.150 prints as typed (it was 2.2), 30.25 and 12.50 too, a tapped hole prints its thread only. Checks lists 2.150: no tolerance row. Cloud, not tried in Fusion.
+- `as-typed-in-fusion.png`: a made-up plate drawn from the 17 sizes work Fusion gave for it (two through holes of one size typed 5.00 and 5.0). Each prints as typed. Drawn in the cloud.
 
 ## 2026-12-24 · ADR-273 · the flat pattern sheet's words
 - Folder: `2026-12-24-flat-pattern-words/`: `same-side.png`, `opposite-side.png` (the made-up tray of ADR-268, and the same blank seen from its other face).

@@ -9,7 +9,7 @@ and the size is called '<item>|<kind>|<numbers>'. While an item is drawn it note
 """
 from .annotate import TEXT_FIELDS, dim_text, tol_phrase
 from .features import num
-from .units import from_mm, printed
+from .units import degrees_text, from_mm, printed
 
 NEAR = 0.05             # model units: the size is the same one after a small model change
 
@@ -28,9 +28,9 @@ def tol_of(own, part='size'):
     return (own or {}).get('tol') if part == 'size' else ((own or {}).get('tols') or {}).get(part)
 
 
-def sized(own, part, value_mm, units, props=None, prefix='', decimals=None, kind=None):
+def sized(own, part, value_mm, units, props=None, prefix='', decimals=None, kind=None, where=None):
     """A length as printed, with the tolerance the engineer typed on it, on one line."""
-    text = num(value_mm, units, decimals, kind)
+    text = num(value_mm, units, decimals, kind, where)
     tol = tol_of(own, part)
     if not tol:
         printed(text, units)
@@ -41,7 +41,7 @@ def sized(own, part, value_mm, units, props=None, prefix='', decimals=None, kind
 def angled(own, part, degrees):
     """An angle as printed ('90°') with its own tolerance."""
     from .render import _with_degrees
-    text = '%g' % degrees
+    text = degrees_text(degrees)
     tol = tol_of(own, part)
     return _with_degrees(dim_text(text, tol)).replace('\n', ' / ') if tol else text + '\u00b0'
 

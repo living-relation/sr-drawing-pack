@@ -21,7 +21,7 @@ from .canvas import DIM_GAP
 from .features import DIA, num
 from .font import text_width_mm
 from . import ownsize
-from .units import tight
+from .units import bent, degrees_text, tight
 
 SHEET = 'flat'
 VIEW = 'v_flat'
@@ -197,7 +197,7 @@ def slant_lines(st):
     for b in st['bends']:
         if b['skew']:
             a = math.degrees(math.atan2(abs(b['p1'][1] - b['p0'][1]), abs(b['p1'][0] - b['p0'][0])))
-            by.setdefault('%g\u00b0' % round(a, 1), []).append(b['id'])
+            by.setdefault(degrees_text(a) + '\u00b0', []).append(b['id'])
     return ['%s %s (%s) FROM HORIZONTAL; %s END LOCATIONS GOVERN.' % (
         ', '.join(ids), 'LINES RUN' if len(ids) > 1 else 'LINE RUNS', a, 'THEIR' if len(ids) > 1 else 'ITS') for a, ids in by.items()]
 
@@ -513,14 +513,14 @@ def bend_rows(st, el=None, props=None, keys=None):
             row.append((col, kind, at, (('size', name, angle),)))
             return ownsize.find(el, kind, at)
         a = own(2, 'angle', 'Angle', True)
-        cells = [b['id'], '-' if unknown else b['dir'] or '-', ownsize.worded(a, ownsize.angled(a, 'size', round(b['angle'], 1)))]
+        cells = [b['id'], '-' if unknown else b['dir'] or '-', ownsize.worded(a, ownsize.angled(a, 'size', b['angle']))]
         if SM.mixed_radii(st):
             out.append(cells + ['SEE MODEL', ('%.2f' % k).lstrip('0'), '-', '-'])
             continue
         r = SM.bend_radius(st, b)
         ded = G.bend_deduction(b['angle'], r, t, k)
         mine = own(3, 'bend_radius', 'Inside radius')
-        cells += [ownsize.worded(mine, ownsize.sized(mine, 'size', r, u, props, 'R')), ('%.2f' % k).lstrip('0')]
+        cells += [ownsize.worded(mine, ownsize.sized(mine, 'size', r, bent(u), props, 'R')), ('%.2f' % k).lstrip('0')]
         for col, kind, name, v in ((5, 'allowance', 'Bend allowance', G.bend_allowance(b['angle'], r, t, k)), (6, 'deduction', 'Bend deduction', ded)):
             mine = own(col, kind, name) if v is not None else {}
             cells.append('-' if v is None else ownsize.worded(mine, ownsize.sized(mine, 'size', v, tight(u), props)))
