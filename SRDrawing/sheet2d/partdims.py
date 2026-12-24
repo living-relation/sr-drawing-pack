@@ -224,7 +224,7 @@ def shown(geom, facts, faces=((), ()), join=True):
                 same = next((e for e in bore[2] if math.dist(e[0], q) < 0.05), None)
                 bore[2].remove(same) if same else bore[2].append((q, t))
             bore[1].update(int(d) % 360 for d in range(round(lo), round(hi)))
-        key = next((k for k in groups if k[0] == f[3] and abs(k[1] - a['r']) < 0.015), (f[3], round(a['r'], 2)))
+        key = next((k for k in groups if k[0] == f[3] and abs(k[1] - a['r']) < 0.015), (f[3], a['r']))
         rows = groups.setdefault(key, [])
         if not any(math.dist(p, q) < 0.05 for q in rows):
             rows.append(p)
@@ -295,8 +295,17 @@ def _size_key(rec):
 
 def tight_holes(doc):
     """The hole sizes with a tolerance of their own on a callout: their places print one more decimal too (ADR-281)."""
-    return {_size_key(e['feature']) for s in doc.sheets for e in s.get('elements') or [] if e.get('type') == 'hole' and e.get('feature')
-            and (e.get('tol') or {}).get('kind') in ('pm', 'dev', 'limits', 'fit') and not e['feature'].get('thread')}
+    return {_size_key(rec) for rec in _tight_records(doc)}
+
+
+def tight_sizes(doc):
+    """The diameters (mm) of those holes: the flat pattern gives them their extra decimal too (ADR-282)."""
+    return tuple(sorted({rec['dia'] for rec in _tight_records(doc)}))
+
+
+def _tight_records(doc):
+    return [e['feature'] for s in doc.sheets for e in s.get('elements') or [] if e.get('type') == 'hole' and e.get('feature')
+            and (e.get('tol') or {}).get('kind') in ('pm', 'dev', 'limits', 'fit') and not e['feature'].get('thread')]
 
 
 def beside(doc):
@@ -510,12 +519,14 @@ def round_notes(what, units, scale=None):
     size = {}
     for s in what['slots']:
         size.setdefault((round(s['w'], 2), round(s['l'], 2)), []).append(s)
-    for (w, l), rows in sorted(size.items()):
+    for _key, rows in sorted(size.items()):
+        w, l = rows[0]['w'], rows[0]['l']       # the model's own: rounded once, when printed
         out.append((_times(rows) + 'SLOT %s X %s' % (num(w, units), num(l, units)), [r['ends'][1] for r in rows], w / 2))
     size = {}
     for b in what['bosses']:
         size.setdefault(round(b['r'], 2), []).append(b)
-    for r, rows in sorted(size.items()):
+    for _key, rows in sorted(size.items()):
+        r = rows[0]['r']
         out.append((_times(rows) + DIA + num(2 * r, units), [b['c'] for b in rows], r))
     seen = [g for g in what['radii'] if scale is None or g['r'] * scale >= MIN_ROUND]
     for g in seen[:MAX_ROUNDS]:

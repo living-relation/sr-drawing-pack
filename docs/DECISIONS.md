@@ -5016,6 +5016,20 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_part_dimensions.py`, `tests/test_dimension_text.py`, `tests/test_dimension_fits.py`.
 - Reopen if: a tight hole needs its decimals without a tolerance on its callout.
 
+## ADR-282: Sheet metal prints 2 decimals in inches and 1 in mm (2026-12-24, Claude Code; the owner's pick in handbuilt-cad's project, its rules 50a and 81, template e43f2790d8b6, PR 218; changes ADR-221, ADR-273, ADR-281)
+- Context: sheet metal still printed 3 places in inches and 2 in mm, so a laser cut and bent part took a tighter tolerance row than it needs.
+- Decision:
+  - Formed views and flat pattern print 2 places in inches and 1 in mm. The rows of the block do not change; the sizes now take the `.XX` and `X.X` rows.
+  - A hole whose callout has a tolerance of its own prints one more, size and location, on the flat pattern too.
+  - The bend radius, allowance and deduction keep one more place, in the table and the note: a shop works out the blank from them. So do stock thickness questions
+    and model problems, which are compared with a limit. K stays at 2, a press-in part's hole keeps its maker's size.
+  - Two flat pattern locations that print alike are one line.
+  - Every printed size is rounded once, from the model's own value with noise under 0.00001 mm cleaned off, and a half goes up: 6.775 prints 6.78 and 12.25 prints 12.3
+    (handbuilt-cad's own choice, template a090e62fb127, PR 220). An exact half went up or down by chance, and a hole's depth was rounded to 0.1 mm before it turned to inches.
+  - A drawing last issued before ADR-273 keeps its look until it is changed. Every other one prints this the next time it is drawn.
+- Tests: `tests/test_unfold.py`, `tests/test_part_dimensions.py`, `tests/test_sheet_metal.py`.
+- Reopen if: a formed size needs more places without a tolerance of its own.
+
 ## ADR-283: Views move off a cut list that is taller than the BOM (2026-12-24, Claude Code; found in work Fusion; adds to ADR-161, ADR-221)
 - Context: marking an assembly as welded puts the cut list where the BOM was. Its stock text can take two lines, so the table grows, and the right view ran into it on screen and in the PDF.
 - Decision: when a generated view then touches the table, that sheet is laid out again, as after a new sheet size: at the same scale when it fits, else the next smaller one that does.
@@ -5028,6 +5042,6 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Context: both plugins got an on/off switch per repo, off until the owner chooses. Asked once for this repo, the owner picked "On for both".
 - Decision: `auto_update` is `on` for workstation-core (`repo-profile.json`) and for handbuilt-cad (`.handbuilt-cad.json`).
   Their files in this repo, including our copy of the drawing template, are brought up to date without a question, always by pull request with every check passed.
-- A repo file allows nothing on a PC. The PC setup re-runs by itself only where the same switch was also run on that PC, which adds one line to Claude's settings there.
+- A repo file allows nothing on a PC. Each PC's own setup re-runs by itself only after the owner runs the plugin's switch on that PC; it adds one line to Claude's settings there.
 - Rejected: off for one or both (the owner's pick).
 - Reopen if: the owner says "turn automatic updates off", for either one.
