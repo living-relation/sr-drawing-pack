@@ -912,7 +912,7 @@ def find_again(anchor, idx, old_size=None, old_idx=None):
         same_r, same_c = [], []
         for i in idx.near(u, v, reach, 'r'):
             rr = idx.rounds[i]
-            if kind in ('circle', 'center') and rr['kind'] not in ('circle', 'arc'):
+            if kind == 'circle' and rr['kind'] not in ('circle', 'arc'):       # a 'center' may be any round's (ADR-290)
                 continue
             if kind in ('arc', 'ellipse') and rr['kind'] != kind:
                 continue
