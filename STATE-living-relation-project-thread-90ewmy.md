@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: living-relation/project-thread-90ewmy (base feat/claude/drawing-pack, on top of living-relation/project-thread-ycj8q2)
-Last_Verified_SHA: ed92705
+Last_Verified_SHA: 4a66b23
 Updated: 2026-12-24 -- Claude Code: PR 375 is open; the vault's call is built (IAP branch agent/view-from-vault, step 0297) and handed to the joined IAP pull request.
 
 ## Current Goal
@@ -10,10 +10,10 @@ Updated: 2026-12-24 -- Claude Code: PR 375 is open; the vault's call is built (I
 
 ## Active Blocker
 - Status: BLOCKED
-- Detail: goes in after the Rebuild pull request (377, already merged into this branch) and the release freeze; the work Fusion try needs step 0297 on the test server and the Fusion lock.
+- Detail: goes out in the release after the one with Rebuild (377); until then a release freeze. The Fusion look needs sparkCAD step 0297 on the test server.
 
 ## Next Single Step
-- [NEXT] Try it in work Fusion with a new design: an older version opened by script, a save right after a save (does Fusion's newest-version number lag?), the close prompt, Save As. Then merge.
+- [NEXT] When the freeze lifts, bring in the integration branch; give "Prepare sparkCAD go-live" the 8 points in BACKLOG (ADR-303) for its shared Fusion look; merge after it.
 
 ## Pointers
 - Backlog: BACKLOG.md
