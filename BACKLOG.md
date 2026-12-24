@@ -362,3 +362,4 @@ None.
 - 2026-12-24 (seen on a 432-solid cabinet): extrusions with many close edges print as solid black bars at 1:10 and 1:20. Thin out lines closer than the pen on paper, or leave out inner edges of a profile below a size.
 - 2026-12-24 (ADR-291, Later): a maker's number shaped like an old number of ours, with that name ("LRS-350 Power supply"), counts as a part Spark makes. Only the maker's full number tells them apart.
 - 2026-12-24 [BKLG] After go-live (Daniel 2026-12-24): a read-only list of every misnamed model in the Fusion hub (no part number or no description in the file name, blank Description), including files nobody has clicked SR Drawing on. ADR-296 only checks the parts of the open design.
+- 2026-12-24 (seen in work Fusion, look 16): after a hole called out from below is made to go through, Update views leaves the sheet "Dimensions, other side" with its views but no size or callout. Offer to take an empty sheet off, or say so in Checks.
