@@ -115,7 +115,7 @@ def model_number(row):
 
 def _pairs(old_rows, new_rows):
     """The index of the drawing row each model row belongs to, None for a new one. The number decides (Daniel 2026-12-24,
-    ADR-294): the same number is the same part and another number is another part, whatever the names say, since names
+    ADR-297): the same number is the same part and another number is another part, whatever the names say, since names
     repeat. The name, then the row key, is used only where one of the two has no number yet, or an old number of ours."""
     old_numbers = [model_number(r) for r in old_rows]
     out, used = [None] * len(new_rows), set()

@@ -1,8 +1,11 @@
-"""Two parts may share a name, never a number (Daniel 2026-12-24, ADR-294): a maker's number typed on the drawing stays
+"""Two parts may share a name, never a number (Daniel 2026-12-24, ADR-297): a maker's number typed on the drawing stays
 with its own part and never moves to another part that has the same name."""
+import random
+
 import pytest
 
-from sheet2d.bomlink import refresh, set_mfr
+from sheet2d.bomlink import linked_mfr, model_number, refresh, set_mfr
+from sheet2d.callouts import rollup_components
 from sheet2d.model import DrawingDocument
 
 
@@ -76,3 +79,32 @@ def test_a_moved_part_with_a_twin_name_keeps_its_own_typed_number():
     doc = _drawing(_row('PRT-0007'), _row('PRT-0008', key='k2', item=2))
     refresh(doc, [_row('PRT-0008', key='k2'), _row('PRT-0007')])
     assert {r['pn']: r['mfr'] for r in doc.bom} == {'PRT-0007': 'TYPED-1', 'PRT-0008': ''}
+
+
+def test_hundreds_of_random_model_changes_never_break_the_list():
+    pick = random.Random(4)
+    numbers = [('', ''), ('PRT-0001', ''), ('PRT-0002', ''), ('FH-201', ''), ('SHCS-M4x12', ''), ('SHCS-M4x16', ''),
+               ('', 'ABC-1'), ('', '0402'), ('TBD', '')]
+
+    def part():
+        pn, mfr = pick.choice(numbers)
+        return {'component_name': pick.choice(['Screw', 'Motor', 'Plate']), 'part_number': pn, 'mfr_pn': mfr,
+                'description': pick.choice(['', 'd1', 'd2']), 'qty': pick.randint(1, 5)}
+    for _ in range(600):
+        before = [part() for _ in range(pick.randint(1, 6))]
+        after = [dict(p) for p in before if pick.random() < .8] + [part() for _ in range(pick.randint(0, 2))]
+        pick.shuffle(after)
+        old, new = rollup_components(before)[0], rollup_components(after)[0]
+        doc = DrawingDocument.from_dict({'bom': [dict(r) for r in old], 'sheets': [{'id': 's1', 'elements': [
+            {'type': 'balloon', 'id': 'b%d' % i, 'bom_key': r['key']} for i, r in enumerate(old)]}]})
+        typed = {'T%d' % i: model_number(r) for i, r in enumerate(old)}
+        for i, row in enumerate(doc.bom):
+            set_mfr(row, 'T%d' % i)
+        refresh(doc, [dict(r) for r in new])
+        assert sorted((r['pn'], linked_mfr(r), r['qty']) for r in doc.bom) == sorted((r['pn'], r['mfr'], r['qty']) for r in new)
+        assert len({r['key'] for r in doc.bom}) == len(doc.bom) and len({r['item'] for r in doc.bom}) == len(doc.bom)
+        assert {el['bom_key'] for el in doc.sheets[0]['elements']} <= {r['key'] for r in doc.bom}
+        for row in doc.bom:
+            was, now = typed.get(row['mfr'], ''), model_number(row)
+            assert not was or not now or was == now or was == 'FH-201' and now.startswith('PRT-')
+        assert refresh(doc, [dict(r) for r in new])['unchanged']

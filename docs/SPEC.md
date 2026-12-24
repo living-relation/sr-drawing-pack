@@ -142,7 +142,7 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 - Every cell is locked to the part files except MFR P/N, which an engineer may type (blue * in the editor,
   right-click Reset to linked). A BOM error is fixed in the model, never on the drawing (ADR-134).
 - Reopened beside a changed model, the locked cells refresh, typed MFR P/N stay with their part, balloons keep their rows, and
-  added, changed and removed rows are flagged for the engineer to check (ADR-134). The part number tells parts apart, not the name: another number is a new row (ADR-294).
+  added, changed and removed rows are flagged for the engineer to check (ADR-134). The part number tells parts apart, not the name: another number is a new row (ADR-297).
 - Two modes: indented top-level BOM with thumbnails, or parts-only BOM with thumbnails.
 - The BOM can be placed on any sheet. On the first generation it stops below the views and continues on added
   sheets until every row is shown (ADR-089).
