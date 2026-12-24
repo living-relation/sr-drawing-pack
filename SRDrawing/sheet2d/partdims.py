@@ -63,7 +63,7 @@ def _dot(a, b):
 
 def view_facts(features, rounds, basis):
     """What the model knows about one view: {'groups': [hole records], 'holes': [[u, v, r, rmax, group]] (and a 1 at the end
-    for a blind hole behind another one that opens toward the viewer),
+    for a blind hole behind another one that opens toward the viewer, a 2 when that one is its equal and its callout says BOTH SIDES),
     'rounds': [[u, v, r, inside, full]], 'sides': [[u...], [v...]]} (model mm in the view's plane). sides: where the
     side of a full cylinder lying across the view shows as a straight line; it is no edge to dimension."""
     toward, right, up = basis
@@ -72,7 +72,7 @@ def view_facts(features, rounds, basis):
         i = keys.setdefault(h['key'], len(keys))
         if i == len(groups):
             groups.append({k: v for k, v in h['rec'].items() if k not in ('dir', 'open')})
-        holes.append([round(h['u'], 5), round(h['v'], 5), round(h['r'], 5), round(h.get('rmax') or h['r'], 5), i] + ([1] if h.get('far') else []))
+        holes.append([round(h['u'], 5), round(h['v'], 5), round(h['r'], 5), round(h.get('rmax') or h['r'], 5), i] + ([2 if h.get('twin') else 1] if h.get('far') else []))
     out = []
     for f in rounds or []:
         if abs(abs(_dot(f['d'], toward)) - 1.0) < 1e-3:
@@ -180,12 +180,13 @@ def shown(geom, facts, faces=((), ()), join=True):
     out = {'holes': [], 'slots': [], 'bosses': [], 'centers': [], 'radii': [], 'edges': ([], []), 'missed': 0, 'missed_at': [], 'bent': bool(facts.get('flat'))}
     flat = facts.get('flat')
     for n, (u, v, r, rmax, g, *far) in enumerate(facts['holes']):
-        if flat and formedpart.on_flat(facts, (u, v)):
+        if flat and formedpart.on_flat(facts, (u, v)) or far == [2]:
             continue
         rim = None if far else _drawn_circle(geom, (u, v), [r, rmax] + rims(facts['groups'][g]), 0.05)
         if rim is None:
-            out['missed'] += 1
-            out['missed_at'].append(n)
+            twin = [i for i, h in enumerate(facts['holes']) if h[5:] == [2] and math.dist(h[:2], (u, v)) < 0.05] if facts['groups'][g].get('both') else []
+            out['missed'] += 1 + len(twin)
+            out['missed_at'] += [n] + twin
         else:
             out['holes'].append({'c': (u, v), 'r': rim, 'g': g})
     segs = []
@@ -730,7 +731,7 @@ def _table_specs(views, units, letter=0, props=None, el=None):
             letter += 1
             hs = sorted((h for h in what['holes'] if h['g'] == g), key=lambda h: (round(h['c'][1], 2), h['c'][0]))
             rec, parts = facts['groups'][g], []
-            key = ('size:' + ident, (rec['dia'], rec.get('depth') or 0.0, float(len(rec.get('steps') or ())), (rec.get('thread') or {}).get('major') or 0.0))
+            key = ('size:' + ident, (rec['dia'], rec.get('depth') or 0.0, len(rec.get('steps') or ()) + (0.5 if rec.get('both') else 0.0), (rec.get('thread') or {}).get('major') or 0.0))
             own = ownsize.find(el, *key)
             note = ' '.join(hole_note(rec, units, 1, own, props, parts))
             note = ownsize.worded(own, (not own.get('tol') and callout(props, rec)) or note)
@@ -917,8 +918,8 @@ def _split_sides(facts, geoms):
 
 
 def _drop_doubles(doc):
-    """A blind hole called out from behind that now goes through belongs to the front view, which calls it out with the others of
-    its size: the callout from behind goes (ADR-290). One the engineer changed stays, and so does the only one there is."""
+    """A blind hole called out from behind that now goes through, or now has its equal on the near side, belongs to the front view, which
+    calls it out with the others of its size: the callout from behind goes (ADR-290, ADR-309). One the engineer changed stays, and so does the only one there is."""
     from .annotate import TEXT_FIELDS
     parts = {view['id']: (el, what) for el, view, _place, what in _all_parts(doc)}
     calls = [(s, e) for s in dims_sheets(doc) for e in s['elements'] if e.get('type') == 'hole']
@@ -929,7 +930,7 @@ def _drop_doubles(doc):
         (front, ours), (back, theirs) = parts[IDENTS[name]], parts[IDENTS[other]]
         for sheet, el in calls:
             rec = el.get('feature') or {}
-            if on(el) != IDENTS[other] or not rec.get('through') or rec.get('angled') or _on_hole(el, theirs['holes']) \
+            if on(el) != IDENTS[other] or not (rec.get('through') or rec.get('both')) or rec.get('angled') or _on_hole(el, theirs['holes']) \
                     or el.get('tol') or any(el.get(k) for k in TEXT_FIELDS):
                 continue
             key = _size_key(rec)
@@ -947,7 +948,7 @@ def _facts(doc, features, rounds, basis):
 
 def _here(facts):
     """How many holes of a view are sized on its own sheet."""
-    return sum(1 for h in facts['holes'] if not formedpart.on_flat(facts, h))
+    return sum(1 for h in facts['holes'] if h[5:] != [2] and not formedpart.on_flat(facts, h))
 
 
 def _bent_sizes(doc, facts, geoms):
@@ -1236,7 +1237,7 @@ def _angled_given(doc):
         for el in sheet.get('elements') or []:
             rec = el.get('feature') or {}
             if rec.get('angled') and not ((el.get('anchors') or {}).get('a') or {}).get('lost'):
-                given[where] = given.get(where, 0) + int(el.get('count') or 1)
+                given[where] = given.get(where, 0) + int(el.get('count') or 1) * (2 if rec.get('both') else 1)
     return max(given.values(), default=0)
 
 

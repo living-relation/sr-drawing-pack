@@ -78,8 +78,9 @@ def directions(features, skip=()):
     out = []
     for d, holes in found:
         up = sum(1 if s['hi'] else -1 for _i, rec in holes if rec['through'] for s in rec['steps']) >= 0
+        told = {h['index'] for h in holes_in_view(features, _any_basis(d)) if h.get('twin')}        # its equal on the near side gives it: BOTH SIDES
         for side in (True, False):
-            mine = {i for i, rec in holes if (up if rec['through'] else rec['rims'][1] is not None) == side}
+            mine = {i for i, rec in holes if i not in told and (up if rec['through'] else rec['rims'][1] is not None) == side}
             if mine:
                 out.append((d if side else tuple(-c for c in d), mine))
     return out
