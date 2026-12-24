@@ -111,7 +111,8 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - A tapped hole shows the thread symbol, cut or only marked in Fusion; a thread whose start side is unknown gets none (ADR-235).
 - Hole callouts in ISO syntax: through holes `THRU`, no depth; tapped holes the thread as Fusion names it; blind holes the real
   thread depth, and the bore's own diameter and depth when it is deeper. Never invent a depth (ADR-034, DRAWING-RULES 21a). A thread
-  comes from Fusion's own features, never from a bore's size, and no tap drill is printed (ADR-295); a tilted hole is flagged, not drawn (ADR-172).
+  comes from Fusion's own features, never from a bore's size, and no tap drill is printed (ADR-295). Never call a hole slanted, tilted or
+  oval on a drawing, in the editor or in a reply: a hole is called out in the view that looks straight at it (Daniel 2026-12-24, ADR-289).
 - The model drives the drawing: change the model or spec and regenerate; never hand-edit a PDF or DXF.
 
 ## Balloons and BOM
@@ -136,7 +137,7 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
   to vault (ADR-090). SR Drawing works out the new name and the engineer approves it (ADR-169). An old number such as
   `FH-201` gets a vault number, and a part of an imported STEP counts once (ADR-174).
 - Every part is one Part; how it is made is a PROCESS note the engineer edits, never a list to pick from (ADR-166).
-- The sheet-1 BOM stops below the views; rows that do not fit continue on added sheets, every row once (ADR-089).
+- The sheet-1 BOM stops 25 mm under the rev log (ADR-221); rows that do not fit continue on added sheets, every row once (ADR-089).
 - Balloons go only on parts that show in the view (12 px or more in the ID picture), leader tip on the part's own
   drawn outline, tips 4 mm apart, balloons in the order of their tips so no two leaders cross, clear of captions,
   dimensions and every sheet item (ADR-089, ADR-121, DRAWING-RULES 24 and 27); a balloon is big enough for its number.

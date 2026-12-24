@@ -134,3 +134,53 @@ def test_balloons_that_touch_are_named_by_item_and_corners_that_meet_are_not():
         return [c['text'] for c in ses.scene()['sheet_checks'] if 'alloon' in c['text']]
     assert texts(8, 8) == []            # their squares meet, the circles are 11.3 apart
     assert texts(6, 6) == ['Balloon 2 touches balloon 1']
+
+
+def _placed(ident, x, y, w, h, lines):
+    from drawing_editor.session import Session
+    from sheet2d.viewsheet import register_view_geometry
+    ses = _session([(ident, x, y, w, h)])
+    register_view_geometry('blk:' + ident, {'name': 'front', 'extent': (0.0, w, 0.0, h), 'lines': lines})
+    view = ses.doc['sheets'][0]['elements'][0]
+    view.update(geom='blk:' + ident, scale='1:1')
+    ses.doc['properties'].update(scale='1:1', units='mm')      # so no SCALE line prints under it
+    return Session(ses.doc)
+
+
+def test_what_prints_on_the_title_block_stops_save_to_vault_and_an_empty_corner_does_not(tmp_path, monkeypatch):
+    """ADR-289, handbuilt-cad DRAWING-RULES 13a: by the printed lines, not by the frame round them."""
+    import pytest
+    from drawing_editor.session import Session
+    from drawing_editor.sheetchecks import on_blocks, overlap_stops
+    from sheet2d.model import DrawingDocument
+    found = lambda ses: [t for _s, _e, t in on_blocks(DrawingDocument.from_dict(ses.doc))]
+    # the frame reaches into the title block (x 243.8 to 421.8, y 10 to 62), but the line runs over its empty corner
+    clear = _placed('v_front', 220, 40, 60, 60, [{'kind': 'poly', 'pts': [[0, 30], [30, 60]], 'style': 'vis'}])
+    assert found(clear) == []
+    on = _placed('v_top', 220, 40, 60, 60, [{'kind': 'poly', 'pts': [[30, 0], [60, 10]], 'style': 'vis'}])
+    assert found(on) == ['TOP is on the title block']
+    monkeypatch.setenv('DRAWING_INITIALS', 'DG')
+    ses = Session(on.doc, path=str(tmp_path / 'd.json'), work={'folder': str(tmp_path)})
+    with pytest.raises(ValueError, match='TOP is on the title block. Move it clear'):
+        ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
+    assert not ses.doc.get('revlog')        # a refused save writes no rev A
+    scene = ses.scene()     # it still opens, says so in Checks and in the save window, and can be moved
+    assert [c['text'] for c in scene['sheet_checks']].count('TOP is on the title block') == 1
+    assert 'TOP is on the title block. Move it clear' in scene['vault']['blocked']
+    assert overlap_stops([]) == []
+
+
+def test_a_leader_through_the_title_block_is_found_and_the_draft_band_is_not():
+    from sheet2d.commands import execute
+    from sheet2d.layoutcheck import printed_on_blocks
+    from sheet2d.model import DrawingDocument
+    ses = _session([('v_front', 40, 120, 60, 40)])
+    doc = dict(ses.doc, draft=3)
+    sheet = doc['sheets'][0]['id']
+    band = execute(doc, 'place_view', {'sheet': sheet, 'id': 'v_band', 'x': 300, 'y': 64, 'w': 30, 'h': 20, 'label': 'BAND',
+                                       'kind': 'standard'})['document']
+    assert all((el or {}).get('id') != 'v_band' or names == [] for _s, el, _w, names in printed_on_blocks(DrawingDocument.from_dict(band)))
+    note = execute(doc, 'add_note', {'text': 'BREAK EDGES'})['document']
+    key = note['notes'][-1].get('key') or note['notes'][-1].get('id')
+    flag = execute(note, 'place_note_flag', {'sheet': sheet, 'note_key': key, 'x': 330, 'y': 100, 'ax': 330, 'ay': 30})['document']
+    assert [names for _s, el, _w, names in printed_on_blocks(DrawingDocument.from_dict(flag)) if el and el['type'] == 'note_flag'] == [['the title block']]
