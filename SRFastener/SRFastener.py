@@ -195,7 +195,7 @@ def _refresh(inputs, level):
                 elif press:
                     help_box.text = 'Nuts and washers go on the far side, on the stud thread. The thread must match.'
                 else:
-                    help_box.text = ('Near side = the picked edge (under the screw head). Far side = the other end of '
+                    help_box.text = ('Near side = the side you picked (under the screw head). Far side = the other end of '
                                      'the hole. Each side stacks from the part out, top row first.')
                 help_box.isVisible = bool(stack.value)
     _bom_preview(inputs)
@@ -792,7 +792,7 @@ class _Created(adsk.core.CommandCreatedEventHandler):
                 btn = ti.addBoolValueInput(bid, label, False, '', False)
                 btn.tooltip = tip
                 table.addToolbarCommandInput(btn)
-            inputs.addTextBoxCommandInput('stk_help', '', 'Near side = the picked edge (under the screw head). Far '
+            inputs.addTextBoxCommandInput('stk_help', '', 'Near side = the side you picked (under the screw head). Far '
                                           'side = the other end of the hole. Each side stacks from the part out, '
                                           'top row first.', 2, True)
             inputs.addTextBoxCommandInput('holeinfo', 'Hole', '', 2, True)

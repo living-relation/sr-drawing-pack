@@ -5080,3 +5080,22 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: testing points every 0.1 mm past the end (a thinner floor slips through).
 - Tests: `tests/test_facing_holes.py`.
 - Reopen if: handbuilt-cad changes rule 21a, or a real part has a cone narrower than a drill point at the bottom of a hole.
+
+## ADR-298: SR Fastener reads the whole hole, wherever it is picked (2026-12-24, Claude Code; on Daniel's word of 2026-12-24; adds to ADR-138)
+- Context: only the picked edge was read. The outer edge of a countersink or counterbore gave a size from the head recess. The inner edge of a countersink or chamfer could put the screw in
+  upside down and miss the thread. Daniel: "the SR fastener tool just has to work regardless of where you pick on the hole".
+- Decision:
+  - Any edge, wall or counterbore floor of a hole gives the same size and the same seat. The walls on the picked spot's axis are followed through the part: bores, countersinks, chamfers,
+    fillets, floors and the flanks of a modeled thread. Among faces, only those of holes light up under the mouse.
+  - Size: the thread, else the narrowest diameter. A cone that widens less than 1.5 times is a chamfer, not a countersink. A pattern or mirror copy takes the thread of the tapped bore of
+    exactly its size (as ADR-172). A part of the hole over 4 times wider than the bore is a pocket the hole starts in.
+  - Head side: the picked end of a through hole; the open end of a blind one; on the bore's wall the end with the recess, else the nearer end. Flip direction takes the other end.
+  - Seat: a flat head in the countersink; other heads, nuts and washers on the counterbore's floor when they fit, else on the face; a set screw at the start of the thread. The joint
+    holds the round edge the part sits on.
+  - Three or more different diameters with no thread, or two threads: no size is picked and the dialog says why.
+  - A size the engineer chose is never changed by a pick, until Match size to first hole is ticked again.
+  - A head that does not suit the hole gets a line under Warnings and is placed anyway. Head type and length stay the engineer's.
+  - Stacks land as before: `tests/addins/srfastener/test_stacks_unchanged.py` was recorded with the old code.
+- Rejected: telling the engineer to pick only the inside edge (Daniel: the inside is often the thread, and people pick various edges).
+- Tests: `tests/addins/srfastener/test_hole_pick.py`, `test_dialog_holes.py`; live: `dev/srfastener/fusion_hole_smoke.py`.
+- Reopen if: a real hole is read wrong, or Fusion makes a modeled thread's faces another way.
