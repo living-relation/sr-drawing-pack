@@ -4932,13 +4932,13 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_unfold.py`. Picture: `renders/2026-12-24-side-not-confirmed/`.
 - Reopen if: engineers are asked for a side the drawing could have told by itself.
 
-## ADR-275: Fixes from the sixth look in work Fusion, and the old press-in form is to be deleted (2026-12-24, Claude Code; extends ADR-273; changes ADR-179; closes question A4)
+## ADR-275: Fixes from the sixth look in work Fusion, and the old press-in form is dropped (2026-12-24, Claude Code; extends ADR-273; changes ADR-179; closes question A4)
 - Context: a size added with Smart dimension on a metric sheet metal drawing printed 75.0 and R3.0 beside the drawing's own 75.00. A save that was refused, because the
   press-in side was not answered, still put rev A, REV and DRAWN BY on the drawing.
 - Decision:
   - A size added by hand prints 2 places there too, on screen and in the PDF.
   - Rev A starts only when nothing about the sheet, the model or its sizes stops the save.
-  - The owner answered A4 (2026-12-24): the old form for typing a press-in part's sizes, kept only on a parked branch, is to be deleted (a). That was not done yet when this was written. Sizes that are missing get added to
+  - The owner answered A4 (2026-12-24): the old form for typing a press-in part's sizes, kept only on a parked branch, is deleted (a; gone from GitHub the same day). Sizes that are missing get added to
     the PEM list when needed, with their source.
 - Tests: `tests/test_unfold.py`, `tests/test_sheet_metal.py`.
 - Reopen if: a shop needs press-in parts of another maker often.
@@ -4981,3 +4981,36 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   An ordinary part is read as before.
 - Tests: `tests/test_sheet_metal.py`, on stand-ins for Fusion; the real read is checked in work Fusion before release.
 - Reopen if: a shop wants the chamfered face's outline instead.
+
+## ADR-279: Inch weldments print two decimals (2026-12-24, Claude Code; the owner's pick in handbuilt-cad's project, its rules 50a and 88, template 3b0a8a47d6aa, PR 216; changes ADR-221)
+- Context: an inch weldment printed 6.000, which takes a tolerance row half as wide as the metric drawing of the same part.
+- Decision: every size, cut length, weld length and gap between welds on an inch weldment prints 2 places. A weld size and a root gap keep 3 (z.125: no fillet gauge has .13).
+  A stock size keeps 3 too (.083 wall): it names what to buy. Metric weldments stay at 1.
+- Tests: `tests/test_weldment.py`, `tests/test_part_dimensions.py`.
+- Reopen if: a weld shop asks for tighter sizes.
+
+## ADR-280: Counterbores and countersinks name the face they are cut from, and none is left out (2026-12-24, Claude Code; follows handbuilt-cad template 9fea71cd5519, its rule 21b, PR 217; changes ADR-121)
+- Context: work Fusion showed a 90 degree countersink printed as 9 degrees and a 100 degree one as 1: a rounded number lost its zeros. By the code, wider ones were left off
+  with no warning, and so was every countersink on the far face. The narrower of two counterbores on one face said FAR SIDE, and a view from behind named the faces
+  the wrong way round. A wrong size or face can scrap a part.
+- Decision:
+  - Near is the face the callout's own view looks at, also in a view from behind. Its steps print first, narrow to wide, then the other face's, each ending in FAR SIDE.
+    Both faces print, equal sizes too. Every depth is measured from the outside face.
+  - A cone of 60 to 120 degrees that opens on an outside face is a countersink. Drill points are not called out.
+  - Whatever else is found in a hole (a taper, an undercut, a wider bore inside, a cone with no bore, a broken edge) is a line in Checks. An engineer's note on edges
+    covers the broken edges.
+  - A hole's record keeps its steps with the end each is cut from; sizes no longer pass through printed text. A callout saved before keeps its words until the views are updated.
+- Tests: `tests/test_hole_steps.py`, with handbuilt-cad's own cases.
+- Reopen if: a cone that is no countersink gets a callout, or Checks lists steps nobody needs.
+
+## ADR-281: Metric drawings print one decimal, two for tight holes (2026-12-24, Claude Code; the owner's pick in handbuilt-cad's project, its rule 50a, template e94285de6306, PR 215; changes ADR-158, ADR-221, ADR-273)
+- Context: with zeros dropped, two sides of one slot read 17.0 and 31.39. The first took the X.X tolerance row and the second the X.XX row, only because one is a round number.
+- Decision:
+  - A metric part, assembly or weldment drawing prints 1 place on every size, zeros kept: 17.0 and 31.4. Metric sheet metal stays at 2.
+  - A tight hole prints 2 in mm and 3 in inches: its size, and its place in the ordinates and hole tables. A hole is tight when its callout has a tolerance of its own.
+  - A size with a tolerance of its own gets at least the decimals that tolerance needs (31.39 ±0.05). A dimension's own decimals still win.
+  - Weld sizes and root gaps print as the engineer typed them. Inch weldments: ADR-279.
+  - It counts for every drawing the next time it is drawn, as ADR-221 did for inches. What is in the vault does not change.
+- Rejected: a separate list of tight holes to keep (the tolerance on the callout already says it).
+- Tests: `tests/test_part_dimensions.py`, `tests/test_dimension_text.py`, `tests/test_dimension_fits.py`.
+- Reopen if: a tight hole needs its decimals without a tolerance on its callout.

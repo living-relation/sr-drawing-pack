@@ -272,7 +272,7 @@ def test_a_rim_with_no_depth_is_no_counterbore():
     """The skin of a sheet round a cut thread printed as a counterbore 0.0 deep (AOI-057; ADR-252)."""
     from vieweng.holes import callout
     hole = {'d': (0.0, 0.0, 1.0), 'base': (0.0, 0.0, 0.0), 'axis': 'Z', 'lo': 0.0, 'hi': 2.0, 'through': True, 'open_lo': True,
-            'open_hi': True, 'cones': [], 'segs': {1.264: (0.0, 1.97), 1.6: (1.97, 2.0)}}
+            'open_hi': True, 'sinks': [], 'segs': {1.264: (0.0, 1.97), 1.6: (1.97, 2.0)}}
     assert callout(hole)['extra'] == []
     assert callout(dict(hole, segs={1.264: (0.0, 1.5), 1.6: (1.5, 2.0)}))['extra'] == ['\u2334 \u23003.2 \u21a7 0.5']
 

@@ -5,8 +5,9 @@ Port of handbuilt-cad `drawing/feat.py` `analyze` and the text rules of `drawing
 
 - A hole is a set of coaxial, inward-facing (concave) full cylinders and cones on an X, Y or Z axis.
 - Through when both ends open to the outside (a probe just past each end is outside the solid), else blind.
-- The smallest bore is the hole; a larger bore at the entry is a counterbore, one at the far end a far-side
-  counterbore; a cone under 50 deg half-angle at the entry is a countersink.
+- The smallest bore is the hole; a larger bore that opens on an outside face is a counterbore, a cone of 60 to 120 deg
+  there a countersink, each kept with the face it is cut from (`steps`). Which face is near depends on the view a callout
+  stands on (sheet2d.features); what is found and cannot be printed is listed (`unread_steps`; DRAWING-RULES 21b, ADR-280).
 - Through holes are THRU with no depth; blind holes give the depth from the entry face. Threads are never guessed:
   a plain hole prints its drilled size (rule 21a: never invent a thread or a depth).
 """
@@ -18,6 +19,11 @@ COAXIAL_MM = 0.1  # bores this close are one hole (handbuilt-cad uses 0.01; the 
 # Which end of each axis the drawing's view of it looks from: top from +Z, right from +X, front from -Y.
 VIEWER_HI = {'X': True, 'Y': False, 'Z': True}
 AXES = {'X': (1.0, 0.0, 0.0), 'Y': (0.0, 1.0, 0.0), 'Z': (0.0, 0.0, 1.0)}
+
+SINK_DEG = (59.0, 121.0)        # full angle: countersinks are 60, 82, 90, 100, 110 or 120 degrees; a narrower cone is a taper
+DRILL_DEG = (116.0, 142.0)      # drill points, also where a drill steps to a wider bore: never called out
+BROKEN_EDGE = 'a broken edge'
+SINK_MIN = 0.3                  # mm deep or wide: a cone smaller than this both ways is a broken edge
 
 
 def _axname(d):
@@ -57,10 +63,10 @@ def _round_faces(solid, tilted=False):
             continue
         if kind == GeomAbs_Cylinder:
             geom = surf.Cylinder()
-            r, half = geom.Radius(), None
+            r, half, ends = geom.Radius(), None, None
         else:
             geom = surf.Cone()
-            r, half = geom.RefRadius(), geom.SemiAngle()
+            r, half = geom.RefRadius(), abs(geom.SemiAngle())      # OCC signs it by which way the cone opens
         ax = geom.Axis()
         loc = (ax.Location().X(), ax.Location().Y(), ax.Location().Z())
         name = _axname((ax.Direction().X(), ax.Direction().Y(), ax.Direction().Z()))
@@ -69,6 +75,10 @@ def _round_faces(solid, tilted=False):
         d = AXES[name] if name else (ax.Direction().X(), ax.Direction().Y(), ax.Direction().Z())
         base = tuple(loc[i] - _dot(loc, d) * d[i] for i in range(3))
         u0, u1, v0, v1 = BRepTools.UVBounds_s(face)
+        if half is not None:        # its place along the axis and its radius, at the low and the high end
+            sa = geom.SemiAngle()
+            way = 1.0 if _dot((ax.Direction().X(), ax.Direction().Y(), ax.Direction().Z()), d) > 0 else -1.0
+            ends = sorted((_dot(loc, d) + way * v * math.cos(sa), abs(r + v * math.sin(sa))) for v in (v0, v1))
         box = Bnd_Box()
         BRepBndLib.AddOptimal_s(face, box, False, False)
         p0, p1 = box.CornerMin(), box.CornerMax()
@@ -80,13 +90,41 @@ def _round_faces(solid, tilted=False):
         radial = tuple(rel[i] - _dot(rel, d) * d[i] for i in range(3))
         concave = _dot((vec.X(), vec.Y(), vec.Z()), radial) < 0
         out.append({'kind': 'cyl' if half is None else 'cone', 'r': r, 'axis': name, 'd': d, 'base': base,
-                    't0': t0, 't1': t1, 'span': u1 - u0, 'half': half, 'concave': concave})
+                    't0': t0, 't1': t1, 'span': u1 - u0, 'half': half, 'ends': ends, 'concave': concave})
     return out
+
+
+def _sinks(cones):
+    """The inward cones of one axis, the faces of one cone joined: {'t0', 't1', 'r0', 'r1' (the radius at each end), 'angle'
+    (full, degrees), 'up' (it opens toward the high end), 'span'}."""
+    out = []
+    for f in cones:
+        (t0, r0), (t1, r1) = f['ends']
+        same = next((o for o in out if all(abs(o[k] - v) < 0.01 for k, v in (('t0', t0), ('t1', t1), ('r0', r0), ('r1', r1)))), None)
+        if same:
+            same['span'] += f['span']
+        else:
+            out.append({'t0': t0, 't1': t1, 'r0': r0, 'r1': r1, 'angle': 2 * math.degrees(f['half']), 'up': r1 > r0, 'span': f['span']})
+    return out
+
+
+def lone_cones(solid):
+    """[(axis, sink)]: full round cones that face inward with no straight bore on their axis (a countersink through the whole
+    sheet, a spot-drilled point): `analyze` finds no hole there."""
+    groups = []
+    for f in _round_faces(solid):
+        if f['concave']:
+            g = next((g for g in groups if g[0]['axis'] == f['axis'] and math.dist(g[0]['base'], f['base']) < COAXIAL_MM), None)
+            if g is None:
+                groups.append([f])
+            else:
+                g.append(f)
+    return [(g[0]['axis'], c) for g in groups if all(f['kind'] == 'cone' for f in g) for c in _sinks(g) if c['span'] > 2 * math.pi - 0.05]
 
 
 def analyze(solid):
     """[hole dict] for one solid (handbuilt-cad `feat.analyze`): axis, d, base, segs {radius: (t0, t1)},
-    cones [(t0, t1, half)], lo, hi, open_lo, open_hi, through, dia."""
+    sinks (`_sinks`), lo, hi, open_lo, open_hi, through, dia."""
     groups = []
     for face in _round_faces(solid):
         for g in groups:
@@ -111,12 +149,12 @@ def analyze(solid):
             s[0], s[1], s[2] = min(s[0], f['t0']), max(s[1], f['t1']), max(s[2], around)
         if not all(v[2] > 2 * math.pi - 0.05 for v in segs.values()):
             continue  # a part-round (a slot end or a fillet), not a hole
-        cones = [(f['t0'], f['t1'], f['half']) for f in inward if f['kind'] == 'cone']
+        sinks = _sinks([f for f in inward if f['kind'] == 'cone'])
         h = {'axis': g[0]['axis'], 'd': g[0]['d'], 'base': g[0]['base'],
-             'segs': {k: (v[0], v[1]) for k, v in segs.items()}, 'cones': cones}
+             'segs': {k: (v[0], v[1]) for k, v in segs.items()}, 'sinks': sinks}
         rmin = min(h['segs'])
-        lo = min([v[0] for v in h['segs'].values()] + [c[0] for c in cones])
-        hi = max([v[1] for v in h['segs'].values()] + [c[1] for c in cones])
+        lo = min([v[0] for v in h['segs'].values()] + [c['t0'] for c in sinks])
+        hi = max([v[1] for v in h['segs'].values()] + [c['t1'] for c in sinks])
         d = h['d']
         seed = (1.0, 0.0, 0.0) if abs(d[0]) < 0.9 else (0.0, 1.0, 0.0)
         perp = (d[1] * seed[2] - d[2] * seed[1], d[2] * seed[0] - d[0] * seed[2], d[0] * seed[1] - d[1] * seed[0])
@@ -246,49 +284,69 @@ def step_faces_of(step, min_area=0.5):
     return [list(row) for row in sorted(found)]
 
 
-def _fmt(v, dec):
-    text = ('%.*f' % (dec, v)).rstrip('0').rstrip('.')
-    return text or '0'
-
-
-def callout(h):
-    """{'dia', 'depth', 'extra', 'entry_hi', 'center', 'rmax'} for one hole (handbuilt-cad `part.hole_callouts`
-    text rules, no thread map: plain holes only). A through hole is read from the side its view looks from, so a
-    counterbore on the other side says FAR SIDE; a blind hole is read from its open end."""
-    ks = sorted(h['segs'])
-    r0 = ks[0]
+def steps(h):
+    """([{'kind': 'cbore' | 'csk', 'hi', 'dia', 'value'}], [(what, why)]) of one hole (handbuilt-cad `part._hole_steps`,
+    DRAWING-RULES 21b): its counterbores (value: depth from the outside face) and countersinks (value: full angle), narrow to
+    wide, each with the end it is cut from; then the bores and cones found that no callout can give."""
+    r0 = min(h['segs'])
     t0, t1 = h['segs'][r0]
-    entry_hi = VIEWER_HI[h['axis']] if h['through'] else h['open_hi']
-    entry = h['hi'] if entry_hi else h['lo']
-    far = t0 if entry_hi else t1
-    depth = abs(entry - far)
-    cb = fcb = csk = None
-    for k in ks[1:]:
+    bores, sinks, unread = [], [], []
+    for k in sorted(h['segs'])[1:]:
         a, b = h['segs'][k]
         if b - a < 0.05:        # it would print as 0.0 deep: the rim of a cut thread or a sheet's skin, no counterbore
             continue
-        at_entry = abs((b if entry_hi else a) - entry) < 0.05
-        if at_entry and cb is None:
-            cb = (2 * k, b - a)
-        elif not at_entry and fcb is None:
-            fcb = (2 * k, b - a)
-    for a, b, half in h['cones']:
-        at_entry = abs((b if entry_hi else a) - entry) < 0.05
-        if at_entry and math.degrees(half) < 50 and (b - a) > 0.3:
-            rr = r0 if not cb else cb[0] / 2
-            csk = (2 * (rr + (b - a) * math.tan(half)), 2 * math.degrees(half))
-    extra = []
-    if cb:
-        extra.append('⌴ ⌀%s ↧ %s' % (_fmt(cb[0], 2), _fmt(cb[1], 1)))
-    if fcb:
-        extra.append('⌴ ⌀%s ↧ %s FAR SIDE' % (_fmt(fcb[0], 2), _fmt(fcb[1], 1)))
-    if csk:
-        extra.append('⌵ ⌀%s X %s°' % (_fmt(csk[0], 1), _fmt(csk[1], 0)))
+        hi, what = a + b > t0 + t1, '\u2300%s bore' % _fmt(2 * k, 2)
+        depth = h['hi'] - a if hi else b - h['lo']
+        if a > t0 - 0.05 and b < t1 + 0.05:
+            unread.append((what, 'it is inside the hole, not at either end'))
+        elif not h['through'] and hi != h['open_hi']:
+            unread.append((what, 'it is at the closed end of a blind hole'))
+        elif any(s['hi'] == hi and depth > s['value'] - 0.05 for s in bores):
+            unread.append((what, 'an undercut: the bore above it is narrower'))
+        else:
+            bores.append({'kind': 'cbore', 'hi': bool(hi), 'dia': round(2 * k, 2), 'value': round(depth, 1)})
+    for c in sorted(h.get('sinks') or [], key=lambda c: max(c['r0'], c['r1'])):
+        hi = c['up']
+        big, small, mouth = (c['r1'], c['r0'], c['t1']) if hi else (c['r0'], c['r1'], c['t0'])
+        if small < r0 - 0.05:
+            continue            # the point of a blind hole
+        angle, what = c['angle'], '\u2300%s X %s\u00b0 cone' % (_fmt(2 * big, 1), _fmt(c['angle'], 0))
+        meets = [k for k, (a, b) in h['segs'].items() if abs((a if hi else b) - mouth) < 0.05 and k > big - 0.02]
+        if any(k < big + 0.02 for k in meets):
+            if not DRILL_DEG[0] <= angle <= DRILL_DEG[1]:
+                unread.append((what, 'it is the floor of a wider bore'))
+        elif not meets and abs(mouth - (h['hi'] if hi else h['lo'])) > 0.05:
+            unread.append((what, 'it opens inside the part, not on an outside face'))
+        elif max(c['t1'] - c['t0'], big - small) <= SINK_MIN:
+            unread.append((what, BROKEN_EDGE))
+        elif not SINK_DEG[0] <= angle <= SINK_DEG[1]:
+            unread.append((what, 'a taper' if angle < SINK_DEG[0] else 'wider than any countersink'))
+        elif c['span'] < math.pi:
+            unread.append((what, 'less than half of it is there'))
+        else:
+            sinks.append({'kind': 'csk', 'hi': bool(hi), 'dia': round(2 * big, 1), 'value': round(angle)})
+    return bores + sinks, unread
+
+
+def _fmt(v, dec):
+    text = '%.*f' % (dec, v)
+    return text.rstrip('0').rstrip('.') if '.' in text else text        # 90, never 9: that is how a 90 degree sink printed as 9
+
+
+def callout(h):
+    """{'dia', 'depth', 'steps', 'unread', 'extra', 'entry_hi', 'center', 'rmax', 'r0', 'axis', 'through'} for one hole. A
+    through hole is read here from the side its own view looks from (a blind one from its open end); a view from the other
+    side turns it over (sheet2d.features). extra: the lines of `steps` as that side prints them."""
+    r0 = min(h['segs'])
+    t0, t1 = h['segs'][r0]
+    entry_hi = VIEWER_HI[h['axis']] if h['through'] else h['open_hi']
+    entry = h['hi'] if entry_hi else h['lo']
+    depth = abs(entry - (t0 if entry_hi else t1))
+    found, unread = steps(h)
+    extra = [('\u2334 \u2300%s \u21a7 %s' if s['kind'] == 'cbore' else '\u2335 \u2300%s X %s\u00b0') % (_fmt(s['dia'], 2), _fmt(s['value'], 1))
+             + ('' if s['hi'] == entry_hi else ' FAR SIDE') for s in sorted(found, key=lambda s: s['hi'] != entry_hi)]
     d = h['d']
     center = tuple(h['base'][i] + entry * d[i] for i in range(3))
-    rmax = max(ks) if not csk else csk[0] / 2
-    rec = {'dia': 2 * r0, 'through': h['through'], 'depth': None if h['through'] else depth, 'cbore': cb, 'fcbore': fcb,
-           'csk': csk}
-    return {'rec': rec, 'dia': round(2 * r0, 2), 'depth': 'THRU' if h['through'] else round(depth, 1), 'extra': extra,
-            'entry_hi': entry_hi, 'center': center, 'rmax': rmax, 'r0': r0, 'axis': h['axis'],
-            'through': h['through']}
+    return {'dia': round(2 * r0, 2), 'depth': 'THRU' if h['through'] else round(depth, 1), 'steps': found, 'unread': unread,
+            'extra': extra, 'entry_hi': entry_hi, 'center': center, 'r0': r0, 'axis': h['axis'], 'through': h['through'],
+            'rmax': max([r0] + [s['dia'] / 2.0 for s in found if s['hi'] == entry_hi])}

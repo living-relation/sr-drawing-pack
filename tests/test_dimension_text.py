@@ -27,7 +27,7 @@ def _first(ses, kind):
 
 def test_a_plain_hole_read_from_the_model_prints_its_own_tolerance():
     lines = hole_callout_lines(dict(PLAIN, tol={'kind': 'dev', 'plus': 0.1, 'minus': 0}), None)
-    assert lines[0] == '4X ' + DIA + '6.6 +0.1/-0 THRU' and len(lines) == 2
+    assert lines[0] == '4X ' + DIA + '6.60 +0.10/-0 THRU' and len(lines) == 2      # its own tolerance: 2 places (ADR-281)
     assert hole_callout_lines(PLAIN, None)[0] == '4X ' + DIA + '6.6 THRU'
 
 

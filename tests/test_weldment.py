@@ -37,7 +37,7 @@ def test_the_cut_list_comes_from_the_model_and_replaces_the_bom_columns():
     heads, _w, _c, cells = W.table(doc['properties'])
     assert heads == ('ITEM', 'QTY', 'DESCRIPTION', 'MATERIAL / STOCK', 'LENGTH', 'ANGLE 1', 'ANGLE 2')
     rows = {r['name']: cells(r) for r in doc['bom']}
-    assert rows['UPRIGHT'][3:] == ['SQ TUBE 1.500 x 1.500 x .120 WALL, Steel, A500', '12.000', '0°', '45°']
+    assert rows['UPRIGHT'][3:] == ['SQ TUBE 1.500 x 1.500 x .120 WALL, Steel, A500', '12.00', '0°', '45°']
     assert rows['GUSSET'][3] == 'PL .188, Steel, A500' and rows['GUSSET'][4:] == ['-', '-', '-']
     d = DrawingDocument.from_dict(doc)
     assert resolved_title(d, d.sheets[0], 1, len(d.sheets))['material'] == 'SEE CUT LIST'
@@ -87,7 +87,7 @@ def test_a_weld_symbol_prints_its_size_letter_length_and_process():
     wid, doc = doc['result']['id'], doc['document']
     el = next(e for s in doc['sheets'] for e in s['elements'] if e['id'] == wid)
     assert el['size'] == pytest.approx(0.125 * IN)
-    assert W.texts(el, doc['properties']) == ('z.125', 'z.125', '3 x 1.000 (2.000)', '135 2 PL')
+    assert W.texts(el, doc['properties']) == ('z.125', 'z.125', '3 x 1.00 (2.00)', '135 2 PL')
     doc = execute(doc, 'move_weld', {'id': wid, 'kind': 'V', 'x': 100.0, 'letter': 's'})['document']
     el = next(e for s in doc['sheets'] for e in s['elements'] if e['id'] == wid)
     assert el['x'] == 100.0 and el['ax'] == 60.0 and W.texts(el, doc['properties'])[0] == 's.125'
@@ -229,7 +229,7 @@ def test_the_weld_table_numbers_the_welds_and_equal_welds_share_a_row():
     d = DrawingDocument.from_dict(doc)
     assert W.weld_numbers(d) == {ids[0]: 'W1', ids[1]: 'W1', ids[2]: 'W2'}
     assert W.weld_rows(d) == [['W1', 'FILLET', 'ARROW SIDE', 'z.125', 'FULL', '3', '135', '-', '-'],
-                              ['W2', 'FILLET', 'BOTH SIDES', 'z.250', '3 x 1.000 (2.000)', '1', '135', '-', '-']]
+                              ['W2', 'FILLET', 'BOTH SIDES', 'z.250', '3 x 1.00 (2.00)', '1', '135', '-', '-']]
     assert W.texts(el, W.props_of(d))[3] == 'W1'                  # the number stands for the process in the tail
     tables = [(s['id'], e) for s in doc['sheets'] for e in s['elements'] if e['type'] == 'weld_table']
     assert len(tables) == 1 and W.summary(d)['weld_table'] is True
