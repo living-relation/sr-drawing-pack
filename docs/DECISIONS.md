@@ -4865,3 +4865,19 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Existing drawings: a sheet that was taken for .063 at 1.5 mm asks for its thickness when it is next opened.
 - Tests: `tests/test_sheet_metal.py`, `tests/test_unfold.py`. The first look itself: overall sizes, press-in callouts, both blanks (170.50 x 83.77), slot, tilted hole and text over text passed.
 - Reopen if: engineers are asked about sheet they buy as a standard size (then add the metric sizes, with their source).
+
+## ADR-270: A press-in part keeps its face when the flat pattern sheet turns over (2026-12-24, Claude Code; changes ADR-266, ADR-268)
+- Context: second look in work Fusion. A clinch nut was picked as NEAR on the blank worked out from the bent model. Then a flat pattern was made in Fusion. The
+  same sheet now showed the part from its other face (outline mirrored, bends DOWN), and the table still said NEAR = toward the viewer. A shop would have pressed
+  the nuts into the wrong face, and Checks said nothing.
+- Decision:
+  - With a press-in part picked, the drawing remembers the flat pattern the side was said on. When another one comes, the two are laid over each other: seen from the
+    other face the outline is mirrored and every bend goes the other way, and NEAR and FAR swap. Turned round on the paper changes nothing.
+  - The part changed in the same step: each flat pattern is laid over its own bent model, whose upper face is the fixed point.
+  - Neither works (no bent model that lies flat, and a changed part): the side is asked again. The table prints `?`, and the drawing does not go to the vault
+    until it is answered on the Sheet tab. It is never guessed.
+  - The sheet still shows Fusion's flat pattern the way Fusion does.
+- Rejected: always drawing the flat pattern from one face (it would turn over drawings already issued).
+- Also: Checks writes a part number as it is, not in lower case, and does not ask for a bend's radius while the thickness question is open.
+- Tests: `tests/test_press_in_parts.py`.
+- Reopen if: engineers are asked again for a side when nothing about the part changed.

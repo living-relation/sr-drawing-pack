@@ -1875,6 +1875,8 @@ def _cmd_sheet_metal(doc, args):
             args.get('unfold_again') or not sheetmetal.data_of(doc.properties).get('unfolded')):
         from vieweng.unfold import unfold_step
         sheetmetal.set_unfolded(doc, unfold_step(args['step'], sheetmetal.state(doc.properties)['k']))
+    if args.get('facts') or args.get('step'):
+        sheetmetal.follow_face(doc)
     if args.get('key'):
         sheetmetal.answer(doc, args['key'], args.get('value'))
     if 'hardware' in args:

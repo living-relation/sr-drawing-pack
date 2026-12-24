@@ -1914,14 +1914,14 @@ function smHardware(h, i) {
   return '<label>' + esc(name) + ' <select data-smh="' + i + '"><option value="">None</option>' + h.options.map(function (o) {
     return '<option value="' + esc(o[0]) + '"' + (o[0] === h.pn ? ' selected' : '') + '>' + esc(o[0] + '  ' + o[1]) + '</option>';
   }).join('') + '</select></label>' + (h.pn && h.d !== null ? '<label title="As the flat pattern shows it">Pressed into <select data-smhs="' + i +
-    '">' + [['NEAR', 'Near face'], ['FAR', 'Far face']].map(function (c) {
+    '">' + (h.side ? '' : '<option value="" selected>Not answered</option>') + [['NEAR', 'Near face'], ['FAR', 'Far face']].map(function (c) {
       return '<option value="' + c[0] + '"' + (c[0] === h.side ? ' selected' : '') + '>' + c[1] + '</option>';
     }).join('') + '</select></label>' : '');
 }
 $('sm-hardware').addEventListener('change', function (e) {
   var side = e.target.getAttribute('data-smhs'), h = scene.sheet_metal.hardware[side || e.target.getAttribute('data-smh')];
   e.target.blur();
-  run('sheet_metal', {hardware: {d: h.d, was: h.pn, pn: side ? h.pn : e.target.value, side: side ? e.target.value : h.side || 'NEAR'}});
+  run('sheet_metal', {hardware: {d: h.d, was: h.pn, pn: side ? h.pn : e.target.value, side: side ? e.target.value : h.side || (h.pn ? '' : 'NEAR')}});
 });
 
 // A hole, flange or relief limit can be accepted as designed, one at a time, with initials (ADR-255).

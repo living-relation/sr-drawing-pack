@@ -15,6 +15,7 @@ from .units import from_mm, units_of
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pressin.json')
 SLOP = .0005 * 25.4         # rounding allowed on a size or distance held to the maker's limit
 SIDES = ('NEAR', 'FAR')
+OTHER = {'NEAR': 'FAR', 'FAR': 'NEAR'}
 SS304_HRB = 92.0            # annealed 304 may be this hard (ASTM A240): most clinch parts are made for softer sheet
 DIA = '\u2300'
 _ROWS = []
@@ -70,8 +71,8 @@ def pick(st, picked, args):
     left = [p for p in picked or [] if not (p['pn'] == was or d is not None and takes(p, float(d)))]
     if not pn:
         return left
-    side = str(args.get('side') or 'near').upper()
-    if side not in SIDES:
+    side = None if args.get('side') == '' else str(args.get('side') or 'near').upper()       # '': still to be said
+    if side is not None and side not in SIDES:
         raise ValueError('side is near or far: the face the part is pressed into, as the flat pattern shows it')
     row = next((r for r in table() if r['pn'] == pn), None) or next((p for p in picked or [] if p['pn'] == pn), None)
     if row is None:
@@ -134,4 +135,4 @@ def callout(props, rec):
 
 def table_rows(st):
     """TAG, QTY, PART NUMBER, DESCRIPTION (type and thread; the part number gives the metal), HOLE, SIDE."""
-    return [[r['tag'], len(r['pts']), r['pn'], ', '.join(r['desc'].split(', ')[:2]).upper(), hole_size(r, st['units']), r['side']] for r in st['hardware']]
+    return [[r['tag'], len(r['pts']), r['pn'], ', '.join(r['desc'].split(', ')[:2]).upper(), hole_size(r, st['units']), r['side'] or '?'] for r in st['hardware']]
