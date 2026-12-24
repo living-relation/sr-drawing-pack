@@ -545,8 +545,9 @@ def _view_boxes(doc, sheet):
     return [_view_box(p) for p in places if p is not None]
 
 
-def _line_boxes(place, circles=True):
-    """Thin rectangles over a view's drawn lines (long slanted ones cut up), so callout text stays off them."""
+def _line_boxes(place, circles=True, room=2.0):
+    """Thin rectangles over a view's drawn lines (long slanted ones cut up), so callout text stays off them. A small circle is one
+    square with `room` round it; room=None: only its line, the paper inside and beside it stays free."""
     from .anchors import snap_index, to_sheet
     out, seen = [], set()
     idx = snap_index(place['geom'])
@@ -564,15 +565,15 @@ def _line_boxes(place, circles=True):
     for r in idx.rounds:
         if r['kind'] == 'circle' and not circles and r['r'] * place['s'] < 8.0:
             continue            # a hole, not a line of the part
-        if r['kind'] == 'circle':
+        if r['kind'] == 'circle' and room is not None:
             c = to_sheet(place, *r['c'])
-            d = r['r'] * place['s'] + 2.0
+            d = r['r'] * place['s'] + room
             if d < 8.0:
                 out.append((c[0] - d, c[1] - d, c[0] + d, c[1] + d))
                 continue
         if r['kind'] in ('circle', 'arc'):      # small boxes along the curve
             a0, a1 = (0.0, 2 * math.pi) if r['kind'] == 'circle' else (r['a0'], r['a1'])
-            n = max(2, int(abs(a1 - a0) * r['r'] * place['s'] / 4.0))
+            n = max(2 if room is not None else 12, int(abs(a1 - a0) * r['r'] * place['s'] / 4.0))
             pts = [to_sheet(place, r['c'][0] + r['r'] * math.cos(a0 + (a1 - a0) * i / n),
                             r['c'][1] + r['r'] * math.sin(a0 + (a1 - a0) * i / n)) for i in range(n + 1)]
             out += [(min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])) for a, b in zip(pts, pts[1:])]

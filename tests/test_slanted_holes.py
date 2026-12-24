@@ -246,6 +246,20 @@ def test_a_view_straight_into_the_slanted_holes(tmp_path):
     assert not _views(flat) and not any(v == view['id'] for v, _t in _callouts(flat))
 
 
+def test_the_paper_beside_a_small_hole_is_free_for_the_arrow(monkeypatch):
+    """A real flange had no place left for the letter, because each hole counted as a square 2 mm bigger than its circle."""
+    from types import SimpleNamespace
+    from sheet2d import anchors
+    ring = {'kind': 'circle', 'c': (0.0, 0.0), 'r': 2.9}
+    monkeypatch.setattr(anchors, 'snap_index', lambda _geom: SimpleNamespace(edges=[], rounds=[ring]))
+    monkeypatch.setattr(anchors, 'to_sheet', lambda _place, u, v: (u, v))
+    hit = lambda x, y, boxes: any(b[0] <= x <= b[2] and b[1] <= y <= b[3] for b in boxes)
+    place = {'geom': None, 's': 1.0}
+    square, line = partdims._line_boxes(place), partdims._line_boxes(place, room=None)
+    assert all(hit(2.9 * math.cos(a / 9), 2.9 * math.sin(a / 9), boxes) for a in range(57) for boxes in (square, [tuple(v + d for v, d in zip(b, (-.2, -.2, .2, .2))) for b in line]))
+    assert hit(4.0, 0.0, square) and not hit(4.0, 0.0, line) and hit(0.0, 0.0, square) and not hit(0.0, 0.0, line)
+
+
 @needs_screen
 def test_holes_all_round_a_ring_share_one_view(tmp_path):
     clear_view_geometry()

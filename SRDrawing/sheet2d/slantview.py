@@ -328,7 +328,7 @@ def _aim(doc, sheet, el, taken, bounds, holes):
     rows = [(abs(_dot(el['slant']['toward'], A.view_basis(p)[0])), p, A.view_basis(p)) for p in places if p and A.view_basis(p) and not A.is_pictorial(p)]
     rows = sorted((r for r in rows if r[0] < 0.866), key=lambda r: r[0])
     rows = [r for r in rows if r[0] < rows[0][0] + 0.1]
-    lines = [b for p in places if p for b in _line_boxes(p)]
+    lines = [b for p in places if p for b in _line_boxes(p, room=None)]
     boxes = [_view_box(p) for p in places if p]
     hits = lambda b, rects: sum(b[0] < r[2] and r[0] < b[2] and b[1] < r[3] and r[1] < b[3] for r in rects)
     best = None
