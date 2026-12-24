@@ -62,6 +62,7 @@
   .vframe.ghost { stroke-opacity: 1; stroke-dasharray: 6px 4px; }
   /* Smart dimensions (ADR-135) */
   .dimhit { fill: #000; fill-opacity: 0; stroke: #2a6fdb; stroke-opacity: 0; stroke-width: 0.4; cursor: move; }
+  .dimhit.fixed { cursor: pointer; }
   .dimhit:hover { stroke-opacity: 0.5; }
   .dimhit.sel { stroke-opacity: 1; stroke-width: 0.6; }
   .dimhit.lost { stroke: #c98400; stroke-opacity: 1; stroke-width: 0.7; stroke-dasharray: 1.2 0.8; fill: #c98400; fill-opacity: 0.12; }
@@ -569,6 +570,7 @@
         </details>
         <details class="sec" id="dim-tol-row" open>
           <summary title="General uses the title block's tolerance">Tolerance</summary>
+          <label id="dim-tol-part-l" class="row" hidden><span>Number</span><select id="dim-tol-part" title="Which number the tolerance is for"></select></label>
           <label class="row"><span>Type</span><select id="dim-tol-kind">
             <option value="">General</option><option value="basic">Basic</option><option value="dev">Bilateral</option>
             <option value="limits">Limit</option><option value="pm">Symmetric</option><option value="ref">Reference</option>

@@ -219,9 +219,9 @@ def _own_words(doc, sheet, el):
         return ' '.join(str(el.get(k) or '') for k in TEXT_FIELDS)
     if kind == 'view':
         return el.get('label') or ''
-    if kind == 'part_dims':
-        return ' '.join(str(e.get('name') or '') for e in el.get('edits') or [])
-    return ''
+    from sheet2d.annotate import TEXT_FIELDS
+    typed = [str(o.get(k) or '') for o in el.get('own') or [] for k in TEXT_FIELDS]        # on a size the drawing writes (ADR-295)
+    return ' '.join([str(e.get('name') or '') for e in el.get('edits') or []] + typed)
 
 
 def naming_checks(doc):
@@ -256,6 +256,10 @@ def sheet_checks(ses):
     for text, sheet, view in step_checks(doc):      # with the model, one click adds the detail (ADR-248)
         out.append({'text': text[:1].upper() + text[1:], 'sheet': sheet['id'], 'id': view['id'], 'kind': 'view',
                     'detail': ses.step is not None})
+    from sheet2d.ownsize import lost
+    for sheet, el, typed in lost(doc):
+        out.append({'text': '%s was typed on a size the model no longer has, so it does not print: type it again where it belongs' % typed,
+                    'sheet': sheet['id'], 'id': el.get('id'), 'kind': el['type']})
     hidden = {el['id'] for _s, el in hidden_dims(doc)}
     from sheet2d.autodims import crossing_overalls
     crossing = {el['id'] for _s, el in crossing_overalls(doc)}
