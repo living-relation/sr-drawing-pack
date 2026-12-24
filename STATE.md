@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: fc65743
-Updated: 2026-12-24 -- Claude Code: on main: all to ADR-285, ADR-288. On the integration branch: ADR-289 to 307 as listed in DECISIONS, and the tolerance box for every kind of size (ADR-295). Coming: handbuilt-cad's rules 21c, 21d, 80, 81 (they replace the held ADR-286, ADR-287).
+Last_Verified_SHA: 3ae028d
+Updated: 2026-12-24 -- Claude Code: on main: all to ADR-285, ADR-288. On the integration branch: ADR-289, 290, BOM and approval date (ADR-293, 297, 306, 307), sizes with the decimals typed in Fusion (ADR-295), no sizes on 3D views (ADR-302). Coming: handbuilt-cad's rules 21c, 21d, 80, 81 (they replace the held ADR-286, ADR-287).
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -19,7 +19,7 @@ Updated: 2026-12-24 -- Claude Code: on main: all to ADR-285, ADR-288. On the int
 - Detail: Released on staging with real saves from Fusion: fuel hanger ASY-0007 (Rev B), its flange PRT-0036 and strut PRT-0037, sheet metal PRT-0040, weldment ASY-0008 (A.01), printed part PRT-0047 (A.02).
 
 ## Next Single Step
-- [NEXT] A second look in work Fusion at typed decimals (ADR-295): one size typed by hand, and the finished drawing. HOLD: nothing with ADR-295 goes to main before it. Then the four built updates (ADR-299, 300, 301, 312), one pull request each.
+- [NEXT] A second look in work Fusion at typed decimals (ADR-295): one size typed by hand, and the finished drawing. HOLD: nothing with ADR-295 goes to main before it. Then the editor's tolerance box for every kind of size, and the BACKLOG items marked Next.
 
 ## Pointers
 - Backlog: BACKLOG.md (the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)

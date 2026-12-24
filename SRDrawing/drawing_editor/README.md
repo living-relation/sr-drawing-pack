@@ -149,9 +149,8 @@ Help text goes in a tooltip, not a paragraph.
   type for the item (`set_part_type`); the last list read is kept in `sparkcad-part-types.json` for offline use.
 - View quality: the quality every new view starts at; each view's own Quality overrides it (ADR-077).
 - Tolerance (ADR-146): select a dimension; its Tolerance box sets General, Basic, Bilateral, Limit, Symmetric,
-  Reference or an ISO 286 fit (class like H7/g6, with or without typed deviations). Command `set_dimension_tol`. Every size
-  takes one (ADR-295): click a table cell, a slot, radius or flat pattern size; an ordinate's menu has **Tolerance and text…**. A callout with
-  more than one number asks which. None is filled in, and the number itself comes from the model.
+  Reference or an ISO 286 fit (class like H7/g6, with or without typed deviations). Command `set_dimension_tol`. A plain
+  hole callout and an angle take one too; a tapped hole does not, its thread class is its fit (ADR-190).
 - Text (ADR-190): words before and after a dimension's or hole callout's value, and a line below it (`2X`, `TYP`,
   `DEBURR`). The value itself always comes from the model. Command `set_dimension_text`.
 - Checks tab (ADR-190): also names views on top of each other and anything on the title block, tolerance block, revision

@@ -535,25 +535,12 @@ def _bends(sh, st, x, y, doc=None, el=None):
         return y
     keys = []
     rows = bend_rows(st, el, doc.properties if doc else None, keys)
-    heads = ['BEND', 'DIRECTION', 'ANGLE', 'INSIDE R', 'K', 'BEND ALLOW.', 'BEND DEDUCT.']
-    cols = _room(BEND_COLS, heads, rows) if (el or {}).get('own') else BEND_COLS
-    _cells(sh, el, x, y, cols, rows, keys)
-    y = draw_table(sh, x, y, cols, heads, rows, title='BEND TABLE')
+    _cells(sh, el, x, y, BEND_COLS, rows, keys)
+    y = draw_table(sh, x, y, BEND_COLS, ['BEND', 'DIRECTION', 'ANGLE', 'INSIDE R', 'K', 'BEND ALLOW.', 'BEND DEDUCT.'], rows, title='BEND TABLE')
     lines = direction_lines(st, doc) + (slant_lines(st) if st['named'] else [])
     for i, line in enumerate(lines):
         sh.txt(x, y - 1.5 - 3.6 * i, line, h=2.2, ha='left', va='top')
     return y - 9.0 - 3.6 * (len(lines) - 1)
-
-
-def _room(cols, heads, rows):
-    """The column widths with room for what the engineer typed in a cell, taken from the columns with room to spare. The table
-    keeps its width."""
-    need = [max(text_width_mm(str(r[i]), 1.9 if r is heads else 2.2, r is heads or not i) for r in [heads] + rows) + 2.0 for i in range(len(cols))]
-    short, spare = [max(0.0, n - c) for n, c in zip(need, cols)], [max(0.0, c - n) for n, c in zip(need, cols)]
-    if not sum(short):
-        return cols
-    part = min(1.0, sum(spare) / sum(short))
-    return tuple(c + a * part - (b * sum(short) * part / sum(spare) if sum(spare) else 0.0) for c, a, b in zip(cols, short, spare))
 
 
 def _cells(sh, el, x, y, cols, rows, keys):
