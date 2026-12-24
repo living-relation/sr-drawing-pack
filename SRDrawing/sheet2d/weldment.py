@@ -16,6 +16,7 @@ from .canvas import leader
 from .features import num
 from .font import text_width_mm
 from .annotate import units_key
+from .units import shown_units
 
 KEY = 'weldment'
 IN = 25.4
@@ -112,7 +113,7 @@ def cut_row(props, row):
     cuts = (data_of(props) or {}).get('cuts') or {}
     cut = next((cuts[n] for n in list(row.get('names') or []) + [row.get('name')] if n in cuts), {})
     angles = cut.get('angles') or (None, None)
-    parts = [stock_text(cut, props.get('units') or 'mm'), row_material(row)]
+    parts = [stock_text(cut, shown_units(props)), row_material(row)]
     return {'stock': ', '.join(t for t in parts if t), 'length': cut.get('length'), 'a1': angles[0], 'a2': angles[1]}
 
 
@@ -124,7 +125,7 @@ def table(props):
     """(heads, widths, compact widths, cells of a row) of the cut list, or None for a drawing that is no weldment."""
     if data_of(props) is None:
         return None
-    units = props.get('units') or 'mm'
+    units = shown_units(props)
 
     def cells(row):
         from .canvas import bom_row_cells

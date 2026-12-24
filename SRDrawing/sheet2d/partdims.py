@@ -17,7 +17,7 @@ import math
 import re
 
 from .canvas import DIM_GAP
-from .units import shown_units
+from .units import shown_units, tight
 from .features import DIA, hole_note, holes_in_view, num
 from .font import text_width_mm
 
@@ -279,7 +279,7 @@ def _edge_positions(geom, segs, slots, sides=((), ()), faces=((), ())):
 def _sheet_parts(doc, sheet):
     """[(part_dims element, view element, place, what it shows)] in view order."""
     from .anchors import view_place
-    out = []
+    out, fits = [], tight_holes(doc)
     by_id = {e.get('id'): e for e in sheet.get('elements') or []}
     for el in sheet.get('elements') or []:
         if el.get('type') != 'part_dims':
@@ -287,8 +287,21 @@ def _sheet_parts(doc, sheet):
         view = by_id.get(el.get('view'))
         place = view_place(doc, sheet, view) if view is not None else None
         if place is not None:
-            out.append((el, view, place, shown(place['geom'], el, face_places(doc, place['geom']), beside(doc))))
+            what = shown(place['geom'], el, face_places(doc, place['geom']), beside(doc))
+            if fits:
+                what = dict(what, tight={g for g, rec in enumerate(el['groups']) if _size_key(rec) in fits})
+            out.append((el, view, place, what))
     return out
+
+
+def _size_key(rec):
+    return '|'.join(hole_note(rec, 'mm'))
+
+
+def tight_holes(doc):
+    """The hole sizes with a tolerance of their own on a callout: their places print one more decimal too (ADR-276)."""
+    return {_size_key(e['feature']) for s in doc.sheets for e in s.get('elements') or [] if e.get('type') == 'hole' and e.get('feature')
+            and (e.get('tol') or {}).get('kind') in ('pm', 'dev', 'limits', 'fit') and not e['feature'].get('thread')}
 
 
 def beside(doc):
@@ -418,7 +431,9 @@ def ordinates(parts):
                 if not any(abs(m['at'] - last) < SAME for m in merged):
                     merged.append({'at': last, 'auto': 'TOP' if ax == (2, True) else 'END', 'end': True})
                 merged = sorted(merged + [{'at': zero, 'auto': '', 'end': True}], key=lambda m: m['at'])
+            fits = [h['c'][k] for h in what['holes'] if h['g'] in what.get('tight', ())]
             for m in merged:
+                m['tight'] = any(abs(at - m['at']) < SAME * 2 for at in fits)
                 m['value'] = abs(m['at'] - zero)
                 m['along'] = m['at'] - ext[2 * k]       # from the view's low end, where it is drawn
                 edit = edit_of(el, axis, m['value'])
@@ -455,7 +470,7 @@ def overall_given(doc):
 
 
 def _row_text(item, units):
-    t = num(item['value'], units)
+    t = num(item['value'], tight(units) if item.get('tight') else units)
     if item.get('end') and item['value'] > 0 and not item.get('plain'):
         t = '(%s)' % t          # the overall size is on sheet 1 (or another view's far line): here it is for reference
     return t, item['name']
@@ -677,9 +692,10 @@ def _table_specs(views, units, letter=0, props=None):
             t = _letter(letter)
             letter += 1
             hs = sorted((h for h in what['holes'] if h['g'] == g), key=lambda h: (round(h['c'][1], 2), h['c'][0]))
+            at = tight(units) if g in what.get('tight', ()) else units
             for i, h in enumerate(hs, 1):
                 tag = '%s%d' % (t, i)
-                rows.append([tag, num(abs(h['c'][0] - x0), units), num(abs(h['c'][1] - y0), units),
+                rows.append([tag, num(abs(h['c'][0] - x0), at), num(abs(h['c'][1] - y0), at),
                              callout(props, facts['groups'][g]) or ' '.join(hole_note(facts['groups'][g], units))])
                 tags.append((tag, h['c'], h['r']))
         t = {'view': ident, 'title': 'HOLE TABLE, %s VIEW' % names.get(ident, ''), 'cols': [], 'spots': [],
@@ -1073,7 +1089,7 @@ def place_hole_callouts(doc, sheet):
         for g in range(len(el['groups'])):
             holes = [h for h in what['holes'] if h['g'] == g]
             rec = el['groups'][g]
-            key = '|'.join(hole_note(rec, 'mm'))
+            key = _size_key(rec)
             if not holes or g in tabled(what) or key in done:
                 continue
             done.append(key)

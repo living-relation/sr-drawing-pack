@@ -107,6 +107,34 @@ def test_callouts_print_the_drawings_units():
     assert _ords(doc)['front.v'] == ['EDGE .39', 'EDGE .79', 'TOP (.94)']
 
 
+def test_metric_sizes_print_one_place_and_a_hole_with_its_own_tolerance_two():
+    """handbuilt-cad DRAWING-RULES 50a (template e94285de6306, ADR-276)."""
+    holes = [dict(h, center=[h['center'][0] + .04, h['center'][1] + .06, h['center'][2]]) for h in HOLES]
+    doc = _drawing('places', holes=holes, step_x=31.39)
+    got = _ords(doc)
+    assert {'EDGE 31.4', 'HOLE 20.0', 'HOLE 100.0'} <= set(got['top.u']) and 'HOLE 15.1' in got['top.v']
+    small = next(e for e in _sheet(doc)['elements'] if e['type'] == 'hole' and abs(e['feature']['dia'] - 6.6) < .01)
+    doc = execute(doc, 'set_dimension_tol', {'id': small['id'], 'tol': {'kind': 'pm', 'value': .05}})['document']
+    got = _ords(doc)
+    assert {'EDGE 31.4', 'HOLE 20.04', 'HOLE 100.04'} <= set(got['top.u']) and 'HOLE 15.06' in got['top.v']
+    assert sorted(map(tuple, _callouts(doc))) == [('2X \u23006.60 \u00b10.05 THRU',), ('\u230010.0 THRU',)]
+    inch = _drawing('places-in', holes=holes, units='in')
+    small = next(e for e in _sheet(inch)['elements'] if e['type'] == 'hole' and abs(e['feature']['dia'] - 6.6) < .01)
+    inch = execute(inch, 'set_dimension_tol', {'id': small['id'], 'tol': {'kind': 'pm', 'value': .002}})['document']
+    assert 'HOLE .789' in _ords(inch)['top.u'] and '2X \u2300.260 \u00b1.002 THRU' in [c[0] for c in _callouts(inch)]
+
+
+def test_the_places_of_every_kind_of_drawing():
+    from sheet2d.features import num
+    from sheet2d.units import shown_units, tight
+    kinds = ({}, '31.4', '31.39'), ({'weldment': {}}, '31.4', '31.39'), ({'sheet_metal': {'bend_names': True}}, '31.39', '31.39')
+    for more, plain, fit in kinds:
+        u = shown_units(dict(more, units='mm'))
+        assert (num(31.39, u), num(31.39, tight(u))) == (plain, fit)
+    assert num(17.0, shown_units({'units': 'mm'})) == '17.0' and num(31.39, 'mm') == '31.39'
+    assert num(25.4, shown_units({'units': 'in', 'weldment': {}})) == '1.000'          # inch weldments: unchanged
+
+
 def test_slot_boss_and_corner_radii_notes():
     lines = [{'kind': 'arc', 'c': (6.0, 6.0), 'r': 6.0, 'a0': math.pi, 'a1': 1.5 * math.pi, 'style': 'vis'},
              {'kind': 'arc', 'c': (40.0, 40.0), 'r': 2.0, 'a0': 0.0, 'a1': math.pi / 2, 'style': 'vis'}]

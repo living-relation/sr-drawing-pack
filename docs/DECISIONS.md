@@ -4931,13 +4931,25 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_unfold.py`. Picture: `renders/2026-12-24-side-not-confirmed/`.
 - Reopen if: engineers are asked for a side the drawing could have told by itself.
 
-## ADR-275: Fixes from the sixth look in work Fusion, and the old press-in form is to be deleted (2026-12-24, Claude Code; extends ADR-273; changes ADR-179; closes question A4)
+## ADR-275: Fixes from the sixth look in work Fusion, and the old press-in form is dropped (2026-12-24, Claude Code; extends ADR-273; changes ADR-179; closes question A4)
 - Context: a size added with Smart dimension on a metric sheet metal drawing printed 75.0 and R3.0 beside the drawing's own 75.00. A save that was refused, because the
   press-in side was not answered, still put rev A, REV and DRAWN BY on the drawing.
 - Decision:
   - A size added by hand prints 2 places there too, on screen and in the PDF.
   - Rev A starts only when nothing about the sheet, the model or its sizes stops the save.
-  - The owner answered A4 (2026-12-24): the old form for typing a press-in part's sizes, kept only on a parked branch, is to be deleted (a). That was not done yet when this was written. Sizes that are missing get added to
+  - The owner answered A4 (2026-12-24): the old form for typing a press-in part's sizes, kept only on a parked branch, is deleted (a; gone from GitHub the same day). Sizes that are missing get added to
     the PEM list when needed, with their source.
 - Tests: `tests/test_unfold.py`, `tests/test_sheet_metal.py`.
 - Reopen if: a shop needs press-in parts of another maker often.
+
+## ADR-276: Metric drawings print one decimal, two for tight holes (2026-12-24, Claude Code; the owner's pick in handbuilt-cad's project, its rule 50a, template e94285de6306, PR 215; changes ADR-158, ADR-221, ADR-273)
+- Context: with zeros dropped, two sides of one slot read 17.0 and 31.39. The first took the X.X tolerance row and the second the X.XX row, only because one is a round number.
+- Decision:
+  - A metric part, assembly or weldment drawing prints 1 place on every size, zeros kept: 17.0 and 31.4. Metric sheet metal stays at 2.
+  - A tight hole prints 2 in mm and 3 in inches: its size, and its place in the ordinates and hole tables. A hole is tight when its callout has a tolerance of its own.
+  - A size with a tolerance of its own gets at least the decimals that tolerance needs (31.39 ±0.05). A dimension's own decimals still win.
+  - Weld sizes and root gaps print as the engineer typed them. Inch weldments stay at 3 until the owner decides in handbuilt-cad's project.
+  - It counts for every drawing the next time it is drawn, as ADR-221 did for inches. What is in the vault does not change.
+- Rejected: a separate list of tight holes to keep (the tolerance on the callout already says it).
+- Tests: `tests/test_part_dimensions.py`, `tests/test_dimension_text.py`, `tests/test_dimension_fits.py`.
+- Reopen if: the owner decides on inch weldments.

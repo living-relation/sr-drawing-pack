@@ -13,12 +13,14 @@ import re
 
 MM_PER = {'mm': 1.0, 'cm': 10.0, 'm': 1000.0, 'in': 25.4, 'ft': 304.8}
 DRAWING_UNITS = ('mm', 'in')
-# Decimals shown when a dimension sets none: a primary mm value keeps the engine's rule (2, or 1 when that
-# says it all: 50.0); an alternate value 1 in mm, 3 in inches. Inch part and assembly drawings print 2 places, so a
-# size is held to the .XX row unless the engineer gives it 3 (a tight fit); sheet metal and weldments keep 3 (ADR-221,
-# handbuilt-cad DRAWING-RULES 50a: "decimal places follow the fit, not the machine").
+# Decimals shown when a dimension sets none (handbuilt-cad DRAWING-RULES 50a: "decimal places follow the fit, not the
+# machine"). In mm 1 (17.0, 31.4), sheet metal 2 (ADR-276); in inches 2, sheet metal and weldments 3 (ADR-221). A hole with
+# a tolerance of its own gets one more (`tight`). Plain 'mm' or 'in' text, with no drawing: at most 2 with zeros dropped, or 3.
+# An alternate value: 1 in mm, 3 in inches.
 INCH_DECIMALS = 3
 INCH_PLACES = 2
+MM_PLACES = 1
+METAL_MM_PLACES = 2
 ALT_DECIMALS = {'mm': 1, 'in': 3}
 
 _ALIASES = {
@@ -53,30 +55,39 @@ def units_of(units):
 
 
 class Shown(str):
-    """A drawing's units as its sizes print them: 'in' with the inch places of that drawing, 'mm' with fixed places on sheet
-    metal (None: at most 2, zeros dropped)."""
+    """A drawing's units as its sizes print them: 'in' or 'mm' with the places of that drawing (mm_places None: at most 2, zeros
+    dropped, as sheet metal was issued before ADR-273)."""
     places = INCH_DECIMALS
     mm_places = None
 
 
 def shown_units(props):
     """The units to print a drawing's sizes in: pass it wherever `num` and `primary_decimals` take units. An inch part
-    or assembly drawing prints INCH_PLACES places; a sheet metal part and a weldment keep three. Metric sheet metal always
-    prints 2, so every size takes the X.XX row of the block (handbuilt-cad DRAWING-RULES 50a, ADR-273)."""
+    or assembly drawing prints INCH_PLACES places; a sheet metal part and a weldment keep three. A metric drawing always prints
+    MM_PLACES, sheet metal METAL_MM_PLACES, so sizes alike take one row of the block (handbuilt-cad DRAWING-RULES 50a, ADR-276)."""
     props = props or {}
     units = props.get('units') or 'mm'
     if units_of(units) != 'in':
         metal = props.get('sheet_metal')
-        if not (isinstance(metal, dict) and metal.get('bend_names')):       # or a drawing issued before ADR-273
-            return units_of(units)
-        out = Shown('mm')
-        out.mm_places = 2
-        return out
-    out = Shown('in')
+        if isinstance(metal, dict) and not metal.get('bend_names'):         # issued before ADR-273
+            return 'mm'
+        return _shown('mm', mm_places=METAL_MM_PLACES if isinstance(metal, dict) else MM_PLACES)
     weld = props.get('weldment')
     three = isinstance(props.get('sheet_metal'), dict) or isinstance(weld, dict)
-    out.places = INCH_DECIMALS if three else INCH_PLACES
+    return _shown('in', places=INCH_DECIMALS if three else INCH_PLACES)
+
+
+def _shown(units, **places):
+    out = Shown(units)
+    out.__dict__.update(places)
     return out
+
+
+def tight(units):
+    """`units` for the size and the place of a hole with a tolerance of its own: one more decimal (3 in inches, 2 in mm)."""
+    if units_of(units) == 'in':
+        return _shown('in', places=INCH_DECIMALS)
+    return units if mm_places(units) is None else _shown('mm', mm_places=max(2, mm_places(units)))
 
 
 def inch_places(units):
@@ -85,7 +96,7 @@ def inch_places(units):
 
 
 def mm_places(units):
-    """The fixed metric places `units` asks for (sheet metal), or None."""
+    """The fixed metric places `units` asks for, or None."""
     return getattr(units, 'mm_places', None)
 
 
@@ -126,8 +137,18 @@ def primary_decimals(value, units, decimals=None, tol=None):
     if units_of(units) == 'in':
         return inch_places(units)
     if mm_places(units) is not None:
-        return mm_places(units)
+        return max(mm_places(units), _tol_places(tol))
     return 2 if abs(value * 10 - round(value * 10)) > 1e-6 else 1      # never a bare whole number (ADR-158)
+
+
+def _tol_places(tol):
+    """The decimals a metric tolerance needs: its value never says more than the size it belongs to (31.39 \u00b10.05)."""
+    if not tol or tol['kind'] not in ('pm', 'dev', 'limits', 'fit'):
+        return 0
+    if tol['kind'] == 'fit':
+        return 2
+    said = [('%.3f' % abs(tol[k])).rstrip('0').split('.')[1] for k in ('value', 'plus', 'minus', 'upper', 'lower') if tol.get(k) is not None]
+    return max(len(t) for t in said)
 
 
 def alt_text(value_mm, alt_units, decimals=None):

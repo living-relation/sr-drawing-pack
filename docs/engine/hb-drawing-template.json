@@ -1,5 +1,5 @@
 {
-  "template_id": "8fd1bf9a4fb3",
+  "template_id": "e94285de6306",
   "matched": "2026-12-24",
   "copy": "SRDrawing",
   "kept_differences": [
@@ -14,6 +14,7 @@
     "Rule 86b (ADR-266): press-in parts are picked from SR Fastener's PEM numbers instead of typed in, so metric only, and one part number per hole size; the table's DESCRIPTION leaves off the metal, which the part number gives",
     "Rule 54 (ADR-160): the count goes first, '2X R5.0 INSIDE', as on every other callout here",
     "Rule 86a (ADR-268): no DXF is made from the unfolded blank; the cut file is only Fusion's own export",
+    "Rule 50a (ADR-276): no list of tight holes; a hole whose callout has a tolerance of its own is one. A weld size and a root gap print as the engineer typed them",
     "Rule 80 (ADR-274): when nobody can tell which side Fusion's flat pattern shows, the editor asks the engineer and a save waits for the answer, which may be that it is not confirmed; handbuilt-cad warns and takes flat_side"
   ]
 }

@@ -14,7 +14,7 @@ Plain Python.
 """
 import math
 
-from .units import from_mm, inch_places, mm_places, primary_decimals, units_of
+from .units import from_mm, inch_places, mm_places, primary_decimals, tight, units_of
 
 COUNTERBORE = '⌴'   # ⌴ drawn by sheet2d.symbols
 COUNTERSINK = '⌵'   # ⌵ drawn by sheet2d.symbols
@@ -29,9 +29,8 @@ ISO_FINE = (0.2, 0.25, 0.35, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0)
 
 
 def num(value_mm, units, decimals=None):
-    """A length printed in the drawing's units: in mm at most `decimals` (2) with trailing zeros dropped but never
-    fewer than one (50.0, as handbuilt-cad prints it; ADR-158); in inches the drawing's places (units.shown_units: 2, or 3 on
-    sheet metal and weldments; 3 when `units` is a plain 'in'). Metric sheet metal keeps its zeros: 17.00 (ADR-273)."""
+    """A length printed in the drawing's units with the drawing's places, zeros kept (units.shown_units, ADR-276). A plain 'in'
+    prints 3; a plain 'mm' at most `decimals` (2) with trailing zeros dropped but never fewer than one (50.0; ADR-158)."""
     v = round(from_mm(value_mm, units), 9)      # 3/16 in kept as mm comes back a hair under .1875 and would print .187
     if units_of(units) == 'in':
         d = inch_places(units)
@@ -78,29 +77,31 @@ def hole_note(rec, units='mm', count=1, tol=None, props=None):
     a plain hole, in the drawing's units (ADR-190); a tapped hole's fit is its thread class."""
     lead = '%dX ' % count if count > 1 else ''
     lines = []
+    one = None if mm_places(units) is not None else 1       # a drawing's own places, else at most 1 for a depth
+    fit = tight(units) if tol else units
     th = rec.get('thread')
     if th and th.get('designation'):
         lines.extend(_fusion_thread_lines(rec, th, units, lead))
     elif th:
-        depth = 'THRU' if th.get('through') or rec.get('through') else '%s %s' % (DEPTH, num(th['length'], units, 1))
+        depth = 'THRU' if th.get('through') or rec.get('through') else '%s %s' % (DEPTH, num(th['length'], units, one))
         lines.append('%s%s %s' % (lead, iso_thread(th['major'], th.get('pitch')), depth))
         if not rec.get('through') and rec.get('depth') and rec['depth'] > th['length'] + 0.05:
-            lines.append('%s%s %s %s' % (DIA, num(rec['dia'], units), DEPTH, num(rec['depth'], units, 1)))
+            lines.append('%s%s %s %s' % (DIA, num(rec['dia'], units), DEPTH, num(rec['depth'], units, one)))
     else:
-        depth = 'THRU' if rec.get('through') else '%s %s' % (DEPTH, num(rec.get('depth') or 0.0, units, 1))
+        depth = 'THRU' if rec.get('through') else '%s %s' % (DEPTH, num(rec.get('depth') or 0.0, units, one))
         size = DIA + num(rec['dia'], units)
         if tol:
             from .annotate import dim_text
-            size = dim_text(num(rec['dia'], units), tol, prefix=DIA, props=props).replace('\n', ' / ')
+            size = dim_text(num(rec['dia'], fit), tol, prefix=DIA, props=props).replace('\n', ' / ')
         lines.append('%s%s %s' % (lead, size, depth))
     if rec.get('cbore'):
         lines.append('%s %s%s %s %s' % (COUNTERBORE, DIA, num(rec['cbore'][0], units), DEPTH,
-                                         num(rec['cbore'][1], units, 1)))
+                                         num(rec['cbore'][1], units, one)))
     if rec.get('fcbore'):
         lines.append('%s %s%s %s %s FAR SIDE' % (COUNTERBORE, DIA, num(rec['fcbore'][0], units), DEPTH,
-                                                  num(rec['fcbore'][1], units, 1)))
+                                                  num(rec['fcbore'][1], units, one)))
     if rec.get('csk'):
-        lines.append('%s %s%s X %g°' % (COUNTERSINK, DIA, num(rec['csk'][0], units, 1), round(rec['csk'][1])))
+        lines.append('%s %s%s X %g°' % (COUNTERSINK, DIA, num(rec['csk'][0], units, one), round(rec['csk'][1])))
     return lines
 
 
