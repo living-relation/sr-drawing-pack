@@ -223,6 +223,12 @@ def slanted_in_view(features, basis, geom):
     return out
 
 
+def flat_sized(rec):
+    """True for a slanted hole the flat pattern of a sheet metal part sizes, where it is round: plain and square through a flange
+    (handbuilt-cad rules 21c, 81)."""
+    return bool(rec.get('through') and rec.get('square') and not rec.get('steps') and not rec.get('thread'))
+
+
 def view_holes(features, basis, geom):
     """Every hole a callout can point at in a view: the ones it looks straight into and the slanted ones."""
     return holes_in_view(features, basis) + slanted_in_view(features, basis, geom)

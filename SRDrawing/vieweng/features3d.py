@@ -110,7 +110,7 @@ def model_features(step, sha=None):
     'tilted': how many holes run along no X, Y or Z axis, 'tilted_radii': [[radius, inside, count]] of the rounded corners
     that do (`holes.tilted_radii`)} for a STEP (model mm). Each hole: axis ('X'|'Y'|'Z' or None), dir, center (entry centre), dia, through, depth (None when through), steps (`holes.steps`: each
     counterbore and countersink with the end of dir it is cut from), rmax (outer radius at the entry), thread {major, pitch,
-    length, through} or None. A hole along no axis also has rims and skew (`holes.analyze`). 'unread': [[axis, what, why, count]], what was found in a hole and no callout gives (ADR-280)."""
+    length, through} or None. A hole along no axis also has rims, skew and square (`holes.analyze`). 'unread': [[axis, what, why, count]], what was found in a hole and no callout gives (ADR-280)."""
     from .holes import _fmt, analyze, callout, lone_cones, tilted_radii
     from .xq import _hash, _solid_list, _solids, load_shape
     sha = sha or _hash(step)
@@ -130,7 +130,7 @@ def model_features(step, sha=None):
                    'steps': c['steps'], 'thread': None}
             if h['axis'] is None:
                 rec['rims'] = [e and {k: [float(v) for v in e[k]] for k in ('c', 'x', 'y')} for e in h['rims']]
-                rec['skew'] = h['skew']
+                rec['skew'], rec['square'] = h['skew'], h['square']
             missed = c['unread']
             for i, th in enumerate(threads):
                 if th['internal'] and i not in used and _coaxial(h['base'], h['d'], th):

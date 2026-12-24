@@ -5056,6 +5056,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - A step or a blind hole cut into a face that is not square to it gets no number: its depth and width differ round the rim. Checks asks for a note. A plain through hole there gets its callout.
   - A tapped one takes its thread from Fusion as the others do. A click on the oval with the dimension tool makes the same callout.
   - Where the hole sits and its angle stay with the 3D model, which the sheet says.
+  - On a sheet metal part with a flat pattern, a plain hole square through a slanted flange is sized there, where it is round, and not again on its oval (handbuilt-cad rules 21c, 81).
   - A thread cut in the model that starts more than one and a half turns below the face, or below the counterbore or countersink there, is listed in Checks, on straight and slanted holes: its
     callout reads as if it starts at the face. A real saddle's threads ran from 3 to 9 mm deep.
   - Older drawings offer Update views.

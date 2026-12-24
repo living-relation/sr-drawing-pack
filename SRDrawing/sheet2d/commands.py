@@ -178,7 +178,7 @@ COMMAND_DOCS['move_weld'] = 'Move or change a weld symbol. id is required.'
 COMMAND_DOCS['delete_weld'] = 'Delete a weld symbol. Missing id is a no-op.'
 COMMAND_DOCS['part_dimensions'] = (
     'Dimensions sheet of a part drawing (ADR-160). step: make or refresh it from the model (ordinates, hole callouts, '
-    'hole tables, slots and radii). Or edit one ordinate: id, axis u or v, at (its distance in mm), name (null restores '
+    'hole tables, slots and radii); flat true: a flat pattern sheet follows, which sizes the plain holes of a slanted flange. Or edit one ordinate: id, axis u or v, at (its distance in mm), name (null restores '
     'ours), hidden.')
 
 
@@ -1980,7 +1980,7 @@ def _cmd_part_dimensions(doc, args):
     mark_open(doc.properties, features)
     features = with_threads(features, doc.properties)
     behind = partdims.views_behind(doc, args['step'], features, rounds) if args.get('step') else None
-    made = partdims.build(doc, features, rounds, overall=bool(args.get('overall')), steps=steps, behind=behind)
+    made = partdims.build(doc, features, rounds, overall=bool(args.get('overall')), steps=steps, behind=behind, flat=bool(args.get('flat')))
     return {'sheet': partdims.SHEET if made else None}
 
 

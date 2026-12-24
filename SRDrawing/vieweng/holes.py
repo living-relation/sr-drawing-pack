@@ -216,7 +216,7 @@ def analyze(solid, tilted=False):
 
 
 def _mouths(h, faces):
-    """Add 'rims' and 'skew' to a slanted hole (`analyze`). A mouth is square when a circle square to the hole lies at its very
+    """Add 'rims', 'skew' and 'square' (both ends are) to a slanted hole (`analyze`). A mouth is square when a circle square to the hole lies at its very
     end; one in a slanted or curved face reaches past its rim's middle. What a cut thread or another hole leaves inside is no mouth."""
     edges = [e for f in faces for e in f['rims']]
     size = lambda e: math.sqrt(_dot(e['x'], e['x']))
@@ -228,6 +228,7 @@ def _mouths(h, faces):
         h['rims'].append(rim)
         square.append(bool(rim) and rim['square'] and abs(rim['t'] - h[end]) < 0.01)
     needed = {s['hi'] for s in steps(h)[0]} | (set() if h['through'] else {h['open_hi']})
+    h['square'] = all(square)
     h['skew'] = not all(square[1 if hi else 0] for hi in needed)
 
 
