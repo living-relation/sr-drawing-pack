@@ -1568,12 +1568,13 @@ class Session(object):
         return self._edit(change, drawn=False)
 
     def _shop(self, process=None, prove=False):
-        """The part's shop file for this save (shopfiles.state), None when the item is no part."""
+        """The part's shop file for this save (shopfiles.state), None when the item is no part. Only the engineer's own
+        process note counts: the suggestion is a guess, and it may not be read yet when Save to vault is pressed."""
         if self._kind() != 'PRT':
             return None
         from srdp_lifecycle import shopfiles
         props, process = self.doc.get('properties') or {}, process or self._process() or {}
-        return shopfiles.state(self.work, process.get('text') or process.get('suggested') or '', bool(props.get('sheet_metal')),
+        return shopfiles.state(self.work, process.get('text') or '', bool(props.get('sheet_metal')),
                                props.get('shop_files') or '', prove)
 
     def _shop_panel(self, process):

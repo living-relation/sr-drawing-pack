@@ -276,6 +276,14 @@ def test_the_window_names_the_file_or_says_what_is_missing(monkeypatch, tmp_path
     assert milled._shop_panel(milled._process())['choices'] == []
 
 
+def test_a_suggested_process_is_no_answer_yet(monkeypatch, tmp_path):
+    from drawing_editor.session import Session
+    ses = _session(monkeypatch, _work(tmp_path))
+    monkeypatch.setattr(Session, '_process', lambda self: {'text': '', 'suggested': 'PROCESS: LASER CUT'})
+    shop = ses._shop_panel(ses._process())
+    assert shop['answer'] == 'none' and 'process note is empty' in shop['skipped'] and shop['choices']
+
+
 def test_the_page_has_no_way_to_attach_a_file():
     import drawing_editor
     here = os.path.join(os.path.dirname(drawing_editor.__file__), 'static')

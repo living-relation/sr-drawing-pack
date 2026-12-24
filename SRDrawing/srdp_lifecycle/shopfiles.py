@@ -71,7 +71,8 @@ def state(work, process, sheet_metal=False, picked='', prove=False):
         out['skipped'] = 'This part is %s, but no %s goes along. The approver sees "not needed".' % (
             'bent' if sheet_metal else 'printed' if need == 'print_3mf' else 'cut', {'dxf': 'cut file', 'print_3mf': '3D print file'}[need])
     elif not (process or sheet_metal or picked == MADE):
-        out['skipped'] = 'The process note is empty, so no shop file goes along.'
+        out['skipped'] = ('The process note is empty, so no shop file goes along. Fill it in above if this part is '
+                          'cut or printed.')
     if not role or picked == NONE or not (need or picked == MADE):
         return out
     out['answer'] = MADE
