@@ -862,7 +862,7 @@ def projected_link(name, projection, parent_id):
     return {'parent': parent_id, 'side': side, 'linked': True} if side else None
 
 
-def _new_sheet(title, source, date, draft, preset, projection):
+def _new_sheet(title, source, draft, preset, projection):
     """(state, run). A one-sheet drawing with the title fields set; state['doc'] is the drawing dict."""
     from .commands import execute
     state = {'doc': None}
@@ -878,7 +878,7 @@ def _new_sheet(title, source, date, draft, preset, projection):
     if check_projection(projection) != 'third':
         run('set_projection', projection=projection)
     for field, value in (('title', title), ('material', 'SEE BOM'),
-                         ('source', source), ('date', date)):
+                         ('source', source)):
         if value:
             run('set_title', field=field, value=value)
     if draft:
@@ -930,7 +930,7 @@ def _view_args(n, frame, gkey, scales, sv, projection, display=None):
     return args
 
 
-def build_step_sheet(step, title, key='step', source=None, date='', draft=1, mode='exact',
+def build_step_sheet(step, title, key='step', source=None, draft=1, mode='exact',
                      sheet_scale=None, view_scales=None, projection='third', styles=None,
                      qualities=None, workers=None, small_pct=None, units=None, keep=None, keep_less=False):
     """(drawing dict, report). Front, top, right and trimetric views of a STEP file on one size B sheet.
@@ -956,7 +956,7 @@ def build_step_sheet(step, title, key='step', source=None, date='', draft=1, mod
                                                    styles=styles, qualities=qualities, workers=workers,
                                                    small_pct=small_pct)
     extents = {n: views[n]['extent'] for n in names}
-    state, run = _new_sheet(title, source if source is not None else os.path.basename(step), date, draft,
+    state, run = _new_sheet(title, source if source is not None else os.path.basename(step), draft,
                             'high' if mode == 'exact' else 'draft', projection)
     if small_pct not in (None, ''):
         run('set_view_options', small_part_pct=small_pct)

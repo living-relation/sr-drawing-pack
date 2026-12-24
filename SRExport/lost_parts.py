@@ -1,17 +1,19 @@
 """Parts whose own Fusion file was deleted (ADR-292). Fusion still shows such a placement in the browser, but nothing in
 it can be read, and Fusion then refuses the list of every placement of the whole design. Plain Python, no adsk.
 SR Drawing and SR Export each keep a copy: every add-in folder stands alone."""
+from .part_ids import ids_in
 
 
 def lost_parts(root):
     """[{'part', 'within', 'count'}]: each deleted part, the assembly it is placed in and how many placements there are in
     the whole design, in browser order. root: the design's root component."""
-    inside = {}
+    inside, part_id = {}, ids_in(root)
 
     def look(comp):
-        if comp.id in inside:
-            return inside[comp.id]
-        found = inside[comp.id] = {}
+        cid = part_id(comp)
+        if cid in inside:
+            return inside[cid]
+        found = inside[cid] = {}
         items = comp.occurrences
         for i in range(items.count):
             occ = items.item(i)

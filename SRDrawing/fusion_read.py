@@ -13,6 +13,8 @@ import json
 import os
 import time
 
+from srdp_lifecycle.part_ids import ids_in
+
 
 def _design():
     import adsk.core
@@ -455,8 +457,8 @@ def _suppressed(feature):
     return bool(getattr(feature, 'isSuppressed', False))
 
 
-def _component_taps(comp, drill):
-    """({component id: [tapped hole]}, how many tapped holes could not be read) for the features of one component. A hole
+def _component_taps(comp, drill, part_id):
+    """({part id: [tapped hole]}, how many tapped holes could not be read) for the features of one component. A hole
     can cut a body of another component, so each goes to the component its face is on."""
     taps, missed = {}, 0
     fs = comp.features
@@ -478,15 +480,15 @@ def _component_taps(comp, drill):
             if hole and bore[2] > least + 1e-5:
                 continue        # a counterbored hole: the thread is in its smallest bore
             start, end, known = _started(bore, thread)
-            add(face.body.parentComponent.id, {
+            add(part_id(face.body.parentComponent), {
                 'a': start, 'b': end, 'starts': known, 'r': bore[2], 'major': float(info.majorDiameter),
                 'designation': str(info.threadDesignation), 'class': str(info.threadClass or ''), 'drill': drill(info),
                 'length': None if thread.isFullLength else float(thread.threadLength.value)})
         missed += not bores and not thread.isModeled      # a cut thread is in the STEP itself
-    return taps, missed + _repeated(fs, taps, add)
+    return taps, missed + _repeated(fs, taps, add, part_id)
 
 
-def _repeated(fs, taps, add):
+def _repeated(fs, taps, add, part_id):
     """A pattern or a mirror repeats a tapped hole, but Fusion keeps the thread on the first one only, and says what was
     repeated only with the timeline rolled back, which a read must not do. So a repeated bore takes the thread of the
     tapped bore of its own size: Fusion gives a tapped bore the thread's minor diameter (M6x1: 5.035 mm), which no drilled
@@ -496,7 +498,7 @@ def _repeated(fs, taps, add):
     for group in (fs.rectangularPatternFeatures, fs.circularPatternFeatures, fs.pathPatternFeatures, fs.mirrorFeatures):
         for feature in _items(group):
             for face in _items(feature.faces) if known and not _suppressed(feature) else []:
-                cid = face.body.parentComponent.id
+                cid = part_id(face.body.parentComponent)
                 bore = _bore(face) if cid in known else None
                 same = [t for t in known[cid] if abs(t['r'] - bore[2]) < 1e-5] if bore else []
                 deep = [t for t in same if abs(_span(t['a'], t['b']) - _span(bore[0], bore[1])) < 1e-4]
@@ -520,19 +522,20 @@ def tapped_holes(design):
     """({'holes': every tapped hole of the design in model mm, 'missed': tapped holes that could not be read}): what the
     STEP cannot say about a cosmetic thread (ADR-172; the record is in sheet2d.tapped)."""
     root = design.rootComponent
+    part_id = ids_in(root)
     occs = _items(root.allOccurrences)
     comps = {root.id: root}
     for occ in occs:
-        comps.setdefault(occ.component.id, occ.component)
+        comps.setdefault(part_id(occ.component), occ.component)
     drill, taps, missed = _tap_drills(), {}, 0
     for comp in comps.values():
-        got, lost = _component_taps(comp, drill)
+        got, lost = _component_taps(comp, drill, part_id)
         missed += lost
         for cid, rows in got.items():
             taps.setdefault(cid, []).extend(rows)
     placed = list(taps.get(root.id, []))
     for occ in occs:
-        rows = taps.get(occ.component.id)
+        rows = taps.get(part_id(occ.component))
         if rows:
             matrix = occ.transform2.asArray()
             placed += [_moved(t, matrix) for t in rows]
@@ -581,14 +584,16 @@ def list_step(out_dir):
     doc, design = _design()
     fields = design_fields(_attributes(design.rootComponent), _hub_project())
     root = design.rootComponent
+    part_id = ids_in(root)
     uniques = {}
     placements = []
 
     def add(component, occ_key, matrix):
+        cid = part_id(component)
         for index in _visible_bodies(component):
-            key = '%s#%d' % (component.id, index)
+            key = '%s#%d' % (cid, index)
             if key not in uniques:
-                uniques[key] = {'key': key, 'comp': component.id, 'body': index, 'name': component.name}
+                uniques[key] = {'key': key, 'comp': cid, 'body': index, 'name': component.name}
             placements.append({'key': key, 'occ': occ_key, 'xf': matrix})
 
     identity = [1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0]
@@ -599,7 +604,7 @@ def list_step(out_dir):
         if occ.component.bRepBodies.count:
             chains.append(_chain(occ))
             parts.append({'occ': occ.fullPathName, 'name': occ.component.name, 'shown': shown,
-                          'pieces': pieces(occ.component), 'ids': [o.component.id for o in chains[-1]]})
+                          'pieces': pieces(occ.component), 'ids': [part_id(o.component) for o in chains[-1]]})
         if not shown:
             continue
         add(occ.component, occ.fullPathName, list(occ.transform2.asArray()))

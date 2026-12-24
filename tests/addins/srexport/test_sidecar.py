@@ -327,3 +327,19 @@ def test_a_plus_in_a_name_is_part_of_the_name():
             'p': {'occurrences': ['L + R:1+Lid (1):1+Lid:1', 'A + B (1):1+A + B:1']}}
     core.lift_parts(recs, ['o'])
     assert recs == {'p': {'occurrences': ['L + R:1+Lid:1', 'A + B:1']}}
+
+
+def test_two_files_that_show_one_id_are_two_rows(monkeypatch, tmp_path):
+    """ADR-310: a Save As copy keeps the component ids of the file it came from."""
+    ops = _install_fake_adsk(monkeypatch)
+    design = _fake_design()
+    occs = design.rootComponent.allOccurrences
+    screw = occs.item(1).component
+    copy = Obj(id=screw.id, name='SHCS M4x12', partNumber='91290A144', description='', material=None, occurrences=Coll([]),
+               bRepBodies=Coll([1]), features=Obj(holeFeatures=Coll([])), getPhysicalProperties=_pp(0.003, 0.3, (0, 0, 0.6)))
+    for comp, urn in ((screw, 'urn:l:S'), (copy, 'urn:l:C')):
+        comp.parentDesign = Obj(parentDocument=Obj(dataFile=Obj(id=urn)))
+    occs.item(2).component = copy
+    doc = ops.build(design, str(tmp_path / 'Box.step'), tables={})
+    rows = {c['id']: (c['part_number'], c['quantity']) for c in doc['components']}
+    assert rows == {'plate-id': ('CPDM-1', 1), 'screw-id@S': ('91290A140', 1), 'screw-id@C': ('91290A144', 1)}

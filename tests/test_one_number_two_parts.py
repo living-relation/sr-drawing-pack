@@ -46,7 +46,7 @@ def test_parts_with_no_number_are_never_one_part():
     assert _said(a, dict(a, id='b', name='Lid', fusion_name='Lid', description='LID')) == ([], [])
 
 
-def test_the_file_is_read_only_where_two_parts_show_one_number():
+def test_every_linked_part_says_which_file_it_comes_from():
     def file_of(comp, urn):
         doc = type('Doc', (), {'isSaved': True, 'dataFile': type('F', (), {'id': urn})()})()
         comp.parentDesign = type('D', (), {'rootComponent': comp, 'parentDocument': doc})()
@@ -57,4 +57,4 @@ def test_the_file_is_read_only_where_two_parts_show_one_number():
     for occ in design.rootComponent.allOccurrences:
         occ.isReferencedComponent = True
     found = {r['id']: r.get('from_file') for r in lf.component_records(design)}
-    assert found == {'r': None, 'a': 'urn:1', 'b': 'urn:2', 'c': None}
+    assert found == {'r': None, 'a@1': 'urn:1', 'b@2': 'urn:2', 'c@3': 'urn:3'}
