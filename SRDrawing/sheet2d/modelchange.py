@@ -169,8 +169,8 @@ def refresh_hole_notes(doc, step, features=None):
 def _slanted_again(seen, el, place):
     """(hole, count) of a slanted hole whose oval moved or is drawn as short lines, which the anchors cannot follow: the nearest one
     that prints the same words, within a quarter of the view. Its anchor goes there."""
-    from .features import hole_note
-    a, key = el['anchors']['a'], tuple(hole_note(el['feature']))
+    from .features import hole_key
+    a, key = el['anchors']['a'], hole_key(el['feature'])
     same = [h for h in seen if h.get('hit') and h['key'] == key]
     hole = min(same, key=lambda h: math.dist((h['u'], h['v']), (a['u'], a['v'])), default=None)
     if hole is None or math.dist((hole['u'], hole['v']), (a['u'], a['v'])) > A.SEARCH_FRAC * A.snap_index(place['geom']).size:
