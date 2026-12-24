@@ -37,7 +37,7 @@ def _covers(loops, others):
 
 
 def _bends_on(bends, others, flip):
-    return all(any(abs(b['angle'] - o['angle']) < .2 and (b['dir'] == o['dir']) != flip and
+    return all(any(abs(b['angle'] - o['angle']) < .2 and b['dir'] and o['dir'] and (b['dir'] == o['dir']) != flip and
                    _dist(((b['p0'][0] + b['p1'][0]) / 2, (b['p0'][1] + b['p1'][1]) / 2), o['p0'], o['p1']) < TOL for o in others) for b in bends)
 
 

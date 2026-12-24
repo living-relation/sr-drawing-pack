@@ -8,7 +8,7 @@
 --fusion   the SR Drawing work folder: its exported STEP is the model, used to draw view lines and make new views
 --step     a STEP file as the model (XQ exact lines: needs OCP, VTK and numpy)
 --sample   the engine's two-sheet sample drawing, to try the editor
---open     open the page in SR Drawing's own window (the add-in passes this; ADR-274, window.py)
+--open     open the page in SR Drawing's own window (the add-in passes this; ADR-276, window.py)
 --wait-page  the page SR Drawing opened while the drawing was made (ADR-195): it turns into the editor.
 --port     default 8770. A busy port is refused; with --open a free port is picked instead.
 
@@ -273,7 +273,7 @@ def _handler(ses, lock, page, token=None):
             self._send(200, {'taken': taken})
 
         def _show(self, body):
-            """The SR Drawing button is about to show the page of this drawing (ADR-274)."""
+            """The SR Drawing button is about to show the page of this drawing (ADR-276)."""
             if not token or not hmac.compare_digest(str(body.get('token') or ''), token):
                 return self._send(403, {'error': 'not allowed'})
             if body.get('replace'):
@@ -332,7 +332,7 @@ def _model(fusion=None, step=None):
 
 
 def open_editor_page(url):
-    """Open the page in SR Drawing's own window (ADR-274)."""
+    """Open the page in SR Drawing's own window (ADR-276)."""
     from drawing_editor import window
     return window.open_page(url)
 

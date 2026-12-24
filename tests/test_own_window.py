@@ -1,4 +1,4 @@
-"""ADR-274: a drawing opens in SR Drawing's own window, with no browser. The engine is downloaded once, checked and kept per
+"""ADR-276: a drawing opens in SR Drawing's own window, with no browser. The engine is downloaded once, checked and kept per
 Windows user; when it can't be used, the page opens in the browser this once and the editor says why."""
 import hashlib
 import http.server

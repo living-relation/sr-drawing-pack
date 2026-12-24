@@ -22,7 +22,7 @@ def _own_settings_folder(monkeypatch, tmp_path_factory):
 
 @pytest.fixture(autouse=True)
 def _no_windows(monkeypatch):
-    """No test opens a window of SR Drawing or a page in this PC's own browser, or downloads the window engine (ADR-274)."""
+    """No test opens a window of SR Drawing or a page in this PC's own browser, or downloads the window engine (ADR-276)."""
     import window_engine
     from drawing_editor import window
     monkeypatch.setattr(window, '_popen', lambda argv: None)

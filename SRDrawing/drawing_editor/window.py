@@ -1,4 +1,4 @@
-"""How the drawing editor opens (ADR-274): in SR Drawing's own window, one for each drawing, with no browser. The window
+"""How the drawing editor opens (ADR-276): in SR Drawing's own window, one for each drawing, with no browser. The window
 program (window_engine.py, own_window/) brings a drawing that is open already to the front. When it can't be set up or
 started, the page opens in the browser this once, so the engineer can still work, and the editor says why.
 

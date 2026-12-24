@@ -12,7 +12,7 @@ the engine's one sheet item list (`sheet2d.render.render_sheets`), so they canno
 
 From Fusion: the **SR Drawing** button reads the design, `generate_sheet.py` builds the drawing, then starts this
 editor with the drawing and the read folder (`--drawing ... --fusion ... --open`). It opens in
-SR Drawing's own window, one for each drawing, with no browser (ADR-274). A drawing that is open already comes to the
+SR Drawing's own window, one for each drawing, with no browser (ADR-276). A drawing that is open already comes to the
 front instead of opening again.
 
 ### Its own window

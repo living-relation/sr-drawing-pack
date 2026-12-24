@@ -405,7 +405,7 @@ class _Step(adsk.core.CustomEventHandler):
             else:
                 _queue(state, work, side)
             if first:
-                # The first click on a PC sets up SR Drawing's own Python (ADR-092) or window (ADR-274) first.
+                # The first click on a PC sets up SR Drawing's own Python (ADR-092) or window (ADR-276) first.
                 _message(first)
         except Exception:
             _busy()
@@ -561,7 +561,7 @@ def run(context):
     try:
         import window_engine
         from sheet_job import base_python
-        window_engine.start_setup(base_python())    # ADR-274: ahead of the first drawing, also after an update
+        window_engine.start_setup(base_python())    # ADR-276: ahead of the first drawing, also after an update
     except Exception:
         app.log('SR Drawing could not start setting up its window:\n' + traceback.format_exc())
 

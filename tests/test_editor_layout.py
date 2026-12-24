@@ -51,7 +51,7 @@ def test_no_link_lines_over_the_sheet():
 
 
 def test_there_is_no_choice_of_window():
-    """ADR-274: a drawing always opens in SR Drawing's own window."""
+    """ADR-276: a drawing always opens in SR Drawing's own window."""
     assert 'Open as' not in read('index.html') and 'editor-window' not in read('index.html') + read('editor.js')
 
 

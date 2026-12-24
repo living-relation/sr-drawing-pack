@@ -358,7 +358,7 @@ def _next(page):
 
 @pytest.mark.parametrize('own', [True, False])
 def test_a_second_click_never_leaves_two_windows_of_one_drawing(tmp_path, monkeypatch, own):
-    """ADR-274: the own window comes forward and reads the drawing anew. In a browser a new page opens and the older one
+    """ADR-276: the own window comes forward and reads the drawing anew. In a browser a new page opens and the older one
     is told to close (ADR-259)."""
     from drawing_editor import server, window
     first, work = _click(tmp_path, 'one')

@@ -352,7 +352,7 @@ def main(argv, popen=None, **kw):
 
 
 def _window():
-    """The engine of the editor's own window (ADR-274), set up with the Python so the first drawing waits for neither."""
+    """The engine of the editor's own window (ADR-276), set up with the Python so the first drawing waits for neither."""
     import window_engine
     try:
         window_engine.setup()

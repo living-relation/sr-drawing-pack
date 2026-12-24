@@ -134,5 +134,7 @@ def callout(props, rec):
 
 
 def table_rows(st):
-    """TAG, QTY, PART NUMBER, DESCRIPTION (type and thread; the part number gives the metal), HOLE, SIDE."""
-    return [[r['tag'], len(r['pts']), r['pn'], ', '.join(r['desc'].split(', ')[:2]).upper(), hole_size(r, st['units']), r['side'] or '?'] for r in st['hardware']]
+    """TAG, QTY, PART NUMBER, DESCRIPTION (type and thread; the part number gives the metal), HOLE, SIDE.
+    SIDE is read from the side the sheet shows: '-' while nobody knows that one (rule 86b)."""
+    from .sheetmetal import side_unknown
+    return [[r['tag'], len(r['pts']), r['pn'], ', '.join(r['desc'].split(', ')[:2]).upper(), hole_size(r, st['units']), '-' if side_unknown(st) else r['side'] or '?'] for r in st['hardware']]

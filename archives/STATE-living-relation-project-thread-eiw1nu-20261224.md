@@ -2,11 +2,11 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: living-relation/project-thread-eiw1nu
 Last_Verified_SHA: a52f4f9
-Updated: 2026-12-24 -- Claude Code: the editor opens in SR Drawing's own window (ADR-274)
+Updated: 2026-12-24 -- Claude Code: the editor opens in SR Drawing's own window (ADR-276)
 
 ## Current Goal
 - Objective: SR Drawing is its own app: no browser, one window per drawing (Daniel, B1a)
-- Spec_Ref: docs/DECISIONS.md ADR-274
+- Spec_Ref: docs/DECISIONS.md ADR-276
 
 ## Active Blocker
 - Status: NONE
@@ -18,4 +18,4 @@ Updated: 2026-12-24 -- Claude Code: the editor opens in SR Drawing's own window 
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: ADR-274
+- Latest_ADR: ADR-276

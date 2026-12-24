@@ -1,4 +1,4 @@
-// SR Drawing's own window (ADR-274). One program, one window per drawing; window_engine.py sets the engine up.
+// SR Drawing's own window (ADR-276). One program, one window per drawing; window_engine.py sets the engine up.
 //     "SR Drawing.exe" --program=<this folder> --url=http://127.0.0.1:<port>/
 // A second start hands its address to the program that is running and ends. An address that is open already has its
 // window brought to the front; any other gets a new window. It shows only pages of this PC's own editor.

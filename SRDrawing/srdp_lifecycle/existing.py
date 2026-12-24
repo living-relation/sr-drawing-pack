@@ -176,7 +176,7 @@ def _ask_editor(link, route, body, timeout, opener=None):
 
 
 def show(link, url):
-    """Put the page of a drawing that is open already in front of the engineer: its own window comes forward (ADR-274)
+    """Put the page of a drawing that is open already in front of the engineer: its own window comes forward (ADR-276)
     and reads the drawing anew. In a browser a new page opens instead, and the older one then closes itself."""
     from drawing_editor import window
     _ask_editor(link, 'api/show', {'replace': not window.own()}, 5)

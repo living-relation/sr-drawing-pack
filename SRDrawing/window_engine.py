@@ -1,4 +1,4 @@
-"""The engine of SR Drawing's own window, set up once per Windows user (ADR-274).
+"""The engine of SR Drawing's own window, set up once per Windows user (ADR-276).
 
 The drawing editor is a local page. It is shown by Electron's published build, a window program with its own page engine,
 so no browser on the PC is used. It is pinned by version and sha256, given our name and icon, and kept in
