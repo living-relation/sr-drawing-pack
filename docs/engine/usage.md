@@ -66,7 +66,7 @@ stops a command. When sparkCAD allows it for you, one button does the next step 
 (click twice; it also checks the part out to you) or **Check out** on an open change nobody has. Close it and it stays closed until another vault model comes to the front.
 
 An assembly always sends its parts list. Parts that count as bought only because of their part number are listed in the
-window: if Spark makes one, clear its Part Number in Fusion, save, and click SR Drawing again. SR Fastener hardware is a
+window: if Spark makes one, clear its Part Number in Fusion and click **Rebuild**. SR Fastener hardware is a
 parts-list row and never becomes an item. If a part's model is not the one last saved to the vault, the message names it.
  The editor writes the PDF (and the drawing file), builds the package folder
 with the hand-over record (`docs/engine/handover-schema.md`) and uploads it through the vault client. The test
@@ -82,6 +82,19 @@ Save to vault refuses a DRAFT (no vault number), a ticked output with no file, a
 SR Drawing from Fusion or opened from the vault (a file opened with plain Open has no model to send). The drawing
 file (`.srdrawing`) is always sent, so the item can be opened again.
 
+## Change the model and its drawing side by side (Rebuild, ADR-298)
+
+Keep the drawing and Fusion open together. Change the model, saved or not, then click **Rebuild** at the top of the drawing
+(or Ctrl+B). SR Tools reads the open model again and the properties, the BOM and every view follow. Views stay where you put
+them, and notes, balloons, typed tolerances and maker's numbers stay. One Undo takes it all back; the drawing then says
+"The model changed" again.
+
+- The design of the drawing must be the one in front in Fusion, with no command open. If not, the drawing says what to open.
+- When Fusion asks about part numbers, descriptions, materials or parts inside the file, answer there. "Not now" is not asked
+  again by Rebuild until Fusion starts again; Checks still lists it.
+- After a save in Fusion the Rebuild button turns yellow. Nothing changes in the drawing until you click it.
+- Save to vault stops when the model changed after the drawing read it. The drawing never changes the model.
+
 ## Open from vault (in the editor)
 
 To change a drawing already in sparkCAD, press **Open from vault…** beside Open, type its part number (for example
@@ -89,7 +102,7 @@ PRT-0017). Check it out in sparkCAD first (ADR-202); otherwise the editor says s
 refuses an obsolete item, or one never saved from SR Drawing (open its design in Fusion and click SR Drawing instead). The editor downloads the drawing file and the STEP it was drawn
 from into `vault-work\<part number>` in the settings folder (an older copy there is kept as `.old-<time>`), checks
 both against sparkCAD's SHA-256, and opens the drawing. Edit, then **Save to vault**: only changed files go up and
-the item stays checked out to you. To change the model itself, use Fusion and the SR Drawing button (lifecycle step 8).
+the item stays checked out to you. To change the model itself, change it in Fusion, then click **Rebuild** in the drawing.
 
 ### Vault setting
 

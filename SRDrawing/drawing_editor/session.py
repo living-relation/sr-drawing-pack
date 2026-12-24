@@ -226,7 +226,7 @@ class Session(object):
 
     def catch_up(self):
         """Rebuild without a new read from Fusion: what the last read still has to bring in. Returns what was done, or ''."""
-        if self.step is None or not (self.model_changed() or self.left_behind() or self.views_old()):
+        if self.step is None or not (self.model_changed() or self.model_unknown() or self.left_behind() or self.views_old()):
             return ''
         before, made_from = copy.deepcopy(self.doc), copy.deepcopy(self._made_from())
         self._follow_model()
@@ -241,7 +241,7 @@ class Session(object):
             self.join = True
             if not said:
                 said = ['The properties follow the model.']
-        if self.model_changed() or self.views_old():
+        if self.model_changed() or self.model_unknown() or self.views_old():
             try:
                 self._update_views()
             except Exception:
@@ -293,6 +293,7 @@ class Session(object):
             return False
         before, was = copy.deepcopy(self.doc), self.follows
         self.model_read, self.read_work = folder, work
+        self.rebuild.saved = ''      # older than this read, or said again in a moment
         self._take_context()
         self._follow_model()
         if self._same_drawing(before, self.doc):    # what the steps to undo hold is as good as this read
@@ -1357,6 +1358,9 @@ class Session(object):
         if metal:
             # ADR-158 (rule 99): a sheet metal draft or as-modeled drawing is not a release drawing.
             raise ValueError('Not saved to the vault: %s.' % '; '.join(metal))
+        if self.model_unknown():
+            raise ValueError('Not saved to the vault: this drawing does not say which model its views were drawn from. Click '
+                             'Rebuild, look the drawing over, then save again.')
         if self.rebuild.changed_since():
             raise ValueError('Not saved to the vault: the model in Fusion changed since this drawing read it. Click Rebuild, '
                              'look the drawing over, then save again.')
@@ -1719,6 +1723,10 @@ class Session(object):
             from sheet2d.drawingfile import model_fingerprint
             self._fingerprint['model'] = model_fingerprint(self.step)
         return self._fingerprint['model'] != self.source['model_sha256']
+
+    def model_unknown(self):
+        """The drawing has views but no record of the model they came from, so nobody can say that it matches (ADR-298)."""
+        return bool(self.step and not (self.source or {}).get('step_sha256') and view_jobs.lines_of(self.doc))
 
     def model_checks(self):
         """Drawing checks about the model link (ADR-135): annotations that lost their model edge, a model unit

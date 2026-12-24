@@ -23,6 +23,8 @@ Load the `SRDrawing` folder into Fusion as described in [Install](install.md).
 - `SRDrawing/sheet_job.py` — the read step, under 5 seconds, no sleeping. When the read is done it starts `generate_sheet.py` in another process.
 - `SRDrawing/generate_sheet.py` — builds the sheet from that folder, with views drawn by XQ from the exported STEP, and opens the drawing editor (`SRDrawing/drawing_editor/`, see its README). It does not run inside Fusion.
 - `SRDrawing/drawing_job.py` — the SR Drawing button's steps in their one fixed order (prepare: part numbers and checks; list; capture: hidden STEP + bom.json, the views' source and Save to vault's). `SRDrawing.py` only queues them, one Fusion event each.
+- `SRDrawing/fusion_door.py` — the add-in's side of Rebuild (ADR-298): a listener on 127.0.0.1 whose requests run in Fusion's main thread through a custom event. `ASKS` lists them, `SRDrawing.py` `_asked` answers them, `drawing_editor/fusion_link.py` asks. One Fusion did not take in 6 s is taken back, so it never runs late.
+- `SRDrawing/model_stamp.py` — a short text that changes with the design; kept with each read (`srdrawing-work.json`: `model_stamp`, and `model_moved` when the design was changed during the read).
 - `SRDrawing/vault_lock.py` — stops a save over a vault model that is not checked out (ADR-219): the status bar text, the three places a save is watched, the message with its ways on (`srdp_lifecycle/checkout.py`). Anything of ours that writes into the design asks `locked()` first.
 - `dev/compare_engines.py` — runs each view engine on one STEP file and writes `engines.png` plus `engines.json` (read time and view time, cold and cached).
 - `tools/check.py` — secret/path scan plus pytest. CI runs the same command.

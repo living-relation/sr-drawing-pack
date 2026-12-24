@@ -76,13 +76,23 @@ class Rebuild(object):
         return bool(stamp and mine and stamp != mine)
 
     def changed_since(self):
-        """Ask Fusion now whether the design changed since it was read, saved or not. False when nobody can say."""
-        if self.session.read_moved():
-            return True
+        """Before a save to the vault: did the design change since it was read, saved or not? Asks Fusion now. When Fusion is
+        closed, or the design is, what it told last counts. Raises ValueError while Fusion is open but cannot answer: the
+        drawing and the model always go to the vault as one pair."""
+        if self.now:
+            raise ValueError('Rebuild is still running. Save again when it is done.')
+        design = self.session.fusion_design()
         try:
-            return self._newer(self.ask('stamp', self.session.fusion_design()).get('stamp'))
+            got = self.ask('stamp', design)
+            if got.get('busy') or got.get('problem'):
+                raise ValueError('Fusion is busy or shows a window, so SR Drawing cannot check that the model still matches. '
+                                 'Finish it there, then save again.')
+            self.saved = self.ask('saved', design).get('stamp') or self.saved
         except Closed:
-            return False
+            got = {}
+        if not got.get('stamp'):
+            return self.behind()
+        return self._newer(got['stamp']) or self.session.read_moved()
 
     # ---- the background ----
     def _run(self):

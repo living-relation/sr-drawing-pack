@@ -139,12 +139,15 @@ def _not_stainless(doc):
              'sheet': doc.sheets[0].get('id'), 'id': '', 'kind': '', 'bom_key': first.get('key')}]
 
 
-def drafting(doc, skip=()):
-    """Drafting practice on a part drawing (`sheet2d.draftcheck`), one line each. A check that breaks says so, so no line always means
-    looked at and fine."""
-    from sheet2d.draftcheck import problems
+def drafting(doc, skip=(), slopes=None):
+    """Drafting practice (`sheet2d.draftcheck`), one line each: sizes on a 3D view on every drawing, the rest on a part's. A check that
+    breaks says so, so no line always means looked at and fine. slopes: the model's, once they are read."""
+    from sheet2d.draftcheck import angles_not_true, on_3d_views, problems
+
+    def name(sheet, el):
+        return _name(doc, sheet, el) or 'A label'
     try:
-        found = problems(doc, lambda sheet, el: _name(doc, sheet, el) or 'A label', skip)
+        found = on_3d_views(doc, name) + angles_not_true(doc, name, slopes) + problems(doc, name, skip)
     except Exception as exc:        # a line that says so, never an editor that does not open
         return [{'text': 'The drafting check did not run on this drawing (%s); report it' % (exc or type(exc).__name__),
                  'sheet': doc.sheets[0].get('id'), 'id': None, 'kind': 'view'}]
@@ -279,7 +282,7 @@ def sheet_checks(ses, printed=()):
     hidden = {el['id'] for _s, el in hidden_dims(doc)}
     from sheet2d.autodims import crossing_overalls
     crossing = {el['id'] for _s, el in crossing_overalls(doc)}
-    out += drafting(doc, crossing)
+    out += drafting(doc, crossing, (ses.model_features() or {}).get('slopes'))
     naming = naming_checks(doc)
     block = next(((sh, el) for sh in doc.sheets for el in sh.get('elements') or [] if el.get('type') == 'notes'), None)
     out += [{'text': line, 'sheet': (block[0] if block else doc.sheets[0]).get('id'), 'id': block[1]['id'] if block else None,
