@@ -129,13 +129,29 @@ def empty_cells(rows, required=REQUIRED):
     return [(r['name'], k) for r in rows for k in required if not str(r.get(k) or '').strip()]
 
 
+TEXT_LIMIT = 255        # Excel takes no longer quoted text; a longer cell is never read as a number or a date
+
+
+def as_text(value):
+    """A CSV cell that Google Sheets, LibreOffice and Excel all show as typed: ="0402" (ADR-293). Every column but ITEM
+    and QTY is written this way, whatever it holds (Daniel 2026-12-24: format them all the same). Without it they turn
+    the part number 0402 into 402 and 12E5 into 1200000. A blank cell stays blank."""
+    text = str(value if value is not None else '')
+    if not text or len(text) > TEXT_LIMIT:
+        return text
+    return '="%s"' % text.replace('"', '""')
+
+
 def to_csv(rows, columns=None):
     cols = pick_columns(columns or KEYS)
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator='\n')
     w.writerow([HEADERS[k] for k in cols])
+    # A layered list (items 1.1 to 1.10) writes its whole ITEM column as text too: as a number, 1.10 opens as 1.1.
+    layered = any('.' in str(cell(r, 'item')) for r in rows)
+    numbers = ('qty',) if layered else ('item', 'qty')
     for r in rows:
-        w.writerow([cell(r, k) for k in cols])
+        w.writerow([cell(r, k) if k in numbers else as_text(cell(r, k)) for k in cols])
     return buf.getvalue()
 
 

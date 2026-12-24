@@ -113,6 +113,7 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 - A slanted hole is called out on the oval its rim is drawn as; its place and angle stay with the 3D model (ADR-285).
 - A hole prints THRU only when it is open at both ends. Two blind holes drilled toward each other are two holes, each called out from its own side, and a floor of any thickness makes a hole blind (ADR-288).
 - Save to vault stops while anything prints on the title block, tolerance block, rev log or border, and names it; opening, editing and a draft print stay allowed. DRAWN BY and APPROVED BY print initials only (ADR-289).
+- DATE is the approval date. It and APPROVED BY stay blank until sparkCAD stamps them at approval; there is no drawn date. Save to vault never sends a drawing with no DRAWN BY or no Rev A row, and New rev blanks the last approval (ADR-306).
 
 ### Weldments (ADR-161)
 
@@ -142,8 +143,8 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
   fills its number, description and material from that name (ADR-201).
 - Every cell is locked to the part files except MFR P/N, which an engineer may type (blue * in the editor,
   right-click Reset to linked). A BOM error is fixed in the model, never on the drawing (ADR-134).
-- Reopened beside a changed model, the locked cells refresh, typed MFR P/N stay, balloons keep their rows, and
-  added, changed and removed rows are flagged for the engineer to check (ADR-134).
+- Reopened beside a changed model, the locked cells refresh, typed MFR P/N stay with their part, balloons keep their rows, and
+  added, changed and removed rows are flagged for the engineer to check (ADR-134). The part number tells parts apart, not the name: another number is a new row (ADR-297).
 - Two modes: indented top-level BOM with thumbnails, or parts-only BOM with thumbnails.
 - The BOM can be placed on any sheet. On the first generation it stops below the views and continues on added
   sheets until every row is shown (ADR-089).

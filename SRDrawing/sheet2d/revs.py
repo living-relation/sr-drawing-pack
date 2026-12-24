@@ -101,12 +101,6 @@ def rev_key(rev):
     return (letter_to_index(letter), clerical)
 
 
-def to_iso(d):
-    """Any date to_ddmmyy takes -> 'yyyy-mm-dd': the title block's own dates and sparkCAD's approval stamp."""
-    d = to_ddmmyy(d)
-    return datetime.datetime.strptime(d, '%d/%m/%y').date().isoformat() if d else ''
-
-
 def to_ddmmyy(d):
     """date / datetime / 'YYYY-MM-DD' / 'dd/mm/yy' / 'dd/mm/yyyy' -> 'dd/mm/yy'."""
     if d is None or d == '':
@@ -256,16 +250,6 @@ def drawn_by(entries):
         if e.rev.strip().upper() == 'A':
             a.append(e)
     return a[0].by.strip() if a else None
-
-
-def rev_a_date(entries):
-    """The date of Rev A (yyyy-mm-dd, as the title block prints dates), the day the drawing was first drawn. None when the
-    log has no Rev A row."""
-    for e in entries:
-        e = _as_entry(e)
-        if e.rev.strip().upper() == 'A':
-            return to_iso(e.date) or None
-    return None
 
 
 def initials_problems(entries):
