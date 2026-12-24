@@ -98,6 +98,21 @@ def test_a_parts_first_drawing_asks_how_it_is_made_until_the_engineer_says(monke
     assert PROCESS_OPEN not in execute(ses.doc, 'check', {})['result']['warnings']
 
 
+def test_only_a_process_written_in_the_description_counts_as_chosen(monkeypatch):
+    """ADR-301: any other clue is offered in the picker, prints nothing and sets no tolerance until the engineer picks it."""
+    assert processnote.chosen(LID) == 'PROCESS: MJF, PA12' and processnote.chosen({'description': 'Bracket, laser cut'})
+    assert not any(processnote.chosen(r) for r in (
+        {'name': 'CLIP FDM'}, {'material': 'PA 12'}, {'description': 'BRACKET', 'material': 'PLA'}, {}, None))
+    ses = _session(monkeypatch, {'id': 'a', 'name': 'CLIP FDM', 'description': 'CLIP', 'material': 'PLA', 'is_root': True})
+    ses.doc['properties']['process_confirmed'] = False
+    got = ses.scene()['process']
+    assert got['ask'] and got['text'] == '' and got['suggested'] == 'PROCESS: FFF, PLA' and _tolerance(ses) == .2
+    ses.command('set_process', {'text': got['suggested']})          # on the sheet, but nobody said so yet
+    assert _tolerance(ses) == .2
+    ses.command('set_process', {'text': got['suggested'], 'confirm': True})
+    assert _tolerance(ses) == 1.0
+
+
 def test_the_sheet_tab_lists_the_sheet_sizes_and_changes_every_sheet(monkeypatch):
     """The Sheet size list (ADR-221): the standard sizes, the current one marked, one size for the whole drawing."""
     ses = _session(monkeypatch)

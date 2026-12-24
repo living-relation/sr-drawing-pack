@@ -200,11 +200,12 @@ def build_drawing(out_dir, wait=None):
             # How the part is made is a note the engineer edits (ADR-166); a sheet metal part has its own notes. It
             # goes on before the dimensions, so they keep clear of it.
             from srdp_lifecycle import processnote
-            found = processnote.suggest(((load_work(out_dir) or {}).get('records') or [None])[0])
-            if found:
-                doc = execute(doc, 'set_process', {'text': found['text']})['document']
-            # the engineer confirms how the part is made before its first drawing counts: the editor asks (ADR-221)
-            doc.setdefault('properties', {})['process_confirmed'] = False
+            said = processnote.chosen(((load_work(out_dir) or {}).get('records') or [None])[0])
+            if said:
+                doc = execute(doc, 'set_process', {'text': said, 'confirm': True})['document']
+            else:
+                # nothing prints and no process tolerance is used until the engineer says: the editor asks (ADR-221, ADR-301)
+                doc.setdefault('properties', {})['process_confirmed'] = False
     elif rows:
         doc = execute(doc, 'bom_from_components', {
             'sheet': 's1', 'components': rows, 'replace': True, 'anchor': 'above_title', 'continue_sheets': True,

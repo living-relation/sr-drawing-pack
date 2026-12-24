@@ -89,8 +89,8 @@ def suggest_description(rec):
     """(description, where it came from) for a component record; ('', '') when the model does not say."""
     if rec.get('vault_description'):
         return rec['vault_description'], 'sparkCAD'
-    for text, source in [(rec.get('description'), "Fusion's description"), (rec.get('name'), 'its name in Fusion')] + \
-            [(n, 'the name of what is in it') for n in rec.get('inside') or []]:
+    for text, source in [(rec.get('description'), "Fusion's description"), (rec.get('name'), 'its file name')] + \
+            [(n, 'what is in it') for n in rec.get('inside') or []]:
         found = describe(text, typed=text is rec.get('description'))
         if found:
             return found, source

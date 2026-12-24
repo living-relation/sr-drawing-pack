@@ -292,8 +292,8 @@ def process_steps(doc):
 def props_with_process(doc):
     """The title fields plus the process note's words and the part's thinnest size: the tolerance block follows them
     (ADR-166, ADR-168). An assembly mixes part types, so it gets the general block whatever its note says, unless it is a
-    harness or a circuit board (ADR-208)."""
-    text = process_text(doc)[0]
+    harness or a circuit board (ADR-208). A process nobody confirmed sets no tolerance (ADR-301)."""
+    text = '' if process_open(doc.properties) else process_text(doc)[0]
     if len(doc.bom) > 1 or any(float(row.get('qty') or 1) > 1 for row in doc.bom):      # one row placed once is a part
         return dict(doc.properties, process=text if process_kind(text) in ('harness', 'pcb') else 'ASSEMBLY')
     return dict(doc.properties, process=text, thin_mm=thinnest_mm(doc)) if text else doc.properties
@@ -621,7 +621,7 @@ def process_open(properties):
     return (properties or {}).get('process_confirmed') is False
 
 
-PROCESS_OPEN = 'How the part is made is not confirmed: it sets the tolerance block. Answer the question, or type the Process note.'
+PROCESS_OPEN = 'How the part is made is not confirmed, so the general tolerance block prints. Pick it on the Sheet tab, or type it.'
 
 
 def document_warnings(doc):
