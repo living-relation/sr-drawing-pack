@@ -5132,7 +5132,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_typed_sizes.py`, `tests/test_part_dimensions.py`, `tests/test_dimension_text.py`, `tests/addins/srexport/test_sidecar.py`.
 - Reopen if: Fusion's typed text turns out to follow a setting of the person who opens the file.
 
-## ADR-299: A part can be made in several steps, each saved on its own (2026-12-24, Daniel in words; changes ADR-166, ADR-221)
+## ADR-314: A part can be made in several steps, each saved on its own (2026-12-24, Daniel in words; changes ADR-166, ADR-221)
 - Context, the owner's words: "The how is this part made selector doesn't allow for parts that are more than one type." And: separate tolerances would mean separate drawings, but "I would only fall back to this
   if there's no way to fit both tolerance blocks into one."
 - Decision:
@@ -5144,7 +5144,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_part_guess_and_browse.py`.
 - Reopen if: handbuilt-cad's layout for two sets of tolerances is in.
 
-## ADR-300: A part drawing says nothing about what goes into a hole (2026-12-24, Daniel in words; replaces ADR-266's press-in parts and ADR-270; changes ADR-272, ADR-274)
+## ADR-315: A part drawing says nothing about what goes into a hole (2026-12-24, Daniel in words; replaces ADR-266's press-in parts and ADR-270; changes ADR-272, ADR-274)
 - Context, the owner's words: "in a part a hole is just a hole and you don't know what's going into it. A part doesn't have other fasteners. At the same time a hole can accept a bolt a screw a pin or a pem.
   That's not up for you to decide the only thing that you can do is to mention the features properly as they are model".
 - Decision:

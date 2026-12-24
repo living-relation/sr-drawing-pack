@@ -150,7 +150,7 @@ answer. Name a standard only for text you read. Where a source differs, these ru
   decides. What isn't in the model isn't drawn, or the engineer types it (ADR-301).
 - Words on screen, in messages and in replies: a part has a part number and a description; "name" only for a file name (ADR-301).
 - A process is only suggested, and prints nothing, until the engineer picks it or the description says it (ADR-301).
-- Every part is one Part; how it is made is a PROCESS note (ADR-166): the engineer ticks every step or types it, each step is saved on its own (ADR-299).
+- Every part is one Part; how it is made is a PROCESS note (ADR-166): the engineer ticks every step or types it, each step is saved on its own (ADR-314).
 - The sheet-1 BOM stops 25 mm under the rev log (ADR-221); rows that do not fit continue on added sheets, every row once (ADR-089).
 - Balloons go only on parts that show in the view (12 px or more in the ID picture), leader tip on the part's own
   drawn outline, tips 4 mm apart, balloons in the order of their tips so no two leaders cross, clear of captions,

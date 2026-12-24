@@ -1,4 +1,4 @@
-"""A part drawing says nothing about what goes into a hole (ADR-300)."""
+"""A part drawing says nothing about what goes into a hole (ADR-315)."""
 import os
 
 import pytest

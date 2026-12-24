@@ -153,7 +153,7 @@ def test_a_process_typed_as_a_note_on_the_sheet_counts_and_is_not_doubled(monkey
 
 
 def test_a_part_can_have_several_steps_and_each_is_kept_on_its_own(monkeypatch):
-    """ADR-299: ticked one by one, printed as one note, the tolerance block the looser value per row."""
+    """ADR-314: ticked one by one, printed as one note, the tolerance block the looser value per row."""
     ses = _session(monkeypatch)
     ses.command('set_process', {'processes': ['WATERJET CUT', 'CNC MILLED'], 'confirm': True})
     note = next(n for n in ses.doc['notes'] if 'PROCESS' in n['text'])

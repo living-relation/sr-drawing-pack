@@ -1049,7 +1049,7 @@ def _cmd_delete_note(doc, args):
 
 def _cmd_set_process(doc, args):
     """The process note (ADR-166). A drawing with no notes block gets one on its first sheet, where part notes go.
-    processes: the steps ticked, each kept on its own beside the printed words (ADR-299, `model.process_steps`).
+    processes: the steps ticked, each kept on its own beside the printed words (ADR-314, `model.process_steps`).
     confirm: the engineer said so; the first drawing of a part asks until then (ADR-221, `model.process_open`)."""
     steps = [s for s in (' '.join(str(p).split()) for p in args.get('processes') or []) if s]
     if steps:
