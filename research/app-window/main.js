@@ -1,0 +1,92 @@
+// SR Drawing's own window (trial, see README.md). One program, one window per drawing.
+//     "SR Drawing.exe" <this folder> --url=http://127.0.0.1:<port>/
+// A second start hands its address to the program that is running and ends. An address that is open already has its
+// window brought to the front; any other gets a new window. It shows only pages of this PC's own editor.
+const { app, BrowserWindow, Menu, session, shell } = require('electron');
+const { spawn } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+
+const APP_ID = 'SparkRobotic.SRDrawing';
+const ICON = path.join(__dirname, 'icon.ico');
+const base = process.env.LOCALAPPDATA || app.getPath('appData');
+
+app.setPath('userData', path.join(base, 'SRDrawing', 'window'));
+app.setAppUserModelId(APP_ID);
+
+function ours(address) {
+  try {
+    const u = new URL(address);
+    return u.protocol === 'http:' && u.hostname === '127.0.0.1' && u.port !== '';
+  } catch (e) { return false; }
+}
+
+function asked(argv) {
+  const arg = argv.find((a) => a.startsWith('--url='));
+  return arg && ours(arg.slice(6)) ? arg.slice(6) : null;
+}
+
+// A web page outside the editor, such as sparkCAD: Chrome when it is on this PC, else the default browser (ADR-259).
+function openWeb(address) {
+  if (!/^https?:\/\//i.test(address)) return;
+  const chrome = ['ProgramFiles', 'ProgramFiles(x86)', 'LOCALAPPDATA'].filter((v) => process.env[v])
+    .map((v) => path.join(process.env[v], 'Google', 'Chrome', 'Application', 'chrome.exe')).find((p) => fs.existsSync(p));
+  if (chrome) spawn(chrome, [address], { detached: true, stdio: 'ignore' }).unref();
+  else shell.openExternal(address);
+}
+
+function options() {
+  return {
+    width: 1500, height: 950, minWidth: 900, minHeight: 600, icon: ICON, title: 'SR Drawing', backgroundColor: '#e6e8ec',
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, plugins: true },
+  };
+}
+
+function front(win) {
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.moveTop();
+  win.focus();
+}
+
+function guard(contents) {
+  contents.setWindowOpenHandler(({ url }) => {
+    if (ours(url)) return { action: 'allow', outlivesOpener: true, overrideBrowserWindowOptions: options() };  // the PDF
+    openWeb(url);
+    return { action: 'deny' };
+  });
+  contents.on('will-navigate', (event) => {
+    if (!ours(event.url)) { event.preventDefault(); openWeb(event.url); }
+  });
+}
+
+function open(address) {
+  const origin = new URL(address).origin;
+  const there = BrowserWindow.getAllWindows().find((w) => {
+    const now = w.webContents.getURL();
+    return ours(now) && new URL(now).origin === origin && !new URL(now).pathname.startsWith('/api/');
+  });
+  if (there) return front(there);
+  const last = BrowserWindow.getFocusedWindow();
+  const place = last && !last.isMaximized() ? { x: last.getPosition()[0] + 32, y: last.getPosition()[1] + 32 } : {};
+  const win = new BrowserWindow({ ...options(), ...place });
+  win.loadURL(address);
+  front(win);
+}
+
+if (!app.requestSingleInstanceLock({ url: asked(process.argv) })) {
+  app.quit();
+} else {
+  app.on('web-contents-created', (_event, contents) => guard(contents));
+  app.on('second-instance', (_event, _argv, _folder, more) => {
+    if (more && more.url && ours(more.url)) open(more.url);
+  });
+  app.on('window-all-closed', () => app.quit());
+  app.whenReady().then(() => {
+    Menu.setApplicationMenu(null);
+    session.defaultSession.setPermissionRequestHandler((_contents, _what, answer) => answer(false));
+    const first = asked(process.argv);
+    if (first) open(first);
+    else app.quit();
+  });
+}

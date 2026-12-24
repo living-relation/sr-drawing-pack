@@ -1,0 +1,8 @@
+{
+  "name": "sr-drawing",
+  "productName": "SR Drawing",
+  "version": "0.0.1",
+  "description": "SR Drawing's own window (trial): shows the drawing editor without a browser",
+  "main": "main.js",
+  "private": true
+}
