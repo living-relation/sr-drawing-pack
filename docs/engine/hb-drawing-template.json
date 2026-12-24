@@ -1,5 +1,5 @@
 {
-  "template_id": "623401b2a381",
+  "template_id": "2213469b104b",
   "matched": "2026-12-24",
   "copy": "SRDrawing",
   "kept_differences": [
@@ -14,6 +14,6 @@
     "Rule 86b (ADR-266): press-in parts are picked from SR Fastener's PEM numbers instead of typed in, so metric only, and one part number per hole size; the table's DESCRIPTION leaves off the metal, which the part number gives",
     "Rule 54 (ADR-160): the count goes first, '2X R5.0 INSIDE', as on every other callout here",
     "Rule 86a (ADR-268): no DXF is made from the unfolded blank; the cut file is only Fusion's own export",
-  "Rule 80 (ADR-271): the flat sheet also says when it shows the opposite side to the top view, because Fusion's own flat pattern can; its note sends the shop to the other sheets, because the formed sizes are on the Dimensions sheet"
+  "Rule 80 (ADR-271, ADR-273): when nobody can tell which side Fusion's flat pattern shows, the title names no side and Checks says so; handbuilt-cad says the same side and warns, and takes a flat_side answer"
   ]
 }

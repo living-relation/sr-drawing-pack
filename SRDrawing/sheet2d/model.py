@@ -661,7 +661,7 @@ def document_warnings(doc):
     from .anchors import anchor_warnings
     warnings.extend(anchor_warnings(doc))
     from .sheetmetal import warnings as sheet_metal_warnings
-    warnings.extend(sheet_metal_warnings(doc.properties))
+    warnings.extend(sheet_metal_warnings(doc.properties, doc))
     from .weldment import warnings as weldment_warnings
     warnings.extend(weldment_warnings(doc))
     from .partdims import warnings as part_dim_warnings

@@ -123,9 +123,12 @@ def test_a_slanted_bend_line_is_placed_by_both_ends():
     f['flat']['bends'].append({'p0': [70.0, 10.0], 'p1': [100.0, 30.0], 'up': True, 'angle': 30.0})
     doc = execute(drawing('mm'), 'sheet_metal', {'facts': f})['document']
     texts = _texts(doc)
-    assert {'70.0', '100.0', '10.0', '30.0'} <= set(texts)
+    assert {'70.00 B4 LEFT', '100.00 B4 RIGHT', '10.00 B4 LEFT', '30.00 B4 RIGHT'} <= set(texts)
     assert not any('by hand' in w for w in SM.warnings(doc['properties']))
-    del doc['properties']['sheet_metal']['bend_ends']           # saved by an older version: it looks as it was issued
+    for mark in ('bend_names', 'bend_ends'):
+        if mark == 'bend_ends':
+            assert {'70.0', '100.0', '10.0', '30.0'} <= set(_texts(doc))         # issued between ADR-266 and ADR-273
+        del doc['properties']['sheet_metal'][mark]           # saved by an older version: it looks as it was issued
     assert not {'70.0', '100.0'} & set(_texts(doc)) and any('by hand' in w for w in SM.warnings(doc['properties']))
 
 

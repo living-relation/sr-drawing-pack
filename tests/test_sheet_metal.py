@@ -443,7 +443,8 @@ def test_checks_shows_what_the_sheet_metal_checks_say(tmp_path):
     bad = _beside(tmp_path, drawing(reliefs=False), facts(reliefs=False)).part_checks()
     assert any('relief' in c.lower() and c.startswith('Sheet metal; ') for c in bad)
     (tmp_path / 'good').mkdir()
-    assert not any(c.startswith('Sheet metal') for c in _beside(tmp_path / 'good', drawing(), facts()).part_checks())
+    said, = [c for c in _beside(tmp_path / 'good', drawing(), facts()).part_checks() if c.startswith('Sheet metal')]
+    assert 'which side the flat pattern shows' in said           # no bent model here to hold it against
 
 
 def test_a_bends_radius_is_not_asked_for_again():
@@ -572,7 +573,7 @@ def test_a_narrow_slit_is_named_with_its_width_and_a_hole_beside_it_says_inside_
             'bends': [{'p0': [40.0, 0.0], 'p1': [40.0, 19.5], 'up': True, 'angle': 90.0}]}
     doc = bar_drawing(answers={'cut': 'saw'}, flat=flat)
     said = SM.summary(doc['properties'])['problems']
-    assert any(p.startswith('SLIT AT B1 TOP END IS TOO NARROW FOR A BEND RELIEF (1.0 WIDE, 0.51 PAST THE BEND ZONE): MAKE IT AT LEAST 6.0') for p in said), said
+    assert any(p.startswith('SLIT AT B1 TOP END IS TOO NARROW FOR A BEND RELIEF (1.00 WIDE, 0.51 PAST THE BEND ZONE): MAKE IT AT LEAST 6.00') for p in said), said
     assert any(p.startswith('HOLE TOO CLOSE TO THE INSIDE CORNER OF A SLIT OR NOTCH: 2.59') for p in said), said
     assert any('NO BEND RELIEF AT B3 LEFT END: ADD ONE' in p for p in SM.summary(drawing(reliefs=False)['properties'])['problems'])
 
@@ -645,7 +646,7 @@ def test_an_agent_batch_never_accepts_a_limit():
     assert len(ses.scene()['sheet_metal']['accepted']) == 1
 
 
-@pytest.mark.parametrize('up,wide,says', [(3.0, 2.0, '(2.0 WIDE, 0.51 PAST'), (-1.0, 4.0, '(3.32 WIDE, ENDS '), (0.2, 4.0, ' WIDE, 0.2 PAST')])
+@pytest.mark.parametrize('up,wide,says', [(3.0, 2.0, '(2.00 WIDE, 0.51 PAST'), (-1.0, 4.0, '(3.32 WIDE, ENDS '), (0.2, 4.0, ' WIDE, 0.20 PAST')])
 def test_a_relief_says_how_wide_it_is_and_how_far_it_runs(up, wide, says):
     """A tab bent up between two reliefs: too narrow, ending inside the bend zone, or not far enough past it."""
     t, r = T, R

@@ -1885,7 +1885,7 @@ def _cmd_sheet_metal(doc, args):
         sheetmetal.set_note(doc, args['notes'], args.get('note'), args.get('text'))
     if doc.sheets:
         flatsheet.build(doc)
-    return sheetmetal.summary(doc.properties)
+    return sheetmetal.summary(doc.properties, doc)
 
 
 def _cmd_accept_limit(doc, args):
@@ -1893,7 +1893,7 @@ def _cmd_accept_limit(doc, args):
     sheetmetal.accept(doc, args)
     if doc.sheets:
         flatsheet.build(doc)
-    return sheetmetal.summary(doc.properties)
+    return sheetmetal.summary(doc.properties, doc)
 
 
 def _cmd_weldment(doc, args):

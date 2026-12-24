@@ -83,13 +83,16 @@ def test_a_slanted_bend_line_is_placed_by_both_ends_but_not_on_an_older_drawing(
     from sheet2d.features import num
     doc = DrawingDocument.from_dict(_drawing(tmp_path, B.tray()))
     b, = [b for b in SM.state(doc.properties)['bends'] if b['skew']]
-    ends = {num(v, 'mm') for p in (b['p0'], b['p1']) for v in p}
+    ends = {'%.2f %s %s' % (v, b['id'], e) for p, e in ((b['p0'], 'LEFT'), (b['p1'], 'RIGHT')) for v in p}
+    before = {num(v, 'mm') for p in (b['p0'], b['p1']) for v in p}
 
     def printed():
         return {it[3] for it in render_sheets(doc)[1].items if it[0] == 'tx'}
     assert ends <= printed()
+    del doc.properties[SM.KEY]['bend_names']          # last issued before ADR-273
+    assert before <= printed() and not ends & printed() and '0,0' in printed()
     del doc.properties[SM.KEY]['bend_ends']           # last issued before ADR-266
-    assert not ends <= printed()
+    assert not before <= printed()
 
 
 def test_each_bend_prints_its_own_radius():
@@ -127,7 +130,62 @@ def test_the_sheet_says_which_side_it_shows(tmp_path):
         return ' '.join(' '.join(str(it[3]) for it in render_sheets(doc)[1].items if it[0] == 'tx').split())
     for flat, says in ((None, 'SAME SIDE AS'), (good, 'SAME SIDE AS'), (_over(good), 'OPPOSITE SIDE TO')):
         text = printed(flat)
-        assert '(%s TOP VIEW)' % says in text and 'ON THE OTHER SHEETS GOVERN' in text and 'ON SHEET 1' not in text
+        assert '(%s TOP VIEW)' % says in text and 'FORMED DIMENSIONS ON SHEET 1 GOVERN' in text
+
+
+def _flat_sheet(doc):
+    from sheet2d.render import render_sheets
+    doc = DrawingDocument.from_dict(doc)
+    return ' '.join(' '.join(str(it[3]) for it in render_sheets(doc)[-1].items if it[0] == 'tx').split())
+
+
+def test_a_slanted_flange_says_where_zero_is_and_names_every_bend_location(tmp_path):
+    """handbuilt-cad DRAWING-RULES 50a, 81, 83 (template 2213469b104b, ADR-273); the same numbers as its own test."""
+    doc = _drawing(tmp_path, B.tray())
+    text = _flat_sheet(doc)
+    for want in ('0,0 (OFF PART)', 'TO ZERO ON METAL USE THE CORNER AT X 22.08, Y 0.00.', '20.04 B1', '27.04 B2', '113.05 B3 LEFT',
+                 '143.05 B3 RIGHT', '110.05 B3 LEFT', '80.05 B3 RIGHT', 'B3 LINE RUNS (45\u00b0) FROM HORIZONTAL; ITS END LOCATIONS GOVERN.',
+                 '3X \u23006.00 THRU', 'R2.00'):
+        assert want in text, want
+    plain = _flat_sheet(_drawing(tmp_path, B.strip([30, 90, 60, 90, 30])))
+    assert '0,0' in plain and not any(w in plain for w in ('OFF PART', 'ZERO ON METAL', 'FROM HORIZONTAL'))
+
+
+def test_the_note_and_the_title_name_the_sheets(tmp_path):
+    doc = _drawing(tmp_path, B.tray())
+    flat = doc['sheets'].pop()
+    doc['sheets'] += [{'id': 'd', 'name': 'Dimensions', 'size': 'B', 'elements': [
+        {'id': 't', 'type': 'view', 'name': 'top', 'x': 50, 'y': 100, 'w': 60, 'h': 40}, {'id': 'p', 'type': 'part_dims'}]}, flat]
+    text = _flat_sheet(doc)
+    assert 'FORMED DIMENSIONS ON SHEET 2 GOVERN' in text and '(SAME SIDE AS TOP VIEW, SHEET 2)' in text
+    doc['sheets'][0]['elements'].append({'id': 'h', 'type': 'hole', 'x': 60, 'y': 200, 'ax': 50, 'ay': 190, 'dia': 5})
+    assert 'FORMED DIMENSIONS ON SHEETS 1 AND 2 GOVERN' in _flat_sheet(doc)
+
+
+def test_a_side_nobody_can_tell_is_said_in_checks_and_left_off_the_title():
+    got = unfold(B.strip([30, 90, 20]), B.K)
+    doc = execute(None, 'add_sheet', {'id': 's1'})['document']
+    doc = execute(doc, 'set_drawing_units', {'units': 'mm', 'source': 'fusion'})['document']
+    doc = execute(doc, 'sheet_metal', {'facts': _facts({'loops': got['loops'], 'bends': got['bends']})})['document']
+    assert 'TOP VIEW' not in _flat_sheet(doc) and any('which side the flat pattern shows' in w for w in SM.warnings(doc['properties']))
+
+
+def test_only_metric_sheet_metal_keeps_its_zeros():
+    from sheet2d.features import num
+    from sheet2d.units import primary_decimals, shown_units
+    metal, before = ({'units': 'mm', 'sheet_metal': d} for d in ({'bend_names': True}, {}))
+    assert [num(17.0, shown_units(p)) for p in (metal, before, {'units': 'mm'})] == ['17.00', '17.0', '17.0']
+    assert primary_decimals(17.0, shown_units(metal)) == 2 and primary_decimals(17.0, shown_units(before)) == 1
+    assert num(25.4, shown_units({'units': 'in', 'sheet_metal': {'bend_names': True}})) == '1.000'
+
+
+def test_the_title_stays_inside_the_frame_over_long_bend_names(tmp_path):
+    from sheet2d.render import render_sheets
+    from sheet2d.flatsheet import TITLE_TOP
+    tall = B.join(B.plate([(0, 0), (120, 0), (120, 90), (90, 120), (0, 120)]), B.flange((120, 90), (90, 120), 20, 60))
+    doc = DrawingDocument.from_dict(_drawing(tmp_path, tall))
+    title, = [it for it in render_sheets(doc)[1].items if it[0] == 'tx' and it[3] == 'FLAT PATTERN']
+    assert title[2] + 3.8 <= TITLE_TOP + .1
 
 
 def test_a_notch_in_a_bend_line_does_not_make_the_flange_short():
