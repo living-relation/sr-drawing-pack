@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: 27b8833
+Last_Verified_SHA: edeabcf
 Updated: 2026-12-24 -- Claude Code: on main: the file's own values win (ADR-260 to 262), template matches handbuilt-cad 623401b2a381 (ADR-263, 266 to 271), older drawings offer Update views (ADR-264), true round edges (ADR-265). On the integration branch: a press-in side is asked (ADR-272). Question B1: the editor in its own window.
 
 ## Current Goal
@@ -25,6 +25,6 @@ Updated: 2026-12-24 -- Claude Code: on main: the file's own values win (ADR-260 
 - Backlog: BACKLOG.md (the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
 - Latest_ADR: ADR-272 (a press-in side is asked, never guessed), ADR-271 (flat sheet says its side), ADR-270 (press-in side turns over with the sheet)
-- Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 1dc4dd28c050
+- Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 7b63200b7814
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8
