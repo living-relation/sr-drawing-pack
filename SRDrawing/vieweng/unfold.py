@@ -490,7 +490,7 @@ def unfold(solid, k):
     for b in bends:
         b['p0'], b['p1'] = ([round(float(x), 5) for x in np.asarray(p) - lo] for p in (b['p0'], b['p1']))
         radii[round(b['r'], 3)] = radii.get(round(b['r'], 3), 0) + 1
-    return {'loops': _loops(got[0], lo), 'bends': bends, 't': round(t, 5),
+    return {'loops': _loops(got[0], lo), 'bends': bends, 't': round(t, 5), 'top': bool(n[2] > SMOOTH),
             'radii': sorted(radii, key=lambda r: (-radii[r], r)), 'warnings': warn}
 
 
@@ -625,4 +625,4 @@ def unfold_step(step, k):
         return {'error': str(e)}
     except Exception as e:  # noqa: BLE001 - a broken face in the model: the drawing says so and asks for Fusion's flat pattern
         return {'error': 'its faces could not be read (%s)' % type(e).__name__}
-    return {'flat': {'loops': got['loops'], 'bends': got['bends']}, 'radii': got['radii'], 'warnings': got['warnings']}
+    return {'flat': {'loops': got['loops'], 'bends': got['bends']}, 'radii': got['radii'], 'warnings': got['warnings'], 'top': got['top']}

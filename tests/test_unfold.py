@@ -116,6 +116,20 @@ def test_fusions_flat_pattern_is_held_against_the_bent_model(tmp_path):
     assert 'its blank is' in said and 'cutouts' in said and '60' in said
 
 
+def test_the_sheet_says_which_side_it_shows(tmp_path):
+    from test_press_in_parts import _over
+    from sheet2d.render import render_sheets
+    part = B.cut(B.strip([30, 90, 20]), B.drill(10, 20, 3, -1, 5))
+    good = {k: unfold(part, B.K)[k] for k in ('loops', 'bends')}
+
+    def printed(flat):
+        doc = DrawingDocument.from_dict(_drawing(tmp_path, part, flat))
+        return ' '.join(' '.join(str(it[3]) for it in render_sheets(doc)[1].items if it[0] == 'tx').split())
+    for flat, says in ((None, 'SAME SIDE AS'), (good, 'SAME SIDE AS'), (_over(good), 'OPPOSITE SIDE TO')):
+        text = printed(flat)
+        assert '(%s TOP VIEW)' % says in text and 'ON THE OTHER SHEETS GOVERN' in text and 'ON SHEET 1' not in text
+
+
 def test_a_notch_in_a_bend_line_does_not_make_the_flange_short():
     """The flange is measured where the bend line has metal: a notch across its middle is not a short flange (rule 86)."""
     part = B.cut(B.strip([30, 90, 20]), B.box(24, 15, -5, 20, 10, 30))

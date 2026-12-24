@@ -311,7 +311,7 @@ def _marks(sh, doc, sheet, st, place):
     right = _ordinate_row(sh, 'right', box, y0, by, s, u) if by else 0.0
     sh.txt(x0 - 1.5, y0 - 1.5, '0,0', h=2.2, ha='right', va='top')
     top = y1 + max(above, 6.0) + 3.0
-    head = 'BLANK %s X %s' % (num(st['blank']['w'], u), num(st['blank']['h'], u))
+    head = 'BLANK %s X %s%s' % (num(st['blank']['w'], u), num(st['blank']['h'], u), seen_from(st))
     sh.txt((x0 + x1) / 2, top + 5.0, 'FLAT PATTERN', h=3.8, bold=True, va='bottom')
     sh.txt((x0 + x1) / 2, top, head, h=2.6, va='bottom')
     tags = []
@@ -528,6 +528,13 @@ def _column(sh, st):
                       [SM.accepted_text(p, st['units']) for p in st['accepted']], 114.0, boxes=True,
                       start=len(st['problems']) + 1)
     return y
+
+
+def seen_from(st):
+    """Which side of the formed part the sheet shows, against its top view (rule 80, ADR-271); '' when nobody can tell."""
+    from .flatface import shown
+    now = shown(st['facts'], st['unfolded']) if st['bends'] and st['unfolded'].get('top') else None
+    return {1: '  (SAME SIDE AS TOP VIEW)', -1: '  (OPPOSITE SIDE TO TOP VIEW)'}.get(now and now['face'], '')
 
 
 def grain_axis(st):

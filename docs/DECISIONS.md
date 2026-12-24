@@ -4884,3 +4884,14 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Also: Checks writes a part number as it is, not in lower case, and does not ask for a bend's radius while the thickness question is open.
 - Tests: `tests/test_press_in_parts.py`, `tests/test_sheet_metal.py`. Seen in work Fusion: the side turned over right, back again, and held through a moved hole.
 - Reopen if: engineers are asked again for a side when nothing about the part changed.
+
+## ADR-271: The flat pattern sheet says which side it shows, and a click works while Fusion shows the flat pattern (2026-12-24, Claude Code; follows handbuilt-cad rule 80; changes ADR-158, ADR-270)
+- Context: fourth look in work Fusion. Fusion's flat pattern was drawn mirrored against the top view and only DOWN and FAR hinted at it. The note sent the shop to
+  SHEET 1 for the formed sizes, which are on the Dimensions sheet. A click while Fusion showed the flat pattern wrote no STEP, so Save to vault would not work.
+- Decision:
+  - The title reads `BLANK ... (SAME SIDE AS TOP VIEW)` or `(OPPOSITE SIDE TO TOP VIEW)`, as handbuilt-cad's rule 80 asks. Nothing when it cannot be told.
+  - The note says FORMED DIMENSIONS ON THE OTHER SHEETS GOVERN. Drawings made before keep their words and title until the model changes.
+  - The click takes the design from the document, not from what Fusion shows at that moment.
+- Known, in Fusion itself: after a flat pattern is deleted, Create Flat Pattern says one already exists. Close and open the design to make a new one.
+- Tests: `tests/test_unfold.py`.
+- Reopen if: the top view is not the model's own top.
