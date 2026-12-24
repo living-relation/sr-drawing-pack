@@ -864,6 +864,30 @@ def _split_sides(facts, geoms):
             front['holes'] = [h for n, h in enumerate(front['holes']) if n not in gives]
 
 
+def _drop_doubles(doc):
+    """A blind hole called out from behind that now goes through belongs to the front view, which calls it out with the others of
+    its size: the callout from behind goes (ADR-290). One the engineer changed stays, and so does the only one there is."""
+    from .annotate import TEXT_FIELDS
+    parts = {view['id']: (el, what) for el, view, _place, what in _all_parts(doc)}
+    calls = [(s, e) for s in dims_sheets(doc) for e in s['elements'] if e.get('type') == 'hole']
+    on = lambda e: (e.get('bind') or {}).get('view')
+    for name, other in BEHIND.items():
+        if IDENTS[name] not in parts or IDENTS[other] not in parts:
+            continue
+        (front, ours), (back, theirs) = parts[IDENTS[name]], parts[IDENTS[other]]
+        for sheet, el in calls:
+            rec = el.get('feature') or {}
+            if on(el) != IDENTS[other] or not rec.get('through') or rec.get('slanted') or _on_hole(el, theirs['holes']) \
+                    or el.get('tol') or any(el.get(k) for k in TEXT_FIELDS):
+                continue
+            key = _size_key(rec)
+            same = [h for h in ours['holes'] if _size_key(front['groups'][h['g']]) == key]
+            if same and (key not in (front.get('called') or []) or any(on(e) == IDENTS[name] and _on_hole(e, same) for _s, e in calls)):
+                sheet['elements'].remove(el)
+                left = {_size_key(back['groups'][h['g']]) for h in theirs['holes']}
+                back['called'] = [k for k in back.get('called') or [] if k in left]     # made blind again, it is called out again
+
+
 def _sheet_facts(doc, features, rounds):
     """({view name: facts}, {view name: geometry}) of the first sheet's front, top and right views."""
     from .anchors import view_basis
@@ -1000,6 +1024,7 @@ def build(doc, features, rounds, overall=False, steps=None, behind=None, flat=Fa
             name = names.get(el.get('view'), el.get('id')) if el.get('type') == 'part_dims' else None
             if name in facts:
                 el.update(facts[name])
+        _drop_doubles(doc)
         for sheet in sheets:
             place_hole_callouts(doc, sheet)
         place_slanted_callouts(doc, features)
@@ -1417,13 +1442,13 @@ def warnings(doc, faces=True):
                    % ((missed, 'hole is', 'it') if missed == 1 else (missed, 'holes are', 'them')))
     tilted = int(doc.properties.get('tilted_holes') or 0) - _slanted_given(doc)
     if tilted > 0:
-        out.append('%d slanted hole%s no callout: add a note with the size'
-                   % (tilted, ' has' if tilted == 1 else 's have'))
+        out.append('%d hole%s no callout, because no view looks straight into %s: add a note with the size'
+                   % (tilted, ' has' if tilted == 1 else 's have', 'it' if tilted == 1 else 'them'))
     out += unread_steps(doc)
     ords, units = ordinates(parts), shown_units(doc.properties)
     out += [text for text, _sheet, _view, _size in face_checks(doc, parts)] if faces else []
     for r, inside, n in undrawn_radii(doc):
-        out.append('%sR%s %s runs on a slant, so no view draws its arc: add a view square to it, or a note with the radius'
+        out.append('%sR%s %s has no view that looks straight at it: add a view square to it, or a note with the radius'
                    % ('%dX ' % n if n > 1 else '', num(r, units), 'INSIDE' if inside else 'OUTSIDE'))
     for el, _v, _p, _w in parts:
         for e in el.get('edits') or []:
