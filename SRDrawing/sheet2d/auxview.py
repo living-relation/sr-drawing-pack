@@ -427,10 +427,12 @@ def boxes(doc, sheet, el):
 
 # ---------------------------------------------------------------- placing
 def place(doc, step, features, workers=None):
-    """Give every hole in an angled face that has no callout yet its view: on the Dimensions sheets, else on an added one."""
+    """Give every hole in an angled face that has no callout yet its view: on the Dimensions sheets, else on an added one. Returns the
+    holes a view did not show whole."""
     from .partdims import dims_sheets
+    covered = set()
     if not any(h.get('rims') for h in (features or {}).get('holes') or []):
-        return
+        return covered
     skip, told = _told(doc, features), doc.properties.setdefault('aux_told', [])
     todo, turned = jobs(features, skip, _looks(doc, dims_sheets(doc))), set()
     for job in todo:                # grows: a through hole covered on this side is looked at from its other one
@@ -443,6 +445,7 @@ def place(doc, step, features, workers=None):
         if not job['holes']:        # the engineer deleted its view: it stays deleted
             continue
         hidden = _place_job(doc, dims_sheets(doc), step, features, job, workers)
+        covered |= hidden
         told += [_told_key(w, k) for w in job['ways'] for k in job['counts']]
         back = {i for i in hidden if features['holes'][i]['through']} - turned
         if back:
@@ -450,6 +453,7 @@ def place(doc, step, features, workers=None):
             way = tuple(-c for c in job['toward'])
             groups = _by_size(_holes(features, _any_basis(way), back))
             todo.append({'toward': way, 'holes': back, 'ways': [way], 'counts': {g[0]['key']: [h['index'] for h in g] for g in groups}})
+    return covered
 
 
 def _told_key(toward, key):

@@ -18,7 +18,7 @@ import re
 
 from .canvas import DIM_GAP
 from .units import along, shown_units
-from . import auxview, formedpart, ownsize
+from . import auxview, cutview, formedpart, ownsize
 from .anchors import view_basis
 from .features import DIA, hole_key, hole_note, holes_in_view, num, rims
 from .font import text_width_mm
@@ -1099,7 +1099,7 @@ def build(doc, features, rounds, overall=False, steps=None, behind=None, step=No
         for sheet in sheets:
             place_hole_callouts(doc, sheet)
         if step:
-            auxview.place(doc, step, features)
+            cutview.update(doc, step, features, auxview.place(doc, step, features))
         _count_unseen(doc, features, rounds, dict(
             {v.get('id'): 0 for v in items}, **{IDENTS[n]: _here(f) for n, f in facts.items() if n in BEHIND.values()}))
         return True
@@ -1132,6 +1132,8 @@ def build(doc, features, rounds, overall=False, steps=None, behind=None, step=No
                     del chosen[n]
     _count_unseen(doc, features, rounds, {c[0]: _here(c[3]) for c in chosen.values()})
     if not chosen:
+        if step:                    # nothing to size but holes no view can show
+            cutview.update(doc, step, features)
         return False
     projection, units = projection_of(doc), shown_units(doc.properties)
 
@@ -1184,7 +1186,7 @@ def build(doc, features, rounds, overall=False, steps=None, behind=None, step=No
     for sheet in made:
         place_hole_callouts(doc, sheet)
     if step:
-        auxview.place(doc, step, features)
+        cutview.update(doc, step, features, auxview.place(doc, step, features))
     return True
 
 
@@ -1464,6 +1466,7 @@ def warnings(doc, faces=True):
         out.append('%d %s in an angled face %s no callout, because no view on the drawing looks square at %s: add a section along %s, or a note with the size'
                    % ((angled, 'hole', 'has', 'that face', 'it') if angled == 1 else (angled, 'holes', 'have', 'their faces', 'them')))
     out += ['VIEW %s: its viewing arrow has no clear place near the face. Give the sheet a smaller scale, or move what stands there' % c for c in auxview.unclear(doc)]
+    out += ['SECTION %s-%s gives the size of a hole no view shows, not its place: dimension it there and in the view it is cut from' % (c, c) for c in cutview.unplaced(doc)]
     out += unread_steps(doc)
     ords, units = ordinates(parts), shown_units(doc.properties)
     out += [text for text, _sheet, _view, _size in face_checks(doc, parts)] if faces else []

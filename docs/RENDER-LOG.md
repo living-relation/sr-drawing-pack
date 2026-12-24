@@ -3,6 +3,11 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-24 · ADR-309 · each hole called out once, and a section for one no view can show
+- Folder: `2026-12-24-holes-called-out-once/`: `both-sides.png` (before and after of a made-up block with equal blind holes from both faces and equal countersinks), `inside-a-box.png` (a box with holes in
+  its inside walls; before, Checks said that 3 holes were not dimensioned).
+- Result: one callout with `BOTH SIDES` and no sheet for the bottom; sections A-A and B-B with `2X ⌀4.0 ↧ 7.0` and `⌀6.0 ↧ 6.0`. Cloud, not tried in Fusion.
+
 ## 2026-12-24 · ADR-305 · a view square to each angled face with holes
 - Folder: `2026-12-24-angled-faces/`: before and after of a made-up machined block (`block-dimensions.png`), a bent part with its flat pattern (`bent-dimensions.png`, `bent-flat-pattern.png`)
   and a plain plate (`plate-dimensions.png`); `strut.png` (holes from both sides, one view) and `face-turned-two-ways.png`.
