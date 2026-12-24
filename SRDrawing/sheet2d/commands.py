@@ -831,16 +831,14 @@ def _trimetric_view(sheet):
 
 def _balloon_blockers(doc, sheet, view):
     """Rectangles balloons must stay clear of, including every view frame."""
-    from .canvas import BOM_COLS, BOM_COLS_COMPACT
-    from .layoutcheck import keepouts
+    from .layoutcheck import bom_rect, keepouts
     spec = size_of(doc, sheet.get('size') or 'B')
     index = next((i for i, s in enumerate(doc.sheets) if s is sheet), 0)
     rects = [rect for _name, rect in keepouts(doc, sheet, index, float(spec['width']), float(spec['height']))]
     for seg in bom_layout(doc)['segments']:
         if seg.get('sheet') != sheet.get('id') or not seg.get('rows'):
             continue
-        table_w = sum(BOM_COLS_COMPACT if seg.get('anchor') == 'bottom_left' else BOM_COLS)
-        rects.append((seg['x1'] - table_w, seg['bottom'], seg['x1'], seg['ytop']))
+        rects.append(bom_rect(seg))
     for el in sheet.get('elements') or []:
         if el.get('type') == 'view':
             rects.append((float(el['x']), float(el['y']),
