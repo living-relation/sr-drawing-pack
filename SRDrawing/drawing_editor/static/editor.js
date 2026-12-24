@@ -612,8 +612,8 @@ function header() {
   f.className = scene.file.dirty && scene.file.name ? 'dirty' : '';
   $('undo').disabled = !scene.can_undo;
   $('redo').disabled = !scene.can_redo;
-  $('view-only').hidden = !scene.view_only;
-  $('view-only-text').textContent = scene.view_only ? scene.view_only.text : '';
+  $('look-only').hidden = !scene.view_only;
+  $('look-only-text').textContent = scene.view_only ? scene.view_only.text : '';
   document.title = (scene.view_only ? 'VIEW ONLY ' : '') + (scene.file.dirty ? '* ' : '') + (scene.file.name || 'Drawing') + ' - SR Drawing Editor';
 }
 

@@ -49,10 +49,10 @@
   main { display: grid; grid-template-columns: minmax(0, 1fr) 324px; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
   main > #sheet, main > aside { grid-row: 2; }
   /* Opened from the vault without a check-out (ADR-303): said for as long as it is open */
-  #view-only { grid-column: 1 / -1; grid-row: 1; display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #fff3cd;
+  #look-only { grid-column: 1 / -1; grid-row: 1; display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #fff3cd;
                border-bottom: 1px solid #c98400; }
-  #view-only b { flex: none; }
-  #view-only span { min-width: 0; }
+  #look-only b { flex: none; }
+  #look-only span { min-width: 0; }
   #sheet { overflow: auto; min-width: 0; min-height: 0; padding: 14px; background: #d3d6dc; }
   #sheet.fit svg { width: 100%; height: 100%; }
   #sheet svg { display: block; margin: 0 auto; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
@@ -477,7 +477,7 @@
   </div>
 </nav>
 <main>
-  <div id="view-only" role="status" hidden><svg class="ic"><use href="#i-lock"/></svg><b>View only</b><span id="view-only-text"></span></div>
+  <div id="look-only" role="status" hidden><svg class="ic"><use href="#i-lock"/></svg><b>View only</b><span id="look-only-text"></span></div>
   <div id="sheet" class="fit"></div>
   <aside>
     <div id="side-tabs" role="tablist">
