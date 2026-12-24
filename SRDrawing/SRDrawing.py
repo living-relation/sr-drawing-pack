@@ -545,7 +545,9 @@ class _Step(adsk.core.CustomEventHandler):
                 return
             first = ''
             if drawing_job.sheet_ready(state):
-                drawing_job.keep_stamp(work, *side.steady.end())
+                stamp, moved = side.steady.end()
+                drawing_job.keep_stamp(work, stamp, moved)
+                _seen(side.design.parentDocument, stamp)
                 if side is _rebuilding:         # the editor that asked takes the read itself
                     _rebuilding = None
                     _busy()
@@ -625,14 +627,18 @@ def _start_door(app):
     _watch(event, adsk.core.CustomEventHandler, lambda args: _door.work())
 
     def saved(args):
-        from fusion_read import _design_id
         design = adsk.fusion.Design.cast(args.document.products.itemByProductType('DesignProductType'))
         if design is not None:
-            folders = [folder for folder, doc in _drawn.items() if doc.isValid and doc == args.document]
-            if folders or _design_id(args.document):
-                _door.saved([_design_id(args.document)] + folders, model_stamp.stamp(design))
+            _seen(args.document, model_stamp.stamp(design))
     _watch(app.documentSaved, adsk.core.DocumentEventHandler, saved)
     _door.open()
+
+
+def _seen(document, stamp):
+    """Tell the drawing editors what this design looks like now."""
+    from fusion_read import _design_id
+    if _door is not None:
+        _door.saved([_design_id(document)] + [folder for folder, doc in _drawn.items() if doc.isValid and doc == document], stamp)
 
 
 def _stop_door(app):

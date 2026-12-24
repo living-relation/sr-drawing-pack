@@ -31,6 +31,7 @@ function post(command, args) {
 }
 
 function run(command, args, after, failed) {
+  if (command !== 'explode_plan' && command !== 'replan_exploded') rb.keep = null;    // not the engineer's doing
   queue = queue.then(function () {
     return post(command, args).then(function (next) {
       load(next);
@@ -92,6 +93,7 @@ function load(next) {
   toolsLetGo(moved);
   draw();
   rebuildState();
+  if (vw.report) { var report = vw.report; vw.report = null; viewsUpdated(report); }
 }
 
 // A tool ends when the sheet its clicks were made on is no longer shown, or its view is gone (undo, delete).
@@ -316,7 +318,7 @@ function drawingBadge(g, f, H) {
 function viewsWaiting() {
   clearTimeout(vw.timer);
   var d = scene.drawing;
-  if (vw.updating && d && !d.updating) viewsUpdated(d.report);
+  if (vw.updating && d && !d.updating) vw.report = d.report || {};
   vw.updating = !!(d && d.updating);
   if (!d || !(d.waiting.length || d.now || d.updating)) return;
   vw.version = d.version;
@@ -774,7 +776,12 @@ function exPlan(box) {
   worker.onmessage = function (m) {
     worker.terminate();
     URL.revokeObjectURL(url);
+    planned(m);
+  };
+  function planned(m) {
+    if (scene.drawing && scene.drawing.updating) { setTimeout(function () { planned(m); }, 700); return; }     // a Rebuild draws the views
     ex.planning = false;
+    ex.replanned = false;
     if (m.data.error) { ex.error = m.data.error; run('explode_plan', {error: m.data.error}); return; }
     run('explode_plan', {plan: m.data.plan}, function (made) {
       if (made && made.added) say('Exploded view added on ' + made.added + '.');
@@ -789,7 +796,7 @@ function exPlan(box) {
         });
       }
     });
-  };
+  }
   worker.postMessage({planner: location.origin + '/explode-planner.js', copy: location.origin + '/api/explode/copy.glb',
                       hardware: box.hardware || []});
   explodedViews();
@@ -2092,6 +2099,7 @@ function status() {
   vaultPanel();
   if (sd || bc || sec || det || noteTool || exDraw || balMode || revTool || rtState) return;   // keep the tool's prompt
   if (scene.result && (scene.result.path || scene.result.paths || scene.result.vault)) return;   // keep the message
+  if (rb.keep) { rebuildTells(rb.keep.html, rb.keep.bad); return; }
   say(bar.indicator ? bar.open + (bar.open === 1 ? ' suggestion open' : ' suggestions open') : 'Ready.');
 }
 
@@ -2671,7 +2679,7 @@ function dimArcEnds(dim) {
 $('smart-dim').addEventListener('click', function () { if (sd) { sdStop(); say(''); } else sdStart(); });
 
 // ---- Rebuild (ADR-298): SR Tools in Fusion reads the model again, then the drawing takes it. The page stays free.
-var rb = {timer: null, count: null, said: ''};
+var rb = {timer: null, count: null, said: '', keep: null};     // keep: what it said last, until the next command
 
 function rebuild() {
   if ($('rebuild').disabled) return;
@@ -2692,14 +2700,18 @@ function rebuildState() {
   b.classList.toggle('due', !b.disabled && toUpdate());
   if (rb.count !== null && r.count !== rb.count) rebuildEnded(r.report || {}, drawing);
   rb.count = r.count;
-  if (r.now) rb.timer = setTimeout(rebuildAsk, 700);
+  if (r.now) { rebuildSays(r.now); rb.timer = setTimeout(rebuildAsk, 700); }
+}
+
+function rebuildSays(text) {
+  if (!$('status').classList.contains('bad')) say('Rebuild: ' + esc(text) + '…');
 }
 
 function rebuildAsk() {
   fetch('/api/drawing').then(function (r) { return r.json(); }).then(function (got) {
     var r = got.rebuild;
     if (r.count === rb.count && r.now) {
-      if (!$('status').classList.contains('bad')) say('Rebuild: ' + esc(r.now) + '…');
+      rebuildSays(r.now);
       rb.timer = setTimeout(rebuildAsk, 700);
       return;
     }
@@ -2710,20 +2722,26 @@ function rebuildAsk() {
   }).catch(function () { rb.timer = setTimeout(rebuildAsk, 2000); });
 }
 
+function rebuildTells(html, bad) {
+  rb.keep = {html: html, bad: bad};
+  say(html);
+  if (bad) $('status').className = 'bad';
+}
+
 function rebuildEnded(report, drawing) {
-  if (report.problem) showError(new Error(report.problem));
-  else if (drawing) { rb.said = esc(report.said) + ' '; say(rb.said + 'Drawing the views again…'); }
-  else say(esc(report.said));
+  if (report.problem) rebuildTells(esc(report.problem), true);
+  else if (drawing) { rb.said = report.said ? esc(report.said) + ' ' : ''; rebuildTells(rb.said + 'Drawing the views again…'); }
+  else rebuildTells(esc(report.said));
 }
 
 function viewsUpdated(r) {
   var said = rb.said;
   rb.said = '';
-  if (r && r.error) { showError(new Error('The views were not updated: ' + r.error)); return; }
-    var lost = (scene.dimensions || []).concat(scene.callouts || []).filter(function (d) { return d.lost; });
-    say(said + 'Views drawn again: ' + ((r && r.redrawn) || []).length + '. ' +
-        (lost.length ? lost.length + ' note(s) lost their model edge and are marked in orange.' : 'Every note found its edge again.') +
-        (((r && r.waiting) || []).length ? ' Exploded views are planned again from the model.' : ''));
+  if (r.error) { rebuildTells('The views were not updated: ' + esc(r.error), true); return; }
+  var lost = r.lost || [];
+  rebuildTells(said + 'Views drawn again: ' + (r.redrawn || []).length + '. ' +
+      (lost.length ? lost.length + (lost.length === 1 ? ' note' : ' notes') + ' lost the model edge: see the Checks tab.' : 'Every note found its edge again.') +
+      ((r.waiting || []).length ? ' Exploded views are planned again from the model.' : ''));
 }
 $('dim-alt').addEventListener('change', function () { dimUnits('alt_units', $('dim-alt').value); });
 $('dim-dec').addEventListener('change', function () { dimUnits('decimals', $('dim-dec').value); });
