@@ -251,17 +251,52 @@ def _groups(items, key):
     return [out[k] for k in sorted(out)]
 
 
+def hole_key(d, rec=None):
+    """The numbers that tell a hole callout of this sheet from the others (`ownsize`): its size, then its thread and its steps, those
+    of the far side below 0."""
+    rec = rec or {}
+    sign = lambda q: -1.0 if q.get('far') else 1.0
+    out = [sign(rec['thread']) * rec['thread']['major']] if rec.get('thread') else []
+    return (d,) + tuple(out + [v for s in rec.get('steps') or [] for v in (sign(s) * s['dia'], s['value'])])
+
+
+def _hole_words(st, d, call, own, props, parts):
+    """The callout of one hole, its lines parted by a line break: all the hole needs (handbuilt-cad DRAWING-RULES 81). parts: a list that
+    gets its numbers, as in `features.hole_note`. call: see `flatface.hole_calls`, None for a hole of which only the size is known."""
+    from .annotate import with_own_text
+    from .features import hole_note
+    u = st['units']
+    fixed = None if own.get('tol') or own.get('tols') else next(('%s THRU, %s' % (P.hole_size(r, u), r['tag']) for r in st['hardware'] if P.takes(r, d)), None)
+    see = bool(call and call['see'])
+    if fixed or see or call is None:
+        parts.append(('size', 'Hole', False))
+        text = fixed or ownsize.sized(own, 'size', d, u, props, DIA, kind='dia') + ' THRU' + (', SEE %s' % st.get('see', 'SHEET 1') if see else '')
+        return '\n'.join(with_own_text(own, [text]))
+    lines = hole_note(call['rec'], u, 1, own, props, parts)
+    if call['rec'].get('thread'):           # the size to cut first, then the thread
+        bore = next((t for t in lines[1:] if t.startswith(DIA)), None)
+        if bore is None:
+            parts.insert(0, ('drill', 'Bore', False))
+            bore = ownsize.sized(own, 'drill', call['rec']['dia'], u, props, DIA, kind='tapped' if call['rec']['thread'].get('designation') else 'dia') + ' THRU'
+        lines = [bore] + [t for t in lines if t is not bore]
+    return '\n'.join(with_own_text(own, lines))
+
+
 def hole_groups(st, el=None, props=None, keys=None):
-    """[(letter, note without the count, [centres])]: every hole and slot size, holes first, small to large. el: the item
+    """[(letter, note without the count, [centres])]: every hole callout and slot size, holes first, small to large. el: the item
     with the engineer's own tolerances; keys: a list that gets the (kind, numbers, parts) of each note."""
     from .partdims import SLOT_PARTS, slot_text
     u, out, ids = st['units'], [], [] if keys is None else keys
-    for g in _groups(st['blank']['holes'], lambda h: round(h['d'], 2)):
-        d = g[0]['d']
-        ids.append(('hole', (d,), (('size', 'Hole', False),)))
-        own = ownsize.find(el, 'hole', (d,))
-        fixed = None if own.get('tol') else next(('%s THRU, %s' % (P.hole_size(r, u), r['tag']) for r in st['hardware'] if P.takes(r, d)), None)
-        out.append((ownsize.worded(own, fixed or ownsize.sized(own, 'size', d, u, props, DIA, kind='dia') + ' THRU'), [h['c'] for h in g]))
+    said = st['holes']['calls'] if st.get('holes') else [None] * len(st['blank']['holes'])
+    rows = {}
+    for h, call in zip(st['blank']['holes'], said):
+        d, parts = h['d'], []
+        key = hole_key(d, call and not call['see'] and call['rec'])
+        note = _hole_words(st, d, call, ownsize.find(el, 'hole', key), props, parts)
+        rows.setdefault((round(d, 2), note), (key, tuple(parts), []))[2].append(h['c'])
+    for (_d, note), (key, parts, cs) in sorted(rows.items(), key=lambda r: r[0]):
+        ids.append(('hole', key, parts))
+        out.append((note, cs))
     for g in _groups(st['blank']['slots'], lambda s: (round(s['w'], 2), round(s['l'], 2))):
         w, l = g[0]['w'], g[0]['l']
         ids.append(('slot', (w, l), SLOT_PARTS))
@@ -327,8 +362,9 @@ def _callouts(st, place, occupied, bounds, apart=True, el=None, props=None):
     for text, tip, right, r, key in out:
         # the hole's own rim is no obstacle to its leader (it made a leader leave through the row of sizes below)
         others = [b for b in occupied if max(abs(b[0] - tip[0]), abs(b[2] - tip[0]), abs(b[1] - tip[1]), abs(b[3] - tip[1])) > r + 2 * EDGE]
-        x, y = place_text([text], tip, right, others, bounds, min_dy=r + 4.0)
-        occupied.append(_text_box([text], x, y, tip[0] <= x))
+        words = text.split('\n')
+        x, y = place_text(words, tip, right, others, bounds, min_dy=r + 4.0)
+        occupied.append(_text_box(words, x, y, tip[0] <= x))
         L = max(math.hypot(x - tip[0], y - tip[1]), 1e-9)       # the arrow meets the rim, pointing at the centre
         tip = (tip[0] + (x - tip[0]) / L * r, tip[1] + (y - tip[1]) / L * r)
         placed.append((text, tip, (x, y), key))
@@ -428,7 +464,7 @@ def _marks(sh, doc, sheet, st, place, el):
             for n, c in enumerate(cs, 1):
                 p = to_sheet(place, *c)
                 sh.txt(p[0] + 1.6, p[1] + 1.6, '%s%d' % (letter, n), h=2.0, ha='left', va='bottom')
-    key = (st['key'], repr((doc.properties.get('typed_sizes'), el.get('own'))), st['bend_ends'], st['named'], round(place['cx'], 3), round(place['cy'], 3), round(s, 6))
+    key = (st['key'], st.get('see'), repr((doc.properties.get('typed_sizes'), el.get('own'))), st['bend_ends'], st['named'], round(place['cx'], 3), round(place['cy'], 3), round(s, 6))
     if key not in _PLACED:
         _PLACED.clear()
         occupied = [(x0, y0 - below, x1, y0), (x0 - left, y0, x0, y1), (x0, y1, x1, top + 10.0),
@@ -439,8 +475,9 @@ def _marks(sh, doc, sheet, st, place, el):
         _PLACED[key] = _callouts(st, place, occupied, (12.0, 64.0, TABLE_X - 3.0, 266.0), st['bend_ends'], el, doc.properties)
     from .autodims import _text_box
     for text, tip, (x, y), (k, p, numbers) in _PLACED[key]:
-        ownsize.hit(sh, el, k, p, text, _text_box([text], x, y, tip[0] <= x), numbers)
-        draw_hole_callout(sh, {'x': x, 'y': y, 'ax': tip[0], 'ay': tip[1]}, [text])
+        words = text.split('\n')
+        ownsize.hit(sh, el, k, p, text.replace('\n', ' / '), _text_box(words, x, y, tip[0] <= x), numbers)
+        draw_hole_callout(sh, {'x': x, 'y': y, 'ax': tip[0], 'ay': tip[1]}, words)
 
 
 def _problem_box(sh, c, number, tip=None):
@@ -572,10 +609,12 @@ def _holes(sh, st, x, y, doc=None, el=None):
     """The hole table. With SIZE in the table when it fits the column in one piece (handbuilt-cad DRAWING-RULES 52,
     ADR-229); a longer one is split in two halves side by side, which leaves no room for SIZE, so the sizes are
     listed under it by tag range."""
+    from .symbols import draw_line, has_symbols
     if not uses_hole_table(st):
         return y
     rows, marks, sizes, u, keys, props = [], [], [], st['units'], [], doc.properties if doc else None
     for (letter, note, cs), key in zip(hole_groups(st, el, props, keys), keys):
+        note = note.replace('\n', ' / ')
         for i, c in enumerate(cs, 1):
             own = [ownsize.find(el, k, c) for k in 'xy']
             rows.append(['%s%d' % (letter, i)] + [ownsize.worded(o, ownsize.sized(o, 'size', v, u, props)) for o, v in zip(own, c)] + [note])
@@ -594,7 +633,7 @@ def _holes(sh, st, x, y, doc=None, el=None):
                for i, part in enumerate((rows[:half], rows[half:])) if part]
     y = min(bottoms) - 1.5
     for t, (k, p, numbers) in zip(sizes, keys):
-        sh.txt(x, y, t, h=2.2, ha='left', va='top')
+        draw_line(sh, x, y - 2.2, t, 2.2) if has_symbols(t) else sh.txt(x, y, t, h=2.2, ha='left', va='top')
         if el:
             ownsize.hit(sh, el, k, p, t, (x, y - 3.0, x + text_width_mm(t, 2.2), y + 0.4), numbers)
         y -= 3.8
@@ -641,6 +680,9 @@ def draw_item(sh, doc, sheet, el):
     st = SM.state(doc.properties)
     if st is None or st['blank'] is None:
         return
+    if st['holes']:
+        from .partdims import dims_sheets
+        st = dict(st, see='SHEET %d' % (doc.sheets.index(next(iter(dims_sheets(doc)), doc.sheets[0])) + 1))
     part = el.get('part')
     if part == 'marks':
         view = next((e for e in sheet.get('elements') or [] if e.get('id') == el.get('view')), None)

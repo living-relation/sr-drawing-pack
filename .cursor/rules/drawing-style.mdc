@@ -91,13 +91,8 @@ answer. Name a standard only for text you read. Where a source differs, these ru
   table of the way the part is made and is locked (`sheet2d/processes.py`, ADR-222); the block names no standard and has no rows by feature. Anything tighter goes on that dimension's own
   tolerance. Each dimension shows the default decimals or more or fewer, as the user sets it; hole tables per row or
   per table (ADR-038).
-<<<<<<< HEAD
 - A size prints the decimals the engineer typed in Fusion, else those of the model's exact number, else 1 in mm and 2 in inches, never fewer, zeros kept, sheet metal too (ADR-295). SR Drawing adds
   no decimals and no tolerance of its own; only a bend's allowance and deduction, worked out here, get one more. On an inch weldment a weld size, a root gap and a stock size keep 3.
-=======
-- Metric drawings print 1 place on every size (`17.0`, `31.4`), inch drawings 2, zeros kept, sheet metal too; a bend's radius, allowance and deduction get one more. On an inch weldment a weld size, a root gap and a stock size keep 3. A hole with a
-  tolerance of its own prints 2 in mm and 3 in inches, size and location. A dimension's own decimals win (ADR-221, ADR-281, ADR-282).
->>>>>>> living-relation/project-thread-cy61da
 - An assembly's BOM sits on top of the title block as a parts list (header at the bottom, item 1 above it, growing up) and
   stops 25 mm under the rev log; the views keep clear of it (ADR-221).
 - An exploded view has no `EXPLODED VIEW` caption; only a name the engineer typed prints. A long MATERIAL breaks onto two
@@ -114,7 +109,8 @@ answer. Name a standard only for text you read. Where a source differs, these ru
   a leader that ends on nothing or on another size, text on an angle's text, a snap feature with no detail. It only tells.
 - Metric sizes never print as a bare whole number: `50.0`, not `50` (ADR-158).
 - Sheet metal part (ADR-158): gauge MATERIAL line, the simple tolerance block with its cut and the press brake (ADR-218), and a FLAT PATTERN sheet with ordinates,
-  bend table and numbered problems. Material, thickness and cut process are asked, never assumed; a failing model is
+  bend table and numbered problems. Its holes, slots and cutouts are sized and placed on that sheet only; the formed views give every size bending makes
+  (`sheet2d/formedpart.py`, DRAWING-RULES 80, 81, ADR-304). Material, thickness and cut process are asked, never assumed; a failing model is
   a marked draft or an as-modeled print, never a vault drawing.
 - Title block and strip text stays inside its own box, 0.5 mm clear each side, never over its label; it wraps or shrinks only when too long (ADR-241, ADR-258).
 - Flat bar (ADR-239): MATERIAL is thickness x width and metal, then `FLAT BAR` and the bar's own standard, never its sheet one;
@@ -123,15 +119,9 @@ answer. Name a standard only for text you read. Where a source differs, these ru
   model, never typed; the simple tolerance block with the weldment values (ADR-218); ISO 2553 system B weld symbols with a size letter (`z`, `a` on mm
   drawings, `s`), on a weldment drawing only; weld notes and symbol key.
 - A tapped hole shows the thread symbol, cut or only marked in Fusion; a thread whose start side is unknown gets none (ADR-235).
-<<<<<<< HEAD
 - Hole callouts in ISO syntax: through holes `THRU`, no depth; tapped holes the thread as Fusion names it; blind holes the real
   thread depth, and the bore's own diameter and depth when it is deeper. Never invent a depth (ADR-034, DRAWING-RULES 21a). A thread
   comes from Fusion's own features, never from a bore's size, and no tap drill is printed (ADR-295). Never call a hole slanted, tilted or
-=======
-- Hole callouts in ISO syntax: through holes `THRU`, no depth; tapped holes thread plus tap drill; blind holes the real
-  thread depth and the drill depth when deeper. Never invent a depth (ADR-034, DRAWING-RULES 21a). Thread and tap drill
-  come from Fusion's own features, never from a bore's size (ADR-172). Never call a hole slanted, tilted or
->>>>>>> living-relation/project-thread-cy61da
   oval on a drawing, in the editor or in a reply: a hole is called out in the view that looks straight at it (Daniel 2026-12-24, ADR-289).
 - The model drives the drawing: change the model or spec and regenerate; never hand-edit a PDF or DXF.
 
