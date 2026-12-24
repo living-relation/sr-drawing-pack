@@ -211,3 +211,19 @@ def test_a_picked_washer_gives_its_own_size_not_its_width(dialog, kind, code):
         assert sr._st.size == 'M5' and 'already in place. Size set to M5.' in inputs['holeinfo'].text
         hole = fp.read_hole(edge)
         assert hole.centre.z == pytest.approx(0.1) and hole.into.z == -1.0
+
+
+@pytest.mark.parametrize('dia, size, said', [(5.5, 'M4', 'Size set to M4.'), (4.22, 'M6', 'M2.5 and M3 fit this hole equally well'),
+                                             (7.0, 'M6', 'No PEM size is close to this hole')])
+def test_a_pem_part_takes_the_closest_size(dialog, monkeypatch, dia, size, said):
+    sr, inputs = dialog
+    monkeypatch.setattr(sr.fp, 'measure_mount', lambda edge: (None, None))
+    choose(sr, inputs, 'kind', 'Press-in')
+    choose(sr, inputs, 'family', dict(sr._st.items['family'])['S'])
+    sr._st.size = 'M6'
+    sr._refresh(inputs, 'family')
+    inputs.pick(rim(holes.body(occ.cut(occ.plate(2), occ.rod(dia, -5, 5)))))
+    changed(sr, inputs, 'holes')
+    assert sr._st.size == size and said in inputs['holeinfo'].text
+    if dia == 5.5:
+        assert '0.090 mm off the PEM hole' in inputs['warn'].text

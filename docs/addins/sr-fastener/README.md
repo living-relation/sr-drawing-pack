@@ -278,7 +278,9 @@ The same stack box adds the mating part. A clinch nut, floating nut or standoff 
 
 The mounting hole size, hole tolerance and minimum sheet thickness are shown in the dialog when you pick a size. They are also saved as design user parameters and part attributes. They are not written into the BOM description.
 
-Warnings: hole off the PEM size, sheet thinner than the minimum (and thicker than the maximum where PEM gives a range), centerline-to-edge under the minimum, and sheet harder than the family's maximum. Type a sheet thickness, an edge distance and a hardness (HRB) to see them; a picked hole fills the first two when it can.
+The size is the one whose PEM hole is closest to the picked hole. Two sizes that share a hole (M2.5 and M3 clinch nuts), or a hole more than 10% off every size: none is picked and the Hole line says which ones.
+
+Warnings: hole off the PEM size and by how much, sheet thinner than the minimum (and thicker than the maximum where PEM gives a range), centerline-to-edge under the minimum, and sheet harder than the family's maximum. Type a sheet thickness, an edge distance and a hardness (HRB) to see them; a picked hole fills the first two when it can.
 
 Dimension sources are in [data/pem_sources.md](data/pem_sources.md).
 

@@ -5112,3 +5112,12 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: putting the nut on the far side of the picked screw by itself. With two plates it could land between them, since the far side is looked for on one body only.
 - Tests: `tests/addins/srfastener/test_dialog_holes.py`; live: `dev/srfastener/fusion_hole_smoke.py`.
 - Reopen if: Fusion can find the far side through several parts safely.
+
+## ADR-300: A press-in part takes the closest PEM size (2026-12-24, Claude Code; on Daniel's word of 2026-12-24; adds to ADR-298)
+- Context: a size was picked only when the hole was inside the maker's tolerance, so a hole 0.1 mm off got none. Daniel: the tool "is just using the closest correct dimension", and the hole's size is
+  the engineer's.
+- Decision:
+  - The size whose PEM hole is closest to the picked hole is set. Warnings says how far off the hole is when it is outside the maker's tolerance. Nothing is blocked.
+  - Two sizes equally close (M2.5 and M3 clinch nuts share one hole; before, M2.5 was picked without a word), or a hole more than 10% from every size: none is picked, and the Hole line says why.
+- Tests: `tests/addins/srfastener/test_press.py`, `test_dialog_holes.py`.
+- Reopen if: Daniel wants one of two sizes that share a hole picked by itself.

@@ -328,13 +328,8 @@ def _hole_note(inputs):
         if h.hole.unclear:
             msg += ' No size picked: %s. Pick the size yourself.' % h.hole.unclear
         elif inputs.itemById('auto').value and _st.kind == 'press-in' and not _st.picked_size:
-            size = fc.press_size_for(fam, h.dia)
-            if size and size != _st.size:
-                _st.size = size
-                _refresh(inputs, 'family')
-                msg += ' Size set to %s.' % size
-            elif not size:
-                msg += ' No PEM size matches this hole; check it.'
+            size, why = fc.press_size_for(fam, h.dia)
+            msg += _take_size(inputs, size) if size else ' ' + why
         elif _st.picked_size:
             msg += _take_size(inputs, None)
         elif h.part is not None:
