@@ -24,7 +24,7 @@ Updated: 2026-12-24 -- Claude Code: on the integration branch: sizes print the d
 ## Pointers
 - Backlog: BACKLOG.md (the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-295 (sizes print as modeled), ADR-290 (Update views leaves no second callout), ADR-289 (overlaps stop Save to vault, initials only)
+- Latest_ADR: ADR-295 (sizes print as modeled), ADR-290 (Update views leaves no second callout), ADR-289 (overlaps stop Save to vault)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 7b63200b7814
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113); living-relation/slant-views-1224 and living-relation/flat-hole-words-1224 (held, BACKLOG).
 - Question_Counter: Y8
