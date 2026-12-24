@@ -4855,7 +4855,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Decision:
   - A model's thickness is a standard size only when that size's own tolerance holds it. Before, .0005 in was added for rounding (handbuilt-cad's number), just
     enough to take 1.5 mm for .063. Now the engineer is asked, as rule 74 says: change the model, or keep 1.50 as a nonstandard thickness. All other
-    sizes match as before. Kept difference from handbuilt-cad until it changes there; sent to it.
+    sizes match as before. handbuilt-cad took the same rule the same day (template 623401b2a381), so nothing differs; the question names the two nearest sizes, as there.
   - A bend's inside radius, and the outside one that follows from the thickness, are not listed as missing: the flat pattern sheet gives them.
   - The Checks tab lists everything the sheet metal checks say. They only reached the drawing file's own check before, so an engineer never saw that Fusion's
     flat pattern and the bent model differ (ADR-268), or that 6061 cracks on tight bends. What stops a save is unchanged.

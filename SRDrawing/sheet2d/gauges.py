@@ -67,7 +67,7 @@ CUT_LABELS = {'laser': 'Laser', 'punch': 'Punch', 'waterjet': 'Waterjet', 'plasm
               'machined': 'Machined'}
 STOCK_IN = ((48, 96), (48, 120), (60, 120))
 STOCK_MM = ((1000, 2000), (1250, 2500), (1500, 3000))
-MODEL_SLOP_IN = 1e-5            # float noise only: the size printed must hold the model (ADR-269)
+ROUNDING_IN = .00002            # number noise only, handbuilt-cad's: the size printed must hold the model (rule 74, ADR-269)
 NO_TOL_TEXT = 'NO TOLERANCES OR STANDARDS APPLY.\nDRAWN AS MODELED (OVERRIDE).'
 
 
@@ -139,7 +139,7 @@ def gauge(material, name):
 def match_gauge(material, t_mm):
     """The standard sizes whose thickness band holds a thickness read from the model, nearest first."""
     t = t_mm / IN
-    hits = [r for r in gauges(material) if abs(t - r['t']) <= r['tol'] + MODEL_SLOP_IN]
+    hits = [r for r in gauges(material) if abs(t - r['t']) <= r['tol'] + ROUNDING_IN]
     return sorted(hits, key=lambda r: abs(r['t'] - t))
 
 

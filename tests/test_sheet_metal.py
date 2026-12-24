@@ -54,6 +54,9 @@ def test_thickness_finds_the_gauge_and_never_guesses_between_two():
     assert G.match_gauge('steel_hr', 1.70) == []
     assert G.match_gauge('aluminum', 1.5) == []             # .063 +-.0035 is 1.51 to 1.69: it would not hold the model (ADR-269)
     assert [r['name'] for r in G.match_gauge('aluminum', 1.6)] == ['.063']
+    assert not G.match_gauge('steel_hr', 2.5) and not G.match_gauge('steel_hr', 3.2)      # as handbuilt-cad (template 623401b2a381)
+    assert not G.match_gauge('steel_cr', .8) and not G.match_gauge('galv', .8)
+    assert [G.match_gauge('aluminum', t)[0]['name'] for t in (1.0, 2.0)] == ['.040', '.080']
     for m in G.MATERIALS:
         for r in G.gauges(m):
             for t in (r['t_mm'] - r['tol'] * IN, r['t_mm'] + r['tol'] * IN):
@@ -405,6 +408,7 @@ def test_a_failing_model_never_goes_to_the_vault(tmp_path, mode):
 def test_a_thickness_beside_a_stock_size_is_asked_never_printed_as_that_size():
     st = _state('mm', material='Aluminum 5052-H32', thickness=1.5)
     assert st['open'] == 'gauge' and st['row'] is None
+    assert '.063 (1.6' in next(q for q in st['questions'] if q['key'] == 'gauge')['text'] and '.050 (1.27' in str(st['questions'])
     st = _state('mm', {'cut': 'laser', 'gauge': SM.NONSTANDARD}, material='Aluminum 5052-H32', thickness=1.5)
     assert G.material_line(st['row'], 'mm').startswith('(1.50) AL 5052-H32')
 

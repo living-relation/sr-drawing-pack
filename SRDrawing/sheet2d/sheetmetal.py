@@ -176,11 +176,11 @@ def _gauge_question(material, t_mm, hits, row, units, bar=None):
         return {'key': 'gauge', 'answer': row['name'] if row else None, 'suggest': hits[0]['name'],
                 'text': 'The model is %s thick, which fits more than one standard size. Which one?' % t,
                 'choices': [[r['name'], '%s (%s)' % (r['name'], num(r['t_mm'], units))] for r in hits]}
-    near = min(G.gauges(material), key=lambda r: abs(r['t_mm'] - t_mm))
+    near = sorted(G.gauges(material), key=lambda r: abs(r['t_mm'] - t_mm))[:2]
     return {'key': 'gauge', 'answer': NONSTANDARD if row else None, 'suggest': None,
-            'text': 'The model is %s thick, which is not a standard %s size. The nearest is %s (%s). Change the '
+            'text': 'The model is %s thick, which is not a standard %s size. The nearest are %s. Change the '
                     'thickness in Fusion, or confirm this one is right.' % (
-                        t, G.MATERIALS[material]['name'], near['name'], num(near['t_mm'], units)),
+                        t, G.MATERIALS[material]['name'], ' and '.join('%s (%s)' % (r['name'], num(r['t_mm'], units)) for r in near)),
             'choices': [[NONSTANDARD, 'Keep %s: it is a nonstandard thickness' % t]] + (
                 [['bar', 'It is flat bar, %s' % G.bar_size(t_mm, bar[0], units)]] if bar else [])}
 
