@@ -1274,8 +1274,9 @@ def undrawn_radii(doc):
     rows = doc.properties.get('tilted_radii') or []
     if not rows:
         return []
+    from .sheetmetal import bend_radii
     units = shown_units(doc.properties)
-    given = []
+    given = bend_radii(doc.properties)      # the bend note and table give a bend's inside radius, the sheet the rest (ADR-269)
     for sheet in doc.sheets:
         for el in sheet.get('elements') or []:
             if el.get('type') == 'dim' and el.get('measure') == 'radius':

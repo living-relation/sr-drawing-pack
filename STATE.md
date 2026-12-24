@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: 27b8833
-Updated: 2026-12-23 -- Claude Code: on the integration branch: the file's own values win (ADR-260 to 262), template matches handbuilt-cad feccabf6836b (ADR-263, 266 to 268), older drawings offer Update views (ADR-264), true round edges (ADR-265); ADR-247 to 259 are on main. Trial of the editor in its own window, no browser: question B1.
+Updated: 2026-12-24 -- Claude Code: on the integration branch: the file's own values win (ADR-260 to 262), template matches handbuilt-cad 623401b2a381 (ADR-263, 266 to 269), older drawings offer Update views (ADR-264), true round edges (ADR-265); ADR-247 to 259 are on main. Trial of the editor in its own window, no browser: question B1.
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -12,7 +12,7 @@ Updated: 2026-12-23 -- Claude Code: on the integration branch: the file's own va
   when Fusion closes (ADR-159), Save to vault browses for files (ADR-162), the new editor screen (ADR-163), one template with HB (ADR-164).
 - Also on main: sharp details, one universal Part, approval (ADR-165 to 169); a click opens the existing drawing (ADR-173);
   arranging to made parts inside a file (ADR-177 to 185); own text, drawing-only revs (ADR-190, 191); a full first assembly sheet, check-out first (ADR-201 to 203); logo lock, balloons, numbers, tolerances (ADR-204 to 208); all to ADR-259.
-- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-268; SparkCAD system map (Build plan, Phase 1)
+- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-269; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
 - Status: NONE
@@ -24,7 +24,7 @@ Updated: 2026-12-23 -- Claude Code: on the integration branch: the file's own va
 ## Pointers
 - Backlog: BACKLOG.md (the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-268 (blank from the bent model), ADR-267 (text over text in Checks), ADR-266 (press-in parts on sheet metal)
+- Latest_ADR: ADR-269 (printed thickness holds the model), ADR-268 (blank from the bent model), ADR-267 (text over text in Checks)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 1dc4dd28c050
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113)
 - Question_Counter: Y8

@@ -1,6 +1,6 @@
 {
-  "template_id": "feccabf6836b",
-  "matched": "2026-12-23",
+  "template_id": "623401b2a381",
+  "matched": "2026-12-24",
   "copy": "SRDrawing",
   "kept_differences": [
     "Rule 109 (ADR-263, ADR-234): Checks has no switch to accept one drafting line or one other fastener finish as it is; the lines never stop a save",

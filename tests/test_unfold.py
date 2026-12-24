@@ -131,3 +131,35 @@ def test_no_leader_runs_through_the_flat_patterns_title(tmp_path):
     for shape in (B.tray(), B.strip([120, 90, 20]), B.cut(B.strip([30, 90, 20]), B.drill(10, 20, 3, -1, 5))):
         doc = DrawingDocument.from_dict(_drawing(tmp_path, shape))
         assert not [c['text'] for c in drafting(doc) if 'printed over' in c['text'] or 'through it' in c['text']]
+
+
+def test_a_moved_hole_is_laid_flat_again_when_the_drawing_is_opened(tmp_path):
+    """Seen in work Fusion, 2026-12-24: a moved hole changes no fact, so the flat pattern sheet kept the old place (ADR-269)."""
+    import json
+    from drawing_editor.session import Session
+    from sheet2d.drawingfile import model_fingerprint, step_fingerprint
+    from srdp_lifecycle import flow
+
+    def part(x):
+        return B.cut(B.strip([60, 90, 20]), B.drill(x, 20, 3, -1, 5))
+    doc = _drawing(tmp_path, part(20), answers=(('cut', 'laser'), ('mode', 'override')))
+    old = _step(tmp_path, part(20), 'old.step')
+    folder = tmp_path / 'read'
+    folder.mkdir()
+    (folder / 'occurrences.json').write_text(json.dumps({'document': 'P', 'bodies': [], 'placements': [], 'sheet_metal': _facts()}))
+    flow.write_work(str(folder), {'records': [{'is_root': True, 'has_children': False}]})
+
+    def opened(doc, step):
+        return Session(doc, step=step, path=str(folder / 'P.json'), work=flow.load_work(str(folder)), source={
+            'step_name': 'old.step', 'step_sha256': step_fingerprint(old), 'model_sha256': model_fingerprint(old)})
+
+    def hole(doc):
+        c, = [e['c'] for lp in SM.state(doc['properties'])['flat']['loops'] if not lp['outer'] for e in lp['edges']]
+        return c
+    same = opened(doc, old)
+    assert hole(same.doc) == pytest.approx(hole(doc))
+    ses = opened(same.doc, _step(tmp_path, part(35), 'new.step'))
+    assert ses.dirty and max(abs(a - b) for a, b in zip(hole(ses.doc), hole(doc))) == pytest.approx(15, abs=.01)
+    assert 'mode' not in SM.data_of(ses.doc['properties'])['answers']         # a new model is asked about anew
+    again = opened(ses.doc, str(tmp_path / 'new.step'))
+    assert not again.dirty and hole(again.doc) == pytest.approx(hole(ses.doc))

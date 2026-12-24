@@ -4847,3 +4847,21 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Limits: tried on made-up bent parts with known sizes, not on a real one or in Fusion.
 - Tests: `tests/test_unfold.py`. Picture: `renders/2026-12-23-unfolded-blank/`.
 - Reopen if: the two blanks differ on a part whose flat pattern in Fusion is right.
+
+## ADR-269: A sheet's printed thickness always holds the model; Checks shows the sheet metal checks (2026-12-24, Claude Code; changes ADR-158, ADR-227, ADR-268)
+- Context: the first look in work Fusion at ADR-263 to 268, on a new bent part of 1.5 mm aluminum. The title block said `1.60 ±0.09` (1.51 to 1.69), so the
+  part was outside its own drawing, and nothing was asked. Checks asked for the radius of a slanted bend the bend table already gives. A press-in hole too
+  close to the edge was on the Sheet tab and on the drawing, but not in Checks.
+- Decision:
+  - A model's thickness is a standard size only when that size's own tolerance holds it. Before, .0005 in was added for rounding (handbuilt-cad's number), just
+    enough to take 1.5 mm for .063. Now the engineer is asked, as rule 74 says: change the model, or keep 1.50 as a nonstandard thickness. All other
+    sizes match as before. handbuilt-cad took the same rule the same day (template 623401b2a381), so nothing differs; the question names the two nearest sizes, as there.
+  - A bend's inside radius, and the outside one that follows from the thickness, are not listed as missing: the flat pattern sheet gives them.
+  - The Checks tab lists everything the sheet metal checks say. They only reached the drawing file's own check before, so an engineer never saw that Fusion's
+    flat pattern and the bent model differ (ADR-268), or that 6061 cracks on tight bends. What stops a save is unchanged.
+  - A changed model is laid flat again each time its drawing is opened. A moved hole changes no thickness, material or radius, so the flat pattern sheet
+    kept the hole at its old place while the Dimensions sheet had the new one, and Checks said nothing (second look, no flat pattern in Fusion). A model
+    that lies flat differently is asked about new problems again. An unchanged model changes nothing in the drawing.
+- Existing drawings: a sheet that was taken for .063 at 1.5 mm asks for its thickness when it is next opened.
+- Tests: `tests/test_sheet_metal.py`, `tests/test_unfold.py`. The first look itself: overall sizes, press-in callouts, both blanks (170.50 x 83.77), slot, tilted hole and text over text passed.
+- Reopen if: engineers are asked about sheet they buy as a standard size (then add the metric sizes, with their source).

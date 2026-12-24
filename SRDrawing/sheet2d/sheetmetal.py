@@ -176,11 +176,11 @@ def _gauge_question(material, t_mm, hits, row, units, bar=None):
         return {'key': 'gauge', 'answer': row['name'] if row else None, 'suggest': hits[0]['name'],
                 'text': 'The model is %s thick, which fits more than one standard size. Which one?' % t,
                 'choices': [[r['name'], '%s (%s)' % (r['name'], num(r['t_mm'], units))] for r in hits]}
-    near = min(G.gauges(material), key=lambda r: abs(r['t_mm'] - t_mm))
+    near = sorted(G.gauges(material), key=lambda r: abs(r['t_mm'] - t_mm))[:2]
     return {'key': 'gauge', 'answer': NONSTANDARD if row else None, 'suggest': None,
-            'text': 'The model is %s thick, which is not a standard %s size. The nearest is %s (%s). Change the '
+            'text': 'The model is %s thick, which is not a standard %s size. The nearest are %s. Change the '
                     'thickness in Fusion, or confirm this one is right.' % (
-                        t, G.MATERIALS[material]['name'], near['name'], num(near['t_mm'], units)),
+                        t, G.MATERIALS[material]['name'], ' and '.join('%s (%s)' % (r['name'], num(r['t_mm'], units)) for r in near)),
             'choices': [[NONSTANDARD, 'Keep %s: it is a nonstandard thickness' % t]] + (
                 [['bar', 'It is flat bar, %s' % G.bar_size(t_mm, bar[0], units)]] if bar else [])}
 
@@ -235,9 +235,13 @@ def set_hardware(doc, args):
 
 
 def set_unfolded(doc, got):
-    """Keep what `vieweng.unfold.unfold_step` made of the bent model."""
+    """Keep what `vieweng.unfold.unfold_step` made of the bent model. Laid flat again and different: new problems are asked
+    about again, as in `set_facts`."""
+    from .drawingfile import as_saved
     d = data_of(doc.properties)
     if d is not None and got:
+        if d.get('unfolded') and as_saved(d['unfolded']) != as_saved(got):
+            d = dict(d, answers={k: v for k, v in (d.get('answers') or {}).items() if k != 'mode'})
         doc.properties[KEY] = dict(d, unfolded=got)
 
 
@@ -405,6 +409,16 @@ def mixed_radii(st):
 
 def bend_radius(st, b):
     return st['radius'] if b.get('r') is None else b['r']
+
+
+def bend_radii(props):
+    """Every bend's inside radius and the outside one that follows from the thickness, as the FLAT PATTERN sheet gives them;
+    [] with no bend on that sheet or no radius known."""
+    st = state(props)
+    if st is None or not st['row'] or not st['bends']:
+        return []
+    inside = mixed_radii(st) or [bend_radius(st, b) for b in st['bends']]
+    return [v for r in inside if r for v in (float(r), float(r) + st['t_mm'])]
 
 
 def bend_note(st):
