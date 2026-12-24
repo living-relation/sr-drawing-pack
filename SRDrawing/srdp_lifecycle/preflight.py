@@ -11,11 +11,9 @@ vault until the name is fixed in Fusion; 'warn' is advice (description order, le
 """
 import re
 
-from sheet2d.meshparts import is_hardware
-
 from . import hardware
 from .materials import missing
-from .part_numbers import classify, default_kind, is_vault_number, parse_name, revision_words
+from .part_numbers import classify, default_kind, is_hardware_name, is_vault_number, parse_name, revision_words
 
 BLOCK = 'block'
 WARN = 'warn'
@@ -84,7 +82,7 @@ def suggested_name(rec, number=''):
 
 
 def _skip(rec):
-    return bool(rec.get('fastener_pn')) or is_hardware(rec.get('name') or '')
+    return bool(rec.get('fastener_pn')) or is_hardware_name(rec.get('name'))
 
 
 def _name_checks(rec, number, add):
@@ -108,7 +106,8 @@ def _revision_check(rec, add):
     """No name may carry a revision, version, copy word or date: the vault owns the rev (ADR-090)."""
     if _skip(rec):
         return
-    words = revision_words(rec.get('name'))
+    number = (rec.get('part_number') or '').strip().lower() if classify(rec)['source'] == 'bought' else ''
+    words = [w for w in revision_words(rec.get('name')) if w.lower() not in number]     # part of the maker's number (ADR-291)
     if words:
         add(rec, 'file name has a revision or version (%s); remove it in Fusion, the vault keeps the rev'
             % ', '.join(words))

@@ -5108,3 +5108,34 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - A centre mark finds its hole again however the view draws the rim.
 - Tests: `tests/test_facing_holes.py`, `tests/test_slanted_holes.py`.
 - Reopen if: a callout an engineer wants disappears.
+
+## ADR-291: Bought parts are read as they come: a file named by its maker's number, stand-ins, and parts of many pieces (2026-12-24, Claude Code; found on a machine of about 90 linked files with many off-the-shelf parts; continues ADR-174, ADR-226, ADR-232)
+- Context: Daniel asked for a test with a large real machine, "The RTR also includes lots of OTs parts". Its bought parts showed five ways the number was read wrong.
+- Decision:
+  - A Part Number that only repeats the file's name stays blank (ADR-174, ADR-226), except when it can only be a catalogue number: capitals and digits with no space, three digits or more (five when
+    it holds what could be a word), not a size, a date or an old number of ours. A motor filed as its maker's number was counted as made and would have been given a Spark number.
+    The engineer and the approver still see every such part in the purchased list (ADR-232). A short one ("BK12") stays blank, and the stop says why.
+  - Fusion's own version (" v3") on the name does not hide that the number only repeats it.
+  - A stand-in (TBD, "PRT-TBD (vault)", N/A, none, ?) is no number. It went onto the parts list as the maker's number.
+  - An old number of ours in a file name ("FH-201 Flange") is not read out of the first half of a longer one ("SDR-120-24" gave SDR-120).
+  - Digits or letters that are part of the maker's number are never called a revision in the file name: a six-digit catalogue number stopped Save to vault as a date.
+  - A bought part made of several components is one part: linked in as its own file, a maker's number on the whole, no other linked file inside and no number typed on anything inside. It is one
+    record, one parts-list row counted once per placement, and one balloon on whichever piece shows. A motor's STEP came in as 13 pieces: 13 rows and a stop for 13 missing numbers. An assembly with a
+    number typed on a part inside keeps listing its parts, so nothing Spark makes can hide in it.
+- Limits: stand-in tests only; not yet tried in Fusion. A maker's number shaped like an old number of ours ("LRS-350", with that name) still counts as ours. A bought part whose Part Number is
+  Fusion's date stamp still looks like a new part Spark makes: only its maker's number can say otherwise. The pieces of such a part still move apart in an exploded view (BACKLOG).
+- Tests: `tests/test_bought_parts.py`.
+- Reopen if: an engineer finds a part Spark makes in the purchased list because of its name.
+
+## ADR-292: A big assembly's first sheet stays readable, and a part's name is read whole (2026-12-24, Claude Code; found drawing assemblies of 1,007, 432 and 47 solids; continues ADR-205, ADR-221, ADR-252)
+- Context: all three were drawn without a stop, in 33 to 131 seconds. The first sheet of the largest was not usable: the 3D view stood on the parts list and the revision table.
+- Decision:
+  - When a long parts list leaves the 3D view no place at any scale, the flat views take the next smaller scale at which it has one.
+  - 1:100 and 1:200 are standard scales too. A row of machines 12 m long was refused before.
+  - A balloon stays inside the sheet's border, not just on the paper. With no clear place near its view it takes the nearest clear place on the sheet.
+  - A "+" inside a part's name ("Motor + Gearbox") is part of the name. The name was cut there, so the parts list showed the last half, and such a part at the top level was missing from the save.
+  - A name that starts with a number of ours keeps it when it also says a hardware word ("CC-804 Clamp cross-bolt block"). A standard's number (DIN, ISO, MS, NAS and the like) is not ours.
+  - A ball nut is not asked to come from SR Fastener.
+- Limits: the parts list still takes the right side of the first sheet up to the revision table, so a big assembly's views there are small; the exploded sheets carry the detail (ADR-205).
+- Tests: `tests/test_big_assemblies.py`, `tests/addins/srexport/test_sidecar.py`.
+- Reopen if: engineers want the whole parts list on sheets of its own for a long list.

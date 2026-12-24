@@ -152,7 +152,7 @@ def refresh(doc, model_rows):
                 fields.append(cell)
                 was[cell] = have
                 row[cell] = want
-        for link in ('name', 'thumbnail', 'component'):
+        for link in ('name', 'names', 'thumbnail', 'component'):
             if new.get(link) and row.get(link) != new.get(link):
                 row[link] = new[link]
         if new.get('mat_default'):

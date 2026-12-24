@@ -219,9 +219,16 @@ def no_number_blockers(bare):
     vault, or onto a parts list, without one."""
     if not bare:
         return []
-    names = list(dict.fromkeys(r.get('name') or r.get('fusion_name') or 'a part with no name' for r in bare))
+    names = list(dict.fromkeys((r.get('name') or r.get('fusion_name') or 'a part with no name') + _same_as_name(r) for r in bare))
     return ['%d part%s no part number: %s. %s' % (len(names), ' has' if len(names) == 1 else 's have', ', '.join(names),
                                                  NO_NUMBER)]
+
+
+def _same_as_name(rec):
+    """Why a part with something typed in Part Number is still on the list: it is the file's name again (ADR-291)."""
+    number = (rec.get('part_number') or '').strip()
+    return ' (its Part Number only repeats its name; if that is the maker\'s number, add what the part is to the name)' \
+        if re.search(r'\d', number) and part_numbers.same_as_name(number, rec.get('fusion_name') or rec.get('name')) else ''
 
 
 HYBRID = 2                      # Fusion's DesignIntentTypes: 0 Part, 1 Assembly, 2 Hybrid
