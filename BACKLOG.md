@@ -1,7 +1,9 @@
 # BACKLOG (append-only queue; newest at the bottom)
 
 ## Open questions
-None.
+- **A7 Sub-assemblies on a drawing's BOM:** a machine's drawing lists every single part (62 rows on the RTR) and has no row for its welded
+  frame, while SR BOM gives one row per sub-assembly. a) ⭐ one row for every sub-assembly that is its own file, its parts on its own
+  drawing · b) one row only for sub-assemblies marked as welded · c) other (type your answer)
 
 ## Queue
 

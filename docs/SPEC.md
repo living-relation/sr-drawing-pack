@@ -141,7 +141,8 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 
 - Populated accurately from Fusion, showing all sub-assemblies and parts.
 - Columns ITEM, QTY, PART NUMBER, DESCRIPTION, MFR P/N, MATERIAL / FINISH; filled by the N4 rule (ADR-088). Hardware named by type, size and material
-  fills its number, description and material from that name (ADR-201).
+  fills its number, description and material from that name (ADR-201). SR BOM's list has the same columns and rules, shows a missing number or
+  description in words, and names equal solids under different numbers (ADR-314).
 - Every cell is locked to the part files except MFR P/N, which an engineer may type (blue * in the editor,
   right-click Reset to linked). A BOM error is fixed in the model, never on the drawing (ADR-134).
 - Reopened beside a changed model, the locked cells refresh, typed MFR P/N stay with their part, balloons keep their rows, and

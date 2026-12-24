@@ -5273,3 +5273,24 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Not tried in Fusion yet: whether a solid moved out of a component with a design history keeps its place and can be saved as a file.
 - Tests: `tests/test_own_solid_and_parts.py`.
 - Reopen if: a good assembly is stopped.
+
+## ADR-314: One place decides what a BOM row is, and SR BOM reads by it (2026-12-24, Daniel in words; changes ADR-138 for SR BOM; adds to ADR-088, ADR-292, ADR-310)
+- Context: Daniel: "There's no reason for Sr drawing to make its own if srbom was already working." On a real machine the two lists
+  differed: SR BOM joined files made with Save As, lost a leg that held another leg, and showed Fusion's date numbers. On its welded
+  frame: "Inspect the body of each of those legs so you can tell if they're identical if they're identical that means it's the same part".
+- Decision:
+  - `SRDrawing/srdp_lifecycle/bom_list.py` makes the rows from the model. SR BOM loads it, and SR Drawing's reader, from the SRDrawing
+    folder beside it: no second copy of the rules. SR BOM keeps its button, its window, its three levels and its default.
+  - A part is its id plus its file (ADR-310). One number is one row; a part without a number is never joined with another. A bought part
+    of many pieces is one row. A solid beside parts counts too. Only a component with nothing in it and no number is left out.
+  - A maker's number shows in a new MFR P/N column, as on the drawing. Fusion's own date number shows as NO PART NUMBER, an empty
+    Description property as NO DESCRIPTION: the file name never fills it. A screw named by type and size keeps that name (ADR-201).
+  - Checks lines, never a change by itself: one number on parts that differ, a solid beside parts, and equal solids of one material under
+    different numbers. Equal means turned or moved. A mirror copy is another part. Up to 0.2 mm off still gets the line, and the line
+    says how far (that frame's legs: every slot lines up, two inside roundings are 0.12 mm apart).
+  - A part whose Fusion file was deleted stops SR BOM with the names (ADR-292). SR BOM writes only the cells that were changed.
+- Not yet: SR Drawing's own list still comes from `generate_sheet.component_rows`. It moves over once question A7 (BACKLOG) is answered.
+- Rejected: a copy of the rule files in SRBom (eight files that must stay equal); SR Drawing loading SRBom (the engine release has no SRBom).
+- Not tried in Fusion yet: SR BOM's window with this reader, and the time the solid comparison takes on a big machine.
+- Tests: `tests/test_bom_list.py`, `tests/addins/srbom/test_reads_with_sr_drawing.py`.
+- Reopen if: two lists of one design differ again.
