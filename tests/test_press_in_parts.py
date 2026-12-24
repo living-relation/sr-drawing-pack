@@ -28,8 +28,13 @@ def _facts(d=5.41, **over):
     return f
 
 
+def _same_side(doc):
+    """No bent model comes with the sample: the engineer says which side its flat pattern shows (ADR-274)."""
+    return execute(doc, 'sheet_metal', {'key': 'flat_side', 'value': 'same'})['document']
+
+
 def _drawing(units='in', d=5.41, side='near', pn=NUT, **over):
-    doc = execute(drawing(units), 'sheet_metal', {'facts': _facts(d, **over)})['document']
+    doc = _same_side(execute(drawing(units), 'sheet_metal', {'facts': _facts(d, **over)})['document'])
     return execute(doc, 'sheet_metal', {'hardware': {'d': d, 'pn': pn, 'side': side}})['document'] if pn else doc
 
 
@@ -167,7 +172,7 @@ def _side(doc):
 
 
 def _again(doc, flat):
-    return execute(doc, 'sheet_metal', {'facts': dict(_facts(), flat=flat)})['document']
+    return _same_side(execute(doc, 'sheet_metal', {'facts': dict(_facts(), flat=flat)})['document'])
 
 
 def test_the_side_turns_over_with_the_flat_pattern():

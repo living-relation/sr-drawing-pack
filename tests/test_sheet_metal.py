@@ -172,7 +172,7 @@ def test_the_draft_note_stays_last():
 def test_only_the_cut_is_asked_when_the_model_says_the_rest():
     doc = drawing(answers={'cut': None})
     s = SM.summary(doc['properties'])
-    assert s['open'] == 'cut' and [q['key'] for q in s['questions']] == ['cut']
+    assert s['open'] == 'cut' and [q['key'] for q in s['questions']] == ['cut', 'flat_side']
     assert 'answer the sheet metal questions' in s['release'][0]
     doc = execute(doc, 'sheet_metal', {'key': 'cut', 'value': 'laser'})['document']
     assert SM.summary(doc['properties'])['open'] is None
@@ -199,7 +199,8 @@ def test_a_changed_model_asks_about_new_problems_again():
     changed['flat']['loops'].pop()
     doc = execute(doc, 'sheet_metal', {'facts': changed})['document']
     answers = doc['properties']['sheet_metal']['answers']
-    assert answers == {'cut': 'laser'} and SM.state(doc['properties'])['open'] == 'mode'
+    assert answers == {'cut': 'laser'} and SM.state(doc['properties'])['open'] == 'flat_side'
+    assert SM.state(doc['properties'])['mode'] == 'draft'
 
 
 # ---------------------------------------------------------------- what prints
@@ -216,7 +217,7 @@ def test_flat_sheet_text(units):
     from sheet2d.features import num
     doc = drawing(units)
     texts = _texts(doc)
-    assert 'BLANK %s X %s' % (num(XT, units), num(YT, units)) in texts
+    assert 'BLANK %s X %s  (SAME SIDE AS TOP VIEW)' % (num(XT, units), num(YT, units)) in texts
     assert 'BEND TABLE' in texts and 'FLAT PATTERN' in texts
     assert [t for t in texts if t in ('B1', 'B2', 'B3')] == ['B1', 'B2', 'B3'] * 2          # tags and table
     assert any('4X' in t for t in texts) and 'GRAIN (ROLLING DIRECTION)' in texts
@@ -417,7 +418,7 @@ def _beside(tmp_path, doc, read_facts):
 
 def test_editor_redraws_the_flat_sheet_when_the_model_changed(tmp_path):
     ses = _beside(tmp_path, drawing(), facts(reliefs=False))
-    assert ses.dirty and ses.scene()['sheet_metal']['open'] == 'mode'
+    assert ses.dirty and ses.scene()['sheet_metal']['open'] == 'flat_side' and ses.scene()['sheet_metal']['mode'] == 'draft'
     (tmp_path / 'same').mkdir()
     followed = _beside(tmp_path / 'same', drawing(), facts()).doc       # the title block follows the file name (ADR-173)
     (tmp_path / 'again').mkdir()
@@ -429,6 +430,7 @@ def test_a_failing_model_never_goes_to_the_vault(tmp_path, mode):
     ses = _beside(tmp_path, drawing(reliefs=False, answers={'cut': 'laser', 'mode': mode}), facts(reliefs=False))
     with pytest.raises(ValueError, match='Not saved to the vault: the model fails'):
         ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
+    assert not ses.doc.get('revlog')          # a refused save starts no rev A (ADR-275)
 
 
 def test_a_thickness_beside_a_stock_size_is_asked_never_printed_as_that_size():
@@ -443,8 +445,7 @@ def test_checks_shows_what_the_sheet_metal_checks_say(tmp_path):
     bad = _beside(tmp_path, drawing(reliefs=False), facts(reliefs=False)).part_checks()
     assert any('relief' in c.lower() and c.startswith('Sheet metal; ') for c in bad)
     (tmp_path / 'good').mkdir()
-    said, = [c for c in _beside(tmp_path / 'good', drawing(), facts()).part_checks() if c.startswith('Sheet metal')]
-    assert 'which side the flat pattern shows' in said           # no bent model here to hold it against
+    assert not [c for c in _beside(tmp_path / 'good', drawing(), facts()).part_checks() if c.startswith('Sheet metal')]
 
 
 def test_a_bends_radius_is_not_asked_for_again():
@@ -497,14 +498,14 @@ def bar_facts(material='Copper', thickness=3.0, length=120.0, width=15.0, **over
 
 def bar_drawing(units='mm', answers=None, **kw):
     doc = execute(drawing(units, answers={'cut': None}), 'sheet_metal', {'facts': bar_facts(**kw)})['document']
-    for key, value in (answers or {}).items():
+    for key, value in dict(answers or {}, flat_side='same').items():
         doc = execute(doc, 'sheet_metal', {'key': key, 'value': value})['document']
     return doc
 
 
 def _asked(doc):
     s = SM.summary(doc['properties'])
-    return s['open'], {q['key']: q['answer'] for q in s['questions']}
+    return s['open'], {q['key']: q['answer'] for q in s['questions'] if q['key'] != 'flat_side'}
 
 
 def test_copper_is_known_by_name_and_only_c110():
@@ -617,7 +618,7 @@ def test_an_acceptance_covers_only_the_problem_as_it_was_measured():
     f['flat']['loops'][1]['edges'][0]['r'] = .4
     doc = execute(doc, 'sheet_metal', {'facts': f})['document']
     s = SM.summary(doc['properties'])
-    assert len(s['problems']) == 1 and s['open'] == 'mode' and s['accepted'][0]['lost']
+    assert len(s['problems']) == 1 and s['mode'] == 'draft' and s['accepted'][0]['lost']
     assert any('no longer counts' in w for w in SM.warnings(doc['properties']))
 
 

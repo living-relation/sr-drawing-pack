@@ -68,7 +68,7 @@ def shown_units(props):
     if units_of(units) != 'in':
         metal = props.get('sheet_metal')
         if not (isinstance(metal, dict) and metal.get('bend_names')):       # or a drawing issued before ADR-273
-            return units
+            return units_of(units)
         out = Shown('mm')
         out.mm_places = 2
         return out

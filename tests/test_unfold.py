@@ -162,12 +162,58 @@ def test_the_note_and_the_title_name_the_sheets(tmp_path):
     assert 'FORMED DIMENSIONS ON SHEETS 1 AND 2 GOVERN' in _flat_sheet(doc)
 
 
-def test_a_side_nobody_can_tell_is_said_in_checks_and_left_off_the_title():
-    got = unfold(B.strip([30, 90, 20]), B.K)
-    doc = execute(None, 'add_sheet', {'id': 's1'})['document']
-    doc = execute(doc, 'set_drawing_units', {'units': 'mm', 'source': 'fusion'})['document']
-    doc = execute(doc, 'sheet_metal', {'facts': _facts({'loops': got['loops'], 'bends': got['bends']})})['document']
-    assert 'TOP VIEW' not in _flat_sheet(doc) and any('which side the flat pattern shows' in w for w in SM.warnings(doc['properties']))
+def _sharp(tmp_path, bends=True):
+    """A bent part with a sharp corner, which cannot be laid flat, and the flat pattern Fusion has for it: nobody can tell its side."""
+    sharp = B.join(B.box(0, 0, 0, 40, 40, B.T), B.box(0, 0, 0, B.T, 40, 30))
+    got = unfold(B.cut(B.strip([30, 90, 20]), B.drill(10, 20, 5.41 / 2, -1, 5)), B.K)
+    flat = {'loops': got['loops'], 'bends': [dict(b, up=b['up'] if bends else None) for b in got['bends']]}
+    doc = _drawing(tmp_path, sharp, flat)
+    doc['sheets'][0]['elements'] = [{'id': 't', 'type': 'view', 'name': 'top', 'x': 50, 'y': 100, 'w': 60, 'h': 40}]
+    return doc, flat, sharp
+
+
+def _say(doc, side):
+    return execute(doc, 'sheet_metal', {'key': 'flat_side', 'value': side})['document']
+
+
+def test_a_side_nobody_can_tell_is_never_printed_as_known(tmp_path):
+    """handbuilt-cad DRAWING-RULES 80, 83, 86b (template 8fd1bf9a4fb3, ADR-274)."""
+    doc = execute(_sharp(tmp_path)[0], 'sheet_metal', {'hardware': {'d': 5.41, 'pn': 'S-M4-1ZI', 'side': 'near'}})['document']
+    dashes = ('THE SIDE OF THE PART SHOWN HERE IS NOT CONFIRMED; THE FORMED VIEWS ON SHEET 1 GOVERN.',
+              'DIRECTIONS NOT CONFIRMED. BEND AS SHOWN ON SHEET 1.', 'SIDE NOT CONFIRMED. ASK BEFORE PRESSING IN.', 'B1 - 90\u00b0')
+    known = ('TOP VIEW', 'TOWARD VIEWER', ' UP ', ' DOWN ', ' NEAR ', ' FAR ')
+    for doc in (doc, _say(doc, 'unknown')):
+        text = _flat_sheet(doc)
+        assert all(w in text for w in dashes) and not any(w in text for w in known)
+        assert any('which side the flat pattern shows is not known' in w for w in SM.warnings(doc['properties']))
+    assert SM.release_problems(doc['properties']) == []                   # said, not guessed: the sheet sends the shop to ask
+    for side, title in (('same', 'SAME SIDE AS TOP VIEW, SHEET 1'), ('opposite', 'OPPOSITE SIDE TO TOP VIEW, SHEET 1')):
+        said = _say(doc, side)
+        text = _flat_sheet(said)
+        assert title in text and 'B1 UP 90\u00b0' in text and ' NEAR ' in text and 'NOT CONFIRMED' not in text
+        assert not SM.warnings(said['properties'])
+
+
+def test_the_side_is_asked_only_when_it_cannot_be_told_and_again_for_a_changed_model(tmp_path):
+    doc, flat, sharp = _sharp(tmp_path)
+    assert SM.summary(doc['properties'])['open'] == 'flat_side' and 'which side' in SM.release_problems(doc['properties'])[0]
+    doc = _say(doc, 'opposite')
+    assert SM.summary(doc['properties'])['open'] is None and SM.release_problems(doc['properties']) == []
+    again = {'facts': _facts(flat), 'step': _step(tmp_path, sharp, 'moved.step')}
+    assert SM.summary(execute(doc, 'sheet_metal', again)['document']['properties'])['open'] is None
+    assert SM.summary(execute(doc, 'sheet_metal', dict(again, unfold_again=True))['document']['properties'])['open'] == 'flat_side'
+    told = _drawing(tmp_path, B.tray())
+    assert 'flat_side' not in [q['key'] for q in SM.summary(told['properties'])['questions']]
+
+
+def test_a_bend_with_no_direction_prints_none(tmp_path):
+    from sheet2d.flatsheet import direction_lines
+    doc = _say(_sharp(tmp_path, bends=False)[0], 'same')
+    text = _flat_sheet(doc)
+    assert 'B1 - 90\u00b0' in text and 'DIRECTIONS NOT CONFIRMED. BEND AS SHOWN ON SHEET 1.' in text and 'SAME SIDE AS' in text
+    assert any('no direction for B1' in w for w in SM.warnings(doc['properties']))
+    st = dict(SM.state(doc['properties']), bends=[{'id': 'B1', 'dir': 'UP'}, {'id': 'B2', 'dir': None}])
+    assert direction_lines(st) == ['UP = TOWARD VIEWER.', '- = NOT CONFIRMED. BEND AS SHOWN ON SHEET 1.']
 
 
 def test_only_metric_sheet_metal_keeps_its_zeros():
@@ -177,6 +223,19 @@ def test_only_metric_sheet_metal_keeps_its_zeros():
     assert [num(17.0, shown_units(p)) for p in (metal, before, {'units': 'mm'})] == ['17.00', '17.0', '17.0']
     assert primary_decimals(17.0, shown_units(metal)) == 2 and primary_decimals(17.0, shown_units(before)) == 1
     assert num(25.4, shown_units({'units': 'in', 'sheet_metal': {'bend_names': True}})) == '1.000'
+
+
+def test_a_size_added_by_hand_keeps_its_zeros_on_metric_sheet_metal():
+    """Sixth look in work Fusion, 2026-12-24: Smart dimension printed 75.0 and R3.0 beside the drawing's own 75.00 (ADR-273)."""
+    from sheet2d.render import value_text
+    doc = execute(None, 'add_sheet', {'id': 's1'})['document']
+    doc['sheets'][0]['scale'] = '1:1'
+    drawing = DrawingDocument.from_dict(doc)
+    el = {'type': 'dim', 'x1': 0, 'y1': 0, 'x2': 75, 'y2': 0}
+    for metal, says in (({'bend_names': True}, '75.00'), ({}, '75.0')):
+        drawing.properties.update(units='mm', sheet_metal=metal)
+        assert value_text(drawing, drawing.sheets[0], el) == says
+        assert value_text(drawing, drawing.sheets[0], dict(el, measure='chamfer', leg=2.0)) == ('C2.00' if metal else 'C2.0')
 
 
 def test_the_title_stays_inside_the_frame_over_long_bend_names(tmp_path):

@@ -4917,3 +4917,27 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - A drawing issued before keeps its look until a sheet metal answer or the model changes.
 - Tests: `tests/test_unfold.py`, with handbuilt-cad's own part and numbers. Picture: `renders/2026-12-24-flat-pattern-words/`.
 - Reopen if: the owner decides on the decimals of other metric drawings.
+
+## ADR-274: A flat pattern side nobody can tell is never printed as known (2026-12-24, Claude Code; follows handbuilt-cad template 8fd1bf9a4fb3, its PR 213, rules 80, 83, 86a and 86b; changes ADR-273)
+- Context: ADR-273 left the side off the title when nobody can tell it (a bent model that cannot be laid flat, or one that does not match Fusion's flat pattern).
+  The bend table still said UP = TOWARD VIEWER and the press-in table NEAR or FAR. Both are read from that side, so a guess there can scrap parts.
+- Decision:
+  - While the side is not known, DIRECTION and SIDE print `-`, each with a line that sends the shop to the formed views or tells it to ask, and a note says the side is
+    not confirmed. A single bend with no direction prints `-` too. The words are handbuilt-cad's.
+  - The editor asks which side it is, in the sheet metal questions it already has, and only then. Same, opposite, or neither: print it as not confirmed. Save to vault
+    waits for that answer. Stating the side brings everything back.
+  - A changed model is asked about again: the part may have turned over.
+- Rejected: only a line in Checks (nothing in the editor could then bring the directions back).
+- Tests: `tests/test_unfold.py`. Picture: `renders/2026-12-24-side-not-confirmed/`.
+- Reopen if: engineers are asked for a side the drawing could have told by itself.
+
+## ADR-275: Fixes from the sixth look in work Fusion, and the old press-in form is dropped (2026-12-24, Claude Code; extends ADR-273; changes ADR-179; closes question A4)
+- Context: a size added with Smart dimension on a metric sheet metal drawing printed 75.0 and R3.0 beside the drawing's own 75.00. A save that was refused, because the
+  press-in side was not answered, still put rev A, REV and DRAWN BY on the drawing.
+- Decision:
+  - A size added by hand prints 2 places there too, on screen and in the PDF.
+  - Rev A starts only when nothing about the sheet, the model or its sizes stops the save.
+  - The owner answered A4 (2026-12-24): the old form for typing a press-in part's sizes, kept only on a parked branch, is deleted. Sizes that are missing get added to
+    the PEM list when needed, with their source.
+- Tests: `tests/test_unfold.py`, `tests/test_sheet_metal.py`.
+- Reopen if: a shop needs press-in parts of another maker often.

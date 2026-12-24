@@ -7,12 +7,6 @@
     PC and we must bring in its security updates, about every 8 weeks; that goes out with the normal SR Tools update.
   - b) Its own window, with the engine built into Windows (WebView2): almost nothing to download and Microsoft updates it, but it is Edge's engine.
   - c) Keep Chrome.
-- **A4 Old press-in form (2026-12-24):** an unfinished form where the engineer types a press-in part's sizes by hand, parked on the branch
-  `living-relation/project-thread-l9zfnd` (its only copy). On main the engineer picks from the PEM list instead (ADR-266). Deleting it can't be undone, and it
-  loses typing in parts that aren't on the list and two part numbers in holes of one size.
-  - a) ⭐ Delete it; missing sizes get added to the list.
-  - b) Keep it parked.
-  - c) Other.
 
 ## Queue
 
@@ -359,3 +353,4 @@
 - 2026-12-24 (ADR-269, seen in work Fusion on a made-up bent part and block): a bend line cut by a notch is drawn straight across the notch opening; end it at the metal. "ASTM B209" sits almost on the bottom line of the MATERIAL box. A tilted hole has no position sizes, Checks asks only for its size and angle.
 - 2026-12-24 (ADR-269): metric sheet sizes (1.0, 1.5, 2.0, 3.0 mm) are not in the size lists, so metric sheet the lists do not hold is asked about and prints as nonstandard. handbuilt-cad found no metric thickness table it could read in a standard's own text, so none is added (its rule 75); reopen with a source.
 - [built 2026-12-24, ADR-273, handbuilt-cad PR 212] 2026-12-24 (ADR-271, fourth look in work Fusion, for handbuilt-cad to decide since the template is theirs): on a flat pattern with a slanted flange the 0,0 corner can lie off the metal, so a shop that zeros on the corner cuts off; a slanted flange has no angle given; bend line ends among the ordinates have no label; two ordinates of one slot get different tolerances because one is a round number (17.0 and 31.39).
+- 2026-12-24 (sixth look in work Fusion, a bent 2 mm part with a slanted flange, REL CHECK V7 BENT): 1) an edge that is 125.00 printed 124.99 when it was dimensioned by hand on the Dimensions sheet; 2) the front view shows a short solid line where the edge of a hidden hole is dashed; 3) the slot callout's arrow on the Dimensions sheet ends inside the slot, not on its edge. Not known to be new.

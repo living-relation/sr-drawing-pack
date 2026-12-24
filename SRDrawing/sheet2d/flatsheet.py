@@ -447,26 +447,37 @@ def draw_table(sh, x0, ytop, cols, header, rows, title=None, h=2.2):
     return y
 
 
+def direction_lines(st, doc=None):
+    """What the bend table says about UP and DOWN. They are read from the side the sheet shows, so while nobody knows that side, or a
+    bend came with no direction, the shop is sent to the formed views (rules 80, 83, ADR-274)."""
+    no = [b['id'] for b in st['bends'] if st['named'] and (SM.side_unknown(st) or not b['dir'])]
+    out = ['UP = TOWARD VIEWER.'] if len(no) < len(st['bends']) else []
+    if no:
+        out.append('%s NOT CONFIRMED. BEND AS SHOWN ON SHEET %d.' % (
+            'DIRECTIONS' if len(no) == len(st['bends']) else '- =', SM.top_sheet(doc) or 1))
+    return out
+
+
 def bend_rows(st):
     u, k, t = st['units'], st['k'], st['t_mm']
-    out = []
+    out, unknown = [], SM.side_unknown(st)
     if SM.mixed_radii(st):
-        return [[b['id'], b['dir'], '%g\u00b0' % round(b['angle'], 1), 'SEE MODEL', ('%.2f' % k).lstrip('0'), '-', '-']
+        return [[b['id'], '-' if unknown else b['dir'] or '-', '%g\u00b0' % round(b['angle'], 1), 'SEE MODEL', ('%.2f' % k).lstrip('0'), '-', '-']
                 for b in st['bends']]
     for b in st['bends']:
         r = SM.bend_radius(st, b)
         ded = G.bend_deduction(b['angle'], r, t, k)
-        out.append([b['id'], b['dir'], '%g\u00b0' % round(b['angle'], 1), 'R' + num(r, u), ('%.2f' % k).lstrip('0'),
+        out.append([b['id'], '-' if unknown else b['dir'] or '-', '%g\u00b0' % round(b['angle'], 1), 'R' + num(r, u), ('%.2f' % k).lstrip('0'),
                     num(G.bend_allowance(b['angle'], r, t, k), u), '-' if ded is None else num(ded, u)])
     return out
 
 
-def _bends(sh, st, x, y):
+def _bends(sh, st, x, y, doc=None):
     if not st['bends']:
         return y
     y = draw_table(sh, x, y, BEND_COLS, ['BEND', 'DIRECTION', 'ANGLE', 'INSIDE R', 'K', 'BEND ALLOW.', 'BEND DEDUCT.'],
                    bend_rows(st), title='BEND TABLE')
-    lines = ['UP = TOWARD VIEWER.'] + (slant_lines(st) if st['named'] else [])
+    lines = direction_lines(st, doc) + (slant_lines(st) if st['named'] else [])
     for i, line in enumerate(lines):
         sh.txt(x, y - 1.5 - 3.6 * i, line, h=2.2, ha='left', va='top')
     return y - 9.0 - 3.6 * (len(lines) - 1)
@@ -481,7 +492,8 @@ def _hardware(sh, st, x, y):
         return y
     y = draw_table(sh, x, y, HARDWARE_COLS, ['TAG', 'QTY', 'PART NUMBER', 'DESCRIPTION', 'HOLE', 'SIDE'], P.table_rows(st),
                    title='CLINCH HARDWARE')
-    sh.txt(x, y - 1.5, 'SIDE = FACE IT IS PRESSED INTO. NEAR = TOWARD VIEWER.', h=2.2, ha='left', va='top')
+    sh.txt(x, y - 1.5, 'SIDE NOT CONFIRMED. ASK BEFORE PRESSING IN.' if SM.side_unknown(st) else
+           'SIDE = FACE IT IS PRESSED INTO. NEAR = TOWARD VIEWER.', h=2.2, ha='left', va='top')
     return y - 9.0
 
 
@@ -567,11 +579,11 @@ def draw_item(sh, doc, sheet, el):
         return
     if part != 'tables':
         return
-    _column(sh, st)
+    _column(sh, st, doc)
 
 
-def _column(sh, st):
-    y = _holes(sh, st, TABLE_X, _hardware(sh, st, TABLE_X, _bends(sh, st, TABLE_X, TABLE_TOP)))
+def _column(sh, st, doc=None):
+    y = _holes(sh, st, TABLE_X, _hardware(sh, st, TABLE_X, _bends(sh, st, TABLE_X, TABLE_TOP, doc)))
     axis = grain_axis(st)
     if axis:
         y = _grain(sh, TABLE_X, y, axis)
@@ -590,15 +602,8 @@ def seen_from(st, doc):
     when nobody can tell."""
     if not st['named'] and not st['bends']:
         return ''
-    face = SM.face_shown(st)
-    on = next((i for i, sh in enumerate(doc.sheets, 1) for e in sh.get('elements') or [] if e.get('type') == 'view' and
-               e.get('kind') not in ('detail', 'section') and _view_name(e) == 'top'), None) if st['named'] else None
+    face, on = st['face'], SM.top_sheet(doc) if st['named'] else None
     return '' if face is None else '  (%s TOP VIEW%s)' % ('SAME SIDE AS' if face > 0 else 'OPPOSITE SIDE TO', ', SHEET %d' % on if on else '')
-
-
-def _view_name(el):
-    from .viewsheet import view_geometry
-    return (view_geometry(el.get('geom')) or {}).get('name') or el.get('name')
 
 
 def grain_axis(st):
