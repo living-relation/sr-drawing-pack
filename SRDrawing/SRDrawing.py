@@ -157,6 +157,10 @@ class _Side(object):
     def locked(self):
         return _lock.locked(self.design) if _lock else ''
 
+    def solids_out(self, cid):
+        from lifecycle_fusion import solids_out
+        return solids_out(self.design, cid)
+
     def split_order(self, ids):
         from lifecycle_fusion import split_order
         return split_order(self.design, ids)
@@ -395,11 +399,14 @@ class _Step(adsk.core.CustomEventHandler):
                 rename_dialog.ask(_app_ui()[1], state['rows'], side.material_names,
                                   lambda found: _queue(drawing_job.answered(state, found), work, side))
                 return
-            if state['phase'] == 'split_ask':       # ADR-214: one question, then the parts become linked files
-                yes = _app_ui()[1].messageBox(drawing_job.split_question(state), CMD_NAME,
+            asks = {'split_ask': (drawing_job.split_question, drawing_job.split_answered),       # ADR-214, ADR-313
+                    'solids_ask': (drawing_job.solids_question, drawing_job.solids_answered)}.get(state['phase'])
+            if asks:
+                question, answered = asks
+                yes = _app_ui()[1].messageBox(question(state), CMD_NAME,
                                               adsk.core.MessageBoxButtonTypes.YesNoButtonType,
                                               adsk.core.MessageBoxIconTypes.QuestionIconType) == adsk.core.DialogResults.DialogYes
-                _queue(drawing_job.split_answered(state, yes), work, side)
+                _queue(answered(state, yes), work, side)
                 return
             first = ''
             if drawing_job.sheet_ready(state):

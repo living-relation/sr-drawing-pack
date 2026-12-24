@@ -5256,3 +5256,19 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Limits: a part that lives inside the design has no file, so it counts as its own part; Save to vault stops for such parts anyway (ADR-213).
 - Tests: `tests/test_one_number_two_parts.py`, `tests/test_same_id_two_files.py`.
 - Reopen if: a good assembly is stopped.
+
+## ADR-313: A part with a solid of its own that also holds parts stops Save to vault (2026-12-24, Daniel in words; continues ADR-213, ADR-214)
+- Context: Daniel, on the welded frame of a real machine: "Parts of each tube leg and member need own part files". A leg there had a
+  solid of its own and a second leg inside it. That is neither a part nor an assembly: a list of parts loses its own solid, a
+  list of the top level loses the one inside.
+- Decision:
+  - Save to vault stops on it and names the part and what it holds: the design itself, a part inside its file, and a part in a
+    linked file (which is put right in that file).
+  - At an SR Drawing click one Yes/No question names such parts in this file. Yes puts the solid in a new component beside the
+    parts, at the same place (`BRepBody.createComponent`); then the design is read again from the start, so the new part gets
+    its description, number and file the way every part does (ADR-169, ADR-214). No changes nothing.
+  - Several solids in one part stay together as one part (ADR-172): what they are is the engineer's call.
+- Not counted: surface bodies, SR Fastener hardware, the pieces of a bought part, a component with nothing in it.
+- Not tried in Fusion yet: whether a solid moved out of a component with a design history keeps its place and can be saved as a file.
+- Tests: `tests/test_own_solid_and_parts.py`.
+- Reopen if: a good assembly is stopped.
