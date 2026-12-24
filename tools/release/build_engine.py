@@ -15,9 +15,9 @@ import tarfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SRC = os.path.join(ROOT, 'SRDrawing')
-# Fusion add-in glue and the Windows per-user Python: never on the server.
+# Fusion add-in glue, the Windows per-user Python and the editor's own window: never on the server.
 LEFT_OUT = {'SRDrawing.py', 'SRDrawing.manifest', 'ScriptIcon.svg', 'resources', 'fusion_read.py',
-            'lifecycle_fusion.py', 'runtime_python.py', 'runtime-requirements.txt', os.path.join('vieweng', 'fusion.py')}
+            'lifecycle_fusion.py', 'window_engine.py', 'own_window', 'runtime_python.py', 'runtime-requirements.txt', os.path.join('vieweng', 'fusion.py')}
 SKIP_DIRS = {'__pycache__', '.pytest_cache'}
 
 

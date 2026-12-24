@@ -21,10 +21,11 @@ def _own_settings_folder(monkeypatch, tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
-def _no_browser_windows(monkeypatch):
-    """No test opens a page in this PC's own browser or moves its windows (ADR-259)."""
+def _no_windows(monkeypatch):
+    """No test opens a window of SR Drawing or a page in this PC's own browser, or downloads the window engine (ADR-276)."""
+    import window_engine
     from drawing_editor import window
     monkeypatch.setattr(window, '_popen', lambda argv: None)
     monkeypatch.setattr(window, '_webopen', lambda url: True)
     monkeypatch.setattr(window, 'find_chrome', lambda *a, **k: 'chrome.exe')
-    monkeypatch.setattr(window, '_Windows', lambda: None)
+    monkeypatch.setattr(window_engine, 'home', lambda env=None: None)

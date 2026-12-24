@@ -43,13 +43,15 @@ def scan():
 
 
 def catalog_check():
-    """SR Fastener's catalog.json must match tools/srfastener/build_catalog.py (was sr-fastener's own check)."""
+    """SR Fastener's catalog, its list of sources and SR Drawing's press-in list must match build_catalog.py."""
     sys.path.insert(0, os.path.join(ROOT, 'tools', 'srfastener'))
     import build_catalog
-    with open(build_catalog.path(), encoding='utf-8') as f:
-        if f.read() != build_catalog.render():
-            return ['SRFastener catalog.json is stale: run python tools/srfastener/build_catalog.py']
-    return []
+    errors = []
+    for path, text in build_catalog.written().items():
+        with open(path, encoding='utf-8') as f:
+            if f.read() != text:
+                errors.append('%s is stale: run python tools/srfastener/build_catalog.py' % os.path.relpath(path, ROOT))
+    return errors
 
 
 def main():

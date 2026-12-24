@@ -99,7 +99,7 @@ class WaitPage(object):
         self.url = 'http://127.0.0.1:%d%s' % (self._httpd.server_address[1], self._path)
         self._httpd.daemon_threads = True
         threading.Thread(target=self._httpd.serve_forever, daemon=True).start()
-        (self._opener or (lambda url: window.open_page(url, window.load_mode())))(self.url)
+        (self._opener or window.open_page)(self.url)
 
     def say(self, step):
         self._state = {'step': STEPS.index(step)}

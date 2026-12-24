@@ -176,11 +176,8 @@ def _ask_editor(link, route, body, timeout, opener=None):
 
 
 def show(link, url):
-    """Put the page of a drawing that is open already in front of the engineer (ADR-259): the window it is in, or, when
-    that cannot be done (it is a tab behind another one, or closed), a new page; the older one then closes itself."""
+    """Put the page of a drawing that is open already in front of the engineer: its own window comes forward (ADR-276)
+    and reads the drawing anew. In a browser a new page opens instead, and the older one then closes itself."""
     from drawing_editor import window
-    mark = _ask_editor(link, 'api/show', {}, 5)[1].get('mark')
-    if window.bring_forward(mark):
-        return
-    _ask_editor(link, 'api/show', {'replace': True}, 5)
-    window.open_page(url, window.load_mode())
+    _ask_editor(link, 'api/show', {'replace': not window.own()}, 5)
+    window.open_page(url)

@@ -45,6 +45,18 @@ FIRST_USE = ('SR Drawing is setting up its own Python for this Windows user. Thi
              'setup fails, the editor still opens and says why.' % runtime_python.SHOWN_HOME)
 
 
+WINDOW_FIRST = ('SR Drawing is setting up its own window for this Windows user. This happens once and takes a minute or two (it '
+                'downloads about 160 MB). Fusion stays free to use; the drawing opens by itself when it is done.')
+
+
+def first_use():
+    """What to tell the engineer when this click sets something up first, or ''."""
+    if needs_setup():
+        return FIRST_USE
+    import window_engine
+    return WINDOW_FIRST if window_engine.home() and not window_engine.ready() and not window_engine.problem() else ''
+
+
 def _is_python(path):
     """A python.exe / pythonw.exe / python3 file name, never Fusion360.exe."""
     name = os.path.basename(path or '').lower()
