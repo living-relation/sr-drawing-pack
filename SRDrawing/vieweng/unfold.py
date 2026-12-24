@@ -448,8 +448,37 @@ class _Near:
         return sorted({i for e, i in self.rows.get(hash(edge), ()) if e.IsSame(edge)})
 
 
-def unfold(solid, k):
-    """The blank and its bends of a bent sheet metal solid (see the top of this file). k: the K factor."""
+def _hole_places(got, faces, lo, holes, t):
+    """[{'c': the hole's middle on the blank, 'rec': its record as the shown side reads it, 'back': as the other side does}] of the
+    through holes square to a flat face of the shown skin. One that is found on no face, or on two, keeps c None: nobody can tell
+    which it is."""
+    from sheet2d.features import _seen_from
+    out = []
+    for h in holes:
+        if not h.get('through'):
+            continue
+        d, c = np.array(h['dir'], float), np.array(h['center'], float)
+        at, way = [], d
+        for i, place in got.items():
+            f = faces[i]
+            if f.kind != 'plane' or abs(abs(float(f.n @ d)) - 1) > 1e-6:
+                continue
+            p = c + float((f.o - c) @ d) * d
+            if np.linalg.norm(p - c) > 1.5 * t + 0.1:
+                continue
+            if any(np.ptp([np.linalg.norm(e.at(k / 8.0) - p) for k in range(9)]) < TOL and
+                   np.linalg.norm(e.at(0.0) - e.at(0.25)) > TOL for e in map(_Edge, f.edges)):       # a round edge about its axis
+                at.append(place(p)[0] - lo)
+                way = f.n
+        words = [{k: v for k, v in _seen_from(h, tuple(w)).items() if k in ('dia', 'through', 'depth', 'rmax', 'steps', 'thread')} for w in (way, -way)]
+        one = len(at) == 1
+        out.append({'c': [round(float(x), 5) for x in at[0]] if one else None, 'rec': words[0], 'back': words[1]})
+    return out
+
+
+def unfold(solid, k, holes=()):
+    """The blank and its bends of a bent sheet metal solid (see the top of this file). k: the K factor. holes: the model's, as
+    `features3d.model_features` gives them, to say where each lands."""
     sols = _shapes(solid, 'Solid')
     if len(sols) != 1:
         raise UnfoldError('the model has %d solid bodies; a bent part is one' % len(sols))
@@ -491,7 +520,7 @@ def unfold(solid, k):
         b['p0'], b['p1'] = ([round(float(x), 5) for x in np.asarray(p) - lo] for p in (b['p0'], b['p1']))
         radii[round(b['r'], 3)] = radii.get(round(b['r'], 3), 0) + 1
     return {'loops': _loops(got[0], lo), 'bends': bends, 't': round(t, 5), 'top': bool(n[2] > SMOOTH),
-            'radii': sorted(radii, key=lambda r: (-radii[r], r)), 'warnings': warn}
+            'radii': sorted(radii, key=lambda r: (-radii[r], r)), 'warnings': warn, 'holes': _hole_places(sides[0][0], faces, lo, holes, t)}
 
 
 def _points(e, n=24):
@@ -616,13 +645,18 @@ def _loops(face, lo):
 
 
 def unfold_step(step, k):
-    """{'flat': {'loops', 'bends'}, 'radii', 'warnings'} of a part's STEP file, or {'error': why it cannot be unfolded}."""
+    """{'flat': {'loops', 'bends'}, 'radii', 'warnings', 'holes': where each hole lands (`_hole_places`)} of a part's STEP file, or
+    {'error': why it cannot be unfolded, 'holes'}, whose holes have no place."""
+    from .features3d import model_features
     from .xq import _hash, load_shape
     shape = load_shape(step, _hash(step))[0]
+    holes = model_features(step)['holes']
+    lost = [dict(h, c=None) for h in _hole_places({}, [], 0, holes, 0)]
     try:
-        got = unfold(shape, float(k))
+        got = unfold(shape, float(k), holes)
     except UnfoldError as e:
-        return {'error': str(e)}
+        return {'error': str(e), 'holes': lost}
     except Exception as e:  # noqa: BLE001 - a broken face in the model: the drawing says so and asks for Fusion's flat pattern
-        return {'error': 'its faces could not be read (%s)' % type(e).__name__}
-    return {'flat': {'loops': got['loops'], 'bends': got['bends']}, 'radii': got['radii'], 'warnings': got['warnings'], 'top': got['top']}
+        return {'error': 'its faces could not be read (%s)' % type(e).__name__, 'holes': lost}
+    return {'flat': {'loops': got['loops'], 'bends': got['bends']}, 'radii': got['radii'], 'warnings': got['warnings'], 'top': got['top'],
+            'holes': got['holes']}

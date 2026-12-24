@@ -5084,3 +5084,17 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: an extra sheet for these views when the Dimensions sheet is full (handbuilt-cad has it as an option; the oval with a line in Checks is enough until a real part needs it).
 - Tests: `tests/test_slanted_holes.py`, `tests/test_existing_drawing.py`.
 - Reopen if: handbuilt-cad changes rule 21c, or a real part has no room for its views.
+
+## ADR-287: A hole reads the same on the flat pattern sheet as on the formed part (2026-12-24, Claude Code; follows handbuilt-cad template 6658d8efc50c, rule 81; adds to ADR-158, ADR-268, ADR-282)
+- Context: found in work Fusion: a hole with a tolerance of its own printed it on the Dimensions sheet only, and the flat pattern sheet named every hole by its size alone, so a blank could
+  be cut with a tolerance, thread or countersink missing.
+- Decision:
+  - The flat pattern's callout has everything the formed part's has: the tolerance and words the engineer gave that callout, thread, counterbore, countersink. Holes of one size with
+    different callouts get one each. A tapped hole gives the size to cut first, then the thread. FAR SIDE is read from the side the flat pattern shows. A press-in hole keeps the maker's size.
+  - Unfolding the model says where each through hole lands. A flat pattern made in Fusion is laid on that blank, turned or mirrored, and each hole is found by its place.
+  - Where the two blanks do not match, holes are told by size alone. When that leaves more than one reading, or the side matters and nobody knows it, the callout says
+    `SEE SHEET 1` and Checks says why. Nothing is guessed.
+  - A drawing saved before this keeps its flat pattern callouts until its model changes.
+- Rejected: only the hole size plus a note to look at the other sheet (the shop cuts from this sheet alone).
+- Tests: `tests/test_flat_hole_callouts.py`, `tests/test_unfold.py`.
+- Reopen if: handbuilt-cad changes rule 81, or a blank needs its blind holes called out.

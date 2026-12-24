@@ -31,7 +31,7 @@ import math
 
 from . import gauges as G
 from . import pressin as P
-from .features import num
+from .features import DIA, num
 from .units import shown_units, tight
 
 KEY = 'sheet_metal'
@@ -293,7 +293,8 @@ def set_unfolded(doc, got):
     from .drawingfile import as_saved
     d = data_of(doc.properties)
     if d is not None and got:
-        if d.get('unfolded') and as_saved(d['unfolded']) != as_saved(got):
+        shape = lambda u: as_saved({k: v for k, v in u.items() if k != 'holes'})        # a hole's words are no question of shape
+        if d.get('unfolded') and shape(d['unfolded']) != shape(got):
             d = dict(d, answers=_kept(d.get('answers')))
         doc.properties[KEY] = dict(d, unfolded=got)
 
@@ -430,6 +431,11 @@ def warnings(props, doc=None):
     if side_unknown(st):
         out.append('sheet metal: which side the flat pattern shows is not known, so its sheet names no side, no bend directions and no press-in sides; '
                    'compare it with the top view and answer it on the Sheet tab')
+    if doc is not None and st['blank'] and st['named']:
+        from .flatsheet import see_sheet
+        out += ['sheet metal: nobody can tell which hole is which on the flat pattern, or which side it shows, so its callout for %s points at the formed '
+                'part\'s sheet; delete the flat pattern in Fusion to use the one from the model, or answer which side it shows' % (DIA + num(d, st['units']))
+                for d in see_sheet(st, doc)]
     no_dir = [b['id'] for b in st['bends'] if not b['dir']]
     if st['named'] and no_dir:
         out.append('sheet metal: the flat pattern gives no direction for %s, so the bend table prints none' % ', '.join(no_dir))
@@ -693,9 +699,8 @@ def _turn(e, f):
     return {'kind': 'curve', 'pts': [f(p) for p in e['pts']]}
 
 
-def placed_flat(flat):
-    """(bends, blank): the flat pattern with its bottom-left at 0,0 and its long side across the sheet.
-    blank = {'w', 'h', 'outer': [edges], 'cutouts': [[edges]], 'poly', 'holes': [{'c', 'd'}], 'slots', 'openings'}."""
+def flat_placer(flat):
+    """(f, w, h, outer edges): f lays a point of the flat pattern on the sheet, its bottom-left at 0,0 and its long side across."""
     outer = next((lp['edges'] for lp in flat['loops'] if lp.get('outer')), flat['loops'][0]['edges'])
     pts = loop_points(outer)
     w = max(p[0] for p in pts) - min(p[0] for p in pts)
@@ -711,8 +716,13 @@ def placed_flat(flat):
         q = rot(p)
         return (round(q[0] - x0, 5), round(q[1] - y0, 5))
     f.turn = math.pi / 2 if turned else 0.0
-    if turned:
-        w, h = h, w
+    return (f, h, w, outer) if turned else (f, w, h, outer)
+
+
+def placed_flat(flat):
+    """(bends, blank): the flat pattern with its bottom-left at 0,0 and its long side across the sheet.
+    blank = {'w', 'h', 'outer': [edges], 'cutouts': [[edges]], 'poly', 'holes': [{'c', 'd'}], 'slots', 'openings'}."""
+    f, w, h, outer = flat_placer(flat)
     loops = [[_turn(e, f) for e in lp['edges']] for lp in flat['loops'] if lp['edges'] is not outer]
     outer = [_turn(e, f) for e in outer]
     holes, slots, openings = [], [], []

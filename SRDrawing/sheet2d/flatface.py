@@ -41,21 +41,18 @@ def _bends_on(bends, others, flip):
                    _dist(((b['p0'][0] + b['p1'][0]) / 2, (b['p0'][1] + b['p1'][1]) / 2), o['p0'], o['p1']) < TOL for o in others) for b in bends)
 
 
-def compare(flat, other):
-    """(same, over): the two flat patterns are one blank seen from the same face, and from opposite faces. Both for a blank
-    that looks alike from either face: it does not matter there. Neither when the part itself is another."""
+def _moves(flat, other):
+    """Every way to lay the flat pattern on the other one, seen from the same face or turned over, on which they are one blank:
+    [(over, point of `flat` as placed on the sheet -> point of `other`)]."""
     from .sheetmetal import placed_flat
     (ab, a), (bb, b) = placed_flat(flat), placed_flat(other)
     la, lb = _loops(a), _loops(b)
-    cb = (b['w'] / 2, b['h'] / 2)
-    found = [False, False]
+    out = []
     for over in (False, True):
         for turn in range(4):
-            c, s = ((1, 0), (0, 1), (-1, 0), (0, -1))[turn]
-
-            def move(p):
+            def move(p, over=over, cs=((1, 0), (0, 1), (-1, 0), (0, -1))[turn]):
                 x, y = (p[0] - a['w'] / 2) * (-1 if over else 1), p[1] - a['h'] / 2
-                return (c * x - s * y + cb[0], s * x + c * y + cb[1])
+                return (cs[0] * x - cs[1] * y + b['w'] / 2, cs[1] * x + cs[0] * y + b['h'] / 2)
             w, h = (a['w'], a['h']) if turn % 2 == 0 else (a['h'], a['w'])
             if abs(w - b['w']) > TOL or abs(h - b['h']) > TOL or len(la) != len(lb):
                 continue
@@ -63,9 +60,54 @@ def compare(flat, other):
             bends = [dict(x, p0=move(x['p0']), p1=move(x['p1'])) for x in ab]
             holes = [dict(x, c=move(x['c'])) for x in a['holes']]
             if (_holes_on(holes, b['holes']) and _covers(loops, lb) and _covers(lb, loops) and _bends_on(bends, bb, over) and _bends_on(bb, bends, over)):
-                found[int(over)] = True
-                break
-    return tuple(found)
+                out.append((over, move))
+    return out
+
+
+def compare(flat, other):
+    """(same, over): the two flat patterns are one blank seen from the same face, and from opposite faces. Both for a blank
+    that looks alike from either face: it does not matter there. Neither when the part itself is another."""
+    found = {over for over, _move in _moves(flat, other)}
+    return False in found, True in found
+
+
+def hole_records(st):
+    """[[the model's hole records each hole of the blank may be]], in the order of st['blank']['holes'], each as the side the sheet
+    shows reads it (handbuilt-cad DRAWING-RULES 81); None for a drawing made before the holes were kept. Found by its place on the
+    blank from the model, else by its size alone; more than one record when nobody can tell which it is or which side is shown."""
+    own = st['unfolded']
+    if own.get('holes') is None:
+        return None
+    mine, flat = own.get('flat'), st['facts'].get('flat')
+    ways = []
+    if mine and not flat:
+        ways = [(False, lambda p: p)]
+    elif mine:
+        ways = _moves(mine, flat)
+        said = {'same': False, 'opposite': True}.get((st['answers'] or {}).get('flat_side')) if own.get('top') else None
+        if said is not None and len({over for over, _m in ways}) == 2:
+            ways = [w for w in ways if w[0] == said]
+    out = []
+    if mine:
+        from .sheetmetal import flat_placer
+        put = flat_placer(mine)[0]
+        spots = [(put(h['c']), h) for h in own['holes'] if h['c']]
+    for hole in st['blank']['holes']:
+        found = []
+        for over, move in ways:
+            here = [h for c, h in spots if math.dist(move(c), hole['c']) < TOL]
+            found += [h['back' if over else 'rec'] for h in here] or [None]
+        if not found or None in found:
+            alike = [h for h in own['holes'] if any(abs(r - hole['d'] / 2) < .05 for r in _radii(h))]
+            sides = ('rec',) if st['face'] == 1 else ('back',) if st['face'] == -1 else ('rec', 'back')
+            found = [h[k] for h in alike for k in (sides if h['c'] else ('rec', 'back'))]
+        out.append(found)
+    return out
+
+
+def _radii(h):
+    from .features import rims
+    return rims(h['rec']) + rims(h['back'])
 
 
 def shown(facts, own):

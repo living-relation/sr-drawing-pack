@@ -249,12 +249,65 @@ def _groups(items, key):
     return [out[k] for k in sorted(out)]
 
 
-def hole_groups(st):
-    """[(letter, note without the count, [centres])]: every hole and slot size, holes first, small to large."""
+def formed_words(st, doc):
+    """[(first, rest) for each hole of the blank]: what the formed part's sheets say about it (handbuilt-cad DRAWING-RULES 81): its own
+    tolerance and the engineer's words, its thread after the size to cut first, its counterbores and countersinks as the shown side
+    reads them. ('SEE', '') when nobody can tell which hole it is and that changes the words; None for a hole the model does not
+    give, and for every hole of a drawing made before the model's holes were kept."""
+    from .annotate import hole_callout_lines
+    from .flatface import hole_records
+    from .partdims import _size_key
+    records = hole_records(st)
+    if records is None:
+        return [None] * len(st['blank']['holes'])
+    said = {}
+    for s in doc.sheets:
+        for e in s.get('elements') or []:
+            if e.get('type') == 'hole' and e.get('feature') and e['feature'].get('through') and (e.get('tol') or any(e.get(k) for k in OWN)):
+                said.setdefault(_size_key(e['feature']), {k: e[k] for k in OWN + ('tol',) if e.get(k)})
+    other = {}                      # the formed views may read the same hole from its other side
+    for h in st['unfolded']['holes']:
+        a, b = _size_key(h['rec']), _size_key(h['back'])
+        other[a], other[b] = b, a
+
+    def words(rec):
+        key = _size_key(rec)
+        lines = hole_callout_lines(dict(said.get(key) or said.get(other.get(key)) or {}, feature=rec, dia=rec['dia']), doc.hole_tol, doc.properties)
+        if rec.get('thread'):       # the laser cuts the hole first
+            drill = next((t for t in lines[1:] if t.startswith(DIA)), None)
+            lines = [drill or '%s%s THRU' % (DIA, num(rec['dia'], st['units']))] + [t for t in lines if t is not drill]
+        return tuple(lines)
+    out = []
+    for found in records:
+        ways = {words(rec) for rec in found}
+        out.append(None if not ways else ways.pop() if len(ways) == 1 else ('SEE',))
+    return out
+
+
+OWN = ('before', 'after', 'below', 'extra', 'position_tol_off')
+
+
+def see_sheet(st, doc):
+    """The sizes (mm) whose callout only points at the formed part's sheet."""
+    return sorted({round(h['d'], 2) for h, w in zip(st['blank']['holes'], formed_words(st, doc)) if w == ('SEE',)
+                   and not any(P.takes(r, h['d']) for r in st['hardware'])})
+
+
+def _hole_note(st, d, said):
+    """The callout of a hole size, its lines parted by a line break."""
     u = st['units']
-    out = [(next(('%s THRU, %s' % (P.hole_size(r, u), r['tag']) for r in st['hardware'] if P.takes(r, g[0]['d'])),
-                 '%s%s THRU' % (DIA, num(g[0]['d'], tight(u) if _tight(st, g[0]['d']) else u))), [h['c'] for h in g])
-           for g in _groups(st['blank']['holes'], lambda h: round(h['d'], 2))]
+    fixed = next(('%s THRU, %s' % (P.hole_size(r, u), r['tag']) for r in st['hardware'] if P.takes(r, d)), None)
+    if fixed or (said and said != ('SEE',)):
+        return fixed or '\n'.join(said)
+    return '%s%s THRU%s' % (DIA, num(d, tight(u) if _tight(st, d) else u), ', SEE %s' % st['formed'] if said else '')
+
+
+def hole_groups(st):
+    """[(letter, note without the count, [centres])]: every hole callout and slot size, holes first, small to large."""
+    u = st['units']
+    said = st.get('said') or [None] * len(st['blank']['holes'])
+    rows = [dict(h, note=_hole_note(st, h['d'], w)) for h, w in zip(st['blank']['holes'], said)]
+    out = [(g[0]['note'], [h['c'] for h in g]) for g in _groups(rows, lambda h: (round(h['d'], 2), h['note']))]
     out += [('SLOT %s X %s THRU' % (num(g[0]['w'], u), num(g[0]['l'], u)), [s['c'] for s in g])
             for g in _groups(st['blank']['slots'], lambda s: (round(s['w'], 2), round(s['l'], 2)))]
     return [(_letter(i), note, sorted(cs, key=lambda c: (c[1], c[0]))) for i, (note, cs) in enumerate(out)]
@@ -309,8 +362,9 @@ def _callouts(st, place, occupied, bounds, apart=True):
     for text, tip, right, r in out:
         # the hole's own rim is no obstacle to its leader (it made a leader leave through the row of sizes below)
         others = [b for b in occupied if max(abs(b[0] - tip[0]), abs(b[2] - tip[0]), abs(b[1] - tip[1]), abs(b[3] - tip[1])) > r + 2 * EDGE]
-        x, y = place_text([text], tip, right, others, bounds, min_dy=r + 4.0)
-        occupied.append(_text_box([text], x, y, tip[0] <= x))
+        words = text.split('\n')
+        x, y = place_text(words, tip, right, others, bounds, min_dy=r + 4.0)
+        occupied.append(_text_box(words, x, y, tip[0] <= x))
         L = max(math.hypot(x - tip[0], y - tip[1]), 1e-9)       # the arrow meets the rim, pointing at the centre
         tip = (tip[0] + (x - tip[0]) / L * r, tip[1] + (y - tip[1]) / L * r)
         placed.append((text, tip, (x, y)))
@@ -410,7 +464,7 @@ def _marks(sh, doc, sheet, st, place):
             for n, c in enumerate(cs, 1):
                 p = to_sheet(place, *c)
                 sh.txt(p[0] + 1.6, p[1] + 1.6, '%s%d' % (letter, n), h=2.0, ha='left', va='bottom')
-    key = (st['key'], st['tight'], st['bend_ends'], st['named'], round(place['cx'], 3), round(place['cy'], 3), round(s, 6))
+    key = (st['key'], st['tight'], tuple(st['said']), st['formed'], st['bend_ends'], st['named'], round(place['cx'], 3), round(place['cy'], 3), round(s, 6))
     if key not in _PLACED:
         _PLACED.clear()
         occupied = [(x0, y0 - below, x1, y0), (x0 - left, y0, x0, y1), (x0, y1, x1, top + 10.0),
@@ -420,7 +474,7 @@ def _marks(sh, doc, sheet, st, place):
             occupied += [((x0 + x1) / 2 - half, top + 5.0 + i, (x0 + x1) / 2 + half, top + 6.0 + i) for i in range(5)]
         _PLACED[key] = _callouts(st, place, occupied, (12.0, 64.0, TABLE_X - 3.0, 266.0), st['bend_ends'])
     for text, tip, (x, y) in _PLACED[key]:
-        draw_hole_callout(sh, {'x': x, 'y': y, 'ax': tip[0], 'ay': tip[1]}, [text])
+        draw_hole_callout(sh, {'x': x, 'y': y, 'ax': tip[0], 'ay': tip[1]}, text.split('\n'))
 
 
 def _problem_box(sh, c, number, tip=None):
@@ -523,11 +577,13 @@ def _holes(sh, st, x, y):
     """The hole table. With SIZE in the table when it fits the column in one piece (handbuilt-cad DRAWING-RULES 52,
     ADR-229); a longer one is split in two halves side by side, which leaves no room for SIZE, so the sizes are
     listed under it by tag range."""
+    from .symbols import draw_line, has_symbols
     if not uses_hole_table(st):
         return y
     rows, sizes = [], []
     for letter, note, cs in hole_groups(st):
         u = tight(st['units']) if any(_tight(st, h['d']) and h['c'] in cs for h in st['blank']['holes']) else st['units']
+        note = note.replace('\n', ' / ')
         rows += [['%s%d' % (letter, i), num(c[0], u), num(c[1], u), note]
                  for i, c in enumerate(cs, 1)]
         sizes.append('%s%s: %s' % (letter + '1', ' - %s%d' % (letter, len(cs)) if len(cs) > 1 else '', note))
@@ -541,7 +597,7 @@ def _holes(sh, st, x, y):
                for i, part in enumerate((rows[:half], rows[half:])) if part]
     y = min(bottoms) - 1.5
     for t in sizes:
-        sh.txt(x, y, t, h=2.2, ha='left', va='top')
+        draw_line(sh, x, y - 2.2, t, 2.2) if has_symbols(t) else sh.txt(x, y, t, h=2.2, ha='left', va='top')
         y -= 3.8
     return y - 5.0
 
@@ -587,7 +643,7 @@ def draw_item(sh, doc, sheet, el):
     st = SM.state(doc.properties)
     if st is None or st['blank'] is None:
         return
-    st = dict(st, tight=tight_sizes(doc))
+    st = dict(st, tight=tight_sizes(doc), said=formed_words(st, doc), formed=SM._sheets_text(SM.formed_sheets(doc)))
     part = el.get('part')
     if part == 'marks':
         view = next((e for e in sheet.get('elements') or [] if e.get('id') == el.get('view')), None)

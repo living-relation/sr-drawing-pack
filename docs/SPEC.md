@@ -131,6 +131,7 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
   Their NEAR or FAR follows when the flat pattern shows the other face, or is asked again (ADR-270). A new pick starts at Not answered (ADR-272).
 - No flat pattern in Fusion: the blank is worked out from the bent model, or the drawing says why it cannot be. With one, the two are compared (ADR-268).
   The sheet names each bend location, says when 0,0 is off the metal and which side it shows, and prints sizes as other drawings do, the bend table one place finer (ADR-273, ADR-282).
+  Its hole callouts have the formed part's tolerance, words, thread, counterbore and countersink, or point at that sheet when nobody can tell which hole it is (ADR-287).
   When nobody can tell the side, the editor asks; until it is stated, bend directions and press-in sides print a dash (ADR-274).
 
 ### BOM

@@ -300,7 +300,7 @@ def test_a_moved_hole_is_laid_flat_again_when_the_drawing_is_opened(tmp_path):
 def test_a_hole_with_its_own_tolerance_prints_one_more_place_on_the_flat_pattern(tmp_path):
     """Size and location, and nothing else but the bend table's numbers (handbuilt-cad DRAWING-RULES 50a, template e43f2790d8b6)."""
     part = B.cut(B.strip([60, 90, 40]), B.drill(12.34, 20, 3.0, -1, 5), B.drill(40, 12.34, 2.0, -1, 5))
-    for units, plain, tight, other in (('mm', '\u23006.0 THRU', '\u23006.00 THRU', '\u23004.0 THRU'), ('in', '\u2300.24 THRU', '\u2300.236 THRU', '\u2300.16 THRU')):
+    for units, plain, tight, other in (('mm', '\u23006.0 THRU', '\u23006.00 \u00b10.02 THRU', '\u23004.0 THRU'), ('in', '\u2300.24 THRU', '\u2300.236 THRU', '\u2300.16 THRU')):
         doc = _drawing(tmp_path, part)
         doc['properties']['units'] = units
         assert plain in _flat_sheet(doc) and other in _flat_sheet(doc)
