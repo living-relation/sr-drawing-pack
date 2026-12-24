@@ -28,14 +28,6 @@ def _base(scale='1:2'):
 MM_ROWS = [{'decimals': 1, 'value': 0.2}, {'decimals': 2, 'value': 0.05}, {'decimals': 3, 'value': 0.005}]
 
 
-def test_iso2768_drawing_prints_every_own_tolerance():
-    # ISO 2768 sets no tolerance by decimals, so a hole or dimension tolerance always prints (ADR-150).
-    doc, _r = _go(None, 'add_sheet', id='s1')
-    doc, _r = _go(doc, 'set_title', field='units', value='mm')
-    doc, res = _go(doc, 'set_hole_tolerance', size={'kind': 'pm', 'value': 0.2}, show='both')
-    assert res['note'] == 'ALL HOLES UNLESS OTHERWISE SPECIFIED: HOLE SIZE \u00b10.2.'
-
-
 def _texts(doc):
     sheets = render_sheets(DrawingDocument.from_dict(doc))
     return [[it[3] for it in sh.items if it[0] == 'tx'] for sh in sheets]
@@ -197,42 +189,17 @@ def test_dimension_uses_its_view_scale():
     assert res['text'] == '10.0'
 
 
-def test_hole_tolerance_prints_only_where_it_differs_from_the_block():
+def test_a_hole_prints_only_the_tolerance_typed_on_it():
+    """No drawing-wide hole tolerance: a hole takes the title block's, or the engineer's own (ADR-295)."""
     doc = _base()
-    doc, res = _go(doc, 'set_hole_tolerance', size={'kind': 'dev', 'plus': 0.1, 'minus': 0},
-                   position={'kind': 'pm', 'value': 0.05})
-    assert res['hole_tol']['show'] == 'note'
-    # Size differs from the block; position ±0.05 is the X.XX block value, so it does not print.
-    assert res['note'] == 'ALL HOLES UNLESS OTHERWISE SPECIFIED: HOLE SIZE +0.1/-0.'
-    doc, res = _go(doc, 'place_hole_callout', id='h1', sheet='s1', count=4, dia=6.6, depth='THRU',
-                   x=50, y=60, ax=40, ay=50)
+    doc, res = _go(doc, 'place_hole_callout', id='h1', sheet='s1', count=4, dia=6.6, depth='THRU', x=50, y=60, ax=40, ay=50)
     assert res['lines'] == ['4X \u23006.6 THRU']
-    doc, res = _go(doc, 'set_hole_tolerance', show='callout')
-    assert res['note'] == ''
-    doc, res = _go(doc, 'move_hole_callout', id='h1')
-    assert res['lines'] == ['4X \u23006.6 +0.1/-0 THRU']
-    doc, res = _go(doc, 'set_hole_tolerance', position={'kind': 'pm', 'value': 0.02})
-    doc, res = _go(doc, 'move_hole_callout', id='h1')
-    assert res['lines'] == ['4X \u23006.6 +0.1/-0 THRU', 'POSITION \u00b10.02']
-    doc, res = _go(doc, 'place_hole_callout', id='h2', sheet='s1', dia=3, tol={'kind': 'pm', 'value': 0.02},
-                   x=50, y=60, ax=40, ay=50)
+    doc, res = _go(doc, 'place_hole_callout', id='h2', sheet='s1', dia=3, tol={'kind': 'pm', 'value': 0.02}, x=50, y=60, ax=40, ay=50)
     assert res['lines'][0] == '\u23003.0 \u00b10.02'
-    doc, res = _go(doc, 'place_dimension', id='p', sheet='s1', x1=20, y1=50, x2=70, y2=50, orient='h',
-                   role='hole_position', decimals=2)
-    assert res['text'] == '100.00 \u00b10.02'
-    doc, res = _go(doc, 'set_hole_tolerance', position={'kind': 'pm', 'value': 0.05})
-    doc, res = _go(doc, 'move_dimension', id='p')
-    assert res['text'] == '100.00'
-    doc, res = _go(doc, 'move_dimension', id='p', tol={'kind': 'pm', 'value': 0.2})
-    assert res['text'] == '100.00 \u00b10.20'
-
-
-def test_hole_size_matching_block_prints_nothing():
-    doc = _base()
-    doc, res = _go(doc, 'set_hole_tolerance', size={'kind': 'pm', 'value': 0.2}, show='both')
-    assert res['note'] == ''
-    doc, res = _go(doc, 'place_hole_callout', id='h', sheet='s1', dia=6.6, x=50, y=60, ax=40, ay=50)
-    assert res['lines'] == ['\u23006.6']
+    doc, res = _go(doc, 'place_hole_callout', id='h3', sheet='s1', dia=3, tol={'kind': 'pm', 'value': 0.2}, x=50, y=60, ax=40, ay=50)
+    assert res['lines'][0] == '\u23003.0'         # the block's own: not printed twice
+    with pytest.raises(ValueError):
+        _go(doc, 'set_hole_tolerance', size={'kind': 'pm', 'value': 0.1})
 
 
 def test_tapped_hole_callout_has_tap_drill_and_thread():
@@ -242,19 +209,6 @@ def test_tapped_hole_callout_has_tap_drill_and_thread():
     assert res['lines'] == ['2X \u23003.3 TAP DRILL \u21a7 12.0', 'M4x0.7 - 6H \u21a7 10.0']
     with pytest.raises(ValueError):
         _go(doc, 'place_hole_callout', sheet='s1', x=1, y=1, ax=2, ay=2)
-
-
-def test_hole_note_prints_last_in_the_notes_block():
-    doc = _base()
-    doc, _r = _go(doc, 'add_note', key='n1', text='FIRST NOTE')
-    doc, _r = _go(doc, 'set_hole_tolerance', position={'kind': 'pm', 'value': 0.02})
-    warnings = execute(doc, 'check', {})['result']['warnings']
-    assert any('no notes block' in w for w in warnings)
-    doc, _r = _go(doc, 'place_notes', id='nb', sheet='s1', x=20, y=90)
-    texts = ' '.join(_texts(doc)[0])
-    assert '2.' in texts and 'HOLE POSITION \u00b10.02' in texts
-    doc, _r = _go(doc, 'set_hole_tolerance', clear=True)
-    assert 'HOLE POSITION' not in ' '.join(_texts(doc)[0])
 
 
 def test_redundant_dimension_tolerance_warns():

@@ -27,7 +27,7 @@ def _first(ses, kind):
 
 def test_a_plain_hole_read_from_the_model_prints_its_own_tolerance():
     lines = hole_callout_lines(dict(PLAIN, tol={'kind': 'dev', 'plus': 0.1, 'minus': 0}), None)
-    assert lines[0] == '4X ' + DIA + '6.60 +0.10/-0 THRU' and len(lines) == 2      # its own tolerance: 2 places (ADR-281)
+    assert lines[0] == '4X ' + DIA + '6.6 +0.1/-0 THRU' and len(lines) == 2      # as modeled (ADR-295)
     assert hole_callout_lines(PLAIN, None)[0] == '4X ' + DIA + '6.6 THRU'
 
 
@@ -57,18 +57,16 @@ def test_own_text_goes_round_the_value_and_comes_off_again():
         ses.command('set_dimension_text', {'id': dim['id'], 'after': 'X' * 61})
 
 
-def test_a_hole_callout_takes_text_and_a_threaded_one_no_size_tolerance():
+def test_a_hole_callout_takes_text_and_a_tolerance_on_each_of_its_numbers():
     ses = _session()
     hole = _first(ses, 'hole')
     ses.command('set_dimension_text', {'id': hole['id'], 'below': 'DEBURR'})
     assert next(c for c in ses.scene()['callouts'] if c['id'] == hole['id'])['text'].endswith('\nDEBURR')
     for h in [e for s in ses.doc['sheets'] for e in s['elements'] if e.get('type') == 'hole']:
         tol = {'kind': 'pm', 'value': 0.07}
-        if h.get('thread'):
-            with pytest.raises(ValueError):
-                ses.command('set_dimension_tol', {'id': h['id'], 'tol': tol})
-        else:
-            assert '±0.07' in ses.command('set_dimension_tol', {'id': h['id'], 'tol': tol})['text']
+        for part in next(c for c in ses.scene()['callouts'] if c['id'] == h['id'])['parts']:
+            assert '±0.07' in ses.command('set_dimension_tol', {'id': h['id'], 'part': part['id'], 'tol': tol})['text']
+            ses.command('set_dimension_tol', {'id': h['id'], 'part': part['id'], 'tol': None})
 
 
 def test_a_tolerance_like_the_title_blocks_says_so():

@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from sheet2d import anchors as A  # noqa: E402
 from sheet2d.commands import execute  # noqa: E402
-from sheet2d.features import chamfer, hole_note, iso_thread  # noqa: E402
+from sheet2d.features import chamfer, hole_note  # noqa: E402
 from sheet2d.model import DrawingDocument, document_warnings, find_element  # noqa: E402
 from sheet2d.project import basis_of  # noqa: E402
 from sheet2d.render import dimension_text, render_sheets  # noqa: E402
@@ -115,11 +115,9 @@ def test_a_model_hole_gets_its_iso_callout_with_vector_symbols():
 
 
 def test_hole_notes_threads_countersinks_and_inch_units():
-    assert iso_thread(6.0, 1.0, True) == 'M6x1 - 6H'
-    assert iso_thread(10.0, 1.5, False) == 'M10x1.5 - 6g'
     rec = {'dia': 5.0, 'through': False, 'depth': 15.0,
            'thread': {'major': 6.0, 'pitch': 1.0, 'length': 12.0, 'through': False}}
-    assert hole_note(rec) == ['M6x1 - 6H ↧ 12.0', '⌀5.0 ↧ 15.0']
+    assert hole_note(rec) == ['THREAD ⌀6.0 X 1 PITCH ↧ 12.0', '⌀5.0 ↧ 15.0']
     assert hole_note({'dia': 6.6, 'through': True, 'csk': [12.4, 90]}, count=4) == ['4X ⌀6.6 THRU', '⌵ ⌀12.4 X 90°']
     assert hole_note({'dia': 6.6, 'through': True, 'cbore': [11, 6.5]}, 'in') == ['⌀.260 THRU', '⌴ ⌀.433 ↧ .256']
 

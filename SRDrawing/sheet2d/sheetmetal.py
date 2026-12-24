@@ -32,7 +32,7 @@ import math
 from . import gauges as G
 from . import pressin as P
 from .features import num
-from .units import shown_units, tight
+from .units import bent, degrees_text, shown_units, tight
 
 KEY = 'sheet_metal'
 NONSTANDARD = 'nonstandard'
@@ -489,8 +489,8 @@ def bend_radii(props):
 
 
 def bend_note(st):
-    u = tight(st['units'])      # one place more than a size: the shop works the blank out from it (rules 50a, 83)
-    angs = sorted({round(b['angle'], 1) for b in st['bends']})
+    u = bent(st['units'])     # the radius as modeled (rule 83, ADR-295)
+    angs = sorted({degrees_text(b['angle']) for b in st['bends']})
     if mixed_radii(st):
         r = 'INSIDE RADII %s PER MODEL.' % ', '.join('R' + num(x, u) for x in mixed_radii(st))
     elif len({num(bend_radius(st, b), u) for b in st['bends']}) > 1:
@@ -498,7 +498,7 @@ def bend_note(st):
     else:
         r = 'R%s INSIDE UNLESS NOTED.' % num(bend_radius(st, st['bends'][0]) if st['bends'] else st['radius'], u)
     if len(angs) == 1:
-        return 'ALL BENDS %g\u00b0, %s' % (angs[0], r)
+        return 'ALL BENDS %s\u00b0, %s' % (angs[0], r)
     return 'BEND ANGLES PER BEND TABLE. ALL BENDS %s' % r
 
 
@@ -548,8 +548,8 @@ def origin_off(st):
         if e['kind'] == 'line':
             for p in (e['a'], e['b']):
                 k = (round(p[0], 2), round(p[1], 2))
-                ends[k] = ends.get(k, 0) + 1
-    corners = [p for p, n in ends.items() if n == 2]
+                ends.setdefault(k, []).append(p)
+    corners = [tuple(ps[0]) for ps in ends.values() if len(ps) == 2]
     return {'x': min(p[0] for p in pts if p[1] <= .02), 'y': min(p[1] for p in pts if p[0] <= .02),
             'corner': min(corners, key=lambda p: (round(math.hypot(*p), 2), p)) if corners else None}
 
