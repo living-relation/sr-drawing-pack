@@ -1,4 +1,4 @@
-"""ADR-314: SR BOM reads the model by SR Drawing's own rules, and its window works on them from open to export."""
+"""ADR-317: SR BOM reads the model by SR Drawing's own rules, and its window works on them from open to export."""
 import csv
 import importlib
 import os
@@ -192,3 +192,25 @@ def test_its_own_settings_folder_still_wins(addin):
     main, _app = addin
     main.ops.drawing()
     assert main.settings.APP_FOLDER == 'SRBom'
+
+
+def test_without_sr_drawing_there_is_one_plain_message_and_no_list(addin, monkeypatch, tmp_path):
+    """The folder is gone, or one file in it is damaged: nothing opens, nothing is read or written."""
+    main, app = addin
+    mine = ('fusion_read', 'lifecycle_fusion', 'srdp_lifecycle')
+    broken = tmp_path / 'broken'
+    broken.mkdir()
+    (broken / 'lifecycle_fusion.py').write_text('def half(:')
+    (broken / 'fusion_read.py').write_text('')
+    for folder in (tmp_path / 'gone', broken):
+        app.said.clear()
+        with monkeypatch.context() as m:
+            for name in [n for n in sys.modules if n.split('.')[0] in mine]:
+                m.delitem(sys.modules, name)
+            m.setattr(sys, 'path', [p for p in sys.path if os.path.basename(p) != 'SRDrawing'])
+            m.setattr(main.ops, '_DRAWING', str(folder))
+            _command, inputs = _open(main, app, machine())
+            for name in [n for n in sys.modules if n.split('.')[0] in mine]:
+                m.delitem(sys.modules, name)
+        assert len(app.said) == 1 and app.said[0].startswith('SR BOM cannot make a list') and 'Traceback' not in app.said[0]
+        assert not inputs and not list(tmp_path.glob('*_BOM*'))

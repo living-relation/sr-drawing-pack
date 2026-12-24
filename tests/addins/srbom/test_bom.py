@@ -171,7 +171,7 @@ def test_pin_not_forced_each_start():
 
 def test_no_component_vendor_or_notes_columns():
     """Daniel: the BOM never shows Component, Vendor or Notes, so the tool does not offer them. The maker's number has the drawing's
-    own column, MFR P/N (ADR-314)."""
+    own column, MFR P/N (ADR-317)."""
     for k in ('name', 'vendor', 'notes'):
         assert k not in bom_core.KEYS and k not in bom_core.EDITABLE
     assert set(bom_core.HEADERS.values()) == {'Item', 'QTY', 'Part Number', 'Part Description', 'MFR P/N', 'Material'}

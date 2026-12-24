@@ -1,4 +1,4 @@
-"""ADR-314: one place decides what a parts list row is. And two solids are the same part when one can be turned onto the other
+"""ADR-317: one place decides what a parts list row is. And two solids are the same part when one can be turned onto the other
 (Daniel 2026-12-24: "Inspect the body of each of those legs so you can tell if they're identical")."""
 import math
 from types import SimpleNamespace as NS

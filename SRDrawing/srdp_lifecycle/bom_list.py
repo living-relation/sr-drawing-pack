@@ -1,4 +1,4 @@
-"""The parts list read from the model (ADR-314): the one place that decides what is a row, how many, and under which number.
+"""The parts list read from the model (ADR-317): the one place that decides what is a row, how many, and under which number.
 SR BOM makes its table and files from it. Plain Python, no adsk.
 
 A placement is {'id', 'children': [placements]}, as the model is built; a record is what lifecycle_fusion.component_records

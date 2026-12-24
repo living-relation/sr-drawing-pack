@@ -1,6 +1,6 @@
 """Fusion-side BOM work: read the parts list, write edited cells back. Separate from the UI for testing.
 
-What is a row, how many and under which number is SR Drawing's own rule (srdp_lifecycle.bom_list, ADR-314), read from the
+What is a row, how many and under which number is SR Drawing's own rule (srdp_lifecycle.bom_list, ADR-317), read from the
 SRDrawing folder beside this one in the same package, so the two lists can never differ.
 """
 import os
@@ -11,15 +11,22 @@ from . import bom_core as core
 _DRAWING = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'SRDrawing')
 
 
+class NoRules(RuntimeError):
+    """SR Drawing's part of the package cannot be used, so SR BOM makes no list: half a list is worse than none."""
+
+
 def drawing():
     """(lifecycle_fusion, bom_list, lost_parts) from SR Drawing. Its folder goes last on the path: this add-in's own
-    sr_fusion_common must win."""
-    if not os.path.isfile(os.path.join(_DRAWING, 'lifecycle_fusion.py')):
-        raise RuntimeError('The SRDrawing folder is missing beside SRBom. Install SR Tools again.')
+    sr_fusion_common must win. Raises NoRules with what the engineer reads when that folder is missing or damaged."""
     if _DRAWING not in sys.path:
         sys.path.append(_DRAWING)
-    import lifecycle_fusion
-    from srdp_lifecycle import bom_list, lost_parts
+    try:
+        import fusion_read  # noqa: F401 - the reader needs it later; a damaged package must show before anything is read
+        import lifecycle_fusion
+        from srdp_lifecycle import bom_list, imported, lost_parts, same_shape  # noqa: F401
+    except Exception as e:      # any fault in those files, not only a missing one
+        raise NoRules('SR BOM cannot make a list: the SR Drawing part of SR Tools is missing or damaged on this PC. Nothing was '
+                      'changed or exported.\n\nRestart Fusion. If this message comes back, install SR Tools again.\n\n(%s)' % e) from e
     return lifecycle_fusion, bom_list, lost_parts
 
 

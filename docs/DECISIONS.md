@@ -5258,7 +5258,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_one_number_two_parts.py`, `tests/test_same_id_two_files.py`.
 - Reopen if: a good assembly is stopped.
 
-## ADR-313: A part with a solid of its own that also holds parts stops Save to vault (2026-12-24, Daniel in words; continues ADR-213, ADR-214)
+## ADR-316: A part with a solid of its own that also holds parts stops Save to vault (2026-12-24, Daniel in words; continues ADR-213, ADR-214)
 - Context: Daniel, on the welded frame of a real machine: "Parts of each tube leg and member need own part files". A leg there had a
   solid of its own and a second leg inside it. That is neither a part nor an assembly: a list of parts loses its own solid, a
   list of the top level loses the one inside.
@@ -5274,7 +5274,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_own_solid_and_parts.py`.
 - Reopen if: a good assembly is stopped.
 
-## ADR-314: One place decides what a BOM row is, and SR BOM reads by it (2026-12-24, Daniel in words; changes ADR-138 for SR BOM; adds to ADR-088, ADR-292, ADR-310)
+## ADR-317: One place decides what a BOM row is, and SR BOM reads by it (2026-12-24, Daniel in words; changes ADR-138 for SR BOM; adds to ADR-088, ADR-292, ADR-310)
 - Context: Daniel: "There's no reason for Sr drawing to make its own if srbom was already working." On a real machine the two lists
   differed: SR BOM joined files made with Save As, lost a leg that held another leg, and showed Fusion's date numbers. On its welded
   frame: "Inspect the body of each of those legs so you can tell if they're identical if they're identical that means it's the same part".
@@ -5289,6 +5289,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     different numbers. Equal means turned or moved. A mirror copy is another part. Up to 0.2 mm off still gets the line, and the line
     says how far (that frame's legs: every slot lines up, two inside roundings are 0.12 mm apart).
   - A part whose Fusion file was deleted stops SR BOM with the names (ADR-292). SR BOM writes only the cells that were changed.
+  - With the SRDrawing folder missing or damaged SR BOM shows one plain message and makes no list: never half of one.
 - Not yet: SR Drawing's own list still comes from `generate_sheet.component_rows`. It moves over once question A7 (BACKLOG) is answered.
 - Rejected: a copy of the rule files in SRBom (eight files that must stay equal); SR Drawing loading SRBom (the engine release has no SRBom).
 - Not tried in Fusion yet: SR BOM's window with this reader, and the time the solid comparison takes on a big machine.

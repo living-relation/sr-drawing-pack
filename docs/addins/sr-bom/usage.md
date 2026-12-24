@@ -11,7 +11,7 @@ Click **SR BOM** on the **SR Tools** tab in the Design workspace. The dialog lis
 
 - **BOM style:** Top level (root's direct children, quantity per assembly), Indented (every level, item numbers such as 1, 1.1, 1.1.1), or Parts only (every part, total quantity across the assembly).
 - **Columns:** Choose which columns appear. Item and QTY are counted automatically and are not editable.
-- The table is generated from the model, by the same rules as SR Drawing's BOM (ADR-314). You can edit part number, description, MFR P/N and
+- The table is generated from the model, by the same rules as SR Drawing's BOM (ADR-317). You can edit part number, description, MFR P/N and
   material by hand. Fusion keeps one number per part: a Spark number shows under Part Number, a maker's under MFR P/N.
 - One part number is one row. The line above the table says how many rows have no part number or no description.
 - **Apply + export** writes the cells you changed onto the parts, then saves the export files in the folder you pick.

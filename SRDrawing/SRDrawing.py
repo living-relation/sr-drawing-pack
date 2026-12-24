@@ -399,7 +399,7 @@ class _Step(adsk.core.CustomEventHandler):
                 rename_dialog.ask(_app_ui()[1], state['rows'], side.material_names,
                                   lambda found: _queue(drawing_job.answered(state, found), work, side))
                 return
-            asks = {'split_ask': (drawing_job.split_question, drawing_job.split_answered),       # ADR-214, ADR-313
+            asks = {'split_ask': (drawing_job.split_question, drawing_job.split_answered),       # ADR-214, ADR-316
                     'solids_ask': (drawing_job.solids_question, drawing_job.solids_answered)}.get(state['phase'])
             if asks:
                 question, answered = asks

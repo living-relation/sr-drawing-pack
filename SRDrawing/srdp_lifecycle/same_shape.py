@@ -1,4 +1,4 @@
-"""Are two solids one and the same part? (ADR-314; Daniel 2026-12-24: "Inspect the body of each of those legs so you can tell if
+"""Are two solids one and the same part? (ADR-317; Daniel 2026-12-24: "Inspect the body of each of those legs so you can tell if
 they're identical if they're identical that means it's the same part".) Turned or moved counts as identical. A mirror copy
 does not: it is another part, unless the shape is its own mirror image. Plain Python, no adsk.
 

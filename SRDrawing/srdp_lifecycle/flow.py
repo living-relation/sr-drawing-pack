@@ -237,7 +237,7 @@ NAMED = 5                       # parts named in one line; the count says the re
 
 
 def mixed(records):
-    """The parts that have a solid of their own and also hold other parts (ADR-313): neither a part nor an assembly, so a
+    """The parts that have a solid of their own and also hold other parts (ADR-316): neither a part nor an assembly, so a
     parts list leaves out one or the other. SR Fastener hardware in a plate is fine, and so is a bought part."""
     out = []
     for rec in records or []:
@@ -267,7 +267,7 @@ def _mixed_line(rec):
 def built_blockers(records):
     """What in the way the Fusion file is built stops Save to vault (ADR-213, Daniel 2026-12-22), one line each: every
     part and sub-assembly is a Fusion file of its own, linked in (SR Fastener hardware excepted); a Hybrid design holds
-    one part only; no configurations; no part with a solid of its own beside the parts in it (ADR-313); the Fusion
+    one part only; no configurations; no part with a solid of its own beside the parts in it (ADR-316); the Fusion
     preferences sparkCAD needs are in place."""
     if not records:
         return []

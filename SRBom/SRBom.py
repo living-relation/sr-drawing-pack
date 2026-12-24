@@ -168,6 +168,8 @@ class _Created(adsk.core.CommandCreatedEventHandler):
             for h, ev in ((_Changed(), cmd.inputChanged), (_Execute(), cmd.execute)):
                 ev.add(h)
                 _handlers.append(h)
+        except ops.NoRules as e:
+            _ui().messageBox(str(e), 'SR BOM')
         except Exception:
             _ui().messageBox('SR BOM failed to open:\n' + traceback.format_exc())
 
@@ -215,6 +217,8 @@ class _Execute(adsk.core.CommandEventHandler):
             _ui().messageBox('Written: %s\nBlocked: %d   Still empty: %d   Checks: %d\nDetails in the report file.%s'
                              % (', '.join(os.path.basename(p) for p in out), len(blocked), len(lacks), len(now['checks']), said),
                              'SR BOM')
+        except ops.NoRules as e:
+            _ui().messageBox(str(e), 'SR BOM')
         except Exception:
             _ui().messageBox('SR BOM failed:\n' + traceback.format_exc())
 

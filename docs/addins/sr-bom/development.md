@@ -15,7 +15,7 @@ Load the `SRBom` folder into Fusion as described in [Install](install.md).
 - `SRBom/` — the Fusion add-in (Fusion loads this folder straight from the clone). Entry point: `SRBom.py` and `SRBom.manifest`.
 - `SRBom/sr_fusion_common/` — settings and file-name helpers, vendored so the add-in stands alone.
 - `SRBom/bom_core.py` — pure BOM logic (no Fusion import); unit-tested.
-- `SRBom/bom_ops.py` — Fusion-side read/write of component fields; what a row is comes from `SRDrawing/srdp_lifecycle/bom_list.py` (ADR-314).
+- `SRBom/bom_ops.py` — Fusion-side read/write of component fields; what a row is comes from `SRDrawing/srdp_lifecycle/bom_list.py` (ADR-317).
 - `tests/` — unit tests that do not need Fusion.
 - `dev/fusion_smoke.py` — live test that runs inside Fusion.
 - `tools/check.py` — secret/path scan plus pytest. CI runs the same command.

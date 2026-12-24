@@ -107,7 +107,7 @@ def split_parts(records):
 
 
 def solids_question(state):
-    """What the engineer is asked when a part has a solid of its own beside the parts in it (ADR-313)."""
+    """What the engineer is asked when a part has a solid of its own beside the parts in it (ADR-316)."""
     lines = ['  %s: %s of its own, and in it %s' % (p['name'], '%d solids' % p['solids'] if p['solids'] > 1 else 'a solid',
                                                    flow.named(p['holds'])) for p in state['parts']]
     return ('A parts list can\'t count %s right, because %s both a part and a holder of other parts:\n\n%s%s\n\n'

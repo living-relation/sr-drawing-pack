@@ -219,7 +219,7 @@ def placements(design):
 
 
 def shape_twins(design, records):
-    """[(part ids, how far off in cm)]: parts under different numbers that are the same solid in the same material (ADR-314).
+    """[(part ids, how far off in cm)]: parts under different numbers that are the same solid in the same material (ADR-317).
     Only parts that agree in volume and area are looked at closely."""
     from srdp_lifecycle import bom_list, same_shape
     comps, sizes = components_by_id(design), {}
@@ -261,7 +261,7 @@ def _points(solids):
 
 def _held(parts, records, part_id):
     """{part id: the names of the parts placed right in it}: the parts that count on a parts list, so not SR Fastener
-    hardware, not the pieces of a bought part, and not a component with nothing in it (ADR-313)."""
+    hardware, not the pieces of a bought part, and not a component with nothing in it (ADR-316)."""
     count = {r['id']: r for r in records if not r['fastener_pn'] and (r['solids'] or r['has_children'] or r['part_number'])}
     stands_for = {(part_id(around[-1]) if around else cid): cid for cid, _comp, _linked, around in parts}
     out = {}
@@ -414,7 +414,7 @@ SAME_PLACE_CM = 0.001                   # how far a linked file may sit from the
 
 
 def solids_out(design, cid):
-    """Put the solids that sit in a component beside its parts into one new component in it, at the same place (ADR-313).
+    """Put the solids that sit in a component beside its parts into one new component in it, at the same place (ADR-316).
     Returns how many went. Fusion names the new component; the engineer is asked for its description after this."""
     comp = components_by_id(design)[cid]
     solids = _solids(comp)
