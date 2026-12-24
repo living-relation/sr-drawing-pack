@@ -4999,7 +4999,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - A cone of 60 to 120 degrees that opens on an outside face is a countersink. Drill points are not called out.
   - Whatever else is found in a hole (a taper, an undercut, a wider bore inside, a cone with no bore, a broken edge) is a line in Checks. An engineer's note on edges
     covers the broken edges.
-  - A hole's record keeps its steps with the end each is cut from; sizes no longer pass through printed text. A callout saved before keeps its words until the views are updated.
+  - A hole's record keeps its steps with the end each is cut from; sizes no longer pass through printed text. A callout saved before keeps its words until the views are
+    updated, and such a drawing offers Update views (ADR-264).
 - Tests: `tests/test_hole_steps.py`, with handbuilt-cad's own cases.
 - Reopen if: a cone that is no countersink gets a callout, or Checks lists steps nobody needs.
 
@@ -5014,3 +5015,11 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: a separate list of tight holes to keep (the tolerance on the callout already says it).
 - Tests: `tests/test_part_dimensions.py`, `tests/test_dimension_text.py`, `tests/test_dimension_fits.py`.
 - Reopen if: a tight hole needs its decimals without a tolerance on its callout.
+
+## ADR-283: Views move off a cut list that is taller than the BOM (2026-12-24, Claude Code; found in work Fusion; adds to ADR-161, ADR-221)
+- Context: marking an assembly as welded puts the cut list where the BOM was. Its stock text can take two lines, so the table grows, and the right view ran into it on screen and in the PDF.
+- Decision: when a generated view then touches the table, that sheet is laid out again, as after a new sheet size: at the same scale when it fits, else the next smaller one that does.
+  A sheet whose views stay clear keeps its layout.
+- The trimetric always keeps 12 mm to the side view: sharing out a sheet's free width could take that room away, down to nothing beside a tall table.
+- Tests: `tests/test_parts_list_up.py`.
+- Reopen if: a view the engineer placed by hand moves without touching the table.

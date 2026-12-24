@@ -1910,6 +1910,9 @@ def _cmd_weldment(doc, args):
         old = {s.get('id') for s in doc.sheets}
         if any(e.get('type') == 'bom' for s in doc.sheets for e in s.get('elements') or []):
             _continue_bom_sheets(doc)       # the cut list may be longer than the BOM it stands in for
+            if args['on']:
+                from .viewsheet import clear_parts_list
+                clear_parts_list(doc)       # and taller
         if args['on']:
             d = weldment.data_of(doc.properties)
             new = [s['id'] for s in doc.sheets if s.get('id') not in old]
