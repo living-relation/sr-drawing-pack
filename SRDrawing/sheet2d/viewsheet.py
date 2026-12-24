@@ -529,6 +529,7 @@ def arrange(extents, scales, sheet_value, rev_rect, region=REGION, gap=GAP, proj
     return {'frames': frames, 'problems': problems}
 
 
+BESIDE = 12.0        # the least between the side view and the trimetric, room for a size's lines, mm (ADR-283)
 WIDER = 24.0         # the most the front and right views move further apart when the sheet has room, mm
 
 
@@ -549,6 +550,11 @@ def _spread(frames, region, part):
     each = (free - apart) / (slots - 1)
     if not beside and tri is not None:      # the trimetric stands over the side view: it keeps clear of the top view
         each = min(each, max(0.0, tri[0] - max(frames['top'][0] + frames['top'][2], 0.0)) / 3.0)
+    between = each
+    if beside and each < BESIDE:            # a tight sheet: the front and side views stay as they are, and the trimetric stays off
+        if free < BESIDE:
+            return frames
+        apart, between, each = 0.0, BESIDE, (free - BESIDE) / 2.0
     apart, each = round(apart, 2), math.floor(each * 100.0) / 100.0     # whole steps, as a drag keeps them
     first = frames['right'][0] < frames['front'][0]
     for n, f in frames.items():
@@ -557,7 +563,7 @@ def _spread(frames, region, part):
         far = (n in col) if first else (n not in col)
         out[n] = (L + (f[0] - left) + each + (apart if far else 0.0),) + tuple(f[1:])
     if beside:
-        out['trimetric'] = (L + each + (right - left) + apart + each,) + tuple(tri[1:])
+        out['trimetric'] = (L + each + (right - left) + apart + max(between, each),) + tuple(tri[1:])
     return out
 
 

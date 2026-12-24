@@ -191,3 +191,25 @@ def test_a_cut_list_taller_than_the_bom_moves_the_views_off_it():
     right.update(x=table(out)[0] - 65.0)            # clear of the taller list too: the engineer's places stay
     kept = _frames(execute(doc, 'weldment', {'on': True, 'cuts': cuts})['document'])
     assert hits(doc) == [] and kept == _frames(doc)
+
+
+def test_the_trimetric_keeps_its_room_beside_a_tall_table():
+    """Eleventh look in work Fusion, 2026-12-24: moved off a cut list, the trimetric touched the right view (ADR-283)."""
+    from sheet2d.viewsheet import BESIDE
+    rev = revlog_rect(table_rows([]))
+    beside = 0
+    for front in range(60, 200, 20):
+        for deep in (30, 60, 90):
+            for tri in (60, 80, 100, 120):
+                for top in (None, 80.0, 120.0, 150.0):
+                    extents = {'front': (0, front, 0, 80), 'top': (0, front, 0, deep), 'right': (0, deep, 0, 80), 'trimetric': (0, tri, 0, tri * .8)}
+                    keep = None if top is None else (239.8, 62.0, 421.8, top)
+                    plan = arrange(extents, dict.fromkeys(extents, 1.0), 1.0, rev, keep=keep)
+                    if plan['problems']:
+                        continue
+                    r, t = plan['frames']['right'], plan['frames']['trimetric']
+                    aside = t[0] - (r[0] + r[2])
+                    above = t[1] - (r[1] + r[3])
+                    assert aside >= BESIDE - .02 or above >= BESIDE - .02, (front, deep, tri, top, aside, above)
+                    beside += aside >= BESIDE - .02
+    assert beside > 20
