@@ -3,7 +3,7 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
-## 2026-12-24 · ADR-299 · several steps for one part
+## 2026-12-24 · ADR-314 · several steps for one part
 - Folder: `2026-12-24-several-processes/`: `pick-steps.png` (tick boxes), `sheet-metal-extra-step.png` (a made-up tray that is also milled).
 - Result: the note prints both steps, the block takes the looser values. Browser here (cloud), not tried in Fusion.
 
