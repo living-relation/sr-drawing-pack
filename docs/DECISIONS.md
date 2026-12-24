@@ -5072,6 +5072,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     countersinks, else from above. Letters skip I, O, Q and those of details and sections.
   - The arrow goes to whichever hole of its view it reads best at: its letter never on a line while another place exists, its tip as near the hole as it can be. More than 3 mm off, a
     centerline joins it to its hole (found on two real parts: a letter on a hole's circle, and an arrow 18 mm out that named no hole).
+    A blind hole in a round side has no round edge at its opening, only its floor, so the opening's middle is worked out (the arrow went to the floor). A view shared by holes all
+    round takes a hole a standard view shows on its near side.
   - It shows all holes of the direction; else one of each size; else each size gets a view. More than three directions with the same callouts share one view that counts them all.
   - No clear spot, or a mouth the view does not show whole: the callout goes on the oval as in ADR-285, and Checks says how many.
   - A hole whose mouth is not square to it is called out without a depth and without the counterbore or countersink there, since those differ round the rim. Checks lists each.

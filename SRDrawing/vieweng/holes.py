@@ -106,10 +106,11 @@ def _round_faces(solid, tilted=False):
 
 def _rims_of(face, d):
     """[{'t', 'c', 'x', 'y', 'square'}]: the round edges of a face of a slanted hole: where along d the middle is, the middle
-    and the two half axes in model space, and whether the edge is a circle square to d. An edge of any other shape is left out."""
+    and the two half axes in model space, and whether the edge is a circle square to d. A bent edge of any other shape, as in a
+    curved face, is only {'span': [least, most] along d}."""
     from OCP.BRep import BRep_Tool
     from OCP.BRepAdaptor import BRepAdaptor_Curve
-    from OCP.GeomAbs import GeomAbs_Circle, GeomAbs_Ellipse
+    from OCP.GeomAbs import GeomAbs_Circle, GeomAbs_Ellipse, GeomAbs_Line
     from OCP.TopAbs import TopAbs_EDGE
     from OCP.TopExp import TopExp_Explorer
     from OCP.TopoDS import TopoDS
@@ -124,6 +125,11 @@ def _rims_of(face, d):
         curve = BRepAdaptor_Curve(edge)
         kind = curve.GetType()
         if kind not in (GeomAbs_Circle, GeomAbs_Ellipse):
+            if kind != GeomAbs_Line:
+                a, b = curve.FirstParameter(), curve.LastParameter()
+                at = [curve.Value(a + (b - a) * k / 24.0) for k in range(25)]
+                at = [_dot((p.X(), p.Y(), p.Z()), d) for p in at]
+                out.append({'span': [min(at), max(at)]})
             continue
         g = curve.Circle() if kind == GeomAbs_Circle else curve.Ellipse()
         a, b = (g.Radius(), g.Radius()) if kind == GeomAbs_Circle else (g.MajorRadius(), g.MinorRadius())
@@ -216,16 +222,34 @@ def analyze(solid, tilted=False):
     return holes
 
 
+def _circle_at(h, t):
+    """A rim as `_rims_of` gives it: the hole's own circle at t along it."""
+    d, r = h['d'], min(h['segs'])
+    k = min(range(3), key=lambda i: abs(d[i]))
+    x = [(1.0 if i == k else 0.0) - d[k] * d[i] for i in range(3)]
+    n = math.sqrt(_dot(x, x))
+    x = [r * c / n for c in x]
+    y = (d[1] * x[2] - d[2] * x[1], d[2] * x[0] - d[0] * x[2], d[0] * x[1] - d[1] * x[0])
+    return {'t': t, 'c': tuple(h['base'][i] + t * d[i] for i in range(3)), 'x': tuple(x), 'y': y, 'square': False}
+
+
 def _mouths(h, faces):
     """Add 'rims' and 'square' [at lo, at hi] to a slanted hole (`analyze`). A mouth is square when a circle square to the hole lies at its very
-    end; one in a slanted or curved face reaches past its rim's middle. What a cut thread or another hole leaves inside is no mouth."""
-    edges = [e for f in faces for e in f['rims']]
+    end; one in a slanted or curved face reaches past its rim's middle. What a cut thread or another hole leaves inside is no mouth. When the only
+    round edges are at the hole's other end (its floor), the mouth is in a curved face: a circle square to the hole at its middle stands for it."""
+    edges = [e for f in faces for e in f['rims'] if 'span' not in e]
+    spans = [e['span'] for f in faces for e in f['rims'] if 'span' in e]
     size = lambda e: math.sqrt(_dot(e['x'], e['x']))
     h['rims'], square = [], []
     for end, sign in (('lo', -1.0), ('hi', 1.0)):
         far = max((sign * e['t'] for e in edges), default=None)
         last = [e for e in edges if sign * e['t'] > far - 0.01]
         rim = max(last, key=size) if last and h['open_' + end] else None
+        half = (h['lo'] + h['hi']) / 2.0
+        if h['open_' + end] and (rim is None or sign * (rim['t'] - half) < 0):
+            here = [p for p in spans if sign * (sum(p) / 2.0 - half) > 0]
+            t = (min(p[0] for p in here) + max(p[1] for p in here)) / 2.0 if here else h[end]
+            rim = _circle_at(h, t)
         h['rims'].append(rim)
         square.append(bool(rim) and rim['square'] and abs(rim['t'] - h[end]) < 0.01)
     h['square'] = square

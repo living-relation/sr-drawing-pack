@@ -547,7 +547,8 @@ def _view_boxes(doc, sheet):
 
 def _line_boxes(place, circles=True, room=2.0):
     """Thin rectangles over a view's drawn lines (long slanted ones cut up), so callout text stays off them. A small circle is one
-    square with `room` round it; room=None: only its line, the paper inside and beside it stays free."""
+    square with `room` round it; room=None: only its line, the paper inside
+    and beside it stays free, and ovals and other bent lines count too."""
     from .anchors import snap_index, to_sheet
     out, seen = [], set()
     idx = snap_index(place['geom'])
@@ -577,6 +578,13 @@ def _line_boxes(place, circles=True, room=2.0):
             pts = [to_sheet(place, r['c'][0] + r['r'] * math.cos(a0 + (a1 - a0) * i / n),
                             r['c'][1] + r['r'] * math.sin(a0 + (a1 - a0) * i / n)) for i in range(n + 1)]
             out += [(min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])) for a, b in zip(pts, pts[1:])]
+    if room is None:
+        bent = [[to_sheet(place, *p) for p in pts] for pts, _style, _line in idx.curves]
+        for r in (r for r in idx.rounds if r['kind'] == 'ellipse'):
+            cs, sn = math.cos(r['rot']), math.sin(r['rot'])
+            ring = [(r['rx'] * math.cos(math.pi * k / 12), r['ry'] * math.sin(math.pi * k / 12)) for k in range(25)]
+            bent.append([to_sheet(place, r['c'][0] + a * cs - b * sn, r['c'][1] + a * sn + b * cs) for a, b in ring])
+        out += [(min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])) for pts in bent for a, b in zip(pts, pts[1:])]
     return out
 
 

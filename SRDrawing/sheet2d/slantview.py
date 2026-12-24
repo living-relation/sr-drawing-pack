@@ -25,6 +25,7 @@ TEXT_OFF = 8.0          # from the circle to the callouts
 NEAR = 3.0              # an arrow tip farther than this from its hole gets a centerline to it
 STEP = 4.0              # how finely free paper is searched
 PREFIX = 'slant:'
+STANDARD = ((0, -1, 0), (1, 0, 0), (0, 0, 1))    # what the front, right and top views look at
 
 
 def is_slant(el):
@@ -75,7 +76,7 @@ def _groups(holes):
 
 def _shared(dirs):
     """[(basis, [([holes of one callout in this direction], the model indexes its callout counts)], [every direction it stands
-    for])]: holes all round a ring need one view."""
+    for])]: holes all round a ring need one view, of the direction a standard view shows best, on the side the viewer sees."""
     same, out = {}, []
     for basis, holes in dirs:
         same.setdefault(tuple(sorted(g[0]['key'] for g in _groups(holes))), []).append((basis, holes))
@@ -85,7 +86,8 @@ def _shared(dirs):
             for _b, holes in rows:
                 for h in holes:
                     total.setdefault(h['key'], []).append(h['index'])
-            out.append((rows[0][0], [(g, total[g[0]['key']]) for g in _groups(rows[0][1])], [b[0] for b, _h in rows]))
+            basis, holes = min(rows, key=lambda row: min(abs(_dot(row[0][0], t)) + (_dot(row[0][0], t) < -1e-3) for t in STANDARD))
+            out.append((basis, [(g, total[g[0]['key']]) for g in _groups(holes)], [b[0] for b, _h in rows]))
         else:
             out += [(basis, [(g, [h['index'] for h in g]) for g in _groups(holes)], [basis[0]]) for basis, holes in rows]
     return out
@@ -178,13 +180,23 @@ def refresh(doc, step, workers=None):
 # ---------------------------------------------------------------- the changed model
 def follow_model(doc, step, features, workers=None):
     """After a model change: each view goes round its holes where they are now, and is drawn again. A view whose holes are gone
-    goes too, with its callouts. Returns the ids drawn."""
+    goes too, with its callouts; one that stands for holes all round looks into another of them. Returns the ids drawn."""
     done, now = [], directions(features)
     for sheet in doc.sheets:
         for el in [e for e in sheet.get('elements') or [] if is_slant(e)]:
             spec = el['slant']
             basis, holes = next(((b, hs) for b, hs in now if _dot(b[0], spec['toward']) > 1 - 1e-4), (None, []))
             words_ = {tuple(k) for k in spec['keys']}
+            if not holes and spec.get('shared'):
+                flat = on_flat(features) if spec.get('flat') else ()
+                basis, groups = next(((b, g) for b, g, ways in _shared(directions(features, flat))
+                                      if len(ways) > 1 and words_ & {g_[0]['key'] for g_, _n in g}), (None, []))
+                holes = [h for g, _n in groups for h in g if h['key'] in words_]
+                if holes:
+                    spec['center'] = _circle(holes, _scale(doc, el))[0]
+                else:       # too few are left to share a view: each direction gets its own again
+                    told_ = doc.properties.get('slant_told') or []
+                    doc.properties['slant_told'] = [t for t in told_ if t.split('|', 1)[1] not in {'|'.join(k) for k in words_}]
             here = [h for h in holes if math.dist((h['u'], h['v']), spec['center']) < 1.5 * spec['r']]
             near = [h for h in here if h['key'] in words_] or here
             if not near:
@@ -336,15 +348,16 @@ def _aim(doc, sheet, el, taken, bounds, holes):
         for at in dict.fromkeys(tuple(h['mouth']) for h in holes):
             el['slant']['at'] = list(at)
             for k in range(1, 30):
-                for shaft in (10.0, 7.0):
+                for shaft in (10.0, 7.0, 5.0):
                     look = {'view': place['view'], 'gap': 1.5 * k, 'shaft': shaft}
                     _tip, _tail, spot = _arrow_at(place, basis, el['slant'], look['gap'], shaft)
                     if best and look['gap'] >= best[0] or not (bounds[0] + 3 < spot[0] < bounds[2] - 3 and bounds[1] + 3 < spot[1] < bounds[3] - 3):
                         continue
                     el['look'] = look
                     letter, *line = arrow_boxes(doc, el)
-                    cost = look['gap'] + (0 if shaft == 10.0 else 1) + 60 * (hits(letter, taken + lines) > 0) + 3 * (hits(letter, boxes) > 0) \
-                        + 8 * sum(hits(b, taken + lines) > 0 for b in line[:4]) + sum(hits(b, taken) > 0 for b in line[4:])
+                    cost = look['gap'] + (10.0 - shaft) / 3.0 + 60 * (hits(letter, taken + lines) > 0) + 3 * (hits(letter, boxes) > 0) \
+                        + 8 * sum(hits(b, taken + lines) > 0 for b in line[:4]) + sum(hits(b, taken) > 0 for b in line[4:]) \
+                        + 20 * (_dot(el['slant']['toward'], basis[0]) < -1e-3)      # the hole is on the far side of that view
                     if best is None or cost < best[0]:
                         best = (cost, look, list(at))
     el['look'] = best[1] if best else None

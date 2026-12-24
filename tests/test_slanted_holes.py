@@ -251,7 +251,7 @@ def test_the_paper_beside_a_small_hole_is_free_for_the_arrow(monkeypatch):
     from types import SimpleNamespace
     from sheet2d import anchors
     ring = {'kind': 'circle', 'c': (0.0, 0.0), 'r': 2.9}
-    monkeypatch.setattr(anchors, 'snap_index', lambda _geom: SimpleNamespace(edges=[], rounds=[ring]))
+    monkeypatch.setattr(anchors, 'snap_index', lambda _geom: SimpleNamespace(edges=[], rounds=[ring], curves=[]))
     monkeypatch.setattr(anchors, 'to_sheet', lambda _place, u, v: (u, v))
     hit = lambda x, y, boxes: any(b[0] <= x <= b[2] and b[1] <= y <= b[3] for b in boxes)
     place = {'geom': None, 's': 1.0}
@@ -273,6 +273,39 @@ def test_holes_all_round_a_ring_share_one_view(tmp_path):
     assert [t[:2] for _v, t in _callouts(doc)] == ['6X'] and not _slanted(doc)
     doc = execute(doc, 'update_views', {'step': more})['document']
     assert [t[:2] for _v, t in _callouts(doc)] == ['9X'] and not _slanted(doc)
+    # with too few left to share a view, each hole gets its own: the count never stays behind
+    few = str(tmp_path / 'few.step')
+    tp.write_step(few, [(_ring(2), 'ring')])
+    doc = execute(doc, 'update_views', {'step': few})['document']
+    assert sorted(t for _v, t in _callouts(doc)) == ['\u23005.0', '\u23005.0'] and not _slanted(doc)
+
+
+def _blind_ring(up):
+    """A round boss with 6 blind holes drilled into its round side, sloping down (up 1) or up (up -1) on their way in."""
+    boss = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), 40.0, 44.0).Shape()
+    for k in range(6):
+        a = math.radians(20 + 60 * k)
+        d = (-math.cos(math.pi / 6) * math.cos(a), -math.cos(math.pi / 6) * math.sin(a), -.5 * up)
+        at = [m - 15 * c for m, c in zip((40 * math.cos(a), 40 * math.sin(a), 22), d)]
+        boss = BRepAlgoAPI_Cut(boss, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(*at), gp_Dir(*d)), 2.5, 35.0).Shape()).Shape()
+    return boss
+
+
+@needs_screen
+@pytest.mark.parametrize('up', (1, -1))
+def test_the_arrow_points_at_the_opening_of_a_blind_hole_in_a_round_side(tmp_path, up):
+    """Its only round edge is its floor, 20 mm in: the arrow went there (found in work Fusion). It goes to a hole the viewer sees."""
+    clear_view_geometry()
+    step = str(tmp_path / 'boss.step')
+    tp.write_step(step, [(_blind_ring(up), 'boss')])
+    doc, _r = build_step_sheet(step, 'BOSS', key='boss', mode='exact', small_pct=0)
+    doc = execute(doc, 'part_dimensions', {'step': step, 'overall': True})['document']
+    view, = _views(doc)
+    at, toward = view['slant']['at'], view['slant']['toward']
+    assert math.hypot(at[0], at[1]) == pytest.approx(40, abs=0.05) and at[2] == pytest.approx(22, abs=0.05)
+    assert toward[2] == pytest.approx(up / 2, abs=1e-4) and view['look']['gap'] < 3
+    looks_at = {'d_front': (0, -1, 0), 'd_right': (1, 0, 0)}[view['look']['view']]
+    assert sum(a * b for a, b in zip(toward, looks_at)) > 0
 
 
 @needs_screen
