@@ -51,7 +51,8 @@ _STALE = {}
 
 # Raise this by one when views come out with other sizes or lines that matter to a shop. A drawing whose views were made
 # under a lower number offers Update views (ADR-264). 1: true overall sizes (ADR-256). A drawing from before has none.
-VIEW_RULES = 1
+# 2: countersink angles and the face of each hole step (ADR-280).
+VIEW_RULES = 2
 
 
 def outdated_views(doc):

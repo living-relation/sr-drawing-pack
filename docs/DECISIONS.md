@@ -4999,7 +4999,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - A cone of 60 to 120 degrees that opens on an outside face is a countersink. Drill points are not called out.
   - Whatever else is found in a hole (a taper, an undercut, a wider bore inside, a cone with no bore, a broken edge) is a line in Checks. An engineer's note on edges
     covers the broken edges.
-  - A hole's record keeps its steps with the end each is cut from; sizes no longer pass through printed text. A callout saved before keeps its words until the views are updated.
+  - A hole's record keeps its steps with the end each is cut from; sizes no longer pass through printed text. A callout saved before keeps its words until the views are
+    updated, and such a drawing offers Update views (ADR-264).
 - Tests: `tests/test_hole_steps.py`, with handbuilt-cad's own cases.
 - Reopen if: a cone that is no countersink gets a callout, or Checks lists steps nobody needs.
 
