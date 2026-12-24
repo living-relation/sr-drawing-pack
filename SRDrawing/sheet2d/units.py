@@ -14,7 +14,7 @@ import re
 MM_PER = {'mm': 1.0, 'cm': 10.0, 'm': 1000.0, 'in': 25.4, 'ft': 304.8}
 DRAWING_UNITS = ('mm', 'in')
 # Decimals shown when a dimension sets none (handbuilt-cad DRAWING-RULES 50a: "decimal places follow the fit, not the
-# machine"). In mm 1 (17.0, 31.4), sheet metal 2 (ADR-276); in inches 2, sheet metal 3 (ADR-221, ADR-279). A hole with
+# machine"). In mm 1 (17.0, 31.4), sheet metal 2 (ADR-281); in inches 2, sheet metal 3 (ADR-221, ADR-279). A hole with
 # a tolerance of its own gets one more (`tight`). Plain 'mm' or 'in' text, with no drawing: at most 2 with zeros dropped, or 3.
 # An alternate value: 1 in mm, 3 in inches.
 INCH_DECIMALS = 3
@@ -64,7 +64,7 @@ class Shown(str):
 def shown_units(props):
     """The units to print a drawing's sizes in: pass it wherever `num` and `primary_decimals` take units. An inch part,
     assembly or weldment drawing prints INCH_PLACES places; a sheet metal part keeps three. A metric drawing always prints
-    MM_PLACES, sheet metal METAL_MM_PLACES, so sizes alike take one row of the block (handbuilt-cad DRAWING-RULES 50a, ADR-276)."""
+    MM_PLACES, sheet metal METAL_MM_PLACES, so sizes alike take one row of the block (handbuilt-cad DRAWING-RULES 50a, ADR-281)."""
     props = props or {}
     units = props.get('units') or 'mm'
     if units_of(units) != 'in':

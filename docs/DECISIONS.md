@@ -4942,18 +4942,6 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_unfold.py`, `tests/test_sheet_metal.py`.
 - Reopen if: a shop needs press-in parts of another maker often.
 
-## ADR-276: Metric drawings print one decimal, two for tight holes (2026-12-24, Claude Code; the owner's pick in handbuilt-cad's project, its rule 50a, template e94285de6306, PR 215; changes ADR-158, ADR-221, ADR-273)
-- Context: with zeros dropped, two sides of one slot read 17.0 and 31.39. The first took the X.X tolerance row and the second the X.XX row, only because one is a round number.
-- Decision:
-  - A metric part, assembly or weldment drawing prints 1 place on every size, zeros kept: 17.0 and 31.4. Metric sheet metal stays at 2.
-  - A tight hole prints 2 in mm and 3 in inches: its size, and its place in the ordinates and hole tables. A hole is tight when its callout has a tolerance of its own.
-  - A size with a tolerance of its own gets at least the decimals that tolerance needs (31.39 ±0.05). A dimension's own decimals still win.
-  - Weld sizes and root gaps print as the engineer typed them. Inch weldments: ADR-279.
-  - It counts for every drawing the next time it is drawn, as ADR-221 did for inches. What is in the vault does not change.
-- Rejected: a separate list of tight holes to keep (the tolerance on the callout already says it).
-- Tests: `tests/test_part_dimensions.py`, `tests/test_dimension_text.py`, `tests/test_dimension_fits.py`.
-- Reopen if: a tight hole needs its decimals without a tolerance on its callout.
-
 ## ADR-277: A corner the line tracing cut off by a pixel is drawn sharp (2026-12-24, Claude Code; extends ADR-122)
 - Context: in work Fusion a 125.00 edge dimensioned by hand printed 124.99. The tracing had joined two edges with a 0.017 mm slanted piece, so the long edge began
   0.014 mm late. Every bent part tried here had such corners.
@@ -4978,3 +4966,22 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   A stock size keeps 3 too (.083 wall): it names what to buy. Metric weldments stay at 1.
 - Tests: `tests/test_weldment.py`, `tests/test_part_dimensions.py`.
 - Reopen if: a weld shop asks for tighter sizes.
+
+## ADR-280: Countersinks of 100 to 120 degrees are called out (2026-12-24, Claude Code; extends ADR-221; handbuilt-cad's drawing code has the same limit and was told)
+- Context: a hole with a 100 degree countersink printed only its drilled size, and Checks said nothing. A cone counted as a countersink only under 100 degrees, and
+  this one measured a rounding step over it. 100 degrees is common for flush rivets and aircraft screws.
+- Decision: a cone at a hole's entry of up to 120 degrees is a countersink.
+- Tests: `tests/test_true_sizes.py`.
+- Reopen if: a cone that is no countersink gets a callout.
+
+## ADR-281: Metric drawings print one decimal, two for tight holes (2026-12-24, Claude Code; the owner's pick in handbuilt-cad's project, its rule 50a, template e94285de6306, PR 215; changes ADR-158, ADR-221, ADR-273)
+- Context: with zeros dropped, two sides of one slot read 17.0 and 31.39. The first took the X.X tolerance row and the second the X.XX row, only because one is a round number.
+- Decision:
+  - A metric part, assembly or weldment drawing prints 1 place on every size, zeros kept: 17.0 and 31.4. Metric sheet metal stays at 2.
+  - A tight hole prints 2 in mm and 3 in inches: its size, and its place in the ordinates and hole tables. A hole is tight when its callout has a tolerance of its own.
+  - A size with a tolerance of its own gets at least the decimals that tolerance needs (31.39 ±0.05). A dimension's own decimals still win.
+  - Weld sizes and root gaps print as the engineer typed them. Inch weldments: ADR-279.
+  - It counts for every drawing the next time it is drawn, as ADR-221 did for inches. What is in the vault does not change.
+- Rejected: a separate list of tight holes to keep (the tolerance on the callout already says it).
+- Tests: `tests/test_part_dimensions.py`, `tests/test_dimension_text.py`, `tests/test_dimension_fits.py`.
+- Reopen if: a tight hole needs its decimals without a tolerance on its callout.

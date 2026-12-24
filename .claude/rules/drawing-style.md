@@ -83,7 +83,7 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
   tolerance. Each dimension shows the default decimals or more or fewer, as the user sets it; hole tables per row or
   per table (ADR-038).
 - Metric drawings print 1 place on every size (`17.0`, `31.4`), metric sheet metal 2, zeros kept. Inch drawings print 2, sheet metal 3; on an inch weldment a weld size, a root gap and a stock size keep 3. A hole with a
-  tolerance of its own prints 2 in mm and 3 in inches, size and location. A dimension's own decimals win (ADR-221, ADR-276).
+  tolerance of its own prints 2 in mm and 3 in inches, size and location. A dimension's own decimals win (ADR-221, ADR-281).
 - An assembly's BOM sits on top of the title block as a parts list (header at the bottom, item 1 above it, growing up) and
   stops 25 mm under the rev log; the views keep clear of it (ADR-221).
 - An exploded view has no `EXPLODED VIEW` caption; only a name the engineer typed prints. A long MATERIAL breaks onto two

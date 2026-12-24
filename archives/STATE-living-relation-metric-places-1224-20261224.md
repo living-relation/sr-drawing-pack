@@ -1,20 +1,20 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools
 Branch: living-relation/metric-places-1224
-Last_Verified_SHA: c648687
+Last_Verified_SHA: 45aadc3
 Updated: 2026-12-24 -- Claude Code
 
 ## Current Goal
-- Objective: metric drawings print one decimal, tight holes two, inch weldments two, as handbuilt-cad 3b0a8a47d6aa (ADR-276, ADR-279).
-- Spec_Ref: docs/DECISIONS.md ADR-276
+- Objective: metric drawings print one decimal, tight holes two, inch weldments two, as handbuilt-cad 3b0a8a47d6aa (ADR-281, ADR-279, ADR-280).
+- Spec_Ref: docs/DECISIONS.md ADR-281
 
 ## Active Blocker
 - Status: NONE
 - Detail: none
 
 ## Next Single Step
-- [NEXT] Merge into the integration branch after release PR 352 is in main; then a look in work Fusion.
+- [NEXT] Merge into the integration branch; then one look in work Fusion at the whole batch.
 
 ## Pointers
 - Backlog: BACKLOG.md
-- Latest_ADR: ADR-279
+- Latest_ADR: ADR-280

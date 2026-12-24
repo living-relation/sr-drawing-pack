@@ -6,7 +6,7 @@ Port of handbuilt-cad `drawing/feat.py` `analyze` and the text rules of `drawing
 - A hole is a set of coaxial, inward-facing (concave) full cylinders and cones on an X, Y or Z axis.
 - Through when both ends open to the outside (a probe just past each end is outside the solid), else blind.
 - The smallest bore is the hole; a larger bore at the entry is a counterbore, one at the far end a far-side
-  counterbore; a cone under 50 deg half-angle at the entry is a countersink.
+  counterbore; a cone at the entry of up to 120 deg (SINK_DEG a side) is a countersink.
 - Through holes are THRU with no depth; blind holes give the depth from the entry face. Threads are never guessed:
   a plain hole prints its drilled size (rule 21a: never invent a thread or a depth).
 """
@@ -18,6 +18,8 @@ COAXIAL_MM = 0.1  # bores this close are one hole (handbuilt-cad uses 0.01; the 
 # Which end of each axis the drawing's view of it looks from: top from +Z, right from +X, front from -Y.
 VIEWER_HI = {'X': True, 'Y': False, 'Z': True}
 AXES = {'X': (1.0, 0.0, 0.0), 'Y': (0.0, 1.0, 0.0), 'Z': (0.0, 0.0, 1.0)}
+
+SINK_DEG = 60.5         # a side: countersinks are 60, 82, 90, 100, 110 or 120 degrees (ADR-280)
 
 
 def _axname(d):
@@ -274,7 +276,7 @@ def callout(h):
             fcb = (2 * k, b - a)
     for a, b, half in h['cones']:
         at_entry = abs((b if entry_hi else a) - entry) < 0.05
-        if at_entry and math.degrees(half) < 50 and (b - a) > 0.3:
+        if at_entry and math.degrees(half) < SINK_DEG and (b - a) > 0.3:
             rr = r0 if not cb else cb[0] / 2
             csk = (2 * (rr + (b - a) * math.tan(half)), 2 * math.degrees(half))
     extra = []

@@ -108,7 +108,7 @@ def test_callouts_print_the_drawings_units():
 
 
 def test_metric_sizes_print_one_place_and_a_hole_with_its_own_tolerance_two():
-    """handbuilt-cad DRAWING-RULES 50a (template e94285de6306, ADR-276)."""
+    """handbuilt-cad DRAWING-RULES 50a (template e94285de6306, ADR-281)."""
     holes = [dict(h, center=[h['center'][0] + .04, h['center'][1] + .06, h['center'][2]]) for h in HOLES]
     doc = _drawing('places', holes=holes, step_x=31.39)
     got = _ords(doc)
