@@ -10,6 +10,7 @@ Annotations are found again on the new lines (sheet2d.anchors.reattach): kept wh
 moved with it where it did, and flagged lost (with a drawing check) where it is gone.
 """
 import json
+import math
 
 from . import anchors as A
 
@@ -106,6 +107,8 @@ def update_views(doc, step, workers=None, features=None):
             report[k].extend(got[k])
     A.reanchor(doc)
     report['notes'] = refresh_hole_notes(doc, step, features)
+    lost = {el.get('id') for el, _sheet, _keys in A.lost_annotations(doc)}
+    report['lost'] = [i for i in report['lost'] if i in lost]       # a slanted hole's callout found its oval again
     from . import partdims
     if any(sheet.get('id') == partdims.SHEET for sheet in doc.sheets):      # ADR-160: new holes and distances
         if features is None:
@@ -126,7 +129,7 @@ def refresh_hole_notes(doc, step, features=None):
     """Smart hole callouts read the changed model again: size, depth, counterbore, thread and the count of
     matching holes come from the new holes. A callout whose hole is no longer a hole there is flagged lost.
     Returns the ids whose note changed."""
-    from .features import holes_in_view, match_hole
+    from .features import match_hole, view_holes
     if features is None:
         from vieweng.features3d import model_features
         features = model_features(step)
@@ -139,17 +142,21 @@ def refresh_hole_notes(doc, step, features=None):
     for sheet in doc.sheets:
         for el in sheet.get('elements') or []:
             a = (el.get('anchors') or {}).get('a')
-            if el.get('type') != 'hole' or not el.get('feature') or not a or a.get('lost'):
+            if el.get('type') != 'hole' or not el.get('feature') or not a or (a.get('lost') and not el['feature'].get('slanted')):
                 continue
             hit = views.get((el.get('bind') or {}).get('view'))
             place = A.view_place(doc, hit[0], hit[1]) if hit else None
             if place is None:
                 continue
-            hole, count = match_hole(holes_in_view(features, A.view_basis(place)), a['u'], a['v'], a.get('r') or 0)
+            seen = view_holes(features, A.view_basis(place), place['geom'])
+            hole, count = match_hole(seen, a['u'], a['v'], a.get('r') or 0)
+            if hole is None and el['feature'].get('slanted'):
+                hole, count = _slanted_again(seen, el, place)
             if hole is None:
                 a['lost'] = True
                 changed.append(el.get('id'))
                 continue
+            el['anchors']['a'].pop('lost', None)
             rec = json.loads(json.dumps({k: hole['rec'][k] for k in hole['rec'] if k != 'dir'}))
             old = json.loads(json.dumps(el['feature']))
             same = all(rec.get(k) == old.get(k) for k in set(rec) | set(old) if k != 'center')
@@ -157,6 +164,20 @@ def refresh_hole_notes(doc, step, features=None):
                 el['feature'], el['count'], el['dia'] = rec, int(count), round(rec['dia'], 4)
                 changed.append(el.get('id'))
     return changed
+
+
+def _slanted_again(seen, el, place):
+    """(hole, count) of a slanted hole whose oval moved or is drawn as short lines, which the anchors cannot follow: the nearest one
+    that prints the same words, within a quarter of the view. Its anchor goes there."""
+    from .features import hole_note
+    a, key = el['anchors']['a'], tuple(hole_note(el['feature']))
+    same = [h for h in seen if h.get('hit') and h['key'] == key]
+    hole = min(same, key=lambda h: math.dist((h['u'], h['v']), (a['u'], a['v'])), default=None)
+    if hole is None or math.dist((hole['u'], hole['v']), (a['u'], a['v'])) > A.SEARCH_FRAC * A.snap_index(place['geom']).size:
+        return None, 0
+    el['anchors']['a'] = dict(A.round_anchor(hole['hit']), rim=True)
+    A._write(el, place, place)
+    return hole, len(same)
 
 
 def _refit(doc, vids):
