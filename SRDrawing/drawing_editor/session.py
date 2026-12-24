@@ -22,7 +22,6 @@ from . import agent, arrange, docio, explode_panel, exports, first_explode, link
 from .freeplace import free_centre
 
 UNDO_DEPTH = 50
-FROM_MODEL = 'drawn from'       # in geom_undo beside the lines: the model they were drawn from
 # A view made with no frame yet (a new projected view) is projected for this frame size, sheet mm.
 NEW_VIEW_FRAME = {'w': 120.0, 'h': 90.0}
 # A new split BOM piece hangs under the rev table, right of the top view.
@@ -137,7 +136,8 @@ class Session(object):
         before, was = self.doc, self.sheet_id
         self.doc = doc
         for key, geom in (lines or {}).items():
-            self.put_back(key, geom)
+            if geom is not None:
+                register_view_geometry(key, geom)
         self.dirty = True
         doc = copy.deepcopy(doc)
         for sheet in doc['sheets']:                 # from before its lines came in: they are here now
@@ -154,18 +154,6 @@ class Session(object):
                 links.find_view(self.doc, self.selected_view)
         except ValueError:
             self.selected_view = None
-
-    def put_back(self, key, kept):
-        """One entry of `geom_undo`: a view's lines, or which model the views were drawn from (`FROM_MODEL`), so the model's change
-        is said again when Update views is undone."""
-        if key == FROM_MODEL:
-            self.source = kept
-        elif kept is not None:
-            register_view_geometry(key, kept)
-
-    def _now(self, keys):
-        """What `put_back` needs to come back to this moment."""
-        return {k: self.source if k == FROM_MODEL else view_geometry(k) for k in keys or {}} or None
 
     def can_undo(self):
         return bool(self.undo_stack)
@@ -373,7 +361,7 @@ class Session(object):
                     continue
                 key = el.get('geom')
                 geom = view_geometry(key)
-                if geom is None or el.get('kind') in ('detail', 'section', 'exploded') or el.get('slant'):
+                if geom is None or el.get('kind') in ('detail', 'section', 'exploded'):
                     continue  # a section is made from its cut, an exploded view from its plan (_sync_sections)
                 want = display_of(el)
                 have = display_of(geom)
@@ -614,7 +602,7 @@ class Session(object):
 
     def _rescaled(self, doc, result):
         """After a scale change: details are drawn again at their new scale (ADR-165)."""
-        if any(el.get('kind') == 'detail' or el.get('slant') for s in doc.get('sheets') or [] for el in links.views(s)):
+        if any(el.get('kind') == 'detail' for s in doc.get('sheets') or [] for el in links.views(s)):
             doc = _reanchored(doc)          # their circles on the parent first
             self._sync_sections(doc)
         return doc, result
@@ -1044,7 +1032,7 @@ class Session(object):
             if not self.undo_stack:
                 return {'undone': False}
             lines = self.geom_undo.pop() or {}
-            self.redo_stack.append((self.doc, self._now(lines)))
+            self.redo_stack.append((self.doc, {k: view_geometry(k) for k in lines} or None))
             self._go_to(self.undo_stack.pop(), lines)
             return {'undone': True}
         if name == 'redo':
@@ -1052,7 +1040,7 @@ class Session(object):
                 return {'redone': False}
             doc, lines = self.redo_stack.pop()
             self.undo_stack.append(self.doc)
-            self.geom_undo.append(self._now(lines))
+            self.geom_undo.append({k: view_geometry(k) for k in lines or {}} or None)
             self._go_to(doc, lines)
             return {'redone': True}
         if name == 'save':
@@ -1677,7 +1665,7 @@ class Session(object):
             out = execute(doc, 'update_views', {'step': self.step, 'features': self.model_features(wait=True)})
             return out['document'], out['result']
         result = self._edit(change)
-        self.geom_undo[-1] = dict(old, **{FROM_MODEL: self.source})
+        self.geom_undo[-1] = old
         self._drawn_from_model(result)
         return result
 
@@ -1687,7 +1675,7 @@ class Session(object):
         for key, geom in lines.items():
             register_view_geometry(key, geom)
         self._edit(lambda _doc: (doc, result))
-        self.geom_undo[-1] = dict(old, **{FROM_MODEL: self.source})
+        self.geom_undo[-1] = old
         self._drawn_from_model(result)
 
     def _drawn_from_model(self, result):
