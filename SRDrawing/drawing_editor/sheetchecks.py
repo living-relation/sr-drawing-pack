@@ -34,7 +34,7 @@ def _name(doc, sheet, el):
         return 'Dimension %s' % _short(dimension_text(doc, sheet, el))
     if kind == 'hole':
         from sheet2d.annotate import hole_callout_lines
-        return 'Hole callout %s' % _short(hole_callout_lines(el, doc.hole_tol, doc.properties)[0])
+        return 'Hole callout %s' % _short(hole_callout_lines(el, doc.properties)[0])
     if kind == 'balloon':
         return 'Balloon %s' % (item_of(doc, el.get('bom_key')) or '')
     if kind == 'text_note':

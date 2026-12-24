@@ -63,9 +63,9 @@ def test_the_flat_pattern_prints_the_makers_hole_and_the_table(units, says):
 def test_the_formed_part_gives_that_hole_the_same_size():
     props = _drawing()['properties']
     plain = {'dia': 5.41, 'through': True}
-    assert hole_callout_lines({'feature': plain, 'count': 4}, None, props) == ['4X \u2300.213 +.003/-.000 THRU, H1']
-    assert 'H1' not in hole_callout_lines({'feature': dict(plain, csk=(8, 90)), 'count': 1}, None, props)[0]
-    assert 'H1' not in hole_callout_lines({'feature': plain, 'tol': {'kind': 'pm', 'value': .01}}, None, props)[0]
+    assert hole_callout_lines({'feature': plain, 'count': 4}, props) == ['4X \u2300.213 +.003/-.000 THRU, H1']
+    assert 'H1' not in hole_callout_lines({'feature': dict(plain, csk=(8, 90)), 'count': 1}, props)[0]
+    assert 'H1' not in hole_callout_lines({'feature': plain, 'tol': {'kind': 'pm', 'value': .01}}, props)[0]
     assert 'CLINCH HARDWARE (H1)' in ' '.join(SM.part_notes(props))
 
 

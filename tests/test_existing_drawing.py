@@ -159,7 +159,7 @@ def test_a_hole_tapped_since_asks_for_new_views_although_the_geometry_is_the_sam
     with open(path, encoding='utf-8') as f:
         read = json.load(f)
     read['tapped'] = {'holes': [{'a': [0.24774, 1.0, 2.0], 'b': [0.24774, 1.0, 8.0], 'dia': 5.0, 'major': 6.0,
-                                 'designation': 'M6x1', 'class': '6H', 'length': None, 'drill': 5.0}]}
+                                 'designation': 'M6x1', 'class': '6H', 'length': None}]}
     with open(path, 'w', encoding='utf-8') as f:
         json.dump(read, f)
     ses = _editor(second, work2)
