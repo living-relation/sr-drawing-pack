@@ -187,7 +187,8 @@ def follow_model(doc, step, features, workers=None):
             spec = el['slant']
             basis, holes = next(((b, hs) for b, hs in now if _dot(b[0], spec['toward']) > 1 - 1e-4), (None, []))
             words_ = {tuple(k) for k in spec['keys']}
-            if not holes and spec.get('shared'):
+            moved = not holes and spec.get('shared')
+            if moved:
                 flat = on_flat(features) if spec.get('flat') else ()
                 basis, groups = next(((b, g) for b, g, ways in _shared(directions(features, flat))
                                       if len(ways) > 1 and words_ & {g_[0]['key'] for g_, _n in g}), (None, []))
@@ -205,6 +206,12 @@ def follow_model(doc, step, features, workers=None):
                 continue
             s = _scale(doc, el)
             center, r = _circle(near, s)
+            if moved:           # another hole of the part: its arrow finds its place again, on a view that shows that hole
+                from .partdims import blocked
+                spec.update(toward=list(basis[0]), up=list(basis[2]))
+                el['look'] = None
+                taken, _light, bounds = blocked(doc, sheet)
+                _aim(doc, sheet, el, taken, bounds, near)
             spec.update(toward=list(basis[0]), up=list(basis[2]), center=center, r=r, at=min((h['mouth'] for h in near), key=lambda m: math.dist(m, spec['at'])),
                         keys=[list(k) for k in dict.fromkeys(h['key'] for h in near)])
             mid = (float(el['x']) + float(el['w']) / 2, float(el['y']) + float(el['h']) / 2)
@@ -347,17 +354,17 @@ def _aim(doc, sheet, el, taken, bounds, holes):
     for _lean, place, basis in rows:
         for at in dict.fromkeys(tuple(h['mouth']) for h in holes):
             el['slant']['at'] = list(at)
-            for k in range(1, 30):
+            for k in range(2, 88):
                 for shaft in (10.0, 7.0, 5.0):
-                    look = {'view': place['view'], 'gap': 1.5 * k, 'shaft': shaft}
+                    look = {'view': place['view'], 'gap': 0.5 * k, 'shaft': shaft}
                     _tip, _tail, spot = _arrow_at(place, basis, el['slant'], look['gap'], shaft)
                     if best and look['gap'] >= best[0] or not (bounds[0] + 3 < spot[0] < bounds[2] - 3 and bounds[1] + 3 < spot[1] < bounds[3] - 3):
                         continue
                     el['look'] = look
                     letter, *line = arrow_boxes(doc, el)
-                    cost = look['gap'] + (10.0 - shaft) / 3.0 + 60 * (hits(letter, taken + lines) > 0) + 3 * (hits(letter, boxes) > 0) \
+                    cost = look['gap'] + (10.0 - shaft) / 3.0 + 60 * (hits(letter, taken + lines) > 0) + 15 * (hits(letter, boxes) > 0) \
                         + 8 * sum(hits(b, taken + lines) > 0 for b in line[:4]) + sum(hits(b, taken) > 0 for b in line[4:]) \
-                        + 20 * (_dot(el['slant']['toward'], basis[0]) < -1e-3)      # the hole is on the far side of that view
+                        + 8 * (_dot(el['slant']['toward'], basis[0]) < -1e-3)      # the hole is on the far side of that view
                     if best is None or cost < best[0]:
                         best = (cost, look, list(at))
     el['look'] = best[1] if best else None

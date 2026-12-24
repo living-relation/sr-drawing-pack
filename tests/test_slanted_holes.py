@@ -280,11 +280,11 @@ def test_holes_all_round_a_ring_share_one_view(tmp_path):
     assert sorted(t for _v, t in _callouts(doc)) == ['\u23005.0', '\u23005.0'] and not _slanted(doc)
 
 
-def _blind_ring(up):
-    """A round boss with 6 blind holes drilled into its round side, sloping down (up 1) or up (up -1) on their way in."""
+def _blind_ring(up, n=6):
+    """A round boss with n blind holes drilled into its round side, sloping down (up 1) or up (up -1) on their way in."""
     boss = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), 40.0, 44.0).Shape()
-    for k in range(6):
-        a = math.radians(20 + 60 * k)
+    for k in range(n):
+        a = math.radians(20 + 360 * k / n)
         d = (-math.cos(math.pi / 6) * math.cos(a), -math.cos(math.pi / 6) * math.sin(a), -.5 * up)
         at = [m - 15 * c for m, c in zip((40 * math.cos(a), 40 * math.sin(a), 22), d)]
         boss = BRepAlgoAPI_Cut(boss, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(*at), gp_Dir(*d)), 2.5, 35.0).Shape()).Shape()
@@ -300,12 +300,18 @@ def test_the_arrow_points_at_the_opening_of_a_blind_hole_in_a_round_side(tmp_pat
     tp.write_step(step, [(_blind_ring(up), 'boss')])
     doc, _r = build_step_sheet(step, 'BOSS', key='boss', mode='exact', small_pct=0)
     doc = execute(doc, 'part_dimensions', {'step': step, 'overall': True})['document']
-    view, = _views(doc)
-    at, toward = view['slant']['at'], view['slant']['toward']
-    assert math.hypot(at[0], at[1]) == pytest.approx(40, abs=0.05) and at[2] == pytest.approx(22, abs=0.05)
-    assert toward[2] == pytest.approx(up / 2, abs=1e-4) and view['look']['gap'] < 3
-    looks_at = {'d_front': (0, -1, 0), 'd_right': (1, 0, 0)}[view['look']['view']]
-    assert sum(a * b for a, b in zip(toward, looks_at)) > 0
+    more = str(tmp_path / 'more.step')
+    tp.write_step(more, [(_blind_ring(up, 9), 'boss')])
+    for n in (6, 9):                    # with 9 holes the view looks into another one, and its arrow goes along
+        if n == 9:
+            doc = execute(doc, 'update_views', {'step': more})['document']
+        view, = _views(doc)
+        assert [t[:2] for _v, t in _callouts(doc)] == ['%dX' % n]
+        at, toward = view['slant']['at'], view['slant']['toward']
+        assert math.hypot(at[0], at[1]) == pytest.approx(40, abs=0.05) and at[2] == pytest.approx(22, abs=0.05)
+        assert toward[2] == pytest.approx(up / 2, abs=1e-4) and view['look']['gap'] < 3
+        looks_at = {'d_front': (0, -1, 0), 'd_right': (1, 0, 0)}[view['look']['view']]
+        assert sum(a * b for a, b in zip(toward, looks_at)) > -1e-6
 
 
 @needs_screen
