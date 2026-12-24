@@ -5081,7 +5081,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_facing_holes.py`.
 - Reopen if: handbuilt-cad changes rule 21a, or a real part has a cone narrower than a drill point at the bottom of a hole.
 
-## ADR-293: A size prints as it was modeled, with the decimals typed in Fusion (2026-12-24, Daniel in words; changes ADR-034, ADR-135, ADR-146, ADR-158, ADR-172, ADR-190, ADR-221, ADR-273, ADR-281, ADR-282)
+## ADR-295: A size prints as it was modeled, with the decimals typed in Fusion (2026-12-24, Daniel in words; changes ADR-034, ADR-135, ADR-146, ADR-158, ADR-172, ADR-190, ADR-221, ADR-273, ADR-281, ADR-282)
 - Context, the owner's words: "Everything should come from the model if it's not in the model don't draw it don't annotate it don't guess." Tolerances are on the title block; only the engineer gives a
   feature its own. The engineer types the decimals in Fusion, so the drawing has to show those.
 - Decision:

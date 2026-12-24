@@ -25,7 +25,7 @@ DIA = '⌀'           # ⌀
 
 
 def num(value_mm, units, decimals=None, kind=None):
-    """A length printed in the drawing's units with the decimals the model gives it (ADR-293), else the drawing's places, zeros kept
+    """A length printed in the drawing's units with the decimals the model gives it (ADR-295), else the drawing's places, zeros kept
     (units.shown_units, ADR-281). kind 'dia': a diameter. A plain 'in' prints 3; a plain 'mm' at most `decimals` (2) with
     trailing zeros dropped but never fewer than one (50.0; ADR-158)."""
     v, own = from_mm(value_mm, units), model_decimals(value_mm, units, kind, decimals)
@@ -45,7 +45,7 @@ def num(value_mm, units, decimals=None, kind=None):
 
 def cut_thread(th, units):
     """A cut thread the model gives no name or class for: what it measures, never a guessed standard size, pitch or class
-    (ADR-293). 'THREAD \u23006.0 X 1 PITCH'; in inches 'THREAD \u2300.25, 20 TPI'."""
+    (ADR-295). 'THREAD \u23006.0 X 1 PITCH'; in inches 'THREAD \u2300.25, 20 TPI'."""
     major = round(th['major'], 1) if units_of(units) == 'mm' else th['major']
     text, pitch = 'THREAD %s%s' % (DIA, places_text(from_mm(major, units), 1 if units_of(units) == 'mm' else 2).lstrip('0')), th.get('pitch')
     if not pitch or pitch <= 0:
@@ -55,7 +55,7 @@ def cut_thread(th, units):
 
 def hole_note(rec, units='mm', count=1, own=None, props=None, parts=None):
     """The lines of a hole callout for one hole record (vieweng.features3d), ISO style. own: the callout, or the `own` entry, with
-    the tolerances the engineer typed on its numbers (ownsize, ADR-293). parts: a list that gets (id, name, is an angle) of
+    the tolerances the engineer typed on its numbers (ownsize, ADR-295). parts: a list that gets (id, name, is an angle) of
     every number printed."""
     from .ownsize import angled, phrased, sized
     lead = '%dX ' % count if count > 1 else ''
@@ -79,7 +79,7 @@ def hole_note(rec, units='mm', count=1, own=None, props=None, parts=None):
         through = th.get('through') or not name and rec.get('through')
         lines.append('%s%s %s%s' % (lead, phrased(own, 'thread', text), deep('thread_depth', 'Thread depth', th.get('length'), through),
                                     ' FAR SIDE' if name and th.get('far') else ''))
-        # a bore deeper than its thread: its own size and depth as modeled, never a drill from a table (ADR-293). Fusion works a tapped
+        # a bore deeper than its thread: its own size and depth as modeled, never a drill from a table (ADR-295). Fusion works a tapped
         # bore out from the thread (M6x1: 5.035), so nobody typed it and it prints with the normal places
         deeper = not through if rec.get('through') else (rec.get('depth') or 0.0) > (th.get('length') or 0.0) + 0.05
         if deeper and (name or not rec.get('through')):

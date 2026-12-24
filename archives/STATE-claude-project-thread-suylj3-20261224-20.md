@@ -2,11 +2,11 @@
 Repo: sr-tools
 Branch: claude/project-thread-suylj3
 Last_Verified_SHA: 42e7e4a
-Updated: 2026-12-24 -- Claude Code: sizes print the decimals typed in Fusion, and SR Drawing adds no tolerance or decimal of its own (ADR-293)
+Updated: 2026-12-24 -- Claude Code: sizes print the decimals typed in Fusion, and SR Drawing adds no tolerance or decimal of its own (ADR-295)
 
 ## Current Goal
 - Objective: a drawing shows what is in the model; the engineer adds the rest.
-- Spec_Ref: docs/DECISIONS.md ADR-293
+- Spec_Ref: docs/DECISIONS.md ADR-295
 
 ## Active Blocker
 - Status: NONE
@@ -18,4 +18,4 @@ Updated: 2026-12-24 -- Claude Code: sizes print the decimals typed in Fusion, an
 ## Pointers
 - Branch_States: none
 - Backlog: BACKLOG.md
-- Latest_ADR: ADR-293
+- Latest_ADR: ADR-295

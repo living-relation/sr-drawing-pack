@@ -16,7 +16,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 MM_PER = {'mm': 1.0, 'cm': 10.0, 'm': 1000.0, 'in': 25.4, 'ft': 304.8}
 DRAWING_UNITS = ('mm', 'in')
-# Decimals of a printed size (handbuilt-cad DRAWING-RULES 50a, ADR-293): the ones the engineer typed in Fusion; with no typed number the
+# Decimals of a printed size (handbuilt-cad DRAWING-RULES 50a, ADR-295): the ones the engineer typed in Fusion; with no typed number the
 # model's own when it is an exact one (`exact_places`); else the normal 1 in mm and 2 in inches (ADR-281, ADR-282), never fewer. The
 # drawing adds none of its own; a bend's allowance and deduction, worked out here, print one more (`tight`). Plain 'mm' or 'in' text,
 # with no drawing: at most 2 with zeros dropped, or 3. An alternate value: 1 in mm, 3 in inches.
@@ -62,7 +62,7 @@ class Shown(str):
     places = INCH_DECIMALS
     mm_places = None
     least = None            # the fewest places a typed or exact number prints with; None: neither is looked up
-    typed = ()              # [[size mm, unit, decimals, kind]] the engineer typed in Fusion (ADR-293)
+    typed = ()              # [[size mm, unit, decimals, kind]] the engineer typed in Fusion (ADR-295)
     _index = None
 
     def typed_places(self, value_mm, kind=None):
@@ -112,7 +112,7 @@ def exact_places(value_mm, units):
 
 def shown_units(props):
     """The units to print a drawing's sizes in: pass it wherever `num` and `primary_decimals` take units. An inch drawing
-    prints INCH_PLACES, a metric one MM_PLACES, and a size typed or exact in the model its own (ADR-293). A sheet metal drawing issued
+    prints INCH_PLACES, a metric one MM_PLACES, and a size typed or exact in the model its own (ADR-295). A sheet metal drawing issued
     before ADR-273 keeps its look until it is changed."""
     props = props or {}
     units = props.get('units') or 'mm'
@@ -136,7 +136,7 @@ _WATCH = threading.local()
 
 @contextmanager
 def watch_sizes():
-    """The sizes printed with no tolerance of their own while a sheet is drawn: a set of their texts, for Checks (ADR-293)."""
+    """The sizes printed with no tolerance of their own while a sheet is drawn: a set of their texts, for Checks (ADR-295)."""
     before, _WATCH.seen = getattr(_WATCH, 'seen', None), set()
     try:
         yield _WATCH.seen
@@ -158,7 +158,7 @@ def tight(units):
 
 
 def model_decimals(value_mm, units, kind=None, decimals=None):
-    """The decimals the model gives a size (ADR-293): the ones typed in Fusion, else those of its exact number, else None. Never fewer
+    """The decimals the model gives a size (ADR-295): the ones typed in Fusion, else those of its exact number, else None. Never fewer
     than the drawing's normal ones: a plain 10 would take the whole-number row of the tolerance block. Two features typed the one size
     with different decimals: the fewest, or the engineer's own `decimals` between them."""
     least = getattr(units, 'least', None)

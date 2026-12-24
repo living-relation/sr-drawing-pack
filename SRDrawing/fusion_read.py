@@ -523,7 +523,7 @@ def tapped_holes(design):
 
 
 def typed_sizes(design):
-    """The sizes typed in a part's model with their decimals (ADR-293), read by SR Export's own code. An assembly has none."""
+    """The sizes typed in a part's model with their decimals (ADR-295), read by SR Export's own code. An assembly has none."""
     root = design.rootComponent
     comps = {c.id: c for c in [root] + [occ.component for occ in _items(root.allOccurrences)]}
     if sum(1 for c in comps.values() if c.bRepBodies.count) > 1:

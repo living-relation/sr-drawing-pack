@@ -187,7 +187,7 @@ def build_drawing(out_dir, wait=None):
             mark_open(doc['properties'], holes())       # which end a thread starts from, and what stands in front (ADR-245)
     if part and occurrences.get('typed_sizes'):
         from sheet2d.units import typed_rows
-        doc.setdefault('properties', {})['typed_sizes'] = typed_rows(occurrences['typed_sizes'])     # ADR-293
+        doc.setdefault('properties', {})['typed_sizes'] = typed_rows(occurrences['typed_sizes'])     # ADR-295
     # The whole top row is the company: logo picture or plain text, no project box (Daniel 2026-12-15).
     if number:
         doc = execute(doc, 'set_title', {'field': 'pn', 'value': number})['document']

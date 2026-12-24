@@ -1,4 +1,4 @@
-"""The engineer's own tolerance and words on a size (ADR-293). Every size on a drawing takes them; none has any until the engineer
+"""The engineer's own tolerance and words on a size (ADR-295). Every size on a drawing takes them; none has any until the engineer
 types it, and the number itself always comes from the model.
 
 A dimension or a hole callout is an item of its own and keeps them on itself: `tol` for its size, `tols` {part: tolerance} for

@@ -108,7 +108,7 @@ def test_callouts_print_the_drawings_units():
 
 
 def test_a_tolerance_never_lengthens_the_size_it_stands_beside():
-    """Until ADR-293 a hole with its own tolerance printed one more place, and so did its locations."""
+    """Until ADR-295 a hole with its own tolerance printed one more place, and so did its locations."""
     holes = [dict(h, center=[h['center'][0] + .04004, h['center'][1] + .06004, h['center'][2]]) for h in HOLES]
     doc = _drawing('places', holes=holes, step_x=31.39157)
     got = _ords(doc)
@@ -535,7 +535,7 @@ def test_a_size_is_rounded_once_and_a_half_goes_up():
     # no exact number in the model: the normal places
     assert [num(v, mm) for v in (50.15004, 15.05004, 12.25004, 143.04712)] == ['50.2', '15.1', '12.3', '143.0']
     assert [num(v * 25.4, inch) for v in (6.77504, 1.00503, 6.77404)] == ['6.78', '1.01', '6.77']
-    # an exact one prints whole, a 64th with 4 places and its half going up (ADR-293)
+    # an exact one prints whole, a 64th with 4 places and its half going up (ADR-295)
     assert [num(v, mm) for v in (50.15, 143.047, 10, 22.5)] == ['50.15', '143.047', '10.0', '22.5']
     assert [num(v * 25.4, inch) for v in (6.775, .125, 9 / 32, 1 / 64, 3 / 32, 1)] == ['6.775', '.125', '.2813', '.0156', '.0938', '1.00']
     assert num(6.77499997 * 25.4, inch) == '6.775'                  # a CAD kernel's 6.775

@@ -489,7 +489,7 @@ def bend_radii(props):
 
 
 def bend_note(st):
-    u = st['units']     # the radius as modeled (rule 83, ADR-293)
+    u = st['units']     # the radius as modeled (rule 83, ADR-295)
     angs = sorted({round(b['angle'], 1) for b in st['bends']})
     if mixed_radii(st):
         r = 'INSIDE RADII %s PER MODEL.' % ', '.join('R' + num(x, u) for x in mixed_radii(st))

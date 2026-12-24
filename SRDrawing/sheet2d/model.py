@@ -44,7 +44,7 @@ DRAWING_OPTIONS = ('part_type', 'shop_files', 'from_model', 'not_drawn', 'model_
                    'sheet_metal',                                        # the model's facts and the answers, ADR-158
                    'weldment',                                           # an assembly marked as welded, ADR-161
                    'tapped',                                             # the model's tapped holes, from Fusion, ADR-172
-                   'typed_sizes',                                        # sizes typed in Fusion, with their decimals, ADR-293
+                   'typed_sizes',                                        # sizes typed in Fusion, with their decimals, ADR-295
                    'tapped_open',                                        # where the blind ones open, ADR-235
                    'tapped_behind',                                      # their ends hidden by a hole in line, ADR-245
                    'tilted_holes',                                       # holes along no model axis, ADR-172

@@ -460,7 +460,7 @@ def cmd_set_dimension_units(doc, args):
 
 
 def cmd_set_dimension_tol(doc, args):
-    """The engineer's own tolerance on any size (ADR-146, ADR-293): a dimension, a hole callout, or a size the drawing writes by
+    """The engineer's own tolerance on any size (ADR-146, ADR-295): a dimension, a hole callout, or a size the drawing writes by
     itself (its id from ownsize). part: which of its numbers, when it has more than one ('depth', 'drill', 'cbore0');
     left out, its first. tol null for the general (title block) tolerance, or a tolerance dict (annotate.normalize_tol): pm,
     dev, limits, basic, ref or an ISO 286 fit."""
@@ -527,7 +527,7 @@ def _text_of(doc, sheet, el):
 
 
 def cmd_set_dimension_text(doc, args):
-    """The engineer's own text round any size (ADR-190, ADR-293): before and after the value, and a line below (after it, where
+    """The engineer's own text round any size (ADR-190, ADR-295): before and after the value, and a line below (after it, where
     the size has one line only). Only the fields given change; empty text takes one away. The value always comes from the model."""
     from . import ownsize
     from .annotate import TEXT_FIELDS, TEXT_MAX

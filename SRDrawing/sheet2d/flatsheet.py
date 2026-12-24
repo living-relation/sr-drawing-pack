@@ -504,7 +504,7 @@ def direction_lines(st, doc=None):
 
 def bend_rows(st, el=None, props=None, keys=None):
     """The bend table's rows. The radius is the model's own; the allowance and deduction are worked out from it with one place more
-    (rules 50a, 83, ADR-293). keys: a list that gets [(column, kind, numbers, parts)] of each row's sizes."""
+    (rules 50a, 83, ADR-295). keys: a list that gets [(column, kind, numbers, parts)] of each row's sizes."""
     u, k, t = st['units'], st['k'], st['t_mm']
     out, unknown, ids = [], SM.side_unknown(st), [] if keys is None else keys
     for b in st['bends']:

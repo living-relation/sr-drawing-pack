@@ -1,4 +1,4 @@
-"""Sizes print as the engineer typed them in Fusion (ADR-293): the decimals, from the Fusion read to the sheet and Checks."""
+"""Sizes print as the engineer typed them in Fusion (ADR-295): the decimals, from the Fusion read to the sheet and Checks."""
 import json
 
 import pytest

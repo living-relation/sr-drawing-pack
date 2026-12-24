@@ -198,7 +198,7 @@ redrawing a view carries its notes, and a dimension's value is the model's true 
 | `snap_at` | What a click at `x`, `y` would pick and what it is; changes nothing (the editor's hover). |
 | `move_annotation` | Drag a dimension's or hole callout's text to `x`, `y`. |
 | `set_dimension_units` | A dimension's alternate unit (`mm`, `in` or none) and decimals: `25.30 [.996]`. |
-| `set_dimension_tol` | The engineer's own tolerance on a dimension or on one number of a hole callout (`part`: `size`, `depth`, `cbore0`...; ADR-146, ADR-293). |
+| `set_dimension_tol` | The engineer's own tolerance on a dimension or on one number of a hole callout (`part`: `size`, `depth`, `cbore0`...; ADR-146, ADR-295). |
 | `set_dimension_text` | Own words round a dimension's or hole callout's value: `before`, `after`, `below` (ADR-190). |
 | `set_drawing_units` | The drawing's units from the model's own unit name (Fusion or STEP); unknown is flagged. |
 | `place_center_mark` / `delete_center_mark` | Centre mark on a circle: a small cross inside it (ADR-167). |
@@ -222,11 +222,11 @@ Add `decimals` to set the digits; they also pick the block tier. Plus and minus 
 
 ## Hole callouts
 
-A hole callout prints what the model has: diameter, depth or THRU, counterbore, countersink, and the thread Fusion names. There is no tolerance for all holes at once: a hole follows the title block unless the engineer types a tolerance on it (ADR-293). A thread cut in the model that Fusion gives no name for prints what it measures (`THREAD ⌀6.0 X 1 PITCH`), never a guessed size, pitch or class. The bore under a thread has its own line only when it is deeper than the thread, with its modeled diameter.
+A hole callout prints what the model has: diameter, depth or THRU, counterbore, countersink, and the thread Fusion names. There is no tolerance for all holes at once: a hole follows the title block unless the engineer types a tolerance on it (ADR-295). A thread cut in the model that Fusion gives no name for prints what it measures (`THREAD ⌀6.0 X 1 PITCH`), never a guessed size, pitch or class. The bore under a thread has its own line only when it is deeper than the thread, with its modeled diameter.
 
 ## Decimals of a size
 
-The model gives them (ADR-293, `sheet2d/units.py`): the decimals the engineer typed in Fusion (`properties.typed_sizes`), else those of the model's exact number (up to 3 in mm, 4 in inches; a 64th prints 4), else 1 in mm and 2 in inches. Never fewer than those two. A tolerance never changes them. Checks lists a size with more decimals than the tolerance block has rows, and one typed two ways in Fusion.
+The model gives them (ADR-295, `sheet2d/units.py`): the decimals the engineer typed in Fusion (`properties.typed_sizes`), else those of the model's exact number (up to 3 in mm, 4 in inches; a 64th prints 4), else 1 in mm and 2 in inches. Never fewer than those two. A tolerance never changes them. Checks lists a size with more decimals than the tolerance block has rows, and one typed two ways in Fusion.
 
 ## Detail views
 

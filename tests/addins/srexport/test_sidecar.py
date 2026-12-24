@@ -322,7 +322,7 @@ def test_an_imported_part_counts_where_its_outer_component_stood():
         'f': ['Arm:1+Lid:1', 'Lid:1'], 'c': ['COMPOUND:1'], 'a': ['Arm:1']}
 
 
-# ---- the decimals the engineer typed (SR Drawing's ADR-293) ----
+# ---- the decimals the engineer typed (SR Drawing's ADR-295) ----
 def test_a_typed_number_keeps_its_end_zeros_and_a_formula_is_not_one():
     assert core.typed_number('2.150 mm', 'mm') == (2.15, 'mm', 3)
     assert core.typed_number('.250', 'in') == (6.35, 'in', 3) and core.typed_number('1/4 in', 'in') is None

@@ -227,7 +227,7 @@ def test_sheet_metal_prints_the_places_of_the_other_drawings():
 
 
 def test_a_size_added_by_hand_prints_as_the_drawings_own_on_metric_sheet_metal():
-    """Sixth look in work Fusion, 2026-12-24: Smart dimension printed 75.0 and R3.0 beside the drawing's own 75.00 (ADR-273); now the same places on both (ADR-293)."""
+    """Sixth look in work Fusion, 2026-12-24: Smart dimension printed 75.0 and R3.0 beside the drawing's own 75.00 (ADR-273); now the same places on both (ADR-295)."""
     from sheet2d.render import value_text
     doc = execute(None, 'add_sheet', {'id': 's1'})['document']
     doc['sheets'][0]['scale'] = '1:1'

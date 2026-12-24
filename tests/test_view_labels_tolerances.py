@@ -190,7 +190,7 @@ def test_dimension_uses_its_view_scale():
 
 
 def test_a_hole_prints_only_the_tolerance_typed_on_it():
-    """No drawing-wide hole tolerance: a hole takes the title block's, or the engineer's own (ADR-293)."""
+    """No drawing-wide hole tolerance: a hole takes the title block's, or the engineer's own (ADR-295)."""
     doc = _base()
     doc, res = _go(doc, 'place_hole_callout', id='h1', sheet='s1', count=4, dia=6.6, depth='THRU', x=50, y=60, ax=40, ay=50)
     assert res['lines'] == ['4X \u23006.6 THRU']

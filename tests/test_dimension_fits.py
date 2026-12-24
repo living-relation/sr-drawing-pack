@@ -47,7 +47,7 @@ def test_the_editor_sets_and_clears_a_dimension_tolerance_as_one_undo_step():
     row = next(d for d in ses.scene()['dimensions'] if d['id'] == dim['id'])
     assert row['tol'] == {'kind': 'fit', 'cls': 'H7/g6', 'show': 'fit'} and row['text'].endswith('H7/g6')
     out = ses.command('set_dimension_tol', {'id': dim['id'], 'tol': {'kind': 'dev', 'plus': 0.1, 'minus': 0.05}})
-    assert out['text'].endswith('0 +0.1/-0.05')          # the size stays as modeled (ADR-293)
+    assert out['text'].endswith('0 +0.1/-0.05')          # the size stays as modeled (ADR-295)
     ses.command('set_dimension_tol', {'id': dim['id'], 'tol': None})
     assert 'tol' not in next(e for s in ses.doc['sheets'] for e in s['elements'] if e.get('id') == dim['id'])
     with pytest.raises(ValueError):
