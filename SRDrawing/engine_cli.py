@@ -29,7 +29,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 COMMANDS = ('version', 'reexport')
-REEXPORT_TITLE = ('rev', 'approved', 'approved_date', 'date', 'drawn', 'drawn_date')
+REEXPORT_TITLE = ('rev', 'approved', 'approved_date', 'drawn')
 
 
 class CliError(Exception):

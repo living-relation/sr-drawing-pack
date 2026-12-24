@@ -16,10 +16,11 @@ answer. Name a standard only for text you read. Where a source differs, these ru
 ## Sheet and template
 - Size B, 11x17 in landscape (431.8 x 279.4 mm). Double border, 8 x 4 zone grid (8..1 across, D..A down).
 - Title block bottom right: COMPANY / PROJECT, TITLE, PART / DWG NO., REV, MATERIAL (`SEE BOM` on an assembly),
-  SCALE (the sheet scale), UNITS (mm), SIZE `B (11x17)`, SHEET `n OF N`, DATE (yyyy-mm-dd), DRAWN, SOURCE (the STEP
+  SCALE (the sheet scale), UNITS (mm), SIZE `B (11x17)`, SHEET `n OF N`, DATE (yyyy-mm-dd, the approval date), DRAWN, SOURCE (the STEP
   name), projection symbol (third angle unless the drawing is first angle). Every field filled on a released sheet. REV equals the newest rev-log row (ADR-011).
 - DRAWN and BY are a person's initials from the drawing-initials setting, never an agent or tool name. DRAWN
-  (initials and date) is filled when the drawing is made; REV, APPROVED BY and its date stay blank until release;
+  is filled when the drawing is made; REV, APPROVED BY and DATE stay blank until the vault stamps them at approval, and no
+  drawn date prints anywhere (ADR-306);
   every other field is filled (ADR-121). MATERIAL says `SEE BOM` only when the drawing has a BOM.
 - Sheet 1: REVISIONS table top right (Rev | Description | By | Date dd/mm/yy, newest 6 rows, Rev A = `Initial`).
   Sheet 2 and on: one thin strip (ADR-155: company, number, REV, SIZE, SCALE, UNITS, SHEET, "see sheet 1" for the
