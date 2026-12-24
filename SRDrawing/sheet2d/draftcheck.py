@@ -42,7 +42,7 @@ WHERE = {'below': 'below', 'above': 'above', 'left': 'left of', 'right': 'right 
 
 # ---------------------------------------------------------------- what is on a sheet
 def _is_standard(view):
-    return view.get('kind') not in ('detail', 'section', 'exploded') and not view.get('slant')
+    return view.get('kind') not in ('detail', 'section', 'exploded')
 
 
 def _places(doc, sheet):
