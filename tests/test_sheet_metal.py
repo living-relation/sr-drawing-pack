@@ -122,7 +122,7 @@ def test_hole_size_edge_and_bend_distances_are_checked():
 def test_the_models_own_radius_is_drawn_not_flagged():
     """The owner, 2026-12-21: no limit tied to one shop's tooling."""
     st = _state(radius=T, radii=[T])        # Fusion's own rules bend at one thickness
-    assert st['problems'] == [] and FS.bend_rows(st)[0][3] == 'R.060'
+    assert st['problems'] == [] and FS.bend_rows(st)[0][3] == 'R.0598'
     assert G.match_gauge('steel_hr', .0598 * IN)[0]['min_flange'] == round(4 * .0598, 3)
 
 
@@ -283,7 +283,7 @@ def test_a_hole_note_near_the_end_leaves_through_that_end_and_not_through_the_si
     place = {'s': 1.5, 'cx': 140.0, 'cy': 155.5, 'uc': 52.4, 'vc': 7.5}
     x0, x1, y0, y1 = 61.4, 218.6, 144.25, 166.75
     rows = [(x0, y0 - 25.0, x1, y0), (x0, y1, x1, y1 + 30.0)]       # the sizes below, the title and the bend's size above
-    (_text, tip, at), = FS._callouts(st, place, rows + FS._line_boxes(st, place), (12.0, 64.0, 290.0, 266.0))
+    (_text, tip, at, _rec), = FS._callouts(st, place, rows + FS._line_boxes(st, place), (12.0, 64.0, 290.0, 266.0))
     out = tip[1] + (at[1] - tip[1]) * (x1 - tip[0]) / (at[0] - tip[0])          # where it passes the blank's end
     assert at[0] > x1 and y0 < out < y1
 

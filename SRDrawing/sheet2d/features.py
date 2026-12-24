@@ -14,7 +14,7 @@ Plain Python.
 """
 import math
 
-from .units import from_mm, inch_places, mm_places, places_text, primary_decimals, tight, units_of
+from .units import at_hole, degrees_text, from_mm, inch_places, mm_places, model_decimals, places_text, units_of
 
 COUNTERBORE = '⌴'   # ⌴ drawn by sheet2d.symbols
 COUNTERSINK = '⌵'   # ⌵ drawn by sheet2d.symbols
@@ -22,20 +22,18 @@ DEPTH = '↧'         # ↧
 DIA = '⌀'           # ⌀
 
 # ISO 261 coarse pitches (mm), and the nominal sizes a measured major diameter is rounded to.
-ISO_COARSE = ((1.6, 0.35), (2, 0.4), (2.5, 0.45), (3, 0.5), (4, 0.7), (5, 0.8), (6, 1.0), (8, 1.25),
-              (10, 1.5), (12, 1.75), (14, 2.0), (16, 2.0), (18, 2.5), (20, 2.5), (22, 2.5), (24, 3.0),
-              (27, 3.0), (30, 3.5), (36, 4.0))
-ISO_FINE = (0.2, 0.25, 0.35, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0)
 
 
-def num(value_mm, units, decimals=None):
-    """A length printed in the drawing's units with the drawing's places, zeros kept (units.shown_units, ADR-281). A plain 'in'
-    prints 3; a plain 'mm' at most `decimals` (2) with trailing zeros dropped but never fewer than one (50.0; ADR-158)."""
-    v = from_mm(value_mm, units)
+def num(value_mm, units, decimals=None, kind=None, where=None):
+    """A length printed in the drawing's units with the decimals the model gives it (ADR-295), else the drawing's places, zeros kept
+    (units.shown_units, ADR-281). kind 'dia': a diameter. where: which feature it is (`units.at_hole`). A plain 'in' prints 3; a plain 'mm' at most `decimals` (2) with
+    trailing zeros dropped but never fewer than one (50.0; ADR-158)."""
+    v, own = from_mm(value_mm, units), model_decimals(value_mm, units, kind, decimals, where)
     if units_of(units) == 'in':
-        d = inch_places(units)
-        text = places_text(v, d)
+        text = places_text(v, inch_places(units) if own is None else own)
         return text[1:] if text.startswith('0.') else text
+    if own is not None:
+        return places_text(v, own)
     if decimals is None and mm_places(units) is not None:
         return places_text(v, mm_places(units))
     d = 2 if decimals is None else int(decimals)
@@ -45,70 +43,68 @@ def num(value_mm, units, decimals=None):
     return text
 
 
-def iso_thread(major, pitch, internal=True):
-    """'M6x1 - 6H' (internal) or 'M6x1 - 6g' (external), ISO 965 / ISO 6410. The size is the nearest ISO
-    nominal within 4 %, else the measured size; the pitch the nearest standard one; tolerance class 6H / 6g."""
-    nominal = min((row[0] for row in ISO_COARSE), key=lambda d: abs(d - major))
-    size = nominal if abs(nominal - major) <= 0.04 * major else round(major, 1)
-    if pitch and pitch > 0:
-        p = min(ISO_FINE + tuple(r[1] for r in ISO_COARSE), key=lambda q: abs(q - pitch))
-    else:
-        p = dict(ISO_COARSE).get(size) or 1.0
-    return 'M%gx%g - %s' % (size, p, '6H' if internal else '6g')
+def cut_thread(th, units):
+    """A cut thread the model gives no name or class for: what it measures, never a guessed standard size, pitch or class
+    (ADR-295). 'THREAD \u23006.0 X 1 PITCH'; in inches 'THREAD \u2300.25, 20 TPI'."""
+    major = round(th['major'], 1) if units_of(units) == 'mm' else th['major']
+    text, pitch = 'THREAD %s%s' % (DIA, places_text(from_mm(major, units), 1 if units_of(units) == 'mm' else 2).lstrip('0')), th.get('pitch')
+    if not pitch or pitch <= 0:
+        return text
+    return text + (', %g TPI' % round(25.4 / pitch, 1) if units_of(units) == 'in' else ' X %g PITCH' % round(pitch, 2))
 
 
-def _fusion_thread_lines(rec, th, units, lead):
-    """A tapped hole as Fusion defines it (ADR-172): its own designation and class, the real thread depth, then the
-    tap drill with the drilled depth (ADR-034). No drill in Fusion's table: a deeper drilled depth still prints."""
-    name, cls = th['designation'], th.get('class') or ''
-    text = name + ((' - ' if name.startswith('M') else '-') + cls if cls else '')
-    lines = ['%s%s %s' % (lead, text, 'THRU' if th.get('through') else '%s %s' % (DEPTH, num(th['length'], units, 1)))]
-    if th.get('far'):
-        lines[0] += ' FAR SIDE'
-    deeper = not th.get('through') if rec.get('through') else (rec.get('depth') or 0.0) > th['length'] + 0.05
-    if th.get('drill') or deeper:
-        depth = 'THRU' if rec.get('through') else '%s %s' % (DEPTH, num(rec.get('depth') or 0.0, units, 1))
-        lines.append('%s%s %s' % (DIA, num(th.get('drill') or rec['dia'], units), depth))
-    return lines
-
-
-def hole_note(rec, units='mm', count=1, tol=None, props=None):
-    """The lines of a hole callout for one hole record (vieweng.features3d), ISO style. tol is the size tolerance of
-    a plain hole, in the drawing's units (ADR-190); a tapped hole's fit is its thread class."""
+def hole_note(rec, units='mm', count=1, own=None, props=None, parts=None):
+    """The lines of a hole callout for one hole record (vieweng.features3d), ISO style. own: the callout, or the `own` entry, with
+    the tolerances the engineer typed on its numbers (ownsize, ADR-295). parts: a list that gets (id, name, is an angle) of
+    every number printed."""
+    from .ownsize import angled, phrased, sized
     lead = '%dX ' % count if count > 1 else ''
-    lines = []
+    lines, seen = [], [] if parts is None else parts
     one = None if mm_places(units) is not None else 1       # a drawing's own places, else at most 1 for a depth
-    fit = tight(units) if tol else units
+
+    def size(part, name, value, prefix='', decimals=None, kind=None):
+        seen.append((part, name, False))
+        return sized(own, part, value, units, props, prefix, decimals, kind, at_hole(rec.get('center')) if kind == 'dia' else None)
+
+    def deep(part, name, value, through):
+        return 'THRU' if through else '%s %s' % (DEPTH, size(part, name, value or 0.0, decimals=one))
     th = rec.get('thread')
-    if th and th.get('designation'):
-        lines.extend(_fusion_thread_lines(rec, th, units, lead))
-    elif th:
-        depth = 'THRU' if th.get('through') or rec.get('through') else '%s %s' % (DEPTH, num(th['length'], units, one))
-        lines.append('%s%s %s' % (lead, iso_thread(th['major'], th.get('pitch')), depth))
-        if not rec.get('through') and rec.get('depth') and rec['depth'] > th['length'] + 0.05:
-            lines.append('%s%s %s %s' % (DIA, num(rec['dia'], units), DEPTH, num(rec['depth'], units, one)))
-    else:
-        depth = 'THRU' if rec.get('through') else '%s %s' % (DEPTH, num(rec.get('depth') or 0.0, units, one))
-        size = DIA + num(rec['dia'], units)
-        if tol:
-            from .annotate import dim_text
-            size = dim_text(num(rec['dia'], fit), tol, prefix=DIA, props=props).replace('\n', ' / ')
-        lines.append('%s%s %s' % (lead, size, depth))
-    for step in rec.get('steps') or []:         # the near side's, then the far side's, each named (DRAWING-RULES 21b)
-        if step['kind'] == 'cbore':
-            text = '%s %s%s %s %s' % (COUNTERBORE, DIA, num(step['dia'], units), DEPTH, num(step['value'], units, one))
+    if th:
+        seen.append(('thread', 'Thread', False))
+        name = th.get('designation')
+        if name:        # as Fusion defines it (ADR-172): its own designation and class
+            text = name + ((' - ' if name.startswith('M') else '-') + th['class'] if th.get('class') else '')
         else:
-            text = '%s %s%s X %g\u00b0' % (COUNTERSINK, DIA, num(step['dia'], units, one), step['value'])
-        lines.append(text + (' FAR SIDE' if step.get('far') else ''))
+            text = cut_thread(th, units)
+        through = th.get('through') or not name and rec.get('through')
+        lines.append('%s%s %s%s' % (lead, phrased(own, 'thread', text), deep('thread_depth', 'Thread depth', th.get('length'), through),
+                                    ' FAR SIDE' if name and th.get('far') else ''))
+        # a bore deeper than its thread: its own size and depth as modeled, never a drill from a table (ADR-295). Fusion works a tapped
+        # bore out from the thread (M6x1: 5.035), so nobody typed it and it prints with the normal places
+        deeper = not through if rec.get('through') else (rec.get('depth') or 0.0) > (th.get('length') or 0.0) + 0.05
+        if deeper and (name or not rec.get('through')):
+            lines.append('%s %s' % (size('drill', 'Bore', rec['dia'], DIA, kind='tapped' if name else 'dia'),
+                                    deep('depth', 'Bore depth', rec.get('depth'), rec.get('through'))))
+    else:
+        lines.append('%s%s %s' % (lead, size('size', 'Hole', rec['dia'], DIA, kind='dia'),
+                                  deep('depth', 'Depth', rec.get('depth'), rec.get('through'))))
+
+    def cbore(part, dia, value, far):
+        name = 'Counterbore' + (' (far side)' if far else '')
+        lines.append('%s %s %s%s' % (COUNTERBORE, size(part, name, dia, DIA, kind='dia'), deep(part + '_depth', name + ' depth', value, False),
+                                     ' FAR SIDE' if far else ''))
+
+    def csk(part, dia, angle, far):
+        name = 'Countersink' + (' (far side)' if far else '')
+        text = '%s %s X ' % (COUNTERSINK, size(part, name, dia, DIA, one, 'dia'))
+        seen.append((part + '_angle', name + ' angle', True))
+        lines.append(text + angled(own, part + '_angle', angle) + (' FAR SIDE' if far else ''))
+    for i, step in enumerate(rec.get('steps') or []):       # the near side's, then the far side's, each named (DRAWING-RULES 21b)
+        (cbore if step['kind'] == 'cbore' else csk)('%s%d' % (step['kind'], i), step['dia'], step['value'], step.get('far'))
     # a callout saved before ADR-280 holds one step of each kind
-    if rec.get('cbore'):
-        lines.append('%s %s%s %s %s' % (COUNTERBORE, DIA, num(rec['cbore'][0], units), DEPTH,
-                                         num(rec['cbore'][1], units, one)))
-    if rec.get('fcbore'):
-        lines.append('%s %s%s %s %s FAR SIDE' % (COUNTERBORE, DIA, num(rec['fcbore'][0], units), DEPTH,
-                                                  num(rec['fcbore'][1], units, one)))
-    if rec.get('csk'):
-        lines.append('%s %s%s X %g°' % (COUNTERSINK, DIA, num(rec['csk'][0], units, one), round(rec['csk'][1])))
+    for part, make, far in (('cbore', cbore, False), ('fcbore', cbore, True), ('csk', csk, False)):
+        if rec.get(part):
+            make(part, rec[part][0], rec[part][1] if make is cbore else round(rec[part][1]), far)
     return lines
 
 
@@ -142,6 +138,12 @@ def rims(rec):
     return out + ([rec['thread']['major'] / 2.0] if rec.get('thread') else [])
 
 
+def hole_key(rec):
+    """What holes of one callout share: the printed words (the same cut thread measures a hair different in each hole) and the
+    decimals typed in Fusion for that very hole."""
+    return tuple(hole_note(rec)) + tuple(rec.get('typed') or ())
+
+
 def holes_in_view(features, basis):
     """[{'u', 'v', 'r', 'rmax', 'rec', 'key'}]: the model's holes that look at the viewer in a view with this
     basis (toward, right, up), at their entry centre in the view's model units. key groups holes that print the
@@ -156,7 +158,7 @@ def holes_in_view(features, basis):
             continue
         rec = _seen_from(rec, toward)
         c = rec['center']
-        key = tuple(hole_note(rec))     # the printed words: the same cut thread measures a hair different in each hole
+        key = hole_key(rec)
         out.append({'u': _dot(c, right), 'v': _dot(c, up), 'r': rec['dia'] / 2.0, 'rmax': rec.get('rmax'),
                     'rec': rec, 'key': key})
     # of two blind holes cut toward each other the viewer sees the one on this side: the other one is 'far'
@@ -225,7 +227,7 @@ def slanted_in_view(features, basis, geom):
         seen = _seen_from(rec, toward)
         seen = {k: val for k, val in seen.items() if k not in ('rims', 'skew')}
         out.append({'u': hit['c'][0], 'v': hit['c'][1], 'r': hit['r'], 'rmax': hit['r'], 'rec': dict(seen, slanted=True),
-                    'key': tuple(hole_note(seen)), 'hit': hit, 'face': abs(face), 'index': i})
+                    'key': hole_key(seen), 'hit': hit, 'face': abs(face), 'index': i})
     return out
 
 
@@ -309,7 +311,7 @@ def chamfer(idx, edge, units='mm'):
     angle = math.degrees(math.atan2(leg2, leg1))
     if abs(angle - 45.0) <= 0.5:
         return {'leg': leg1, 'angle': 45.0, 'text': 'C%s' % num(leg1, units)}
-    return {'leg': leg1, 'angle': angle, 'text': '%s X %g°' % (num(leg1, units), round(angle, 1))}
+    return {'leg': leg1, 'angle': angle, 'text': '%s X %s°' % (num(leg1, units), degrees_text(angle))}
 
 
 def is_fillet(idx, arc):
@@ -336,9 +338,3 @@ def default_tol(doc):
     """handbuilt-cad rule (ADR-006, ADR-121): an assembly drawing's dimensions are reference sizes; a part's are
     full dimensions under the general tolerance. An assembly is a drawing whose BOM has more than one row."""
     return ({'kind': 'ref'}, 1) if len(doc.bom) > 1 else (None, None)
-
-
-def primary_text(value_mm, units, decimals=None, tol=None):
-    """The primary value as dim_text expects it: a number in the drawing's units with its decimals."""
-    v = from_mm(value_mm, units)
-    return v, primary_decimals(v, units, decimals, tol)
