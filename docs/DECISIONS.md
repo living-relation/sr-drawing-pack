@@ -5080,3 +5080,31 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: testing points every 0.1 mm past the end (a thinner floor slips through).
 - Tests: `tests/test_facing_holes.py`.
 - Reopen if: handbuilt-cad changes rule 21a, or a real part has a cone narrower than a drill point at the bottom of a hole.
+
+## ADR-289: Nothing on the title block goes to the vault; the sign-off boxes hold initials only (2026-12-24, Daniel; follows handbuilt-cad 6edc688066f7, rules 13a, 43, 57; changes ADR-190, ADR-209)
+- Context: asked whether any rule here fights with handbuilt-cad's, two did. There, anything on the title block, tolerance block, rev log or border fails the build; here Checks
+  only listed it. And APPROVED BY printed the approval date after the initials. Daniel: "They're supposed to be only initials in the approved by and drawn by boxes. Then there is
+  supposed to be one date box on the right of approved by."
+- Decision:
+  - Save to vault stops and names each item that prints on one of the three blocks or over the border. Checks lists the same lines, and the save window shows them when it opens.
+    Opening, editing, Save and a draft PDF stay allowed.
+  - It goes by the printed lines and letters, leaders included, not by the frame round an item: an empty corner of a view over a block is no hit. The band of the draft number does
+    not count, because the vault's PDF has none.
+  - DRAWN BY and APPROVED BY print initials only, whatever format the sheet has. The row's one date is the DATE box. The date sparkCAD stamps in the rev log at approval stays.
+  - A line in Checks about a hole with no callout says that no view looks straight into it. Daniel: "There's no such thing as slanted holes. Typically all holes are perpendicular
+    to the surface they are drilled into." ADR-285's callouts on such holes stay until handbuilt-cad's final rules 21c and 81 are copied.
+  - A hole's air is also looked for at 0.999 of its radius, so a very thin groove round a core keeps its callout (handbuilt-cad PR 234; adds to ADR-288).
+- sparkCAD's own stamp must print the initials alone too: a change in its repo, told to the coordinator.
+- Rejected: stopping on the frames Checks uses (a view's empty corner would block a good save).
+- Tests: `tests/test_sheet_checks.py`, `tests/test_title_block_signoff.py`, `tests/test_facing_holes.py`.
+- Reopen if: a good drawing is stopped.
+
+## ADR-290: Update views leaves no second callout and no lost centre mark (2026-12-24, Claude Code; found in work Fusion; adds to ADR-160, ADR-285, ADR-288)
+- Context: a blind hole called out from below was made to go through. After Update views its callout stayed there with the new words, beside the one on top for the same holes. And the
+  centre mark of a hole a view does not look straight into was reported as lost although the model had not changed.
+- Decision:
+  - The callout from behind goes when the front view calls out the same hole, as on a new drawing. One with the engineer's own text or tolerance stays, and so does the only one
+    there is. Made blind again, the hole gets its callout from below back.
+  - A centre mark finds its hole again however the view draws the rim.
+- Tests: `tests/test_facing_holes.py`, `tests/test_slanted_holes.py`.
+- Reopen if: a callout an engineer wants disappears.

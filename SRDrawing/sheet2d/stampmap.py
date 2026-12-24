@@ -8,7 +8,7 @@ Units are PDF points, origin at the bottom left of the page, the same space the 
 (`pdf.MM` points per millimetre). Per page, per field:
 
     "rev":      the REV box on that sheet (sheet 1 and the continuation sheets have one);
-    "approved": the APPROVED BY box (sheet 1 only; it holds the initials, then the date, as `field_text` does).
+    "approved": the APPROVED BY box (sheet 1 only; it holds the initials only, as `field_text` does, ADR-289).
     "revdate":  the DATE cell of the newest rev-log row (sheet 1 only, ADR-148): New Rev's date is a draft date, so
                 the vault PDF leaves it blank and sparkCAD stamps the approval date there, as dd/mm/yy
                 ("format"). Absent when the drawing has no rev log rows.
