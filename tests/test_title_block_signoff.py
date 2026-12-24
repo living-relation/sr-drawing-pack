@@ -26,10 +26,10 @@ def test_sheet_one_has_drawn_and_approved_by_and_a_logo_box():
     assert labels['angle'] == ''   # the symbol and 3RD ANGLE say it; no word PROJECTION (Daniel 2026-12-14)
 
 
-def test_sign_off_boxes_show_initials_then_date():
+def test_sign_off_boxes_show_initials_only():
     info = {'drawn': 'DG', 'drawn_date': '2026-12-06', 'approved': 'RB', 'approved_date': '2026-12-08'}
-    assert field_text('drawn', info) == 'DG  2026-12-06'
-    assert field_text('approved', info) == 'RB  2026-12-08'
+    assert field_text('drawn', info) == 'DG'
+    assert field_text('approved', info) == 'RB'
     assert field_text('approved', {'approved_date': '2026-12-08'}) == ''
     assert field_text('drawn', {'drawn': 'DG'}) == 'DG'
 
@@ -42,8 +42,7 @@ def test_the_date_box_shows_the_drawn_date_and_drawn_by_only_initials():
     sheet = Sheet()
     sheet.txt = lambda x, y, text, **kw: texts.append(text)
     draw_template(sheet, default_template('B'), info, 1, 1)
-    assert 'DG' in texts and '2026-12-22' in texts and 'RB  2026-12-23' in texts
-    assert 'DG  2026-12-22' not in texts
+    assert 'DG' in texts and 'RB' in texts and texts.count('2026-12-22') == 1 and not any('2026-12-23' in t for t in texts)
 
 
 def test_the_logo_fits_the_logo_box_and_keeps_its_shape():

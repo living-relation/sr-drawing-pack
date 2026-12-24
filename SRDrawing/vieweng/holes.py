@@ -183,7 +183,7 @@ def _apart(faces, inside):
 
 def _air(h, faces, inside):
     """(offset off the middle, t along it) of a point in the air of the hole's smallest bore: on it `_open` starts. Half way out is clear of a
-    drill's point; close to the wall when a core stands in the middle. None: metal all through, faces buried in the solid and no hole."""
+    drill's point; close to the wall when a core stands in the middle, however thin the groove round it (handbuilt-cad PR 234). None: metal all through, faces buried in the solid and no hole."""
     d, r = h['d'], min(h['segs'])
     seed = (1.0, 0.0, 0.0) if abs(d[0]) < 0.9 else (0.0, 1.0, 0.0)
     e = (d[1] * seed[2] - d[2] * seed[1], d[2] * seed[0] - d[0] * seed[2], d[0] * seed[1] - d[1] * seed[0])
@@ -191,7 +191,7 @@ def _air(h, faces, inside):
     e = tuple(c / n for c in e)
     g = (d[1] * e[2] - d[2] * e[1], d[2] * e[0] - d[0] * e[2], d[0] * e[1] - d[1] * e[0])
     at = [sum(h['segs'][r]) / 2.0] + [(f['t0'] + f['t1']) / 2.0 for f in faces if f['kind'] == 'cyl' and abs(f['r'] - r) < 1e-3]
-    for out in (0.5, 0.97):
+    for out in (0.5, 0.97, 0.999):
         off = tuple(out * r * (0.8 * e[i] + 0.6 * g[i]) for i in range(3))        # clear of any seam
         for t in dict.fromkeys(at):
             if not inside(tuple(h['base'][i] + off[i] + t * d[i] for i in range(3))):
