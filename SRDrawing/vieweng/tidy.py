@@ -23,6 +23,8 @@ SPECK_PX = 15.0        # after joining, a shorter open polyline whose ends both 
 RETRACE_PX = 0.5       # a polyline passing this close to an earlier part of itself runs over it again
 RETRACE_GAP_PX = 4.0   # ... counting only parts more than this far back along it (not the stretch just drawn)
 RETRACE_RUN_PX = 6.0   # a shorter retrace is a crossing or a sharp corner, not a second pass
+CUT_PX = 1.5           # a false cut across a sharp corner is no longer than this: the tracer cannot see a real one
+CUT_SIDES = 10.0       # ... and the straight pieces on both sides of it are at least this many times as long
 STYLES = ('vis', 'thin')
 
 
@@ -343,6 +345,44 @@ def join_ends(lines, px, styles=STYLES):
             tees.add((i, side))
 
     return _drop_specks(_merge_polys(lines, styles, tees), px, styles)
+
+
+def sharp_corners(lines, px, styles=STYLES):
+    """lines with each corner that the tracing cut off by about a pixel put back where its two straight sides meet
+    (ADR-277). Left cut, the longer side stopped short: a 125.00 edge dimensioned by hand printed 124.99."""
+    out = []
+    for line in lines:
+        if line.get('kind') == 'poly' and line.get('style') in styles and 'thread' not in line and len(line['pts']) > 3:
+            pts = [tuple(p) for p in line['pts']]
+            if line.get('closed'):
+                ring = pts[:-1] if pts[0] == pts[-1] else pts
+                k = max(range(len(ring)), key=lambda j: math.dist(ring[j - 1], ring[j]))
+                mid = tuple((p + q) / 2.0 for p, q in zip(ring[k - 1], ring[k]))    # the seam: no corner is there
+                pts = _uncut([mid] + ring[k:] + ring[:k] + [mid], px)[1:-1]
+                pts.append(pts[0])
+            else:
+                pts = _uncut(pts, px)
+            line = dict(line, pts=pts)
+        out.append(line)
+    return out
+
+
+def _uncut(pts, px):
+    out = list(pts)
+    i = 1
+    while i + 2 < len(out):
+        a, b, c, d = out[i - 1:i + 3]
+        cut = math.dist(b, c)
+        if 0.0 < cut <= CUT_PX * px and min(math.dist(a, b), math.dist(c, d)) >= CUT_SIDES * cut:
+            u, v = (b[0] - a[0], b[1] - a[1]), (d[0] - c[0], d[1] - c[1])
+            det = u[0] * v[1] - u[1] * v[0]
+            if det:
+                k = ((c[0] - a[0]) * v[1] - (c[1] - a[1]) * v[0]) / det
+                p = (a[0] + k * u[0], a[1] + k * u[1])
+                if max(math.dist(p, b), math.dist(p, c)) <= CUT_PX * px:
+                    out[i:i + 2] = [p]
+        i += 1
+    return out
 
 
 def _drop_specks(lines, px, styles):

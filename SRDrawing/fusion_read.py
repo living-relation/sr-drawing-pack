@@ -227,8 +227,93 @@ def _bend_radii(body, t):
     return sorted(found, key=lambda k: (-found[k], k))
 
 
-def _flat_facts(flat):
-    """{'loops', 'bends'} of a flat pattern in its own plane, model mm, seen from the top face."""
+def _loop_box(edges):
+    from sheet2d.sheetmetal import loop_points
+    pts = loop_points(edges)
+    return [f(p[k] for p in pts) for f in (min, max) for k in (0, 1)]
+
+
+def _loop_size(edges):
+    from sheet2d.sheetmetal import loop_points
+    pts = loop_points(edges)
+    return abs(sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(pts, pts[1:] + pts[:1]))) / 2.0
+
+
+def _chained(edges):
+    """Edges of a flat section sorted into closed loops by the ends they share."""
+    import math
+
+    def ends(e):
+        if e['kind'] == 'line':
+            return e['a'], e['b']
+        if e['kind'] == 'curve':
+            return e['pts'][0], e['pts'][-1]
+        return tuple([e['c'][0] + e['r'] * math.cos(a), e['c'][1] + e['r'] * math.sin(a)] for a in (e['a0'], e['a1']))
+    loops = [[e] for e in edges if e['kind'] == 'circle']
+    left = [(e,) + tuple(ends(e)) for e in edges if e['kind'] != 'circle']
+    while left:
+        e, start, end = left.pop(0)
+        loop = [e]
+        while math.dist(start, end) > 0.005:
+            k = next((i for i, (_e, a, b) in enumerate(left) if min(math.dist(end, a), math.dist(end, b)) < 0.005), None)
+            if k is None:
+                raise ValueError('the section of the flat pattern does not close')
+            e, a, b = left.pop(k)
+            loop.append(e)
+            end = b if math.dist(end, a) <= math.dist(end, b) else a
+        loops.append(loop)
+    return loops
+
+
+def _section_loops(body, o, n, down, to2d):
+    """The outlines of the blank's metal `down` cm under its top face, each a list of edges, the outer one first."""
+    import adsk.core
+    import adsk.fusion
+    at = adsk.core.Point3D.create(*[p - down * q for p, q in zip(o, n)])
+    cut = adsk.fusion.TemporaryBRepManager.get().planeIntersection(body, adsk.core.Plane.create(at, adsk.core.Vector3D.create(*n)))
+    return sorted(_chained([_edge_2d(e, to2d) for e in (_items(cut.edges) if cut else [])]), key=_loop_size, reverse=True)
+
+
+def _full_metal(sections):
+    """The loops of a blank whose faces are not alike (a chamfer, a countersink, a pocket): the shape to cut is the one with
+    the most metal (ADR-278). sections: _section_loops at every depth between two edges. The outline is the largest; a
+    cutout counts only where it goes right through, at its smallest. Raises where no one depth shows the whole outline."""
+    outer = max((s[0] for s in sections), key=_loop_size)
+    box = _loop_box(outer)
+    for s in sections:
+        b = _loop_box(s[0])
+        if min(b[0] - box[0], b[1] - box[1], box[2] - b[2], box[3] - b[3]) < -0.01:
+            raise ValueError('the edges of the flat pattern are cut back on both faces, so the size of its blank cannot be read')
+
+    def over(a, b):
+        p, q = _loop_box(a), _loop_box(b)
+        return all(min(p[k + 2], q[k + 2]) - max(p[k], q[k]) > 0.0 for k in (0, 1))
+    first = min(sections, key=lambda s: len(s))
+    cutouts = []
+    for lp in first[1:]:
+        same = [[c for c in s[1:] if over(lp, c)] for s in sections]
+        if all(same):
+            cutouts.append(min((c for cs in same for c in cs), key=_loop_size))
+    return [{'outer': i == 0, 'edges': edges} for i, edges in enumerate([outer] + cutouts)]
+
+
+def _depths(body, o, n, t):
+    """cm under the top face: the middle between every two levels where the blank's edges run."""
+    levels = {0.0, t}
+    for edge in _items(body.edges):
+        ev = edge.evaluator
+        _ok, t0, t1 = ev.getParameterExtents()
+        for at in (t0, t1):
+            _ok2, p = ev.getPointAtParameter(at)
+            down = round(-_dot([a - b for a, b in zip(_xyz(p), o)], n), 5)
+            if 1e-4 < down < t - 1e-4:
+                levels.add(down)
+    levels = sorted(levels)
+    return [(a + b) / 2.0 for a, b in zip(levels, levels[1:]) if b - a > 1e-4]
+
+
+def _flat_facts(flat, t):
+    """{'loops', 'bends'} of a flat pattern in its own plane, model mm, seen from the top face. t: thickness, cm."""
     import math
     face = flat.topFace
     _ok, n = face.evaluator.getNormalAtPoint(face.pointOnFace)
@@ -246,6 +331,9 @@ def _flat_facts(flat):
         loop = face.loops.item(i)
         loops.append({'outer': bool(loop.isOuter),
                       'edges': [_edge_2d(loop.edges.item(k), to2d) for k in range(loop.edges.count)]})
+    solid = flat.flatBody
+    if abs(float(face.area) * t - float(solid.volume)) > 1e-5 * float(solid.volume):     # some edge is not square to the sheet
+        loops = _full_metal([s for s in (_section_loops(solid, o, n, d, to2d) for d in _depths(solid, o, n, t)) if s])
     bends = []
     body = flat.bendLinesBody       # Fusion draws each bend line on both faces of the blank: keep one
     for i in range(body.edges.count if body else 0):
@@ -291,7 +379,7 @@ def sheet_metal_facts(design):
     return {'component': str(root.name or ''), 'material': str(body.material.name if body.material else ''),
             'rule': str(rule.name or ''), 'k': round(float(rule.kFactor), 5), 'thickness': round(t * 10.0, 5),
             'radii': radii, 'radius': radii[0] if radii else round(float(rule.bendRadius.value) * 10.0, 5),
-            'flat': _flat_facts(flat) if flat else None}
+            'flat': _flat_facts(flat, t) if flat else None}
 
 
 def _tap_drills():

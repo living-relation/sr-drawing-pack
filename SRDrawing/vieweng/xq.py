@@ -803,6 +803,8 @@ def _render(step, names, workers=None, mode='exact', styles=None, qualities=None
             # One line per edge, ends that meet, loops that close (ADR-122).
             lines = _tidy.join_ends(_clean_lines(_tidy.drop_retraces(lines, px), px, start), px)
         lines = _thin_polylines(lines, SIMPLIFY_PX * px)
+        if style != 'wireframe':
+            lines = _tidy.sharp_corners(lines, px)
         true_edges = {}
         if exact_box and not window:
             lines, true_edges = _to_true_edge(lines, exact_box[0], r, u, max(2.0 * defl, 2.0 * px), OVER_PX * px)
