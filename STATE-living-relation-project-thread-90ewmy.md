@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: living-relation/project-thread-90ewmy (base feat/claude/drawing-pack, on top of living-relation/project-thread-ycj8q2)
-Last_Verified_SHA: 9069a4a
+Last_Verified_SHA: ed92705
 Updated: 2026-12-24 -- Claude Code: PR 375 is open; the vault's call is built (IAP branch agent/view-from-vault, step 0297) and handed to the joined IAP pull request.
 
 ## Current Goal
