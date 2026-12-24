@@ -5042,7 +5042,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Context: both plugins got an on/off switch per repo, off until the owner chooses. Asked once for this repo, the owner picked "On for both".
 - Decision: `auto_update` is `on` for workstation-core (`repo-profile.json`) and for handbuilt-cad (`.handbuilt-cad.json`).
   Their files in this repo, including our copy of the drawing template, are brought up to date without a question, always by pull request with every check passed.
-- A repo file allows nothing on a PC. Each PC's own setup re-runs by itself only after the owner runs the plugin's switch on that PC; it adds one line to Claude's settings there.
+- Covers this repo's own files only. A PC's setup has its own switch in both plugins, off by default and asked once per PC; this answer is not a yes for it, and nothing was changed on a PC.
+  (Corrected 2026-12-24: the question had mixed the two, and both plugins now keep them apart, handbuilt-cad PR 221 and workstation PR 276.)
 - Rejected: off for one or both (the owner's pick).
 - Reopen if: the owner says "turn automatic updates off", for either one.
 
