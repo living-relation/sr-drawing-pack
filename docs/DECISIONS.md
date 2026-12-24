@@ -5014,3 +5014,10 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: a separate list of tight holes to keep (the tolerance on the callout already says it).
 - Tests: `tests/test_part_dimensions.py`, `tests/test_dimension_text.py`, `tests/test_dimension_fits.py`.
 - Reopen if: a tight hole needs its decimals without a tolerance on its callout.
+
+## ADR-283: Views move off a cut list that is taller than the BOM (2026-12-24, Claude Code; found in work Fusion; adds to ADR-161, ADR-221)
+- Context: marking an assembly as welded puts the cut list where the BOM was. Its stock text can take two lines, so the table grows, and the right view ran into it on screen and in the PDF.
+- Decision: when a generated view then touches the table, that sheet is laid out again, as after a new sheet size: at the same scale when it fits, else the next smaller one that does.
+  A sheet whose views stay clear keeps its layout.
+- Tests: `tests/test_parts_list_up.py`.
+- Reopen if: a view the engineer placed by hand moves without touching the table.

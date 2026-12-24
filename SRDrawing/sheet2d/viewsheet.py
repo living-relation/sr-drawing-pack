@@ -665,6 +665,16 @@ def fit_sheet(doc, sheet_id=None):
     return relayout(doc, sheet.get('id'))
 
 
+def clear_parts_list(doc):
+    """The parts list grew (a cut list's stock text takes more lines than the BOM it stands in for): lay a sheet's generated views out
+    again where one of them now touches it, at a smaller scale only when they no longer fit. Other sheets keep their layout (ADR-283)."""
+    for sheet in doc.sheets:
+        r = parts_list_rect(doc, sheet)
+        views = [el for el in sheet.get('elements') or [] if el.get('type') == 'view' and (view_geometry(el.get('geom')) or {}).get('name') in VIEW_NAMES]
+        if r and any(el['x'] < r[2] and r[0] < el['x'] + el['w'] and el['y'] < r[3] and r[1] < el['y'] + el['h'] for el in views):
+            fit_sheet(doc, sheet.get('id'))
+
+
 CARRIED = ('text_note', 'notes', 'weld_table', 'weld_key', 'balloon', 'note_flag', 'rev_mark', 'weld')
 
 
