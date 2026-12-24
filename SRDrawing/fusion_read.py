@@ -543,6 +543,38 @@ def tapped_holes(design):
     return {'holes': out, 'missed': missed}
 
 
+def _chain(occ):
+    """The placement and every one it sits in, outermost first: one for each step of its path."""
+    out = []
+    while occ is not None:
+        out.insert(0, occ)
+        occ = getattr(occ, 'assemblyContext', None)
+    return out
+
+
+def _tell_apart(parts, chains):
+    """Different parts can carry one description (every screw of a kind does), and the model file of the views knows a
+    part by it alone. Each placement of such a part gets 'boxes': where it and each assembly round it sit, model mm."""
+    ids = {}
+    for part in parts:
+        ids.setdefault(part['name'], set()).add(part['ids'][-1])
+    boxes = {}
+    for part, chain in zip(parts, chains):
+        if len(ids[part['name']]) > 1:
+            for occ in chain:
+                if occ.fullPathName not in boxes:
+                    boxes[occ.fullPathName] = _box_mm(occ)
+            part['boxes'] = [boxes[occ.fullPathName] for occ in chain]
+
+
+def _box_mm(occ):
+    try:
+        box = occ.preciseBoundingBox
+        return [round(10.0 * getattr(p, k), 4) for p in (box.minPoint, box.maxPoint) for k in 'xyz']
+    except Exception:  # noqa: BLE001 - a hidden part has none, and no view shows it
+        return None
+
+
 def list_step(out_dir):
     """Write occurrences.json: unique bodies, every visible placement, every part (hidden ones too) and tapped hole."""
     t0 = time.perf_counter()
@@ -561,15 +593,17 @@ def list_step(out_dir):
 
     identity = [1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0]
     add(root, '', identity)
-    parts = []
+    parts, chains = [], []
     for occ in _items(root.allOccurrences):
         shown = bool(occ.isLightBulbOn and occ.isVisible)
         if occ.component.bRepBodies.count:
+            chains.append(_chain(occ))
             parts.append({'occ': occ.fullPathName, 'name': occ.component.name, 'shown': shown,
-                          'pieces': pieces(occ.component)})
+                          'pieces': pieces(occ.component), 'ids': [o.component.id for o in chains[-1]]})
         if not shown:
             continue
         add(occ.component, occ.fullPathName, list(occ.transform2.asArray()))
+    _tell_apart(parts, chains)
     data = {
         'document': doc.name,
         'file': doc.name,      # the Fusion file: SOURCE on the sheet

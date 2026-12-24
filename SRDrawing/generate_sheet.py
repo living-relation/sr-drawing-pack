@@ -33,63 +33,87 @@ def editor_script():
 
 
 def component_rows(occurrences, records=()):
-    """One record per component name. qty is how many times that part is placed, hidden ones and all: hiding a part in
+    """One record per component. qty is how many times that part is placed, hidden ones and all: hiding a part in
     Fusion never changes the BOM (SPEC, ADR-172), and a part of several bodies counts once, unless they
     are equal screws or the like (fusion_read.pieces).
 
     The part number stays blank here; with_part_numbers fills it from the
     flow's component records. The description is the component name.
-    A placement with no name is skipped. A bought part made of several components is one row, counted once for each time
+    A placement with no description is skipped. Two components can carry one description (every screw of a kind does), so
+    they are counted by Fusion's own id for each, 'comp'; which of them are one part is decided by the number
+    (sheet2d.callouts, ADR-292). A read from before that has the description only. A bought part made of several components is one row, counted once for each time
     the whole is placed; 'names' says which components it is (ADR-291).
     """
     counts = {}
     order = []
-    units, whole = {r.get('fusion_name') or r.get('name'): r['holds'] for r in records or () if r.get('holds')}, set()
+    units, whole = {}, set()
+    for r in records or ():
+        if r.get('holds'):
+            units[r.get('id')] = units[r.get('fusion_name') or r.get('name')] = r['holds']
     parts = occurrences.get('parts')        # every placed part; a read from before ADR-172 has the visible bodies only
     if parts is not None:
         parts = parts + [p for p in occurrences.get('placements') or [] if not p.get('occ')][:1]    # bodies in the design itself
-    names = {b.get('key'): (b.get('name') or '') for b in occurrences.get('bodies') or []}
+    bodies = {b.get('key'): b for b in occurrences.get('bodies') or []}
     for item in occurrences.get('placements') or [] if parts is None else parts:
         path = path_steps(item.get('occ'))
-        at = next((i for i, step in enumerate(path) if component_name(step) in units), None)
+        ids, boxes = item.get('ids') or [], item.get('boxes') or []
+        at = next((i for i, step in enumerate(path) if (ids[i] if i < len(ids) else component_name(step)) in units), None)
         if at is not None:
             if tuple(path[:at + 1]) in whole:
                 continue
             whole.add(tuple(path[:at + 1]))
-            item = {'occ': path[at]}
-        name = component_name(item.get('occ') or '') or names.get(item.get('key')) or ''
-        name = name.strip()
+            item, ids, boxes = {'occ': path[at]}, ids[:at + 1], boxes[:at + 1]
+        body = bodies.get(item.get('key')) or {}
+        name = (component_name(item.get('occ') or '') or body.get('name') or '').strip()
         if not name:
             continue
-        if name not in counts:
-            order.append(name)
-            counts[name] = 0
-        counts[name] += item.get('pieces') or 1
-    return [dict({'component_name': name, 'description': name, 'part_number': '', 'qty': counts[name]},
-                 **({'names': [name] + units[name]} if name in units else {})) for name in order]
+        comp = ids[-1] if ids else body.get('comp') if not item.get('occ') else None
+        key = comp or name
+        if key not in counts:
+            order.append(key)
+            counts[key] = {'component_name': name, 'description': name, 'part_number': '', 'qty': 0}
+            if comp:
+                counts[key]['comp'] = comp
+            if at is not None:
+                counts[key]['names'] = [name] + units.get(comp, units.get(name) or [])
+        counts[key]['qty'] += item.get('pieces') or 1
+        if boxes and boxes[-1]:
+            counts[key].setdefault('boxes', []).append(boxes[-1])
+    return [counts[key] for key in order]
 
 
 def tipped(rows, tips):
     """The rows with the leader tip found for each: on any of its components, where a row has several."""
-    found = [(row, next((tips[n] for n in row.get('names') or [row.get('component_name')] if n in tips), None)) for row in rows]
+    found = [(row, next((tips[n] for n in _seen_as(row) if n in tips), None)) for row in rows]
     return [dict(row, at=at) if at else row for row, at in found]
+
+
+def _seen_as(row):
+    """What a view calls the row's part: its description, and that with its BOM row where several parts share it."""
+    from sheet2d.callouts import identity
+    from sheet2d.partpick import told_apart
+    names = row.get('names') or [row.get('component_name')]
+    return [n for n in names if n] + [told_apart(n, identity(row)) for n in names if n]
 
 
 def with_part_numbers(rows, out_dir):
     """Fill each row's part number, description, MFR P/N and material / finish from the SR Drawing flow's component
-    records (taken from Fusion after the automatic numbering), matched by component name, by the N4 rule
-    (part_numbers.bom_cells). A name like "FH-201_Flange_revA" gives the number and description where Fusion's
+    records (taken from Fusion after the automatic numbering), matched by Fusion's id for the component (by its name in
+    a read without ids, and then only when one component has it), by the N4 rule (part_numbers.bom_cells). A name like "FH-201_Flange_revA" gives the number and description where Fusion's
     fields are blank (part_numbers.with_name_fields), with or without that file."""
     from srdp_lifecycle.flow import load_work
     from srdp_lifecycle.hardware import read_name
     from srdp_lifecycle.part_numbers import bom_cells, with_name_fields
     work = load_work(out_dir) or {}
     records = with_name_fields(work.get('records') or [])
-    by_name = {(r.get('fusion_name') or r.get('name') or '').strip(): r for r in records}
+    by_id, by_name = {r.get('id'): r for r in records if r.get('id')}, {}
+    for r in records:
+        by_name.setdefault((r.get('fusion_name') or r.get('name') or '').strip(), []).append(r)
     out = []
     for row in rows:
         name = row.get('component_name') or row['description']
-        rec = by_name.get(name)
+        same = by_name.get(name) or []
+        rec = by_id.get(row.get('comp')) or (same[-1] if len(same) == 1 or same and not row.get('comp') else None)
         if rec is None and not work.get('records'):
             # No Fusion records (a STEP alone): the name still gives the number and description.
             rec = with_name_fields([{'name': name, 'part_number': '', 'description': ''}])[0]
@@ -358,20 +382,31 @@ def balloon_the_hidden(doc, step, rows, tips):
     """A part that no pixel of the trimetric shows gets its balloon on the front, right or top view, the first that shows
     it (ADR-182). What none of them shows is left to a section or exploded view, and so is an assembly that hides more
     parts than these views have room for (a closed cabinet)."""
-    left = [r for r in tipped(rows, tips) if r.get('component_name') and not r.get('at')]
+    from sheet2d.callouts import identity
+    left, has = {}, set()
+    for r in tipped(rows, tips):            # components of one part number are one item: one balloon
+        if r.get('at'):
+            has.add(identity(r))
+        elif r.get('component_name'):
+            left.setdefault(identity(r), []).append(r)
+    left = [r for key, own in left.items() if key not in has for r in own]
     if len(left) > 2 * HIDDEN_BALLOONS:
         return doc
     for view_id in ('v_front', 'v_right', 'v_top'):
         if not left:
             break
-        found = balloon_tips(doc, step, view_id, {n for r in left for n in r.get('names') or [r['component_name']]})
-        mine = [r for r in tipped(left, found) if r.get('at')][:HIDDEN_BALLOONS]
+        found = balloon_tips(doc, step, view_id, {n for r in left for n in _seen_as(r)})
+        mine = {}
+        for r in tipped(left, found):
+            if r.get('at'):
+                mine.setdefault(identity(r), r)
+        mine = list(mine.values())[:HIDDEN_BALLOONS]
         if not mine:
             continue
         doc = execute(doc, 'auto_balloons', {'sheet': 's1', 'view': view_id, 'components': mine, 'layout': 'square',
                                              'skip_untargeted': True})['document']
-        done = {r['component_name'] for r in mine}
-        left = [r for r in left if r['component_name'] not in done]
+        done = {identity(r) for r in mine}
+        left = [r for r in left if identity(r) not in done]
     return doc
 
 
@@ -379,7 +414,7 @@ def balloon_tips(doc, step, view_id='v_trimetric', only=None):
     """{component name: {'x', 'y', 'solid'}} for the parts that show in a view of the first sheet (partpick.leader_tips).
     {} when the view or the part picture is missing."""
     from sheet2d.model import DrawingDocument
-    from sheet2d.partpick import leader_tips
+    from sheet2d.partpick import leader_tips, tell_apart
     from sheet2d.viewsheet import view_geometry
     from vieweng.owners import visible_parts
     drawing = DrawingDocument.from_dict(doc)
@@ -389,7 +424,7 @@ def balloon_tips(doc, step, view_id='v_trimetric', only=None):
     if geom is None:
         return {}
     try:
-        parts = visible_parts(step, view_id[2:])
+        parts = tell_apart(step, drawing, visible_parts(step, view_id[2:]))
     except Exception:  # noqa: BLE001 - no picture means the balloons are laid out as before
         return {}
     return leader_tips(drawing, el, geom, parts, only)

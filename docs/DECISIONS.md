@@ -5127,7 +5127,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_bought_parts.py`.
 - Reopen if: an engineer finds a part Spark makes in the purchased list because of its name.
 
-## ADR-292: A big assembly's first sheet stays readable, and a part's name is read whole (2026-12-24, Claude Code; found drawing assemblies of 1,007, 432 and 47 solids; continues ADR-205, ADR-221, ADR-252)
+## ADR-292: A big assembly's first sheet stays readable, and a part goes by its number (2026-12-24, Claude Code; found drawing assemblies of 1,007, 432 and 47 solids; continues ADR-205, ADR-221, ADR-252)
 - Context: all three were drawn without a stop, in 33 to 131 seconds. The first sheet of the largest was not usable: the 3D view stood on the parts list and the revision table.
 - Decision:
   - When a long parts list leaves the 3D view no place at any scale, the flat views take the next smaller scale at which it has one.
@@ -5136,8 +5136,13 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - A "+" inside a part's name ("Motor + Gearbox") is part of the name. The name was cut there, so the parts list showed the last half, and such a part at the top level was missing from the save.
   - A name that starts with a number of ours keeps it when it also says a hardware word ("CC-804 Clamp cross-bolt block"). A standard's number (DIN, ISO, MS, NAS and the like) is not ours.
   - A ball nut is not asked to come from SR Fastener.
+  - The number decides what is one part (Daniel 2026-12-24: "you cannot just look at names because every fastener has the same name you have
+    to look at just part numbers mainly"): one part number, or one maker's number, is one BOM row; two numbers are two rows. What Fusion calls the
+    component counts only for a part with neither. Before, two screws with one description and two lengths became one row with one of the numbers.
+  - Parts are counted by Fusion's id for each. Where several BOM rows share a description, the drawing keeps where their parts sit, and a
+    balloon or a click finds the row by place. When the place does not tell, there is no balloon and Checks lists the item: never the wrong part.
 - Limits: the parts list still takes the right side of the first sheet up to the revision table, so a big assembly's views there are small; the exploded sheets carry the detail (ADR-205).
-- Tests: `tests/test_big_assemblies.py`, `tests/addins/srexport/test_sidecar.py`.
+- Tests: `tests/test_big_assemblies.py`, `tests/test_same_description.py`, `tests/addins/srexport/test_sidecar.py`.
 - Reopen if: engineers want the whole parts list on sheets of its own for a long list.
 
 ## ADR-296: File name, part number and description are three separate properties; a blank Description stops Save to vault (2026-12-24, Daniel; adds to ADR-090, ADR-226)
