@@ -1,0 +1,114 @@
+"""Sizes print as the engineer typed them in Fusion (ADR-295): the decimals, from the Fusion read to the sheet and Checks."""
+import json
+
+import pytest
+
+import generate_sheet
+from drawing_editor.sheetchecks import drafting
+from sheet2d.annotate import hole_callout_lines
+from sheet2d.model import DrawingDocument
+from sheet2d.units import typed_rows
+from test_drafting_practice import H, W, _dim, _doc
+from test_tapped_and_hidden import _plate_step
+
+
+def _row(size, decimals, kind='distance', unit='mm'):
+    return {'component_id': 'r', 'kind': kind, 'size_mm': size, 'decimals': decimals, 'unit': unit, 'text': ''}
+
+
+def test_the_rows_of_the_fusion_read_become_the_drawings_own():
+    rows = [_row(5.0, 2, 'diameter'), _row(5.0, 2, 'diameter'), _row(304.8, 1, unit='ft'),
+            {'component_id': 'r', 'kind': 'angle', 'size_deg': 22.5, 'decimals': 1, 'unit': 'deg', 'text': '22.5 deg'}]
+    assert typed_rows(rows) == [[5.0, 'mm', 2, 'dia'], [304.8, 'in', 1, '']] and typed_rows(None) == []
+
+
+@pytest.mark.parametrize('decimals, want', [(None, '⌀5.0 THRU'), (3, '⌀5.000 THRU')])
+def test_a_new_part_drawing_prints_the_decimals_typed_in_fusion(tmp_path, monkeypatch, decimals, want):
+    monkeypatch.setenv('SRDP_CACHE', str(tmp_path / 'cache'))
+    from srdp_lifecycle.flow import write_work
+    step = _plate_step(tmp_path)
+    read = {'document': 'Plate', 'length_units': 'mm', 'bodies': [{'key': 'a', 'name': 'Plate'}], 'parts': [],
+            'placements': [{'key': 'a', 'occ': ''}]}
+    if decimals:
+        read['typed_sizes'] = [_row(5.0, decimals, 'diameter')]
+    (tmp_path / 'occurrences.json').write_text(json.dumps(read))
+    write_work(str(tmp_path), {'step': step, 'records': [{'name': 'Plate', 'has_children': False}], 'render_mode': 'Quick Look'})
+    doc = DrawingDocument.from_dict(generate_sheet.build_drawing(str(tmp_path))).to_dict()
+    notes = [line for sh in doc['sheets'] for e in sh['elements'] if e.get('type') == 'hole'
+             for line in hole_callout_lines(e, doc['properties'])]
+    assert want in notes
+
+
+def _checks(doc):
+    return [c['text'] for c in drafting(DrawingDocument.from_dict(doc))]
+
+
+def test_checks_names_a_size_with_no_row_in_the_tolerance_block_until_it_has_its_own():
+    doc = _dim(_doc('row'), (0, 0), (W, 0), (60, -12))
+    assert _checks(doc) == []
+    doc['properties']['typed_sizes'] = [[W, 'mm', 3, '']]
+    assert _checks(doc) == ['120.000 has more decimals than the tolerance block has rows, so no tolerance applies: give it one, '
+                            'or change it in Fusion']
+    dim = next(e for e in doc['sheets'][0]['elements'] if e['type'] == 'dim')
+    dim['tol'] = {'kind': 'pm', 'value': .05}
+    assert _checks(doc) == []
+
+
+def test_checks_names_a_size_typed_two_ways_only_when_the_drawing_prints_it():
+    doc = _dim(_doc('two'), (0, 0), (W, 0), (60, -12))
+    doc['properties']['typed_sizes'] = [[W, 'mm', 1, ''], [W, 'mm', 2, ''], [H, 'mm', 1, ''], [H, 'mm', 2, '']]
+    assert _checks(doc) == ['120.0 is typed in Fusion with 1 and with 2 decimals, and nothing tells which feature this is; the '
+                            'drawing prints 1']
+
+
+def test_an_angle_prints_as_modeled():
+    from sheet2d.render import value_text
+    doc = DrawingDocument.from_dict(_doc('angle'))
+    sheet = doc.sheets[0]
+    assert [value_text(doc, sheet, {'type': 'dim', 'measure': 'angle', 'value': v}) for v in (90, 22.5, 22.25, 44.97, 33.3333)] == [
+        '90°', '22.5°', '22.25°', '44.97°', '33°']
+
+
+def _hole(x, decimals, size=5.0):
+    return dict(_row(size, decimals, 'diameter'), at=[x, 20.0, 0.0], axis=[0.0, 0.0, -1.0])
+
+
+def _built(tmp_path, typed):
+    from srdp_lifecycle.flow import write_work
+    read = {'document': 'Plate', 'length_units': 'mm', 'bodies': [{'key': 'a', 'name': 'Plate'}], 'parts': [],
+            'placements': [{'key': 'a', 'occ': ''}], 'typed_sizes': typed}
+    (tmp_path / 'occurrences.json').write_text(json.dumps(read))
+    write_work(str(tmp_path), {'step': _plate_step(tmp_path), 'records': [{'name': 'Plate', 'has_children': False}], 'render_mode': 'Quick Look'})
+    return DrawingDocument.from_dict(generate_sheet.build_drawing(str(tmp_path))).to_dict()
+
+
+def _notes(doc):
+    return sorted(line for sh in doc['sheets'] for e in sh['elements'] if e.get('type') == 'hole'
+                  for line in hole_callout_lines(e, doc['properties']))
+
+
+def test_each_hole_of_one_size_prints_its_own_decimals(tmp_path, monkeypatch):
+    monkeypatch.setenv('SRDP_CACHE', str(tmp_path / 'cache'))
+    doc = _built(tmp_path, [_hole(10.0, 1), _hole(30.0, 3), _hole(70.0, 2)])
+    assert _notes(doc) == ['⌀5.0 ↧ 12.0', '⌀5.00 THRU', '⌀5.000 ↧ 12.0']
+    assert not [t for t in _checks(doc) if 'typed in Fusion with' in t]
+
+
+def test_a_hole_with_no_place_of_its_own_counts_with_the_others_of_its_size(tmp_path, monkeypatch):
+    """A pattern: Fusion gives the place of the first hole only."""
+    monkeypatch.setenv('SRDP_CACHE', str(tmp_path / 'cache'))
+    assert '2X ⌀5.00 ↧ 12.0' in _notes(_built(tmp_path, [_hole(10.0, 2)]))
+
+
+def test_each_distance_of_one_size_prints_its_own_decimals():
+    doc = _dim(_doc('places'), (0, 0), (W, 0), (60, -12))
+    wide = [W, 'mm', 2, '', {'from': [0, 0, 0], 'to': [W, 0, 0]}]
+    deep = [W, 'mm', 3, '', {'from': [0, 0, 0], 'to': [0, W, 0]}]
+    from sheet2d.render import value_text
+    for typed, want in (([wide, deep], '120.00'), ([deep], '120.0'), ([deep, [W, 'mm', 1, '']], '120.0'),
+                        ([[W, 'mm', 2, '', {'from': [5, 0, 0], 'to': [5 + W, 0, 0]}]], '120.00')):
+        doc['properties']['typed_sizes'] = typed
+        got = DrawingDocument.from_dict(doc)
+        assert value_text(got, got.sheets[0], next(e for e in got.sheets[0]['elements'] if e['type'] == 'dim')) == want
+    doc['properties']['typed_sizes'] = [wide, deep]
+    assert _checks(doc) == []
