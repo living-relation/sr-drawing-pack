@@ -1253,7 +1253,7 @@ class Session(object):
         if not self.work:
             raise ValueError('this drawing was not made by SR Drawing from a Fusion design, so it has no model '
                              'to send to the vault; open the design in Fusion and click SR Drawing')
-        from .sheetchecks import vault_stops
+        from .sheetchecks import on_blocks, overlap_stops, vault_stops
         stops = vault_stops(DrawingDocument.from_dict(self.doc))
         if stops:       # Daniel 2026-12-23: no part goes to the vault without a number (ADR-227)
             raise ValueError('Not saved to the vault: %s.' % '; '.join(stops))
@@ -1276,6 +1276,9 @@ class Session(object):
         if lost:
             # ADR-135: a dimension whose model edge is gone would print a wrong size; fix it before the vault.
             raise ValueError('Not saved to the vault: %s' % '; '.join(lost))
+        over = overlap_stops(on_blocks(d))      # rev A fills the rev table's empty row, so the table stays as tall
+        if over:
+            raise ValueError('Not saved to the vault: %s.' % over[0])    # handbuilt-cad DRAWING-RULES 13a (ADR-289)
         self._first_rev()
         from sheet2d.revmarks import missing
         gaps = missing(DrawingDocument.from_dict(self.doc))
@@ -1517,17 +1520,17 @@ class Session(object):
         found = processnote.suggest(self._model_record(), ((box and box['value']) or {}).get('flat')) or {}
         return dict({'text': '', 'own': False, 'suggested': found.get('text', ''), 'why': found.get('why', '')}, **ask)
 
-    def vault_panel(self):
-        """What the page needs for the Save to vault button."""
+    def vault_panel(self, over=()):
+        """What the page needs for the Save to vault button. over: `sheetchecks.on_blocks` of the drawing."""
         if not self.work:
             return None
         from sheet2d.processes import kind
         from srdp_lifecycle import flow, package, part_numbers, processnote
         ptype, types, process = self._part_type(), self._part_types(), self._process()
         printed = bool(process and kind(process['text'] or process['suggested']) == 'printed')
-        from .sheetchecks import listed_parts, vault_stops
+        from .sheetchecks import listed_parts, overlap_stops, vault_stops
         doc = DrawingDocument.from_dict(self.doc)
-        return {'blocked': flow.vault_blockers(self.work) + vault_stops(doc),     # shown when the window opens, not after pressing
+        return {'blocked': flow.vault_blockers(self.work) + vault_stops(doc) + overlap_stops(over),     # shown when the window opens, not after pressing
                 'rename': flow.fix_note(self.work),
                 'material_warning': processnote.material_warning(self._model_record(), printed),
                 'flags': flow.flags(self.work, listed_parts(doc, self.work.get('records') or [])) + [n for n in [getattr(self, '_vault_note', '')] if n], 'roles': [[r, package.ROLE_LABELS[r]] for r in package.CHECKLIST_ROLES
@@ -1726,7 +1729,9 @@ class Session(object):
         if not self.can_view():
             # ADR-128: before a sign-in, or with no sparkCAD access, the page gets the sign-in card and no drawing.
             return {'locked': True, 'access': self.access.state(), 'result': result}
-        scene = build_scene(self.doc, self.sheet_id, self.selected_row)
+        from .sheetchecks import on_blocks, sheet_checks
+        printed = []
+        scene = build_scene(self.doc, self.sheet_id, self.selected_row, look=lambda doc, drawn: printed.extend(on_blocks(doc, drawn)))
         sheet = next(s for s in self.doc['sheets'] if s['id'] == self.sheet_id)
         from sheet2d.engines import QUALITIES, VIEW_STYLES, display_of, mode_label
         frames = []
@@ -1768,8 +1773,7 @@ class Session(object):
         # the editor says a changed model and old views in its own bar, with the button (ADR-197, ADR-264)
         in_bar = (MODEL_CHANGED, OLD_VIEWS % UPDATE_THEM)
         scene['model_checks'] = [c for c in self.model_checks() if c not in in_bar] + self.part_checks()
-        from .sheetchecks import sheet_checks
-        scene['sheet_checks'] = sheet_checks(self)
+        scene['sheet_checks'] = sheet_checks(self, printed)
         scene['units'] = self.doc.get('properties', {}).get('units') or 'mm'
         scene['owner'] = self._owner()
         scene['units_read'] = bool(self.doc.get('properties', {}).get('units'))
@@ -1779,7 +1783,7 @@ class Session(object):
         scene['file'] = {'path': self.path or '', 'name': os.path.basename(self.path) if self.path else '',
                          'dirty': self.dirty}
         scene['exports'] = dict(self.exports)
-        scene['vault'] = self.vault_panel()
+        scene['vault'] = self.vault_panel(printed)
         scene['process'] = self._process()
         from sheet2d.bomlink import review_list
         scene['bom_review'] = review_list(DrawingDocument.from_dict(self.doc))

@@ -24,8 +24,9 @@ NO_NUMBER_RED = '#c62828'
 MARK = '#c98400'
 
 
-def build_scene(document, sheet_id=None, selected_key=None):
-    """JSON for one sheet: the SVG, BOM hit boxes, the selection, and suggestions."""
+def build_scene(document, sheet_id=None, selected_key=None, look=None):
+    """JSON for one sheet: the SVG, BOM hit boxes, the selection, and suggestions. look: called with the drawing and its
+    drawn sheets, so a check need not draw them again."""
     doc = document if isinstance(document, DrawingDocument) else DrawingDocument.from_dict(document)
     if not doc.sheets:
         raise ValueError('the drawing has no sheets')
@@ -33,6 +34,8 @@ def build_scene(document, sheet_id=None, selected_key=None):
     spec = size_of(doc, sheet.get('size') or 'B')
     width, height = float(spec['width']), float(spec['height'])
     rendered = render_sheets(doc)
+    if look is not None:
+        look(doc, rendered)
     canvas = rendered[doc.sheets.index(sheet)]
     pieces = piece_geometry(doc, sheet.get('id'))
     selection = _selection(doc, selected_key)
