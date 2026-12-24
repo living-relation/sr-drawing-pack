@@ -687,7 +687,6 @@ def _table_specs(views, units, letter=0, props=None, el=None):
     that column, the same in every table so they line up. letter: how many tag letters the sheet before used. el: the
     sheet's tables item, with the engineer's own tolerances on their cells; 'keys' says which cell is which size."""
     from .flatsheet import ROW_H, _letter
-    from .pressin import callout
     names = {ident: n.upper() for n, ident in IDENTS.items()}
     out = []
     top, bottom = AREA[3] - 4.0, AREA[1]
@@ -706,7 +705,7 @@ def _table_specs(views, units, letter=0, props=None, el=None):
             key = ('size:' + ident, (rec['dia'], rec.get('depth') or 0.0, float(len(rec.get('steps') or ())), (rec.get('thread') or {}).get('major') or 0.0))
             own = ownsize.find(el, *key)
             note = ' '.join(hole_note(rec, units, 1, own, props, parts))
-            note = ownsize.worded(own, (not own.get('tol') and callout(props, rec)) or note)
+            note = ownsize.worded(own, note)
             for i, h in enumerate(hs, 1):
                 tag, cells, at = '%s%d' % (t, i), [], []
                 for k, zero in ((0, x0), (1, y0)):

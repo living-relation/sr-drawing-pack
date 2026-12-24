@@ -5110,3 +5110,16 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected for now: a column per process and a drawing per process. handbuilt-cad decides both first (the template changes there first).
 - Tests: `tests/test_part_guess_and_browse.py`.
 - Reopen if: handbuilt-cad's layout for two sets of tolerances is in.
+
+## ADR-300: A part drawing says nothing about what goes into a hole (2026-12-24, Daniel in words; replaces ADR-266's press-in parts and ADR-270; changes ADR-272, ADR-274)
+- Context, the owner's words: "in a part a hole is just a hole and you don't know what's going into it. A part doesn't have other fasteners. At the same time a hole can accept a bolt a screw a pin or a pem.
+  That's not up for you to decide the only thing that you can do is to mention the features properly as they are model".
+- Decision:
+  - Gone from part drawings: the press-in part list on the Sheet tab, its tag and the maker's hole tolerance in the callouts, the CLINCH HARDWARE table and note, and the checks against the maker's limits.
+    A part picked in an older drawing no longer prints.
+  - Stays: the hole as modeled (diameter, THRU or depth, counterbore, countersink, slot, thread from Fusion), what the engineer types on it, and the sheet metal limits for a hole near an edge or a bend.
+  - Fastener and press-in part numbers stay where the parts are: SR Fastener, and an assembly's parts list, BOM and balloons.
+  - A slanted bend line placed by both ends (ADR-266) stays.
+- Rejected: keeping the list as something the engineer may pick. The part is not in the model.
+- Tests: `tests/test_hole_use.py`.
+- Reopen if: the owner asks for it.

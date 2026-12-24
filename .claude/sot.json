@@ -19,7 +19,8 @@
         "SRFastener/data/catalog.json",
         "docs/addins/sr-fastener/SOURCES.md"
       ],
-      "report": "lines"
+      "report": "lines",
+      "timeout": 1800
     }
   ]
 }
