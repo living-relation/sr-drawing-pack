@@ -23,7 +23,6 @@ from .revs import (
     check_letter_matches,
     drawn_by,
     initials_problems,
-    rev_a_date,
     table_rows,
 )
 
@@ -56,7 +55,7 @@ DRAWING_OPTIONS = ('part_type', 'shop_files', 'from_model', 'not_drawn', 'view_o
                    'callouts_beside',                                    # callouts stand beside the views; absent: as last issued, ADR-263
                    'first_explode')                                      # the first exploded view is still to come, ADR-201
 TITLE_FIELDS = (
-    'company', 'project', 'title', 'pn', 'rev', 'material', 'scale', 'units', 'date', 'drawn', 'drawn_date', 'approved',
+    'company', 'project', 'title', 'pn', 'rev', 'material', 'scale', 'units', 'drawn', 'approved',
     'approved_date', 'source', 'tol',
 )
 
@@ -69,9 +68,7 @@ _EMPTY_PROPS = {
     'material': 'SEE BOM',
     'scale': '',
     'units': '',        # set from the model (ADR-135); never assumed
-    'date': '',
     'drawn': '',
-    'drawn_date': '',
     'approved': '',
     'approved_date': '',
     'source': '',
@@ -379,8 +376,6 @@ def resolved_title(doc, sheet, sheet_no, n_sheets):
         info['scale'] = '-'
     if not info.get('drawn'):
         info['drawn'] = drawn_by(doc.revlog) or ''
-    if info.get('drawn') and not info.get('drawn_date'):
-        info['drawn_date'] = rev_a_date(doc.revlog) or ''
     spec = size_of(doc, sheet.get('size') or 'B')
     info['size_label'] = spec.get('label') or sheet.get('size') or 'B'
     info['size'] = sheet.get('size') or 'B'
