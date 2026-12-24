@@ -1646,59 +1646,11 @@ function browse(what, picked) {
       if (got.path) picked(got.path);
     });
   }).catch(function (err) {
-    if ($('vault-dialog').open) $('vault-attach-msg').textContent = err.message;
-    else showError(err);
+    showError(err);
   });
 }
 
-var attached = [];   // full paths of the shop files added in Save to vault
-
-function vaultAttach() {
-  $('vault-attach').innerHTML = attached.map(function (path, i) {
-    return '<div class="attach-row"><span class="attach-name" title="' + esc(path) + '">' +
-      esc(path.split(/[\\/]/).pop()) + '</span><button type="button" data-drop="' + i + '">Remove</button></div>';
-  }).join('');
-  $('vault-attach-msg').textContent = '';
-}
-
-// The vault keeps one file of a kind (ADR-261): a second one takes the first one's place, and the line under the list says so.
-function attachOne(path) {
-  var one = scene.vault.shop_files.one_each, name = path.split(/[\\/]/).pop();
-  function ext(p) { return (/\.[^.\\/]*$/.exec(p) || [''])[0].toLowerCase(); }
-  function kind(p) { return one.kinds[ext(p)] || ext(p); }
-  if (one.sent.indexOf(ext(path)) >= 0) {
-    return {added: false, text: name + ' was not added: Save to vault sends the drawing and the model by itself.'};
-  }
-  var old = attached.filter(function (p) { return p !== path && kind(p) === kind(path); })[0];
-  attached = attached.filter(function (p) { return p !== path && p !== old; }).concat([path]);
-  return {added: true, text: old ? name + ' replaces ' + old.split(/[\\/]/).pop() + '. The vault keeps one file of a kind.' : ''};
-}
-
-$('vault-add-file').addEventListener('click', function () {
-  browse('shop_file', function (path) {
-    var said = attachOne(path);
-    vaultAttach();
-    $('vault-attach-msg').textContent = said.text;
-    if (!said.added) return;
-    if (scene.vault.shop_files.answer === 'attached') vaultShop(); else shopAnswer('attached');
-  });
-});
-$('vault-attach').addEventListener('click', function (e) {
-  var i = e.target.getAttribute('data-drop');
-  if (i === null) return;
-  attached.splice(+i, 1);
-  vaultAttach();
-  vaultShop();
-});
-
-// The one question before Submit (E8a, ADR-166): sparkCAD keeps Submit locked until it is answered.
-var SHOP_NOTES = {
-  '': 'Pick one before you submit in sparkCAD.',
-  attached: 'No file added here. That is fine when it is already in the vault.',
-  later: 'sparkCAD marks the part not production-ready until the files are in.',
-  none: ''
-};
-
+// The one file a machine reads, made by Fusion with the STEP (ADR-306). Nobody attaches one.
 function vaultShop() {
   var s = scene.vault.shop_files;
   $('vault-shop').hidden = !s;
@@ -1707,7 +1659,11 @@ function vaultShop() {
     return '<label><input type="radio" name="shop-files" value="' + esc(c[0]) + '"' + (c[0] === s.answer ? ' checked' : '') +
       '> ' + esc(c[1]) + '</label>';
   }).join('');
-  $('vault-shop-note').textContent = s.answer === 'attached' && attached.length ? '' : SHOP_NOTES[s.answer];
+  $('vault-shop-bad').textContent = s.problem;
+  $('vault-shop-note').textContent = s.problem ? '' :
+    s.kept ? 'The model is the one in the vault, so its shop file there stays.' :
+    s.file ? s.label.replace(/ \(.*/, '') + ' ' + s.file + ', from ' + s.from + '.' :
+    s.choices.length ? '' : 'None: this part is made from the STEP.';
 }
 
 // Parts that count as bought only because of their number: a part Spark makes can hide among them (ADR-202).
@@ -1720,16 +1676,13 @@ function vaultBought() {
   }).join('');
 }
 
-function shopAnswer(value) {
-  run('set_shop_files', {answer: value}, vaultShop);
-}
-
-$('vault-shop-choices').addEventListener('change', function (e) { shopAnswer(e.target.value); });
+$('vault-shop-choices').addEventListener('change', function (e) { run('set_shop_files', {answer: e.target.value}, vaultShop); });
 
 // How the part is made is a note on the drawing, never a list to pick from. Shown on the Sheet tab and in Save to vault.
 function processRows() {
   var p = scene.process;
   $('vault-material').textContent = scene.vault ? scene.vault.material_warning : '';
+  if (scene.vault) vaultShop();        // the note decides which file
   Array.prototype.forEach.call(document.querySelectorAll('.process-row'), function (row) {
     row.hidden = !p;
     if (!p) return;
@@ -1798,8 +1751,6 @@ function openVault() {
     $('vault-part-type').value = v.part_type;
     $('vault-type-row').hidden = v.part_types.length < 2;
     vaultRoles();
-    attached = [];
-    vaultAttach();
     vaultShop();
     vaultBought();
     vaultMessage(v.checkout.text ? v.checkout.text : v.blocked.length ? 'This cannot be saved to the vault yet. ' + (v.rename ? v.rename + '.' :
@@ -1837,7 +1788,7 @@ function saveToVault() {
   });
   vaultMessage('Saving to the vault\u2026');
   vaultBusy(true);
-  run('save_to_vault', {wanted: wanted, shop_files: attached}, function (r) {
+  run('save_to_vault', {wanted: wanted}, function (r) {
     say(esc(r.vault.message));
     var sent = r.vault.uploaded;
     vaultMessage((sent ? '' : 'Not saved to the vault: ') +

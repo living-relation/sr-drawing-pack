@@ -1334,7 +1334,7 @@ class Session(object):
         self._engine('new_rev', {'by': by}, drawn=False)      # a save never moves a callout unseen
 
     def _save_to_vault(self, a):
-        from srdp_lifecycle import flow, package, vault_client
+        from srdp_lifecycle import flow, package, shopfiles, vault_client
         if not self.work:
             raise ValueError('this drawing was not made by SR Drawing from a Fusion design, so it has no model '
                              'to send to the vault; open the design in Fusion, then click Rebuild')
@@ -1375,6 +1375,9 @@ class Session(object):
             raise ValueError('Not saved to the vault: no rev marker for rev %s. Click Rev marker and put one '
                              'beside each thing that changed.' % ', '.join(gaps))
         d = DrawingDocument.from_dict(self.doc)
+        shop = self._shop(prove=True)            # before anything is written, and before the released STEP takes this one's place
+        for line in shopfiles.blockers(shop):
+            raise ValueError('Not saved to the vault: %s.' % line)
         was = flow.released_model(self.work, client) if client is not None else None
         from sheet2d.revmarks import open_letter
         letter = open_letter(d)
@@ -1392,15 +1395,10 @@ class Session(object):
         wanted = [r for r in (a.get('wanted') or ['drawing_pdf']) if r in package.CHECKLIST_ROLES]
         if 'drawing_source' not in wanted:
             wanted.append('drawing_source')      # ADR-112: always sent, so Open from vault can bring it back
-        shop = [p for p in a.get('shop_files') or [] if p] if self._kind() == 'PRT' else []
-        try:
-            package.check_attached(shop)         # one file of a kind (ADR-261), before anything is written
-        except package.PackageError as e:
-            raise ValueError('Not saved to the vault: %s.' % e)
-        wanted = [r for r in wanted if r not in package.OUTSIDE_ROLES]
+        wanted = [r for r in wanted if r not in package.SHOP_ROLES]
         if self._kind() in ('ASY', 'SUB') and 'parts_list' not in wanted:
             wanted.append('parts_list')          # an assembly never goes without its parts list (ADR-202)
-        attachments = package.by_role(shop)
+        attachments = {shop['role']: shop['path']} if shop and shop['path'] else {}
         wanted += attachments
         files = {}
         if 'drawing_source' in wanted:
@@ -1426,7 +1424,7 @@ class Session(object):
         out_root = os.path.join(self.work['folder'], 'packages')
         try:
             res = flow.save_to_vault(work, files, wanted, attachments, out_root, client,
-                                     part_type=self._part_type(), shop_files=self._shop_files(), stamp_map=stampmap.stamp_map(
+                                     part_type=self._part_type(), shop_files=shop and shop['answer'], stamp_map=stampmap.stamp_map(
                                          DrawingDocument.from_dict(vault_doc)))
         except vault_client.VaultUnavailable as e:
             self._session_gone(e)
@@ -1559,18 +1557,33 @@ class Session(object):
         return self._edit(change, drawn=False)
 
     def _set_shop_files(self, a):
-        """The one question before Submit (E8a, ADR-166): the part's shop files are attached, coming later or not
-        needed. Kept in the drawing (properties.shop_files), one undo step."""
-        from srdp_lifecycle import package
-        value = package.check_shop_files(a.get('answer'))
+        """The engineer's own answer about the shop file, made with this save or not needed (ADR-306), kept in the drawing
+        (properties.shop_files), one undo step. Until then the process note answers."""
+        from srdp_lifecycle import shopfiles
+        value = shopfiles.check_answer(a.get('answer'))
 
         def change(doc):
             doc.setdefault('properties', {})['shop_files'] = value
             return doc, {'shop_files': value}
         return self._edit(change, drawn=False)
 
-    def _shop_files(self):
-        return (self.doc.get('properties') or {}).get('shop_files') if self._kind() == 'PRT' else None
+    def _shop(self, process=None, prove=False):
+        """The part's shop file for this save (shopfiles.state), None when the item is no part."""
+        if self._kind() != 'PRT':
+            return None
+        from srdp_lifecycle import shopfiles
+        props, process = self.doc.get('properties') or {}, process or self._process() or {}
+        return shopfiles.state(self.work, process.get('text') or process.get('suggested') or '', bool(props.get('sheet_metal')),
+                               props.get('shop_files') or '', prove)
+
+    def _shop_panel(self, process):
+        from srdp_lifecycle import shopfiles
+        shop = self._shop(process)
+        if not shop:
+            return None
+        return {'answer': shop['answer'], 'choices': [list(c) for c in shopfiles.CHOICES] if shop['role'] else [],
+                'file': os.path.basename(shop['path']), 'label': shopfiles.LABELS.get(shop['role'], ''), 'from': shop['from'],
+                'kept': shop['kept'], 'problem': (shopfiles.blockers(shop) or [''])[0]}
 
     def _part_type(self):
         """The item's part type key: the engineer's pick kept in the drawing when sparkCAD still offers it for this kind,
@@ -1622,12 +1635,10 @@ class Session(object):
                 'rename': flow.fix_note(self.work),
                 'material_warning': processnote.material_warning(self._model_record(), printed),
                 'flags': flow.flags(self.work, listed_parts(doc, self.work.get('records') or [])) + [n for n in [getattr(self, '_vault_note', '')] if n], 'roles': [[r, package.ROLE_LABELS[r]] for r in package.CHECKLIST_ROLES
-                                                          if r not in package.OUTSIDE_ROLES + ('drawing_source', 'parts_list')],
+                                                          if r not in package.SHOP_ROLES + ('drawing_source', 'parts_list')],
                 'checkout': getattr(self, '_checkout', {'text': '', 'url': ''}),
                 'bought': part_numbers.counted_as_bought(self.work.get('records') or []),
-                'shop_files': {'answer': self._shop_files() or '', 'choices': [list(c) for c in package.SHOP_FILES],
-                               'one_each': package.shop_kinds()}
-                if self._kind() == 'PRT' else None,
+                'shop_files': self._shop_panel(process),
                 'ticked': package.default_outputs(ptype, types),
 
                 'part_type': ptype,

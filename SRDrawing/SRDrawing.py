@@ -249,6 +249,10 @@ class _Side(object):
         from lifecycle_fusion import export_f3d
         return export_f3d(self.design, path)
 
+    def export_shop(self, folder, name):
+        from shop_export import export_shop
+        return export_shop(self.design, folder, name)
+
     def write_sidecar(self, step_path):
         from lifecycle_fusion import bundled_srexport, write_sidecar
         found = bundled_srexport(_HERE)

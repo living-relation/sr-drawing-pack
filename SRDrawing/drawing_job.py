@@ -8,14 +8,15 @@
   number   the numbers of parts that were not renamed and the picked materials go into Fusion; everything written is
            read back and checked
   list     visible bodies, placements and title fields (fusion_read.list_step, via sheet_job)
-  capture  the STEP (the views are drawn from it) + bom.json + the F3D archive (P10a) for Save to vault
+  capture  the STEP (the views are drawn from it) + bom.json + the F3D archive (P10a) + a part's shop files (ADR-306)
+           for Save to vault
   done     nothing left to read
 
 The caller starts generate_sheet, which draws the views from the STEP, builds the sheet and opens the editor, as soon
 as the capture is done (sheet_ready).
 
 Plain Python: Fusion comes in as `side`, an object with records(), write_numbers(numbers), vault() ->
-(client, user, note), file() -> the saved design's file id or '', export_step(path), export_f3d(path), write_sidecar(step_path), `reader` (fusion_read),
+(client, user, note), file() -> the saved design's file id or '', export_step(path), export_f3d(path), export_shop(folder, name), write_sidecar(step_path), `reader` (fusion_read),
 locked() -> why SR Drawing may not write into the design, settle() after the numbers are in (ADR-203, ADR-219),
 read_some() -> (read, in all) for the slow fields, rename_file(new), file_renamed(new), rename_part(id, new) and
 write_material(id, name).
@@ -339,9 +340,10 @@ def step(state, work, side, render_mode='Exact Lines'):
     if phase == 'capture':
         data = flow.load_work(work)
         cap = flow.capture_vault_inputs(work, data['records'], side.export_step, side.write_sidecar,
-                                        getattr(side, 'export_f3d', None))
+                                        getattr(side, 'export_f3d', None), getattr(side, 'export_shop', None))
         data.pop('folder', None)
         data.update(step=cap['step'], bom_json=cap['bom_json'], f3d=cap.get('f3d'), f3d_problem=cap.get('f3d_problem') or '',
+                    shop=cap.get('shop') or {},
                     capture_problems=cap['problems'])
         flow.write_work(work, data)
         return {'phase': 'done', 'start': 0}

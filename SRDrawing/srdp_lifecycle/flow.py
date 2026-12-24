@@ -21,7 +21,7 @@ import re
 import shutil
 
 from . import handover as ho
-from . import existing, materials, naming, package, part_numbers, preflight, stepcopy, vault_client
+from . import existing, materials, naming, package, part_numbers, preflight, shopfiles, stepcopy, vault_client
 from .vault_client import VaultError, VaultUnavailable, sha256_file
 
 LINKED_PROBLEM = 'linked component: open its own design to number it'
@@ -101,16 +101,16 @@ def base_name(item):
     return UNSAFE_RE.sub('_', item.get('name') or 'design').strip(' .') or 'design'
 
 
-def capture_vault_inputs(work, records, export_step, write_sidecar, export_f3d=None):
+def capture_vault_inputs(work, records, export_step, write_sidecar, export_f3d=None, export_shop=None):
     """Step 5, hidden. The vault package needs the model as STEP (its fingerprint, ADR-060), sr-export's
     bom.json (the item's children) and Fusion's own archive (.f3d, the read-only copy kept with each version,
-    P10a, ADR-110). The editor runs outside Fusion, so all three are written here, after the read, into the work
+    P10a, ADR-110); a part also takes its shop files (shopfiles, ADR-306). The editor runs outside Fusion, so all are written here, after the read, into the work
     folder, from the same design at the same moment. The views never use them. A failure is flagged and the drawing is
     still made; Save to vault waits (f3d_blockers)."""
     name = base_name(records[0])
     folder = os.path.join(work, 'vault-inputs')
     os.makedirs(folder, exist_ok=True)
-    out = {'step': None, 'bom_json': None, 'f3d': None, 'f3d_problem': '', 'problems': []}
+    out = {'step': None, 'bom_json': None, 'f3d': None, 'f3d_problem': '', 'shop': {}, 'problems': []}
     try:
         out['step'] = export_step(os.path.join(folder, name + '.step'))
     except Exception as e:  # noqa: BLE001 - reported to the engineer in the editor
@@ -126,6 +126,8 @@ def capture_vault_inputs(work, records, export_step, write_sidecar, export_f3d=N
         except Exception as e:  # noqa: BLE001
             out['f3d_problem'] = _first_line(e)
             out['problems'].append('The F3D of the model was not written (%s). sparkCAD needs it: click Rebuild' % out['f3d_problem'])
+    if export_shop is not None and not records[0].get('has_children'):
+        out['shop'] = shopfiles.note_made(export_shop(folder, name), out['step'])
     return out
 
 
@@ -382,8 +384,8 @@ def open_from_vault(client, part_number, root):
 def save_to_vault(work, files, wanted, attachments, out_root, client, part_type=None, stamp_map=None,
                   shop_files=None):
     """Editor's Save to vault. `files` are the editor's outputs by role (drawing_pdf, drawing_source);
-    `attachments` the engineer's shop files by role (package.by_role); `part_type` the item's Part type key (sparkCAD's
-    list, ADR-109) and `shop_files` the engineer's answer about them (ADR-166), both sent in the hand-over record. Builds the package folder, then uploads it through the
+    `attachments` the part's shop file by role, as Fusion wrote it (shopfiles, ADR-306); `part_type` the item's Part type key
+    (sparkCAD's list, ADR-109) and `shop_files` whether one goes along, both sent in the hand-over record. Builds the package folder, then uploads it through the
     vault client. With no vault, or no upload call yet, the package folder is kept and the reason returned."""
     record = handover_record(work)
     if part_type:
