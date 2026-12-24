@@ -4895,3 +4895,11 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Known, in Fusion itself: after a flat pattern is deleted, Create Flat Pattern says one already exists. Close and open the design to make a new one.
 - Tests: `tests/test_unfold.py`.
 - Reopen if: the top view is not the model's own top.
+
+## ADR-272: The side a press-in part goes in is asked, never guessed (2026-12-24, Claude Code; changes ADR-266, extends ADR-270)
+- Context: last look in work Fusion. A newly picked nut always started on the near face. The same part starts inside with the blank from the bent model
+  and outside with Fusion's own flat pattern, and nothing asked anyone to check. A nut on the wrong face is a scrapped part.
+- Decision: a newly picked part starts at Not answered. The table shows ? and Save to vault stops until the engineer picks Near face or Far face. A side already
+  picked is kept.
+- Tests: `tests/test_press_in_parts.py`.
+- Reopen if: Fusion gives the side of a modeled press-in part.

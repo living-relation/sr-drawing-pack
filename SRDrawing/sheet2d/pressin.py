@@ -71,7 +71,7 @@ def pick(st, picked, args):
     left = [p for p in picked or [] if not (p['pn'] == was or d is not None and takes(p, float(d)))]
     if not pn:
         return left
-    side = None if args.get('side') == '' else str(args.get('side') or 'near').upper()       # '': still to be said
+    side = str(args.get('side') or '').upper() or None       # None: still to be said, never guessed (ADR-272)
     if side is not None and side not in SIDES:
         raise ValueError('side is near or far: the face the part is pressed into, as the flat pattern shows it')
     row = next((r for r in table() if r['pn'] == pn), None) or next((p for p in picked or [] if p['pn'] == pn), None)

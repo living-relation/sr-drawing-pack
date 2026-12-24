@@ -1921,7 +1921,7 @@ function smHardware(h, i) {
 $('sm-hardware').addEventListener('change', function (e) {
   var side = e.target.getAttribute('data-smhs'), h = scene.sheet_metal.hardware[side || e.target.getAttribute('data-smh')];
   e.target.blur();
-  run('sheet_metal', {hardware: {d: h.d, was: h.pn, pn: side ? h.pn : e.target.value, side: side ? e.target.value : h.side || (h.pn ? '' : 'NEAR')}});
+  run('sheet_metal', {hardware: {d: h.d, was: h.pn, pn: side ? h.pn : e.target.value, side: side ? e.target.value : h.side || ''}});
 });
 
 // A hole, flange or relief limit can be accepted as designed, one at a time, with initials (ADR-255).

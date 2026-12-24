@@ -133,8 +133,9 @@ def test_the_editor_lists_the_choice_and_takes_it():
     from drawing_editor.session import Session
     ses = Session(_drawing(pn=None))
     assert ses.scene()['sheet_metal']['hardware'][0]['pn'] is None
-    ses.command('sheet_metal', {'hardware': {'d': 5.41, 'was': None, 'pn': NUT, 'side': 'NEAR'}})
-    assert ses.scene()['sheet_metal']['hardware'][0]['pn'] == NUT
+    ses.command('sheet_metal', {'hardware': {'d': 5.41, 'was': None, 'pn': NUT, 'side': ''}})
+    now = ses.scene()['sheet_metal']['hardware'][0]
+    assert now['pn'] == NUT and not now['side']
     with open(os.path.join(HERE, '..', 'SRDrawing', 'drawing_editor', 'static', 'editor.js'), encoding='utf-8') as f:
         assert 'function smHardware(' in f.read()
 
@@ -174,6 +175,11 @@ def test_the_side_turns_over_with_the_flat_pattern():
     assert _side(_again(_drawing(side='far'), _over(flat))) == 'NEAR'
     doc = execute(doc, 'sheet_metal', {'hardware': {'d': 5.41, 'pn': NUT, 'side': 'near'}})['document']     # the engineer says it
     assert _side(doc) == 'NEAR' and _side(_again(doc, _over(flat))) == 'NEAR'
+
+
+def test_a_new_part_starts_with_its_side_not_answered():
+    doc = execute(_drawing(pn=None), 'sheet_metal', {'hardware': {'d': 5.41, 'pn': NUT}})['document']
+    assert _side(doc) is None and '?' in _texts(doc) and any('which face' in p for p in SM.release_problems(doc['properties']))
 
 
 def test_a_side_nobody_can_tell_is_asked_again():
