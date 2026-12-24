@@ -16,7 +16,7 @@ from sheet2d.features import hole_note, holes_in_view, view_holes  # noqa: E402
 from sheet2d.model import DrawingDocument  # noqa: E402
 from sheet2d.viewsheet import build_step_sheet, clear_view_geometry  # noqa: E402
 from test_hole_steps import VIEWS  # noqa: E402
-from test_slanted_holes import _callouts  # noqa: E402
+from test_angled_faces import _callouts  # noqa: E402
 from vieweng.features3d import model_features  # noqa: E402
 
 needs_screen = pytest.mark.skipif(os.name != 'nt' and not os.environ.get('DISPLAY'), reason='needs a display')
@@ -39,7 +39,7 @@ def block(tmp_path, tools, name='block', long=40.0):
 
 
 def seen(features, view):
-    return sorted(' / '.join(hole_note(h['rec'])) for h in view_holes(features, VIEWS[view], {'lines': [], 'extent': (0, 1, 0, 1)}))
+    return sorted(' / '.join(hole_note(h['rec'])) for h in view_holes(features, VIEWS[view]))
 
 
 @pytest.mark.parametrize('low,high,point', [((8, 10), (8, 10), False), ((8, 10), (8, 10), True), ((6, 10), (8, 12), False),

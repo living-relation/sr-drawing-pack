@@ -51,9 +51,9 @@ _STALE = {}
 
 # Raise this by one when views come out with other sizes or lines that matter to a shop. A drawing whose views were made
 # under a lower number offers Update views (ADR-264). 1: true overall sizes (ADR-256). A drawing from before has none.
-# 2: countersink angles and the face of each hole step (ADR-280). 3: callouts of slanted holes (ADR-285).
-# 4: blind holes that read as THRU (ADR-288).
-VIEW_RULES = 4
+# 2: countersink angles and the face of each hole step (ADR-280). 3: callouts of holes in angled faces (ADR-285).
+# 4: blind holes that read as THRU (ADR-288). 5: auxiliary views for holes in angled faces (ADR-305).
+VIEW_RULES = 5
 
 
 def outdated_views(doc):
@@ -63,7 +63,7 @@ def outdated_views(doc):
     for sheet in doc.get('sheets') or []:
         for el in sheet.get('elements') or []:
             geom = _GEOM.get(el.get('geom')) if el.get('type') == 'view' else None
-            if geom and el.get('kind') not in ('detail', 'section', 'exploded') and is_view_name(
+            if geom and el.get('kind') not in ('detail', 'section', 'exploded', 'auxiliary') and is_view_name(
                     geom.get('name') or str(el['geom']).rsplit(':', 1)[-1]) and geom['rules'] < VIEW_RULES:
                 out.append(el.get('label') or el['id'])
     return out
@@ -1005,8 +1005,10 @@ def linked_due(doc, step):
     sections = [el for el in sections if el.get('parent') not in first]
     details = [el for el in views if el.get('kind') == 'detail' and el.get('parent') not in first
                and _detail_due(doc, el)]
+    from . import auxview
+    faces = [el for el in views if auxview.due(doc, el)]
     first = {el['id'] for el in details}
-    return sections + exploded + [el for el in details if el.get('parent') not in first]
+    return sections + exploded + faces + [el for el in details if el.get('parent') not in first]
 
 
 def _section_due(doc, el):
@@ -1037,8 +1039,9 @@ def _detail_due(doc, el):
 def refresh_linked(doc, step, workers=None):
     """Section, exploded and then detail views made again where their lines are missing or out of date (a detail
     may look into a section or an exploded view, so it goes last). Returns the ids redone."""
+    from . import auxview
     return refresh_sections(doc, step, workers) + refresh_exploded(doc, step, workers) + \
-        refresh_details(doc, step, workers)
+        auxview.refresh(doc, step, workers) + refresh_details(doc, step, workers)
 
 
 def refresh_details(doc, step, workers=None):

@@ -43,7 +43,7 @@ WHERE = {'below': 'below', 'above': 'above', 'left': 'left of', 'right': 'right 
 
 # ---------------------------------------------------------------- what is on a sheet
 def _is_standard(view):
-    return view.get('kind') not in ('detail', 'section', 'exploded')
+    return view.get('kind') not in ('detail', 'section', 'exploded', 'auxiliary')
 
 
 def _places(doc, sheet):
@@ -437,8 +437,8 @@ def _some(texts, most=6):
 
 
 def on_3d_views(doc, name):
-    """Rule 49 (ADR-302): [(line, sheet, item)] for sizes on a view that looks along no model axis, on any drawing (one made before
-    has them), and for the notes and note flags an engineer put on one of a part or weldment. Balloons belong there."""
+    """Rule 49 (ADR-302, ADR-305): [(line, sheet, item)] for sizes on a view that looks along no model axis or on a round edge a view
+    shows at an angle, on any drawing (one made before has them), and for the notes and note flags an engineer put on one of a part or weldment. Balloons belong there."""
     from .weldment import data_of
     one = not doc.bom or data_of(doc.properties) is not None
     out = []
@@ -446,6 +446,9 @@ def on_3d_views(doc, name):
         views = {k for k, (_el, place) in _places(doc, sheet).items() if is_pictorial(place)}
         for el in sheet.get('elements') or []:
             if el.get('view') not in views:
+                rim = (el.get('anchors') or {}).get('a' if el.get('type') == 'hole' else 'p1') or {}
+                if rim.get('kind') == 'ellipse' and (el['type'] == 'hole' or el.get('measure') in ('diameter', 'radius')):
+                    out.append(('%s sizes a round edge its view shows at an angle: give it in a view that looks straight at it' % name(sheet, el), sheet, el))
                 continue
             if el['type'] in ('dim', 'hole'):
                 out.append(('%s is on a 3D view: give it in a view that looks straight at its feature' % name(sheet, el), sheet, el))

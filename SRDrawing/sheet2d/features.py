@@ -67,6 +67,8 @@ def hole_note(rec, units='mm', count=1, own=None, props=None, parts=None):
         return sized(own, part, value, units, props, prefix, decimals, kind, at_hole(rec.get('center')) if kind == 'dia' else None)
 
     def deep(part, name, value, through):
+        if rec.get('nodepth') and not through:      # it differs round the rim: no number (ADR-305)
+            return ''
         return 'THRU' if through else '%s %s' % (DEPTH, size(part, name, value or 0.0, decimals=one))
     th = rec.get('thread')
     if th:
@@ -77,17 +79,17 @@ def hole_note(rec, units='mm', count=1, own=None, props=None, parts=None):
         else:
             text = cut_thread(th, units)
         through = th.get('through') or not name and rec.get('through')
-        lines.append('%s%s %s%s' % (lead, phrased(own, 'thread', text), deep('thread_depth', 'Thread depth', th.get('length'), through),
-                                    ' FAR SIDE' if name and th.get('far') else ''))
+        lines.append(' '.join(t for t in (lead + phrased(own, 'thread', text), deep('thread_depth', 'Thread depth', th.get('length'), through),
+                                          'FAR SIDE' if name and th.get('far') else '') if t))
         # a bore deeper than its thread: its own size and depth as modeled, never a drill from a table (ADR-295). Fusion works a tapped
         # bore out from the thread (M6x1: 5.035), so nobody typed it and it prints with the normal places
         deeper = not through if rec.get('through') else (rec.get('depth') or 0.0) > (th.get('length') or 0.0) + 0.05
         if deeper and (name or not rec.get('through')):
-            lines.append('%s %s' % (size('drill', 'Bore', rec['dia'], DIA, kind='tapped' if name else 'dia'),
-                                    deep('depth', 'Bore depth', rec.get('depth'), rec.get('through'))))
+            lines.append(('%s %s' % (size('drill', 'Bore', rec['dia'], DIA, kind='tapped' if name else 'dia'),
+                                     deep('depth', 'Bore depth', rec.get('depth'), rec.get('through')))).rstrip())
     else:
-        lines.append('%s%s %s' % (lead, size('size', 'Hole', rec['dia'], DIA, kind='dia'),
-                                  deep('depth', 'Depth', rec.get('depth'), rec.get('through'))))
+        lines.append(('%s%s %s' % (lead, size('size', 'Hole', rec['dia'], DIA, kind='dia'),
+                                   deep('depth', 'Depth', rec.get('depth'), rec.get('through')))).rstrip())
 
     def cbore(part, dia, value, far):
         name = 'Counterbore' + (' (far side)' if far else '')
@@ -147,20 +149,25 @@ def hole_key(rec):
 def holes_in_view(features, basis):
     """[{'u', 'v', 'r', 'rmax', 'rec', 'key'}]: the model's holes that look at the viewer in a view with this
     basis (toward, right, up), at their entry centre in the view's model units. key groups holes that print the
-    same note."""
+    same note. rec 'angled': the hole runs along no axis. mouth: the middle of its near end in model mm; index: its
+    place in the model's list."""
     if not features or not basis:
         return []
     toward, right, up = basis
     out = []
-    for rec in features.get('holes') or []:
+    for i, rec in enumerate(features.get('holes') or []):
         d = rec.get('dir') or (0, 0, 1)
         if abs(abs(_dot(d, toward)) - 1.0) > 1e-3:
             continue
         rec = _seen_from(rec, toward)
         c = rec['center']
+        if rec.get('rims'):
+            rim = rec['rims'][1 if _dot(d, toward) > 0 else 0]
+            c = rim['c'] if rim else c
+            rec = dict({k: v for k, v in rec.items() if k not in ('rims', 'face', 'square')}, angled=True)
         key = hole_key(rec)
         out.append({'u': _dot(c, right), 'v': _dot(c, up), 'r': rec['dia'] / 2.0, 'rmax': rec.get('rmax'),
-                    'rec': rec, 'key': key})
+                    'rec': rec, 'key': key, 'index': i, 'mouth': list(c)})
     # of two blind holes cut toward each other the viewer sees the one on this side: the other one is 'far'
     faces = lambda h: (h['rec'].get('open') or 0) * _dot(h['rec'].get('dir') or (0, 0, 1), toward)
     near = [(h['u'], h['v']) for h in out if faces(h) > 0]
@@ -170,70 +177,9 @@ def holes_in_view(features, basis):
     return out
 
 
-def _flat_ellipse(rim, right, up):
-    """(u, v, larger half axis, smaller half axis, angle of the larger one) of a round edge of the model as a view draws it."""
-    a, b = (_dot(rim['x'], right), _dot(rim['x'], up)), (_dot(rim['y'], right), _dot(rim['y'], up))
-    p, q, m = a[0] ** 2 + b[0] ** 2, a[1] ** 2 + b[1] ** 2, a[0] * a[1] + b[0] * b[1]
-    mid, off = (p + q) / 2.0, math.hypot((p - q) / 2.0, m)
-    return _dot(rim['c'], right), _dot(rim['c'], up), math.sqrt(mid + off), math.sqrt(max(mid - off, 0.0)), \
-        math.atan2(2 * m, p - q) / 2.0
-
-
-def _drawn_oval(polys, u, v, big, small, rot, tol):
-    """The oval as a round of the view (anchors.SnapIndex) when visible curves run all the way round it, else None: a rim in a
-    face that is not square to its hole is drawn as short lines."""
-    if small < tol:
-        return None
-    cs, sn, seen = math.cos(rot), math.sin(rot), set()
-    for pts in polys:
-        at = [((x - u) * cs + (y - v) * sn, (y - v) * cs - (x - u) * sn) for x, y in pts]
-        if any(abs(math.hypot(a / big, b / small) - 1.0) * small > tol for a, b in at):
-            continue
-        turn = [math.atan2(b / small, a / big) for a, b in at]
-        for a, b in zip(turn, turn[1:]):
-            step = (b - a + math.pi) % (2 * math.pi) - math.pi
-            if abs(step) < math.pi / 4:
-                seen.update(int((a + step * k / 8.0) % (2 * math.pi) / (math.pi / 18)) % 36 for k in range(9))
-    if len(seen) < 36:
-        return None
-    return {'kind': 'ellipse', 'c': (u, v), 'r': big, 'rx': big, 'ry': small, 'rot': rot, 'style': 'vis'}
-
-
-def slanted_in_view(features, basis, geom):
-    """The model's holes along no X, Y or Z axis whose mouth this view draws whole, as an ellipse in visible lines (geom: the view's
-    lines), in the shape of `holes_in_view`; 'hit' is the drawn ellipse, 'face' how squarely the view looks at
-    the hole (1: straight down it), 'index' its place in the model's list. A hole cut into a slanted face whose depth or
-    width is not one number is left out (ADR-285)."""
-    if not features or not basis:
-        return []
-    toward, right, up = basis
-    from .anchors import snap_index
-    polys = [line['pts'] for line in geom.get('lines') or [] if line.get('pts') and len(line['pts']) > 2 and (line.get('style') or 'vis') == 'vis']
-    drawn = [r for r in snap_index(geom).rounds if r['kind'] in ('ellipse', 'circle') and (r.get('style') or 'vis') == 'vis']
-    out = []
-    for i, rec in enumerate(features.get('holes') or []):
-        if not rec.get('rims') or rec.get('skew'):
-            continue
-        face = _dot(rec['dir'], toward)
-        rim = rec['rims'][1 if face > 0 else 0]
-        if rim is None or not 0.05 < abs(face) < 1 - 1e-3:
-            continue
-        u, v, big, small, rot = _flat_ellipse(rim, right, up)
-        tol = max(0.02, 0.01 * big)
-        hit = next((r for r in drawn if math.hypot(r['c'][0] - u, r['c'][1] - v) < tol and abs(r['r'] - big) < tol
-                    and abs(min(r.get('rx', r['r']), r.get('ry', r['r'])) - small) < tol), None) or _drawn_oval(polys, u, v, big, small, rot, tol)
-        if hit is None:
-            continue
-        seen = _seen_from(rec, toward)
-        seen = {k: val for k, val in seen.items() if k not in ('rims', 'skew')}
-        out.append({'u': hit['c'][0], 'v': hit['c'][1], 'r': hit['r'], 'rmax': hit['r'], 'rec': dict(seen, slanted=True),
-                    'key': hole_key(seen), 'hit': hit, 'face': abs(face), 'index': i})
-    return out
-
-
-def view_holes(features, basis, geom):
-    """Every hole a callout can point at in a view: the ones it looks straight into and the slanted ones."""
-    return [h for h in holes_in_view(features, basis) if not h.get('far')] + slanted_in_view(features, basis, geom)
+def view_holes(features, basis):
+    """Every hole a callout can point at in a view: the ones it looks straight into, on the viewer's side."""
+    return [h for h in holes_in_view(features, basis) if not h.get('far')]
 
 
 def match_hole(view_holes, u, v, r):
