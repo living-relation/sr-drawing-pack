@@ -13,7 +13,7 @@ Updated: 2026-12-24 -- Claude Code: integration (fc65743) and Rebuild (PR 377) m
 - Detail: none (release freeze: merge nothing into feat/claude/drawing-pack until go-live says so)
 
 ## Next Single Step
-- [NEXT] Try the DXF of a flat pattern, the DXF of a plate (its sketch taken back) and the 3MF in work Fusion, then fix what fails, take pictures and open the PR.
+- [NEXT] Open the PR when the release freeze ends and Rebuild (PR 377) is in; the look in work Fusion is go-live's shared one for the second release from now (points in BACKLOG, ADR-311).
 
 ## Pointers
 - Backlog: BACKLOG.md

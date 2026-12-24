@@ -358,6 +358,15 @@ None open.
 - 2026-12-24 (Next, tenth look in work Fusion and a check of the older drawings): slanted holes (ADR-285) and rounding (ADR-282) are built. Left: a slanted hole's place and angle have no size, and a step in a face that is not square to the hole asks for a note. The strut PRT-0352 needs Update views and a new save. Not tried yet in SR Drawing's own window: the first download, typing right after a click, the taskbar icon.
 - 2026-12-24 (go-live thread): Slanted hole views (VIEW A, ADR-286, and the "model changed" line after Undo of Update views) are built and were checked in work Fusion, then taken out of the integration branch by a revert until handbuilt-cad's final rule 21c (sizes only in a view square to the hole, never on an oval). To bring them back: revert that revert ("Take the slanted hole views back out"). Kept branch: living-relation/slant-views-1224.
 - 2026-12-24 (go-live thread): Flat pattern hole callouts (ADR-287, rule 81) are built on living-relation/flat-hole-words-1224, held for handbuilt-cad's final rule 81 (a bent part's holes are sized on the flat pattern only).
+- 2026-12-24 (Next, ADR-311): to look at in work Fusion, with new scratch designs. Do 1 first: if it fails, that part has to be built another way.
+  1. A flat plate cut square through, saved in Fusion, process note LASER CUT: the DXF is there, single lines, right size and units. After the click the design is not marked as changed, no sketch
+     is left in the browser tree, Undo shows nothing new, and Save to vault does not say the model changed (the temporary sketch is taken back with `PTransaction.Start` and `.Abort`, which Autodesk
+     does not document).
+  2. A sheet metal part with a flat pattern: the DXF is the flat pattern. Without one: the window says to make it.
+  3. A plate with a countersink or a pocket: Save to vault stops and says to draw a sketch named "Cut file". With that sketch, after Rebuild: its DXF goes along. Try one with an engraved text too.
+  4. A printed part (MJF): the 3MF opens, is not sliced and holds the one body. Several bodies with one hidden: the reason shows.
+  5. Not needed on a cut part, and an empty process note: the red line shows. A milled part: "None: this part is made from the STEP".
+  6. Save to vault to the test server: the DXF or 3MF arrives, with the STEP it was made from.
 - 2026-12-24 (Next, ADR-298): material, finish, a BOM part number or a quantity that differs from the last released version needs a new full letter: New rev allowed though the shape is the same, a decimal refused, Checks says what changed (a made part's finish stays a note on the drawing, so New rev asks the engineer about it), and New rev offers the vault's next letter. The vault side is built and switched off.
 - 2026-12-24 (ADR-298): the views exploded from the model are planned again after a Rebuild as a step of their own to undo. One step would be better.
 - 2026-12-24 (ADR-298): a part added in the middle of the assembly gets the next free item number and stands in the middle of the BOM table (1, 6, 2, 3). Look whether it should stand last.
