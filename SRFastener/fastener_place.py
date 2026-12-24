@@ -216,8 +216,8 @@ def _picked(pick):
 
 def read_hole(pick, flip=False, design=None):
     """The hole at a picked edge or face. Any edge or wall of a hole gives the same one (fastener_hole.read). A round
-    edge that is on no hole wall is read by itself. flip: the head goes on the other end; where that end is closed,
-    the part turns round in place."""
+    edge that is on no hole wall is read by itself. flip: the part turns round in place, at the round edge that was
+    picked, else at the mouth."""
     entity, point = _picked(pick)
     if design is None:
         design = adsk.fusion.Design.cast(adsk.core.Application.get().activeProduct)
@@ -225,19 +225,19 @@ def read_hole(pick, flip=False, design=None):
     if point is not None:
         back = m.copy() if m is not None else None
         point = fh.clicked(entity, [point] + ([_to_world_point(back, point)] if back is not None and back.invert() else []))
-    got = fh.read(entity, point, flip, _thread_designation, _copied_thread)
-    turn = got is None and flip
-    if turn:
-        got = fh.read(entity, point, False, _thread_designation, _copied_thread)
+    got = fh.read(entity, point, _thread_designation, _copied_thread)
     if got is None:
         return None if fh.is_face(entity) else _read_edge(entity, flip, m)
-    shape, into = got.shape, got.into
-    if turn:
+    shape, centre, into, rims = got.shape, got.mouth, got.into, got.edges
+    if flip:
         into.scaleBy(-1)
-        return Hole(got.edges[0][1] if got.edges else None, _to_world_point(m, got.mouth), _to_world_vector(m, into),
-                    shape.body_r, shape.thread, m, None, got.edges[:1], got.face)
-    return Hole(got.edges[0][1] if got.edges else None, _to_world_point(m, got.mouth), _to_world_vector(m, into),
-                shape.body_r, shape.thread, m, shape, got.edges, got.face)
+        ring = None if fh.is_face(entity) else fh.circle(entity)
+        if ring is not None:
+            centre, rims = ring.center, [(0.0, entity)]
+        else:
+            rims = rims[:1]
+    return Hole(rims[0][1] if rims else None, _to_world_point(m, centre), _to_world_vector(m, into), shape.body_r,
+                shape.thread, m, None if flip else shape, rims, got.face)
 
 
 def _read_edge(edge, flip, m):

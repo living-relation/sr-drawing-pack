@@ -36,7 +36,7 @@ Do not also put a junction or a copy of `SRFastener` in Fusion's `API\AddIns` fo
   read-only BOM preview.
 - **Placing:** pick one or more holes, anywhere on the side the head goes: the outer edge, the countersink, the
   counterbore's wall or floor, a chamfer, the threaded or drilled wall. Every spot gives the same screw in the same
-  place. On a through hole the side you pick is the head side; "Flip direction" takes the other end. Picking one
+  place. On a through hole the side you pick is the head side; "Flip direction" turns the part round in place. Picking one
   hole twice places one part. Each part is centred on the hole and gets a rigid joint to the edge it sits on.
 - **Where it sits:** a flat head in the countersink; any other head, a nut or a washer on the counterbore's floor when
   it fits in, else on the face; a set screw at the start of the thread. A line under Warnings says when the head does

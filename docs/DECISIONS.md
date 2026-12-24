@@ -5089,7 +5089,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
     fillets, floors and the flanks of a modeled thread. Among faces, only those of holes light up under the mouse.
   - Size: the thread, else the narrowest diameter. A cone that widens less than 1.5 times is a chamfer, not a countersink. A pattern or mirror copy takes the thread of the tapped bore of
     exactly its size (as ADR-172). A part of the hole over 4 times wider than the bore is a pocket the hole starts in.
-  - Head side: the picked end of a through hole; the open end of a blind one; on the bore's wall the end with the recess, else the nearer end. Flip direction takes the other end.
+  - Head side: the picked end of a through hole; the open end of a blind one; on the bore's wall the end with the recess, else the nearer end. Flip direction turns the part round in
+    place, as before.
   - Seat: a flat head in the countersink; other heads, nuts and washers on the counterbore's floor when they fit, else on the face; a set screw at the start of the thread. The joint
     holds the round edge the part sits on.
   - Three or more different diameters with no thread, or two threads: no size is picked and the dialog says why.

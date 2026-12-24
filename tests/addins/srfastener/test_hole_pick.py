@@ -143,16 +143,17 @@ def test_a_tilted_hole_reads_the_same(monkeypatch):
         assert fp.seat_of(item('SSH-M', 'M5', 16), hole)[0] == pytest.approx(-0.54)
 
 
-def test_flip_takes_the_other_end_of_a_through_hole(monkeypatch):
+@pytest.mark.parametrize('name', ['countersunk', 'countersunk, blind', 'chamfered and tapped, blind', 'counterbored'])
+def test_flip_turns_the_part_round_in_place(monkeypatch, name):
+    """At every round edge, as before: a stud that stands out of a blind hole, for one. The size stays the hole's."""
+    solid, thread, dia = SOLIDS[name][:3]
     occ.patch(monkeypatch, fp)
-    part = holes.body(SOLIDS['countersunk'][0])
-    top = next(e for e in part.edges if e.geometry.kind == 'circle' and e.geometry.center.z == 0)
-    hole = fp.read_hole(top, True, DESIGN)
-    assert (hole.centre.z, hole.into.z) == (pytest.approx(-1.0), 1.0)
-    blind = holes.body(SOLIDS['countersunk, blind'][0])
-    top = next(e for e in blind.edges if e.geometry.kind == 'circle' and e.geometry.center.z == 0)
-    hole = fp.read_hole(top, True, DESIGN)      # no other end: it turns round in place
-    assert (hole.centre.z, hole.into.z) == (0.0, 1.0)
+    for _what, pick, _z in holes.spots(holes.body(solid, thread)):
+        straight, turned = (fp.read_hole(pick, flip, DESIGN) for flip in (False, True))
+        assert turned.into.z == -straight.into.z and turned.radius * 20 == pytest.approx(dia) and turned.thread == thread
+        ring = None if isinstance(pick, tuple) else fp.fh.circle(pick)
+        assert turned.centre.z == pytest.approx(ring.center.z if ring else straight.centre.z)
+        assert fp.seat_of(item('SSH-M', 'M5', 16), turned) == (0.0, None)
 
 
 def test_a_repeated_tapped_hole_has_the_thread_of_the_first(monkeypatch):
@@ -215,7 +216,6 @@ def test_outline_rules_without_a_model():
     assert (mouth, way, shape.body_depth) == (1, -1, 0)
     assert hs.seat(cap, shape) == (0.0, None) and hs.seat(cap, None) == (0.0, None)
     assert hs.describe([], 0.0) is None
-    assert hs.describe([hs.Part(0, 0.275, 1, 0.275)], 0.0, True, False, flip=True) is None
     two = hs.describe([hs.Part(0, 0.3, 1, 0.3, thread='M6x1'), hs.Part(1, 0.4, 2, 0.4, thread='M8x1.25')], 0.0)[0]
     assert two.unclear == 'it has two threads (M6x1, M8x1.25)'
     assert hs.stop_depth([(0, 0.5, 0.2, 0.3), (0.2, 0.3, 1, 0.3)], 0.4) == pytest.approx(0.1)

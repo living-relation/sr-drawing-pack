@@ -217,7 +217,7 @@ class Read:
         self.shape, self.mouth, self.into, self.edges, self.face = shape, mouth, into, edges, face
 
 
-def read(entity, point=None, flip=False, thread_of=lambda face: None, copied_thread=lambda face: None):
+def read(entity, point=None, thread_of=lambda face: None, copied_thread=lambda face: None):
     """The hole round the picked edge or face, or None when it is no hole wall. point: where it was clicked.
     thread_of(face) gives the thread Fusion keeps on a face; copied_thread(face) the one a pattern lost."""
     start = _start(entity, point)
@@ -250,7 +250,7 @@ def read(entity, point=None, flip=False, thread_of=lambda face: None, copied_thr
         t = (min(ts) + max(ts)) / 2.0
     low, high = min(p.t0 for p in parts.values()), max(p.t1 for p in parts.values())
     ends = _open(axis, outside, low, -1), _open(axis, outside, high, 1)
-    out = hs.describe(parts.values(), t, *ends, flip=flip)
+    out = hs.describe(parts.values(), t, *ends)
     if out is None:
         return None
     shape, mouth_t, sign = out

@@ -92,10 +92,10 @@ def _mm(r):
     return '%g mm' % round(r * 20.0, 2)
 
 
-def describe(parts, t, open_low=True, open_high=True, flip=False):
+def describe(parts, t, open_low=True, open_high=True):
     """(Shape, mouth t, +1 when the hole goes in the way t grows, else -1), or None when there is no hole.
     t: where the engineer picked, along the axis. open_low, open_high: whether that end of the whole outline is open. The head goes on the side of the body that was picked; a hole open at one
-    end only takes it there. flip: use the other end. Returns None for flip when the other end is closed."""
+    end only takes it there."""
     parts = tidy(parts)
     body = body_of(parts, t)
     if body is None:
@@ -116,10 +116,6 @@ def describe(parts, t, open_low=True, open_high=True, flip=False):
         from_low = _wide(low, body)
     else:
         from_low = t - body.t0 <= body.t1 - t
-    if flip:
-        if not (open_high if from_low else open_low):
-            return None
-        from_low = not from_low
     head, tail = (low, high) if from_low else (high, low)
     row = list(reversed(head)) + [body] + tail
     mouth = (min if from_low else max)([p.t0 if from_low else p.t1 for p in head + [body]])
