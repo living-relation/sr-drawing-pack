@@ -5020,5 +5020,6 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Context: marking an assembly as welded puts the cut list where the BOM was. Its stock text can take two lines, so the table grows, and the right view ran into it on screen and in the PDF.
 - Decision: when a generated view then touches the table, that sheet is laid out again, as after a new sheet size: at the same scale when it fits, else the next smaller one that does.
   A sheet whose views stay clear keeps its layout.
+- The trimetric always keeps 12 mm to the side view: sharing out a sheet's free width could take that room away, down to nothing beside a tall table.
 - Tests: `tests/test_parts_list_up.py`.
 - Reopen if: a view the engineer placed by hand moves without touching the table.
