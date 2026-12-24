@@ -359,7 +359,7 @@ None.
 - 2026-12-24 (go-live thread): Slanted hole views (VIEW A, ADR-286, and the "model changed" line after Undo of Update views) are built and were checked in work Fusion, then taken out of the integration branch by a revert until handbuilt-cad's final rule 21c (sizes only in a view square to the hole, never on an oval). To bring them back: revert that revert ("Take the slanted hole views back out"). Kept branch: living-relation/slant-views-1224.
 - 2026-12-24 (go-live thread): Flat pattern hole callouts (ADR-287, rule 81) are built on living-relation/flat-hole-words-1224, held for handbuilt-cad's final rule 81 (a bent part's holes are sized on the flat pattern only).
 - 2026-12-24 (Next, ADR-295): in work Fusion, type 2.150 and 5.0 by hand in the dimension box and look at the finished drawing (set through the API, both keep their zeros).
-- 2026-12-24 (Next, ADR-295): the editor's tolerance box for every number of a callout and for sizes in tables, ordinates and the flat pattern (the drawing side is built, `sheet2d/ownsize.py`).
+- 2026-12-24 (Later, ADR-295): a tolerance on a weldment's cut list length, and the basic box round a hole's or an angle's number.
 - 2026-12-24 (Later, ADR-295): read tolerances from Fusion's Model-Based Definition notes. Needs a paid extension, its API is a preview, and the sign of its lower tolerance is unknown.
 - 2026-12-24 (Next, BOM thread, Daniel): one BOM maker: SR BOM's reader and writer become the shared one and SR Drawing uses them by itself, after a compare on real assemblies (`dev/srbom/compare_bom_makers.py`).
   In it: DESCRIPTION takes only the Description property, a blank one shows as missing the way NO PART NUMBER does; rows go by part number, else the maker's number; a maker's column in SR BOM.
