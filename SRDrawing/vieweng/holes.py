@@ -181,21 +181,34 @@ def _apart(faces, inside):
     return out
 
 
-def _open(h, high, inside):
-    """Is a hole open at its high or low end (handbuilt-cad `feat._open`)? Followed on a line inside its smallest bore, off its middle, from half
-    way down to a little past the end: metal there is a floor, however thin. So is a ball end, which lies farther off on that line."""
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
-    from OCP.GeomAbs import GeomAbs_Sphere
-    r = min(h['segs'])
-    sign = 1.0 if high else -1.0
-    d, end, mid = tuple(sign * c for c in h['d']), sign * h['hi' if high else 'lo'], sign * sum(h['segs'][r]) / 2.0
+def _air(h, faces, inside):
+    """(offset off the middle, t along it) of a point in the air of the hole's smallest bore: on it `_open` starts. Half way out is clear of a
+    drill's point; close to the wall when a core stands in the middle. None: metal all through, faces buried in the solid and no hole."""
+    d, r = h['d'], min(h['segs'])
     seed = (1.0, 0.0, 0.0) if abs(d[0]) < 0.9 else (0.0, 1.0, 0.0)
     e = (d[1] * seed[2] - d[2] * seed[1], d[2] * seed[0] - d[0] * seed[2], d[0] * seed[1] - d[1] * seed[0])
     n = math.sqrt(_dot(e, e))
     e = tuple(c / n for c in e)
     g = (d[1] * e[2] - d[2] * e[1], d[2] * e[0] - d[0] * e[2], d[0] * e[1] - d[1] * e[0])
-    p = tuple(h['base'][i] + 0.5 * r * (0.8 * e[i] + 0.6 * g[i]) for i in range(3))        # clear of any seam
-    if inside.metal(p, d, mid, end + 0.35 * r + 0.1, air=True):
+    at = [sum(h['segs'][r]) / 2.0] + [(f['t0'] + f['t1']) / 2.0 for f in faces if f['kind'] == 'cyl' and abs(f['r'] - r) < 1e-3]
+    for out in (0.5, 0.97):
+        off = tuple(out * r * (0.8 * e[i] + 0.6 * g[i]) for i in range(3))        # clear of any seam
+        for t in dict.fromkeys(at):
+            if not inside(tuple(h['base'][i] + off[i] + t * d[i] for i in range(3))):
+                return off, t
+    return None
+
+
+def _open(h, high, inside, air):
+    """Is a hole open at its high or low end (handbuilt-cad `feat._open`)? Followed on a line inside its smallest bore, from a point in its air
+    (`_air`) to a little past the end: metal there is a floor, however thin. So is a ball end, which lies farther off on that line."""
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_Sphere
+    r = min(h['segs'])
+    sign = 1.0 if high else -1.0
+    d, end = tuple(sign * c for c in h['d']), sign * h['hi' if high else 'lo']
+    p = tuple(h['base'][i] + air[0][i] for i in range(3))
+    if inside.metal(p, d, sign * air[1], end + 0.35 * r + 0.1, air=True):
         return False
     for _t, face in inside.cuts(p, d, end, end + 1.1 * r)[:1]:
         surface = BRepAdaptor_Surface(face)
@@ -244,7 +257,10 @@ def analyze(solid, tilted=False):
         lo = min([v[0] for v in h['segs'].values()] + [c['t0'] for c in sinks])
         hi = max([v[1] for v in h['segs'].values()] + [c['t1'] for c in sinks])
         h['lo'], h['hi'] = lo, hi
-        h['open_lo'], h['open_hi'] = _open(h, False, inside), _open(h, True, inside)
+        air = _air(h, inward, inside)
+        if air is None:
+            continue
+        h['open_lo'], h['open_hi'] = _open(h, False, inside, air), _open(h, True, inside, air)
         h['through'] = h['open_lo'] and h['open_hi']
         h['dia'] = 2 * rmin
         if tilted:

@@ -32,6 +32,8 @@ class Inside(object):
         from OCP.TopExp import TopExp_Explorer
         from OCP.TopoDS import TopoDS
         from .xq import _cast
+        import numpy as np
+        self.lines = {}
         self.solid, self.tol, self.faces, self.testers, self.asked = solid, tol, [], {}, 0
         explorer = TopExp_Explorer(solid, TopAbs_FACE)
         while explorer.More():
@@ -45,11 +47,13 @@ class Inside(object):
             surface = BRepAdaptor_Surface(face)
             easy = surface.GetType() in (GeomAbs_Plane, GeomAbs_Cylinder, GeomAbs_Cone)
             self.faces.append((face, surface, 1 if easy else 100, (lo.X(), lo.Y(), lo.Z()), (hi.X(), hi.Y(), hi.Z())))
+        self.low = np.array([f[3] for f in self.faces]).reshape(-1, 3)        # the faces' boxes
+        self.high = np.array([f[4] for f in self.faces]).reshape(-1, 3)
 
     def __call__(self, p):
         rays = []
         for ray in RAYS:
-            met = [i for i, f in enumerate(self.faces) if _meets(p, ray, f[3], f[4], RAY_NEAR_MM)]
+            met = self._meets(p, ray)
             rays.append((sum(self.faces[i][2] for i in met), ray, met))
         rays.sort(key=lambda r: r[0])
         try:
@@ -61,6 +65,17 @@ class Inside(object):
         self.asked += 1
         return classify(self.solid, p, self.tol)
 
+    def _meets(self, p, ray):
+        """The faces whose box, grown by RAY_NEAR_MM, the ray from p meets. No part of the ray is zero (RAYS)."""
+        import numpy as np
+        a, b = (self.low - RAY_NEAR_MM - p) / ray, (self.high + RAY_NEAR_MM - p) / ray
+        near, far = np.minimum(a, b).max(axis=1), np.maximum(a, b).min(axis=1)
+        return [int(i) for i in np.nonzero(np.maximum(near, 0.0) <= far)[0]]
+
+    def _near(self, lo, hi, pad):
+        """The faces whose box, grown by pad, reaches the box lo to hi."""
+        return [self.faces[i] for i in ((self.low - pad <= hi) & (self.high + pad >= lo)).all(axis=1).nonzero()[0]]
+
     def cuts(self, p, d, t0, t1):
         """[(t, face)] in order: where the straight line p + t d crosses the solid's faces from t0 to t1. Exact, so metal of any
         thickness is found."""
@@ -69,21 +84,18 @@ class Inside(object):
         line = gp_Lin(gp_Pnt(*p), gp_Dir(*d))
         ends = [[p[k] + t * d[k] for k in range(3)] for t in (t0, t1)]
         out = []
-        for face, _surface, _cost, lo, hi in self.faces:
-            if all(min(ends[0][k], ends[1][k]) <= hi[k] + 1e-3 and max(ends[0][k], ends[1][k]) >= lo[k] - 1e-3 for k in range(3)):
-                tester = IntCurvesFace_Intersector(face, 1e-6)
-                tester.Perform(line, float(t0), float(t1))
-                if tester.IsDone():
-                    out += [(tester.WParameter(k), face) for k in range(1, tester.NbPnt() + 1)]
+        for face, *_rest in self._near([min(c) for c in zip(*ends)], [max(c) for c in zip(*ends)], 1e-3):
+            tester = self.lines.get(id(face)) or self.lines.setdefault(id(face), IntCurvesFace_Intersector(face, 1e-6))      # slow to make on a face with many holes
+            tester.Perform(line, float(t0), float(t1))
+            if tester.IsDone():
+                out += [(tester.WParameter(k), face) for k in range(1, tester.NbPnt() + 1)]
         return sorted(out, key=lambda c: c[0])
 
     def metal(self, p, d, t0, t1, air=False):
-        """True when solid metal lies anywhere on the line from t0 to t1. air: its start is known to be outside, so a line that
-        crosses no face stays outside."""
+        """True when solid metal lies anywhere on the line from t0 to t1. air: its start is known to be outside, so the
+        line is outside up to the first face it crosses."""
         at = [t for t, _face in self.cuts(p, d, t0, t1)]
-        if air and not at:
-            return False
-        at = [t0] + at + [t1]
+        at = ([] if air else [t0]) + at + [t1]
         return any(b - a > FILM_MM and self(tuple(p[k] + (a + b) / 2.0 * d[k] for k in range(3))) for a, b in zip(at, at[1:]))
 
     def _close(self, p):
@@ -91,7 +103,7 @@ class Inside(object):
         from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
         from OCP.BRepExtrema import BRepExtrema_DistShapeShape
         from OCP.gp import gp_Pnt
-        near = [f for f in self.faces if all(f[3][k] - RAY_NEAR_MM <= p[k] <= f[4][k] + RAY_NEAR_MM for k in range(3))]
+        near = self._near(p, p, RAY_NEAR_MM)
         if any(f[2] > 1 for f in near):
             return True
         point = BRepBuilderAPI_MakeVertex(gp_Pnt(*p)).Vertex()
@@ -127,12 +139,3 @@ class Inside(object):
                     return None
                 crossed += 1
         return crossed % 2 == 1
-
-
-def _meets(p, ray, lo, hi, pad):
-    """True when the ray from p meets the box lo to hi grown by pad. No part of the ray is zero (RAYS)."""
-    near, far = 0.0, float('inf')
-    for k in range(3):
-        a, b = (lo[k] - pad - p[k]) / ray[k], (hi[k] + pad - p[k]) / ray[k]
-        near, far = max(near, min(a, b)), min(far, max(a, b))
-    return near <= far

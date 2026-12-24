@@ -131,6 +131,25 @@ def test_a_tapped_hole_with_a_thin_floor_is_blind(tmp_path):
     assert hole['thread'] and not hole['through'] and not hole['thread']['through']
 
 
+@pytest.mark.parametrize('core', [5.0, 6.5])
+def test_a_groove_round_a_core_opens_at_its_own_face(tmp_path, core):
+    """The middle of the bore is metal there (the rings on both ends of a real capacitor): it is still open where it was cut."""
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+    ring = lambda deep, top: BRepAlgoAPI_Cut(drill(14, deep, top=top)[0], drill(2 * core, deep, top=top)[0]).Shape()
+    got = model_features(block(tmp_path, [ring(0.7, True), ring(0.2, False)]))
+    assert (seen(got, 'top'), seen(got, 'bottom')) == (['⌀14.0 ↧ 0.7'], ['⌀14.0 ↧ 0.2'])
+
+
+def test_a_face_buried_in_metal_is_no_hole(tmp_path):
+    from vieweng import holes
+
+    class Metal:
+        def __call__(self, p):
+            return True
+    faces = [{'kind': 'cyl', 'r': 1.0, 't0': 0.0, 't1': 4.0}]
+    assert holes._air({'d': (0.0, 0.0, 1.0), 'base': (0.0, 0.0, 0.0), 'segs': {1.0: (0.0, 4.0)}}, faces, Metal()) is None
+
+
 def test_walls_with_air_between_them_stay_one_hole(tmp_path):
     """A hole through both sides of a channel is drilled in one go."""
     got = model_features(block(tmp_path, [B.box(5, -1, 10, 40, 42, 20)] + drill(8, H)))

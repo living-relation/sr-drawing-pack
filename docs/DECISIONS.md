@@ -5071,7 +5071,9 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Holes on one line are one hole only when air lies between them (a clevis, a slot, a cross bore). Solid metal between them parts them. Two threads on one line part the same way.
   - A hole is open at an end when an exact line inside its smallest bore, off its middle, meets no metal from half way down it to a little past that end. A ball end is a floor too.
     A tapped hole with a floor past its thread is blind.
-  - Metal thinner than 0.001 mm is a slip of the model, not a floor: across a real flange's tapped hole two faces lie 0.00015 mm apart.
+  - That line starts in the hole's air. A core in the middle (the rings on the ends of a real capacitor) moves it out to the wall; with metal all through, the face is buried in the
+    solid (found in a bought electronics model) and is no hole.
+  - Metal thinner than 0.001 mm (also handbuilt-cad 9ab77a31891e) is a slip of the model, not a floor: across a real flange's tapped hole two faces lie 0.00015 mm apart.
   - Each of two facing holes is called out in the view from its own side; the other one counts as not shown there, so the view from behind comes onto the sheet, or Checks lists it.
   - A thread goes to the hole it lies along, not to another one on the same line (a clearance hole in the next part of a model printed the thread).
   - Drawings made before this offer Update views (ADR-264).
