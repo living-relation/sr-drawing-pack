@@ -260,8 +260,6 @@ def value_text(doc, sheet, el):
         tol = (doc.hole_tol or {}).get('size')
     from .units import shown_units
     units = shown_units(doc.properties)
-    if units_of(units) != 'in':
-        units = units_of(units)
     kind = el.get('measure') or 'linear'
     if kind == 'chamfer':
         from .features import num

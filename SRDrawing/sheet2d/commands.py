@@ -157,7 +157,7 @@ COMMAND_DOCS = {
 }
 COMMAND_DOCS.update(_REV_DOCS)
 COMMAND_DOCS['sheet_metal'] = (
-    'Sheet metal part (ADR-158). Answer a question: key material, stock (sheet or bar), gauge, cut or mode, and value (null clears it). '
+    'Sheet metal part (ADR-158). Answer a question: key material, stock (sheet or bar), gauge, cut, mode or flat_side (same, opposite or unknown, asked when the drawing cannot tell), and value (null clears it). '
     'notes (part or flat), note and text reword a generated note (empty drops it, null restores it); no note adds one. '
     'hardware picks the press-in part for a hole size: d (mm), pn (empty takes it off), side near or far (ADR-266). '
     'facts: what the Fusion model says (fusion_read); step: the bent model, unfolded once (ADR-268), or again with unfold_again true (a changed model). Adds or refreshes the FLAT PATTERN sheet. Returns the questions, '
@@ -1875,6 +1875,8 @@ def _cmd_sheet_metal(doc, args):
             args.get('unfold_again') or not sheetmetal.data_of(doc.properties).get('unfolded')):
         from vieweng.unfold import unfold_step
         sheetmetal.set_unfolded(doc, unfold_step(args['step'], sheetmetal.state(doc.properties)['k']))
+    if args.get('unfold_again'):
+        sheetmetal.forget_side(doc)
     if args.get('facts') or args.get('step'):
         sheetmetal.follow_face(doc)
     if args.get('key'):

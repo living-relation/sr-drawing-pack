@@ -241,7 +241,8 @@ class Session(object):
             return False
         try:
             doc = execute(self.doc, 'sheet_metal', {'facts': facts, 'step': self.step, 'unfold_again': moved})['document']
-            if same and as_saved(data_of(doc['properties']).get('unfolded')) == as_saved(old.get('unfolded')):
+            new = data_of(doc['properties'])
+            if same and all(as_saved(new.get(k)) == as_saved(old.get(k)) for k in ('unfolded', 'answers')):
                 return False        # changed elsewhere, or laid flat when it was last opened
             self.doc = doc
         except ImportError:     # no OCP to unfold the model with
@@ -1254,13 +1255,6 @@ class Session(object):
         refused = self._not_checked_out(client, flow.item_number(self.work))
         if refused:
             return {'vault': refused}
-        self._first_rev()
-        from sheet2d.revmarks import missing
-        gaps = missing(DrawingDocument.from_dict(self.doc))
-        if gaps:
-            # ADR-148 (Daniel 2026-12-15): a drawing never goes to the vault with a rev that has no rev marker.
-            raise ValueError('Not saved to the vault: no rev marker for rev %s. Click Rev marker and put one '
-                             'beside each thing that changed.' % ', '.join(gaps))
         from sheet2d.annotate import tol_units_mismatch
         from sheet2d.model import tol_mismatch_text
         d = DrawingDocument.from_dict(self.doc)
@@ -1276,6 +1270,14 @@ class Session(object):
         if lost:
             # ADR-135: a dimension whose model edge is gone would print a wrong size; fix it before the vault.
             raise ValueError('Not saved to the vault: %s' % '; '.join(lost))
+        self._first_rev()
+        from sheet2d.revmarks import missing
+        gaps = missing(DrawingDocument.from_dict(self.doc))
+        if gaps:
+            # ADR-148 (Daniel 2026-12-15): a drawing never goes to the vault with a rev that has no rev marker.
+            raise ValueError('Not saved to the vault: no rev marker for rev %s. Click Rev marker and put one '
+                             'beside each thing that changed.' % ', '.join(gaps))
+        d = DrawingDocument.from_dict(self.doc)
         was = flow.released_model(self.work, client) if client is not None else None
         from sheet2d.revmarks import open_letter
         letter = open_letter(d)
