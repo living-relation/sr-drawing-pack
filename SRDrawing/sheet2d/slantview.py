@@ -6,7 +6,7 @@ straight hole's beside it, and a viewing arrow A at the hole on the view that sh
 callout goes on the oval instead (sheet2d.partdims, ADR-285) and Checks says so.
 
 The view is a view element of kind 'auxiliary' with 'slant' {'toward', 'up', 'center': [u, v], 'r', 'at': the arrow's hole in model
-mm, 'keys': the words of its callouts, 'shared': it stands for holes in other directions too} and 'look' {'view', 'gap', 'shaft'}: its
+mm, 'keys': the words of its callouts, 'shared': it stands for holes in other directions too} and 'look' {'view', 'gap', 'shaft', 'lead'}: its
 arrow on that view. Its lines are kept under its geometry key and drawn again when the model, the scale or the display changes.
 
 Plain Python; only `project` needs the model.
@@ -286,16 +286,16 @@ def arrow(doc, el):
     basis = A.view_basis(place) if place else None
     if basis is None:
         return None
-    return (look['view'],) + _arrow_at(place, basis, el['slant'], look['gap'], look['shaft'])
+    return (look['view'],) + _arrow_at(place, basis, el['slant'], look['gap'], look['shaft'], look.get('lead', 4.0))
 
 
-def _arrow_at(place, basis, slant, gap, shaft):
+def _arrow_at(place, basis, slant, gap, shaft, lead=4.0):
     from . import anchors as A
     n = (_dot(slant['toward'], basis[1]), _dot(slant['toward'], basis[2]))
     size = math.hypot(*n) or 1.0
     n = (n[0] / size, n[1] / size)
     p = A.to_sheet(place, _dot(slant['at'], basis[1]), _dot(slant['at'], basis[2]))
-    return tuple((p[0] + n[0] * g, p[1] + n[1] * g) for g in (gap, gap + shaft, gap + shaft + 4.0))
+    return tuple((p[0] + n[0] * g, p[1] + n[1] * g) for g in (gap, gap + shaft, gap + shaft + lead))
 
 
 def arrow_boxes(doc, el):
@@ -351,22 +351,25 @@ def _aim(doc, sheet, el, taken, bounds, holes):
     boxes = [_view_box(p) for p in places if p]
     hits = lambda b, rects: sum(b[0] < r[2] and r[0] < b[2] and b[1] < r[3] and r[1] < b[3] for r in rects)
     best = None
-    for _lean, place, basis in rows:
-        for at in dict.fromkeys(tuple(h['mouth']) for h in holes):
-            el['slant']['at'] = list(at)
-            for k in range(2, 88):
-                for shaft in (10.0, 7.0, 5.0):
-                    look = {'view': place['view'], 'gap': 0.5 * k, 'shaft': shaft}
-                    _tip, _tail, spot = _arrow_at(place, basis, el['slant'], look['gap'], shaft)
-                    if best and look['gap'] >= best[0] or not (bounds[0] + 3 < spot[0] < bounds[2] - 3 and bounds[1] + 3 < spot[1] < bounds[3] - 3):
-                        continue
-                    el['look'] = look
-                    letter, *line = arrow_boxes(doc, el)
-                    cost = look['gap'] + (10.0 - shaft) / 3.0 + 60 * (hits(letter, taken + lines) > 0) + 15 * (hits(letter, boxes) > 0) \
-                        + 8 * sum(hits(b, taken + lines) > 0 for b in line[:4]) + sum(hits(b, taken) > 0 for b in line[4:]) \
-                        + 8 * (_dot(el['slant']['toward'], basis[0]) < -1e-3)      # the hole is on the far side of that view
-                    if best is None or cost < best[0]:
-                        best = (cost, look, list(at))
+    for lead in (4.0, 5.0, 6.0):        # from the shaft to the letter
+        if best and best[0] < 8:
+            break       # near its hole and on nothing: no need for a longer one
+        for _lean, place, basis in rows:
+            for at in dict.fromkeys(tuple(h['mouth']) for h in holes):
+                el['slant']['at'] = list(at)
+                for k in range(2, 88):
+                    for shaft in (10.0, 7.0, 5.0):
+                        look = {'view': place['view'], 'gap': 0.5 * k, 'shaft': shaft, 'lead': lead}
+                        _tip, _tail, spot = _arrow_at(place, basis, el['slant'], look['gap'], shaft, lead)
+                        if best and look['gap'] >= best[0] or not (bounds[0] + 3 < spot[0] < bounds[2] - 3 and bounds[1] + 3 < spot[1] < bounds[3] - 3):
+                            continue
+                        el['look'] = look
+                        letter, *line = arrow_boxes(doc, el)
+                        cost = look['gap'] + (10.0 - shaft) / 3.0 + lead - 4.0 + 60 * (hits(letter, taken + lines) > 0) + 15 * (hits(letter, boxes) > 0) \
+                            + 8 * sum(hits(b, taken + lines) > 0 for b in line[:4]) + sum(hits(b, taken) > 0 for b in line[4:]) \
+                            + 8 * (_dot(el['slant']['toward'], basis[0]) < -1e-3)      # the hole is on the far side of that view
+                        if best is None or cost < best[0]:
+                            best = (cost, look, list(at))
     el['look'] = best[1] if best else None
     el['slant']['at'] = best[2] if best else list(holes[0]['mouth'])
 
