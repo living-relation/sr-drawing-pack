@@ -199,6 +199,63 @@ def layout_warnings(doc):
     return out
 
 
+def _crosses(p, q, r):
+    """True when the line p - q has a point inside the rectangle r."""
+    lo, hi = 0.0, 1.0
+    for k in (0, 1):
+        d = q[k] - p[k]
+        if abs(d) < 1e-9:
+            if not r[k] < p[k] < r[k + 2]:
+                return False
+            continue
+        a, b = sorted(((r[k] - p[k]) / d, (r[k + 2] - p[k]) / d))
+        lo, hi = max(lo, a), min(hi, b)
+    return lo < hi
+
+
+def printed_on_blocks(doc, rendered=None):
+    """[(sheet, element or None, its first words there, [names])]: what prints on the title block, tolerance block, rev
+    log or border (handbuilt-cad `dwg.layout_problems`, DRAWING-RULES 13a, ADR-289). It goes by the lines and letters
+    themselves, not by the frames round them, so an empty corner of a view is no hit. The room of the draft number does
+    not count: the vault's PDF has none. rendered: the sheets of `render_sheets`, when they are drawn already."""
+    from .draftcheck import _printed
+    from .formats import block_rects, template_for
+    from .model import _sheet_wh
+    from .render import render_sheets
+    from .revs import REVLOG_MAX_ROWS
+    out, m = [], FRAME_MARGIN
+    for index, (sheet, canvas) in enumerate(zip(doc.sheets, render_sheets(doc) if rendered is None else rendered)):
+        width, height = _sheet_wh(doc, sheet)
+        zones = block_rects(template_for(doc, sheet.get('size') or 'B', continuation=index > 0))
+        if index == 0:
+            zones.append(('the rev log', revlog_rect(table_rows(doc.revlog, REVLOG_MAX_ROWS), x1=width - m, y1=height - m)))
+        zones = [(name, (r[0] + PAD, r[1] + PAD, r[2] - PAD, r[3] - PAD)) for name, r in zones]
+        found = {}
+        ends = canvas.drawn[1:] + [(len(canvas.items), None)]
+        for (first, el), (end, _next) in zip(canvas.drawn, ends):
+            for it in canvas.items[first:end]:
+                if it[0] == 'tx' and it[3].strip():
+                    box, runs = _printed(it), None
+                elif it[0] in ('pl', 'tri') and it[1]:
+                    xs, ys = [p[0] for p in it[1]], [p[1] for p in it[1]]
+                    box = (min(xs), min(ys), max(xs), max(ys))
+                    pts = it[1] + it[1][:1] if it[0] == 'tri' or it[3] else it[1]
+                    runs = list(zip(pts, pts[1:]))
+                else:
+                    continue
+                hits = [name for name, r in zones if box[0] < r[2] and r[0] < box[2] and box[1] < r[3] and r[1] < box[3]
+                        and (runs is None or any(_crosses(p, q, r) for p, q in runs))]
+                if box[0] < m - PAD or box[1] < m - PAD or box[2] > width - m + PAD or box[3] > height - m + PAD:
+                    hits.append('the border')
+                if hits:
+                    row = found.setdefault(id(el), [sheet, el, '', []])
+                    if it[0] == 'tx' and not row[2]:
+                        row[2] = ' '.join(it[3].split())
+                    row[3] += [h for h in hits if h not in row[3]]
+        out += [tuple(row) for row in found.values()]
+    return out
+
+
 def balloon_warnings(doc):
     """Warnings for balloons that overlap, leader tips closer than 2.4 mm, and leaders that cross, per view."""
     out = []

@@ -131,7 +131,7 @@ def test_a_tapped_hole_with_a_thin_floor_is_blind(tmp_path):
     assert hole['thread'] and not hole['through'] and not hole['thread']['through']
 
 
-@pytest.mark.parametrize('core', [5.0, 6.5])
+@pytest.mark.parametrize('core', [5.0, 6.5, 6.95])
 def test_a_groove_round_a_core_opens_at_its_own_face(tmp_path, core):
     """The middle of the bore is metal there (the rings on both ends of a real capacitor): it is still open where it was cut."""
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
@@ -184,3 +184,19 @@ def test_a_hole_cut_later_from_the_other_side_is_listed(tmp_path):
     doc = execute(doc, 'update_views', {'step': two})['document']
     assert _callouts(doc) == [('d_top', '⌀8.0 ↧ 10.0')]
     assert [w for w in partdims.warnings(DrawingDocument.from_dict(doc)) if 'hole' in w.lower()]
+
+
+@needs_screen
+def test_a_blind_hole_that_becomes_a_through_hole_is_called_out_once(tmp_path):
+    """Seen in work Fusion: its callout from below stayed beside the one on top, both for the same holes (ADR-290)."""
+    clear_view_geometry()
+    base = drill(8, H, x=20) + drill(8, H, x=45) + drill(6, 12, x=85)
+    blind, through = (block(tmp_path, base + drill(8, deep, x=65), 'b%d' % deep, long=100.0) for deep in (30, 40))
+    doc, _r = build_step_sheet(blind, 'ONCE', key='once', mode='exact', small_pct=0)
+    doc = execute(doc, 'part_dimensions', {'step': blind, 'overall': True})['document']
+    before = [('d_bottom', '⌀6.0 ↧ 12.0'), ('d_bottom', '⌀8.0 ↧ 30.0'), ('d_top', '2X ⌀8.0 THRU')]
+    assert sorted(_callouts(doc)) == before
+    doc = execute(doc, 'update_views', {'step': through})['document']
+    assert sorted(_callouts(doc)) == [('d_bottom', '⌀6.0 ↧ 12.0'), ('d_top', '3X ⌀8.0 THRU')]
+    doc = execute(doc, 'update_views', {'step': blind})['document']
+    assert sorted(_callouts(doc)) == before

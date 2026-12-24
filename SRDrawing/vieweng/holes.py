@@ -183,7 +183,7 @@ def _apart(faces, inside):
 
 def _air(h, faces, inside):
     """(offset off the middle, t along it) of a point in the air of the hole's smallest bore: on it `_open` starts. Half way out is clear of a
-    drill's point; close to the wall when a core stands in the middle. None: metal all through, faces buried in the solid and no hole."""
+    drill's point; close to the wall when a core stands in the middle, however thin the groove round it (handbuilt-cad PR 234). None: metal all through, faces buried in the solid and no hole."""
     d, r = h['d'], min(h['segs'])
     seed = (1.0, 0.0, 0.0) if abs(d[0]) < 0.9 else (0.0, 1.0, 0.0)
     e = (d[1] * seed[2] - d[2] * seed[1], d[2] * seed[0] - d[0] * seed[2], d[0] * seed[1] - d[1] * seed[0])
@@ -191,7 +191,7 @@ def _air(h, faces, inside):
     e = tuple(c / n for c in e)
     g = (d[1] * e[2] - d[2] * e[1], d[2] * e[0] - d[0] * e[2], d[0] * e[1] - d[1] * e[0])
     at = [sum(h['segs'][r]) / 2.0] + [(f['t0'] + f['t1']) / 2.0 for f in faces if f['kind'] == 'cyl' and abs(f['r'] - r) < 1e-3]
-    for out in (0.5, 0.97):
+    for out in (0.5, 0.97, 0.999):
         off = tuple(out * r * (0.8 * e[i] + 0.6 * g[i]) for i in range(3))        # clear of any seam
         for t in dict.fromkeys(at):
             if not inside(tuple(h['base'][i] + off[i] + t * d[i] for i in range(3))):
@@ -309,6 +309,41 @@ def tilted_radii(solid):
             key = (round(g['r'], 2), bool(g['concave']))
             count[key] = count.get(key, 0) + 1
     return [[r, inside, n] for (r, inside), n in sorted(count.items())]
+
+
+def slopes(solid):
+    """([[start, end]], [[normal, distance from the origin]]): the straight edges along no X, Y or Z axis and the flat faces
+    square to none, so that an angle on a view can be told from the model's own (handbuilt-cad DRAWING-RULES 49)."""
+    from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_Line, GeomAbs_Plane
+    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+    from .xq import _cast
+    edges, planes = {}, {}
+    walk = TopExp_Explorer(solid, TopAbs_EDGE)
+    while walk.More():
+        curve = BRepAdaptor_Curve(_cast(TopoDS, 'Edge')(walk.Current()))
+        walk.Next()
+        if curve.GetType() != GeomAbs_Line:
+            continue
+        d = curve.Line().Direction()
+        if _axname((d.X(), d.Y(), d.Z())) is None:
+            ends = [curve.Value(t) for t in (curve.FirstParameter(), curve.LastParameter())]
+            pts = sorted([round(p.X(), 5), round(p.Y(), 5), round(p.Z(), 5)] for p in ends)     # an edge belongs to two faces
+            edges[tuple(map(tuple, pts))] = pts
+    walk = TopExp_Explorer(solid, TopAbs_FACE)
+    while walk.More():
+        surf = BRepAdaptor_Surface(_cast(TopoDS, 'Face')(walk.Current()))
+        walk.Next()
+        if surf.GetType() != GeomAbs_Plane:
+            continue
+        n, o = surf.Plane().Axis().Direction(), surf.Plane().Location()
+        n, o = (n.X(), n.Y(), n.Z()), (o.X(), o.Y(), o.Z())
+        if _axname(n) is None:
+            row = [[round(c, 7) for c in n], round(_dot(n, o), 5)]
+            planes[str(row)] = row
+    return list(edges.values()), list(planes.values())
 
 
 def round_faces_of(step):
