@@ -241,6 +241,8 @@ def read_some(design, known, seconds=1.0, clock=time.monotonic):
         if clock() >= end:
             return n, len(parts)
         _record(comp, n == 0, '', linked, around, known)
+        if linked:
+            _hub_name(comp, known)
     return len(parts), len(parts)
 
 
@@ -248,6 +250,7 @@ def component_records(design, known=None):
     """One record per part used in the design, the design itself first, then in Fusion's occurrence order."""
     root = design.rootComponent
     default = default_material(design)
+    known = {} if known is None else known
     away = _from_other_files(root)
     found = [_record(comp, comp.id == root.id, default, linked, around, known, comp.id not in away)
              for comp, linked, around in _parts(design)]
@@ -257,6 +260,7 @@ def component_records(design, known=None):
         source = design if rec['is_root'] else linked.get(rec['id'])
         if source is not None:
             _by_note(rec, source)
+            rec['file_name'] = file_name(design) if rec['is_root'] else _hub_name(source.rootComponent, known)
     if is_copy(design):
         found = as_copy(found)
     found[0].update(fusion_file=file_id(design), fusion_file_confirmed=file_note(design)['ok'], **built_as(design))
@@ -285,6 +289,16 @@ def _whole_units(root, records):
     inside = {cid for ids in whole.values() for cid in ids}
     return [dict(r, holds=sorted({names[c] for c in whole[r['id']]})) if r['id'] in whole else r
             for r in records if r['id'] not in inside]
+
+
+def _hub_name(comp, known):
+    """The hub's name of the file a linked part comes from, '' for a part inside another file. Read once per file: the
+    part's own name can stay behind when the file is renamed in the hub (seen live 2026-12-22, ADR-296)."""
+    key = ('file', comp.id)
+    if key not in known:
+        source = _linked_design(comp)
+        known[key] = file_name(source) if source is not None else ''
+    return known[key]
 
 
 def file_name(design):
@@ -538,6 +552,8 @@ def rename_file(design, new):
     from its file, so the saved file is renamed; assemblies that use it follow by themselves (Fusion links by file id, not
     by name). Fusion shows the new name a moment later (file_renamed). Returns [(old name, problem)]."""
     old = design.rootComponent.name
+    if file_name(design) == new['name'] == old:         # only the description was missing
+        return []
     try:
         doc = design.parentDocument
         if doc.isSaved:

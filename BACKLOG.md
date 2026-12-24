@@ -361,3 +361,4 @@ None.
 - 2026-12-24 (Next, ADR-291): the pieces of a bought part made of several components move apart in an exploded view that takes every part off. Keep them together: one move for all solids under the bought part's node in the assembly tree.
 - 2026-12-24 (seen on a 432-solid cabinet): extrusions with many close edges print as solid black bars at 1:10 and 1:20. Thin out lines closer than the pen on paper, or leave out inner edges of a profile below a size.
 - 2026-12-24 (ADR-291, Later): a maker's number shaped like an old number of ours, with that name ("LRS-350 Power supply"), counts as a part Spark makes. Only the maker's full number tells them apart.
+- 2026-12-24 [BKLG] After go-live (Daniel 2026-12-24): a read-only list of every misnamed model in the Fusion hub (no part number or no description in the file name, blank Description), including files nobody has clicked SR Drawing on. ADR-296 only checks the parts of the open design.

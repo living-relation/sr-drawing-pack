@@ -5139,3 +5139,16 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Limits: the parts list still takes the right side of the first sheet up to the revision table, so a big assembly's views there are small; the exploded sheets carry the detail (ADR-205).
 - Tests: `tests/test_big_assemblies.py`, `tests/addins/srexport/test_sidecar.py`.
 - Reopen if: engineers want the whole parts list on sheets of its own for a long list.
+
+## ADR-296: File name, part number and description are three separate properties; a blank Description stops Save to vault (2026-12-24, Daniel; adds to ADR-090, ADR-226)
+- Context: Daniel: "The file name, the part number, the description, all separate properties"; "We shouldn't allow parts to have no description so those things should get flagged so that the file name is fixed in the hub", "Or the property gets fixed". A description that was only in the file name filled the parts list, so nobody saw that Fusion's Description was blank.
+- Decision:
+  - Every part, made or bought, whose Description property is blank stops Save to vault, like a blank part number. One line names them all by the file to open. A description in the file name does not fill the property.
+  - A made part in the open design is fixed in the Rename window: the description comes from its file name, the engineer approves it.
+  - SR Fastener hardware brings its own description. Hardware named by type, size and material (ADR-201) passes too: its name is the description.
+  - A bought part with its own file gets a warning in Checks when the file name lacks the maker's number or says nothing about what it is: one line, five names and a count. It never stops a save and nothing is renamed. Signs a file name cannot hold ("/") do not count.
+  - The file-name rules go by the linked file's own name in the hub, read once per file, not by the name the assembly still shows after a rename.
+  - Words: "name" is only a file name; otherwise part number or description.
+- Rejected: filling the property from the file name without asking (a wrong file name would become the description).
+- Tests: `tests/test_descriptions.py`.
+- Reopen if: a real assembly cannot be saved because of parts Spark cannot edit.
