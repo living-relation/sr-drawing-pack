@@ -327,8 +327,9 @@ def sheet_checks(ses, printed=()):
                     if min(b[2], c[2]) - max(b[0], c[0]) > SLACK and min(b[3], c[3]) - max(b[1], c[1]) > SLACK:
                         add(el, '%s is on top of %s' % (name, name2))
                 views.append((el, name, b))
-    said = {line['text'] for line in out}
+    said = {(line['text'], line['id']) for line in out}
     for sheet, el, text in printed:     # what stops Save to vault is always listed, also a leader no frame shows
-        if text not in said:
-            out.append({'text': text, 'sheet': sheet.get('id'), 'id': el['id'] if el else None, 'kind': el['type'] if el else 'view'})
+        ident = el['id'] if el else None
+        if (text, ident) not in said:
+            out.append({'text': text, 'sheet': sheet.get('id'), 'id': ident, 'kind': el['type'] if el else 'view'})
     return out

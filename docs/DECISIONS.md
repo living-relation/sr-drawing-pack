@@ -5098,3 +5098,13 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: stopping on the frames Checks uses (a view's empty corner would block a good save).
 - Tests: `tests/test_sheet_checks.py`, `tests/test_title_block_signoff.py`, `tests/test_facing_holes.py`.
 - Reopen if: a good drawing is stopped.
+
+## ADR-290: Update views leaves no second callout and no lost centre mark (2026-12-24, Claude Code; found in work Fusion; adds to ADR-160, ADR-285, ADR-288)
+- Context: a blind hole called out from below was made to go through. After Update views its callout stayed there with the new words, beside the one on top for the same holes. And the
+  centre mark of a hole a view does not look straight into was reported as lost although the model had not changed.
+- Decision:
+  - The callout from behind goes when the front view calls out the same hole, as on a new drawing. One with the engineer's own text or tolerance stays, and so does the only one
+    there is. Made blind again, the hole gets its callout from below back.
+  - A centre mark finds its hole again however the view draws the rim.
+- Tests: `tests/test_facing_holes.py`, `tests/test_slanted_holes.py`.
+- Reopen if: a callout an engineer wants disappears.

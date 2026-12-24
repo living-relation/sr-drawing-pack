@@ -17,6 +17,7 @@ import thread_parts as tp  # noqa: E402
 from sheet2d import partdims  # noqa: E402
 from sheet2d.annotate import hole_callout_lines  # noqa: E402
 from sheet2d.commands import execute  # noqa: E402
+from sheet2d.anchors import anchor_warnings  # noqa: E402
 from sheet2d.model import DrawingDocument  # noqa: E402
 from sheet2d.viewsheet import build_step_sheet, clear_view_geometry  # noqa: E402
 from test_hole_steps import sink, turned  # noqa: E402
@@ -83,6 +84,8 @@ def test_slanted_holes_get_their_callouts(tmp_path):
         doc = execute(doc, 'part_dimensions' if again < 2 else 'update_views', {'step': step, 'overall': True} if again < 2 else {'step': step})['document']
         assert sorted(t for _v, t in _callouts(doc)) == want
         assert not _slanted(doc)
+        # a centre mark on such a hole is found again too (lost on a real flange, ADR-290)
+        assert not [w for w in anchor_warnings(DrawingDocument.from_dict(doc)) if 'lost' in w]
     # the arrow ends on the oval that is drawn, not on the circle the hole would be from straight above
     sheet = next(s for s in doc['sheets'] if s['id'] == 'dims')
     slanted = [e for e in sheet['elements'] if e['type'] == 'hole' and e['feature'].get('slanted')]
