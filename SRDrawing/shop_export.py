@@ -1,13 +1,15 @@
 """The shop files Fusion writes itself, from the open design in the same read as the STEP and the F3D (ADR-307).
 
 A cut file is Fusion's own DXF: of the flat pattern of a sheet metal part, or of one face of a plate that is cut square
-through, which is the whole part. Any other shape gets none, because one outline would leave something out. A print file is
-Fusion's own 3MF, never sliced. Nothing here stays in the design: the sketch a plate needs is taken back at once.
+through, which is the whole part. Any other shape gets none by itself, because one outline would leave something out: there
+the engineer draws a sketch named "Cut file" in the model, and Fusion writes that one. A print file is Fusion's own 3MF,
+never sliced. Nothing here stays in the design: the sketch a plate needs is taken back at once.
 """
 import os
 
 from fusion_read import _dot, _flat_pattern, _items, _visible_bodies, _xyz
 
+OWN_SKETCH = 'Cut file'      # the engineer's own pick of what the machine cuts, by the sketch's name in Fusion
 CLOSE = 1e-5        # how near two areas or volumes must be to count as equal
 
 
@@ -44,6 +46,10 @@ def _write(design, options):
 
 def cut_file(design, path):
     root = design.rootComponent
+    own = own_sketch(root)
+    if own is not None:
+        _sketch_dxf(design, own, path)
+        return 'the sketch "%s" in the model' % OWN_SKETCH
     solids = _solids(root)
     if len(solids) != 1:
         raise NotMade('the design shows %d solid bodies, and a cut file is of one' % len(solids))
@@ -55,9 +61,24 @@ def cut_file(design, path):
     if face is None:
         raise NotMade('the model has no flat pattern. In Fusion, click Create Flat Pattern on the Sheet Metal tab, save, '
                       'then click Rebuild' if getattr(solids[0], 'isSheetMetal', False) else
-                      'the part is not a plate cut square through, so one outline would leave something out')
+                      'the part is not a plate cut square through (a countersink, a pocket or an engraving takes metal '
+                      'away), so one outline would leave something out. In Fusion, draw a sketch on the face, project what '
+                      'the machine has to cut or engrave, name the sketch "%s", then click Rebuild' % OWN_SKETCH)
     _taken_back(lambda: _face_dxf(design, root, face, path))
     return "the plate's outline in Fusion"
+
+
+def own_sketch(root):
+    """The sketch the engineer named "Cut file", or None. It is part of the model, so it goes with the model's version."""
+    import adsk.fusion
+    named = [s for s in _items(root.sketches) if s.name.strip().lower() == OWN_SKETCH.lower()]
+    if len(named) > 1:
+        raise NotMade('%d sketches are named "%s". Keep that name on one, then click Rebuild' % (len(named), OWN_SKETCH))
+    states = adsk.fusion.FeatureHealthStates
+    if named and named[0].healthState in (states.WarningFeatureHealthState, states.ErrorFeatureHealthState):
+        raise NotMade('the sketch "%s" lost its link to the model (Fusion marks it yellow or red). Fix it, then click Rebuild'
+                      % OWN_SKETCH)
+    return named[0] if named else None
 
 
 def plate_face(body):
@@ -79,6 +100,10 @@ def plate_face(body):
 def _face_dxf(design, root, face, path):
     sketch = root.sketches.addWithoutEdges(face)
     sketch.project2([face], False)
+    _sketch_dxf(design, sketch, path)
+
+
+def _sketch_dxf(design, sketch, path):
     options = design.exportManager.createDXFSketchExportOptions(path, sketch)
     options.isPointsExported = False        # a laser would mark every sketch point
     options.isConstructionExported = False

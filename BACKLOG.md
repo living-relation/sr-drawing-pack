@@ -11,7 +11,7 @@ None.
 - 2026-11-19 (SteveCAD advice): DWG from our own engine needs a converter (ezdxf writes DXF only; ODA File Converter has its own license). Decide with the format list.
 - 2026-11-19 (Daniel): Rev is blank until PDM approval. Open: who stamps the rev onto the drawing files at approval.
 - 2026-11-19 (Daniel): Part / assembly numbers must be unique and simple, and are both drawing number and model number. Open: who issues them.
-- 2026-11-19 (Daniel): Final release package per item type not decided (CNC and 3D printed items carry up to 4 file types, incl. sliced files and G-code).
+- [closed 2026-12-24, ADR-307: STEP, F3D, PDF, and the DXF or 3MF Fusion writes; no sliced files or G-code] 2026-11-19 (Daniel): Final release package per item type not decided (CNC and 3D printed items carry up to 4 file types, incl. sliced files and G-code).
 - 2026-11-19 (session): Fusion MCP showed "failed / Connection closed" from the claude.ai session; needed for plan step 1.1.
 - 2026-11-19 (plan): Q2 license, Q3 skills committed or declared, Q4 where "click thumbnail to expand" happens: still open.
 - [closed 2026-12-18, ADR-152: engine now skips I, L, O like the rules doc] 2026-11-19 (session): The Spark Robotic engineering data rules doc lists rev skips I, L, O; ADR-011 uses I, L, O, Q. Rules doc may need a matching edit.
@@ -161,7 +161,7 @@ None.
 - [closed 2026-12-09, superseded by ADR-108 Phase 3: steps come from the explode file] 2026-12-02 (ADR-085, ADR-091): draw the install-step sheets from the plan (port handbuilt-cad `asm.add_stage_sheets` / `exploded_shapes`), save the plan in the drawing file, wire it to the button; test on AOI and RTR V2 (Sparkle Bots hub).
 - [closed 2026-12-09, superseded by ADR-108 Phase 2 explode window] 2026-12-02 (ADR-085): plan editor in the drawing editor (step list, drag parts between steps, direction and distance), plus a repo skill so an engineer's Claude can edit the plan and regenerate.
 - 2026-12-02 (ADR-086): part drawings for made parts (views, dims, hole callouts) and the part-type outputs (NC, DXF, slice files). [2026-12-12, ADR-127: the outputs part is closed; the shop DXF is Fusion's own export and NC, G-code and sliced files come from the shop's own software, all uploaded by the engineer. Part drawings stay open.]
-- 2026-12-02 (ADR-087): printed parts: the package needs STEP plus the sliced file / gcode per printer (Bambu H2S, HP 4200); find which slicer output each takes and how it is made and linked to the part rev.
+- [closed 2026-12-24, ADR-307: Fusion writes the 3MF with the STEP; sliced files stay at the printer] 2026-12-02 (ADR-087): printed parts: the package needs STEP plus the sliced file / gcode per printer (Bambu H2S, HP 4200); find which slicer output each takes and how it is made and linked to the part rev.
 - 2026-12-02 (ADR-087): tube fiber laser parts: the package STEP is the machine file; check the tube laser software reads AP242 or needs AP214.
 - [closed 2026-12-22, ADR-182 and ADR-188] 2026-12-02 (ADR-089): leaders still cross on AOI; untangle them (swap balloon slots when two leaders cross) and move each tip from inside the face onto the part's own visible line.
 - 2026-12-02 (ADR-089): balloon rows are tied to STEP solids by component name; tie by Fusion occurrence path instead once the STEP export carries it.

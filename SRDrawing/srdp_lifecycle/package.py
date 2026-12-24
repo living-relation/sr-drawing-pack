@@ -8,9 +8,9 @@ import shutil
 
 from . import handover as ho
 
-# A part is one universal Part (E8a, ADR-166): how it is made is a drawing note. The list is sparkCAD's own data (Q6a, ADR-109): each type is a recipe
-# of required files that an Engineer or Platform Admin edits there. Save to vault shows a choice only when sparkCAD
-# offers more than one type for the item's kind. It is read when signed in and kept in a cache file for offline use;
+# A part is one universal Part (E8a, ADR-166): how it is made is a drawing note. The list is sparkCAD's own data (Q6a,
+# ADR-109): each type is a recipe of required files that an Engineer or Platform Admin edits there. Save to vault shows a
+# choice only when sparkCAD offers more than one type for the item's kind. It is read when signed in and kept in a cache file for offline use;
 # SEED_PART_TYPES (a copy of sparkCAD's list, 2026-12-21) is used only when neither is there. The type is kept in the
 # drawing (properties.part_type) and sent in the hand-over record, and sparkCAD sets it on the item.
 _MODEL_AND_DRAWING = [{'label': 'STEP model', 'ext': ['step', 'stp']}, {'label': 'Drawing PDF', 'ext': ['pdf']}]

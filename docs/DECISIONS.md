@@ -5108,3 +5108,21 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - A centre mark finds its hole again however the view draws the rim.
 - Tests: `tests/test_facing_holes.py`, `tests/test_slanted_holes.py`.
 - Reopen if: a callout an engineer wants disappears.
+
+## ADR-307: A shop file is made from the model in the same save; nothing sliced or nested goes to the vault (2026-12-24, Daniel; replaces the shop file parts of ADR-056, ADR-060, ADR-086, ADR-087, ADR-116, ADR-166, ADR-261; follows ADR-127, ADR-151)
+- Context: engineers attached cut and print files by hand, any kind, also after the save, so nothing proved a file was of this model. Daniel: "A shop file is generated from the model
+  at the same time. It has to be. We won't save sliced files or nested files in the vault because those can change every run. We can't control files that change per batch".
+- Decision:
+  - Fusion writes the part's shop file in the same read as the STEP and the F3D: the DXF of a sheet metal flat pattern, the DXF of a plate cut square through, or the unsliced 3MF of a
+    printed part. Our engine still writes no DXF (ADR-127).
+  - The process note picks which one. Save to vault shows "Made with this save" or "Not needed"; the engineer can always change it. "Coming later" and "Add file" are gone.
+  - A part that is bent, cut or printed never goes without its file silently: the window says so in red, and so it does when the process note is empty.
+  - A needed file that is missing stops the save with the reason and what to do. So does a file changed after Fusion wrote it, or one from another model than the STEP.
+  - A plate with a countersink, a pocket or an engraving has no single outline. The engineer draws a sketch named "Cut file" in the model and Fusion writes that one. It goes before
+    every other source, also a flat pattern. A sketch that lost its link to the model is refused.
+  - G-code, sliced 3MF, nests, laser jobs and NC programs stay at the machine (ADR-151).
+  - The hand-over record keeps its words (`attached`, `none`), so today's sparkCAD reads it.
+- Rejected: attaching by hand with a check (a DXF does not say which model it came from); guessing an outline for a plate with a pocket (it would leave something out); a window to
+  pick a sketch (a name does it without a new button, ADR-072).
+- Tests: `tests/test_shop_files.py`.
+- Reopen if: a machine needs another file Fusion can write from the model.

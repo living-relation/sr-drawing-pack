@@ -67,6 +67,16 @@ def test_a_file_that_is_needed_and_not_there_stops_the_save_until_not_needed(tmp
     assert 'Rebuild' in shopfiles.blockers(shopfiles.state({'step': work['step']}, 'LASER CUT'))[0]     # an older read
 
 
+def test_a_cut_or_printed_part_never_goes_without_its_file_silently(tmp_path):
+    work = _work(tmp_path)
+    for note, sheet, words in (('LASER CUT', False, 'is cut, but no cut file'), ('MJF', False, 'is printed, but no 3D print file'),
+                               ('', True, 'is bent, but no cut file')):
+        assert shopfiles.state(work, note, sheet)['skipped'] == ''
+        assert words in shopfiles.state(work, note, sheet, picked='none')['skipped']
+    assert 'process note is empty' in shopfiles.state(work, '')['skipped']
+    assert shopfiles.state(work, 'CNC MILLED')['skipped'] == ''
+
+
 def test_coming_later_is_no_answer_any_more(tmp_path):
     assert shopfiles.state(_work(tmp_path), 'LASER CUT', picked='later')['answer'] == 'attached'
     assert shopfiles.state(_work(tmp_path), 'CNC MILLED', picked='later')['answer'] == 'none'
@@ -172,9 +182,15 @@ class Manager(object):
         return True
 
 
-def _design(body, flat=None, more=()):
+class Sketches(Items):
+    def __init__(self, temporary, own):
+        Items.__init__(self, *own)
+        self.addWithoutEdges = lambda face: temporary
+
+
+def _design(body, flat=None, more=(), sketches=()):
     sketch = NS(project2=lambda faces, linked: None)
-    root = NS(bRepBodies=Items(body, *more), flatPattern=flat, sketches=NS(addWithoutEdges=lambda face: sketch))
+    root = NS(bRepBodies=Items(body, *more), flatPattern=flat, sketches=Sketches(sketch, sketches))
     return NS(rootComponent=root, exportManager=Manager())
 
 
@@ -184,7 +200,8 @@ def _adsk(monkeypatch):
     said = []
     app = NS(executeTextCommand=said.append)
     core = NS(Application=NS(get=lambda: app))
-    fusion = NS(MeshRefinementSettings=NS(MeshRefinementHigh=0))
+    fusion = NS(MeshRefinementSettings=NS(MeshRefinementHigh=0),
+                FeatureHealthStates=NS(WarningFeatureHealthState=1, ErrorFeatureHealthState=2))
     for name, module in (('adsk', NS(core=core, fusion=fusion)), ('adsk.core', core), ('adsk.fusion', fusion)):
         monkeypatch.setitem(sys.modules, name, module)
     return said
@@ -211,6 +228,19 @@ def test_a_part_with_no_such_file_says_why(_adsk, tmp_path):
     assert 'Create Flat Pattern' in why(_design(_plate(volume=9.0, sheet=True)[0]))
     assert 'not a plate cut square through' in why(_design(_plate(volume=9.0)[0]))
     assert '2 solid bodies' in why(_design(_plate()[0], more=(_plate()[0],)))
+
+
+def test_the_engineers_own_cut_file_sketch_goes_first(_adsk, tmp_path):
+    own = NS(name='cut file', healthState=0)
+    pocket = _plate(volume=9.0)[0]
+    design = _design(pocket, sketches=(NS(name='Sketch1', healthState=0), own))
+    got = shop_export.export_shop(design, str(tmp_path), 'a')['dxf']
+    assert got['from'] == 'the sketch "Cut file" in the model' and design.exportManager.asked[0] == ('sketch', own)
+    assert _adsk == []                                  # the engineer's sketch stays
+    assert 'name the sketch "Cut file"' in shop_export.export_shop(_design(pocket), str(tmp_path), 'b')['dxf']['why']
+    lost = _design(pocket, sketches=(NS(name='Cut file', healthState=1),))
+    assert 'lost its link' in shop_export.export_shop(lost, str(tmp_path), 'c')['dxf']['why']
+    assert '2 sketches' in shop_export.export_shop(_design(pocket, sketches=(own, own)), str(tmp_path), 'd')['dxf']['why']
 
 
 def test_a_print_file_never_holds_hidden_bodies(_adsk, tmp_path):

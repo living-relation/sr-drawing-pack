@@ -1659,8 +1659,8 @@ function vaultShop() {
     return '<label><input type="radio" name="shop-files" value="' + esc(c[0]) + '"' + (c[0] === s.answer ? ' checked' : '') +
       '> ' + esc(c[1]) + '</label>';
   }).join('');
-  $('vault-shop-bad').textContent = s.problem;
-  $('vault-shop-note').textContent = s.problem ? '' :
+  $('vault-shop-bad').textContent = s.problem || s.skipped;
+  $('vault-shop-note').textContent = s.problem || s.skipped ? '' :
     s.kept ? 'The model is the one in the vault, so its shop file there stays.' :
     s.file ? s.label.replace(/ \(.*/, '') + ' ' + s.file + ', from ' + s.from + '.' :
     s.choices.length ? '' : 'None: this part is made from the STEP.';

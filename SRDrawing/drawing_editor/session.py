@@ -1583,7 +1583,7 @@ class Session(object):
             return None
         return {'answer': shop['answer'], 'choices': [list(c) for c in shopfiles.CHOICES] if shop['role'] else [],
                 'file': os.path.basename(shop['path']), 'label': shopfiles.LABELS.get(shop['role'], ''), 'from': shop['from'],
-                'kept': shop['kept'], 'problem': (shopfiles.blockers(shop) or [''])[0]}
+                'kept': shop['kept'], 'skipped': shop['skipped'], 'problem': (shopfiles.blockers(shop) or [''])[0]}
 
     def _part_type(self):
         """The item's part type key: the engineer's pick kept in the drawing when sparkCAD still offers it for this kind,

@@ -56,14 +56,22 @@ def _problem(got, step, prove):
 
 
 def state(work, process, sheet_metal=False, picked='', prove=False):
-    """What Save to vault does about the shop file: {'answer', 'role', 'path', 'from', 'problem', 'kept'}.
-    prove: also read the files again and compare them with the STEP, as every save does. picked: the engineer's own answer kept in the drawing. Without one the process note answers; 'later' and other old
-    answers count as none given. 'problem' stops the save until it is fixed or the answer is Not needed. 'kept': the
-    drawing was opened from the vault with the vault's own model, whose shop file there is still right."""
+    """What Save to vault does about the shop file: {'answer', 'role', 'path', 'from', 'problem', 'kept', 'skipped'}.
+    prove: also read the files again and compare them with the STEP, as every save does. picked: the engineer's own answer
+    kept in the drawing. Without one the process note answers; 'later' and other old answers count as none given.
+    'problem' stops the save until it is fixed or the answer is Not needed. 'kept': the drawing was opened from the vault
+    with the vault's own model, whose shop file there is still right. 'skipped': what the window says when a part that
+    is normally cut or printed from a file goes without one, or when nobody said how the part is made."""
     work = work or {}
     made, need = work.get('shop') or {}, role_for(process, sheet_metal)
     role = need or ('dxf' if (made.get('dxf') or {}).get('path') else '')
-    out = {'answer': NONE, 'role': role, 'path': '', 'from': '', 'problem': '', 'kept': False}
+    out = {'answer': NONE, 'role': role, 'path': '', 'from': '', 'problem': '', 'kept': False,
+           'skipped': ''}
+    if need and picked == NONE:
+        out['skipped'] = 'This part is %s, but no %s goes along. The approver sees "not needed".' % (
+            'bent' if sheet_metal else 'printed' if need == 'print_3mf' else 'cut', {'dxf': 'cut file', 'print_3mf': '3D print file'}[need])
+    elif not (process or sheet_metal or picked == MADE):
+        out['skipped'] = 'The process note is empty, so no shop file goes along.'
     if not role or picked == NONE or not (need or picked == MADE):
         return out
     out['answer'] = MADE

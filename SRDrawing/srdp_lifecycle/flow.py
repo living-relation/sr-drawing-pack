@@ -104,9 +104,9 @@ def base_name(item):
 def capture_vault_inputs(work, records, export_step, write_sidecar, export_f3d=None, export_shop=None):
     """Step 5, hidden. The vault package needs the model as STEP (its fingerprint, ADR-060), sr-export's
     bom.json (the item's children) and Fusion's own archive (.f3d, the read-only copy kept with each version,
-    P10a, ADR-110); a part also takes its shop files (shopfiles, ADR-307). The editor runs outside Fusion, so all are written here, after the read, into the work
-    folder, from the same design at the same moment. The views never use them. A failure is flagged and the drawing is
-    still made; Save to vault waits (f3d_blockers)."""
+    P10a, ADR-110); a part also takes its shop files (shopfiles, ADR-307). The editor runs outside Fusion, so all are
+    written here, after the read, into the work folder, from the same design at the same moment. The views never use
+    them. A failure is flagged and the drawing is still made; Save to vault waits (f3d_blockers)."""
     name = base_name(records[0])
     folder = os.path.join(work, 'vault-inputs')
     os.makedirs(folder, exist_ok=True)
