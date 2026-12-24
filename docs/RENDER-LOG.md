@@ -3,6 +3,10 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-24 · ADR-304 · a bent part's holes on the flat pattern sheet only
+- Folder: `2026-12-24-bent-holes-on-flat/`: `dimensions-sheet.png`, `flat-pattern-sheet.png` (before and after, a made-up bent plate with one flange at 45 degrees and one at 90).
+- Result: the Dimensions sheet gives the two flanges and the bend radii, the flat pattern sheet all seven holes. Cloud, not tried in Fusion.
+
 ## 2026-12-24 · ADR-295 · the decimals typed in Fusion
 - Folder: `2026-12-24-typed-decimals/`: `before-after.png` (a made-up 100 x 60 plate, typed decimals given by hand).
 - Result: 2.150 prints as typed (it was 2.2), 30.25 and 12.50 too, a tapped hole prints its thread only. Checks lists 2.150: no tolerance row. Cloud, not tried in Fusion.
