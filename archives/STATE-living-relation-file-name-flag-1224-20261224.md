@@ -1,7 +1,7 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: living-relation/file-name-flag-1224
-Last_Verified_SHA: 0fdf9eb
+Last_Verified_SHA: d7e20d7
 Updated: 2026-12-24 -- Claude Code: built, waits for its look in work Fusion.
 
 ## Current Goal
@@ -10,7 +10,7 @@ Updated: 2026-12-24 -- Claude Code: built, waits for its look in work Fusion.
 
 ## Active Blocker
 - Status: NONE
-- Detail: rules 21c and 81 wait for handbuilt-cad's final wording (BACKLOG.md)
+- Detail: none
 
 ## Next Single Step
 - [NEXT] Look at it in work Fusion with the next release: a linked part with no Description, and one whose file was renamed in the hub.
