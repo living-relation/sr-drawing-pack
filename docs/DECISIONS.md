@@ -4960,4 +4960,6 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: WebView2, almost nothing to download but Edge's engine ("Never use Edge"); Qt WebEngine, about 256 MB and an older Chromium; Tauri, WebView2 on Windows; keeping Chrome.
 - What it costs: we bring in the engine's security updates, about every 8 weeks (BACKLOG). The program is not signed.
 - Tests: `tests/test_own_window.py` (its last one opens the real window in GitHub's Windows run), `tests/test_existing_drawing.py`.
+  In work Fusion on 2026-12-24, with the screen locked: set-up at start (4 s), the waiting page above Fusion, Save to vault on staging, a changed model in the same window, a
+  second design in its own window, PDF and print all passed.
 - Reopen if: Smart App Control or a virus scanner blocks the program on an engineer's PC.

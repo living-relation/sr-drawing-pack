@@ -353,3 +353,5 @@ None.
   How: `SRDrawing/drawing_editor/README.md`, "Its own window". Next look: 2027-02.
 - 2026-12-24 (own window, ADR-276): the window program is not signed, so a PC with Windows' Smart App Control switched on may refuse it (the drawing then opens in the browser and
   says so). Sign it when Spark Robotic has a certificate.
+- 2026-12-24 (seen in work Fusion, a box made thicker from 12 to 20 mm): after **Update views** the 3D view grew into the revision table. Checks says so, but the view should get a smaller scale or move by itself.
+- 2026-12-24 (own window, ADR-276): not looked at yet because the work PC was locked: whether the window takes the keyboard from Fusion, and the taskbar icon with two drawings open.
