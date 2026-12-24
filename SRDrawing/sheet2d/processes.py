@@ -45,6 +45,26 @@ def keys(note):
     return list(dict.fromkeys(m.lastgroup for m in _WORDS.finditer(str(note or ''))))
 
 
+_STEP = re.compile(r'\s*(?:[,;+&]|(?<!\w)(?:AND|THEN)(?!\w))\s*', re.I)
+
+
+def split(note):
+    """The steps a process note names, one text each, in the order written (ADR-299): "WATERJET CUT, CNC MILLED" is two.
+    Words that name no step stay with the one before ("MJF, PA12"), "3D PRINTED, FDM" is one. No step named: the whole note."""
+    text = re.sub(r'^\s*PROCESS(?:ES)?\b\s*:?\s*', '', str(note or ''), flags=re.I).strip()
+    out, start, end, before = [], 0, 0, None
+    for m in list(_STEP.finditer(text)) + [None]:
+        now = keys(text[end:m.start() if m else len(text)])
+        if now:
+            if before and not (['printed'] in (before, now) and all(PROCESSES[k][0] == 'printed' for k in before + now)):
+                out.append(text[start:cut].strip())
+                start = end
+            before = now
+        if m:
+            cut, end = m.start(), m.end()
+    return out + [text[start:].strip()] if text else []
+
+
 def kind(note):
     """'welded', 'bent', 'pcb', 'harness', 'printed', 'cut', 'machined' or 'generic', the strongest the note names; '' when
     it names none. A cut part that is also machined, or a cut tube, is 'machined'; marks alone are 'generic'."""

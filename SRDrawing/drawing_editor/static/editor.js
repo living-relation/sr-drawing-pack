@@ -1728,7 +1728,7 @@ function shopAnswer(value) {
 
 $('vault-shop-choices').addEventListener('change', function (e) { shopAnswer(e.target.value); });
 
-// How the part is made is a note on the drawing, never a list to pick from. Shown on the Sheet tab and in Save to vault.
+// How the part is made is a note on the drawing: its steps are ticked, or it is typed freely. Shown on the Sheet tab and in Save to vault.
 function processRows() {
   var p = scene.process;
   $('vault-material').textContent = scene.vault ? scene.vault.material_warning : '';
@@ -1739,6 +1739,7 @@ function processRows() {
     if (input !== document.activeElement) input.value = p.text;
     input.disabled = p.own;
     use.hidden = !p.suggested;
+    row.querySelector('[data-steps]').hidden = p.own;
     use.textContent = 'Use "' + p.suggested + '"';
     row.querySelector('[data-why]').textContent = p.own ? 'This is a note on the sheet. Double-click it there to change it.' :
       p.suggested ? 'Suggested from the model: ' + p.why + '.' : '';
@@ -1755,24 +1756,36 @@ function processRows() {
 var procAsked = {};
 var PROC_KEY = '__process';
 
+// Every step is ticked on its own (ADR-299): they print in the order ticked, and each is kept on its own.
+var procPicked = [];
+
 function procAsk() {
-  var p = scene.process, now = (p.text || p.suggested || '').replace(/^PROCESS(ES)?\s*:?\s*/i, '');
-  var choices = p.choices.slice();
-  if (now && !choices.some(function (c) { return c[0] === now; })) choices.unshift([now, now + (p.text ? '' : ' (from the model)')]);
+  var p = scene.process, choices = p.choices.slice();
+  procPicked = p.steps.slice();
+  procPicked.forEach(function (s) {
+    if (!choices.some(function (c) { return c[0] === s; })) choices.unshift([s, s + (p.text ? '' : ' (from the model)')]);
+  });
   $('sm-title').textContent = 'How is this part made?';
-  $('sm-text').textContent = 'It sets the tolerance block. For anything else, or more than one step, type the Process note on the Sheet tab.';
+  $('sm-text').textContent = (p.also ? 'Its cut and bends are set under Sheet metal. Tick what else is done to it.' : 'Tick every step.') +
+    ' The tolerance block takes the looser value on each row.';
   $('sm-list').innerHTML = '';
   $('sm-choices').innerHTML = choices.map(function (c) {
-    var pick = c[0] === now;
-    return '<label><input type="radio" name="sm-choice" value="' + esc(c[0]) + '"' + (pick ? ' checked' : '') + '> ' +
-      (pick ? '\u2b50 ' : '') + esc(c[1]) + '</label>';
-  }).join('');
+    var on = procPicked.indexOf(c[0]) >= 0;
+    return '<label><input type="checkbox" name="sm-step" value="' + esc(c[0]) + '"' + (on ? ' checked' : '') + '> ' +
+      (on && !p.text ? '\u2b50 ' : '') + esc(c[1]) + '</label>';
+  }).join('') + '<label class="step-other">Other <input id="sm-step-other" type="text" autocomplete="off" placeholder="type a step"></label>';
   $('sm-ok').setAttribute('data-key', PROC_KEY);
   $('sm-accept').hidden = true;
-  $('sm-ok').textContent = 'Use this';
+  $('sm-ok').textContent = 'Use these';
   $('sm-dialog').returnValue = '';
   if (!$('sm-dialog').open) $('sm-dialog').showModal();
 }
+
+$('sm-choices').addEventListener('change', function (e) {
+  if (e.target.name !== 'sm-step') return;
+  procPicked = procPicked.filter(function (s) { return s !== e.target.value; });
+  if (e.target.checked) procPicked.push(e.target.value);
+});
 
 Array.prototype.forEach.call(document.querySelectorAll('.process-row'), function (row) {
   row.querySelector('[data-process]').addEventListener('change', function (e) {
@@ -1782,6 +1795,7 @@ Array.prototype.forEach.call(document.querySelectorAll('.process-row'), function
   row.querySelector('[data-suggest]').addEventListener('click', function () {
     run('set_process', {text: scene.process.suggested, confirm: true});
   });
+  row.querySelector('[data-steps]').addEventListener('click', function () { if (!document.querySelector('#sm-dialog[open]')) procAsk(); });
 });
 
 function partTypeChanged() {
@@ -1998,7 +2012,7 @@ function smAskOrSave() {
 
 function smAnswer(key, value) {
   if (key === PROC_KEY) {
-    run('set_process', {text: value, confirm: true}, function () { if (vaultNext) smAskOrSave(); });
+    run('set_process', {processes: value, confirm: true}, function () { if (vaultNext) smAskOrSave(); });
     return;
   }
   run('sheet_metal', {key: key, value: value || null}, function () {
@@ -2018,6 +2032,13 @@ $('sm-ok').addEventListener('click', function () {
     if (!by || !why) { $(by ? 'sm-why' : 'sm-by').focus(); return; }
     $('sm-dialog').close('ok');
     run('accept_limit', {check: what.check, where: what.where, by: by, reason: why});
+    return;
+  }
+  if ($('sm-ok').getAttribute('data-key') === PROC_KEY) {
+    var other = $('sm-step-other').value.trim(), steps = procPicked.concat(other ? [other] : []);
+    if (!steps.length) { $('sm-step-other').focus(); return; }
+    $('sm-dialog').close('ok');
+    smAnswer(PROC_KEY, steps);
     return;
   }
   var picked = document.querySelector('input[name="sm-choice"]:checked');

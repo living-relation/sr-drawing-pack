@@ -3,8 +3,13 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-24 · ADR-299 · several steps for one part
+- Folder: `2026-12-24-several-processes/`: `pick-steps.png` (tick boxes), `sheet-metal-extra-step.png` (a made-up tray that is also milled).
+- Result: the note prints both steps, the block takes the looser values. Browser here (cloud), not tried in Fusion.
+
 ## 2026-12-24 · ADR-295 · the decimals typed in Fusion
 - Folder: `2026-12-24-typed-decimals/`: `before-after.png` (a made-up 100 x 60 plate, typed decimals given by hand).
+- `tolerance-box-dimensions.png`: a tolerance and words typed on a slot, a hole table size, a location and a boss, in the editor.
 - Result: 2.150 prints as typed (it was 2.2), 30.25 and 12.50 too, a tapped hole prints its thread only. Checks lists 2.150: no tolerance row. Cloud, not tried in Fusion.
 
 ## 2026-12-24 · ADR-273 · the flat pattern sheet's words

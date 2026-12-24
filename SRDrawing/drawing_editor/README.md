@@ -143,7 +143,7 @@ Help text goes in a tooltip, not a paragraph.
 - No DXF (ADR-127, Daniel 2026-12-12): the machines run on the DXF Fusion exports itself. Save to vault takes it as an
   attached shop file (Add file, any kind, ADR-166); sparkCAD also takes it in the browser.
 - One universal Part (ADR-166): how it is made is the PROCESS note, edited on the Sheet tab or in Save to vault, with a
-  suggestion from the model to accept (command `set_process`). Save to vault asks one question about shop files:
+  suggestion from the model to accept (command `set_process`). **Pick steps…** ticks more than one, each kept on its own (ADR-299). Save to vault asks one question about shop files:
   attached here, coming later, or not needed (`set_shop_files`). A type list shows only when sparkCAD offers more than one
   type for the item (`set_part_type`); the last list read is kept in `sparkcad-part-types.json` for offline use.
 - View quality: the quality every new view starts at; each view's own Quality overrides it (ADR-077).
