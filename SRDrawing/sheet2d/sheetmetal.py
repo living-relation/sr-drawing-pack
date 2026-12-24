@@ -347,7 +347,7 @@ def release_problems(props):
             'the bent model cannot be laid flat (%s)' % why if why else 'the model has no flat pattern')]
     unsaid = [r for r in st['hardware'] if r['pts'] and not r['side']]
     if unsaid:
-        return ['say again which face %s is pressed into: the flat pattern changed and may show the other face; on the Sheet tab, pick Pressed into' %
+        return ['say which face %s is pressed into, as the flat pattern shows it: on the Sheet tab, pick Pressed into (asked again when a changed flat pattern may show the other face)' %
                 ', '.join(r['pn'] for r in unsaid)]
     if st['problems']:
         return ['the model fails %d sheet metal check(s) and this is %s; fix the model and click SR Drawing again, or accept each one as designed' % (
