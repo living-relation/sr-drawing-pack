@@ -38,6 +38,13 @@ def _coaxial(hole_base, hole_d, thread, tol=0.1):
     return off < max(tol, 0.05 * thread['r1'])
 
 
+def _beside(h, th):
+    """True when the thread lies along this hole, not in one that is cut toward it from the other side."""
+    a = sum((th['origin'][i] - h['base'][i]) * h['d'][i] for i in range(3))
+    b = a + th['length'] * sum(th['axis'][i] * h['d'][i] for i in range(3))
+    return min(max(a, b), h['hi']) - max(min(a, b), h['lo']) > -th['pitch']
+
+
 FLAT_MAX_MM = 13.0          # 1/2 in and thinner: past that a flat part is more likely machined or sawn
 
 
@@ -128,14 +135,18 @@ def model_features(step, sha=None):
                    'dia': float(2 * c['r0']), 'through': bool(h['through']),
                    'depth': None if h['through'] else float(c['depth']), 'rmax': float(c['rmax']),
                    'steps': c['steps'], 'thread': None}
+            if not h['through']:
+                rec['open'] = 1 if h['open_hi'] else -1         # the end of dir a blind hole is cut from
             if h['axis'] is None:
                 rec['rims'] = [e and {k: [float(v) for v in e[k]] for k in ('c', 'x', 'y')} for e in h['rims']]
                 rec['skew'], rec['square'] = h['skew'], h['square']
             missed = c['unread']
             for i, th in enumerate(threads):
-                if th['internal'] and i not in used and _coaxial(h['base'], h['d'], th):
+                if th['internal'] and i not in used and _coaxial(h['base'], h['d'], th) and _beside(h, th):
                     used.add(i)
                     rec['thread'] = _thread_of(th)
+                    if not h['through']:
+                        rec['thread']['through'] = False       # a thin floor past the thread's end
                     # the crest of Fusion's cut thread is a cylinder too, and its run-out a cone
                     rec['steps'] = [s for s in rec['steps'] if s['kind'] != 'cbore' or abs(s['dia'] - 2 * th['r1']) >= 0.1
                                     or abs(s['value'] - th['length']) >= 0.1 + th['pitch']]

@@ -4,7 +4,8 @@ Port of handbuilt-cad `drawing/feat.py` `analyze` and the text rules of `drawing
 (credit: handbuilt-cad, read-only source, ADR-009; DRAWING-RULES 21a, CAD-RULES 9). Plain OCP, no build123d.
 
 - A hole is a set of coaxial, inward-facing (concave) full cylinders and cones on an X, Y or Z axis.
-- Through when both ends open to the outside (a probe just past each end is outside the solid), else blind.
+- Through when both ends are open: an exact line inside the smallest bore meets no metal past either end, else blind. Holes on one line
+  with solid metal between them are separate holes (ADR-288).
 - The smallest bore is the hole; a larger bore that opens on an outside face is a counterbore, a cone of 60 to 120 deg
   there a countersink, each kept with the face it is cut from (`steps`). Which face is near depends on the view a callout
   stands on (sheet2d.features); what is found and cannot be printed is listed (`unread_steps`; DRAWING-RULES 21b, ADR-280).
@@ -161,6 +162,52 @@ def lone_cones(solid, tilted=False):
     return [(g[0]['axis'], c) for g in groups if all(f['kind'] == 'cone' for f in g) for c in _sinks(g) if c['span'] > 2 * math.pi - 0.05]
 
 
+def _bored(faces):
+    """True when these faces hold a cylinder that goes all the way round."""
+    cyls = [f for f in faces if f['kind'] == 'cyl']
+    return any(sum(o['span'] for o in cyls if abs(o['r'] - f['r']) < 1e-3) > 2 * math.pi - 0.05 for f in cyls)
+
+
+def _apart(faces, inside):
+    """The faces of one line of holes, split where solid metal closes the line: two blind holes drilled toward each other are two holes,
+    never one through hole (handbuilt-cad `feat._apart`). Air between them (a clevis, a slot, a cross bore) keeps them one."""
+    faces = sorted(faces, key=lambda f: (f['t0'], f['t1']))
+    out, end = [[]], None
+    for k, f in enumerate(faces):
+        if end is not None and f['t0'] > end + 1e-3 and _bored(out[-1]) and _bored(faces[k:]) and inside.metal(f['base'], f['d'], end, f['t0']):
+            out.append([])
+        out[-1].append(f)
+        end = f['t1'] if end is None else max(end, f['t1'])
+    return out
+
+
+def _open(h, high, inside):
+    """Is a hole open at its high or low end (handbuilt-cad `feat._open`)? Followed on a line inside its smallest bore, off its middle, from half
+    way down to a little past the end: metal there is a floor, however thin. So is a ball end, which lies farther off on that line."""
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_Sphere
+    r = min(h['segs'])
+    sign = 1.0 if high else -1.0
+    d, end, mid = tuple(sign * c for c in h['d']), sign * h['hi' if high else 'lo'], sign * sum(h['segs'][r]) / 2.0
+    seed = (1.0, 0.0, 0.0) if abs(d[0]) < 0.9 else (0.0, 1.0, 0.0)
+    e = (d[1] * seed[2] - d[2] * seed[1], d[2] * seed[0] - d[0] * seed[2], d[0] * seed[1] - d[1] * seed[0])
+    n = math.sqrt(_dot(e, e))
+    e = tuple(c / n for c in e)
+    g = (d[1] * e[2] - d[2] * e[1], d[2] * e[0] - d[0] * e[2], d[0] * e[1] - d[1] * e[0])
+    p = tuple(h['base'][i] + 0.5 * r * (0.8 * e[i] + 0.6 * g[i]) for i in range(3))        # clear of any seam
+    if inside.metal(p, d, mid, end + 0.35 * r + 0.1, air=True):
+        return False
+    for _t, face in inside.cuts(p, d, end, end + 1.1 * r)[:1]:
+        surface = BRepAdaptor_Surface(face)
+        if surface.GetType() == GeomAbs_Sphere:
+            c = surface.Sphere().Location()
+            q = [v - b for v, b in zip((c.X(), c.Y(), c.Z()), h['base'])]
+            along = _dot(q, d)
+            if math.dist(q, [along * v for v in d]) < COAXIAL_MM:
+                return False
+    return True
+
+
 def analyze(solid, tilted=False):
     """[hole dict] for one solid (handbuilt-cad `feat.analyze`): axis, d, base, segs {radius: (t0, t1)},
     sinks (`_sinks`), lo, hi, open_lo, open_hi, through, dia. tilted: the holes along no X, Y or Z axis instead (axis None),
@@ -175,9 +222,9 @@ def analyze(solid, tilted=False):
         else:
             groups.append([face])
     holes = []
-    inside = None
-    for g in groups:
-        inward = [f for f in g if f['concave']]     # a cone facing out is a chamfer on the boss round the hole
+    inside = Inside(solid, 1e-6) if groups else None
+    # a cone facing out is a chamfer on the boss round the hole
+    for inward in (part for g in groups for part in _apart([f for f in g if f['concave']], inside)):
         cyls = [f for f in inward if f['kind'] == 'cyl']
         if not cyls:
             continue
@@ -191,22 +238,13 @@ def analyze(solid, tilted=False):
         if not all(v[2] > 2 * math.pi - 0.05 for v in segs.values()):
             continue  # a part-round (a slot end or a fillet), not a hole
         sinks = _sinks([f for f in inward if f['kind'] == 'cone'])
-        h = {'axis': g[0]['axis'], 'd': g[0]['d'], 'base': g[0]['base'],
+        h = {'axis': inward[0]['axis'], 'd': inward[0]['d'], 'base': inward[0]['base'],
              'segs': {k: (v[0], v[1]) for k, v in segs.items()}, 'sinks': sinks}
         rmin = min(h['segs'])
         lo = min([v[0] for v in h['segs'].values()] + [c['t0'] for c in sinks])
         hi = max([v[1] for v in h['segs'].values()] + [c['t1'] for c in sinks])
-        d = h['d']
-        seed = (1.0, 0.0, 0.0) if abs(d[0]) < 0.9 else (0.0, 1.0, 0.0)
-        perp = (d[1] * seed[2] - d[2] * seed[1], d[2] * seed[0] - d[0] * seed[2], d[0] * seed[1] - d[1] * seed[0])
-        n = math.sqrt(_dot(perp, perp)) or 1.0
-        off = tuple(perp[i] / n * 0.5 * rmin for i in range(3))
-        probe = 0.35 * rmin + 0.1
-        b = h['base']
-        inside = inside or Inside(solid, 0.01)
-        h['open_lo'] = not inside(tuple(b[i] + off[i] + (lo - probe) * d[i] for i in range(3)))
-        h['open_hi'] = not inside(tuple(b[i] + off[i] + (hi + probe) * d[i] for i in range(3)))
         h['lo'], h['hi'] = lo, hi
+        h['open_lo'], h['open_hi'] = _open(h, False, inside), _open(h, True, inside)
         h['through'] = h['open_lo'] and h['open_hi']
         h['dia'] = 2 * rmin
         if tilted:
