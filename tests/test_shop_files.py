@@ -1,4 +1,4 @@
-"""ADR-307 (Daniel 2026-12-24): a shop file is made by Fusion from the model in the same read as the STEP. Nobody attaches
+"""ADR-311 (Daniel 2026-12-24): a shop file is made by Fusion from the model in the same read as the STEP. Nobody attaches
 one, and it cannot come later."""
 import os
 from types import SimpleNamespace as NS

@@ -141,10 +141,10 @@ Help text goes in a tooltip, not a paragraph.
   vault also sends `<name>.explode.glb` (the 3D copy they were made on) and `<name>.explode-states.json`; sparkCAD's
   3D viewer lists the states in its explode picker. States made on an older model are not sent; the message says so.
 - No DXF (ADR-127, Daniel 2026-12-12): the machines run on the DXF Fusion exports itself. SR Drawing has
-  Fusion write it with the STEP, and the unsliced 3MF of a printed part too (ADR-307); nobody attaches one.
+  Fusion write it with the STEP, and the unsliced 3MF of a printed part too (ADR-311); nobody attaches one.
 - One universal Part (ADR-166): how it is made is the PROCESS note, edited on the Sheet tab or in Save to vault, with a
   suggestion from the model to accept (command `set_process`). Save to vault shows the shop file the note asks
-  for: made with this save, or not needed (`set_shop_files`, ADR-307). A type list shows only when sparkCAD offers more than one
+  for: made with this save, or not needed (`set_shop_files`, ADR-311). A type list shows only when sparkCAD offers more than one
   type for the item (`set_part_type`); the last list read is kept in `sparkcad-part-types.json` for offline use.
 - View quality: the quality every new view starts at; each view's own Quality overrides it (ADR-077).
 - Tolerance (ADR-146): select a dimension; its Tolerance box sets General, Basic, Bilateral, Limit, Symmetric,

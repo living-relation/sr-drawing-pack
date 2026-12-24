@@ -1650,7 +1650,7 @@ function browse(what, picked) {
   });
 }
 
-// The one file a machine reads, made by Fusion with the STEP (ADR-307). Nobody attaches one.
+// The one file a machine reads, made by Fusion with the STEP (ADR-311). Nobody attaches one.
 function vaultShop() {
   var s = scene.vault.shop_files;
   $('vault-shop').hidden = !s;

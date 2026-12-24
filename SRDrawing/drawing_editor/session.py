@@ -1557,7 +1557,7 @@ class Session(object):
         return self._edit(change, drawn=False)
 
     def _set_shop_files(self, a):
-        """The engineer's own answer about the shop file, made with this save or not needed (ADR-307), kept in the drawing
+        """The engineer's own answer about the shop file, made with this save or not needed (ADR-311), kept in the drawing
         (properties.shop_files), one undo step. Until then the process note answers."""
         from srdp_lifecycle import shopfiles
         value = shopfiles.check_answer(a.get('answer'))

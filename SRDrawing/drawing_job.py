@@ -8,7 +8,7 @@
   number   the numbers of parts that were not renamed and the picked materials go into Fusion; everything written is
            read back and checked
   list     visible bodies, placements and title fields (fusion_read.list_step, via sheet_job)
-  capture  the STEP (the views are drawn from it) + bom.json + the F3D archive (P10a) + a part's shop files (ADR-307)
+  capture  the STEP (the views are drawn from it) + bom.json + the F3D archive (P10a) + a part's shop files (ADR-311)
            for Save to vault
   done     nothing left to read
 

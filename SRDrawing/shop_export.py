@@ -1,4 +1,4 @@
-"""The shop files Fusion writes itself, from the open design in the same read as the STEP and the F3D (ADR-307).
+"""The shop files Fusion writes itself, from the open design in the same read as the STEP and the F3D (ADR-311).
 
 A cut file is Fusion's own DXF: of the flat pattern of a sheet metal part, or of one face of a plate that is cut square
 through, which is the whole part. Any other shape gets none by itself, because one outline would leave something out: there

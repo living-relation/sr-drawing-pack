@@ -6,7 +6,7 @@ Updated: 2026-12-24 -- Claude Code: SR Drawing side written and tested without F
 
 ## Current Goal
 - Objective: Fusion makes a part's shop file in the same read as the STEP; nobody attaches one; no sliced, nested or machine files in the vault (Daniel 2026-12-24).
-- Spec_Ref: docs/DECISIONS.md ADR-307
+- Spec_Ref: docs/DECISIONS.md ADR-311
 
 ## Active Blocker
 - Status: NONE
@@ -18,5 +18,5 @@ Updated: 2026-12-24 -- Claude Code: SR Drawing side written and tested without F
 ## Pointers
 - Backlog: BACKLOG.md
 - Branch_States: generated
-- Latest_ADR: ADR-307
+- Latest_ADR: ADR-311
 - Question_Counter: Y8
