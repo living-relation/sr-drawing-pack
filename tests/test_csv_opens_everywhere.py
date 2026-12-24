@@ -27,7 +27,9 @@ def test_the_parts_list_file_keeps_makers_numbers(tmp_path):
     exports.write_parts_list({'bom': [
         {'item': 1, 'qty': 4, 'pn': 'PRT-0101', 'desc': 'BRACKET, 1/4" LEFT', 'mfr': '0402', 'mat': '6061-T6'},
         {'item': 2, 'qty': 1, 'pn': 'PRT-0102', 'desc': 'CAP', 'mfr': '', 'mat': 'ABS'}]}, path)
-    with open(path, encoding='utf-8-sig', newline='') as f:
+    with open(path, 'rb') as f:
+        assert f.read(4) == b'ITEM'          # no hidden mark first: the Google Sheets phone app printed it
+    with open(path, encoding='utf-8', newline='') as f:
         rows = list(csv.reader(f))
     assert rows[1] == ['1', '4', '="PRT-0101"', '="BRACKET, 1/4"" LEFT"', '="0402"', '="6061-T6"']
     assert rows[2] == ['2', '1', '="PRT-0102"', '="CAP"', '', '="ABS"']

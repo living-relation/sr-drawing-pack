@@ -5090,5 +5090,6 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - sparkCAD's BOM table has to show such a cell without the marks; that change goes with its "BOM might be out of date" batch and must be on the server before a release that has this.
 - Rejected: marking only the cells that look like numbers (Daniel: all the same); an Excel file instead (fewer programs open it).
 - SR BOM's layered list numbers its items 1.1 to 1.10, and as a number 1.10 opens as 1.1. Daniel: all of the decimals must show. So in a layered list the whole ITEM column is text too.
-- Tests: `tests/test_csv_opens_everywhere.py`; a file of tricky values opened in LibreOffice 24.2 came back as typed. Not tried yet in Google Sheets.
+- Tests: `tests/test_csv_opens_everywhere.py`; a file of tricky values opened in LibreOffice 24.2 came back as typed. Daniel opened a sample in the Google Sheets phone app: part
+  numbers right, but the hidden UTF-8 mark at the start of the file printed as three odd letters before ITEM. The mark is gone from both files (it only helped Excel with letters like Ø).
 - Reopen if: a program shows the marks.
