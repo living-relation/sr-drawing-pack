@@ -6,14 +6,18 @@ description: House drawing style for every sheet this repo makes or tests (templ
 
 Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled with DECISIONS. Where this file and
 `docs/DECISIONS.md` disagree, DECISIONS wins. The engine's own rule list is handbuilt-cad `drawing/DRAWING-RULES.md`.
+Before building or answering how a drawing shows, sizes or notes something, look the practice up online (Machinery's Handbook,
+the Fusion, SOLIDWORKS and Inventor help, engineering sites, free parts of standards) and put the links in the PR or the
+answer. Name a standard only for text you read. Where a source differs, these rules win: say so in one line (DRAWING-RULES 110, ADR-302).
 
 ## Sheet and template
 - Size B, 11x17 in landscape (431.8 x 279.4 mm). Double border, 8 x 4 zone grid (8..1 across, D..A down).
 - Title block bottom right: COMPANY / PROJECT, TITLE, PART / DWG NO., REV, MATERIAL (`SEE BOM` on an assembly),
-  SCALE (the sheet scale), UNITS (mm), SIZE `B (11x17)`, SHEET `n OF N`, DATE (yyyy-mm-dd), DRAWN, SOURCE (the STEP
+  SCALE (the sheet scale), UNITS (mm), SIZE `B (11x17)`, SHEET `n OF N`, DATE (yyyy-mm-dd, the approval date), DRAWN, SOURCE (the STEP
   name), projection symbol (third angle unless the drawing is first angle). Every field filled on a released sheet. REV equals the newest rev-log row (ADR-011).
 - DRAWN and BY are a person's initials from the drawing-initials setting, never an agent or tool name. DRAWN
-  (initials and date) is filled when the drawing is made; REV, APPROVED BY and its date stay blank until release;
+  is filled when the drawing is made; REV, APPROVED BY and DATE stay blank until the vault stamps them at approval, and no
+  drawn date prints anywhere (ADR-306);
   every other field is filled (ADR-121). MATERIAL says `SEE BOM` only when the drawing has a BOM.
 - Sheet 1: REVISIONS table top right (Rev | Description | By | Date dd/mm/yy, newest 6 rows, Rev A = `Initial`).
   Sheet 2 and on: one thin strip (ADR-155: company, number, REV, SIZE, SCALE, UNITS, SHEET, "see sheet 1" for the
@@ -68,6 +72,9 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 
 ## Dimensions and holes
 - Each key dimension once, in the view where the feature is true size; repeats as `4X` / `(xN)`. No unit suffix.
+- Sizes, hole callouts and hole tables only where the feature is parallel to the screen: never on a 3D view (isometric, trimetric, most
+  exploded views) or a detail of one, by hand either. The program puts no note or note flag on a 3D view of a part or weldment; one the
+  engineer puts there stays, with a line in Checks. Checks lists an angle whose sides run into its view (DRAWING-RULES 49, ADR-302).
 - First draft (ADR-121, handbuilt-cad `part.make_part`): a part drawing gets overall width and height on the front
   view and depth on the right view (real sizes), no BOM and no balloon; an assembly gets only overall reference sizes. A dimension whose side is taken moves to the other.
 - Dimension style (ADR-218): the value level, in the middle of its line, the line broken 1 mm each side of it; extension lines

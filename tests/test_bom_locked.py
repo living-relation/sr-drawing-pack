@@ -130,7 +130,7 @@ def test_model_change_refreshes_locked_cells_keeps_typed_mfr_and_flags_rows(doc)
     model_b = [
         MODEL_A[0],
         _rec(name='Bracket', part_number='PRT-0007', description='Motor bracket v2', material='6061-T6'),
-        _rec(name='Motor', part_number='57HS76-3005', description='Stepper NEMA23', material='Steel'),
+        _rec(name='Motor', part_number='57HS76-3004', description='Stepper NEMA23', material='Aluminum'),
         _rec(name='Cover', part_number='PRT-0011', description='Cover plate', material='ABS'),
     ]
     from generate_sheet import model_bom_rows
@@ -141,8 +141,8 @@ def test_model_change_refreshes_locked_cells_keeps_typed_mfr_and_flags_rows(doc)
     bracket = next(r for r in doc['bom'] if r['key'] == keys['Motor bracket'])
     assert bracket['desc'] == 'Motor bracket v2' and bracket['review'] == {'state': 'changed', 'fields': ['desc'], 'was': {'desc': 'Motor bracket'}}
     motor = next(r for r in doc['bom'] if r['key'] == keys['Stepper NEMA23'])
-    assert motor['qty'] == 3 and motor['mfr'] == 'TYPED-1' and motor['mfr_linked'] == '57HS76-3005'
-    assert set(motor['review']['fields']) == {'qty', 'mfr'}
+    assert motor['qty'] == 3 and motor['mfr'] == 'TYPED-1' and motor['mfr_linked'] == '57HS76-3004'
+    assert set(motor['review']['fields']) == {'qty', 'mat'}
     cover = _row(doc, 'Cover plate')
     assert cover['review']['state'] == 'added' and cover['item'] == 3     # the gap Spacer left is closed
     assert [r['item'] for r in doc['bom']] == [1, 2, 3]
@@ -155,9 +155,9 @@ def test_model_change_refreshes_locked_cells_keeps_typed_mfr_and_flags_rows(doc)
     assert any('DESCRIPTION Motor bracket to Motor bracket v2' in t for t in texts)
     assert any('new in the model' in t for t in texts)
     assert any(t.startswith('Was item 3') and 'no longer in the model' in t for t in texts)
-    # Reset to linked now brings the NEW part value.
+    # Reset to linked brings the part's own value.
     doc = execute(doc, 'reset_bom_mfr', {'key': keys['Stepper NEMA23']})['document']
-    assert next(r for r in doc['bom'] if r['key'] == keys['Stepper NEMA23'])['mfr'] == '57HS76-3005'
+    assert next(r for r in doc['bom'] if r['key'] == keys['Stepper NEMA23'])['mfr'] == '57HS76-3004'
     # Checking clears the flags one at a time, then all.
     doc = execute(doc, 'check_bom_row', {'key': keys['Motor bracket']})['document']
     assert 'review' not in next(r for r in doc['bom'] if r['key'] == keys['Motor bracket'])

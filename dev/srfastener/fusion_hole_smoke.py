@@ -1,4 +1,4 @@
-"""Live test of the hole pick (ADR-298): holes made with Fusion's own Hole command, every edge and wall of each read,
+"""Live test of the hole pick (ADR-312): holes made with Fusion's own Hole command, every edge and wall of each read,
 and one screw put in each. Run inside Fusion holding the Fusion lock:
 
     import os; os.environ['SRFASTENER_DIR'] = r'<clone>\\SRFastener'; exec(open(r'<clone>\\dev\\srfastener\\fusion_hole_smoke.py').read()); main()

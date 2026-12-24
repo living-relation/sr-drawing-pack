@@ -1,4 +1,4 @@
-"""Wherever the engineer picks on a hole, SR Fastener finds the same size and the same seat (ADR-298)."""
+"""Wherever the engineer picks on a hole, SR Fastener finds the same size and the same seat (ADR-312)."""
 import math
 import types
 
