@@ -553,6 +553,14 @@ def split_keep(design, cid, part):
     comp = comps.get(cid) or next(iter(named or same), None)
     if comp is None:
         raise RuntimeError('the linked part was not found')
+    from srdp_lifecycle.own_record import WAIT
+    if not (part['part_number'] or part['description']):
+        return True
+    shared = shared_by(_linked_design(comp) or design, comp, part['part_number'])
+    if shared == WAIT:
+        return False
+    if shared:
+        raise RuntimeError(shared)
     kept = True
     for field, value in (('partNumber', part['part_number']), ('description', part['description'])):
         if value and getattr(comp, field) != value:
@@ -620,8 +628,14 @@ def write_numbers(design, numbers, known=None):
         if comp is None:
             problems.append((cid, 'component not found'))
             continue
+        shared = shared_by(design, comp, number)
+        if shared:
+            root = cid == design.rootComponent.id
+            problems.append((comp.name, 'could not write %s. %s%s' % (number, shared, ' ' + _note_refused(design, True, number) if root else '')))
+            continue
         try:
-            comp.partNumber = number
+            if comp.partNumber != number:       # a file that shared its record has it by now
+                comp.partNumber = number
         except Exception as e:
             why = 'a linked component is numbered in its own design'
             if cid == design.rootComponent.id:
@@ -636,6 +650,13 @@ def write_numbers(design, numbers, known=None):
         if kept != number:
             problems.append((comp.name, 'Fusion did not keep %s. %s' % (number, _note_refused(design, cid == design.rootComponent.id, number))))
     return problems
+
+
+def shared_by(design, comp, number):
+    """Why nothing may be written to the part: another file would change too (srdp_lifecycle.own_record, ADR-322)."""
+    from srdp_lifecycle.own_record import ready
+    from srdp_lifecycle.part_numbers import is_vault_number
+    return ready(comp, number, mine=is_vault_number(number) and not is_copy(design))
 
 
 def _why(old, new, e):
@@ -680,6 +701,11 @@ def rename_part(design, cid, new, known=None):
     if comp is None:
         return [(cid, 'component not found')]
     old, is_root = comp.name, cid == design.rootComponent.id
+    shared = shared_by(design, comp, new['number'])
+    if shared and is_root and own_number(design) == new['number'] and _has_anothers(design, new['number'], known):
+        return []       # the drawing and the vault go by the design's own note (ADR-210)
+    if shared:
+        return [(old, '"%s" was not written. %s%s' % (new['name'], shared, ' ' + _note_refused(design, True, new['number']) if is_root else ''))]
     try:
         if not is_root:
             comp.name = new['name']
@@ -745,6 +771,9 @@ def write_material(design, cid, name, replace=False):
     material, default = _find_material(design, name), default_material(design)
     if material is None:
         return [(comp.name, 'Fusion has no material called %s' % name)]
+    shared = shared_by(design, comp, _safe(lambda: comp.partNumber, '') or '')
+    if shared:
+        return [(comp.name, 'the material %s was not written. %s' % (name, shared))]
     try:
         for body in _bodies(comp):
             if replace or (_safe(lambda: body.material.name, '') or '') in ('', default):

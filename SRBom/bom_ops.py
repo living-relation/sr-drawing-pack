@@ -79,6 +79,11 @@ def apply_rows(design, rows, linked=()):
             elif cid in linked:
                 blocked.append((r['name'], 'all', 'linked (external) component - edit it in its own design'))
             else:
+                # a file that shares its number takes the new one first, or nothing at all is written (ADR-322)
+                shared = drawing()[0].shared_by(design, comp, changed.get('part_number') or changed.get('mfr_pn') or comp.partNumber)
+                if shared:
+                    blocked += [(r['name'], key, shared) for key in changed]
+                    continue
                 for key, val in changed.items():
                     why = _write(design, cid, comp, key, val)
                     if why:

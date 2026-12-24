@@ -5259,6 +5259,22 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_one_number_two_parts.py`, `tests/test_same_id_two_files.py`.
 - Reopen if: a good assembly is stopped.
 
+## ADR-322: An SR tool never writes to a record that another file uses (2026-12-24, Claude Code; found linking copies of large assemblies; continues ADR-210, ADR-310)
+- Context: Fusion's cloud keeps a component's part number and description in a record. A file made with Save As, or copied in the hub, uses the
+  record of the file it came from until it has a part number of its own. Tried on made-up files in work Fusion: a description written on the copy
+  changed the first file too, at once, with that file closed and no new version of it.
+- Decision:
+  - Before SR Drawing or SR BOM writes a part number, description or material, it asks Fusion's cloud whose record the component uses.
+  - A component that shares its record takes its new number first, through Autodesk's own call for that. This gives it a record of its own, and only then is the rest written.
+  - With no new number to give, a number that is in use, or no answer from the cloud, nothing is written. The text names the file that would have changed too.
+  - The part that has one of our numbers can still be changed after someone copied it: the number is its own, and the copy gets another one.
+  - A press of SR Drawing that is answered Not now, or made without a sign-in, writes a number that stands in the part's name. That write has the same check.
+  - SR Fastener writes only to a part that it has just made, and SR Export writes nothing to a design, so they have no check.
+- Limits: a number or description that an engineer changes by hand in Fusion is not seen. The stop for one number on two parts (ADR-310) catches a copy that kept its number.
+- Rejected: Fusion's own "Remove from shared part number" by script, which can act on the first file instead of the copy.
+- Tests: `tests/test_own_record.py`.
+- Reopen if: Autodesk gives every copied file a record of its own.
+
 ## ADR-316: A part with a solid of its own that also holds parts stops Save to vault (2026-12-24, Daniel in words; continues ADR-213, ADR-214)
 - Context: Daniel, on the welded frame of a real machine: "Parts of each tube leg and member need own part files". A leg there had a
   solid of its own and a second leg inside it. That is neither a part nor an assembly: a list of parts loses its own solid, a
