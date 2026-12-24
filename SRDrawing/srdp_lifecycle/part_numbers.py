@@ -23,14 +23,19 @@ IMPORT_STAMP_RE = re.compile(r'^\d{4}(?:-\d{2}){5}-\d{3}_\d+$')     # one of man
 # A Fusion file / component name that carries its part number and description (ADR-090): "PRT-0012 BRACKET, MOTOR"
 # (space, Daniel's 2026-11-19 rule), also read with "_" or ";" ("FH-201_Flange"). A rev on the end ("_revA") is split
 # off here and flagged by the drawing checks: the vault owns the rev.
-LEGACY_PN = r'[A-Z]{1,5}-\d{2,}[A-Z]?'
+LEGACY_PN = r'[A-Z]{1,5}-\d{2,}[A-Z]?(?!-\d)'          # not the first half of a maker's number, "SDR-120-24" (ADR-289)
 NAME_RE = re.compile(r'^(?P<pn>(?:PRT|SUB|ASY|CBL|WIR)-\d{4,}|' + LEGACY_PN + r')'
                      r'(?:[ _;-]+(?P<desc>.*?))??(?:[ _;-]+(?i:rev)[ _-]?(?P<rev>[A-Z0-9]{1,3}))?$')
 VERSION_RE = re.compile(r'\s+v\d+$')
+# Words an engineer types while a number is still to come: "TBD", "PRT-TBD (vault)", "N/A". They are no number (ADR-289).
+PLACEHOLDER_RE = re.compile(r'(?:^|[^A-Z0-9])TB[DA](?:$|[^A-Z0-9])|^(?:n/?a|none|unknown|x{2,}|[?.\-]+)$', re.I)
+# The shape of a catalogue number: capitals, digits and - . , / + _ with no space, "SGMXJ-08AWA6CA4", "2966171".
+CATALOGUE_RE = re.compile(r'^[A-Z0-9][A-Z0-9.,/+_-]*$')
 # Words in a file name that mark a revision, version or copy. The vault owns the rev, so any of these is flagged
 # (Daniel, 2026-12-02): revA, rev_B, _rB, -R1, v2, final, old, copy, draft, wip, latest, dates.
 REV_WORD_RE = re.compile(r'^(?:rev[a-z0-9]{0,3}|r\d{1,2}|v\d{1,3}|final|old|copy|draft|wip|latest|new|'
                          r'\d{8}|\d{6})$', re.I)
+STANDARD_RE = re.compile(r'^(?:DIN|ISO|EN|ANSI|ASME|JIS|BS|GB|MS|NAS|AN|AS|IFI|SAE)-')       # who wrote the screw's standard
 REV_LETTER_RE = re.compile(r'^r[A-Z]$')
 DATE_RE = re.compile(r'(?<!\d)(?:\d{4}-\d{2}-\d{2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4})(?!\d)')
 
@@ -45,13 +50,36 @@ def kind_of_number(part_number):
     return m.group(1) if m else None
 
 
+def reads_as_catalogue(value):
+    """True for text that can only be a maker's number, not a word for a part (ADR-289): a catalogue number's shape with
+    three digits or more, five when it holds what could be a word ("BRACKET-120"), and not a size ("2X4X120"),
+    a date or an old number of ours ("FH-201")."""
+    digits = sum(c.isdigit() for c in value)
+    least = 5 if value.isdigit() or any(re.search('[AEIOU]', w) for w in re.findall('[A-Z]{4,}', value)) else 3
+    return bool(CATALOGUE_RE.match(value)) and digits >= least and not (
+        re.match(r'^\d+(?:\.\d+)?(?:X\d+(?:\.\d+)?)+$|^(?:19|20)\d{6}$', value) or NAME_RE.match(value))
+
+
+def same_as_name(part_number, name):
+    """True when the Part Number is only the part's name again. Fusion's own version (" v3") on either does not count."""
+    a, b = (VERSION_RE.sub('', (text or '').strip()) for text in (part_number, name))
+    return bool(a) and (a == b or re.sub(r'\s*\(\d+\)$', '', a) == b)
+
+
 def is_blank(part_number, name):
     """No part number typed. Fusion fills one in by itself: the component name, or (new components, seen live on
     2026-11-30) a creation time stamp like 2026-11-30-08-01-52-630, with _1, _2 after it when several come at once (a STEP import). An imported STEP brings the shape word SOLID or
-    COMPOUND, the name of the program that wrote it, or its own name with " (1)" (ADR-174). All count as blank."""
+    COMPOUND, the name of the program that wrote it, or its own name with " (1)" (ADR-174). All count as blank, and so does a placeholder such as TBD. A name
+    that is a maker's number ("SGMXJ-08AWA6CA4", the way bought parts are filed) is a number (ADR-289)."""
     value = (part_number or '').strip()
-    return (not value or value == (name or '').strip() or bool(FUSION_STAMP_RE.match(value))
-            or bool(SHAPE_NUMBER_RE.match(value)) or re.sub(r'\s*\(\d+\)$', '', value) == (name or '').strip())
+    return filled_in(value, name) and not (same_as_name(value, name) and reads_as_catalogue(VERSION_RE.sub('', value)))
+
+
+def filled_in(part_number, name):
+    """True when nobody typed the Part Number: it is empty, a placeholder, the name again or what Fusion wrote."""
+    value = (part_number or '').strip()
+    return (not value or same_as_name(value, name) or bool(FUSION_STAMP_RE.match(value))
+            or bool(SHAPE_NUMBER_RE.match(value)) or bool(PLACEHOLDER_RE.search(value)))
 
 
 def parse_name(name):
@@ -82,6 +110,13 @@ def revision_words(name):
     return found
 
 
+def is_hardware_name(name):
+    """True for a screw, nut or the like by its name (is_hardware), but not for a part that starts with a number of ours and
+    only mentions one: "CC-804 Clamp cross-bolt block" (ADR-290). A standard's number is not ours."""
+    parsed = parse_name(name)
+    return is_hardware(name or '') and not (parsed and not STANDARD_RE.match(parsed['pn']) and not hardware.read_name(name))
+
+
 def with_name_fields(records):
     """Records with the part number and description taken from the component name where Fusion's own fields are
     blank (the name is the file name for a linked part). Marks 'number_from_name' and keeps 'name_rev'.
@@ -91,7 +126,7 @@ def with_name_fields(records):
         rec = dict(rec)
         if WRITER_TEXT_RE.match((rec.get('description') or '').strip()):
             rec['description'] = ''
-        parsed = None if rec.get('fastener_pn') or is_hardware(rec.get('name') or '') else parse_name(rec.get('name'))
+        parsed = None if rec.get('fastener_pn') or is_hardware_name(rec.get('name')) else parse_name(rec.get('name'))
         if parsed:
             rec['name_rev'] = parsed['rev']
             number = (rec.get('part_number') or '').strip()
@@ -140,7 +175,7 @@ def is_shop_hardware(rec):
     """True for screws, nuts, washers, O-rings and clamps: SR Fastener's own, or named like one. They exist only inside
     the assembly that uses them, so they are BOM rows and never a sparkCAD item (ADR-201, Daniel 2026-12-22)."""
     name = rec.get('name') or ''
-    return bool(rec.get('fastener_pn') or is_hardware(name) or hardware.read_name(name))
+    return bool(rec.get('fastener_pn') or is_hardware_name(name) or hardware.read_name(name))
 
 
 def classify(rec):
@@ -198,7 +233,7 @@ def counted_as_bought(records):
     for rec in with_name_fields(records)[1:]:
         c = classify(rec)
         row = {'name': rec.get('name') or '', 'number': (rec.get('part_number') or '').strip()}
-        if c['source'] == 'bought' and not (rec.get('fastener_pn') or is_hardware(row['name'])) \
+        if c['source'] == 'bought' and not (rec.get('fastener_pn') or is_hardware_name(row['name'])) \
                 and row not in out:
             out.append(row)
     return out

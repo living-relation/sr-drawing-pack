@@ -27,12 +27,12 @@ from .canvas import PH, PW, VIEW_CAPTION_H, VIEW_SUB_H, draw_center_mark, revlog
 from .model import DrawingDocument, find_element
 from .project import is_view_name
 
-# Largest first. handbuilt-cad dwg.STD_SCALES, plus 1:20, 1:30 and 1:50 for machines.
+# Largest first. handbuilt-cad dwg.STD_SCALES, plus 1:20 to 1:200 for machines and lines of them.
 STD_SCALES = (
     (10.0, '10:1'), (8.0, '8:1'), (5.0, '5:1'), (4.0, '4:1'), (3.0, '3:1'), (2.0, '2:1'),
     (1.5, '1.5:1'), (1.0, '1:1'), (2.0 / 3.0, '1:1.5'), (0.5, '1:2'), (0.4, '1:2.5'),
     (1.0 / 3.0, '1:3'), (0.25, '1:4'), (0.2, '1:5'), (0.1, '1:10'), (0.05, '1:20'),
-    (1.0 / 30.0, '1:30'), (0.02, '1:50'),
+    (1.0 / 30.0, '1:30'), (0.02, '1:50'), (0.01, '1:100'), (0.005, '1:200'),
 )
 VIEW_NAMES = ('front', 'top', 'right', 'trimetric')
 MIN_LINE_MM = 0.3       # a line smaller than this across on paper is not drawn
@@ -587,8 +587,10 @@ def auto_scales(extents, rev_rect, region=REGION, gap=GAP, projection='third', k
     if not fits:
         raise ValueError('the views do not fit on one size B sheet at any standard scale')
     best, tri = fits[0], pictorial(fits[0][0])
+    if 'trimetric' in extents and not tri:      # no place at all beside the flat views (a long parts list): they give way (ADR-290)
+        best, tri = next(((f, p) for f, p in ((f, pictorial(f[0])) for f in fits[1:]) if p), (best, tri))
     if tri and max(_size(extents['trimetric'])) * tri[0] < STAMP_MM and tri[0] < best[0]:
-        for less in fits[1:3]:
+        for less in [f for f in fits if f[0] < best[0]][:2]:
             bigger = pictorial(less[0])
             if bigger and bigger[0] >= 2 * tri[0]:
                 best, tri = less, bigger

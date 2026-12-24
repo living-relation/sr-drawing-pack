@@ -55,9 +55,9 @@ def rollup_components(components):
             })
         group = groups[index[ident]]
         # the model's own part names on this row, so a part picked in any view finds its row (ADR-131)
-        own = _text(rec, 'component_name', 'name')
-        if own and own not in group['names']:
-            group['names'].append(own)
+        for own in rec.get('names') or [_text(rec, 'component_name', 'name')]:
+            if own and own not in group['names']:
+                group['names'].append(own)
         group['qty'] += _qty(rec)
         if rec.get('shown', True):
             group['shown'] = True
@@ -523,7 +523,19 @@ def _clear(x, y, view, blockers, centers, sheet, clear=CLEAR):
         py = y + outward[1] * step * 2.0 + along[1] * shift * 2.0
         if _free(px, py, blockers, centers, width, height, clear):
             return px, py
-    return x, y
+    edge = _inset(clear)        # a view beside the border: the nearest clear place anywhere on the sheet
+    grid = [(edge + i * 3.0, edge + j * 3.0) for i in range(int((width - 2 * edge) / 3.0) + 1)
+            for j in range(int((height - 2 * edge) / 3.0) + 1)]
+    for px, py in sorted(grid, key=lambda p: math.hypot(p[0] - x, p[1] - y)):
+        if _free(px, py, blockers, centers, width, height, clear):
+            return px, py
+    return min(max(x, edge), width - edge), min(max(y, edge), height - edge)
+
+
+def _inset(clear):
+    """How far a balloon's middle stays from the edge of the paper: its own radius inside the sheet's border."""
+    from .model import FRAME_MARGIN
+    return FRAME_MARGIN + clear - 1.0
 
 
 # Nearest first: out from the view up to 80 mm, along its side up to 120 mm either way.
@@ -532,7 +544,7 @@ _CLEAR_OFFSETS = sorted(((o, a) for o in range(0, 41) for a in range(-60, 61)),
 
 
 def _free(x, y, blockers, centers, width, height, clear=CLEAR):
-    margin = clear - 0.2
+    margin = _inset(clear)
     if x < margin or y < margin or x > width - margin or y > height - margin:
         return False
     for rect in blockers:

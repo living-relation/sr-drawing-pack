@@ -52,6 +52,31 @@ def wrappers(tree):
     return out
 
 
+def units(records, chains):
+    """{id of a bought part made of several components: [the ids in it]}: a maker's motor or gearbox, linked in as a file of
+    its own, whose STEP came in as many pieces. It is one part: the maker's number is on the whole (ADR-289). chains: the
+    component ids from the top of the design down to each placement. A file with another linked file in it, or with a
+    number typed on anything inside, is an assembly of parts, and each of those stays a part."""
+    by_id = {r['id']: r for r in records}
+    below = {}
+    for chain in chains:
+        for i, cid in enumerate(chain[:-1]):
+            below.setdefault(cid, {}).update(dict.fromkeys(chain[i + 1:]))
+
+    def piece(cid):
+        rec = by_id.get(cid)            # None: a component that only holds one part (wrappers)
+        return rec is None or not (rec.get('is_linked') or rec.get('fastener_pn')
+                                   or not part_numbers.filled_in(rec.get('part_number'), rec.get('fusion_name') or rec['name']))
+
+    def whole(cid):
+        rec = by_id.get(cid)
+        if not rec or rec.get('is_root') or not rec.get('is_linked') or not all(piece(c) for c in below[cid]):
+            return False
+        c = part_numbers.classify(part_numbers.with_name_fields([rec])[0])
+        return c['source'] == 'bought' and not c['blank']
+    return {cid: list(inside) for cid, inside in below.items() if whole(cid)}
+
+
 def best_name(names):
     """The name a part is known by: the innermost one that is not just a shape word."""
     named = [n for n in names if (n or '').strip() and not shape_word(n)]

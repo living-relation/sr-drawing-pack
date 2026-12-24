@@ -36,7 +36,13 @@ def is_hardware(name):
     return bool(HARDWARE_RE.search(name)) and not NOT_HARDWARE_RE.search(name)
 
 
+def path_steps(occ_path):
+    """'Assy:1+Screw M3:4' -> ['Assy:1', 'Screw M3:4']. A step ends in ':' and its count, so a '+' inside a name
+    ("Motor + Gearbox:1") is part of the name (ADR-290)."""
+    return re.sub(r'(:\d+)\+', '\\1\n', occ_path or '').split('\n')
+
+
 def component_name(occ_path):
     """'Assy:1+Screw M3:4' -> 'Screw M3'."""
-    last = (occ_path or '').split('+')[-1]
+    last = path_steps(occ_path)[-1]
     return last.rsplit(':', 1)[0] if ':' in last else last

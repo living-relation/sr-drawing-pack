@@ -320,3 +320,10 @@ def test_an_imported_part_counts_where_its_outer_component_stood():
     core.lift_parts(recs, ['F', 'H', 'h'])
     assert {k: v['occurrences'] for k, v in recs.items()} == {
         'f': ['Arm:1+Lid:1', 'Lid:1'], 'c': ['COMPOUND:1'], 'a': ['Arm:1']}
+
+
+def test_a_plus_in_a_name_is_part_of_the_name():
+    recs = {'o': {'occurrences': ['L + R:1+Lid (1):1', 'A + B (1):1']},
+            'p': {'occurrences': ['L + R:1+Lid (1):1+Lid:1', 'A + B (1):1+A + B:1']}}
+    core.lift_parts(recs, ['o'])
+    assert recs == {'p': {'occurrences': ['L + R:1+Lid:1', 'A + B:1']}}

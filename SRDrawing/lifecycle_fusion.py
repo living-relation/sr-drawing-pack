@@ -251,6 +251,7 @@ def component_records(design, known=None):
     away = _from_other_files(root)
     found = [_record(comp, comp.id == root.id, default, linked, around, known, comp.id not in away)
              for comp, linked, around in _parts(design)]
+    found = _whole_units(root, found)
     linked = {comp.id: _linked_design(comp) for comp, is_linked, _around in _parts(design) if is_linked}
     for rec in found:
         source = design if rec['is_root'] else linked.get(rec['id'])
@@ -263,6 +264,27 @@ def component_records(design, known=None):
     if named and named != root.name and (found[0].get('part_number') or '').strip() != root.name:
         found[0]['name'] = named
     return found
+
+
+def _whole_units(root, records):
+    """The records with each bought part made of several components as one part (srdp_lifecycle.imported.units): the pieces
+    are left out, and 'holds' on the whole keeps their names, which the STEP and the views know them by."""
+    from srdp_lifecycle.imported import units
+    if not any(r['is_linked'] and r['has_children'] for r in records):
+        return records
+    chains, names = [], {}
+    occs = root.allOccurrences
+    for i in range(occs.count):
+        at, chain = occs.item(i), []
+        while at is not None:
+            names[at.component.id] = at.component.name
+            chain.insert(0, at.component.id)
+            at = _safe(lambda: at.assemblyContext)
+        chains.append(chain)
+    whole = units(records, chains)
+    inside = {cid for ids in whole.values() for cid in ids}
+    return [dict(r, holds=sorted({names[c] for c in whole[r['id']]})) if r['id'] in whole else r
+            for r in records if r['id'] not in inside]
 
 
 def file_name(design):
@@ -306,6 +328,7 @@ SAME_PLACE_CM = 0.001                   # how far a linked file may sit from the
 def split_order(design, ids):
     """The given components, deepest in the tree first: a sub-assembly is saved as its own file only after the parts
     in it are linked files (ADR-214)."""
+    from sheet2d.meshparts import path_steps
     depth = {}
     occs = design.rootComponent.allOccurrences
     for i in range(occs.count):
@@ -313,7 +336,7 @@ def split_order(design, ids):
         cid = occ.component.id
         if cid in ids:
             path = _safe(lambda: occ.fullPathName, '') or ''
-            depth[cid] = max(depth.get(cid, 0), path.count('+') + 1)
+            depth[cid] = max(depth.get(cid, 0), len(path_steps(path)))
     return sorted(depth, key=lambda cid: -depth[cid])
 
 
