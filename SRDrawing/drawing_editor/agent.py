@@ -203,7 +203,7 @@ def _holes(ses):
         out.append({'id': 'hole/%s,%s,%s' % (_r(c[0]), _r(c[1]), _r(c[2])), 'axis': h.get('axis'),
                     'center': [_r(v) for v in c], 'dia': _r(h.get('dia') or 0), 'through': bool(h.get('through')),
                     'depth': None if h.get('depth') is None else _r(h['depth']),
-                    'cbore': h.get('cbore'), 'csk': h.get('csk'), 'thread': h.get('thread')})
+                    'steps': h.get('steps'), 'thread': h.get('thread')})
     return out
 
 

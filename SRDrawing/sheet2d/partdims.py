@@ -18,7 +18,7 @@ import re
 
 from .canvas import DIM_GAP
 from .units import shown_units, tight
-from .features import DIA, hole_note, holes_in_view, num
+from .features import DIA, hole_note, holes_in_view, num, rims
 from .font import text_width_mm
 
 SHEET = 'dims'
@@ -174,12 +174,7 @@ def shown(geom, facts, faces=((), ()), join=True):
     from .autodims import _drawn_circle
     out = {'holes': [], 'slots': [], 'bosses': [], 'centers': [], 'radii': [], 'edges': ([], []), 'missed': 0, 'missed_at': []}
     for n, (u, v, r, rmax, g) in enumerate(facts['holes']):
-        radii = [r, rmax]
-        rec = facts['groups'][g]
-        radii += [rec['cbore'][0] / 2.0] if rec.get('cbore') else []
-        radii += [rec['csk'][0] / 2.0] if rec.get('csk') else []
-        radii += [rec['thread']['major'] / 2.0] if rec.get('thread') else []
-        rim = _drawn_circle(geom, (u, v), radii, 0.05)
+        rim = _drawn_circle(geom, (u, v), [r, rmax] + rims(facts['groups'][g]), 0.05)
         if rim is None:
             out['missed'] += 1
             out['missed_at'].append(n)
@@ -965,6 +960,9 @@ def build(doc, features, rounds, overall=False, steps=None, behind=None):
     doc.properties.pop('tilted_holes', None)
     if features and features.get('tilted'):
         doc.properties['tilted_holes'] = features['tilted']
+    doc.properties.pop('hole_unread', None)
+    if features and features.get('unread'):
+        doc.properties['hole_unread'] = [[str(a), str(what), str(why), int(n)] for a, what, why, n in features['unread']]
     doc.properties.pop('tilted_radii', None)
     if features and features.get('tilted_radii'):
         doc.properties['tilted_radii'] = [[float(r), bool(inside), int(n)] for r, inside, n in features['tilted_radii']]
@@ -1306,6 +1304,17 @@ def undrawn_radii(doc):
     return out
 
 
+def unread_steps(doc):
+    """What was found in a hole and its callout does not give: a taper, an undercut, a cone with no bore (handbuilt-cad
+    `hole_step_not_called_out`, DRAWING-RULES 21b, 109; ADR-280). The engineer's own note on edges covers a broken edge."""
+    from vieweng.holes import BROKEN_EDGE
+    rows = doc.properties.get('hole_unread') or []
+    said = _said(doc) if rows else ''
+    edges = re.search(r'\b(BREAK|DEBUR|CHAMFER)', said)
+    return ['%s%s is not called out (%s): add a note with its size' % ('%dX ' % n if n > 1 else '', what, why)
+            for _axis, what, why, n in rows if not (edges and why == BROKEN_EDGE)]
+
+
 def warnings(doc, faces=True):
     """Drawing checks: holes no view shows, names whose distance is gone, tables over a view. faces=False leaves out the
     faces with no size (face_checks), for a caller that lists them with their view."""
@@ -1322,6 +1331,7 @@ def warnings(doc, faces=True):
     if tilted:
         out.append('%d tilted hole%s no callout: no flat view shows %s round. Add a note with the size and angle'
                    % ((tilted, ' has', 'it') if tilted == 1 else (tilted, 's have', 'them')))
+    out += unread_steps(doc)
     ords, units = ordinates(parts), shown_units(doc.properties)
     out += [text for text, _sheet, _view, _size in face_checks(doc, parts)] if faces else []
     for r, inside, n in undrawn_radii(doc):

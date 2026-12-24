@@ -127,7 +127,7 @@ def callout(props, rec):
     """The callout of a plain through hole (a hole record) that a press-in part goes in, or None. Every sheet gives the
     hole one size."""
     from .sheetmetal import state
-    plain = rec.get('through') and not any(rec.get(k) for k in ('thread', 'cbore', 'fcbore', 'csk'))
+    plain = rec.get('through') and not any(rec.get(k) for k in ('thread', 'steps', 'cbore', 'fcbore', 'csk'))
     st = state(props) if plain else None
     r = next((r for r in st['hardware'] if r['pts'] and takes(r, float(rec['dia']))), None) if st else None
     return '%s THRU, %s' % (hole_size(r, props.get('units')), r['tag']) if r else None

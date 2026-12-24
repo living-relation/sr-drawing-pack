@@ -4989,12 +4989,19 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_weldment.py`, `tests/test_part_dimensions.py`.
 - Reopen if: a weld shop asks for tighter sizes.
 
-## ADR-280: Countersinks of 100 to 120 degrees are called out (2026-12-24, Claude Code; extends ADR-221; handbuilt-cad's drawing code has the same limit and was told)
-- Context: a hole with a 100 degree countersink printed only its drilled size, and Checks said nothing. A cone counted as a countersink only under 100 degrees, and
-  this one measured a rounding step over it. 100 degrees is common for flush rivets and aircraft screws.
-- Decision: a cone at a hole's entry of up to 120 degrees is a countersink.
-- Tests: `tests/test_true_sizes.py`.
-- Reopen if: a cone that is no countersink gets a callout.
+## ADR-280: Counterbores and countersinks name the face they are cut from, and none is left out (2026-12-24, Claude Code; follows handbuilt-cad template 9fea71cd5519, its rule 21b, PR 217; changes ADR-121)
+- Context: work Fusion showed a 90 degree countersink printed as 9 degrees and a 100 degree one as 1: a rounded number lost its zeros. By the code, wider ones were left off
+  with no warning, and so was every countersink on the far face. The narrower of two counterbores on one face said FAR SIDE, and a view from behind named the faces
+  the wrong way round. A wrong size or face can scrap a part.
+- Decision:
+  - Near is the face the callout's own view looks at, also in a view from behind. Its steps print first, narrow to wide, then the other face's, each ending in FAR SIDE.
+    Both faces print, equal sizes too. Every depth is measured from the outside face.
+  - A cone of 60 to 120 degrees that opens on an outside face is a countersink. Drill points are not called out.
+  - Whatever else is found in a hole (a taper, an undercut, a wider bore inside, a cone with no bore, a broken edge) is a line in Checks. An engineer's note on edges
+    covers the broken edges.
+  - A hole's record keeps its steps with the end each is cut from; sizes no longer pass through printed text. A callout saved before keeps its words until the views are updated.
+- Tests: `tests/test_hole_steps.py`, with handbuilt-cad's own cases.
+- Reopen if: a cone that is no countersink gets a callout, or Checks lists steps nobody needs.
 
 ## ADR-281: Metric drawings print one decimal, two for tight holes (2026-12-24, Claude Code; the owner's pick in handbuilt-cad's project, its rule 50a, template e94285de6306, PR 215; changes ADR-158, ADR-221, ADR-273)
 - Context: with zeros dropped, two sides of one slot read 17.0 and 31.39. The first took the X.X tolerance row and the second the X.XX row, only because one is a round number.

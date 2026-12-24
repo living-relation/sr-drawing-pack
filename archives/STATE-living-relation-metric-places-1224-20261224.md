@@ -5,7 +5,7 @@ Last_Verified_SHA: 45aadc3
 Updated: 2026-12-24 -- Claude Code
 
 ## Current Goal
-- Objective: metric drawings print one decimal, tight holes two, inch weldments two, as handbuilt-cad 3b0a8a47d6aa (ADR-281, ADR-279, ADR-280).
+- Objective: metric drawings print one decimal, tight holes two, inch weldments two, hole steps named by face, as handbuilt-cad 9fea71cd5519 (ADR-281, ADR-279, ADR-280).
 - Spec_Ref: docs/DECISIONS.md ADR-281
 
 ## Active Blocker

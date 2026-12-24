@@ -1,5 +1,5 @@
 {
-  "template_id": "3b0a8a47d6aa",
+  "template_id": "9fea71cd5519",
   "matched": "2026-12-24",
   "copy": "SRDrawing",
   "kept_differences": [
@@ -12,6 +12,7 @@
     "Rule 75 (ADR-239): a bar's width is always read from the flat pattern; SR Drawing does not ask for a bar wider than its blank",
     "Rule 43 (ADR-194): a MATERIAL that would print under 1.75 mm on two lines leaves off its bracketed part",
     "Rule 86b (ADR-266): press-in parts are picked from SR Fastener's PEM numbers instead of typed in, so metric only, and one part number per hole size; the table's DESCRIPTION leaves off the metal, which the part number gives",
+    "Rule 21b (ADR-280): any note by the engineer on breaking or chamfering edges covers the broken edges in holes; there is no hole_text or drafting_ok to clear a line in Checks",
     "Rule 54 (ADR-160): the count goes first, '2X R5.0 INSIDE', as on every other callout here",
     "Rule 86a (ADR-268): no DXF is made from the unfolded blank; the cut file is only Fusion's own export",
     "Rule 50a (ADR-281): no list of tight holes; a hole whose callout has a tolerance of its own is one. A metric weld size and root gap print as the engineer typed them",
