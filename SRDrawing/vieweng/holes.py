@@ -142,10 +142,10 @@ def analyze(solid):
             continue
         segs = {}
         for f in cyls:
-            k = round(f['r'], 3)
+            k = next((o for o in segs if abs(o - f['r']) < .001), f['r'])      # the model's own size: it is rounded once, when printed
             s = segs.setdefault(k, [f['t0'], f['t1'], 0.0])
             mid = (f['t0'] + f['t1']) / 2.0         # how far round it goes there: two slot ends in two walls are no hole
-            around = sum(o['span'] for o in cyls if round(o['r'], 3) == k and o['t0'] <= mid <= o['t1'])
+            around = sum(o['span'] for o in cyls if abs(o['r'] - k) < .001 and o['t0'] <= mid <= o['t1'])
             s[0], s[1], s[2] = min(s[0], f['t0']), max(s[1], f['t1']), max(s[2], around)
         if not all(v[2] > 2 * math.pi - 0.05 for v in segs.values()):
             continue  # a part-round (a slot end or a fillet), not a hole
@@ -304,7 +304,7 @@ def steps(h):
         elif any(s['hi'] == hi and depth > s['value'] - 0.05 for s in bores):
             unread.append((what, 'an undercut: the bore above it is narrower'))
         else:
-            bores.append({'kind': 'cbore', 'hi': bool(hi), 'dia': round(2 * k, 2), 'value': round(depth, 1)})
+            bores.append({'kind': 'cbore', 'hi': bool(hi), 'dia': round(2 * k, 5), 'value': round(depth, 5)})
     for c in sorted(h.get('sinks') or [], key=lambda c: max(c['r0'], c['r1'])):
         hi = c['up']
         big, small, mouth = (c['r1'], c['r0'], c['t1']) if hi else (c['r0'], c['r1'], c['t0'])
@@ -324,7 +324,7 @@ def steps(h):
         elif c['span'] < math.pi:
             unread.append((what, 'less than half of it is there'))
         else:
-            sinks.append({'kind': 'csk', 'hi': bool(hi), 'dia': round(2 * big, 1), 'value': round(angle)})
+            sinks.append({'kind': 'csk', 'hi': bool(hi), 'dia': round(2 * big, 5), 'value': round(angle)})
     return bores + sinks, unread
 
 
@@ -347,6 +347,6 @@ def callout(h):
              + ('' if s['hi'] == entry_hi else ' FAR SIDE') for s in sorted(found, key=lambda s: s['hi'] != entry_hi)]
     d = h['d']
     center = tuple(h['base'][i] + entry * d[i] for i in range(3))
-    return {'dia': round(2 * r0, 2), 'depth': 'THRU' if h['through'] else round(depth, 1), 'steps': found, 'unread': unread,
+    return {'dia': round(2 * r0, 5), 'depth': 'THRU' if h['through'] else round(depth, 5), 'steps': found, 'unread': unread,
             'extra': extra, 'entry_hi': entry_hi, 'center': center, 'r0': r0, 'axis': h['axis'], 'through': h['through'],
             'rmax': max([r0] + [s['dia'] / 2.0 for s in found if s['hi'] == entry_hi])}

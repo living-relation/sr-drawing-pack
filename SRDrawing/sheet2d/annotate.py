@@ -27,7 +27,7 @@ import math
 import re
 
 from . import processes as P
-from .units import shown_units
+from .units import places_text, shown_units
 
 VIEW_KINDS = ('standard', 'detail', 'section', 'auxiliary', 'exploded', 'flat')
 
@@ -352,7 +352,7 @@ def _decimals_of(tol, nominal_text):
 
 
 def _f(v, d):
-    return ('%.' + str(d) + 'f') % v
+    return places_text(v, d)
 
 
 def _t(v, d):
@@ -631,7 +631,7 @@ def hole_callout_lines(el, hole_tol, props=None):
 
 def _fmt_mm(v):
     if isinstance(v, (int, float)) and not isinstance(v, bool):
-        text = '%.2f' % v
+        text = places_text(v, 2)
         return text[:-1] if text.endswith('0') else text      # never a bare whole number (ADR-158)
     return str(v)
 

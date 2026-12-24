@@ -131,3 +131,12 @@ def test_checks_says_what_is_not_called_out():
 def test_a_callout_saved_before_keeps_its_words():
     old = {'dia': 6.6, 'through': True, 'cbore': [12.0, 2.8], 'fcbore': [9.0, 1.0], 'csk': None}
     assert hole_note(old, shown_units({'units': 'mm'})) == ['⌀6.6 THRU', '⌴ ⌀12.0 ↧ 2.8', '⌴ ⌀9.0 ↧ 1.0 FAR SIDE']
+
+
+def test_a_depth_is_rounded_only_when_it_prints(tmp_path):
+    """.375 in deep: by way of 9.5 mm it printed .37 (ADR-282)."""
+    from test_unfold import _step
+    from vieweng.features3d import model_features
+    got = model_features(_step(tmp_path, B.cut(plate(20), bore(6.35, 20 - 9.525, 21), bore(12.7, 20 - 3.175, 21))))
+    seen, = holes_in_view(got, VIEWS['top'])
+    assert hole_note(seen['rec'], shown_units({'units': 'in'})) == ['⌀.25 ↧ .38', '⌴ ⌀.50 ↧ .13']
