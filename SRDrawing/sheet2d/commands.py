@@ -160,7 +160,7 @@ COMMAND_DOCS['sheet_metal'] = (
     'Sheet metal part (ADR-158). Answer a question: key material, stock (sheet or bar), gauge, cut or mode, and value (null clears it). '
     'notes (part or flat), note and text reword a generated note (empty drops it, null restores it); no note adds one. '
     'hardware picks the press-in part for a hole size: d (mm), pn (empty takes it off), side near or far (ADR-266). '
-    'facts: what the Fusion model says (fusion_read); step: the bent model, unfolded once (ADR-268). Adds or refreshes the FLAT PATTERN sheet. Returns the questions, '
+    'facts: what the Fusion model says (fusion_read); step: the bent model, unfolded once (ADR-268), or again with unfold_again true (a changed model). Adds or refreshes the FLAT PATTERN sheet. Returns the questions, '
     'the answers and the model problems.')
 COMMAND_DOCS['accept_limit'] = (
     'Accept one sheet metal shape limit (hole, flange or bend relief) as designed (ADR-255): check and where as sheet_metal '
@@ -1871,7 +1871,8 @@ def _cmd_sheet_metal(doc, args):
     from . import flatsheet, sheetmetal
     if args.get('facts'):
         sheetmetal.set_facts(doc, args['facts'])
-    if args.get('step') and sheetmetal.data_of(doc.properties) and not sheetmetal.data_of(doc.properties).get('unfolded'):
+    if args.get('step') and sheetmetal.data_of(doc.properties) and (
+            args.get('unfold_again') or not sheetmetal.data_of(doc.properties).get('unfolded')):
         from vieweng.unfold import unfold_step
         sheetmetal.set_unfolded(doc, unfold_step(args['step'], sheetmetal.state(doc.properties)['k']))
     if args.get('key'):

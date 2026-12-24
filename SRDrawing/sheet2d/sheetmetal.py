@@ -235,9 +235,13 @@ def set_hardware(doc, args):
 
 
 def set_unfolded(doc, got):
-    """Keep what `vieweng.unfold.unfold_step` made of the bent model."""
+    """Keep what `vieweng.unfold.unfold_step` made of the bent model. Laid flat again and different: new problems are asked
+    about again, as in `set_facts`."""
+    from .drawingfile import as_saved
     d = data_of(doc.properties)
     if d is not None and got:
+        if d.get('unfolded') and as_saved(d['unfolded']) != as_saved(got):
+            d = dict(d, answers={k: v for k, v in (d.get('answers') or {}).items() if k != 'mode'})
         doc.properties[KEY] = dict(d, unfolded=got)
 
 

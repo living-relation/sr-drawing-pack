@@ -220,7 +220,8 @@ class Session(object):
 
     def _refresh_sheet_metal(self):
         """The sheet metal facts of the Fusion read beside this drawing, when they are this part's (ADR-158): a changed
-        model redraws the flat pattern sheet and asks again what to do about a model that fails the checks."""
+        model redraws the flat pattern sheet and asks again what to do about a model that fails the checks. A hole can move with
+        every fact the same, so a changed model is always laid flat again (ADR-269)."""
         from sheet2d.drawingfile import as_saved
         from sheet2d.sheetmetal import data_of, needs_unfolding
         if not self.model_read or not self._own_read():
@@ -229,10 +230,14 @@ class Session(object):
             facts = json.load(handle).get('sheet_metal')
         old = data_of(self.doc.get('properties'))
         same = not facts or old is None or as_saved(old['facts']) == as_saved(facts)
-        if same and not (facts and self.step and needs_unfolding(self.doc.get('properties'))):
+        moved = bool(facts and old and self.step and self.model_changed())
+        if same and not moved and not (facts and self.step and needs_unfolding(self.doc.get('properties'))):
             return False
         try:
-            self.doc = execute(self.doc, 'sheet_metal', {'facts': facts, 'step': self.step})['document']
+            doc = execute(self.doc, 'sheet_metal', {'facts': facts, 'step': self.step, 'unfold_again': moved})['document']
+            if same and as_saved(data_of(doc['properties']).get('unfolded')) == as_saved(old.get('unfolded')):
+                return False        # changed elsewhere, or laid flat when it was last opened
+            self.doc = doc
         except ImportError:     # no OCP to unfold the model with
             if same:
                 return False

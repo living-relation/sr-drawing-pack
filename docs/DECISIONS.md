@@ -4859,6 +4859,9 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - A bend's inside radius, and the outside one that follows from the thickness, are not listed as missing: the flat pattern sheet gives them.
   - The Checks tab lists everything the sheet metal checks say. They only reached the drawing file's own check before, so an engineer never saw that Fusion's
     flat pattern and the bent model differ (ADR-268), or that 6061 cracks on tight bends. What stops a save is unchanged.
+  - A changed model is laid flat again each time its drawing is opened. A moved hole changes no thickness, material or radius, so the flat pattern sheet
+    kept the hole at its old place while the Dimensions sheet had the new one, and Checks said nothing (second look, no flat pattern in Fusion). A model
+    that lies flat differently is asked about new problems again. An unchanged model changes nothing in the drawing.
 - Existing drawings: a sheet that was taken for .063 at 1.5 mm asks for its thickness when it is next opened.
-- Tests: `tests/test_sheet_metal.py`. The look itself: overall sizes, press-in callouts, both blanks (170.50 x 83.77), slot, tilted hole and text over text passed.
+- Tests: `tests/test_sheet_metal.py`, `tests/test_unfold.py`. The first look itself: overall sizes, press-in callouts, both blanks (170.50 x 83.77), slot, tilted hole and text over text passed.
 - Reopen if: engineers are asked about sheet they buy as a standard size (then add the metric sizes, with their source).
