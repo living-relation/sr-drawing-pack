@@ -5023,3 +5023,11 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - The trimetric always keeps 12 mm to the side view: sharing out a sheet's free width could take that room away, down to nothing beside a tall table.
 - Tests: `tests/test_parts_list_up.py`.
 - Reopen if: a view the engineer placed by hand moves without touching the table.
+
+## ADR-284: The workstation and CAD tools keep themselves up to date here (2026-12-24, Daniel, A6a)
+- Context: both plugins got an on/off switch per repo, off until the owner chooses. Asked once for this repo, the owner picked "On for both".
+- Decision: `auto_update` is `on` for workstation-core (`repo-profile.json`) and for handbuilt-cad (`.handbuilt-cad.json`).
+  Their files in this repo, including our copy of the drawing template, are brought up to date without a question, always by pull request with every check passed.
+- A repo file allows nothing on a PC. The PC setup re-runs by itself only where the same switch was also run on that PC, which adds one line to Claude's settings there.
+- Rejected: off for one or both (the owner's pick).
+- Reopen if: the owner says "turn automatic updates off", for either one.
