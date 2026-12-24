@@ -41,3 +41,5 @@ def test_sr_bom_writes_its_cells_the_same_way():
     assert [core.as_text(w) for w in WORDS + ['', 'A"B']] == [as_text(w) for w in WORDS + ['', 'A"B']]
     out = core.to_csv([{'item': 1, 'qty': 2, 'part_number': '0402', 'description': 'CAP', 'material': ''}])
     assert out.splitlines()[1] == '1,2,"=""0402""","=""CAP""",'
+    layered = core.to_csv([{'item': i, 'qty': 2, 'part_number': 'P', 'description': 'D', 'material': 'M'} for i in ('1', '1.1', '1.10')])
+    assert [line.split(',')[0] for line in layered.splitlines()[1:]] == ['"=""1"""', '"=""1.1"""', '"=""1.10"""']

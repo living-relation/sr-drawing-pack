@@ -147,8 +147,11 @@ def to_csv(rows, columns=None):
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator='\n')
     w.writerow([HEADERS[k] for k in cols])
+    # A layered list (items 1.1 to 1.10) writes its whole ITEM column as text too: as a number, 1.10 opens as 1.1.
+    layered = any('.' in str(cell(r, 'item')) for r in rows)
+    numbers = ('qty',) if layered else ('item', 'qty')
     for r in rows:
-        w.writerow([cell(r, k) if k in ('item', 'qty') else as_text(cell(r, k)) for k in cols])
+        w.writerow([cell(r, k) if k in numbers else as_text(cell(r, k)) for k in cols])
     return buf.getvalue()
 
 
