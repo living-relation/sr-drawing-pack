@@ -44,6 +44,10 @@ Do not also put a junction or a copy of `SRFastener` in Fusion's `API\AddIns` fo
 - **Nuts and washers alone:** pick Nuts or Washers as the Part and pick the hole on the side where the
   part goes (bottom edge of a through hole for a nut on the thread end). Parts placed on the same edge stack
   on top of the ones already there.
+- **Order:** a washer under the head goes in before the screw, or together with it as a stack; the dialog says so
+  before you pick. A screw that is already in place hides its hole, so picking the screw places nothing: the size is
+  set from its thread, not from its head, and the Hole line says what to do. A nut can go on afterwards from the far
+  end of the hole. Picking a washer or nut that is in place puts the next part on top of it, in its size.
 - **Stack:** tick "Stack nuts/washers" to get a small table with **+**, **−**, **Up** and **Down** buttons.
   Each row has Side (near = the side you picked, under the screw head; far = the other end of the hole), Part
   (nut or washer), Type, the matching size, and Material. **+** adds a row, **−** removes the highlighted row

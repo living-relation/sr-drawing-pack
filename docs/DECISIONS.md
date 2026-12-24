@@ -5100,3 +5100,15 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: telling the engineer to pick only the inside edge (Daniel: the inside is often the thread, and people pick various edges).
 - Tests: `tests/addins/srfastener/test_hole_pick.py`, `test_dialog_holes.py`; live: `dev/srfastener/fusion_hole_smoke.py`.
 - Reopen if: a real hole is read wrong, or Fusion makes a modeled thread's faces another way.
+
+## ADR-299: A picked screw gives its thread's size, and the washer goes in first (2026-12-24, Claude Code; on Daniel's word of 2026-12-24; adds to ADR-298)
+- Context: a placed screw hides its hole, so a washer or nut added later is picked on the screw's head, and its size came from the head's width. Daniel: "that should be something that's noted
+  on the tool so that people can put parts down in the correct order".
+- Decision:
+  - Before anything is picked the dialog says: washer under the head before the screw, or both together with Stack nuts/washers; a nut on the far side can go on afterwards.
+  - An SR Fastener screw picked instead of a hole places nothing. A washer or nut takes its size from that screw's thread, and the dialog says what to do next.
+  - A picked SR washer or nut gives its own thread size, not its width, and the next part goes on top of it as before.
+  - Placed screws are never moved.
+- Rejected: putting the nut on the far side of the picked screw by itself. With two plates it could land between them, since the far side is looked for on one body only.
+- Tests: `tests/addins/srfastener/test_dialog_holes.py`; live: `dev/srfastener/fusion_hole_smoke.py`.
+- Reopen if: Fusion can find the far side through several parts safely.

@@ -127,6 +127,28 @@ def main(keep=False):
             check('%s: notes' % name, notes == [], notes)
             check('%s: seat' % name, abs(occs[0].transform2.translation.z - (1.0 - seat)) < 1e-4, occs[0].transform2.translation.z)
         check('joints', design.rootComponent.joints.count == len(CASES), design.rootComponent.joints.count)
+        # a screw head picked for a washer or a nut: the note, and nothing placed
+        head = next(e for e in occs[0].bRepBodies.item(0).edges if adsk.core.Circle3D.cast(e.geometry) and fp.fh._some_point(e).z > 1.1)
+        for late in ('WGP-M', 'NHX-M'):
+            got, notes = fp.place_stack(app, design, cat, fc.item(cat, late, 'M5', 'SS'), [], [head])
+            check('%s on a screw head' % late, got == [] and len(notes) == 1 and 'not its hole' in notes[0], notes)
+        # two plates on each other, one hole: where does the far nut land? 0 is between them, -1 is the outside
+        point, x = adsk.core.Point3D.create, (len(CASES) + 1) * PITCH
+        for low in (0.0, -1.0):
+            planes = design.rootComponent.constructionPlanes
+            pi = planes.createInput()
+            pi.setByOffset(design.rootComponent.xYConstructionPlane, adsk.core.ValueInput.createByReal(low))
+            sk = design.rootComponent.sketches.add(planes.add(pi))
+            sk.sketchCurves.sketchLines.addTwoPointRectangle(point(x - 1.2, -1, 0), point(x + 1.2, 1, 0))
+            sk.sketchCurves.sketchCircles.addByCenterRadius(point(x, 0, 0), 0.275)
+            ring = max((sk.profiles.item(i) for i in range(sk.profiles.count)), key=lambda p: p.areaProperties().area)
+            plate = design.rootComponent.features.extrudeFeatures.addSimple(
+                ring, adsk.core.ValueInput.createByReal(1.0), adsk.fusion.FeatureOperations.NewBodyFeatureOperation).bodies.item(0)
+            top = plate if low == 0.0 else top
+        rim = next(e for e in top.edges if (c := adsk.core.Circle3D.cast(e.geometry)) and abs(c.center.z - 1) < 1e-6)
+        nut = dict(fc.item(cat, 'NHX-M', 'M5', 'SS'), side='far')
+        got, res['two_plates_notes'] = fp.place_stack(app, design, cat, fc.item(cat, 'SSH-M', 'M5', 'SS', 30), [nut], [rim])
+        res['two_plates_nut_z'] = got[1].transform2.translation.z if len(got) > 1 else None
     except Exception:
         res['fails'].append(traceback.format_exc())
     finally:

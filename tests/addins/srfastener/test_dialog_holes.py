@@ -54,6 +54,7 @@ def dialog(monkeypatch):
     inputs = Inputs()
     inputs['stack'] = types.SimpleNamespace(value=False)
     inputs['flip'] = types.SimpleNamespace(id='flip', value=False)
+    inputs.pick()
     sr._refresh(inputs, 'system')
     return sr, inputs
 
@@ -146,3 +147,67 @@ def test_the_warning_line_says_when_the_head_does_not_suit_the_hole(dialog):
     inputs.pick(rim(part('countersunk')))
     changed(sr, inputs, 'holes')
     assert 'does not suit a countersunk hole' in inputs['warn'].text
+
+
+def placed(solid, code, size, length=None):
+    """An SR part already in the design, as a body with what SR Fastener wrote on it."""
+    it = fp.fc.item(fp.fc.load_catalog(), code, size, 'SS', length)
+    values = {'kind': it['kind'], 'family': code, 'size': size, 'finish_key': 'SS', 'length': str(length or '')}
+    comp = types.SimpleNamespace(entityToken=code, attributes=types.SimpleNamespace(
+        itemByName=lambda g, n: types.SimpleNamespace(value=values[n]) if n in values else None),
+        features=types.SimpleNamespace(holeFeatures=[], threadFeatures=[]))
+    return occ.Body(solid, comp)
+
+
+def test_the_order_is_on_screen_before_anything_is_picked(dialog):
+    sr, inputs = dialog
+    for kind in ('Screws', 'Washers', 'Nuts'):
+        inputs.pick()
+        choose(sr, inputs, 'kind', kind)
+        assert inputs['holeinfo'].text.endswith(
+            'Washer under the head: place it before the screw, or tick Stack nuts/washers to place them together. '
+            'A nut on the far side can go on after the screw.')
+
+
+@pytest.mark.parametrize('kind, code, said', [
+    ('Washers', 'WGP-M', 'A washer under its head goes in first: take the screw out, place the M5 washer, then the screw, or '
+                         'tick Stack nuts/washers to place them together.'),
+    ('Nuts', 'NHX-M', 'For its M5 x 0.8 nut pick the far end of the hole.')])
+def test_a_picked_screw_head_gives_its_threads_size_and_places_nothing(dialog, kind, code, said):
+    sr, inputs = dialog
+    screw = placed(occ.join(occ.rod(8.5, 0, 5), occ.rod(5, -16, 1)), 'SSH-M', 'M5', 16)
+    choose(sr, inputs, 'kind', kind)
+    choose(sr, inputs, 'family', dict(sr._st.items['family'])[code])
+    for edge in (e for e in screw.edges if e.geometry.kind == 'circle'):     # the head, under it, and the tip
+        sr._st.size = 'M8'
+        inputs.pick(edge)
+        changed(sr, inputs, 'holes')
+        assert sr._st.size == 'M5' and said in inputs['holeinfo'].text and inputs['holeinfo'].text.endswith(' Size set to M5.')
+        parts, notes = fp.place_stack(None, None, sr._catalog(), sr._main_item(), [], [edge])
+        assert parts == [] and len(notes) == 1 and said in notes[0]
+
+
+def test_a_screw_picked_for_another_screw(dialog):
+    sr, inputs = dialog
+    screw = placed(occ.join(occ.rod(8.5, 0, 5), occ.rod(5, -16, 1)), 'SSH-M', 'M5', 16)
+    inputs.pick(rim(screw))
+    changed(sr, inputs, 'holes')
+    assert sr._st.size == 'M3'
+    assert inputs['holeinfo'].text == 'That screw (M5 x 0.8) is already in place. Pick a hole.'
+
+
+@pytest.mark.parametrize('kind, code', [('Screws', 'SSH-M'), ('Nuts', 'NHX-M'), ('Washers', 'WSL-M')])
+def test_a_picked_washer_gives_its_own_size_not_its_width(dialog, kind, code):
+    """A 10 mm wide M5 washer takes M5 parts, from its outer edge and from its bore, on top of it."""
+    sr, inputs = dialog
+    washer = placed(occ.cut(occ.rod(10, 0, 1), occ.rod(5.3, -1, 2)), 'WGP-M', 'M5')
+    if kind != 'Screws':
+        choose(sr, inputs, 'kind', kind)
+    choose(sr, inputs, 'family', dict(sr._st.items['family'])[code])
+    for edge in (e for e in washer.edges if e.geometry.kind == 'circle' and e.geometry.center.z > 0):
+        sr._st.size = 'M8'
+        inputs.pick(edge)
+        changed(sr, inputs, 'holes')
+        assert sr._st.size == 'M5' and 'already in place. Size set to M5.' in inputs['holeinfo'].text
+        hole = fp.read_hole(edge)
+        assert hole.centre.z == pytest.approx(0.1) and hole.into.z == -1.0

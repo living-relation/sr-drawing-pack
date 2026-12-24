@@ -793,6 +793,35 @@ def _finish_from_pn(pn):
     return None
 
 
+def _hardware(comp):
+    """What an SR part is, from what was written on its component: {'code', 'size', 'finish', 'length', 'kind'}."""
+    fin = _attr(comp, 'finish_key') or _finish_from_pn(_attr(comp, 'part_number'))
+    try:
+        length = float(_attr(comp, 'length')) if _attr(comp, 'length') else None
+    except ValueError:
+        length = None
+    return {'code': _attr(comp, 'family'), 'size': _attr(comp, 'size'), 'finish': fin, 'length': length,
+            'kind': _attr(comp, 'kind')}
+
+
+def _as_item(cat, h):
+    """_hardware() as a fastener_core stack item, or None for a type this version does not know."""
+    try:
+        return fc.item(cat, h['code'], h['size'], h['finish'], h['length'])
+    except (KeyError, TypeError):
+        return None
+
+
+def picked_part(cat, pick):
+    """The SR screw, nut or washer the picked edge or face belongs to, as a stack item, or None."""
+    try:
+        entity = _picked(pick)[0]
+        h = _hardware((entity.nativeObject or entity).body.parentComponent)
+    except Exception:
+        return None
+    return _as_item(cat, h) if h['kind'] in ('screw', 'nut', 'washer') else None
+
+
 def hardware_at(design, hole, reach=15.0):
     """SR screws, nuts and washers already on this hole's axis (either side, within `reach` cm):
     [{'code', 'size', 'finish', 'length', 'kind', 'along'}]."""
@@ -810,13 +839,7 @@ def hardware_at(design, hole, reach=15.0):
         along = v.dotProduct(axis)
         if abs(along) > reach or max(v.dotProduct(v) - along * along, 0.0) > 1e-6:
             continue
-        fin = _attr(comp, 'finish_key') or _finish_from_pn(_attr(comp, 'part_number'))
-        try:
-            length = float(_attr(comp, 'length')) if _attr(comp, 'length') else None
-        except ValueError:
-            length = None
-        out.append({'code': _attr(comp, 'family'), 'size': _attr(comp, 'size'), 'finish': fin, 'length': length,
-                    'kind': k, 'along': along})
+        out.append(dict(_hardware(comp), along=along))
     return out
 
 
@@ -824,12 +847,10 @@ def existing_items(cat, design, hole):
     """hardware_at() as fastener_core stack items (unknown types are skipped)."""
     items = []
     for h in hardware_at(design, hole):
-        try:
-            it = fc.item(cat, h['code'], h['size'], h['finish'], h['length'])
-        except (KeyError, TypeError):
-            continue
-        it['existing'] = True
-        items.append(it)
+        it = _as_item(cat, h)
+        if it is not None:
+            it['existing'] = True
+            items.append(it)
     return items
 
 
@@ -938,10 +959,15 @@ def _thickness(it):
     return fc.part_geometry(it['fam'], it['row'], it.get('length'))['thickness']
 
 
-def holes_at(picks, flip=False, design=None):
-    """([Hole for every hole and side picked, once each], how many picks are on no hole)."""
-    holes, seen, missed = [], set(), 0
+def holes_at(cat, picks, flip=False, design=None, kind='screw'):
+    """([Hole for every hole and side picked, once each], [what to say about the other picks]). A screw already in place
+    is no hole: its head's width says nothing about the part that is wanted. kind: the part to place."""
+    holes, seen, missed, notes = [], set(), 0, []
     for pick in picks:
+        part = picked_part(cat, pick)
+        if part is not None and part['kind'] == 'screw':
+            notes.append(fc.on_screw_note(part, kind))
+            continue
         hole = read_hole(pick, flip, design)
         if hole is None:
             missed += 1
@@ -950,7 +976,9 @@ def holes_at(picks, flip=False, design=None):
         if key not in seen:
             seen.add(key)
             holes.append(hole)
-    return holes, missed
+    if missed:
+        notes.append('skipped %d pick(s) that are not on a hole' % missed)
+    return holes, notes
 
 
 def place_stack(app, design, cat, main, rows, edges, flip=False, thread=True):
@@ -961,9 +989,8 @@ def place_stack(app, design, cat, main, rows, edges, flip=False, thread=True):
     side listed from the part outward. Returns (occurrences, notes)."""
     occs, notes = [], []
     del _PLACED[:]
-    holes, missed = holes_at(edges, flip, design)
-    if missed:
-        notes.append('skipped %d pick(s) that are not on a hole' % missed)
+    holes, skipped = holes_at(cat, edges, flip, design, main['kind'] if main else rows[0]['kind'] if rows else 'screw')
+    notes += skipped
     for hole in holes:
         if main is not None and main['kind'] == 'press-in':
             _place_press(app, design, cat, main, rows, hole, thread, notes, occs)

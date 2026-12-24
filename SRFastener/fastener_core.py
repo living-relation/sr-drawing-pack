@@ -584,6 +584,22 @@ def size_for(cat, fam, screw_ref=None, hole_thread=None, hole_diameter_cm=None):
     return None
 
 
+# Said before anything is picked: a screw's head hides the hole, so a washer cannot go under it afterwards.
+ORDER_NOTE = ('Washer under the head: place it before the screw, or tick Stack nuts/washers to place them together. '
+              'A nut on the far side can go on after the screw.')
+
+
+def on_screw_note(screw, kind_):
+    """What to say when a screw that is already in place was picked instead of a hole. kind_: the part to place."""
+    size = desc_thread(screw['fam'], screw['row'])
+    if kind_ == 'washer':
+        return ('That is the screw, not its hole. A washer under its head goes in first: take the screw out, place the %s '
+                'washer, then the screw, or tick Stack nuts/washers to place them together.' % nominal(screw['row']))
+    if kind_ == 'nut':
+        return 'That is the screw, not its hole. For its %s nut pick the far end of the hole.' % size
+    return 'That screw (%s) is already in place. Pick a hole.' % size
+
+
 def match_group(cat, finish_key):
     f = cat['finishes'].get(finish_key, {})
     return f.get('match', finish_key)
