@@ -5084,3 +5084,18 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: an extra sheet for these views when the Dimensions sheet is full (handbuilt-cad has it as an option; the oval with a line in Checks is enough until a real part needs it).
 - Tests: `tests/test_slanted_holes.py`, `tests/test_existing_drawing.py`.
 - Reopen if: handbuilt-cad changes rule 21c, or a real part has no room for its views.
+
+## ADR-288: THRU only on a hole that goes through (2026-12-24, Claude Code; follows handbuilt-cad template 7cfe00f7a162, rule 21a; changes ADR-121, ADR-135)
+- Context: two blind holes drilled toward each other printed as one THRU hole (unequal ones as THRU with a counterbore), and so did a hole with a floor thinner than about a third of
+  its radius, one whose drill point ends that close to the far face, and one with a ball end. A shop would drill through the part.
+- Decision:
+  - Holes on one line are one hole only when air lies between them (a clevis, a slot, a cross bore). Solid metal between them parts them. Two threads on one line part the same way.
+  - A hole is open at an end when an exact line inside its smallest bore, off its middle, meets no metal from half way down it to a little past that end. A ball end is a floor too.
+    A tapped hole with a floor past its thread is blind.
+  - Metal thinner than 0.001 mm is a slip of the model, not a floor: across a real flange's tapped hole two faces lie 0.00015 mm apart.
+  - Each of two facing holes is called out in the view from its own side; the other one counts as not shown there, so the view from behind comes onto the sheet, or Checks lists it.
+  - A thread goes to the hole it lies along, not to another one on the same line (a clearance hole in the next part of a model printed the thread).
+  - Drawings made before this offer Update views (ADR-264).
+- Rejected: testing points every 0.1 mm past the end (a thinner floor slips through).
+- Tests: `tests/test_facing_holes.py`.
+- Reopen if: handbuilt-cad changes rule 21a, or a real part has a cone narrower than a drill point at the bottom of a hole.

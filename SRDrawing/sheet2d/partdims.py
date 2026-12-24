@@ -59,7 +59,8 @@ def _dot(a, b):
 
 
 def view_facts(features, rounds, basis):
-    """What the model knows about one view: {'groups': [hole records], 'holes': [[u, v, r, rmax, group]],
+    """What the model knows about one view: {'groups': [hole records], 'holes': [[u, v, r, rmax, group]] (and a 1 at the end
+    for a blind hole behind another one that opens toward the viewer),
     'rounds': [[u, v, r, inside, full]], 'sides': [[u...], [v...]]} (model mm in the view's plane). sides: where the
     side of a full cylinder lying across the view shows as a straight line; it is no edge to dimension."""
     toward, right, up = basis
@@ -67,8 +68,8 @@ def view_facts(features, rounds, basis):
     for h in holes_in_view(features, basis):
         i = keys.setdefault(h['key'], len(keys))
         if i == len(groups):
-            groups.append({k: v for k, v in h['rec'].items() if k not in ('dir', 'center')})
-        holes.append([round(h['u'], 5), round(h['v'], 5), round(h['r'], 5), round(h.get('rmax') or h['r'], 5), i])
+            groups.append({k: v for k, v in h['rec'].items() if k not in ('dir', 'center', 'open')})
+        holes.append([round(h['u'], 5), round(h['v'], 5), round(h['r'], 5), round(h.get('rmax') or h['r'], 5), i] + ([1] if h.get('far') else []))
     out = []
     for f in rounds or []:
         if abs(abs(_dot(f['d'], toward)) - 1.0) < 1e-3:
@@ -173,8 +174,8 @@ def shown(geom, facts, faces=((), ()), join=True):
     from .anchors import snap_index
     from .autodims import _drawn_circle
     out = {'holes': [], 'slots': [], 'bosses': [], 'centers': [], 'radii': [], 'edges': ([], []), 'missed': 0, 'missed_at': []}
-    for n, (u, v, r, rmax, g) in enumerate(facts['holes']):
-        rim = _drawn_circle(geom, (u, v), [r, rmax] + rims(facts['groups'][g]), 0.05)
+    for n, (u, v, r, rmax, g, *far) in enumerate(facts['holes']):
+        rim = None if far else _drawn_circle(geom, (u, v), [r, rmax] + rims(facts['groups'][g]), 0.05)
         if rim is None:
             out['missed'] += 1
             out['missed_at'].append(n)

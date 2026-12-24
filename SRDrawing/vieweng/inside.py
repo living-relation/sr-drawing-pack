@@ -13,6 +13,7 @@ def classify(solid, p, tol):
 RAYS = tuple(tuple(c / math.sqrt(1.0 + 0.11 ** 2 + 0.07 ** 2) for c in ray) for ray in (
     (1.0, 0.11, 0.07), (-1.0, 0.07, 0.11), (0.07, 1.0, 0.11), (0.11, -1.0, 0.07), (0.11, 0.07, 1.0), (0.07, 0.11, -1.0)))
 RAY_NEAR_MM = 0.05      # a face this close to the point: the solid classifier decides
+FILM_MM = 0.001         # thinner than this is no metal: two faces of a real flange lie 0.00015 mm apart across its tapped hole (2026-12-24)
 RAY_GRAZE = 0.02        # a ray this nearly along a face (cosine to its normal) has no clear crossing
 
 
@@ -59,6 +60,31 @@ class Inside(object):
             pass
         self.asked += 1
         return classify(self.solid, p, self.tol)
+
+    def cuts(self, p, d, t0, t1):
+        """[(t, face)] in order: where the straight line p + t d crosses the solid's faces from t0 to t1. Exact, so metal of any
+        thickness is found."""
+        from OCP.IntCurvesFace import IntCurvesFace_Intersector
+        from OCP.gp import gp_Dir, gp_Lin, gp_Pnt
+        line = gp_Lin(gp_Pnt(*p), gp_Dir(*d))
+        ends = [[p[k] + t * d[k] for k in range(3)] for t in (t0, t1)]
+        out = []
+        for face, _surface, _cost, lo, hi in self.faces:
+            if all(min(ends[0][k], ends[1][k]) <= hi[k] + 1e-3 and max(ends[0][k], ends[1][k]) >= lo[k] - 1e-3 for k in range(3)):
+                tester = IntCurvesFace_Intersector(face, 1e-6)
+                tester.Perform(line, float(t0), float(t1))
+                if tester.IsDone():
+                    out += [(tester.WParameter(k), face) for k in range(1, tester.NbPnt() + 1)]
+        return sorted(out, key=lambda c: c[0])
+
+    def metal(self, p, d, t0, t1, air=False):
+        """True when solid metal lies anywhere on the line from t0 to t1. air: its start is known to be outside, so a line that
+        crosses no face stays outside."""
+        at = [t for t, _face in self.cuts(p, d, t0, t1)]
+        if air and not at:
+            return False
+        at = [t0] + at + [t1]
+        return any(b - a > FILM_MM and self(tuple(p[k] + (a + b) / 2.0 * d[k] for k in range(3))) for a, b in zip(at, at[1:]))
 
     def _close(self, p):
         """True when a face may lie within RAY_NEAR_MM of p."""

@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: 82e3721
-Updated: 2026-12-24 -- Claude Code: on main: all to ADR-285 (PR 363). Next batch on the integration branch: small views straight into slanted holes, and undo of Update views warns again (ADR-286); a look in work Fusion comes before main. Open questions: none.
+Last_Verified_SHA: 4426eb4
+Updated: 2026-12-24 -- Claude Code: on main: all to ADR-286 (PR 365). Next batch on the integration branch: THRU only on holes that go through (ADR-288); a look in work Fusion comes before main. Open questions: none.
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -11,8 +11,8 @@ Updated: 2026-12-24 -- Claude Code: on main: all to ADR-285 (PR 363). Next batch
 - On main: sheet metal, part Dimensions and weldment drawings from the HB template (ADR-158, 160, 161), SR Tools updates itself
   when Fusion closes (ADR-159), Save to vault browses for files (ADR-162), the new editor screen (ADR-163), one template with HB (ADR-164).
 - Also on main: sharp details, one universal Part, approval (ADR-165 to 169); a click opens the existing drawing (ADR-173);
-  arranging to made parts inside a file (ADR-177 to 185); own text, drawing-only revs (ADR-190, 191); a full first assembly sheet, check-out first (ADR-201 to 203); logo lock, balloons, numbers, tolerances (ADR-204 to 208); all to ADR-285.
-- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-286; SparkCAD system map (Build plan, Phase 1)
+  arranging to made parts inside a file (ADR-177 to 185); own text, drawing-only revs (ADR-190, 191); a full first assembly sheet, check-out first (ADR-201 to 203); logo lock, balloons, numbers, tolerances (ADR-204 to 208); all to ADR-286.
+- Spec_Ref: docs/DECISIONS.md ADR-083 to ADR-288; SparkCAD system map (Build plan, Phase 1)
 
 ## Active Blocker
 - Status: NONE
@@ -24,7 +24,7 @@ Updated: 2026-12-24 -- Claude Code: on main: all to ADR-285 (PR 363). Next batch
 ## Pointers
 - Backlog: BACKLOG.md (the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-286 (views straight into slanted holes), ADR-285 (slanted holes called out), ADR-284 (automatic tool updates on)
+- Latest_ADR: ADR-288 (THRU only when open at both ends), ADR-286 (views straight into slanted holes), ADR-285 (slanted holes called out)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 7b63200b7814
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113). Left over: merged branch living-relation/project-thread-eiw1nu (PR 354, all of it is in the integration branch); its delete was blocked, harmless.
 - Question_Counter: Y8
