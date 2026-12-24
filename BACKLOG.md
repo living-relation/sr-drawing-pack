@@ -367,6 +367,7 @@ None open.
   4. A printed part (MJF): the 3MF opens, is not sliced and holds the one body. Several bodies with one hidden: the reason shows.
   5. Not needed on a cut part, and an empty process note: the red line shows. A milled part: "None: this part is made from the STEP".
   6. Save to vault to the test server: the DXF or 3MF arrives, with the STEP it was made from.
+  7. Change the DXF in the work folder by hand before Save to vault: the save is refused and says the file was changed after Fusion wrote it.
 - 2026-12-24 (Next, ADR-298): material, finish, a BOM part number or a quantity that differs from the last released version needs a new full letter: New rev allowed though the shape is the same, a decimal refused, Checks says what changed (a made part's finish stays a note on the drawing, so New rev asks the engineer about it), and New rev offers the vault's next letter. The vault side is built and switched off.
 - 2026-12-24 (ADR-298): the views exploded from the model are planned again after a Rebuild as a step of their own to undo. One step would be better.
 - 2026-12-24 (ADR-298): a part added in the middle of the assembly gets the next free item number and stands in the middle of the BOM table (1, 6, 2, 3). Look whether it should stand last.
