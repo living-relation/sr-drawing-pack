@@ -26,3 +26,9 @@ def test_it_names_every_difference():
 def test_the_same_list_has_no_difference():
     rows = [_row('PLATE', 2), _row('CAP')]
     assert _script().compare(rows, rows) == []
+
+
+def test_it_lists_parts_with_no_description():
+    records = [{'name': 'BRACKET', 'description': ' '}, {'name': 'PLATE', 'description': 'Base plate'}]
+    rows = [_row('BRACKET', pn='PRT-0102', desc='BRACKET'), _row('PLATE', pn='PRT-0101', desc='Base plate')]
+    assert _script().no_description(records, rows) == [('PRT-0102', 'BRACKET')]

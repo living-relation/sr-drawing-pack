@@ -5081,7 +5081,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_facing_holes.py`.
 - Reopen if: handbuilt-cad changes rule 21a, or a real part has a cone narrower than a drill point at the bottom of a hole.
 
-## ADR-291: The BOM's CSV holds text in every column but ITEM and QTY (2026-12-24, Daniel; adds to ADR-134, ADR-202)
+## ADR-293: The BOM's CSV holds text in every column but ITEM and QTY (2026-12-24, Daniel; adds to ADR-134, ADR-202)
 - Context: Daniel: the CSV "has to also open in Google sheets and anything else", since most people at Spark Robotic have no Microsoft Office. It opens anywhere, but spreadsheet programs
   guess at cells: in LibreOffice a maker's number 0402 opened as 402 and 12E5 as 1200000, so someone could order the wrong part.
 - Decision (Daniel): "everything needs to be just formatted as text except for the quantity and the item number", and every cell the same way, since a program makes the BOM. So PART NUMBER,
@@ -5093,3 +5093,15 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_csv_opens_everywhere.py`; a file of tricky values opened in LibreOffice 24.2 came back as typed. Daniel opened a sample in the Google Sheets phone app: part
   numbers right, but the hidden UTF-8 mark at the start of the file printed as three odd letters before ITEM. The mark is gone from both files (it only helped Excel with letters like Ø).
 - Reopen if: a program shows the marks.
+
+## ADR-294: The part number tells the BOM's parts apart, not the name (2026-12-24, Daniel; adds to ADR-134)
+- Context: when a model changes, the drawing's rows were matched by name first. Another part that took over a name also took over the maker's number an engineer had typed for the old one.
+- Decision (Daniel): "that different part that shares the name should have a different part number anyway", and "you cannot just look at names because every fastener has the same name you have to look at
+  just part numbers mainly". So the number is compared first: the same number is the same row, also after a rename; another number is another part: the old row goes with its typed number and balloon,
+  the new one is added, and both are in the list to check. A bought part's number is its maker's number in Fusion. A number typed on the drawing is never compared. The name counts only where a part has no number.
+- Still the same part: a row that had no number (blank, a Fusion time stamp, TBD), one whose number Fusion lost, and an old number of ours that the vault replaces with its own.
+- Dropped by Daniel as no issue: a renamed part with no number, and a part taken out and put back.
+- Daniel, the same day: a model's file name, part number and description are "all separate properties". Text on screen says part number and description; "name" only for a file name. "We shouldn't allow parts to have
+  no description so those things should get flagged so that the file name is fixed in the hub": DESCRIPTION takes only the Description property and a blank one shows as missing. Not built yet: BACKLOG, with the one BOM maker.
+- Tests: `tests/test_same_name_other_part.py`; `tests/test_bom_locked.py` had one motor change its maker's number and keep the typed one, which was this fault.
+- Reopen if: engineers often correct a part's number in Fusion and miss its balloon.

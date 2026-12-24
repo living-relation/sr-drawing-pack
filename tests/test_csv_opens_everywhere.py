@@ -1,5 +1,5 @@
 """The BOM's CSV opens the same in Google Sheets, LibreOffice and Excel: every column but ITEM and QTY is text, every cell
-the same way (ADR-291, Daniel 2026-12-24)."""
+the same way (ADR-293, Daniel 2026-12-24)."""
 import csv
 import importlib.util
 import os

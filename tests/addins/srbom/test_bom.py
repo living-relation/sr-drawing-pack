@@ -153,7 +153,7 @@ def test_export_follows_style_and_columns(tmp_path):
     rows = bom_core.build_rows(TREE, 'indented')
     out = list(csv.reader(io.StringIO(bom_core.to_csv(rows, ['description', 'item', 'qty', 'part_number']))))
     assert out[0] == ['Item', 'QTY', 'Part Number', 'Part Description']
-    assert out[2] == ['="1.1"', '4', '="SCREW"', '="dscrew"']      # a layered list's items are text (ADR-291)
+    assert out[2] == ['="1.1"', '4', '="SCREW"', '="dscrew"']      # a layered list's items are text (ADR-293)
     p = bom_core.write_xlsx(str(tmp_path / 'i.xlsx'), rows, columns=['item', 'qty'])
     with zipfile.ZipFile(p) as z:
         sheet = z.read('xl/worksheets/sheet1.xml').decode()

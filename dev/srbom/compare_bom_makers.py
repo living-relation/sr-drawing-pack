@@ -47,6 +47,13 @@ def rows_of_sr_drawing(rows):
              'desc': r.get('description') or '', 'mat': r.get('material') or ''} for r in rows]
 
 
+def no_description(records, drawing):
+    """The rows whose part has no description in Fusion, with what DESCRIPTION shows instead: [(part number, shown)]. The
+    file name, the part number and the description are three separate properties (Daniel 2026-12-24)."""
+    blank = {(r.get('fusion_name') or r.get('name') or '').strip() for r in records if not (r.get('description') or '').strip()}
+    return [(r['pn'] or r['mfr'] or 'no part number', r['desc']) for r in drawing if r['name'] in blank]
+
+
 def run(_context):
     import adsk.core
     import adsk.fusion
@@ -72,8 +79,11 @@ def run(_context):
     flow.write_work(work, {'records': records, 'checks': [], 'step': None, 'bom_json': None, 'f3d': None})
     drawing = rows_of_sr_drawing(generate_sheet.model_bom_rows(work))
     lines = compare(rows_of_sr_bom(styles['parts']), drawing)
+    blank = no_description(records, drawing)
+    lines += ['no description in Fusion: %s shows "%s"' % row for row in blank]
     counts = {style: len(rows) for style, rows in styles.items()}
-    head = '%s: SR BOM rows %s; SR Drawing rows %d; differences %d' % (name, counts, len(drawing), len(lines))
+    head = ('%s: SR BOM rows %s; SR Drawing rows %d; differences %d; no description %d'
+            % (name, counts, len(drawing), len(lines) - len(blank), len(blank)))
     with open(os.path.join(out, name + '.compare.json'), 'w', encoding='utf-8') as f:
         json.dump({'sr_bom': styles, 'sr_drawing': drawing, 'tree': tree, 'records': records, 'differences': lines}, f,
                   indent=1, default=str)
