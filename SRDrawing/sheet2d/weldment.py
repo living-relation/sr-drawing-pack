@@ -20,12 +20,7 @@ from .units import degrees_text, shown_units
 
 KEY = 'weldment'
 IN = 25.4
-MATERIALS = {
-    'steel': ('Steel', '135', 'ISO 5817-C'),
-    'stainless': ('Stainless steel', '141', 'ISO 5817-C'),
-    'aluminum': ('Aluminum', '141', 'ISO 10042-C'),
-}
-PROCESSES = {'135': 'MAG', '141': 'TIG'}
+PROCESSES = {'135': 'MAG', '141': 'TIG'}         # ISO 4063
 KINDS = {'fillet': 'Fillet', 'square': 'Square butt', 'V': 'V butt', 'bevel': 'Bevel butt'}
 SIDES = {'arrow': 'Arrow side', 'other': 'Other side', 'both': 'Both sides'}
 LETTERS = ('z', 'a', 's')
@@ -43,22 +38,15 @@ def data_of(props):
     return d if isinstance(d, dict) else None
 
 
-def _material(d):
-    return MATERIALS.get(d.get('material') or 'steel', MATERIALS['steel'])
+def process_of(el, props):
+    """A weld's ISO 4063 process number, its own or the whole weldment's, or '' when the engineer gave none (rule 89)."""
+    return el.get('process') or (data_of(props) or {}).get('process') or ''
 
 
 def row_material(row):
     """A piece's material. Welded pieces are often the same material as the whole design, which Fusion cannot tell from
     a material nobody chose, so the BOM leaves it blank; the cut list prints it and `warnings` asks for a look."""
     return str(row.get('mat') or row.get('mat_default') or '').strip()
-
-
-def guess_material(rows):
-    """The weld material the BOM's materials mean, or 'steel'."""
-    text = ' '.join(row_material(r) for r in rows or []).lower()
-    if 'stainless' in text or '304' in text or '316' in text:
-        return 'stainless'
-    return 'aluminum' if 'alum' in text or '6061' in text or '5052' in text else 'steel'
 
 
 # ---------------------------------------------------------------- what the engineer sets
@@ -75,16 +63,24 @@ def mark(doc, on, cuts=None):
         return
     if not doc.bom:
         raise ValueError('a weldment is an assembly: this drawing has no BOM')
-    d = dict(data_of(doc.properties) or {'material': guess_material(doc.bom), 'notes': {}})
+    d = dict(data_of(doc.properties) or {'notes': {}})
     if cuts is not None:
         d['cuts'] = cuts
     doc.properties[KEY] = d
 
 
-def set_material(doc, key):
-    if key not in MATERIALS:
-        raise ValueError('weld material is one of: %s' % ', '.join(MATERIALS))
-    doc.properties[KEY] = dict(_need(doc), material=key)
+def set_process(doc, text):
+    """The ISO 4063 process number of every weld with none of its own ('' takes it back)."""
+    doc.properties[KEY] = dict(_need(doc), process=_process(text))
+
+
+def set_quality(doc, text):
+    """The weld quality as the engineer words it, such as ISO 5817-C ('' takes it back)."""
+    doc.properties[KEY] = dict(_need(doc), quality=' '.join(str(text or '').upper().split())[:40])
+
+
+def _process(text):
+    return ''.join(c for c in str(text or '') if c.isdigit())[:3]
 
 
 def _need(doc):
@@ -138,15 +134,17 @@ def table(props):
 
 # ---------------------------------------------------------------- tolerance block, material, notes
 def _generated(props):
-    _label, process, quality = _material(data_of(props))
+    d = data_of(props)
+    known = PROCESSES.get(d.get('process'))
+    said = ' PROCESS NUMBERS PER ISO 4063%s.' % (' (%s = %s)' % (d['process'], known) if known else '') if d.get('process') else ''
+    said += ' WELD QUALITY %s.' % d['quality'] if d.get('quality') else ''
     return [
         ('system', 'WELD SYMBOLS PER ISO 2553:2019, SYSTEM B: SYMBOL BELOW THE REFERENCE LINE = ARROW SIDE, ABOVE = OTHER '
                    'SIDE.'),
-        ('sizes', 'FILLET SIZES z ARE LEG LENGTH%s. PROCESS NUMBERS PER ISO 4063 (%s = %s). WELD QUALITY %s.' % (
-            '' if units_key(props.get('units') or 'mm') == 'in' else ', a THROAT', process, PROCESSES[process], quality)),
-        ('tol', 'GENERAL TOLERANCES FOR THE WELDED ASSEMBLY: SEE TOLERANCE BLOCK. EACH ITEM HAS ITS OWN PIECE DRAWING.'),
+        ('sizes', 'FILLET SIZES z ARE LEG LENGTH%s.%s' % (
+            '' if units_key(props.get('units') or 'mm') == 'in' else ', a THROAT', said)),
+        ('tol', 'GENERAL TOLERANCES FOR THE WELDED ASSEMBLY: SEE TOLERANCE BLOCK.'),
         ('cut', 'CUT LIST: LENGTH = LONG POINT TO LONG POINT. ANGLE = CUT ANGLE FROM SQUARE (0° = SQUARE).'),
-        ('bolted', 'PARTS BOLTED ON AFTER WELDING ARE SHOWN ON THE PARENT ASSEMBLY DRAWING, NOT HERE.'),
     ]
 
 
@@ -346,8 +344,7 @@ def clean_symbol(args, props):
         if f in args:
             out[f] = bool(args[f])
     if 'process' in args:
-        p = ''.join(c for c in str(args['process'] or '') if c.isdigit())[:3]
-        out['process'] = p or None
+        out['process'] = _process(args['process']) or None
     return out
 
 
@@ -367,9 +364,7 @@ def texts(el, props):
         length = '%d x %s' % (el['count'], length)
         if el.get('gap'):
             length += ' (%s)' % num(el['gap'], long)
-    tail = el.get('process') or _material(data_of(props) or {})[1]
-    if (el.get('places') or 0) > 1:
-        tail += ' %d PL' % el['places']
+    tail = ' '.join(x for x in (process_of(el, props), '%d PL' % el['places'] if (el.get('places') or 0) > 1 else '') if x)
     number = (props.get(NUMBERS) or {}).get(el.get('id'))
     return a, b, length, number or tail
 
@@ -391,7 +386,7 @@ def box(el, props):
     """(x0, y0, x1, y1) of the symbol without its leader."""
     direction, _xm, xe, (_a, _b, _l, tail) = _frame(el, props)
     x, y = float(el['x']), float(el['y'])
-    far = xe + direction * (3.2 + text_width_mm(tail, 2.2))
+    far = xe + (direction * (3.2 + text_width_mm(tail, 2.2)) if tail else 0.0)
     return (min(x, far) - 1.4, y - SYM - 1.6, max(x, far) + 1.4, y + (5.4 if el.get('field') else SYM + 1.6))
 
 
@@ -496,7 +491,7 @@ def weld_rows(doc):
                  if on]
         at[n] = len(rows)
         rows.append([n, ', '.join([kind] + marks), SIDES[side].upper(), size or '-', length or 'FULL',
-                     max(1, int(el.get('places') or 1)), el.get('process') or _material(data_of(plain) or {})[1],
+                     max(1, int(el.get('places') or 1)), process_of(el, plain) or '-',
                      _deg(el['angle']) if el.get('angle') else '-',
                      num(el['root_gap'], plain.get('units') or 'mm') if el.get('root_gap') else '-'])
     return [[str(c) for c in row] for row in rows]
@@ -542,7 +537,9 @@ def set_table(doc, on, add_sheet):
 
 
 def draw_key(sh, el, props):
-    """The weld symbol key (rule 94): arrow side, other side, intermittent. (x, y) is its top left corner."""
+    """The weld symbol key (rule 94): arrow side, other side, intermittent. (x, y) is its top left corner. It names
+    no process."""
+    props = {'units': props.get('units')}
     x, y = float(el['x']), float(el['y'])
     inch = units_key(props.get('units') or 'mm') == 'in'
     size, run, gap = (0.125 * IN, IN, 2 * IN) if inch else (3.0, 25.0, 50.0)
@@ -617,10 +614,10 @@ def summary(doc):
         c = cut_row(doc.properties, r)
         rows.append({'key': r.get('key'), 'item': r.get('item'), 'desc': r.get('desc') or '', 'stock': c['stock'],
                      'length': shown(c['length']), 'a1': c['a1'], 'a2': c['a2']})
-    return {'on': True, 'material': d.get('material') or 'steel', 'materials': [[k, v[0]] for k, v in MATERIALS.items()],
+    return {'on': True, 'process': d.get('process') or '', 'quality': d.get('quality') or '',
             'rows': rows, 'notes': note_rows(doc.properties), 'units': 'in' if inch else 'mm',
             'weld_table': bool(d.get('weld_table')),
-            'process': _material(d)[1], 'kinds': [list(i) for i in KINDS.items()], 'sides': [list(i) for i in SIDES.items()],
+            'kinds': [list(i) for i in KINDS.items()], 'sides': [list(i) for i in SIDES.items()],
             'letters': ['z', 's'] if inch else list(LETTERS)}
 
 

@@ -650,7 +650,8 @@
         <label class="row" title="Turns the BOM into a cut list read from the model and adds the weld tolerance box, the weld notes and the weld symbol key"><span>Welded assembly</span><input id="wm-on" type="checkbox"></label>
         <p id="wm-why" class="muted" hidden></p>
         <div id="wm-set" hidden>
-          <label class="row" title="Sets the weld process and weld quality in the notes"><span>Weld material</span><select id="wm-material"></select></label>
+          <label class="row" title="ISO 4063 process number: 135 MAG, 141 TIG. Prints only when typed here"><span>Weld process</span><input id="wm-process" class="short" type="text" maxlength="3" inputmode="numeric"></label>
+          <label class="row" title="Such as ISO 5817-C. Prints only when typed here"><span>Weld quality</span><input id="wm-quality" type="text" maxlength="40"></label>
           <label class="row" title="Numbers each weld (W1, W2) in its symbol and lists the welds in a table; equal welds share a row"><span>Weld table</span><input id="wm-table" type="checkbox"></label>
           <details id="wm-notes-box">
             <summary title="Type over any note. Clear one to drop it">Weld notes</summary>
@@ -661,6 +662,7 @@
       <details class="sec" id="sheet-metal" hidden open>
         <summary>Sheet metal</summary>
         <div id="sm-answers"></div>
+        <label id="sm-grain-row" class="row" title="Draws an arrow for the rolling direction on the flat pattern sheet. Set it only when the part needs one"><span>Grain direction</span><select id="sm-grain"></select></label>
         <ul id="sm-problems" class="bad-list"></ul>
         <ul id="sm-accepted"></ul>
         <div class="actions"><button id="sm-ask" type="button" class="primary" hidden>Answer the open question</button></div>
