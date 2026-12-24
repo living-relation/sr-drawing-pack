@@ -110,8 +110,8 @@ def model_features(step, sha=None):
     'tilted': how many holes run along no X, Y or Z axis, 'tilted_radii': [[radius, inside, count]] of the rounded corners
     that do (`holes.tilted_radii`)} for a STEP (model mm). Each hole: axis ('X'|'Y'|'Z' or None), dir, center (entry centre), dia, through, depth (None when through), steps (`holes.steps`: each
     counterbore and countersink with the end of dir it is cut from), rmax (outer radius at the entry), thread {major, pitch,
-    length, through} or None. A hole along no axis also has rims and square, and nodepth when its depth differs round the rim (`holes.analyze`). 'unread': [[axis, what, why, count]], what was found in a hole and no callout gives (ADR-280)."""
-    from .holes import NOT_SQUARE, _fmt, analyze, callout, lone_cones, tilted_radii
+    length, through} or None. A hole along no axis also has rims, skew and square (`holes.analyze`). 'unread': [[axis, what, why, count]], what was found in a hole and no callout gives (ADR-280)."""
+    from .holes import _fmt, analyze, callout, lone_cones, tilted_radii
     from .xq import _hash, _solid_list, _solids, load_shape
     sha = sha or _hash(step)
     if sha in _CACHE:
@@ -130,16 +130,8 @@ def model_features(step, sha=None):
                    'steps': c['steps'], 'thread': None}
             if h['axis'] is None:
                 rec['rims'] = [e and {k: [float(v) for v in e[k]] for k in ('c', 'x', 'y')} for e in h['rims']]
-                rec['square'] = all(sq for sq, open_ in zip(h['square'], (h['open_lo'], h['open_hi'])) if open_)
+                rec['skew'], rec['square'] = h['skew'], h['square']
             missed = c['unread']
-            if h['axis'] is None and not rec['square']:     # no number that is only right on one side of the rim (ADR-286)
-                off = [s for s in c['steps'] if not h['square'][1 if s['hi'] else 0]]
-                rec['steps'] = [s for s in c['steps'] if s not in off]
-                missed = missed + [('\u2300%s %s' % (_fmt(s['dia'], 2), 'counterbore' if s['kind'] == 'cbore' else 'X %d\u00b0 countersink' % s['value']), NOT_SQUARE)
-                                   for s in off]
-                if not h['through'] and not h['square'][1 if h['open_hi'] else 0]:
-                    rec['nodepth'] = True
-                    missed.append(('depth', NOT_SQUARE))
             for i, th in enumerate(threads):
                 if th['internal'] and i not in used and _coaxial(h['base'], h['d'], th):
                     used.add(i)
@@ -147,7 +139,7 @@ def model_features(step, sha=None):
                     # the crest of Fusion's cut thread is a cylinder too, and its run-out a cone
                     rec['steps'] = [s for s in rec['steps'] if s['kind'] != 'cbore' or abs(s['dia'] - 2 * th['r1']) >= 0.1
                                     or abs(s['value'] - th['length']) >= 0.1 + th['pitch']]
-                    missed = [m for m in missed if m[0] == 'depth' or float(_numbers(m[0])[0]) > 2 * th['r1'] + 0.2]
+                    missed = [m for m in missed if float(_numbers(m[0])[0]) > 2 * th['r1'] + 0.2]
                     deep = _thread_start(h, th, rec['steps'])
                     if deep > 1.5 * th['pitch']:
                         missed = missed + [('start of the thread', 'it is %s mm below the face: check the model' % _fmt(deep, 1))]
