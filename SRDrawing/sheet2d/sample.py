@@ -44,7 +44,6 @@ def build_sample():
         ('material', 'SEE BOM'),
         ('scale', '1:2'),
         ('units', 'mm'),
-        ('date', '2026-11-19'),
         ('source', 'SR-SAMPLE-100.step'),
     )
     for field, value in fields:

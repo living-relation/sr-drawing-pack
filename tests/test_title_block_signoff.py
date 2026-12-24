@@ -27,14 +27,15 @@ def test_sheet_one_has_drawn_and_approved_by_and_a_logo_box():
 
 
 def test_sign_off_boxes_show_initials_only():
-    info = {'drawn': 'DG', 'drawn_date': '2026-12-06', 'approved': 'RB', 'approved_date': '2026-12-08'}
+    info = {'drawn': 'DG', 'approved': 'RB', 'approved_date': '2026-12-08'}
     assert field_text('drawn', info) == 'DG'
     assert field_text('approved', info) == 'RB'
     assert field_text('approved', {'approved_date': '2026-12-08'}) == ''
     assert field_text('drawn', {'drawn': 'DG'}) == 'DG'
 
 
-def test_the_date_box_shows_the_drawn_date_and_drawn_by_only_initials():
+def test_the_date_box_shows_the_approval_date_and_never_the_drawn_date():
+    """Daniel 2026-12-24: "There is no date for drawn by we don't need it." (ADR-306)"""
     from sheet2d.canvas import Sheet
     from sheet2d.formats import draw_template
     info = {'drawn': 'DG', 'drawn_date': '2026-12-22', 'approved': 'RB', 'approved_date': '2026-12-23'}
@@ -42,7 +43,8 @@ def test_the_date_box_shows_the_drawn_date_and_drawn_by_only_initials():
     sheet = Sheet()
     sheet.txt = lambda x, y, text, **kw: texts.append(text)
     draw_template(sheet, default_template('B'), info, 1, 1)
-    assert 'DG' in texts and 'RB' in texts and texts.count('2026-12-22') == 1 and not any('2026-12-23' in t for t in texts)
+    assert 'DG' in texts and 'RB' in texts and texts.count('2026-12-23') == 1 and not any('2026-12-22' in t for t in texts)
+    assert field_text('date', {'drawn': 'DG', 'drawn_date': '2026-12-22', 'date': '2026-12-22'}) == ''      # an older drawing's
 
 
 def test_the_logo_fits_the_logo_box_and_keeps_its_shape():
@@ -65,11 +67,11 @@ def test_the_company_format_is_used_when_the_drawing_has_none(tmp_path, monkeypa
     assert template_for(None, 'B', continuation=True)['kind'] == 'continuation'
 
 
-def test_drawn_date_comes_from_rev_a():
+def test_drawn_by_comes_from_rev_a_and_date_waits_for_approval():
     doc = DrawingDocument.from_dict(execute(None, 'add_sheet', {'id': 's1', 'size': 'B'})['document'])
     doc.revlog = [{'rev': 'A', 'desc': 'RELEASED', 'by': 'DG', 'date': '2026-12-06'}]
     info = resolved_title(doc, doc.sheets[0], 1, 1)
-    assert info['drawn'] == 'DG' and info['drawn_date'] == '2026-12-06'
+    assert info['drawn'] == 'DG' and field_text('date', info) == ''
 
 
 def test_approved_by_takes_initials_only():

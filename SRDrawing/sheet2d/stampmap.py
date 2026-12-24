@@ -1,6 +1,6 @@
-"""Where the vault writes the three release fields into the PDF (ADR-126, IAP V4a).
+"""Where the vault writes the release fields into the PDF at approval (ADR-126, ADR-306, IAP V4a).
 
-At release sparkCAD stamps the rev letter, the approver's initials and the approval date into the title block of the
+At approval sparkCAD stamps the rev letter, the approver's initials and the approval date into the title block of the
 PDF the engine made at Save to vault. It cannot find those boxes by looking at the PDF, so the engine says where they
 are: one `stamp_map` per saved drawing, in the hand-over record (schema stays v2, extra key only).
 
@@ -9,6 +9,9 @@ Units are PDF points, origin at the bottom left of the page, the same space the 
 
     "rev":      the REV box on that sheet (sheet 1 and the continuation sheets have one);
     "approved": the APPROVED BY box (sheet 1 only; it holds the initials only, as `field_text` does, ADR-289).
+    "date":     the DATE box right of it (sheet 1 only): the approval date, yyyy-mm-dd ("format"). A map without this
+                key comes from an older SR Drawing, whose PDF prints the day it was drawn there (ADR-306).
+    "drawn":    the DRAWN BY box, never stamped: SR Drawing fills it. "blank" true means the initials are missing.
     "revdate":  the DATE cell of the newest rev-log row (sheet 1 only, ADR-148): New Rev's date is a draft date, so
                 the vault PDF leaves it blank and sparkCAD stamps the approval date there, as dd/mm/yy
                 ("format"). Absent when the drawing has no rev log rows.
@@ -27,8 +30,8 @@ from .model import resolved_title, size_of
 from .pdf import MM, font_pt
 
 VERSION = 1
-FIELDS = ('rev', 'approved')
-BOLD = {'rev': True, 'approved': False}
+FIELDS = ('rev', 'approved', 'date', 'drawn')
+BOLD = ('rev',)
 PREFERRED_MM = 3.2          # formats.draw_template: the size for every box but the title
 FLOOR_MM = 0.6              # formats.value_place
 
@@ -64,10 +67,12 @@ def stamp_map(doc):
             field = box.get('field')
             if field not in FIELDS or field in fields:
                 continue
-            place = _place(box, BOLD[field])
+            place = _place(box, field in BOLD)
             if place is None:
                 continue
             place['blank'] = not field_text(field, info, index, n, box.get('text') or '').strip()
+            if field == 'date':
+                place['format'] = 'yyyy-mm-dd'
             fields[field] = place
         if index == 1:
             rd = _revdate(doc, spec)
