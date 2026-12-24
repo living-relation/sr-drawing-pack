@@ -73,16 +73,24 @@ def _round_faces(solid, tilted=False):
         if (name is None) != tilted:
             continue
         d = AXES[name] if name else (ax.Direction().X(), ax.Direction().Y(), ax.Direction().Z())
+        if name is None and next(c for c in d if abs(c) > 1e-3) < 0:
+            d = tuple(-c for c in d)            # both ends of one hole along the same way
         base = tuple(loc[i] - _dot(loc, d) * d[i] for i in range(3))
         u0, u1, v0, v1 = BRepTools.UVBounds_s(face)
         if half is not None:        # its place along the axis and its radius, at the low and the high end
             sa = geom.SemiAngle()
             way = 1.0 if _dot((ax.Direction().X(), ax.Direction().Y(), ax.Direction().Z()), d) > 0 else -1.0
             ends = sorted((_dot(loc, d) + way * v * math.cos(sa), abs(r + v * math.sin(sa))) for v in (v0, v1))
-        box = Bnd_Box()
-        BRepBndLib.AddOptimal_s(face, box, False, False)
-        p0, p1 = box.CornerMin(), box.CornerMax()
-        t0, t1 = sorted((_dot((p0.X(), p0.Y(), p0.Z()), d), _dot((p1.X(), p1.Y(), p1.Z()), d)))
+        if name:
+            box = Bnd_Box()
+            BRepBndLib.AddOptimal_s(face, box, False, False)
+            p0, p1 = box.CornerMin(), box.CornerMax()
+            t0, t1 = sorted((_dot((p0.X(), p0.Y(), p0.Z()), d), _dot((p1.X(), p1.Y(), p1.Z()), d)))
+        elif half is None:      # a box of a slanted face says nothing about its length
+            way = _dot((ax.Direction().X(), ax.Direction().Y(), ax.Direction().Z()), d)
+            t0, t1 = sorted(_dot(loc, d) + way * v for v in (v0, v1))
+        else:
+            t0, t1 = ends[0][0], ends[1][0]
         pnt, vec = gp_Pnt(), gp_Vec()
         BRepGProp_Face(face).Normal((u0 + u1) / 2.0, (v0 + v1) / 2.0, pnt, vec)
         p = (pnt.X(), pnt.Y(), pnt.Z())
@@ -90,7 +98,38 @@ def _round_faces(solid, tilted=False):
         radial = tuple(rel[i] - _dot(rel, d) * d[i] for i in range(3))
         concave = _dot((vec.X(), vec.Y(), vec.Z()), radial) < 0
         out.append({'kind': 'cyl' if half is None else 'cone', 'r': r, 'axis': name, 'd': d, 'base': base,
-                    't0': t0, 't1': t1, 'span': u1 - u0, 'half': half, 'ends': ends, 'concave': concave})
+                    't0': t0, 't1': t1, 'span': u1 - u0, 'half': half, 'ends': ends, 'concave': concave,
+                    'rims': [] if name else _rims_of(face, d)})
+    return out
+
+
+def _rims_of(face, d):
+    """[{'t', 'c', 'x', 'y', 'square'}]: the round edges of a face of a slanted hole: where along d the middle is, the middle
+    and the two half axes in model space, and whether the edge is a circle square to d. An edge of any other shape is left out."""
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from OCP.GeomAbs import GeomAbs_Circle, GeomAbs_Ellipse
+    from OCP.TopAbs import TopAbs_EDGE
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+    from .xq import _cast
+    to_edge, out = _cast(TopoDS, 'Edge'), []
+    edges = TopExp_Explorer(face, TopAbs_EDGE)
+    while edges.More():
+        edge = to_edge(edges.Current())
+        edges.Next()
+        if BRep_Tool.Degenerated_s(edge):       # the tip of a drill point
+            continue
+        curve = BRepAdaptor_Curve(edge)
+        kind = curve.GetType()
+        if kind not in (GeomAbs_Circle, GeomAbs_Ellipse):
+            continue
+        g = curve.Circle() if kind == GeomAbs_Circle else curve.Ellipse()
+        a, b = (g.Radius(), g.Radius()) if kind == GeomAbs_Circle else (g.MajorRadius(), g.MinorRadius())
+        at, x, y, n = g.Location(), g.XAxis().Direction(), g.YAxis().Direction(), g.Axis().Direction()
+        c = (at.X(), at.Y(), at.Z())
+        out.append({'t': _dot(c, d), 'c': c, 'x': (a * x.X(), a * x.Y(), a * x.Z()), 'y': (b * y.X(), b * y.Y(), b * y.Z()),
+                    'square': kind == GeomAbs_Circle and abs(_dot((n.X(), n.Y(), n.Z()), d)) > 1 - 1e-6})
     return out
 
 
@@ -108,13 +147,13 @@ def _sinks(cones):
     return out
 
 
-def lone_cones(solid):
+def lone_cones(solid, tilted=False):
     """[(axis, sink)]: full round cones that face inward with no straight bore on their axis (a countersink through the whole
     sheet, a spot-drilled point): `analyze` finds no hole there."""
     groups = []
-    for f in _round_faces(solid):
+    for f in _round_faces(solid, tilted):
         if f['concave']:
-            g = next((g for g in groups if g[0]['axis'] == f['axis'] and math.dist(g[0]['base'], f['base']) < COAXIAL_MM), None)
+            g = next((g for g in groups if g[0]['axis'] == f['axis'] and _dot(g[0]['d'], f['d']) > 1 - 1e-6 and math.dist(g[0]['base'], f['base']) < COAXIAL_MM), None)
             if g is None:
                 groups.append([f])
             else:
@@ -122,13 +161,15 @@ def lone_cones(solid):
     return [(g[0]['axis'], c) for g in groups if all(f['kind'] == 'cone' for f in g) for c in _sinks(g) if c['span'] > 2 * math.pi - 0.05]
 
 
-def analyze(solid):
+def analyze(solid, tilted=False):
     """[hole dict] for one solid (handbuilt-cad `feat.analyze`): axis, d, base, segs {radius: (t0, t1)},
-    sinks (`_sinks`), lo, hi, open_lo, open_hi, through, dia."""
+    sinks (`_sinks`), lo, hi, open_lo, open_hi, through, dia. tilted: the holes along no X, Y or Z axis instead (axis None),
+    each with rims [the outermost round edge at lo, at hi] (`_rims_of`, None when it is no circle or ellipse) and skew, True
+    when a step or a blind hole is cut into a face that is not square to it: its depth and width differ round the rim."""
     groups = []
-    for face in _round_faces(solid):
+    for face in _round_faces(solid, tilted):
         for g in groups:
-            if g[0]['axis'] == face['axis'] and math.dist(g[0]['base'], face['base']) < COAXIAL_MM:
+            if g[0]['axis'] == face['axis'] and _dot(g[0]['d'], face['d']) > 1 - 1e-6 and math.dist(g[0]['base'], face['base']) < COAXIAL_MM:
                 g.append(face)
                 break
         else:
@@ -142,10 +183,10 @@ def analyze(solid):
             continue
         segs = {}
         for f in cyls:
-            k = round(f['r'], 3)
+            k = next((o for o in segs if abs(o - f['r']) < .001), f['r'])      # the model's own size: it is rounded once, when printed
             s = segs.setdefault(k, [f['t0'], f['t1'], 0.0])
             mid = (f['t0'] + f['t1']) / 2.0         # how far round it goes there: two slot ends in two walls are no hole
-            around = sum(o['span'] for o in cyls if round(o['r'], 3) == k and o['t0'] <= mid <= o['t1'])
+            around = sum(o['span'] for o in cyls if abs(o['r'] - k) < .001 and o['t0'] <= mid <= o['t1'])
             s[0], s[1], s[2] = min(s[0], f['t0']), max(s[1], f['t1']), max(s[2], around)
         if not all(v[2] > 2 * math.pi - 0.05 for v in segs.values()):
             continue  # a part-round (a slot end or a fillet), not a hole
@@ -168,25 +209,27 @@ def analyze(solid):
         h['lo'], h['hi'] = lo, hi
         h['through'] = h['open_lo'] and h['open_hi']
         h['dia'] = 2 * rmin
+        if tilted:
+            _mouths(h, inward)
         holes.append(h)
     return holes
 
 
-def tilted_holes(solid):
-    """How many holes run along no X, Y or Z axis: no flat view shows one round, so none gets a callout. Steps of one
-    hole count once; an inside corner is no hole."""
-    found = []
-    for f in _round_faces(solid, tilted=True):
-        if f['kind'] != 'cyl' or not f['concave']:
-            continue
-        for g in found:
-            off = [f['base'][i] - g['base'][i] for i in range(3)]
-            if abs(_dot(f['d'], g['d'])) > 1 - 1e-6 and math.sqrt(_dot(off, off)) < COAXIAL_MM:
-                g['span'][round(f['r'], 3)] = g['span'].get(round(f['r'], 3), 0.0) + f['span']
-                break
-        else:
-            found.append({'d': f['d'], 'base': f['base'], 'span': {round(f['r'], 3): f['span']}})
-    return sum(1 for g in found if max(g['span'].values()) > 2 * math.pi - 0.05)
+def _mouths(h, faces):
+    """Add 'rims', 'skew' and 'square' (both ends are) to a slanted hole (`analyze`). A mouth is square when a circle square to the hole lies at its very
+    end; one in a slanted or curved face reaches past its rim's middle. What a cut thread or another hole leaves inside is no mouth."""
+    edges = [e for f in faces for e in f['rims']]
+    size = lambda e: math.sqrt(_dot(e['x'], e['x']))
+    h['rims'], square = [], []
+    for end, sign in (('lo', -1.0), ('hi', 1.0)):
+        far = max((sign * e['t'] for e in edges), default=None)
+        last = [e for e in edges if sign * e['t'] > far - 0.01]
+        rim = max(last, key=size) if last and h['open_' + end] else None
+        h['rims'].append(rim)
+        square.append(bool(rim) and rim['square'] and abs(rim['t'] - h[end]) < 0.01)
+    needed = {s['hi'] for s in steps(h)[0]} | (set() if h['through'] else {h['open_hi']})
+    h['square'] = all(square)
+    h['skew'] = not all(square[1 if hi else 0] for hi in needed)
 
 
 def tilted_radii(solid):
@@ -304,7 +347,7 @@ def steps(h):
         elif any(s['hi'] == hi and depth > s['value'] - 0.05 for s in bores):
             unread.append((what, 'an undercut: the bore above it is narrower'))
         else:
-            bores.append({'kind': 'cbore', 'hi': bool(hi), 'dia': round(2 * k, 2), 'value': round(depth, 1)})
+            bores.append({'kind': 'cbore', 'hi': bool(hi), 'dia': round(2 * k, 5), 'value': round(depth, 5)})
     for c in sorted(h.get('sinks') or [], key=lambda c: max(c['r0'], c['r1'])):
         hi = c['up']
         big, small, mouth = (c['r1'], c['r0'], c['t1']) if hi else (c['r0'], c['r1'], c['t0'])
@@ -324,7 +367,7 @@ def steps(h):
         elif c['span'] < math.pi:
             unread.append((what, 'less than half of it is there'))
         else:
-            sinks.append({'kind': 'csk', 'hi': bool(hi), 'dia': round(2 * big, 1), 'value': round(angle)})
+            sinks.append({'kind': 'csk', 'hi': bool(hi), 'dia': round(2 * big, 5), 'value': round(angle)})
     return bores + sinks, unread
 
 
@@ -339,7 +382,7 @@ def callout(h):
     side turns it over (sheet2d.features). extra: the lines of `steps` as that side prints them."""
     r0 = min(h['segs'])
     t0, t1 = h['segs'][r0]
-    entry_hi = VIEWER_HI[h['axis']] if h['through'] else h['open_hi']
+    entry_hi = VIEWER_HI.get(h['axis'], True) if h['through'] else h['open_hi']
     entry = h['hi'] if entry_hi else h['lo']
     depth = abs(entry - (t0 if entry_hi else t1))
     found, unread = steps(h)
@@ -347,6 +390,6 @@ def callout(h):
              + ('' if s['hi'] == entry_hi else ' FAR SIDE') for s in sorted(found, key=lambda s: s['hi'] != entry_hi)]
     d = h['d']
     center = tuple(h['base'][i] + entry * d[i] for i in range(3))
-    return {'dia': round(2 * r0, 2), 'depth': 'THRU' if h['through'] else round(depth, 1), 'steps': found, 'unread': unread,
+    return {'dia': round(2 * r0, 5), 'depth': 'THRU' if h['through'] else round(depth, 5), 'steps': found, 'unread': unread,
             'extra': extra, 'entry_hi': entry_hi, 'center': center, 'r0': r0, 'axis': h['axis'], 'through': h['through'],
             'rmax': max([r0] + [s['dia'] / 2.0 for s in found if s['hi'] == entry_hi])}

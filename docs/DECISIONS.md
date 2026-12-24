@@ -5016,6 +5016,20 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_part_dimensions.py`, `tests/test_dimension_text.py`, `tests/test_dimension_fits.py`.
 - Reopen if: a tight hole needs its decimals without a tolerance on its callout.
 
+## ADR-282: Sheet metal prints 2 decimals in inches and 1 in mm (2026-12-24, Claude Code; the owner's pick in handbuilt-cad's project, its rules 50a and 81, template e43f2790d8b6, PR 218; changes ADR-221, ADR-273, ADR-281)
+- Context: sheet metal still printed 3 places in inches and 2 in mm, so a laser cut and bent part took a tighter tolerance row than it needs.
+- Decision:
+  - Formed views and flat pattern print 2 places in inches and 1 in mm. The rows of the block do not change; the sizes now take the `.XX` and `X.X` rows.
+  - A hole whose callout has a tolerance of its own prints one more, size and location, on the flat pattern too.
+  - The bend radius, allowance and deduction keep one more place, in the table and the note: a shop works out the blank from them. So do stock thickness questions
+    and model problems, which are compared with a limit. K stays at 2, a press-in part's hole keeps its maker's size.
+  - Two flat pattern locations that print alike are one line.
+  - Every printed size is rounded once, from the model's own value with noise under 0.00001 mm cleaned off, and a half goes up: 6.775 prints 6.78 and 12.25 prints 12.3
+    (handbuilt-cad's own choice, template a090e62fb127, PR 220). An exact half went up or down by chance, and a hole's depth was rounded to 0.1 mm before it turned to inches.
+  - A drawing last issued before ADR-273 keeps its look until it is changed. Every other one prints this the next time it is drawn.
+- Tests: `tests/test_unfold.py`, `tests/test_part_dimensions.py`, `tests/test_sheet_metal.py`.
+- Reopen if: a formed size needs more places without a tolerance of its own.
+
 ## ADR-283: Views move off a cut list that is taller than the BOM (2026-12-24, Claude Code; found in work Fusion; adds to ADR-161, ADR-221)
 - Context: marking an assembly as welded puts the cut list where the BOM was. Its stock text can take two lines, so the table grows, and the right view ran into it on screen and in the PDF.
 - Decision: when a generated view then touches the table, that sheet is laid out again, as after a new sheet size: at the same scale when it fits, else the next smaller one that does.
@@ -5023,3 +5037,29 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - The trimetric always keeps 12 mm to the side view: sharing out a sheet's free width could take that room away, down to nothing beside a tall table.
 - Tests: `tests/test_parts_list_up.py`.
 - Reopen if: a view the engineer placed by hand moves without touching the table.
+
+## ADR-284: The workstation and CAD tools keep themselves up to date here (2026-12-24, Daniel, A6a)
+- Context: both plugins got an on/off switch per repo, off until the owner chooses. Asked once for this repo, the owner picked "On for both".
+- Decision: `auto_update` is `on` for workstation-core (`repo-profile.json`) and for handbuilt-cad (`.handbuilt-cad.json`).
+  Their files in this repo, including our copy of the drawing template, are brought up to date without a question, always by pull request with every check passed.
+- Covers this repo's own files only. A PC's setup has its own switch in both plugins, off by default and asked once per PC; this answer is not a yes for it, and nothing was changed on a PC.
+  (Corrected 2026-12-24: the question had mixed the two, and both plugins now keep them apart, handbuilt-cad PR 221 and workstation PR 276.)
+- Rejected: off for one or both (the owner's pick).
+- Reopen if: the owner says "turn automatic updates off", for either one.
+
+## ADR-285: A slanted hole gets a callout in the view that shows its rim as an oval (2026-12-24, Claude Code; found on a real strut whose four countersinks were not on its drawing; changes ADR-172, adds to ADR-160, ADR-280)
+- Context: a hole along no X, Y or Z axis was only counted. No flat view looks straight into it, so its size, depth, thread, counterbore and countersink printed nowhere.
+- Decision:
+  - It is read like any other hole. On the Dimensions sheet its callout points at the oval its rim is drawn as, in the view that shows the most holes of that size, then the
+    squarest one. A step on the other face says FAR SIDE. A view needed only for that is put on the sheet.
+  - Only a rim that is drawn whole in visible lines counts. Holes no view shows that way stay in Checks, with how many.
+  - A step or a blind hole cut into a face that is not square to it gets no number: its depth and width differ round the rim. Checks asks for a note. A plain through hole there gets its callout.
+  - A tapped one takes its thread from Fusion as the others do. A click on the oval with the dimension tool makes the same callout.
+  - Where the hole sits and its angle stay with the 3D model, which the sheet says.
+  - On a sheet metal part with a flat pattern, a plain hole square through a slanted flange is sized there, where it is round, and not again on its oval (handbuilt-cad rules 21c, 81).
+  - A thread cut in the model that starts more than one and a half turns below the face, or below the counterbore or countersink there, is listed in Checks, on straight and slanted holes: its
+    callout reads as if it starts at the face. A real saddle's threads ran from 3 to 9 mm deep.
+  - Older drawings offer Update views.
+- Rejected: an extra view square to each slanted face (a big step for the layout, and the oval says which hole is meant). handbuilt-cad has no rule for slanted holes; told to its project.
+- Tests: `tests/test_slanted_holes.py`, `tests/test_hole_steps.py`, `tests/test_tapped_and_hidden.py`.
+- Reopen if: handbuilt-cad picks another way, or a shop asks for the angle in the callout.

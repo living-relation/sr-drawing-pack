@@ -110,8 +110,8 @@ def model_features(step, sha=None):
     'tilted': how many holes run along no X, Y or Z axis, 'tilted_radii': [[radius, inside, count]] of the rounded corners
     that do (`holes.tilted_radii`)} for a STEP (model mm). Each hole: axis ('X'|'Y'|'Z' or None), dir, center (entry centre), dia, through, depth (None when through), steps (`holes.steps`: each
     counterbore and countersink with the end of dir it is cut from), rmax (outer radius at the entry), thread {major, pitch,
-    length, through} or None. 'unread': [[axis, what, why, count]], what was found in a hole and no callout gives (ADR-280)."""
-    from .holes import _fmt, analyze, callout, lone_cones, tilted_holes, tilted_radii
+    length, through} or None. A hole along no axis also has rims, skew and square (`holes.analyze`). 'unread': [[axis, what, why, count]], what was found in a hole and no callout gives (ADR-280)."""
+    from .holes import _fmt, analyze, callout, lone_cones, tilted_radii
     from .xq import _hash, _solid_list, _solids, load_shape
     sha = sha or _hash(step)
     if sha in _CACHE:
@@ -122,12 +122,15 @@ def model_features(step, sha=None):
     holes, bores, unread = [], [], []
     used = set()
     for solid in solids:
-        for h in analyze(solid):
+        for h in analyze(solid) + analyze(solid, tilted=True):
             c = callout(h)
             rec = {'axis': h['axis'], 'dir': list(h['d']), 'center': [float(x) for x in c['center']],
                    'dia': float(2 * c['r0']), 'through': bool(h['through']),
                    'depth': None if h['through'] else float(c['depth']), 'rmax': float(c['rmax']),
                    'steps': c['steps'], 'thread': None}
+            if h['axis'] is None:
+                rec['rims'] = [e and {k: [float(v) for v in e[k]] for k in ('c', 'x', 'y')} for e in h['rims']]
+                rec['skew'], rec['square'] = h['skew'], h['square']
             missed = c['unread']
             for i, th in enumerate(threads):
                 if th['internal'] and i not in used and _coaxial(h['base'], h['d'], th):
@@ -137,13 +140,16 @@ def model_features(step, sha=None):
                     rec['steps'] = [s for s in rec['steps'] if s['kind'] != 'cbore' or abs(s['dia'] - 2 * th['r1']) >= 0.1
                                     or abs(s['value'] - th['length']) >= 0.1 + th['pitch']]
                     missed = [m for m in missed if float(_numbers(m[0])[0]) > 2 * th['r1'] + 0.2]
+                    deep = _thread_start(h, th, rec['steps'])
+                    if deep > 1.5 * th['pitch']:
+                        missed = missed + [('start of the thread', 'it is %s mm below the face: check the model' % _fmt(deep, 1))]
                     break
             unread += [(h['axis'], '%s in the \u2300%s hole' % (what, _fmt(2 * c['r0'], 2)), why) for what, why in missed]
             holes.append(rec)
             ends = h['segs'][min(h['segs'])]
             bores.append([[float(h['base'][k] + t * h['d'][k]) for k in range(3)] for t in ends])
         unread += [(axis, '\u2300%s X %s\u00b0 cone' % (_fmt(2 * max(c['r0'], c['r1']), 1), _fmt(c['angle'], 0)), 'it has no straight bore')
-                   for axis, c in lone_cones(solid)]
+                   for axis, c in lone_cones(solid) + lone_cones(solid, tilted=True)]
     for i, th in enumerate(threads):
         if i in used or not th['internal']:
             continue
@@ -163,10 +169,23 @@ def model_features(step, sha=None):
     except Exception:  # noqa: BLE001 - only a clue for the process note; never costs the holes
         flat = None
     out = {'holes': holes, 'bores': bores, 'threads': threads, 'flat': flat,
-           'tilted': sum(tilted_holes(solid) for solid in solids), 'tilted_radii': _joined(tilted_radii(s) for s in solids),
+           'tilted': sum(1 for h in holes if h['axis'] is None), 'tilted_radii': _joined(tilted_radii(s) for s in solids),
            'unread': [list(row) + [unread.count(row)] for row in dict.fromkeys(unread)]}
     _CACHE[sha] = out
     return out
+
+
+def _thread_start(h, th, steps):
+    """How far below the face, or the counterbore or countersink there, a cut thread starts (mm): from the nearer end of a
+    through hole, the open one of a blind hole."""
+    along = [sum((th['origin'][k] + t * th['axis'][k] - h['base'][k]) * h['d'][k] for k in range(3)) for t in (0.0, th['length'])]
+    gaps = []
+    for hi, gap in ((True, h['hi'] - max(along)), (False, min(along) - h['lo'])):
+        if h['open_hi' if hi else 'open_lo']:
+            sizes = [s['value'] if s['kind'] == 'cbore' else (s['dia'] / 2 - min(h['segs'])) / math.tan(math.radians(s['value'] / 2))
+                     for s in steps if s['hi'] == hi]
+            gaps.append(gap - max(sizes, default=0.0))
+    return min(gaps, default=0.0)
 
 
 def _thread_of(th):

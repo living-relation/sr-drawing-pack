@@ -32,7 +32,7 @@ import math
 from . import gauges as G
 from . import pressin as P
 from .features import num
-from .units import shown_units
+from .units import shown_units, tight
 
 KEY = 'sheet_metal'
 NONSTANDARD = 'nonstandard'
@@ -180,6 +180,7 @@ def _nearest_material(facts):
 
 
 def _gauge_question(material, t_mm, hits, row, units, bar=None):
+    units = tight(units)        # a gauge is told apart by its third decimal
     t = num(t_mm, units)
     if hits:
         return {'key': 'gauge', 'answer': row['name'] if row else None, 'suggest': hits[0]['name'],
@@ -488,13 +489,14 @@ def bend_radii(props):
 
 
 def bend_note(st):
+    u = tight(st['units'])      # one place more than a size: the shop works the blank out from it (rules 50a, 83)
     angs = sorted({round(b['angle'], 1) for b in st['bends']})
     if mixed_radii(st):
-        r = 'INSIDE RADII %s PER MODEL.' % ', '.join('R' + num(x, st['units']) for x in mixed_radii(st))
-    elif len({num(bend_radius(st, b), st['units']) for b in st['bends']}) > 1:
+        r = 'INSIDE RADII %s PER MODEL.' % ', '.join('R' + num(x, u) for x in mixed_radii(st))
+    elif len({num(bend_radius(st, b), u) for b in st['bends']}) > 1:
         r = 'INSIDE RADII PER BEND TABLE.'
     else:
-        r = 'R%s INSIDE UNLESS NOTED.' % num(bend_radius(st, st['bends'][0]) if st['bends'] else st['radius'], st['units'])
+        r = 'R%s INSIDE UNLESS NOTED.' % num(bend_radius(st, st['bends'][0]) if st['bends'] else st['radius'], u)
     if len(angs) == 1:
         return 'ALL BENDS %g\u00b0, %s' % (angs[0], r)
     return 'BEND ANGLES PER BEND TABLE. ALL BENDS %s' % r
@@ -926,7 +928,7 @@ def _relief_problems(poly, b, d, n, ba, t, r):
 
 def problem_text(p, units, accepted=False):
     """One printed line: what, the model's value and the limit. An accepted one never tells the shop to change the part."""
-    text = p['what'].upper()
+    units, text = tight(units), p['what'].upper()       # compared with a limit
     if p.get('past'):
         if p.get('value') is not None:
             r = p['reach']
@@ -948,7 +950,7 @@ def differences(st):
     own = st['unfolded'].get('flat')
     if not own or st['from_model'] or not st['blank']:
         return []
-    u, mine, (bends, blank) = st['units'], st['blank'], placed_flat(own)
+    u, mine, (bends, blank) = tight(st['units']), st['blank'], placed_flat(own)
     out = []
     if max(abs(mine['w'] - blank['w']), abs(mine['h'] - blank['h'])) > .1:
         out.append('its blank is %s x %s, the model gives %s x %s' % tuple(num(v, u) for v in (mine['w'], mine['h'], blank['w'], blank['h'])))

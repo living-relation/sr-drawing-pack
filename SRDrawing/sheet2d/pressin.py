@@ -10,7 +10,7 @@ Plain Python: no Fusion, no OCP.
 import json
 import os
 
-from .units import from_mm, units_of
+from .units import from_mm, places_text, units_of
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pressin.json')
 SLOP = .0005 * 25.4         # rounding allowed on a size or distance held to the maker's limit
@@ -111,7 +111,7 @@ def too_hard(st):
 def _size(mm, units):
     """A size as the maker prints it: up to 4 places in inches (.1875, .213), up to 2 in mm."""
     if units_of(units) == 'in':
-        s = ('%.4f' % from_mm(mm, 'in')).lstrip('0')
+        s = places_text(from_mm(mm, 'in'), 4).lstrip('0')
         return s[:-1] if s.endswith('0') else s
     from .features import num
     return num(mm, 'mm')

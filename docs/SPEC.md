@@ -110,6 +110,7 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
   callouts, hole tables, slots, bosses and corner radii, all from the model.
 - In the editor a dimension there can be renamed or hidden. A hole that opens only at the bottom, back or left brings that view
   onto the sheet (ADR-244), or onto a second one when the first gets too small to read (ADR-251); a hole no view shows is flagged.
+- A slanted hole is called out on the oval its rim is drawn as; its place and angle stay with the 3D model (ADR-285).
 
 ### Weldments (ADR-161)
 
@@ -129,7 +130,7 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
   Press-in parts are picked per hole size from SR Fastener's PEM numbers; their maker's limits cannot be accepted by name (ADR-266).
   Their NEAR or FAR follows when the flat pattern shows the other face, or is asked again (ADR-270). A new pick starts at Not answered (ADR-272).
 - No flat pattern in Fusion: the blank is worked out from the bent model, or the drawing says why it cannot be. With one, the two are compared (ADR-268).
-  The sheet names each bend location, says when 0,0 is off the metal and which side it shows, and prints every metric size to 2 places (ADR-273).
+  The sheet names each bend location, says when 0,0 is off the metal and which side it shows, and prints sizes as other drawings do, the bend table one place finer (ADR-273, ADR-282).
   When nobody can tell the side, the editor asks; until it is stated, bend directions and press-in sides print a dash (ADR-274).
 
 ### BOM

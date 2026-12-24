@@ -212,7 +212,7 @@ def build_drawing(out_dir, wait=None):
         # dimensions before balloons: a dimension has two places, a balloon many, so balloons move round them. A part's
         # Dimensions sheet comes first: an overall size its ordinates give is not repeated on sheet 1 (ADR-221).
         if part:
-            doc = place_part_dimensions(doc, step)
+            doc = place_part_dimensions(doc, step, bool(occurrences.get('sheet_metal')))
         doc = place_overall_dims(doc, part)
     if rows and not part:
         tips = balloon_tips(doc, step) if step else {}
@@ -231,6 +231,8 @@ def build_drawing(out_dir, wait=None):
     doc = sign_drawn(doc)
     if part and occurrences.get('sheet_metal'):
         doc = place_sheet_metal(doc, occurrences['sheet_metal'], step)
+        if step and not any(sh['id'] == 'flat' for sh in doc['sheets']):
+            doc = place_part_dimensions(doc, step)      # no flat pattern to size the holes of a slanted flange
     if occurrences.get('tapped_error'):
         note_problem(out_dir, 'The threads of tapped holes could not be read from Fusion (%s): check every hole callout.'
                      % occurrences['tapped_error'])
@@ -324,10 +326,11 @@ def place_overall_dims(doc, part):
     return doc
 
 
-def place_part_dimensions(doc, step):
-    """The DIMENSIONS sheet of a part: named ordinates, hole callouts and tables, slots and radii (ADR-160)."""
+def place_part_dimensions(doc, step, flat=False):
+    """The DIMENSIONS sheet of a part: named ordinates, hole callouts and tables, slots and radii (ADR-160).
+    flat: a flat pattern sheet follows (`place_sheet_metal`)."""
     try:
-        return execute(doc, 'part_dimensions', {'step': step, 'overall': True})['document']
+        return execute(doc, 'part_dimensions', {'step': step, 'overall': True, 'flat': flat})['document']
     except ImportError:     # no hole finder without OCP: the drawing keeps its views and overall dimensions
         return doc
 

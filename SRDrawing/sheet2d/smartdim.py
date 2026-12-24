@@ -23,7 +23,7 @@ alternate unit. `smart_preview` draws what a click would place, changing nothing
 import math
 
 from . import anchors as A
-from .features import chamfer, default_tol, holes_in_view, is_fillet, match_hole
+from .features import chamfer, default_tol, is_fillet, match_hole, view_holes
 from .model import alloc_id, find_element, sheet_by_id
 
 PICK_MM = 2.0      # how far from a line (paper mm) a click still picks it
@@ -103,8 +103,7 @@ def _recognise(doc, place, hit, feats=None):
     kind = hit['kind']
     if kind in ('circle', 'ellipse'):
         basis = A.view_basis(place)
-        rec, count = match_hole(holes_in_view(feats, basis), hit['u'], hit['v'], hit['r']) \
-            if kind == 'circle' else (None, 0)
+        rec, count = match_hole(view_holes(feats, basis, place['geom']), hit['u'], hit['v'], hit['r'])
         if rec is not None:
             return 'hole', (rec, count)
         return 'diameter', None

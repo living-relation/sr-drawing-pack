@@ -83,7 +83,7 @@ def test_a_slanted_bend_line_is_placed_by_both_ends_but_not_on_an_older_drawing(
     from sheet2d.features import num
     doc = DrawingDocument.from_dict(_drawing(tmp_path, B.tray()))
     b, = [b for b in SM.state(doc.properties)['bends'] if b['skew']]
-    ends = {'%.2f %s %s' % (v, b['id'], e) for p, e in ((b['p0'], 'LEFT'), (b['p1'], 'RIGHT')) for v in p}
+    ends = {'%.1f %s %s' % (round(v, 9), b['id'], e) for p, e in ((b['p0'], 'LEFT'), (b['p1'], 'RIGHT')) for v in p}
     before = {num(v, 'mm') for p in (b['p0'], b['p1']) for v in p}
 
     def printed():
@@ -143,9 +143,9 @@ def test_a_slanted_flange_says_where_zero_is_and_names_every_bend_location(tmp_p
     """handbuilt-cad DRAWING-RULES 50a, 81, 83 (template 2213469b104b, ADR-273); the same numbers as its own test."""
     doc = _drawing(tmp_path, B.tray())
     text = _flat_sheet(doc)
-    for want in ('0,0 (OFF PART)', 'TO ZERO ON METAL USE THE CORNER AT X 22.08, Y 0.00.', '20.04 B1', '27.04 B2', '113.05 B3 LEFT',
-                 '143.05 B3 RIGHT', '110.05 B3 LEFT', '80.05 B3 RIGHT', 'B3 LINE RUNS (45\u00b0) FROM HORIZONTAL; ITS END LOCATIONS GOVERN.',
-                 '3X \u23006.00 THRU', 'R2.00'):
+    for want in ('0,0 (OFF PART)', 'TO ZERO ON METAL USE THE CORNER AT X 22.1, Y 0.0.', '20.0 B1', '27.0 B2', '113.0 B3 LEFT',
+                 '143.0 B3 RIGHT', '110.0 B3 LEFT', '80.0 B3 RIGHT', 'B3 LINE RUNS (45\u00b0) FROM HORIZONTAL; ITS END LOCATIONS GOVERN.',
+                 '3X \u23006.0 THRU', 'R2.00', '4.08', '2.92'):
         assert want in text, want
     plain = _flat_sheet(_drawing(tmp_path, B.strip([30, 90, 60, 90, 30])))
     assert '0,0' in plain and not any(w in plain for w in ('OFF PART', 'ZERO ON METAL', 'FROM HORIZONTAL'))
@@ -216,26 +216,27 @@ def test_a_bend_with_no_direction_prints_none(tmp_path):
     assert direction_lines(st) == ['UP = TOWARD VIEWER.', '- = NOT CONFIRMED. BEND AS SHOWN ON SHEET 1.']
 
 
-def test_only_metric_sheet_metal_keeps_its_zeros():
+def test_sheet_metal_prints_the_places_of_the_other_drawings():
     from sheet2d.features import num
     from sheet2d.units import primary_decimals, shown_units
     metal, before = ({'units': 'mm', 'sheet_metal': d} for d in ({'bend_names': True}, {}))
-    assert [num(17.0, shown_units(p)) for p in (metal, before, {'units': 'mm'})] == ['17.00', '17.0', '17.0']
-    assert primary_decimals(17.0, shown_units(metal)) == 2 and primary_decimals(17.0, shown_units(before)) == 1
-    assert num(25.4, shown_units({'units': 'in', 'sheet_metal': {'bend_names': True}})) == '1.000'
+    assert [num(17.0, shown_units(p)) for p in (metal, before, {'units': 'mm'})] == ['17.0', '17.0', '17.0']
+    assert [num(31.39, shown_units(p)) for p in (metal, before)] == ['31.4', '31.39']         # as issued, till it is changed
+    assert primary_decimals(31.39, shown_units(metal)) == 1 and primary_decimals(31.39, shown_units(before)) == 2
+    assert [num(25.4, shown_units({'units': 'in', 'sheet_metal': d})) for d in ({'bend_names': True}, {})] == ['1.00', '1.000']
 
 
-def test_a_size_added_by_hand_keeps_its_zeros_on_metric_sheet_metal():
-    """Sixth look in work Fusion, 2026-12-24: Smart dimension printed 75.0 and R3.0 beside the drawing's own 75.00 (ADR-273)."""
+def test_a_size_added_by_hand_prints_as_the_drawings_own_on_metric_sheet_metal():
+    """Sixth look in work Fusion, 2026-12-24: Smart dimension printed 75.0 and R3.0 beside the drawing's own 75.00 (ADR-273); now 1 place on both (ADR-282)."""
     from sheet2d.render import value_text
     doc = execute(None, 'add_sheet', {'id': 's1'})['document']
     doc['sheets'][0]['scale'] = '1:1'
     drawing = DrawingDocument.from_dict(doc)
-    el = {'type': 'dim', 'x1': 0, 'y1': 0, 'x2': 75, 'y2': 0}
-    for metal, says in (({'bend_names': True}, '75.00'), ({}, '75.0')):
+    el = {'type': 'dim', 'x1': 0, 'y1': 0, 'x2': 75.04, 'y2': 0}
+    for metal, says in (({'bend_names': True}, '75.0'), ({}, '75.04')):
         drawing.properties.update(units='mm', sheet_metal=metal)
         assert value_text(drawing, drawing.sheets[0], el) == says
-        assert value_text(drawing, drawing.sheets[0], dict(el, measure='chamfer', leg=2.0)) == ('C2.00' if metal else 'C2.0')
+        assert value_text(drawing, drawing.sheets[0], dict(el, measure='chamfer', leg=2.0)) == 'C2.0'
 
 
 def test_the_title_stays_inside_the_frame_over_long_bend_names(tmp_path):
@@ -294,3 +295,24 @@ def test_a_moved_hole_is_laid_flat_again_when_the_drawing_is_opened(tmp_path):
     assert 'mode' not in SM.data_of(ses.doc['properties'])['answers']         # a new model is asked about anew
     again = opened(ses.doc, str(tmp_path / 'new.step'))
     assert not again.dirty and hole(again.doc) == pytest.approx(hole(ses.doc))
+
+
+def test_a_hole_with_its_own_tolerance_prints_one_more_place_on_the_flat_pattern(tmp_path):
+    """Size and location, and nothing else but the bend table's numbers (handbuilt-cad DRAWING-RULES 50a, template e43f2790d8b6)."""
+    part = B.cut(B.strip([60, 90, 40]), B.drill(12.34, 20, 3.0, -1, 5), B.drill(40, 12.34, 2.0, -1, 5))
+    for units, plain, tight, other in (('mm', '\u23006.0 THRU', '\u23006.00 THRU', '\u23004.0 THRU'), ('in', '\u2300.24 THRU', '\u2300.236 THRU', '\u2300.16 THRU')):
+        doc = _drawing(tmp_path, part)
+        doc['properties']['units'] = units
+        assert plain in _flat_sheet(doc) and other in _flat_sheet(doc)
+        doc['sheets'][0]['elements'].append({'id': 'h', 'type': 'hole', 'x': 60, 'y': 200, 'ax': 50, 'ay': 190, 'feature': {'dia': 6.0, 'through': True},
+                                             'tol': {'kind': 'pm', 'value': .02}})
+        text = _flat_sheet(doc)
+        assert tight in text and plain not in text and other in text
+
+
+def test_two_flat_pattern_locations_that_print_alike_are_one_line():
+    from sheet2d.flatsheet import _printed
+    from sheet2d.units import shown_units
+    st = {'units': shown_units({'units': 'in', 'sheet_metal': {'bend_names': True}}), 'named': True, 'tight': (), 'blank': {'holes': [{'c': (25.5, 0), 'd': 5.0}]}}
+    assert _printed(st, [0.0, 25.4, 25.5, 50.8], 0) == ([0.0, 25.4, 50.8], ['.00', '1.00', '2.00'])
+    assert _printed(dict(st, tight=(5.0,)), [0.0, 25.4, 25.5], 0)[1] == ['.00', '1.00', '1.004']
