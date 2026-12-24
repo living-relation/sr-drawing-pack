@@ -90,7 +90,10 @@ def _editor(result, work):
     from drawing_editor.session import Session
     opened = docio.open_file(result['drawing'])
     data = flow.load_work(work)
-    return Session(opened['document'], path=result['drawing'], step=data['step'], source=opened['source'], work=data)
+    ses = Session(opened['document'], path=result['drawing'], step=data['step'], source=opened['source'], work=data)
+    if ses.doc['properties'].get('process_confirmed') is False:
+        ses.command('set_process', {'text': 'CNC MILLED', 'confirm': True})       # the first drawing's question (ADR-301)
+    return ses
 
 
 def _note(ses, text='KEEP ME'):

@@ -104,13 +104,16 @@ def overlap_stops(found):
 
 
 def vault_stops(doc):
-    """What on the drawing's BOM stops Save to vault, one line each: a row with no part number (ADR-227)."""
+    """What on the drawing's BOM stops Save to vault, one line each: a row with no part number (ADR-227), and a part whose process
+    nobody picked, so its tolerance block is empty (ADR-301)."""
     from sheet2d.bomlink import rows_without_number
+    from sheet2d.model import PROCESS_OPEN, process_open
+    out = [PROCESS_OPEN.rstrip('.')] if process_open(doc.properties) else []
     rows = rows_without_number(doc)
     if not rows:
-        return []
+        return out
     items = [str(row.get('item')) for row in rows]
-    return ["BOM item%s %s: no part number. Every part needs a Spark part number or a maker's number: set it in Fusion "
+    return out + ["BOM item%s %s: no part number. Every part needs a Spark part number or a maker's number: set it in Fusion "
             'and click SR Drawing again, or type the maker\'s number in MFR P/N on the drawing'
             % ('' if len(items) == 1 else 's', _some(items))]
 

@@ -292,8 +292,8 @@ def process_steps(doc):
 def props_with_process(doc):
     """The title fields plus the process note's words and the part's thinnest size: the tolerance block follows them
     (ADR-166, ADR-168). An assembly mixes part types, so it gets the general block whatever its note says, unless it is a
-    harness or a circuit board (ADR-208). A process nobody confirmed sets no tolerance (ADR-301)."""
-    text = '' if process_open(doc.properties) else process_text(doc)[0]
+    harness or a circuit board (ADR-208)."""
+    text = process_text(doc)[0]
     if len(doc.bom) > 1 or any(float(row.get('qty') or 1) > 1 for row in doc.bom):      # one row placed once is a part
         return dict(doc.properties, process=text if process_kind(text) in ('harness', 'pcb') else 'ASSEMBLY')
     return dict(doc.properties, process=text, thin_mm=thinnest_mm(doc)) if text else doc.properties
@@ -617,11 +617,15 @@ def _bom_warnings(doc, warnings):
 
 def process_open(properties):
     """True while a part's first drawing still waits for the engineer to say how the part is made (ADR-221,
-    handbuilt-cad DRAWING-RULES 58a). Only a drawing made with the question carries the mark; older ones never ask."""
-    return (properties or {}).get('process_confirmed') is False
+    handbuilt-cad DRAWING-RULES 58a). Only a drawing made with the question carries the mark; older ones never ask. A
+    weldment and a sheet metal part have their own process, so they never wait. While it waits the tolerance block has no
+    rows and Save to vault stops (ADR-301)."""
+    from .weldment import data_of
+    props = properties or {}
+    return props.get('process_confirmed') is False and not props.get('sheet_metal') and data_of(props) is None
 
 
-PROCESS_OPEN = 'How the part is made is not confirmed, so the general tolerance block prints. Pick it on the Sheet tab, or type it.'
+PROCESS_OPEN = 'How the part is made is not picked, so the tolerance block is empty and Save to vault stops. Pick it on the Sheet tab, or type it.'
 
 
 def document_warnings(doc):

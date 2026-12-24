@@ -47,7 +47,7 @@ from .annotate import view_caption as caption_lines
 from .annotate import block_text, block_tiers, normalize_tiers, scale_value
 from .detail import next_letter, normalize_detail
 from .suggest import CLUSTER_MM, MIN_CLUSTER, SMALL_MM, find_candidates, status_bar
-from .model import BOM_ANCHORS, PROCESS_PREFIX, bom_regions, process_note, props_with_process, resolved_view
+from .model import BOM_ANCHORS, PROCESS_PREFIX, bom_regions, process_note, process_steps, props_with_process, resolved_view
 
 # names: the model's part names on the row (ADR-131); mat_default: the design's default material, where the part shows it
 ROW_LINKS = ('thumbnail', 'component', 'name', 'names', 'mat_default')
@@ -199,11 +199,23 @@ def execute(document, command, args=None):
         raise ValueError('args must be a dict')
     doc = DrawingDocument.from_dict(document)
     result = COMMANDS[command](doc, args)
+    _process_said(doc, command)
     # Annotations tied to a view follow it after any change (ADR-135).
     from .anchors import reanchor
     reanchor(doc)
     _follow_rev_marks(doc)    # rev markers follow what they mark (ADR-148)
     return {'document': doc.to_dict(), 'result': result}
+
+
+def _process_said(doc, command):
+    """On a drawing that asks how the part is made: a process typed as a note is the engineer's answer, and taking the process
+    away opens the question again (ADR-301, `model.process_open`)."""
+    if 'process_confirmed' not in doc.properties:
+        return
+    if not process_steps(doc):
+        doc.properties['process_confirmed'] = False
+    elif command in ('add_note', 'edit_note', 'place_text_note', 'move_text_note'):
+        doc.properties['process_confirmed'] = True
 
 
 def _sheet_info(doc, sheet, index):

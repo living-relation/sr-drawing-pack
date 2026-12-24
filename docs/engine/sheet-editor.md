@@ -161,6 +161,7 @@ When a drawing item is added, the options offered to the user follow the SOLIDWO
 
 The block tolerance prints in its own box joined to the title block (`BLOCK TOLERANCE`). Every block reads the same (ADR-218,
 handbuilt-cad DRAWING-RULES 58): the unit, `TOLERANCES:`, a row per number of decimals, `ANGLES ±1°`, `INTERPRET PER ASME Y14.5-2018`.
+Until the engineer picks a new part's process the box prints `TOLERANCES: NOT SET`, `PROCESS NOT PICKED`, and Save to vault stops (ADR-301).
 The values follow how the part is made (the process note); a note that names several ways takes the loosest of each row.
 
 | Made by | Read from | `X` (inch `.X`) | `X.X` (inch `.XX`) | `X.XX` (inch `.XXX`) |

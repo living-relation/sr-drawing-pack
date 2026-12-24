@@ -5162,8 +5162,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   "let's not call it name we should refer to it as description. The only time name should be mentioned [...] is when talking about a file name".
 - Decision:
   - The standing rule: SR Drawing shows what is in the model. It never assumes a tolerance, a size, a hole's use or anything else the engineer decides. What isn't in the model isn't drawn, or the engineer types it.
-  - The process stays a suggestion in the picker, marked as one (E8a), but nothing prints and no process tolerance is used until the engineer presses Use these. Until then the general tolerance block prints and
-    Checks says no process is confirmed. A process written in the part's description counts as chosen: the engineer wrote it.
+  - The process stays a suggestion in the picker, marked as one (E8a), but nothing prints until the engineer presses Use these. Until then the tolerance block has no rows: it prints
+    TOLERANCES: NOT SET, PROCESS NOT PICKED, on a PDF too. Checks says so, and Save to vault stops. The general rows would be a tolerance nobody chose. A process written in the part's description counts as chosen: the engineer wrote it.
   - SR Export's hole callout for a tapped hole gives the size the hole is modeled at, not the thread table's drill. The table's drill stays in the data file under its own field, with its source.
   - Words on screen: a part has a part number and a description; "name" only for a file name. Code names and saved data keep theirs.
 - Rejected: dropping the suggestion (the owner chose it, E8a); treating a process in the file name or the material as chosen.
