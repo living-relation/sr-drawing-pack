@@ -131,7 +131,7 @@ def test_a_tapped_hole_with_a_thin_floor_is_blind(tmp_path):
     assert hole['thread'] and not hole['through'] and not hole['thread']['through']
 
 
-@pytest.mark.parametrize('core', [5.0, 6.5])
+@pytest.mark.parametrize('core', [5.0, 6.5, 6.95])
 def test_a_groove_round_a_core_opens_at_its_own_face(tmp_path, core):
     """The middle of the bore is metal there (the rings on both ends of a real capacitor): it is still open where it was cut."""
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut

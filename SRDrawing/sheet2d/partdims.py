@@ -1417,13 +1417,13 @@ def warnings(doc, faces=True):
                    % ((missed, 'hole is', 'it') if missed == 1 else (missed, 'holes are', 'them')))
     tilted = int(doc.properties.get('tilted_holes') or 0) - _slanted_given(doc)
     if tilted > 0:
-        out.append('%d slanted hole%s no callout: add a note with the size'
-                   % (tilted, ' has' if tilted == 1 else 's have'))
+        out.append('%d hole%s no callout, because no view looks straight into %s: add a note with the size'
+                   % (tilted, ' has' if tilted == 1 else 's have', 'it' if tilted == 1 else 'them'))
     out += unread_steps(doc)
     ords, units = ordinates(parts), shown_units(doc.properties)
     out += [text for text, _sheet, _view, _size in face_checks(doc, parts)] if faces else []
     for r, inside, n in undrawn_radii(doc):
-        out.append('%sR%s %s runs on a slant, so no view draws its arc: add a view square to it, or a note with the radius'
+        out.append('%sR%s %s has no view that looks straight at it: add a view square to it, or a note with the radius'
                    % ('%dX ' % n if n > 1 else '', num(r, units), 'INSIDE' if inside else 'OUTSIDE'))
     for el, _v, _p, _w in parts:
         for e in el.get('edits') or []:
