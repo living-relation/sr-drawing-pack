@@ -67,7 +67,8 @@ Help text goes in a tooltip, not a paragraph.
   the last pick, and stops the tool when nothing is picked. Hole callouts use the model's holes with ISO
   symbols (⌴ counterbore, ⌵ countersink, ↧ depth, M6x1 - 6H threads). Click a dimension's text to select it,
   drag to move it, Delete to remove it; set an alternate unit and decimals in the panel. Every dimension is tied to
-  the model: it follows its view and shows the true size at any scale. The drawing's units come from the model.
+  the model: it follows its view and shows the true size at any scale. The drawing's units come from the model. A 3D view
+  (isometric, trimetric, most exploded views) takes no size; a section, or a front, top or side view does (ADR-302).
 - **Model changed** (ADR-135): opened with a newer model, the editor shows **Update views**: every view is drawn
   again where it stands, notes follow their edges, and any whose edge is gone is outlined orange and listed under
   Drawing checks; Save to vault waits until each is picked again or deleted.
