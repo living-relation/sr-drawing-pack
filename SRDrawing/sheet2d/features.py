@@ -14,7 +14,7 @@ Plain Python.
 """
 import math
 
-from .units import from_mm, inch_places, mm_places, primary_decimals, units_of
+from .units import from_mm, inch_places, mm_places, primary_decimals, tight, units_of
 
 COUNTERBORE = '⌴'   # ⌴ drawn by sheet2d.symbols
 COUNTERSINK = '⌵'   # ⌵ drawn by sheet2d.symbols
@@ -29,9 +29,8 @@ ISO_FINE = (0.2, 0.25, 0.35, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0)
 
 
 def num(value_mm, units, decimals=None):
-    """A length printed in the drawing's units: in mm at most `decimals` (2) with trailing zeros dropped but never
-    fewer than one (50.0, as handbuilt-cad prints it; ADR-158); in inches the drawing's places (units.shown_units: 2, or 3 on
-    sheet metal and weldments; 3 when `units` is a plain 'in'). Metric sheet metal keeps its zeros: 17.00 (ADR-273)."""
+    """A length printed in the drawing's units with the drawing's places, zeros kept (units.shown_units, ADR-281). A plain 'in'
+    prints 3; a plain 'mm' at most `decimals` (2) with trailing zeros dropped but never fewer than one (50.0; ADR-158)."""
     v = round(from_mm(value_mm, units), 9)      # 3/16 in kept as mm comes back a hair under .1875 and would print .187
     if units_of(units) == 'in':
         d = inch_places(units)
@@ -78,29 +77,38 @@ def hole_note(rec, units='mm', count=1, tol=None, props=None):
     a plain hole, in the drawing's units (ADR-190); a tapped hole's fit is its thread class."""
     lead = '%dX ' % count if count > 1 else ''
     lines = []
+    one = None if mm_places(units) is not None else 1       # a drawing's own places, else at most 1 for a depth
+    fit = tight(units) if tol else units
     th = rec.get('thread')
     if th and th.get('designation'):
         lines.extend(_fusion_thread_lines(rec, th, units, lead))
     elif th:
-        depth = 'THRU' if th.get('through') or rec.get('through') else '%s %s' % (DEPTH, num(th['length'], units, 1))
+        depth = 'THRU' if th.get('through') or rec.get('through') else '%s %s' % (DEPTH, num(th['length'], units, one))
         lines.append('%s%s %s' % (lead, iso_thread(th['major'], th.get('pitch')), depth))
         if not rec.get('through') and rec.get('depth') and rec['depth'] > th['length'] + 0.05:
-            lines.append('%s%s %s %s' % (DIA, num(rec['dia'], units), DEPTH, num(rec['depth'], units, 1)))
+            lines.append('%s%s %s %s' % (DIA, num(rec['dia'], units), DEPTH, num(rec['depth'], units, one)))
     else:
-        depth = 'THRU' if rec.get('through') else '%s %s' % (DEPTH, num(rec.get('depth') or 0.0, units, 1))
+        depth = 'THRU' if rec.get('through') else '%s %s' % (DEPTH, num(rec.get('depth') or 0.0, units, one))
         size = DIA + num(rec['dia'], units)
         if tol:
             from .annotate import dim_text
-            size = dim_text(num(rec['dia'], units), tol, prefix=DIA, props=props).replace('\n', ' / ')
+            size = dim_text(num(rec['dia'], fit), tol, prefix=DIA, props=props).replace('\n', ' / ')
         lines.append('%s%s %s' % (lead, size, depth))
+    for step in rec.get('steps') or []:         # the near side's, then the far side's, each named (DRAWING-RULES 21b)
+        if step['kind'] == 'cbore':
+            text = '%s %s%s %s %s' % (COUNTERBORE, DIA, num(step['dia'], units), DEPTH, num(step['value'], units, one))
+        else:
+            text = '%s %s%s X %g\u00b0' % (COUNTERSINK, DIA, num(step['dia'], units, one), step['value'])
+        lines.append(text + (' FAR SIDE' if step.get('far') else ''))
+    # a callout saved before ADR-280 holds one step of each kind
     if rec.get('cbore'):
         lines.append('%s %s%s %s %s' % (COUNTERBORE, DIA, num(rec['cbore'][0], units), DEPTH,
-                                         num(rec['cbore'][1], units, 1)))
+                                         num(rec['cbore'][1], units, one)))
     if rec.get('fcbore'):
         lines.append('%s %s%s %s %s FAR SIDE' % (COUNTERBORE, DIA, num(rec['fcbore'][0], units), DEPTH,
-                                                  num(rec['fcbore'][1], units, 1)))
+                                                  num(rec['fcbore'][1], units, one)))
     if rec.get('csk'):
-        lines.append('%s %s%s X %g°' % (COUNTERSINK, DIA, num(rec['csk'][0], units, 1), round(rec['csk'][1])))
+        lines.append('%s %s%s X %g°' % (COUNTERSINK, DIA, num(rec['csk'][0], units, one), round(rec['csk'][1])))
     return lines
 
 
@@ -109,7 +117,14 @@ def _dot(a, b):
 
 
 def _seen_from(rec, toward):
-    """The hole with its thread marked 'far' when a part-length thread starts on the face away from the viewer."""
+    """The hole as a viewer on that side reads it: a step cut from the other face, and a part-length thread that starts there,
+    marked 'far' (ADR-243, ADR-280). A blind hole is always read from its open end, where its steps are."""
+    if rec.get('steps'):
+        up = _dot(rec['dir'], toward) > 0
+        found = [dict(s, far=True) if rec.get('through') and s['hi'] != up else s for s in rec['steps']]
+        found.sort(key=lambda s: bool(s.get('far')))
+        rec = dict(rec, steps=[{k: v for k, v in s.items() if k != 'hi'} for s in found],
+                   rmax=max([rec['dia'] / 2.0] + [s['dia'] / 2.0 for s in found if not s.get('far')]))
     th = rec.get('thread') or {}
     if 'out' not in th:
         return rec
@@ -117,6 +132,14 @@ def _seen_from(rec, toward):
     if _dot(th['out'], toward) < 0:
         seen['far'] = True
     return dict(rec, thread=seen)
+
+
+def rims(rec):
+    """The radii of the circles a hole shows to its viewer: its bore, the steps cut from that face and its thread."""
+    out = [rec['dia'] / 2.0, rec.get('rmax') or 0.0]
+    out += [s['dia'] / 2.0 for s in rec.get('steps') or [] if not s.get('far')]
+    out += [rec[k][0] / 2.0 for k in ('cbore', 'csk') if rec.get(k)]            # a callout saved before ADR-280
+    return out + ([rec['thread']['major'] / 2.0] if rec.get('thread') else [])
 
 
 def holes_in_view(features, basis):
@@ -145,14 +168,7 @@ def match_hole(view_holes, u, v, r):
     best = None
     for h in view_holes:
         d = math.hypot(h['u'] - u, h['v'] - v)
-        radii = [h['r'], h.get('rmax') or 0.0]
-        rec = h['rec']
-        if rec.get('cbore'):
-            radii.append(rec['cbore'][0] / 2.0)
-        if rec.get('csk'):
-            radii.append(rec['csk'][0] / 2.0)
-        if rec.get('thread'):
-            radii.append(rec['thread']['major'] / 2.0)
+        radii = rims(h['rec'])
         if d <= max(0.05, 0.02 * h['r']) and any(abs(x - r) <= max(0.05, 0.03 * r) for x in radii):
             if best is None or d < best[0]:
                 best = (d, h)

@@ -161,3 +161,55 @@ def test_a_lone_view_too_large_for_the_new_sheet_steps_down_and_is_centred():
     assert (round(x1 - x0, 3), round(y1 - y0, 3)) == (200.0, 100.0)
     assert x0 >= 16 and x1 <= 279.4 - 16 and y0 >= 75 and y1 <= 215.9 - 16
     assert abs((x0 + x1) / 2 - 279.4 / 2) < 0.01
+
+
+def test_a_cut_list_taller_than_the_bom_moves_the_views_off_it():
+    """Ninth look in work Fusion, 2026-12-24: marked as welded, the right view ran into the cut list (ADR-283)."""
+    from sheet2d.commands import execute
+    from sheet2d.viewsheet import register_view_geometry
+    names = ['TUBE %d' % i for i in range(8)]
+    rows = [{'component_name': n, 'description': n, 'material': 'Steel, A500 Grade B', 'qty': 1} for n in names]
+    cuts = {n: {'length': 100.0 + i, 'angles': [0.0, 45.0], 'shape': 'square_tube', 'dims': [38.1, 38.1, 3.048]} for i, n in enumerate(names)}
+    doc = _three_views('w', 150, 60, 60)
+    key = register_view_geometry('fit-w:trimetric', {'name': 'trimetric', 'extent': (0.0, 60.0, 0.0, 50.0), 'lines': []})
+    doc = execute(doc, 'place_view', {'sheet': 's1', 'id': 'v_trimetric', 'x': 300, 'y': 180, 'w': 60, 'h': 50, 'geom': key})['document']
+    doc = execute(doc, 'bom_from_components', {'sheet': 's1', 'components': rows, 'anchor': 'above_title'})['document']
+    doc = execute(doc, 'set_sheet_scale', {'sheet': 's1', 'scale': '1:1'})['document']
+
+    def table(d):
+        d = DrawingDocument.from_dict(d)
+        return parts_list_rect(d, d.sheets[0])
+
+    def hits(d):
+        r = table(d)
+        return [n for n, f in _frames(d).items() if f[0] < r[2] and r[0] < f[2] and f[1] < r[3] and r[1] < f[3]]
+    right = next(e for e in doc['sheets'][0]['elements'] if e['id'] == 'v_right')
+    right.update(x=table(doc)[0] + 5.0, y=table(doc)[3] + 1.0)
+    assert hits(doc) == []
+    out = execute(doc, 'weldment', {'on': True, 'cuts': cuts})['document']
+    assert table(out)[3] > table(doc)[3] + 1.0 and hits(out) == []
+    right.update(x=table(out)[0] - 65.0)            # clear of the taller list too: the engineer's places stay
+    kept = _frames(execute(doc, 'weldment', {'on': True, 'cuts': cuts})['document'])
+    assert hits(doc) == [] and kept == _frames(doc)
+
+
+def test_the_trimetric_keeps_its_room_beside_a_tall_table():
+    """Eleventh look in work Fusion, 2026-12-24: moved off a cut list, the trimetric touched the right view (ADR-283)."""
+    from sheet2d.viewsheet import BESIDE
+    rev = revlog_rect(table_rows([]))
+    beside = 0
+    for front in range(60, 200, 20):
+        for deep in (30, 60, 90):
+            for tri in (60, 80, 100, 120):
+                for top in (None, 80.0, 120.0, 150.0):
+                    extents = {'front': (0, front, 0, 80), 'top': (0, front, 0, deep), 'right': (0, deep, 0, 80), 'trimetric': (0, tri, 0, tri * .8)}
+                    keep = None if top is None else (239.8, 62.0, 421.8, top)
+                    plan = arrange(extents, dict.fromkeys(extents, 1.0), 1.0, rev, keep=keep)
+                    if plan['problems']:
+                        continue
+                    r, t = plan['frames']['right'], plan['frames']['trimetric']
+                    aside = t[0] - (r[0] + r[2])
+                    above = t[1] - (r[1] + r[3])
+                    assert aside >= BESIDE - .02 or above >= BESIDE - .02, (front, deep, tri, top, aside, above)
+                    beside += aside >= BESIDE - .02
+    assert beside > 20

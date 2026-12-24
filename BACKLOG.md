@@ -1,12 +1,7 @@
 # BACKLOG (append-only queue; newest at the bottom)
 
 ## Open questions
-- **B1 SR Drawing's own window (2026-12-23):** the editor opens in Chrome today (ADR-259); Daniel wants it to be its own app that needs no browser. A trial
-  with its own window works on the work PC (`research/app-window/`). What should every engineer get?
-  - a) ⭐ Its own window, with an engine we ship (Electron): looks the same on every PC, no Chrome needed. Costs a one-time 159 MB download (358 MB on disk) per
-    PC and we must bring in its security updates, about every 8 weeks; that goes out with the normal SR Tools update.
-  - b) Its own window, with the engine built into Windows (WebView2): almost nothing to download and Microsoft updates it, but it is Edge's engine.
-  - c) Keep Chrome.
+None.
 
 ## Queue
 
@@ -353,4 +348,11 @@
 - 2026-12-24 (ADR-269, seen in work Fusion on a made-up bent part and block): a bend line cut by a notch is drawn straight across the notch opening; end it at the metal. "ASTM B209" sits almost on the bottom line of the MATERIAL box. A tilted hole has no position sizes, Checks asks only for its size and angle.
 - 2026-12-24 (ADR-269): metric sheet sizes (1.0, 1.5, 2.0, 3.0 mm) are not in the size lists, so metric sheet the lists do not hold is asked about and prints as nonstandard. handbuilt-cad found no metric thickness table it could read in a standard's own text, so none is added (its rule 75); reopen with a source.
 - [built 2026-12-24, ADR-273, handbuilt-cad PR 212] 2026-12-24 (ADR-271, fourth look in work Fusion, for handbuilt-cad to decide since the template is theirs): on a flat pattern with a slanted flange the 0,0 corner can lie off the metal, so a shop that zeros on the corner cuts off; a slanted flange has no angle given; bend line ends among the ordinates have no label; two ordinates of one slot get different tolerances because one is a round number (17.0 and 31.39).
-- 2026-12-24 (sixth look in work Fusion, a bent 2 mm part with a slanted flange, REL CHECK V7 BENT): 1) the front view shows a short solid line where the edge of a hidden hole is dashed; 2) the slot callout's arrow on the Dimensions sheet ends inside the slot, not on its edge. Not known to be new.
+- 2026-12-24 (sixth look in work Fusion, a bent 2 mm part with a slanted flange, REL CHECK V7 BENT): 1) the front view shows a short solid line where the edge of a hidden hole is dashed (seen again on a hidden bend line near the left hole); 2) the slot callout's arrow on the Dimensions sheet ends inside the slot, not on its edge. Not known to be new.
+- 2026-12-24 (own window, ADR-276): move the window engine to a newer version about every 8 weeks (the three newest majors get security fixes; list: releases.electronjs.org).
+  How: `SRDrawing/drawing_editor/README.md`, "Its own window". Next look: 2027-02.
+- 2026-12-24 (own window, ADR-276): the window program is not signed, so a PC with Windows' Smart App Control switched on may refuse it (the drawing then opens in the browser and
+  says so). Sign it when Spark Robotic has a certificate.
+- 2026-12-24 (seen in work Fusion, a box made thicker from 12 to 20 mm): after **Update views** the 3D view grew into the revision table. Checks says so, but the view should get a smaller scale or move by itself.
+- 2026-12-24 (own window, ADR-276): not looked at yet because the work PC was locked: whether the window takes the keyboard from Fusion, and the taskbar icon with two drawings open.
+- 2026-12-24 (Next, tenth look in work Fusion and a check of the older drawings): 1) a slanted hole gets no callout, only a line in Checks (ADR-172). On a real part, the strut PRT-0352, that leaves out four 90 degree countersinks: read slanted holes and call them out in a view along their axis, or offer the ready-made note text. 2) An exact half rounds unevenly (50.15 prints 50.1, 15.05 prints 15.1): being done with the sheet metal decimals (ADR-282), as handbuilt-cad a090e62fb127. 3) Not tried yet in SR Drawing's own window: the first download, typing right after a click, the taskbar icon.

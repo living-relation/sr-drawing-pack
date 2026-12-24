@@ -8,7 +8,7 @@ brings all four add-ins: SR Drawing, SR Export, SR BOM and SR Fastener.
 | Need | Where it comes from |
 |---|---|
 | A 64-bit Windows PC with Autodesk Fusion installed, opened once and closed again | Autodesk |
-| An internet connection and about 1 GB of free disk space | the drawing engine downloads about 200 MB |
+| An internet connection and about 1.5 GB of free disk space | the drawing engine and its window download about 360 MB |
 | Your platform login with sparkCAD **Engineer** access | the platform admin |
 | `SR-Tools-Setup.cmd`, saved in Downloads | the platform admin or Daniel sends it |
 | The connection file `vault.json`, saved in Downloads too | open sparkCAD in Chrome and click the plug button in the header; no button yet: the platform admin sends the file. Never write it yourself |
@@ -24,7 +24,7 @@ Close Fusion first. If Windows shows "Windows protected your PC", click **More i
 3. puts the newest `vault.json` from its own folder or Downloads in place, which connects this PC to sparkCAD (it also
    takes `vault.json.txt` and a second download named `vault (1).json`);
 4. adds SR Drawing to Fusion, set to start with it; SR Drawing brings the other three by itself;
-5. sets up the drawing engine's own Python, so the first drawing does not wait for it.
+5. sets up the drawing engine's own Python and the editor's own window, so the first drawing does not wait for them.
 
 It then lists, in plain words, what is done and what is left for you. It never deletes anything, never changes a
 working install, and can be double-clicked again at any time: it only does what is still missing. A PC that already has
@@ -45,7 +45,7 @@ folder: the add-in would load twice.
 2. Open a design with a body and click **SR Drawing**. Sign in with your sparkCAD email and password.
 3. If Fusion says SR Drawing is setting up its own Python (the setup file could not do it), click OK. It takes from
    under a minute to a few minutes; Fusion stays free to use.
-4. The drawing editor opens by itself in your web browser with the drawing in it.
+4. The drawing editor opens by itself in its own window, **SR Drawing**, with the drawing in it. Every drawing gets its own window.
 
 ## Updates
 
@@ -65,6 +65,7 @@ its changes are kept beside the drawing and come back when you open it again (AD
 | SR Drawing is not in Fusion's list, or Fusion refuses the folder | You picked `sr-tools`. Pick the `SRDrawing` folder inside it. |
 | No SR Tools tab | Switch to the Design workspace. Then Shift+S: **SRDrawing** must be running. |
 | The editor opens with empty views | The first-time setup failed, usually no internet. **Drawing checks** says why; click SR Drawing again to retry. On a company network, IT must allow `github.com`, `*.githubusercontent.com`, `pypi.org` and `files.pythonhosted.org`. The log is `%LOCALAPPDATA%\SRDrawing\python\setup.log`. |
+| The drawing opens in your browser, and a line says SR Drawing could not open its own window | You can keep working. The line gives the reason; the next click tries again. "Blocked" means Windows or a virus scanner refuses the program: tell the platform admin. The log is `%LOCALAPPDATA%\SRDrawing\window-engine\setup.log`. |
 
 ### Moving from a zip or a copied folder
 

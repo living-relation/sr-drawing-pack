@@ -158,8 +158,8 @@ def test_units_come_from_the_model_and_a_dimension_can_show_an_alternate_unit(tm
     assert _text(doc, 'd1') == '3.15 [80.0]'
     doc, _ = _go(doc, 'set_dimension_units', id='d1', alt_units=None)
     assert _text(doc, 'd1') == '3.15'
-    for kind in ('sheet_metal', 'weldment'):                # these keep 3 places
-        assert _text(dict(doc, properties=dict(doc['properties'], **{kind: {}})), 'd1') == '3.150'
+    for kind, says in (('sheet_metal', '3.150'), ('weldment', '3.15')):     # sheet metal keeps 3 places (ADR-279)
+        assert _text(dict(doc, properties=dict(doc['properties'], **{kind: {}})), 'd1') == says
     doc, _ = _go(doc, 'set_drawing_units', units='furlongs', source='step')
     assert any('length unit could not be read' in w for w in document_warnings(DrawingDocument.from_dict(doc)))
 

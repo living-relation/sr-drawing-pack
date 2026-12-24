@@ -2,7 +2,7 @@
 
 The sheet build, the drawing editor and the AP242 copy run outside Fusion and need OpenCascade (OCP) and VTK, which
 Fusion's own Python does not have. So SR Drawing sets up a Python of its own for each user, with no admin rights,
-from pinned parts only:
+from pinned parts only (the engine of the editor's own window is the other part: window_engine.py):
 
     %LOCALAPPDATA%\\SRDrawing\\python\\
         uv-<UV_VERSION>\\uv.exe   the installer, downloaded once from its GitHub release and checked by sha256
@@ -347,7 +347,19 @@ def main(argv, popen=None, **kw):
     if then:
         # The script runs even when the setup failed, so the engineer still gets the editor and its message.
         popen_quiet([python or sys.executable] + then, popen)
-    return 0 if python else 1
+        return 0 if python else 1
+    return 0 if _window() and python else 1
+
+
+def _window():
+    """The engine of the editor's own window (ADR-276), set up with the Python so the first drawing waits for neither."""
+    import window_engine
+    try:
+        window_engine.setup()
+    except Exception as e:  # noqa: BLE001 - its own class of the same name when this file runs as the program
+        print('SR Drawing window not set up: %s' % e)
+        return False
+    return True
 
 
 if __name__ == '__main__':

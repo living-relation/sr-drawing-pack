@@ -29,7 +29,7 @@ SPLIT_AT = {'anchor': 'free', 'x1': 412.0, 'ytop': 245.0, 'max_height': 60.0}
 # Accepted detail views: just above the section view, then to its left.
 DETAIL_SLOTS = ((312.0, 176.0, 78.0, 32.0), (220.0, 176.0, 78.0, 32.0))
 MODEL_CHANGED = 'the model changed since these views were drawn: click Update views'
-OLD_VIEWS = 'an older version of SR Drawing drew these views, so an overall size can be wrong: %s'
+OLD_VIEWS = 'an older version of SR Drawing drew these views, so an overall size or a hole callout can be wrong: %s'
 UPDATE_THEM = 'click Update views'
 FROM_FUSION = 'click SR Drawing in Fusion, then Update views'
 ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'delete_balloon', 'accept_suggestion',
@@ -56,7 +56,7 @@ ENGINE_EDITS = ('move_bom', 'split_table', 'merge_tables', 'move_balloon', 'dele
 READ_ONLY = ('snap_at', 'smart_preview', 'rev_marks')
 # What still works while Update views draws every view again (ADR-176): looking, not changing.
 LOOKS = READ_ONLY + ('set_sheet', 'select_view', 'select_bom_row', 'new_rev_info', 'part_at',
-                     'open_vault_window', 'vault_items', 'set_editor_window')
+                     'open_vault_window', 'vault_items')
 AGENT_READS = ('agent_query', 'agent_render', 'agent_check')   # answers only: no new sheet picture (ADR-144)
 
 
@@ -1028,10 +1028,6 @@ class Session(object):
             return self._engine('edit_bom_row', {'key': a.get('key') or self.selected_row, 'mfr': a.get('mfr')})
         if name == 'set_view_display':
             return self._set_view_display(a)
-        if name == 'set_editor_window':
-            # A setting for the next time the editor opens (ADR-076), not a drawing edit: no undo step.
-            from . import window
-            return {'editor_window': window.save_mode(a.get('mode'))}
         if name == 'undo':
             if not self.undo_stack:
                 return {'undone': False}
@@ -1784,8 +1780,7 @@ class Session(object):
         scene['explode'] = self.explode.summary(self.doc)
         scene['drawing'] = self.views.summary()
         from . import window
-        scene['editor_window'] = {'mode': window.load_mode(), 'modes': [[m, window.LABELS[m]] for m in window.MODES],
-                                  'note': '' if window.find_chrome() else window.NO_CHROME}
+        scene['window_note'] = window.note()
         scene['access'] = self.access.state() if self.access is not None else None
         scene['result'] = result
         return scene

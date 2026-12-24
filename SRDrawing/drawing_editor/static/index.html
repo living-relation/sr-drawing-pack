@@ -33,12 +33,6 @@
   #signout { flex: none; border: 0; background: none; padding: 0 2px; color: var(--soft); font-size: 12px; text-decoration: underline; cursor: pointer; }
   #signout[hidden] { display: none; }
   #vault[hidden] { display: inline-flex !important; visibility: hidden; }
-  .menu { position: relative; flex: none; }
-  .menu summary { list-style: none; padding: 5px; border-radius: 4px; cursor: pointer; display: flex; }
-  .menu summary::-webkit-details-marker { display: none; }
-  .menu summary:hover, .menu[open] summary { background: var(--pick); }
-  .menu-box { position: absolute; right: 0; top: 34px; z-index: 20; width: 290px; padding: 8px 12px; background: #fff;
-              border: 1px solid var(--edge); border-radius: 4px; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
   /* Tool ribbon: icon over text, in groups; a tool that cannot be used now is grey, never gone */
   #ribbon { display: flex; align-items: stretch; background: #fff; border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden;
             scrollbar-width: thin; }
@@ -370,7 +364,6 @@
   <symbol id="i-save-as" viewBox="0 0 24 24"><path d="M11 20H4V4h13l3 3v4M8 4v5h8V4M14 20l.7-3 5.3-5.3 2.3 2.3L17 19.3z"/></symbol>
   <symbol id="i-pdf" viewBox="0 0 24 24"><path d="M6 21V3h8l5 5v13zM14 3v5h5M9 13h7M9 17h7"/></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11H9"/></symbol>
-  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3.2M12 18.3v3.2M2.5 12h3.2M18.3 12h3.2M5.3 5.3l2.2 2.2M16.5 16.5l2.2 2.2M18.7 5.3l-2.2 2.2M7.5 16.5l-2.2 2.2"/><circle cx="12" cy="12" r="6.4"/></symbol>
   <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c.6-4.5 3.8-6.5 8-6.500s7.4 2 8 6.5"/></symbol>
   <symbol id="i-dim" viewBox="0 0 24 24"><path d="M3 4v16M21 4v16M3 12h5M16 12h5M6 9.5 3 12l3 2.500M18 9.500l3 2.5-3 2.500M10.5 10l1.5-1.500V15"/></symbol>
   <symbol id="i-bolt" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5" stroke-dasharray="4 2"/><circle class="solid" cx="12" cy="4.5" r="2.2"/><circle class="solid" cx="5.5" cy="15.8" r="2.2"/><circle class="solid" cx="18.5" cy="15.8" r="2.2"/><path d="M12 10v4M10 12h4"/></symbol>
@@ -435,12 +428,6 @@
   <span id="who"></span>
   <button id="signout" type="button" class="link" title="Sign out of sparkCAD on this PC" hidden>Sign out</button>
   <button id="vault" type="button" class="primary edit" title="Send this drawing to the vault when it is ready" hidden><svg class="ic"><use href="#i-to-vault"/></svg><span>Save to vault</span></button>
-  <details id="settings" class="menu">
-    <summary title="Editor settings" aria-label="Editor settings"><svg class="ic"><use href="#i-gear"/></svg></summary>
-    <div class="menu-box">
-      <label class="row" title="How the editor opens next time from SR Drawing"><span>Open as</span><select id="editor-window"></select></label>
-    </div>
-  </details>
 </header>
 <nav id="ribbon" aria-label="Drawing tools">
   <div class="group" data-name="Annotate">

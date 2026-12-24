@@ -656,7 +656,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: none.
 
 ## ADR-076: Editor window and STEP type (2026-11-30, Daniel, E7, E9)
-- Status: the browser is Chrome only since ADR-259.
+- Status: the editor window part is superseded by ADR-276 (its own window, no browser). The STEP part stands.
 - Status: Accepted
 - Context: The editor opens in a browser tab; Fusion exports AP214 STEP only, and handbuilt-cad rule 23 asks for AP242.
 - Decision: Build both editor windows, a browser tab and a browser app-mode window with no address bar, and let Daniel pick after using them (E7). Keep Fusion's AP214 export as the fingerprinted STEP and also write an AP242 copy beside it with the engine's STEP tools; the hand-over records both (E9).
@@ -4686,6 +4686,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Reopen if: handbuilt-cad changes the text sizes or the boxes again.
 
 ## ADR-259: The editor opens in Chrome only, and one drawing has one window (2026-12-23, Daniel; changes ADR-076, ADR-170 and ADR-173)
+- Status: the editor itself has its own window since ADR-276. Chrome stays for sparkCAD links and when that window can't be used.
 - Context: Daniel: "Never use Edge. Use chrome. That's what everyone else uses too." The app window tried Edge first and a tab went to the
   default browser. A click on SR Drawing for a drawing that was open opened it once more; the older page stayed behind.
 - Decision:
@@ -4931,16 +4932,37 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Tests: `tests/test_unfold.py`. Picture: `renders/2026-12-24-side-not-confirmed/`.
 - Reopen if: engineers are asked for a side the drawing could have told by itself.
 
-## ADR-275: Fixes from the sixth look in work Fusion, and the old press-in form is to be deleted (2026-12-24, Claude Code; extends ADR-273; changes ADR-179; closes question A4)
+## ADR-275: Fixes from the sixth look in work Fusion, and the old press-in form is dropped (2026-12-24, Claude Code; extends ADR-273; changes ADR-179; closes question A4)
 - Context: a size added with Smart dimension on a metric sheet metal drawing printed 75.0 and R3.0 beside the drawing's own 75.00. A save that was refused, because the
   press-in side was not answered, still put rev A, REV and DRAWN BY on the drawing.
 - Decision:
   - A size added by hand prints 2 places there too, on screen and in the PDF.
   - Rev A starts only when nothing about the sheet, the model or its sizes stops the save.
-  - The owner answered A4 (2026-12-24): the old form for typing a press-in part's sizes, kept only on a parked branch, is to be deleted (a). That was not done yet when this was written. Sizes that are missing get added to
+  - The owner answered A4 (2026-12-24): the old form for typing a press-in part's sizes, kept only on a parked branch, is deleted (a; gone from GitHub the same day). Sizes that are missing get added to
     the PEM list when needed, with their source.
 - Tests: `tests/test_unfold.py`, `tests/test_sheet_metal.py`.
 - Reopen if: a shop needs press-in parts of another maker often.
+
+## ADR-276: The editor has its own window, with no browser (2026-12-24, Daniel, B1a; supersedes the window part of ADR-076, changes ADR-259)
+- Context: Daniel: "Is there a way to make sr drawing it's own app instead of a chrome app? I'd rather it not rely on any specific browser directly. Can more than one
+  drawing be open at a time in editor?" A trial ran on the work PC on 2026-12-23; he picked "Own window, our own engine".
+- Decision:
+  - Every drawing opens in a window of the program "SR Drawing", with its own name and icon. The engine is Electron's published build, pinned by version and sha256.
+  - One program, one window for each drawing, any number at once. A click on a drawing that is open brings its window forward and it reads the drawing anew; unsaved
+    work and undo stay. A new window takes the size and place of the last one.
+  - The engine is set up once per Windows user (159 MB download, 358 MB on disk), no admin rights: by the setup file, and in the background at every start of Fusion when it is
+    missing or its pin moved. A click that finds none waits up to two minutes for it. The version before it is removed.
+  - When it can't be set up or Windows refuses to start it, the drawing opens in the browser this once, the editor says why, and the next click tries again (Claude Code's pick: the
+    engineer can still work).
+  - Closing a drawing with changes not saved asks first. PDFs open in a window of the same program. sparkCAD still opens in Chrome, where the engineer is signed in.
+  - "Open as" and the settings menu that held only it are gone.
+- The program shows only pages of this PC's own editor, gives them no rights on the PC, and runs its few lines from the SR Tools folder, so an SR Tools update changes it without a download.
+- Rejected: WebView2, almost nothing to download but Edge's engine ("Never use Edge"); Qt WebEngine, about 256 MB and an older Chromium; Tauri, WebView2 on Windows; keeping Chrome.
+- What it costs: we bring in the engine's security updates, about every 8 weeks (BACKLOG). The program is not signed.
+- Tests: `tests/test_own_window.py` (its last one opens the real window in GitHub's Windows run), `tests/test_existing_drawing.py`.
+  In work Fusion on 2026-12-24, with the screen locked: set-up at start (4 s), the waiting page above Fusion, Save to vault on staging, a changed model in the same window, a
+  second design in its own window, PDF and print all passed.
+- Reopen if: Smart App Control or a virus scanner blocks the program on an engineer's PC.
 
 ## ADR-277: A corner the line tracing cut off by a pixel is drawn sharp (2026-12-24, Claude Code; extends ADR-122)
 - Context: in work Fusion a 125.00 edge dimensioned by hand printed 124.99. The tracing had joined two edges with a 0.017 mm slanted piece, so the long edge began
@@ -4959,3 +4981,45 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   An ordinary part is read as before.
 - Tests: `tests/test_sheet_metal.py`, on stand-ins for Fusion; the real read is checked in work Fusion before release.
 - Reopen if: a shop wants the chamfered face's outline instead.
+
+## ADR-279: Inch weldments print two decimals (2026-12-24, Claude Code; the owner's pick in handbuilt-cad's project, its rules 50a and 88, template 3b0a8a47d6aa, PR 216; changes ADR-221)
+- Context: an inch weldment printed 6.000, which takes a tolerance row half as wide as the metric drawing of the same part.
+- Decision: every size, cut length, weld length and gap between welds on an inch weldment prints 2 places. A weld size and a root gap keep 3 (z.125: no fillet gauge has .13).
+  A stock size keeps 3 too (.083 wall): it names what to buy. Metric weldments stay at 1.
+- Tests: `tests/test_weldment.py`, `tests/test_part_dimensions.py`.
+- Reopen if: a weld shop asks for tighter sizes.
+
+## ADR-280: Counterbores and countersinks name the face they are cut from, and none is left out (2026-12-24, Claude Code; follows handbuilt-cad template 9fea71cd5519, its rule 21b, PR 217; changes ADR-121)
+- Context: work Fusion showed a 90 degree countersink printed as 9 degrees and a 100 degree one as 1: a rounded number lost its zeros. By the code, wider ones were left off
+  with no warning, and so was every countersink on the far face. The narrower of two counterbores on one face said FAR SIDE, and a view from behind named the faces
+  the wrong way round. A wrong size or face can scrap a part.
+- Decision:
+  - Near is the face the callout's own view looks at, also in a view from behind. Its steps print first, narrow to wide, then the other face's, each ending in FAR SIDE.
+    Both faces print, equal sizes too. Every depth is measured from the outside face.
+  - A cone of 60 to 120 degrees that opens on an outside face is a countersink. Drill points are not called out.
+  - Whatever else is found in a hole (a taper, an undercut, a wider bore inside, a cone with no bore, a broken edge) is a line in Checks. An engineer's note on edges
+    covers the broken edges.
+  - A hole's record keeps its steps with the end each is cut from; sizes no longer pass through printed text. A callout saved before keeps its words until the views are
+    updated, and such a drawing offers Update views (ADR-264).
+- Tests: `tests/test_hole_steps.py`, with handbuilt-cad's own cases.
+- Reopen if: a cone that is no countersink gets a callout, or Checks lists steps nobody needs.
+
+## ADR-281: Metric drawings print one decimal, two for tight holes (2026-12-24, Claude Code; the owner's pick in handbuilt-cad's project, its rule 50a, template e94285de6306, PR 215; changes ADR-158, ADR-221, ADR-273)
+- Context: with zeros dropped, two sides of one slot read 17.0 and 31.39. The first took the X.X tolerance row and the second the X.XX row, only because one is a round number.
+- Decision:
+  - A metric part, assembly or weldment drawing prints 1 place on every size, zeros kept: 17.0 and 31.4. Metric sheet metal stays at 2.
+  - A tight hole prints 2 in mm and 3 in inches: its size, and its place in the ordinates and hole tables. A hole is tight when its callout has a tolerance of its own.
+  - A size with a tolerance of its own gets at least the decimals that tolerance needs (31.39 ±0.05). A dimension's own decimals still win.
+  - Weld sizes and root gaps print as the engineer typed them. Inch weldments: ADR-279.
+  - It counts for every drawing the next time it is drawn, as ADR-221 did for inches. What is in the vault does not change.
+- Rejected: a separate list of tight holes to keep (the tolerance on the callout already says it).
+- Tests: `tests/test_part_dimensions.py`, `tests/test_dimension_text.py`, `tests/test_dimension_fits.py`.
+- Reopen if: a tight hole needs its decimals without a tolerance on its callout.
+
+## ADR-283: Views move off a cut list that is taller than the BOM (2026-12-24, Claude Code; found in work Fusion; adds to ADR-161, ADR-221)
+- Context: marking an assembly as welded puts the cut list where the BOM was. Its stock text can take two lines, so the table grows, and the right view ran into it on screen and in the PDF.
+- Decision: when a generated view then touches the table, that sheet is laid out again, as after a new sheet size: at the same scale when it fits, else the next smaller one that does.
+  A sheet whose views stay clear keeps its layout.
+- The trimetric always keeps 12 mm to the side view: sharing out a sheet's free width could take that room away, down to nothing beside a tall table.
+- Tests: `tests/test_parts_list_up.py`.
+- Reopen if: a view the engineer placed by hand moves without touching the table.

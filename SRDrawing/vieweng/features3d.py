@@ -108,9 +108,10 @@ def _joined(lists):
 def model_features(step, sha=None):
     """{'holes': [...], 'bores': [both ends of each hole's bore], 'threads': [...], 'flat': sheet thickness or None,
     'tilted': how many holes run along no X, Y or Z axis, 'tilted_radii': [[radius, inside, count]] of the rounded corners
-    that do (`holes.tilted_radii`)} for a STEP (model mm). Each hole: axis ('X'|'Y'|'Z' or None), dir, center (entry centre), dia, through, depth (None when through), cbore [dia, depth] or None, fcbore, csk
-    [dia, angle] or None, rmax (outer radius at the entry), thread {major, pitch, length, through} or None."""
-    from .holes import analyze, callout, tilted_holes, tilted_radii
+    that do (`holes.tilted_radii`)} for a STEP (model mm). Each hole: axis ('X'|'Y'|'Z' or None), dir, center (entry centre), dia, through, depth (None when through), steps (`holes.steps`: each
+    counterbore and countersink with the end of dir it is cut from), rmax (outer radius at the entry), thread {major, pitch,
+    length, through} or None. 'unread': [[axis, what, why, count]], what was found in a hole and no callout gives (ADR-280)."""
+    from .holes import _fmt, analyze, callout, lone_cones, tilted_holes, tilted_radii
     from .xq import _hash, _solid_list, _solids, load_shape
     sha = sha or _hash(step)
     if sha in _CACHE:
@@ -118,7 +119,7 @@ def model_features(step, sha=None):
     shape, _s, _f, _names = load_shape(step, sha)
     solids = _solid_list(_solids(shape)) or [shape]
     threads = _thread_records(_solids(shape))
-    holes, bores = [], []
+    holes, bores, unread = [], [], []
     used = set()
     for solid in solids:
         for h in analyze(solid):
@@ -126,24 +127,23 @@ def model_features(step, sha=None):
             rec = {'axis': h['axis'], 'dir': list(h['d']), 'center': [float(x) for x in c['center']],
                    'dia': float(2 * c['r0']), 'through': bool(h['through']),
                    'depth': None if h['through'] else float(c['depth']), 'rmax': float(c['rmax']),
-                   'cbore': None, 'fcbore': None, 'csk': None, 'thread': None}
-            for extra in c['extra']:
-                nums = [float(x) for x in _numbers(extra)]
-                if extra.startswith(('⌴', 'CBORE')) and len(nums) >= 2:
-                    rec['fcbore' if 'FAR SIDE' in extra else 'cbore'] = nums[:2]
-                elif extra.startswith(('⌵', 'CSK')) and len(nums) >= 2:
-                    rec['csk'] = nums[:2]
+                   'steps': c['steps'], 'thread': None}
+            missed = c['unread']
             for i, th in enumerate(threads):
                 if th['internal'] and i not in used and _coaxial(h['base'], h['d'], th):
                     used.add(i)
                     rec['thread'] = _thread_of(th)
-                    for key in ('cbore', 'fcbore'):     # the crest of Fusion's cut thread is a cylinder too
-                        if rec[key] and abs(rec[key][0] - 2 * th['r1']) < 0.1 and abs(rec[key][1] - th['length']) < 0.1 + th['pitch']:
-                            rec[key] = None
+                    # the crest of Fusion's cut thread is a cylinder too, and its run-out a cone
+                    rec['steps'] = [s for s in rec['steps'] if s['kind'] != 'cbore' or abs(s['dia'] - 2 * th['r1']) >= 0.1
+                                    or abs(s['value'] - th['length']) >= 0.1 + th['pitch']]
+                    missed = [m for m in missed if float(_numbers(m[0])[0]) > 2 * th['r1'] + 0.2]
                     break
+            unread += [(h['axis'], '%s in the \u2300%s hole' % (what, _fmt(2 * c['r0'], 2)), why) for what, why in missed]
             holes.append(rec)
             ends = h['segs'][min(h['segs'])]
             bores.append([[float(h['base'][k] + t * h['d'][k]) for k in range(3)] for t in ends])
+        unread += [(axis, '\u2300%s X %s\u00b0 cone' % (_fmt(2 * max(c['r0'], c['r1']), 1), _fmt(c['angle'], 0)), 'it has no straight bore')
+                   for axis, c in lone_cones(solid)]
     for i, th in enumerate(threads):
         if i in used or not th['internal']:
             continue
@@ -155,7 +155,7 @@ def model_features(step, sha=None):
         entry = o if ends[1] else top  # the open end (the far end stops in material)
         holes.append({'axis': _axis_name(a), 'dir': list(a), 'center': entry, 'dia': 2 * th['r0'],
                       'through': not ends[0] and not ends[1], 'depth': None if not (ends[0] or ends[1])
-                      else th['length'], 'rmax': th['r1'], 'cbore': None, 'fcbore': None, 'csk': None,
+                      else th['length'], 'rmax': th['r1'], 'steps': [],
                       'thread': _thread_of(th)})
         bores.append([list(o), top])
     try:
@@ -163,7 +163,8 @@ def model_features(step, sha=None):
     except Exception:  # noqa: BLE001 - only a clue for the process note; never costs the holes
         flat = None
     out = {'holes': holes, 'bores': bores, 'threads': threads, 'flat': flat,
-           'tilted': sum(tilted_holes(solid) for solid in solids), 'tilted_radii': _joined(tilted_radii(s) for s in solids)}
+           'tilted': sum(tilted_holes(solid) for solid in solids), 'tilted_radii': _joined(tilted_radii(s) for s in solids),
+           'unread': [list(row) + [unread.count(row)] for row in dict.fromkeys(unread)]}
     _CACHE[sha] = out
     return out
 

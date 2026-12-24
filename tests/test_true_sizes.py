@@ -63,7 +63,7 @@ def test_a_chamfer_outside_a_boss_is_no_countersink():
                             BRepPrimAPI_MakeCone(at(24.4), 12.7, 11.7, 1.0).Shape()).Shape()
     bored = BRepAlgoAPI_Cut(boss, BRepPrimAPI_MakeCylinder(at(-1), 6.35, 30.0).Shape()).Shape()
     holes = analyze(bored)
-    assert len(holes) == 1 and callout(holes[0])['rec']['csk'] is None
+    assert len(holes) == 1 and callout(holes[0])['steps'] == []
     sunk = BRepAlgoAPI_Cut(bored, BRepPrimAPI_MakeCone(at(22.4), 6.35, 9.35, 3.0).Shape()).Shape()
-    csk = callout(analyze(sunk)[0])['rec']['csk']           # a real one is still found
-    assert csk and csk[1] == pytest.approx(90.0)
+    step, = callout(analyze(sunk)[0])['steps']              # a real one is still found
+    assert (step['kind'], step['dia'], step['value']) == ('csk', 18.7, 90)

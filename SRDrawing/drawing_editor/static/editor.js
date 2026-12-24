@@ -55,7 +55,7 @@ function showError(err) {
   el.className = 'bad';
 }
 
-var titleMark = '', movedOn = false;     // SR Drawing was clicked again while this page is open (ADR-259)
+var movedOn = false;     // the drawing goes on in another page (ADR-259)
 
 function say(html) {
   var el = $('status');
@@ -217,7 +217,6 @@ function draw() {
   numberedNotes();
   sheetMetal();
   status();
-  editorWindow();
   sidebar();
 }
 
@@ -234,19 +233,6 @@ function sheetScaleEdit() {
   var sel = document.querySelector('#scales select');
   sel.scrollIntoView({block: 'nearest'});
   sel.focus();
-}
-
-function editorWindow() {
-  var sel = $('editor-window');
-  var ew = scene.editor_window || {modes: []};
-  sel.innerHTML = '';
-  ew.modes.forEach(function (pair) {
-    var o = document.createElement('option');
-    o.value = pair[0];
-    o.textContent = pair[1];
-    sel.appendChild(o);
-  });
-  sel.value = ew.mode;
 }
 
 function sizeSheet() {
@@ -616,9 +602,6 @@ Array.prototype.forEach.call(document.querySelectorAll('details.sec'), function 
   d.addEventListener('toggle', function () { remember('open.' + d.id, d.open ? '1' : '0'); });
 });
 showTab(document.querySelector('[data-tab="' + remember('tab') + '"]') ? remember('tab') : 'views');
-document.addEventListener('pointerdown', function (e) {
-  if (!e.target.closest('#settings')) $('settings').open = false;
-});
 
 // ---- header and sheet tabs ----
 function header() {
@@ -628,7 +611,7 @@ function header() {
   f.className = scene.file.dirty && scene.file.name ? 'dirty' : '';
   $('undo').disabled = !scene.can_undo;
   $('redo').disabled = !scene.can_redo;
-  document.title = titleMark + (scene.file.dirty ? '* ' : '') + (scene.file.name || 'Drawing') + ' - SR Drawing Editor';
+  document.title = (scene.file.dirty ? '* ' : '') + (scene.file.name || 'Drawing') + ' - SR Drawing Editor';
 }
 
 function tabs() {
@@ -2150,9 +2133,6 @@ $('open-vault-number').addEventListener('keydown', function (e) {
 $('vault-go').addEventListener('click', saveToVault);
 $('vault-part-type').addEventListener('change', partTypeChanged);
 $('zoom').addEventListener('change', function () { zoomTo($('zoom').value); });
-$('editor-window').addEventListener('change', function () {
-  run('set_editor_window', {mode: $('editor-window').value});
-});
 $('add-sheet').addEventListener('click', function () { run('add_sheet'); });
 
 // Title block owner (ADR-204): the Spark logo is locked; only a customer's design shows another name or logo.
@@ -2397,7 +2377,7 @@ function dimPanel() {
   var mc = $('model-changed');
   mc.hidden = !toUpdate();
   $('update-why').textContent = scene.model_changed ? 'The model changed'
-    : 'Drawn by an older version: an overall size can be wrong';
+    : 'Drawn by an older version: an overall size or a hole callout can be wrong';
   var dim = (scene.dimensions || []).filter(function (d) { return d.id === selDim; })[0];
   var hole = (scene.callouts || []).filter(function (d) { return d.id === selDim; })[0];
   if (!dim && !hole) { selDim = null; $('dim-tools').hidden = true; return; }
@@ -2722,7 +2702,7 @@ $('dim-delete').addEventListener('click', dimDelete);
 
 fetch('/api/scene').then(function (r) { return r.json(); }).then(function (first) {
   load(first);
-  if (first.editor_window && first.editor_window.note) say(esc(first.editor_window.note));
+  if (first.window_note) say(esc(first.window_note));
 }).catch(showError);
 
 // ---- Section view tool (ADR-140, builds ADR-117) ----
@@ -4058,11 +4038,7 @@ if (window.EventSource) {
       window.srAlive.close();
       $('moved').hidden = false;
       window.close();
-    } else if (e.data.indexOf('front ') === 0) {
-      // SR Drawing was clicked again: the mark in the title lets it find this window and bring it forward (ADR-259).
-      titleMark = e.data.slice(6) + ' ';
-      document.title = titleMark + document.title;
-      setTimeout(function () { document.title = document.title.replace(titleMark, ''); titleMark = ''; }, 3000);
+    } else if (e.data === 'read') {     // SR Drawing was clicked again with a new read of the model
       fetch('/api/scene').then(function (r) { return r.json(); }).then(load).catch(showError);
     }
   };
