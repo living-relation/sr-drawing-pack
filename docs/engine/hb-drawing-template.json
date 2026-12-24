@@ -13,6 +13,7 @@
     "Rule 43 (ADR-194): a MATERIAL that would print under 1.75 mm on two lines leaves off its bracketed part",
     "Rule 86b (ADR-266): press-in parts are picked from SR Fastener's PEM numbers instead of typed in, so metric only, and one part number per hole size; the table's DESCRIPTION leaves off the metal, which the part number gives",
     "Rule 54 (ADR-160): the count goes first, '2X R5.0 INSIDE', as on every other callout here",
+    "Rule 74 (ADR-269): a thickness matches a standard size only inside that size's printed tolerance, without the extra .0005 in, so 1.5 mm aluminum is asked about and not printed as 1.60",
     "Rule 86a (ADR-268): no DXF is made from the unfolded blank; the cut file is only Fusion's own export"
   ]
 }

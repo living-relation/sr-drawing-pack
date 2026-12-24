@@ -1626,12 +1626,14 @@ class Session(object):
 
     def part_checks(self):
         """What a part's own sheets leave open, for the Checks tab (ADR-160, ADR-221): holes with no callout, the process
-        question. They only tell: no save is stopped by them. A colon would read as a part's name in the Checks list. A
-        face with no size is in sheet_checks, with the view a click selects (ADR-234)."""
+        question, everything the sheet metal checks say (ADR-269). They only tell: a save is stopped elsewhere. A colon would
+        read as a part's name in the Checks list. A face with no size is in sheet_checks, with the view a click selects (ADR-234)."""
         from sheet2d.model import PROCESS_OPEN, process_open
         from sheet2d.partdims import warnings as part_warnings
+        from sheet2d.sheetmetal import warnings as metal_warnings
         drawing = DrawingDocument.from_dict(self.doc)
-        said = ([PROCESS_OPEN] if process_open(drawing.properties) else []) + part_warnings(drawing, faces=False)
+        said = (([PROCESS_OPEN] if process_open(drawing.properties) else []) + metal_warnings(drawing.properties) +
+                part_warnings(drawing, faces=False))
         return [t[:1].upper() + t[1:].replace(': ', '; ') for t in said]
 
     def _update_views(self):

@@ -52,6 +52,12 @@ def test_bend_allowance_and_deduction():
 def test_thickness_finds_the_gauge_and_never_guesses_between_two():
     assert [r['name'] for r in G.match_gauge('steel_hr', .0598 * IN)] == ['16 GA']
     assert G.match_gauge('steel_hr', 1.70) == []
+    assert G.match_gauge('aluminum', 1.5) == []             # .063 +-.0035 is 1.51 to 1.69: it would not hold the model (ADR-269)
+    assert [r['name'] for r in G.match_gauge('aluminum', 1.6)] == ['.063']
+    for m in G.MATERIALS:
+        for r in G.gauges(m):
+            for t in (r['t_mm'] - r['tol'] * IN, r['t_mm'] + r['tol'] * IN):
+                assert r['name'] in [x['name'] for x in G.match_gauge(m, t)]
     assert G.material_from_name('Steel, Galvanized', '') == 'galv'
     assert G.material_from_name('Mystery metal', '') is None
     # Fusion's default rule is named for steel whatever the part is (seen in work Fusion, 2026-12-23; ADR-243)
@@ -394,6 +400,29 @@ def test_a_failing_model_never_goes_to_the_vault(tmp_path, mode):
     ses = _beside(tmp_path, drawing(reliefs=False, answers={'cut': 'laser', 'mode': mode}), facts(reliefs=False))
     with pytest.raises(ValueError, match='Not saved to the vault: the model fails'):
         ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
+
+
+def test_a_thickness_beside_a_stock_size_is_asked_never_printed_as_that_size():
+    st = _state('mm', material='Aluminum 5052-H32', thickness=1.5)
+    assert st['open'] == 'gauge' and st['row'] is None
+    st = _state('mm', {'cut': 'laser', 'gauge': SM.NONSTANDARD}, material='Aluminum 5052-H32', thickness=1.5)
+    assert G.material_line(st['row'], 'mm').startswith('(1.50) AL 5052-H32')
+
+
+def test_checks_shows_what_the_sheet_metal_checks_say(tmp_path):
+    bad = _beside(tmp_path, drawing(reliefs=False), facts(reliefs=False)).part_checks()
+    assert any('relief' in c.lower() and c.startswith('Sheet metal; ') for c in bad)
+    (tmp_path / 'good').mkdir()
+    assert not any(c.startswith('Sheet metal') for c in _beside(tmp_path / 'good', drawing(), facts()).part_checks())
+
+
+def test_a_bends_radius_is_not_asked_for_again():
+    from sheet2d.partdims import undrawn_radii
+    doc = drawing()
+    doc['properties']['tilted_radii'] = [[R, True, 1], [R + T, False, 1], [9.0, False, 2]]
+    assert undrawn_radii(DrawingDocument.from_dict(doc)) == [(9.0, False, 2)]       # a corner that is no bend stays
+    doc['properties'].pop(SM.KEY)
+    assert len(undrawn_radii(DrawingDocument.from_dict(doc))) == 3
 
 
 def test_editor_leaves_other_drawings_alone():

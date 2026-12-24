@@ -67,7 +67,7 @@ CUT_LABELS = {'laser': 'Laser', 'punch': 'Punch', 'waterjet': 'Waterjet', 'plasm
               'machined': 'Machined'}
 STOCK_IN = ((48, 96), (48, 120), (60, 120))
 STOCK_MM = ((1000, 2000), (1250, 2500), (1500, 3000))
-MODEL_SLOP_IN = .0005           # rounding allowed on a thickness read from a model
+MODEL_SLOP_IN = 1e-5            # float noise only: the size printed must hold the model (ADR-269)
 NO_TOL_TEXT = 'NO TOLERANCES OR STANDARDS APPLY.\nDRAWN AS MODELED (OVERRIDE).'
 
 

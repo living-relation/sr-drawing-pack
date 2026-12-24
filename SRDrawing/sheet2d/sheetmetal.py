@@ -407,6 +407,16 @@ def bend_radius(st, b):
     return st['radius'] if b.get('r') is None else b['r']
 
 
+def bend_radii(props):
+    """Every bend's inside radius and the outside one that follows from the thickness, as the FLAT PATTERN sheet gives them;
+    [] with no bend on that sheet or no radius known."""
+    st = state(props)
+    if st is None or not st['row'] or not st['bends']:
+        return []
+    inside = mixed_radii(st) or [bend_radius(st, b) for b in st['bends']]
+    return [v for r in inside if r for v in (float(r), float(r) + st['t_mm'])]
+
+
 def bend_note(st):
     angs = sorted({round(b['angle'], 1) for b in st['bends']})
     if mixed_radii(st):
