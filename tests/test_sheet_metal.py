@@ -172,7 +172,7 @@ def test_the_draft_note_stays_last():
 def test_only_the_cut_is_asked_when_the_model_says_the_rest():
     doc = drawing(answers={'cut': None})
     s = SM.summary(doc['properties'])
-    assert s['open'] == 'cut' and [q['key'] for q in s['questions']] == ['cut']
+    assert s['open'] == 'cut' and [q['key'] for q in s['questions']] == ['cut', 'flat_side']
     assert 'answer the sheet metal questions' in s['release'][0]
     doc = execute(doc, 'sheet_metal', {'key': 'cut', 'value': 'laser'})['document']
     assert SM.summary(doc['properties'])['open'] is None
@@ -199,7 +199,8 @@ def test_a_changed_model_asks_about_new_problems_again():
     changed['flat']['loops'].pop()
     doc = execute(doc, 'sheet_metal', {'facts': changed})['document']
     answers = doc['properties']['sheet_metal']['answers']
-    assert answers == {'cut': 'laser'} and SM.state(doc['properties'])['open'] == 'mode'
+    assert answers == {'cut': 'laser'} and SM.state(doc['properties'])['open'] == 'flat_side'
+    assert SM.state(doc['properties'])['mode'] == 'draft'
 
 
 # ---------------------------------------------------------------- what prints
@@ -216,7 +217,7 @@ def test_flat_sheet_text(units):
     from sheet2d.features import num
     doc = drawing(units)
     texts = _texts(doc)
-    assert 'BLANK %s X %s' % (num(XT, units), num(YT, units)) in texts
+    assert 'BLANK %s X %s  (SAME SIDE AS TOP VIEW)' % (num(XT, units), num(YT, units)) in texts
     assert 'BEND TABLE' in texts and 'FLAT PATTERN' in texts
     assert [t for t in texts if t in ('B1', 'B2', 'B3')] == ['B1', 'B2', 'B3'] * 2          # tags and table
     assert any('4X' in t for t in texts) and 'GRAIN (ROLLING DIRECTION)' in texts
@@ -322,11 +323,11 @@ def _coll(items):
     return NS(count=len(items), item=lambda i: items[i])
 
 
-def _flat(outer, cutouts, bends):
-    face = NS(evaluator=NS(getNormalAtPoint=lambda _p0: (True, _p(0, 0, 1))), pointOnFace=None,
+def _flat(outer, cutouts, bends, area=1.0, body=None):
+    face = NS(area=area, evaluator=NS(getNormalAtPoint=lambda _p0: (True, _p(0, 0, 1))), pointOnFace=None,
               geometry=NS(uDirection=_p(1, 0, 0), origin=_p(0, 0, 0)),
               loops=_coll([NS(isOuter=i == 0, edges=_coll(es)) for i, es in enumerate([outer] + cutouts)]))
-    return NS(topFace=face, bendLinesBody=NS(edges=_coll(bends)),
+    return NS(topFace=face, flatBody=body or NS(volume=.15 * area), bendLinesBody=NS(edges=_coll(bends)),
               getBendInfo=lambda _e: (True, True, math.pi / 2))
 
 
@@ -339,10 +340,63 @@ def test_flat_pattern_read_is_millimetres_in_the_sheets_plane():
     square = [_line((0, 0, 0), (10, 0, 0)), _line((10, 0, 0), (10, 5, 0)), _line((10, 5, 0), (0, 5, 0)),
               _line((0, 5, 0), (0, 0, 0))]
     flat = F._flat_facts(_flat(square, [[_arc((3, 2, 0), .5, 0, 2 * math.pi, 'Circle3D')]], [
-        _line((5, 0, 0), (5, 5, 0)), _line((5, 5, -.15), (5, 0, -.15))]))      # Fusion has the line on both faces
+        _line((5, 0, 0), (5, 5, 0)), _line((5, 5, -.15), (5, 0, -.15))]), .15)      # Fusion has the line on both faces
     assert flat['loops'][0]['outer'] and flat['loops'][0]['edges'][0] == {'kind': 'line', 'a': [0, 0], 'b': [100, 0]}
     assert flat['loops'][1]['edges'] == [{'kind': 'circle', 'c': [30, 20], 'r': 5.0}]
     assert flat['bends'] == [{'p0': [50, 0], 'p1': [50, 50], 'up': True, 'angle': 90.0}]
+
+
+class _Solid:
+    """A flat body cut by a sheet-parallel plane: at(depth cm) gives the outlines there, one list of edges each."""
+    def __init__(self, at, levels, volume):
+        self.at, self.volume = at, volume
+        self.edges = _coll([_line((0, 0, -d), (1, 0, -d)) for d in levels])
+
+
+def _box(x0, y0, x1, y1):
+    p = [(x0, y0, 0), (x1, y0, 0), (x1, y1, 0), (x0, y1, 0)]
+    return [_line(a, b) for a, b in zip(p, p[1:] + p[:1])]
+
+
+def _ring(x, y, r):
+    return [_arc((x, y, 0), r, 0, 2 * math.pi, 'Circle3D')]
+
+
+def _read_flat(monkeypatch, at, levels, t=.2):
+    """_flat_facts on a body whose top face is what at(0) gives."""
+    import sys
+    import fusion_read as F
+    core = NS(Point3D=NS(create=_p), Vector3D=NS(create=_p), Plane=NS(create=lambda o, n: o))
+    solid = _Solid(at, levels, 0.123)
+    manager = NS(planeIntersection=lambda body, o: NS(edges=_coll([e for lp in reversed(body.at(-o.z)) for e in lp])))
+    fusion = NS(TemporaryBRepManager=NS(get=lambda: manager))
+    for name, mod in (('adsk', NS(core=core, fusion=fusion)), ('adsk.core', core), ('adsk.fusion', fusion)):
+        monkeypatch.setitem(sys.modules, name, mod)
+    top = at(0.0)
+    return F._flat_facts(_flat(top[0], top[1:], [], body=solid), t)
+
+
+def test_a_chamfered_edge_does_not_make_the_blank_smaller(monkeypatch):
+    """The blank printed 106.02 for 106.52: the top face lies inside a chamfer on both faces (work Fusion, 2026-12-24; ADR-278)."""
+    def at(d):
+        cut = max(0.0, .05 - d, d - .15)
+        return [_box(cut, 0, 10.652, 5), _ring(3, 2, .25)]
+    flat = _read_flat(monkeypatch, at, (.05, .15))
+    _bends, blank = SM.placed_flat(flat)
+    assert (blank['w'], blank['h']) == (pytest.approx(106.52), pytest.approx(50.0)) and [h['d'] for h in blank['holes']] == [5.0]
+
+
+def test_a_countersink_is_cut_at_its_small_end_and_a_pocket_is_no_cutout(monkeypatch):
+    def at(d):
+        return ([_box(0, 0, 10, 5), _ring(3, 2, .25 + max(0.0, .1 - d)), _ring(7, 2, .25 + max(0.0, d - .1))]
+                + ([_box(4, 3, 6, 4)] if d < .1 else []))
+    blank = SM.placed_flat(_read_flat(monkeypatch, at, (.1,)))[1]
+    assert [h['d'] for h in blank['holes']] == [5.0, 5.0] and not blank['openings'] and not blank['slots']
+
+
+def test_edges_cut_back_past_each_other_are_not_guessed(monkeypatch):
+    with pytest.raises(ValueError, match='cannot be read'):
+        _read_flat(monkeypatch, lambda d: [_box(.05 if d < .1 else 0, 0, 10 if d < .1 else 9.95, 5)], (.1,))
 
 
 @pytest.mark.parametrize('a0, a1', [(0.2, 1.5), (3.0, 4.0), (1.5, 0.2), (-2.0, 1.0)])
@@ -417,7 +471,7 @@ def _beside(tmp_path, doc, read_facts):
 
 def test_editor_redraws_the_flat_sheet_when_the_model_changed(tmp_path):
     ses = _beside(tmp_path, drawing(), facts(reliefs=False))
-    assert ses.dirty and ses.scene()['sheet_metal']['open'] == 'mode'
+    assert ses.dirty and ses.scene()['sheet_metal']['open'] == 'flat_side' and ses.scene()['sheet_metal']['mode'] == 'draft'
     (tmp_path / 'same').mkdir()
     followed = _beside(tmp_path / 'same', drawing(), facts()).doc       # the title block follows the file name (ADR-173)
     (tmp_path / 'again').mkdir()
@@ -429,6 +483,7 @@ def test_a_failing_model_never_goes_to_the_vault(tmp_path, mode):
     ses = _beside(tmp_path, drawing(reliefs=False, answers={'cut': 'laser', 'mode': mode}), facts(reliefs=False))
     with pytest.raises(ValueError, match='Not saved to the vault: the model fails'):
         ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
+    assert not ses.doc.get('revlog')          # a refused save starts no rev A (ADR-275)
 
 
 def test_a_thickness_beside_a_stock_size_is_asked_never_printed_as_that_size():
@@ -443,7 +498,7 @@ def test_checks_shows_what_the_sheet_metal_checks_say(tmp_path):
     bad = _beside(tmp_path, drawing(reliefs=False), facts(reliefs=False)).part_checks()
     assert any('relief' in c.lower() and c.startswith('Sheet metal; ') for c in bad)
     (tmp_path / 'good').mkdir()
-    assert not any(c.startswith('Sheet metal') for c in _beside(tmp_path / 'good', drawing(), facts()).part_checks())
+    assert not [c for c in _beside(tmp_path / 'good', drawing(), facts()).part_checks() if c.startswith('Sheet metal')]
 
 
 def test_a_bends_radius_is_not_asked_for_again():
@@ -496,14 +551,14 @@ def bar_facts(material='Copper', thickness=3.0, length=120.0, width=15.0, **over
 
 def bar_drawing(units='mm', answers=None, **kw):
     doc = execute(drawing(units, answers={'cut': None}), 'sheet_metal', {'facts': bar_facts(**kw)})['document']
-    for key, value in (answers or {}).items():
+    for key, value in dict(answers or {}, flat_side='same').items():
         doc = execute(doc, 'sheet_metal', {'key': key, 'value': value})['document']
     return doc
 
 
 def _asked(doc):
     s = SM.summary(doc['properties'])
-    return s['open'], {q['key']: q['answer'] for q in s['questions']}
+    return s['open'], {q['key']: q['answer'] for q in s['questions'] if q['key'] != 'flat_side'}
 
 
 def test_copper_is_known_by_name_and_only_c110():
@@ -572,7 +627,7 @@ def test_a_narrow_slit_is_named_with_its_width_and_a_hole_beside_it_says_inside_
             'bends': [{'p0': [40.0, 0.0], 'p1': [40.0, 19.5], 'up': True, 'angle': 90.0}]}
     doc = bar_drawing(answers={'cut': 'saw'}, flat=flat)
     said = SM.summary(doc['properties'])['problems']
-    assert any(p.startswith('SLIT AT B1 TOP END IS TOO NARROW FOR A BEND RELIEF (1.0 WIDE, 0.51 PAST THE BEND ZONE): MAKE IT AT LEAST 6.0') for p in said), said
+    assert any(p.startswith('SLIT AT B1 TOP END IS TOO NARROW FOR A BEND RELIEF (1.00 WIDE, 0.51 PAST THE BEND ZONE): MAKE IT AT LEAST 6.00') for p in said), said
     assert any(p.startswith('HOLE TOO CLOSE TO THE INSIDE CORNER OF A SLIT OR NOTCH: 2.59') for p in said), said
     assert any('NO BEND RELIEF AT B3 LEFT END: ADD ONE' in p for p in SM.summary(drawing(reliefs=False)['properties'])['problems'])
 
@@ -616,7 +671,7 @@ def test_an_acceptance_covers_only_the_problem_as_it_was_measured():
     f['flat']['loops'][1]['edges'][0]['r'] = .4
     doc = execute(doc, 'sheet_metal', {'facts': f})['document']
     s = SM.summary(doc['properties'])
-    assert len(s['problems']) == 1 and s['open'] == 'mode' and s['accepted'][0]['lost']
+    assert len(s['problems']) == 1 and s['mode'] == 'draft' and s['accepted'][0]['lost']
     assert any('no longer counts' in w for w in SM.warnings(doc['properties']))
 
 
@@ -645,7 +700,7 @@ def test_an_agent_batch_never_accepts_a_limit():
     assert len(ses.scene()['sheet_metal']['accepted']) == 1
 
 
-@pytest.mark.parametrize('up,wide,says', [(3.0, 2.0, '(2.0 WIDE, 0.51 PAST'), (-1.0, 4.0, '(3.32 WIDE, ENDS '), (0.2, 4.0, ' WIDE, 0.2 PAST')])
+@pytest.mark.parametrize('up,wide,says', [(3.0, 2.0, '(2.00 WIDE, 0.51 PAST'), (-1.0, 4.0, '(3.32 WIDE, ENDS '), (0.2, 4.0, ' WIDE, 0.20 PAST')])
 def test_a_relief_says_how_wide_it_is_and_how_far_it_runs(up, wide, says):
     """A tab bent up between two reliefs: too narrow, ending inside the bend zone, or not far enough past it."""
     t, r = T, R

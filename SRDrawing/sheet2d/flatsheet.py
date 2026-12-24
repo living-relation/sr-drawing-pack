@@ -86,15 +86,17 @@ def build(doc):
         if old is not None and len(doc.sheets) > 1:
             doc.sheets.remove(old)
         return False
-    doc.properties[SM.KEY]['bend_ends'] = True
+    doc.properties[SM.KEY].update(bend_ends=True, bend_names=True)
+    st = SM.state(doc.properties)
     w, h = st['blank']['w'], st['blank']['h']
     if old is None:
         old = {'id': SHEET, 'name': 'Flat pattern', 'size': doc.sheets[0].get('size') or 'B', 'elements': []}
         doc.sheets.append(old)
     view = next((e for e in old['elements'] if e.get('id') == VIEW), None)
     s = scale_value(old.get('scale'))
-    if view is None or not s or abs(view['w'] - w * s) > 0.01 or abs(view['h'] - h * s) > 0.01:
-        x0, y0, x1, y1 = REGION
+    x0, y0, x1, y1 = REGION
+    y1 = min(y1, TITLE_TOP - _title_room(st))       # the title goes over the named bend locations and stays inside the frame
+    if view is None or not s or abs(view['w'] - w * s) > 0.01 or abs(view['h'] - h * s) > 0.01 or view['y'] + view['h'] > max(y1, view['h'] + y0) + 0.01:
         s, label = next(((v, t) for v, t in STD_SCALES if w * v <= x1 - x0 and h * v <= y1 - y0), STD_SCALES[-1])
         old['scale'] = label
         if view is None:
@@ -108,6 +110,15 @@ def build(doc):
             old['elements'].append({'id': 'flat_' + part, 'type': 'flat_item', 'part': part, 'view': VIEW})
     ensure_geometry(doc)
     return True
+
+
+TITLE_TOP = 270.0       # nothing of this sheet's own prints above it
+
+
+def _title_room(st):
+    """How far the title's top is above the blank: over the bend locations' text."""
+    above = [text_width_mm('%s %s' % (num(v, st['units']), n), ORD_H) for v, n in bend_ordinates(st)[0]]
+    return (ORD_OFF + max(above) + 2.0 if above else 6.0) + 3.0 + 5.0 + 3.8
 
 
 # ---------------------------------------------------------------- ordinates
@@ -158,16 +169,49 @@ def ordinate_values(st, with_holes=True):
     return _distinct(xs), _distinct(ys)
 
 
-def _ordinate_row(sh, side, box, base, values, scale, units):
-    """One row of ordinates beside the view box. base: sheet coordinate of the 0 line along the row's axis."""
+def bend_ordinates(st):
+    """([(across, name)], [(up, name)]): the bend lines from 0,0 with their names (rule 81): a square line once by its tag, a slanted
+    one by both of its ends, B3 LEFT and B3 RIGHT, the same two names in both directions. Bends at one place share a location."""
+    out = ([], [])
+    for b in st['bends']:
+        ends = [(' LEFT', b['p0']), (' RIGHT', b['p1'])] if b['skew'] else [('', b['p0'])]      # p0 is the left end
+        for k in (0, 1):
+            if b['skew'] or b['upright'] == (k == 0):
+                out[k].extend((p[k], b['id'] + e) for e, p in ends)
+    got = []
+    for rows in out:
+        at = []
+        for v, n in sorted(rows, key=lambda r: r[0]):
+            if at and abs(v - at[-1][0]) <= .05:
+                at[-1][1].append(n)
+            else:
+                at.append((v, [n]))
+        got.append([(v, ', '.join(ns)) for v, ns in at])
+    return tuple(got)
+
+
+def slant_lines(st):
+    """What stands under the bend table for bend lines at an angle: a reference angle, because their ends place them (rule 81)."""
+    by = {}
+    for b in st['bends']:
+        if b['skew']:
+            a = math.degrees(math.atan2(abs(b['p1'][1] - b['p0'][1]), abs(b['p1'][0] - b['p0'][0])))
+            by.setdefault('%g\u00b0' % round(a, 1), []).append(b['id'])
+    return ['%s %s (%s) FROM HORIZONTAL; %s END LOCATIONS GOVERN.' % (
+        ', '.join(ids), 'LINES RUN' if len(ids) > 1 else 'LINE RUNS', a, 'THEIR' if len(ids) > 1 else 'ITS') for a, ids in by.items()]
+
+
+def _ordinate_row(sh, side, box, base, values, scale, units, names=None):
+    """One row of ordinates beside the view box. base: sheet coordinate of the 0 line along the row's axis. names: what each one
+    locates, printed after its value."""
     x0, y0, x1, y1 = box
     at = {'below': y0 - ORD_OFF, 'above': y1 + ORD_OFF, 'left': x0 - ORD_OFF, 'right': x1 + ORD_OFF}[side]
     edge = {'below': y0, 'above': y1, 'left': x0, 'right': x1}[side]
     sg = 1.0 if at > edge else -1.0
     where = [base + v * scale for v in values]
     longest = 0.0
-    for v, c, pos in zip(values, where, spread(where, ORD_STEP)):
-        t = num(v, units)
+    for v, c, pos, name in zip(values, where, spread(where, ORD_STEP), names or [''] * len(values)):
+        t = (num(v, units) + ' ' + name).strip()
         longest = max(longest, text_width_mm(t, ORD_H))
         pts = [(c, edge + sg * DIM_GAP), (c, at - sg * 5.0), (pos, at - sg * 1.5), (pos, at)]
         if side in ('left', 'right'):
@@ -307,11 +351,20 @@ def _marks(sh, doc, sheet, st, place):
     ends = st['bend_ends']      # an older drawing keeps the look it was issued with until it is changed
     bx = _distinct(p[0] for b in st['bends'] if (ends if b['skew'] else b['upright']) for p in (b['p0'], b['p1']))     # a slanted one by
     by = _distinct(p[1] for b in st['bends'] if (ends if b['skew'] else not b['upright']) for p in (b['p0'], b['p1']))  # both ends (81)
-    above = _ordinate_row(sh, 'above', box, x0, bx, s, u) if bx else 0.0
-    right = _ordinate_row(sh, 'right', box, y0, by, s, u) if by else 0.0
-    sh.txt(x0 - 1.5, y0 - 1.5, '0,0', h=2.2, ha='right', va='top')
+    names = (None, None)
+    if st['named']:
+        (bx, nx), (by, ny) = ([[r[0] for r in rows], [r[1] for r in rows]] for rows in bend_ordinates(st))
+        names = (nx, ny)
+    above = _ordinate_row(sh, 'above', box, x0, bx, s, u, names[0]) if bx else 0.0
+    right = _ordinate_row(sh, 'right', box, y0, by, s, u, names[1]) if by else 0.0
+    off = SM.origin_off(st) if st['named'] else None
+    sh.txt(x0 - 1.5, y0 - (2.5 if off else 1.5), '0,0 (OFF PART)' if off else '0,0', h=2.2, ha='right', va='top')     # under the 0.00 beside it
+    if off:                                 # the two edges, carried to the corner where they would meet
+        for dx, dy, far in ((1, 0, off['x'] * s - DIM_GAP), (0, 1, off['y'] * s - DIM_GAP)):
+            if far > 0:
+                sh.line((x0, y0), (x0 + dx * far, y0 + dy * far), 'dim')
     top = y1 + max(above, 6.0) + 3.0
-    head = 'BLANK %s X %s%s' % (num(st['blank']['w'], u), num(st['blank']['h'], u), seen_from(st))
+    head = 'BLANK %s X %s%s' % (num(st['blank']['w'], u), num(st['blank']['h'], u), seen_from(st, doc))
     sh.txt((x0 + x1) / 2, top + 5.0, 'FLAT PATTERN', h=3.8, bold=True, va='bottom')
     sh.txt((x0 + x1) / 2, top, head, h=2.6, va='bottom')
     tags = []
@@ -339,7 +392,7 @@ def _marks(sh, doc, sheet, st, place):
             for n, c in enumerate(cs, 1):
                 p = to_sheet(place, *c)
                 sh.txt(p[0] + 1.6, p[1] + 1.6, '%s%d' % (letter, n), h=2.0, ha='left', va='bottom')
-    key = (st['key'], st['bend_ends'], round(place['cx'], 3), round(place['cy'], 3), round(s, 6))
+    key = (st['key'], st['bend_ends'], st['named'], round(place['cx'], 3), round(place['cy'], 3), round(s, 6))
     if key not in _PLACED:
         _PLACED.clear()
         occupied = [(x0, y0 - below, x1, y0), (x0 - left, y0, x0, y1), (x0, y1, x1, top + 10.0),
@@ -394,27 +447,40 @@ def draw_table(sh, x0, ytop, cols, header, rows, title=None, h=2.2):
     return y
 
 
+def direction_lines(st, doc=None):
+    """What the bend table says about UP and DOWN. They are read from the side the sheet shows, so while nobody knows that side, or a
+    bend came with no direction, the shop is sent to the formed views (rules 80, 83, ADR-274)."""
+    no = [b['id'] for b in st['bends'] if st['named'] and (SM.side_unknown(st) or not b['dir'])]
+    out = ['UP = TOWARD VIEWER.'] if len(no) < len(st['bends']) else []
+    if no:
+        out.append('%s NOT CONFIRMED. BEND AS SHOWN ON SHEET %d.' % (
+            'DIRECTIONS' if len(no) == len(st['bends']) else '- =', SM.top_sheet(doc) or 1))
+    return out
+
+
 def bend_rows(st):
     u, k, t = st['units'], st['k'], st['t_mm']
-    out = []
+    out, unknown = [], SM.side_unknown(st)
     if SM.mixed_radii(st):
-        return [[b['id'], b['dir'], '%g\u00b0' % round(b['angle'], 1), 'SEE MODEL', ('%.2f' % k).lstrip('0'), '-', '-']
+        return [[b['id'], '-' if unknown else b['dir'] or '-', '%g\u00b0' % round(b['angle'], 1), 'SEE MODEL', ('%.2f' % k).lstrip('0'), '-', '-']
                 for b in st['bends']]
     for b in st['bends']:
         r = SM.bend_radius(st, b)
         ded = G.bend_deduction(b['angle'], r, t, k)
-        out.append([b['id'], b['dir'], '%g\u00b0' % round(b['angle'], 1), 'R' + num(r, u), ('%.2f' % k).lstrip('0'),
+        out.append([b['id'], '-' if unknown else b['dir'] or '-', '%g\u00b0' % round(b['angle'], 1), 'R' + num(r, u), ('%.2f' % k).lstrip('0'),
                     num(G.bend_allowance(b['angle'], r, t, k), u), '-' if ded is None else num(ded, u)])
     return out
 
 
-def _bends(sh, st, x, y):
+def _bends(sh, st, x, y, doc=None):
     if not st['bends']:
         return y
     y = draw_table(sh, x, y, BEND_COLS, ['BEND', 'DIRECTION', 'ANGLE', 'INSIDE R', 'K', 'BEND ALLOW.', 'BEND DEDUCT.'],
                    bend_rows(st), title='BEND TABLE')
-    sh.txt(x, y - 1.5, 'UP = TOWARD VIEWER.', h=2.2, ha='left', va='top')
-    return y - 9.0
+    lines = direction_lines(st, doc) + (slant_lines(st) if st['named'] else [])
+    for i, line in enumerate(lines):
+        sh.txt(x, y - 1.5 - 3.6 * i, line, h=2.2, ha='left', va='top')
+    return y - 9.0 - 3.6 * (len(lines) - 1)
 
 
 HARDWARE_COLS = (8.5, 8.5, 21.0, 41.0, 25.5, 10.5)
@@ -426,7 +492,8 @@ def _hardware(sh, st, x, y):
         return y
     y = draw_table(sh, x, y, HARDWARE_COLS, ['TAG', 'QTY', 'PART NUMBER', 'DESCRIPTION', 'HOLE', 'SIDE'], P.table_rows(st),
                    title='CLINCH HARDWARE')
-    sh.txt(x, y - 1.5, 'SIDE = FACE IT IS PRESSED INTO. NEAR = TOWARD VIEWER.', h=2.2, ha='left', va='top')
+    sh.txt(x, y - 1.5, 'SIDE NOT CONFIRMED. ASK BEFORE PRESSING IN.' if SM.side_unknown(st) else
+           'SIDE = FACE IT IS PRESSED INTO. NEAR = TOWARD VIEWER.', h=2.2, ha='left', va='top')
     return y - 9.0
 
 
@@ -508,15 +575,15 @@ def draw_item(sh, doc, sheet, el):
             _marks(sh, doc, sheet, st, place)
         return
     if part == 'notes':
-        _numbered(sh, NOTES_XY[0], NOTES_XY[1], 'NOTES:', SM.flat_notes(doc.properties), NOTES_W)
+        _numbered(sh, NOTES_XY[0], NOTES_XY[1], 'NOTES:', SM.flat_notes(doc.properties, doc), NOTES_W)
         return
     if part != 'tables':
         return
-    _column(sh, st)
+    _column(sh, st, doc)
 
 
-def _column(sh, st):
-    y = _holes(sh, st, TABLE_X, _hardware(sh, st, TABLE_X, _bends(sh, st, TABLE_X, TABLE_TOP)))
+def _column(sh, st, doc=None):
+    y = _holes(sh, st, TABLE_X, _hardware(sh, st, TABLE_X, _bends(sh, st, TABLE_X, TABLE_TOP, doc)))
     axis = grain_axis(st)
     if axis:
         y = _grain(sh, TABLE_X, y, axis)
@@ -530,11 +597,13 @@ def _column(sh, st):
     return y
 
 
-def seen_from(st):
-    """Which side of the formed part the sheet shows, against its top view (rule 80, ADR-271); '' when nobody can tell."""
-    from .flatface import shown
-    now = shown(st['facts'], st['unfolded']) if st['bends'] and st['unfolded'].get('top') else None
-    return {1: '  (SAME SIDE AS TOP VIEW)', -1: '  (OPPOSITE SIDE TO TOP VIEW)'}.get(now and now['face'], '')
+def seen_from(st, doc):
+    """Which side of the formed part the sheet shows, against its top view and the sheet that is on (rule 80, ADR-271, 273); ''
+    when nobody can tell."""
+    if not st['named'] and not st['bends']:
+        return ''
+    face, on = st['face'], SM.top_sheet(doc) if st['named'] else None
+    return '' if face is None else '  (%s TOP VIEW%s)' % ('SAME SIDE AS' if face > 0 else 'OPPOSITE SIDE TO', ', SHEET %d' % on if on else '')
 
 
 def grain_axis(st):

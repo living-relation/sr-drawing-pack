@@ -4895,3 +4895,67 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Known, in Fusion itself: after a flat pattern is deleted, Create Flat Pattern says one already exists. Close and open the design to make a new one.
 - Tests: `tests/test_unfold.py`.
 - Reopen if: the top view is not the model's own top.
+
+## ADR-272: The side a press-in part goes in is asked, never guessed (2026-12-24, Claude Code; changes ADR-266, extends ADR-270)
+- Context: last look in work Fusion. A newly picked nut always started on the near face. The same part starts inside with the blank from the bent model
+  and outside with Fusion's own flat pattern, and nothing asked anyone to check. A nut on the wrong face is a scrapped part.
+- Decision: a newly picked part starts at Not answered. The table shows ? and Save to vault stops until the engineer picks Near face or Far face. A side already
+  picked is kept.
+- Tests: `tests/test_press_in_parts.py`.
+- Reopen if: Fusion gives the side of a modeled press-in part.
+
+## ADR-273: The flat pattern sheet as in handbuilt-cad 2213469b104b (2026-12-24, Claude Code; follows its PR 212, rules 50a, 80, 81 and 83; changes ADR-271, extends ADR-268)
+- Context: the looks in work Fusion showed six things a shop could misread on a part with a slanted flange. handbuilt-cad fixed them in the template, and this copy follows.
+- Decision:
+  - 0,0 stays at the blank's bottom-left corner, so no location is negative. With no metal there it reads `0,0 (OFF PART)`, two thin lines run to it, and a note gives
+    a corner on the metal to zero on.
+  - Every bend location carries its bend's name; a slanted one LEFT and RIGHT, the same in both directions. Its angle is a reference line under the bend table.
+  - Metric sheet metal prints 2 places on every size, on every sheet, so two sides of one slot get one tolerance. Other metric drawings stay as they are: the owner
+    is asked about those in handbuilt-cad's own project.
+  - Note 1 names the sheets that carry the formed sizes, and the title the sheet with the top view. When the side cannot be told, Checks says so.
+  - The title moves up with the longer locations, and the blank down, so that both stay inside the frame.
+  - A drawing issued before keeps its look until a sheet metal answer or the model changes.
+- Tests: `tests/test_unfold.py`, with handbuilt-cad's own part and numbers. Picture: `renders/2026-12-24-flat-pattern-words/`.
+- Reopen if: the owner decides on the decimals of other metric drawings.
+
+## ADR-274: A flat pattern side nobody can tell is never printed as known (2026-12-24, Claude Code; follows handbuilt-cad template 8fd1bf9a4fb3, its PR 213, rules 80, 83, 86a and 86b; changes ADR-273)
+- Context: ADR-273 left the side off the title when nobody can tell it (a bent model that cannot be laid flat, or one that does not match Fusion's flat pattern).
+  The bend table still said UP = TOWARD VIEWER and the press-in table NEAR or FAR. Both are read from that side, so a guess there can scrap parts.
+- Decision:
+  - While the side is not known, DIRECTION and SIDE print `-`, each with a line that sends the shop to the formed views or tells it to ask, and a note says the side is
+    not confirmed. A single bend with no direction prints `-` too. The words are handbuilt-cad's.
+  - The editor asks which side it is, in the sheet metal questions it already has, and only then. Same, opposite, or neither: print it as not confirmed. Save to vault
+    waits for that answer. Stating the side brings everything back.
+  - A changed model is asked about again: the part may have turned over.
+- Rejected: only a line in Checks (nothing in the editor could then bring the directions back).
+- Tests: `tests/test_unfold.py`. Picture: `renders/2026-12-24-side-not-confirmed/`.
+- Reopen if: engineers are asked for a side the drawing could have told by itself.
+
+## ADR-275: Fixes from the sixth look in work Fusion, and the old press-in form is to be deleted (2026-12-24, Claude Code; extends ADR-273; changes ADR-179; closes question A4)
+- Context: a size added with Smart dimension on a metric sheet metal drawing printed 75.0 and R3.0 beside the drawing's own 75.00. A save that was refused, because the
+  press-in side was not answered, still put rev A, REV and DRAWN BY on the drawing.
+- Decision:
+  - A size added by hand prints 2 places there too, on screen and in the PDF.
+  - Rev A starts only when nothing about the sheet, the model or its sizes stops the save.
+  - The owner answered A4 (2026-12-24): the old form for typing a press-in part's sizes, kept only on a parked branch, is to be deleted (a). That was not done yet when this was written. Sizes that are missing get added to
+    the PEM list when needed, with their source.
+- Tests: `tests/test_unfold.py`, `tests/test_sheet_metal.py`.
+- Reopen if: a shop needs press-in parts of another maker often.
+
+## ADR-277: A corner the line tracing cut off by a pixel is drawn sharp (2026-12-24, Claude Code; extends ADR-122)
+- Context: in work Fusion a 125.00 edge dimensioned by hand printed 124.99. The tracing had joined two edges with a 0.017 mm slanted piece, so the long edge began
+  0.014 mm late. Every bent part tried here had such corners.
+- Decision: a piece no longer than 1.5 depth pixels, between two straight pieces at least ten times as long, is replaced by the corner where those two meet. A true chamfer
+  that small cannot be told from the tracing at that scale, and is seen in a detail view, whose pixels are finer.
+- Rejected: rounding the printed size (the drawing would still hold the wrong points).
+- Tests: `tests/test_line_tidy.py`.
+- Reopen if: a real edge break disappears from a view.
+
+## ADR-278: The blank from Fusion's flat pattern keeps the most metal (2026-12-24, Claude Code; extends ADR-158; as ADR-268 does for the bent model)
+- Context: a part with a 0.5 mm chamfer on both faces of one edge printed its blank 0.50 mm short. The outline was read from the top face, which lies inside the chamfer. A
+  countersink on that face made its hole too large to cut, and a pocket looked like a cutout.
+- Decision: when the flat body's volume is not its top face times the thickness, the outline and cutouts are read from sections through the sheet: the largest outline, each
+  hole at its smallest, and only cutouts that go right through. When no one depth shows the whole outline, the read stops and says why; a blank is never guessed.
+  An ordinary part is read as before.
+- Tests: `tests/test_sheet_metal.py`, on stand-ins for Fusion; the real read is checked in work Fusion before release.
+- Reopen if: a shop wants the chamfered face's outline instead.

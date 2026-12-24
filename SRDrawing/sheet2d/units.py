@@ -53,17 +53,25 @@ def units_of(units):
 
 
 class Shown(str):
-    """A drawing's units as its sizes print them: 'in' that also carries the inch places of that drawing."""
+    """A drawing's units as its sizes print them: 'in' with the inch places of that drawing, 'mm' with fixed places on sheet
+    metal (None: at most 2, zeros dropped)."""
     places = INCH_DECIMALS
+    mm_places = None
 
 
 def shown_units(props):
     """The units to print a drawing's sizes in: pass it wherever `num` and `primary_decimals` take units. An inch part
-    or assembly drawing prints INCH_PLACES places; a sheet metal part and a weldment keep three."""
+    or assembly drawing prints INCH_PLACES places; a sheet metal part and a weldment keep three. Metric sheet metal always
+    prints 2, so every size takes the X.XX row of the block (handbuilt-cad DRAWING-RULES 50a, ADR-273)."""
     props = props or {}
     units = props.get('units') or 'mm'
     if units_of(units) != 'in':
-        return units
+        metal = props.get('sheet_metal')
+        if not (isinstance(metal, dict) and metal.get('bend_names')):       # or a drawing issued before ADR-273
+            return units_of(units)
+        out = Shown('mm')
+        out.mm_places = 2
+        return out
     out = Shown('in')
     weld = props.get('weldment')
     three = isinstance(props.get('sheet_metal'), dict) or isinstance(weld, dict)
@@ -74,6 +82,11 @@ def shown_units(props):
 def inch_places(units):
     """The inch places `units` asks for: a drawing's own (shown_units), else three."""
     return getattr(units, 'places', INCH_DECIMALS)
+
+
+def mm_places(units):
+    """The fixed metric places `units` asks for (sheet metal), or None."""
+    return getattr(units, 'mm_places', None)
 
 
 def from_mm(value_mm, units):
@@ -112,6 +125,8 @@ def primary_decimals(value, units, decimals=None, tol=None):
         return int(tol['decimals'])
     if units_of(units) == 'in':
         return inch_places(units)
+    if mm_places(units) is not None:
+        return mm_places(units)
     return 2 if abs(value * 10 - round(value * 10)) > 1e-6 else 1      # never a bare whole number (ADR-158)
 
 

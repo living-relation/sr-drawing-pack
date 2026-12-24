@@ -28,8 +28,13 @@ def _facts(d=5.41, **over):
     return f
 
 
+def _same_side(doc):
+    """No bent model comes with the sample: the engineer says which side its flat pattern shows (ADR-274)."""
+    return execute(doc, 'sheet_metal', {'key': 'flat_side', 'value': 'same'})['document']
+
+
 def _drawing(units='in', d=5.41, side='near', pn=NUT, **over):
-    doc = execute(drawing(units), 'sheet_metal', {'facts': _facts(d, **over)})['document']
+    doc = _same_side(execute(drawing(units), 'sheet_metal', {'facts': _facts(d, **over)})['document'])
     return execute(doc, 'sheet_metal', {'hardware': {'d': d, 'pn': pn, 'side': side}})['document'] if pn else doc
 
 
@@ -123,9 +128,12 @@ def test_a_slanted_bend_line_is_placed_by_both_ends():
     f['flat']['bends'].append({'p0': [70.0, 10.0], 'p1': [100.0, 30.0], 'up': True, 'angle': 30.0})
     doc = execute(drawing('mm'), 'sheet_metal', {'facts': f})['document']
     texts = _texts(doc)
-    assert {'70.0', '100.0', '10.0', '30.0'} <= set(texts)
+    assert {'70.00 B4 LEFT', '100.00 B4 RIGHT', '10.00 B4 LEFT', '30.00 B4 RIGHT'} <= set(texts)
     assert not any('by hand' in w for w in SM.warnings(doc['properties']))
-    del doc['properties']['sheet_metal']['bend_ends']           # saved by an older version: it looks as it was issued
+    for mark in ('bend_names', 'bend_ends'):
+        if mark == 'bend_ends':
+            assert {'70.0', '100.0', '10.0', '30.0'} <= set(_texts(doc))         # issued between ADR-266 and ADR-273
+        del doc['properties']['sheet_metal'][mark]           # saved by an older version: it looks as it was issued
     assert not {'70.0', '100.0'} & set(_texts(doc)) and any('by hand' in w for w in SM.warnings(doc['properties']))
 
 
@@ -133,8 +141,9 @@ def test_the_editor_lists_the_choice_and_takes_it():
     from drawing_editor.session import Session
     ses = Session(_drawing(pn=None))
     assert ses.scene()['sheet_metal']['hardware'][0]['pn'] is None
-    ses.command('sheet_metal', {'hardware': {'d': 5.41, 'was': None, 'pn': NUT, 'side': 'NEAR'}})
-    assert ses.scene()['sheet_metal']['hardware'][0]['pn'] == NUT
+    ses.command('sheet_metal', {'hardware': {'d': 5.41, 'was': None, 'pn': NUT, 'side': ''}})
+    now = ses.scene()['sheet_metal']['hardware'][0]
+    assert now['pn'] == NUT and not now['side']
     with open(os.path.join(HERE, '..', 'SRDrawing', 'drawing_editor', 'static', 'editor.js'), encoding='utf-8') as f:
         assert 'function smHardware(' in f.read()
 
@@ -163,7 +172,7 @@ def _side(doc):
 
 
 def _again(doc, flat):
-    return execute(doc, 'sheet_metal', {'facts': dict(_facts(), flat=flat)})['document']
+    return _same_side(execute(doc, 'sheet_metal', {'facts': dict(_facts(), flat=flat)})['document'])
 
 
 def test_the_side_turns_over_with_the_flat_pattern():
@@ -174,6 +183,11 @@ def test_the_side_turns_over_with_the_flat_pattern():
     assert _side(_again(_drawing(side='far'), _over(flat))) == 'NEAR'
     doc = execute(doc, 'sheet_metal', {'hardware': {'d': 5.41, 'pn': NUT, 'side': 'near'}})['document']     # the engineer says it
     assert _side(doc) == 'NEAR' and _side(_again(doc, _over(flat))) == 'NEAR'
+
+
+def test_a_new_part_starts_with_its_side_not_answered():
+    doc = execute(_drawing(pn=None), 'sheet_metal', {'hardware': {'d': 5.41, 'pn': NUT}})['document']
+    assert _side(doc) is None and '?' in _texts(doc) and any('which face' in p for p in SM.release_problems(doc['properties']))
 
 
 def test_a_side_nobody_can_tell_is_asked_again():

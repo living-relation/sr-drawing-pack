@@ -247,3 +247,30 @@ def test_a_sharp_tip_closes_at_its_point(tidy):
     tips = [p for ln in out for p in (ln['pts'][0], ln['pts'][-1]) if math.dist(p, (0.2, 0.0)) < 1e-9]
     assert len(out) == 1 or len(tips) == 2
 
+
+# --- a corner the tracing cut off -------------------------------------------------------------------------------
+
+@pytest.mark.parametrize('closed', [False, True])
+def test_a_corner_cut_off_by_a_pixel_is_sharp_again(tidy, closed):
+    """The top edge of a 125.00 part began 0.014 in, so a size picked on it printed 124.99 (work Fusion, 2026-12-24; ADR-277)."""
+    pts = [(0, 90), (0, 93.9907), (0.0139, 94), (125, 94), (125, 90)]
+    for turn in range(len(pts) if closed else 1):
+        line, = tidy.sharp_corners([_poly(pts[turn:] + pts[:turn], closed=closed)], 0.0153)
+        corners = {tuple(round(c, 9) for c in p) for p in line['pts']}
+        assert corners == {(0, 90), (0, 94), (125, 94), (125, 90)} and (line['pts'][0] == line['pts'][-1]) == closed
+
+
+def test_a_real_small_chamfer_and_a_curve_keep_their_points(tidy):
+    chamfer = _poly([(0, 0), (0, 9.95), (0.05, 10), (10, 10)])
+    ring = _poly([(math.cos(a / 100), math.sin(a / 100)) for a in range(100)])
+    assert tidy.sharp_corners([chamfer, ring], 0.0153) == [chamfer, ring]
+
+
+def test_every_corner_of_a_bent_part_seen_from_the_side_is_sharp(xq, tmp_path):
+    from test_unfold import _step
+    import bent_parts as B
+    view = xq._render(_step(tmp_path, B.strip([90, 90, 45, 90, 25], w=125.0)), ['front'], workers=1)[0]['front']
+    px = 1.0 / view['px_per_model_mm']
+    for line in view['lines']:
+        if line['kind'] == 'poly':
+            assert not [1 for p, q in zip(line['pts'], line['pts'][1:]) if 0 < math.dist(p, q) < 2 * px]

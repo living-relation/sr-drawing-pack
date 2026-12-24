@@ -71,7 +71,7 @@ def pick(st, picked, args):
     left = [p for p in picked or [] if not (p['pn'] == was or d is not None and takes(p, float(d)))]
     if not pn:
         return left
-    side = None if args.get('side') == '' else str(args.get('side') or 'near').upper()       # '': still to be said
+    side = str(args.get('side') or '').upper() or None       # None: still to be said, never guessed (ADR-272)
     if side is not None and side not in SIDES:
         raise ValueError('side is near or far: the face the part is pressed into, as the flat pattern shows it')
     row = next((r for r in table() if r['pn'] == pn), None) or next((p for p in picked or [] if p['pn'] == pn), None)
@@ -134,5 +134,7 @@ def callout(props, rec):
 
 
 def table_rows(st):
-    """TAG, QTY, PART NUMBER, DESCRIPTION (type and thread; the part number gives the metal), HOLE, SIDE."""
-    return [[r['tag'], len(r['pts']), r['pn'], ', '.join(r['desc'].split(', ')[:2]).upper(), hole_size(r, st['units']), r['side'] or '?'] for r in st['hardware']]
+    """TAG, QTY, PART NUMBER, DESCRIPTION (type and thread; the part number gives the metal), HOLE, SIDE.
+    SIDE is read from the side the sheet shows: '-' while nobody knows that one (rule 86b)."""
+    from .sheetmetal import side_unknown
+    return [[r['tag'], len(r['pts']), r['pn'], ', '.join(r['desc'].split(', ')[:2]).upper(), hole_size(r, st['units']), '-' if side_unknown(st) else r['side'] or '?'] for r in st['hardware']]

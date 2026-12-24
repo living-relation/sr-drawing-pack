@@ -1872,7 +1872,7 @@ function saveToVault() {
 }
 
 // ---- Sheet metal (ADR-158): what the model does not say is asked once, one question at a time ----
-var SM_NAMES = {material: 'Material', stock: 'Cut from', gauge: 'Thickness', cut: 'Cut by', mode: 'Model problems'};
+var SM_NAMES = {material: 'Material', stock: 'Cut from', gauge: 'Thickness', cut: 'Cut by', flat_side: 'Flat pattern shows', mode: 'Model problems'};
 var smAsked = {};   // questions already shown for this drawing: "Later" is not asked again until the button
 
 function smQuestion(key) {
@@ -1921,7 +1921,7 @@ function smHardware(h, i) {
 $('sm-hardware').addEventListener('change', function (e) {
   var side = e.target.getAttribute('data-smhs'), h = scene.sheet_metal.hardware[side || e.target.getAttribute('data-smh')];
   e.target.blur();
-  run('sheet_metal', {hardware: {d: h.d, was: h.pn, pn: side ? h.pn : e.target.value, side: side ? e.target.value : h.side || (h.pn ? '' : 'NEAR')}});
+  run('sheet_metal', {hardware: {d: h.d, was: h.pn, pn: side ? h.pn : e.target.value, side: side ? e.target.value : h.side || ''}});
 });
 
 // A hole, flange or relief limit can be accepted as designed, one at a time, with initials (ADR-255).
