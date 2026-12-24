@@ -1012,7 +1012,7 @@ def build(doc, features, rounds, overall=False, steps=None, behind=None):
         all_facts[name] = view_facts(features, rounds, view_basis({'geom': geoms[name]}))
     _split_sides(all_facts, geoms)
     partner = {other: name for name, other in BEHIND.items()}
-    slanted = {name for name, _holes in _best_looks([        # the views that size the slanted holes (ADR-284)
+    slanted = {name for name, _holes in _best_looks([        # the views that size the slanted holes (ADR-285)
         (name, holes) for name, geom in geoms.items()
         for holes in _by_words(slanted_in_view(features, view_basis({'geom': geom}), geom)).values()])}
     for name, facts in all_facts.items():
@@ -1151,7 +1151,7 @@ def _by_words(holes):
 
 def place_slanted_callouts(doc, features):
     """One callout per size of slanted hole, in the view of the dimensions sheets that draws the most of them as whole ellipses,
-    the squarest one first (ADR-284). A size that already has, or once had, one in a view is left alone, as for the others."""
+    the squarest one first (ADR-285). A size that already has, or once had, one in a view is left alone, as for the others."""
     from . import anchors as A
     from .annotate import hole_callout_lines
     from .smartdim import _hole_callout

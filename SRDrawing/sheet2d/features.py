@@ -195,7 +195,7 @@ def slanted_in_view(features, basis, geom):
     """The model's holes along no X, Y or Z axis whose mouth this view draws whole, as an ellipse in visible lines (geom: the view's
     lines), in the shape of `holes_in_view`; 'hit' is the drawn ellipse, 'face' how squarely the view looks at
     the hole (1: straight down it), 'index' its place in the model's list. A hole cut into a slanted face whose depth or
-    width is not one number is left out (ADR-284)."""
+    width is not one number is left out (ADR-285)."""
     if not features or not basis:
         return []
     toward, right, up = basis

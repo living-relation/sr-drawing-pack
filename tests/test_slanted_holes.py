@@ -1,4 +1,4 @@
-"""A hole along no X, Y or Z axis gets a callout in the view that shows its rim as an oval (ADR-284; real parts checked
+"""A hole along no X, Y or Z axis gets a callout in the view that shows its rim as an oval (ADR-285; real parts checked
 2026-12-24: a strut's four countersinks were left out)."""
 import math
 import os

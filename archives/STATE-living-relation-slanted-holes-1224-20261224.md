@@ -5,8 +5,8 @@ Last_Verified_SHA: c68e59a
 Updated: 2026-12-24 -- Claude Code
 
 ## Current Goal
-- Objective: slanted holes get their callouts on the oval their rim is drawn as (ADR-284).
-- Spec_Ref: docs/DECISIONS.md ADR-284
+- Objective: slanted holes get their callouts on the oval their rim is drawn as (ADR-285).
+- Spec_Ref: docs/DECISIONS.md ADR-285
 
 ## Active Blocker
 - Status: NONE
@@ -17,4 +17,4 @@ Updated: 2026-12-24 -- Claude Code
 
 ## Pointers
 - Backlog: BACKLOG.md
-- Latest_ADR: ADR-284
+- Latest_ADR: ADR-285

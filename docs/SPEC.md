@@ -110,7 +110,7 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
   callouts, hole tables, slots, bosses and corner radii, all from the model.
 - In the editor a dimension there can be renamed or hidden. A hole that opens only at the bottom, back or left brings that view
   onto the sheet (ADR-244), or onto a second one when the first gets too small to read (ADR-251); a hole no view shows is flagged.
-- A slanted hole is called out on the oval its rim is drawn as; its place and angle stay with the 3D model (ADR-284).
+- A slanted hole is called out on the oval its rim is drawn as; its place and angle stay with the 3D model (ADR-285).
 
 ### Weldments (ADR-161)
 
