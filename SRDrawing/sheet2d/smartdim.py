@@ -13,8 +13,8 @@ the tool works out what kind of dimension or note it is (sheet2d.features):
   else the distance between them: a circle counts by its centre (a hole location) unless its end is set to its
   near (min) or far (max) side, two parallel lines by the gap between them, a corner and a line by the square
   distance to the line; horizontal, vertical or aligned by where the text goes, or as `orient` says;
-- in an isometric, trimetric or exploded view a length is the true model length along a model axis, and a
-  dimension that does not run along one is refused; angles are refused there.
+- a view that looks along no model axis (isometric, trimetric, most exploded views) takes no size at all: a size goes
+  where its feature is parallel to the screen (handbuilt-cad DRAWING-RULES 49, ADR-302).
 
 Every result is tied to the model (sheet2d.anchors): its value is true size, it follows the view, and it is
 found again after a model change. Units come from the drawing (sheet2d.units); a dimension can add an
@@ -251,6 +251,8 @@ def cmd_smart_dimension(doc, args):
         raise ValueError('click on a view to dimension it')
     if place is None:
         raise ValueError('%s has no lines yet: draw it from the model first' % (vel.get('label') or vel['id']))
+    if A.is_pictorial(place):
+        raise ValueError(A.NO_SIZE)
     if h1 is None:
         raise ValueError('nothing to dimension there: click on a line, corner, circle or arc')
     h2 = None
@@ -306,17 +308,9 @@ def cmd_smart_dimension(doc, args):
     p2 = A.to_sheet(place, a2['u'], a2['v'])
     if math.hypot(p2[0] - p1[0], p2[1] - p1[1]) < 1e-6:
         raise ValueError('the two picks are the same point')
-    pictorial = A.is_pictorial(place)
-    if pictorial:
-        found = A.axis_length(A.view_basis(place), a2['u'] - a1['u'], a2['v'] - a1['v'])
-        if found is None:
-            raise ValueError('in an isometric, trimetric or exploded view a dimension must run along a model axis '
-                             '(X, Y or Z) to show its true length')
-        orient = 'aligned'
-    else:
-        orient = args.get('orient') or 'auto'
-        if orient == 'auto':
-            orient = forced or _auto_orient(p1, p2, at)
+    orient = args.get('orient') or 'auto'
+    if orient == 'auto':
+        orient = forced or _auto_orient(p1, p2, at)
     a1, a2 = (_near_end(place, a, orient, at) for a in (a1, a2))
     p1, p2 = (A.to_sheet(place, a['u'], a['v']) for a in (a1, a2))
     el = dict(base, type='dim', measure='linear', orient=orient, anchors={'p1': a1, 'p2': a2},
@@ -354,9 +348,6 @@ def _edge_length(idx, h):
 def _angle(doc, sheet, place, base, h1, h2, at, args):
     """An angle between two straight lines; `at` (or `side_at`, a locked pointer spot) picks which of the
     four angles round the corner."""
-    if A.is_pictorial(place):
-        raise ValueError('angles are measured on a flat view (front, top, side, section, detail), '
-                         'not an isometric, trimetric or exploded one')
     keep = ('u', 'v', 'kind', 'a', 'b', 't', 'style')
     p1 = {k: h1[k] for k in keep if k in h1}
     p2 = {k: h2[k] for k in keep if k in h2}
