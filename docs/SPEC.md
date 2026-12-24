@@ -113,6 +113,7 @@ How a picked view becomes 2D geometry: from STEP with the engine (ADR-028); meth
 - A slanted hole is called out on the oval its rim is drawn as; its place and angle stay with the 3D model (ADR-285).
 - A hole prints THRU only when it is open at both ends. Two blind holes drilled toward each other are two holes, each called out from its own side, and a floor of any thickness makes a hole blind (ADR-288).
 - Save to vault stops while anything prints on the title block, tolerance block, rev log or border, and names it; opening, editing and a draft print stay allowed. DRAWN BY and APPROVED BY print initials only (ADR-289).
+- DATE is the approval date. It and APPROVED BY stay blank until sparkCAD stamps them at approval; there is no drawn date. Save to vault never sends a drawing with no DRAWN BY or no Rev A row, and New rev blanks the last approval (ADR-306).
 
 ### Weldments (ADR-161)
 

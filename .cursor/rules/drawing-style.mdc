@@ -13,10 +13,11 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 ## Sheet and template
 - Size B, 11x17 in landscape (431.8 x 279.4 mm). Double border, 8 x 4 zone grid (8..1 across, D..A down).
 - Title block bottom right: COMPANY / PROJECT, TITLE, PART / DWG NO., REV, MATERIAL (`SEE BOM` on an assembly),
-  SCALE (the sheet scale), UNITS (mm), SIZE `B (11x17)`, SHEET `n OF N`, DATE (yyyy-mm-dd), DRAWN, SOURCE (the STEP
+  SCALE (the sheet scale), UNITS (mm), SIZE `B (11x17)`, SHEET `n OF N`, DATE (yyyy-mm-dd, the approval date), DRAWN, SOURCE (the STEP
   name), projection symbol (third angle unless the drawing is first angle). Every field filled on a released sheet. REV equals the newest rev-log row (ADR-011).
 - DRAWN and BY are a person's initials from the drawing-initials setting, never an agent or tool name. DRAWN
-  (initials and date) is filled when the drawing is made; REV, APPROVED BY and its date stay blank until release;
+  is filled when the drawing is made; REV, APPROVED BY and DATE stay blank until the vault stamps them at approval, and no
+  drawn date prints anywhere (ADR-306);
   every other field is filled (ADR-121). MATERIAL says `SEE BOM` only when the drawing has a BOM.
 - Sheet 1: REVISIONS table top right (Rev | Description | By | Date dd/mm/yy, newest 6 rows, Rev A = `Initial`).
   Sheet 2 and on: one thin strip (ADR-155: company, number, REV, SIZE, SCALE, UNITS, SHEET, "see sheet 1" for the
@@ -85,7 +86,8 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
   table of the way the part is made and is locked (`sheet2d/processes.py`, ADR-222); the block names no standard and has no rows by feature. Anything tighter goes on that dimension's own
   tolerance. Each dimension shows the default decimals or more or fewer, as the user sets it; hole tables per row or
   per table (ADR-038).
-- Inch drawings print 2 places; a sheet metal part and a weldment print 3; a dimension's own decimals win (ADR-221).
+- Metric drawings print 1 place on every size (`17.0`, `31.4`), inch drawings 2, zeros kept, sheet metal too; a bend's radius, allowance and deduction get one more. On an inch weldment a weld size, a root gap and a stock size keep 3. A hole with a
+  tolerance of its own prints 2 in mm and 3 in inches, size and location. A dimension's own decimals win (ADR-221, ADR-281, ADR-282).
 - An assembly's BOM sits on top of the title block as a parts list (header at the bottom, item 1 above it, growing up) and
   stops 25 mm under the rev log; the views keep clear of it (ADR-221).
 - An exploded view has no `EXPLODED VIEW` caption; only a name the engineer typed prints. A long MATERIAL breaks onto two
@@ -113,7 +115,8 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
 - A tapped hole shows the thread symbol, cut or only marked in Fusion; a thread whose start side is unknown gets none (ADR-235).
 - Hole callouts in ISO syntax: through holes `THRU`, no depth; tapped holes thread plus tap drill; blind holes the real
   thread depth and the drill depth when deeper. Never invent a depth (ADR-034, DRAWING-RULES 21a). Thread and tap drill
-  come from Fusion's own features, never from a bore's size; a tilted hole is flagged, not drawn (ADR-172).
+  come from Fusion's own features, never from a bore's size (ADR-172). Never call a hole slanted, tilted or
+  oval on a drawing, in the editor or in a reply: a hole is called out in the view that looks straight at it (Daniel 2026-12-24, ADR-289).
 - The model drives the drawing: change the model or spec and regenerate; never hand-edit a PDF or DXF.
 
 ## Balloons and BOM
@@ -138,7 +141,7 @@ Source: Daniel's instruction of 2026-11-22 (follow the style note), reconciled w
   to vault (ADR-090). SR Drawing works out the new name and the engineer approves it (ADR-169). An old number such as
   `FH-201` gets a vault number, and a part of an imported STEP counts once (ADR-174).
 - Every part is one Part; how it is made is a PROCESS note the engineer edits, never a list to pick from (ADR-166).
-- The sheet-1 BOM stops below the views; rows that do not fit continue on added sheets, every row once (ADR-089).
+- The sheet-1 BOM stops 25 mm under the rev log (ADR-221); rows that do not fit continue on added sheets, every row once (ADR-089).
 - Balloons go only on parts that show in the view (12 px or more in the ID picture), leader tip on the part's own
   drawn outline, tips 4 mm apart, balloons in the order of their tips so no two leaders cross, clear of captions,
   dimensions and every sheet item (ADR-089, ADR-121, DRAWING-RULES 24 and 27); a balloon is big enough for its number.
