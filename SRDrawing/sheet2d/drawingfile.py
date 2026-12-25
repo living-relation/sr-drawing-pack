@@ -15,6 +15,7 @@ import re
 FORMAT = 'srdrawing'
 VERSION = 0
 EXTENSION = '.srdrawing'
+SEAL = 'seal'       # sha256 of the rest of the file (ADR-319)
 DRAFT_PREFIX = 'DRAFT-'
 DECIMALS = 4  # model mm: 0.1 micron
 _BAD_NAME = set('<>:"/\\|?*')
@@ -157,6 +158,8 @@ def _view_record(geom):
         record['faceted'] = list(geom['faceted'])
     if geom.get('threads'):
         record['threads'] = as_saved(list(geom['threads']))
+    if geom.get('marks'):
+        record['marks'] = as_saved(list(geom['marks']))
     if geom.get('small_pct') is not None:
         record['small_pct'] = as_saved(geom['small_pct'])
     for extra in ('hatch', 'section', 'cut_sig', 'explode_lines', 'explode_sig', 'basis',   # ADR-117, ADR-123
@@ -170,7 +173,7 @@ def _view_record(geom):
     return record
 
 
-def file_dict(document, step_sha256=None, step_name=None, model_sha256=None):
+def file_dict(document, step_sha256=None, step_name=None, model_sha256=None, outside=False):
     """The file's JSON content for a drawing dict, with the lines of every view that has them."""
     from .formats import spark_logo
     from .model import DrawingDocument
@@ -189,15 +192,17 @@ def file_dict(document, step_sha256=None, step_name=None, model_sha256=None):
         'format': FORMAT,
         'version': VERSION,
         'source': dict({'step_name': step_name, 'step_sha256': step_sha256},
-                       **({'model_sha256': model_sha256} if model_sha256 else {})),     # ADR-173
+                       **dict({'model_sha256': model_sha256} if model_sha256 else {},     # ADR-173
+                              **({'outside': True} if outside else {}))),
         'document': doc,
     })
     out['views'] = views
     return out
 
 
-def write_drawing_file(path, document, step_sha256=None, step_name=None, step_path=None, model_sha256=None):
-    """Write the drawing file. step_path fills the fingerprint and name from the STEP itself.
+def write_drawing_file(path, document, step_sha256=None, step_name=None, step_path=None, model_sha256=None, outside=False):
+    """Write the drawing file. step_path fills the fingerprint and name from the STEP itself. outside: something other than
+    SR Drawing changed it and no Rebuild has put that right yet, so a save must not hide it.
 
     The file is written under a temporary name and renamed, so a stopped save
     never leaves half a drawing. Returns {'path', 'views', 'step_sha256'}.
@@ -206,26 +211,41 @@ def write_drawing_file(path, document, step_sha256=None, step_name=None, step_pa
         step_sha256 = step_fingerprint(step_path)
         step_name = os.path.basename(step_path)
         model_sha256 = model_fingerprint(step_path)
-    data = file_dict(document, step_sha256, step_name, model_sha256)
+    data = file_dict(document, step_sha256, step_name, model_sha256, outside)
+    # Compact: a view can hold hundreds of thousands of numbers. Sorted keys keep the bytes stable.
+    text = json.dumps(data, sort_keys=True, separators=(',', ':'))
     tmp = '%s.%d.tmp' % (path, os.getpid())
     with open(tmp, 'w', encoding='utf-8', newline='\n') as handle:
-        # Compact: a view can hold hundreds of thousands of numbers. Sorted keys keep the bytes stable.
-        json.dump(data, handle, sort_keys=True, separators=(',', ':'))
-        handle.write('\n')
+        handle.write('%s,"%s":"%s"}\n' % (text[:-1], SEAL, _seal(text)))
     os.replace(tmp, path)
     return {'path': path, 'views': len(data['views']), 'step_sha256': step_sha256}
+
+
+def _seal(text):
+    return hashlib.sha256(text.encode('utf-8')).hexdigest()
+
+
+_SEALED = re.compile(r',"%s":"([0-9a-f]{64})"\}\s*$' % SEAL)
+
+
+def _sealed(text):
+    """True when the file is as SR Drawing wrote it. A file from before the seal is not: nobody can say (ADR-319)."""
+    end = _SEALED.search(text, max(0, len(text) - 120))
+    return bool(end) and _seal(text[:end.start()] + '}') == end.group(1)
 
 
 def read_drawing_file(path, register=True):
     """{'document', 'views', 'source'} from a drawing file.
 
     register=True makes each view's lines the ones the sheet draws (no STEP
-    needed). A file of another format or a newer version is refused.
+    needed). A file of another format or a newer version is refused. source['outside'] is there when something other than SR
+    Drawing changed the file.
     """
     from .model import DrawingDocument
     from .viewsheet import register_view_geometry
     with open(path, encoding='utf-8') as handle:
-        data = json.load(handle)
+        text = handle.read()
+    data = json.loads(text)
     if not isinstance(data, dict) or data.get('format') != FORMAT:
         raise ValueError('%s is not a drawing file' % path)
     if data.get('version') != VERSION:
@@ -242,7 +262,7 @@ def read_drawing_file(path, register=True):
                                          'shade': from_record(view.get('shade')),
                                          'px_per_model_mm': view.get('px_per_model_mm'),
                                          'faceted': view.get('faceted') or [],
-                                         'threads': view.get('threads') or [],
+                                         'threads': view.get('threads') or [], 'marks': view.get('marks') or [],
                                          'small_pct': view.get('small_pct'),
                                          'rules': int(view.get('rules') or 0),
                                          'hatch': view.get('hatch') or [],
@@ -255,7 +275,8 @@ def read_drawing_file(path, register=True):
     source = data.get('source') or {}
     return {'document': document, 'views': views,
             'source': dict({'step_name': source.get('step_name'), 'step_sha256': source.get('step_sha256')},
-                           **({'model_sha256': source['model_sha256']} if source.get('model_sha256') else {}))}
+                           **dict({'model_sha256': source['model_sha256']} if source.get('model_sha256') else {},
+                                  **({'outside': True} if source.get('outside') or not _sealed(text) else {})))}
 
 
 def check_fingerprint(info, step_path):

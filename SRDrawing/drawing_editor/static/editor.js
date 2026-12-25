@@ -1858,6 +1858,16 @@ function vaultOpen(url) {
   $('vault-open').hidden = !url;
 }
 
+function vaultWords(vault) {              // the save waits for what the changed words mean (ADR-319)
+  vaultBusy(false);
+  vaultMessage(vault.message, true);
+  askWords(vault.ask_words, function (meaning) {
+    if (meaning === 'clerical') { saveToVault(); return; }
+    $('vault-dialog').close();
+    newRevStart();
+  });
+}
+
 function saveToVault() {
   var wanted = [];
   Array.prototype.forEach.call(document.querySelectorAll('[data-role]'), function (b) {
@@ -1866,6 +1876,7 @@ function saveToVault() {
   vaultMessage('Saving to the vault\u2026');
   vaultBusy(true);
   run('save_to_vault', {wanted: wanted}, function (r) {
+    if (r.vault.ask_words) { vaultWords(r.vault); return; }
     say(esc(r.vault.message));
     var sent = r.vault.uploaded;
     vaultMessage((sent ? '' : 'Not saved to the vault: ') +
@@ -1895,6 +1906,7 @@ function sheetMetal() {
   $('sheet-metal').hidden = !s;
   if (!s) return;
   $('sm-answers').innerHTML = s.questions.map(function (q) {
+    if (!q.choices.length) return '<p class="lost">' + esc(q.text) + '</p>';      // only Fusion can answer it
     return '<label>' + esc(SM_NAMES[q.key]) + ' <select data-sm="' + esc(q.key) + '">' +
       (q.answer ? '' : '<option value="" selected>Not answered</option>') +
       q.choices.map(function (c) {
@@ -1985,7 +1997,7 @@ function smAsk() {
   $('sm-text').textContent = q.text;
   $('sm-list').innerHTML = q.list ? smProblems(q.list) : '';
   $('sm-accept').hidden = true;
-  $('sm-ok').textContent = 'Use this';
+  $('sm-ok').textContent = q.choices.length ? 'Use this' : 'OK';
   $('sm-choices').innerHTML = q.choices.map(function (c) {
     var pick = c[0] === q.suggest;
     return '<label><input type="radio" name="sm-choice" value="' + esc(c[0]) + '"' + (pick ? ' checked' : '') + '> ' +
@@ -2041,6 +2053,7 @@ $('sm-ok').addEventListener('click', function () {
     smAnswer(PROC_KEY, steps);
     return;
   }
+  if (!$('sm-choices').children.length) { $('sm-dialog').close(''); return; }      // only Fusion can answer it
   var picked = document.querySelector('input[name="sm-choice"]:checked');
   if (!picked) return;
   $('sm-dialog').close('ok');
@@ -2518,9 +2531,7 @@ function dimPanel() {
   var size = (scene.sizes || []).filter(function (d) { return d.id === selDim; })[0];
   if (!dim && !hole && !size) { selDim = null; $('dim-tools').hidden = true; return; }
   $('dim-delete').hidden = !!size;      // it comes from the model
-  // a hole callout's decimals follow the drawing; an angle has no second unit
-  ['dim-alt', 'dim-dec', 'dim-alt-dec'].forEach(function (id) { $(id).parentNode.hidden = !dim || (dim.measure === 'angle' && id !== 'dim-dec'); });
-  $('s-dim').hidden = !dim;
+  $('s-dim').hidden = !dim || dim.measure === 'angle';      // an angle has no second unit
   $('dim-tools').hidden = false;
   var item = dim || hole || size;
   $('dim-text').textContent = item.text + (item.lost ? '\nIts model edge is gone: pick it again or delete it.' : '');
@@ -2531,7 +2542,6 @@ function dimPanel() {
   });
   if (dim) {
     $('dim-alt').value = dim.alt_units || '';
-    $('dim-dec').value = dim.decimals == null ? '' : dim.decimals;
     $('dim-alt-dec').disabled = !dim.alt_units;
     $('dim-alt-dec').value = dim.alt_decimals == null ? '' : dim.alt_decimals;
   }
@@ -2548,7 +2558,8 @@ function dimDelete() {
 function dimUnits(field, value) {
   var args = {id: selDim};
   args[field] = value === '' ? null : value;
-  run('set_dimension_units', args);
+  if (field === 'decimals') args.part = dimPart.part;
+  run('set_dimension_units', args, null, dimPanel);     // refused: the box shows what is set
 }
 
 function sheetPt(svg, e) {
@@ -2872,7 +2883,11 @@ function viewsUpdated(r) {
   var said = rb.said;
   rb.said = '';
   if (r.error) { rebuildTells('The views were not updated: ' + esc(r.error), true); return; }
-  var lost = r.lost || [];
+  var lost = r.lost || [], sizes = r.sizes || [];
+  if (sizes.length) {
+    said += 'New sizes: ' + sizes.slice(0, 6).map(function (s) { return esc(s[0]) + ' is now ' + esc(s[1]); }).join(', ') +
+      (sizes.length > 6 ? ' and ' + (sizes.length - 6) + ' more' : '') + '. ';
+  }
   rebuildTells(said + 'Views drawn again: ' + (r.redrawn || []).length + '. ' +
       (lost.length ? lost.length + (lost.length === 1 ? ' note' : ' notes') + ' lost the model edge: see the Checks tab.' : 'Every note ' + ((r.waiting || []).length ? 'on the other views ' : '') + 'found its edge again.') +
       ((r.waiting || []).length ? ' Exploded views are planned again from the model.' : ''));
@@ -4005,7 +4020,7 @@ function dimTolFields(kind) {
   $('dim-tol-b-t').textContent = fit ? 'Lower' : '−';
 }
 
-// A callout has more than one number (a hole and its depth): the engineer picks which one the tolerance is for (ADR-295).
+// A callout has more than one number (a hole and its depth): the engineer picks which one the decimals and the tolerance are for (ADR-295, ADR-326).
 var dimPart = {id: null, part: null};
 
 function dimTolShow(dim, noBox) {
@@ -4019,6 +4034,8 @@ function dimTolShow(dim, noBox) {
     return '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>';
   }).join('');
   $('dim-tol-part').value = part.id;
+  $('dim-dec').parentNode.hidden = !part.zeros;
+  $('dim-dec').value = part.decimals == null ? '' : part.decimals;
   var angle = part.angle;
   Array.prototype.forEach.call($('dim-tol-kind').options, function (o) {
     o.hidden = o.disabled = (o.value === 'basic' && (noBox || angle)) || (angle && /^(fit|fit_tol|tol_only)$/.test(o.value));
@@ -4196,20 +4213,44 @@ function revClick(svg, e) {
 
 $('rev-mark-tool').addEventListener('click', function () { if (revTool) { revStop(); say(''); } else revStart(); });
 $('rev-mark-delete').addEventListener('click', function () { if (selRev) { var id = selRev; selRev = null; run('delete_rev_mark', {id: id}); } });
-$('new-rev').addEventListener('click', function () {
+var newRev = {};                      // what sparkCAD said about the rev New rev would start
+$('new-rev').addEventListener('click', newRevStart);
+function newRevStart() {
   post('new_rev_info', {}).then(function (answer) {
-    var info = answer.result || answer;
-    if (info.blocked) { say(esc(info.reason)); return; }
-    $('new-rev-letter').textContent = info.next;
-    $('new-rev-by').value = info.by || '';
-    $('new-rev-desc').value = info.next === 'A' ? 'Initial' : '';
-    $('new-rev-desc').disabled = info.next === 'A';      // rev A is always "Initial"
-    $('new-rev-form').hidden = false;
-    showTab('sheet', true);
-    $('s-revs').open = true;
-    (!$('new-rev-by').value ? $('new-rev-by') : info.next === 'A' ? $('new-rev-ok') : $('new-rev-desc')).focus();
+    newRev = answer.result || answer;
+    $('new-rev-form').hidden = true;
+    say('');
+    if ((newRev.ask_words || []).length) { askWords(newRev.ask_words, newRevStart); return; }
+    if (newRev.blocked) { say(esc(newRev.reason)); return; }
+    newRevForm();
   }).catch(showError);
+}
+// Words on the drawing changed since the released rev, and nobody but the engineer knows what they mean (ADR-319).
+var wordsThen = null;
+function askWords(words, then) {
+  wordsThen = then;
+  $('words-list').innerHTML = words.map(function (w) {
+    return '<li>' + (!w.was ? 'New: ' + esc(w.now) : !w.now ? 'Taken off: ' + esc(w.was) : esc(w.was) + ' \u2192 ' + esc(w.now)) + '</li>';
+  }).join('');
+  $('words-dialog').showModal();
+}
+Array.prototype.forEach.call(document.querySelectorAll('[data-words]'), function (b) {
+  b.addEventListener('click', function () {
+    $('words-dialog').close();
+    run('words_mean', {meaning: b.getAttribute('data-words')}, function () { wordsThen(b.getAttribute('data-words')); });
+  });
 });
+function newRevForm() {
+  var info = newRev;
+  $('new-rev-letter').textContent = info.next;
+  $('new-rev-by').value = info.by || '';
+  $('new-rev-desc').value = info.next === 'A' ? 'Initial' : '';
+  $('new-rev-desc').disabled = info.next === 'A';      // rev A is always "Initial"
+  $('new-rev-form').hidden = false;
+  showTab('sheet', true);
+  $('s-revs').open = true;
+  (!$('new-rev-by').value ? $('new-rev-by') : info.next === 'A' ? $('new-rev-ok') : $('new-rev-desc')).focus();
+}
 $('new-rev-cancel').addEventListener('click', function () { $('new-rev-form').hidden = true; tabBack(); });
 $('new-rev-ok').addEventListener('click', function () {
   if (!$('new-rev-by').value.trim()) {

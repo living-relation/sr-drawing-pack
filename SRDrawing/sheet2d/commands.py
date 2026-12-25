@@ -144,7 +144,7 @@ COMMAND_DOCS = {
     'delete_bolt_circle': 'Delete a bolt circle centerline. Args: id.',
     'delete_center_mark': 'Delete a center mark. Missing id is a no-op.',
     'set_dimension_text': 'Own text round a dimension or hole callout (ADR-190): before, after (on the value\'s line) and below (its own line). Only the fields given change; an empty one is removed. The value itself always comes from the model.',
-    'set_dimension_units': 'A dimension\'s alternate unit in brackets (alt_units mm, in or null) and its decimals (decimals, alt_decimals; null for the default).',
+    'set_dimension_units': 'A dimension\'s alternate unit in brackets (alt_units mm, in or null) with its alt_decimals, and the decimals of any size (id, and part as in set_dimension_tol): decimals adds zeros to the model\'s own number for a tighter row of the tolerance block, 0 to 5, null for the model\'s. Fewer than the model\'s is refused. Only when the engineer asks (ADR-326).',
     'update_views': 'The model changed (step: the new STEP): draw every view again in place (position, scale and settings kept), find each annotation again on the new lines and flag the ones that lost their geometry. Returns kept, moved and lost per annotation.',
     'check': 'Warnings: rev letter, initials, BOM overflow, dangling balloons, view letters, hole tolerance. Export still works.',
     'export_pdf': 'Write the PDF. Returns the path, page count, and warnings.',
@@ -158,7 +158,7 @@ COMMAND_DOCS = {
 }
 COMMAND_DOCS.update(_REV_DOCS)
 COMMAND_DOCS['sheet_metal'] = (
-    'Sheet metal part (ADR-158). Answer a question: key material, stock (sheet or bar), gauge, cut, mode, flat_side (same, opposite or unknown, asked when the drawing cannot tell) or grain (x or y, never asked), and value (null clears it). '
+    'Sheet metal part (ADR-158). Answer a question: key stock (sheet or bar), gauge, cut, mode, flat_side (same, opposite or unknown, asked when the drawing cannot tell) or grain (x or y, never asked), and value (null clears it). '
     'notes (part or flat), note and text reword a generated note (empty drops it, null restores it); no note adds one. '
     'facts: what the Fusion model says (fusion_read); step: the bent model, unfolded once (ADR-268), or again with unfold_again true (a changed model). Adds or refreshes the FLAT PATTERN sheet. Returns the questions, '
     'the answers and the model problems.')
@@ -178,7 +178,7 @@ COMMAND_DOCS['move_weld'] = 'Move or change a weld symbol. id is required.'
 COMMAND_DOCS['delete_weld'] = 'Delete a weld symbol. Missing id is a no-op.'
 COMMAND_DOCS['part_dimensions'] = (
     'Dimensions sheet of a part drawing (ADR-160). step: make or refresh it from the model (ordinates, hole callouts, '
-    'hole tables, slots and radii); flat true: a flat pattern sheet follows, which sizes the plain holes of a slanted flange. Or edit one ordinate: id, axis u or v, at (its distance in mm), name (null restores '
+    'hole tables, slots and radii, and a view square to each angled face with holes, ADR-305). Or edit one ordinate: id, axis u or v, at (its distance in mm), name (null restores '
     'ours), hidden.')
 
 
@@ -204,6 +204,8 @@ def execute(document, command, args=None):
     # Annotations tied to a view follow it after any change (ADR-135).
     from .anchors import reanchor
     reanchor(doc)
+    from .modelrule import settle
+    settle(doc)               # nothing typed stands in for the model's own number (ADR-319)
     _follow_rev_marks(doc)    # rev markers follow what they mark (ADR-148)
     return {'document': doc.to_dict(), 'result': result}
 
@@ -1351,6 +1353,14 @@ def _cmd_set_view_style(doc, args):
 def _cmd_delete_view(doc, args):
     """Delete a view. Its projected children stay, as free views (ADR-037)."""
     from .viewsheet import FREE_LINK
+    from . import auxview, cutview
+    old = find_element(doc, args.get('id'))[1]
+    if old is not None and auxview.is_aux(old):         # its callouts and hole places go with it (ADR-305)
+        auxview.drop(doc, old)
+        return {'removed': True, 'id': old['id'], 'freed': []}
+    if cutview.is_cut(old):                             # and so does the callout in a section along a hole (ADR-309)
+        cutview.drop(doc, old)
+        return {'removed': True, 'id': old['id'], 'freed': []}
     out = _delete_element(doc, args.get('id'), 'view')
     freed = []
     if out['removed']:
@@ -2017,7 +2027,7 @@ def _cmd_part_dimensions(doc, args):
     mark_open(doc.properties, features)
     features = with_threads(features, doc.properties)
     behind = partdims.views_behind(doc, args['step'], features, rounds) if args.get('step') else None
-    made = partdims.build(doc, features, rounds, overall=bool(args.get('overall')), steps=steps, behind=behind)
+    made = partdims.build(doc, features, rounds, overall=bool(args.get('overall')), steps=steps, behind=behind, step=args.get('step'))
     return {'sheet': partdims.SHEET if made else None}
 
 

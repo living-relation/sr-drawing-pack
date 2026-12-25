@@ -1,10 +1,14 @@
 {
-  "template_id": "6edc688066f7",
-  "matched": "2026-12-24",
+  "template_id": "5cf09db34bc2",
+  "matched": "2026-12-25",
   "copy": "SRDrawing",
   "kept_differences": [
-    "Rules 21c and 21d, not copied yet: an auxiliary view straight at each hole, and each hole once from its open end (BACKLOG.md)",
-    "Rule 80 (ADR-304): the end of an angled flange gets its place along both axes; handbuilt-cad's engine takes one of the two",
+    "Rule 58b (handbuilt-cad 1551a9297ff2): no MACH column for machining tighter than the first steps; it waits for the owner's answer in handbuilt-cad",
+    "Rule 57 (ADR-324): no warning for a dated revision nobody approved, because here only the approval dates a revision",
+    "Rule 62a (ADR-324): a leader is straight, so the words move or a line stops at them; handbuilt-cad bends a leader back over its own feature",
+    "Rule 50c (ADR-326): zeros are added in the editor, one size at a time; fewer decimals than the model's are refused there, so no drawing is stopped. The lengths in a weldment's cut list take none yet",
+    "Rule 21d (ADR-309): the section along a hole no view can show gives its size; Checks asks the engineer for its place",
+    "Rule 21c (ADR-305): after a model change an auxiliary view stays where it stands on the sheet",
     "Rule 81 (ADR-304): a hole nobody can find for sure on Fusion's own flat pattern keeps its callout on the formed views, and the flat callout says SEE SHEET 1",
     "Rules 43 and 57 (ADR-289): anything but 2 to 4 letters in DRAWN BY or APPROVED BY is refused when typed, also initials with a date after them, which handbuilt-cad trims with a warning",
     "Rule 13a (ADR-289): an overlap stops Save to vault, not the drawing; opening, editing and a draft print stay allowed",
@@ -16,11 +20,9 @@
     "Rule 43 (ADR-233): no separate personal-project mark; a name in the Customer field takes the Spark logo off every sheet",
     "Rule 75 (ADR-239): a bar's width is always read from the flat pattern; SR Drawing does not ask for a bar wider than its blank",
     "Rule 43 (ADR-194): a MATERIAL that would print under 1.75 mm on two lines leaves off its bracketed part",
-    "Rule 86b (ADR-266): press-in parts are picked from SR Fastener's PEM numbers instead of typed in, so metric only, and one part number per hole size; the table's DESCRIPTION leaves off the metal, which the part number gives",
     "Rule 21b (ADR-280): any note by the engineer on breaking or chamfering edges covers the broken edges in holes; there is no hole_text or drafting_ok to clear a line in Checks",
-    "Rule 54 (ADR-160): the count goes first, '2X R5.0 INSIDE', as on every other callout here",
     "Rule 86a (ADR-268): no DXF is made from the unfolded blank; the cut file is only Fusion's own export",
-    "Rule 50a (ADR-281): no list of tight holes; a hole whose callout has a tolerance of its own is one. A metric weld size and root gap print as the engineer typed them",
+    "Rule 50a (ADR-281): a metric weld size and root gap print as the engineer typed them",
     "Rule 49 (ADR-302): a note or note flag the engineer puts on a 3D view of a part or weldment by hand stays, with a line in Checks; handbuilt-cad refuses it",
     "Rule 80 (ADR-274): when nobody can tell which side Fusion's flat pattern shows, the editor asks the engineer and a save waits for the answer, which may be that it is not confirmed; handbuilt-cad warns and takes flat_side"
   ]

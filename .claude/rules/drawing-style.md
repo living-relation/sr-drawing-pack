@@ -33,8 +33,9 @@ answer. Name a standard only for text you read. Where a source differs, these ru
 - Rev type sets the tools (ADR-153): a clerical rev (C.01) is a drawing-only change (no fit, form, function, BOM
   part number, quantity, material or finish change): no rev-log row and no rev markers. A letter rev (New Rev) adds
   the row and opens the rev-marker tool, which the engineer turns on and off as often as needed until sparkCAD
-  approves it. sparkCAD refuses Submit when the drawing's and the model's rev letters differ. New rev is refused while the model is
-  the released one, and a started rev has a Remove button until it is approved (ADR-191).
+  approves it. sparkCAD refuses Submit when the drawing's and the model's rev letters differ. sparkCAD says which letter a
+  change is (ADR-318), and SR Drawing compares the drawing with the released one: a tolerance, thread, process, weld, finish or note meaning takes the letter too (ADR-319). A made part's finish is a note on the drawing, never a box or a field.
+  Never let the drawing change or type anything that comes from the model; a new way found goes on `docs/engine/one-rev-test-list.md` with its test. New rev is refused while nothing that takes a letter changed, and a started rev has a Remove button until it is approved (ADR-191).
 - Tolerance block bottom centre-left. Notes block bottom left, numbered, upper case.
 - Note flags: a numbered flag whose leader tip sits on a thing in a view; its number is a note on the same sheet
   (ADR-098).
@@ -78,7 +79,8 @@ answer. Name a standard only for text you read. Where a source differs, these ru
 - First draft (ADR-121, handbuilt-cad `part.make_part`): a part drawing gets overall width and height on the front
   view and depth on the right view (real sizes), no BOM and no balloon; an assembly gets only overall reference sizes. A dimension whose side is taken moves to the other.
 - Dimension style (ADR-218): the value level, in the middle of its line, the line broken 1 mm each side of it; extension lines
-  start 1 mm from the measured edge and end 1 mm past the arrow; an overall size takes the side where they cross the fewest lines.
+  start 1 mm from the measured edge and end 1 mm past the arrow; an overall size takes the side where they cross
+  the fewest lines. Two extension lines may cross; one over the part or a dimension line on both sides is listed in Checks (ADR-323).
 - One automatic balloon per item once the exploded views have theirs: sheet 1's assembled 3D view and its front, top
   and right views lose the balloons an exploded view has; an item no other view shows goes on the front, top or right
   view, and on the assembled 3D view only when none of them shows it (ADR-218, ADR-227).
@@ -87,11 +89,11 @@ answer. Name a standard only for text you read. Where a source differs, these ru
 - Block tolerance (ADR-218, handbuilt-cad DRAWING-RULES 58): one simple block on every drawing: `.X`, `.XX`, `.XXX` rows (metric
   `X`, `X.X`, `X.XX`), each value with its row's decimals, angles ±1°, the ASME line. Every value is read from the ISO 2768 or ISO 13920
   table of the way the part is made and is locked (`sheet2d/processes.py`, ADR-222); the block names no standard and has no rows by feature. Anything tighter goes on that dimension's own
-  tolerance. Each dimension shows the default decimals or more or fewer, as the user sets it; hole tables per row or
-  per table (ADR-038).
+  tolerance. Any size shows more decimals when the engineer asks, never fewer than the model's (ADR-326, replaces ADR-038 here).
 - A size prints the decimals the engineer typed in Fusion, else those of the model's exact number, else 1 in mm and 2 in inches, never fewer, zeros kept, sheet metal too (ADR-295). Two features of
   one size typed two ways each print their own. An angle prints up to 2 decimals when that is exact, else the nearest whole degree; a bend radius that is not exact 3 places in inches, 2 in mm. SR Drawing adds
-  no decimals and no tolerance of its own; only a bend's allowance and deduction, worked out here, get one more. On an inch weldment a weld size, a root gap and a stock size keep 3.
+  no decimals and no tolerance of its own; the engineer can add zeros to any one size, never take one away or change a digit, and an agent only when
+  asked (ADR-326). Only a bend's allowance and deduction, worked out here, get one more. On an inch weldment a weld size, a root gap and a stock size keep 3.
 - An assembly's BOM sits on top of the title block as a parts list (header at the bottom, item 1 above it, growing up) and
   stops 25 mm under the rev log; the views keep clear of it (ADR-221).
 - An exploded view has no `EXPLODED VIEW` caption; only a name the engineer typed prints. A long MATERIAL breaks onto two
@@ -100,16 +102,22 @@ answer. Name a standard only for text you read. Where a source differs, these ru
   dimensions on sheet 1 (ADR-221).
 - Part drawing's Dimensions sheet (ADR-160): named ordinates from each view's lower left 0,0, one callout per hole size,
   a hole table for 6 or more of a size, slots, OUTSIDE and INSIDE radii (always two callouts). Each distance once; nothing typed, only named.
+- A hole in an angled face is sized and placed in an auxiliary view square to that face, `VIEW A` (`sheet2d/auxview.py`, DRAWING-RULES 21c, ADR-305),
+  never on a rim a view shows at an angle.
+- One leader per hole, and only where its open end shows (DRAWING-RULES 21d, ADR-309). Equal holes or steps on both faces: one callout, `BOTH SIDES`. No view can show it: a section along it
+  (`sheet2d/cutview.py`), else Checks lists it.
 - Callout text SR Drawing places stands beside the views, not on the part; a length between two edges starts at their ends nearest
   the dimension (ADR-263, DRAWING-RULES 49, 62). A drawing saved before a placement change keeps its look until its next issue
   (DRAWING-RULES 7a): anything placed at draw time needs a mark in the drawing, like `callouts_beside`.
+- Every location line runs to its feature: from its centre mark, or 1 mm off its edge, and stops at other words (`sheet2d/ordlines.py`, DRAWING-RULES 62a, ADR-324).
 - Drafting practice (ADR-263, DRAWING-RULES 109; `sheet2d/draftcheck.py`): Checks lists text on the part, a longer size inside a
   shorter one, a size given twice, a size on the far side or across the part, plain sizes beside ordinates, a slot with no place,
   a leader that ends on nothing or on another size, text on an angle's text, a snap feature with no detail. It only tells.
 - Metric sizes never print as a bare whole number: `50.0`, not `50` (ADR-158).
 - Sheet metal part (ADR-158): gauge MATERIAL line, the simple tolerance block with its cut and the press brake (ADR-218), and a FLAT PATTERN sheet with ordinates,
   bend table and numbered problems. Its holes, slots and cutouts are sized and placed on that sheet only; the formed views give every size bending makes
-  (`sheet2d/formedpart.py`, DRAWING-RULES 80, 81, ADR-304). Material, thickness and cut process are asked, never assumed; a failing model is
+  (`sheet2d/formedpart.py`, DRAWING-RULES 80, 81, ADR-304), an angled flange only what the overall sizes and its angle leave open (ADR-320). A bend radius prints once, in the note (ADR-327). A slot is one callout and its centre, a rectangle its four sides and one radius,
+  never its use (DRAWING-RULES 81a, ADR-308, ADR-324). Material, thickness and cut process are asked, never assumed; a failing model is
   a marked draft or an as-modeled print, never a vault drawing.
 - Sheet metal and weld lines (ADR-313): MATERIAL is the model's own words with the gauge; a standard only for a named grade, a stock tolerance only when every table of the metal agrees. An unread radius prints
   NOT READ, a K the model did not give prints as ASSUMED. Grain arrow, weld process and weld quality print only when the engineer gives them.

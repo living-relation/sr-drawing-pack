@@ -14,6 +14,7 @@ import model_stamp
 import test_drawing_job as tdj
 from drawing_editor import fusion_link, links
 from drawing_editor.fusion_link import Closed
+from fake_vault import FakeVault
 from srdp_lifecycle import flow
 from test_existing_drawing import Side, _click, _editor, _hole_x, _note, _texts
 
@@ -200,12 +201,36 @@ def test_a_hole_that_moved_far_is_the_engineers_to_say_and_stops_the_save(tmp_pa
         ses.command('save_to_vault', {})
 
 
-def test_what_the_engineer_typed_stays(tmp_path):
+def test_a_typed_title_goes_and_a_note_stays(tmp_path):
     ses, fusion = _open(tmp_path)
-    ses.doc['properties']['title'] = 'MY OWN TITLE'
+    ses.doc['properties']['title'] = 'MY OWN TITLE'            # an older version let an engineer type it (ADR-319)
+    ses.command('add_note', {'text': 'MY OWN NOTE'})
     _change(fusion, 's2', hole_x=60, name='Plate two')
     ses.command('rebuild')
-    assert ses.doc['properties']['title'] == 'MY OWN TITLE' and _hole_x(ses) == 60.0
+    assert ses.doc['properties']['title'] == 'PLATE TWO' and _hole_x(ses) == 60.0
+    assert any(n['text'] == 'MY OWN NOTE' for n in ses.doc['notes'])
+
+
+def test_a_description_or_material_changed_in_fusion_reaches_the_drawing_and_the_file_name_does_not_decide(tmp_path, monkeypatch):
+    """Seen in work Fusion 2026-12-25: the Description property went from Y5 to Y13, the file kept its name. The title block kept Y5 and
+    Rebuild said nothing changed, while sparkCAD's card got Y13."""
+    ses, fusion = _open(tmp_path, name='PLATE Y5', description='PLATE, TEXT, Y5')
+    assert ses.doc['properties']['title'] == 'PLATE, TEXT, Y5'
+    _change(fusion, 's2', description='Plate, text, Y13')
+    assert 'The description is PLATE, TEXT, Y13 now.' in ses.command('rebuild')['said']
+    _change(fusion, 's3', metal='PLA')
+    assert ses.command('rebuild')['said'] == 'The material is PLA now.' and ses.doc['properties']['material'] == 'PLA'
+    assert ses.doc['properties']['title'] == 'PLATE, TEXT, Y13' and ses.command('rebuild')['said'] == 'Nothing changed in the model.'
+    # a drawing that still says something else is stopped
+    ses.vault_client = FakeVault(str(tmp_path / 'fv'))
+    monkeypatch.setattr(type(ses), '_not_checked_out', lambda self, client, number: None)
+    ses.doc['properties']['title'] = 'PLATE, TEXT, Y5'
+    with pytest.raises(ValueError, match='the description is PLATE, TEXT, Y5, but the model says PLATE, TEXT, Y13. Click Rebuild'):
+        ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
+    # closed and clicked again: the drawing on this PC follows too
+    ses.command('save')
+    again, work = _click(tmp_path, 'later', name='PLATE Y5', description='PLATE, TEXT, Y14', metal='PLA')
+    assert _editor(again, work).doc['properties']['title'] == 'PLATE, TEXT, Y14'
 
 
 def test_a_drawing_never_saved_can_be_rebuilt(tmp_path):
@@ -466,8 +491,8 @@ class _Thing(object):
         self.__dict__.update(kw)
 
 
-def _design(parts, hidden=()):
-    return _Thing(allComponents=[_Thing(id=k, revisionId=v) for k, v in parts.items()],
+def _design(parts, hidden=(), **typed):
+    return _Thing(allComponents=[_Thing(id=k, revisionId=v, **typed.get(k, {})) for k, v in parts.items()],
                   rootComponent=_Thing(id='root', allOccurrences=[_Thing(isLightBulbOn=k not in hidden) for k in parts]))
 
 
@@ -477,6 +502,38 @@ def test_the_stamp_follows_every_part_and_what_is_hidden():
     others = [_design({'a': 'r1', 'b': 'r2'}), _design({'a': 'r1'}), _design({'a': 'r1', 'b': 'r1'}, hidden='b')]
     assert len({model_stamp.stamp(d) for d in others} | {one}) == 4
     assert model_stamp.stamp(object()) == ''
+
+
+def test_a_description_or_part_number_typed_in_fusion_changes_the_stamp():
+    """Work Fusion, 2026-12-25: another description left the revision id as it was, so Save to vault asked for no Rebuild and
+    sparkCAD got the old one."""
+    marks = {'root': 'r1', 'a': 'r1'}
+    says = [{}, {'root': {'description': 'PLATE, Y5'}}, {'root': {'description': 'PLATE, Y13'}}, {'root': {'partNumber': 'PRT-0001'}},
+            {'root': {'partNumber': 'PRT-0002'}}, {'a': {'description': 'PLATE, Y5'}}, {'a': {'partNumber': 'PRT-0001'}}]
+    stamps = [model_stamp.stamp(_design(marks, **s)) for s in says]
+    assert len(set(stamps)) == len(says) and stamps == [model_stamp.stamp(_design(marks, **s)) for s in says]
+    assert model_stamp.stamp(_design(marks, **says[1]), inside=True) == model_stamp.stamp(_design(marks), inside=True)
+
+    class Gone(_Thing):
+        """A part whose file was deleted."""
+        description = property(lambda self: 1 / 0)
+    design = _design(marks)
+    design.allComponents.append(Gone(id='g', revisionId='r1', partNumber=''))
+    assert model_stamp.stamp(design) == model_stamp.stamp(design) != ''
+
+
+def test_save_to_vault_stops_after_only_the_description_changed(tmp_path):
+    """The whole way: Fusion's own answer to the save, not a stand-in for the stamp."""
+    ses, fusion = _open(tmp_path, description='PLATE, Y5')
+    design = _design({'root': 'r1'}, root={'description': 'PLATE, Y5'})
+    fusion.stamp = model_stamp.stamp(design)
+    ses.command('rebuild')
+    assert not ses.rebuild.changed_since()
+    for field, value in (('description', 'PLATE, Y13'), ('partNumber', 'PRT-0002')):
+        design.allComponents[0].__dict__.update({'description': 'PLATE, Y5', 'partNumber': '', field: value})
+        fusion.stamp = model_stamp.stamp(design)
+        with pytest.raises(ValueError, match='the model in Fusion changed'):
+            ses.command('save_to_vault', {'wanted': ['drawing_pdf']})
 
 
 @pytest.mark.parametrize('phase', ['prepare', 'rename', 'number', 'split', 'solids', 'list', 'capture'])
@@ -550,7 +607,7 @@ def test_a_rebuild_that_only_brings_the_cut_file_says_so_and_checks_names_a_miss
             return {'dxf': {'why': made['why']}}
         path = os.path.join(folder, name + '.dxf')
         with open(path, 'w') as f:
-            f.write('0\nEOF\n')
+            f.write('2\nENTITIES\n0\nCIRCLE\n40\n%s\n0\nENDSEC\n' % made.get('r', 5))
         return {'dxf': {'path': path, 'from': made['from']}}
     monkeypatch.setattr(Side, 'export_shop', export_shop, raising=False)
     made['why'] = 'the part is not a plate cut square through: draw a sketch'
@@ -565,5 +622,7 @@ def test_a_rebuild_that_only_brings_the_cut_file_says_so_and_checks_names_a_miss
     assert ses.command('rebuild') == {'said': 'New: Cut file (.dxf), the sketch "Cut file" in the model.'}
     assert not [c for c in ses.scene()['model_checks'] if 'Cut file' in c]
     assert ses.command('rebuild') == {'said': 'Nothing changed in the model.'}
+    made['r'] = 6                                       # the same solid, another cut (ADR-319)
+    assert ses.command('rebuild') == {'said': 'The "Cut file" sketch changed.'}
     made['why'] = 'the sketch lost its link'
     assert ses.command('rebuild') == {'said': 'Cut file (.dxf) is missing now: see Checks.'}

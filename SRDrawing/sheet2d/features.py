@@ -14,26 +14,28 @@ Plain Python.
 """
 import math
 
-from .units import at_hole, degrees_text, from_mm, inch_places, mm_places, model_decimals, places_text, units_of
+from .units import at_hole, degrees_text, from_mm, inch_places, mm_places, places_text, primary_decimals, units_of
 
 COUNTERBORE = '⌴'   # ⌴ drawn by sheet2d.symbols
 COUNTERSINK = '⌵'   # ⌵ drawn by sheet2d.symbols
 DEPTH = '↧'         # ↧
 DIA = '⌀'           # ⌀
+SAME = 0.01         # model mm: two steps this alike print the same
 
 # ISO 261 coarse pitches (mm), and the nominal sizes a measured major diameter is rounded to.
 
 
 def num(value_mm, units, decimals=None, kind=None, where=None):
     """A length printed in the drawing's units with the decimals the model gives it (ADR-295), else the drawing's places, zeros kept
-    (units.shown_units, ADR-281). kind: 'dia', 'depth', 'rad' or 'cham', None for a distance. where: which feature it is (`units.at_hole`). A plain 'in' prints 3; a plain 'mm' at most `decimals` (2) with
+    (units.shown_units, ADR-281). kind: 'dia', 'depth', 'rad' or 'cham', None for a distance. where: which feature it is (`units.at_hole`).
+    decimals: the ones the engineer asked for, which only add (ADR-326). A plain 'in' prints 3; a plain 'mm' at most `decimals` (2) with
     trailing zeros dropped but never fewer than one (50.0; ADR-158)."""
-    v, own = from_mm(value_mm, units), model_decimals(value_mm, units, kind, decimals, where)
+    v, modeled = from_mm(value_mm, units), getattr(units, 'least', None) is not None
     if units_of(units) == 'in':
-        text = places_text(v, inch_places(units) if own is None else own)
+        text = places_text(v, primary_decimals(value_mm, units, decimals, kind, where) if modeled else inch_places(units))
         return text[1:] if text.startswith('0.') else text
-    if own is not None:
-        return places_text(v, own)
+    if modeled:
+        return places_text(v, primary_decimals(value_mm, units, decimals, kind, where))
     if decimals is None and mm_places(units) is not None:
         return places_text(v, mm_places(units))
     d = 2 if decimals is None else int(decimals)
@@ -60,51 +62,57 @@ def hole_note(rec, units='mm', count=1, own=None, props=None, parts=None):
     from .ownsize import angled, phrased, sized
     lead = '%dX ' % count if count > 1 else ''
     lines, seen = [], [] if parts is None else parts
-    one = None if mm_places(units) is not None else 1       # a drawing's own places, else at most 1 for a depth
+    one = None if getattr(units, 'least', None) is not None or mm_places(units) is not None else 1       # a drawing's own places, else at most 1 for a depth
 
     def size(part, name, value, prefix='', decimals=None, kind=None):
         seen.append((part, name, False))
         return sized(own, part, value, units, props, prefix, decimals, kind, at_hole(rec.get('center')) if kind in ('dia', 'depth') else None)
 
     def deep(part, name, value, through):
+        if rec.get('nodepth') and not through:      # it differs round the rim: no number (ADR-305)
+            return ''
         return 'THRU' if through else '%s %s' % (DEPTH, size(part, name, value or 0.0, decimals=one, kind='depth'))
     th = rec.get('thread')
     if th:
-        seen.append(('thread', 'Thread', False))
+        seen.append(('thread', 'Thread', False, False))
         name = th.get('designation')
         if name:        # as Fusion defines it (ADR-172): its own designation and class
-            text = name + ((' - ' if name.startswith('M') else '-') + th['class'] if th.get('class') else '')
+            text = name + ((' - ' if name.startswith('M') else '-') + th['class'] if th.get('class') else '') + ('-LH' if th.get('left') else '')
         else:
             text = cut_thread(th, units)
         through = th.get('through') or not name and rec.get('through')
-        lines.append('%s%s %s%s' % (lead, phrased(own, 'thread', text), deep('thread_depth', 'Thread depth', th.get('length'), through),
-                                    ' FAR SIDE' if name and th.get('far') else ''))
+        lines.append(' '.join(t for t in (lead + phrased(own, 'thread', text), deep('thread_depth', 'Thread depth', th.get('length'), through),
+                                          'FAR SIDE' if name and th.get('far') else '') if t))
         # a bore deeper than its thread: its own size and depth as modeled, never a drill from a table (ADR-295). Fusion works a tapped
         # bore out from the thread (M6x1: 5.035), so nobody typed it and it prints with the normal places
         deeper = not through if rec.get('through') else (rec.get('depth') or 0.0) > (th.get('length') or 0.0) + 0.05
         if deeper and (name or not rec.get('through')):
-            lines.append('%s %s' % (size('drill', 'Bore', rec['dia'], DIA, kind='tapped' if name else 'dia'),
-                                    deep('depth', 'Bore depth', rec.get('depth'), rec.get('through'))))
+            lines.append(('%s %s' % (size('drill', 'Bore', rec['dia'], DIA, kind='tapped' if name else 'dia'),
+                                     deep('depth', 'Bore depth', rec.get('depth'), rec.get('through')))).rstrip())
     else:
-        lines.append('%s%s %s' % (lead, size('size', 'Hole', rec['dia'], DIA, kind='dia'),
-                                  deep('depth', 'Depth', rec.get('depth'), rec.get('through'))))
+        lines.append(('%s%s %s' % (lead, size('size', 'Hole', rec['dia'], DIA, kind='dia'),
+                                   deep('depth', 'Depth', rec.get('depth'), rec.get('through')))).rstrip())
 
-    def cbore(part, dia, value, far):
+    def end(far, both):
+        return ' BOTH SIDES' if both else ' FAR SIDE' if far else ''
+
+    def cbore(part, dia, value, far, both=False):
         name = 'Counterbore' + (' (far side)' if far else '')
-        lines.append('%s %s %s%s' % (COUNTERBORE, size(part, name, dia, DIA, kind='dia'), deep(part + '_depth', name + ' depth', value, False),
-                                     ' FAR SIDE' if far else ''))
+        lines.append('%s %s %s%s' % (COUNTERBORE, size(part, name, dia, DIA, kind='dia'), deep(part + '_depth', name + ' depth', value, False), end(far, both)))
 
-    def csk(part, dia, angle, far):
+    def csk(part, dia, angle, far, both=False):
         name = 'Countersink' + (' (far side)' if far else '')
         text = '%s %s X ' % (COUNTERSINK, size(part, name, dia, DIA, one, 'dia'))
         seen.append((part + '_angle', name + ' angle', True))
-        lines.append(text + angled(own, part + '_angle', angle) + (' FAR SIDE' if far else ''))
+        lines.append(text + angled(own, part + '_angle', angle) + end(far, both))
     for i, step in enumerate(rec.get('steps') or []):       # the near side's, then the far side's, each named (DRAWING-RULES 21b)
-        (cbore if step['kind'] == 'cbore' else csk)('%s%d' % (step['kind'], i), step['dia'], step['value'], step.get('far'))
+        (cbore if step['kind'] == 'cbore' else csk)('%s%d' % (step['kind'], i), step['dia'], step['value'], step.get('far'), step.get('both'))
     # a callout saved before ADR-280 holds one step of each kind
     for part, make, far in (('cbore', cbore, False), ('fcbore', cbore, True), ('csk', csk, False)):
         if rec.get(part):
             make(part, rec[part][0], rec[part][1] if make is cbore else round(rec[part][1]), far)
+    if rec.get('both'):         # an equal hole faces it on the other side (DRAWING-RULES 21d)
+        lines = lines + ['BOTH SIDES'] if len(lines) > 1 else [lines[0] + ' BOTH SIDES']
     return lines
 
 
@@ -114,11 +122,15 @@ def _dot(a, b):
 
 def _seen_from(rec, toward):
     """The hole as a viewer on that side reads it: a step cut from the other face, and a part-length thread that starts there,
-    marked 'far' (ADR-243, ADR-280). A blind hole is always read from its open end, where its steps are."""
+    marked 'far' (ADR-243, ADR-280); the same step on both faces is one, marked 'both' (ADR-309). A blind hole is always read from its open
+    end, where its steps are."""
     if rec.get('steps'):
         up = _dot(rec['dir'], toward) > 0
         found = [dict(s, far=True) if rec.get('through') and s['hi'] != up else s for s in rec['steps']]
         found.sort(key=lambda s: bool(s.get('far')))
+        same = lambda s, o: s['kind'] == o['kind'] and abs(s['dia'] - o['dia']) < SAME and abs(s['value'] - o['value']) < SAME
+        near, far = ([s for s in found if bool(s.get('far')) == side] for side in (False, True))
+        found = [dict(s, both=True) if any(same(s, o) for o in far) else s for s in near] + [o for o in far if not any(same(s, o) for s in near)]
         rec = dict(rec, steps=[{k: v for k, v in s.items() if k != 'hi'} for s in found],
                    rmax=max([rec['dia'] / 2.0] + [s['dia'] / 2.0 for s in found if not s.get('far')]))
     th = rec.get('thread') or {}
@@ -147,93 +159,44 @@ def hole_key(rec):
 def holes_in_view(features, basis):
     """[{'u', 'v', 'r', 'rmax', 'rec', 'key'}]: the model's holes that look at the viewer in a view with this
     basis (toward, right, up), at their entry centre in the view's model units. key groups holes that print the
-    same note."""
+    same note. rec 'angled': the hole runs along no axis. mouth: the middle of its near end in model mm; index: its
+    place in the model's list. far: a blind hole behind an equal line that opens the other way; twin: the one on the near side is the same,
+    so its callout, whose rec says 'both', gives this one too (ADR-309)."""
     if not features or not basis:
         return []
     toward, right, up = basis
     out = []
-    for rec in features.get('holes') or []:
+    for i, rec in enumerate(features.get('holes') or []):
         d = rec.get('dir') or (0, 0, 1)
         if abs(abs(_dot(d, toward)) - 1.0) > 1e-3:
             continue
         rec = _seen_from(rec, toward)
         c = rec['center']
+        if rec.get('rims'):
+            rim = rec['rims'][1 if _dot(d, toward) > 0 else 0]
+            c = rim['c'] if rim else c
+            rec = dict({k: v for k, v in rec.items() if k not in ('rims', 'face', 'square')}, angled=True)
         key = hole_key(rec)
         out.append({'u': _dot(c, right), 'v': _dot(c, up), 'r': rec['dia'] / 2.0, 'rmax': rec.get('rmax'),
-                    'rec': rec, 'key': key})
+                    'rec': rec, 'key': key, 'index': i, 'mouth': list(c)})
     # of two blind holes cut toward each other the viewer sees the one on this side: the other one is 'far'
     faces = lambda h: (h['rec'].get('open') or 0) * _dot(h['rec'].get('dir') or (0, 0, 1), toward)
-    near = [(h['u'], h['v']) for h in out if faces(h) > 0]
+    near = [h for h in out if faces(h) > 0]
     for h in out:
-        if faces(h) < 0 and any(math.dist((h['u'], h['v']), p) < 0.05 for p in near):
+        over = [n for n in near if faces(h) < 0 and math.dist((h['u'], h['v']), (n['u'], n['v'])) < 0.05]
+        if over:
             h['far'] = True
+            if over[0]['key'] == h['key'] and 'both' not in over[0]['rec']:
+                h['twin'], over[0]['rec'] = True, dict(over[0]['rec'], both=True)
+    for h in near:
+        if h['rec'].get('both'):
+            h['key'] = hole_key(h['rec'])
     return out
 
 
-def _flat_ellipse(rim, right, up):
-    """(u, v, larger half axis, smaller half axis, angle of the larger one) of a round edge of the model as a view draws it."""
-    a, b = (_dot(rim['x'], right), _dot(rim['x'], up)), (_dot(rim['y'], right), _dot(rim['y'], up))
-    p, q, m = a[0] ** 2 + b[0] ** 2, a[1] ** 2 + b[1] ** 2, a[0] * a[1] + b[0] * b[1]
-    mid, off = (p + q) / 2.0, math.hypot((p - q) / 2.0, m)
-    return _dot(rim['c'], right), _dot(rim['c'], up), math.sqrt(mid + off), math.sqrt(max(mid - off, 0.0)), \
-        math.atan2(2 * m, p - q) / 2.0
-
-
-def _drawn_oval(polys, u, v, big, small, rot, tol):
-    """The oval as a round of the view (anchors.SnapIndex) when visible curves run all the way round it, else None: a rim in a
-    face that is not square to its hole is drawn as short lines."""
-    if small < tol:
-        return None
-    cs, sn, seen = math.cos(rot), math.sin(rot), set()
-    for pts in polys:
-        at = [((x - u) * cs + (y - v) * sn, (y - v) * cs - (x - u) * sn) for x, y in pts]
-        if any(abs(math.hypot(a / big, b / small) - 1.0) * small > tol for a, b in at):
-            continue
-        turn = [math.atan2(b / small, a / big) for a, b in at]
-        for a, b in zip(turn, turn[1:]):
-            step = (b - a + math.pi) % (2 * math.pi) - math.pi
-            if abs(step) < math.pi / 4:
-                seen.update(int((a + step * k / 8.0) % (2 * math.pi) / (math.pi / 18)) % 36 for k in range(9))
-    if len(seen) < 36:
-        return None
-    return {'kind': 'ellipse', 'c': (u, v), 'r': big, 'rx': big, 'ry': small, 'rot': rot, 'style': 'vis'}
-
-
-def slanted_in_view(features, basis, geom):
-    """The model's holes along no X, Y or Z axis whose mouth this view draws whole, as an ellipse in visible lines (geom: the view's
-    lines), in the shape of `holes_in_view`; 'hit' is the drawn ellipse, 'face' how squarely the view looks at
-    the hole (1: straight down it), 'index' its place in the model's list. A hole cut into a slanted face whose depth or
-    width is not one number is left out (ADR-285)."""
-    if not features or not basis:
-        return []
-    toward, right, up = basis
-    from .anchors import snap_index
-    polys = [line['pts'] for line in geom.get('lines') or [] if line.get('pts') and len(line['pts']) > 2 and (line.get('style') or 'vis') == 'vis']
-    drawn = [r for r in snap_index(geom).rounds if r['kind'] in ('ellipse', 'circle') and (r.get('style') or 'vis') == 'vis']
-    out = []
-    for i, rec in enumerate(features.get('holes') or []):
-        if not rec.get('rims') or rec.get('skew'):
-            continue
-        face = _dot(rec['dir'], toward)
-        rim = rec['rims'][1 if face > 0 else 0]
-        if rim is None or not 0.05 < abs(face) < 1 - 1e-3:
-            continue
-        u, v, big, small, rot = _flat_ellipse(rim, right, up)
-        tol = max(0.02, 0.01 * big)
-        hit = next((r for r in drawn if math.hypot(r['c'][0] - u, r['c'][1] - v) < tol and abs(r['r'] - big) < tol
-                    and abs(min(r.get('rx', r['r']), r.get('ry', r['r'])) - small) < tol), None) or _drawn_oval(polys, u, v, big, small, rot, tol)
-        if hit is None:
-            continue
-        seen = _seen_from(rec, toward)
-        seen = {k: val for k, val in seen.items() if k not in ('rims', 'skew')}
-        out.append({'u': hit['c'][0], 'v': hit['c'][1], 'r': hit['r'], 'rmax': hit['r'], 'rec': dict(seen, slanted=True),
-                    'key': hole_key(seen), 'hit': hit, 'face': abs(face), 'index': i})
-    return out
-
-
-def view_holes(features, basis, geom):
-    """Every hole a callout can point at in a view: the ones it looks straight into and the slanted ones."""
-    return [h for h in holes_in_view(features, basis) if not h.get('far')] + slanted_in_view(features, basis, geom)
+def view_holes(features, basis):
+    """Every hole a callout can point at in a view: the ones it looks straight into, on the viewer's side."""
+    return [h for h in holes_in_view(features, basis) if not h.get('far')]
 
 
 def match_hole(view_holes, u, v, r):

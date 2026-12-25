@@ -23,7 +23,7 @@ import math
 import os
 import time
 
-from .canvas import PH, PW, VIEW_CAPTION_H, VIEW_SUB_H, draw_center_mark, revlog_rect
+from .canvas import PH, PW, VIEW_CAPTION_H, caption_height, draw_center_mark, revlog_rect
 from .model import DrawingDocument, find_element
 from .project import is_view_name
 
@@ -51,9 +51,10 @@ _STALE = {}
 
 # Raise this by one when views come out with other sizes or lines that matter to a shop. A drawing whose views were made
 # under a lower number asks for a Rebuild (ADR-264). 1: true overall sizes (ADR-256). A drawing from before has none.
-# 2: countersink angles and the face of each hole step (ADR-280). 3: callouts of slanted holes (ADR-285).
-# 4: blind holes that read as THRU (ADR-288).
-VIEW_RULES = 4
+# 2: countersink angles and the face of each hole step (ADR-280). 3: callouts of holes in angled faces (ADR-285).
+# 4: blind holes that read as THRU (ADR-288). 5: auxiliary views for holes in angled faces (ADR-305).
+# 6: equal counterbores on both faces, and sections along holes no view can show (ADR-309).
+VIEW_RULES = 6
 
 
 def outdated_views(doc):
@@ -63,7 +64,7 @@ def outdated_views(doc):
     for sheet in doc.get('sheets') or []:
         for el in sheet.get('elements') or []:
             geom = _GEOM.get(el.get('geom')) if el.get('type') == 'view' else None
-            if geom and el.get('kind') not in ('detail', 'section', 'exploded') and is_view_name(
+            if geom and el.get('kind') not in ('detail', 'section', 'exploded', 'auxiliary') and is_view_name(
                     geom.get('name') or str(el['geom']).rsplit(':', 1)[-1]) and geom['rules'] < VIEW_RULES:
                 out.append(el.get('label') or el['id'])
     return out
@@ -83,6 +84,7 @@ def register_view_geometry(key, view):
                   'quality': view.get('quality') or 'high',
                   'shade': view.get('shade'),
                   'threads': list(view.get('threads') or []),
+                  'marks': list(view.get('marks') or []),      # centre marks no circle or arc asks for: [(centre, radius)] (ADR-308)
                   'small_pct': view.get('small_pct'),
                   'rules': view.get('rules', VIEW_RULES),      # a file from an older version says 0
                   'hatch': list(view.get('hatch') or []),
@@ -324,13 +326,13 @@ def draw_view_lines(sh, el, geom, scale, caption=None, min_mm=MIN_LINE_MM, small
             pts = line['pts']
         sh.pl([(cx + (p[0] - uc) * s, cy + (p[1] - vc) * s) for p in pts], sty)
     if el.get('center_marks', True) and geom.get('name') in ORTHO_VIEWS + ('flat',) and not geom.get('hatch'):
-        for (mu, mv), r, _arc in center_marks(lines, s):
+        for (mu, mv), r, _arc in center_marks(lines, s) + [(tuple(c), r, True) for c, r in geom.get('marks') or []]:
             draw_center_mark(sh, cx + (mu - uc) * s, cy + (mv - vc) * s, r * s)
     for pts in trails:      # explode lines (ADR-123): thin chain
         sh.pl([(cx + (p[0] - uc) * s, cy + (p[1] - vc) * s) for p in pts], 'expl')
     yy = y - 2.0 - float(el.get('caption_drop') or 0.0)      # below its balloons, on a first exploded view (ADR-205)
-    for i, text in enumerate(caption or []):
-        hh = VIEW_CAPTION_H if i == 0 and not text.startswith('SCALE ') else VIEW_SUB_H
+    for text in caption or []:
+        hh = caption_height(text)
         sh.txt(x + w / 2, yy, text, h=hh, bold=(hh == VIEW_CAPTION_H), va='top')
         yy -= hh * 1.6
     return dropped
@@ -352,7 +354,7 @@ def center_marks(lines, scale):
             continue
         if line['kind'] == 'circle':
             arc = False
-        elif line['kind'] == 'arc' and abs(line['a1'] - line['a0']) >= math.radians(MARK_ARC_SWEEP) - 1e-6:
+        elif line['kind'] == 'arc' and line.get('mark', True) and abs(line['a1'] - line['a0']) >= math.radians(MARK_ARC_SWEEP) - 1e-6:
             arc = True
         else:
             continue
@@ -1046,8 +1048,10 @@ def linked_due(doc, step, made_from=None):
     sections = [el for el in sections if el.get('parent') not in first]
     details = [el for el in views if el.get('kind') == 'detail' and el.get('parent') not in first
                and _detail_due(doc, el, step)]
+    from . import auxview
+    faces = [el for el in views if auxview.due(doc, el)]
     first = {el['id'] for el in details}
-    return sections + exploded + [el for el in details if el.get('parent') not in first]
+    return sections + exploded + faces + [el for el in details if el.get('parent') not in first]
 
 
 def _section_due(doc, el):
@@ -1084,8 +1088,9 @@ def _detail_due(doc, el, step):
 def refresh_linked(doc, step, workers=None, made_from=None):
     """Section, exploded and then detail views made again where their lines are missing or out of date (a detail
     may look into a section or an exploded view, so it goes last). Returns the ids redone."""
+    from . import auxview
     return refresh_sections(doc, step, workers) + refresh_exploded(doc, step, workers, made_from) + \
-        refresh_details(doc, step, workers)
+        auxview.refresh(doc, step, workers) + refresh_details(doc, step, workers)
 
 
 def refresh_details(doc, step, workers=None):

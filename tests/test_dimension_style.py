@@ -141,3 +141,48 @@ def test_an_overall_size_that_crosses_lines_on_either_side_is_listed():
         width['anchors'][k]['v'] = 30.0                                       # both ends moved up onto the rib
     hits = AD.crossing_overalls(DrawingDocument.from_dict(doc))
     assert [el['id'] for _s, el in hits] == ['ad-w']
+
+
+def _view_doc(pts, extent, name):
+    from sheet2d.commands import execute
+    from sheet2d.viewsheet import register_view_geometry
+    key = register_view_geometry(name + ':front', {'name': 'front', 'extent': extent,
+                                                   'lines': [{'kind': 'poly', 'style': 'vis', 'pts': [list(a), list(b)]} for a, b in zip(pts, pts[1:] + pts[:1])]})
+    doc = execute(None, 'add_sheet', {'id': 's1'})['document']
+    w, h = extent[1] - extent[0], extent[3] - extent[2]
+    return execute(doc, 'place_view', {'sheet': 's1', 'id': 'v_front', 'x': 100, 'y': 100, 'w': w, 'h': h, 'geom': key})['document']
+
+
+CROSS = [(0, 40), (30, 40), (30, 0), (70, 0), (70, 40), (100, 40), (100, 60), (70, 60), (70, 100), (30, 100), (30, 60), (0, 60)]
+
+
+def test_two_extension_lines_may_cross_and_a_dimension_line_may_not():
+    """handbuilt-cad DRAWING-RULES 62, its PR 243 (ADR-323): arms wider than the foot, so the lines of the width run down past where the
+    lines of the height start."""
+    import generate_sheet
+    from sheet2d.canvas import dimension_layout
+    from sheet2d.commands import execute
+    from sheet2d.model import DrawingDocument
+    doc = generate_sheet.place_overall_dims(_view_doc(CROSS, (0.0, 100.0, 0.0, 100.0), 'arms'), True)
+    dims = {e['id']: e for e in doc['sheets'][0]['elements'] if e['type'] == 'dim'}
+    met = AD._met(*(dimension_layout(dims[k], '0')['ext'] for k in ('ad-h', 'ad-w')))
+    assert met == 1 and dims['ad-w']['offset'] < 0 < dims['ad-h']['offset']           # below and left, and they do cross, once
+    dims['ad-h']['anchors'] = {'p1': {'u': 30.0, 'v': 0.0}, 'p2': {'u': 30.0, 'v': 100.0}}
+    dims['ad-w']['anchors'] = {'p1': {'u': 0.0, 'v': 40.0}, 'p2': {'u': 100.0, 'v': 40.0}}
+    assert AD.crossing_overalls(DrawingDocument.from_dict(doc)) == []
+    for i, x in enumerate((95.0, 205.0)):                    # a dimension line in the way on the left, then on the right too
+        doc = execute(doc, 'place_dimension', {'sheet': 's1', 'id': 'mine%d' % i, 'x1': 150, 'y1': 90, 'x2': 150, 'y2': 130, 'orient': 'v',
+                                               'offset': 150 - x, 'value': '40.0', 'exact': True})['document']
+        assert [el['id'] for _s, el in AD.crossing_overalls(DrawingDocument.from_dict(doc))] == ['ad-h'] * i
+
+
+def test_the_side_with_fewer_crossed_extension_lines_goes_before_the_shorter_run():
+    """The width is below. On the right the height runs less beside the part, but crosses one of the width's lines."""
+    from sheet2d.model import DrawingDocument
+    z = [(0, 0), (60, 0), (60, 80), (100, 80), (100, 100), (70, 100), (0, 20)]
+    d = DrawingDocument.from_dict(_view_doc(z, (0.0, 100.0, 0.0, 100.0), 'zed'))
+    both = {a['id']: a for a in AD.overall_dims(d, d.sheets[0], reference=False)}
+    assert both['ad-w']['offset'] < 0 < both['ad-h']['offset']
+    front = AD._view(d, d.sheets[0], 'v_front')
+    alone = AD._overall('ad-h', front, 'v', ('left', 'right'), 2, None, 'mm', (), None)
+    assert alone['offset'] < 0                               # on its own it goes on the right

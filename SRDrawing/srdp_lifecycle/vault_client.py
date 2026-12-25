@@ -636,6 +636,29 @@ class HttpVault(object):
                 return {'rev': str(item.get('rev') or ''), 'path': f['path'], 'sha256': f.get('sha256')}
         return None
 
+    def released_drawing(self, part_number):
+        """The editable drawing of the rev sparkCAD released last: {'path', 'sha256'}, or None. Checks nothing out."""
+        found = _editable((self._item(part_number) or {}).get('released'))
+        return {'path': found[0]['path'], 'sha256': found[0]['sha256']} if found else None
+
+    def next_rev(self, record):
+        """Which rev a save with this hand-over record is (ADR-318, IAP scad_addin_next_rev): sparkCAD compares it with the
+        rev it released last and answers {'status', 'releasedRev', 'nextLetter', 'nextDecimal', 'needsLetter',
+        'drawingLetter', 'changes', 'why', ...}. None from a sparkCAD that does not say so yet. Reads only."""
+        try:
+            answer = self._rpc('scad_addin_next_rev', {'p_record': record})
+        except VaultUnavailable as e:
+            if 'has no scad_addin_next_rev call' not in str(e):
+                raise
+            return None
+        except VaultRefused as e:
+            if e.status == 404 or 'PGRST202' in (e.reason or ''):
+                return None
+            raise
+        if not isinstance(answer, dict) or 'drawingLetter' not in answer:
+            raise _odd_answer('no next rev')
+        return answer
+
     def items(self):
         """The items Open from vault can pick from (ADR-185): [{'number', 'description', 'rev', 'drawing', 'mine', 'held_by',
         'both'}], by number. Items with an editable drawing or a model; obsolete ones are left out. drawing: it has an editable

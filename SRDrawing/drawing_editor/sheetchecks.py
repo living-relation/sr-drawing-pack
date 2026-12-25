@@ -125,11 +125,13 @@ def overlap_stops(found):
 
 
 def vault_stops(doc):
-    """What on the drawing's BOM stops Save to vault, one line each: a row with no part number (ADR-227), and a part whose process
-    nobody picked, so its tolerance block is empty (ADR-301)."""
+    """What on the drawing stops Save to vault, one line each: words or limits that say something else than the model
+    (ADR-319), a part whose process nobody picked, so its tolerance block is empty (ADR-301), and a BOM row with no part
+    number (ADR-227)."""
     from sheet2d.bomlink import rows_without_number
     from sheet2d.model import PROCESS_OPEN, process_open
-    out = [PROCESS_OPEN.rstrip('.')] if process_open(doc.properties) else []
+    from sheet2d.modelrule import problems
+    out = problems(doc) + ([PROCESS_OPEN.rstrip('.')] if process_open(doc.properties) else [])
     rows = rows_without_number(doc)
     if not rows:
         return out
@@ -350,8 +352,8 @@ def sheet_checks(ses, printed=()):
             for sh, item, line in naming:
                 if item is el:
                     add(el, line)
-            if el.get('id') in crossing:        # handbuilt-cad DRAWING-RULES 62 (ADR-221)
-                add(el, '%s crosses lines of its view on either side: give this size in another view' % _name(doc, sheet, el))
+            if el.get('id') in crossing:        # handbuilt-cad DRAWING-RULES 62 (ADR-221, ADR-323)
+                add(el, '%s crosses lines of its view or another dimension line on either side: give this size in another view' % _name(doc, sheet, el))
         for a, b in _touching(doc, sheet):
             add(a, '%s touches %s' % (_name(doc, sheet, a), _name(doc, sheet, b).lower()))
         for el, what in _leaders(doc, sheet, [bom_rect(seg) for seg in parts if seg.get('sheet') == sheet.get('id') and seg.get('rows')]):

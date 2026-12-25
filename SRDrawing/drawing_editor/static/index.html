@@ -576,7 +576,6 @@
         <div class="prop-head"><b id="dim-text"></b></div>
         <details class="sec" id="s-dim" open>
           <summary>Dimension</summary>
-          <label class="row"><span>Decimals</span><input id="dim-dec" class="short" type="number" min="0" max="6" step="1" placeholder="auto"></label>
           <label class="row" title="Show the value in a second unit too, in brackets: 25.4 [1.0]"><span>Second unit</span><select id="dim-alt">
             <option value="">None</option><option value="mm">mm</option><option value="in">inch</option>
           </select></label>
@@ -594,7 +593,8 @@
         </details>
         <details class="sec" id="dim-tol-row" open>
           <summary title="General uses the title block's tolerance">Tolerance</summary>
-          <label id="dim-tol-part-l" class="row" hidden><span>Number</span><select id="dim-tol-part" title="Which number the tolerance is for"></select></label>
+          <label id="dim-tol-part-l" class="row" hidden><span>Number</span><select id="dim-tol-part" title="Which number the decimals and the tolerance are for"></select></label>
+          <label class="row" title="Adds zeros for a tighter row of the tolerance block: 20.0 as 20.00. The number itself is the model's"><span>Decimals</span><input id="dim-dec" class="short" type="number" min="0" max="5" step="1" placeholder="model"></label>
           <label class="row"><span>Type</span><select id="dim-tol-kind">
             <option value="">General</option><option value="basic">Basic</option><option value="dev">Bilateral</option>
             <option value="limits">Limit</option><option value="pm">Symmetric</option><option value="ref">Reference</option>
@@ -867,6 +867,19 @@
     <div class="actions">
       <button id="open-vault-go" type="button" class="primary">Open</button>
       <button id="open-vault-close" value="cancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="words-dialog">
+  <form method="dialog">
+    <h2>What do the changed words mean?</h2>
+    <p>Changed since the released drawing:</p>
+    <ul id="words-list"></ul>
+    <div class="actions">
+      <button data-words="finish" type="button" title="Takes a new rev letter, on the drawing and the model">Another finish</button>
+      <button data-words="note" type="button" title="Takes a new rev letter, on the drawing and the model">Something else to make or check</button>
+      <button data-words="clerical" type="button" title="Keeps the rev letter">Only spelling or wording</button>
+      <button value="cancel">Cancel</button>
     </div>
   </form>
 </dialog>

@@ -363,19 +363,22 @@ def _today():
 
 def cmd_new_rev(doc, args):
     """New Rev (ADR-098): the next letter's row with today's date (a draft date until sparkCAD approves it), the
-    engineer's initials and a free-text description. Refused while the newest letter is still a draft."""
+    engineer's initials and a free-text description. Refused while the newest letter is still a draft. `rev`: the letter
+    sparkCAD wants, when it skips one that was used before and rolled back (ADR-318)."""
     from .settings import check_initials
     by = check_initials(args.get('by') or '')
     letters = logged_letters(doc)
     latest = letters[-1] if letters else None
     if latest and latest in draft_letters(doc):
         raise ValueError('Rev %s is not approved yet; finish it in sparkCAD before starting a new rev' % latest)
-    letter = next_letter(latest) if latest else 'A'
+    letter = base_letter(args['rev']) if args.get('rev') else next_letter(latest) if latest else 'A'
+    if latest and letter_to_index(letter) <= letter_to_index(latest):
+        raise ValueError('Rev %s is not after Rev %s, the newest in the revision table' % (letter, latest))
     doc.revlog = release_entries(doc.revlog, letter, str(args.get('desc') or ''), by, args.get('date') or _today())
     doc.rev_drafts = draft_letters(doc) | {letter}
     doc.properties['rev'] = letter
     doc.properties['approved'] = doc.properties['approved_date'] = ''       # the new rev is not approved yet (ADR-306)
-    if letter == 'A':
+    if not latest:
         doc.properties['drawn'] = by
     return {'rev': letter, 'by': by, 'date': doc.revlog[-1].date, 'draft_date': True,
             'needs_marker': letter != 'A'}
