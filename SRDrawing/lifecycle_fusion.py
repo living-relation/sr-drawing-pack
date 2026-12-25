@@ -557,7 +557,7 @@ def split_keep(design, cid, part):
     from srdp_lifecycle.own_record import WAIT
     if not (part['part_number'] or part['description']):
         return True
-    shared = shared_by(_linked_design(comp) or design, comp, part['part_number'])
+    shared = shared_by(_linked_design(comp) or design, comp, part['part_number'], moved=True)
     if shared == WAIT:
         return False
     if shared:
@@ -659,11 +659,20 @@ def write_numbers(design, numbers, known=None):
     return problems
 
 
-def shared_by(design, comp, number):
-    """Why nothing may be written to the part: another file would change too (srdp_lifecycle.own_record, ADR-322)."""
+def shared_by(design, comp, number, moved=False):
+    """Why nothing may be written to the part: another file would change too (srdp_lifecycle.own_record, ADR-322).
+    moved: the part had this number inside the assembly before it got a file of its own."""
     from srdp_lifecycle.own_record import ready
     from srdp_lifecycle.part_numbers import is_vault_number
-    return ready(comp, number, mine=is_vault_number(number) and not is_copy(design))
+
+    def had():
+        return moved or any(_safe(lambda c=c: c.partNumber, '') == number for c in _in_file(design))
+    return ready(comp, number, mine=is_vault_number(number) and not is_copy(design), had=had)
+
+
+def _in_file(design):
+    """The parts that are in this file itself, not linked from another one."""
+    return [c for c in components_by_id(design).values() if c.id == design.rootComponent.id or _linked_design(c) is None]
 
 
 def _why(old, new, e):

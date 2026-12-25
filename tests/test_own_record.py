@@ -17,7 +17,7 @@ class Cloud(object):
     """Autodesk's records: {model id: record}; a record is {'first': model id, 'name', 'partNumber', 'description'}."""
 
     def __init__(self):
-        self.at, self.sent, self.down = {}, [], False
+        self.at, self.sent, self.down, self.lag, self.now = {}, [], False, {}, 100.0
 
     def file(self, model, name, number, text='', of=None):
         self.at[model] = self.at[of] if of else {'first': model, 'name': name, 'partNumber': number, 'description': text}
@@ -35,6 +35,7 @@ class Cloud(object):
             given = given['input']
             old = self.at[given['modelId']]
             self.at[given['modelId']] = dict(old, first=given['modelId'], partNumber=given['partNumber'])
+            self.lag[given['modelId']] = old         # Fusion itself still writes to the old one for a moment
         model, record = given['modelId'], self.at[given['modelId']]
         alone = sum(r is record for r in self.at.values()) == 1
         return {'model': {'id': model, 'component': {
@@ -48,16 +49,38 @@ class Comp(object):
         self.allOccurrences = self.occurrences = NS(count=0)
         self.body = NS(material=None, name='Body1')
         self.bRepBodies = NS(count=1, item=lambda _i: self.body)
-        self.dataComponent = NS(mfgdmModelId=model)
-        self.parentDesign = NS(rootComponent=self, parentDocument=NS(isSaved=True, dataFile=NS(id='urn:' + model)))
+        self.dataComponent = NS(mfgdmModelId='')       # as in Fusion: a top component's own entry is empty
+        self.parentDesign = NS(rootComponent=self, rootDataComponent=NS(mfgdmModelId=model), parentDocument=NS(isSaved=True, dataFile=NS(id='urn:' + model)))
 
-    partNumber = property(lambda s: s.cloud.at[s.model]['partNumber'], lambda s, v: s.cloud.at[s.model].update(partNumber=v))
-    description = property(lambda s: s.cloud.at[s.model]['description'], lambda s, v: s.cloud.at[s.model].update(description=v))
+    def _record(self):
+        return self.cloud.lag.get(self.model) or self.cloud.at[self.model]
+
+    def _number(self, number):
+        there = [r for r in self.cloud.at.values() if r['partNumber'] == number and r is not self._record()]
+        if there:
+            self.cloud.at[self.model] = there[0]        # Fusion ties the two files and says nothing
+        else:
+            self._record().update(partNumber=number)
+
+    partNumber = property(lambda s: s.cloud.at[s.model]['partNumber'], _number)
+    description = property(lambda s: s.cloud.at[s.model]['description'], lambda s, v: s._record().update(description=v))
+
+
+def twice(cloud, write):
+    """The write as the job does it: once more, a step later, when Fusion's cloud is not ready."""
+    told = write()
+    if own.WAIT not in str(told):
+        return told
+    cloud.now += own.GIVEN_WAIT_S
+    cloud.lag.clear()
+    return write()
 
 
 @pytest.fixture
 def pair(monkeypatch):
     cloud = Cloud()
+    monkeypatch.setattr(own, 'time', NS(monotonic=lambda: cloud.now))
+    monkeypatch.setattr(own, '_given', {})
     monkeypatch.setattr(own, '_send', cloud.send)
     monkeypatch.setattr(own, '_hub', lambda: 'hub')
     first = cloud.file('A', 'PAIR A', '2026-10-05-15-28-15-864', 'BEFORE')
@@ -70,15 +93,18 @@ def told(design):
 
 def test_a_copy_gets_its_own_number_before_anything_else_is_written(pair):
     _cloud, first, copy = pair
-    assert lf.rename_part(copy, 'root', {'name': 'PLATE', 'number': 'PRT-0050', 'description': 'CHANGED'}) == []
+    new = {'name': 'PLATE', 'number': 'PRT-0050', 'description': 'CHANGED'}
+    assert own.WAIT in lf.rename_part(copy, 'root', new)[0][1]
+    assert told(copy) == ('PRT-0050', 'BEFORE') and told(first) == ('2026-10-05-15-28-15-864', 'BEFORE')
+    assert twice(_cloud, lambda: lf.rename_part(copy, 'root', new)) == []
     assert told(copy) == ('PRT-0050', 'CHANGED') and told(first) == ('2026-10-05-15-28-15-864', 'BEFORE')
     assert lf.write_numbers(copy, {'root': 'PRT-0051'}) == []
     assert told(copy)[0] == 'PRT-0051' and told(first)[0] == '2026-10-05-15-28-15-864'
 
 
 def test_the_file_others_were_copied_from_does_not_change_its_copies(pair):
-    _cloud, first, copy = pair
-    assert lf.write_numbers(first, {'root': 'PRT-0050'}) == []
+    cloud, first, copy = pair
+    assert twice(cloud, lambda: lf.write_numbers(first, {'root': 'PRT-0050'})) == []
     assert told(first) == ('PRT-0050', 'BEFORE') and told(copy) == ('2026-10-05-15-28-15-864', 'BEFORE')
 
 
@@ -125,7 +151,7 @@ def test_our_own_part_can_still_change_after_someone_copied_it(monkeypatch, pair
 
 def test_a_file_still_on_its_way_to_the_cloud_waits_and_a_new_one_is_free(pair):
     cloud, first, _copy = pair
-    first.rootComponent.dataComponent = None
+    first.rootDataComponent = first.rootComponent.parentDesign.rootDataComponent = None
     assert own.ready(first.rootComponent, 'PRT-0050') == own.WAIT
     first.rootComponent.parentDesign = NS(parentDocument=NS(dataFile=None))
     assert own.ready(first.rootComponent, 'PRT-0050') == '' and cloud.sent == []
@@ -134,7 +160,7 @@ def test_a_file_still_on_its_way_to_the_cloud_waits_and_a_new_one_is_free(pair):
 def test_sr_bom_writes_nothing_on_a_copy_that_gets_no_number(monkeypatch, pair):
     import importlib
     import sys
-    _cloud, first, copy = pair
+    cloud, first, copy = pair
     for name in ('adsk', 'adsk.core', 'adsk.fusion'):
         monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
     package = types.ModuleType('srbom_here')
@@ -147,5 +173,42 @@ def test_sr_bom_writes_nothing_on_a_copy_that_gets_no_number(monkeypatch, pair):
     (_name, field, why), = ops.apply_rows(copy, [{'id': 'root', 'name': 'COPY', 'typed': {'description': 'CHANGED'}}])
     assert field == 'description' and 'the file "PAIR A"' in why and 'its own part number first' in why
     assert told(first) == told(copy) == ('2026-10-05-15-28-15-864', 'BEFORE')
-    assert ops.apply_rows(copy, [{'id': 'root', 'name': 'COPY', 'typed': {'description': 'CHANGED', 'part_number': 'MY-1'}}]) == []
+    both = [{'id': 'root', 'name': 'COPY', 'typed': {'description': 'CHANGED', 'part_number': 'MY-1'}}]
+    assert twice(cloud, lambda: ops.apply_rows(copy, both)) == []
     assert told(copy) == ('MY-1', 'CHANGED') and told(first) == ('2026-10-05-15-28-15-864', 'BEFORE')
+
+
+def test_a_number_another_file_has_is_not_written_on_a_file_of_its_own(pair):
+    cloud, first, _copy = pair
+    other = cloud.file('F', 'OTHER', 'PRT-0060', 'OTHER')
+    cloud.file('G', 'TAKEN', 'PRT-0050', 'KEEP')
+    (_name, text), = lf.write_numbers(other, {'root': 'PRT-0050'})
+    assert 'PRT-0050 is in use already by another file' in text and told(other) == ('PRT-0060', 'OTHER')
+    assert lf.file_note(other)['number'] == ''
+    assert lf.write_numbers(other, {'root': 'PRT-0061'}) == [] and told(other) == ('PRT-0061', 'OTHER')
+
+
+def test_a_number_that_is_in_the_same_file_already_or_moved_with_its_part_is_no_clash(pair):
+    cloud, _first, _copy = pair
+    one = cloud.file('F', 'MOTOR', 'SGM-1', 'MOTOR')
+    cloud.file('G', 'MOTOR', 'SGM-2', 'MOTOR')
+    comp = one.rootComponent
+    assert own.ready(comp, 'SGM-2') and own.ready(comp, 'SGM-2', had=lambda: True) == ''
+    assert lf.shared_by(one, comp, 'SGM-2') and lf.shared_by(one, comp, 'SGM-2', moved=True) == ''
+
+
+def test_the_job_writes_again_until_the_cloud_is_ready_and_waits_only_once(monkeypatch):
+    import drawing_job
+    clock = [10.0]
+    monkeypatch.setattr(drawing_job, 'time', NS(monotonic=lambda: clock[0]))
+    wait = [('PLATE', 'could not write PRT-0050. ' + own.WAIT)]
+    state = {'phase': 'number', 'numbers': {'a': 'PRT-0050'}, 'problems': ['before']}
+    done = dict(state, numbers={})
+    held = drawing_job._written(state, done, wait)
+    assert held['numbers'] == state['numbers'] and held['problems'] == ['before']
+    clock[0] += 20
+    assert drawing_job._written(held, dict(held, numbers={}), [])['problems'] == ['before']
+    clock[0] += drawing_job.CLOUD_WAIT_S
+    late = drawing_job._written(held, dict(held, numbers={}), wait)
+    assert late['numbers'] == {} and late['problems'] == ['before'] + wait
+    assert drawing_job._written(late, dict(late, numbers={}), wait)['problems'] == ['before'] + wait * 2
