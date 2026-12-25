@@ -146,7 +146,7 @@ def test_they_are_on_the_flat_pattern_only(tmp_path):
     xs, ys = FS.ordinate_values(st)
     assert xs == pytest.approx([0, 8, 22, 50, 62, st['blank']['w']]) and ys == pytest.approx([0, 12, 16, 35, 42, 54, 70])
     assert [s['id'] for s in doc['sheets']] == ['s1', 'flat']           # the overall sizes on sheet 1 are all that bending makes here
-    assert ('k', 'HOLE AND CUTOUT SIZES AND LOCATIONS, FLAT PATTERN AND BEND TABLE ON THE FLAT PATTERN SHEET. K = .40; SHOP MAY USE ITS OWN BEND DEDUCTION.') \
+    assert ('k', 'HOLE AND CUTOUT SIZES AND LOCATIONS, FLAT PATTERN AND BEND TABLE ON THE FLAT PATTERN SHEET. K = .40.') \
         in SM._generated(st, 'part', D(doc))
 
 
