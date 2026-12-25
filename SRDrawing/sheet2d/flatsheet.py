@@ -689,6 +689,34 @@ def bend_rows(st, el=None, props=None, keys=None):
     return out
 
 
+BEND_SIZES = ('angle', 'bend_radius', 'allowance', 'deduction')
+
+
+def follow_bends(doc, before):
+    """The model changed: what the engineer typed on a bend's sizes goes along with the bend (ADR-295). A bend is the same one when
+    as many are left and it is the nearest, by its share of the blank, in the same direction; else nothing is guessed, and Checks
+    says what no longer prints. before: `sheetmetal.state` from before the change."""
+    after = SM.state(doc.properties)
+    if not before or not after or not before['bends'] or len(before['bends']) != len(after['bends']):
+        return
+
+    def spots(st):
+        return [([(p + q) / 2 for p, q in zip(b['p0'], b['p1'])], b['upright'], (st['blank']['w'], st['blank']['h'])) for b in st['bends']]
+    old, new = spots(before), spots(after)
+
+    def far(a, b):
+        return math.dist(*([v / w for v, w in zip(at, wide)] for at, _up, wide in (a, b))) + 9.0 * (a[1] != b[1])
+    best = [min(range(len(new)), key=lambda i: far(o, new[i])) for o in old]
+    if len(set(best)) < len(best) or any(far(o, new[i]) > .5 for o, i in zip(old, best)):
+        return
+    for sheet in doc.sheets:
+        for el in sheet.get('elements') or []:
+            for own in el.get('own') or [] if el.get('type') == 'flat_item' else ():
+                if own['k'] in BEND_SIZES:
+                    i = next((i for i, o in enumerate(old) if math.dist(o[0], own['p']) < ownsize.NEAR), None)
+                    own['p'] = own['p'] if i is None else list(new[best[i]][0])
+
+
 def _bends(sh, st, x, y, doc=None, el=None):
     if not st['bends']:
         return y

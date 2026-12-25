@@ -358,17 +358,123 @@ def _dimension_place(d, size):
     return []
 
 
+def _one_axis(a, b):
+    along = [sum(x * y for x, y in zip(p, b['axis'])) for p in (a['at'], b['at'])]
+    off = [[v - t * c for v, c in zip(p, b['axis'])] for p, t in zip((a['at'], b['at']), along)]
+    return abs(sum(x * y for x, y in zip(a['axis'], b['axis']))) > 0.9999 and math.dist(*off) < 0.01
+
+
+def _axes_of(faces):
+    """The axis of every hole among these faces: [{'at', 'axis'}]. A pattern's element gives a plain list, any other feature a collection."""
+    out, n = [], _safe(lambda: faces.count)
+    for face in [faces.item(i) for i in range(n)] if isinstance(n, int) else list(faces):
+        g = _safe(lambda: face.geometry)
+        if g is not None and g.objectType.endswith('::Cylinder'):
+            hole = {'at': _mm(g.origin), 'axis': _unit([g.axis.x, g.axis.y, g.axis.z])}
+            if not any(_one_axis(hole, r) for r in out):
+                out.append(hole)
+    return out
+
+
 def _hole_place(h):
     """Every hole a Fusion hole feature made: [{'at', 'axis'}]."""
+    return _axes_of(h.sideFaces)
+
+
+def _moved(place, m):
+    """A place moved by a Fusion matrix (its shift is in cm), kept in model mm."""
+    return {k: [round(sum(m[4 * r + c] * v[c] for c in range(3)) + (0.0 if k == 'axis' else m[4 * r + 3] * 10.0), 6)
+                for r in range(3)] for k, v in place.items()}
+
+
+def _times(a, b):
+    """The move b, then the move a."""
+    return [sum(a[4 * r + k] * b[4 * k + c] for k in range(4)) for r in range(4) for c in range(4)]
+
+
+def _back(m):
+    """The move the other way (a turn, a shift or a mirroring)."""
+    turn = [[m[4 * c + r] for c in range(3)] for r in range(3)]
+    return [v for row in turn for v in row + [-sum(row[k] * m[4 * k + 3] for k in range(3))]] + [0.0, 0.0, 0.0, 1.0]
+
+
+def _still(m):
+    return all(abs(v - (i % 5 == 0)) < 1e-9 for i, v in enumerate(m))
+
+
+def _across_plane(plane):
+    """The mirroring at a plane (a planar face or a construction plane) as a Fusion matrix, shift in cm."""
+    g = plane.geometry
+    n, o = _unit([g.normal.x, g.normal.y, g.normal.z]), (g.origin.x, g.origin.y, g.origin.z)
+    off = 2.0 * sum(a * b for a, b in zip(n, o))
+    return [v for r in range(3) for v in [(r == c) - 2.0 * n[r] * n[c] for c in range(3)] + [off * n[r]]] + [0.0, 0.0, 0.0, 1.0]
+
+
+def _turns(known):
+    """Every move a pattern can have made, from the ones Fusion gives: there, back and one after the other."""
     out = []
-    for i in range(h.sideFaces.count):
-        g = _safe(lambda: h.sideFaces.item(i).geometry)
-        if g is not None and g.objectType.endswith('::Cylinder'):
-            axis = _unit([g.axis.x, g.axis.y, g.axis.z])
-            at = _mm(g.origin)
-            if not any(abs(sum(a * b for a, b in zip(axis, r['axis']))) > 0.9999 and
-                       math.dist(*([v - sum(a * b for a, b in zip(q, axis)) * c for v, c in zip(q, axis)] for q in (at, r['at']))) < 0.01 for r in out):
-                out.append({'at': at, 'axis': axis})
+    for m in known + [_back(m) for m in known] + [_times(a, b) for a in known for b in known]:
+        if not _still(m) and not any(max(abs(x - y) for x, y in zip(m, o)) < 1e-6 for o in out):
+            out.append(m)
+    return out
+
+
+def _bores(faces):
+    """The holes among these faces with the radii of each: [{'at', 'axis', 'radii'}], to tell the holes of one element apart."""
+    faces, out = [f for f in faces if _safe(lambda: f.geometry.objectType, '').endswith('::Cylinder')], []
+    for hole in _axes_of(faces):
+        own = [f for f in faces if _one_axis(_axes_of([f])[0], hole)]
+        out.append(dict(hole, radii=sorted({round(_safe(lambda: f.geometry.radius, 0.0) * 10.0, 4) for f in own})))
+    return out
+
+
+def _copies(comp):
+    """What the patterns and mirrors of a component repeat, in the order they were made: for each the holes of its elements (what was
+    repeated is one of them) and the moves Fusion gives, with the mirroring of a mirror. A move is not always its own element's: a circular
+    pattern mixes them up, a mirror gives none (work Fusion, 2026-12-25). An element that is off, or not in the part, has no faces."""
+    made, features = [], _safe(lambda: comp.features)
+    for name in ('rectangularPatternFeatures', 'circularPatternFeatures', 'pathPatternFeatures', 'mirrorFeatures'):
+        group = _safe(lambda: getattr(features, name))
+        for i in range(_safe(lambda: group.count, 0) if group else 0):
+            pattern = _safe(lambda: group.item(i))
+            items, spots, moves = _safe(lambda: pattern.patternElements), [], []
+            for k in range(_safe(lambda: items.count, 0) if items else 0):
+                if _safe(lambda: items.item(k).isSuppressed, False):
+                    continue
+                m, bores = _safe(lambda: list(items.item(k).transform.asArray())), _safe(lambda: _bores(list(items.item(k).faces)))
+                moves += [m] if m else []
+                spots += [bores] if bores else []
+            plane = _safe(lambda: _across_plane(pattern.mirrorPlane)) if name == 'mirrorFeatures' else None
+            if len(spots) > 1:
+                made.append((_safe(lambda: pattern.timelineObject.index, 0), len(made), spots, _turns(moves + [plane] * bool(plane))))
+    return [(spots, moves) for _at, _n, spots, moves in sorted(made, key=lambda r: r[:2])]
+
+
+def _copy_of(place, source, element, moves):
+    """The hole of `element` that is the copy of the one of `source` at `place`, or None when that is not certain: the only one of its
+    radii in both, else the one that a move of the pattern puts there while it puts all the others of the element in their place too."""
+    mine = next(b for b in source if _one_axis(b, place))
+    alike = [b for b in element if b['radii'] == mine['radii']]
+    if len(alike) == 1 and len([b for b in source if b['radii'] == mine['radii']]) == 1:
+        return alike[0]
+    found = []
+    for m in moves:
+        there = [dict(_moved({'at': b['at'], 'axis': b['axis']}, m), radii=b['radii']) for b in source]
+        if all(any(_one_axis(t, b) and t['radii'] == b['radii'] for t in there) for b in element):
+            hit = next((b for b in element if _one_axis(there[source.index(mine)], b)), None)
+            found += [hit] if hit and hit not in found else []
+    return found[0] if len(found) == 1 else None
+
+
+def _repeated(places, copies):
+    """A hole's places with its copies: the elements of the pattern that repeats it, without the one it stands in."""
+    out = list(places)
+    for spots, moves in copies:
+        for place in [p for p in out if p.get('at')]:
+            source = next((s for s in spots if any(_one_axis(b, place) for b in s)), None)
+            found = [_copy_of(place, source, s, moves) for s in spots if s is not source] if source else []
+            for b in [b for b in found if b]:       # moved whole where a move of the pattern does it, so a cut's depth goes along
+                out.append(next((p for p in (_moved(place, m) for m in moves) if _one_axis(p, b)), {'at': b['at'], 'axis': b['axis']}))
     return out
 
 
@@ -423,8 +529,7 @@ def _placed(places, comp, scope, root):
         if occs.item(i).component.id == comp.id:
             m = occs.item(i).transform2.asArray()
             for place in places:
-                out.append({k: [round(sum(m[4 * r + c] * v[c] for c in range(3)) + (0.0 if k == 'axis' else m[4 * r + 3] * 10.0), 6)
-                                for r in range(3)] for k, v in place.items()})
+                out.append(_moved(place, m))
     return out or [{}]
 
 
@@ -433,7 +538,7 @@ def typed_sizes(design, comps, untyped=False):
     sheet metal rule), with the decimals typed and the place of the feature: a row for each hole of one feature. Fusion keeps no tolerance on them; the decimals say which row of the drawing's tolerance block counts.
     untyped: also the diameters, depths, radii and round cuts nobody typed, 'decimals' None, so another one's do not stand for them."""
     length = _safe(lambda: design.unitsManager.defaultLengthUnits, '')
-    named, found, dims, part_id = {}, [], {}, ids_in(design.rootComponent)
+    named, found, dims, copies, part_id = {}, [], {}, [], ids_in(design.rootComponent)
 
     def unit_of(p):
         return _safe(lambda: p.unit) or length
@@ -444,7 +549,8 @@ def typed_sizes(design, comps, untyped=False):
         if size is not None:
             size = math.degrees(size) if unit_of(p) == 'deg' else size * 10.0
         row = part_id(comp), kind, p.expression, size, unit_of(p)
-        spots = _safe(lambda: _placed(_places(p, size, dims, kind), comp, comps[0], design.rootComponent)) if placed and size else None
+        spots = _safe(lambda: _placed(_repeated(_places(p, abs(size), dims, kind), copies), comp, comps[0], design.rootComponent)) \
+            if placed and size else None         # a cut that goes down has a negative size
         found.extend((row, spot) for spot in spots or [{}])
     users = _safe(lambda: design.userParameters)
     for i in range(users.count if users else 0):
@@ -454,7 +560,7 @@ def typed_sizes(design, comps, untyped=False):
         rule = _safe(lambda: comp.activeSheetMetalRule)
         for attr, name, kind in (('thickness', 'Thickness', 'distance'), ('bendRadius', 'BendRadius', 'radius')) if rule else ():
             _safe(lambda: take(comp, getattr(rule, attr), kind, name))
-        params, dims = _safe(lambda: comp.modelParameters), _safe(lambda: _sketch_dimensions(comp), {})
+        params, dims, copies = _safe(lambda: comp.modelParameters), _safe(lambda: _sketch_dimensions(comp), {}), _copies(comp)
         for i in range(params.count if params else 0):
             p = _safe(lambda: params.item(i))
             made_by = _safe(lambda: p.createdBy.objectType, '')

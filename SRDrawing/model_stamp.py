@@ -6,14 +6,16 @@ from the design as it stands now, without exporting it.
 """
 import hashlib
 
-WRITES = ('rename', 'number', 'split', 'solids')      # the steps of SR Drawing that write into the design themselves
 
-
-def stamp(design):
-    """The stamp of a design as it stands in Fusion, saved or not; '' when Fusion does not give one."""
+def stamp(design, inside=False):
+    """The stamp of a design as it stands in Fusion, saved or not; '' when Fusion does not give one. inside: of the parts in it
+    only, without the design's own mark."""
     try:
         digest = hashlib.sha256()
+        own = design.rootComponent.id if inside else None
         for component in design.allComponents:
+            if component.id == own:
+                continue
             digest.update(('%s %s|' % (component.id, component.revisionId)).encode('utf-8'))
         for occurrence in design.rootComponent.allOccurrences:
             digest.update(b'1' if occurrence.isLightBulbOn else b'0')
@@ -24,20 +26,29 @@ def stamp(design):
 
 class Steady(object):
     """Watches that the design stays the same while SR Drawing reads it in many steps: Fusion is free in between, and a
-    change half way would pair the parts of one model with the shape of another. What SR Drawing writes itself is no change."""
+    change half way would pair the parts of one model with the shape of another. The engineer can only change something
+    between two steps. What changes during a step is SR Drawing's own doing: a number it writes, or what Fusion works out for
+    it, such as an export. One thing Fusion does later, between steps: it gives the design the new name of its file.
 
-    def __init__(self, look):
-        self.look, self.seen, self.moved = look, None, False
+    look: the design's stamp; inside: that of its parts only."""
 
-    def before(self, phase):
+    def __init__(self, look, inside=None):
+        self.look, self.inside = look, inside or look
+        self.seen, self.parts, self.moved = None, None, False
+
+    def before(self, phase, renaming=False):
+        """renaming: SR Drawing waits for the new file name to show, so the design's own mark may change; a part's may not.
+        What the engineer changes in the design itself then is still in the read: it goes on from here."""
         if self.seen is None:
-            self.seen = self.look()
-        elif phase in WRITES:
+            return
+        if renaming:
+            self.moved = self.moved or self.inside() != self.parts
+        else:
             self._compare()
 
     def after(self, phase):
-        if phase in WRITES:
-            self.seen = self.look()
+        self.seen = self.look()
+        self.parts = self.inside() if phase == 'rename' else None       # each look costs time on a big assembly
 
     def end(self):
         """(the design's stamp now, True when the engineer changed it during the read)."""
