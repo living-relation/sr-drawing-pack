@@ -64,6 +64,7 @@ def deg(v_rad, nd=3):
 
 
 _TYPED = re.compile(r'\s*-?\s*(\d*)(?:\.(\d*))?\s*(mm|cm|m|in|ft|deg|"|\')?\s*$')
+_TURNED = re.compile(r'\s*-\s*\(([^()]*)\)\s*$')     # Fusion's own way to turn a typed cut round: '-( 10.00 mm )'
 TYPED_MOST = 6      # decimals nobody goes past by hand (1/64 in has six); Fusion's own fill-ins run to nine or ten
 _TO_MM = {'mm': 1.0, 'cm': 10.0, 'm': 1000.0, 'in': 25.4, 'ft': 304.8}
 
@@ -72,7 +73,7 @@ def typed_number(expression, unit):
     """(size in mm or degrees, unit, decimals) of a size typed as a plain number, '2.15 mm', '.250' or '22.5 deg', or None for a
     formula, a fraction or a number Fusion filled in itself, such as a 10 mm depth in an inch design, '0.3937007874 in'. unit:
     the parameter's own, for a number typed with none. End zeros count: 2.150 has three decimals."""
-    m = _TYPED.match(str(expression or ''))
+    m = _TYPED.match(_TURNED.sub(r'\1', str(expression or '')))
     if not m or not (m.group(1) or m.group(2)) or len(m.group(2) or '') > TYPED_MOST:
         return None
     unit = {'"': 'in', "'": 'ft'}.get(m.group(3), m.group(3)) or unit
@@ -82,11 +83,14 @@ def typed_number(expression, unit):
 
 
 def typed_kind(made_by, role):
-    """'diameter', 'radius', 'depth', 'angle' or 'distance' from what made a parameter and its role there."""
+    """'diameter', 'radius', 'depth', 'chamfer', 'angle' or 'distance' from what made a parameter and its role there."""
     text = ('%s %s' % (made_by, role)).lower()
-    for word, kind in (('angle', 'angle'), ('angular', 'angle'), ('diameter', 'diameter'), ('radi', 'radius'), ('depth', 'depth')):
+    for word, kind in (('angle', 'angle'), ('angular', 'angle'), ('diameter', 'diameter'), ('radi', 'radius'), ('depth', 'depth'),
+                       ('chamfer', 'chamfer')):
         if word in text:
             return kind
+    if 'length' in text and ('hole' in text or 'thread' in text):       # of a thread
+        return 'depth'
     return 'distance'
 
 
@@ -131,7 +135,7 @@ def lift_parts(recs, around):
     hold: 'Lid (1):1+Lid:1' becomes 'Lid:1', so the part counts at the level the outer one stood."""
     outer = sorted((p for cid in around for p in recs.pop(cid, {}).get('occurrences') or []), key=len, reverse=True)
     for path in outer:
-        above = path.rpartition('+')[0]
+        above = (re.match(r'(.*:\d+)\+', path) or ('', ''))[1]        # a '+' inside a name is part of the name
         for rec in recs.values():
             rec['occurrences'] = [(above + '+' if above else '') + p[len(path) + 1:] if p.startswith(path + '+') else p
                                   for p in rec['occurrences']]

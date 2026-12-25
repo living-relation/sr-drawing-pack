@@ -1577,8 +1577,23 @@ var SRExplode = (() => {
   }
 
   // tools/explode_bundle/drawing.ts
+  var solidOf = (id) => id.replace(/\.\d+$/, "");
+  function inOnePiece(paths, blocks, model) {
+    const out = new Map(paths);
+    for (const b of blocks) {
+      const mine = new Set(b.partIds);
+      let steps = [];
+      let size = 0;
+      for (const p of model.parts) {
+        const mm = mine.has(p.id) ? modelSize({ ...model, parts: [p] }) : 0;
+        if (mm > size) [steps, size] = [paths.get(p.id) ?? [], mm];
+      }
+      for (const id of b.partIds) if (paths.has(id)) out.set(id, steps);
+    }
+    return out;
+  }
   var toMap = (pairs) => new Map(pairs ?? []);
-  function planDrawing(bytes, fileName, hardware = []) {
+  function planDrawing(bytes, fileName, hardware = [], onePiece = []) {
     const t0 = Date.now();
     const model = readViewCopy(bytes, fileName);
     const file = buildExplodeFile(model);
@@ -1588,10 +1603,17 @@ var SRExplode = (() => {
     const subs = autoGroups(model);
     const allIds2 = model.parts.map((p) => p.id);
     const variants = [];
-    const add2 = (id, label, plan, shown, blocks, partIds) => {
+    const whole = (shown, moved = []) => {
+      const held = new Set(moved.flatMap((g) => g.partIds));
+      const free = shown.filter((id) => !held.has(id));
+      return onePiece.map((g) => ({ id: g.id, solids: new Set(g.parts) })).map((g) => ({ id: g.id, partIds: free.filter((id) => g.solids.has(solidOf(id))) })).filter((g) => g.partIds.length >= 2 && g.partIds.length < shown.length);
+    };
+    const add2 = (id, label, plan, shown, groups, ones, partIds) => {
       if (!plan) return;
+      const blocks = [...groups, ...ones];
       let paths = toMap(plan.paths);
-      if (blocks.length) paths = rigidPaths(paths, blocks);
+      if (groups.length) paths = rigidPaths(paths, groups);
+      if (ones.length) paths = inOnePiece(paths, ones, model);
       const keep = new Set(shown);
       const holds = (plan.holds ?? []).filter(([pid]) => keep.has(pid));
       variants.push({
@@ -1604,12 +1626,13 @@ var SRExplode = (() => {
         blocks: blocks.map((g) => ({ id: g.id, partIds: [...g.partIds] }))
       });
     };
-    add2("all", "Exploded", file.whole, allIds2, subs, null);
-    if (subs.length) add2("parts", "Exploded, every part", file.whole, allIds2, [], null);
+    const alone = whole(allIds2, subs);
+    add2("all", "Exploded", file.whole, allIds2, subs, alone, null);
+    if (subs.length || alone.length) add2("parts", "Exploded, every part", file.whole, allIds2, [], [], null);
     for (const g of file.groups) {
       const sub = subs.find((s) => s.id === g.id);
-      if (!sub || !listedGroup(sub, (id) => hw.has(id.replace(/\.\d+$/, "")), () => false)) continue;
-      add2(`g:${g.id}`, `Exploded: ${sub.name}`, g.plan, g.partIds, [], g.partIds);
+      if (!sub || !listedGroup(sub, (id) => hw.has(solidOf(id)), () => false)) continue;
+      add2(`g:${g.id}`, `Exploded: ${sub.name}`, g.plan, g.partIds, [], whole(g.partIds), g.partIds);
     }
     return {
       version: EXPLODE_FILE_VERSION,

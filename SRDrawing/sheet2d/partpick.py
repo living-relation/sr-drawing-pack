@@ -26,9 +26,58 @@ def clean_name(text):
     return re.sub(r'\s*:\d+$', '', str(text or '')).strip()
 
 
+APART = '\x1f'       # between a part's description and its BOM row, where several rows share the description
+NEAR = 0.5            # mm: how far outside its placement's box a solid may read
+
+
+def told_apart(name, key):
+    return '%s%s%s' % (name, APART, key or '')
+
+
+def _shared(doc):
+    """{description: [(BOM row key, boxes)]} for each description that stands on more than one BOM row."""
+    rows = {}
+    for row in doc.bom:
+        for name in {clean_name(n).lower() for n in list(row.get('names') or []) + [row.get('name')] if n}:
+            rows.setdefault(name, []).append((row.get('key'), row.get('boxes') or []))
+    return {name: found for name, found in rows.items() if len(found) > 1}
+
+
+def _row_at(found, box):
+    """The row whose part sits where the solid's box is: the smallest placement round it. None when two rows fit alike."""
+    fits = []
+    for key, boxes in found:
+        for b in boxes:
+            if all(b[k] - NEAR <= box[0][k] and box[1][k] <= b[k + 3] + NEAR for k in range(3)):
+                fits.append((sum(b[k + 3] - b[k] for k in range(3)), key))
+    fits.sort(key=lambda fit: fit[0])
+    other = next((size for size, key in fits if key != fits[0][1]), None)
+    return fits[0][1] if fits and (other is None or other - fits[0][0] > NEAR) else None
+
+
+def names_apart(step, doc, names):
+    """The solids' descriptions, each that several BOM rows share told apart by where the solid sits (ADR-292). One that
+    cannot be told apart belongs to no row, so a balloon never points at the wrong part."""
+    shared = _shared(doc)
+    if not any(clean_name(n).lower() in shared for n in names):
+        return list(names)
+    boxes = _owned(step)[4]
+    return [told_apart(clean_name(n), _row_at(shared[clean_name(n).lower()], boxes[i]))
+            if clean_name(n).lower() in shared else n for i, n in enumerate(names)]
+
+
+def tell_apart(step, doc, parts):
+    """The parts of a view's picture with `names_apart`'s descriptions."""
+    shared = _shared(doc)
+    if not any(clean_name(p.get('name')).lower() in shared for p in parts or []):
+        return parts
+    names = names_apart(step, doc, _owned(step)[0])
+    return [dict(p, name=names[p['index']]) for p in parts]
+
+
 def _owned(step):
-    """(names, triangle corners (n, 3, 3), solid index per triangle, largest box side per solid) for a STEP, kept while
-    the file is unchanged."""
+    """(names, triangle corners (n, 3, 3), solid index per triangle, largest box side per solid, box per solid) for a
+    STEP, kept while the file is unchanged."""
     from .exploded import step_sha
     from vieweng.owners import _owned_mesh
     from vieweng.xq import _bbox, _mesh, _solid_list, _solids, load_shape
@@ -42,7 +91,8 @@ def _owned(step):
             raise ValueError('the model\'s parts could not be told apart in its mesh')
         names = list(names or []) + [''] * max(0, len(solids) - len(names or []))
         _MESH.clear()
-        _MESH[sha] = (names[:len(solids)], verts, owner, [float(max(b - a for a, b in zip(*_bbox(solid)))) for solid in solids])
+        boxes = [_bbox(solid) for solid in solids]
+        _MESH[sha] = (names[:len(solids)], verts, owner, [float(max(b - a for a, b in zip(*box))) for box in boxes], boxes)
     return _MESH[sha]
 
 
@@ -141,7 +191,7 @@ def picture(step, doc, el, geom):
     from .exploded import step_sha
     toward, right, up = view_basis(doc, el, geom)
     src, sgeom = _source(doc, el, geom)
-    names, verts, owner, sizes = _owned(step)
+    names, verts, owner, sizes = _owned(step)[:4]
     moves, shown, cut = _moves(src), _shown(src, len(names)), _cut(doc, src, sgeom)
     window = tuple(float(c) for c in geom['extent']) if el.get('kind') == 'detail' else None
     key = json.dumps([step_sha(step), toward, right, up, {str(k): list(v) for k, v in sorted(moves.items())},
@@ -166,7 +216,7 @@ def parts_shown(step, doc, el, geom):
     parts where they were moved to), the one that shows most first: what leader_tips needs."""
     from vieweng.owners import MIN_PX, _tips
     ids, extent, names = picture(step, doc, el, geom)
-    return _tips(ids, extent, names, MIN_PX)
+    return tell_apart(step, doc, _tips(ids, extent, names, MIN_PX))
 
 
 def leader_tips(doc, el, geom, parts, only=None, outer=False):
@@ -350,13 +400,15 @@ def bubble_spot(step, doc, el, x, y, radius=5.2, taken=(), blocked=(), bounds=No
 
 def bom_key_of(doc, name):
     """The BOM row key of a part name: the row made from that component (its 'names'), else a row whose
-    description or name key is the part name. None when the BOM has no row for it."""
+    description or name key is the part name. None when the BOM has no row for it, or several and nothing tells which."""
+    if APART in (name or ''):
+        return name.split(APART, 1)[1] or None
     want = clean_name(name).lower()
     if not want:
         return None
-    for row in doc.bom:
-        if want in [clean_name(n).lower() for n in row.get('names') or []]:
-            return row.get('key')
+    own = [row.get('key') for row in doc.bom if want in [clean_name(n).lower() for n in row.get('names') or []]]
+    if own:
+        return own[0] if len(own) == 1 else None
     for row in doc.bom:
         key = str(row.get('key') or '')
         if (key.lower() == 'name:' + want or clean_name(row.get('name')).lower() == want
@@ -373,7 +425,8 @@ def part_at(step, doc, el, x, y):
         return {'solid': None, 'name': '', 'bom_key': None, 'u': u, 'v': v}
     names = _owned(step)[0]
     name = names[solid] if solid < len(names) else ''
-    return {'solid': solid, 'name': clean_name(name), 'bom_key': bom_key_of(doc, name), 'u': u, 'v': v}
+    return {'solid': solid, 'name': clean_name(name), 'bom_key': bom_key_of(doc, names_apart(step, doc, names)[solid] if name else ''),
+            'u': u, 'v': v}
 
 
 def _move_uv(doc, el, geom, solid):
@@ -416,3 +469,90 @@ def balloon_tip(doc, el):
     """(ax, ay): a linked balloon's leader tip on its part as drawn now, else the balloon's own stored tip."""
     tip = tip_of(doc, el.get('link')) if el.get('link') else None
     return tip if tip is not None else (float(el['ax']), float(el['ay']))
+
+
+ROUND = [(0.0, 0.0)] + [(math.cos(math.pi * k / 4), math.sin(math.pi * k / 4)) for k in range(8)]     # a bubble's middle and rim
+
+
+def rejoin(step, doc, vid, reach_px=6):
+    """Balloons on view `vid` whose leader does not end on their own part in the lines drawn now: the model changed, so the
+    part moved, or its place in the file did. {balloon id: {'link': the new one}, or {'off': True} when the part does not
+    show in this view}, and as '' the automatic ones whose bubble needs another spot: a part covers it, or its leader now goes to
+    another place. One whose BOM row is no part of the
+    model is left alone."""
+    from .canvas import balloon_radius
+    from .model import find_element, item_of
+    sheet, el = find_element(doc, vid)
+    mine = [b for b in sheet.get('elements') or [] if b.get('type') == 'balloon' and b.get('view') == vid]
+    if not mine or el.get('type') != 'view':
+        return {}
+    try:
+        geom = _geom(el)
+        ids, (u0, u1, v0, v1), names = picture(step, doc, el, geom)
+    except ValueError:                  # no lines, or a view with no model behind it
+        return {}
+    keys = [bom_key_of(doc, name) if name else None for name in names_apart(step, doc, names)]
+    to_view, _to_sheet = _frame(doc, el, geom)
+    h, w = ids.shape
+
+    def under(u, v, key=None, reach=reach_px):
+        """The solid nearest (u, v), of BOM row `key` when given; None when there is none that close."""
+        c, r = int((u - u0) / (u1 - u0) * w), int((v1 - v) / (v1 - v0) * h)
+        near = [(i * i + j * j, int(ids[r + j, c + i])) for j in range(-reach, reach + 1) for i in range(-reach, reach + 1)
+                if 0 <= r + j < h and 0 <= c + i < w and ids[r + j, c + i] >= 0]
+        return min((n for n in near if key is None or keys[n[1]] == key), default=(0, None))[1]
+    out, tips, bubbles = {}, None, []
+    for b in mine:
+        key, link = b.get('bom_key'), b.get('link') or None
+        if key not in keys:
+            continue
+        size = balloon_radius(item_of(doc, key) or '')
+        if b.get('auto') and any(under(*to_view(b['x'] + size * i, b['y'] + size * j), reach=0) is not None for i, j in ROUND):
+            bubbles.append(b['id'])
+        if link and link.get('view') == vid:
+            mu, mv = _move_uv(doc, el, geom, link['solid'])
+            u, v = float(link['u']) + mu, float(link['v']) + mv
+        else:
+            link, (u, v) = None, to_view(b['ax'], b['ay'])
+        solid = under(u, v, key)
+        if solid is None:
+            if tips is None:
+                found = leader_tips(doc, el, geom, parts_shown(step, doc, el, geom), outer=el.get('kind') == 'exploded')
+                tips = {}
+                for name, tip in found.items():
+                    tips.setdefault(bom_key_of(doc, name), tip)
+            tip = tips.get(key)
+            if tip is None:
+                out[b['id']] = {'off': True}
+                continue
+            solid, (u, v) = tip['solid'], to_view(tip['x'], tip['y'])
+            if b.get('auto') and b['id'] not in bubbles:
+                bubbles.append(b['id'])
+        elif not b.get('off') and (link['solid'] == solid if link else not any(a.get('lost') for a in (b.get('anchors') or {}).values())):
+            continue
+        out[b['id']] = {'link': link_for(doc, el, geom, solid, u, v)}
+    if bubbles:
+        out[''] = bubbles
+    return out
+
+
+def put_back(doc, vid, found):
+    """What rejoin found, on the balloons of view `vid` of `doc`. Returns the ids whose part does not show."""
+    from .model import find_element
+    off = []
+    for b in find_element(doc, vid)[0].get('elements') or []:
+        got = found.get(b.get('id')) if b.get('type') == 'balloon' else None
+        if not got:
+            continue
+        b.pop('off', None)
+        if got.get('off'):
+            b['off'] = True
+            off.append(b['id'])
+            continue
+        b['link'] = got['link']
+        for key in ('bind', 'anchors'):         # tied to the part from now on, no more to a line of the view
+            b.pop(key, None)
+        tip = tip_of(doc, b['link'])
+        if tip is not None:
+            b['ax'], b['ay'] = (round(c, 4) for c in tip)
+    return off

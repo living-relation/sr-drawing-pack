@@ -30,8 +30,8 @@ class ViewJobs(object):
         self.version = 0
         self.failed = {}        # view id -> (what was asked, message)
         self.now = None         # the view being drawn
-        self.updating = False   # Update views: every view is being drawn again from a changed model
-        self.report = None      # what the last Update views did, for the page
+        self.updating = False   # Rebuild: every view is being drawn again from a changed model
+        self.report = None      # what the last one did, for the page
         self._asked = set()     # lines keys of standard views whose display changed
         self._thread = None
         self._proc = None
@@ -97,7 +97,15 @@ class ViewJobs(object):
         for el in self.linked_due(DrawingDocument.from_dict(doc)):
             if view_geometry(el.get('geom')) is not None:
                 self.session.old_lines[el['geom']] = view_geometry(el['geom'])
-        return [] if self.on() else refresh_linked(doc, self.session.step)
+        if self.on():
+            return []
+        done = refresh_linked(doc, self.session.step)
+        for vid in done:
+            _s, el = links.find_view(doc, vid)
+            found = balloons_of(self.session.step, doc, vid, el['geom'], view_geometry(el['geom']))
+            if found:
+                doc.update(self.session.balloons_back(doc, vid, found))
+        return done
 
     def display(self, el, name, pct):
         """Draw standard view `el` again for its display, now or in the background (old lines stay until then)."""
@@ -110,7 +118,7 @@ class ViewJobs(object):
             register_view_geometry(key, project_display(self.session.step, name, el, pct))
 
     def update(self):
-        """Update views in the background: the drawing can be looked at meanwhile, not changed."""
+        """Every view again in the background: the drawing can be looked at meanwhile, not changed."""
         self.updating, self.report = True, None
 
     def kick(self):
@@ -179,7 +187,7 @@ class ViewJobs(object):
                     self.failed[el['id']] = (wish, got['error'])
                 else:
                     self.failed.pop(el['id'], None)
-                    self._land(el['id'], got['key'], got['lines'], wish, got.get('parts'))
+                    self._land(el['id'], got['key'], got['lines'], wish, got.get('parts'), got.get('balloons'))
                 self.version += 1
 
     def _update(self):
@@ -191,13 +199,14 @@ class ViewJobs(object):
         with self.lock:
             self.updating = False
             if step != self.session.step or doc is not self.session.doc:
-                got = {'error': 'the model or the drawing changed meanwhile. Click Update views again.'}
+                got = {'error': 'the model or the drawing changed meanwhile. Click Rebuild again.'}
             if 'error' not in got and not self._stopped:
                 self.session.views_updated(got['document'], got['result'], got['lines'])
+            self.session.join = False
             self.report = got.get('result') or got
             self.version += 1
 
-    def _land(self, vid, key, lines, wish, parts=None):
+    def _land(self, vid, key, lines, wish, parts=None, balloons=None):
         """Put new lines on the drawing. Not an edit of its own: undo goes back past it."""
         doc = copy.deepcopy(self.session.doc)
         drawing = DrawingDocument.from_dict(doc)
@@ -208,7 +217,7 @@ class ViewJobs(object):
         self._asked.discard(key)
         _s, el = links.find_view(doc, vid)
         el['geom'] = key
-        self.session.lines_landed(doc, el, parts)
+        self.session.lines_landed(doc, el, parts, balloons)
 
     # ---- the worker process ----
     def _ask(self, step, job):
@@ -260,6 +269,19 @@ def draw(step, doc, vid):
     return el['geom'], project_display(step, view_geometry(el['geom']).get('name'), el, pct)
 
 
+def balloons_of(step, doc, vid, key, lines):
+    """The balloons that have to go back onto their part in an exploded, section or detail view's new lines (partpick.rejoin). One
+    that waits for its first balloons has none."""
+    from sheet2d.partpick import rejoin
+    doc = DrawingDocument.from_dict(doc)
+    _s, el = find_element(doc, vid)
+    if el.get('kind') not in ('section', 'exploded', 'detail') or el.get(first_explode.MARK):
+        return {}
+    register_view_geometry(key, lines)
+    el['geom'] = key
+    return rejoin(step, doc, vid)
+
+
 def _worker(step, pipe):
     while True:
         try:
@@ -277,7 +299,8 @@ def _worker(step, pipe):
                           'lines': {k: v for k, v in lines_of(doc).items() if not view_stale(k)}}
             else:
                 key, lines = draw(step, job['doc'], job['id'])
-                answer = {'key': key, 'lines': lines, 'parts': first_explode.parts_of(step, job['doc'], job['id'], lines)}
+                answer = {'key': key, 'lines': lines, 'parts': first_explode.parts_of(step, job['doc'], job['id'], lines),
+                          'balloons': balloons_of(step, job['doc'], job['id'], key, lines)}
         except Exception as exc:  # noqa: BLE001 - shown on the view; the drawing is untouched
             answer = {'error': str(exc) or type(exc).__name__}
         pipe.send_bytes(pickle.dumps(answer))

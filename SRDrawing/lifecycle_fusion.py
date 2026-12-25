@@ -7,11 +7,13 @@ import os
 import sys
 import time
 
+from srdp_lifecycle.part_ids import ids_in
+
 ATTR_GROUP = 'SRDrawingPack'
 MATERIAL_CHOSEN = 'material_chosen'      # the material an engineer picked in SR Drawing's window (ADR-201)
 # sr-fastener writes its universal part number and finish here (fastener_place.make_component).
 FASTENER_GROUP = 'srfastener'
-SREXPORT_FILES = ('sidecar_ops.py', 'sidecar_core.py')
+SREXPORT_FILES = ('sidecar_ops.py', 'sidecar_core.py', 'part_ids.py')
 
 
 def _safe(fn, default=None):
@@ -91,7 +93,7 @@ def _linked_design(comp):
 def settle(design, known=None):
     """After SR Drawing wrote the numbers: the design is its own model now, a copy no longer. A copy that got no number yet
     stays a copy, and a design that has its number keeps it."""
-    number = _fields(design.rootComponent, {} if known is None else known)[0]
+    number = _fields(design.rootComponent, {} if known is None else known, ids_in(design.rootComponent))[0]
     from srdp_lifecycle.part_numbers import is_vault_number
     if own_number(design) not in ('', number):
         return
@@ -117,12 +119,13 @@ def as_copy(records):
     return out
 
 
-def _fields(comp, known):
+def _fields(comp, known, part_id):
     """(part number, description) of a component. Fusion fetches each from the cloud, about 0.4 s a field (measured
-    2026-12-22), so a value read or written once in this flow is kept in `known` {component id: [number, text]}."""
-    if comp.id not in known:
-        known[comp.id] = [_safe(lambda: comp.partNumber, '') or '', _safe(lambda: comp.description, '') or '']
-    return known[comp.id]
+    2026-12-22), so a value read or written once in this flow is kept in `known` {part id: [number, text]}. part_id: gives a component its id (srdp_lifecycle.part_ids)."""
+    cid = part_id(comp)
+    if cid not in known:
+        known[cid] = [_safe(lambda: comp.partNumber, '') or '', _safe(lambda: comp.description, '') or '']
+    return known[cid]
 
 
 def default_material(design):
@@ -148,35 +151,36 @@ def _bodies(comp):
     return [bodies.item(i) for i in range(_safe(lambda: bodies.count, 0) or 0)]
 
 
-def _part_fields(comp, around, known):
+def _part_fields(comp, around, known, part_id):
     """(part number, description) of a part; an imported part without a number takes what was typed on the outermost of
     the components that only hold it."""
     from srdp_lifecycle.part_numbers import is_blank
-    number, description = _fields(comp, known)
+    number, description = _fields(comp, known, part_id)
     if not around or not is_blank(number, comp.name):
         return number, description
     outer = around[-1]                          # the one an engineer sees and may have filled in
-    if outer.id not in known:
+    oid = part_id(outer)
+    if oid not in known:
         typed = _safe(lambda: outer.partNumber, '') or ''
-        known[outer.id] = [typed, '' if is_blank(typed, outer.name) else _safe(lambda: outer.description, '') or '']
-    typed, text = known[outer.id]
+        known[oid] = [typed, '' if is_blank(typed, outer.name) else _safe(lambda: outer.description, '') or '']
+    typed, text = known[oid]
     return ('' if is_blank(typed, outer.name) else typed), description or text
 
 
-def _record(comp, is_root, default, linked, around=(), known=None, in_file=False):
+def _record(comp, is_root, default, linked, around=(), known=None, in_file=False, part_id=lambda comp: comp.id):
     """around: the components of an imported part that only hold this one, nearest first (srdp_lifecycle.imported).
     in_file: the part lives only inside this design, not in a linked one (ADR-213 refuses it at Save to vault)."""
     from fusion_read import pieces
     from srdp_lifecycle.imported import best_name
     known = {} if known is None else known
     material, unchosen = _material(comp, default)
-    number, description = _part_fields(comp, around, known)
+    number, description = _part_fields(comp, around, known, part_id)
     name = best_name([comp.name] + [c.name for c in around]) if around else comp.name
     return {
-        'id': comp.id,
+        'id': part_id(comp),
         'name': name,
         'fusion_name': comp.name,
-        'around': [c.id for c in around],
+        'around': [part_id(c) for c in around],
         'part_number': number,
         'description': description,
         'material': material,
@@ -189,8 +193,84 @@ def _record(comp, is_root, default, linked, around=(), known=None, in_file=False
         'fastener_pn': _attr(comp, 'part_number', FASTENER_GROUP),
         'finish': _attr(comp, 'finish', FASTENER_GROUP),
         'inside': _inside(comp),
+        'solids': len(_solids(comp)),
+        'empty': not any(_safe(lambda n=n: getattr(comp, n).count, 0) for n in ('bRepBodies', 'meshBodies', 'occurrences')),
         'pieces': _safe(lambda: pieces(comp), 1),
     }
+
+
+def _solids(comp):
+    """The solids that sit in the component itself, not in a part it holds. Surface and construction bodies are not parts."""
+    bodies = _safe(lambda: comp.bRepBodies)
+    found = [bodies.item(i) for i in range(_safe(lambda: bodies.count, 0) or 0)]
+    return [b for b in found if _safe(lambda b=b: b.isSolid, True)]
+
+
+def placements(design):
+    """[{'id', 'children'}]: everything placed in the design, as it is built, for srdp_lifecycle.bom_list. The design itself
+    comes last when it has a solid of its own."""
+    root = design.rootComponent
+    part_id = ids_in(root)
+
+    def walk(occs):
+        placed = (occs.item(i) for i in range(occs.count))
+        return [{'id': part_id(o.component), 'children': walk(o.childOccurrences)} for o in placed]
+    return walk(root.occurrences) + ([{'id': root.id, 'children': []}] if _solids(root) else [])
+
+
+def shape_twins(design, records):
+    """[(part ids, how far off in cm)]: parts under different numbers that are the same solid in the same material (ADR-317).
+    Only parts that agree in volume and area are looked at closely."""
+    from srdp_lifecycle import bom_list, same_shape
+    comps, sizes = components_by_id(design), {}
+    for rec in bom_list.may_be_twins(records):
+        solids = _solids(comps[rec['id']])
+        size = _safe(lambda: (sum(b.volume for b in solids), sum(b.area for b in solids)))
+        if size:
+            sizes.setdefault((rec['material'], len(solids)), []).append((rec, solids, size))
+    out = []
+    for found in sizes.values():
+        shapes = [(rec, dict(volume=size[0], area=size[1], points=_points(solids))) for rec, solids, size in found
+                  if any(other is not rec and same_shape.like(size[0], big[0]) and same_shape.like(size[1], big[1])
+                         for other, _solids_of, big in found)]
+        for same, off in same_shape.groups([(rec['id'], shape) for rec, shape in shapes if shape['points']]):
+            numbers = [bom_list.cells(next(r for r in records if r['id'] == cid)) for cid in same]
+            if len({c['part_number'] or c['mfr_pn'] or cid for c, cid in zip(numbers, same)}) > 1:
+                out.append((same, off))
+    return out
+
+
+def _points(solids):
+    """The centre of every face, and every corner. A round edge's own start point is left out: it can sit anywhere on it."""
+    def at(p):
+        return p.x, p.y, p.z
+    out = []
+    try:
+        for body in solids:
+            out += [(f.area,) + at(f.centroid) for f in (body.faces.item(i) for i in range(body.faces.count))]
+            corners = set()
+            for e in (body.edges.item(i) for i in range(body.edges.count)):
+                a, b = at(e.startVertex.geometry), at(e.endVertex.geometry)
+                if max(abs(a[i] - b[i]) for i in range(3)) > 1e-6:
+                    corners.update(tuple(round(c, 6) for c in p) for p in (a, b))
+            out += [(0.0,) + p for p in sorted(corners)]
+    except Exception:  # noqa: BLE001 - a shape Fusion cannot read is not compared
+        return []
+    return out
+
+
+def _held(parts, records, part_id):
+    """{part id: the names of the parts placed right in it}: the parts that count on a parts list, so not SR Fastener
+    hardware, not the pieces of a bought part, and not a component with nothing in it (ADR-316)."""
+    count = {r['id']: r for r in records if not r['fastener_pn'] and (r['solids'] or r['has_children'] or r['part_number'])}
+    stands_for = {(part_id(around[-1]) if around else cid): cid for cid, _comp, _linked, around in parts}
+    out = {}
+    for cid, comp, _linked, _around in parts:
+        items = _safe(lambda: comp.occurrences)
+        ids = [stands_for.get(_safe(lambda: part_id(items.item(i).component)))
+               for i in range(_safe(lambda: items.count, 0) or 0)]
+        out[cid] = [count[i]['name'] for i in dict.fromkeys(ids) if i in count]
+    return out
 
 
 def _inside(comp):
@@ -205,42 +285,44 @@ def _inside(comp):
 
 
 def _parts(design):
-    """[(component, is_linked, the components round it)]: the design first, then every part once in Fusion's order. The
-    outer components of an imported part are not parts of their own (ADR-174)."""
+    """[(part id, component, is_linked, the components round it)]: the design first, then every part once in Fusion's order.
+    The outer components of an imported part are not parts of their own (ADR-174)."""
     from srdp_lifecycle.imported import wrappers
     root = design.rootComponent
-    found = [(root, False)]
+    part_id = ids_in(root)
+    found = [(root.id, root, False)]
     seen = {root.id}
     occs = root.allOccurrences
     for i in range(occs.count):
         occ = occs.item(i)
         comp = occ.component
-        if comp.id not in seen:
-            seen.add(comp.id)
-            found.append((comp, bool(_safe(lambda: occ.isReferencedComponent, False))))
+        cid = part_id(comp)
+        if cid not in seen:
+            seen.add(cid)
+            found.append((cid, comp, bool(_safe(lambda: occ.isReferencedComponent, False))))
 
     def inside(comp):
         items = _safe(lambda: comp.occurrences)
-        found = [_safe(lambda: items.item(i).component.id) for i in range(_safe(lambda: items.count, 0) or 0)]
+        found = [_safe(lambda: part_id(items.item(i).component)) for i in range(_safe(lambda: items.count, 0) or 0)]
         return found if all(found) else [None, None]        # not readable: never taken for a wrapper
-    around = wrappers([{'id': c.id, 'name': c.name, 'bodies': _safe(lambda: c.bRepBodies.count, 0) or 0,
-                        'children': inside(c), 'is_root': c.id == root.id, 'is_linked': linked} for c, linked in found])
+    around = wrappers([{'id': cid, 'name': c.name, 'bodies': _safe(lambda: c.bRepBodies.count, 0) or 0,
+                        'children': inside(c), 'is_root': cid == root.id, 'is_linked': linked} for cid, c, linked in found])
     skip = {cid for ids in around.values() for cid in ids}
-    by_id = {c.id: c for c, _linked in found}
-    return [(c, linked, [by_id[i] for i in around.get(c.id, [])]) for c, linked in found if c.id not in skip]
+    by_id = {cid: c for cid, c, _linked in found}
+    return [(cid, c, linked, [by_id[i] for i in around.get(cid, [])]) for cid, c, linked in found if cid not in skip]
 
 
 def read_some(design, known, seconds=1.0, clock=time.monotonic):
     """Read the slow fields of the next parts for about `seconds`, so Fusion never freezes on a big assembly. Returns
     (parts read, parts in all); component_records is quick once they are equal."""
-    parts = _parts(design)
+    parts, part_id = _parts(design), ids_in(design.rootComponent)
     end = clock() + seconds
-    for n, (comp, linked, around) in enumerate(parts):
-        if comp.id in known:
+    for n, (cid, comp, linked, around) in enumerate(parts):
+        if cid in known:
             continue
         if clock() >= end:
             return n, len(parts)
-        _record(comp, n == 0, '', linked, around, known)
+        _record(comp, n == 0, '', linked, around, known, part_id=part_id)
     return len(parts), len(parts)
 
 
@@ -248,14 +330,21 @@ def component_records(design, known=None):
     """One record per part used in the design, the design itself first, then in Fusion's occurrence order."""
     root = design.rootComponent
     default = default_material(design)
-    away = _from_other_files(root)
-    found = [_record(comp, comp.id == root.id, default, linked, around, known, comp.id not in away)
-             for comp, linked, around in _parts(design)]
-    linked = {comp.id: _linked_design(comp) for comp, is_linked, _around in _parts(design) if is_linked}
+    parts, part_id = _parts(design), ids_in(root)
+    away = _from_other_files(root, part_id)
+    found = [_record(comp, cid == root.id, default, linked, around, known, cid not in away, part_id)
+             for cid, comp, linked, around in parts]
+    found = _whole_units(root, found, part_id)
+    held = _held(parts, found, part_id)
+    found = [dict(r, holds_parts=held.get(r['id']) or []) for r in found]
+    linked = {cid: _linked_design(comp) for cid, comp, is_linked, _around in parts if is_linked}
     for rec in found:
         source = design if rec['is_root'] else linked.get(rec['id'])
         if source is not None:
             _by_note(rec, source)
+            rec['file_name'] = file_name(source)     # the hub's own: a part's name can stay behind when its file is renamed (ADR-296)
+            if not rec['is_root']:
+                rec['from_file'] = raw_file_id(source)      # one number on two files: preflight.clashes (ADR-310)
     if is_copy(design):
         found = as_copy(found)
     found[0].update(fusion_file=file_id(design), fusion_file_confirmed=file_note(design)['ok'], **built_as(design))
@@ -263,6 +352,28 @@ def component_records(design, known=None):
     if named and named != root.name and (found[0].get('part_number') or '').strip() != root.name:
         found[0]['name'] = named
     return found
+
+
+def _whole_units(root, records, part_id):
+    """The records with each bought part made of several components as one part (srdp_lifecycle.imported.units): the pieces
+    are left out, and 'holds' on the whole keeps their names, which the STEP and the views know them by."""
+    from srdp_lifecycle.imported import units
+    if not any(r['is_linked'] and r['has_children'] for r in records):
+        return records
+    chains, names = [], {}
+    occs = root.allOccurrences
+    for i in range(occs.count):
+        at, chain = occs.item(i), []
+        while at is not None:
+            cid = part_id(at.component)
+            names[cid] = at.component.name
+            chain.insert(0, cid)
+            at = _safe(lambda: at.assemblyContext)
+        chains.append(chain)
+    whole = units(records, chains)
+    inside = {cid for ids in whole.values() for cid in ids}
+    return [dict(r, holds=sorted({names[c] for c in whole[r['id']]})) if r['id'] in whole else r
+            for r in records if r['id'] not in inside]
 
 
 def file_name(design):
@@ -285,7 +396,7 @@ def built_as(design):
                                _safe(lambda: design.isConfiguration, False))}
 
 
-def _from_other_files(root):
+def _from_other_files(root, part_id):
     """Ids of the components that come from a linked design: the linked component and everything in it."""
     away = set()
     occs = root.allOccurrences
@@ -293,27 +404,67 @@ def _from_other_files(root):
         occ = at = occs.item(i)
         while at is not None:
             if _safe(lambda: at.isReferencedComponent, False):
-                away.add(occ.component.id)
+                away.add(part_id(occ.component))
                 break
             at = _safe(lambda: at.assemblyContext)
     return away
 
 
 UPLOAD_DONE, UPLOAD_FAILED = 1, 2       # adsk.core.UploadStates
+ASSEMBLY, HYBRID = 1, 2                 # adsk.fusion.DesignIntentTypes
+WITH_HISTORY = 1                        # adsk.fusion.DesignTypes.ParametricDesignType
 SAME_PLACE_CM = 0.001                   # how far a linked file may sit from the part it replaces
+
+
+def solids_out(design, cid):
+    """Put the solids that sit in a component beside its parts into one new component in it, at the same place (ADR-316).
+    Returns how many went. Fusion names the new component; the engineer is asked for its description after this."""
+    comp = components_by_id(design)[cid]
+    solids = _solids(comp)
+    if not solids:
+        return 0
+    if len(solids) == 1:
+        if solids[0].createComponent() is None:
+            raise RuntimeError('Fusion did not make a component of the solid')
+        return 1
+    # One component's bodies are one part (ADR-172), so they stay together. An Assembly design refuses a solid moved into an
+    # empty component; the same design set to Hybrid for that moment takes it (tried live 2026-12-25).
+    place, kept, moved = comp.occurrences.addNewComponent(_unmoved()), _safe(lambda: int(design.designIntent)), 0
+    try:
+        if kept == ASSEMBLY:
+            design.designIntent = HYBRID
+        for body in solids:
+            if body.moveToComponent(place) is None:
+                raise RuntimeError('Fusion did not move the solid')
+            moved += 1
+    except Exception as e:
+        if not moved:
+            place.deleteMe()            # still empty: the design is as it was
+            raise RuntimeError('Fusion does not put its %d solids together in one component: %s' % (len(solids), _first(e)))
+        raise RuntimeError('Fusion moved only %d of its %d solids: %s' % (moved, len(solids), _first(e)))
+    finally:
+        if kept == ASSEMBLY:
+            design.designIntent = ASSEMBLY
+    return len(solids)
+
+
+def _unmoved():
+    import adsk.core
+    return adsk.core.Matrix3D.create()
 
 
 def split_order(design, ids):
     """The given components, deepest in the tree first: a sub-assembly is saved as its own file only after the parts
     in it are linked files (ADR-214)."""
-    depth = {}
+    from sheet2d.meshparts import path_steps
+    depth, part_id = {}, ids_in(design.rootComponent)
     occs = design.rootComponent.allOccurrences
     for i in range(occs.count):
         occ = occs.item(i)
-        cid = occ.component.id
+        cid = part_id(occ.component)
         if cid in ids:
             path = _safe(lambda: occ.fullPathName, '') or ''
-            depth[cid] = max(depth.get(cid, 0), path.count('+') + 1)
+            depth[cid] = max(depth.get(cid, 0), len(path_steps(path)))
     return sorted(depth, key=lambda cid: -depth[cid])
 
 
@@ -348,31 +499,68 @@ def _box(occ):
     return ends if ends and any(ends) and all(ends[k] <= ends[k + 3] for k in range(3)) else None
 
 
+def _solid_count(comp, seen=None):
+    """How many solids are placed in a component, those of the parts in it included."""
+    seen = {} if seen is None else seen         # {Fusion's own key of a component: its count}: one placed often is counted once
+    key = _safe(lambda: comp.entityToken) or id(comp)
+    if key not in seen:
+        items = _safe(lambda: comp.occurrences)
+        seen[key] = len(_solids(comp)) + sum(_solid_count(items.item(i).component, seen) for i in range(_safe(lambda: items.count, 0) or 0))
+    return seen[key]
+
+
+def _take_out(design, parent, occ, new):
+    """Take an inside part out once its linked file `new` is in place. In a design with history Delete takes back the step that
+    made the part, so one made from a solid puts that solid back where it was drawn (seen live 2026-12-25); Remove is a step of
+    its own and leaves everything before it alone. When the part does not go, or a solid stays, the linked file is taken out
+    again: the design is as it was before."""
+    mine, had, placed = _solid_count(occ.component), _solid_count(design.rootComponent), parent.occurrences.count
+    step = None
+    try:
+        if _safe(lambda: int(design.designType)) == WITH_HISTORY:
+            step = parent.features.removeFeatures.add(occ)
+            done = step is not None
+        else:
+            done = occ.deleteMe()
+        if not done or parent.occurrences.count >= placed:
+            raise RuntimeError('Fusion kept the inside copy too')
+        if mine and _solid_count(design.rootComponent) > had - mine:
+            raise RuntimeError('its solid came back into the assembly')
+    except Exception as e:  # noqa: BLE001 - never leave one part there twice
+        if step is not None:
+            _safe(step.deleteMe)
+        _safe(new.deleteMe)
+        raise RuntimeError('%s, so the linked file was taken out again and nothing is there twice. By hand: right-click it, '
+                           'choose Remove (not Delete), then insert its new file from the design\'s folder' % _first(e))
+
+
 def split_swap(design, cid, data_file, known=None, around=()):
-    """Put the new file, linked, where each placement of the inside component is, then delete that placement. around:
+    """Put the new file, linked, where each placement of the inside component is, then delete those placements. around:
     the components of an imported part that only hold this one, nearest first (srdp_lifecycle.imported): the file takes
-    the place of the outermost, so one part stays one file. Returns what went wrong, one line each; a placement Fusion
-    would not replace, or would put somewhere else, is left as it was. known then holds the
-    part's number and description under the linked component's id."""
-    known = {} if known is None else known
+    the place of the outermost, so one part stays one file. Returns what went wrong, one line each; when Fusion would not
+    replace a placement, or would put it somewhere else, all of them are left as they were. known then holds the
+    part's number and description under the linked part's id."""
+    known, part_id = {} if known is None else known, ids_in(design.rootComponent)
     comps = components_by_id(design)
     inside = comps.get(cid)
     chain = [comps[c] for c in around if c in comps]
-    fields = list(_part_fields(inside, chain, known)) if inside is not None else ['', '']
+    fields = list(_part_fields(inside, chain, known, part_id)) if inside is not None else ['', '']
     if len(chain) != len(around) or not all(_only_holds(c) for c in chain):
         chain = []
-    outer = chain[-1].id if chain else cid
+    outer = part_id(chain[-1]) if chain else cid
     held = [c.occurrences.item(0) for c in chain]       # from the part outwards, each in the component round it
-    linked, spots = None, []
+    spots = []
     for parent in comps.values():
         items = _safe(lambda: parent.occurrences)
         for i in range(_safe(lambda: items.count, 0) or 0):
             occ = items.item(i)
-            if _safe(lambda: occ.component.id) == outer and not _safe(lambda: occ.isReferencedComponent, False):
+            if _safe(lambda: part_id(occ.component)) == outer and not _safe(lambda: occ.isReferencedComponent, False):
                 spots.append((parent, occ))
-    problems = []
+    problems, pairs = [], []
+
+    def wrong(occ, e):
+        problems.append('%s: not turned into a linked file (%s)' % (_safe(lambda: occ.name, '') or cid, _first(e)))
     for parent, occ in spots:
-        name = _safe(lambda: occ.name, '') or cid
         try:
             at = occ.transform2
             if held:
@@ -383,21 +571,28 @@ def split_swap(design, cid, data_file, known=None, around=()):
             new = parent.occurrences.addByInsert(data_file, at, True)
             if new is None:
                 raise RuntimeError('Fusion did not insert the new file')
+            pairs.append((parent, occ, new))
             now = _box(new)
             if was and now and max(abs(a - b) for a, b in zip(was, now)) > SAME_PLACE_CM:
-                new.deleteMe()
                 raise RuntimeError('the new file did not land in the same place, so it was taken out again')
-            linked = _safe(lambda: new.component) or linked
             shown = all(_safe(lambda o=o: o.isLightBulbOn, True) for o in held + [occ])
             for field, value in (('isLightBulbOn', shown), ('isGrounded', _safe(lambda: occ.isGrounded))):
                 if value is not None and _safe(lambda: getattr(new, field)) != value:
                     _safe(lambda: setattr(new, field, value))
-            if not occ.deleteMe():
-                raise RuntimeError('the linked file is in place, but Fusion kept the inside copy too')
-        except Exception as e:  # noqa: BLE001 - one placement never stops the rest
-            problems.append('%s: not turned into a linked file (%s)' % (name, _first(e)))
-    if linked is not None:
-        known[linked.id] = fields               # what the next read takes; split_keep puts it into the file
+        except Exception as e:  # noqa: BLE001 - said in the editor
+            wrong(occ, e)
+    if problems:
+        for _parent, _occ, new in pairs:
+            _safe(new.deleteMe)
+        return problems
+    linked = next((c for c in (_safe(lambda n=n: n.component) for _parent, _occ, n in pairs) if c), None)
+    for parent, occ, new in reversed(pairs):        # the first one last: the others can be copies of it
+        try:
+            _take_out(design, parent, occ, new)
+        except Exception as e:  # noqa: BLE001 - said in the editor
+            wrong(occ, e)
+    if linked is not None and not problems:
+        known[part_id(linked)] = fields               # what the next read takes; split_keep puts it into the file
     return problems
 
 
@@ -408,7 +603,7 @@ def part_fields(design, part, known):
     comps = components_by_id(design)
     comp = comps.get(part['id'])
     around = [comps[c] for c in part.get('around') or () if c in comps]
-    number, description = _part_fields(comp, around, known) if comp is not None else ('', '')
+    number, description = _part_fields(comp, around, known, ids_in(design.rootComponent)) if comp is not None else ('', '')
     return {'name': part['name'], 'part_number': '' if is_blank(number, part['name']) else number,
             'description': description}
 
@@ -417,9 +612,11 @@ def split_keep(design, cid, part):
     """True when the linked file made from an inside part still has the part's number and description ({'name',
     'part_number', 'description'}); else they are written again. Fusion's cloud gives a new file a date-style number of
     its own a few seconds after it is made, over anything written before that; what is written later stays, without a
-    save (seen live 2026-12-22). The linked part has the inside part's id (seen live too), else it is found by name. Without this a bought part would lose its maker's number and count as made (ADR-232)."""
+    save (seen live 2026-12-22). The linked part has the inside part's component id (seen live too), else it is found by name. Without this a bought part would lose its maker's number and count as made (ADR-232)."""
     comps = components_by_id(design)
-    comp = comps.get(cid) or next((c for c in comps.values() if c.name == part['name']), None)
+    same = [c for c in comps.values() if c.id == cid]
+    named = [c for c in same or comps.values() if c.name == part['name']]
+    comp = comps.get(cid) or next(iter(named or same), None)
     if comp is None:
         raise RuntimeError('the linked part was not found')
     kept = True
@@ -453,12 +650,13 @@ def has_bodies(design):
 
 
 def components_by_id(design):
+    """{part id: component}: the design and every part in it (srdp_lifecycle.part_ids)."""
     root = design.rootComponent
-    found = {root.id: root}
+    found, part_id = {root.id: root}, ids_in(root)
     occs = root.allOccurrences
     for i in range(occs.count):
         comp = occs.item(i).component
-        found.setdefault(comp.id, comp)
+        found.setdefault(part_id(comp), comp)
     return found
 
 
@@ -468,11 +666,11 @@ def _ask_to_save(design):
     _safe(lambda: design.rootComponent.attributes.add(ATTR_GROUP, 'numbers_written', str(int(time.time()))))
 
 
-def _note_refused(design, comp, number):
+def _note_refused(design, is_root, number):
     """Fusion would not take the number (the file may share it with others): the design's own note carries it, so the
     drawing and the vault go on with it. Returns what the engineer is told."""
     from srdp_lifecycle.part_numbers import UNSHARE
-    if comp.id != design.rootComponent.id:
+    if not is_root:
         return 'If it shares its part number with another file: ' + UNSHARE
     stamp(design, number, replaces=file_note(design)['ok'] and not is_copy(design))
     return 'The drawing and sparkCAD use %s all the same. If this file shares its part number with another: %s' % (
@@ -480,7 +678,7 @@ def _note_refused(design, comp, number):
 
 
 def write_numbers(design, numbers, known=None):
-    """Write {component id: number} into Fusion's part numbers. Returns [(component name, problem)]."""
+    """Write {part id: number} into Fusion's part numbers. Returns [(component name, problem)]."""
     comps = components_by_id(design)
     problems = []
     for cid, number in numbers.items():
@@ -492,8 +690,8 @@ def write_numbers(design, numbers, known=None):
             comp.partNumber = number
         except Exception as e:
             why = 'a linked component is numbered in its own design'
-            if comp.id == design.rootComponent.id:
-                why = _note_refused(design, comp, number)
+            if cid == design.rootComponent.id:
+                why = _note_refused(design, True, number)
             problems.append((comp.name, 'could not write %s (%s); %s' % (
                 number, str(e).splitlines()[0] if str(e) else 'error', why)))
             continue
@@ -502,7 +700,7 @@ def write_numbers(design, numbers, known=None):
         if known is not None and cid in known:
             known[cid][0] = kept or ''
         if kept != number:
-            problems.append((comp.name, 'Fusion did not keep %s. %s' % (number, _note_refused(design, comp, number))))
+            problems.append((comp.name, 'Fusion did not keep %s. %s' % (number, _note_refused(design, cid == design.rootComponent.id, number))))
     return problems
 
 
@@ -515,6 +713,8 @@ def rename_file(design, new):
     from its file, so the saved file is renamed; assemblies that use it follow by themselves (Fusion links by file id, not
     by name). Fusion shows the new name a moment later (file_renamed). Returns [(old name, problem)]."""
     old = design.rootComponent.name
+    if file_name(design) == new['name'] == old:         # only the description was missing
+        return []
     try:
         doc = design.parentDocument
         if doc.isSaved:
@@ -530,10 +730,10 @@ def file_renamed(design, new):
     return not design.parentDocument.isSaved or design.rootComponent.name == new['name']
 
 
-def _has_anothers(comp, number, known):
-    """True when Fusion shows another vault number for this part: one it shares with a file that was numbered later."""
+def _has_anothers(design, number, known):
+    """True when Fusion shows another vault number for this design: one it shares with a file that was numbered later."""
     from srdp_lifecycle.part_numbers import is_vault_number
-    shown = _fields(comp, {} if known is None else known)[0]
+    shown = _fields(design.rootComponent, {} if known is None else known, ids_in(design.rootComponent))[0]
     return is_vault_number(shown) and shown != number
 
 
@@ -547,15 +747,15 @@ def rename_part(design, cid, new, known=None):
     comp = comps.get(cid)
     if comp is None:
         return [(cid, 'component not found')]
-    old = comp.name
+    old, is_root = comp.name, cid == design.rootComponent.id
     try:
-        if comp.id != design.rootComponent.id:
+        if not is_root:
             comp.name = new['name']
         for outer in new.get('around') or []:
             comps[outer].name = new['name']
     except Exception as e:
         return [_why(old, new, e)]
-    if comp.id == design.rootComponent.id and own_number(design) == new['number'] and _has_anothers(comp, new['number'], known):
+    if is_root and own_number(design) == new['number'] and _has_anothers(design, new['number'], known):
         return []       # writing it back would give this number to the other file too
     for field, value in (('partNumber', new['number']), ('description', new['description'])):
         _safe(lambda: setattr(comp, field, value))      # read back below: a shared number can be read-only
@@ -564,7 +764,7 @@ def rename_part(design, cid, new, known=None):
     if known is not None:
         known[cid] = [k or '' for k in kept]
     if kept[0] != new['number']:
-        return [(old, 'Fusion did not keep the number of "%s". %s' % (new['name'], _note_refused(design, comp, new['number'])))]
+        return [(old, 'Fusion did not keep the number of "%s". %s' % (new['name'], _note_refused(design, is_root, new['number'])))]
     if kept[1] != new['description']:
         return [(old, 'Fusion did not keep the description of "%s". If it shares its part number with another file: %s' % (
             new['name'], UNSHARE))]
@@ -664,6 +864,7 @@ def write_sidecar(design, step_path, srexport_dir, known=None):
     import sidecar_ops
     known = {} if known is None else known
     fields = {r['id']: (r['name'], r['part_number'], r['description']) for r in component_records(design, known)}
-    around = [c.id for _comp, _linked, outer in _parts(design) for c in outer]
+    part_id = ids_in(design.rootComponent)
+    around = [part_id(c) for _cid, _comp, _linked, outer in _parts(design) for c in outer]
     return sidecar_ops.write_sidecar(design, step_path, thumbnails=False, assembly_thumb=False, fields=fields,
                                      around=around)

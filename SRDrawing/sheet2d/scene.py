@@ -44,9 +44,11 @@ def build_scene(document, sheet_id=None, selected_key=None, look=None):
     svg = render_svg(canvas.items, width, height, pieces, marks, _balloon_hits(doc, sheet))
     dims, callouts = _readouts(doc, sheet)
     from .partdims import readouts as ordinate_readouts     # ADR-160
+    from .ownsize import readouts as size_readouts     # ADR-295
     from .weldment import summary as weldment_summary, symbols as weld_symbols     # ADR-161
     return {
         'ordinates': ordinate_readouts(doc, sheet),
+        'sizes': size_readouts(doc, sheet),
         'sheet': {'id': sheet.get('id'), 'name': sheet.get('name') or '', 'width': width, 'height': height,
                   'size': sheet.get('size') or 'B'},
         'sheet_sizes': sheet_sizes(doc),       # the editor's Sheet size list (ADR-221)
@@ -361,7 +363,7 @@ def _readouts(doc, sheet):
             'tied': bool(el.get('anchors')),
         }
         parts = size_parts(doc, el)
-        common.update(tol=el.get('tol'), threaded=parts[0][0] == 'thread', parts=part_rows(el, parts))
+        common['parts'] = part_rows(el, parts)
         common.update({k: el.get(k) or '' for k in TEXT_FIELDS})
         if el.get('type') == 'dim':
             ends = {k: (a.get('cond') or 'center') for k, a in (el.get('anchors') or {}).items()

@@ -24,7 +24,7 @@ LOCKED = ('item', 'qty', 'pn', 'desc', 'mat', 'shown')
 MODEL_CELLS = ('qty', 'pn', 'desc', 'mfr', 'mat', 'shown')
 CELL_WORDS = {'qty': 'QTY', 'pn': 'PART NUMBER', 'desc': 'DESCRIPTION', 'mfr': 'MFR P/N', 'mat': 'MATERIAL / FINISH',
               'shown': 'SHOWN', 'item': 'ITEM'}
-LOCK_MESSAGE = ('%s is locked to the part file: change it in the model, then click SR Drawing. '
+LOCK_MESSAGE = ('%s is locked to the part file: change it in the model, then click Rebuild. '
                 'Only MFR P/N can be typed on the drawing.')
 
 
@@ -200,6 +200,10 @@ def refresh(doc, model_rows):
             row['boxes'] = new['boxes']         # where its parts sit: only while several rows share a description
         else:
             row.pop('boxes', None)
+        if new.get('sub'):
+            row['sub'] = True
+        else:
+            row.pop('sub', None)
         if new.get('mat_default'):
             row['mat_default'] = new['mat_default']
         else:
