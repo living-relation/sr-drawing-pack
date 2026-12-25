@@ -13,7 +13,7 @@ from .engines import SHADED
 from .pdf import write_pdf
 from .section import draw_section_mark, section_out_of_date
 from .exploded import exploded_out_of_date, view_trails
-from . import auxview
+from . import auxview, ordlines
 from .detailview import detail_out_of_date
 from .viewsheet import draw_view_lines, geometry_pct, min_line_mm, small_feature_mm, view_geometry, view_stale
 
@@ -147,6 +147,7 @@ def render_sheets(doc):
                     draw_note_flag(canvas, float(el['x']), float(el['y']), float(el['ax']), float(el['ay']), number)
         canvas.drawn.append((len(canvas.items), None))
         _detail_marks(doc, sheet, canvas)
+        ordlines.stop_at_words(canvas)
         out.append(canvas)
     return out
 

@@ -44,19 +44,32 @@ def rect(w, h, r=0.0):
     return poly([(-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2)], r)
 
 
-@pytest.mark.parametrize('edges, deg, kind, w, h, lean, corner', [
-    (slot(6, 20), 0, 'slot', 6, 20, None, 0), (slot(6, 20), 90, 'slot', 6, 20, None, 0), (slot(6, 20), 150, 'slot', 6, 20, 30, 0),
-    (rect(12, 30), 0, 'rect', 12, 30, None, 0), (rect(12, 30), 90, 'rect', 30, 12, None, 0), (rect(12, 30, 2), 0, 'rect', 12, 30, None, 2),
-    (rect(12, 30), 20, 'rect', 30, 12, 70, 0), (rect(10, 10), 45, 'rect', 10, 10, 45, 0)])
-def test_a_slot_or_rectangle_is_its_size_and_its_centre(edges, deg, kind, w, h, lean, corner):
-    q = C.read(turned(edges, deg))
-    assert q['kind'] == kind and (q['w'], q['h'], q['corner']) == pytest.approx((w, h, corner)) and not q['radii'] and not q['odd']
+@pytest.mark.parametrize('deg, lean', [(0, None), (90, None), (150, 30)])
+def test_a_slot_is_its_size_and_its_centre(deg, lean):
+    q = C.read(turned(slot(6, 20), deg))
+    assert q['kind'] == 'slot' and (q['w'], q['h']) == pytest.approx((6, 20)) and not q['radii'] and not q['odd']
     assert (q['lean'] is None) == (lean is None) and (lean is None or q['lean'] == pytest.approx(lean))
     assert q['at'] == [q['c']] and q['c'] == pytest.approx((31.0, 17.0))
+    assert [a[0] for a in q['anchors']] == [q['c'] + (True,), q['c'][::-1] + (True,)]
 
 
 def places(q):
     return [sorted({round(p[k], 2) + 0.0 for p in q['at'] if p[k] is not None}) for k in (0, 1)]
+
+
+@pytest.mark.parametrize('r', (0.0, 3.0))
+def test_a_rectangle_is_its_four_sides_and_one_radius(r):
+    """The owner on HB's sample, 2026-12-24: dimension lines for all four sides and one radius for the corners."""
+    q = C.read(rect(12, 30, r))
+    assert q['kind'] == 'shape' and q['c'] is None and places(q) == [[-6, 6], [-15, 15]] and not q['centers'] and not q['meet']
+    assert [a[0] for a in q['radii']] == ([r] * 4 if r else [])
+    assert {(round(v, 6), abs(round(w, 6)), c) for v, w, c in q['anchors'][0]} == {(x, 15 - r, False) for x in (-6, 6)}      # on the sides themselves
+
+
+def test_a_turned_rectangle_is_its_corners_as_if_sharp():
+    q = C.read(turned(rect(12, 30, 2), 20))
+    assert q['sharp'] and len(q['at']) == 4 and len(q['meet']) == 8 and all(any(b == pytest.approx(p) for p in q['at']) for _a, b in q['meet'])
+    assert sorted(a[0] for a in q['anchors'][0]) == pytest.approx(sorted(p[0] for p in q['at']))
 
 
 ELL = [(-8, -6), (8, -6), (8, 0), (0, 0), (0, 8), (-8, 8)]
@@ -126,12 +139,12 @@ def part(*tools):
 
 def test_they_are_on_the_flat_pattern_only(tmp_path):
     doc, _s = drawn(tmp_path, part(*slot_at(22, 16, 6, 20), *slot_at(22, 54, 6, 20), B.box(50, 12, -5, 12, 30, 20), B.drill(8, 35, 2.5)))
-    assert on_flat(doc) == {'⌀5.0 THRU': 1, 'SLOT 6.0 X 20.0 OVERALL THRU': 2, 'CUTOUT 12.0 WIDE X 30.0 HIGH THRU': 1}
+    assert on_flat(doc) == {'⌀5.0 THRU': 1, 'SLOT 6.0 X 20.0 OVERALL THRU': 2}
     text = _flat_sheet(doc)
-    assert '2X SLOT 6.0 X 20.0 OVERALL THRU' in text and 'HOLES AND CUTOUTS ARE SIZED AND PLACED HERE, BEFORE BENDING.' in text and 'BY THEIR CENTERS.' in text
+    assert '2X SLOT 6.0 X 20.0 OVERALL THRU' in text and 'HOLES AND CUTOUTS ARE SIZED AND PLACED HERE, BEFORE BENDING.' in text and 'SLOTS ARE LOCATED BY THEIR CENTERS.' in text and 'WIDE' not in text
     st = SM.state(D(doc).properties)
     xs, ys = FS.ordinate_values(st)
-    assert xs == pytest.approx([0, 8, 22, 56, st['blank']['w']]) and ys == pytest.approx([0, 16, 27, 35, 54, 70])
+    assert xs == pytest.approx([0, 8, 22, 50, 62, st['blank']['w']]) and ys == pytest.approx([0, 12, 16, 35, 42, 54, 70])
     assert [s['id'] for s in doc['sheets']] == ['s1', 'flat']           # the overall sizes on sheet 1 are all that bending makes here
     assert ('k', 'HOLE AND CUTOUT SIZES AND LOCATIONS, FLAT PATTERN AND BEND TABLE ON THE FLAT PATTERN SHEET. K = .40; SHOP MAY USE ITS OWN BEND DEDUCTION.') \
         in SM._generated(st, 'part', D(doc))

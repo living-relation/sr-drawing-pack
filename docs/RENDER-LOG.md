@@ -3,6 +3,10 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-24 · ADR-324 · location lines that run to their features
+- Folder: `2026-12-24-lines-to-features/`: `panel-before-after.png` (a made-up panel's flat pattern with cut-outs, a slot and a notch), `plate-before-after.png` (a made-up plate with holes).
+- Result: each line starts at its hole's centre mark or just off its edge. The cut-outs show four sides and one radius. No line runs through words. Cloud, not tried in Fusion.
+
 ## 2026-12-24 · ADR-320 · an angled flange fully sized, no size twice
 - Folder: `2026-12-24-angled-flange-sizes/`: `z-part.png` (before and after of a made-up Z with a web at 60 degrees).
 - Result: the web is placed by one size to the sharp corner of its first bend, with thin lines run on to it. A plain bracket prints no size more than its overall sizes and angle. Cloud, not tried in Fusion.

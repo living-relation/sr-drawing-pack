@@ -16,9 +16,8 @@ lines at each render, so nothing here can go stale. Plain Python; `vieweng.holes
 import math
 import re
 
-from .canvas import DIM_GAP
 from .units import along, shown_units
-from . import auxview, cutview, formedpart, ownsize
+from . import auxview, cutview, formedpart, ordlines, ownsize
 from .anchors import view_basis
 from .features import DIA, hole_key, hole_note, holes_in_view, num, rims
 from .font import text_width_mm
@@ -313,9 +312,14 @@ def beside(doc):
     return bool(doc.properties.get('callouts_beside'))
 
 
+def to_features(doc):
+    """True when the lines of the ordinates run to their features (ADR-324); a drawing issued before keeps its lines until its next issue."""
+    return bool(doc.properties.get('lines_to_features'))
+
+
 def next_issue(props):
     """The drawing is being changed, so its next issue takes the current placement. props: the drawing's properties."""
-    props['callouts_beside'] = True
+    props['callouts_beside'] = props['lines_to_features'] = True
 
 
 def dims_sheets(doc):
@@ -482,29 +486,52 @@ def _row_text(item, units, props=None):
     return t, item['name']
 
 
-def _draw_row(sh, axis, box, base, items, scale, units, el=None, props=None):
-    """One view's ordinates along one axis, below (u) or left (v) of its box. Returns [(item, text box)]."""
+def _starts(place, what, el, k):
+    """start(item) -> (where on the other axis the line of an ordinate starts, True on a centre mark): its feature, of several at that place
+    the one farthest from the number (handbuilt-cad DRAWING-RULES 62a). The 0 line and the overall size start at the near end of the part's edge."""
+    from .anchors import snap_index
+    geom, j, tol = place['geom'], 1 - k, 2 * SAME
+    skip, edges = tabled(what) | patterned(what), ordlines.edges_of(geom)
+    centres = [h['c'] for h in what['holes'] if h['g'] not in skip] + [b['c'] for b in what['bosses']] + [c for s in what['slots'] for c in s['ends']] + what['centers']
+    sharp = [s[2][1] for s in (el.get('flat') or {}).get('sizes') or [] if s[0] == k and len(s) > 2]
+    here = lambda rows, at: [p[j] for p in rows if abs(p[k] - at) <= tol]
+
+    def start(item):
+        at, end = item['at'], item.get('end')
+        mid = [] if end else here(centres, at)
+        edge = here(sharp, at) or edges.ends(k, at, tol) if end or not mid or {'EDGE', 'CORNER'} & set(item['auto'].split('/')) else []
+        if not mid and not edge:            # a corner between angled edges, else the side of a round
+            idx = snap_index(geom)
+            edge = here([p for p in idx.points if p[2] == 'vertex'], at) or [r['c'][j] for r in idx.rounds if abs(abs(r['c'][k] - at) - r['r']) <= tol]
+        if end:
+            return min(edge, default=geom['extent'][2 * j]), False
+        return max([(q, False) for q in edge] + [(q, True) for q in mid], default=(geom['extent'][2 * j], False))
+    return start
+
+
+def _draw_row(sh, doc, axis, place, items, what, units, el, pick=True):
+    """One view's ordinates along one axis, below (u) or left (v) of it. Returns [(item, text box)]. pick: the editor can pick them."""
     from .flatsheet import spread
-    x0, y0, _x1, _y1 = box
-    edge = y0 if axis == 'u' else x0
-    at = edge - ORD_OFF
+    k = 'uv'.index(axis)
+    box, s, ext = _view_box(place), place['s'], place['geom']['extent']
+    at = box[1 - k] - ORD_OFF
     items = [i for i in items if not i['hidden']]
-    where = [base + i['along'] * scale for i in items]
+    if to_features(doc):
+        edges, start = ordlines.edges_of(place['geom']), _starts(place, what, el, k)
+    else:                           # as it was issued: from the view's own box
+        edges, start = ordlines.Edges((), 1.0), lambda _item: (ext[2 * (1 - k)], False)
+    turn = lambda a, b: (a, b) if k == 0 else (b, a)
+    on = lambda a, b: turn(box[k] + (a - ext[2 * k]) * s, box[1 - k] + (b - ext[2 * (1 - k)]) * s)
+    where = [box[k] + i['along'] * s for i in items]
     hits = []
-    for item, c, pos in zip(items, where, spread(where, ORD_STEP)):
-        text = ' '.join(t for t in reversed(_row_text(item, units, props)) if t)
-        wide = text_width_mm(text, ORD_H)
-        pts = [(c, edge - DIM_GAP), (c, at + 5.0), (pos, at + 1.5), (pos, at)]
-        half = ORD_STEP / 2
-        if axis == 'v':
-            sh.pl([(p[1], p[0]) for p in pts], 'dim')
-            sh.txt(at - 0.8, pos, text, h=ORD_H, ha='right')
-            hits.append((item, (at - 0.8 - wide, pos - half, at, pos + half)))
-        else:
-            sh.pl(pts, 'dim')
-            sh.txt(pos, at - 0.8, text, h=ORD_H, rot=90, ha='right')
-            hits.append((item, (pos - half, at - 0.8 - wide, pos + half, at)))
-        if el and item['value'] > 0:
+    for item, pos in zip(items, spread(where, ORD_STEP)):
+        text = ' '.join(t for t in reversed(_row_text(item, units, doc.properties)) if t)
+        wide, half = text_width_mm(text, ORD_H), ORD_STEP / 2
+        q, centre = start(item)
+        ordlines.draw(sh, on, edges, k, item['at'], q, ext[2 * (1 - k)] - (ORD_OFF - 5.0) / s, s, centre, [turn(pos, at + 1.5), turn(pos, at)])
+        sh.txt(*turn(pos, at - 0.8), text, h=ORD_H, rot=90 - 90 * k, ha='right')
+        hits.append((item, turn(pos - half, at - 0.8 - wide) + turn(pos + half, at)))
+        if pick and item['value'] > 0:
             ownsize.hit(sh, el, axis, (item['value'],), text, hits[-1][1])
     return hits
 
@@ -650,14 +677,17 @@ def blocked(doc, sheet, parts=None):
     units = shown_units(doc.properties)
     out, light = [r for _n, r in keepouts(doc, sheet, 1, width, height)], []
     ords = ordinates(_all_parts(doc, sheet))
-    for el, _view, place, _what in parts:
+    for el, _view, place, what in parts:
         box = _view_box(place)
-        for axis, base in (('u', box[0]), ('v', box[1])):
-            hits = _draw_row(Sheet(), axis, box, base, ords[(el['id'], axis)], place['s'], units, props=doc.properties)
+        for axis in 'uv':
+            row = Sheet()
+            hits = _draw_row(row, doc, axis, place, ords[(el['id'], axis)], what, units, el, pick=False)
             out += [b for _item, b in hits]
             if hits:        # the lines from the view to the texts
                 out.append((box[0] - ORD_OFF, box[1], box[0] - 0.5, box[3]) if axis == 'v' else
                            (box[0], box[1] - ORD_OFF, box[2], box[1] - 0.5))
+                if to_features(doc):            # over the view the words move first (rule 62a)
+                    light += ordlines.boxes(row)
         light += _line_boxes(place)
     for part in _tables(doc, sheet, parts):
         out += part['boxes']
@@ -688,7 +718,7 @@ def _callouts(doc, sheet, parts):
         return {}
     holes = [(e.get('id'), e.get('x'), e.get('y'), len(e.get('extra') or ()), e.get('count')) for e in sheet['elements']
              if e.get('type') not in ('part_dims', 'part_tables', 'view')]
-    key = repr((doc.properties.get('units'), doc.properties.get('typed_sizes'), [el.get('own') for el, _v, _p, _w in parts], beside(doc), doc.draft, holes, [(el, place['cx'], place['cy'], place['s'], id(place['geom']))
+    key = repr((doc.properties.get('units'), doc.properties.get('typed_sizes'), [el.get('own') for el, _v, _p, _w in parts], beside(doc), to_features(doc), doc.draft, holes, [(el, place['cx'], place['cy'], place['s'], id(place['geom']))
                                                                 for el, _v, place, _w in parts]))
     if key in _PLACED:
         return _PLACED[key]
@@ -863,11 +893,10 @@ def draw_item(sh, doc, sheet, el):
         if view:
             auxview.draw_rows(sh, view, el, auxview.middle(view), auxview.scale_of(doc, view), units, doc.properties, pick=True)
         return
-    _el, _view, place, _what = mine
+    _el, _view, place, what = mine
     ords = ordinates(_all_parts(doc, sheet))
-    box = _view_box(place)
-    _draw_row(sh, 'u', box, box[0], ords[(el['id'], 'u')], place['s'], units, el, doc.properties)
-    _draw_row(sh, 'v', box, box[1], ords[(el['id'], 'v')], place['s'], units, el, doc.properties)
+    for axis in 'uv':
+        _draw_row(sh, doc, axis, place, ords[(el['id'], axis)], what, units, el)
     for k, at, corner in [s for s in (el.get('flat') or {}).get('sizes') or [] if len(s) > 2]:      # the size goes to a sharp corner
         if any(not m['hidden'] and abs(m['at'] - at) < SAME * 2 for m in ords[(el['id'], 'uv'[k])]):
             _draw_corner(sh, place, corner)
@@ -900,11 +929,10 @@ def readouts(doc, sheet):
         out.append({'id': el['id'], 'view': el['view'], 'axis': axis, 'at': round(item['value'], 5), 'name': item['name'],
                     'auto': item['auto'], 'text': _row_text(item, units, doc.properties)[0], 'size': ownsize.ident(el, axis, (item['value'],)), 'hidden': item['hidden'],
                     'box': [round(v, 3) for v in b] if b else None})
-    for el, _view, place, _what in parts:
-        box = _view_box(place)
-        for axis, base in (('u', box[0]), ('v', box[1])):
+    for el, _view, place, what in parts:
+        for axis in 'uv':
             rows = ords[(el['id'], axis)]
-            hits = {id(i): b for i, b in _draw_row(Sheet(), axis, box, base, rows, place['s'], units, props=doc.properties)}
+            hits = {id(i): b for i, b in _draw_row(Sheet(), doc, axis, place, rows, what, units, el, pick=False)}
             for item in rows:
                 if item['value'] <= 0:
                     continue
