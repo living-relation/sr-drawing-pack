@@ -373,21 +373,27 @@ def _hole_place(h):
 
 
 def _extrude_place(f, size):
-    """How far a one-sided extrude goes: [{'from', 'to'}], from its start face."""
-    start, end = f.startFaces.item(0).geometry, f.endFaces.item(0).geometry
-    way, p = _unit([start.normal.x, start.normal.y, start.normal.z]), _mm(start.origin)
-    far = sum((b - a) * c for a, b, c in zip(p, _mm(end.origin), way))
-    return [{'from': p, 'to': [round(a + far * b, 6) for a, b in zip(p, way)]}] if abs(abs(far) - size) < 1e-3 else []
+    """How far an extrude goes: [{'from', 'to'}], from its start face, or from its end face where a cut has no other; with the 'at' and
+    'axis' of each round hole it makes. The corners of its sides say where it ends when a face is missing."""
+    caps = [c for c in (_safe(lambda: faces.item(0).geometry) for faces in (f.startFaces, f.endFaces)) if c is not None]
+    way, p = _unit([caps[0].normal.x, caps[0].normal.y, caps[0].normal.z]), _mm(caps[0].origin)
+    sides = [f.sideFaces.item(i) for i in range(_safe(lambda: f.sideFaces.count, 0))]
+    ends = [_mm(c.origin) for c in caps[1:]] or [_mm(s.vertices.item(k).geometry) for s in sides for k in range(_safe(lambda: s.vertices.count, 0))]
+    far = next((d for d in (sum((b - a) * c for a, b, c in zip(p, q, way)) for q in ends) if abs(abs(d) - size) < 1e-3), None)
+    if far is None:
+        return []
+    span = {'from': p, 'to': [round(a + far * b, 6) for a, b in zip(p, way)]}
+    return [dict(span, **hole) for hole in _safe(lambda: _hole_place(f)) or [{}]]
 
 
-def _places(p, size, dims):
+def _places(p, size, dims, what):
     """Where a typed size is, for telling two features of one size apart (ADR-295); [{}] where Fusion does not say. dims: the
-    component's sketch dimensions by parameter name (a sketch's parameter says only which sketch made it)."""
+    component's sketch dimensions by parameter name (a sketch's parameter says only which sketch made it). what: its kind."""
     by, kind = p.createdBy, _safe(lambda: p.createdBy.objectType.split('::')[-1], '')
     if p.name in dims:
         return _safe(lambda: _dimension_place(dims[p.name], size)) or [{}]
     if kind == 'HoleFeature':
-        return (_safe(lambda: _hole_place(by)) if 'iameter' in p.role else None) or [{}]
+        return (_safe(lambda: _hole_place(by)) if what in ('diameter', 'depth') else None) or [{}]
     if kind == 'ExtrudeFeature':
         return _safe(lambda: _extrude_place(by, size)) or [{}]
     return [{}]
@@ -422,9 +428,10 @@ def _placed(places, comp, scope, root):
     return out or [{}]
 
 
-def typed_sizes(design, comps):
+def typed_sizes(design, comps, untyped=False):
     """The sizes the engineer typed in these components, the exported one first (sketch dimensions, holes, extrudes, fillets, the
-    sheet metal rule), with the decimals typed and the place of the feature: a row for each hole of one feature. Fusion keeps no tolerance on them; the decimals say which row of the drawing's tolerance block counts."""
+    sheet metal rule), with the decimals typed and the place of the feature: a row for each hole of one feature. Fusion keeps no tolerance on them; the decimals say which row of the drawing's tolerance block counts.
+    untyped: also the diameters, depths, radii and round cuts nobody typed, 'decimals' None, so another one's do not stand for them."""
     length = _safe(lambda: design.unitsManager.defaultLengthUnits, '')
     named, found, dims, part_id = {}, [], {}, ids_in(design.rootComponent)
 
@@ -437,7 +444,7 @@ def typed_sizes(design, comps):
         if size is not None:
             size = math.degrees(size) if unit_of(p) == 'deg' else size * 10.0
         row = part_id(comp), kind, p.expression, size, unit_of(p)
-        spots = _safe(lambda: _placed(_places(p, size, dims), comp, comps[0], design.rootComponent)) if placed and size else None
+        spots = _safe(lambda: _placed(_places(p, size, dims, kind), comp, comps[0], design.rootComponent)) if placed and size else None
         found.extend((row, spot) for spot in spots or [{}])
     users = _safe(lambda: design.userParameters)
     for i in range(users.count if users else 0):
@@ -452,7 +459,14 @@ def typed_sizes(design, comps):
             p = _safe(lambda: params.item(i))
             made_by = _safe(lambda: p.createdBy.objectType, '')
             _safe(lambda: take(comp, p, core.typed_kind(made_by.split('::')[-1], _safe(lambda: p.role, '')), placed=True))
-    return [dict(r, **spot) for r, spot in ((core.typed_size(*row, named), spot) for row, spot in found) if r]
+    out = []
+    for row, spot in found:
+        r = core.typed_size(*row, named)
+        if r is None and untyped and row[3] and (row[1] in ('diameter', 'depth', 'radius', 'chamfer') or spot.get('at')):
+            r = {'component_id': row[0], 'kind': row[1], 'size_mm': round(abs(row[3]), 6), 'decimals': None, 'unit': 'mm', 'text': str(row[2])}
+        if r:
+            out.append(dict(r, **spot))
+    return out
 
 
 def thread_tables():

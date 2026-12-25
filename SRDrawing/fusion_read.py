@@ -571,7 +571,7 @@ def typed_sizes(design):
     if folder not in sys.path:
         sys.path.insert(0, folder)
     import sidecar_ops
-    return sidecar_ops.typed_sizes(design, list(comps.values()))
+    return sidecar_ops.typed_sizes(design, list(comps.values()), untyped=True)
 
 
 def list_step(out_dir):
