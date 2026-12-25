@@ -118,11 +118,35 @@ def test_a_process_typed_as_a_note_on_the_sheet_counts_and_is_not_doubled(monkey
     assert got['text'].strip() == 'Process: SLS nylon' and got['own'] and not got['suggested'] and _tolerance(ses) == .5
 
 
-def test_an_assembly_and_a_sheet_metal_part_have_no_process_note_here(monkeypatch):
+def test_a_part_can_have_several_steps_and_each_is_kept_on_its_own(monkeypatch):
+    """ADR-314: ticked one by one, printed as one note, the tolerance block the looser value per row."""
+    ses = _session(monkeypatch)
+    ses.command('set_process', {'processes': ['WATERJET CUT', 'CNC MILLED'], 'confirm': True})
+    note = next(n for n in ses.doc['notes'] if 'PROCESS' in n['text'])
+    assert note['text'] == 'PROCESS: WATERJET CUT, CNC MILLED' and note['processes'] == ['WATERJET CUT', 'CNC MILLED']
+    assert ses.scene()['process']['steps'] == ['WATERJET CUT', 'CNC MILLED'] and _tolerance(ses) == .5
+    ses.command('edit_note', {'key': note['key'], 'text': 'PROCESS: CNC MILLED'})      # typed over on the sheet
+    assert ses.scene()['process']['steps'] == ['CNC MILLED'] and _tolerance(ses) == .2
+    ses.command('set_process', {'processes': []})
+    assert not any('PROCESS' in n['text'] for n in ses.doc['notes'])
+
+
+@pytest.mark.parametrize('note, steps', [
+    ('PROCESS: MJF, PA12', ['MJF, PA12']), ('PROCESS: 3D PRINTED, FDM, CNC MILLED', ['3D PRINTED, FDM', 'CNC MILLED']),
+    ('laser cut and milled', ['laser cut', 'milled']), ('A36, PLASMA CUT + BENT', ['A36, PLASMA CUT', 'BENT']),
+    ('5-axis machined, then anodized', ['5-axis machined, then anodized']), ('INJECTION MOLDED', ['INJECTION MOLDED']), ('', [])])
+def test_typed_words_are_read_as_steps(note, steps):
+    from sheet2d.processes import split
+    assert split(note) == steps
+
+
+def test_an_assembly_has_no_process_note_and_a_sheet_metal_part_only_adds_to_its_own(monkeypatch):
     assert _session(monkeypatch, dict(LID, has_children=True), kind='ASY').scene()['process'] is None
     ses = _session(monkeypatch)
     ses.doc['properties']['sheet_metal'] = {'facts': {}, 'answers': {}}
-    assert ses._process() is None
+    got = ses._process()
+    assert got['also'] and not got['suggested'] and not got['ask']
+    assert [c[0] for c in got['choices']] == ['CNC MILLED', 'CNC TURNED', 'SAW CUT']       # its cut is its own answer
 
 
 class _Gate(object):

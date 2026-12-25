@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: 61f4548
-Updated: 2026-12-25 -- Claude Code: main: to ADR-285, 288-290, 293, 295, 297, 302, 306, 307. Integration branch: Rebuild (298), shop files (311), bought parts (291), big assemblies (292), one number on two parts (310), BOM rule (316, 317), blank description (296), typed decimals (295). Coming: HB 21c, 21d, 80, 81
+Last_Verified_SHA: ac4d86f
+Updated: 2026-12-25 -- Claude Code: main: to ADR-285, 288-290, 293, 295, 297, 302, 306, 307. Integration: Rebuild (298), shop files (311), bought parts (291), big assemblies (292), one number (310), BOM rule (316, 317), descriptions (296), decimals (295), steps (314). Coming: HB 21c, 21d, 80, 81
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -24,7 +24,7 @@ Updated: 2026-12-25 -- Claude Code: main: to ADR-285, 288-290, 293, 295, 297, 30
 ## Pointers
 - Backlog: BACKLOG.md (SR Fastener's hole reading passed in work Fusion, ADR-299, 300, 312; the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
 - Branch_States: generated
-- Latest_ADR: ADR-317 (one place decides what a BOM row is), ADR-316 (a solid beside parts), ADR-311 (shop files made from the model in the same save)
+- Latest_ADR: ADR-314 (several steps for one part), ADR-317 (one place decides what a BOM row is), ADR-311 (shop files made from the model in the same save)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 7b63200b7814
 - Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113); living-relation/flat-hole-words-1224 (held, BACKLOG).
 - Question_Counter: Y8

@@ -21,6 +21,8 @@ def _own_settings(monkeypatch, tmp_path):
     ('PROCESS: LASER CUT', 'dxf'), ('PROCESS: PLASMA CUT', 'dxf'), ('PROCESS: CNC ROUTED', 'dxf'),
     ('PROCESS: LASER CUT, CNC MACHINED', 'dxf'), ('PROCESS: 3D PRINTED, MJF', 'print_3mf'), ('PROCESS: FFF, PLA', 'print_3mf'),
     ('PROCESS: CNC MILLED', ''), ('PROCESS: TUBE LASER CUT', ''), ('PROCESS: SAW CUT', ''), ('PROCESS: LASER ENGRAVED', ''),
+    ('PROCESS: CNC MILLED, WATERJET CUT', 'dxf'), ('PROCESS: 3D PRINTED, MJF, CNC MILLED', 'print_3mf'),     # several steps (ADR-314)
+    ('PROCESS: SAW CUT, CNC MILLED', ''), ('PROCESS: TUBE LASER CUT, CNC MILLED', ''),
     ('', '')])
 def test_the_process_note_decides_the_file(note, role):
     assert shopfiles.role_for(note) == role
@@ -283,6 +285,13 @@ def test_the_window_names_the_file_or_says_what_is_missing(monkeypatch, tmp_path
     assert ses._shop_panel(ses._process())['answer'] == 'none' and ses.doc['properties']['shop_files'] == 'none'
     milled = _session(monkeypatch, _work(tmp_path, dxf='not a plate'), 'CNC MILLED')
     assert milled._shop_panel(milled._process())['choices'] == []
+
+
+def test_a_bent_part_that_is_also_milled_keeps_its_flat_pattern(monkeypatch, tmp_path):
+    """Its note says only what else is done to it (ADR-314), so it never decides the file."""
+    for note in ('', 'CNC MILLED'):
+        shop = _session(monkeypatch, _work(tmp_path), note, sheet_metal=True)._shop()
+        assert (shop['answer'], shop['role'], shop['skipped']) == ('attached', 'dxf', '')
 
 
 def test_a_suggested_process_is_no_answer_yet(monkeypatch, tmp_path):

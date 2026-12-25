@@ -53,6 +53,7 @@ from .model import BOM_ANCHORS, PROCESS_PREFIX, bom_regions, process_note, props
 # mat_default: the design's default material, where the part shows it
 ROW_LINKS = ('thumbnail', 'component', 'name', 'names', 'boxes', 'mat_default', 'sub')
 from .formats import owner_of
+from .processes import split as split_steps
 from .render import dimension_text, export_pdf as write_document_pdf
 
 API_ID = 'srDrawingPdfSheetApi'
@@ -92,7 +93,7 @@ COMMAND_DOCS = {
     'add_note': 'Add a numbered note, or replace its text when key already exists. sheet: the sheet it is for (default the general notes, ADR-180); a notes block is placed there when it has none.',
     'edit_note': 'Replace a note\'s text.',
     'delete_note': 'Delete a note and its flags. Missing key is a no-op. Later notes get new numbers.',
-    'set_process': 'The process note, how the part is made: "MJF, PA12". Added, changed, or removed when text is empty.',
+    'set_process': 'The process note, how the part is made: "MJF, PA12", or processes: ["LASER CUT", "CNC MILLED"]. Added, changed, or removed when empty.',
     'place_notes': 'Place or move the notes block on a sheet.',
     'move_notes': 'Move the notes block. id is required.',
     'delete_notes': 'Remove a notes block. Missing id is a no-op. The notes stay.',
@@ -1017,6 +1018,8 @@ def _cmd_edit_note(doc, args):
     for note in doc.notes:
         if note.get('key') == key:
             note['text'] = args.get('text') or ''
+            if note.pop('processes', None):         # the engineer typed over the words: read the steps again
+                note['processes'] = split_steps(note['text'])
             _raise_notes(doc)
             return {'key': key, 'number': note_number(doc, key)}
     raise ValueError('no note %r' % key)
@@ -1039,7 +1042,11 @@ def _cmd_delete_note(doc, args):
 
 def _cmd_set_process(doc, args):
     """The process note (ADR-166). A drawing with no notes block gets one on its first sheet, where part notes go.
+    processes: the steps ticked, each kept on its own beside the printed words (ADR-314, `model.process_steps`).
     confirm: the engineer said so; the first drawing of a part asks until then (ADR-221, `model.process_open`)."""
+    steps = [s for s in (' '.join(str(p).split()) for p in args.get('processes') or []) if s]
+    if steps:
+        args = dict(args, text=', '.join(steps))
     text = ' '.join(str(args.get('text') or '').split())
     if args.get('confirm') and text:
         doc.properties['process_confirmed'] = True
@@ -1053,6 +1060,7 @@ def _cmd_set_process(doc, args):
     out = _cmd_edit_note(doc, {'key': note['key'], 'text': text}) if note else _cmd_add_note(doc, {'text': text})
     if not any(el.get('type') == 'notes' for sh in doc.sheets for el in sh.get('elements') or []):
         _cmd_place_notes(doc, {'sheet': doc.sheets[0]['id'], 'x': 14.0, 'y': 62.0, 'width': 128.0})
+    process_note(doc)['processes'] = steps or split_steps(text)
     return out
 
 
