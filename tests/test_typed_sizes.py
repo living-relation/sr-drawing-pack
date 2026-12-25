@@ -114,6 +114,18 @@ def test_a_hole_with_no_place_of_its_own_counts_with_the_others_of_its_size(tmp_
     assert '2X ⌀5.00 ↧ 12.0' in _notes(_built(tmp_path, [_hole(10.0, 2)]))
 
 
+def test_a_copy_nothing_ties_to_its_hole_is_named_in_checks(tmp_path, monkeypatch):
+    monkeypatch.setenv('SRDP_CACHE', str(tmp_path / 'cache'))
+    doc = _built(tmp_path, [_hole(10.0, 3), _hole(70.0, None)])
+    assert _notes(doc) == ['⌀5.0 THRU', '⌀5.0 ↧ 12.0', '⌀5.000 ↧ 12.0']
+    assert [t for t in _checks(doc) if 'a copy of' in t] == [
+        '5.0 is typed in Fusion with 3 decimals for one hole and not typed for another, and nothing tells which of them this one is a '
+        'copy of; the drawing prints 1']
+    doc = _built(tmp_path, [_hole(10.0, 3), _hole(30.0, 1)])        # both typed
+    assert [t for t in _checks(doc) if 'nothing tells which feature' in t] and not [t for t in _checks(doc) if 'a copy of' in t]
+    assert not [t for t in _checks(_built(tmp_path, [_hole(10.0, 3), _hole(30.0, None), _hole(70.0, None)])) if 'a copy of' in t]
+
+
 def test_the_copies_of_a_typed_hole_keep_its_decimals_beside_an_untyped_one(tmp_path, monkeypatch):
     monkeypatch.setenv('SRDP_CACHE', str(tmp_path / 'cache'))
     assert _notes(_built(tmp_path, [_hole(10.0, 2), _hole(30.0, 2), _hole(70.0, None)])) == ['2X ⌀5.00 ↧ 12.0', '⌀5.0 THRU']

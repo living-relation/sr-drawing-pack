@@ -3856,7 +3856,11 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   sub-assembly whose name says something else stays. A wrapper that also holds a sketch, a joint, a mesh or construction
   geometry is kept, because removing it would lose that.
 - **Same place or not at all** (2026-12-23): when Fusion gives the box of the old and of the new placement and they differ by
-  more than 0.01 mm, the new one is taken out, the old one stays and the split stops.
+  more than 0.01 mm, the new one is taken out, the old one stays and the split stops. Since 2026-12-25 for every placement of that part: one part is never half linked, half inside.
+- **Remove, not Delete, in a design with history** (2026-12-25, seen in work Fusion on ASY-0042): Fusion's Delete takes back the step that made a part. A part made from a loose solid
+  (ADR-316) went away, but the solid was back in the assembly beside the linked file. Remove is a step of its own: the solid stays gone, also after the design is computed again (tried with
+  one and two solids, in the design itself and in a part, and placed twice). A design without history has no such step, so Delete stays there. After each part the solids in the assembly are
+  counted: one too many, or a part that did not go, takes the linked file out again, and the engineer reads how to do it by hand.
 - Tried in work Fusion 2707.1.38 on 2026-12-23 00:49 ET (script, fresh import of the fuel hanger): stopped at the first part, "did
   not land in the same place", and nothing moved. Measured at 00:52: the part was in the right place; `boundingBox` of a file
   just linked in is all zeros for about a second, while `preciseBoundingBox` is right at once. The check reads that one now.
@@ -5183,7 +5187,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Found in work Fusion (2026-12-24, 22 changes to one assembly): Undo took two presses, because the exploded views' new plan comes a moment later as an edit of its own. It now belongs to the last step
   to undo, and a plan that brings nothing makes no step. "The model changed" stayed on after some reads: SR Drawing's first read of a new part or
   sub-assembly gives it and the design a new mark (logged in work Fusion, always inside the first step), and that counted as the engineer's change. Fusion runs a step in one go, so only a change
-  between two steps is the engineer's.
+  between two steps is the engineer's. One exception: after the names window Fusion gives the design its new file name a second later, between two steps (every new assembly opened with "The model
+  changed", 2026-12-25). While SR Drawing waits for that name, the design's own mark may change; a part's mark may not.
 - Tests: `tests/test_rebuild.py`, `tests/test_rebuild_fusion.py`.
 - Reopen if: engineers want it to rebuild after each save, or the stamp misses a change in real use.
 
@@ -5214,8 +5219,13 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Two features of one size typed with different decimals each print their own. Fusion says where each typed size belongs: the axis of a circle, bore or counterbore, and the two ends
     of a distance. Hole callouts, depths, tables, ordinates, slots and dimensions match on that, and such holes do not share a callout. A size typed on one feature never counts for another: in work Fusion on
     2026-12-24 an extrude typed "10.00 mm" lent its decimals to every 10 mm hole depth, thread depth and countersink. A distance no typed one matches prints its exact number, as a flat pattern's does.
-  - A pattern's or mirror's copies are found by Fusion's own place for each copy, so they keep the decimals of the hole they repeat, also beside an untyped hole of that size. A slot's width counts
+  - A pattern's or mirror's copies are found by Fusion's own faces for each copy, so they keep the decimals of the hole they repeat, also beside an untyped hole of that size. A slot's width counts
     as typed when the diameter of its round end was. A cut typed downward is a negative number in Fusion ("-( 10.00 mm )"); its size has no sign.
+  - The move Fusion gives with a copy can't be trusted (work Fusion, 2026-12-25): a circular pattern mixes them up and leaves one out, and a
+    mirror gives none. The faces of each element are right. The element that holds the typed hole is the source, and the same hole
+    of every other element is its copy. Several holes repeated together are told apart by their radii, else by a move of the pattern (or the
+    mirror plane) that puts all of them in place. A copy that still can't be tied to its hole gets a line in Checks when holes of that size
+    were typed in different ways.
   - What the engineer typed on a bend's angle, radius, allowance or deduction goes along with the bend when the part changes and has as many bends as before. When a bend came or went and its place moved, nothing is guessed: Checks and the status line say it.
   - Left, because Fusion does not say which feature it is: a fillet, a chamfer and a bend radius. They take the decimals of the others of their kind and size, only when each
     of those was typed; if they were typed two ways, the fewer decimals print and Checks says so. A sheet's thickness from its rule has no place either and prints its exact number.
@@ -5412,9 +5422,10 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - At an SR Drawing click one Yes/No question names such parts in this file. Yes puts the solid in a new component beside the
     parts, at the same place (`BRepBody.createComponent`); then the design is read again from the start, so the new part gets
     its description, number and file the way every part does (ADR-169, ADR-214). No changes nothing.
-  - Several solids in one part stay together as one part (ADR-172): what they are is the engineer's call.
+  - Several solids in one part stay together as one part (ADR-172): what they are is the engineer's call. An Assembly design refuses to take a solid into an empty component, so
+    the design is set to Hybrid while they move and back to Assembly after it. When Fusion refuses even so, the empty component goes again and the engineer is told.
 - Not counted: surface bodies, SR Fastener hardware, the pieces of a bought part, a component with nothing in it.
-- Not tried in Fusion yet: whether a solid moved out of a component with a design history keeps its place and can be saved as a file.
+- Tried in work Fusion 2026-12-25: the solid keeps its place and becomes a file, with and without history; how its inside part goes with history is in ADR-214. Several solids with and without history: by a script, the click itself not yet.
 - Tests: `tests/test_own_solid_and_parts.py`.
 - Reopen if: a good assembly is stopped.
 
@@ -5442,7 +5453,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - In one piece means its own screws too, also when it is the only sub-assembly in the machine or sits inside another one's view (sparkCAD's groups need two side by side). The page is
     told which solids belong to each placed one (`explode_panel.whole`, from the STEP's assembly tree) and `drawing.ts` gives them all the steps of the largest. "Exploded, every part" is
     offered beside it. sparkCAD's own files in the planner copy stay as they are. The view an older drawing got by itself keeps every part apart until its list is changed, and
-    goes to one piece in that same step, unless the engineer changed its steps.
+    goes to one piece in that same step, unless the engineer changed its steps. Clicked before the page has planned again (2 seconds on a small machine), the view follows when the
+    plan comes, still in that step. A view that does not fit the list is put right each time the model is planned, so also by the next Rebuild (found in work Fusion 2026-12-25).
   - A drawing from before keeps listing every part, also when its model changes. After a Rebuild a window shows the new list, the rows that go and maker's numbers typed on them; nothing
     changes before "Use the new list", which is one step to undo. A balloon on a part inside a sub-assembly becomes the sub-assembly's; a part that also sits loose gets one on its own piece.
 - Rejected: a copy of the rule files in SRBom (eight files that must stay equal); SR Drawing loading SRBom (the engine release has no SRBom).

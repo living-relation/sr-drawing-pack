@@ -411,6 +411,8 @@ def _from_other_files(root, part_id):
 
 
 UPLOAD_DONE, UPLOAD_FAILED = 1, 2       # adsk.core.UploadStates
+ASSEMBLY, HYBRID = 1, 2                 # adsk.fusion.DesignIntentTypes
+WITH_HISTORY = 1                        # adsk.fusion.DesignTypes.ParametricDesignType
 SAME_PLACE_CM = 0.001                   # how far a linked file may sit from the part it replaces
 
 
@@ -421,15 +423,34 @@ def solids_out(design, cid):
     solids = _solids(comp)
     if not solids:
         return 0
-    first = solids[0].createComponent()
-    if first is None:
-        raise RuntimeError('Fusion did not make a component of the solid')
-    new, items = first.parentComponent.id, comp.occurrences
-    place = next(o for o in (items.item(i) for i in range(items.count)) if o.component.id == new)
-    for body in solids[1:]:             # one component's bodies are one part (ADR-172), so they stay together
-        if body.moveToComponent(place) is None:
-            raise RuntimeError('Fusion moved only some of its solids')
+    if len(solids) == 1:
+        if solids[0].createComponent() is None:
+            raise RuntimeError('Fusion did not make a component of the solid')
+        return 1
+    # One component's bodies are one part (ADR-172), so they stay together. An Assembly design refuses a solid moved into an
+    # empty component; the same design set to Hybrid for that moment takes it (tried live 2026-12-25).
+    place, kept, moved = comp.occurrences.addNewComponent(_unmoved()), _safe(lambda: int(design.designIntent)), 0
+    try:
+        if kept == ASSEMBLY:
+            design.designIntent = HYBRID
+        for body in solids:
+            if body.moveToComponent(place) is None:
+                raise RuntimeError('Fusion did not move the solid')
+            moved += 1
+    except Exception as e:
+        if not moved:
+            place.deleteMe()            # still empty: the design is as it was
+            raise RuntimeError('Fusion does not put its %d solids together in one component: %s' % (len(solids), _first(e)))
+        raise RuntimeError('Fusion moved only %d of its %d solids: %s' % (moved, len(solids), _first(e)))
+    finally:
+        if kept == ASSEMBLY:
+            design.designIntent = ASSEMBLY
     return len(solids)
+
+
+def _unmoved():
+    import adsk.core
+    return adsk.core.Matrix3D.create()
 
 
 def split_order(design, ids):
@@ -478,11 +499,46 @@ def _box(occ):
     return ends if ends and any(ends) and all(ends[k] <= ends[k + 3] for k in range(3)) else None
 
 
+def _solid_count(comp, seen=None):
+    """How many solids are placed in a component, those of the parts in it included."""
+    seen = {} if seen is None else seen         # {Fusion's own key of a component: its count}: one placed often is counted once
+    key = _safe(lambda: comp.entityToken) or id(comp)
+    if key not in seen:
+        items = _safe(lambda: comp.occurrences)
+        seen[key] = len(_solids(comp)) + sum(_solid_count(items.item(i).component, seen) for i in range(_safe(lambda: items.count, 0) or 0))
+    return seen[key]
+
+
+def _take_out(design, parent, occ, new):
+    """Take an inside part out once its linked file `new` is in place. In a design with history Delete takes back the step that
+    made the part, so one made from a solid puts that solid back where it was drawn (seen live 2026-12-25); Remove is a step of
+    its own and leaves everything before it alone. When the part does not go, or a solid stays, the linked file is taken out
+    again: the design is as it was before."""
+    mine, had, placed = _solid_count(occ.component), _solid_count(design.rootComponent), parent.occurrences.count
+    step = None
+    try:
+        if _safe(lambda: int(design.designType)) == WITH_HISTORY:
+            step = parent.features.removeFeatures.add(occ)
+            done = step is not None
+        else:
+            done = occ.deleteMe()
+        if not done or parent.occurrences.count >= placed:
+            raise RuntimeError('Fusion kept the inside copy too')
+        if mine and _solid_count(design.rootComponent) > had - mine:
+            raise RuntimeError('its solid came back into the assembly')
+    except Exception as e:  # noqa: BLE001 - never leave one part there twice
+        if step is not None:
+            _safe(step.deleteMe)
+        _safe(new.deleteMe)
+        raise RuntimeError('%s, so the linked file was taken out again and nothing is there twice. By hand: right-click it, '
+                           'choose Remove (not Delete), then insert its new file from the design\'s folder' % _first(e))
+
+
 def split_swap(design, cid, data_file, known=None, around=()):
-    """Put the new file, linked, where each placement of the inside component is, then delete that placement. around:
+    """Put the new file, linked, where each placement of the inside component is, then delete those placements. around:
     the components of an imported part that only hold this one, nearest first (srdp_lifecycle.imported): the file takes
-    the place of the outermost, so one part stays one file. Returns what went wrong, one line each; a placement Fusion
-    would not replace, or would put somewhere else, is left as it was. known then holds the
+    the place of the outermost, so one part stays one file. Returns what went wrong, one line each; when Fusion would not
+    replace a placement, or would put it somewhere else, all of them are left as they were. known then holds the
     part's number and description under the linked part's id."""
     known, part_id = {} if known is None else known, ids_in(design.rootComponent)
     comps = components_by_id(design)
@@ -493,16 +549,18 @@ def split_swap(design, cid, data_file, known=None, around=()):
         chain = []
     outer = part_id(chain[-1]) if chain else cid
     held = [c.occurrences.item(0) for c in chain]       # from the part outwards, each in the component round it
-    linked, spots = None, []
+    spots = []
     for parent in comps.values():
         items = _safe(lambda: parent.occurrences)
         for i in range(_safe(lambda: items.count, 0) or 0):
             occ = items.item(i)
             if _safe(lambda: part_id(occ.component)) == outer and not _safe(lambda: occ.isReferencedComponent, False):
                 spots.append((parent, occ))
-    problems = []
+    problems, pairs = [], []
+
+    def wrong(occ, e):
+        problems.append('%s: not turned into a linked file (%s)' % (_safe(lambda: occ.name, '') or cid, _first(e)))
     for parent, occ in spots:
-        name = _safe(lambda: occ.name, '') or cid
         try:
             at = occ.transform2
             if held:
@@ -513,20 +571,27 @@ def split_swap(design, cid, data_file, known=None, around=()):
             new = parent.occurrences.addByInsert(data_file, at, True)
             if new is None:
                 raise RuntimeError('Fusion did not insert the new file')
+            pairs.append((parent, occ, new))
             now = _box(new)
             if was and now and max(abs(a - b) for a, b in zip(was, now)) > SAME_PLACE_CM:
-                new.deleteMe()
                 raise RuntimeError('the new file did not land in the same place, so it was taken out again')
-            linked = _safe(lambda: new.component) or linked
             shown = all(_safe(lambda o=o: o.isLightBulbOn, True) for o in held + [occ])
             for field, value in (('isLightBulbOn', shown), ('isGrounded', _safe(lambda: occ.isGrounded))):
                 if value is not None and _safe(lambda: getattr(new, field)) != value:
                     _safe(lambda: setattr(new, field, value))
-            if not occ.deleteMe():
-                raise RuntimeError('the linked file is in place, but Fusion kept the inside copy too')
-        except Exception as e:  # noqa: BLE001 - one placement never stops the rest
-            problems.append('%s: not turned into a linked file (%s)' % (name, _first(e)))
-    if linked is not None:
+        except Exception as e:  # noqa: BLE001 - said in the editor
+            wrong(occ, e)
+    if problems:
+        for _parent, _occ, new in pairs:
+            _safe(new.deleteMe)
+        return problems
+    linked = next((c for c in (_safe(lambda n=n: n.component) for _parent, _occ, n in pairs) if c), None)
+    for parent, occ, new in reversed(pairs):        # the first one last: the others can be copies of it
+        try:
+            _take_out(design, parent, occ, new)
+        except Exception as e:  # noqa: BLE001 - said in the editor
+            wrong(occ, e)
+    if linked is not None and not problems:
         known[part_id(linked)] = fields               # what the next read takes; split_keep puts it into the file
     return problems
 
