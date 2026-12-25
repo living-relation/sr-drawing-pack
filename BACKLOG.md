@@ -11,7 +11,7 @@ None open.
 - 2026-11-19 (SteveCAD advice): DWG from our own engine needs a converter (ezdxf writes DXF only; ODA File Converter has its own license). Decide with the format list.
 - 2026-11-19 (Daniel): Rev is blank until PDM approval. Open: who stamps the rev onto the drawing files at approval.
 - 2026-11-19 (Daniel): Part / assembly numbers must be unique and simple, and are both drawing number and model number. Open: who issues them.
-- 2026-11-19 (Daniel): Final release package per item type not decided (CNC and 3D printed items carry up to 4 file types, incl. sliced files and G-code).
+- [closed 2026-12-24, ADR-311: STEP, F3D, PDF, and the DXF or 3MF Fusion writes; no sliced files or G-code] 2026-11-19 (Daniel): Final release package per item type not decided (CNC and 3D printed items carry up to 4 file types, incl. sliced files and G-code).
 - 2026-11-19 (session): Fusion MCP showed "failed / Connection closed" from the claude.ai session; needed for plan step 1.1.
 - 2026-11-19 (plan): Q2 license, Q3 skills committed or declared, Q4 where "click thumbnail to expand" happens: still open.
 - [closed 2026-12-18, ADR-152: engine now skips I, L, O like the rules doc] 2026-11-19 (session): The Spark Robotic engineering data rules doc lists rev skips I, L, O; ADR-011 uses I, L, O, Q. Rules doc may need a matching edit.
@@ -37,7 +37,6 @@ None open.
 - [closed 2026-11-22] fusion-lock rule in AGENTS.md: lock retired (Daniel), rule replaced (PR #9).
 - 2026-11-22 (styled sheet): engine gaps for our copy: section takes over a view slot; no BOM, group label, label offset or below-feature detail dimension in the part spec; DXF writer has no CIRCLE / ARC (docs/RESEARCH.md).
 - 2026-11-22 (Daniel): drawing style rules lived only in a git-ignored help file under research/_local/out/spike-b/. Move the agreed rules into .claude/rules/ after his yes (H7). Done: .claude/rules/drawing-style.md.
-
 - 2026-11-22 (editor-slice): one renderer for screen and PDF: have the engine hand its sheet item list (lines, text, hatches) to the page so title block, tables and labels are not written twice (research/editor-slice/README.md, hard part 3).
 - 2026-11-22 (editor-slice): continuation-sheet frame (smaller block, no rev table) is missing in the engine's `frame`; the slice reuses the sheet 1 frame on every sheet.
 - [built 2026-12-22 except keep-out areas and group labels, ADR-177] 2026-11-22 (editor-slice): editor screen still needs pan / zoom, snap and align, multi-select, per-view scale control, move a view between sheets, keep-out areas (title block, border), group view labels, centre marks on screen.
@@ -161,7 +160,7 @@ None open.
 - [closed 2026-12-09, superseded by ADR-108 Phase 3: steps come from the explode file] 2026-12-02 (ADR-085, ADR-091): draw the install-step sheets from the plan (port handbuilt-cad `asm.add_stage_sheets` / `exploded_shapes`), save the plan in the drawing file, wire it to the button; test on AOI and RTR V2 (Sparkle Bots hub).
 - [closed 2026-12-09, superseded by ADR-108 Phase 2 explode window] 2026-12-02 (ADR-085): plan editor in the drawing editor (step list, drag parts between steps, direction and distance), plus a repo skill so an engineer's Claude can edit the plan and regenerate.
 - 2026-12-02 (ADR-086): part drawings for made parts (views, dims, hole callouts) and the part-type outputs (NC, DXF, slice files). [2026-12-12, ADR-127: the outputs part is closed; the shop DXF is Fusion's own export and NC, G-code and sliced files come from the shop's own software, all uploaded by the engineer. Part drawings stay open.]
-- 2026-12-02 (ADR-087): printed parts: the package needs STEP plus the sliced file / gcode per printer (Bambu H2S, HP 4200); find which slicer output each takes and how it is made and linked to the part rev.
+- [closed 2026-12-24, ADR-311: Fusion writes the 3MF with the STEP; sliced files stay at the printer] 2026-12-02 (ADR-087): printed parts: the package needs STEP plus the sliced file / gcode per printer (Bambu H2S, HP 4200); find which slicer output each takes and how it is made and linked to the part rev.
 - 2026-12-02 (ADR-087): tube fiber laser parts: the package STEP is the machine file; check the tube laser software reads AP242 or needs AP214.
 - [closed 2026-12-22, ADR-182 and ADR-188] 2026-12-02 (ADR-089): leaders still cross on AOI; untangle them (swap balloon slots when two leaders cross) and move each tip from inside the face onto the part's own visible line.
 - 2026-12-02 (ADR-089): balloon rows are tied to STEP solids by component name; tie by Fusion occurrence path instead once the STEP export carries it.
@@ -222,7 +221,6 @@ None open.
 - 2026-12-12 (ADR-125): the tangent test marks FH-201's fillet-to-floor edge sharp at 0.01 rad (it is G1 at 0.03 rad); check the tangent tolerance. OCCT's exact reference drops that line, so it is not a stray.
 - 2026-12-12 (ADR-125): re-time Exact views with the re-check on Daniel's PC (cloud: FH-200 10.5 to 15.9 s, AOI 39.7 to 46.1 s, RTR V2 38.1 to 43.6 s); the per-face sharp meshes are rebuilt in every parallel view worker (share them if it matters).
 - 2026-12-12 (ADR-124): live add-a-view. A brand-new exact view on AOI or RTR V2 still takes 14 to 21 s (cloud, 2026-12-23), draft only halves it. What is left is spread over many small steps; the two largest are the depth picture (graphics card on a PC) and reading the model for the true-face check (about 3 s a view). Next: split one view over the cores (edge part and silhouette chains in a kept worker pool, the cover and clean-up joined after, so lines stay the same); re-time ADR-119/124 on Daniel's PC (GPU depth picture).
-
 - [closed 2026-12-13: v0.2.0 is tagged, pinned in the IAP and on staging] 2026-12-12 (ADR-127): tag v0.2.0 after this batch merges (engine DXF removed, `stamp_map` added, ADR-126); then the IAP pin (`infra/server-setup/scad-drawing-engine.txt`) and the staging engine install move to it.
 - [closed 2026-12-12, W4a: the built planner is committed in drawing_editor/static and the IAP deploy checks it against sparkCAD's files] 2026-12-12 (ADR-123, W4 open): the explode planner script is not shipped yet. Until Daniel answers W4 the editor reads it from `SRDP_EXPLODE_PLANNER` or `<engine cache>/explode-planner.js`; build it with `tools/explode_bundle/build.sh <IAP viewer3d/data> <IAP commit>`. W4b: IAP serves the built script at sign-in, the editor keeps a copy.
 - 2026-12-12 (ADR-123): exploded views leftovers: smart and hand lines draw over parts (no break where a part hides them); hand lines can be added and deleted but not moved or reshaped; no picture on the Exploded views cards; the exploded view is drawn inside the place command (AOI about 66 s cold, page waits), move it to the background like the Model views panel; reuse the model's own build instead of a new one per explode (AOI mesh + edges 49 s of the 66 s).
@@ -263,7 +261,6 @@ None open.
 - [done: date stamp IAP #245, 2026-12-18; New rev fetches the date itself, ADR-178, 2026-12-22, so nothing has to be sent back] 2026-12-15 (ADR-148, IAP, Daniel merges): at release, stamp the approval date into the stamp map's `revdate` box (newest rev-log DATE cell, dd/mm/yy, page 1) like REV and APPROVED BY, and send it back with engine `reexport` `revlog_dates` so the vault's `.srdrawing` keeps it and the next New Rev is allowed.
 - 2026-12-15 (ADR-148): New Rev's BY box starts from this PC's initials setting; take it from the signed-in IAP user once the IAP profile has an initials field (ADR-082).
 - [closed 2026-12-23: works since ADR-179, test added] 2026-12-15 (ADR-148): a drawing's first Rev A row comes from generation with a fixed date; decide whether Rev A also gets the approval date at its first release.
-
 - [IAP #245 merged 2026-12-18] 2026-12-18 (iap thread, ADR-148 IAP side): sparkCAD's release stamp now fills the stamp map's `revdate` cell with the approval date when its row is the rev being released (IAP rolling PR #245, IAP DECISIONS "REVDATE"; not merged yet). Still open: sending the approval dates back with `reexport` `revlog_dates` (needs IAP's server drawing job).
 - [closed 2026-12-18, ADR-152: skip I, L, O; engine changed] 2026-12-18 (Daniel, ADR-151, C3 open): rev letters conflict. ADR-011 skips I, L, O, Q; the vault and the doc control SOP skip I, L, O. Daniel picks one rule; then change the engine (ADR-011) or the vault and SOP to match.
 - 2026-12-18 (Daniel, ADR-151, not started): SparkCAD customer path, engine side if any: title-block scan of a customer drawing, new customer rev detection, drawing-only release; part-number alias P8a is IAP work.
@@ -321,7 +318,6 @@ None open.
 - [closed 2026-12-23: the top view's far line gives it, and sheet 1 leaves it out] 2026-12-22 (Later, ADR-221): a part whose top view gives the depth while the right view is not on the Dimensions sheet keeps that one plain overall size on sheet 1; handbuilt-cad would make it an ordinate too.
 - [built 2026-12-23, ADR-228: they keep their corner] 2026-12-22 (Later, ADR-222): after a sheet size change the generated views are laid out again, but free tables, notes and views the engineer added stay where they were; Checks lists what sits off the frame. On size A a parts list leaves little room: balloons crowd.
 - [closed 2026-12-22, ADR-222: both columns built] 2026-12-22 (Later, ADR-221): the weld table has no ANGLE and ROOT GAP columns: weld symbols here carry no groove angle or root gap yet (handbuilt-cad rule 103 has both, in the table only).
-
 - [built 2026-12-23, ADR-234: a depth written in a note counts, no mark to tick] 2026-12-22 (Later, ADR-222): the missing-size check reads flat faces from the model file; say which view to add the size in, and let the engineer mark a face as given by a note (handbuilt-cad `sizes_ok`).
 - [built 2026-12-23, ADR-234: `local.toml`, per PC] 2026-12-22 (Later, ADR-222): the naming word list is fixed in code; handbuilt-cad lets a project add or allow words.
 - 2026-12-23 (ADR-242, Later): rebuild the 3D explode window (`explode-editor.js`) from sparkCAD's current scene; `build.sh` now copies the files it needs. It brings the viewer's new look, so compare the window before and after. The server install does not check it.
@@ -358,6 +354,17 @@ None open.
 - 2026-12-24 (Next, ADR-305): one thing from PR 364 (ADR-286, taken out again, replaced by ADR-305) is still to bring over: the "model changed" line that comes back after Undo of Update views.
 - 2026-12-24 (Later, ADR-309): sections along holes that lie in one plane could share a sheet; the place of such a hole could be dimensioned by itself.
 - 2026-12-24 (Later, ADR-299, 300, 312): SR Fastener's hole reading, order note and closest PEM size passed in work Fusion (`dev/srfastener/fusion_hole_smoke.py`, `fusion_look.py`). Two faults found there are fixed: blind holes with a drill tip, and the far nut between stacked plates. Not tried: picks with the real mouse (the PC was locked). Kept: starting another Fusion command while the dialog has a pick inserts the part, as Fusion's own commands do.
+- 2026-12-24 (go-live thread): Flat pattern hole callouts (ADR-287, rule 81) are built on living-relation/flat-hole-words-1224, held for handbuilt-cad's final rule 81 (a bent part's holes are sized on the flat pattern only).
+- 2026-12-24 (Next, ADR-311): to look at in work Fusion, with new scratch designs.
+  1. A flat plate cut square through, saved in Fusion, process note LASER CUT: the DXF goes along, and after the click Fusion does not mark the just saved design as changed. (Passed in work Fusion
+     2026-12-24 with `dev/shop_files_trial.py`, in an unsaved design: right size, single lines, and the temporary sketch left the design, the timeline and Undo as they were.)
+  2. A sheet metal part with a flat pattern: the DXF is the flat pattern. Without one: the window says to make it.
+  3. A plate with a countersink or a pocket: Save to vault stops and says to draw a sketch named "Cut file". With that sketch, after Rebuild: its DXF goes along. Try one with an engraved text too.
+  4. A printed part (MJF): the 3MF opens, is not sliced and holds the one body. Several bodies with one hidden: the reason shows.
+  5. Not needed on a cut part, and an empty process note: the red line shows. A milled part: "None: this part is made from the STEP".
+  6. Save to vault to the test server: the DXF or 3MF arrives, with the STEP it was made from.
+  7. Change the DXF in the work folder by hand before Save to vault: the save is refused and says the file was changed after Fusion wrote it.
+  8. Several steps (ADR-314): a plate ticked LASER CUT and CNC MILLED gets its DXF, a print that is also milled its 3MF, and a bent part with CNC MILLED added keeps its flat pattern.
 - 2026-12-24 (Next, ADR-298): material, finish, a BOM part number or a quantity that differs from the last released version needs a new full letter: New rev allowed though the shape is the same, a decimal refused, Checks says what changed (a made part's finish stays a note on the drawing, so New rev asks the engineer about it), and New rev offers the vault's next letter. The vault side is built and switched off.
 - 2026-12-24 (ADR-298): a part added in the middle of the assembly gets the next free item number and stands in the middle of the BOM table (1, 6, 2, 3). Look whether it should stand last.
 - 2026-12-24 (Next, ADR-291): the pieces of a bought part made of several components move apart in an exploded view that takes every part off. Keep them together: one move for all solids under the bought part's node in the assembly tree (`explode_panel.whole` does this for sub-assemblies since ADR-317: add these rows, and let the first exploded view use it).
@@ -365,11 +372,21 @@ None open.
 - 2026-12-24 (ADR-291, Later): a maker's number shaped like an old number of ours, with that name ("LRS-350 Power supply"), counts as a part Spark makes. Only the maker's full number tells them apart.
 - 2026-12-24 (ADR-292, Next): SR Fastener reads the list of all placements when it stacks a nut or washer; Fusion refuses that list in a design with a part whose file was deleted. Use the same check as SR Drawing (`lost_parts.py`) and say which parts are gone.
 - 2026-12-24 (ADR-310, Next): SR BOM still joins files that show one component id (Save As copies), and it drops a part that has a solid and a child part (2 of 4 legs on a real frame). The shared reader takes its ids from `part_ids.py`.
-- 2026-12-24 (Next, own pull request after PR 369): a file made with Save As or copied in the hub shares one record with the first file until it has its own number. A description written on the copy then changes the first file's too, with no new version (tried on made-up files). Every SR tool that writes to a design gives such a file its own number first, or stops and names the file that shares it.
+- 2026-12-25 (Next, ADR-322): the guard and its two fixes passed in work Fusion on made-up files with a stand-in for the vault. Not tried yet: a real Save to vault with it, and SR BOM's own Update button.
 - 2026-12-24 (Next, ADR-295): in work Fusion, type 2.150 and 5.0 by hand in the dimension box and look at the finished drawing (set through the API, both keep their zeros).
 - 2026-12-24 (Later, ADR-295, ADR-326): a tolerance and added zeros on a weldment's cut list length, and the basic box round a hole's or an angle's number.
 - 2026-12-24 (Later, ADR-295): read tolerances from Fusion's Model-Based Definition notes. Needs a paid extension, its API is a preview, and the sign of its lower tolerance is unknown.
 - 2026-12-24 (Next, ADR-304, handbuilt-cad rule 81): a hole the engineer says is made after bending: a tick on it in the editor, then it leaves the flat pattern and is sized on the formed part with `AFTER BENDING`.
+- 2026-12-24 (Next, ADR-303): to see in work Fusion before Open from vault goes out, with new designs saved to the vault by that build; 1 to 5 and 8 need sparkCAD step 0297 on the test server:
+  1. Released, not checked out, From vault, Both: yellow bar on the drawing, the model at the released version, the status bar says view only.
+  2. The same after a newer save in Fusion: does the older version open by script, also beside the open newest one, and is its file ID the same?
+  3. In that model: Save is refused with the reason, the prompt on closing never saves over the file, Save As makes a file that is not view only.
+  4. In that drawing: Save to vault, Ctrl+S and Rebuild are refused, Save as works.
+  5. Checked out in sparkCAD while it is open: it stays view only until it is opened from the vault again.
+  6. Checked out first, then Both: save, change, save again at once (does Fusion's newest-version number lag and refuse the second save?), Rebuild, Save to vault.
+  7. SR Drawing with no model open, and on a view-only model: the From vault window opens.
+  8. A change with saved work: the choice between the released rev and the saved work, both ways.
+  9. Looking leaves the item's check-out and History in sparkCAD as they were. (The drawing half passed on the work PC with a stand-in vault, 2026-12-24; no real vault item yet.)
 - 2026-12-24 (Next, BOM thread, Daniel): one BOM maker: SR BOM's reader and writer become the shared one and SR Drawing uses them by itself, after a compare on real assemblies (`dev/srbom/compare_bom_makers.py`).
   In it: DESCRIPTION takes only the Description property, a blank one shows as missing the way NO PART NUMBER does; rows go by part number, else the maker's number; a maker's column in SR BOM.
   Two parts that share one number by mistake (a copied file that kept its number) stay one row, and Checks gets a line with the number and both descriptions, also when only spelling or spacing differs.

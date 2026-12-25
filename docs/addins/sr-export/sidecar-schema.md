@@ -119,7 +119,8 @@ tables on the PC that exported (`<Fusion install>/Fusion/Server/Fusion/Configura
 internal thread, same designation and class), `thread_info_taper` for tapered threads (Fusion gives the
 drill directly), or `not_found` (then `diameter_mm` is null and `note` says why). `diameter_native` and
 `unit` keep the table's own value (inch tables are converted to mm in `diameter_mm`). Set
-`SREXPORT_THREAD_DATA` to point at another ThreadData folder.
+`SREXPORT_THREAD_DATA` to point at another ThreadData folder. It is there to compare with only: `callout` and
+`diameter_mm` give the size the hole is modeled at (ADR-301).
 
 ## `hole_groups[]`
 

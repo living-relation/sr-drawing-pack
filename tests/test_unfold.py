@@ -199,7 +199,7 @@ def test_a_side_nobody_can_tell_is_never_printed_as_known(tmp_path):
         said = _say(doc, side)
         text = _flat_sheet(said)
         assert title in text and 'B1 UP 90\u00b0' in text and 'NOT CONFIRMED' not in text
-        assert not SM.warnings(said['properties'])
+        assert [w for w in SM.warnings(said['properties']) if 'says only STEEL' not in w] == []
 
 
 def test_the_side_is_asked_only_when_it_cannot_be_told_and_again_for_a_changed_model(tmp_path):

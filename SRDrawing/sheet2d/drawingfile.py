@@ -60,7 +60,9 @@ def step_fingerprint(path):
     return digest.hexdigest()
 
 
-_TEXT = re.compile(rb"'(?:[^']|'')*'")
+# Text and comments are read in one pass, whichever starts first: an apostrophe in a comment starts no text, and /* in a
+# text starts no comment. sparkCAD's vault reads the same way, because both must give one value (ADR-311).
+_TEXT = re.compile(rb"'(?:[^']|'')*'|/\*.*?\*/", re.S)
 _DATES = re.compile(rb'#\d+\s*=\s*(?:CALENDAR_DATE|LOCAL_TIME|DATE_AND_TIME|COORDINATED_UNIVERSAL_TIME_OFFSET)\b[^;]*;')
 
 
@@ -69,13 +71,17 @@ _NO_DESCRIPTION = re.compile(rb"(\bPRODUCT\s*\(\s*''\s*,\s*''\s*,\s*)\$")
 _VERSION = re.compile(rb' v\d+(?=\'$)')
 
 
+def _blank(found):
+    return b"''" if found.group().startswith(b"'") else b''
+
+
 def model_fingerprint(step):
     """sha256 of the STEP's geometry: its DATA section without names and dates. Fusion writes the time and the file's
     version into every export, so two exports of one unchanged model never have the same bytes."""
     with open(step, 'rb') as handle:
         data = handle.read()
     data = data[max(0, data.find(b'DATA;')):]
-    data = _NO_DESCRIPTION.sub(rb"\1''", _DATES.sub(b'', _TEXT.sub(b"''", data)))
+    data = _NO_DESCRIPTION.sub(rb"\1''", _DATES.sub(b'', _TEXT.sub(_blank, data)))
     return hashlib.sha256(data.translate(None, b' \t\r\n')).hexdigest()
 
 
@@ -86,7 +92,7 @@ def same_model(a, b):
         with open(step, 'rb') as handle:
             data = handle.read()
         data = _DATES.sub(b'', data[max(0, data.find(b'DATA;')):])
-        return [_VERSION.sub(b'', t) for t in _TEXT.findall(data)]
+        return [_VERSION.sub(b'', t) for t in _TEXT.findall(data) if t.startswith(b"'")]
     return model_fingerprint(a) == model_fingerprint(b) and names(a) == names(b)
 
 
