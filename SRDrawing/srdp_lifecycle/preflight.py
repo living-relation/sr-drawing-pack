@@ -16,7 +16,7 @@ import re
 
 from . import hardware
 from .materials import missing
-from .part_numbers import (REV_WORD_RE, VERSION_RE, bom_cells, classify, default_kind, is_hardware_name, is_shop_hardware,
+from .part_numbers import (REV_WORD_RE, VERSION_RE, bom_cells, classify, default_kind, is_shop_hardware, named_hardware,
                            is_vault_number, parse_name, reads_as_catalogue, revision_words)
 
 BLOCK = 'block'
@@ -159,7 +159,7 @@ def suggested_name(rec, number=''):
 
 
 def _skip(rec):
-    return bool(rec.get('fastener_pn')) or is_hardware_name(rec.get('name'))
+    return bool(rec.get('fastener_pn')) or named_hardware(rec)
 
 
 def _name_checks(rec, number, add):

@@ -5157,6 +5157,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Checks in the editor says when a balloon's line runs over the BOM table, another balloon or another balloon's line, and
     follows a drag (2026-12-25; it was only in the layout check of the generated drawing). On the
     1,007-solid machine two lines did and nothing said so. It never stops the save.
+  - A component that holds parts is an assembly, whatever its name says (2026-12-25): "... ONE SCREW" was taken for a screw as a whole, got no number and the
+    save stopped. The word spacer alone no longer makes a part bought: shops make those. A maker's number still does.
 - Limits: a machine with 40 balloons or more on the first sheet is still crowded; the exploded sheets carry the detail (ADR-205). SR Fastener does not check for deleted parts yet (BACKLOG).
 - Rejected: the size views on the first BOM sheet (handbuilt-cad rule 13c, off by default there): the shorter list gives most of the room and keeps the views together.
 - Tests: `tests/test_assembly_balloons.py`, `tests/test_big_assemblies.py`, `tests/test_same_description.py`, `tests/test_lost_parts.py`, `tests/addins/srexport/test_sidecar.py`.
@@ -5179,6 +5181,8 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - Save to vault stops, not warns, when the design changed since the read, when it was changed during the read, when an undo went back before the last Rebuild, when nobody can say which model the
     views came from, while a Rebuild runs, and while Fusion is open but busy. With Fusion closed, or the design closed and not known to have changed, the drawing and the model of its read go as the pair they are.
 - How the change is seen: Fusion gives every component a revision id that is new after each change; all of them and what is hidden make one stamp, kept with the read. No export is needed.
+  - A question in Fusion stops SR Tools too, so no answer comes. The editor then says to look in Fusion and goes on waiting; it says that
+    Fusion is not open only when nobody listens (2026-12-25).
 - Rejected: rebuilding by itself after a save (the drawing would change under the engineer's hands); reading the saved file from the hub (unsaved changes would be missing, and it is slow); a
   second reader for the editor (two paths for one result).
 - Limits: a hole that moved farther than a quarter of its view loses its callout and is listed in Checks (ADR-135, kept). A change made and saved in a later Fusion session is not known while that design stays closed.

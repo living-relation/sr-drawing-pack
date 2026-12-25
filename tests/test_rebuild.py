@@ -252,6 +252,40 @@ def test_a_read_that_fails_or_a_fusion_that_goes_away_ends_the_wait(tmp_path):
     assert 'Fusion is not open' in ses.command('rebuild')['problem']
 
 
+def test_a_question_that_waits_in_fusion_is_no_closed_fusion(tmp_path):
+    """Seen in work Fusion: a question of Fusion's own stops SR Tools too, and the editor said that Fusion is not open."""
+    ses, fusion = _open(tmp_path)
+    _change(fusion, 's2')
+    real, asked, shown = ses.rebuild.ask, [], []
+
+    def held(what, body, timeout=None):
+        if what == 'status':
+            asked.append(what)
+            shown.append(ses.rebuild.now)
+            if len(asked) <= fusion_link.LOST + 3:
+                raise fusion_link.Held()
+        return real(what, body)
+    ses.rebuild.ask = held
+    assert 'problem' not in ses.command('rebuild')
+    assert fusion_link.HELD in shown and not ses.rebuild.now
+
+    def never(what, body, timeout=None):
+        raise fusion_link.Held()
+    ses.rebuild.ask = never
+    assert ses.command('rebuild')['problem'].startswith(fusion_link.BUSY)
+    with pytest.raises(ValueError, match='Fusion is busy or shows a window'):
+        ses.rebuild.changed_since()
+
+
+def test_no_answer_in_time_is_not_the_same_as_nobody_there(tmp_path):
+    door = _door(tmp_path, lambda what, body: (time.sleep(0.6) or {}, None))
+    try:
+        with pytest.raises(fusion_link.Held):
+            fusion_link.ask('stamp', {}, timeout=0.1, folder=str(tmp_path))
+    finally:
+        door.close()
+
+
 def test_another_drawing_opened_meanwhile_is_left_alone(tmp_path):
     ses, fusion = _open(tmp_path)
     _change(fusion, 's2', hole_x=60)
