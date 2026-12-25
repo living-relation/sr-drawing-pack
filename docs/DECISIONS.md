@@ -5576,7 +5576,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Decision:
   - Before SR Drawing or SR BOM writes a part number, description or material, it asks Fusion's cloud whose record the component uses.
   - A component that shares its record takes its new number first, through Autodesk's own call for that. This gives it a record of its own, and only then is the rest written.
-  - Right after a component got a record of its own, Fusion still writes to the old one. So the rest is written in a later step of the job, at least 3 s on. SR BOM says which cells are left, and a second Update writes them.
+  - Right after a component got a record of its own, Fusion still writes to the old one. So the rest is written in a later step of the job, at least 3 s on. SR BOM's message names each part and cell that is left, why, and that it has to be typed again in a minute; a number that was written is not named.
   - A new number that another file in the hub has is not written on a file with a record of its own either. It is no clash when a part of the same file has that number already, or when the part had it before it was split off. The text names the file that has it.
   - A number just taken from the vault that a file in the hub has already is passed over, and the next one is taken (60 at most in one click). The live vault starts at 0001 while 76 test numbers are still in the hub.
   - The same placeholder ("PRT-TBD") on two or more files is named in the drawing checks: it is a number to Fusion, so their parts-list rows can show one part's description for all of them.

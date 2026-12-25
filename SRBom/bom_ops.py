@@ -8,6 +8,8 @@ import sys
 
 from . import bom_core as core
 
+AGAIN = 'Fusion is still working on this file in its cloud. In a minute, open SR BOM again and type it again.'
+NOT_SHOWN = 'Fusion took the number but does not show it yet, so this list has the old one. In a minute, open SR BOM and export again.'
 _DRAWING = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'SRDrawing')
 
 
@@ -84,12 +86,18 @@ def apply_rows(design, rows, linked=()):
                 blocked.append((r['name'], 'all', 'linked (external) component - edit it in its own design'))
             else:
                 # a file that shares its number takes the new one first, or nothing at all is written (ADR-322)
-                shared = drawing()[0].shared_by(design, comp, changed.get('part_number') or changed.get('mfr_pn') or comp.partNumber)
+                number, got = changed.get('part_number') or changed.get('mfr_pn'), []
+                shared = drawing()[0].shared_by(design, comp, number or comp.partNumber, given=lambda: got.append(True))
                 if shared:
-                    blocked += [(r['name'], key, shared) for key in changed]
+                    for key in changed:
+                        if not (got and key in ('part_number', 'mfr_pn')):
+                            blocked.append((r['name'], key, shared))
+                        elif comp.partNumber != number:
+                            blocked.append((r['name'], key, NOT_SHOWN))
                     continue
                 for key, val in changed.items():
                     why = _write(design, cid, comp, key, val)
                     if why:
                         blocked.append((r['name'], key, why))
-    return blocked
+    from srdp_lifecycle.own_record import WAIT      # drawing() put its folder on the path
+    return [(name, key, why.replace(WAIT, AGAIN)) for name, key, why in blocked]
