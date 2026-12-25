@@ -561,80 +561,75 @@ def test_a_makers_number_typed_only_on_the_outer_component_goes_into_the_new_fil
 
 # --- a design with history: Delete takes back the step that made the part (seen live 2026-12-25) ---
 
-class Step(object):
-    def __init__(self, comp, body):
-        self.comp, self.body = comp, body
-        comp.bRepBodies.remove(body)
+class Removed(object):
+    """Fusion's Remove: a step of its own, that can be taken back."""
+    def __init__(self, parent, occ):
+        self.parent, self.occ, self.at = parent, occ, parent.occurrences.index(occ)
+        parent.occurrences.remove(occ)
 
     def deleteMe(self):
-        self.comp.bRepBodies.append(self.body)
+        self.parent.occurrences.insert(self.at, self.occ)
 
 
-class Made(Occ):
-    """A part made from a solid of `home`: gone with Delete, the solid is back there."""
-    home, solids = None, ()
-
-    def deleteMe(self):
-        self.home.bRepBodies.extend(self.solids)
-        return Occ.deleteMe(self)
+def _solid(name='tube'):
+    return type('Body', (), {'name': name, 'isSolid': True})()
 
 
-def _with_history(remove=Step):
-    """The frame has its own plate drawn in it; a tube was drawn there too and put in a part of its own, two solids in it."""
+def _with_history(remove=Removed):
+    """The frame has its own plate drawn in it; a tube was drawn there too and put in a part of its own, placed twice."""
     design, root, arm, _pin, _bracket = _design()
+    design.designType = 1
     tube = Comp('t', 'PRT-0379 TUBE')
-    root.bRepBodies, tube.bRepBodies = Items(['plate']), Items(['tube', 'plug'])
-    occ = Made(tube, root, 'tube at 1')
-    occ.home, occ.solids = root, ['tube', 'plug']
-    root.occurrences.append(occ)
+    root.bRepBodies, tube.bRepBodies = Items([_solid('plate')]), Items([_solid(), _solid('plug')])
+    root.place(tube, 'tube at 1')
+    root.place(tube, 'tube at 2')
+
+    def back(occ):                  # Delete: the solids are where they were drawn
+        root.bRepBodies.extend(tube.bRepBodies)
+        return Occ.deleteMe(occ)
+    for occ in root.occurrences:
+        if occ.component is tube:
+            occ.deleteMe = lambda occ=occ: back(occ)
     for comp in (root, arm):
         comp.features = type('Features', (), {'removeFeatures': type('Removes', (), {
-            'add': staticmethod(lambda body, comp=comp: remove(comp, body))})})
+            'add': staticmethod(lambda occ, comp=comp: remove(comp, occ))})})
     return design, root
 
 
-def test_a_solid_that_comes_back_when_its_part_goes_is_removed():
+def _seen(root):
+    return [(o.component.id, o.transform2) for o in root.occurrences if o.component.id in ('t', 'new-file-t')]
+
+
+def test_with_history_the_inside_part_goes_with_remove_so_its_solid_does_not_come_back():
     # Go-live look: PRT-0379 was linked at the right place, and its solid was in the assembly again
     design, root = _with_history()
     known = {}
     assert lf.split_swap(design, 't', 'file-t', known) == []
-    assert root.bRepBodies == ['plate'] and [o.component.id for o in root.occurrences] == ['u', 'b', 'b', 'new-file-t']
-    assert 'new-file-t' in known
+    assert [b.name for b in root.bRepBodies] == ['plate'] and 'new-file-t' in known
+    assert _seen(root) == [('new-file-t', 'tube at 1'), ('new-file-t', 'tube at 2')]
 
 
-def _refuses(_comp, _body):
+def _refuses(_comp, _occ):
     raise RuntimeError('no')
 
 
-def _half(comp, body):
-    return Step(comp, body) if body == 'tube' else None
+def _leaves_the_solid(comp, occ):
+    comp.bRepBodies.extend(occ.component.bRepBodies)
+    return Removed(comp, occ)
 
 
-@pytest.mark.parametrize('remove', [_refuses, _half])
-def test_a_solid_that_will_not_go_is_there_once_and_the_engineer_reads_what_to_do(remove):
+@pytest.mark.parametrize('remove', [_refuses, lambda _comp, _occ: None, _leaves_the_solid])
+def test_a_part_that_does_not_go_right_is_never_there_twice_and_the_engineer_reads_what_to_do(remove):
     design, root = _with_history(remove)
     known = {}
-    line, = lf.split_swap(design, 't', 'file-t', known)
-    assert sorted(root.bRepBodies) == ['plate', 'plug', 'tube'] and [o.component.id for o in root.occurrences] == ['u', 'b', 'b']
-    assert 'went back to where it was drawn' in line and 'choose Remove (not Delete)' in line and 'new-file-t' not in known
+    lines = lf.split_swap(design, 't', 'file-t', known)
+    assert _seen(root) == [('t', 'tube at 1'), ('t', 'tube at 2')] and 'new-file-t' not in known
+    assert len(lines) == 2 and all('nothing is there twice' in line and 'choose Remove (not Delete)' in line for line in lines)
 
 
-def test_a_part_whose_other_placement_went_with_it_is_still_linked_in_both_places():
+def test_without_history_a_solid_too_many_is_seen_too():
     design, root = _with_history()
-    second = root.occurrences[-1].component
-    copy = root.place(second, 'tube at 2')
-    first = root.occurrences[-2]
-    was = Occ.deleteMe
-
-    def both():
-        copy.isValid = False
-        root.occurrences.remove(copy)
-        root.bRepBodies.extend(first.solids)
-        return was(first)
-    first.deleteMe = both
-    del copy.owner                      # deleting it by itself would fail
-    copy.deleteMe = lambda: False
+    design.designType = 0
     lines = lf.split_swap(design, 't', 'file-t')
-    assert [(o.component.id, o.transform2) for o in root.occurrences if o.component.id == 'new-file-t'] == [
-        ('new-file-t', 'tube at 1'), ('new-file-t', 'tube at 2')]
-    assert root.bRepBodies == ['plate'] and len(lines) == 1        # said, though it went in the end
+    assert len(lines) == 2 and 'its solid came back into the assembly' in lines[0]
+    assert 'new-file-t' not in [o.component.id for o in root.occurrences]       # the solid is there, so no link beside it
