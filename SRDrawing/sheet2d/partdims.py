@@ -17,7 +17,7 @@ import math
 import re
 
 from .canvas import DIM_GAP
-from .units import along, shown_units
+from .units import along, either, in_view, shown_units
 from . import ownsize
 from .anchors import view_basis
 from .features import DIA, flat_sized, hole_key, hole_note, holes_in_view, num, rims, slanted_in_view
@@ -541,11 +541,13 @@ def _slot_places(slot, basis):
     for (du, dv), size in ((((v1 - v2) / run, (u2 - u1) / run), slot['w']), (((u2 - u1) / run, (v2 - v1) / run), slot['l'])):
         mid = slot['c'][0] * du + slot['c'][1] * dv
         out.append(along(basis and [du * r + dv * u for r, u in zip(basis[1], basis[2])], mid - size / 2, mid + size / 2))
+    out[0] = either(out[0], in_view(basis, u1, v1), in_view(basis, u2, v2))
     return out
 
 
 def slot_text(own, w, l, units, props=None, where=(None, None)):
-    return 'SLOT %s X %s' % tuple(ownsize.sized(own, part, v, units, props, where=at) for part, v, at in zip(('size', 'length'), (w, l), where))
+    return 'SLOT %s X %s' % tuple(ownsize.sized(own, part, v, units, props, kind=kind, where=at)
+                                  for part, v, kind, at in zip(('size', 'length'), (w, l), ('width', None), where))
 
 
 def _times(rows):

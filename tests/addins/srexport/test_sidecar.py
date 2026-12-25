@@ -438,3 +438,52 @@ def test_a_round_cut_says_which_hole_it_is_and_an_untyped_size_is_listed_for_sr_
     assert (typed['decimals'], typed['from'], typed['to'], typed['at']) == (2, [70, 20, 10], [70, 20, 20], [70, 20, 0])
     assert (bare['kind'], bare['size_mm'], bare['decimals'], bare['at']) == ('depth', 10.0, None, [70, 20, 0])
     assert ops.typed_sizes(design, [part]) == [typed]
+
+
+def _pt(x, y, z):
+    return Obj(x=x, y=y, z=z)
+
+
+def _made(*params, features=None):
+    part = _fake_design().rootComponent
+    part.sketches, part.allOccurrences, part.modelParameters = Coll([]), Coll([]), Coll(params)
+    part.features = features
+    return Obj(rootComponent=part, userParameters=Coll([]), unitsManager=Obj(defaultLengthUnits='in')), part
+
+
+def test_a_cut_that_goes_down_keeps_its_place(monkeypatch):
+    """Fusion keeps a downward cut as a negative number, '-( 10.00 mm )' when no minus was typed (work Fusion, 2026-12-24)."""
+    ops = _install_fake_adsk(monkeypatch)
+    side = Obj(geometry=Obj(objectType='adsk::core::Cylinder', origin=_pt(7, 2, 0), axis=_pt(0, 0, 1)),
+               vertices=Coll([Obj(geometry=_pt(7.25, 2, 2)), Obj(geometry=_pt(7.25, 2, 1))]))
+    cut = Obj(objectType='adsk::fusion::ExtrudeFeature', startFaces=Coll([]), sideFaces=Coll([side]),
+              endFaces=Coll([Obj(geometry=Obj(origin=_pt(7, 2, 1), normal=_pt(0, 0, 1)))]))
+    for text in ('-10.00 mm', '-( 10.00 mm )', '-(10.00 mm)'):
+        design, part = _made(Obj(name='d1', expression=text, value=-1.0, unit='in', role='AlongDistance', createdBy=cut))
+        row, = ops.typed_sizes(design, [part])
+        assert (row['size_mm'], row['decimals'], row['from'], row['to'], row['at']) == (10.0, 2, [70, 20, 10], [70, 20, 20], [70, 20, 0])
+    assert core.typed_number('-( a / 2 )', 'mm') is None and core.typed_number('( 10 mm )', 'mm') is None
+
+
+def test_the_copies_of_a_hole_stand_where_its_pattern_put_them(monkeypatch):
+    """Two typed holes, one of them repeated twice and then mirrored; an untyped one of the same size stays untyped."""
+    ops = _install_fake_adsk(monkeypatch)
+
+    def bore(x, y):
+        return Obj(geometry=Obj(objectType='adsk::core::Cylinder', origin=_pt(x, y, 0), axis=_pt(0, 0, 1)))
+
+    def hole(x, y):
+        return Obj(objectType='adsk::fusion::HoleFeature', sideFaces=Coll([bore(x, y)]))
+
+    def copy(faces, dx=0.0, flip=1, off=False):         # work Fusion: an element's faces are a plain list, not a collection
+        return Obj(isSuppressed=off, faces=faces, transform=Obj(asArray=lambda: [1, 0, 0, dx, 0, flip, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]))
+    row = Obj(timelineObject=Obj(index=4), patternElements=Coll([
+        copy([bore(1, 1)]), copy([bore(3, 1)], 2), copy([bore(5, 1)], 4), copy([bore(7, 1)], 6, off=True)]))
+    flip = Obj(timelineObject=Obj(index=5), patternElements=Coll([copy([bore(1, -1), bore(5, -1)], flip=-1)]))
+    none = Coll([])
+    design, part = _made(*(Obj(name=n, expression=t, value=.5, unit='mm', role='HoleDiameter', createdBy=h) for n, t, h in (
+        ('d1', '5.00 mm', hole(1, 1)), ('d2', '5.00 mm', hole(1, 3)), ('d3', 'x / 2', hole(9, 1)))),
+        features=Obj(rectangularPatternFeatures=Coll([row]), circularPatternFeatures=none, pathPatternFeatures=none, mirrorFeatures=Coll([flip])))
+    rows = ops.typed_sizes(design, [part], untyped=True)
+    assert [(r['decimals'], r['at'][:2]) for r in rows] == [
+        (2, [10, 10]), (2, [30, 10]), (2, [50, 10]), (2, [10, -10]), (2, [50, -10]), (2, [10, 30]), (None, [90, 10])]
