@@ -492,11 +492,11 @@ def bend_note(st):
     u = bent(st['units'])     # the radius as modeled (rule 83, ADR-295)
     angs = sorted({degrees_text(b['angle']) for b in st['bends']})
     if mixed_radii(st):
-        r = 'INSIDE RADII %s PER MODEL.' % ', '.join('R' + num(x, u) for x in mixed_radii(st))
-    elif len({num(bend_radius(st, b), u) for b in st['bends']}) > 1:
+        r = 'INSIDE RADII %s PER MODEL.' % ', '.join('R' + num(x, u, kind='rad') for x in mixed_radii(st))
+    elif len({num(bend_radius(st, b), u, kind='rad') for b in st['bends']}) > 1:
         r = 'INSIDE RADII PER BEND TABLE.'
     else:
-        r = 'R%s INSIDE UNLESS NOTED.' % num(bend_radius(st, st['bends'][0]) if st['bends'] else st['radius'], u)
+        r = 'R%s INSIDE UNLESS NOTED.' % num(bend_radius(st, st['bends'][0]) if st['bends'] else st['radius'], u, kind='rad')
     if len(angs) == 1:
         return 'ALL BENDS %s\u00b0, %s' % (angs[0], r)
     return 'BEND ANGLES PER BEND TABLE. ALL BENDS %s' % r

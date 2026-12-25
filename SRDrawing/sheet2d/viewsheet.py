@@ -109,6 +109,11 @@ def mark_view_stale(key, reason='parent view changed'):
         _STALE[key] = reason
 
 
+def view_is_right(key):
+    """Take the out-of-date mark off: the lines are the right ones after all."""
+    _STALE.pop(key, None)
+
+
 def geometry_pct(geom):
     """The small-part cutoff a view's lines were made with (lines from before ADR-114 count as the default)."""
     from .engines import small_part_pct

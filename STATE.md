@@ -1,8 +1,8 @@
 # STATE (max 30 lines, overwrite only)
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
-Last_Verified_SHA: a64b68e
-Updated: 2026-12-25 -- Claude Code: on main: to ADR-285, 288 to 290, 293, 295, 297, 302, 306, 307. Integration branch: Rebuild (ADR-298), shop files from the model (311), bought parts and big assemblies (291, 292), one number, two parts (310), one BOM rule (316, 317), no blank description (296). Coming: HB rules 21c, 21d, 80, 81
+Last_Verified_SHA: 61f4548
+Updated: 2026-12-25 -- Claude Code: main: to ADR-307. Integration branch: Rebuild (ADR-298), shop files (311), bought parts, big assemblies (291, 292), one number, two parts (310), one BOM rule, one row per sub-assembly (316, 317), no blank description (296), typed decimals and a tolerance box per size (295). Coming: HB rules 21c, 21d, 80, 81
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -19,7 +19,7 @@ Updated: 2026-12-25 -- Claude Code: on main: to ADR-285, 288 to 290, 293, 295, 2
 - Detail: Released on staging with real saves from Fusion: fuel hanger ASY-0007 (Rev B), its flange PRT-0036 and strut PRT-0037, sheet metal PRT-0040, weldment ASY-0008 (A.01), printed part PRT-0047 (A.02).
 
 ## Next Single Step
-- [NEXT] Release 1 (parts and BOM) from the integration branch after its own look in work Fusion: ADR-291, 292, 296, 310, the one BOM maker, the Rebuild button, fastener holes and the built updates (ADR-295, 301, 313 to 315). The ADR-295 look passed 2026-12-24.
+- [NEXT] Release 1 (parts and BOM) from the integration branch after its own look in work Fusion: ADR-291, 292, 296, 310, the one BOM maker, the Rebuild button, fastener holes and the built updates (ADR-295, 314, 315; ADR-301, 313 in the release after). The ADR-295 look passed 2026-12-24.
 
 ## Pointers
 - Backlog: BACKLOG.md (SR Fastener's hole reading passed in work Fusion, ADR-299, 300, 312; the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)
