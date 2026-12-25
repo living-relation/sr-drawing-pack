@@ -66,7 +66,8 @@ Help text goes in a tooltip, not a paragraph.
   sets each round end to Centre, Near side (min) or Far side (max). Ctrl+click puts the text on a line. Esc undoes
   the last pick, and stops the tool when nothing is picked. Hole callouts use the model's holes with ISO
   symbols (⌴ counterbore, ⌵ countersink, ↧ depth, M6x1 - 6H threads). Click a dimension's text to select it,
-  drag to move it, Delete to remove it; set an alternate unit and decimals in the panel. Every dimension is tied to
+  drag to move it, Delete to remove it; set a second unit in the panel. Decimals, beside the tolerance of any
+  size, adds zeros for a tighter row of the tolerance block (ADR-326); fewer than the model has is refused. Every dimension is tied to
   the model: it follows its view and shows the true size at any scale. The drawing's units come from the model. A 3D view
   (isometric, trimetric, most exploded views) takes no size; a section, or a front, top or side view does (ADR-302).
 - **Rebuild** (ADR-298, `fusion_link.py`, in Fusion `fusion_door.py`; Ctrl+B): the model in Fusion changed, saved or not.

@@ -144,7 +144,7 @@ COMMAND_DOCS = {
     'delete_bolt_circle': 'Delete a bolt circle centerline. Args: id.',
     'delete_center_mark': 'Delete a center mark. Missing id is a no-op.',
     'set_dimension_text': 'Own text round a dimension or hole callout (ADR-190): before, after (on the value\'s line) and below (its own line). Only the fields given change; an empty one is removed. The value itself always comes from the model.',
-    'set_dimension_units': 'A dimension\'s alternate unit in brackets (alt_units mm, in or null) and its decimals (decimals, alt_decimals; null for the default).',
+    'set_dimension_units': 'A dimension\'s alternate unit in brackets (alt_units mm, in or null) with its alt_decimals, and the decimals of any size (id, and part as in set_dimension_tol): decimals adds zeros to the model\'s own number for a tighter row of the tolerance block, 0 to 5, null for the model\'s. Fewer than the model\'s is refused. Only when the engineer asks (ADR-326).',
     'update_views': 'The model changed (step: the new STEP): draw every view again in place (position, scale and settings kept), find each annotation again on the new lines and flag the ones that lost their geometry. Returns kept, moved and lost per annotation.',
     'check': 'Warnings: rev letter, initials, BOM overflow, dangling balloons, view letters, hole tolerance. Export still works.',
     'export_pdf': 'Write the PDF. Returns the path, page count, and warnings.',

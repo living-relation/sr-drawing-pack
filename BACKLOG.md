@@ -368,7 +368,7 @@ None open.
 - 2026-12-24 (ADR-310, Next): SR BOM still joins files that show one component id (Save As copies), and it drops a part that has a solid and a child part (2 of 4 legs on a real frame). The shared reader takes its ids from `part_ids.py`.
 - 2026-12-24 (Next, own pull request after PR 369): a file made with Save As or copied in the hub shares one record with the first file until it has its own number. A description written on the copy then changes the first file's too, with no new version (tried on made-up files). Every SR tool that writes to a design gives such a file its own number first, or stops and names the file that shares it.
 - 2026-12-24 (Next, ADR-295): in work Fusion, type 2.150 and 5.0 by hand in the dimension box and look at the finished drawing (set through the API, both keep their zeros).
-- 2026-12-24 (Later, ADR-295): a tolerance on a weldment's cut list length, and the basic box round a hole's or an angle's number.
+- 2026-12-24 (Later, ADR-295, ADR-326): a tolerance and added zeros on a weldment's cut list length, and the basic box round a hole's or an angle's number.
 - 2026-12-24 (Later, ADR-295): read tolerances from Fusion's Model-Based Definition notes. Needs a paid extension, its API is a preview, and the sign of its lower tolerance is unknown.
 - 2026-12-24 (Next, ADR-304, handbuilt-cad rule 81): a hole the engineer says is made after bending: a tick on it in the editor, then it leaves the flat pattern and is sized on the formed part with `AFTER BENDING`.
 - 2026-12-24 (Next, BOM thread, Daniel): one BOM maker: SR BOM's reader and writer become the shared one and SR Drawing uses them by itself, after a compare on real assemblies (`dev/srbom/compare_bom_makers.py`).

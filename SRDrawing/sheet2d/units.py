@@ -255,26 +255,28 @@ def degree_places(degrees, close=1e-3):
     return next((n for n in range(3) if abs(d - round(d, n)) < (close if n < 2 else close / 10)), 0)
 
 
-def degrees_text(degrees):
-    return places_text(degrees, degree_places(degrees))
+def degrees_text(degrees, decimals=None, close=1e-3):
+    """An angle as the model has it; decimals: the ones the engineer asked for, which only add (ADR-326)."""
+    return places_text(degrees, max(degree_places(degrees, close), int(decimals or 0)))
 
 
 def model_decimals(value_mm, units, kind=None, decimals=None, where=None):
     """The decimals the model gives a size (ADR-295): the ones typed in Fusion, else those of its exact number, else None. Never fewer
     than the drawing's normal ones: a plain 10 would take the whole-number row of the tolerance block. Two features typed the one size
-    with different decimals and `where` cannot tell which one this is: the fewest, or the engineer's own `decimals` between them."""
+    with different decimals and `where` cannot tell which one this is: the fewest, and Checks says so until the engineer gives it
+    `decimals` of its own."""
     least = getattr(units, 'least', None)
     if least is None or not units.exact or kind == 'tapped':       # a bore Fusion worked out from its thread
         return None
     span = units.typed_places(value_mm, kind, where)
     if span is None:
-        n = exact_places(value_mm, units) if decimals is None else None
+        n = exact_places(value_mm, units)
         return None if n is None else max(n, least)
     low, high = (max(n, least) for n in span)
     seen = getattr(_WATCH, 'seen', None)
     if low != high and decimals is None and seen is not None:
         seen.mixed.add((places_text(from_mm(value_mm, units), low).lstrip('0') if units_of(units) == 'in' else places_text(value_mm, low), low, high))
-    return low if decimals is None else min(max(int(decimals), low), high)
+    return low
 
 
 def inch_places(units):
@@ -323,12 +325,15 @@ def step_length_unit(path):
 
 
 def primary_decimals(value_mm, units, decimals=None, kind=None, where=None):
-    """Decimals a primary value prints with: the model's own (`model_decimals`), the dimension's, else the unit's normal ones. A
-    tolerance never lengthens the size it stands beside."""
-    own = model_decimals(value_mm, units, kind, decimals, where)
-    if own is not None:
-        return own
-    if decimals is not None:
+    """Decimals a primary value prints with: the model's own (`model_decimals`), else the unit's normal ones. decimals: the ones the
+    engineer asked for on this size. They only ever add: a digit of the model's is never taken away or rounded off (handbuilt-cad
+    DRAWING-RULES 50c, ADR-326). A tolerance never lengthens the size it stands beside."""
+    if getattr(units, 'least', None) is not None:
+        own = model_decimals(value_mm, units, kind, decimals, where)
+        if own is None:
+            own = inch_places(units) if units_of(units) == 'in' else mm_places(units)
+        return max(own, int(decimals or 0))
+    if decimals is not None:            # a drawing from before the model gave the decimals keeps its look
         return int(decimals)
     if units_of(units) == 'in':
         return inch_places(units)

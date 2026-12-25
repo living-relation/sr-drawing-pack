@@ -533,27 +533,28 @@ def hole_callout_lines(el, props=None, parts=None):
         from .features import hole_note
         lines = hole_note(el['feature'], shown_units(props), count, el, props, seen)
     elif thread:
-        from .ownsize import phrased, tol_of
-        seen.append(('thread', 'Thread', False))
+        from .ownsize import decimals_of, phrased, tol_of
+        seen.append(('thread', 'Thread', False, False))
         name, tap = phrased(el, 'thread', thread), el.get('tap_drill')
         depth = _depth(el.get('thread_depth') or el.get('depth'))
         lines = [lead + name + depth]
         if tap not in (None, ''):
             seen.append(('drill', 'Drill', False))
-            drill = dim_text(_fmt_mm(tap), tol_of(el, 'drill'), prefix='\u2300', props=props).replace('\n', ' / ')
+            drill = dim_text(_fmt_mm(tap, decimals_of(el, 'drill')), tol_of(el, 'drill'), prefix='\u2300', props=props).replace('\n', ' / ')
             lines = ['%s%s TAP DRILL%s' % (lead, drill, _depth(el.get('drill_depth'))), name + depth]
     else:
         seen.append(('size', 'Hole', False))
         dia = el.get('dia')
-        body = dim_text(_fmt_mm(dia), el.get('tol'), prefix='\u2300', props=props) if dia not in (None, '') else ''
+        body = dim_text(_fmt_mm(dia, el.get('decimals')), el.get('tol'), prefix='\u2300', props=props) if dia not in (None, '') else ''
         lines = ['%s%s%s' % (lead, body.replace('\n', ' / '), _depth(el.get('depth')))]
     return with_own_text(el, lines + [str(extra) for extra in el.get('extra') or []])
 
 
-def _fmt_mm(v):
+def _fmt_mm(v, decimals=None):
     if isinstance(v, (int, float)) and not isinstance(v, bool):
         text = places_text(v, 2)
-        return text[:-1] if text.endswith('0') else text      # never a bare whole number (ADR-158)
+        text = text[:-1] if text.endswith('0') else text      # never a bare whole number (ADR-158)
+        return places_text(v, max(int(decimals or 0), len(text.partition('.')[2])))
     return str(v)
 
 

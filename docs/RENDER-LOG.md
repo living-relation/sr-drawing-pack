@@ -3,6 +3,10 @@
 Every render run gets one entry: date, model, engine path, every setting, code version, machine, time, result, defects.
 Newest first. Images live in the SparkCAD project files, `renders/<run folder>/`. -- Claude Code, 2026-12-02
 
+## 2026-12-24 · ADR-326 · zeros added to one size at a time
+- Folder: `2026-12-24-added-zeros/`: `editor-before-after.png` (the editor with a made-up plate: a slot width, a boss, an edge and one place in the hole table with 2 decimals asked for).
+- Result: 6.0 prints 6.00 and so on, each on that size only. Asking for 0 is refused with the model's size named, and a bend's allowance offers no Decimals. Cloud, in a browser; not tried in Fusion.
+
 ## 2026-12-24 · ADR-324 · location lines that run to their features
 - Folder: `2026-12-24-lines-to-features/`: `panel-before-after.png` (a made-up panel's flat pattern with cut-outs, a slot and a notch), `plate-before-after.png` (a made-up plate with holes).
 - Result: each line starts at its hole's centre mark or just off its edge. The cut-outs show four sides and one radius. No line runs through words. Cloud, not tried in Fusion.

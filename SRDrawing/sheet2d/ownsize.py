@@ -2,14 +2,15 @@
 types it, and the number itself always comes from the model.
 
 A dimension or a hole callout is an item of its own and keeps them on itself: `tol` for its size, `tols` {part: tolerance} for
-its other numbers (a counterbore, a depth), and `before`, `after`, `below`. The sizes the drawing writes by itself (an ordinate,
+its other numbers (a counterbore, a depth), `decimals` and `places` {part: decimals} in the same way for the zeros the engineer
+adds to a number to pick a tighter row of the tolerance block (ADR-326), and `before`, `after`, `below`. The sizes the drawing writes by itself (an ordinate,
 a hole table cell, a slot, boss or corner radius callout, a bend table cell) belong to one item; that item keeps
     own  [{'k': which kind, 'p': [numbers that tell it from its neighbours, model units], and the same fields}]
 and the size is called '<item>|<kind>|<numbers>'. While an item is drawn it notes each such size on the canvas (`hit`).
 """
 from .annotate import TEXT_FIELDS, dim_text, tol_phrase
 from .features import num
-from .units import degrees_text, from_mm, printed
+from .units import degrees_text, from_mm, places_text, printed
 
 NEAR = 0.05             # model units: the size is the same one after a small model change
 
@@ -28,9 +29,20 @@ def tol_of(own, part='size'):
     return (own or {}).get('tol') if part == 'size' else ((own or {}).get('tols') or {}).get(part)
 
 
+def decimals_of(own, part='size'):
+    """The decimals the engineer asked for on one number, or None."""
+    return (own or {}).get('decimals') if part == 'size' else ((own or {}).get('places') or {}).get(part)
+
+
 def sized(own, part, value_mm, units, props=None, prefix='', decimals=None, kind=None, where=None):
-    """A length as printed, with the tolerance the engineer typed on it, on one line."""
-    text = num(value_mm, units, decimals, kind, where)
+    """A length as printed, with the decimals and the tolerance the engineer typed on it, on one line."""
+    asked = decimals_of(own, part)
+    text = num(value_mm, units, decimals if asked is None else asked, kind, where)
+    if asked is not None and getattr(units, 'least', None) is None:         # a drawing from before the model gave the decimals
+        text = num(value_mm, units, decimals, kind, where)
+        if asked > len(text.partition('.')[2]):
+            longer = places_text(from_mm(value_mm, units), asked)
+            text = longer[1:] if units == 'in' and longer.startswith('0.') else longer
     tol = tol_of(own, part)
     if not tol:
         printed(text, units)
@@ -41,7 +53,7 @@ def sized(own, part, value_mm, units, props=None, prefix='', decimals=None, kind
 def angled(own, part, degrees):
     """An angle as printed ('90°') with its own tolerance."""
     from .render import _with_degrees
-    text = degrees_text(degrees)
+    text = degrees_text(degrees, decimals_of(own, part))
     tol = tol_of(own, part)
     return _with_degrees(dim_text(text, tol)).replace('\n', ' / ') if tol else text + '\u00b0'
 
@@ -58,7 +70,8 @@ def worded(own, text):
 
 
 def hit(sh, el, k, p, text, box, parts=(('size', 'Size', False),)):
-    """Note a size drawn at `box`. parts: (id, name, True for an angle) of each number that takes a tolerance."""
+    """Note a size drawn at `box`. parts: (id, name, True for an angle) of each number that takes a tolerance, and a fourth, False,
+    for one that takes no added zeros: a thread's name, a bend's allowance and deduction (ADR-326)."""
     sh.sizes.append({'id': ident(el, k, p), 'el': el, 'k': k, 'p': list(p), 'text': text, 'box': [round(float(v), 3) for v in box],
                      'parts': parts})
 
@@ -78,7 +91,11 @@ def drawn(doc, sheet, only=None):
 
 
 def part_rows(own, parts):
-    return [{'id': k, 'name': name, 'angle': angle, 'tol': tol_of(own, k)} for k, name, angle in parts]
+    return [{'id': p[0], 'name': p[1], 'angle': p[2], 'tol': tol_of(own, p[0]), 'decimals': decimals_of(own, p[0]), 'zeros': takes_zeros(p)} for p in parts]
+
+
+def takes_zeros(part):
+    return tuple(part[3:]) != (False,)
 
 
 def readouts(doc, sheet):
@@ -114,17 +131,25 @@ def put(el, h, change):
 
 def set_tol(target, part, tol):
     """Put a checked tolerance (or None) on one number of an item or of an `own` entry."""
+    _set(target, part, tol, 'tol', 'tols')
+
+
+def set_decimals(target, part, decimals):
+    _set(target, part, decimals, 'decimals', 'places')
+
+
+def _set(target, part, value, first, others):
     if part == 'size':
-        target.pop('tol', None)
-        if tol is not None:
-            target['tol'] = tol
+        target.pop(first, None)
+        if value is not None:
+            target[first] = value
         return
-    tols = {k: v for k, v in (target.get('tols') or {}).items() if k != part}
-    if tol is not None:
-        tols[part] = tol
-    target.pop('tols', None)
-    if tols:
-        target['tols'] = tols
+    rest = {k: v for k, v in (target.get(others) or {}).items() if k != part}
+    if value is not None:
+        rest[part] = value
+    target.pop(others, None)
+    if rest:
+        target[others] = rest
 
 
 def lost(doc):
@@ -134,6 +159,10 @@ def lost(doc):
         for el in sheet.get('elements') or []:
             if el.get('own'):
                 have = [find(el, h['k'], h['p']) for h in drawn(doc, sheet, el)]
-                out += [(sheet, el, worded(o, ' '.join(tol_phrase(t) for t in [o.get('tol')] + list((o.get('tols') or {}).values()) if t)))
-                        for o in el['own'] if not any(o is x for x in have)]
+                out += [(sheet, el, worded(o, _typed(o))) for o in el['own'] if not any(o is x for x in have)]
     return out
+
+
+def _typed(own):
+    tols = [tol_phrase(t) for t in [own.get('tol')] + list((own.get('tols') or {}).values()) if t]
+    return ' '.join(tols + ['%d DECIMALS' % n for n in [own.get('decimals')] + list((own.get('places') or {}).values()) if n is not None])

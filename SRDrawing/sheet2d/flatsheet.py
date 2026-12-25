@@ -672,8 +672,8 @@ def bend_rows(st, el=None, props=None, keys=None):
         at, row = [(p + q) / 2 for p, q in zip(b['p0'], b['p1'])], []
         ids.append(row)
 
-        def own(col, kind, name, angle=False):
-            row.append((col, kind, at, (('size', name, angle),)))
+        def own(col, kind, name, angle=False, zeros=True):
+            row.append((col, kind, at, (('size', name, angle, zeros),)))
             return ownsize.find(el, kind, at)
         a = own(2, 'angle', 'Angle', True)
         cells = [b['id'], '-' if unknown else b['dir'] or '-', ownsize.worded(a, ownsize.angled(a, 'size', b['angle']))]
@@ -685,7 +685,7 @@ def bend_rows(st, el=None, props=None, keys=None):
         mine = own(3, 'bend_radius', 'Inside radius')
         cells += [ownsize.worded(mine, ownsize.sized(mine, 'size', r, bent(u), props, 'R', kind='rad')), ('%.2f' % k).lstrip('0')]
         for col, kind, name, v in ((5, 'allowance', 'Bend allowance', G.bend_allowance(b['angle'], r, t, k)), (6, 'deduction', 'Bend deduction', ded)):
-            mine = own(col, kind, name) if v is not None else {}
+            mine = own(col, kind, name, zeros=False) if v is not None else {}
             cells.append('-' if v is None else ownsize.worded(mine, ownsize.sized(mine, 'size', v, tight(u), props)))
         out.append(cells)
     return out
