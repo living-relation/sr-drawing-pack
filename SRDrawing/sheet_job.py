@@ -113,6 +113,15 @@ def base_python(executable=None, isfile=os.path.isfile, which=shutil.which):
 popen_quiet = runtime_python.popen_quiet
 
 
+def spawn_from_vault(number='', popen=None):
+    """Start the editor on its Open from vault window, with no drawing of its own (ADR-303). SR Drawing's own Python is set
+    up first when this PC does not have it yet. Does not wait."""
+    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'drawing_editor', 'server.py')
+    tail = [script, '--open', '--from-vault'] + ([number] if number else [])
+    python = own_python()
+    return popen_quiet([python] + tail if python else runtime_python.setup_command(base_python(), then=tail), popen)
+
+
 def background_command(out_dir, python=None, env=None):
     """The command line that builds the sheet. Fusion must not wait on it. While SR Drawing's own Python is not
     set up (and no SRDRAWING_PYTHON is set), the command sets it up first, then builds the sheet with it."""

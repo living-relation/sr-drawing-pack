@@ -203,7 +203,7 @@ class _Vault(BaseHTTPRequestHandler):
                 'change': 'created' if created else 'checked out', 'send': send, 'unchanged': same, 'kept': kept,
                 'contains': [{'partNumber': c, 'itemId': 'item-' + c} for c in made if c in S.items],
                 'unknownChildren': [{'partNumber': c, 'issued': c in S.issued} for c in made if c not in S.items]})
-        if name == 'scad_addin_open':
+        if name in ('scad_addin_open', 'scad_addin_view'):
             pn = args.get('p_part_number')
             if pn not in S.items:
                 return self._pgerr('22023', '%s is not in sparkCAD' % pn)
@@ -616,6 +616,13 @@ def test_open_item_asks_sparkcad_for_the_number_and_returns_its_answer(server, t
     out = v.open_item(' prt-0001 ')
     assert S.rpcs[-1] == ('scad_addin_open', {'p_part_number': 'PRT-0001'})
     assert out['change'] == 'already yours' and out['handover'] == record
+    # to look at (ADR-303): a call of its own, and a sparkCAD without it is no fault
+    assert v.view_item(' prt-0001 ', 'working')['handover'] == record
+    assert S.rpcs[-1] == ('scad_addin_view', {'p_part_number': 'PRT-0001', 'p_which': 'working'})
+    v.view_item('PRT-0001')
+    assert S.rpcs[-1][1]['p_which'] is None
+    S.missing = {'scad_addin_view'}
+    assert v.view_item('PRT-0001') is None
     assert sorted(f['file_name'] for f in out['files']) == ['PRT-0001.pdf', 'PRT-0001.step']
 
 
@@ -770,11 +777,12 @@ def test_open_from_vault_lists_the_items_to_pick_from(monkeypatch):
                 {'vault_id': 'PRT-0003', 'obsolete': True, 'released': {'files': [drawing]}},
                 {'vault_id': 'ASY-0003', 'rev': 'B', 'working': {'files': [step]}, 'released': None,
                  'checked_out_by_name': 'A. Engineer'},
-                {'vault_id': 'PRT-0009', 'working': {'files': [drawing]}, 'released': None, 'checked_out_by_me': True,
+                {'vault_id': 'PRT-0009', 'working': {'files': [drawing]}, 'released': {'files': [drawing]}, 'checked_out_by_me': True,
                  'checked_out_by_name': 'Me'}]
     monkeypatch.setattr(v, '_rpc', rpc)
     got = v.items()
     assert asked == [('scad_bundles', {'p_query': ''})]
-    assert got == [{'number': 'ASY-0003', 'rev': 'B', 'drawing': False, 'description': '', 'mine': False, 'held_by': 'A. Engineer'},
-                   {'number': 'PRT-0001', 'rev': 'A', 'drawing': True, 'description': 'PLATE', 'mine': False, 'held_by': ''},
-                   {'number': 'PRT-0009', 'rev': '', 'drawing': True, 'description': '', 'mine': True, 'held_by': ''}]
+    assert got == [{'number': 'ASY-0003', 'rev': 'B', 'drawing': False, 'description': '', 'mine': False, 'both': False,
+                    'held_by': 'A. Engineer'},
+                   {'number': 'PRT-0001', 'rev': 'A', 'drawing': True, 'description': 'PLATE', 'mine': False, 'both': False, 'held_by': ''},
+                   {'number': 'PRT-0009', 'rev': '', 'drawing': True, 'description': '', 'mine': True, 'both': True, 'held_by': ''}]

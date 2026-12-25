@@ -19,7 +19,7 @@ Updated: 2026-12-25 -- Claude Code: release 1 (parts, BOM, sizes from the model)
 - Detail: Released on staging with real saves from Fusion: fuel hanger ASY-0007 (Rev B), its flange PRT-0036 and strut PRT-0037, sheet metal PRT-0040, weldment ASY-0008 (A.01), printed part PRT-0047 (A.02).
 
 ## Next Single Step
-- [NEXT] Release 2 (vault and shop files): ADR-301, 304, 311, 313, 318 to 320, 322 to 324, in the same hour as the vault update they need, after one look in work Fusion. ADR-325 only once the vault can say which numbers it gave out.
+- [NEXT] Release 2 (vault and shop files): ADR-301, 303 (what to see in Fusion: BACKLOG), 304, 311, 313, 318 to 320, 322 to 324, in the same hour as the vault update they need, after one look in work Fusion. ADR-325 only once the vault can say which numbers it gave out.
 
 ## Pointers
 - Backlog: BACKLOG.md (SR Fastener's hole reading passed in work Fusion, ADR-299, 300, 312; the split makes one file per imported part, passed in work Fusion, and saves the design after it, ADR-214)

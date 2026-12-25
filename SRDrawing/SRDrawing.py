@@ -5,6 +5,8 @@ parts, the drawing checks, the model read for the views, a hidden STEP + bom.jso
 is built outside Fusion and the drawing editor opens. Problems are shown in the editor, never as extra buttons.
 Save to vault is a button inside the editor. This add-in has no other toolbar button and no Fusion-drawing path.
 Rebuild in the editor runs the same steps on the design in front, for the drawing that asked (ADR-298, fusion_door.py).
+Open from vault in the editor opens the Fusion model here too (ADR-303, vault_open.py). A click with no model open, or on one
+opened view only, starts the editor on that window instead of making a drawing.
 """
 # Compatible with Fusion 360 v2703+
 import getpass
@@ -55,6 +57,7 @@ _strip = None            # vault_strip.Strip: the "Work in sparkCAD" strip on th
 _sign_in_only = False    # the next sign-in window only signs in, no drawing
 _settings_watch = None   # the required Fusion preferences, checked on every connection (ADR-211)
 _door = None             # fusion_door.Door: where a drawing editor asks for a Rebuild (ADR-298)
+_opening = False         # a model from the vault is being opened (ADR-303)
 _rebuilding = None       # the _Side of the Rebuild that is running
 _drawn = {}              # {read folder: its document}: how a design that was never saved is known again
 _declined = {}           # {design: what the engineer answered "not now" to}: a Rebuild does not ask it again
@@ -284,8 +287,9 @@ def begin(note='', info=''):
         _rebuilding = None
         _door.tell('failed', 'SR Drawing was clicked in Fusion meanwhile. Click Rebuild again.')
     design = _front_design()
-    if design is None:
-        _message('Open a design first.')
+    seen = _lock.seen(design.parentDocument) if design is not None and _lock else None
+    if design is None or seen:      # nothing of the engineer's own to draw: the vault has the drawings (ADR-303)
+        _from_vault(seen[0] if seen else '')
         return None
     from lifecycle_fusion import has_bodies
     from srdp_lifecycle.lost_parts import lost_message, lost_parts
@@ -302,6 +306,15 @@ def begin(note='', info=''):
     return _start(_Side(design, note, info))
 
 
+def _from_vault(number):
+    """Start the editor on its Open from vault window."""
+    from sheet_job import first_use, spawn_from_vault
+    first = first_use()
+    spawn_from_vault(number)
+    if first:
+        _message(first)
+
+
 def _start(side):
     from drawing_job import fresh_state
     work = tempfile.mkdtemp(prefix='sr-drawing-')
@@ -316,6 +329,8 @@ def _is_drawn(doc, what):
     that file only, so a Save As copy never counts; one never saved is known by its open document; a drawing opened from
     sparkCAD by its part number."""
     from fusion_read import _design_id
+    if _lock is not None and _lock.seen(doc):       # view only: it is not the model a drawing for the vault follows (ADR-303)
+        return False
     if (what.get('design_id') or '').startswith('urn:'):       # a path while the first save is still being sent
         return _design_id(doc) == what['design_id']
     known = _drawn.get(what.get('folder') or '')
@@ -348,10 +363,16 @@ def _find_drawn(what):
 def _asked(what, body):
     """A drawing editor's request, in Fusion's main thread: (answer, what to run after it)."""
     import model_stamp
+    if what == 'open_model':
+        return _asked_model(body)
     design, in_front = _find_drawn(body)
     name = body.get('file') or 'the design of this drawing'
     if what == 'stamp':
         return {'stamp': model_stamp.stamp(design) if design is not None else ''}, None
+    if _opening:
+        return {'problem': 'Fusion is opening a model from the vault. Click Rebuild when it is done.'}, None
+    if design is None and _lock is not None and _lock.looked_at(body.get('number') or ''):
+        return {'problem': '%s is open view only in Fusion. Check it out, open it from the vault again, then click Rebuild.' % name}, None
     if design is None:
         return {'problem': '%s is not open in Fusion. Open it there, then click Rebuild.' % name}, None
     if not in_front:
@@ -366,6 +387,31 @@ def _asked(what, body):
         return {'problem': 'The design in Fusion has no bodies now, so there is nothing to draw.'}, None
     _door.begin(body.get('id'), 'reading the model')
     return {'started': True}, lambda: _rebuild(design, body)
+
+
+def _asked_model(body):
+    """Open from vault wants the model too (ADR-303)."""
+    if _opening or _pending is not None or _rebuilding is not None:
+        return {'problem': 'The model was not opened: SR Drawing is busy in Fusion. Try again when it is done.'}, None
+    if _app_ui()[1].activeCommand not in ('', 'SelectCommand'):     # never end what the engineer is in the middle of
+        return {'problem': 'The model was not opened: a command is open in Fusion. Finish or cancel it there, then try again.'}, None
+    _door.begin(body.get('id'), 'opening the model')
+    return {'started': True}, lambda: _open_model(body)
+
+
+def _open_model(body):
+    global _opening
+    import vault_open
+    _opening = True
+    try:
+        _door.tell('done', vault_open.open_model(adsk.core.Application.get(), _lock, body))
+    except ValueError as e:
+        _door.tell('failed', str(e))
+    except Exception as e:
+        adsk.core.Application.get().log('SR Drawing, Open from vault:\n' + traceback.format_exc())
+        _door.tell('failed', 'Fusion could not open the model (%s).' % (str(e).strip().splitlines() or [type(e).__name__])[0])
+    finally:
+        _opening = False
 
 
 def _rebuild(design, body):

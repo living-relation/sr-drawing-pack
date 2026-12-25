@@ -136,7 +136,8 @@ def test_a_design_never_saved_is_known_by_its_window_also_after_its_first_save(s
 def test_a_drawing_from_sparkcad_is_known_by_its_part_number(sr):
     module, app = sr
     app.front(Doc('PRT-1 Plate v3', 'urn:plate')).design.number = 'PRT-1'
-    module._lock = types.SimpleNamespace(is_item=lambda design, number: design.number == number)
+    module._lock = types.SimpleNamespace(is_item=lambda design, number: design.number == number, seen=lambda doc: None,
+                                         looked_at=lambda number: False)
     ask = dict(ASK, design_id='')
     assert module._asked('rebuild', ask)[0] == {'started': True}
     assert 'not open' in module._asked('rebuild', dict(ask, number='PRT-9'))[0]['problem']
