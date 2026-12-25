@@ -35,7 +35,7 @@ CLOUD_WAIT_S = 45.0         # how long Fusion's cloud may take to know a new fil
 FILE_NAME_WAIT_S = 5.0      # how long Fusion may take to show a renamed file
 
 NOT_SAVED = 'This design is not saved in Fusion yet, so it got no part number and the drawing is a DRAFT. Save the design, ' \
-            'then click SR Drawing again.'
+            'then click Rebuild.'
 
 
 def progress(state):
@@ -59,6 +59,14 @@ def progress(state):
         return 'SR Drawing: writing the part numbers, %d to go' % len(state['numbers'])
     return {'number': 'SR Drawing: checking the names', 'list': 'SR Drawing: reading the model',
             'capture': 'SR Drawing: saving the model for the drawing'}.get(phase, '')
+
+
+def keep_stamp(work, stamp, moved):
+    """Note in the finished read what the design looked like (model_stamp, ADR-298). moved: it was changed while it was read,
+    so the read may mix two models: Save to vault waits for a Rebuild."""
+    data = flow.load_work(work)
+    data.pop('folder', None)
+    flow.write_work(work, dict(data, model_stamp=stamp, model_moved=bool(moved)))
 
 
 def sheet_ready(state):

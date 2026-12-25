@@ -296,7 +296,7 @@ def _radius_notes(st, el=None, props=None):
         r = ps[0][1]
         key = ('radius', (r, float(inside)), (('size', 'Radius', False),))
         own = ownsize.find(el, *key[:2])
-        text = '%s%s %s' % ('%dX ' % len(ps) if len(ps) > 1 else '', ownsize.sized(own, 'size', r, st['units'], props, 'R'), 'INSIDE' if inside else 'OUTSIDE')
+        text = '%s%s %s' % ('%dX ' % len(ps) if len(ps) > 1 else '', ownsize.sized(own, 'size', r, st['units'], props, 'R', kind='rad'), 'INSIDE' if inside else 'OUTSIDE')
         out.append((ownsize.worded(own, text), [p for p, _r in ps], key))
     return out
 
@@ -522,7 +522,7 @@ def bend_rows(st, el=None, props=None, keys=None):
         r = SM.bend_radius(st, b)
         ded = G.bend_deduction(b['angle'], r, t, k)
         mine = own(3, 'bend_radius', 'Inside radius')
-        cells += [ownsize.worded(mine, ownsize.sized(mine, 'size', r, bent(u), props, 'R')), ('%.2f' % k).lstrip('0')]
+        cells += [ownsize.worded(mine, ownsize.sized(mine, 'size', r, bent(u), props, 'R', kind='rad')), ('%.2f' % k).lstrip('0')]
         for col, kind, name, v in ((5, 'allowance', 'Bend allowance', G.bend_allowance(b['angle'], r, t, k)), (6, 'deduction', 'Bend deduction', ded)):
             mine = own(col, kind, name) if v is not None else {}
             cells.append('-' if v is None else ownsize.worded(mine, ownsize.sized(mine, 'size', v, tight(u), props)))

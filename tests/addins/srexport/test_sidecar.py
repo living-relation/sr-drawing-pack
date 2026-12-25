@@ -413,5 +413,28 @@ def test_a_typed_size_says_which_hole_or_distance_it_is(monkeypatch, tmp_path):
     places = [(r['size_mm'], r['decimals'], {k: r[k] for k in ('at', 'axis', 'from', 'to') if k in r}) for r in ops.typed_sizes(design, [part])]
     assert places == [
         (2.15, 3, {'at': [20.1, 20, 0], 'axis': [0, 0, 1]}), (20.1, 2, {'from': [0, 0, 0], 'to': [20.1, 0, 0]}),
-        (5.0, 2, {'at': [80, 30, 8], 'axis': [0, 0, -1]}), (5.0, 2, {'at': [90, 30, 8], 'axis': [0, 0, -1]}), (8.0, 1, {}),
+        (5.0, 2, {'at': [80, 30, 8], 'axis': [0, 0, -1]}), (5.0, 2, {'at': [90, 30, 8], 'axis': [0, 0, -1]}),
+        (8.0, 1, {'at': [80, 30, 8], 'axis': [0, 0, -1]}), (8.0, 1, {'at': [90, 30, 8], 'axis': [0, 0, -1]}),
         (12.0, 3, {'from': [50, 30, 0], 'to': [50, 30, 12]})]
+
+
+def test_a_round_cut_says_which_hole_it_is_and_an_untyped_size_is_listed_for_sr_drawing_only(monkeypatch):
+    """A cut from a sketch has no start face, so the corners of its side say how far it goes."""
+    ops = _install_fake_adsk(monkeypatch)
+    pt = lambda x, y, z: Obj(x=x, y=y, z=z)  # noqa: E731
+    part = _fake_design().rootComponent
+    side = Obj(geometry=Obj(objectType='adsk::core::Cylinder', origin=pt(7, 2, 0), axis=pt(0, 0, 1)),
+               vertices=Coll([Obj(geometry=pt(7.25, 2, 2)), Obj(geometry=pt(7.25, 2, 1))]))
+    cut = Obj(objectType='adsk::fusion::ExtrudeFeature', startFaces=Coll([]), sideFaces=Coll([side]),
+              endFaces=Coll([Obj(geometry=Obj(origin=pt(7, 2, 1), normal=pt(0, 0, 1)))]))
+    hole = Obj(objectType='adsk::fusion::HoleFeature', sideFaces=Coll([side]))
+
+    def param(name, text, role, made_by):
+        return Obj(name=name, expression=text, value=1.0, unit='in', role=role, createdBy=made_by)
+    part.sketches, part.allOccurrences = Coll([]), Coll([])
+    part.modelParameters = Coll([param('d1', '10.00 mm', 'AlongDistance', cut), param('d2', '0.3937007874 in', 'HoleDepth', hole)])
+    design = Obj(rootComponent=part, userParameters=Coll([]), unitsManager=Obj(defaultLengthUnits='in'))
+    typed, bare = ops.typed_sizes(design, [part], untyped=True)
+    assert (typed['decimals'], typed['from'], typed['to'], typed['at']) == (2, [70, 20, 10], [70, 20, 20], [70, 20, 0])
+    assert (bare['kind'], bare['size_mm'], bare['decimals'], bare['at']) == ('depth', 10.0, None, [70, 20, 0])
+    assert ops.typed_sizes(design, [part]) == [typed]
