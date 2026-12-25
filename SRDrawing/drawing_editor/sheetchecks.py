@@ -176,11 +176,12 @@ def drafting(doc, skip=(), slopes=None):
     """Drafting practice (`sheet2d.draftcheck`), one line each: sizes on a 3D view on every drawing, the rest on a part's. A check that
     breaks says so, so no line always means looked at and fine. slopes: the model's, once they are read."""
     from sheet2d.draftcheck import angles_not_true, on_3d_views, problems
+    from sheet2d.formedpart import repeats
 
     def name(sheet, el):
         return _name(doc, sheet, el) or 'A label'
     try:
-        found = on_3d_views(doc, name) + angles_not_true(doc, name, slopes) + problems(doc, name, skip)
+        found = on_3d_views(doc, name) + repeats(doc, name) + angles_not_true(doc, name, slopes) + problems(doc, name, skip)
     except Exception as exc:        # a line that says so, never an editor that does not open
         return [{'text': 'The drafting check did not run on this drawing (%s); report it' % (exc or type(exc).__name__),
                  'sheet': doc.sheets[0].get('id'), 'id': None, 'kind': 'view'}]

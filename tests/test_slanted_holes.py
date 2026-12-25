@@ -157,9 +157,8 @@ def test_a_countersink_in_a_curved_face_is_not_square(tmp_path):
     assert [h['skew'] for h in model_features(step)['holes'] if h['axis'] is None] == [True]
 
 
-def test_plain_holes_in_a_slanted_flange_stay_on_the_flat_pattern(tmp_path):
-    """A flange at 30 degrees: its plain hole is round on the flat pattern sheet and sized there, not again on its oval
-    (handbuilt-cad rules 21c, 81); its countersunk one keeps its callout."""
+def test_holes_in_a_flange_that_cannot_be_laid_flat_keep_their_callouts(tmp_path):
+    """A flange at 30 degrees that meets its base in a sharp corner has no flat pattern sheet, so the formed views give its holes (ADR-304)."""
     import generate_sheet
     from sheet_metal_sample import facts
     clear_view_geometry()
@@ -170,14 +169,7 @@ def test_plain_holes_in_a_slanted_flange_stay_on_the_flat_pattern(tmp_path):
     step = str(tmp_path / 'flange.step')
     tp.write_step(step, [(part, 'flange')])
     bare, _r = build_step_sheet(step, 'FLANGE', key='flange', mode='exact', small_pct=0)
-    sunk, plain = '⌀6.0 THRU / ⌵ ⌀10.0 X 90°', '⌀5.0 THRU'
-    assert sorted(t for _v, t in _callouts(generate_sheet.place_part_dimensions(bare, step))) == sorted([sunk, plain])
-    doc = generate_sheet.place_part_dimensions(bare, step, flat=True)
-    doc = generate_sheet.place_sheet_metal(doc, facts(), None)
-    assert any(s['id'] == 'flat' for s in doc['sheets'])
-    assert [t for _v, t in _callouts(doc)] == [sunk] and not _slanted(doc)
-    again = execute(doc, 'part_dimensions', {'step': step})['document']         # a changed model
-    assert [t for _v, t in _callouts(again)] == [sunk] and not _slanted(again)
-    for s in doc['sheets']:
-        s['elements'] = [e for e in s['elements'] if e['type'] != 'hole']
-    assert _slanted(doc) == ['1 hole has no callout, because no view looks straight into it: add a note with the size']
+    doc = generate_sheet.place_sheet_metal(bare, dict(facts(), flat=None), step)
+    doc = generate_sheet.place_part_dimensions(doc, step)
+    assert not any(s['id'] == 'flat' for s in doc['sheets'])
+    assert sorted(t for _v, t in _callouts(doc)) == sorted(['⌀6.0 THRU / ⌵ ⌀10.0 X 90°', '⌀5.0 THRU'])
