@@ -1,9 +1,8 @@
 """Which face of the sheet a flat pattern shows, against another one of the same part (ADR-270).
 
-The side a press-in part goes in is NEAR or FAR as the flat pattern sheet shows it. Fusion may look at the other face than
-the blank worked out from the bent model does, so the word has to turn over with the sheet, or the part ends up on the
-wrong face. Seen from the other face an outline is mirrored and each bend goes the other way; the same face can only be
-turned round on the paper.
+The bend directions are read from the side the flat pattern sheet shows. Fusion may look at the other face than the blank
+worked out from the bent model does. Seen from the other face an outline is mirrored and each bend goes the other way; the
+same face can only be turned round on the paper.
 
 Plain Python; model millimetres.
 """
@@ -111,20 +110,10 @@ def hole_calls(st, taps):
 
 
 def shown(facts, own):
-    """What the sheet shows now, kept beside the picked parts: {'flat', 'face'}. face: 1 when it is the face the blank from the
+    """What the sheet shows now: {'flat', 'face'}. face: 1 when it is the face the blank from the
     bent model shows (the one that looks up), -1 the other, None when nobody can tell. None with no flat pattern."""
     flat, mine = facts.get('flat'), (own or {}).get('flat')
     if not flat:
         return {'flat': mine, 'face': 1} if mine else None
     same, over = compare(flat, mine) if mine else (False, False)
     return {'flat': flat, 'face': None if same == over else 1 if same else -1}
-
-
-def turned(was, now):
-    """True when the sheet shows the other face than it did, False for the same one, None when it cannot be told."""
-    same, over = compare(was['flat'], now['flat'])
-    if same or over:
-        return not same
-    if was['face'] and now['face']:         # the part itself changed: each against its own bent model
-        return was['face'] != now['face']
-    return None

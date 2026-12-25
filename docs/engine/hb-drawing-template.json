@@ -8,7 +8,6 @@
     "Rule 80 (ADR-304): the end of an angled flange gets its place along both axes; handbuilt-cad's engine takes one of the two",
     "Rule 81 (ADR-304): a hole nobody can find for sure on Fusion's own flat pattern keeps its callout on the formed views, and the flat callout says SEE SHEET 1",
     "Rules 43 and 57 (ADR-289): anything but 2 to 4 letters in DRAWN BY or APPROVED BY is refused when typed, also initials with a date after them, which handbuilt-cad trims with a warning",
-    "DATE in the title block (ADR-306): the approval date, blank until the vault stamps it, never the day it was drawn",
     "Rule 13a (ADR-289): an overlap stops Save to vault, not the drawing; opening, editing and a draft print stay allowed",
     "Rule 109 (ADR-263, ADR-234): Checks has no switch to accept one drafting line or one other fastener finish as it is; the lines never stop a save",
     "Rule 63 (ADR-263): a note about a floor is not tested, because a drawing file keeps the lines of a view and not the depth of its faces",

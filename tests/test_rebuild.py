@@ -1,0 +1,409 @@
+"""ADR-298: Rebuild in the drawing editor reads the design that is open in Fusion again and brings the properties, the BOM
+and the views onto the open drawing in one undo step. Never another design, and never by itself."""
+import json
+import os
+import threading
+import time
+import urllib.error
+import urllib.request
+
+import pytest
+
+import fusion_door
+import model_stamp
+import test_drawing_job as tdj
+from drawing_editor import fusion_link
+from drawing_editor.fusion_link import Closed
+from srdp_lifecycle import flow
+from test_existing_drawing import Side, _click, _editor, _hole_x, _note, _texts
+
+
+class Fusion(object):
+    """The add-in in Fusion, as the editor hears it: one design in front that the test changes."""
+
+    def __init__(self, tmp, **model):
+        self.tmp, self.model, self.reads, self.asked = tmp, model, 0, []
+        self.stamp, self.moved, self.saved, self.refuse, self.gone = 's1', False, '', None, False
+        self.stands = {}
+
+    def __call__(self, what, body, timeout=None):
+        self.asked.append((what, body))
+        if self.gone:
+            raise Closed()
+        if what == 'stamp':
+            return {'stamp': self.stamp}
+        if what == 'saved':
+            return {'stamp': self.saved}
+        if what == 'status':
+            return self.stands.get(body['id']) or {}
+        if self.refuse:
+            return self.refuse
+        import drawing_job
+        self.reads += 1
+        work = str(self.tmp / ('rebuild%d' % self.reads))
+        tdj._run(work, Side(self.tmp, **self.model))
+        drawing_job.keep_stamp(work, self.stamp, self.moved)
+        self.stands[body['id']] = {'state': 'done', 'text': '', 'folder': work}
+        return {'started': True}
+
+
+def _open(tmp_path, **model):
+    """A drawing open in the editor, and its Fusion."""
+    import drawing_job
+    first, work = _click(tmp_path, 'one', **model)
+    drawing_job.keep_stamp(work, 's1', False)
+    ses = _editor(first, work)
+    fusion = Fusion(tmp_path, **model)
+    ses.rebuild.ask, ses.rebuild.sleep = fusion, lambda _s: None
+    return ses, fusion
+
+
+def _change(fusion, stamp, **model):
+    fusion.model.update(model)
+    fusion.model['stamp'] = fusion.stamp = stamp
+
+
+# ---- the drawing follows the model ----
+def test_model_and_drawing_are_edited_side_by_side(tmp_path):
+    ses, fusion = _open(tmp_path)
+    _note(ses, 'FIRST NOTE')
+    _change(fusion, 's2', hole_x=60)
+    said = ses.command('rebuild')
+    assert 'problem' not in said and _hole_x(ses) == 60.0 and 'FIRST NOTE' in _texts(ses.doc)
+    assert not ses.scene()['model_changed']
+
+    _note(ses, 'SECOND NOTE')
+    _change(fusion, 's3', hole_x=45, name='Plate two')
+    ses.command('rebuild')
+    assert _hole_x(ses) == 45.0 and ses.doc['properties']['title'].upper() == 'PLATE TWO'
+    assert 'FIRST NOTE' in _texts(ses.doc) and 'SECOND NOTE' in _texts(ses.doc)
+
+
+def test_views_stay_where_they_are_and_keep_their_scale(tmp_path):
+    ses, fusion = _open(tmp_path)
+
+    def places():
+        return {e['id']: (e['x'], e['y'], e.get('scale'), s.get('scale')) for s in ses.doc['sheets'] for e in s['elements'] if e.get('geom')}
+    top = next(e for e in ses.doc['sheets'][0]['elements'] if e.get('label') == 'TOP')
+    ses.command('move_items', {'ids': [top['id']], 'dx': 6, 'dy': -4})
+    before = places()
+    _change(fusion, 's2', hole_x=60)
+    ses.command('rebuild')
+    assert places() == before
+
+
+def test_a_rebuild_is_one_step_to_undo_and_undo_says_the_drawing_is_behind(tmp_path):
+    ses, fusion = _open(tmp_path)
+    _note(ses)
+    steps, title = len(ses.undo_stack), ses.doc['properties']['title']
+    _change(fusion, 's2', hole_x=60, name='Plate two')
+    ses.command('rebuild')
+    assert len(ses.undo_stack) == steps + 1 == len(ses.geom_undo) == len(ses.from_undo)
+    ses.command('undo')
+    assert _hole_x(ses) == 30.0 and ses.doc['properties']['title'] == title and 'KEEP ME' in _texts(ses.doc)
+    assert ses.scene()['model_changed']
+    with pytest.raises(ValueError, match='Rebuild'):
+        ses.command('save_to_vault', {})
+    ses.command('redo')
+    assert _hole_x(ses) == 60.0 and ses.doc['properties']['title'] != title and not ses.scene()['model_changed']
+    ses.command('undo')
+    ses.command('undo')
+    assert 'KEEP ME' not in _texts(ses.doc)
+
+
+def test_undo_of_a_change_in_the_properties_only_is_behind_too_and_rebuild_brings_it_back(tmp_path):
+    ses, fusion = _open(tmp_path)
+    _change(fusion, 's2', name='Plate two')
+    ses.command('rebuild')
+    new = ses.doc['properties']['title']
+    ses.command('undo')
+    assert ses.doc['properties']['title'] != new and ses.scene()['model_changed']
+    fusion.gone = True                          # also without Fusion: the last read is still there
+    assert 'Fusion is not open' in ses.command('rebuild')['problem']
+    assert ses.doc['properties']['title'] == new and not ses.scene()['model_changed']
+
+
+def test_nothing_changed_makes_no_step_to_undo(tmp_path):
+    ses, fusion = _open(tmp_path)
+    _note(ses)
+    before, steps = json.dumps(ses.doc, sort_keys=True), len(ses.undo_stack)
+    assert ses.command('rebuild') == {'said': 'Nothing changed in the model.'}
+    assert json.dumps(ses.doc, sort_keys=True) == before and len(ses.undo_stack) == steps
+    ses.command('undo')                         # a step from before that Rebuild is no older than the model
+    assert not ses.scene()['model_changed']
+
+
+def test_a_hole_that_moved_far_is_the_engineers_to_say_and_stops_the_save(tmp_path):
+    ses, fusion = _open(tmp_path)
+    _change(fusion, 's2', hole_x=80)            # filled here and drilled there, or moved: the model does not say
+    ses.command('rebuild')
+    assert any('lost its model geometry' in t for t in ses.model_checks())
+    with pytest.raises(ValueError, match='lost its model geometry'):
+        ses.command('save_to_vault', {})
+
+
+def test_what_the_engineer_typed_stays(tmp_path):
+    ses, fusion = _open(tmp_path)
+    ses.doc['properties']['title'] = 'MY OWN TITLE'
+    _change(fusion, 's2', hole_x=60, name='Plate two')
+    ses.command('rebuild')
+    assert ses.doc['properties']['title'] == 'MY OWN TITLE' and _hole_x(ses) == 60.0
+
+
+def test_a_drawing_never_saved_can_be_rebuilt(tmp_path):
+    ses, fusion = _open(tmp_path, design='')
+    _change(fusion, 's2', hole_x=60)
+    assert 'problem' not in ses.command('rebuild') and _hole_x(ses) == 60.0
+
+
+# ---- when it cannot ----
+def test_a_closed_fusion_and_another_design_are_said_plainly_and_nothing_changes(tmp_path):
+    ses, fusion = _open(tmp_path)
+    before = json.dumps(ses.doc, sort_keys=True)
+    fusion.gone = True
+    said = ses.command('rebuild')['problem']
+    assert 'Fusion is not open' in said and ses.doc['properties']['source'] in said
+    fusion.gone, fusion.refuse = False, {'problem': 'Another design is in front in Fusion.'}
+    assert ses.command('rebuild') == {'problem': 'Another design is in front in Fusion.'}
+    fusion.refuse = {'busy': True}
+    assert ses.command('rebuild') == {'problem': fusion_link.BUSY}
+    assert json.dumps(ses.doc, sort_keys=True) == before and not ses.undo_stack and not ses.rebuild.now
+
+
+def test_the_request_says_which_design_and_which_drawing(tmp_path):
+    ses, fusion = _open(tmp_path)
+    ses.command('rebuild')
+    what, body = fusion.asked[0]
+    assert what == 'rebuild' and body['design_id'] == 'urn:plate' and body['number'] == 'PRT-0001'
+    assert body['drawing'] == ses.path and os.path.isfile(os.path.join(body['folder'], 'occurrences.json'))
+
+
+def test_a_read_that_fails_or_a_fusion_that_goes_away_ends_the_wait(tmp_path):
+    ses, fusion = _open(tmp_path)
+
+    def failed(what, body, timeout=None):
+        return {'started': True} if what == 'rebuild' else {'state': 'failed', 'text': 'No.'}
+    ses.rebuild.ask = failed
+    assert ses.command('rebuild') == {'problem': 'No.'}
+
+    def silent(what, body, timeout=None):
+        if what == 'rebuild':
+            return {'started': True}
+        raise Closed()
+    ses.rebuild.ask = silent
+    assert 'Fusion is not open' in ses.command('rebuild')['problem']
+
+
+def test_another_drawing_opened_meanwhile_is_left_alone(tmp_path):
+    ses, fusion = _open(tmp_path)
+    _change(fusion, 's2', hole_x=60)
+    real = fusion.__call__
+
+    def ask(what, body, timeout=None):
+        if what == 'status':
+            ses.path = str(tmp_path / 'other.srdrawing')
+        return real(what, body)
+    ses.rebuild.ask = ask
+    before = json.dumps(ses.doc, sort_keys=True)
+    assert 'Another drawing' in ses.command('rebuild')['problem']
+    assert json.dumps(ses.doc, sort_keys=True) == before
+
+
+def test_only_one_rebuild_at_a_time(tmp_path):
+    ses, _fusion = _open(tmp_path)
+    ses.rebuild.now = 'reading'
+    with pytest.raises(ValueError, match='running'):
+        ses.command('rebuild')
+
+
+# ---- model and drawing match in the vault ----
+def test_save_to_vault_asks_fusion_whether_the_model_changed_since(tmp_path):
+    ses, fusion = _open(tmp_path)
+    fusion.stamp = 's2'                         # changed in Fusion, not saved there
+    with pytest.raises(ValueError, match='the model in Fusion changed'):
+        ses.command('save_to_vault', {})
+    ses.command('rebuild')
+    assert not ses.rebuild.changed_since()
+    fusion.gone = True                          # nobody to ask: the drawing and the model of its read are one pair
+    fusion.stamp = 's3'
+    assert not ses.rebuild.changed_since()
+
+
+def test_a_save_in_fusion_still_counts_after_the_design_or_fusion_was_closed(tmp_path):
+    ses, fusion = _open(tmp_path)
+    fusion.stamp, fusion.saved = '', 's2'       # changed, saved and closed there
+    with pytest.raises(ValueError, match='the model in Fusion changed'):
+        ses.command('save_to_vault', {})
+    fusion.gone = True
+    with pytest.raises(ValueError, match='changed'):
+        ses.command('save_to_vault', {})
+
+
+def test_no_save_to_vault_while_nobody_can_say_that_the_model_matches(tmp_path):
+    ses, fusion = _open(tmp_path)
+    ses.rebuild.ask = lambda what, body, timeout=None: {'busy': True}
+    with pytest.raises(ValueError, match='Fusion is busy'):
+        ses.command('save_to_vault', {})
+    ses.rebuild.ask, ses.rebuild.now = fusion, 'reading the model'
+    with pytest.raises(ValueError, match='still running'):
+        ses.command('save_to_vault', {})
+    ses.rebuild.now = ''
+    ses.source = {}                             # no record of the model the views came from
+    with pytest.raises(ValueError, match='which model'):
+        ses.command('save_to_vault', {})
+    ses.command('rebuild')
+    assert not ses.model_unknown()
+
+
+def test_nothing_of_the_drawing_goes_into_the_model(tmp_path):
+    """Daniel 2026-12-24: the drawing is made from the model, never the other way around."""
+    ses, fusion = _open(tmp_path)
+    ses.doc['properties'].update(title='MY OWN TITLE', material='GOLD')
+    ses.command('rebuild')
+    assert all(set(body) <= {'id', 'design_id', 'number', 'file', 'folder', 'drawing'} for _what, body in fusion.asked)
+    assert 'GOLD' not in _texts([body for _what, body in fusion.asked]) and 'OWN' not in _texts([b for _w, b in fusion.asked])
+
+
+def test_a_model_changed_while_it_was_read_needs_another_rebuild(tmp_path):
+    ses, fusion = _open(tmp_path)
+    fusion.moved = True
+    _change(fusion, 's2', hole_x=60)
+    ses.command('rebuild')
+    assert ses.scene()['model_changed'] and ses.rebuild.changed_since()
+    fusion.moved = False
+    ses.command('rebuild')
+    assert not ses.scene()['model_changed'] and not ses.rebuild.changed_since()
+
+
+def test_a_save_in_fusion_is_noticed_and_nothing_is_rebuilt(tmp_path, monkeypatch):
+    ses, fusion = _open(tmp_path)
+    monkeypatch.setattr(fusion_link, 'WATCH_S', 0.02)
+    told = threading.Event()
+    ses.rebuild.watch(told.set)
+    try:
+        fusion.saved = 's1'                     # saved as it was read
+        assert not told.wait(0.3) and not ses.scene()['model_changed']
+        fusion.saved = 's2'
+        assert told.wait(5) and ses.scene()['model_changed'] and _hole_x(ses) == 30.0 and fusion.reads == 0
+    finally:
+        ses.rebuild.stop()
+
+
+def test_a_rebuild_after_a_change_that_is_not_saved_yet_is_not_behind_the_last_save(tmp_path):
+    ses, fusion = _open(tmp_path)
+    ses.rebuild.saved = 's2'                    # saved there, then changed again
+    _change(fusion, 's3', hole_x=60)
+    ses.command('rebuild')
+    assert not ses.scene()['model_changed']
+
+
+# ---- the way into Fusion ----
+def _door(tmp_path, main, wait_s=2.0):
+    """A door whose main thread is one worker thread, as Fusion's custom event would run it."""
+    door = fusion_door.Door(main, lambda: threading.Thread(target=door.work, daemon=True).start(), str(tmp_path), wait_s)
+    door.open()
+    return door
+
+
+def test_a_request_goes_to_fusions_main_thread_and_comes_back(tmp_path):
+    ran = []
+    door = _door(tmp_path, lambda what, body: ({'got': what, 'number': body['number']}, lambda: ran.append(what)))
+    try:
+        assert fusion_link.ask('stamp', {'number': 'PRT-1'}, folder=str(tmp_path)) == {'got': 'stamp', 'number': 'PRT-1'}
+        deadline = time.time() + 5
+        while not ran and time.time() < deadline:
+            time.sleep(0.01)
+        assert ran == ['stamp']
+        door.begin('r1', 'reading the model')
+        door.tell('done', folder='x')
+        door.begin('r2', 'reading the model')
+        assert fusion_link.ask('status', {'id': 'r1'}, folder=str(tmp_path))['folder'] == 'x'      # each its own
+        assert fusion_link.ask('status', {'id': 'r2'}, folder=str(tmp_path))['state'] == 'reading'
+        assert fusion_link.ask('status', {'id': 'r3'}, folder=str(tmp_path)) == {}
+        door.saved(['urn:a', ''], 's9')
+        assert fusion_link.ask('saved', {'design_id': 'urn:a'}, folder=str(tmp_path)) == {'stamp': 's9'}
+        assert fusion_link.ask('saved', {'design_id': '', 'folder': ''}, folder=str(tmp_path)) == {'stamp': ''}
+    finally:
+        door.close()
+    with pytest.raises(Closed):                 # Fusion took its address away
+        fusion_link.ask('stamp', {}, folder=str(tmp_path))
+
+
+def test_a_request_fusion_did_not_take_never_runs_later(tmp_path):
+    ran = []
+    door = fusion_door.Door(lambda what, body: (ran.append(what) or {}, None), lambda: None, str(tmp_path), 0.05)
+    assert door.ask('rebuild', {}) == {'busy': True}
+    door.work()
+    assert ran == []
+
+
+def test_an_error_in_fusion_is_an_answer(tmp_path):
+    def main(what, body):
+        raise RuntimeError('3 : object is invalid')
+    door = _door(tmp_path, main)
+    try:
+        assert 'object is invalid' in fusion_link.ask('rebuild', {}, folder=str(tmp_path))['problem']
+    finally:
+        door.close()
+
+
+def test_only_an_editor_of_this_user_is_answered(tmp_path):
+    door = _door(tmp_path, lambda what, body: ({}, None))
+    try:
+        url = 'http://127.0.0.1:%d/rebuild' % door.httpd.server_address[1]
+        for body in (b'{}', b'{"token": "guess"}'):
+            with pytest.raises(urllib.error.HTTPError) as e:
+                urllib.request.urlopen(urllib.request.Request(url, body))
+            assert e.value.code == 403
+    finally:
+        door.close()
+
+
+def test_a_second_fusion_keeps_its_address_when_the_first_closes(tmp_path):
+    one, two = _door(tmp_path, lambda w, b: ({'who': 1}, None)), _door(tmp_path, lambda w, b: ({'who': 2}, None))
+    one.close()
+    try:
+        assert fusion_link.ask('stamp', {}, folder=str(tmp_path)) == {'who': 2}
+    finally:
+        two.close()
+
+
+# ---- what the design looked like ----
+class _Thing(object):
+    def __init__(self, **kw):
+        self.__dict__.update(kw)
+
+
+def _design(parts, hidden=()):
+    return _Thing(allComponents=[_Thing(id=k, revisionId=v) for k, v in parts.items()],
+                  rootComponent=_Thing(allOccurrences=[_Thing(isLightBulbOn=k not in hidden) for k in parts]))
+
+
+def test_the_stamp_follows_every_part_and_what_is_hidden():
+    one = model_stamp.stamp(_design({'a': 'r1', 'b': 'r1'}))
+    assert one == model_stamp.stamp(_design({'a': 'r1', 'b': 'r1'}))
+    others = [_design({'a': 'r1', 'b': 'r2'}), _design({'a': 'r1'}), _design({'a': 'r1', 'b': 'r1'}, hidden='b')]
+    assert len({model_stamp.stamp(d) for d in others} | {one}) == 4
+    assert model_stamp.stamp(object()) == ''
+
+
+@pytest.mark.parametrize('phase', ['rename', 'number', 'split', 'solids'])
+def test_what_sr_drawing_writes_itself_is_no_change_of_the_engineer(phase):
+    now = ['r1']
+    steady = model_stamp.Steady(lambda: now[0])
+    steady.before('prepare')
+    steady.before(phase)
+    now[0] = 'r2'
+    steady.after(phase)
+    steady.before('step')
+    assert steady.end() == ('r2', False)
+    now[0] = 'r3'                               # the engineer
+    assert steady.end() == ('r3', True)
+
+
+def test_the_read_keeps_its_stamp(tmp_path):
+    import drawing_job
+    _first, work = _click(tmp_path, 'one')
+    drawing_job.keep_stamp(work, 'abc', True)
+    data = flow.load_work(work)
+    assert data['model_stamp'] == 'abc' and data['model_moved'] and data['step']

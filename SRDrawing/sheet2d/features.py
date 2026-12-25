@@ -27,7 +27,7 @@ SAME = 0.01         # model mm: two steps this alike print the same
 
 def num(value_mm, units, decimals=None, kind=None, where=None):
     """A length printed in the drawing's units with the decimals the model gives it (ADR-295), else the drawing's places, zeros kept
-    (units.shown_units, ADR-281). kind 'dia': a diameter. where: which feature it is (`units.at_hole`). A plain 'in' prints 3; a plain 'mm' at most `decimals` (2) with
+    (units.shown_units, ADR-281). kind: 'dia', 'depth', 'rad' or 'cham', None for a distance. where: which feature it is (`units.at_hole`). A plain 'in' prints 3; a plain 'mm' at most `decimals` (2) with
     trailing zeros dropped but never fewer than one (50.0; ADR-158)."""
     v, own = from_mm(value_mm, units), model_decimals(value_mm, units, kind, decimals, where)
     if units_of(units) == 'in':
@@ -65,12 +65,12 @@ def hole_note(rec, units='mm', count=1, own=None, props=None, parts=None):
 
     def size(part, name, value, prefix='', decimals=None, kind=None):
         seen.append((part, name, False))
-        return sized(own, part, value, units, props, prefix, decimals, kind, at_hole(rec.get('center')) if kind == 'dia' else None)
+        return sized(own, part, value, units, props, prefix, decimals, kind, at_hole(rec.get('center')) if kind in ('dia', 'depth') else None)
 
     def deep(part, name, value, through):
         if rec.get('nodepth') and not through:      # it differs round the rim: no number (ADR-305)
             return ''
-        return 'THRU' if through else '%s %s' % (DEPTH, size(part, name, value or 0.0, decimals=one))
+        return 'THRU' if through else '%s %s' % (DEPTH, size(part, name, value or 0.0, decimals=one, kind='depth'))
     th = rec.get('thread')
     if th:
         seen.append(('thread', 'Thread', False))
@@ -266,8 +266,8 @@ def chamfer(idx, edge, units='mm'):
         return None
     angle = math.degrees(math.atan2(leg2, leg1))
     if abs(angle - 45.0) <= 0.5:
-        return {'leg': leg1, 'angle': 45.0, 'text': 'C%s' % num(leg1, units)}
-    return {'leg': leg1, 'angle': angle, 'text': '%s X %s°' % (num(leg1, units), degrees_text(angle))}
+        return {'leg': leg1, 'angle': 45.0, 'text': 'C%s' % num(leg1, units, kind='cham')}
+    return {'leg': leg1, 'angle': angle, 'text': '%s X %s°' % (num(leg1, units, kind='cham'), degrees_text(angle))}
 
 
 def is_fillet(idx, arc):
@@ -292,5 +292,5 @@ def is_fillet(idx, arc):
 
 def default_tol(doc):
     """handbuilt-cad rule (ADR-006, ADR-121): an assembly drawing's dimensions are reference sizes; a part's are
-    full dimensions under the general tolerance. An assembly is a drawing whose BOM has more than one row."""
-    return ({'kind': 'ref'}, 1) if len(doc.bom) > 1 else (None, None)
+    full dimensions under the general tolerance. An assembly is a drawing whose BOM has more than one row, or a sub-assembly on it."""
+    return ({'kind': 'ref'}, 1) if len(doc.bom) > 1 or any(row.get('sub') for row in doc.bom) else (None, None)
