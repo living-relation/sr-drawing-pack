@@ -304,12 +304,22 @@ def begin(note='', info=''):
         _message(lost)
         return None
     if not has_bodies(design):          # before the vault is asked: an empty design must not use up a part number
+        if _untouched(design):          # the empty Untitled Fusion shows when no model is open
+            _from_vault('')
+            return None
         _message('There is nothing to draw yet: this design has no bodies. Open or model a part, then click SR Drawing '
                  'again.')
         return None
     if _lock:
         _lock.sort_out_copy(design)
     return _start(_Side(design, note, info))
+
+
+def _untouched(design):
+    """True for a design never saved, with nothing made or placed in it (it has no bodies)."""
+    root = design.rootComponent
+    return not design.parentDocument.isSaved and not any(
+        made.count for made in (root.sketches, root.meshBodies, root.allOccurrences))
 
 
 def _from_vault(number):

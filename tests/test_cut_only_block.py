@@ -8,12 +8,12 @@ from sheet2d.model import DrawingDocument, props_with_process, thinnest_mm
 from sheet2d.viewsheet import clear_view_geometry, register_view_geometry
 
 
-@pytest.mark.parametrize('note, cut', [
-    ('PROCESS: PLASMA CUT, A36', 'plasma'), ('PROCESS: LASER CUT', 'laser'), ('water jet', 'waterjet'),
-    ('WATERJET CUT', 'waterjet'), ('PUNCHED', 'punch'), ('PROCESS: LASER CUT, CNC MACHINED', None),
-    ('PROCESS: TUBE LASER CUT', None), ('PROCESS: MJF, PA12, LASER ENGRAVED', None), ('lasered', None), ('', None)])
-def test_the_note_says_how_it_is_cut(note, cut):
-    assert P.cut_process(note) == cut
+@pytest.mark.parametrize('note, plate', [
+    ('PROCESS: PLASMA CUT, A36', True), ('PROCESS: LASER CUT', True), ('water jet', True), ('WATERJET CUT', True),
+    ('PUNCHED', True), ('PROCESS: LASER CUT, CNC MACHINED', True), ('PROCESS: TUBE LASER CUT', False),
+    ('PROCESS: MJF, PA12, LASER ENGRAVED', False), ('lasered', False), ('', False)])
+def test_the_note_says_it_is_cut_from_plate(note, plate):
+    assert P.is_plate_cut(note) is plate
 
 
 def test_printed_words_match_handbuilt_cad():
@@ -48,7 +48,15 @@ def test_a_plasma_cut_plate_prints_the_plasma_values(plate):
         'DIMENSIONS ARE IN INCHES', 'TOLERANCES:', '  .X    ±.3', '  .XX   ±.06', '  .XXX  ±.039', '  ANGLES ±1°', A.ASME_LINE]
     assert '±1.00' in A.block_text(props_with_process(_drawing('mm', 'PROCESS: PLASMA CUT')))
     assert '±.020' in A.block_text(props_with_process(_drawing('in', 'PROCESS: LASER CUT')))     # thick: never tighter
-    assert '±.008' in A.block_text(props_with_process(_drawing('in', 'PROCESS: LASER CUT, CNC MACHINED')))
+    assert '±.008' in A.block_text(props_with_process(_drawing('in', 'PROCESS: TUBE LASER CUT')))      # a tube is no plate
+
+
+@pytest.mark.parametrize('note', ['LASER CUT, CNC MILLED', 'CNC MILLED, LASER CUT', 'LASER CUT, SAW CUT, CNC TURNED'])
+def test_a_second_step_never_tightens_a_thick_cut(plate, note):
+    """ADR-314: the looser value on each row. The thick plate's cut keeps its rows when milling is added."""
+    got = A.block_text(props_with_process(_drawing('mm', 'PROCESS: ' + note)))
+    assert got == A.block_text(props_with_process(_drawing('mm', 'PROCESS: LASER CUT')))
+    assert [ln.split()[-1] for ln in got.split('\n')[2:5]] == ['±4', '±0.8', '±0.50']
 
 
 def test_no_thickness_known_keeps_the_thin_value(plate):
