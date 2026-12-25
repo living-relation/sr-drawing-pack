@@ -137,6 +137,18 @@ def problems(doc):
     return out
 
 
+def outside_threads(doc):
+    """The threads on the outside of the part that no words on the drawing give: no view shows one, so the shop would not cut it."""
+    from .drawingdiff import _texts
+    said = ' | '.join(_texts(doc)).replace(' ', '')
+    kinds = {}
+    for t in doc.properties.get('studs') or []:
+        kinds[t['designation'], t.get('class') or ''] = kinds.get((t['designation'], t.get('class') or ''), 0) + 1
+    return ['The model has an outside thread, %s%s%s, that is not on the drawing yet: add a note with an arrow to it' % (
+        '%dX ' % n if n > 1 else '', name, ' - ' + cls if cls else '') for (name, cls), n in sorted(kinds.items())
+        if not re.search(re.escape(name.upper().replace(' ', '')) + r'(?!\.?\d)', said)]
+
+
 def rounded(doc):
     """[line] for each size set to fewer decimals than the model's size needs, for Checks. The engineer keeps the choice."""
     from .render import value_text

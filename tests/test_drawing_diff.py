@@ -176,6 +176,19 @@ def test_a_thread_changed_in_fusion(plate, new, why):
         assert _says(then, now) == why
 
 
+def test_an_outside_thread_nobody_wrote_down_is_said(plate):
+    from sheet2d.modelrule import outside_threads
+    ses, _name = plate
+    doc = copy.deepcopy(ses.doc)
+    doc['properties']['studs'] = [TAP, dict(TAP, a=[50, 10, 0])]
+    assert outside_threads(DrawingDocument.from_dict(doc)) == [
+        'The model has an outside thread, 2X M6x1 - 6H, that is not on the drawing yet: add a note with an arrow to it']
+    doc['notes'][-1]['text'] = 'THREAD M6 X 1 - 6H, 2 PLACES'
+    assert outside_threads(DrawingDocument.from_dict(doc)) == []
+    doc['notes'][-1]['text'] = 'THREAD M6x1.25'                            # another thread than the model's: the note is wrong
+    assert outside_threads(DrawingDocument.from_dict(doc))
+
+
 def test_two_threads_that_change_places_are_a_change_and_another_order_is_not(plate):
     ses, _name = plate
     other = dict(TAP, designation='M6x0.75', a=[50, 10, 0], b=[50, 10, 15])
@@ -245,5 +258,5 @@ def test_the_same_model_read_again_changes_nothing(tmp_path, monkeypatch):
     front = next(e for e in ses.doc['sheets'][0]['elements'] if e.get('label') == 'FRONT')
     ses.command('set_view_scale', {'id': front['id'], 'scale': '1:1'})
     ses.command('drag_view', {'id': front['id'], 'dx': 12, 'dy': 5})
-    ses.command('move_annotation', {'id': name, 'at': {'x': 90, 'y': 260}})
+    ses.command('move_annotation', {'id': name, 'x': 90, 'y': 260})
     assert _says(then, ses.doc) == 'clerical'

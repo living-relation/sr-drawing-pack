@@ -1999,9 +1999,9 @@ class Session(object):
         from sheet2d.partdims import warnings as part_warnings
         from sheet2d.sheetmetal import warnings as metal_warnings
         drawing = DrawingDocument.from_dict(self.doc)
-        from sheet2d.modelrule import rounded
+        from sheet2d.modelrule import outside_threads, rounded
         said = (([PROCESS_OPEN] if process_open(drawing.properties) else []) + metal_warnings(drawing.properties, drawing) +
-                part_warnings(drawing, faces=False) + rounded(drawing))
+                part_warnings(drawing, faces=False) + rounded(drawing) + outside_threads(drawing))
         said += [t for t in [self.rev_problem()] if t]
         return [t[:1].upper() + t[1:].replace(': ', '; ') for t in said]
 
