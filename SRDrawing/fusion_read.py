@@ -535,11 +535,15 @@ def _chain(occ):
 
 
 def _tell_apart(parts, chains):
-    """Different parts can carry one description (every screw of a kind does), and the model file of the views knows a
-    part by it alone. Each placement of such a part gets 'boxes': where it and each assembly round it sit, model mm."""
+    """Different parts can carry one description (every screw of a kind does), and one part can sit in the design and in a
+    sub-assembly that is one row of the parts list (ADR-317), while the model file of the views knows a part by its
+    description alone. Each placement of such a part gets 'boxes': where it and each assembly round it sit, model mm."""
+    def in_file(chain):
+        return next((i for i, occ in enumerate(chain[:-1]) if getattr(occ, 'isReferencedComponent', False)), None)
     ids = {}
-    for part in parts:
-        ids.setdefault(part['name'], set()).add(part['ids'][-1])
+    for part, chain in zip(parts, chains):
+        at = in_file(chain)
+        ids.setdefault(part['name'], set()).add((part['ids'][-1], None if at is None else part['ids'][at]))
     boxes = {}
     for part, chain in zip(parts, chains):
         if len(ids[part['name']]) > 1:

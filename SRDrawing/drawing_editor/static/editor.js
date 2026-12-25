@@ -31,7 +31,7 @@ function post(command, args) {
 }
 
 function run(command, args, after, failed) {
-  if (command !== 'explode_plan' && command !== 'replan_exploded') rb.keep = null;    // not the engineer's doing
+  if (['explode_plan', 'replan_exploded', 'bom_offer'].indexOf(command) < 0) rb.keep = null;    // not the engineer's doing
   queue = queue.then(function () {
     return post(command, args).then(function (next) {
       load(next);
@@ -1488,7 +1488,34 @@ document.addEventListener('keydown', function (e) {
   if (e.key === 'Escape') $('bom-menu').hidden = true;
 });
 
+// A drawing from before ADR-317 lists every part: after a Rebuild the engineer sees the new list, and nothing changes before a yes.
+function bomAsk() {
+  if (!scene.bom_waits || !rb.ask) return;
+  rb.ask = false;
+  run('bom_offer', {}, function (r) {
+    var row = function (x, cls) {
+      return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + esc(x.item) + '</td><td>' + esc(x.qty) +
+        (x.was && x.was !== x.qty ? ' <span class="muted">(was ' + esc(x.was) + ')</span>' : '') + '</td><td>' + esc(x.number) + '</td><td>' + esc(x.desc) + '</td></tr>';
+    };
+    $('bom-dialog-text').textContent = 'A sub-assembly is now one row with one balloon. Its parts are on its own drawing. This list goes from ' +
+      r.before + ' rows to ' + r.rows.length + '. Undo brings the old list back.';
+    $('bom-dialog-new').innerHTML = r.rows.map(function (x) { return row(x, x.sub ? 'sub' : ''); }).join('');
+    $('bom-dialog-gone-head').textContent = r.gone.length + (r.gone.length === 1 ? ' row goes' : ' rows go');
+    $('bom-dialog-gone').innerHTML = r.gone.map(function (x) { return row(x); }).join('');
+    var typed = r.gone.filter(function (x) { return x.typed; });
+    $('bom-dialog-typed').hidden = !typed.length;
+    $('bom-dialog-typed').textContent = "Maker's numbers typed on this drawing go too: " + typed.map(function (x) { return x.typed + ' (' + x.desc + ')'; }).join(', ') + '.';
+    if (!$('bom-dialog').open) $('bom-dialog').showModal();
+    $('bom-dialog-ok').focus();
+  });
+}
+$('bom-dialog-ok').addEventListener('click', function () {
+  $('bom-dialog').close();
+  run('take_bom', {}, function (r) { rebuildTells('New parts list: ' + r.before + ' rows are now ' + r.rows + '.'); });
+});
+
 function bomReview() {
+  $('bom-waits').hidden = !scene.bom_waits;
   var list = scene.bom_review || [];
   var note = scene.bom_note;
   $('bom-review-box').hidden = !list.length;
@@ -2679,12 +2706,13 @@ function dimArcEnds(dim) {
 $('smart-dim').addEventListener('click', function () { if (sd) { sdStop(); say(''); } else sdStart(); });
 
 // ---- Rebuild (ADR-298): SR Tools in Fusion reads the model again, then the drawing takes it. The page stays free.
-var rb = {timer: null, count: null, said: '', keep: null};     // keep: what it said last, until the next command
+var rb = {timer: null, count: null, said: '', keep: null, ask: false};     // keep: what it said last, until the next command; ask: bomAsk
 
 function rebuild() {
   if ($('rebuild').disabled) return;
   $('rebuild').disabled = true;
   rb.said = '';
+  rb.ask = true;
   say('Rebuild: asking Fusion…');
   run('rebuild', {}, null, rebuildState);
 }
@@ -2731,7 +2759,8 @@ function rebuildTells(html, bad) {
 function rebuildEnded(report, drawing) {
   if (report.problem) rebuildTells(esc(report.problem), true);
   else if (drawing) { rb.said = report.said ? esc(report.said) + ' ' : ''; rebuildTells(rb.said + 'Drawing the views again…'); }
-  else rebuildTells(esc(report.said));
+  else rebuildTells(esc(report.said || 'The views are drawn again.'));     // done before the page asked: nothing else to say
+  if (!drawing) bomAsk();
 }
 
 function viewsUpdated(r) {
@@ -2742,6 +2771,7 @@ function viewsUpdated(r) {
   rebuildTells(said + 'Views drawn again: ' + (r.redrawn || []).length + '. ' +
       (lost.length ? lost.length + (lost.length === 1 ? ' note' : ' notes') + ' lost the model edge: see the Checks tab.' : 'Every note found its edge again.') +
       ((r.waiting || []).length ? ' Exploded views are planned again from the model.' : ''));
+  bomAsk();
 }
 $('dim-alt').addEventListener('change', function () { dimUnits('alt_units', $('dim-alt').value); });
 $('dim-dec').addEventListener('change', function () { dimUnits('decimals', $('dim-dec').value); });
