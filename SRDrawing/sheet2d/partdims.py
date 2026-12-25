@@ -4,7 +4,7 @@ Sheet 1 introduces the part (standard views, trimetric, overall sizes). This she
 the same front, top and right views again, at the largest standard scale that fits, each with
 
     ordinates    distances from the view's bottom-left 0,0 (a view from behind: its partner's 0 edges) to its straight
-                 edges, holes, slots and bosses, each named (EDGE, HOLE, SLOT, BOSS; the engineer can rename or hide one), a distance given in one view only
+                 edges, holes, slots and bosses, each named (EDGE, CORNER, HOLE, SLOT, BOSS; the engineer can rename or hide one), a distance given in one view only
     callouts     slots, bosses and corner radii (OUTSIDE and INSIDE apart); hole sizes are ordinary hole callouts
     hole tables  a hole size used TABLE_FROM times or more leaves the ordinates for a table with X and Y; one used
                  PATTERN_FROM times or more is a vent pattern: its callout says the places are in the 3D model
@@ -247,7 +247,7 @@ def shown(geom, facts, faces=((), ()), join=True):
     if flat:
         out['radii'] = [g for g in out['radii'] if any(abs(g['r'] - r) < NEAR_SIZE for r in flat['radii'])]
         out['centers'] = []
-        out['sized'] = tuple([(at, 1.0) for k, at in flat['sizes'] if k == axis] for axis in (0, 1))
+        out['sized'] = tuple([(s[1], 1.0) for s in flat['sizes'] if s[0] == axis] for axis in (0, 1))
     return out
 
 
@@ -411,11 +411,13 @@ def ordinates(parts):
             edges.sort(reverse=True)
             kept = [ext[2 * k], ext[2 * k + 1]] + [at for at, _n in rows]
             named = [at for _L, at in edges if any(abs(at - at0) < SAME * 2 for at0, _n in rows)]
-            rows += [(at, 'EDGE') for at in named]
+            sharp = [s[1] for s in (el.get('flat') or {}).get('sizes') or [] if s[0] == k and len(s) > 2]
+            kind = lambda at: 'CORNER' if at in sharp else 'EDGE'       # where two faces of a bend would meet (ADR-320)
+            rows += [(at, kind(at)) for at in named]
             for _L, at in edges:
                 if all(abs(at - o) >= NEAR for o in kept):
                     kept.append(at)
-                    rows.append((at, 'EDGE'))
+                    rows.append((at, kind(at)))
             axis = 'uv'[k]
             zero, far = zero_end(el['view'], axis, ext)
             for e in el.get('edits') or []:         # sizes the engineer added from Checks, while their edge is there (ADR-248)
@@ -426,7 +428,7 @@ def ordinates(parts):
             for at, name in sorted(rows, key=lambda r: r[0]):
                 if merged and at - merged[-1]['at'] < SAME * 2:
                     if name not in merged[-1]['auto'].split('/'):
-                        both = [n for n in ('HOLE', 'SLOT', 'BOSS', 'CENTER', 'EDGE') if n in merged[-1]['auto'].split('/') + [name]]
+                        both = [n for n in ('HOLE', 'SLOT', 'BOSS', 'CENTER', 'CORNER', 'EDGE') if n in merged[-1]['auto'].split('/') + [name]]
                         merged[-1]['auto'] = '/'.join(both)
                 else:
                     merged.append({'at': at, 'auto': name})
@@ -879,10 +881,24 @@ def draw_item(sh, doc, sheet, el):
     box = _view_box(place)
     _draw_row(sh, 'u', box, box[0], ords[(el['id'], 'u')], place['s'], units, el, doc.properties)
     _draw_row(sh, 'v', box, box[1], ords[(el['id'], 'v')], place['s'], units, el, doc.properties)
+    for k, at, corner in [s for s in (el.get('flat') or {}).get('sizes') or [] if len(s) > 2]:      # the size goes to a sharp corner
+        if any(not m['hidden'] and abs(m['at'] - at) < SAME * 2 for m in ords[(el['id'], 'uv'[k])]):
+            _draw_corner(sh, place, corner)
     from .autodims import _text_box
     for text, tip, (x, y), (k, p, numbers) in _callouts(doc, sheet, parts).get(el['id'], []):
         ownsize.hit(sh, el, k, p, text, _text_box([text], x, y, tip[0] <= x), numbers)
         draw_hole_callout(sh, {'x': x, 'y': y, 'ax': tip[0], 'ay': tip[1]}, [text])
+
+
+def _draw_corner(sh, place, corner):
+    """The outside faces of a bend run on, thin, a little past the sharp corner they would make (ADR-320)."""
+    from .anchors import to_sheet
+    a, q, b = (to_sheet(place, *p) for p in corner)
+    for e in (a, b):
+        far = math.dist(e, q)
+        if far > 1e-6:
+            f = (far + 1.0) / far
+            sh.line(e, (e[0] + (q[0] - e[0]) * f, e[1] + (q[1] - e[1]) * f), 'dim')
 
 
 def readouts(doc, sheet):
@@ -1270,7 +1286,7 @@ def size_for(doc, axis, at, parts=None):
             ax = _model_axis(place, k)
             if ax is None or ax[0] != axis:
                 continue
-            for pos, long in what['edges'][k]:
+            for pos, long in what['edges'][k] + what['sized'][k]:
                 if abs(pos - (at if ax[1] else -at)) <= STEP_TOL and (best is None or long > best[0]):
                     zero, _far = zero_end(view['id'], 'uv'[k], place['geom']['extent'])
                     best = (long, {'id': el['id'], 'axis': 'uv'[k], 'at': round(abs(pos - zero), 4)})
@@ -1387,6 +1403,12 @@ def shows_face(doc, axis, at):
                 rank = (sheet.get('id') in SHEETS, long)
                 if long > STEP_TOL and (best is None or rank > best[0]):
                     best = (rank, sheet, el)
+    if best is None:            # a sharp corner or the outside of a bend has no line of its own: the view that gives it (ADR-320)
+        for sheet in dims_sheets(doc):
+            for _el, view, place, what in _sheet_parts(doc, sheet):
+                for ax, sized in ((_model_axis(place, k), what['sized'][k]) for k in (0, 1)):
+                    if ax and ax[0] == axis and any(abs(p - (at if ax[1] else -at)) <= STEP_TOL for p, _long in sized):
+                        return sheet, view
     return best[1:] if best else None
 
 
@@ -1394,7 +1416,7 @@ def face_checks(doc, parts=None):
     """[(text, sheet or None, view or None, `edit` arguments or None)]: flat faces with no size (ADR-222), a line for each side of
     the part and view that shows them best (ADR-234), with the ordinates that would give them (ADR-249)."""
     units, rows, out = shown_units(doc.properties), {}, []
-    what = ('an end or face of a bent flange', 'ends or faces of bent flanges') if formedpart.flat_of(doc) else ('a face', 'faces')
+    what = ('an end, face or corner of a bent flange', 'ends, faces or corners of bent flanges') if formedpart.flat_of(doc) else ('a face', 'faces')
     for axis, at, off in missing_sizes(doc, parts):
         where, size = shows_face(doc, axis, at), size_for(doc, axis, at, parts)
         key = (axis, where[1]['id'] if where else None, (size['id'], size['axis']) if size else None)

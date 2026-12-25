@@ -9,13 +9,16 @@ Each `part_dims` item keeps, under 'flat', what `partdims.shown` leaves out of i
     holes   [[u, v]]        middles of the holes the flat pattern gives
     slots   [[w, l]]        slot sizes it gives
     radii   [mm]            the only corner radii that stay: a bend's, in a view that looks along it
-    sizes   [[0 | 1, at]]   the bent sizes this view gives, along its u or v
+    sizes   [[0 | 1, at]]   the bent sizes this view gives, along its u or v; one that goes to the sharp corner of a bend has a third
+                            entry, [[u, v] of the end of one face, of the corner, of the end of the other]: thin lines run on to it
 """
 import math
 
+from . import angledflat
 from . import sheetmetal as SM
 
 NEAR = 0.05         # mm
+CROWDED = 0.3       # mm: an ordinate this close to another is left out (`partdims.NEAR`)
 REPEATED = 'this hole is sized on the flat pattern (sheet %d), where it is cut before bending; type its tolerance or note there'
 
 
@@ -79,6 +82,16 @@ def _drawn(geom, k, at):
     return False
 
 
+def _on_line(geom, at):
+    """True when the point `at` of a view is on one of its solid lines."""
+    from .anchors import _round_distance, _seg_distance, snap_index
+    idx = snap_index(geom)
+    if any(_seg_distance(e['a'], e['b'], *at)[0] < NEAR for e in idx.edges if e['style'] == 'vis'):
+        return True
+    off = [_round_distance(r, *at) for r in idx.rounds if r['style'] == 'vis']
+    return any(d is not None and d < NEAR for d in off)
+
+
 def place_sizes(doc, views):
     """Give each bent size a view: one that looks along the bend first, where it is drawn (rule 80). An end or face at the far side of
     the part has the overall size. views: {name: (facts, basis, geometry)}; the facts change."""
@@ -106,6 +119,27 @@ def place_sizes(doc, views):
             best[1]['flat']['sizes'].append(best[2])
             lines.append(best[3])
 
+    def spot(q):
+        """(view facts, its size) for a point of an angled flat: the view that looks along the bend, or one that draws the end's edge."""
+        if any(i == q['k'] and abs(p - q['x']) < CROWDED for i, p in lines):
+            return None
+        for facts, basis, geom in sorted(views.values(), key=lambda v: abs(_dot(q['along'], v[1][0])) < 0.999):
+            at = lambda p: [round(_dot(p, basis[1]), 5), round(_dot(p, basis[2]), 5)]
+            k = next((k for k in (0, 1) if abs(basis[1 + k][q['k']]) > 0.9999), None)
+            if k is None:
+                continue
+            here, legs = at(q['p']), [at(p) for p in q['legs']]
+            if abs(_dot(q['along'], basis[0])) > 0.999:
+                if all(_on_line(geom, p) for p in (legs if q['kind'] == 'meet' else [here])):
+                    return facts, [k, here[k]] + ([[legs[0], here, legs[1]]] if q['kind'] == 'meet' else [])
+            elif q['kind'] == 'end' and _drawn(geom, k, here):
+                return facts, [k, here[k]]
+        return None
+    for q in angledflat.plan(st['unfolded'].get('angled'), lambda k, x: any(i == k and abs(p - x) < NEAR for i, p in lines), spot):
+        facts, size = spot(q)
+        facts['flat']['sizes'].append(size)
+        lines.append((q['k'], q['x']))
+
 
 def missing(doc, cover):
     """[(axis, place)] of the bent sizes nothing on the formed part's sheets gives. cover: {axis: places given}."""
@@ -115,7 +149,8 @@ def missing(doc, cover):
             row = tuple(size['any'][0][:2])
             if row not in out:
                 out.append(row)
-    return out
+    more = angledflat.plan(flat_of(doc)['unfolded'].get('angled'), lambda k, x: any(abs(x - q) < NEAR for q in cover[k]))
+    return out + [row for row in ((q['k'], q['x']) for q in more) if row not in out]
 
 
 def on_told(doc, place, anchor):

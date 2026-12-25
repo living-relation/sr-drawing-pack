@@ -17,6 +17,8 @@ import math
 
 import numpy as np
 
+from .angled import angled_flats
+
 TOL = 0.01              # mm: thickness and coaxial match, and how closely two walks must agree
 SMOOTH = math.cos(math.radians(1.0))        # normals this close: a tangent joint
 WIDE = 0.1              # mm: the two skins' outlines may differ by a sliver up to this wide
@@ -89,7 +91,7 @@ class _Face:
             self.c, self.d, self.r = _xyz(c.Axis().Location()), _xyz(c.Axis().Direction()), c.Radius()
             q = _xyz(self.s.Value((self.s.FirstUParameter() + self.s.LastUParameter()) / 2,
                                   (self.s.FirstVParameter() + self.s.LastVParameter()) / 2))
-            self.concave = float(np.dot(self._geo_normal(q), self.out(q))) < 0
+            self.mid, self.concave = q, float(np.dot(self._geo_normal(q), self.out(q))) < 0
 
     def out(self, p):
         w = p - self.c
@@ -471,14 +473,20 @@ def _hole_places(got, faces, lo, holes):
     return out
 
 
+def _bend_faces(faces, t):
+    """The numbers of the faces of the bends: a cylinder with a second one on its axis, one thickness away."""
+    round_ = [i for i, f in enumerate(faces) if f.kind == 'cylinder']
+    return {i for i in round_ if any(j != i and faces[i].coaxial(faces[j]) and abs(abs(faces[j].r - faces[i].r) - t) < TOL for j in round_)}
+
+
 def _bent_sizes(faces, near, t):
     """The sizes only bending makes, so the formed part's views must give them (handbuilt-cad DRAWING-RULES 80): how far each bent flat
     reaches from its bend ('end') and where it stands ('face'). [{'what', 'along': the bend's direction, 'any': [[axis 0 | 1 | 2, place
-    along it, a point there]]}]: one of `any` given is enough, a flat has two faces; the one on the outside of the part comes first. The
-    end of a flat at an angle needs its place along both axes: one of them leaves the length of the flat open."""
+    along it, a point there]]}]: one of `any` given is enough, a flat has two faces; the one on the outside of the part comes first. Only
+    what is square to X, Y or Z: `angled` has the rest."""
     axis = lambda v: next((k for k in range(3) if abs(abs(v[k]) - 1) < 1e-6), None)
     mid = np.mean([f.o for f in faces if f.kind == 'plane'], axis=0)
-    out = []
+    bends, out = _bend_faces(faces, t), []
 
     def put(what, at, turn, along, k, points):
         old = next((o for o in out if o['what'] == what and o['k'] == k and o['turn'] @ turn > 1 - 1e-6 and np.linalg.norm(o['at'] - at) < 1.5 * t), None)
@@ -492,10 +500,9 @@ def _bent_sizes(faces, near, t):
             continue
         bent = {}
         for n, e in enumerate(f.edges):
-            for g in (faces[j] for j in near.find(e) if j != i):
-                if g.kind == 'cylinder' and abs(float(g.d @ f.n)) < 1e-6 and any(
-                        h.kind == 'cylinder' and h is not g and g.coaxial(h) and abs(abs(h.r - g.r) - t) < TOL for h in faces):
-                    bent[n] = g
+            for j in near.find(e):
+                if j in bends and abs(float(faces[j].d @ f.n)) < 1e-6:
+                    bent[n] = faces[j]
         if not bent:
             continue
         pts = [(_Edge(e).at(q), n) for n, e in enumerate(f.edges) for q in (0, .5, 1)]
@@ -509,9 +516,9 @@ def _bent_sizes(faces, near, t):
             if any(q in bent for _p, q in end):          # it bends on from there: the next flat's place says it
                 continue
             p = np.mean([p for p, _q in end], axis=0)
-            for k in range(3):
-                if abs(g.d[k]) < 1e-6 and abs(m[k]) > 1e-6:
-                    put('end', p, m, g.d, k, [p])
+            k = axis(m)
+            if k is not None:
+                put('end', p, m, g.d, k, [p])
         k = axis(f.n)
         if k is not None:
             put('face', f.o, np.abs(f.n), next(iter(bent.values())).d, k, [f.o, f.o - t * f.n])
@@ -563,7 +570,7 @@ def unfold(solid, k, holes=()):
         radii[round(b['r'], 3)] = radii.get(round(b['r'], 3), 0) + 1
     return {'loops': _loops(got[0], lo), 'bends': bends, 't': round(t, 5), 'top': bool(n[2] > SMOOTH),
             'radii': sorted(radii, key=lambda r: (-radii[r], r)), 'warnings': warn, 'holes': _hole_places(sides[0][0], faces, lo, holes),
-            'sizes': _bent_sizes(faces, near, t)}
+            'sizes': _bent_sizes(faces, near, t), 'angled': angled_flats(faces, near, t, skins, _bend_faces(faces, t), _Edge)}
 
 
 def _points(e, n=24):
@@ -688,7 +695,7 @@ def _loops(face, lo):
 
 
 def unfold_step(step, k):
-    """{'flat': {'loops', 'bends'}, 'radii', 'warnings', 'holes': `_hole_places`, 'bores', 'sizes': `_bent_sizes`} of a part's STEP file, or
+    """{'flat': {'loops', 'bends'}, 'radii', 'warnings', 'holes': `_hole_places`, 'bores', 'sizes': `_bent_sizes`, 'angled': `angled_flats`} of a part's STEP file, or
     {'error': why it cannot be unfolded, 'holes', 'bores'}, whose holes have no place."""
     from .features3d import model_features
     from .xq import _hash, load_shape
@@ -701,5 +708,5 @@ def unfold_step(step, k):
         return dict(lost, error=str(e))
     except Exception as e:  # noqa: BLE001 - a broken face in the model: the drawing says so and asks for Fusion's flat pattern
         return dict(lost, error='its faces could not be read (%s)' % type(e).__name__)
-    return dict({k: got[k] for k in ('radii', 'warnings', 'top', 'holes', 'sizes')}, bores=found['bores'],
+    return dict({k: got[k] for k in ('radii', 'warnings', 'top', 'holes', 'sizes', 'angled')}, bores=found['bores'],
                 flat={'loops': got['loops'], 'bends': got['bends']})
