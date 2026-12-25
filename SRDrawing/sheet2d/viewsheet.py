@@ -23,7 +23,7 @@ import math
 import os
 import time
 
-from .canvas import PH, PW, VIEW_CAPTION_H, VIEW_SUB_H, draw_center_mark, revlog_rect
+from .canvas import PH, PW, VIEW_CAPTION_H, caption_height, draw_center_mark, revlog_rect
 from .model import DrawingDocument, find_element
 from .project import is_view_name
 
@@ -331,8 +331,8 @@ def draw_view_lines(sh, el, geom, scale, caption=None, min_mm=MIN_LINE_MM, small
     for pts in trails:      # explode lines (ADR-123): thin chain
         sh.pl([(cx + (p[0] - uc) * s, cy + (p[1] - vc) * s) for p in pts], 'expl')
     yy = y - 2.0 - float(el.get('caption_drop') or 0.0)      # below its balloons, on a first exploded view (ADR-205)
-    for i, text in enumerate(caption or []):
-        hh = VIEW_CAPTION_H if i == 0 and not text.startswith('SCALE ') else VIEW_SUB_H
+    for text in caption or []:
+        hh = caption_height(text)
         sh.txt(x + w / 2, yy, text, h=hh, bold=(hh == VIEW_CAPTION_H), va='top')
         yy -= hh * 1.6
     return dropped
