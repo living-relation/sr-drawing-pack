@@ -18,9 +18,9 @@ import re
 
 from .canvas import DIM_GAP
 from .units import along, either, in_view, shown_units
-from . import ownsize
+from . import formedpart, ownsize
 from .anchors import view_basis
-from .features import DIA, flat_sized, hole_key, hole_note, holes_in_view, num, rims, slanted_in_view
+from .features import DIA, hole_key, hole_note, holes_in_view, num, rims, slanted_in_view
 from .font import text_width_mm
 
 SHEET = 'dims'
@@ -52,6 +52,7 @@ TABLE_COLS = (13, 21, 21)
 TABLE_W = 60.0         # a table without its SIZE column, with the gap to the next one
 SIZE_MIN = 18.0         # the SIZE column is as wide as its longest callout (ADR-221), never under this
 SAME = 0.02             # model mm: two distances this close are one
+NEAR_SIZE = 0.05        # model mm: a slot or corner radius of the flat pattern
 NOTE = 'THE 3D MODEL DEFINES EVERY SIZE NOT SHOWN.'
 
 
@@ -172,11 +173,15 @@ def face_places(doc, geom):
 
 def shown(geom, facts, faces=((), ()), join=True):
     """What of the part this view shows in true shape: holes (seen as a circle), slots, bosses, corner radii and the
-    straight edges along the view's axes, in the view's own model units. faces: `face_places`."""
+    straight edges along the view's axes, in the view's own model units. faces: `face_places`. 'sized': the edges that get an
+    ordinate, all of them unless a flat pattern sheet gives the blank's (`formedpart`, which also takes out its holes and slots)."""
     from .anchors import snap_index
     from .autodims import _drawn_circle
     out = {'holes': [], 'slots': [], 'bosses': [], 'centers': [], 'radii': [], 'edges': ([], []), 'missed': 0, 'missed_at': []}
+    flat = facts.get('flat')
     for n, (u, v, r, rmax, g, *far) in enumerate(facts['holes']):
+        if flat and formedpart.on_flat(facts, (u, v)):
+            continue
         rim = None if far else _drawn_circle(geom, (u, v), [r, rmax] + rims(facts['groups'][g]), 0.05)
         if rim is None:
             out['missed'] += 1
@@ -193,10 +198,13 @@ def shown(geom, facts, faces=((), ()), join=True):
     def face(c, r):
         return next((f for f in facts['rounds'] if abs(f[2] - r) < 0.03 and math.dist(f[:2], c) < 0.05), None)
     slots, used = _slots(arcs, segs)
+    cut = []
     for s in slots:
         f = face(s['ends'][0], s['r'])
         if f is not None and f[3]:
-            out['slots'].append(s)
+            cut.append(s)
+            if not flat or not any(abs(s['w'] - w) < NEAR_SIZE and abs(s['l'] - l) < NEAR_SIZE for w, l in flat['slots']):
+                out['slots'].append(s)
     for ln in geom.get('lines') or []:
         if ln.get('kind') != 'circle' or not _visible(ln):
             continue
@@ -234,7 +242,11 @@ def shown(geom, facts, faces=((), ()), join=True):
     out['radii'] = [{'inside': k[0], 'r': k[1], 'at': pts} for k, pts in
                     sorted(groups.items(), key=lambda kv: (-len(kv[1]), -kv[0][1]))]
     out['centers'] = [c for c, turn, ends in opened if len(turn) >= 170 or len(turn) >= 88 and _cut_ends(ends, segs)]
-    out['edges'] = _edge_positions(geom, segs, out['slots'], facts['sides'], faces)
+    out['edges'] = out['sized'] = _edge_positions(geom, segs, cut, facts['sides'], faces)
+    if flat:
+        out['radii'] = [g for g in out['radii'] if any(abs(g['r'] - r) < NEAR_SIZE for r in flat['radii'])]
+        out['centers'] = []
+        out['sized'] = tuple([(at, 1.0) for k, at in flat['sizes'] if k == axis] for axis in (0, 1))
     return out
 
 
@@ -340,7 +352,7 @@ def _edge_keys(geom, what):
     for k in (0, 1):
         ax = _model_axis({'geom': geom}, k)
         if ax is not None:
-            out |= {(ax[0], round((at if ax[1] else -at) / SAME / 2)) for at, _L in what['edges'][k]}
+            out |= {(ax[0], round((at if ax[1] else -at) / SAME / 2)) for at, _L in what['sized'][k]}
     return out
 
 
@@ -368,7 +380,7 @@ def ordinates(parts):
     for el, _view, place, what in parts:
         for k in (0, 1):
             ax = _model_axis(place, k)
-            for at, L in what['edges'][k]:
+            for at, L in what['sized'][k]:
                 if ax is not None:
                     key = (ax[0], round((at if ax[1] else -at) / SAME / 2))
                     if L > best.get(key, (0.0, None))[0] * 1.001:
@@ -385,7 +397,7 @@ def ordinates(parts):
             rows += [(c[k], 'SLOT') for s in what['slots'] for c in s['ends']]
             rows += [(c[k], 'CENTER') for c in what['centers'] if all(abs(c[k] - at) >= SAME * 2 for at, _n in rows)]
             edges = []
-            for at, L in what['edges'][k]:
+            for at, L in what['sized'][k]:
                 if ax is not None:
                     n = round((at if ax[1] else -at) / SAME / 2)
                     owner = next((best[(ax[0], m)][1] for m in (n, n - 1, n + 1) if (ax[0], m) in best), None)
@@ -920,6 +932,20 @@ def _drop_doubles(doc):
                 back['called'] = [k for k in back.get('called') or [] if k in left]     # made blind again, it is called out again
 
 
+def _facts(doc, features, rounds, basis):
+    """`view_facts`, with what the flat pattern sheet of a sheet metal part gives noted on them."""
+    return formedpart.mark(doc, view_facts(features, rounds, basis), basis)
+
+
+def _here(facts):
+    """How many holes of a view are sized on its own sheet."""
+    return sum(1 for h in facts['holes'] if not formedpart.on_flat(facts, h))
+
+
+def _bent_sizes(doc, facts, geoms):
+    formedpart.place_sizes(doc, {n: (f, view_basis({'geom': geoms[n]}), geoms[n]) for n, f in facts.items()})
+
+
 def _sheet_facts(doc, features, rounds):
     """({view name: facts}, {view name: geometry}) of the first sheet's front, top and right views."""
     from .viewsheet import view_geometry
@@ -929,7 +955,7 @@ def _sheet_facts(doc, features, rounds):
         geom = view_geometry(src.get('geom')) if src else None
         basis = view_basis({'geom': geom}) if geom else None
         if basis:
-            facts[name], geoms[name] = view_facts(features, rounds, basis), geom
+            facts[name], geoms[name] = _facts(doc, features, rounds, basis), geom
     return facts, geoms
 
 
@@ -951,15 +977,15 @@ def views_behind(doc, step, features, rounds):
         view = project_display(step, other, src, small_part_pct(doc.properties.get('small_part_pct')))
         key = register_view_geometry('%s:%s' % (str(src['geom']).rsplit(':', 1)[0], other), view)
         geom = view_geometry(key)
-        still = shown(geom, view_facts(features, rounds, view_basis({'geom': geom})))['missed_at']
+        still = shown(geom, _facts(doc, features, rounds, view_basis({'geom': geom})))['missed_at']
         if set(missed) - set(still):
             out[other] = key
     return out
 
 
 def _count_unseen(doc, features, rounds, have):
-    """Keep, for the drawing check, how many holes the directions left off the sheet do not show from their open side
-    (`have`: {the sheet's view ids: how many holes each gives})."""
+    """Keep, for the drawing check, how many holes no view of the sheet gives: those only a direction left off it shows (a changed model),
+    and those that direction does not show from their open side. have: {the sheet's view ids: how many holes each gives}."""
     from .viewsheet import view_geometry
     n = 0
     for name, ident in VIEWS:
@@ -967,14 +993,15 @@ def _count_unseen(doc, features, rounds, have):
         geom = view_geometry(src.get('geom')) if src and ident not in have else None
         basis = view_basis({'geom': geom}) if geom else None
         if basis:
-            n += max(0, shown(geom, view_facts(features, rounds, basis))['missed'] - have.get(IDENTS[BEHIND[name]], 0))
+            what = shown(geom, _facts(doc, features, rounds, basis))
+            n += max(0, len(what['holes']) + what['missed'] - have.get(IDENTS[BEHIND[name]], 0))
     doc.properties.pop('unseen_holes', None)
     if n:
         doc.properties['unseen_holes'] = n
 
 
 def _dimensioned(what):
-    return bool(what['holes'] or what['slots'] or what['bosses'] or what['radii'] or what['edges'][0] or what['edges'][1])
+    return bool(what['holes'] or what['slots'] or what['bosses'] or what['radii'] or what['sized'][0] or what['sized'][1])
 
 
 def _frames(sizes, projection, table_w, bare=()):
@@ -1010,12 +1037,13 @@ def _frames(sizes, projection, table_w, bare=()):
         return s, label, {n: (cx[GRID[n][0]] - w / 2, cy[GRID[n][1]] - h / 2, w, h) for n, (w, h) in wh.items()}
 
 
-def build(doc, features, rounds, overall=False, steps=None, behind=None, flat=False):
+def build(doc, features, rounds, overall=False, steps=None, behind=None):
     """Make the dimensions sheet, or bring its facts up to date after a model change. Returns True when the drawing
     has one. The views keep their place, scale and names once they are there; a new hole size gets its callout.
     overall: on a new sheet the far ordinate lines of the front and right views are the part's overall sizes, printed
     without parentheses (ADR-221); sheet 1 then leaves those sizes out (`overall_given`).
-    behind: `views_behind`, the views from the other side a new sheet needs. flat: a flat pattern sheet is still to come."""
+    behind: `views_behind`, the views from the other side a new sheet needs. A sheet metal part has its flat pattern sheet first: it gives the holes
+    (`formedpart`)."""
     from .model import projection_of
     from .viewsheet import projected_link, view_geometry
     next_issue(doc.properties)
@@ -1023,8 +1051,7 @@ def build(doc, features, rounds, overall=False, steps=None, behind=None, flat=Fa
         doc.properties['model_steps'] = [[int(a), float(c)] for a, c in steps]
     doc.properties.pop('tilted_holes', None)
     if features and features.get('tilted'):
-        flat = flat or _has_flat(doc)       # the flat pattern sizes the plain holes of a slanted flange (rule 81)
-        doc.properties['tilted_holes'] = features['tilted'] - (sum(1 for h in features['holes'] if h.get('rims') and flat_sized(h)) if flat else 0)
+        doc.properties['tilted_holes'] = features['tilted'] - sum(1 for h in features['holes'] if h.get('axis', 'X') is None and formedpart.is_told(doc, h))
     doc.properties.pop('hole_unread', None)
     if features and features.get('unread'):
         doc.properties['hole_unread'] = [[str(a), str(what), str(why), int(n)] for a, what, why, n in features['unread']]
@@ -1042,34 +1069,38 @@ def build(doc, features, rounds, overall=False, steps=None, behind=None, flat=Fa
                 basis = view_basis({'geom': view_geometry(view.get('geom'))}) if view and view_geometry(view.get('geom')) else None
                 if basis:
                     name = names.get(el['view'], el['id'])
-                    facts[name], geoms[name] = view_facts(features, rounds, basis), view_geometry(view.get('geom'))
+                    facts[name], geoms[name] = _facts(doc, features, rounds, basis), view_geometry(view.get('geom'))
         first, first_geoms = _sheet_facts(doc, features, rounds)
         for name, other in BEHIND.items():          # a view from behind keeps to its own holes when its partner is only on sheet 1
             if other in facts and name not in facts and name in first:
                 facts[name], geoms[name] = first[name], first_geoms[name]
         _split_sides(facts, geoms)
+        _bent_sizes(doc, facts, geoms)
         for el in items:
             name = names.get(el.get('view'), el.get('id')) if el.get('type') == 'part_dims' else None
             if name in facts:
+                el.pop('flat', None)
                 el.update(facts[name])
+        formedpart.follow(doc)
         _drop_doubles(doc)
         for sheet in sheets:
             place_hole_callouts(doc, sheet)
         place_slanted_callouts(doc, features)
         _count_unseen(doc, features, rounds, dict(
-            {v.get('id'): 0 for v in items}, **{IDENTS[n]: len(f['holes']) for n, f in facts.items() if n in BEHIND.values()}))
+            {v.get('id'): 0 for v in items}, **{IDENTS[n]: _here(f) for n, f in facts.items() if n in BEHIND.values()}))
         return True
     first = doc.sheets[0]
     chosen, bare = {}, set()
     all_facts, geoms = _sheet_facts(doc, features, rounds)
     for name, key in (behind or {}).items():
         geoms[name] = view_geometry(key)
-        all_facts[name] = view_facts(features, rounds, view_basis({'geom': geoms[name]}))
+        all_facts[name] = _facts(doc, features, rounds, view_basis({'geom': geoms[name]}))
     _split_sides(all_facts, geoms)
+    _bent_sizes(doc, all_facts, geoms)
     partner = {other: name for name, other in BEHIND.items()}
     slanted = {name for name, _holes in _best_looks([        # the views that size the slanted holes (ADR-285)
         (name, holes) for name, geom in geoms.items()
-        for holes in _by_words(_to_call(features, view_basis({'geom': geom}), geom, flat)).values()])}
+        for holes in _by_words(_to_call(doc, features, view_basis({'geom': geom}), geom)).values()])}
     for name, facts in all_facts.items():
         src = next(e for e in first['elements'] if e.get('id') == 'v_' + partner.get(name, name))
         if name in partner:
@@ -1087,7 +1118,7 @@ def build(doc, features, rounds, overall=False, steps=None, behind=None, flat=Fa
                     bare.add(n)
                 else:
                     del chosen[n]
-    _count_unseen(doc, features, rounds, {c[0]: len(c[3]['holes']) for c in chosen.values()})
+    _count_unseen(doc, features, rounds, {c[0]: _here(c[3]) for c in chosen.values()})
     if not chosen:
         return False
     projection, units = projection_of(doc), shown_units(doc.properties)
@@ -1139,7 +1170,7 @@ def build(doc, features, rounds, overall=False, steps=None, behind=None, flat=Fa
     doc.sheets[1:1] = made
     for sheet in made:
         place_hole_callouts(doc, sheet)
-    place_slanted_callouts(doc, features, flat)
+    place_slanted_callouts(doc, features)
     return True
 
 
@@ -1204,16 +1235,12 @@ def _by_words(holes):
     return out
 
 
-def _has_flat(doc):
-    return any(e.get('type') == 'flat_item' for s in doc.sheets for e in s.get('elements') or [])
-
-
-def _to_call(features, basis, geom, flat):
+def _to_call(doc, features, basis, geom):
     """`slanted_in_view` without the holes the flat pattern sheet sizes."""
-    return [h for h in slanted_in_view(features, basis, geom) if not (flat and flat_sized(h['rec']))]
+    return [h for h in slanted_in_view(features, basis, geom) if not formedpart.is_told(doc, h['rec'])]
 
 
-def place_slanted_callouts(doc, features, flat=False):
+def place_slanted_callouts(doc, features):
     """One callout per size of slanted hole, in the view of the dimensions sheets that draws the most of them as whole ellipses,
     the squarest one first (ADR-285). A size that already has, or once had, one in a view is left alone, as for the others."""
     from . import anchors as A
@@ -1221,10 +1248,10 @@ def place_slanted_callouts(doc, features, flat=False):
     from .smartdim import _hole_callout
     if not any(h.get('rims') for h in (features or {}).get('holes') or []):
         return
-    looks, flat = [], flat or _has_flat(doc)
+    looks = []
     for sheet in dims_sheets(doc):
         for el, view, place, _what in _sheet_parts(doc, sheet):
-            seen = _to_call(features, A.view_basis(place), place['geom'], flat)
+            seen = _to_call(doc, features, A.view_basis(place), place['geom'])
             looks += [(sheet, el, view, place, '|'.join(key), holes) for key, holes in _by_words(seen).items()]
     given = set()
     for sheet, el, view, place, key, holes in looks:        # what an earlier run, or the engineer, already gave
@@ -1243,12 +1270,12 @@ def place_slanted_callouts(doc, features, flat=False):
 
 def _slanted_given(doc):
     """How many slanted holes have a callout: on the dimensions sheets together, or on one other sheet that gives more."""
-    given, flat = {}, _has_flat(doc)
+    given = {}
     for sheet in doc.sheets:
         where = SHEET if sheet.get('id') in (SHEET, SHEET2) else sheet.get('id')
         for el in sheet.get('elements') or []:
             rec = el.get('feature') or {}
-            if rec.get('slanted') and not (flat and flat_sized(rec)) and not ((el.get('anchors') or {}).get('a') or {}).get('lost'):
+            if rec.get('slanted') and not ((el.get('anchors') or {}).get('a') or {}).get('lost'):
                 given[where] = given.get(where, 0) + int(el.get('count') or 1)
     return max(given.values(), default=0)
 
@@ -1344,7 +1371,10 @@ def missing_sizes(doc, parts=None):
         return []
     for a in {s[0] for s in steps} - set(low):
         low[a] = min(c for b, c in steps if b == a)
-    missing = [(a, c, c - low[a]) for a, c in steps if not any(abs(c - q) <= STEP_TOL for q in cover[a])]
+    if formedpart.flat_of(doc):         # the flat pattern gives the blank's own edges, the formed part what bending makes (rule 80)
+        missing = [(a, c, c - low[a]) for a, c in formedpart.missing(doc, cover)]
+    else:
+        missing = [(a, c, c - low[a]) for a, c in steps if not any(abs(c - q) <= STEP_TOL for q in cover[a])]
     return _not_noted(doc, missing, cover) if missing else []
 
 
@@ -1389,6 +1419,7 @@ def face_checks(doc, parts=None):
     """[(text, sheet or None, view or None, `edit` arguments or None)]: flat faces with no size (ADR-222), a line for each side of
     the part and view that shows them best (ADR-234), with the ordinates that would give them (ADR-249)."""
     units, rows, out = shown_units(doc.properties), {}, []
+    what = ('an end or face of a bent flange', 'ends or faces of bent flanges') if formedpart.flat_of(doc) else ('a face', 'faces')
     for axis, at, off in missing_sizes(doc, parts):
         where, size = shows_face(doc, axis, at), size_for(doc, axis, at, parts)
         key = (axis, where[1]['id'] if where else None, (size['id'], size['axis']) if size else None)
@@ -1399,7 +1430,7 @@ def face_checks(doc, parts=None):
         how = 'dimension %s in the %s view on sheet %d' % ('it' if one else 'them', _view_name(where[1]), doc.sheets.index(where[0]) + 1) if where else (
             'no view shows %s with a solid line, so add a section or a detail' % ('it' if one else 'them'))
         out.append(('%s %s from the low %s side %s no size: %s, or write %s depth in a note, like %s DEEP'
-                    % ('a face' if one else '%d faces' % len(faces), listed, 'XYZ'[axis], 'has' if one else 'have', how, 'its' if one else 'the',
+                    % (what[0] if one else '%d %s' % (len(faces), what[1]), listed, 'XYZ'[axis], 'has' if one else 'have', how, 'its' if one else 'the',
                        num(5.0, units)),) + (where or (None, None)) + ({'id': size[0], 'axis': size[1], 'at': [f[1]['at'] for f in faces]} if size else None,))
     return out
 
@@ -1466,7 +1497,7 @@ def warnings(doc, faces=True):
     missed -= sum(int(e.get('count') or 1) for s in doc.sheets for e in s.get('elements') or []
                   if e.get('type') == 'hole' and e.get('view') not in IDENTS.values())
     if missed > 0:
-        out.append('%d %s not dimensioned: the front, top and right views do not show %s from the open side. Add a view'
+        out.append('%d %s not dimensioned: no view on the Dimensions sheet shows %s from the open side. Add a view'
                    % ((missed, 'hole is', 'it') if missed == 1 else (missed, 'holes are', 'them')))
     tilted = int(doc.properties.get('tilted_holes') or 0) - _slanted_given(doc)
     if tilted > 0:
