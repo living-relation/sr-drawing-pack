@@ -2,7 +2,7 @@
 Repo: sr-tools (was sr-drawing-pack)
 Branch: main (integration branch feat/claude/drawing-pack, ADR-113)
 Last_Verified_SHA: a64b68e
-Updated: 2026-12-25 -- Claude Code: on main: all to ADR-285, ADR-288 to 290, 293, 295, 297, 302, 306, 307. On the integration branch: bought parts and big assemblies (ADR-291, 292), one number on two parts (ADR-310), a blank description stops Save to vault (ADR-296). Coming: handbuilt-cad's rules 21c, 21d, 80, 81.
+Updated: 2026-12-25 -- Claude Code: on main: all to ADR-285, ADR-288 to 290, 293, 295, 297, 302, 306, 307. On the integration branch: bought parts and big assemblies (ADR-291, 292), one number on two parts (ADR-310), blank description stops saves (ADR-296). Coming: HB rules 21c, 21d, 80, 81.
 
 ## Current Goal
 - Objective: SparkCAD Phase 1 "drawings look right": SR Drawing makes the first package (ADR-085) on exact lines (ADR-083),
@@ -26,5 +26,5 @@ Updated: 2026-12-25 -- Claude Code: on main: all to ADR-285, ADR-288 to 290, 293
 - Branch_States: generated
 - Latest_ADR: ADR-310 (one number on two parts), ADR-307 (typed maker's number in the record), ADR-296 (no blank Description)
 - Last_Cleanup: 2026-12-21 @ df5795b; workstation-core template_id 7b63200b7814
-- Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113); living-relation/slant-views-1224 and living-relation/flat-hole-words-1224 (held, BACKLOG).
+- Kept_Branches: feat/claude/drawing-pack (integration branch, ADR-113); living-relation/flat-hole-words-1224 (held, BACKLOG).
 - Question_Counter: Y8
