@@ -12,6 +12,7 @@ from . import hardware
 from .vault_client import VaultError, VaultUnavailable
 
 KINDS = ('PRT', 'SUB', 'ASY', 'CBL', 'WIR')
+OUR_NUMBER_RE = re.compile(r'^(?:PRT|SUB|ASY|CBL|WIR)-\d{4,}(?=[ _;]|$)')
 SOURCES = ('made', 'bought', 'customer')
 PN_RE = re.compile(r'^(PRT|SUB|ASY|CBL|WIR)-(\d{4,})$')
 # A STEP import's stand-in number: a shape word (Fusion adds _1, _2 to a repeat), or the program that wrote the file,
@@ -99,6 +100,7 @@ def revision_words(name):
     """The words in a name that mark a revision, version, copy or date ('revA', '_v2', 'final', '2026-11-30'),
     in order. Empty when there are none. Fusion's own version on the end of a design name (" v3") is not counted."""
     text = VERSION_RE.sub('', (name or '').strip())     # Fusion's own " v3" on the design name is not ours
+    text = OUR_NUMBER_RE.sub('', text)                  # six digits in "PRT-100000 PLATE" are no date
     found = DATE_RE.findall(text)
     rest = DATE_RE.sub(' ', text)
     tokens = [t for t in re.split(r'[ _\-.()]+', rest) if t]
@@ -110,11 +112,20 @@ def revision_words(name):
     return found
 
 
+SPACER_RE = re.compile(r'(?<![^\W_])spacers?(?![^\W_])', re.I)
+
+
+def named_hardware(rec):
+    """`is_hardware_name` for a component. One that holds parts is an assembly, whatever its name says (ADR-292)."""
+    return not rec.get('has_children') and is_hardware_name(rec.get('name'))
+
+
 def is_hardware_name(name):
     """True for a screw, nut or the like by its name (is_hardware), but not for a part that starts with a number of ours and
-    only mentions one: "CC-804 Clamp cross-bolt block" (ADR-292). A standard's number is not ours."""
+    only mentions one: "CC-804 Clamp cross-bolt block" (ADR-292). A standard's number is not ours. The word spacer alone says
+    nothing: shops make those (ADR-292)."""
     parsed = parse_name(name)
-    return is_hardware(name or '') and not (parsed and not STANDARD_RE.match(parsed['pn']) and not hardware.read_name(name))
+    return is_hardware(SPACER_RE.sub(' ', name or '')) and not (parsed and not STANDARD_RE.match(parsed['pn']) and not hardware.read_name(name))
 
 
 def with_name_fields(records):
@@ -127,7 +138,7 @@ def with_name_fields(records):
         rec = dict(rec)
         if WRITER_TEXT_RE.match((rec.get('description') or '').strip()):
             rec['description'] = ''
-        parsed = None if rec.get('fastener_pn') or is_hardware_name(rec.get('name')) else parse_name(rec.get('name'))
+        parsed = None if rec.get('fastener_pn') or named_hardware(rec) else parse_name(rec.get('name'))
         if parsed:
             rec['name_rev'] = parsed['rev']
             number = (rec.get('part_number') or '').strip()
@@ -177,6 +188,8 @@ def is_shop_hardware(rec):
     """True for screws, nuts, washers, O-rings and clamps: SR Fastener's own, or named like one. They exist only inside
     the assembly that uses them, so they are BOM rows and never a sparkCAD item (ADR-201, Daniel 2026-12-22)."""
     name = rec.get('name') or ''
+    if rec.get('has_children') and not rec.get('fastener_pn'):
+        return False
     return bool(rec.get('fastener_pn') or is_hardware_name(name) or hardware.read_name(name))
 
 
@@ -235,7 +248,7 @@ def counted_as_bought(records):
     for rec in with_name_fields(records)[1:]:
         c = classify(rec)
         row = {'name': rec.get('name') or '', 'number': (rec.get('part_number') or '').strip()}
-        if c['source'] == 'bought' and not (rec.get('fastener_pn') or is_hardware_name(row['name'])) \
+        if c['source'] == 'bought' and not (rec.get('fastener_pn') or named_hardware(rec)) \
                 and row not in out:
             out.append(row)
     return out
@@ -281,9 +294,32 @@ def plan(records):
     return rows
 
 
-def request_numbers(rows, client, user):
+SKIP_LIMIT = 60     # numbers of one kind passed over in one click; the longest run in the hub was 18 (2026-12-24)
+
+
+def _free(numbers, kind, client, user, used):
+    """The numbers, with each one that a file in the Fusion hub has already replaced by the next one the vault gives: Fusion
+    would tie the two files together (ADR-322). A number passed over stays unused."""
+    skipped = 0
+    while used:
+        taken = [i for i, n in enumerate(numbers) if used(n)]
+        if not taken:
+            break
+        skipped += len(taken)
+        if skipped > SKIP_LIMIT:
+            raise VaultError('the next %d %s numbers are all in use in Fusion already' % (skipped, kind))
+        more = list(client.reserve(kind, len(taken), user) or [])
+        if len(more) != len(taken):
+            raise VaultError('vault gave %d %s numbers for %d components' % (len(more), kind, len(taken)))
+        for i, n in zip(taken, more):
+            numbers[i] = n
+    return numbers
+
+
+def request_numbers(rows, client, user, used=None):
     """{component id: number}, one vault call per kind. Raises VaultError and returns nothing if the vault is
     missing or its answer is short, of the wrong kind, malformed or repeated: no number is ever made up here.
+    used(number): true when a file in the Fusion hub has it already; the next one is taken then.
 
     Every VaultError raised here carries `taken`, {component id: number} of the earlier kinds the vault had already
     handed out before the failing call. Those numbers stay reserved in the vault and are never reissued."""
@@ -299,7 +335,7 @@ def request_numbers(rows, client, user):
             numbers = list(client.reserve(kind, len(ids), user) or [])
             if len(numbers) != len(ids):
                 raise VaultError('vault gave %d %s numbers for %d components' % (len(numbers), kind, len(ids)))
-            for number in numbers:
+            for number in _free(numbers, kind, client, user, used):
                 if kind_of_number(number) != kind:
                     raise VaultError('vault gave %r for a %s component' % (number, kind))
                 if number in seen:

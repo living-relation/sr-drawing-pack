@@ -79,6 +79,12 @@ def cut_process(note):
     return next((k for k in keys(note) if PROCESSES[k][0] == 'cut'), None) if kind(note) == 'cut' else None
 
 
+def is_plate_cut(note):
+    """True when a note names a cut from sheet or plate, also with machining after it. A cut tube is no plate."""
+    return any(PROCESSES[k][0] in ('cut', 'bent') for k in keys(note)) and not _TUBE.search(str(note)) \
+        and kind(note) in ('cut', 'bent', 'machined')
+
+
 def is_soft(material):
     """True for a plastic or wood."""
     return bool(_SOFT.search(str(material or '')))
