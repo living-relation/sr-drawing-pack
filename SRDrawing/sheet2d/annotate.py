@@ -261,7 +261,14 @@ def is_default_name(label):
 
 
 def view_caption(el, sheet_scale):
-    """The caption lines drawn under a view. [] means no caption."""
+    """The caption lines drawn under a view, a title wider than CAPTION_WIDE over several. [] means no caption."""
+    from .canvas import CAPTION_WIDE, _wrap, caption_height
+    return [line for text in _caption(el, sheet_scale)
+            for line in _wrap(text, CAPTION_WIDE, caption_height(text), bold=True)]
+
+
+def _caption(el, sheet_scale):
+    """The caption before its lines are broken: a title, a scale line, both or neither."""
     kind = el.get('kind') or 'standard'
     scale = el.get('scale')
     differs = not same_scale(scale, sheet_scale)
