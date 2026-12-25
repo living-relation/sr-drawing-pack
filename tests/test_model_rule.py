@@ -170,7 +170,7 @@ def test_a_file_changed_outside_sr_drawing_is_made_right_by_rebuild(tmp_path, mo
     assert s.outside()
     s.command('update_views')
     _views_done(s)
-    assert not s.outside() and s._texts(s.doc) == good and good[name] == '100.0'
+    assert not s.outside() and s._texts(s.doc) == good and good[name] == '100'
     s.command('save')
     assert not _open_again(tmp_path, monkeypatch, s).outside()
 

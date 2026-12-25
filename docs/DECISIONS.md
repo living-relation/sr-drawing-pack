@@ -5237,7 +5237,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   - A number with more than 6 decimals is one Fusion filled in itself (a 10 mm depth in an inch design reads "0.3937007874 in"), not a typed one: it prints as the next line says. Seen in work Fusion on 2026-12-24.
   - No typed number (a STEP file, a formula, a sum): the model's exact number, up to 3 places in mm and 4 in inches; a 64th prints 4 places, a half going up (9/32 is .2813). A size exact in the other unit keeps
     its row of the block (5.41 mm is .213, 3/16 in is 4.76).
-  - Neither: 1 place in mm, 2 in inches. These are also the fewest: a plain 10 prints 10.0 mm (waits for the owner's answer in handbuilt-cad's project).
+  - Neither: 1 place in mm, 2 in inches. [Until ADR-331 these were also the fewest: a plain 10 printed 10.0 mm. Now it prints 10.]
   - More decimals than the block has rows: printed as typed, with no tolerance, and Checks says so. One size typed two ways: next item.
   - Two features of one size typed with different decimals each print their own. Fusion says where each typed size belongs: the axis of a circle, bore or counterbore, and the two ends
     of a distance. Hole callouts, depths, tables, ordinates, slots and dimensions match on that, and such holes do not share a callout. A size typed on one feature never counts for another: in work Fusion on
@@ -5750,7 +5750,7 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
   143.05; a depth in an inch drawing prints .1875, not .19.
 - An older flat pattern keeps its numbers until its next issue (`bend_places`).
 - Not yet: the lengths in a weldment's cut list, which take no tolerance here either (BACKLOG).
-- Waits for the owner in handbuilt-cad: whether a plain 10 prints 10.0 (today) or 10 (`MM_PLACES`, `INCH_PLACES`), and whether a size with more decimals than the block has rows keeps no tolerance (`draftcheck._decimals`).
+- Answered by ADR-331: a plain 10 prints 10. Waits for the owner in handbuilt-cad: whether a size with more decimals than the block has rows keeps no tolerance (`draftcheck._decimals`).
 - Read for this: https://www.thefabricator.com/thefabricator/article/cadcamsoftware/drafting-a-default-tolerancing-standard-for-cad-drawings, as cited by handbuilt-cad.
 - Tests: `tests/test_added_zeros.py`, `tests/test_bend_places.py`.
 - Reopen if: either of those two is answered.
@@ -5808,3 +5808,20 @@ Entry format: ID, Status, Context, Decision, Rejected, Supersedes, Reopen if.
 - Rejected: a version number in the file with old code kept for each version; storing the finished sheet, which the engineer could not edit.
 - Tests: `tests/test_saved_words.py`, `tests/test_rebuild.py`.
 - Reopen if: a change in the title block's layout must not reach a released drawing that is opened to look at.
+
+## ADR-331: A size prints with the decimals the model shows, and no zero is added (2026-12-25, coordinator, from the owner's words in handbuilt-cad's project; its rules 50a and 50c, template 5e15b5ad1dd0, PR 251; changes ADR-158, ADR-281, ADR-282, ADR-295, ADR-326)
+- Context, the owner's words there: "the number of decimals used on that feature in the model determines which row from the default tolerance block applies to it", and "Your job isn't to guess or assume". Until now
+  the drawing filled a plain 10 up to 10.0 mm or 10.00 in, and so picked a tolerance row nobody had asked for.
+- Decision:
+  - A plain 10 prints 10, and half an inch .5. The first of these that applies gives the decimals: the ones the engineer typed in Fusion, end zeros too; the model's exact number with no zero added, up to 3 places
+    in mm and 4 in inches. The engineer can add zeros in the editor, and only zeros (ADR-326).
+  - No exact number (from an angle, a formula or a bend): 1 place in mm, 2 in inches, as before. So do the places on a flat pattern that depend on a bend. A bend's allowance and deduction keep one more. A size
+    that is exact only in the other unit keeps its row of the block and never prints fewer than those places: 5 mm is .20 in.
+  - A size whose decimals have no row in the tolerance block, such as a whole number on an inch sheet, prints as it is and has no tolerance from the block. Checks lists it.
+  - Checks also lists the sizes nobody typed, in one line, so the engineer can add zeros where a size needs a closer row.
+- A drawing saved before this keeps its printed words until Rebuild, Update views or a change of that size (ADR-330). Checks judges such a size by what it prints.
+- With it: two bend places at one spot, one exact and one not, are still one line (1 and 1.00 are the same number); and a new view keeps off the line `THE 3D MODEL DEFINES EVERY SIZE NOT SHOWN.`
+- Not here: the decimals Fusion shows on screen (its General Precision) are a setting of the person, not of the file, so SR Drawing never reads them.
+- Waits for the owner in handbuilt-cad: which tolerance a size finer than the last row gets (.1875), and the block's starting rows.
+- Tests: `tests/test_plain_sizes.py`, `tests/test_typed_sizes.py`, `tests/test_added_zeros.py`, `tests/test_part_dimensions.py`.
+- Reopen if: either of those two is answered, or Fusion's API gives the decimals shown on one dimension.

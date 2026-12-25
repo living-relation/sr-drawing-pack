@@ -120,7 +120,7 @@ def test_a_zero_more_or_less_on_any_size_is_a_letter(plate):
         assert _says(ref, more) == 'tolerance'
     # decimals the size has anyway change nothing, and on a changed model only the asked decimals count, not the new size
     same = copy.deepcopy(plain)
-    _item(same, name)['decimals'] = 1
+    _item(same, name)['decimals'] = 0
     assert _says(plain, same) == 'clerical'
     more, grown = copy.deepcopy(plain), copy.deepcopy(plain)
     for doc in (more, grown):

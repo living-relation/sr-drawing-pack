@@ -171,7 +171,7 @@ def test_bad_tolerances_rejected(tol):
 def test_every_dimension_takes_an_optional_tolerance():
     doc = _base()
     doc, res = _go(doc, 'place_dimension', id='d1', sheet='s1', x1=20, y1=50, x2=70, y2=50, orient='h')
-    assert res['text'] == '100.0' and res['tol'] is None
+    assert res['text'] == '100' and res['tol'] is None
     doc, res = _go(doc, 'move_dimension', id='d1', tol={'kind': 'pm', 'value': 0.1}, decimals=1)
     assert res['text'] == '100.0 \u00b10.1'
     doc, res = _go(doc, 'move_dimension', id='d1', tol=None)
@@ -186,7 +186,7 @@ def test_dimension_uses_its_view_scale():
     doc = _base()
     doc, _r = _go(doc, 'place_view', id='det', sheet='s1', x=20, y=100, w=40, h=40, scale='2:1')
     doc, res = _go(doc, 'place_dimension', id='d', sheet='s1', x1=20, y1=110, x2=40, y2=110, orient='h', view='det')
-    assert res['text'] == '10.0'
+    assert res['text'] == '10'
 
 
 def test_a_hole_prints_only_the_tolerance_typed_on_it():

@@ -1,5 +1,5 @@
 {
-  "template_id": "75761c6f6eae",
+  "template_id": "5e15b5ad1dd0",
   "matched": "2026-12-25",
   "copy": "SRDrawing",
   "kept_differences": [
@@ -25,6 +25,7 @@
     "Rule 43 (ADR-194): a MATERIAL that would print under 1.75 mm on two lines leaves off its bracketed part",
     "Rule 21b (ADR-280): any note by the engineer on breaking or chamfering edges covers the broken edges in holes; there is no hole_text or drafting_ok to clear a line in Checks",
     "Rule 86a (ADR-268): no DXF is made from the unfolded blank; the cut file is only Fusion's own export",
+    "Rule 50a (ADR-331): there is no place to give Fusion's general display setting; it is a setting of the person, so the engineer types the decimals in Fusion or adds zeros in the editor",
     "Rule 50a (ADR-281): a metric weld size and root gap print as the engineer typed them",
     "Rule 49 (ADR-302): a note or note flag the engineer puts on a 3D view of a part or weldment by hand stays, with a line in Checks; handbuilt-cad refuses it",
     "Rule 80 (ADR-274): when nobody can tell which side Fusion's flat pattern shows, the editor asks the engineer and a save waits for the answer, which may be that it is not confirmed; handbuilt-cad warns and takes flat_side"

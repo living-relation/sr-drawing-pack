@@ -230,7 +230,7 @@ def ordinate_rows(st, s, with_holes=True):
         rows = []                           # [place, number, its spots]
         for p in sorted(spots, key=lambda p: p[0]):
             t = num(p[0], bendplaces.units_at(st, (p[0], p[1]) if k == 0 else (p[1], p[0]), k))
-            if rows and (p[0] - rows[-1][0] <= .05 or st['named'] and t == rows[-1][1]):     # a number printed twice only makes the shop look for the difference
+            if rows and (p[0] - rows[-1][0] <= .05 or st['named'] and float(t) == float(rows[-1][1])):     # a number printed twice only makes the shop look for the difference
                 rows[-1][2].append(p)
             else:
                 rows.append([p[0], t, [p]])

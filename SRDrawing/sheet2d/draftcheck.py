@@ -465,8 +465,8 @@ def _decimals(doc, sizes, canvases):
     from .annotate import block_tiers
     out, tiers = [], block_tiers(doc.properties)
     if doc.words:
-        on_sheets = {n for sh in canvases for it in sh.items if it[0] == 'tx' for n in re.findall(r'\d*\.?\d+', it[3])}
-        sizes &= on_sheets
+        sizes &= {n for sh in canvases for (first, el), (end, _next) in zip(sh.drawn, sh.drawn[1:]) if el and el.get('type') not in ('view', 'notes')
+                  for it in sh.items[first:end] if it[0] == 'tx' for n in re.findall(r'\d*\.?\d+', it[3])}
     most = max((t['decimals'] for t in tiers), default=None)
     fine = sorted((t for t in sizes if most is not None and len(t.partition('.')[2]) > most), key=float)
     if fine:
@@ -484,10 +484,10 @@ def _decimals(doc, sizes, canvases):
     for text, low, high, untyped in sorted(sizes.mixed):
         if text in sizes and untyped:
             out.append(('%s is typed in Fusion with %d decimals for one hole and not typed for another, and nothing tells which of them this '
-                        'one is a copy of; the drawing prints %d' % (text, high, low), None, None))
+                        'one is a copy of; the drawing prints %s' % (text, high, low or 'none'), None, None))
         elif text in sizes:
             out.append(('%s is typed in Fusion with %d and with %d decimals, and nothing tells which feature this is; the drawing '
-                        'prints %d' % (text, low, high, low), None, None))
+                        'prints %s' % (text, low, high, low or 'none'), None, None))
     return out
 
 

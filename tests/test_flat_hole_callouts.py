@@ -14,7 +14,7 @@ from sheet2d.tapped import KEY  # noqa: E402
 from test_unfold import _drawing, _facts, _flat_sheet  # noqa: E402
 from vieweng.unfold import unfold  # noqa: E402
 
-SUNK, FAR = '⌀3.4 THRU\n⌵ ⌀6.0 X 90°', '⌀3.4 THRU\n⌵ ⌀6.0 X 90° FAR SIDE'
+SUNK, FAR = '⌀3.4 THRU\n⌵ ⌀6 X 90°', '⌀3.4 THRU\n⌵ ⌀6 X 90° FAR SIDE'
 
 
 def angle(*tools):
@@ -97,7 +97,7 @@ def test_what_cannot_be_told_points_at_the_formed_sheet(tmp_path):
     """The flat pattern in Fusion is of an older shape: two holes of one size, one of them countersunk."""
     part, old = angle(*in_flange(3.4, 6), B.drill(12, 12, 1.7), B.drill(40, 20, 2.5)), angle(*in_flange(3.4), B.drill(20, 12, 1.7), B.drill(40, 20, 2.5))
     doc = _drawing(tmp_path, part, flat={k: v for k, v in unfold(old, B.K).items() if k in ('loops', 'bends')})
-    assert says(doc) == {'⌀3.4 THRU, SEE SHEET 1': 2, '⌀5.0 THRU': 1}
+    assert says(doc) == {'⌀3.4 THRU, SEE SHEET 1': 2, '⌀5 THRU': 1}
     assert len(warned(doc)) == 1 and '⌀3.4' in warned(doc)[0]
 
 

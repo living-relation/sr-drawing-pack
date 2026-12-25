@@ -71,7 +71,7 @@ def test_a_dimension_on_a_hidden_line_is_listed_and_one_on_a_visible_line_is_not
         doc = execute(doc, 'smart_dimension', {'id': ident, 'picks': picks, 'at': at(40, 55)})['document']
     got = [c for c in Session(doc).scene()['sheet_checks'] if 'hidden line' in c['text']]
     assert [c['id'] for c in got] == ['edge', 'round']
-    assert got[0]['text'] == 'Dimension 30.0 is on a hidden line: use a view that shows it'
+    assert got[0]['text'] == 'Dimension 30 is on a hidden line: use a view that shows it'
 
 
 def test_a_part_drawing_lists_text_that_names_what_goes_in_a_feature():

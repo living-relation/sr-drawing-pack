@@ -90,18 +90,18 @@ def test_each_distance_is_named_and_given_once():
     doc = _drawing('once')
     assert [s['id'] for s in doc['sheets']] == ['s1', 'dims']
     got = _ords(doc)
-    assert got['top.u'] == ['HOLE 20.0', 'EDGE 45.0', 'HOLE/BOSS 60.0', 'SLOT 80.0', 'SLOT 92.0', 'HOLE 100.0', 'END (120.0)']
-    assert got['top.v'] == ['HOLE 15.0', 'HOLE/BOSS 30.0', 'SLOT 40.0', 'END (60.0)']
+    assert got['top.u'] == ['HOLE 20', 'EDGE 45', 'HOLE/BOSS 60', 'SLOT 80', 'SLOT 92', 'HOLE 100', 'END (120)']
+    assert got['top.v'] == ['HOLE 15', 'HOLE/BOSS 30', 'SLOT 40', 'END (60)']
     # the step at 45 shows longest in the top view, so the front view leaves it out; the boss's sides are no edges
     assert 'front.u' not in got
-    assert got['front.v'] == ['EDGE 10.0', 'EDGE 20.0', 'TOP (24.0)']
+    assert got['front.v'] == ['EDGE 10', 'EDGE 20', 'TOP (24)']
     assert 'right.u' not in got                    # nothing of its own: the view is not repeated
     assert not any(e['type'] == 'hole' for e in doc['sheets'][0]['elements'])
     assert _warnings(doc) == []
 
 
 def test_callouts_print_the_drawings_units():
-    assert sorted(map(tuple, _callouts(_drawing('mm')))) == [('2X ⌀6.6 THRU',), ('⌀10.0 THRU',)]
+    assert sorted(map(tuple, _callouts(_drawing('mm')))) == [('2X ⌀6.6 THRU',), ('⌀10 THRU',)]
     doc = _drawing('in', units='in')
     assert sorted(map(tuple, _callouts(doc))) == [('2X ⌀.26 THRU',), ('⌀.39 THRU',)]         # 2 places (ADR-221)
     assert _ords(doc)['front.v'] == ['EDGE .39', 'EDGE .79', 'TOP (.94)']
@@ -117,7 +117,7 @@ def test_a_tolerance_never_lengthens_the_size_it_stands_beside():
     doc = execute(doc, 'set_dimension_tol', {'id': small['id'], 'tol': {'kind': 'pm', 'value': .05}})['document']
     got = _ords(doc)
     assert {'EDGE 31.4', 'HOLE 20.0', 'HOLE 100.0'} <= set(got['top.u']) and 'HOLE 15.1' in got['top.v']
-    assert sorted(map(tuple, _callouts(doc))) == [('2X \u23006.6 \u00b10.05 THRU',), ('\u230010.0 THRU',)]
+    assert sorted(map(tuple, _callouts(doc))) == [('2X \u23006.6 \u00b10.05 THRU',), ('\u230010 THRU',)]
     inch = _drawing('places-in', holes=holes, units='in')
     small = next(e for e in _sheet(inch)['elements'] if e['type'] == 'hole' and abs(e['feature']['dia'] - 6.6) < .01)
     inch = execute(inch, 'set_dimension_tol', {'id': small['id'], 'tol': {'kind': 'pm', 'value': .002}})['document']
@@ -130,9 +130,9 @@ def test_the_places_of_every_kind_of_drawing():
     for more, plain, fit in (({}, '31.4', '31.39'), ({'weldment': {}}, '31.4', '31.39'), ({'sheet_metal': {'bend_names': True}}, '31.4', '31.39')):
         u = shown_units(dict(more, units='mm'))
         assert (num(31.39157, u), num(31.39157, tight(u))) == (plain, fit)
-    assert num(17.0, shown_units({'units': 'mm'})) == '17.0' and num(31.39, 'mm') == '31.39'
-    assert num(25.4, shown_units({'units': 'in', 'weldment': {}})) == '1.00'          # inch weldments as other inch drawings (ADR-279)
-    assert num(25.4, shown_units({'units': 'in', 'sheet_metal': {'bend_names': True}})) == '1.00'       # sheet metal too (ADR-282)
+    assert num(17.0, shown_units({'units': 'mm'})) == '17' and num(31.39, 'mm') == '31.39'
+    assert num(25.4, shown_units({'units': 'in', 'weldment': {}})) == '1'          # inch weldments as other inch drawings (ADR-279)
+    assert num(25.4, shown_units({'units': 'in', 'sheet_metal': {'bend_names': True}})) == '1'       # sheet metal too (ADR-282)
 
 
 def test_slot_boss_and_corner_radii_notes():
@@ -157,18 +157,18 @@ def test_a_raised_slot_shape_is_no_slot():
 
 def test_six_of_one_size_go_to_a_hole_table():
     many = [_hole(10.0 + 6 * i, 50.0, 4.0) for i in range(5)]
-    assert ['5X ⌀4.0 THRU'] in _callouts(_drawing('five', holes=many))
+    assert ['5X ⌀4 THRU'] in _callouts(_drawing('five', holes=many))
     doc = _drawing('six', holes=many + [_hole(100.0, 15.0, 4.0), _hole(20.0, 15.0, 6.6)])
     assert _callouts(doc) == [['⌀6.6 THRU']]                # the table's size line stands for the six
-    assert 'HOLE 100.0' not in _ords(doc)['top.u'] and 'HOLE 20.0' in _ords(doc)['top.u']
+    assert 'HOLE 100' not in _ords(doc)['top.u'] and 'HOLE 20' in _ords(doc)['top.u']
     d = DrawingDocument.from_dict(doc)
     (table,) = P._tables(d, d.sheets[1], P._sheet_parts(d, d.sheets[1]))
     assert table['title'] == 'HOLE TABLE, TOP VIEW' and 'sizes' not in table       # no size lines under the table
     # every row carries its own SIZE, the hole's full callout (ADR-221, handbuilt-cad DRAWING-RULES 52)
-    assert table['cols'][0][0] == ['A1', '100.0', '15.0', '⌀4.0 THRU']
-    assert table['cols'][0][1] == ['A2', '10.0', '50.0', '⌀4.0 THRU']
+    assert table['cols'][0][0] == ['A1', '100', '15', '⌀4 THRU']
+    assert table['cols'][0][1] == ['A2', '10', '50', '⌀4 THRU']
     texts = [i[3] for i in render_sheets(d)[1].items if i[0] == 'tx']
-    assert 'SIZE' in texts and texts.count('⌀4.0 THRU') >= 6
+    assert 'SIZE' in texts and texts.count('⌀4 THRU') >= 6
 
 
 def test_long_hole_tables_flow_into_columns_and_tags_stay_apart():
@@ -193,10 +193,10 @@ def test_long_hole_tables_flow_into_columns_and_tags_stay_apart():
 def test_a_vent_pattern_is_one_callout():
     vent = [_hole(8.0 + 6.0 * i, 44.0 + 4.0 * j, 3.0) for i in range(14) for j in range(3)]
     doc = _drawing('vent', holes=vent + [_hole(100.0, 15.0, 6.6)])
-    assert ['42X ⌀3.0 THRU', 'PLACES PER 3D MODEL'] in _callouts(doc)
+    assert ['42X ⌀3 THRU', 'PLACES PER 3D MODEL'] in _callouts(doc)
     d = DrawingDocument.from_dict(doc)
     assert P._tables(d, d.sheets[1], P._sheet_parts(d, d.sheets[1])) == []
-    assert [t for t in _ords(doc)['top.u'] if t.startswith('HOLE')] == ['HOLE 100.0']
+    assert [t for t in _ords(doc)['top.u'] if t.startswith('HOLE')] == ['HOLE 100']
 
 
 
@@ -212,10 +212,10 @@ def test_rename_hide_and_restore_one_dimension():
     doc = _drawing('edit')
     doc = execute(doc, 'part_dimensions', {'id': 'pd_top', 'axis': 'u', 'at': 45.0, 'name': ' wall  a '})['document']
     doc = execute(doc, 'part_dimensions', {'id': 'pd_top', 'axis': 'u', 'at': 20.0, 'hidden': True})['document']
-    assert _ords(doc)['top.u'][:2] == ['WALL A 45.0', 'HOLE/BOSS 60.0']
+    assert _ords(doc)['top.u'][:2] == ['WALL A 45', 'HOLE/BOSS 60']
     doc = execute(doc, 'part_dimensions', {'id': 'pd_top', 'axis': 'u', 'at': 45.0, 'name': None})['document']
     doc = execute(doc, 'part_dimensions', {'id': 'pd_top', 'axis': 'u', 'at': 20.0, 'hidden': False})['document']
-    assert _ords(doc)['top.u'][:2] == ['HOLE 20.0', 'EDGE 45.0']
+    assert _ords(doc)['top.u'][:2] == ['HOLE 20', 'EDGE 45']
     assert next(e for e in _sheet(doc)['elements'] if e['id'] == 'pd_top')['edits'] == []
     with pytest.raises(ValueError):
         execute(doc, 'part_dimensions', {'id': 'v_top', 'axis': 'u', 'at': 1.0})
@@ -225,9 +225,9 @@ def test_a_name_whose_edge_is_gone_is_flagged():
     doc = _drawing('gone')
     doc = execute(doc, 'part_dimensions', {'id': 'pd_top', 'axis': 'u', 'at': 45.0, 'name': 'WALL'})['document']
     later = _drawing('gone', step_x=50.0)       # the same views, drawn again from the changed model
-    assert 'EDGE 50.0' in _ords(later)['top.u']
-    assert 'EDGE 50.0' in _ords(doc)['top.u']   # the distance follows by itself
-    assert _warnings(doc) == ['the dimension you named WALL at 45.0 is gone from the model']
+    assert 'EDGE 50' in _ords(later)['top.u']
+    assert 'EDGE 50' in _ords(doc)['top.u']   # the distance follows by itself
+    assert _warnings(doc) == ['the dimension you named WALL at 45 is gone from the model']
 
 
 def test_a_model_change_adds_new_callouts_and_keeps_deleted_ones_away():
@@ -237,8 +237,8 @@ def test_a_model_change_adds_new_callouts_and_keeps_deleted_ones_away():
     _drawing('change', holes=HOLES + [_hole(30.0, 45.0, 5.0)])
     doc = execute(doc, 'part_dimensions', {'features': {'holes': HOLES + [_hole(30.0, 45.0, 5.0)], 'threads': []},
                                            'rounds': ROUNDS})['document']
-    assert sorted(map(tuple, _callouts(doc))) == [('2X ⌀6.6 THRU',), ('⌀5.0 THRU',)]
-    assert 'HOLE 30.0' in _ords(doc)['top.u']
+    assert sorted(map(tuple, _callouts(doc))) == [('2X ⌀6.6 THRU',), ('⌀5 THRU',)]
+    assert 'HOLE 30' in _ords(doc)['top.u']
 
 
 def test_a_hole_no_view_shows_is_flagged_until_it_is_called_out():
@@ -336,8 +336,8 @@ def test_overall_sizes_are_the_far_ordinate_lines_on_a_new_drawing():
     assert P.overall_given(DrawingDocument.from_dict(old)) == set()            # made before: parentheses stay
     doc = _drawing('ov1', overall=True)
     ords = _ords(doc)
-    assert ords['front.v'][-1] == 'TOP 24.0'
-    assert ords['top.u'][-1] == 'END 120.0' and ords['top.v'][-1] == 'END 60.0'
+    assert ords['front.v'][-1] == 'TOP 24'
+    assert ords['top.u'][-1] == 'END 120' and ords['top.v'][-1] == 'END 60'
     assert P.overall_given(DrawingDocument.from_dict(doc)) == {'ad-w', 'ad-h', 'ad-d'}
     import generate_sheet
     placed = generate_sheet.place_overall_dims(doc, True)
@@ -355,8 +355,8 @@ def test_a_flat_face_with_no_size_is_listed():
     floor = execute(doc, 'part_dimensions', dict(args, steps=steps + [[2, 5.0]]))['document']       # a pocket floor
     assert P.missing_sizes(DrawingDocument.from_dict(floor)) == [(2, 5.0, 5.0)]
     said = [w for w in execute(floor, 'check', {})['result']['warnings'] if 'has no size' in w]
-    assert said == ['a face 5.0 from the low Z side has no size: no view shows it with a solid line, so add a section or a '
-                    'detail, or write its depth in a note, like 5.0 DEEP']
+    assert said == ['a face 5 from the low Z side has no size: no view shows it with a solid line, so add a section or a '
+                    'detail, or write its depth in a note, like 5 DEEP']
     hidden = execute(doc, 'part_dimensions', {'id': 'pd_front', 'axis': 'v', 'at': 10.0, 'hidden': True})['document']
     assert [m[:2] for m in P.missing_sizes(DrawingDocument.from_dict(hidden))] == [(2, 10.0)]        # its line was hidden
     assert P.missing_sizes(DrawingDocument.from_dict(_drawing('steps0'))) == []                       # model not read: silent
@@ -400,7 +400,7 @@ def test_the_editors_checks_tab_lists_what_the_part_sheets_leave_open():
     ses = Session(doc)
     assert ses.scene()['model_checks'] == []
     line = [c for c in ses.scene()['sheet_checks'] if 'has no size' in c['text']]
-    assert [(c['sheet'], c['id']) for c in line] == [('dims', None)] and line[0]['text'].startswith('A face 5.0 from the low Z')
+    assert [(c['sheet'], c['id']) for c in line] == [('dims', None)] and line[0]['text'].startswith('A face 5 from the low Z')
     assert ses.model_checks() == []                  # it only tells: Save to vault is not stopped by it
 
 
@@ -434,7 +434,7 @@ def test_one_click_adds_the_size_a_face_is_missing():
     assert line['text'].startswith('4 faces 10.2, 21.2, 32.2, 43.2 from the low X side have no size: dimension them in the top view')
     assert (size['id'], size['axis'], len(size['at'])) == ('pd_top', 'u', 4)
     ses.command('part_dimensions', dict(size, added=True))
-    assert lines() == [] and {'EDGE 10.0', 'EDGE 10.2', 'EDGE 43.2'} <= set(_ords(ses.doc)['top.u'])
+    assert lines() == [] and {'EDGE 10', 'EDGE 10.2', 'EDGE 43.2'} <= set(_ords(ses.doc)['top.u'])
     again = execute(ses.doc, 'part_dimensions', args)['document']
     assert 'EDGE 10.2' in _ords(again)['top.u'] and _warnings(again) == _warnings(ses.doc)
     ses.command('part_dimensions', dict(size, at=size['at'][0], hidden=True))         # still the engineer's to hide, and to show again
@@ -453,7 +453,7 @@ def test_a_face_no_view_draws_has_no_size_to_add():
     rows = P.face_checks(DrawingDocument.from_dict(deep))
     assert [r[3] is None for r in rows] == [r[2] is None for r in rows] and rows[-1][3] is None
     two = execute(doc, 'part_dimensions', dict(args, steps=args['steps'] + [[2, 5.0], [2, 7.5]]))['document']
-    assert P.face_checks(DrawingDocument.from_dict(two))[-1][0].startswith('2 faces 0.0, 2.5 from the low Z side have no size: no view shows them')
+    assert P.face_checks(DrawingDocument.from_dict(two))[-1][0].startswith('2 faces 0, 2.5 from the low Z side have no size: no view shows them')
 
 
 def test_a_line_a_hair_off_its_face_still_gives_the_faces_size():
@@ -536,8 +536,8 @@ def test_a_size_is_rounded_once_and_a_half_goes_up():
     assert [num(v, mm) for v in (50.15004, 15.05004, 12.25004, 143.04712)] == ['50.2', '15.1', '12.3', '143.0']
     assert [num(v * 25.4, inch) for v in (6.77504, 1.00503, 6.77404)] == ['6.78', '1.01', '6.77']
     # an exact one prints whole, a 64th with 4 places and its half going up (ADR-295)
-    assert [num(v, mm) for v in (50.15, 143.047, 10, 22.5)] == ['50.15', '143.047', '10.0', '22.5']
-    assert [num(v * 25.4, inch) for v in (6.775, .125, 9 / 32, 1 / 64, 3 / 32, 1)] == ['6.775', '.125', '.2813', '.0156', '.0938', '1.00']
+    assert [num(v, mm) for v in (50.15, 143.047, 10, 22.5)] == ['50.15', '143.047', '10', '22.5']
+    assert [num(v * 25.4, inch) for v in (6.775, .125, 9 / 32, 1 / 64, 3 / 32, 1)] == ['6.775', '.125', '.2813', '.0156', '.0938', '1']
     assert num(6.77499997 * 25.4, inch) == '6.775'                  # a CAD kernel's 6.775
     assert num(3 / 16 * 25.4, mm) == '4.76' and num(5.41, inch) == '.213'       # exact in the other unit: that row of the block
     assert dim_text(from_mm(50.15, 'mm'), None, decimals=1) == '50.2'
@@ -553,7 +553,7 @@ def test_a_size_prints_the_decimals_typed_in_fusion():
     def at(_place):         # the feature it was typed on
         return True
     mm, inch = shown_units({'units': 'mm', 'typed_sizes': typed}), shown_units({'units': 'in', 'typed_sizes': typed})
-    assert [num(v, mm, kind=k, where=at) for v, k in ((2.15, 'dia'), (31.39157, None), (10.0, None), (40.0, None))] == ['2.150', '31.39', '10.0', '40.00']       # typed two ways: the fewest
+    assert [num(v, mm, kind=k, where=at) for v, k in ((2.15, 'dia'), (31.39157, None), (10.0, None), (40.0, None))] == ['2.150', '31.39', '10', '40.00']       # typed two ways: the fewest
     assert [num(v * 25.4, inch, where=at) for v in (1.0, .28125)] == ['1.000', '.28125']
     assert num(25.4, mm, where=at) == '25.40'                                 # typed 1.000 in: the same row of the metric block
     assert [primary_decimals(40.0, mm, n, where=at) for n in (0, 2, 3, 5)] == [2, 2, 3, 5]     # the engineer adds to the fewest, and never takes away (ADR-326)
